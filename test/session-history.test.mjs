@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import os from 'node:os';
+import { discoverHistory, readHistory } from '../lib/session-history.mjs';
+
+test('discovers different agents and reads bounded, selected conversation text', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'flow-history-'));
+  try {
+    const codex = path.join(root, 'codex'), claude = path.join(root, 'claude'), gemini = path.join(root, 'gemini');
+    for (const dir of [path.join(codex, 'sessions'), path.join(claude, 'projects', 'project'), path.join(gemini, '.gemini', 'tmp', 'hash', 'chats')]) mkdirSync(dir, { recursive: true });
+    const lines = records => records.map(JSON.stringify).join('\n') + '\n';
+    writeFileSync(path.join(codex, 'sessions', 'a.jsonl'), lines([{ type: 'session_meta', payload: { id: 'codex-id', cwd: '/repo' } }, { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Find the defect' }] } }]));
+    writeFileSync(path.join(claude, 'projects', 'project', 'c.jsonl'), lines([{ type: 'user', sessionId: 'claude-id', cwd: '/repo', message: { content: 'Please fix this' } }, { type: 'assistant', sessionId: 'claude-id', message: { content: [{ type: 'text', text: 'Found the defect' }, { type: 'tool_use', name: 'tool', input: { secret: 'not included' } }] } }]));
+    writeFileSync(path.join(gemini, '.gemini', 'tmp', 'hash', 'chats', 'session-g.json'), JSON.stringify({ sessionId: 'gemini-id', directories: ['/repo'], messages: [{ type: 'user', content: [{ text: 'Inspect the defect' }] }] }));
+    const out = discoverHistory({ codex, claude, gemini });
+    assert.deepEqual(out.sessions.map(x => x.agent).sort(), ['claude', 'codex', 'gemini']);
+    const claudeSession = out.sessions.find(x => x.agent === 'claude');
+    const result = readHistory(claudeSession, { query: 'defect', maxChars: 6 });
+    assert.equal(result.matchedMessages, 1);
+    assert.equal(result.messages[0].text, 'defect');
+    assert.equal(result.truncated, true);
+    assert.equal(JSON.stringify(result).includes('not included'), false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('MCP server negotiates stdio and advertises bounded history tools', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'flow-mcp-'));
+  const codex = path.join(root, 'codex');
+  mkdirSync(path.join(codex, 'sessions'), { recursive: true });
+  writeFileSync(path.join(codex, 'sessions', 'one.jsonl'), [JSON.stringify({ type: 'session_meta', payload: { id: 'example', cwd: '/repo' } }), JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'handoff evidence' }] } })].join('\n') + '\n');
+  const child = spawn(process.execPath, ['bin/flow.mjs', 'sessions', 'mcp'], { cwd: process.cwd(), env: { ...process.env, CODEX_HOME: codex, CLAUDE_CONFIG_DIR: path.join(root, 'claude'), GEMINI_CLI_HOME: root }, stdio: ['pipe', 'pipe', 'pipe'] });
+  let text = '';
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', chunk => { text += chunk; });
+  try {
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '1' } } }) + '\n');
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) + '\n');
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'read_session', arguments: { agent: 'codex', id: 'example', maxChars: 100 } } }) + '\n');
+    for (let i = 0; i < 50 && text.split('\n').filter(Boolean).length < 3; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    const responses = text.split('\n').filter(Boolean).map(JSON.parse);
+    assert.equal(responses.find(x => x.id === 1)?.result?.serverInfo?.name, 'flow-sessions');
+    assert.deepEqual(responses.find(x => x.id === 2)?.result?.tools.map(t => t.name).sort(), ['read_session', 'search_sessions']);
+    const payload = JSON.parse(responses.find(x => x.id === 3).result.content[0].text);
+    assert.equal(payload.messages[0].text, 'handoff evidence');
+  } finally { child.kill(); rmSync(root, { recursive: true, force: true }); }
+});

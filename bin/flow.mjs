@@ -92,6 +92,7 @@ async function main() {
   if (cmd && findCommand(cmd) && (rest.includes('--help') || rest.includes('-h'))) return showHelp(cmd, opts);
   switch (cmd) {
     case 'sessions':
+      if (rest[0] === 'mcp') { await import('../lib/sessions-mcp.mjs'); return 0; }
       return cmdSessions(opts);
     case 'where':
       return cmdWhere(cwd);

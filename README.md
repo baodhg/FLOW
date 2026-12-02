@@ -142,7 +142,7 @@ What your team can see follows the team, and what only you can see follows you. 
 | `flow-worktree` | Run parallel work safely |
 | `flow-secrets` | Find secrets and personal data without printing their values |
 | `flow-report` | Turn real work into a daily, spoken, standup or weekly report |
-| `flow-sessions` | Find and resume local Codex sessions across accounts |
+| `flow-sessions` | Find and hand off local sessions across agents |
 
 Invoke a skill with `/flow-x` in Claude Code, `/flow:x` in Gemini CLI and `/prompts:flow-x` in Codex.
 
@@ -212,6 +212,6 @@ The package has no npm dependencies. `gitleaks` is an optional tool and is not b
 
 [MIT](LICENSE)
 
-### Resume Codex sessions across accounts
+### Find and hand off agent sessions
 
-Run `flow sessions` in a terminal to browse local Codex sessions across accounts. Type `/text` to search by name, directory or ID, `n`/`p` to change pages, and a number to resume. `flow sessions search-words` starts with a filter; `flow sessions --json` lists metadata for scripts. The command reads `CODEX_HOME` (or `~/.codex`) without changing session files. It uses `codex` on PATH, falls back to Orca’s installed Codex on macOS, or accepts an explicit executable via `FLOW_CODEX_BIN`. Resuming uses the currently configured Codex login. Archived sessions are labeled. This lists local history, not cloud-only sessions.
+Run `flow sessions` to browse locally saved Codex, Claude Code and Gemini CLI sessions, search by name or project, and resume with the original agent. `flow sessions mcp` exposes bounded history search and reads to MCP clients for handoffs across agents. See [session handoff](docs/session-handoff.md) ([Tiếng Việt](docs/session-handoff.vi.md)) for setup, examples, quota and privacy considerations.
