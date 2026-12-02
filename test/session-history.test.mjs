@@ -33,6 +33,7 @@ test('MCP server negotiates stdio and advertises bounded history tools', async (
   const codex = path.join(root, 'codex');
   mkdirSync(path.join(codex, 'sessions'), { recursive: true });
   writeFileSync(path.join(codex, 'sessions', 'one.jsonl'), [JSON.stringify({ type: 'session_meta', payload: { id: 'example', cwd: '/repo' } }), JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'handoff evidence' }] } })].join('\n') + '\n');
+  writeFileSync(path.join(codex, 'sessions', 'two.jsonl'), JSON.stringify({ type: 'session_meta', payload: { id: 'second', cwd: '/repo' } }) + '\n');
   const child = spawn(process.execPath, ['bin/flow.mjs', 'sessions', 'mcp'], { cwd: process.cwd(), env: { ...process.env, CODEX_HOME: codex, CLAUDE_CONFIG_DIR: path.join(root, 'claude'), GEMINI_CLI_HOME: root }, stdio: ['pipe', 'pipe', 'pipe'] });
   let text = '';
   child.stdout.setEncoding('utf8');
@@ -42,12 +43,19 @@ test('MCP server negotiates stdio and advertises bounded history tools', async (
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) + '\n');
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'read_session', arguments: { agent: 'codex', id: 'example', maxChars: 100 } } }) + '\n');
-    for (let i = 0; i < 50 && text.split('\n').filter(Boolean).length < 3; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'search_sessions', arguments: { limit: 1 } } }) + '\n');
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'search_sessions', arguments: { limit: 1, offset: 1 } } }) + '\n');
+    for (let i = 0; i < 50 && text.split('\n').filter(Boolean).length < 5; i++) await new Promise(resolve => setTimeout(resolve, 50));
     const responses = text.split('\n').filter(Boolean).map(JSON.parse);
     assert.equal(responses.find(x => x.id === 1)?.result?.serverInfo?.name, 'flow-sessions');
     assert.deepEqual(responses.find(x => x.id === 2)?.result?.tools.map(t => t.name).sort(), ['read_session', 'resume_session', 'search_sessions']);
     const payload = JSON.parse(responses.find(x => x.id === 3).result.content[0].text);
     assert.equal(payload.messages[0].text, 'handoff evidence');
+    const page1 = JSON.parse(responses.find(x => x.id === 4).result.content[0].text);
+    const page2 = JSON.parse(responses.find(x => x.id === 5).result.content[0].text);
+    assert.equal(page1.nextOffset, 1);
+    assert.equal(page2.nextOffset, null);
+    assert.notEqual(page1.sessions[0].id, page2.sessions[0].id);
   } finally { child.kill(); rmSync(root, { recursive: true, force: true }); }
 });
 
