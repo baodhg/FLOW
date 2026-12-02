@@ -8,6 +8,10 @@ Run `flow sessions` in a terminal. Type `/words` to search agent, title, project
 
 Codex histories come from `CODEX_HOME` or `~/.codex`; Claude Code from `CLAUDE_CONFIG_DIR` or `~/.claude/projects`; Gemini CLI from `~/.gemini/tmp`. Only local files are included, not cloud-only sessions. Titles may be unavailable, and older or malformed records may not be readable. Gemini sessions are project-scoped: when the project path is missing or moved, open the original project and run `gemini --resume ID`. Archived sessions are labelled when that information is available. The current login and provider determine whether a native resume succeeds.
 
+## Choose from chat
+
+Invoke `$flow-sessions` without a query to see recent sessions and choose one. On macOS the `resume_session` MCP tool opens the selected session in a new Terminal window, using the original agent. Opening Terminal does not guarantee the agent successfully resumed; it may prompt for authentication or report an error. On other operating systems, use the interactive `flow sessions` command in a terminal. Ask explicitly for a handoff when you want to continue with another agent.
+
 ## Connect MCP
 
 Configure a local stdio MCP server named `flow-sessions` using command `flow` and arguments `sessions`, `mcp`. For example:

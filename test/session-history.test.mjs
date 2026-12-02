@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
 import { discoverHistory, readHistory } from '../lib/session-history.mjs';
+import { openSession } from '../lib/session-launch.mjs';
 
 test('discovers different agents and reads bounded, selected conversation text', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'flow-history-'));
@@ -13,6 +14,7 @@ test('discovers different agents and reads bounded, selected conversation text',
     for (const dir of [path.join(codex, 'sessions'), path.join(claude, 'projects', 'project'), path.join(gemini, '.gemini', 'tmp', 'hash', 'chats')]) mkdirSync(dir, { recursive: true });
     const lines = records => records.map(JSON.stringify).join('\n') + '\n';
     writeFileSync(path.join(codex, 'sessions', 'a.jsonl'), lines([{ type: 'session_meta', payload: { id: 'codex-id', cwd: '/repo' } }, { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Find the defect' }] } }]));
+    writeFileSync(path.join(codex, 'sessions', 'sub.jsonl'), lines([{ type: 'session_meta', payload: { id: 'sub-id', thread_source: 'subagent' } }]));
     writeFileSync(path.join(claude, 'projects', 'project', 'c.jsonl'), lines([{ type: 'user', sessionId: 'claude-id', cwd: '/repo', message: { content: 'Please fix this' } }, { type: 'assistant', sessionId: 'claude-id', message: { content: [{ type: 'text', text: 'Found the defect' }, { type: 'tool_use', name: 'tool', input: { secret: 'not included' } }] } }]));
     writeFileSync(path.join(gemini, '.gemini', 'tmp', 'hash', 'chats', 'session-g.json'), JSON.stringify({ sessionId: 'gemini-id', directories: ['/repo'], messages: [{ type: 'user', content: [{ text: 'Inspect the defect' }] }] }));
     const out = discoverHistory({ codex, claude, gemini });
@@ -43,8 +45,23 @@ test('MCP server negotiates stdio and advertises bounded history tools', async (
     for (let i = 0; i < 50 && text.split('\n').filter(Boolean).length < 3; i++) await new Promise(resolve => setTimeout(resolve, 50));
     const responses = text.split('\n').filter(Boolean).map(JSON.parse);
     assert.equal(responses.find(x => x.id === 1)?.result?.serverInfo?.name, 'flow-sessions');
-    assert.deepEqual(responses.find(x => x.id === 2)?.result?.tools.map(t => t.name).sort(), ['read_session', 'search_sessions']);
+    assert.deepEqual(responses.find(x => x.id === 2)?.result?.tools.map(t => t.name).sort(), ['read_session', 'resume_session', 'search_sessions']);
     const payload = JSON.parse(responses.find(x => x.id === 3).result.content[0].text);
     assert.equal(payload.messages[0].text, 'handoff evidence');
   } finally { child.kill(); rmSync(root, { recursive: true, force: true }); }
+});
+
+
+test('opens only the selected session with the proper agent in its own terminal', () => {
+  const before = process.env.FLOW_CODEX_BIN;
+  process.env.FLOW_CODEX_BIN = '/bin/echo';
+  try {
+    let launch;
+    openSession({ agent: 'codex', id: 'abc-123', cwd: process.cwd() }, { platform: 'darwin', run: (bin, args) => { launch = { bin, args }; return { status: 0 }; } });
+    assert.equal(launch.bin, 'osascript');
+    assert.match(launch.args[1], /resume/);
+    assert.match(launch.args[1], /abc-123/);
+    assert.throws(() => openSession({ agent: 'codex', id: 'bad;command', cwd: process.cwd() }, { platform: 'darwin' }), /Invalid/);
+    assert.throws(() => openSession({ agent: 'codex', id: 'abc-123', cwd: process.cwd() }, { platform: 'win32' }), /not supported/);
+  } finally { if (before === undefined) delete process.env.FLOW_CODEX_BIN; else process.env.FLOW_CODEX_BIN = before; }
 });
