@@ -16,7 +16,7 @@ FLOW đọc dữ liệu trên máy; session chỉ nằm trên cloud không hiệ
 
 ## Chọn ngay trong chat
 
-Gọi `$flow-sessions` hoặc yêu cầu agent mở session gần đây. Khi MCP đã kết nối, agent liệt kê 10 session gần nhất, chọn Next/Previous để chuyển trang; chọn một số để agent gọi `resume_session` và mở session đó trong cửa sổ Terminal mới trên macOS. Terminal có thể yêu cầu xác thực hoặc báo lỗi khi tiếp tục. Trên các hệ điều hành khác, chạy `flow sessions` trực tiếp trong terminal để chọn và mở. Để chuyển việc sang agent khác, nói rõ muốn bàn giao thay vì mở lại bằng agent gốc.
+Gọi `$flow-sessions` hoặc yêu cầu agent mở session gần đây. Khi MCP đã kết nối, agent liệt kê 10 session gần nhất, chọn Next/Previous để chuyển trang; chọn một số để agent gọi `resume_session` và mở session đó trong cửa sổ Terminal mới trên macOS. Terminal có thể yêu cầu xác thực hoặc báo lỗi khi tiếp tục. Trên các hệ điều hành khác, chạy `flow sessions` trực tiếp trong terminal để chọn và mở. Tool xét agent hiện tại: nếu session thuộc agent khác, mặc định đọc và bàn giao trong agent hiện tại, không gọi đó là resume. Chỉ khi bạn yêu cầu mở agent gốc thì tool mới mở terminal riêng.
 
 ## Cho các agent dùng chung MCP
 

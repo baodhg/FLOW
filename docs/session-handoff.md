@@ -10,7 +10,7 @@ Codex histories come from `CODEX_HOME` or `~/.codex`; Claude Code from `CLAUDE_C
 
 ## Choose from chat
 
-Invoke `$flow-sessions` without a query to see 10 recent sessions, page with Next/Previous, and choose one. On macOS the `resume_session` MCP tool opens the selected session in a new Terminal window, using the original agent. Opening Terminal does not guarantee the agent successfully resumed; it may prompt for authentication or report an error. On other operating systems, use the interactive `flow sessions` command in a terminal. Ask explicitly for a handoff when you want to continue with another agent.
+Invoke `$flow-sessions` without a query to see 10 recent sessions, page with Next/Previous, and choose one. On macOS the `resume_session` MCP tool opens the selected session in a new Terminal window, using the original agent. Opening Terminal does not guarantee the agent successfully resumed; it may prompt for authentication or report an error. On other operating systems, use the interactive `flow sessions` command in a terminal. The tool recommends analysis and a handoff when the source belongs to a different agent; it opens the original agent only when explicitly requested. Neither action replaces the current chat with the original session.
 
 ## Connect MCP
 

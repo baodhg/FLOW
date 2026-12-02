@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { discoverHistory, readHistory } from '../lib/session-history.mjs';
 import { openSession } from '../lib/session-launch.mjs';
+import { sessionActions } from '../lib/session-actions.mjs';
 
 test('discovers different agents and reads bounded, selected conversation text', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'flow-history-'));
@@ -48,7 +49,7 @@ test('MCP server negotiates stdio and advertises bounded history tools', async (
     for (let i = 0; i < 50 && text.split('\n').filter(Boolean).length < 5; i++) await new Promise(resolve => setTimeout(resolve, 50));
     const responses = text.split('\n').filter(Boolean).map(JSON.parse);
     assert.equal(responses.find(x => x.id === 1)?.result?.serverInfo?.name, 'flow-sessions');
-    assert.deepEqual(responses.find(x => x.id === 2)?.result?.tools.map(t => t.name).sort(), ['read_session', 'resume_session', 'search_sessions']);
+    assert.deepEqual(responses.find(x => x.id === 2)?.result?.tools.map(t => t.name).sort(), ['read_session', 'resume_session', 'search_sessions', 'session_actions']);
     const payload = JSON.parse(responses.find(x => x.id === 3).result.content[0].text);
     assert.equal(payload.messages[0].text, 'handoff evidence');
     const page1 = JSON.parse(responses.find(x => x.id === 4).result.content[0].text);
@@ -61,6 +62,14 @@ test('MCP server negotiates stdio and advertises bounded history tools', async (
     for (let i = 0; i < 50 && text.split('\n').filter(Boolean).length < 6; i++) await new Promise(resolve => setTimeout(resolve, 50));
     const stable = text.split('\n').filter(Boolean).map(JSON.parse).find(x => x.id === 6);
     assert.equal(JSON.parse(stable.result.content[0].text).sessions[0].id, page2.sessions[0].id);
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'session_actions', arguments: { agent: 'codex', id: 'example', currentAgent: 'claude' } } }) + '\n');
+    for (let i = 0; i < 50 && text.split('\n').filter(Boolean).length < 7; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    const action = text.split('\n').filter(Boolean).map(JSON.parse).find(x => x.id === 7);
+    assert.equal(JSON.parse(action.result.content[0].text).recommended, 'analyze_in_current_agent');
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'resume_session', arguments: { agent: 'codex', id: 'example' } } }) + '\n');
+    for (let i = 0; i < 50 && text.split('\n').filter(Boolean).length < 8; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    const missingIntent = text.split('\n').filter(Boolean).map(JSON.parse).find(x => x.id === 8);
+    assert.ok(missingIntent.result?.isError || missingIntent.error);
   } finally { child.kill(); rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -77,4 +86,15 @@ test('opens only the selected session with the proper agent in its own terminal'
     assert.throws(() => openSession({ agent: 'codex', id: 'bad;command', cwd: process.cwd() }, { platform: 'darwin' }), /Invalid/);
     assert.throws(() => openSession({ agent: 'codex', id: 'abc-123', cwd: process.cwd() }, { platform: 'win32' }), /not supported/);
   } finally { if (before === undefined) delete process.env.FLOW_CODEX_BIN; else process.env.FLOW_CODEX_BIN = before; }
+});
+
+
+test('a session from another agent is analyzed instead of resumed in the current chat', () => {
+  const cross = sessionActions('codex', 'claude');
+  assert.equal(cross.recommended, 'analyze_in_current_agent');
+  assert.equal(cross.resumeInCurrentChat, false);
+  assert.equal(cross.sameAgent, false);
+  const same = sessionActions('codex', 'codex');
+  assert.equal(same.recommended, 'open_original_agent');
+  assert.equal(same.resumeInCurrentChat, false);
 });
