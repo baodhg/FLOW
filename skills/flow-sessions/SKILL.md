@@ -5,7 +5,7 @@ description: Dùng khi cần tìm session của Codex, Claude Code hoặc Gemini
 
 # flow-sessions — tìm session và bàn giao
 
-Khi được gọi mà chưa có yêu cầu cụ thể, chủ động gọi MCP `search_sessions` không cần từ khóa, lấy các session gần nhất. Hiện danh sách đánh số, tên, agent, project và thời gian; hỏi người dùng chọn số, khi người dùng muốn xem thêm, dùng `nextOffset` để lấy trang kế tiếp; cho phép tìm theo từ khóa nếu chưa thấy. Không yêu cầu người dùng tự tìm ID.
+Khi được gọi mà chưa có yêu cầu cụ thể, chủ động gọi MCP `search_sessions` không cần từ khóa, lấy 10 session gần nhất. Hiện danh sách đánh số 1–10, tên, agent, project và thời gian; có lựa chọn Next và Previous. Khi chọn Next, gửi cùng `snapshotId` và `nextOffset` lấy đúng trang kế tiếp và đánh số 11–20, tiếp tục tương tự; Previous gửi cùng `snapshotId` và offset của trang trước. Nếu snapshot hết hạn, tải lại trang đầu và báo danh sách đã cập nhật. Giữ bộ lọc và thứ tự trong suốt lượt chọn, cho phép tìm theo từ khóa nếu chưa thấy. Không yêu cầu người dùng tự tìm ID.
 
 Khi người dùng chọn mở, gọi `resume_session` với agent và ID tương ứng, không chỉ in lệnh. Công cụ mở một cửa sổ terminal mới; báo đúng kết quả, không nói đã tiếp tục thành công nếu terminal hoặc agent báo lỗi. Nếu MCP chưa được nạp, nói rõ cần khởi động lại agent; người dùng cũng có thể chạy `flow sessions` trong terminal để chọn trực tiếp. Không giả vờ chuyển tab Orca khi môi trường không hỗ trợ. Khi người dùng muốn chuyển ngữ cảnh sang agent khác, làm theo phần dưới.
 

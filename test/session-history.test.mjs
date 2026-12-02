@@ -56,6 +56,11 @@ test('MCP server negotiates stdio and advertises bounded history tools', async (
     assert.equal(page1.nextOffset, 1);
     assert.equal(page2.nextOffset, null);
     assert.notEqual(page1.sessions[0].id, page2.sessions[0].id);
+    writeFileSync(path.join(codex, 'sessions', 'new.jsonl'), JSON.stringify({ type: 'session_meta', payload: { id: 'newer', cwd: '/repo' } }) + '\n');
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'search_sessions', arguments: { limit: 1, offset: 1, snapshotId: page1.snapshotId } } }) + '\n');
+    for (let i = 0; i < 50 && text.split('\n').filter(Boolean).length < 6; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    const stable = text.split('\n').filter(Boolean).map(JSON.parse).find(x => x.id === 6);
+    assert.equal(JSON.parse(stable.result.content[0].text).sessions[0].id, page2.sessions[0].id);
   } finally { child.kill(); rmSync(root, { recursive: true, force: true }); }
 });
 

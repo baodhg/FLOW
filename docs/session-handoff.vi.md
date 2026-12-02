@@ -10,13 +10,13 @@ Chạy trong terminal:
 flow sessions
 ```
 
-Gõ `/từ khóa` để lọc theo agent, tên, thư mục hoặc ID. Gõ `n`/`p` để chuyển trang; gõ số để mở bằng agent gốc. Có thể tìm ngay với `flow sessions DevPost` hoặc lấy metadata bằng `flow sessions --json`.
+Gõ `/từ khóa` để lọc theo agent, tên, thư mục hoặc ID. Gõ `n`/`p` để chuyển trang 10 session; gõ số để mở bằng agent gốc. Có thể tìm ngay với `flow sessions DevPost` hoặc lấy metadata bằng `flow sessions --json`.
 
 FLOW đọc dữ liệu trên máy; session chỉ nằm trên cloud không hiện. Nếu không tìm thấy executable, đặt `FLOW_CODEX_BIN`, `FLOW_CLAUDE_BIN` hoặc `FLOW_GEMINI_BIN` đến chương trình tương ứng. Session Gemini gắn với project: nếu thiếu hoặc đã đổi đường dẫn project, mở đúng project rồi dùng `gemini --resume ID`.
 
 ## Chọn ngay trong chat
 
-Gọi `$flow-sessions` hoặc yêu cầu agent mở session gần đây. Khi MCP đã kết nối, agent liệt kê các session gần nhất; chọn một số để agent gọi `resume_session` và mở session đó trong cửa sổ Terminal mới trên macOS. Terminal có thể yêu cầu xác thực hoặc báo lỗi khi tiếp tục. Trên các hệ điều hành khác, chạy `flow sessions` trực tiếp trong terminal để chọn và mở. Để chuyển việc sang agent khác, nói rõ muốn bàn giao thay vì mở lại bằng agent gốc.
+Gọi `$flow-sessions` hoặc yêu cầu agent mở session gần đây. Khi MCP đã kết nối, agent liệt kê 10 session gần nhất, chọn Next/Previous để chuyển trang; chọn một số để agent gọi `resume_session` và mở session đó trong cửa sổ Terminal mới trên macOS. Terminal có thể yêu cầu xác thực hoặc báo lỗi khi tiếp tục. Trên các hệ điều hành khác, chạy `flow sessions` trực tiếp trong terminal để chọn và mở. Để chuyển việc sang agent khác, nói rõ muốn bàn giao thay vì mở lại bằng agent gốc.
 
 ## Cho các agent dùng chung MCP
 
