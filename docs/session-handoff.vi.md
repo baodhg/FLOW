@@ -10,7 +10,7 @@ Chạy trong terminal:
 flow sessions
 ```
 
-Gõ `/từ khóa` để lọc theo agent, tên, thư mục hoặc ID. Gõ `n`/`p` để chuyển trang 10 session; gõ số để mở bằng agent gốc. Có thể tìm ngay với `flow sessions DevPost` hoặc lấy metadata bằng `flow sessions --json`.
+Dùng ↑/↓ để chọn session, ←/→ để chuyển trang 10 session, Tab để chuyển vùng chọn và Enter để mở. Gõ `/` để nhập từ khóa lọc, Esc để thoát. Có thể tìm ngay với `flow sessions DevPost` hoặc lấy metadata bằng `flow sessions --json`.
 
 FLOW đọc dữ liệu trên máy; session chỉ nằm trên cloud không hiện. Nếu không tìm thấy executable, đặt `FLOW_CODEX_BIN`, `FLOW_CLAUDE_BIN` hoặc `FLOW_GEMINI_BIN` đến chương trình tương ứng. Session Gemini gắn với project: nếu thiếu hoặc đã đổi đường dẫn project, mở đúng project rồi dùng `gemini --resume ID`.
 
