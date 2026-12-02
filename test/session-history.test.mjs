@@ -17,15 +17,31 @@ test('discovers different agents and reads bounded, selected conversation text',
     writeFileSync(path.join(codex, 'sessions', 'a.jsonl'), lines([{ type: 'session_meta', payload: { id: 'codex-id', cwd: '/repo' } }, { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Find the defect' }] } }]));
     writeFileSync(path.join(codex, 'sessions', 'sub.jsonl'), lines([{ type: 'session_meta', payload: { id: 'sub-id', thread_source: 'subagent' } }]));
     writeFileSync(path.join(claude, 'projects', 'project', 'c.jsonl'), lines([{ type: 'user', sessionId: 'claude-id', cwd: '/repo', message: { content: 'Please fix this' } }, { type: 'assistant', sessionId: 'claude-id', message: { content: [{ type: 'text', text: 'Found the defect' }, { type: 'tool_use', name: 'tool', input: { secret: 'not included' } }] } }]));
+    writeFileSync(path.join(gemini, '.gemini', 'tmp', 'hash', '.project_root'), '/verified-project');
     writeFileSync(path.join(gemini, '.gemini', 'tmp', 'hash', 'chats', 'session-g.json'), JSON.stringify({ sessionId: 'gemini-id', directories: ['/repo'], messages: [{ type: 'user', content: [{ text: 'Inspect the defect' }] }] }));
     const out = discoverHistory({ codex, claude, gemini });
     assert.deepEqual(out.sessions.map(x => x.agent).sort(), ['claude', 'codex', 'gemini']);
+    assert.equal(out.sessions.find(x => x.agent === 'gemini').cwd, '/verified-project');
+    rmSync(path.join(gemini, '.gemini', 'tmp', 'hash', '.project_root'));
+    writeFileSync(path.join(gemini, '.gemini', 'projects.json'), JSON.stringify({ projects: { '/mapped-project': 'hash' } }));
+    assert.equal(discoverHistory({ codex, claude, gemini }).sessions.find(x => x.agent === 'gemini').cwd, '/mapped-project');
+    rmSync(path.join(gemini, '.gemini', 'projects.json'));
+    assert.equal(discoverHistory({ codex, claude, gemini }).sessions.find(x => x.agent === 'gemini').cwd, '');
     const claudeSession = out.sessions.find(x => x.agent === 'claude');
     const result = readHistory(claudeSession, { query: 'defect', maxChars: 6 });
     assert.equal(result.matchedMessages, 1);
     assert.equal(result.messages[0].text, 'defect');
     assert.equal(result.truncated, true);
     assert.equal(JSON.stringify(result).includes('not included'), false);
+    writeFileSync(path.join(gemini, '.gemini', 'tmp', 'hash', 'chats', 'session-patch.jsonl'), lines([{ sessionId: 'patch-id', projectHash: 'hash' }, { id: 'm1', type: 'user', content: 'obsolete' }, { $patch: { id: 'm1', content: 'corrected FINDME ' + 'x'.repeat(300) } }, { id: 'm2', type: 'gemini', content: 'rewound' }, { $rewindTo: 'm2' }]));
+    const patched = discoverHistory({ codex, claude, gemini }).sessions.find(x => x.id === 'patch-id');
+    const excerpt = readHistory(patched, { query: 'FINDME', maxChars: 100 });
+    assert.match(excerpt.messages[0].text, /FINDME/);
+    assert.doesNotMatch(JSON.stringify(excerpt), /obsolete|rewound/);
+    assert.equal(readHistory(patched).totalMessages, 1);
+    writeFileSync(path.join(gemini, '.gemini', 'tmp', 'hash', 'chats', 'session-partial.jsonl'), lines([{ sessionId: 'partial-id', messages: [{ id: 'a', type: 'user', content: 'first' }] }, { sessionId: 'partial-id', messages: [{ id: 'b', type: 'user', content: 'second' }] }]));
+    const partial = discoverHistory({ codex, claude, gemini }).sessions.find(x => x.id === 'partial-id');
+    assert.deepEqual(readHistory(partial).messages.map(x => x.text), ['first', 'second']);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -79,12 +95,12 @@ test('opens only the selected session with the proper agent in its own terminal'
   process.env.FLOW_CODEX_BIN = '/bin/echo';
   try {
     let launch;
-    openSession({ agent: 'codex', id: 'abc-123', cwd: process.cwd() }, { platform: 'darwin', run: (bin, args) => { launch = { bin, args }; return { status: 0 }; } });
+    openSession({ agent: 'codex', id: '01234567-89ab-cdef-0123-456789abcdef', cwd: process.cwd() }, { platform: 'darwin', run: (bin, args) => { launch = { bin, args }; return { status: 0 }; } });
     assert.equal(launch.bin, 'osascript');
     assert.match(launch.args[1], /resume/);
-    assert.match(launch.args[1], /abc-123/);
-    assert.throws(() => openSession({ agent: 'codex', id: 'bad;command', cwd: process.cwd() }, { platform: 'darwin' }), /Invalid/);
-    assert.throws(() => openSession({ agent: 'codex', id: 'abc-123', cwd: process.cwd() }, { platform: 'win32' }), /not supported/);
+    assert.match(launch.args[1], /01234567-89ab-cdef-0123-456789abcdef/);
+    assert.throws(() => openSession({ agent: 'codex', id: '--dangerously-bypass-approvals-and-sandbox', cwd: process.cwd() }, { platform: 'darwin' }), /Invalid/);
+    assert.throws(() => openSession({ agent: 'codex', id: '01234567-89ab-cdef-0123-456789abcdef', cwd: process.cwd() }, { platform: 'win32' }), /not supported/);
   } finally { if (before === undefined) delete process.env.FLOW_CODEX_BIN; else process.env.FLOW_CODEX_BIN = before; }
 });
 
