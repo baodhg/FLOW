@@ -33,7 +33,7 @@ test('search filters the session list and escape exits without selection', async
   const selection = chooseSession(f.sessions, f);
   press(f.input, '/', '/');
   for (const ch of 'Session 20') press(f.input, ch, ch);
-  assert.match(f.screen(), /1 matches/);
+  assert.match(f.screen(), /1 session/);
   press(f.input, 'return');
   press(f.input, 'return');
   assert.equal((await selection).id, 'id-20');
