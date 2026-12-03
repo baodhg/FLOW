@@ -20,7 +20,7 @@ Works with Claude Code, Codex and Gemini CLI. Requires Node.js 20 or later.
 
 This is a young project from one maintainer, so here is what you can check for yourself before installing:
 
-- **No install scripts.** The local MCP server uses `@modelcontextprotocol/sdk` and `zod` as runtime dependencies. Installing through npm runs no code from this package.
+- **No npm dependencies and no install scripts.** Nothing else is pulled in, and `npm install` runs no code from this package.
 - **Verifiable builds.** Releases are built and published by GitHub Actions with [provenance](https://docs.npmjs.com/generating-provenance-statements/), linking the package to the exact public commit. After installing, run `npm audit signatures` in your project to verify it.
 - **No telemetry.** The package sends no data anywhere.
 - **Nothing changes without you seeing it.** The guided setup lists every change before applying it, and `flow install --dry` previews the same work.

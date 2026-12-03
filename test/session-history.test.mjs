@@ -67,7 +67,9 @@ test('MCP server negotiates stdio and advertises bounded history tools', async (
     for (let i = 0; i < 50 && text.split('\n').filter(Boolean).length < 5; i++) await new Promise(resolve => setTimeout(resolve, 50));
     const responses = text.split('\n').filter(Boolean).map(JSON.parse);
     assert.equal(responses.find(x => x.id === 1)?.result?.serverInfo?.name, 'flow-sessions');
+    assert.equal(responses.find(x => x.id === 1)?.result?.capabilities?.tools?.listChanged, false);
     assert.deepEqual(responses.find(x => x.id === 2)?.result?.tools.map(t => t.name).sort(), ['read_session', 'resume_session', 'search_sessions', 'session_actions']);
+    assert.equal(responses.find(x => x.id === 2)?.result?.tools[0]?.inputSchema?.type, 'object');
     const payload = JSON.parse(responses.find(x => x.id === 3).result.content[0].text);
     assert.equal(payload.messages[0].text, 'handoff evidence');
     const page1 = JSON.parse(responses.find(x => x.id === 4).result.content[0].text);
@@ -88,6 +90,14 @@ test('MCP server negotiates stdio and advertises bounded history tools', async (
     for (let i = 0; i < 50 && text.split('\n').filter(Boolean).length < 8; i++) await new Promise(resolve => setTimeout(resolve, 50));
     const missingIntent = text.split('\n').filter(Boolean).map(JSON.parse).find(x => x.id === 8);
     assert.ok(missingIntent.result?.isError || missingIntent.error);
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'initialize', params: { protocolVersion: '2026-07-28', capabilities: {}, clientInfo: { name: 'test', version: '1' } } }) + '\n');
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'search_sessions', arguments: { limit: 0 } } }) + '\n');
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 11, method: 'not-a-method' }) + '\n');
+    for (let i = 0; i < 50 && text.split('\n').filter(Boolean).length < 11; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    const finalResponses = text.split('\n').filter(Boolean).map(JSON.parse);
+    assert.equal(finalResponses.find(x => x.id === 9)?.result?.protocolVersion, '2025-11-25');
+    assert.equal(finalResponses.find(x => x.id === 10)?.error?.code, -32602);
+    assert.equal(finalResponses.find(x => x.id === 11)?.error?.code, -32601);
   } finally { child.kill(); rmSync(root, { recursive: true, force: true }); }
 });
 
