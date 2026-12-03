@@ -206,7 +206,7 @@ node bin/flow.mjs provenance --against <project directory>
 
 This is an independent project. It is not affiliated with, sponsored by or endorsed by Anthropic, OpenAI or Google. Claude and Claude Code are trademarks of Anthropic, Codex is a trademark of OpenAI, and Gemini is a trademark of Google; these names are used only to say which products the tool works with.
 
-The package has no npm dependencies. `gitleaks` is an optional tool and is not bundled: if it is on your machine, `flow secrets scan` also calls it, and otherwise that layer is skipped.
+The package uses `@modelcontextprotocol/sdk` and `zod` for its local MCP server. `gitleaks` is an optional tool and is not bundled: if it is on your machine, `flow secrets scan` also calls it, and otherwise that layer is skipped.
 
 ## License
 
