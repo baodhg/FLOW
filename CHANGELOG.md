@@ -2,6 +2,13 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [0.6.0](https://github.com/baodhg/FLOW/compare/v0.5.0...v0.6.0) (2026-12-03)
+
+
+### Features
+
+* browse sessions by platform and resume with full access ([#22](https://github.com/baodhg/FLOW/issues/22)) ([6bdeef2](https://github.com/baodhg/FLOW/commit/6bdeef2ea3e22866a4a77b5af08bb82e7f523f5a))
+
 ## [0.5.0](https://github.com/baodhg/FLOW/compare/v0.4.2...v0.5.0) (2026-12-03)
 
 
