@@ -126,3 +126,36 @@ test('a session from another agent is analyzed instead of resumed in the current
   assert.equal(same.recommended, 'open_original_agent');
   assert.equal(same.resumeInCurrentChat, false);
 });
+
+test('discovers agy conversations with their workspace and skips internal or child ones', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const root = mkdtempSync(path.join(os.tmpdir(), 'flow-agy-'));
+  try {
+    const agy = path.join(root, 'agy');
+    mkdirSync(path.join(agy, 'cache'), { recursive: true });
+    mkdirSync(path.join(agy, 'conversations'));
+    const a = 'aaaaaaaa-0a1b-4c2d-8e3f-a1b2c3d4e5f6', b = 'bbbbbbbb-0a1b-4c2d-8e3f-a1b2c3d4e5f6';
+    const internal = 'cccccccc-0a1b-4c2d-8e3f-a1b2c3d4e5f6', child = 'dddddddd-0a1b-4c2d-8e3f-a1b2c3d4e5f6', bare = 'eeeeeeee-0a1b-4c2d-8e3f-a1b2c3d4e5f6';
+    const summary = (ID, extra) => ({ summary: { ID, Title: '', Preview: '', UpdatedAt: '2026-11-01T10:00:00Z', WorkspaceURIs: [], Internal: false, ...extra }, is_internal: false });
+    writeFileSync(path.join(agy, 'cache', 'conversation_metadata.json'), JSON.stringify({ conversations: {
+      [a]: summary(a, { Title: 'Fix login', WorkspaceURIs: ['file:///Users/me/my%20repo'] }),
+      [b]: summary(b, { Preview: 'migrated chat', WorkspaceURIs: ['file:///C:/Users/Admin/Desktop/repo'] }),
+      [internal]: { is_internal: true, last_modified_time: '2026-11-01T10:00:00Z' },
+    } }));
+    for (const id of [a, b, internal, child]) writeFileSync(path.join(agy, 'conversations', `${id}.db`), '');
+    writeFileSync(path.join(agy, 'conversations', `${bare}.pb`), '');
+    const sqlite = spawnSync('sqlite3', [path.join(agy, 'conversation_summaries.db'), `CREATE TABLE conversation_summaries (conversation_id text, title text, preview text, last_modified_time datetime, workspace_uris text, parent_conversation_id text); INSERT INTO conversation_summaries VALUES ('${child}', 'Child', '', '2026-11-02 10:00:00+00:00', '["file:///Users/me/repo"]', '${a}');`]);
+    const out = discoverHistory({ codex: path.join(root, 'none'), claude: path.join(root, 'none'), gemini: path.join(root, 'none'), agy });
+    const found = Object.fromEntries(out.sessions.filter(s => s.agent === 'agy').map(s => [s.id, s]));
+    assert.equal(found[a].name, 'Fix login');
+    assert.equal(found[a].cwd, '/Users/me/my repo');
+    assert.equal(found[b].name, 'migrated chat');
+    assert.equal(found[b].cwd, 'C:\\Users\\Admin\\Desktop\\repo');
+    assert.equal(found[internal], undefined);
+    if (sqlite.status === 0) assert.equal(found[child], undefined);
+    assert.equal(found[bare].cwd, '');
+    assert.equal(readHistory(found[a]).unsupported, true);
+    writeFileSync(path.join(agy, 'cache', 'conversation_metadata.json'), '{broken');
+    assert.doesNotThrow(() => discoverHistory({ codex: path.join(root, 'none'), claude: path.join(root, 'none'), gemini: path.join(root, 'none'), agy }));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
