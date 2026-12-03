@@ -36,6 +36,7 @@ import { cmdWorktree } from '../lib/wtcmd.mjs';
 import { cmdFingerprint, cmdOnboard, cmdUser } from '../lib/onboard.mjs';
 import { cmdReport } from '../lib/report.mjs';
 import { cmdSecrets } from '../lib/secretscmd.mjs';
+import { cmdSessions } from '../lib/sessions.mjs';
 
 function parseArgs(argv) {
   const opts = { _: [] };
@@ -90,6 +91,9 @@ async function main() {
   const opts = normalize(parseArgs(args));
   if (cmd && findCommand(cmd) && (rest.includes('--help') || rest.includes('-h'))) return showHelp(cmd, opts);
   switch (cmd) {
+    case 'sessions':
+      if (rest[0] === 'mcp') { await import('../lib/sessions-mcp.mjs'); return 0; }
+      return cmdSessions(opts);
     case 'where':
       return cmdWhere(cwd);
     case 'init':

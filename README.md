@@ -142,6 +142,7 @@ What your team can see follows the team, and what only you can see follows you. 
 | `flow-worktree` | Run parallel work safely |
 | `flow-secrets` | Find secrets and personal data without printing their values |
 | `flow-report` | Turn real work into a daily, spoken, standup or weekly report |
+| `flow-sessions` | Find and hand off local sessions across agents |
 
 Invoke a skill with `/flow-x` in Claude Code, `/flow:x` in Gemini CLI and `/prompts:flow-x` in Codex.
 
@@ -205,7 +206,11 @@ node bin/flow.mjs provenance --against <project directory>
 
 This is an independent project. It is not affiliated with, sponsored by or endorsed by Anthropic, OpenAI or Google. Claude and Claude Code are trademarks of Anthropic, Codex is a trademark of OpenAI, and Gemini is a trademark of Google; these names are used only to say which products the tool works with.
 
-The package has no npm dependencies. `gitleaks` is an optional tool and is not bundled: if it is on your machine, `flow secrets scan` also calls it, and otherwise that layer is skipped.
+`gitleaks` is an optional tool and is not bundled: if it is on your machine, `flow secrets scan` also calls it, and otherwise that layer is skipped.
+
+## Find and hand off agent sessions
+
+Run `flow sessions` to browse locally saved Codex, Claude Code and Gemini CLI sessions, search by name or project, and resume with the original agent. `flow sessions mcp` exposes bounded history search and reads to MCP clients for handoffs across agents. See [session handoff](docs/session-handoff.md) ([Tiếng Việt](docs/session-handoff.vi.md)) for setup, examples, quota and privacy considerations.
 
 ## License
 
