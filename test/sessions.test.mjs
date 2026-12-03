@@ -26,3 +26,22 @@ test('finds sessions from all accounts without altering history and uses indexed
     assert.equal(readFileSync(file, 'utf8'), original);
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
+
+test('finds agents installed outside PATH, newest Orca runtime first', async () => {
+  const { agentCommand } = await import('../lib/sessions.mjs');
+  const home = mkdtempSync(path.join(os.tmpdir(), 'flow-agent-bin-'));
+  try {
+    const runtimes = path.join(home, 'Library', 'Application Support', 'orca', 'agent-runtimes');
+    for (const v of ['2.1.9', '2.1.10']) { mkdirSync(path.join(runtimes, 'claude', v), { recursive: true }); writeFileSync(path.join(runtimes, 'claude', v, 'claude'), ''); }
+    mkdirSync(path.join(runtimes, 'codex', '0.1.0', 'bin'), { recursive: true });
+    writeFileSync(path.join(runtimes, 'codex', '0.1.0', 'bin', 'codex'), '');
+    mkdirSync(path.join(home, '.local', 'bin'), { recursive: true });
+    writeFileSync(path.join(home, '.local', 'bin', 'agy'), '');
+    const env = { PATH: '' };
+    assert.equal(agentCommand('claude', { home, env }), path.join(runtimes, 'claude', '2.1.10', 'claude'));
+    assert.equal(agentCommand('codex', { home, env }), path.join(runtimes, 'codex', '0.1.0', 'bin', 'codex'));
+    assert.equal(agentCommand('agy', { home, env }), path.join(home, '.local', 'bin', 'agy'));
+    assert.equal(agentCommand('agy', { home, env: { PATH: '', FLOW_AGY_BIN: '/opt/agy' } }), '/opt/agy');
+    assert.equal(agentCommand('gemini', { home, env }), null);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
