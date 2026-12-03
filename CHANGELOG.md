@@ -2,6 +2,13 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [0.5.0](https://github.com/baodhg/FLOW/compare/v0.4.2...v0.5.0) (2026-12-03)
+
+
+### Features
+
+* find and hand off coding sessions across agents ([#20](https://github.com/baodhg/FLOW/issues/20)) ([79ea9f6](https://github.com/baodhg/FLOW/commit/79ea9f6b70b3c29f82e9deea6baa8e8eb432aed0))
+
 ## [0.4.2](https://github.com/baodhg/FLOW/compare/v0.4.1...v0.4.2) (2026-11-28)
 
 
