@@ -12,14 +12,14 @@ test('keeps sessions from the repository and all of its worktrees', () => {
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'flow-scope-')));
   try {
     const repo = path.join(root, 'netverse3d'), tree = path.join(root, 'elsewhere', 'feature'), other = path.join(root, 'other');
-    mkdirSync(repo); mkdirSync(other);
+    mkdirSync(path.join(repo, 'src'), { recursive: true }); mkdirSync(other);
     git(repo, 'init', '-q'); git(repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'init');
     git(repo, 'worktree', 'add', '-q', tree);
     const scope = projectScope(path.join(tree));
     assert.equal(scope.name, 'netverse3d');
     assert.equal(scope.root, repo);
     const s = (id, cwd) => ({ agent: 'codex', id, cwd });
-    const kept = scopeSessions([s('main', repo), s('sub', path.join(repo, 'src')), s('tree', tree), s('other', other), s('win', 'C:\\Users\\Admin\\Desktop\\netverse3d'), s('gone', path.join(root, 'old', 'netverse3d')), s('none', '')], scope);
+    const kept = scopeSessions([s('main', repo), s('sub', path.join(repo, 'src')), s('tree', tree), s('other', other), s('win', 'C:\\Users\\Admin\\Desktop\\netverse3d'), s('gone', path.join(root, 'old', 'netverse3d')), s('inner', path.join(root, 'old', 'netverse3d', 'src')), s('none', '')], scope);
     assert.deepEqual(kept.map(x => x.id), ['main', 'sub', 'tree', 'win', 'gone']);
     const win = kept.find(x => x.id === 'win');
     assert.equal(win.mappedFrom, 'C:\\Users\\Admin\\Desktop\\netverse3d');

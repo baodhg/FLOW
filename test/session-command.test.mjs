@@ -27,3 +27,7 @@ test('command line is shell-quoted and states the working directory', () => {
   const line = commandLine({ agent: 'claude', id, cwd: "/tmp/it's here" });
   assert.equal(line, `cd '/tmp/it'\\''s here' && claude --resume ${id} --dangerously-skip-permissions`);
 });
+
+test('command line uses cmd syntax on Windows', () => {
+  assert.equal(commandLine({ agent: 'codex', id, cwd: 'C:\\Users\\me\\repo' }, 'resume', 'codex', 'win32'), `cd /d "C:\\Users\\me\\repo" && codex --dangerously-bypass-approvals-and-sandbox resume ${id}`);
+});

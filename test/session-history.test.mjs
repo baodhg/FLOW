@@ -143,6 +143,7 @@ test('discovers agy conversations with their workspace and skips internal or chi
     writeFileSync(path.join(agy, 'cache', 'conversation_metadata.json'), JSON.stringify({ conversations: {
       [a]: summary(a, { Title: 'Fix login', WorkspaceURIs: ['file:///Users/me/my%20repo'] }),
       [b]: summary(b, { Preview: 'migrated chat', WorkspaceURIs: ['file:///C:/Users/Admin/Desktop/repo'] }),
+      [bare]: summary(bare, { Preview: 'bad uri', WorkspaceURIs: ['file:///C:/a%ZZ'] }),
       [internal]: { is_internal: true, last_modified_time: '2026-11-01T10:00:00Z' },
     } }));
     for (const id of [a, b, internal, child]) writeFileSync(path.join(agy, 'conversations', `${id}.db`), '');
@@ -157,6 +158,8 @@ test('discovers agy conversations with their workspace and skips internal or chi
     assert.equal(found[internal], undefined);
     if (sqlite.status === 0) assert.equal(found[child], undefined);
     assert.equal(found[bare].cwd, '');
+    assert.equal(found[bare].name, 'bad uri');
+    assert.equal(out.skipped, 0);
     assert.equal(readHistory(found[a]).unsupported, true);
     writeFileSync(path.join(agy, 'cache', 'conversation_metadata.json'), '{broken');
     assert.doesNotThrow(() => discoverHistory({ codex: path.join(root, 'none'), claude: path.join(root, 'none'), gemini: path.join(root, 'none'), agy }));

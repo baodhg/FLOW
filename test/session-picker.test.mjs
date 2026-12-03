@@ -98,3 +98,13 @@ test('search filters the session list and escape exits without selection', async
   press(f2.input, 'escape');
   assert.equal(await cancelled, null);
 });
+
+test('a session with an unusable ID shows the problem instead of crashing', async () => {
+  const f = fixture([{ id: 'not-a-uuid', agent: 'claude', name: 'Odd', cwd: '/repo', updated: '2026-12-02T10:00:00Z' }]);
+  const selection = chooseSession(f.sessions, f);
+  press(f.input, 'return');
+  assert.match(f.last(), /Invalid session ID/);
+  press(f.input, 'escape'); press(f.input, 'escape');
+  assert.equal(await selection, null);
+  assert.equal(f.input.isRaw, false);
+});
