@@ -20,7 +20,7 @@ Works with Claude Code, Codex and Gemini CLI. Requires Node.js 20 or later.
 
 This is a young project from one maintainer, so here is what you can check for yourself before installing:
 
-- **No npm dependencies and no install scripts.** Nothing else is pulled in, and `npm install` runs no code from this package.
+- **No install scripts.** The local MCP server uses `@modelcontextprotocol/sdk` and `zod` as runtime dependencies. Installing through npm runs no code from this package.
 - **Verifiable builds.** Releases are built and published by GitHub Actions with [provenance](https://docs.npmjs.com/generating-provenance-statements/), linking the package to the exact public commit. After installing, run `npm audit signatures` in your project to verify it.
 - **No telemetry.** The package sends no data anywhere.
 - **Nothing changes without you seeing it.** The guided setup lists every change before applying it, and `flow install --dry` previews the same work.
@@ -206,12 +206,12 @@ node bin/flow.mjs provenance --against <project directory>
 
 This is an independent project. It is not affiliated with, sponsored by or endorsed by Anthropic, OpenAI or Google. Claude and Claude Code are trademarks of Anthropic, Codex is a trademark of OpenAI, and Gemini is a trademark of Google; these names are used only to say which products the tool works with.
 
-The package uses `@modelcontextprotocol/sdk` and `zod` for its local MCP server. `gitleaks` is an optional tool and is not bundled: if it is on your machine, `flow secrets scan` also calls it, and otherwise that layer is skipped.
+`gitleaks` is an optional tool and is not bundled: if it is on your machine, `flow secrets scan` also calls it, and otherwise that layer is skipped.
+
+## Find and hand off agent sessions
+
+Run `flow sessions` to browse locally saved Codex, Claude Code and Gemini CLI sessions, search by name or project, and resume with the original agent. `flow sessions mcp` exposes bounded history search and reads to MCP clients for handoffs across agents. See [session handoff](docs/session-handoff.md) ([Tiếng Việt](docs/session-handoff.vi.md)) for setup, examples, quota and privacy considerations.
 
 ## License
 
 [MIT](LICENSE)
-
-### Find and hand off agent sessions
-
-Run `flow sessions` to browse locally saved Codex, Claude Code and Gemini CLI sessions, search by name or project, and resume with the original agent. `flow sessions mcp` exposes bounded history search and reads to MCP clients for handoffs across agents. See [session handoff](docs/session-handoff.md) ([Tiếng Việt](docs/session-handoff.vi.md)) for setup, examples, quota and privacy considerations.
