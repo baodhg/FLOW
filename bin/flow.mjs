@@ -93,7 +93,7 @@ async function main() {
   switch (cmd) {
     case 'sessions':
       if (rest[0] === 'mcp') { await import('../lib/sessions-mcp.mjs'); return 0; }
-      return cmdSessions(opts);
+      return cmdSessions(opts, cwd);
     case 'where':
       return cmdWhere(cwd);
     case 'init':

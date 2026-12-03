@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, realpathSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,7 +20,7 @@ test('finds sessions from all accounts without altering history and uses indexed
     assert.equal(result.sessions.length, 2);
     assert.equal(result.sessions.find(x => x.id === 'one').name, 'Named session');
     assert.equal(result.sessions.find(x => x.id === 'two').archived, true);
-    const cli = spawnSync(process.execPath, ['bin/flow.mjs', 'sessions', 'Named session', '--json'], { cwd: process.cwd(), env: { ...process.env, CODEX_HOME: home }, encoding: 'utf8' });
+    const cli = spawnSync(process.execPath, ['bin/flow.mjs', 'sessions', 'Named session', '--json', '--all'], { cwd: process.cwd(), env: { ...process.env, CODEX_HOME: home }, encoding: 'utf8' });
     assert.equal(cli.status, 0, cli.stderr);
     assert.deepEqual(JSON.parse(cli.stdout).map(x => x.id), ['one']);
     assert.equal(readFileSync(file, 'utf8'), original);
@@ -44,4 +44,24 @@ test('finds agents installed outside PATH, newest Orca runtime first', async () 
     assert.equal(agentCommand('agy', { home, env: { PATH: '', FLOW_AGY_BIN: '/opt/agy' } }), '/opt/agy');
     assert.equal(agentCommand('gemini', { home, env }), null);
   } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test('lists only the current project by default; --all and --agent widen or narrow it', () => {
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'flow-sessions-scope-')));
+  try {
+    const repo = path.join(root, 'repo'), other = path.join(root, 'other'), codex = path.join(root, 'codex');
+    mkdirSync(repo); mkdirSync(other); mkdirSync(path.join(codex, 'sessions'), { recursive: true });
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: repo }).status, 0);
+    const ids = { here: 'aaaaaaaa-0a1b-4c2d-8e3f-a1b2c3d4e5f6', there: 'bbbbbbbb-0a1b-4c2d-8e3f-a1b2c3d4e5f6' };
+    writeFileSync(path.join(codex, 'sessions', 'here.jsonl'), JSON.stringify({ type: 'session_meta', payload: { id: ids.here, cwd: repo } }) + '\n');
+    writeFileSync(path.join(codex, 'sessions', 'there.jsonl'), JSON.stringify({ type: 'session_meta', payload: { id: ids.there, cwd: other } }) + '\n');
+    const env = { ...process.env, CODEX_HOME: codex, CLAUDE_CONFIG_DIR: path.join(root, 'none'), GEMINI_CLI_HOME: path.join(root, 'none') };
+    const flow = (...args) => spawnSync(process.execPath, [path.resolve('bin/flow.mjs'), 'sessions', ...args], { cwd: repo, env, encoding: 'utf8' });
+    const list = (...args) => { const r = flow(...args, '--json'); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout).map(x => x.id).sort(); };
+    assert.deepEqual(list(), [ids.here]);
+    assert.deepEqual(list('--all'), [ids.here, ids.there]);
+    assert.deepEqual(list('--agent', 'claude'), []);
+    assert.deepEqual(list('--all', '--agent', 'codex'), [ids.here, ids.there]);
+    assert.equal(flow('--agent', 'nobody').status, 2);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
