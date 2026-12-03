@@ -1,15 +1,15 @@
 ---
 name: flow-sessions
-description: Dùng khi cần tìm session của Codex, Claude Code hoặc Gemini CLI, tiếp tục bằng agent gốc, hoặc chuyển ngữ cảnh giữa các agent khi hết quota hay đổi công cụ.
+description: Dùng khi cần tìm session của Codex, Claude Code, agy hoặc Gemini CLI, tiếp tục bằng agent gốc, hoặc chuyển ngữ cảnh giữa các agent khi hết quota hay đổi công cụ.
 ---
 
 # flow-sessions — tìm session và bàn giao
 
 Khi được gọi mà chưa có yêu cầu cụ thể, chủ động gọi MCP `search_sessions` không cần từ khóa, truyền `currentAgent` là agent đang chạy và lấy 10 session gần nhất. Hiện danh sách đánh số 1–10, tên, agent, project và thời gian; có lựa chọn Next và Previous. Khi chọn Next, gửi cùng `snapshotId` và `nextOffset` lấy đúng trang kế tiếp và đánh số 11–20, tiếp tục tương tự; Previous gửi cùng `snapshotId` và offset của trang trước. Nếu snapshot hết hạn, tải lại trang đầu và báo danh sách đã cập nhật. Giữ bộ lọc và thứ tự trong suốt lượt chọn, cho phép tìm theo từ khóa nếu chưa thấy. Không yêu cầu người dùng tự tìm ID.
 
-Khi người dùng chọn session, xem decision từ `search_sessions` hoặc gọi `session_actions` với agent hiện tại. Nếu cùng agent và người dùng muốn mở lại, gọi `resume_session` với `action: open_original_agent`: công cụ mở agent gốc trong terminal mới, không chuyển chat hiện tại. Nếu khác agent, mặc định đọc session bằng `read_session` và lập bàn giao để tiếp tục công việc trong agent hiện tại; không nói là resume session gốc. Chỉ gọi `resume_session` khi người dùng thực sự yêu cầu mở agent gốc. Không hỏi lại nếu ý định đã rõ.
+Khi người dùng chọn session, xem decision từ `search_sessions` hoặc gọi `session_actions` với agent hiện tại. Nếu cùng agent và người dùng muốn mở lại, gọi `resume_session` với `action: open_original_agent`: công cụ mở agent gốc trong terminal mới với full-access (agent chạy lệnh không hỏi, không sandbox), không chuyển chat hiện tại. Báo người dùng là phiên mở ra chạy full-access. Session agy chưa đọc được nội dung (`unsupported: true`); khi đó chỉ mở bằng agy. Nếu khác agent, mặc định đọc session bằng `read_session` và lập bàn giao để tiếp tục công việc trong agent hiện tại; không nói là resume session gốc. Chỉ gọi `resume_session` khi người dùng thực sự yêu cầu mở agent gốc. Không hỏi lại nếu ý định đã rõ.
 
-Báo đúng kết quả; mở terminal chưa đảm bảo agent đăng nhập hoặc resume thành công. Nếu MCP chưa được nạp, nói rõ cần khởi động lại agent; người dùng cũng có thể chạy `flow sessions` trong terminal để chọn trực tiếp bằng ↑/↓, Tab, ←/→ và Enter. Không giả vờ chuyển tab Orca khi môi trường không hỗ trợ.
+Báo đúng kết quả; mở terminal chưa đảm bảo agent đăng nhập hoặc resume thành công. Nếu MCP chưa được nạp, nói rõ cần khởi động lại agent; người dùng cũng có thể chạy `flow sessions` trong terminal để chọn trực tiếp: lệnh lọc theo repo hiện tại, Tab chuyển tab nền tảng, ↑/↓ chọn, ←/→ chuyển trang, Enter mở tuỳ chọn với mặc định Tiếp tục (full-access). Không giả vờ chuyển tab Orca khi môi trường không hỗ trợ.
 
 ## Chuyển sang agent khác
 
