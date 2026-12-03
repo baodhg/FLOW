@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, realpathSync as fsRealpath } from 'node:fs';
+
+const realpathSync = fsRealpath.native;
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';

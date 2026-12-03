@@ -24,7 +24,7 @@ test('rejects unknown agents and IDs that could be read as flags', () => {
 });
 
 test('command line is shell-quoted and states the working directory', () => {
-  const line = commandLine({ agent: 'claude', id, cwd: "/tmp/it's here" });
+  const line = commandLine({ agent: 'claude', id, cwd: "/tmp/it's here" }, 'resume', 'claude', 'linux');
   assert.equal(line, `cd '/tmp/it'\\''s here' && claude --resume ${id} --dangerously-skip-permissions`);
 });
 
