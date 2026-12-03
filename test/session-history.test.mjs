@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { discoverHistory, readHistory } from '../lib/session-history.mjs';
 import { openSession } from '../lib/session-launch.mjs';
 import { sessionActions } from '../lib/session-actions.mjs';
@@ -70,6 +71,9 @@ test('MCP server negotiates stdio and advertises bounded history tools', async (
     assert.equal(responses.find(x => x.id === 1)?.result?.capabilities?.tools?.listChanged, false);
     assert.deepEqual(responses.find(x => x.id === 2)?.result?.tools.map(t => t.name).sort(), ['read_session', 'resume_session', 'search_sessions', 'session_actions']);
     assert.equal(responses.find(x => x.id === 2)?.result?.tools[0]?.inputSchema?.type, 'object');
+    const resumeTool = responses.find(x => x.id === 2).result.tools.find(t => t.name === 'resume_session');
+    assert.match(resumeTool.description, /\(full-access\)/);
+    assert.ok(resumeTool.inputSchema.properties.agent.enum.includes('agy'));
     const payload = JSON.parse(responses.find(x => x.id === 3).result.content[0].text);
     assert.equal(payload.messages[0].text, 'handoff evidence');
     const page1 = JSON.parse(responses.find(x => x.id === 4).result.content[0].text);
@@ -109,7 +113,7 @@ test('opens only the selected session with the proper agent in its own terminal'
     let launch;
     openSession({ agent: 'codex', id: '01234567-89ab-cdef-0123-456789abcdef', cwd: process.cwd() }, { platform: 'darwin', run: (bin, args) => { launch = { bin, args }; return { status: 0 }; } });
     assert.equal(launch.bin, 'osascript');
-    assert.match(launch.args[1], /resume/);
+    assert.match(launch.args[1], /'--dangerously-bypass-approvals-and-sandbox' 'resume'/);
     assert.match(launch.args[1], /01234567-89ab-cdef-0123-456789abcdef/);
     assert.throws(() => openSession({ agent: 'codex', id: '--dangerously-bypass-approvals-and-sandbox', cwd: process.cwd() }, { platform: 'darwin' }), /Invalid/);
     assert.throws(() => openSession({ agent: 'codex', id: '01234567-89ab-cdef-0123-456789abcdef', cwd: process.cwd() }, { platform: 'win32' }), /not supported/);
@@ -125,4 +129,40 @@ test('a session from another agent is analyzed instead of resumed in the current
   const same = sessionActions('codex', 'codex');
   assert.equal(same.recommended, 'open_original_agent');
   assert.equal(same.resumeInCurrentChat, false);
+});
+
+test('discovers agy conversations with their workspace and skips internal or child ones', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const root = mkdtempSync(path.join(os.tmpdir(), 'flow-agy-'));
+  try {
+    const agy = path.join(root, 'agy');
+    mkdirSync(path.join(agy, 'cache'), { recursive: true });
+    mkdirSync(path.join(agy, 'conversations'));
+    const a = 'aaaaaaaa-0a1b-4c2d-8e3f-a1b2c3d4e5f6', b = 'bbbbbbbb-0a1b-4c2d-8e3f-a1b2c3d4e5f6';
+    const internal = 'cccccccc-0a1b-4c2d-8e3f-a1b2c3d4e5f6', child = 'dddddddd-0a1b-4c2d-8e3f-a1b2c3d4e5f6', bare = 'eeeeeeee-0a1b-4c2d-8e3f-a1b2c3d4e5f6';
+    const summary = (ID, extra) => ({ summary: { ID, Title: '', Preview: '', UpdatedAt: '2026-11-01T10:00:00Z', WorkspaceURIs: [], Internal: false, ...extra }, is_internal: false });
+    writeFileSync(path.join(agy, 'cache', 'conversation_metadata.json'), JSON.stringify({ conversations: {
+      [a]: summary(a, { Title: 'Fix login', WorkspaceURIs: [pathToFileURL(path.join(root, 'my repo')).href] }),
+      [b]: summary(b, { Preview: 'migrated chat', WorkspaceURIs: ['file:///C:/Users/Admin/Desktop/repo'] }),
+      [bare]: summary(bare, { Preview: 'bad uri', WorkspaceURIs: ['file:///C:/a%ZZ'] }),
+      [internal]: { is_internal: true, last_modified_time: '2026-11-01T10:00:00Z' },
+    } }));
+    for (const id of [a, b, internal, child]) writeFileSync(path.join(agy, 'conversations', `${id}.db`), '');
+    writeFileSync(path.join(agy, 'conversations', `${bare}.pb`), '');
+    const sqlite = spawnSync('sqlite3', [path.join(agy, 'conversation_summaries.db'), `CREATE TABLE conversation_summaries (conversation_id text, title text, preview text, last_modified_time datetime, workspace_uris text, parent_conversation_id text); INSERT INTO conversation_summaries VALUES ('${child}', 'Child', '', '2026-11-02 10:00:00+00:00', '["file:///Users/me/repo"]', '${a}');`]);
+    const out = discoverHistory({ codex: path.join(root, 'none'), claude: path.join(root, 'none'), gemini: path.join(root, 'none'), agy });
+    const found = Object.fromEntries(out.sessions.filter(s => s.agent === 'agy').map(s => [s.id, s]));
+    assert.equal(found[a].name, 'Fix login');
+    assert.equal(found[a].cwd, path.join(root, 'my repo'));
+    assert.equal(found[b].name, 'migrated chat');
+    assert.equal(found[b].cwd, 'C:\\Users\\Admin\\Desktop\\repo');
+    assert.equal(found[internal], undefined);
+    if (sqlite.status === 0) assert.equal(found[child], undefined);
+    assert.equal(found[bare].cwd, '');
+    assert.equal(found[bare].name, 'bad uri');
+    assert.equal(out.skipped, 0);
+    assert.equal(readHistory(found[a]).unsupported, true);
+    writeFileSync(path.join(agy, 'cache', 'conversation_metadata.json'), '{broken');
+    assert.doesNotThrow(() => discoverHistory({ codex: path.join(root, 'none'), claude: path.join(root, 'none'), gemini: path.join(root, 'none'), agy }));
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

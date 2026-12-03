@@ -210,7 +210,7 @@ This is an independent project. It is not affiliated with, sponsored by or endor
 
 ## Find and hand off agent sessions
 
-Run `flow sessions` to browse locally saved Codex, Claude Code and Gemini CLI sessions, search by name or project, and resume with the original agent. `flow sessions mcp` exposes bounded history search and reads to MCP clients for handoffs across agents. See [session handoff](docs/session-handoff.md) ([Tiếng Việt](docs/session-handoff.vi.md)) for setup, examples, quota and privacy considerations.
+Run `flow sessions` in a project to browse its locally saved Codex, Claude Code, agy and Gemini CLI sessions (all worktrees included) in one tab per agent, and resume with the original agent in full-access mode (no permission prompts, no sandbox); `--all` lists every project. `flow sessions mcp` exposes bounded history search and reads to MCP clients for handoffs across agents. See [session handoff](docs/session-handoff.md) ([Tiếng Việt](docs/session-handoff.vi.md)) for setup, examples, quota and privacy considerations.
 
 ## License
 

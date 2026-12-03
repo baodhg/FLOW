@@ -1,16 +1,38 @@
 # Find and hand off agent sessions
 
-FLOW can browse local sessions from Codex, Claude Code and Gemini CLI. It can also expose bounded history reads to an agent through a local MCP server. It does not convert one provider's native session into another provider's session.
+FLOW can browse local sessions from Codex, Claude Code, agy (Antigravity CLI) and Gemini CLI. It can also expose bounded history reads to an agent through a local MCP server. It does not convert one provider's native session into another provider's session.
 
 ## Browse and resume
 
-Run `flow sessions` in a terminal. Use ↑/↓ to select a session, ←/→ to change pages of 10, Tab to move focus and Enter to open. Press `/` to search and Esc to quit. `flow sessions words` starts filtered; `flow sessions --json` outputs metadata. Set `FLOW_CODEX_BIN`, `FLOW_CLAUDE_BIN`, or `FLOW_GEMINI_BIN` if the matching executable is not on PATH. Orca's installed Codex is detected on macOS.
+Run `flow sessions` inside a project. It lists the sessions of that repository and all of its worktrees; outside Git it lists the current folder and its subfolders. `flow sessions --all` lists every project, `flow sessions --agent claude|codex|agy|gemini` keeps one agent, `flow sessions words` starts filtered and `flow sessions --json` outputs metadata.
 
-Codex histories come from `CODEX_HOME` or `~/.codex`; Claude Code from `CLAUDE_CONFIG_DIR` or `~/.claude/projects`; Gemini CLI from `~/.gemini/tmp`. Only local files are included, not cloud-only sessions. Gemini macOS sandbox-exec runtime history under `~/.cache/.gemini` is not yet supported. Titles may be unavailable, and older or malformed records may not be readable. Gemini sessions are project-scoped: when the project path is missing or moved, open the original project and run `gemini --resume ID`. Archived sessions are labelled when that information is available. The current login and provider determine whether a native resume succeeds.
+Tab and Shift-Tab switch between the All, Claude, Codex, agy and Gemini tabs; every tab shows its count, even when it is 0. Use ↑/↓ to select, ←/→ to change pages of 10, `/` to search and Esc to quit. Enter opens the options for the session:
+
+| Option | What runs |
+|---|---|
+| Resume (full-access), the default | the original agent reopens the session in its folder |
+| Fork (full-access) | Claude and Codex only: a new session starting from this one |
+| Copy command | the resume command goes to the clipboard and is printed |
+| Hand off to another agent | prints a prompt for another agent to read the session through MCP |
+
+**Resuming always runs with full access.** The agent runs commands and edits files without asking and without a sandbox. FLOW prints the exact command, marked `(full-access)`, before starting it:
+
+| Agent | Command, run in the session's folder |
+|---|---|
+| Codex | `codex --dangerously-bypass-approvals-and-sandbox resume ID` |
+| Claude Code | `claude --resume ID --dangerously-skip-permissions` |
+| agy | `agy --conversation ID --dangerously-skip-permissions` |
+| Gemini CLI | `gemini --resume ID --yolo` |
+
+A session whose folder is not on this machine (recorded on another computer, or in a removed worktree) is kept when a folder in its path has the project's name. It is labelled `mapped`, shows its original path, and resumes from the project root.
+
+Set `FLOW_CODEX_BIN`, `FLOW_CLAUDE_BIN`, `FLOW_AGY_BIN` or `FLOW_GEMINI_BIN` if the executable is not on PATH. On macOS, Codex and Claude Code installed by Orca and agy in `~/.local/bin` are detected.
+
+Codex histories come from `CODEX_HOME` or `~/.codex`; Claude Code from `CLAUDE_CONFIG_DIR` or `~/.claude/projects`; Gemini CLI from `~/.gemini/tmp`; agy from `~/.gemini/antigravity-cli` (or `FLOW_AGY_HOME`). agy keeps its metadata in undocumented files, so a new agy release may stop FLOW from listing its sessions, and agy conversation text cannot be read for a handoff yet. Only local files are included, not cloud-only sessions. Gemini macOS sandbox-exec runtime history under `~/.cache/.gemini` is not yet supported. Titles may be unavailable, and older or malformed records may not be readable. Archived sessions are labelled when that information is available. The current login and provider determine whether a native resume succeeds.
 
 ## Choose from chat
 
-Invoke `$flow-sessions` without a query to see 10 recent sessions, page with Next/Previous, and choose one. On macOS the `resume_session` MCP tool opens the selected session in a new Terminal window, using the original agent. Opening Terminal does not guarantee the agent successfully resumed; it may prompt for authentication or report an error. On other operating systems, use the interactive `flow sessions` command in a terminal. The tool recommends analysis and a handoff when the source belongs to a different agent; it opens the original agent only when explicitly requested. Neither action replaces the current chat with the original session.
+Invoke `$flow-sessions` without a query to see 10 recent sessions, page with Next/Previous, and choose one. On macOS the `resume_session` MCP tool opens the selected session in a new Terminal window, using the original agent with full access, exactly as `flow sessions` does. Opening Terminal does not guarantee the agent successfully resumed; it may prompt for authentication or report an error. On other operating systems, use the interactive `flow sessions` command in a terminal. The tool recommends analysis and a handoff when the source belongs to a different agent; it opens the original agent only when explicitly requested. Neither action replaces the current chat with the original session.
 
 ## Connect MCP
 
@@ -20,6 +42,7 @@ Configure a local stdio MCP server named `flow-sessions` using command `flow` an
 codex mcp add flow-sessions -- flow sessions mcp
 claude mcp add --transport stdio flow-sessions -- flow sessions mcp
 gemini mcp add flow-sessions flow sessions mcp
+agy mcp add flow-sessions flow sessions mcp
 ```
 
 Run the commands for the clients you use, and reload or restart them if necessary. The exact client configuration scope follows each CLI's settings. If `flow` is not on a client's PATH, use its absolute executable path. The server runs locally over stdio; it does not need a network listener. MCP clients have access to local session content via the server, so connect it only to clients you trust.
