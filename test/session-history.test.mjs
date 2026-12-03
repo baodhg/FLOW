@@ -70,6 +70,9 @@ test('MCP server negotiates stdio and advertises bounded history tools', async (
     assert.equal(responses.find(x => x.id === 1)?.result?.capabilities?.tools?.listChanged, false);
     assert.deepEqual(responses.find(x => x.id === 2)?.result?.tools.map(t => t.name).sort(), ['read_session', 'resume_session', 'search_sessions', 'session_actions']);
     assert.equal(responses.find(x => x.id === 2)?.result?.tools[0]?.inputSchema?.type, 'object');
+    const resumeTool = responses.find(x => x.id === 2).result.tools.find(t => t.name === 'resume_session');
+    assert.match(resumeTool.description, /\(full-access\)/);
+    assert.ok(resumeTool.inputSchema.properties.agent.enum.includes('agy'));
     const payload = JSON.parse(responses.find(x => x.id === 3).result.content[0].text);
     assert.equal(payload.messages[0].text, 'handoff evidence');
     const page1 = JSON.parse(responses.find(x => x.id === 4).result.content[0].text);
@@ -109,7 +112,7 @@ test('opens only the selected session with the proper agent in its own terminal'
     let launch;
     openSession({ agent: 'codex', id: '01234567-89ab-cdef-0123-456789abcdef', cwd: process.cwd() }, { platform: 'darwin', run: (bin, args) => { launch = { bin, args }; return { status: 0 }; } });
     assert.equal(launch.bin, 'osascript');
-    assert.match(launch.args[1], /resume/);
+    assert.match(launch.args[1], /'--dangerously-bypass-approvals-and-sandbox' 'resume'/);
     assert.match(launch.args[1], /01234567-89ab-cdef-0123-456789abcdef/);
     assert.throws(() => openSession({ agent: 'codex', id: '--dangerously-bypass-approvals-and-sandbox', cwd: process.cwd() }, { platform: 'darwin' }), /Invalid/);
     assert.throws(() => openSession({ agent: 'codex', id: '01234567-89ab-cdef-0123-456789abcdef', cwd: process.cwd() }, { platform: 'win32' }), /not supported/);
