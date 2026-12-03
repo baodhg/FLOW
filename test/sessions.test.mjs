@@ -65,3 +65,30 @@ test('lists only the current project by default; --all and --agent widen or narr
     assert.equal(flow('--agent', 'nobody').status, 2);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('a chosen session runs its agent with full access in the right folder and says so first', async () => {
+  const { runChoice } = await import('../lib/sessions.mjs');
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'flow-run-')));
+  const before = process.env.FLOW_CODEX_BIN;
+  try {
+    process.env.FLOW_CODEX_BIN = '/fake/codex';
+    const id = 'aaaaaaaa-0a1b-4c2d-8e3f-a1b2c3d4e5f6';
+    const session = { agent: 'codex', id, cwd: 'C:\\old\\repo', mappedFrom: 'C:\\old\\repo', launchCwd: root };
+    const calls = [], logs = [];
+    const run = (bin, args, options) => { calls.push({ bin, args, cwd: options.cwd, input: options.input }); return { status: 0 }; };
+    assert.equal(runChoice({ session, action: 'resume' }, { run, log: line => logs.push(line) }), 0);
+    assert.deepEqual(calls[0], { bin: '/fake/codex', args: ['--dangerously-bypass-approvals-and-sandbox', 'resume', id], cwd: root, input: undefined });
+    assert.match(logs.join('\n'), /\(full-access\) cd .* && codex --dangerously-bypass-approvals-and-sandbox resume/);
+    assert.match(logs.join('\n'), /C:\\old\\repo/);
+    calls.length = 0; logs.length = 0;
+    assert.equal(runChoice({ session, action: 'copy' }, { run, log: line => logs.push(line), platform: 'darwin' }), 0);
+    assert.equal(calls[0].bin, 'pbcopy');
+    assert.match(calls[0].input, /codex --dangerously-bypass-approvals-and-sandbox resume/);
+    logs.length = 0;
+    assert.equal(runChoice({ session, action: 'handoff' }, { run, log: line => logs.push(line) }), 0);
+    assert.match(logs.join('\n'), new RegExp(`read_session.*agent "codex".*${id}`));
+  } finally {
+    if (before === undefined) delete process.env.FLOW_CODEX_BIN; else process.env.FLOW_CODEX_BIN = before;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
