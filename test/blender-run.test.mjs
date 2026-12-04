@@ -42,8 +42,9 @@ test('with nothing installed the plain command name is left for PATH', () => {
 
 test('Blender runs headless, without user add-ons, and fails on a Python error', () => {
   const args = blenderArgs('make.py', ['out.blend'], { open: 'kit.blend' });
-  assert.deepEqual(args, ['-b', 'kit.blend', '--factory-startup', '--python-exit-code', '3', '-P', 'make.py', '--', 'out.blend']);
-  assert.deepEqual(blenderArgs('make.py', []), ['-b', '--factory-startup', '--python-exit-code', '3', '-P', 'make.py', '--']);
+  const quiet = ['--python-expr', 'import sys; sys.dont_write_bytecode = True'];
+  assert.deepEqual(args, ['-b', 'kit.blend', '--factory-startup', '--python-exit-code', '3', ...quiet, '-P', 'make.py', '--', 'out.blend']);
+  assert.deepEqual(blenderArgs('make.py', []), ['-b', '--factory-startup', '--python-exit-code', '3', ...quiet, '-P', 'make.py', '--']);
 });
 
 test('a missing Blender is reported with how to point at it', () => {
@@ -77,4 +78,32 @@ test('render_views writes one picture per view of the chosen object', { skip: !h
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.match(run.stdout, /SIZE 1\.0 1\.0 1\.0 tris 12/);
   for (const view of ['front', 'back', 'side', 'top', 'iso']) assert.ok(fs.statSync(`${prefix}-${view}.png`).size > 0, view);
+});
+
+const MODELING = path.join(SCRIPTS, 'modeling');
+const BUILD = path.resolve(import.meta.dirname, 'fixtures', 'blender', 'build_kit.py');
+
+function buildKit(t, mode) {
+  const dir = tempDir(t);
+  const out = path.join(dir, 'kit.glb');
+  const run = spawnSync(process.execPath, [RUN, BUILD, '--', MODELING, out, mode], { encoding: 'utf8', timeout: 240000 });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  return { out, log: run.stdout, value: (key) => run.stdout.match(new RegExp(`^${key} (.*)$`, 'm'))?.[1] };
+}
+
+test('a boolean cut keeps every palette row and marks the cut faces soft', { skip: !hasBlender && 'Blender is not installed', timeout: 300000 }, async (t) => {
+  const { out, value } = buildKit(t, 'isolated');
+  assert.deepEqual(value('ROWS').split(','), ['body', 'glow', 'metal', 'soft']);
+  const { auditGlb } = await import('../skills/blender-craft/scripts/glb_audit.mjs');
+  const report = auditGlb(fs.readFileSync(out));
+  assert.deepEqual(report.errors, []);
+  assert.deepEqual(report.parts.map((part) => part.name).sort(), ['crate', 'road']);
+  assert.equal(fs.existsSync(path.join(MODELING, '__pycache__')), false, 'Blender must not write bytecode into the installed skill');
+});
+
+test('a part whose top sits on the ground plane bakes dark unless ground_for leaves the ground out', { skip: !hasBlender && 'Blender is not installed', timeout: 300000 }, (t) => {
+  const dark = Number(buildKit(t, 'ground').value('ROAD_TOP'));
+  const lit = Number(buildKit(t, 'isolated').value('ROAD_TOP'));
+  assert.ok(dark < 0.35, `with the ground plane the road top should be dark, got ${dark}`);
+  assert.ok(lit > 0.7, `without the ground plane the road top should be lit, got ${lit}`);
 });

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const PYTHON_ERROR_EXIT = '3';
 const NOT_FOUND_EXIT = 127;
+const NO_BYTECODE = 'import sys; sys.dont_write_bytecode = True';
 
 function defaultRoots(platform) {
   if (platform === 'darwin') return ['/Applications', path.join(os.homedir(), 'Applications')];
@@ -53,7 +54,7 @@ export function findBlender({ env = process.env, platform = process.platform, ro
 }
 
 export function blenderArgs(script, args = [], { open } = {}) {
-  return ['-b', ...(open ? [open] : []), '--factory-startup', '--python-exit-code', PYTHON_ERROR_EXIT, '-P', script, '--', ...args];
+  return ['-b', ...(open ? [open] : []), '--factory-startup', '--python-exit-code', PYTHON_ERROR_EXIT, '--python-expr', NO_BYTECODE, '-P', script, '--', ...args];
 }
 
 export function runBlender(script, args = [], { open, env = {}, stdio = 'inherit' } = {}) {
