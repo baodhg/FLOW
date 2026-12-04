@@ -246,15 +246,15 @@ class HeroPart:
                 point + (side * math.cos(2 * math.pi * s / sides) + up * math.sin(2 * math.pi * s / sides)) * radius
                 for s in range(sides)
             ])
-        if closed:
-            rings.append(rings[0])
         verts, faces = [], []
         for ring in rings:
             verts.extend(ring)
-        for r in range(len(rings) - 1):
+        spans = len(rings) if closed else len(rings) - 1
+        for r in range(spans):
+            following = (r + 1) % len(rings)
             for s in range(sides):
                 n = (s + 1) % sides
-                faces.append([r * sides + s, (r + 1) * sides + s, (r + 1) * sides + n, r * sides + n])
+                faces.append([r * sides + s, following * sides + s, following * sides + n, r * sides + n])
         if not closed:
             faces.append(list(range(sides)))
             last = (len(rings) - 1) * sides
@@ -346,6 +346,81 @@ class HeroPart:
 
 
 HARD_EDGE_DEGREES = 62
+
+
+DEFAULT_LOOK = {'color': '#808080', 'roughness': 0.6, 'metallic': 0.0}
+
+
+def hex_rgb(value):
+    value = value.lstrip('#')
+    return [int(value[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+
+
+def row_colours(entry, width):
+    stops = entry.get('color', DEFAULT_LOOK['color'])
+    stops = [hex_rgb(stop) for stop in ([stops] if isinstance(stops, str) else stops)]
+    if len(stops) == 1:
+        return [stops[0]] * width
+    colours = []
+    for x in range(width):
+        t = x / (width - 1) * (len(stops) - 1)
+        low = min(int(t), len(stops) - 2)
+        f = t - low
+        colours.append([a + (b - a) * f for a, b in zip(stops[low], stops[low + 1])])
+    return colours
+
+
+def palette_images(palette, width=64):
+    height = len(palette.uv_rows)
+    color = bpy.data.images.new('palette-color', width, height, alpha=False)
+    orm = bpy.data.images.new('palette-orm', width, height, alpha=False)
+    color.colorspace_settings.name = 'sRGB'
+    orm.colorspace_settings.name = 'Non-Color'
+    color_pixels = [0.0] * (width * height * 4)
+    orm_pixels = [0.0] * (width * height * 4)
+    for index, row in enumerate(palette.uv_rows):
+        entry = {**DEFAULT_LOOK, **palette.look.get(row, {})} if row else DEFAULT_LOOK
+        y = height - 1 - index
+        for x, rgb in enumerate(row_colours(entry, width)):
+            start = (y * width + x) * 4
+            color_pixels[start:start + 4] = [*rgb, 1.0]
+            orm_pixels[start:start + 4] = [1.0, entry['roughness'], entry['metallic'], 1.0]
+    color.pixels = color_pixels
+    orm.pixels = orm_pixels
+    for image in (color, orm):
+        image.pack()
+    return color, orm
+
+
+def palette_materials(palette, width=64):
+    color, orm = palette_images(palette, width)
+    materials = []
+    for name in ('surface', 'glow'):
+        material = bpy.data.materials.new(name)
+        material.use_nodes = True
+        tree = material.node_tree
+        shader = tree.nodes.get('Principled BSDF')
+        mapping = tree.nodes.new('ShaderNodeUVMap')
+        mapping.uv_map = 'palette'
+        base = tree.nodes.new('ShaderNodeTexImage')
+        base.image = color
+        base.interpolation = 'Closest'
+        tree.links.new(mapping.outputs['UV'], base.inputs['Vector'])
+        tree.links.new(base.outputs['Color'], shader.inputs['Base Color'])
+        if name == 'surface':
+            pbr = tree.nodes.new('ShaderNodeTexImage')
+            pbr.image = orm
+            pbr.interpolation = 'Closest'
+            split = tree.nodes.new('ShaderNodeSeparateColor')
+            tree.links.new(mapping.outputs['UV'], pbr.inputs['Vector'])
+            tree.links.new(pbr.outputs['Color'], split.inputs['Color'])
+            tree.links.new(split.outputs['Green'], shader.inputs['Roughness'])
+            tree.links.new(split.outputs['Blue'], shader.inputs['Metallic'])
+        else:
+            tree.links.new(base.outputs['Color'], shader.inputs['Emission Color'])
+            shader.inputs['Emission Strength'].default_value = 1.0
+        materials.append(material)
+    return materials
 
 
 def finish_hero(part, collection, materials):

@@ -5,7 +5,8 @@ CUT_ROW = 'cut'
 
 
 class Palette:
-    def __init__(self, surface, glow=(), images=(), extra_surface=(), extra_glow=()):
+    def __init__(self, surface, glow=(), images=(), extra_surface=(), extra_glow=(), look=None):
+        self.look = dict(look or {})
         self.surface = list(surface) + list(extra_surface)
         self.glow = list(glow) + list(extra_glow)
         self.images = list(images)
@@ -24,7 +25,7 @@ class Palette:
         data = json.loads(Path(path).read_text(encoding='utf-8'))
         palette = data.get('palette', data)
         extra = palette.get('extra', {})
-        return cls(palette['surface'], palette.get('glow', ()), palette.get('images', ()), extra.get('surface', ()), extra.get('glow', ()))
+        return cls(palette['surface'], palette.get('glow', ()), palette.get('images', ()), extra.get('surface', ()), extra.get('glow', ()), data.get('look'))
 
     def index(self, row):
         if row not in self.rows:

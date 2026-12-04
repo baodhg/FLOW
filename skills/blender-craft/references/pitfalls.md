@@ -14,6 +14,8 @@ Mỗi dòng: dấu hiệu → nguyên nhân → cách né. Phần lớn không l
 
 ## Vật liệu và UV
 
+- **Mỗi hàng màu một vật liệu** → mỗi vật liệu một lời gọi vẽ, bảng màu mất tác dụng → `kit.palette_materials`, màu ở khoá `look`.
+
 - **Boolean xong mất màu, mọi mặt về hàng đầu** → Boolean EXACT xoá chỉ số vật liệu của mặt khi khe vật liệu là `None` → gán vật liệu giữ chỗ thật cho mọi hàng (`row_material`); mặt do cutter tạo mang khe riêng `cut` rồi mới gán về hàng mềm; đừng nhận diện mặt cắt bằng hàng màu.
 - **Màu lệch hàng sau khi xuất** → glTF lật trục V so với Blender: `v_gltf = 1 − v_blender`; tâm hàng là `(row + 0.5) / số hàng`.
 - **Decal hiện một màu đặc** → UV của mặt phẳng decal bị gộp về một điểm khi không map riêng từng mặt → map ảnh theo từng mặt (`image_rect`).
@@ -37,6 +39,8 @@ Mỗi dòng: dấu hiệu → nguyên nhân → cách né. Phần lớn không l
 - **Ảnh eevee tối đen** → cảnh không có đèn, chỉ màu nền thế giới → `render_views.py` giữ đèn của cảnh và tự thêm một đèn khoá khi không có đèn nào (in dòng `LIGHTS`).
 
 ## Trang xem trên web
+
+- **Dải sáng xanh trong Blender thành vệt trắng trong engine** → màu phát sáng nhân cường độ lớn hơn 1 rồi qua ánh xạ tông bị cháy về trắng → cường độ 1, màu bão hoà; kiểm bằng `view_glb.mjs` chứ không bằng ảnh Blender.
 
 - **Số lời gọi vẽ chỉ đếm pass cuối** → `renderer.info` tự reset mỗi pass → `autoReset = false` và `reset()` trước `composer.render()`.
 - **Phần tử có `hidden` vẫn hiện** → CSS `display` thắng thuộc tính `hidden` → thêm `[hidden] { display: none }`.

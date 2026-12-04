@@ -80,6 +80,20 @@ test('render_views writes one picture per view of the chosen object', { skip: !h
   for (const view of ['front', 'back', 'side', 'top', 'iso']) assert.ok(fs.statSync(`${prefix}-${view}.png`).size > 0, view);
 });
 
+test('render_views can stand a figure of a given height beside the target for scale', { skip: !hasBlender && 'Blender is not installed', timeout: 180000 }, (t) => {
+  const dir = tempDir(t);
+  const blend = path.join(dir, 'cube.blend');
+  const make = path.join(dir, 'make.py');
+  fs.writeFileSync(make, ['import bpy, sys', 'out = sys.argv[sys.argv.index("--") + 1]', 'bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.5))', 'bpy.context.object.name = "crate"', 'bpy.ops.wm.save_as_mainfile(filepath=out)', ''].join('\n'));
+  assert.equal(spawnSync(process.execPath, [RUN, make, '--', blend], { encoding: 'utf8' }).status, 0);
+  const prefix = path.join(dir, 'crate');
+  const run = spawnSync(process.execPath, [RUN, path.join(SCRIPTS, 'render_views.py'), '--', blend, 'crate', prefix, '--views', 'front', '--size', '120', '--ref-height', '1.75'], { encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(run.stdout, /SIZE 1\.0 1\.0 1\.0 tris 12/, 'the figure is not part of the measured target');
+  assert.match(run.stdout, /^REF height 1\.75 /m);
+  assert.ok(fs.statSync(`${prefix}-front.png`).size > 0);
+});
+
 test('an eevee review keeps the scene lights and adds a key light only when there is none', { skip: !hasBlender && 'Blender is not installed', timeout: 300000 }, (t) => {
   const dir = tempDir(t);
   const make = path.join(dir, 'make.py');
@@ -114,6 +128,68 @@ test('an eevee review keeps the scene lights and adds a key light only when ther
 
 const MODELING = path.join(SCRIPTS, 'modeling');
 const BUILD = path.resolve(import.meta.dirname, 'fixtures', 'blender', 'build_kit.py');
+
+test('a closed tube along a rounded rectangle is one watertight loop with no seam', { skip: !hasBlender && 'Blender is not installed', timeout: 240000 }, (t) => {
+  const dir = tempDir(t);
+  const script = path.join(dir, 'ring.py');
+  fs.writeFileSync(
+    script,
+    [
+      'import sys, bmesh, bpy',
+      'sys.path.insert(0, sys.argv[sys.argv.index("--") + 1])',
+      'import kit',
+      'from palette import Palette',
+      'for ob in list(bpy.data.objects): bpy.data.objects.remove(ob)',
+      'collection = bpy.data.collections.new("kit")',
+      'bpy.context.scene.collection.children.link(collection)',
+      'part = kit.HeroPart("footrest", Palette(["metal"], ["glow"]))',
+      'points = [(x, y, 0.27) for x, y in kit.rounded_rect(0, 0, 0.16, 0.14, 0.03, corner=3)]',
+      'part.tube(points, 0.012, "metal", sides=8, closed=True)',
+      'ob = kit.finish_hero(part, collection, [bpy.data.materials.new("surface"), bpy.data.materials.new("glow")])',
+      'bm = bmesh.new(); bm.from_mesh(ob.data)',
+      'print("VERTS", len(bm.verts), "EXPECTED", len(points) * 8)',
+      'print("OPEN_EDGES", sum(1 for e in bm.edges if len(e.link_faces) != 2))',
+      '',
+    ].join('\n'),
+  );
+  const run = spawnSync(process.execPath, [RUN, script, '--', MODELING], { encoding: 'utf8', timeout: 200000 });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  const [, verts, expected] = run.stdout.match(/^VERTS (\d+) EXPECTED (\d+)$/m);
+  assert.equal(verts, expected, 'the first ring must be reused, not copied');
+  assert.match(run.stdout, /^OPEN_EDGES 0$/m);
+});
+
+test('a palette look becomes two atlas materials whose rows carry colour, roughness and metalness', { skip: !hasBlender && 'Blender is not installed', timeout: 300000 }, (t) => {
+  const dir = tempDir(t);
+  const paletteFile = path.join(dir, 'palette.json');
+  fs.writeFileSync(paletteFile, JSON.stringify({
+    palette: { surface: ['body', 'metal'], glow: ['strip'] },
+    look: {
+      body: { color: '#ff0000', roughness: 0.9 },
+      metal: { color: ['#000000', '#ffffff'], roughness: 0.2, metallic: 1 },
+      strip: { color: '#00ffff' },
+    },
+  }));
+  const out = path.join(dir, 'look.glb');
+  const run = spawnSync(process.execPath, [RUN, path.resolve(import.meta.dirname, 'fixtures', 'blender', 'build_look.py'), '--', MODELING, paletteFile, out], { encoding: 'utf8', timeout: 240000 });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(run.stdout, /^MATERIALS surface,glow$/m);
+  const pixel = (row) => JSON.parse(run.stdout.match(new RegExp(`^PIXEL ${row} (.*)$`, 'm'))[1]);
+  assert.deepEqual(pixel('body').left, [1, 0, 0]);
+  assert.deepEqual(pixel('body').orm.slice(1), [0.9, 0]);
+  assert.deepEqual(pixel('metal').left, [0, 0, 0], 'a list of colours is a gradient along u');
+  assert.deepEqual(pixel('metal').right, [1, 1, 1]);
+  assert.deepEqual(pixel('metal').orm.slice(1), [0.2, 1]);
+  assert.deepEqual(pixel('strip').left, [0, 1, 1]);
+  const buffer = fs.readFileSync(out);
+  const gltf = JSON.parse(buffer.subarray(20, 20 + buffer.readUInt32LE(12)).toString('utf8'));
+  const byName = Object.fromEntries(gltf.materials.map((m) => [m.name, m]));
+  assert.deepEqual(Object.keys(byName).sort(), ['glow', 'surface']);
+  assert.ok(byName.surface.pbrMetallicRoughness.baseColorTexture, 'surface colour comes from the atlas');
+  assert.ok(byName.surface.pbrMetallicRoughness.metallicRoughnessTexture, 'roughness and metalness come from the atlas');
+  assert.ok(byName.glow.emissiveTexture, 'glow emits the atlas colour');
+  assert.equal(gltf.meshes[0].primitives.length, 2, 'one draw call per material');
+});
 
 function buildKit(t, mode, env = {}) {
   const dir = tempDir(t);

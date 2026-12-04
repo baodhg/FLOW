@@ -22,6 +22,7 @@ def parse():
     parser.add_argument('--views', default=','.join(VIEWS))
     parser.add_argument('--size', type=int, default=900)
     parser.add_argument('--engine', choices=['workbench', 'eevee'], default='workbench')
+    parser.add_argument('--ref-height', type=float, default=0.0, help='stand a plain figure this tall (m) beside the target for scale')
     return parser.parse_args(argv)
 
 
@@ -50,6 +51,36 @@ def setup_scene(scene, size, engine):
         scene.display.shading.show_cavity = True
     else:
         scene.render.engine = 'BLENDER_EEVEE_NEXT' if 'BLENDER_EEVEE_NEXT' in {e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items} else 'BLENDER_EEVEE'
+
+
+FIGURE = [
+    ('leg_l', (-0.05, 0, 0.265), (0.075, 0.09, 0.53)),
+    ('leg_r', (0.05, 0, 0.265), (0.075, 0.09, 0.53)),
+    ('torso', (0, 0, 0.68), (0.2, 0.11, 0.3)),
+    ('arm_l', (-0.13, 0, 0.635), (0.05, 0.06, 0.37)),
+    ('arm_r', (0.13, 0, 0.635), (0.05, 0.06, 0.37)),
+    ('neck', (0, 0, 0.85), (0.045, 0.045, 0.04)),
+    ('head', (0, 0, 0.935), (0.08, 0.1, 0.13)),
+]
+
+
+def add_reference(scene, height, lo, hi):
+    material = bpy.data.materials.new('render_views_ref')
+    material.diffuse_color = (0.55, 0.57, 0.6, 1.0)
+    origin = Vector((lo.x - 0.2 * height, hi.y + 0.05 * height, lo.z))
+    figure = []
+    for name, centre, size in FIGURE:
+        bpy.ops.mesh.primitive_cube_add(size=1)
+        ob = bpy.context.object
+        ob.name = 'render_views_ref_' + name
+        ob.scale = Vector(size) * height
+        ob.location = origin + Vector(centre) * height
+        ob.data.materials.append(material)
+        figure.append(ob)
+    bpy.context.view_layer.update()
+    flo, fhi = bounds(figure)
+    print('REF height', round(fhi.z - flo.z, 3), 'beside the target at x', round(origin.x, 3))
+    return figure
 
 
 def report_lights(scene, lights, centre, size):
@@ -85,6 +116,11 @@ def main():
     centre = (lo + hi) / 2
     print('SIZE', round(size.x, 3), round(size.y, 3), round(size.z, 3), 'tris', triangles(targets))
     setup_scene(scene, args.size, args.engine)
+    if args.ref_height > 0:
+        figure = add_reference(scene, args.ref_height, lo, hi)
+        lo, hi = bounds(targets + figure)
+        size = hi - lo
+        centre = (lo + hi) / 2
     if args.engine != 'workbench':
         report_lights(scene, lights, centre, size)
     camera_data = bpy.data.cameras.new('render_views')

@@ -1,0 +1,84 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>view</title>
+<style>html, body { margin: 0; height: 100%; overflow: hidden; background: black; } canvas { display: block; width: 100vw !important; height: 100vh !important; } #report { display: none; }</style>
+<script type="importmap">{ "imports": { "three": "__THREE__build/three.module.js", "three/addons/": "__THREE__examples/jsm/" } }</script>
+</head>
+<body>
+<pre id="report"></pre>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const settings = __SETTINGS__;
+const VIEWS = { front: [0, 0.35, 1], back: [0, 0.35, -1], side: [1, 0.3, -0.15], top: [0, 1, 0.05], iso: [0.9, 0.55, 0.9] };
+const LIGHTING = {
+  studio(scene) {
+    scene.background = new THREE.Color(0x2a2c30);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3d44, 1.2));
+    const key = new THREE.DirectionalLight(0xffffff, 2.2);
+    key.position.set(3, 5, 4);
+    scene.add(key);
+  },
+  night(scene, centre, radius) {
+    scene.background = new THREE.Color(0x07080c);
+    scene.add(new THREE.AmbientLight(0x2a3550, 0.5));
+    const moon = new THREE.DirectionalLight(0x8fa8ff, 0.4);
+    moon.position.set(-3, 6, 2);
+    scene.add(moon);
+    const lamp = new THREE.PointLight(0xffb070, 6 * radius * radius, 0, 2);
+    lamp.position.set(centre.x + radius * 1.2, centre.y + radius * 1.4, centre.z + radius * 1.2);
+    scene.add(lamp);
+  },
+};
+
+const report = document.getElementById('report');
+const finish = (data) => { report.textContent = JSON.stringify(data); };
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+const [width, height] = settings.size;
+renderer.setSize(width, height, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.info.autoReset = false;
+document.body.appendChild(renderer.domElement);
+
+new GLTFLoader().load('model.glb', (gltf) => {
+  const scene = new THREE.Scene();
+  scene.add(gltf.scene);
+  const missingNormals = [];
+  const materials = new Set();
+  gltf.scene.traverse((object) => {
+    if (!object.isMesh) return;
+    if (!object.geometry.attributes.normal) {
+      missingNormals.push(object.name);
+      object.geometry.computeVertexNormals();
+    }
+    for (const material of [object.material].flat()) materials.add(material.name || '(unnamed)');
+  });
+  const bounds = new THREE.Box3().setFromObject(gltf.scene);
+  const centre = bounds.getCenter(new THREE.Vector3());
+  const size = bounds.getSize(new THREE.Vector3());
+  const radius = Math.max(size.x, size.y, size.z) || 1;
+  LIGHTING[settings.lighting](scene, centre, radius);
+  const camera = new THREE.PerspectiveCamera(30, width / height, radius / 100, radius * 100);
+  camera.position.copy(centre).add(new THREE.Vector3(...VIEWS[settings.view]).normalize().multiplyScalar(radius * 2.6));
+  camera.lookAt(centre);
+  renderer.info.reset();
+  renderer.render(scene, camera);
+  finish({
+    three: THREE.REVISION,
+    view: settings.view,
+    lighting: settings.lighting,
+    triangles: renderer.info.render.triangles,
+    drawCalls: renderer.info.render.calls,
+    materials: [...materials].sort(),
+    missingNormals,
+    size: [size.x, size.y, size.z].map((n) => Math.round(n * 1000) / 1000),
+  });
+}, undefined, (error) => finish({ error: String(error?.message ?? error) }));
+</script>
+</body>
+</html>
