@@ -268,5 +268,25 @@
     "file": "skills/blender-craft/scripts/modeling/kit.py",
     "match": "mesh.from_pydata([tuple(v) for v in verts], [], faces)",
     "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/glb_audit.mjs",
+    "match": "return { box, axis, sign: Math.sign(normal[axis]), coord: (triangle[0][axis] + triangle[1][axis] + triangle[2][axis]) / 3, polygon, p, q };",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/glb_audit.mjs",
+    "match": "const polygon = triangle.map((point) => [point[p], point[q]]);",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "test/blender-audit.test.mjs",
+    "match": "header.writeUInt32LE(0x46546c67, 0);",
+    "reason": "Standard GLB header layout and the scalar triple product for signed volume; fixed by the glTF format and the math."
+  },
+  {
+    "file": "test/blender-audit.test.mjs",
+    "match": "const volume = triangles.reduce((sum, [a, b, c]) => sum + (a[0] * (b[1] * c[2] - b[2] * c[1])",
+    "reason": "Standard GLB header layout and the scalar triple product for signed volume; fixed by the glTF format and the math."
   }
 ]
