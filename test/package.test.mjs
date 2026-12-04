@@ -26,3 +26,16 @@ test('the package carries what users need and nothing from development', () => {
   }
   assert.equal(files.includes('package-lock.json'), false);
 });
+
+test('the package carries every file of the Blender craft skill and no Python bytecode', async () => {
+  const fs = await import('node:fs');
+  const files = packedFiles();
+  const skill = path.join(ROOT, 'skills', 'blender-craft');
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === '__pycache__' ? [] : walk(full);
+    return [path.relative(ROOT, full).split(path.sep).join('/')];
+  });
+  for (const file of walk(skill)) assert.ok(files.includes(file), `${file} is not in the package`);
+  assert.deepEqual(files.filter((file) => file.endsWith('.pyc') || file.includes('__pycache__/')), []);
+});

@@ -78,6 +78,41 @@ test('a link left dangling by removing the package is repaired', (t) => {
   assert.ok(fs.existsSync(path.join(skillsDir, 'flow', 'SKILL.md')));
 });
 
+test('a dangling link to a skill of the pack that is not named flow is repaired', (t) => {
+  const home = fakeHome(t);
+  const gone = path.join(home, 'gone', 'skills', 'blender-craft');
+  fs.mkdirSync(gone, { recursive: true });
+  const skillsDir = path.join(home, '.claude', 'skills');
+  fs.mkdirSync(skillsDir);
+  fs.symlinkSync(gone, path.join(skillsDir, 'blender-craft'), 'junction');
+  fs.rmSync(path.join(home, 'gone'), { recursive: true, force: true });
+  assert.equal(flow(home, 'install').status, 0);
+  assert.ok(fs.existsSync(path.join(skillsDir, 'blender-craft', 'SKILL.md')));
+});
+
+test('a foreign skill that happens to share no name with the pack is never touched', (t) => {
+  const home = fakeHome(t);
+  const theirs = path.join(home, 'theirs');
+  fs.mkdirSync(theirs, { recursive: true });
+  const skillsDir = path.join(home, '.claude', 'skills');
+  fs.mkdirSync(skillsDir);
+  fs.symlinkSync(theirs, path.join(skillsDir, 'my-skill'), 'junction');
+  fs.rmSync(theirs, { recursive: true, force: true });
+  assert.equal(flow(home, 'install').status, 0);
+  assert.equal(path.resolve(fs.readlinkSync(path.join(skillsDir, 'my-skill'))).toLowerCase(), theirs.toLowerCase());
+});
+
+test('a real folder of the user named like a pack skill survives install and uninstall', (t) => {
+  const home = fakeHome(t);
+  const mine = path.join(home, '.claude', 'skills', 'blender-craft');
+  fs.mkdirSync(mine, { recursive: true });
+  fs.writeFileSync(path.join(mine, 'SKILL.md'), 'mine');
+  assert.equal(flow(home, 'install').status, 0);
+  assert.equal(fs.readFileSync(path.join(mine, 'SKILL.md'), 'utf8'), 'mine');
+  assert.equal(flow(home, 'uninstall').status, 0);
+  assert.equal(fs.readFileSync(path.join(mine, 'SKILL.md'), 'utf8'), 'mine');
+});
+
 test('init works when the repo is reached through a linked or aliased path', (t) => {
   const home = fakeHome(t);
   const repo = path.join(home, 'real-repo');
