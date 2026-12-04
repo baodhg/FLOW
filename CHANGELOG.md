@@ -2,6 +2,13 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [0.8.0](https://github.com/baodhg/FLOW/compare/v0.7.0...v0.8.0) (2026-12-04)
+
+
+### Features
+
+* add a channel cushion helper and turn closed shells outward ([#26](https://github.com/baodhg/FLOW/issues/26)) ([dfede2e](https://github.com/baodhg/FLOW/commit/dfede2e68aef4634219f8a80361f7c3744480d0f))
+
 ## [0.7.0](https://github.com/baodhg/FLOW/compare/v0.6.0...v0.7.0) (2026-12-04)
 
 
