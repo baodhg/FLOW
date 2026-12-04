@@ -80,6 +80,38 @@ test('render_views writes one picture per view of the chosen object', { skip: !h
   for (const view of ['front', 'back', 'side', 'top', 'iso']) assert.ok(fs.statSync(`${prefix}-${view}.png`).size > 0, view);
 });
 
+test('an eevee review keeps the scene lights and adds a key light only when there is none', { skip: !hasBlender && 'Blender is not installed', timeout: 300000 }, (t) => {
+  const dir = tempDir(t);
+  const make = path.join(dir, 'make.py');
+  fs.writeFileSync(
+    make,
+    [
+      'import bpy, sys',
+      'out, lit = sys.argv[sys.argv.index("--") + 1:][:2]',
+      'bpy.ops.wm.read_factory_settings(use_empty=True)',
+      'bpy.ops.mesh.primitive_cube_add(size=1)',
+      'bpy.context.object.name = "crate"',
+      'bpy.ops.mesh.primitive_cube_add(size=1, location=(3, 0, 0))',
+      'bpy.context.object.name = "other"',
+      'if lit == "lit":',
+      '    bpy.ops.object.light_add(type="AREA", location=(2, -2, 3))',
+      '    bpy.context.object.name = "shop_key"',
+      'bpy.ops.wm.save_as_mainfile(filepath=out)',
+      '',
+    ].join('\n'),
+  );
+  const lights = (mode) => {
+    const blend = path.join(dir, `${mode}.blend`);
+    assert.equal(spawnSync(process.execPath, [RUN, make, '--', blend, mode], { encoding: 'utf8' }).status, 0);
+    const run = spawnSync(process.execPath, [RUN, path.join(SCRIPTS, 'render_views.py'), '--', blend, 'crate', path.join(dir, mode), '--views', 'iso', '--size', '64', '--engine', 'eevee'], { encoding: 'utf8', timeout: 240000 });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    assert.match(run.stdout, /SIZE 1\.0 1\.0 1\.0 tris 12/, 'the other mesh must stay out of the picture');
+    return run.stdout.match(/^LIGHTS (.*)$/m)?.[1];
+  };
+  assert.equal(lights('lit'), 'shop_key');
+  assert.equal(lights('dark'), 'render_views_key (added)');
+});
+
 const MODELING = path.join(SCRIPTS, 'modeling');
 const BUILD = path.resolve(import.meta.dirname, 'fixtures', 'blender', 'build_kit.py');
 

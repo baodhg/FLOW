@@ -33,6 +33,8 @@ Mỗi dòng: dấu hiệu → nguyên nhân → cách né. Phần lớn không l
 - **Món quay sai hướng trong engine** → Blender lấy +Z lên, glTF lấy +Y lên; mặt trước +Y trong Blender thành −Z trong glTF → ghi quy ước hướng vào tệp ràng buộc và giữ đúng.
 - **Điểm neo không tìm thấy** → Empty xuất thành node con, engine tìm theo tên → đặt tên `<món>__<neo>` và tìm theo tên đó.
 - **`--python-exit-code` thiếu** → script nổ mà Blender trả 0, pipeline xanh giả → luôn chạy qua `run_blender.mjs`.
+- **`BLENDER_EEVEE_NEXT` không có** → tên engine đổi giữa các bản Blender (dòng 4.x từ 4.2 dùng `BLENDER_EEVEE_NEXT`, 5.x dùng lại `BLENDER_EEVEE`) → không gõ cứng; dò tập `enum_items` của `RenderSettings.engine` như `render_views.py`, hoặc render qua `render_views.py --engine eevee`.
+- **Ảnh eevee tối đen** → cảnh không có đèn, chỉ màu nền thế giới → `render_views.py` giữ đèn của cảnh và tự thêm một đèn khoá khi không có đèn nào (in dòng `LIGHTS`).
 
 ## Trang xem trên web
 

@@ -52,6 +52,20 @@ def setup_scene(scene, size, engine):
         scene.render.engine = 'BLENDER_EEVEE_NEXT' if 'BLENDER_EEVEE_NEXT' in {e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items} else 'BLENDER_EEVEE'
 
 
+def report_lights(scene, lights, centre, size):
+    if lights:
+        print('LIGHTS', ', '.join(sorted(ob.name for ob in lights)))
+        return
+    data = bpy.data.lights.new('render_views_key', 'AREA')
+    data.energy = 400 * max(max(size), 0.1) ** 2
+    data.size = max(size) * 2
+    key = bpy.data.objects.new('render_views_key', data)
+    key.location = centre + Vector((1.0, -1.2, 1.6)) * max(max(size), 0.1) * 2
+    key.rotation_euler = (centre - key.location).to_track_quat('-Z', 'Y').to_euler()
+    scene.collection.objects.link(key)
+    print('LIGHTS render_views_key (added)')
+
+
 def main():
     args = parse()
     bpy.ops.wm.open_mainfile(filepath=args.blend)
@@ -63,12 +77,16 @@ def main():
             raise SystemExit('no object named {!r} in {}'.format(args.target, args.blend))
         targets = [bpy.data.objects[args.target]]
     for ob in scene.objects:
-        ob.hide_render = ob not in targets
+        if ob.type != 'LIGHT':
+            ob.hide_render = ob not in targets
+    lights = [ob for ob in scene.objects if ob.type == 'LIGHT' and not ob.hide_render]
     lo, hi = bounds(targets)
     size = hi - lo
     centre = (lo + hi) / 2
     print('SIZE', round(size.x, 3), round(size.y, 3), round(size.z, 3), 'tris', triangles(targets))
     setup_scene(scene, args.size, args.engine)
+    if args.engine != 'workbench':
+        report_lights(scene, lights, centre, size)
     camera_data = bpy.data.cameras.new('render_views')
     camera_data.lens = 50
     camera = bpy.data.objects.new('render_views', camera_data)
