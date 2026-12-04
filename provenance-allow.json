@@ -28,5 +28,235 @@
     "file": "package.json",
     "match": "\"license\": \"MIT\"",
     "reason": "Standard package.json metadata fields whose format is fixed by npm."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/solid.py",
+    "match": "return rbox(part, center, (length, width, height), row, radius, 1, axis_matrix(end - start, up), key_u)",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/solid.py",
+    "match": "face[part.row_layer] = part.palette.index(row)",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "rings.append([center - side * w + up * h * 0.4, center + side * w + up * h * 0.4, center + side * w * 0.8 - up * h, center - side * w * 0.8 - up * h])",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "rings.append([Vector((x, y, z)) for x, y in rounded_rect(cx, cy, hw - inset, hh - inset, max(radius - inset, 0.001), corner)])",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=margin, correct_aspect=True, scale_to_bounds=True)",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "points = [center + forward * (radius * math.cos(2 * math.pi * i / segments)) + up * (radius * math.sin(2 * math.pi * i / segments)) for i in range(segments)]",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "centers = [(hw - radius, hh - radius, 0), (-hw + radius, hh - radius, 90), (-hw + radius, -hh + radius, 180), (hw - radius, -hh + radius, 270)]",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "mesh.from_pydata([(-half, -half, 0), (half, -half, 0), (half, half, 0), (-half, half, 0)], [], [[0, 1, 2, 3]])",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "for material in {slot.material for ob in objects for slot in ob.material_slots if slot.material}:",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "cutter_objects = [self.make_cutter(cutter) for cutter in (cutters or [])]",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "spans = [max(v.co[i] for v in face.verts) - min(v.co[i] for v in face.verts) for i in range(3)]",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "def bake_isolated(scene, collection, built, surface, image_name, distance, ground_for=None, size=LIGHTMAP_SIZE, samples=256):",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "uv_layer = bm.loops.layers.uv.get('palette') or bm.loops.layers.uv.new('palette')",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "self.fixed_layer = self.bm.faces.layers.int.new('uv_fixed')",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "def add_cage(self, verts, faces, rows, levels=1, creases=None, smooth=True, cutters=None, cut_row='soft'):",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "ground.hide_render = ground_for is not None and not ground_for(ob.name)",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "prepare_lightmap_uv(parts, size=size, minimum=SMALL_PART_TILE, area_power=SMALL_PART_AREA_POWER)",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "if face not in before_faces and face[self.row_layer] == self.palette.cut_slot:",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "polygon.material_index = self.palette.index(row)",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "polygon.material_index = self.palette.cut_slot",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/glb_audit.mjs",
+    "match": "const [ia, ib, ic] = [vertexId(a), vertexId(b), vertexId(c)];",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/glb_audit.mjs",
+    "match": "return { axis, sign: Math.sign(normal[axis]), coord: (triangle[0][axis] + triangle[1][axis] + triangle[2][axis]) / 3, polygon, p, q };",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/glb_audit.mjs",
+    "match": "if (other.axis !== face.axis || other.sign !== face.sign || other.coord - face.coord > PLANE_TOLERANCE) break;",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/glb_audit.mjs",
+    "match": "const [x1, y1] = polygon[(i + 1) % polygon.length];",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/glb_audit.mjs",
+    "match": "for (let i = 0; i < convex.length && polygon.length > 0; i += 1) polygon = clipByEdge(polygon, convex[i], convex[(i + 1) % convex.length]);",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/glb_audit.mjs",
+    "match": "const axis = normal.findIndex((component) => Math.abs(component) / length >= AXIS_ALIGNMENT);",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/glb_audit.mjs",
+    "match": "for (let i = 0; i + 2 < indices.length; i += 3) triangles.push([positions[indices[i]], positions[indices[i + 1]], positions[indices[i + 2]]]);",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/glb_audit.mjs",
+    "match": "output.push([previous[0] + (current[0] - previous[0]) * t, previous[1] + (current[1] - previous[1]) * t]);",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/glb_audit.mjs",
+    "match": "faces.sort((a, b) => a.axis - b.axis || a.sign - b.sign || a.coord - b.coord);",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/glb_audit.mjs",
+    "match": "const polygon = clipPolygon(face.polygon, other.polygon);",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/glb_audit.mjs",
+    "match": "const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/glb_audit.mjs",
+    "match": "overlaps.push({ axis: AXIS_NAMES[face.axis], sign: face.sign > 0 ? '+' : '-', coord: face.coord, area, labels: [face.label, other.label] });",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/render_views.py",
+    "match": "print('SIZE', round(size.x, 3), round(size.y, 3), round(size.z, 3), 'tris', triangles(targets))",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/render_views.py",
+    "match": "scene.display.shading.color_type = 'MATERIAL'",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/render_views.py",
+    "match": "camera.rotation_euler = (centre - camera.location).to_track_quat('-Z', 'Y').to_euler()",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/render_views.py",
+    "match": "camera = bpy.data.objects.new('render_views', camera_data)",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/references/sketching.md",
+    "match": "Dùng khi đang tìm dáng một món mới: gửi Python vào Blender có giao diện, chụp viewport trong vài giây, lặp tới khi ưng, rồi viết lại thành hàm trong script sinh của dự án. Bản phác không bao giờ thành tệp gốc.",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/references/sketching.md",
+    "match": "3. Bật addon: `blender --background --python-expr \"import bpy; bpy.ops.preferences.addon_enable(module='blender_mcp'); bpy.ops.wm.save_userpref()\"`, hoặc bật tay ở Preferences → Add-ons.",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/references/sketching.md",
+    "match": "2. `uvx mcp-for-blender install-addon` chép addon vào thư mục addon của người dùng Blender.",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/references/sketching.md",
+    "match": "1. Mở Blender có giao diện. Addon mở socket `127.0.0.1:9876`. Lưu việc đang làm trước, vì mã gửi vào chạy với toàn quyền.",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/references/sketching.md",
+    "match": "| `spawn uvx ENOENT` trong ứng dụng có giao diện | Ứng dụng không thấy PATH của terminal | Ghi đường dẫn đầy đủ tới `uvx` |",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "test/blender-audit.test.mjs",
+    "match": "for (const [x, y, z] of [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]) {",
+    "reason": "Standard unit-cube corner and quad-split tables; any cube built from eight corners looks the same."
+  },
+  {
+    "file": "test/blender-audit.test.mjs",
+    "match": "[0, 3, 2, 1],",
+    "reason": "Standard unit-cube corner and quad-split tables; any cube built from eight corners looks the same."
+  },
+  {
+    "file": "test/blender-audit.test.mjs",
+    "match": "let tris = [[quad[0], quad[1], quad[2]], [quad[0], quad[2], quad[3]]];",
+    "reason": "Standard unit-cube corner and quad-split tables; any cube built from eight corners looks the same."
+  },
+  {
+    "file": "skills/blender-craft/references/criteria.md",
+    "match": "| V3 | Hao mòn đặt ở chỗ có lý do: chân tường, mép, quanh chỗ hay chạm |",
+    "reason": "Lessons and review criteria written by the maintainer for their own project, generalised into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/references/pitfalls.md",
+    "match": "- **Animation không có trong GLB** → trình xuất chỉ quét Action khi xương đã gắn sẵn một Action và slot → gắn clip đầu tiên trước khi xuất.",
+    "reason": "Lessons and review criteria written by the maintainer for their own project, generalised into this skill with the owner's permission on 2026-12-04."
   }
 ]
