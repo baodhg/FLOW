@@ -13,7 +13,7 @@ const chrome = findChrome();
 const online = await fetch('https://cdn.jsdelivr.net/npm/three@0.170.0/package.json', { signal: AbortSignal.timeout(5000) }).then((r) => r.ok, () => false);
 const canRender = chrome !== null && online;
 const skipRender = chrome === null ? 'Chrome is not installed' : !online && 'three.js cannot be fetched (offline)';
-const fakeChrome = process.platform === 'win32' && 'a fake browser script cannot run on Windows';
+const fakeChrome = (process.platform === 'win32' && 'a fake browser script cannot run on Windows') || (process.execPath.includes(' ') && 'node lives in a path with spaces, which a shebang cannot hold');
 
 function fakeBrowser(t, body) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-chrome-'));
@@ -81,10 +81,12 @@ test('a file that does not load is reported instead of an empty picture', { skip
 
 test('a browser that prints a lot and then hangs is stopped instead of waited on forever', { skip: fakeChrome, timeout: 60000 }, (t) => {
   const { dir, file } = fakeBrowser(t, "process.stderr.write('x'.repeat(1 << 20)); setInterval(() => {}, 1000);");
+  const before = fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith('view-glb-'));
   const run = spawnSync(process.execPath, [VIEW, crateFile(dir), '--out', path.join(dir, 'x.png')], { encoding: 'utf8', timeout: 50000, env: { ...process.env, CHROME_PATH: file, VIEW_GLB_TIMEOUT_MS: '3000' } });
   assert.equal(run.status, 1, run.stderr);
   assert.match(run.stderr, /did not finish/);
-  assert.deepEqual(fs.readdirSync(dir).filter((name) => name.startsWith('.view-profile')), [], 'no browser profile is left beside the output');
+  const profiles = fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith('view-glb-') && !before.includes(name));
+  assert.deepEqual(profiles, [], 'the browser profile is removed after a stopped run');
 });
 
 test('a viewer page that never reports is named as the failure, not a JSON error', { skip: fakeChrome, timeout: 60000 }, (t) => {
@@ -123,4 +125,27 @@ test('the local server answers only requests addressed to itself', async (t) => 
   });
   assert.equal(await ask(`127.0.0.1:${port}`), 200);
   assert.equal(await ask('attacker.example'), 403);
+});
+
+test('a malformed address is answered with an error and the viewer keeps running', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'view-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const three = path.join(dir, 'three');
+  fs.mkdirSync(path.join(three, 'build'), { recursive: true });
+  fs.writeFileSync(path.join(three, 'build', 'three.module.js'), 'export const REVISION = "0";');
+  const child = spawn(process.execPath, [VIEW, crateFile(dir), '--three', three], { stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => child.kill());
+  const url = await new Promise((resolve, reject) => {
+    child.stdout.on('data', (chunk) => {
+      const match = String(chunk).match(/open (http:\/\/\S+)/);
+      if (match) resolve(match[1]);
+    });
+    child.on('exit', () => reject(new Error('the viewer stopped')));
+  });
+  const { port } = new URL(url);
+  const ask = (route) => new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port, path: route }, (response) => { response.resume(); resolve(response.statusCode); }).on('error', reject);
+  });
+  assert.equal(await ask('/three/%E0'), 400);
+  assert.equal(await ask('/three/build/three.module.js'), 200, 'the server is still up');
 });

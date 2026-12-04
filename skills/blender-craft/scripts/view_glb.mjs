@@ -103,7 +103,14 @@ function serve(model, page, threeDir) {
       response.writeHead(200, { 'content-type': 'model/gltf-binary' });
       fs.createReadStream(model).pipe(response);
     } else if (threeDir && route.startsWith('/three/')) {
-      const file = path.resolve(threeDir, `.${decodeURIComponent(route.slice('/three'.length))}`);
+      let file;
+      try {
+        file = path.resolve(threeDir, `.${decodeURIComponent(route.slice('/three'.length))}`);
+      } catch {
+        response.writeHead(400);
+        response.end();
+        return;
+      }
       if (!file.startsWith(threeDir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
         response.writeHead(404);
         response.end();
@@ -123,19 +130,21 @@ function runChrome(chrome, args) {
   return new Promise((resolve) => {
     const child = spawn(chrome, args, { stdio: ['ignore', 'pipe', 'ignore'] });
     let out = '';
+    let settled = false;
+    const settle = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
     const timer = setTimeout(() => {
+      child.once('exit', () => settle({ code: -1, out, timedOut: true }));
       child.kill('SIGKILL');
-      resolve({ code: -1, out, timedOut: true });
+      setTimeout(() => settle({ code: -1, out, timedOut: true }), 3000).unref();
     }, BROWSER_LIMIT_MS);
     child.stdout.on('data', (chunk) => { out += chunk; });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      resolve({ code, out });
-    });
-    child.on('error', (error) => {
-      clearTimeout(timer);
-      resolve({ code: -1, out: '', error });
-    });
+    child.on('close', (code) => settle({ code, out }));
+    child.on('error', (error) => settle({ code: -1, out: '', error }));
   });
 }
 
@@ -195,7 +204,13 @@ async function main() {
     process.exitCode = 1;
   } finally {
     server.close();
-    if (profile) fs.rmSync(profile, { recursive: true, force: true });
+    if (profile) {
+      try {
+        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      } catch (error) {
+        process.stderr.write(`could not remove the browser profile ${profile}: ${error.message}\n`);
+      }
+    }
   }
 }
 
