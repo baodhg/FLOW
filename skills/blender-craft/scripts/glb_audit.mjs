@@ -15,7 +15,12 @@ const FLAT_THICKNESS = 1e-4;
 const UNREADABLE_EXTENSIONS = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_meshopt_compression'];
 const RAY = [0.5773, 0.5774, 0.5776];
 const AXIS_NAMES = ['x', 'y', 'z'];
-export const DEFAULT_IGNORE = /(^|[_.-])(collision|col|ucx)([_.-]|$)/i;
+export const DEFAULT_IGNORE = ['collision', 'col', 'ucx'];
+const NAME_SEPARATORS = /[_.-]/;
+
+function hasNameWord(name, words) {
+  return name.toLowerCase().split(NAME_SEPARATORS).some((part) => words.includes(part));
+}
 const READERS = {
   5120: (b, o) => b.readInt8(o),
   5121: (b, o) => b.readUInt8(o),
@@ -379,7 +384,7 @@ export function auditGlb(buffer, { maxTriangles, strictUv = false, assembled = f
   meshNodes(gltf).forEach(({ index, node, world, root }) => {
     const mesh = gltf.meshes[node.mesh];
     const meshName = node.name ?? mesh.name ?? `node${index}`;
-    if (ignore && ignore.test(meshName)) return;
+    if (ignore?.length && hasNameWord(meshName, ignore)) return;
     const rootNode = gltf.nodes[root];
     const name = rootNode.name ?? meshName;
     const { triangles, uvSets, skipped } = partGeometry(gltf, bin, mesh);
@@ -435,8 +440,8 @@ function parseArgs(argv) {
     else if (arg === '--assembled') options.assembled = true;
     else if (arg === '--ignore') {
       const value = argv[++i];
-      if (!value || value.startsWith('--')) throw new Error('--ignore needs a regular expression, for example --ignore "^helper_"');
-      options.ignore = new RegExp(value, 'i');
+      if (!value || value.startsWith('--')) throw new Error('--ignore needs name words separated by commas, for example --ignore collision,helper');
+      options.ignore = value.toLowerCase().split(',').map((word) => word.trim()).filter(Boolean);
     }
     else if (arg === '--max-tris') {
       const value = argv[++i];
@@ -457,7 +462,7 @@ function main(argv) {
     return 2;
   }
   if (!options.files.length) {
-    process.stderr.write('usage: glb_audit.mjs <model.glb>... [--max-tris N] [--strict-uv] [--assembled] [--ignore REGEX] [--json]\n');
+    process.stderr.write('usage: glb_audit.mjs <model.glb>... [--max-tris N] [--strict-uv] [--assembled] [--ignore WORD,WORD] [--json]\n');
     return 2;
   }
   const reports = [];

@@ -39,12 +39,12 @@ Bảng tiêu chí chấm từng lớp: [criteria.md](references/criteria.md). D�
 ```
 node <skill>/scripts/run_blender.mjs build.py [--open file.blend] [-- args...]
 node <skill>/scripts/run_blender.mjs <skill>/scripts/render_views.py -- file.blend <object|*> out/prefix [--views front,side,top,iso] [--engine eevee]
-node <skill>/scripts/glb_audit.mjs model.glb [--max-tris N] [--strict-uv] [--assembled] [--json]
+node <skill>/scripts/glb_audit.mjs model.glb [--max-tris N] [--strict-uv] [--assembled] [--ignore từ,từ] [--json]
 ```
 
 - `scripts/run_blender.mjs` chạy Blender nền với `--factory-startup` và thoát khác 0 khi script Python lỗi; Blender tự nó trả 0 kể cả khi script nổ. Tìm Blender theo `BLENDER_PATH`, rồi bản mới nhất trong thư mục cài đặt của macOS hoặc Windows, rồi `blender` trên PATH.
 - `scripts/render_views.py` render từng góc kèm dòng `SIZE x y z tris n`. Workbench nhanh, dùng để xem tỷ lệ và bóng đen; nó không lộ lỗi pháp tuyến hay ánh sáng.
-- `scripts/glb_audit.mjs` bắt mặt quấn ngược (`flipped-winding`), vỏ lộn mặt (`inside-out`), mặt trùng phẳng chồng nhau (`coplanar`), vượt ngân sách, UV ra ngoài ảnh. Mã thoát 0 sạch, 1 lỗi, 2 không đọc được tệp hoặc tham số sai. Giới hạn: `coplanar` chỉ xét mặt vuông với trục, mặt nghiêng không được kiểm; vỏ có cạnh dùng chung bởi hơn hai mặt bị bỏ qua khi đo lộn mặt và hiện cảnh báo `non-manifold`; vỏ mỏng dưới 0,1 mm (hai mặt trùng nhau) không bị coi là lộn mặt. GLB nén Draco hay meshopt bị từ chối với mã 2 — soát bản xuất không nén. Cảnh báo `empty`, `unreadable` nghĩa là có mesh không được soát; gặp các cảnh báo này thì soi bằng mắt. Tệp kit đặt các món chồng ở gốc toạ độ nên mặc định chỉ so trong từng món; cảnh đã ghép thì thêm `--assembled`. Mesh tên `collision`, `col`, `ucx` bị bỏ qua.
+- `scripts/glb_audit.mjs` bắt mặt quấn ngược (`flipped-winding`), vỏ lộn mặt (`inside-out`), mặt trùng phẳng chồng nhau (`coplanar`), vượt ngân sách, UV ra ngoài ảnh. Mã thoát 0 sạch, 1 lỗi, 2 không đọc được tệp hoặc tham số sai. Giới hạn: `coplanar` chỉ xét mặt vuông với trục, mặt nghiêng không được kiểm; vỏ có cạnh dùng chung bởi hơn hai mặt bị bỏ qua khi đo lộn mặt và hiện cảnh báo `non-manifold`; vỏ mỏng dưới 0,1 mm (hai mặt trùng nhau) không bị coi là lộn mặt. GLB nén Draco hay meshopt bị từ chối với mã 2 — soát bản xuất không nén. Cảnh báo `empty`, `unreadable` nghĩa là có mesh không được soát; gặp các cảnh báo này thì soi bằng mắt. Tệp kit đặt các món chồng ở gốc toạ độ nên mặc định chỉ so trong từng món; cảnh đã ghép thì thêm `--assembled`. Mesh có từ `collision`, `col`, `ucx` trong tên (tách theo `_`, `.`, `-`) bị bỏ qua; `--ignore helper,proxy` thay danh sách từ đó.
 
 Thư viện dựng hình `scripts/modeling/` (chạy trong Blender, thêm thư mục này vào `sys.path`):
 
