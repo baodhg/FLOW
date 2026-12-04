@@ -251,6 +251,14 @@ function isStaleLink(p, name) {
   return !fs.existsSync(t) || ['flow.mjs', 'flowctl.mjs'].some((entry) => fs.existsSync(path.join(t, '..', '..', 'bin', entry)));
 }
 
+function projectExcludes() {
+  const extra = skills()
+    .map((s) => s.name)
+    .filter((name) => name !== 'flow' && !name.startsWith('flow-'))
+    .flatMap((name) => [`/.claude/skills/${name}`, `/.agents/skills/${name}`]);
+  return [...PROJECT_EXCLUDES, ...extra];
+}
+
 function skills() {
   const dir = path.join(HOME_DIR, 'skills');
   return fs
@@ -393,7 +401,7 @@ function bridges() {
 function updateProjectExcludes() {
   const file = gitPath(BASE, 'info/exclude');
   if (!file) return;
-  const changed = writeExcludeBlock(file, { begin: PROJECT_EXCLUDE_BEGIN, end: PROJECT_EXCLUDE_END, patterns: UNINSTALL ? [] : PROJECT_EXCLUDES, dryRun: DRY });
+  const changed = writeExcludeBlock(file, { begin: PROJECT_EXCLUDE_BEGIN, end: PROJECT_EXCLUDE_END, patterns: UNINSTALL ? [] : projectExcludes(), dryRun: DRY });
   log(`  ${changed ? (UNINSTALL ? '−' : '+') : '='} ${file}`);
 }
 
