@@ -2,6 +2,13 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [0.7.0](https://github.com/baodhg/FLOW/compare/v0.6.0...v0.7.0) (2026-12-04)
+
+
+### Features
+
+* add a Blender craft skill that builds, audits, views and reviews 3D models ([#24](https://github.com/baodhg/FLOW/issues/24)) ([3b3c53c](https://github.com/baodhg/FLOW/commit/3b3c53cad79c9cd3896404397330b213f410e8f4))
+
 ## [0.6.0](https://github.com/baodhg/FLOW/compare/v0.5.0...v0.6.0) (2026-12-03)
 
 
