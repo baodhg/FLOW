@@ -349,6 +349,7 @@ HARD_EDGE_DEGREES = 62
 
 
 DEFAULT_LOOK = {'color': '#808080', 'roughness': 0.6, 'metallic': 0.0}
+PALETTE_ROW_PIXELS = 16
 
 
 def hex_rgb(value):
@@ -371,7 +372,8 @@ def row_colours(entry, width):
 
 
 def palette_images(palette, width=64):
-    height = len(palette.uv_rows)
+    rows = len(palette.uv_rows)
+    height = rows * PALETTE_ROW_PIXELS
     color = bpy.data.images.new('palette-color', width, height, alpha=False)
     orm = bpy.data.images.new('palette-orm', width, height, alpha=False)
     color.colorspace_settings.name = 'sRGB'
@@ -380,11 +382,13 @@ def palette_images(palette, width=64):
     orm_pixels = [0.0] * (width * height * 4)
     for index, row in enumerate(palette.uv_rows):
         entry = {**DEFAULT_LOOK, **palette.look.get(row, {})} if row else DEFAULT_LOOK
-        y = height - 1 - index
-        for x, rgb in enumerate(row_colours(entry, width)):
-            start = (y * width + x) * 4
-            color_pixels[start:start + 4] = [*rgb, 1.0]
-            orm_pixels[start:start + 4] = [1.0, entry['roughness'], entry['metallic'], 1.0]
+        line_colours = row_colours(entry, width)
+        first = (rows - 1 - index) * PALETTE_ROW_PIXELS
+        for y in range(first, first + PALETTE_ROW_PIXELS):
+            for x, rgb in enumerate(line_colours):
+                start = (y * width + x) * 4
+                color_pixels[start:start + 4] = [*rgb, 1.0]
+                orm_pixels[start:start + 4] = [1.0, entry['roughness'], entry['metallic'], 1.0]
     color.pixels = color_pixels
     orm.pixels = orm_pixels
     for image in (color, orm):
@@ -398,6 +402,7 @@ def palette_materials(palette, width=64):
     for name in ('surface', 'glow'):
         material = bpy.data.materials.new(name)
         material.use_nodes = True
+        material.use_backface_culling = True
         tree = material.node_tree
         shader = tree.nodes.get('Principled BSDF')
         mapping = tree.nodes.new('ShaderNodeUVMap')

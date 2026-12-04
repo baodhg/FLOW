@@ -11,8 +11,10 @@
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const settings = __SETTINGS__;
+const ENVIRONMENT_INTENSITY = { studio: 0.6, night: 0.08 };
 const VIEWS = { front: [0, 0.35, 1], back: [0, 0.35, -1], side: [1, 0.3, -0.15], top: [0, 1, 0.05], iso: [0.9, 0.55, 0.9] };
 const LIGHTING = {
   studio(scene) {
@@ -63,6 +65,9 @@ new GLTFLoader().load('model.glb', (gltf) => {
   const size = bounds.getSize(new THREE.Vector3());
   const radius = Math.max(size.x, size.y, size.z) || 1;
   LIGHTING[settings.lighting](scene, centre, radius);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = ENVIRONMENT_INTENSITY[settings.lighting];
   const camera = new THREE.PerspectiveCamera(30, width / height, radius / 100, radius * 100);
   camera.position.copy(centre).add(new THREE.Vector3(...VIEWS[settings.view]).normalize().multiplyScalar(radius * 2.6));
   camera.lookAt(centre);
@@ -72,6 +77,7 @@ new GLTFLoader().load('model.glb', (gltf) => {
     three: THREE.REVISION,
     view: settings.view,
     lighting: settings.lighting,
+    environment: 'room',
     triangles: renderer.info.render.triangles,
     drawCalls: renderer.info.render.calls,
     materials: [...materials].sort(),

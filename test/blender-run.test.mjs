@@ -189,6 +189,9 @@ test('a palette look becomes two atlas materials whose rows carry colour, roughn
   assert.ok(byName.surface.pbrMetallicRoughness.metallicRoughnessTexture, 'roughness and metalness come from the atlas');
   assert.ok(byName.glow.emissiveTexture, 'glow emits the atlas colour');
   assert.equal(gltf.meshes[0].primitives.length, 2, 'one draw call per material');
+  for (const material of gltf.materials) assert.notEqual(material.doubleSided, true, `${material.name} must not hide flipped faces by drawing back faces`);
+  const [, , rows, count] = run.stdout.match(/^ATLAS (\d+) (\d+) (\d+)$/m).map(Number);
+  assert.ok(rows / count >= 16, 'each palette row is tall enough that mipmaps do not blend neighbouring rows up close');
 });
 
 function buildKit(t, mode, env = {}) {

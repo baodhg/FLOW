@@ -29,6 +29,7 @@ ob = kit.finish_hero(crate, collection, materials)
 color = bpy.data.images['palette-color']
 orm = bpy.data.images['palette-orm']
 width, height = color.size
+print('ATLAS', width, height, len(palette.uv_rows))
 
 
 def pixel(image, row, u):

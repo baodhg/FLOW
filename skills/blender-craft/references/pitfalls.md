@@ -4,6 +4,8 @@ Mỗi dòng: dấu hiệu → nguyên nhân → cách né. Phần lớn không l
 
 ## Hình học
 
+- **Đệm ngồi bằng `pillow` bị nhọn và méo** → `pillow` phồng theo trục Y, làm cho đệm dựng đứng (tựa lưng) → đệm nằm ngang dùng `solid.rbox` bo cạnh hoặc `slab`.
+
 - **Mặt đen kịt trong three.js, Blender trông ổn** → loft tự viết quấn ngược chiều so với các hàm khác, pháp tuyến lật → giữ một chiều quấn cho mọi hàm; sau mỗi lần sinh chạy `glb_audit` (`flipped-winding`, `inside-out`).
 - **Một tấm nghiêng úp xuống mà bộ kiểm xuất không bắt** → "xoay trục" bằng cách hoán hai toạ độ là phép phản chiếu, đảo chiều quay → dựng poly bằng hàm nhận pháp tuyến mong muốn (`oriented_poly`), đừng hoán toạ độ.
 - **Khối hai vòng loft (tấm nghiêng) lộn mặt** → không có cạnh lỗi nào để bắt, chỉ thể tích có dấu âm → `glb_audit` đo thể tích có dấu của từng vỏ kín.
@@ -13,6 +15,10 @@ Mỗi dòng: dấu hiệu → nguyên nhân → cách né. Phần lớn không l
 - **Món kit và cảnh ghép dùng cùng tên ô** → tên ô dùng chung toàn bộ kit → không đặt trùng tên ô giữa hai kit.
 
 ## Vật liệu và UV
+
+- **Mặt lật không hiện trong engine** → vật liệu xuất `doubleSided` vẽ cả mặt sau nên che lỗi mà `glb_audit` bắt → `kit.palette_materials` bật `use_backface_culling`; vật liệu tự dựng cũng phải bật.
+- **Màu các hàng loang sang nhau khi nhìn xa** → mipmap trộn các hàng atlas → mỗi hàng cao 16 px; engine tự nạp atlas thì tắt mipmap cho ảnh đó.
+- **Cảnh báo `More than one shader node tex image used for a texture` khi xuất** → hai ảnh atlas dùng chung một sampler `Closest` → vô hại với `palette_materials`; kiểm `metallicRoughnessTexture` trỏ ảnh `palette-orm` nếu nghi.
 
 - **Mỗi hàng màu một vật liệu** → mỗi vật liệu một lời gọi vẽ, bảng màu mất tác dụng → `kit.palette_materials`, màu ở khoá `look`.
 

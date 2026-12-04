@@ -46,6 +46,7 @@ test('a model is drawn by three.js and the engine-side numbers are reported', { 
   assert.equal(report.triangles, 12);
   assert.equal(report.drawCalls, 1);
   assert.equal(report.lighting, 'night');
+  assert.equal(report.environment, 'room', 'metals need something to reflect or they render black');
   assert.deepEqual(report.missingNormals, ['crate']);
   assert.ok(fs.statSync(shot).size > 1000, 'a screenshot was written');
 });
