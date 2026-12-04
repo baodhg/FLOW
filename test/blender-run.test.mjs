@@ -235,7 +235,7 @@ test('a channel cushion is one watertight pad with shallow grooves along its dep
     'seam = palette.index("seam")',
     'seam_faces = [f for f in bm.faces if f[part.row_layer] == seam]',
     'print("SEAM_FACES", len(seam_faces), "OUTSIDE_GROOVES", sum(1 for f in seam_faces if f.calc_center_median().z > top - 0.001 or len(f.verts) > 4))',
-    'for label, kwargs in (("overlapping", dict(groove_width=0.1)), ("deep", dict(groove_depth=0.03)), ("no corner", dict(corner=0)), ("flat", dict(groove_depth=0))):',
+    'for label, kwargs in (("overlapping", dict(groove_width=0.1)), ("deep", dict(groove_depth=0.03)), ("no corner", dict(corner=0)), ("flat", dict(groove_depth=0)), ("edge", dict(grooves=20, groove_width=0.016)), ("no width", dict(groove_width=-0.01)), ("no depth", dict(size=(0.36, 0, 0.05))), ("no radius", dict(radius=0)), ("negative grooves", dict(grooves=-1))):',
     '    args = dict(center=(0, 0, 0.725), size=(0.36, 0.34, 0.05), row="body", grooves=4)',
     '    args.update(kwargs)',
     '    try:',
@@ -254,7 +254,7 @@ test('a channel cushion is one watertight pad with shallow grooves along its dep
   const [, seamFaces, outside] = out.match(/^SEAM_FACES (\d+) OUTSIDE_GROOVES (\d+)$/m).map(Number);
   assert.ok(seamFaces > 0, 'groove faces carry the seam row');
   assert.equal(outside, 0, 'only faces inside a groove carry the seam row, not the end caps or the flat top');
-  for (const label of ['overlapping', 'deep', 'no corner', 'flat']) assert.match(out, new RegExp(`^REFUSED ${label}$`, 'm'));
+  for (const label of ['overlapping', 'deep', 'no corner', 'flat', 'edge', 'no width', 'no depth', 'no radius', 'negative grooves']) assert.match(out, new RegExp(`^REFUSED ${label}$`, 'm'));
 });
 
 test('a palette look becomes two atlas materials whose rows carry colour, roughness and metalness', { skip: !hasBlender && 'Blender is not installed', timeout: 300000 }, (t) => {

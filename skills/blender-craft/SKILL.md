@@ -65,7 +65,7 @@ kit.bake_isolated(scene, collection, {'crate': ob}, surface, 'kit-lightmap', 0.6
 kit.anchor(ob, 'seat', collection, (0, -0.24, 0.45))
 ```
 
-`channel_cushion` dựng đệm chần rãnh liền một tấm: tâm và kích thước như hộp, rãnh nông chạy theo trục Y, mặt trong rãnh mang hàng `groove_row` để đường chỉ hiện dưới đèn. Rãnh chồng nhau, sâu quá nửa bề dày hay chạm góc bo thì báo lỗi thay vì dựng méo. Mọi khối kín dựng qua `loft`, `revolve`, `prism_x`, `tube` được quay mặt ra ngoài, bất kể profile đi lên hay đi xuống.
+`channel_cushion` dựng đệm chần rãnh liền một tấm: tâm và kích thước như hộp, rãnh nông chạy theo trục Y, mặt trong rãnh mang hàng `groove_row` để đường chỉ hiện dưới đèn. Đáy giữ phẳng để đặt lên khung; `radius` bị kẹp theo kích thước. Kích thước hay bán kính không dương, rãnh chồng nhau, sâu quá nửa bề dày hay chạm góc bo thì báo lỗi thay vì dựng méo. Mọi khối kín dựng qua `loft`, `revolve`, `prism_x`, `tube` được quay mặt ra ngoài, bất kể profile đi lên hay đi xuống.
 
 Màu không nằm trong hình học: mỗi mặt mang một hàng UV của bảng màu, vật liệu tra màu theo hàng. Khoá `look` trong `palette.json` cho mỗi hàng `color` (một mã hex, hoặc danh sách mã thành dải màu chạy theo trục u), `roughness`, `metallic`:
 

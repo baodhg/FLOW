@@ -245,6 +245,8 @@ class HeroPart:
 
     def channel_cushion(self, center, size, row, grooves=4, groove_depth=0.007, groove_width=0.02,
                         radius=0.012, groove_row=None, corner=3):
+        if corner < 1 or grooves < 0 or min(size) <= 0 or radius <= 0:
+            raise ValueError('channel_cushion needs a positive size and radius, corner >= 1 and grooves >= 0')
         cx, cy, cz = center
         hw, hd, hh = size[0] / 2, size[1] / 2, size[2] / 2
         radius = min(radius, hh * 0.9, hd * 0.5, hw * 0.5)
@@ -252,8 +254,6 @@ class HeroPart:
         half = groove_width / 2
         spacing = size[0] / (grooves + 1)
         centres = [-hw + (k + 1) * spacing for k in range(grooves)]
-        if corner < 1 or grooves < 0 or inner <= 0:
-            raise ValueError('channel_cushion needs a positive size, corner >= 1 and grooves >= 0')
         if centres and (groove_width <= 0 or groove_depth <= 0 or groove_depth > hh
                         or groove_width >= spacing or centres[0] - half <= -inner):
             raise ValueError('grooves do not fit the cushion: each groove must be narrower than the channels '
