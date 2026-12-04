@@ -231,8 +231,11 @@ export function shellReport(triangles) {
   const insideOut = measured.filter(
     (shell) => shell.volume < 0 && !flat(shell) && !measured.some((other) => other !== shell && other.volume > 0 && encloses(other, shell)),
   );
+  const solids = measured.filter((shell) => shell.volume > 0);
+  const hiddenIn = (outer, inner) => outer.volume > inner.volume && inBox(outer, inner) && inner.faces.every((face) => face.every((p) => containsPoint(outer.faces, p)));
+  const buried = solids.filter((shell) => solids.some((other) => other !== shell && hiddenIn(other, shell)));
   const closed = measured.length;
-  return { flipped, nonManifold, degenerate, shells: shells.size, closed, insideOut };
+  return { flipped, nonManifold, degenerate, shells: shells.size, closed, insideOut, buried };
 }
 
 function rayHits(origin, [a, b, c]) {
@@ -397,6 +400,7 @@ export function auditGlb(buffer, { maxTriangles, strictUv = false, assembled = f
     if (!triangles.length) warnings.push({ kind: 'empty', part: where, message: 'no triangles were read from this mesh' });
     if (shells.flipped) errors.push({ kind: 'flipped-winding', part: where, edges: shells.flipped, message: `${shells.flipped} edges shared by faces wound the same way; a face points the wrong way and renders black or vanishes` });
     for (const shell of shells.insideOut) errors.push({ kind: 'inside-out', part: where, volume: shell.volume, message: `closed shell of ${shell.triangles} triangles has negative volume ${shell.volume.toFixed(4)} m³; every face points inward` });
+    for (const shell of shells.buried) warnings.push({ kind: 'buried', part: where, triangles: shell.triangles, message: `closed shell of ${shell.triangles} triangles lies wholly inside another shell and is never seen; remove it or let it show` });
     if (shells.nonManifold) warnings.push({ kind: 'non-manifold', part: where, edges: shells.nonManifold, message: `${shells.nonManifold} edges shared by more than two faces; shells touching them are not checked for inside-out` });
     if (shells.degenerate) warnings.push({ kind: 'degenerate', part: where, triangles: shells.degenerate, message: `${shells.degenerate} zero-area triangles` });
     for (const { name: set, uvs } of uvSets) {

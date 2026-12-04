@@ -102,6 +102,19 @@ test('collision helpers are left out of the audit', () => {
   assert.equal(report.triangles, 12);
 });
 
+test('a closed part hidden entirely inside another is reported as buried, one that pokes out is not', () => {
+  const shell = box([0, 0, 0.667], [0.415, 0.395, 0.03]);
+  const carrier = box([0, 0, 0.665], [0.3, 0.3, 0.008]);
+  const blade = box([0, 0, 0.66], [0.5, 0.5, 0.004]);
+  const merge = (...parts) => ({ positions: parts.flatMap((p) => p.positions), uvs: parts.flatMap((p) => p.uvs) });
+  const report = auditGlb(glb([{ name: 'seat', ...merge(shell, carrier, blade) }]));
+  assert.deepEqual(report.errors, []);
+  const buried = report.warnings.filter((issue) => issue.kind === 'buried');
+  assert.equal(buried.length, 1, JSON.stringify(report.warnings));
+  assert.equal(buried[0].triangles, 12);
+  assert.match(buried[0].message, /never seen/);
+});
+
 test('the inner wall of a hollow box points inward on purpose and passes', () => {
   const outer = box([0, 0, 0], [2, 2, 2]);
   const inner = box([0, 0, 0], [1, 1, 1], { flipAll: true });
