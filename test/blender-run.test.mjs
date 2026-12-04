@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { test } from 'node:test';
+import { blenderArgs, findBlender } from '../skills/blender-craft/scripts/run_blender.mjs';
+
+const SCRIPTS = path.resolve(import.meta.dirname, '..', 'skills', 'blender-craft', 'scripts');
+const RUN = path.join(SCRIPTS, 'run_blender.mjs');
+
+function tempDir(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blender-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function touch(file) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, '');
+}
+
+test('BLENDER_PATH wins over every installed copy', () => {
+  assert.equal(findBlender({ env: { BLENDER_PATH: '/opt/b/blender' }, platform: 'darwin', roots: ['/nowhere'] }), '/opt/b/blender');
+});
+
+test('on macOS the newest Blender app bundle is chosen', (t) => {
+  const apps = tempDir(t);
+  for (const name of ['Blender-4.2.1.app', 'Blender-5.2.3.app', 'Blender-5.10.0.app']) touch(path.join(apps, name, 'Contents', 'MacOS', 'Blender'));
+  assert.equal(findBlender({ env: {}, platform: 'darwin', roots: [apps] }), path.join(apps, 'Blender-5.10.0.app', 'Contents', 'MacOS', 'Blender'));
+});
+
+test('on Windows the newest Blender Foundation folder is chosen', (t) => {
+  const root = tempDir(t);
+  for (const name of ['Blender 4.2', 'Blender 5.2']) touch(path.join(root, name, 'blender.exe'));
+  assert.equal(findBlender({ env: {}, platform: 'win32', roots: [root] }), path.join(root, 'Blender 5.2', 'blender.exe'));
+});
+
+test('with nothing installed the plain command name is left for PATH', () => {
+  assert.equal(findBlender({ env: {}, platform: 'linux', roots: ['/nowhere'] }), 'blender');
+});
+
+test('Blender runs headless, without user add-ons, and fails on a Python error', () => {
+  const args = blenderArgs('make.py', ['out.blend'], { open: 'kit.blend' });
+  assert.deepEqual(args, ['-b', 'kit.blend', '--factory-startup', '--python-exit-code', '3', '-P', 'make.py', '--', 'out.blend']);
+  assert.deepEqual(blenderArgs('make.py', []), ['-b', '--factory-startup', '--python-exit-code', '3', '-P', 'make.py', '--']);
+});
+
+test('a missing Blender is reported with how to point at it', () => {
+  const run = spawnSync(process.execPath, [RUN, 'x.py'], { encoding: 'utf8', env: { ...process.env, BLENDER_PATH: path.join(os.tmpdir(), 'no-such-blender') } });
+  assert.equal(run.status, 127);
+  assert.match(run.stderr, /BLENDER_PATH/);
+});
+
+const blender = findBlender();
+const hasBlender = spawnSync(blender, ['--version'], { encoding: 'utf8' }).status === 0;
+
+test('a Python error inside Blender makes the run fail', { skip: !hasBlender && 'Blender is not installed' }, (t) => {
+  const dir = tempDir(t);
+  const script = path.join(dir, 'boom.py');
+  fs.writeFileSync(script, 'raise RuntimeError("boom")\n');
+  const run = spawnSync(process.execPath, [RUN, script], { encoding: 'utf8' });
+  assert.equal(run.status, 3, run.stdout + run.stderr);
+});
+
+test('render_views writes one picture per view of the chosen object', { skip: !hasBlender && 'Blender is not installed', timeout: 180000 }, (t) => {
+  const dir = tempDir(t);
+  const blend = path.join(dir, 'cube.blend');
+  const make = path.join(dir, 'make.py');
+  fs.writeFileSync(
+    make,
+    ['import bpy, sys', 'out = sys.argv[sys.argv.index("--") + 1]', 'bpy.ops.mesh.primitive_cube_add(size=1)', 'bpy.context.object.name = "crate"', 'bpy.ops.wm.save_as_mainfile(filepath=out)', ''].join('\n'),
+  );
+  assert.equal(spawnSync(process.execPath, [RUN, make, '--', blend], { encoding: 'utf8' }).status, 0);
+  const prefix = path.join(dir, 'crate');
+  const run = spawnSync(process.execPath, [RUN, path.join(SCRIPTS, 'render_views.py'), '--', blend, 'crate', prefix, '--size', '160'], { encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(run.stdout, /SIZE 1\.0 1\.0 1\.0 tris 12/);
+  for (const view of ['front', 'back', 'side', 'top', 'iso']) assert.ok(fs.statSync(`${prefix}-${view}.png`).size > 0, view);
+});
