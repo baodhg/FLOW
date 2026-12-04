@@ -12,7 +12,7 @@ const DEFAULT_THREE = `https://cdn.jsdelivr.net/npm/three@${THREE_VERSION}/`;
 const VIEWS = ['iso', 'front', 'back', 'side', 'top'];
 const LIGHTING = ['studio', 'night'];
 const SETTLE_MS = 20000;
-const BROWSER_LIMIT_MS = Number(process.env.VIEW_GLB_TIMEOUT_MS) || SETTLE_MS + 40000;
+const BROWSER_LIMIT_MS = Number(process.env.VIEW_GLB_TIMEOUT_MS) || SETTLE_MS + 100000;
 const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm' };
 
 export function findChrome({ env = process.env, platform = process.platform, exists = fs.existsSync } = {}) {

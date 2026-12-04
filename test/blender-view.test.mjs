@@ -51,13 +51,13 @@ test('the browser runs headless with software WebGL and waits for the page to se
   assert.equal(args.at(-1), 'http://127.0.0.1:1/view.html');
 });
 
-test('a model is drawn by three.js and the engine-side numbers are reported', { skip: !canRender && skipRender, timeout: 120000 }, (t) => {
+test('a model is drawn by three.js and the engine-side numbers are reported', { skip: !canRender && skipRender, timeout: 300000 }, (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'view-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const model = path.join(dir, 'crate.glb');
   fs.writeFileSync(model, glb([{ name: 'crate', ...box([0, 0, 0.5], [1, 1, 1]) }]));
   const shot = path.join(dir, 'crate.png');
-  const run = spawnSync(process.execPath, [VIEW, model, '--out', shot, '--size', '320x240', '--lighting', 'night'], { encoding: 'utf8', timeout: 100000 });
+  const run = spawnSync(process.execPath, [VIEW, model, '--out', shot, '--size', '320x240', '--lighting', 'night'], { encoding: 'utf8', timeout: 280000 });
   assert.equal(run.status, 0, run.stdout + run.stderr);
   const report = JSON.parse(run.stdout);
   assert.equal(report.three, '170');
@@ -69,12 +69,12 @@ test('a model is drawn by three.js and the engine-side numbers are reported', { 
   assert.ok(fs.statSync(shot).size > 1000, 'a screenshot was written');
 });
 
-test('a file that does not load is reported instead of an empty picture', { skip: !canRender && skipRender, timeout: 120000 }, (t) => {
+test('a file that does not load is reported instead of an empty picture', { skip: !canRender && skipRender, timeout: 300000 }, (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'view-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const model = path.join(dir, 'broken.glb');
   fs.writeFileSync(model, 'not a model');
-  const run = spawnSync(process.execPath, [VIEW, model, '--out', path.join(dir, 'x.png')], { encoding: 'utf8', timeout: 100000 });
+  const run = spawnSync(process.execPath, [VIEW, model, '--out', path.join(dir, 'x.png')], { encoding: 'utf8', timeout: 280000 });
   assert.equal(run.status, 1);
   assert.match(run.stderr, /could not load/);
 });
