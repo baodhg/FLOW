@@ -24,13 +24,9 @@ function fakeBrowser(t, body) {
 }
 
 function startViewer(t, dir, args) {
-  const child = spawn(process.execPath, [VIEW, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
-  const exited = new Promise((resolve) => child.once('exit', resolve));
-  t.after(async () => {
-    child.kill();
-    await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 5000).unref())]);
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  });
+  const child = spawn(process.execPath, [VIEW, ...args], { stdio: ['ignore', 'pipe', 'ignore'] });
+  t.after(() => child.kill());
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
   return child;
 }
 
@@ -118,7 +114,7 @@ test('--three must be a web address or a folder holding three.js', (t) => {
   }
 });
 
-test('the local server answers only requests addressed to itself', { timeout: 60000 }, async (t) => {
+test('the local server answers only requests addressed to itself', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'view-'));
   const child = startViewer(t, dir, [crateFile(dir)]);
   const url = await new Promise((resolve, reject) => {
@@ -136,7 +132,7 @@ test('the local server answers only requests addressed to itself', { timeout: 60
   assert.equal(await ask('attacker.example'), 403);
 });
 
-test('a malformed address is answered with an error and the viewer keeps running', { timeout: 60000 }, async (t) => {
+test('a malformed address is answered with an error and the viewer keeps running', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'view-'));
   const three = path.join(dir, 'three');
   fs.mkdirSync(path.join(three, 'build'), { recursive: true });
