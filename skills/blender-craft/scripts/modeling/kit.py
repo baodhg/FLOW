@@ -24,6 +24,20 @@ def rounded_rect(cx, cy, hw, hh, radius, corner=3):
     return points
 
 
+def outward_faces(verts, faces):
+    uses = {}
+    for face in faces:
+        for a, b in zip(face, list(face[1:]) + [face[0]]):
+            key = (min(a, b), max(a, b))
+            uses[key] = uses.get(key, 0) + 1
+    if any(count != 2 for count in uses.values()):
+        return faces
+    points = [Vector(v) for v in verts]
+    volume = sum(points[face[0]].dot(points[face[i]].cross(points[face[i + 1]]))
+                 for face in faces for i in range(1, len(face) - 1))
+    return [list(reversed(face)) for face in faces] if volume < 0 else faces
+
+
 def lerp_table(table, x):
     if x <= table[0][0]:
         return table[0][1]
@@ -165,7 +179,7 @@ class HeroPart:
     def add_cage(self, verts, faces, rows, levels=1, creases=None, smooth=True, cutters=None, cut_row='soft'):
         cut_index = self.palette.index(cut_row) if cutters else None
         mesh = bpy.data.meshes.new('cage')
-        mesh.from_pydata([tuple(v) for v in verts], [], faces)
+        mesh.from_pydata([tuple(v) for v in verts], [], outward_faces(verts, faces))
         for row_name in self.palette.rows + [CUT_ROW]:
             mesh.materials.append(row_material(row_name))
         for polygon, row in zip(mesh.polygons, rows):
@@ -228,6 +242,46 @@ class HeroPart:
             faces.append([last + c for c in range(width)])
             rows.append(row_of(len(rings) - 2, 0))
         self.add_cage(verts, faces, rows, levels=levels, smooth=smooth, cutters=cutters, cut_row=cut_row)
+
+    def channel_cushion(self, center, size, row, grooves=4, groove_depth=0.007, groove_width=0.02,
+                        radius=0.012, groove_row=None, corner=3):
+        cx, cy, cz = center
+        hw, hd, hh = size[0] / 2, size[1] / 2, size[2] / 2
+        radius = min(radius, hh * 0.9, hd * 0.5)
+        inner = hw - radius
+        half = groove_width / 2
+        centres = [-hw + (k + 1) * size[0] / (grooves + 1) for k in range(grooves)]
+        if centres and (centres[0] - half < -inner or groove_depth >= hh * 2 - radius):
+            raise ValueError('grooves do not fit inside the cushion: make it wider, or the grooves fewer, narrower or shallower')
+
+        def dip(x):
+            return max([(math.cos(math.pi * abs(x - c) / half) + 1) / 2 for c in centres if abs(x - c) < half] + [0.0])
+
+        steps = max(2, round(2 * inner / max(groove_width, 1e-3)))
+        xs = {round(-inner + 2 * inner * i / steps, 6) for i in range(steps + 1)}
+        for c in centres:
+            xs.update(round(c + half * i / 3, 6) for i in range(-3, 4))
+        top_points = [(x, hh - groove_depth * dip(x)) for x in sorted(xs, reverse=True) if -inner <= x <= inner]
+
+        def arc(ox, oz, start, first, last):
+            return [(ox + radius * math.cos(math.radians(start + 90 * i / corner)), oz + radius * math.sin(math.radians(start + 90 * i / corner)))
+                    for i in range(first, last + 1)]
+
+        outline = (top_points + arc(-inner, hh - radius, 90, 1, corner) + arc(-inner, -hh + radius, 180, 0, corner)
+                   + arc(inner, -hh + radius, 270, 0, corner) + arc(inner, hh - radius, 0, 0, corner - 1))
+        rings = []
+        for end in (-1, 1):
+            angles = range(corner + 1) if end < 0 else range(corner, -1, -1)
+            for i in angles:
+                a = math.pi / 2 * i / corner
+                inset = radius * (1 - math.sin(a))
+                y = end * (hd - radius + radius * math.cos(a))
+                rings.append([Vector((cx + x * (hw - inset) / hw, cy + y, cz - hh + (z + hh) * (2 * hh - inset) / (2 * hh)))
+                              for x, z in outline])
+        seam = groove_row or row
+        grooved = [c < len(top_points) - 1 and dip((top_points[c][0] + top_points[c + 1][0]) / 2) > 0.05
+                   for c in range(len(outline))]
+        self.loft(rings, lambda r, c: seam if grooved[c] else row, levels=0, smooth=True)
 
     def tube(self, points, radius, row, sides=4, closed=False):
         points = [Vector(p) for p in points]

@@ -4,10 +4,12 @@ Mỗi dòng: dấu hiệu → nguyên nhân → cách né. Phần lớn không l
 
 ## Hình học
 
-- **Đệm ngồi bằng `pillow` bị nhọn và méo** → `pillow` phồng theo trục Y, làm cho đệm dựng đứng (tựa lưng) → đệm nằm ngang dùng `solid.rbox` bo cạnh hoặc `slab`.
+- **Đệm ngồi bằng `pillow` bị nhọn và méo** → `pillow` phồng theo trục Y, làm cho đệm dựng đứng (tựa lưng) → đệm nằm ngang dùng `solid.rbox` bo cạnh hoặc `slab`; đệm chần rãnh dùng `channel_cushion`.
+- **Đệm chần rãnh đọc như mấy ổ bánh mì xếp cạnh nhau** → dựng mỗi múi một khối rời, khe sâu tới đáy → một tấm liền, rãnh nông vài milimét (`channel_cushion`).
 
 - **Mặt đen kịt trong three.js, Blender trông ổn** → loft tự viết quấn ngược chiều so với các hàm khác, pháp tuyến lật → giữ một chiều quấn cho mọi hàm; sau mỗi lần sinh chạy `glb_audit` (`flipped-winding`, `inside-out`).
 - **Một tấm nghiêng úp xuống mà bộ kiểm xuất không bắt** → "xoay trục" bằng cách hoán hai toạ độ là phép phản chiếu, đảo chiều quay → dựng poly bằng hàm nhận pháp tuyến mong muốn (`oriented_poly`), đừng hoán toạ độ.
+- **Chao đèn, bóng đèn tiện xoay bị lộn mặt** → profile của `revolve` đi từ trên xuống thì chiều quấn đảo → `add_cage` giờ tự quay khối kín ra ngoài theo thể tích có dấu; loft tự viết ngoài thư viện vẫn phải soát bằng `glb_audit`.
 - **Khối hai vòng loft (tấm nghiêng) lộn mặt** → không có cạnh lỗi nào để bắt, chỉ thể tích có dấu âm → `glb_audit` đo thể tích có dấu của từng vỏ kín.
 - **Viền bo trông như bị gọt, phình rồi lặng** → nội suy smoothstep giữa các mốc → dùng spline đơn điệu Fritsch–Carlson đi qua mốc (`smooth_table`).
 - **Nhấp nháy ở mối nối khi camera di chuyển, ảnh tĩnh không thấy** → hai mặt cùng phẳng, cùng hướng, chồng diện tích (z-fighting), trong một món hoặc giữa hai module ghép → chỉ chạm mép, hoặc tách ≥ 2 mm cho chi tiết nổi trên mặt; trụ ốp không chạy hết chiều cao tới dải trần; `glb_audit` (và `--assembled` trên cảnh ghép).

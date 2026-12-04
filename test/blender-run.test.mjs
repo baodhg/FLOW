@@ -160,6 +160,85 @@ test('a closed tube along a rounded rectangle is one watertight loop with no sea
   assert.match(run.stdout, /^OPEN_EDGES 0$/m);
 });
 
+function runModeling(t, lines) {
+  const dir = tempDir(t);
+  const script = path.join(dir, 'probe.py');
+  fs.writeFileSync(
+    script,
+    [
+      'import sys, bmesh, bpy',
+      'sys.path.insert(0, sys.argv[sys.argv.index("--") + 1])',
+      'import kit',
+      'from palette import Palette',
+      'palette = Palette(["body", "metal", "seam"], ["glow"])',
+      'def volume(bm):',
+      '    total = 0.0',
+      '    for face in bm.faces:',
+      '        points = [loop.vert.co for loop in face.loops]',
+      '        for i in range(1, len(points) - 1):',
+      '            total += points[0].dot(points[i].cross(points[i + 1])) / 6',
+      '    return total',
+      ...lines,
+      '',
+    ].join('\n'),
+  );
+  const run = spawnSync(process.execPath, [RUN, script, '--', MODELING], { encoding: 'utf8', timeout: 200000 });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  return run.stdout;
+}
+
+test('a closed shell faces outward whichever way its profile or outline runs', { skip: !hasBlender && 'Blender is not installed', timeout: 240000 }, (t) => {
+  const out = runModeling(t, [
+    'up = [(0.001, 0.0, "body"), (0.1, 0.0, "body"), (0.1, 0.2, "body"), (0.001, 0.2, "body")]',
+    'down = [(r, -along, row) for r, along, row in up]',
+    'for label, profile in (("up", up), ("down", down)):',
+    '    part = kit.HeroPart(label, palette)',
+    '    part.revolve((0, 0, 1), "z", profile, segments=8)',
+    '    print("VOLUME", label, volume(part.bm))',
+    'for label, outline in (("ccw", [(-1, 0), (1, 0), (1, 1), (-1, 1)]), ("cw", [(-1, 1), (1, 1), (1, 0), (-1, 0)])):',
+    '    part = kit.HeroPart(label, palette)',
+    '    part.prism_x(outline, 0, 2, "body")',
+    '    print("VOLUME", label, volume(part.bm))',
+  ]);
+  const volumes = Object.fromEntries([...out.matchAll(/^VOLUME (\w+) (\S+)$/gm)].map(([, label, value]) => [label, Number(value)]));
+  assert.deepEqual(Object.keys(volumes), ['up', 'down', 'ccw', 'cw']);
+  for (const [label, value] of Object.entries(volumes)) assert.ok(value > 0, `${label} has volume ${value}`);
+});
+
+test('a channel cushion is one watertight pad with shallow grooves along its depth', { skip: !hasBlender && 'Blender is not installed', timeout: 240000 }, (t) => {
+  const out = runModeling(t, [
+    'part = kit.HeroPart("cushion", palette)',
+    'part.channel_cushion((0, 0, 0.725), (0.36, 0.34, 0.05), "body", grooves=4, groove_depth=0.007, groove_row="seam")',
+    'bm = part.bm',
+    'seen, shells = set(), 0',
+    'for start in bm.verts:',
+    '    if start in seen: continue',
+    '    shells += 1; stack = [start]; seen.add(start)',
+    '    while stack:',
+    '        vert = stack.pop()',
+    '        for edge in vert.link_edges:',
+    '            other = edge.other_vert(vert)',
+    '            if other not in seen: seen.add(other); stack.append(other)',
+    'print("SHELLS", shells)',
+    'print("OPEN_EDGES", sum(1 for e in bm.edges if len(e.link_faces) != 2))',
+    'print("VOLUME", volume(bm))',
+    'top = max(v.co.z for v in bm.verts)',
+    'print("TOP", round(top, 4), "BOTTOM", round(min(v.co.z for v in bm.verts), 4))',
+    'middle = sorted((round(v.co.x, 4), v.co.z) for v in bm.verts if abs(v.co.y) < 0.159 and v.co.z > 0.74)',
+    'xs = sorted({x for x, z in middle if z < top - 0.0069})',
+    'clusters = [x for i, x in enumerate(xs) if i == 0 or x - xs[i - 1] > 0.01]',
+    'print("GROOVES", len(clusters), "DEEPEST", round(top - min(z for x, z in middle), 4))',
+    'seam = palette.index("seam")',
+    'print("SEAM_FACES", sum(1 for f in bm.faces if f[part.row_layer] == seam))',
+  ]);
+  assert.match(out, /^SHELLS 1$/m, 'one continuous pad, not loose blocks');
+  assert.match(out, /^OPEN_EDGES 0$/m);
+  assert.ok(Number(out.match(/^VOLUME (\S+)$/m)[1]) > 0, 'faces point outward');
+  assert.match(out, /^TOP 0\.75 BOTTOM 0\.7$/m);
+  assert.match(out, /^GROOVES 4 DEEPEST 0\.007$/m);
+  assert.ok(Number(out.match(/^SEAM_FACES (\d+)$/m)[1]) > 0, 'groove faces carry the seam row');
+});
+
 test('a palette look becomes two atlas materials whose rows carry colour, roughness and metalness', { skip: !hasBlender && 'Blender is not installed', timeout: 300000 }, (t) => {
   const dir = tempDir(t);
   const paletteFile = path.join(dir, 'palette.json');
