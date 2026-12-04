@@ -317,6 +317,15 @@ test('files the pack does not own are reported instead of overwritten', async (t
   assert.match(text, /flow-plan/);
 });
 
+test('workflow skills come first and domain skills such as blender-craft come last', () => {
+  const names = listSkills(PACK);
+  assert.equal(names[0], 'flow');
+  const firstOther = names.findIndex((name) => !name.startsWith('flow'));
+  assert.ok(firstOther > 0);
+  assert.ok(names.slice(firstOther).every((name) => !name.startsWith('flow')), names.join(','));
+  assert.ok(names.includes('blender-craft'));
+});
+
 test('every string exists in both languages', () => {
   const en = Object.keys(stringsFor('en')).sort();
   assert.deepEqual(Object.keys(stringsFor('vi')).sort(), en);

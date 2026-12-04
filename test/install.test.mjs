@@ -99,7 +99,18 @@ test('a foreign skill that happens to share no name with the pack is never touch
   fs.symlinkSync(theirs, path.join(skillsDir, 'my-skill'), 'junction');
   fs.rmSync(theirs, { recursive: true, force: true });
   assert.equal(flow(home, 'install').status, 0);
-  assert.equal(fs.readlinkSync(path.join(skillsDir, 'my-skill')), theirs);
+  assert.equal(path.resolve(fs.readlinkSync(path.join(skillsDir, 'my-skill'))).toLowerCase(), theirs.toLowerCase());
+});
+
+test('a real folder of the user named like a pack skill survives install and uninstall', (t) => {
+  const home = fakeHome(t);
+  const mine = path.join(home, '.claude', 'skills', 'blender-craft');
+  fs.mkdirSync(mine, { recursive: true });
+  fs.writeFileSync(path.join(mine, 'SKILL.md'), 'mine');
+  assert.equal(flow(home, 'install').status, 0);
+  assert.equal(fs.readFileSync(path.join(mine, 'SKILL.md'), 'utf8'), 'mine');
+  assert.equal(flow(home, 'uninstall').status, 0);
+  assert.equal(fs.readFileSync(path.join(mine, 'SKILL.md'), 'utf8'), 'mine');
 });
 
 test('init works when the repo is reached through a linked or aliased path', (t) => {

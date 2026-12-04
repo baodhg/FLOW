@@ -231,6 +231,61 @@ test('quantised texture coordinates are read in 0..1', () => {
   assert.deepEqual(auditGlb(glb([part])).warnings, []);
 });
 
+test('a model compressed with an extension the audit cannot read fails instead of passing empty', () => {
+  const file = glb([{ name: 'crate', ...box([0, 0, 0], [1, 1, 1]) }]);
+  const length = file.readUInt32LE(12);
+  const json = JSON.parse(file.subarray(20, 20 + length).toString());
+  json.extensionsRequired = ['KHR_draco_mesh_compression'];
+  json.extensionsUsed = ['KHR_draco_mesh_compression'];
+  const text = Buffer.from(JSON.stringify(json));
+  const padded = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
+  const header = Buffer.alloc(20);
+  header.writeUInt32LE(0x46546c67, 0);
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(20 + padded.length + (file.length - 20 - length), 8);
+  header.writeUInt32LE(padded.length, 12);
+  header.writeUInt32LE(0x4e4f534a, 16);
+  const rebuilt = Buffer.concat([header, padded, file.subarray(20 + length)]);
+  assert.throws(() => auditGlb(rebuilt), /KHR_draco_mesh_compression/);
+});
+
+test('a mesh with no readable triangles is reported, not counted as clean', () => {
+  const file = glb([{ name: 'crate', positions: [], uvs: [] }]);
+  assert.deepEqual(auditGlb(file).warnings.map((issue) => issue.kind), ['empty']);
+});
+
+function concaveL() {
+  const outline = [[-1, 0], [1, 0], [1, 0.5], [-0.5, 0.5], [-0.5, 2], [-1, 2]];
+  const fan = [[3, 4, 5], [3, 5, 0], [3, 0, 1], [3, 1, 2]];
+  const at = ([x, z], y) => [x, y, z];
+  const triangles = [];
+  for (const [a, b, c] of fan) {
+    triangles.push([at(outline[a], -0.25), at(outline[b], -0.25), at(outline[c], -0.25)]);
+    triangles.push([at(outline[a], 0.25), at(outline[c], 0.25), at(outline[b], 0.25)]);
+  }
+  outline.forEach((point, i) => {
+    const next = outline[(i + 1) % outline.length];
+    triangles.push([at(point, -0.25), at(next, 0.25), at(next, -0.25)]);
+    triangles.push([at(point, -0.25), at(point, 0.25), at(next, 0.25)]);
+  });
+  const volume = triangles.reduce((sum, [a, b, c]) => sum + (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6, 0);
+  const oriented = volume < 0 ? triangles.map(([a, b, c]) => [a, c, b]) : triangles;
+  return { positions: oriented.flat(), uvs: oriented.flat().map(() => [0.5, 0.5]) };
+}
+
+test('an inside-out bolt beside a concave block is still reported even inside its bounding box', () => {
+  const block = concaveL();
+  assert.deepEqual(auditGlb(glb([{ name: 'bracket', ...block }])).errors, [], 'the L block alone is clean');
+  const bolt = box([0.5, 0, 1.5], [0.2, 0.2, 0.2], { flipAll: true });
+  const report = auditGlb(glb([{ name: 'bracket', positions: [...block.positions, ...bolt.positions], uvs: [...block.uvs, ...bolt.uvs] }]));
+  assert.ok(kinds(report).includes('inside-out'), JSON.stringify(report));
+});
+
+test('a thin closed plate that points inward is reported', () => {
+  const report = auditGlb(glb([{ name: 'glass', ...box([0, 0, 0], [2, 2, 0.005], { flipAll: true }) }]));
+  assert.deepEqual(kinds(report), ['inside-out']);
+});
+
 test('a triangle budget turns an oversized model into an error', () => {
   const file = glb([{ name: 'crate', ...box([0, 0, 0], [1, 1, 1]) }]);
   assert.deepEqual(auditGlb(file, { maxTriangles: 12 }).errors, []);
@@ -268,10 +323,10 @@ test('a budget that is not a positive whole number is refused instead of ignored
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'crate.glb');
   fs.writeFileSync(file, glb([{ name: 'crate', ...box([0, 0, 0], [1, 1, 1]) }]));
-  for (const bad of [['--max-tris', '5k'], ['--max-tris']]) {
+  for (const bad of [['--max-tris', '5k'], ['--max-tris'], ['--ignore'], ['--ignore', '--json']]) {
     const run = spawnSync(process.execPath, [AUDIT, file, ...bad], { encoding: 'utf8' });
     assert.equal(run.status, 2, bad.join(' '));
-    assert.match(run.stderr, /--max-tris/);
+    assert.match(run.stderr, new RegExp(bad[0]));
   }
 });
 

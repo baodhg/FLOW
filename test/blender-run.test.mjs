@@ -83,10 +83,10 @@ test('render_views writes one picture per view of the chosen object', { skip: !h
 const MODELING = path.join(SCRIPTS, 'modeling');
 const BUILD = path.resolve(import.meta.dirname, 'fixtures', 'blender', 'build_kit.py');
 
-function buildKit(t, mode) {
+function buildKit(t, mode, env = {}) {
   const dir = tempDir(t);
   const out = path.join(dir, 'kit.glb');
-  const run = spawnSync(process.execPath, [RUN, BUILD, '--', MODELING, out, mode], { encoding: 'utf8', timeout: 240000 });
+  const run = spawnSync(process.execPath, [RUN, BUILD, '--', MODELING, out, mode], { encoding: 'utf8', timeout: 240000, env: { ...process.env, ...env } });
   assert.equal(run.status, 0, run.stdout + run.stderr);
   return { out, log: run.stdout, value: (key) => run.stdout.match(new RegExp(`^${key} (.*)$`, 'm'))?.[1] };
 }
@@ -106,4 +106,9 @@ test('a part whose top sits on the ground plane bakes dark unless ground_for lea
   const lit = Number(buildKit(t, 'isolated').value('ROAD_TOP'));
   assert.ok(dark < 0.35, `with the ground plane the road top should be dark, got ${dark}`);
   assert.ok(lit > 0.7, `without the ground plane the road top should be lit, got ${lit}`);
+});
+
+test('ASSET_PREVIEW skips the bake and attaches a 16x16 preview image', { skip: !hasBlender && 'Blender is not installed', timeout: 300000 }, (t) => {
+  const { value } = buildKit(t, 'preview', { ASSET_PREVIEW: '1' });
+  assert.equal(value('PREVIEW'), '16 16 False');
 });

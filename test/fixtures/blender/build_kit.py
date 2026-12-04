@@ -53,6 +53,10 @@ print('ROWS', ','.join(sorted(found)))
 
 ground_for = None if mode == 'ground' else (lambda name: name != 'road')
 kit.bake_isolated(bpy.context.scene, collection, built, surface, 'kit-lightmap', 0.6, ground_for=ground_for, size=128, samples=16)
+if mode == 'preview':
+    preview = bpy.data.images['kit-lightmap-preview']
+    print('PREVIEW', preview.size[0], preview.size[1], 'kit-lightmap' in bpy.data.images)
+    raise SystemExit(0)
 image = bpy.data.images['kit-lightmap']
 width, height = image.size
 pixels = list(image.pixels)

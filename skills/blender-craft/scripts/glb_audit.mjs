@@ -11,7 +11,9 @@ const PLANE_TOLERANCE = 1.5e-3;
 const MIN_OVERLAP_AREA = 1e-5;
 const BURIED_FRACTION = 0.98;
 const UV_TOLERANCE = 1e-4;
-const FLAT_SHELL = 1e-3;
+const FLAT_THICKNESS = 1e-4;
+const UNREADABLE_EXTENSIONS = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_meshopt_compression'];
+const RAY = [0.5773, 0.5774, 0.5776];
 const AXIS_NAMES = ['x', 'y', 'z'];
 export const DEFAULT_IGNORE = /(^|[_.-])(collision|col|ucx)([_.-]|$)/i;
 const READERS = {
@@ -31,6 +33,8 @@ export function readGlb(buffer) {
   const jsonLength = buffer.readUInt32LE(12);
   if (buffer.readUInt32LE(16) !== JSON_CHUNK) throw new Error('not a GLB file: no JSON chunk');
   const gltf = JSON.parse(buffer.subarray(20, 20 + jsonLength).toString('utf8'));
+  const compressed = [...new Set([...(gltf.extensionsRequired ?? []), ...(gltf.extensionsUsed ?? [])])].filter((name) => UNREADABLE_EXTENSIONS.includes(name));
+  if (compressed.length) throw new Error(`cannot read geometry compressed with ${compressed.join(', ')}; audit the uncompressed export`);
   const binStart = 20 + jsonLength;
   const bin = buffer.length >= binStart + 8 ? buffer.subarray(binStart + 8, binStart + 8 + buffer.readUInt32LE(binStart)) : Buffer.alloc(0);
   return { gltf, bin };
@@ -115,12 +119,18 @@ function meshNodes(gltf) {
 function partGeometry(gltf, bin, mesh) {
   const triangles = [];
   const uvSets = [];
+  let skipped = 0;
   for (const primitive of mesh.primitives) {
-    if ((primitive.mode ?? TRIANGLES) !== TRIANGLES || primitive.attributes.POSITION === undefined) continue;
+    if ((primitive.mode ?? TRIANGLES) !== TRIANGLES || primitive.attributes.POSITION === undefined) {
+      skipped += 1;
+      continue;
+    }
     const positions = readAccessor(gltf, bin, primitive.attributes.POSITION);
-    if (!positions) continue;
-    const indices = primitive.indices === undefined ? positions.map((_, i) => i) : readAccessor(gltf, bin, primitive.indices);
-    if (!indices) continue;
+    const indices = positions && (primitive.indices === undefined ? positions.map((_, i) => i) : readAccessor(gltf, bin, primitive.indices));
+    if (!positions || !indices) {
+      skipped += 1;
+      continue;
+    }
     for (let i = 0; i + 2 < indices.length; i += 3) triangles.push([positions[indices[i]], positions[indices[i + 1]], positions[indices[i + 2]]]);
     for (const [name, accessor] of Object.entries(primitive.attributes)) {
       if (!name.startsWith('TEXCOORD_')) continue;
@@ -128,7 +138,7 @@ function partGeometry(gltf, bin, mesh) {
       if (uvs) uvSets.push({ name, uvs });
     }
   }
-  return { triangles, uvSets };
+  return { triangles, uvSets, skipped };
 }
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -208,14 +218,37 @@ export function shellReport(triangles) {
         hi[k] = Math.max(hi[k], p[k]);
       }
     }
-    measured.push({ volume, area, lo, hi, triangles: shell.faces.length });
+    measured.push({ volume, area, lo, hi, faces: shell.faces.map((i) => faces[i]), triangles: shell.faces.length });
   }
-  const encloses = (outer, inner) => outer.volume > -inner.volume && [0, 1, 2].every((k) => outer.lo[k] <= inner.lo[k] && outer.hi[k] >= inner.hi[k]);
+  const inBox = (outer, inner) => [0, 1, 2].every((k) => outer.lo[k] <= inner.lo[k] && outer.hi[k] >= inner.hi[k]);
+  const encloses = (outer, inner) => outer.volume > -inner.volume && inBox(outer, inner) && containsPoint(outer.faces, inner.faces[0][0]);
+  const flat = (shell) => (2 * -shell.volume) / shell.area < FLAT_THICKNESS;
   const insideOut = measured.filter(
-    (shell) => shell.volume < 0 && -shell.volume >= FLAT_SHELL * shell.area ** 1.5 && !measured.some((other) => other !== shell && other.volume > 0 && encloses(other, shell)),
+    (shell) => shell.volume < 0 && !flat(shell) && !measured.some((other) => other !== shell && other.volume > 0 && encloses(other, shell)),
   );
   const closed = measured.length;
   return { flipped, nonManifold, degenerate, shells: shells.size, closed, insideOut };
+}
+
+function rayHits(origin, [a, b, c]) {
+  const e1 = sub(b, a);
+  const e2 = sub(c, a);
+  const p = cross(RAY, e2);
+  const det = dot(e1, p);
+  if (Math.abs(det) < 1e-12) return false;
+  const t0 = sub(origin, a);
+  const u = dot(t0, p) / det;
+  if (u < 0 || u > 1) return false;
+  const q = cross(t0, e1);
+  const v = dot(RAY, q) / det;
+  if (v < 0 || u + v > 1) return false;
+  return dot(e2, q) / det > 1e-9;
+}
+
+function containsPoint(faces, point) {
+  let hits = 0;
+  for (const face of faces) if (rayHits(point, face)) hits += 1;
+  return hits % 2 === 1;
 }
 
 function signedArea(polygon) {
@@ -237,7 +270,10 @@ function axisFace(triangle) {
   const [p, q] = [(axis + 1) % 3, (axis + 2) % 3];
   const polygon = triangle.map((point) => [point[p], point[q]]);
   if (signedArea(polygon) < 0) polygon.reverse();
-  return { axis, sign: Math.sign(normal[axis]), coord: (triangle[0][axis] + triangle[1][axis] + triangle[2][axis]) / 3, polygon, p, q };
+  const xs = polygon.map((point) => point[0]);
+  const ys = polygon.map((point) => point[1]);
+  const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  return { box, axis, sign: Math.sign(normal[axis]), coord: (triangle[0][axis] + triangle[1][axis] + triangle[2][axis]) / 3, polygon, p, q };
 }
 
 function clipByEdge(polygon, [ax, ay], [bx, by]) {
@@ -318,6 +354,7 @@ export function coplanarOverlaps(placements) {
     for (let j = i + 1; j < faces.length; j += 1) {
       const other = faces[j];
       if (other.axis !== face.axis || other.sign !== face.sign || other.coord - face.coord > PLANE_TOLERANCE) break;
+      if (other.box[0] >= face.box[2] || other.box[2] <= face.box[0] || other.box[1] >= face.box[3] || other.box[3] <= face.box[1]) continue;
       const polygon = clipPolygon(face.polygon, other.polygon);
       const area = Math.abs(signedArea(polygon));
       if (area < MIN_OVERLAP_AREA) continue;
@@ -345,12 +382,14 @@ export function auditGlb(buffer, { maxTriangles, strictUv = false, assembled = f
     if (ignore && ignore.test(meshName)) return;
     const rootNode = gltf.nodes[root];
     const name = rootNode.name ?? meshName;
-    const { triangles, uvSets } = partGeometry(gltf, bin, mesh);
+    const { triangles, uvSets, skipped } = partGeometry(gltf, bin, mesh);
     if (!byPart.has(name)) byPart.set(name, { name, triangles: [] });
     const mirrored = determinant(world) < 0;
     byPart.get(name).triangles.push(...triangles.map((t) => (mirrored ? [t[0], t[2], t[1]] : t).map((p) => transform(world, p))));
     const shells = shellReport(triangles);
     const where = meshName === name ? name : `${name}/${meshName}`;
+    if (skipped) warnings.push({ kind: 'unreadable', part: where, primitives: skipped, message: `${skipped} primitives are not plain triangle lists with readable data and were not audited` });
+    if (!triangles.length) warnings.push({ kind: 'empty', part: where, message: 'no triangles were read from this mesh' });
     if (shells.flipped) errors.push({ kind: 'flipped-winding', part: where, edges: shells.flipped, message: `${shells.flipped} edges shared by faces wound the same way; a face points the wrong way and renders black or vanishes` });
     for (const shell of shells.insideOut) errors.push({ kind: 'inside-out', part: where, volume: shell.volume, message: `closed shell of ${shell.triangles} triangles has negative volume ${shell.volume.toFixed(4)} m³; every face points inward` });
     if (shells.nonManifold) warnings.push({ kind: 'non-manifold', part: where, edges: shells.nonManifold, message: `${shells.nonManifold} edges shared by more than two faces; shells touching them are not checked for inside-out` });
@@ -394,7 +433,11 @@ function parseArgs(argv) {
     if (arg === '--json') options.json = true;
     else if (arg === '--strict-uv') options.strictUv = true;
     else if (arg === '--assembled') options.assembled = true;
-    else if (arg === '--ignore') options.ignore = argv[++i] ? new RegExp(argv[i], 'i') : null;
+    else if (arg === '--ignore') {
+      const value = argv[++i];
+      if (!value || value.startsWith('--')) throw new Error('--ignore needs a regular expression, for example --ignore "^helper_"');
+      options.ignore = new RegExp(value, 'i');
+    }
     else if (arg === '--max-tris') {
       const value = argv[++i];
       if (!/^\d+$/.test(value ?? '') || Number(value) <= 0) throw new Error(`--max-tris needs a positive whole number, got ${value ?? 'nothing'}`);
