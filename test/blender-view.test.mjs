@@ -25,12 +25,10 @@ function fakeBrowser(t, body) {
 
 function startViewer(t, dir, args) {
   const child = spawn(process.execPath, [VIEW, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const exited = new Promise((resolve) => child.once('exit', resolve));
   t.after(async () => {
-    if (child.exitCode === null) {
-      const exited = new Promise((resolve) => child.once('exit', resolve));
-      child.kill();
-      await exited;
-    }
+    child.kill();
+    await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 5000).unref())]);
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
   return child;
