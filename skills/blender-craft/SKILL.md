@@ -5,20 +5,79 @@ description: Dùng khi dựng, sửa, xuất hoặc nghiệm thu mô hình 3D b�
 
 # blender-craft — dựng và nghiệm thu mô hình 3D
 
-## Soát GLB trước khi đưa ai xem
+`<skill>` dưới đây là thư mục chứa tệp này.
+
+## Trước khi dựng
+
+1. Tìm tệp ràng buộc của dự án: `blender-craft.md` ở gốc repo hoặc cạnh thư mục tài sản. Đọc nó trước mọi thứ khác: trục, đơn vị, lưới, bảng màu, ngân sách, lệnh sinh và xuất, cổng kiểm, bảng tiêu chí, nơi đặt tệp gốc. Hợp đồng tệp: [project-binding.md](references/project-binding.md).
+2. Không có tệp ràng buộc: hỏi người dùng một lượt, mỗi câu kèm lựa chọn — engine đích, trục lên và hướng mặt trước, ngân sách tam giác, bảng màu atlas hay texture, nơi đặt tệp gốc. Ghi câu trả lời thành tệp ràng buộc rồi mới dựng.
+3. Đọc [pitfalls.md](references/pitfalls.md). Mỗi bẫy trong đó đã tốn nhiều vòng duyệt và không lộ trong render của Blender.
+
+## Nguyên tắc
+
+- Tệp gốc là script sinh hình (hoặc `.blend` nếu dự án chọn vậy). Chạy lại script phải ra cùng kết quả; không sửa tay tệp xuất.
+- Chỉ học kỹ thuật từ ảnh, video, repo tham chiếu. Không chép mô hình, texture, cảnh; không kéo tài sản từ dịch vụ ngoài có giấy phép không rõ.
+- Ảnh đích chỉ định hướng. Làm giống hệt ảnh đích mà thiếu thiết kế riêng là không đạt.
+- Làm trọn một món mẫu tới khi được duyệt rồi mới nhân ra cả bộ.
+- Xanh ở bộ kiểm chưa phải là đạt. Đạt là người dùng nhìn tận mắt và nói đạt.
+
+## Quy trình bốn lớp
+
+Mỗi lớp một lần duyệt. Không gộp hai lớp vào một lần xin duyệt.
+
+| Lớp | Làm | Cổng trước khi đưa duyệt |
+|---|---|---|
+| 1. Khối xám | Tỷ lệ, bóng đen, bố cục; khối trơn, chưa màu, chưa nướng | Kích thước in ra khớp số đo; bóng đen đọc được từ xa; `glb_audit` sạch |
+| 2. Vật liệu | Gán hàng màu hoặc texture, độ nhám kể chất liệu | Không còn mảng phẳng một màu lớn; UV trong ảnh; vật liệu đúng tên dự án |
+| 3. Chi tiết | Vát cạnh, lớp sâu, gờ che mối nối, điểm neo | Ngân sách tam giác; không mặt trùng phẳng; điểm neo đúng tên |
+| 4. Ánh sáng | Nướng AO tách món, phát sáng, xem dưới bộ đèn thật của engine | Không đen kịt, không quầng loang; xem [lighting-review.md](references/lighting-review.md) |
+
+Bảng tiêu chí chấm từng lớp: [criteria.md](references/criteria.md). Dự án có bảng riêng thì dùng bảng của dự án.
+
+## Công cụ
 
 ```
+node <skill>/scripts/run_blender.mjs build.py [--open file.blend] [-- args...]
+node <skill>/scripts/run_blender.mjs <skill>/scripts/render_views.py -- file.blend <object|*> out/prefix [--views front,side,top,iso] [--engine eevee]
 node <skill>/scripts/glb_audit.mjs model.glb [--max-tris N] [--strict-uv] [--assembled] [--json]
 ```
 
-Mã thoát 0 là sạch, 1 là có lỗi, 2 là tệp không đọc được (ví dụ con trỏ Git LFS chưa tải).
+- `scripts/run_blender.mjs` chạy Blender nền với `--factory-startup` và thoát khác 0 khi script Python lỗi; Blender tự nó trả 0 kể cả khi script nổ. Tìm Blender theo `BLENDER_PATH`, rồi bản mới nhất trong thư mục cài đặt của macOS hoặc Windows, rồi `blender` trên PATH.
+- `scripts/render_views.py` render từng góc kèm dòng `SIZE x y z tris n`. Workbench nhanh, dùng để xem tỷ lệ và bóng đen; nó không lộ lỗi pháp tuyến hay ánh sáng.
+- `scripts/glb_audit.mjs` bắt mặt quấn ngược (`flipped-winding`), vỏ lộn mặt (`inside-out`), mặt trùng phẳng chồng nhau (`coplanar`), vượt ngân sách, UV ra ngoài ảnh. Mã thoát 0 sạch, 1 lỗi, 2 không đọc được tệp. Tệp kit đặt các món chồng ở gốc toạ độ nên mặc định chỉ so trong từng món; cảnh đã ghép thì thêm `--assembled`. Mesh tên `collision`, `col`, `ucx` bị bỏ qua.
 
-| Lỗi | Nghĩa | Vì sao phải chặn |
-|---|---|---|
-| `flipped-winding` | Hai mặt kề nhau quấn cùng chiều, một mặt quay ngược | Three.js vẽ đen hoặc mất mặt; render Workbench của Blender không lộ |
-| `inside-out` | Vỏ kín có thể tích âm, mọi mặt quay vào trong | Như trên; mặt trong của vật rỗng nằm trong một vỏ dương thì không bị báo |
-| `coplanar` | Hai mặt cùng phẳng, cùng hướng, chồng diện tích | Nhấp nháy khi camera di chuyển; ảnh tĩnh không thấy |
-| `budget` | Vượt `--max-tris` | Giữ khung hình |
-| `uv-range` | UV ngoài 0..1 (cảnh báo; lỗi khi `--strict-uv`) | Atlas bảng màu và lightmap đọc nhầm ô |
+Thư viện dựng hình `scripts/modeling/` (chạy trong Blender, thêm thư mục này vào `sys.path`):
 
-Mỗi node gốc là một món. Món trong tệp kit thường chồng nhau ở gốc toạ độ nên mặc định chỉ so trùng phẳng trong từng món; tệp là một cảnh đã ghép thì thêm `--assembled`. Mesh có tên chứa `collision`, `col`, `ucx` bị bỏ qua (`--ignore <regex>` để đổi).
+```python
+import kit, solid
+from palette import Palette
+palette = Palette.from_json('palette.json')           # hoặc Palette(['body', 'metal'], ['glow'])
+part = kit.HeroPart('crate', palette)
+solid.rbox(part, (0, 0, 0.3), (0.6, 0.6, 0.6), 'body', radius=0.02, segments=2)
+part.loft(rings, lambda r, c: 'metal', levels=0, cutters=[{'center': (0, 0, 0.6), 'size': (0.1, 0.6, 0.1)}])
+ob = kit.finish_hero(part, collection, [surface, glow])
+kit.bake_isolated(scene, collection, {'crate': ob}, surface, 'kit-lightmap', 0.6, ground_for=lambda name: name != 'road')
+kit.anchor(ob, 'seat', collection, (0, -0.24, 0.45))
+```
+
+Đặt biến môi trường `ASSET_PREVIEW=1` để `bake_isolated` bỏ bước nướng và gắn ảnh trắng 16×16: phác dáng trong vài giây thay vì vài phút. Tên ảnh mang đuôi `-preview` để cổng kiểm của dự án chặn được bản xem thử bị commit.
+
+Phác nhanh trên Blender đang mở qua socket: [sketching.md](references/sketching.md).
+
+## Kiểm ở đầu nhận
+
+Render của Blender không phải đích. Trước mỗi lần xin duyệt:
+
+1. `glb_audit` trên tệp xuất, mã thoát 0.
+2. Mở món trong engine đích ở một chỗ xem riêng từng món (lab), dưới bộ đèn thật của dự án, cùng góc với ảnh tham chiếu.
+3. So từng món cạnh ảnh tham chiếu, tự chấm theo bảng tiêu chí; món chưa đạt thì nói thẳng là chưa đạt.
+4. Lập gói bằng chứng theo [scorecard.md](templates/scorecard.md) rồi mới đưa người dùng.
+
+Cách đưa duyệt, câu hỏi cần kết luận và cách ghi kết luận: [acceptance.md](references/acceptance.md).
+
+## Dừng lại hỏi người dùng khi
+
+- Tệp ràng buộc thiếu một giá trị cần cho lớp đang làm.
+- Muốn tăng ngân sách tam giác, đổi tên xương, tên món, tên điểm neo, hay đổi bảng màu dùng chung.
+- Ảnh đích, issue hay plan mô tả một kiểu dáng mà lời người dùng trước đó đã bác.
+- Sắp ghi đè một món đã được duyệt.
