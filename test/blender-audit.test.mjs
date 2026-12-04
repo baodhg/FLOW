@@ -273,9 +273,22 @@ test('--ignore skips parts by name words, and the words are never read as a patt
   const skipped = spawnSync(process.execPath, [AUDIT, file, '--ignore', 'proxy,HELPER'], { encoding: 'utf8' });
   assert.equal(skipped.status, 0, skipped.stdout + skipped.stderr);
   const pattern = spawnSync(process.execPath, [AUDIT, file, '--ignore', 'help.*'], { encoding: 'utf8' });
-  assert.equal(pattern.status, 1, 'a pattern must not match the word helper');
-  assert.match(pattern.stdout, /inside-out.*desk/);
+  assert.equal(pattern.status, 2, 'a pattern is refused, never matched against the word helper');
   assert.deepEqual(auditGlb(fs.readFileSync(file), { ignore: ['helper'] }).parts.map((p) => p.triangles), [12, 12]);
+});
+
+test('--ignore refuses an old-style pattern instead of silently matching nothing', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'crate.glb');
+  fs.writeFileSync(file, glb([{ name: 'crate', ...box([0, 0, 0], [1, 1, 1]) }]));
+  for (const bad of ['^helper_', 'helper_a', 'col|ucx']) {
+    const run = spawnSync(process.execPath, [AUDIT, file, '--ignore', bad], { encoding: 'utf8' });
+    assert.equal(run.status, 2, bad);
+    assert.match(run.stderr, /letters and digits/);
+  }
+  const flipped = glb([{ name: 'desk', ...box([0, 0, 0.5], [2, 2, 1]) }, { name: 'desk__helper_a', parent: 'desk', ...box([3, 0, 0.5], [1, 1, 1], { flipAll: true }) }]);
+  assert.deepEqual(auditGlb(flipped, { ignore: ['HELPER'] }).errors, [], 'words given to auditGlb match regardless of case');
 });
 
 test('a file that is not a GLB is rejected with a clear message', (t) => {

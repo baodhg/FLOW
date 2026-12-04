@@ -91,6 +91,7 @@ test('render_views can stand a figure of a given height beside the target for sc
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.match(run.stdout, /SIZE 1\.0 1\.0 1\.0 tris 12/, 'the figure is not part of the measured target');
   assert.match(run.stdout, /^REF height 1\.75 /m);
+  assert.match(run.stdout, /^REF .* y 0\.0$/m, 'the figure stands level with the target, not behind it');
   assert.ok(fs.statSync(`${prefix}-front.png`).size > 0);
 });
 
@@ -192,6 +193,15 @@ test('a palette look becomes two atlas materials whose rows carry colour, roughn
   for (const material of gltf.materials) assert.notEqual(material.doubleSided, true, `${material.name} must not hide flipped faces by drawing back faces`);
   const [, , rows, count] = run.stdout.match(/^ATLAS (\d+) (\d+) (\d+)$/m).map(Number);
   assert.ok(rows / count >= 16, 'each palette row is tall enough that mipmaps do not blend neighbouring rows up close');
+});
+
+test('a look entry for a row the palette does not have stops the build', { skip: !hasBlender && 'Blender is not installed', timeout: 240000 }, (t) => {
+  const dir = tempDir(t);
+  const paletteFile = path.join(dir, 'palette.json');
+  fs.writeFileSync(paletteFile, JSON.stringify({ palette: { surface: ['body', 'metal'], glow: ['strip'] }, look: { bdy: { color: '#ff0000' } } }));
+  const run = spawnSync(process.execPath, [RUN, path.resolve(import.meta.dirname, 'fixtures', 'blender', 'build_look.py'), '--', MODELING, paletteFile, path.join(dir, 'x.glb')], { encoding: 'utf8', timeout: 200000 });
+  assert.notEqual(run.status, 0);
+  assert.match(run.stdout + run.stderr, /look names 'bdy'/);
 });
 
 function buildKit(t, mode, env = {}) {

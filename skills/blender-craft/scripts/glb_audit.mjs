@@ -19,7 +19,8 @@ export const DEFAULT_IGNORE = ['collision', 'col', 'ucx'];
 const NAME_SEPARATORS = /[_.-]/;
 
 function hasNameWord(name, words) {
-  return name.toLowerCase().split(NAME_SEPARATORS).some((part) => words.includes(part));
+  const wanted = words.map((word) => word.toLowerCase());
+  return name.toLowerCase().split(NAME_SEPARATORS).some((part) => wanted.includes(part));
 }
 const READERS = {
   5120: (b, o) => b.readInt8(o),
@@ -445,7 +446,10 @@ function parseArgs(argv) {
     else if (arg === '--ignore') {
       const value = argv[++i];
       if (!value || value.startsWith('--')) throw new Error('--ignore needs name words separated by commas, for example --ignore collision,helper');
-      options.ignore = value.toLowerCase().split(',').map((word) => word.trim()).filter(Boolean);
+      const words = value.toLowerCase().split(',').map((word) => word.trim()).filter(Boolean);
+      const odd = words.find((word) => !/^[a-z0-9]+$/.test(word));
+      if (odd !== undefined) throw new Error(`--ignore takes name words of letters and digits separated by commas; "${odd}" is not one`);
+      options.ignore = words;
     }
     else if (arg === '--max-tris') {
       const value = argv[++i];

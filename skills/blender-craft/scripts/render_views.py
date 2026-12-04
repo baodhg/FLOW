@@ -67,7 +67,7 @@ FIGURE = [
 def add_reference(scene, height, lo, hi):
     material = bpy.data.materials.new('render_views_ref')
     material.diffuse_color = (0.55, 0.57, 0.6, 1.0)
-    origin = Vector((lo.x - 0.2 * height, hi.y + 0.05 * height, lo.z))
+    origin = Vector((lo.x - 0.2 * height, (lo.y + hi.y) / 2, lo.z))
     figure = []
     for name, centre, size in FIGURE:
         bpy.ops.mesh.primitive_cube_add(size=1)
@@ -79,7 +79,7 @@ def add_reference(scene, height, lo, hi):
         figure.append(ob)
     bpy.context.view_layer.update()
     flo, fhi = bounds(figure)
-    print('REF height', round(fhi.z - flo.z, 3), 'beside the target at x', round(origin.x, 3))
+    print('REF height', round(fhi.z - flo.z, 3), 'beside the target at x', round(origin.x, 3), 'y', round(origin.y, 3))
     return figure
 
 

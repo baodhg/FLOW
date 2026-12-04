@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>view</title>
 <style>html, body { margin: 0; height: 100%; overflow: hidden; background: black; } canvas { display: block; width: 100vw !important; height: 100vh !important; } #report { display: none; }</style>
-<script type="importmap">{ "imports": { "three": "__THREE__build/three.module.js", "three/addons/": "__THREE__examples/jsm/" } }</script>
+<script type="importmap">__IMPORTS__</script>
 </head>
 <body>
 <pre id="report"></pre>
@@ -47,7 +47,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.info.autoReset = false;
 document.body.appendChild(renderer.domElement);
 
-new GLTFLoader().load('model.glb', (gltf) => {
+function show(gltf) {
   const scene = new THREE.Scene();
   scene.add(gltf.scene);
   const missingNormals = [];
@@ -84,7 +84,16 @@ new GLTFLoader().load('model.glb', (gltf) => {
     missingNormals,
     size: [size.x, size.y, size.z].map((n) => Math.round(n * 1000) / 1000),
   });
-}, undefined, (error) => finish({ error: String(error?.message ?? error) }));
+}
+
+const failed = (error) => finish({ error: String(error?.message ?? error) });
+new GLTFLoader().load('model.glb', (gltf) => {
+  try {
+    show(gltf);
+  } catch (error) {
+    failed(error);
+  }
+}, undefined, failed);
 </script>
 </body>
 </html>

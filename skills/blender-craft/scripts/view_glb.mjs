@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +12,8 @@ const DEFAULT_THREE = `https://cdn.jsdelivr.net/npm/three@${THREE_VERSION}/`;
 const VIEWS = ['iso', 'front', 'back', 'side', 'top'];
 const LIGHTING = ['studio', 'night'];
 const SETTLE_MS = 20000;
+const BROWSER_LIMIT_MS = Number(process.env.VIEW_GLB_TIMEOUT_MS) || SETTLE_MS + 40000;
+const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm' };
 
 export function findChrome({ env = process.env, platform = process.platform, exists = fs.existsSync } = {}) {
   if (env.CHROME_PATH) return env.CHROME_PATH;
@@ -54,7 +57,7 @@ function parseArgs(argv) {
     if (arg === '--out') options.out = path.resolve(value(i++, arg));
     else if (arg === '--view') options.view = value(i++, arg);
     else if (arg === '--lighting') options.lighting = value(i++, arg);
-    else if (arg === '--three') options.three = value(i++, arg).replace(/\/?$/, '/');
+    else if (arg === '--three') options.three = value(i++, arg);
     else if (arg === '--size') {
       const match = value(i++, arg).match(/^(\d+)x(\d+)$/);
       if (!match) throw new Error('--size needs WIDTHxHEIGHT, for example 900x765');
@@ -66,11 +69,32 @@ function parseArgs(argv) {
   if (!options.model) throw new Error('give the .glb to view');
   if (!VIEWS.includes(options.view)) throw new Error(`--view must be one of ${VIEWS.join(', ')}`);
   if (!LIGHTING.includes(options.lighting)) throw new Error(`--lighting must be one of ${LIGHTING.join(', ')}`);
+  Object.assign(options, threeSource(options.three));
   return options;
 }
 
-function serve(model, page) {
+function threeSource(value) {
+  if (fs.existsSync(path.join(value, 'build', 'three.module.js'))) return { threeDir: path.resolve(value), threeBase: '/three/' };
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    url = null;
+  }
+  if (!url || !['http:', 'https:'].includes(url.protocol) || /["<>\s]/.test(value)) {
+    throw new Error('--three needs an http(s) address of a three.js package, or a folder holding build/three.module.js');
+  }
+  return { threeBase: url.href.replace(/\/?$/, '/') };
+}
+
+function serve(model, page, threeDir) {
   const server = http.createServer((request, response) => {
+    const { port } = server.address();
+    if (request.headers.host !== `127.0.0.1:${port}`) {
+      response.writeHead(403);
+      response.end();
+      return;
+    }
     const route = new URL(request.url, 'http://local').pathname;
     if (route === '/view.html') {
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
@@ -78,6 +102,15 @@ function serve(model, page) {
     } else if (route === '/model.glb') {
       response.writeHead(200, { 'content-type': 'model/gltf-binary' });
       fs.createReadStream(model).pipe(response);
+    } else if (threeDir && route.startsWith('/three/')) {
+      const file = path.resolve(threeDir, `.${decodeURIComponent(route.slice('/three'.length))}`);
+      if (!file.startsWith(threeDir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+        response.writeHead(404);
+        response.end();
+        return;
+      }
+      response.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
+      fs.createReadStream(file).pipe(response);
     } else {
       response.writeHead(404);
       response.end();
@@ -88,18 +121,32 @@ function serve(model, page) {
 
 function runChrome(chrome, args) {
   return new Promise((resolve) => {
-    const child = spawn(chrome, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(chrome, args, { stdio: ['ignore', 'pipe', 'ignore'] });
     let out = '';
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      resolve({ code: -1, out, timedOut: true });
+    }, BROWSER_LIMIT_MS);
     child.stdout.on('data', (chunk) => { out += chunk; });
-    child.on('close', (code) => resolve({ code, out }));
-    child.on('error', (error) => resolve({ code: -1, out: '', error }));
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ code, out });
+    });
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      resolve({ code: -1, out: '', error });
+    });
   });
 }
 
 function readReport(dom) {
   const match = dom.match(/<pre id="report">([\s\S]*?)<\/pre>/);
-  if (!match) return null;
-  return JSON.parse(match[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+  if (!match || !match[1].trim()) return null;
+  try {
+    return JSON.parse(match[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+  } catch {
+    return null;
+  }
 }
 
 async function main() {
@@ -107,17 +154,19 @@ async function main() {
   try {
     options = parseArgs(process.argv.slice(2));
   } catch (error) {
-    process.stderr.write(`${error.message}\nusage: view_glb.mjs <model.glb> [--out shot.png] [--view ${VIEWS.join('|')}] [--lighting ${LIGHTING.join('|')}] [--size 900x765] [--three <url>]\n`);
+    process.stderr.write(`${error.message}\nusage: view_glb.mjs <model.glb> [--out shot.png] [--view ${VIEWS.join('|')}] [--lighting ${LIGHTING.join('|')}] [--size 900x765] [--three <url|folder>]\n`);
     process.exit(2);
   }
   if (!fs.existsSync(options.model)) {
     process.stderr.write(`${options.model} does not exist\n`);
     process.exit(2);
   }
+  const imports = { imports: { three: `${options.threeBase}build/three.module.js`, 'three/addons/': `${options.threeBase}examples/jsm/` } };
+  const settings = { view: options.view, lighting: options.lighting, size: options.size };
   const page = fs.readFileSync(path.join(HERE, 'viewer', 'view.html'), 'utf8')
-    .replaceAll('__THREE__', options.three)
-    .replace('__SETTINGS__', JSON.stringify({ view: options.view, lighting: options.lighting, size: options.size }));
-  const server = await serve(options.model, page);
+    .replace('__IMPORTS__', () => JSON.stringify(imports))
+    .replace('__SETTINGS__', () => JSON.stringify(settings));
+  const server = await serve(options.model, page, options.threeDir);
   const url = `http://127.0.0.1:${server.address().port}/view.html`;
   if (!options.out) {
     process.stdout.write(`open ${url} — Ctrl-C to stop\n`);
@@ -129,13 +178,16 @@ async function main() {
     process.stderr.write('Chrome was not found; set CHROME_PATH, or run without --out and open the printed address\n');
     process.exit(127);
   }
-  const profile = fs.mkdtempSync(path.join(path.dirname(options.out), '.view-profile-'));
+  let profile;
   try {
+    profile = fs.mkdtempSync(path.join(os.tmpdir(), 'view-glb-'));
     const dom = await runChrome(chrome, chromeArgs(url, { size: options.size, profile }));
+    if (dom.timedOut) throw new Error(`Chrome did not finish within ${BROWSER_LIMIT_MS / 1000} s`);
     const report = readReport(dom.out);
-    if (!report) throw new Error(`could not load the viewer; three.js comes from ${options.three}`);
+    if (!report) throw new Error(`could not load the viewer; three.js comes from ${options.threeDir ?? options.threeBase}`);
     if (report.error) throw new Error(`could not load ${path.basename(options.model)}: ${report.error}`);
     const shot = await runChrome(chrome, chromeArgs(url, { size: options.size, profile, screenshot: options.out }));
+    if (shot.timedOut) throw new Error(`Chrome did not finish within ${BROWSER_LIMIT_MS / 1000} s`);
     if (shot.code !== 0 || !fs.existsSync(options.out)) throw new Error('Chrome did not write the screenshot');
     process.stdout.write(`${JSON.stringify({ ...report, screenshot: options.out }, null, 2)}\n`);
   } catch (error) {
@@ -143,7 +195,7 @@ async function main() {
     process.exitCode = 1;
   } finally {
     server.close();
-    fs.rmSync(profile, { recursive: true, force: true });
+    if (profile) fs.rmSync(profile, { recursive: true, force: true });
   }
 }
 

@@ -372,6 +372,9 @@ def row_colours(entry, width):
 
 
 def palette_images(palette, width=64):
+    unknown = sorted(set(palette.look) - set(row for row in palette.uv_rows if row))
+    if unknown:
+        raise KeyError('look names {} but the palette rows are {}'.format(', '.join(repr(row) for row in unknown), [row for row in palette.uv_rows if row]))
     rows = len(palette.uv_rows)
     height = rows * PALETTE_ROW_PIXELS
     color = bpy.data.images.new('palette-color', width, height, alpha=False)
