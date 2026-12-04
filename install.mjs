@@ -247,7 +247,7 @@ function isCurrentLink(p, src) {
 
 function isStaleLink(p, name) {
   const t = linkTarget(p);
-  if (!t || !name.startsWith('flow')) return false;
+  if (!t || !skills().some((s) => s.name === name)) return false;
   return !fs.existsSync(t) || ['flow.mjs', 'flowctl.mjs'].some((entry) => fs.existsSync(path.join(t, '..', '..', 'bin', entry)));
 }
 

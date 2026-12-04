@@ -40,12 +40,12 @@ function glb(parts) {
   const bufferViews = [];
   const accessors = [];
   let offset = 0;
-  const add = (values, type, componentType = 5126) => {
+  const add = (values, type, quantised = false) => {
     const flat = values.flat();
     const bytes = Buffer.alloc(flat.length * 4);
-    flat.forEach((value, i) => bytes.writeFloatLE(value, i * 4));
+    flat.forEach((value, i) => (quantised ? bytes.writeUInt16LE(Math.round(value * 65535), i * 2) : bytes.writeFloatLE(value, i * 4)));
     bufferViews.push({ buffer: 0, byteOffset: offset, byteLength: bytes.length });
-    accessors.push({ bufferView: bufferViews.length - 1, componentType, count: values.length, type });
+    accessors.push({ bufferView: bufferViews.length - 1, componentType: quantised ? 5123 : 5126, count: values.length, type, ...(quantised ? { normalized: true } : {}) });
     chunks.push(bytes);
     offset += bytes.length;
     return accessors.length - 1;
@@ -54,7 +54,7 @@ function glb(parts) {
   const nodes = [];
   for (const part of parts) {
     const attributes = { POSITION: add(part.positions, 'VEC3') };
-    if (part.uvs) attributes.TEXCOORD_0 = add(part.uvs, 'VEC2');
+    if (part.uvs) attributes.TEXCOORD_0 = add(part.uvs, 'VEC2', part.quantised);
     meshes.push({ name: part.name, primitives: [{ attributes }] });
     nodes.push({ name: part.name, mesh: meshes.length - 1, ...(part.node ?? {}) });
   }
@@ -199,6 +199,38 @@ test('a block inside the same part can hide an overlap the way a wall hides a bu
   assert.deepEqual(report.errors, []);
 });
 
+test('a mirrored part is placed with its faces still pointing outward when planes are compared', () => {
+  const fighting = auditGlb(
+    glb([
+      { name: 'slab', ...box([0, 0, 0.5], [2, 2, 1]) },
+      { name: 'trim', ...box([0, 0, 0.75], [1, 1, 0.5]), node: { scale: [-1, 1, 1] } },
+    ]),
+    { assembled: true },
+  );
+  assert.ok(kinds(fighting).includes('coplanar'), JSON.stringify(fighting.errors));
+  const resting = auditGlb(
+    glb([
+      { name: 'base', ...box([0, 0, 0.5], [2, 2, 1]) },
+      { name: 'top', ...box([0, 0, 1.25], [1, 1, 0.5]), node: { scale: [-1, 1, 1] } },
+    ]),
+    { assembled: true },
+  );
+  assert.deepEqual(resting.errors, []);
+});
+
+test('an edge shared by more than two faces is reported instead of silently skipping the shell checks', () => {
+  const left = box([0, 0, 0], [1, 1, 1], { flipAll: true });
+  const right = box([1, 1, 0], [1, 1, 1]);
+  const report = auditGlb(glb([{ name: 'pair', positions: [...left.positions, ...right.positions], uvs: [...left.uvs, ...right.uvs] }]));
+  assert.ok(report.warnings.some((issue) => issue.kind === 'non-manifold'), JSON.stringify(report));
+});
+
+test('quantised texture coordinates are read in 0..1', () => {
+  const part = { name: 'crate', ...box([0, 0, 0], [1, 1, 1]), quantised: true };
+  part.uvs = part.uvs.map(() => [0.9, 0.1]);
+  assert.deepEqual(auditGlb(glb([part])).warnings, []);
+});
+
 test('a triangle budget turns an oversized model into an error', () => {
   const file = glb([{ name: 'crate', ...box([0, 0, 0], [1, 1, 1]) }]);
   assert.deepEqual(auditGlb(file, { maxTriangles: 12 }).errors, []);
@@ -229,6 +261,18 @@ test('the command exits non-zero on a broken model and prints the reason', (t) =
   assert.match(fail.stdout + fail.stderr, /inside-out.*crate/);
   const json = spawnSync(process.execPath, [AUDIT, bad, '--json'], { encoding: 'utf8' });
   assert.equal(JSON.parse(json.stdout).errors[0].kind, 'inside-out');
+});
+
+test('a budget that is not a positive whole number is refused instead of ignored', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'crate.glb');
+  fs.writeFileSync(file, glb([{ name: 'crate', ...box([0, 0, 0], [1, 1, 1]) }]));
+  for (const bad of [['--max-tris', '5k'], ['--max-tris']]) {
+    const run = spawnSync(process.execPath, [AUDIT, file, ...bad], { encoding: 'utf8' });
+    assert.equal(run.status, 2, bad.join(' '));
+    assert.match(run.stderr, /--max-tris/);
+  }
 });
 
 test('a file that is not a GLB is rejected with a clear message', (t) => {

@@ -91,9 +91,9 @@ function buildKit(t, mode) {
   return { out, log: run.stdout, value: (key) => run.stdout.match(new RegExp(`^${key} (.*)$`, 'm'))?.[1] };
 }
 
-test('a boolean cut keeps every palette row and marks the cut faces soft', { skip: !hasBlender && 'Blender is not installed', timeout: 300000 }, async (t) => {
+test('a boolean cut keeps every palette row and marks the cut faces with the chosen row', { skip: !hasBlender && 'Blender is not installed', timeout: 300000 }, async (t) => {
   const { out, value } = buildKit(t, 'isolated');
-  assert.deepEqual(value('ROWS').split(','), ['body', 'glow', 'metal', 'soft']);
+  assert.deepEqual(value('ROWS').split(','), ['body', 'glow', 'metal', 'trim']);
   const { auditGlb } = await import('../skills/blender-craft/scripts/glb_audit.mjs');
   const report = auditGlb(fs.readFileSync(out));
   assert.deepEqual(report.errors, []);

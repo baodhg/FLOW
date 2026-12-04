@@ -44,23 +44,23 @@ node <skill>/scripts/glb_audit.mjs model.glb [--max-tris N] [--strict-uv] [--ass
 
 - `scripts/run_blender.mjs` chạy Blender nền với `--factory-startup` và thoát khác 0 khi script Python lỗi; Blender tự nó trả 0 kể cả khi script nổ. Tìm Blender theo `BLENDER_PATH`, rồi bản mới nhất trong thư mục cài đặt của macOS hoặc Windows, rồi `blender` trên PATH.
 - `scripts/render_views.py` render từng góc kèm dòng `SIZE x y z tris n`. Workbench nhanh, dùng để xem tỷ lệ và bóng đen; nó không lộ lỗi pháp tuyến hay ánh sáng.
-- `scripts/glb_audit.mjs` bắt mặt quấn ngược (`flipped-winding`), vỏ lộn mặt (`inside-out`), mặt trùng phẳng chồng nhau (`coplanar`), vượt ngân sách, UV ra ngoài ảnh. Mã thoát 0 sạch, 1 lỗi, 2 không đọc được tệp. Tệp kit đặt các món chồng ở gốc toạ độ nên mặc định chỉ so trong từng món; cảnh đã ghép thì thêm `--assembled`. Mesh tên `collision`, `col`, `ucx` bị bỏ qua.
+- `scripts/glb_audit.mjs` bắt mặt quấn ngược (`flipped-winding`), vỏ lộn mặt (`inside-out`), mặt trùng phẳng chồng nhau (`coplanar`), vượt ngân sách, UV ra ngoài ảnh. Mã thoát 0 sạch, 1 lỗi, 2 không đọc được tệp hoặc tham số sai. Giới hạn: `coplanar` chỉ xét mặt vuông với trục, mặt nghiêng không được kiểm; vỏ có cạnh dùng chung bởi hơn hai mặt bị bỏ qua khi đo lộn mặt và hiện cảnh báo `non-manifold` — gặp cảnh báo này thì tách khối hoặc soi bằng mắt. Tệp kit đặt các món chồng ở gốc toạ độ nên mặc định chỉ so trong từng món; cảnh đã ghép thì thêm `--assembled`. Mesh tên `collision`, `col`, `ucx` bị bỏ qua.
 
 Thư viện dựng hình `scripts/modeling/` (chạy trong Blender, thêm thư mục này vào `sys.path`):
 
 ```python
 import kit, solid
 from palette import Palette
-palette = Palette.from_json('palette.json')           # hoặc Palette(['body', 'metal'], ['glow'])
+palette = Palette.from_json('palette.json')           # hoặc Palette(['body', 'metal', 'soft'], ['glow'])
 part = kit.HeroPart('crate', palette)
 solid.rbox(part, (0, 0, 0.3), (0.6, 0.6, 0.6), 'body', radius=0.02, segments=2)
-part.loft(rings, lambda r, c: 'metal', levels=0, cutters=[{'center': (0, 0, 0.6), 'size': (0.1, 0.6, 0.1)}])
+part.loft(rings, lambda r, c: 'metal', levels=0, cut_row='soft', cutters=[{'center': (0, 0, 0.6), 'size': (0.1, 0.6, 0.1)}])
 ob = kit.finish_hero(part, collection, [surface, glow])
 kit.bake_isolated(scene, collection, {'crate': ob}, surface, 'kit-lightmap', 0.6, ground_for=lambda name: name != 'road')
 kit.anchor(ob, 'seat', collection, (0, -0.24, 0.45))
 ```
 
-Đặt biến môi trường `ASSET_PREVIEW=1` để `bake_isolated` bỏ bước nướng và gắn ảnh trắng 16×16: phác dáng trong vài giây thay vì vài phút. Tên ảnh mang đuôi `-preview` để cổng kiểm của dự án chặn được bản xem thử bị commit.
+Mặt do cutter boolean tạo ra nhận hàng `cut_row` (mặc định `soft`), nên hàng đó phải có trong bảng màu. Đặt biến môi trường `ASSET_PREVIEW=1` để `bake_isolated` bỏ bước nướng và gắn ảnh trắng 16×16: phác dáng trong vài giây thay vì vài phút. Tên ảnh mang đuôi `-preview` để cổng kiểm của dự án chặn được bản xem thử bị commit.
 
 Phác nhanh trên Blender đang mở qua socket: [sketching.md](references/sketching.md).
 

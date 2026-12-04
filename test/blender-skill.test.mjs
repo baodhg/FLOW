@@ -4,7 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 const SKILL = path.resolve(import.meta.dirname, '..', 'skills', 'blender-craft');
-const PROJECT_WORDS = /netverse|tiệm net|sài gòn|saigon|assets\.config\.json|hem-mau|tim-neon|ADR-00\d\d|REQ-0\d\d|#\d{3}\b/i;
+const PROJECT_WORDS = /netverse|tiệm net|sài gòn|saigon|assets\.config\.json|hem-mau|tim-neon|ADR-00\d\d|REQ-0\d\d|#\d{3}\b|r170|lab\.html\?part|pnpm assets:|ô 2 m|ô 4 m|12 hàng|seat_anchor/i;
 
 function files(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

@@ -13,7 +13,7 @@ from palette import Palette
 for ob in list(bpy.data.objects):
     bpy.data.objects.remove(ob)
 
-palette = Palette(['body', 'metal', 'soft'], ['glow'])
+palette = Palette(['body', 'metal', 'trim'], ['glow'])
 collection = bpy.data.collections.new('kit')
 bpy.context.scene.collection.children.link(collection)
 
@@ -31,7 +31,7 @@ glow = material('glow')
 crate = kit.HeroPart('crate', palette)
 solid.rbox(crate, (0, 0, 0.3), (0.6, 0.6, 0.6), 'body', radius=0.02, segments=2)
 ring = lambda z: [(0.8, -0.2, z), (1.2, -0.2, z), (1.2, 0.2, z), (0.8, 0.2, z)]
-crate.loft([ring(0.0), ring(0.3)], lambda r, c: 'metal', levels=0, cutters=[{'center': (1.0, 0.0, 0.3), 'size': (0.1, 0.6, 0.1), 'radius': 0.01}])
+crate.loft([ring(0.0), ring(0.3)], lambda r, c: 'metal', levels=0, cut_row='trim', cutters=[{'center': (1.0, 0.0, 0.3), 'size': (0.1, 0.6, 0.1), 'radius': 0.01}])
 solid.rbox(crate, (0, 0, 0.62), (0.3, 0.05, 0.04), 'glow')
 
 road = kit.HeroPart('road', palette)

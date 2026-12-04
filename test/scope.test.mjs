@@ -48,6 +48,7 @@ test('a project install leaves git completely clean and changes no team file', (
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.ok(fs.existsSync(path.join(box.repo, '.claude', 'skills', 'flow', 'SKILL.md')));
   assert.ok(fs.existsSync(path.join(box.repo, '.agents', 'skills', 'flow', 'SKILL.md')));
+  assert.ok(fs.existsSync(path.join(box.repo, '.agents', 'skills', 'blender-craft', 'SKILL.md')), 'a skill not named flow is installed too');
   assert.match(fs.readFileSync(path.join(box.repo, 'CLAUDE.local.md'), 'utf8'), /flow where/);
   assert.match(fs.readFileSync(path.join(box.repo, '.claude', 'settings.local.json'), 'utf8'), /hook pretool/);
   assert.equal(git(box.repo, 'status', '--porcelain'), '');

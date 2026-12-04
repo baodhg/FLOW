@@ -4,7 +4,7 @@
 
 1. Một lớp một lần duyệt: khối xám → vật liệu → chi tiết → ánh sáng. Không dồn hai món hay hai lớp vào một lần xin duyệt.
 2. Có chỗ xem riêng từng món (lab) trước khi xem cảnh ghép; cảnh ghép che lỗi của từng món.
-3. Mở đúng trang hoặc món cho người dùng, kèm đường dẫn sâu tới đúng món, đúng góc (ví dụ `lab.html?part=<tên>&view=<góc>`).
+3. Mở đúng trang hoặc món cho người dùng, kèm đường dẫn sâu tới đúng món, đúng góc, theo cách tệp ràng buộc của dự án ghi.
 4. Nêu 3–6 câu hỏi cần kết luận, mỗi câu có lựa chọn. Ví dụ: "Tỷ lệ lưng ghế so với nhân vật: đạt / cao quá / thấp quá".
 5. Chờ kết luận rồi mới sang bước sau. Ghi kết luận và ảnh vào nhật ký việc.
 

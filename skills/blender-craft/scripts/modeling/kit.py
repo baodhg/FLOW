@@ -163,6 +163,7 @@ class HeroPart:
         return ob
 
     def add_cage(self, verts, faces, rows, levels=1, creases=None, smooth=True, cutters=None, cut_row='soft'):
+        cut_index = self.palette.index(cut_row) if cutters else None
         mesh = bpy.data.meshes.new('cage')
         mesh.from_pydata([tuple(v) for v in verts], [], faces)
         for row_name in self.palette.rows + [CUT_ROW]:
@@ -197,7 +198,6 @@ class HeroPart:
         before_faces = set(self.bm.faces)
         self._absorb(result, smooth)
         if cutter_objects:
-            cut_index = self.palette.index(cut_row)
             for face in self.bm.faces:
                 if face not in before_faces and face[self.row_layer] == self.palette.cut_slot:
                     face.smooth = False
@@ -210,7 +210,7 @@ class HeroPart:
         bpy.data.meshes.remove(mesh)
         bpy.data.meshes.remove(result)
 
-    def loft(self, rings, row_of, levels=1, closed=True, cap=True, smooth=True, cutters=None):
+    def loft(self, rings, row_of, levels=1, closed=True, cap=True, smooth=True, cutters=None, cut_row='soft'):
         verts, faces, rows = [], [], []
         width = len(rings[0])
         for ring in rings:
@@ -227,7 +227,7 @@ class HeroPart:
             last = (len(rings) - 1) * width
             faces.append([last + c for c in range(width)])
             rows.append(row_of(len(rings) - 2, 0))
-        self.add_cage(verts, faces, rows, levels=levels, smooth=smooth, cutters=cutters)
+        self.add_cage(verts, faces, rows, levels=levels, smooth=smooth, cutters=cutters, cut_row=cut_row)
 
     def tube(self, points, radius, row, sides=4, closed=False):
         points = [Vector(p) for p in points]

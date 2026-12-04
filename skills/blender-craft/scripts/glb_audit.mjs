@@ -23,6 +23,7 @@ const READERS = {
   5126: (b, o) => b.readFloatLE(o),
 };
 const SIZES = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
+const NORMALIZE = { 5120: (v) => Math.max(v / 127, -1), 5121: (v) => v / 255, 5122: (v) => Math.max(v / 32767, -1), 5123: (v) => v / 65535 };
 const WIDTHS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 
 export function readGlb(buffer) {
@@ -38,8 +39,10 @@ export function readGlb(buffer) {
 function readAccessor(gltf, bin, index) {
   const accessor = gltf.accessors[index];
   const width = WIDTHS[accessor.type];
-  const read = READERS[accessor.componentType];
-  if (accessor.bufferView === undefined || !read) return null;
+  const raw = READERS[accessor.componentType];
+  if (accessor.bufferView === undefined || !raw) return null;
+  const scale = accessor.normalized ? NORMALIZE[accessor.componentType] : null;
+  const read = scale ? (b, o) => scale(raw(b, o)) : raw;
   const view = gltf.bufferViews[accessor.bufferView];
   const size = SIZES[accessor.componentType];
   const stride = view.byteStride ?? size * width;
@@ -82,6 +85,10 @@ function localMatrix(node) {
     2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0,
     tx, ty, tz, 1,
   ];
+}
+
+function determinant(m) {
+  return m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]);
 }
 
 function transform(m, [x, y, z]) {
@@ -162,8 +169,10 @@ export function shellReport(triangles) {
     return i;
   };
   let flipped = 0;
+  let nonManifold = 0;
   const openFaces = new Set();
   for (const uses of edges.values()) {
+    if (uses.length > 2) nonManifold += 1;
     if (uses.length !== 2) {
       for (const use of uses) openFaces.add(use.face);
       continue;
@@ -206,7 +215,7 @@ export function shellReport(triangles) {
     (shell) => shell.volume < 0 && -shell.volume >= FLAT_SHELL * shell.area ** 1.5 && !measured.some((other) => other !== shell && other.volume > 0 && encloses(other, shell)),
   );
   const closed = measured.length;
-  return { flipped, degenerate, shells: shells.size, closed, insideOut };
+  return { flipped, nonManifold, degenerate, shells: shells.size, closed, insideOut };
 }
 
 function signedArea(polygon) {
@@ -338,11 +347,13 @@ export function auditGlb(buffer, { maxTriangles, strictUv = false, assembled = f
     const name = rootNode.name ?? meshName;
     const { triangles, uvSets } = partGeometry(gltf, bin, mesh);
     if (!byPart.has(name)) byPart.set(name, { name, triangles: [] });
-    byPart.get(name).triangles.push(...triangles.map((t) => t.map((p) => transform(world, p))));
+    const mirrored = determinant(world) < 0;
+    byPart.get(name).triangles.push(...triangles.map((t) => (mirrored ? [t[0], t[2], t[1]] : t).map((p) => transform(world, p))));
     const shells = shellReport(triangles);
     const where = meshName === name ? name : `${name}/${meshName}`;
     if (shells.flipped) errors.push({ kind: 'flipped-winding', part: where, edges: shells.flipped, message: `${shells.flipped} edges shared by faces wound the same way; a face points the wrong way and renders black or vanishes` });
     for (const shell of shells.insideOut) errors.push({ kind: 'inside-out', part: where, volume: shell.volume, message: `closed shell of ${shell.triangles} triangles has negative volume ${shell.volume.toFixed(4)} m³; every face points inward` });
+    if (shells.nonManifold) warnings.push({ kind: 'non-manifold', part: where, edges: shells.nonManifold, message: `${shells.nonManifold} edges shared by more than two faces; shells touching them are not checked for inside-out` });
     if (shells.degenerate) warnings.push({ kind: 'degenerate', part: where, triangles: shells.degenerate, message: `${shells.degenerate} zero-area triangles` });
     for (const { name: set, uvs } of uvSets) {
       const outside = uvs.filter(([u, v]) => u < -UV_TOLERANCE || v < -UV_TOLERANCE || u > 1 + UV_TOLERANCE || v > 1 + UV_TOLERANCE).length;
@@ -384,14 +395,24 @@ function parseArgs(argv) {
     else if (arg === '--strict-uv') options.strictUv = true;
     else if (arg === '--assembled') options.assembled = true;
     else if (arg === '--ignore') options.ignore = argv[++i] ? new RegExp(argv[i], 'i') : null;
-    else if (arg === '--max-tris') options.maxTriangles = Number(argv[++i]);
+    else if (arg === '--max-tris') {
+      const value = argv[++i];
+      if (!/^\d+$/.test(value ?? '') || Number(value) <= 0) throw new Error(`--max-tris needs a positive whole number, got ${value ?? 'nothing'}`);
+      options.maxTriangles = Number(value);
+    }
     else options.files.push(arg);
   }
   return options;
 }
 
 function main(argv) {
-  const options = parseArgs(argv);
+  let options;
+  try {
+    options = parseArgs(argv);
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    return 2;
+  }
   if (!options.files.length) {
     process.stderr.write('usage: glb_audit.mjs <model.glb>... [--max-tris N] [--strict-uv] [--assembled] [--ignore REGEX] [--json]\n');
     return 2;
