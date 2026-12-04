@@ -258,5 +258,15 @@
     "file": "skills/blender-craft/references/pitfalls.md",
     "match": "- **Animation không có trong GLB** → trình xuất chỉ quét Action khi xương đã gắn sẵn một Action và slot → gắn clip đầu tiên trước khi xuất.",
     "reason": "Lessons and review criteria written by the maintainer for their own project, generalised into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "self.add_cage(verts, faces, rows, levels=levels, smooth=smooth, cutters=cutters, cut_row=cut_row)",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
+  },
+  {
+    "file": "skills/blender-craft/scripts/modeling/kit.py",
+    "match": "mesh.from_pydata([tuple(v) for v in verts], [], faces)",
+    "reason": "Moved from the maintainer's own Blender asset pipeline into this skill with the owner's permission on 2026-12-04."
   }
 ]
