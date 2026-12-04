@@ -23,6 +23,19 @@ function fakeBrowser(t, body) {
   return { dir, file };
 }
 
+function startViewer(t, dir, args) {
+  const child = spawn(process.execPath, [VIEW, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(async () => {
+    if (child.exitCode === null) {
+      const exited = new Promise((resolve) => child.once('exit', resolve));
+      child.kill();
+      await exited;
+    }
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  });
+  return child;
+}
+
 function crateFile(dir) {
   const model = path.join(dir, 'crate.glb');
   fs.writeFileSync(model, glb([{ name: 'crate', ...box([0, 0, 0.5], [1, 1, 1]) }]));
@@ -107,11 +120,9 @@ test('--three must be a web address or a folder holding three.js', (t) => {
   }
 });
 
-test('the local server answers only requests addressed to itself', async (t) => {
+test('the local server answers only requests addressed to itself', { timeout: 60000 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'view-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const child = spawn(process.execPath, [VIEW, crateFile(dir)], { stdio: ['ignore', 'pipe', 'pipe'] });
-  t.after(() => child.kill());
+  const child = startViewer(t, dir, [crateFile(dir)]);
   const url = await new Promise((resolve, reject) => {
     child.stdout.on('data', (chunk) => {
       const match = String(chunk).match(/open (http:\/\/\S+)/);
@@ -127,14 +138,12 @@ test('the local server answers only requests addressed to itself', async (t) => 
   assert.equal(await ask('attacker.example'), 403);
 });
 
-test('a malformed address is answered with an error and the viewer keeps running', async (t) => {
+test('a malformed address is answered with an error and the viewer keeps running', { timeout: 60000 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'view-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const three = path.join(dir, 'three');
   fs.mkdirSync(path.join(three, 'build'), { recursive: true });
   fs.writeFileSync(path.join(three, 'build', 'three.module.js'), 'export const REVISION = "0";');
-  const child = spawn(process.execPath, [VIEW, crateFile(dir), '--three', three], { stdio: ['ignore', 'pipe', 'pipe'] });
-  t.after(() => child.kill());
+  const child = startViewer(t, dir, [crateFile(dir), '--three', three]);
   const url = await new Promise((resolve, reject) => {
     child.stdout.on('data', (chunk) => {
       const match = String(chunk).match(/open (http:\/\/\S+)/);
