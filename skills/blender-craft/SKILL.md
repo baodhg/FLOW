@@ -53,16 +53,19 @@ Thư viện dựng hình `scripts/modeling/` (chạy trong Blender, thêm thư m
 ```python
 import kit, solid
 from palette import Palette
-palette = Palette.from_json('palette.json')           # hoặc Palette(['body', 'metal', 'soft'], ['glow'])
+palette = Palette.from_json('palette.json')           # hoặc Palette(['body', 'metal', 'soft', 'seam'], ['glow'])
 surface, glow = kit.palette_materials(palette)         # hai vật liệu atlas dựng từ khoá look
 part = kit.HeroPart('crate', palette)
 solid.rbox(part, (0, 0, 0.3), (0.6, 0.6, 0.6), 'body', radius=0.02, segments=2)
 part.loft(rings, lambda r, c: 'metal', levels=0, cut_row='soft', cutters=[{'center': (0, 0, 0.6), 'size': (0.1, 0.6, 0.1)}])
 part.tube([(x, y, 0.27) for x, y in kit.rounded_rect(0, 0, 0.16, 0.14, 0.03)], 0.012, 'metal', sides=8, closed=True)
+part.channel_cushion((0, 0, 0.725), (0.36, 0.34, 0.05), 'soft', grooves=4, groove_depth=0.007, groove_row='seam')
 ob = kit.finish_hero(part, collection, [surface, glow])
 kit.bake_isolated(scene, collection, {'crate': ob}, surface, 'kit-lightmap', 0.6, ground_for=lambda name: name != 'road')
 kit.anchor(ob, 'seat', collection, (0, -0.24, 0.45))
 ```
+
+`channel_cushion` dựng đệm chần rãnh liền một tấm: tâm và kích thước như hộp, rãnh nông chạy theo trục Y, mặt trong rãnh mang hàng `groove_row` để đường chỉ hiện dưới đèn. Đáy giữ phẳng để đặt lên khung; `radius` bị kẹp theo kích thước. Kích thước hay bán kính không dương, rãnh chồng nhau, sâu quá nửa bề dày hay chạm góc bo thì báo lỗi thay vì dựng méo. Mọi khối kín dựng qua `loft`, `revolve`, `prism_x`, `tube` được quay mặt ra ngoài, bất kể profile đi lên hay đi xuống.
 
 Màu không nằm trong hình học: mỗi mặt mang một hàng UV của bảng màu, vật liệu tra màu theo hàng. Khoá `look` trong `palette.json` cho mỗi hàng `color` (một mã hex, hoặc danh sách mã thành dải màu chạy theo trục u), `roughness`, `metallic`:
 
