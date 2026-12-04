@@ -221,22 +221,40 @@ test('a channel cushion is one watertight pad with shallow grooves along its dep
     '            if other not in seen: seen.add(other); stack.append(other)',
     'print("SHELLS", shells)',
     'print("OPEN_EDGES", sum(1 for e in bm.edges if len(e.link_faces) != 2))',
+    'bm.verts.index_update()',
+    'directed = [(l.vert.index, l.link_loop_next.vert.index) for f in bm.faces for l in f.loops]',
+    'print("REPEATED_DIRECTED_EDGES", len(directed) - len(set(directed)))',
     'print("VOLUME", volume(bm))',
     'top = max(v.co.z for v in bm.verts)',
     'print("TOP", round(top, 4), "BOTTOM", round(min(v.co.z for v in bm.verts), 4))',
+    'print("TANGENTS", sum(1 for v in bm.verts if abs(abs(v.co.x) - 0.168) < 1e-6 and abs(v.co.z - top) < 1e-6 and abs(v.co.y) < 0.159))',
     'middle = sorted((round(v.co.x, 4), v.co.z) for v in bm.verts if abs(v.co.y) < 0.159 and v.co.z > 0.74)',
     'xs = sorted({x for x, z in middle if z < top - 0.0069})',
     'clusters = [x for i, x in enumerate(xs) if i == 0 or x - xs[i - 1] > 0.01]',
     'print("GROOVES", len(clusters), "DEEPEST", round(top - min(z for x, z in middle), 4))',
     'seam = palette.index("seam")',
-    'print("SEAM_FACES", sum(1 for f in bm.faces if f[part.row_layer] == seam))',
+    'seam_faces = [f for f in bm.faces if f[part.row_layer] == seam]',
+    'print("SEAM_FACES", len(seam_faces), "OUTSIDE_GROOVES", sum(1 for f in seam_faces if f.calc_center_median().z > top - 0.001 or len(f.verts) > 4))',
+    'for label, kwargs in (("overlapping", dict(groove_width=0.1)), ("deep", dict(groove_depth=0.03)), ("no corner", dict(corner=0)), ("flat", dict(groove_depth=0))):',
+    '    args = dict(center=(0, 0, 0.725), size=(0.36, 0.34, 0.05), row="body", grooves=4)',
+    '    args.update(kwargs)',
+    '    try:',
+    '        kit.HeroPart(label, palette).channel_cushion(**args)',
+    '        print("ACCEPTED", label)',
+    '    except ValueError:',
+    '        print("REFUSED", label)',
   ]);
   assert.match(out, /^SHELLS 1$/m, 'one continuous pad, not loose blocks');
   assert.match(out, /^OPEN_EDGES 0$/m);
+  assert.match(out, /^REPEATED_DIRECTED_EDGES 0$/m, 'every face is wound the same way');
   assert.ok(Number(out.match(/^VOLUME (\S+)$/m)[1]) > 0, 'faces point outward');
   assert.match(out, /^TOP 0\.75 BOTTOM 0\.7$/m);
+  assert.match(out, /^TANGENTS 4$/m, 'the flat top meets each rounded edge at its tangent point, on both inner rings');
   assert.match(out, /^GROOVES 4 DEEPEST 0\.007$/m);
-  assert.ok(Number(out.match(/^SEAM_FACES (\d+)$/m)[1]) > 0, 'groove faces carry the seam row');
+  const [, seamFaces, outside] = out.match(/^SEAM_FACES (\d+) OUTSIDE_GROOVES (\d+)$/m).map(Number);
+  assert.ok(seamFaces > 0, 'groove faces carry the seam row');
+  assert.equal(outside, 0, 'only faces inside a groove carry the seam row, not the end caps or the flat top');
+  for (const label of ['overlapping', 'deep', 'no corner', 'flat']) assert.match(out, new RegExp(`^REFUSED ${label}$`, 'm'));
 });
 
 test('a palette look becomes two atlas materials whose rows carry colour, roughness and metalness', { skip: !hasBlender && 'Blender is not installed', timeout: 300000 }, (t) => {
