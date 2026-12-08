@@ -89,3 +89,19 @@ test('the pretool hook enforces the budget: heavy denied, local-only once per co
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('mẫu ngân sách trong skill flow-test chặn lệnh chạy thật nhưng để yên lệnh chỉ nhắc tên bộ test', () => {
+  const skill = fs.readFileSync(path.resolve(path.dirname(CLI), '..', 'skills', 'flow-test', 'SKILL.md'), 'utf8');
+  const example = skill.split('```json\n')[1].split('```')[0];
+  const budget = JSON.parse(`{${example.trim()}}`).testBudget;
+  assert.deepEqual(budgetProblems(budget), []);
+  const verdict = (command) => decideTestBudget(command, budget, {})?.verdict ?? 'allow';
+  assert.equal(verdict('node --test test/catalog.browser.test.mjs'), 'deny');
+  assert.equal(verdict('node --test --test-name-pattern=loan test/catalog.browser.test.mjs'), 'allow');
+  assert.equal(verdict('pnpm turbo run build'), 'deny');
+  assert.equal(verdict('pnpm turbo run build --concurrency=2'), 'allow');
+  assert.equal(verdict('LIBRARY_OFFLINE=1 pnpm test'), 'once');
+  for (const readOnly of ['grep -rn catalog.browser.test docs', 'pgrep -f "turbo run build"', 'cat <<NOTE\nturbo run lint\nNOTE']) {
+    assert.equal(verdict(readOnly), 'allow', readOnly);
+  }
+});
