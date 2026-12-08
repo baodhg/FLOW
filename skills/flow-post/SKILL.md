@@ -9,7 +9,9 @@ description: Dùng khi vừa thay đổi mã trong repo có `.flow/` và sắp t
 
 ## 1. Verify
 
-`flow verify --full`. Bước bị bỏ qua không phải là xanh; ghi rõ bước nào và vì sao. Đỏ thì phân biệt đỏ sẵn so với mốc và đỏ do mình.
+`flow verify --full`, lệnh tổng chạy với giới hạn song song. Bước bị bỏ qua không phải là xanh; ghi rõ bước nào và vì sao. Đỏ thì phân biệt đỏ sẵn so với mốc và đỏ do mình.
+
+Bộ test nặng mà CI phủ thì đẩy nhánh và đọc kết quả CI, không chạy lại trên máy. Bộ CI không phủ chạy ở đây đúng một lần, sau commit cuối. Chưa có kết quả CI thì chưa ghi là xanh.
 
 ## 2. Vệ sinh
 

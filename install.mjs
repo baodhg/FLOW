@@ -452,7 +452,7 @@ if (!PROJECT) {
 log(PROJECT ? 'Khối chỉ dẫn riêng của bạn trong dự án:' : 'Khối chỉ dẫn toàn cục:');
 bridges();
 if (HOOKS || UNINSTALL) {
-  log('Hook (SessionStart nạp lại trạng thái · PreToolUse chặn ghi nhánh được bảo vệ):');
+  log('Hook (SessionStart nạp lại trạng thái · PreToolUse chặn ghi nhánh được bảo vệ và lệnh test vượt testBudget):');
   hooks();
 }
 if (PROJECT) {
@@ -464,6 +464,6 @@ if (!UNINSTALL) {
   log('');
   log('Xong. Mở phiên CLI mới để thấy skill (Gemini: /skills reload). Kiểm: `flow help`.');
   if (PROJECT) log('Gỡ khỏi dự án này: flow uninstall --scope project');
-  if (!HOOKS) log('Hook chưa cài. Tự chạy: flow install --hooks (SessionStart nạp lại trạng thái sau nén · PreToolUse chặn ghi nhánh được bảo vệ, cho Claude Code + Codex).');
+  if (!HOOKS) log('Hook chưa cài. Tự chạy: flow install --hooks (SessionStart nạp lại trạng thái sau nén · PreToolUse chặn ghi nhánh được bảo vệ và lệnh test vượt testBudget, cho Claude Code + Codex).');
   if (VIA_PACKAGE_MANAGER) log('Trước khi gỡ gói: chạy flow uninstall, rồi npm uninstall -g flow-harness.');
 }

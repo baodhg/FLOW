@@ -39,7 +39,7 @@ Cây đang dùng chung với phiên khác thì sang skill `flow-worktree`.
 2. Tìm trước khi viết: `flow dup find "<ý đồ>"`, grep. Gặp lỗi import thì sửa import, không tạo lại module.
 3. Viết test, chạy thấy đỏ đúng lý do. Chi tiết ở skill `flow-test`.
 4. Viết mã vừa đủ.
-5. Chạy test thấy xanh.
+5. Chạy đúng các ca liên quan thấy xanh. Không chạy lại cả bộ cho một sửa nhỏ; bộ đầy đủ để CI, theo mục ngân sách của skill `flow-test`.
 6. Có helper mới: `flow task note <slug> "formatDueDate ở loan/format.ts" --kind helper`, để task sau và subagent khác tìm được.
 7. `git add <tệp cụ thể>`. Không `git add -A`, vì sẽ cuốn theo thứ của người khác.
 8. `flow check --staged`
