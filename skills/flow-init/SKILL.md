@@ -37,6 +37,7 @@ Sở thích cá nhân xem bằng `flow user`, đặt bằng `flow user set <kho�
 
 - Đọc tệp chỉ dẫn của dự án trước mọi thứ khác, vì chúng thắng bộ skill.
 - `verify` ưu tiên đúng lệnh CI đang chạy, để kết quả cục bộ và CI khớp nhau.
+- Khai `testBudget` cho các bộ test nặng: bộ nào CI đã phủ, bộ nào chỉ chạy trên máy, lệnh tổng nào cần giới hạn song song. Chi tiết ở skill `flow-test`.
 - Không sinh ngữ cảnh hàng loạt. Module nào chạm tới thì sinh khi đó bằng skill `flow-context`.
 - Không đổi quy ước của đội, không thêm tệp lên repo.
 
