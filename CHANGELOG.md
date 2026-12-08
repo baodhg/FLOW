@@ -2,6 +2,13 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [0.9.0](https://github.com/baodhg/FLOW/compare/v0.8.0...v0.9.0) (2026-12-08)
+
+
+### Features
+
+* hold local test runs to a per-project budget enforced by the pretool hook ([#28](https://github.com/baodhg/FLOW/issues/28)) ([6f9e4e7](https://github.com/baodhg/FLOW/commit/6f9e4e7b60351d905f577eb3d87d30e5b947e1c8))
+
 ## [0.8.0](https://github.com/baodhg/FLOW/compare/v0.7.0...v0.8.0) (2026-12-04)
 
 
