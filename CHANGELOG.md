@@ -2,6 +2,13 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [0.9.1](https://github.com/baodhg/FLOW/compare/v0.9.0...v0.9.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* anchor the test budget example to the command that runs the suite ([#30](https://github.com/baodhg/FLOW/issues/30)) ([e071c3a](https://github.com/baodhg/FLOW/commit/e071c3a55c9a20ed01f4e39bb9f6b47ee87360bb))
+
 ## [0.9.0](https://github.com/baodhg/FLOW/compare/v0.8.0...v0.9.0) (2026-12-08)
 
 
