@@ -33,9 +33,9 @@ Khai ở `testBudget` trong profile để hook chặn lệnh vi phạm:
 ```json
 "testBudget": {
   "mode": "block",
-  "heavy": [{ "match": "catalog\\.browser\\.test", "narrow": ["--test-name-pattern"], "why": "mỗi ca mở một trình duyệt" }],
-  "once": [{ "match": "LIBRARY_OFFLINE=1", "why": "CI không dựng bản ngoại tuyến" }],
-  "require": [{ "match": "\\bturbo run\\b", "with": "--concurrency", "why": "giữ máy còn dùng được" }]
+  "heavy": [{ "match": "(^|\\s)node\\s[^;&|]*--test\\b[^;&|]*catalog\\.browser\\.test", "narrow": ["--test-name-pattern"], "why": "mỗi ca mở một trình duyệt" }],
+  "once": [{ "match": "LIBRARY_OFFLINE=1\\s[^;&|]*(\\s)test(\\s|$)", "why": "CI không dựng bản ngoại tuyến" }],
+  "require": [{ "match": "(^|[;&|(]\\s*|(\\s|^)pnpm\\s+(exec\\s+)?)turbo\\s+run(\\s|$)", "with": "--concurrency", "why": "giữ máy còn dùng được" }]
 }
 ```
 
@@ -43,6 +43,8 @@ Khai ở `testBudget` trong profile để hook chặn lệnh vi phạm:
 - `once`: chỉ chạy khi cây làm việc đã commit hết, mỗi commit một lần.
 - `require`: lệnh khớp `match` phải chứa `with`.
 - `mode` là `off`, `warn` hoặc `block`. `flow doctor` báo mục khai sai.
+- Mẫu so trên toàn văn lệnh, kể cả chuỗi nằm trong lệnh tìm kiếm hay nội dung ghi ra tệp. Neo mẫu vào chỗ gọi trình chạy test hoặc đầu lệnh, để lệnh chỉ đọc không bị chặn nhầm. Khai xong thì thử vài lệnh chạy thật và vài lệnh chỉ nhắc tên bộ test.
+- Bị chặn nhầm thì sửa mẫu trong profile, không viết lại lệnh để lách.
 
 ## Thiết kế ca
 
