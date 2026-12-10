@@ -36,6 +36,12 @@ test('Vietnamese identifiers are caught in TS, C#, Go; English ones and legacy n
   assert.deepEqual(vietnameseMessages('throw new Error("Không tìm thấy sách"); logger.error("Khong tim thay nguoi muon"); throw new Error("Book not found.")'), ['Không tìm thấy sách', 'Khong tim thay nguoi muon']);
 });
 
+test('what a command-line program prints for people is its interface, not a log', () => {
+  const cli = 'const args = process.argv.slice(2);\nconsole.log(`${book} — trễ ${n} ngày`);\nconsole.info("Đã gia hạn");\nconsole.error("Không tìm thấy sách");\nthrow new Error("Sai ngày");';
+  assert.deepEqual(vietnameseMessages(cli, { cli: true }).sort(), ['Không tìm thấy sách', 'Sai ngày'].sort());
+  assert.deepEqual(vietnameseMessages('console.log("Đã lưu đơn hàng");').length, 1, 'in a service console.log is a log');
+});
+
 test('flow check blocks new Vietnamese names, Vietnamese file names and Vietnamese error messages', () => {
   const { root, dir } = tempRepo('agent-flow-naming-');
   const run = (...a) => sh(dir, process.execPath, [CLI, ...a]);
