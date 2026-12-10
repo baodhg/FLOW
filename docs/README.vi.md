@@ -197,6 +197,7 @@ Gọi skill: Claude Code `/flow-x`, Gemini `/flow:x`, Codex `/prompts:flow-x`. A
 
 - release-please làm bản phát hành từ commit trên `main`: `feat` tăng minor, `fix` tăng patch, thay đổi phá vỡ đánh dấu `!` tăng major. Tag git `vX.Y.Z` là nguồn sự thật; không ai sửa số phiên bản bằng tay.
 - Skill là link vào gói đã cài nên luôn cùng phiên bản với `flow --version`. Không sửa tay skill đã cài; sửa ở repo này rồi phát hành. `flow install --adopt` đưa bản skill chép cũ về lại dạng link.
+- `branches.protected` chặn đẩy thẳng và xoá nhánh; PR vào nhánh vẫn mở được. `branches.ownerOnly` chặn thêm việc mở PR nhắm vào nhánh, và agent để việc merge vào nhánh đó cho chủ dự án. Profile version 1, nơi `protected` làm cả hai việc, giữ nguyên hành vi: `flow onboard refresh` chép các nhánh đó sang `ownerOnly` và nâng lên version 2.
 - Mỗi repo ghi phiên bản FLOW đã ghi `.flow/` lần cuối. `flow doctor` báo repo được ghi bởi bản cũ hơn, hook cài hai lần hoặc trỏ vào bản cài khác, và skill chép trong repo.
 - Từ 1.0.0, những thứ sau ổn định và chỉ đổi ở bản major: tên skill, lệnh `flow` và cờ của chúng, định dạng `.flow/profile.json`, định dạng lệnh hook và khối chỉ dẫn.
 
