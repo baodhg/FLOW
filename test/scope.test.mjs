@@ -142,6 +142,25 @@ test('a project install adds nothing the user install already provides, and clea
   assertTeamFilesUntouched(box.repo);
 });
 
+test('with --adopt a project install also clears old copied pack skills once the user install has them', (t) => {
+  const box = sandbox(t);
+  const copy = path.join(box.repo, '.claude', 'skills', 'flow-plan');
+  fs.mkdirSync(copy, { recursive: true });
+  fs.writeFileSync(path.join(copy, 'SKILL.md'), 'old copy');
+  assert.equal(install(box, '--scope', 'project').status, 0);
+  assert.equal(install(box).status, 0, 'user install');
+  const plain = install(box, '--scope', 'project');
+  assert.equal(fs.readFileSync(path.join(copy, 'SKILL.md'), 'utf8'), 'old copy');
+  assert.match(plain.stdout, /flow-plan[^\n]*--adopt/);
+  const adopt = install(box, '--scope', 'project', '--adopt');
+  assert.equal(adopt.status, 0, adopt.stdout + adopt.stderr);
+  assert.equal(fs.existsSync(copy), false);
+  const trash = path.join(box.repo, '.git', 'flow-trash');
+  const kept = fs.readdirSync(trash).filter((n) => n.endsWith('-flow-plan'));
+  assert.equal(fs.readFileSync(path.join(trash, kept[0], 'SKILL.md'), 'utf8'), 'old copy');
+  assert.equal(git(box.repo, 'status', '--porcelain'), '');
+});
+
 test('the hook prefers the package on PATH over an old copy in the local share folder', (t) => {
   const box = sandbox(t);
   const windows = process.platform === 'win32';

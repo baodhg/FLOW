@@ -291,6 +291,16 @@ function skills() {
     .map((d) => ({ name: d.name, src: path.join(dir, d.name) }));
 }
 
+function stash(t, dst, name) {
+  const root = PROJECT ? gitPath(BASE, 'flow-trash') : path.join(t.dir, '.trash');
+  const kept = path.join(root, `${new Date().toISOString().replace(/[:.]/g, '-')}-${name}`);
+  if (!DRY) {
+    fs.mkdirSync(root, { recursive: true });
+    fs.renameSync(dst, kept);
+  }
+  log(`  ↺ ${t.label}: cất ${dst} vào ${kept}`);
+}
+
 function linkSkills() {
   const wanted = resolvedSkills();
   for (const t of SKILL_TARGETS) {
@@ -310,6 +320,11 @@ function linkSkills() {
         if (current || stale) {
           if (!DRY) fs.rmSync(dst, { recursive: false, force: true });
           removed++;
+        } else if (st && t.covered && !UNINSTALL) {
+          if (ADOPT && st.isDirectory() && !st.isSymbolicLink()) {
+            stash(t, dst, s.name);
+            removed++;
+          } else log(`  ! ${t.label}: ${dst} là bản chép skill ${s.name} của gói trong khi cấp người dùng đã có — BỎ QUA. Chạy \`flow install --scope project --adopt\` để cất đi.`);
         }
         continue;
       }
@@ -322,12 +337,7 @@ function linkSkills() {
           log(`  ! ${t.label}: ${dst} là thư mục riêng trùng tên skill ${s.name} của gói, không theo phiên bản gói — BỎ QUA. Chạy \`flow install --adopt\` để cất vào .trash và nối bản của gói.`);
           continue;
         }
-        const kept = path.join(t.dir, '.trash', `${new Date().toISOString().replace(/[:.]/g, '-')}-${s.name}`);
-        if (!DRY) {
-          fs.mkdirSync(path.dirname(kept), { recursive: true });
-          fs.renameSync(dst, kept);
-        }
-        log(`  ↺ ${t.label}: cất ${dst} vào ${kept}`);
+        stash(t, dst, s.name);
       }
       if (stale && !DRY) fs.rmSync(dst, { recursive: false, force: true });
       if (!DRY) fs.symlinkSync(s.src, dst, 'junction');
