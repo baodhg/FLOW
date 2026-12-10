@@ -34,6 +34,14 @@ Sửa lỗi thì thêm test thất bại trước khi sửa. Không nới công 
 - Tài liệu skill: tiếng Việt có dấu.
 - Tiêu đề commit tạo nên `CHANGELOG.md`, nên viết để người dùng đọc hiểu. Không sửa tay số phiên bản hay các mục do release-please sinh.
 
+## Phiên bản
+
+- Nguồn sự thật là tag `vX.Y.Z` trên `main` do release-please tạo. `package.json`, `.release-please-manifest.json` và `CHANGELOG.md` không sửa tay.
+- `feat` tăng minor, `fix` tăng patch, `!` hoặc `BREAKING CHANGE` là thay đổi phá vỡ.
+- Thay đổi tới thứ người dùng cài (mục trong `files` của `package.json`, trừ tài liệu) phải dùng `feat`, `fix`, `perf`, `revert`, `deps`, hoặc có `!`. Dùng `docs`, `chore`, `test`, `ci` thì release-please bỏ qua và thay đổi không bao giờ tới người dùng. CI chặn bằng `.github/scripts/check-release-types.mjs`, soát từng commit và tiêu đề PR.
+- Không sửa tay skill đã cài trên máy. Sửa ở đây, phát hành, rồi cài lại; skill đã cài là link vào gói nên luôn cùng phiên bản với `flow --version`.
+- Nhánh đã merge thì xoá, kể cả worktree của nó.
+
 ## Phát hành
 
 release-please đọc các commit trên `main` và mở một PR phát hành gồm số phiên bản và `CHANGELOG.md`. Merge PR đó thì CI tạo tag, bản phát hành trên GitHub và đăng lên npm kèm provenance qua trusted publishing. Không cần token npm và không đăng tay.

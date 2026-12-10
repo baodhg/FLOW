@@ -37,6 +37,7 @@ Tệp nằm ở `.flow/plans/active/`, dựa trên `<gói>/templates/plan.md`. T
 - Một task một kết quả kiểm được và một commit.
 - Test đỏ phải nói được hành vi nào, không phải "viết test".
 - Tái dùng ghi đúng thứ tìm thấy ở explore. Không có thì ghi `không`.
+- Plan để thay một cơ chế sai thì task sửa cơ chế đứng đầu. Task nào phải sinh sản phẩm theo cơ chế đó, như bản ghi, tệp hay phiếu việc, thì chờ nó xong; buộc phải làm trước thì ghi là nợ và dọn ngay sau khi sửa. Ví dụ: đang bỏ ô hạn trả chép tay trên phiếu mượn thì không in thêm phiếu theo mẫu cũ.
 - Thêm task sau này: `flow task add <slug> "…"`.
 
 ## Quyết định

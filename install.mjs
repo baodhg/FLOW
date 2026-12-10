@@ -16,6 +16,7 @@ const args = new Set(argv);
 const UNINSTALL = args.has('--uninstall');
 const NO_BRIDGE = args.has('--no-bridge');
 const DRY = args.has('--dry');
+const ADOPT = args.has('--adopt');
 const HOOKS = args.has('--hooks');
 const KNOWN_AGENTS = ['claude', 'codex', 'gemini'];
 
@@ -292,8 +293,16 @@ function linkSkills() {
         continue;
       }
       if (st && !stale) {
-        log(`  ! ${t.label}: ${dst} đã tồn tại và không phải của FLOW — BỎ QUA (không ghi đè)`);
-        continue;
+        if (!ADOPT || !st.isDirectory() || st.isSymbolicLink()) {
+          log(`  ! ${t.label}: ${dst} là thư mục riêng trùng tên skill ${s.name} của gói, không theo phiên bản gói — BỎ QUA. Chạy \`flow install --adopt\` để cất vào .trash và nối bản của gói.`);
+          continue;
+        }
+        const kept = path.join(t.dir, '.trash', `${new Date().toISOString().replace(/[:.]/g, '-')}-${s.name}`);
+        if (!DRY) {
+          fs.mkdirSync(path.dirname(kept), { recursive: true });
+          fs.renameSync(dst, kept);
+        }
+        log(`  ↺ ${t.label}: cất ${dst} vào ${kept}`);
       }
       if (stale && !DRY) fs.rmSync(dst, { recursive: false, force: true });
       if (!DRY) fs.symlinkSync(s.src, dst, 'junction');

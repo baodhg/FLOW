@@ -26,6 +26,16 @@ flow wt done <slug>
 - Không ghi đè khi cả hai bên cùng đổi, mà để lại cho bạn xử lý.
 - Gỡ link trước khi xoá, vì xoá cưỡng bức có thể đi xuyên link và xoá nội dung thật ở cây gốc.
 
+## Đóng worktree sau khi giao
+
+Khi bàn giao sau merge hoặc dọn danh sách của một repo, đối chiếu theo từng đường dẫn. Rà cả checkout còn tên nhánh và checkout detached đang hiện trong công cụ quản lý.
+
+1. Cập nhật ref theo dõi remote rồi đối chiếu worktree, nhánh local, PR hoặc MR và nhánh đích. Remote vắng hoặc upstream báo `gone` là dấu hiệu để tra cứu. Nhánh mới có thể chưa từng push.
+2. Xác minh tip local đã vào nhánh đích hoặc khớp tip của PR hoặc MR đã merge, với commit squash hoặc rebase đã có bằng chứng tương ứng trên nhánh đích. Kiểm cả thay đổi chưa commit, tệp chưa theo dõi, môi trường thử đang dùng, phiên và terminal gắn worktree. Giữ mục còn chứa việc dở hoặc lịch sử chưa được xác nhận.
+3. Hoà giải ngữ cảnh theo `flow wt context` nếu có đăng ký. Lưu phần ngữ cảnh hoặc bằng chứng cần giữ và xử lý xung đột trước khi gỡ. Dừng tiến trình thử đã thuộc về việc vừa giao sau khi xác minh đường dẫn và tiến trình sở hữu cổng.
+4. Gỡ worktree qua công cụ đang quản lý nó. Đóng đăng ký Flow nếu có, và xoá nhánh local đã được chứng minh an toàn. Sau squash, phép kiểm tổ tiên của Git có thể từ chối xoá nhánh. Chỉ xoá theo tip đã kiểm sau khi xác nhận lại ref ngay trước thao tác.
+5. Kiểm lại danh sách worktree Git, ref local, đăng ký Flow, sidebar và các cổng liên quan. Ghi lý do cụ thể cho mục còn giữ hoặc tạm ẩn. Khi phiên đang đứng trong worktree cần dọn, theo dõi việc bàn giao từ một worktree khác.
+
 ## Trong worktree
 
 - `cd` bằng đường dẫn tuyệt đối, và kiểm `pwd`, vì lệnh chạy nhầm cây sẽ sửa nhầm việc.

@@ -52,6 +52,7 @@ flow install --agents claude,codex --skills core
 | `--scope user\|project` | Toàn máy (mặc định) hoặc chỉ repo hiện tại. `--dir path` để chọn repo khác |
 | `--agents a,b` | Chỉ các agent này: `claude`, `codex`, `gemini`. Mặc định: tất cả |
 | `--skills a,b` | Chỉ các skill này, hoặc `core` cho quy trình chính. Luôn có `flow`, và skill không chọn sẽ bị gỡ. Mặc định: tất cả |
+| `--adopt` | Cất bản skill FLOW chép cũ vào `.trash` rồi nối bản của gói, để skill luôn cùng phiên bản với `flow --version` |
 | `--dry` | Xem sẽ làm gì, không ghi |
 | `--no-bridge` | Không ghi cầu nối vào tệp chỉ dẫn toàn cục của agent |
 | `--hooks` | Tuỳ chọn: cài thêm hook nạp lại trạng thái và chặn ghi vào nhánh được bảo vệ của repo mà lệnh nhắm tới, chặn đọc `.env` |
