@@ -154,6 +154,23 @@ test('rules DECLARED in the project instructions win over measured habits, with 
   assert.ok(!keys.includes('hygiene.comments') && !keys.includes('commit.body'), keys.join(','));
 });
 
+test('skills FLOW installed into a repo are not project instructions, skills the team wrote are', () => {
+  const dir = path.join(ROOT, 'own-skills');
+  fs.mkdirSync(path.join(dir, '.claude', 'skills', 'flow-plan'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.claude', 'skills', 'flow-plan', 'SKILL.md'), '---\nname: flow-plan\n---\n');
+  fs.mkdirSync(path.join(dir, '.agents', 'skills'), { recursive: true });
+  fs.symlinkSync(path.resolve(path.dirname(CLI), '..', 'skills', 'flow'), path.join(dir, '.agents', 'skills', 'flow'), 'junction');
+  sh(dir, 'git', ['init', '-q', '-b', 'main']);
+  assert.equal(flow(dir, 'init').status, 0);
+  const own = JSON.parse(fs.readFileSync(path.join(dir, '.flow', 'profile.json'), 'utf8')).instructions;
+  assert.deepEqual(own, []);
+  fs.mkdirSync(path.join(dir, '.claude', 'skills', 'loan-rules'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.claude', 'skills', 'loan-rules', 'SKILL.md'), '---\nname: loan-rules\n---\n');
+  assert.equal(flow(dir, 'onboard', 'refresh').status, 0);
+  const team = JSON.parse(fs.readFileSync(path.join(dir, '.flow', 'profile.json'), 'utf8')).instructions;
+  assert.deepEqual(team, ['.claude/skills']);
+});
+
 test('fingerprint is read-only and works on a repo without .flow', () => {
   const dir = path.join(ROOT, 'shop-api');
   const before = sh(dir, 'git', ['status', '--porcelain']).stdout;
