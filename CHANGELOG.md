@@ -2,6 +2,32 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [1.0.0](https://github.com/baodhg/FLOW/compare/v0.9.1...v1.0.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* branches.protected now blocks only direct pushes and deletion. Opening a pull request against a branch is blocked only for branches.ownerOnly. Profiles are now version 2; a version 1 profile keeps its behaviour until flow onboard refresh copies its protected branches into ownerOnly.
+
+### Features
+
+* adopt old copied skills with flow install --adopt so installed skills always match the package ([#37](https://github.com/baodhg/FLOW/issues/37)) ([af4c5bf](https://github.com/baodhg/FLOW/commit/af4c5bfaa5908f83f6e62c6d0feb76cbcc8854ea))
+* keep FLOW skills, hooks and instructions in one place and find the hook entry from any install ([#39](https://github.com/baodhg/FLOW/issues/39)) ([816f437](https://github.com/baodhg/FLOW/commit/816f4377843210a6d3a3a39a2b76f2abb2bb3ad0))
+* let protected branches take pull requests and keep owner-only branches for the owner ([#45](https://github.com/baodhg/FLOW/issues/45)) ([6a3a1a5](https://github.com/baodhg/FLOW/commit/6a3a1a57e3879f915387ab301366e89373719cbb))
+* record which FLOW version wrote each repo and let doctor report duplicate, stale or empty setup ([#40](https://github.com/baodhg/FLOW/issues/40)) ([2034cce](https://github.com/baodhg/FLOW/commit/2034cceb5d99afee5449d6238cecc3d1d7b60eda))
+
+
+### Bug Fixes
+
+* close worktrees after merge, fix the mechanism before producing more, and never fake acceptance events ([#33](https://github.com/baodhg/FLOW/issues/33)) ([345fc0c](https://github.com/baodhg/FLOW/commit/345fc0c351799908d0bbb4bfd742c84649990d18))
+* make the instruction block, skills and init notes agree on precedence, approval and where a rule lives ([#41](https://github.com/baodhg/FLOW/issues/41)) ([b71eab6](https://github.com/baodhg/FLOW/commit/b71eab61d86cef8467704f7b3d96fe3aacf82703))
+* stop treating skills FLOW installed as the project's own instructions ([#35](https://github.com/baodhg/FLOW/issues/35)) ([174109b](https://github.com/baodhg/FLOW/commit/174109b835c161768ee2a12caf420df77d43d1a7))
+
+
+### Miscellaneous Chores
+
+* release 1.0.0 and bump the major version for breaking changes from now on ([#44](https://github.com/baodhg/FLOW/issues/44)) ([da28029](https://github.com/baodhg/FLOW/commit/da28029de5fdbfc6ef445b5fc9ee06887a269dcc))
+
 ## [0.9.1](https://github.com/baodhg/FLOW/compare/v0.9.0...v0.9.1) (2026-12-09)
 
 
