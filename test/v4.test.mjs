@@ -169,6 +169,11 @@ test('skills FLOW installed into a repo are not project instructions, skills the
   assert.equal(flow(dir, 'onboard', 'refresh').status, 0);
   const team = JSON.parse(fs.readFileSync(path.join(dir, '.flow', 'profile.json'), 'utf8')).instructions;
   assert.deepEqual(team, ['.claude/skills']);
+  const line = () => fs.readFileSync(path.join(dir, '.flow', 'PROJECT.md'), 'utf8').split('\n').find((l) => l.startsWith('- Tệp chỉ dẫn của dự án:'));
+  assert.equal(line(), '- Tệp chỉ dẫn của dự án: `.claude/skills`');
+  fs.rmSync(path.join(dir, '.claude', 'skills', 'loan-rules'), { recursive: true });
+  assert.equal(flow(dir, 'onboard', 'refresh').status, 0);
+  assert.equal(line(), '- Tệp chỉ dẫn của dự án: không có');
 });
 
 test('onboard refresh migrates a version 1 profile so branches that blocked pull requests still do', () => {
