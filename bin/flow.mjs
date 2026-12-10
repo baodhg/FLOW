@@ -25,6 +25,7 @@ import {
   cmdBrief,
   cmdGates,
   cmdHook,
+  cmdLedger,
   cmdSize,
   cmdInit,
   cmdMemory,
@@ -84,7 +85,7 @@ function packageVersion() {
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const cwd = realDir(process.cwd());
-  const takesSub = new Set(['rules', 'memory', 'plan', 'context', 'hook', 'dup', 'task', 'runbook', 'wt', 'onboard', 'user', 'secrets', 'report']);
+  const takesSub = new Set(['rules', 'memory', 'plan', 'context', 'hook', 'dup', 'task', 'runbook', 'wt', 'onboard', 'user', 'secrets', 'report', 'ledger']);
   let sub;
   let args = rest;
   if (takesSub.has(cmd) && rest[0] && !rest[0].startsWith('--')) {
@@ -154,6 +155,8 @@ async function main() {
       return cmdSelftest();
     case 'runbook':
       return cmdRunbook(cwd, sub, opts);
+    case 'ledger':
+      return cmdLedger(cwd, sub, opts);
     case 'task':
       return cmdTask(cwd, sub, opts);
     case 'report':

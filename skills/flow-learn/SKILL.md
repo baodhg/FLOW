@@ -105,4 +105,4 @@ flow provenance --against <dự án>
 - Người dùng sửa cách làm: ghi ngay, không đợi cuối task.
 - Vừa phát hiện mình sai: ghi trước khi làm tiếp.
 - Một lỗi tìm ra nguyên nhân gốc: thêm test, rồi luật nếu còn cần.
-- Ở skill `flow-post`: đọc mục `friction` trong ledger, chọn dạng bền nhất.
+- Ở skill `flow-post`: đọc mục `friction` trong ledger, chọn dạng bền nhất. `flow ledger repeats` gom ma sát lặp giữa các plan; lặp từ hai lần thì không ghi chú thêm nữa mà sửa bền theo đề xuất của lệnh.
