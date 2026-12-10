@@ -2,6 +2,13 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [1.0.4](https://github.com/baodhg/FLOW/compare/v1.0.3...v1.0.4) (2026-12-10)
+
+
+### Bug Fixes
+
+* **hook:** state branch limits as enforced and leave parked plans out of the session note ([#52](https://github.com/baodhg/FLOW/issues/52)) ([6eb334c](https://github.com/baodhg/FLOW/commit/6eb334c54ba8ad993b83fe25eb8ba21a244dd9be))
+
 ## [1.0.3](https://github.com/baodhg/FLOW/compare/v1.0.2...v1.0.3) (2026-12-10)
 
 
