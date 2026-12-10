@@ -2,6 +2,13 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [1.0.1](https://github.com/baodhg/FLOW/compare/v1.0.0...v1.0.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **install:** drop the "hooks not installed" hint when user-level hooks exist ([#46](https://github.com/baodhg/FLOW/issues/46)) ([9e5a7e6](https://github.com/baodhg/FLOW/commit/9e5a7e603d74398affbbeac139e8f51d49c0a686))
+
 ## [1.0.0](https://github.com/baodhg/FLOW/compare/v0.9.1...v1.0.0) (2026-12-10)
 
 
