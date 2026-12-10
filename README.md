@@ -24,7 +24,7 @@ This is a young project from one maintainer, so here is what you can check for y
 - **Verifiable builds.** Releases are built and published by GitHub Actions with [provenance](https://docs.npmjs.com/generating-provenance-statements/), linking the package to the exact public commit. After installing, run `npm audit signatures` in your project to verify it.
 - **No telemetry.** The package sends no data anywhere.
 - **Nothing changes without you seeing it.** The guided setup lists every change before applying it, and `flow install --dry` previews the same work.
-- **Measured, not claimed.** `evals/` runs fixed tasks through a real agent and records tokens, tool calls and pass rate per release; see [evals/results/BASELINE.md](evals/results/BASELINE.md). Between 1.0.4 and 1.1.0 a multi-file feature used 36% fewer input tokens, and the pass rate rose from 15/18 to 18/18.
+- **Measured, not claimed.** `evals/` runs fixed tasks through a real agent and records tokens, tool calls and pass rate per release; see [evals/results/BASELINE.md](https://github.com/baodhg/FLOW/blob/main/evals/results/BASELINE.md). Between 1.0.4 and 1.1.0 a multi-file feature used 36% fewer input tokens, and the pass rate rose from 15/18 to 18/18.
 - **Easy to try and remove.** `flow install --scope project` affects one repository and stays out of git; `flow uninstall --scope project` removes it again.
 
 See [SECURITY.md](SECURITY.md) for what the tool touches and its limits.
