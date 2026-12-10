@@ -1,6 +1,6 @@
 ---
 name: flow-worktree
-description: Dùng khi có từ hai luồng việc trở lên trên cùng một repo — nhiều phiên agent, nhiều subagent độc lập, sửa gấp giữa lúc đang làm dở, đo một ref khác mà không động vào cây hiện tại, hoặc khi cây làm việc đang bị phiên khác dùng. Người dùng hay nói "chạy song song", "tách ra làm riêng", "làm cùng lúc mấy việc", "worktree".
+description: Dùng khi có từ hai luồng việc trên một repo cùng lúc. Hay nói "chạy song song", "tách ra làm riêng", "worktree".
 ---
 
 # flow-worktree — việc song song

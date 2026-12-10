@@ -1,6 +1,6 @@
 ---
 name: flow-review
-description: Dùng khi cần một cặp mắt không dính vào lúc viết để soát thay đổi — sau một đợt task, trong bước đóng việc, trước khi mở PR, hoặc khi nghi có lặp mã. Người dùng hay nói "soát giúp", "xem lại code", "đọc diff này", "có lặp code không", "review", "đủ chuẩn để merge chưa".
+description: Dùng khi cần soát thay đổi bằng mắt độc lập, trước PR hay sau một đợt task. Hay nói "soát giúp", "review", "đủ chuẩn merge chưa".
 ---
 
 # flow-review — soát độc lập

@@ -1,6 +1,6 @@
 ---
 name: flow-init
-description: Dùng khi người dùng muốn đưa một dự án vào quy trình lần đầu — dự án trắng, repo đang có đội làm chung, hệ thống đang chạy production, hoặc repo đã có sẵn tài liệu cho agent cần nhận về. Người dùng hay nói "khởi tạo", "cài quy trình cho repo này", "mới vào dự án", "tôi vừa nhận repo này", "init".
+description: Dùng khi đưa một dự án vào quy trình lần đầu. Hay nói "khởi tạo", "cài quy trình cho repo này", "mới nhận repo", "init".
 ---
 
 # flow-init — vào dự án

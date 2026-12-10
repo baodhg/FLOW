@@ -1,6 +1,6 @@
 ---
 name: flow-context
-description: Dùng khi sắp sửa một module mà `flow context missing` báo thiếu tài liệu, khi `.flow/coverage.md` báo nghi cũ, khi tài liệu module nói khác mã, khi cần ghi lại cách repo dùng một dịch vụ ngoài hoặc một chuẩn chung. Người dùng hay nói "viết tài liệu module", "ghi lại cách module này chạy", "cập nhật context", "tóm tắt module cho agent".
+description: Dùng khi module thiếu hoặc lệch CONTEXT.md, hay cần ghi cách dùng dịch vụ ngoài. Hay nói "viết tài liệu module", "cập nhật context".
 ---
 
 # flow-context — ngữ cảnh module

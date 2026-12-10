@@ -1,6 +1,6 @@
 ---
 name: flow-learn
-description: Dùng khi người dùng chỉnh cách bạn làm việc, khi bạn nhận ra mình vừa làm sai, khi vừa tìm ra nguyên nhân gốc của một lỗi, khi ledger có mục ma sát, và ở bước cập nhật ngữ cảnh lúc đóng việc. Người dùng hay nói "nhớ nhé", "từ giờ", "lần sau đừng", "luôn phải", "ghi vào luật", "thêm rule".
+description: Dùng khi người dùng sửa cách làm, khi vừa làm sai hay tìm ra nguyên nhân gốc. Hay nói "nhớ nhé", "từ giờ", "lần sau đừng", "thêm rule".
 ---
 
 # flow-learn — ghi điều học được

@@ -1,6 +1,6 @@
 ---
 name: flow-explore
-description: Dùng khi việc sắp làm có thể lan qua nhiều module hoặc nhiều repo, hoặc đụng tiền, xác thực, schema, sự kiện, luật critical, và cần biết phạm vi trước khi viết plan hay sửa mã. Người dùng hay nói "tìm hiểu trước", "xem ảnh hưởng tới đâu", "đọc xem luồng này chạy sao", "có sẵn chưa", "explore".
+description: Dùng khi việc có thể lan nhiều module, repo, hoặc chạm tiền, auth, schema. Hay nói "tìm hiểu trước", "ảnh hưởng tới đâu", "có sẵn chưa".
 ---
 
 # flow-explore — điều tra
@@ -9,7 +9,7 @@ Không sửa mã trong bước này. Kết quả là một khối thông tin đ�
 
 ## Các bước
 
-1. Nạp ngữ cảnh theo thứ tự ở skill `flow`. Luật và gate: `flow rules find --path <tệp>`, `flow gates --path <tệp> --print explore`.
+1. `flow brief --path <tệp hay thư mục> --task "<ý đồ>"`: luật, gate, CONTEXT.md, plan, memory liên quan trong một lần. Chỉ mở tệp nó trỏ tới khi cần chi tiết. Nội dung gate: `flow gates --path <tệp> --print explore`.
 2. Truy vết ba hướng: upstream (ai gọi vào, dữ liệu từ đâu), luồng chính, downstream (ai nhận kết quả, ai đọc bảng).
 3. Grep có mục tiêu, ghi mọi phát hiện dạng `tệp:dòng`. Không đọc tràn cả thư mục.
 4. Trả lời "đã có sẵn chưa".

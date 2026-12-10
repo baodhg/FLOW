@@ -146,12 +146,12 @@ test('init works when the repo is reached through a linked or aliased path', (t)
   assert.ok(fs.existsSync(path.join(repo, '.flow', 'profile.json')));
 });
 
-test('the instruction block names every pack skill and ranks conventions in the order the flow skill does', (t) => {
+test('the instruction block names every pack skill and ranks conventions in the order the flow conventions reference does', (t) => {
   const home = fakeHome(t);
   assert.equal(flow(home, 'install').status, 0);
   const bridge = fs.readFileSync(path.join(home, '.claude', 'CLAUDE.md'), 'utf8');
   for (const name of fs.readdirSync(path.join(PACK, 'skills'))) assert.match(bridge, new RegExp(`\`${name}\``), name);
-  const skill = fs.readFileSync(path.join(PACK, 'skills', 'flow', 'SKILL.md'), 'utf8');
+  const skill = fs.readFileSync(path.join(PACK, 'skills', 'flow', 'references', 'conventions.md'), 'utf8');
   const layers = [/Mặc định trung tính/, /~\/\.agent-flow\/user\.json/, /tệp chỉ dẫn của dự án/, /Điều người dùng chốt/];
   const at = (text) => layers.map((re) => text.search(new RegExp(re.source, 'i')));
   const inSkill = at(skill.slice(skill.indexOf('Thứ tự phân giải')));

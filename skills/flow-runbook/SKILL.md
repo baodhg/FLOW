@@ -1,6 +1,6 @@
 ---
 name: flow-runbook
-description: Dùng khi người hoặc agent phải chạy tay một quy trình và đọc được kết quả — nghiệm thu trên môi trường thật, thao tác hạ tầng, chỉnh dữ liệu bằng SQL, đưa bản mới lên, chuyển việc cho người kiểm thử. Người dùng hay nói "viết kịch bản kiểm", "các bước cho QC", "chạy tay", "script sửa dữ liệu", "các bước lên bản", "chuyển cho người khác test".
+description: Dùng khi phải chạy tay một quy trình và đọc được kết quả: nghiệm thu, hạ tầng, SQL. Hay nói "kịch bản kiểm", "các bước cho QC".
 ---
 
 # flow-runbook — quy trình chạy tay

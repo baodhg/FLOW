@@ -485,7 +485,10 @@ test('the report language settings are passed on when the project has them', (t)
 
 test('templates state nothing the collected data cannot prove', () => {
   const templates = fs.readFileSync(path.join(PACK, 'skills', 'flow-report', 'references', 'templates.md'), 'utf8');
-  const skill = fs.readFileSync(path.join(PACK, 'skills', 'flow-report', 'SKILL.md'), 'utf8');
+  const dir = path.join(PACK, 'skills', 'flow-report');
+  const skill = [path.join(dir, 'SKILL.md'), ...fs.readdirSync(path.join(dir, 'references')).filter((f) => f !== 'templates.md').map((f) => path.join(dir, 'references', f))]
+    .map((f) => fs.readFileSync(f, 'utf8'))
+    .join('\n');
   assert.doesNotMatch(templates, /chạy trên production|lên production/);
   assert.doesNotMatch(templates, /dự kiến mai/);
   for (const needle of ['Hạn hoàn thành', 'đã merge', 'đã deploy', 'language.team', 'pullRequests.reviewed', 'Dùng bộ mặc định', 'onDefault', 'touched', 'includesNow', 'releases', 'Tất cả', 'Không việc nào']) assert.ok(skill.includes(needle), needle);

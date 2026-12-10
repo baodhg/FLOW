@@ -1,6 +1,6 @@
 ---
 name: flow-execute
-description: Dùng khi có plan ở trạng thái APPROVED và tới lúc bắt tay làm, khi quay lại làm tiếp sau phiên mới hoặc sau khi ngữ cảnh bị nén, hoặc ngay trước khi commit, push, mở PR trong repo có `.flow/`. Người dùng hay nói "bắt đầu đi", "làm theo plan", "code đi", "làm tiếp", "chạy hết task".
+description: Dùng khi plan đã APPROVED, khi làm tiếp sau phiên mới hay sau nén ngữ cảnh. Hay nói "bắt đầu đi", "làm theo plan", "làm tiếp".
 ---
 
 # flow-execute — thi hành
@@ -36,7 +36,7 @@ Cây đang dùng chung với phiên khác thì sang skill `flow-worktree`.
 ## Vòng mỗi task
 
 1. `flow task next <slug>`
-2. Tìm trước khi viết: `flow dup find "<ý đồ>"`, grep. Gặp lỗi import thì sửa import, không tạo lại module.
+2. Task chạm vùng chưa đọc trong phiên thì `flow brief --path <tệp>` trước. Tìm trước khi viết: `flow dup find "<ý đồ>"`, grep. Gặp lỗi import thì sửa import, không tạo lại module.
 3. Viết test, chạy thấy đỏ đúng lý do. Chi tiết ở skill `flow-test`.
 4. Viết mã vừa đủ.
 5. Chạy đúng các ca liên quan thấy xanh. Không chạy lại cả bộ cho một sửa nhỏ; bộ đầy đủ để CI, theo mục ngân sách của skill `flow-test`.

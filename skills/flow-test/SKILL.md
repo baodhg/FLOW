@@ -1,6 +1,6 @@
 ---
 name: flow-test
-description: Dùng khi viết, chỉnh, chuyển chỗ hoặc đánh giá test trong repo có `.flow/`, gồm test cho task trong plan, test giữ lỗi không quay lại, test hợp đồng, test cho script kiểm hoặc hook, test đồng thời; hoặc khi xanh mà chưa tin. Người dùng hay nói "thêm test", "test trước", "sao test vẫn xanh", "test này chạy thật không", "đủ test chưa".
+description: Dùng khi viết, sửa hoặc đánh giá test, kể cả test giữ lỗi không quay lại. Hay nói "thêm test", "test trước", "sao test vẫn xanh".
 ---
 
 # flow-test — thiết kế test

@@ -1,6 +1,6 @@
 ---
 name: flow-plan
-description: Dùng khi việc cần chia thành nhiều bước, chạm nhiều tệp hay nhiều repo, hoặc cần được duyệt trước khi động tay, thường là sau khi đã điều tra xong. Người dùng hay nói "lên kế hoạch", "chia việc", "viết plan", "tách task", "cho tôi xem hướng làm trước".
+description: Dùng khi việc cần chia bước hoặc cần duyệt trước khi làm. Hay nói "lên kế hoạch", "chia việc", "viết plan", "tách task".
 ---
 
 # flow-plan — kế hoạch
@@ -10,6 +10,8 @@ description: Dùng khi việc cần chia thành nhiều bước, chạm nhiều 
 ```
 flow plan new <slug> --title "…" --branch <nhánh> --repos a,b
 ```
+
+Chưa có kết quả điều tra thì chạy `flow brief --path … --task "…"` trước; luật và gate nó trả về đi vào mục 4 và 6.
 
 Tệp nằm ở `.flow/plans/active/`, dựa trên `<gói>/templates/plan.md`. Tài liệu khác của việc này để trong `.flow/handoff/`.
 
