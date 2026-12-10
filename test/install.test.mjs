@@ -113,6 +113,27 @@ test('a real folder of the user named like a pack skill survives install and uni
   assert.equal(fs.readFileSync(path.join(mine, 'SKILL.md'), 'utf8'), 'mine');
 });
 
+test('an old copied pack skill is reported, and --adopt backs it up and links the pack', (t) => {
+  const home = fakeHome(t);
+  const copy = path.join(home, '.claude', 'skills', 'flow-plan');
+  fs.mkdirSync(copy, { recursive: true });
+  fs.writeFileSync(path.join(copy, 'SKILL.md'), 'old copy');
+  const plain = flow(home, 'install');
+  assert.equal(plain.status, 0);
+  assert.equal(fs.readFileSync(path.join(copy, 'SKILL.md'), 'utf8'), 'old copy');
+  assert.match(plain.stdout, /flow-plan[^\n]*--adopt/);
+  const adopt = flow(home, 'install', '--adopt');
+  assert.equal(adopt.status, 0, adopt.stderr);
+  assert.ok(fs.lstatSync(copy).isSymbolicLink());
+  assert.equal(fs.readFileSync(path.join(copy, 'SKILL.md'), 'utf8'), fs.readFileSync(path.join(PACK, 'skills', 'flow-plan', 'SKILL.md'), 'utf8'));
+  const trash = path.join(home, '.claude', 'skills', '.trash');
+  const kept = fs.readdirSync(trash).filter((n) => n.endsWith('-flow-plan'));
+  assert.equal(kept.length, 1);
+  assert.equal(fs.readFileSync(path.join(trash, kept[0], 'SKILL.md'), 'utf8'), 'old copy');
+  assert.equal(flow(home, 'install', '--adopt').status, 0);
+  assert.equal(fs.readdirSync(trash).filter((n) => n.endsWith('-flow-plan')).length, 1, 'adopting twice keeps one backup');
+});
+
 test('init works when the repo is reached through a linked or aliased path', (t) => {
   const home = fakeHome(t);
   const repo = path.join(home, 'real-repo');
