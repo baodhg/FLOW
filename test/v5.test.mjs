@@ -323,3 +323,14 @@ test('the skill pack itself holds no secret or personal data', () => {
   assert.equal(r.status, 0, r.stdout);
   assert.match(r.stdout, / 0 secret · 0 PII/, r.stdout);
 });
+
+test('token counts and decimal fractions are measurements, not secrets or card numbers', () => {
+  const line = (text) => ({ file: 'evals/results/run.json', line: 1, text });
+  assert.deepEqual(scanSecretsInLine(line('    "inputTokens": 401675,')), []);
+  assert.deepEqual(scanSecretsInLine(line('    "output_tokens": 1603408,')), []);
+  assert.deepEqual(scanPiiInLine(line('    "costUsd": 0.34689770000000004,')), []);
+  const realToken = ['a8Fq29', 'xLm03P', 'zQ7k'].join('');
+  const card = ['4111', '1111', '1111', '1111'].join(' ');
+  assert.equal(scanSecretsInLine(line(`    "apiToken": "${realToken}",`)).length, 1, 'a real token value is still caught');
+  assert.equal(scanPiiInLine(line(`card: ${card}`)).length, 1, 'a card number is still caught');
+});
