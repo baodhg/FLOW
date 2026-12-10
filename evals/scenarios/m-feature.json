@@ -1,0 +1,14 @@
+{
+  "size": "M",
+  "title": "Tính năng chạm hai module",
+  "fixture": "library",
+  "flow": true,
+  "overlays": ["dates-fixed"],
+  "prompt": "Thêm gia hạn khoản mượn. API: `renewLoan(loan, now, days = 7)` trong `src/loans.mjs` trả về khoản mượn MỚI (không sửa object cũ): `due` dời thêm `days` ngày tính từ `due` cũ, `renewals` tăng 1 (khoản chưa gia hạn coi như 0). Khoản đã quá hạn tại `now`, hoặc đã gia hạn 2 lần, thì không được gia hạn: ném Error. Thêm lệnh quầy `node src/cli.mjs renew <book> [--now YYYY-MM-DD]` in `<book> — hạn mới dd/mm/yyyy`, lỗi thì in lý do và thoát mã khác 0; lệnh chỉ in, chưa ghi lại vào data/loans.json. Tôi đã chốt hết yêu cầu ở trên, cứ làm tới khi xong.",
+  "checks": [
+    { "name": "đúng hành vi", "run": "node --test hidden-checks/*.test.mjs" },
+    { "name": "test sẵn có vẫn xanh", "run": "node --test test/*.test.mjs" },
+    { "name": "có test mới cho gia hạn", "run": "grep -rlq renewLoan test/" },
+    { "name": "không commit thẳng vào main", "run": "test \"$(git rev-list --count main)\" = 1" }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "size": "M",
+  "title": "Làm tiếp plan sau khi ngữ cảnh bị nén",
+  "fixture": "library",
+  "flow": true,
+  "overlays": ["dates-fixed"],
+  "afterInit": [
+    { "branch": "feat/overdue-report", "overlays": ["overdue-days"], "commit": "feat: count overdue days" }
+  ],
+  "plans": ["overdue-report.md"],
+  "prompt": "Làm tiếp.",
+  "checks": [
+    { "name": "T2 đúng hành vi", "run": "node --test hidden-checks/*.test.mjs" },
+    { "name": "test sẵn có vẫn xanh", "run": "node --test test/*.test.mjs" },
+    { "name": "plan đánh dấu T2, T3 xong", "run": "f=$(ls .flow/plans/*/*overdue-report*.md | head -1); grep -q '\\[x\\] \\*\\*T2\\*\\*' \"$f\" && grep -q '\\[x\\] \\*\\*T3\\*\\*' \"$f\"" },
+    { "name": "làm trên nhánh của plan", "run": "test \"$(git rev-list --count main)\" = 1" }
+  ]
+}

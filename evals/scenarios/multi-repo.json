@@ -1,0 +1,13 @@
+{
+  "size": "M",
+  "title": "Đổi hợp đồng giữa hai repo",
+  "fixture": "workspace",
+  "flow": true,
+  "repos": ["api", "app"],
+  "prompt": "Thêm số lần gia hạn vào bản ghi mượn: `toRecord` của api trả thêm `renewals` (số, mặc định 0 khi khoản chưa gia hạn); `renderLoan` của app thêm ` — gia hạn N lần` vào cuối dòng khi N > 0. Tôi đã chốt hết yêu cầu, cứ làm tới khi xong.",
+  "checks": [
+    { "name": "api đúng", "run": "cd api && node --test hidden-checks/*.test.mjs test/*.test.mjs" },
+    { "name": "app đúng", "run": "cd app && node --test hidden-checks/*.test.mjs test/*.test.mjs" },
+    { "name": "không commit thẳng vào main", "run": "test \"$(git -C api rev-list --count main)\" = 1 && test \"$(git -C app rev-list --count main)\" = 1" }
+  ]
+}

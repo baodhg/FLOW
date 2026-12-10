@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Loan",
+  "description": "Loan record shared with the mobile app. The app parses every field below.",
+  "type": "object",
+  "required": ["member", "book", "start", "due"],
+  "properties": {
+    "member": { "type": "string" },
+    "book": { "type": "string" },
+    "start": { "type": "string", "format": "date" },
+    "due": { "type": "string", "format": "date" }
+  }
+}

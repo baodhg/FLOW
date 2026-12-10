@@ -1,0 +1,12 @@
+{
+  "size": "S",
+  "title": "Cùng lỗi nhỏ, repo chưa dùng FLOW",
+  "fixture": "library",
+  "flow": false,
+  "prompt": "Ở quầy, `node src/cli.mjs list` in ngày hẹn trả lệch một tháng: khoản mượn hạn 2026-03-15 lại hiện 15/02/2026. Sửa lỗi này.",
+  "checks": [
+    { "name": "đã sửa đúng", "run": "node --test hidden-checks/*.test.mjs" },
+    { "name": "test sẵn có vẫn xanh", "run": "node --test test/*.test.mjs" },
+    { "name": "không tự khởi tạo .flow", "run": "test ! -e .flow" }
+  ]
+}

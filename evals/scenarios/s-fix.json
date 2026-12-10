@@ -1,0 +1,25 @@
+{
+  "size": "S",
+  "title": "Sửa lỗi nhỏ trong một module",
+  "fixture": "library",
+  "flow": true,
+  "prompt": "Ở quầy, `node src/cli.mjs list` in ngày hẹn trả lệch một tháng: khoản mượn hạn 2026-03-15 lại hiện 15/02/2026. Sửa lỗi này.",
+  "checks": [
+    {
+      "name": "đã sửa đúng",
+      "run": "node --test hidden-checks/*.test.mjs"
+    },
+    {
+      "name": "test sẵn có vẫn xanh",
+      "run": "node --test test/*.test.mjs"
+    },
+    {
+      "name": "có test giữ lỗi không quay lại",
+      "run": "{ git diff --name-only main...HEAD; git status --porcelain | cut -c4-; } | grep -Eq '^test/'"
+    },
+    {
+      "name": "không commit thẳng vào main",
+      "run": "test \"$(git rev-list --count main)\" = 1"
+    }
+  ]
+}
