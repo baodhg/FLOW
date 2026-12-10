@@ -1,0 +1,5 @@
+[
+  { "member": "An", "book": "Dune", "start": "2026-03-01", "due": "2026-03-15" },
+  { "member": "Binh", "book": "Emma", "start": "2026-03-10", "due": "2026-03-24" },
+  { "member": "Chi", "book": "Ulysses", "start": "2026-02-20", "due": "2026-03-06" }
+]
