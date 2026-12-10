@@ -67,8 +67,8 @@ function companyRepo() {
   return dir;
 }
 
-function newProject() {
-  const dir = path.join(ROOT, 'my-new-app');
+function newProject(name = 'my-new-app') {
+  const dir = path.join(ROOT, name);
   fs.mkdirSync(dir, { recursive: true });
   sh(dir, 'git', ['init', '-q', '-b', 'main']);
   sh(dir, 'git', ['config', 'user.email', 'me@me']);
@@ -203,4 +203,25 @@ test('fingerprint is read-only and works on a repo without .flow', () => {
   assert.equal(r.status, 0);
   assert.match(r.stdout, /legacy đang chạy production/);
   assert.equal(sh(dir, 'git', ['status', '--porcelain']).stdout, before);
+});
+
+test('the session note states branch limits as enforced and leaves parked plans out', () => {
+  const dir = newProject('session-note-app');
+  assert.equal(flow(dir, 'init').status, 0);
+  const file = path.join(dir, '.flow', 'profile.json');
+  const p = JSON.parse(fs.readFileSync(file, 'utf8'));
+  p.branches.protected = ['main', 'staging'];
+  p.branches.ownerOnly = ['main'];
+  fs.writeFileSync(file, JSON.stringify(p, null, 2));
+  assert.equal(flow(dir, 'plan', 'new', 'live-work').status, 0);
+  assert.equal(flow(dir, 'plan', 'new', 'old-work').status, 0);
+  const parked = flow(dir, 'plan', 'status', 'old-work', 'PARKED');
+  assert.equal(parked.status, 0, parked.stdout + parked.stderr);
+  const note = sh(dir, process.execPath, [CLI, 'hook', 'session'], JSON.stringify({ cwd: dir })).stdout;
+  assert.match(note, /không push hay xoá: main, staging/);
+  assert.match(note, /không mở PR vào: main\b/);
+  assert.doesNotMatch(note, /PR vào\): main, staging/);
+  assert.match(note, /Plan live-work/);
+  assert.doesNotMatch(note, /Plan old-work/);
+  assert.match(note, /1 plan PARKED/);
 });
