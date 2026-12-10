@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
@@ -38,4 +39,15 @@ test('the package carries every file of the Blender craft skill and no Python by
   });
   for (const file of walk(skill)) assert.ok(files.includes(file), `${file} is not in the package`);
   assert.deepEqual(files.filter((file) => file.endsWith('.pyc') || file.includes('__pycache__/')), []);
+});
+
+test('both readmes index every skill of the pack exactly once and no skill that is gone', () => {
+  const root = path.resolve(import.meta.dirname, '..');
+  const skills = fs.readdirSync(path.join(root, 'skills')).filter((name) => fs.existsSync(path.join(root, 'skills', name, 'SKILL.md'))).sort();
+  for (const file of ['README.md', path.join('docs', 'README.vi.md')]) {
+    const text = fs.readFileSync(path.join(root, file), 'utf8');
+    const indexed = [...text.matchAll(/^\| `([a-z][\w-]*)` \|/gm)].map((m) => m[1]).filter((name) => name === 'flow' || name.startsWith('flow-') || skills.includes(name)).sort();
+    assert.deepEqual(indexed, skills, file);
+    assert.match(text, /explore[^\n]*plan[^\n]*execute[^\n]*post/i, `${file} opens the skill index with the four steps`);
+  }
 });
