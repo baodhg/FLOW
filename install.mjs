@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderBanner } from './lib/banner.mjs';
 import { writeExcludeBlock } from './lib/excludes.mjs';
+import { flowHookCommand, isFlowHookCommand } from './lib/hook-command.mjs';
 import { pickLanguage } from './lib/lang.mjs';
 import { escapeRegExp, git, gitPath, gitRoot } from './lib/util.mjs';
 import { CORE_SKILLS, runsFromNpxCache } from './lib/wizard.mjs';
@@ -44,6 +45,33 @@ const PROJECT_ROOT = PROJECT ? gitRoot(path.resolve(valueFlag('dir') || process.
 const BASE = PROJECT_ROOT || USER;
 const PROJECT_EXCLUDE_BEGIN = '# >>> flow-harness project install';
 const PROJECT_EXCLUDE_END = '# <<< flow-harness project install';
+function readOrEmpty(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+function userHasFlowHooks() {
+  try {
+    const json = JSON.parse(readOrEmpty(path.join(USER, '.claude', 'settings.json')) || '{}');
+    return Object.values(json.hooks || {}).flat().some((g) => (g.hooks || []).some((h) => isFlowHookCommand(h?.command)));
+  } catch {
+    return false;
+  }
+}
+
+const USER_PROVIDES = PROJECT && !UNINSTALL
+  ? {
+      claudeSkills: fs.existsSync(path.join(USER, '.claude', 'skills', 'flow', 'SKILL.md')),
+      agentSkills: fs.existsSync(path.join(USER, '.agents', 'skills', 'flow', 'SKILL.md')),
+      hooks: userHasFlowHooks(),
+      bridge: readOrEmpty(path.join(USER, '.claude', 'CLAUDE.md')).includes('## agent-flow — quy trình toàn cục'),
+    }
+  : {};
+const COVERED_NOTE = 'đã có ở cấp người dùng — không thêm bản riêng cho dự án, gỡ bản cũ nếu có';
+
 const PROJECT_EXCLUDES = ['/.claude/skills/flow', '/.claude/skills/flow-*', '/.agents/skills/flow', '/.agents/skills/flow-*', '/CLAUDE.local.md', '/.claude/settings.local.json'];
 
 function isTracked(file) {
@@ -130,18 +158,13 @@ function commands() {
   }
 }
 
-function hookCommand(sub) {
-  return `node "${path.join(HOME_DIR, 'bin', 'flow.mjs').replace(/\\/g, '/')}" hook ${sub}`;
-}
-
-function isOurHook(h) {
-  return typeof h?.command === 'string' && /flow(?:ctl)?\.mjs" hook (session|pretool)/.test(h.command);
-}
-
 function hooks() {
+  const entry = path.join(HOME_DIR, 'bin', 'flow.mjs');
   for (const t of HOOK_TARGETS) {
     if (!agentOn(t.agent)) continue;
-    if (UNINSTALL && !fs.existsSync(t.file)) continue;
+    const removing = UNINSTALL || (PROJECT && USER_PROVIDES.hooks);
+    if (removing && !UNINSTALL) log(`  · ${t.label}: hook ${COVERED_NOTE}`);
+    if (removing && !fs.existsSync(t.file)) continue;
     if (PROJECT && isTracked(t.file)) {
       log(`  ! ${t.label}: ${t.file} đang được git theo dõi — BỎ QUA, không sửa tệp của đội`);
       continue;
@@ -163,17 +186,17 @@ function hooks() {
     for (const ev of ['SessionStart', 'PreToolUse']) {
       const list = Array.isArray(json.hooks[ev]) ? json.hooks[ev] : [];
       const cleaned = list
-        .map((g) => ({ ...g, hooks: (g.hooks || []).filter((h) => !isOurHook(h)) }))
+        .map((g) => ({ ...g, hooks: (g.hooks || []).filter((h) => !isFlowHookCommand(h?.command)) }))
         .filter((g) => g.hooks.length);
-      if (!UNINSTALL) {
+      if (!removing) {
         const matcher = ev === 'SessionStart' ? t.session : t.pretool;
-        cleaned.push({ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command: hookCommand(ev === 'SessionStart' ? 'session' : 'pretool'), timeout: 10 }] });
+        cleaned.push({ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command: flowHookCommand(entry, ev === 'SessionStart' ? 'session' : 'pretool'), timeout: 10 }] });
       }
       if (cleaned.length) json.hooks[ev] = cleaned;
       else delete json.hooks[ev];
     }
     if (!Object.keys(json.hooks).length) delete json.hooks;
-    if (PROJECT && UNINSTALL && !Object.keys(json).length) {
+    if (PROJECT && removing && !Object.keys(json).length) {
       if (!DRY) fs.rmSync(t.file);
       log(`  − ${t.label}: ${t.file}`);
       continue;
@@ -187,13 +210,13 @@ function hooks() {
       if (!PROJECT && raw && raw !== '{}' && !fs.existsSync(`${t.file}.pre-agent-flow.bak`)) fs.writeFileSync(`${t.file}.pre-agent-flow.bak`, raw);
       fs.writeFileSync(t.file, next);
     }
-    log(`  ${UNINSTALL ? '−' : '+'} ${t.label}: ${t.file}`);
+    log(`  ${removing ? '−' : '+'} ${t.label}: ${t.file}`);
   }
 }
 
 const SKILL_TARGETS = [
-  { agents: ['claude'], label: 'Claude Code', dir: path.join(BASE, '.claude', 'skills') },
-  { agents: ['codex', 'gemini'], label: 'Codex + Gemini (.agents/skills)', dir: path.join(BASE, '.agents', 'skills') },
+  { agents: ['claude'], label: 'Claude Code', dir: path.join(BASE, '.claude', 'skills'), covered: !!USER_PROVIDES.claudeSkills },
+  { agents: ['codex', 'gemini'], label: 'Codex + Gemini (.agents/skills)', dir: path.join(BASE, '.agents', 'skills'), covered: !!USER_PROVIDES.agentSkills },
 ];
 
 const BRIDGE_FILES = PROJECT
@@ -272,7 +295,9 @@ function linkSkills() {
   const wanted = resolvedSkills();
   for (const t of SKILL_TARGETS) {
     if (!anyAgentOn(t.agents)) continue;
-    if (!DRY && !UNINSTALL) fs.mkdirSync(t.dir, { recursive: true });
+    const removing = UNINSTALL || t.covered;
+    if (t.covered) log(`  · ${t.label}: ${COVERED_NOTE}`);
+    if (!DRY && !removing) fs.mkdirSync(t.dir, { recursive: true });
     let unchanged = 0;
     let changed = 0;
     let removed = 0;
@@ -281,7 +306,7 @@ function linkSkills() {
       const st = lstat(dst);
       const current = !!st && isCurrentLink(dst, s.src);
       const stale = !!st && !current && isStaleLink(dst, s.name);
-      if (UNINSTALL || (wanted && !wanted.has(s.name))) {
+      if (removing || (wanted && !wanted.has(s.name))) {
         if (current || stale) {
           if (!DRY) fs.rmSync(dst, { recursive: false, force: true });
           removed++;
@@ -308,7 +333,7 @@ function linkSkills() {
       if (!DRY) fs.symlinkSync(s.src, dst, 'junction');
       changed++;
     }
-    if (UNINSTALL) log(`  − ${t.label}: gỡ ${removed} skill`);
+    if (removing) log(`  − ${t.label}: gỡ ${removed} skill`);
     else log(`  ✓ ${t.label}: nối mới ${changed} · giữ nguyên ${unchanged} · gỡ ${removed} skill`);
   }
 }
@@ -380,8 +405,10 @@ function bridges() {
       continue;
     }
     const cur = fs.existsSync(b.file) ? fs.readFileSync(b.file, 'utf8') : '';
+    const removing = UNINSTALL || NO_BRIDGE || (PROJECT && USER_PROVIDES.bridge);
+    if (PROJECT && USER_PROVIDES.bridge) log(`  · ${b.label}: khối chỉ dẫn ${COVERED_NOTE}`);
     let next;
-    if (UNINSTALL || NO_BRIDGE) {
+    if (removing) {
       next = cur.replace(re, '\n');
       if (next.trim() === cur.trim()) continue;
       next = next.replace(/\n{3,}$/, '\n\n').replace(/\s+$/, '\n');
@@ -403,7 +430,7 @@ function bridges() {
       if (!PROJECT && cur && !fs.existsSync(`${b.file}.pre-agent-flow.bak`)) fs.writeFileSync(`${b.file}.pre-agent-flow.bak`, cur);
       fs.writeFileSync(b.file, next);
     }
-    log(`  ${UNINSTALL || NO_BRIDGE ? '−' : '+'} ${b.label}: ${b.file}`);
+    log(`  ${removing ? '−' : '+'} ${b.label}: ${b.file}`);
   }
 }
 

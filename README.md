@@ -98,6 +98,8 @@ npm install -g flow-harness@latest
 flow install
 ```
 
+Skills, hooks and the instruction block live in one place. Once the user install has them, `flow install --scope project` adds none of its own and removes those an older project install left, so each hook runs once. After moving to another machine, rerun `flow install --hooks`; if the original location is gone, hooks look for the package on `PATH` first and only then in `~/.local/share`.
+
 To uninstall, run `flow uninstall` first. In the opposite order, the skills and the instruction block stay behind in your agent configuration.
 
 ```bash

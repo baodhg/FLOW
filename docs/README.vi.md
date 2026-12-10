@@ -94,6 +94,8 @@ npm install -g flow-harness@latest
 flow install
 ```
 
+Skill, hook và khối chỉ dẫn chỉ ở một nơi. Khi bản cài cấp người dùng đã có, `flow install --scope project` không thêm bản riêng cho dự án và gỡ bản mà lần cài dự án cũ để lại, nên mỗi hook chỉ chạy một lần. Chuyển sang máy khác thì chạy lại `flow install --hooks`; nếu đường dẫn gốc không còn, hook tìm gói trên `PATH` trước rồi mới tới `~/.local/share`.
+
 Khi gỡ, chạy `flow uninstall` trước. Làm ngược thứ tự thì skill và khối chỉ dẫn còn nằm lại trong cấu hình agent.
 
 ```bash
