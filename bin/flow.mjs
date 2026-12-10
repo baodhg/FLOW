@@ -24,6 +24,7 @@ import {
   cmdBrief,
   cmdGates,
   cmdHook,
+  cmdSize,
   cmdInit,
   cmdMemory,
   cmdPlan,
@@ -115,6 +116,8 @@ async function main() {
       return cmdContext(cwd, sub, opts);
     case 'gates':
       return cmdGates(cwd, opts);
+    case 'size':
+      return cmdSize(cwd, opts);
     case 'brief':
       return cmdBrief(cwd, opts);
     case 'sync':
