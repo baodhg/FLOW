@@ -1,6 +1,6 @@
 {
   "name": "flow-harness",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "FLOW Harness: a workflow skill pack and CLI that take coding agents from explore through plan and execute to post, with each repo's context kept local.",
   "license": "MIT",
   "author": "baodhg",
@@ -45,6 +45,6 @@
     "node": ">=20"
   },
   "devDependencies": {
-    "fast-check": "4.11.0"
+    "fast-check": "4.10.2"
   }
 }

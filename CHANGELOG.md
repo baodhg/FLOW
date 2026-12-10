@@ -2,6 +2,14 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [1.0.3](https://github.com/baodhg/FLOW/compare/v1.0.2...v1.0.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* keep the duplicate check from crashing on constructor and other built-in names ([#32](https://github.com/baodhg/FLOW/issues/32)) ([89903e7](https://github.com/baodhg/FLOW/commit/89903e790ecf176226bfa2e2e6f4d75b460747bf))
+* **onboard:** keep the PROJECT.md instruction-files line in step with refresh ([#50](https://github.com/baodhg/FLOW/issues/50)) ([ec63eea](https://github.com/baodhg/FLOW/commit/ec63eeaccf7223292efa8524379300f1df057240))
+
 ## [1.0.2](https://github.com/baodhg/FLOW/compare/v1.0.1...v1.0.2) (2026-12-10)
 
 
