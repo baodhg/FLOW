@@ -7,15 +7,12 @@ description: Dùng khi vừa sửa mã và sắp nói xong, sắp mở PR, kể 
 
 Đi đủ các bước theo thứ tự. Việc cần người dùng cho phép thì hỏi trên chat. `flow plan status <slug> VERIFYING` ở đầu nếu có plan.
 
-## 1. Verify
+## 1–2. Phần máy kiểm
 
-`flow verify --full`, lệnh tổng chạy với giới hạn song song. Bước bị bỏ qua không phải là xanh; ghi rõ bước nào và vì sao. Đỏ thì phân biệt đỏ sẵn so với mốc và đỏ do mình.
+`flow post --check` (thêm `--base <nhánh gốc>` khi so cả nhánh). Một bảng gồm verify (đủ khi cỡ L), `flow check` (bí mật, chú thích, lộ harness, tên, DRY), `CONTEXT.md` của module đã chạm, và task còn mở trong plan. Mục trượt thì sửa mã cho qua, không nới công cụ, rồi chạy lại. Mã thoát khác 0 nghĩa là chưa được nói xong.
 
-Bộ test nặng mà CI phủ thì đẩy nhánh và đọc kết quả CI, không chạy lại trên máy. Bộ CI không phủ chạy ở đây đúng một lần, sau commit cuối. Chưa có kết quả CI thì chưa ghi là xanh.
-
-## 2. Vệ sinh
-
-`flow check --base <nhánh gốc>` gồm bí mật, chú thích, lộ harness, tên, DRY. Sửa mã cho qua, không nới công cụ.
+- Bước verify bị bỏ qua không phải là xanh; ghi rõ bước nào và vì sao. Đỏ thì phân biệt đỏ sẵn so với mốc và đỏ do mình.
+- Bộ test nặng mà CI phủ thì đẩy nhánh và đọc kết quả CI, không chạy lại trên máy. Chưa có kết quả CI thì chưa ghi là xanh.
 
 ## 3. Nghiệm thu thật
 
@@ -26,7 +23,7 @@ Lấy danh sách: `flow gates --changed --print post`.
 | UI | Tự nhìn kết quả thật và viết runbook nghiệm thu; cần trình duyệt trên môi trường thật thì xin phép |
 | Bất đồng bộ | Đo ở đầu nhận, không coi gửi thành công là xong |
 | Dữ liệu, hạ tầng, phát hành | Runbook, dùng skill `flow-runbook` |
-| Logic thuần | Test ở bước 1 là đủ, ghi rõ test nào |
+| Logic thuần | Test trong verify ở bước 1–2 là đủ, ghi rõ test nào |
 
 Tiêu chí cần một sự kiện thật mà sự kiện đó chưa xảy ra thì không dựng sự kiện giả và không sửa tiêu chí. Hỏi người sở hữu việc: chờ sự kiện thật, kèm nói nó sẽ đến từ đâu, hay chấp nhận bằng chứng thay thế và ghi rõ đó là thay thế. Ví dụ: tiêu chí cần nhật ký của một lần trả sách trễ thật thì không tự mượn rồi trả trễ để lấy nhật ký.
 

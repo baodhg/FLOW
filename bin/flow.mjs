@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
+import { cmdPost } from '../lib/post.mjs';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -64,7 +65,7 @@ function parseArgs(argv) {
   return opts;
 }
 
-const BOOL = new Set(['history', 'local', 'debt', 'no-gitleaks', 'no-pii', 'after', 'refresh', 'changed', 'staged', 'all', 'dry', 'full', 'force', 'json', 'strict', 'mark', 'retired', 'track-harness', 'no-global']);
+const BOOL = new Set(['history', 'local', 'debt', 'no-gitleaks', 'no-pii', 'after', 'refresh', 'changed', 'staged', 'all', 'dry', 'full', 'force', 'json', 'strict', 'mark', 'check', 'retired', 'track-harness', 'no-global']);
 
 function normalize(opts) {
   for (const k of Object.keys(opts)) {
@@ -116,6 +117,8 @@ async function main() {
       return cmdContext(cwd, sub, opts);
     case 'gates':
       return cmdGates(cwd, opts);
+    case 'post':
+      return cmdPost(cwd, opts);
     case 'size':
       return cmdSize(cwd, opts);
     case 'brief':
