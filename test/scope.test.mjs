@@ -38,6 +38,11 @@ function install(box, ...args) {
   return spawnSync(process.execPath, [INSTALL, ...args], { cwd: box.repo, encoding: 'utf8', env: box.env });
 }
 
+function withPath(env, dir) {
+  const key = Object.keys(env).find((name) => name.toUpperCase() === 'PATH') || 'PATH';
+  return { ...env, [key]: [dir, env[key]].filter(Boolean).join(path.delimiter) };
+}
+
 function assertTeamFilesUntouched(repo) {
   for (const [name, text] of Object.entries(TEAM_FILES)) assert.equal(fs.readFileSync(path.join(repo, name), 'utf8'), text, name);
 }
@@ -113,7 +118,7 @@ test('reinstalled project hooks survive moving the FLOW package to a new home', 
   fs.mkdirSync(binDir, { recursive: true });
   fs.mkdirSync(npmModules, { recursive: true });
   fs.renameSync(destination, path.join(npmModules, 'flow-harness'));
-  const npmEnv = { ...env, PATH: [binDir, env.PATH].join(path.delimiter) };
+  const npmEnv = withPath(env, binDir);
   const blockedFromNpm = read(npmEnv, '.env');
   assert.equal(blockedFromNpm.status, 2, blockedFromNpm.stderr);
 });
@@ -150,7 +155,7 @@ test('the hook prefers the package on PATH over an old copy in the local share f
   fs.mkdirSync(old, { recursive: true });
   fs.writeFileSync(path.join(old, 'flow.mjs'), 'process.exit(7);\n');
   const settings = path.join(box.home, '.claude', 'settings.json');
-  const env = { ...box.env, PATH: [binDir, box.env.PATH].join(path.delimiter) };
+  const env = withPath(box.env, binDir);
   const setup = spawnSync(process.execPath, [path.join(modules, 'install.mjs'), '--hooks'], { cwd: box.repo, encoding: 'utf8', env });
   assert.equal(setup.status, 0, setup.stdout + setup.stderr);
   const command = JSON.parse(fs.readFileSync(settings, 'utf8')).hooks.SessionStart[0].hooks[0].command;
