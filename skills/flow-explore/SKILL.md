@@ -33,6 +33,8 @@ score = số thành phần chịu ảnh hưởng × mức rủi ro
 
 Mức rủi ro: thấp 1, vừa 2, cao 3, critical 4. Nhân đôi nếu chạm hợp đồng có bên tiêu thụ khác repo, vì bên đó không chạy chung test với bạn.
 
+`flow size --path <các tệp sẽ sửa>` tính điểm này từ tên tệp, module, luật critical và số repo. Thành phần chịu ảnh hưởng mà lệnh không thấy, như bên đọc bảng hay bên nghe sự kiện tìm được ở bước truy vết, thì cộng thêm và ghi lý do.
+
 ## Khối output
 
 ```

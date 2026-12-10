@@ -18,7 +18,7 @@ description: Dùng trước khi đọc hay sửa mã trong repo có `.flow/` (�
 | M | Nhiều tệp hoặc nhiều module, cần chia bước | Skill `flow-explore` → `flow-plan` → `flow-execute` → `flow-post` |
 | L | Nhiều repo, tiền, auth, schema, sự kiện, luật critical | Như M, thêm người dùng duyệt plan trên chat |
 
-Cỡ trong `flow brief` là gợi ý; dấu hiệu trong bảng thắng. Post không bao giờ bỏ, kể cả với S.
+`flow size --path …` (hoặc dòng cỡ trong `flow brief`) tính cỡ và điểm ảnh hưởng kèm lý do. Lệnh chỉ thấy tên tệp: việc đổi tiền hay quyền trong tệp tên chung thì nâng cỡ theo bảng. Post không bao giờ bỏ, kể cả với S.
 
 Plan phải có người dùng duyệt khi có một trong ba: cỡ L; impact score ở `flow-explore` vượt `impact.humanReviewAt`; chạm vùng rủi ro cao hoặc critical. Plan còn lại tự chuyển `APPROVED` khi pre-flight có bằng chứng.
 
