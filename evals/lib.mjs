@@ -34,7 +34,7 @@ export function summarizeRun(events) {
     model,
     inputTokens: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0),
     outputTokens: u.output_tokens || 0,
-    costUsd: result?.total_cost_usd || 0,
+    costUsd: Math.round((result?.total_cost_usd || 0) * 1e6) / 1e6,
     turns: result?.num_turns || 0,
     durationMs: result?.duration_ms || 0,
     toolCalls,
