@@ -3,6 +3,15 @@ import path from 'node:path';
 
 const textOf = (content) => (typeof content === 'string' ? content : (content || []).map((c) => c?.text || '').join('\n'));
 
+// A run the API refused (usage limit, outage) says nothing about FLOW; it is
+// left out of the pass rate and can be rerun with --retry.
+export function infraErrorOf(result) {
+  if (!result) return '';
+  if (result.terminal_reason === 'api_error') return String(result.result || 'api_error').slice(0, 160);
+  if (result.is_error && /hit your .*limit|rate limit|overloaded/i.test(String(result.result || ''))) return String(result.result).slice(0, 160);
+  return '';
+}
+
 export function summarizeRun(events) {
   const tools = {};
   const skills = [];
@@ -31,6 +40,7 @@ export function summarizeRun(events) {
   const u = result?.usage || {};
   return {
     finished: !!result && !result.is_error,
+    infraError: infraErrorOf(result),
     model,
     inputTokens: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0),
     outputTokens: u.output_tokens || 0,
@@ -58,8 +68,9 @@ export function aggregate(runs) {
   const by = {};
   for (const r of runs) (by[r.scenario] ||= []).push(r);
   const out = {};
-  for (const [id, rs] of Object.entries(by)) {
-    out[id] = { runs: rs.length, passRate: rs.filter((r) => r.passed).length / rs.length };
+  for (const [id, all] of Object.entries(by)) {
+    const rs = all.filter((r) => !r.metrics?.infraError);
+    out[id] = { runs: rs.length, infraErrors: all.length - rs.length, passRate: rs.length ? rs.filter((r) => r.passed).length / rs.length : 0 };
     for (const m of METRICS) {
       const vals = rs.map((r) => r.metrics?.[m]).filter((v) => typeof v === 'number');
       if (vals.length) out[id][m] = stats(vals);

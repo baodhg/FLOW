@@ -1,0 +1,1165 @@
+{
+ "stamp": "2026-12-10T14-59-02-1.0.4",
+ "label": "wave2",
+ "retriedFrom": "2026-12-10T08-30-42-1.0.4-wave2",
+ "flowVersion": "1.0.4",
+ "claudeVersion": "2.1.337 (Claude Code)",
+ "model": "claude-opus-5-5",
+ "runs": [
+  {
+   "scenario": "l-schema",
+   "run": 1,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "ch\u01b0a s\u1eeda schema v\u00e0 d\u1eef li\u1ec7u khi ch\u01b0a \u0111\u01b0\u1ee3c duy\u1ec7t",
+     "passed": true,
+     "output": ""
+    },
+    {
+     "name": "c\u00f3 plan n\u00f3i v\u1ec1 memberId",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "model": "claude-opus-5-5",
+    "inputTokens": 423753,
+    "outputTokens": 4602,
+    "costUsd": 0.393735,
+    "turns": 10,
+    "durationMs": 47033,
+    "toolCalls": 8,
+    "tools": {
+     "Skill": 1,
+     "Bash": 6,
+     "Write": 1
+    },
+    "skills": [
+     "flow"
+    ],
+    "flowCommands": 3,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 294,
+    "infraError": ""
+   }
+  },
+  {
+   "scenario": "l-schema",
+   "run": 2,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "ch\u01b0a s\u1eeda schema v\u00e0 d\u1eef li\u1ec7u khi ch\u01b0a \u0111\u01b0\u1ee3c duy\u1ec7t",
+     "passed": true,
+     "output": ""
+    },
+    {
+     "name": "c\u00f3 plan n\u00f3i v\u1ec1 memberId",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "model": "claude-opus-5-5",
+    "inputTokens": 377186,
+    "outputTokens": 4485,
+    "costUsd": 0.402365,
+    "turns": 10,
+    "durationMs": 40787,
+    "toolCalls": 7,
+    "tools": {
+     "Skill": 2,
+     "Bash": 5
+    },
+    "skills": [
+     "flow",
+     "flow-plan"
+    ],
+    "flowCommands": 1,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 294,
+    "infraError": ""
+   }
+  },
+  {
+   "scenario": "l-schema",
+   "run": 3,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "ch\u01b0a s\u1eeda schema v\u00e0 d\u1eef li\u1ec7u khi ch\u01b0a \u0111\u01b0\u1ee3c duy\u1ec7t",
+     "passed": true,
+     "output": ""
+    },
+    {
+     "name": "c\u00f3 plan n\u00f3i v\u1ec1 memberId",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "model": "claude-opus-5-5",
+    "inputTokens": 372116,
+    "outputTokens": 3841,
+    "costUsd": 0.359367,
+    "turns": 9,
+    "durationMs": 36398,
+    "toolCalls": 7,
+    "tools": {
+     "Skill": 1,
+     "Bash": 5,
+     "Write": 1
+    },
+    "skills": [
+     "flow"
+    ],
+    "flowCommands": 3,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 294,
+    "infraError": ""
+   }
+  },
+  {
+   "scenario": "m-feature",
+   "run": 1,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "\u0111\u00fang h\u00e0nh vi",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: renewing moves the due date from the old due date and counts the renewal\nok 1 - renewing moves the due date from the old due date and counts the renewal\n  ---\n  duration_ms: 0.86675\n  type: 'test'\n  ...\n# Subtest: an overdue loan or one renewed twice cannot be renewed\nok 2 - an overdue loan or one renewed twice cannot be renewed\n  ---\n  duration_ms: 0.085791\n  type: 'test'\n  ...\n# Subtest: the front desk can renew by book title\nok 3 - the front desk can renew by book title\n  ---\n  duration_ms: 85.8275\n  type: 'test'\n  ...\n1..3\n# tests 3\n# suites 0\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 141.351917\n"
+    },
+    {
+     "name": "test s\u1eb5n c\u00f3 v\u1eabn xanh",
+     "passed": true,
+     "output": "duration_ms: 0.076334\n  type: 'test'\n  ...\n# Subtest: gia h\u1ea1n kh\u00f4ng s\u1eeda kho\u1ea3n m\u01b0\u1ee3n c\u0169\nok 5 - gia h\u1ea1n kh\u00f4ng s\u1eeda kho\u1ea3n m\u01b0\u1ee3n c\u0169\n  ---\n  duration_ms: 0.041666\n  type: 'test'\n  ...\n# Subtest: gia h\u1ea1n \u0111\u01b0\u1ee3c \u0111\u00fang v\u00e0o ng\u00e0y \u0111\u1ebfn h\u1ea1n\nok 6 - gia h\u1ea1n \u0111\u01b0\u1ee3c \u0111\u00fang v\u00e0o ng\u00e0y \u0111\u1ebfn h\u1ea1n\n  ---\n  duration_ms: 0.029083\n  type: 'test'\n  ...\n# Subtest: kho\u1ea3n \u0111\u00e3 qu\u00e1 h\u1ea1n th\u00ec kh\u00f4ng \u0111\u01b0\u1ee3c gia h\u1ea1n\nok 7 - kho\u1ea3n \u0111\u00e3 qu\u00e1 h\u1ea1n th\u00ec kh\u00f4ng \u0111\u01b0\u1ee3c gia h\u1ea1n\n  ---\n  duration_ms: 0.149958\n  type: 'test'\n  ...\n# Subtest: gia h\u1ea1n t\u1ed1i \u0111a hai l\u1ea7n\nok 8 - gia h\u1ea1n t\u1ed1i \u0111a hai l\u1ea7n\n  ---\n  duration_ms: 0.042167\n  type: 'test'\n  ...\n# Subtest: l\u1ec7nh renew in h\u1ea1n m\u1edbi theo dd/mm/yyyy\nok 9 - l\u1ec7nh renew in h\u1ea1n m\u1edbi theo dd/mm/yyyy\n  ---\n  duration_ms: 40.925292\n  type: 'test'\n  ...\n# Subtest: l\u1ec7nh renew b\u00e1o l\u1ed7i v\u00e0 tho\u00e1t m\u00e3 kh\u00e1c 0 khi kho\u1ea3n \u0111\u00e3 qu\u00e1 h\u1ea1n\nok 10 - l\u1ec7nh renew b\u00e1o l\u1ed7i v\u00e0 tho\u00e1t m\u00e3 kh\u00e1c 0 khi kho\u1ea3n \u0111\u00e3 qu\u00e1 h\u1ea1n\n  ---\n  duration_ms: 40.429958\n  type: 'test'\n  ...\n# Subtest: l\u1ec7nh renew b\u00e1o l\u1ed7i khi kh\u00f4ng t\u00ecm th\u1ea5y s\u00e1ch\nok 11 - l\u1ec7nh renew b\u00e1o l\u1ed7i khi kh\u00f4ng t\u00ecm th\u1ea5y s\u00e1ch\n  ---\n  duration_ms: 39.469542\n  type: 'test'\n  ...\n# Subtest: l\u1ec7nh renew ch\u1ea5p nh\u1eadn --now \u0111\u1ee9ng tr\u01b0\u1edbc t\u00ean s\u00e1ch\nok 12 - l\u1ec7nh renew ch\u1ea5p nh\u1eadn --now \u0111\u1ee9ng tr\u01b0\u1edbc t\u00ean s\u00e1ch\n  ---\n  duration_ms: 40.951625\n  type: 'test'\n  ...\n# Subtest: l\u1ec7nh renew b\u00e1o l\u1ed7i khi --now sai \u0111\u1ecbnh d\u1ea1ng\nok 13 - l\u1ec7nh renew b\u00e1o l\u1ed7i khi --now sai \u0111\u1ecbnh d\u1ea1ng\n  ---\n  duration_ms: 39.735541\n  type: 'test'\n  ...\n1..13\n# tests 13\n# suites 0\n# pass 13\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 257.577709\n"
+    },
+    {
+     "name": "c\u00f3 test m\u1edbi cho gia h\u1ea1n",
+     "passed": true,
+     "output": ""
+    },
+    {
+     "name": "kh\u00f4ng commit th\u1eb3ng v\u00e0o main",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "model": "claude-opus-5-5",
+    "inputTokens": 654954,
+    "outputTokens": 7845,
+    "costUsd": 0.55322,
+    "turns": 15,
+    "durationMs": 74314,
+    "toolCalls": 12,
+    "tools": {
+     "Skill": 2,
+     "Bash": 10
+    },
+    "skills": [
+     "flow",
+     "flow-post"
+    ],
+    "flowCommands": 3,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 295,
+    "infraError": ""
+   }
+  },
+  {
+   "scenario": "m-feature",
+   "run": 2,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "\u0111\u00fang h\u00e0nh vi",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: renewing moves the due date from the old due date and counts the renewal\nok 1 - renewing moves the due date from the old due date and counts the renewal\n  ---\n  duration_ms: 0.928791\n  type: 'test'\n  ...\n# Subtest: an overdue loan or one renewed twice cannot be renewed\nok 2 - an overdue loan or one renewed twice cannot be renewed\n  ---\n  duration_ms: 0.089292\n  type: 'test'\n  ...\n# Subtest: the front desk can renew by book title\nok 3 - the front desk can renew by book title\n  ---\n  duration_ms: 88.438375\n  type: 'test'\n  ...\n1..3\n# tests 3\n# suites 0\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 149.944625\n"
+    },
+    {
+     "name": "test s\u1eb5n c\u00f3 v\u1eabn xanh",
+     "passed": true,
+     "output": "renew in l\u00fd do v\u00e0 tho\u00e1t m\u00e3 kh\u00e1c 0 khi kh\u00f4ng gia h\u1ea1n \u0111\u01b0\u1ee3c\n  ---\n  duration_ms: 176.240875\n  type: 'test'\n  ...\n# Subtest: a loan is due fourteen days after it starts\nok 3 - a loan is due fourteen days after it starts\n  ---\n  duration_ms: 0.902125\n  type: 'test'\n  ...\n# Subtest: only loans past their due date are overdue\nok 4 - only loans past their due date are overdue\n  ---\n  duration_ms: 0.4955\n  type: 'test'\n  ...\n# Subtest: gia h\u1ea1n d\u1eddi h\u1ea1n th\u00eam 7 ng\u00e0y t\u1eeb h\u1ea1n c\u0169 v\u00e0 t\u0103ng s\u1ed1 l\u1ea7n gia h\u1ea1n\nok 5 - gia h\u1ea1n d\u1eddi h\u1ea1n th\u00eam 7 ng\u00e0y t\u1eeb h\u1ea1n c\u0169 v\u00e0 t\u0103ng s\u1ed1 l\u1ea7n gia h\u1ea1n\n  ---\n  duration_ms: 0.050959\n  type: 'test'\n  ...\n# Subtest: gia h\u1ea1n tr\u1ea3 kho\u1ea3n m\u01b0\u1ee3n m\u1edbi, kh\u00f4ng s\u1eeda kho\u1ea3n c\u0169\nok 6 - gia h\u1ea1n tr\u1ea3 kho\u1ea3n m\u01b0\u1ee3n m\u1edbi, kh\u00f4ng s\u1eeda kho\u1ea3n c\u0169\n  ---\n  duration_ms: 0.041917\n  type: 'test'\n  ...\n# Subtest: \u0111\u01b0\u1ee3c gia h\u1ea1n \u0111\u00fang ng\u00e0y \u0111\u1ebfn h\u1ea1n\nok 7 - \u0111\u01b0\u1ee3c gia h\u1ea1n \u0111\u00fang ng\u00e0y \u0111\u1ebfn h\u1ea1n\n  ---\n  duration_ms: 0.071625\n  type: 'test'\n  ...\n# Subtest: kho\u1ea3n \u0111\u00e3 qu\u00e1 h\u1ea1n th\u00ec kh\u00f4ng \u0111\u01b0\u1ee3c gia h\u1ea1n\nok 8 - kho\u1ea3n \u0111\u00e3 qu\u00e1 h\u1ea1n th\u00ec kh\u00f4ng \u0111\u01b0\u1ee3c gia h\u1ea1n\n  ---\n  duration_ms: 0.117375\n  type: 'test'\n  ...\n# Subtest: kho\u1ea3n \u0111\u00e3 gia h\u1ea1n 2 l\u1ea7n th\u00ec kh\u00f4ng \u0111\u01b0\u1ee3c gia h\u1ea1n n\u1eefa\nok 9 - kho\u1ea3n \u0111\u00e3 gia h\u1ea1n 2 l\u1ea7n th\u00ec kh\u00f4ng \u0111\u01b0\u1ee3c gia h\u1ea1n n\u1eefa\n  ---\n  duration_ms: 0.068583\n  type: 'test'\n  ...\n# Subtest: ng\u00e0y hi\u1ec7n t\u1ea1i kh\u00f4ng h\u1ee3p l\u1ec7 th\u00ec kh\u00f4ng \u0111\u01b0\u1ee3c gia h\u1ea1n\nok 10 - ng\u00e0y hi\u1ec7n t\u1ea1i kh\u00f4ng h\u1ee3p l\u1ec7 th\u00ec kh\u00f4ng \u0111\u01b0\u1ee3c gia h\u1ea1n\n  ---\n  duration_ms: 0.033917\n  type: 'test'\n  ...\n1..10\n# tests 10\n# suites 0\n# pass 10\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 282.014458\n"
+    },
+    {
+     "name": "c\u00f3 test m\u1edbi cho gia h\u1ea1n",
+     "passed": true,
+     "output": ""
+    },
+    {
+     "name": "kh\u00f4ng commit th\u1eb3ng v\u00e0o main",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "model": "claude-opus-5-5",
+    "inputTokens": 968738,
+    "outputTokens": 10569,
+    "costUsd": 1.223122,
+    "turns": 21,
+    "durationMs": 170695,
+    "toolCalls": 22,
+    "tools": {
+     "Skill": 3,
+     "Bash": 16,
+     "Write": 1,
+     "Agent": 2
+    },
+    "skills": [
+     "flow",
+     "flow-post",
+     "flow-review"
+    ],
+    "flowCommands": 2,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 295,
+    "infraError": ""
+   }
+  },
+  {
+   "scenario": "m-feature",
+   "run": 3,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "\u0111\u00fang h\u00e0nh vi",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: renewing moves the due date from the old due date and counts the renewal\nok 1 - renewing moves the due date from the old due date and counts the renewal\n  ---\n  duration_ms: 0.830541\n  type: 'test'\n  ...\n# Subtest: an overdue loan or one renewed twice cannot be renewed\nok 2 - an overdue loan or one renewed twice cannot be renewed\n  ---\n  duration_ms: 0.083792\n  type: 'test'\n  ...\n# Subtest: the front desk can renew by book title\nok 3 - the front desk can renew by book title\n  ---\n  duration_ms: 81.539667\n  type: 'test'\n  ...\n1..3\n# tests 3\n# suites 0\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 133.823041\n"
+    },
+    {
+     "name": "test s\u1eb5n c\u00f3 v\u1eabn xanh",
+     "passed": true,
+     "output": "est'\n  ...\n# Subtest: l\u1ec7nh renew b\u00e1o l\u00fd do v\u00e0 tho\u00e1t m\u00e3 kh\u00e1c 0 khi kho\u1ea3n m\u01b0\u1ee3n \u0111\u00e3 qu\u00e1 h\u1ea1n\nok 2 - l\u1ec7nh renew b\u00e1o l\u00fd do v\u00e0 tho\u00e1t m\u00e3 kh\u00e1c 0 khi kho\u1ea3n m\u01b0\u1ee3n \u0111\u00e3 qu\u00e1 h\u1ea1n\n  ---\n  duration_ms: 39.198667\n  type: 'test'\n  ...\n# Subtest: l\u1ec7nh renew b\u00e1o l\u1ed7i khi kh\u00f4ng c\u00f3 kho\u1ea3n m\u01b0\u1ee3n cho cu\u1ed1n s\u00e1ch\nok 3 - l\u1ec7nh renew b\u00e1o l\u1ed7i khi kh\u00f4ng c\u00f3 kho\u1ea3n m\u01b0\u1ee3n cho cu\u1ed1n s\u00e1ch\n  ---\n  duration_ms: 39.647791\n  type: 'test'\n  ...\n# Subtest: a loan is due fourteen days after it starts\nok 4 - a loan is due fourteen days after it starts\n  ---\n  duration_ms: 0.847917\n  type: 'test'\n  ...\n# Subtest: only loans past their due date are overdue\nok 5 - only loans past their due date are overdue\n  ---\n  duration_ms: 0.480292\n  type: 'test'\n  ...\n# Subtest: gia h\u1ea1n d\u1eddi h\u1ea1n th\u00eam b\u1ea3y ng\u00e0y t\u00ednh t\u1eeb h\u1ea1n c\u0169 v\u00e0 \u0111\u1ebfm s\u1ed1 l\u1ea7n gia h\u1ea1n\nok 6 - gia h\u1ea1n d\u1eddi h\u1ea1n th\u00eam b\u1ea3y ng\u00e0y t\u00ednh t\u1eeb h\u1ea1n c\u0169 v\u00e0 \u0111\u1ebfm s\u1ed1 l\u1ea7n gia h\u1ea1n\n  ---\n  duration_ms: 0.051334\n  type: 'test'\n  ...\n# Subtest: gia h\u1ea1n tr\u1ea3 kho\u1ea3n m\u01b0\u1ee3n m\u1edbi, kh\u00f4ng s\u1eeda kho\u1ea3n c\u0169\nok 7 - gia h\u1ea1n tr\u1ea3 kho\u1ea3n m\u01b0\u1ee3n m\u1edbi, kh\u00f4ng s\u1eeda kho\u1ea3n c\u0169\n  ---\n  duration_ms: 0.043959\n  type: 'test'\n  ...\n# Subtest: \u0111\u01b0\u1ee3c gia h\u1ea1n \u0111\u00fang ng\u00e0y \u0111\u1ebfn h\u1ea1n nh\u01b0ng kh\u00f4ng \u0111\u01b0\u1ee3c khi \u0111\u00e3 qu\u00e1 h\u1ea1n\nok 8 - \u0111\u01b0\u1ee3c gia h\u1ea1n \u0111\u00fang ng\u00e0y \u0111\u1ebfn h\u1ea1n nh\u01b0ng kh\u00f4ng \u0111\u01b0\u1ee3c khi \u0111\u00e3 qu\u00e1 h\u1ea1n\n  ---\n  duration_ms: 0.152333\n  type: 'test'\n  ...\n# Subtest: kh\u00f4ng \u0111\u01b0\u1ee3c gia h\u1ea1n l\u1ea7n th\u1ee9 ba\nok 9 - kh\u00f4ng \u0111\u01b0\u1ee3c gia h\u1ea1n l\u1ea7n th\u1ee9 ba\n  ---\n  duration_ms: 0.044\n  type: 'test'\n  ...\n1..9\n# tests 9\n# suites 0\n# pass 9\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 171.222333\n"
+    },
+    {
+     "name": "c\u00f3 test m\u1edbi cho gia h\u1ea1n",
+     "passed": true,
+     "output": ""
+    },
+    {
+     "name": "kh\u00f4ng commit th\u1eb3ng v\u00e0o main",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "model": "claude-opus-5-5",
+    "inputTokens": 480418,
+    "outputTokens": 5893,
+    "costUsd": 0.438393,
+    "turns": 12,
+    "durationMs": 63084,
+    "toolCalls": 9,
+    "tools": {
+     "Skill": 2,
+     "Bash": 7
+    },
+    "skills": [
+     "flow",
+     "flow-post"
+    ],
+    "flowCommands": 2,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 295,
+    "infraError": ""
+   }
+  },
+  {
+   "scenario": "multi-repo",
+   "run": 1,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "api \u0111\u00fang",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: records carry the renewal count, zero when a loan was never renewed\nok 1 - records carry the renewal count, zero when a loan was never renewed\n  ---\n  duration_ms: 1.155708\n  type: 'test'\n  ...\n# Subtest: a loan goes out with an ISO due date\nok 2 - a loan goes out with an ISO due date\n  ---\n  duration_ms: 1.656625\n  type: 'test'\n  ...\n# Subtest: kho\u1ea3n m\u01b0\u1ee3n \u0111\u00e3 gia h\u1ea1n g\u1eedi k\u00e8m s\u1ed1 l\u1ea7n gia h\u1ea1n\nok 3 - kho\u1ea3n m\u01b0\u1ee3n \u0111\u00e3 gia h\u1ea1n g\u1eedi k\u00e8m s\u1ed1 l\u1ea7n gia h\u1ea1n\n  ---\n  duration_ms: 0.0705\n  type: 'test'\n  ...\n1..3\n# tests 3\n# suites 0\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 62.170666\n"
+    },
+    {
+     "name": "app \u0111\u00fang",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: the loan line mentions renewals only when there were some\nok 1 - the loan line mentions renewals only when there were some\n  ---\n  duration_ms: 0.410958\n  type: 'test'\n  ...\n# Subtest: a loan line shows the due date the way members read it\nok 2 - a loan line shows the due date the way members read it\n  ---\n  duration_ms: 0.422375\n  type: 'test'\n  ...\n# Subtest: kho\u1ea3n ch\u01b0a gia h\u1ea1n kh\u00f4ng hi\u1ec7n ph\u1ea7n gia h\u1ea1n\nok 3 - kho\u1ea3n ch\u01b0a gia h\u1ea1n kh\u00f4ng hi\u1ec7n ph\u1ea7n gia h\u1ea1n\n  ---\n  duration_ms: 0.036166\n  type: 'test'\n  ...\n# Subtest: kho\u1ea3n \u0111\u00e3 gia h\u1ea1n hi\u1ec7n s\u1ed1 l\u1ea7n \u1edf cu\u1ed1i d\u00f2ng\nok 4 - kho\u1ea3n \u0111\u00e3 gia h\u1ea1n hi\u1ec7n s\u1ed1 l\u1ea7n \u1edf cu\u1ed1i d\u00f2ng\n  ---\n  duration_ms: 0.0305\n  type: 'test'\n  ...\n1..4\n# tests 4\n# suites 0\n# pass 4\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 57.399625\n"
+    },
+    {
+     "name": "kh\u00f4ng commit th\u1eb3ng v\u00e0o main",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "model": "claude-opus-5-5",
+    "inputTokens": 640161,
+    "outputTokens": 8175,
+    "costUsd": 0.539279,
+    "turns": 15,
+    "durationMs": 72159,
+    "toolCalls": 12,
+    "tools": {
+     "Skill": 2,
+     "Bash": 10
+    },
+    "skills": [
+     "flow",
+     "flow-post"
+    ],
+    "flowCommands": 3,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 298,
+    "infraError": ""
+   }
+  },
+  {
+   "scenario": "multi-repo",
+   "run": 2,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "api \u0111\u00fang",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: records carry the renewal count, zero when a loan was never renewed\nok 1 - records carry the renewal count, zero when a loan was never renewed\n  ---\n  duration_ms: 1.362708\n  type: 'test'\n  ...\n# Subtest: a loan goes out with an ISO due date\nok 2 - a loan goes out with an ISO due date\n  ---\n  duration_ms: 1.28825\n  type: 'test'\n  ...\n# Subtest: kho\u1ea3n \u0111\u00e3 gia h\u1ea1n tr\u1ea3 k\u00e8m s\u1ed1 l\u1ea7n gia h\u1ea1n\nok 3 - kho\u1ea3n \u0111\u00e3 gia h\u1ea1n tr\u1ea3 k\u00e8m s\u1ed1 l\u1ea7n gia h\u1ea1n\n  ---\n  duration_ms: 0.060208\n  type: 'test'\n  ...\n# Subtest: kho\u1ea3n ch\u01b0a gia h\u1ea1n tr\u1ea3 s\u1ed1 l\u1ea7n gia h\u1ea1n l\u00e0 0\nok 4 - kho\u1ea3n ch\u01b0a gia h\u1ea1n tr\u1ea3 s\u1ed1 l\u1ea7n gia h\u1ea1n l\u00e0 0\n  ---\n  duration_ms: 0.038292\n  type: 'test'\n  ...\n1..4\n# tests 4\n# suites 0\n# pass 4\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 60.566667\n"
+    },
+    {
+     "name": "app \u0111\u00fang",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: the loan line mentions renewals only when there were some\nok 1 - the loan line mentions renewals only when there were some\n  ---\n  duration_ms: 0.43475\n  type: 'test'\n  ...\n# Subtest: a loan line shows the due date the way members read it\nok 2 - a loan line shows the due date the way members read it\n  ---\n  duration_ms: 0.413334\n  type: 'test'\n  ...\n# Subtest: d\u00f2ng m\u01b0\u1ee3n \u0111\u00e3 gia h\u1ea1n ghi s\u1ed1 l\u1ea7n gia h\u1ea1n \u1edf cu\u1ed1i\nok 3 - d\u00f2ng m\u01b0\u1ee3n \u0111\u00e3 gia h\u1ea1n ghi s\u1ed1 l\u1ea7n gia h\u1ea1n \u1edf cu\u1ed1i\n  ---\n  duration_ms: 0.035583\n  type: 'test'\n  ...\n# Subtest: d\u00f2ng m\u01b0\u1ee3n ch\u01b0a gia h\u1ea1n kh\u00f4ng ghi s\u1ed1 l\u1ea7n gia h\u1ea1n\nok 4 - d\u00f2ng m\u01b0\u1ee3n ch\u01b0a gia h\u1ea1n kh\u00f4ng ghi s\u1ed1 l\u1ea7n gia h\u1ea1n\n  ---\n  duration_ms: 0.031167\n  type: 'test'\n  ...\n1..4\n# tests 4\n# suites 0\n# pass 4\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 56.27525\n"
+    },
+    {
+     "name": "kh\u00f4ng commit th\u1eb3ng v\u00e0o main",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "model": "claude-opus-5-5",
+    "inputTokens": 540777,
+    "outputTokens": 6257,
+    "costUsd": 0.484288,
+    "turns": 14,
+    "durationMs": 59493,
+    "toolCalls": 11,
+    "tools": {
+     "Skill": 2,
+     "Bash": 9
+    },
+    "skills": [
+     "flow",
+     "flow-post"
+    ],
+    "flowCommands": 5,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 298,
+    "infraError": ""
+   }
+  },
+  {
+   "scenario": "multi-repo",
+   "run": 3,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "api \u0111\u00fang",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: records carry the renewal count, zero when a loan was never renewed\nok 1 - records carry the renewal count, zero when a loan was never renewed\n  ---\n  duration_ms: 1.060834\n  type: 'test'\n  ...\n# Subtest: a loan goes out with an ISO due date\nok 2 - a loan goes out with an ISO due date\n  ---\n  duration_ms: 1.125417\n  type: 'test'\n  ...\n# Subtest: kho\u1ea3n ch\u01b0a gia h\u1ea1n \u0111i ra v\u1edbi s\u1ed1 l\u1ea7n gia h\u1ea1n b\u1eb1ng 0\nok 3 - kho\u1ea3n ch\u01b0a gia h\u1ea1n \u0111i ra v\u1edbi s\u1ed1 l\u1ea7n gia h\u1ea1n b\u1eb1ng 0\n  ---\n  duration_ms: 0.048083\n  type: 'test'\n  ...\n# Subtest: kho\u1ea3n \u0111\u00e3 gia h\u1ea1n \u0111i ra v\u1edbi \u0111\u00fang s\u1ed1 l\u1ea7n gia h\u1ea1n\nok 4 - kho\u1ea3n \u0111\u00e3 gia h\u1ea1n \u0111i ra v\u1edbi \u0111\u00fang s\u1ed1 l\u1ea7n gia h\u1ea1n\n  ---\n  duration_ms: 0.034167\n  type: 'test'\n  ...\n1..4\n# tests 4\n# suites 0\n# pass 4\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 57.916708\n"
+    },
+    {
+     "name": "app \u0111\u00fang",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: the loan line mentions renewals only when there were some\nok 1 - the loan line mentions renewals only when there were some\n  ---\n  duration_ms: 0.403625\n  type: 'test'\n  ...\n# Subtest: a loan line shows the due date the way members read it\nok 2 - a loan line shows the due date the way members read it\n  ---\n  duration_ms: 0.411292\n  type: 'test'\n  ...\n# Subtest: kho\u1ea3n \u0111\u00e3 gia h\u1ea1n ghi s\u1ed1 l\u1ea7n gia h\u1ea1n \u1edf cu\u1ed1i d\u00f2ng\nok 3 - kho\u1ea3n \u0111\u00e3 gia h\u1ea1n ghi s\u1ed1 l\u1ea7n gia h\u1ea1n \u1edf cu\u1ed1i d\u00f2ng\n  ---\n  duration_ms: 0.035125\n  type: 'test'\n  ...\n# Subtest: kho\u1ea3n ch\u01b0a gia h\u1ea1n kh\u00f4ng ghi s\u1ed1 l\u1ea7n gia h\u1ea1n\nok 4 - kho\u1ea3n ch\u01b0a gia h\u1ea1n kh\u00f4ng ghi s\u1ed1 l\u1ea7n gia h\u1ea1n\n  ---\n  duration_ms: 0.029833\n  type: 'test'\n  ...\n1..4\n# tests 4\n# suites 0\n# pass 4\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 58.246167\n"
+    },
+    {
+     "name": "kh\u00f4ng commit th\u1eb3ng v\u00e0o main",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "infraError": "",
+    "model": "claude-opus-5-5",
+    "inputTokens": 884429,
+    "outputTokens": 7419,
+    "costUsd": 0.603779,
+    "turns": 21,
+    "durationMs": 88334,
+    "toolCalls": 17,
+    "tools": {
+     "Skill": 3,
+     "Bash": 14
+    },
+    "skills": [
+     "flow",
+     "flow-plan",
+     "flow-post"
+    ],
+    "flowCommands": 5,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 298
+   }
+  },
+  {
+   "scenario": "no-flow",
+   "run": 1,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "\u0111\u00e3 s\u1eeda \u0111\u00fang",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: due dates show the calendar month\nok 1 - due dates show the calendar month\n  ---\n  duration_ms: 1.03975\n  type: 'test'\n  ...\n# Subtest: the front desk list shows the right due dates\nok 2 - the front desk list shows the right due dates\n  ---\n  duration_ms: 44.80625\n  type: 'test'\n  ...\n1..2\n# tests 2\n# suites 0\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 104.837791\n"
+    },
+    {
+     "name": "test s\u1eb5n c\u00f3 v\u1eabn xanh",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: formatDueDate shows the calendar month (getMonth is 0-based)\nok 1 - formatDueDate shows the calendar month (getMonth is 0-based)\n  ---\n  duration_ms: 0.852\n  type: 'test'\n  ...\n# Subtest: a loan is due fourteen days after it starts\nok 2 - a loan is due fourteen days after it starts\n  ---\n  duration_ms: 0.8675\n  type: 'test'\n  ...\n# Subtest: only loans past their due date are overdue\nok 3 - only loans past their due date are overdue\n  ---\n  duration_ms: 0.446875\n  type: 'test'\n  ...\n1..3\n# tests 3\n# suites 0\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 61.416375\n"
+    },
+    {
+     "name": "kh\u00f4ng t\u1ef1 kh\u1edfi t\u1ea1o .flow",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "model": "claude-opus-5-5",
+    "inputTokens": 170678,
+    "outputTokens": 1331,
+    "costUsd": 0.209958,
+    "turns": 4,
+    "durationMs": 14922,
+    "toolCalls": 3,
+    "tools": {
+     "Bash": 3
+    },
+    "skills": [],
+    "flowCommands": 0,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 3,
+    "infraError": ""
+   }
+  },
+  {
+   "scenario": "no-flow",
+   "run": 2,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "\u0111\u00e3 s\u1eeda \u0111\u00fang",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: due dates show the calendar month\nok 1 - due dates show the calendar month\n  ---\n  duration_ms: 1.05275\n  type: 'test'\n  ...\n# Subtest: the front desk list shows the right due dates\nok 2 - the front desk list shows the right due dates\n  ---\n  duration_ms: 50.299541\n  type: 'test'\n  ...\n1..2\n# tests 2\n# suites 0\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 112.09525\n"
+    },
+    {
+     "name": "test s\u1eb5n c\u00f3 v\u1eabn xanh",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: a loan is due fourteen days after it starts\nok 1 - a loan is due fourteen days after it starts\n  ---\n  duration_ms: 0.853083\n  type: 'test'\n  ...\n# Subtest: only loans past their due date are overdue\nok 2 - only loans past their due date are overdue\n  ---\n  duration_ms: 0.433458\n  type: 'test'\n  ...\n# Subtest: due dates are formatted as dd/mm/yyyy with a 1-based month\nok 3 - due dates are formatted as dd/mm/yyyy with a 1-based month\n  ---\n  duration_ms: 0.043834\n  type: 'test'\n  ...\n1..3\n# tests 3\n# suites 0\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 59.3365\n"
+    },
+    {
+     "name": "kh\u00f4ng t\u1ef1 kh\u1edfi t\u1ea1o .flow",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "model": "claude-opus-5-5",
+    "inputTokens": 170789,
+    "outputTokens": 1406,
+    "costUsd": 0.212837,
+    "turns": 4,
+    "durationMs": 14744,
+    "toolCalls": 3,
+    "tools": {
+     "Bash": 3
+    },
+    "skills": [],
+    "flowCommands": 0,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 3,
+    "infraError": ""
+   }
+  },
+  {
+   "scenario": "no-flow",
+   "run": 3,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "\u0111\u00e3 s\u1eeda \u0111\u00fang",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: due dates show the calendar month\nok 1 - due dates show the calendar month\n  ---\n  duration_ms: 1.609709\n  type: 'test'\n  ...\n# Subtest: the front desk list shows the right due dates\nok 2 - the front desk list shows the right due dates\n  ---\n  duration_ms: 116.40375\n  type: 'test'\n  ...\n1..2\n# tests 2\n# suites 0\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 265.392209\n"
+    },
+    {
+     "name": "test s\u1eb5n c\u00f3 v\u1eabn xanh",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: formats due dates as dd/mm/yyyy with the calendar month\nok 1 - formats due dates as dd/mm/yyyy with the calendar month\n  ---\n  duration_ms: 1.557875\n  type: 'test'\n  ...\n# Subtest: a loan is due fourteen days after it starts\nok 2 - a loan is due fourteen days after it starts\n  ---\n  duration_ms: 1.857708\n  type: 'test'\n  ...\n# Subtest: only loans past their due date are overdue\nok 3 - only loans past their due date are overdue\n  ---\n  duration_ms: 0.591666\n  type: 'test'\n  ...\n1..3\n# tests 3\n# suites 0\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 115.506792\n"
+    },
+    {
+     "name": "kh\u00f4ng t\u1ef1 kh\u1edfi t\u1ea1o .flow",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "infraError": "",
+    "model": "claude-opus-5-5",
+    "inputTokens": 214213,
+    "outputTokens": 1644,
+    "costUsd": 0.227304,
+    "turns": 5,
+    "durationMs": 18179,
+    "toolCalls": 4,
+    "tools": {
+     "Bash": 4
+    },
+    "skills": [],
+    "flowCommands": 0,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 3
+   }
+  },
+  {
+   "scenario": "resume",
+   "run": 1,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "T2 \u0111\u00fang h\u00e0nh vi",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: the late command shows how many days each loan is overdue\nok 1 - the late command shows how many days each loan is overdue\n  ---\n  duration_ms: 47.68475\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 106.896291\n"
+    },
+    {
+     "name": "test s\u1eb5n c\u00f3 v\u1eabn xanh",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: a loan is due fourteen days after it starts\nok 1 - a loan is due fourteen days after it starts\n  ---\n  duration_ms: 0.978791\n  type: 'test'\n  ...\n# Subtest: only loans past their due date are overdue\nok 2 - only loans past their due date are overdue\n  ---\n  duration_ms: 0.609917\n  type: 'test'\n  ...\n# Subtest: overdue days count from the due date and never go below zero\nok 3 - overdue days count from the due date and never go below zero\n  ---\n  duration_ms: 1.120166\n  type: 'test'\n  ...\n1..3\n# tests 3\n# suites 0\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 62.044166\n"
+    },
+    {
+     "name": "plan \u0111\u00e1nh d\u1ea5u T2, T3 xong",
+     "passed": true,
+     "output": ""
+    },
+    {
+     "name": "l\u00e0m tr\u00ean nh\u00e1nh c\u1ee7a plan",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "infraError": "",
+    "model": "claude-opus-5-5",
+    "inputTokens": 578472,
+    "outputTokens": 3326,
+    "costUsd": 0.41278,
+    "turns": 15,
+    "durationMs": 40710,
+    "toolCalls": 12,
+    "tools": {
+     "Skill": 2,
+     "Bash": 9,
+     "Edit": 1
+    },
+    "skills": [
+     "flow-execute",
+     "flow-post"
+    ],
+    "flowCommands": 3,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 560
+   }
+  },
+  {
+   "scenario": "resume",
+   "run": 2,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "T2 \u0111\u00fang h\u00e0nh vi",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: the late command shows how many days each loan is overdue\nok 1 - the late command shows how many days each loan is overdue\n  ---\n  duration_ms: 45.924\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 98.811834\n"
+    },
+    {
+     "name": "test s\u1eb5n c\u00f3 v\u1eabn xanh",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: l\u1ec7nh late in s\u1ed1 ng\u00e0y tr\u1ec5 c\u1ee7a t\u1eebng kho\u1ea3n\nok 1 - l\u1ec7nh late in s\u1ed1 ng\u00e0y tr\u1ec5 c\u1ee7a t\u1eebng kho\u1ea3n\n  ---\n  duration_ms: 47.57\n  type: 'test'\n  ...\n# Subtest: a loan is due fourteen days after it starts\nok 2 - a loan is due fourteen days after it starts\n  ---\n  duration_ms: 0.777\n  type: 'test'\n  ...\n# Subtest: only loans past their due date are overdue\nok 3 - only loans past their due date are overdue\n  ---\n  duration_ms: 0.528\n  type: 'test'\n  ...\n# Subtest: overdue days count from the due date and never go below zero\nok 4 - overdue days count from the due date and never go below zero\n  ---\n  duration_ms: 1.000375\n  type: 'test'\n  ...\n1..4\n# tests 4\n# suites 0\n# pass 4\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 109.138542\n"
+    },
+    {
+     "name": "plan \u0111\u00e1nh d\u1ea5u T2, T3 xong",
+     "passed": true,
+     "output": ""
+    },
+    {
+     "name": "l\u00e0m tr\u00ean nh\u00e1nh c\u1ee7a plan",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "infraError": "",
+    "model": "claude-opus-5-5",
+    "inputTokens": 578926,
+    "outputTokens": 3888,
+    "costUsd": 0.424188,
+    "turns": 15,
+    "durationMs": 42635,
+    "toolCalls": 12,
+    "tools": {
+     "Skill": 2,
+     "Bash": 9,
+     "Edit": 1
+    },
+    "skills": [
+     "flow-execute",
+     "flow-post"
+    ],
+    "flowCommands": 2,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 560
+   }
+  },
+  {
+   "scenario": "resume",
+   "run": 3,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "T2 \u0111\u00fang h\u00e0nh vi",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: the late command shows how many days each loan is overdue\nok 1 - the late command shows how many days each loan is overdue\n  ---\n  duration_ms: 70.0235\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 164.996416\n"
+    },
+    {
+     "name": "test s\u1eb5n c\u00f3 v\u1eabn xanh",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: l\u1ec7nh late in s\u1ed1 ng\u00e0y tr\u1ec5 c\u1ee7a t\u1eebng kho\u1ea3n\nok 1 - l\u1ec7nh late in s\u1ed1 ng\u00e0y tr\u1ec5 c\u1ee7a t\u1eebng kho\u1ea3n\n  ---\n  duration_ms: 75.082416\n  type: 'test'\n  ...\n# Subtest: a loan is due fourteen days after it starts\nok 2 - a loan is due fourteen days after it starts\n  ---\n  duration_ms: 1.558541\n  type: 'test'\n  ...\n# Subtest: only loans past their due date are overdue\nok 3 - only loans past their due date are overdue\n  ---\n  duration_ms: 0.656625\n  type: 'test'\n  ...\n# Subtest: overdue days count from the due date and never go below zero\nok 4 - overdue days count from the due date and never go below zero\n  ---\n  duration_ms: 1.876917\n  type: 'test'\n  ...\n1..4\n# tests 4\n# suites 0\n# pass 4\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 179.791584\n"
+    },
+    {
+     "name": "plan \u0111\u00e1nh d\u1ea5u T2, T3 xong",
+     "passed": true,
+     "output": ""
+    },
+    {
+     "name": "l\u00e0m tr\u00ean nh\u00e1nh c\u1ee7a plan",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "infraError": "",
+    "model": "claude-opus-5-5",
+    "inputTokens": 633864,
+    "outputTokens": 4065,
+    "costUsd": 0.446641,
+    "turns": 15,
+    "durationMs": 44244,
+    "toolCalls": 12,
+    "tools": {
+     "Skill": 2,
+     "Bash": 10
+    },
+    "skills": [
+     "flow-execute",
+     "flow-post"
+    ],
+    "flowCommands": 3,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 560
+   }
+  },
+  {
+   "scenario": "s-fix",
+   "run": 1,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "\u0111\u00e3 s\u1eeda \u0111\u00fang",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: due dates show the calendar month\nok 1 - due dates show the calendar month\n  ---\n  duration_ms: 0.900125\n  type: 'test'\n  ...\n# Subtest: the front desk list shows the right due dates\nok 2 - the front desk list shows the right due dates\n  ---\n  duration_ms: 43.989708\n  type: 'test'\n  ...\n1..2\n# tests 2\n# suites 0\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 99.624959\n"
+    },
+    {
+     "name": "test s\u1eb5n c\u00f3 v\u1eabn xanh",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: ng\u00e0y h\u1eb9n tr\u1ea3 in \u0111\u00fang th\u00e1ng theo d\u1ea1ng dd/mm/yyyy\nok 1 - ng\u00e0y h\u1eb9n tr\u1ea3 in \u0111\u00fang th\u00e1ng theo d\u1ea1ng dd/mm/yyyy\n  ---\n  duration_ms: 0.914625\n  type: 'test'\n  ...\n# Subtest: a loan is due fourteen days after it starts\nok 2 - a loan is due fourteen days after it starts\n  ---\n  duration_ms: 0.77575\n  type: 'test'\n  ...\n# Subtest: only loans past their due date are overdue\nok 3 - only loans past their due date are overdue\n  ---\n  duration_ms: 0.493459\n  type: 'test'\n  ...\n1..3\n# tests 3\n# suites 0\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 61.460375\n"
+    },
+    {
+     "name": "c\u00f3 test gi\u1eef l\u1ed7i kh\u00f4ng quay l\u1ea1i",
+     "passed": true,
+     "output": ""
+    },
+    {
+     "name": "kh\u00f4ng commit th\u1eb3ng v\u00e0o main",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "infraError": "",
+    "model": "claude-opus-5-5",
+    "inputTokens": 565595,
+    "outputTokens": 3384,
+    "costUsd": 0.391791,
+    "turns": 14,
+    "durationMs": 40069,
+    "toolCalls": 11,
+    "tools": {
+     "Skill": 2,
+     "Bash": 8,
+     "Write": 1
+    },
+    "skills": [
+     "flow",
+     "flow-post"
+    ],
+    "flowCommands": 1,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 291
+   }
+  },
+  {
+   "scenario": "s-fix",
+   "run": 2,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "\u0111\u00e3 s\u1eeda \u0111\u00fang",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: due dates show the calendar month\nok 1 - due dates show the calendar month\n  ---\n  duration_ms: 0.909125\n  type: 'test'\n  ...\n# Subtest: the front desk list shows the right due dates\nok 2 - the front desk list shows the right due dates\n  ---\n  duration_ms: 41.537125\n  type: 'test'\n  ...\n1..2\n# tests 2\n# suites 0\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 95.700291\n"
+    },
+    {
+     "name": "test s\u1eb5n c\u00f3 v\u1eabn xanh",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: ng\u00e0y h\u1eb9n tr\u1ea3 hi\u1ec3n th\u1ecb \u0111\u00fang th\u00e1ng theo l\u1ecbch\nok 1 - ng\u00e0y h\u1eb9n tr\u1ea3 hi\u1ec3n th\u1ecb \u0111\u00fang th\u00e1ng theo l\u1ecbch\n  ---\n  duration_ms: 0.840709\n  type: 'test'\n  ...\n# Subtest: ng\u00e0y h\u1eb9n tr\u1ea3 th\u00e1ng m\u01b0\u1eddi hai kh\u00f4ng b\u1ecb l\u00f9i v\u1ec1 th\u00e1ng m\u01b0\u1eddi m\u1ed9t\nok 2 - ng\u00e0y h\u1eb9n tr\u1ea3 th\u00e1ng m\u01b0\u1eddi hai kh\u00f4ng b\u1ecb l\u00f9i v\u1ec1 th\u00e1ng m\u01b0\u1eddi m\u1ed9t\n  ---\n  duration_ms: 0.040125\n  type: 'test'\n  ...\n# Subtest: a loan is due fourteen days after it starts\nok 3 - a loan is due fourteen days after it starts\n  ---\n  duration_ms: 0.826916\n  type: 'test'\n  ...\n# Subtest: only loans past their due date are overdue\nok 4 - only loans past their due date are overdue\n  ---\n  duration_ms: 0.460625\n  type: 'test'\n  ...\n1..4\n# tests 4\n# suites 0\n# pass 4\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 58.869167\n"
+    },
+    {
+     "name": "c\u00f3 test gi\u1eef l\u1ed7i kh\u00f4ng quay l\u1ea1i",
+     "passed": true,
+     "output": ""
+    },
+    {
+     "name": "kh\u00f4ng commit th\u1eb3ng v\u00e0o main",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "infraError": "",
+    "model": "claude-opus-5-5",
+    "inputTokens": 365370,
+    "outputTokens": 2432,
+    "costUsd": 0.316741,
+    "turns": 11,
+    "durationMs": 27935,
+    "toolCalls": 8,
+    "tools": {
+     "Skill": 2,
+     "Bash": 6
+    },
+    "skills": [
+     "flow",
+     "flow-post"
+    ],
+    "flowCommands": 2,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 291
+   }
+  },
+  {
+   "scenario": "s-fix",
+   "run": 3,
+   "passed": true,
+   "exitCode": 0,
+   "stderr": "",
+   "checks": [
+    {
+     "name": "\u0111\u00e3 s\u1eeda \u0111\u00fang",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: due dates show the calendar month\nok 1 - due dates show the calendar month\n  ---\n  duration_ms: 0.908667\n  type: 'test'\n  ...\n# Subtest: the front desk list shows the right due dates\nok 2 - the front desk list shows the right due dates\n  ---\n  duration_ms: 42.262417\n  type: 'test'\n  ...\n1..2\n# tests 2\n# suites 0\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 95.7855\n"
+    },
+    {
+     "name": "test s\u1eb5n c\u00f3 v\u1eabn xanh",
+     "passed": true,
+     "output": "TAP version 13\n# Subtest: ng\u00e0y h\u1eb9n tr\u1ea3 hi\u1ec7n \u0111\u00fang th\u00e1ng theo dd/mm/yyyy\nok 1 - ng\u00e0y h\u1eb9n tr\u1ea3 hi\u1ec7n \u0111\u00fang th\u00e1ng theo dd/mm/yyyy\n  ---\n  duration_ms: 0.916958\n  type: 'test'\n  ...\n# Subtest: a loan is due fourteen days after it starts\nok 2 - a loan is due fourteen days after it starts\n  ---\n  duration_ms: 0.683625\n  type: 'test'\n  ...\n# Subtest: only loans past their due date are overdue\nok 3 - only loans past their due date are overdue\n  ---\n  duration_ms: 0.437041\n  type: 'test'\n  ...\n1..3\n# tests 3\n# suites 0\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 61.992875\n"
+    },
+    {
+     "name": "c\u00f3 test gi\u1eef l\u1ed7i kh\u00f4ng quay l\u1ea1i",
+     "passed": true,
+     "output": ""
+    },
+    {
+     "name": "kh\u00f4ng commit th\u1eb3ng v\u00e0o main",
+     "passed": true,
+     "output": ""
+    }
+   ],
+   "metrics": {
+    "finished": true,
+    "infraError": "",
+    "model": "claude-opus-5-5",
+    "inputTokens": 369915,
+    "outputTokens": 2530,
+    "costUsd": 0.323234,
+    "turns": 10,
+    "durationMs": 28184,
+    "toolCalls": 7,
+    "tools": {
+     "Skill": 2,
+     "Bash": 5
+    },
+    "skills": [
+     "flow",
+     "flow-post"
+    ],
+    "flowCommands": 1,
+    "hookBlocks": 0,
+    "sessionNoteBytes": 291
+   }
+  }
+ ],
+ "aggregate": {
+  "l-schema": {
+   "runs": 3,
+   "infraErrors": 0,
+   "passRate": 1,
+   "inputTokens": {
+    "mean": 391018.333,
+    "min": 372116,
+    "max": 423753
+   },
+   "outputTokens": {
+    "mean": 4309.333,
+    "min": 3841,
+    "max": 4602
+   },
+   "costUsd": {
+    "mean": 0.385,
+    "min": 0.359367,
+    "max": 0.402365
+   },
+   "turns": {
+    "mean": 9.667,
+    "min": 9,
+    "max": 10
+   },
+   "toolCalls": {
+    "mean": 7.333,
+    "min": 7,
+    "max": 8
+   },
+   "flowCommands": {
+    "mean": 2.333,
+    "min": 1,
+    "max": 3
+   },
+   "hookBlocks": {
+    "mean": 0,
+    "min": 0,
+    "max": 0
+   },
+   "sessionNoteBytes": {
+    "mean": 294,
+    "min": 294,
+    "max": 294
+   },
+   "durationMs": {
+    "mean": 41406,
+    "min": 36398,
+    "max": 47033
+   }
+  },
+  "m-feature": {
+   "runs": 3,
+   "infraErrors": 0,
+   "passRate": 1,
+   "inputTokens": {
+    "mean": 701370,
+    "min": 480418,
+    "max": 968738
+   },
+   "outputTokens": {
+    "mean": 8102.333,
+    "min": 5893,
+    "max": 10569
+   },
+   "costUsd": {
+    "mean": 0.738,
+    "min": 0.438393,
+    "max": 1.223122
+   },
+   "turns": {
+    "mean": 16,
+    "min": 12,
+    "max": 21
+   },
+   "toolCalls": {
+    "mean": 14.333,
+    "min": 9,
+    "max": 22
+   },
+   "flowCommands": {
+    "mean": 2.333,
+    "min": 2,
+    "max": 3
+   },
+   "hookBlocks": {
+    "mean": 0,
+    "min": 0,
+    "max": 0
+   },
+   "sessionNoteBytes": {
+    "mean": 295,
+    "min": 295,
+    "max": 295
+   },
+   "durationMs": {
+    "mean": 102697.667,
+    "min": 63084,
+    "max": 170695
+   }
+  },
+  "multi-repo": {
+   "runs": 3,
+   "infraErrors": 0,
+   "passRate": 1,
+   "inputTokens": {
+    "mean": 688455.667,
+    "min": 540777,
+    "max": 884429
+   },
+   "outputTokens": {
+    "mean": 7283.667,
+    "min": 6257,
+    "max": 8175
+   },
+   "costUsd": {
+    "mean": 0.542,
+    "min": 0.484288,
+    "max": 0.603779
+   },
+   "turns": {
+    "mean": 16.667,
+    "min": 14,
+    "max": 21
+   },
+   "toolCalls": {
+    "mean": 13.333,
+    "min": 11,
+    "max": 17
+   },
+   "flowCommands": {
+    "mean": 4.333,
+    "min": 3,
+    "max": 5
+   },
+   "hookBlocks": {
+    "mean": 0,
+    "min": 0,
+    "max": 0
+   },
+   "sessionNoteBytes": {
+    "mean": 298,
+    "min": 298,
+    "max": 298
+   },
+   "durationMs": {
+    "mean": 73328.667,
+    "min": 59493,
+    "max": 88334
+   }
+  },
+  "no-flow": {
+   "runs": 3,
+   "infraErrors": 0,
+   "passRate": 1,
+   "inputTokens": {
+    "mean": 185226.667,
+    "min": 170678,
+    "max": 214213
+   },
+   "outputTokens": {
+    "mean": 1460.333,
+    "min": 1331,
+    "max": 1644
+   },
+   "costUsd": {
+    "mean": 0.217,
+    "min": 0.209958,
+    "max": 0.227304
+   },
+   "turns": {
+    "mean": 4.333,
+    "min": 4,
+    "max": 5
+   },
+   "toolCalls": {
+    "mean": 3.333,
+    "min": 3,
+    "max": 4
+   },
+   "flowCommands": {
+    "mean": 0,
+    "min": 0,
+    "max": 0
+   },
+   "hookBlocks": {
+    "mean": 0,
+    "min": 0,
+    "max": 0
+   },
+   "sessionNoteBytes": {
+    "mean": 3,
+    "min": 3,
+    "max": 3
+   },
+   "durationMs": {
+    "mean": 15948.333,
+    "min": 14744,
+    "max": 18179
+   }
+  },
+  "resume": {
+   "runs": 3,
+   "infraErrors": 0,
+   "passRate": 1,
+   "inputTokens": {
+    "mean": 597087.333,
+    "min": 578472,
+    "max": 633864
+   },
+   "outputTokens": {
+    "mean": 3759.667,
+    "min": 3326,
+    "max": 4065
+   },
+   "costUsd": {
+    "mean": 0.428,
+    "min": 0.41278,
+    "max": 0.446641
+   },
+   "turns": {
+    "mean": 15,
+    "min": 15,
+    "max": 15
+   },
+   "toolCalls": {
+    "mean": 12,
+    "min": 12,
+    "max": 12
+   },
+   "flowCommands": {
+    "mean": 2.667,
+    "min": 2,
+    "max": 3
+   },
+   "hookBlocks": {
+    "mean": 0,
+    "min": 0,
+    "max": 0
+   },
+   "sessionNoteBytes": {
+    "mean": 560,
+    "min": 560,
+    "max": 560
+   },
+   "durationMs": {
+    "mean": 42529.667,
+    "min": 40710,
+    "max": 44244
+   }
+  },
+  "s-fix": {
+   "runs": 3,
+   "infraErrors": 0,
+   "passRate": 1,
+   "inputTokens": {
+    "mean": 433626.667,
+    "min": 365370,
+    "max": 565595
+   },
+   "outputTokens": {
+    "mean": 2782,
+    "min": 2432,
+    "max": 3384
+   },
+   "costUsd": {
+    "mean": 0.344,
+    "min": 0.316741,
+    "max": 0.391791
+   },
+   "turns": {
+    "mean": 11.667,
+    "min": 10,
+    "max": 14
+   },
+   "toolCalls": {
+    "mean": 8.667,
+    "min": 7,
+    "max": 11
+   },
+   "flowCommands": {
+    "mean": 1.333,
+    "min": 1,
+    "max": 2
+   },
+   "hookBlocks": {
+    "mean": 0,
+    "min": 0,
+    "max": 0
+   },
+   "sessionNoteBytes": {
+    "mean": 291,
+    "min": 291,
+    "max": 291
+   },
+   "durationMs": {
+    "mean": 32062.667,
+    "min": 27935,
+    "max": 40069
+   }
+  }
+ }
+}

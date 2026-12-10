@@ -91,3 +91,19 @@ test('each scenario fails on the untouched repo and passes with its reference so
   });
   assert.equal(run.status, 0, run.stdout + run.stderr);
 });
+
+test('a run the API refused is reported apart and left out of the pass rate', async () => {
+  const { aggregate, infraErrorOf, summarizeRun } = await import('../evals/lib.mjs');
+  const refused = { type: 'result', is_error: true, terminal_reason: 'api_error', result: "You've hit your 5-hour limit", usage: {} };
+  assert.match(infraErrorOf(refused), /limit/);
+  assert.equal(infraErrorOf({ type: 'result', is_error: false, terminal_reason: 'completed', result: 'done' }), '');
+  assert.match(summarizeRun([refused]).infraError, /limit/);
+  const a = aggregate([
+    { scenario: 's', passed: true, metrics: { inputTokens: 100, infraError: '' } },
+    { scenario: 's', passed: false, metrics: { inputTokens: 0, infraError: 'limit' } },
+  ]).s;
+  assert.equal(a.passRate, 1);
+  assert.equal(a.runs, 1);
+  assert.equal(a.infraErrors, 1);
+  assert.equal(a.inputTokens.mean, 100);
+});

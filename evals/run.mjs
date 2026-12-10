@@ -13,7 +13,8 @@ const CHECK_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) =>
 
 const USAGE = `node evals/run.mjs [--only a,b] [--runs n] [--jobs n] [--model m] [--label x] [--keep]
 node evals/run.mjs --self-check          every scenario must FAIL on the untouched repo
-node evals/run.mjs --compare a.json b.json`;
+node evals/run.mjs --compare a.json b.json
+node evals/run.mjs --retry result.json  rerun only the runs the API refused, keep the rest`;
 
 function parseArgs(argv) {
   const opts = { runs: 1, jobs: 2, only: [], label: '' };
@@ -27,6 +28,7 @@ function parseArgs(argv) {
     else if (a === '--keep') opts.keep = true;
     else if (a === '--self-check') opts.selfCheck = true;
     else if (a === '--compare') opts.compare = [argv[++i], argv[++i]];
+    else if (a === '--retry') opts.retry = argv[++i];
     else if (a === '--help' || a === '-h') opts.help = true;
     else throw new Error(`unknown option ${a}\n${USAGE}`);
   }
@@ -137,9 +139,11 @@ async function runOne(scenario, n, opts, stamp) {
     forgetSession(work);
     fs.rmSync(base, { recursive: true, force: true });
   }
-  const line = `${passed ? 'ĐẠT ' : 'TRƯỢT'} ${scenario.id}#${n} · ${Math.round(metrics.inputTokens / 1000)}k vào · ${metrics.toolCalls} công cụ · ${Math.round((Date.now() - started) / 1000)}s${opts.keep ? ` · ${work}` : ''}`;
+  const verdict = metrics.infraError ? 'LỖI API' : passed ? 'ĐẠT ' : 'TRƯỢT';
+  const line = `${verdict} ${scenario.id}#${n} · ${Math.round(metrics.inputTokens / 1000)}k vào · ${metrics.toolCalls} công cụ · ${Math.round((Date.now() - started) / 1000)}s${opts.keep ? ` · ${work}` : ''}`;
   console.log(line);
-  for (const c of checks.filter((x) => !x.passed)) console.log(`      ✗ ${c.name}`);
+  if (metrics.infraError) console.log(`      ${metrics.infraError}`);
+  else for (const c of checks.filter((x) => !x.passed)) console.log(`      ✗ ${c.name}`);
   return { scenario: scenario.id, run: n, passed, exitCode: agent.code, stderr: agent.stderr, checks, metrics };
 }
 
@@ -218,19 +222,33 @@ async function main() {
   if (opts.help) return console.log(USAGE);
   if (opts.compare) return printCompare(...opts.compare);
   if (opts.selfCheck) return selfCheck(opts.only);
-  const scenarios = selectScenarios(opts.only);
+  const previous = opts.retry ? JSON.parse(fs.readFileSync(opts.retry, 'utf8')) : null;
+  for (const r of previous?.runs || []) {
+    const t = path.join(RESULTS, previous.stamp, `${r.scenario}-${r.run}.jsonl`);
+    if (r.metrics && r.metrics.infraError === undefined && fs.existsSync(t)) r.metrics.infraError = summarizeRun(readTranscript(t)).infraError;
+  }
+  const scenarios = selectScenarios(previous ? [...new Set(previous.runs.map((r) => r.scenario))] : opts.only);
   const flowVersion = flow(EVALS, ['--version']);
+  if (previous) opts.label = opts.label || previous.label;
+  if (previous && previous.flowVersion !== flowVersion) throw new Error(`--retry: ${opts.retry} measured flow ${previous.flowVersion}, installed is ${flowVersion}`);
   const claudeVersion = sh(EVALS, 'claude', ['--version']);
   const stamp = `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${flowVersion}${opts.label ? `-${opts.label}` : ''}`;
   fs.mkdirSync(path.join(RESULTS, stamp), { recursive: true });
   console.log(`flow ${flowVersion} · ${claudeVersion} · ${scenarios.length} kịch bản × ${opts.runs} lần · song song ${opts.jobs}`);
-  const tasks = scenarios.flatMap((s) => Array.from({ length: opts.runs }, (_, i) => () => runOne(s, i + 1, opts, stamp)));
-  const runs = await pool(tasks, opts.jobs);
-  const report = { stamp, label: opts.label, flowVersion, claudeVersion, model: opts.model || runs[0]?.metrics.model || '', runs, aggregate: aggregate(runs) };
+  const kept = previous ? previous.runs.filter((r) => !r.metrics?.infraError) : [];
+  const todo = previous
+    ? previous.runs.filter((r) => r.metrics?.infraError).map((r) => [scenarios.find((s) => s.id === r.scenario), r.run])
+    : scenarios.flatMap((s) => Array.from({ length: opts.runs }, (_, i) => [s, i + 1]));
+  if (previous) console.log(`--retry: giữ ${kept.length} lượt, chạy lại ${todo.length} lượt bị API từ chối`);
+  const fresh = await pool(todo.map(([s, n]) => () => runOne(s, n, opts, stamp)), opts.jobs);
+  const runs = [...kept, ...fresh].sort((a, b) => a.scenario.localeCompare(b.scenario) || a.run - b.run);
+  const report = { stamp, label: opts.label, retriedFrom: previous?.stamp, flowVersion, claudeVersion, model: opts.model || runs[0]?.metrics.model || '', runs, aggregate: aggregate(runs) };
   const file = path.join(RESULTS, `${stamp}.json`);
   fs.writeFileSync(file, `${JSON.stringify(report, null, 1)}\n`);
   console.log(`\nKết quả: ${path.relative(process.cwd(), file)}`);
-  return runs.every((r) => r.passed) ? 0 : 1;
+  const refused = runs.filter((r) => r.metrics?.infraError).length;
+  if (refused) console.log(`${refused} lượt bị API từ chối — không tính vào tỉ lệ đạt. Chạy lại: node evals/run.mjs --retry ${path.relative(process.cwd(), file)}`);
+  return runs.every((r) => r.passed || r.metrics?.infraError) && !refused ? 0 : 1;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
