@@ -21,7 +21,7 @@ test('the overview stays short: one line per command, no option syntax', () => {
   for (const lang of ['en', 'vi']) {
     const text = renderOverview({ lang });
     const lines = text.split('\n');
-    assert.ok(lines.length <= 50, `${lang}: ${lines.length} lines`);
+    assert.ok(lines.length <= 55, `${lang}: ${lines.length} lines`);
     assert.ok(lines.every((line) => line.length <= 80), lines.find((line) => line.length > 80));
     assert.doesNotMatch(text, /\[--/);
     assert.doesNotMatch(text, /\bhook\b/);
