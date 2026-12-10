@@ -171,6 +171,26 @@ test('skills FLOW installed into a repo are not project instructions, skills the
   assert.deepEqual(team, ['.claude/skills']);
 });
 
+test('onboard refresh migrates a version 1 profile so branches that blocked pull requests still do', () => {
+  const dir = path.join(ROOT, 'migrate-branches');
+  fs.mkdirSync(dir, { recursive: true });
+  sh(dir, 'git', ['init', '-q', '-b', 'main']);
+  assert.equal(flow(dir, 'init').status, 0);
+  const file = path.join(dir, '.flow', 'profile.json');
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).version, 2);
+  const old = JSON.parse(fs.readFileSync(file, 'utf8'));
+  old.version = 1;
+  old.branches.protected = ['main', 'dev'];
+  old.branches.ownerOnly = [];
+  fs.writeFileSync(file, JSON.stringify(old, null, 2));
+  assert.match(flow(dir, 'doctor').stdout, /version 1/);
+  assert.equal(flow(dir, 'onboard', 'refresh').status, 0);
+  const now = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(now.version, 2);
+  assert.deepEqual(now.branches.protected, ['main', 'dev']);
+  assert.deepEqual(now.branches.ownerOnly.sort(), ['dev', 'main']);
+});
+
 test('fingerprint is read-only and works on a repo without .flow', () => {
   const dir = path.join(ROOT, 'shop-api');
   const before = sh(dir, 'git', ['status', '--porcelain']).stdout;

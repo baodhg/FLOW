@@ -46,7 +46,7 @@ Sở thích cá nhân xem bằng `flow user`, đặt bằng `flow user set <kho�
 - Bắt đầu chỉ đọc, đặt `autonomy.level` là `local`.
 - Đo baseline: `flow verify` để biết cái gì đỏ sẵn, nếu không sẽ không phân biệt được lỗi cũ với lỗi do mình gây ra.
 - Rút luật từ lịch sử sửa lỗi (`git log --grep`) và hỏi người dùng những điều cấm kỵ, vì chúng hiếm khi nằm trong mã.
-- Xác nhận `branches.protected` và `branches.ownerOnly` với người dùng.
+- Xác nhận với người dùng: nhánh nào cấm đẩy thẳng nhưng nhận PR (`branches.protected`), nhánh nào chỉ chủ dự án được nhắm PR hay merge (`branches.ownerOnly`).
 - Viết characterization test trước khi sửa, để giữ hành vi đang có.
 - Chỉ chặn trùng lặp mới: `flow dup baseline`.
 - Mọi thao tác production đi qua runbook, dùng skill `flow-runbook`.

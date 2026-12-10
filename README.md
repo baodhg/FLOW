@@ -201,6 +201,7 @@ Invoke a skill with `/flow-x` in Claude Code, `/flow:x` in Gemini CLI and `/prom
 
 - Releases are made by release-please from the commits on `main`: `feat` raises the minor version, `fix` the patch version, and a breaking change marked with `!` the major version. The git tag `vX.Y.Z` is the source of truth; nobody edits the version by hand.
 - Skills are linked to the installed package, so they always match `flow --version`. Do not edit installed skills; change them here and release. `flow install --adopt` turns old copied skills back into links.
+- `branches.protected` blocks direct pushes and deletion; pull requests into the branch stay open. `branches.ownerOnly` also blocks opening a pull request against the branch, and agents leave merging into it to the owner. A version 1 profile, where `protected` did both, keeps its behaviour: `flow onboard refresh` copies those branches into `ownerOnly` and raises it to version 2.
 - Each repository records which FLOW version last wrote its `.flow/`. `flow doctor` reports a repository written by an older version, hooks installed twice or pointing at another install, and copied skills.
 - From 1.0.0 these are stable and change only in a major release: skill names, `flow` commands and their flags, the `.flow/profile.json` format, the hook command format and the instruction block.
 
