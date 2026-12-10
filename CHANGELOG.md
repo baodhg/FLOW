@@ -2,6 +2,20 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [1.2.0](https://github.com/baodhg/FLOW/compare/v1.1.0...v1.2.0) (2026-12-10)
+
+
+### Features
+
+* **ledger:** add flow ledger repeats to turn recurring friction into a fix ([#68](https://github.com/baodhg/FLOW/issues/68)) ([3e6aac2](https://github.com/baodhg/FLOW/commit/3e6aac2a4f15cd53dcf411b9d4986aa248cca98c))
+* **memory:** refuse near-duplicate memories and flag stale ones in doctor ([#67](https://github.com/baodhg/FLOW/issues/67)) ([a338d62](https://github.com/baodhg/FLOW/commit/a338d62c03a1fb42e480810a28d30152c4b79d6b))
+* **post:** add flow post --check to run the mechanical close-out in one call ([#66](https://github.com/baodhg/FLOW/issues/66)) ([2c1593d](https://github.com/baodhg/FLOW/commit/2c1593d05d9bc549eda7ae96e61dc65166d7d636))
+
+
+### Bug Fixes
+
+* **post:** treat missing module context as advice and spell out how an L plan is approved ([#74](https://github.com/baodhg/FLOW/issues/74)) ([c1b7712](https://github.com/baodhg/FLOW/commit/c1b771267a74c6e1726f4c1241940c3a22f24a4d))
+
 ## [1.1.0](https://github.com/baodhg/FLOW/compare/v1.0.4...v1.1.0) (2026-12-10)
 
 
