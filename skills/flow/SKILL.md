@@ -84,6 +84,11 @@ Khi quay lại để bàn giao một thay đổi đã merge, chạy phần hậu
 | `language.user` | Chat, nội dung trong `.flow/` |
 | `language.prose` | Tên cũ của `language.team`, chỉ đọc khi thiếu `team` |
 
+| `branches` | Nghĩa |
+|---|---|
+| `protected` | Hook chặn đẩy thẳng, đẩy cưỡng bức và xoá nhánh; PR vào nhánh vẫn mở được |
+| `ownerOnly` | Như `protected`, hook chặn thêm mở PR nhắm vào nhánh; merge vào nhánh để chủ dự án làm |
+
 | `hygiene.comments` | Nghĩa |
 |---|---|
 | `off` | Không kiểm chú thích |

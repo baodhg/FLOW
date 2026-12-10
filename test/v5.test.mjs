@@ -271,7 +271,13 @@ test('hook applies protected branches of the repository the command targets, not
     sh(dir, 'git', ['remote', 'add', 'origin', 'https://github.com/team/app.git']);
     sh(other, 'git', ['remote', 'add', 'origin', 'git@github.com:me/tool.git']);
     flow(dir, 'init');
-    assert.ok(JSON.parse(fs.readFileSync(path.join(dir, '.flow', 'profile.json'), 'utf8')).branches.protected.includes('main'));
+    const file = path.join(dir, '.flow', 'profile.json');
+    const profile = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.ok(profile.branches.protected.includes('main'));
+    assert.equal(hook('git push origin main'), 2);
+    assert.equal(hook('gh pr create --base main'), 0, 'a protected branch still takes pull requests');
+    profile.branches.ownerOnly = ['main'];
+    fs.writeFileSync(file, JSON.stringify(profile, null, 2));
     assert.equal(hook('gh pr create --base main'), 2);
     assert.equal(hook('gh pr create --repo team/app --base main'), 2);
     assert.equal(hook('git push origin main'), 2);
