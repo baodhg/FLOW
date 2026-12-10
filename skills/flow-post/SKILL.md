@@ -72,6 +72,8 @@ Xác nhận PR hoặc MR đã merge vào nhánh đích. Đối chiếu worktree 
 
 ## Báo cáo
 
+Người đọc: người dùng, trên chat.
+
 Giữ đúng khuôn, ô nào không làm thì ghi lý do, không xoá dòng.
 
 ```

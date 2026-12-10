@@ -37,6 +37,8 @@ Chưa soát hết thì không đặt mốc, báo lại phần còn lại.
 
 ## Báo cáo
 
+Người đọc: người dùng, trên chat.
+
 ```
 Mốc:             <từ đâu tới đâu>
 Module đã soát:  <danh sách>
