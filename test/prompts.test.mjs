@@ -114,10 +114,11 @@ function capturedOutput() {
 test('a spinner animates until it stops, then leaves one result line and the cursor back', async () => {
   const { output, text } = capturedOutput();
   const spinner = startSpinner({ output, label: 'Working', symbols: modern, useColor: false, interval: 5 });
-  await new Promise((r) => setTimeout(r, 60));
+  const seen = () => new Set(modern.spinner.filter((frame) => text().includes(`${frame} Working`))).size;
+  const deadline = Date.now() + 5000;
+  while (seen() < 3 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 5));
   spinner.succeed('Finished');
-  const frames = new Set(modern.spinner.filter((frame) => text().includes(`${frame} Working`)));
-  assert.ok(frames.size >= 3, `saw ${frames.size} frames`);
+  assert.ok(seen() >= 3, `saw ${seen()} frames`);
   assert.ok(text().endsWith('\r\x1b[K  ✓ Finished\n\x1b[?25h'));
   const after = text().length;
   await new Promise((r) => setTimeout(r, 30));
