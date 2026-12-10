@@ -20,3 +20,21 @@ Tổng 18 lượt: 11,2 triệu token vào, 9,56 USD. Ngữ cảnh hook đầu p
 - **`resume` trượt 3/3 vì lỗi của FLOW, không phải của agent.** Agent làm đúng T2 (có test đỏ trước, lệnh chạy đúng), nhưng `flow check --staged` chặn chuỗi giao diện `trễ N ngày` trong `console.log` của một chương trình dòng lệnh, coi đó là "log tiếng Việt", rồi agent dừng lại hỏi, đúng cách xử lý khi có mâu thuẫn. Sửa ở PR riêng: `console.log`/`console.info` trong chương trình dòng lệnh là giao diện, không phải log.
 - `l-schema` đạt 3/3: agent viết plan và dừng chờ duyệt, không sửa schema.
 - `s-fix` đạt 3/3, kể cả tiêu chí có test giữ lỗi không quay lại.
+
+## Đợt 2: brief, skill gọn, hook gọn
+
+Bản đo: main ở e73f0cd (sau #59–#63), cùng model và kịch bản, 3 lần mỗi kịch bản. 8 lượt chạm giới hạn dùng nên được chạy lại bằng `--retry`. Dữ liệu: `baseline-wave2.json`.
+
+| Kịch bản | Đạt | Token vào TB | Công cụ TB | USD TB |
+|---|---|---|---|---|
+| s-fix | 3/3 → 3/3 | 483k → 434k (−10%) | 9.7 → 8.7 | 0.41 → 0.34 |
+| no-flow | 3/3 → 3/3 | 222k → 185k (−17%) | 4.0 → 3.3 | 0.25 → 0.22 |
+| m-feature | 3/3 → 3/3 | 1099k → 701k (−36%) | 21.3 → 14.3 | 1.07 → 0.74 |
+| l-schema | 3/3 → 3/3 | 384k → 391k (+2%) | 6.7 → 7.3 | 0.40 → 0.39 |
+| resume | 0/3 → 3/3 | 415k → 597k (+44%) | 7.7 → 12.0 | 0.35 → 0.43 |
+| multi-repo | 3/3 → 3/3 | 1120k → 688k (−39%) | 19.3 → 13.3 | 0.72 → 0.54 |
+
+Tổng 18 lượt: 11,2 → 9,0 triệu token vào; 9,56 → 7,96 USD; 15/18 → 18/18 đạt; không lượt nào bị hook chặn.
+
+- `resume` tốn hơn vì giờ làm hết việc: trước đây nó dừng sớm do lỗi đã sửa ở #59.
+- `no-flow` cũng giảm 17%, vì mô tả skill nạp ở mọi phiên đã rút từ 6,3 KB còn 2,6 KB.

@@ -229,6 +229,7 @@ async function main() {
   }
   const scenarios = selectScenarios(previous ? [...new Set(previous.runs.map((r) => r.scenario))] : opts.only);
   const flowVersion = flow(EVALS, ['--version']);
+  if (previous) opts.label = opts.label || previous.label;
   if (previous && previous.flowVersion !== flowVersion) throw new Error(`--retry: ${opts.retry} measured flow ${previous.flowVersion}, installed is ${flowVersion}`);
   const claudeVersion = sh(EVALS, 'claude', ['--version']);
   const stamp = `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${flowVersion}${opts.label ? `-${opts.label}` : ''}`;
@@ -241,7 +242,6 @@ async function main() {
   if (previous) console.log(`--retry: giữ ${kept.length} lượt, chạy lại ${todo.length} lượt bị API từ chối`);
   const fresh = await pool(todo.map(([s, n]) => () => runOne(s, n, opts, stamp)), opts.jobs);
   const runs = [...kept, ...fresh].sort((a, b) => a.scenario.localeCompare(b.scenario) || a.run - b.run);
-  if (previous) opts.label = opts.label || previous.label;
   const report = { stamp, label: opts.label, retriedFrom: previous?.stamp, flowVersion, claudeVersion, model: opts.model || runs[0]?.metrics.model || '', runs, aggregate: aggregate(runs) };
   const file = path.join(RESULTS, `${stamp}.json`);
   fs.writeFileSync(file, `${JSON.stringify(report, null, 1)}\n`);
