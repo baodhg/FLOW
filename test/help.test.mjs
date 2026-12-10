@@ -73,3 +73,10 @@ test('an unknown command says so briefly and points at help', () => {
     assert.ok(run.stdout.split('\n').length <= 3);
   }
 });
+
+test('skill text may only name flow commands and subcommands the CLI has', async () => {
+  const { skillCommandProblems } = await import('../lib/commands.mjs');
+  const text = 'Chạy `flow brief --path a`, rồi `flow plan new x`, `flow plan frobnicate y` và `flow teleport`.';
+  assert.deepEqual(skillCommandProblems(text), ['flow plan frobnicate', 'flow teleport']);
+  assert.deepEqual(skillCommandProblems('`flow context coverage` và `flow memory --text x`'), []);
+});
