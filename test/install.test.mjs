@@ -33,7 +33,7 @@ test('upgrading from the old command name replaces its shims and hooks and keeps
   assert.ok(fs.existsSync(path.join(binDir, 'flow')));
   const settings = fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8');
   assert.equal(settings.includes('flowctl.mjs'), false);
-  assert.match(settings, /bin\/flow\.mjs/);
+  assert.match(settings, / -- flow-harness-hook pretool /);
 });
 
 test('install links skills and uninstall removes everything it added', (t) => {

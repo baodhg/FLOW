@@ -50,7 +50,7 @@ test('a project install leaves git completely clean and changes no team file', (
   assert.ok(fs.existsSync(path.join(box.repo, '.agents', 'skills', 'flow', 'SKILL.md')));
   assert.ok(fs.existsSync(path.join(box.repo, '.agents', 'skills', 'blender-craft', 'SKILL.md')), 'a skill not named flow is installed too');
   assert.match(fs.readFileSync(path.join(box.repo, 'CLAUDE.local.md'), 'utf8'), /flow where/);
-  assert.match(fs.readFileSync(path.join(box.repo, '.claude', 'settings.local.json'), 'utf8'), /hook pretool/);
+  assert.match(fs.readFileSync(path.join(box.repo, '.claude', 'settings.local.json'), 'utf8'), / -- flow-harness-hook pretool /);
   assert.equal(git(box.repo, 'status', '--porcelain'), '');
   assertTeamFilesUntouched(box.repo);
 });
@@ -60,6 +60,103 @@ test('a project install does not touch anything in the home folder', (t) => {
   const before = fs.readdirSync(box.home, { recursive: true }).sort();
   assert.equal(install(box, '--scope', 'project', '--hooks').status, 0);
   assert.deepEqual(fs.readdirSync(box.home, { recursive: true }).sort(), before);
+});
+
+test('reinstalled project hooks survive moving the FLOW package to a new home', (t) => {
+  const box = sandbox(t);
+  const original = path.join(box.home, 'first install');
+  fs.mkdirSync(original);
+  for (const entry of ['bin', 'lib', 'presets', 'skills', 'templates', 'install.mjs', 'package.json']) {
+    fs.cpSync(path.join(PACK, entry), path.join(original, entry), { recursive: true });
+  }
+  const settings = path.join(box.repo, '.claude', 'settings.local.json');
+  fs.mkdirSync(path.dirname(settings));
+  const unrelated = { type: 'command', command: 'echo keep' };
+  fs.writeFileSync(settings, JSON.stringify({ hooks: {
+    PreToolUse: [{ matcher: 'Bash', hooks: [
+      { type: 'command', command: 'node "C:/Users/example/AppData/Roaming/npm/node_modules/flow-harness/bin/flow.mjs" hook pretool' },
+      unrelated,
+    ] }],
+  } }));
+
+  const setup = spawnSync(process.execPath, [path.join(original, 'install.mjs'), '--scope', 'project', '--hooks'], {
+    cwd: box.repo, encoding: 'utf8', env: box.env,
+  });
+  assert.equal(setup.status, 0, setup.stdout + setup.stderr);
+  const hooks = JSON.parse(fs.readFileSync(settings, 'utf8')).hooks.PreToolUse.flatMap(group => group.hooks);
+  assert.equal(hooks.length, 2);
+  assert.deepEqual(hooks[0], unrelated);
+
+  const newHome = path.join(box.home, 'new home');
+  const destination = path.join(newHome, '.local', 'share', 'flow-harness');
+  fs.mkdirSync(path.dirname(destination), { recursive: true });
+  fs.renameSync(original, destination);
+  const env = { ...box.env, HOME: newHome, USERPROFILE: newHome };
+  const init = spawnSync(process.execPath, [path.join(destination, 'bin', 'flow.mjs'), 'init'], {
+    cwd: box.repo, encoding: 'utf8', env,
+  });
+  assert.equal(init.status, 0, init.stdout + init.stderr);
+
+  const read = (hookEnv, file) => spawnSync(hooks[1].command, {
+    shell: true, cwd: box.repo, encoding: 'utf8', env: hookEnv,
+    input: JSON.stringify({ tool_name: 'Read', cwd: box.repo, tool_input: { file_path: path.join(box.repo, file) } }),
+  });
+  const allowed = read(env, '.env.example');
+  assert.equal(allowed.status, 0, allowed.stderr);
+  const blocked = read(env, '.env');
+  assert.equal(blocked.status, 2, blocked.stderr);
+
+  const windows = process.platform === 'win32';
+  const prefix = path.join(newHome, 'npm prefix');
+  const binDir = windows ? prefix : path.join(prefix, 'bin');
+  const npmModules = path.join(prefix, ...(windows ? [] : ['lib']), 'node_modules');
+  fs.mkdirSync(binDir, { recursive: true });
+  fs.mkdirSync(npmModules, { recursive: true });
+  fs.renameSync(destination, path.join(npmModules, 'flow-harness'));
+  const npmEnv = { ...env, PATH: [binDir, env.PATH].join(path.delimiter) };
+  const blockedFromNpm = read(npmEnv, '.env');
+  assert.equal(blockedFromNpm.status, 2, blockedFromNpm.stderr);
+});
+
+test('a project install adds nothing the user install already provides, and clears what an older project install left', (t) => {
+  const box = sandbox(t);
+  assert.equal(install(box, '--scope', 'project', '--hooks').status, 0);
+  const settings = path.join(box.repo, '.claude', 'settings.local.json');
+  fs.writeFileSync(settings, JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo keep' }, ...JSON.parse(fs.readFileSync(settings, 'utf8')).hooks.PreToolUse[0].hooks] }] } }));
+  assert.equal(install(box, '--hooks').status, 0, 'user install');
+  const run = install(box, '--scope', 'project', '--hooks');
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(run.stdout, /cấp người dùng/);
+  const left = JSON.parse(fs.readFileSync(settings, 'utf8'));
+  assert.deepEqual(left.hooks.PreToolUse.flatMap((g) => g.hooks).map((h) => h.command), ['echo keep']);
+  assert.equal(left.hooks.SessionStart, undefined);
+  assert.equal(fs.existsSync(path.join(box.repo, '.claude', 'skills', 'flow')), false);
+  assert.equal(fs.existsSync(path.join(box.repo, '.agents', 'skills', 'flow')), false);
+  assert.equal(fs.existsSync(path.join(box.repo, 'CLAUDE.local.md')), false);
+  assert.equal(git(box.repo, 'status', '--porcelain'), '');
+  assertTeamFilesUntouched(box.repo);
+});
+
+test('the hook prefers the package on PATH over an old copy in the local share folder', (t) => {
+  const box = sandbox(t);
+  const windows = process.platform === 'win32';
+  const prefix = path.join(box.home, 'npm prefix');
+  const binDir = windows ? prefix : path.join(prefix, 'bin');
+  const modules = path.join(prefix, ...(windows ? [] : ['lib']), 'node_modules', 'flow-harness');
+  fs.mkdirSync(binDir, { recursive: true });
+  fs.mkdirSync(path.dirname(modules), { recursive: true });
+  fs.cpSync(PACK, modules, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|test)$/.test(src) });
+  const old = path.join(box.home, '.local', 'share', 'flow-harness', 'bin');
+  fs.mkdirSync(old, { recursive: true });
+  fs.writeFileSync(path.join(old, 'flow.mjs'), 'process.exit(7);\n');
+  const settings = path.join(box.home, '.claude', 'settings.json');
+  const env = { ...box.env, PATH: [binDir, box.env.PATH].join(path.delimiter) };
+  const setup = spawnSync(process.execPath, [path.join(modules, 'install.mjs'), '--hooks'], { cwd: box.repo, encoding: 'utf8', env });
+  assert.equal(setup.status, 0, setup.stdout + setup.stderr);
+  const command = JSON.parse(fs.readFileSync(settings, 'utf8')).hooks.SessionStart[0].hooks[0].command;
+  const moved = command.replace(/ [\w-]+$/, ` ${Buffer.from(path.join(box.home, 'gone', 'flow.mjs')).toString('base64url')}`);
+  const run = spawnSync(moved, { shell: true, cwd: box.repo, encoding: 'utf8', env, input: '{}' });
+  assert.equal(run.status, 0, `exit ${run.status}: ${run.stderr}`);
 });
 
 test('uninstalling from a project removes every trace and only that', (t) => {
