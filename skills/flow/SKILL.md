@@ -16,7 +16,7 @@ description: Dùng trước khi đọc hay sửa mã trong repo có `.flow/` (�
 |---|---|---|
 | S | Một module, vài tệp, không chạm tiền, auth, schema, hợp đồng | Sửa, rồi skill `flow-post` |
 | M | Nhiều tệp hoặc nhiều module, cần chia bước | Skill `flow-explore` → `flow-plan` → `flow-execute` → `flow-post` |
-| L | Nhiều repo, tiền, auth, schema, sự kiện, luật critical | Như M, thêm người dùng duyệt plan trên chat |
+| L | Nhiều repo, tiền, auth, schema, sự kiện, luật critical | Như M; ghi plan bằng `flow plan new` rồi xin người dùng duyệt trên chat |
 
 `flow size --path …` (hoặc dòng cỡ trong `flow brief`) tính cỡ và điểm ảnh hưởng kèm lý do. Lệnh chỉ thấy tên tệp: việc đổi tiền hay quyền trong tệp tên chung thì nâng cỡ theo bảng. Post không bao giờ bỏ, kể cả với S.
 
