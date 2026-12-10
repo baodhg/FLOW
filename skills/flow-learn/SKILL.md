@@ -95,6 +95,9 @@ flow selftest
 flow provenance --against <dự án>
 ```
 
+5. Sửa ở repo nguồn của bộ skill, qua PR có kiểu commit làm ra bản phát hành, rồi cài lại. Không sửa tay bản đã cài, vì bản đó không theo phiên bản gói, agent khác không thấy và lần cài sau ghi đè.
+6. Sau khi bản mới đã cài, gỡ bản gốc trong `.flow/memory/` hoặc `.flow/rules/` của dự án nếu nay chỉ nói lại điều bộ skill đã nói; giữ phần riêng của dự án. Hai bản cùng ý sẽ dần lệch nhau.
+
 **Từ riêng của một dự án** (ví dụ thuật ngữ để nhận diện tên định danh) khai trong `.flow/profile.json`, ở `hygiene.namingTerms`, không đưa vào bộ skill.
 
 ## Khi nào
