@@ -3,7 +3,7 @@
 Đọc từ `.flow/profile.json`, không mang từ repo khác sang. Mỗi giá trị có nguồn ở `_sources`. Thứ tự phân giải, lớp sau thắng lớp trước:
 
 1. Mặc định trung tính
-2. Sở thích người dùng ở `~/.agent-flow/user.json`
+2. Sở thích ở `~/.agent-flow/user.json`
 3. Quy ước đo được và tệp chỉ dẫn của dự án (`instructions`)
 4. Điều người dùng chốt
 
