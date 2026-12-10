@@ -43,6 +43,14 @@ test('a repo last written by an older FLOW, or never stamped, is reported', (t) 
   assert.deepEqual(check(b, { version: '1.2.0' }), []);
 });
 
+test('a patch release alone does not ask every repo to refresh', (t) => {
+  const b = box(t);
+  const at = (stamped, running) => installHealth({ repoDir: b.repo, home: b.home, packageDir: PACK, version: running, stamp: { version: stamped } });
+  assert.deepEqual(at('1.0.0', '1.0.1'), []);
+  assert.ok(has(at('1.0.4', '1.1.0'), /1\.0\.4.*1\.1\.0/));
+  assert.ok(has(at('1.9.0', '2.0.0'), /onboard refresh/));
+});
+
 test('hooks installed both for the user and for the repo are reported as running twice', (t) => {
   const b = box(t);
   write(path.join(b.home, '.claude', 'settings.json'), hookSettings(flowHookCommand(ENTRY, 'pretool')));

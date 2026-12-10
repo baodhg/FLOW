@@ -51,3 +51,10 @@ test('both readmes index every skill of the pack exactly once and no skill that 
     assert.match(text, /explore[^\n]*plan[^\n]*execute[^\n]*post/i, `${file} opens the skill index with the four steps`);
   }
 });
+
+test('npm test runs every test file in the test folder', () => {
+  const script = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).scripts.test;
+  const listed = new Set(script.split(/\s+/).filter((arg) => arg.startsWith('test/')).map((arg) => arg.slice(5)));
+  const files = fs.readdirSync(path.join(ROOT, 'test')).filter((name) => name.endsWith('.test.mjs'));
+  assert.deepEqual(files.filter((name) => !listed.has(name)), []);
+});
