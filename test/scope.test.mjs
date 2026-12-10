@@ -142,6 +142,18 @@ test('a project install adds nothing the user install already provides, and clea
   assertTeamFilesUntouched(box.repo);
 });
 
+test('no "hooks not installed" hint when the user install already has the hooks', (t) => {
+  const box = sandbox(t);
+  const bare = install(box, '--scope', 'project');
+  assert.match(bare.stdout, /Hook chưa cài/, 'control: hint shows while no hook exists anywhere');
+  assert.equal(install(box, '--hooks').status, 0, 'user install');
+  for (const args of [['--scope', 'project'], []]) {
+    const run = install(box, ...args);
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    assert.doesNotMatch(run.stdout, /Hook chưa cài/, args.join(' ') || 'user scope');
+  }
+});
+
 test('with --adopt a project install also clears old copied pack skills once the user install has them', (t) => {
   const box = sandbox(t);
   const copy = path.join(box.repo, '.claude', 'skills', 'flow-plan');
