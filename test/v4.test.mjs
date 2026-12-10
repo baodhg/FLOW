@@ -154,6 +154,48 @@ test('rules DECLARED in the project instructions win over measured habits, with 
   assert.ok(!keys.includes('hygiene.comments') && !keys.includes('commit.body'), keys.join(','));
 });
 
+test('skills FLOW installed into a repo are not project instructions, skills the team wrote are', () => {
+  const dir = path.join(ROOT, 'own-skills');
+  fs.mkdirSync(path.join(dir, '.claude', 'skills', 'flow-plan'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.claude', 'skills', 'flow-plan', 'SKILL.md'), '---\nname: flow-plan\n---\n');
+  fs.mkdirSync(path.join(dir, '.agents', 'skills'), { recursive: true });
+  fs.symlinkSync(path.resolve(path.dirname(CLI), '..', 'skills', 'flow'), path.join(dir, '.agents', 'skills', 'flow'), 'junction');
+  sh(dir, 'git', ['init', '-q', '-b', 'main']);
+  assert.equal(flow(dir, 'init').status, 0);
+  const own = JSON.parse(fs.readFileSync(path.join(dir, '.flow', 'profile.json'), 'utf8')).instructions;
+  assert.deepEqual(own, []);
+  fs.mkdirSync(path.join(dir, '.claude', 'skills', 'loan-rules'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.claude', 'skills', 'loan-rules', 'SKILL.md'), '---\nname: loan-rules\n---\n');
+  assert.equal(flow(dir, 'onboard', 'refresh').status, 0);
+  const team = JSON.parse(fs.readFileSync(path.join(dir, '.flow', 'profile.json'), 'utf8')).instructions;
+  assert.deepEqual(team, ['.claude/skills']);
+  const line = () => fs.readFileSync(path.join(dir, '.flow', 'PROJECT.md'), 'utf8').split('\n').find((l) => l.startsWith('- Tệp chỉ dẫn của dự án:'));
+  assert.equal(line(), '- Tệp chỉ dẫn của dự án: `.claude/skills`');
+  fs.rmSync(path.join(dir, '.claude', 'skills', 'loan-rules'), { recursive: true });
+  assert.equal(flow(dir, 'onboard', 'refresh').status, 0);
+  assert.equal(line(), '- Tệp chỉ dẫn của dự án: không có');
+});
+
+test('onboard refresh migrates a version 1 profile so branches that blocked pull requests still do', () => {
+  const dir = path.join(ROOT, 'migrate-branches');
+  fs.mkdirSync(dir, { recursive: true });
+  sh(dir, 'git', ['init', '-q', '-b', 'main']);
+  assert.equal(flow(dir, 'init').status, 0);
+  const file = path.join(dir, '.flow', 'profile.json');
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).version, 2);
+  const old = JSON.parse(fs.readFileSync(file, 'utf8'));
+  old.version = 1;
+  old.branches.protected = ['main', 'dev'];
+  old.branches.ownerOnly = [];
+  fs.writeFileSync(file, JSON.stringify(old, null, 2));
+  assert.match(flow(dir, 'doctor').stdout, /version 1/);
+  assert.equal(flow(dir, 'onboard', 'refresh').status, 0);
+  const now = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(now.version, 2);
+  assert.deepEqual(now.branches.protected, ['main', 'dev']);
+  assert.deepEqual(now.branches.ownerOnly.sort(), ['dev', 'main']);
+});
+
 test('fingerprint is read-only and works on a repo without .flow', () => {
   const dir = path.join(ROOT, 'shop-api');
   const before = sh(dir, 'git', ['status', '--porcelain']).stdout;

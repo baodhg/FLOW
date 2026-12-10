@@ -217,7 +217,7 @@ test('the core preset links only core skills and hooks can be turned on', async 
   const { code, text } = await play([ENTER, DOWN, ENTER, DOWN, ENTER, ENTER], { home, env: homeEnv(home), runner: realRunner(home) });
   assert.equal(code, 0, text);
   assert.deepEqual(fs.readdirSync(path.join(home, '.claude', 'skills')).sort(), [...CORE_SKILLS].sort());
-  assert.match(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'), /hook pretool/);
+  assert.match(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'), / -- flow-harness-hook pretool /);
 });
 
 test('a custom list keeps the required entry skill even if the user tries to remove it', async (t) => {

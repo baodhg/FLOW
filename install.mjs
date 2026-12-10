@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderBanner } from './lib/banner.mjs';
 import { writeExcludeBlock } from './lib/excludes.mjs';
+import { flowHookCommand, isFlowHookCommand } from './lib/hook-command.mjs';
 import { pickLanguage } from './lib/lang.mjs';
 import { escapeRegExp, git, gitPath, gitRoot } from './lib/util.mjs';
 import { CORE_SKILLS, runsFromNpxCache } from './lib/wizard.mjs';
@@ -16,6 +17,7 @@ const args = new Set(argv);
 const UNINSTALL = args.has('--uninstall');
 const NO_BRIDGE = args.has('--no-bridge');
 const DRY = args.has('--dry');
+const ADOPT = args.has('--adopt');
 const HOOKS = args.has('--hooks');
 const KNOWN_AGENTS = ['claude', 'codex', 'gemini'];
 
@@ -43,6 +45,33 @@ const PROJECT_ROOT = PROJECT ? gitRoot(path.resolve(valueFlag('dir') || process.
 const BASE = PROJECT_ROOT || USER;
 const PROJECT_EXCLUDE_BEGIN = '# >>> flow-harness project install';
 const PROJECT_EXCLUDE_END = '# <<< flow-harness project install';
+function readOrEmpty(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+function userHasFlowHooks() {
+  try {
+    const json = JSON.parse(readOrEmpty(path.join(USER, '.claude', 'settings.json')) || '{}');
+    return Object.values(json.hooks || {}).flat().some((g) => (g.hooks || []).some((h) => isFlowHookCommand(h?.command)));
+  } catch {
+    return false;
+  }
+}
+
+const USER_PROVIDES = PROJECT && !UNINSTALL
+  ? {
+      claudeSkills: fs.existsSync(path.join(USER, '.claude', 'skills', 'flow', 'SKILL.md')),
+      agentSkills: fs.existsSync(path.join(USER, '.agents', 'skills', 'flow', 'SKILL.md')),
+      hooks: userHasFlowHooks(),
+      bridge: readOrEmpty(path.join(USER, '.claude', 'CLAUDE.md')).includes('## agent-flow — quy trình toàn cục'),
+    }
+  : {};
+const COVERED_NOTE = 'đã có ở cấp người dùng — không thêm bản riêng cho dự án, gỡ bản cũ nếu có';
+
 const PROJECT_EXCLUDES = ['/.claude/skills/flow', '/.claude/skills/flow-*', '/.agents/skills/flow', '/.agents/skills/flow-*', '/CLAUDE.local.md', '/.claude/settings.local.json'];
 
 function isTracked(file) {
@@ -129,18 +158,13 @@ function commands() {
   }
 }
 
-function hookCommand(sub) {
-  return `node "${path.join(HOME_DIR, 'bin', 'flow.mjs').replace(/\\/g, '/')}" hook ${sub}`;
-}
-
-function isOurHook(h) {
-  return typeof h?.command === 'string' && /flow(?:ctl)?\.mjs" hook (session|pretool)/.test(h.command);
-}
-
 function hooks() {
+  const entry = path.join(HOME_DIR, 'bin', 'flow.mjs');
   for (const t of HOOK_TARGETS) {
     if (!agentOn(t.agent)) continue;
-    if (UNINSTALL && !fs.existsSync(t.file)) continue;
+    const removing = UNINSTALL || (PROJECT && USER_PROVIDES.hooks);
+    if (removing && !UNINSTALL) log(`  · ${t.label}: hook ${COVERED_NOTE}`);
+    if (removing && !fs.existsSync(t.file)) continue;
     if (PROJECT && isTracked(t.file)) {
       log(`  ! ${t.label}: ${t.file} đang được git theo dõi — BỎ QUA, không sửa tệp của đội`);
       continue;
@@ -162,17 +186,17 @@ function hooks() {
     for (const ev of ['SessionStart', 'PreToolUse']) {
       const list = Array.isArray(json.hooks[ev]) ? json.hooks[ev] : [];
       const cleaned = list
-        .map((g) => ({ ...g, hooks: (g.hooks || []).filter((h) => !isOurHook(h)) }))
+        .map((g) => ({ ...g, hooks: (g.hooks || []).filter((h) => !isFlowHookCommand(h?.command)) }))
         .filter((g) => g.hooks.length);
-      if (!UNINSTALL) {
+      if (!removing) {
         const matcher = ev === 'SessionStart' ? t.session : t.pretool;
-        cleaned.push({ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command: hookCommand(ev === 'SessionStart' ? 'session' : 'pretool'), timeout: 10 }] });
+        cleaned.push({ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command: flowHookCommand(entry, ev === 'SessionStart' ? 'session' : 'pretool'), timeout: 10 }] });
       }
       if (cleaned.length) json.hooks[ev] = cleaned;
       else delete json.hooks[ev];
     }
     if (!Object.keys(json.hooks).length) delete json.hooks;
-    if (PROJECT && UNINSTALL && !Object.keys(json).length) {
+    if (PROJECT && removing && !Object.keys(json).length) {
       if (!DRY) fs.rmSync(t.file);
       log(`  − ${t.label}: ${t.file}`);
       continue;
@@ -186,13 +210,13 @@ function hooks() {
       if (!PROJECT && raw && raw !== '{}' && !fs.existsSync(`${t.file}.pre-agent-flow.bak`)) fs.writeFileSync(`${t.file}.pre-agent-flow.bak`, raw);
       fs.writeFileSync(t.file, next);
     }
-    log(`  ${UNINSTALL ? '−' : '+'} ${t.label}: ${t.file}`);
+    log(`  ${removing ? '−' : '+'} ${t.label}: ${t.file}`);
   }
 }
 
 const SKILL_TARGETS = [
-  { agents: ['claude'], label: 'Claude Code', dir: path.join(BASE, '.claude', 'skills') },
-  { agents: ['codex', 'gemini'], label: 'Codex + Gemini (.agents/skills)', dir: path.join(BASE, '.agents', 'skills') },
+  { agents: ['claude'], label: 'Claude Code', dir: path.join(BASE, '.claude', 'skills'), covered: !!USER_PROVIDES.claudeSkills },
+  { agents: ['codex', 'gemini'], label: 'Codex + Gemini (.agents/skills)', dir: path.join(BASE, '.agents', 'skills'), covered: !!USER_PROVIDES.agentSkills },
 ];
 
 const BRIDGE_FILES = PROJECT
@@ -211,13 +235,13 @@ const END = '_(hết khối agent-flow)_';
 
 const BRIDGE = `${BEGIN}
 
-Bộ skill \`flow\`, \`flow-explore\`, \`flow-plan\`, \`flow-execute\`, \`flow-post\`, \`flow-context\`, \`flow-learn\`, \`flow-sync\`, \`flow-init\` nằm ở \`${HOME_DIR.replace(/\\/g, '/')}\`; công cụ \`flow\`.
+Bộ skill ${skills().map((x) => `\`${x.name}\``).join(', ')} nằm ở \`${HOME_DIR.replace(/\\/g, '/')}\`; công cụ \`flow\`. Cửa vào là skill \`flow\`.
 
 - Thư mục làm việc (hoặc thư mục cha) có \`.flow/profile.json\` ⇒ trước khi sửa mã: nạp skill \`flow\`, chạy \`flow where\`, đọc \`.flow/PROJECT.md\`. Theo explore → plan → execute → post; người dùng sửa cách làm ⇒ \`flow-learn\` ngay.
 - Không có \`.flow/\` ⇒ làm việc theo quy ước của repo; không tự khởi tạo — người dùng muốn join dự án thì dùng \`flow-init\` (đo quy ước bằng \`flow fingerprint\`, tự cấu hình theo đúng dự án).
-- Quy ước mã / commit / PR / chú thích của một repo đọc từ \`.flow/profile.json\` (đã phân giải: chỉ dẫn & lệ của dự án > điều người dùng chốt > sở thích ở ~/.agent-flow/user.json) — KHÔNG mang từ repo khác sang.
+- Quy ước mã / commit / PR / chú thích của một repo đọc từ \`.flow/profile.json\`, KHÔNG mang từ repo khác sang. Lớp sau thắng lớp trước: mặc định trung tính → sở thích ở \`~/.agent-flow/user.json\` → quy ước đo được và tệp chỉ dẫn của dự án → điều người dùng chốt (chỉ hỏi khi dự án chưa tự quy định).
 - \`.flow/\` và \`CONTEXT.md\` module là local-only: không commit, không nhắc tên trong mã / commit / PR.
-- Luật riêng của dự án (AGENTS.md / CLAUDE.md của repo) luôn thắng khi mâu thuẫn.
+- Luật riêng của dự án (AGENTS.md / CLAUDE.md của repo) thắng bộ skill khi mâu thuẫn.
 
 ${END}
 `;
@@ -267,11 +291,23 @@ function skills() {
     .map((d) => ({ name: d.name, src: path.join(dir, d.name) }));
 }
 
+function stash(t, dst, name) {
+  const root = PROJECT ? gitPath(BASE, 'flow-trash') : path.join(t.dir, '.trash');
+  const kept = path.join(root, `${new Date().toISOString().replace(/[:.]/g, '-')}-${name}`);
+  if (!DRY) {
+    fs.mkdirSync(root, { recursive: true });
+    fs.renameSync(dst, kept);
+  }
+  log(`  ↺ ${t.label}: cất ${dst} vào ${kept}`);
+}
+
 function linkSkills() {
   const wanted = resolvedSkills();
   for (const t of SKILL_TARGETS) {
     if (!anyAgentOn(t.agents)) continue;
-    if (!DRY && !UNINSTALL) fs.mkdirSync(t.dir, { recursive: true });
+    const removing = UNINSTALL || t.covered;
+    if (t.covered) log(`  · ${t.label}: ${COVERED_NOTE}`);
+    if (!DRY && !removing) fs.mkdirSync(t.dir, { recursive: true });
     let unchanged = 0;
     let changed = 0;
     let removed = 0;
@@ -280,10 +316,15 @@ function linkSkills() {
       const st = lstat(dst);
       const current = !!st && isCurrentLink(dst, s.src);
       const stale = !!st && !current && isStaleLink(dst, s.name);
-      if (UNINSTALL || (wanted && !wanted.has(s.name))) {
+      if (removing || (wanted && !wanted.has(s.name))) {
         if (current || stale) {
           if (!DRY) fs.rmSync(dst, { recursive: false, force: true });
           removed++;
+        } else if (st && t.covered && !UNINSTALL) {
+          if (ADOPT && st.isDirectory() && !st.isSymbolicLink()) {
+            stash(t, dst, s.name);
+            removed++;
+          } else log(`  ! ${t.label}: ${dst} là bản chép skill ${s.name} của gói trong khi cấp người dùng đã có — BỎ QUA. Chạy \`flow install --scope project --adopt\` để cất đi.`);
         }
         continue;
       }
@@ -292,14 +333,17 @@ function linkSkills() {
         continue;
       }
       if (st && !stale) {
-        log(`  ! ${t.label}: ${dst} đã tồn tại và không phải của FLOW — BỎ QUA (không ghi đè)`);
-        continue;
+        if (!ADOPT || !st.isDirectory() || st.isSymbolicLink()) {
+          log(`  ! ${t.label}: ${dst} là thư mục riêng trùng tên skill ${s.name} của gói, không theo phiên bản gói — BỎ QUA. Chạy \`flow install --adopt\` để cất vào .trash và nối bản của gói.`);
+          continue;
+        }
+        stash(t, dst, s.name);
       }
       if (stale && !DRY) fs.rmSync(dst, { recursive: false, force: true });
       if (!DRY) fs.symlinkSync(s.src, dst, 'junction');
       changed++;
     }
-    if (UNINSTALL) log(`  − ${t.label}: gỡ ${removed} skill`);
+    if (removing) log(`  − ${t.label}: gỡ ${removed} skill`);
     else log(`  ✓ ${t.label}: nối mới ${changed} · giữ nguyên ${unchanged} · gỡ ${removed} skill`);
   }
 }
@@ -371,8 +415,10 @@ function bridges() {
       continue;
     }
     const cur = fs.existsSync(b.file) ? fs.readFileSync(b.file, 'utf8') : '';
+    const removing = UNINSTALL || NO_BRIDGE || (PROJECT && USER_PROVIDES.bridge);
+    if (PROJECT && USER_PROVIDES.bridge) log(`  · ${b.label}: khối chỉ dẫn ${COVERED_NOTE}`);
     let next;
-    if (UNINSTALL || NO_BRIDGE) {
+    if (removing) {
       next = cur.replace(re, '\n');
       if (next.trim() === cur.trim()) continue;
       next = next.replace(/\n{3,}$/, '\n\n').replace(/\s+$/, '\n');
@@ -394,7 +440,7 @@ function bridges() {
       if (!PROJECT && cur && !fs.existsSync(`${b.file}.pre-agent-flow.bak`)) fs.writeFileSync(`${b.file}.pre-agent-flow.bak`, cur);
       fs.writeFileSync(b.file, next);
     }
-    log(`  ${UNINSTALL || NO_BRIDGE ? '−' : '+'} ${b.label}: ${b.file}`);
+    log(`  ${removing ? '−' : '+'} ${b.label}: ${b.file}`);
   }
 }
 
@@ -452,7 +498,7 @@ if (!PROJECT) {
 log(PROJECT ? 'Khối chỉ dẫn riêng của bạn trong dự án:' : 'Khối chỉ dẫn toàn cục:');
 bridges();
 if (HOOKS || UNINSTALL) {
-  log('Hook (SessionStart nạp lại trạng thái · PreToolUse chặn ghi nhánh được bảo vệ):');
+  log('Hook (SessionStart nạp lại trạng thái · PreToolUse chặn ghi nhánh được bảo vệ và lệnh test vượt testBudget):');
   hooks();
 }
 if (PROJECT) {
@@ -464,6 +510,6 @@ if (!UNINSTALL) {
   log('');
   log('Xong. Mở phiên CLI mới để thấy skill (Gemini: /skills reload). Kiểm: `flow help`.');
   if (PROJECT) log('Gỡ khỏi dự án này: flow uninstall --scope project');
-  if (!HOOKS) log('Hook chưa cài. Tự chạy: flow install --hooks (SessionStart nạp lại trạng thái sau nén · PreToolUse chặn ghi nhánh được bảo vệ, cho Claude Code + Codex).');
+  if (!HOOKS && !(PROJECT ? USER_PROVIDES.hooks : userHasFlowHooks())) log('Hook chưa cài. Tự chạy: flow install --hooks (SessionStart nạp lại trạng thái sau nén · PreToolUse chặn ghi nhánh được bảo vệ và lệnh test vượt testBudget, cho Claude Code + Codex).');
   if (VIA_PACKAGE_MANAGER) log('Trước khi gỡ gói: chạy flow uninstall, rồi npm uninstall -g flow-harness.');
 }

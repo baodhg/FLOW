@@ -125,8 +125,8 @@ test('the local server answers only requests addressed to itself', async (t) => 
     child.on('exit', () => reject(new Error('the viewer stopped')));
   });
   const { port } = new URL(url);
-  const ask = (host) => new Promise((resolve) => {
-    http.get({ host: '127.0.0.1', port, path: '/model.glb', headers: { host } }, (response) => { response.resume(); resolve(response.statusCode); });
+  const ask = (host) => new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port, path: '/model.glb', headers: { host }, agent: false }, (response) => { response.resume(); resolve(response.statusCode); }).on('error', reject);
   });
   assert.equal(await ask(`127.0.0.1:${port}`), 200);
   assert.equal(await ask('attacker.example'), 403);

@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { decideBash } from '../lib/commands.mjs';
+import { ownerOnlyOf } from '../lib/workspace.mjs';
 import { parseFrontmatter, stringifyFrontmatter, updateFrontmatter } from '../lib/frontmatter.mjs';
 import { checkCommitMessage, detectComment } from '../lib/hygiene.mjs';
 import { globToRegExp, matchAny, slugify } from '../lib/util.mjs';
@@ -89,6 +90,21 @@ test('protected branch decisions', () => {
   assert.ok(decideBash('git push', { ...ctx, currentBranchOf: () => 'main' }));
   assert.equal(decideBash('echo "git push origin main"', ctx), null);
   assert.equal(decideBash('gh pr create --base dev', ctx), null);
+});
+
+test('protected stops direct writes, owner-only also stops pull requests that target the branch', () => {
+  const ctx = { protectedBranches: ['main', 'staging'], ownerOnlyBranches: ['main'], currentBranchOf: () => 'feat/a' };
+  assert.ok(decideBash('git push origin staging', ctx));
+  assert.ok(decideBash('git push origin --delete staging', ctx));
+  assert.equal(decideBash('gh pr create --base staging -t x', ctx), null);
+  assert.ok(decideBash('gh pr create --base main -t x', ctx));
+  assert.ok(decideBash('git push origin main', ctx));
+  assert.ok(decideBash('git push origin release', { ...ctx, protectedBranches: [], ownerOnlyBranches: ['release'] }), 'owner-only also stops direct pushes');
+});
+
+test('a version 1 profile keeps blocking pull requests into protected branches until it is migrated', () => {
+  assert.deepEqual(ownerOnlyOf({ version: 1, branches: { protected: ['main'], ownerOnly: ['release'] } }).sort(), ['main', 'release']);
+  assert.deepEqual(ownerOnlyOf({ version: 2, branches: { protected: ['main', 'staging'], ownerOnly: ['main'] } }), ['main']);
 });
 
 test('protected branches follow the repository a command actually targets', () => {
