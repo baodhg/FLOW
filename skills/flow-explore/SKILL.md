@@ -52,6 +52,6 @@ Cỡ task:         S | M | L
 ## Sau khi có output
 
 - Điều cần người dùng quyết: hỏi ngay trên chat theo mục "Hỏi người dùng" ở skill `flow`.
-- Điểm vượt `impact.humanReviewAt` hoặc rủi ro cao: plan cần người dùng duyệt.
+- Plan cần người dùng duyệt hay không: theo định nghĩa ở mục "Cỡ task" của skill `flow`.
 - Cỡ S: sửa rồi sang skill `flow-post`. Cỡ M, L: sang skill `flow-plan`.
 - Ngữ cảnh sai so với mã: sửa ngay, không đợi tới post.

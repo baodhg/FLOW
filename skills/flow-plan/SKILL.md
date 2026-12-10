@@ -65,6 +65,6 @@ Rẽ nhánh: PARKED (tạm dừng, còn nợ) · ABANDONED (bỏ)
 
 ## Duyệt
 
-Xin duyệt trên chat, tóm tắt tối đa 10 dòng: mục tiêu, các task, rủi ro, thứ tự, điều đã tự quyết. Plan vượt `impact.humanReviewAt` hoặc chạm vùng rủi ro cao phải có người dùng duyệt. Plan còn lại tự chuyển `APPROVED` khi pre-flight đã có bằng chứng.
+Xin duyệt trên chat, tóm tắt tối đa 10 dòng: mục tiêu, các task, rủi ro, thứ tự, điều đã tự quyết. Khi nào phải có người dùng duyệt: theo định nghĩa ở mục "Cỡ task" của skill `flow`. Plan còn lại tự chuyển `APPROVED` khi pre-flight đã có bằng chứng.
 
 Duyệt xong sang skill `flow-execute`.
