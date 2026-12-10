@@ -30,7 +30,7 @@ function repo(t, verifyRun = 'node -e 0') {
   return dir;
 }
 
-const row = (out, name) => out.split('\n').find((l) => new RegExp(`^[✓✗] ${name}\\b`).test(l)) || '';
+const row = (out, name) => out.split('\n').find((l) => new RegExp(`^[✓✗⚠] ${name}\\b`).test(l)) || '';
 
 test('a clean change passes every mechanical post check', (t) => {
   const dir = repo(t);
@@ -51,6 +51,15 @@ test('a new secret fails the check row and the command exits nonzero', (t) => {
   assert.match(row(r.stdout, 'verify'), /✓/);
 });
 
+test('a module without context is flagged as advice and does not fail the check', (t) => {
+  const dir = repo(t);
+  write(path.join(dir, 'src', 'members', 'card.mjs'), 'export const card = () => 1;\n');
+  const r = flow(dir, 'post', '--check');
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(row(r.stdout, 'context'), /⚠.*src\/members/);
+  assert.match(r.stdout, /không chặn/);
+});
+
 test('a red verify, a module without context and an unfinished plan each fail their own row', (t) => {
   const dir = repo(t, 'node -e "process.exit(3)"');
   write(path.join(dir, 'src', 'members', 'card.mjs'), 'export const card = () => 1;\n');
@@ -63,6 +72,6 @@ test('a red verify, a module without context and an unfinished plan each fail th
   const r = flow(dir, 'post', '--check');
   assert.equal(r.status, 1);
   assert.match(row(r.stdout, 'verify'), /✗/);
-  assert.match(row(r.stdout, 'context'), /✗.*src\/members/);
+  assert.match(row(r.stdout, 'context'), /⚠.*src\/members/);
   assert.match(row(r.stdout, 'plan'), /✗.*cards.*1 task/);
 });

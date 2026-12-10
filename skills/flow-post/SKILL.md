@@ -9,7 +9,7 @@ description: Dùng khi vừa sửa mã và sắp nói xong, sắp mở PR, kể 
 
 ## 1–2. Phần máy kiểm
 
-`flow post --check` (thêm `--base <nhánh gốc>` khi so cả nhánh). Một bảng gồm verify (đủ khi cỡ L), `flow check` (bí mật, chú thích, lộ harness, tên, DRY), `CONTEXT.md` của module đã chạm, và task còn mở trong plan. Mục trượt thì sửa mã cho qua, không nới công cụ, rồi chạy lại. Mã thoát khác 0 nghĩa là chưa được nói xong.
+`flow post --check` (thêm `--base <nhánh gốc>` khi so cả nhánh). Một bảng gồm verify (đủ khi cỡ L), `flow check` (bí mật, chú thích, lộ harness, tên, DRY), `CONTEXT.md` của module đã chạm (chỉ gợi ý, ⚠), và task còn mở trong plan. Mục ✗ thì sửa mã cho qua, không nới công cụ, rồi chạy lại. Mã thoát khác 0 nghĩa là chưa được nói xong.
 
 - Bước verify bị bỏ qua không phải là xanh; ghi rõ bước nào và vì sao. Đỏ thì phân biệt đỏ sẵn so với mốc và đỏ do mình.
 - Bộ test nặng mà CI phủ thì đẩy nhánh và đọc kết quả CI, không chạy lại trên máy. Chưa có kết quả CI thì chưa ghi là xanh.
