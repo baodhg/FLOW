@@ -17,6 +17,35 @@ Test phải có khả năng thất bại. Test không thể đỏ thì không ch
 
 Lệnh chạy một test và đếm test theo stack: [references/stacks.md](references/stacks.md).
 
+## Chạy trên máy theo ngân sách
+
+Máy người dùng không phải CI. Mỗi lần chạy trên máy chỉ để trả lời một câu hỏi về chỗ vừa sửa.
+
+- Trong vòng sửa, chỉ chạy đúng ca liên quan bằng bộ lọc tên ca hoặc tệp. Sửa một ca thì chạy lại ca đó, không chạy lại cả bộ.
+- Bộ đầy đủ là việc của CI. Trước khi đẩy, biết CI phủ những bộ nào và để CI chạy chúng.
+- Bộ CI không phủ, ví dụ cần bản build riêng, chạy trên máy đúng một lần, sau commit cuối, ngay trước khi tuyên bố xong.
+- Lệnh tổng chạy với giới hạn song song.
+- Không chạy hai bộ nặng cùng lúc. Đã đổi mã thì dừng lượt đang chạy, vì kết quả của nó không còn đúng.
+- Ca lúc đỏ lúc xanh khi máy tải nặng là test phụ thuộc thời điểm: sửa test để chờ đúng trạng thái, không chạy lại cho tới khi gặp xanh.
+
+Khai ở `testBudget` trong profile để hook chặn lệnh vi phạm:
+
+```json
+"testBudget": {
+  "mode": "block",
+  "heavy": [{ "match": "(^|\\s)node\\s[^;&|]*--test\\b[^;&|]*catalog\\.browser\\.test", "narrow": ["--test-name-pattern"], "why": "mỗi ca mở một trình duyệt" }],
+  "once": [{ "match": "LIBRARY_OFFLINE=1\\s[^;&|]*(\\s)test(\\s|$)", "why": "CI không dựng bản ngoại tuyến" }],
+  "require": [{ "match": "(^|[;&|(]\\s*|(\\s|^)pnpm\\s+(exec\\s+)?)turbo\\s+run(\\s|$)", "with": "--concurrency", "why": "giữ máy còn dùng được" }]
+}
+```
+
+- `heavy`: lệnh khớp `match` mà không khớp mẫu nào trong `narrow` thì bị chặn.
+- `once`: chỉ chạy khi cây làm việc đã commit hết, mỗi commit một lần.
+- `require`: lệnh khớp `match` phải chứa `with`.
+- `mode` là `off`, `warn` hoặc `block`. `flow doctor` báo mục khai sai.
+- Mẫu so trên toàn văn lệnh, kể cả chuỗi nằm trong lệnh tìm kiếm hay nội dung ghi ra tệp. Neo mẫu vào chỗ gọi trình chạy test hoặc đầu lệnh, để lệnh chỉ đọc không bị chặn nhầm. Khai xong thì thử vài lệnh chạy thật và vài lệnh chỉ nhắc tên bộ test.
+- Bị chặn nhầm thì sửa mẫu trong profile, không viết lại lệnh để lách.
+
 ## Thiết kế ca
 
 - Đối chứng âm và dương: `Member` đủ điều kiện được mượn, `Member` đang nợ quá hạn bị từ chối. Thiếu một chiều thì test có thể xanh nhờ hàm luôn trả cùng một kết quả.

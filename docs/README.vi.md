@@ -52,9 +52,10 @@ flow install --agents claude,codex --skills core
 | `--scope user\|project` | Toàn máy (mặc định) hoặc chỉ repo hiện tại. `--dir path` để chọn repo khác |
 | `--agents a,b` | Chỉ các agent này: `claude`, `codex`, `gemini`. Mặc định: tất cả |
 | `--skills a,b` | Chỉ các skill này, hoặc `core` cho quy trình chính. Luôn có `flow`, và skill không chọn sẽ bị gỡ. Mặc định: tất cả |
+| `--adopt` | Cất bản skill FLOW chép cũ vào `.trash` rồi nối bản của gói, để skill luôn cùng phiên bản với `flow --version` |
 | `--dry` | Xem sẽ làm gì, không ghi |
 | `--no-bridge` | Không ghi cầu nối vào tệp chỉ dẫn toàn cục của agent |
-| `--hooks` | Tuỳ chọn: cài thêm hook nạp lại trạng thái và chặn ghi vào nhánh được bảo vệ, chặn đọc `.env` |
+| `--hooks` | Tuỳ chọn: cài thêm hook nạp lại trạng thái và chặn ghi vào nhánh được bảo vệ của repo mà lệnh nhắm tới, chặn đọc `.env` |
 
 ### Toàn máy hay một dự án
 
@@ -93,6 +94,8 @@ npm install -g flow-harness@latest
 flow install
 ```
 
+Skill, hook và khối chỉ dẫn chỉ ở một nơi. Khi bản cài cấp người dùng đã có, `flow install --scope project` không thêm bản riêng cho dự án và gỡ bản mà lần cài dự án cũ để lại, nên mỗi hook chỉ chạy một lần. Chuyển sang máy khác thì chạy lại `flow install --hooks`; nếu đường dẫn gốc không còn, hook tìm gói trên `PATH` trước rồi mới tới `~/.local/share`.
+
 Khi gỡ, chạy `flow uninstall` trước. Làm ngược thứ tự thì skill và khối chỉ dẫn còn nằm lại trong cấu hình agent.
 
 ```bash
@@ -119,27 +122,84 @@ Mỗi giá trị trong `.flow/profile.json` có nguồn ghi ở `_sources`. Lớ
 
 Thứ đội nhìn thấy theo đội, thứ chỉ người dùng thấy theo người dùng. Một dự án trắng nhận sở thích của bạn làm quy ước; một repo đã có đội giữ nguyên quy ước của đội.
 
-## Các skill
+## FLOW giải quyết một việc thế nào
 
-| Skill | Việc |
-|---|---|
-| `flow` | Cửa vào: định vị, thứ tự đọc, cỡ task, nguyên tắc, quy ước, cách hỏi người dùng |
-| `flow-init` | Đưa một dự án vào quy trình |
-| `flow-explore` | Điều tra phạm vi, không sửa mã |
-| `flow-plan` | Viết kế hoạch, chia task, vòng đời trạng thái |
-| `flow-execute` | Thi hành plan đã duyệt, các điểm dừng |
-| `flow-post` | Đóng việc: verify, vệ sinh, nghiệm thu, review, ngữ cảnh, giao |
-| `flow-test` | Thiết kế test có khả năng thất bại |
-| `flow-runbook` | Quy trình chạy tay đọc được kết quả |
-| `flow-review` | Soát độc lập bằng subagent mới |
-| `flow-context` | Tài liệu ngữ cảnh theo module, service và chuẩn chung |
-| `flow-learn` | Ghi luật và memory, ranh giới với bộ skill |
-| `flow-sync` | Đồng bộ ngữ cảnh với mã |
-| `flow-worktree` | Làm song song an toàn |
-| `flow-secrets` | Dò bí mật và thông tin cá nhân mà không in giá trị |
-| `flow-report` | Biến việc đã làm thành báo cáo ngày, báo cáo miệng, standup hoặc báo cáo tuần |
+Mọi việc đi qua bốn bước. Cỡ việc quyết định cần bao nhiêu bước; bước cuối không bao giờ bỏ, vì đó là nơi phép đo thật diễn ra.
 
-Gọi skill: Claude Code `/flow-x`, Gemini `/flow:x`, Codex `/prompts:flow-x`.
+```
+explore  →  plan  →  execute  →  post
+tìm phạm vi   chia thành   làm từng task,   verify, nghiệm thu thật,
+và thứ đã có  task kiểm    test trước,      review cả nhánh,
+              được         mỗi task một     cập nhật ngữ cảnh, giao
+                           commit
+```
+
+| Cỡ | Dấu hiệu | Đường đi |
+|---|---|---|
+| S | Một module, vài tệp, không chạm tiền, auth, schema, hợp đồng | Sửa, rồi `flow-post` |
+| M | Nhiều tệp hoặc nhiều module, cần chia bước | `flow-explore` → `flow-plan` → `flow-execute` → `flow-post` |
+| L | Nhiều repo, tiền, auth, schema, sự kiện, luật critical | Như M, thêm bạn duyệt plan trên chat |
+
+Plan cần bạn duyệt khi là cỡ L, khi impact score vượt `impact.humanReviewAt`, hoặc khi chạm vùng rủi ro cao hay critical.
+
+### Index các skill
+
+Gọi skill: Claude Code `/flow-x`, Gemini `/flow:x`, Codex `/prompts:flow-x`. Agent cũng tự nạp khi tình huống khớp.
+
+**Đường chính**
+
+| Skill | Dùng khi | Bạn hay nói | Lệnh chính | Kế tiếp |
+|---|---|---|---|---|
+| `flow` | Trước mọi việc với mã trong repo có `.flow/` | "đọc gì trước", "luật dự án" | `flow where`, `flow rules find` | bước theo cỡ việc |
+| `flow-explore` | Việc có thể lan qua nhiều module hay nhiều repo, hoặc chạm tiền, auth, schema, sự kiện | "tìm hiểu trước", "ảnh hưởng tới đâu", "có sẵn chưa" | `flow dup find`, `flow gates --print explore` | `flow-plan`, hoặc `flow-post` với cỡ S |
+| `flow-plan` | Việc cần nhiều bước hoặc cần bạn duyệt | "lên kế hoạch", "chia việc" | `flow plan new`, `flow plan decide`, `flow plan status` | `flow-execute` |
+| `flow-execute` | Plan đã duyệt, hoặc quay lại làm tiếp | "bắt đầu đi", "làm tiếp", "chạy hết task" | `flow task next`, `flow check --staged`, `flow task done` | `flow-post` |
+| `flow-post` | Sắp nói xong, mở PR hay bàn giao, kể cả sửa một dòng | "xong chưa", "đóng việc", "mở PR đi" | `flow verify --full`, `flow check --base`, `flow doctor` | — |
+
+**Chất lượng**
+
+| Skill | Dùng khi | Bạn hay nói | Lệnh chính | Kế tiếp |
+|---|---|---|---|---|
+| `flow-test` | Viết hay đánh giá test, hoặc xanh mà chưa tin | "test trước", "sao test vẫn xanh" | trình chạy test của repo, `testBudget` | quay về bước đang làm |
+| `flow-review` | Cần cặp mắt không dính vào lúc viết | "xem lại diff này", "có lặp code không" | `flow rules find --changed`, `flow dup check` | sửa mục chặn rồi đi tiếp |
+| `flow-runbook` | Người hay agent phải chạy tay một quy trình và đọc kết quả | "các bước cho QC", "script sửa dữ liệu", "các bước lên bản" | `flow runbook new`, `flow runbook lint` | `flow-post` |
+
+**Kiến thức**
+
+| Skill | Dùng khi | Bạn hay nói | Lệnh chính | Kế tiếp |
+|---|---|---|---|---|
+| `flow-context` | Module thiếu tài liệu, hoặc tài liệu nói khác mã | "viết tài liệu module" | `flow context new`, `flow context coverage` | quay về bước đang làm |
+| `flow-learn` | Bạn chỉnh cách agent làm, hoặc vừa tìm ra nguyên nhân gốc | "nhớ nhé", "từ giờ", "thêm rule" | `flow rules new`, `flow memory new` | — |
+| `flow-sync` | Quay lại sau thời gian dài hoặc vừa kéo nhiều thay đổi | "tài liệu còn đúng không", "sync" | `flow sync`, `flow context stale`, `flow sync --mark` | `flow-context` cho module thiếu |
+
+**Vào dự án**
+
+| Skill | Dùng khi | Bạn hay nói | Lệnh chính | Kế tiếp |
+|---|---|---|---|---|
+| `flow-init` | Đưa một dự án vào quy trình lần đầu | "cài quy trình cho repo này", "tôi vừa nhận repo này" | `flow fingerprint`, `flow init`, `flow onboard` | `flow-secrets`, rồi `flow` |
+| `flow-secrets` | Soát khoá, mật khẩu, thông tin cá nhân, hoặc đọc `.env` an toàn | "có lộ key không", "quét secret" | `flow secrets scan`, `flow secrets env` | — |
+
+**Hỗ trợ**
+
+| Skill | Dùng khi | Bạn hay nói | Lệnh chính | Kế tiếp |
+|---|---|---|---|---|
+| `flow-worktree` | Từ hai luồng việc trở lên trên cùng một repo | "chạy song song", "sửa gấp giữa chừng" | `flow wt new`, `flow wt done` | bước của từng luồng |
+| `flow-report` | Cần báo cáo việc đã làm thật | "báo cáo ngày", "standup", "tổng kết tuần" | `flow report collect` | — |
+| `flow-sessions` | Tìm session của agent khác, hoặc bàn giao khi hết quota | "tìm session Codex lúc nãy", "làm tiếp bằng Claude" | `flow sessions` | bước mà session đang dở |
+
+**Chuyên đề**
+
+| Skill | Dùng khi | Bạn hay nói | Lệnh chính | Kế tiếp |
+|---|---|---|---|---|
+| `blender-craft` | Dựng, xuất hay nghiệm thu mô hình 3D bằng Blender cho game hoặc web | "dựng mô hình", "xuất glb", "mặt bị đen" | script đi kèm skill | — |
+
+## Phiên bản và nâng cấp
+
+- release-please làm bản phát hành từ commit trên `main`: `feat` tăng minor, `fix` tăng patch, thay đổi phá vỡ đánh dấu `!` tăng major. Tag git `vX.Y.Z` là nguồn sự thật; không ai sửa số phiên bản bằng tay.
+- Skill là link vào gói đã cài nên luôn cùng phiên bản với `flow --version`. Không sửa tay skill đã cài; sửa ở repo này rồi phát hành. `flow install --adopt` đưa bản skill chép cũ về lại dạng link.
+- `branches.protected` chặn đẩy thẳng và xoá nhánh; PR vào nhánh vẫn mở được. `branches.ownerOnly` chặn thêm việc mở PR nhắm vào nhánh, và agent để việc merge vào nhánh đó cho chủ dự án. Profile version 1, nơi `protected` làm cả hai việc, giữ nguyên hành vi: `flow onboard refresh` chép các nhánh đó sang `ownerOnly` và nâng lên version 2.
+- Mỗi repo ghi phiên bản FLOW đã ghi `.flow/` lần cuối. `flow doctor` báo repo được ghi bởi bản cũ hơn, hook cài hai lần hoặc trỏ vào bản cài khác, và skill chép trong repo.
+- Từ 1.0.0, những thứ sau ổn định và chỉ đổi ở bản major: tên skill, lệnh `flow` và cờ của chúng, định dạng `.flow/profile.json`, định dạng lệnh hook và khối chỉ dẫn.
 
 ## Bố cục `.flow/`
 

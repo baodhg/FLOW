@@ -217,7 +217,7 @@ test('the core preset links only core skills and hooks can be turned on', async 
   const { code, text } = await play([ENTER, DOWN, ENTER, DOWN, ENTER, ENTER], { home, env: homeEnv(home), runner: realRunner(home) });
   assert.equal(code, 0, text);
   assert.deepEqual(fs.readdirSync(path.join(home, '.claude', 'skills')).sort(), [...CORE_SKILLS].sort());
-  assert.match(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'), /hook pretool/);
+  assert.match(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'), / -- flow-harness-hook pretool /);
 });
 
 test('a custom list keeps the required entry skill even if the user tries to remove it', async (t) => {
@@ -315,6 +315,15 @@ test('files the pack does not own are reported instead of overwritten', async (t
   assert.equal(fs.readFileSync(path.join(foreign, 'mine.md'), 'utf8'), 'keep');
   assert.match(text, /Left untouched because it is not ours/);
   assert.match(text, /flow-plan/);
+});
+
+test('workflow skills come first and domain skills such as blender-craft come last', () => {
+  const names = listSkills(PACK);
+  assert.equal(names[0], 'flow');
+  const firstOther = names.findIndex((name) => !name.startsWith('flow'));
+  assert.ok(firstOther > 0);
+  assert.ok(names.slice(firstOther).every((name) => !name.startsWith('flow')), names.join(','));
+  assert.ok(names.includes('blender-craft'));
 });
 
 test('every string exists in both languages', () => {

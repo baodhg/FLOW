@@ -14,7 +14,7 @@ It is neutral by design: it assumes no stack, language or commit style, and meas
 
 Works with Claude Code, Codex and Gemini CLI. Requires Node.js 20 or later.
 
-> **Language:** the guided setup follows your system language, English or Vietnamese. The skills and other CLI messages are currently written in Vietnamese. Agents can follow them whatever language you chat in, but you will read Vietnamese output from most `flow` commands. This project is at `0.x`, so behaviour may still change.
+> **Language:** the guided setup follows your system language, English or Vietnamese. The skills and other CLI messages are currently written in Vietnamese. Agents can follow them whatever language you chat in, but you will read Vietnamese output from most `flow` commands.
 
 ## Why you can trust it
 
@@ -54,9 +54,10 @@ flow install --agents claude,codex --skills core
 | `--scope user\|project` | Machine-wide, the default, or only the current repository. `--dir path` picks another repository |
 | `--agents a,b` | Only these agents: `claude`, `codex`, `gemini`. Default: all |
 | `--skills a,b` | Only these skills, or `core` for the main workflow. `flow` is always included, and skills you leave out are removed. Default: all |
+| `--adopt` | Move old copied FLOW skills to `.trash` and link the installed package instead, so skills always match `flow --version` |
 | `--dry` | Show what would change without writing anything |
 | `--no-bridge` | Skip the block in the global instruction files |
-| `--hooks` | Optional: add hooks that restore state after context compaction, and block writes to protected branches and direct reads of `.env` files |
+| `--hooks` | Optional: add hooks that restore state after context compaction, and block writes to the protected branches of the repository a command targets and direct reads of `.env` files |
 
 Global instruction files and agent settings are backed up before the first write.
 
@@ -97,6 +98,8 @@ npm install -g flow-harness@latest
 flow install
 ```
 
+Skills, hooks and the instruction block live in one place. Once the user install has them, `flow install --scope project` adds none of its own and removes those an older project install left, so each hook runs once. After moving to another machine, rerun `flow install --hooks`; if the original location is gone, hooks look for the package on `PATH` first and only then in `~/.local/share`.
+
 To uninstall, run `flow uninstall` first. In the opposite order, the skills and the instruction block stay behind in your agent configuration.
 
 ```bash
@@ -123,27 +126,84 @@ Every value in `.flow/profile.json` records its source in `_sources`. Later laye
 
 What your team can see follows the team, and what only you can see follows you. A blank project adopts your preferences as its conventions, while a repository with an existing team keeps the team's.
 
-## Skills
+## How FLOW solves a task
 
-| Skill | Purpose |
-|---|---|
-| `flow` | Entry point: orientation, reading order, task size, principles, conventions, asking the user |
-| `flow-init` | Bring a project into the workflow |
-| `flow-explore` | Investigate scope without changing code |
-| `flow-plan` | Write the plan, split tasks, track status |
-| `flow-execute` | Carry out an approved plan, with defined stopping points |
-| `flow-post` | Close the work: verify, clean up, accept, review, update context, hand over |
-| `flow-test` | Design tests that are able to fail |
-| `flow-runbook` | Manual procedures whose results can be read |
-| `flow-review` | Independent review by a fresh subagent |
-| `flow-context` | Context documents for modules, services and shared standards |
-| `flow-learn` | Record rules and memories, and the boundary with the pack |
-| `flow-sync` | Bring context back in line with the code |
-| `flow-worktree` | Run parallel work safely |
-| `flow-secrets` | Find secrets and personal data without printing their values |
-| `flow-report` | Turn real work into a daily, spoken, standup or weekly report |
+Every task goes through four steps. The size of the task decides how many of them it needs, and the last one is never skipped, because that is where the real measurements happen.
 
-Invoke a skill with `/flow-x` in Claude Code, `/flow:x` in Gemini CLI and `/prompts:flow-x` in Codex.
+```
+explore  →  plan  →  execute  →  post
+find the     split it    do the tasks,   verify, accept for real,
+scope and    into        test first,     review the whole branch,
+what exists  checkable   one commit      update context, hand over
+             tasks       each
+```
+
+| Size | Signs | Path |
+|---|---|---|
+| S | One module, a few files, no money, auth, schema or contract | Change it, then `flow-post` |
+| M | Several files or modules, needs steps | `flow-explore` → `flow-plan` → `flow-execute` → `flow-post` |
+| L | Several repositories, money, auth, schema, events, critical rules | As M, and you approve the plan in chat |
+
+A plan needs your approval when it is size L, when its impact score passes `impact.humanReviewAt`, or when it touches a high or critical risk area.
+
+### Skill index
+
+Invoke a skill with `/flow-x` in Claude Code, `/flow:x` in Gemini CLI and `/prompts:flow-x` in Codex. Agents also load them on their own when the situation matches.
+
+**Main path**
+
+| Skill | Use it when | You might say | Main commands | Next |
+|---|---|---|---|---|
+| `flow` | Before any code work in a repository with `.flow/` | "what do I read first", "project rules" | `flow where`, `flow rules find` | the step for the task size |
+| `flow-explore` | The work may spread across modules or repositories, or touches money, auth, schema or events | "look first", "how far does this reach", "does this exist" | `flow dup find`, `flow gates --print explore` | `flow-plan`, or `flow-post` for size S |
+| `flow-plan` | The work needs several steps or your approval | "write a plan", "split the tasks" | `flow plan new`, `flow plan decide`, `flow plan status` | `flow-execute` |
+| `flow-execute` | A plan is approved, or you resume after a break | "start", "carry on", "run all tasks" | `flow task next`, `flow check --staged`, `flow task done` | `flow-post` |
+| `flow-post` | You are about to call the work done, open a PR or hand over, even for a one-line fix | "is it done", "close it", "open the PR" | `flow verify --full`, `flow check --base`, `flow doctor` | — |
+
+**Quality**
+
+| Skill | Use it when | You might say | Main commands | Next |
+|---|---|---|---|---|
+| `flow-test` | Writing or judging tests, or a green result you do not trust | "test first", "why is it still green" | the repository's own test runner, `testBudget` | back to the step you came from |
+| `flow-review` | You need eyes that did not write the change | "review this diff", "is there duplicate code" | `flow rules find --changed`, `flow dup check` | fix blocking items, then continue |
+| `flow-runbook` | A person or agent must run a procedure by hand and read the result | "steps for QA", "data fix script", "release steps" | `flow runbook new`, `flow runbook lint` | `flow-post` |
+
+**Knowledge**
+
+| Skill | Use it when | You might say | Main commands | Next |
+|---|---|---|---|---|
+| `flow-context` | A module has no context document, or the document disagrees with the code | "document this module" | `flow context new`, `flow context coverage` | the step you came from |
+| `flow-learn` | You correct how the agent works, or a root cause is found | "remember this", "from now on", "add a rule" | `flow rules new`, `flow memory new` | — |
+| `flow-sync` | You return after a while or pulled many changes | "is the context still right", "sync" | `flow sync`, `flow context stale`, `flow sync --mark` | `flow-context` for missing modules |
+
+**Joining a project**
+
+| Skill | Use it when | You might say | Main commands | Next |
+|---|---|---|---|---|
+| `flow-init` | Bringing a project into the workflow for the first time | "set this repo up", "I just joined this project" | `flow fingerprint`, `flow init`, `flow onboard` | `flow-secrets`, then `flow` |
+| `flow-secrets` | Checking for keys, passwords or personal data, or reading `.env` safely | "did we leak a key", "scan for secrets" | `flow secrets scan`, `flow secrets env` | — |
+
+**Support**
+
+| Skill | Use it when | You might say | Main commands | Next |
+|---|---|---|---|---|
+| `flow-worktree` | Two or more lines of work share a repository | "run these in parallel", "hotfix while this is open" | `flow wt new`, `flow wt done` | the step for each line of work |
+| `flow-report` | You need a report of real work done | "daily report", "standup", "weekly summary" | `flow report collect` | — |
+| `flow-sessions` | Finding a session of another agent, or handing work over when quota runs out | "find my last Codex session", "continue in Claude" | `flow sessions` | the step the session was in |
+
+**Specialist**
+
+| Skill | Use it when | You might say | Main commands | Next |
+|---|---|---|---|---|
+| `blender-craft` | Building, exporting or reviewing 3D models with Blender for a game or website | "model this", "export glb", "the faces are black" | scripts inside the skill | — |
+
+## Versions and upgrades
+
+- Releases are made by release-please from the commits on `main`: `feat` raises the minor version, `fix` the patch version, and a breaking change marked with `!` the major version. The git tag `vX.Y.Z` is the source of truth; nobody edits the version by hand.
+- Skills are linked to the installed package, so they always match `flow --version`. Do not edit installed skills; change them here and release. `flow install --adopt` turns old copied skills back into links.
+- `branches.protected` blocks direct pushes and deletion; pull requests into the branch stay open. `branches.ownerOnly` also blocks opening a pull request against the branch, and agents leave merging into it to the owner. A version 1 profile, where `protected` did both, keeps its behaviour: `flow onboard refresh` copies those branches into `ownerOnly` and raises it to version 2.
+- Each repository records which FLOW version last wrote its `.flow/`. `flow doctor` reports a repository written by an older version, hooks installed twice or pointing at another install, and copied skills.
+- From 1.0.0 these are stable and change only in a major release: skill names, `flow` commands and their flags, the `.flow/profile.json` format, the hook command format and the instruction block.
 
 ## The `.flow/` directory
 
@@ -205,7 +265,11 @@ node bin/flow.mjs provenance --against <project directory>
 
 This is an independent project. It is not affiliated with, sponsored by or endorsed by Anthropic, OpenAI or Google. Claude and Claude Code are trademarks of Anthropic, Codex is a trademark of OpenAI, and Gemini is a trademark of Google; these names are used only to say which products the tool works with.
 
-The package has no npm dependencies. `gitleaks` is an optional tool and is not bundled: if it is on your machine, `flow secrets scan` also calls it, and otherwise that layer is skipped.
+`gitleaks` is an optional tool and is not bundled: if it is on your machine, `flow secrets scan` also calls it, and otherwise that layer is skipped.
+
+## Find and hand off agent sessions
+
+Run `flow sessions` in a project to browse its locally saved Codex, Claude Code, agy and Gemini CLI sessions (all worktrees included) in one tab per agent, and resume with the original agent in full-access mode (no permission prompts, no sandbox); `--all` lists every project. `flow sessions mcp` exposes bounded history search and reads to MCP clients for handoffs across agents. See [session handoff](docs/session-handoff.md) ([Tiếng Việt](docs/session-handoff.vi.md)) for setup, examples, quota and privacy considerations.
 
 ## License
 

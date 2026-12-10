@@ -2,6 +2,102 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [1.0.2](https://github.com/baodhg/FLOW/compare/v1.0.1...v1.0.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **doctor:** ask for a refresh only when the minor or major version changes ([#48](https://github.com/baodhg/FLOW/issues/48)) ([7e3c88b](https://github.com/baodhg/FLOW/commit/7e3c88b65a793c2c32ccd4f6555ba49836df227d))
+
+## [1.0.1](https://github.com/baodhg/FLOW/compare/v1.0.0...v1.0.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **install:** drop the "hooks not installed" hint when user-level hooks exist ([#46](https://github.com/baodhg/FLOW/issues/46)) ([9e5a7e6](https://github.com/baodhg/FLOW/commit/9e5a7e603d74398affbbeac139e8f51d49c0a686))
+
+## [1.0.0](https://github.com/baodhg/FLOW/compare/v0.9.1...v1.0.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* branches.protected now blocks only direct pushes and deletion. Opening a pull request against a branch is blocked only for branches.ownerOnly. Profiles are now version 2; a version 1 profile keeps its behaviour until flow onboard refresh copies its protected branches into ownerOnly.
+
+### Features
+
+* adopt old copied skills with flow install --adopt so installed skills always match the package ([#37](https://github.com/baodhg/FLOW/issues/37)) ([af4c5bf](https://github.com/baodhg/FLOW/commit/af4c5bfaa5908f83f6e62c6d0feb76cbcc8854ea))
+* keep FLOW skills, hooks and instructions in one place and find the hook entry from any install ([#39](https://github.com/baodhg/FLOW/issues/39)) ([816f437](https://github.com/baodhg/FLOW/commit/816f4377843210a6d3a3a39a2b76f2abb2bb3ad0))
+* let protected branches take pull requests and keep owner-only branches for the owner ([#45](https://github.com/baodhg/FLOW/issues/45)) ([6a3a1a5](https://github.com/baodhg/FLOW/commit/6a3a1a57e3879f915387ab301366e89373719cbb))
+* record which FLOW version wrote each repo and let doctor report duplicate, stale or empty setup ([#40](https://github.com/baodhg/FLOW/issues/40)) ([2034cce](https://github.com/baodhg/FLOW/commit/2034cceb5d99afee5449d6238cecc3d1d7b60eda))
+
+
+### Bug Fixes
+
+* close worktrees after merge, fix the mechanism before producing more, and never fake acceptance events ([#33](https://github.com/baodhg/FLOW/issues/33)) ([345fc0c](https://github.com/baodhg/FLOW/commit/345fc0c351799908d0bbb4bfd742c84649990d18))
+* make the instruction block, skills and init notes agree on precedence, approval and where a rule lives ([#41](https://github.com/baodhg/FLOW/issues/41)) ([b71eab6](https://github.com/baodhg/FLOW/commit/b71eab61d86cef8467704f7b3d96fe3aacf82703))
+* stop treating skills FLOW installed as the project's own instructions ([#35](https://github.com/baodhg/FLOW/issues/35)) ([174109b](https://github.com/baodhg/FLOW/commit/174109b835c161768ee2a12caf420df77d43d1a7))
+
+
+### Miscellaneous Chores
+
+* release 1.0.0 and bump the major version for breaking changes from now on ([#44](https://github.com/baodhg/FLOW/issues/44)) ([da28029](https://github.com/baodhg/FLOW/commit/da28029de5fdbfc6ef445b5fc9ee06887a269dcc))
+
+## [0.9.1](https://github.com/baodhg/FLOW/compare/v0.9.0...v0.9.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* anchor the test budget example to the command that runs the suite ([#30](https://github.com/baodhg/FLOW/issues/30)) ([e071c3a](https://github.com/baodhg/FLOW/commit/e071c3a55c9a20ed01f4e39bb9f6b47ee87360bb))
+
+## [0.9.0](https://github.com/baodhg/FLOW/compare/v0.8.0...v0.9.0) (2026-12-08)
+
+
+### Features
+
+* hold local test runs to a per-project budget enforced by the pretool hook ([#28](https://github.com/baodhg/FLOW/issues/28)) ([6f9e4e7](https://github.com/baodhg/FLOW/commit/6f9e4e7b60351d905f577eb3d87d30e5b947e1c8))
+
+## [0.8.0](https://github.com/baodhg/FLOW/compare/v0.7.0...v0.8.0) (2026-12-04)
+
+
+### Features
+
+* add a channel cushion helper and turn closed shells outward ([#26](https://github.com/baodhg/FLOW/issues/26)) ([dfede2e](https://github.com/baodhg/FLOW/commit/dfede2e68aef4634219f8a80361f7c3744480d0f))
+
+## [0.7.0](https://github.com/baodhg/FLOW/compare/v0.6.0...v0.7.0) (2026-12-04)
+
+
+### Features
+
+* add a Blender craft skill that builds, audits, views and reviews 3D models ([#24](https://github.com/baodhg/FLOW/issues/24)) ([3b3c53c](https://github.com/baodhg/FLOW/commit/3b3c53cad79c9cd3896404397330b213f410e8f4))
+
+## [0.6.0](https://github.com/baodhg/FLOW/compare/v0.5.0...v0.6.0) (2026-12-03)
+
+
+### Features
+
+* browse sessions by platform and resume with full access ([#22](https://github.com/baodhg/FLOW/issues/22)) ([6bdeef2](https://github.com/baodhg/FLOW/commit/6bdeef2ea3e22866a4a77b5af08bb82e7f523f5a))
+
+## [0.5.0](https://github.com/baodhg/FLOW/compare/v0.4.2...v0.5.0) (2026-12-03)
+
+
+### Features
+
+* find and hand off coding sessions across agents ([#20](https://github.com/baodhg/FLOW/issues/20)) ([79ea9f6](https://github.com/baodhg/FLOW/commit/79ea9f6b70b3c29f82e9deea6baa8e8eb432aed0))
+
+## [0.4.2](https://github.com/baodhg/FLOW/compare/v0.4.1...v0.4.2) (2026-11-28)
+
+
+### Bug Fixes
+
+* apply protected branches of the repository a command targets ([abfef3e](https://github.com/baodhg/FLOW/commit/abfef3e895decc5649b884f9cf82ffea1b0c6e1a))
+
+## [0.4.1](https://github.com/baodhg/FLOW/compare/v0.4.0...v0.4.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* stop flagging accent-free Vietnamese syllables in PR descriptions ([e908459](https://github.com/baodhg/FLOW/commit/e9084592a3428a4329b7aa4a2b5eed16a851376e))
+
 ## [0.4.0](https://github.com/baodhg/FLOW/compare/v0.3.3...v0.4.0) (2026-11-09)
 
 

@@ -38,13 +38,18 @@ Chạy `flow where`. Sau đó:
 
 Post không bao giờ bỏ, kể cả với S, vì đó là nơi phép đo thật diễn ra.
 
+Plan phải có người dùng duyệt khi có một trong ba: cỡ L; impact score ở `flow-explore` vượt `impact.humanReviewAt`; chạm vùng rủi ro cao hoặc critical. Plan còn lại tự chuyển `APPROVED` khi pre-flight có bằng chứng.
+
+Khi quay lại để bàn giao một thay đổi đã merge, chạy phần hậu merge của `flow-post` và đối chiếu vòng đời worktree theo `flow-worktree`.
+
 ## Các skill
 
 - Vào dự án: skill `flow-init`, skill `flow-sync`
 - Đường chính: skill `flow-explore`, skill `flow-plan`, skill `flow-execute`, skill `flow-post`
 - Chất lượng: skill `flow-test`, skill `flow-review`, skill `flow-runbook`
 - Kiến thức: skill `flow-context`, skill `flow-learn`
-- Hỗ trợ: skill `flow-worktree`, skill `flow-secrets`, skill `flow-report`
+- Hỗ trợ: skill `flow-worktree`, skill `flow-secrets`, skill `flow-report`, skill `flow-sessions`
+- Chuyên đề: skill `blender-craft`
 
 ## Nguyên tắc
 
@@ -77,6 +82,12 @@ Post không bao giờ bỏ, kể cả với S, vì đó là nơi phép đo thậ
 | `language.code` | Tên định danh, chuỗi trong mã |
 | `language.team` | Mô tả PR, tên test, tài liệu lên repo |
 | `language.user` | Chat, nội dung trong `.flow/` |
+| `language.prose` | Tên cũ của `language.team`, chỉ đọc khi thiếu `team` |
+
+| `branches` | Nghĩa |
+|---|---|
+| `protected` | Hook chặn đẩy thẳng, đẩy cưỡng bức và xoá nhánh; PR vào nhánh vẫn mở được |
+| `ownerOnly` | Như `protected`, hook chặn thêm mở PR nhắm vào nhánh; merge vào nhánh để chủ dự án làm |
 
 | `hygiene.comments` | Nghĩa |
 |---|---|
