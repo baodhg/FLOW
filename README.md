@@ -54,6 +54,7 @@ flow install --agents claude,codex --skills core
 | `--scope user\|project` | Machine-wide, the default, or only the current repository. `--dir path` picks another repository |
 | `--agents a,b` | Only these agents: `claude`, `codex`, `gemini`. Default: all |
 | `--skills a,b` | Only these skills, or `core` for the main workflow. `flow` is always included, and skills you leave out are removed. Default: all |
+| `--adopt` | Move old copied FLOW skills to `.trash` and link the installed package instead, so skills always match `flow --version` |
 | `--dry` | Show what would change without writing anything |
 | `--no-bridge` | Skip the block in the global instruction files |
 | `--hooks` | Optional: add hooks that restore state after context compaction, and block writes to the protected branches of the repository a command targets and direct reads of `.env` files |
