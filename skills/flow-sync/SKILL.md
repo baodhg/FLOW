@@ -1,6 +1,6 @@
 ---
 name: flow-sync
-description: Dùng khi quay lại một repo có `.flow/` sau thời gian không đụng tới, sau khi kéo về nhiều thay đổi của người khác, hoặc khi `flow doctor` hay `flow context stale` cảnh báo tài liệu đã cũ. Người dùng hay nói "cập nhật tài liệu theo mã", "đồng bộ lại", "tài liệu còn đúng không", "vừa pull nhiều lắm", "sync".
+description: Dùng khi quay lại repo sau một thời gian hay sau khi kéo nhiều thay đổi. Hay nói "đồng bộ lại", "tài liệu còn đúng không", "sync".
 ---
 
 # flow-sync — đồng bộ ngữ cảnh

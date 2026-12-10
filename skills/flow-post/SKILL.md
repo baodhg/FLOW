@@ -1,6 +1,6 @@
 ---
 name: flow-post
-description: Dùng khi vừa thay đổi mã trong repo có `.flow/` và sắp tuyên bố hoàn thành, sắp mở PR, hoặc vừa hết danh sách task, kể cả với sửa nhỏ một dòng. Người dùng hay nói "xong chưa", "chốt lại", "đóng việc", "mở PR đi", "kiểm lại trước khi giao", "post".
+description: Dùng khi vừa sửa mã và sắp nói xong, sắp mở PR, kể cả sửa một dòng. Hay nói "xong chưa", "chốt lại", "mở PR đi", "post".
 ---
 
 # flow-post — đóng việc

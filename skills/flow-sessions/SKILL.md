@@ -1,6 +1,6 @@
 ---
 name: flow-sessions
-description: Dùng khi cần tìm session của Codex, Claude Code, agy hoặc Gemini CLI, tiếp tục bằng agent gốc, hoặc chuyển ngữ cảnh giữa các agent khi hết quota hay đổi công cụ.
+description: Dùng khi tìm hay chuyển session giữa Codex, Claude Code, agy, Gemini CLI. Hay nói "tìm session", "hết quota", "đổi agent".
 ---
 
 # flow-sessions — tìm session và bàn giao

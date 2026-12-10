@@ -1,6 +1,6 @@
 ---
 name: flow-secrets
-description: Dùng khi cần soát khoá, mật khẩu, thông tin cá nhân trong repo có `.flow/` — lúc mới nhận repo, trước khi mở công khai, khi `flow check` có cảnh báo, khi nghi bị lộ, khi cần đọc `.env` hay nối CSDL mà không để lộ giá trị. Người dùng hay nói "có lộ key không", "quét secret", "lỡ commit mật khẩu", "đổi khoá", "dữ liệu cá nhân", "PII".
+description: Dùng khi soát khoá, mật khẩu, dữ liệu cá nhân hay cần đọc .env an toàn. Hay nói "có lộ key không", "quét secret", "PII".
 ---
 
 # flow-secrets — bí mật và thông tin cá nhân
