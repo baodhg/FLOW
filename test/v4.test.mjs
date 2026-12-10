@@ -225,3 +225,50 @@ test('the session note states branch limits as enforced and leaves parked plans 
   assert.doesNotMatch(note, /Plan old-work/);
   assert.match(note, /1 plan PARKED/);
 });
+
+function approve(dir, slug, status = 'APPROVED') {
+  const active = path.join(dir, '.flow', 'plans', 'active');
+  const file = path.join(active, fs.readdirSync(active).find((f) => f.endsWith(`--${slug}.md`)));
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/^.*\*\*D1\*\*.*\n/m, ''));
+  const r = flow(dir, 'plan', 'status', slug, status);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+}
+
+function hookSession(dir, input) {
+  return spawnSync(process.execPath, [CLI, 'hook', 'session'], { cwd: dir, encoding: 'utf8', windowsHide: true, input: JSON.stringify({ cwd: dir, ...input }), env: { ...process.env, AGENT_FLOW_USER: USER_FILE } }).stdout;
+}
+
+test('a resumed session hears only what changed, while a compacted one gets the whole note again', () => {
+  const dir = newProject('session-diff-app');
+  assert.equal(flow(dir, 'init').status, 0);
+  assert.equal(flow(dir, 'plan', 'new', 'first-work').status, 0);
+  const start = hookSession(dir, { session_id: 's1', source: 'startup' });
+  assert.match(start, /FLOW đang bật/);
+  assert.match(start, /Plan first-work · DRAFT/);
+  const same = hookSession(dir, { session_id: 's1', source: 'resume' });
+  assert.doesNotMatch(same, /FLOW đang bật|Plan first-work/);
+  assert.match(same, /không đổi/);
+  approve(dir, 'first-work');
+  const changed = hookSession(dir, { session_id: 's1', source: 'resume' });
+  assert.match(changed, /Plan first-work · APPROVED/);
+  assert.doesNotMatch(changed, /FLOW đang bật/);
+  const compacted = hookSession(dir, { session_id: 's1', source: 'compact' });
+  assert.match(compacted, /FLOW đang bật/);
+  assert.match(compacted, /Plan first-work · APPROVED/);
+  const other = hookSession(dir, { session_id: 's2', source: 'resume' });
+  assert.match(other, /FLOW đang bật/, 'a session the hook has not spoken to gets everything');
+});
+
+test('the session note lists at most five plans, the ones being worked on first', () => {
+  const dir = newProject('session-order-app');
+  assert.equal(flow(dir, 'init').status, 0);
+  for (const s of ['a-draft', 'b-draft', 'c-draft', 'd-draft', 'e-draft', 'f-draft']) assert.equal(flow(dir, 'plan', 'new', s).status, 0);
+  approve(dir, 'f-draft');
+  approve(dir, 'e-draft');
+  approve(dir, 'e-draft', 'EXECUTING');
+  const note = hookSession(dir, { session_id: 'x', source: 'startup' });
+  const listed = [...note.matchAll(/^Plan (\S+)/gm)].map((m) => m[1]);
+  assert.deepEqual(listed.slice(0, 2), ['e-draft', 'f-draft']);
+  assert.equal(listed.length, 5);
+  assert.match(note, /1 plan khác/);
+});
