@@ -38,6 +38,8 @@ Chạy `flow where`. Sau đó:
 
 Post không bao giờ bỏ, kể cả với S, vì đó là nơi phép đo thật diễn ra.
 
+Khi quay lại để bàn giao một thay đổi đã merge, chạy phần hậu merge của `flow-post` và đối chiếu vòng đời worktree theo `flow-worktree`.
+
 ## Các skill
 
 - Vào dự án: skill `flow-init`, skill `flow-sync`
