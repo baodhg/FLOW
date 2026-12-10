@@ -65,7 +65,7 @@ function parseArgs(argv) {
   return opts;
 }
 
-const BOOL = new Set(['history', 'local', 'debt', 'no-gitleaks', 'no-pii', 'after', 'refresh', 'changed', 'staged', 'all', 'dry', 'full', 'force', 'json', 'strict', 'mark', 'check', 'retired', 'track-harness', 'no-global']);
+const BOOL = new Set(['history', 'local', 'debt', 'no-gitleaks', 'no-pii', 'after', 'refresh', 'changed', 'staged', 'all', 'dry', 'full', 'force', 'json', 'strict', 'mark', 'check', 'retired', 'track-harness', 'no-global', 'stale']);
 
 function normalize(opts) {
   for (const k of Object.keys(opts)) {
