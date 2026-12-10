@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { clusterize, scanText } from '../lib/dup.mjs';
+import { checkChanged, clusterize, scanText } from '../lib/dup.mjs';
 import { lintRunbook } from '../lib/runbook.mjs';
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'flow.mjs');
@@ -108,6 +108,27 @@ test('dup check blocks only NEW duplicates, honours baseline, allow list and can
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('dup check treats method names shared with Object.prototype as plain names', () => {
+  const method = (name, file) => ({ name, file, repo: 'library', tokens: 40 });
+  const funcs = ['constructor', 'toString', 'hasOwnProperty', 'valueOf'].flatMap((name) => [
+    method(name, 'src/loan.ts'),
+    method(name, 'src/member.ts'),
+  ]);
+  const findings = checkChanged({
+    funcs,
+    clusters: [],
+    changed: ['library/src/loan.ts'],
+    canonical: { renewLoan: 'src/loan.ts' },
+  });
+  assert.deepEqual(
+    findings.map((f) => [f.kind, f.fn.name]),
+    [
+      ['same-name', 'hasOwnProperty'],
+      ['same-name', 'valueOf'],
+    ],
+  );
 });
 
 test('existing duplicates recorded in the baseline are not blocked when their files are touched', () => {
