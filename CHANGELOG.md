@@ -2,6 +2,24 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [1.1.0](https://github.com/baodhg/FLOW/compare/v1.0.4...v1.1.0) (2026-12-10)
+
+
+### Features
+
+* **brief:** gather what to read before changing some files in one capped answer ([#57](https://github.com/baodhg/FLOW/issues/57)) ([42306d1](https://github.com/baodhg/FLOW/commit/42306d119bdf00253093db297bafa7a3f843388a))
+* **hook:** tell a resumed session only what changed and rank plans by progress ([#63](https://github.com/baodhg/FLOW/issues/63)) ([e73f0cd](https://github.com/baodhg/FLOW/commit/e73f0cd1f95a0d5552719309b7a0ef94d065da27))
+* **memory:** rank memory search and cap it at the best eight matches ([#55](https://github.com/baodhg/FLOW/issues/55)) ([bdbfef7](https://github.com/baodhg/FLOW/commit/bdbfef7519ef371bf0be717ca8f112f4547e11b6))
+* **selftest:** flag skills that name flow commands the CLI does not have ([#61](https://github.com/baodhg/FLOW/issues/61)) ([a895551](https://github.com/baodhg/FLOW/commit/a895551f3b5e10063f4898df24870e256575056f))
+* **size:** add flow size to weigh a change as S, M or L with reasons ([#64](https://github.com/baodhg/FLOW/issues/64)) ([854480d](https://github.com/baodhg/FLOW/commit/854480d5ff83da9e6c85ec6c308c1294eb4088ad))
+* **skills:** load context through flow brief and keep skill text lean ([#62](https://github.com/baodhg/FLOW/issues/62)) ([1f968e5](https://github.com/baodhg/FLOW/commit/1f968e5fca2c32000a456cca33c2b3d05ca9f0ce))
+
+
+### Bug Fixes
+
+* **check:** treat what a command-line program prints as its interface, not a log ([#59](https://github.com/baodhg/FLOW/issues/59)) ([37e6f28](https://github.com/baodhg/FLOW/commit/37e6f286908d50d5ae79e838ef40854e9312be7d))
+* **secrets:** stop reading token counts and decimal fractions as secrets or card numbers ([#60](https://github.com/baodhg/FLOW/issues/60)) ([98385a6](https://github.com/baodhg/FLOW/commit/98385a601d342b425ec8daa75ada03f6b9bf22fe))
+
 ## [1.0.4](https://github.com/baodhg/FLOW/compare/v1.0.3...v1.0.4) (2026-12-10)
 
 
