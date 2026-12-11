@@ -5,6 +5,8 @@ description: Dùng khi cần soát thay đổi bằng mắt độc lập, trư�
 
 # flow-review — soát độc lập
 
+Nạp xong: chạy `flow mark flow-review` một lần (im lặng, đếm lượt dùng; lỗi thì bỏ qua).
+
 Người viết thấy điều mình định viết, không thấy điều mình đã viết. Vì vậy review do một subagent mới làm, không phải chính phiên đang viết.
 
 ## Gói giao cho subagent

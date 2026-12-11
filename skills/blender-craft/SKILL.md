@@ -5,6 +5,8 @@ description: Dùng khi dựng, sửa, xuất, nghiệm thu mô hình 3D bằng B
 
 # blender-craft — dựng và nghiệm thu mô hình 3D
 
+Nạp xong: chạy `flow mark blender-craft` một lần (im lặng, đếm lượt dùng; lỗi thì bỏ qua).
+
 `<skill>` dưới đây là thư mục chứa tệp này.
 
 ## Trước khi dựng

@@ -5,6 +5,8 @@ description: Dùng khi việc có thể lan nhiều module, repo, hoặc chạm 
 
 # flow-explore — điều tra
 
+Nạp xong: chạy `flow mark flow-explore` một lần (im lặng, đếm lượt dùng; lỗi thì bỏ qua).
+
 Không sửa mã trong bước này. Kết quả là một khối thông tin đủ để viết plan.
 
 ## Các bước

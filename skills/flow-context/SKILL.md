@@ -5,6 +5,8 @@ description: Dùng khi module thiếu hoặc lệch CONTEXT.md, hay cần ghi c�
 
 # flow-context — ngữ cảnh module
 
+Nạp xong: chạy `flow mark flow-context` một lần (im lặng, đếm lượt dùng; lỗi thì bỏ qua).
+
 ## Các ngăn
 
 | Ngăn | Chứa | Không chứa |

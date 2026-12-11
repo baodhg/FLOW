@@ -5,6 +5,8 @@ description: Dùng khi viết, sửa hoặc đánh giá test, kể cả test gi�
 
 # flow-test — thiết kế test
 
+Nạp xong: chạy `flow mark flow-test` một lần (im lặng, đếm lượt dùng; lỗi thì bỏ qua).
+
 Test phải có khả năng thất bại. Test không thể đỏ thì không chứng minh gì.
 
 ## Vòng đỏ-xanh

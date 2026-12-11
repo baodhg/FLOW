@@ -5,6 +5,8 @@ description: Dùng khi đưa một dự án vào quy trình lần đầu. Hay n�
 
 # flow-init — vào dự án
 
+Nạp xong: chạy `flow mark flow-init` một lần (im lặng, đếm lượt dùng; lỗi thì bỏ qua).
+
 Bộ skill trung tính: không giả định stack, ngôn ngữ hay kiểu commit. Đo trước, cấu hình sau, hỏi phần lệch.
 
 ## Ai thắng ở đâu

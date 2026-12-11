@@ -5,6 +5,8 @@ description: Dùng khi phải chạy tay một quy trình và đọc được k�
 
 # flow-runbook — quy trình chạy tay
 
+Nạp xong: chạy `flow mark flow-runbook` một lần (im lặng, đếm lượt dùng; lỗi thì bỏ qua).
+
 ## Lệnh
 
 ```

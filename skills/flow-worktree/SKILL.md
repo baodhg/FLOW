@@ -5,6 +5,8 @@ description: Dùng khi có từ hai luồng việc trên một repo cùng lúc. 
 
 # flow-worktree — việc song song
 
+Nạp xong: chạy `flow mark flow-worktree` một lần (im lặng, đếm lượt dùng; lỗi thì bỏ qua).
+
 Một việc song song một worktree, vì hai tiến trình chung một cây làm việc sẽ ghi đè nhau mà không ai báo lỗi.
 
 ## Lệnh

@@ -11,12 +11,17 @@ import {
   claudeEvents,
   codexEvents,
   collectUsage,
+  agentColumns,
   maybeSendInBackground,
   parseSince,
+  readMarks,
+  recordMark,
+  renderTable,
   pendingRange,
   shouldAsk,
   summarize,
 } from '../lib/stat.mjs';
+import { agentSlug, detectAgent } from '../lib/agent.mjs';
 import worker, { shapeSummary, validateUsage } from '../telemetry/worker.js';
 
 const HOME = path.resolve(import.meta.dirname, '..');
@@ -43,6 +48,7 @@ function sandbox() {
     CODEX_HOME: path.join(root, '.codex'),
     AGENT_FLOW_USER: path.join(root, '.agent-flow', 'user.json'),
     FLOW_STAT_CACHE: path.join(root, '.agent-flow', 'stat-cache.json'),
+    FLOW_MARKS_DIR: path.join(root, '.agent-flow', 'marks'),
     FLOW_STAT_URL: '',
     NO_COLOR: '1',
   };
@@ -99,7 +105,7 @@ test('summary counts distinct sessions, splits by agent and lists unused skills'
     { d, s: 'flow', agent: 'codex', session: 'b' },
   ];
   const rows = summarize(events, SKILLS, { since: d, until: d });
-  assert.deepEqual(rows[0], { skill: 'flow-plan', sessions: 2, claude: 1, codex: 1, last: d });
+  assert.deepEqual(rows[0], { skill: 'flow-plan', sessions: 2, agents: { claude: 1, codex: 1 }, last: d });
   assert.equal(rows.find((r) => r.skill === 'flow-report').sessions, 0);
 });
 
@@ -156,7 +162,8 @@ test('server summary folds agents into one row per skill', () => {
     ],
     { since: '2026-11-11', until: '2026-12-10', installs: 3 },
   );
-  assert.deepEqual(s.skills, [{ skill: 'flow', sessions: 7, claude: 2, codex: 5, last: '2026-12-10' }]);
+  assert.deepEqual(s.skills, [{ skill: 'flow', sessions: 7, claude: 2, codex: 5, agents: { codex: 5, claude: 2 }, last: '2026-12-10' }]);
+  assert.deepEqual(s.agents, { codex: 5, claude: 2 });
 });
 
 test('CI, DO_NOT_TRACK and FLOW_TELEMETRY=0 always turn sharing off', () => {
@@ -189,7 +196,7 @@ test('flow stat reads Claude and Codex history and caches it', () => {
   assert.equal(r.status, 0, r.stderr);
   const data = JSON.parse(r.stdout);
   const plan = data.skills.find((s) => s.skill === 'flow-plan');
-  assert.deepEqual([plan.sessions, plan.claude, plan.codex], [2, 1, 1]);
+  assert.deepEqual([plan.sessions, plan.agents.claude, plan.agents.codex], [2, 1, 1]);
   assert.ok(fs.existsSync(env.FLOW_STAT_CACHE));
   const table = run('stat');
   assert.match(table.stdout, /flow-plan\s+█+\s+2\s+1\s+1\s+hôm nay/);
@@ -254,4 +261,69 @@ test('server turns away a flood from one address before touching the database', 
   const env = { PER_IP: { limit: async () => ({ success: false }) }, DB: { prepare() { throw new Error('database touched'); } } };
   const res = await worker.fetch(new Request('https://x/v1/usage', { method: 'POST', body: '{}', headers: { 'cf-connecting-ip': '203.0.113.9' } }), env);
   assert.equal(res.status, 429);
+});
+
+test('agent names fold to one short id; unknown agents keep their own slug', () => {
+  assert.equal(agentSlug('claude-code_2-1-337_agent'), 'claude');
+  assert.equal(agentSlug('codex-cli-0.5.1'), 'codex');
+  assert.equal(agentSlug('Antigravity'), 'agy');
+  assert.equal(agentSlug('grok'), 'grok');
+  assert.equal(agentSlug('zed-agent_1_2'), 'zed-agent');
+  assert.equal(agentSlug('../../etc'), '');
+});
+
+test('the agent comes from AI_AGENT, then agent env vars, then the parent processes', () => {
+  assert.deepEqual(detectAgent({ AI_AGENT: 'claude-code_2_agent', CLAUDE_CODE_SESSION_ID: 'abc' }, []), { agent: 'claude', session: 'abc' });
+  assert.equal(detectAgent({ CODEX_SANDBOX: 'seatbelt' }, []).agent, 'codex');
+  assert.equal(detectAgent({ GEMINI_CLI: '1' }, []).agent, 'gemini');
+  const chain = [{ pid: 40, name: '/bin/zsh' }, { pid: 30, name: '/opt/grok/bin/grok' }, { pid: 1, name: 'launchd' }];
+  assert.deepEqual(detectAgent({}, chain), { agent: 'grok', session: 'pid-30' });
+  assert.deepEqual(detectAgent({}, [{ pid: 40, name: 'bash' }]), { agent: 'unknown', session: 'pid-40' });
+});
+
+test('marks count any agent once per session; Claude and Codex marks are left to their history', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-marks-'));
+  const now = new Date('2026-12-10T09:00:00');
+  const mark = (skill, env, chain = []) => recordMark(skill, { home: HOME, env, chain, now, dir });
+  assert.equal(mark('flow-plan', { AI_AGENT: 'grok' }, [{ pid: 7, name: 'grok' }]), true);
+  assert.equal(mark('flow-plan', { AI_AGENT: 'grok' }, [{ pid: 7, name: 'grok' }]), true);
+  assert.equal(mark('flow-plan', { AI_AGENT: 'antigravity', AGY_SESSION_ID: 's9' }), true);
+  assert.equal(mark('flow-plan', { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'c1' }), true);
+  assert.equal(mark('not-a-pack-skill', { AI_AGENT: 'grok' }), false);
+  const events = readMarks(dir, '2026-12-01', new Set(['flow-plan']));
+  assert.deepEqual(events.map((e) => e.agent).sort(), ['agy', 'grok', 'grok']);
+  const [row] = summarize(events, new Set(['flow-plan']), { since: '2026-12-01', until: '2026-12-10' });
+  assert.deepEqual(row.agents, { agy: 1, grok: 1 });
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, '2026-12.jsonl'), 'utf8'), /Users|home/);
+});
+
+test('flow mark is silent, exits 0 even for nonsense, and flow stat shows the new agent', () => {
+  const { root, env, run } = sandbox();
+  const marked = spawnSync(process.execPath, [CLI, 'mark', 'flow-review'], { cwd: root, env: { ...env, AI_AGENT: 'grok' }, encoding: 'utf8' });
+  assert.equal(marked.status, 0);
+  assert.equal(marked.stdout + marked.stderr, '');
+  assert.equal(run('mark', 'no such skill; rm -rf /').status, 0);
+  assert.equal(run('mark').status, 0);
+  const data = JSON.parse(run('stat', '--json').stdout);
+  assert.deepEqual(data.skills.find((s) => s.skill === 'flow-review').agents, { grok: 1 });
+  assert.match(run('stat').stdout, /Grok/);
+});
+
+test('the table gives the busiest agents a column each and folds the rest into khác', () => {
+  const rows = [
+    { skill: 'flow', sessions: 15, agents: { codex: 6, claude: 4, gemini: 2, agy: 2, grok: 1 }, last: '2026-12-10' },
+  ];
+  assert.deepEqual(agentColumns(rows), { shown: ['codex', 'claude', 'agy'], folded: ['gemini', 'grok'] });
+  const table = renderTable(rows, { since: '2026-12-01', until: '2026-12-10' });
+  assert.match(table, /Codex\s+Claude\s+Antigravity\s+khác/);
+  assert.match(table, /flow\s+█+\s+15\s+6\s+4\s+2\s+3\s/);
+});
+
+test('the server takes any agent name, but not junk or a flood of agents', () => {
+  const now = new Date('2026-12-11T00:00:00Z').getTime();
+  const base = { schema: 1, id: '0f8fad5b-d9cb-469f-a165-70867728950e', v: '1.6.0', os: 'linux' };
+  const day = (agent) => ({ d: '2026-12-10', agent, counts: { flow: 1 } });
+  assert.equal(validateUsage({ ...base, days: [day('grok'), day('agy'), day('zed-agent')] }, now), '');
+  assert.equal(validateUsage({ ...base, days: [day('Grok Agent')] }, now), 'agent');
+  assert.equal(validateUsage({ ...base, days: Array.from({ length: 13 }, (_, i) => day(`agent${i}`)) }, now), 'agent');
 });

@@ -5,6 +5,8 @@ description: Dùng trước khi đọc hay sửa mã trong repo có `.flow/` (�
 
 # flow — cửa vào
 
+Nạp xong: chạy `flow mark flow` một lần (im lặng, đếm lượt dùng; lỗi thì bỏ qua).
+
 ## Bắt đầu
 
 1. `flow where`. Không có `.flow/`: làm theo quy ước sẵn có của repo, không tự khởi tạo (muốn đưa vào quy trình: skill `flow-init`). `flow onboard` còn điều cần chốt: hỏi người dùng trước khi sửa mã.
