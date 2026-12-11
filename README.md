@@ -24,6 +24,7 @@ This is a young project from one maintainer, so here is what you can check for y
 - **Verifiable builds.** Releases are built and published by GitHub Actions with [provenance](https://docs.npmjs.com/generating-provenance-statements/), linking the package to the exact public commit. After installing, run `npm audit signatures` in your project to verify it.
 - **No telemetry.** The package sends no data anywhere.
 - **Nothing changes without you seeing it.** The guided setup lists every change before applying it, and `flow install --dry` previews the same work.
+- **Measured, not claimed.** `evals/` runs fixed tasks through a real agent and records tokens, tool calls and pass rate per release; see [evals/results/BASELINE.md](https://github.com/baodhg/FLOW/blob/main/evals/results/BASELINE.md). Between 1.0.4 and 1.1.0 a multi-file feature used 36% fewer input tokens, and the pass rate rose from 15/18 to 18/18.
 - **Easy to try and remove.** `flow install --scope project` affects one repository and stays out of git; `flow uninstall --scope project` removes it again.
 
 See [SECURITY.md](SECURITY.md) for what the tool touches and its limits.
@@ -128,7 +129,7 @@ What your team can see follows the team, and what only you can see follows you. 
 
 ## How FLOW solves a task
 
-Every task goes through four steps. The size of the task decides how many of them it needs, and the last one is never skipped, because that is where the real measurements happen.
+Every task goes through four steps. The size of the task decides how many of them it needs, and the last one is never skipped, because that is where the real measurements happen. Each step leans on a command that does the mechanical part, so the agent spends its turns on judgment.
 
 ```
 explore  →  plan  →  execute  →  post
@@ -137,6 +138,16 @@ scope and    into        test first,     review the whole branch,
 what exists  checkable   one commit      update context, hand over
              tasks       each
 ```
+
+| Step | What the agent runs | What it gets back |
+|---|---|---|
+| Start | `flow brief --path <files> --task "…"` | Matching rules, module context, open plans, gates and the closest memories, capped at 3 KB |
+| Size | `flow size --path <files>` | S, M or L with the reasons, the impact score, and whether you must approve the plan |
+| Explore | `flow dup find "<intent>"` | Code that already does it, before anything new is written |
+| Execute | `flow task next <plan>` | The next task, and helpers this plan already created |
+| Post | `flow post --check` | Verify (full when the size is L), hygiene, module context and open tasks in one table; nonzero exit on any failure |
+| Review | `flow review pack` | Tasks, acceptance, rules, tool results and the diff for a fresh reviewer, without the writer's reasoning |
+| Learn | `flow ledger repeats` | Friction met in more than one plan, with a rule, gate, memory or skill change to fix it for good |
 
 | Size | Signs | Path |
 |---|---|---|
@@ -238,10 +249,10 @@ Run `flow help` for the full syntax. The main groups are:
 | Group | Commands |
 |---|---|
 | Setup | `setup`, `install`, `uninstall`, `fingerprint`, `onboard`, `user`, `where`, `init`, `exclude`, `doctor`, `reindex` |
-| Knowledge | `rules`, `memory`, `context`, `gates`, `sync` |
+| Knowledge | `brief`, `size`, `rules`, `memory`, `context`, `gates`, `sync`, `ledger` |
 | Secrets | `secrets scan`, `secrets env`, `secrets watch`, `secrets allow` |
 | Duplicates | `dup find`, `dup check`, `dup baseline`, `dup report`, `dup allow` |
-| Workflow | `plan`, `task`, `runbook`, `wt`, `verify`, `check`, `commitmsg`, `prmsg` |
+| Workflow | `plan`, `task`, `runbook`, `wt`, `verify`, `check`, `post`, `review`, `commitmsg`, `prmsg` |
 | Hooks | `hook pretool`, `hook session` |
 | Self-check | `selftest`, `provenance` |
 
