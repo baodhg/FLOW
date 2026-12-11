@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import {
+  bar,
+  blockedBy,
+  buildPayload,
+  claudeEvents,
+  codexEvents,
+  collectUsage,
+  maybeSendInBackground,
+  parseSince,
+  shouldAsk,
+  summarize,
+} from '../lib/stat.mjs';
+import { shapeSummary, validateUsage } from '../telemetry/worker.js';
+
+const HOME = path.resolve(import.meta.dirname, '..');
+const CLI = path.join(HOME, 'bin', 'flow.mjs');
+const SKILLS = new Set(['flow', 'flow-plan', 'flow-post', 'flow-report']);
+const write = (file, text) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+};
+const jsonl = (...rows) => `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`;
+const ts = '2026-12-10T09:00:00.000Z';
+const day = (iso) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+function sandbox() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-stat-'));
+  const env = {
+    ...process.env,
+    HOME: root,
+    USERPROFILE: root,
+    CLAUDE_CONFIG_DIR: path.join(root, '.claude'),
+    CODEX_HOME: path.join(root, '.codex'),
+    AGENT_FLOW_USER: path.join(root, '.agent-flow', 'user.json'),
+    FLOW_STAT_CACHE: path.join(root, '.agent-flow', 'stat-cache.json'),
+    FLOW_STAT_URL: '',
+    NO_COLOR: '1',
+  };
+  delete env.CI;
+  delete env.DO_NOT_TRACK;
+  delete env.FLOW_TELEMETRY;
+  return { root, env, run: (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd: root, env, encoding: 'utf8' }) };
+}
+
+const claudeSkill = (skill, sessionId = 's1', timestamp = ts) => ({
+  type: 'assistant',
+  sessionId,
+  timestamp,
+  cwd: '/work/app',
+  message: { content: [{ type: 'tool_use', name: 'Skill', input: { skill } }] },
+});
+
+test('Claude: a Skill call and a slash command count; skills outside the pack do not', () => {
+  const raw = jsonl(
+    claudeSkill('flow-plan'),
+    claudeSkill('flow-harness:flow-post'),
+    claudeSkill('anthropic-skills:pdf'),
+    { type: 'user', sessionId: 's1', timestamp: ts, message: { content: '<command-name>/flow-report</command-name>' } },
+  );
+  const got = claudeEvents(raw, SKILLS).map((e) => e.s);
+  assert.deepEqual(got, ['flow-plan', 'flow-post', 'flow-report']);
+});
+
+test('Codex: reading SKILL.md counts, editing it or the session preamble does not', () => {
+  const meta = { timestamp: ts, type: 'session_meta', payload: { id: 'c1', cwd: '/work/app', base_instructions: 'skills/flow-plan/SKILL.md skills/flow/SKILL.md' } };
+  const call = (cmd) => ({ timestamp: ts, type: 'response_item', payload: { type: 'function_call', name: 'shell', arguments: JSON.stringify({ command: cmd }) } });
+  const raw = jsonl(meta, call('cat ~/.agents/skills/flow-plan/SKILL.md'), call('apply_patch skills/flow-post/SKILL.md'), call('Get-Content C:\\\\Users\\\\a\\\\skills\\\\flow\\\\SKILL.md'));
+  const got = codexEvents(raw, SKILLS);
+  assert.deepEqual(got.map((e) => e.s), ['flow-plan', 'flow']);
+  assert.ok(got.every((e) => e.session === 'c1'));
+});
+
+test('Codex: sessions inside a flow-harness checkout are skill development, not use', () => {
+  const dev = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-dev-'));
+  write(path.join(dev, 'package.json'), '{"name":"flow-harness"}');
+  const raw = jsonl(
+    { timestamp: ts, type: 'session_meta', payload: { id: 'c2', cwd: dev } },
+    { timestamp: ts, type: 'response_item', payload: { type: 'function_call', arguments: '{"command":"cat skills/flow-plan/SKILL.md"}' } },
+  );
+  assert.deepEqual(codexEvents(raw, SKILLS), []);
+});
+
+test('summary counts distinct sessions, splits by agent and lists unused skills', () => {
+  const d = day(ts);
+  const events = [
+    { d, s: 'flow-plan', agent: 'claude', session: 'a' },
+    { d, s: 'flow-plan', agent: 'claude', session: 'a' },
+    { d, s: 'flow-plan', agent: 'codex', session: 'b' },
+    { d, s: 'flow', agent: 'codex', session: 'b' },
+  ];
+  const rows = summarize(events, SKILLS, { since: d, until: d });
+  assert.deepEqual(rows[0], { skill: 'flow-plan', sessions: 2, claude: 1, codex: 1, last: d });
+  assert.equal(rows.find((r) => r.skill === 'flow-report').sessions, 0);
+});
+
+test('bars scale to the largest value and never vanish for a nonzero count', () => {
+  assert.equal(bar(10, 10), '████████████');
+  assert.equal(bar(1, 1000), '▏');
+  assert.equal(bar(0, 10), '');
+});
+
+test('since accepts Nd or a date', () => {
+  assert.equal(parseSince('7d', '2026-12-11'), '2026-12-05');
+  assert.equal(parseSince('2026-12-01', '2026-12-11'), '2026-12-01');
+  assert.equal(parseSince(undefined, '2026-12-11'), '2026-11-12');
+});
+
+test('payload carries only counts per day and agent, and the server accepts it', () => {
+  const events = [
+    { d: '2026-12-09', s: 'flow-plan', agent: 'claude', session: '/Users/someone/.claude/projects/secret-repo/x.jsonl' },
+    { d: '2026-12-09', s: 'flow-plan', agent: 'claude', session: 'other' },
+    { d: '2026-12-10', s: 'flow', agent: 'codex', session: 'c' },
+    { d: '2026-12-11', s: 'flow', agent: 'codex', session: 'today, not complete' },
+  ];
+  const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const p = buildPayload(events, { id, version: '1.4.0', from: '2026-12-09', through: '2026-12-10', platform: 'darwin' });
+  assert.deepEqual(p, {
+    schema: 1,
+    id,
+    v: '1.4.0',
+    os: 'darwin',
+    days: [
+      { d: '2026-12-09', agent: 'claude', counts: { 'flow-plan': 2 } },
+      { d: '2026-12-10', agent: 'codex', counts: { flow: 1 } },
+    ],
+  });
+  assert.doesNotMatch(JSON.stringify(p), /secret-repo|Users/);
+  assert.equal(validateUsage(p, new Date('2026-12-11T00:00:00Z').getTime()), '');
+});
+
+test('server rejects extra fields, foreign skill names and bad ids', () => {
+  const now = new Date('2026-12-11T00:00:00Z').getTime();
+  const ok = { schema: 1, id: '0f8fad5b-d9cb-469f-a165-70867728950e', v: '1.4.0', os: 'linux', days: [{ d: '2026-12-10', agent: 'codex', counts: { flow: 1 } }] };
+  assert.equal(validateUsage({ ...ok, repo: 'x' }, now), 'keys');
+  assert.equal(validateUsage({ ...ok, id: 'me@example.com' }, now), 'id');
+  assert.equal(validateUsage({ ...ok, days: [{ d: '2026-12-10', agent: 'codex', counts: { 'my-private-skill': 1 } }] }, now), 'skill');
+  assert.equal(validateUsage({ ...ok, days: [{ d: '2026-12-10', agent: 'codex', counts: { flow: 1 }, cwd: '/x' }] }, now), 'day');
+  assert.equal(validateUsage({ ...ok, days: [{ d: '2030-01-01', agent: 'codex', counts: { flow: 1 } }] }, now), 'd');
+});
+
+test('server summary folds agents into one row per skill', () => {
+  const s = shapeSummary(
+    [
+      { skill: 'flow', agent: 'claude', n: 2, last: '2026-12-09' },
+      { skill: 'flow', agent: 'codex', n: 5, last: '2026-12-10' },
+    ],
+    { since: '2026-11-11', until: '2026-12-10', installs: 3 },
+  );
+  assert.deepEqual(s.skills, [{ skill: 'flow', sessions: 7, claude: 2, codex: 5, last: '2026-12-10' }]);
+});
+
+test('CI, DO_NOT_TRACK and FLOW_TELEMETRY=0 always turn sharing off', () => {
+  assert.equal(blockedBy({ CI: 'true' }), 'CI');
+  assert.equal(blockedBy({ DO_NOT_TRACK: '1' }), 'DO_NOT_TRACK');
+  assert.equal(blockedBy({ FLOW_TELEMETRY: 'off' }), 'FLOW_TELEMETRY');
+  assert.equal(blockedBy({ DO_NOT_TRACK: '0' }), '');
+});
+
+test('consent is asked only in a terminal, only once, and only when a server exists', () => {
+  const env = { FLOW_STAT_URL: 'https://stat.example' };
+  const fresh = { telemetry: {} };
+  assert.equal(shouldAsk({ cmd: 'where', env, isTTY: true, prefs: fresh }), true);
+  assert.equal(shouldAsk({ cmd: 'where', env, isTTY: false, prefs: fresh }), false);
+  assert.equal(shouldAsk({ cmd: 'where', env: { ...env, CI: '1' }, isTTY: true, prefs: fresh }), false);
+  assert.equal(shouldAsk({ cmd: 'where', env: { FLOW_STAT_URL: '' }, isTTY: true, prefs: fresh }), false);
+  assert.equal(shouldAsk({ cmd: 'where', env, isTTY: true, prefs: { telemetry: { askedAt: '2026-12-01' } } }), false);
+  assert.equal(shouldAsk({ cmd: 'hook', env, isTTY: true, prefs: fresh }), false);
+});
+
+test('flow stat reads Claude and Codex history and caches it', () => {
+  const { root, env, run } = sandbox();
+  const now = new Date().toISOString();
+  write(path.join(root, '.claude', 'projects', 'app', 'a.jsonl'), jsonl(claudeSkill('flow-plan', 'a', now), claudeSkill('flow', 'a', now)));
+  write(
+    path.join(root, '.codex', 'sessions', '2026', '12', 'b.jsonl'),
+    jsonl({ timestamp: now, type: 'session_meta', payload: { id: 'b', cwd: root } }, { timestamp: now, type: 'response_item', payload: { type: 'function_call', arguments: '{"command":"cat skills/flow-plan/SKILL.md"}' } }),
+  );
+  const r = run('stat', '--json');
+  assert.equal(r.status, 0, r.stderr);
+  const data = JSON.parse(r.stdout);
+  const plan = data.skills.find((s) => s.skill === 'flow-plan');
+  assert.deepEqual([plan.sessions, plan.claude, plan.codex], [2, 1, 1]);
+  assert.ok(fs.existsSync(env.FLOW_STAT_CACHE));
+  const table = run('stat');
+  assert.match(table.stdout, /flow-plan\s+█+\s+2\s+1\s+1\s+hôm nay/);
+  assert.match(table.stdout, /Chia sẻ ẩn danh: TẮT/);
+});
+
+test('share on/off round-trips, keeps the id, and preview prints only the payload fields', () => {
+  const { env, run } = sandbox();
+  assert.match(run('stat', 'share', 'on').stdout, /Đã bật/);
+  const prefs = JSON.parse(fs.readFileSync(env.AGENT_FLOW_USER, 'utf8'));
+  assert.match(prefs.telemetry.id, /^[0-9a-f-]{36}$/);
+  assert.equal(prefs.telemetry.enabled, true);
+  const preview = run('stat', 'share', 'preview').stdout;
+  assert.deepEqual(Object.keys(JSON.parse(preview.slice(0, preview.lastIndexOf('}') + 1))).sort(), ['days', 'id', 'os', 'schema', 'v']);
+  assert.match(run('stat', 'share', 'off').stdout, /Đã tắt/);
+  const after = JSON.parse(fs.readFileSync(env.AGENT_FLOW_USER, 'utf8'));
+  assert.equal(after.telemetry.enabled, false);
+  assert.equal(after.telemetry.id, prefs.telemetry.id);
+});
+
+test('background send fires at most once a day and never without a server', () => {
+  const { env } = sandbox();
+  const prev = process.env.AGENT_FLOW_USER;
+  process.env.AGENT_FLOW_USER = env.AGENT_FLOW_USER;
+  try {
+    write(env.AGENT_FLOW_USER, JSON.stringify({ telemetry: { enabled: true, id: 'x', sentThrough: '2026-12-01' } }));
+    const calls = [];
+    const spawnFn = (...a) => {
+      calls.push(a);
+      return { unref() {} };
+    };
+    const base = { home: HOME, spawnFn, now: new Date('2026-12-11T10:00:00').getTime() };
+    assert.equal(maybeSendInBackground({ ...base, env: { FLOW_STAT_URL: '' } }), false);
+    assert.equal(maybeSendInBackground({ ...base, env: { FLOW_STAT_URL: 'https://stat.example', CI: '1' } }), false);
+    assert.equal(maybeSendInBackground({ ...base, env: { FLOW_STAT_URL: 'https://stat.example' } }), true);
+    assert.equal(maybeSendInBackground({ ...base, env: { FLOW_STAT_URL: 'https://stat.example' } }), false);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0][1].slice(-3), ['stat', 'share', 'send']);
+  } finally {
+    if (prev === undefined) delete process.env.AGENT_FLOW_USER;
+    else process.env.AGENT_FLOW_USER = prev;
+  }
+});
+
+test('collectUsage ignores files older than the window', () => {
+  const { root } = sandbox();
+  const file = path.join(root, '.claude', 'projects', 'app', 'old.jsonl');
+  write(file, jsonl(claudeSkill('flow', 'old', '2020-01-01T00:00:00Z')));
+  fs.utimesSync(file, new Date('2020-01-01'), new Date('2020-01-01'));
+  const r = collectUsage({ home: HOME, since: '2026-01-01', roots: { claude: [path.join(root, '.claude', 'projects')], codex: [] }, cacheFile: path.join(root, 'c.json') });
+  assert.equal(r.events.length, 0);
+});

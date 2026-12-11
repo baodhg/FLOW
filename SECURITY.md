@@ -18,7 +18,7 @@ Only the latest release is supported.
 - `flow install` links skills into `~/.claude/skills` and `~/.agents/skills`, adds an instruction block to the global instruction files of Claude Code, Codex and Gemini CLI, and generates slash commands. Those files are backed up as `*.pre-agent-flow.bak` before the first write. Preview with `flow install --dry`.
 - `flow install --scope project` works inside one repository instead. It only adds files listed in `.git/info/exclude` and never edits a file git tracks. It makes no backup, so that the repository stays clean.
 - `flow install --hooks` adds hooks to your agent settings. A hook can block an agent's command, such as writing to a protected branch or reading a `.env` file.
-- The package sends no data anywhere and has no telemetry.
+- Nothing is sent anywhere unless you turn on anonymous sharing with `flow stat share on` or answer yes when asked. It is off by default and always off under `CI`, `DO_NOT_TRACK=1` or `FLOW_TELEMETRY=0`. When on, once a day it sends per-day session counts for each FLOW skill, the FLOW version, the agent (Claude Code or Codex), the operating system and a random id; never repository names, paths, prompts, email or machine names. `flow stat share preview` prints the exact payload. The receiving server is in `telemetry/`; to delete your data, send the id from `flow stat share status`.
 
 ## Limits
 

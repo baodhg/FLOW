@@ -20,7 +20,7 @@ Dùng được với Claude Code, Codex và Gemini CLI. Cần Node.js 20 trở l
 
 - **Không có phụ thuộc npm và không có script cài đặt.** Không kéo thêm gói nào, và `npm install` không chạy mã nào của gói này.
 - **Bản build kiểm chứng được.** Các bản phát hành được GitHub Actions build và đăng kèm [provenance](https://docs.npmjs.com/generating-provenance-statements/), gắn gói với đúng commit công khai. Sau khi cài, chạy `npm audit signatures` trong dự án của bạn để kiểm tra.
-- **Không có telemetry.** Gói không gửi dữ liệu đi đâu.
+- **Không gửi gì nếu bạn không bật.** `flow stat` đếm skill được dùng từ lịch sử Claude Code và Codex trên máy. Chia sẻ ẩn danh số đếm đó mặc định tắt; `flow stat share preview` in đúng gói sẽ gửi trước khi bạn bật.
 - **Không đổi gì mà bạn không thấy.** Trình hướng dẫn liệt kê mọi thay đổi trước khi áp dụng, và `flow install --dry` xem trước phần việc tương tự.
 - **Dễ thử, dễ gỡ.** `flow install --scope project` chỉ tác động lên một repo và không vào git; `flow uninstall --scope project` gỡ sạch.
 
