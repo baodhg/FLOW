@@ -2,6 +2,13 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [1.6.0](https://github.com/baodhg/FLOW/compare/v1.5.1...v1.6.0) (2026-12-11)
+
+
+### Features
+
+* **stat:** count skill use from any agent ([#83](https://github.com/baodhg/FLOW/issues/83)) ([73f6f71](https://github.com/baodhg/FLOW/commit/73f6f71ea293da9acac30f71c8996c8ec5ff688f))
+
 ## [1.5.1](https://github.com/baodhg/FLOW/compare/v1.5.0...v1.5.1) (2026-12-11)
 
 
