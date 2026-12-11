@@ -2,6 +2,13 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [1.5.1](https://github.com/baodhg/FLOW/compare/v1.5.0...v1.5.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **stat:** ask after a successful command and keep sending reliable ([#81](https://github.com/baodhg/FLOW/issues/81)) ([748ecfe](https://github.com/baodhg/FLOW/commit/748ecfee825b14da5a230e659302a44753eb2007))
+
 ## [1.5.0](https://github.com/baodhg/FLOW/compare/v1.4.0...v1.5.0) (2026-12-11)
 
 
