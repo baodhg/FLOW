@@ -22,7 +22,7 @@ This is a young project from one maintainer, so here is what you can check for y
 
 - **No npm dependencies and no install scripts.** Nothing else is pulled in, and `npm install` runs no code from this package.
 - **Verifiable builds.** Releases are built and published by GitHub Actions with [provenance](https://docs.npmjs.com/generating-provenance-statements/), linking the package to the exact public commit. After installing, run `npm audit signatures` in your project to verify it.
-- **No telemetry.** The package sends no data anywhere.
+- **Nothing leaves your machine unless you opt in.** `flow stat` counts which skills you use from local Claude Code and Codex history. Anonymous sharing of those counts is off by default; `flow stat share preview` shows the exact payload before you turn it on. See [SECURITY.md](SECURITY.md#what-this-tool-touches).
 - **Nothing changes without you seeing it.** The guided setup lists every change before applying it, and `flow install --dry` previews the same work.
 - **Measured, not claimed.** `evals/` runs fixed tasks through a real agent and records tokens, tool calls and pass rate per release; see [evals/results/BASELINE.md](https://github.com/baodhg/FLOW/blob/main/evals/results/BASELINE.md). Between 1.0.4 and 1.1.0 a multi-file feature used 36% fewer input tokens, and the pass rate rose from 15/18 to 18/18.
 - **Easy to try and remove.** `flow install --scope project` affects one repository and stays out of git; `flow uninstall --scope project` removes it again.
@@ -253,6 +253,7 @@ Run `flow help` for the full syntax. The main groups are:
 | Secrets | `secrets scan`, `secrets env`, `secrets watch`, `secrets allow` |
 | Duplicates | `dup find`, `dup check`, `dup baseline`, `dup report`, `dup allow` |
 | Workflow | `plan`, `task`, `runbook`, `wt`, `verify`, `check`, `post`, `review`, `commitmsg`, `prmsg` |
+| Usage | `stat`, `stat --global`, `stat share on\|off\|status\|preview` |
 | Hooks | `hook pretool`, `hook session` |
 | Self-check | `selftest`, `provenance` |
 

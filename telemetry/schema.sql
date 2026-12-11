@@ -1,0 +1,15 @@
+CREATE TABLE IF NOT EXISTS usage (
+  id TEXT NOT NULL,
+  day TEXT NOT NULL,
+  agent TEXT NOT NULL,
+  skill TEXT NOT NULL,
+  v TEXT NOT NULL,
+  os TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (id, day, agent, skill)
+);
+CREATE INDEX IF NOT EXISTS usage_day ON usage (day);
+CREATE TABLE IF NOT EXISTS installs (
+  id TEXT PRIMARY KEY,
+  last_post INTEGER NOT NULL
+);

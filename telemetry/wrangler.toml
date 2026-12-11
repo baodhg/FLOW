@@ -1,0 +1,12 @@
+name = "flow-stat"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[observability]
+enabled = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "flow-stat"
+database_id = "REPLACE_WITH_ID_FROM_wrangler_d1_create"

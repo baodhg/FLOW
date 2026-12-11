@@ -42,6 +42,7 @@ import { cmdFingerprint, cmdOnboard, cmdUser } from '../lib/onboard.mjs';
 import { cmdReport } from '../lib/report.mjs';
 import { cmdSecrets } from '../lib/secretscmd.mjs';
 import { cmdSessions } from '../lib/sessions.mjs';
+import { askConsent, cmdStat, shouldAsk } from '../lib/stat.mjs';
 
 function parseArgs(argv) {
   const opts = { _: [] };
@@ -67,7 +68,7 @@ function parseArgs(argv) {
   return opts;
 }
 
-const BOOL = new Set(['history', 'local', 'debt', 'no-gitleaks', 'no-pii', 'after', 'refresh', 'changed', 'staged', 'all', 'dry', 'full', 'force', 'json', 'strict', 'mark', 'check', 'retired', 'track-harness', 'no-global', 'stale']);
+const BOOL = new Set(['history', 'local', 'debt', 'no-gitleaks', 'no-pii', 'after', 'refresh', 'changed', 'staged', 'all', 'dry', 'full', 'force', 'json', 'strict', 'mark', 'check', 'retired', 'track-harness', 'no-global', 'stale', 'global']);
 
 function normalize(opts) {
   for (const k of Object.keys(opts)) {
@@ -95,6 +96,7 @@ async function main() {
   }
   const opts = normalize(parseArgs(args));
   if (cmd && findCommand(cmd) && (rest.includes('--help') || rest.includes('-h'))) return showHelp(cmd, opts);
+  if (shouldAsk({ cmd, isTTY: !!(process.stdin.isTTY && process.stdout.isTTY) })) await askConsent().catch(() => {});
   switch (cmd) {
     case 'sessions':
       if (rest[0] === 'mcp') { await import('../lib/sessions-mcp.mjs'); return 0; }
@@ -168,6 +170,8 @@ async function main() {
       return cmdDup(cwd, sub, opts);
     case 'hook':
       return cmdHook(cwd, sub);
+    case 'stat':
+      return cmdStat(opts, { home: HOME, version: packageVersion() });
     case 'version':
     case '--version':
     case '-v':

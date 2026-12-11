@@ -1,0 +1,30 @@
+# flow-stat
+
+Receives the anonymous skill counts that `flow stat share on` sends, and serves the public totals that `flow stat --global` reads. It is not part of the npm package.
+
+## What it stores
+
+One row per install, day, agent and skill: `(id, day, agent, skill, v, os, n)`, where `n` is the number of sessions that used the skill that day and `id` is a random UUID made on the user's machine. The worker does not store IP addresses, and request logging is off (`observability.enabled = false`). Anything outside the schema is rejected with HTTP 400.
+
+## Endpoints
+
+- `POST /v1/usage`: one payload as printed by `flow stat share preview`. At most 64 KB, one post per install per hour. Re-sending a day replaces it.
+- `GET /v1/summary?days=30`: totals per skill and the number of installs that shared in that window.
+
+## Deploy
+
+```sh
+cd telemetry
+npx wrangler login
+npx wrangler d1 create flow-stat          # copy database_id into wrangler.toml
+npx wrangler d1 execute flow-stat --remote --file schema.sql
+npx wrangler deploy                        # prints https://flow-stat.<account>.workers.dev
+```
+
+Put that URL in `STAT_ENDPOINT` in `lib/stat.mjs` and release. Until then the CLI never asks for consent and never sends anything.
+
+## Deleting someone's data
+
+```sh
+npx wrangler d1 execute flow-stat --remote --command "DELETE FROM usage WHERE id = '<id>'; DELETE FROM installs WHERE id = '<id>';"
+```
