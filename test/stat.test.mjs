@@ -13,10 +13,11 @@ import {
   collectUsage,
   maybeSendInBackground,
   parseSince,
+  pendingRange,
   shouldAsk,
   summarize,
 } from '../lib/stat.mjs';
-import { shapeSummary, validateUsage } from '../telemetry/worker.js';
+import worker, { shapeSummary, validateUsage } from '../telemetry/worker.js';
 
 const HOME = path.resolve(import.meta.dirname, '..');
 const CLI = path.join(HOME, 'bin', 'flow.mjs');
@@ -241,4 +242,16 @@ test('collectUsage ignores files older than the window', () => {
   fs.utimesSync(file, new Date('2020-01-01'), new Date('2020-01-01'));
   const r = collectUsage({ home: HOME, since: '2026-01-01', roots: { claude: [path.join(root, '.claude', 'projects')], codex: [] }, cacheFile: path.join(root, 'c.json') });
   assert.equal(r.events.length, 0);
+});
+
+test('a long gap sends at most the last 30 days, so an old backlog never gets rejected forever', () => {
+  assert.deepEqual(pendingRange({ sentThrough: '2026-01-01' }, '2026-12-11'), { from: '2026-11-11', through: '2026-12-10' });
+  assert.deepEqual(pendingRange({ sentThrough: '2026-12-08' }, '2026-12-11'), { from: '2026-12-09', through: '2026-12-10' });
+  assert.deepEqual(pendingRange({ sentThrough: '2026-12-10' }, '2026-12-11'), { from: '2026-12-11', through: '2026-12-10' });
+});
+
+test('server turns away a flood from one address before touching the database', async () => {
+  const env = { PER_IP: { limit: async () => ({ success: false }) }, DB: { prepare() { throw new Error('database touched'); } } };
+  const res = await worker.fetch(new Request('https://x/v1/usage', { method: 'POST', body: '{}', headers: { 'cf-connecting-ip': '203.0.113.9' } }), env);
+  assert.equal(res.status, 429);
 });

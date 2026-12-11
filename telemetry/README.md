@@ -8,7 +8,7 @@ One row per install, day, agent and skill: `(id, day, agent, skill, v, os, n)`, 
 
 ## Endpoints
 
-- `POST /v1/usage`: one payload as printed by `flow stat share preview`. At most 64 KB, one post per install per hour. Re-sending a day replaces it.
+- `POST /v1/usage`: one payload as printed by `flow stat share preview`. At most 64 KB, one post per install per hour and roughly 10 per minute per IP address (Cloudflare counts per data centre, so this limit is approximate). The IP is used only as the counter key in Cloudflare's rate limiter and is never written to the database. Re-sending a day replaces it.
 - `GET /v1/summary?days=30`: totals per skill and the number of installs that shared in that window.
 
 ## Deploy

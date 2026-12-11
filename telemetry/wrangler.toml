@@ -10,3 +10,11 @@ enabled = false
 binding = "DB"
 database_name = "flow-stat"
 database_id = "d6234c04-c12c-4737-a736-0861315550bd"
+
+[[ratelimits]]
+name = "PER_IP"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60

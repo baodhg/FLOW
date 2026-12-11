@@ -42,7 +42,7 @@ import { cmdFingerprint, cmdOnboard, cmdUser } from '../lib/onboard.mjs';
 import { cmdReport } from '../lib/report.mjs';
 import { cmdSecrets } from '../lib/secretscmd.mjs';
 import { cmdSessions } from '../lib/sessions.mjs';
-import { askConsent, cmdStat, shouldAsk } from '../lib/stat.mjs';
+import { askConsent, cmdStat, maybeSendInBackground, shouldAsk } from '../lib/stat.mjs';
 
 function parseArgs(argv) {
   const opts = { _: [] };
@@ -96,7 +96,6 @@ async function main() {
   }
   const opts = normalize(parseArgs(args));
   if (cmd && findCommand(cmd) && (rest.includes('--help') || rest.includes('-h'))) return showHelp(cmd, opts);
-  if (shouldAsk({ cmd, isTTY: !!(process.stdin.isTTY && process.stdout.isTTY) })) await askConsent().catch(() => {});
   switch (cmd) {
     case 'sessions':
       if (rest[0] === 'mcp') { await import('../lib/sessions-mcp.mjs'); return 0; }
@@ -222,9 +221,19 @@ function showHelp(topic, opts) {
   return 0;
 }
 
+async function afterCommand(code) {
+  const [cmd, sub, action] = process.argv.slice(2);
+  if (cmd === 'hook' || (cmd === 'stat' && sub === 'share')) return;
+  try {
+    if (!code && shouldAsk({ cmd, isTTY: !!(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY) })) await askConsent();
+    maybeSendInBackground({ home: HOME });
+  } catch {}
+}
+
 main()
-  .then((code) => {
+  .then(async (code) => {
     process.exitCode = code || 0;
+    await afterCommand(code || 0);
   })
   .catch((e) => {
     console.error(`flow: ${e.message}`);
