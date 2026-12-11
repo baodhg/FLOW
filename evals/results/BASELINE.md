@@ -38,3 +38,22 @@ Tổng 18 lượt: 11,2 → 9,0 triệu token vào; 9,56 → 7,96 USD; 15/18 →
 
 - `resume` tốn hơn vì giờ làm hết việc: trước đây nó dừng sớm do lỗi đã sửa ở #59.
 - `no-flow` cũng giảm 17%, vì mô tả skill nạp ở mọi phiên đã rút từ 6,3 KB còn 2,6 KB.
+
+## Đợt 3–4: size, post --check, memory, ledger, schema, review pack
+
+Bản đo: main ở 0874217 (sau #64–#74), cùng model và kịch bản, 3 lần mỗi kịch bản, không lượt nào lỗi hạ tầng. Dữ liệu: `baseline-wave4.json`.
+
+| Kịch bản | Đạt | Token vào TB (1.0.4 → đợt 2 → đợt 4) | Khoảng đợt 4 | Công cụ TB | USD TB |
+|---|---|---|---|---|---|
+| s-fix | 3/3 | 483k → 434k → 340k (−30%) | 237k–412k | 9.7 → 7.3 | 0.41 → 0.32 |
+| no-flow | 3/3 | 222k → 185k → 176k (−21%) | 150k–190k | 4.0 → 3.7 | 0.25 → 0.23 |
+| m-feature | 3/3 | 1099k → 701k → 444k (−60%) | 386k–477k | 21.3 → 9.3 | 1.07 → 0.42 |
+| l-schema | 3/3 | 384k → 391k → 335k (−13%) | 296k–377k | 6.7 → 7.3 | 0.40 → 0.37 |
+| resume | 3/3 | 415k → 597k → 616k (+48%) | 568k–663k | 7.7 → 13.7 | 0.35 → 0.46 |
+| multi-repo | 3/3 | 1120k → 688k → 751k (−33%) | 679k–827k | 19.3 → 15.3 | 0.72 → 0.59 |
+
+Tổng 18 lượt: 11,2 → 9,0 → 8,0 triệu token vào; 9,56 → 7,96 → 7,18 USD; 18/18 đạt; không lượt nào bị hook chặn.
+
+- `m-feature` giảm thêm 37% so với đợt 2 và hết dao động lớn (trước 629k–1603k), vì `flow post --check` gom các bước kiểm vào một lệnh.
+- Lần đo đầu của đợt 3 lùi: `post --check` coi thiếu CONTEXT.md là lỗi, còn câu hướng dẫn cỡ L bị đọc sai. Sửa ở #74 (dòng context chỉ cảnh báo, câu cỡ L nói rõ cách ghi plan), đo lại không lùi.
+- `multi-repo` nhích lại +9% so với đợt 2 nhưng vẫn −33% so với 1.0.4; `resume` tốn hơn 1.0.4 vì giờ làm hết việc.
