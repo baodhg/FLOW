@@ -51,6 +51,10 @@ const json = (data, status = 200, extra = {}) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*', ...extra } });
 
 async function postUsage(request, env) {
+  if (env.PER_IP) {
+    const { success } = await env.PER_IP.limit({ key: request.headers.get('cf-connecting-ip') || 'unknown' });
+    if (!success) return json({ error: 'slow down' }, 429);
+  }
   const length = Number(request.headers.get('content-length') || 0);
   if (length > MAX_BODY) return json({ error: 'too large' }, 413);
   const text = await request.text();
