@@ -205,6 +205,7 @@ test('share on/off round-trips, keeps the id, and preview prints only the payloa
   assert.deepEqual(Object.keys(JSON.parse(preview.slice(0, preview.lastIndexOf('}') + 1))).sort(), ['days', 'id', 'os', 'schema', 'v']);
   assert.match(run('stat', 'share', 'off').stdout, /Đã tắt/);
   const after = JSON.parse(fs.readFileSync(env.AGENT_FLOW_USER, 'utf8'));
+  assert.deepEqual(Object.keys(after), ['telemetry']);
   assert.equal(after.telemetry.enabled, false);
   assert.equal(after.telemetry.id, prefs.telemetry.id);
 });

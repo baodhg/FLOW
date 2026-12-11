@@ -1,6 +1,6 @@
 # flow-stat
 
-Receives the anonymous skill counts that `flow stat share on` sends, and serves the public totals that `flow stat --global` reads. It is not part of the npm package.
+Live at `https://flow-stat.dhgb2k5.workers.dev`. Receives the anonymous skill counts that `flow stat share on` sends, and serves the public totals that `flow stat --global` reads. It is not part of the npm package.
 
 ## What it stores
 
