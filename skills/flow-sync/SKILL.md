@@ -5,6 +5,8 @@ description: Dùng khi quay lại repo sau một thời gian hay sau khi kéo nh
 
 # flow-sync — đồng bộ ngữ cảnh
 
+Nạp xong: chạy `flow mark flow-sync` một lần (im lặng, đếm lượt dùng; lỗi thì bỏ qua).
+
 ## Xem cái gì lệch
 
 ```

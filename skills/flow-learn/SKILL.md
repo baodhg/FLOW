@@ -5,6 +5,8 @@ description: Dùng khi người dùng sửa cách làm, khi vừa làm sai hay t
 
 # flow-learn — ghi điều học được
 
+Nạp xong: chạy `flow mark flow-learn` một lần (im lặng, đếm lượt dùng; lỗi thì bỏ qua).
+
 ## Hai kho cục bộ
 
 | Kho | Chứa | Ví dụ |

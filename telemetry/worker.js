@@ -3,7 +3,9 @@ const SKILL = /^(flow|flow-[a-z]{2,20}|blender-craft)$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,4}([-+][\w.]{1,20})?$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const AGENTS = new Set(['claude', 'codex']);
+// Any agent name FLOW can tell apart; new agents need no server change.
+const AGENT = /^[a-z][a-z0-9-]{1,23}$/;
+const MAX_AGENTS_PER_POST = 12;
 const SYSTEMS = new Set(['darwin', 'linux', 'win32']);
 const POST_EVERY_MS = 3600000;
 
@@ -20,10 +22,11 @@ export function validateUsage(body, now = Date.now()) {
   if (!Array.isArray(body.days) || body.days.length > 800) return 'days';
   const oldest = dayOf(now - 400 * 86400000);
   const newest = dayOf(now + 86400000);
+  if (new Set(body.days.map((day) => day?.agent)).size > MAX_AGENTS_PER_POST) return 'agent';
   for (const day of body.days) {
     if (!day || typeof day !== 'object' || Object.keys(day).sort().join(',') !== 'agent,counts,d') return 'day';
     if (typeof day.d !== 'string' || !DAY.test(day.d) || day.d < oldest || day.d > newest) return 'd';
-    if (!AGENTS.has(day.agent)) return 'agent';
+    if (typeof day.agent !== 'string' || !AGENT.test(day.agent)) return 'agent';
     if (!day.counts || typeof day.counts !== 'object' || Array.isArray(day.counts)) return 'counts';
     const entries = Object.entries(day.counts);
     if (entries.length > 40) return 'counts';
@@ -38,13 +41,20 @@ export function validateUsage(body, now = Date.now()) {
 export function shapeSummary(rows, { since, until, installs }) {
   const bySkill = new Map();
   for (const r of rows) {
-    const cur = bySkill.get(r.skill) || { skill: r.skill, sessions: 0, claude: 0, codex: 0, last: '' };
+    const cur = bySkill.get(r.skill) || { skill: r.skill, sessions: 0, claude: 0, codex: 0, agents: {}, last: '' };
     cur.sessions += r.n;
     if (r.agent === 'claude' || r.agent === 'codex') cur[r.agent] += r.n;
+    cur.agents[r.agent] = (cur.agents[r.agent] || 0) + r.n;
     if (r.last > cur.last) cur.last = r.last;
     bySkill.set(r.skill, cur);
   }
-  return { since, until, installs, skills: [...bySkill.values()].sort((a, b) => b.sessions - a.sessions || a.skill.localeCompare(b.skill)) };
+  const totals = {};
+  for (const row of bySkill.values()) {
+    row.agents = Object.fromEntries(Object.entries(row.agents).sort(([a, x], [b, y]) => y - x || a.localeCompare(b)));
+    for (const [agent, n] of Object.entries(row.agents)) totals[agent] = (totals[agent] || 0) + n;
+  }
+  const agents = Object.fromEntries(Object.entries(totals).sort(([a, x], [b, y]) => y - x || a.localeCompare(b)));
+  return { since, until, installs, agents, skills: [...bySkill.values()].sort((a, b) => b.sessions - a.sessions || a.skill.localeCompare(b.skill)) };
 }
 
 const json = (data, status = 200, extra = {}) =>

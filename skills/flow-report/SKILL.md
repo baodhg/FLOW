@@ -5,6 +5,8 @@ description: Dùng khi cần báo cáo việc đã làm: cuối ngày, standup, 
 
 # flow-report — báo cáo công việc
 
+Nạp xong: chạy `flow mark flow-report` một lần (im lặng, đếm lượt dùng; lỗi thì bỏ qua).
+
 Máy gom dữ liệu, bạn viết thành lời, người dùng chọn nội dung. Bước này không sửa mã, không tự gửi báo cáo đi đâu.
 
 ## Luật

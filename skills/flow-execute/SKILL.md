@@ -5,6 +5,8 @@ description: Dùng khi plan đã APPROVED, khi làm tiếp sau phiên mới hay 
 
 # flow-execute — thi hành
 
+Nạp xong: chạy `flow mark flow-execute` một lần (im lặng, đếm lượt dùng; lỗi thì bỏ qua).
+
 Plan `APPROVED` thì tự đi hết danh sách task tới mức `autonomy.level`. Ngoài sáu điểm dừng dưới, không dừng để hỏi "làm tiếp không", vì người dùng đã duyệt cả danh sách.
 
 | `autonomy.level` | Được làm tới |

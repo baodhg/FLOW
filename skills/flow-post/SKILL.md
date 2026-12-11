@@ -5,6 +5,8 @@ description: Dùng khi vừa sửa mã và sắp nói xong, sắp mở PR, kể 
 
 # flow-post — đóng việc
 
+Nạp xong: chạy `flow mark flow-post` một lần (im lặng, đếm lượt dùng; lỗi thì bỏ qua).
+
 Đi đủ các bước theo thứ tự. Việc cần người dùng cho phép thì hỏi trên chat. `flow plan status <slug> VERIFYING` ở đầu nếu có plan.
 
 ## 1–2. Phần máy kiểm

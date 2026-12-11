@@ -42,7 +42,7 @@ import { cmdFingerprint, cmdOnboard, cmdUser } from '../lib/onboard.mjs';
 import { cmdReport } from '../lib/report.mjs';
 import { cmdSecrets } from '../lib/secretscmd.mjs';
 import { cmdSessions } from '../lib/sessions.mjs';
-import { askConsent, cmdStat, maybeSendInBackground, shouldAsk } from '../lib/stat.mjs';
+import { askConsent, cmdMark, cmdStat, maybeSendInBackground, shouldAsk } from '../lib/stat.mjs';
 
 function parseArgs(argv) {
   const opts = { _: [] };
@@ -169,6 +169,8 @@ async function main() {
       return cmdDup(cwd, sub, opts);
     case 'hook':
       return cmdHook(cwd, sub);
+    case 'mark':
+      return cmdMark(opts._[0], { home: HOME });
     case 'stat':
       return cmdStat(opts, { home: HOME, version: packageVersion() });
     case 'version':

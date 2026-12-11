@@ -5,6 +5,8 @@ description: Dùng khi soát khoá, mật khẩu, dữ liệu cá nhân hay cầ
 
 # flow-secrets — bí mật và thông tin cá nhân
 
+Nạp xong: chạy `flow mark flow-secrets` một lần (im lặng, đếm lượt dùng; lỗi thì bỏ qua).
+
 In ra là một lần lộ, vì giá trị nằm lại trong lịch sử phiên và có thể được gửi đi. Mọi thao tác dưới đây đều nhằm biết được điều cần biết mà không thấy giá trị.
 
 ## Ba lớp dò và điểm mù

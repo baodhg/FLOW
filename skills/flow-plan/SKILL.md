@@ -5,6 +5,8 @@ description: Dùng khi việc cần chia bước hoặc cần duyệt trước k
 
 # flow-plan — kế hoạch
 
+Nạp xong: chạy `flow mark flow-plan` một lần (im lặng, đếm lượt dùng; lỗi thì bỏ qua).
+
 Đầu vào: khối output của skill `flow-explore`. Luật, gate, tái dùng và vùng rủi ro trong đó đi vào mục 4 và 6; impact score quyết định plan có cần người dùng duyệt.
 
 ## Tạo
