@@ -37,6 +37,8 @@ Mức rủi ro: thấp 1, vừa 2, cao 3, critical 4. Nhân đôi nếu chạm h
 
 ## Khối output
 
+Người đọc: skill `flow-plan` (cỡ M, L) và người dùng khi có điều cần chốt.
+
 ```
 Repo & module:   <…>
 Luật khớp:       <id, mức, một dòng mỗi luật>

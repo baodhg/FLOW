@@ -80,3 +80,14 @@ test('skill text may only name flow commands and subcommands the CLI has', async
   assert.deepEqual(skillCommandProblems(text), ['flow plan frobnicate', 'flow teleport']);
   assert.deepEqual(skillCommandProblems('`flow context coverage` và `flow memory --text x`'), []);
 });
+
+test('an output block names its reader, and a skill named as reader takes it as input', async () => {
+  const { skillContractProblems } = await import('../lib/skill-lint.mjs');
+  const explore = { name: 'a-explore', body: '# a\n\n## Khối output\n\nNgười đọc: skill `a-plan`\n\n```\nx\n```\n' };
+  const plan = { name: 'a-plan', body: '# p\n\nĐầu vào: khối output của skill `a-explore`.\n' };
+  assert.deepEqual(skillContractProblems([explore, plan]), []);
+  assert.match(skillContractProblems([explore, { name: 'a-plan', body: '# p\n' }]).join('\n'), /a-plan: là người đọc/);
+  assert.match(skillContractProblems([{ name: 'r', body: '## Báo cáo\n\nNgắn, gồm:\n' }]).join('\n'), /chưa ghi "Người đọc/);
+  assert.deepEqual(skillContractProblems([{ name: 'r', body: '## Báo cáo\n\nNgười đọc: người dùng, trên chat.\n' }]), []);
+  assert.match(skillContractProblems([{ name: 'r', body: '## Báo cáo\n\nNgười đọc: skill `ghost`\n' }]).join('\n'), /không tồn tại ghost/);
+});

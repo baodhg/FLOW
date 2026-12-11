@@ -70,6 +70,8 @@ flow sync --mark
 
 ## Báo cáo
 
+Người đọc: người dùng, trên chat.
+
 Ngắn, gồm:
 
 - Loại dự án và lý do xếp vào loại đó
