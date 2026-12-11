@@ -9,12 +9,14 @@ Người viết thấy điều mình định viết, không thấy điều mình
 
 ## Gói giao cho subagent
 
-Chỉ gồm:
+`flow review pack --base <nhánh gốc> --out .flow/handoff/review-pack.md`, rồi giao tệp đó cho một subagent mới, kèm skill này. Gói gồm:
 
-- Diff: `git diff <nhánh gốc>...HEAD`, hoặc diff của đợt task
-- Mục tiêu: mục tiêu plan và danh sách task, hoặc một câu nếu không có plan
-- Luật khớp: `flow rules find --changed`
-- Kết quả công cụ: `flow check --base <nhánh gốc>`, `flow dup check --base <nhánh gốc>`, verify
+- Mục tiêu: task và mục kiểm chứng của plan đang chạy (bỏ quyết định, pre-flight, ledger)
+- Luật, ngữ cảnh module và gate khớp, như `flow brief`
+- Kết quả `flow check` và `flow dup check`
+- Diff so với nhánh gốc, hoặc so với HEAD khi chưa có nhánh gốc
+
+Subagent tự chạy verify hay đọc thêm mã trong repo khi cần.
 
 Không đưa kết luận hay lập luận của người viết, vì chúng neo người soát vào cùng một cách nhìn. Không nói "phần này đã ổn".
 
