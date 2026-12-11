@@ -2,6 +2,15 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [1.3.0](https://github.com/baodhg/FLOW/compare/v1.2.0...v1.3.0) (2026-12-11)
+
+
+### Features
+
+* **review:** add flow review pack to hand a reviewer only what it needs ([#71](https://github.com/baodhg/FLOW/issues/71)) ([4b380c1](https://github.com/baodhg/FLOW/commit/4b380c1b6f3042902fc144847583ac3d6a4fc2d2))
+* **schema:** keep definitions shared by code and skill text in one module ([#69](https://github.com/baodhg/FLOW/issues/69)) ([aeef03b](https://github.com/baodhg/FLOW/commit/aeef03ba5a0ab3d5eea182ae55f15ea49b2af764))
+* **selftest:** check that every skill output block names a reader who takes it ([#70](https://github.com/baodhg/FLOW/issues/70)) ([582b9ce](https://github.com/baodhg/FLOW/commit/582b9cee04040396d6edd22ef8e356dcd993d645))
+
 ## [1.2.0](https://github.com/baodhg/FLOW/compare/v1.1.0...v1.2.0) (2026-12-10)
 
 
