@@ -7,6 +7,7 @@ import { renderBanner } from './lib/banner.mjs';
 import { writeExcludeBlock } from './lib/excludes.mjs';
 import { flowHookCommand, isFlowHookCommand } from './lib/hook-command.mjs';
 import { pickLanguage } from './lib/lang.mjs';
+import { BRIDGE_MARK, PRECEDENCE } from './lib/schema.mjs';
 import { escapeRegExp, git, gitPath, gitRoot } from './lib/util.mjs';
 import { CORE_SKILLS, runsFromNpxCache } from './lib/wizard.mjs';
 
@@ -229,7 +230,7 @@ const BRIDGE_FILES = PROJECT
 
 const BIN_DIR = path.join(USER, '.local', 'bin');
 const VIA_PACKAGE_MANAGER = /[\\/]node_modules[\\/]/.test(HOME_DIR);
-const BEGIN_PREFIX = '## agent-flow — quy trình toàn cục';
+const BEGIN_PREFIX = BRIDGE_MARK;
 const BEGIN = `${BEGIN_PREFIX} (do flow install quản lý)`;
 const END = '_(hết khối agent-flow)_';
 
@@ -239,7 +240,7 @@ Bộ skill ${skills().map((x) => `\`${x.name}\``).join(', ')} nằm ở \`${HOME
 
 - Thư mục làm việc (hoặc thư mục cha) có \`.flow/profile.json\` ⇒ trước khi sửa mã: nạp skill \`flow\`, chạy \`flow where\`, đọc \`.flow/PROJECT.md\`. Theo explore → plan → execute → post; người dùng sửa cách làm ⇒ \`flow-learn\` ngay.
 - Không có \`.flow/\` ⇒ làm việc theo quy ước của repo; không tự khởi tạo — người dùng muốn join dự án thì dùng \`flow-init\` (đo quy ước bằng \`flow fingerprint\`, tự cấu hình theo đúng dự án).
-- Quy ước mã / commit / PR / chú thích của một repo đọc từ \`.flow/profile.json\`, KHÔNG mang từ repo khác sang. Lớp sau thắng lớp trước: mặc định trung tính → sở thích ở \`~/.agent-flow/user.json\` → quy ước đo được và tệp chỉ dẫn của dự án → điều người dùng chốt (chỉ hỏi khi dự án chưa tự quy định).
+- Quy ước mã / commit / PR / chú thích của một repo đọc từ \`.flow/profile.json\`, KHÔNG mang từ repo khác sang. Lớp sau thắng lớp trước: ${PRECEDENCE.join(' → ')} (chỉ hỏi khi dự án chưa tự quy định).
 - \`.flow/\` và \`CONTEXT.md\` module là local-only: không commit, không nhắc tên trong mã / commit / PR.
 - Luật riêng của dự án (AGENTS.md / CLAUDE.md của repo) thắng bộ skill khi mâu thuẫn.
 
