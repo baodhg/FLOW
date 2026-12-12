@@ -3,8 +3,6 @@ import path from 'node:path';
 
 const textOf = (content) => (typeof content === 'string' ? content : (content || []).map((c) => c?.text || '').join('\n'));
 
-// A run the API refused (usage limit, outage) says nothing about FLOW; it is
-// left out of the pass rate and can be rerun with --retry.
 export function infraErrorOf(result) {
   if (!result) return '';
   if (result.terminal_reason === 'api_error') return String(result.result || 'api_error').slice(0, 160);
