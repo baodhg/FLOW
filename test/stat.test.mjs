@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import {
   bar,
+  cmdStat,
   blockedBy,
   buildPayload,
   claudeEvents,
@@ -326,4 +327,35 @@ test('the server takes any agent name, but not junk or a flood of agents', () =>
   assert.equal(validateUsage({ ...base, days: [day('grok'), day('agy'), day('zed-agent')] }, now), '');
   assert.equal(validateUsage({ ...base, days: [day('Grok Agent')] }, now), 'agent');
   assert.equal(validateUsage({ ...base, days: Array.from({ length: 13 }, (_, i) => day(`agent${i}`)) }, now), 'agent');
+});
+
+test('share forget deletes what was sent, then turns sharing off with a fresh id next time', async () => {
+  const { env } = sandbox();
+  const prev = process.env.AGENT_FLOW_USER;
+  const realFetch = globalThis.fetch;
+  process.env.AGENT_FLOW_USER = env.AGENT_FLOW_USER;
+  const id = '00000000-0000-4000-8000-000000000001';
+  const calls = [];
+  const lines = [];
+  try {
+    write(env.AGENT_FLOW_USER, JSON.stringify({ telemetry: { enabled: true, id, sentThrough: '2026-12-01' } }));
+    const run = () => cmdStat({ _: ['share', 'forget'] }, { home: HOME, version: '1.6.0', env: { FLOW_STAT_URL: 'https://stat.example' }, log: (line) => lines.push(line) });
+    globalThis.fetch = async () => new Response('{}', { status: 503 });
+    assert.equal(await run(), 1);
+    assert.equal(JSON.parse(fs.readFileSync(env.AGENT_FLOW_USER, 'utf8')).telemetry.enabled, true);
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url, method: init.method, body: JSON.parse(init.body) });
+      return new Response('{"ok":true,"removed":3}');
+    };
+    assert.equal(await run(), 0);
+    assert.deepEqual(calls, [{ url: 'https://stat.example/v1/usage', method: 'DELETE', body: { id } }]);
+    const after = JSON.parse(fs.readFileSync(env.AGENT_FLOW_USER, 'utf8')).telemetry;
+    assert.equal(after.enabled, false);
+    assert.equal(after.id, null);
+    assert.match(lines.at(-1), /Đã xoá/);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (prev === undefined) delete process.env.AGENT_FLOW_USER;
+    else process.env.AGENT_FLOW_USER = prev;
+  }
 });

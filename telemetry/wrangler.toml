@@ -3,6 +3,9 @@ main = "worker.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
 
+[triggers]
+crons = ["23 3 * * *"]
+
 [observability]
 enabled = false
 
@@ -13,7 +16,7 @@ database_id = "d6234c04-c12c-4737-a736-0861315550bd"
 
 [[ratelimits]]
 name = "PER_IP"
-namespace_id = "1001"
+namespace_id = "2001"
 
   [ratelimits.simple]
   limit = 10
