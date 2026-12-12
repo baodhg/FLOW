@@ -3,16 +3,13 @@ const SKILL = /^(flow|flow-[a-z]{2,20}|blender-craft)$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,4}([-+][\w.]{1,20})?$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-// Any agent name FLOW can tell apart; new agents need no server change.
 const AGENT = /^[a-z][a-z0-9-]{1,23}$/;
 const MAX_AGENTS_PER_POST = 12;
 const SYSTEMS = new Set(['darwin', 'linux', 'win32']);
 const POST_EVERY_MS = 3600000;
 const DAY_MS = 86400000;
-// The client sends at most the last 30 days; one spare day covers time zones.
 export const BACKLOG_DAYS = 31;
 export const MAX_ROWS = 600;
-// Sessions one install can add to one skill on one day; real use stays far below.
 export const MAX_SESSIONS = 200;
 export const NEW_INSTALLS_PER_ADDRESS = 5;
 export const WINDOWS = [7, 30, 90, 365];
