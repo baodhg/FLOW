@@ -2,6 +2,13 @@
 
 Theo định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và đánh số theo [SemVer](https://semver.org/spec/v2.0.0.html). Trước 1.0.0, bản MINOR có thể chứa thay đổi phá vỡ và sẽ được ghi rõ ở đây.
 
+## [1.7.0](https://github.com/baodhg/FLOW/compare/v1.6.0...v1.7.0) (2026-12-12)
+
+
+### Features
+
+* **stat:** bound what one sender can add and let users delete their data ([#85](https://github.com/baodhg/FLOW/issues/85)) ([7578f85](https://github.com/baodhg/FLOW/commit/7578f8542efbd912358605b373643f71db623f1b))
+
 ## [1.6.0](https://github.com/baodhg/FLOW/compare/v1.5.1...v1.6.0) (2026-12-11)
 
 
