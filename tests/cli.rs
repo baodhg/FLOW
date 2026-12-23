@@ -1,6 +1,6 @@
 use std::fs;
-use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::thread;
@@ -36,14 +36,28 @@ fn repository() -> TempDir {
     repo
 }
 
+fn read_request(stream: &TcpStream) {
+    let mut reader = BufReader::new(stream);
+    let mut length = 0;
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+            break;
+        }
+        if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+            length = value.trim().parse().unwrap();
+        }
+    }
+    let _ = reader.read_exact(&mut vec![0; length]);
+}
+
 fn respond(status: &'static str, body: String) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
     thread::spawn(move || {
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
-            let mut request = [0; 4096];
-            let _ = stream.read(&mut request);
+            read_request(&stream);
             let _ = write!(
                 stream,
                 "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
@@ -252,4 +266,95 @@ fn ngân_sách_mặc_định_theo_số_đo_của_model_đã_chọn() {
     let repo = repository();
     let reply = json(&run(repo.path(), &["context", "loan", "--json"]));
     assert_eq!(reply["data"]["context"]["budget_tokens"], 8000);
+}
+
+fn chat(answer: &Value) -> String {
+    let body = serde_json::json!({
+        "model_path": "/models/tiny.gguf", "build_info": "b1",
+        "choices": [{ "finish_reason": "stop", "message": { "content": answer.to_string() } }],
+        "timings": { "cache_n": 0, "prompt_n": 9, "prompt_ms": 5.0, "prompt_per_second": 1.0,
+            "predicted_n": 3, "predicted_ms": 5.0, "predicted_per_second": 1.0 }
+    });
+    respond("200 OK", body.to_string())
+}
+
+#[test]
+fn hỏi_đáp_trả_câu_trả_lời_kèm_tệp_và_dòng() {
+    let repo = repository();
+    let server = chat(&serde_json::json!({ "answered": true, "statements": [
+        { "text": "It renews.", "evidence": [
+            { "source": "loan3.rs:1-1", "quote": "fn renew_loan_3() {}" }] },
+        { "text": "It charges a fee.", "evidence": [
+            { "source": "loan3.rs:1-1", "quote": "charge_fee()" }] }
+    ] }));
+    let reply = json(&run(
+        repo.path(),
+        &[
+            "ask",
+            "renew loan",
+            "--json",
+            "--limit",
+            "7",
+            "--server",
+            &server,
+        ],
+    ));
+    let citation = &reply["data"]["statements"][0]["citations"][0];
+    assert_eq!(reply["data"]["status"], "answered");
+    assert_eq!(citation["path"], "loan3.rs");
+    assert_eq!(citation["start_line"], 1);
+    assert_eq!(reply["data"]["model"]["name"], "tiny.gguf");
+    let warnings = reply["warnings"].to_string();
+    assert!(warnings.contains("statements_unverified"), "{warnings}");
+    let output = run(
+        repo.path(),
+        &["ask", "renew loan", "--limit", "7", "--server", &server],
+    );
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(text.contains("loan3.rs:1"), "{text}");
+    assert!(!text.contains("charges a fee"), "{text}");
+}
+
+#[test]
+fn lượt_đầu_thiếu_bằng_chứng_thì_tìm_thêm_một_lượt_trên_phần_chưa_xem() {
+    let repo = repository();
+    let server = chat(&serde_json::json!({
+        "answered": false, "statements": [], "search": ["renew", "loan"]
+    }));
+    let args = [
+        "ask",
+        "renew loan",
+        "--json",
+        "--limit",
+        "1",
+        "--server",
+        &server,
+    ];
+    let data = json(&run(repo.path(), &args))["data"].clone();
+    let sources = data["sources"].as_array().unwrap();
+    assert_eq!(data["status"], "insufficient");
+    assert_eq!(data["searched"], serde_json::json!(["renew", "loan"]));
+    assert_eq!(data["timings"].as_array().unwrap().len(), 2);
+    assert_eq!(sources.len(), 2);
+    assert_ne!(sources[0], sources[1]);
+}
+
+#[test]
+fn không_có_mã_liên_quan_thì_nói_thiếu_mà_không_cần_hỏi_model() {
+    let repo = repository();
+    let args = ["ask", "zebra", "--json", "--server", "127.0.0.1:1"];
+    let output = run(repo.path(), &args);
+    let reply = json(&output);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(reply["data"]["status"], "insufficient");
+}
+
+#[test]
+fn hỏi_đáp_khi_chưa_có_máy_chủ_model_báo_lỗi_rõ() {
+    let repo = repository();
+    let args = ["ask", "renew loan", "--json", "--server", "127.0.0.1:1"];
+    assert_eq!(
+        json(&run(repo.path(), &args))["error"]["code"],
+        "model_unreachable"
+    );
 }

@@ -100,7 +100,7 @@ fn sections(harness: &Harness, hits: &[Hit]) -> Vec<Section> {
         }
     }
     for hit in hits {
-        let location = format!("{}:{}-{}", hit.path, hit.start_line, hit.end_line);
+        let location = hit.location();
         let mut text = format!("\n## Code {location}\n");
         for (offset, line) in hit.text.lines().enumerate() {
             let _ = writeln!(text, "{:>5} | {line}", hit.start_line + offset);

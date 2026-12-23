@@ -25,6 +25,12 @@ pub struct Hit {
     pub text: String,
 }
 
+impl Hit {
+    pub fn location(&self) -> String {
+        format!("{}:{}-{}", self.path, self.start_line, self.end_line)
+    }
+}
+
 struct Chunk<'a> {
     file: &'a SourceFile,
     start: usize,

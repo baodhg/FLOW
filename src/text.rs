@@ -30,9 +30,29 @@ pub fn terms(text: &str) -> Vec<String> {
         if pieces.len() > 1 {
             out.push(pieces.concat());
         }
-        out.extend(pieces);
+        out.extend(pieces.into_iter().map(stem));
     }
     out
+}
+
+fn stem(word: String) -> String {
+    if !word.is_ascii() {
+        return word;
+    }
+    let mut root = word.as_str();
+    if !root.ends_with("ss") {
+        root = without_suffix(root, "s", 3);
+    }
+    for suffix in ["ed", "ing"] {
+        root = without_suffix(root, suffix, 4);
+    }
+    without_suffix(root, "e", 4).to_owned()
+}
+
+fn without_suffix<'a>(word: &'a str, suffix: &str, shortest: usize) -> &'a str {
+    word.strip_suffix(suffix)
+        .filter(|rest| rest.len() >= shortest)
+        .unwrap_or(word)
 }
 
 pub fn query_terms(text: &str) -> Vec<String> {
@@ -91,6 +111,16 @@ mod tests {
         assert_eq!(terms("refreshToken"), ["refreshtoken", "refresh", "token"]);
         assert_eq!(terms("refresh_token"), ["refreshtoken", "refresh", "token"]);
         assert_eq!(terms("HTTPServer"), ["httpserver", "http", "server"]);
+    }
+
+    #[test]
+    fn các_dạng_của_một_từ_tiếng_anh_khớp_nhau() {
+        for word in ["requires", "required", "requiring", "Require"] {
+            assert_eq!(terms(word), terms("require"), "{word}");
+        }
+        assert_eq!(terms("agents"), terms("agent"));
+        assert_ne!(terms("class"), terms("clas"));
+        assert_eq!(terms("string"), ["string"]);
     }
 
     #[test]

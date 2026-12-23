@@ -73,6 +73,12 @@ pub struct Model {
     pub runtime: String,
 }
 
+#[derive(Debug)]
+pub struct Reply {
+    pub content: String,
+    pub timings: Timings,
+}
+
 pub struct LlamaServer {
     endpoint: LoopbackEndpoint,
 }
@@ -147,6 +153,58 @@ impl LlamaServer {
                 "return_tokens": true,
             }),
         )
+    }
+
+    pub fn chat(
+        &self,
+        instructions: &str,
+        message: &str,
+        schema: &serde_json::Value,
+        output_tokens: usize,
+    ) -> Result<Reply> {
+        #[derive(Deserialize)]
+        struct Chat {
+            choices: Vec<Choice>,
+            timings: Timings,
+        }
+        #[derive(Deserialize)]
+        struct Choice {
+            finish_reason: String,
+            message: Message,
+        }
+        #[derive(Deserialize)]
+        struct Message {
+            content: String,
+        }
+        let chat: Chat = self.post(
+            "v1/chat/completions",
+            &json!({
+                "messages": [
+                    { "role": "system", "content": instructions },
+                    { "role": "user", "content": message },
+                ],
+                "temperature": 0,
+                "max_tokens": output_tokens,
+                "chat_template_kwargs": { "enable_thinking": false },
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": { "name": "answer", "schema": schema },
+                },
+            }),
+        )?;
+        let choice =
+            chat.choices.into_iter().next().ok_or_else(|| {
+                Error::new(ErrorCode::ModelFailed, "the model returned no answer")
+            })?;
+        require(
+            choice.finish_reason != "length",
+            ErrorCode::ModelFailed,
+            || format!("the answer was cut off at {output_tokens} tokens"),
+        )?;
+        Ok(Reply {
+            content: choice.message.content,
+            timings: chat.timings,
+        })
     }
 
     fn url(&self, path: &str) -> String {

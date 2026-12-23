@@ -152,14 +152,14 @@ requirements:
 
   - id: REQ-015
     title: Hỏi đáp có trích dẫn kiểm chứng được
-    decision: proposed
-    source: "Đề xuất trong trao đổi gốc và lộ trình"
+    decision: agreed
+    source: "Đề xuất trong trao đổi gốc và lộ trình; người dùng duyệt ngày 2026-12-24"
     milestone: M2
     delivery: planned
     acceptance:
       - Mọi trích dẫn trỏ tới tệp và dòng có thật
       - Thiếu bằng chứng thì nói là thiếu
-    evidence: []
+    evidence: [src/ask.rs, tests/ask.rs, tests/ask_eval.rs, evals/ask.json]
 
   - id: REQ-016
     title: Agent đề xuất sửa mã, chạy test và chờ duyệt

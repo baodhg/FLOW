@@ -1,6 +1,6 @@
 # Contributing to FLOW
 
-FLOW is a coding assistant that runs entirely on your own machine. Today it finds code, assembles context for a model and benchmarks local models. It does not answer questions or edit code yet.
+FLOW is a coding assistant that runs entirely on your own machine. Today it answers questions about code with verified citations, finds code, assembles context for a model and benchmarks local models. It does not edit code yet.
 
 Most internal documents are in Vietnamese. You do not need them for a first contribution, and issues and pull requests in English or Vietnamese are equally welcome.
 
@@ -17,7 +17,7 @@ cargo build --locked
 cargo run --locked -- search "secret path"
 ```
 
-No model is needed to build, test or search. Only `bench` talks to a running `llama-server`.
+No model is needed to build, test or search. Only `ask` and `bench` talk to a running `llama-server`.
 
 ## Pick something to work on
 
@@ -26,6 +26,7 @@ No model is needed to build, test or search. Only `bench` talks to a running `ll
 | A secret format that FLOW fails to hide | A pattern in `src/workspace.rs` and a test in `tests/search.rs` |
 | A search that misses the right file in a public repository | Open an issue with the repository, the query and the file you expected |
 | A confusing error message or missing hint | `src/error.rs` and a test in `tests/cli.rs` |
+| A question with a known answer about a public repository | `evals/ask.json` |
 | Hardware details on Linux | `src/machine.rs` |
 
 For anything larger, open an issue first so we can agree on the approach before you spend time on it. Writing files, running commands, new network access and new dependencies always need that agreement.

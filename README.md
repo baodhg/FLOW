@@ -4,7 +4,7 @@
 
 Trợ lý lập trình chạy trên chính máy của bạn: hiểu codebase, tôn trọng luật của dự án, không gửi mã nguồn ra ngoài.
 
-> Giai đoạn nền (0.1). Hiện chỉ đọc: tìm mã, ghép ngữ cảnh và đo model. Chưa có hỏi đáp bằng model và chưa tự sửa mã.
+> Giai đoạn đầu (0.1). Hiện chỉ đọc: hỏi đáp về mã, tìm mã, ghép ngữ cảnh và đo model. Chưa tự sửa mã.
 
 ## Chạy thử
 
@@ -19,12 +19,22 @@ cargo build --release
 
 | Lệnh | Việc |
 |---|---|
+| `ask` | Trả lời câu hỏi về mã, kèm `tệp:dòng` đã kiểm; cần `llama-server` đang chạy |
 | `doctor` | Phần cứng, runtime model, FLOW Harness và số tệp đọc được |
 | `search` | Tìm mã theo từ khoá, tên định danh hay câu hỏi, trả `tệp:dòng` |
 | `context` | Ghép luật dự án với mã liên quan trong một ngân sách token |
 | `bench` | Đo `llama-server` đang chạy bằng prompt lấy từ mã thật |
 
 Thêm `--json` để công cụ khác đọc, theo [một chuẩn chung](docs/architecture/output-contract.md) cho dữ liệu, lỗi và phân trang. Thêm `-v` để xem log.
+
+## Hỏi đáp
+
+```sh
+llama-server -m <model.gguf> --ctx-size 34000 --port 8080
+./target/release/flow-local ask "phiên đăng nhập hết hạn khi nào?" --repo ~/du-an
+```
+
+Mỗi ý kèm dòng mã làm bằng chứng. Mã tìm được không đủ để trả lời thì FLOW nói là không đủ. Dòng được dẫn luôn có thật, nhưng hãy đọc nó trước khi tin vào ý được viết.
 
 ## Đo model
 

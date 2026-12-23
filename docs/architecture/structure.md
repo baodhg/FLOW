@@ -6,6 +6,7 @@ Mỗi thư mục một trách nhiệm, mỗi tệp một việc. Thêm, đổi t
 FLOW/
 ├── src/                  lõi và CLI
 ├── tests/                hành vi nhìn từ bên ngoài
+├── evals/                câu hỏi có đáp án để chấm model
 ├── docs/
 │   ├── product/          làm gì, cho ai, theo thứ tự nào
 │   ├── requirements/     yêu cầu và ai đã chốt
@@ -22,6 +23,7 @@ FLOW/
 |---|---|---|---|
 | `src/` | Mã chạy trong sản phẩm, một module mỗi tệp | Script tạm, dữ liệu mẫu, mã riêng cho sản phẩm khác | Danh từ tiếng Anh, `snake_case.rs` |
 | `tests/` | Test hành vi qua API công khai hoặc binary thật | Test hàm nội bộ, dữ liệu từ dự án riêng tư | Theo module hoặc phần được kiểm |
+| `evals/` | Câu hỏi, đáp án, commit của repo công khai được hỏi | Mã chấm, kết quả chạy, dữ liệu riêng tư | Tên lệnh được chấm, `.json` |
 | `docs/` | Mục lục tài liệu | Nội dung chi tiết | `README.md` |
 | `docs/product/` | Phạm vi, lộ trình, thiết kế giao diện, từ điển, người đóng góp | Cách cài đặt bên trong | `kebab-case.md` |
 | `docs/requirements/` | Một sổ yêu cầu | Lý do kỹ thuật, tiến độ hằng ngày | `registry.yaml` |
@@ -55,13 +57,16 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 
 | Tệp | Việc |
 |---|---|
-| `src/main.rs` | Đọc tham số, gọi lõi, in kết quả |
+| `src/main.rs` | Đọc tham số, in kết quả, chọn mã thoát |
+| `src/commands.rs` | Tham số và phần soạn kết quả của từng lệnh |
+| `src/ask.rs` | Hỏi model, kiểm trích dẫn với đoạn mã đã đưa |
 | `src/lib.rs` | Khai báo các module của lõi |
 | `src/error.rs` | Mã lỗi, mã thoát, gợi ý |
 | `src/output.rs` | Lớp bọc JSON, metadata, cảnh báo, sinh schema |
 | `src/page.rs` | Con trỏ và thông tin trang |
 | `src/workspace.rs` | Quét repo, bỏ tệp nhạy cảm, che dòng giống bí mật |
 | `src/text.rs` | Bỏ dấu, tách tên định danh, ước lượng số token |
+| `src/definitions.rs` | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy |
 | `src/search.rs` | Cắt đoạn và xếp hạng BM25 |
 | `src/harness.rs` | Đọc luật, plan, ghi nhớ từ FLOW Harness |
 | `src/context.rs` | Ghép luật và mã trong ngân sách token |
@@ -74,14 +79,23 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 
 | Tệp | Giữ điều gì |
 |---|---|
+| `tests/definitions.rs` | Hằng số được nhắc phải kèm đúng dòng định nghĩa |
 | `tests/search.rs` | Tìm đúng, không lộ bí mật, không ra ngoài repo |
 | `tests/context.rs` | Không vượt ngân sách, không mất luật critical |
 | `tests/harness.rs` | Phân biệt đúng các trạng thái của Harness |
 | `tests/bench.rs` | Số đo đúng, chỉ gọi loopback |
 | `tests/process.rs` | Chương trình treo bị dừng đúng hạn |
 | `tests/cli.rs` | Binary thật: response, lỗi, phân trang, log |
+| `tests/ask.rs` | Trích dẫn bịa bị loại, trích dẫn đúng có số dòng thật |
+| `tests/ask_eval.rs` | Chấm `evals/ask.json` bằng model thật; chỉ chạy khi gọi |
 | `tests/schemas.rs` | JSON Schema trong tài liệu khớp với mã |
 | `tests/docs.rs` | Tài liệu khớp với nhau và với mã |
+
+## Bộ đo
+
+| Tệp | Nội dung |
+|---|---|
+| `evals/ask.json` | 30 câu hỏi cho `ask`, gồm cả câu không có đáp án |
 
 ## Tài liệu
 
@@ -98,6 +112,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `docs/architecture/structure.md` | Tệp này |
 | `docs/architecture/output-contract.md` | Chuẩn response, phân trang, metadata, lỗi, log |
 | `docs/architecture/security.md` | Ranh giới tin cậy và giới hạn an toàn |
+| `docs/schemas/ask.json` | Schema của `ask --json` |
 | `docs/schemas/bench.json` | Schema của `bench --json` |
 | `docs/schemas/context.json` | Schema của `context --json` |
 | `docs/schemas/doctor.json` | Schema của `doctor --json` |
@@ -123,7 +138,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 
 | Cần thêm | Đặt ở |
 |---|---|
-| Cách in hoặc tham số dòng lệnh | `src/main.rs` |
+| Lệnh mới, tham số, câu chữ hiện ra | `src/commands.rs` |
 | Trường, cảnh báo hoặc metadata trong JSON | `src/output.rs`, rồi sinh lại schema |
 | Mã lỗi | `src/error.rs` |
 | Khả năng của lõi | Module có sẵn cùng trách nhiệm; không có thì module mới trong `src/` |

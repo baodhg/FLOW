@@ -156,7 +156,7 @@ fn cây_thư_mục_liệt_kê_đủ_tệp_và_không_có_tệp_ma() {
     let listed: BTreeSet<String> = captures(r"(?m)^\| `([^`]+)` \|", &structure)
         .into_iter()
         .collect();
-    for directory in ["src", "tests", "docs", ".github"] {
+    for directory in ["src", "tests", "docs", "evals", ".github"] {
         for file in files_under(directory) {
             let is_decision = file.starts_with("docs/decisions/ADR-");
             assert!(is_decision || listed.contains(&file), "missing {file}");
@@ -199,7 +199,7 @@ fn read(path: &str) -> String {
 fn từ_điển_thư_mục_có_đủ_mọi_thư_mục() {
     let structure = read("docs/architecture/structure.md");
     let listed = captures(r"(?m)^\| `([^`]+/)` \|", &structure);
-    for top in ["src", "tests", "docs", ".github"] {
+    for top in ["src", "tests", "docs", "evals", ".github"] {
         for file in files_under(top) {
             let directory = &file[..=file.rfind('/').unwrap()];
             assert!(listed.iter().any(|row| row == directory), "{directory}");

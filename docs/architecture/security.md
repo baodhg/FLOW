@@ -19,6 +19,7 @@ Chỉ dẫn nằm trong mã, README hoặc chú thích của một repo không c
 ## Giới hạn đã biết
 
 - Che bí mật dựa trên mẫu nên có thể sót. Không dùng FLOW để chứng minh repo sạch bí mật.
+- Mã trong repo có thể khiến `ask` trả lời sai. Câu trả lời chỉ là chữ: không chạy lệnh, không ghi tệp, và mã điều khiển terminal bị lọc bỏ.
 - Lời nhắc "đoạn trích là dữ liệu" giảm rủi ro chứ không chặn được chỉ dẫn độc. Vì vậy quyền phải bị giới hạn bên ngoài model.
 - FLOW Harness được chạy như một chương trình của người dùng, không có sandbox.
 

@@ -18,6 +18,9 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Gói ngữ cảnh | `ContextPack` | Văn bản đưa cho model: việc cần làm, luật, mã |
 | Ngân sách | `budget` | Số token ước lượng tối đa của gói ngữ cảnh |
 | Token | `token` | Đơn vị model đọc; FLOW ước lượng theo byte, trừ `bench` đếm thật |
+| Ý | `Statement` | Một điều trong câu trả lời, kèm trích dẫn |
+| Trích dẫn | `Citation` | Đường dẫn, dòng và nguyên văn, do FLOW tìm ra |
+| Chưa kiểm được | `unverified` | Ý mà câu model chép không có trong mã |
 | Runtime | `Runtime` | Chương trình chạy model, như `llama-server` |
 | Loopback | `LoopbackEndpoint` | Địa chỉ chỉ máy này gọi được |
 | Lượt đầu | `run` | Yêu cầu chưa có cache |
@@ -87,6 +90,24 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `DoctorReport.model_server` | trạng thái máy chủ model | Kèm `reason` khi không sẵn sàng |
 | `DoctorReport.harness` | trạng thái Harness | Trạng thái và phiên bản |
 
+### Hỏi đáp
+
+| Trường | Kiểu | Nghĩa |
+|---|---|---|
+| `AskReport.status` | chuỗi | `answered` hoặc `insufficient` |
+| `AskReport.statements` | danh sách `Statement` | Các ý đã có bằng chứng |
+| `AskReport.unverified` | danh sách chuỗi | Các ý bị tách ra vì không tìm thấy bằng chứng |
+| `AskReport.sources` | danh sách chuỗi | Các đoạn mã đã đưa cho model, gồm cả lượt tìm thêm |
+| `AskReport.searched` | danh sách chuỗi | Từ model đề nghị để tìm thêm một lượt; rỗng khi lượt đầu đã đủ |
+| `AskReport.model` | `Model` hoặc null | Null khi không cần hỏi model |
+| `AskReport.timings` | danh sách `Timings` | Thời gian của từng lượt hỏi model |
+| `Statement.text` | chuỗi | Nội dung ý |
+| `Statement.citations` | danh sách `Citation` | Ít nhất một trích dẫn |
+| `Citation.path` | chuỗi | Đường dẫn tính từ gốc repo |
+| `Citation.start_line` | số nguyên | Dòng đầu, đếm từ 1 |
+| `Citation.end_line` | số nguyên | Dòng cuối, tính cả dòng này |
+| `Citation.quote` | chuỗi | Nguyên văn trong tệp |
+
 ### Từ FLOW Harness
 
 | Trường | Kiểu | Nghĩa |
@@ -142,6 +163,7 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | Nhóm | Giá trị |
 |---|---|
 | Lý do bỏ qua | `secret_path`, `hidden`, `build_directory`, `lock_or_minified`, `too_large`, `not_text`, `unreadable` |
-| Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `harness_failed` |
+| Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `harness_failed`, `statements_unverified` |
+| Trạng thái câu trả lời | `answered`, `insufficient` |
 | Trạng thái máy chủ model | `ready`, `loading`, `unreachable`, `failed` |
 | Trạng thái Harness | `missing`, `not_initialised`, `unsupported`, `failed`, `ready` |

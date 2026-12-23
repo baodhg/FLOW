@@ -1,5 +1,7 @@
+pub mod ask;
 pub mod bench;
 pub mod context;
+pub mod definitions;
 pub mod error;
 pub mod harness;
 pub mod machine;

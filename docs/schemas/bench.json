@@ -286,7 +286,8 @@
         "results_capped",
         "context_omitted",
         "no_code_found",
-        "harness_failed"
+        "harness_failed",
+        "statements_unverified"
       ]
     },
     "WorkspaceSummary": {
