@@ -1,0 +1,32 @@
+[package]
+name = "flow-local"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Local-first coding assistant core: code search, context assembly and model benchmarking on your own machine."
+repository = "https://github.com/baodhg/FLOW"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+anyhow = "1.0"
+clap = { version = "4.6", features = ["derive"] }
+ignore = "0.4"
+regex = "1.13"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+unicode-normalization = "0.1"
+ureq = { version = "3.6", default-features = false, features = ["json"] }
+
+[dev-dependencies]
+tempfile = "3.27"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[profile.release]
+lto = "thin"

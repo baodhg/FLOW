@@ -1,0 +1,203 @@
+requirements:
+  - id: REQ-001
+    title: Chạy được hoàn toàn offline
+    decision: agreed
+    source: "Người dùng: ưu tiên chạy hoàn toàn offline"
+    milestone: M2
+    delivery: partial
+    acceptance:
+      - Ngắt mạng sau khi đã tải model thì mọi lệnh vẫn chạy
+      - Địa chỉ model ngoài loopback bị từ chối
+    evidence: [src/runtime.rs, tests/bench.rs]
+
+  - id: REQ-002
+    title: Dùng được trên MacBook Pro M6 32 GB cho việc lập trình hằng ngày
+    decision: agreed
+    source: "Người dùng: máy M6, 32 GB, dùng để code"
+    milestone: M1
+    delivery: planned
+    acceptance:
+      - Có số đo thật về tốc độ và swap khi trình soạn thảo và Docker đang mở
+      - Chọn được một model và một mức context mặc định từ số đo đó
+    evidence: [src/bench.rs]
+
+  - id: REQ-003
+    title: Agent làm việc trên codebase, không làm gợi ý khi gõ
+    decision: agreed
+    source: "Người dùng ngày 2026-12-23: bỏ đề xuất khi gõ khỏi phạm vi, không còn ai code tay; thay cho lựa chọn cả hai trước đó"
+    milestone: M2
+    delivery: planned
+    acceptance:
+      - Không có mã, model hay phép đo nào dành cho gợi ý khi gõ
+      - Agent trả lời trên codebase theo REQ-015, sửa mã theo REQ-016
+    evidence: []
+
+  - id: REQ-004
+    title: Hiểu ngữ cảnh dự án và làm việc linh hoạt, hướng tới trải nghiệm của Claude
+    decision: agreed
+    source: "Người dùng hỏi khi nào AI linh hoạt và chuẩn như Claude với ngữ cảnh của dự án trên máy"
+    milestone: M2
+    delivery: partial
+    acceptance:
+      - Câu trả lời dựa trên mã và luật của đúng repo, kèm tệp và dòng
+      - So sánh với agent trên mây bằng cùng bộ câu hỏi, công bố cả chỗ thua
+    evidence: [src/context.rs, tests/context.rs]
+
+  - id: REQ-005
+    title: Truy xuất mã là phần của lõi ngay từ đầu
+    decision: agreed
+    source: "Người dùng muốn build RAG tích hợp song song"
+    milestone: M0
+    delivery: done
+    acceptance:
+      - Tìm được mã, schema và cấu hình theo từ khoá, tên định danh hoặc câu hỏi
+      - Kết quả luôn có đường dẫn và dòng
+    evidence: [src/search.rs, src/workspace.rs, tests/search.rs]
+
+  - id: REQ-006
+    title: Lõi truy xuất tách được để sản phẩm khác dùng lại, nhưng chưa tích hợp lúc này
+    decision: agreed
+    source: "Người dùng: build một lần dùng mọi nơi; sau đó: tập trung local, sản phẩm khác copy-migrate lõi sau"
+    milestone: M0
+    delivery: done
+    acceptance:
+      - Tìm kiếm không phụ thuộc CLI, model hay FLOW Harness
+      - Không có mã riêng cho sản phẩm khác trong repo
+    evidence: [src/lib.rs, src/search.rs]
+
+  - id: REQ-007
+    title: Lõi local không viết bằng TypeScript, chọn công nghệ hợp nhất với máy
+    decision: agreed
+    source: "Người dùng: TypeScript không ổn cho hệ thống local, cần phân tích stack phù hợp nhất"
+    milestone: M0
+    delivery: done
+    acceptance:
+      - Lõi là binary native
+    evidence: [Cargo.toml, docs/decisions/ADR-0002-rust-single-binary.md]
+
+  - id: REQ-008
+    title: Dự án mang tên FLOW, FLOW Harness là dự án riêng
+    decision: agreed
+    source: "Người dùng: rất thích tên FLOW; FLOW là siêu dự án sắp tới, tên cũ của repo đã đổi thành FLOW-Harness"
+    milestone: M0
+    delivery: done
+    acceptance:
+      - Tài liệu phân biệt rõ hai dự án
+    evidence: [docs/product/overview.md, docs/decisions/ADR-0001-name-and-repositories.md]
+
+  - id: REQ-009
+    title: Bắt đầu bằng một nền mỏng
+    decision: agreed
+    source: "Người dùng: phân tích sâu nhất và setup nền mỏng cho dự án"
+    milestone: M0
+    delivery: done
+    acceptance:
+      - Một binary, không máy chủ nền, không cơ sở dữ liệu
+    evidence: [src/main.rs]
+
+  - id: REQ-010
+    title: Commit đứng tên người dùng, agent chỉ được ghi nhận trong phần mô tả
+    decision: agreed
+    source: "Người dùng: agent không được đứng chung trong commit"
+    milestone: M0
+    delivery: done
+    acceptance:
+      - Không commit nào có agent trong Co-Authored-By
+    evidence: [docs/decisions/ADR-0006-commits-and-merging.md]
+
+  - id: REQ-011
+    title: Mỗi chức năng một PR, squash vào main
+    decision: agreed
+    source: "Người dùng: squash-merge giống netverse3d"
+    milestone: M0
+    delivery: done
+    acceptance:
+      - Repo chỉ cho phép squash, tiêu đề lấy từ PR
+    evidence: [docs/decisions/ADR-0006-commits-and-merging.md]
+
+  - id: REQ-012
+    title: Phát hành mã nguồn mở
+    decision: agreed
+    source: "Người dùng ngày 2026-12-23: đồng ý giấy phép MIT OR Apache-2.0 và mở theo hai bước ở ADR-0008"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Repo có đủ hai tệp giấy phép
+      - Hướng dẫn cài đặt chạy lại được trên máy sạch
+      - Có số đo thật để công bố
+    evidence: []
+
+  - id: REQ-013
+    title: Dùng lại luật, plan và ghi nhớ của FLOW Harness, vẫn chạy được khi không có
+    decision: agreed
+    source: "Người dùng hỏi hai dự án có liên quan gì để đồng bộ; đồng ý ADR-0005 ngày 2026-12-23"
+    milestone: M0
+    delivery: done
+    acceptance:
+      - Phân biệt chưa cài, chưa khởi tạo, sai phiên bản, lỗi và sẵn sàng
+      - Luật critical không bao giờ bị cắt khỏi ngữ cảnh
+    evidence: [src/harness.rs, tests/harness.rs, tests/context.rs]
+
+  - id: REQ-014
+    title: Bí mật trong repo không vào ngữ cảnh của model
+    decision: proposed
+    source: "Đề xuất của agent, suy từ REQ-001"
+    milestone: M0
+    delivery: partial
+    acceptance:
+      - Tệp khoá và tệp môi trường bị bỏ qua và được đếm
+      - Dòng giống bí mật bị che, phần còn lại của tệp vẫn tìm được
+    evidence: [src/workspace.rs, tests/search.rs]
+
+  - id: REQ-015
+    title: Hỏi đáp có trích dẫn kiểm chứng được
+    decision: proposed
+    source: "Đề xuất trong trao đổi gốc và lộ trình"
+    milestone: M2
+    delivery: planned
+    acceptance:
+      - Mọi trích dẫn trỏ tới tệp và dòng có thật
+      - Thiếu bằng chứng thì nói là thiếu
+    evidence: []
+
+  - id: REQ-016
+    title: Agent đề xuất sửa mã, chạy test và chờ duyệt
+    decision: proposed
+    source: "Đề xuất trong trao đổi gốc: tự sửa nhiều tệp, chạy terminal, build và test"
+    milestone: M4
+    delivery: planned
+    acceptance:
+      - Thiết kế an toàn được người dùng duyệt trước khi viết mã
+      - Đạt mọi điều kiện ở mục mốc M4 của tài liệu an toàn
+    evidence: [docs/architecture/security.md]
+
+  - id: REQ-017
+    title: Tiếp tục việc dở từ agent khác khi hết hạn mức
+    decision: proposed
+    source: "Đề xuất trong trao đổi gốc: chuyển giao giữa Claude Code, Codex và FLOW"
+    milestone: M5
+    delivery: planned
+    acceptance:
+      - Chỉ đọc plan và phần bàn giao người dùng cho phép, không tự nạp lịch sử trò chuyện
+    evidence: []
+
+  - id: REQ-018
+    title: Dùng được từ trình soạn thảo qua MCP
+    decision: proposed
+    source: "Đề xuất trong trao đổi gốc"
+    milestone: M6
+    delivery: planned
+    acceptance:
+      - Trình soạn thảo gọi được tìm kiếm và ngữ cảnh của FLOW, chỉ đọc
+    evidence: []
+
+  - id: REQ-019
+    title: Nhiều người ngoài muốn và có thể đóng góp cho FLOW
+    decision: agreed
+    source: "Người dùng ngày 2026-12-23: muốn FLOW được nhiều tác giả muốn đóng góp như repo Orca"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Người mới dựng được dự án và chạy hết kiểm tra trên máy sạch chỉ bằng hướng dẫn trong repo
+      - Có PR được gộp từ người không phải chủ dự án
+    evidence: []

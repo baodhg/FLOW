@@ -1,0 +1,69 @@
+#![cfg(unix)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use flow_local::harness::Harness;
+use tempfile::TempDir;
+
+const BRIEF: &str = r#"{"size":{},"rules":[{"id":"a","severity":"critical","type":"rule","title":"t","gist":"g","file":"a.md","reasons":[]}],"memory":[],"gates":[],"contexts":[],"plans":[]}"#;
+
+fn program(root: &Path, version: &str, reply: &str) -> PathBuf {
+    let path = root.join("fake-harness");
+    fs::write(root.join("reply"), reply).unwrap();
+    fs::write(
+        &path,
+        format!(
+            "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '{version}'; else printf '%s\\n' \"$@\" > args; cat '{}'; fi\n",
+            root.join("reply").display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+fn initialise(root: &Path) {
+    let directory = root.join(".flow");
+    fs::create_dir(&directory).unwrap();
+    fs::write(directory.join("profile.json"), "{}").unwrap();
+}
+
+#[test]
+fn chưa_cài_thì_vẫn_chạy_độc_lập() {
+    let root = TempDir::new().unwrap();
+    let state = Harness::read(Path::new("absent-harness-program"), root.path(), "t", &[]);
+    assert_eq!(state, Harness::Missing);
+}
+
+#[test]
+fn repo_chưa_khởi_tạo_không_bị_hiểu_là_sẵn_sàng() {
+    let root = TempDir::new().unwrap();
+    let program = program(root.path(), "1.7.1", "not json, exit code 0");
+    let state = Harness::read(&program, root.path(), "t", &[]);
+    assert!(matches!(state, Harness::NotInitialised { .. }), "{state:?}");
+}
+
+#[test]
+fn đọc_luật_và_truyền_tệp_cùng_việc() {
+    let root = TempDir::new().unwrap();
+    initialise(root.path());
+    let program = program(root.path(), "1.7.1", BRIEF);
+    let state = Harness::read(&program, root.path(), "fix; rm x", &["src/a.rs".to_owned()]);
+    assert_eq!(state.brief().unwrap().rules[0].id, "a");
+    let args = fs::read_to_string(root.path().join("args")).unwrap();
+    assert_eq!(args, "brief\n--json\n--task\nfix; rm x\n--path\nsrc/a.rs\n");
+}
+
+#[test]
+fn định_dạng_lạ_và_phiên_bản_lạ_không_bị_coi_là_rỗng() {
+    let root = TempDir::new().unwrap();
+    initialise(root.path());
+    let strange = program(root.path(), "1.7.1", r#"{"rules":[]}"#);
+    let state = Harness::read(&strange, root.path(), "t", &[]);
+    assert!(matches!(state, Harness::Failed { .. }), "{state:?}");
+    let newer = program(root.path(), "2.0.0", BRIEF);
+    let state = Harness::read(&newer, root.path(), "t", &[]);
+    assert!(matches!(state, Harness::Unsupported { .. }), "{state:?}");
+}

@@ -1,0 +1,138 @@
+use std::fs;
+use std::path::Path;
+
+use flow_local::search::search;
+use flow_local::workspace::{SkipReason, Workspace};
+use tempfile::TempDir;
+
+fn write(root: &Path, path: &str, text: &str) {
+    let file = root.join(path);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, text).unwrap();
+}
+
+fn paths(workspace: &Workspace) -> Vec<&str> {
+    workspace
+        .files
+        .iter()
+        .map(|file| file.path.as_str())
+        .collect()
+}
+
+#[test]
+fn tìm_thấy_schema_và_cấu_hình_chứ_không_chỉ_mã_nguồn() {
+    let root = TempDir::new().unwrap();
+    write(
+        root.path(),
+        "prisma/schema.prisma",
+        "model RefreshToken { id String }",
+    );
+    write(root.path(), "config/app.yaml", "refresh_token_ttl: 30");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "refreshToken", 5);
+    let found: Vec<&str> = hits.iter().map(|hit| hit.path.as_str()).collect();
+    assert_eq!(found.len(), 2, "{found:?}");
+}
+
+#[test]
+fn dòng_cuối_của_đoạn_nhiều_dòng_dài_vẫn_tìm_được() {
+    let root = TempDir::new().unwrap();
+    let mut lines = vec![format!("let filler = \"{}\";", "x ".repeat(150)); 100];
+    lines[99] = "fn revoke_sessions() {}".to_owned();
+    write(root.path(), "src/auth.rs", &lines.join("\n"));
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "revokeSessions", 5);
+    assert!(hits[0].start_line <= 100 && hits[0].end_line == 100);
+    assert!(hits[0].text.contains("revoke_sessions"));
+}
+
+#[test]
+fn bí_mật_trong_mã_bị_che_nhưng_tệp_vẫn_tìm_được() {
+    let root = TempDir::new().unwrap();
+    let value = "z".repeat(20);
+    write(
+        root.path(),
+        "src/config.ts",
+        &format!("export function loadRuntime() {{}}\nconst apiKey = \"{value}\"\nconst after = 1"),
+    );
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "loadRuntime", 5);
+    assert_eq!(hits.len(), 1);
+    assert!(!hits[0].text.contains(&value));
+    assert!(hits[0].text.contains("after"));
+    assert_eq!(workspace.redacted_lines, 1);
+}
+
+#[test]
+fn tệp_bí_mật_bị_bỏ_qua_và_được_đếm() {
+    let root = TempDir::new().unwrap();
+    for path in [
+        "BE.env/production.txt",
+        "deploy/prod.env",
+        "certs/server.pem",
+        "credentials.json",
+    ] {
+        write(root.path(), path, "refreshToken");
+    }
+    write(root.path(), "lib/secrets.mjs", "export const scan = 1");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(paths(&workspace), ["lib/secrets.mjs"]);
+    assert_eq!(workspace.skipped[&SkipReason::SecretPath], 4);
+}
+
+#[test]
+fn tôn_trọng_gitignore_và_bỏ_thư_mục_build() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), ".gitignore", "private/\n");
+    write(root.path(), "private/a.ts", "x");
+    write(root.path(), "node_modules/b/index.js", "x");
+    write(root.path(), "src/c.ts", "x");
+    write(root.path(), "logo.bin", "a\0b");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(paths(&workspace), ["src/c.ts"]);
+    assert_eq!(workspace.skipped[&SkipReason::NotText], 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn liên_kết_tượng_trưng_không_dẫn_ra_ngoài_workspace() {
+    let outside = TempDir::new().unwrap();
+    write(outside.path(), "private.ts", "outsideSymbol");
+    let root = TempDir::new().unwrap();
+    std::os::unix::fs::symlink(outside.path(), root.path().join("link")).unwrap();
+    std::os::unix::fs::symlink(outside.path().join("private.ts"), root.path().join("a.ts"))
+        .unwrap();
+    assert!(Workspace::scan(root.path()).unwrap().files.is_empty());
+}
+
+#[test]
+fn không_có_từ_khớp_thì_trả_rỗng() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "a.ts", "export const total = 1");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert!(search(&workspace.files, "absentSymbol", 5).is_empty());
+}
+
+#[test]
+fn bí_mật_không_nháy_trong_tệp_cấu_hình_bị_che() {
+    let root = TempDir::new().unwrap();
+    let value = "z".repeat(12);
+    write(
+        root.path(),
+        "deploy/app.yaml",
+        &format!(
+            "db_password: {value}\nenv:\n  - JWT_SECRET={value}\n  - API_KEY=${{API_KEY}}\ntoken_ttl_seconds: 30\n"
+        ),
+    );
+    write(root.path(), "src/a.ts", "const token = createToken(user)");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let config = &workspace.files[0].lines;
+    assert_eq!(config[0], "[redacted]");
+    assert_eq!(config[2], "[redacted]");
+    assert_eq!(config[3], "  - API_KEY=${API_KEY}");
+    assert_eq!(config[4], "token_ttl_seconds: 30");
+    assert_eq!(
+        workspace.files[1].lines[0],
+        "const token = createToken(user)"
+    );
+}

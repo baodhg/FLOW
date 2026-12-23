@@ -1,0 +1,58 @@
+use flow_local::context::assemble;
+use flow_local::harness::{Brief, Harness, Rule};
+use flow_local::search::Hit;
+
+fn rule(id: &str, severity: &str, gist: &str) -> Rule {
+    Rule {
+        id: id.to_owned(),
+        severity: severity.to_owned(),
+        title: format!("title {id}"),
+        gist: gist.to_owned(),
+        file: format!("{id}.md"),
+    }
+}
+
+fn ready(rules: Vec<Rule>) -> Harness {
+    Harness::Ready {
+        version: "1.7.1".to_owned(),
+        brief: Brief {
+            rules,
+            memory: vec![],
+            plans: vec![],
+        },
+    }
+}
+
+fn hit(path: &str, lines: usize) -> Hit {
+    Hit {
+        path: path.to_owned(),
+        start_line: 33,
+        end_line: 32 + lines,
+        score: 1.0,
+        text: vec!["let value = 1;"; lines].join("\n"),
+    }
+}
+
+#[test]
+fn luật_critical_đứng_trước_và_mã_có_số_dòng_thật() {
+    let harness = ready(vec![rule("low", "low", ""), rule("must", "critical", "")]);
+    let pack = assemble("task", &harness, &[hit("a.rs", 2)], 1_000).unwrap();
+    assert_eq!(pack.included, ["rule must", "rule low", "code a.rs:33-34"]);
+    assert!(pack.text.contains("   34 | let value = 1;"));
+}
+
+#[test]
+fn không_bao_giờ_vượt_ngân_sách_và_nêu_phần_bị_bỏ() {
+    let hits = [hit("big.rs", 40), hit("small.rs", 1)];
+    let pack = assemble("task", &Harness::Missing, &hits, 120).unwrap();
+    assert!(pack.used_tokens <= 120);
+    assert_eq!(pack.included, ["code small.rs:33-33"]);
+    assert_eq!(pack.omitted, ["code big.rs:33-72"]);
+}
+
+#[test]
+fn thiếu_chỗ_cho_luật_critical_thì_báo_lỗi_chứ_không_bỏ_lặng_lẽ() {
+    let harness = ready(vec![rule("must", "critical", &"x".repeat(900))]);
+    let error = assemble("task", &harness, &[], 100).unwrap_err();
+    assert!(error.to_string().contains("rule must"));
+}

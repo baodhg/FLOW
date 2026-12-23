@@ -1,0 +1,16 @@
+# Sổ quyết định
+
+`Đã chốt` là người dùng đã quyết. `Đang áp dụng, chờ duyệt` là agent chọn để đi tiếp, người dùng đổi được.
+
+| Mã | Quyết định | Trạng thái |
+|---|---|---|
+| [ADR-0001](ADR-0001-name-and-repositories.md) | Tên FLOW và hai repo tách biệt | Đã chốt |
+| [ADR-0002](ADR-0002-rust-single-binary.md) | Một binary Rust, chưa có Python | Đã chốt |
+| [ADR-0003](ADR-0003-keyword-search-first.md) | Tìm bằng từ khoá trước, chưa có index trên đĩa | Đã chốt |
+| [ADR-0004](ADR-0004-llama-server-on-loopback.md) | llama-server là runtime đầu tiên, chỉ trên loopback | Đã chốt |
+| [ADR-0005](ADR-0005-harness-through-cli.md) | Đọc FLOW Harness qua CLI, không bắt buộc | Đã chốt |
+| [ADR-0006](ADR-0006-commits-and-merging.md) | Commit đứng tên người dùng, squash vào main | Đã chốt |
+| [ADR-0007](ADR-0007-measured-milestones.md) | Mỗi mốc có cổng đo | Đã chốt |
+| [ADR-0008](ADR-0008-open-source.md) | Mở mã nguồn theo hai bước, `MIT OR Apache-2.0` | Đã chốt |
+
+Thêm ADR: lấy số kế tiếp, giữ các mục Bối cảnh, Quyết định, Hệ quả, thêm một dòng vào bảng này. Thay một quyết định thì viết ADR mới và đổi trạng thái bản cũ thành `Đã thay thế`.
