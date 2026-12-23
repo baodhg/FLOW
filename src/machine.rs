@@ -2,6 +2,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::process;
@@ -9,14 +10,14 @@ use crate::process;
 const TIME_LIMIT: Duration = Duration::from_secs(5);
 const RUNTIMES: &[&str] = &["llama-server", "ollama", "mlx_lm.server"];
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Machine {
     pub chip: Option<String>,
     pub memory_bytes: Option<u64>,
     pub swap_used_mb: Option<f64>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct Runtime {
     pub name: &'static str,
     pub path: Option<PathBuf>,

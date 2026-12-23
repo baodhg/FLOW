@@ -2,35 +2,42 @@ use std::net::SocketAddr;
 use std::str::FromStr;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail, ensure};
+use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use ureq::http::Response;
 use ureq::{Agent, Body};
 
+use crate::error::{Error, ErrorCode, Result, require};
+use crate::workspace::redact;
+
 const HEALTH_LIMIT: Duration = Duration::from_secs(2);
+const MAX_ERROR_BYTES: u64 = 64 * 1024;
+const MAX_REASON_CHARS: usize = 200;
 const GENERATION_LIMIT: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LoopbackEndpoint(SocketAddr);
 
 impl FromStr for LoopbackEndpoint {
-    type Err = anyhow::Error;
+    type Err = Error;
 
     fn from_str(value: &str) -> Result<Self> {
-        let address: SocketAddr = value
-            .parse()
-            .with_context(|| format!("{value} is not an ip:port address"))?;
-        ensure!(
+        let address: SocketAddr = value.parse().map_err(|error| {
+            let message = format!("{value} is not an ip:port address");
+            Error::new(ErrorCode::InvalidArgument, message).caused_by(error)
+        })?;
+        require(
             address.ip().is_loopback(),
-            "{address} is not a loopback address; models only run on this machine"
-        );
+            ErrorCode::InvalidArgument,
+            || format!("{address} is not a loopback address; models only run on this machine"),
+        )?;
         Ok(Self(address))
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize, JsonSchema)]
 pub struct Timings {
     pub cache_n: usize,
     pub prompt_n: usize,
@@ -51,7 +58,16 @@ pub struct Completion {
     pub timings: Timings,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum ServerState {
+    Ready,
+    Loading,
+    Unreachable { reason: String },
+    Failed { reason: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Model {
     pub name: String,
     pub runtime: String,
@@ -66,11 +82,21 @@ impl LlamaServer {
         Self { endpoint }
     }
 
-    pub fn is_healthy(&self) -> bool {
-        agent(HEALTH_LIMIT)
-            .get(self.url("health"))
-            .call()
-            .is_ok_and(|response| response.status() == 200)
+    pub fn state(&self) -> ServerState {
+        let failure = match agent(HEALTH_LIMIT).get(self.url("health")).call() {
+            Ok(response) if response.status() == 200 => return ServerState::Ready,
+            Ok(response) => failure("health", response),
+            Err(error) => self.unreachable(error),
+        };
+        match failure.code {
+            ErrorCode::ModelLoading => ServerState::Loading,
+            ErrorCode::ModelUnreachable => ServerState::Unreachable {
+                reason: failure.causes().join(": "),
+            },
+            _ => ServerState::Failed {
+                reason: failure.to_string(),
+            },
+        }
     }
 
     pub fn model(&self) -> Result<Model> {
@@ -82,7 +108,7 @@ impl LlamaServer {
         let reply = agent(HEALTH_LIMIT)
             .get(self.url("props"))
             .call()
-            .with_context(|| self.unreachable())?;
+            .map_err(|error| self.unreachable(error))?;
         let props: Props = decode("props", reply)?;
         let name = props
             .model_path
@@ -128,28 +154,77 @@ impl LlamaServer {
     }
 
     fn post<T: DeserializeOwned>(&self, path: &str, body: &serde_json::Value) -> Result<T> {
+        tracing::debug!(path, "calling the model server");
         let response = agent(GENERATION_LIMIT)
             .post(self.url(path))
             .send_json(body)
-            .with_context(|| self.unreachable())?;
+            .map_err(|error| self.unreachable(error))?;
         decode(path, response)
     }
 
-    fn unreachable(&self) -> String {
-        format!("cannot reach the model server at {}", self.endpoint.0)
+    fn unreachable(&self, error: ureq::Error) -> Error {
+        let message = format!("cannot reach the model server at {}", self.endpoint.0);
+        Error::new(ErrorCode::ModelUnreachable, message).caused_by(error)
     }
 }
 
 fn decode<T: DeserializeOwned>(path: &str, mut response: Response<Body>) -> Result<T> {
+    tracing::info!(
+        path,
+        status = response.status().as_u16(),
+        "model server replied"
+    );
     if response.status() != 200 {
-        let status = response.status();
-        let detail = response.body_mut().read_to_string().unwrap_or_default();
-        bail!("model server answered {status} for {path}: {detail}");
+        return Err(failure(path, response));
     }
-    response
+    response.body_mut().read_json().map_err(|error| {
+        let message = format!("unexpected reply from {path}");
+        Error::new(ErrorCode::ModelFailed, message).caused_by(error)
+    })
+}
+
+fn failure(path: &str, mut response: Response<Body>) -> Error {
+    #[derive(Deserialize)]
+    struct Reply {
+        error: Detail,
+    }
+    #[derive(Deserialize)]
+    struct Detail {
+        #[serde(default)]
+        r#type: String,
+        message: String,
+    }
+    let status = response.status();
+    let reply = response
         .body_mut()
-        .read_json()
-        .with_context(|| format!("unexpected reply from {path}"))
+        .with_config()
+        .limit(MAX_ERROR_BYTES)
+        .read_json::<Reply>();
+    let (code, reason) = match reply {
+        Ok(Reply { error }) => {
+            let code = if error.r#type == "exceed_context_size_error" {
+                ErrorCode::ModelContextTooSmall
+            } else {
+                ErrorCode::ModelFailed
+            };
+            (code, excerpt(&error.message))
+        }
+        Err(_) => (
+            ErrorCode::ModelFailed,
+            "the server gave no readable reason".to_owned(),
+        ),
+    };
+    let code = if status == 503 {
+        ErrorCode::ModelLoading
+    } else {
+        code
+    };
+    Error::new(code, format!("model server answered {status} for {path}")).caused_by(reason)
+}
+
+fn excerpt(message: &str) -> String {
+    let (lines, _) = redact(message, true);
+    lines.join(" ").chars().take(MAX_REASON_CHARS).collect()
 }
 
 fn agent(limit: Duration) -> Agent {

@@ -1,6 +1,6 @@
 # ADR-0009: Một chuẩn đầu ra cho mọi lệnh
 
-- Trạng thái: Đề xuất, chờ duyệt
+- Trạng thái: Đã chốt
 - Ngày: 2026-12-24
 - Yêu cầu: REQ-009, REQ-020, REQ-021
 
@@ -17,4 +17,4 @@ Mỗi lệnh in một dạng JSON riêng, lỗi chỉ có chữ và chưa có lo
 
 ## Hệ quả
 
-Dạng `--json` hiện tại thay đổi không tương thích; chưa thấy bên nào dùng. Cần thêm thư viện `tracing` và `schemars`.
+Dạng `--json` hiện tại thay đổi không tương thích; chưa thấy bên nào dùng. Thêm thư viện `tracing`, `tracing-subscriber` (in log) và `schemars` (sinh schema). Lớp ghi nhận log của thư viện khác không được bật, nên log của thư viện HTTP không lọt ra.

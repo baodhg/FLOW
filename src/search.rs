@@ -1,8 +1,11 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 
+use crate::error::{ErrorCode, Result, require};
+use crate::page::{Listing, Page};
 use crate::text::{query_terms, terms};
 use crate::workspace::SourceFile;
 
@@ -13,7 +16,7 @@ const MAX_HITS_PER_FILE: usize = 2;
 const K1: f64 = 1.2;
 const B: f64 = 0.75;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 pub struct Hit {
     pub path: String,
     pub start_line: usize,
@@ -30,10 +33,42 @@ struct Chunk<'a> {
     length: f64,
 }
 
+#[derive(Debug)]
+pub struct Found {
+    pub hits: Vec<Hit>,
+    pub page: Page,
+    pub capped: usize,
+}
+
+pub fn search_page(
+    files: &[SourceFile],
+    query: &str,
+    limit: usize,
+    cursor: Option<&str>,
+) -> Result<Found> {
+    require(
+        !query_terms(query).is_empty(),
+        ErrorCode::InvalidArgument,
+        || "the query has no letters or digits to search for".to_owned(),
+    )?;
+    let listing = Listing::new(query, files);
+    let offset = listing.offset(cursor)?;
+    let (ranked, capped) = rank(files, query);
+    Ok(Found {
+        page: listing.page(offset, limit, ranked.len()),
+        hits: ranked.iter().skip(offset).take(limit).map(hit).collect(),
+        capped,
+    })
+}
+
 pub fn search(files: &[SourceFile], query: &str, limit: usize) -> Vec<Hit> {
+    rank(files, query).0.iter().take(limit).map(hit).collect()
+}
+
+fn rank<'a>(files: &'a [SourceFile], query: &str) -> (Vec<(f64, Chunk<'a>)>, usize) {
     let wanted = query_terms(query);
-    if wanted.is_empty() || limit == 0 {
-        return Vec::new();
+    if wanted.is_empty() {
+        return (Vec::new(), 0);
     }
     let positions: HashMap<&str, usize> = wanted
         .iter()
@@ -45,7 +80,7 @@ pub fn search(files: &[SourceFile], query: &str, limit: usize) -> Vec<Hit> {
         .flat_map(|file| chunk_file(file, &positions))
         .collect();
     if chunks.is_empty() {
-        return Vec::new();
+        return (Vec::new(), 0);
     }
     let average = chunks.iter().map(|chunk| chunk.length).sum::<f64>() / chunks.len() as f64;
     let rarity: Vec<f64> = (0..wanted.len())
@@ -57,9 +92,9 @@ pub fn search(files: &[SourceFile], query: &str, limit: usize) -> Vec<Hit> {
             (1.0 + (chunks.len() as f64 - containing + 0.5) / (containing + 0.5)).ln()
         })
         .collect();
-    let mut scored: Vec<(f64, &Chunk)> = chunks
-        .iter()
-        .map(|chunk| (score(chunk, &rarity, average), chunk))
+    let mut scored: Vec<(f64, Chunk)> = chunks
+        .into_iter()
+        .map(|chunk| (score(&chunk, &rarity, average), chunk))
         .filter(|(score, _)| *score > 0.0)
         .collect();
     scored.sort_by(|(left_score, left), (right_score, right)| {
@@ -69,7 +104,7 @@ pub fn search(files: &[SourceFile], query: &str, limit: usize) -> Vec<Hit> {
             .then_with(|| left.file.path.cmp(&right.file.path))
             .then_with(|| left.start.cmp(&right.start))
     });
-    select_distinct(&scored, limit)
+    select_distinct(scored)
 }
 
 fn chunk_file<'a>(file: &'a SourceFile, positions: &HashMap<&str, usize>) -> Vec<Chunk<'a>> {
@@ -127,28 +162,34 @@ fn score(chunk: &Chunk, rarity: &[f64], average: f64) -> f64 {
     relevance * (1.0 + matched as f64 / rarity.len() as f64)
 }
 
-fn select_distinct(scored: &[(f64, &Chunk)], limit: usize) -> Vec<Hit> {
+fn select_distinct(scored: Vec<(f64, Chunk<'_>)>) -> (Vec<(f64, Chunk<'_>)>, usize) {
     let mut taken: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
-    let mut hits = Vec::new();
+    let mut kept = Vec::new();
+    let mut capped = 0;
     for (score, chunk) in scored {
         let ranges = taken.entry(&chunk.file.path).or_default();
         let overlaps = ranges
             .iter()
             .any(|(start, end)| chunk.start < *end && *start < chunk.end);
-        if overlaps || ranges.len() == MAX_HITS_PER_FILE {
+        if overlaps {
+            continue;
+        }
+        if ranges.len() == MAX_HITS_PER_FILE {
+            capped += 1;
             continue;
         }
         ranges.push((chunk.start, chunk.end));
-        hits.push(Hit {
-            path: chunk.file.path.clone(),
-            start_line: chunk.start + 1,
-            end_line: chunk.end,
-            score: *score,
-            text: chunk.file.lines[chunk.start..chunk.end].join("\n"),
-        });
-        if hits.len() == limit {
-            break;
-        }
+        kept.push((score, chunk));
     }
-    hits
+    (kept, capped)
+}
+
+fn hit((score, chunk): &(f64, Chunk)) -> Hit {
+    Hit {
+        path: chunk.file.path.clone(),
+        start_line: chunk.start + 1,
+        end_line: chunk.end,
+        score: *score,
+        text: chunk.file.lines[chunk.start..chunk.end].join("\n"),
+    }
 }

@@ -174,7 +174,10 @@ fn từ_điển_có_đủ_mọi_trường_được_xuất_ra_json() {
         .into_iter()
         .collect();
     let structs =
-        Regex::new(r"derive\([^)]*\bSerialize\b[^)]*\)\]\s*pub struct (\w+) \{([^}]*)\}").unwrap();
+        Regex::new(
+            r"derive\([^)]*\bSerialize\b[^)]*\)\]\s*(?:#\[[^\]]*\]\s*)*pub struct (\w+)(?:<\w+>)? \{([^}]*)\}",
+        )
+        .unwrap();
     let mut exported = BTreeSet::new();
     for file in files_under("src") {
         let source = fs::read_to_string(root().join(file)).unwrap();

@@ -1,7 +1,10 @@
 pub mod bench;
 pub mod context;
+pub mod error;
 pub mod harness;
 pub mod machine;
+pub mod output;
+pub mod page;
 pub mod process;
 pub mod runtime;
 pub mod search;

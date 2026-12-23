@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Success",
+  "type": "object",
+  "properties": {
+    "data": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Hit"
+      }
+    },
+    "meta": {
+      "$ref": "#/$defs/Meta"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Warning"
+      }
+    }
+  },
+  "required": [
+    "data",
+    "meta",
+    "warnings"
+  ],
+  "$defs": {
+    "Hit": {
+      "type": "object",
+      "properties": {
+        "end_line": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "path": {
+          "type": "string"
+        },
+        "score": {
+          "type": "number",
+          "format": "double"
+        },
+        "start_line": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "start_line",
+        "end_line",
+        "score",
+        "text"
+      ]
+    },
+    "Meta": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "generated_at": {
+          "type": "string"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Page"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "schema_version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "tool_version": {
+          "type": "string"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkspaceSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema_version",
+        "tool_version",
+        "command",
+        "request_id",
+        "generated_at",
+        "duration_ms"
+      ]
+    },
+    "Page": {
+      "type": "object",
+      "properties": {
+        "has_more": {
+          "type": "boolean"
+        },
+        "limit": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "returned": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "limit",
+        "returned",
+        "total",
+        "has_more"
+      ]
+    },
+    "Warning": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/WarningCode"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    },
+    "WarningCode": {
+      "type": "string",
+      "enum": [
+        "files_skipped",
+        "lines_redacted",
+        "results_capped",
+        "context_omitted",
+        "no_code_found",
+        "harness_failed"
+      ]
+    },
+    "WorkspaceSummary": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "redacted_lines": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "skipped": {
+          "type": "object",
+          "properties": {
+            "build_directory": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "hidden": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "lock_or_minified": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "not_text": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "secret_path": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "too_large": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "unreadable": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "files",
+        "skipped",
+        "redacted_lines"
+      ]
+    }
+  }
+}

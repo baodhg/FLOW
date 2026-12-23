@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::process;
@@ -8,7 +9,7 @@ use crate::process;
 const SUPPORTED_MAJOR: &str = "1";
 const TIME_LIMIT: Duration = Duration::from_secs(15);
 
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, JsonSchema)]
 pub struct Rule {
     pub id: String,
     pub severity: String,
@@ -24,7 +25,7 @@ impl Rule {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, JsonSchema)]
 pub struct Memory {
     pub name: String,
     #[serde(default)]
@@ -32,7 +33,7 @@ pub struct Memory {
     pub file: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, JsonSchema)]
 pub struct Plan {
     pub slug: String,
     pub status: String,
@@ -41,14 +42,14 @@ pub struct Plan {
     pub file: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, JsonSchema)]
 pub struct Brief {
     pub rules: Vec<Rule>,
     pub memory: Vec<Memory>,
     pub plans: Vec<Plan>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Harness {
     Missing,
