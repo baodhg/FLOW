@@ -14,7 +14,7 @@ Cần Rust 1.100 trở lên.
 cargo build --release
 ./target/release/flow-local doctor
 ./target/release/flow-local search "refresh token" --repo ~/du-an
-./target/release/flow-local context "sửa lỗi gia hạn phiên" --repo ~/du-an --budget 12000
+./target/release/flow-local context "sửa lỗi gia hạn phiên" --repo ~/du-an
 ```
 
 | Lệnh | Việc |

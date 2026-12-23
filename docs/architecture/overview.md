@@ -69,7 +69,7 @@ Bản thử 0.1 (Rust và Python) và bản thử TypeScript là nguồn ý tư�
 
 ## Giới hạn đã biết
 
-- Số token là ước lượng theo byte, chưa dùng tokenizer của model.
+- Số token là ước lượng theo byte, chưa dùng tokenizer của model. Số thật có thể cao hơn ngân sách khoảng 12%.
 - Đoạn mã cắt theo dòng, có thể ngắt giữa hàm.
 - Bộ lọc bí mật dựa trên mẫu.
 - Tệp ẩn không được đọc, kể cả cấu hình CI trong `.github`. Chúng được đếm là `hidden`.

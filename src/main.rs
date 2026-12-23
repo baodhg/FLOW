@@ -72,7 +72,7 @@ enum Command {
         harness: HarnessProgram,
         #[arg(long = "path", help = "File the task touches; repeatable")]
         paths: Vec<String>,
-        #[arg(long, default_value_t = 12_000, help = "Estimated token budget")]
+        #[arg(long, default_value_t = 8_000, help = "Estimated token budget")]
         budget: usize,
         #[arg(long, default_value_t = 12)]
         limit: usize,
