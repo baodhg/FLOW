@@ -10,7 +10,7 @@ Một khái niệm dùng một tên ở mọi nơi. Cột "Trong mã" là tên b
 | Tệp nguồn | `SourceFile` | Một tệp văn bản đã qua bộ lọc bí mật |
 | Đoạn | `Chunk` | Tối đa 40 dòng liền nhau, là đơn vị được xếp hạng |
 | Kết quả | `Hit` | Một đoạn khớp câu tìm, có đường dẫn và dòng |
-| Bỏ qua | `skipped` | Cả tệp không được đọc, luôn có lý do |
+| Bỏ qua | `skipped` | Cả tệp hoặc thư mục không được đọc, luôn có lý do |
 | Che | `redacted` | Một dòng bị thay bằng `[redacted]` vì giống bí mật |
 | Bị loại | `omitted` | Một phần không vừa ngân sách, được nêu tên |
 | Gói ngữ cảnh | `ContextPack` | Văn bản đưa cho model: việc cần làm, luật, mã |
@@ -25,7 +25,7 @@ Một khái niệm dùng một tên ở mọi nơi. Cột "Trong mã" là tên b
 Dễ nhầm:
 
 - **FLOW** là dự án này. **FLOW Harness** là dự án riêng về quy trình, lệnh của nó là `flow` (ADR-0001).
-- **Bỏ qua** áp dụng cho tệp, **che** cho dòng, **bị loại** cho phần không vừa ngân sách.
+- **Bỏ qua** áp dụng cho tệp hoặc thư mục, **che** cho dòng, **bị loại** cho phần không vừa ngân sách.
 - **Mốc** (M0 đến M6) là giai đoạn trong lộ trình. **Cổng** là số đo phải đạt để sang mốc sau.
 
 ## Trường dữ liệu
@@ -46,6 +46,44 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `ContextPack.included` | danh sách chuỗi | Tên các phần đã đưa vào |
 | `ContextPack.omitted` | danh sách chuỗi | Tên các phần không vừa ngân sách |
 | `ContextPack.text` | chuỗi | Văn bản hoàn chỉnh cho model |
+
+### Lớp bọc chung
+
+| Trường | Kiểu | Nghĩa |
+|---|---|---|
+| `Success.data` | theo lệnh | Dữ liệu của lệnh |
+| `Success.meta` | `Meta` | Thông tin về lần chạy |
+| `Success.warnings` | danh sách `Warning` | Điều cần biết dù lệnh thành công |
+| `Failure.error` | `ErrorBody` | Lỗi |
+| `Failure.meta` | `Meta` | Thông tin về lần chạy |
+| `ErrorBody.code` | chuỗi | Mã lỗi cố định |
+| `ErrorBody.message` | chuỗi | Câu mô tả cho người đọc, có thể đổi câu chữ |
+| `ErrorBody.hint` | chuỗi hoặc null | Việc nên làm tiếp |
+| `ErrorBody.causes` | danh sách chuỗi | Nguyên nhân, từ gần đến gốc |
+| `Warning.code` | chuỗi | Mã cảnh báo cố định |
+| `Warning.message` | chuỗi | Câu mô tả cho người đọc |
+| `Meta.schema_version` | số nguyên | Phiên bản của chuẩn đầu ra |
+| `Meta.tool_version` | chuỗi | Phiên bản `flow-local` |
+| `Meta.command` | chuỗi | Lệnh đã chạy |
+| `Meta.request_id` | chuỗi | Mã nối kết quả với log |
+| `Meta.generated_at` | chuỗi | Giờ UTC theo RFC 3339 |
+| `Meta.duration_ms` | số nguyên | Thời gian chạy, mili giây |
+| `Meta.workspace` | `WorkspaceSummary`, có thể vắng | Có khi lệnh thành công |
+| `Meta.page` | `Page`, có thể vắng | Có khi dữ liệu phân trang |
+| `WorkspaceSummary.files` | số nguyên | Số tệp đọc được |
+| `WorkspaceSummary.skipped` | bảng lý do và số lượng | Tệp và thư mục không đọc; thư mục đếm là một |
+| `WorkspaceSummary.redacted_lines` | số nguyên | Số dòng bị che |
+| `Page.limit` | số nguyên | Số mục tối đa được yêu cầu |
+| `Page.returned` | số nguyên | Số mục trong trang này |
+| `Page.total` | số nguyên | Tổng số mục |
+| `Page.has_more` | đúng hoặc sai | Còn trang sau hay không |
+| `Page.next_cursor` | chuỗi hoặc null | Con trỏ trang sau |
+| `ContextReport.harness` | trạng thái Harness | Trạng thái và luật đọc được |
+| `ContextReport.context` | `ContextPack` | Gói ngữ cảnh |
+| `DoctorReport.machine` | `Machine` | Phần cứng |
+| `DoctorReport.runtimes` | danh sách `Runtime` | Runtime đã tìm |
+| `DoctorReport.model_server` | trạng thái máy chủ model | Kèm `reason` khi không sẵn sàng |
+| `DoctorReport.harness` | trạng thái Harness | Trạng thái và phiên bản |
 
 ### Từ FLOW Harness
 
@@ -101,5 +139,7 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 
 | Nhóm | Giá trị |
 |---|---|
-| Lý do bỏ qua | `secret_path`, `lock_or_minified`, `too_large`, `not_text`, `unreadable` |
+| Lý do bỏ qua | `secret_path`, `hidden`, `build_directory`, `lock_or_minified`, `too_large`, `not_text`, `unreadable` |
+| Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `harness_failed` |
+| Trạng thái máy chủ model | `ready`, `loading`, `unreachable`, `failed` |
 | Trạng thái Harness | `missing`, `not_initialised`, `unsupported`, `failed`, `ready` |

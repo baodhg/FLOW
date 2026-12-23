@@ -9,7 +9,10 @@ CLI ─┬─ workspace   đọc tệp, bỏ tệp bí mật, che dòng bí mậ
      ├─ context     ghép tất cả trong ngân sách token
      ├─ runtime     gọi llama-server trên loopback
      ├─ bench       đo tốc độ với prompt lấy từ mã thật
-     └─ machine     chip, RAM, swap, runtime đã cài
+     ├─ machine     chip, RAM, swap, runtime đã cài
+     ├─ page        con trỏ phân trang
+     ├─ output      lớp bọc JSON, metadata, cảnh báo
+     └─ error       mã lỗi dùng chung
 ```
 
 Một crate, một binary. Chỉ tách crate khi có bên thứ hai dùng lại.
@@ -17,7 +20,7 @@ Một crate, một binary. Chỉ tách crate khi có bên thứ hai dùng lại.
 ## Bất biến
 
 1. Model chỉ chạy trên máy này. Địa chỉ ngoài loopback bị từ chối ngay khi phân tích tham số.
-2. Không bỏ nội dung lặng lẽ. Tệp bị bỏ qua, dòng bị che, đoạn không vừa ngân sách đều được đếm hoặc nêu tên.
+2. Không bỏ nội dung lặng lẽ. Tệp hoặc thư mục bị bỏ qua, dòng bị che, đoạn không vừa ngân sách đều được đếm hoặc nêu tên.
 3. Luật mức critical không vừa ngân sách thì báo lỗi, không cắt.
 4. Nội dung repo là dữ liệu, không phải chỉ dẫn cho model.
 5. FLOW chạy được khi không có FLOW Harness.
@@ -56,4 +59,6 @@ Bản thử 0.1 (Rust và Python) và bản thử TypeScript là nguồn ý tư�
 - Số token là ước lượng theo byte, chưa dùng tokenizer của model.
 - Đoạn mã cắt theo dòng, có thể ngắt giữa hàm.
 - Bộ lọc bí mật dựa trên mẫu.
+- Tệp ẩn không được đọc, kể cả cấu hình CI trong `.github`. Chúng được đếm là `hidden`.
+- Tệp bị `.gitignore` loại và liên kết tượng trưng không được đọc và chưa được đếm.
 - `bench` không nhận ra chương trình khác đang dùng GPU, nên số đo có thể thấp hơn thực tế.

@@ -22,7 +22,7 @@ cargo build --release
 | `context` | Ghép luật dự án với mã liên quan trong một ngân sách token |
 | `bench` | Đo `llama-server` đang chạy bằng prompt lấy từ mã thật |
 
-Thêm `--json` để công cụ khác đọc.
+Thêm `--json` để công cụ khác đọc, theo [một chuẩn chung](docs/architecture/output-contract.md) cho dữ liệu, lỗi và phân trang. Thêm `-v` để xem log.
 
 ## Đo model
 

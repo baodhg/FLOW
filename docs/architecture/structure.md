@@ -10,6 +10,7 @@ FLOW/
 │   ├── product/      làm gì, cho ai, theo thứ tự nào
 │   ├── requirements/ yêu cầu và ai đã chốt
 │   ├── architecture/ ghép với nhau thế nào
+│   ├── schemas/      JSON Schema sinh từ mã
 │   ├── decisions/    vì sao chọn như vậy
 │   └── sources/      tài liệu gốc đã đọc
 └── .github/          kiểm tra tự động
@@ -21,6 +22,9 @@ FLOW/
 |---|---|
 | `src/main.rs` | Đọc tham số, gọi lõi, in kết quả |
 | `src/lib.rs` | Khai báo các module của lõi |
+| `src/error.rs` | Mã lỗi, mã thoát, gợi ý |
+| `src/output.rs` | Lớp bọc JSON, metadata, cảnh báo, sinh schema |
+| `src/page.rs` | Con trỏ và thông tin trang |
 | `src/workspace.rs` | Quét repo, bỏ tệp nhạy cảm, che dòng giống bí mật |
 | `src/text.rs` | Bỏ dấu, tách tên định danh, ước lượng số token |
 | `src/search.rs` | Cắt đoạn và xếp hạng BM25 |
@@ -40,6 +44,8 @@ FLOW/
 | `tests/harness.rs` | Phân biệt đúng các trạng thái của Harness |
 | `tests/bench.rs` | Số đo đúng, chỉ gọi loopback |
 | `tests/process.rs` | Chương trình treo bị dừng đúng hạn |
+| `tests/cli.rs` | Binary thật: response, lỗi, phân trang, log |
+| `tests/schemas.rs` | JSON Schema trong tài liệu khớp với mã |
 | `tests/docs.rs` | Tài liệu khớp với nhau và với mã |
 
 ## Tài liệu
@@ -56,6 +62,11 @@ FLOW/
 | `docs/architecture/structure.md` | Tệp này |
 | `docs/architecture/output-contract.md` | Chuẩn response, phân trang, metadata, lỗi, log |
 | `docs/architecture/security.md` | Ranh giới tin cậy và giới hạn an toàn |
+| `docs/schemas/bench.json` | Schema của `bench --json` |
+| `docs/schemas/context.json` | Schema của `context --json` |
+| `docs/schemas/doctor.json` | Schema của `doctor --json` |
+| `docs/schemas/search.json` | Schema của `search --json` |
+| `docs/schemas/error.json` | Schema của mọi lỗi |
 | `docs/decisions/README.md` | Sổ quyết định |
 | `docs/decisions/ADR-*.md` | Mỗi quyết định một tệp |
 | `docs/sources/2026-12-23-chatgpt.md` | Tóm tắt trao đổi gốc |

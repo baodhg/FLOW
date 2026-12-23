@@ -136,3 +136,17 @@ fn bí_mật_không_nháy_trong_tệp_cấu_hình_bị_che() {
         "const token = createToken(user)"
     );
 }
+
+#[test]
+fn tệp_ẩn_và_thư_mục_build_không_được_đọc_nhưng_được_đếm() {
+    let repo = TempDir::new().unwrap();
+    write(repo.path(), "a.rs", "fn main() {}");
+    write(repo.path(), ".npmrc", "plain");
+    write(repo.path(), ".cache/x/y.rs", "fn hidden() {}");
+    write(repo.path(), "build/z.rs", "fn built() {}");
+    write(repo.path(), ".git/config", "internal");
+    let workspace = Workspace::scan(repo.path()).unwrap();
+    assert_eq!(paths(&workspace), ["a.rs"]);
+    assert_eq!(workspace.skipped[&SkipReason::Hidden], 2);
+    assert_eq!(workspace.skipped[&SkipReason::BuildDirectory], 1);
+}

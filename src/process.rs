@@ -38,6 +38,11 @@ pub fn run(program: &Path, args: &[&str], directory: &Path, limit: Duration) -> 
         }
         thread::sleep(POLL_INTERVAL);
     };
+    tracing::debug!(
+        program = ?program.file_name(),
+        success = status.success(),
+        "program finished"
+    );
     Ok(Finished {
         success: status.success(),
         stdout: join(stdout)?,

@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Failure",
+  "type": "object",
+  "properties": {
+    "error": {
+      "$ref": "#/$defs/ErrorBody"
+    },
+    "meta": {
+      "$ref": "#/$defs/Meta"
+    }
+  },
+  "required": [
+    "error",
+    "meta"
+  ],
+  "$defs": {
+    "ErrorBody": {
+      "type": "object",
+      "properties": {
+        "causes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "causes"
+      ]
+    },
+    "ErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_argument",
+        "cursor_invalid",
+        "cursor_stale",
+        "budget_too_small",
+        "workspace_unreadable",
+        "model_unreachable",
+        "model_loading",
+        "model_failed",
+        "model_context_too_small",
+        "internal"
+      ]
+    },
+    "Meta": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "generated_at": {
+          "type": "string"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Page"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "schema_version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "tool_version": {
+          "type": "string"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkspaceSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema_version",
+        "tool_version",
+        "command",
+        "request_id",
+        "generated_at",
+        "duration_ms"
+      ]
+    },
+    "Page": {
+      "type": "object",
+      "properties": {
+        "has_more": {
+          "type": "boolean"
+        },
+        "limit": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "returned": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "limit",
+        "returned",
+        "total",
+        "has_more"
+      ]
+    },
+    "WorkspaceSummary": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "redacted_lines": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "skipped": {
+          "type": "object",
+          "properties": {
+            "build_directory": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "hidden": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "lock_or_minified": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "not_text": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "secret_path": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "too_large": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "unreadable": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "files",
+        "skipped",
+        "redacted_lines"
+      ]
+    }
+  }
+}

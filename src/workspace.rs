@@ -3,13 +3,16 @@ use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
 
-use anyhow::{Context, Result, ensure};
 use ignore::WalkBuilder;
 use regex::Regex;
+use schemars::JsonSchema;
 use serde::Serialize;
+
+use crate::error::{Error, ErrorCode, Result, require};
 
 const MAX_SOURCE_BYTES: u64 = 512 * 1024;
 const MAX_DATA_BYTES: u64 = 32 * 1024;
+const GIT_DIR: &str = ".git";
 const REDACTED: &str = "[redacted]";
 
 const BUILD_DIRS: &[&str] = &[
@@ -71,16 +74,18 @@ static UNQUOTED_SECRET: LazyLock<Option<Regex>> = LazyLock::new(|| {
     .ok()
 });
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SourceFile {
     pub path: String,
     pub lines: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SkipReason {
     SecretPath,
+    Hidden,
+    BuildDirectory,
     LockOrMinified,
     TooLarge,
     NotText,
@@ -96,26 +101,27 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn scan(root: &Path) -> Result<Self> {
-        let root = root
-            .canonicalize()
-            .with_context(|| format!("cannot open workspace {}", root.display()))?;
-        ensure!(
-            root.is_dir(),
-            "workspace {} is not a directory",
-            root.display()
-        );
-        ensure!(
+        let root = root.canonicalize().map_err(|error| {
+            let message = format!("cannot open workspace {}", root.display());
+            Error::new(ErrorCode::WorkspaceUnreadable, message).caused_by(error)
+        })?;
+        require(root.is_dir(), ErrorCode::WorkspaceUnreadable, || {
+            format!("workspace {} is not a directory", root.display())
+        })?;
+        require(
             SECRET_PATH.is_some() && SECRET_VALUE.is_some() && UNQUOTED_SECRET.is_some(),
-            "secret filters failed to compile"
-        );
+            ErrorCode::Internal,
+            || "secret filters failed to compile".to_owned(),
+        )?;
         let mut workspace = Self::default();
         let walker = WalkBuilder::new(&root)
             .require_git(false)
             .follow_links(false)
+            .hidden(false)
             .filter_entry(|entry| {
-                entry.depth() == 0
-                    || !entry.file_type().is_some_and(|kind| kind.is_dir())
-                    || !is_build_dir(&entry.file_name().to_string_lossy())
+                let parent = entry.path().parent().and_then(Path::file_name);
+                entry.depth() < 2
+                    || !parent.is_some_and(|name| is_closed_dir(&name.to_string_lossy()))
             })
             .build();
         for entry in walker {
@@ -123,7 +129,20 @@ impl Workspace {
                 workspace.skip(SkipReason::Unreadable);
                 continue;
             };
-            if !entry.file_type().is_some_and(|kind| kind.is_file()) {
+            let name = entry.file_name().to_string_lossy();
+            let kind = entry.file_type();
+            if entry.depth() == 0 || name == GIT_DIR {
+                continue;
+            }
+            if kind.is_some_and(|kind| kind.is_dir()) {
+                if is_hidden(&name) {
+                    workspace.skip(SkipReason::Hidden);
+                } else if is_closed_dir(&name) {
+                    workspace.skip(SkipReason::BuildDirectory);
+                }
+                continue;
+            }
+            if !kind.is_some_and(|kind| kind.is_file()) {
                 continue;
             }
             let relative = entry
@@ -141,6 +160,12 @@ impl Workspace {
             }
         }
         workspace.files.sort_by(|a, b| a.path.cmp(&b.path));
+        tracing::info!(
+            files = workspace.files.len(),
+            skipped = workspace.skipped.values().sum::<usize>(),
+            redacted_lines = workspace.redacted_lines,
+            "scanned workspace"
+        );
         Ok(workspace)
     }
 
@@ -149,11 +174,18 @@ impl Workspace {
     }
 }
 
-fn is_build_dir(name: &str) -> bool {
-    BUILD_DIRS.contains(&name)
+fn is_hidden(name: &str) -> bool {
+    name.starts_with('.')
 }
 
-fn read_source(path: &Path, relative: &str) -> Result<(SourceFile, usize), SkipReason> {
+fn is_closed_dir(name: &str) -> bool {
+    is_hidden(name) || BUILD_DIRS.contains(&name)
+}
+
+fn read_source(
+    path: &Path,
+    relative: &str,
+) -> std::result::Result<(SourceFile, usize), SkipReason> {
     let lower = relative.to_lowercase();
     if SECRET_PATH
         .as_ref()
@@ -162,6 +194,9 @@ fn read_source(path: &Path, relative: &str) -> Result<(SourceFile, usize), SkipR
         return Err(SkipReason::SecretPath);
     }
     let name = lower.rsplit('/').next().unwrap_or(&lower);
+    if is_hidden(name) {
+        return Err(SkipReason::Hidden);
+    }
     if LOCK_FILES.contains(&name) || name.contains(".min.") {
         return Err(SkipReason::LockOrMinified);
     }
@@ -192,7 +227,7 @@ fn read_source(path: &Path, relative: &str) -> Result<(SourceFile, usize), SkipR
     ))
 }
 
-fn redact(text: &str, is_config: bool) -> (Vec<String>, usize) {
+pub fn redact(text: &str, is_config: bool) -> (Vec<String>, usize) {
     let mut inside_key = false;
     let mut redacted = 0;
     let lines = text
