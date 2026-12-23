@@ -56,4 +56,4 @@ Bản thử 0.1 (Rust và Python) và bản thử TypeScript là nguồn ý tư�
 - Số token là ước lượng theo byte, chưa dùng tokenizer của model.
 - Đoạn mã cắt theo dòng, có thể ngắt giữa hàm.
 - Bộ lọc bí mật dựa trên mẫu.
-- `bench` mới được kiểm bằng máy chủ giả, chưa chạy với model thật.
+- `bench` không nhận ra chương trình khác đang dùng GPU, nên số đo có thể thấp hơn thực tế.
