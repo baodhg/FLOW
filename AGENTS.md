@@ -32,6 +32,7 @@ Hỏi kèm REQ hoặc ADR liên quan, các lựa chọn và hệ quả. Người
 
 - Tên định danh, thông điệp lỗi và chuỗi trong mã: tiếng Anh. Tài liệu, mô tả PR và tên ca test: tiếng Việt có dấu; riêng tài liệu cho người đóng góp bên ngoài: tiếng Anh.
 - Không viết chú thích trong mã. Kiến thức để trong tên, test, tài liệu và ADR.
+- Đặt tên theo `docs/product/dictionary.md`, đặt tệp theo `docs/architecture/structure.md`; đổi tệp hay trường JSON thì sửa hai tài liệu này trong cùng PR.
 - Tìm mã có sẵn trước khi viết mới. Thêm thư viện phải có lý do.
 - Sửa hành vi thì viết test trước và thấy nó đỏ.
 - Commit theo Conventional Commits, tiếng Anh, chỉ có tiêu đề và trailer.

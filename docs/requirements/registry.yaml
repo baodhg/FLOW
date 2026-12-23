@@ -201,3 +201,27 @@ requirements:
       - Người mới dựng được dự án và chạy hết kiểm tra trên máy sạch chỉ bằng hướng dẫn trong repo
       - Có PR được gộp từ người không phải chủ dự án
     evidence: []
+
+  - id: REQ-020
+    title: Đầu ra cho máy đọc theo một chuẩn chung, có phân trang và metadata
+    decision: agreed
+    source: "Người dùng ngày 2026-12-24: cấu hình API response, error response, xử lý lỗi, log; bổ sung phân trang và metadata chuẩn"
+    milestone: M1
+    delivery: planned
+    acceptance:
+      - Mọi lệnh có --json trả cùng một lớp bọc, kể cả khi lỗi
+      - Danh sách phân trang được mà không trùng hay thiếu mục
+      - Kết quả luôn cho biết phần bị bỏ qua và bị che
+      - Log không chứa mã nguồn, prompt hay bí mật
+    evidence: []
+
+  - id: REQ-021
+    title: API HTTP trên loopback có tài liệu OpenAPI
+    decision: open
+    source: "Người dùng ngày 2026-12-24 muốn cấu hình OpenAPI; FLOW chưa có máy chủ HTTP và REQ-009 yêu cầu không có máy chủ nền"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Sửa REQ-009 trước khi viết mã
+      - Trang web lạ trong trình duyệt không gọi được API
+    evidence: []

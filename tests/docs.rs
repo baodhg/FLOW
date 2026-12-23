@@ -132,3 +132,58 @@ fn sổ_quyết_định_liệt_kê_đủ_và_đúng_trạng_thái() {
         }
     }
 }
+
+fn files_under(directory: &str) -> Vec<String> {
+    let mut pending = vec![root().join(directory)];
+    let mut found = Vec::new();
+    while let Some(directory) = pending.pop() {
+        for entry in fs::read_dir(directory).unwrap() {
+            let path = entry.unwrap().path();
+            let relative = path.strip_prefix(root()).unwrap().to_string_lossy();
+            if path.is_dir() {
+                pending.push(path);
+            } else if !relative.ends_with(".DS_Store") {
+                found.push(relative.replace('\\', "/"));
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn cây_thư_mục_liệt_kê_đủ_tệp_và_không_có_tệp_ma() {
+    let structure = fs::read_to_string(root().join("docs/architecture/structure.md")).unwrap();
+    let listed: BTreeSet<String> = captures(r"(?m)^\| `([^`]+)` \|", &structure)
+        .into_iter()
+        .collect();
+    for directory in ["src", "tests", "docs", ".github"] {
+        for file in files_under(directory) {
+            let is_decision = file.starts_with("docs/decisions/ADR-");
+            assert!(is_decision || listed.contains(&file), "missing {file}");
+        }
+    }
+    for path in listed.iter().filter(|path| !path.contains('*')) {
+        assert!(root().join(path).exists(), "no such file {path}");
+    }
+}
+
+#[test]
+fn từ_điển_có_đủ_mọi_trường_được_xuất_ra_json() {
+    let dictionary = fs::read_to_string(root().join("docs/product/dictionary.md")).unwrap();
+    let listed: BTreeSet<String> = captures(r"(?m)^\| `(\w+\.\w+)` \|", &dictionary)
+        .into_iter()
+        .collect();
+    let structs =
+        Regex::new(r"derive\([^)]*\bSerialize\b[^)]*\)\]\s*pub struct (\w+) \{([^}]*)\}").unwrap();
+    let mut exported = BTreeSet::new();
+    for file in files_under("src") {
+        let source = fs::read_to_string(root().join(file)).unwrap();
+        for found in structs.captures_iter(&source) {
+            for field in captures(r"pub (\w+):", &found[2]) {
+                exported.insert(format!("{}.{field}", &found[1]));
+            }
+        }
+    }
+    assert!(exported.contains("Hit.path"), "no exported field was found");
+    assert_eq!(listed, exported);
+}
