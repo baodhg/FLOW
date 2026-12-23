@@ -157,8 +157,13 @@ fn main() -> Result<()> {
             if target.json {
                 return print_json(&report);
             }
+            println!("model        {}", report.model.name);
             println!("prompt       {:>10} tokens", report.prompt_tokens);
             println!("first token  {:>10.0} ms", report.median_first_token_ms);
+            println!(
+                "follow-up    {:>10.0} ms",
+                report.median_follow_up_first_token_ms
+            );
             println!(
                 "prefill      {:>10.1} tok/s",
                 report.median_prompt_per_second

@@ -2,17 +2,21 @@ use anyhow::{Result, ensure};
 use serde::Serialize;
 
 use crate::machine::Machine;
-use crate::runtime::{LlamaServer, Timings};
+use crate::runtime::{LlamaServer, Model, Timings};
 use crate::workspace::Workspace;
 
 const SAMPLE_BYTES_PER_TOKEN: usize = 8;
+const FOLLOW_UP_TOKENS: usize = 256;
 
 #[derive(Debug, Serialize)]
 pub struct Report {
+    pub model: Model,
     pub prompt_tokens: usize,
     pub output_tokens: usize,
     pub runs: Vec<Timings>,
+    pub follow_ups: Vec<Timings>,
     pub median_first_token_ms: f64,
+    pub median_follow_up_first_token_ms: f64,
     pub median_prompt_per_second: f64,
     pub median_predicted_per_second: f64,
     pub before: Machine,
@@ -30,11 +34,14 @@ pub fn run(
         prompt_tokens > 0 && output_tokens > 1 && repeats > 0,
         "prompt tokens and repeats must be positive, output tokens at least 2"
     );
-    let prompt = sample_prompt(server, workspace, prompt_tokens)?;
+    let model = server.model()?;
+    let sample = sample_tokens(server, workspace, prompt_tokens + FOLLOW_UP_TOKENS)?;
+    let (prompt, next_message) = sample.split_at(prompt_tokens);
     let before = Machine::read();
     let mut runs = Vec::with_capacity(repeats);
+    let mut follow_ups = Vec::with_capacity(repeats);
     for _ in 0..repeats {
-        let completion = server.complete(&prompt, output_tokens)?;
+        let completion = server.complete(prompt, output_tokens, false)?;
         let timings = completion.timings;
         ensure!(
             !completion.truncated && timings.prompt_n >= prompt_tokens,
@@ -47,22 +54,34 @@ pub fn run(
             timings.predicted_n
         );
         runs.push(timings);
+        let conversation = [prompt, &completion.tokens, next_message].concat();
+        let follow_up = server.complete(&conversation, output_tokens, true)?;
+        ensure!(
+            !follow_up.truncated && follow_up.timings.cache_n > 0,
+            "server did not reuse its prompt cache for the follow-up; check --ctx-size and --parallel"
+        );
+        follow_ups.push(follow_up.timings);
     }
     Ok(Report {
+        model,
         prompt_tokens,
         output_tokens,
-        median_first_token_ms: median(&runs, |run| {
-            run.prompt_ms + run.predicted_ms / run.predicted_n as f64
-        }),
+        median_first_token_ms: median(&runs, first_token_ms),
+        median_follow_up_first_token_ms: median(&follow_ups, first_token_ms),
         median_prompt_per_second: median(&runs, |run| run.prompt_per_second),
         median_predicted_per_second: median(&runs, |run| run.predicted_per_second),
         runs,
+        follow_ups,
         before,
         after: Machine::read(),
     })
 }
 
-fn sample_prompt(server: &LlamaServer, workspace: &Workspace, wanted: usize) -> Result<Vec<u32>> {
+fn first_token_ms(run: &Timings) -> f64 {
+    run.prompt_ms + run.predicted_ms / run.predicted_n as f64
+}
+
+fn sample_tokens(server: &LlamaServer, workspace: &Workspace, wanted: usize) -> Result<Vec<u32>> {
     let mut sample = String::new();
     for file in &workspace.files {
         if sample.len() >= wanted * SAMPLE_BYTES_PER_TOKEN {

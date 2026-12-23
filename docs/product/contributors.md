@@ -40,7 +40,7 @@ Suy luận từ số liệu: nhóm lõi làm ra sản phẩm có người dùng 
 
 Kết quả `bench` là lối vào rẻ nhất, và cho FLOW thứ một người không tự có: số đo trên nhiều loại máy.
 
-Trước khi nhận kết quả từ người ngoài, `bench` phải ghi thêm tên model, phiên bản runtime và đọc được phần cứng trên Linux. Kết quả JSON hiện không chứa đường dẫn hay mã nguồn; giữ nguyên như vậy.
+Trước khi nhận kết quả từ người ngoài, `bench` phải đọc được phần cứng trên Linux; tên model và phiên bản runtime đã có. Kết quả JSON hiện không chứa đường dẫn hay mã nguồn; giữ nguyên như vậy.
 
 ## Thứ tự
 

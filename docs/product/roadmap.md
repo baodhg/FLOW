@@ -26,7 +26,7 @@ Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng,
 | Swap tăng thêm | Dưới 500 MB |
 | Gọi công cụ đúng định dạng | 95% trên 50 lượt |
 
-Ngưỡng cũ là prompt 16K dưới 20 giây, tức cần đọc trên 800 token/giây. Chip M5 bản thường được cộng đồng đo khoảng 720 token/giây với model 7B, nên ngưỡng đó dễ trượt vì lý do vật lý chứ không phải vì model kém. M6 chưa có số công khai. `bench` hiện chỉ đo trường hợp chưa có cache; phần dùng lại cache cần bổ sung trong M1.
+Ngưỡng cũ là prompt 16K dưới 20 giây, tức cần đọc trên 800 token/giây. Chip M5 bản thường được cộng đồng đo khoảng 720 token/giây với model 7B, nên ngưỡng đó dễ trượt vì lý do vật lý chứ không phải vì model kém. M6 chưa có số công khai. `bench` đo cả lượt đầu chưa có cache và lượt sau nối tiếp câu trả lời thật.
 
 Thứ tự đo:
 
