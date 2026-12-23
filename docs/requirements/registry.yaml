@@ -15,11 +15,11 @@ requirements:
     decision: agreed
     source: "Người dùng: máy M6, 32 GB, dùng để code"
     milestone: M1
-    delivery: planned
+    delivery: partial
     acceptance:
       - Có số đo thật về tốc độ và swap khi trình soạn thảo và Docker đang mở
       - Chọn được một model và một mức context mặc định từ số đo đó
-    evidence: [src/bench.rs]
+    evidence: [src/bench.rs, docs/product/roadmap.md]
 
   - id: REQ-003
     title: Agent làm việc trên codebase, không làm gợi ý khi gõ
@@ -108,7 +108,7 @@ requirements:
   - id: REQ-011
     title: Mỗi chức năng một PR, squash vào main
     decision: agreed
-    source: "Người dùng: squash-merge giống netverse3d"
+    source: "Người dùng: squash-merge giống các dự án khác của mình"
     milestone: M0
     delivery: done
     acceptance:
@@ -118,7 +118,7 @@ requirements:
   - id: REQ-012
     title: Phát hành mã nguồn mở
     decision: agreed
-    source: "Người dùng ngày 2026-12-23: đồng ý giấy phép MIT OR Apache-2.0 và mở theo hai bước ở ADR-0008"
+    source: "Người dùng ngày 2026-12-23: đồng ý giấy phép MIT OR Apache-2.0 và mở theo hai bước ở ADR-0008; cùng ngày yêu cầu mở repo ngay"
     milestone: later
     delivery: planned
     acceptance:

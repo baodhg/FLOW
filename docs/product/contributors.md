@@ -40,11 +40,11 @@ Suy luận từ số liệu: nhóm lõi làm ra sản phẩm có người dùng 
 
 Kết quả `bench` là lối vào rẻ nhất, và cho FLOW thứ một người không tự có: số đo trên nhiều loại máy.
 
-Trước khi nhận kết quả từ người ngoài, `bench` phải ghi thêm tên model, phiên bản runtime và đọc được phần cứng trên Linux. Kết quả JSON hiện không chứa đường dẫn hay mã nguồn; giữ nguyên như vậy.
+Trước khi nhận kết quả từ người ngoài, `bench` phải đọc được phần cứng trên Linux; tên model và phiên bản runtime đã có. Kết quả JSON hiện không chứa đường dẫn hay mã nguồn; giữ nguyên như vậy.
 
 ## Thứ tự
 
-1. Cuối M1: chốt tên công khai. Thêm hướng dẫn đóng góp, chính sách bảo mật, mẫu issue, mẫu PR. Dựng thử trên máy sạch rồi mở repo, chưa quảng bá.
+1. Cuối M1: chốt tên công khai. Thêm hướng dẫn đóng góp, chính sách bảo mật, mẫu issue, mẫu PR. Dựng thử trên máy sạch. Repo đã công khai từ ngày 2026-12-23, chưa quảng bá.
 2. Cuối M2: có `ask` để xem ngay kết quả thì mới giới thiệu rộng, kèm bản cài sẵn, video ngắn và số đo thật.
 3. Sau đó: giữ 5 tới 10 issue nhỏ có tệp liên quan và cách kiểm; phản hồi PR đầu tiên của mỗi người trong 48 giờ.
 

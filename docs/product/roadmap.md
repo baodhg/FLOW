@@ -26,7 +26,21 @@ Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng,
 | Swap tăng thêm | Dưới 500 MB |
 | Gọi công cụ đúng định dạng | 95% trên 50 lượt |
 
-Ngưỡng cũ là prompt 16K dưới 20 giây, tức cần đọc trên 800 token/giây. Chip M5 bản thường được cộng đồng đo khoảng 720 token/giây với model 7B, nên ngưỡng đó dễ trượt vì lý do vật lý chứ không phải vì model kém. M6 chưa có số công khai. `bench` hiện chỉ đo trường hợp chưa có cache; phần dùng lại cache cần bổ sung trong M1.
+Ngưỡng cũ là prompt 16K dưới 20 giây, tức cần đọc trên 800 token/giây. Chip M5 bản thường được cộng đồng đo khoảng 720 token/giây với model 7B, nên ngưỡng đó dễ trượt vì lý do vật lý chứ không phải vì model kém. M6 chưa có số công khai. `bench` đo cả lượt đầu chưa có cache và lượt sau nối tiếp câu trả lời thật.
+
+### Kết quả tạm, 2026-12-23
+
+Qwen3.5 9B Q4_K_M, llama.cpp b13368, Apple M6 32 GB, context 34.000. Docker và Orca đang mở, nhưng có một trò chơi chạy cùng lúc và dùng GPU. Vì vậy hai số tốc độ trượt ngưỡng chưa đủ để kết luận, phải đo lại khi không có trò chơi.
+
+| Phép đo | Kết quả | So với ngưỡng |
+|---|---|---|
+| Prompt 8K, chưa có cache: token đầu | 18,9 giây | Trượt, cần đo lại |
+| Lượt sau, dùng lại cache: token đầu | 0,77 giây | Đạt |
+| Tốc độ sinh | 11,4 token/giây | Trượt, cần đo lại |
+| Swap tăng thêm | 0 MB | Đạt |
+| Gọi công cụ đúng định dạng | 50 trên 50 | Đạt |
+
+Phần gọi công cụ đo khi tắt chế độ suy nghĩ, mỗi yêu cầu một lượt. Có 46 trên 50 lượt chọn đúng công cụ và tham số; 4 lượt còn lại đọc tệp trước khi sửa. Chưa đo chuỗi nhiều bước.
 
 Thứ tự đo:
 

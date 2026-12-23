@@ -27,7 +27,7 @@ Repo Harness trước đây mang tên FLOW, nay là `baodhg/FLOW-Harness`. Tài 
 
 ## Hiện có gì
 
-Bản nền 0.1 chỉ đọc: `doctor`, `search`, `context`, `bench`. Chưa hỏi đáp bằng model, chưa sửa mã, chưa đo với model thật.
+Bản nền 0.1 chỉ đọc: `doctor`, `search`, `context`, `bench`. Chưa hỏi đáp bằng model, chưa sửa mã, số đo model thật mới là tạm (xem [lộ trình](roadmap.md)).
 
 ## Không làm lúc này
 
@@ -41,4 +41,4 @@ Bản nền 0.1 chỉ đọc: `doctor`, `search`, `context`, `bench`. Chưa hỏ
 
 | Câu hỏi | Ảnh hưởng | Cần chốt trước |
 |---|---|---|
-| Tên công khai; tên lệnh `flow` trùng công cụ Flow của Facebook | Khả năng tìm thấy, tên gói khi phát hành | Khi mở công khai |
+| Tên công khai; tên lệnh `flow` trùng công cụ Flow của Facebook | Khả năng tìm thấy, tên gói khi phát hành | Khi giới thiệu rộng |
