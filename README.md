@@ -1,5 +1,7 @@
 # FLOW
 
+*English: [contributing guide](CONTRIBUTING.md) · [security policy](SECURITY.md)*
+
 Trợ lý lập trình chạy trên chính máy của bạn: hiểu codebase, tôn trọng luật của dự án, không gửi mã nguồn ra ngoài.
 
 > Giai đoạn nền (0.1). Hiện chỉ đọc: tìm mã, ghép ngữ cảnh và đo model. Chưa có hỏi đáp bằng model và chưa tự sửa mã.
