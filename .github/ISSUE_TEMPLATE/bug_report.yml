@@ -1,0 +1,44 @@
+name: Bug report
+description: Something fails, or the result is wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Remove private code, paths and secrets before you submit. English or Vietnamese is fine.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The exact command. For a search problem, use a public repository and name the file you expected.
+      placeholder: |
+        1. git clone https://github.com/owner/project
+        2. flow-local search "refresh token" --repo project
+        3. Expected src/auth/token.ts in the first page
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Run the command again with --json. The error and meta sections are the most useful. The data section contains source code, so leave it out unless the repository is public.
+      render: json
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The output of flow-local --version, or the commit you built.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and hardware
+      placeholder: macOS 27.3, Apple M6, 32 GB
+    validations:
+      required: true

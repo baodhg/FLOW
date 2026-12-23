@@ -16,4 +16,4 @@ Người dùng muốn nhiều người ngoài đóng góp. Người đóng góp 
 
 ## Hệ quả
 
-Trước khi mời người đóng góp phải có hướng dẫn đóng góp, chính sách bảo mật, mẫu issue và mẫu PR. Tên công khai còn mở và phải chốt trước khi giới thiệu rộng.
+Trước khi mời người đóng góp phải có hướng dẫn đóng góp, chính sách bảo mật, mẫu issue và mẫu PR. Người ngoài được viết tên test và mô tả PR bằng tiếng Anh. Tên công khai còn mở và phải chốt trước khi giới thiệu rộng.

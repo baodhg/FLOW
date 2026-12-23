@@ -13,7 +13,7 @@ FLOW/
 │   ├── decisions/        vì sao chọn như vậy
 │   ├── schemas/          JSON Schema sinh từ mã
 │   └── sources/          tài liệu gốc đã đọc
-└── .github/workflows/    kiểm tra tự động
+└── .github/              kiểm tra tự động, mẫu issue và PR
 ```
 
 ## Thư mục
@@ -29,6 +29,8 @@ FLOW/
 | `docs/decisions/` | Mỗi quyết định một tệp | Hướng dẫn sử dụng | `ADR-<bốn số>-<tên tiếng Anh>.md` |
 | `docs/schemas/` | Schema sinh từ mã | Tệp sửa tay | Tên lệnh, `.json` |
 | `docs/sources/` | Tóm tắt tài liệu gốc, kèm ngày đọc | Yêu cầu hiện hành, bản chép nguyên văn | `<ngày>-<tên tiếng Anh>.md` |
+| `.github/` | Mẫu PR | Tài liệu dài | Tên do GitHub quy định |
+| `.github/ISSUE_TEMPLATE/` | Mẫu issue, tiếng Anh | Câu hỏi buộc lộ mã riêng tư | `snake_case.yml` |
 | `.github/workflows/` | Quy trình CI | Bí mật, logic không chạy được trên máy | Tên việc, `.yml` |
 
 `target/` là kết quả biên dịch, không đưa vào git.
@@ -38,6 +40,8 @@ FLOW/
 | Tệp | Việc |
 |---|---|
 | `README.md` | Trang đầu cho người dùng: FLOW là gì, chạy thử |
+| `CONTRIBUTING.md` | Hướng dẫn đóng góp, tiếng Anh |
+| `SECURITY.md` | Cách báo lỗ hổng, tiếng Anh |
 | `Cargo.toml` | Phiên bản, thư viện, luật lint |
 | `Cargo.lock` | Khoá phiên bản thư viện; mọi kiểm tra chạy với `--locked` |
 | `clippy.toml` | Ngoại lệ lint cho test |
@@ -103,11 +107,15 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `docs/decisions/ADR-*.md` | Mỗi quyết định một tệp |
 | `docs/sources/2026-12-23-chatgpt.md` | Tóm tắt trao đổi gốc |
 
-## Tự động
+## GitHub
 
 | Tệp | Việc |
 |---|---|
 | `.github/workflows/ci.yml` | fmt, clippy, test trên macOS và Ubuntu |
+| `.github/pull_request_template.md` | Mẫu PR |
+| `.github/ISSUE_TEMPLATE/bug_report.yml` | Mẫu báo lỗi |
+| `.github/ISSUE_TEMPLATE/feature_request.yml` | Mẫu đề xuất tính năng |
+| `.github/ISSUE_TEMPLATE/config.yml` | Dẫn báo lỗ hổng sang kênh riêng |
 
 ## Đặt tệp mới ở đâu
 
