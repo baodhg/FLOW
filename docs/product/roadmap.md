@@ -51,6 +51,10 @@ Bản Q4 của 35B-A3B nặng 22 GB nên không để đủ chỗ cho môi trư�
 
 Điều kiện an toàn của M4 nằm ở [tài liệu an toàn](../architecture/security.md).
 
+## Giao diện
+
+[Thiết kế](design.md) đã duyệt, mã bắt đầu sau khi M2 qua cổng: `flow-local ui` trên localhost trước (REQ-022), Desk sau (REQ-023). Trang giới thiệu (REQ-024) đi cùng lần giới thiệu rộng sau M2.
+
 ## Để sau
 
-Ứng dụng desktop, code graph, fine-tune, nhiều model cùng lúc và lõi dùng chung cho sản phẩm khác. Mỗi thứ chờ một nhu cầu đo được.
+Code graph, fine-tune, nhiều model cùng lúc và lõi dùng chung cho sản phẩm khác. Mỗi thứ chờ một nhu cầu đo được.

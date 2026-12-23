@@ -23,7 +23,7 @@ FLOW/
 | `src/` | Mã chạy trong sản phẩm, một module mỗi tệp | Script tạm, dữ liệu mẫu, mã riêng cho sản phẩm khác | Danh từ tiếng Anh, `snake_case.rs` |
 | `tests/` | Test hành vi qua API công khai hoặc binary thật | Test hàm nội bộ, dữ liệu từ dự án riêng tư | Theo module hoặc phần được kiểm |
 | `docs/` | Mục lục tài liệu | Nội dung chi tiết | `README.md` |
-| `docs/product/` | Phạm vi, lộ trình, từ điển, người đóng góp | Cách cài đặt bên trong | `kebab-case.md` |
+| `docs/product/` | Phạm vi, lộ trình, thiết kế giao diện, từ điển, người đóng góp | Cách cài đặt bên trong | `kebab-case.md` |
 | `docs/requirements/` | Một sổ yêu cầu | Lý do kỹ thuật, tiến độ hằng ngày | `registry.yaml` |
 | `docs/architecture/` | Cấu trúc, hợp đồng, an toàn đang áp dụng | Lịch sử thay đổi, phương án đã bỏ | `kebab-case.md` |
 | `docs/decisions/` | Mỗi quyết định một tệp | Hướng dẫn sử dụng | `ADR-<bốn số>-<tên tiếng Anh>.md` |
@@ -87,6 +87,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `docs/product/overview.md` | FLOW là gì, phạm vi |
 | `docs/product/roadmap.md` | Các mốc và cổng đo |
 | `docs/product/contributors.md` | Kế hoạch thu hút người đóng góp |
+| `docs/product/design.md` | Bố cục, thao tác, màu, chữ, chuyển động |
 | `docs/product/dictionary.md` | Thuật ngữ và các trường dữ liệu |
 | `docs/requirements/registry.yaml` | Sổ yêu cầu |
 | `docs/architecture/overview.md` | Các phần và bất biến |
