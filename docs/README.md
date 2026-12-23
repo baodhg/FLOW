@@ -7,9 +7,9 @@
 | Làm sao để nhiều người muốn đóng góp | [Thu hút người đóng góp](product/contributors.md) |
 | Yêu cầu và ai đã chốt | [Sổ yêu cầu](requirements/registry.yaml) |
 | Một từ hoặc một trường dữ liệu nghĩa là gì | [Từ điển](product/dictionary.md) |
-| Tệp nào làm việc gì, đặt tệp mới ở đâu | [Cây thư mục](architecture/structure.md) |
+| Thư mục nào chứa gì, đặt tệp mới ở đâu | [Từ điển thư mục](architecture/structure.md) |
 | Response, phân trang, metadata, lỗi, log | [Chuẩn đầu ra](architecture/output-contract.md) |
-| Các phần ghép với nhau thế nào | [Kiến trúc](architecture/overview.md) |
+| Các tầng, module nào được dùng module nào | [Kiến trúc](architecture/overview.md) |
 | Dữ liệu và quyền được bảo vệ ra sao | [An toàn](architecture/security.md) |
 | Vì sao chọn như vậy | [Sổ quyết định](decisions/README.md) |
 | Ý tưởng ban đầu từ đâu ra | [Tóm tắt trao đổi gốc](sources/2026-12-23-chatgpt.md) |
@@ -21,6 +21,26 @@
 - Lý do lựa chọn chỉ ghi trong ADR; nơi khác dẫn mã ADR.
 - Cách dùng lệnh ở README gốc của repo.
 - Tài liệu và mã lệch nhau thì sửa trong cùng PR.
+
+## Khung của từng loại
+
+| Loại | Trả lời câu hỏi | Khung | Khi hết đúng |
+|---|---|---|---|
+| Sản phẩm | Làm gì, cho ai | Tự do | Sửa tại chỗ |
+| Kiến trúc | Hiện đang ghép thế nào | Tự do, chỉ mô tả hiện tại | Sửa tại chỗ |
+| ADR | Vì sao chọn vậy | Trạng thái, Ngày, Yêu cầu, rồi Bối cảnh, Quyết định, Hệ quả | Viết ADR mới, bản cũ thành `Đã thay thế` |
+| Yêu cầu | Phải đạt điều gì, ai chốt | Các trường ở mục dưới | Đổi khi người dùng chốt lại, ghi nguồn |
+| Schema | Máy đọc dạng nào | Sinh từ mã | Sinh lại, không sửa tay |
+| Nguồn | Ý tưởng từ đâu ra | Nguồn, ngày đọc | Giữ nguyên, ghi điều đã bỏ |
+
+Quy tắc chung:
+
+- Một tiêu đề cấp một mỗi tệp. Câu đầu nói tệp này để làm gì.
+- Bảng cho điều cần tra, câu văn cho điều cần hiểu.
+- Phần chưa có trong mã phải ghi rõ là chưa có.
+- Số đo kèm ngày và điều kiện đo.
+- Tài liệu mới phải có trong bảng đầu trang này.
+- Tên tệp tiếng Anh, chữ thường, nối bằng gạch ngang.
 
 ## Đọc sổ yêu cầu
 

@@ -2,6 +2,8 @@
 
 Một khái niệm dùng một tên ở mọi nơi. Cột "Trong mã" là tên bắt buộc khi đặt tên định danh.
 
+Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/structure.md).
+
 ## Thuật ngữ
 
 | Tiếng Việt | Trong mã | Nghĩa |
