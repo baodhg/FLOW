@@ -1,0 +1,106 @@
+# Chuẩn đầu ra
+
+Trạng thái: thiết kế, **chưa có trong mã**. Hiện `--json` in thẳng dữ liệu của từng lệnh, không có lớp bọc. Lý do lựa chọn ở ADR-0009, yêu cầu ở REQ-020.
+
+Áp dụng cho `--json` của mọi lệnh. HTTP hoặc MCP nếu có sau này dùng lại đúng các dạng này.
+
+## Thành công
+
+```json
+{
+  "data": [{ "path": "src/a.rs", "start_line": 1, "end_line": 40, "score": 3.2, "text": "…" }],
+  "meta": {
+    "schema_version": 1,
+    "tool_version": "0.1.0",
+    "command": "search",
+    "request_id": "0f8c2a71",
+    "generated_at": "2026-12-24T03:00:00Z",
+    "duration_ms": 412,
+    "workspace": { "files": 41, "skipped": { "secret_path": 1 }, "redacted_lines": 14 },
+    "page": { "limit": 5, "returned": 5, "total": 23, "has_more": true, "next_cursor": "…" }
+  },
+  "warnings": [{ "code": "files_skipped", "message": "1 file was not read" }]
+}
+```
+
+## Lỗi
+
+```json
+{
+  "error": {
+    "code": "model_unreachable",
+    "message": "cannot reach the model server at 127.0.0.1:8080",
+    "hint": "start llama-server, then try again",
+    "causes": ["Connection refused"]
+  },
+  "meta": { "schema_version": 1, "tool_version": "0.1.0", "command": "bench", "request_id": "0f8c2a71", "generated_at": "2026-12-24T03:00:00Z", "duration_ms": 3 }
+}
+```
+
+`data` và `error` không bao giờ xuất hiện cùng nhau. Cả hai đều in ra stdout; stderr chỉ dành cho log.
+
+## Metadata
+
+| Trường | Có khi | Nghĩa |
+|---|---|---|
+| `schema_version` | Luôn có | Tăng khi bỏ hoặc đổi nghĩa một trường; thêm trường thì giữ nguyên |
+| `tool_version` | Luôn có | Phiên bản `flow-local` |
+| `command` | Luôn có | Lệnh đã chạy |
+| `request_id` | Luôn có | Nối kết quả với log của cùng lần chạy |
+| `generated_at` | Luôn có | Giờ UTC theo RFC 3339 |
+| `duration_ms` | Luôn có | Thời gian chạy |
+| `workspace` | Lệnh có đọc repo | Số tệp đọc được, bị bỏ qua, số dòng bị che |
+| `page` | Dữ liệu là danh sách phân trang | Xem dưới |
+
+Metadata không chứa đường dẫn tuyệt đối, tên người dùng hay câu tìm, để gửi kèm báo lỗi được.
+
+## Phân trang
+
+Tham số: `--limit`, từ 1 đến 100, và `--cursor` lấy từ `next_cursor` của trang trước.
+
+| Trường | Nghĩa |
+|---|---|
+| `limit` | Số mục tối đa được yêu cầu |
+| `returned` | Số mục trong trang này |
+| `total` | Tổng số mục sau khi lọc trùng |
+| `has_more` | Còn trang sau hay không |
+| `next_cursor` | Con trỏ trang sau; null ở trang cuối |
+
+- Con trỏ là chuỗi mờ, gồm vị trí, dấu vân tay của câu tìm và của các tệp đã đọc.
+- Repo thay đổi giữa hai trang thì trả lỗi `cursor_stale`, không trả trang có thể trùng hoặc thiếu mục.
+- Thứ tự cố định: điểm giảm dần, rồi đường dẫn, rồi dòng.
+- Mỗi tệp chỉ góp tối đa hai kết quả. Số kết quả bị giới hạn này ẩn đi phải nằm trong `warnings`.
+
+| Lệnh | Phân trang |
+|---|---|
+| `search` | Có |
+| `context` | Không; giới hạn bằng ngân sách token, phần bị loại nằm trong `omitted` |
+| `doctor`, `bench` | Không; mỗi lần chạy là một báo cáo |
+
+Danh sách mới thêm về sau phải phân trang theo cùng cách.
+
+## Mã lỗi
+
+| Mã | Khi nào | Mã thoát |
+|---|---|---|
+| `invalid_argument` | Tham số sai, câu tìm trống, địa chỉ ngoài loopback | 2 |
+| `cursor_invalid` | Con trỏ hỏng hoặc của câu tìm khác | 2 |
+| `cursor_stale` | Repo đã đổi từ trang trước | 2 |
+| `budget_too_small` | Ngân sách không chứa nổi việc hoặc luật critical | 2 |
+| `workspace_unreadable` | Không mở được repo | 3 |
+| `model_unreachable` | Không kết nối được máy chủ model | 4 |
+| `model_loading` | Máy chủ đang tải model | 4 |
+| `model_failed` | Máy chủ trả lỗi hoặc dữ liệu lạ | 4 |
+| `model_context_too_small` | Prompt bị cắt | 4 |
+| `internal` | Lỗi chưa phân loại | 1 |
+
+Mã lỗi là hợp đồng, không đổi tên. Câu chữ trong `message` có thể đổi.
+
+Harness hỏng không làm lệnh thất bại vì nó là phần tuỳ chọn, nhưng phải có cảnh báo `harness_failed`: lúc đó luật của dự án không có trong ngữ cảnh.
+
+## Log
+
+- Ra stderr, mặc định chỉ có cảnh báo và lỗi; `-v` thêm thông tin, `-vv` thêm chi tiết.
+- Mỗi dòng có `request_id`.
+- Không ghi mã nguồn, prompt, câu tìm hay thân phản hồi của model. Lỗi từ máy chủ model chỉ giữ mã trạng thái và một đoạn ngắn đã che bí mật.
+- Không ghi ra tệp.
