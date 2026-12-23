@@ -46,4 +46,6 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
+Chạy đủ trên máy macOS trước khi đẩy. Điều kiện merge ở `docs/decisions/ADR-0006-commits-and-merging.md`.
+
 `tests/docs.rs` kiểm liên kết, mã REQ, mã ADR và đường dẫn bằng chứng. Không tắt hoặc nới công cụ kiểm để cho qua.
