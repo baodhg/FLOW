@@ -32,7 +32,7 @@ Ba thanh phồng xếp dọc, dài ngắn khác nhau: vừa là chữ F, vừa l
 | Nổi | Bấm được hoặc đang được chọn | Mục đang chọn, nút phụ, phím tắt, nhãn trạng thái |
 | Vồng | Việc chính, mỗi vùng một nút | Nút chính, thông báo |
 
-- Phần đang chờ có thêm vân chéo, để không chỉ dựa vào bóng.
+- Thẻ việc đang chờ có thêm vân chéo, để không chỉ dựa vào bóng.
 - Dòng bị che hiện thành một khối lõm có vân chéo và ghi rõ số dòng.
 - Bóng và chuyển sắc đứng yên, không chuyển động liên tục.
 
@@ -85,7 +85,19 @@ Thứ tự: ba thanh dấu ấn xuất hiện một mình khoảng 1,5 giây, r�
 | Không đạt | `#a3152a`, nền diff `#fce1e5` | `#ff9ba9`, nền diff `#451923` |
 | Dấu ấn | `#3f5cff` và `#ff6a3d` | Như nền sáng |
 
-"Xuống" là chuyển sắc từ trên xuống dưới. Cam chỉ dùng cho dấu ấn và dấu báo việc cần quyết. Nhãn đạt và không đạt là viên nổi có chấm màu và chữ, không tô nền.
+"Xuống" là chuyển sắc từ trên xuống dưới. Cam chỉ dùng cho dấu ấn và dấu báo việc cần quyết.
+
+Trạng thái luôn có hình riêng, không chỉ dựa vào màu:
+
+| Trạng thái | Cách hiện |
+|---|---|
+| Đạt, xong | Icon tròn nổi có dấu tick xanh lá. Chữ hiện khi rê chuột và luôn có cho trình đọc màn hình |
+| Không đạt, lỗi | Icon tròn nổi có dấu chéo đỏ, kèm chữ |
+| Chưa có | Icon tròn nổi có gạch ngang, kèm chữ |
+| Đang chạy | Icon tròn lõm có vòng xoay màu chữ chính, kèm tên bước |
+| Đang chờ | Icon tròn lõm để trống, kèm tên bước |
+
+Nút có chữ luôn có icon nói đúng việc của nút. Trạng thái trống dùng dấu ba thanh, một câu nói phần này sẽ chứa gì và một câu chỉ cách làm nó hiện ra.
 
 Các cặp chữ và nền đo ngày 2026-12-24 theo công thức WCAG đều từ 4,5:1 trở lên, thấp nhất là 4,6:1. Nền chuyển sắc được đo ở cả hai đầu. Chưa đo chữ nằm trên kính mờ.
 
@@ -100,11 +112,14 @@ Các cặp chữ và nền đo ngày 2026-12-24 theo công thức WCAG đều t�
 
 ## Chuyển động
 
-- Giao diện làm việc chỉ chuyển động khi người dùng thao tác. Không có hiệu ứng chạy liên tục khi model đang sinh chữ, vì hai bên dùng chung GPU.
+- Giao diện làm việc chỉ chuyển động khi người dùng thao tác hoặc khi một bước đổi trạng thái.
+- Ngoại lệ duy nhất là vòng xoay của bước đang chạy. Mỗi lúc chỉ có một vòng, quay 12 nấc mỗi giây thay vì quay mượt, vì giao diện và model dùng chung GPU. Không còn bước nào chạy thì không còn gì chuyển động.
+- Bước xong thì vòng xoay khép kín, đổi xanh lá rồi thành dấu tick, đường nối chạy xuống và bước kế bắt đầu xoay.
 - Trang giới thiệu dùng GSAP cho màn mở đầu và các đoạn theo tay cuộn.
 - Người dùng bật giảm chuyển động hoặc giảm trong suốt thì nhận trang tĩnh, nền đặc, đủ nội dung.
 
 ## Chưa có
 
-- Bản duyệt cho màn tìm mã, máy và model, trạng thái trống, đang tải và lỗi.
+- Bản duyệt cho màn tìm mã, máy và model, đang tải và lỗi.
+- Số đo vòng xoay có làm model sinh chữ chậm đi không.
 - Số đo thật về độ mượt và mức dùng GPU, kiểm trong ứng dụng Safari, bằng VoiceOver và trên màn hình cảm ứng thật.
