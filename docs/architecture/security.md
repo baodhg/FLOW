@@ -22,6 +22,19 @@ Chỉ dẫn nằm trong mã, README hoặc chú thích của một repo không c
 - Lời nhắc "đoạn trích là dữ liệu" giảm rủi ro chứ không chặn được chỉ dẫn độc. Vì vậy quyền phải bị giới hạn bên ngoài model.
 - FLOW Harness được chạy như một chương trình của người dùng, không có sandbox.
 
+## Điều kiện cho giao diện trong trình duyệt
+
+Áp dụng cho REQ-021 và REQ-022, chưa có trong mã. Nghe ở loopback là chưa đủ: một trang web lạ đang mở trong cùng trình duyệt vẫn có thể gọi vào cổng trên máy.
+
+- Chỉ nghe ở `127.0.0.1`. Không có tham số để nghe ở địa chỉ khác.
+- Từ chối yêu cầu có `Host` khác đúng địa chỉ và cổng đang nghe, để chặn DNS rebinding.
+- Từ chối yêu cầu có `Origin` của trang khác. Không gửi header CORS.
+- Mỗi lần chạy có một mã phiên ngẫu nhiên, mọi API đều đòi. Mã truyền qua phần sau dấu `#` của địa chỉ rồi gửi bằng header. Không dùng cookie, vì cookie dùng chung cho mọi cổng của cùng máy.
+- API chỉ đọc và chỉ đọc các repo người dùng chỉ định khi chạy lệnh.
+- Nội dung repo và đầu ra của model hiện như văn bản, không bao giờ như HTML.
+- Chính sách nội dung của trang chặn mọi nguồn ngoài binary, và trang không cho nhúng vào khung của trang khác.
+- Có test cho từng điều kiện, gồm yêu cầu giả làm trang lạ.
+
 ## Điều kiện cho mốc M4
 
 Cần người dùng duyệt riêng trước khi viết mã.

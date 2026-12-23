@@ -5,6 +5,7 @@
 | FLOW là gì, phạm vi, điều còn mở | [Tổng quan sản phẩm](product/overview.md) |
 | Làm gì trước, khi nào được đi tiếp | [Lộ trình](product/roadmap.md) |
 | Làm sao để nhiều người muốn đóng góp | [Thu hút người đóng góp](product/contributors.md) |
+| Giao diện trông ra sao, thao tác thế nào | [Thiết kế giao diện](product/design.md) |
 | Yêu cầu và ai đã chốt | [Sổ yêu cầu](requirements/registry.yaml) |
 | Một từ hoặc một trường dữ liệu nghĩa là gì | [Từ điển](product/dictionary.md) |
 | Thư mục nào chứa gì, đặt tệp mới ở đâu | [Từ điển thư mục](architecture/structure.md) |

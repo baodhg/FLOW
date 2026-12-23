@@ -88,11 +88,12 @@ requirements:
   - id: REQ-009
     title: Bắt đầu bằng một nền mỏng
     decision: agreed
-    source: "Người dùng: phân tích sâu nhất và setup nền mỏng cho dự án"
+    source: "Người dùng: phân tích sâu nhất và setup nền mỏng cho dự án; ngày 2026-12-24 đồng ý máy chủ chỉ sống trong lúc lệnh chạy"
     milestone: M0
     delivery: done
     acceptance:
-      - Một binary, không máy chủ nền, không cơ sở dữ liệu
+      - Một binary, không cơ sở dữ liệu
+      - Không có máy chủ nền; máy chủ của một lệnh tắt cùng lệnh đó
     evidence: [src/main.rs]
 
   - id: REQ-010
@@ -217,11 +218,49 @@ requirements:
 
   - id: REQ-021
     title: API HTTP trên loopback có tài liệu OpenAPI
-    decision: open
-    source: "Người dùng ngày 2026-12-24 muốn cấu hình OpenAPI; FLOW chưa có máy chủ HTTP và REQ-009 yêu cầu không có máy chủ nền"
+    decision: agreed
+    source: "Người dùng ngày 2026-12-24 muốn cấu hình OpenAPI; cùng ngày đồng ý mở giao diện bằng localhost với máy chủ chỉ sống trong lúc lệnh chạy"
     milestone: later
     delivery: planned
     acceptance:
-      - Sửa REQ-009 trước khi viết mã
+      - Tài liệu OpenAPI dùng lại schema của REQ-020 và khớp với API thật
+      - Đạt mọi điều kiện cho giao diện trong trình duyệt ở tài liệu an toàn
       - Trang web lạ trong trình duyệt không gọi được API
+    evidence: []
+
+  - id: REQ-022
+    title: Mở giao diện trong trình duyệt bằng localhost
+    decision: agreed
+    source: "Người dùng ngày 2026-12-24: không dùng Desk thì mở localhost; duyệt bố cục hai cột kéo, gập và đảo được"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Một lệnh mở giao diện, dừng lệnh thì không còn tiến trình nào
+      - Ngắt mạng vẫn hiện đủ giao diện và font
+      - Kéo, gập và đảo được các vùng bằng chuột và bàn phím, nhớ cách sắp xếp
+      - Đạt mọi điều kiện cho giao diện trong trình duyệt ở tài liệu an toàn
+    evidence: []
+
+  - id: REQ-023
+    title: Ứng dụng Desk dùng cùng giao diện với localhost
+    decision: agreed
+    source: "Người dùng ngày 2026-12-24: định hướng có Desk và bản web; đồng ý làm localhost trước, Desk sau"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Không có bản giao diện thứ hai
+      - Bắt đầu sau khi REQ-022 đã giao
+    evidence: []
+
+  - id: REQ-024
+    title: Trang giới thiệu công khai
+    decision: agreed
+    source: "Người dùng ngày 2026-12-24: chọn bố cục đưa sản phẩm lên trước, có chân trang và chuyển động, dấu ấn của dự án xuất hiện đầu tiên"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Theo tài liệu thiết kế giao diện
+      - Chỉ nói những gì bản phát hành làm được, số đo kèm ngày và điều kiện
+      - Đọc được trọn vẹn khi tắt chuyển động
+      - Không gọi vào máy của người xem
     evidence: []

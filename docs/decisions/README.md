@@ -13,5 +13,6 @@
 | [ADR-0007](ADR-0007-measured-milestones.md) | Mỗi mốc có cổng đo | Đã chốt |
 | [ADR-0008](ADR-0008-open-source.md) | Mở mã nguồn theo hai bước, `MIT OR Apache-2.0` | Đã chốt |
 | [ADR-0009](ADR-0009-output-contract.md) | Một chuẩn đầu ra cho mọi lệnh | Đã chốt |
+| [ADR-0010](ADR-0010-browser-ui-before-desktop.md) | Giao diện trên localhost trước, Desk bọc lại sau | Đã chốt |
 
 Thêm ADR: lấy số kế tiếp, giữ các mục Bối cảnh, Quyết định, Hệ quả, thêm một dòng vào bảng này. Thay một quyết định thì viết ADR mới và đổi trạng thái bản cũ thành `Đã thay thế`.

@@ -35,7 +35,7 @@ Bản nền 0.1 chỉ đọc: `doctor`, `search`, `context`, `bench`. Chưa hỏ
 - Dịch vụ trên mây, tài khoản, đồng bộ nhiều máy.
 - Tự huấn luyện model từ đầu.
 - Gợi ý khi gõ (REQ-003).
-- Ứng dụng desktop, cho tới khi lõi tìm đúng và sửa đúng.
+- Giao diện trong trình duyệt, Desk và trang giới thiệu, cho tới khi M2 qua cổng (ADR-0010).
 
 ## Điều còn mở
 
