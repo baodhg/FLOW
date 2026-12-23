@@ -1,6 +1,6 @@
 # Lộ trình
 
-Trạng thái: người dùng đã duyệt ngày 2026-12-23. Đang ở M1.
+Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, việc kế tiếp là M2.
 
 Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng, không đi tiếp. Các ngưỡng đã duyệt, xem lại sau lần đo đầu tiên.
 
@@ -28,19 +28,34 @@ Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng,
 
 Ngưỡng cũ là prompt 16K dưới 20 giây, tức cần đọc trên 800 token/giây. Chip M5 bản thường được cộng đồng đo khoảng 720 token/giây với model 7B, nên ngưỡng đó dễ trượt vì lý do vật lý chứ không phải vì model kém. M6 chưa có số công khai. `bench` đo cả lượt đầu chưa có cache và lượt sau nối tiếp câu trả lời thật.
 
-### Kết quả tạm, 2026-12-23
+### Kết quả, 2026-12-24: đạt
 
-Qwen3.5 9B Q4_K_M, llama.cpp b13368, Apple M6 32 GB, context 34.000. Docker và Orca đang mở, nhưng có một trò chơi chạy cùng lúc và dùng GPU. Vì vậy hai số tốc độ trượt ngưỡng chưa đủ để kết luận, phải đo lại khi không có trò chơi.
+Qwen3.5 9B Q4_K_M, llama.cpp b13368, Apple M6 32 GB, cắm điện, context máy chủ 34.000. Docker Desktop và Orca đang mở, không có container nào chạy. Mỗi số 8K là trung vị của ba lượt; đo hai lần cách nhau vài phút.
 
-| Phép đo | Kết quả | So với ngưỡng |
-|---|---|---|
-| Prompt 8K, chưa có cache: token đầu | 18,9 giây | Trượt, cần đo lại |
-| Lượt sau, dùng lại cache: token đầu | 0,77 giây | Đạt |
-| Tốc độ sinh | 11,4 token/giây | Trượt, cần đo lại |
-| Swap tăng thêm | 0 MB | Đạt |
-| Gọi công cụ đúng định dạng | 50 trên 50 | Đạt |
+| Phép đo | Lần 1 | Lần 2 | So với ngưỡng |
+|---|---|---|---|
+| Prompt 8K, chưa có cache: token đầu | 12,3 giây | 11,1 giây | Đạt |
+| Lượt sau, dùng lại cache: token đầu | 0,49 giây | 0,49 giây | Đạt |
+| Tốc độ sinh | 23,9 token/giây | 24,0 token/giây | Đạt |
+| Swap tăng thêm | 0 MB | 0 MB | Đạt |
+| Gọi công cụ đúng định dạng | 50 trên 50 | không đo lại | Đạt |
 
-Phần gọi công cụ đo khi tắt chế độ suy nghĩ, mỗi yêu cầu một lượt. Có 46 trên 50 lượt chọn đúng công cụ và tham số; 4 lượt còn lại đọc tệp trước khi sửa. Chưa đo chuỗi nhiều bước.
+Phần gọi công cụ đo ngày 2026-12-23, tắt chế độ suy nghĩ, mỗi yêu cầu một lượt. Có 46 trên 50 lượt chọn đúng công cụ và tham số; 4 lượt còn lại đọc tệp trước khi sửa. Chưa đo chuỗi nhiều bước.
+
+Prompt dài hơn, mỗi mức một lượt:
+
+| Prompt | Token đầu | Lượt sau | Tốc độ sinh |
+|---|---|---|---|
+| 16K | 23,4 giây | 0,55 giây | 22,7 token/giây |
+| 32K | 56,2 giây | 0,66 giây | 18,8 token/giây |
+
+### Lựa chọn mặc định
+
+- Model: Qwen3.5 9B Q4_K_M.
+- Ngân sách ngữ cảnh: 8.000 token ước lượng. Trên sáu gói thử khoảng 12.000 token, số token thật lệch từ thấp hơn 13% tới cao hơn 12%, nên mức này vẫn dưới 15 giây. Người dùng tăng bằng `--budget` khi chấp nhận chờ lâu hơn.
+- Phần nặng là lượt đầu. Hỏi tiếp trên cùng ngữ cảnh gần như không phải chờ, nên `ask` cần giữ nguyên phần đầu của prompt giữa các lượt.
+
+Ngày 2026-12-23 đo khi có trò chơi dùng chung GPU, tốc độ sinh chỉ còn 11,4 token/giây và token đầu 18,9 giây. Ứng dụng nặng đồ hoạ làm FLOW chậm khoảng một nửa.
 
 Thứ tự đo:
 

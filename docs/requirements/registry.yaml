@@ -15,7 +15,7 @@ requirements:
     decision: agreed
     source: "Người dùng: máy M6, 32 GB, dùng để code"
     milestone: M1
-    delivery: partial
+    delivery: done
     acceptance:
       - Có số đo thật về tốc độ và swap khi trình soạn thảo và Docker đang mở
       - Chọn được một model và một mức context mặc định từ số đo đó

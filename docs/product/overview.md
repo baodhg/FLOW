@@ -27,7 +27,7 @@ Repo Harness trước đây mang tên FLOW, nay là `baodhg/FLOW-Harness`. Tài 
 
 ## Hiện có gì
 
-Bản nền 0.1 chỉ đọc: `doctor`, `search`, `context`, `bench`. Chưa hỏi đáp bằng model, chưa sửa mã, số đo model thật mới là tạm (xem [lộ trình](roadmap.md)).
+Bản nền 0.1 chỉ đọc: `doctor`, `search`, `context`, `bench`. Chưa hỏi đáp bằng model, chưa sửa mã, model mặc định đã chọn theo số đo thật (xem [lộ trình](roadmap.md)).
 
 ## Không làm lúc này
 

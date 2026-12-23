@@ -246,3 +246,10 @@ fn bên_đọc_đóng_ống_sớm_thì_không_hoảng_loạn() {
     let output = child.wait_with_output().unwrap();
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
 }
+
+#[test]
+fn ngân_sách_mặc_định_theo_số_đo_của_model_đã_chọn() {
+    let repo = repository();
+    let reply = json(&run(repo.path(), &["context", "loan", "--json"]));
+    assert_eq!(reply["data"]["context"]["budget_tokens"], 8000);
+}
