@@ -44,7 +44,7 @@ Trước khi nhận kết quả từ người ngoài, `bench` phải đọc đư
 
 ## Thứ tự
 
-1. Cuối M1: chốt tên công khai. Thêm hướng dẫn đóng góp, chính sách bảo mật, mẫu issue, mẫu PR. Dựng thử trên máy sạch rồi mở repo, chưa quảng bá.
+1. Cuối M1: chốt tên công khai. Thêm hướng dẫn đóng góp, chính sách bảo mật, mẫu issue, mẫu PR. Dựng thử trên máy sạch. Repo đã công khai từ ngày 2026-12-23, chưa quảng bá.
 2. Cuối M2: có `ask` để xem ngay kết quả thì mới giới thiệu rộng, kèm bản cài sẵn, video ngắn và số đo thật.
 3. Sau đó: giữ 5 tới 10 issue nhỏ có tệp liên quan và cách kiểm; phản hồi PR đầu tiên của mỗi người trong 48 giờ.
 

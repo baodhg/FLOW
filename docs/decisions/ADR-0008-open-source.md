@@ -11,9 +11,9 @@ Người dùng muốn nhiều người ngoài đóng góp. Người đóng góp 
 ## Quyết định
 
 - Giấy phép `MIT OR Apache-2.0`.
-- Mở repo không quảng bá ở cuối M1, giới thiệu rộng sau M2.
+- Repo công khai từ ngày 2026-12-23, chưa quảng bá. Giới thiệu rộng sau M2. Kế hoạch ban đầu là mở ở cuối M1; người dùng quyết định mở sớm.
 - Tài liệu dành cho người đóng góp bên ngoài viết tiếng Anh. Tài liệu nội bộ giữ tiếng Việt.
 
 ## Hệ quả
 
-Cuối M1 phải có hướng dẫn đóng góp, chính sách bảo mật, mẫu issue và mẫu PR. Tên công khai còn mở và phải chốt trước khi mở repo.
+Trước khi mời người đóng góp phải có hướng dẫn đóng góp, chính sách bảo mật, mẫu issue và mẫu PR. Tên công khai còn mở và phải chốt trước khi giới thiệu rộng.

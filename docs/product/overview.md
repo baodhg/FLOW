@@ -41,4 +41,4 @@ Bản nền 0.1 chỉ đọc: `doctor`, `search`, `context`, `bench`. Chưa hỏ
 
 | Câu hỏi | Ảnh hưởng | Cần chốt trước |
 |---|---|---|
-| Tên công khai; tên lệnh `flow` trùng công cụ Flow của Facebook | Khả năng tìm thấy, tên gói khi phát hành | Khi mở công khai |
+| Tên công khai; tên lệnh `flow` trùng công cụ Flow của Facebook | Khả năng tìm thấy, tên gói khi phát hành | Khi giới thiệu rộng |
