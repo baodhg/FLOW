@@ -1,20 +1,51 @@
-# Cây thư mục
+# Từ điển thư mục
 
-Mỗi tệp một việc. Thêm, đổi tên hay xoá tệp thì sửa bảng này trong cùng PR; `tests/docs.rs` báo lỗi khi bảng lệch với thư mục thật.
+Mỗi thư mục một trách nhiệm, mỗi tệp một việc. Thêm, đổi tên hay xoá thư mục hoặc tệp thì sửa tài liệu này trong cùng PR; `tests/docs.rs` báo lỗi khi lệch với thực tế.
 
 ```
 FLOW/
-├── src/              lõi và CLI
-├── tests/            hành vi nhìn từ bên ngoài
+├── src/                  lõi và CLI
+├── tests/                hành vi nhìn từ bên ngoài
 ├── docs/
-│   ├── product/      làm gì, cho ai, theo thứ tự nào
-│   ├── requirements/ yêu cầu và ai đã chốt
-│   ├── architecture/ ghép với nhau thế nào
-│   ├── schemas/      JSON Schema sinh từ mã
-│   ├── decisions/    vì sao chọn như vậy
-│   └── sources/      tài liệu gốc đã đọc
-└── .github/          kiểm tra tự động
+│   ├── product/          làm gì, cho ai, theo thứ tự nào
+│   ├── requirements/     yêu cầu và ai đã chốt
+│   ├── architecture/     ghép với nhau thế nào
+│   ├── decisions/        vì sao chọn như vậy
+│   ├── schemas/          JSON Schema sinh từ mã
+│   └── sources/          tài liệu gốc đã đọc
+└── .github/workflows/    kiểm tra tự động
 ```
+
+## Thư mục
+
+| Thư mục | Chứa | Không chứa | Tên tệp |
+|---|---|---|---|
+| `src/` | Mã chạy trong sản phẩm, một module mỗi tệp | Script tạm, dữ liệu mẫu, mã riêng cho sản phẩm khác | Danh từ tiếng Anh, `snake_case.rs` |
+| `tests/` | Test hành vi qua API công khai hoặc binary thật | Test hàm nội bộ, dữ liệu từ dự án riêng tư | Theo module hoặc phần được kiểm |
+| `docs/` | Mục lục tài liệu | Nội dung chi tiết | `README.md` |
+| `docs/product/` | Phạm vi, lộ trình, từ điển, người đóng góp | Cách cài đặt bên trong | `kebab-case.md` |
+| `docs/requirements/` | Một sổ yêu cầu | Lý do kỹ thuật, tiến độ hằng ngày | `registry.yaml` |
+| `docs/architecture/` | Cấu trúc, hợp đồng, an toàn đang áp dụng | Lịch sử thay đổi, phương án đã bỏ | `kebab-case.md` |
+| `docs/decisions/` | Mỗi quyết định một tệp | Hướng dẫn sử dụng | `ADR-<bốn số>-<tên tiếng Anh>.md` |
+| `docs/schemas/` | Schema sinh từ mã | Tệp sửa tay | Tên lệnh, `.json` |
+| `docs/sources/` | Tóm tắt tài liệu gốc, kèm ngày đọc | Yêu cầu hiện hành, bản chép nguyên văn | `<ngày>-<tên tiếng Anh>.md` |
+| `.github/workflows/` | Quy trình CI | Bí mật, logic không chạy được trên máy | Tên việc, `.yml` |
+
+`target/` là kết quả biên dịch, không đưa vào git.
+
+## Tệp ở gốc
+
+| Tệp | Việc |
+|---|---|
+| `README.md` | Trang đầu cho người dùng: FLOW là gì, chạy thử |
+| `Cargo.toml` | Phiên bản, thư viện, luật lint |
+| `Cargo.lock` | Khoá phiên bản thư viện; mọi kiểm tra chạy với `--locked` |
+| `clippy.toml` | Ngoại lệ lint cho test |
+| `LICENSE-MIT` | Giấy phép MIT |
+| `LICENSE-APACHE` | Giấy phép Apache-2.0 |
+| `.gitignore` | Tệp không đưa vào git |
+
+Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhất ghi quy tắc làm việc trong repo.
 
 ## Mã nguồn
 
@@ -79,10 +110,27 @@ FLOW/
 
 ## Đặt tệp mới ở đâu
 
+Đi từ trên xuống, dừng ở dòng đầu tiên khớp.
+
 | Cần thêm | Đặt ở |
 |---|---|
-| Khả năng của lõi | Một module trong `src/`, không in ra màn hình |
-| Lệnh hoặc cách in | `src/main.rs` |
-| Test hành vi | `tests/<tên module>.rs` |
-| Test một hàm nội bộ | Ngay trong module đó |
-| Yêu cầu, quyết định, thuật ngữ | Sổ yêu cầu, ADR mới, từ điển |
+| Cách in hoặc tham số dòng lệnh | `src/main.rs` |
+| Trường, cảnh báo hoặc metadata trong JSON | `src/output.rs`, rồi sinh lại schema |
+| Mã lỗi | `src/error.rs` |
+| Khả năng của lõi | Module có sẵn cùng trách nhiệm; không có thì module mới trong `src/` |
+| Test một hàm nội bộ | Trong chính module đó |
+| Test hành vi | `tests/`, tệp cùng tên module |
+| Yêu cầu | `docs/requirements/registry.yaml` |
+| Quyết định khó đảo ngược | ADR mới |
+| Thuật ngữ hoặc trường dữ liệu | `docs/product/dictionary.md` |
+
+## Khi nào chia nhỏ
+
+Giữ `src/` phẳng cho tới khi có một trong các dấu hiệu sau. Chia sớm làm khó tìm hơn mà chưa có lợi.
+
+| Dấu hiệu | Việc làm |
+|---|---|
+| Một module vượt khoảng 500 dòng hoặc có hai lý do để sửa | Chuyển thành thư mục `src/<module>/` |
+| Từ ba module trở lên cùng phục vụ một khả năng | Gom vào một thư mục theo khả năng đó |
+| Có sản phẩm thứ hai dùng lõi | Tách crate, viết ADR trước |
+| Một thư mục tài liệu vượt khoảng 10 tệp, trừ ADR | Chia theo người đọc |

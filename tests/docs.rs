@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -189,4 +189,82 @@ fn từ_điển_có_đủ_mọi_trường_được_xuất_ra_json() {
     }
     assert!(exported.contains("Hit.path"), "no exported field was found");
     assert_eq!(listed, exported);
+}
+
+fn read(path: &str) -> String {
+    fs::read_to_string(root().join(path)).unwrap()
+}
+
+#[test]
+fn từ_điển_thư_mục_có_đủ_mọi_thư_mục() {
+    let structure = read("docs/architecture/structure.md");
+    let listed = captures(r"(?m)^\| `([^`]+/)` \|", &structure);
+    for top in ["src", "tests", "docs", ".github"] {
+        for file in files_under(top) {
+            let directory = &file[..=file.rfind('/').unwrap()];
+            assert!(listed.iter().any(|row| row == directory), "{directory}");
+        }
+    }
+}
+
+#[test]
+fn bảng_tầng_đúng_với_mã_và_không_có_phụ_thuộc_ngược() {
+    let overview = read("docs/architecture/overview.md");
+    let row = Regex::new(r"(?m)^\| `(\w+)` \| (\d) [^|]*\| [^|]* \| ([^|]*) \|$").unwrap();
+    let mut documented = BTreeMap::new();
+    for found in row.captures_iter(&overview) {
+        let uses: BTreeSet<String> = captures(r"`(\w+)`", &found[3]).into_iter().collect();
+        let layer: u8 = found[2].parse().unwrap();
+        documented.insert(found[1].to_owned(), (layer, uses));
+    }
+    let mut actual = BTreeMap::new();
+    for file in files_under("src") {
+        let name = file["src/".len()..].trim_end_matches(".rs").to_owned();
+        let uses: BTreeSet<String> = captures(r"\b(?:crate|flow_local)::([a-z_]+)", &read(&file))
+            .into_iter()
+            .collect();
+        actual.insert(name, uses);
+    }
+    actual.remove("lib");
+    let names: Vec<&String> = documented.keys().collect();
+    assert_eq!(names, actual.keys().collect::<Vec<_>>());
+    for (name, (layer, uses)) in &documented {
+        assert_eq!(uses, &actual[name], "{name}");
+        for used in uses {
+            assert!(documented[used].0 <= *layer, "{name} -> {used}");
+        }
+    }
+    while !actual.is_empty() {
+        let before = actual.len();
+        let remaining: BTreeSet<String> = actual.keys().cloned().collect();
+        actual.retain(|_, uses| !uses.is_disjoint(&remaining));
+        assert!(actual.len() < before, "cycle among {remaining:?}");
+    }
+}
+
+#[test]
+fn tài_liệu_theo_đúng_khung_và_có_trong_mục_lục() {
+    let index = read("docs/README.md");
+    let name = Regex::new(
+        r"^(README|ADR-\d{4}-[a-z0-9-]+|\d{4}-\d{2}-\d{2}-[a-z0-9-]+|[a-z0-9-]+)\.(md|yaml|json)$",
+    )
+    .unwrap();
+    for file in files_under("docs") {
+        let short = file.rsplit('/').next().unwrap();
+        assert!(name.is_match(short), "{file}");
+        if !file.ends_with(".md") {
+            continue;
+        }
+        let text = read(&file);
+        assert_eq!(captures(r"(?m)^(# ).+$", &text).len(), 1, "{file}");
+        if short.starts_with("ADR-") {
+            let sections = captures(r"(?m)^## (.+)$", &text);
+            assert_eq!(sections, ["Bối cảnh", "Quyết định", "Hệ quả"], "{file}");
+        } else if file != "docs/README.md" {
+            assert!(
+                index.contains(&format!("({})", &file["docs/".len()..])),
+                "{file}"
+            );
+        }
+    }
 }

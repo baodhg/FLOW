@@ -1,21 +1,34 @@
 # Kiến trúc
 
-## Các phần
+## Các tầng
 
 ```
-CLI ─┬─ workspace   đọc tệp, bỏ tệp bí mật, che dòng bí mật
-     ├─ search      cắt đoạn theo dòng, xếp hạng BM25
-     ├─ harness     đọc luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn)
-     ├─ context     ghép tất cả trong ngân sách token
-     ├─ runtime     gọi llama-server trên loopback
-     ├─ bench       đo tốc độ với prompt lấy từ mã thật
-     ├─ machine     chip, RAM, swap, runtime đã cài
-     ├─ page        con trỏ phân trang
-     ├─ output      lớp bọc JSON, metadata, cảnh báo
-     └─ error       mã lỗi dùng chung
+4 Giao diện   main
+3 Đầu ra      output
+2 Khả năng    search · context · bench · page
+1 Nguồn       workspace · harness · runtime · machine
+0 Nền         error · process · text
 ```
 
-Một crate, một binary. Chỉ tách crate khi có bên thứ hai dùng lại.
+Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và không được tạo vòng. Bảng dưới phải khớp với mã; `tests/docs.rs` kiểm cả ba điều này.
+
+| Module | Tầng | Việc | Dùng |
+|---|---|---|---|
+| `main` | 4 giao diện | Đọc tham số, in kết quả, chọn mã thoát | `bench`, `context`, `error`, `harness`, `machine`, `output`, `page`, `runtime`, `search`, `workspace` |
+| `output` | 3 đầu ra | Lớp bọc JSON, metadata, cảnh báo, schema | `bench`, `context`, `error`, `harness`, `machine`, `page`, `runtime`, `search`, `workspace` |
+| `bench` | 2 khả năng | Đo tốc độ với prompt lấy từ mã thật | `error`, `machine`, `runtime`, `workspace` |
+| `context` | 2 khả năng | Ghép luật và mã trong ngân sách token | `error`, `harness`, `search`, `text` |
+| `search` | 2 khả năng | Cắt đoạn theo dòng, xếp hạng BM25 | `error`, `page`, `text`, `workspace` |
+| `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
+| `harness` | 1 nguồn | Luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn) | `process` |
+| `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |
+| `runtime` | 1 nguồn | Gọi llama-server trên loopback | `error`, `workspace` |
+| `workspace` | 1 nguồn | Đọc tệp, bỏ tệp bí mật, che dòng bí mật | `error` |
+| `error` | 0 nền | Mã lỗi và gợi ý dùng chung | không |
+| `process` | 0 nền | Chạy chương trình khác có giới hạn thời gian | không |
+| `text` | 0 nền | Tách từ, bỏ dấu, ước lượng token | không |
+
+Một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, phần cứng qua `machine`.
 
 ## Bất biến
 
