@@ -48,7 +48,7 @@ Cần người dùng duyệt riêng trước khi viết mã.
 
 ## Điều kiện cho Desk
 
-Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), chưa có trong mã. Desk là nơi duy nhất FLOW chạy lệnh của người dùng.
+Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md). Desk là nơi duy nhất FLOW chạy lệnh của người dùng.
 
 - Terminal và agent là chương trình người dùng chỉ định, nên được tin như người dùng. Repo, đầu ra của model và đầu ra của agent không được chọn chương trình, tham số hay thư mục chạy.
 - Cấu hình repo và attributes không được phép khiến FLOW chạy chương trình.
@@ -59,6 +59,8 @@ Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [A
 - Webview không có mạng ngoài trang trong binary. FLOW không gửi mã ra ngoài máy. Agent trên mây do người dùng chạy thì tự gửi mã tới nhà cung cấp của nó; Desk ghi rõ điều này trên mỗi agent.
 - Nội dung terminal, diff và đầu ra agent hiện như văn bản, không bao giờ như HTML.
 - Có test cho từng điều kiện, gồm tham số giả làm đường dẫn ngoài thư mục đã chọn và tiến trình con cố sống sót khi Desk đóng.
+
+Đã có trong mã: vỏ chỉ đọc, chưa có terminal, agent, worktree hay đường ghi nào. Một cửa sổ `main`, capability chỉ cấp bốn lệnh của app, chính sách nội dung chặn mọi nguồn ngoài binary, chặn điều hướng, cửa sổ mới và tải tệp, không bật devtools ở bản release. `desk/tests/` kiểm các điều này cùng việc từ chối đường dẫn ngoài thư mục đã chọn hoặc đi qua liên kết tượng trưng. Cách sắp xếp và lựa chọn ở màn Cài đặt tạm nhớ trong kho của webview, chưa phải tệp theo ADR-0013.
 
 Sandbox của hệ điều hành cho agent thuộc mốc M4, chưa làm ở mốc W. Ở mốc W, agent có quyền như chính người dùng chạy nó trong terminal.
 

@@ -10,7 +10,7 @@ What is different for the user, and how does it work now?
 
 How did you test it, and on which operating system?
 
-- [ ] `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked` pass
+- [ ] The commands under "Check your change" in `CONTRIBUTING.md` pass; say so if you could only check the core
 - [ ] A behaviour change has a test that failed before the change
 
 ## Risk

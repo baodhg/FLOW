@@ -105,6 +105,29 @@ impl Warning {
             message: message.into(),
         }
     }
+
+    pub fn from_scan(workspace: &Workspace) -> Vec<Self> {
+        let mut warnings = Vec::new();
+        let skipped: usize = workspace.skipped.values().sum();
+        if skipped > 0 {
+            let reasons = serde_json::to_string(&workspace.skipped).unwrap_or_default();
+            let message = format!("{skipped} files or folders were not read: {reasons}");
+            warnings.push(Self::new(WarningCode::FilesSkipped, message));
+        }
+        if workspace.redacted_lines > 0 {
+            let message = format!(
+                "{} lines that look like secrets were hidden",
+                workspace.redacted_lines
+            );
+            warnings.push(Self::new(WarningCode::LinesRedacted, message));
+        }
+        warnings
+    }
+
+    pub fn results_capped(capped: usize) -> Self {
+        let message = format!("{capped} more matches are hidden in files that already show two");
+        Self::new(WarningCode::ResultsCapped, message)
+    }
 }
 
 #[derive(Debug, Serialize, JsonSchema)]

@@ -10,6 +10,7 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 |---|---|---|
 | Không gian làm việc | `Workspace` | Các tệp đọc được của một repo, kèm số tệp bị bỏ qua và số dòng bị che |
 | Tệp nguồn | `SourceFile` | Một tệp văn bản đã qua bộ lọc bí mật |
+| Thư mục đang mở | `OpenedFolder` | Thư mục Desk đang mở; trang không tự đổi được |
 | Đoạn | `Chunk` | Tối đa 40 dòng liền nhau, là đơn vị được xếp hạng |
 | Kết quả | `Hit` | Một đoạn khớp câu tìm, có đường dẫn và dòng |
 | Bỏ qua | `skipped` | Cả tệp hoặc thư mục không được đọc, luôn có lý do |
@@ -78,6 +79,18 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `ContextPack.included` | danh sách chuỗi | Tên các phần đã đưa vào |
 | `ContextPack.omitted` | danh sách chuỗi | Tên các phần không vừa ngân sách |
 | `ContextPack.text` | chuỗi | Văn bản hoàn chỉnh cho model |
+
+### Desk
+
+Trả về trang qua IPC, không có ở `--json` của CLI.
+
+| Trường | Kiểu | Nghĩa |
+|---|---|---|
+| `OpenedFolder.name` | chuỗi | Tên thư mục người dùng đã chọn |
+| `OpenedFolder.path` | chuỗi | Đường dẫn đầy đủ của thư mục đó |
+| `OpenedFile.path` | chuỗi | Đường dẫn tính từ gốc repo, dùng dấu `/` |
+| `OpenedFile.lines` | danh sách chuỗi | Mọi dòng của tệp, đã che bí mật |
+| `OpenedFile.redacted_lines` | số nguyên | Số dòng bị che trong tệp |
 
 ### Lớp bọc chung
 

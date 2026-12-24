@@ -1,0 +1,191 @@
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::Path;
+
+use flow_desk::folder::Selection;
+use serde_json::{Value, json};
+use tauri::ipc::{CallbackFn, InvokeBody};
+use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
+use tauri::webview::InvokeRequest;
+use tauri::{App, Manager, WebviewWindow, WebviewWindowBuilder};
+use tempfile::TempDir;
+
+struct Desk {
+    app: App<MockRuntime>,
+}
+
+#[cfg(test)]
+impl Desk {
+    fn open(root: Option<&Path>) -> Self {
+        let selection = Selection::default();
+        if let Some(root) = root {
+            selection.choose(root).unwrap();
+        }
+        let app = flow_desk::configure(mock_builder(), selection)
+            .build(flow_desk::context())
+            .unwrap();
+        flow_desk::window::open(app.handle()).unwrap();
+        Self { app }
+    }
+
+    fn call(&self, command: &str, input: Value) -> Result<Value, Value> {
+        let page = self.app.get_webview_window("main").unwrap();
+        invoke(&page, "tauri://localhost", command, input)
+    }
+}
+
+#[cfg(test)]
+fn invoke(
+    page: &WebviewWindow<MockRuntime>,
+    origin: &str,
+    command: &str,
+    input: Value,
+) -> Result<Value, Value> {
+    let request = InvokeRequest {
+        cmd: command.to_owned(),
+        callback: CallbackFn(0),
+        error: CallbackFn(1),
+        url: origin.parse().unwrap(),
+        body: InvokeBody::Json(input),
+        headers: Default::default(),
+        invoke_key: INVOKE_KEY.to_owned(),
+    };
+    get_ipc_response(page, request).map(|body| body.deserialize().unwrap())
+}
+
+#[cfg(test)]
+fn write(root: &Path, path: &str, text: &str) {
+    let file = root.join(path);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, text).unwrap();
+}
+
+#[cfg(test)]
+fn find(query: &str) -> Value {
+    json!({ "query": query, "limit": 5, "cursor": null })
+}
+
+#[test]
+fn tìm_mã_trong_thư_mục_đã_chọn_và_đếm_phần_bị_bỏ() {
+    let root = TempDir::new().unwrap();
+    write(
+        root.path(),
+        "src/session.ts",
+        "export function revokeSessions() {}",
+    );
+    write(root.path(), ".env", "KEY=1");
+    let answer = Desk::open(Some(root.path()))
+        .call("search", find("revokeSessions"))
+        .unwrap();
+    assert_eq!(answer["data"][0]["path"], "src/session.ts");
+    assert_eq!(answer["meta"]["page"]["total"], 1);
+    assert_eq!(answer["meta"]["workspace"]["skipped"]["secret_path"], 1);
+    assert_eq!(answer["warnings"][0]["code"], "files_skipped");
+}
+
+#[test]
+fn mở_cả_tệp_và_che_dòng_giống_bí_mật() {
+    let root = TempDir::new().unwrap();
+    let value = "z".repeat(20);
+    write(
+        root.path(),
+        "a.ts",
+        &format!("const a = 1\nconst apiKey = \"{value}\""),
+    );
+    let answer = Desk::open(Some(root.path()))
+        .call("read_file", json!({ "path": "a.ts" }))
+        .unwrap();
+    assert_eq!(
+        answer["data"]["lines"],
+        json!(["const a = 1", "[redacted]"])
+    );
+    assert_eq!(answer["data"]["redacted_lines"], 1);
+}
+
+#[test]
+fn từ_chối_đường_dẫn_ngoài_thư_mục_đã_chọn() {
+    let parent = TempDir::new().unwrap();
+    write(parent.path(), "private.ts", "outsideSymbol");
+    write(parent.path(), "repo/src/a.ts", "inside");
+    let desk = Desk::open(Some(&parent.path().join("repo")));
+    let absolute = parent.path().join("private.ts");
+    for path in [
+        "../private.ts",
+        "src/../../private.ts",
+        absolute.to_str().unwrap(),
+    ] {
+        let failure = desk.call("read_file", json!({ "path": path })).unwrap_err();
+        assert_eq!(failure["error"]["code"], "invalid_argument", "{path}");
+        assert!(!failure.to_string().contains("outsideSymbol"));
+    }
+}
+
+#[test]
+fn từ_chối_đường_dẫn_đi_qua_liên_kết_tượng_trưng() {
+    let outside = TempDir::new().unwrap();
+    write(outside.path(), "private.ts", "outsideSymbol");
+    let root = TempDir::new().unwrap();
+    symlink(outside.path(), root.path().join("linked")).unwrap();
+    symlink(outside.path().join("private.ts"), root.path().join("a.ts")).unwrap();
+    let desk = Desk::open(Some(root.path()));
+    for path in ["linked/private.ts", "a.ts"] {
+        let failure = desk.call("read_file", json!({ "path": path })).unwrap_err();
+        let message = failure["error"]["message"].as_str().unwrap();
+        assert!(message.contains("symbolic link"), "{message}");
+    }
+    let answer = desk.call("search", find("outsideSymbol")).unwrap();
+    assert_eq!(answer["data"], json!([]));
+}
+
+#[test]
+fn trang_không_chọn_được_thư_mục_qua_tham_số() {
+    let outside = TempDir::new().unwrap();
+    write(outside.path(), "a.ts", "outsideSymbol");
+    let root = TempDir::new().unwrap();
+    write(root.path(), "a.ts", "inside");
+    let desk = Desk::open(Some(root.path()));
+    let mut input = find("outsideSymbol");
+    for name in ["root", "repo", "repository", "selection", "folder"] {
+        input[name] = json!(outside.path());
+    }
+    assert_eq!(desk.call("search", input).unwrap()["data"], json!([]));
+}
+
+#[test]
+fn chưa_chọn_thư_mục_hoặc_tham_số_sai_thì_báo_lỗi_có_nguyên_nhân() {
+    let desk = Desk::open(None);
+    assert_eq!(desk.call("current_folder", json!({})).unwrap(), Value::Null);
+    let failure = desk.call("search", find("token")).unwrap_err();
+    assert_eq!(failure["error"]["code"], "workspace_unreadable");
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(Some(root.path()));
+    for limit in [0, 101] {
+        let input = json!({ "query": "token", "limit": limit, "cursor": null });
+        let failure = desk.call("search", input).unwrap_err();
+        assert_eq!(failure["error"]["code"], "invalid_argument");
+    }
+    assert!(desk.call("search", json!({ "query": 1 })).is_err());
+}
+
+#[test]
+fn lệnh_ngoài_capability_cửa_sổ_khác_và_trang_lạ_bị_từ_chối() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "a.ts", "inside");
+    let desk = Desk::open(Some(root.path()));
+    for command in [
+        "plugin:webview|create_webview_window",
+        "plugin:window|close",
+        "plugin:event|listen",
+        "plugin:path|resolve_directory",
+        "plugin:shell|execute",
+        "run",
+    ] {
+        assert!(desk.call(command, json!({})).is_err(), "{command}");
+    }
+    let main = desk.app.get_webview_window("main").unwrap();
+    assert!(invoke(&main, "https://example.com", "search", find("inside")).is_err());
+    let other = WebviewWindowBuilder::new(&desk.app, "other", Default::default())
+        .build()
+        .unwrap();
+    assert!(invoke(&other, "tauri://localhost", "search", find("inside")).is_err());
+}

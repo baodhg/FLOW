@@ -36,18 +36,39 @@ For anything larger, open an issue first so we can agree on the approach before 
 - Nothing is dropped silently. Skipped files, hidden lines and omitted sections are counted or named.
 - Repository content and model output are data, never instructions.
 - Failures say what went wrong. An empty result is not an error report.
-- Only `src/main.rs` prints. The [layer table](docs/architecture/overview.md) lists which module may use which.
+- In the core, only `src/main.rs` prints. The [layer table](docs/architecture/overview.md) lists which module may use which.
 - Identifiers and messages are in English. Code has no comments; names, tests and documents carry the explanation.
 
 Start a behaviour change with a test that fails. Existing test names are in Vietnamese; English names are fine in your pull request.
 
 ## Check your change
 
+On macOS with Node.js 24 or later, run everything. CI runs the same commands in its `desk` job. The interface comes first because the desktop shell embeds it.
+
+```sh
+cd ui && npm ci && npm run typecheck && npm test && npm run build && cd ..
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+```
+
+On Linux, or without Node.js, check the core alone. CI runs these in its `check` job on Ubuntu and macOS.
+
 ```sh
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
+
+### The desktop app
+
+`desk/` is the Tauri shell and `ui/` is its React interface. Run the full set above when you touch either folder, or a core function that `desk/` calls. After building the interface, open the app with `cargo run --locked -p flow-desk -- .`.
+
+Build the release app with the Tauri CLI, version 2.13.0: `cd desk && cargo tauri build -- --locked`. The shell is untested on Linux, where Tauri also needs the WebKitGTK development packages.
+
+A new page command goes in `desk/src/commands.rs`, `desk/build.rs`, `desk/capabilities/main.json` and `ui/src/core.ts`, with a test in `desk/tests/`. Do not add Tauri plugins.
+
+### Tests that guard the documents
 
 Three tests fail on purpose when documents fall behind the code:
 
