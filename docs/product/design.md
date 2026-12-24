@@ -40,12 +40,15 @@ Ba thanh phồng xếp dọc, dài ngắn khác nhau: vừa là chữ F, vừa l
 
 | Vùng | Chứa |
 |---|---|
-| Thanh bên | Ô tìm mã, điều hướng, việc cần người dùng, việc gần đây, tình trạng đọc repo |
+| Thanh bên | Ô tìm chức năng, điều hướng, việc cần người dùng, việc gần đây, Cài đặt ở dưới cùng |
+| Thanh trạng thái | Chạy suốt đáy ở mọi màn: model, phần bỏ qua, mức chia sẻ, Harness, máy |
 | Kết luận | Câu trả lời, ô hỏi tiếp, nút duyệt |
 | Minh chứng | Đoạn mã khi hỏi, diff khi duyệt |
 | Dải ngữ cảnh | Các đoạn đã đưa cho model và số token |
 
 Hỏi đáp và duyệt sửa mã dùng chung khung này; phần duyệt sửa chỉ có sau M4.
+
+Thanh bên chỉ dẫn đường và tìm chức năng. Ô tìm mã nằm trong workspace, cùng danh sách kết quả và cả tệp đang đọc; vùng đọc mã được nhiều chiều ngang nhất.
 
 | Thao tác | Chuột | Bàn phím |
 |---|---|---|
@@ -53,12 +56,76 @@ Hỏi đáp và duyệt sửa mã dùng chung khung này; phần duyệt sửa c
 | Đảo hai cột | Nút đảo, hoặc kéo tiêu đề cột sang bên kia | Nút đảo |
 | Đổi độ rộng thanh bên | Kéo mép phải | Mũi tên khi đang chọn mép |
 | Gập thanh bên | Nút gập, hoặc kéo thật hẹp | `⌘B` hoặc `Ctrl+B` |
-| Tới ô tìm mã | Bấm vào ô | `⌘K` hoặc `Ctrl+K`, thanh bên đang gập thì mở ra |
+| Mở bảng tìm chức năng | Bấm ô tìm chức năng | `⌘K` hoặc `Ctrl+K`, kể cả khi thanh bên đang gập |
+| Đóng bảng tìm chức năng | Bấm ra ngoài | `Esc`, hoặc `⌘K` lần nữa |
+| Mở Cài đặt | Bấm mục Cài đặt ở thanh bên | `⌘,` hoặc `Ctrl+,` |
+| Đi qua từng chỗ khớp | Nút lên, xuống ở đầu tệp | `⌘G` và `⇧⌘G`, hoặc `F4` và `⇧F4` |
 
+- Mọi màn mở đầu bằng đường dẫn và tiêu đề. Đường dẫn nằm trên, chữ 13 px, gồm các cấp cha ngăn bằng `/` nhạt, cấp cuối đậm; cấp nào bấm được thì đưa về màn đó. Tiêu đề bên dưới là tên màn đang đứng, chữ 30 px đậm, 24 px ở vùng hẹp. Màn thuộc repo đi từ "Workspace / tên repo"; Cài đặt áp dụng cho cả máy nên chỉ có tiêu đề, không có đường dẫn.
 - Mặc định kết luận bên trái, minh chứng bên phải. Đảo cột thì mỗi phần giữ nguyên độ rộng.
 - Cách sắp xếp được nhớ cho lần mở sau.
 - Thanh bên khi gập vẫn báo có việc cần quyết.
 - Vùng hẹp dưới 720 px thì các phần xếp chồng, nút đảo đổi thứ tự trên dưới.
+
+### Bảng tìm chức năng
+
+- Ô tìm chức năng giãn ra thành bảng ngay tại chỗ, giữ góc trên bên trái. Thanh bên đang gập thì ô thu thành nút kính lúp, vẫn lõm như ô, và bảng giãn ra từ chính nút đó.
+- Mỗi dòng có icon, tên chức năng và tên nhóm nằm dưới. Icon dùng màu chữ, không tô màu theo nhóm.
+- Dòng đang chọn nổi lên. `↑ ↓` đổi dòng, đi hết thì quay vòng; `Enter` chạy; gõ không dấu vẫn khớp; dòng khớp theo tên đứng trước dòng chỉ khớp theo nhóm.
+- Không có dòng nào khớp thì bảng nói rõ không có chức năng khớp với chữ đã gõ.
+- Đóng bảng thì con trỏ về lại ô tìm chức năng.
+
+### Tìm mã
+
+Duyệt ngày 2026-12-24; đi theo REQ-025, REQ-026 và REQ-027, mã Rust làm sau khi M2 qua cổng.
+
+- Cột trái có ô tìm với ba nút `Aa`, `ab`, `.*`, ô phạm vi, câu tóm tắt, số tệp đã đọc, bỏ qua, dòng bị che, rồi danh sách chỗ khớp. Cột phải mở cả tệp tại chỗ khớp đang đứng.
+- Ô phạm vi ghi phạm vi bằng chữ, như "Tất cả 77 repo", "3 trong 77 repo" hoặc tên repo khi chỉ chọn một, kèm thư mục gốc. Mở tại một repo hay một thư mục con thì chỉ còn một dòng chữ, không có gì để bấm.
+- Bấm ô phạm vi thì bảng chọn repo giãn ra tại chỗ như bảng tìm chức năng. Bảng có ô lọc theo repo, thư mục hoặc nhánh, và nhóm theo thư mục hoặc theo nguồn khi nhiều repo cùng nguồn. Nhóm có dấu chọn một phần. Mỗi dòng có tên, nhánh và số chỗ khớp; chưa tìm thì là số tệp.
+- `Enter` chọn hoặc bỏ dòng đang đứng, `⌥Enter` hay nút "Chỉ mục này" chọn riêng một repo hoặc một nhóm, `←` `→` gập mở nhóm. Đổi phạm vi là tìm lại ngay.
+- Tệp nằm ngoài repo là một mục riêng. Repo không đọc được vẫn có trong danh sách kèm lý do, không chọn được và được đếm vào phần bỏ qua.
+- Phạm vi có hơn một repo thì kết quả nhóm theo repo. Băng tên repo nền lõm, có nhánh và số chỗ khớp, dính ở đầu danh sách ngay từ đầu; dòng cuộn tới thì khuất dưới băng.
+- Chưa chọn repo nào thì có nút chọn tất cả. Không khớp trong các repo đã chọn thì có nút tìm trong cả thư mục. Đang đọc thì kết quả hiện dần, có thanh tiến độ và nút dừng; dừng rồi thì ghi rõ kết quả chưa đủ và có nút đọc tiếp.
+- Đảo hai cột thì cả hai cột giữ nguyên chỗ đang cuộn.
+
+### Thanh trạng thái
+
+Năm mục dưới đây tạm chốt ngày 2026-12-24. Mỗi mục có icon, nhãn và giá trị; bấm vào thì mở bảng chi tiết ngay phía trên, kèm nút tới đúng module cài đặt.
+
+| Mục | Giá trị | Ẩn được |
+|---|---|---|
+| Model | Sẵn sàng, đang nạp, không kết nối được, lỗi | Không |
+| Bỏ qua | Số tệp và thư mục không đọc; bảng ghi từng lý do và số dòng bị che | Không |
+| Chia sẻ | Mức quyền MCP của repo đang mở | Không |
+| Harness | Phiên bản, hoặc đang tắt | Có |
+| Máy | Swap đang dùng; bảng ghi chip và bộ nhớ | Có |
+
+- Model không trả lời thì nói rõ địa chỉ đã gọi, việc nên làm và phần nào vẫn dùng được.
+- Đáy thanh bên và đáy các khung thẳng hàng. Khung trong workspace chỉ có viền mảnh, không đổ bóng xuống thanh trạng thái.
+- Thanh cao 24 px, bằng vùng bấm nhỏ nhất, để dành chỗ cho phần đọc mã.
+- `Esc` hoặc bấm ra ngoài thì đóng bảng.
+
+### Cài đặt
+
+Đi theo REQ-028, lưu theo REQ-029; tạm chốt ngày 2026-12-24. Màn làm việc không đặt nút đổi nền hay kiểu hiển thị ở đầu trang, tất cả nằm ở đây.
+
+| Nhóm | Module |
+|---|---|
+| Cá nhân | Giao diện, Bố cục, Phím tắt |
+| Chức năng | Tìm mã, Ngữ cảnh |
+| Kết nối | Model, FLOW Harness, Chia sẻ qua MCP |
+| Hệ thống | An toàn, Dữ liệu cài đặt |
+
+- Danh sách module và ô tìm cài đặt ở bên trái, nội dung một module ở bên phải. Ô tìm lọc trên mọi module, gõ không dấu vẫn khớp. Bảng tìm chức năng mở thẳng được từng module.
+- Nội dung giãn hết chiều ngang còn lại. Mỗi hàng có icon nói đúng việc, tên, mô tả và điều khiển sát mép phải. Ô icon phẳng vì không bấm được.
+- Lựa chọn trong cụm chuyển cũng có icon. Cài đặt dùng bánh răng.
+- Đổi là có hiệu lực ngay, không có nút lưu. Mục khác mặc định có nút đưa về mặc định; danh sách module ghi số mục đã đổi.
+- Chỉ lưu mục khác mặc định. Giá trị không dùng được thì lấy mặc định, vẫn giữ giá trị cũ và nêu tên ở Dữ liệu cài đặt.
+- Địa chỉ model ngoài máy bị từ chối ngay tại ô nhập, kèm lý do.
+- Nâng quyền chia sẻ của một repo phải xác nhận sau khi xem phần được chia sẻ và phần giữ lại. Hạ quyền thì có hiệu lực ngay.
+- Lớp bảo vệ không tắt được hiện là "Luôn bật", không hiện như một công tắc mờ.
+- Công tắc bật dùng màu nút chính, không dùng xanh minh chứng hay xanh đạt.
+- Bản phát hành chỉ hiện module đã có chức năng thật phía sau.
 
 ## Trang giới thiệu
 
@@ -77,6 +144,7 @@ Thứ tự: ba thanh dấu ấn xuất hiện một mình khoảng 1,5 giây, r�
 | Phần lõm | `#e6eaed` | `#101215` |
 | Chữ chính | `#0e1013` | `#f1f2f4` |
 | Chữ phụ | `#555c66` | `#a6abb5` |
+| Nút nguy hiểm | Chữ `#a3152a` trên nền hồng nhạt | Chữ `#ff9ba9` trên nền đỏ sẫm |
 | Nút chính | Chữ `#ffffff` trên `#3a3e45` xuống `#17191d` | Chữ `#0e1013` trên `#ffffff` xuống `#d3d7dc` |
 | Minh chứng | `#2f4bff` trên `#e2e8ff` | `#a9baff` trên `#232f63` |
 | Minh chứng đang chọn | `#ffffff` trên `#2f4bff` | `#0e1013` trên `#4c70ff` |
@@ -97,7 +165,26 @@ Trạng thái luôn có hình riêng, không chỉ dựa vào màu:
 | Đang chạy | Icon tròn lõm có vòng xoay màu chữ chính, kèm tên bước |
 | Đang chờ | Icon tròn lõm để trống, kèm tên bước |
 
-Nút có chữ luôn có icon nói đúng việc của nút. Trạng thái trống dùng dấu ba thanh, một câu nói phần này sẽ chứa gì và một câu chỉ cách làm nó hiện ra.
+Nút có chữ luôn có icon nói đúng việc của nút.
+
+| Kiểu nút | Dùng khi | Ví dụ |
+|---|---|---|
+| Chính | Việc người dùng tới đây để làm, mỗi vùng tối đa một nút | Hỏi, Cho phép |
+| Phụ | Việc đi kèm, làm nhầm không mất gì | Chép, Dừng, Xem thêm |
+| Nguy hiểm | Xoá hoặc ghi đè nhiều lựa chọn của người dùng | Đưa tất cả về mặc định |
+| Chỉ có icon | Việc nhỏ lặp lại ở nhiều hàng, có tên cho trình đọc màn hình | Về mặc định một mục |
+
+Thứ bấm được mà không có chữ, hoặc chữ chỉ là ký hiệu như `Aa`, luôn có tooltip ghi đúng tên, kèm phím tắt nếu có. Chữ bị cắt bằng dấu ba chấm thì tooltip ghi đủ. Tooltip hiện sau 300 mili giây; đang có một tooltip khác hoặc đi tới bằng `Tab` thì hiện ngay; bấm, cuộn, rời chuột hay `Esc` thì đóng. Tooltip là chip đặc ngược màu với nền, không dùng bong bóng mặc định của trình duyệt.
+
+Hai chức năng khác nhau không dùng chung một icon. Kính lúp dành cho ô tìm chức năng và ô lọc; Tìm mã dùng `</>`.
+
+Nút nguy hiểm đứng tách khỏi nút khác và phải có xác nhận trước hoặc hoàn tác ngay sau. Màu đỏ dùng chung với "Không đạt".
+
+Trong ô tăng giảm, số và đơn vị nằm chính giữa hai nút. Ô nhập ở mép phải của hàng thì căn chữ sang phải; khi hàng xếp dọc ở chỗ hẹp thì căn trái.
+
+Kết quả đang chọn trong danh sách chỉ nổi lên, chữ đậm hơn, thanh điểm đổi sang xanh minh chứng. Không thêm vạch hay nền màu.
+
+Nhãn và giá trị là hai loại chữ khác nhau, không nối trên một dòng bằng dấu `·`. Mỗi giá trị đứng cùng nhãn của nó, nhãn nhỏ và nhạt, giá trị đậm. Trạng thái trống dùng dấu ba thanh, một câu nói phần này sẽ chứa gì và một câu chỉ cách làm nó hiện ra.
 
 Các cặp chữ và nền đo ngày 2026-12-24 theo công thức WCAG đều từ 4,5:1 trở lên, thấp nhất là 4,6:1. Nền chuyển sắc được đo ở cả hai đầu. Chưa đo chữ nằm trên kính mờ.
 
@@ -107,19 +194,23 @@ Các cặp chữ và nền đo ngày 2026-12-24 theo công thức WCAG đều t�
 | Chữ mã, đường dẫn | JetBrains Mono |
 | Vùng bấm nhỏ nhất | 24 px |
 | Khe giữa các thẻ | 4 px |
+| Khe giữa thanh bên và workspace | 8 px |
 | Góc thẻ, góc khung ngoài | 16 px, 20 px |
 | Chuyển động đóng, mở, trượt | 150, 250, 350 mili giây |
 
 ## Chuyển động
 
 - Giao diện làm việc chỉ chuyển động khi người dùng thao tác hoặc khi một bước đổi trạng thái.
-- Ngoại lệ duy nhất là vòng xoay của bước đang chạy. Mỗi lúc chỉ có một vòng, quay 12 nấc mỗi giây thay vì quay mượt, vì giao diện và model dùng chung GPU. Không còn bước nào chạy thì không còn gì chuyển động.
-- Bước xong thì vòng xoay khép kín, đổi xanh lá rồi thành dấu tick, đường nối chạy xuống và bước kế bắt đầu xoay.
+- Bảng tìm chức năng giãn ra trong 250 mili giây, nhanh lúc đầu rồi chậm dần, và co về trong 150 mili giây. Đổi dòng đang chọn thì đổi ngay. Bấm mở lại khi bảng đang co thì bảng giãn ra từ chỗ đang dừng.
+- Ngoại lệ duy nhất là vòng xoay của bước đang chạy. Mỗi lúc chỉ có một vòng, quay mượt một vòng mỗi giây. Không còn bước nào chạy thì không còn gì chuyển động.
+- Vòng xoay chỉ xoay một lớp riêng nên trình duyệt không phải vẽ lại. Đo ngày 2026-12-24 trên Chrome không giao diện: lúc chỉ có vòng xoay, quay mượt không sắp chữ và không vẽ lại lần nào, còn 12 nấc vẫn cập nhật nhiều hơn. Phần GPU khi model đang chạy chưa đo.
+- Bước xong thì vòng xoay dừng ở góc đang quay rồi khép kín, đổi xanh lá thành dấu tick. Icon nổi lên: phồng nhẹ tới khoảng 1,14 lần rồi về cỡ cũ trong 350 mili giây, nền lõm mờ dần thành nền nổi. Đường nối chạy xuống, và vòng xoay của bước kế chỉ hiện khi icon trước đã nổi xong.
+- Lúc chuyển bước, chữ đổi độ đậm ngay một lần, không đổi dần, để chữ không phải sắp lại ở mỗi khung hình.
 - Trang giới thiệu dùng GSAP cho màn mở đầu và các đoạn theo tay cuộn.
 - Người dùng bật giảm chuyển động hoặc giảm trong suốt thì nhận trang tĩnh, nền đặc, đủ nội dung.
 
 ## Chưa có
 
-- Bản duyệt cho màn tìm mã, máy và model, đang tải và lỗi.
-- Số đo vòng xoay có làm model sinh chữ chậm đi không.
+- Bản duyệt cho màn máy và model, đang tải và lỗi.
+- Số đo vòng xoay mượt có làm model sinh chữ chậm đi không, đo khi model đang chạy trên máy thật.
 - Số đo thật về độ mượt và mức dùng GPU, kiểm trong ứng dụng Safari, bằng VoiceOver và trên màn hình cảm ứng thật.
