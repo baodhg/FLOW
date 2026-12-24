@@ -28,7 +28,7 @@ Dễ nhầm:
 
 - **FLOW** là dự án này. **FLOW Harness** là dự án riêng về quy trình, lệnh của nó là `flow` (ADR-0001).
 - **Bỏ qua** áp dụng cho tệp hoặc thư mục, **che** cho dòng, **bị loại** cho phần không vừa ngân sách.
-- **Mốc** (M0 đến M6) là giai đoạn trong lộ trình. **Cổng** là số đo phải đạt để sang mốc sau.
+- **Mốc** (M0 đến M5, gồm cả M2.5 giữa M2 và M3) là giai đoạn trong lộ trình. **Cổng** là số đo phải đạt để sang mốc sau.
 
 ## Trường dữ liệu
 
