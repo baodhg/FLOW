@@ -5,7 +5,8 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use flow_local::git::{diff, list_repositories};
+use flow_local::error::ErrorCode;
+use flow_local::git::{FileStatus, diff, diff_inside, list_repositories};
 use tempfile::TempDir;
 
 fn git(directory: &Path, args: &[&str]) {
@@ -282,4 +283,236 @@ fn diff_lớn_bị_cắt_và_được_báo_rõ() {
     fs::write(root.path().join("tracked.rs"), "x".repeat(1_100_000)).unwrap();
     let report = diff(root.path()).unwrap();
     assert!(report.truncated);
+}
+
+fn paths(files: &[flow_local::git::DiffFile]) -> Vec<&str> {
+    files.iter().map(|file| file.path.as_str()).collect()
+}
+
+#[test]
+fn tệp_văn_bản_chưa_theo_dõi_hiện_như_tệp_mới_và_che_bí_mật() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    git(root.path(), &["config", "status.showUntrackedFiles", "no"]);
+    fs::create_dir(root.path().join("mới")).unwrap();
+    fs::write(
+        root.path().join("mới/tệp mới.rs"),
+        "fn added() {}\napi_key = \"abcdefghijk\"\n",
+    )
+    .unwrap();
+    symlink("/etc/hosts", root.path().join("link")).unwrap();
+    let report = diff(root.path()).unwrap();
+    assert_eq!(paths(&report.files), ["mới/tệp mới.rs"]);
+    let hunk = &report.files[0].hunks[0];
+    assert_eq!(hunk.header, "@@ -0,0 +1,2 @@");
+    assert_eq!(hunk.lines[0].kind, "+");
+    assert_eq!(hunk.lines[0].old_line, None);
+    assert_eq!(hunk.lines[1].new_line, Some(2));
+    assert_eq!(hunk.lines[1].text, "[redacted]");
+    assert_eq!(report.redacted_lines, 1);
+    assert_eq!(report.omitted[0].path, "link");
+    assert_eq!(report.omitted[0].reason, "not_a_file");
+}
+
+#[test]
+fn tên_tệp_có_dấu_hoặc_ngoặc_kép_không_lẫn_vào_tệp_khác() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    let names = ["tiếng việt.rs", "a b/c.rs", "ngoặc\"kép.rs", "bí mật/.env"];
+    for name in names {
+        let file = root.path().join(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "old_value\n").unwrap();
+    }
+    git(root.path(), &["add", "."]);
+    git(root.path(), &["commit", "-m", "names"]);
+    for name in names {
+        fs::write(root.path().join(name), "new_value\n").unwrap();
+    }
+    let report = diff(root.path()).unwrap();
+    let mut found = paths(&report.files);
+    found.sort_unstable();
+    assert_eq!(found, ["a b/c.rs", "ngoặc\"kép.rs", "tiếng việt.rs"]);
+    assert!(report.files.iter().all(|file| file.hunks.len() == 1));
+    assert_eq!(report.omitted[0].path, "bí mật/.env");
+}
+
+#[test]
+fn cấu_hình_hiển_thị_diff_của_repo_không_làm_mất_tệp_hay_lệch_số_dòng() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    fs::write(root.path().join("tracked.rs"), "one\n\nthree\n").unwrap();
+    git(root.path(), &["commit", "-am", "blank"]);
+    for (key, value) in [
+        ("diff.noprefix", "true"),
+        ("diff.mnemonicPrefix", "true"),
+        ("diff.suppressBlankEmpty", "true"),
+    ] {
+        git(root.path(), &["config", key, value]);
+    }
+    fs::write(root.path().join("tracked.rs"), "one\n\nTHREE\n").unwrap();
+    let report = diff(root.path()).unwrap();
+    assert_eq!(paths(&report.files), ["tracked.rs"]);
+    let lines = &report.files[0].hunks[0].lines;
+    assert_eq!(lines.last().unwrap().new_line, Some(3));
+}
+
+#[test]
+fn khoá_riêng_nhiều_dòng_được_che_trọn_kể_cả_khi_hunk_nằm_giữa_khoá() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    let body = |fill: &str| -> Vec<String> { (0..12).map(|_| fill.repeat(64)).collect() };
+    let key = |lines: &[String]| {
+        format!(
+            "before\n-----BEGIN RSA PRIVATE KEY-----\n{}\nQ0Q0\n-----END RSA PRIVATE KEY-----\nafter\n",
+            lines.join("\n")
+        )
+    };
+    fs::write(root.path().join("notes.md"), key(&body("a"))).unwrap();
+    git(root.path(), &["add", "."]);
+    git(root.path(), &["commit", "-m", "key"]);
+    let mut middle = body("a");
+    middle[6] = "b".repeat(64);
+    fs::write(root.path().join("notes.md"), key(&middle)).unwrap();
+    let report = diff(root.path()).unwrap();
+    let serialized = serde_json::to_string(&report).unwrap();
+    assert!(!serialized.contains("aaaaaaaa") && !serialized.contains("bbbbbbbb"));
+
+    let mut end = body("a");
+    end[11] = "c".repeat(64);
+    fs::write(root.path().join("notes.md"), key(&end)).unwrap();
+    let report = diff(root.path()).unwrap();
+    let serialized = serde_json::to_string(&report).unwrap();
+    assert!(!serialized.contains("Q0Q0") && !serialized.contains("cccccccc"));
+    assert!(serialized.contains("after"));
+
+    fs::write(root.path().join("fresh.md"), key(&body("d"))).unwrap();
+    git(root.path(), &["add", "fresh.md"]);
+    let report = diff(root.path()).unwrap();
+    let serialized = serde_json::to_string(&report).unwrap();
+    assert!(!serialized.contains("dddddddd"));
+}
+
+#[test]
+fn đổi_tên_tệp_bí_mật_không_làm_lộ_nội_dung_cũ() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    fs::write(root.path().join(".env"), "FIRST=1\nSECOND=2\nTHIRD=3\n").unwrap();
+    git(root.path(), &["add", "-f", "."]);
+    git(root.path(), &["commit", "-m", "env"]);
+    git(root.path(), &["mv", ".env", "plain.md"]);
+    fs::write(root.path().join("plain.md"), "FIRST=1\nSECOND=2\n").unwrap();
+    let report = diff(root.path()).unwrap();
+    assert!(!serde_json::to_string(&report).unwrap().contains("THIRD"));
+    assert!(report.omitted.iter().any(|item| item.path == ".env"));
+}
+
+#[test]
+fn tệp_nằm_sau_giới_hạn_kích_thước_vẫn_được_nêu_tên() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    fs::write(root.path().join("zz.rs"), "last\n").unwrap();
+    git(root.path(), &["add", "."]);
+    git(root.path(), &["commit", "-m", "last"]);
+    fs::write(root.path().join("tracked.rs"), "line\n".repeat(300_000)).unwrap();
+    fs::write(root.path().join("zz.rs"), "changed\n").unwrap();
+    let report = diff(root.path()).unwrap();
+    assert!(report.truncated);
+    let cut = report.omitted.iter().find(|item| item.path == "zz.rs");
+    assert_eq!(cut.unwrap().reason, "size_limit");
+}
+
+#[test]
+fn diff_theo_đường_dẫn_tương_đối_không_ra_ngoài_thư_mục() {
+    let root = TempDir::new().unwrap();
+    let folder = root.path().join("folder");
+    repository(&folder.join("repo"));
+    repository(&root.path().join("outside"));
+    symlink(root.path().join("outside"), folder.join("link")).unwrap();
+    let report = diff_inside(&folder, "repo").unwrap();
+    assert_eq!(report.base_branch.as_deref(), Some("main"));
+    assert!(diff_inside(&folder.join("repo"), ".").is_ok());
+    let absolute = root.path().join("outside");
+    for path in ["../outside", "link", "", absolute.to_str().unwrap()] {
+        let error = diff_inside(&folder, path).unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidArgument, "{path}");
+    }
+    git(
+        &folder.join("repo"),
+        &["config", "core.worktree", absolute.to_str().unwrap()],
+    );
+    let error = diff_inside(&folder, "repo").unwrap_err();
+    assert!(error.to_string().contains("different directory"), "{error}");
+}
+
+#[test]
+fn thư_mục_có_tệp_git_trỏ_tới_repo_ngoài_bị_từ_chối() {
+    let root = TempDir::new().unwrap();
+    let outside = root.path().join("outside");
+    repository(&outside);
+    let folder = root.path().join("folder");
+    fs::create_dir_all(folder.join("fake")).unwrap();
+    fs::write(
+        folder.join("fake/.git"),
+        format!("gitdir: {}\n", outside.join(".git").display()),
+    )
+    .unwrap();
+    let error = diff_inside(&folder, "fake").unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidArgument);
+}
+
+#[test]
+fn mỗi_tệp_có_trạng_thái_như_git_và_đổi_tên_giữ_tên_cũ() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    let body = "line one\nline two\nline three\nline four\nline five\n";
+    for name in ["cũ.rs", "gone.rs", "kind.rs", "pure b/x.rs"] {
+        let file = root.path().join(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, format!("{name}\n{body}")).unwrap();
+    }
+    git(root.path(), &["add", "."]);
+    git(root.path(), &["commit", "-m", "files"]);
+    git(root.path(), &["config", "diff.renames", "false"]);
+    git(root.path(), &["mv", "cũ.rs", "mới\"tên.rs"]);
+    git(root.path(), &["mv", "pure b", "same b"]);
+    fs::write(root.path().join("mới\"tên.rs"), format!("changed\n{body}")).unwrap();
+    git(root.path(), &["rm", "gone.rs"]);
+    fs::write(root.path().join("tracked.rs"), "fn changed() {}\n").unwrap();
+    fs::write(root.path().join("added.rs"), "fn added() {}\n").unwrap();
+    git(root.path(), &["add", "added.rs"]);
+    fs::write(root.path().join("fresh.rs"), "fn fresh() {}\n").unwrap();
+    fs::remove_file(root.path().join("kind.rs")).unwrap();
+    symlink("tracked.rs", root.path().join("kind.rs")).unwrap();
+    let report = diff(root.path()).unwrap();
+    let found: Vec<_> = report
+        .files
+        .iter()
+        .map(|file| (file.path.as_str(), file.status, file.old_path.as_deref()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("added.rs", FileStatus::Added, None),
+            ("fresh.rs", FileStatus::Untracked, None),
+            ("gone.rs", FileStatus::Deleted, None),
+            ("kind.rs", FileStatus::Modified, None),
+            ("mới\"tên.rs", FileStatus::Renamed, Some("cũ.rs")),
+            ("same b/x.rs", FileStatus::Renamed, Some("pure b/x.rs")),
+            ("tracked.rs", FileStatus::Modified, None),
+        ]
+    );
+    assert!(report.files[5].hunks.is_empty());
+    assert_eq!(report.files[3].hunks.len(), 2);
+}
+
+#[test]
+fn đổi_tên_từ_tên_an_toàn_sang_tên_bí_mật_vẫn_nêu_tệp_cũ() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    git(root.path(), &["mv", "tracked.rs", ".env"]);
+    let report = diff(root.path()).unwrap();
+    assert_eq!(paths(&report.files), ["tracked.rs"]);
+    assert_eq!(report.files[0].status, FileStatus::Deleted);
+    assert_eq!(report.omitted[0].path, ".env");
 }
