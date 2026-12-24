@@ -39,7 +39,7 @@ Một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại 
 
 Trong tệp TypeScript, JavaScript và Rust, FLOW tìm khai báo hàm trên một dòng và dấu đóng cùng mức thụt lề trong tối đa 96 dòng, kèm tên lớp, mô-đun hoặc khối impl nếu nhận ra. Đây là phép ước lượng, có thể bỏ sót khai báo nhiều dòng, hàm lồng nhau hoặc tên trùng. Nếu tên có dấu gạch dưới hoặc chữ hoa sau ký tự đầu khớp duy nhất một hàm, FLOW bỏ lượt mở rộng và ưu tiên toàn hàm nếu chiếm dưới nửa ngân sách. Các trường hợp khác vẫn dùng đoạn theo dòng.
 
-Khi đối chiếu, FLOW gửi kèm phạm vi nhận ra ở mỗi trích dẫn. Với một hàm đích duy nhất, nếu mọi trích dẫn đều thuộc hàm khác và không nhắc trực tiếp tên đích, FLOW đưa ý vào nhóm chưa xác minh. Lời gọi trực tiếp vẫn cần model đối chiếu với câu hỏi.
+Khi đối chiếu, FLOW gửi kèm phạm vi nhận ra ở mỗi trích dẫn. Model đối chiếu tên hàm và nội dung trích dẫn với câu hỏi. Phạm vi ước lượng không tự loại ý.
 
 1. Nếu chưa xác định được hàm đích và câu hỏi chứa chữ cái ngoài ASCII hoặc kho có hơn 12 tệp đọc được với câu hỏi dưới bốn từ khoá, model tại máy đề nghị tối đa sáu cụm từ tiếng Anh, mỗi cụm tối đa 40 ký tự. `ask` giữ câu hỏi gốc và tìm BM25 riêng cho từng truy vấn (gốc và mở rộng). Hai danh sách được hợp nhất theo tổng điểm `1 / (10 + thứ hạng)`, tính từ hạng 1. Đoạn xuất hiện trong cả hai nhận điểm từ cả hai.
 2. Khi số ứng viên vượt giới hạn và còn đủ ngân sách, model xếp hạng theo nghĩa dựa trên câu hỏi, đường dẫn và một dòng đại diện cho mỗi đoạn. Dòng có nhiều từ truy vấn khác nhau nhất được lấy tối đa 120 ký tự. Model có thể ưu tiên tối đa năm trong 24 đoạn, các đoạn khác giữ thứ tự hợp nhất. Khi giới hạn từ 24 trở lên hoặc không đủ chỗ cho nhiều ứng viên hơn giới hạn, dùng thứ tự hợp nhất. Không có chỉ mục vector trên đĩa.

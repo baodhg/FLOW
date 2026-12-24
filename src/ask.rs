@@ -435,24 +435,6 @@ fn check_support(
             .filter(|r| r.contains(&c.path, c.start_line, c.end_line))
             .min_by_key(|r| r.end - r.start)
     };
-    if let Some(target) = named(scopes, question.text) {
-        report.statements.retain(|statement| {
-            let unrelated = statement.citations.iter().all(|c| {
-                enclosing(c)
-                    .is_some_and(|item| item.path != target.path || item.start != target.start)
-                    && !c
-                        .quote
-                        .split(|ch: char| !ch.is_alphanumeric() && ch != '_' && ch != '$')
-                        .any(|word| word == target.name)
-            });
-            if unrelated {
-                tracing::debug!(reason = "different_routine", "statement rejected");
-                report.unverified_reasons.push(vec!["different_routine"]);
-                report.unverified.push(statement.text.clone());
-            }
-            !unrelated
-        });
-    }
     let count = report.statements.len();
     if count == 0 {
         report.status = Status::Insufficient;

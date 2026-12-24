@@ -897,7 +897,7 @@ fn từ_chối_bằng_chứng_của_hàm_khác_khi_hỏi_đích_danh() {
     let repo = tempfile::tempdir().unwrap();
     fs::write(repo.path().join("catalog.ts"),"class Catalog {\n  listBooks() {\n    return 42;\n  }\n  findBook() {\n    return 0;\n  }\n}").unwrap();
     let server = chat(
-        &serde_json::json!({"answered":true,"reasons":["supported"],"supported":[true],"statements":[
+        &serde_json::json!({"answered":true,"reasons":["different routine"],"supported":[false],"statements":[
             {"text":"Zero","evidence":[{"source":"catalog.ts:1-8","start_line":6,"end_line":6}]}
         ]}),
     );
@@ -913,6 +913,10 @@ fn từ_chối_bằng_chứng_của_hàm_khác_khi_hỏi_đích_danh() {
     ));
     assert_eq!(reply["data"]["status"], "insufficient");
     assert_eq!(reply["data"]["unverified"][0], "Zero");
+    assert_eq!(
+        reply["data"]["unverified_reasons"][0][0],
+        "unsupported_claim"
+    );
 }
 
 #[test]
@@ -946,7 +950,7 @@ fn giá_trị_trả_về_của_hàm_con_không_chứng_minh_kết_quả_hàm_ngo
     )
     .unwrap();
     let server = chat(
-        &serde_json::json!({"answered":true,"reasons":["supported"],"supported":[true],"statements":[
+        &serde_json::json!({"answered":true,"reasons":["different routine"],"supported":[false],"statements":[
             {"text":"Zero","evidence":[{"source":"catalog.js:1-6","start_line":3,"end_line":3}]}
         ]}),
     );
@@ -961,6 +965,10 @@ fn giá_trị_trả_về_của_hàm_con_không_chứng_minh_kết_quả_hàm_ngo
         ],
     ));
     assert_eq!(reply["data"]["status"], "insufficient");
+    assert_eq!(
+        reply["data"]["unverified_reasons"][0][0],
+        "unsupported_claim"
+    );
 }
 
 #[test]
