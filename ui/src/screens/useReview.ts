@@ -1,0 +1,44 @@
+import { useCallback, useEffect, useState } from "react";
+import { listWorktrees, readDiff, toFailure } from "../core";
+import type { DiffReport, Failure, Success, WorktreeList } from "../core";
+
+interface Answer<T> {
+  data?: T;
+  failure?: Failure;
+  isBusy: boolean;
+  reload: () => void;
+}
+
+function useAnswer<T>(ask: (() => Promise<Success<T>>) | undefined): Answer<T> {
+  const [state, setState] = useState<{ ask?: unknown; data?: T; failure?: Failure }>({});
+  const [turn, setTurn] = useState(0);
+  const [isBusy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!ask) return;
+    let isCurrent = true;
+    setBusy(true);
+    ask()
+      .then(
+        (answer) => ({ ask, data: answer.data }),
+        (reason: unknown) => ({ ask, failure: toFailure(reason) }),
+      )
+      .then((next) => {
+        if (!isCurrent) return;
+        setState(next);
+        setBusy(false);
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [ask, turn]);
+  const reload = useCallback(() => setTurn((value) => value + 1), []);
+  const known = state.ask === ask ? state : {};
+  return { data: known.data, failure: known.failure, isBusy, reload };
+}
+
+export const useWorktrees = (): Answer<WorktreeList> => useAnswer(listWorktrees);
+
+export function useDiff(worktree: string | undefined): Answer<DiffReport> {
+  const ask = useCallback(() => readDiff(worktree!), [worktree]);
+  return useAnswer(worktree === undefined ? undefined : ask);
+}

@@ -1,6 +1,7 @@
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::Path;
+use std::process::Command;
 
 use flow_desk::folder::Selection;
 use flow_desk::terminals::Terminals;
@@ -216,4 +217,104 @@ fn lệnh_ngoài_capability_cửa_sổ_khác_và_trang_lạ_bị_từ_chối() {
         .build()
         .unwrap();
     assert!(invoke(&other, "tauri://localhost", "search", find("inside")).is_err());
+}
+
+#[cfg(test)]
+fn git(directory: &Path, args: &[&str]) {
+    let output = Command::new("git")
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+        ])
+        .args(args)
+        .current_dir(directory)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    let reason = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{reason}");
+}
+
+#[cfg(test)]
+fn repository(root: &Path) {
+    write(root, "src/a.ts", "const a = 1\n");
+    git(root, &["init", "-b", "main"]);
+    git(root, &["add", "."]);
+    git(root, &["commit", "-m", "initial"]);
+}
+
+#[test]
+fn soát_diff_của_worktree_che_tệp_và_dòng_bí_mật() {
+    let root = TempDir::new().unwrap();
+    let repo = root.path().join("repo");
+    repository(&repo);
+    git(&repo, &["worktree", "add", "-b", "feat/x", "../feature"]);
+    let value = "z".repeat(20);
+    let feature = root.path().join("feature");
+    write(
+        &feature,
+        "src/a.ts",
+        &format!("const a = 2\nconst apiKey = \"{value}\"\n"),
+    );
+    write(&feature, "src/new.ts", "const added = true\n");
+    write(&feature, ".env", &format!("KEY={value}"));
+    let desk = Desk::open(Some(root.path()));
+    let list = desk.call("list_worktrees", json!({})).unwrap();
+    let choice = &list["data"]["worktrees"][1];
+    assert_eq!(choice["id"], "feature");
+    assert_eq!(choice["repository"], "repo");
+    assert_eq!(choice["branch"], "feat/x");
+    assert_eq!(choice["base_branch"], "main");
+    let answer = desk
+        .call("read_diff", json!({ "worktree": "feature" }))
+        .unwrap();
+    let report = &answer["data"];
+    assert!(!answer.to_string().contains(&value));
+    assert_eq!(
+        report["omitted"],
+        json!([{ "path": ".env", "reason": "sensitive_path" }])
+    );
+    assert_eq!(report["redacted_lines"], 1);
+    assert_eq!(
+        report["files"][0]["hunks"][0]["lines"][2]["text"],
+        "[redacted]"
+    );
+    assert_eq!(report["files"][1]["path"], "src/new.ts");
+}
+
+#[test]
+fn không_soát_được_worktree_ngoài_thư_mục_đã_chọn() {
+    let root = TempDir::new().unwrap();
+    let folder = root.path().join("folder");
+    repository(&folder.join("repo"));
+    git(
+        &folder.join("repo"),
+        &["worktree", "add", "-b", "far", "../../far"],
+    );
+    write(&root.path().join("far"), "src/a.ts", "outsideSymbol\n");
+    symlink(root.path().join("far"), folder.join("link")).unwrap();
+    let desk = Desk::open(Some(&folder));
+    let list = desk.call("list_worktrees", json!({})).unwrap();
+    assert_eq!(list["data"]["worktrees"][0]["id"], "repo");
+    assert_eq!(list["data"]["worktrees"][1]["id"], Value::Null);
+    assert_eq!(list["data"]["worktrees"][1]["branch"], "far");
+    let far = root.path().join("far");
+    for worktree in [
+        "../far",
+        "repo/../../far",
+        "link",
+        "",
+        "repo/src",
+        far.to_str().unwrap(),
+    ] {
+        let failure = desk
+            .call("read_diff", json!({ "worktree": worktree }))
+            .unwrap_err();
+        assert_eq!(failure["error"]["code"], "invalid_argument", "{worktree}");
+        assert!(!failure.to_string().contains("outsideSymbol"));
+    }
+    assert!(desk.call("read_diff", json!({ "worktree": 1 })).is_err());
 }

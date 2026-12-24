@@ -7,6 +7,7 @@ import { bestLine, markedRanges, queryTerms } from "../terms";
 import { FailureNotice } from "./FailureNotice";
 import { useFile } from "./useFile";
 import { useSearch } from "./useSearch";
+import { useStepKeys } from "./useStepKeys";
 
 const SNIPPET_LEAD = 20;
 const UNAVAILABLE = [
@@ -102,16 +103,7 @@ export function CodeSearch({ folder, query, onQuery, split, onSplit, onRead }: C
       return next;
     });
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const isStep = (event.key.toLowerCase() === "g" && (event.metaKey || event.ctrlKey)) || event.key === "F4";
-      if (!isStep) return;
-      event.preventDefault();
-      step(event.shiftKey ? -1 : 1);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
+  useStepKeys(step);
 
   useLayoutEffect(() => {
     if (viewer.current) viewer.current.scrollTop = kept.current.view;
