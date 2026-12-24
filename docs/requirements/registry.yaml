@@ -268,3 +268,67 @@ requirements:
       - Đọc được trọn vẹn khi tắt chuyển động
       - Không gọi vào máy của người xem
     evidence: []
+
+  - id: REQ-025
+    title: Tìm chính xác từng chỗ khớp, có phân biệt hoa thường, nguyên từ và biểu thức chính quy
+    decision: agreed
+    source: "Người dùng ngày 2026-12-24: màn Tìm mã phải như tìm kiếm của VS Code để lần theo một từ khi gỡ lỗi; chọn thêm chế độ tìm chính xác bằng thư viện grep của Rust, giữ BM25 cho hỏi đáp"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Trả mọi chỗ khớp kèm tệp, dòng và vị trí trong dòng, có phân trang theo REQ-020
+      - Bật tắt được phân biệt hoa thường, khớp nguyên từ và biểu thức chính quy; biểu thức sai thì báo rõ lỗi ở đâu
+      - Vẫn bỏ tệp nhạy cảm, che dòng giống bí mật và đếm phần bị bỏ
+      - Đo trên máy thật một thư mục khoảng 77 nghìn tệp, kèm số đo của BM25 cùng thư mục để so
+    evidence: []
+
+  - id: REQ-026
+    title: Tìm trong một repo, một nhóm repo hoặc cả thư mục do người dùng chỉ định khi mở
+    decision: agreed
+    source: "Người dùng ngày 2026-12-24: VS Code chỉ tìm trong workspace đang mở; FLOW phải tìm được cả thư mục chứa nhiều repo. Chọn cách chỉ định thư mục khi chạy lệnh và đổi phạm vi trong giao diện. Cùng ngày người dùng bác công tắc hai lựa chọn và duyệt bảng chọn repo"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Người dùng chỉ định thư mục khi chạy lệnh; giao diện chọn được một repo, một nhóm hoặc bất kỳ tập repo nào trong thư mục đó, không đọc ngoài thư mục đó
+      - Repo không đọc được vẫn được liệt kê kèm lý do và được đếm vào phần bỏ qua
+      - Mỗi repo trong thư mục giữ luật bỏ qua của chính nó
+      - Kết quả ghi rõ repo của từng tệp
+    evidence: []
+
+  - id: REQ-027
+    title: Mở cả tệp tại đúng chỗ khớp và đi qua từng chỗ khớp
+    decision: agreed
+    source: "Người dùng ngày 2026-12-24: tìm một từ để gỡ lỗi thì phải mở cả tệp, có nút đi từ chỗ khớp đầu tới cuối; chọn ghi yêu cầu trước, viết mã Rust sau khi M2 qua cổng"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Đọc cả tệp trong phạm vi đã chỉ định, vẫn che dòng giống bí mật và từ chối tệp nhạy cảm kèm lý do
+      - Chỗ khớp đang đứng khác hẳn các chỗ khớp còn lại ở cả nền sáng và nền tối
+      - Đi tới chỗ khớp trước, sau bằng nút và phím, đi hết tệp thì sang tệp kế
+    evidence: []
+
+  - id: REQ-028
+    title: Cài đặt theo cá nhân, chia theo từng module
+    decision: agreed
+    source: "Người dùng ngày 2026-12-24: bỏ các nút thử ở đầu trang, thiết kế trang cài đặt theo từng module, lấy Orca (MIT) làm nguồn tham chiếu. Điều kiện nhận do agent đề xuất"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Tìm được mọi mục trong cài đặt, gõ không dấu vẫn khớp
+      - Đưa được từng mục hoặc tất cả về mặc định
+      - Giá trị không dùng được không làm hỏng giao diện, được nêu tên và không bị xoá
+      - Không cài đặt nào tắt được lớp bảo vệ ở tài liệu an toàn
+      - Chỉ hiện module đã có chức năng thật phía sau
+    evidence: []
+
+  - id: REQ-029
+    title: Lưu cài đặt vào một tệp cá nhân, CLI và giao diện dùng chung
+    decision: agreed
+    source: "Người dùng ngày 2026-12-24: phải có tệp cài đặt cá nhân. Trình duyệt lưu riêng theo từng cổng và CLI không đọc được phần đó"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Tệp nằm ngoài repo và chỉ chứa mục khác mặc định
+      - Tham số gõ trên dòng lệnh thắng giá trị trong tệp
+      - Chỉ ghi khi người dùng đổi cài đặt; tệp hỏng thì báo lỗi, không ghi đè
+    evidence: []

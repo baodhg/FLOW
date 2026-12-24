@@ -15,5 +15,6 @@
 | [ADR-0009](ADR-0009-output-contract.md) | Một chuẩn đầu ra cho mọi lệnh | Đã chốt |
 | [ADR-0010](ADR-0010-browser-ui-before-desktop.md) | Giao diện trên localhost trước, Desk bọc lại sau | Đã chốt |
 | [ADR-0012](ADR-0012-mcp-stdio.md) | Công cụ chỉ đọc qua MCP stdio | Đã chốt |
+| [ADR-0013](ADR-0013-personal-settings-file.md) | Cài đặt cá nhân nằm trong một tệp ngoài repo | Đã chốt |
 
 Thêm ADR: lấy số kế tiếp, giữ các mục Bối cảnh, Quyết định, Hệ quả, thêm một dòng vào bảng này. Thay một quyết định thì viết ADR mới và đổi trạng thái bản cũ thành `Đã thay thế`.

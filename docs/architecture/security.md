@@ -30,7 +30,7 @@ Chỉ dẫn nằm trong mã, README hoặc chú thích của một repo không c
 - Từ chối yêu cầu có `Host` khác đúng địa chỉ và cổng đang nghe, để chặn DNS rebinding.
 - Từ chối yêu cầu có `Origin` của trang khác. Không gửi header CORS.
 - Mỗi lần chạy có một mã phiên ngẫu nhiên, mọi API đều đòi. Mã truyền qua phần sau dấu `#` của địa chỉ rồi gửi bằng header. Không dùng cookie, vì cookie dùng chung cho mọi cổng của cùng máy.
-- API chỉ đọc và chỉ đọc các repo người dùng chỉ định khi chạy lệnh.
+- API chỉ đọc các repo người dùng chỉ định khi chạy lệnh. Đường ghi duy nhất là tệp cài đặt cá nhân theo [ADR-0013](../decisions/ADR-0013-personal-settings-file.md), không nhận đường dẫn tệp từ yêu cầu.
 - Nội dung repo và đầu ra của model hiện như văn bản, không bao giờ như HTML.
 - Chính sách nội dung của trang chặn mọi nguồn ngoài binary, và trang không cho nhúng vào khung của trang khác.
 - Có test cho từng điều kiện, gồm yêu cầu giả làm trang lạ.
