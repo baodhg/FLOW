@@ -118,6 +118,7 @@ pub struct Question<'a> {
 }
 
 struct Round {
+    reselected: bool,
     report: AskReport,
     search: Vec<String>,
     omitted: Vec<String>,
@@ -211,14 +212,15 @@ pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<
         }
     }
     let model = server.model()?;
-    let first = read(server, question, hits, &scopes, component.as_ref())?;
+    let first = read(server, question, hits, &scopes, component.as_ref(), true)?;
     let mut report = first.report;
     let mut omitted = first.omitted;
     let more = if report.status == Status::Insufficient
-        && (!first.search.is_empty() || component.is_some())
+        && !first.reselected
+        && (!first.search.is_empty() || component.is_some() || !report.unverified.is_empty())
     {
         report.searched = first.search;
-        let retry = if component.is_some() {
+        let retry = if component.is_some() || report.searched.is_empty() {
             format!("{} {}", query, report.searched.join(" "))
         } else {
             report.searched.join(" ")
@@ -238,7 +240,7 @@ pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<
     };
     if !more.is_empty() {
         tracing::info!(words = report.searched.len(), "searching once more");
-        let second = read(server, question, more, &scopes, component.as_ref())?;
+        let second = read(server, question, more, &scopes, component.as_ref(), false)?;
         report = AskReport {
             sources: [report.sources, second.report.sources].concat(),
             timings: [report.timings, second.report.timings].concat(),
@@ -339,6 +341,7 @@ fn read(
     hits: Vec<Hit>,
     scopes: &[Routine],
     component: Option<&Component>,
+    allow_reselection: bool,
 ) -> Result<Round> {
     let mut hits = with_definitions(question.files, hits);
     let context = assemble(
@@ -376,21 +379,46 @@ fn read(
         "no code excerpt fits in the budget".to_owned()
     })?;
     let sources: Vec<String> = shown.iter().map(Hit::location).collect();
-    let reply = server.chat(
-        INSTRUCTIONS,
-        &context.text,
-        &answer_schema(&sources),
-        MAX_ANSWER_TOKENS,
-    )?;
-    let draft = Draft::parse(&reply.content)?;
-    let search = search_words(&draft.search)?;
-    let mut report = AskReport {
-        sources,
-        timings: vec![reply.timings],
-        ..verify(draft, &shown)
+    let schema = answer_schema(&sources);
+    let select = |instructions: &str| -> Result<_> {
+        let reply = server.chat(instructions, &context.text, &schema, MAX_ANSWER_TOKENS)?;
+        let draft = Draft::parse(&reply.content)?;
+        let search = search_words(&draft.search)?;
+        Ok((verify(draft, &shown), search, reply.timings))
     };
+    let (mut report, mut search, first_timing) = select(INSTRUCTIONS)?;
+    report.timings.push(first_timing);
+    let reselected = allow_reselection
+        && report.statements.is_empty()
+        && !report.unverified_reasons.is_empty()
+        && report.unverified_reasons.iter().flatten().all(|code| {
+            matches!(
+                *code,
+                "line_out_of_range"
+                    | "range_too_long"
+                    | "reversed_range"
+                    | "unknown_source"
+                    | "empty_evidence"
+                    | "missing_evidence"
+            )
+        });
+    if reselected {
+        let codes = report.unverified_reasons.concat().join(", ");
+        let instructions = format!(
+            "{INSTRUCTIONS}\nPrevious evidence rejected: {codes}. Select valid line ranges from these same excerpts. Check source boundaries and the displayed line numbers carefully."
+        );
+        let (retry, words, timing) = select(&instructions)?;
+        report.timings.push(timing);
+        report.status = retry.status;
+        report.statements = retry.statements;
+        report.unverified.extend(retry.unverified);
+        report.unverified_reasons.extend(retry.unverified_reasons);
+        search = words;
+    }
+    report.sources = sources;
     check_support(server, question, &mut report, scopes, component)?;
     Ok(Round {
+        reselected,
         report,
         shown,
         search,

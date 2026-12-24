@@ -16,7 +16,7 @@ Thử nghiệm kết hợp số dòng và câu chép đạt 22/30 trên bộ đ�
 - Loại nguồn lạ, khoảng đảo ngược, vượt đoạn, dài hơn 24 dòng hoặc không có chữ hay số. Không tự kẹp khoảng hay đoán dòng. Nhật ký ghi mã lý do và số dòng khi quá giới hạn. Người dùng duyệt mức 24 dòng ngày 24/12/2026 sau khi 10 lượt trích dẫn vượt mức năm dòng trong 60 câu đã đo.
 - Với tuyến HTTP có tiền tố controller duy nhất trong cùng đoạn, FLOW có thể bổ sung dòng khai báo tiền tố làm căn cứ riêng. Định nghĩa hằng số vẫn được tìm trước khi ghép ngữ cảnh.
 - Kiểm tra từng ý với bằng chứng thật. Ý không có căn cứ được đưa vào danh sách chưa xác minh và tính trong cảnh báo. Hết ý thì báo thiếu bằng chứng.
-- Khi cần, tìm thêm tối đa một lượt trên phần chưa xem. Từ model sinh chỉ dùng để tìm trong repo. Giữ nhiệt độ 0 và tắt chế độ suy nghĩ.
+- Dùng tối đa một lượt bổ sung. Nếu mọi ý thiếu vị trí hợp lệ, cho model chọn lại dòng trong cùng đoạn kèm mã lỗi. Nếu hết ý vì lý do khác, tìm trên phần chưa xem. Từ model sinh chỉ dùng để tìm trong repo. Giữ nhiệt độ 0 và tắt chế độ suy nghĩ.
 
 ## Hệ quả
 

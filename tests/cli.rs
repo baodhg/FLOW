@@ -1165,11 +1165,11 @@ fn hiện_ý_chưa_kiểm_kèm_lý_do_kể_cả_khi_model_từ_chối() {
         ));
         assert_eq!(
             reply["data"]["unverified"],
-            serde_json::json!(["Draft answer."])
+            serde_json::json!(vec!["Draft answer."; if answered { 2 } else { 1 }])
         );
         assert_eq!(
             reply["data"]["unverified_reasons"],
-            serde_json::json!([[code]])
+            serde_json::json!(vec![[code]; if answered { 2 } else { 1 }])
         );
         assert!(
             reply["warnings"]
@@ -1177,4 +1177,76 @@ fn hiện_ý_chưa_kiểm_kèm_lý_do_kể_cả_khi_model_từ_chối() {
                 .contains("statements_unverified")
         );
     }
+}
+
+#[test]
+fn chọn_lại_dòng_cùng_ngữ_cảnh_một_lần_và_giữ_lý_do_cũ() {
+    let repo = repository();
+    let (send, recv) = std::sync::mpsc::channel();
+    let mut reads = 0;
+    let server = respond_with("200 OK", move |body| {
+        if body.is_empty() {
+            return chat_body(&Value::Null);
+        }
+        let request = serde_json::from_slice::<Value>(body).unwrap();
+        if request["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .starts_with("Audit each")
+        {
+            return chat_body(&serde_json::json!({"reasons":["valid"],"supported":[true]}));
+        }
+        reads += 1;
+        send.send(request).unwrap();
+        let line = if reads == 1 { 2 } else { 1 };
+        chat_body(
+            &serde_json::json!({"answered":true,"statements":[{"text":"Renew","evidence":[{"source":"loan3.rs:1-1","start_line":line,"end_line":line}]}]}),
+        )
+    });
+    let result = json(&run(
+        repo.path(),
+        &["ask", "renew loan", "--json", "--server", &server],
+    ));
+    assert_eq!(result["data"]["status"], "answered");
+    assert_eq!(result["data"]["timings"].as_array().unwrap().len(), 3);
+    let requests: Vec<_> = recv.try_iter().collect();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0]["messages"][1], requests[1]["messages"][1]);
+    assert!(
+        requests[1]["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("line_out_of_range")
+    );
+    assert_eq!(
+        result["data"]["unverified_reasons"][0][0],
+        "line_out_of_range"
+    );
+}
+
+#[test]
+fn hết_ý_sau_đối_chiếu_vẫn_tìm_đoạn_mới_một_lần_khi_thiếu_từ_gợi_ý() {
+    let repo = repository();
+    let server = chat(
+        &serde_json::json!({"answered":true,"order":[],"statements":[{"text":"Renew","evidence":[{"source":"loan0.rs:1-1","start_line":1,"end_line":1}]}],"reasons":["no"],"supported":[false]}),
+    );
+    let result = json(&run(
+        repo.path(),
+        &[
+            "ask",
+            "renew loan",
+            "--limit",
+            "1",
+            "--json",
+            "--server",
+            &server,
+        ],
+    ));
+    let sources = result["data"]["sources"].as_array().unwrap();
+    assert_eq!(sources.len(), 2);
+    assert_ne!(sources[0], sources[1]);
+    assert_eq!(
+        result["data"]["unverified_reasons"][0][0],
+        "unsupported_claim"
+    );
 }
