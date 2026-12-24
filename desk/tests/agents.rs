@@ -6,7 +6,7 @@ use std::process::Command;
 use std::sync::Arc;
 
 use flow_desk::agents::{
-    AgentDefinition, AgentSettings, AgentSupervisor, WorktreeManager, allowed_roots,
+    AgentDefinition, AgentRegistry, AgentSettings, AgentSupervisor, WorktreeManager, allowed_roots,
 };
 use flow_terminal::{Supervisor, guard_sessions};
 use tempfile::TempDir;
@@ -43,6 +43,8 @@ fn tạo_xoá_worktree_an_toàn_và_từ_chối_xoá_khi_còn_thay_đổi() -> T
     let manager = WorktreeManager::new();
     let worktrees = parent.path().join("agents");
     fs::create_dir(&worktrees)?;
+    assert!(manager.remove(&root, &root, true).is_err());
+    assert!(root.join("tracked.txt").is_file());
     let path = manager.create(&root, &worktrees, "claude", "main")?;
     assert!(path.join("tracked.txt").is_file());
     assert!(manager.remove(&root, &path, false).is_ok());
@@ -82,6 +84,100 @@ fn tạo_worktree_không_chạy_hook_hoặc_filter() -> TestResult {
     fs::create_dir(&worktrees)?;
     manager.create(&root, &worktrees, "claude", "main")?;
     assert!(!marker.exists());
+    Ok(())
+}
+
+#[test]
+fn tạo_và_xoá_worktree_chặn_hook_filter_process_và_include_if() -> TestResult {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (parent, root) = repository()?;
+    let marker = parent.path().join("ran");
+    let hook = root.join(".git/hooks/post-checkout");
+    fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\n", marker.display()))?;
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755))?;
+    fs::write(root.join(".gitattributes"), "*.txt filter=evil\n")?;
+    git(&root, &["add", ".gitattributes"])?;
+    git(&root, &["commit", "-m", "attributes"])?;
+    let external_config = parent.path().join("included.gitconfig");
+    fs::write(
+        &external_config,
+        format!("[filter \"evil\"]\n process = touch {}\n", marker.display()),
+    )?;
+    let mut local_config = fs::OpenOptions::new()
+        .append(true)
+        .open(root.join(".git/config"))?;
+    use std::io::Write;
+    writeln!(
+        local_config,
+        "\n[includeIf \"gitdir:**/repo/.git\"]\n path = {}",
+        external_config.display()
+    )?;
+    let config = Command::new("git")
+        .args(["config", "--includes", "--get", "filter.evil.process"])
+        .current_dir(&root)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()?;
+    assert!(
+        config.status.success(),
+        "{}",
+        String::from_utf8_lossy(&config.stderr)
+    );
+    assert!(String::from_utf8_lossy(&config.stdout).contains("touch"));
+
+    let manager = WorktreeManager::new();
+    let worktrees = parent.path().join("agents");
+    fs::create_dir(&worktrees)?;
+    let path = manager.create(&root, &worktrees, "guarded", "main")?;
+    manager.remove(&root, &path, false)?;
+    assert!(!marker.exists());
+    Ok(())
+}
+
+#[test]
+fn tên_agent_và_nhánh_gốc_bị_giới_hạn() -> TestResult {
+    let (parent, root) = repository()?;
+    git(
+        &root,
+        &["update-ref", "refs/remotes/origin/remote-only", "HEAD"],
+    )?;
+    let worktrees = parent.path().join("agents");
+    fs::create_dir(&worktrees)?;
+    let manager = WorktreeManager::new();
+    for name in ["..", "../outside", "．．", "a\u{202e}b", "你好"] {
+        assert!(manager.create(&root, &worktrees, name, "main").is_err());
+    }
+    assert!(manager.create(&root, &worktrees, "safe", "--main").is_err());
+    assert!(
+        manager
+            .create(&root, &worktrees, "safe", "missing")
+            .is_err()
+    );
+    assert!(
+        manager
+            .create(&root, &worktrees, "safe", "origin/remote-only")
+            .is_err()
+    );
+    assert!(!parent.path().join("outside").exists());
+    Ok(())
+}
+
+#[test]
+fn agent_mặc_định_chưa_bật_không_được_ghi_vào_cài_đặt() -> TestResult {
+    let parent = TempDir::new()?;
+    let settings_path = parent.path().join("settings.json");
+    let registry = AgentRegistry::new(settings_path.clone());
+    let settings = registry.settings()?;
+    assert!(settings.agents.is_empty());
+    if settings
+        .definitions()
+        .iter()
+        .any(|agent| agent.name == "claude")
+    {
+        registry.set_agent_enabled("claude", false)?;
+        assert!(!settings_path.exists());
+    }
     Ok(())
 }
 

@@ -81,7 +81,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/runtime.rs` | Gọi máy chủ model trên loopback |
 | `src/bench.rs` | Đo tốc độ model bằng mã thật |
 | `src/machine.rs` | Đọc chip, RAM, swap, runtime đã cài |
-| `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái và diff git |
+| `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái/diff, tạo/xoá worktree qua lệnh Git đã cách ly |
 | `src/process.rs` | Chạy chương trình khác có giới hạn thời gian |
 | `terminal/Cargo.toml` | Khai báo crate PTY cho Desk |
 | `terminal/src/lib.rs` | Quản lý phiên PTY và scrollback trong bộ nhớ |

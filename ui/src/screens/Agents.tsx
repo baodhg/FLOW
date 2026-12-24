@@ -108,15 +108,14 @@ export function Agents({ folder, agents, split, onSplit, onOpenSettings }: Agent
             <div className="ag-facts"><StatusIcon state={stateIcon(active)} /><span>{activeIndex}/{sessions.length}</span><span><b>{active.branch}</b></span><span>+{active.added_lines} −{active.removed_lines}</span><span>{active.changed_files} tệp</span></div>
             {failure && <p className="ag-error" role="alert">{failure}</p>}
             {active.discarded_output_bytes > 0 && <p className="ag-output-note">+{active.discarded_output_bytes} byte bỏ qua</p>}
-            <pre className="ag-output" aria-label="Đầu ra gần nhất của agent">{active.last_output || "Chưa có đầu ra."}</pre>
+            <pre className="ag-output" aria-label="Đầu ra gần nhất của agent">{active.last_output}</pre>
             <div className="ag-danger-actions">
               {(active.state === "running" || active.state === "waiting") && <Button icon={<StopIcon />} variant="danger" onClick={() => void stop(active.id)}>Dừng agent</Button>}
               <Button icon={<TrashIcon />} variant="danger" onClick={() => void remove(active.id, false)}>Xoá worktree</Button>
             </div>
             {confirmId === active.id && <div className="ag-confirm" role="alertdialog" aria-label="Xác nhận xoá worktree">
-              <b>Còn {active.changed_files} tệp đã đổi.</b>
-              <p>Xoá worktree sẽ bỏ các thay đổi chưa commit.</p>
-              <Button icon={<TrashIcon />} variant="danger" onClick={() => void remove(active.id, true)}>Xoá thay đổi và worktree</Button>
+              <b>Xoá {active.changed_files} tệp và worktree?</b>
+              <Button icon={<TrashIcon />} variant="danger" onClick={() => void remove(active.id, true)}>Xoá</Button>
               <Button icon={<FolderIcon />} onClick={() => setConfirmId(undefined)}>Giữ lại</Button>
             </div>}
           </>}

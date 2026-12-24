@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -93,18 +92,48 @@ impl AgentRegistry {
 
     pub fn set_agent_enabled(&self, name: &str, enabled: bool) -> Result<AgentSettings> {
         let mut settings = self.settings()?;
-        let mut definitions = settings.definitions();
-        let definition = definitions
-            .iter_mut()
-            .find(|agent| agent.name == name)
-            .ok_or_else(|| {
-                Error::new(
-                    ErrorCode::InvalidArgument,
-                    "agent is not configured or was not found in PATH",
-                )
-            })?;
-        definition.enabled = enabled;
-        settings.agents = definitions;
+        if let Some(index) = settings.agents.iter().position(|agent| agent.name == name) {
+            let definition = &settings.agents[index];
+            let is_default = ["claude", "codex"].contains(&definition.name.as_str())
+                && definition.arguments.is_empty()
+                && definition.provider
+                    == if definition.name == "claude" {
+                        "Anthropic"
+                    } else {
+                        "OpenAI"
+                    };
+            if is_default && !enabled {
+                settings.agents.remove(index);
+            } else {
+                settings.agents[index].enabled = enabled;
+            }
+        } else if enabled {
+            let definition = settings
+                .definitions()
+                .into_iter()
+                .find(|agent| agent.name == name)
+                .ok_or_else(|| {
+                    Error::new(
+                        ErrorCode::InvalidArgument,
+                        "agent is not configured or was not found in PATH",
+                    )
+                })?;
+            settings.agents.push(AgentDefinition {
+                enabled: true,
+                ..definition
+            });
+        } else if settings
+            .definitions()
+            .iter()
+            .any(|agent| agent.name == name)
+        {
+            return Ok(settings);
+        } else {
+            return Err(Error::new(
+                ErrorCode::InvalidArgument,
+                "agent is not configured or was not found in PATH",
+            ));
+        }
         self.write_settings(&settings)?;
         Ok(settings)
     }
@@ -160,26 +189,7 @@ impl WorktreeManager {
         require(!path.exists(), ErrorCode::InvalidArgument, || {
             "agent worktree path already exists".to_owned()
         })?;
-        safe_git(
-            &repository,
-            &[
-                "show-ref",
-                "--verify",
-                "--quiet",
-                &format!("refs/heads/{base}"),
-            ],
-        )?;
-        safe_git(
-            &repository,
-            &[
-                "worktree",
-                "add",
-                "-b",
-                &branch,
-                path.to_string_lossy().as_ref(),
-                base,
-            ],
-        )?;
+        flow_local::git::add_worktree(&repository, &path, &branch, base)?;
         Ok(path)
     }
 
@@ -189,54 +199,43 @@ impl WorktreeManager {
             Error::new(ErrorCode::WorkspaceUnreadable, "cannot open agent worktree")
                 .caused_by(error)
         })?;
-        let records = safe_git(&repository, &["worktree", "list", "--porcelain"])?;
-        let paths = records.split("\n\n").filter_map(|record| {
-            record
-                .lines()
-                .find_map(|line| line.strip_prefix("worktree "))
-        });
-        let mut is_registered = false;
-        let mut is_main = false;
-        for path in paths {
-            if Path::new(path).canonicalize().ok().as_deref() == Some(worktree.as_path()) {
-                is_registered = true;
-                is_main = Path::new(path).canonicalize().ok() == repository.canonicalize().ok();
-                break;
-            }
-        }
-        require(is_registered, ErrorCode::InvalidArgument, || {
-            "path is not a worktree of the selected repository".to_owned()
-        })?;
-        require(!is_main, ErrorCode::InvalidArgument, || {
+        let listing = flow_local::git::list_repositories(&repository, 0)?;
+        let selected = listing
+            .repos
+            .iter()
+            .find(|repo| {
+                repo.readable
+                    && Path::new(&repo.path).canonicalize().ok().as_deref()
+                        == Some(repository.as_path())
+            })
+            .ok_or_else(|| {
+                Error::new(
+                    ErrorCode::WorkspaceUnreadable,
+                    "cannot inspect repository worktrees",
+                )
+            })?;
+        let record = selected
+            .worktrees
+            .iter()
+            .find(|item| {
+                Path::new(&item.path).canonicalize().ok().as_deref() == Some(worktree.as_path())
+            })
+            .ok_or_else(|| {
+                Error::new(
+                    ErrorCode::InvalidArgument,
+                    "path is not a worktree of the selected repository",
+                )
+            })?;
+        require(worktree != repository, ErrorCode::InvalidArgument, || {
             "the primary worktree cannot be removed".to_owned()
         })?;
-        let status = safe_git(
-            &worktree,
-            &["status", "--porcelain=v1", "--untracked-files=all"],
-        )?;
-        let changed = status.lines().filter(|line| !line.is_empty()).count();
+        let changed = record.changed + record.untracked;
         require(
             changed == 0 || confirmed,
             ErrorCode::InvalidArgument,
             || format!("worktree has {changed} changed files; confirmation is required"),
         )?;
-        if changed == 0 {
-            safe_git(
-                &repository,
-                &["worktree", "remove", worktree.to_string_lossy().as_ref()],
-            )?;
-        } else {
-            safe_git(
-                &repository,
-                &[
-                    "worktree",
-                    "remove",
-                    "--force",
-                    worktree.to_string_lossy().as_ref(),
-                ],
-            )?;
-        }
-        Ok(())
+        flow_local::git::remove_worktree(&repository, &worktree, changed > 0)
     }
 }
 
@@ -614,85 +613,4 @@ fn validate_branch(branch: &str) -> Result<()> {
         ErrorCode::InvalidArgument,
         || "base branch name is invalid".to_owned(),
     )
-}
-
-fn safe_git(directory: &Path, args: &[&str]) -> Result<String> {
-    let mut command = Command::new("git");
-    command.args([
-        "-c",
-        "core.fsmonitor=false",
-        "-c",
-        "core.hooksPath=/dev/null",
-        "-c",
-        "core.attributesFile=/dev/null",
-        "-c",
-        "diff.external=",
-    ]);
-    for setting in driver_overrides(directory)? {
-        command.arg("-c").arg(setting);
-    }
-    let output = command
-        .args(["--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904"])
-        .args(args)
-        .current_dir(directory)
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_ATTR_NOSYSTEM", "1")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .output()
-        .map_err(|error| Error::new(ErrorCode::Internal, "cannot start git").caused_by(error))?;
-    checked_output(output)
-}
-
-fn driver_overrides(directory: &Path) -> Result<Vec<String>> {
-    let output = Command::new("git")
-        .args([
-            "-c",
-            "core.hooksPath=/dev/null",
-            "config",
-            "--local",
-            "--includes",
-            "--null",
-            "--name-only",
-            "--list",
-        ])
-        .current_dir(directory)
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .output()
-        .map_err(|error| {
-            Error::new(ErrorCode::Internal, "cannot inspect git configuration").caused_by(error)
-        })?;
-    let output = checked_output(output)?;
-    Ok(output
-        .split('\0')
-        .filter(|key| {
-            let key = key.to_ascii_lowercase();
-            (key.starts_with("filter.")
-                && [".process", ".clean", ".smudge"]
-                    .iter()
-                    .any(|suffix| key.ends_with(suffix)))
-                || (key.starts_with("diff.")
-                    && [".textconv", ".command"]
-                        .iter()
-                        .any(|suffix| key.ends_with(suffix)))
-        })
-        .map(|key| format!("{key}="))
-        .collect())
-}
-
-fn checked_output(output: Output) -> Result<String> {
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-    } else {
-        let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        Err(Error::new(
-            ErrorCode::WorkspaceUnreadable,
-            if message.is_empty() {
-                "git command failed"
-            } else {
-                &message
-            },
-        ))
-    }
 }
