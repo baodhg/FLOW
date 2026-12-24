@@ -332,3 +332,54 @@ requirements:
       - Tham số gõ trên dòng lệnh thắng giá trị trong tệp
       - Chỉ ghi khi người dùng đổi cài đặt; tệp hỏng thì báo lỗi, không ghi đè
     evidence: []
+
+  - id: REQ-030
+    title: Desk mở nhiều repo và worktree trong một cửa sổ
+    decision: proposed
+    source: "Người dùng ngày 2026-12-24: phát triển FLOW theo các tính năng tiêu biểu của Orca, mở mốc mới song song M2. Điều kiện nhận do agent đề xuất"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Liệt kê repo trong thư mục người dùng chọn và các worktree của từng repo, kèm nhánh
+      - Xem trạng thái và diff git chỉ đọc, không chạy lệnh git có ghi
+      - Nhảy tới repo, worktree hoặc tệp bằng bảng tìm chức năng
+    evidence: []
+
+  - id: REQ-031
+    title: Terminal trong Desk, sống cùng cửa sổ
+    decision: proposed
+    source: "Người dùng ngày 2026-12-24: phát triển FLOW theo các tính năng tiêu biểu của Orca. Điều kiện nhận do agent đề xuất"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Mở shell của người dùng trong repo hoặc worktree đã chọn, chia và gộp được nhiều terminal
+      - Đóng tab thì dừng tiến trình của tab đó; đóng Desk thì không còn tiến trình con nào
+      - Nội dung terminal chỉ giữ trong bộ nhớ và không vào ngữ cảnh model khi người dùng chưa chọn
+      - Đạt mọi điều kiện cho Desk ở tài liệu an toàn
+    evidence: []
+
+  - id: REQ-032
+    title: Chạy nhiều agent song song, mỗi agent một worktree
+    decision: proposed
+    source: "Người dùng ngày 2026-12-24: muốn điều phối nhiều phiên Claude và Codex cùng lúc như Orca. Điều kiện nhận do agent đề xuất"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Tạo worktree riêng cho từng agent trong thư mục người dùng chọn, không động tới cây đang làm
+      - Agent là chương trình người dùng chỉ định trong cài đặt, không lấy từ repo hay đầu ra của model
+      - Hiện trạng thái từng agent, dừng được từng agent; đóng Desk thì hỏi trước khi dừng agent đang chạy
+      - Ghi rõ trên giao diện agent nào gửi mã tới nhà cung cấp trên mây
+      - Đạt mọi điều kiện cho Desk ở tài liệu an toàn
+    evidence: []
+
+  - id: REQ-033
+    title: Soát diff của worktree trước khi gộp
+    decision: proposed
+    source: "Người dùng ngày 2026-12-24: phát triển FLOW theo các tính năng tiêu biểu của Orca. Điều kiện nhận do agent đề xuất"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Xem diff của từng worktree so với nhánh gốc, theo tệp và theo dòng
+      - Ghi nhận xét vào dòng và gửi thành yêu cầu mới cho agent của worktree đó
+      - Không tự commit, push hay mở PR; người dùng tự làm hoặc bấm từng việc
+    evidence: []

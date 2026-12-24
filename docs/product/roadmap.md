@@ -9,10 +9,24 @@ Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng,
 | M0 Nền | Tìm mã, ghép ngữ cảnh, đo máy | Test và lint sạch trên macOS và Linux |
 | M1 Chọn model | Biết model và context nào hợp máy 32 GB | Xem cổng M1 bên dưới |
 | M2 Hỏi đáp chỉ đọc | `ask` trả lời kèm `tệp:dòng` | Mọi trích dẫn trỏ tới dòng có thật; 30 câu hỏi có đáp án, đúng từ 80% |
+| W Không gian làm việc, đề xuất chạy song song M2 ([ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), chờ duyệt) | Desk mở nhiều repo, terminal, nhiều agent trong worktree, soát diff | Xem cổng W bên dưới |
 | M2.5 MCP chỉ đọc | Agent và trình soạn thảo tìm mã, lấy ngữ cảnh và xem trạng thái | Hai client độc lập vượt qua cổng M2.5 bên dưới |
 | M3 Tìm kiếm tốt hơn | Câu tiếng Việt tìm được mã tiếng Anh | hit@5 từ 14/20 lên ít nhất 17/20 và kiểm lại trên bộ câu hỏi chưa dùng để chỉnh |
 | M4 Sửa mã có kiểm soát | Agent đề xuất diff, chạy test, chờ duyệt | Không ghi ngoài worktree, không có mạng, hoàn tác được; qua bộ thử tấn công bằng chỉ dẫn giấu trong mã |
 | M5 Tiếp việc từ agent khác | Nhận plan và phần bàn giao để làm tiếp | Tiếp đúng task trên các kịch bản có sẵn |
+
+## Cổng W
+
+Đề xuất, chờ duyệt. Đo trên máy thật khi Docker và trình soạn thảo đang mở.
+
+| Phép đo | Ngưỡng |
+|---|---|
+| Dung lượng Desk | Dưới 30 MB |
+| `footprint` lúc rảnh, một repo, chưa mở terminal | Dưới 250 MB |
+| Từ lúc mở tới khi giao diện dùng được | Dưới 1 giây |
+| Bốn agent và ba terminal cùng chạy, đóng Desk | Không còn tiến trình con nào sau 2 giây |
+| Agent tạo và dọn worktree | Không ghi ngoài thư mục worktree, cây đang làm không đổi |
+| Webview khi đang dùng | Không có yêu cầu mạng nào ra ngoài binary |
 
 ## Cổng M2.5
 
