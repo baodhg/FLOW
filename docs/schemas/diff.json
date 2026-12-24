@@ -103,16 +103,16 @@
       "type": "object",
       "properties": {
         "base_branch": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "files": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/DiffFile"
           }
+        },
+        "merge_base": {
+          "type": "string"
         },
         "omitted": {
           "type": "array",
@@ -134,6 +134,8 @@
       },
       "required": [
         "worktree",
+        "base_branch",
+        "merge_base",
         "files",
         "omitted",
         "redacted_lines",
