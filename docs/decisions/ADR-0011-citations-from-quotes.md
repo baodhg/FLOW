@@ -22,6 +22,6 @@ Thử nghiệm kết hợp số dòng và câu chép đạt 22/30 trên bộ đ�
 
 FLOW không còn phát hiện được dòng chọn nhầm nhờ so với câu chép. Một dòng có thật có thể thuộc hàm khác hoặc nói về nghiệp vụ khác. Giữ bước đối chiếu và đo riêng tỉ lệ loại nhầm ý đúng cùng tỉ lệ chấp nhận ý sai. Người dùng vẫn thấy đường dẫn, khoảng dòng và nội dung để tự kiểm tra.
 
-## Thử nghiệm ngày 24/12/2026
+**Thử nghiệm ngày 24/12/2026**
 
 Người dùng duyệt thử đưa đoạn bị bác cùng lý do và đoạn mới vào lượt bổ sung, đồng thời sửa nhãn khi duy nhất một đoạn đã hiện cùng tệp chứa trọn khoảng dòng. Trong 21 câu đã lộ, bản thử nhận hai câu sai mới ở nhóm bốn nháp sai cần chặn. Theo điều kiện nghiệm thu, giữ cách đối chiếu và chọn nguồn trước thử nghiệm. Hai thay đổi được đo chung nên chưa kết luận được tác động riêng của việc sửa nhãn.
