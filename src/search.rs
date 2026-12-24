@@ -68,7 +68,30 @@ pub fn search_page(
 }
 
 pub fn search(files: &[SourceFile], query: &str, limit: usize) -> Vec<Hit> {
-    rank(files, query).0.iter().take(limit).map(hit).collect()
+    search_unseen(files, query, limit, &[])
+}
+
+pub(crate) fn search_unseen(
+    files: &[SourceFile],
+    query: &str,
+    limit: usize,
+    shown: &[Hit],
+) -> Vec<Hit> {
+    rank(files, query)
+        .0
+        .iter()
+        .filter(|(_, chunk)| {
+            shown.is_empty()
+                || (chunk.start + 1..=chunk.end).any(|line| {
+                    !shown.iter().any(|previous| {
+                        previous.path == chunk.file.path
+                            && (previous.start_line..=previous.end_line).contains(&line)
+                    })
+                })
+        })
+        .take(limit)
+        .map(hit)
+        .collect()
 }
 
 fn rank<'a>(files: &'a [SourceFile], query: &str) -> (Vec<(f64, Chunk<'a>)>, usize) {

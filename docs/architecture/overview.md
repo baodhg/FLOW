@@ -37,7 +37,7 @@ Một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại 
 
 `ask` giữ nguyên câu hỏi để trả lời. Khi câu hỏi có chữ cái ngoài ASCII, FLOW nhờ model tại máy đề nghị tối đa sáu cụm từ tiếng Anh, mỗi cụm tối đa 40 ký tự, rồi tìm theo cả câu gốc và các cụm từ này. Đây là cách nhận biết đơn giản, có thể bỏ sót tiếng Việt không dấu và áp dụng cả cho ngôn ngữ khác. Đầu ra của model chỉ là từ khoá, không điều khiển đường dẫn hoặc lệnh.
 
-FLOW dành ngân sách cho các đoạn gốc và định nghĩa trước. Với đoạn dài hơn tám dòng, nếu còn đủ chỗ thì lấy thêm tối đa tám dòng mỗi phía từ nội dung đã che bí mật. Trích dẫn dùng vị trí thực trong tệp. Khi chưa có bằng chứng, lượt tìm thêm vẫn loại các đoạn gốc đã xem theo ADR-0011. Các lệnh `search` và `context` không gọi model.
+FLOW dành ngân sách cho các đoạn gốc và định nghĩa trước. Với đoạn dài hơn tám dòng, nếu còn đủ chỗ thì lấy thêm tối đa tám dòng mỗi phía từ nội dung đã che bí mật. Trích dẫn dùng vị trí thực trong tệp. Khi chưa có bằng chứng, lượt tìm thêm loại các đoạn đã được đọc trọn vẹn, kể cả những dòng lấy thêm ở mép đoạn (ADR-0011). Nếu nhiều tệp có cùng đường dẫn sau chuẩn hoá, `ask` báo lỗi trước khi trích dẫn. Các lệnh `search` và `context` không gọi model.
 
 ## MCP sau M2
 

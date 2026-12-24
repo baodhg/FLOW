@@ -7,7 +7,7 @@ use crate::definitions::with_definitions;
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::harness::Harness;
 use crate::runtime::{LlamaServer, Model, Timings};
-use crate::search::{Hit, search};
+use crate::search::{Hit, search, search_unseen};
 use crate::workspace::SourceFile;
 
 const CONTEXT_LINES: usize = 8;
@@ -114,10 +114,16 @@ struct Round {
     report: AskReport,
     search: Vec<String>,
     omitted: Vec<String>,
-    ranked: Vec<String>,
+    shown: Vec<Hit>,
 }
 
 pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<String>)> {
+    let mut paths = std::collections::HashSet::new();
+    require(
+        question.files.iter().all(|file| paths.insert(&file.path)),
+        ErrorCode::WorkspaceUnreadable,
+        || "multiple files have the same normalized path".to_owned(),
+    )?;
     let mut query = question.text.to_owned();
     let mut rewrite = None;
     if !question.files.is_empty()
@@ -147,18 +153,24 @@ pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<
     let first = read(server, question, hits)?;
     let mut report = first.report;
     let mut omitted = first.omitted;
-    let more = if report.status == Status::Insufficient {
-        unseen(question, &first.search, &first.ranked)
+    let more = if report.status == Status::Insufficient && !first.search.is_empty() {
+        report.searched = first.search;
+        search_unseen(
+            question.files,
+            &report.searched.join(" "),
+            question.limit,
+            &first.shown,
+        )
     } else {
         Vec::new()
     };
     if !more.is_empty() {
-        tracing::info!(words = first.search.len(), "searching once more");
+        tracing::info!(words = report.searched.len(), "searching once more");
         let second = read(server, question, more)?;
         report = AskReport {
             sources: [report.sources, second.report.sources].concat(),
             timings: [report.timings, second.report.timings].concat(),
-            searched: first.search,
+            searched: report.searched,
             unverified: [report.unverified, second.report.unverified].concat(),
             ..second.report
         };
@@ -209,17 +221,6 @@ fn search_words(words: &[String]) -> Result<Vec<String>> {
     Ok(words.iter().map(|word| printable(word)).collect())
 }
 
-fn unseen(question: &Question, words: &[String], shown: &[String]) -> Vec<Hit> {
-    let mut hits = search(
-        question.files,
-        &words.join(" "),
-        question.limit.saturating_add(shown.len()),
-    );
-    hits.retain(|hit| !shown.contains(&hit.location()));
-    hits.truncate(question.limit);
-    hits
-}
-
 fn extend_excerpt(files: &[SourceFile], hit: &mut Hit, spare: &mut usize) {
     if hit.end_line - hit.start_line < CONTEXT_LINES || *spare == 0 {
         return;
@@ -255,12 +256,10 @@ fn read(server: &LlamaServer, question: &Question, hits: Vec<Hit>) -> Result<Rou
         &hits,
         question.budget_tokens,
     )?;
-    let mut ranked = Vec::new();
     let mut spare = context.budget_tokens - context.used_tokens;
     for hit in &mut hits {
         let location = hit.location();
         if context.included.contains(&format!("code {location}")) {
-            ranked.push(location);
             extend_excerpt(question.files, hit, &mut spare);
         }
     }
@@ -291,12 +290,12 @@ fn read(server: &LlamaServer, question: &Question, hits: Vec<Hit>) -> Result<Rou
     let draft = Draft::parse(&reply.content)?;
     let search = search_words(&draft.search)?;
     Ok(Round {
-        ranked,
         report: AskReport {
             sources,
             timings: vec![reply.timings],
             ..verify(draft, &shown)
         },
+        shown,
         search,
         omitted: context.omitted,
     })

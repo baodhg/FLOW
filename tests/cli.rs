@@ -457,3 +457,55 @@ fn không_nới_đoạn_khi_phần_bổ_sung_làm_mất_bằng_chứng_gốc() {
         serde_json::json!(["example.rs:33-43"])
     );
 }
+
+#[test]
+fn lượt_tìm_thêm_bỏ_qua_đoạn_đã_xem_nhờ_nới_biên() {
+    let repo = tempfile::tempdir().unwrap();
+    let text = format!("anchor\n{}needle needle needle\n", "x\n".repeat(41));
+    fs::write(repo.path().join("a.rs"), text).unwrap();
+    fs::write(
+        repo.path().join("b.rs"),
+        format!("needle {}", "x ".repeat(100)),
+    )
+    .unwrap();
+    let server = chat(&serde_json::json!({"answered":false, "search":["needle"],"statements":[]}));
+    let output = run(
+        repo.path(),
+        &[
+            "ask", "anchor", "--limit", "1", "--json", "--server", &server,
+        ],
+    );
+    assert_eq!(
+        json(&output)["data"]["sources"],
+        serde_json::json!(["a.rs:1-43", "b.rs:1-1"])
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn trùng_đường_dẫn_sau_chuẩn_hoá_thì_từ_chối_trước_khi_ghép_mã() {
+    let repo = tempfile::tempdir().unwrap();
+    fs::create_dir(repo.path().join("a")).unwrap();
+    fs::write(repo.path().join("a/b.rs"), "other").unwrap();
+    fs::write(
+        repo.path().join(r"a\b.rs"),
+        format!("{}anchor", "x\n".repeat(42)),
+    )
+    .unwrap();
+    let output = run(
+        repo.path(),
+        &["ask", "anchor", "--json", "--server", "127.0.0.1:1"],
+    );
+    assert_eq!(json(&output)["error"]["code"], "workspace_unreadable");
+}
+
+#[test]
+fn tìm_thêm_không_có_đoạn_mới_vẫn_báo_từ_đã_tìm() {
+    let repo = repository();
+    let server = chat(&serde_json::json!({"answered":false,"search":["zebra"],"statements":[]}));
+    let output = run(repo.path(), &["ask", "loan", "--json", "--server", &server]);
+    assert_eq!(
+        json(&output)["data"]["searched"],
+        serde_json::json!(["zebra"])
+    );
+}
