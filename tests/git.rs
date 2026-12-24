@@ -105,9 +105,11 @@ fn poll_phát_hiện_nhánh_tạo_mà_không_checkout() {
     let start = capture(root.path()).unwrap();
     git(root.path(), &["branch", "side", "main"]);
 
-    let state = poll(&start).unwrap();
+    let (state, snapshot) = poll(&start, None).unwrap();
+    let (unchanged, _) = poll(&start, Some(&snapshot)).unwrap();
 
     assert!(state.changed);
+    assert!(!unchanged.changed);
     assert!(!state.branch_changed);
     let history = trail(&start).unwrap();
     assert!(
@@ -144,7 +146,7 @@ fn lịch_sử_đánh_dấu_head_tách_rời() {
     let start = capture(root.path()).unwrap();
     git(root.path(), &["switch", "--detach", "HEAD"]);
 
-    let state = poll(&start).unwrap();
+    let (state, _) = poll(&start, None).unwrap();
     let history = trail(&start).unwrap();
 
     assert!(state.branch_changed);

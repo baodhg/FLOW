@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -11,6 +11,7 @@ use crate::git::{self, DiffReport};
 use crate::process::run_git;
 
 const GIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+const RECONCILE_INTERVAL: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct BranchRef {
@@ -50,6 +51,7 @@ pub struct BranchTrail {
     pub current_branch_commits: usize,
     pub new_branches: Vec<BranchRef>,
     pub changed_branches: Vec<BranchRef>,
+    pub unrecognized_entries: usize,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -67,6 +69,13 @@ pub struct BranchPoll {
     pub current: WorktreeState,
     pub changed: bool,
     pub branch_changed: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct PollSnapshot {
+    state: WorktreeState,
+    watch: Vec<FileStamp>,
+    last_reconcile: Instant,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
@@ -162,8 +171,10 @@ pub fn trail(start: &StartPoint) -> Result<BranchTrail> {
     let mut steps = Vec::new();
     let mut branch = start.branch.clone();
     let mut commits_on_branch = 0;
+    let mut unrecognized_entries = 0;
     for line in text.lines() {
         let Some((old, new, message)) = parse_reflog_entry(line) else {
+            unrecognized_entries += 1;
             continue;
         };
         if let Some((from, to)) = parse_checkout(message, &start.branches, &current.branches) {
@@ -174,8 +185,11 @@ pub fn trail(start: &StartPoint) -> Result<BranchTrail> {
             });
             branch = to;
             commits_on_branch = 0;
+        } else if message.starts_with("commit (amend)") {
         } else if old != new && is_commit_update(message) && branch.is_some() {
-            commits_on_branch += 1;
+            commits_on_branch += commit_count(&path, old, new)?;
+        } else {
+            unrecognized_entries += 1;
         }
     }
     let start_branches: BTreeMap<&str, &str> = start
@@ -207,19 +221,55 @@ pub fn trail(start: &StartPoint) -> Result<BranchTrail> {
         current_branch_commits: commits_on_branch,
         new_branches,
         changed_branches,
+        unrecognized_entries,
     })
 }
 
-pub fn poll(start: &StartPoint) -> Result<BranchPoll> {
+pub fn poll(
+    start: &StartPoint,
+    previous: Option<&PollSnapshot>,
+) -> Result<(BranchPoll, PollSnapshot)> {
     let path = PathBuf::from(&start.worktree);
-    let state = read_state(&path)?;
     let current_watch = watch_paths(&path)?;
+    let now = Instant::now();
+    let watch_changed = previous.map_or(start.watch != current_watch, |snapshot| {
+        snapshot.watch != current_watch
+    });
+    let reconcile = previous
+        .is_none_or(|snapshot| now.duration_since(snapshot.last_reconcile) >= RECONCILE_INTERVAL);
+    let (state, last_reconcile) = if watch_changed || reconcile {
+        (read_state(&path)?, now)
+    } else {
+        let Some(snapshot) = previous else {
+            return Err(Error::new(ErrorCode::Internal, "poll snapshot is missing"));
+        };
+        let cached = &snapshot.state;
+        (
+            WorktreeStateWithPath {
+                worktree: start.worktree.clone(),
+                branch: cached.branch.clone(),
+                detached: cached.detached,
+                head: cached.head.clone(),
+                branches: cached.branches.clone(),
+                changed_files: cached.changed_files,
+            },
+            snapshot.last_reconcile,
+        )
+    };
     let branch_changed = start.branch != state.branch || start.detached != state.detached;
-    let changed = start.watch != current_watch
-        || start.head != state.head
-        || start.branches != state.branches
-        || start.changed_files != state.changed_files;
-    Ok(BranchPoll {
+    let changed = previous.map_or(
+        start.head != state.head
+            || start.branches != state.branches
+            || start.changed_files != state.changed_files
+            || watch_changed,
+        |snapshot| {
+            snapshot.state.head != state.head
+                || snapshot.state.branches != state.branches
+                || snapshot.state.changed_files != state.changed_files
+                || watch_changed
+        },
+    );
+    let result = BranchPoll {
         worktree: start.worktree.clone(),
         current: WorktreeState {
             branch: state.branch,
@@ -230,7 +280,13 @@ pub fn poll(start: &StartPoint) -> Result<BranchPoll> {
         },
         changed,
         branch_changed,
-    })
+    };
+    let snapshot = PollSnapshot {
+        state: result.current.clone(),
+        watch: current_watch,
+        last_reconcile,
+    };
+    Ok((result, snapshot))
 }
 
 pub fn diff_since_start(start: &StartPoint) -> Result<LabeledDiff> {
@@ -436,14 +492,29 @@ fn parse_checkout(
     Some((branch_name(from, &names), branch_name(to, &names)))
 }
 
-fn branch_name(candidate: &str, branches: &[&str]) -> Option<String> {
-    branches.contains(&candidate).then(|| candidate.to_owned())
+fn branch_name(candidate: &str, _branches: &[&str]) -> Option<String> {
+    if candidate == "HEAD" || candidate.len() == 40 || candidate.len() == 64 {
+        None
+    } else {
+        Some(candidate.to_owned())
+    }
 }
 
 fn is_commit_update(message: &str) -> bool {
     message.starts_with("commit")
         || message.starts_with("rebase (pick)")
         || message.starts_with("cherry-pick")
+}
+
+fn commit_count(path: &Path, old: &str, new: &str) -> Result<usize> {
+    let result = git_read(path, &["rev-list", "--count", &format!("{old}..{new}")])?;
+    result.trim().parse().map_err(|error| {
+        Error::new(
+            ErrorCode::WorkspaceUnreadable,
+            "cannot count commits on branch",
+        )
+        .caused_by(error)
+    })
 }
 
 fn git_read(path: &Path, args: &[&str]) -> Result<String> {

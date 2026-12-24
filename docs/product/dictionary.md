@@ -102,6 +102,7 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `BranchTrail.current_branch_commits` | số nguyên | Số commit trên nhánh hiện tại kể từ bước chuyển gần nhất |
 | `BranchTrail.new_branches` | danh sách `BranchRef` | Nhánh được tạo kể từ điểm xuất phát |
 | `BranchTrail.changed_branches` | danh sách `BranchRef` | Nhánh có SHA đổi kể từ điểm xuất phát |
+| `BranchTrail.unrecognized_entries` | số nguyên | Số dòng reflog không đọc được hoặc thao tác chưa nhận dạng |
 | `WorktreeState.branch` | chuỗi hoặc null | Nhánh hiện tại, null nếu tách rời |
 | `WorktreeState.detached` | đúng hoặc sai | HEAD hiện tại có tách rời hay không |
 | `WorktreeState.head` | chuỗi | SHA HEAD hiện tại |

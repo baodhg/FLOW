@@ -32,6 +32,11 @@
         "$ref": "#/$defs/BranchStep"
       }
     },
+    "unrecognized_entries": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
     "worktree": {
       "type": "string"
     }
@@ -43,7 +48,8 @@
     "steps",
     "current_branch_commits",
     "new_branches",
-    "changed_branches"
+    "changed_branches",
+    "unrecognized_entries"
   ],
   "$defs": {
     "BranchRef": {
