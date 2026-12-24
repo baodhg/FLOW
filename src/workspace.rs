@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
+use std::fmt;
 use std::fs;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
 use ignore::WalkBuilder;
@@ -92,6 +93,12 @@ pub enum SkipReason {
     Unreadable,
 }
 
+impl fmt::Display for SkipReason {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.serialize(formatter)
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Workspace {
     pub files: Vec<SourceFile>,
@@ -101,30 +108,16 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn scan(root: &Path) -> Result<Self> {
-        let root = root.canonicalize().map_err(|error| {
-            let message = format!("cannot open workspace {}", root.display());
-            Error::new(ErrorCode::WorkspaceUnreadable, message).caused_by(error)
-        })?;
-        require(root.is_dir(), ErrorCode::WorkspaceUnreadable, || {
-            format!("workspace {} is not a directory", root.display())
-        })?;
-        require(
-            SECRET_PATH.is_some() && SECRET_VALUE.is_some() && UNQUOTED_SECRET.is_some(),
-            ErrorCode::Internal,
-            || "secret filters failed to compile".to_owned(),
-        )?;
+        let root = open_root(root)?;
         let mut workspace = Self::default();
-        let walker = WalkBuilder::new(&root)
-            .require_git(false)
-            .follow_links(false)
-            .hidden(false)
+        let entries = walker(&root)
             .filter_entry(|entry| {
                 let parent = entry.path().parent().and_then(Path::file_name);
                 entry.depth() < 2
                     || !parent.is_some_and(|name| is_closed_dir(&name.to_string_lossy()))
             })
             .build();
-        for entry in walker {
+        for entry in entries {
             let Ok(entry) = entry else {
                 workspace.skip(SkipReason::Unreadable);
                 continue;
@@ -172,6 +165,76 @@ impl Workspace {
     fn skip(&mut self, reason: SkipReason) {
         *self.skipped.entry(reason).or_default() += 1;
     }
+}
+
+fn open_root(root: &Path) -> Result<PathBuf> {
+    let root = root.canonicalize().map_err(|error| {
+        let message = format!("cannot open workspace {}", root.display());
+        Error::new(ErrorCode::WorkspaceUnreadable, message).caused_by(error)
+    })?;
+    require(root.is_dir(), ErrorCode::WorkspaceUnreadable, || {
+        format!("workspace {} is not a directory", root.display())
+    })?;
+    require(
+        SECRET_PATH.is_some() && SECRET_VALUE.is_some() && UNQUOTED_SECRET.is_some(),
+        ErrorCode::Internal,
+        || "secret filters failed to compile".to_owned(),
+    )?;
+    Ok(root)
+}
+
+fn walker(root: &Path) -> WalkBuilder {
+    let mut builder = WalkBuilder::new(root);
+    builder.require_git(false).follow_links(false).hidden(false);
+    builder
+}
+
+pub fn read_file(root: &Path, path: &str) -> Result<(SourceFile, usize)> {
+    let root = open_root(root)?;
+    let refuse = |why: &str| Error::new(ErrorCode::InvalidArgument, format!("{path:?} {why}"));
+    let mut target = root.clone();
+    let mut names = Vec::new();
+    for component in Path::new(path).components() {
+        let Component::Normal(name) = component else {
+            return Err(refuse("is outside the workspace"));
+        };
+        target.push(name);
+        names.push(name.to_string_lossy());
+        let kind = fs::symlink_metadata(&target)
+            .map_err(|error| refuse("is no such file in the workspace").caused_by(error))?
+            .file_type();
+        if kind.is_symlink() {
+            return Err(refuse("goes through a symbolic link"));
+        }
+    }
+    let Some((_, folders)) = names.split_last() else {
+        return Err(refuse("is outside the workspace"));
+    };
+    let skipped = |reason: SkipReason| refuse(&format!("is not read by FLOW: {reason}"));
+    for folder in folders {
+        if is_hidden(folder) {
+            return Err(skipped(SkipReason::Hidden));
+        }
+        if is_closed_dir(folder) {
+            return Err(skipped(SkipReason::BuildDirectory));
+        }
+    }
+    if !target.is_file() {
+        return Err(refuse("is not a file"));
+    }
+    if !is_listed(&root, &target) {
+        return Err(refuse("is ignored by the repository"));
+    }
+    read_source(&target, &names.join("/")).map_err(skipped)
+}
+
+fn is_listed(root: &Path, target: &Path) -> bool {
+    let wanted = target.to_owned();
+    walker(root)
+        .filter_entry(move |entry| wanted.starts_with(entry.path()))
+        .build()
+        .flatten()
+        .any(|entry| entry.path() == target)
 }
 
 fn is_hidden(name: &str) -> bool {

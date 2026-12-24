@@ -250,11 +250,11 @@ requirements:
     decision: agreed
     source: "Người dùng ngày 2026-12-24: định hướng có Desk và bản web; đồng ý làm localhost trước, Desk sau. Cùng ngày duyệt ADR-0014: Desk bằng Tauri làm ngay trong mốc W"
     milestone: later
-    delivery: planned
+    delivery: partial
     acceptance:
       - Không có bản giao diện thứ hai
       - Dùng Tauri, làm trong mốc W, không chờ REQ-022
-    evidence: []
+    evidence: [desk/src/lib.rs, desk/tests/ipc.rs, desk/tests/config.rs, ui/src/App.tsx]
 
   - id: REQ-024
     title: Trang giới thiệu công khai
@@ -272,7 +272,7 @@ requirements:
   - id: REQ-025
     title: Tìm chính xác từng chỗ khớp, có phân biệt hoa thường, nguyên từ và biểu thức chính quy
     decision: agreed
-    source: "Người dùng ngày 2026-12-24: màn Tìm mã phải như tìm kiếm của VS Code để lần theo một từ khi gỡ lỗi; chọn thêm chế độ tìm chính xác bằng thư viện grep của Rust, giữ BM25 cho hỏi đáp"
+    source: "Người dùng ngày 2026-12-24: màn Tìm mã phải như tìm kiếm của VS Code để lần theo một từ khi gỡ lỗi; chọn thêm chế độ tìm chính xác bằng thư viện grep của Rust, giữ BM25 cho hỏi đáp. Ngày 2026-12-24 người dùng đồng ý làm trong mốc W, trước cổng M2, vì phần này không cần model"
     milestone: later
     delivery: planned
     acceptance:
@@ -285,7 +285,7 @@ requirements:
   - id: REQ-026
     title: Tìm trong một repo, một nhóm repo hoặc cả thư mục do người dùng chỉ định khi mở
     decision: agreed
-    source: "Người dùng ngày 2026-12-24: VS Code chỉ tìm trong workspace đang mở; FLOW phải tìm được cả thư mục chứa nhiều repo. Chọn cách chỉ định thư mục khi chạy lệnh và đổi phạm vi trong giao diện. Cùng ngày người dùng bác công tắc hai lựa chọn và duyệt bảng chọn repo"
+    source: "Người dùng ngày 2026-12-24: VS Code chỉ tìm trong workspace đang mở; FLOW phải tìm được cả thư mục chứa nhiều repo. Chọn cách chỉ định thư mục khi chạy lệnh và đổi phạm vi trong giao diện. Cùng ngày người dùng bác công tắc hai lựa chọn và duyệt bảng chọn repo. Ngày 2026-12-24 người dùng đồng ý làm trong mốc W, trước cổng M2, vì phần này không cần model"
     milestone: later
     delivery: planned
     acceptance:
@@ -298,14 +298,14 @@ requirements:
   - id: REQ-027
     title: Mở cả tệp tại đúng chỗ khớp và đi qua từng chỗ khớp
     decision: agreed
-    source: "Người dùng ngày 2026-12-24: tìm một từ để gỡ lỗi thì phải mở cả tệp, có nút đi từ chỗ khớp đầu tới cuối; chọn ghi yêu cầu trước, viết mã Rust sau khi M2 qua cổng"
+    source: "Người dùng ngày 2026-12-24: tìm một từ để gỡ lỗi thì phải mở cả tệp, có nút đi từ chỗ khớp đầu tới cuối; chọn ghi yêu cầu trước, viết mã Rust sau khi M2 qua cổng. Ngày 2026-12-24 người dùng đồng ý làm trong mốc W, trước cổng M2, vì phần này không cần model"
     milestone: later
-    delivery: planned
+    delivery: partial
     acceptance:
       - Đọc cả tệp trong phạm vi đã chỉ định, vẫn che dòng giống bí mật và từ chối tệp nhạy cảm kèm lý do
       - Chỗ khớp đang đứng khác hẳn các chỗ khớp còn lại ở cả nền sáng và nền tối
       - Đi tới chỗ khớp trước, sau bằng nút và phím, đi hết tệp thì sang tệp kế
-    evidence: []
+    evidence: [src/workspace.rs, tests/workspace.rs, desk/src/commands.rs, desk/tests/ipc.rs, ui/src/screens/CodeSearch.tsx]
 
   - id: REQ-028
     title: Cài đặt theo cá nhân, chia theo từng module

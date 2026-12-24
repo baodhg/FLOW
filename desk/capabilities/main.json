@@ -1,0 +1,11 @@
+{
+  "identifier": "main",
+  "description": "Commands the FLOW page may call",
+  "windows": ["main"],
+  "permissions": [
+    "allow-current-folder",
+    "allow-choose-folder",
+    "allow-search",
+    "allow-read-file"
+  ]
+}

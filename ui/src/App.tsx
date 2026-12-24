@@ -1,0 +1,214 @@
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import type { CSSProperties } from "react";
+import { chooseFolder, currentFolder, toFailure } from "./core";
+import type { Failure, Meta, OpenedFolder } from "./core";
+import {
+  AppShell,
+  Button,
+  CodeSearchIcon,
+  CommandMenu,
+  DEFAULT_SHELL_LAYOUT,
+  EmptyState,
+  FolderIcon,
+  OverviewIcon,
+  PageHeader,
+  SettingsIcon,
+  Sidebar,
+  SidebarIcon,
+  SidebarItem,
+  SidebarSection,
+  SwapIcon,
+  Tag,
+  ThemeIcon,
+  TooltipLayer,
+  usePersistentState,
+} from "./kit";
+import type { ShellLayout, SplitLayout } from "./kit";
+import { AppStatus } from "./screens/AppStatus";
+import { CodeSearch } from "./screens/CodeSearch";
+import { FailureNotice } from "./screens/FailureNotice";
+import { Overview } from "./screens/Overview";
+import { MODULE_ICONS, SettingsPage } from "./screens/SettingsPage";
+import { MODULES, isOverrides, valueOf, withValue } from "./screens/settingsCatalog";
+import type { ModuleId } from "./screens/settingsCatalog";
+
+type View = "overview" | "search" | "settings";
+
+const TITLES: Record<View, string> = { overview: "Tổng quan", search: "Tìm mã", settings: "Cài đặt" };
+const START_SHELL: ShellLayout = { ...DEFAULT_SHELL_LAYOUT, width: 186 };
+const START_RATIO = 0.32;
+
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+const watchDark = (notify: () => void) => {
+  darkQuery.addEventListener("change", notify);
+  return () => darkQuery.removeEventListener("change", notify);
+};
+
+const isShellLayout = (value: unknown): value is ShellLayout => {
+  const layout = value as ShellLayout | null;
+  return typeof layout?.width === "number" && layout.width >= 150 && layout.width <= 300 && typeof layout.collapsed === "boolean";
+};
+const isRatio = (value: unknown): value is number => typeof value === "number" && value >= 0.1 && value <= 0.9;
+
+export function App() {
+  const [shell, setShell] = usePersistentState("shell-layout", START_SHELL, isShellLayout);
+  const [overrides, setOverrides] = usePersistentState("settings", {}, isOverrides);
+  const [ratio, setRatio] = usePersistentState("search-ratio", START_RATIO, isRatio);
+  const [module, setModule] = useState<ModuleId>("appearance");
+  const [view, setView] = useState<View>("search");
+  const [folder, setFolder] = useState<OpenedFolder | null>();
+  const [failure, setFailure] = useState<Failure>();
+  const [query, setQuery] = useState("");
+  const [lastRead, setLastRead] = useState<Meta>();
+  const isSystemDark = useSyncExternalStore(watchDark, () => darkQuery.matches);
+
+  const chosenTheme = valueOf(overrides, "appearance.theme");
+  const theme = chosenTheme === "system" ? (isSystemDark ? "dark" : "light") : (chosenTheme as string);
+  const split = { ratio, flipped: valueOf(overrides, "layout.evidence_side") === "left" };
+
+  const setSplit = (next: SplitLayout) => {
+    if (next.ratio !== ratio) setRatio(next.ratio);
+    if (next.flipped !== split.flipped) setOverrides(withValue(overrides, "layout.evidence_side", next.flipped ? "left" : "right"));
+  };
+  const openSettings = (id: ModuleId) => {
+    setModule(id);
+    setView("settings");
+  };
+  const resetLayout = () => {
+    setRatio(START_RATIO);
+    setShell(START_SHELL);
+  };
+
+  const use = useCallback(async (request: () => Promise<OpenedFolder | null>, isFirst: boolean) => {
+    try {
+      const next = await request();
+      setFailure(undefined);
+      if (!next && !isFirst) return;
+      setFolder(next);
+      setQuery("");
+      setLastRead(undefined);
+    } catch (reason) {
+      setFailure(toFailure(reason));
+    }
+  }, []);
+  const openFolder = () => void use(chooseFolder, false);
+
+  useEffect(() => void use(currentFolder, true), [use]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "," || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      setView("settings");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const toggleSidebar = () => setShell({ ...shell, collapsed: !shell.collapsed });
+  const actions: Record<string, () => void> = {
+    overview: () => setView("overview"),
+    search: () => setView("search"),
+    settings: () => setView("settings"),
+    open: openFolder,
+    sidebar: toggleSidebar,
+    swap: () => {
+      setView("search");
+      setSplit({ ...split, flipped: !split.flipped });
+    },
+    theme: () => setOverrides(withValue(overrides, "appearance.theme", theme === "dark" ? "light" : "dark")),
+    ...Object.fromEntries(MODULES.map((item) => [`settings:${item.id}`, () => openSettings(item.id)])),
+  };
+  const commands = [
+    { id: "overview", label: "Tổng quan", group: "Đi tới màn", icon: <OverviewIcon /> },
+    { id: "search", label: "Tìm mã", group: "Đi tới màn", icon: <CodeSearchIcon /> },
+    { id: "settings", label: "Mở Cài đặt", group: "Đi tới màn", icon: <SettingsIcon />, shortcut: "⌘," },
+    { id: "open", label: "Mở thư mục khác", group: "Không gian làm việc", icon: <FolderIcon /> },
+    { id: "sidebar", label: shell.collapsed ? "Mở thanh bên" : "Gập thanh bên", group: "Bố cục", icon: <SidebarIcon />, shortcut: "⌘B" },
+    { id: "swap", label: "Đảo hai cột", group: "Bố cục", icon: <SwapIcon /> },
+    { id: "theme", label: theme === "dark" ? "Chuyển sang nền sáng" : "Chuyển sang nền tối", group: "Giao diện", icon: <ThemeIcon /> },
+    ...MODULES.map((item) => ({ id: `settings:${item.id}`, label: item.title === "Tìm mã" ? "Cài đặt tìm mã" : item.title, group: "Cài đặt", icon: MODULE_ICONS[item.id] })),
+  ];
+
+  const path =
+    view === "settings" ? [] : [{ label: "Workspace" }, ...(folder ? [{ label: folder.name, onSelect: view === "overview" ? undefined : () => setView("overview") }] : [])];
+
+  return (
+    <main
+      className="fl-root app"
+      data-theme={theme}
+      data-motion={valueOf(overrides, "appearance.motion") === "reduce" ? "reduce" : undefined}
+      data-wrap={valueOf(overrides, "appearance.code_wrap") || undefined}
+      style={{ "--app-code-size": `${valueOf(overrides, "appearance.code_size")}px` } as CSSProperties}
+    >
+      <div className="workspace">
+        <AppShell
+          layout={shell}
+          onLayoutChange={setShell}
+          separatorLabel="Độ rộng thanh điều hướng"
+          sidebar={
+            <Sidebar label="Điều hướng FLOW" toggleShortcut="⌘B" collapsed={shell.collapsed} toggleLabel="Gập hoặc mở điều hướng" onToggle={toggleSidebar}>
+              <CommandMenu
+                label="Tìm chức năng"
+                placeholder="Tìm chức năng"
+                shortcutLabel="⌘K"
+                closeLabel="Esc"
+                commands={commands}
+                emptyLabel={(text) => `Không có chức năng khớp “${text}”`}
+                onRun={(id) => actions[id]?.()}
+              />
+              <SidebarSection title="Không gian làm việc">
+                <SidebarItem icon={<OverviewIcon />} label={TITLES.overview} current={view === "overview"} onClick={() => setView("overview")} />
+                <SidebarItem icon={<CodeSearchIcon />} label={TITLES.search} current={view === "search"} onClick={() => setView("search")} />
+              </SidebarSection>
+              <SidebarSection>
+                <SidebarItem icon={<SettingsIcon />} label={TITLES.settings} current={view === "settings"} onClick={() => setView("settings")} />
+              </SidebarSection>
+            </Sidebar>
+          }
+        >
+          <PageHeader
+            pathLabel="Đường dẫn"
+            path={path}
+            title={TITLES[view]}
+            actions={
+              view === "settings" ? (
+                <Tag tone="idle">Dữ liệu mẫu</Tag>
+              ) : (
+                folder && (
+                  <Button icon={<FolderIcon />} onClick={openFolder}>
+                    Mở thư mục khác
+                  </Button>
+                )
+              )
+            }
+          />
+          {view === "settings" ? (
+            <SettingsPage module={module} onModule={setModule} overrides={overrides} onOverrides={setOverrides} repos={folder ? [folder.path] : []} onResetLayout={resetLayout} />
+          ) : folder && !failure ? (
+            view === "overview" ? (
+              <Overview folder={folder} lastRead={lastRead} onSearch={() => setView("search")} />
+            ) : (
+              <CodeSearch key={folder.path} folder={folder} query={query} onQuery={setQuery} split={split} onSplit={setSplit} onRead={setLastRead} />
+            )
+          ) : (
+            <section className="overview app-start">
+              {failure ? (
+                <FailureNotice title="Chưa mở được thư mục" failure={failure} />
+              ) : (
+                folder === null && <EmptyState title="Chưa mở thư mục nào">Chọn thư mục của một repo để tìm mã. FLOW chỉ đọc trong thư mục này.</EmptyState>
+              )}
+              {(failure || folder === null) && (
+                <Button icon={<FolderIcon />} variant="primary" onClick={openFolder}>
+                  Mở thư mục
+                </Button>
+              )}
+            </section>
+          )}
+        </AppShell>
+        <AppStatus folder={folder ?? undefined} lastRead={lastRead} overrides={overrides} onSettings={openSettings} />
+      </div>
+      <TooltipLayer />
+    </main>
+  );
+}

@@ -1,6 +1,6 @@
 # Thiết kế giao diện
 
-Giao diện của FLOW trông ra sao và hoạt động thế nào. Trạng thái: khung, dấu ấn và ngôn ngữ hình khối đã duyệt ngày 2026-12-24, **chưa có trong mã**. Yêu cầu ở REQ-022, REQ-023, REQ-024; lý do chọn công nghệ ở ADR-0010.
+Giao diện của FLOW trông ra sao và hoạt động thế nào. Trạng thái: khung, dấu ấn và ngôn ngữ hình khối đã duyệt ngày 2026-12-24. Desk đã có khung, Tìm mã, Tổng quan và Cài đặt; phần nào còn dữ liệu mẫu ghi ở [kiến trúc](../architecture/overview.md#desk). Yêu cầu ở REQ-022, REQ-023, REQ-024; lý do chọn công nghệ ở ADR-0010.
 
 ## Ba nơi, hai giao diện
 
@@ -77,7 +77,7 @@ Thanh bên chỉ dẫn đường và tìm chức năng. Ô tìm mã nằm trong 
 
 ### Tìm mã
 
-Duyệt ngày 2026-12-24; đi theo REQ-025, REQ-026 và REQ-027, mã Rust làm sau khi M2 qua cổng.
+Duyệt ngày 2026-12-24; đi theo REQ-025, REQ-026 và REQ-027, làm trong mốc W vì không cần model.
 
 - Cột trái có ô tìm với ba nút `Aa`, `ab`, `.*`, ô phạm vi, câu tóm tắt, số tệp đã đọc, bỏ qua, dòng bị che, rồi danh sách chỗ khớp. Cột phải mở cả tệp tại chỗ khớp đang đứng.
 - Ô phạm vi ghi phạm vi bằng chữ, như "Tất cả 77 repo", "3 trong 77 repo" hoặc tên repo khi chỉ chọn một, kèm thư mục gốc. Mở tại một repo hay một thư mục con thì chỉ còn một dòng chữ, không có gì để bấm.
@@ -87,6 +87,7 @@ Duyệt ngày 2026-12-24; đi theo REQ-025, REQ-026 và REQ-027, mã Rust làm s
 - Phạm vi có hơn một repo thì kết quả nhóm theo repo. Băng tên repo nền lõm, có nhánh và số chỗ khớp, dính ở đầu danh sách ngay từ đầu; dòng cuộn tới thì khuất dưới băng.
 - Chưa chọn repo nào thì có nút chọn tất cả. Không khớp trong các repo đã chọn thì có nút tìm trong cả thư mục. Đang đọc thì kết quả hiện dần, có thanh tiến độ và nút dừng; dừng rồi thì ghi rõ kết quả chưa đủ và có nút đọc tiếp.
 - Đảo hai cột thì cả hai cột giữ nguyên chỗ đang cuộn.
+- Desk hiện tìm bằng BM25 trong một thư mục: mỗi dòng kết quả là một đoạn khớp, ba nút `Aa`, `ab`, `.*` hiện mờ và ghi rõ lõi chưa hỗ trợ cho tới khi có REQ-025, chưa chọn được nhiều repo cho tới khi có REQ-026.
 
 ### Thanh trạng thái
 

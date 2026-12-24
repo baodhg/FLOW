@@ -127,7 +127,7 @@ impl Answer {
             text,
             workspace: workspace.into(),
             page: None,
-            warnings: scan_warnings(workspace),
+            warnings: Warning::from_scan(workspace),
         })
     }
 }
@@ -430,24 +430,6 @@ fn internal(error: serde_json::Error) -> Error {
     Error::new(ErrorCode::Internal, "cannot encode the result").caused_by(error)
 }
 
-fn scan_warnings(workspace: &Workspace) -> Vec<Warning> {
-    let mut warnings = Vec::new();
-    let skipped: usize = workspace.skipped.values().sum();
-    if skipped > 0 {
-        let reasons = serde_json::to_string(&workspace.skipped).unwrap_or_default();
-        let message = format!("{skipped} files or folders were not read: {reasons}");
-        warnings.push(Warning::new(WarningCode::FilesSkipped, message));
-    }
-    if workspace.redacted_lines > 0 {
-        let message = format!(
-            "{} lines that look like secrets were hidden",
-            workspace.redacted_lines
-        );
-        warnings.push(Warning::new(WarningCode::LinesRedacted, message));
-    }
-    warnings
-}
-
 fn find(target: &Target, query: &str, limit: usize, cursor: Option<&str>) -> Result<Answer> {
     let workspace = Workspace::scan(&target.repo)?;
     let found = search_page(&workspace.files, query, limit, cursor)?;
@@ -471,13 +453,7 @@ fn find(target: &Target, query: &str, limit: usize, cursor: Option<&str>) -> Res
     }
     let mut answer = Answer::new(&workspace, &found.hits, text)?;
     if found.capped > 0 {
-        let message = format!(
-            "{} more matches are hidden in files that already show two",
-            found.capped
-        );
-        answer
-            .warnings
-            .push(Warning::new(WarningCode::ResultsCapped, message));
+        answer.warnings.push(Warning::results_capped(found.capped));
     }
     answer.page = Some(found.page);
     Ok(answer)

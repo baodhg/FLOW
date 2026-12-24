@@ -1,0 +1,96 @@
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::Path;
+
+use flow_local::error::ErrorCode;
+use flow_local::workspace::read_file;
+use tempfile::TempDir;
+
+fn write(root: &Path, path: &str, text: &str) {
+    let file = root.join(path);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, text).unwrap();
+}
+
+fn refusal(root: &Path, path: &str) -> String {
+    let error = read_file(root, path).unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidArgument, "{path}");
+    error.to_string()
+}
+
+#[test]
+fn đọc_cả_tệp_và_đếm_dòng_bị_che() {
+    let root = TempDir::new().unwrap();
+    let value = "z".repeat(20);
+    write(
+        root.path(),
+        "src/a.ts",
+        &format!("const before = 1\nconst apiKey = \"{value}\"\nconst after = 2"),
+    );
+    let (file, redacted_lines) = read_file(root.path(), "src/a.ts").unwrap();
+    assert_eq!(file.path, "src/a.ts");
+    assert_eq!(
+        file.lines,
+        ["const before = 1", "[redacted]", "const after = 2"]
+    );
+    assert_eq!(redacted_lines, 1);
+}
+
+#[test]
+fn từ_chối_đường_dẫn_ra_ngoài_thư_mục_đã_chọn() {
+    let parent = TempDir::new().unwrap();
+    write(parent.path(), "private.ts", "outside");
+    write(parent.path(), "repo/src/a.ts", "inside");
+    let root = parent.path().join("repo");
+    let absolute = parent.path().join("private.ts");
+    for path in [
+        "../private.ts",
+        "src/../../private.ts",
+        "src/../src/a.ts",
+        "./src/a.ts",
+        "",
+        absolute.to_str().unwrap(),
+    ] {
+        assert!(refusal(&root, path).contains("outside"), "{path}");
+    }
+}
+
+#[test]
+fn từ_chối_đường_dẫn_đi_qua_liên_kết_tượng_trưng() {
+    let outside = TempDir::new().unwrap();
+    write(outside.path(), "private.ts", "outside");
+    let root = TempDir::new().unwrap();
+    write(root.path(), "src/a.ts", "inside");
+    symlink(outside.path(), root.path().join("linked")).unwrap();
+    symlink(
+        outside.path().join("private.ts"),
+        root.path().join("alias.ts"),
+    )
+    .unwrap();
+    symlink(root.path().join("src"), root.path().join("inner")).unwrap();
+    for path in ["linked/private.ts", "alias.ts", "inner/a.ts"] {
+        assert!(refusal(root.path(), path).contains("symbolic link"));
+    }
+}
+
+#[test]
+fn từ_chối_tệp_mà_tìm_mã_không_đọc_kèm_lý_do() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), ".gitignore", "ignored.ts\n");
+    write(root.path(), "ignored.ts", "text");
+    write(root.path(), "deploy/prod.env", "KEY=1");
+    write(root.path(), ".github/ci.yml", "on: push");
+    write(root.path(), "node_modules/a/index.js", "text");
+    write(root.path(), "src/a.ts", "text");
+    for (path, reason) in [
+        ("ignored.ts", "ignored"),
+        ("deploy/prod.env", "secret_path"),
+        (".github/ci.yml", "hidden"),
+        ("node_modules/a/index.js", "build_directory"),
+        ("src", "not a file"),
+        ("src/missing.ts", "no such file"),
+    ] {
+        let message = refusal(root.path(), path);
+        assert!(message.contains(reason), "{path}: {message}");
+    }
+}

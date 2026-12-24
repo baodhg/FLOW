@@ -1,0 +1,10 @@
+import { createRoot } from "react-dom/client";
+import { App } from "./App";
+import "./kit/fonts.css";
+import "./kit/tokens.css";
+import "./kit/kit.css";
+import "./app.css";
+import "./screens/settings.css";
+import "./screens/status-bar.css";
+
+createRoot(document.getElementById("root")!).render(<App />);

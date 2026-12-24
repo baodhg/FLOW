@@ -29,7 +29,20 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `process` | 0 nền | Chạy chương trình khác có giới hạn thời gian | không |
 | `text` | 0 nền | Tách từ, bỏ dấu, ước lượng token | không |
 
-Một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, phần cứng qua `machine`.
+Lõi và CLI là một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, phần cứng qua `machine`.
+
+## Desk
+
+Theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), `desk/` là crate riêng `flow-desk` trong cùng Cargo workspace, gọi thẳng thư viện `flow_local`. Lõi không biết tới Desk hay Tauri.
+
+```
+ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
+```
+
+- Trang gọi được đúng bốn lệnh: `current_folder`, `choose_folder`, `search` và `read_file`. Hai lệnh sau trả cùng lớp bọc với `--json` của CLI.
+- Người dùng chọn thư mục bằng tham số khi mở Desk hoặc hộp thoại của hệ điều hành. Trang không gửi được thư mục gốc.
+- `read_file` chỉ mở tệp mà `search` đọc được; `workspace` tự kiểm đường dẫn.
+- Màn Tìm mã, Tổng quan và mục Bỏ qua ở thanh trạng thái dùng dữ liệu thật. Màn Cài đặt và các mục Model, Chia sẻ, Harness, Swap còn là dữ liệu mẫu, có ghi rõ trên màn hình.
 
 ## MCP sau M2
 
@@ -51,7 +64,7 @@ Lý do của từng lựa chọn nằm ở [sổ quyết định](../decisions/R
 
 1. Có REQ `agreed` và thuộc mốc hiện tại.
 2. Phần đọc tệp đi qua `workspace`, gọi model đi qua `runtime`, chạy chương trình đi qua `process`. Không mở đường thứ hai.
-3. Thư viện nằm trong `src/`, CLI chỉ đọc tham số và in kết quả.
+3. Khả năng nằm trong `src/`. CLI chỉ đọc tham số và in kết quả; Desk chỉ nhận lệnh IPC và gọi lõi.
 4. Hành vi có test trong `tests/`, đặt theo điều người dùng thấy.
 
 ## Tích hợp FLOW Harness
