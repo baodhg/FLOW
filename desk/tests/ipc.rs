@@ -153,6 +153,20 @@ fn trang_không_chọn_được_thư_mục_qua_tham_số() {
 }
 
 #[test]
+fn trang_không_chọn_được_chương_trình_hoặc_tham_số_agent() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(Some(root.path()));
+    assert!(
+        desk.call(
+            "create_agent_session",
+            json!({"program": "/bin/sh", "arguments": ["-c", "echo unsafe"]}),
+        )
+        .is_err()
+    );
+    assert!(desk.call("plugin:shell|execute", json!({})).is_err());
+}
+
+#[test]
 fn chưa_chọn_thư_mục_hoặc_tham_số_sai_thì_báo_lỗi_có_nguyên_nhân() {
     let desk = Desk::open(None);
     assert_eq!(desk.call("current_folder", json!({})).unwrap(), Value::Null);

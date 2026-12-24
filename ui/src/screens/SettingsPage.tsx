@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   Button,
+  AgentIcon,
   CheckIcon,
   ChevronDownIcon,
   ColumnLeftIcon,
@@ -51,6 +52,7 @@ import {
 import { count } from "../format";
 import { LEVELS, MODULES, SAFEGUARDS, SETTINGS, SHARED_DATA, SHORTCUTS, isLevel, isUsable, matchesWords, sharingKey, valueOf, withValue } from "./settingsCatalog";
 import type { Level, Module, ModuleId, Overrides, Setting, SettingId, SettingValue } from "./settingsCatalog";
+import type { ConfiguredAgent } from "../core";
 
 export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
   appearance: <ThemeIcon />,
@@ -258,9 +260,12 @@ interface SettingsPageProps {
   onOverrides: (next: Overrides) => void;
   repos: string[];
   onResetLayout: () => void;
+  onChooseWorktreeDirectory: () => void;
+  agents: ConfiguredAgent[];
+  onToggleAgent: (name: string, enabled: boolean) => void;
 }
 
-export function SettingsPage({ module, onModule, overrides, onOverrides, repos, onResetLayout }: SettingsPageProps) {
+export function SettingsPage({ module, onModule, overrides, onOverrides, repos, onResetLayout, onChooseWorktreeDirectory, agents, onToggleAgent }: SettingsPageProps) {
   const [query, setQuery] = useState("");
   const panel = useRef<HTMLDivElement>(null);
   const isSearching = query.trim() !== "";
@@ -301,7 +306,11 @@ export function SettingsPage({ module, onModule, overrides, onOverrides, repos, 
         ),
       }));
     }
-    if (item.id === "data") return [{ key: "data", text: [item.title], node: <DataPanel overrides={overrides} onReplace={onOverrides} /> }];
+    if (item.id === "data") return [
+      ...agents.map((agent) => ({ key: `agent:${agent.name}`, text: [agent.name, agent.provider, "agent"], node: <SettingRow icon={<AgentIcon />} label={agent.name} detail={`${agent.provider}${agent.program_found ? "" : " · không tìm thấy chương trình trong PATH"}`}><Button icon={<SettingsIcon />} disabled={!agent.program_found} onClick={() => onToggleAgent(agent.name, !agent.enabled)}>{agent.enabled ? "Tắt agent" : "Bật agent"}</Button></SettingRow> })),
+      { key: "worktree-directory", text: ["Thư mục worktree", "agent"], node: <SettingRow icon={<AgentIcon />} label="Thư mục worktree cho agent" detail="Nơi FLOW tạo worktree riêng cho từng phiên agent."><Button icon={<FolderIcon />} onClick={onChooseWorktreeDirectory}>Chọn thư mục</Button></SettingRow> },
+      { key: "data", text: [item.title], node: <DataPanel overrides={overrides} onReplace={onOverrides} /> },
+    ];
     const rows = item.settings.map((id) => {
       const setting = SETTINGS[id] as Setting;
       return { key: id as string, text: [setting.label, setting.detail, setting.keywords, id], node: <SettingControl id={id} overrides={overrides} onChange={change} /> as ReactNode };

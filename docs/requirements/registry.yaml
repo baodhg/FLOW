@@ -363,14 +363,14 @@ requirements:
     decision: agreed
     source: "Người dùng ngày 2026-12-24: muốn điều phối nhiều phiên Claude và Codex cùng lúc như Orca. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất"
     milestone: later
-    delivery: planned
+    delivery: partial
     acceptance:
       - Tạo worktree riêng cho từng agent trong thư mục người dùng chọn, không động tới cây đang làm
       - Agent là chương trình người dùng chỉ định trong cài đặt, không lấy từ repo hay đầu ra của model
       - Hiện trạng thái từng agent, dừng được từng agent; đóng Desk thì hỏi trước khi dừng agent đang chạy
       - Ghi rõ trên giao diện agent nào gửi mã tới nhà cung cấp trên mây
       - Đạt mọi điều kiện cho Desk ở tài liệu an toàn
-    evidence: []
+    evidence: [desk/src/agents.rs, desk/src/commands.rs, desk/tests/agents.rs, desk/tests/agent_schema.rs, desk/tests/ipc.rs, ui/src/screens/Agents.tsx]
 
   - id: REQ-033
     title: Soát diff của worktree trước khi gộp

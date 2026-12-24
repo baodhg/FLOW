@@ -1,0 +1,246 @@
+use std::error::Error;
+use std::fs;
+use std::io::BufReader;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
+
+use flow_desk::agents::{
+    AgentDefinition, AgentSettings, AgentSupervisor, WorktreeManager, allowed_roots,
+};
+use flow_terminal::{Supervisor, guard_sessions};
+use tempfile::TempDir;
+
+type TestResult = Result<(), Box<dyn Error>>;
+
+fn git(directory: &Path, args: &[&str]) -> TestResult {
+    let status = Command::new("git")
+        .args(args)
+        .current_dir(directory)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .status()?;
+    assert!(status.success());
+    Ok(())
+}
+
+fn repository() -> Result<(TempDir, PathBuf), Box<dyn Error>> {
+    let parent = TempDir::new()?;
+    let root = parent.path().join("repo");
+    fs::create_dir(&root)?;
+    git(&root, &["init", "-b", "main"])?;
+    git(&root, &["config", "user.name", "Test"])?;
+    git(&root, &["config", "user.email", "test@example.invalid"])?;
+    fs::write(root.join("tracked.txt"), "base\n")?;
+    git(&root, &["add", "."])?;
+    git(&root, &["commit", "-m", "base"])?;
+    Ok((parent, root))
+}
+
+#[test]
+fn tạo_xoá_worktree_an_toàn_và_từ_chối_xoá_khi_còn_thay_đổi() -> TestResult {
+    let (parent, root) = repository()?;
+    let manager = WorktreeManager::new();
+    let worktrees = parent.path().join("agents");
+    fs::create_dir(&worktrees)?;
+    let path = manager.create(&root, &worktrees, "claude", "main")?;
+    assert!(path.join("tracked.txt").is_file());
+    assert!(manager.remove(&root, &path, false).is_ok());
+
+    let path = manager.create(&root, &worktrees, "codex", "main")?;
+    fs::write(path.join("tracked.txt"), "changed\n")?;
+    assert!(manager.remove(&root, &path, false).is_err());
+    assert!(path.exists());
+    manager.remove(&root, &path, true)?;
+    assert!(!path.exists());
+    Ok(())
+}
+
+#[test]
+fn tạo_worktree_không_chạy_hook_hoặc_filter() -> TestResult {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (parent, root) = repository()?;
+    let marker = parent.path().join("ran");
+    let hook = root.join(".git/hooks/post-checkout");
+    fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\n", marker.display()))?;
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755))?;
+    let attrs = root.join(".gitattributes");
+    fs::write(&attrs, "*.txt filter=evil\n")?;
+    git(&root, &["add", ".gitattributes"])?;
+    git(&root, &["commit", "-m", "attributes"])?;
+    git(
+        &root,
+        &[
+            "config",
+            "filter.evil.smudge",
+            &format!("touch {}", marker.display()),
+        ],
+    )?;
+    let manager = WorktreeManager::new();
+    let worktrees = parent.path().join("agents");
+    fs::create_dir(&worktrees)?;
+    manager.create(&root, &worktrees, "claude", "main")?;
+    assert!(!marker.exists());
+    Ok(())
+}
+
+#[test]
+fn agent_giả_chạy_trong_worktree_và_dừng_được() -> TestResult {
+    let root = TempDir::new()?;
+    let definition = AgentDefinition {
+        name: "fake".to_owned(),
+        program: "/bin/sh".into(),
+        arguments: vec!["-c".to_owned(), "pwd; sleep 20".to_owned()],
+        provider: "local".to_owned(),
+        enabled: true,
+    };
+    let supervisor = AgentSupervisor::default();
+    let id = supervisor.start(&definition, "agent/fake".to_owned(), root.path())?;
+    let mut output = supervisor.list();
+    for _ in 0..20 {
+        if output[0]
+            .last_output
+            .contains(root.path().to_string_lossy().as_ref())
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        output = supervisor.list();
+    }
+    assert!(
+        output[0]
+            .last_output
+            .contains(root.path().to_string_lossy().as_ref())
+    );
+    supervisor.stop(id)?;
+    assert!(!supervisor.has_running());
+    Ok(())
+}
+
+#[test]
+fn supervisor_khi_đóng_không_để_agent_chạy_sót() -> TestResult {
+    let root = TempDir::new()?;
+    let pid_file = root.path().join("agent.pid");
+    let definition = AgentDefinition {
+        name: "fake".to_owned(),
+        program: "/bin/sh".into(),
+        arguments: vec![
+            "-c".to_owned(),
+            format!("sleep 20 & echo $! > {}; wait", pid_file.display()),
+        ],
+        provider: "local".to_owned(),
+        enabled: true,
+    };
+    let supervisor = AgentSupervisor::default();
+    supervisor.start(&definition, "agent/fake".to_owned(), root.path())?;
+    for _ in 0..40 {
+        if pid_file.is_file() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let pid = fs::read_to_string(&pid_file)?;
+    drop(supervisor);
+    let status = Command::new("kill").args(["-0", pid.trim()]).status()?;
+    assert!(!status.success());
+    Ok(())
+}
+
+#[test]
+fn allowed_roots_chỉ_lấy_từ_thư_mục_mở_và_cài_đặt() -> TestResult {
+    let opened = TempDir::new()?;
+    let worktrees = TempDir::new()?;
+    let settings = AgentSettings {
+        worktree_directory: Some(worktrees.path().to_path_buf()),
+        agents: Vec::new(),
+        other: Default::default(),
+    };
+    let roots = allowed_roots(Some(opened.path()), &settings)?;
+    assert_eq!(
+        roots,
+        vec![
+            opened.path().canonicalize()?,
+            worktrees.path().canonicalize()?
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn cha_thử_nghiệm_agent_bị_sigkill_không_để_lại_tiến_trình() -> TestResult {
+    let directory = TempDir::new()?;
+    let marker = directory.path().join("agent.pid");
+    let mut desk = Command::new(std::env::current_exe()?)
+        .args(["--exact", "desk_chạy_agent_thử_nghiệm", "--nocapture"])
+        .env("FLOW_AGENT_GUARDED_DIRECTORY", directory.path())
+        .spawn()?;
+    for _ in 0..100 {
+        if marker.is_file() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let pid = fs::read_to_string(marker)?;
+    Command::new("/bin/kill")
+        .args(["-KILL", &desk.id().to_string()])
+        .status()?;
+    let _ = desk.wait();
+    let stopped = std::time::Instant::now();
+    while stopped.elapsed() < std::time::Duration::from_secs(2) {
+        if !Command::new("/bin/kill")
+            .args(["-0", pid.trim()])
+            .status()?
+            .success()
+        {
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(
+        !Command::new("/bin/kill")
+            .args(["-0", pid.trim()])
+            .status()?
+            .success()
+    );
+    Ok(())
+}
+
+#[test]
+fn desk_chạy_agent_thử_nghiệm() -> TestResult {
+    let Ok(directory) = std::env::var("FLOW_AGENT_GUARDED_DIRECTORY") else {
+        return Ok(());
+    };
+    let marker = Path::new(&directory).join("agent.pid");
+    let mut guard = Command::new(std::env::current_exe()?);
+    guard
+        .args(["--exact", "trình_canh_agent_thử_nghiệm", "--nocapture"])
+        .env("FLOW_AGENT_IS_GUARD", "1");
+    let pty = Arc::new(Supervisor::new(16 * 1024).guarded_by(guard));
+    let agents = AgentSupervisor::with_pty(pty);
+    let definition = AgentDefinition {
+        name: "fake".into(),
+        program: "/bin/sh".into(),
+        arguments: vec![
+            "-c".into(),
+            format!("sleep 30 & echo $! > {}; wait", marker.display()),
+        ],
+        provider: "local".into(),
+        enabled: true,
+    };
+    let id = agents.start(&definition, "agent/fake".into(), Path::new(&directory))?;
+    let _ = id;
+    while !marker.is_file() {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    std::thread::sleep(std::time::Duration::from_secs(30));
+    Ok(())
+}
+
+#[test]
+fn trình_canh_agent_thử_nghiệm() -> TestResult {
+    if std::env::var_os("FLOW_AGENT_IS_GUARD").is_some() {
+        guard_sessions(BufReader::new(std::io::stdin()))?;
+    }
+    Ok(())
+}

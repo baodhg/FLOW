@@ -11,6 +11,14 @@ const COMMANDS: &[&str] = &[
     "resize_terminal",
     "acknowledge_terminal",
     "close_terminal",
+    "list_configured_agents",
+    "set_agent_enabled",
+    "allowed_worktree_roots",
+    "choose_worktree_directory",
+    "create_agent_session",
+    "list_agent_sessions",
+    "stop_agent_session",
+    "remove_agent_worktree",
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

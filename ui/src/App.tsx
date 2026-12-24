@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { CSSProperties } from "react";
-import { chooseFolder, currentFolder, toFailure } from "./core";
-import type { Failure, Meta, OpenedFolder } from "./core";
+import { chooseFolder, chooseWorktreeDirectory, currentFolder, listConfiguredAgents, setAgentEnabled, toFailure } from "./core";
+import type { ConfiguredAgent, Failure, Meta, OpenedFolder } from "./core";
 import {
   AppShell,
+  AgentIcon,
   Button,
   CloseIcon,
   CodeSearchIcon,
@@ -31,6 +32,7 @@ import {
 import type { ShellLayout, SplitLayout } from "./kit";
 import { AppStatus } from "./screens/AppStatus";
 import { CodeSearch } from "./screens/CodeSearch";
+import { Agents } from "./screens/Agents";
 import { FailureNotice } from "./screens/FailureNotice";
 import { Overview } from "./screens/Overview";
 import { MODULE_ICONS, SettingsPage } from "./screens/SettingsPage";
@@ -39,9 +41,9 @@ import { useTerminals } from "./screens/useTerminals";
 import { MODULES, isOverrides, valueOf, withValue } from "./screens/settingsCatalog";
 import type { ModuleId } from "./screens/settingsCatalog";
 
-type View = "overview" | "search" | "settings";
+type View = "overview" | "search" | "agents" | "settings";
 
-const TITLES: Record<View, string> = { overview: "Tổng quan", search: "Tìm mã", settings: "Cài đặt" };
+const TITLES: Record<View, string> = { overview: "Tổng quan", search: "Tìm mã", agents: "Agent", settings: "Cài đặt" };
 const START_SHELL: ShellLayout = { ...DEFAULT_SHELL_LAYOUT, width: 186 };
 const START_RATIO = 0.32;
 
@@ -56,6 +58,7 @@ const isShellLayout = (value: unknown): value is ShellLayout => {
   return typeof layout?.width === "number" && layout.width >= 150 && layout.width <= 300 && typeof layout.collapsed === "boolean";
 };
 const isRatio = (value: unknown): value is number => typeof value === "number" && value >= 0.1 && value <= 0.9;
+const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
 export function App() {
   const [shell, setShell] = usePersistentState("shell-layout", START_SHELL, isShellLayout);
@@ -67,6 +70,9 @@ export function App() {
   const [failure, setFailure] = useState<Failure>();
   const [query, setQuery] = useState("");
   const [lastRead, setLastRead] = useState<Meta>();
+  const [agents, setAgents] = useState<ConfiguredAgent[]>([]);
+  const [agentRatio, setAgentRatio] = usePersistentState("agent-ratio", START_RATIO, isRatio);
+  const [agentFlipped, setAgentFlipped] = usePersistentState("agent-flipped", false, isBoolean);
   const [dock, setDock] = usePersistentState("terminal-dock", START_DOCK, isDockLayout);
   const isSystemDark = useSyncExternalStore(watchDark, () => darkQuery.matches);
 
@@ -119,6 +125,7 @@ export function App() {
   const openFolder = () => void use(chooseFolder, false);
 
   useEffect(() => void use(currentFolder, true), [use]);
+  useEffect(() => { void listConfiguredAgents().then(setAgents).catch((reason) => setFailure(toFailure(reason))); }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -144,6 +151,7 @@ export function App() {
   const actions: Record<string, () => void> = {
     overview: () => setView("overview"),
     search: () => setView("search"),
+    agents: () => setView("agents"),
     settings: () => setView("settings"),
     open: openFolder,
     terminal: showTerminal,
@@ -162,6 +170,7 @@ export function App() {
   const commands = [
     { id: "overview", label: "Tổng quan", group: "Đi tới màn", icon: <OverviewIcon /> },
     { id: "search", label: "Tìm mã", group: "Đi tới màn", icon: <CodeSearchIcon /> },
+    { id: "agents", label: "Agent", group: "Đi tới màn", icon: <AgentIcon /> },
     { id: "settings", label: "Mở Cài đặt", group: "Đi tới màn", icon: <SettingsIcon />, shortcut: "⌘," },
     { id: "open", label: "Mở thư mục khác", group: "Không gian làm việc", icon: <FolderIcon /> },
     { id: "terminal", label: "Terminal", group: "Đi tới màn", icon: <TerminalIcon />, shortcut: "⌃`" },
@@ -209,6 +218,7 @@ export function App() {
               <SidebarSection title="Không gian làm việc">
                 <SidebarItem icon={<OverviewIcon />} label={TITLES.overview} current={view === "overview"} onClick={() => setView("overview")} />
                 <SidebarItem icon={<CodeSearchIcon />} label={TITLES.search} current={view === "search"} onClick={() => setView("search")} />
+                <SidebarItem icon={<AgentIcon />} label={TITLES.agents} current={view === "agents"} onClick={() => setView("agents")} />
                 <SidebarItem icon={<TerminalIcon />} label="Terminal" expanded={isDockOpen} onClick={toggleTerminal} />
               </SidebarSection>
               <SidebarSection>
@@ -234,7 +244,9 @@ export function App() {
             }
           />
           {view === "settings" ? (
-            <SettingsPage module={module} onModule={setModule} overrides={overrides} onOverrides={setOverrides} repos={folder ? [folder.path] : []} onResetLayout={resetLayout} />
+            <SettingsPage module={module} onModule={setModule} overrides={overrides} onOverrides={setOverrides} repos={folder ? [folder.path] : []} onResetLayout={resetLayout} agents={agents} onToggleAgent={(name, enabled) => void setAgentEnabled(name, enabled).then(setAgents).catch((reason) => setFailure(toFailure(reason)))} onChooseWorktreeDirectory={() => void chooseWorktreeDirectory().catch((reason) => setFailure(toFailure(reason)))} />
+          ) : view === "agents" ? (
+            <Agents folder={folder ?? null} agents={agents} split={{ ratio: agentRatio, flipped: agentFlipped }} onSplit={(layout) => { setAgentRatio(layout.ratio); setAgentFlipped(layout.flipped); }} onOpenSettings={() => openSettings("data")} />
           ) : folder && !failure ? (
             view === "overview" ? (
               <Overview lastRead={lastRead} onSearch={() => setView("search")} />

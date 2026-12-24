@@ -11,6 +11,7 @@ use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Runtime, State};
 
+use crate::agents::{AgentInfo, AgentRuntime, AgentSessionInfo, allowed_roots, configured_agents};
 use crate::folder::{OpenedFolder, Selection};
 use crate::terminals::Terminals;
 
@@ -190,6 +191,163 @@ fn path_inside(root: &Path, location: &str) -> Option<String> {
     let path = Path::new(location).strip_prefix(root).ok()?.to_str()?;
     workspace::locate_folder(root, path).ok()?;
     Some(path.to_owned())
+}
+
+#[derive(Debug, Serialize)]
+pub struct AgentSessionView {
+    #[serde(flatten)]
+    pub session: AgentSessionInfo,
+    pub changed_files: usize,
+    pub added_lines: usize,
+    pub removed_lines: usize,
+}
+
+#[tauri::command]
+pub fn list_configured_agents(agents: State<'_, AgentRuntime>) -> Answer<Vec<AgentInfo>> {
+    answer("list_configured_agents", |_| {
+        Ok(configured_agents(&agents.registry.settings()?))
+    })
+}
+
+#[tauri::command]
+pub fn set_agent_enabled(
+    name: String,
+    enabled: bool,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Vec<AgentInfo>> {
+    answer("set_agent_enabled", |_| {
+        let settings = agents.registry.set_agent_enabled(&name, enabled)?;
+        Ok(configured_agents(&settings))
+    })
+}
+
+#[tauri::command]
+pub fn allowed_worktree_roots(
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Vec<String>> {
+    answer("allowed_worktree_roots", |_| {
+        let opened = selection
+            .current()
+            .map(|folder| std::path::PathBuf::from(folder.path));
+        Ok(
+            allowed_roots(opened.as_deref(), &agents.registry.settings()?)?
+                .into_iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect(),
+        )
+    })
+}
+
+#[tauri::command(async)]
+pub fn choose_worktree_directory<R: Runtime>(
+    app: AppHandle<R>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Vec<String>> {
+    answer("choose_worktree_directory", |_| {
+        let (sender, picked) = mpsc::channel();
+        app.run_on_main_thread(move || {
+            let _ = sender.send(FileDialog::new().pick_folder());
+        })
+        .map_err(dialog_failed)?;
+        let folder = picked.recv().map_err(dialog_failed)?;
+        let Some(folder) = folder else {
+            return Ok(Vec::new());
+        };
+        let settings = agents.registry.set_worktree_directory(&folder)?;
+        Ok(allowed_roots(None, &settings)?
+            .into_iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect())
+    })
+}
+
+#[tauri::command]
+pub fn create_agent_session(
+    agent: String,
+    name: String,
+    base_branch: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<AgentSessionInfo> {
+    answer("create_agent_session", |_| {
+        agents.create_and_start(&selection.root()?, &agent, &name, &base_branch)
+    })
+}
+
+#[tauri::command]
+pub fn list_agent_sessions(agents: State<'_, AgentRuntime>) -> Answer<Vec<AgentSessionView>> {
+    answer("list_agent_sessions", |_| {
+        let sessions = agents.supervisor.list();
+        sessions
+            .into_iter()
+            .map(|session| {
+                let listing =
+                    flow_local::git::list_repositories(std::path::Path::new(&session.worktree), 0)?;
+                let repository = listing.repos.first().ok_or_else(|| {
+                    Error::new(
+                        ErrorCode::WorkspaceUnreadable,
+                        "cannot inspect agent worktree status",
+                    )
+                })?;
+                require(repository.readable, ErrorCode::WorkspaceUnreadable, || {
+                    repository
+                        .reason
+                        .clone()
+                        .unwrap_or_else(|| "cannot inspect agent worktree status".to_owned())
+                })?;
+                let worktree = repository
+                    .worktrees
+                    .iter()
+                    .find(|worktree| worktree.path == session.worktree)
+                    .ok_or_else(|| {
+                        Error::new(
+                            ErrorCode::WorkspaceUnreadable,
+                            "agent worktree is missing from git status",
+                        )
+                    })?;
+                let changed_files = worktree.changed + worktree.untracked;
+                let diff = git::diff(std::path::Path::new(&session.worktree))?;
+                let added_lines = diff
+                    .files
+                    .iter()
+                    .flat_map(|file| &file.hunks)
+                    .flat_map(|hunk| &hunk.lines)
+                    .filter(|line| line.kind == "+")
+                    .count();
+                let removed_lines = diff
+                    .files
+                    .iter()
+                    .flat_map(|file| &file.hunks)
+                    .flat_map(|hunk| &hunk.lines)
+                    .filter(|line| line.kind == "-")
+                    .count();
+                Ok(AgentSessionView {
+                    session,
+                    changed_files,
+                    added_lines,
+                    removed_lines,
+                })
+            })
+            .collect()
+    })
+}
+
+#[tauri::command]
+pub fn stop_agent_session(id: u64, agents: State<'_, AgentRuntime>) -> Answer<()> {
+    answer("stop_agent_session", |_| agents.supervisor.stop(id))
+}
+
+#[tauri::command]
+pub fn remove_agent_worktree(
+    id: u64,
+    confirmed: bool,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<()> {
+    answer("remove_agent_worktree", |_| {
+        agents.remove_worktree(&selection.root()?, id, confirmed)
+    })
 }
 
 fn answer<T>(command: &str, run: impl FnOnce(&Request) -> Result<T>) -> Answer<T> {

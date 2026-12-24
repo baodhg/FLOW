@@ -83,8 +83,9 @@
 .fl-separator[aria-orientation="horizontal"]:focus-visible::after { width: 96px; }
 .fl-dragging, .fl-dragging * { user-select: none !important; -webkit-user-select: none !important; }
 
-.fl-split { display: grid; grid-template-columns: minmax(0, var(--fl-left)) var(--fl-gap) minmax(0, var(--fl-right)); min-height: 0; height: 100%; }
+.fl-split { display: grid; grid-template-columns: minmax(0, var(--fl-left)) var(--fl-split-gap, var(--fl-gap)) minmax(0, var(--fl-right)); min-height: 0; height: 100%; }
 .fl-split-side { display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; }
+.fl-split-side[aria-hidden="true"] { visibility: hidden; pointer-events: none; }
 .fl-split-side:has(.fl-pane-lifted) { position: relative; z-index: 3; }
 .fl-pane { display: flex; flex-direction: column; overflow: hidden; }
 .fl-pane-lifted { box-shadow: var(--fl-float); }

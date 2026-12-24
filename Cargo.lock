@@ -973,6 +973,7 @@ dependencies = [
  "flow-terminal",
  "nix 0.31.4",
  "rfd",
+ "schemars 1.2.3",
  "serde",
  "serde_json",
  "tauri",
