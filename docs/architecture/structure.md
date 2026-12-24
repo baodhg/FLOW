@@ -68,6 +68,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/runtime.rs` | Gọi máy chủ model trên loopback |
 | `src/bench.rs` | Đo tốc độ model bằng mã thật |
 | `src/machine.rs` | Đọc chip, RAM, swap, runtime đã cài |
+| `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái và diff git |
 | `src/process.rs` | Chạy chương trình khác có giới hạn thời gian |
 
 ## Test
@@ -79,6 +80,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/harness.rs` | Phân biệt đúng các trạng thái của Harness |
 | `tests/bench.rs` | Số đo đúng, chỉ gọi loopback |
 | `tests/process.rs` | Chương trình treo bị dừng đúng hạn |
+| `tests/git.rs` | Repo, worktree, diff, bỏ tệp nhạy cảm và cách ly cấu hình git |
 | `tests/cli.rs` | Binary thật: response, lỗi, phân trang, log |
 | `tests/schemas.rs` | JSON Schema trong tài liệu khớp với mã |
 | `tests/docs.rs` | Tài liệu khớp với nhau và với mã |
@@ -101,6 +103,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `docs/schemas/bench.json` | Schema của `bench --json` |
 | `docs/schemas/context.json` | Schema của `context --json` |
 | `docs/schemas/doctor.json` | Schema của `doctor --json` |
+| `docs/schemas/diff.json` | Schema của `diff --json` |
+| `docs/schemas/repos.json` | Schema của `repos --json` |
 | `docs/schemas/search.json` | Schema của `search --json` |
 | `docs/schemas/error.json` | Schema của mọi lỗi |
 | `docs/decisions/README.md` | Sổ quyết định |

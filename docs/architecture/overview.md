@@ -6,7 +6,7 @@
 4 Giao diện   main
 3 Đầu ra      output
 2 Khả năng    search · context · bench · page
-1 Nguồn       workspace · harness · runtime · machine
+1 Nguồn       git · workspace · harness · runtime · machine
 0 Nền         error · process · text
 ```
 
@@ -14,12 +14,13 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 
 | Module | Tầng | Việc | Dùng |
 |---|---|---|---|
-| `main` | 4 giao diện | Đọc tham số, in kết quả, chọn mã thoát | `bench`, `context`, `error`, `harness`, `machine`, `output`, `page`, `runtime`, `search`, `workspace` |
-| `output` | 3 đầu ra | Lớp bọc JSON, metadata, cảnh báo, schema | `bench`, `context`, `error`, `harness`, `machine`, `page`, `runtime`, `search`, `workspace` |
+| `main` | 4 giao diện | Đọc tham số, in kết quả, chọn mã thoát | `bench`, `context`, `error`, `git`, `harness`, `machine`, `output`, `page`, `runtime`, `search`, `workspace` |
+| `output` | 3 đầu ra | Lớp bọc JSON, metadata, cảnh báo, schema | `bench`, `context`, `error`, `git`, `harness`, `machine`, `page`, `runtime`, `search`, `workspace` |
 | `bench` | 2 khả năng | Đo tốc độ với prompt lấy từ mã thật | `error`, `machine`, `runtime`, `workspace` |
 | `context` | 2 khả năng | Ghép luật và mã trong ngân sách token | `error`, `harness`, `search`, `text` |
 | `search` | 2 khả năng | Cắt đoạn theo dòng, xếp hạng BM25 | `error`, `page`, `text`, `workspace` |
 | `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
+| `git` | 1 nguồn | Liệt kê repo, worktree và đọc diff git | `error`, `process`, `workspace` |
 | `harness` | 1 nguồn | Luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn) | `process` |
 | `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |
 | `runtime` | 1 nguồn | Gọi llama-server trên loopback | `error`, `workspace` |

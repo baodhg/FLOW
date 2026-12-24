@@ -23,6 +23,8 @@ cargo build --release
 | `search` | Tìm mã theo từ khoá, tên định danh hay câu hỏi, trả `tệp:dòng` |
 | `context` | Ghép luật dự án với mã liên quan trong một ngân sách token |
 | `bench` | Đo `llama-server` đang chạy bằng prompt lấy từ mã thật |
+| `repos <dir>` | Liệt kê repo và worktree theo độ sâu giới hạn, kèm trạng thái git |
+| `diff <worktree>` | Đọc diff so với nhánh worktree gốc, che dòng giống bí mật |
 
 Thêm `--json` để công cụ khác đọc, theo [một chuẩn chung](docs/architecture/output-contract.md) cho dữ liệu, lỗi và phân trang. Thêm `-v` để xem log.
 

@@ -51,6 +51,8 @@ Cần người dùng duyệt riêng trước khi viết mã.
 Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), chưa có trong mã. Desk là nơi duy nhất FLOW chạy lệnh của người dùng.
 
 - Terminal và agent là chương trình người dùng chỉ định, nên được tin như người dùng. Repo, đầu ra của model và đầu ra của agent không được chọn chương trình, tham số hay thư mục chạy.
+- Cấu hình repo và attributes không được phép khiến FLOW chạy chương trình.
+- Đọc trạng thái và diff yêu cầu Git 2.40 trở lên để cố định nguồn attributes về cây rỗng; phiên bản cũ phải báo lỗi.
 - Trang không có API chạy lệnh tự do. Mỗi lệnh IPC nhận tham số có kiểu, ví dụ mã terminal hoặc mã worktree, và lõi Rust tự ghép đường dẫn từ thư mục đã chọn.
 - Đường ghi mới chỉ có hai: tạo và xoá worktree trong thư mục worktree người dùng chọn, và tệp cài đặt theo ADR-0013. Xoá worktree còn thay đổi chưa commit thì phải hỏi.
 - Mọi tiến trình con nằm trong một nhóm tiến trình do Desk giữ. Đóng Desk thì dừng cả nhóm, kể cả khi Desk bị buộc thoát lần trước thì lần mở sau dọn phần còn sót.

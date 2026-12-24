@@ -67,6 +67,63 @@ fn lỗi_khi_dùng_json_vẫn_là_json_trên_stdout() {
 }
 
 #[test]
+fn repos_và_diff_dùng_lớp_bọc_json_và_phân_trang() {
+    let parent = TempDir::new().unwrap();
+    let repo = parent.path().join("repo");
+    fs::create_dir(&repo).unwrap();
+    let init = Command::new("git")
+        .args(["init", "-b", "main"])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    assert!(init.status.success());
+    for args in [
+        ["config", "user.name", "Test"],
+        ["config", "user.email", "test@example.invalid"],
+    ] {
+        let configured = Command::new("git")
+            .args(args)
+            .current_dir(&repo)
+            .output()
+            .unwrap();
+        assert!(configured.status.success());
+    }
+    fs::write(repo.join("source.rs"), "fn source() {}\n").unwrap();
+    let committed = Command::new("git")
+        .args(["add", "."])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    assert!(committed.status.success());
+    let committed = Command::new("git")
+        .args(["commit", "-m", "initial"])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    assert!(committed.status.success());
+    let first = json(
+        &Command::new(env!("CARGO_BIN_EXE_flow-local"))
+            .args([
+                "repos",
+                parent.path().to_str().unwrap(),
+                "--json",
+                "--limit",
+                "1",
+            ])
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(first["meta"]["command"], "repos");
+    assert_eq!(first["meta"]["page"]["returned"], 1);
+    let diff = Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .args(["diff", repo.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(diff.status.code(), Some(0));
+    assert_eq!(json(&diff)["meta"]["command"], "diff");
+}
+
+#[test]
 fn lỗi_ở_chế_độ_chữ_ra_stderr_kèm_mã_lỗi() {
     let output = run(Path::new("/no/such/repo"), &["search", "loan"]);
     assert_eq!(output.status.code(), Some(3));
