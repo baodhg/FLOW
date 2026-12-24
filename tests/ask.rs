@@ -172,3 +172,73 @@ fn câu_trích_dài_bị_cắt_ở_giới_hạn_vẫn_khớp_phần_đã_chép()
     let answer = answer_from(&format!("start {line}"), &quote);
     assert_eq!(answer.status, Status::Answered);
 }
+
+#[test]
+fn khoảng_dòng_chỉ_bổ_sung_ngữ_cảnh_khi_chứa_câu_trích_thật() {
+    let checked = |start: usize, end: usize, quote: &str| {
+        let draft = serde_json::from_value(json!({
+            "answered":true,"statements":[{"text":"Refused","evidence":[{
+                "source":"src/loan.rs:10-13","start_line":start,"end_line":end,"quote":quote
+            }]}]
+        }))
+        .unwrap();
+        verify(draft, &hits())
+    };
+    let quote = "if loan.renewed {";
+    let answer = checked(11, 12, quote);
+    let citation = &answer.statements[0].citations[0];
+    assert_eq!(citation.quote, "    if loan.renewed {\n        return;");
+    assert_eq!((citation.start_line, citation.end_line), (11, 12));
+    for (start, end) in [(0, 11), (11, 99), (12, 12), (12, 11), (0, usize::MAX)] {
+        let answer = checked(start, end, quote);
+        let citation = &answer.statements[0].citations[0];
+        assert_eq!((citation.start_line, citation.end_line), (11, 11));
+    }
+    assert_eq!(
+        checked(11, 12, "if loan.closed {").status,
+        Status::Insufficient
+    );
+}
+
+#[test]
+fn trích_tuyến_http_kèm_tiền_tố_duy_nhất_trong_đoạn_đã_đọc() {
+    let answer = answer_from(
+        "@Controller('books')\nclass Books {\n  @Post('renew')\n  renew() {}\n}",
+        "@Post('renew')",
+    );
+    let cites = &answer.statements[0].citations;
+    assert_eq!(cites.len(), 2);
+    assert_eq!(cites[1].quote, "@Controller('books')");
+    assert_eq!(cites[1].start_line, 20);
+    let ambiguous = answer_from(
+        "@Controller('a')\n@Controller('b')\n@Get('all')",
+        "@Get('all')",
+    );
+    assert_eq!(ambiguous.statements[0].citations.len(), 1);
+}
+
+#[test]
+fn không_gắn_tiền_tố_trùng_phía_sau_hoặc_của_lớp_đã_đóng() {
+    for source in [
+        "@Controller('a')\n@Get('all')\n@Controller('a')",
+        "  @Controller('old')\n  class Old {\n  }\n  class New {\n    @Get('all')",
+    ] {
+        let answer = answer_from(source, "@Get('all')");
+        assert_eq!(answer.statements[0].citations.len(), 1);
+    }
+}
+
+#[test]
+fn chỉ_lấy_tiền_tố_trong_đoạn_được_dẫn_khi_hai_đoạn_chồng_lên_nhau() {
+    let excerpt = |start_line, text: &str| Hit {
+        path: "x.ts".to_owned(),
+        start_line,
+        end_line: 3,
+        score: 1.0,
+        text: text.to_owned(),
+    };
+    let long = excerpt(1, "@Controller('books')\nclass Books {\n  @Get('all')");
+    let short = excerpt(2, "class Books {\n  @Get('all')");
+    let answer = verify(draft("x.ts:2-3", "@Get('all')"), &[long, short]);
+    assert_eq!(answer.statements[0].citations.len(), 1);
+}

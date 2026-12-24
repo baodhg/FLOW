@@ -1033,3 +1033,30 @@ fn từ_chối_bản_nháp_vượt_năm_ý_dù_model_xác_nhận_tất_cả() {
     ));
     assert_eq!(reply["error"]["code"], "model_failed");
 }
+
+#[test]
+fn cụm_danh_từ_đầy_đủ_ưu_tiên_hơn_tên_bộ_xử_lý_chung() {
+    let repo = tempfile::tempdir().unwrap();
+    fs::write(
+        repo.path().join("price-processor.ts"),
+        "const TIMEOUT = 60;",
+    )
+    .unwrap();
+    fs::write(repo.path().join("book-price-worker.ts"), "const AGE = 15;").unwrap();
+    let server = chat(
+        &serde_json::json!({"domain":"book price","component":"price processor","search":["timeout"],"order":[1],"answered":false,"statements":[]}),
+    );
+    let reply = json(&run(
+        repo.path(),
+        &[
+            "ask",
+            "Bộ xử lý giá sách chờ bao lâu?",
+            "--limit",
+            "1",
+            "--json",
+            "--server",
+            &server,
+        ],
+    ));
+    assert_eq!(reply["data"]["sources"][0], "book-price-worker.ts:1-1");
+}
