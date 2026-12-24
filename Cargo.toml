@@ -41,3 +41,9 @@ expect_used = "deny"
 
 [profile.release]
 lto = "thin"
+
+[features]
+monitor = ["dep:sysinfo"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+sysinfo = { version = "0.40.5", default-features = false, features = ["network", "system"], optional = true }

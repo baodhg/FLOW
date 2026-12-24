@@ -24,3 +24,7 @@ tempfile = "3.27"
 
 [lints]
 workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+flow-local = { path = "..", features = ["monitor"] }
+tauri = { version = "2.13.0", default-features = false, features = ["tray-icon"] }

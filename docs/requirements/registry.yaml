@@ -383,3 +383,15 @@ requirements:
       - Ghi nhận xét vào dòng và gửi thành yêu cầu mới cho agent của worktree đó
       - Không tự commit, push hay mở PR; người dùng tự làm hoặc bấm từng việc
     evidence: []
+
+  - id: REQ-034
+    title: Theo dõi tài nguyên macOS trên thanh menu khi Desk chạy
+    decision: agreed
+    source: "Người dùng duyệt ngày 2026-12-24, đợt đầu gồm CPU, RAM và mạng trong tiến trình Desk"
+    milestone: later
+    delivery: partial
+    acceptance:
+      - Hiện CPU, RAM và tốc độ mạng hai chiều trên thanh menu
+      - Bảng chi tiết dùng chung mẫu, giới hạn lịch sử và chỉ đọc tiến trình khi mở
+      - Thoát Desk kết thúc lấy mẫu, đo chi phí trên macOS
+    evidence: [src/monitor.rs, desk/src/monitor.rs]

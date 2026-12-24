@@ -1,3 +1,6 @@
+#[cfg(target_os = "macos")]
+mod monitor;
+
 pub mod commands;
 pub mod folder;
 pub mod window;
@@ -29,6 +32,20 @@ pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     if let Some(folder) = folder {
         selection.choose(&folder)?;
     }
-    configure(tauri::Builder::default(), selection).run(context())?;
+    let app = configure(tauri::Builder::default(), selection).build(context())?;
+    #[cfg(target_os = "macos")]
+    let monitor = monitor::start(app.handle())
+        .map_err(|error| eprintln!("Resource monitor unavailable: {error}"))
+        .ok();
+    #[cfg(target_os = "macos")]
+    app.run(move |_, event| {
+        if matches!(event, tauri::RunEvent::Exit)
+            && let Some(stop) = &monitor
+        {
+            let _ = stop.send(());
+        }
+    });
+    #[cfg(not(target_os = "macos"))]
+    app.run(|_, _| {});
     Ok(())
 }

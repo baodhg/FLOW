@@ -22,6 +22,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
 | `git` | 1 nguồn | Liệt kê repo, worktree và đọc diff git | `error`, `process`, `workspace` |
 | `harness` | 1 nguồn | Luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn) | `process` |
+| `monitor` | 1 nguồn | Bộ đếm tài nguyên động của macOS | không |
 | `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |
 | `runtime` | 1 nguồn | Gọi llama-server trên loopback | `error`, `workspace` |
 | `workspace` | 1 nguồn | Đọc tệp, bỏ tệp bí mật, che dòng bí mật | `error` |
@@ -29,7 +30,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `process` | 0 nền | Chạy chương trình khác có giới hạn thời gian | không |
 | `text` | 0 nền | Tách từ, bỏ dấu, ước lượng token | không |
 
-Lõi và CLI là một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, phần cứng qua `machine`.
+Lõi và CLI là một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, cấu hình phần cứng qua `machine`, bộ đếm động qua `monitor`.
 
 ## Desk
 
@@ -97,3 +98,9 @@ Bản thử 0.1 (Rust và Python) và bản thử TypeScript là nguồn ý tư�
 - Tệp ẩn không được đọc, kể cả cấu hình CI trong `.github`. Chúng được đếm là `hidden`.
 - Tệp bị `.gitignore` loại và liên kết tượng trưng không được đọc và chưa được đếm.
 - `bench` không nhận ra chương trình khác đang dùng GPU, nên số đo có thể thấp hơn thực tế.
+
+### Bộ đo tài nguyên macOS
+
+REQ-034 dùng một bộ lấy mẫu Rust trong tiến trình Desk. Thư viện `sysinfo` cung cấp bộ đếm của macOS qua API Rust an toàn với hai nhóm tính năng system và network. Menu native cập nhật mỗi hai giây. Khi mở menu, Desk hiển thị tối đa 12 mẫu kèm tuổi mẫu và đọc một lần danh sách năm tiến trình dùng nhiều bộ nhớ nhất. Phép đo mạng cộng các giao diện `en*`; khi đổi tập giao diện hoặc bộ đếm giảm thì đợi mẫu kế tiếp. Đóng cửa sổ cuối cùng kết thúc bộ đo.
+
+Ngày 2026-12-24, trên cùng máy macOS 32 GiB, lấy trung vị 10 lần đọc tổng RSS từ ps cách nhau một giây, cửa sổ Desk mở, bảng chi tiết đóng. Bản debug trước thay đổi cùng Stats 3.1.4 dùng 231,6 MiB, bản debug tích hợp dùng 214,4 MiB. Tổng gồm tiến trình chính, ba tiến trình WebKit của Desk và widget Stats vẫn còn sau khi thoát Stats. CPU tương ứng 0,3% và 0,2%. Máy đang chạy tác vụ khác, RSS cộng dồn có thể đếm trùng trang chia sẻ. Đây là phép quan sát ngắn. Khi mở bảng, lần đo bản cuối bị gián đoạn do menu đóng giữa chừng.

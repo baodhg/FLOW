@@ -194,3 +194,5 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `harness_failed` |
 | Trạng thái máy chủ model | `ready`, `loading`, `unreachable`, `failed` |
 | Trạng thái Harness | `missing`, `not_initialised`, `unsupported`, `failed`, `ready` |
+
+**Bộ đo tài nguyên** là phần của Desk hiển thị CPU, RAM và lưu lượng mạng trên thanh menu macOS. Tốc độ mạng tính theo byte mỗi giây trên các giao diện có tên bắt đầu bằng `en`. Bảng chi tiết chụp lịch sử và danh sách tiến trình tại thời điểm mở.

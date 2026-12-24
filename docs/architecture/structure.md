@@ -80,6 +80,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/context.rs` | Ghép luật và mã trong ngân sách token |
 | `src/runtime.rs` | Gọi máy chủ model trên loopback |
 | `src/bench.rs` | Đo tốc độ model bằng mã thật |
+| `src/monitor.rs` | Lấy mẫu CPU, RAM, swap và mạng trên macOS |
 | `src/machine.rs` | Đọc chip, RAM, swap, runtime đã cài |
 | `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái và diff git |
 | `src/process.rs` | Chạy chương trình khác có giới hạn thời gian |
@@ -114,6 +115,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/icons/icon.png` | Icon cửa sổ |
 | `desk/icons/icon.icns` | Icon gói macOS |
 | `desk/src/main.rs` | Đọc thư mục từ dòng lệnh rồi mở Desk |
+| `desk/src/monitor.rs` | Thanh menu tài nguyên và bảng chi tiết khi mở |
 | `desk/src/lib.rs` | Ghép cấu hình, lệnh và cửa sổ |
 | `desk/src/window.rs` | Mở cửa sổ, chặn điều hướng, cửa sổ mới và tải tệp |
 | `desk/src/folder.rs` | Giữ thư mục người dùng đã chọn |
