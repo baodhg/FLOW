@@ -66,6 +66,59 @@ static SECRET_VALUE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     )
     .ok()
 });
+static HARNESS_SECRET: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?ix)
+        (?P<label>\b(?:[\w.-]*(?:api[_-]?key|passw(?:or)?d|secret|token)[\w.-]*|mật\s+khẩu)
+        (?:\*\*|["'])?\s*(?:\+?=|:)\s*)
+        (?P<value>"(?:\\.|[^"\\])*"|'[^']*'|[^\s`;,)&|]+)"#,
+    )
+    .ok()
+});
+
+pub(crate) fn redact_harness(text: &str) -> (String, usize) {
+    let mut inside_key = false;
+    let mut count = 0;
+    let lines = text
+        .lines()
+        .map(|line| {
+            let private =
+                inside_key || (line.contains("-----BEGIN") && line.contains("PRIVATE KEY"));
+            inside_key = private && !line.contains("-----END");
+            let cleaned = match (private, HARNESS_SECRET.as_ref(), SECRET_VALUE.as_ref()) {
+                (false, Some(fields), Some(tokens)) => {
+                    let masked = fields.replace_all(line, |capture: &regex::Captures<'_>| {
+                        let label = &capture["label"];
+                        let value = &capture["value"];
+                        let prose = label.trim_end().ends_with(':')
+                            && value.starts_with(char::is_lowercase)
+                            && value
+                                .chars()
+                                .all(|c| c.is_alphabetic() || ".()".contains(c))
+                            && capture.get(0).is_some_and(|matched| {
+                                matched.start() == 0
+                                    && line[matched.end()..].split_whitespace().count() >= 2
+                            });
+                        if prose
+                            || (label.trim().eq_ignore_ascii_case("max_tokens=")
+                                && value.parse::<u64>().is_ok())
+                        {
+                            capture[0].to_owned()
+                        } else {
+                            format!("{label}{REDACTED}")
+                        }
+                    });
+                    tokens.replace_all(&masked, REDACTED).into_owned()
+                }
+                _ => REDACTED.to_owned(),
+            };
+            count += usize::from(cleaned != line);
+            cleaned
+        })
+        .collect::<Vec<_>>();
+    (lines.join("\n"), count)
+}
+
 static SHELL_REFERENCE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(
         r#"(?ix)
@@ -279,7 +332,7 @@ pub fn redact(text: &str, is_config: bool) -> (Vec<String>, usize) {
     redact_lines(text, is_config, false)
 }
 
-pub(crate) fn redact_lines(text: &str, is_config: bool, shell: bool) -> (Vec<String>, usize) {
+fn redact_lines(text: &str, is_config: bool, shell: bool) -> (Vec<String>, usize) {
     let mut inside_key = false;
     let mut redacted = 0;
     let lines = text

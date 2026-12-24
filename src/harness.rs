@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::process;
-use crate::workspace::redact_lines;
+use crate::workspace::redact_harness;
 
 const SUPPORTED_MAJOR: &str = "1";
 const TIME_LIMIT: Duration = Duration::from_secs(15);
@@ -92,9 +92,9 @@ impl Harness {
     pub fn redact(&mut self) -> usize {
         let mut count = 0;
         let mut clean = |field: &mut String| {
-            let (lines, hidden) = redact_lines(field, true, true);
+            let (cleaned, hidden) = redact_harness(field);
             if hidden > 0 {
-                *field = lines.join("\n");
+                *field = cleaned;
                 count += hidden;
             }
         };
