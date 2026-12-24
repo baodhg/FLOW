@@ -1,6 +1,6 @@
 # Lộ trình
 
-Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, việc kế tiếp là M2.
+Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, việc kế tiếp là M2. Cùng ngày, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018).
 
 Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng, không đi tiếp. Các ngưỡng đã duyệt, xem lại sau lần đo đầu tiên.
 
@@ -9,10 +9,20 @@ Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng,
 | M0 Nền | Tìm mã, ghép ngữ cảnh, đo máy | Test và lint sạch trên macOS và Linux |
 | M1 Chọn model | Biết model và context nào hợp máy 32 GB | Xem cổng M1 bên dưới |
 | M2 Hỏi đáp chỉ đọc | `ask` trả lời kèm `tệp:dòng` | Mọi trích dẫn trỏ tới dòng có thật; 30 câu hỏi có đáp án, đúng từ 80% |
+| M2.5 MCP chỉ đọc | Agent và trình soạn thảo tìm mã, lấy ngữ cảnh và xem trạng thái | Hai client độc lập vượt qua cổng M2.5 bên dưới |
 | M3 Tìm kiếm tốt hơn | Câu tiếng Việt tìm được mã tiếng Anh | hit@5 từ 14/20 lên ít nhất 17/20 và kiểm lại trên bộ câu hỏi chưa dùng để chỉnh |
 | M4 Sửa mã có kiểm soát | Agent đề xuất diff, chạy test, chờ duyệt | Không ghi ngoài worktree, không có mạng, hoàn tác được; qua bộ thử tấn công bằng chỉ dẫn giấu trong mã |
 | M5 Tiếp việc từ agent khác | Nhận plan và phần bàn giao để làm tiếp | Tiếp đúng task trên các kịch bản có sẵn |
-| M6 Trong trình soạn thảo | Trình soạn thảo gọi FLOW qua MCP | Chỉ đọc, một repo mỗi tiến trình, chạy được với ít nhất hai trình soạn thảo hoặc agent |
+
+## Cổng M2.5
+
+Chỉ bắt đầu triển khai khi M2 có ít nhất 24 câu đúng trong 30 câu và mọi trích dẫn đều hợp lệ. Lịch bắt đầu giao diện sau M2 giữ nguyên (ADR-0010).
+
+1. Dùng ít nhất hai client MCP độc lập. Mỗi client phải gọi được `flow_search`, `flow_context` và `flow_status`. Thử cả phân trang và trường hợp ngắt mạng với client chạy tại máy.
+2. Mở hai repo thử có dữ liệu phân biệt. Kiểm tra từng tiến trình chỉ thấy repo được cấp, từ chối đổi repo hoặc chương trình thực thi và thoát khi đóng đầu vào.
+3. Đặt dữ liệu giả dễ nhận biết trong mã, luật, ghi nhớ và kế hoạch. Đối chiếu cả ba [mức quyền](../architecture/security.md), kể cả sau khi thu hồi quyền. Kiểm tra kết quả, bản văn bản, lỗi, cảnh báo và log. Phần bị lược bỏ phải được báo mà không để lộ nội dung.
+
+Ghi lại tên và phiên bản client cùng kết quả từng phép thử. Hỏi model qua MCP và bàn giao phiên nằm ngoài cổng này.
 
 ## Cổng M1
 

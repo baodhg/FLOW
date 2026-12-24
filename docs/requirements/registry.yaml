@@ -183,13 +183,17 @@ requirements:
     evidence: []
 
   - id: REQ-018
-    title: Dùng được từ trình soạn thảo qua MCP
-    decision: proposed
-    source: "Đề xuất trong trao đổi gốc"
-    milestone: M6
+    title: Agent và trình soạn thảo dùng chung các công cụ chỉ đọc qua MCP
+    decision: agreed
+    source: "Người dùng duyệt ngày 2026-12-24 về vai trò của FLOW, ba mức quyền theo repo, stdio và mốc M2.5"
+    milestone: later
     delivery: planned
     acceptance:
-      - Trình soạn thảo gọi được tìm kiếm và ngữ cảnh của FLOW, chỉ đọc
+      - Bắt đầu M2.5 ngay sau khi M2 qua cổng đo
+      - Ít nhất hai client độc lập tìm mã, ghép ngữ cảnh và xem trạng thái tối thiểu
+      - Mỗi client mở tiến trình stdio riêng cho một repo cố định, đóng đầu vào thì tiến trình thoát
+      - Mặc định Local Only, người dùng cấp và thu hồi quyền tiêu chuẩn hoặc mở rộng theo repo
+      - Lọc cả dữ liệu, lỗi và cảnh báo theo quyền, báo phần bị lược bỏ và chặn bí mật đã nhận diện
     evidence: []
 
   - id: REQ-019
