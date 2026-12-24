@@ -223,3 +223,40 @@ fn context_cảnh_báo_khi_tệp_có_hơn_hai_đoạn_khớp() {
             .any(|warning| warning["code"] == "results_capped")
     );
 }
+
+#[test]
+fn che_biến_thể_shell_và_giữ_tham_chiếu_thuần() {
+    let root = TempDir::new().unwrap();
+    let sensitive = r#"cd /app&&DB_PASSWORD=FAKEVALUE1234 ./run
+(DB_PASSWORD=FAKEVALUE1234 ./run)
+docker run -e "DB_PASSWORD=FAKEVALUE1234" img
+export "DB_PASSWORD=FAKEVALUE1234"
+sh -c 'DB_PASSWORD=FAKEVALUE1234 ./run'
+mysql --password=FAKEVALUE1234
+DB_PASSWORD=${DB_PASSWORD:-FAKEVALUE1234}
+TOKEN="${TOKEN:-FAKEVALUE1234}"
+export DB_TOKEN='$FAKEVALUE1234'
+DB_PASSWORD=$'FAKEVALUE1234'
+DB_PASSWORD+=FAKEVALUE1234
+DB_PASSWORD=$PREFIX-FAKEVALUE1234
+cat <<END
+password: FAKEVALUE1234
+password = FAKEVALUE1234
+END"#;
+    let safe = r#"MAX_TOKENS=1024
+TOKEN_COUNT=0
+TOKEN_FILE=/run/secrets/token
+SECRET_NAME=app-config
+PASSWORD=`pass show db`
+PASSWORD="${DB_PASSWORD}"
+ACCESS_TOKEN="$(get-token)""#;
+    write(root.path(), "deploy.sh", &format!("{sensitive}\n{safe}"));
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let lines = &workspace.files[0].lines;
+    assert!(!lines.join("\n").contains("FAKEVALUE1234"));
+    assert_eq!(
+        &lines[sensitive.lines().count()..],
+        safe.lines().collect::<Vec<_>>()
+    );
+    assert_eq!(workspace.redacted_lines, 14);
+}

@@ -144,7 +144,7 @@ requirements:
     decision: agreed
     source: "Người dùng duyệt ngày 2026-12-24 theo đề xuất của agent, suy từ REQ-001"
     milestone: M0
-    delivery: done
+    delivery: partial
     acceptance:
       - Tệp khoá và tệp môi trường bị bỏ qua và được đếm
       - Dòng giống bí mật bị che, phần còn lại của tệp vẫn tìm được

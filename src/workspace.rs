@@ -66,9 +66,22 @@ static SECRET_VALUE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     )
     .ok()
 });
+static SHELL_REFERENCE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?ix)
+    \b\w+\+?=(?:
+        "\$(?:\w+|\{\w+\}|\([\w./\x20-]+\))"
+        | \$(?:\w+|\{\w+\}|\([\w./\x20-]+\))
+        | `[\w./\x20-]+`
+    ) (?:$|[\s;|&)])"#,
+    )
+    .ok()
+});
+static SHELL_METADATA: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:(?:max_tokens|token_count)=\d+|token_file=/[\w./-]+|secret_name=[\w.-]+)(?:$|[\s;|&)])").ok()
+});
 static SHELL_SECRET: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    Regex::new(r#"(?i)(?:^|[\s;])\w*(?:api_?key|passw(?:or)?d|secret|token)\w*=(?:["']?[^\s"'$;])"#)
-        .ok()
+    Regex::new(r#"(?i)(?:^|\W)\w*(?:api[_-]?key|passw(?:or)?d|secret|token)\w*\+?=[^\s;]"#).ok()
 });
 static UNQUOTED_SECRET: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(
@@ -115,6 +128,8 @@ impl Workspace {
         require(
             SECRET_PATH.is_some()
                 && SECRET_VALUE.is_some()
+                && SHELL_REFERENCE.is_some()
+                && SHELL_METADATA.is_some()
                 && SHELL_SECRET.is_some()
                 && UNQUOTED_SECRET.is_some(),
             ErrorCode::Internal,
@@ -271,19 +286,29 @@ pub(crate) fn redact_lines(text: &str, is_config: bool, shell: bool) -> (Vec<Str
         .lines()
         .map(|line| {
             let key_starts = line.contains("-----BEGIN") && line.contains("PRIVATE KEY");
+            let filtered: Option<String> = if shell
+                && let (Some(reference), Some(metadata)) =
+                    (SHELL_REFERENCE.as_ref(), SHELL_METADATA.as_ref())
+            {
+                let cleaned = reference.replace_all(line, " ");
+                Some(metadata.replace_all(&cleaned, " ").into_owned())
+            } else {
+                None
+            };
+            let candidate = filtered.as_deref().unwrap_or(line);
             let secret = inside_key
                 || key_starts
                 || SECRET_VALUE
                     .as_ref()
-                    .is_none_or(|pattern| pattern.is_match(line))
+                    .is_none_or(|pattern| pattern.is_match(candidate))
                 || (shell
                     && SHELL_SECRET
                         .as_ref()
-                        .is_none_or(|pattern| pattern.is_match(line)))
-                || (is_config
+                        .is_none_or(|pattern| pattern.is_match(candidate)))
+                || ((is_config || shell)
                     && UNQUOTED_SECRET
                         .as_ref()
-                        .is_none_or(|pattern| pattern.is_match(line)));
+                        .is_none_or(|pattern| pattern.is_match(candidate)));
             if key_starts {
                 inside_key = true;
             }

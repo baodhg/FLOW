@@ -76,3 +76,7 @@ Thiết kế cho M2.5 theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md), chưa
 - Cố định thư mục gốc khi mở tiến trình. Không nhận từ lời gọi công cụ quyền mới, repo khác, đường dẫn chương trình Harness hay địa chỉ model. Chỉ dùng cấu hình do người dùng tin cậy cung cấp ngoài repo.
 - Xem tham số của agent, mã nguồn và kết quả Harness là dữ liệu chưa tin cậy. Loại phần bị cấm trước khi ghép văn bản, kể cả khi đưa vào lời nhắc cho model. Nếu không thể giữ luật bắt buộc trong phạm vi cho phép thì báo lỗi.
 - Kiểm tra cả dữ liệu có cấu trúc, văn bản, đường dẫn, metadata, lỗi, cảnh báo và log. Ví dụ, ở mức tiêu chuẩn phải loại ghi nhớ khỏi cả bản tóm tắt Harness lẫn văn bản ngữ cảnh. Chỉ báo số mục bị loại nếu tên mục cũng bị hạn chế.
+
+## Giới hạn đã biết
+
+Bộ lọc shell xét từng dòng, kể cả phép nối `+=`, giá trị mặc định trong biến và dòng cấu hình không nháy trong heredoc. Bộ lọc có thể bỏ sót phần tiếp theo của chuỗi nhiều dòng, lệnh nối dòng, tên như `DB_PASS`, `PASSPHRASE` hay `PRIVATE_KEY`. Chưa bảo đảm nhận ra lệnh shell trong Dockerfile, Makefile, Markdown, YAML, fish, tệp không đuôi thiếu shebang hay có BOM đứng trước shebang. Tham chiếu thuần, lệnh thay thế và biến mô tả số lượng, tên hoặc đường dẫn có thể chứa nội dung nhạy cảm bên trong.
