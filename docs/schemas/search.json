@@ -171,7 +171,8 @@
         "context_omitted",
         "no_code_found",
         "harness_failed",
-        "statements_unverified"
+        "statements_unverified",
+        "citations_rejected"
       ]
     },
     "WorkspaceSummary": {

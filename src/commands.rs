@@ -206,6 +206,15 @@ fn answer(
     answer.warnings.extend(harness_warning(&harness));
     answer.warnings.extend(omitted_warning(&omitted));
     answer.warnings.extend(capped_warning(capped));
+    if report.citations_rejected > 0 {
+        answer.warnings.push(Warning::new(
+            WarningCode::CitationsRejected,
+            format!(
+                "{} invalid citations removed before evidence review",
+                report.citations_rejected
+            ),
+        ));
+    }
     if !report.unverified.is_empty() {
         let message = format!(
             "{} statements could not be verified",

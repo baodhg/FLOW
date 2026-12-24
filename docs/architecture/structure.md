@@ -63,7 +63,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/ask.rs` | Hỏi model, ghi lý do loại ý, kiểm khoảng dòng và lấy nguyên văn từ đoạn mã đã đưa |
 | `src/lib.rs` | Khai báo các module của lõi |
 | `src/error.rs` | Mã lỗi, mã thoát, gợi ý |
-| `src/output.rs` | Lớp bọc JSON, metadata, cảnh báo, sinh schema |
+| `src/output.rs` | Lớp bọc JSON, metadata, cảnh báo cả khi trích dẫn bị loại, sinh schema |
 | `src/page.rs` | Con trỏ và thông tin trang |
 | `src/workspace.rs` | Quét repo, bỏ tệp nhạy cảm, che dòng giống bí mật |
 | `src/text.rs` | Bỏ dấu, tách tên định danh, ước lượng số token |

@@ -1455,3 +1455,30 @@ fn quá_ngân_sách_đối_chiếu_chỉ_gác_các_ý_cuối() {
         5
     );
 }
+
+#[test]
+fn báo_trích_dẫn_bị_loại_khi_còn_nguồn_hợp_lệ() {
+    let repo = repository();
+    let server = chat(
+        &serde_json::json!({"answered":true,"statements":[{"text":"Renew","evidence":[{"source":"loan3.rs:1-1","start_line":1,"end_line":1},{"source":"loan4.rs:1-1","start_line":5,"end_line":9}]}],"supported":[true],"reasons":["valid"]}),
+    );
+    let reply = json(&run(
+        repo.path(),
+        &["ask", "renew loan", "--json", "--server", &server],
+    ));
+    assert_eq!(
+        reply["data"]["statements"][0]["citations"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(
+        reply["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["code"] == "citations_rejected"
+                && w["message"].as_str().unwrap().starts_with("1 "))
+    );
+}

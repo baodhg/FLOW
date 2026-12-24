@@ -60,6 +60,8 @@ pub enum Status {
 pub struct AskReport {
     pub status: Status,
     pub statements: Vec<Statement>,
+    #[serde(skip)]
+    pub citations_rejected: usize,
     pub unverified: Vec<String>,
     pub unverified_reasons: Vec<Vec<&'static str>>,
     pub sources: Vec<String>,
@@ -124,6 +126,7 @@ impl AskReport {
         Self {
             status: Status::Insufficient,
             statements: Vec::new(),
+            citations_rejected: 0,
             unverified: Vec::new(),
             unverified_reasons: Vec::new(),
             sources: Vec::new(),
@@ -285,6 +288,7 @@ pub fn ask_with_counts(
             unverified: [report.unverified, second.report.unverified].concat(),
             unverified_reasons: [report.unverified_reasons, second.report.unverified_reasons]
                 .concat(),
+            citations_rejected: report.citations_rejected + second.report.citations_rejected,
             ..second.report
         };
         omitted.extend(second.omitted);
@@ -483,6 +487,7 @@ fn read(
         );
         let (retry, words, timing) = select(&instructions)?;
         report.timings.push(timing);
+        report.citations_rejected += retry.citations_rejected;
         report.status = retry.status;
         report.statements = retry.statements;
         report.unverified.extend(retry.unverified);
@@ -667,6 +672,7 @@ pub fn verify(draft: Draft, hits: &[Hit]) -> AskReport {
             report.unverified_reasons.push(reasons);
             report.unverified.push(text);
         } else {
+            report.citations_rejected += reasons.len();
             report.statements.push(Statement { text, citations });
         }
     }

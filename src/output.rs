@@ -91,6 +91,7 @@ pub enum WarningCode {
     NoCodeFound,
     HarnessFailed,
     StatementsUnverified,
+    CitationsRejected,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
