@@ -77,6 +77,7 @@ Tham số: `--limit`, từ 1 đến 100, và `--cursor` lấy từ `next_cursor`
 | Lệnh | Phân trang |
 |---|---|
 | `search` | Có |
+| `repos` | Có |
 | `context` | Không; giới hạn bằng ngân sách token, phần bị loại nằm trong `omitted` |
 | `doctor`, `bench` | Không; mỗi lần chạy là một báo cáo |
 

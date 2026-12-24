@@ -7,12 +7,13 @@ use clap::{ArgAction, Args, CommandFactory, Parser, Subcommand};
 use flow_local::bench;
 use flow_local::context::assemble;
 use flow_local::error::{Error, ErrorCode, Result, require};
+use flow_local::git::{self, DiffReport, RepositoryListing};
 use flow_local::harness::Harness;
 use flow_local::machine::{Machine, runtimes};
 use flow_local::output::{
     ContextReport, DoctorReport, Failure, Request, Success, Warning, WarningCode, WorkspaceSummary,
 };
-use flow_local::page::Page;
+use flow_local::page::{Listing, Page};
 use flow_local::runtime::{LlamaServer, LoopbackEndpoint, ServerState};
 use flow_local::search::{search, search_page};
 use flow_local::workspace::Workspace;
@@ -90,6 +91,24 @@ enum Command {
         #[arg(long, default_value_t = 3)]
         repeats: usize,
     },
+    #[command(about = "List repositories and worktrees without changing them")]
+    Repos {
+        directory: PathBuf,
+        #[arg(long, default_value_t = 3, value_parser = clap::value_parser!(u8).range(0..=12))]
+        depth: u8,
+        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u8).range(1..=100))]
+        limit: u8,
+        #[arg(long)]
+        cursor: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    #[command(about = "Show a read-only diff for a worktree")]
+    Diff {
+        worktree: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 struct Answer {
@@ -120,6 +139,8 @@ impl Command {
             Self::Search { .. } => "search",
             Self::Context { .. } => "context",
             Self::Bench { .. } => "bench",
+            Self::Repos { .. } => "repos",
+            Self::Diff { .. } => "diff",
         }
     }
 
@@ -129,6 +150,7 @@ impl Command {
             | Self::Search { target, .. }
             | Self::Context { target, .. }
             | Self::Bench { target, .. } => target.json,
+            Self::Repos { json, .. } | Self::Diff { json, .. } => *json,
         }
     }
 
@@ -160,8 +182,141 @@ impl Command {
                 output_tokens,
                 repeats,
             } => measure(&target, server, prompt_tokens, output_tokens, repeats),
+            Self::Repos {
+                directory,
+                depth,
+                limit,
+                cursor,
+                ..
+            } => repositories(
+                &directory,
+                usize::from(depth),
+                usize::from(limit),
+                cursor.as_deref(),
+            ),
+            Self::Diff { worktree, .. } => worktree_diff(&worktree),
         }
     }
+}
+
+fn repositories(
+    directory: &Path,
+    depth: usize,
+    limit: usize,
+    cursor: Option<&str>,
+) -> Result<Answer> {
+    let listing = git::list_repositories(directory, depth)?;
+    let page_files: Vec<_> = listing
+        .repos
+        .iter()
+        .map(|repo| flow_local::workspace::SourceFile {
+            path: repo.path.clone(),
+            lines: repo
+                .worktrees
+                .iter()
+                .map(|worktree| {
+                    format!(
+                        "{}:{}:{}:{}:{}",
+                        worktree.path,
+                        worktree.branch.as_deref().unwrap_or("detached"),
+                        worktree.changed,
+                        worktree.untracked,
+                        worktree.ahead.saturating_add(worktree.behind)
+                    )
+                })
+                .collect(),
+        })
+        .collect();
+    let pager = Listing::new(&directory.to_string_lossy(), &page_files);
+    let offset = pager.offset(cursor)?;
+    let page = pager.page(offset, limit, listing.repos.len());
+    let data = RepositoryListing {
+        repos: listing.repos.into_iter().skip(offset).take(limit).collect(),
+        skipped: listing.skipped,
+    };
+    let mut answer = Answer::new(&Workspace::default(), &data, format_repositories(&data))?;
+    answer.page = Some(page);
+    if data.skipped > 0 {
+        answer.warnings.push(Warning::new(
+            WarningCode::FilesSkipped,
+            format!("{} repositories could not be read", data.skipped),
+        ));
+    }
+    Ok(answer)
+}
+
+fn format_repositories(listing: &RepositoryListing) -> String {
+    let mut text = String::new();
+    for repo in &listing.repos {
+        let branch = repo.branch.as_deref().unwrap_or("unavailable");
+        let _ = writeln!(text, "{} [{}]", repo.path, branch);
+        if let Some(reason) = &repo.reason {
+            let _ = writeln!(text, "  unreadable: {reason}");
+        }
+        for worktree in &repo.worktrees {
+            let branch = worktree.branch.as_deref().unwrap_or("detached");
+            let _ = writeln!(
+                text,
+                "  {branch}: {} changed, {} untracked",
+                worktree.changed, worktree.untracked
+            );
+        }
+    }
+    if listing.skipped > 0 {
+        let _ = writeln!(text, "{} repositories skipped", listing.skipped);
+    }
+    text
+}
+
+fn worktree_diff(worktree: &Path) -> Result<Answer> {
+    let report = git::diff(worktree)?;
+    let text = format_diff(&report);
+    let mut answer = Answer::new(&Workspace::default(), &report, text)?;
+    if report.redacted_lines > 0 {
+        answer.warnings.push(Warning::new(
+            WarningCode::LinesRedacted,
+            format!("{} diff lines were redacted", report.redacted_lines),
+        ));
+    }
+    if !report.omitted.is_empty() {
+        answer.warnings.push(Warning::new(
+            WarningCode::FilesSkipped,
+            format!("{} diff files were omitted", report.omitted.len()),
+        ));
+    }
+    if report.truncated {
+        answer.warnings.push(Warning::new(
+            WarningCode::ResultsCapped,
+            "diff output was truncated at the configured size limit",
+        ));
+    }
+    Ok(answer)
+}
+
+fn format_diff(report: &DiffReport) -> String {
+    let mut text = String::new();
+    for file in &report.files {
+        let _ = writeln!(text, "--- {}", file.path);
+        for hunk in &file.hunks {
+            let _ = writeln!(text, "{}", hunk.header);
+            for line in &hunk.lines {
+                let old = line
+                    .old_line
+                    .map_or_else(|| "-".to_owned(), |number| number.to_string());
+                let new = line
+                    .new_line
+                    .map_or_else(|| "-".to_owned(), |number| number.to_string());
+                let _ = writeln!(text, "{} {old}:{new} {}", line.kind, line.text);
+            }
+        }
+    }
+    for omitted in &report.omitted {
+        let _ = writeln!(text, "[omitted {}: {}]", omitted.path, omitted.reason);
+    }
+    if report.truncated {
+        let _ = writeln!(text, "[diff truncated at size limit]");
+    }
+    text
 }
 
 fn main() -> ExitCode {

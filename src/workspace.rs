@@ -182,15 +182,36 @@ fn is_closed_dir(name: &str) -> bool {
     is_hidden(name) || BUILD_DIRS.contains(&name)
 }
 
+pub fn is_sensitive_path(relative: &str) -> bool {
+    SECRET_PATH
+        .as_ref()
+        .is_none_or(|pattern| pattern.is_match(&relative.to_lowercase()))
+}
+
+pub fn diff_skip_reason(relative: &str) -> Option<&'static str> {
+    let lower = relative.to_lowercase();
+    if is_sensitive_path(&lower) {
+        return Some("sensitive_path");
+    }
+    if lower.split('/').any(is_hidden) {
+        return Some("hidden");
+    }
+    if lower.split('/').any(is_closed_dir) {
+        return Some("build_directory");
+    }
+    let name = lower.rsplit('/').next().unwrap_or(&lower);
+    if LOCK_FILES.contains(&name) || name.contains(".min.") {
+        return Some("lock_or_minified");
+    }
+    None
+}
+
 fn read_source(
     path: &Path,
     relative: &str,
 ) -> std::result::Result<(SourceFile, usize), SkipReason> {
     let lower = relative.to_lowercase();
-    if SECRET_PATH
-        .as_ref()
-        .is_none_or(|pattern| pattern.is_match(&lower))
-    {
+    if is_sensitive_path(relative) {
         return Err(SkipReason::SecretPath);
     }
     let name = lower.rsplit('/').next().unwrap_or(&lower);

@@ -338,12 +338,12 @@ requirements:
     decision: agreed
     source: "Người dùng ngày 2026-12-24: phát triển FLOW theo các tính năng tiêu biểu của Orca, mở mốc mới song song M2. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất"
     milestone: later
-    delivery: planned
+    delivery: partial
     acceptance:
       - Liệt kê repo trong thư mục người dùng chọn và các worktree của từng repo, kèm nhánh
       - Xem trạng thái và diff git chỉ đọc, không chạy lệnh git có ghi
       - Nhảy tới repo, worktree hoặc tệp bằng bảng tìm chức năng
-    evidence: []
+    evidence: [src/git.rs, tests/git.rs, src/main.rs]
 
   - id: REQ-031
     title: Terminal trong Desk, sống cùng cửa sổ

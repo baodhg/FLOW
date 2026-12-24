@@ -43,6 +43,36 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `Hit.end_line` | số nguyên | Dòng cuối, tính cả dòng này |
 | `Hit.score` | số thực | Điểm khớp; chỉ so sánh trong cùng một câu tìm |
 | `Hit.text` | chuỗi | Nội dung đoạn, đã che bí mật |
+| `RepositoryListing.repos` | danh sách `Repository` | Repo tìm được trong thư mục đã chọn |
+| `RepositoryListing.skipped` | số nguyên | Số repo không đọc được |
+| `Repository.path` | chuỗi | Đường dẫn repo |
+| `Repository.readable` | đúng hoặc sai | Repo có đọc được trạng thái git không |
+| `Repository.reason` | chuỗi hoặc null | Lý do repo không đọc được |
+| `Repository.branch` | chuỗi hoặc null | Nhánh của worktree gốc |
+| `Repository.worktrees` | danh sách `Worktree` | Các worktree của repo |
+| `Worktree.path` | chuỗi | Đường dẫn worktree |
+| `Worktree.branch` | chuỗi hoặc null | Nhánh; null nếu tách rời |
+| `Worktree.detached` | đúng hoặc sai | HEAD không gắn với nhánh |
+| `Worktree.changed` | số nguyên | Số tệp đã theo dõi có thay đổi |
+| `Worktree.untracked` | số nguyên | Số tệp chưa theo dõi |
+| `Worktree.ahead` | số nguyên | Số commit đi trước upstream |
+| `Worktree.behind` | số nguyên | Số commit đi sau upstream |
+| `DiffReport.worktree` | chuỗi | Worktree được đọc |
+| `DiffReport.base_branch` | chuỗi hoặc null | Nhánh worktree gốc dùng làm mốc |
+| `DiffReport.files` | danh sách `DiffFile` | Tệp có diff đã lọc |
+| `DiffReport.omitted` | danh sách `OmittedFile` | Tệp nhạy cảm hoặc nhị phân bị bỏ qua |
+| `DiffReport.redacted_lines` | số nguyên | Số dòng diff bị che |
+| `DiffReport.truncated` | đúng hoặc sai | Diff đã chạm giới hạn kích thước |
+| `DiffFile.path` | chuỗi | Đường dẫn tệp trong repo |
+| `DiffFile.hunks` | danh sách `DiffHunk` | Các đoạn diff |
+| `DiffHunk.header` | chuỗi | Tiêu đề hunk với khoảng dòng hai phía |
+| `DiffHunk.lines` | danh sách `DiffLine` | Các dòng đã che bí mật |
+| `DiffLine.kind` | chuỗi | Dấu dòng: khoảng trắng, thêm hoặc xoá |
+| `DiffLine.old_line` | số nguyên hoặc null | Số dòng ở bản gốc |
+| `DiffLine.new_line` | số nguyên hoặc null | Số dòng ở bản mới |
+| `DiffLine.text` | chuỗi | Nội dung đã lọc |
+| `OmittedFile.path` | chuỗi | Tệp bị bỏ qua |
+| `OmittedFile.reason` | chuỗi | `sensitive_path`, `hidden`, `build_directory`, `lock_or_minified` hoặc `binary` |
 | `ContextPack.budget_tokens` | số nguyên | Ngân sách được yêu cầu |
 | `ContextPack.used_tokens` | số nguyên | Số token ước lượng đã dùng |
 | `ContextPack.included` | danh sách chuỗi | Tên các phần đã đưa vào |
@@ -136,6 +166,7 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `Report.median_predicted_per_second` | số thực | Trung vị tốc độ sinh của lượt đầu |
 | `Report.before` | `Machine` | Trạng thái máy trước khi đo |
 | `Report.after` | `Machine` | Trạng thái máy sau khi đo |
+| `run_git` | — | Lệnh git chỉ đọc, tắt hook, pager, fsmonitor, external diff và config toàn cục |
 
 ### Giá trị cố định
 

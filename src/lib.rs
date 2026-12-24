@@ -1,6 +1,7 @@
 pub mod bench;
 pub mod context;
 pub mod error;
+pub mod git;
 pub mod harness;
 pub mod machine;
 pub mod output;
