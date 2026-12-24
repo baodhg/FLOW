@@ -1,77 +1,143 @@
-use std::error::Error;
+use std::error::Error as StdError;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Duration;
 
-use flow_local::monitor::{History, Reading, Sampler, largest_processes};
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Runtime};
+use flow_local::app_usage::{AppList, AppReader, Metric};
+use flow_local::error::{Error, ErrorCode};
+use flow_local::monitor::{
+    CoreGroup, Cpu, History, MemoryUse, Pressure, Rates, Sampler, core_groups, pressure,
+};
+use serde::Serialize;
+use tauri::{AppHandle, Manager, Runtime, State};
 
-#[derive(Clone, Default)]
-struct Details {
-    memory: String,
+use crate::commands::{Answer, answer};
+use crate::menu_bar::{self, Reading};
+use crate::panel;
+
+const INTERVAL: Duration = Duration::from_secs(2);
+const TICKS_PER_PRESSURE: usize = 5;
+
+#[derive(Default)]
+pub struct Monitor {
+    latest: Mutex<Latest>,
+    reader: Mutex<AppReader>,
+    running: AtomicBool,
+}
+
+#[derive(Default)]
+struct Latest {
     history: History,
+    pressure: Option<Pressure>,
+    core_groups: Vec<CoreGroup>,
 }
 
-fn speed(bytes: f64) -> String {
-    if bytes < 1_000_000.0 {
-        format!("{:.0} KB/s", bytes / 1000.0)
-    } else {
-        format!("{:.1} MB/s", bytes / 1_000_000.0)
+#[derive(Debug, Serialize)]
+pub struct Resources {
+    pub interval_seconds: u64,
+    pub samples: Vec<TimedSample>,
+    pub pressure: Option<Pressure>,
+    pub core_groups: Vec<CoreGroup>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TimedSample {
+    pub age_seconds: f64,
+    pub cpu: Option<Cpu>,
+    pub memory: Option<MemoryUse>,
+    pub network: Option<Rates>,
+}
+
+impl Monitor {
+    pub fn is_running(&self) -> bool {
+        self.running.load(Ordering::Relaxed)
+    }
+
+    pub fn forget_transfers(&self) {
+        *held(&self.reader) = AppReader::default();
     }
 }
 
-fn title(reading: &Reading) -> String {
-    let rates = reading
-        .rates
-        .map(|(rx, tx)| format!("↑{} ↓{}", speed(tx), speed(rx)))
-        .unwrap_or_else(|| "↑— ↓—".into());
-    let ram = if reading.total > 0 {
-        format!("{:.0}%", 100.0 * reading.used as f64 / reading.total as f64)
-    } else {
-        "—".into()
-    };
-    let cpu = reading
-        .cpu
-        .map(|value| format!("{value:.0}%"))
-        .unwrap_or_else(|| "—".into());
-    format!("CPU {cpu}  RAM {ram}  {rates}")
+#[tauri::command]
+pub fn resources(monitor: State<'_, Monitor>) -> Resources {
+    let latest = held(&monitor.latest);
+    Resources {
+        interval_seconds: INTERVAL.as_secs(),
+        samples: latest
+            .history
+            .samples()
+            .map(|sample| TimedSample {
+                age_seconds: sample.at.elapsed().as_secs_f64(),
+                cpu: sample.cpu.clone(),
+                memory: sample.memory.clone(),
+                network: sample.network,
+            })
+            .collect(),
+        pressure: latest.pressure,
+        core_groups: latest.core_groups.clone(),
+    }
 }
 
-fn show<R: Runtime>(tray: &TrayIcon<R>, details: &Mutex<Details>) -> Result<(), Box<dyn Error>> {
-    let snapshot = details
-        .lock()
-        .map_err(|_| "Monitor history unavailable")?
-        .clone();
-    let app = tray.app_handle();
-    let menu = Menu::new(app)?;
-    let line = |label: &str| -> tauri::Result<()> {
-        menu.append(&MenuItem::new(app, label, true, None::<&str>)?)
-    };
-    line("FLOW · System resources")?;
-    if snapshot.history.rows.is_empty() {
-        line("Waiting for the first sample…")?;
-    } else {
-        line(&snapshot.memory)?;
-        line("Recent samples · newest first · network on en* interfaces")?;
-        for (time, row) in snapshot.history.rows.iter().rev() {
-            line(&format!("{}s ago   {row}", time.elapsed().as_secs()))?;
-        }
-    }
-    line("Largest processes by resident memory · at opening")?;
-    match largest_processes() {
-        Ok(rows) if rows.is_empty() => line("No process memory data available")?,
-        Ok(rows) => {
-            for (name, bytes) in rows {
-                line(&format!("{name}   {:.0} MiB", bytes as f64 / 1048576.0))?;
+#[tauri::command(async)]
+pub fn resource_apps(metric: Metric, monitor: State<'_, Monitor>) -> Answer<AppList> {
+    answer("resource_apps", |_| {
+        held(&monitor.reader).read(metric).map_err(|error| {
+            Error::new(
+                ErrorCode::Internal,
+                format!("cannot list applications: {error:#}"),
+            )
+        })
+    })
+}
+
+#[tauri::command]
+pub fn close_resources<R: Runtime>(app: AppHandle<R>) {
+    panel::close(&app);
+}
+
+pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<mpsc::Sender<()>, Box<dyn StdError>> {
+    let mut sampler = Sampler::new()?;
+    let tray = menu_bar::build(app)?;
+    let (stop, waits) = mpsc::channel();
+    let app = app.clone();
+    std::thread::Builder::new()
+        .name("resource-monitor".into())
+        .spawn(move || {
+            let monitor = app.state::<Monitor>();
+            held(&monitor.latest).core_groups = core_groups();
+            let mut tick = 0;
+            while next_sample(&waits, INTERVAL) {
+                let sample = sampler.read();
+                let is_open = panel::is_open(&app);
+                let level = (is_open || tick % TICKS_PER_PRESSURE == 0).then(pressure);
+                tick += 1;
+                let reading = {
+                    let mut latest = held(&monitor.latest);
+                    if let Some(level) = level {
+                        latest.pressure = level;
+                    }
+                    let reading = Reading::new(&sample, latest.pressure);
+                    latest.history.push(sample);
+                    reading
+                };
+                if let Err(error) = menu_bar::show(&tray, reading) {
+                    eprintln!("Resource menu update failed: {error}");
+                    break;
+                }
             }
-        }
-        Err(error) => line(&format!("Process memory unavailable: {error}"))?,
-    }
-    tray.set_menu(Some(menu))?;
-    tray.show_menu()?;
-    Ok(())
+            monitor.running.store(false, Ordering::Relaxed);
+        })?;
+    Ok(stop)
+}
+
+pub fn mark_running<R: Runtime>(app: &AppHandle<R>) {
+    app.state::<Monitor>()
+        .running
+        .store(true, Ordering::Relaxed);
+}
+
+fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn next_sample(waits: &mpsc::Receiver<()>, interval: Duration) -> bool {
@@ -81,76 +147,6 @@ fn next_sample(waits: &mpsc::Receiver<()>, interval: Duration) -> bool {
     )
 }
 
-fn memory_summary(reading: &Reading) -> String {
-    let gib = 1024.0_f64.powi(3);
-    let ram = if reading.total > 0 {
-        format!(
-            "RAM {:.1} / {:.1} GiB",
-            reading.used as f64 / gib,
-            reading.total as f64 / gib
-        )
-    } else {
-        "RAM unavailable".into()
-    };
-    format!("{ram}   Swap {:.1} GiB", reading.swap as f64 / gib)
-}
-
-pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<mpsc::Sender<()>, Box<dyn Error>> {
-    let mut sampler = Sampler::new()?;
-    let details = Arc::new(Mutex::new(Details::default()));
-    let view = Arc::clone(&details);
-    let tray = TrayIconBuilder::new()
-        .title("CPU —  RAM —")
-        .show_menu_on_left_click(false)
-        .show_menu_on_right_click(false)
-        .on_tray_icon_event(move |tray, event| {
-            if matches!(
-                event,
-                TrayIconEvent::Click {
-                    button_state: MouseButtonState::Up,
-                    ..
-                }
-            ) && let Err(error) = show(tray, &view)
-            {
-                eprintln!("Resource menu failed: {error}");
-            }
-        })
-        .build(app)?;
-    let (stop, waits) = mpsc::channel();
-    std::thread::Builder::new()
-        .name("resource-monitor".into())
-        .spawn(move || {
-            let pending = Arc::new(AtomicBool::new(false));
-            while next_sample(&waits, Duration::from_secs(2)) {
-                let reading = sampler.read();
-                let label = title(&reading);
-                {
-                    let Ok(mut snapshot) = details.lock() else {
-                        eprintln!("Resource monitor history lock failed");
-                        break;
-                    };
-                    snapshot.memory = memory_summary(&reading);
-                    snapshot.history.push(label.clone());
-                }
-                if pending.swap(true, Ordering::Relaxed) {
-                    continue;
-                }
-                let queued = Arc::clone(&pending);
-                let item = tray.clone();
-                if let Err(error) = tray.app_handle().run_on_main_thread(move || {
-                    if let Err(error) = item.set_title(Some(&label)) {
-                        eprintln!("Resource menu update failed: {error}");
-                    }
-                    queued.store(false, Ordering::Relaxed);
-                }) {
-                    eprintln!("Resource menu dispatch failed: {error}");
-                    break;
-                }
-            }
-        })?;
-    Ok(stop)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,20 +154,9 @@ mod tests {
     #[test]
     fn ngừng_chờ_mẫu_ngay_khi_desk_thoát() {
         let (stop, waits) = mpsc::channel();
+        stop.send(()).unwrap();
+        assert!(!next_sample(&waits, Duration::from_secs(60)));
         drop(stop);
         assert!(!next_sample(&waits, Duration::from_secs(60)));
-    }
-
-    #[test]
-    fn hiển_thị_rõ_khi_không_đọc_được_cpu_và_ram() {
-        let reading = Reading {
-            cpu: None,
-            used: 0,
-            total: 0,
-            swap: 0,
-            rates: None,
-        };
-        assert!(title(&reading).contains("CPU —  RAM —"));
-        assert!(memory_summary(&reading).contains("RAM unavailable"));
     }
 }

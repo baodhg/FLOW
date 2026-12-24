@@ -61,27 +61,45 @@ fn chỉ_có_một_cửa_sổ_do_lõi_mở_và_không_tải_trang_ngoài() {
 }
 
 #[test]
-fn capability_chỉ_cấp_đúng_lệnh_của_app_cho_cửa_sổ_chính() {
-    assert_eq!(config()["app"]["security"]["capabilities"], json!(["main"]));
-    assert_eq!(capabilities().len(), 1);
-    let capability: Value = serde_json::from_str(&read("capabilities/main.json")).unwrap();
-    assert_eq!(capability["windows"], json!(["main"]));
-    for wider in ["webviews", "remote", "platforms"] {
-        assert!(capability.get(wider).is_none(), "{wider}");
+fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
+    assert_eq!(
+        config()["app"]["security"]["capabilities"],
+        json!(["main", "resources"])
+    );
+    assert_eq!(capabilities().len(), 2);
+    for (window, expected) in [
+        (
+            "main",
+            BTreeSet::from([
+                "allow-choose-folder",
+                "allow-current-folder",
+                "allow-read-file",
+                "allow-search",
+            ]),
+        ),
+        (
+            "resources",
+            BTreeSet::from([
+                "allow-close-resources",
+                "allow-resource-apps",
+                "allow-resources",
+            ]),
+        ),
+    ] {
+        let capability: Value =
+            serde_json::from_str(&read(&format!("capabilities/{window}.json"))).unwrap();
+        assert_eq!(capability["windows"], json!([window]));
+        for wider in ["webviews", "remote", "platforms"] {
+            assert!(capability.get(wider).is_none(), "{window}: {wider}");
+        }
+        let granted: BTreeSet<&str> = capability["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|permission| permission.as_str().unwrap())
+            .collect();
+        assert_eq!(granted, expected, "{window}");
     }
-    let granted: BTreeSet<&str> = capability["permissions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|permission| permission.as_str().unwrap())
-        .collect();
-    let expected = BTreeSet::from([
-        "allow-choose-folder",
-        "allow-current-folder",
-        "allow-read-file",
-        "allow-search",
-    ]);
-    assert_eq!(granted, expected);
 }
 
 #[test]

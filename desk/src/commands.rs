@@ -12,7 +12,7 @@ use crate::folder::{OpenedFolder, Selection};
 
 const MAX_PAGE: u8 = 100;
 
-type Answer<T> = std::result::Result<T, Box<Failure>>;
+pub(crate) type Answer<T> = std::result::Result<T, Box<Failure>>;
 
 #[derive(Debug, Serialize)]
 pub struct OpenedFile {
@@ -90,7 +90,7 @@ pub fn read_file(path: String, selection: State<'_, Selection>) -> Answer<Succes
     })
 }
 
-fn answer<T>(command: &str, run: impl FnOnce(&Request) -> Result<T>) -> Answer<T> {
+pub(crate) fn answer<T>(command: &str, run: impl FnOnce(&Request) -> Result<T>) -> Answer<T> {
     let request = Request::start(command);
     run(&request).map_err(|error| {
         Box::new(Failure {

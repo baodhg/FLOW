@@ -80,7 +80,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/context.rs` | Ghép luật và mã trong ngân sách token |
 | `src/runtime.rs` | Gọi máy chủ model trên loopback |
 | `src/bench.rs` | Đo tốc độ model bằng mã thật |
-| `src/monitor.rs` | Lấy mẫu CPU, RAM, swap và mạng trên macOS |
+| `src/monitor.rs` | Lấy mẫu CPU, RAM, swap, áp lực bộ nhớ và mạng trên macOS |
+| `src/app_usage.rs` | Đọc CPU, RAM, mạng của tiến trình rồi gộp theo ứng dụng |
 | `src/machine.rs` | Đọc chip, RAM, swap, runtime đã cài |
 | `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái và diff git |
 | `src/process.rs` | Chạy chương trình khác có giới hạn thời gian |
@@ -112,10 +113,13 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/build.rs` | Khai báo lệnh IPC để Tauri sinh quyền cho từng lệnh |
 | `desk/tauri.conf.json` | Cửa sổ, chính sách nội dung, đóng gói |
 | `desk/capabilities/main.json` | Lệnh cửa sổ chính được gọi |
+| `desk/capabilities/resources.json` | Lệnh bảng tài nguyên được gọi |
 | `desk/icons/icon.png` | Icon cửa sổ |
 | `desk/icons/icon.icns` | Icon gói macOS |
 | `desk/src/main.rs` | Đọc thư mục từ dòng lệnh rồi mở Desk |
-| `desk/src/monitor.rs` | Thanh menu tài nguyên và bảng chi tiết khi mở |
+| `desk/src/monitor.rs` | Giữ lịch sử mẫu, chạy vòng lấy mẫu và trả lời lệnh của bảng tài nguyên |
+| `desk/src/menu_bar.rs` | Mục CPU, RAM, mạng trên thanh menu macOS |
+| `desk/src/panel.rs` | Mở, đặt chỗ và đóng cửa sổ bảng tài nguyên |
 | `desk/src/lib.rs` | Ghép cấu hình, lệnh và cửa sổ |
 | `desk/src/window.rs` | Mở cửa sổ, chặn điều hướng, cửa sổ mới và tải tệp |
 | `desk/src/folder.rs` | Giữ thư mục người dùng đã chọn |
@@ -132,19 +136,26 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/package-lock.json` | Khoá phiên bản thư viện |
 | `ui/tsconfig.json` | Luật kiểm kiểu |
 | `ui/build.mjs` | Gộp giao diện vào `ui/dist/` bằng esbuild |
-| `ui/index.html` | Trang duy nhất |
+| `ui/index.html` | Trang của cửa sổ chính |
+| `ui/resources.html` | Trang của bảng tài nguyên |
 | `ui/src/main.tsx` | Gắn giao diện vào trang |
+| `ui/src/resources.tsx` | Gắn bảng tài nguyên vào trang |
+| `ui/src/theme.ts` | Chọn nền sáng hay tối theo cài đặt và hệ điều hành |
 | `ui/src/App.tsx` | Khung ứng dụng: điều hướng, phím tắt, thư mục đang mở |
 | `ui/src/app.css` | Kiểu của khung, Tổng quan và Tìm mã |
 | `ui/src/assets.d.ts` | Khai báo kiểu cho tệp CSS |
 | `ui/src/core.ts` | Cửa duy nhất gọi lõi, kiểu dữ liệu của từng lệnh |
 | `ui/src/format.ts` | Định dạng số |
+| `ui/src/format.test.ts` | Test đơn vị bộ nhớ, tốc độ, phần trăm |
 | `ui/src/terms.ts` | Tách từ của câu tìm và vị trí cần đánh dấu |
 | `ui/src/terms.test.ts` | Test tách từ và đánh dấu |
 | `ui/src/screens/Overview.tsx` | Màn Tổng quan |
 | `ui/src/screens/CodeSearch.tsx` | Màn Tìm mã |
 | `ui/src/screens/useSearch.ts` | Gọi lệnh tìm, lật trang, bỏ kết quả cũ |
 | `ui/src/screens/useFile.ts` | Đọc tệp đang xem |
+| `ui/src/screens/ResourcePanel.tsx` | Bảng tài nguyên: CPU, RAM, Mạng |
+| `ui/src/screens/useResources.ts` | Hỏi lại số đo và danh sách ứng dụng theo nhịp |
+| `ui/src/screens/resource-panel.css` | Kiểu của bảng tài nguyên |
 | `ui/src/screens/FailureNotice.tsx` | Lỗi của lõi bằng tiếng Việt |
 | `ui/src/screens/SettingsPage.tsx` | Màn Cài đặt |
 | `ui/src/screens/settingsCatalog.ts` | Danh sách module và mục cài đặt |
@@ -172,6 +183,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/InputBar.tsx` | Ô hỏi |
 | `ui/src/kit/Kbd.tsx` | Phím |
 | `ui/src/kit/MeasureRow.tsx` | Số đo so với ngưỡng |
+| `ui/src/kit/MetricTabs.tsx` | Cụm chuyển có số đo trong từng ô |
 | `ui/src/kit/PageHeader.tsx` | Đường dẫn và tiêu đề màn |
 | `ui/src/kit/ScopePicker.tsx` | Phạm vi tìm |
 | `ui/src/kit/SearchField.tsx` | Ô tìm |
@@ -185,6 +197,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/StepList.tsx` | Danh sách bước |
 | `ui/src/kit/Tag.tsx` | Nhãn trạng thái |
 | `ui/src/kit/Tooltip.tsx` | Chú giải khi rê chuột |
+| `ui/src/kit/TrendChart.tsx` | Biểu đồ miền theo thời gian, rê để xem từng mẫu |
+| `ui/src/kit/trend.ts` | Toạ độ và đường vẽ của biểu đồ |
+| `ui/src/kit/trend.test.ts` | Test chỗ thiếu số đo và vị trí rê chuột |
 | `ui/src/kit/notices.tsx` | Báo việc, trạng thái trống, lỗi |
 | `ui/src/kit/useDrag.ts` | Kéo bằng con trỏ |
 | `ui/src/kit/useMorph.ts` | Bảng giãn ra tại chỗ |

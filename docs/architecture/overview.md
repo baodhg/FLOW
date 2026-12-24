@@ -6,7 +6,7 @@
 4 Giao diện   main
 3 Đầu ra      output
 2 Khả năng    search · context · bench · page
-1 Nguồn       git · workspace · harness · runtime · machine
+1 Nguồn       git · workspace · harness · runtime · machine · monitor · app_usage
 0 Nền         error · process · text
 ```
 
@@ -22,7 +22,8 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
 | `git` | 1 nguồn | Liệt kê repo, worktree và đọc diff git | `error`, `process`, `workspace` |
 | `harness` | 1 nguồn | Luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn) | `process` |
-| `monitor` | 1 nguồn | Bộ đếm tài nguyên động của macOS | không |
+| `app_usage` | 1 nguồn | CPU, RAM, mạng gộp theo ứng dụng trên macOS | `monitor`, `process` |
+| `monitor` | 1 nguồn | Bộ đếm tài nguyên động của macOS | `machine`, `process` |
 | `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |
 | `runtime` | 1 nguồn | Gọi llama-server trên loopback | `error`, `workspace` |
 | `workspace` | 1 nguồn | Đọc tệp, bỏ tệp bí mật, che dòng bí mật | `error` |
@@ -30,7 +31,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `process` | 0 nền | Chạy chương trình khác có giới hạn thời gian | không |
 | `text` | 0 nền | Tách từ, bỏ dấu, ước lượng token | không |
 
-Lõi và CLI là một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, cấu hình phần cứng qua `machine`, bộ đếm động qua `monitor`.
+Lõi và CLI là một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, cấu hình phần cứng qua `machine`, bộ đếm động qua `monitor`, mức dùng theo ứng dụng qua `app_usage`.
 
 ## Desk
 
@@ -101,6 +102,20 @@ Bản thử 0.1 (Rust và Python) và bản thử TypeScript là nguồn ý tư�
 
 ### Bộ đo tài nguyên macOS
 
-REQ-034 dùng một bộ lấy mẫu Rust trong tiến trình Desk. Thư viện `sysinfo` cung cấp bộ đếm của macOS qua API Rust an toàn với hai nhóm tính năng system và network. Menu native cập nhật mỗi hai giây. Khi mở menu, Desk hiển thị tối đa 12 mẫu kèm tuổi mẫu và đọc một lần danh sách năm tiến trình dùng nhiều bộ nhớ nhất. Phép đo mạng cộng các giao diện `en*`; khi đổi tập giao diện hoặc bộ đếm giảm thì đợi mẫu kế tiếp. Đóng cửa sổ cuối cùng kết thúc bộ đo.
+REQ-034 chạy trong tiến trình Desk, một bộ lấy mẫu dùng chung cho thanh menu và bảng.
 
-Ngày 2026-12-24, trên cùng máy macOS 32 GiB, lấy trung vị 10 lần đọc tổng RSS từ ps cách nhau một giây, cửa sổ Desk mở, bảng chi tiết đóng. Bản debug trước thay đổi cùng Stats 3.1.4 dùng 231,6 MiB, bản debug tích hợp dùng 214,4 MiB. Tổng gồm tiến trình chính, ba tiến trình WebKit của Desk và widget Stats vẫn còn sau khi thoát Stats. CPU tương ứng 0,3% và 0,2%. Máy đang chạy tác vụ khác, RSS cộng dồn có thể đếm trùng trang chia sẻ. Đây là phép quan sát ngắn. Khi mở bảng, lần đo bản cuối bị gián đoạn do menu đóng giữa chừng.
+- `monitor` lấy mẫu mỗi hai giây, giữ 60 mẫu trong RAM. `systemstat` đọc CPU và bộ nhớ, `sysinfo` đọc mạng; cả hai là API Rust an toàn nên FLOW không cần `unsafe`. Áp lực bộ nhớ đọc bằng `sysctl`, mỗi hai giây khi bảng mở và mỗi mười giây khi đóng.
+- Phép đo mạng cộng các giao diện `en*`. Tập giao diện đổi hoặc bộ đếm giảm thì đợi mẫu kế tiếp.
+- `app_usage` chỉ chạy khi bảng mở, năm giây một lần: `ps` cho CPU, `top` cho RAM, `nettop` cho mạng ngoài máy. Dùng công cụ của hệ điều hành vì chúng đọc được cả tiến trình của hệ thống. RAM lấy từ `top` vì RSS bỏ sót phần đã nén: ngày 2026-12-24 một `llama-server` là 6,4 GiB theo RSS và 9,0 GiB theo `top`.
+- Bảng là một cửa sổ webview riêng, tạo khi mở và huỷ khi đóng. Cửa sổ này không gọi được lệnh đọc mã.
+- Đóng cửa sổ chính thì Desk ở lại thanh menu. "Thoát FLOW" hoặc `⌘Q` thì dừng hẳn. Terminal và agent phải dừng khi đóng cửa sổ chính, theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md).
+
+Đo ngày 2026-12-24 trên Apple M6, bản release, máy đang có việc khác chạy, mỗi dòng một đến hai lần đo ngắn. RSS cộng Desk và các tiến trình WebKit của nó nên có thể tính trùng trang dùng chung.
+
+| Trạng thái | Tiến trình | RSS (MiB) | CPU |
+|---|---|---|---|
+| Cửa sổ chính mở, bảng đóng | 4 | 189–192 | 0,6–1,6% |
+| Cửa sổ chính mở, bảng mở ở CPU | 5 | 220 | 2,2% |
+| Chỉ còn thanh menu | 2 | 93 | 1,0% |
+
+Từ lúc bấm tới lúc bảng hiện: 0,17–0,56 giây, riêng lần mở đầu tiên 0,69 giây. Chưa đo lúc máy rảnh và chưa đo pin.

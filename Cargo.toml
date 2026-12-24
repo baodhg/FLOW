@@ -43,7 +43,8 @@ expect_used = "deny"
 lto = "thin"
 
 [features]
-monitor = ["dep:sysinfo"]
+monitor = ["dep:sysinfo", "dep:systemstat"]
 
 [target.'cfg(target_os = "macos")'.dependencies]
-sysinfo = { version = "0.40.5", default-features = false, features = ["network", "system"], optional = true }
+sysinfo = { version = "0.40.5", default-features = false, features = ["network"], optional = true }
+systemstat = { version = "0.2.8", optional = true }

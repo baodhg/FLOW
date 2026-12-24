@@ -56,12 +56,12 @@ Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [A
 - Đọc trạng thái và diff yêu cầu Git 2.40 trở lên để cố định nguồn attributes về cây rỗng; phiên bản cũ phải báo lỗi.
 - Trang không có API chạy lệnh tự do. Mỗi lệnh IPC nhận tham số có kiểu, ví dụ mã terminal hoặc mã worktree, và lõi Rust tự ghép đường dẫn từ thư mục đã chọn.
 - Đường ghi mới chỉ có hai: tạo và xoá worktree trong thư mục worktree người dùng chọn, và tệp cài đặt theo ADR-0013. Xoá worktree còn thay đổi chưa commit thì phải hỏi.
-- Mọi tiến trình con nằm trong một nhóm tiến trình do Desk giữ. Đóng Desk thì dừng cả nhóm, kể cả khi Desk bị buộc thoát lần trước thì lần mở sau dọn phần còn sót.
+- Mọi tiến trình con nằm trong một nhóm tiến trình do Desk giữ. Đóng cửa sổ chính hoặc thoát Desk thì dừng cả nhóm, kể cả khi Desk bị buộc thoát lần trước thì lần mở sau dọn phần còn sót.
 - Webview không có mạng ngoài trang trong binary. FLOW không gửi mã ra ngoài máy. Agent trên mây do người dùng chạy thì tự gửi mã tới nhà cung cấp của nó; Desk ghi rõ điều này trên mỗi agent.
 - Nội dung terminal, diff và đầu ra agent hiện như văn bản, không bao giờ như HTML.
 - Có test cho từng điều kiện, gồm tham số giả làm đường dẫn ngoài thư mục đã chọn và tiến trình con cố sống sót khi Desk đóng.
 
-Đã có trong mã: vỏ chỉ đọc, chưa có terminal, agent, worktree hay đường ghi nào. Một cửa sổ `main`, capability chỉ cấp bốn lệnh của app, chính sách nội dung chặn mọi nguồn ngoài binary, chặn điều hướng, cửa sổ mới và tải tệp, không bật devtools ở bản release. `desk/tests/` kiểm các điều này cùng việc từ chối đường dẫn ngoài thư mục đã chọn hoặc đi qua liên kết tượng trưng. Cách sắp xếp và lựa chọn ở màn Cài đặt tạm nhớ trong kho của webview, chưa phải tệp theo ADR-0013.
+Đã có trong mã: vỏ chỉ đọc, chưa có terminal, agent, worktree hay đường ghi nào. Cửa sổ `main` chỉ được cấp bốn lệnh đọc mã, cửa sổ `resources` chỉ được cấp ba lệnh của bảng tài nguyên và không đọc được mã; chính sách nội dung chặn mọi nguồn ngoài binary, chặn điều hướng, cửa sổ mới và tải tệp, không bật devtools ở bản release. `desk/tests/` kiểm các điều này cùng việc từ chối đường dẫn ngoài thư mục đã chọn hoặc đi qua liên kết tượng trưng. Cách sắp xếp và lựa chọn ở màn Cài đặt tạm nhớ trong kho của webview, chưa phải tệp theo ADR-0013.
 
 Sandbox của hệ điều hành cho agent thuộc mốc M4, chưa làm ở mốc W. Ở mốc W, agent có quyền như chính người dùng chạy nó trong terminal.
 

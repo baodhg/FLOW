@@ -186,6 +186,45 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `Report.after` | `Machine` | Trạng thái máy sau khi đo |
 | `run_git` | — | Lệnh git chỉ đọc, tắt hook, pager, fsmonitor, external diff và config toàn cục |
 
+### Bảng tài nguyên
+
+Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` của CLI.
+
+| Trường | Kiểu | Nghĩa |
+|---|---|---|
+| `Resources.interval_seconds` | số nguyên | Khoảng cách giữa hai mẫu, giây |
+| `Resources.samples` | danh sách `TimedSample` | Lịch sử mẫu, cũ trước mới sau, tối đa 60 |
+| `Resources.pressure` | chuỗi hoặc null | Áp lực bộ nhớ; null khi không đọc được |
+| `Resources.core_groups` | danh sách `CoreGroup` | Nhóm nhân của chip; rỗng khi không nhận ra |
+| `TimedSample.age_seconds` | số thực | Tuổi của mẫu lúc trả lời, giây |
+| `TimedSample.cpu` | `Cpu` hoặc null | Tải CPU; null khi không đọc được |
+| `TimedSample.memory` | `MemoryUse` hoặc null | Bộ nhớ; null khi không đọc được |
+| `TimedSample.network` | `Rates` hoặc null | Tốc độ mạng; null khi chưa đủ hai lần đọc |
+| `Cpu.user` | số thực | Phần trăm cho chương trình, trung bình mọi nhân |
+| `Cpu.system` | số thực | Phần trăm cho nhân hệ điều hành |
+| `Cpu.cores` | danh sách số thực | Phần trăm tải của từng nhân |
+| `CoreGroup.kind` | chuỗi | Loại nhân |
+| `CoreGroup.cores` | danh sách số nguyên | Vị trí trong `Cpu.cores` |
+| `MemoryUse.total` | số nguyên | RAM của máy, byte |
+| `MemoryUse.used` | số nguyên | Tổng ba phần dưới, byte |
+| `MemoryUse.app` | số nguyên | Phần của ứng dụng, không tính tệp đệm, byte |
+| `MemoryUse.wired` | số nguyên | Phần hệ thống giữ, không nén được, byte |
+| `MemoryUse.compressed` | số nguyên | Phần đã nén, byte |
+| `MemoryUse.swap` | số nguyên hoặc null | Swap đang dùng, byte |
+| `Rates.received` | số thực | Byte nhận mỗi giây |
+| `Rates.sent` | số thực | Byte gửi mỗi giây |
+| `AppList.apps` | danh sách `AppUsage` | Tối đa 20 ứng dụng dùng nhiều nhất |
+| `AppList.total` | số nguyên | Số ứng dụng trước khi cắt danh sách |
+| `AppList.measuring` | đúng hoặc sai | Đúng khi mới có một lần đọc nên chưa tính được tốc độ |
+| `AppUsage.name` | chuỗi | Tên ứng dụng |
+| `AppUsage.processes` | số nguyên | Số tiến trình được gộp |
+| `AppUsage.value` | số thực | Phần trăm CPU, byte RAM hoặc byte mạng mỗi giây, theo mục đang xem |
+| `AppUsage.network` | `Rates` hoặc null | Hai chiều mạng; null ở mục CPU và RAM |
+| `AppUsage.members` | danh sách `AppProcess` | Tối đa 6 tiến trình dùng nhiều nhất |
+| `AppProcess.name` | chuỗi | Tên chương trình |
+| `AppProcess.pid` | số nguyên | Mã tiến trình |
+| `AppProcess.value` | số thực | Như `AppUsage.value` |
+
 ### Giá trị cố định
 
 | Nhóm | Giá trị |
@@ -193,6 +232,9 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | Lý do bỏ qua | `secret_path`, `hidden`, `build_directory`, `lock_or_minified`, `too_large`, `not_text`, `unreadable` |
 | Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `harness_failed` |
 | Trạng thái máy chủ model | `ready`, `loading`, `unreachable`, `failed` |
+| Áp lực bộ nhớ | `normal`, `warning`, `critical` |
+| Loại nhân | `efficiency`, `performance`, `super` |
+| Chỉ số tài nguyên | `cpu`, `memory`, `network` |
 | Trạng thái Harness | `missing`, `not_initialised`, `unsupported`, `failed`, `ready` |
 
-**Bộ đo tài nguyên** là phần của Desk hiển thị CPU, RAM và lưu lượng mạng trên thanh menu macOS. Tốc độ mạng tính theo byte mỗi giây trên các giao diện có tên bắt đầu bằng `en`. Bảng chi tiết chụp lịch sử và danh sách tiến trình tại thời điểm mở.
+**Bộ đo tài nguyên** là phần của Desk hiển thị CPU, RAM và lưu lượng mạng trên thanh menu macOS. Tốc độ mạng tính theo byte mỗi giây trên các giao diện có tên bắt đầu bằng `en`. **Bảng tài nguyên** mở ra từ thanh menu, có ba mục CPU, RAM, Mạng, dùng chung lịch sử mẫu của bộ đo. **Áp lực bộ nhớ** là mức macOS tự báo: `normal`, `warning`, `critical`. **Ứng dụng** trong bảng là các tiến trình cùng một gói `.app` ngoài cùng; tiến trình của FLOW và `llama-server` do FLOW mở gộp thành FLOW.

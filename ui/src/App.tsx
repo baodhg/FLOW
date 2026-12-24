@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import { chooseFolder, currentFolder, toFailure } from "./core";
 import type { Failure, Meta, OpenedFolder } from "./core";
@@ -31,18 +31,13 @@ import { Overview } from "./screens/Overview";
 import { MODULE_ICONS, SettingsPage } from "./screens/SettingsPage";
 import { MODULES, isOverrides, valueOf, withValue } from "./screens/settingsCatalog";
 import type { ModuleId } from "./screens/settingsCatalog";
+import { useTheme } from "./theme";
 
 type View = "overview" | "search" | "settings";
 
 const TITLES: Record<View, string> = { overview: "Tổng quan", search: "Tìm mã", settings: "Cài đặt" };
 const START_SHELL: ShellLayout = { ...DEFAULT_SHELL_LAYOUT, width: 186 };
 const START_RATIO = 0.32;
-
-const darkQuery = matchMedia("(prefers-color-scheme: dark)");
-const watchDark = (notify: () => void) => {
-  darkQuery.addEventListener("change", notify);
-  return () => darkQuery.removeEventListener("change", notify);
-};
 
 const isShellLayout = (value: unknown): value is ShellLayout => {
   const layout = value as ShellLayout | null;
@@ -60,10 +55,8 @@ export function App() {
   const [failure, setFailure] = useState<Failure>();
   const [query, setQuery] = useState("");
   const [lastRead, setLastRead] = useState<Meta>();
-  const isSystemDark = useSyncExternalStore(watchDark, () => darkQuery.matches);
 
-  const chosenTheme = valueOf(overrides, "appearance.theme");
-  const theme = chosenTheme === "system" ? (isSystemDark ? "dark" : "light") : (chosenTheme as string);
+  const theme = useTheme(valueOf(overrides, "appearance.theme"));
   const split = { ratio, flipped: valueOf(overrides, "layout.evidence_side") === "left" };
 
   const setSplit = (next: SplitLayout) => {

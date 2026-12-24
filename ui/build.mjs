@@ -9,7 +9,7 @@ await rm(at("dist"), { recursive: true, force: true });
 await mkdir(at("dist/fonts"), { recursive: true });
 await build({
   absWorkingDir: at("."),
-  entryPoints: { app: "src/main.tsx" },
+  entryPoints: { app: "src/main.tsx", resources: "src/resources.tsx" },
   outdir: "dist",
   bundle: true,
   format: "esm",
@@ -21,7 +21,7 @@ await build({
   assetNames: "fonts/[name]",
   legalComments: "linked",
 });
-await cp(at("index.html"), at("dist/index.html"));
+for (const page of ["index.html", "resources.html"]) await cp(at(page), at(`dist/${page}`));
 for (const name of await readdir(at(fonts))) {
   if (name.endsWith("-OFL.txt")) await cp(at(`${fonts}/${name}`), at(`dist/fonts/${name}`));
 }

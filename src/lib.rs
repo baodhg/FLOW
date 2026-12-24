@@ -13,4 +13,6 @@ pub mod text;
 pub mod workspace;
 
 #[cfg(all(target_os = "macos", feature = "monitor"))]
+pub mod app_usage;
+#[cfg(all(target_os = "macos", feature = "monitor"))]
 pub mod monitor;

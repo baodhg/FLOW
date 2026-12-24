@@ -21,7 +21,7 @@
       }
     ],
     "security": {
-      "capabilities": ["main"],
+      "capabilities": ["main", "resources"],
       "csp": {
         "default-src": "'none'",
         "script-src": "'self'",
