@@ -31,12 +31,22 @@
             "$ref": "#/$defs/DiffHunk"
           }
         },
+        "old_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "path": {
           "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/FileStatus"
         }
       },
       "required": [
         "path",
+        "status",
         "hunks"
       ]
     },
@@ -128,6 +138,16 @@
         "omitted",
         "redacted_lines",
         "truncated"
+      ]
+    },
+    "FileStatus": {
+      "type": "string",
+      "enum": [
+        "added",
+        "modified",
+        "deleted",
+        "renamed",
+        "untracked"
       ]
     },
     "Meta": {
