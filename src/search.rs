@@ -71,8 +71,8 @@ pub fn search(files: &[SourceFile], query: &str, limit: usize) -> Vec<Hit> {
     search_unseen(files, query, limit, &[])
 }
 
-pub(crate) fn search_unseen(
-    files: &[SourceFile],
+pub(crate) fn search_unseen<'a>(
+    files: impl IntoIterator<Item = &'a SourceFile>,
     query: &str,
     limit: usize,
     shown: &[Hit],
@@ -85,7 +85,11 @@ pub(crate) fn search_unseen(
         .collect()
 }
 
-fn rank<'a>(files: &'a [SourceFile], query: &str, shown: &[Hit]) -> (Vec<(f64, Chunk<'a>)>, usize) {
+fn rank<'a>(
+    files: impl IntoIterator<Item = &'a SourceFile>,
+    query: &str,
+    shown: &[Hit],
+) -> (Vec<(f64, Chunk<'a>)>, usize) {
     let wanted = query_terms(query);
     if wanted.is_empty() {
         return (Vec::new(), 0);
@@ -96,7 +100,7 @@ fn rank<'a>(files: &'a [SourceFile], query: &str, shown: &[Hit]) -> (Vec<(f64, C
         .map(|(at, term)| (term.as_str(), at))
         .collect();
     let chunks: Vec<Chunk> = files
-        .iter()
+        .into_iter()
         .flat_map(|file| chunk_file(file, &positions))
         .collect();
     if chunks.is_empty() {

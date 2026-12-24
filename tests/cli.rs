@@ -925,3 +925,97 @@ fn giá_trị_trả_về_của_hàm_con_không_chứng_minh_kết_quả_hàm_ngo
     ));
     assert_eq!(reply["data"]["status"], "insufficient");
 }
+
+#[test]
+fn ưu_tiên_tên_thành_phần_từ_câu_hỏi_tiếng_việt() {
+    let repo = tempfile::tempdir().unwrap();
+    fs::write(repo.path().join("billing.ts"), "const ORDER_TIMEOUT = 60;").unwrap();
+    fs::write(repo.path().join("parcel-tracking.ts"), "const AGE = 15;").unwrap();
+    let server = chat(
+        &serde_json::json!({"component":"parcel tracking","search":["order timeout"],"order":[1],"answered":false,"statements":[]}),
+    );
+    let reply = json(&run(
+        repo.path(),
+        &[
+            "ask",
+            "Sau bao lâu hết hạn theo dõi kiện hàng?",
+            "--limit",
+            "1",
+            "--json",
+            "--server",
+            &server,
+        ],
+    ));
+    assert_eq!(reply["data"]["sources"][0], "parcel-tracking.ts:1-1");
+}
+
+#[test]
+fn dẫn_nhầm_thành_phần_thì_tìm_lại_dù_bản_nháp_không_đề_nghị_từ_mới() {
+    let repo = tempfile::tempdir().unwrap();
+    for (file, code) in [
+        ("billing.ts", "const ORDER_TIMEOUT = 60;"),
+        ("parcel-tracking.ts", "const ORDER_TIMEOUT = enabled;"),
+        ("parcel-tracking-worker.ts", "const AGE = 15;"),
+    ] {
+        fs::write(repo.path().join(file), code).unwrap();
+    }
+    let mut reads = 0;
+    let server = respond_with("200 OK", move |body| {
+        if body.is_empty() {
+            return chat_body(&Value::Null);
+        }
+        let request = serde_json::from_slice::<Value>(body).unwrap();
+        let prompt = request["messages"][0]["content"].as_str().unwrap();
+        if prompt.starts_with("Rank code") {
+            let payload: Value =
+                serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+            let order: Vec<_> = payload["candidates"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|item| item["source"] != "parcel-tracking-worker.ts:1-1")
+                .map(|item| &item["id"])
+                .collect();
+            return chat_body(&serde_json::json!({"order":order}));
+        }
+        if prompt.starts_with("You answer") {
+            reads += 1;
+            let (source, quote) = if reads == 1 {
+                ("billing.ts:1-1", "const ORDER_TIMEOUT = 60;")
+            } else {
+                ("parcel-tracking-worker.ts:1-1", "const AGE = 15;")
+            };
+            return chat_body(
+                &serde_json::json!({"answered":true,"search":[],"statements":[{"text":quote,"evidence":[{"source":source,"quote":quote}]}]}),
+            );
+        }
+        chat_body(
+            &serde_json::json!({"component":"ParcelTracking","search":["order timeout"],"order":[],"supported":[true]}),
+        )
+    });
+    let reply = json(&run(
+        repo.path(),
+        &[
+            "ask",
+            "Hạn theo dõi kiện hàng?",
+            "--limit",
+            "2",
+            "--json",
+            "--server",
+            &server,
+        ],
+    ));
+    assert_eq!(
+        reply["data"]["unverified"][0], "const ORDER_TIMEOUT = 60;",
+        "{reply}"
+    );
+    assert_eq!(
+        reply["data"]["sources"],
+        serde_json::json!([
+            "parcel-tracking.ts:1-1",
+            "billing.ts:1-1",
+            "parcel-tracking-worker.ts:1-1"
+        ])
+    );
+    assert_eq!(reply["data"]["statements"][0]["text"], "const AGE = 15;");
+}

@@ -78,7 +78,7 @@ pub fn estimate_tokens(text: &str) -> usize {
     text.len().div_ceil(3)
 }
 
-fn identifier_pieces(word: &str) -> Vec<String> {
+pub(crate) fn identifier_pieces(word: &str) -> Vec<String> {
     let mut pieces = Vec::new();
     for part in word.split('_').filter(|part| !part.is_empty()) {
         let chars: Vec<char> = part.chars().collect();
