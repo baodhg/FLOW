@@ -188,3 +188,36 @@ fn chỉ_lấy_tiền_tố_trong_đoạn_được_dẫn_khi_hai_đoạn_chồng_
     let answer = verify(draft("x.ts:2-3", 3, 3), &[long, short]);
     assert_eq!(answer.statements[0].citations.len(), 1);
 }
+
+#[test]
+fn chỉ_sửa_nhãn_khi_đúng_một_đoạn_cùng_tệp_chứa_trọn_khoảng() {
+    let mut shown = hits();
+    let source = "src/loan.rs:10-13";
+    let other = Hit {
+        path: "src/loan.rs".to_owned(),
+        start_line: 21,
+        end_line: 22,
+        score: 1.0,
+        text: "first\nsecond".to_owned(),
+    };
+    shown.push(other.clone());
+    let reply = verify(draft(source, 21, 22), &shown);
+    assert_eq!(reply.status, Status::Answered);
+    assert_eq!(reply.statements[0].citations[0].quote, "first\nsecond");
+    for invalid in [
+        draft(source, 20, 22),
+        draft("README.md:1-1", 21, 22),
+        draft("src/loan.rs:1-5", 21, 22),
+    ] {
+        assert_eq!(verify(invalid, &shown).status, Status::Insufficient);
+    }
+    shown.push(Hit {
+        start_line: 20,
+        text: "zero\nfirst\nsecond".to_owned(),
+        ..other
+    });
+    assert_eq!(
+        verify(draft(source, 21, 22), &shown).status,
+        Status::Insufficient
+    );
+}

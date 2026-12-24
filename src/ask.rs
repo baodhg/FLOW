@@ -868,10 +868,22 @@ fn selected_lines<'a>(
         tracing::debug!(reason = "reversed_range", "citation rejected");
         return Err("reversed_range");
     }
-    if start == 0 || start < hit.start_line || end > hit.end_line {
-        tracing::debug!(reason = "line_out_of_range", "citation rejected");
-        return Err("line_out_of_range");
-    }
+    let hit = if start >= hit.start_line && end <= hit.end_line && start > 0 {
+        hit
+    } else {
+        let mut matches = hits.iter().filter(|other| {
+            start > 0
+                && other.path == hit.path
+                && other.start_line <= start
+                && end <= other.end_line
+        });
+        let (Some(other), None) = (matches.next(), matches.next()) else {
+            tracing::debug!(reason = "line_out_of_range", "citation rejected");
+            return Err("line_out_of_range");
+        };
+        tracing::debug!("corrected excerpt label within the same file");
+        other
+    };
     let count = end - start + 1;
     if count > MAX_CONTEXT_SPAN {
         tracing::debug!(
