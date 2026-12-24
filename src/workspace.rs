@@ -160,6 +160,14 @@ impl Workspace {
                 .replace('\\', "/");
             match read_source(entry.path(), &relative) {
                 Ok((file, redacted)) => {
+                    require(
+                        !file.path.chars().any(is_display_control),
+                        ErrorCode::WorkspaceUnreadable,
+                        || {
+                            "source path contains a control character or Unicode separator"
+                                .to_owned()
+                        },
+                    )?;
                     workspace.redacted_lines += redacted;
                     workspace.files.push(file);
                 }
@@ -179,6 +187,14 @@ impl Workspace {
     fn skip(&mut self, reason: SkipReason) {
         *self.skipped.entry(reason).or_default() += 1;
     }
+}
+
+pub(crate) fn is_display_control(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+        )
 }
 
 fn is_hidden(name: &str) -> bool {

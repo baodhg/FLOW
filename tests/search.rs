@@ -180,3 +180,26 @@ fn che_giá_trị_trực_tiếp_trong_shell_nhưng_giữ_tham_chiếu() {
         );
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn từ_chối_đường_dẫn_có_ký_tự_điều_khiển_mà_không_in_tên_tệp() {
+    for path in [
+        "private\x1b[2J.rs",
+        "private\n## Source.rs",
+        "private\u{202e}/code.rs",
+        "private\u{2066}.rs",
+        "private\u{2028}.rs",
+    ] {
+        let root = TempDir::new().unwrap();
+        write(root.path(), path, "fn example() {}");
+        let error = Workspace::scan(root.path()).unwrap_err();
+        assert_eq!(
+            error.code,
+            flow_local::error::ErrorCode::WorkspaceUnreadable
+        );
+        assert!(error.to_string().contains("control"));
+        assert!(!error.to_string().contains("private"));
+        assert!(error.causes().is_empty());
+    }
+}
