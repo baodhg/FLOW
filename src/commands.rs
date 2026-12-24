@@ -242,15 +242,24 @@ fn answer(
 }
 
 fn answer_text(report: &AskReport) -> String {
-    if report.status == Status::Insufficient && report.unverified.is_empty() {
-        return "The code that was found does not answer this question.\n".to_owned();
-    }
     let mut text = String::new();
+    if report.status == Status::Insufficient {
+        text.push_str("The code that was found does not answer this question.\n");
+    }
     for statement in &report.statements {
         let _ = writeln!(text, "{}", statement.text);
         for citation in &statement.citations {
-            let first = citation.quote.lines().next().unwrap_or_default().trim();
-            let _ = writeln!(text, "  {}:{}  {first}", citation.path, citation.start_line);
+            let first = citation
+                .quote
+                .lines()
+                .find(|line| line.chars().any(char::is_alphanumeric))
+                .unwrap_or_default()
+                .trim();
+            let _ = writeln!(
+                text,
+                "  {}:{}-{}  {first}",
+                citation.path, citation.start_line, citation.end_line
+            );
         }
     }
     if !report.unverified.is_empty() {

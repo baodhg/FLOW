@@ -1171,7 +1171,7 @@ fn hiện_ý_chưa_kiểm_kèm_lý_do_kể_cả_khi_model_từ_chối() {
             text.contains("Unverified") && text.contains(code) && text.contains("Draft answer."),
             "{text}"
         );
-        assert!(!text.contains("does not answer"));
+        assert!(text.contains("does not answer"));
         let reply = json(&run(
             repo.path(),
             &["ask", "renew loan", "--json", "--server", &server],
@@ -1554,4 +1554,20 @@ fn khi_hết_ý_sau_chọn_lại_báo_gợi_ý_chưa_dùng_và_dừng() {
     assert_eq!(reply["data"]["sources"].as_array().unwrap().len(), 1);
     assert_eq!(reply["data"]["searched"], serde_json::json!([]));
     assert!(reply["warnings"].to_string().contains("search_skipped"));
+}
+
+#[test]
+fn hiện_khoảng_dòng_và_bỏ_qua_dòng_trống_hay_chỉ_có_dấu() {
+    let repo = tempfile::tempdir().unwrap();
+    fs::write(
+        repo.path().join("a.ts"),
+        "function test(){\n\n {\n throw error;\n}\n}",
+    )
+    .unwrap();
+    let server = chat(
+        &serde_json::json!({"answered":true,"statements":[{"text":"Throws","evidence":[{"source":"a.ts:1-6","start_line":2,"end_line":5}]}],"supported":[true],"reasons":["valid"]}),
+    );
+    let out = run(repo.path(), &["ask", "throw error", "--server", &server]);
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.contains("a.ts:2-5  throw error;"), "{text}");
 }
