@@ -17,7 +17,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `main` | 4 giao diện | Đọc tham số, in kết quả, chọn mã thoát | `error`, `output` |
 | `commands` | 4 giao diện | Mỗi lệnh gọi lõi và soạn kết quả | `ask`, `bench`, `context`, `error`, `harness`, `machine`, `output`, `page`, `runtime`, `search`, `workspace` |
 | `output` | 3 đầu ra | Lớp bọc JSON, metadata, cảnh báo, schema | `ask`, `bench`, `context`, `error`, `harness`, `machine`, `page`, `runtime`, `search`, `workspace` |
-| `ask` | 2 khả năng | Hỏi model và kiểm từng trích dẫn | `context`, `definitions`, `error`, `harness`, `runtime`, `search`, `workspace` |
+| `ask` | 2 khả năng | Hỏi model và kiểm từng trích dẫn | `context`, `definitions`, `error`, `harness`, `runtime`, `search`, `text`, `workspace` |
 | `bench` | 2 khả năng | Đo tốc độ với prompt lấy từ mã thật | `error`, `machine`, `runtime`, `workspace` |
 | `context` | 2 khả năng | Ghép luật và mã trong ngân sách token | `error`, `harness`, `search`, `text` |
 | `definitions` | 2 khả năng | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy | `search`, `workspace` |

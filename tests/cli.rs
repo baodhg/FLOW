@@ -281,12 +281,14 @@ fn chat(answer: &Value) -> String {
 #[test]
 fn hỏi_đáp_trả_câu_trả_lời_kèm_tệp_và_dòng() {
     let repo = repository();
-    let server = chat(&serde_json::json!({ "answered": true, "statements": [
+    let server = chat(
+        &serde_json::json!({ "answered": true, "supported":[true], "statements": [
         { "text": "It renews.", "evidence": [
             { "source": "loan3.rs:1-1", "quote": "fn renew_loan_3() {}" }] },
         { "text": "It charges a fee.", "evidence": [
             { "source": "loan3.rs:1-1", "quote": "charge_fee()" }] }
-    ] }));
+    ] }),
+    );
     let reply = json(&run(
         repo.path(),
         &[
@@ -363,7 +365,7 @@ fn hỏi_đáp_khi_chưa_có_máy_chủ_model_báo_lỗi_rõ() {
 fn hỏi_tiếng_việt_tìm_được_mã_chỉ_có_tên_tiếng_anh() {
     let repo = repository();
     let server = chat(&serde_json::json!({
-        "answered": true, "search": ["renew", "loan"], "statements": [
+        "answered": true, "supported":[true], "search": ["renew", "loan"], "statements": [
             {"text": "Gia hạn.", "evidence": [
                 {"source": "loan3.rs:1-1", "quote": "fn renew_loan_3() {}"}
             ]}
@@ -377,7 +379,7 @@ fn hỏi_tiếng_việt_tìm_được_mã_chỉ_có_tên_tiếng_anh() {
     let data = &reply["data"];
     assert_eq!(data["status"], "answered", "{reply}");
     assert_eq!(data["searched"], serde_json::json!(["renew", "loan"]));
-    assert_eq!(data["timings"].as_array().unwrap().len(), 2);
+    assert_eq!(data["timings"].as_array().unwrap().len(), 3);
 }
 
 #[test]
@@ -390,7 +392,7 @@ fn hỏi_đáp_giữ_bằng_chứng_ngay_trước_mép_đoạn_và_số_dòng_g�
     );
     fs::write(repo.path().join("example.rs"), text).unwrap();
     let server = chat(&serde_json::json!({
-        "answered": true, "statements": [
+        "answered": true, "supported":[true], "statements": [
             {"text": "Edits are ignored.", "evidence": [
                 {"source": "example.rs:25-43", "quote": "Edits are ignored after loading."}
             ]}
@@ -554,4 +556,48 @@ fn log_chẩn_đoán_nêu_lý_do_loại_trích_dẫn_mà_không_lộ_nội_dung(
         "{log}"
     );
     assert!(!log.contains("private") && !log.contains("loan"), "{log}");
+}
+
+#[test]
+fn trích_dẫn_khớp_dòng_nhưng_không_chứng_minh_ý_thì_tách_ra() {
+    let repo = repository();
+    let server = chat(&serde_json::json!({
+        "answered": true,
+        "statements": [
+            {"text":"It renews.", "evidence":[{"source":"loan3.rs:1-1","quote":"fn renew_loan_3() {}"}]},
+            {"text":"It charges a fee.", "evidence":[{"source":"loan3.rs:1-1","quote":"fn renew_loan_3() {}"}]}
+        ],
+        "supported":[true,false]
+    }));
+    let output = run(
+        repo.path(),
+        &["ask", "renew loan", "--json", "--server", &server],
+    );
+    let reply = json(&output);
+    assert_eq!(reply["data"]["statements"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        reply["data"]["unverified"],
+        serde_json::json!(["It charges a fee."])
+    );
+    assert_eq!(reply["data"]["timings"].as_array().unwrap().len(), 2);
+    assert!(
+        reply["warnings"]
+            .to_string()
+            .contains("statements_unverified")
+    );
+}
+
+#[test]
+fn thiếu_kết_luận_kiểm_chứng_thì_báo_lỗi_model() {
+    let repo = repository();
+    let server = chat(&serde_json::json!({
+        "answered": true,
+        "statements": [{"text":"It renews.", "evidence":[{"source":"loan3.rs:1-1","quote":"fn renew_loan_3() {}"}]}],
+        "supported":[]
+    }));
+    let output = run(
+        repo.path(),
+        &["ask", "renew loan", "--json", "--server", &server],
+    );
+    assert_eq!(json(&output)["error"]["code"], "model_failed");
 }

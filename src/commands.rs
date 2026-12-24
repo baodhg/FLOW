@@ -204,7 +204,7 @@ fn answer(
     answer.warnings.extend(omitted_warning(&omitted));
     if !report.unverified.is_empty() {
         let message = format!(
-            "{} statements were left out because their evidence was not found in the code",
+            "{} statements were left out because their evidence was missing or insufficient",
             report.unverified.len()
         );
         let code = WarningCode::StatementsUnverified;
