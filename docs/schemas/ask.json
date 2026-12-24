@@ -73,7 +73,19 @@
           "items": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "unknown_source",
+                "reversed_range",
+                "line_out_of_range",
+                "range_too_long",
+                "empty_evidence",
+                "missing_evidence",
+                "not_answered",
+                "check_budget",
+                "empty_reason",
+                "unsupported_claim"
+              ]
             }
           }
         }

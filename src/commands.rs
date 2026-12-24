@@ -206,27 +206,27 @@ fn answer(
     answer.warnings.extend(harness_warning(&harness));
     answer.warnings.extend(omitted_warning(&omitted));
     answer.warnings.extend(capped_warning(capped));
-    if report.search_skipped > 0 {
+    if report.search_skipped() > 0 {
         answer.warnings.push(Warning::new(
             WarningCode::SearchSkipped,
             format!(
                 "{} suggested queries skipped after the single retry",
-                report.search_skipped
+                report.search_skipped()
             ),
         ));
     }
-    if report.reselection_failed {
+    if report.reselection_failed() {
         answer.warnings.push(Warning::new(
             WarningCode::ReselectionFailed,
             "model failed during evidence reselection; kept the first draft",
         ));
     }
-    if report.citations_rejected > 0 {
+    if report.citations_rejected() > 0 {
         answer.warnings.push(Warning::new(
             WarningCode::CitationsRejected,
             format!(
                 "{} invalid citations removed before evidence review",
-                report.citations_rejected
+                report.citations_rejected()
             ),
         ));
     }

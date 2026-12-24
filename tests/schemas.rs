@@ -21,3 +21,20 @@ fn schema_trong_docs_khớp_với_kiểu_trong_mã() {
         );
     }
 }
+
+#[test]
+fn schema_ask_liệt_kê_mã_loại_ý() {
+    let (_, schema) = schemas()
+        .into_iter()
+        .find(|(name, _)| *name == "ask")
+        .unwrap();
+    let schema = serde_json::to_value(schema).unwrap();
+    let codes =
+        &schema["$defs"]["AskReport"]["properties"]["unverified_reasons"]["items"]["items"]["enum"];
+    assert!(
+        codes
+            .as_array()
+            .is_some_and(|values| values.iter().any(|v| v == "check_budget")
+                && values.iter().any(|v| v == "unsupported_claim"))
+    );
+}

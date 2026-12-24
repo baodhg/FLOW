@@ -61,17 +61,35 @@ pub struct AskReport {
     pub status: Status,
     pub statements: Vec<Statement>,
     #[serde(skip)]
-    pub citations_rejected: usize,
+    citations_rejected: usize,
     #[serde(skip)]
-    pub reselection_failed: bool,
+    reselection_failed: bool,
     #[serde(skip)]
-    pub search_skipped: usize,
+    search_skipped: usize,
     pub unverified: Vec<String>,
+    #[schemars(transform = reason_codes)]
     pub unverified_reasons: Vec<Vec<&'static str>>,
     pub sources: Vec<String>,
     pub searched: Vec<String>,
     pub model: Option<Model>,
     pub timings: Vec<Timings>,
+}
+
+fn reason_codes(schema: &mut schemars::Schema) {
+    if let Some(items) = schema.get_mut("items") {
+        items["items"]["enum"] = json!([
+            "unknown_source",
+            "reversed_range",
+            "line_out_of_range",
+            "range_too_long",
+            "empty_evidence",
+            "missing_evidence",
+            "not_answered",
+            "check_budget",
+            "empty_reason",
+            "unsupported_claim"
+        ]);
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
@@ -101,6 +119,18 @@ impl Draft {
 }
 
 impl AskReport {
+    pub fn reselection_failed(&self) -> bool {
+        self.reselection_failed
+    }
+
+    pub fn search_skipped(&self) -> usize {
+        self.search_skipped
+    }
+
+    pub fn citations_rejected(&self) -> usize {
+        self.citations_rejected
+    }
+
     fn consolidate_unverified(&mut self) {
         let texts = std::mem::take(&mut self.unverified);
         let reasons = std::mem::take(&mut self.unverified_reasons);

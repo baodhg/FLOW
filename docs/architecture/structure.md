@@ -60,7 +60,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/main.rs` | Đọc tham số, in kết quả, chọn mã thoát |
 | `src/commands.rs` | Tham số và phần soạn kết quả của từng lệnh |
 | `src/scope.rs` | Nhận diện phạm vi hàm trong mã đã lọc |
-| `src/ask.rs` | Hỏi model, ghi lý do loại ý, kiểm khoảng dòng và lấy nguyên văn từ đoạn mã đã đưa |
+| `src/ask.rs` | Hỏi model, khai báo các mã lý do loại ý, kiểm khoảng dòng và lấy nguyên văn từ đoạn mã đã đưa |
 | `src/lib.rs` | Khai báo các module của lõi |
 | `src/error.rs` | Mã lỗi, mã thoát, gợi ý |
 | `src/output.rs` | Lớp bọc JSON, metadata, cảnh báo cả khi trích dẫn bị loại, sinh schema |
