@@ -61,7 +61,7 @@ Thanh bên chỉ dẫn đường và tìm chức năng. Ô tìm mã nằm trong 
 | Mở Cài đặt | Bấm mục Cài đặt ở thanh bên | `⌘,` hoặc `Ctrl+,` |
 | Đi qua từng chỗ khớp | Nút lên, xuống ở đầu tệp | `⌘G` và `⇧⌘G`, hoặc `F4` và `⇧F4` |
 
-- Mọi màn mở đầu bằng đường dẫn và tiêu đề. Đường dẫn nằm trên, chữ 13 px, gồm các cấp cha ngăn bằng `/` nhạt, cấp cuối đậm; cấp nào bấm được thì đưa về màn đó. Tiêu đề bên dưới là tên màn đang đứng, chữ 30 px đậm, 24 px ở vùng hẹp. Màn thuộc repo đi từ "Workspace / tên repo"; Cài đặt áp dụng cho cả máy nên đi từ "Máy này".
+- Mọi màn mở đầu bằng đường dẫn và tiêu đề. Đường dẫn nằm trên, chữ 13 px, gồm các cấp cha ngăn bằng `/` nhạt, cấp cuối đậm; cấp nào bấm được thì đưa về màn đó. Tiêu đề bên dưới là tên màn đang đứng, chữ 30 px đậm, 24 px ở vùng hẹp. Màn thuộc repo đi từ "Workspace / tên repo"; Cài đặt áp dụng cho cả máy nên chỉ có tiêu đề, không có đường dẫn.
 - Mặc định kết luận bên trái, minh chứng bên phải. Đảo cột thì mỗi phần giữ nguyên độ rộng.
 - Cách sắp xếp được nhớ cho lần mở sau.
 - Thanh bên khi gập vẫn báo có việc cần quyết.
