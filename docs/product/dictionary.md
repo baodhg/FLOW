@@ -8,6 +8,8 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 
 | Tiếng Việt | Trong mã | Nghĩa |
 |---|---|---|
+| Terminal | `Terminal` | Phiên PTY chạy shell do người dùng chọn, có đầu ra chỉ giữ trong bộ nhớ |
+| Giám sát viên | `Supervisor` | Chủ sở hữu các phiên terminal và dừng chúng khi đóng |
 | Không gian làm việc | `Workspace` | Các tệp đọc được của một repo, kèm số tệp bị bỏ qua và số dòng bị che |
 | Tệp nguồn | `SourceFile` | Một tệp văn bản đã qua bộ lọc bí mật |
 | Thư mục đang mở | `OpenedFolder` | Thư mục Desk đang mở; trang không tự đổi được |

@@ -23,6 +23,7 @@ FLOW/
 | Thư mục | Chứa | Không chứa | Tên tệp |
 |---|---|---|---|
 | `src/` | Mã chạy trong sản phẩm, một module mỗi tệp | Script tạm, dữ liệu mẫu, mã riêng cho sản phẩm khác | Danh từ tiếng Anh, `snake_case.rs` |
+| `terminal/` | Crate PTY riêng cho Desk | Giao diện xterm.js | `Cargo.toml`, `src/lib.rs`, `tests/terminal.rs` |
 | `tests/` | Test hành vi qua API công khai hoặc binary thật | Test hàm nội bộ, dữ liệu từ dự án riêng tư | Theo module hoặc phần được kiểm |
 | `desk/` | Crate `flow-desk`: cấu hình Tauri và build | Logic của lõi, plugin Tauri | Tên do Cargo và Tauri quy định |
 | `desk/src/` | Cửa sổ, thư mục đã chọn, lệnh IPC gọi lõi | Đọc tệp hoặc chạy lệnh trực tiếp | `snake_case.rs` |
@@ -82,6 +83,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/machine.rs` | Đọc chip, RAM, swap, runtime đã cài |
 | `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái và diff git |
 | `src/process.rs` | Chạy chương trình khác có giới hạn thời gian |
+| `terminal/Cargo.toml` | Khai báo crate PTY cho Desk |
+| `terminal/src/lib.rs` | Quản lý phiên PTY, nhóm tiến trình và scrollback trong bộ nhớ |
+| `terminal/tests/terminal.rs` | Kiểm tra shell, kích thước PTY, scrollback và dọn tiến trình |
 
 ## Test
 
@@ -97,6 +101,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/cli.rs` | Binary thật: response, lỗi, phân trang, log |
 | `tests/schemas.rs` | JSON Schema trong tài liệu khớp với mã |
 | `tests/docs.rs` | Tài liệu khớp với nhau và với mã |
+| `terminal/tests/terminal.rs` | Hành vi của lõi PTY trong crate Desk |
 
 ## Desk
 

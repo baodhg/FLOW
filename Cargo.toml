@@ -9,7 +9,7 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [workspace]
-members = ["desk"]
+members = ["desk", "terminal"]
 default-members = ["."]
 resolver = "3"
 
