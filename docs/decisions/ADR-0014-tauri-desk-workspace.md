@@ -1,6 +1,6 @@
 # ADR-0014: Desk dùng Tauri, mở mốc không gian làm việc song song M2
 
-- Trạng thái: Đề xuất, chờ duyệt
+- Trạng thái: Đã chốt
 - Ngày: 2026-12-24
 - Yêu cầu: REQ-009, REQ-022, REQ-023, REQ-030, REQ-031, REQ-032, REQ-033
 
@@ -34,12 +34,14 @@ Phần lớn bộ nhớ của Orca không do Electron. Electron chiếm khoảng
 - Mọi tiến trình con sống cùng cửa sổ Desk. Đóng Desk thì terminal và agent con bị dừng, không còn tiến trình nào. Không có daemon, relay, SSH hay tài khoản. REQ-009 được hiểu là phiên Desk là một lệnh.
 - Vỏ không bật plugin shell, filesystem hay HTTP của Tauri. Capability chỉ cấp cho cửa sổ chính. Chính sách nội dung chặn mọi nguồn ngoài binary.
 - Giao diện được kiểm trên cả WebKit và Chromium.
+- Agent trên mây như Claude hay Codex được chạy trong Desk vì là chương trình người dùng tự chọn, như khi gõ trong terminal. FLOW vẫn không tự gửi dữ liệu ra ngoài máy. Mỗi agent mang nhãn ghi rõ nó gửi mã tới nhà cung cấp nào.
 
 Đã cân nhắc Electron: giao diện hiện đồng nhất với Chrome, hệ sinh thái lớn và Orca đã chứng minh làm được. Đổi lại, app nặng gấp khoảng 25 lần trên đĩa, RSS gần gấp đôi, và phải chạy Node cạnh lõi Rust, trái hướng một binary của ADR-0002.
 
 ## Hệ quả
 
-- Khi được duyệt, ADR-0010 chuyển sang `Đã thay thế một phần`: phần localhost trước và giới hạn sau M2 không còn áp dụng cho Desk.
-- Desk ghi tệp và chạy lệnh, nên cần [điều kiện cho Desk](../architecture/security.md) được duyệt trước khi viết phần đó.
+- ADR-0010 chuyển sang `Đã thay thế một phần`: phần localhost trước và giới hạn sau M2 không còn áp dụng cho Desk.
+- Desk ghi tệp và chạy lệnh, nên mỗi phần phải đạt [điều kiện cho Desk](../architecture/security.md).
+- Bất biến về dữ liệu trong `AGENTS.md` đổi thành: FLOW không tự gửi dữ liệu ra ngoài máy.
 - Bản phát hành Desk cần ký và notarize. Chưa có trong quy trình.
 - Mỗi thay đổi giao diện phải chạy được trên WebKit. Lỗi riêng của WebKit tìm bằng Web Inspector ở bản debug.

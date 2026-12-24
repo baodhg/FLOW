@@ -248,12 +248,12 @@ requirements:
   - id: REQ-023
     title: Ứng dụng Desk dùng cùng giao diện với localhost
     decision: agreed
-    source: "Người dùng ngày 2026-12-24: định hướng có Desk và bản web; đồng ý làm localhost trước, Desk sau"
+    source: "Người dùng ngày 2026-12-24: định hướng có Desk và bản web; đồng ý làm localhost trước, Desk sau. Cùng ngày duyệt ADR-0014: Desk bằng Tauri làm ngay trong mốc W"
     milestone: later
     delivery: planned
     acceptance:
       - Không có bản giao diện thứ hai
-      - Bắt đầu sau khi REQ-022 đã giao
+      - Dùng Tauri, làm trong mốc W, không chờ REQ-022
     evidence: []
 
   - id: REQ-024
@@ -335,8 +335,8 @@ requirements:
 
   - id: REQ-030
     title: Desk mở nhiều repo và worktree trong một cửa sổ
-    decision: proposed
-    source: "Người dùng ngày 2026-12-24: phát triển FLOW theo các tính năng tiêu biểu của Orca, mở mốc mới song song M2. Điều kiện nhận do agent đề xuất"
+    decision: agreed
+    source: "Người dùng ngày 2026-12-24: phát triển FLOW theo các tính năng tiêu biểu của Orca, mở mốc mới song song M2. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất"
     milestone: later
     delivery: planned
     acceptance:
@@ -347,8 +347,8 @@ requirements:
 
   - id: REQ-031
     title: Terminal trong Desk, sống cùng cửa sổ
-    decision: proposed
-    source: "Người dùng ngày 2026-12-24: phát triển FLOW theo các tính năng tiêu biểu của Orca. Điều kiện nhận do agent đề xuất"
+    decision: agreed
+    source: "Người dùng ngày 2026-12-24: phát triển FLOW theo các tính năng tiêu biểu của Orca. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất"
     milestone: later
     delivery: planned
     acceptance:
@@ -360,8 +360,8 @@ requirements:
 
   - id: REQ-032
     title: Chạy nhiều agent song song, mỗi agent một worktree
-    decision: proposed
-    source: "Người dùng ngày 2026-12-24: muốn điều phối nhiều phiên Claude và Codex cùng lúc như Orca. Điều kiện nhận do agent đề xuất"
+    decision: agreed
+    source: "Người dùng ngày 2026-12-24: muốn điều phối nhiều phiên Claude và Codex cùng lúc như Orca. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất"
     milestone: later
     delivery: planned
     acceptance:
@@ -374,8 +374,8 @@ requirements:
 
   - id: REQ-033
     title: Soát diff của worktree trước khi gộp
-    decision: proposed
-    source: "Người dùng ngày 2026-12-24: phát triển FLOW theo các tính năng tiêu biểu của Orca. Điều kiện nhận do agent đề xuất"
+    decision: agreed
+    source: "Người dùng ngày 2026-12-24: phát triển FLOW theo các tính năng tiêu biểu của Orca. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất"
     milestone: later
     delivery: planned
     acceptance:

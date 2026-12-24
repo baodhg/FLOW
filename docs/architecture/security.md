@@ -7,7 +7,7 @@
 | Mã nguồn | Bị gửi ra ngoài máy | Chỉ loopback, không proxy, không theo chuyển hướng |
 | Khoá, mật khẩu | Lọt vào ngữ cảnh hoặc log | Bỏ qua tệp nhạy cảm, che dòng giống bí mật |
 | Tệp ngoài repo | Bị đọc qua liên kết tượng trưng | Không đi theo liên kết |
-| Cây làm việc của người dùng | Bị sửa ngoài ý muốn | Chưa có khả năng ghi |
+| Cây làm việc của người dùng | Bị sửa ngoài ý muốn | Chưa có khả năng ghi; Desk chỉ ghi trong thư mục worktree người dùng chọn |
 
 ## Ranh giới tin cậy
 
@@ -48,7 +48,7 @@ Cần người dùng duyệt riêng trước khi viết mã.
 
 ## Điều kiện cho Desk
 
-Đề xuất cho REQ-031, REQ-032 và REQ-033 theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), chưa duyệt, chưa có trong mã. Desk là nơi duy nhất FLOW chạy lệnh của người dùng.
+Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), chưa có trong mã. Desk là nơi duy nhất FLOW chạy lệnh của người dùng.
 
 - Terminal và agent là chương trình người dùng chỉ định, nên được tin như người dùng. Repo, đầu ra của model và đầu ra của agent không được chọn chương trình, tham số hay thư mục chạy.
 - Trang không có API chạy lệnh tự do. Mỗi lệnh IPC nhận tham số có kiểu, ví dụ mã terminal hoặc mã worktree, và lõi Rust tự ghép đường dẫn từ thư mục đã chọn.
