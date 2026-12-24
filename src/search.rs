@@ -59,7 +59,7 @@ pub fn search_page(
     )?;
     let listing = Listing::new(query, files);
     let offset = listing.offset(cursor)?;
-    let (ranked, capped) = rank(files, query);
+    let (ranked, capped) = rank(files, query, &[]);
     Ok(Found {
         page: listing.page(offset, limit, ranked.len()),
         hits: ranked.iter().skip(offset).take(limit).map(hit).collect(),
@@ -77,24 +77,15 @@ pub(crate) fn search_unseen(
     limit: usize,
     shown: &[Hit],
 ) -> Vec<Hit> {
-    rank(files, query)
+    rank(files, query, shown)
         .0
         .iter()
-        .filter(|(_, chunk)| {
-            shown.is_empty()
-                || (chunk.start + 1..=chunk.end).any(|line| {
-                    !shown.iter().any(|previous| {
-                        previous.path == chunk.file.path
-                            && (previous.start_line..=previous.end_line).contains(&line)
-                    })
-                })
-        })
         .take(limit)
         .map(hit)
         .collect()
 }
 
-fn rank<'a>(files: &'a [SourceFile], query: &str) -> (Vec<(f64, Chunk<'a>)>, usize) {
+fn rank<'a>(files: &'a [SourceFile], query: &str, shown: &[Hit]) -> (Vec<(f64, Chunk<'a>)>, usize) {
     let wanted = query_terms(query);
     if wanted.is_empty() {
         return (Vec::new(), 0);
@@ -125,6 +116,15 @@ fn rank<'a>(files: &'a [SourceFile], query: &str) -> (Vec<(f64, Chunk<'a>)>, usi
         .into_iter()
         .map(|chunk| (score(&chunk, &rarity, average), chunk))
         .filter(|(score, _)| *score > 0.0)
+        .filter(|(_, chunk)| {
+            shown.is_empty()
+                || (chunk.start + 1..=chunk.end).any(|line| {
+                    !shown.iter().any(|previous| {
+                        previous.path == chunk.file.path
+                            && (previous.start_line..=previous.end_line).contains(&line)
+                    })
+                })
+        })
         .collect();
     scored.sort_by(|(left_score, left), (right_score, right)| {
         right_score

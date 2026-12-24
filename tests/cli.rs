@@ -509,3 +509,25 @@ fn tìm_thêm_không_có_đoạn_mới_vẫn_báo_từ_đã_tìm() {
         serde_json::json!(["zebra"])
     );
 }
+
+#[test]
+fn đoạn_đã_xem_không_loại_đoạn_kế_bên_chứa_bằng_chứng_mới() {
+    let repo = tempfile::tempdir().unwrap();
+    let text = format!(
+        "anchor needle needle needle\n{}needle\n{}",
+        "x\n".repeat(58),
+        "x\n".repeat(12)
+    );
+    fs::write(repo.path().join("adjacent.rs"), text).unwrap();
+    let server = chat(&serde_json::json!({"answered":false, "search":["needle"],"statements":[]}));
+    let output = run(
+        repo.path(),
+        &[
+            "ask", "anchor", "--limit", "1", "--json", "--server", &server,
+        ],
+    );
+    assert_eq!(
+        json(&output)["data"]["sources"],
+        serde_json::json!(["adjacent.rs:1-48", "adjacent.rs:25-72"])
+    );
+}
