@@ -97,7 +97,7 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `AskReport.status` | chuỗi | `answered` hoặc `insufficient` |
 | `AskReport.statements` | danh sách `Statement` | Các ý đã có bằng chứng |
 | `AskReport.unverified` | danh sách chuỗi | Các ý không khớp dòng hoặc bị model đánh giá là thiếu căn cứ |
-| `AskReport.sources` | danh sách chuỗi | Các đoạn mã đã đưa cho model, gồm cả lượt tìm thêm |
+| `AskReport.sources` | danh sách chuỗi | Các đoạn mã đã đưa vào lượt trả lời, kể cả khi tìm thêm. Không tính đoạn chỉ xem trước để xếp hạng |
 | `AskReport.searched` | danh sách chuỗi | Các từ do model đề nghị đã dùng để tìm, theo thứ tự viết lại truy vấn rồi tìm thêm nếu có |
 | `AskReport.model` | `Model` hoặc null | Null khi không cần hỏi model |
 | `AskReport.timings` | danh sách `Timings` | Thời gian từng lần gọi model theo thứ tự, kể cả viết lại truy vấn, xếp hạng và đối chiếu bằng chứng nếu có |

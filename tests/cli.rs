@@ -36,7 +36,7 @@ fn repository() -> TempDir {
     repo
 }
 
-fn read_request(stream: &TcpStream) {
+fn read_request(stream: &TcpStream) -> Vec<u8> {
     let mut reader = BufReader::new(stream);
     let mut length = 0;
     loop {
@@ -48,16 +48,25 @@ fn read_request(stream: &TcpStream) {
             length = value.trim().parse().unwrap();
         }
     }
-    let _ = reader.read_exact(&mut vec![0; length]);
+    let mut body = vec![0; length];
+    reader.read_exact(&mut body).unwrap();
+    body
 }
 
 fn respond(status: &'static str, body: String) -> String {
+    respond_with(status, move |_| body.clone())
+}
+
+fn respond_with(
+    status: &'static str,
+    mut reply: impl FnMut(&[u8]) -> String + Send + 'static,
+) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
     thread::spawn(move || {
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
-            read_request(&stream);
+            let body = reply(&read_request(&stream));
             let _ = write!(
                 stream,
                 "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
@@ -269,13 +278,17 @@ fn ngân_sách_mặc_định_theo_số_đo_của_model_đã_chọn() {
 }
 
 fn chat(answer: &Value) -> String {
+    respond("200 OK", chat_body(answer))
+}
+
+fn chat_body(answer: &Value) -> String {
     let body = serde_json::json!({
         "model_path": "/models/tiny.gguf", "build_info": "b1",
         "choices": [{ "finish_reason": "stop", "message": { "content": answer.to_string() } }],
         "timings": { "cache_n": 0, "prompt_n": 9, "prompt_ms": 5.0, "prompt_per_second": 1.0,
             "predicted_n": 3, "predicted_ms": 5.0, "predicted_per_second": 1.0 }
     });
-    respond("200 OK", body.to_string())
+    body.to_string()
 }
 
 #[test]
@@ -742,4 +755,41 @@ fn lỗi_phản_hồi_máy_chủ_không_in_chuỗi_sai_kiểu() {
     let output = run(repo.path(), &["ask", "loan", "--server", &server]);
     assert_eq!(output.status.code(), Some(4));
     assert!(!stderr(&output).contains("private response"));
+}
+
+#[test]
+fn lượt_đối_chiếu_chỉ_nhận_ý_đã_khớp_và_dòng_thật_của_ý_đó() {
+    let repo = repository();
+    let (send, recv) = std::sync::mpsc::channel();
+    let mut chats = 0;
+    let server = respond_with("200 OK", move |body| {
+        if body.is_empty() {
+            return chat_body(&Value::Null);
+        }
+        chats += 1;
+        if chats == 1 {
+            return chat_body(&serde_json::json!({"answered":true,"statements":[
+                {"text":"Renew.", "evidence":[{"source":"loan3.rs:1-1","quote":"fn renew_loan_3() {}"}]},
+                {"text":"Guess.", "evidence":[{"source":"loan2.rs:1-1","quote":"fn absent() {}"}]}
+            ]}));
+        }
+        send.send(serde_json::from_slice::<Value>(body).unwrap())
+            .unwrap();
+        chat_body(&serde_json::json!({"supported":[false]}))
+    });
+    let output = run(
+        repo.path(),
+        &["ask", "renew loan", "--json", "--server", &server],
+    );
+    let reply = json(&output);
+    assert_eq!(reply["data"]["status"], "insufficient", "{reply}");
+    let request = recv.try_recv().unwrap();
+    let payload: Value =
+        serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        payload,
+        serde_json::json!({"question":"renew loan","statements":[
+            {"text":"Renew.","citations":[{"path":"loan3.rs","start_line":1,"end_line":1,"quote":"fn renew_loan_3() {}"}]}
+        ]})
+    );
 }
