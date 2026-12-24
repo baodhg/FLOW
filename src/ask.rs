@@ -95,6 +95,31 @@ impl Draft {
 }
 
 impl AskReport {
+    fn consolidate_unverified(&mut self) {
+        let texts = std::mem::take(&mut self.unverified);
+        let reasons = std::mem::take(&mut self.unverified_reasons);
+        for (text, codes) in texts.into_iter().zip(reasons) {
+            if self.statements.iter().any(|item| item.text == text) {
+                continue;
+            }
+            let index = self
+                .unverified
+                .iter()
+                .position(|item| *item == text)
+                .unwrap_or_else(|| {
+                    self.unverified.push(text);
+                    self.unverified_reasons.push(Vec::new());
+                    self.unverified.len() - 1
+                });
+            let group = &mut self.unverified_reasons[index];
+            for code in codes {
+                if !group.contains(&code) {
+                    group.push(code);
+                }
+            }
+        }
+    }
+
     pub fn insufficient() -> Self {
         Self {
             status: Status::Insufficient,
@@ -269,6 +294,7 @@ pub fn ask_with_counts(
     words.extend(report.searched);
     report.searched = words;
     report.model = Some(model);
+    report.consolidate_unverified();
     tracing::info!(
         statements = report.statements.len(),
         unverified = report.unverified.len(),

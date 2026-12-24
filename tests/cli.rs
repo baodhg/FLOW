@@ -1178,11 +1178,11 @@ fn hiện_ý_chưa_kiểm_kèm_lý_do_kể_cả_khi_model_từ_chối() {
         ));
         assert_eq!(
             reply["data"]["unverified"],
-            serde_json::json!(vec!["Draft answer."; if answered { 2 } else { 1 }])
+            serde_json::json!(["Draft answer."])
         );
         assert_eq!(
             reply["data"]["unverified_reasons"],
-            serde_json::json!(vec![[code]; if answered { 2 } else { 1 }])
+            serde_json::json!([[code]])
         );
         assert!(
             reply["warnings"]
@@ -1193,7 +1193,7 @@ fn hiện_ý_chưa_kiểm_kèm_lý_do_kể_cả_khi_model_từ_chối() {
 }
 
 #[test]
-fn chọn_lại_dòng_cùng_ngữ_cảnh_một_lần_và_giữ_lý_do_cũ() {
+fn chọn_lại_dòng_thành_công_thì_bỏ_ý_đã_chứng_minh_khỏi_nhóm_chưa_kiểm() {
     let repo = repository();
     let (send, recv) = std::sync::mpsc::channel();
     let mut reads = 0;
@@ -1231,9 +1231,12 @@ fn chọn_lại_dòng_cùng_ngữ_cảnh_một_lần_và_giữ_lý_do_cũ() {
             .unwrap()
             .contains("line_out_of_range")
     );
-    assert_eq!(
-        result["data"]["unverified_reasons"][0][0],
-        "line_out_of_range"
+    assert_eq!(result["data"]["unverified"], serde_json::json!([]));
+    assert_eq!(result["data"]["unverified_reasons"], serde_json::json!([]));
+    assert!(
+        !result["warnings"]
+            .to_string()
+            .contains("statements_unverified")
     );
 }
 
@@ -1379,7 +1382,7 @@ fn lý_do_rỗng_chỉ_loại_ý_đó() {
     let repo = repository();
     let s = serde_json::json!({"text":"Renew","evidence":[{"source":"loan3.rs:1-1","start_line":1,"end_line":1}]});
     let server = chat(
-        &serde_json::json!({"answered":true,"statements":[s,s],"supported":[true,true],"reasons":["","valid"]}),
+        &serde_json::json!({"answered":true,"statements":[s,{"text":"Renew loan","evidence":s["evidence"]}],"supported":[true,true],"reasons":["","valid"]}),
     );
     let reply = json(&run(
         repo.path(),
