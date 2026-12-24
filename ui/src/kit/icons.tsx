@@ -354,3 +354,29 @@ export const CodeSearchIcon = () => (
     <path d="M6.5 5.5L2.5 10l4 4.5M13.5 5.5l4 4.5-4 4.5M11.2 3.5l-2.4 13" />
   </Icon>
 );
+
+export const CloseIcon = () => (
+  <Icon>
+    <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" />
+  </Icon>
+);
+
+export const SplitRightIcon = () => (
+  <Icon>
+    <rect x="2.5" y="3.8" width="15" height="12.4" rx="2.8" />
+    <path d="M10 3.8v12.4M13.75 8.2v3.6M11.95 10h3.6" />
+  </Icon>
+);
+
+export const SplitDownIcon = () => (
+  <Icon>
+    <rect x="2.5" y="3.3" width="15" height="13.4" rx="2.8" />
+    <path d="M2.5 10h15M10 11.6v3.6M8.2 13.4h3.6" />
+  </Icon>
+);
+
+export const ChevronUpIcon = () => (
+  <Icon>
+    <path d="M5 12.5l5-5 5 5" />
+  </Icon>
+);

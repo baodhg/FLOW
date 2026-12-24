@@ -11,6 +11,9 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Terminal | `Terminal` | Phiên PTY chạy shell do người dùng chọn, có đầu ra chỉ giữ trong bộ nhớ |
 | Trạng thái terminal | `TerminalExitStatus` | Mã thoát hoặc tín hiệu kết thúc shell để giao diện hiển thị |
 | Giám sát viên | `Supervisor` | Chủ sở hữu các phiên terminal và dừng chúng khi đóng |
+| Tiến trình canh | `Guard` | Tiến trình đi kèm Desk, dừng các phiên terminal còn sót khi Desk không còn |
+| Khung Terminal | `TerminalDock` | Vùng ở đáy workspace chứa các tab terminal |
+| Ô | `TerminalPane` | Một terminal trong tab; một tab chia được thành nhiều ô |
 | Không gian làm việc | `Workspace` | Các tệp đọc được của một repo, kèm số tệp bị bỏ qua và số dòng bị che |
 | Tệp nguồn | `SourceFile` | Một tệp văn bản đã qua bộ lọc bí mật |
 | Thư mục đang mở | `OpenedFolder` | Thư mục Desk đang mở; trang không tự đổi được |
@@ -183,6 +186,23 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `Report.before` | `Machine` | Trạng thái máy trước khi đo |
 | `Report.after` | `Machine` | Trạng thái máy sau khi đo |
 | `run_git` | — | Lệnh git chỉ đọc, tắt hook, pager, fsmonitor, external diff và config toàn cục |
+
+### Terminal trong Desk
+
+| Trường | Kiểu | Nghĩa |
+|---|---|---|
+| `TerminalFolders.folders` | danh sách `TerminalFolder` | Repo và worktree tìm thấy, kèm thư mục đang mở |
+| `TerminalFolders.skipped` | số nguyên | Số liên kết tượng trưng và repo không đọc được |
+| `TerminalFolder.path` | chuỗi hoặc null | Đường dẫn tương đối để mở terminal; null khi nằm ngoài thư mục đang mở |
+| `TerminalFolder.location` | chuỗi | Đường dẫn đầy đủ, chỉ để hiện |
+| `TerminalFolder.branch` | chuỗi hoặc null | Nhánh; null khi không ở nhánh nào |
+
+Kênh của mỗi terminal chở đầu ra dạng byte và hai loại tin, phân biệt bằng trường `kind`:
+
+| Tin | Kèm theo |
+|---|---|
+| `discarded` | `bytes`: tổng số byte đầu ra đã bỏ |
+| `exited` | `code`: mã thoát, null khi không rõ; `signal`: tín hiệu đã dừng shell, null khi không có |
 
 ### Giá trị cố định
 

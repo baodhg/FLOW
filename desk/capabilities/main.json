@@ -6,6 +6,12 @@
     "allow-current-folder",
     "allow-choose-folder",
     "allow-search",
-    "allow-read-file"
+    "allow-read-file",
+    "allow-terminal-folders",
+    "allow-open-terminal",
+    "allow-write-terminal",
+    "allow-resize-terminal",
+    "allow-acknowledge-terminal",
+    "allow-close-terminal"
   ]
 }

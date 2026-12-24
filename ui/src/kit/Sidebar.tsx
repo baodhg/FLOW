@@ -44,15 +44,16 @@ interface SidebarItemProps {
   icon: ReactNode;
   label: string;
   current?: boolean;
+  expanded?: boolean;
   count?: number;
   attentionLabel?: string;
   onClick: () => void;
 }
 
-export function SidebarItem({ icon, label, current, count, attentionLabel, onClick }: SidebarItemProps) {
+export function SidebarItem({ icon, label, current, expanded, count, attentionLabel, onClick }: SidebarItemProps) {
   const name = [label, count, attentionLabel].filter((part) => part !== undefined).join(", ");
   return (
-    <button type="button" className="fl-sidebar-item" aria-label={name} data-tip-side="right" aria-current={current ? "page" : undefined} onClick={onClick}>
+    <button type="button" className="fl-sidebar-item" aria-label={name} data-tip-side="right" aria-current={current ? "page" : undefined} aria-expanded={expanded} onClick={onClick}>
       {icon}
       <span>{label}</span>
       {(count !== undefined || attentionLabel) && <b className="fl-count" data-attention={attentionLabel ? true : undefined}>{count}</b>}

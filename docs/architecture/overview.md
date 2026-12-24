@@ -39,14 +39,17 @@ Theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), `desk/` là crat
 ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 ```
 
-- Trang gọi được đúng bốn lệnh: `current_folder`, `choose_folder`, `search` và `read_file`. Hai lệnh sau trả cùng lớp bọc với `--json` của CLI.
+- Trang gọi được đúng mười lệnh. Thư mục và mã: `current_folder`, `choose_folder`, `search`, `read_file`. Terminal: `terminal_folders`, `open_terminal`, `write_terminal`, `resize_terminal`, `acknowledge_terminal`, `close_terminal`. `search`, `read_file` và `terminal_folders` trả cùng lớp bọc với `--json` của CLI.
 - Người dùng chọn thư mục bằng tham số khi mở Desk hoặc hộp thoại của hệ điều hành. Trang không gửi được thư mục gốc.
 - `read_file` chỉ mở tệp mà `search` đọc được; `workspace` tự kiểm đường dẫn.
 - Màn Tìm mã, Tổng quan và mục Bỏ qua ở thanh trạng thái dùng dữ liệu thật. Màn Cài đặt và các mục Model, Chia sẻ, Harness, Swap còn là dữ liệu mẫu, có ghi rõ trên màn hình.
 
-Crate `terminal/` cung cấp lõi PTY cho Desk. Supervisor mở shell do bên gọi chọn trong thư mục đã kiểm, luồng byte qua scrollback giới hạn trong bộ nhớ, trả trạng thái khi shell tự thoát và dừng cây tiến trình khi đóng terminal hoặc supervisor. Crate này tách khỏi các tầng module của `flow-local` và không được CLI sử dụng.
+Crate `terminal/` cung cấp lõi PTY cho Desk, tách khỏi các tầng module của `flow-local` và không được CLI sử dụng.
 
-Crate `terminal/` cung cấp lõi PTY cho Desk. Supervisor mở shell do bên gọi chọn trong thư mục đã kiểm, luồng byte qua scrollback giới hạn trong bộ nhớ, trả trạng thái khi shell tự thoát và dừng cây tiến trình khi đóng terminal hoặc supervisor. Crate này tách khỏi các tầng module của `flow-local` và không được CLI sử dụng.
+- Desk giữ một `Supervisor` và lấy shell từ `$SHELL`. Trang chỉ gửi đường dẫn tương đối; `workspace::locate_folder` tự ghép và kiểm.
+- Đầu ra đi theo kênh riêng của từng terminal, mỗi lần chỉ gửi phần mới. Trang báo số byte đã hiện; quá 512 KiB chưa hiện thì Desk ngừng gửi, giữ tối đa 2 MiB mới nhất và đếm phần bị bỏ.
+- Trang tải lại hoặc Desk thoát thì mọi terminal dừng. Tiến trình canh, chạy từ cùng binary với tham số `--guard-terminals`, dọn phần còn sót khi Desk bị buộc thoát.
+- `ui/` dùng xterm.js để vẽ. `freezePrototype` khoá `Object.prototype`, nên `ui/frozenPrototype.mjs` đổi một phép gán của xterm lúc build; xterm đổi cách viết thì build dừng.
 
 ## MCP sau M2
 

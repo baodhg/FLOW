@@ -189,26 +189,46 @@ fn walker(root: &Path) -> WalkBuilder {
     builder
 }
 
-pub fn read_file(root: &Path, path: &str) -> Result<(SourceFile, usize)> {
-    let root = open_root(root)?;
+const OUTSIDE: &str = "is outside the workspace";
+
+pub fn locate_folder(root: &Path, path: &str) -> Result<PathBuf> {
+    let (target, _) = locate(
+        &open_root(root)?,
+        path,
+        "is outside the opened folder; open that folder to work in it",
+    )?;
+    require(target.is_dir(), ErrorCode::InvalidArgument, || {
+        format!("{path:?} is not a folder")
+    })?;
+    Ok(target)
+}
+
+fn locate(root: &Path, path: &str, outside: &str) -> Result<(PathBuf, Vec<String>)> {
     let refuse = |why: &str| Error::new(ErrorCode::InvalidArgument, format!("{path:?} {why}"));
-    let mut target = root.clone();
+    let mut target = root.to_owned();
     let mut names = Vec::new();
     for component in Path::new(path).components() {
         let Component::Normal(name) = component else {
-            return Err(refuse("is outside the workspace"));
+            return Err(refuse(outside));
         };
         target.push(name);
-        names.push(name.to_string_lossy());
+        names.push(name.to_string_lossy().into_owned());
         let kind = fs::symlink_metadata(&target)
-            .map_err(|error| refuse("is no such file in the workspace").caused_by(error))?
+            .map_err(|error| refuse("is no such file or folder in the workspace").caused_by(error))?
             .file_type();
         if kind.is_symlink() {
             return Err(refuse("goes through a symbolic link"));
         }
     }
+    Ok((target, names))
+}
+
+pub fn read_file(root: &Path, path: &str) -> Result<(SourceFile, usize)> {
+    let root = open_root(root)?;
+    let refuse = |why: &str| Error::new(ErrorCode::InvalidArgument, format!("{path:?} {why}"));
+    let (target, names) = locate(&root, path, OUTSIDE)?;
     let Some((_, folders)) = names.split_last() else {
-        return Err(refuse("is outside the workspace"));
+        return Err(refuse(OUTSIDE));
     };
     let skipped = |reason: SkipReason| refuse(&format!("is not read by FLOW: {reason}"));
     for folder in folders {

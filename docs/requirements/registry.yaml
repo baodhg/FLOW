@@ -356,7 +356,7 @@ requirements:
       - Đóng tab thì dừng tiến trình của tab đó; đóng Desk thì không còn tiến trình con nào
       - Nội dung terminal chỉ giữ trong bộ nhớ và không vào ngữ cảnh model khi người dùng chưa chọn
       - Đạt mọi điều kiện cho Desk ở tài liệu an toàn
-    evidence: [terminal/src/lib.rs, terminal/tests/terminal.rs]
+    evidence: [terminal/src/lib.rs, terminal/tests/terminal.rs, desk/src/terminals.rs, desk/tests/terminals.rs, ui/src/screens/TerminalDock.tsx, ui/src/terminalLayout.test.ts]
 
   - id: REQ-032
     title: Chạy nhiều agent song song, mỗi agent một worktree

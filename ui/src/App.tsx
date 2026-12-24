@@ -12,13 +12,17 @@ import {
   FolderIcon,
   OverviewIcon,
   PageHeader,
+  PlusIcon,
   SettingsIcon,
   Sidebar,
   SidebarIcon,
   SidebarItem,
   SidebarSection,
+  SplitDownIcon,
+  SplitRightIcon,
   SwapIcon,
   Tag,
+  TerminalIcon,
   ThemeIcon,
   TooltipLayer,
   usePersistentState,
@@ -29,6 +33,8 @@ import { CodeSearch } from "./screens/CodeSearch";
 import { FailureNotice } from "./screens/FailureNotice";
 import { Overview } from "./screens/Overview";
 import { MODULE_ICONS, SettingsPage } from "./screens/SettingsPage";
+import { START_DOCK, TerminalDock, isDockLayout } from "./screens/TerminalDock";
+import { useTerminals } from "./screens/useTerminals";
 import { MODULES, isOverrides, valueOf, withValue } from "./screens/settingsCatalog";
 import type { ModuleId } from "./screens/settingsCatalog";
 
@@ -60,10 +66,13 @@ export function App() {
   const [failure, setFailure] = useState<Failure>();
   const [query, setQuery] = useState("");
   const [lastRead, setLastRead] = useState<Meta>();
+  const [dock, setDock] = usePersistentState("terminal-dock", START_DOCK, isDockLayout);
   const isSystemDark = useSyncExternalStore(watchDark, () => darkQuery.matches);
 
   const chosenTheme = valueOf(overrides, "appearance.theme");
   const theme = chosenTheme === "system" ? (isSystemDark ? "dark" : "light") : (chosenTheme as string);
+  const codeSize = valueOf(overrides, "appearance.code_size") as number;
+  const terminals = useTerminals(folder ?? undefined, theme, codeSize);
   const split = { ratio, flipped: valueOf(overrides, "layout.evidence_side") === "left" };
 
   const setSplit = (next: SplitLayout) => {
@@ -74,7 +83,17 @@ export function App() {
     setModule(id);
     setView("settings");
   };
+  const showTerminal = () => {
+    if (folder && terminals.tabs.tabs.length === 0) terminals.open();
+    setDock({ ...dock, view: "open" });
+  };
+  const toggleTerminal = () => (dock.view === "open" ? setDock({ ...dock, view: terminals.tabs.tabs.length > 0 ? "folded" : "hidden" }) : showTerminal());
+  const inTerminal = (action: () => void) => () => {
+    action();
+    setDock({ ...dock, view: "open" });
+  };
   const resetLayout = () => {
+    setDock({ ...dock, height: START_DOCK.height });
     setRatio(START_RATIO);
     setShell(START_SHELL);
   };
@@ -105,12 +124,26 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== "Backquote" || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      event.preventDefault();
+      toggleTerminal();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   const toggleSidebar = () => setShell({ ...shell, collapsed: !shell.collapsed });
   const actions: Record<string, () => void> = {
     overview: () => setView("overview"),
     search: () => setView("search"),
     settings: () => setView("settings"),
     open: openFolder,
+    terminal: showTerminal,
+    "terminal:new": inTerminal(() => terminals.open()),
+    "terminal:row": inTerminal(() => terminals.split("row")),
+    "terminal:column": inTerminal(() => terminals.split("column")),
     sidebar: toggleSidebar,
     swap: () => {
       setView("search");
@@ -124,6 +157,14 @@ export function App() {
     { id: "search", label: "Tìm mã", group: "Đi tới màn", icon: <CodeSearchIcon /> },
     { id: "settings", label: "Mở Cài đặt", group: "Đi tới màn", icon: <SettingsIcon />, shortcut: "⌘," },
     { id: "open", label: "Mở thư mục khác", group: "Không gian làm việc", icon: <FolderIcon /> },
+    { id: "terminal", label: "Mở khung Terminal", group: "Terminal", icon: <TerminalIcon />, shortcut: "⌃`" },
+    ...(folder
+      ? [
+          { id: "terminal:new", label: "Thêm terminal", group: "Terminal", icon: <PlusIcon /> },
+          { id: "terminal:row", label: "Chia ngang terminal", group: "Terminal", icon: <SplitRightIcon /> },
+          { id: "terminal:column", label: "Chia dọc terminal", group: "Terminal", icon: <SplitDownIcon /> },
+        ]
+      : []),
     { id: "sidebar", label: shell.collapsed ? "Mở thanh bên" : "Gập thanh bên", group: "Bố cục", icon: <SidebarIcon />, shortcut: "⌘B" },
     { id: "swap", label: "Đảo hai cột", group: "Bố cục", icon: <SwapIcon /> },
     { id: "theme", label: theme === "dark" ? "Chuyển sang nền sáng" : "Chuyển sang nền tối", group: "Giao diện", icon: <ThemeIcon /> },
@@ -139,7 +180,7 @@ export function App() {
       data-theme={theme}
       data-motion={valueOf(overrides, "appearance.motion") === "reduce" ? "reduce" : undefined}
       data-wrap={valueOf(overrides, "appearance.code_wrap") || undefined}
-      style={{ "--app-code-size": `${valueOf(overrides, "appearance.code_size")}px` } as CSSProperties}
+      style={{ "--app-code-size": `${codeSize}px` } as CSSProperties}
     >
       <div className="workspace">
         <AppShell
@@ -160,6 +201,7 @@ export function App() {
               <SidebarSection title="Không gian làm việc">
                 <SidebarItem icon={<OverviewIcon />} label={TITLES.overview} current={view === "overview"} onClick={() => setView("overview")} />
                 <SidebarItem icon={<CodeSearchIcon />} label={TITLES.search} current={view === "search"} onClick={() => setView("search")} />
+                <SidebarItem icon={<TerminalIcon />} label="Terminal" expanded={dock.view === "open"} onClick={toggleTerminal} />
               </SidebarSection>
               <SidebarSection>
                 <SidebarItem icon={<SettingsIcon />} label={TITLES.settings} current={view === "settings"} onClick={() => setView("settings")} />
@@ -205,6 +247,7 @@ export function App() {
               )}
             </section>
           )}
+          {dock.view !== "hidden" && <TerminalDock terminals={terminals} folder={folder ?? undefined} layout={dock} onLayout={setDock} onOpenFolder={openFolder} />}
         </AppShell>
         <AppStatus folder={folder ?? undefined} lastRead={lastRead} overrides={overrides} onSettings={openSettings} />
       </div>

@@ -23,7 +23,7 @@ FLOW/
 | Thư mục | Chứa | Không chứa | Tên tệp |
 |---|---|---|---|
 | `src/` | Mã chạy trong sản phẩm, một module mỗi tệp | Script tạm, dữ liệu mẫu, mã riêng cho sản phẩm khác | Danh từ tiếng Anh, `snake_case.rs` |
-| `terminal/` | Crate PTY riêng cho Desk | Giao diện xterm.js | `Cargo.toml`, `src/lib.rs`, `tests/terminal.rs` |
+| `terminal/` | Crate PTY riêng cho Desk | Giao diện xterm.js | `snake_case.rs` |
 | `tests/` | Test hành vi qua API công khai hoặc binary thật | Test hàm nội bộ, dữ liệu từ dự án riêng tư | Theo module hoặc phần được kiểm |
 | `desk/` | Crate `flow-desk`: cấu hình Tauri và build | Logic của lõi, plugin Tauri | Tên do Cargo và Tauri quy định |
 | `desk/src/` | Cửa sổ, thư mục đã chọn, lệnh IPC gọi lõi | Đọc tệp hoặc chạy lệnh trực tiếp | `snake_case.rs` |
@@ -84,7 +84,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái và diff git |
 | `src/process.rs` | Chạy chương trình khác có giới hạn thời gian |
 | `terminal/Cargo.toml` | Khai báo crate PTY cho Desk |
-| `terminal/src/lib.rs` | Quản lý phiên PTY, nhóm tiến trình và scrollback trong bộ nhớ |
+| `terminal/src/lib.rs` | Quản lý phiên PTY và scrollback trong bộ nhớ |
+| `terminal/src/process_tree.rs` | Tìm và dừng mọi tiến trình của một phiên |
+| `terminal/src/guard.rs` | Tiến trình canh dọn phiên còn sót |
 | `terminal/tests/terminal.rs` | Kiểm tra shell, kích thước PTY, scrollback và dọn tiến trình |
 
 ## Test
@@ -118,7 +120,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/window.rs` | Mở cửa sổ, chặn điều hướng, cửa sổ mới và tải tệp |
 | `desk/src/folder.rs` | Giữ thư mục người dùng đã chọn |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
+| `desk/src/terminals.rs` | Mở terminal, gửi đầu ra theo nhịp đọc của trang, dừng khi thoát |
 | `desk/tests/config.rs` | Chính sách nội dung, capability và cửa sổ đúng như khai báo |
+| `desk/tests/terminals.rs` | Terminal qua IPC: phạm vi thư mục, đầu ra, mã thoát, không còn tiến trình khi Desk đóng hoặc bị buộc thoát |
 | `desk/tests/ipc.rs` | Lệnh IPC từ chối đường dẫn ngoài thư mục, trang lạ và cửa sổ khác |
 
 ## Giao diện
@@ -130,6 +134,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/package-lock.json` | Khoá phiên bản thư viện |
 | `ui/tsconfig.json` | Luật kiểm kiểu |
 | `ui/build.mjs` | Gộp giao diện vào `ui/dist/` bằng esbuild |
+| `ui/frozenPrototype.mjs` | Sửa xterm lúc build để chạy được khi `Object.prototype` bị khoá |
 | `ui/index.html` | Trang duy nhất |
 | `ui/src/main.tsx` | Gắn giao diện vào trang |
 | `ui/src/App.tsx` | Khung ứng dụng: điều hướng, phím tắt, thư mục đang mở |
@@ -139,6 +144,17 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/format.ts` | Định dạng số |
 | `ui/src/terms.ts` | Tách từ của câu tìm và vị trí cần đánh dấu |
 | `ui/src/terms.test.ts` | Test tách từ và đánh dấu |
+| `ui/src/terminalLayout.ts` | Tab và cây chia ô của khung Terminal |
+| `ui/src/terminalLayout.test.ts` | Test mở, chia, đóng và chọn ô |
+| `ui/src/terminalInput.ts` | Gửi phím theo đúng thứ tự gõ |
+| `ui/src/terminalInput.test.ts` | Test thứ tự gửi phím |
+| `ui/src/frozenPrototype.test.ts` | Test xterm nạp được khi `Object.prototype` bị khoá |
+| `ui/src/screens/TerminalDock.tsx` | Khung Terminal: tab, chia ô, gập, kéo cỡ |
+| `ui/src/screens/TerminalPane.tsx` | Một ô terminal và trạng thái thoát |
+| `ui/src/screens/TerminalFolderMenu.tsx` | Chọn repo hoặc worktree để mở terminal |
+| `ui/src/screens/terminalSession.ts` | Nối một xterm với một phiên trong lõi |
+| `ui/src/screens/useTerminals.ts` | Các phiên đang mở và thao tác trên chúng |
+| `ui/src/screens/terminal.css` | Kiểu của khung Terminal |
 | `ui/src/screens/Overview.tsx` | Màn Tổng quan |
 | `ui/src/screens/CodeSearch.tsx` | Màn Tìm mã |
 | `ui/src/screens/useSearch.ts` | Gọi lệnh tìm, lật trang, bỏ kết quả cũ |

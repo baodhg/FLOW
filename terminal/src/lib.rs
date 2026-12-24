@@ -1,6 +1,11 @@
-use nix::sys::signal::{Signal, kill, killpg};
-use nix::unistd::Pid;
+mod guard;
+mod process_tree;
+
+pub use guard::guard_sessions;
+
+use guard::Guard;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use process_tree::{ProcessTree, SESSION_VARIABLE};
 use std::collections::{HashMap, VecDeque};
 use std::fmt::{Display, Formatter};
 use std::io::{self, Read, Write};
@@ -12,7 +17,6 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-const SIGNAL_GRACE: Duration = Duration::from_millis(250);
 
 #[derive(Debug)]
 pub struct TerminalError(String);
@@ -57,6 +61,8 @@ impl TerminalExitStatus {
 pub struct TerminalConfig {
     directory: PathBuf,
     shell: Option<PathBuf>,
+    arguments: Vec<String>,
+    environment: Vec<(String, String)>,
     rows: u16,
     columns: u16,
 }
@@ -66,6 +72,8 @@ impl TerminalConfig {
         Self {
             directory: directory.as_ref().to_path_buf(),
             shell: None,
+            arguments: Vec::new(),
+            environment: Vec::new(),
             rows: 24,
             columns: 80,
         }
@@ -73,6 +81,22 @@ impl TerminalConfig {
 
     pub fn shell(mut self, shell: impl Into<PathBuf>) -> Self {
         self.shell = Some(shell.into());
+        self
+    }
+
+    pub fn argument(mut self, argument: impl Into<String>) -> Self {
+        self.arguments.push(argument.into());
+        self
+    }
+
+    pub fn environment(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.environment.push((name.into(), value.into()));
+        self
+    }
+
+    pub fn size(mut self, rows: u16, columns: u16) -> Self {
+        self.rows = rows;
+        self.columns = columns;
         self
     }
 }
@@ -99,7 +123,11 @@ impl Terminal {
     }
 
     pub fn read_output(&self, timeout: Duration) -> Result<Vec<u8>, TerminalError> {
-        self.session.read_output(timeout)
+        Ok(self.session.next_output(timeout)?.unwrap_or_default())
+    }
+
+    pub fn next_output(&self, timeout: Duration) -> Result<Option<Vec<u8>>, TerminalError> {
+        self.session.next_output(timeout)
     }
 
     pub fn read_until(&self, needle: &[u8], timeout: Duration) -> Result<Vec<u8>, TerminalError> {
@@ -141,6 +169,7 @@ impl Terminal {
 pub struct Supervisor {
     capacity: usize,
     terminals: Mutex<HashMap<u64, Arc<Session>>>,
+    guard: Option<Guard>,
 }
 
 impl Supervisor {
@@ -148,6 +177,55 @@ impl Supervisor {
         Self {
             capacity: scrollback_capacity.max(1),
             terminals: Mutex::new(HashMap::new()),
+            guard: None,
+        }
+    }
+
+    pub fn guarded_by(mut self, command: Command) -> Self {
+        self.guard = Some(Guard::new(command));
+        self
+    }
+
+    pub fn terminal(&self, id: u64) -> Result<Terminal, TerminalError> {
+        self.terminals
+            .lock()
+            .map_err(lock_error)?
+            .get(&id)
+            .map(|session| Terminal {
+                id,
+                session: Arc::clone(session),
+            })
+            .ok_or_else(|| TerminalError(format!("terminal {id} is not open")))
+    }
+
+    pub fn close(&self, id: u64) -> Result<(), TerminalError> {
+        let session = self.terminals.lock().map_err(lock_error)?.remove(&id);
+        session.map_or(Ok(()), |session| self.stop(&session))
+    }
+
+    pub fn close_all(&self) -> Result<(), TerminalError> {
+        let sessions = std::mem::take(&mut *self.terminals.lock().map_err(lock_error)?);
+        let mut failure = None;
+        thread::scope(|scope| {
+            let stopping = sessions
+                .values()
+                .map(|session| scope.spawn(|| self.stop(session)))
+                .collect::<Vec<_>>();
+            for stop in stopping {
+                let result = stop
+                    .join()
+                    .unwrap_or_else(|_| Err(TerminalError("could not stop a terminal".into())));
+                retain_first_error(&mut failure, result);
+            }
+        });
+        failure.map_or(Ok(()), |message| Err(TerminalError(message)))
+    }
+
+    fn stop(&self, session: &Session) -> Result<(), TerminalError> {
+        session.stop()?;
+        match &self.guard {
+            Some(guard) => guard.release(session.process_group),
+            None => Ok(()),
         }
     }
 
@@ -163,6 +241,8 @@ impl Supervisor {
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("/bin/zsh"))
         });
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        let token = format!("{}-{id}", std::process::id());
         let system = native_pty_system();
         let pair = system.openpty(PtySize {
             rows: config.rows,
@@ -171,6 +251,11 @@ impl Supervisor {
             pixel_height: 0,
         })?;
         let mut command = CommandBuilder::new(shell);
+        command.args(&config.arguments);
+        for (name, value) in &config.environment {
+            command.env(name, value);
+        }
+        command.env(SESSION_VARIABLE, &token);
         command.cwd(&config.directory);
         let child = pair.slave.spawn_command(command)?;
         drop(pair.slave);
@@ -187,9 +272,12 @@ impl Supervisor {
             writer,
             self.capacity,
             process_group,
+            token.clone(),
             reader,
         ));
-        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        if let Some(guard) = &self.guard {
+            guard.watch(process_group, &token)?;
+        }
         self.terminals
             .lock()
             .map_err(lock_error)?
@@ -200,12 +288,7 @@ impl Supervisor {
 
 impl Drop for Supervisor {
     fn drop(&mut self) {
-        if let Ok(terminals) = self.terminals.get_mut() {
-            for session in terminals.values() {
-                let _ = session.stop();
-            }
-            terminals.clear();
-        }
+        let _ = self.close_all();
     }
 }
 
@@ -220,6 +303,7 @@ struct Session {
     child: Mutex<Box<dyn Child + Send + Sync>>,
     writer: Mutex<Option<Box<dyn Write + Send>>>,
     process_group: u32,
+    token: String,
     reader_thread: Mutex<Option<JoinHandle<()>>>,
     stopped: Mutex<bool>,
     exit_status: Mutex<Option<TerminalExitStatus>>,
@@ -233,6 +317,7 @@ impl Session {
         writer: Box<dyn Write + Send>,
         capacity: usize,
         process_group: u32,
+        token: String,
         mut reader: Box<dyn Read + Send>,
     ) -> Self {
         let session = Self {
@@ -240,6 +325,7 @@ impl Session {
             child: Mutex::new(child),
             writer: Mutex::new(Some(writer)),
             process_group,
+            token,
             reader_thread: Mutex::new(None),
             stopped: Mutex::new(false),
             exit_status: Mutex::new(None),
@@ -306,7 +392,7 @@ impl Session {
         Ok(())
     }
 
-    fn read_output(&self, timeout: Duration) -> Result<Vec<u8>, TerminalError> {
+    fn next_output(&self, timeout: Duration) -> Result<Option<Vec<u8>>, TerminalError> {
         let output = self
             .output_state
             .as_ref()
@@ -319,7 +405,10 @@ impl Session {
                 .map_err(lock_error)?;
             state = next;
         }
-        Ok(state.bytes.drain(..).collect())
+        if state.bytes.is_empty() && state.closed {
+            return Ok(None);
+        }
+        Ok(Some(state.bytes.drain(..).collect()))
     }
 
     fn discarded_bytes(&self) -> u64 {
@@ -335,48 +424,7 @@ impl Session {
             return Ok(());
         }
         *stopped = true;
-        let mut failure = None;
-        let mut detached = match detached_descendants(self.process_group) {
-            Ok(processes) => processes,
-            Err(error) => {
-                failure = Some(error.to_string());
-                Vec::new()
-            }
-        };
-        retain_first_error(
-            &mut failure,
-            signal_process_group(self.process_group, Signal::SIGHUP),
-        );
-        retain_first_error(
-            &mut failure,
-            signal_detached_processes(&detached, Signal::SIGHUP),
-        );
-        thread::sleep(SIGNAL_GRACE);
-        match detached_descendants(self.process_group) {
-            Ok(processes) => merge_detached_processes(&mut detached, processes),
-            Err(error) => retain_first_error(&mut failure, Err(error)),
-        }
-        retain_first_error(
-            &mut failure,
-            signal_process_group(self.process_group, Signal::SIGTERM),
-        );
-        retain_first_error(
-            &mut failure,
-            signal_detached_processes(&detached, Signal::SIGTERM),
-        );
-        thread::sleep(SIGNAL_GRACE);
-        match detached_descendants(self.process_group) {
-            Ok(processes) => merge_detached_processes(&mut detached, processes),
-            Err(error) => retain_first_error(&mut failure, Err(error)),
-        }
-        retain_first_error(
-            &mut failure,
-            signal_process_group(self.process_group, Signal::SIGKILL),
-        );
-        retain_first_error(
-            &mut failure,
-            signal_detached_processes(&detached, Signal::SIGKILL),
-        );
+        let stopped_tree = ProcessTree::new(self.process_group, self.token.as_str()).stop();
         if let Ok(mut child) = self.child.lock() {
             let _ = child.wait();
         }
@@ -391,7 +439,7 @@ impl Session {
         {
             let _ = handle.join();
         }
-        failure.map_or(Ok(()), |message| Err(TerminalError(message)))
+        stopped_tree
     }
 }
 
@@ -432,149 +480,6 @@ impl OutputState {
         if let Ok(mut output) = self.output.lock() {
             output.closed = true;
             self.ready.notify_all();
-        }
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct ProcessIdentity {
-    pid: u32,
-    parent_pid: u32,
-    process_group: u32,
-    start_time: String,
-}
-
-fn process_snapshot() -> Result<Vec<ProcessIdentity>, TerminalError> {
-    let output = Command::new("/bin/ps")
-        .args(["-axo", "pid=,ppid=,pgid=,lstart="])
-        .output()?;
-    if !output.status.success() {
-        return Err(TerminalError(
-            "could not inspect terminal process tree".into(),
-        ));
-    }
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(|line| {
-            let mut fields = line.split_whitespace();
-            let pid = parse_process_field(fields.next(), "pid")?;
-            let parent_pid = parse_process_field(fields.next(), "parent pid")?;
-            let process_group = parse_process_field(fields.next(), "process group")?;
-            let start_time = fields.collect::<Vec<_>>().join(" ");
-            if start_time.is_empty() {
-                return Err(TerminalError("could not inspect process start time".into()));
-            }
-            Ok(ProcessIdentity {
-                pid,
-                parent_pid,
-                process_group,
-                start_time,
-            })
-        })
-        .collect()
-}
-
-fn parse_process_field(value: Option<&str>, name: &str) -> Result<u32, TerminalError> {
-    value
-        .ok_or_else(|| TerminalError(format!("could not inspect process {name}")))?
-        .parse()
-        .map_err(|_| TerminalError(format!("could not parse process {name}")))
-}
-
-fn detached_descendants(group: u32) -> Result<Vec<ProcessIdentity>, TerminalError> {
-    let processes = process_snapshot()?;
-    let mut known = processes
-        .iter()
-        .filter(|process| process.process_group == group)
-        .map(|process| process.pid)
-        .collect::<Vec<_>>();
-    let mut detached = Vec::new();
-    loop {
-        let children = processes
-            .iter()
-            .filter(|process| known.contains(&process.parent_pid) && !known.contains(&process.pid))
-            .cloned()
-            .collect::<Vec<_>>();
-        if children.is_empty() {
-            return Ok(detached);
-        }
-        for process in children {
-            known.push(process.pid);
-            if process.process_group != group {
-                detached.push(process);
-            }
-        }
-    }
-}
-
-fn signal_process_group(group: u32, signal: Signal) -> Result<(), TerminalError> {
-    match killpg(Pid::from_raw(group as i32), signal) {
-        Ok(()) | Err(nix::errno::Errno::ESRCH) => Ok(()),
-        Err(nix::errno::Errno::EPERM) => signal_group_members_after_permission_error(group, signal),
-        Err(error) => Err(TerminalError(format!(
-            "could not signal terminal process group: {error}"
-        ))),
-    }
-}
-
-fn signal_group_members_after_permission_error(
-    group: u32,
-    signal: Signal,
-) -> Result<(), TerminalError> {
-    let members = process_snapshot()?
-        .into_iter()
-        .filter(|process| process.process_group == group)
-        .collect::<Vec<_>>();
-    for expected in members {
-        let still_same_process = process_snapshot()?.into_iter().any(|current| {
-            current.pid == expected.pid && current.start_time == expected.start_time
-        });
-        if still_same_process {
-            match kill(Pid::from_raw(expected.pid as i32), signal) {
-                Ok(()) | Err(nix::errno::Errno::ESRCH) => {}
-                Err(error) => {
-                    return Err(TerminalError(format!(
-                        "could not signal terminal process after group signal was denied: {error}"
-                    )));
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-fn signal_detached_processes(
-    processes: &[ProcessIdentity],
-    signal: Signal,
-) -> Result<(), TerminalError> {
-    for process in processes {
-        if process_snapshot()?
-            .iter()
-            .any(|current| current.pid == process.pid && current.start_time == process.start_time)
-        {
-            match kill(Pid::from_raw(process.pid as i32), signal) {
-                Ok(()) | Err(nix::errno::Errno::ESRCH) => {}
-                Err(error) => {
-                    return Err(TerminalError(format!(
-                        "could not signal detached terminal process: {error}"
-                    )));
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-fn merge_detached_processes(
-    processes: &mut Vec<ProcessIdentity>,
-    discovered: Vec<ProcessIdentity>,
-) {
-    for process in discovered {
-        if !processes
-            .iter()
-            .any(|known| known.pid == process.pid && known.start_time == process.start_time)
-        {
-            processes.push(process);
         }
     }
 }

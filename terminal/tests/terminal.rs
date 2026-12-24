@@ -1,4 +1,4 @@
-use flow_terminal::{Supervisor, TerminalConfig};
+use flow_terminal::{Supervisor, TerminalConfig, guard_sessions};
 use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -51,14 +51,8 @@ fn đóng_terminal_dừng_nhóm_tiến_trình_bỏ_qua_hup_term_và_tiến_trìn
         child_pid_file.display(),
     );
     terminal.write_all(command.as_bytes())?;
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !child_pid_file.exists() && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(20));
-    }
-    let child_pid: u32 = std::fs::read_to_string(child_pid_file)?.trim().parse()?;
-    let grandchild_pid: u32 = std::fs::read_to_string(grandchild_pid_file)?
-        .trim()
-        .parse()?;
+    let child_pid = wait_for_pid(&child_pid_file)?;
+    let grandchild_pid = wait_for_pid(&grandchild_pid_file)?;
     let leader = terminal.process_id()?;
     terminal.close()?;
     assert_process_stopped(leader)?;
@@ -227,4 +221,151 @@ fn shell_kết_thúc_trả_trạng_thái_cho_giao_diện() -> TestResult {
         }
         thread::sleep(Duration::from_millis(20));
     }
+}
+
+#[test]
+fn đóng_terminal_dừng_cả_tiến_trình_nền_đã_rời_khỏi_shell() -> TestResult {
+    let directory = tempdir()?;
+    let marker = directory.path().join("background.pid");
+    let supervisor = Supervisor::new(4096);
+    let terminal = supervisor.open(TerminalConfig::new(directory.path()).shell("/bin/sh"))?;
+    terminal.write_all(background_command(&marker).as_bytes())?;
+    let pid = wait_for_pid(&marker)?;
+    terminal.close()?;
+    assert_process_stopped(pid)
+}
+
+fn background_command(marker: &std::path::Path) -> String {
+    format!(
+        "set -m; (nohup sleep 600 >/dev/null 2>&1 & echo $! > {0}.part; mv {0}.part {0})\n",
+        shell_quote(&marker.display().to_string())
+    )
+}
+
+fn wait_for_pid(marker: &std::path::Path) -> Result<u32, Box<dyn std::error::Error>> {
+    Ok(wait_for_pids(marker)?[0])
+}
+
+#[test]
+fn trình_canh_dừng_phần_còn_sót_trong_hai_giây_khi_tiến_trình_cha_bị_sigkill() -> TestResult {
+    let directory = tempdir()?;
+    let background = directory.path().join("background.pid");
+    let detached = directory.path().join("detached.pid");
+    let mut parent = Command::new(std::env::current_exe()?)
+        .args(["--exact", "cha_thử_nghiệm_có_trình_canh", "--nocapture"])
+        .env("FLOW_TERMINAL_GUARDED_DIRECTORY", directory.path())
+        .spawn()?;
+    let mut survivors = wait_for_pids(&background)?;
+    survivors.extend(wait_for_pids(&detached)?);
+    thread::sleep(Duration::from_millis(1500));
+    parent.kill()?;
+    let killed = Instant::now();
+    let _ = parent.wait();
+    for pid in survivors {
+        assert_process_stopped(pid)?;
+    }
+    assert!(killed.elapsed() < Duration::from_secs(2));
+    Ok(())
+}
+
+#[test]
+fn cha_thử_nghiệm_có_trình_canh() -> TestResult {
+    let Ok(directory) = std::env::var("FLOW_TERMINAL_GUARDED_DIRECTORY") else {
+        return Ok(());
+    };
+    let directory = std::path::Path::new(&directory);
+    let mut guard = Command::new(std::env::current_exe()?);
+    guard
+        .args(["--exact", "trình_canh_thử_nghiệm", "--nocapture"])
+        .env("FLOW_TERMINAL_IS_GUARD", "1");
+    let supervisor = Supervisor::new(4096).guarded_by(guard);
+    let terminal = supervisor.open(TerminalConfig::new(directory).shell("/bin/sh"))?;
+    terminal.write_all(background_command(&directory.join("background.pid")).as_bytes())?;
+    terminal.write_all(attached_command(&directory.join("detached.pid"))?.as_bytes())?;
+    thread::sleep(Duration::from_secs(30));
+    Ok(())
+}
+
+#[test]
+fn trình_canh_thử_nghiệm() -> TestResult {
+    if std::env::var("FLOW_TERMINAL_IS_GUARD").is_ok() {
+        guard_sessions(std::io::BufReader::new(std::io::stdin()))?;
+    }
+    Ok(())
+}
+
+#[test]
+fn không_chạy_được_trình_canh_thì_không_mở_terminal() -> TestResult {
+    let directory = tempdir()?;
+    let supervisor = Supervisor::new(4096).guarded_by(Command::new("/does/not/exist"));
+    let refused = supervisor.open(TerminalConfig::new(directory.path()).shell("/bin/sh"));
+    let message = refused.err().ok_or("the terminal opened unguarded")?;
+    assert!(message.to_string().contains("terminal guard"), "{message}");
+    Ok(())
+}
+
+#[test]
+fn đóng_theo_mã_rồi_thì_không_còn_terminal_đó() -> TestResult {
+    let directory = tempdir()?;
+    let supervisor = Supervisor::new(4096);
+    let terminal = supervisor.open(TerminalConfig::new(directory.path()).shell("/bin/sh"))?;
+    let pid = terminal.process_id()?;
+    supervisor.close(terminal.id())?;
+    assert_process_stopped(pid)?;
+    assert!(supervisor.terminal(terminal.id()).is_err());
+    while terminal.next_output(Duration::from_secs(1))?.is_some() {}
+    Ok(())
+}
+
+fn attached_command(marker: &std::path::Path) -> Result<String, Box<dyn std::error::Error>> {
+    helper_command(marker, "cha_thử_nghiệm_tách_phiên")
+}
+
+fn daemon_command(marker: &std::path::Path) -> Result<String, Box<dyn std::error::Error>> {
+    helper_command(marker, "cha_thử_nghiệm_con_tách_phiên")
+}
+
+fn helper_command(
+    marker: &std::path::Path,
+    helper: &str,
+) -> Result<String, Box<dyn std::error::Error>> {
+    Ok(format!(
+        "(FLOW_TERMINAL_DETACHED_MARKER={} {} --exact {helper} >/dev/null 2>&1 &)\n",
+        shell_quote(&marker.display().to_string()),
+        shell_quote(&std::env::current_exe()?.display().to_string()),
+    ))
+}
+
+fn wait_for_pids(marker: &std::path::Path) -> Result<Vec<u32>, Box<dyn std::error::Error>> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let written = std::fs::read_to_string(marker).unwrap_or_default();
+        let pids = written
+            .split_whitespace()
+            .filter_map(|pid| pid.parse().ok())
+            .collect::<Vec<_>>();
+        if !pids.is_empty() {
+            return Ok(pids);
+        }
+        if Instant::now() >= deadline {
+            return Err(format!("no process id in {}", marker.display()).into());
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn đóng_terminal_dừng_tiến_trình_tự_tách_hẳn_khỏi_shell() -> TestResult {
+    let directory = tempdir()?;
+    let marker = directory.path().join("daemon.pid");
+    let supervisor = Supervisor::new(4096);
+    let terminal = supervisor.open(TerminalConfig::new(directory.path()).shell("/bin/sh"))?;
+    terminal.write_all(daemon_command(&marker)?.as_bytes())?;
+    let survivors = wait_for_pids(&marker)?;
+    terminal.close()?;
+    for pid in survivors {
+        assert_process_stopped(pid)?;
+    }
+    Ok(())
 }
