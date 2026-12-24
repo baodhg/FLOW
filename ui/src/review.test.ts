@@ -7,6 +7,8 @@ import type { ReviewComment } from "./review.ts";
 const line = (kind: DiffLine["kind"], old_line: number | null, new_line: number | null, text: string): DiffLine => ({ kind, old_line, new_line, text });
 const file: DiffFile = {
   path: "src/auth.ts",
+  status: "modified",
+  old_path: null,
   hunks: [
     {
       header: "@@ -10,4 +10,5 @@",

@@ -7,6 +7,7 @@ interface Tip {
   target: HTMLElement;
   text: string;
   keys?: string;
+  tone?: string;
   side: Side;
   warm: boolean;
   serial: number;
@@ -89,7 +90,7 @@ export function TooltipLayer() {
         shown.current = found.element;
         serial.current += 1;
         setSpot(null);
-        setTip({ target: found.element, text: found.text, keys: found.keys, side: sideOf(found.element), warm, serial: serial.current });
+        setTip({ target: found.element, text: found.text, keys: found.keys, tone: found.element.dataset.tipTone, side: sideOf(found.element), warm, serial: serial.current });
       };
       if (warm || delay === 0) show();
       else timer.current = window.setTimeout(show, delay);
@@ -155,6 +156,7 @@ export function TooltipLayer() {
           ref={box}
           className="fl-tip"
           role="tooltip"
+          data-tone={tip.tone}
           data-side={spot?.side ?? tip.side}
           data-warm={tip.warm || undefined}
           style={spot ? { left: spot.left, top: spot.top } : { left: 0, top: 0, visibility: "hidden" }}

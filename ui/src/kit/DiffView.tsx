@@ -1,129 +1,139 @@
-import { Fragment, memo, useCallback, useLayoutEffect, useMemo, useRef } from "react";
-import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "react";
-import { clamp, classes } from "./classes";
+import { Fragment, memo, useCallback, useMemo, useRef, useState } from "react";
+import type { CSSProperties, PointerEvent, ReactNode } from "react";
+import { classes } from "./classes";
+import { sideBySide } from "./diffRows";
+import type { DiffPair, DiffRow } from "./diffRows";
+import { PlusIcon } from "./icons";
 
-export interface DiffRow {
-  kind: "added" | "removed" | "context";
-  hunk: number;
-  oldNumber?: number;
-  newNumber?: number;
-  text: string | null;
+export type DiffMode = "inline" | "split";
+type Side = "both" | "left" | "right";
+
+export interface DiffSpan {
+  first: number;
+  last: number;
+  head: number;
 }
 
-export interface DiffSelection {
-  anchor: number;
-  head: number;
+export interface DiffLabels {
+  comment: string;
+  redacted: string;
+  redactedReason: string;
 }
 
 const CHUNK_ROWS = 100;
 const SIGN = { added: "+", removed: "-", context: " " } as const;
+const lineOf = (target: EventTarget) => {
+  const cell = (target as Element).closest<HTMLElement>("[data-line]");
+  return cell && { index: Number(cell.dataset.line), side: cell.dataset.side as Side };
+};
 
 interface DiffViewProps {
-  label: string;
   rows: DiffRow[];
   headers: string[];
-  redactedLabel: string;
-  selection: DiffSelection | undefined;
-  onSelect: (selection: DiffSelection) => void;
-  onOpen: () => void;
+  mode: DiffMode;
+  labels: DiffLabels;
+  span: DiffSpan | undefined;
   cards: Map<number, ReactNode>;
-  scrollKey: unknown;
+  onPick: (index: number, keepAnchor: boolean) => void;
+  onComment: (index: number) => void;
 }
 
-export function DiffView({ label, rows, headers, redactedLabel, selection, onSelect, onOpen, cards, scrollKey }: DiffViewProps) {
-  const root = useRef<HTMLDivElement>(null);
-  const latest = useRef({ rows, selection, onSelect });
-  latest.current = { rows, selection, onSelect };
-  const chunks = useMemo(() => chunksOf(rows, headers), [rows, headers]);
-  const first = selection && Math.min(selection.anchor, selection.head);
-  const last = selection && Math.max(selection.anchor, selection.head);
+export function DiffView({ rows, headers, mode, labels, span, cards, onPick, onComment }: DiffViewProps) {
+  const [hovered, setHovered] = useState<{ index: number; side: Side }>();
+  const isDragging = useRef(false);
+  const chunks = useMemo(() => chunksOf(rows, headers, mode), [rows, headers, mode]);
+  const comment = useRef(onComment);
+  comment.current = onComment;
+  const startComment = useCallback((index: number) => comment.current(index), []);
 
-  useLayoutEffect(() => {
-    root.current?.querySelector("[data-head]")?.scrollIntoView({ block: "nearest" });
-  }, [selection?.head, rows, scrollKey]);
-
-  const extend = useCallback((index: number) => {
-    const { rows, selection, onSelect } = latest.current;
-    const anchor = selection?.anchor ?? index;
-    onSelect(rows[anchor]?.hunk === rows[index]?.hunk ? { anchor, head: index } : { anchor: index, head: index });
-  }, []);
-  const pick = useCallback(
-    (index: number, keepAnchor: boolean) => (keepAnchor ? extend(index) : latest.current.onSelect({ anchor: index, head: index })),
-    [extend],
-  );
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey || event.altKey) return;
-    const delta = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (delta !== undefined && rows.length > 0) {
-      event.preventDefault();
-      const next = selection ? clamp(selection.head + delta, 0, rows.length - 1) : 0;
-      if (event.shiftKey && rows[next]!.hunk !== rows[selection?.anchor ?? next]!.hunk) return;
-      pick(next, event.shiftKey);
-    } else if (event.key === "Enter" && selection) {
-      event.preventDefault();
-      onOpen();
-    }
+  const onPointerDown = (event: PointerEvent) => {
+    const target = event.target as Element;
+    const line = lineOf(target);
+    isDragging.current = event.button === 0 && Boolean(target.closest(".fl-diff-gutter")) && !target.closest("button");
+    if (!line || !isDragging.current) return;
+    event.preventDefault();
+    event.currentTarget.closest<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
+    onPick(line.index, event.shiftKey);
+  };
+  const onPointerOver = (event: PointerEvent) => {
+    if (event.pointerType === "touch") return;
+    const line = lineOf(event.target);
+    if (line?.index === hovered?.index && line?.side === hovered?.side) return;
+    setHovered(line ?? undefined);
+    if (line && event.buttons === 1 && isDragging.current) onPick(line.index, true);
   };
 
   return (
-    <div ref={root} className="fl-code fl-diff" role="region" aria-label={label} tabIndex={0} onKeyDown={onKeyDown}>
-      <div className="fl-diff-body">
-        {chunks.map((chunk) => {
-          const end = chunk.start + chunk.rows.length - 1;
-          const touches = first !== undefined && last !== undefined && first <= end && last >= chunk.start;
-          return (
-            <Chunk
-              key={chunk.start}
-              rows={chunk.rows}
-              start={chunk.start}
-              header={chunk.header}
-              redactedLabel={redactedLabel}
-              first={touches ? first : undefined}
-              last={touches ? last : undefined}
-              head={touches ? selection?.head : undefined}
-              cards={cards.size > 0 && chunk.rows.some((_, index) => cards.has(chunk.start + index)) ? cards : undefined}
-              onPick={pick}
-              onExtend={extend}
-            />
-          );
-        })}
-      </div>
+    <div
+      className="fl-diff"
+      data-mode={mode}
+      onPointerDown={onPointerDown}
+      onPointerOver={onPointerOver}
+      onPointerLeave={() => setHovered(undefined)}
+      onClick={(event) => {
+        const line = lineOf(event.target);
+        const target = event.target as Element;
+        if (line && !target.closest("button, .fl-diff-gutter") && getSelection()?.isCollapsed) onPick(line.index, event.shiftKey);
+      }}
+    >
+      {chunks.map((chunk) => {
+        const has = (index: number | undefined) => index !== undefined && index >= chunk.first && index <= chunk.last;
+        const touches = span !== undefined && span.first <= chunk.last && span.last >= chunk.first;
+        return (
+          <Chunk
+            key={chunk.first}
+            rows={rows}
+            pairs={chunk.pairs}
+            header={chunk.header}
+            mode={mode}
+            labels={labels}
+            first={touches ? span.first : undefined}
+            last={touches ? span.last : undefined}
+            head={touches ? span.head : undefined}
+            hovered={has(hovered?.index) ? hovered : undefined}
+            cards={[...cards.keys()].some(has) ? cards : undefined}
+            onComment={startComment}
+          />
+        );
+      })}
     </div>
   );
 }
 
-interface ChunkProps {
+interface CellContext {
   rows: DiffRow[];
-  start: number;
-  header: string | undefined;
-  redactedLabel: string;
+  labels: DiffLabels;
   first: number | undefined;
   last: number | undefined;
   head: number | undefined;
-  cards: Map<number, ReactNode> | undefined;
-  onPick: RowProps["onPick"];
-  onExtend: RowProps["onExtend"];
+  hovered: { index: number; side: Side } | undefined;
+  onComment: (index: number) => void;
 }
 
-const Chunk = memo(function Chunk({ rows, start, header, redactedLabel, first, last, head, cards, onPick, onExtend }: ChunkProps) {
+interface ChunkProps extends CellContext {
+  pairs: DiffPair[];
+  header: string | undefined;
+  mode: DiffMode;
+  cards: Map<number, ReactNode> | undefined;
+}
+
+const Chunk = memo(function Chunk({ pairs, header, mode, cards, ...context }: ChunkProps) {
   return (
-    <div className="fl-diff-chunk" style={{ "--fl-rows": rows.length } as CSSProperties}>
+    <div className="fl-diff-chunk" style={{ "--fl-rows": pairs.length } as CSSProperties}>
       {header !== undefined && <p className="fl-diff-hunk">{header}</p>}
-      {rows.map((row, offset) => {
-        const index = start + offset;
+      {pairs.map(({ left, right }) => {
+        const places = [...new Set([left, right])].filter((index) => index !== undefined);
         return (
-          <Fragment key={index}>
-            <Row
-              row={row}
-              index={index}
-              redactedLabel={redactedLabel}
-              isSelected={first !== undefined && last !== undefined && index >= first && index <= last}
-              isHead={index === head}
-              onPick={onPick}
-              onExtend={onExtend}
-            />
-            {cards?.get(index)}
+          <Fragment key={places[0]}>
+            {mode === "inline" ? (
+              <Cell index={right} side="both" {...context} />
+            ) : (
+              <div className="fl-diff-pair">
+                <Cell index={left} side="left" {...context} />
+                <Cell index={right} side="right" {...context} />
+              </div>
+            )}
+            {places.map((index) => cards?.has(index) && <Fragment key={`card-${index}`}>{cards.get(index)}</Fragment>)}
           </Fragment>
         );
       })}
@@ -131,46 +141,71 @@ const Chunk = memo(function Chunk({ rows, start, header, redactedLabel, first, l
   );
 });
 
-function chunksOf(rows: DiffRow[], headers: string[]) {
-  const chunks: { start: number; rows: DiffRow[]; header: string | undefined }[] = [];
-  rows.forEach((row, index) => {
-    const current = chunks.at(-1);
-    const isNewHunk = rows[index - 1]?.hunk !== row.hunk;
-    if (!current || isNewHunk || current.rows.length === CHUNK_ROWS) chunks.push({ start: index, rows: [row], header: isNewHunk ? headers[row.hunk] : undefined });
-    else current.rows.push(row);
-  });
-  return chunks;
-}
-
-interface RowProps {
-  row: DiffRow;
-  index: number;
-  redactedLabel: string;
-  isSelected: boolean;
-  isHead: boolean;
-  onPick: (index: number, keepAnchor: boolean) => void;
-  onExtend: (index: number) => void;
-}
-
-const Row = memo(function Row({ row, index, redactedLabel, isSelected, isHead, onPick, onExtend }: RowProps) {
-  const startRange = (event: PointerEvent) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    onPick(index, event.shiftKey);
-  };
+function Cell({ index, side, rows, labels, first, last, head, hovered, onComment }: CellContext & { index: number | undefined; side: Side }) {
+  if (index === undefined) return <div className="fl-code-line fl-diff-blank" />;
+  const row = rows[index]!;
+  const isHovered = hovered?.index === index && hovered.side === side;
   return (
     <div
       className={classes("fl-code-line", `fl-code-${row.kind}`)}
-      data-selected={isSelected || undefined}
-      data-head={isHead || undefined}
-      onClick={(event) => getSelection()?.isCollapsed && !(event.target as Element).closest(".fl-diff-gutter") && onPick(index, event.shiftKey)}
+      data-line={index}
+      data-side={side}
+      data-selected={(first !== undefined && last !== undefined && index >= first && index <= last) || undefined}
+      data-head={index === head || undefined}
     >
-      <span className="fl-diff-gutter" onPointerDown={startRange} onPointerEnter={(event) => event.buttons === 1 && onExtend(index)}>
-        <i>{row.oldNumber}</i>
-        <i>{row.newNumber}</i>
+      <span className="fl-diff-gutter">
+        {side !== "right" && <i>{row.oldNumber}</i>}
+        {side !== "left" && <i>{row.newNumber}</i>}
+        {isHovered && (
+          <button type="button" className="fl-diff-plus" tabIndex={-1} aria-label={labels.comment} data-tip-key="↵" onClick={() => onComment(index)}>
+            <PlusIcon />
+          </button>
+        )}
       </span>
       <b className="fl-diff-sign">{SIGN[row.kind]}</b>
-      {row.text === null ? <span className="fl-diff-redacted">{redactedLabel}</span> : <span className="fl-diff-text">{row.text || " "}</span>}
+      {row.text === null ? (
+        <span className="fl-diff-redacted" data-tip={labels.redactedReason}>{labels.redacted}</span>
+      ) : (
+        <span className="fl-diff-text">{row.marks?.length ? withMarks(row.text, row.marks) : row.text || " "}</span>
+      )}
     </div>
   );
-});
+}
+
+function withMarks(text: string, marks: [number, number][]): ReactNode[] {
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const [start, end] of marks) {
+    parts.push(text.slice(at, start), <mark key={start}>{text.slice(start, end)}</mark>);
+    at = end;
+  }
+  parts.push(text.slice(at));
+  return parts;
+}
+
+interface DiffChunk {
+  first: number;
+  last: number;
+  pairs: DiffPair[];
+  header: string | undefined;
+}
+
+function chunksOf(rows: DiffRow[], headers: string[], mode: DiffMode): DiffChunk[] {
+  const pairs = mode === "split" ? sideBySide(rows) : rows.map((_, index): DiffPair => ({ left: index, right: index }));
+  const chunks: DiffChunk[] = [];
+  let hunk: number | undefined;
+  for (const pair of pairs) {
+    const lowest = Math.min(pair.left ?? Infinity, pair.right ?? Infinity);
+    const highest = Math.max(pair.left ?? 0, pair.right ?? 0);
+    const current = chunks.at(-1);
+    const isNewHunk = rows[lowest]!.hunk !== hunk;
+    hunk = rows[lowest]!.hunk;
+    if (!current || isNewHunk || current.pairs.length >= CHUNK_ROWS) chunks.push({ first: lowest, last: highest, pairs: [pair], header: isNewHunk ? headers[hunk] : undefined });
+    else {
+      current.pairs.push(pair);
+      current.first = Math.min(current.first, lowest);
+      current.last = Math.max(current.last, highest);
+    }
+  }
+  return chunks;
+}

@@ -399,3 +399,23 @@ export const RestoreIcon = () => (
     <path d="M16 9h-5V4M11 9l5.5-5.5M4 11h5v5M9 11l-5.5 5.5" />
   </Icon>
 );
+
+export const SplitIcon = () => (
+  <Icon>
+    <rect x="2.5" y="3.5" width="15" height="13" rx="3" />
+    <path d="M10 3.5v13M5.5 8h2M5.5 11h2M12.5 8h2M12.5 11h2" />
+  </Icon>
+);
+
+export const InlineIcon = () => (
+  <Icon>
+    <rect x="2.5" y="3.5" width="15" height="13" rx="3" />
+    <path d="M6 7.5h8M6 10h8M6 12.5h5" />
+  </Icon>
+);
+
+export const OpenFileIcon = () => (
+  <Icon>
+    <path d="M11 3.5H6A1.5 1.5 0 0 0 4.5 5v10A1.5 1.5 0 0 0 6 16.5h8a1.5 1.5 0 0 0 1.5-1.5V9.5M12.5 3.5h4v4M16.2 3.8L10 10" />
+  </Icon>
+);

@@ -1,0 +1,107 @@
+import { useState } from "react";
+import type { DiffReport } from "../core";
+import { count } from "../format";
+import { ChevronDownIcon, CommentIcon } from "../kit";
+import type { ReviewFile } from "./reviewFile";
+
+const OMITTED_LABELS: Record<string, string> = {
+  sensitive_path: "Giống tệp bí mật",
+  hidden: "Tệp ẩn",
+  build_directory: "Kết quả build",
+  lock_or_minified: "Tệp khoá hoặc đã nén",
+  binary: "Nhị phân",
+  not_text: "Không phải UTF-8",
+  not_a_file: "Liên kết hoặc repo lồng",
+  too_large: "Quá lớn",
+  size_limit: "Diff quá 1 MB",
+  unreadable: "Không đọc được",
+};
+const STATUS = {
+  added: { letter: "A", name: "Đã thêm" },
+  modified: { letter: "M", name: "Đã sửa" },
+  deleted: { letter: "D", name: "Đã xoá" },
+  renamed: { letter: "R", name: "Đổi tên" },
+  untracked: { letter: "U", name: "Chưa theo dõi" },
+} as const;
+
+export function StatusLetter({ file }: { file: ReviewFile["file"] }) {
+  const { letter, name } = STATUS[file.status];
+  const full = file.old_path ? `${name} từ ${file.old_path}` : name;
+  return (
+    <span className="rv-letter" data-status={file.status} data-tip={full} aria-label={full} role="img">
+      {letter}
+    </span>
+  );
+}
+
+export function LineCounts({ added, removed }: { added: number; removed: number }) {
+  return (
+    <span className="rv-counts">
+      {added > 0 && <i className="rv-added">+{count(added)}</i>}
+      {removed > 0 && <i className="rv-deleted">−{count(removed)}</i>}
+    </span>
+  );
+}
+
+function PathName({ path }: { path: string }) {
+  const slash = path.lastIndexOf("/");
+  return (
+    <>
+      <b data-tip-overflow="">{path.slice(slash + 1)}</b>
+      <span className="rv-folder" data-tip-overflow=""><bdi dir="ltr">{path.slice(0, Math.max(0, slash))}</bdi></span>
+    </>
+  );
+}
+
+interface ReviewFilesProps {
+  files: ReviewFile[];
+  omitted: DiffReport["omitted"];
+  current: string | undefined;
+  notedCount: (path: string) => number;
+  onOpen: (path: string) => void;
+}
+
+export function ReviewFiles({ files, omitted, current, notedCount, onOpen }: ReviewFilesProps) {
+  const [showsOmitted, setShowsOmitted] = useState(false);
+  return (
+    <div className="cs-results rv-files">
+      {files.length > 0 && (
+        <ul aria-label="Tệp thay đổi">
+          {files.map(({ file, added, removed }) => {
+            const noted = notedCount(file.path);
+            return (
+              <li key={file.path}>
+                <button type="button" className="rv-file" aria-current={file.path === current || undefined} onClick={() => onOpen(file.path)}>
+                  <StatusLetter file={file} />
+                  <PathName path={file.path} />
+                  {noted > 0 && <em data-tip={`${noted} nhận xét`}><CommentIcon />{noted}</em>}
+                  <LineCounts added={added} removed={removed} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {omitted.length > 0 && (
+        <section>
+          <button type="button" className="cs-file-head" aria-expanded={showsOmitted} onClick={() => setShowsOmitted(!showsOmitted)}>
+            <ChevronDownIcon />
+            <b>Không hiện</b>
+            <span />
+            <em>{count(omitted.length)}</em>
+          </button>
+          {showsOmitted && (
+            <ul aria-label="Tệp không hiện">
+              {omitted.map((item) => (
+                <li key={item.path} className="rv-omitted">
+                  <PathName path={item.path} />
+                  <small>{OMITTED_LABELS[item.reason] ?? item.reason}</small>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

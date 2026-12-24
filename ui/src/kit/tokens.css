@@ -11,6 +11,13 @@
   --fl-pass-soft: #dcf3e5;
   --fl-fail: #a3152a;
   --fl-fail-soft: #fce1e5;
+  --fl-diff-added: #e7f7ed;
+  --fl-diff-added-word: #a9e5bd;
+  --fl-diff-added-ink: #17713f;
+  --fl-diff-removed: #fdebed;
+  --fl-diff-removed-word: #f7bcc5;
+  --fl-diff-removed-ink: #b01e35;
+  --fl-tip-attention: #ff8a63;
   --fl-solid: #17191d;
   --fl-solid-top: #3a3e45;
   --fl-on-solid: #ffffff;
@@ -52,6 +59,13 @@
   --fl-pass-soft: #173824;
   --fl-fail: #ff9ba9;
   --fl-fail-soft: #451923;
+  --fl-diff-added: #14291d;
+  --fl-diff-added-word: #23603a;
+  --fl-diff-added-ink: #7fd6a0;
+  --fl-diff-removed: #331a20;
+  --fl-diff-removed-word: #7b2c3a;
+  --fl-diff-removed-ink: #ff9dab;
+  --fl-tip-attention: #9c3208;
   --fl-solid: #d3d7dc;
   --fl-solid-top: #ffffff;
   --fl-on-solid: #0e1013;

@@ -57,9 +57,11 @@ export function placeOf(lines: DiffLine[], first: number, last: number): Omit<Co
 export const quoteOf = (lines: DiffLine[], first: number, last: number): DiffLine[] =>
   lines.slice(first, last + 1).map(({ kind, old_line, new_line, text }) => ({ kind, old_line, new_line, text }));
 
-export function placeName({ path, side, first, last }: CommentPlace): string {
-  const file = /[\u0000-\u001f\u007f]/.test(path) ? JSON.stringify(path) : path;
-  return `${file}:${first}${last > first ? `-${last}` : ""}${side === "old" ? " (bản gốc)" : ""}`;
+export const lineName = ({ side, first, last }: CommentPlace): string => `${first}${last > first ? `-${last}` : ""}${side === "old" ? " (bản gốc)" : ""}`;
+
+export function placeName(place: CommentPlace): string {
+  const file = /[\u0000-\u001f\u007f]/.test(place.path) ? JSON.stringify(place.path) : place.path;
+  return `${file}:${lineName(place)}`;
 }
 
 const isSameLine = (one: DiffLine | undefined, other: DiffLine) =>

@@ -1,47 +1,54 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
-import type { DiffFile, OpenedFolder, WorktreeChoice } from "../core";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
+import type { WorktreeChoice } from "../core";
 import { count } from "../format";
-import { Button, ChevronDownIcon, CommentIcon, DiffView, EmptyState, EyeOffIcon, FileIcon, IconButton, Kbd, Pane, RefreshIcon, SplitPane } from "../kit";
-import type { DiffRow, DiffSelection, SplitLayout } from "../kit";
-import { REDACTED, anchorOf, changeBlocks, isStale, linesOf, placeName, placeOf, quoteOf, requestText } from "../review";
-import type { LineRange, ReviewComment, ReviewLine, SendReviewRequest } from "../review";
+import {
+  BranchIcon,
+  Button,
+  CheckIcon,
+  ChevronDownIcon,
+  CodeView,
+  CommentIcon,
+  CopyIcon,
+  DiffView,
+  EmptyState,
+  IconButton,
+  InlineIcon,
+  MenuButton,
+  OpenFileIcon,
+  Pane,
+  RefreshIcon,
+  SendIcon,
+  SplitIcon,
+  SplitPane,
+} from "../kit";
+import type { DiffMode, MenuItem, SplitLayout } from "../kit";
+import { anchorOf, placeOf, quoteOf, requestText } from "../review";
+import type { LineRange, ReviewComment, SendReviewRequest } from "../review";
 import { FailureNotice } from "./FailureNotice";
-import { CommentCard, CommentDock, DraftCard } from "./ReviewComments";
+import { CommentCard, DraftCard, RemovedCard } from "./ReviewComments";
+import { LineCounts, ReviewFiles, StatusLetter } from "./ReviewFiles";
+import { toReviewFile } from "./reviewFile";
+import type { ReviewFile } from "./reviewFile";
+import { useFile } from "./useFile";
 import { useDiff, useWorktrees } from "./useReview";
 import { removeComment, restoreComment, saveDraft } from "./useReviewNotes";
 import type { ReviewSession } from "./useReviewNotes";
 import { useStepKeys } from "./useStepKeys";
-import { WorktreePicker, branchName } from "./WorktreePicker";
 
-const OMITTED_LABELS: Record<string, string> = {
-  sensitive_path: "Tên tệp giống tệp chứa bí mật",
-  hidden: "Tệp hoặc thư mục ẩn",
-  build_directory: "Thư mục kết quả build",
-  lock_or_minified: "Tệp khoá phiên bản hoặc đã nén",
-  binary: "Tệp nhị phân",
-  not_text: "Không phải văn bản UTF-8",
-  not_a_file: "Liên kết hoặc repo lồng bên trong",
-  too_large: "Tệp mới quá lớn",
-  size_limit: "Diff vượt giới hạn kích thước",
-  unreadable: "Không đọc được",
-};
-const KINDS = { "+": "added", "-": "removed", " ": "context" } as const;
+const DIFF_LABELS = { comment: "Thêm nhận xét", redacted: "đã che", redactedReason: "Giống bí mật" };
+const NO_CARDS = new Map<number, ReactNode>();
+const DELIVERED_MS = 2000;
 
-const toRow = (line: ReviewLine): DiffRow => ({
-  kind: KINDS[line.kind],
-  hunk: line.hunk,
-  oldNumber: line.old_line ?? undefined,
-  newNumber: line.new_line ?? undefined,
-  text: line.text === REDACTED ? null : line.text,
-});
+interface Selection {
+  path: string;
+  anchor: number;
+  head: number;
+  byHand: boolean;
+}
 
-const countKind = (file: DiffFile, kind: string) => file.hunks.reduce((sum, hunk) => sum + hunk.lines.filter((line) => line.kind === kind).length, 0);
-const stateOf = (file: DiffFile) => {
-  const header = file.hunks[0]?.header;
-  if (header?.startsWith("@@ -0,0 ")) return "Mới";
-  return header?.includes(" +0,0 ") ? "Đã xoá" : undefined;
-};
+const rangeOf = ({ anchor, head }: Selection): LineRange => ({ first: Math.min(anchor, head), last: Math.max(anchor, head) });
+const branchName = (choice: WorktreeChoice) => choice.branch ?? "HEAD tách rời";
 
 function firstChoice(worktrees: WorktreeChoice[]): string | undefined {
   const open = worktrees.filter((item) => item.id !== null);
@@ -50,119 +57,184 @@ function firstChoice(worktrees: WorktreeChoice[]): string | undefined {
   return wanted?.id ?? undefined;
 }
 
-function PathName({ path }: { path: string }) {
-  const slash = path.lastIndexOf("/");
-  return (
-    <>
-      <b data-tip-overflow="">{path.slice(slash + 1)}</b>
-      <span data-tip-overflow=""><bdi dir="ltr">{path.slice(0, slash + 1)}</bdi></span>
-    </>
-  );
-}
-
 interface ReviewPageProps {
-  folder: OpenedFolder;
   session: ReviewSession;
+  mode: DiffMode;
+  onMode: (mode: DiffMode) => void;
   split: SplitLayout;
   onSplit: (layout: SplitLayout) => void;
   onSend?: SendReviewRequest;
 }
 
-export function ReviewPage({ folder, session, split, onSplit, onSend }: ReviewPageProps) {
+export function ReviewPage({ session, mode, onMode, split, onSplit, onSend }: ReviewPageProps) {
   const list = useWorktrees();
   const choices = list.data?.worktrees ?? [];
+  const unreadable = list.data?.unreadable ?? [];
   const kept = choices.some((item) => item.id !== null && item.id === session.worktree) ? session.worktree : undefined;
   const worktree = kept ?? firstChoice(choices);
   const choice = choices.find((item) => item.id !== null && item.id === worktree);
   const diff = useDiff(worktree);
   const report = diff.data;
-  const [path, setPath] = useState<string>();
-  const [selection, setSelection] = useState<DiffSelection>();
 
-  const files = useMemo(() => (report?.files ?? []).map((file) => ({ file, lines: linesOf(file), added: countKind(file, "+"), removed: countKind(file, "-") })), [report]);
-  const changes = useMemo(() => files.flatMap(({ lines }, at) => changeBlocks(lines).map((block) => ({ ...block, at }))), [files]);
-  const at = Math.max(0, files.findIndex((item) => item.file.path === path));
-  const active = files[at];
-  const headers = useMemo(() => (active?.file.hunks ?? []).map((hunk) => hunk.header), [active]);
-  const rows = useMemo(() => (active?.lines ?? []).map(toRow), [active]);
-  const range: LineRange | undefined = selection && { first: Math.min(selection.anchor, selection.head), last: Math.max(selection.anchor, selection.head) };
+  const files = useMemo(() => (report?.files ?? []).map(toReviewFile), [report]);
+  const changes = useMemo(() => files.flatMap(({ blocks }, at) => blocks.map((block) => ({ ...block, at }))), [files]);
+  const [selection, setSelection] = useState<Selection>();
+  const [folded, setFolded] = useState<Set<string>>(new Set());
+  const [opened, setOpened] = useState<string>();
+  const [delivery, setDelivery] = useState<{ done?: "copied" | "sent"; problem?: string }>({});
+  const stack = useRef<HTMLDivElement>(null);
+  const fresh = useRef(true);
 
   const notes = session.notesOf(worktree ?? "");
   const update = (change: Parameters<ReviewSession["update"]>[1]) => session.update(worktree ?? "", change);
-  const { comments, draft } = notes;
+  const { comments, draft, removed } = notes;
 
-  const open = useCallback((file: string, block: LineRange | undefined) => {
-    setPath(file);
-    setSelection(block && { anchor: block.last, head: block.first });
-  }, []);
+  const at = files.findIndex((item) => item.file.path === selection?.path);
+  const active = files[at];
+  const range = selection && rangeOf(selection);
 
   useEffect(() => {
-    const still = files.find((item) => item.file.path === path) ?? files[0];
-    if (still) open(still.file.path, changeBlocks(still.lines)[0]);
+    fresh.current = true;
+    setFolded(new Set());
+    setOpened(undefined);
+    setSelection(undefined);
+  }, [worktree]);
+
+  useEffect(() => {
+    if (files.length === 0) return;
+    setSelection((previous) => {
+      const file = files.find((item) => item.file.path === previous?.path) ?? files[0]!;
+      const block = file.blocks[0];
+      return { path: file.file.path, anchor: block?.last ?? 0, head: block?.first ?? 0, byHand: false };
+    });
   }, [files]);
+
+  useLayoutEffect(() => {
+    if (!selection || opened) return;
+    if (fresh.current) fresh.current = false;
+    else stack.current?.querySelector("[data-head]")?.scrollIntoView({ block: "nearest" });
+  }, [selection, mode, split.flipped, opened]);
+
+  useEffect(() => {
+    if (!delivery.done) return;
+    const timer = window.setTimeout(() => setDelivery({}), DELIVERED_MS);
+    return () => clearTimeout(timer);
+  }, [delivery]);
+
+  const unfold = (path: string) => setFolded((paths) => (paths.has(path) ? new Set([...paths].filter((item) => item !== path)) : paths));
+  const goTo = (file: ReviewFile, block: LineRange | undefined) => {
+    unfold(file.file.path);
+    setOpened(undefined);
+    setSelection({ path: file.file.path, anchor: block?.last ?? 0, head: block?.first ?? 0, byHand: false });
+  };
+  const openFile = (path: string) => {
+    const file = files.find((item) => item.file.path === path);
+    if (!file) return;
+    goTo(file, file.blocks[0]);
+    requestAnimationFrame(() => {
+      stack.current?.focus({ preventScroll: true });
+      stack.current?.querySelector(`[data-file="${files.indexOf(file)}"]`)?.scrollIntoView({ block: "start" });
+    });
+  };
 
   const position = changes.reduce((found, change, index) => (change.at < at || (change.at === at && range !== undefined && change.first <= range.first) ? index : found), -1);
   const step = (delta: number) => {
     if (changes.length === 0) return;
-    const isInside = position >= 0 && changes[position]!.at === at && range?.first === changes[position]!.first;
-    const next = delta > 0 ? position + 1 : isInside ? position - 1 : position;
+    const current = changes[position];
+    const isOnChange = current?.at === at && current.first === range?.first;
+    const next = delta > 0 ? position + 1 : isOnChange ? position - 1 : position;
     const change = changes[(next + changes.length) % changes.length]!;
-    open(files[change.at]!.file.path, change);
+    goTo(files[change.at]!, change);
   };
   useStepKeys(step);
 
-  const inFile = changes.filter((change) => change.at === at);
-  const here = position >= 0 && changes[position]!.at === at ? inFile.indexOf(changes[position]!) + 1 : 0;
+  const pick = (file: ReviewFile, index: number, keepAnchor: boolean) =>
+    setSelection((previous) => {
+      const path = file.file.path;
+      const canExtend = keepAnchor && previous?.path === path && file.rows[previous.anchor]?.hunk === file.rows[index]?.hunk;
+      return { path, anchor: canExtend ? previous.anchor : index, head: index, byHand: true };
+    });
 
-  const startDraft = () => {
-    if (!active || !range) return;
-    const place = { path: active.file.path, ...placeOf(active.lines, range.first, range.last), quote: quoteOf(active.lines, range.first, range.last) };
+  const comment = (file: ReviewFile, { first, last }: LineRange) => {
+    if (file.lines.length === 0) return;
+    const place = { path: file.file.path, ...placeOf(file.lines, first, last), quote: quoteOf(file.lines, first, last) };
     update((all) => {
       const isEditing = all.draft?.id !== undefined;
       return { ...(isEditing ? saveDraft(all) : all), draft: { ...place, note: isEditing ? "" : (all.draft?.note ?? "") } };
     });
   };
-  const edit = (comment: ReviewComment) => update((all) => ({ ...saveDraft(all), draft: comment }));
-  const remove = (comment: ReviewComment) => update((all) => removeComment(all, comment.id));
-  const goTo = (comment: ReviewComment) => {
-    const target = files.find((item) => item.file.path === comment.path);
-    if (!target) return;
-    const last = anchorOf(comment, target.lines);
-    open(comment.path, last === undefined ? changeBlocks(target.lines)[0] : { first: last - comment.quote.length + 1, last });
+  const commentAt = (file: ReviewFile, index: number) => {
+    const isInside = selection?.byHand && selection.path === file.file.path && range && index >= range.first && index <= range.last;
+    if (!isInside) pick(file, index, false);
+    comment(file, isInside ? range : { first: index, last: index });
   };
 
-  const placed = useMemo(() => {
-    const found = new Map<number, ReviewComment[]>();
-    for (const comment of comments) {
-      if (!active || comment.path !== active.file.path || comment.id === draft?.id) continue;
-      const row = anchorOf(comment, active.lines);
-      if (row !== undefined) found.set(row, [...(found.get(row) ?? []), comment]);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey || event.altKey) return;
+    const delta = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (delta !== undefined && active && selection) {
+      event.preventDefault();
+      const next = selection.head + delta;
+      if (!folded.has(selection.path) && active.rows[next]) {
+        if (!event.shiftKey || active.rows[next].hunk === active.rows[selection.anchor]?.hunk) pick(active, next, event.shiftKey);
+        return;
+      }
+      const readable = (item: ReviewFile) => item.rows.length > 0 && !folded.has(item.file.path);
+      const other = delta > 0 ? files.slice(at + 1).find(readable) : files.slice(0, at).reverse().find(readable);
+      if (other && !event.shiftKey) pick(other, delta > 0 ? 0 : other.rows.length - 1, false);
+    } else if (event.key === "Enter" && active && range) {
+      event.preventDefault();
+      unfold(active.file.path);
+      comment(active, range);
     }
-    return found;
-  }, [comments, active, draft?.id]);
-  const draftRow = active && draft?.path === active.file.path ? (anchorOf({ ...draft, id: 0 }, active.lines) ?? active.lines.length - 1) : undefined;
-  const cards = new Map(
-    [...new Set([...placed.keys(), ...(draftRow === undefined ? [] : [draftRow])])].map((row): [number, ReactNode] => [
-      row,
-      <div key="cards" className="rv-inline">
-        {placed.get(row)?.map((comment) => <CommentCard key={comment.id} comment={comment} onEdit={edit} onRemove={remove} />)}
-        {row === draftRow && draft && (
-          <DraftCard
-            draft={draft}
-            onNote={(note) => update((all) => (all.draft ? { ...all, draft: { ...all.draft, note } } : all))}
-            onSave={() => update(saveDraft)}
-            onDiscard={() => update((all) => ({ ...all, draft: undefined }))}
-          />
-        )}
-      </div>,
-    ]),
+  };
+
+  const edit = (item: ReviewComment) => update((all) => ({ ...saveDraft(all), draft: item }));
+  const remove = (item: ReviewComment) => update((all) => removeComment(all, item.id));
+  const draftCard = draft && (
+    <DraftCard
+      key="draft"
+      draft={draft}
+      onNote={(note) => update((all) => (all.draft ? { ...all, draft: { ...all.draft, note } } : all))}
+      onSave={() => {
+        update(saveDraft);
+        stack.current?.focus({ preventScroll: true });
+      }}
+      onDiscard={() => update((all) => ({ ...all, draft: undefined }))}
+    />
   );
-  const staleIds = useMemo(() => new Set(comments.filter((comment) => isStale(comment, report?.files ?? [])).map((comment) => comment.id)), [comments, report]);
+  const cards = new Map<string, Map<number, ReactNode[]>>();
+  const loose: ReactNode[] = [];
+  const place = (item: Omit<ReviewComment, "id">, card: (isStale: boolean) => ReactNode) => {
+    const file = files.find((candidate) => candidate.file.path === item.path);
+    const row = file && anchorOf({ ...item, id: 0 }, file.lines);
+    if (row === undefined) return loose.push(card(true));
+    const inFile = cards.get(item.path) ?? new Map<number, ReactNode[]>();
+    inFile.set(row, [...(inFile.get(row) ?? []), card(false)]);
+    cards.set(item.path, inFile);
+  };
+  if (report) {
+    for (const item of comments) {
+      if (item.id !== draft?.id) place(item, (isStale) => <CommentCard key={item.id} comment={item} isStale={isStale} onEdit={edit} onRemove={remove} />);
+    }
+    if (removed) place(removed, () => <RemovedCard key="removed" onRestore={() => update(restoreComment)} />);
+    if (draft) place(draft, () => draftCard);
+  }
+  const cardsOf = (path: string) => {
+    const found = cards.get(path);
+    return found ? new Map([...found].map(([row, nodes]): [number, ReactNode] => [row, <div className="rv-inline">{nodes}</div>])) : NO_CARDS;
+  };
 
   const base = report?.base_branch ?? choice?.base_branch ?? "main";
-  const branch = choice ? branchName(choice) : "";
-  const isMain = choice !== undefined && choice.branch !== null && choice.branch === choice.base_branch;
-  const request = { worktree: worktree ?? "", text: requestText({ branch, base, comments, files: report?.files ?? [] }) };
+  const deliver = async (kind: "copied" | "sent") => {
+    const request = { worktree: worktree ?? "", text: requestText({ branch: choice ? branchName(choice) : "", base, comments, files: report?.files ?? [] }) };
+    try {
+      await (kind === "copied" ? navigator.clipboard.writeText(request.text) : onSend?.(request));
+      setDelivery({ done: kind });
+    } catch (reason) {
+      setDelivery({ problem: `${kind === "copied" ? "Chưa chép được" : "Chưa gửi được"}: ${reason instanceof Error ? reason.message : String(reason)}` });
+    }
+  };
   const reload = () => {
     list.reload();
     diff.reload();
@@ -179,14 +251,11 @@ export function ReviewPage({ folder, session, split, onSplit, onSend }: ReviewPa
       </section>
     );
   }
-  if (!list.data) return <section className="overview app-start"><p className="pane-note" role="status">Đang đọc worktree trong {folder.name}.</p></section>;
-  if (choices.length === 0) {
+  if (!list.data) return <section className="overview app-start" aria-busy="true" />;
+  if (choices.length === 0 && unreadable.length === 0) {
     return (
       <section className="overview app-start">
-        <EmptyState title="Chưa có repo git nào ở đây">Mở một thư mục có repo git thì thay đổi của từng worktree hiện ở màn này.</EmptyState>
-        {list.data.unreadable.map((repo) => (
-          <p key={repo.path} className="cs-warn">Không đọc được <code>{repo.path}</code>: <span lang="en">{repo.reason}</span></p>
-        ))}
+        <EmptyState title="Không có repo git" />
         <Button icon={<RefreshIcon />} onClick={list.reload}>
           Đọc lại
         </Button>
@@ -194,96 +263,97 @@ export function ReviewPage({ folder, session, split, onSplit, onSend }: ReviewPa
     );
   }
 
+  const worktreeItems: MenuItem[] = [
+    ...choices.map((item) => {
+      const pending = item.changed + item.untracked;
+      return {
+        id: item.id ?? item.path,
+        label: branchName(item),
+        icon: <BranchIcon />,
+        badge: item.id !== null && pending > 0 ? `${count(pending)} tệp` : undefined,
+        tip: item.id === null ? `Ngoài thư mục đang mở hoặc đã bị xoá\n${item.path}` : item.path,
+        needsAttention: item.id === null,
+        disabled: item.id === null,
+        checked: item === choice,
+      };
+    }),
+    ...unreadable.map((repo) => ({ id: repo.path, label: repo.path.split("/").at(-1)!, icon: <BranchIcon />, tip: `${repo.reason}\n${repo.path}`, needsAttention: true, disabled: true, checked: false })),
+  ];
+  const total = (key: "added" | "removed") => files.reduce((sum, file) => sum + file[key], 0);
+
   return (
     <SplitPane
       layout={split}
       onLayoutChange={onSplit}
       separatorLabel="Độ rộng hai cột"
       primary={
-        <Pane title="Thay đổi" swapLabel="Đảo hai cột">
-          <div className="cs-head">
-            <WorktreePicker choices={choices} current={choice} onChoose={session.onWorktree} />
-            <div className="cs-status">
-              <p className="cs-summary" role="status">
-                {!worktree
-                  ? "Không có worktree nào nằm trong thư mục đang mở."
-                  : diff.isBusy
-                    ? "Đang đọc diff."
-                    : report
-                      ? isMain
-                        ? `Phần chưa commit trên ${base}.`
-                        : `So với chỗ tách khỏi ${base}, gồm cả phần chưa commit.`
-                      : "Chưa đọc được diff."}
-              </p>
-              <Button icon={<RefreshIcon />} onClick={reload} disabled={diff.isBusy}>
-                Đọc lại
-              </Button>
-            </div>
-            {list.data.unreadable.length > 0 && (
-              <p className="cs-warn" data-tip={list.data.unreadable.map((repo) => `${repo.path}: ${repo.reason}`).join("\n")}>
-                Có {count(list.data.unreadable.length)} repo không đọc được.
-              </p>
-            )}
-            {report?.truncated && <p className="cs-warn">Diff vượt giới hạn 1 MB nên bị cắt. Tệp chưa hiện nằm ở phần Không hiện; tệp cuối trong danh sách có thể thiếu dòng.</p>}
-            {report && (
-              <dl className="cs-facts">
-                <div><dt>Tệp đổi</dt><dd>{count(files.length)}</dd></div>
-                <div><dt>Không hiện</dt><dd>{count(report.omitted.length)}</dd></div>
-                <div><dt>Dòng bị che</dt><dd>{count(report.redacted_lines)}</dd></div>
-              </dl>
-            )}
+        <Pane
+          title="Thay đổi"
+          swapLabel="Đảo hai cột"
+          bar={
+            <MenuButton label="So sánh" className="fl-scope rv-compare" tip={choice?.path} items={worktreeItems} onPick={session.onWorktree}>
+              <BranchIcon />
+              <b>{choice ? branchName(choice) : "Chọn worktree"}</b>
+              {choice && <span>← {base}</span>}
+              <ChevronDownIcon />
+            </MenuButton>
+          }
+        >
+          <div className="rv-summary">
+            <span role="status">{report ? `${count(files.length)} tệp` : diff.isBusy ? "Đang đọc" : ""}</span>
+            {report && <LineCounts added={total("added")} removed={total("removed")} />}
+            {report?.truncated && <span className="cs-warn" data-tip="Tệp chưa hiện nằm trong Không hiện, tệp cuối có thể thiếu dòng">Đã cắt ở 1 MB</span>}
+            <i />
+            <IconButton label="Đọc lại" onClick={reload} disabled={diff.isBusy}>
+              <RefreshIcon />
+            </IconButton>
           </div>
-          <div className="cs-results rv-files">
-            {files.length > 0 && (
-              <ul aria-label="Tệp thay đổi">
-                {files.map(({ file, lines, added, removed }, index) => {
-                  const noted = comments.filter((comment) => comment.path === file.path).length;
-                  return (
-                    <li key={file.path}>
-                      <button type="button" className="rv-file" aria-current={index === at || undefined} onClick={() => open(file.path, changeBlocks(lines)[0])}>
-                        <FileIcon />
-                        <PathName path={file.path} />
-                        {stateOf(file) && <small>{stateOf(file)}</small>}
-                        {noted > 0 && <em data-tip={`${noted} nhận xét`}><CommentIcon />{noted}</em>}
-                        <i className="rv-added">+{count(added)}</i>
-                        <i className="rv-removed-count">−{count(removed)}</i>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {report && report.omitted.length > 0 && (
-              <section aria-label="Tệp không hiện">
-                <h3>Không hiện</h3>
-                <ul>
-                  {report.omitted.map((item) => (
-                    <li key={item.path} className="rv-omitted">
-                      <EyeOffIcon />
-                      <PathName path={item.path} />
-                      <small>{OMITTED_LABELS[item.reason] ?? item.reason}</small>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-          </div>
-          {(comments.length > 0 || notes.removed) && (
-            <CommentDock
-              comments={comments}
-              staleIds={staleIds}
-              removed={notes.removed}
-              request={request}
-              onGoTo={goTo}
-              onRemove={remove}
-              onRestore={() => update(restoreComment)}
-              onSend={onSend}
-            />
-          )}
+          <ReviewFiles files={files} omitted={report?.omitted ?? []} current={selection?.path} notedCount={(path) => comments.filter((item) => item.path === path).length} onOpen={openFile} />
         </Pane>
       }
       secondary={
-        <Pane title={active ? active.file.path : "Diff"} isPath={Boolean(active)} subtitle={active ? `${count(active.added)} dòng thêm, ${count(active.removed)} dòng xoá` : undefined} swapLabel="Đảo hai cột">
+        <Pane
+          title="Diff"
+          swapLabel="Đảo hai cột"
+          bar={
+            <div className="rv-bar">
+              {changes.length > 0 && (
+                <>
+                  <span role="status" aria-label={`Thay đổi ${position + 1} trong ${changes.length}`}>
+                    {count(position + 1)}/{count(changes.length)}
+                  </span>
+                  <IconButton label="Thay đổi trước" shortcut="⇧⌘G" className="cs-prev" onClick={() => step(-1)}>
+                    <ChevronDownIcon />
+                  </IconButton>
+                  <IconButton label="Thay đổi sau" shortcut="⌘G" onClick={() => step(1)}>
+                    <ChevronDownIcon />
+                  </IconButton>
+                </>
+              )}
+              <i />
+              {delivery.problem && <span className="cs-warn" role="alert">{delivery.problem}</span>}
+              {comments.length > 0 && (
+                <MenuButton
+                  label={`Nhận xét ${comments.length}`}
+                  className="fl-button fl-button-secondary"
+                  align="end"
+                  items={[
+                    { id: "copied", label: "Chép yêu cầu", icon: <CopyIcon /> },
+                    { id: "sent", label: "Gửi cho agent", icon: <SendIcon />, disabled: !onSend, tip: onSend ? undefined : "Worktree này chưa có agent" },
+                  ]}
+                  onPick={(id) => void deliver(id as "copied" | "sent")}
+                >
+                  {delivery.done ? <CheckIcon /> : <CommentIcon />}
+                  <span aria-live="polite">{delivery.done === "copied" ? "Đã chép" : delivery.done === "sent" ? "Đã gửi" : `Nhận xét ${count(comments.length)}`}</span>
+                  <ChevronDownIcon />
+                </MenuButton>
+              )}
+              <IconButton label={mode === "inline" ? "Xem hai bên" : "Xem một cột"} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>
+                {mode === "inline" ? <SplitIcon /> : <InlineIcon />}
+              </IconButton>
+            </div>
+          }
+        >
           {diff.failure && (
             <FailureNotice title="Chưa đọc được diff" failure={diff.failure}>
               <Button icon={<RefreshIcon />} onClick={reload}>
@@ -291,55 +361,78 @@ export function ReviewPage({ folder, session, split, onSplit, onSend }: ReviewPa
               </Button>
             </FailureNotice>
           )}
-          {!worktree && <EmptyState title="Chưa có gì để soát">Worktree nằm ngoài thư mục đang mở. Mở thư mục chứa worktree đó để soát.</EmptyState>}
-          {report && !active && (
-            <EmptyState title={report.omitted.length > 0 ? "Không có tệp nào hiện được" : `Chưa có thay đổi so với ${base}`}>
-              {report.omitted.length > 0 ? "Mọi tệp đã đổi nằm ở phần Không hiện, kèm lý do." : "Khi nhánh này có thay đổi, bấm Đọc lại để thấy từng dòng ở đây."}
-            </EmptyState>
-          )}
-          {active && (
-            <>
-              <div className="cs-nav">
-                <span role="status">
-                  Thay đổi <b>{here}</b> trong <b>{inFile.length}</b> của tệp này
-                </span>
-                <span className="cs-total">
-                  {count(position + 1)} / {count(changes.length)} toàn bộ
-                </span>
-                <IconButton label="Thay đổi trước" shortcut="⇧⌘G" className="cs-prev" onClick={() => step(-1)}>
-                  <ChevronDownIcon />
-                </IconButton>
-                <IconButton label="Thay đổi sau" shortcut="⌘G" onClick={() => step(1)}>
-                  <ChevronDownIcon />
-                </IconButton>
-                <Kbd>⌘G</Kbd>
-                <Button icon={<CommentIcon />} shortcutLabel="↵" disabled={!range} onClick={startDraft}>
-                  Nhận xét
-                </Button>
+          {!worktree && <EmptyState title="Không có worktree trong thư mục này" />}
+          {opened !== undefined && worktree !== undefined && <WholeFile worktree={worktree} path={opened} onClose={() => setOpened(undefined)} />}
+          {report && files.length === 0 && loose.length === 0 && <EmptyState title="Không có thay đổi" />}
+          {report && (files.length > 0 || loose.length > 0) && (
+            <div ref={stack} className="fl-code rv-stack" role="region" aria-label="Diff" tabIndex={0} hidden={opened !== undefined} onKeyDown={onKeyDown}>
+              <div className="rv-stack-body">
+                {loose.length > 0 && <div className="rv-inline">{loose}</div>}
+                {files.map((item, index) => {
+                  const { file, rows, headers, added, removed: gone, redacted } = item;
+                  const isFolded = folded.has(file.path);
+                  return (
+                    <section key={file.path} className="rv-section" data-file={index} aria-label={file.path}>
+                      <header>
+                        <button
+                          type="button"
+                          className="rv-fold"
+                          aria-expanded={!isFolded}
+                          onClick={() => (isFolded ? unfold(file.path) : setFolded(new Set([...folded, file.path])))}
+                        >
+                          <ChevronDownIcon />
+                          <StatusLetter file={file} />
+                          <span data-tip-overflow=""><bdi dir="ltr">{file.old_path ? `${file.old_path} → ${file.path}` : file.path}</bdi></span>
+                        </button>
+                        {redacted > 0 && <small>{count(redacted)} dòng đã che</small>}
+                        <LineCounts added={added} removed={gone} />
+                        {file.status !== "deleted" && (
+                          <IconButton label="Mở tệp" onClick={() => setOpened(file.path)}>
+                            <OpenFileIcon />
+                          </IconButton>
+                        )}
+                      </header>
+                      {!isFolded && rows.length > 0 && (
+                        <DiffView
+                          rows={rows}
+                          headers={headers}
+                          mode={mode}
+                          labels={DIFF_LABELS}
+                          span={selection?.path === file.path && range ? { ...range, head: selection.head } : undefined}
+                          cards={cardsOf(file.path)}
+                          onPick={(line, keepAnchor) => pick(item, line, keepAnchor)}
+                          onComment={(line) => commentAt(item, line)}
+                        />
+                      )}
+                    </section>
+                  );
+                })}
               </div>
-              {draft && draft.path !== active.file.path && (
-                <p className="cs-warn cs-moved">Nhận xét đang viết dở ở {placeName(draft)}. Bấm Nhận xét để chuyển nó tới dòng đang chọn.</p>
-              )}
-              {rows.length === 0 ? (
-                <p className="pane-note">Không có dòng nào đổi: tệp rỗng hoặc chỉ đổi quyền.</p>
-              ) : (
-                <DiffView
-                  key={active.file.path}
-                  label={`Diff của ${active.file.path}`}
-                  rows={rows}
-                  headers={headers}
-                  redactedLabel="Dòng này bị che vì giống bí mật"
-                  selection={selection}
-                  onSelect={setSelection}
-                  onOpen={startDraft}
-                  scrollKey={split.flipped}
-                  cards={cards}
-                />
-              )}
-            </>
+            </div>
           )}
         </Pane>
       }
     />
+  );
+}
+
+function WholeFile({ worktree, path, onClose }: { worktree: string; path: string; onClose: () => void }) {
+  const { file, failure } = useFile(worktree === "." ? path : `${worktree}/${path}`, undefined);
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => event.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  return (
+    <>
+      <div className="rv-opened">
+        <IconButton label="Về diff" shortcut="Esc" className="rv-back" onClick={onClose} autoFocus>
+          <ChevronDownIcon />
+        </IconButton>
+        <code data-tip-overflow="">{path}</code>
+      </div>
+      {failure && <FailureNotice title="Chưa mở được tệp" failure={failure} />}
+      {file && <CodeView label={path} text={file.lines.join("\n")} startLine={1} redactedLabel={(first, last) => (first === last ? `Dòng ${first} đã che` : `Dòng ${first}-${last} đã che`)} />}
+    </>
   );
 }

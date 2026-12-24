@@ -13,6 +13,8 @@ export * from "./Sidebar";
 export * from "./SplitPane";
 export * from "./CodeView";
 export * from "./DiffView";
+export * from "./diffRows";
+export * from "./MenuButton";
 export * from "./Citation";
 export * from "./ContextStrip";
 export * from "./StepList";
