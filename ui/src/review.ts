@@ -105,3 +105,20 @@ function quoteBlock(quote: DiffLine[]): string {
   if (quote.length > readable.length) notes.push(`(${quote.length - readable.length} dòng bị che vì giống bí mật, không kèm theo.)`);
   return notes.join("\n");
 }
+
+export interface FileChange extends LineRange {
+  at: number;
+}
+
+type LinePlace = Pick<FileChange, "at" | "first">;
+
+export const changePosition = (changes: FileChange[], here: LinePlace | undefined): number =>
+  here ? changes.filter((change) => change.at < here.at || (change.at === here.at && change.first <= here.first)).length - 1 : -1;
+
+export function stepChange(changes: FileChange[], here: LinePlace | undefined, delta: number): FileChange | undefined {
+  const position = changePosition(changes, here);
+  const current = changes[position];
+  const isOnChange = current?.at === here?.at && current?.first === here?.first;
+  const next = delta > 0 ? position + 1 : isOnChange ? position - 1 : position;
+  return changes[(next + changes.length) % changes.length];
+}

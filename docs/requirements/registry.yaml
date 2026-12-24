@@ -382,4 +382,4 @@ requirements:
       - Xem diff của từng worktree so với nhánh gốc, theo tệp và theo dòng
       - Ghi nhận xét vào dòng và gửi thành yêu cầu mới cho agent của worktree đó
       - Không tự commit, push hay mở PR; người dùng tự làm hoặc bấm từng việc
-    evidence: [src/git.rs, tests/git.rs, desk/src/review.rs, desk/tests/ipc.rs, ui/src/screens/ReviewPage.tsx, ui/src/review.ts, ui/src/review.test.ts]
+    evidence: [src/git.rs, tests/git.rs, desk/src/review.rs, desk/tests/ipc.rs, ui/src/screens/DiffPanel.tsx, ui/src/review.ts, ui/src/review.test.ts]

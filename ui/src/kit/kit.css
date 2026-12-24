@@ -325,7 +325,12 @@
 .fl-diff .fl-diff-redacted { padding: 0 12px; border-radius: 6px; background: repeating-linear-gradient(135deg, var(--fl-hatch) 0 2px, transparent 2px 6px), var(--fl-sunken); box-shadow: var(--fl-well); color: var(--fl-muted); font-family: var(--fl-font); }
 .fl-diff-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .fl-diff[data-mode="split"] .fl-code-line + .fl-code-line { border-left: 1px solid var(--fl-line); }
-.fl-diff[data-mode="split"] .fl-diff-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.fl-diff { tab-size: 8; }
+.fl-diff[data-mode="split"] .fl-diff-text { flex: 1; min-width: 0; overflow: hidden; text-indent: var(--fl-shift, 0); }
+.fl-diff-scroll { position: sticky; z-index: 1; bottom: 0; overflow: auto hidden; }
+.fl-diff-scroll > div { width: max(100%, 50% + var(--fl-columns) * 1ch + 98px); height: 1px; }
+[data-wrap] .fl-diff-scroll { display: none; }
+[data-wrap] .fl-diff .fl-diff-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; text-indent: 0; }
 .fl-diff-blank { background: repeating-linear-gradient(135deg, var(--fl-hatch) 0 2px, transparent 2px 6px); }
 
 .fl-menu { position: fixed; margin: 0; padding: 4px; list-style: none; overflow: auto; border-radius: 12px; background: linear-gradient(180deg, var(--fl-surface-top), var(--fl-surface)); box-shadow: var(--fl-float); outline: none; }

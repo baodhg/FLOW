@@ -1,7 +1,7 @@
 import { Fragment, memo, useCallback, useMemo, useRef, useState } from "react";
-import type { CSSProperties, PointerEvent, ReactNode } from "react";
+import type { CSSProperties, PointerEvent, ReactNode, WheelEvent } from "react";
 import { classes } from "./classes";
-import { sideBySide } from "./diffRows";
+import { columnsOf, sideBySide } from "./diffRows";
 import type { DiffPair, DiffRow } from "./diffRows";
 import { PlusIcon } from "./icons";
 
@@ -42,6 +42,9 @@ export function DiffView({ rows, headers, mode, labels, span, cards, onPick, onC
   const [hovered, setHovered] = useState<{ index: number; side: Side }>();
   const isDragging = useRef(false);
   const chunks = useMemo(() => chunksOf(rows, headers, mode), [rows, headers, mode]);
+  const columns = useMemo(() => (mode === "split" ? rows.reduce((most, row) => Math.max(most, columnsOf(row.text ?? "")), 0) : 0), [rows, mode]);
+  const root = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const comment = useRef(onComment);
   comment.current = onComment;
   const startComment = useCallback((index: number) => comment.current(index), []);
@@ -63,9 +66,15 @@ export function DiffView({ rows, headers, mode, labels, span, cards, onPick, onC
     if (line && event.buttons === 1 && isDragging.current) onPick(line.index, true);
   };
 
+  const onWheel = (event: WheelEvent) => {
+    if (scroller.current && Math.abs(event.deltaX) > Math.abs(event.deltaY)) scroller.current.scrollLeft += event.deltaX;
+  };
+
   return (
     <div
+      ref={root}
       className="fl-diff"
+      onWheel={onWheel}
       data-mode={mode}
       onPointerDown={onPointerDown}
       onPointerOver={onPointerOver}
@@ -96,6 +105,11 @@ export function DiffView({ rows, headers, mode, labels, span, cards, onPick, onC
           />
         );
       })}
+      {mode === "split" && (
+        <div ref={scroller} className="fl-diff-scroll" onScroll={(event) => root.current?.style.setProperty("--fl-shift", `${-event.currentTarget.scrollLeft}px`)}>
+          <div style={{ "--fl-columns": columns } as CSSProperties} />
+        </div>
+      )}
     </div>
   );
 }

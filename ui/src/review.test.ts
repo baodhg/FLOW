@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DiffFile, DiffLine } from "./core.ts";
-import { changeBlocks, isStale, linesOf, placeName, placeOf, quoteOf, requestText } from "./review.ts";
+import { changeBlocks, changePosition, isStale, linesOf, placeName, placeOf, quoteOf, requestText, stepChange } from "./review.ts";
 import type { ReviewComment } from "./review.ts";
 
 const line = (kind: DiffLine["kind"], old_line: number | null, new_line: number | null, text: string): DiffLine => ({ kind, old_line, new_line, text });
@@ -75,4 +75,30 @@ test("nhận xét cũ được đánh dấu khi diff đã đổi", () => {
   const moved = { ...file, hunks: [{ ...file.hunks[0]!, lines: file.hunks[0]!.lines.slice(2) }] };
   assert.equal(isStale(kept, [moved]), true);
   assert.match(requestText({ branch: "feat/x", base: "main", comments: [kept], files: [] }), /đã đổi sau khi ghi nhận xét/);
+});
+
+const changes = [
+  { at: 0, first: 1, last: 3 },
+  { at: 0, first: 8, last: 8 },
+  { at: 2, first: 0, last: 4 },
+];
+
+test("đi tới thay đổi kế qua cả tệp không có dòng đổi rồi vòng lại", () => {
+  assert.equal(stepChange(changes, { at: 0, first: 1 }, 1), changes[1]);
+  assert.equal(stepChange(changes, { at: 0, first: 8 }, 1), changes[2]);
+  assert.equal(stepChange(changes, { at: 1, first: 0 }, 1), changes[2]);
+  assert.equal(stepChange(changes, { at: 2, first: 0 }, 1), changes[0]);
+});
+
+test("đi lùi từ giữa một thay đổi về đầu thay đổi đó trước", () => {
+  assert.equal(stepChange(changes, { at: 0, first: 9 }, -1), changes[1]);
+  assert.equal(stepChange(changes, { at: 0, first: 8 }, -1), changes[0]);
+  assert.equal(stepChange(changes, { at: 0, first: 1 }, -1), changes[2]);
+  assert.equal(stepChange(changes, { at: 0, first: 0 }, -1), changes[2]);
+});
+
+test("chưa tới thay đổi nào thì vị trí là -1, không có thay đổi thì không đi đâu", () => {
+  assert.equal(changePosition(changes, { at: 0, first: 0 }), -1);
+  assert.equal(changePosition(changes, { at: 1, first: 0 }), 1);
+  assert.equal(stepChange([], { at: 0, first: 0 }, 1), undefined);
 });

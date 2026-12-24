@@ -96,3 +96,17 @@ function rangesOutside(parts: string[], kept: Set<number>): MarkRange[] {
   });
   return ranges;
 }
+
+const TAB = 8;
+const COMBINING = /\p{M}/u;
+const WIDE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{1f300}-\u{1faff}]/u;
+
+export function columnsOf(text: string): number {
+  let columns = 0;
+  for (const character of text) {
+    if (character === "\t") columns += TAB - (columns % TAB);
+    else if (character > "\u02ff") columns += COMBINING.test(character) ? 0 : WIDE.test(character) ? 2 : 1;
+    else columns += 1;
+  }
+  return columns;
+}

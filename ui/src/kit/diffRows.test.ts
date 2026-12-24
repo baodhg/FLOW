@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { markChanges, sideBySide } from "./diffRows.ts";
+import { columnsOf, markChanges, sideBySide } from "./diffRows.ts";
 import type { DiffRow } from "./diffRows.ts";
 
 const row = (kind: DiffRow["kind"], text: string | null, hunk = 0): DiffRow => ({ kind, hunk, text });
@@ -32,4 +32,11 @@ test("xem hai bên đặt dòng xoá và dòng thêm cạnh nhau, thiếu thì �
     { left: 4, right: 4 },
     { left: undefined, right: 5 },
   ]);
+});
+
+test("bề rộng một dòng tính theo cột chữ, kể cả tab, dấu tiếng Việt và chữ rộng", () => {
+  assert.equal(columnsOf("const a = 1;"), 12);
+  assert.equal(columnsOf("\ta\tb"), 17);
+  assert.equal(columnsOf("đăng nhập".normalize("NFD")), 9);
+  assert.equal(columnsOf("漢字a"), 5);
 });

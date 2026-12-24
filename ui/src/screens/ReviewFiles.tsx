@@ -64,7 +64,7 @@ interface ReviewFilesProps {
 export function ReviewFiles({ files, omitted, current, notedCount, onOpen }: ReviewFilesProps) {
   const [showsOmitted, setShowsOmitted] = useState(false);
   return (
-    <div className="cs-results rv-files">
+    <div className="rv-files">
       {files.length > 0 && (
         <ul aria-label="Tệp thay đổi">
           {files.map(({ file, added, removed }) => {
@@ -84,10 +84,9 @@ export function ReviewFiles({ files, omitted, current, notedCount, onOpen }: Rev
       )}
       {omitted.length > 0 && (
         <section>
-          <button type="button" className="cs-file-head" aria-expanded={showsOmitted} onClick={() => setShowsOmitted(!showsOmitted)}>
+          <button type="button" className="rv-group" aria-expanded={showsOmitted} onClick={() => setShowsOmitted(!showsOmitted)}>
             <ChevronDownIcon />
             <b>Không hiện</b>
-            <span />
             <em>{count(omitted.length)}</em>
           </button>
           {showsOmitted && (

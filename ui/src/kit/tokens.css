@@ -17,6 +17,8 @@
   --fl-diff-removed: #fdebed;
   --fl-diff-removed-word: #f7bcc5;
   --fl-diff-removed-ink: #b01e35;
+  --fl-git-modified: #7a5700;
+  --fl-git-renamed: #0b6870;
   --fl-tip-attention: #ff8a63;
   --fl-solid: #17191d;
   --fl-solid-top: #3a3e45;
@@ -65,6 +67,8 @@
   --fl-diff-removed: #331a20;
   --fl-diff-removed-word: #7b2c3a;
   --fl-diff-removed-ink: #ff9dab;
+  --fl-git-modified: #e2c08d;
+  --fl-git-renamed: #74cdd4;
   --fl-tip-attention: #9c3208;
   --fl-solid: #d3d7dc;
   --fl-solid-top: #ffffff;

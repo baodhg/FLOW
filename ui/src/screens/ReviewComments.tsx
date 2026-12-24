@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Button, CheckIcon, CloseIcon, CommentIcon, EditIcon, IconButton, TrashIcon, UndoIcon } from "../kit";
 import { lineName, placeName } from "../review";
 import type { ReviewComment } from "../review";
-import type { Draft } from "./useReviewNotes";
+import type { Draft } from "../reviewNotes";
 
 interface DraftCardProps {
   draft: Draft;
@@ -67,8 +67,8 @@ export function CommentCard({ comment, isStale, onEdit, onRemove }: CommentCardP
     <article className="rv-card" aria-label={`Nhận xét ${placeName(comment)}`}>
       <header>
         <CommentIcon />
-        <code>{isStale ? placeName(comment) : lineName(comment)}</code>
-        {isStale && <span className="cs-warn">Dòng đã đổi</span>}
+        {isStale ? <code>{placeName(comment)}</code> : <span>dòng {lineName(comment)}</span>}
+        {isStale && <span className="rv-warn">Dòng đã đổi</span>}
         <i />
         <IconButton label="Sửa nhận xét" onClick={() => onEdit(comment)}>
           <EditIcon />
