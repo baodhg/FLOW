@@ -206,6 +206,15 @@ fn answer(
     answer.warnings.extend(harness_warning(&harness));
     answer.warnings.extend(omitted_warning(&omitted));
     answer.warnings.extend(capped_warning(capped));
+    if report.search_skipped > 0 {
+        answer.warnings.push(Warning::new(
+            WarningCode::SearchSkipped,
+            format!(
+                "{} suggested queries skipped after the single retry",
+                report.search_skipped
+            ),
+        ));
+    }
     if report.reselection_failed {
         answer.warnings.push(Warning::new(
             WarningCode::ReselectionFailed,

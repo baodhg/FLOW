@@ -673,9 +673,9 @@ fn xếp_hạng_ngữ_nghĩa_đưa_đoạn_sau_lên_trước_khi_giới_hạn() 
     let reply = json(&output);
     assert_eq!(
         reply["data"]["sources"],
-        serde_json::json!(["loan3.rs:1-1"])
+        serde_json::json!(["loan3.rs:1-1", "loan0.rs:1-1"])
     );
-    assert_eq!(reply["data"]["timings"].as_array().unwrap().len(), 2);
+    assert_eq!(reply["data"]["timings"].as_array().unwrap().len(), 3);
 }
 
 #[test]
@@ -1333,7 +1333,12 @@ fn xếp_hạng_trùng_giữ_lần_đầu() {
     ));
     assert_eq!(
         reply["data"]["sources"],
-        serde_json::json!(["loan2.rs:1-1", "loan1.rs:1-1"])
+        serde_json::json!([
+            "loan2.rs:1-1",
+            "loan1.rs:1-1",
+            "loan0.rs:1-1",
+            "loan3.rs:1-1"
+        ])
     );
 }
 
@@ -1502,4 +1507,51 @@ fn chọn_lại_hỏng_giữ_nguyên_bản_đầu_và_cảnh_báo() {
         assert_eq!(reply["data"]["unverified"], serde_json::json!(["Draft 1"]));
         assert!(reply["warnings"].to_string().contains("reselection_failed"));
     }
+}
+
+#[test]
+fn tìm_thêm_khi_hết_ý_dù_không_có_gợi_ý() {
+    for answered in [true, false] {
+        let repo = repository();
+        let server =
+            chat(&serde_json::json!({"answered":answered,"order":[],"statements":[],"search":[]}));
+        let reply = json(&run(
+            repo.path(),
+            &[
+                "ask",
+                "renew loan",
+                "--limit",
+                "1",
+                "--json",
+                "--server",
+                &server,
+            ],
+        ));
+        let sources = reply["data"]["sources"].as_array().unwrap();
+        assert_eq!(sources.len(), 2);
+        assert_ne!(sources[0], sources[1]);
+    }
+}
+
+#[test]
+fn khi_hết_ý_sau_chọn_lại_báo_gợi_ý_chưa_dùng_và_dừng() {
+    let repo = repository();
+    let server = chat(
+        &serde_json::json!({"answered":true,"order":[],"statements":[{"text":"Draft","evidence":[{"source":"loan3.rs:1-1","start_line":9,"end_line":9}]}],"search":["loan6"]}),
+    );
+    let reply = json(&run(
+        repo.path(),
+        &[
+            "ask",
+            "renew loan",
+            "--limit",
+            "1",
+            "--json",
+            "--server",
+            &server,
+        ],
+    ));
+    assert_eq!(reply["data"]["sources"].as_array().unwrap().len(), 1);
+    assert_eq!(reply["data"]["searched"], serde_json::json!([]));
+    assert!(reply["warnings"].to_string().contains("search_skipped"));
 }

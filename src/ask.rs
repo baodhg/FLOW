@@ -64,6 +64,8 @@ pub struct AskReport {
     pub citations_rejected: usize,
     #[serde(skip)]
     pub reselection_failed: bool,
+    #[serde(skip)]
+    pub search_skipped: usize,
     pub unverified: Vec<String>,
     pub unverified_reasons: Vec<Vec<&'static str>>,
     pub sources: Vec<String>,
@@ -130,6 +132,7 @@ impl AskReport {
             statements: Vec::new(),
             citations_rejected: 0,
             reselection_failed: false,
+            search_skipped: 0,
             unverified: Vec::new(),
             unverified_reasons: Vec::new(),
             sources: Vec::new(),
@@ -261,10 +264,7 @@ pub fn ask_with_counts(
     let first = read(server, question, hits, &scopes, component.as_ref(), true)?;
     let mut report = first.report;
     let mut omitted = first.omitted;
-    let more = if report.status == Status::Insufficient
-        && !first.reselected
-        && (!first.search.is_empty() || component.is_some() || !report.unverified.is_empty())
-    {
+    let more = if report.status == Status::Insufficient && !first.reselected {
         report.searched = first.search;
         let retry = if component.is_some() || report.searched.is_empty() {
             format!("{} {}", query, report.searched.join(" "))
@@ -509,6 +509,9 @@ fn read(
         }
     } else {
         check_support(server, question, &mut report, scopes, component)?;
+    }
+    if (reselected || !allow_reselection) && report.status == Status::Insufficient {
+        report.search_skipped = search.len();
     }
     report.sources = sources;
     timings.append(&mut report.timings);
