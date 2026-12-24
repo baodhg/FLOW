@@ -327,7 +327,10 @@ pub fn verify(draft: Draft, hits: &[Hit]) -> AskReport {
 }
 
 fn locate(evidence: &Evidence, hits: &[Hit]) -> Option<Citation> {
-    let hit = hits.iter().find(|hit| hit.location() == evidence.source)?;
+    let Some(hit) = hits.iter().find(|hit| hit.location() == evidence.source) else {
+        tracing::debug!(reason = "unknown_source", "citation rejected");
+        return None;
+    };
     let mut wanted: Vec<&str> = evidence
         .quote
         .lines()
@@ -338,6 +341,7 @@ fn locate(evidence: &Evidence, hits: &[Hit]) -> Option<Citation> {
     }
     let signs = wanted.iter().flat_map(|word| word.chars());
     if signs.filter(|c| c.is_alphanumeric()).count() < MIN_QUOTE_SIGNS {
+        tracing::debug!(reason = "quote_too_short", "citation rejected");
         return None;
     }
     let lines: Vec<&str> = hit.text.lines().collect();
@@ -357,8 +361,12 @@ fn locate(evidence: &Evidence, hits: &[Hit]) -> Option<Citation> {
                 .sum();
             wanted.len() >= MIN_QUOTE_WORDS || wanted.len() == whole
         });
-    let (first, last) = places.next()?;
+    let Some((first, last)) = places.next() else {
+        tracing::debug!(reason = "quote_not_found", "citation rejected");
+        return None;
+    };
     if places.next().is_some() {
+        tracing::debug!(reason = "ambiguous_quote", "citation rejected");
         return None;
     }
     Some(Citation {

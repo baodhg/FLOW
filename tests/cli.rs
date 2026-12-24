@@ -531,3 +531,27 @@ fn đoạn_đã_xem_không_loại_đoạn_kế_bên_chứa_bằng_chứng_mới(
         serde_json::json!(["adjacent.rs:1-48", "adjacent.rs:25-72"])
     );
 }
+
+#[test]
+fn log_chẩn_đoán_nêu_lý_do_loại_trích_dẫn_mà_không_lộ_nội_dung() {
+    let repo = repository();
+    let server = chat(&serde_json::json!({
+        "answered":true,"statements":[
+            {"text":"private answer", "evidence":[
+                {"source":"loan3.rs:1-1","quote":"private quoted passage"},
+                {"source":"loan3.rs:1-1","quote":"x"}
+            ]}
+        ]
+    }));
+    let output = run(
+        repo.path(),
+        &["ask", "renew loan", "--json", "-vv", "--server", &server],
+    );
+    let log = stderr(&output);
+    assert_eq!(json(&output)["data"]["status"], "insufficient");
+    assert!(
+        log.contains("quote_not_found") && log.contains("quote_too_short"),
+        "{log}"
+    );
+    assert!(!log.contains("private") && !log.contains("loan"), "{log}");
+}

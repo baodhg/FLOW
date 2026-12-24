@@ -110,4 +110,5 @@ Harness hỏng không làm lệnh thất bại vì nó là phần tuỳ chọn, 
 - Với `--json`, lỗi và cảnh báo nằm trong kết quả, không lặp lại ở log.
 - Mỗi dòng có `request_id`.
 - Không ghi mã nguồn, prompt, câu tìm hay thân phản hồi của model. Lỗi từ máy chủ model chỉ giữ mã trạng thái và một đoạn ngắn đã che bí mật.
+- Khi chạy `ask -vv`, mỗi trích dẫn bị loại chỉ ghi mã lý do. `unknown_source` là nguồn chưa đưa cho model, `quote_too_short` là quá ít ký tự, `quote_not_found` là không có đoạn khớp đủ điều kiện và `ambiguous_quote` là có nhiều đoạn khớp. Không ghi câu trích bị loại.
 - Không ghi ra tệp.
