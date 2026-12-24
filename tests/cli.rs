@@ -1003,6 +1003,11 @@ fn dẫn_nhầm_thành_phần_thì_tìm_lại_dù_bản_nháp_không_đề_ngh�
         }
         let request = serde_json::from_slice::<Value>(body).unwrap();
         let prompt = request["messages"][0]["content"].as_str().unwrap();
+        if prompt.starts_with("Audit each") {
+            return chat_body(
+                &serde_json::json!({"reasons":["compare source"],"supported":[reads == 2]}),
+            );
+        }
         if prompt.starts_with("Rank code") {
             let payload: Value =
                 serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
@@ -1248,5 +1253,53 @@ fn hết_ý_sau_đối_chiếu_vẫn_tìm_đoạn_mới_một_lần_khi_thiếu_
     assert_eq!(
         result["data"]["unverified_reasons"][0][0],
         "unsupported_claim"
+    );
+}
+
+#[test]
+fn tên_thành_phần_dịch_sai_chỉ_là_gợi_ý_khi_đối_chiếu() {
+    let repo = tempfile::tempdir().unwrap();
+    fs::write(repo.path().join("parcel-config.ts"), "const EXAMPLE = 42;").unwrap();
+    fs::write(repo.path().join("parcel.ts"), "const PARCEL_LIMIT = 15;").unwrap();
+    let (send, recv) = std::sync::mpsc::channel();
+    let server = respond_with("200 OK", move |body| {
+        if body.is_empty() {
+            return chat_body(&Value::Null);
+        }
+        let request = serde_json::from_slice::<Value>(body).unwrap();
+        if request["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .starts_with("Audit each")
+        {
+            let payload: Value =
+                serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+            send.send(payload).unwrap();
+        }
+        chat_body(
+            &serde_json::json!({"component":"parcel config","search":["parcel limit"],"answered":true,"statements":[
+            {"text":"15","evidence":[{"source":"parcel.ts:1-1","start_line":1,"end_line":1}]}
+        ],"reasons":["constant"],"supported":[true]}),
+        )
+    });
+    let output = run(
+        repo.path(),
+        &[
+            "ask",
+            "Giới hạn số kiện hàng?",
+            "--json",
+            "--server",
+            &server,
+        ],
+    );
+    assert_eq!(json(&output)["data"]["status"], "answered");
+    let payload = recv.try_recv().unwrap();
+    assert_eq!(
+        payload["retrieval_hint"]["path_matches"],
+        serde_json::json!([false])
+    );
+    assert_eq!(
+        payload["retrieval_hint"]["translated_terms"],
+        serde_json::json!(["parcel", "config"])
     );
 }

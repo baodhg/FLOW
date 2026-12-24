@@ -225,16 +225,7 @@ pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<
         } else {
             report.searched.join(" ")
         };
-        search_unseen(
-            question.files.iter().filter(|file| {
-                component
-                    .as_ref()
-                    .is_none_or(|feature| feature.matches(&file.path))
-            }),
-            &retry,
-            question.limit,
-            &first.shown,
-        )
+        search_unseen(question.files, &retry, question.limit, &first.shown)
     } else {
         Vec::new()
     };
@@ -438,21 +429,6 @@ fn check_support(
         reasons: Vec<String>,
         supported: Vec<bool>,
     }
-    if let Some(feature) = component {
-        report.statements.retain(|statement| {
-            if statement
-                .citations
-                .iter()
-                .any(|citation| feature.matches(&citation.path))
-            {
-                return true;
-            }
-            tracing::debug!(reason = "different_component", "statement rejected");
-            report.unverified_reasons.push(vec!["different_component"]);
-            report.unverified.push(statement.text.clone());
-            false
-        });
-    }
     let enclosing = |c: &Citation| {
         scopes
             .iter()
@@ -483,6 +459,21 @@ fn check_support(
         return Ok(());
     }
     let mut payload = json!({"question":question.text,"statements":report.statements});
+    if let Some(feature) = component {
+        let matches: Vec<_> = report
+            .statements
+            .iter()
+            .map(|statement| {
+                statement
+                    .citations
+                    .iter()
+                    .any(|citation| feature.matches(&citation.path))
+            })
+            .collect();
+        if matches.contains(&false) {
+            payload["retrieval_hint"] = json!({"translated_terms":feature.terms,"path_matches":matches,"note":"Translation can be wrong. Check the original question against the evidence."});
+        }
+    }
     let mut owners = Vec::new();
     for statement in &report.statements {
         for citation in &statement.citations {
