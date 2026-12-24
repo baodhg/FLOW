@@ -17,7 +17,7 @@ interface SearchState {
 
 const NOTHING: SearchState = { hits: [], answered: "", isBusy: false, warnings: [] };
 
-export function useSearch(query: string, onRead: (meta: Meta) => void) {
+export function useSearch(query: string, onRead: (meta: Meta) => void, options = { case: false, word: false, regex: false }) {
   const [state, setState] = useState<SearchState>(NOTHING);
   const turn = useRef(0);
   const wanted = query.trim();
@@ -27,7 +27,7 @@ export function useSearch(query: string, onRead: (meta: Meta) => void) {
       const mine = ++turn.current;
       setState((previous) => ({ ...previous, isBusy: true, failure: undefined }));
       try {
-        const answer = await search(wanted, PAGE_SIZE, cursor);
+        const answer = await search(wanted, PAGE_SIZE, cursor, options);
         if (mine !== turn.current) return;
         setState((previous) => ({
           hits: cursor ? [...previous.hits, ...answer.data] : answer.data,
@@ -42,7 +42,7 @@ export function useSearch(query: string, onRead: (meta: Meta) => void) {
         setState((previous) => ({ ...(cursor ? previous : NOTHING), answered: wanted, isBusy: false, failure: toFailure(reason) }));
       }
     },
-    [wanted, onRead],
+    [wanted, onRead, options],
   );
 
   useEffect(() => {

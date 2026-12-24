@@ -76,6 +76,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/workspace.rs` | Quét repo, bỏ tệp nhạy cảm, che dòng giống bí mật |
 | `src/text.rs` | Bỏ dấu, tách tên định danh, ước lượng số token |
 | `src/search.rs` | Cắt đoạn và xếp hạng BM25 |
+| `src/exact_search.rs` | Tìm chính xác từng chỗ khớp theo vị trí ký tự |
 | `src/harness.rs` | Đọc luật, plan, ghi nhớ từ FLOW Harness |
 | `src/context.rs` | Ghép luật và mã trong ngân sách token |
 | `src/runtime.rs` | Gọi máy chủ model trên loopback |
@@ -94,6 +95,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | Tệp | Giữ điều gì |
 |---|---|
 | `tests/search.rs` | Tìm đúng, không lộ bí mật, không ra ngoài repo |
+| `tests/exact_search.rs` | Tìm từng chỗ khớp, tuỳ chọn, giới hạn và phạm vi nhiều repo |
 | `tests/workspace.rs` | Mở một tệp: không ra ngoài repo, không qua liên kết, che bí mật |
 | `tests/context.rs` | Không vượt ngân sách, không mất luật critical |
 | `tests/harness.rs` | Phân biệt đúng các trạng thái của Harness |
@@ -268,6 +270,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `docs/schemas/diff.json` | Schema của `diff --json` |
 | `docs/schemas/repos.json` | Schema của `repos --json` |
 | `docs/schemas/search.json` | Schema của `search --json` |
+| `docs/schemas/find.json` | Schema của `find --json` |
 | `docs/schemas/error.json` | Schema của mọi lỗi |
 | `docs/schemas/settings.json` | Schema của tệp cài đặt Desk, sinh từ `AgentSettings` |
 | `docs/decisions/README.md` | Sổ quyết định |

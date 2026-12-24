@@ -64,7 +64,7 @@ fn write(root: &Path, path: &str, text: &str) {
 
 #[cfg(test)]
 fn find(query: &str) -> Value {
-    json!({ "query": query, "limit": 5, "cursor": null })
+    json!({ "query": query, "limit": 5, "cursor": null, "case": false, "word": false, "regex": false })
 }
 
 #[test]
@@ -189,7 +189,7 @@ fn chưa_chọn_thư_mục_hoặc_tham_số_sai_thì_báo_lỗi_có_nguyên_nhâ
     let root = TempDir::new().unwrap();
     let desk = Desk::open(Some(root.path()));
     for limit in [0, 101] {
-        let input = json!({ "query": "token", "limit": limit, "cursor": null });
+        let input = json!({ "query": "token", "limit": limit, "cursor": null, "case": false, "word": false, "regex": false });
         let failure = desk.call("search", input).unwrap_err();
         assert_eq!(failure["error"]["code"], "invalid_argument");
     }

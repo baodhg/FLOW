@@ -24,14 +24,22 @@ export interface WorkspaceSummary {
   files: number;
   skipped: Record<string, number>;
   redacted_lines: number;
+  redacted_lines_exact: boolean;
 }
 
 export interface Page {
   limit: number;
   returned: number;
   total: number;
+  total_exact: boolean;
   has_more: boolean;
   next_cursor: string | null;
+}
+
+interface ExactHit extends Hit {
+  start_column: number;
+  end_column: number;
+  repository: string;
 }
 
 export interface Meta {
@@ -78,7 +86,7 @@ interface OutputChannel {
 interface Commands {
   current_folder: { input: undefined; output: OpenedFolder | null };
   choose_folder: { input: undefined; output: OpenedFolder | null };
-  search: { input: { query: string; limit: number; cursor: string | null }; output: Success<Hit[]> };
+  search: { input: { query: string; limit: number; cursor: string | null; case: boolean; word: boolean; regex: boolean }; output: Success<ExactHit[]> };
   read_file: { input: { path: string }; output: Success<OpenedFile> };
   list_worktrees: { input: undefined; output: Success<WorktreeList> };
   read_diff: { input: { worktree: string }; output: Success<DiffReport> };
@@ -113,7 +121,7 @@ async function call<Name extends keyof Commands>(name: Name, input?: Commands[Na
 
 export const currentFolder = () => call("current_folder");
 export const chooseFolder = () => call("choose_folder");
-export const search = (query: string, limit: number, cursor: string | null) => call("search", { query, limit, cursor });
+export const search = (query: string, limit: number, cursor: string | null, options: { case: boolean; word: boolean; regex: boolean }) => call("search", { query, limit, cursor, ...options });
 export const readFile = (path: string) => call("read_file", { path });
 export const listWorktrees = () => call("list_worktrees");
 export const readDiff = (worktree: string) => call("read_diff", { worktree });

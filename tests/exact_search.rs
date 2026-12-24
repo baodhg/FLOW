@@ -1,0 +1,128 @@
+use flow_local::exact_search::{ExactOptions, exact_search};
+use flow_local::workspace::{SourceFile, Workspace};
+use std::fs;
+use std::path::Path;
+use tempfile::TempDir;
+
+fn file(text: &str) -> SourceFile {
+    SourceFile {
+        path: "src/a.rs".to_owned(),
+        lines: text.lines().map(str::to_owned).collect(),
+    }
+}
+
+#[test]
+fn nhiều_chỗ_khớp_trên_một_dòng_trả_vị_trí_ký_tự() {
+    let found = exact_search(&[file("été été")], "é", ExactOptions::default(), 20).unwrap();
+    assert_eq!(found.hits.len(), 3);
+    assert_eq!(
+        (found.hits[0].start_column, found.hits[0].end_column),
+        (1, 2)
+    );
+    assert_eq!(
+        (found.hits[1].start_column, found.hits[1].end_column),
+        (3, 4)
+    );
+    assert_eq!(
+        (found.hits[2].start_column, found.hits[2].end_column),
+        (5, 6)
+    );
+}
+
+#[test]
+fn nguyên_từ_và_regex_sai_được_xử_lý_rõ() {
+    let files = [file("cat concatenate")];
+    let found = exact_search(
+        &files,
+        "cat",
+        ExactOptions {
+            whole_word: true,
+            ..ExactOptions::default()
+        },
+        20,
+    )
+    .unwrap();
+    assert_eq!(found.hits.len(), 1);
+    let error = exact_search(
+        &files,
+        "[",
+        ExactOptions {
+            regex: true,
+            ..ExactOptions::default()
+        },
+        20,
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("position"));
+}
+
+#[test]
+fn phân_biệt_hoa_thường_và_giới_hạn_kết_quả() {
+    let found = exact_search(
+        &[file("A a a")],
+        "a",
+        ExactOptions {
+            case_sensitive: true,
+            ..ExactOptions::default()
+        },
+        2,
+    )
+    .unwrap();
+    assert_eq!(found.hits.len(), 2);
+    assert_eq!(found.capped, 0);
+}
+
+fn write(root: &Path, path: &str, content: &str) {
+    let file = root.join(path);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, content).unwrap();
+}
+
+#[test]
+fn mỗi_repo_tôn_trọng_gitignore_và_dòng_bí_mật_không_khớp() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "one/.gitignore", "hidden.rs\n");
+    write(root.path(), "two/.gitignore", "private.rs\n");
+    write(root.path(), "one/hidden.rs", "needle\n");
+    write(root.path(), "two/private.rs", "needle\n");
+    write(
+        root.path(),
+        "one/open.rs",
+        "needle\napiKey = \"abcdefghijklmnopqrst\"\n",
+    );
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let found = exact_search(&workspace.files, "needle", ExactOptions::default(), 20).unwrap();
+    assert_eq!(found.hits.len(), 1);
+    assert_eq!(found.hits[0].path, "one/open.rs");
+    assert_eq!(workspace.redacted_lines, 1);
+}
+
+#[test]
+fn trang_kết_quả_dùng_con_trỏ_của_page() {
+    let files = [file("a a a")];
+    let first = flow_local::exact_search::exact_search_page(
+        &files,
+        "a",
+        ExactOptions {
+            case_sensitive: true,
+            ..ExactOptions::default()
+        },
+        2,
+        None,
+    )
+    .unwrap();
+    let cursor = first.page.unwrap().next_cursor.unwrap();
+    let second = flow_local::exact_search::exact_search_page(
+        &files,
+        "a",
+        ExactOptions {
+            case_sensitive: true,
+            ..ExactOptions::default()
+        },
+        2,
+        Some(&cursor),
+    )
+    .unwrap();
+    assert_eq!(second.hits.len(), 1);
+    assert_eq!(second.page.unwrap().total, 3);
+}

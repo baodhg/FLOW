@@ -8,6 +8,7 @@ use serde::Serialize;
 use crate::bench;
 use crate::context::ContextPack;
 use crate::error::{Error, ErrorCode};
+use crate::exact_search::ExactHit;
 use crate::git::{DiffReport, RepositoryListing};
 use crate::harness::Harness;
 use crate::machine::{Machine, Runtime};
@@ -176,13 +177,14 @@ impl Request {
     }
 }
 
-pub fn schemas() -> [(&'static str, Schema); 7] {
+pub fn schemas() -> [(&'static str, Schema); 8] {
     [
         ("bench", schema_for!(Success<bench::Report>)),
         ("context", schema_for!(Success<ContextReport>)),
         ("doctor", schema_for!(Success<DoctorReport>)),
         ("diff", schema_for!(Success<DiffReport>)),
         ("error", schema_for!(Failure)),
+        ("find", schema_for!(Success<Vec<ExactHit>>)),
         ("repos", schema_for!(Success<RepositoryListing>)),
         ("search", schema_for!(Success<Vec<Hit>>)),
     ]

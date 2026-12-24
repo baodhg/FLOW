@@ -50,6 +50,14 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `Hit.end_line` | số nguyên | Dòng cuối, tính cả dòng này |
 | `Hit.score` | số thực | Điểm khớp; chỉ so sánh trong cùng một câu tìm |
 | `Hit.text` | chuỗi | Nội dung đoạn, đã che bí mật |
+| `ExactHit.path` | chuỗi | Đường dẫn tính từ thư mục gốc, dùng dấu `/` |
+| `ExactHit.repository` | chuỗi | Tên repo chứa tệp hoặc `.` cho tệp lẻ |
+| `ExactHit.start_line` | số nguyên | Dòng khớp, đếm từ 1 |
+| `ExactHit.end_line` | số nguyên | Dòng cuối, tính cả dòng này |
+| `ExactHit.start_column` | số nguyên | Cột ký tự bắt đầu, đếm từ 1 |
+| `ExactHit.end_column` | số nguyên | Cột ký tự kết thúc, không tính cột này |
+| `ExactHit.text` | chuỗi | Dòng khớp đã che bí mật |
+| `ExactHit.score` | số thực | Điểm tương thích với cấu trúc `Hit`; tìm chính xác luôn trả `0` |
 | `RepositoryListing.repos` | danh sách `Repository` | Repo tìm được trong thư mục đã chọn |
 | `RepositoryListing.skipped` | số nguyên | Số repo không đọc được và mục symlink không đi theo |
 | `Repository.path` | chuỗi | Đường dẫn repo |

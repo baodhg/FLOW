@@ -67,6 +67,23 @@ fn lỗi_khi_dùng_json_vẫn_là_json_trên_stdout() {
 }
 
 #[test]
+fn find_trả_vị_trí_ký_tự_và_lớp_bọc_chuẩn() {
+    let root = TempDir::new().unwrap();
+    fs::write(root.path().join("a.rs"), "let x = needle; needle\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .args(["find", "needle", "--root"])
+        .arg(root.path())
+        .args(["--case", "--json"])
+        .output()
+        .unwrap();
+    let reply = json(&output);
+    assert!(output.status.success());
+    assert_eq!(reply["meta"]["command"], "find");
+    assert_eq!(reply["data"][0]["start_column"], 9);
+    assert_eq!(reply["data"][1]["start_column"], 17);
+}
+
+#[test]
 fn repos_và_diff_dùng_lớp_bọc_json_và_phân_trang() {
     let parent = TempDir::new().unwrap();
     let repo = parent.path().join("repo");

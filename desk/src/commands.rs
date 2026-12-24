@@ -2,10 +2,10 @@ use std::path::Path;
 use std::sync::mpsc;
 
 use flow_local::error::{Error, ErrorCode, Result, require};
+use flow_local::exact_search::{ExactHit, ExactOptions, exact_search_page};
 use flow_local::git;
 use flow_local::git::DiffReport;
 use flow_local::output::{Failure, Request, Success, Warning};
-use flow_local::search::{Hit, search_page};
 use flow_local::workspace::{self, Workspace};
 use rfd::FileDialog;
 use serde::Serialize;
@@ -68,28 +68,39 @@ pub fn search(
     query: String,
     limit: u8,
     cursor: Option<String>,
+    case: bool,
+    word: bool,
+    regex: bool,
     selection: State<'_, Selection>,
-) -> Answer<Success<Vec<Hit>>> {
+) -> Answer<Success<Vec<ExactHit>>> {
     answer("search", |request| {
         require(
             (1..=MAX_PAGE).contains(&limit),
             ErrorCode::InvalidArgument,
             || format!("limit must be between 1 and {MAX_PAGE}"),
         )?;
-        let workspace = Workspace::scan(&selection.root()?)?;
-        let found = search_page(
+        let workspace = Workspace::scan_exact(&selection.root()?)?;
+        let found = exact_search_page(
             &workspace.files,
             &query,
+            ExactOptions {
+                case_sensitive: case,
+                whole_word: word,
+                regex,
+            },
             usize::from(limit),
             cursor.as_deref(),
         )?;
+        let mut workspace = workspace;
+        workspace.redacted_lines += found.redacted_lines;
+        workspace.redacted_lines_exact = found.redacted_lines_exact;
         let mut warnings = Warning::from_scan(&workspace);
         if found.capped > 0 {
             warnings.push(Warning::results_capped(found.capped));
         }
         Ok(Success {
             data: found.hits,
-            meta: request.meta(Some((&workspace).into()), Some(found.page)),
+            meta: request.meta(Some((&workspace).into()), found.page),
             warnings,
         })
     })

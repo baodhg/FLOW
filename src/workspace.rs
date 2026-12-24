@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
-use ignore::WalkBuilder;
+use ignore::{WalkBuilder, WalkState};
 use regex::Regex;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -111,49 +112,73 @@ pub struct Workspace {
 impl Workspace {
     pub fn scan(root: &Path) -> Result<Self> {
         let root = open_root(root)?;
-        let mut workspace = Self::default();
+        let workspace = std::sync::Arc::new(std::sync::Mutex::new(Self::default()));
         let entries = walker(&root)
             .filter_entry(|entry| {
                 let parent = entry.path().parent().and_then(Path::file_name);
-                entry.depth() < 2
-                    || !parent.is_some_and(|name| is_closed_dir(&name.to_string_lossy()))
+                let name = entry.file_name().to_string_lossy();
+                name != GIT_DIR
+                    && (entry.depth() < 2
+                        || !parent.is_some_and(|name| is_closed_dir(&name.to_string_lossy())))
             })
-            .build();
-        for entry in entries {
-            let Ok(entry) = entry else {
-                workspace.skip(SkipReason::Unreadable);
-                continue;
-            };
-            let name = entry.file_name().to_string_lossy();
-            let kind = entry.file_type();
-            if entry.depth() == 0 || name == GIT_DIR {
-                continue;
-            }
-            if kind.is_some_and(|kind| kind.is_dir()) {
-                if is_hidden(&name) {
-                    workspace.skip(SkipReason::Hidden);
-                } else if is_closed_dir(&name) {
-                    workspace.skip(SkipReason::BuildDirectory);
+            .build_parallel();
+        entries.run(|| {
+            let root = root.clone();
+            let workspace = workspace.clone();
+            Box::new(move |entry| {
+                let Ok(entry) = entry else {
+                    workspace
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .skip(SkipReason::Unreadable);
+                    return WalkState::Continue;
+                };
+                let name = entry.file_name().to_string_lossy();
+                let kind = entry.file_type();
+                if entry.depth() == 0 || name == GIT_DIR {
+                    return WalkState::Continue;
                 }
-                continue;
-            }
-            if !kind.is_some_and(|kind| kind.is_file()) {
-                continue;
-            }
-            let relative = entry
-                .path()
-                .strip_prefix(&root)
-                .unwrap_or(entry.path())
-                .to_string_lossy()
-                .replace('\\', "/");
-            match read_source(entry.path(), &relative) {
-                Ok((file, redacted)) => {
-                    workspace.redacted_lines += redacted;
-                    workspace.files.push(file);
+                if kind.is_some_and(|kind| kind.is_dir()) {
+                    if is_hidden(&name) {
+                        workspace
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .skip(SkipReason::Hidden);
+                    } else if is_closed_dir(&name) {
+                        workspace
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .skip(SkipReason::BuildDirectory);
+                    }
+                    return WalkState::Continue;
                 }
-                Err(reason) => workspace.skip(reason),
-            }
-        }
+                if !kind.is_some_and(|kind| kind.is_file()) {
+                    return WalkState::Continue;
+                }
+                let relative = entry
+                    .path()
+                    .strip_prefix(&root)
+                    .unwrap_or(entry.path())
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let outcome = read_source(entry.path(), &relative);
+                let mut workspace = workspace
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                match outcome {
+                    Ok((file, redacted)) => {
+                        workspace.redacted_lines += redacted;
+                        workspace.files.push(file);
+                    }
+                    Err(reason) => workspace.skip(reason),
+                }
+                WalkState::Continue
+            })
+        });
+        let mut workspace = std::sync::Arc::try_unwrap(workspace)
+            .unwrap_or_else(|_| unreachable!())
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         workspace.files.sort_by(|a, b| a.path.cmp(&b.path));
         tracing::info!(
             files = workspace.files.len(),
@@ -359,10 +384,18 @@ fn read_text(path: &Path, limit: u64) -> std::result::Result<String, SkipReason>
     if size > limit {
         return Err(SkipReason::TooLarge);
     }
-    let bytes = fs::read(path).map_err(|_| SkipReason::Unreadable)?;
-    if bytes.contains(&0) {
+    let mut probe = [0; 8192];
+    let mut source = fs::File::open(path).map_err(|_| SkipReason::Unreadable)?;
+    let read = source
+        .read(&mut probe)
+        .map_err(|_| SkipReason::Unreadable)?;
+    if probe[..read].contains(&0) {
         return Err(SkipReason::NotText);
     }
+    let mut bytes = Vec::with_capacity(size as usize);
+    source
+        .read_to_end(&mut bytes)
+        .map_err(|_| SkipReason::Unreadable)?;
     String::from_utf8(bytes).map_err(|_| SkipReason::NotText)
 }
 

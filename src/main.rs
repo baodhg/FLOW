@@ -7,6 +7,7 @@ use clap::{ArgAction, Args, CommandFactory, Parser, Subcommand};
 use flow_local::bench;
 use flow_local::context::assemble;
 use flow_local::error::{Error, ErrorCode, Result, require};
+use flow_local::exact_search::{ExactOptions, exact_search_page};
 use flow_local::git::{self, DiffReport, RepositoryListing};
 use flow_local::harness::Harness;
 use flow_local::machine::{Machine, runtimes};
@@ -45,6 +46,26 @@ struct HarnessProgram {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(about = "Find every exact code match in a folder")]
+    Find {
+        pattern: String,
+        #[arg(long, default_value = ".", help = "Folder to search")]
+        root: PathBuf,
+        #[arg(long = "repo", help = "Repository name or relative path; repeatable")]
+        repos: Vec<String>,
+        #[arg(long)]
+        case: bool,
+        #[arg(long)]
+        word: bool,
+        #[arg(long)]
+        regex: bool,
+        #[arg(long, default_value_t = 1000, value_parser = clap::value_parser!(u32).range(1..=100000))]
+        limit: u32,
+        #[arg(long)]
+        json: bool,
+        #[arg(long, help = "next_cursor from the previous page")]
+        cursor: Option<String>,
+    },
     #[command(about = "Show the hardware, model runtimes and harness this machine offers")]
     Doctor {
         #[command(flatten)]
@@ -137,6 +158,7 @@ impl Answer {
 impl Command {
     fn name(&self) -> &'static str {
         match self {
+            Self::Find { .. } => "find",
             Self::Doctor { .. } => "doctor",
             Self::Search { .. } => "search",
             Self::Context { .. } => "context",
@@ -153,11 +175,34 @@ impl Command {
             | Self::Context { target, .. }
             | Self::Bench { target, .. } => target.json,
             Self::Repos { json, .. } | Self::Diff { json, .. } => *json,
+            Self::Find { json, .. } => *json,
         }
     }
 
     fn run(self) -> Result<Answer> {
         match self {
+            Self::Find {
+                pattern,
+                root,
+                repos,
+                case,
+                word,
+                regex,
+                limit,
+                cursor,
+                ..
+            } => find_exact(
+                &pattern,
+                &root,
+                &repos,
+                ExactOptions {
+                    case_sensitive: case,
+                    whole_word: word,
+                    regex,
+                },
+                limit,
+                cursor.as_deref(),
+            ),
             Self::Doctor {
                 target,
                 harness,
@@ -465,6 +510,97 @@ fn find(target: &Target, query: &str, limit: usize, cursor: Option<&str>) -> Res
         answer.warnings.push(Warning::results_capped(found.capped));
     }
     answer.page = Some(found.page);
+    Ok(answer)
+}
+
+fn find_exact(
+    pattern: &str,
+    root: &Path,
+    selected: &[String],
+    options: ExactOptions,
+    limit: u32,
+    cursor: Option<&str>,
+) -> Result<Answer> {
+    let mut workspace = Workspace::scan(root)?;
+    let listing = git::list_repositories(root, 12)?;
+    let canonical_root = root.canonicalize().map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot open search root").caused_by(error)
+    })?;
+    let repositories: Vec<(String, String)> = listing
+        .repos
+        .iter()
+        .map(|repo| {
+            let path = PathBuf::from(&repo.path);
+            let relative = path
+                .strip_prefix(&canonical_root)
+                .unwrap_or(path.as_path())
+                .to_string_lossy()
+                .replace('\\', "/");
+            let name = if relative.is_empty() {
+                ".".to_owned()
+            } else {
+                relative.clone()
+            };
+            (relative, name)
+        })
+        .collect();
+    if !selected.is_empty() {
+        let allowed: std::collections::BTreeSet<&str> = repositories
+            .iter()
+            .filter(|(path, name)| {
+                selected.iter().any(|item| {
+                    item == name
+                        || item == path
+                        || item.as_str()
+                            == Path::new(path)
+                                .file_name()
+                                .unwrap_or_default()
+                                .to_string_lossy()
+                                .as_ref()
+                })
+            })
+            .map(|(path, _)| path.as_str())
+            .collect();
+        workspace.files.retain(|file| {
+            allowed.iter().any(|repo| {
+                repo.is_empty() || file.path == *repo || file.path.starts_with(&format!("{repo}/"))
+            }) || !repositories.iter().any(|(repo, _)| {
+                !repo.is_empty()
+                    && (file.path == *repo || file.path.starts_with(&format!("{repo}/")))
+            })
+        });
+    }
+    let found = exact_search_page(&workspace.files, pattern, options, limit as usize, cursor)?;
+    let mut found = found;
+    for hit in &mut found.hits {
+        if let Some((_, name)) = repositories
+            .iter()
+            .filter(|(path, _)| {
+                !path.is_empty() && (hit.path == *path || hit.path.starts_with(&format!("{path}/")))
+            })
+            .max_by_key(|(path, _)| path.len())
+        {
+            hit.repository = name.clone();
+        } else {
+            hit.repository = ".".to_owned();
+        }
+    }
+    let mut text = String::new();
+    for hit in &found.hits {
+        let _ = writeln!(
+            text,
+            "{}:{}:{}-{}",
+            hit.path, hit.start_line, hit.start_column, hit.end_column
+        );
+    }
+    if found.total == 0 {
+        text.push_str("No match.\n");
+    }
+    let mut answer = Answer::new(&workspace, &found.hits, text)?;
+    if found.capped > 0 {
+        answer.warnings.push(Warning::results_capped(found.capped));
+    }
+    answer.page = found.page;
     Ok(answer)
 }
 

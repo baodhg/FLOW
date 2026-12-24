@@ -4,7 +4,7 @@ requirements:
     decision: agreed
     source: "Người dùng: ưu tiên chạy hoàn toàn offline"
     milestone: M2
-    delivery: partial
+    delivery: planned
     acceptance:
       - Ngắt mạng sau khi đã tải model thì mọi lệnh vẫn chạy
       - Địa chỉ model ngoài loopback bị từ chối
@@ -37,7 +37,7 @@ requirements:
     decision: agreed
     source: "Người dùng hỏi khi nào AI linh hoạt và chuẩn như Claude với ngữ cảnh của dự án trên máy"
     milestone: M2
-    delivery: partial
+    delivery: planned
     acceptance:
       - Câu trả lời dựa trên mã và luật của đúng repo, kèm tệp và dòng
       - So sánh với agent trên mây bằng cùng bộ câu hỏi, công bố cả chỗ thua
@@ -274,26 +274,26 @@ requirements:
     decision: agreed
     source: "Người dùng ngày 2026-12-24: màn Tìm mã phải như tìm kiếm của VS Code để lần theo một từ khi gỡ lỗi; chọn thêm chế độ tìm chính xác bằng thư viện grep của Rust, giữ BM25 cho hỏi đáp. Ngày 2026-12-24 người dùng đồng ý làm trong mốc W, trước cổng M2, vì phần này không cần model"
     milestone: later
-    delivery: planned
+    delivery: partial
     acceptance:
       - Trả mọi chỗ khớp kèm tệp, dòng và vị trí trong dòng, có phân trang theo REQ-020
       - Bật tắt được phân biệt hoa thường, khớp nguyên từ và biểu thức chính quy; biểu thức sai thì báo rõ lỗi ở đâu
       - Vẫn bỏ tệp nhạy cảm, che dòng giống bí mật và đếm phần bị bỏ
       - Đo trên máy thật một thư mục khoảng 77 nghìn tệp, kèm số đo của BM25 cùng thư mục để so
-    evidence: []
+    evidence: [src/exact_search.rs, tests/exact_search.rs, tests/cli.rs]
 
   - id: REQ-026
     title: Tìm trong một repo, một nhóm repo hoặc cả thư mục do người dùng chỉ định khi mở
     decision: agreed
     source: "Người dùng ngày 2026-12-24: VS Code chỉ tìm trong workspace đang mở; FLOW phải tìm được cả thư mục chứa nhiều repo. Chọn cách chỉ định thư mục khi chạy lệnh và đổi phạm vi trong giao diện. Cùng ngày người dùng bác công tắc hai lựa chọn và duyệt bảng chọn repo. Ngày 2026-12-24 người dùng đồng ý làm trong mốc W, trước cổng M2, vì phần này không cần model"
     milestone: later
-    delivery: planned
+    delivery: partial
     acceptance:
       - Người dùng chỉ định thư mục khi chạy lệnh; giao diện chọn được một repo, một nhóm hoặc bất kỳ tập repo nào trong thư mục đó, không đọc ngoài thư mục đó
       - Repo không đọc được vẫn được liệt kê kèm lý do và được đếm vào phần bỏ qua
       - Mỗi repo trong thư mục giữ luật bỏ qua của chính nó
       - Kết quả ghi rõ repo của từng tệp
-    evidence: []
+    evidence: [src/main.rs, src/git.rs, src/workspace.rs, tests/exact_search.rs]
 
   - id: REQ-027
     title: Mở cả tệp tại đúng chỗ khớp và đi qua từng chỗ khớp
