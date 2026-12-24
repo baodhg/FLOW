@@ -150,3 +150,33 @@ fn tệp_ẩn_và_thư_mục_build_không_được_đọc_nhưng_được_đếm
     assert_eq!(workspace.skipped[&SkipReason::Hidden], 2);
     assert_eq!(workspace.skipped[&SkipReason::BuildDirectory], 1);
 }
+
+#[test]
+fn che_giá_trị_trực_tiếp_trong_shell_nhưng_giữ_tham_chiếu() {
+    let root = TempDir::new().unwrap();
+    let fake = "x".repeat(12);
+    for name in ["deploy.sh", "local.bash", "run"] {
+        write(
+            root.path(),
+            name,
+            &format!(
+                "#!/usr/bin/env bash\nexport DB_PASSWORD={fake}\nAPI_KEY={fake}\nTOKEN=$1\nPASSWORD=$(cmd)\nexport TOKEN=${{TOKEN}}\nexport TOKEN=abc\n"
+            ),
+        );
+    }
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(workspace.redacted_lines, 9);
+    for f in &workspace.files {
+        assert_eq!(
+            f.lines[1..],
+            [
+                "[redacted]",
+                "[redacted]",
+                "TOKEN=$1",
+                "PASSWORD=$(cmd)",
+                "export TOKEN=${TOKEN}",
+                "[redacted]"
+            ]
+        );
+    }
+}

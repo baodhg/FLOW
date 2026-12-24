@@ -66,6 +66,10 @@ static SECRET_VALUE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     )
     .ok()
 });
+static SHELL_SECRET: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(r#"(?i)(?:^|[\s;])\w*(?:api_?key|passw(?:or)?d|secret|token)\w*=(?:["']?[^\s"'$;])"#)
+        .ok()
+});
 static UNQUOTED_SECRET: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(
         r#"(?ix)
@@ -109,7 +113,10 @@ impl Workspace {
             format!("workspace {} is not a directory", root.display())
         })?;
         require(
-            SECRET_PATH.is_some() && SECRET_VALUE.is_some() && UNQUOTED_SECRET.is_some(),
+            SECRET_PATH.is_some()
+                && SECRET_VALUE.is_some()
+                && SHELL_SECRET.is_some()
+                && UNQUOTED_SECRET.is_some(),
             ErrorCode::Internal,
             || "secret filters failed to compile".to_owned(),
         )?;
@@ -217,7 +224,17 @@ fn read_source(
         return Err(SkipReason::NotText);
     }
     let text = String::from_utf8(bytes).map_err(|_| SkipReason::NotText)?;
-    let (lines, redacted) = redact(&text, CONFIG_EXTENSIONS.contains(&extension));
+    let shell = matches!(extension, "sh" | "bash" | "zsh" | "ksh" | "dash")
+        || text.lines().next().is_some_and(|line| {
+            line.starts_with("#!")
+                && line.split_whitespace().any(|word| {
+                    matches!(
+                        word.rsplit('/').next(),
+                        Some("sh" | "bash" | "zsh" | "ksh" | "dash")
+                    )
+                })
+        });
+    let (lines, redacted) = redact_lines(&text, CONFIG_EXTENSIONS.contains(&extension), shell);
     Ok((
         SourceFile {
             path: relative.to_owned(),
@@ -228,6 +245,10 @@ fn read_source(
 }
 
 pub fn redact(text: &str, is_config: bool) -> (Vec<String>, usize) {
+    redact_lines(text, is_config, false)
+}
+
+fn redact_lines(text: &str, is_config: bool, shell: bool) -> (Vec<String>, usize) {
     let mut inside_key = false;
     let mut redacted = 0;
     let lines = text
@@ -239,6 +260,10 @@ pub fn redact(text: &str, is_config: bool) -> (Vec<String>, usize) {
                 || SECRET_VALUE
                     .as_ref()
                     .is_none_or(|pattern| pattern.is_match(line))
+                || (shell
+                    && SHELL_SECRET
+                        .as_ref()
+                        .is_none_or(|pattern| pattern.is_match(line)))
                 || (is_config
                     && UNQUOTED_SECRET
                         .as_ref()
