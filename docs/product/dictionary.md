@@ -44,7 +44,7 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `Hit.score` | số thực | Điểm khớp; chỉ so sánh trong cùng một câu tìm |
 | `Hit.text` | chuỗi | Nội dung đoạn, đã che bí mật |
 | `RepositoryListing.repos` | danh sách `Repository` | Repo tìm được trong thư mục đã chọn |
-| `RepositoryListing.skipped` | số nguyên | Số repo không đọc được |
+| `RepositoryListing.skipped` | số nguyên | Số repo không đọc được và mục symlink không đi theo |
 | `Repository.path` | chuỗi | Đường dẫn repo |
 | `Repository.readable` | đúng hoặc sai | Repo có đọc được trạng thái git không |
 | `Repository.reason` | chuỗi hoặc null | Lý do repo không đọc được |

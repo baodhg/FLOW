@@ -88,10 +88,10 @@ pub fn list_repositories(directory: &Path, max_depth: usize) -> Result<Repositor
         ));
     }
     let mut paths = Vec::new();
-    collect_repositories(&root, 0, max_depth, &mut paths)?;
+    let mut skipped = 0;
+    collect_repositories(&root, 0, max_depth, &mut paths, &mut skipped)?;
     paths.sort_by_key(|path| path.join(".git").is_file());
     let mut repos = Vec::new();
-    let mut skipped = 0;
     let mut seen = std::collections::BTreeSet::new();
     for path in paths {
         let key = match git(&path, &["rev-parse", "--git-common-dir"]) {
@@ -135,6 +135,7 @@ fn collect_repositories(
     depth: usize,
     max_depth: usize,
     paths: &mut Vec<PathBuf>,
+    skipped: &mut usize,
 ) -> Result<()> {
     if has_git_marker(directory) {
         paths.push(directory.to_path_buf());
@@ -158,8 +159,10 @@ fn collect_repositories(
             Ok(file_type) => file_type,
             Err(_) => continue,
         };
-        if file_type.is_dir() && entry.file_name() != ".git" {
-            collect_repositories(&entry.path(), depth + 1, max_depth, paths)?;
+        if file_type.is_symlink() {
+            *skipped += 1;
+        } else if file_type.is_dir() && entry.file_name() != ".git" {
+            collect_repositories(&entry.path(), depth + 1, max_depth, paths, skipped)?;
         }
     }
     Ok(())
@@ -183,7 +186,12 @@ fn inspect_repository(path: &Path) -> std::result::Result<Repository, String> {
     for (worktree_path, branch, detached) in worktree_paths {
         let status = match git(
             Path::new(&worktree_path),
-            &["status", "--porcelain=v2", "--branch"],
+            &[
+                "status",
+                "--ignore-submodules=all",
+                "--porcelain=v2",
+                "--branch",
+            ],
         ) {
             Ok(status) => status,
             Err(reason) => {
@@ -281,14 +289,23 @@ pub fn diff(worktree: &Path) -> Result<DiffReport> {
     let merge = git(&path, &["merge-base", &base_ref, "HEAD"])
         .map_err(|reason| Error::new(ErrorCode::WorkspaceUnreadable, reason))?;
     let merge = merge.trim();
-    let status = git(&path, &["status", "--porcelain=v2", "--branch"])
-        .map_err(|reason| Error::new(ErrorCode::WorkspaceUnreadable, reason))?;
+    let status = git(
+        &path,
+        &[
+            "status",
+            "--ignore-submodules=all",
+            "--porcelain=v2",
+            "--branch",
+        ],
+    )
+    .map_err(|reason| Error::new(ErrorCode::WorkspaceUnreadable, reason))?;
     let diff_result = run_git(
         &[
             "diff",
             "--no-ext-diff",
             "--no-textconv",
             "--no-color",
+            "--ignore-submodules=all",
             "--unified=3",
             merge,
         ],

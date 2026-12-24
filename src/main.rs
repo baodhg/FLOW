@@ -239,7 +239,10 @@ fn repositories(
     if data.skipped > 0 {
         answer.warnings.push(Warning::new(
             WarningCode::FilesSkipped,
-            format!("{} repositories could not be read", data.skipped),
+            format!(
+                "{} entries were skipped (unreadable repositories or symlinks)",
+                data.skipped
+            ),
         ));
     }
     Ok(answer)
@@ -263,7 +266,11 @@ fn format_repositories(listing: &RepositoryListing) -> String {
         }
     }
     if listing.skipped > 0 {
-        let _ = writeln!(text, "{} repositories skipped", listing.skipped);
+        let _ = writeln!(
+            text,
+            "{} entries skipped (unreadable repositories or symlinks)",
+            listing.skipped
+        );
     }
     text
 }

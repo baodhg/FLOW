@@ -1,6 +1,7 @@
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -8,6 +9,8 @@ use anyhow::{Context, Result, anyhow, bail};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
+const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+static GIT_VERSION_CHECK: OnceLock<std::result::Result<(), String>> = OnceLock::new();
 
 #[derive(Debug)]
 pub struct Finished {
@@ -54,6 +57,43 @@ pub fn run(program: &Path, args: &[&str], directory: &Path, limit: Duration) -> 
 }
 
 pub fn run_git(args: &[&str], directory: &Path, limit: Duration) -> Result<Finished> {
+    ensure_git_version(directory)?;
+    let overrides = configured_driver_overrides(directory, limit)?;
+    let mut command = Command::new("git");
+    command.args([
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "core.attributesFile=/dev/null",
+        "-c",
+        "core.hooksPath=/dev/null",
+        "-c",
+        "core.pager=cat",
+        "-c",
+        "pager.diff=false",
+        "-c",
+        "diff.external=",
+        "-c",
+        "color.ui=false",
+    ]);
+    for setting in overrides {
+        command.arg("-c").arg(setting);
+    }
+    command
+        .arg(format!("--attr-source={EMPTY_TREE}"))
+        .args(args)
+        .current_dir(directory)
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_ATTR_NOSYSTEM", "1")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_PAGER", "cat")
+        .env("PAGER", "cat");
+    run_command(command, "git", directory, limit)
+}
+
+fn configured_driver_overrides(directory: &Path, limit: Duration) -> Result<Vec<String>> {
     let mut command = Command::new("git");
     command
         .args([
@@ -61,24 +101,77 @@ pub fn run_git(args: &[&str], directory: &Path, limit: Duration) -> Result<Finis
             "core.fsmonitor=false",
             "-c",
             "core.hooksPath=/dev/null",
-            "-c",
-            "core.pager=cat",
-            "-c",
-            "pager.diff=false",
-            "-c",
-            "diff.external=",
-            "-c",
-            "color.ui=false",
+            "config",
+            "--local",
+            "--includes",
+            "--null",
+            "--name-only",
+            "--list",
         ])
-        .args(args)
         .current_dir(directory)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_PAGER", "cat")
-        .env("PAGER", "cat");
-    run_command(command, "git", directory, limit)
+        .env("GIT_ATTR_NOSYSTEM", "1")
+        .env("GIT_TERMINAL_PROMPT", "0");
+    let config = run_command(command, "git config", directory, limit)?;
+    if !config.success || config.stdout_truncated {
+        return Err(anyhow!(
+            "cannot inspect repository git driver configuration safely"
+        ));
+    }
+    Ok(config
+        .stdout
+        .split('\0')
+        .filter(|key| {
+            let key = key.to_ascii_lowercase();
+            (key.starts_with("filter.")
+                && [".process", ".clean", ".smudge"]
+                    .iter()
+                    .any(|suffix| key.ends_with(suffix)))
+                || (key.starts_with("diff.")
+                    && [".textconv", ".command"]
+                        .iter()
+                        .any(|suffix| key.ends_with(suffix)))
+        })
+        .map(|key| format!("{key}="))
+        .collect())
+}
+
+fn ensure_git_version(directory: &Path) -> Result<()> {
+    let check = GIT_VERSION_CHECK.get_or_init(|| {
+        let result = run(
+            Path::new("git"),
+            &["--version"],
+            directory,
+            Duration::from_secs(5),
+        )
+        .map_err(|error| error.to_string())?;
+        if !result.success || !supports_attr_source(&result.stdout) {
+            return Err(
+                "git 2.40 or newer is required for safe repository inspection (--attr-source)"
+                    .to_owned(),
+            );
+        }
+        Ok(())
+    });
+    check.clone().map_err(anyhow::Error::msg)
+}
+
+fn supports_attr_source(output: &str) -> bool {
+    let Some(version) = output.split_whitespace().nth(2) else {
+        return false;
+    };
+    let mut parts = version
+        .split('.')
+        .filter_map(|part| part.parse::<u32>().ok());
+    let Some(major) = parts.next() else {
+        return false;
+    };
+    let Some(minor) = parts.next() else {
+        return false;
+    };
+    major > 2 || (major == 2 && minor >= 40)
 }
 
 fn run_command(
@@ -164,4 +257,17 @@ fn join(handle: thread::JoinHandle<std::io::Result<String>>) -> Result<String> {
     Ok(handle
         .join()
         .map_err(|_| anyhow!("output reader stopped unexpectedly"))??)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn yêu_cầu_git_từ_phiên_bản_2_40() {
+        assert!(supports_attr_source("git version 2.40.0"));
+        assert!(supports_attr_source("git version 2.54.0 (Apple Git-157)"));
+        assert!(!supports_attr_source("git version 2.39.9"));
+        assert!(!supports_attr_source("unknown"));
+    }
 }
