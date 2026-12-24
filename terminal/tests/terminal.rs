@@ -321,6 +321,7 @@ fn attached_command(marker: &std::path::Path) -> Result<String, Box<dyn std::err
     helper_command(marker, "cha_thử_nghiệm_tách_phiên")
 }
 
+#[cfg(target_os = "macos")]
 fn daemon_command(marker: &std::path::Path) -> Result<String, Box<dyn std::error::Error>> {
     helper_command(marker, "cha_thử_nghiệm_con_tách_phiên")
 }

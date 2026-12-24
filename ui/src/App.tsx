@@ -157,12 +157,12 @@ export function App() {
     { id: "search", label: "Tìm mã", group: "Đi tới màn", icon: <CodeSearchIcon /> },
     { id: "settings", label: "Mở Cài đặt", group: "Đi tới màn", icon: <SettingsIcon />, shortcut: "⌘," },
     { id: "open", label: "Mở thư mục khác", group: "Không gian làm việc", icon: <FolderIcon /> },
-    { id: "terminal", label: "Mở khung Terminal", group: "Terminal", icon: <TerminalIcon />, shortcut: "⌃`" },
+    { id: "terminal", label: "Terminal", group: "Đi tới màn", icon: <TerminalIcon />, shortcut: "⌃`" },
     ...(folder
       ? [
-          { id: "terminal:new", label: "Thêm terminal", group: "Terminal", icon: <PlusIcon /> },
-          { id: "terminal:row", label: "Chia ngang terminal", group: "Terminal", icon: <SplitRightIcon /> },
-          { id: "terminal:column", label: "Chia dọc terminal", group: "Terminal", icon: <SplitDownIcon /> },
+          { id: "terminal:new", label: "Terminal mới", group: "Terminal", icon: <PlusIcon /> },
+          { id: "terminal:row", label: "Chia ngang", group: "Terminal", icon: <SplitRightIcon /> },
+          { id: "terminal:column", label: "Chia dọc", group: "Terminal", icon: <SplitDownIcon /> },
         ]
       : []),
     { id: "sidebar", label: shell.collapsed ? "Mở thanh bên" : "Gập thanh bên", group: "Bố cục", icon: <SidebarIcon />, shortcut: "⌘B" },

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import type { OpenedFolder } from "../core";
-import { Button, ChevronDownIcon, ChevronUpIcon, CloseIcon, EmptyState, FolderIcon, IconButton, PlusIcon, Separator, SplitDownIcon, SplitRightIcon, StatusIcon, classes, clamp } from "../kit";
+import { Button, ChevronDownIcon, ChevronUpIcon, CloseIcon, FolderIcon, IconButton, PlusIcon, Separator, SplitDownIcon, SplitRightIcon, StatusIcon, classes, clamp } from "../kit";
 import { currentTab, panesOf } from "../terminalLayout";
 import type { PaneTree, SplitStep, TerminalTab } from "../terminalLayout";
 import { TerminalFolderMenu } from "./TerminalFolderMenu";
@@ -100,7 +100,7 @@ export function TerminalDock({ terminals, folder, layout, onLayout, onOpenFolder
             ))}
           </div>
           <div className="terminal-new">
-            <IconButton label="Thêm terminal" shortcut="⌘T" disabled={!folder} onClick={run(() => terminals.open())}>
+            <IconButton label="Terminal mới" shortcut="⌘T" disabled={!folder} onClick={run(() => terminals.open())}>
               <PlusIcon />
             </IconButton>
             <TerminalFolderMenu folder={folder} onPick={(path) => run(() => terminals.open(path))()} />
@@ -112,11 +112,11 @@ export function TerminalDock({ terminals, folder, layout, onLayout, onOpenFolder
             <IconButton label="Chia dọc" shortcut="⇧⌘D" disabled={!folder || !tab} onClick={run(() => terminals.split("column"))}>
               <SplitDownIcon />
             </IconButton>
-            <IconButton label={isFolded ? "Mở khung Terminal" : "Gập khung Terminal"} shortcut="⌃`" aria-expanded={!isFolded} onClick={toggleFold}>
+            <IconButton label={isFolded ? "Mở" : "Gập"} shortcut="⌃`" aria-expanded={!isFolded} onClick={toggleFold}>
               {isFolded ? <ChevronUpIcon /> : <ChevronDownIcon />}
             </IconButton>
             {tabs.tabs.length === 0 && (
-              <IconButton label="Ẩn khung Terminal" onClick={() => onLayout({ ...layout, view: "hidden" })}>
+              <IconButton label="Ẩn" onClick={() => onLayout({ ...layout, view: "hidden" })}>
                 <CloseIcon />
               </IconButton>
             )}
@@ -127,15 +127,12 @@ export function TerminalDock({ terminals, folder, layout, onLayout, onOpenFolder
             <PaneTreeView key={tab.id} tree={tab.tree} path={[]} tab={tab} terminals={terminals} />
           ) : (
             <div className="terminal-empty">
-              <EmptyState title={folder ? "Chưa có terminal nào" : "Chưa mở thư mục nào"}>
-                {folder ? `Terminal chạy shell của bạn trong ${folder.name}. Đóng Desk thì mọi tiến trình trong đó dừng theo.` : "Terminal chạy trong thư mục đang mở. Chọn thư mục trước."}
-              </EmptyState>
               {folder ? (
-                <Button icon={<PlusIcon />} variant="primary" onClick={run(() => terminals.open())}>
-                  Mở terminal
+                <Button icon={<PlusIcon />} onClick={run(() => terminals.open())}>
+                  Terminal mới
                 </Button>
               ) : (
-                <Button icon={<FolderIcon />} variant="primary" onClick={onOpenFolder}>
+                <Button icon={<FolderIcon />} onClick={onOpenFolder}>
                   Mở thư mục
                 </Button>
               )}
@@ -158,7 +155,7 @@ function DockTab({ tab, isCurrent, terminals, onSelect }: { tab: TerminalTab; is
   const state = useSessionState(session);
   const count = panesOf(tab.tree).length;
   const label = session?.place.label ?? "";
-  const ended = state?.status === "exited" ? `đã thoát, mã ${state.code ?? "không rõ"}` : state?.status === "failed" ? "có lỗi" : undefined;
+  const ended = state?.status === "exited" ? `exit ${state.code ?? "?"}` : state?.status === "failed" ? "lỗi" : undefined;
   return (
     <div className={classes("terminal-tab", isCurrent && "terminal-tab-current")}>
       <button type="button" role="tab" aria-selected={isCurrent} aria-label={[label, count > 1 && `${count} ô`, ended].filter(Boolean).join(", ")} onClick={onSelect}>
