@@ -176,6 +176,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `Page.limit` | số nguyên | Số mục tối đa được yêu cầu |
 | `Page.returned` | số nguyên | Số mục trong trang này |
 | `Page.total` | số nguyên | Tổng số mục |
+| `Page.total_exact` | đúng hoặc sai | Cho biết `total` là tổng chính xác hay cận dưới đã biết |
 | `Page.has_more` | đúng hoặc sai | Còn trang sau hay không |
 | `Page.next_cursor` | chuỗi hoặc null | Con trỏ trang sau |
 | `ContextReport.harness` | trạng thái Harness | Trạng thái và luật đọc được |

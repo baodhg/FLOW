@@ -139,12 +139,16 @@
           "type": "integer",
           "format": "uint",
           "minimum": 0
+        },
+        "total_exact": {
+          "type": "boolean"
         }
       },
       "required": [
         "limit",
         "returned",
         "total",
+        "total_exact",
         "has_more"
       ]
     },

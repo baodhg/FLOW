@@ -11,6 +11,7 @@ pub struct Page {
     pub limit: usize,
     pub returned: usize,
     pub total: usize,
+    pub total_exact: bool,
     pub has_more: bool,
     pub next_cursor: Option<String>,
 }
@@ -54,6 +55,7 @@ impl Listing {
             limit,
             returned,
             total,
+            total_exact: true,
             has_more,
             next_cursor: has_more
                 .then(|| format!("{next:x}-{:016x}-{:016x}", self.query, self.files)),

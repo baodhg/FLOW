@@ -147,3 +147,35 @@ fn exact_scan_chỉ_che_dòng_bí_mật_khi_dòng_đó_khớp() {
     assert!(found.hits.is_empty());
     assert_eq!(found.redacted_lines, 1);
 }
+
+#[test]
+fn dòng_bí_mật_nhiều_chỗ_khớp_chỉ_đếm_một_lần() {
+    let root = TempDir::new().unwrap();
+    write(
+        root.path(),
+        "src/a.rs",
+        "apiKey = \"abcdefghijklmnopqrst\"; apiKey = \"abcdefghijklmnopqrst\"\n",
+    );
+    let workspace = Workspace::scan_exact(root.path()).unwrap();
+    let found = exact_search(&workspace.files, "apiKey", ExactOptions::default(), 10).unwrap();
+    assert!(found.hits.is_empty());
+    assert_eq!(found.redacted_lines, 1);
+}
+
+#[test]
+fn trang_som_bao_tong_la_uoc_tinh_va_con_trang() {
+    let files = [file("needle needle needle needle needle")];
+    let found = flow_local::exact_search::exact_search_page(
+        &files,
+        "needle",
+        ExactOptions::default(),
+        2,
+        None,
+    )
+    .unwrap();
+    let page = found.page.unwrap();
+    assert_eq!(found.hits.len(), 2);
+    assert_eq!(page.total, 3);
+    assert!(!page.total_exact);
+    assert!(page.has_more);
+}

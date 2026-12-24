@@ -32,6 +32,7 @@ pub struct ExactHit {
 pub struct ExactFound {
     pub hits: Vec<ExactHit>,
     pub total: usize,
+    pub total_exact: bool,
     pub capped: usize,
     pub page: Option<Page>,
     pub redacted_lines: usize,
@@ -56,7 +57,7 @@ pub fn exact_search(
         ));
     }
     let regex = compile(pattern, options)?;
-    let mut found = collect(files, pattern, &regex, options, 0, limit)?;
+    let mut found = collect(files, &regex, options, 0, limit, None)?;
     found.capped = found.total.saturating_sub(limit.min(MAX_RESULTS));
     Ok(found)
 }
@@ -112,63 +113,65 @@ fn compile(pattern: &str, options: ExactOptions) -> Result<Regex> {
 
 fn collect(
     files: &[SourceFile],
-    pattern: &str,
     regex: &Regex,
     options: ExactOptions,
     offset: usize,
     limit: usize,
+    stop_after: Option<usize>,
 ) -> Result<ExactFound> {
     let mut hits = Vec::new();
     let mut total = 0;
     let mut redacted_lines = 0;
-    for file in files {
-        for (line_index, line) in file.lines.iter().enumerate() {
-            if line == "[redacted]" {
-                continue;
-            }
-            let mut matches = regex.find_iter(line.as_bytes()).peekable();
-            if matches.peek().is_none() {
+    let mut stopped_early = false;
+    let mut last_redacted_line = None;
+    'files: for (file_index, file) in files.iter().enumerate() {
+        let mut content = String::with_capacity(
+            file.lines.iter().map(String::len).sum::<usize>() + file.lines.len(),
+        );
+        let mut line_starts = Vec::with_capacity(file.lines.len());
+        for line in &file.lines {
+            line_starts.push(content.len());
+            content.push_str(line);
+            content.push('\n');
+        }
+        for found in regex.find_iter(content.as_bytes()) {
+            let line_index = line_starts
+                .partition_point(|start| *start <= found.start())
+                .saturating_sub(1);
+            let line_start = line_starts[line_index];
+            let line = &file.lines[line_index];
+            let local_start = found.start() - line_start;
+            let local_end = found.end() - line_start;
+            if local_end > line.len() || line == "[redacted]" {
                 continue;
             }
             if crate::workspace::matching_line_is_secret(&file.path, line) {
-                redacted_lines += 1;
+                let identity = (file_index, line_index);
+                if last_redacted_line != Some(identity) {
+                    redacted_lines += 1;
+                    last_redacted_line = Some(identity);
+                }
                 continue;
             }
-            if !options.regex && pattern.is_ascii() && line.is_ascii() {
-                let present = line.as_bytes().windows(pattern.len()).any(|window| {
-                    if options.case_sensitive {
-                        window == pattern.as_bytes()
-                    } else {
-                        window.eq_ignore_ascii_case(pattern.as_bytes())
-                    }
-                });
-                if !present {
-                    continue;
-                }
+            if options.whole_word && !whole_word(line, local_start, local_end) {
+                continue;
             }
-            for found in matches {
-                let (Ok(start), Ok(end)) = (
-                    std::str::from_utf8(&line.as_bytes()[..found.start()]),
-                    std::str::from_utf8(&line.as_bytes()[..found.end()]),
-                ) else {
-                    continue;
-                };
-                if options.whole_word && !whole_word(line, found.start(), found.end()) {
-                    continue;
-                }
-                total += 1;
-                if total > offset && hits.len() < limit.min(MAX_RESULTS) {
-                    hits.push(ExactHit {
-                        path: file.path.clone(),
-                        start_line: line_index + 1,
-                        end_line: line_index + 1,
-                        start_column: start.chars().count() + 1,
-                        end_column: end.chars().count() + 1,
-                        text: line.clone(),
-                        repository: ".".to_owned(),
-                        score: 0.0,
-                    });
-                }
+            total += 1;
+            if total > offset && hits.len() < limit.min(MAX_RESULTS) {
+                hits.push(ExactHit {
+                    path: file.path.clone(),
+                    start_line: line_index + 1,
+                    end_line: line_index + 1,
+                    start_column: line[..local_start].chars().count() + 1,
+                    end_column: line[..local_end].chars().count() + 1,
+                    text: line.clone(),
+                    repository: ".".to_owned(),
+                    score: 0.0,
+                });
+            }
+            if stop_after.is_some_and(|threshold| total >= threshold) {
+                stopped_early = true;
+                break 'files;
             }
         }
     }
@@ -176,6 +179,7 @@ fn collect(
     Ok(ExactFound {
         hits,
         total,
+        total_exact: !stopped_early,
         capped,
         page: None,
         redacted_lines,
@@ -196,15 +200,18 @@ pub fn exact_search_page(
     let listing = Listing::new(&key, files);
     let offset = listing.offset(cursor)?;
     let regex = compile(pattern, options)?;
+    let bounded_limit = limit.min(MAX_RESULTS);
+    let stop_after = offset.saturating_add(bounded_limit).saturating_add(1);
     let mut found = collect(
         files,
-        pattern,
         &regex,
         options,
         offset,
-        limit.min(MAX_RESULTS),
+        bounded_limit,
+        Some(stop_after),
     )?;
-    let page = listing.page(offset, limit.min(MAX_RESULTS), found.total.min(MAX_RESULTS));
+    let mut page = listing.page(offset, bounded_limit, found.total.min(MAX_RESULTS));
+    page.total_exact = found.total_exact;
     found.capped = found.total.saturating_sub(MAX_RESULTS);
     found.page = Some(page);
     Ok(found)
