@@ -1,5 +1,5 @@
 use flow_local::exact_search::{ExactOptions, exact_search};
-use flow_local::workspace::{SourceFile, Workspace};
+use flow_local::workspace::{SkipReason, SourceFile, Workspace};
 use std::fs;
 use std::path::Path;
 use tempfile::TempDir;
@@ -178,4 +178,42 @@ fn trang_som_bao_tong_la_uoc_tinh_va_con_trang() {
     assert_eq!(page.total, 3);
     assert!(!page.total_exact);
     assert!(page.has_more);
+}
+
+#[test]
+fn dừng_sớm_không_làm_thay_đổi_bộ_đếm_tệp_bị_bỏ_qua() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "src/a.rs", "needle needle needle\n");
+    write(root.path(), "src/binary.bin", "\0binary");
+    write(root.path(), "deploy/prod.env", "KEY=value\n");
+    write(root.path(), "src/large.rs", &"x".repeat(512 * 1024 + 1));
+
+    let early_workspace = Workspace::scan_exact(root.path()).unwrap();
+    let early = flow_local::exact_search::exact_search_page(
+        &early_workspace.files,
+        "needle",
+        ExactOptions::default(),
+        1,
+        None,
+    )
+    .unwrap();
+    assert!(!early.page.unwrap().total_exact);
+
+    let complete_workspace = Workspace::scan_exact(root.path()).unwrap();
+    let complete = exact_search(
+        &complete_workspace.files,
+        "needle",
+        ExactOptions::default(),
+        10,
+    )
+    .unwrap();
+    assert_eq!(complete.total, 3);
+    assert_eq!(early_workspace.skipped, complete_workspace.skipped);
+    assert!(early_workspace.skipped.contains_key(&SkipReason::NotText));
+    assert!(
+        early_workspace
+            .skipped
+            .contains_key(&SkipReason::SecretPath)
+    );
+    assert!(early_workspace.skipped.contains_key(&SkipReason::TooLarge));
 }
