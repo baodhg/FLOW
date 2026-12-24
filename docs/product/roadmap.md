@@ -14,6 +14,12 @@ Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng,
 | M4 Sửa mã có kiểm soát | Agent đề xuất diff, chạy test, chờ duyệt | Không ghi ngoài worktree, không có mạng, hoàn tác được; qua bộ thử tấn công bằng chỉ dẫn giấu trong mã |
 | M5 Tiếp việc từ agent khác | Nhận plan và phần bàn giao để làm tiếp | Tiếp đúng task trên các kịch bản có sẵn |
 
+## Cổng M2
+
+Ngày 2026-12-24, người dùng đồng ý thử viết lại truy vấn và bổ sung các dòng sát mép đoạn mã ngay trong `ask` (REQ-015, ADR-0003). M3 vẫn đo riêng chất lượng tìm kiếm.
+
+Chốt phiên bản, câu hỏi và đáp án trước khi chấm. Dùng bộ độc lập với bộ tinh chỉnh. Kiểm tra câu trả lời, bằng chứng cho từng ý và vị trí dòng. Khi đo thêm trên kho mã lớn, ghi số tệp thực đọc, phần bị bỏ qua, độ trễ và số câu thiếu bằng chứng. Báo riêng tỉ lệ tìm đúng tệp trong năm kết quả đầu và tỉ lệ trả lời đúng.
+
 ## Cổng M2.5
 
 Chỉ bắt đầu triển khai khi M2 có ít nhất 24 câu đúng trong 30 câu và mọi trích dẫn đều hợp lệ. Lịch bắt đầu giao diện sau M2 giữ nguyên (ADR-0010).

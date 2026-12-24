@@ -99,17 +99,23 @@ fn sections(harness: &Harness, hits: &[Hit]) -> Vec<Section> {
             });
         }
     }
-    for hit in hits {
-        let location = hit.location();
-        let mut text = format!("\n## Code {location}\n");
-        for (offset, line) in hit.text.lines().enumerate() {
-            let _ = writeln!(text, "{:>5} | {line}", hit.start_line + offset);
-        }
-        sections.push(Section {
-            label: format!("code {location}"),
-            text,
-            required: false,
-        });
-    }
+    sections.extend(hits.iter().map(code_section));
     sections
+}
+
+pub(crate) fn code_tokens(hit: &Hit) -> usize {
+    estimate_tokens(&code_section(hit).text)
+}
+
+fn code_section(hit: &Hit) -> Section {
+    let location = hit.location();
+    let mut text = format!("\n## Code {location}\n");
+    for (offset, line) in hit.text.lines().enumerate() {
+        let _ = writeln!(text, "{:>5} | {line}", hit.start_line + offset);
+    }
+    Section {
+        label: format!("code {location}"),
+        text,
+        required: false,
+    }
 }

@@ -34,7 +34,7 @@ llama-server -m <model.gguf> --ctx-size 34000 --port 8080
 ./target/release/flow-local ask "phiên đăng nhập hết hạn khi nào?" --repo ~/du-an
 ```
 
-Mỗi ý kèm dòng mã làm bằng chứng. Mã tìm được không đủ để trả lời thì FLOW nói là không đủ. Dòng được dẫn luôn có thật, nhưng hãy đọc nó trước khi tin vào ý được viết.
+Với câu hỏi có chữ cái ngoài ASCII, chẳng hạn tiếng Việt có dấu, FLOW gọi thêm model tại máy để tìm các từ khoá trong mã tiếng Anh. Mỗi ý kèm dòng mã làm bằng chứng. Mã tìm được không đủ để trả lời thì FLOW nói là không đủ. Dòng được dẫn luôn có thật, nhưng hãy đọc nó trước khi tin vào ý được viết.
 
 ## Đo model
 

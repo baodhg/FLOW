@@ -33,6 +33,12 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 
 Một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, phần cứng qua `machine`.
 
+## Truy xuất cho hỏi đáp
+
+`ask` giữ nguyên câu hỏi để trả lời. Khi câu hỏi có chữ cái ngoài ASCII, FLOW nhờ model tại máy đề nghị tối đa sáu cụm từ tiếng Anh, mỗi cụm tối đa 40 ký tự, rồi tìm theo cả câu gốc và các cụm từ này. Đây là cách nhận biết đơn giản, có thể bỏ sót tiếng Việt không dấu và áp dụng cả cho ngôn ngữ khác. Đầu ra của model chỉ là từ khoá, không điều khiển đường dẫn hoặc lệnh.
+
+FLOW dành ngân sách cho các đoạn gốc và định nghĩa trước. Với đoạn dài hơn tám dòng, nếu còn đủ chỗ thì lấy thêm tối đa tám dòng mỗi phía từ nội dung đã che bí mật. Trích dẫn dùng vị trí thực trong tệp. Khi chưa có bằng chứng, lượt tìm thêm vẫn loại các đoạn gốc đã xem theo ADR-0011. Các lệnh `search` và `context` không gọi model.
+
 ## MCP sau M2
 
 Theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md), mỗi client sẽ gọi cùng lõi Rust qua stdio. FLOW kiểm tra repo và quyền, lấy dữ liệu qua các nguồn hiện có, lọc trước khi ghép ngữ cảnh rồi kiểm tra kết quả trước khi trả. Giao diện MCP không chuyển nguyên tham số thành lệnh CLI. Công cụ trạng thái chỉ cho biết khả năng sẵn sàng, không trả toàn bộ báo cáo máy.

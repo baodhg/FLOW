@@ -10,9 +10,12 @@ use crate::runtime::{LlamaServer, Model, Timings};
 use crate::search::{Hit, search};
 use crate::workspace::SourceFile;
 
+const CONTEXT_LINES: usize = 8;
+const MAX_REWRITE_TOKENS: usize = 192;
 const MAX_ANSWER_TOKENS: usize = 1_024;
 const MAX_STATEMENTS: usize = 5;
 const MAX_EVIDENCE: usize = 2;
+const REWRITE: &str = "Translate the code search request into a short English query for BM25. Return 3 to 6 likely English code identifiers or keywords. Prefer precise domain nouns and verbs. Preserve specific API names. No explanations.";
 const MAX_SEARCH_WORDS: usize = 6;
 const MAX_SEARCH_CHARS: usize = 40;
 const MIN_QUOTE_SIGNS: usize = 4;
@@ -111,19 +114,41 @@ struct Round {
     report: AskReport,
     search: Vec<String>,
     omitted: Vec<String>,
+    ranked: Vec<String>,
 }
 
 pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<String>)> {
-    let hits = search(question.files, question.text, question.limit);
+    let mut query = question.text.to_owned();
+    let mut rewrite = None;
+    if !question.files.is_empty()
+        && question.limit > 0
+        && question
+            .text
+            .chars()
+            .any(|c| !c.is_ascii() && c.is_alphabetic())
+    {
+        assemble(question.text, question.harness, &[], question.budget_tokens)?;
+        let (words, timing) = rewrite_query(server, question.text)?;
+        query.push(' ');
+        query.push_str(&words.join(" "));
+        rewrite = Some((words, timing));
+    }
+    let hits = search(question.files, &query, question.limit);
     if hits.is_empty() {
-        return Ok((AskReport::insufficient(), Vec::new()));
+        let mut report = AskReport::insufficient();
+        if let Some((words, timing)) = rewrite {
+            report.searched = words;
+            report.timings.push(timing);
+            report.model = Some(server.model()?);
+        }
+        return Ok((report, Vec::new()));
     }
     let model = server.model()?;
     let first = read(server, question, hits)?;
     let mut report = first.report;
     let mut omitted = first.omitted;
     let more = if report.status == Status::Insufficient {
-        unseen(question, &first.search, &report.sources)
+        unseen(question, &first.search, &first.ranked)
     } else {
         Vec::new()
     };
@@ -137,7 +162,12 @@ pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<
             unverified: [report.unverified, second.report.unverified].concat(),
             ..second.report
         };
-        omitted = second.omitted;
+        omitted.extend(second.omitted);
+    }
+    if let Some((mut words, timing)) = rewrite {
+        report.timings.insert(0, timing);
+        words.extend(report.searched);
+        report.searched = words;
     }
     report.model = Some(model);
     tracing::info!(
@@ -148,19 +178,92 @@ pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<
     Ok((report, omitted))
 }
 
+fn rewrite_query(server: &LlamaServer, text: &str) -> Result<(Vec<String>, Timings)> {
+    #[derive(Deserialize)]
+    struct Query {
+        search: Vec<String>,
+    }
+    let schema = json!({
+        "type": "object",
+        "properties": {"search": search_schema()},
+        "required": ["search"]
+    });
+    let reply = server.chat(REWRITE, text, &schema, MAX_REWRITE_TOKENS)?;
+    let query: Query = serde_json::from_str(&reply.content).map_err(|error| {
+        Error::new(
+            ErrorCode::ModelFailed,
+            "invalid search query from the model",
+        )
+        .caused_by(error)
+    })?;
+    Ok((search_words(&query.search)?, reply.timings))
+}
+
+fn search_words(words: &[String]) -> Result<Vec<String>> {
+    require(
+        words.len() <= MAX_SEARCH_WORDS
+            && words.iter().all(|w| w.chars().count() <= MAX_SEARCH_CHARS),
+        ErrorCode::ModelFailed,
+        || "the model exceeded the search query limits".to_owned(),
+    )?;
+    Ok(words.iter().map(|word| printable(word)).collect())
+}
+
 fn unseen(question: &Question, words: &[String], shown: &[String]) -> Vec<Hit> {
     let mut hits = search(
         question.files,
         &words.join(" "),
-        question.limit + shown.len(),
+        question.limit.saturating_add(shown.len()),
     );
     hits.retain(|hit| !shown.contains(&hit.location()));
     hits.truncate(question.limit);
     hits
 }
 
+fn extend_excerpt(files: &[SourceFile], hit: &mut Hit, spare: &mut usize) {
+    if hit.end_line - hit.start_line < CONTEXT_LINES || *spare == 0 {
+        return;
+    }
+    let Some(file) = files.iter().find(|file| file.path == hit.path) else {
+        return;
+    };
+    let start = (hit.start_line - 1).saturating_sub(CONTEXT_LINES);
+    let end = (hit.end_line + CONTEXT_LINES).min(file.lines.len());
+    if start + 1 == hit.start_line && end == hit.end_line {
+        return;
+    }
+    let expanded = Hit {
+        start_line: start + 1,
+        end_line: end,
+        text: file.lines[start..end].join("\n"),
+        path: hit.path.clone(),
+        score: hit.score,
+    };
+    let extra =
+        crate::context::code_tokens(&expanded).saturating_sub(crate::context::code_tokens(hit));
+    if extra <= *spare {
+        *spare -= extra;
+        *hit = expanded;
+    }
+}
+
 fn read(server: &LlamaServer, question: &Question, hits: Vec<Hit>) -> Result<Round> {
-    let hits = with_definitions(question.files, hits);
+    let mut hits = with_definitions(question.files, hits);
+    let context = assemble(
+        question.text,
+        question.harness,
+        &hits,
+        question.budget_tokens,
+    )?;
+    let mut ranked = Vec::new();
+    let mut spare = context.budget_tokens - context.used_tokens;
+    for hit in &mut hits {
+        let location = hit.location();
+        if context.included.contains(&format!("code {location}")) {
+            ranked.push(location);
+            extend_excerpt(question.files, hit, &mut spare);
+        }
+    }
     let context = assemble(
         question.text,
         question.harness,
@@ -186,8 +289,9 @@ fn read(server: &LlamaServer, question: &Question, hits: Vec<Hit>) -> Result<Rou
         MAX_ANSWER_TOKENS,
     )?;
     let draft = Draft::parse(&reply.content)?;
-    let search = draft.search.iter().map(|word| printable(word)).collect();
+    let search = search_words(&draft.search)?;
     Ok(Round {
+        ranked,
         report: AskReport {
             sources,
             timings: vec![reply.timings],
@@ -305,6 +409,11 @@ fn printable(text: &str) -> String {
         .collect()
 }
 
+fn search_schema() -> serde_json::Value {
+    json!({ "type": "array", "maxItems": MAX_SEARCH_WORDS,
+        "items": { "type": "string", "maxLength": MAX_SEARCH_CHARS } })
+}
+
 fn answer_schema(sources: &[String]) -> serde_json::Value {
     json!({
         "type": "object",
@@ -326,8 +435,7 @@ fn answer_schema(sources: &[String]) -> serde_json::Value {
                     } }
                 }
             } },
-            "search": { "type": "array", "maxItems": MAX_SEARCH_WORDS,
-                "items": { "type": "string", "maxLength": MAX_SEARCH_CHARS } }
+            "search": search_schema()
         }
     })
 }

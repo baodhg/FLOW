@@ -358,3 +358,102 @@ fn hỏi_đáp_khi_chưa_có_máy_chủ_model_báo_lỗi_rõ() {
         "model_unreachable"
     );
 }
+
+#[test]
+fn hỏi_tiếng_việt_tìm_được_mã_chỉ_có_tên_tiếng_anh() {
+    let repo = repository();
+    let server = chat(&serde_json::json!({
+        "answered": true, "search": ["renew", "loan"], "statements": [
+            {"text": "Gia hạn.", "evidence": [
+                {"source": "loan3.rs:1-1", "quote": "fn renew_loan_3() {}"}
+            ]}
+        ]
+    }));
+    let output = run(
+        repo.path(),
+        &["ask", "Gia hạn khoản vay", "--json", "--server", &server],
+    );
+    let reply = json(&output);
+    let data = &reply["data"];
+    assert_eq!(data["status"], "answered", "{reply}");
+    assert_eq!(data["searched"], serde_json::json!(["renew", "loan"]));
+    assert_eq!(data["timings"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn hỏi_đáp_giữ_bằng_chứng_ngay_trước_mép_đoạn_và_số_dòng_gốc() {
+    let repo = tempfile::tempdir().unwrap();
+    let text = format!(
+        "{}/// Edits are ignored after loading.\n{}fn reload() {{}}\n",
+        "x\n".repeat(30),
+        "x\n".repeat(11)
+    );
+    fs::write(repo.path().join("example.rs"), text).unwrap();
+    let server = chat(&serde_json::json!({
+        "answered": true, "statements": [
+            {"text": "Edits are ignored.", "evidence": [
+                {"source": "example.rs:25-43", "quote": "Edits are ignored after loading."}
+            ]}
+        ]
+    }));
+    let reply = json(&run(
+        repo.path(),
+        &["ask", "reload", "--json", "--server", &server],
+    ));
+    assert_eq!(
+        reply["data"]["statements"][0]["citations"][0]["start_line"], 31,
+        "{reply}"
+    );
+}
+
+#[test]
+fn không_gửi_câu_hỏi_vượt_ngân_sách_để_viết_lại() {
+    let repo = repository();
+    let output = run(
+        repo.path(),
+        &[
+            "ask",
+            "Gia hạn khoản vay",
+            "--budget",
+            "1",
+            "--json",
+            "--server",
+            "127.0.0.1:1",
+        ],
+    );
+    assert_eq!(json(&output)["error"]["code"], "budget_too_small");
+}
+
+#[test]
+fn từ_khoá_model_vượt_giới_hạn_bị_từ_chối() {
+    let repo = repository();
+    let server = chat(&serde_json::json!({"search":["loan", "x".repeat(41)]}));
+    let output = run(
+        repo.path(),
+        &["ask", "Gia hạn khoản vay", "--json", "--server", &server],
+    );
+    assert_eq!(json(&output)["error"]["code"], "model_failed");
+}
+
+#[test]
+fn không_nới_đoạn_khi_phần_bổ_sung_làm_mất_bằng_chứng_gốc() {
+    let repo = tempfile::tempdir().unwrap();
+    let text = format!(
+        "{}{}{}fn reload() {{}}\n",
+        "x\n".repeat(30),
+        "y".repeat(4096),
+        "\n".repeat(12)
+    );
+    fs::write(repo.path().join("example.rs"), text).unwrap();
+    let server = chat(&serde_json::json!({"answered":false, "statements":[]}));
+    let output = run(
+        repo.path(),
+        &[
+            "ask", "reload", "--budget", "150", "--json", "--server", &server,
+        ],
+    );
+    assert_eq!(
+        json(&output)["data"]["sources"],
+        serde_json::json!(["example.rs:33-43"])
+    );
+}

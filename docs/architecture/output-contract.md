@@ -77,7 +77,7 @@ Tham số: `--limit`, từ 1 đến 100, và `--cursor` lấy từ `next_cursor`
 | Lệnh | Phân trang |
 |---|---|
 | `search` | Có |
-| `ask` | Không; tối đa sáu ý mỗi câu trả lời |
+| `ask` | Không, tối đa năm ý mỗi câu trả lời |
 | `context` | Không; giới hạn bằng ngân sách token, phần bị loại nằm trong `omitted` |
 | `doctor`, `bench` | Không; mỗi lần chạy là một báo cáo |
 
