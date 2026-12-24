@@ -7,7 +7,7 @@
 | Mã nguồn | Bị gửi ra ngoài máy | Chỉ loopback, không proxy, không theo chuyển hướng |
 | Khoá, mật khẩu | Lọt vào ngữ cảnh hoặc log | Bỏ qua tệp nhạy cảm, che dòng giống bí mật |
 | Tệp ngoài repo | Bị đọc qua liên kết tượng trưng | Không đi theo liên kết |
-| Cây làm việc của người dùng | Bị sửa ngoài ý muốn | Chưa có khả năng ghi |
+| Cây làm việc của người dùng | Bị sửa ngoài ý muốn | Chưa có khả năng ghi; Desk chỉ ghi trong thư mục worktree người dùng chọn |
 
 ## Ranh giới tin cậy
 
@@ -45,6 +45,20 @@ Cần người dùng duyệt riêng trước khi viết mã.
 - Người dùng duyệt diff trước khi áp vào nhánh.
 - Giới hạn số vòng, thời gian và số tệp mỗi việc.
 - Có bộ thử tấn công bằng chỉ dẫn giấu trong mã, chạy trong CI.
+
+## Điều kiện cho Desk
+
+Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), chưa có trong mã. Desk là nơi duy nhất FLOW chạy lệnh của người dùng.
+
+- Terminal và agent là chương trình người dùng chỉ định, nên được tin như người dùng. Repo, đầu ra của model và đầu ra của agent không được chọn chương trình, tham số hay thư mục chạy.
+- Trang không có API chạy lệnh tự do. Mỗi lệnh IPC nhận tham số có kiểu, ví dụ mã terminal hoặc mã worktree, và lõi Rust tự ghép đường dẫn từ thư mục đã chọn.
+- Đường ghi mới chỉ có hai: tạo và xoá worktree trong thư mục worktree người dùng chọn, và tệp cài đặt theo ADR-0013. Xoá worktree còn thay đổi chưa commit thì phải hỏi.
+- Mọi tiến trình con nằm trong một nhóm tiến trình do Desk giữ. Đóng Desk thì dừng cả nhóm, kể cả khi Desk bị buộc thoát lần trước thì lần mở sau dọn phần còn sót.
+- Webview không có mạng ngoài trang trong binary. FLOW không gửi mã ra ngoài máy. Agent trên mây do người dùng chạy thì tự gửi mã tới nhà cung cấp của nó; Desk ghi rõ điều này trên mỗi agent.
+- Nội dung terminal, diff và đầu ra agent hiện như văn bản, không bao giờ như HTML.
+- Có test cho từng điều kiện, gồm tham số giả làm đường dẫn ngoài thư mục đã chọn và tiến trình con cố sống sót khi Desk đóng.
+
+Sandbox của hệ điều hành cho agent thuộc mốc M4, chưa làm ở mốc W. Ở mốc W, agent có quyền như chính người dùng chạy nó trong terminal.
 
 ## Quyền MCP theo repo
 

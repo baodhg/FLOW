@@ -1,6 +1,7 @@
 # ADR-0010: Giao diện chạy trên localhost trước, Desk bọc lại sau
 
-- Trạng thái: Đã chốt
+- Trạng thái: Đã thay thế một phần
+- Thay bởi: [ADR-0014](ADR-0014-tauri-desk-workspace.md) cho phần Desk; phần localhost vẫn áp dụng
 - Ngày: 2026-12-24
 - Yêu cầu: REQ-007, REQ-009, REQ-021, REQ-022, REQ-023, REQ-024
 

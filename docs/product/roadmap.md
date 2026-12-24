@@ -1,6 +1,6 @@
 # Lộ trình
 
-Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, việc kế tiếp là M2. Cùng ngày, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018).
+Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, việc kế tiếp là M2. Cùng ngày, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
 
 Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng, không đi tiếp. Các ngưỡng đã duyệt, xem lại sau lần đo đầu tiên.
 
@@ -9,10 +9,24 @@ Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng,
 | M0 Nền | Tìm mã, ghép ngữ cảnh, đo máy | Test và lint sạch trên macOS và Linux |
 | M1 Chọn model | Biết model và context nào hợp máy 32 GB | Xem cổng M1 bên dưới |
 | M2 Hỏi đáp chỉ đọc | `ask` trả lời kèm `tệp:dòng` | Mọi trích dẫn trỏ tới dòng có thật; 30 câu hỏi có đáp án, đúng từ 80% |
+| W Không gian làm việc, chạy song song M2 ([ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md)) | Desk mở nhiều repo, terminal, nhiều agent trong worktree, soát diff | Xem cổng W bên dưới |
 | M2.5 MCP chỉ đọc | Agent và trình soạn thảo tìm mã, lấy ngữ cảnh và xem trạng thái | Hai client độc lập vượt qua cổng M2.5 bên dưới |
 | M3 Tìm kiếm tốt hơn | Câu tiếng Việt tìm được mã tiếng Anh | hit@5 từ 14/20 lên ít nhất 17/20 và kiểm lại trên bộ câu hỏi chưa dùng để chỉnh |
 | M4 Sửa mã có kiểm soát | Agent đề xuất diff, chạy test, chờ duyệt | Không ghi ngoài worktree, không có mạng, hoàn tác được; qua bộ thử tấn công bằng chỉ dẫn giấu trong mã |
 | M5 Tiếp việc từ agent khác | Nhận plan và phần bàn giao để làm tiếp | Tiếp đúng task trên các kịch bản có sẵn |
+
+## Cổng W
+
+Người dùng mở mốc ngày 2026-12-24. Ngưỡng do agent đề xuất, xem lại sau lần đo đầu tiên. Đo trên máy thật khi Docker và trình soạn thảo đang mở.
+
+| Phép đo | Ngưỡng |
+|---|---|
+| Dung lượng Desk | Dưới 30 MB |
+| `footprint` lúc rảnh, một repo, chưa mở terminal | Dưới 250 MB |
+| Từ lúc mở tới khi giao diện dùng được | Dưới 1 giây |
+| Bốn agent và ba terminal cùng chạy, đóng Desk | Không còn tiến trình con nào sau 2 giây |
+| Agent tạo và dọn worktree | Không ghi ngoài thư mục worktree, cây đang làm không đổi |
+| Webview khi đang dùng | Không có yêu cầu mạng nào ra ngoài binary |
 
 ## Cổng M2.5
 
@@ -78,7 +92,7 @@ Bản Q4 của 35B-A3B nặng 22 GB nên không để đủ chỗ cho môi trư�
 
 ## Giao diện
 
-[Thiết kế](design.md) đã duyệt, mã bắt đầu sau khi M2 qua cổng: `flow-local ui` trên localhost trước (REQ-022), Desk sau (REQ-023). Trang giới thiệu (REQ-024) đi cùng lần giới thiệu rộng sau M2.
+[Thiết kế](design.md) đã duyệt. Desk bằng Tauri làm ngay trong mốc W (REQ-023, ADR-0014). `flow-local ui` trên localhost (REQ-022) vẫn bắt đầu sau khi M2 qua cổng. Trang giới thiệu (REQ-024) đi cùng lần giới thiệu rộng sau M2.
 
 ## Để sau
 
