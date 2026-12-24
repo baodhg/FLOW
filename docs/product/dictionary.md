@@ -66,20 +66,22 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `Worktree.behind` | số nguyên | Số commit đi sau upstream |
 | `DiffReport.worktree` | chuỗi | Worktree được đọc |
 | `DiffReport.base_branch` | chuỗi hoặc null | Nhánh worktree gốc dùng làm mốc |
-| `DiffReport.files` | danh sách `DiffFile` | Tệp có diff đã lọc |
-| `DiffReport.omitted` | danh sách `OmittedFile` | Tệp nhạy cảm hoặc nhị phân bị bỏ qua |
+| `DiffReport.files` | danh sách `DiffFile` | Tệp có diff đã lọc, gồm tệp văn bản mới chưa theo dõi |
+| `DiffReport.omitted` | danh sách `OmittedFile` | Tệp đã đổi nhưng không hiện nội dung, kèm lý do |
 | `DiffReport.redacted_lines` | số nguyên | Số dòng diff bị che |
 | `DiffReport.truncated` | đúng hoặc sai | Diff đã chạm giới hạn kích thước |
 | `DiffFile.path` | chuỗi | Đường dẫn tệp trong repo |
+| `DiffFile.status` | chuỗi | `added`, `modified`, `deleted`, `renamed` hoặc `untracked` |
+| `DiffFile.old_path` | chuỗi hoặc null | Tên cũ khi tệp đổi tên. Một trong hai tên thuộc loại phải bỏ qua thì mọi lần đổi tên trong diff hiện thành một tệp xoá và một tệp mới |
 | `DiffFile.hunks` | danh sách `DiffHunk` | Các đoạn diff |
-| `DiffHunk.header` | chuỗi | Tiêu đề hunk với khoảng dòng hai phía |
+| `DiffHunk.header` | chuỗi | Khoảng dòng hai phía của hunk, không kèm dòng ngữ cảnh của git |
 | `DiffHunk.lines` | danh sách `DiffLine` | Các dòng đã che bí mật |
 | `DiffLine.kind` | chuỗi | Dấu dòng: khoảng trắng, thêm hoặc xoá |
 | `DiffLine.old_line` | số nguyên hoặc null | Số dòng ở bản gốc |
 | `DiffLine.new_line` | số nguyên hoặc null | Số dòng ở bản mới |
 | `DiffLine.text` | chuỗi | Nội dung đã lọc |
 | `OmittedFile.path` | chuỗi | Tệp bị bỏ qua |
-| `OmittedFile.reason` | chuỗi | `sensitive_path`, `hidden`, `build_directory`, `lock_or_minified` hoặc `binary` |
+| `OmittedFile.reason` | chuỗi | `sensitive_path`, `hidden`, `build_directory`, `lock_or_minified`, `binary`, `not_text`, `not_a_file`, `too_large`, `size_limit` hoặc `unreadable` |
 | `ContextPack.budget_tokens` | số nguyên | Ngân sách được yêu cầu |
 | `ContextPack.used_tokens` | số nguyên | Số token ước lượng đã dùng |
 | `ContextPack.included` | danh sách chuỗi | Tên các phần đã đưa vào |

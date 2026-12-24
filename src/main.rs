@@ -303,7 +303,11 @@ fn worktree_diff(worktree: &Path) -> Result<Answer> {
 fn format_diff(report: &DiffReport) -> String {
     let mut text = String::new();
     for file in &report.files {
-        let _ = writeln!(text, "--- {}", file.path);
+        let renamed = file
+            .old_path
+            .as_ref()
+            .map_or_else(String::new, |old| format!(" from {old}"));
+        let _ = writeln!(text, "--- {} ({}{renamed})", file.path, file.status);
         for hunk in &file.hunks {
             let _ = writeln!(text, "{}", hunk.header);
             for line in &hunk.lines {

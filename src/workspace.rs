@@ -14,7 +14,7 @@ use crate::error::{Error, ErrorCode, Result, require};
 const MAX_SOURCE_BYTES: u64 = 512 * 1024;
 const MAX_DATA_BYTES: u64 = 32 * 1024;
 const GIT_DIR: &str = ".git";
-const REDACTED: &str = "[redacted]";
+pub const REDACTED: &str = "[redacted]";
 
 const BUILD_DIRS: &[&str] = &[
     "node_modules",
@@ -74,6 +74,8 @@ static UNQUOTED_SECRET: LazyLock<Option<Regex>> = LazyLock::new(|| {
     )
     .ok()
 });
+static KEY_BODY: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"^\W*[A-Za-z0-9+/]{60,}={0,2}(\\n)?\W*$").ok());
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SourceFile {
@@ -176,7 +178,10 @@ fn open_root(root: &Path) -> Result<PathBuf> {
         format!("workspace {} is not a directory", root.display())
     })?;
     require(
-        SECRET_PATH.is_some() && SECRET_VALUE.is_some() && UNQUOTED_SECRET.is_some(),
+        SECRET_PATH.is_some()
+            && SECRET_VALUE.is_some()
+            && UNQUOTED_SECRET.is_some()
+            && KEY_BODY.is_some(),
         ErrorCode::Internal,
         || "secret filters failed to compile".to_owned(),
     )?;
@@ -191,46 +196,12 @@ fn walker(root: &Path) -> WalkBuilder {
 
 const OUTSIDE: &str = "is outside the workspace";
 
-pub fn locate_folder(root: &Path, path: &str) -> Result<PathBuf> {
-    let (target, _) = locate(
-        &open_root(root)?,
-        path,
-        "is outside the opened folder; open that folder to work in it",
-    )?;
-    require(target.is_dir(), ErrorCode::InvalidArgument, || {
-        format!("{path:?} is not a folder")
-    })?;
-    Ok(target)
-}
-
-fn locate(root: &Path, path: &str, outside: &str) -> Result<(PathBuf, Vec<String>)> {
-    let refuse = |why: &str| Error::new(ErrorCode::InvalidArgument, format!("{path:?} {why}"));
-    let mut target = root.to_owned();
-    let mut names = Vec::new();
-    for component in Path::new(path).components() {
-        let Component::Normal(name) = component else {
-            return Err(refuse(outside));
-        };
-        target.push(name);
-        names.push(name.to_string_lossy().into_owned());
-        let kind = fs::symlink_metadata(&target)
-            .map_err(|error| refuse("is no such file or folder in the workspace").caused_by(error))?
-            .file_type();
-        if kind.is_symlink() {
-            return Err(refuse("goes through a symbolic link"));
-        }
-    }
-    Ok((target, names))
-}
-
 pub fn read_file(root: &Path, path: &str) -> Result<(SourceFile, usize)> {
     let root = open_root(root)?;
-    let refuse = |why: &str| Error::new(ErrorCode::InvalidArgument, format!("{path:?} {why}"));
-    let (target, names) = locate(&root, path, OUTSIDE)?;
-    let Some((_, folders)) = names.split_last() else {
-        return Err(refuse(OUTSIDE));
-    };
+    let (target, names) = resolve_inside(&root, path, OUTSIDE)?;
+    let refuse = |why: &str| refuse(path, why);
     let skipped = |reason: SkipReason| refuse(&format!("is not read by FLOW: {reason}"));
+    let folders = names.split_last().map_or(&[][..], |(_, folders)| folders);
     for folder in folders {
         if is_hidden(folder) {
             return Err(skipped(SkipReason::Hidden));
@@ -246,6 +217,62 @@ pub fn read_file(root: &Path, path: &str) -> Result<(SourceFile, usize)> {
         return Err(refuse("is ignored by the repository"));
     }
     read_source(&target, &names.join("/")).map_err(skipped)
+}
+
+pub fn open_folder(root: &Path, path: &str) -> Result<PathBuf> {
+    let root = open_root(root)?;
+    if path == "." {
+        return Ok(root);
+    }
+    folder_inside(&root, path, OUTSIDE)
+}
+
+pub fn locate_folder(root: &Path, path: &str) -> Result<PathBuf> {
+    let root = open_root(root)?;
+    if path.is_empty() {
+        return Ok(root);
+    }
+    folder_inside(
+        &root,
+        path,
+        "is outside the opened folder; open that folder to work in it",
+    )
+}
+
+fn folder_inside(root: &Path, path: &str, outside: &str) -> Result<PathBuf> {
+    let (target, _) = resolve_inside(root, path, outside)?;
+    if !target.is_dir() {
+        return Err(refuse(path, "is not a folder"));
+    }
+    Ok(target)
+}
+
+fn resolve_inside(root: &Path, path: &str, outside: &str) -> Result<(PathBuf, Vec<String>)> {
+    let mut target = root.to_owned();
+    let mut names = Vec::new();
+    for component in Path::new(path).components() {
+        let Component::Normal(name) = component else {
+            return Err(refuse(path, outside));
+        };
+        target.push(name);
+        names.push(name.to_string_lossy().into_owned());
+        let kind = fs::symlink_metadata(&target)
+            .map_err(|error| {
+                refuse(path, "is no such file or folder in the workspace").caused_by(error)
+            })?
+            .file_type();
+        if kind.is_symlink() {
+            return Err(refuse(path, "goes through a symbolic link"));
+        }
+    }
+    if names.is_empty() {
+        return Err(refuse(path, outside));
+    }
+    Ok((target, names))
+}
+
+fn refuse(path: &str, why: &str) -> Error {
+    Error::new(ErrorCode::InvalidArgument, format!("{path:?} {why}"))
 }
 
 fn is_listed(root: &Path, target: &Path) -> bool {
@@ -310,6 +337,22 @@ fn read_source(
     } else {
         MAX_SOURCE_BYTES
     };
+    let text = read_text(path, limit)?;
+    let (lines, redacted) = redact(&text, is_config_path(relative));
+    Ok((
+        SourceFile {
+            path: relative.to_owned(),
+            lines,
+        },
+        redacted,
+    ))
+}
+
+pub fn read_new_text(path: &Path) -> std::result::Result<String, SkipReason> {
+    read_text(path, MAX_SOURCE_BYTES)
+}
+
+fn read_text(path: &Path, limit: u64) -> std::result::Result<String, SkipReason> {
     let size = fs::metadata(path)
         .map_err(|_| SkipReason::Unreadable)?
         .len();
@@ -320,15 +363,37 @@ fn read_source(
     if bytes.contains(&0) {
         return Err(SkipReason::NotText);
     }
-    let text = String::from_utf8(bytes).map_err(|_| SkipReason::NotText)?;
-    let (lines, redacted) = redact(&text, CONFIG_EXTENSIONS.contains(&extension));
-    Ok((
-        SourceFile {
-            path: relative.to_owned(),
-            lines,
-        },
-        redacted,
-    ))
+    String::from_utf8(bytes).map_err(|_| SkipReason::NotText)
+}
+
+pub fn is_config_path(relative: &str) -> bool {
+    let lower = relative.to_lowercase();
+    lower
+        .rsplit_once('.')
+        .is_some_and(|(_, extension)| CONFIG_EXTENSIONS.contains(&extension))
+}
+
+pub fn secret_lines(fragment: &[&str], is_config: bool) -> Vec<bool> {
+    let (safe, _) = redact(&fragment.join("\n"), is_config);
+    let mut secret: Vec<bool> = fragment
+        .iter()
+        .enumerate()
+        .map(|(index, line)| {
+            safe.get(index).is_some_and(|safe| safe != line)
+                || KEY_BODY
+                    .as_ref()
+                    .is_none_or(|pattern| pattern.is_match(line))
+        })
+        .collect();
+    let first_mark = fragment.iter().position(|line| {
+        line.contains("PRIVATE KEY") && (line.contains("-----BEGIN") || line.contains("-----END"))
+    });
+    if let Some(end) = first_mark
+        && !fragment[end].contains("-----BEGIN")
+    {
+        secret[..=end].fill(true);
+    }
+    secret
 }
 
 pub fn redact(text: &str, is_config: bool) -> (Vec<String>, usize) {

@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -5,11 +7,15 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::error::{Error, ErrorCode, Result};
+use crate::error::{Error, ErrorCode, Result, require};
 use crate::process::run_git;
-use crate::workspace::{diff_skip_reason, redact};
+use crate::workspace::{
+    REDACTED, diff_skip_reason, is_config_path, open_folder, read_new_text, secret_lines,
+};
 
 const GIT_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_NEW_FILE_BYTES: usize = 1024 * 1024;
+const OVER_LIMIT: &str = "size_limit";
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct RepositoryListing {
@@ -50,7 +56,25 @@ pub struct DiffReport {
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct DiffFile {
     pub path: String,
+    pub status: FileStatus,
+    pub old_path: Option<String>,
     pub hunks: Vec<DiffHunk>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FileStatus {
+    Added,
+    Modified,
+    Deleted,
+    Renamed,
+    Untracked,
+}
+
+impl fmt::Display for FileStatus {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.serialize(formatter)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -92,7 +116,7 @@ pub fn list_repositories(directory: &Path, max_depth: usize) -> Result<Repositor
     collect_repositories(&root, 0, max_depth, &mut paths, &mut skipped)?;
     paths.sort_by_key(|path| path.join(".git").is_file());
     let mut repos = Vec::new();
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     for path in paths {
         let key = match git(&path, &["rev-parse", "--git-common-dir"]) {
             Ok(value) => {
@@ -274,37 +298,71 @@ fn parse_status(path: &str, branch: Option<String>, detached: bool, text: &str) 
     }
 }
 
+pub fn diff_inside(folder: &Path, worktree: &str) -> Result<DiffReport> {
+    let path = open_folder(folder, worktree)?;
+    let top = read(&path, &["rev-parse", "--show-toplevel"])?;
+    let listed = parse_worktrees(&read(&path, &["worktree", "list", "--porcelain"])?);
+    let is_here = |found: &str| Path::new(found).canonicalize().is_ok_and(|at| at == path);
+    require(
+        is_here(top.trim()) && listed.iter().any(|entry| is_here(&entry.0)),
+        ErrorCode::InvalidArgument,
+        || {
+            format!(
+                "{worktree:?} is not a git worktree, or git resolved it to a different directory"
+            )
+        },
+    )?;
+    diff(&path)
+}
+
 pub fn diff(worktree: &Path) -> Result<DiffReport> {
     let path = worktree.canonicalize().map_err(|error| {
         Error::new(ErrorCode::WorkspaceUnreadable, "cannot open worktree").caused_by(error)
     })?;
-    let _ = git(&path, &["rev-parse", "--show-toplevel"])
-        .map_err(|reason| Error::new(ErrorCode::WorkspaceUnreadable, reason))?;
-    let records = git(&path, &["worktree", "list", "--porcelain"])
-        .map_err(|reason| Error::new(ErrorCode::WorkspaceUnreadable, reason))?;
-    let worktrees = parse_worktrees(&records);
+    let top = read(&path, &["rev-parse", "--show-toplevel"])?;
+    let top = Path::new(top.trim_end_matches('\n'));
+    let worktrees = parse_worktrees(&read(&path, &["worktree", "list", "--porcelain"])?);
     let base = worktrees.first().and_then(|entry| entry.1.clone());
     let base_name = base.as_deref().unwrap_or("main");
     let base_ref = format!("refs/heads/{base_name}");
-    let merge = git(&path, &["merge-base", &base_ref, "HEAD"])
-        .map_err(|reason| Error::new(ErrorCode::WorkspaceUnreadable, reason))?;
+    let merge = read(&path, &["merge-base", &base_ref, "HEAD"])?;
     let merge = merge.trim();
-    let status = git(
+    let listed = read(
         &path,
         &[
-            "status",
+            "diff",
+            "--no-ext-diff",
+            "--find-renames",
+            "--no-relative",
             "--ignore-submodules=all",
-            "--porcelain=v2",
-            "--branch",
+            "--name-status",
+            "-z",
+            merge,
         ],
-    )
-    .map_err(|reason| Error::new(ErrorCode::WorkspaceUnreadable, reason))?;
-    let diff_result = run_git(
+    )?;
+    let changes = parse_changes(&listed);
+    let hides_a_side = changes.iter().any(|(old, new)| {
+        old.is_some_and(|old| diff_skip_reason(old).is_some() || diff_skip_reason(new).is_some())
+    });
+    let renames = if hides_a_side {
+        "--no-renames"
+    } else {
+        "--find-renames"
+    };
+    let result = run_git(
         &[
+            "-c",
+            "core.quotePath=false",
+            "-c",
+            "diff.suppressBlankEmpty=false",
             "diff",
             "--no-ext-diff",
             "--no-textconv",
             "--no-color",
+            renames,
+            "--no-relative",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
             "--ignore-submodules=all",
             "--unified=3",
             merge,
@@ -313,52 +371,49 @@ pub fn diff(worktree: &Path) -> Result<DiffReport> {
         GIT_TIMEOUT,
     )
     .map_err(|error| Error::new(ErrorCode::WorkspaceUnreadable, error.to_string()))?;
-    if !diff_result.success {
-        return Err(Error::new(
-            ErrorCode::WorkspaceUnreadable,
-            diff_result.stderr.trim(),
-        ));
-    }
-    let truncated = diff_result.stdout_truncated;
+    require(result.success, ErrorCode::WorkspaceUnreadable, || {
+        result.stderr.trim().to_owned()
+    })?;
+    let mut truncated = result.stdout_truncated;
     let safe_diff = if truncated {
-        &diff_result.stdout[..diff_result.stdout.rfind('\n').unwrap_or(0)]
+        &result.stdout[..result.stdout.rfind('\n').unwrap_or(0)]
     } else {
-        &diff_result.stdout
+        &result.stdout
     };
-    let (files, mut omitted, redacted_lines) = parse_diff(safe_diff);
-    for line in status.lines().filter_map(|line| line.strip_prefix("? ")) {
-        if let Some(reason) = diff_skip_reason(line) {
-            omitted.push(OmittedFile {
-                path: line.to_owned(),
-                reason: reason.to_owned(),
-            });
-        } else {
-            let item = path.join(line);
-            if let Ok(metadata) = fs::symlink_metadata(&item)
-                && metadata.file_type().is_file()
-            {
-                let reason = if metadata.len() > 512 * 1024 {
-                    Some("too_large")
-                } else {
-                    fs::read(&item).ok().and_then(|bytes| {
-                        if bytes.contains(&0) {
-                            Some("binary")
-                        } else if std::str::from_utf8(&bytes).is_err() {
-                            Some("not_text")
-                        } else {
-                            None
-                        }
-                    })
-                };
-                if let Some(reason) = reason {
-                    omitted.push(OmittedFile {
-                        path: line.to_owned(),
-                        reason: reason.to_owned(),
-                    });
-                }
+    let (mut files, mut omitted, mut redacted_lines) = parse_diff(safe_diff);
+    if truncated {
+        let known: BTreeSet<&str> = files
+            .iter()
+            .map(|file| file.path.as_str())
+            .chain(omitted.iter().map(|file| file.path.as_str()))
+            .collect();
+        let cut: Vec<OmittedFile> = changes
+            .iter()
+            .flat_map(|(old, new)| old.filter(|_| hides_a_side).into_iter().chain([*new]))
+            .filter(|name| !known.contains(name))
+            .map(|name| OmittedFile::new(name, diff_skip_reason(name).unwrap_or(OVER_LIMIT)))
+            .collect();
+        omitted.extend(cut);
+    }
+    let untracked = read(top, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let mut new_bytes = 0;
+    for name in untracked.split_terminator('\0') {
+        match read_new_file(top, name) {
+            Ok(text) if new_bytes + text.len() > MAX_NEW_FILE_BYTES => {
+                truncated = true;
+                omitted.push(OmittedFile::new(name, OVER_LIMIT));
             }
+            Ok(text) => {
+                new_bytes += text.len();
+                let (file, redacted) = new_file(name, &text);
+                redacted_lines += redacted;
+                files.push(file);
+            }
+            Err(reason) => omitted.push(OmittedFile::new(name, &reason)),
         }
     }
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    omitted.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(DiffReport {
         worktree: display_path(&path),
         base_branch: base,
@@ -369,103 +424,229 @@ pub fn diff(worktree: &Path) -> Result<DiffReport> {
     })
 }
 
-fn parse_diff(text: &str) -> (Vec<DiffFile>, Vec<OmittedFile>, usize) {
-    let mut files = Vec::new();
-    let mut omitted = Vec::new();
+impl OmittedFile {
+    fn new(path: &str, reason: &str) -> Self {
+        Self {
+            path: path.to_owned(),
+            reason: reason.to_owned(),
+        }
+    }
+}
+
+fn read_new_file(top: &Path, name: &str) -> std::result::Result<String, String> {
+    if let Some(reason) = diff_skip_reason(name) {
+        return Err(reason.to_owned());
+    }
+    let path = top.join(name);
+    let metadata = fs::symlink_metadata(&path).map_err(|_| "unreadable".to_owned())?;
+    if !metadata.is_file() {
+        return Err("not_a_file".to_owned());
+    }
+    read_new_text(&path).map_err(|reason| reason.to_string())
+}
+
+fn new_file(name: &str, text: &str) -> (DiffFile, usize) {
+    let lines: Vec<DiffLine> = text
+        .lines()
+        .enumerate()
+        .map(|(index, line)| DiffLine {
+            kind: "+".to_owned(),
+            old_line: None,
+            new_line: Some(index + 1),
+            text: line.to_owned(),
+        })
+        .collect();
+    let mut file = DiffFile {
+        path: name.to_owned(),
+        status: FileStatus::Untracked,
+        old_path: None,
+        hunks: Vec::new(),
+    };
+    if !lines.is_empty() {
+        file.hunks.push(DiffHunk {
+            header: format!("@@ -0,0 +1,{} @@", lines.len()),
+            lines,
+        });
+    }
+    let redacted = redact_file(&mut file);
+    (file, redacted)
+}
+
+fn redact_file(file: &mut DiffFile) -> usize {
+    let is_config = is_config_path(&file.path);
     let mut redacted = 0;
+    for hunk in &mut file.hunks {
+        let mut secret = vec![false; hunk.lines.len()];
+        for other_side in ["+", "-"] {
+            let (places, texts): (Vec<usize>, Vec<&str>) = hunk
+                .lines
+                .iter()
+                .enumerate()
+                .filter(|(_, line)| line.kind != other_side)
+                .map(|(place, line)| (place, line.text.as_str()))
+                .unzip();
+            for (place, is_secret) in places.into_iter().zip(secret_lines(&texts, is_config)) {
+                secret[place] |= is_secret;
+            }
+        }
+        for (line, _) in hunk
+            .lines
+            .iter_mut()
+            .zip(secret)
+            .filter(|(_, secret)| *secret)
+        {
+            REDACTED.clone_into(&mut line.text);
+            redacted += 1;
+        }
+    }
+    redacted
+}
+
+fn parse_changes(text: &str) -> Vec<(Option<&str>, &str)> {
+    let mut fields = text.split_terminator('\0');
+    let mut changes = Vec::new();
+    while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
+        if status.starts_with('R')
+            && let Some(new) = fields.next()
+        {
+            changes.push((Some(path), new));
+        } else {
+            changes.push((None, path));
+        }
+    }
+    changes
+}
+
+fn parse_diff(text: &str) -> (Vec<DiffFile>, Vec<OmittedFile>, usize) {
+    let mut files: Vec<DiffFile> = Vec::new();
+    let mut omitted = Vec::new();
     let mut current: Option<DiffFile> = None;
     let mut old_line = 0;
     let mut new_line = 0;
-    let mut skip_current = false;
     for line in text.lines() {
-        if let Some(path) = line.strip_prefix("diff --git a/") {
-            if let Some(file) = current.take()
-                && !skip_current
-            {
-                files.push(file);
-            }
-            let path = path.split_once(" b/").map_or(path, |(_, path)| path);
-            skip_current = false;
-            if let Some(reason) = diff_skip_reason(path) {
-                omitted.push(OmittedFile {
-                    path: path.to_owned(),
-                    reason: reason.to_owned(),
-                });
-                skip_current = true;
-            } else if line.contains("Binary files ") {
-                omitted.push(OmittedFile {
-                    path: path.to_owned(),
-                    reason: "binary".to_owned(),
-                });
-                skip_current = true;
+        if let Some(names) = line.strip_prefix("diff --git ") {
+            keep_file(current.take(), &mut files, &mut omitted);
+            let path = header_path(names);
+            if let Some(reason) = path.as_deref().and_then(diff_skip_reason) {
+                omitted.push(OmittedFile::new(path.as_deref().unwrap_or(names), reason));
+                continue;
             }
             current = Some(DiffFile {
-                path: path.to_owned(),
+                status: if path.is_some() {
+                    FileStatus::Modified
+                } else {
+                    FileStatus::Renamed
+                },
+                path: path.unwrap_or_else(|| names.to_owned()),
+                old_path: None,
                 hunks: Vec::new(),
             });
-        } else if line.starts_with("Binary files ") {
-            if let Some(file) = current.as_ref() {
-                omitted.push(OmittedFile {
-                    path: file.path.clone(),
-                    reason: "binary".to_owned(),
-                });
-                skip_current = true;
-            }
-        } else if skip_current {
             continue;
+        }
+        let Some(file) = current.as_mut() else {
+            continue;
+        };
+        if line.starts_with("new file mode ") {
+            file.status = FileStatus::Added;
+        } else if line.starts_with("deleted file mode ") {
+            file.status = FileStatus::Deleted;
+        } else if let Some(name) = line.strip_prefix("rename from ") {
+            file.old_path = unquote(name);
+        } else if let Some(name) = line.strip_prefix("rename to ") {
+            file.path = unquote(name).unwrap_or_else(|| name.to_owned());
+        } else if line.starts_with("Binary files ") {
+            omitted.push(OmittedFile::new(&file.path, "binary"));
+            current = None;
         } else if line.starts_with("@@ ") {
-            if let Some(file) = current.as_mut() {
-                let (old_start, new_start) = hunk_starts(line);
-                old_line = old_start;
-                new_line = new_start;
-                file.hunks.push(DiffHunk {
-                    header: line.to_owned(),
-                    lines: Vec::new(),
-                });
-            }
-        } else if let Some(kind) = line.chars().next()
-            && matches!(kind, ' ' | '+' | '-')
+            (old_line, new_line) = hunk_starts(line);
+            file.hunks.push(DiffHunk {
+                header: line_ranges(line),
+                lines: Vec::new(),
+            });
+        } else if let Some(hunk) = file.hunks.last_mut()
+            && let Some(kind @ (' ' | '+' | '-')) = line.chars().next()
         {
-            let old = (kind != '+').then_some(old_line);
-            let new = (kind != '-').then_some(new_line);
-            if kind != '+' {
-                old_line += 1;
-            }
-            if kind != '-' {
-                new_line += 1;
-            }
-            let content = line.get(1..).unwrap_or_default();
-            let extension = current
-                .as_ref()
-                .map_or("", |file| file.path.rsplit('.').next().unwrap_or(""));
-            let (safe, count) = redact(
-                content,
-                matches!(
-                    extension,
-                    "yaml" | "yml" | "toml" | "ini" | "conf" | "cfg" | "properties" | "tfvars"
-                ),
-            );
-            redacted += count;
-            let text = safe
-                .first()
-                .cloned()
-                .unwrap_or_else(|| "[redacted]".to_owned());
-            if let Some(hunk) = current.as_mut().and_then(|file| file.hunks.last_mut()) {
-                hunk.lines.push(DiffLine {
-                    kind: kind.to_string(),
-                    old_line: old,
-                    new_line: new,
-                    text,
-                });
-            }
+            let is_old = kind != '+';
+            let is_new = kind != '-';
+            hunk.lines.push(DiffLine {
+                kind: kind.to_string(),
+                old_line: is_old.then_some(old_line),
+                new_line: is_new.then_some(new_line),
+                text: line[1..].to_owned(),
+            });
+            old_line += usize::from(is_old);
+            new_line += usize::from(is_new);
         }
     }
-    if let Some(file) = current
-        && !skip_current
+    keep_file(current, &mut files, &mut omitted);
+    let redacted = files.iter_mut().map(redact_file).sum();
+    (files, omitted, redacted)
+}
+
+fn keep_file(file: Option<DiffFile>, files: &mut Vec<DiffFile>, omitted: &mut Vec<OmittedFile>) {
+    let Some(file) = file else { return };
+    let is_unnamed = file.status == FileStatus::Renamed && file.old_path.is_none();
+    let hidden = [Some(&file.path), file.old_path.as_ref()]
+        .into_iter()
+        .flatten()
+        .find_map(|path| diff_skip_reason(path));
+    if is_unnamed {
+        omitted.push(OmittedFile::new(&file.path, "unreadable"));
+    } else if let Some(reason) = hidden {
+        omitted.push(OmittedFile::new(&file.path, reason));
+    } else if let Some(previous) = files.last_mut()
+        && previous.path == file.path
     {
+        previous.status = FileStatus::Modified;
+        previous.hunks.extend(file.hunks);
+    } else {
         files.push(file);
     }
-    (files, omitted, redacted)
+}
+
+fn header_path(names: &str) -> Option<String> {
+    let half = names.len().checked_sub(1)? / 2;
+    let (first, second) = (names.get(..half)?, names.get(half + 1..)?);
+    let first = unquote(first)?.strip_prefix("a/")?.to_owned();
+    let second = unquote(second)?;
+    (second.strip_prefix("b/") == Some(first.as_str())).then_some(first)
+}
+
+fn unquote(name: &str) -> Option<String> {
+    let Some(inner) = name
+        .strip_prefix('"')
+        .and_then(|name| name.strip_suffix('"'))
+    else {
+        return Some(name.to_owned());
+    };
+    let mut bytes = Vec::new();
+    let mut rest = inner.bytes();
+    while let Some(byte) = rest.next() {
+        if byte != b'\\' {
+            bytes.push(byte);
+            continue;
+        }
+        bytes.push(match rest.next()? {
+            b'a' => 7,
+            b'b' => 8,
+            b't' => b'\t',
+            b'n' => b'\n',
+            b'v' => 11,
+            b'f' => 12,
+            b'r' => b'\r',
+            digit @ b'0'..=b'3' => {
+                let (middle, last) = (rest.next()?, rest.next()?);
+                (digit - b'0') * 64 + middle.checked_sub(b'0')? * 8 + last.checked_sub(b'0')?
+            }
+            other => other,
+        });
+    }
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn line_ranges(header: &str) -> String {
+    let ranges: Vec<&str> = header.split(' ').take(4).collect();
+    ranges.join(" ")
 }
 
 fn hunk_starts(header: &str) -> (usize, usize) {
@@ -489,6 +670,10 @@ fn hunk_starts(header: &str) -> (usize, usize) {
         .parse()
         .unwrap_or_default();
     (old, new)
+}
+
+fn read(directory: &Path, args: &[&str]) -> Result<String> {
+    git(directory, args).map_err(|reason| Error::new(ErrorCode::WorkspaceUnreadable, reason))
 }
 
 fn git(directory: &Path, args: &[&str]) -> std::result::Result<String, String> {

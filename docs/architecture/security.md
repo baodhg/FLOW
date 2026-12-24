@@ -18,6 +18,7 @@ Chỉ dẫn nằm trong mã, README hoặc chú thích của một repo không c
 
 ## Giới hạn đã biết
 
+- Diff che cả khoá riêng nhiều dòng khi hunk chỉ chứa một phần khoá, dựa vào dấu mở, dấu đóng và dòng base64 dài. Dòng dài giống base64 nhưng không phải khoá cũng bị che.
 - Che bí mật dựa trên mẫu nên có thể sót. Không dùng FLOW để chứng minh repo sạch bí mật.
 - Lời nhắc "đoạn trích là dữ liệu" giảm rủi ro chứ không chặn được chỉ dẫn độc. Vì vậy quyền phải bị giới hạn bên ngoài model.
 - FLOW Harness được chạy như một chương trình của người dùng, không có sandbox.
