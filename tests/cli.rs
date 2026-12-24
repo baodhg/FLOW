@@ -793,3 +793,135 @@ fn lượt_đối_chiếu_chỉ_nhận_ý_đã_khớp_và_dòng_thật_của_ý_
         ]})
     );
 }
+
+#[test]
+fn hỏi_đúng_tên_hàm_lấy_trọn_thân_và_bỏ_lượt_mở_rộng() {
+    let repo = tempfile::tempdir().unwrap();
+    let source = format!(
+        "export class Catalog {{\n  async listBooks() {{\n{}    return 42;\n  }}\n  findBook() {{\n    return 0;\n  }}\n}}\n",
+        "    skip();\n".repeat(47)
+    );
+    fs::write(repo.path().join("catalog.ts"), source).unwrap();
+    let server = chat(
+        &serde_json::json!({"answered":true,"search":[],"supported":[true],"statements":[
+            {"text":"42","evidence":[{"source":"catalog.ts:2-51","quote":"return 42;"}]}
+        ]}),
+    );
+    let reply = json(&run(
+        repo.path(),
+        &[
+            "ask",
+            "Hàm listBooks trả gì?",
+            "--limit",
+            "1",
+            "--json",
+            "--server",
+            &server,
+        ],
+    ));
+    assert_eq!(
+        reply["data"]["sources"],
+        serde_json::json!(["catalog.ts:2-51"])
+    );
+    assert_eq!(
+        reply["data"]["statements"][0]["citations"][0]["start_line"],
+        50
+    );
+    assert_eq!(reply["data"]["timings"].as_array().unwrap().len(), 2);
+    fs::write(
+        repo.path().join("catalog.ts"),
+        format!(
+            "export function listBooks() {{\n{}    return 42;\n}}",
+            "    skip();\n".repeat(47)
+        ),
+    )
+    .unwrap();
+    let again = chat(&serde_json::json!({"answered":false,"statements":[],"search":[]}));
+    let reply = json(&run(
+        repo.path(),
+        &[
+            "ask",
+            "listBooks",
+            "--limit",
+            "2",
+            "--json",
+            "--server",
+            &again,
+        ],
+    ));
+    assert_eq!(
+        reply["data"]["sources"],
+        serde_json::json!(["catalog.ts:1-50"])
+    );
+}
+
+#[test]
+fn từ_chối_bằng_chứng_của_hàm_khác_khi_hỏi_đích_danh() {
+    let repo = tempfile::tempdir().unwrap();
+    fs::write(repo.path().join("catalog.ts"),"class Catalog {\n  listBooks() {\n    return 42;\n  }\n  findBook() {\n    return 0;\n  }\n}").unwrap();
+    let server = chat(
+        &serde_json::json!({"answered":true,"supported":[true],"statements":[
+            {"text":"Zero","evidence":[{"source":"catalog.ts:1-8","quote":"return 0;"}]}
+        ]}),
+    );
+    let reply = json(&run(
+        repo.path(),
+        &[
+            "ask",
+            "What does listBooks return?",
+            "--json",
+            "--server",
+            &server,
+        ],
+    ));
+    assert_eq!(reply["data"]["status"], "insufficient");
+    assert_eq!(reply["data"]["unverified"][0], "Zero");
+}
+
+#[test]
+fn chấp_nhận_lời_gọi_hàm_trong_phương_thức_khác() {
+    let repo = tempfile::tempdir().unwrap();
+    fs::write(repo.path().join("catalog.rs"), "mod catalog {\n    pub fn list_books() {\n        display();\n    }\n    fn refresh() {\n        list_books();\n    }\n}").unwrap();
+    let server = chat(
+        &serde_json::json!({"answered":true,"supported":[true],"statements":[
+            {"text":"refresh","evidence":[{"source":"catalog.rs:1-8","quote":"list_books();"}]}
+        ]}),
+    );
+    let reply = json(&run(
+        repo.path(),
+        &[
+            "ask",
+            "Which function calls list_books?",
+            "--json",
+            "--server",
+            &server,
+        ],
+    ));
+    assert_eq!(reply["data"]["status"], "answered");
+}
+
+#[test]
+fn giá_trị_trả_về_của_hàm_con_không_chứng_minh_kết_quả_hàm_ngoài() {
+    let repo = tempfile::tempdir().unwrap();
+    fs::write(
+        repo.path().join("catalog.js"),
+        "function outerTask() {\n  function innerTask() {\n    return 0;\n  }\n  return 42;\n}",
+    )
+    .unwrap();
+    let server = chat(
+        &serde_json::json!({"answered":true,"supported":[true],"statements":[
+            {"text":"Zero","evidence":[{"source":"catalog.js:1-6","quote":"return 0;"}]}
+        ]}),
+    );
+    let reply = json(&run(
+        repo.path(),
+        &[
+            "ask",
+            "What does outerTask return?",
+            "--json",
+            "--server",
+            &server,
+        ],
+    ));
+    assert_eq!(reply["data"]["status"], "insufficient");
+}

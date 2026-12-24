@@ -18,6 +18,7 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Gói ngữ cảnh | `ContextPack` | Văn bản đưa cho model: việc cần làm, luật, mã |
 | Ngân sách | `budget` | Số token ước lượng tối đa của gói ngữ cảnh |
 | Token | `token` | Đơn vị model đọc; FLOW ước lượng theo byte, trừ `bench` đếm thật |
+| Phạm vi hàm | `Routine` | Tệp, tên hàm, chủ sở hữu nếu biết và khoảng dòng từ khai báo đến dấu đóng |
 | Ý | `Statement` | Một điều trong câu trả lời, kèm trích dẫn |
 | Trích dẫn | `Citation` | Đường dẫn, dòng và nguyên văn, do FLOW tìm ra |
 | Chưa kiểm được | `unverified` | Ý mà câu model chép không có trong mã |

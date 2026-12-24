@@ -10,6 +10,7 @@ pub mod page;
 pub mod process;
 mod retrieval;
 pub mod runtime;
+mod scope;
 pub mod search;
 pub mod text;
 pub mod workspace;

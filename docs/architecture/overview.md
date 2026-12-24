@@ -5,7 +5,7 @@
 ```
 4 Giao diện   main · commands
 3 Đầu ra      output
-2 Khả năng    ask · retrieval · search · definitions · context · bench · page
+2 Khả năng    ask · scope · retrieval · search · definitions · context · bench · page
 1 Nguồn       workspace · harness · runtime · machine
 0 Nền         error · process · text
 ```
@@ -17,10 +17,11 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `main` | 4 giao diện | Đọc tham số, in kết quả, chọn mã thoát | `error`, `output` |
 | `commands` | 4 giao diện | Mỗi lệnh gọi lõi và soạn kết quả | `ask`, `bench`, `context`, `error`, `harness`, `machine`, `output`, `page`, `runtime`, `search`, `workspace` |
 | `output` | 3 đầu ra | Lớp bọc JSON, metadata, cảnh báo, schema | `ask`, `bench`, `context`, `error`, `harness`, `machine`, `page`, `runtime`, `search`, `workspace` |
-| `ask` | 2 khả năng | Hỏi model và kiểm từng trích dẫn | `context`, `definitions`, `error`, `harness`, `retrieval`, `runtime`, `search`, `text`, `workspace` |
+| `ask` | 2 khả năng | Hỏi model và kiểm từng trích dẫn | `context`, `definitions`, `error`, `harness`, `retrieval`, `runtime`, `scope`, `search`, `text`, `workspace` |
 | `bench` | 2 khả năng | Đo tốc độ với prompt lấy từ mã thật | `error`, `machine`, `runtime`, `workspace` |
 | `context` | 2 khả năng | Ghép luật và mã trong ngân sách token | `error`, `harness`, `search`, `text` |
 | `definitions` | 2 khả năng | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy | `search`, `workspace` |
+| `scope` | 2 khả năng | Nhận diện hàm và phạm vi khai báo | `error`, `search`, `workspace` |
 | `retrieval` | 2 khả năng | Hợp nhất thứ hạng và chọn đoạn theo ngữ nghĩa | `error`, `runtime`, `search`, `text`, `workspace` |
 | `search` | 2 khả năng | Cắt đoạn theo dòng, xếp hạng BM25 | `error`, `page`, `text`, `workspace` |
 | `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
@@ -36,7 +37,11 @@ Một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại 
 
 ## Truy xuất cho hỏi đáp
 
-1. Khi kho có hơn 12 tệp đọc được hoặc câu hỏi chứa chữ cái ngoài ASCII, model tại máy đề nghị tối đa sáu cụm từ tiếng Anh, mỗi cụm tối đa 40 ký tự. `ask` giữ câu hỏi gốc và tìm BM25 riêng cho từng truy vấn (gốc và mở rộng). Hai danh sách được hợp nhất theo tổng điểm `1 / (10 + thứ hạng)`, tính từ hạng 1. Đoạn xuất hiện trong cả hai nhận điểm từ cả hai.
+Trong tệp TypeScript, JavaScript và Rust, FLOW tìm khai báo hàm trên một dòng và dấu đóng cùng mức thụt lề trong tối đa 96 dòng, kèm tên lớp, mô-đun hoặc khối impl nếu nhận ra. Đây là phép ước lượng, có thể bỏ sót khai báo nhiều dòng, hàm lồng nhau hoặc tên trùng. Nếu tên có dấu gạch dưới hoặc chữ hoa sau ký tự đầu khớp duy nhất một hàm, FLOW bỏ lượt mở rộng và ưu tiên toàn hàm nếu chiếm dưới nửa ngân sách. Các trường hợp khác vẫn dùng đoạn theo dòng.
+
+Khi đối chiếu, FLOW gửi kèm phạm vi nhận ra ở mỗi trích dẫn. Với một hàm đích duy nhất, nếu mọi trích dẫn đều thuộc hàm khác và không nhắc trực tiếp tên đích, FLOW đưa ý vào nhóm chưa xác minh. Lời gọi trực tiếp vẫn cần model đối chiếu với câu hỏi.
+
+1. Nếu chưa xác định được hàm đích và câu hỏi chứa chữ cái ngoài ASCII hoặc kho có hơn 12 tệp đọc được với câu hỏi dưới bốn từ khoá, model tại máy đề nghị tối đa sáu cụm từ tiếng Anh, mỗi cụm tối đa 40 ký tự. `ask` giữ câu hỏi gốc và tìm BM25 riêng cho từng truy vấn (gốc và mở rộng). Hai danh sách được hợp nhất theo tổng điểm `1 / (10 + thứ hạng)`, tính từ hạng 1. Đoạn xuất hiện trong cả hai nhận điểm từ cả hai.
 2. Khi số ứng viên vượt giới hạn và còn đủ ngân sách, model xếp hạng theo nghĩa dựa trên câu hỏi, đường dẫn và một dòng đại diện cho mỗi đoạn. Dòng có nhiều từ truy vấn khác nhau nhất được lấy tối đa 120 ký tự. Model có thể ưu tiên tối đa năm trong 24 đoạn, các đoạn khác giữ thứ tự hợp nhất. Khi giới hạn từ 24 trở lên hoặc không đủ chỗ cho nhiều ứng viên hơn giới hạn, dùng thứ tự hợp nhất. Không có chỉ mục vector trên đĩa.
 3. Sau khi tìm lại từng câu trích trong mã, FLOW hỏi model một lượt riêng để đối chiếu từng ý với câu hỏi và các dòng đã kiểm. Ý thiếu căn cứ được đưa vào `unverified`. Nếu không còn ý nào, kết quả là `insufficient`. Model có thể đánh giá sai, người dùng cần đọc bằng chứng. Các lần gọi model được tính trong `timings`.
 
