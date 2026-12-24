@@ -524,12 +524,37 @@ fn check_support(
     if !owners.is_empty() {
         payload["routines"] = json!(owners);
     }
-    let message = payload.to_string();
-    require(
-        crate::text::estimate_tokens(&message) <= question.budget_tokens,
-        ErrorCode::BudgetTooSmall,
-        || "the evidence check exceeds the context budget".to_owned(),
-    )?;
+    let message = loop {
+        let message = payload.to_string();
+        if crate::text::estimate_tokens(&message) <= question.budget_tokens {
+            break message;
+        }
+        if let Some(fields) = payload.as_object_mut()
+            && fields.remove("routines").is_some()
+        {
+            tracing::debug!("omitted routine hints to fit evidence budget");
+            continue;
+        }
+        let Some(statement) = report.statements.pop() else {
+            report.status = Status::Insufficient;
+            return Ok(());
+        };
+        tracing::debug!(reason = "check_budget", "statement rejected");
+        report.unverified.push(statement.text);
+        report.unverified_reasons.push(vec!["check_budget"]);
+        if report.statements.is_empty() {
+            report.status = Status::Insufficient;
+            return Ok(());
+        }
+        payload["statements"] = json!(report.statements);
+        if let Some(matches) = payload
+            .get_mut("retrieval_hint")
+            .and_then(|hint| hint["path_matches"].as_array_mut())
+        {
+            matches.pop();
+        }
+    };
+    let count = report.statements.len();
     let schema = json!({
         "type":"object","required":["reasons","supported"],"properties":{
             "reasons":{"type":"array","items":{"type":"string","maxLength":80},"minItems":count,"maxItems":count},

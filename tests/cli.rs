@@ -1388,3 +1388,67 @@ fn lý_do_rỗng_chỉ_loại_ý_đó() {
     assert_eq!(reply["data"]["unverified_reasons"][0][0], "empty_reason");
     assert_eq!(reply["data"]["statements"].as_array().unwrap().len(), 1);
 }
+
+fn scripted_answer(mut step: impl FnMut(&str, usize, &Value) -> Value + Send + 'static) -> String {
+    let mut reads = 0;
+    respond_with("200 OK", move |body| {
+        if body.is_empty() {
+            return chat_body(&Value::Null);
+        }
+        let request: Value = serde_json::from_slice(body).unwrap();
+        let prompt = request["messages"][0]["content"].as_str().unwrap();
+        let kind = if prompt.starts_with("Audit each") {
+            "audit"
+        } else if prompt.starts_with("Rank") {
+            "rank"
+        } else if prompt.starts_with("Treat the question") {
+            "rewrite"
+        } else {
+            reads += 1;
+            "read"
+        };
+        chat_body(&step(kind, reads, &request))
+    })
+}
+
+#[test]
+fn quá_ngân_sách_đối_chiếu_chỉ_gác_các_ý_cuối() {
+    let repo = tempfile::tempdir().unwrap();
+    for f in 0..5 {
+        fs::write(
+            repo.path().join(format!("big{f}.ts")),
+            format!("renewLoan {}\n", "x".repeat(100)).repeat(24),
+        )
+        .unwrap();
+    }
+    let server = scripted_answer(|kind, _, request| {
+        if kind == "audit" {
+            let data: Value =
+                serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+            let n = data["statements"].as_array().unwrap().len();
+            return serde_json::json!({"reasons":vec!["valid";n],"supported":vec![true;n]});
+        }
+        let schema = request["response_format"].to_string();
+        let evidence: Vec<_> = (0..5)
+            .map(|i| format!("big{i}.ts:1-24"))
+            .filter(|id| schema.contains(id))
+            .take(2)
+            .map(|id| serde_json::json!({"source":id,"start_line":1,"end_line":24}))
+            .collect();
+        let statements: Vec<_> = (0..5)
+            .map(|i| serde_json::json!({"text":format!("Fact {i}"),"evidence":evidence}))
+            .collect();
+        serde_json::json!({"answered":true,"statements":statements})
+    });
+    let reply = json(&run(
+        repo.path(),
+        &["ask", "renewLoan", "--json", "--server", &server],
+    ));
+    assert_eq!(reply["data"]["statements"][0]["text"], "Fact 0", "{reply}");
+    assert_eq!(reply["data"]["unverified_reasons"][0][0], "check_budget");
+    assert_eq!(
+        reply["data"]["statements"].as_array().unwrap().len()
+            + reply["data"]["unverified"].as_array().unwrap().len(),
+        5
+    );
+}
