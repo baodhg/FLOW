@@ -355,6 +355,13 @@ export const CodeSearchIcon = () => (
   </Icon>
 );
 
+export const AgentIcon = () => (
+  <Icon><path d="M10 2.5l2 2 2.8-.2.7 2.7 2.2 1.8-1.2 2.5-2.8.4L14 14.2l-2.5-.6L10 16l-1.5-2.4-2.5.6-1.7-2.1-2.8-.4-1.2-2.5 2.2-1.8.7-2.7 2.8.2z" transform="translate(1.5 1) scale(.85)" /><circle cx="10" cy="10" r="2.5" /></Icon>
+);
+export const TrashIcon = () => <Icon><path d="M3.5 5.5h13M8 5.5V3.5h4v2M5.5 5.5l.7 11h7.6l.7-11M8 8v5.5M12 8v5.5" /></Icon>;
+export const FoldIcon = () => <Icon><rect x="3" y="3" width="14" height="14" rx="2" /><path d="M8 3v14M13.5 7.5L11 10l2.5 2.5" /></Icon>;
+export const UnfoldIcon = () => <Icon><rect x="3" y="3" width="14" height="14" rx="2" /><path d="M8 3v14M11 7.5l2.5 2.5-2.5 2.5" /></Icon>;
+
 export const CloseIcon = () => (
   <Icon>
     <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" />

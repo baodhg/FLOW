@@ -84,6 +84,12 @@ impl TerminalConfig {
         self
     }
 
+    pub fn program(mut self, program: impl Into<PathBuf>, arguments: &[String]) -> Self {
+        self.shell = Some(program.into());
+        self.arguments = arguments.to_vec();
+        self
+    }
+
     pub fn argument(mut self, argument: impl Into<String>) -> Self {
         self.arguments.push(argument.into());
         self

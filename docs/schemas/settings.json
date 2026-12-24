@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AgentSettings",
+  "type": "object",
+  "properties": {
+    "agents": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/AgentDefinition"
+      }
+    },
+    "worktree_directory": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "AgentDefinition": {
+      "type": "object",
+      "properties": {
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "program": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "program",
+        "arguments",
+        "provider",
+        "enabled"
+      ]
+    }
+  }
+}

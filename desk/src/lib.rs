@@ -1,3 +1,4 @@
+pub mod agents;
 pub mod commands;
 pub mod folder;
 pub mod terminals;
@@ -5,6 +6,7 @@ pub mod window;
 
 use std::error::Error;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use folder::Selection;
 use tauri::{AppHandle, Builder, Context, Manager, RunEvent, Runtime};
@@ -19,8 +21,14 @@ pub fn configure<R: Runtime>(
     selection: Selection,
     terminals: Terminals,
 ) -> Builder<R> {
+    let pty = terminals.supervisor();
     builder
         .manage(selection)
+        .manage(Arc::clone(&pty))
+        .manage(agents::AgentRuntime::with_pty(
+            agents::AgentRegistry::new(settings_path()),
+            pty,
+        ))
         .manage(terminals)
         .invoke_handler(tauri::generate_handler![
             commands::current_folder,
@@ -33,8 +41,33 @@ pub fn configure<R: Runtime>(
             commands::resize_terminal,
             commands::acknowledge_terminal,
             commands::close_terminal,
+            commands::list_configured_agents,
+            commands::set_agent_enabled,
+            commands::allowed_worktree_roots,
+            commands::choose_worktree_directory,
+            commands::create_agent_session,
+            commands::list_agent_sessions,
+            commands::stop_agent_session,
+            commands::remove_agent_worktree,
         ])
         .setup(|app| Ok(window::open(app.handle())?))
+}
+
+pub fn settings_path() -> PathBuf {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    #[cfg(target_os = "macos")]
+    {
+        home.join("Library/Application Support/FLOW/settings.json")
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".config"))
+            .join("flow/settings.json")
+    }
 }
 
 pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {

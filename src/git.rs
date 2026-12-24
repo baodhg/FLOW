@@ -155,6 +155,103 @@ pub fn list_repositories(directory: &Path, max_depth: usize) -> Result<Repositor
     Ok(RepositoryListing { repos, skipped })
 }
 
+pub fn add_worktree(repository: &Path, path: &Path, branch: &str, base: &str) -> Result<()> {
+    require(
+        !branch.is_empty()
+            && !branch.starts_with('-')
+            && !base.is_empty()
+            && !base.starts_with('-'),
+        ErrorCode::InvalidArgument,
+        || "worktree branch name is invalid".to_owned(),
+    )?;
+    let repository = repository.canonicalize().map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot open repository").caused_by(error)
+    })?;
+    let path = path.to_str().ok_or_else(|| {
+        Error::new(
+            ErrorCode::InvalidArgument,
+            "worktree path is not valid UTF-8",
+        )
+    })?;
+    let base_ref = format!("refs/heads/{base}");
+    let exists = run_git(
+        &["show-ref", "--verify", "--quiet", &base_ref],
+        &repository,
+        GIT_TIMEOUT,
+    )
+    .map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot inspect base branch").caused_by(error)
+    })?;
+    if !exists.success {
+        return Err(Error::new(
+            ErrorCode::InvalidArgument,
+            "base branch does not exist locally",
+        ));
+    }
+    let result = run_git(
+        &["worktree", "add", "-b", branch, path, base],
+        &repository,
+        GIT_TIMEOUT,
+    )
+    .map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot create worktree").caused_by(error)
+    })?;
+    require(result.success, ErrorCode::WorkspaceUnreadable, || {
+        result.stderr.trim().to_owned()
+    })
+}
+
+pub fn remove_worktree(repository: &Path, worktree: &Path, force: bool) -> Result<()> {
+    let repository = repository.canonicalize().map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot open repository").caused_by(error)
+    })?;
+    let worktree = worktree.canonicalize().map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot open worktree").caused_by(error)
+    })?;
+    let listing = list_repositories(&repository, 0)?;
+    let selected = listing
+        .repos
+        .iter()
+        .find(|repo| {
+            repo.readable
+                && Path::new(&repo.path).canonicalize().ok().as_deref()
+                    == Some(repository.as_path())
+        })
+        .ok_or_else(|| {
+            Error::new(
+                ErrorCode::WorkspaceUnreadable,
+                "cannot inspect repository worktrees",
+            )
+        })?;
+    require(worktree != repository, ErrorCode::InvalidArgument, || {
+        "the primary worktree cannot be removed".to_owned()
+    })?;
+    require(
+        selected.worktrees.iter().any(|item| {
+            Path::new(&item.path).canonicalize().ok().as_deref() == Some(worktree.as_path())
+        }),
+        ErrorCode::InvalidArgument,
+        || "path is not a worktree of the selected repository".to_owned(),
+    )?;
+    let worktree_arg = worktree.to_str().ok_or_else(|| {
+        Error::new(
+            ErrorCode::InvalidArgument,
+            "worktree path is not valid UTF-8",
+        )
+    })?;
+    let mut arguments = vec!["worktree", "remove"];
+    if force {
+        arguments.push("--force");
+    }
+    arguments.push(worktree_arg);
+    let result = run_git(&arguments, &repository, GIT_TIMEOUT).map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot remove worktree").caused_by(error)
+    })?;
+    require(result.success, ErrorCode::WorkspaceUnreadable, || {
+        result.stderr.trim().to_owned()
+    })
+}
+
 fn collect_repositories(
     directory: &Path,
     depth: usize,

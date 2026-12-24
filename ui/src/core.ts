@@ -11,6 +11,9 @@ export interface OpenedFile {
   redacted_lines: number;
 }
 
+export interface ConfiguredAgent { name: string; provider: string; enabled: boolean; program_found: boolean }
+export interface AgentSession { id: number; name: string; provider: string; branch: string; worktree: string; state: "running" | "waiting" | "exited" | "failed"; exit_code: number | null; last_output: string; discarded_output_bytes: number; error: string | null; changed_files: number; added_lines: number; removed_lines: number; }
+
 export interface WorkspaceSummary {
   files: number;
   skipped: Record<string, number>;
@@ -77,6 +80,14 @@ interface Commands {
   resize_terminal: { input: TerminalSize & { id: number }; output: null };
   acknowledge_terminal: { input: { id: number; bytes: number }; output: null };
   close_terminal: { input: { id: number }; output: null };
+  list_configured_agents: { input: undefined; output: ConfiguredAgent[] };
+  set_agent_enabled: { input: { name: string; enabled: boolean }; output: ConfiguredAgent[] };
+  allowed_worktree_roots: { input: undefined; output: string[] };
+  choose_worktree_directory: { input: undefined; output: string[] };
+  create_agent_session: { input: { agent: string; name: string; base_branch: string }; output: AgentSession };
+  list_agent_sessions: { input: undefined; output: AgentSession[] };
+  stop_agent_session: { input: { id: number }; output: null };
+  remove_agent_worktree: { input: { id: number; confirmed: boolean }; output: null };
 }
 
 declare global {
@@ -102,6 +113,14 @@ export const writeTerminal = (id: number, input: string) => call("write_terminal
 export const resizeTerminal = (id: number, size: TerminalSize) => call("resize_terminal", { id, ...size });
 export const acknowledgeTerminal = (id: number, bytes: number) => call("acknowledge_terminal", { id, bytes });
 export const closeTerminal = (id: number) => call("close_terminal", { id });
+export const listConfiguredAgents = () => call("list_configured_agents");
+export const setAgentEnabled = (name: string, enabled: boolean) => call("set_agent_enabled", { name, enabled });
+export const allowedWorktreeRoots = () => call("allowed_worktree_roots");
+export const chooseWorktreeDirectory = () => call("choose_worktree_directory");
+export const createAgentSession = (agent: string, name: string, base_branch: string) => call("create_agent_session", { agent, name, base_branch });
+export const listAgentSessions = () => call("list_agent_sessions");
+export const stopAgentSession = (id: number) => call("stop_agent_session", { id });
+export const removeAgentWorktree = (id: number, confirmed: boolean) => call("remove_agent_worktree", { id, confirmed });
 
 export async function openTerminal(path: string, size: TerminalSize, onMessage: (message: ArrayBuffer | TerminalEvent) => void): Promise<number> {
   if (!window.__TAURI__) throw new Error(OUTSIDE_DESK);

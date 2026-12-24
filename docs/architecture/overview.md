@@ -20,7 +20,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `context` | 2 khả năng | Ghép luật và mã trong ngân sách token | `error`, `harness`, `search`, `text` |
 | `search` | 2 khả năng | Cắt đoạn theo dòng, xếp hạng BM25 | `error`, `page`, `text`, `workspace` |
 | `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
-| `git` | 1 nguồn | Liệt kê repo, worktree và đọc diff git | `error`, `process`, `workspace` |
+| `git` | 1 nguồn | Liệt kê, đọc diff và tạo/xoá worktree qua lệnh Git đã cách ly | `error`, `process`, `workspace` |
 | `harness` | 1 nguồn | Luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn) | `process` |
 | `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |
 | `runtime` | 1 nguồn | Gọi llama-server trên loopback | `error`, `workspace` |
@@ -39,10 +39,10 @@ Theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), `desk/` là crat
 ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 ```
 
-- Trang gọi được đúng mười lệnh. Thư mục và mã: `current_folder`, `choose_folder`, `search`, `read_file`. Terminal: `terminal_folders`, `open_terminal`, `write_terminal`, `resize_terminal`, `acknowledge_terminal`, `close_terminal`. `search`, `read_file` và `terminal_folders` trả cùng lớp bọc với `--json` của CLI.
+- Trang gọi được 18 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent và worktree. Agent chỉ nhận tên, nhánh gốc và tên phiên; chương trình cùng tham số lấy từ cài đặt người dùng.
 - Người dùng chọn thư mục bằng tham số khi mở Desk hoặc hộp thoại của hệ điều hành. Trang không gửi được thư mục gốc.
 - `read_file` chỉ mở tệp mà `search` đọc được; `workspace` tự kiểm đường dẫn.
-- Màn Tìm mã, Tổng quan và mục Bỏ qua ở thanh trạng thái dùng dữ liệu thật. Màn Cài đặt và các mục Model, Chia sẻ, Harness, Swap còn là dữ liệu mẫu, có ghi rõ trên màn hình.
+- Màn Tìm mã, Tổng quan, Terminal và Agent dùng dữ liệu thật. Các mục Model, Chia sẻ, Harness và Swap còn là dữ liệu mẫu, có ghi rõ trên màn hình.
 
 Crate `terminal/` cung cấp lõi PTY cho Desk, tách khỏi các tầng module của `flow-local` và không được CLI sử dụng.
 
@@ -50,6 +50,8 @@ Crate `terminal/` cung cấp lõi PTY cho Desk, tách khỏi các tầng module 
 - Đầu ra đi theo kênh riêng của từng terminal, mỗi lần chỉ gửi phần mới. Trang báo số byte đã hiện; quá 512 KiB chưa hiện thì Desk ngừng gửi, giữ tối đa 2 MiB mới nhất và đếm phần bị bỏ. Kênh này cũng báo tên tiến trình tiền cảnh khi tên đổi, đọc từ PTY và `ps`.
 - Trang tải lại hoặc Desk thoát thì mọi terminal dừng. Tiến trình canh, chạy từ cùng binary với tham số `--guard-terminals`, dọn phần còn sót khi Desk bị buộc thoát.
 - `ui/` dùng xterm.js để vẽ. `freezePrototype` khoá `Object.prototype`, nên `ui/frozenPrototype.mjs` đổi một phép gán của xterm lúc build; xterm đổi cách viết thì build dừng.
+
+Agent dùng cùng `Supervisor` có trình canh với terminal. Tạo/xoá worktree dùng Git với hook, fsmonitor, attributes, filter và diff driver bị vô hiệu hoá. Thư mục được phép lấy từ repo đang mở và thư mục worktree trong `settings.json`; không lấy từ git metadata.
 
 ## MCP sau M2
 

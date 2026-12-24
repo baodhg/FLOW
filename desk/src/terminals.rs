@@ -51,6 +51,10 @@ impl Terminals {
         }
     }
 
+    pub fn supervisor(&self) -> Arc<Supervisor> {
+        Arc::clone(&self.supervisor)
+    }
+
     pub fn from_user() -> std::io::Result<Self> {
         let mut guard = Command::new(std::env::current_exe()?);
         guard.arg(GUARD_ARGUMENT);

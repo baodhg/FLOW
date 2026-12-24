@@ -100,6 +100,32 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `OpenedFile.path` | chuỗi | Đường dẫn tính từ gốc repo, dùng dấu `/` |
 | `OpenedFile.lines` | danh sách chuỗi | Mọi dòng của tệp, đã che bí mật |
 | `OpenedFile.redacted_lines` | số nguyên | Số dòng bị che trong tệp |
+| `AgentSettings.worktree_directory` | đường dẫn hoặc null | Thư mục lưu trong cài đặt để tạo worktree agent |
+| `AgentSettings.agents` | danh sách `AgentDefinition` | Các agent do người dùng cấu hình |
+| `AgentSettings.other` | bảng JSON | Các mục cài đặt khác được giữ nguyên khi lưu |
+| `AgentDefinition.name` | chuỗi | Tên chọn agent |
+| `AgentDefinition.program` | đường dẫn | Chương trình người dùng chỉ định |
+| `AgentDefinition.arguments` | danh sách chuỗi | Tham số cố định trong tệp cài đặt |
+| `AgentDefinition.provider` | chuỗi | Nhà cung cấp nhận mã hoặc `local` |
+| `AgentDefinition.enabled` | đúng hoặc sai | Agent đã được bật |
+| `AgentInfo.name` | chuỗi | Tên agent |
+| `AgentInfo.provider` | chuỗi | Nhà cung cấp agent |
+| `AgentInfo.enabled` | đúng hoặc sai | Trạng thái bật trong cài đặt |
+| `AgentInfo.program_found` | đúng hoặc sai | Chương trình có ở đường dẫn cài đặt |
+| `AgentSessionInfo.id` | số nguyên | Mã phiên Desk cấp |
+| `AgentSessionInfo.name` | chuỗi | Tên phiên |
+| `AgentSessionInfo.provider` | chuỗi | Nhà cung cấp hiện trên giao diện |
+| `AgentSessionInfo.branch` | chuỗi | Nhánh worktree |
+| `AgentSessionInfo.worktree` | đường dẫn | Worktree do FLOW tạo |
+| `AgentSessionInfo.state` | chuỗi | `running`, `waiting`, `exited` hoặc `failed` |
+| `AgentSessionInfo.exit_code` | số nguyên hoặc null | Mã thoát agent |
+| `AgentSessionInfo.last_output` | chuỗi | Đầu ra gần nhất, hiện dạng văn bản |
+| `AgentSessionInfo.discarded_output_bytes` | số nguyên | Byte đầu ra bị bỏ do giới hạn scrollback |
+| `AgentSessionInfo.error` | chuỗi hoặc null | Lỗi tiến trình hoặc đọc đầu ra |
+| `AgentSessionView.session` | `AgentSessionInfo` | Trường Rust trải ra cùng cấp trong IPC |
+| `AgentSessionView.changed_files` | số nguyên | Số tệp đổi theo `flow_local::git` |
+| `AgentSessionView.added_lines` | số nguyên | Số dòng thêm theo diff đọc từ `flow_local::git` |
+| `AgentSessionView.removed_lines` | số nguyên | Số dòng xoá theo diff đọc từ `flow_local::git` |
 
 ### Lớp bọc chung
 
