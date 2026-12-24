@@ -85,7 +85,13 @@ pub struct Citation {
 
 impl Draft {
     pub fn parse(reply: &str) -> Result<Self> {
-        model_object(reply, "the model did not finish a well-formed answer")
+        let draft: Self = model_object(reply, "the model did not finish a well-formed answer")?;
+        require(
+            draft.statements.len() <= MAX_STATEMENTS,
+            ErrorCode::ModelFailed,
+            || "the model exceeded the answer statement limit".to_owned(),
+        )?;
+        Ok(draft)
     }
 }
 

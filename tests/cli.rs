@@ -1019,3 +1019,17 @@ fn dẫn_nhầm_thành_phần_thì_tìm_lại_dù_bản_nháp_không_đề_ngh�
     );
     assert_eq!(reply["data"]["statements"][0]["text"], "const AGE = 15;");
 }
+
+#[test]
+fn từ_chối_bản_nháp_vượt_năm_ý_dù_model_xác_nhận_tất_cả() {
+    let repo = repository();
+    let statement = serde_json::json!({"text":"Renew.","evidence":[{"source":"loan3.rs:1-1","quote":"fn renew_loan_3() {}"}]});
+    let server = chat(
+        &serde_json::json!({"answered":true,"statements":vec![statement;6],"supported":vec![true;6]}),
+    );
+    let reply = json(&run(
+        repo.path(),
+        &["ask", "renew loan", "--json", "--server", &server],
+    ));
+    assert_eq!(reply["error"]["code"], "model_failed");
+}
