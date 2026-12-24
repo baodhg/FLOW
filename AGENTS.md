@@ -48,7 +48,7 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
 
-Đây là các lệnh job `desk` của CI chạy trên macOS. Giao diện phải build trước vì Desk nhúng nó. Job `check` trên Ubuntu và macOS chạy ba lệnh cargo không có `--all` và `--workspace`, tức chỉ kiểm lõi.
+Ubuntu chạy `cargo fmt --all --check`, rồi clippy và test với `-p flow-local -p flow-terminal`; job `desk` trên macOS chạy các lệnh đầy đủ ở trên.
 
 Chạy đủ trên máy macOS trước khi đẩy. Điều kiện merge ở `docs/decisions/ADR-0006-commits-and-merging.md`.
 

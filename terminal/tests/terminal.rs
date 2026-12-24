@@ -7,7 +7,7 @@ use tempfile::tempdir;
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 #[test]
-fn shell_runs_in_requested_directory_and_returns_output() -> TestResult {
+fn vỏ_lệnh_chạy_trong_thư_mục_yêu_cầu_và_trả_đúng_đầu_ra() -> TestResult {
     let directory = tempdir()?;
     let supervisor = Supervisor::new(4096);
     let terminal = supervisor.open(TerminalConfig::new(directory.path()).shell("/bin/sh"))?;
@@ -27,7 +27,7 @@ fn shell_runs_in_requested_directory_and_returns_output() -> TestResult {
 }
 
 #[test]
-fn changing_terminal_size_updates_stty_size() -> TestResult {
+fn đổi_kích_thước_terminal_cập_nhật_kết_quả_stty_size() -> TestResult {
     let directory = tempdir()?;
     let supervisor = Supervisor::new(4096);
     let terminal = supervisor.open(TerminalConfig::new(directory.path()).shell("/bin/sh"))?;
@@ -39,7 +39,7 @@ fn changing_terminal_size_updates_stty_size() -> TestResult {
 }
 
 #[test]
-fn closing_terminal_kills_signal_resistant_process_group_and_grandchild() -> TestResult {
+fn đóng_terminal_dừng_nhóm_tiến_trình_bỏ_qua_hup_term_và_tiến_trình_cháu() -> TestResult {
     let directory = tempdir()?;
     let child_pid_file = directory.path().join("child.pid");
     let grandchild_pid_file = directory.path().join("grandchild.pid");
@@ -68,7 +68,36 @@ fn closing_terminal_kills_signal_resistant_process_group_and_grandchild() -> Tes
 }
 
 #[test]
-fn dropping_supervisor_stops_its_terminals() -> TestResult {
+fn đóng_terminal_dừng_tiến_trình_đã_tách_phiên() -> TestResult {
+    let directory = tempdir()?;
+    let pid_file = directory.path().join("detached-pids");
+    let supervisor = Supervisor::new(4096);
+    let terminal = supervisor.open(TerminalConfig::new(directory.path()).shell("/bin/sh"))?;
+    let executable = std::env::current_exe()?;
+    let command = format!(
+        "FLOW_TERMINAL_DETACHED_MARKER={} {} --exact cha_thử_nghiệm_tách_phiên --nocapture & wait\n",
+        shell_quote(&pid_file.to_string_lossy()),
+        shell_quote(&executable.to_string_lossy()),
+    );
+    terminal.write_all(command.as_bytes())?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !pid_file.exists() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(20));
+    }
+    let pids = std::fs::read_to_string(pid_file)?
+        .split_whitespace()
+        .map(str::parse::<u32>)
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(pids.len(), 2);
+    terminal.close()?;
+    for pid in pids {
+        assert_process_stopped(pid)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn thả_supervisor_dừng_các_terminal() -> TestResult {
     let directory = tempdir()?;
     let supervisor = Supervisor::new(4096);
     let terminal = supervisor.open(TerminalConfig::new(directory.path()).shell("/bin/sh"))?;
@@ -79,13 +108,13 @@ fn dropping_supervisor_stops_its_terminals() -> TestResult {
 }
 
 #[test]
-fn killed_parent_does_not_leave_terminal_group_running() -> TestResult {
+fn cha_bị_sigkill_không_để_lại_nhóm_terminal() -> TestResult {
     let directory = tempdir()?;
     let marker = directory.path().join("terminal.pid");
     let mut parent = Command::new(std::env::current_exe()?)
         .args([
             "--exact",
-            "cha_thu_nghiem_bi_kill_khong_de_lai_terminal",
+            "cha_thử_nghiệm_bị_sigkill_không_để_lại_terminal",
             "--nocapture",
         ])
         .env("FLOW_TERMINAL_PARENT_MARKER", &marker)
@@ -104,7 +133,7 @@ fn killed_parent_does_not_leave_terminal_group_running() -> TestResult {
 }
 
 #[test]
-fn cha_thu_nghiem_bi_kill_khong_de_lai_terminal() -> TestResult {
+fn cha_thử_nghiệm_bị_sigkill_không_để_lại_terminal() -> TestResult {
     let Ok(marker) = std::env::var("FLOW_TERMINAL_PARENT_MARKER") else {
         return Ok(());
     };
@@ -114,6 +143,33 @@ fn cha_thu_nghiem_bi_kill_khong_de_lai_terminal() -> TestResult {
     let supervisor = Supervisor::new(4096);
     let terminal = supervisor.open(TerminalConfig::new(directory).shell("/bin/sh"))?;
     std::fs::write(marker, terminal.process_id()?.to_string())?;
+    thread::sleep(Duration::from_secs(30));
+    Ok(())
+}
+
+#[test]
+fn cha_thử_nghiệm_tách_phiên() -> TestResult {
+    let Ok(marker) = std::env::var("FLOW_TERMINAL_DETACHED_MARKER") else {
+        return Ok(());
+    };
+    let status = Command::new(std::env::current_exe()?)
+        .args(["--exact", "cha_thử_nghiệm_con_tách_phiên", "--nocapture"])
+        .env("FLOW_TERMINAL_DETACHED_MARKER", marker)
+        .status()?;
+    if !status.success() {
+        return Err("detached process helper failed".into());
+    }
+    Ok(())
+}
+
+#[test]
+fn cha_thử_nghiệm_con_tách_phiên() -> TestResult {
+    let Ok(marker) = std::env::var("FLOW_TERMINAL_DETACHED_MARKER") else {
+        return Ok(());
+    };
+    nix::unistd::setsid()?;
+    let child = Command::new("/bin/sleep").arg("600").spawn()?;
+    std::fs::write(marker, format!("{} {}", std::process::id(), child.id()))?;
     thread::sleep(Duration::from_secs(30));
     Ok(())
 }
@@ -135,8 +191,12 @@ fn assert_process_stopped(pid: u32) -> TestResult {
     }
 }
 
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
 #[test]
-fn bounded_output_reports_discarded_bytes() -> TestResult {
+fn scrollback_giới_hạn_báo_số_byte_bị_loại() -> TestResult {
     let directory = tempdir()?;
     let supervisor = Supervisor::new(8);
     let terminal = supervisor.open(TerminalConfig::new(directory.path()).shell("/bin/sh"))?;
@@ -147,4 +207,24 @@ fn bounded_output_reports_discarded_bytes() -> TestResult {
     }
     assert!(terminal.discarded_bytes() > 0);
     Ok(())
+}
+
+#[test]
+fn shell_kết_thúc_trả_trạng_thái_cho_giao_diện() -> TestResult {
+    let directory = tempdir()?;
+    let supervisor = Supervisor::new(4096);
+    let terminal = supervisor.open(TerminalConfig::new(directory.path()).shell("/bin/sh"))?;
+    terminal.write_all(b"exit 23\n")?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some(status) = terminal.try_exit_status()? {
+            assert_eq!(status.exit_code(), 23);
+            assert_eq!(status.signal(), None);
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err("terminal shell did not exit".into());
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
 }

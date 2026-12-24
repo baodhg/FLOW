@@ -52,12 +52,12 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
 
-On Linux, or without Node.js, check the core alone. CI runs these in its `check` job on Ubuntu and macOS.
+On Linux, or without Node.js, check the local core and terminal crates. CI runs these in its `check` job on Ubuntu.
 
 ```sh
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
+cargo fmt --all --check
+cargo clippy --locked -p flow-local -p flow-terminal --all-targets -- -D warnings
+cargo test --locked -p flow-local -p flow-terminal
 ```
 
 ### The desktop app

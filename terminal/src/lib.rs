@@ -1,3 +1,5 @@
+use nix::sys::signal::{Signal, kill, killpg};
+use nix::unistd::Pid;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use std::collections::{HashMap, VecDeque};
 use std::fmt::{Display, Formatter};
@@ -32,6 +34,22 @@ impl From<io::Error> for TerminalError {
 impl From<anyhow::Error> for TerminalError {
     fn from(error: anyhow::Error) -> Self {
         Self(error.to_string())
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TerminalExitStatus {
+    exit_code: u32,
+    signal: Option<String>,
+}
+
+impl TerminalExitStatus {
+    pub fn exit_code(&self) -> u32 {
+        self.exit_code
+    }
+
+    pub fn signal(&self) -> Option<&str> {
+        self.signal.as_deref()
     }
 }
 
@@ -113,6 +131,10 @@ impl Terminal {
 
     pub fn discarded_bytes(&self) -> u64 {
         self.session.discarded_bytes()
+    }
+
+    pub fn try_exit_status(&self) -> Result<Option<TerminalExitStatus>, TerminalError> {
+        self.session.try_exit_status()
     }
 }
 
@@ -200,6 +222,7 @@ struct Session {
     process_group: u32,
     reader_thread: Mutex<Option<JoinHandle<()>>>,
     stopped: Mutex<bool>,
+    exit_status: Mutex<Option<TerminalExitStatus>>,
     output_state: Option<Arc<OutputState>>,
 }
 
@@ -219,6 +242,7 @@ impl Session {
             process_group,
             reader_thread: Mutex::new(None),
             stopped: Mutex::new(false),
+            exit_status: Mutex::new(None),
             output_state: None,
         };
         let output = Arc::new(OutputState {
@@ -253,6 +277,19 @@ impl Session {
             .map_err(lock_error)?
             .process_id()
             .ok_or_else(|| TerminalError("terminal process id is unavailable".into()))
+    }
+
+    fn try_exit_status(&self) -> Result<Option<TerminalExitStatus>, TerminalError> {
+        let mut stored = self.exit_status.lock().map_err(lock_error)?;
+        if stored.is_none()
+            && let Some(status) = self.child.lock().map_err(lock_error)?.try_wait()?
+        {
+            *stored = Some(TerminalExitStatus {
+                exit_code: status.exit_code(),
+                signal: status.signal().map(str::to_owned),
+            });
+        }
+        Ok(stored.clone())
     }
 
     fn resize(&self, rows: u16, columns: u16) -> Result<(), TerminalError> {
@@ -298,14 +335,48 @@ impl Session {
             return Ok(());
         }
         *stopped = true;
-        let mut members = process_group_members(self.process_group);
-        signal_processes(&members, "HUP");
+        let mut failure = None;
+        let mut detached = match detached_descendants(self.process_group) {
+            Ok(processes) => processes,
+            Err(error) => {
+                failure = Some(error.to_string());
+                Vec::new()
+            }
+        };
+        retain_first_error(
+            &mut failure,
+            signal_process_group(self.process_group, Signal::SIGHUP),
+        );
+        retain_first_error(
+            &mut failure,
+            signal_detached_processes(&detached, Signal::SIGHUP),
+        );
         thread::sleep(SIGNAL_GRACE);
-        merge_process_group_members(&mut members, process_group_members(self.process_group));
-        signal_processes(&members, "TERM");
+        match detached_descendants(self.process_group) {
+            Ok(processes) => merge_detached_processes(&mut detached, processes),
+            Err(error) => retain_first_error(&mut failure, Err(error)),
+        }
+        retain_first_error(
+            &mut failure,
+            signal_process_group(self.process_group, Signal::SIGTERM),
+        );
+        retain_first_error(
+            &mut failure,
+            signal_detached_processes(&detached, Signal::SIGTERM),
+        );
         thread::sleep(SIGNAL_GRACE);
-        merge_process_group_members(&mut members, process_group_members(self.process_group));
-        signal_processes(&members, "KILL");
+        match detached_descendants(self.process_group) {
+            Ok(processes) => merge_detached_processes(&mut detached, processes),
+            Err(error) => retain_first_error(&mut failure, Err(error)),
+        }
+        retain_first_error(
+            &mut failure,
+            signal_process_group(self.process_group, Signal::SIGKILL),
+        );
+        retain_first_error(
+            &mut failure,
+            signal_detached_processes(&detached, Signal::SIGKILL),
+        );
         if let Ok(mut child) = self.child.lock() {
             let _ = child.wait();
         }
@@ -320,7 +391,7 @@ impl Session {
         {
             let _ = handle.join();
         }
-        Ok(())
+        failure.map_or(Ok(()), |message| Err(TerminalError(message)))
     }
 }
 
@@ -339,12 +410,19 @@ struct OutputState {
 impl OutputState {
     fn push(&self, bytes: &[u8]) {
         if let Ok(mut output) = self.output.lock() {
-            for byte in bytes {
-                if output.bytes.len() == self.capacity {
-                    output.bytes.pop_front();
-                    output.discarded += 1;
-                }
-                output.bytes.push_back(*byte);
+            if bytes.len() >= self.capacity {
+                output.discarded += (output.bytes.len() + bytes.len() - self.capacity) as u64;
+                output.bytes.clear();
+                output.bytes.extend(&bytes[bytes.len() - self.capacity..]);
+            } else {
+                let overflow = output
+                    .bytes
+                    .len()
+                    .saturating_add(bytes.len())
+                    .saturating_sub(self.capacity);
+                output.bytes.drain(..overflow);
+                output.discarded += overflow as u64;
+                output.bytes.extend(bytes);
             }
             self.ready.notify_all();
         }
@@ -358,77 +436,187 @@ impl OutputState {
     }
 }
 
-fn process_group_members(group: u32) -> Vec<u32> {
-    let processes = Command::new("/bin/ps")
-        .args(["-axo", "pid=,pgid="])
-        .output()
-        .ok()
-        .map(|output| {
-            String::from_utf8_lossy(&output.stdout)
-                .lines()
-                .filter_map(|line| {
-                    let mut fields = line.split_whitespace();
-                    let pid = fields.next()?.parse::<u32>().ok()?;
-                    let process_group = fields.next()?.parse::<u32>().ok()?;
-                    Some((pid, process_group))
-                })
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
-    let mut members = processes
-        .iter()
-        .filter_map(|(pid, process_group)| (*process_group == group).then_some(*pid))
-        .collect::<Vec<_>>();
-    let mut parents = members.clone();
-    if let Ok(output) = Command::new("/bin/ps")
-        .args(["-axo", "pid=,ppid="])
-        .output()
-    {
-        let descendants = String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .filter_map(|line| {
-                let mut fields = line.split_whitespace();
-                Some((
-                    fields.next()?.parse::<u32>().ok()?,
-                    fields.next()?.parse::<u32>().ok()?,
-                ))
-            })
-            .collect::<Vec<_>>();
-        loop {
-            let children = descendants
-                .iter()
-                .filter_map(|(pid, parent)| parents.contains(parent).then_some(*pid))
-                .filter(|pid| !members.contains(pid))
-                .collect::<Vec<_>>();
-            if children.is_empty() {
-                break;
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ProcessIdentity {
+    pid: u32,
+    parent_pid: u32,
+    process_group: u32,
+    start_time: String,
+}
+
+fn process_snapshot() -> Result<Vec<ProcessIdentity>, TerminalError> {
+    let output = Command::new("/bin/ps")
+        .args(["-axo", "pid=,ppid=,pgid=,lstart="])
+        .output()?;
+    if !output.status.success() {
+        return Err(TerminalError(
+            "could not inspect terminal process tree".into(),
+        ));
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|line| {
+            let mut fields = line.split_whitespace();
+            let pid = parse_process_field(fields.next(), "pid")?;
+            let parent_pid = parse_process_field(fields.next(), "parent pid")?;
+            let process_group = parse_process_field(fields.next(), "process group")?;
+            let start_time = fields.collect::<Vec<_>>().join(" ");
+            if start_time.is_empty() {
+                return Err(TerminalError("could not inspect process start time".into()));
             }
-            parents.extend(children.iter().copied());
-            members.extend(children);
-        }
-    }
-    members
+            Ok(ProcessIdentity {
+                pid,
+                parent_pid,
+                process_group,
+                start_time,
+            })
+        })
+        .collect()
 }
 
-fn signal_processes(members: &[u32], signal: &str) {
-    for pid in members {
-        let _ = Command::new("/bin/kill")
-            .arg(format!("-{signal}"))
-            .arg(pid.to_string())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status();
+fn parse_process_field(value: Option<&str>, name: &str) -> Result<u32, TerminalError> {
+    value
+        .ok_or_else(|| TerminalError(format!("could not inspect process {name}")))?
+        .parse()
+        .map_err(|_| TerminalError(format!("could not parse process {name}")))
+}
+
+fn detached_descendants(group: u32) -> Result<Vec<ProcessIdentity>, TerminalError> {
+    let processes = process_snapshot()?;
+    let mut known = processes
+        .iter()
+        .filter(|process| process.process_group == group)
+        .map(|process| process.pid)
+        .collect::<Vec<_>>();
+    let mut detached = Vec::new();
+    loop {
+        let children = processes
+            .iter()
+            .filter(|process| known.contains(&process.parent_pid) && !known.contains(&process.pid))
+            .cloned()
+            .collect::<Vec<_>>();
+        if children.is_empty() {
+            return Ok(detached);
+        }
+        for process in children {
+            known.push(process.pid);
+            if process.process_group != group {
+                detached.push(process);
+            }
+        }
     }
 }
 
-fn merge_process_group_members(members: &mut Vec<u32>, discovered: Vec<u32>) {
-    for pid in discovered {
-        if !members.contains(&pid) {
-            members.push(pid);
+fn signal_process_group(group: u32, signal: Signal) -> Result<(), TerminalError> {
+    match killpg(Pid::from_raw(group as i32), signal) {
+        Ok(()) | Err(nix::errno::Errno::ESRCH) => Ok(()),
+        Err(nix::errno::Errno::EPERM) => signal_group_members_after_permission_error(group, signal),
+        Err(error) => Err(TerminalError(format!(
+            "could not signal terminal process group: {error}"
+        ))),
+    }
+}
+
+fn signal_group_members_after_permission_error(
+    group: u32,
+    signal: Signal,
+) -> Result<(), TerminalError> {
+    let members = process_snapshot()?
+        .into_iter()
+        .filter(|process| process.process_group == group)
+        .collect::<Vec<_>>();
+    for expected in members {
+        let still_same_process = process_snapshot()?.into_iter().any(|current| {
+            current.pid == expected.pid && current.start_time == expected.start_time
+        });
+        if still_same_process {
+            match kill(Pid::from_raw(expected.pid as i32), signal) {
+                Ok(()) | Err(nix::errno::Errno::ESRCH) => {}
+                Err(error) => {
+                    return Err(TerminalError(format!(
+                        "could not signal terminal process after group signal was denied: {error}"
+                    )));
+                }
+            }
         }
+    }
+    Ok(())
+}
+
+fn signal_detached_processes(
+    processes: &[ProcessIdentity],
+    signal: Signal,
+) -> Result<(), TerminalError> {
+    for process in processes {
+        if process_snapshot()?
+            .iter()
+            .any(|current| current.pid == process.pid && current.start_time == process.start_time)
+        {
+            match kill(Pid::from_raw(process.pid as i32), signal) {
+                Ok(()) | Err(nix::errno::Errno::ESRCH) => {}
+                Err(error) => {
+                    return Err(TerminalError(format!(
+                        "could not signal detached terminal process: {error}"
+                    )));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn merge_detached_processes(
+    processes: &mut Vec<ProcessIdentity>,
+    discovered: Vec<ProcessIdentity>,
+) {
+    for process in discovered {
+        if !processes
+            .iter()
+            .any(|known| known.pid == process.pid && known.start_time == process.start_time)
+        {
+            processes.push(process);
+        }
+    }
+}
+
+fn retain_first_error(failure: &mut Option<String>, result: Result<(), TerminalError>) {
+    if let Err(error) = result
+        && failure.is_none()
+    {
+        *failure = Some(error.to_string());
     }
 }
 
 fn lock_error<T>(_: T) -> TerminalError {
     TerminalError("terminal state lock was poisoned".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OutputState;
+    use std::collections::VecDeque;
+    use std::sync::{Condvar, Mutex};
+
+    #[test]
+    fn scrollback_xử_lý_tám_mib_và_đếm_chính_xác_byte_bị_loại() {
+        let capacity = 2 * 1024 * 1024;
+        let input = vec![b'x'; 8 * 1024 * 1024];
+        let state = OutputState {
+            output: Mutex::new(super::OutputBuffer {
+                bytes: VecDeque::new(),
+                discarded: 0,
+                closed: false,
+            }),
+            ready: Condvar::new(),
+            capacity,
+        };
+        state.push(&input);
+        match state.output.lock() {
+            Ok(output) => {
+                assert_eq!(output.bytes.len(), capacity);
+                assert_eq!(output.discarded, input.len() as u64 - capacity as u64);
+            }
+            Err(_) => panic!("scrollback state lock was poisoned"),
+        }
+    }
 }
