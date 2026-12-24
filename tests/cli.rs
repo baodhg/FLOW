@@ -1110,3 +1110,33 @@ fn thiếu_lý_do_hoặc_lý_do_quá_dài_thì_không_nhận_kết_luận() {
         assert_eq!(json(&output)["error"]["code"], "model_failed");
     }
 }
+
+#[test]
+fn nhận_hai_mươi_bốn_dòng_và_chỉ_ghi_độ_dài_khoảng_vượt_mức() {
+    let repo = tempfile::tempdir().unwrap();
+    fs::write(
+        repo.path().join("range.ts"),
+        "private_value();\n".repeat(25),
+    )
+    .unwrap();
+    let server = chat(&serde_json::json!({"answered":true,"statements":[
+        {"text":"Valid","evidence":[{"source":"range.ts:1-25","start_line":2,"end_line":25}]},
+        {"text":"Rejected","evidence":[{"source":"range.ts:1-25","start_line":1,"end_line":25}]}
+    ],"supported":[true],"reasons":["valid"]}));
+    let output = run(
+        repo.path(),
+        &["ask", "private_value", "--json", "-vv", "--server", &server],
+    );
+    let log = stderr(&output);
+    assert!(
+        log.contains("range_too_long")
+            && log.contains("line_count=25")
+            && !log.contains("private_value")
+    );
+    let reply = json(&output);
+    assert_eq!(reply["data"]["unverified"], serde_json::json!(["Rejected"]));
+    assert_eq!(
+        reply["data"]["statements"][0]["citations"][0]["end_line"],
+        25
+    );
+}

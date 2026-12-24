@@ -110,5 +110,5 @@ Harness hỏng không làm lệnh thất bại vì nó là phần tuỳ chọn, 
 - Với `--json`, lỗi và cảnh báo nằm trong kết quả, không lặp lại ở log.
 - Mỗi dòng có `request_id`.
 - Không ghi mã nguồn, prompt, câu tìm hay thân phản hồi của model. Lỗi từ máy chủ model chỉ giữ mã trạng thái và một đoạn ngắn đã che bí mật.
-- Khi chạy `ask -vv`, mỗi trích dẫn bị loại chỉ ghi mã lý do. `unknown_source` là nguồn chưa hiển thị, `line_out_of_range` là dòng ngoài đoạn, `reversed_range` là khoảng đảo ngược, `range_too_long` là quá năm dòng và `empty_evidence` là đoạn không có chữ hay số. `different_component` và `different_routine` chỉ sai thành phần hoặc hàm. `unsupported_claim` là ý không đủ căn cứ. Không ghi nội dung bị loại.
+- Khi chạy `ask -vv`, mỗi trích dẫn bị loại ghi mã lý do. `unknown_source` là nguồn chưa hiển thị, `line_out_of_range` là dòng ngoài đoạn, `reversed_range` là khoảng đảo ngược, `range_too_long` là quá 24 dòng (kèm độ dài trong `line_count`) và `empty_evidence` là đoạn không có chữ hay số. `different_component` và `different_routine` chỉ sai thành phần hoặc hàm. `unsupported_claim` là ý không đủ căn cứ. Không ghi nội dung bị loại.
 - Không ghi ra tệp.

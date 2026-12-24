@@ -59,7 +59,7 @@ fn không_tự_sửa_khoảng_đảo_ngược_ngoài_nguồn_hay_chỉ_có_ngo�
 }
 
 #[test]
-fn giới_hạn_năm_dòng_kể_cả_dòng_trống_và_giữ_nguyên_khoảng_trắng() {
+fn giới_hạn_hai_mươi_bốn_dòng_kể_cả_dòng_trống_và_giữ_nguyên_khoảng_trắng() {
     let text = "alpha\n\n  {}\n  beta\n  gamma\n  delta";
     let hit = Hit {
         path: "x.rs".to_owned(),
@@ -68,7 +68,7 @@ fn giới_hạn_năm_dòng_kể_cả_dòng_trống_và_giữ_nguyên_khoảng_tr
         text: text.to_owned(),
         score: 1.0,
     };
-    for (start, end) in [(1, 6), (2, 3), (2, 2)] {
+    for (start, end) in [(2, 3), (2, 2)] {
         assert_eq!(
             verify(
                 draft(&hit.location(), start, end),
