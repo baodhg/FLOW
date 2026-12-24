@@ -44,6 +44,10 @@ ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 - `read_file` chỉ mở tệp mà `search` đọc được; `workspace` tự kiểm đường dẫn.
 - Màn Tìm mã, Tổng quan và mục Bỏ qua ở thanh trạng thái dùng dữ liệu thật. Màn Cài đặt và các mục Model, Chia sẻ, Harness, Swap còn là dữ liệu mẫu, có ghi rõ trên màn hình.
 
+Crate `terminal/` cung cấp lõi PTY cho Desk. Supervisor mở shell do bên gọi chọn trong thư mục đã kiểm, luồng byte qua scrollback giới hạn trong bộ nhớ, trả trạng thái khi shell tự thoát và dừng cây tiến trình khi đóng terminal hoặc supervisor. Crate này tách khỏi các tầng module của `flow-local` và không được CLI sử dụng.
+
+Crate `terminal/` cung cấp lõi PTY cho Desk. Supervisor mở shell do bên gọi chọn trong thư mục đã kiểm, luồng byte qua scrollback giới hạn trong bộ nhớ, trả trạng thái khi shell tự thoát và dừng cây tiến trình khi đóng terminal hoặc supervisor. Crate này tách khỏi các tầng module của `flow-local` và không được CLI sử dụng.
+
 ## MCP sau M2
 
 Theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md), mỗi client sẽ gọi cùng lõi Rust qua stdio. FLOW kiểm tra repo và quyền, lấy dữ liệu qua các nguồn hiện có, lọc trước khi ghép ngữ cảnh rồi kiểm tra kết quả trước khi trả. Giao diện MCP không chuyển nguyên tham số thành lệnh CLI. Công cụ trạng thái chỉ cho biết khả năng sẵn sàng, không trả toàn bộ báo cáo máy.
