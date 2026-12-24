@@ -315,6 +315,7 @@
         "no_code_found",
         "harness_failed",
         "statements_unverified",
+        "reselection_failed",
         "citations_rejected"
       ]
     },

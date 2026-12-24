@@ -1482,3 +1482,24 @@ fn báo_trích_dẫn_bị_loại_khi_còn_nguồn_hợp_lệ() {
                 && w["message"].as_str().unwrap().starts_with("1 "))
     );
 }
+
+#[test]
+fn chọn_lại_hỏng_giữ_nguyên_bản_đầu_và_cảnh_báo() {
+    let repo = repository();
+    for bad_audit in [true, false] {
+        let server = scripted_answer(move |kind, n, _| {
+            if kind == "audit" || (n == 2 && !bad_audit) {
+                return serde_json::json!({"bad":true});
+            }
+            let line = if n == 1 { 9 } else { 1 };
+            serde_json::json!({"answered":true,"statements":[{"text":format!("Draft {n}"),"evidence":[{"source":"loan3.rs:1-1","start_line":line,"end_line":line}]}]})
+        });
+        let reply = json(&run(
+            repo.path(),
+            &["ask", "renew loan", "--json", "--server", &server],
+        ));
+        assert_eq!(reply["data"]["status"], "insufficient", "{reply}");
+        assert_eq!(reply["data"]["unverified"], serde_json::json!(["Draft 1"]));
+        assert!(reply["warnings"].to_string().contains("reselection_failed"));
+    }
+}

@@ -206,6 +206,12 @@ fn answer(
     answer.warnings.extend(harness_warning(&harness));
     answer.warnings.extend(omitted_warning(&omitted));
     answer.warnings.extend(capped_warning(capped));
+    if report.reselection_failed {
+        answer.warnings.push(Warning::new(
+            WarningCode::ReselectionFailed,
+            "model failed during evidence reselection; kept the first draft",
+        ));
+    }
     if report.citations_rejected > 0 {
         answer.warnings.push(Warning::new(
             WarningCode::CitationsRejected,

@@ -62,6 +62,8 @@ pub struct AskReport {
     pub statements: Vec<Statement>,
     #[serde(skip)]
     pub citations_rejected: usize,
+    #[serde(skip)]
+    pub reselection_failed: bool,
     pub unverified: Vec<String>,
     pub unverified_reasons: Vec<Vec<&'static str>>,
     pub sources: Vec<String>,
@@ -127,6 +129,7 @@ impl AskReport {
             status: Status::Insufficient,
             statements: Vec::new(),
             citations_rejected: 0,
+            reselection_failed: false,
             unverified: Vec::new(),
             unverified_reasons: Vec::new(),
             sources: Vec::new(),
@@ -458,14 +461,15 @@ fn read(
     })?;
     let sources: Vec<String> = shown.iter().map(Hit::location).collect();
     let schema = answer_schema(&sources);
-    let select = |instructions: &str| -> Result<_> {
+    let mut timings = Vec::new();
+    let mut select = |instructions: &str| -> Result<_> {
         let reply = server.chat(instructions, &context.text, &schema, MAX_ANSWER_TOKENS)?;
+        timings.push(reply.timings);
         let draft = Draft::parse(&reply.content)?;
         let search = search_words(&draft.search)?;
-        Ok((verify(draft, &shown), search, reply.timings))
+        Ok((verify(draft, &shown), search))
     };
-    let (mut report, mut search, first_timing) = select(INSTRUCTIONS)?;
-    report.timings.push(first_timing);
+    let (mut report, mut search) = select(INSTRUCTIONS)?;
     let reselected = allow_reselection
         && report.statements.is_empty()
         && !report.unverified_reasons.is_empty()
@@ -485,17 +489,30 @@ fn read(
         let instructions = format!(
             "{INSTRUCTIONS}\nPrevious evidence rejected: {codes}. Select valid line ranges from these same excerpts. Check source boundaries and the displayed line numbers carefully."
         );
-        let (retry, words, timing) = select(&instructions)?;
-        report.timings.push(timing);
-        report.citations_rejected += retry.citations_rejected;
-        report.status = retry.status;
-        report.statements = retry.statements;
-        report.unverified.extend(retry.unverified);
-        report.unverified_reasons.extend(retry.unverified_reasons);
-        search = words;
+        let retry = select(&instructions).and_then(|(mut retry, words)| {
+            let result = check_support(server, question, &mut retry, scopes, component);
+            timings.append(&mut retry.timings);
+            result?;
+            Ok((retry, words))
+        });
+        match retry {
+            Ok((retry, words)) => {
+                report.citations_rejected += retry.citations_rejected;
+                report.status = retry.status;
+                report.statements = retry.statements;
+                report.unverified.extend(retry.unverified);
+                report.unverified_reasons.extend(retry.unverified_reasons);
+                search = words;
+            }
+            Err(error) if error.code == ErrorCode::ModelFailed => report.reselection_failed = true,
+            Err(error) => return Err(error),
+        }
+    } else {
+        check_support(server, question, &mut report, scopes, component)?;
     }
     report.sources = sources;
-    check_support(server, question, &mut report, scopes, component)?;
+    timings.append(&mut report.timings);
+    report.timings = timings;
     Ok(Round {
         reselected,
         report,
@@ -593,6 +610,7 @@ fn check_support(
         }
     });
     let reply = server.chat(CHECK_SUPPORT, &message, &schema, 256.max(count * 128))?;
+    report.timings.push(reply.timings);
     let verdict: Verdict = model_object(&reply.content, "invalid evidence verdict")?;
     require(
         verdict.reasons.len() == count
@@ -608,7 +626,6 @@ fn check_support(
         ErrorCode::ModelFailed,
         || "the evidence verdict does not cover every statement".to_owned(),
     )?;
-    report.timings.push(reply.timings);
     let statements = std::mem::take(&mut report.statements);
     for ((statement, supported), reason) in statements
         .into_iter()
