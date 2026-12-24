@@ -1,4 +1,5 @@
 use flow_terminal::{Supervisor, TerminalConfig};
+use std::path::Path;
 use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -51,14 +52,8 @@ fn đóng_terminal_dừng_nhóm_tiến_trình_bỏ_qua_hup_term_và_tiến_trìn
         child_pid_file.display(),
     );
     terminal.write_all(command.as_bytes())?;
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !child_pid_file.exists() && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(20));
-    }
-    let child_pid: u32 = std::fs::read_to_string(child_pid_file)?.trim().parse()?;
-    let grandchild_pid: u32 = std::fs::read_to_string(grandchild_pid_file)?
-        .trim()
-        .parse()?;
+    let child_pid = wait_for_pids(&child_pid_file, 1)?[0];
+    let grandchild_pid = wait_for_pids(&grandchild_pid_file, 1)?[0];
     let leader = terminal.process_id()?;
     terminal.close()?;
     assert_process_stopped(leader)?;
@@ -80,15 +75,7 @@ fn đóng_terminal_dừng_tiến_trình_đã_tách_phiên() -> TestResult {
         shell_quote(&executable.to_string_lossy()),
     );
     terminal.write_all(command.as_bytes())?;
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !pid_file.exists() && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(20));
-    }
-    let pids = std::fs::read_to_string(pid_file)?
-        .split_whitespace()
-        .map(str::parse::<u32>)
-        .collect::<Result<Vec<_>, _>>()?;
-    assert_eq!(pids.len(), 2);
+    let pids = wait_for_pids(&pid_file, 2)?;
     terminal.close()?;
     for pid in pids {
         assert_process_stopped(pid)?;
@@ -119,11 +106,7 @@ fn cha_bị_sigkill_không_để_lại_nhóm_terminal() -> TestResult {
         ])
         .env("FLOW_TERMINAL_PARENT_MARKER", &marker)
         .spawn()?;
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !marker.exists() && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(20));
-    }
-    let pid: u32 = std::fs::read_to_string(&marker)?.parse()?;
+    let pid = wait_for_pids(&marker, 1)?[0];
     Command::new("/bin/kill")
         .args(["-KILL", &parent.id().to_string()])
         .status()?;
@@ -172,6 +155,30 @@ fn cha_thử_nghiệm_con_tách_phiên() -> TestResult {
     std::fs::write(marker, format!("{} {}", std::process::id(), child.id()))?;
     thread::sleep(Duration::from_secs(30));
     Ok(())
+}
+
+fn wait_for_pids(path: &Path, count: usize) -> Result<Vec<u32>, Box<dyn std::error::Error>> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let pids = text
+            .split_whitespace()
+            .map(str::parse::<u32>)
+            .collect::<Result<Vec<_>, _>>();
+        if let Ok(pids) = pids
+            && pids.len() == count
+        {
+            return Ok(pids);
+        }
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "{} did not receive {count} process ids: {text:?}",
+                path.display()
+            )
+            .into());
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 
 fn assert_process_stopped(pid: u32) -> TestResult {
