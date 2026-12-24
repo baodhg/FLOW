@@ -6,6 +6,8 @@ Trợ lý lập trình chạy hoàn toàn trên máy của người dùng. FLOW 
 
 Người dùng đầu tiên là chủ dự án: một lập trình viên fullstack dùng MacBook Pro M6 32 GB, làm nhiều repo cùng lúc và thường chạy Docker cùng trình soạn thảo.
 
+Người dùng có thể làm việc trực tiếp với FLOW. Từ mốc M2.5, kế hoạch là cho agent và trình soạn thảo dùng chung khả năng tìm mã và ghép ngữ cảnh qua MCP (REQ-018). Các công cụ này sẽ dùng cùng lõi với CLI. Khả năng hỏi model tại máy qua MCP sẽ được bổ sung sau khi kiểm chứng chất lượng hỏi đáp.
+
 ## Vấn đề cần giải
 
 - Agent trên mây có hạn mức và cần gửi mã ra ngoài.
@@ -31,7 +33,7 @@ Bản nền 0.1 chỉ đọc: `doctor`, `search`, `context`, `bench`. Chưa hỏ
 
 ## Không làm lúc này
 
-- Tích hợp với sản phẩm khác. Lõi có thể được chép sang sau (REQ-006).
+- Viết mã tích hợp riêng cho từng sản phẩm. Lõi truy xuất vẫn tách được để dùng lại (REQ-006).
 - Dịch vụ trên mây, tài khoản, đồng bộ nhiều máy.
 - Tự huấn luyện model từ đầu.
 - Gợi ý khi gõ (REQ-003).

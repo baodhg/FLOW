@@ -2,7 +2,9 @@
 
 Lý do lựa chọn ở ADR-0009, yêu cầu ở REQ-020. JSON Schema của từng lệnh nằm ở [thư mục schema](../schemas/search.json), sinh từ mã bằng `UPDATE_SCHEMAS=1 cargo test --test schemas`.
 
-Áp dụng cho `--json` của mọi lệnh. HTTP hoặc MCP nếu có sau này dùng lại đúng các dạng này.
+Áp dụng cho `--json` của mọi lệnh. HTTP sẽ dùng lại cùng lớp bọc.
+
+Với MCP, [ADR-0012](../decisions/ADR-0012-mcp-stdio.md) giữ lớp bọc dữ liệu hoặc lỗi, metadata và cảnh báo bên trong kết quả công cụ. Lỗi giao thức do MCP xử lý riêng. Chỉ tạo bản văn bản từ kết quả đã lọc theo [quyền của repo](security.md). Không sao chép nguyên JSON của CLI vì báo cáo có thể chứa dữ liệu ngoài quyền được cấp. Các schema CLI hiện tại giữ nguyên.
 
 ## Thành công
 

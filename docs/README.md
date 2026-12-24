@@ -51,5 +51,5 @@ Quy tắc chung:
 | | `open` | Người dùng đã hỏi hoặc trả lời chưa đủ rõ, cần hỏi lại |
 | | `proposed` | ChatGPT hoặc agent đề xuất, chưa được duyệt |
 | `delivery` | `done`, `partial`, `planned` | Đã có, có một phần, chưa làm |
-| `milestone` | `M0` đến `M6`, `later` | Theo [lộ trình](product/roadmap.md) |
+| `milestone` | `M0` đến `M5`, `later` | Theo [lộ trình](product/roadmap.md). Mốc phụ M2.5 dùng `later` và ghi rõ thời điểm trong `acceptance` |
 | `evidence` | Đường dẫn | Mã, test hoặc tài liệu chứng minh |
