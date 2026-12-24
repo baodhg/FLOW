@@ -167,6 +167,19 @@ fn trang_không_chọn_được_chương_trình_hoặc_tham_số_agent() {
 }
 
 #[test]
+fn tham_số_tạo_agent_giao_diện_gửi_tới_được_lệnh() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(Some(root.path()));
+    let failure = desk
+        .call(
+            "create_agent_session",
+            json!({ "agent": "not-configured", "name": "try", "base_branch": "main" }),
+        )
+        .unwrap_err();
+    assert!(failure["error"]["code"].is_string(), "{failure}");
+}
+
+#[test]
 fn chưa_chọn_thư_mục_hoặc_tham_số_sai_thì_báo_lỗi_có_nguyên_nhân() {
     let desk = Desk::open(None);
     assert_eq!(desk.call("current_folder", json!({})).unwrap(), Value::Null);

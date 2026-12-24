@@ -262,7 +262,7 @@ pub fn choose_worktree_directory<R: Runtime>(
     })
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn create_agent_session(
     agent: String,
     name: String,
