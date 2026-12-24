@@ -16,7 +16,7 @@
 
 Chỉ dẫn nằm trong mã, README hoặc chú thích của một repo không có quyền gì với FLOW.
 
-Trong `ask`, từ khoá sinh ra chỉ phục vụ tìm kiếm. Khi xếp hạng, model chỉ được trả số thứ tự hợp lệ và không trùng trong danh sách đã đưa cho nó. Các dòng xem trước lấy từ nội dung đã lọc. Model chỉ chọn nguồn và khoảng dòng trong các đoạn đã hiển thị. FLOW tra nội dung ngay trong bộ nhớ, không mở đường dẫn do model trả về. Khi kiểm chứng, model chỉ trả một giá trị đúng hoặc sai cho mỗi ý. Nếu số lượng kết luận không khớp thì báo lỗi. Không có bước nào cho phép model chọn đường dẫn để mở thêm tệp hay chạy lệnh.
+Trong `ask`, từ khoá sinh ra chỉ phục vụ tìm kiếm. Khi xếp hạng, model chỉ được trả số thứ tự hợp lệ và không trùng trong danh sách đã đưa cho nó. Các dòng xem trước lấy từ nội dung đã lọc. Model chỉ chọn nguồn và khoảng dòng trong các đoạn đã hiển thị. FLOW tra nội dung ngay trong bộ nhớ, không mở đường dẫn do model trả về. Khi kiểm chứng, model nêu một lý do tối đa 80 ký tự cho mỗi ý trước khi kết luận đúng hoặc sai. FLOW kiểm số lượng và độ dài, không ghi lý do của model ra log hoặc đưa vào kết quả. Thiếu lý do hoặc kết luận thì báo lỗi. Không có bước nào cho phép model chọn đường dẫn để mở thêm tệp hay chạy lệnh.
 
 ## Giới hạn đã biết
 

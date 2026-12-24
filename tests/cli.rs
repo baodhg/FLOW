@@ -328,7 +328,7 @@ fn schema_bằng_chứng_chỉ_yêu_cầu_nguồn_và_khoảng_dòng() {
 fn hỏi_đáp_trả_câu_trả_lời_kèm_tệp_và_dòng() {
     let repo = repository();
     let server = chat(
-        &serde_json::json!({ "answered": true, "supported":[true], "statements": [
+        &serde_json::json!({ "answered": true, "reasons":["supported"],"supported":[true], "statements": [
         { "text": "It renews.", "evidence": [
             { "source": "loan3.rs:1-1", "start_line": 1, "end_line": 1 }] },
         { "text": "It charges a fee.", "evidence": [
@@ -413,7 +413,7 @@ fn hỏi_đáp_khi_chưa_có_máy_chủ_model_báo_lỗi_rõ() {
 fn hỏi_tiếng_việt_tìm_được_mã_chỉ_có_tên_tiếng_anh() {
     let repo = repository();
     let server = chat(&serde_json::json!({
-        "answered": true, "supported":[true], "search": ["renew", "loan"], "statements": [
+        "answered": true, "reasons":["supported"],"supported":[true], "search": ["renew", "loan"], "statements": [
             {"text": "Gia hạn.", "evidence": [
                 {"source": "loan3.rs:1-1", "start_line": 1, "end_line": 1}
             ]}
@@ -440,7 +440,7 @@ fn hỏi_đáp_giữ_bằng_chứng_ngay_trước_mép_đoạn_và_số_dòng_g�
     );
     fs::write(repo.path().join("example.rs"), text).unwrap();
     let server = chat(&serde_json::json!({
-        "answered": true, "supported":[true], "statements": [
+        "answered": true, "reasons":["supported"],"supported":[true], "statements": [
             {"text": "Edits are ignored.", "evidence": [
                 {"source": "example.rs:25-43", "start_line": 31, "end_line": 31}
             ]}
@@ -615,7 +615,7 @@ fn trích_dẫn_khớp_dòng_nhưng_không_chứng_minh_ý_thì_tách_ra() {
             {"text":"It renews.", "evidence":[{"source":"loan3.rs:1-1","start_line":1,"end_line":1}]},
             {"text":"It charges a fee.", "evidence":[{"source":"loan3.rs:1-1","start_line":1,"end_line":1}]}
         ],
-        "supported":[true,false]
+        "reasons":["matches","unrelated"],"supported":[true,false]
     }));
     let output = run(
         repo.path(),
@@ -641,7 +641,7 @@ fn thiếu_kết_luận_kiểm_chứng_thì_báo_lỗi_model() {
     let server = chat(&serde_json::json!({
         "answered": true,
         "statements": [{"text":"It renews.", "evidence":[{"source":"loan3.rs:1-1","start_line":1,"end_line":1}]}],
-        "supported":[]
+        "reasons":["missing"],"supported":[]
     }));
     let output = run(
         repo.path(),
@@ -703,7 +703,7 @@ fn truy_vấn_ngữ_nghĩa_tìm_được_nguồn_không_trùng_từ_gốc() {
     }
     let server = chat(&serde_json::json!({"answered":true,"statements":[
         {"text":"Extend repayment.", "evidence":[{"source":"loan3.rs:1-1","start_line":1,"end_line":1}]}
-    ], "search":["renew","loan"],"supported":[true]}));
+    ], "search":["renew","loan"],"reasons":["supported"],"supported":[true]}));
     let output = run(
         repo.path(),
         &["ask", "extend repayment", "--json", "--server", &server],
@@ -737,7 +737,7 @@ fn lỗi_sai_kiểu_không_để_lộ_nội_dung_model() {
         ("1", serde_json::json!({"order":["private passage"]})),
         (
             "7",
-            serde_json::json!({"answered":true,"supported":["private passage"], "statements":[
+            serde_json::json!({"answered":true,"reasons":["private reason"],"supported":["private passage"], "statements":[
                 {"text":"It renews.", "evidence":[{"source":"loan3.rs:1-1","start_line":1,"end_line":1}]}
             ]}),
         ),
@@ -773,7 +773,7 @@ fn ưu_tiên_đoạn_có_trong_cả_hai_danh_sách_khi_model_không_chọn() {
     fs::write(repo.path().join("b.rs"), "extend extend extend extend").unwrap();
     fs::write(repo.path().join("c.rs"), "hạn extend").unwrap();
     let server = chat(
-        &serde_json::json!({"search":["extend"],"order":[],"answered":true,"supported":[true],"statements":[]}),
+        &serde_json::json!({"search":["extend"],"order":[],"answered":true,"reasons":["supported"],"supported":[true],"statements":[]}),
     );
     let output = run(
         repo.path(),
@@ -810,7 +810,7 @@ fn lượt_đối_chiếu_chỉ_nhận_ý_đã_khớp_và_dòng_thật_của_ý_
         }
         send.send(serde_json::from_slice::<Value>(body).unwrap())
             .unwrap();
-        chat_body(&serde_json::json!({"supported":[false]}))
+        chat_body(&serde_json::json!({"reasons":["unsupported"],"supported":[false]}))
     });
     let output = run(
         repo.path(),
@@ -838,7 +838,7 @@ fn hỏi_đúng_tên_hàm_lấy_trọn_thân_và_bỏ_lượt_mở_rộng() {
     );
     fs::write(repo.path().join("catalog.ts"), source).unwrap();
     let server = chat(
-        &serde_json::json!({"answered":true,"search":[],"supported":[true],"statements":[
+        &serde_json::json!({"answered":true,"search":[],"reasons":["supported"],"supported":[true],"statements":[
             {"text":"42","evidence":[{"source":"catalog.ts:2-51","start_line":50,"end_line":50}]}
         ]}),
     );
@@ -895,7 +895,7 @@ fn từ_chối_bằng_chứng_của_hàm_khác_khi_hỏi_đích_danh() {
     let repo = tempfile::tempdir().unwrap();
     fs::write(repo.path().join("catalog.ts"),"class Catalog {\n  listBooks() {\n    return 42;\n  }\n  findBook() {\n    return 0;\n  }\n}").unwrap();
     let server = chat(
-        &serde_json::json!({"answered":true,"supported":[true],"statements":[
+        &serde_json::json!({"answered":true,"reasons":["supported"],"supported":[true],"statements":[
             {"text":"Zero","evidence":[{"source":"catalog.ts:1-8","start_line":6,"end_line":6}]}
         ]}),
     );
@@ -918,7 +918,7 @@ fn chấp_nhận_lời_gọi_hàm_trong_phương_thức_khác() {
     let repo = tempfile::tempdir().unwrap();
     fs::write(repo.path().join("catalog.rs"), "mod catalog {\n    pub fn list_books() {\n        display();\n    }\n    fn refresh() {\n        list_books();\n    }\n}").unwrap();
     let server = chat(
-        &serde_json::json!({"answered":true,"supported":[true],"statements":[
+        &serde_json::json!({"answered":true,"reasons":["supported"],"supported":[true],"statements":[
             {"text":"refresh","evidence":[{"source":"catalog.rs:1-8","start_line":6,"end_line":6}]}
         ]}),
     );
@@ -944,7 +944,7 @@ fn giá_trị_trả_về_của_hàm_con_không_chứng_minh_kết_quả_hàm_ngo
     )
     .unwrap();
     let server = chat(
-        &serde_json::json!({"answered":true,"supported":[true],"statements":[
+        &serde_json::json!({"answered":true,"reasons":["supported"],"supported":[true],"statements":[
             {"text":"Zero","evidence":[{"source":"catalog.js:1-6","start_line":3,"end_line":3}]}
         ]}),
     );
@@ -1025,7 +1025,7 @@ fn dẫn_nhầm_thành_phần_thì_tìm_lại_dù_bản_nháp_không_đề_ngh�
             );
         }
         chat_body(
-            &serde_json::json!({"component":"ParcelTracking","search":["order timeout"],"order":[],"supported":[true]}),
+            &serde_json::json!({"component":"ParcelTracking","search":["order timeout"],"order":[],"reasons":["supported"],"supported":[true]}),
         )
     });
     let reply = json(&run(
@@ -1094,4 +1094,19 @@ fn cụm_danh_từ_đầy_đủ_ưu_tiên_hơn_tên_bộ_xử_lý_chung() {
         ],
     ));
     assert_eq!(reply["data"]["sources"][0], "book-price-worker.ts:1-1");
+}
+
+#[test]
+fn thiếu_lý_do_hoặc_lý_do_quá_dài_thì_không_nhận_kết_luận() {
+    let repo = repository();
+    for reasons in [serde_json::json!([]), serde_json::json!(["x".repeat(81)])] {
+        let server = chat(
+            &serde_json::json!({"answered":true,"statements":[{"text":"Renew.","evidence":[{"source":"loan3.rs:1-1","start_line":1,"end_line":1}]}],"reasons":reasons,"supported":[true]}),
+        );
+        let output = run(
+            repo.path(),
+            &["ask", "renew loan", "--json", "--server", &server],
+        );
+        assert_eq!(json(&output)["error"]["code"], "model_failed");
+    }
 }
