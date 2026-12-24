@@ -5,6 +5,7 @@ import type { Failure, Meta, OpenedFolder } from "./core";
 import {
   AppShell,
   Button,
+  CloseIcon,
   CodeSearchIcon,
   CommandMenu,
   DEFAULT_SHELL_LAYOUT,
@@ -33,7 +34,7 @@ import { CodeSearch } from "./screens/CodeSearch";
 import { FailureNotice } from "./screens/FailureNotice";
 import { Overview } from "./screens/Overview";
 import { MODULE_ICONS, SettingsPage } from "./screens/SettingsPage";
-import { START_DOCK, TerminalDock, isDockLayout } from "./screens/TerminalDock";
+import { START_DOCK, TerminalDock, isDockLayout, unfolded } from "./screens/TerminalDock";
 import { useTerminals } from "./screens/useTerminals";
 import { MODULES, isOverrides, valueOf, withValue } from "./screens/settingsCatalog";
 import type { ModuleId } from "./screens/settingsCatalog";
@@ -61,7 +62,7 @@ export function App() {
   const [overrides, setOverrides] = usePersistentState("settings", {}, isOverrides);
   const [ratio, setRatio] = usePersistentState("search-ratio", START_RATIO, isRatio);
   const [module, setModule] = useState<ModuleId>("appearance");
-  const [view, setView] = useState<View>("search");
+  const [view, setCurrentView] = useState<View>("search");
   const [folder, setFolder] = useState<OpenedFolder | null>();
   const [failure, setFailure] = useState<Failure>();
   const [query, setQuery] = useState("");
@@ -79,18 +80,23 @@ export function App() {
     if (next.ratio !== ratio) setRatio(next.ratio);
     if (next.flipped !== split.flipped) setOverrides(withValue(overrides, "layout.evidence_side", next.flipped ? "left" : "right"));
   };
+  const setView = (next: View) => {
+    setCurrentView(next);
+    if (dock.view === "maximized") setDock({ ...dock, view: "open" });
+  };
   const openSettings = (id: ModuleId) => {
     setModule(id);
     setView("settings");
   };
+  const isDockOpen = dock.view === "open" || dock.view === "maximized";
   const showTerminal = () => {
     if (folder && terminals.tabs.tabs.length === 0) terminals.open();
-    setDock({ ...dock, view: "open" });
+    setDock(unfolded(dock));
   };
-  const toggleTerminal = () => (dock.view === "open" ? setDock({ ...dock, view: terminals.tabs.tabs.length > 0 ? "folded" : "hidden" }) : showTerminal());
+  const toggleTerminal = () => (isDockOpen ? setDock({ ...dock, view: terminals.tabs.tabs.length > 0 ? "folded" : "hidden" }) : showTerminal());
   const inTerminal = (action: () => void) => () => {
     action();
-    setDock({ ...dock, view: "open" });
+    setDock(unfolded(dock));
   };
   const resetLayout = () => {
     setDock({ ...dock, height: START_DOCK.height });
@@ -144,6 +150,7 @@ export function App() {
     "terminal:new": inTerminal(() => terminals.open()),
     "terminal:row": inTerminal(() => terminals.split("row")),
     "terminal:column": inTerminal(() => terminals.split("column")),
+    "terminal:close": () => terminals.active !== undefined && terminals.close(terminals.active),
     sidebar: toggleSidebar,
     swap: () => {
       setView("search");
@@ -160,11 +167,12 @@ export function App() {
     { id: "terminal", label: "Terminal", group: "Đi tới màn", icon: <TerminalIcon />, shortcut: "⌃`" },
     ...(folder
       ? [
-          { id: "terminal:new", label: "Terminal mới", group: "Terminal", icon: <PlusIcon /> },
-          { id: "terminal:row", label: "Chia ngang", group: "Terminal", icon: <SplitRightIcon /> },
-          { id: "terminal:column", label: "Chia dọc", group: "Terminal", icon: <SplitDownIcon /> },
+          { id: "terminal:new", label: "Terminal mới", group: "Terminal", icon: <PlusIcon />, shortcut: "⌘T" },
+          { id: "terminal:row", label: "Chia ngang", group: "Terminal", icon: <SplitRightIcon />, shortcut: "⌘D" },
+          { id: "terminal:column", label: "Chia dọc", group: "Terminal", icon: <SplitDownIcon />, shortcut: "⇧⌘D" },
         ]
       : []),
+    ...(terminals.active === undefined ? [] : [{ id: "terminal:close", label: "Đóng ô", group: "Terminal", icon: <CloseIcon />, shortcut: "⌘W" }]),
     { id: "sidebar", label: shell.collapsed ? "Mở thanh bên" : "Gập thanh bên", group: "Bố cục", icon: <SidebarIcon />, shortcut: "⌘B" },
     { id: "swap", label: "Đảo hai cột", group: "Bố cục", icon: <SwapIcon /> },
     { id: "theme", label: theme === "dark" ? "Chuyển sang nền sáng" : "Chuyển sang nền tối", group: "Giao diện", icon: <ThemeIcon /> },
@@ -201,7 +209,7 @@ export function App() {
               <SidebarSection title="Không gian làm việc">
                 <SidebarItem icon={<OverviewIcon />} label={TITLES.overview} current={view === "overview"} onClick={() => setView("overview")} />
                 <SidebarItem icon={<CodeSearchIcon />} label={TITLES.search} current={view === "search"} onClick={() => setView("search")} />
-                <SidebarItem icon={<TerminalIcon />} label="Terminal" expanded={dock.view === "open"} onClick={toggleTerminal} />
+                <SidebarItem icon={<TerminalIcon />} label="Terminal" expanded={isDockOpen} onClick={toggleTerminal} />
               </SidebarSection>
               <SidebarSection>
                 <SidebarItem icon={<SettingsIcon />} label={TITLES.settings} current={view === "settings"} onClick={() => setView("settings")} />
@@ -229,7 +237,7 @@ export function App() {
             <SettingsPage module={module} onModule={setModule} overrides={overrides} onOverrides={setOverrides} repos={folder ? [folder.path] : []} onResetLayout={resetLayout} />
           ) : folder && !failure ? (
             view === "overview" ? (
-              <Overview folder={folder} lastRead={lastRead} onSearch={() => setView("search")} />
+              <Overview lastRead={lastRead} onSearch={() => setView("search")} />
             ) : (
               <CodeSearch key={folder.path} folder={folder} query={query} onQuery={setQuery} split={split} onSplit={setSplit} onRead={setLastRead} />
             )
@@ -238,7 +246,7 @@ export function App() {
               {failure ? (
                 <FailureNotice title="Chưa mở được thư mục" failure={failure} />
               ) : (
-                folder === null && <EmptyState title="Chưa mở thư mục nào">Chọn thư mục của một repo để tìm mã. FLOW chỉ đọc trong thư mục này.</EmptyState>
+                folder === null && <EmptyState title="Chưa mở thư mục nào" />
               )}
               {(failure || folder === null) && (
                 <Button icon={<FolderIcon />} variant="primary" onClick={openFolder}>

@@ -47,7 +47,7 @@ ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 Crate `terminal/` cung cấp lõi PTY cho Desk, tách khỏi các tầng module của `flow-local` và không được CLI sử dụng.
 
 - Desk giữ một `Supervisor` và lấy shell từ `$SHELL`. Trang chỉ gửi đường dẫn tương đối; `workspace::locate_folder` tự ghép và kiểm.
-- Đầu ra đi theo kênh riêng của từng terminal, mỗi lần chỉ gửi phần mới. Trang báo số byte đã hiện; quá 512 KiB chưa hiện thì Desk ngừng gửi, giữ tối đa 2 MiB mới nhất và đếm phần bị bỏ.
+- Đầu ra đi theo kênh riêng của từng terminal, mỗi lần chỉ gửi phần mới. Trang báo số byte đã hiện; quá 512 KiB chưa hiện thì Desk ngừng gửi, giữ tối đa 2 MiB mới nhất và đếm phần bị bỏ. Kênh này cũng báo tên tiến trình tiền cảnh khi tên đổi, đọc từ PTY và `ps`.
 - Trang tải lại hoặc Desk thoát thì mọi terminal dừng. Tiến trình canh, chạy từ cùng binary với tham số `--guard-terminals`, dọn phần còn sót khi Desk bị buộc thoát.
 - `ui/` dùng xterm.js để vẽ. `freezePrototype` khoá `Object.prototype`, nên `ui/frozenPrototype.mjs` đổi một phép gán của xterm lúc build; xterm đổi cách viết thì build dừng.
 

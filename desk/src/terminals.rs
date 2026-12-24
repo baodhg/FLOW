@@ -14,12 +14,15 @@ pub const GUARD_ARGUMENT: &str = "--guard-terminals";
 const BUFFERED_BYTES: usize = 2 * 1024 * 1024;
 const UNREAD_BYTES: usize = 512 * 1024;
 const MAX_SIDE: u16 = 1000;
-const WAIT_FOR_OUTPUT: Duration = Duration::from_secs(1);
+const WAIT_FOR_OUTPUT: Duration = Duration::from_millis(300);
 const WAIT_FOR_EXIT: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Event {
+    Foreground {
+        process: String,
+    },
     Discarded {
         bytes: u64,
     },
@@ -186,8 +189,50 @@ impl View {
     }
 }
 
+struct Foreground {
+    group: Option<u32>,
+    seen: Option<String>,
+    told: Option<String>,
+    is_settled: bool,
+    checked: Instant,
+}
+
+impl Foreground {
+    fn new() -> Self {
+        Self {
+            group: None,
+            seen: None,
+            told: None,
+            is_settled: false,
+            checked: Instant::now(),
+        }
+    }
+
+    fn change(&mut self, terminal: &Terminal, has_output: bool) -> Option<String> {
+        self.is_settled &= !has_output;
+        if self.checked.elapsed() < WAIT_FOR_OUTPUT {
+            return None;
+        }
+        self.checked = Instant::now();
+        let group = terminal.foreground_group().ok()?;
+        if self.is_settled && group == self.group {
+            return None;
+        }
+        let process = terminal.foreground_process().ok()?;
+        self.is_settled = group == self.group && process == self.seen;
+        self.group = group;
+        self.seen = process;
+        if !self.is_settled || self.seen == self.told {
+            return None;
+        }
+        self.told.clone_from(&self.seen);
+        self.told.clone()
+    }
+}
+
 fn deliver(terminal: &Terminal, view: &View, page: &Channel<InvokeResponseBody>) {
     let mut discarded = 0;
+    let mut foreground = Foreground::new();
     while view.wait_for_room() {
         let Ok(Some(bytes)) = terminal.next_output(WAIT_FOR_OUTPUT) else {
             break;
@@ -196,6 +241,9 @@ fn deliver(terminal: &Terminal, view: &View, page: &Channel<InvokeResponseBody>)
         if total > discarded {
             send(page, &Event::Discarded { bytes: total });
             discarded = total;
+        }
+        if let Some(process) = foreground.change(terminal, !bytes.is_empty()) {
+            send(page, &Event::Foreground { process });
         }
         if !bytes.is_empty() {
             view.sent(bytes.len());

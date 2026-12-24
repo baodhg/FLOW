@@ -3,11 +3,13 @@ import { Terminal } from "@xterm/xterm";
 import type { ITheme } from "@xterm/xterm";
 import { acknowledgeTerminal, closeTerminal, openTerminal, resizeTerminal, toFailure, writeTerminal } from "../core";
 import type { Failure, TerminalEvent } from "../core";
-import { orderedInput } from "../terminalInput";
+import { orderedInput, startsAgain } from "../terminalInput";
+import { exitLine, failureLine } from "../terminalText";
 
 export const SCROLLBACK_LINES = 5000;
 const ACKNOWLEDGE_BYTES = 64 * 1024;
 const HIDE_CURSOR = "\x1b[?25l";
+const LEAVE_ALTERNATE_SCREEN = "\x1b[?1049l";
 const FONT = '"JetBrains Mono", monospace';
 
 const LIGHT_COLORS: ITheme = {
@@ -51,11 +53,11 @@ const DARK_COLORS: ITheme = {
 export interface SessionPlace {
   root: string;
   path: string;
-  label: string;
 }
 
 export interface SessionState {
   status: "starting" | "running" | "exited" | "failed";
+  process: string;
   code: number | null;
   signal: string | null;
   discardedBytes: number;
@@ -63,11 +65,12 @@ export interface SessionState {
   failure?: Failure;
 }
 
-const STARTING: SessionState = { status: "starting", code: null, signal: null, discardedBytes: 0, hasTrimmedLines: false };
+const STARTING: SessionState = { status: "starting", process: "terminal", code: null, signal: null, discardedBytes: 0, hasTrimmedLines: false };
 
 export class TerminalSession {
   readonly host = document.createElement("div");
   readonly place: SessionPlace;
+  onStartAgain: () => void = () => undefined;
   private state = STARTING;
   private readonly terminal: Terminal;
   private readonly fitter = new FitAddon();
@@ -104,7 +107,13 @@ export class TerminalSession {
     this.terminal.onLineFeed(() => {
       if (!this.state.hasTrimmedLines && this.terminal.buffer.normal.length >= SCROLLBACK_LINES + this.terminal.rows) this.update({ hasTrimmedLines: true });
     });
-    this.terminal.attachCustomKeyEventHandler((event) => !isAppShortcut(event));
+    this.terminal.attachCustomKeyEventHandler((event) => {
+      if (isAppShortcut(event)) return false;
+      if (!this.hasEnded() || event.type !== "keydown" || !startsAgain(event)) return true;
+      event.preventDefault();
+      this.onStartAgain();
+      return false;
+    });
     this.host.addEventListener("keydown", (event) => {
       if (event.ctrlKey && !isAppShortcut(event)) event.stopPropagation();
     });
@@ -149,6 +158,21 @@ export class TerminalSession {
     }
   }
 
+  hasEnded() {
+    return this.state.status === "exited" || this.state.status === "failed";
+  }
+
+  printLast(line: string) {
+    this.terminal.options.disableStdin = true;
+    this.terminal.write("", () => {
+      if (this.isDisposed) return;
+      this.terminal.write(this.terminal.buffer.active.type === "alternate" ? LEAVE_ALTERNATE_SCREEN : "", () => {
+        if (this.isDisposed) return;
+        this.terminal.write(`${this.terminal.buffer.active.cursorX > 0 ? "\r\n" : ""}${line}${HIDE_CURSOR}`);
+      });
+    });
+  }
+
   snapshot = () => this.state;
 
   watch = (notify: () => void) => {
@@ -191,10 +215,11 @@ export class TerminalSession {
       this.terminal.write(bytes, () => this.acknowledge(bytes.length));
     } else if (message.kind === "discarded") {
       this.update({ discardedBytes: message.bytes });
+    } else if (message.kind === "foreground") {
+      this.update({ process: message.process });
     } else {
       this.id = undefined;
-      this.terminal.options.disableStdin = true;
-      this.terminal.write(HIDE_CURSOR);
+      this.printLast(exitLine(message.code, message.signal));
       this.update({ status: "exited", code: message.code, signal: message.signal });
     }
   }
@@ -221,8 +246,10 @@ export class TerminalSession {
   }
 
   private fail(reason: unknown) {
-    if (this.isDisposed || this.state.status === "exited") return;
-    this.update({ status: "failed", failure: toFailure(reason) });
+    if (this.isDisposed || this.hasEnded()) return;
+    const failure = toFailure(reason);
+    this.printLast(failureLine(failure.error.message, failure.error.causes));
+    this.update({ status: "failed", failure });
   }
 
   private fit() {

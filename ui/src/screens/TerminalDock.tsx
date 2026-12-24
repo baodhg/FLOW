@@ -1,10 +1,12 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import type { OpenedFolder } from "../core";
-import { Button, ChevronDownIcon, ChevronUpIcon, CloseIcon, FolderIcon, IconButton, PlusIcon, Separator, SplitDownIcon, SplitRightIcon, StatusIcon, classes, clamp } from "../kit";
+import { Button, ChevronDownIcon, ChevronUpIcon, CloseIcon, FolderIcon, IconButton, MaximizeIcon, PlusIcon, RestoreIcon, Separator, SplitDownIcon, SplitRightIcon, StatusIcon, classes, clamp } from "../kit";
 import { currentTab, panesOf } from "../terminalLayout";
 import type { PaneTree, SplitStep, TerminalTab } from "../terminalLayout";
+import { exitText, tabNames } from "../terminalText";
 import { TerminalFolderMenu } from "./TerminalFolderMenu";
+import { TerminalOmitted } from "./TerminalOmitted";
 import { TerminalPane } from "./TerminalPane";
 import type { SessionState, TerminalSession } from "./terminalSession";
 import type { Terminals } from "./useTerminals";
@@ -12,7 +14,7 @@ import "./terminal.css";
 
 export interface DockLayout {
   height: number;
-  view: "hidden" | "folded" | "open";
+  view: "hidden" | "folded" | "open" | "maximized";
 }
 
 export const START_DOCK: DockLayout = { height: 280, view: "hidden" };
@@ -24,8 +26,10 @@ const RATIO_STEP = 0.04;
 
 export const isDockLayout = (value: unknown): value is DockLayout => {
   const layout = value as DockLayout | null;
-  return typeof layout?.height === "number" && layout.height >= MIN_HEIGHT && layout.height <= MAX_HEIGHT && ["hidden", "folded", "open"].includes(layout.view);
+  return typeof layout?.height === "number" && layout.height >= MIN_HEIGHT && layout.height <= MAX_HEIGHT && ["hidden", "folded", "open", "maximized"].includes(layout.view);
 };
+
+export const unfolded = (layout: DockLayout): DockLayout => (layout.view === "maximized" ? layout : { ...layout, view: "open" });
 
 interface TerminalDockProps {
   terminals: Terminals;
@@ -40,13 +44,17 @@ export function TerminalDock({ terminals, folder, layout, onLayout, onOpenFolder
   const { tabs, active } = terminals;
   const isFolded = layout.view === "folded";
   const tab = currentTab(tabs);
+  const isMaximized = layout.view === "maximized" && tab !== undefined;
+  const states = useSessionStates(terminals);
+  const names = tabNames(tabs.tabs.map((item) => states(item.active)?.process ?? ""));
 
   useEffect(() => {
     if (!isFolded && active !== undefined) terminals.session(active)?.focus();
   }, [active, isFolded]);
 
-  const unfold = () => onLayout({ ...layout, view: "open" });
-  const toggleFold = () => onLayout({ ...layout, view: isFolded ? "open" : "folded" });
+  const unfold = () => onLayout(unfolded(layout));
+  const toggleFold = () => onLayout({ ...layout, view: isFolded ? "open" : tab ? "folded" : "hidden" });
+  const toggleMaximized = () => onLayout({ ...layout, view: isMaximized ? "open" : "maximized" });
   const run = (action: () => void) => () => {
     action();
     unfold();
@@ -61,9 +69,11 @@ export function TerminalDock({ terminals, folder, layout, onLayout, onOpenFolder
         ? run(() => terminals.open())
         : key === "d"
           ? run(() => terminals.split(event.shiftKey ? "column" : "row"))
-          : key === "w" && !event.shiftKey && active !== undefined
-            ? () => terminals.close(active)
-            : undefined;
+          : key === "w" && tab
+            ? () => (event.shiftKey ? terminals.closeTab(tab.id) : terminals.close(tab.active))
+            : key === "enter" && event.shiftKey && tab
+              ? toggleMaximized
+              : undefined;
     if (!action) return;
     event.preventDefault();
     event.stopPropagation();
@@ -75,6 +85,7 @@ export function TerminalDock({ terminals, folder, layout, onLayout, onOpenFolder
       ref={root}
       className="terminal-dock"
       data-folded={isFolded || undefined}
+      data-maximized={isMaximized || undefined}
       aria-label="Terminal"
       style={{ "--terminal-height": `${layout.height}px` } as CSSProperties}
       onKeyDownCapture={onKeyDown}
@@ -95,31 +106,33 @@ export function TerminalDock({ terminals, folder, layout, onLayout, onOpenFolder
       <div className="fl-card terminal-card">
         <header className="terminal-bar">
           <div className="terminal-tabs" role="tablist" aria-label="Các terminal">
-            {tabs.tabs.map((item) => (
-              <DockTab key={item.id} tab={item} isCurrent={item === tab} terminals={terminals} onSelect={run(() => terminals.select(item.active))} />
+            {tabs.tabs.map((item, index) => (
+              <DockTab
+                key={item.id}
+                tab={item}
+                name={names[index]!}
+                isCurrent={item === tab}
+                session={terminals.session(item.active)}
+                onSelect={run(() => terminals.select(item.active))}
+                onClose={() => terminals.closeTab(item.id)}
+              />
             ))}
           </div>
-          <div className="terminal-new">
-            <IconButton label="Terminal mới" shortcut="⌘T" disabled={!folder} onClick={run(() => terminals.open())}>
-              <PlusIcon />
-            </IconButton>
-            <TerminalFolderMenu folder={folder} onPick={(path) => run(() => terminals.open(path))()} />
-          </div>
+          <TerminalFolderMenu folder={folder} current={terminals.nearby()} onPick={(path) => run(() => terminals.open(path))()} />
           <div className="terminal-actions">
+            {tab && <TerminalOmitted states={panesOf(tab.tree).map(states)} />}
             <IconButton label="Chia ngang" shortcut="⌘D" disabled={!folder || !tab} onClick={run(() => terminals.split("row"))}>
               <SplitRightIcon />
             </IconButton>
             <IconButton label="Chia dọc" shortcut="⇧⌘D" disabled={!folder || !tab} onClick={run(() => terminals.split("column"))}>
               <SplitDownIcon />
             </IconButton>
+            <IconButton label={isMaximized ? "Thu về cỡ cũ" : "Phóng to"} shortcut="⇧⌘↩" disabled={!tab} onClick={toggleMaximized}>
+              {isMaximized ? <RestoreIcon /> : <MaximizeIcon />}
+            </IconButton>
             <IconButton label={isFolded ? "Mở" : "Gập"} shortcut="⌃`" aria-expanded={!isFolded} onClick={toggleFold}>
               {isFolded ? <ChevronUpIcon /> : <ChevronDownIcon />}
             </IconButton>
-            {tabs.tabs.length === 0 && (
-              <IconButton label="Ẩn" onClick={() => onLayout({ ...layout, view: "hidden" })}>
-                <CloseIcon />
-              </IconButton>
-            )}
           </div>
         </header>
         <div className="terminal-body">
@@ -144,26 +157,44 @@ export function TerminalDock({ terminals, folder, layout, onLayout, onOpenFolder
   );
 }
 
-const IDLE = () => () => undefined;
-
-function useSessionState(session: TerminalSession | undefined): SessionState | undefined {
-  return useSyncExternalStore(session?.watch ?? IDLE, () => session?.snapshot());
+function useSessionStates(terminals: Terminals): (pane: string) => SessionState | undefined {
+  const [, refresh] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => {
+    const stops = terminals.tabs.tabs.flatMap((tab) => panesOf(tab.tree)).map((pane) => terminals.session(pane)?.watch(refresh));
+    return () => stops.forEach((stop) => stop?.());
+  }, [terminals.tabs]);
+  return (pane) => terminals.session(pane)?.snapshot();
 }
 
-function DockTab({ tab, isCurrent, terminals, onSelect }: { tab: TerminalTab; isCurrent: boolean; terminals: Terminals; onSelect: () => void }) {
-  const session = terminals.session(tab.active);
-  const state = useSessionState(session);
+interface DockTabProps {
+  tab: TerminalTab;
+  name: string;
+  isCurrent: boolean;
+  session: TerminalSession | undefined;
+  onSelect: () => void;
+  onClose: () => void;
+}
+
+function DockTab({ tab, name, isCurrent, session, onSelect, onClose }: DockTabProps) {
+  const state = session?.snapshot();
   const count = panesOf(tab.tree).length;
-  const label = session?.place.label ?? "";
-  const ended = state?.status === "exited" ? `exit ${state.code ?? "?"}` : state?.status === "failed" ? "lỗi" : undefined;
+  const hasExited = state?.status === "exited";
+  const ended = hasExited ? exitText(state.code, state.signal) : state?.failure?.error.message;
   return (
     <div className={classes("terminal-tab", isCurrent && "terminal-tab-current")}>
-      <button type="button" role="tab" aria-selected={isCurrent} aria-label={[label, count > 1 && `${count} ô`, ended].filter(Boolean).join(", ")} onClick={onSelect}>
-        {ended && <StatusIcon state={state?.status === "exited" && state.code === 0 ? "done" : "failed"} />}
-        <span data-tip-overflow="">{label}</span>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={isCurrent}
+        aria-label={[name, count > 1 && `${count} ô`, ended].filter(Boolean).join(", ")}
+        data-tip={session && [session.place.root, session.place.path].filter(Boolean).join("/")}
+        onClick={onSelect}
+      >
+        {ended && <StatusIcon state={hasExited && state.code === 0 && !state.signal ? "done" : "failed"} />}
+        <span>{name}</span>
         {count > 1 && <b className="terminal-count">{count}</b>}
       </button>
-      <IconButton label={`Đóng ${label}`} onClick={() => terminals.closeTab(tab.id)}>
+      <IconButton label={`Đóng ${name}`} shortcut={isCurrent ? "⇧⌘W" : undefined} onClick={onClose}>
         <CloseIcon />
       </IconButton>
     </div>
@@ -181,10 +212,8 @@ function PaneTreeView({ tree, path, tab, terminals }: { tree: PaneTree; path: Sp
           session={session}
           isActive={tab.active === tree}
           isAlone={typeof tab.tree === "string"}
-          canReopen={terminals.canReopen(tree)}
           onSelect={() => terminals.select(tree)}
-          onClose={() => terminals.close(tree)}
-          onReopen={() => terminals.reopen(tree)}
+          onStartAgain={() => terminals.reopen(tree)}
         />
       )
     );

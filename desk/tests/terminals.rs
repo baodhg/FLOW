@@ -24,6 +24,17 @@ struct Received {
     events: Vec<Value>,
 }
 
+#[cfg(test)]
+impl Received {
+    fn event(&self, kind: &str) -> Option<Value> {
+        self.events
+            .iter()
+            .rev()
+            .find(|event| event["kind"] == kind)
+            .cloned()
+    }
+}
+
 struct Desk {
     app: App<MockRuntime>,
     pages: Arc<Mutex<HashMap<u32, Received>>>,
@@ -245,12 +256,38 @@ fn shell_tự_thoát_thì_báo_mã_thoát_và_dọn_tiến_trình_nền() {
     let id = desk.open_terminal("", 5).unwrap();
     let background = desk.background_process(&id, 5);
     desk.write(&id, "exit 23\n");
-    let event = desk.wait_for(5, |page| page.events.first().cloned());
+    let event = desk.wait_for(5, |page| page.event("exited"));
     assert_eq!(
         event,
         json!({ "kind": "exited", "code": 23, "signal": null })
     );
     assert_stops(background);
+}
+
+#[test]
+fn báo_tên_tiến_trình_tiền_cảnh_khi_đổi_kể_cả_lệnh_không_in_gì() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(root.path());
+    let id = desk.open_terminal("", 6).unwrap();
+    let wait_for_process = |name: &str| {
+        desk.wait_for(6, |page| {
+            (page.event("foreground")?["process"] == name).then_some(())
+        });
+    };
+    wait_for_process("sh");
+    desk.write(&id, "sleep 600\n");
+    wait_for_process("sleep");
+    desk.write(&id, "\u{3}");
+    wait_for_process("sh");
+    let names = desk.wait_for(6, |page| {
+        Some(
+            page.events
+                .iter()
+                .map(|event| event["process"].clone())
+                .collect::<Vec<_>>(),
+        )
+    });
+    assert_eq!(names, ["sh", "sleep", "sh"]);
 }
 
 #[test]

@@ -55,7 +55,7 @@ export interface TerminalFolders {
   skipped: number;
 }
 
-export type TerminalEvent = { kind: "discarded"; bytes: number } | { kind: "exited"; code: number | null; signal: string | null };
+export type TerminalEvent = { kind: "foreground"; process: string } | { kind: "discarded"; bytes: number } | { kind: "exited"; code: number | null; signal: string | null };
 
 export interface TerminalSize {
   rows: number;

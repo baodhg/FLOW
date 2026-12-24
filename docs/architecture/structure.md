@@ -85,7 +85,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/process.rs` | Chạy chương trình khác có giới hạn thời gian |
 | `terminal/Cargo.toml` | Khai báo crate PTY cho Desk |
 | `terminal/src/lib.rs` | Quản lý phiên PTY và scrollback trong bộ nhớ |
-| `terminal/src/process_tree.rs` | Tìm và dừng mọi tiến trình của một phiên |
+| `terminal/src/process_tree.rs` | Tìm, dừng và đọc tên tiến trình của một phiên |
 | `terminal/src/guard.rs` | Tiến trình canh dọn phiên còn sót |
 | `terminal/tests/terminal.rs` | Kiểm tra shell, kích thước PTY, scrollback và dọn tiến trình |
 
@@ -146,11 +146,15 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/terms.test.ts` | Test tách từ và đánh dấu |
 | `ui/src/terminalLayout.ts` | Tab và cây chia ô của khung Terminal |
 | `ui/src/terminalLayout.test.ts` | Test mở, chia, đóng và chọn ô |
-| `ui/src/terminalInput.ts` | Gửi phím theo đúng thứ tự gõ |
-| `ui/src/terminalInput.test.ts` | Test thứ tự gửi phím |
+| `ui/src/terminalInput.ts` | Gửi phím theo đúng thứ tự gõ, chọn phím mở lại terminal |
+| `ui/src/terminalInput.test.ts` | Test thứ tự gửi phím và phím mở lại |
 | `ui/src/frozenPrototype.test.ts` | Test xterm nạp được khi `Object.prototype` bị khoá |
-| `ui/src/screens/TerminalDock.tsx` | Khung Terminal: tab, chia ô, gập, kéo cỡ |
-| `ui/src/screens/TerminalPane.tsx` | Một ô terminal và trạng thái thoát |
+| `ui/src/terminalText.ts` | Tên tab, dòng báo thoát, dòng lỗi và cỡ đầu ra bị bỏ |
+| `ui/src/terminalText.test.ts` | Test tên trùng, mã thoát và mã điều khiển trong lỗi |
+| `ui/src/screens/TerminalDock.tsx` | Khung Terminal: tab, chia ô, phóng to, gập, kéo cỡ |
+| `ui/src/screens/TerminalPane.tsx` | Một ô terminal |
+| `ui/src/screens/TerminalOmitted.tsx` | Nhãn phần đầu ra bị bỏ |
+| `ui/src/screens/useDismiss.ts` | Đóng bảng nổi bằng `Esc` hoặc bấm ra ngoài |
 | `ui/src/screens/TerminalFolderMenu.tsx` | Chọn repo hoặc worktree để mở terminal |
 | `ui/src/screens/terminalSession.ts` | Nối một xterm với một phiên trong lõi |
 | `ui/src/screens/useTerminals.ts` | Các phiên đang mở và thao tác trên chúng |

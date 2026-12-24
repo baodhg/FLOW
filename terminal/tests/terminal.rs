@@ -1,4 +1,4 @@
-use flow_terminal::{Supervisor, TerminalConfig, guard_sessions};
+use flow_terminal::{Supervisor, Terminal, TerminalConfig, guard_sessions};
 use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -368,5 +368,42 @@ fn đóng_terminal_dừng_tiến_trình_tự_tách_hẳn_khỏi_shell() -> TestR
     for pid in survivors {
         assert_process_stopped(pid)?;
     }
+    Ok(())
+}
+
+fn wait_for_foreground(terminal: &Terminal, name: &str) -> TestResult {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let process = terminal.foreground_process()?;
+        if process.as_deref() == Some(name) {
+            return Ok(());
+        }
+        if Instant::now() > deadline {
+            return Err(format!("foreground is {process:?}, not {name}").into());
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn tiến_trình_tiền_cảnh_theo_lệnh_đang_chạy_rồi_trở_lại_shell() -> TestResult {
+    let directory = tempdir()?;
+    let program = directory.path().join("two words").join("builder");
+    std::fs::create_dir(directory.path().join("two words"))?;
+    std::os::unix::fs::symlink("/bin/sleep", &program)?;
+    let supervisor = Supervisor::new(4096);
+    let terminal = supervisor.open(TerminalConfig::new(directory.path()).shell("/bin/sh"))?;
+    wait_for_foreground(&terminal, "sh")?;
+    terminal.write_all(b"sleep 600\n")?;
+    wait_for_foreground(&terminal, "sleep")?;
+    terminal.write_all(b"\x03")?;
+    wait_for_foreground(&terminal, "sh")?;
+    if cfg!(target_os = "macos") {
+        let command = format!("{} 600\n", shell_quote(&program.to_string_lossy()));
+        terminal.write_all(command.as_bytes())?;
+        wait_for_foreground(&terminal, "builder")?;
+    }
+    terminal.close()?;
+    assert_eq!(terminal.foreground_process()?, None);
     Ok(())
 }

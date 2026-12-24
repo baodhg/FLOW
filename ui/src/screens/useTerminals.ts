@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { OpenedFolder } from "../core";
+import { failureLine } from "../terminalText";
 import { NO_TABS, addTab, closePane, currentTab, panesOf, renamePane, selectPane, setRatio, splitPane } from "../terminalLayout";
 import type { SplitDirection, SplitStep, TabSet } from "../terminalLayout";
 import { TerminalSession } from "./terminalSession";
@@ -32,7 +33,7 @@ export function useTerminals(folder: OpenedFolder | undefined, theme: string, fo
     [fontSize],
   );
 
-  const placeAt = (path: string): SessionPlace | undefined => folder && { root: folder.path, path, label: path.split("/").pop() || folder.name };
+  const placeAt = (path: string): SessionPlace | undefined => folder && { root: folder.path, path };
   const nearby = (): SessionPlace | undefined => {
     const current = active === undefined ? undefined : session(active)?.place;
     return current && current.root === folder?.path ? current : placeAt("");
@@ -63,8 +64,10 @@ export function useTerminals(folder: OpenedFolder | undefined, theme: string, fo
     setTabs(panes.reduce(closePane, tabs));
   };
   const reopen = (pane: string) => {
-    const place = session(pane)?.place;
-    if (!place) return;
+    const ended = session(pane);
+    if (!ended) return;
+    const { place } = ended;
+    if (place.root !== folder?.path) return ended.printLast(failureLine("Không mở lại được", [`${place.root} không còn là thư mục đang mở`]));
     const next = start(place);
     stop(pane);
     setTabs(renamePane(tabs, pane, next));
@@ -79,7 +82,7 @@ export function useTerminals(folder: OpenedFolder | undefined, theme: string, fo
     close,
     closeTab,
     reopen,
-    canReopen: (pane: string) => session(pane)?.place.root === folder?.path,
+    nearby,
     select: (pane: string) => setTabs((current) => selectPane(current, pane)),
     resize: (tab: string, path: SplitStep[], ratio: number) => setTabs(setRatio(tabs, tab, path, ratio)),
   };

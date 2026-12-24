@@ -5,7 +5,7 @@ pub use guard::guard_sessions;
 
 use guard::Guard;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
-use process_tree::{ProcessTree, SESSION_VARIABLE};
+use process_tree::{ProcessTree, SESSION_VARIABLE, process_name};
 use std::collections::{HashMap, VecDeque};
 use std::fmt::{Display, Formatter};
 use std::io::{self, Read, Write};
@@ -155,6 +155,14 @@ impl Terminal {
 
     pub fn process_id(&self) -> Result<u32, TerminalError> {
         self.session.process_id()
+    }
+
+    pub fn foreground_group(&self) -> Result<Option<u32>, TerminalError> {
+        self.session.foreground_group()
+    }
+
+    pub fn foreground_process(&self) -> Result<Option<String>, TerminalError> {
+        self.foreground_group()?.map_or(Ok(None), process_name)
     }
 
     pub fn discarded_bytes(&self) -> u64 {
@@ -363,6 +371,16 @@ impl Session {
             .map_err(lock_error)?
             .process_id()
             .ok_or_else(|| TerminalError("terminal process id is unavailable".into()))
+    }
+
+    fn foreground_group(&self) -> Result<Option<u32>, TerminalError> {
+        Ok(self
+            .master
+            .lock()
+            .map_err(lock_error)?
+            .as_ref()
+            .and_then(|master| master.process_group_leader())
+            .and_then(|group| u32::try_from(group).ok()))
     }
 
     fn try_exit_status(&self) -> Result<Option<TerminalExitStatus>, TerminalError> {

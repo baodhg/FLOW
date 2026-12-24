@@ -159,6 +159,26 @@ pub(crate) fn process_snapshot() -> Result<Vec<ProcessIdentity>, TerminalError> 
         .collect()
 }
 
+pub(crate) fn process_name(pid: u32) -> Result<Option<String>, TerminalError> {
+    let output = Command::new("/bin/ps")
+        .args(["-o", "comm=", "-p", &pid.to_string()])
+        .output()?;
+    Ok(program_of(&String::from_utf8_lossy(&output.stdout)))
+}
+
+fn program_of(command: &str) -> Option<String> {
+    let command = command.trim().trim_start_matches('-');
+    let program = if command.starts_with('/') {
+        command.rsplit('/').next()
+    } else {
+        command
+            .split_whitespace()
+            .next()
+            .and_then(|word| word.rsplit('/').next())
+    };
+    program.filter(|name| !name.is_empty()).map(str::to_owned)
+}
+
 fn tagged_processes(token: &str) -> Result<Vec<u32>, TerminalError> {
     if !cfg!(target_os = "macos") {
         return Ok(Vec::new());
@@ -206,5 +226,24 @@ fn accept_missing(result: Result<(), Errno>) -> Result<(), TerminalError> {
         Err(error) => Err(TerminalError(format!(
             "could not signal a terminal process: {error}"
         ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::program_of;
+
+    #[test]
+    fn tên_chương_trình_bỏ_đường_dẫn_dấu_shell_đăng_nhập_và_tham_số() {
+        for (command, name) in [
+            ("-zsh\n", "zsh"),
+            ("/bin/zsh\n", "zsh"),
+            ("npm run dev\n", "npm"),
+            ("target/debug/flow-local\n", "flow-local"),
+            ("/Applications/My App/Code Helper\n", "Code Helper"),
+        ] {
+            assert_eq!(program_of(command).as_deref(), Some(name));
+        }
+        assert_eq!(program_of("\n"), None);
     }
 }

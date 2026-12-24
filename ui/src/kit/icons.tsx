@@ -380,3 +380,15 @@ export const ChevronUpIcon = () => (
     <path d="M5 12.5l5-5 5 5" />
   </Icon>
 );
+
+export const MaximizeIcon = () => (
+  <Icon>
+    <path d="M11.5 3.5h5v5M16.5 3.5l-5.5 5.5M8.5 16.5h-5v-5M3.5 16.5l5.5-5.5" />
+  </Icon>
+);
+
+export const RestoreIcon = () => (
+  <Icon>
+    <path d="M16 9h-5V4M11 9l5.5-5.5M4 11h5v5M9 11l-5.5 5.5" />
+  </Icon>
+);

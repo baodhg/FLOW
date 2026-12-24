@@ -197,10 +197,11 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `TerminalFolder.location` | chuỗi | Đường dẫn đầy đủ, chỉ để hiện |
 | `TerminalFolder.branch` | chuỗi hoặc null | Nhánh; null khi không ở nhánh nào |
 
-Kênh của mỗi terminal chở đầu ra dạng byte và hai loại tin, phân biệt bằng trường `kind`:
+Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân biệt bằng trường `kind`:
 
 | Tin | Kèm theo |
 |---|---|
+| `foreground` | `process`: tên tiến trình đang chạy ở tiền cảnh, không kèm đường dẫn hay tham số; gửi khi tên đổi |
 | `discarded` | `bytes`: tổng số byte đầu ra đã bỏ |
 | `exited` | `code`: mã thoát, null khi không rõ; `signal`: tín hiệu đã dừng shell, null khi không có |
 
