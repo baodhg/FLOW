@@ -70,6 +70,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/search.rs` | Cắt đoạn và xếp hạng BM25 |
 | `src/harness.rs` | Đọc luật, plan, ghi nhớ từ FLOW Harness |
 | `src/context.rs` | Ghép luật và mã trong ngân sách token |
+| `src/retrieval.rs` | Kết hợp truy vấn gốc và truy vấn model, xếp hạng đoạn mã cho hỏi đáp |
 | `src/runtime.rs` | Gọi máy chủ model trên loopback |
 | `src/bench.rs` | Đo tốc độ model bằng mã thật |
 | `src/machine.rs` | Đọc chip, RAM, swap, runtime đã cài |

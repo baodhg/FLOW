@@ -8,6 +8,7 @@ pub mod machine;
 pub mod output;
 pub mod page;
 pub mod process;
+mod retrieval;
 pub mod runtime;
 pub mod search;
 pub mod text;

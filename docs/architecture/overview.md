@@ -5,7 +5,7 @@
 ```
 4 Giao diện   main · commands
 3 Đầu ra      output
-2 Khả năng    ask · search · definitions · context · bench · page
+2 Khả năng    ask · retrieval · search · definitions · context · bench · page
 1 Nguồn       workspace · harness · runtime · machine
 0 Nền         error · process · text
 ```
@@ -17,10 +17,11 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `main` | 4 giao diện | Đọc tham số, in kết quả, chọn mã thoát | `error`, `output` |
 | `commands` | 4 giao diện | Mỗi lệnh gọi lõi và soạn kết quả | `ask`, `bench`, `context`, `error`, `harness`, `machine`, `output`, `page`, `runtime`, `search`, `workspace` |
 | `output` | 3 đầu ra | Lớp bọc JSON, metadata, cảnh báo, schema | `ask`, `bench`, `context`, `error`, `harness`, `machine`, `page`, `runtime`, `search`, `workspace` |
-| `ask` | 2 khả năng | Hỏi model và kiểm từng trích dẫn | `context`, `definitions`, `error`, `harness`, `runtime`, `search`, `text`, `workspace` |
+| `ask` | 2 khả năng | Hỏi model và kiểm từng trích dẫn | `context`, `definitions`, `error`, `harness`, `retrieval`, `runtime`, `search`, `text`, `workspace` |
 | `bench` | 2 khả năng | Đo tốc độ với prompt lấy từ mã thật | `error`, `machine`, `runtime`, `workspace` |
 | `context` | 2 khả năng | Ghép luật và mã trong ngân sách token | `error`, `harness`, `search`, `text` |
 | `definitions` | 2 khả năng | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy | `search`, `workspace` |
+| `retrieval` | 2 khả năng | Hợp nhất thứ hạng và chọn đoạn theo ngữ nghĩa | `error`, `runtime`, `search`, `text`, `workspace` |
 | `search` | 2 khả năng | Cắt đoạn theo dòng, xếp hạng BM25 | `error`, `page`, `text`, `workspace` |
 | `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
 | `harness` | 1 nguồn | Luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn) | `process` |
@@ -35,7 +36,9 @@ Một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại 
 
 ## Truy xuất cho hỏi đáp
 
-`ask` giữ nguyên câu hỏi để trả lời. Khi câu hỏi có chữ cái ngoài ASCII, FLOW nhờ model tại máy đề nghị tối đa sáu cụm từ tiếng Anh, mỗi cụm tối đa 40 ký tự, rồi tìm theo cả câu gốc và các cụm từ này. Đây là cách nhận biết đơn giản, có thể bỏ sót tiếng Việt không dấu và áp dụng cả cho ngôn ngữ khác. Đầu ra của model chỉ là từ khoá, không điều khiển đường dẫn hoặc lệnh.
+1. Khi kho có hơn 12 tệp đọc được hoặc câu hỏi chứa chữ cái ngoài ASCII, model tại máy đề nghị tối đa sáu cụm từ tiếng Anh, mỗi cụm tối đa 40 ký tự. `ask` giữ câu hỏi gốc và tìm BM25 riêng cho từng truy vấn (gốc và mở rộng). Hai danh sách được hợp nhất theo tổng điểm `1 / (10 + thứ hạng)`, tính từ hạng 1. Đoạn xuất hiện trong cả hai nhận điểm từ cả hai.
+2. Khi số ứng viên vượt giới hạn và còn đủ ngân sách, model xếp hạng theo nghĩa dựa trên câu hỏi, đường dẫn và một dòng đại diện cho mỗi đoạn. Dòng có nhiều từ truy vấn khác nhau nhất được lấy tối đa 120 ký tự. Model có thể ưu tiên tối đa năm trong 24 đoạn, các đoạn khác giữ thứ tự hợp nhất. Khi giới hạn từ 24 trở lên hoặc không đủ chỗ cho nhiều ứng viên hơn giới hạn, dùng thứ tự hợp nhất. Không có chỉ mục vector trên đĩa.
+3. Sau khi tìm lại từng câu trích trong mã, FLOW hỏi model một lượt riêng để đối chiếu từng ý với câu hỏi và các dòng đã kiểm. Ý thiếu căn cứ được đưa vào `unverified`. Nếu không còn ý nào, kết quả là `insufficient`. Model có thể đánh giá sai, người dùng cần đọc bằng chứng. Các lần gọi model được tính trong `timings`.
 
 FLOW dành ngân sách cho các đoạn gốc và định nghĩa trước. Với đoạn dài hơn tám dòng, nếu còn đủ chỗ thì lấy thêm tối đa tám dòng mỗi phía từ nội dung đã che bí mật. Trích dẫn dùng vị trí thực trong tệp. Khi chưa có bằng chứng, lượt tìm thêm loại các đoạn đã được đọc trọn vẹn, kể cả những dòng lấy thêm ở mép đoạn (ADR-0011). Nếu nhiều tệp có cùng đường dẫn sau chuẩn hoá, `ask` báo lỗi trước khi trích dẫn. Các lệnh `search` và `context` không gọi model.
 

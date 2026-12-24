@@ -226,6 +226,23 @@ impl LlamaServer {
     }
 }
 
+pub(crate) fn model_object<T: DeserializeOwned>(text: &str, message: &str) -> Result<T> {
+    require(
+        text.trim_start().starts_with('{'),
+        ErrorCode::ModelFailed,
+        || message.to_owned(),
+    )?;
+    serde_json::from_str(text).map_err(|error| {
+        let location = format!(
+            "{:?} error at line {}, column {}",
+            error.classify(),
+            error.line(),
+            error.column()
+        );
+        Error::new(ErrorCode::ModelFailed, message).caused_by(location)
+    })
+}
+
 fn decode<T: DeserializeOwned>(path: &str, mut response: Response<Body>) -> Result<T> {
     tracing::info!(
         path,
@@ -235,9 +252,11 @@ fn decode<T: DeserializeOwned>(path: &str, mut response: Response<Body>) -> Resu
     if response.status() != 200 {
         return Err(failure(path, response));
     }
-    response.body_mut().read_json().map_err(|error| {
-        let message = format!("unexpected reply from {path}");
-        Error::new(ErrorCode::ModelFailed, message).caused_by(error)
+    response.body_mut().read_json().map_err(|_| {
+        Error::new(
+            ErrorCode::ModelFailed,
+            format!("cannot decode the JSON response from {path}"),
+        )
     })
 }
 

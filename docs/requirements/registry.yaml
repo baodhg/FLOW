@@ -153,14 +153,14 @@ requirements:
   - id: REQ-015
     title: Hỏi đáp có trích dẫn kiểm chứng được
     decision: agreed
-    source: "Người dùng duyệt ngày 2026-12-24, gồm cải tiến truy xuất phục vụ hỏi đáp và đo thêm trên kho mã lớn"
+    source: "Người dùng duyệt ngày 2026-12-24, gồm kết hợp truy vấn, xếp hạng theo nghĩa, kiểm chứng bằng chứng và đo trên kho mã lớn"
     milestone: M2
     delivery: partial
     acceptance:
       - Đúng ít nhất 24 trong 30 câu độc lập, báo riêng kết quả trên kho mã lớn
       - Mọi trích dẫn trỏ tới tệp và dòng có thật
       - Thiếu bằng chứng thì nói là thiếu
-    evidence: [src/ask.rs, tests/ask.rs, tests/ask_eval.rs, evals/ask.json]
+    evidence: [src/ask.rs, src/retrieval.rs, tests/ask.rs, tests/ask_eval.rs, evals/ask.json]
 
   - id: REQ-016
     title: Agent đề xuất sửa mã, chạy test và chờ duyệt

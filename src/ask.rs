@@ -4,10 +4,11 @@ use serde_json::json;
 
 use crate::context::assemble;
 use crate::definitions::with_definitions;
-use crate::error::{Error, ErrorCode, Result, require};
+use crate::error::{ErrorCode, Result, require};
 use crate::harness::Harness;
-use crate::runtime::{LlamaServer, Model, Timings};
-use crate::search::{Hit, search, search_unseen};
+use crate::retrieval::{candidates, rerank};
+use crate::runtime::{LlamaServer, Model, Timings, model_object};
+use crate::search::{Hit, search_unseen};
 use crate::workspace::SourceFile;
 
 const CONTEXT_LINES: usize = 8;
@@ -15,7 +16,7 @@ const MAX_REWRITE_TOKENS: usize = 192;
 const MAX_ANSWER_TOKENS: usize = 1_024;
 const MAX_STATEMENTS: usize = 5;
 const MAX_EVIDENCE: usize = 2;
-const REWRITE: &str = "Translate the code search request into a short English query for BM25. Return 3 to 6 likely English code identifiers or keywords. Prefer precise domain nouns and verbs. Preserve specific API names. No explanations.";
+const REWRITE: &str = "Infer how a developer would name the implementation of this request. Return three to six English search phrases, including the component name, meaningful synonyms, and likely identifiers in code. Translate domain terms precisely. Preserve named entities. Do not answer the question.";
 const MAX_SEARCH_WORDS: usize = 6;
 const MAX_SEARCH_CHARS: usize = 40;
 const MIN_QUOTE_SIGNS: usize = 4;
@@ -83,10 +84,7 @@ pub struct Citation {
 
 impl Draft {
     pub fn parse(reply: &str) -> Result<Self> {
-        serde_json::from_str(reply).map_err(|error| {
-            let message = "the model did not finish a well-formed answer";
-            Error::new(ErrorCode::ModelFailed, message).caused_by(error)
-        })
+        model_object(reply, "the model did not finish a well-formed answer")
     }
 }
 
@@ -126,30 +124,41 @@ pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<
         ErrorCode::WorkspaceUnreadable,
         || "multiple files have the same normalized path".to_owned(),
     )?;
-    let mut query = question.text.to_owned();
-    let mut rewrite = None;
+    let mut timings = Vec::new();
+    let mut words = Vec::new();
     if !question.files.is_empty()
         && question.limit > 0
-        && question
-            .text
-            .chars()
-            .any(|c| !c.is_ascii() && c.is_alphabetic())
+        && (question.files.len() > 12
+            || question
+                .text
+                .chars()
+                .any(|c| !c.is_ascii() && c.is_alphabetic()))
     {
         assemble(question.text, question.harness, &[], question.budget_tokens)?;
-        let (words, timing) = rewrite_query(server, question.text)?;
-        query.push(' ');
-        query.push_str(&words.join(" "));
-        rewrite = Some((words, timing));
+        let (expanded, timing) = rewrite_query(server, question.text)?;
+        words = expanded;
+        timings.push(timing);
     }
-    let hits = search(question.files, &query, question.limit);
+    let mut hits = candidates(question.files, question.text, &words, question.limit);
     if hits.is_empty() {
         let mut report = AskReport::insufficient();
-        if let Some((words, timing)) = rewrite {
+        if !timings.is_empty() {
             report.searched = words;
-            report.timings.push(timing);
+            report.timings = timings;
             report.model = Some(server.model()?);
         }
         return Ok((report, Vec::new()));
+    }
+    let query = format!("{} {}", question.text, words.join(" "));
+    if let Some(timing) = rerank(
+        server,
+        question.text,
+        &query,
+        &mut hits,
+        question.limit,
+        question.budget_tokens,
+    )? {
+        timings.push(timing);
     }
     let model = server.model()?;
     let first = read(server, question, hits)?;
@@ -178,11 +187,10 @@ pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<
         };
         omitted.extend(second.omitted);
     }
-    if let Some((mut words, timing)) = rewrite {
-        report.timings.insert(0, timing);
-        words.extend(report.searched);
-        report.searched = words;
-    }
+    timings.extend(report.timings);
+    report.timings = timings;
+    words.extend(report.searched);
+    report.searched = words;
     report.model = Some(model);
     tracing::info!(
         statements = report.statements.len(),
@@ -203,13 +211,7 @@ fn rewrite_query(server: &LlamaServer, text: &str) -> Result<(Vec<String>, Timin
         "required": ["search"]
     });
     let reply = server.chat(REWRITE, text, &schema, MAX_REWRITE_TOKENS)?;
-    let query: Query = serde_json::from_str(&reply.content).map_err(|error| {
-        Error::new(
-            ErrorCode::ModelFailed,
-            "invalid search query from the model",
-        )
-        .caused_by(error)
-    })?;
+    let query: Query = model_object(&reply.content, "invalid search query from the model")?;
     Ok((search_words(&query.search)?, reply.timings))
 }
 
@@ -326,9 +328,7 @@ fn check_support(server: &LlamaServer, question: &Question, report: &mut AskRepo
         }
     });
     let reply = server.chat(CHECK_SUPPORT, &message, &schema, 64)?;
-    let verdict: Verdict = serde_json::from_str(&reply.content).map_err(|error| {
-        Error::new(ErrorCode::ModelFailed, "invalid evidence verdict").caused_by(error)
-    })?;
+    let verdict: Verdict = model_object(&reply.content, "invalid evidence verdict")?;
     require(
         verdict.supported.len() == count,
         ErrorCode::ModelFailed,
