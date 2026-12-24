@@ -5,7 +5,7 @@ use serde_json::json;
 
 use crate::error::{ErrorCode, Result, require};
 use crate::runtime::{LlamaServer, Timings, model_object};
-use crate::search::{Hit, search};
+use crate::search::{Hit, search_unseen};
 use crate::text::{estimate_tokens, query_terms, terms};
 use crate::workspace::SourceFile;
 
@@ -39,16 +39,17 @@ pub(crate) fn candidates(
     text: &str,
     words: &[String],
     limit: usize,
+    capped: &mut usize,
 ) -> Vec<Hit> {
     if limit == 0 {
         return Vec::new();
     }
     let depth = limit.max(CANDIDATES);
-    let direct = search(files, text, depth);
+    let direct = search_unseen(files, text, depth, &[], capped);
     if words.is_empty() {
         return direct;
     }
-    let expanded = search(files, &words.join(" "), depth);
+    let expanded = search_unseen(files, &words.join(" "), depth, &[], capped);
     let mut combined = Vec::<(Hit, f64)>::new();
     let mut positions = HashMap::new();
     for list in [direct, expanded] {
@@ -62,11 +63,36 @@ pub(crate) fn candidates(
         }
     }
     combined.sort_by(|a, b| b.1.total_cmp(&a.1));
-    combined
-        .into_iter()
-        .take(depth)
-        .map(|(hit, _)| hit)
-        .collect()
+    let mut selected = Vec::<Hit>::new();
+    for (mut hit, _) in combined {
+        let mut position = None;
+        let mut index = 0;
+        selected.retain(|prior| {
+            let overlap = prior.path == hit.path
+                && prior.start_line <= hit.end_line
+                && hit.start_line <= prior.end_line;
+            if overlap {
+                if position.is_none() {
+                    position = Some(index);
+                    hit.score = prior.score;
+                }
+                hit.start_line = hit.start_line.min(prior.start_line);
+                hit.end_line = hit.end_line.max(prior.end_line);
+            }
+            index += 1;
+            !overlap
+        });
+        if let Some(index) = position {
+            if let Some(file) = files.iter().find(|file| file.path == hit.path) {
+                hit.text = file.lines[hit.start_line - 1..hit.end_line].join("\n");
+            }
+            selected.insert(index, hit);
+        } else {
+            selected.push(hit);
+        }
+    }
+    selected.truncate(depth);
+    selected
 }
 
 fn preview(hit: &Hit, wanted: &HashSet<String>) -> String {
@@ -124,15 +150,11 @@ pub(crate) fn rerank(
     });
     let reply = server.chat(RANK, &message, &schema, 96)?;
     let ranking: Ranking = model_object(&reply.content, "invalid excerpt ranking")?;
-    let mut seen = HashSet::new();
     require(
         ranking.order.len() <= PREFERRED
-            && ranking
-                .order
-                .iter()
-                .all(|idx| (1..=count).contains(idx) && seen.insert(idx)),
+            && ranking.order.iter().all(|idx| (1..=count).contains(idx)),
         ErrorCode::ModelFailed,
-        || "invalid or duplicate candidate in ranking".to_owned(),
+        || "invalid candidate in ranking".to_owned(),
     )?;
     let mut indices: Vec<_> = (1..=hits.len()).collect();
     indices.sort_by_key(|id| {
@@ -148,4 +170,25 @@ pub(crate) fn rerank(
         .map(|id| hits[id - 1].clone())
         .collect();
     Ok(Some(reply.timings))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gộp_truy_vấn_giữ_đủ_dòng_khi_hai_đoạn_chồng_nhau() {
+        let mut lines = vec!["filler".to_owned(); 72];
+        lines[0] = "billing".to_owned();
+        lines[71] = "payment".to_owned();
+        let file = SourceFile {
+            path: "main.rs".to_owned(),
+            lines,
+        };
+        let hits = candidates(&[file], "billing", &["payment".to_owned()], 5, &mut 0);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].start_line, 1);
+        assert_eq!(hits[0].end_line, 72);
+        assert!(hits[0].text.ends_with("payment"));
+    }
 }

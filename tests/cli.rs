@@ -1311,3 +1311,80 @@ fn tên_thành_phần_dịch_sai_chỉ_là_gợi_ý_khi_đối_chiếu() {
         serde_json::json!(["parcel", "config"])
     );
 }
+
+#[test]
+fn xếp_hạng_trùng_giữ_lần_đầu() {
+    let repo = repository();
+    let server = chat(&serde_json::json!({"order":[3,3,2],"answered":false,"statements":[]}));
+    let reply = json(&run(
+        repo.path(),
+        &[
+            "ask",
+            "renew loan",
+            "--json",
+            "--limit",
+            "2",
+            "--server",
+            &server,
+        ],
+    ));
+    assert_eq!(
+        reply["data"]["sources"],
+        serde_json::json!(["loan2.rs:1-1", "loan1.rs:1-1"])
+    );
+}
+
+#[test]
+fn hỏi_báo_khi_bỏ_đoạn_vì_giới_hạn_mỗi_tệp() {
+    let repo = tempfile::tempdir().unwrap();
+    fs::write(repo.path().join("a.rs"), "needle\n".repeat(210)).unwrap();
+    let server = chat(&serde_json::json!({"answered":false,"statements":[]}));
+    let reply = json(&run(
+        repo.path(),
+        &["ask", "needle", "--json", "--server", &server],
+    ));
+    assert!(reply["warnings"].to_string().contains("results_capped"));
+}
+
+#[test]
+fn từ_chối_giới_hạn_hỏi_bằng_không() {
+    let repo = repository();
+    let result = json(&run(
+        repo.path(),
+        &["ask", "loan", "--limit", "0", "--json"],
+    ));
+    assert_eq!(result["error"]["code"], "invalid_argument");
+}
+
+#[test]
+fn dịch_câu_hỏi_tiếng_việt_không_dấu() {
+    let repo = repository();
+    let server =
+        chat(&serde_json::json!({"search":["renew loan"],"answered":false,"statements":[]}));
+    let result = json(&run(
+        repo.path(),
+        &[
+            "ask",
+            "Lam sao de gia han sach?",
+            "--json",
+            "--server",
+            &server,
+        ],
+    ));
+    assert!(!result["data"]["sources"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn lý_do_rỗng_chỉ_loại_ý_đó() {
+    let repo = repository();
+    let s = serde_json::json!({"text":"Renew","evidence":[{"source":"loan3.rs:1-1","start_line":1,"end_line":1}]});
+    let server = chat(
+        &serde_json::json!({"answered":true,"statements":[s,s],"supported":[true,true],"reasons":["","valid"]}),
+    );
+    let reply = json(&run(
+        repo.path(),
+        &["ask", "renew loan", "--json", "--server", &server],
+    ));
+    assert_eq!(reply["data"]["unverified_reasons"][0][0], "empty_reason");
+    assert_eq!(reply["data"]["statements"].as_array().unwrap().len(), 1);
+}

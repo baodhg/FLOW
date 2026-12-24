@@ -203,3 +203,23 @@ fn từ_chối_đường_dẫn_có_ký_tự_điều_khiển_mà_không_in_tên_t
         assert!(error.causes().is_empty());
     }
 }
+
+#[test]
+fn context_cảnh_báo_khi_tệp_có_hơn_hai_đoạn_khớp() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "loan.rs", &"fn loan() {}\n".repeat(168));
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .args(["context", "loan", "--json", "--repo"])
+        .arg(root.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let reply: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(
+        reply["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|warning| warning["code"] == "results_capped")
+    );
+}

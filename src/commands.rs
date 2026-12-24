@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
-use flow_local::ask::{AskReport, Question, Status, ask};
+use flow_local::ask::{AskReport, Question, Status, ask_with_counts};
 use flow_local::bench;
 use flow_local::context::assemble;
 use flow_local::error::{Error, ErrorCode, Result, require};
@@ -11,7 +11,7 @@ use flow_local::machine::{Machine, runtimes};
 use flow_local::output::{ContextReport, DoctorReport, Warning, WarningCode, WorkspaceSummary};
 use flow_local::page::Page;
 use flow_local::runtime::{LlamaServer, LoopbackEndpoint, ServerState};
-use flow_local::search::{search, search_page};
+use flow_local::search::{search_page, search_with_counts};
 use flow_local::workspace::Workspace;
 use serde::Serialize;
 
@@ -184,9 +184,12 @@ fn answer(
     limit: usize,
 ) -> Result<Answer> {
     require_text(question, "question")?;
+    require(limit > 0, ErrorCode::InvalidArgument, || {
+        "the excerpt limit must be greater than zero".to_owned()
+    })?;
     let mut workspace = Workspace::scan(&target.repo)?;
     let harness = read_harness(&mut workspace, program, &target.repo, question, &[]);
-    let (report, omitted) = ask(
+    let (report, omitted, capped) = ask_with_counts(
         &LlamaServer::new(server),
         &Question {
             text: question,
@@ -202,6 +205,7 @@ fn answer(
     }
     answer.warnings.extend(harness_warning(&harness));
     answer.warnings.extend(omitted_warning(&omitted));
+    answer.warnings.extend(capped_warning(capped));
     if !report.unverified.is_empty() {
         let message = format!(
             "{} statements could not be verified",
@@ -295,17 +299,20 @@ fn find(target: &Target, query: &str, limit: usize, cursor: Option<&str>) -> Res
         );
     }
     let mut answer = Answer::new(&workspace, &found.hits, text)?;
-    if found.capped > 0 {
-        let message = format!(
-            "{} more matches are hidden in files that already show two",
-            found.capped
-        );
-        answer
-            .warnings
-            .push(Warning::new(WarningCode::ResultsCapped, message));
-    }
+    answer.warnings.extend(capped_warning(found.capped));
     answer.page = Some(found.page);
     Ok(answer)
+}
+
+fn capped_warning(capped: usize) -> Option<Warning> {
+    (capped > 0).then(|| {
+        Warning::new(
+            WarningCode::ResultsCapped,
+            format!(
+                "Matches excluded by the two-excerpt limit per file across all queries: {capped}"
+            ),
+        )
+    })
 }
 
 fn context(
@@ -319,7 +326,7 @@ fn context(
     require_text(task, "task")?;
     let mut workspace = Workspace::scan(&target.repo)?;
     let harness = read_harness(&mut workspace, program, &target.repo, task, paths);
-    let hits = search(&workspace.files, task, limit);
+    let (hits, capped) = search_with_counts(&workspace.files, task, limit);
     let context = assemble(task, &harness, &hits, budget)?;
     tracing::info!(
         used_tokens = context.used_tokens,
@@ -332,6 +339,7 @@ fn context(
         warnings.push(no_code_found());
     }
     warnings.extend(omitted_warning(&context.omitted));
+    warnings.extend(capped_warning(capped));
     let mut answer = Answer::new(&workspace, &ContextReport { harness, context }, text)?;
     answer.warnings.extend(warnings);
     Ok(answer)

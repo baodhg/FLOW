@@ -126,6 +126,17 @@ struct Round {
 }
 
 pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<String>)> {
+    ask_with_counts(server, question).map(|(report, omitted, _)| (report, omitted))
+}
+
+pub fn ask_with_counts(
+    server: &LlamaServer,
+    question: &Question,
+) -> Result<(AskReport, Vec<String>, usize)> {
+    require(question.limit > 0, ErrorCode::InvalidArgument, || {
+        "the excerpt limit must be positive".to_owned()
+    })?;
+    let mut capped = 0;
     let mut paths = std::collections::HashSet::new();
     require(
         question.files.iter().all(|file| paths.insert(&file.path)),
@@ -141,10 +152,7 @@ pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<
         && !question.files.is_empty()
         && question.limit > 0
         && ((question.files.len() > 12 && crate::text::query_terms(question.text).len() < 4)
-            || question
-                .text
-                .chars()
-                .any(|c| !c.is_ascii() && c.is_alphabetic()))
+            || needs_translation(question.text))
     {
         assemble(question.text, question.harness, &[], question.budget_tokens)?;
         let (expanded, timing) = rewrite_query(server, question.text)?;
@@ -158,7 +166,13 @@ pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<
         }
         timings.push(timing);
     }
-    let mut hits = candidates(question.files, question.text, &words, question.limit);
+    let mut hits = candidates(
+        question.files,
+        question.text,
+        &words,
+        question.limit,
+        &mut capped,
+    );
     if let Some(hit) = target
         .and_then(|item| item.excerpt(question.files))
         .filter(|hit| {
@@ -180,7 +194,7 @@ pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<
             report.timings = timings;
             report.model = Some(server.model()?);
         }
-        return Ok((report, Vec::new()));
+        return Ok((report, Vec::new(), capped));
     }
     let query = format!("{} {}", question.text, words.join(" "));
     if let Some(timing) = rerank(
@@ -204,6 +218,7 @@ pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<
             &query,
             1,
             &[],
+            &mut capped,
         )
         .pop()
         {
@@ -225,7 +240,13 @@ pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<
         } else {
             report.searched.join(" ")
         };
-        search_unseen(question.files, &retry, question.limit, &first.shown)
+        search_unseen(
+            question.files,
+            &retry,
+            question.limit,
+            &first.shown,
+            &mut capped,
+        )
     } else {
         Vec::new()
     };
@@ -253,7 +274,7 @@ pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<
         unverified = report.unverified.len(),
         "verified answer"
     );
-    Ok((report, omitted))
+    Ok((report, omitted, capped))
 }
 
 #[derive(Deserialize)]
@@ -263,6 +284,42 @@ struct Query {
     #[serde(default)]
     component: String,
     search: Vec<String>,
+}
+
+fn needs_translation(text: &str) -> bool {
+    if text.chars().any(|c| !c.is_ascii() && c.is_alphabetic()) {
+        return true;
+    }
+    let lower = text.to_ascii_lowercase();
+    let mut markers = lower
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .filter(|word| {
+            matches!(
+                *word,
+                "lam"
+                    | "sao"
+                    | "de"
+                    | "cua"
+                    | "gi"
+                    | "nao"
+                    | "khi"
+                    | "duoc"
+                    | "nhu"
+                    | "bao"
+                    | "nhieu"
+                    | "tai"
+                    | "dau"
+                    | "co"
+                    | "khong"
+                    | "cho"
+                    | "trong"
+                    | "la"
+                    | "voi"
+            )
+        });
+    markers
+        .next()
+        .is_some_and(|first| markers.any(|other| other != first))
 }
 
 fn rewrite_query(server: &LlamaServer, text: &str) -> Result<(Query, Timings)> {
@@ -486,7 +543,7 @@ fn check_support(
             && verdict
                 .reasons
                 .iter()
-                .all(|reason| !reason.trim().is_empty() && reason.chars().count() <= 80),
+                .all(|reason| reason.chars().count() <= 80),
         ErrorCode::ModelFailed,
         || "invalid evidence reason count or length".to_owned(),
     )?;
@@ -497,8 +554,16 @@ fn check_support(
     )?;
     report.timings.push(reply.timings);
     let statements = std::mem::take(&mut report.statements);
-    for (statement, supported) in statements.into_iter().zip(verdict.supported) {
-        if supported {
+    for ((statement, supported), reason) in statements
+        .into_iter()
+        .zip(verdict.supported)
+        .zip(verdict.reasons)
+    {
+        if reason.trim().is_empty() {
+            tracing::debug!(reason = "empty_reason", "statement rejected");
+            report.unverified_reasons.push(vec!["empty_reason"]);
+            report.unverified.push(statement.text);
+        } else if supported {
             report.statements.push(statement);
         } else {
             tracing::debug!(reason = "unsupported_claim", "statement rejected");
@@ -655,7 +720,7 @@ fn selected_lines<'a>(
 fn printable(text: &str) -> String {
     text.replace(['\n', '\t'], " ")
         .chars()
-        .filter(|c| !c.is_control())
+        .filter(|c| !crate::workspace::is_display_control(*c))
         .collect()
 }
 

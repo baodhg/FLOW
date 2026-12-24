@@ -68,7 +68,13 @@ pub fn search_page(
 }
 
 pub fn search(files: &[SourceFile], query: &str, limit: usize) -> Vec<Hit> {
-    search_unseen(files, query, limit, &[])
+    search_with_counts(files, query, limit).0
+}
+
+pub fn search_with_counts(files: &[SourceFile], query: &str, limit: usize) -> (Vec<Hit>, usize) {
+    let mut capped = 0;
+    let hits = search_unseen(files, query, limit, &[], &mut capped);
+    (hits, capped)
 }
 
 pub(crate) fn search_unseen<'a>(
@@ -76,13 +82,11 @@ pub(crate) fn search_unseen<'a>(
     query: &str,
     limit: usize,
     shown: &[Hit],
+    capped: &mut usize,
 ) -> Vec<Hit> {
-    rank(files, query, shown)
-        .0
-        .iter()
-        .take(limit)
-        .map(hit)
-        .collect()
+    let (ranked, hidden) = rank(files, query, shown);
+    *capped += hidden;
+    ranked.iter().take(limit).map(hit).collect()
 }
 
 fn rank<'a>(
