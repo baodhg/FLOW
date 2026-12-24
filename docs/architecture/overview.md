@@ -25,7 +25,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `retrieval` | 2 khả năng | Hợp nhất thứ hạng và chọn đoạn theo ngữ nghĩa | `error`, `runtime`, `search`, `text`, `workspace` |
 | `search` | 2 khả năng | Cắt đoạn theo dòng, xếp hạng BM25 | `error`, `page`, `text`, `workspace` |
 | `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
-| `harness` | 1 nguồn | Luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn) | `process` |
+| `harness` | 1 nguồn | Luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn) | `process`, `workspace` |
 | `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |
 | `runtime` | 1 nguồn | Gọi llama-server trên loopback | `error`, `workspace` |
 | `workspace` | 1 nguồn | Đọc tệp, bỏ tệp bí mật, che dòng bí mật | `error` |

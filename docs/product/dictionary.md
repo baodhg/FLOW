@@ -79,7 +79,7 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `Meta.page` | `Page`, có thể vắng | Có khi dữ liệu phân trang |
 | `WorkspaceSummary.files` | số nguyên | Số tệp đọc được |
 | `WorkspaceSummary.skipped` | bảng lý do và số lượng | Tệp và thư mục không đọc; thư mục đếm là một |
-| `WorkspaceSummary.redacted_lines` | số nguyên | Số dòng bị che |
+| `WorkspaceSummary.redacted_lines` | số nguyên | Số dòng đã che trong kho và dữ liệu Harness được đọc |
 | `Page.limit` | số nguyên | Số mục tối đa được yêu cầu |
 | `Page.returned` | số nguyên | Số mục trong trang này |
 | `Page.total` | số nguyên | Tổng số mục |

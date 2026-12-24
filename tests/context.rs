@@ -56,3 +56,16 @@ fn thiếu_chỗ_cho_luật_critical_thì_báo_lỗi_chứ_không_bỏ_lặng_l�
     let error = assemble("task", &harness, &[], 100).unwrap_err();
     assert!(error.to_string().contains("rule must"));
 }
+
+#[test]
+fn ghép_trực_tiếp_cũng_che_bí_mật_của_luật_trước_khi_tính_ngân_sách() {
+    let fake = "q".repeat(18);
+    let harness = ready(vec![rule(
+        "r",
+        "critical",
+        &format!("keep\nexport DB_PASSWORD={fake}"),
+    )]);
+    let pack = assemble("task", &harness, &[], 500).unwrap();
+    assert!(pack.text.contains("keep\n[redacted]"));
+    assert!(!pack.text.contains(&fake));
+}

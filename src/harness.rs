@@ -5,6 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::process;
+use crate::workspace::redact_lines;
 
 const SUPPORTED_MAJOR: &str = "1";
 const TIME_LIMIT: Duration = Duration::from_secs(15);
@@ -86,6 +87,52 @@ impl Harness {
             Ok(finished) => Self::failed(&finished.stderr),
             Err(error) => Self::failed(&format!("{error:#}")),
         }
+    }
+
+    pub fn redact(&mut self) -> usize {
+        let mut count = 0;
+        let mut clean = |field: &mut String| {
+            let (lines, hidden) = redact_lines(field, true, true);
+            if hidden > 0 {
+                *field = lines.join("\n");
+                count += hidden;
+            }
+        };
+        match self {
+            Self::Ready { version, brief } => {
+                clean(version);
+                for rule in &mut brief.rules {
+                    for field in [
+                        &mut rule.id,
+                        &mut rule.severity,
+                        &mut rule.title,
+                        &mut rule.gist,
+                        &mut rule.file,
+                    ] {
+                        clean(field);
+                    }
+                }
+                for plan in &mut brief.plans {
+                    for field in [
+                        &mut plan.slug,
+                        &mut plan.status,
+                        &mut plan.next,
+                        &mut plan.file,
+                    ] {
+                        clean(field);
+                    }
+                }
+                for memory in &mut brief.memory {
+                    for field in [&mut memory.name, &mut memory.description, &mut memory.file] {
+                        clean(field);
+                    }
+                }
+            }
+            Self::NotInitialised { version } | Self::Unsupported { version } => clean(version),
+            Self::Failed { reason } => clean(reason),
+            Self::Missing => {}
+        }
+        count
     }
 
     pub fn brief(&self) -> Option<&Brief> {

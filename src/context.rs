@@ -65,7 +65,9 @@ pub fn assemble(
 
 fn sections(harness: &Harness, hits: &[Hit]) -> Vec<Section> {
     let mut sections = Vec::new();
-    if let Some(brief) = harness.brief() {
+    let mut safe = harness.clone();
+    safe.redact();
+    if let Some(brief) = safe.brief() {
         let (critical, other): (Vec<_>, Vec<_>) =
             brief.rules.iter().partition(|rule| rule.is_critical());
         for rule in critical.into_iter().chain(other) {

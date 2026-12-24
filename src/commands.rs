@@ -184,8 +184,8 @@ fn answer(
     limit: usize,
 ) -> Result<Answer> {
     require_text(question, "question")?;
-    let workspace = Workspace::scan(&target.repo)?;
-    let harness = read_harness(program, &target.repo, question, &[]);
+    let mut workspace = Workspace::scan(&target.repo)?;
+    let harness = read_harness(&mut workspace, program, &target.repo, question, &[]);
     let (report, omitted) = ask(
         &LlamaServer::new(server),
         &Question {
@@ -317,8 +317,8 @@ fn context(
     limit: usize,
 ) -> Result<Answer> {
     require_text(task, "task")?;
-    let workspace = Workspace::scan(&target.repo)?;
-    let harness = read_harness(program, &target.repo, task, paths);
+    let mut workspace = Workspace::scan(&target.repo)?;
+    let harness = read_harness(&mut workspace, program, &target.repo, task, paths);
     let hits = search(&workspace.files, task, limit);
     let context = assemble(task, &harness, &hits, budget)?;
     tracing::info!(
@@ -363,12 +363,12 @@ fn measure(
 }
 
 fn doctor(target: &Target, program: &HarnessProgram, endpoint: LoopbackEndpoint) -> Result<Answer> {
-    let workspace = Workspace::scan(&target.repo)?;
+    let mut workspace = Workspace::scan(&target.repo)?;
     let report = DoctorReport {
         machine: Machine::read(),
         runtimes: runtimes(),
         model_server: LlamaServer::new(endpoint).state(),
-        harness: read_harness(program, &target.repo, "", &[]),
+        harness: read_harness(&mut workspace, program, &target.repo, "", &[]),
     };
     let chip = report.machine.chip.as_deref().unwrap_or("unknown");
     let mut text = format!("chip      {chip}\n");
@@ -395,16 +395,25 @@ fn doctor(target: &Target, program: &HarnessProgram, endpoint: LoopbackEndpoint)
     Ok(answer)
 }
 
-fn read_harness(program: &HarnessProgram, repo: &Path, task: &str, paths: &[String]) -> Harness {
-    let Some(chosen) = &program.harness else {
-        return Harness::read(Path::new("flow"), repo, task, paths);
-    };
-    match Harness::read(chosen, repo, task, paths) {
-        Harness::Missing => Harness::Failed {
+fn read_harness(
+    workspace: &mut Workspace,
+    program: &HarnessProgram,
+    repo: &Path,
+    task: &str,
+    paths: &[String],
+) -> Harness {
+    let chosen = program
+        .harness
+        .as_deref()
+        .unwrap_or_else(|| Path::new("flow"));
+    let mut state = match Harness::read(chosen, repo, task, paths) {
+        Harness::Missing if program.harness.is_some() => Harness::Failed {
             reason: format!("{} was not found", chosen.display()),
         },
         state => state,
-    }
+    };
+    workspace.redacted_lines += state.redact();
+    state
 }
 
 fn harness_warning(state: &Harness) -> Vec<Warning> {

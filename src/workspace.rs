@@ -248,7 +248,7 @@ pub fn redact(text: &str, is_config: bool) -> (Vec<String>, usize) {
     redact_lines(text, is_config, false)
 }
 
-fn redact_lines(text: &str, is_config: bool, shell: bool) -> (Vec<String>, usize) {
+pub(crate) fn redact_lines(text: &str, is_config: bool, shell: bool) -> (Vec<String>, usize) {
     let mut inside_key = false;
     let mut redacted = 0;
     let lines = text
