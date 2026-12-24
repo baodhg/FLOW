@@ -260,3 +260,17 @@ ACCESS_TOKEN="$(get-token)""#;
     );
     assert_eq!(workspace.redacted_lines, 14);
 }
+
+#[test]
+fn lệnh_tìm_vẫn_trả_đoạn_bốn_mươi_dòng_khi_đoạn_kề_cũng_khớp() {
+    let root = TempDir::new().unwrap();
+    let mut lines = vec!["filler"; 72];
+    for line in [5, 6, 60] {
+        lines[line - 1] = "billing";
+    }
+    write(root.path(), "a.rs", &lines.join("\n"));
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "billing", 5);
+    assert_eq!(hits.len(), 1);
+    assert_eq!((hits[0].start_line, hits[0].end_line), (1, 40));
+}
