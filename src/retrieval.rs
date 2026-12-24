@@ -5,7 +5,7 @@ use serde_json::json;
 
 use crate::error::{ErrorCode, Result, require};
 use crate::runtime::{LlamaServer, Timings, model_object};
-use crate::search::{Hit, join_neighbours, search_matches, search_unseen};
+use crate::search::{Hit, search_unseen};
 use crate::text::{estimate_tokens, query_terms, terms};
 use crate::workspace::SourceFile;
 
@@ -45,14 +45,14 @@ pub(crate) fn candidates(
         return Vec::new();
     }
     let depth = limit.max(CANDIDATES);
+    let direct = search_unseen(files, text, depth, &[], capped);
     if words.is_empty() {
-        return search_unseen(files, text, depth, &[], capped);
+        return direct;
     }
-    let direct = search_matches(files, text, depth, &[], capped);
-    let expanded = search_matches(files, &words.join(" "), depth, &[], capped);
+    let expanded = search_unseen(files, &words.join(" "), depth, &[], capped);
     let mut combined = Vec::<(Hit, f64)>::new();
     let mut positions = HashMap::new();
-    for list in [direct.hits, expanded.hits] {
+    for list in [direct, expanded] {
         for (index, hit) in list.into_iter().enumerate() {
             let key = hit.location();
             let at = *positions.entry(key).or_insert_with(|| {
@@ -92,8 +92,6 @@ pub(crate) fn candidates(
         }
     }
     selected.truncate(depth);
-    let neighbours = [direct.neighbours, expanded.neighbours].concat();
-    *capped += join_neighbours(&mut selected, neighbours);
     selected
 }
 
@@ -192,128 +190,5 @@ mod tests {
         assert_eq!(hits[0].start_line, 1);
         assert_eq!(hits[0].end_line, 72);
         assert!(hits[0].text.ends_with("payment"));
-    }
-
-    fn marked(length: usize, marks: &[(usize, &str)]) -> SourceFile {
-        let mut lines: Vec<String> = (1..=length).map(|line| format!("filler {line}")).collect();
-        for (line, word) in marks {
-            lines[line - 1] = format!("{word} {line}");
-        }
-        SourceFile {
-            path: "main.rs".to_owned(),
-            lines,
-        }
-    }
-
-    fn find(file: &SourceFile, query: &str, words: &[&str]) -> (Vec<Hit>, usize) {
-        let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
-        let mut capped = 0;
-        let hits = candidates(std::slice::from_ref(file), query, &words, 5, &mut capped);
-        for hit in &hits {
-            assert_eq!(
-                hit.text,
-                file.lines[hit.start_line - 1..hit.end_line].join("\n")
-            );
-        }
-        (hits, capped)
-    }
-
-    fn spans(hits: &[Hit]) -> Vec<(usize, usize)> {
-        hits.iter()
-            .map(|hit| (hit.start_line, hit.end_line))
-            .collect()
-    }
-
-    #[test]
-    fn nối_đoạn_kề_cũng_khớp_ở_cả_hai_phía() {
-        let after = marked(
-            72,
-            &[
-                (5, "billing"),
-                (6, "billing"),
-                (7, "billing"),
-                (60, "billing"),
-            ],
-        );
-        let before = marked(
-            72,
-            &[
-                (5, "billing"),
-                (60, "billing"),
-                (61, "billing"),
-                (62, "billing"),
-            ],
-        );
-        for file in [after, before] {
-            let (hits, capped) = find(&file, "billing", &[]);
-            assert_eq!(spans(&hits), [(1, 72)]);
-            assert_eq!(capped, 0);
-        }
-    }
-
-    #[test]
-    fn không_nối_đoạn_kề_khớp_yếu_nhưng_vẫn_đếm() {
-        let file = marked(72, &[(5, "billing invoice refund"), (60, "refund")]);
-        let (hits, capped) = find(&file, "billing invoice refund", &[]);
-        assert_eq!(spans(&hits), [(1, 40)]);
-        assert_eq!(capped, 1);
-    }
-
-    #[test]
-    fn nối_tối_đa_bảy_mươi_hai_dòng_và_đếm_đoạn_vượt_trần() {
-        let file = marked(
-            104,
-            &[
-                (5, "billing"),
-                (50, "billing"),
-                (51, "billing"),
-                (52, "billing"),
-                (90, "billing"),
-                (91, "billing"),
-            ],
-        );
-        let (hits, capped) = find(&file, "billing", &[]);
-        assert_eq!(spans(&hits), [(33, 104)]);
-        assert_eq!(capped, 1);
-    }
-
-    #[test]
-    fn đoạn_nằm_giữa_hai_kết_quả_chỉ_lấp_phần_còn_thiếu() {
-        let file = marked(
-            104,
-            &[
-                (5, "billing"),
-                (6, "billing"),
-                (7, "billing"),
-                (50, "billing"),
-                (90, "billing"),
-                (91, "billing"),
-            ],
-        );
-        let (hits, capped) = find(&file, "billing", &[]);
-        assert_eq!(spans(&hits), [(1, 64), (65, 104)]);
-        assert_eq!(capped, 0);
-    }
-
-    #[test]
-    fn hợp_nhất_hai_truy_vấn_rồi_mới_nối_đoạn_kề() {
-        let file = marked(
-            72,
-            &[
-                (5, "billing payment"),
-                (6, "billing payment"),
-                (60, "billing payment"),
-            ],
-        );
-        let (hits, capped) = find(&file, "billing", &["payment"]);
-        assert_eq!(spans(&hits), [(1, 72)]);
-        assert_eq!(capped, 0);
-    }
-
-    #[test]
-    fn lượt_tìm_thêm_cũng_nối_đoạn_kề() {
-        let file = marked(72, &[(5, "billing"), (6, "billing"), (60, "billing")]);
-        let hits = search_unseen(std::slice::from_ref(&file), "billing", 5, &[], &mut 0);
-        assert_eq!(spans(&hits), [(1, 72)]);
     }
 }
