@@ -305,8 +305,7 @@ fn worktree_diff(worktree: &Path, base: Option<&str>) -> Result<Answer> {
 fn format_diff(report: &DiffReport) -> String {
     let mut text = format!(
         "Base: {}; merge-base: {}\n",
-        report.base_branch.as_deref().unwrap_or("unknown"),
-        report.merge_base
+        report.base_branch, report.merge_base
     );
     for file in &report.files {
         let renamed = file

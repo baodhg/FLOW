@@ -46,7 +46,7 @@ pub struct Worktree {
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct DiffReport {
     pub worktree: String,
-    pub base_branch: Option<String>,
+    pub base_branch: String,
     pub merge_base: String,
     pub files: Vec<DiffFile>,
     pub omitted: Vec<OmittedFile>,
@@ -418,7 +418,7 @@ pub fn diff_with_base(worktree: &Path, requested_base: Option<&str>) -> Result<D
     omitted.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(DiffReport {
         worktree: display_path(&path),
-        base_branch: Some(base_name),
+        base_branch: base_name,
         merge_base: merge,
         files,
         omitted,
@@ -451,8 +451,7 @@ fn resolve_diff_base(path: &Path, requested_base: Option<&str>) -> Result<(Strin
         let symbolic = symbolic.trim();
         let reference = format!("refs/remotes/{symbolic}^{{commit}}");
         if let Ok(commit) = read(path, &["rev-parse", "--verify", "--quiet", &reference]) {
-            let branch = symbolic.strip_prefix("origin/").unwrap_or(symbolic);
-            return Ok((branch.to_owned(), commit.trim().to_owned()));
+            return Ok((symbolic.to_owned(), commit.trim().to_owned()));
         }
     }
 

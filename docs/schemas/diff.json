@@ -103,10 +103,7 @@
       "type": "object",
       "properties": {
         "base_branch": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "files": {
           "type": "array",
@@ -137,6 +134,7 @@
       },
       "required": [
         "worktree",
+        "base_branch",
         "merge_base",
         "files",
         "omitted",

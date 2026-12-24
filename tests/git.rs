@@ -47,7 +47,7 @@ fn diff_cây_chính_đang_ở_nhánh_tính_thay_đổi_so_với_main() {
 
     let report = diff(root.path()).unwrap();
 
-    assert_eq!(report.base_branch.as_deref(), Some("main"));
+    assert_eq!(report.base_branch, "main");
     assert_eq!(report.files.len(), 2);
 }
 
@@ -78,7 +78,7 @@ fn diff_worktree_khác_vẫn_dùng_main_khi_cây_chính_ở_feat() {
 
     let report = diff(&linked).unwrap();
 
-    assert_eq!(report.base_branch.as_deref(), Some("main"));
+    assert_eq!(report.base_branch, "main");
     assert_eq!(paths(&report.files), ["other.rs"]);
 }
 
@@ -121,17 +121,27 @@ fn diff_ưu_tiên_origin_head_và_ghi_merge_base() {
             "refs/remotes/origin/release",
         ],
     );
-    git(root.path(), &["switch", "-c", "feature"]);
+    fs::write(
+        root.path().join("local-release.rs"),
+        "fn local_release() {}\n",
+    )
+    .unwrap();
+    git(root.path(), &["add", "local-release.rs"]);
+    git(root.path(), &["commit", "-m", "local release diverges"]);
+    git(root.path(), &["switch", "-c", "feature", "main"]);
     fs::write(root.path().join("feature.rs"), "fn feature() {}\n").unwrap();
     git(root.path(), &["add", "feature.rs"]);
     git(root.path(), &["commit", "-m", "feature"]);
 
     let report = diff(root.path()).unwrap();
 
-    assert_eq!(report.base_branch.as_deref(), Some("release"));
+    assert_eq!(report.base_branch, "origin/release");
     assert_eq!(
         report.merge_base,
-        git_output(root.path(), &["merge-base", "release", "HEAD"])
+        git_output(
+            root.path(),
+            &["merge-base", "refs/remotes/origin/release", "HEAD"]
+        )
     );
     assert_eq!(paths(&report.files), ["feature.rs"]);
 }
@@ -151,7 +161,7 @@ fn diff_chấp_nhận_gốc_tùy_chọn_qua_api() {
 
     let report = diff_with_base(root.path(), Some("release")).unwrap();
 
-    assert_eq!(report.base_branch.as_deref(), Some("release"));
+    assert_eq!(report.base_branch, "release");
     assert_eq!(paths(&report.files), ["feature.rs"]);
 }
 
@@ -561,7 +571,7 @@ fn diff_theo_đường_dẫn_tương_đối_không_ra_ngoài_thư_mục() {
     repository(&root.path().join("outside"));
     symlink(root.path().join("outside"), folder.join("link")).unwrap();
     let report = diff_inside(&folder, "repo").unwrap();
-    assert_eq!(report.base_branch.as_deref(), Some("main"));
+    assert_eq!(report.base_branch, "main");
     assert!(diff_inside(&folder.join("repo"), ".").is_ok());
     let absolute = root.path().join("outside");
     for path in ["../outside", "link", "", absolute.to_str().unwrap()] {
