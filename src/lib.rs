@@ -1,4 +1,5 @@
 pub mod bench;
+pub mod branch_trail;
 pub mod context;
 pub mod error;
 pub mod exact_search;

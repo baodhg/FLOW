@@ -5,6 +5,10 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use flow_local::branch_trail::{
+    DiffMode, StartPoint, capture, diff_against_base, diff_since_start, diff_uncommitted, poll,
+    trail,
+};
 use flow_local::error::ErrorCode;
 use flow_local::git::{FileStatus, diff, diff_inside, diff_with_base, list_repositories};
 use tempfile::TempDir;
@@ -32,6 +36,206 @@ fn repository(directory: &Path) {
     fs::write(directory.join("tracked.rs"), "fn original() {}\n").unwrap();
     git(directory, &["add", "."]);
     git(directory, &["commit", "-m", "initial"]);
+}
+
+fn commit_file(directory: &Path, name: &str) {
+    fs::write(
+        directory.join(name),
+        format!("fn {}() {{}}\n", name.replace('.', "_")),
+    )
+    .unwrap();
+    git(directory, &["add", name]);
+    git(directory, &["commit", "-m", name]);
+}
+
+#[test]
+fn lịch_sử_ghi_hai_commit_trên_nhánh_tính_năng_rồi_quay_lại_main() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    let start = StartPoint::capture(root.path()).unwrap();
+    git(root.path(), &["switch", "-c", "feat"]);
+    commit_file(root.path(), "one.rs");
+    commit_file(root.path(), "two.rs");
+    git(root.path(), &["switch", "main"]);
+
+    let history = trail(&start).unwrap();
+
+    assert!(history.steps.iter().any(|step| {
+        step.from_branch.as_deref() == Some("feat")
+            && step.to_branch.as_deref() == Some("main")
+            && step.commits_on_from == 2
+    }));
+}
+
+#[test]
+fn lịch_sử_worktree_phụ_đọc_reflog_riêng_của_cây_đó() {
+    let root = TempDir::new().unwrap();
+    let primary = root.path().join("primary");
+    let linked = root.path().join("linked");
+    repository(&primary);
+    git(
+        &primary,
+        &[
+            "worktree",
+            "add",
+            "-b",
+            "linked-base",
+            linked.to_str().unwrap(),
+            "main",
+        ],
+    );
+    let start = capture(&linked).unwrap();
+    git(&linked, &["switch", "-c", "feat-linked"]);
+    commit_file(&linked, "linked.rs");
+    git(&linked, &["switch", "linked-base"]);
+
+    let history = trail(&start).unwrap();
+
+    assert_eq!(history.worktree, start.worktree);
+    assert!(history.steps.iter().any(|step| {
+        step.from_branch.as_deref() == Some("feat-linked")
+            && step.to_branch.as_deref() == Some("linked-base")
+    }));
+}
+
+#[test]
+fn poll_phát_hiện_nhánh_tạo_mà_không_checkout() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    let start = capture(root.path()).unwrap();
+    git(root.path(), &["branch", "side", "main"]);
+
+    let state = poll(&start).unwrap();
+
+    assert!(state.changed);
+    assert!(!state.branch_changed);
+    let history = trail(&start).unwrap();
+    assert!(
+        history
+            .new_branches
+            .iter()
+            .any(|branch| branch.name == "side")
+    );
+}
+
+#[test]
+fn lịch_sử_phát_hiện_nhánh_đã_đổi_sha_mà_không_checkout() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    git(root.path(), &["branch", "side", "main"]);
+    let start = capture(root.path()).unwrap();
+    commit_file(root.path(), "next.rs");
+    git(root.path(), &["branch", "-f", "side", "HEAD"]);
+
+    let history = trail(&start).unwrap();
+
+    assert!(
+        history
+            .changed_branches
+            .iter()
+            .any(|branch| branch.name == "side")
+    );
+}
+
+#[test]
+fn lịch_sử_đánh_dấu_head_tách_rời() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    let start = capture(root.path()).unwrap();
+    git(root.path(), &["switch", "--detach", "HEAD"]);
+
+    let state = poll(&start).unwrap();
+    let history = trail(&start).unwrap();
+
+    assert!(state.branch_changed);
+    assert!(state.current.detached);
+    assert!(
+        history.steps.iter().any(|step| {
+            step.from_branch.as_deref() == Some("main") && step.to_branch.is_none()
+        })
+    );
+}
+
+#[test]
+fn diff_từ_điểm_xuất_phát_fallback_khi_rebase_thay_sha() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    git(root.path(), &["switch", "-c", "feat"]);
+    commit_file(root.path(), "feature.rs");
+    let start = capture(root.path()).unwrap();
+    git(root.path(), &["switch", "main"]);
+    commit_file(root.path(), "base.rs");
+    git(root.path(), &["switch", "feat"]);
+    git(root.path(), &["rebase", "main"]);
+
+    let result = diff_since_start(&start).unwrap();
+
+    assert_eq!(result.mode, DiffMode::SinceStart);
+    assert_eq!(result.start_point_is_ancestor, Some(false));
+    assert!(result.fallback_reason.is_some());
+    assert!(
+        result
+            .report
+            .files
+            .iter()
+            .any(|file| file.path == "feature.rs")
+    );
+}
+
+#[test]
+fn ba_kiểu_diff_có_nhãn_và_tái_dùng_bộ_lọc() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    git(root.path(), &["switch", "-c", "feat"]);
+    let start = capture(root.path()).unwrap();
+    commit_file(root.path(), "committed.rs");
+    fs::write(root.path().join("dirty.rs"), "fn dirty() {}\n").unwrap();
+
+    let since_start = diff_since_start(&start).unwrap();
+    let against_base = diff_against_base(root.path(), Some("main")).unwrap();
+    let uncommitted = diff_uncommitted(root.path()).unwrap();
+
+    assert_eq!(since_start.mode, DiffMode::SinceStart);
+    assert_eq!(since_start.start_point_is_ancestor, Some(true));
+    assert!(
+        since_start
+            .report
+            .files
+            .iter()
+            .any(|file| file.path == "committed.rs")
+    );
+    assert_eq!(against_base.mode, DiffMode::AgainstBase);
+    assert!(
+        against_base
+            .report
+            .files
+            .iter()
+            .any(|file| file.path == "committed.rs")
+    );
+    assert_eq!(uncommitted.mode, DiffMode::Uncommitted);
+    assert_eq!(
+        uncommitted
+            .report
+            .files
+            .iter()
+            .map(|file| file.path.as_str())
+            .collect::<Vec<_>>(),
+        ["dirty.rs"]
+    );
+}
+
+#[test]
+fn reflog_tắt_trả_lỗi_rõ_ràng() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    fs::remove_file(root.path().join(".git/logs/HEAD")).unwrap();
+    git(root.path(), &["config", "core.logAllRefUpdates", "false"]);
+    let start = capture(root.path()).unwrap();
+
+    let error = trail(&start).unwrap_err();
+
+    assert!(error.to_string().contains("HEAD reflog"));
+    assert!(!error.causes().is_empty());
 }
 
 #[test]

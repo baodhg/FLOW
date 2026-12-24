@@ -72,8 +72,52 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `Worktree.untracked` | số nguyên | Số tệp chưa theo dõi |
 | `Worktree.ahead` | số nguyên | Số commit đi trước upstream |
 | `Worktree.behind` | số nguyên | Số commit đi sau upstream |
+| `WorktreeList.worktrees` | danh sách `WorktreeChoice` | Các worktree nằm trong phạm vi thư mục đã mở |
+| `WorktreeList.unreadable` | danh sách `UnreadableRepository` | Repo không đọc được, kèm lý do |
+| `WorktreeList.skipped` | số nguyên | Số repo và mục không hiện |
+| `WorktreeChoice.id` | chuỗi hoặc null | Đường dẫn tương đối dùng để chọn worktree; null nếu ở ngoài thư mục đã mở |
+| `WorktreeChoice.path` | chuỗi | Đường dẫn worktree |
+| `WorktreeChoice.repository` | chuỗi | Tên thư mục repo |
+| `WorktreeChoice.base_branch` | chuỗi hoặc null | Nhánh gốc của repo |
+| `WorktreeChoice.branch` | chuỗi hoặc null | Nhánh worktree; null nếu tách rời |
+| `WorktreeChoice.changed` | số nguyên | Số tệp đã theo dõi có thay đổi |
+| `WorktreeChoice.untracked` | số nguyên | Số tệp chưa theo dõi |
+| `UnreadableRepository.path` | chuỗi | Đường dẫn repo không đọc được |
+| `UnreadableRepository.reason` | chuỗi | Lý do không đọc được repo |
+| `BranchRef.name` | chuỗi | Tên nhánh local |
+| `BranchRef.head` | chuỗi | SHA tại HEAD của nhánh local |
+| `StartPoint.worktree` | chuỗi | Cây được chụp điểm xuất phát |
+| `StartPoint.branch` | chuỗi hoặc null | Nhánh tại thời điểm chụp, null nếu tách rời |
+| `StartPoint.detached` | đúng hoặc sai | HEAD có tách rời khi chụp hay không |
+| `StartPoint.head` | chuỗi | SHA HEAD tại thời điểm chụp |
+| `StartPoint.branches` | danh sách `BranchRef` | Nhánh local và SHA tại thời điểm chụp |
+| `StartPoint.changed_files` | số nguyên | Số tệp đang thay đổi tại thời điểm chụp |
+| `BranchStep.from_branch` | chuỗi hoặc null | Nhánh rời đi, null nếu HEAD tách rời |
+| `BranchStep.to_branch` | chuỗi hoặc null | Nhánh chuyển tới, null nếu HEAD tách rời |
+| `BranchStep.commits_on_from` | số nguyên | Số commit tạo trên nhánh rời đi trước bước chuyển |
+| `BranchTrail.worktree` | chuỗi | Cây có lịch sử được đọc |
+| `BranchTrail.start_head` | chuỗi | SHA HEAD tại điểm xuất phát |
+| `BranchTrail.current_head` | chuỗi | SHA HEAD hiện tại |
+| `BranchTrail.steps` | danh sách `BranchStep` | Các lần chuyển nhánh kể từ điểm xuất phát |
+| `BranchTrail.current_branch_commits` | số nguyên | Số commit trên nhánh hiện tại kể từ bước chuyển gần nhất |
+| `BranchTrail.new_branches` | danh sách `BranchRef` | Nhánh được tạo kể từ điểm xuất phát |
+| `BranchTrail.changed_branches` | danh sách `BranchRef` | Nhánh có SHA đổi kể từ điểm xuất phát |
+| `WorktreeState.branch` | chuỗi hoặc null | Nhánh hiện tại, null nếu tách rời |
+| `WorktreeState.detached` | đúng hoặc sai | HEAD hiện tại có tách rời hay không |
+| `WorktreeState.head` | chuỗi | SHA HEAD hiện tại |
+| `WorktreeState.branches` | danh sách `BranchRef` | Nhánh local và SHA hiện tại |
+| `WorktreeState.changed_files` | số nguyên | Số tệp hiện đang thay đổi |
+| `BranchPoll.worktree` | chuỗi | Cây được poll |
+| `BranchPoll.current` | `WorktreeState` | Trạng thái mới nhất của cây |
+| `BranchPoll.changed` | đúng hoặc sai | Theo dõi tệp Git hoặc trạng thái cây đã đổi kể từ điểm xuất phát |
+| `BranchPoll.branch_changed` | đúng hoặc sai | Nhánh hiện tại khác nhánh lúc chụp |
+| `DiffMode` | chuỗi | `since_start`, `against_base` hoặc `uncommitted` |
+| `LabeledDiff.mode` | `DiffMode` | Kiểu diff được yêu cầu |
+| `LabeledDiff.start_point_is_ancestor` | đúng, sai hoặc null | SHA xuất phát còn là tổ tiên HEAD hay không; null ngoài `since_start` |
+| `LabeledDiff.fallback_reason` | chuỗi hoặc null | Lý do dùng merge-base thay điểm xuất phát |
+| `LabeledDiff.report` | `DiffReport` | Nội dung diff đã qua bộ lọc và che bí mật |
 | `DiffReport.worktree` | chuỗi | Worktree được đọc |
-| `DiffReport.base_branch` | chuỗi | Gốc diff: `--base` nếu được chỉ định, nếu không lần lượt là `origin/HEAD`, `main`, `master` |
+| `DiffReport.base_branch` | chuỗi | Gốc diff: `--base`, rồi `origin/HEAD`, `main`, `master`; diff theo điểm xuất phát dùng `start_point` hoặc `merge-base`, diff chưa commit dùng `HEAD` |
 | `DiffReport.merge_base` | chuỗi | Mã commit của merge-base giữa gốc và HEAD |
 | `DiffReport.files` | danh sách `DiffFile` | Tệp có diff đã lọc, gồm tệp văn bản mới chưa theo dõi |
 | `DiffReport.omitted` | danh sách `OmittedFile` | Tệp đã đổi nhưng không hiện nội dung, kèm lý do |
@@ -261,6 +305,7 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 
 | Nhóm | Giá trị |
 |---|---|
+| Kiểu diff | `since_start`, `against_base`, `uncommitted` |
 | Lý do bỏ qua | `secret_path`, `hidden`, `build_directory`, `lock_or_minified`, `too_large`, `not_text`, `unreadable` |
 | Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `harness_failed` |
 | Trạng thái máy chủ model | `ready`, `loading`, `unreachable`, `failed` |

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StartPoint",
+  "type": "object",
+  "properties": {
+    "branch": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "branches": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BranchRef"
+      }
+    },
+    "changed_files": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "detached": {
+      "type": "boolean"
+    },
+    "head": {
+      "type": "string"
+    },
+    "worktree": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "worktree",
+    "detached",
+    "head",
+    "branches",
+    "changed_files"
+  ],
+  "$defs": {
+    "BranchRef": {
+      "type": "object",
+      "properties": {
+        "head": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "head"
+      ]
+    }
+  }
+}

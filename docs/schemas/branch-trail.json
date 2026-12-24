@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BranchTrail",
+  "type": "object",
+  "properties": {
+    "changed_branches": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BranchRef"
+      }
+    },
+    "current_branch_commits": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "current_head": {
+      "type": "string"
+    },
+    "new_branches": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BranchRef"
+      }
+    },
+    "start_head": {
+      "type": "string"
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BranchStep"
+      }
+    },
+    "worktree": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "worktree",
+    "start_head",
+    "current_head",
+    "steps",
+    "current_branch_commits",
+    "new_branches",
+    "changed_branches"
+  ],
+  "$defs": {
+    "BranchRef": {
+      "type": "object",
+      "properties": {
+        "head": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "head"
+      ]
+    },
+    "BranchStep": {
+      "type": "object",
+      "properties": {
+        "commits_on_from": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "from_branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to_branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "commits_on_from"
+      ]
+    }
+  }
+}

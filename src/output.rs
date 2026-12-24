@@ -190,9 +190,16 @@ impl Request {
     }
 }
 
-pub fn schemas() -> [(&'static str, Schema); 8] {
+pub fn schemas() -> [(&'static str, Schema); 12] {
     [
         ("bench", schema_for!(Success<bench::Report>)),
+        ("branch-diff", schema_for!(crate::branch_trail::LabeledDiff)),
+        ("branch-poll", schema_for!(crate::branch_trail::BranchPoll)),
+        ("branch-start", schema_for!(crate::branch_trail::StartPoint)),
+        (
+            "branch-trail",
+            schema_for!(crate::branch_trail::BranchTrail),
+        ),
         ("context", schema_for!(Success<ContextReport>)),
         ("doctor", schema_for!(Success<DoctorReport>)),
         ("diff", schema_for!(Success<DiffReport>)),

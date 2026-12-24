@@ -1,0 +1,469 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use schemars::JsonSchema;
+use serde::Serialize;
+
+use crate::error::{Error, ErrorCode, Result};
+use crate::git::{self, DiffReport};
+use crate::process::run_git;
+
+const GIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct BranchRef {
+    pub name: String,
+    pub head: String,
+}
+
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct StartPoint {
+    pub worktree: String,
+    pub branch: Option<String>,
+    pub detached: bool,
+    pub head: String,
+    pub branches: Vec<BranchRef>,
+    pub changed_files: usize,
+    #[serde(skip)]
+    #[schemars(skip)]
+    watch: Vec<FileStamp>,
+    #[serde(skip)]
+    #[schemars(skip)]
+    reflog_offset: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct BranchStep {
+    pub from_branch: Option<String>,
+    pub to_branch: Option<String>,
+    pub commits_on_from: usize,
+}
+
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct BranchTrail {
+    pub worktree: String,
+    pub start_head: String,
+    pub current_head: String,
+    pub steps: Vec<BranchStep>,
+    pub current_branch_commits: usize,
+    pub new_branches: Vec<BranchRef>,
+    pub changed_branches: Vec<BranchRef>,
+}
+
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct WorktreeState {
+    pub branch: Option<String>,
+    pub detached: bool,
+    pub head: String,
+    pub branches: Vec<BranchRef>,
+    pub changed_files: usize,
+}
+
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct BranchPoll {
+    pub worktree: String,
+    pub current: WorktreeState,
+    pub changed: bool,
+    pub branch_changed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DiffMode {
+    SinceStart,
+    AgainstBase,
+    Uncommitted,
+}
+
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct LabeledDiff {
+    pub mode: DiffMode,
+    pub start_point_is_ancestor: Option<bool>,
+    pub fallback_reason: Option<String>,
+    pub report: DiffReport,
+}
+
+impl StartPoint {
+    pub fn capture(worktree: &Path) -> Result<Self> {
+        capture(worktree)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FileStamp {
+    path: PathBuf,
+    length: Option<u64>,
+    modified: Option<SystemTime>,
+}
+
+pub fn capture(worktree: &Path) -> Result<StartPoint> {
+    let path = canonical_worktree(worktree)?;
+    let state = read_state(&path)?;
+    let reflog_path = git_path(&path, "logs/HEAD")?;
+    let reflog_offset = match fs::metadata(&reflog_path) {
+        Ok(metadata) => Some(metadata.len()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => {
+            return Err(Error::new(
+                ErrorCode::WorkspaceUnreadable,
+                "cannot inspect worktree HEAD reflog",
+            )
+            .caused_by(error));
+        }
+    };
+    let watch = watch_paths(&path)?;
+    Ok(StartPoint {
+        worktree: state.worktree,
+        branch: state.branch,
+        detached: state.detached,
+        head: state.head,
+        branches: state.branches,
+        changed_files: state.changed_files,
+        watch,
+        reflog_offset,
+    })
+}
+
+pub fn trail(start: &StartPoint) -> Result<BranchTrail> {
+    let path = PathBuf::from(&start.worktree);
+    let offset = start.reflog_offset.ok_or_else(|| {
+        Error::new(
+            ErrorCode::WorkspaceUnreadable,
+            "worktree HEAD reflog is unavailable; branch history cannot be read",
+        )
+        .caused_by("HEAD reflog was not present when the start point was captured")
+    })?;
+    let reflog_path = git_path(&path, "logs/HEAD")?;
+    let bytes = fs::read(&reflog_path).map_err(|error| {
+        Error::new(
+            ErrorCode::WorkspaceUnreadable,
+            "cannot read worktree HEAD reflog",
+        )
+        .caused_by(error)
+    })?;
+    let offset = usize::try_from(offset).unwrap_or(usize::MAX);
+    if bytes.len() < offset {
+        return Err(Error::new(
+            ErrorCode::WorkspaceUnreadable,
+            "worktree HEAD reflog was truncated after the start point",
+        )
+        .caused_by("reflog history after the start point is unavailable"));
+    }
+    let text = std::str::from_utf8(&bytes[offset..]).map_err(|error| {
+        Error::new(
+            ErrorCode::WorkspaceUnreadable,
+            "worktree HEAD reflog contains invalid text",
+        )
+        .caused_by(error)
+    })?;
+    let current = read_state(&path)?;
+    let mut steps = Vec::new();
+    let mut branch = start.branch.clone();
+    let mut commits_on_branch = 0;
+    for line in text.lines() {
+        let Some((old, new, message)) = parse_reflog_entry(line) else {
+            continue;
+        };
+        if let Some((from, to)) = parse_checkout(message, &start.branches, &current.branches) {
+            steps.push(BranchStep {
+                from_branch: from,
+                to_branch: to.clone(),
+                commits_on_from: commits_on_branch,
+            });
+            branch = to;
+            commits_on_branch = 0;
+        } else if old != new && is_commit_update(message) && branch.is_some() {
+            commits_on_branch += 1;
+        }
+    }
+    let start_branches: BTreeMap<&str, &str> = start
+        .branches
+        .iter()
+        .map(|entry| (entry.name.as_str(), entry.head.as_str()))
+        .collect();
+    let new_branches = current
+        .branches
+        .iter()
+        .filter(|entry| !start_branches.contains_key(entry.name.as_str()))
+        .cloned()
+        .collect();
+    let changed_branches = current
+        .branches
+        .iter()
+        .filter(|entry| {
+            start_branches
+                .get(entry.name.as_str())
+                .is_some_and(|head| *head != entry.head)
+        })
+        .cloned()
+        .collect();
+    Ok(BranchTrail {
+        worktree: start.worktree.clone(),
+        start_head: start.head.clone(),
+        current_head: current.head,
+        steps,
+        current_branch_commits: commits_on_branch,
+        new_branches,
+        changed_branches,
+    })
+}
+
+pub fn poll(start: &StartPoint) -> Result<BranchPoll> {
+    let path = PathBuf::from(&start.worktree);
+    let state = read_state(&path)?;
+    let current_watch = watch_paths(&path)?;
+    let branch_changed = start.branch != state.branch || start.detached != state.detached;
+    let changed = start.watch != current_watch
+        || start.head != state.head
+        || start.branches != state.branches
+        || start.changed_files != state.changed_files;
+    Ok(BranchPoll {
+        worktree: start.worktree.clone(),
+        current: WorktreeState {
+            branch: state.branch,
+            detached: state.detached,
+            head: state.head,
+            branches: state.branches,
+            changed_files: state.changed_files,
+        },
+        changed,
+        branch_changed,
+    })
+}
+
+pub fn diff_since_start(start: &StartPoint) -> Result<LabeledDiff> {
+    let path = PathBuf::from(&start.worktree);
+    let current_head = git_read(&path, &["rev-parse", "HEAD"])?;
+    let current_head = current_head.trim();
+    let ancestor_result = git_result(
+        &path,
+        &["merge-base", "--is-ancestor", &start.head, current_head],
+    )?;
+    let is_ancestor = if ancestor_result.success {
+        true
+    } else if ancestor_result.stderr.trim().is_empty() {
+        false
+    } else {
+        return Err(Error::new(
+            ErrorCode::WorkspaceUnreadable,
+            "cannot check whether the start point is an ancestor of HEAD",
+        )
+        .caused_by(ancestor_result.stderr.trim().to_owned()));
+    };
+    let (base, base_label, fallback_reason) = if is_ancestor {
+        (start.head.as_str().to_owned(), "start_point", None)
+    } else {
+        (
+            git_read(&path, &["merge-base", &start.head, current_head])?
+                .trim()
+                .to_owned(),
+            "merge-base",
+            Some("start point is no longer an ancestor of HEAD; using merge-base".to_owned()),
+        )
+    };
+    let report = git::diff_from_commit(&path, base_label, &base)?;
+    Ok(LabeledDiff {
+        mode: DiffMode::SinceStart,
+        start_point_is_ancestor: Some(is_ancestor),
+        fallback_reason,
+        report,
+    })
+}
+
+pub fn diff_against_base(worktree: &Path, base: Option<&str>) -> Result<LabeledDiff> {
+    Ok(LabeledDiff {
+        mode: DiffMode::AgainstBase,
+        start_point_is_ancestor: None,
+        fallback_reason: None,
+        report: git::diff_with_base(worktree, base)?,
+    })
+}
+
+pub fn diff_uncommitted(worktree: &Path) -> Result<LabeledDiff> {
+    let path = canonical_worktree(worktree)?;
+    let head = git_read(&path, &["rev-parse", "HEAD"])?;
+    let head = head.trim();
+    Ok(LabeledDiff {
+        mode: DiffMode::Uncommitted,
+        start_point_is_ancestor: None,
+        fallback_reason: None,
+        report: git::diff_from_commit(&path, "HEAD", head)?,
+    })
+}
+
+fn canonical_worktree(worktree: &Path) -> Result<PathBuf> {
+    worktree.canonicalize().map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot open worktree").caused_by(error)
+    })
+}
+
+fn read_state(path: &Path) -> Result<WorktreeStateWithPath> {
+    let worktree = git_read(path, &["rev-parse", "--show-toplevel"])?;
+    let worktree = PathBuf::from(worktree.trim())
+        .canonicalize()
+        .map_err(|error| {
+            Error::new(
+                ErrorCode::WorkspaceUnreadable,
+                "cannot resolve worktree path",
+            )
+            .caused_by(error)
+        })?;
+    if worktree
+        != path.canonicalize().map_err(|error| {
+            Error::new(ErrorCode::WorkspaceUnreadable, "cannot open worktree").caused_by(error)
+        })?
+    {
+        return Err(Error::new(
+            ErrorCode::InvalidArgument,
+            "path does not identify the root of a git worktree",
+        ));
+    }
+    let branch_result = git_result(path, &["symbolic-ref", "--quiet", "--short", "HEAD"])?;
+    let branch = if branch_result.success {
+        Some(branch_result.stdout.trim().to_owned())
+    } else if branch_result.stderr.is_empty() || branch_result.stderr.contains("not a symbolic ref")
+    {
+        None
+    } else {
+        return Err(Error::new(
+            ErrorCode::WorkspaceUnreadable,
+            "cannot read the current worktree branch",
+        )
+        .caused_by(branch_result.stderr.trim().to_owned()));
+    };
+    let head = git_read(path, &["rev-parse", "HEAD"])?;
+    let branch_text = git_read(
+        path,
+        &[
+            "for-each-ref",
+            "--format=%(refname:short) %(objectname)",
+            "refs/heads",
+        ],
+    )?;
+    let branches = branch_text
+        .lines()
+        .filter_map(|line| {
+            let (name, head) = line.split_once(' ')?;
+            Some(BranchRef {
+                name: name.to_owned(),
+                head: head.to_owned(),
+            })
+        })
+        .collect();
+    let status = git_read(path, &["status", "--porcelain=v1", "--untracked-files=all"])?;
+    let changed_files = status
+        .lines()
+        .filter(|line| line.len() >= 2 && !line.starts_with("!!"))
+        .count();
+    Ok(WorktreeStateWithPath {
+        worktree: worktree.to_string_lossy().into_owned(),
+        branch: branch.clone(),
+        detached: branch.is_none(),
+        head: head.trim().to_owned(),
+        branches,
+        changed_files,
+    })
+}
+
+struct WorktreeStateWithPath {
+    worktree: String,
+    branch: Option<String>,
+    detached: bool,
+    head: String,
+    branches: Vec<BranchRef>,
+    changed_files: usize,
+}
+
+fn watch_paths(path: &Path) -> Result<Vec<FileStamp>> {
+    ["HEAD", "logs/HEAD", "packed-refs", "refs/heads"]
+        .into_iter()
+        .map(|name| {
+            let path = git_path(path, name)?;
+            file_stamp(path)
+        })
+        .collect()
+}
+
+fn file_stamp(path: PathBuf) -> Result<FileStamp> {
+    let metadata = match fs::metadata(&path) {
+        Ok(metadata) => Some(metadata),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => {
+            return Err(Error::new(
+                ErrorCode::WorkspaceUnreadable,
+                "cannot inspect git metadata for worktree poll",
+            )
+            .caused_by(error));
+        }
+    };
+    Ok(FileStamp {
+        path,
+        length: metadata.as_ref().map(fs::Metadata::len),
+        modified: metadata.and_then(|metadata| metadata.modified().ok()),
+    })
+}
+
+fn git_path(worktree: &Path, path: &str) -> Result<PathBuf> {
+    let resolved = git_read(worktree, &["rev-parse", "--git-path", path])?;
+    let resolved = PathBuf::from(resolved.trim());
+    Ok(if resolved.is_absolute() {
+        resolved
+    } else {
+        worktree.join(resolved)
+    })
+}
+
+fn parse_reflog_entry(line: &str) -> Option<(&str, &str, &str)> {
+    let (header, message) = line.split_once('\t')?;
+    let mut fields = header.split_whitespace();
+    Some((fields.next()?, fields.next()?, message))
+}
+
+fn parse_checkout(
+    message: &str,
+    start_branches: &[BranchRef],
+    current_branches: &[BranchRef],
+) -> Option<(Option<String>, Option<String>)> {
+    let movement = message.strip_prefix("checkout: moving from ")?;
+    let (from, to) = movement.rsplit_once(" to ")?;
+    let names: Vec<&str> = start_branches
+        .iter()
+        .chain(current_branches)
+        .map(|branch| branch.name.as_str())
+        .collect();
+    Some((branch_name(from, &names), branch_name(to, &names)))
+}
+
+fn branch_name(candidate: &str, branches: &[&str]) -> Option<String> {
+    branches.contains(&candidate).then(|| candidate.to_owned())
+}
+
+fn is_commit_update(message: &str) -> bool {
+    message.starts_with("commit")
+        || message.starts_with("rebase (pick)")
+        || message.starts_with("cherry-pick")
+}
+
+fn git_read(path: &Path, args: &[&str]) -> Result<String> {
+    let result = git_result(path, args)?;
+    if result.success {
+        return Ok(result.stdout);
+    }
+    Err(
+        Error::new(ErrorCode::WorkspaceUnreadable, "git command failed").caused_by(
+            if result.stderr.trim().is_empty() {
+                format!("git {} failed", args.join(" "))
+            } else {
+                result.stderr.trim().to_owned()
+            },
+        ),
+    )
+}
+
+fn git_result(path: &Path, args: &[&str]) -> Result<crate::process::Finished> {
+    run_git(args, path, GIT_TIMEOUT).map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot run git command").caused_by(error)
+    })
+}
