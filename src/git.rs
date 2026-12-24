@@ -47,6 +47,7 @@ pub struct Worktree {
 pub struct DiffReport {
     pub worktree: String,
     pub base_branch: Option<String>,
+    pub merge_base: String,
     pub files: Vec<DiffFile>,
     pub omitted: Vec<OmittedFile>,
     pub redacted_lines: usize,
@@ -316,17 +317,18 @@ pub fn diff_inside(folder: &Path, worktree: &str) -> Result<DiffReport> {
 }
 
 pub fn diff(worktree: &Path) -> Result<DiffReport> {
+    diff_with_base(worktree, None)
+}
+
+pub fn diff_with_base(worktree: &Path, requested_base: Option<&str>) -> Result<DiffReport> {
     let path = worktree.canonicalize().map_err(|error| {
         Error::new(ErrorCode::WorkspaceUnreadable, "cannot open worktree").caused_by(error)
     })?;
     let top = read(&path, &["rev-parse", "--show-toplevel"])?;
     let top = Path::new(top.trim_end_matches('\n'));
-    let worktrees = parse_worktrees(&read(&path, &["worktree", "list", "--porcelain"])?);
-    let base = worktrees.first().and_then(|entry| entry.1.clone());
-    let base_name = base.as_deref().unwrap_or("main");
-    let base_ref = format!("refs/heads/{base_name}");
+    let (base_name, base_ref) = resolve_diff_base(&path, requested_base)?;
     let merge = read(&path, &["merge-base", &base_ref, "HEAD"])?;
-    let merge = merge.trim();
+    let merge = merge.trim().to_owned();
     let listed = read(
         &path,
         &[
@@ -337,7 +339,7 @@ pub fn diff(worktree: &Path) -> Result<DiffReport> {
             "--ignore-submodules=all",
             "--name-status",
             "-z",
-            merge,
+            &merge,
         ],
     )?;
     let changes = parse_changes(&listed);
@@ -365,7 +367,7 @@ pub fn diff(worktree: &Path) -> Result<DiffReport> {
             "--dst-prefix=b/",
             "--ignore-submodules=all",
             "--unified=3",
-            merge,
+            &merge,
         ],
         &path,
         GIT_TIMEOUT,
@@ -416,12 +418,56 @@ pub fn diff(worktree: &Path) -> Result<DiffReport> {
     omitted.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(DiffReport {
         worktree: display_path(&path),
-        base_branch: base,
+        base_branch: Some(base_name),
+        merge_base: merge,
         files,
         omitted,
         redacted_lines,
         truncated,
     })
+}
+
+fn resolve_diff_base(path: &Path, requested_base: Option<&str>) -> Result<(String, String)> {
+    if let Some(base) = requested_base {
+        require(
+            !base.is_empty() && !base.starts_with('-'),
+            ErrorCode::InvalidArgument,
+            || "base must be a non-empty git ref".to_owned(),
+        )?;
+        let reference = format!("{base}^{{commit}}");
+        let commit = read(path, &["rev-parse", "--verify", "--quiet", &reference])?;
+        return Ok((base.to_owned(), commit.trim().to_owned()));
+    }
+
+    if let Ok(symbolic) = read(
+        path,
+        &[
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "refs/remotes/origin/HEAD",
+        ],
+    ) {
+        let symbolic = symbolic.trim();
+        let reference = format!("refs/remotes/{symbolic}^{{commit}}");
+        if let Ok(commit) = read(path, &["rev-parse", "--verify", "--quiet", &reference]) {
+            let branch = symbolic.strip_prefix("origin/").unwrap_or(symbolic);
+            return Ok((branch.to_owned(), commit.trim().to_owned()));
+        }
+    }
+
+    for branch in ["main", "master"] {
+        let reference = format!("refs/heads/{branch}^{{commit}}");
+        if let Ok(commit) = read(path, &["rev-parse", "--verify", "--quiet", &reference]) {
+            return Ok((branch.to_owned(), commit.trim().to_owned()));
+        }
+    }
+
+    Err(Error::new(
+        ErrorCode::WorkspaceUnreadable,
+        "cannot determine repository default branch",
+    )
+    .caused_by("refs/remotes/origin/HEAD, refs/heads/main, and refs/heads/master were not found"))
 }
 
 impl OmittedFile {

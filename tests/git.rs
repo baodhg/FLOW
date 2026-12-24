@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use flow_local::error::ErrorCode;
-use flow_local::git::{FileStatus, diff, diff_inside, list_repositories};
+use flow_local::git::{FileStatus, diff, diff_inside, diff_with_base, list_repositories};
 use tempfile::TempDir;
 
 fn git(directory: &Path, args: &[&str]) {
@@ -32,6 +32,137 @@ fn repository(directory: &Path) {
     fs::write(directory.join("tracked.rs"), "fn original() {}\n").unwrap();
     git(directory, &["add", "."]);
     git(directory, &["commit", "-m", "initial"]);
+}
+
+#[test]
+fn diff_cây_chính_đang_ở_nhánh_tính_thay_đổi_so_với_main() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    git(root.path(), &["switch", "-c", "feat"]);
+    for name in ["one.rs", "two.rs"] {
+        fs::write(root.path().join(name), "fn added() {}\n").unwrap();
+        git(root.path(), &["add", name]);
+        git(root.path(), &["commit", "-m", name]);
+    }
+
+    let report = diff(root.path()).unwrap();
+
+    assert_eq!(report.base_branch.as_deref(), Some("main"));
+    assert_eq!(report.files.len(), 2);
+}
+
+#[test]
+fn diff_worktree_khác_vẫn_dùng_main_khi_cây_chính_ở_feat() {
+    let root = TempDir::new().unwrap();
+    let primary = root.path().join("primary");
+    let linked = root.path().join("linked");
+    repository(&primary);
+    git(&primary, &["switch", "-c", "feat"]);
+    fs::write(primary.join("primary.rs"), "fn primary() {}\n").unwrap();
+    git(&primary, &["add", "primary.rs"]);
+    git(&primary, &["commit", "-m", "primary"]);
+    git(
+        &primary,
+        &[
+            "worktree",
+            "add",
+            "-b",
+            "other",
+            linked.to_str().unwrap(),
+            "main",
+        ],
+    );
+    fs::write(linked.join("other.rs"), "fn other() {}\n").unwrap();
+    git(&linked, &["add", "other.rs"]);
+    git(&linked, &["commit", "-m", "other"]);
+
+    let report = diff(&linked).unwrap();
+
+    assert_eq!(report.base_branch.as_deref(), Some("main"));
+    assert_eq!(paths(&report.files), ["other.rs"]);
+}
+
+#[test]
+fn diff_không_tìm_thấy_gốc_trả_lỗi_có_nguyên_nhân() {
+    let root = TempDir::new().unwrap();
+    git(root.path(), &["init", "-b", "trunk"]);
+    git(root.path(), &["config", "user.name", "Test"]);
+    git(
+        root.path(),
+        &["config", "user.email", "test@example.invalid"],
+    );
+    fs::write(root.path().join("tracked.rs"), "fn tracked() {}\n").unwrap();
+    git(root.path(), &["add", "."]);
+    git(root.path(), &["commit", "-m", "initial"]);
+
+    let error = diff(root.path()).unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::WorkspaceUnreadable);
+    assert!(!error.causes().is_empty());
+}
+
+#[test]
+fn diff_ưu_tiên_origin_head_và_ghi_merge_base() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    git(root.path(), &["switch", "-c", "release"]);
+    fs::write(root.path().join("release.rs"), "fn release() {}\n").unwrap();
+    git(root.path(), &["add", "release.rs"]);
+    git(root.path(), &["commit", "-m", "release"]);
+    git(
+        root.path(),
+        &["update-ref", "refs/remotes/origin/release", "HEAD"],
+    );
+    git(
+        root.path(),
+        &[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/release",
+        ],
+    );
+    git(root.path(), &["switch", "-c", "feature"]);
+    fs::write(root.path().join("feature.rs"), "fn feature() {}\n").unwrap();
+    git(root.path(), &["add", "feature.rs"]);
+    git(root.path(), &["commit", "-m", "feature"]);
+
+    let report = diff(root.path()).unwrap();
+
+    assert_eq!(report.base_branch.as_deref(), Some("release"));
+    assert_eq!(
+        report.merge_base,
+        git_output(root.path(), &["merge-base", "release", "HEAD"])
+    );
+    assert_eq!(paths(&report.files), ["feature.rs"]);
+}
+
+#[test]
+fn diff_chấp_nhận_gốc_tùy_chọn_qua_api() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    git(root.path(), &["switch", "-c", "release"]);
+    fs::write(root.path().join("release.rs"), "fn release() {}\n").unwrap();
+    git(root.path(), &["add", "release.rs"]);
+    git(root.path(), &["commit", "-m", "release"]);
+    git(root.path(), &["switch", "-c", "feature", "main"]);
+    fs::write(root.path().join("feature.rs"), "fn feature() {}\n").unwrap();
+    git(root.path(), &["add", "feature.rs"]);
+    git(root.path(), &["commit", "-m", "feature"]);
+
+    let report = diff_with_base(root.path(), Some("release")).unwrap();
+
+    assert_eq!(report.base_branch.as_deref(), Some("release"));
+    assert_eq!(paths(&report.files), ["feature.rs"]);
+}
+
+fn git_output(directory: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .args(args)
+        .current_dir(directory)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
 }
 
 #[test]

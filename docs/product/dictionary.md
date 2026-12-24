@@ -63,6 +63,7 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `Worktree.behind` | số nguyên | Số commit đi sau upstream |
 | `DiffReport.worktree` | chuỗi | Worktree được đọc |
 | `DiffReport.base_branch` | chuỗi hoặc null | Nhánh worktree gốc dùng làm mốc |
+| `DiffReport.merge_base` | chuỗi | Mã commit của merge-base giữa gốc và HEAD |
 | `DiffReport.files` | danh sách `DiffFile` | Tệp có diff đã lọc, gồm tệp văn bản mới chưa theo dõi |
 | `DiffReport.omitted` | danh sách `OmittedFile` | Tệp đã đổi nhưng không hiện nội dung, kèm lý do |
 | `DiffReport.redacted_lines` | số nguyên | Số dòng diff bị che |

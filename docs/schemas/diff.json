@@ -114,6 +114,9 @@
             "$ref": "#/$defs/DiffFile"
           }
         },
+        "merge_base": {
+          "type": "string"
+        },
         "omitted": {
           "type": "array",
           "items": {
@@ -134,6 +137,7 @@
       },
       "required": [
         "worktree",
+        "merge_base",
         "files",
         "omitted",
         "redacted_lines",

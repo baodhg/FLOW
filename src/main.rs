@@ -107,6 +107,8 @@ enum Command {
     Diff {
         worktree: PathBuf,
         #[arg(long)]
+        base: Option<String>,
+        #[arg(long)]
         json: bool,
     },
 }
@@ -194,7 +196,7 @@ impl Command {
                 usize::from(limit),
                 cursor.as_deref(),
             ),
-            Self::Diff { worktree, .. } => worktree_diff(&worktree),
+            Self::Diff { worktree, base, .. } => worktree_diff(&worktree, base.as_deref()),
         }
     }
 }
@@ -275,8 +277,8 @@ fn format_repositories(listing: &RepositoryListing) -> String {
     text
 }
 
-fn worktree_diff(worktree: &Path) -> Result<Answer> {
-    let report = git::diff(worktree)?;
+fn worktree_diff(worktree: &Path, base: Option<&str>) -> Result<Answer> {
+    let report = git::diff_with_base(worktree, base)?;
     let text = format_diff(&report);
     let mut answer = Answer::new(&Workspace::default(), &report, text)?;
     if report.redacted_lines > 0 {
@@ -301,7 +303,11 @@ fn worktree_diff(worktree: &Path) -> Result<Answer> {
 }
 
 fn format_diff(report: &DiffReport) -> String {
-    let mut text = String::new();
+    let mut text = format!(
+        "Base: {}; merge-base: {}\n",
+        report.base_branch.as_deref().unwrap_or("unknown"),
+        report.merge_base
+    );
     for file in &report.files {
         let renamed = file
             .old_path
