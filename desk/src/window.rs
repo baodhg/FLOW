@@ -1,5 +1,9 @@
-use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Runtime, Url, WebviewWindowBuilder};
+use std::thread;
+
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
+use tauri::{AppHandle, Manager, Runtime, Url, WebviewWindowBuilder};
+
+use crate::terminals::Terminals;
 
 const PAGE_SCHEME: &str = "tauri";
 const PAGE_HOST: &str = "localhost";
@@ -10,6 +14,16 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             .on_navigation(is_own_page)
             .on_new_window(|_, _| NewWindowResponse::Deny)
             .on_download(|_, _| false)
+            .on_page_load(|window, page| {
+                if page.event() == PageLoadEvent::Started {
+                    let app = window.app_handle().clone();
+                    thread::spawn(move || {
+                        if let Err(error) = app.state::<Terminals>().close_all() {
+                            eprintln!("cannot stop terminals of the previous page: {error}");
+                        }
+                    });
+                }
+            })
             .build()?;
     }
     Ok(())

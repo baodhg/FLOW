@@ -49,7 +49,9 @@ body{margin:0}
 .cs-file-view:focus{outline:none}
 .app[data-theme] .cs-file-view mark:not([data-current]){color:inherit;background:var(--fl-accent-soft);box-shadow:inset 0 0 0 1px var(--fl-accent-ink);border-radius:3px;text-decoration:none}
 .overview{display:grid;gap:14px;align-content:start}
-.overview h2{margin:0;font-size:15px}
+.overview-counts{display:flex;flex-wrap:wrap;gap:8px 28px;margin:0}
+.overview-counts dt{font-size:13px;color:var(--fl-muted)}
+.overview-counts dd{margin:2px 0 0;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
 .overview>.fl-button{justify-self:start}
 .cs-status{position:relative;display:flex;align-items:center;gap:8px;min-height:30px;flex-wrap:wrap}
 .cs-status .cs-summary{flex:1;min-width:0;margin:0 2px}

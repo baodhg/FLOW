@@ -194,9 +194,11 @@ fn walker(root: &Path) -> WalkBuilder {
     builder
 }
 
+const OUTSIDE: &str = "is outside the workspace";
+
 pub fn read_file(root: &Path, path: &str) -> Result<(SourceFile, usize)> {
     let root = open_root(root)?;
-    let (target, names) = resolve_inside(&root, path)?;
+    let (target, names) = resolve_inside(&root, path, OUTSIDE)?;
     let refuse = |why: &str| refuse(path, why);
     let skipped = |reason: SkipReason| refuse(&format!("is not read by FLOW: {reason}"));
     let folders = names.split_last().map_or(&[][..], |(_, folders)| folders);
@@ -222,31 +224,49 @@ pub fn open_folder(root: &Path, path: &str) -> Result<PathBuf> {
     if path == "." {
         return Ok(root);
     }
-    let (target, _) = resolve_inside(&root, path)?;
+    folder_inside(&root, path, OUTSIDE)
+}
+
+pub fn locate_folder(root: &Path, path: &str) -> Result<PathBuf> {
+    let root = open_root(root)?;
+    if path.is_empty() {
+        return Ok(root);
+    }
+    folder_inside(
+        &root,
+        path,
+        "is outside the opened folder; open that folder to work in it",
+    )
+}
+
+fn folder_inside(root: &Path, path: &str, outside: &str) -> Result<PathBuf> {
+    let (target, _) = resolve_inside(root, path, outside)?;
     if !target.is_dir() {
         return Err(refuse(path, "is not a folder"));
     }
     Ok(target)
 }
 
-fn resolve_inside(root: &Path, path: &str) -> Result<(PathBuf, Vec<String>)> {
+fn resolve_inside(root: &Path, path: &str, outside: &str) -> Result<(PathBuf, Vec<String>)> {
     let mut target = root.to_owned();
     let mut names = Vec::new();
     for component in Path::new(path).components() {
         let Component::Normal(name) = component else {
-            return Err(refuse(path, "is outside the workspace"));
+            return Err(refuse(path, outside));
         };
         target.push(name);
         names.push(name.to_string_lossy().into_owned());
         let kind = fs::symlink_metadata(&target)
-            .map_err(|error| refuse(path, "is no such file in the workspace").caused_by(error))?
+            .map_err(|error| {
+                refuse(path, "is no such file or folder in the workspace").caused_by(error)
+            })?
             .file_type();
         if kind.is_symlink() {
             return Err(refuse(path, "goes through a symbolic link"));
         }
     }
     if names.is_empty() {
-        return Err(refuse(path, "is outside the workspace"));
+        return Err(refuse(path, outside));
     }
     Ok((target, names))
 }

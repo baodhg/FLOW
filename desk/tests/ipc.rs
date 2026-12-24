@@ -3,6 +3,7 @@ use std::os::unix::fs::symlink;
 use std::path::Path;
 
 use flow_desk::folder::Selection;
+use flow_desk::terminals::Terminals;
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
@@ -21,7 +22,7 @@ impl Desk {
         if let Some(root) = root {
             selection.choose(root).unwrap();
         }
-        let app = flow_desk::configure(mock_builder(), selection)
+        let app = flow_desk::configure(mock_builder(), selection, Terminals::new(None, None))
             .build(flow_desk::context())
             .unwrap();
         flow_desk::window::open(app.handle()).unwrap();

@@ -56,12 +56,21 @@ Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [A
 - Đọc trạng thái và diff yêu cầu Git 2.40 trở lên để cố định nguồn attributes về cây rỗng; phiên bản cũ phải báo lỗi.
 - Trang không có API chạy lệnh tự do. Mỗi lệnh IPC nhận tham số có kiểu, ví dụ mã terminal hoặc mã worktree, và lõi Rust tự ghép đường dẫn từ thư mục đã chọn.
 - Đường ghi mới chỉ có hai: tạo và xoá worktree trong thư mục worktree người dùng chọn, và tệp cài đặt theo ADR-0013. Xoá worktree còn thay đổi chưa commit thì phải hỏi.
-- Mọi tiến trình con nằm trong một nhóm tiến trình do Desk giữ. Đóng Desk thì dừng cả nhóm, kể cả khi Desk bị buộc thoát lần trước thì lần mở sau dọn phần còn sót.
+- Mọi tiến trình con nằm trong một nhóm tiến trình do Desk giữ. Đóng Desk thì dừng cả nhóm. Desk chạy kèm một tiến trình canh từ chính binary của nó, chỉ đọc một pipe từ Desk và không ghi tệp. Pipe đóng, kể cả khi Desk bị buộc thoát, thì tiến trình canh dừng mọi phiên còn sót, gồm tiến trình đã tách phiên, rồi tự thoát. Người dùng duyệt cách này ngày 2026-12-24.
 - Webview không có mạng ngoài trang trong binary. FLOW không gửi mã ra ngoài máy. Agent trên mây do người dùng chạy thì tự gửi mã tới nhà cung cấp của nó; Desk ghi rõ điều này trên mỗi agent.
 - Nội dung terminal, diff và đầu ra agent hiện như văn bản, không bao giờ như HTML.
 - Có test cho từng điều kiện, gồm tham số giả làm đường dẫn ngoài thư mục đã chọn và tiến trình con cố sống sót khi Desk đóng.
 
-Đã có trong mã: vỏ chỉ đọc, chưa có terminal, agent, worktree hay đường ghi nào. Một cửa sổ `main`, capability chỉ cấp bốn lệnh của app, chính sách nội dung chặn mọi nguồn ngoài binary, chặn điều hướng, cửa sổ mới và tải tệp, không bật devtools ở bản release. `desk/tests/` kiểm các điều này cùng việc từ chối đường dẫn ngoài thư mục đã chọn hoặc đi qua liên kết tượng trưng. Cách sắp xếp và lựa chọn ở màn Cài đặt tạm nhớ trong kho của webview, chưa phải tệp theo ADR-0013.
+Đã có trong mã: tìm và đọc mã, terminal; chưa có agent, tạo worktree hay đường ghi nào. Một cửa sổ `main`, capability chỉ cấp mười lệnh của app, chính sách nội dung chặn mọi nguồn ngoài binary, chặn điều hướng, cửa sổ mới và tải tệp, không bật devtools ở bản release. `desk/tests/` kiểm các điều này cùng việc từ chối đường dẫn ngoài thư mục đã chọn hoặc đi qua liên kết tượng trưng. Cách sắp xếp và lựa chọn ở màn Cài đặt tạm nhớ trong kho của webview, chưa phải tệp theo ADR-0013.
+
+Terminal:
+
+- Chỉ mở trong thư mục đang mở. Danh sách worktree do git của repo báo chỉ để hiện; đường dẫn được kiểm lại khi mở, worktree nằm ngoài bị từ chối kèm gợi ý mở thư mục đó.
+- Trang không chọn được chương trình, tham số hay biến môi trường.
+- `style-src` có thêm `'unsafe-inline'` vì xterm đặt màu và cỡ chữ bằng thẻ `style` và thuộc tính `style`. Script, mạng, ảnh và khung vẫn bị chặn như cũ, nên kiểu chèn vào không có đường gửi dữ liệu ra ngoài.
+- Liên kết trong đầu ra không bấm được.
+- Để tìm tiến trình đã tách, Desk gắn một mã phiên vào môi trường của shell và khi dừng thì đọc danh sách tiến trình kèm môi trường bằng `ps`. Phần đọc được chỉ dùng để so mã, không lưu và không gửi đi đâu.
+- Giới hạn: macOS không cho đọc môi trường của chương trình thuộc hệ điều hành. Chương trình loại đó tự tách hẳn khỏi shell trong chưa tới một giây, trước khi tiến trình canh kịp thấy, thì có thể còn sót. Buộc dừng cả Desk lẫn tiến trình canh cùng lúc cũng không có ai dọn.
 
 Sandbox của hệ điều hành cho agent thuộc mốc M4, chưa làm ở mốc W. Ở mốc W, agent có quyền như chính người dùng chạy nó trong terminal.
 

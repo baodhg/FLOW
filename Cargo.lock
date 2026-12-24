@@ -970,6 +970,8 @@ name = "flow-desk"
 version = "0.1.0"
 dependencies = [
  "flow-local",
+ "flow-terminal",
+ "nix 0.31.4",
  "rfd",
  "serde",
  "serde_json",

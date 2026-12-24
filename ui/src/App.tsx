@@ -5,6 +5,7 @@ import type { Failure, Meta, OpenedFolder } from "./core";
 import {
   AppShell,
   Button,
+  CloseIcon,
   CodeSearchIcon,
   CommandMenu,
   DEFAULT_SHELL_LAYOUT,
@@ -12,13 +13,17 @@ import {
   FolderIcon,
   OverviewIcon,
   PageHeader,
+  PlusIcon,
   SettingsIcon,
   Sidebar,
   SidebarIcon,
   SidebarItem,
   SidebarSection,
+  SplitDownIcon,
+  SplitRightIcon,
   SwapIcon,
   Tag,
+  TerminalIcon,
   ThemeIcon,
   TooltipLayer,
   usePersistentState,
@@ -29,6 +34,8 @@ import { CodeSearch } from "./screens/CodeSearch";
 import { FailureNotice } from "./screens/FailureNotice";
 import { Overview } from "./screens/Overview";
 import { MODULE_ICONS, SettingsPage } from "./screens/SettingsPage";
+import { START_DOCK, TerminalDock, isDockLayout, unfolded } from "./screens/TerminalDock";
+import { useTerminals } from "./screens/useTerminals";
 import { MODULES, isOverrides, valueOf, withValue } from "./screens/settingsCatalog";
 import type { ModuleId } from "./screens/settingsCatalog";
 
@@ -55,26 +62,44 @@ export function App() {
   const [overrides, setOverrides] = usePersistentState("settings", {}, isOverrides);
   const [ratio, setRatio] = usePersistentState("search-ratio", START_RATIO, isRatio);
   const [module, setModule] = useState<ModuleId>("appearance");
-  const [view, setView] = useState<View>("search");
+  const [view, setCurrentView] = useState<View>("search");
   const [folder, setFolder] = useState<OpenedFolder | null>();
   const [failure, setFailure] = useState<Failure>();
   const [query, setQuery] = useState("");
   const [lastRead, setLastRead] = useState<Meta>();
+  const [dock, setDock] = usePersistentState("terminal-dock", START_DOCK, isDockLayout);
   const isSystemDark = useSyncExternalStore(watchDark, () => darkQuery.matches);
 
   const chosenTheme = valueOf(overrides, "appearance.theme");
   const theme = chosenTheme === "system" ? (isSystemDark ? "dark" : "light") : (chosenTheme as string);
+  const codeSize = valueOf(overrides, "appearance.code_size") as number;
+  const terminals = useTerminals(folder ?? undefined, theme, codeSize);
   const split = { ratio, flipped: valueOf(overrides, "layout.evidence_side") === "left" };
 
   const setSplit = (next: SplitLayout) => {
     if (next.ratio !== ratio) setRatio(next.ratio);
     if (next.flipped !== split.flipped) setOverrides(withValue(overrides, "layout.evidence_side", next.flipped ? "left" : "right"));
   };
+  const setView = (next: View) => {
+    setCurrentView(next);
+    if (dock.view === "maximized") setDock({ ...dock, view: "open" });
+  };
   const openSettings = (id: ModuleId) => {
     setModule(id);
     setView("settings");
   };
+  const isDockOpen = dock.view === "open" || dock.view === "maximized";
+  const showTerminal = () => {
+    if (folder && terminals.tabs.tabs.length === 0) terminals.open();
+    setDock(unfolded(dock));
+  };
+  const toggleTerminal = () => (isDockOpen ? setDock({ ...dock, view: terminals.tabs.tabs.length > 0 ? "folded" : "hidden" }) : showTerminal());
+  const inTerminal = (action: () => void) => () => {
+    action();
+    setDock(unfolded(dock));
+  };
   const resetLayout = () => {
+    setDock({ ...dock, height: START_DOCK.height });
     setRatio(START_RATIO);
     setShell(START_SHELL);
   };
@@ -105,12 +130,27 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== "Backquote" || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      event.preventDefault();
+      toggleTerminal();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   const toggleSidebar = () => setShell({ ...shell, collapsed: !shell.collapsed });
   const actions: Record<string, () => void> = {
     overview: () => setView("overview"),
     search: () => setView("search"),
     settings: () => setView("settings"),
     open: openFolder,
+    terminal: showTerminal,
+    "terminal:new": inTerminal(() => terminals.open()),
+    "terminal:row": inTerminal(() => terminals.split("row")),
+    "terminal:column": inTerminal(() => terminals.split("column")),
+    "terminal:close": () => terminals.active !== undefined && terminals.close(terminals.active),
     sidebar: toggleSidebar,
     swap: () => {
       setView("search");
@@ -124,6 +164,15 @@ export function App() {
     { id: "search", label: "Tìm mã", group: "Đi tới màn", icon: <CodeSearchIcon /> },
     { id: "settings", label: "Mở Cài đặt", group: "Đi tới màn", icon: <SettingsIcon />, shortcut: "⌘," },
     { id: "open", label: "Mở thư mục khác", group: "Không gian làm việc", icon: <FolderIcon /> },
+    { id: "terminal", label: "Terminal", group: "Đi tới màn", icon: <TerminalIcon />, shortcut: "⌃`" },
+    ...(folder
+      ? [
+          { id: "terminal:new", label: "Terminal mới", group: "Terminal", icon: <PlusIcon />, shortcut: "⌘T" },
+          { id: "terminal:row", label: "Chia ngang", group: "Terminal", icon: <SplitRightIcon />, shortcut: "⌘D" },
+          { id: "terminal:column", label: "Chia dọc", group: "Terminal", icon: <SplitDownIcon />, shortcut: "⇧⌘D" },
+        ]
+      : []),
+    ...(terminals.active === undefined ? [] : [{ id: "terminal:close", label: "Đóng ô", group: "Terminal", icon: <CloseIcon />, shortcut: "⌘W" }]),
     { id: "sidebar", label: shell.collapsed ? "Mở thanh bên" : "Gập thanh bên", group: "Bố cục", icon: <SidebarIcon />, shortcut: "⌘B" },
     { id: "swap", label: "Đảo hai cột", group: "Bố cục", icon: <SwapIcon /> },
     { id: "theme", label: theme === "dark" ? "Chuyển sang nền sáng" : "Chuyển sang nền tối", group: "Giao diện", icon: <ThemeIcon /> },
@@ -139,7 +188,7 @@ export function App() {
       data-theme={theme}
       data-motion={valueOf(overrides, "appearance.motion") === "reduce" ? "reduce" : undefined}
       data-wrap={valueOf(overrides, "appearance.code_wrap") || undefined}
-      style={{ "--app-code-size": `${valueOf(overrides, "appearance.code_size")}px` } as CSSProperties}
+      style={{ "--app-code-size": `${codeSize}px` } as CSSProperties}
     >
       <div className="workspace">
         <AppShell
@@ -160,6 +209,7 @@ export function App() {
               <SidebarSection title="Không gian làm việc">
                 <SidebarItem icon={<OverviewIcon />} label={TITLES.overview} current={view === "overview"} onClick={() => setView("overview")} />
                 <SidebarItem icon={<CodeSearchIcon />} label={TITLES.search} current={view === "search"} onClick={() => setView("search")} />
+                <SidebarItem icon={<TerminalIcon />} label="Terminal" expanded={isDockOpen} onClick={toggleTerminal} />
               </SidebarSection>
               <SidebarSection>
                 <SidebarItem icon={<SettingsIcon />} label={TITLES.settings} current={view === "settings"} onClick={() => setView("settings")} />
@@ -187,7 +237,7 @@ export function App() {
             <SettingsPage module={module} onModule={setModule} overrides={overrides} onOverrides={setOverrides} repos={folder ? [folder.path] : []} onResetLayout={resetLayout} />
           ) : folder && !failure ? (
             view === "overview" ? (
-              <Overview folder={folder} lastRead={lastRead} onSearch={() => setView("search")} />
+              <Overview lastRead={lastRead} onSearch={() => setView("search")} />
             ) : (
               <CodeSearch key={folder.path} folder={folder} query={query} onQuery={setQuery} split={split} onSplit={setSplit} onRead={setLastRead} />
             )
@@ -196,7 +246,7 @@ export function App() {
               {failure ? (
                 <FailureNotice title="Chưa mở được thư mục" failure={failure} />
               ) : (
-                folder === null && <EmptyState title="Chưa mở thư mục nào">Chọn thư mục của một repo để tìm mã. FLOW chỉ đọc trong thư mục này.</EmptyState>
+                folder === null && <EmptyState title="Chưa mở thư mục nào" />
               )}
               {(failure || folder === null) && (
                 <Button icon={<FolderIcon />} variant="primary" onClick={openFolder}>
@@ -205,6 +255,7 @@ export function App() {
               )}
             </section>
           )}
+          {dock.view !== "hidden" && <TerminalDock terminals={terminals} folder={folder ?? undefined} layout={dock} onLayout={setDock} onOpenFolder={openFolder} />}
         </AppShell>
         <AppStatus folder={folder ?? undefined} lastRead={lastRead} overrides={overrides} onSettings={openSettings} />
       </div>

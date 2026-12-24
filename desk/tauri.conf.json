@@ -25,7 +25,7 @@
       "csp": {
         "default-src": "'none'",
         "script-src": "'self'",
-        "style-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
         "font-src": "'self'",
         "connect-src": "ipc://localhost",
         "base-uri": "'none'",

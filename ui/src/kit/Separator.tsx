@@ -3,26 +3,28 @@ import { useDrag } from "./useDrag";
 
 interface SeparatorProps {
   label: string;
+  orientation?: "vertical" | "horizontal";
   value: number;
   min: number;
   max: number;
-  onDrag: (clientX: number) => void;
+  onDrag: (clientX: number, clientY: number) => void;
   onStep: (direction: -1 | 1) => void;
   onReset: () => void;
 }
 
-export function Separator({ label, value, min, max, onDrag, onStep, onReset }: SeparatorProps) {
+export function Separator({ label, orientation = "vertical", value, min, max, onDrag, onStep, onReset }: SeparatorProps) {
   const startDrag = useDrag({ onMove: onDrag });
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    const [back, forward] = orientation === "vertical" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+    if (event.key !== back && event.key !== forward) return;
     event.preventDefault();
-    onStep(event.key === "ArrowLeft" ? -1 : 1);
+    onStep(event.key === back ? -1 : 1);
   };
   return (
     <div
       className="fl-separator"
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={orientation}
       aria-label={label}
       aria-valuemin={Math.round(min)}
       aria-valuemax={Math.round(max)}

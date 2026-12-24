@@ -31,7 +31,7 @@ fn chính_sách_nội_dung_chỉ_cho_nguồn_trong_binary() {
         json!({
             "default-src": "'none'",
             "script-src": "'self'",
-            "style-src": "'self'",
+            "style-src": "'self' 'unsafe-inline'",
             "font-src": "'self'",
             "connect-src": "ipc://localhost",
             "base-uri": "'none'",
@@ -76,10 +76,16 @@ fn capability_chỉ_cấp_đúng_lệnh_của_app_cho_cửa_sổ_chính() {
         .map(|permission| permission.as_str().unwrap())
         .collect();
     let expected = BTreeSet::from([
+        "allow-acknowledge-terminal",
         "allow-choose-folder",
+        "allow-close-terminal",
         "allow-current-folder",
+        "allow-open-terminal",
         "allow-read-file",
+        "allow-resize-terminal",
         "allow-search",
+        "allow-terminal-folders",
+        "allow-write-terminal",
     ]);
     assert_eq!(granted, expected);
 }

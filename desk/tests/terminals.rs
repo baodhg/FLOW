@@ -1,0 +1,444 @@
+use std::collections::HashMap;
+use std::fs;
+use std::io::{BufReader, stdin};
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use flow_desk::folder::Selection;
+use flow_desk::terminals::Terminals;
+use serde_json::{Value, json};
+use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
+use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
+use tauri::webview::InvokeRequest;
+use tauri::{App, Manager, RunEvent};
+use tempfile::TempDir;
+
+#[derive(Default)]
+struct Received {
+    output: String,
+    bytes: usize,
+    events: Vec<Value>,
+}
+
+#[cfg(test)]
+impl Received {
+    fn event(&self, kind: &str) -> Option<Value> {
+        self.events
+            .iter()
+            .rev()
+            .find(|event| event["kind"] == kind)
+            .cloned()
+    }
+}
+
+struct Desk {
+    app: App<MockRuntime>,
+    pages: Arc<Mutex<HashMap<u32, Received>>>,
+}
+
+#[cfg(test)]
+impl Desk {
+    fn open(root: &Path) -> Self {
+        Self::with_shell(root, "/bin/sh")
+    }
+
+    fn with_shell(root: &Path, shell: &str) -> Self {
+        let selection = Selection::default();
+        selection.choose(root).unwrap();
+        let mut guard = Command::new(std::env::current_exe().unwrap());
+        guard
+            .args(["--exact", "trình_canh_của_desk_thử_nghiệm", "--nocapture"])
+            .env("FLOW_DESK_IS_GUARD", "1");
+        let pages = Arc::<Mutex<HashMap<u32, Received>>>::default();
+        let received = Arc::clone(&pages);
+        let builder = mock_builder().channel_interceptor(move |_, channel, _, body| {
+            let mut pages = received.lock().unwrap();
+            let page = pages.entry(channel.0).or_default();
+            match body {
+                InvokeResponseBody::Raw(bytes) => {
+                    page.output.push_str(&String::from_utf8_lossy(bytes));
+                    page.bytes += bytes.len();
+                }
+                InvokeResponseBody::Json(event) => {
+                    page.events.push(serde_json::from_str(event).unwrap());
+                }
+            }
+            true
+        });
+        let terminals = Terminals::new(Some(PathBuf::from(shell)), Some(guard));
+        let app = flow_desk::configure(builder, selection, terminals)
+            .build(flow_desk::context())
+            .unwrap();
+        flow_desk::window::open(app.handle()).unwrap();
+        Self { app, pages }
+    }
+
+    fn call(&self, command: &str, input: Value) -> Result<Value, Value> {
+        let request = InvokeRequest {
+            cmd: command.to_owned(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: "tauri://localhost".parse().unwrap(),
+            body: InvokeBody::Json(input),
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.to_owned(),
+        };
+        let page = self.app.get_webview_window("main").unwrap();
+        get_ipc_response(&page, request).map(|body| body.deserialize().unwrap())
+    }
+
+    fn open_terminal(&self, path: &str, channel: u32) -> Result<Value, Value> {
+        self.call("open_terminal", request(path, channel))
+    }
+
+    fn write(&self, id: &Value, input: &str) {
+        self.call("write_terminal", json!({ "id": id, "input": input }))
+            .unwrap();
+    }
+
+    #[track_caller]
+    fn wait_for<T>(&self, channel: u32, find: impl Fn(&Received) -> Option<T>) -> T {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            {
+                let mut pages = self.pages.lock().unwrap();
+                let page = pages.entry(channel).or_default();
+                if let Some(found) = find(page) {
+                    return found;
+                }
+                let tail = page.output.lines().rev().take(3).collect::<Vec<_>>();
+                assert!(
+                    Instant::now() < deadline,
+                    "{} bytes, {tail:?}, {:?}",
+                    page.bytes,
+                    page.events
+                );
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn wait_for_output(&self, channel: u32, text: &str) {
+        self.wait_for(channel, |page| page.output.contains(text).then_some(()));
+    }
+
+    fn background_process(&self, id: &Value, channel: u32) -> u32 {
+        self.write(id, "nohup sleep 600 >/dev/null 2>&1 & echo pid=$!=\n");
+        self.wait_for(channel, |page| {
+            page.output
+                .split("pid=")
+                .find_map(|rest| rest.split_once('=')?.0.parse().ok())
+        })
+    }
+}
+
+#[cfg(test)]
+fn request(path: &str, channel: u32) -> Value {
+    json!({ "path": path, "rows": 24, "columns": 80, "output": format!("__CHANNEL__:{channel}") })
+}
+
+#[cfg(test)]
+fn is_running(pid: u32) -> bool {
+    let listed = Command::new("/bin/ps")
+        .args(["-p", &pid.to_string(), "-o", "pid="])
+        .output()
+        .unwrap();
+    !listed.stdout.iter().all(u8::is_ascii_whitespace)
+}
+
+#[cfg(test)]
+fn assert_stops(pid: u32) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while is_running(pid) {
+        assert!(Instant::now() < deadline, "process {pid} survived");
+        thread::sleep(Duration::from_millis(25));
+    }
+}
+
+#[test]
+fn trình_canh_của_desk_thử_nghiệm() {
+    if std::env::var_os("FLOW_DESK_IS_GUARD").is_some() {
+        flow_terminal::guard_sessions(BufReader::new(stdin())).unwrap();
+    }
+}
+
+#[test]
+fn mở_ghi_đọc_đổi_cỡ_và_đóng_terminal_qua_ipc() {
+    let root = TempDir::new().unwrap();
+    fs::create_dir_all(root.path().join("packages/web")).unwrap();
+    let desk = Desk::open(root.path());
+    let id = desk.open_terminal("packages/web", 7).unwrap();
+    desk.write(&id, "echo \"at=${PWD##*/}\" \"term=$TERM\"\n");
+    desk.wait_for_output(7, "at=web term=xterm-256color");
+    desk.call(
+        "resize_terminal",
+        json!({ "id": id, "rows": 31, "columns": 97 }),
+    )
+    .unwrap();
+    desk.write(&id, "stty size\n");
+    desk.wait_for_output(7, "31 97");
+    let background = desk.background_process(&id, 7);
+    assert!(is_running(background));
+    desk.call("close_terminal", json!({ "id": id })).unwrap();
+    assert_stops(background);
+    let failure = desk
+        .call("write_terminal", json!({ "id": id, "input": "ls\n" }))
+        .unwrap_err();
+    assert_eq!(failure["error"]["code"], "invalid_argument");
+}
+
+#[test]
+fn từ_chối_mở_terminal_ngoài_thư_mục_đã_chọn_hoặc_qua_liên_kết() {
+    let parent = TempDir::new().unwrap();
+    fs::create_dir_all(parent.path().join("repo/src")).unwrap();
+    fs::create_dir_all(parent.path().join("other/inner")).unwrap();
+    fs::write(parent.path().join("repo/a.ts"), "").unwrap();
+    symlink(
+        parent.path().join("other"),
+        parent.path().join("repo/linked"),
+    )
+    .unwrap();
+    let desk = Desk::open(&parent.path().join("repo"));
+    let absolute = parent.path().join("other");
+    for (path, reason) in [
+        ("../other", "open that folder"),
+        ("src/../../other", "open that folder"),
+        (absolute.to_str().unwrap(), "open that folder"),
+        ("linked", "symbolic link"),
+        ("linked/inner", "symbolic link"),
+        ("a.ts", "not a folder"),
+        ("missing", "no such file"),
+    ] {
+        let failure = desk.open_terminal(path, 1).unwrap_err();
+        assert_eq!(failure["error"]["code"], "invalid_argument", "{path}");
+        let message = failure["error"]["message"].as_str().unwrap();
+        assert!(message.contains(reason), "{message}");
+    }
+    assert!(desk.pages.lock().unwrap().is_empty());
+}
+
+#[test]
+fn trang_không_chọn_được_chương_trình_hay_biến_môi_trường() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(root.path());
+    let mut input = request("", 3);
+    for name in ["shell", "program", "command"] {
+        input[name] = json!("/usr/bin/false");
+    }
+    input["arguments"] = json!(["-c", "exit 9"]);
+    input["environment"] = json!({ "INJECTED": "yes" });
+    let id = desk.call("open_terminal", input).unwrap();
+    desk.write(&id, "echo \"shell=$0 injected=[$INJECTED]\"\n");
+    desk.wait_for_output(3, "shell=/bin/sh injected=[]");
+}
+
+#[test]
+fn cỡ_sai_hoặc_shell_không_có_thì_báo_nguyên_nhân() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::with_shell(root.path(), "/does/not/exist");
+    let failure = desk.open_terminal("", 1).unwrap_err();
+    let message = failure["error"]["message"].as_str().unwrap();
+    assert!(message.contains("/does/not/exist"), "{message}");
+    let mut input = request("", 1);
+    input["rows"] = json!(0);
+    let failure = desk.call("open_terminal", input).unwrap_err();
+    assert_eq!(failure["error"]["code"], "invalid_argument");
+}
+
+#[test]
+fn shell_tự_thoát_thì_báo_mã_thoát_và_dọn_tiến_trình_nền() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(root.path());
+    let id = desk.open_terminal("", 5).unwrap();
+    let background = desk.background_process(&id, 5);
+    desk.write(&id, "exit 23\n");
+    let event = desk.wait_for(5, |page| page.event("exited"));
+    assert_eq!(
+        event,
+        json!({ "kind": "exited", "code": 23, "signal": null })
+    );
+    assert_stops(background);
+}
+
+#[test]
+fn báo_tên_tiến_trình_tiền_cảnh_khi_đổi_kể_cả_lệnh_không_in_gì() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(root.path());
+    let id = desk.open_terminal("", 6).unwrap();
+    let wait_for_process = |name: &str| {
+        desk.wait_for(6, |page| {
+            (page.event("foreground")?["process"] == name).then_some(())
+        });
+    };
+    wait_for_process("sh");
+    desk.write(&id, "sleep 600\n");
+    wait_for_process("sleep");
+    desk.write(&id, "\u{3}");
+    wait_for_process("sh");
+    let names = desk.wait_for(6, |page| {
+        Some(
+            page.events
+                .iter()
+                .map(|event| event["process"].clone())
+                .collect::<Vec<_>>(),
+        )
+    });
+    assert_eq!(names, ["sh", "sleep", "sh"]);
+}
+
+#[test]
+fn thoát_desk_thì_không_còn_tiến_trình_con() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(root.path());
+    let mut processes = Vec::new();
+    for channel in 1..=3 {
+        let id = desk.open_terminal("", channel).unwrap();
+        desk.write(&id, "echo shell=$$=\n");
+        processes.push(desk.wait_for(channel, |page| {
+            page.output
+                .split("shell=")
+                .find_map(|rest| rest.split_once('=')?.0.parse().ok())
+        }));
+        processes.push(desk.background_process(&id, channel));
+    }
+    assert!(processes.iter().all(|pid| is_running(*pid)));
+    flow_desk::on_event(desk.app.handle(), RunEvent::Exit);
+    for pid in processes {
+        assert!(!is_running(pid), "process {pid} survived");
+    }
+}
+
+#[test]
+fn desk_bị_sigkill_thì_sau_hai_giây_không_còn_tiến_trình_kể_cả_đã_setsid() {
+    let folder = TempDir::new().unwrap();
+    let mut desk = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "desk_thử_nghiệm_bị_sigkill", "--nocapture"])
+        .env("FLOW_DESK_TO_KILL", folder.path())
+        .spawn()
+        .unwrap();
+    let mut processes = Vec::new();
+    for name in ["shell", "background", "detached"] {
+        let file = folder.path().join(name);
+        let deadline = Instant::now() + Duration::from_secs(20);
+        processes.push(loop {
+            let written = fs::read_to_string(&file).unwrap_or_default();
+            if let Ok(pid) = written.trim().parse::<u32>() {
+                break pid;
+            }
+            assert!(Instant::now() < deadline, "no process id in {name}");
+            thread::sleep(Duration::from_millis(20));
+        });
+    }
+    assert!(processes.iter().all(|pid| is_running(*pid)));
+    desk.kill().unwrap();
+    desk.wait().unwrap();
+    thread::sleep(Duration::from_secs(2));
+    for pid in processes {
+        assert!(!is_running(pid), "process {pid} survived");
+    }
+}
+
+#[test]
+fn desk_thử_nghiệm_bị_sigkill() {
+    let Some(folder) = std::env::var_os("FLOW_DESK_TO_KILL").map(PathBuf::from) else {
+        return;
+    };
+    let desk = Desk::open(&folder);
+    let id = desk.open_terminal("", 1).unwrap();
+    let helper = std::env::current_exe().unwrap();
+    desk.write(
+        &id,
+        &format!(
+            "echo $$ > shell; nohup sleep 600 >/dev/null 2>&1 & echo $! > background; \
+             (FLOW_DESK_DETACHED=detached '{}' --exact tiến_trình_tách_phiên_thử_nghiệm >/dev/null 2>&1 &)\n",
+            helper.display()
+        ),
+    );
+    thread::sleep(Duration::from_secs(30));
+}
+
+#[test]
+fn tiến_trình_tách_phiên_thử_nghiệm() {
+    let Some(file) = std::env::var_os("FLOW_DESK_DETACHED") else {
+        return;
+    };
+    nix::unistd::setsid().unwrap();
+    fs::write(file, std::process::id().to_string()).unwrap();
+    thread::sleep(Duration::from_secs(60));
+}
+
+#[test]
+fn đầu_ra_dừng_gửi_khi_trang_chưa_đọc_kịp_và_đếm_phần_bị_bỏ() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(root.path());
+    let id = desk.open_terminal("", 2).unwrap();
+    desk.write(
+        &id,
+        "yes 0123456789 | head -c 6000000; echo done-$((1+1))\n",
+    );
+    let held = desk.wait_for(2, |page| (page.bytes >= 512 * 1024).then_some(page.bytes));
+    thread::sleep(Duration::from_millis(1500));
+    let still = desk.wait_for(2, |page| Some(page.bytes));
+    assert!(still <= held + 2 * 1024 * 1024, "{held} {still}");
+    let mut read = 0;
+    let mut is_done = false;
+    while !is_done {
+        let received = desk.wait_for(2, |page| (page.bytes > read).then_some(page.bytes));
+        desk.call(
+            "acknowledge_terminal",
+            json!({ "id": id, "bytes": received - read }),
+        )
+        .unwrap();
+        read = received;
+        is_done = desk.wait_for(2, |page| Some(page.output.contains("done-2")));
+    }
+    let discarded = desk.wait_for(2, |page| {
+        page.events
+            .iter()
+            .rev()
+            .find_map(|event| event["bytes"].as_u64())
+    });
+    assert!(discarded > 0);
+}
+
+#[test]
+fn liệt_kê_worktree_và_không_cho_mở_worktree_nằm_ngoài() {
+    let parent = TempDir::new().unwrap();
+    let root = parent.path().join("repo");
+    fs::create_dir(&root).unwrap();
+    let git = |arguments: &[&str]| {
+        let done = Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+            .args(arguments)
+            .current_dir(&root)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{done:?}");
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["commit", "-q", "--allow-empty", "-m", "first"]);
+    git(&["worktree", "add", "-q", "-b", "inside", ".worktrees/inside"]);
+    git(&["worktree", "add", "-q", "-b", "outside", "../outside"]);
+    let desk = Desk::open(&root);
+    let answer = desk.call("terminal_folders", json!({})).unwrap();
+    let folders = answer["data"]["folders"].as_array().unwrap();
+    let listed = folders
+        .iter()
+        .map(|folder| (folder["branch"].as_str().unwrap(), &folder["path"]))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        listed,
+        [
+            ("main", &json!("")),
+            ("inside", &json!(".worktrees/inside")),
+            ("outside", &Value::Null),
+        ]
+    );
+    let id = desk.open_terminal(".worktrees/inside", 4).unwrap();
+    desk.write(&id, "git branch --show-current\n");
+    desk.wait_for_output(4, "inside\r\n");
+}

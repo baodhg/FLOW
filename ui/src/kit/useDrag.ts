@@ -4,7 +4,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 const DRAG_THRESHOLD = 4;
 
 interface DragHandlers {
-  onMove: (clientX: number) => void;
+  onMove: (clientX: number, clientY: number) => void;
   onEnd?: () => void;
 }
 
@@ -20,7 +20,7 @@ export function useDrag(handlers: DragHandlers) {
     if (event.button !== 0 || (event.target as Element).closest("button")) return;
     event.preventDefault();
     stop.current?.();
-    const originX = event.clientX;
+    const { clientX: originX, clientY: originY } = event;
     let moved = false;
     const finish = () => {
       window.removeEventListener("pointermove", move);
@@ -32,8 +32,8 @@ export function useDrag(handlers: DragHandlers) {
     };
     const move = (next: PointerEvent) => {
       if (next.buttons === 0) return finish();
-      moved ||= Math.abs(next.clientX - originX) > DRAG_THRESHOLD;
-      if (moved) latest.current.onMove(next.clientX);
+      moved ||= Math.max(Math.abs(next.clientX - originX), Math.abs(next.clientY - originY)) > DRAG_THRESHOLD;
+      if (moved) latest.current.onMove(next.clientX, next.clientY);
     };
     document.documentElement.classList.add("fl-dragging");
     window.addEventListener("pointermove", move);
