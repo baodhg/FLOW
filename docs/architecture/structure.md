@@ -151,10 +151,11 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/frozenPrototype.test.ts` | Test xterm nạp được khi `Object.prototype` bị khoá |
 | `ui/src/terminalText.ts` | Tên tab, dòng báo thoát, dòng lỗi và cỡ đầu ra bị bỏ |
 | `ui/src/terminalText.test.ts` | Test tên trùng, mã thoát và mã điều khiển trong lỗi |
-| `ui/src/screens/TerminalDock.tsx` | Khung Terminal: tab, chia ô, phóng to, gập, kéo cỡ |
+| `ui/src/screens/TerminalPanel.tsx` | Tab, chia ô và thanh công cụ terminal, đặt được ở bất kỳ đâu |
+| `ui/src/screens/TerminalDock.tsx` | Khung đáy chứa `TerminalPanel`: phóng to, gập, kéo cỡ |
 | `ui/src/screens/TerminalPane.tsx` | Một ô terminal |
 | `ui/src/screens/TerminalOmitted.tsx` | Nhãn phần đầu ra bị bỏ |
-| `ui/src/screens/useDismiss.ts` | Đóng bảng nổi bằng `Esc` hoặc bấm ra ngoài |
+| `ui/src/screens/useDismiss.ts` | Đóng bảng nổi bằng `Esc` hoặc bấm ra ngoài, chọn hướng mở |
 | `ui/src/screens/TerminalFolderMenu.tsx` | Chọn repo hoặc worktree để mở terminal |
 | `ui/src/screens/terminalSession.ts` | Nối một xterm với một phiên trong lõi |
 | `ui/src/screens/useTerminals.ts` | Các phiên đang mở và thao tác trên chúng |

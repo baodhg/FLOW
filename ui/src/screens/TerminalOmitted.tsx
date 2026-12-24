@@ -3,7 +3,7 @@ import { count } from "../format";
 import { byteSize } from "../terminalText";
 import { SCROLLBACK_LINES } from "./terminalSession";
 import type { SessionState } from "./terminalSession";
-import { useDismiss } from "./useDismiss";
+import { opensBelow, useDismiss } from "./useDismiss";
 
 export function TerminalOmitted({ states }: { states: (SessionState | undefined)[] }) {
   const root = useRef<HTMLDivElement>(null);
@@ -13,7 +13,7 @@ export function TerminalOmitted({ states }: { states: (SessionState | undefined)
   const isTrimmed = states.some((state) => state?.hasTrimmedLines);
   if (discarded === 0 && !isTrimmed) return null;
   return (
-    <div ref={root} className="terminal-menu">
+    <div ref={root} className="terminal-menu" data-below={(isOpen && opensBelow(root)) || undefined}>
       <button type="button" className="terminal-omitted" aria-expanded={isOpen} aria-label="Đầu ra bị bỏ" onClick={() => setOpen(!isOpen)}>
         {discarded > 0 ? `−${byteSize(discarded)}` : `${count(SCROLLBACK_LINES)} dòng`}
       </button>

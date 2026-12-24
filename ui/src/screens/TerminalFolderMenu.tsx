@@ -4,7 +4,7 @@ import { terminalFolders, toFailure } from "../core";
 import type { Failure, OpenedFolder, TerminalFolders } from "../core";
 import { FolderIcon, IconButton, Kbd, LockIcon, PlusIcon, StatusIcon } from "../kit";
 import type { SessionPlace } from "./terminalSession";
-import { useDismiss } from "./useDismiss";
+import { opensBelow, useDismiss } from "./useDismiss";
 
 interface TerminalFolderMenuProps {
   folder: OpenedFolder | undefined;
@@ -65,7 +65,7 @@ export function TerminalFolderMenu({ folder, current, onPick }: TerminalFolderMe
   const others = listing?.folders.filter(({ path }) => path !== current?.path) ?? [];
 
   return (
-    <div ref={root} className="terminal-menu" onKeyDown={onKeyDown}>
+    <div ref={root} className="terminal-menu" data-below={(isOpen && opensBelow(root)) || undefined} onKeyDown={onKeyDown}>
       <IconButton label="Terminal mới" shortcut="⌘T" aria-haspopup="menu" aria-expanded={isOpen} disabled={!folder} onClick={() => setOpen(!isOpen)}>
         <PlusIcon />
       </IconButton>

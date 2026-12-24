@@ -7,8 +7,8 @@
 .app .fl-shell-main:has(> .terminal-dock[data-maximized]) { grid-template-rows: minmax(0, 1fr); }
 .fl-shell-main:has(> .terminal-dock[data-maximized]) > :not(.terminal-dock) { display: none; }
 .terminal-dock[data-maximized] { height: auto; min-height: 0; margin-top: 0; }
-.terminal-card { display: grid; grid-template-rows: 42px minmax(0, 1fr); }
-.terminal-dock[data-folded] .terminal-body { display: none; }
+.terminal-panel { display: grid; grid-template-rows: 42px minmax(0, 1fr); }
+.terminal-panel[data-folded] .terminal-body { display: none; }
 .terminal-bar { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 8px; }
 .terminal-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; padding: 5px 2px; scrollbar-width: none; }
 .terminal-tab { display: flex; align-items: center; flex: none; max-width: 200px; height: 32px; border-radius: 10px; color: var(--fl-muted); }
@@ -40,6 +40,7 @@
 .terminal-empty { display: grid; align-content: center; justify-items: center; min-height: 0; overflow: auto; padding-bottom: 12px; border-radius: 11px; background: var(--fl-sunken); box-shadow: var(--fl-well); }
 .terminal-menu { position: relative; flex: none; }
 .terminal-menu-panel { position: absolute; z-index: 40; left: 0; bottom: calc(100% + 8px); width: min(320px, calc(100vw - 32px)); max-height: 340px; overflow: auto; padding: 6px; border-radius: var(--fl-radius); background: linear-gradient(180deg, var(--fl-surface-top), var(--fl-surface)); box-shadow: var(--fl-float); font-size: 13px; }
+.terminal-menu[data-below] > .terminal-menu-panel { top: calc(100% + 8px); bottom: auto; }
 .terminal-menu-panel ul { list-style: none; margin: 0; padding: 0; }
 .fl-root .terminal-menu-panel [role="menuitem"] { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 10px; border-radius: 10px; }
 .fl-root .terminal-menu-panel [role="menuitem"]:is(:hover, :focus-visible) { outline: 0; background: linear-gradient(180deg, var(--fl-surface-top), var(--fl-surface)); box-shadow: var(--fl-raised); }

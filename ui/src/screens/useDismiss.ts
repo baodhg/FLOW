@@ -20,3 +20,8 @@ export function useDismiss(root: RefObject<HTMLElement | null>, isOpen: boolean,
     };
   }, [isOpen]);
 }
+
+export function opensBelow(root: RefObject<HTMLElement | null>): boolean {
+  const top = root.current?.getBoundingClientRect().top;
+  return top !== undefined && top < window.innerHeight / 2;
+}
