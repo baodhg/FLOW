@@ -610,6 +610,7 @@ fn find_exact(
     );
     let mut found = found;
     workspace.redacted_lines += found.redacted_lines;
+    workspace.redacted_lines_exact = found.redacted_lines_exact;
     for hit in &mut found.hits {
         if let Some((_, name)) = repositories
             .iter()
@@ -625,11 +626,19 @@ fn find_exact(
     }
     let mut text = String::new();
     for hit in &found.hits {
-        let _ = writeln!(
-            text,
-            "{}:{}:{}-{}",
-            hit.path, hit.start_line, hit.start_column, hit.end_column
-        );
+        if hit.start_line == hit.end_line {
+            let _ = writeln!(
+                text,
+                "{}:{}:{}-{}",
+                hit.path, hit.start_line, hit.start_column, hit.end_column
+            );
+        } else {
+            let _ = writeln!(
+                text,
+                "{}:{}:{}-{}:{}",
+                hit.path, hit.start_line, hit.start_column, hit.end_line, hit.end_column
+            );
+        }
     }
     if found.total == 0 {
         text.push_str("No match.\n");

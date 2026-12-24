@@ -173,6 +173,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `WorkspaceSummary.files` | số nguyên | Số tệp đọc được |
 | `WorkspaceSummary.skipped` | bảng lý do và số lượng | Tệp và thư mục không đọc; thư mục đếm là một |
 | `WorkspaceSummary.redacted_lines` | số nguyên | Số dòng bị che |
+| `WorkspaceSummary.redacted_lines_exact` | đúng hoặc sai | Cho biết số dòng bị che đã đầy đủ hay mới là cận dưới |
 | `Page.limit` | số nguyên | Số mục tối đa được yêu cầu |
 | `Page.returned` | số nguyên | Số mục trong trang này |
 | `Page.total` | số nguyên | Tổng số mục |

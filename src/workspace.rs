@@ -102,11 +102,23 @@ impl fmt::Display for SkipReason {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Workspace {
     pub files: Vec<SourceFile>,
     pub skipped: BTreeMap<SkipReason, usize>,
     pub redacted_lines: usize,
+    pub redacted_lines_exact: bool,
+}
+
+impl Default for Workspace {
+    fn default() -> Self {
+        Self {
+            files: Vec::new(),
+            skipped: BTreeMap::new(),
+            redacted_lines: 0,
+            redacted_lines_exact: true,
+        }
+    }
 }
 
 impl Workspace {
@@ -187,6 +199,7 @@ impl Workspace {
             .unwrap_or_else(|_| unreachable!())
             .into_inner()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        workspace.redacted_lines_exact = redact_lines;
         workspace.files.sort_by(|a, b| a.path.cmp(&b.path));
         tracing::info!(
             files = workspace.files.len(),

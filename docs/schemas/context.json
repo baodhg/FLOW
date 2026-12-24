@@ -388,6 +388,9 @@
           "format": "uint",
           "minimum": 0
         },
+        "redacted_lines_exact": {
+          "type": "boolean"
+        },
         "skipped": {
           "type": "object",
           "properties": {
@@ -433,7 +436,8 @@
       "required": [
         "files",
         "skipped",
-        "redacted_lines"
+        "redacted_lines",
+        "redacted_lines_exact"
       ]
     }
   }

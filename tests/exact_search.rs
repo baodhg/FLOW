@@ -57,6 +57,82 @@ fn nguyên_từ_và_regex_sai_được_xử_lý_rõ() {
 }
 
 #[test]
+fn regex_neo_dòng_khớp_mỗi_dòng_trong_tệp() {
+    let found = exact_search(
+        &[file("fn one\nfn two")],
+        "^fn",
+        ExactOptions {
+            case_sensitive: true,
+            regex: true,
+            ..ExactOptions::default()
+        },
+        20,
+    )
+    .unwrap();
+    assert_eq!(found.hits.len(), 2);
+    assert_eq!(
+        found
+            .hits
+            .iter()
+            .map(|hit| hit.start_line)
+            .collect::<Vec<_>>(),
+        [1, 2]
+    );
+}
+
+#[test]
+fn khớp_chạm_xuống_dòng_được_cắt_và_khớp_nhiều_dòng_giữ_dải_dòng() {
+    let found = exact_search(
+        &[file("foo\na\nb")],
+        "foo\\s|a\\nb",
+        ExactOptions {
+            case_sensitive: true,
+            regex: true,
+            ..ExactOptions::default()
+        },
+        20,
+    )
+    .unwrap();
+    assert_eq!(found.hits.len(), 2);
+    assert_eq!(
+        (
+            found.hits[0].start_line,
+            found.hits[0].end_line,
+            found.hits[0].start_column,
+            found.hits[0].end_column,
+        ),
+        (1, 1, 1, 4)
+    );
+    assert_eq!(
+        (
+            found.hits[1].start_line,
+            found.hits[1].end_line,
+            found.hits[1].start_column,
+            found.hits[1].end_column,
+        ),
+        (2, 3, 1, 2)
+    );
+}
+
+#[test]
+fn nguyên_từ_tiếng_việt_vẫn_tìm_được_khớp_chồng_lên_khớp_bị_loại() {
+    let found = exact_search(
+        &[file("đàlạt đà")],
+        "(?:à|đà)",
+        ExactOptions {
+            case_sensitive: true,
+            whole_word: true,
+            regex: true,
+        },
+        20,
+    )
+    .unwrap();
+    assert_eq!(found.hits.len(), 1);
+    assert_eq!(found.hits[0].start_column, 7);
+    assert_eq!(found.hits[0].end_column, 9);
+}
+
+#[test]
 fn phân_biệt_hoa_thường_và_giới_hạn_kết_quả() {
     let found = exact_search(
         &[file("A a a")],
@@ -149,6 +225,54 @@ fn exact_scan_chỉ_che_dòng_bí_mật_khi_dòng_đó_khớp() {
 }
 
 #[test]
+fn tìm_mã_che_toàn_bộ_thân_khóa_nhiều_dòng_trước_khi_trả_kết_quả() {
+    let root = TempDir::new().unwrap();
+    write(
+        root.path(),
+        "src/key.ts",
+        "-----BEGIN PRIVATE KEY-----\nMIIEfirst\nMIIEsecond\n-----END PRIVATE KEY-----\n",
+    );
+    let workspace = Workspace::scan_exact(root.path()).unwrap();
+    let found = exact_search(&workspace.files, "MIIE", ExactOptions::default(), 10).unwrap();
+    assert!(found.hits.is_empty());
+    assert_eq!(found.redacted_lines, 4);
+}
+
+#[test]
+fn tìm_mã_che_dòng_trống_nằm_trong_khóa_nhiều_dòng() {
+    let root = TempDir::new().unwrap();
+    write(
+        root.path(),
+        "src/key.ts",
+        "-----BEGIN PRIVATE KEY-----\nMIIEfirst\n\n-----END PRIVATE KEY-----\n",
+    );
+    let workspace = Workspace::scan_exact(root.path()).unwrap();
+    let found = exact_search(&workspace.files, "MIIE", ExactOptions::default(), 10).unwrap();
+    assert!(found.hits.is_empty());
+    assert_eq!(found.redacted_lines, 4);
+}
+
+#[test]
+fn tìm_dòng_begin_che_và_đếm_toàn_bộ_khóa() {
+    let root = TempDir::new().unwrap();
+    write(
+        root.path(),
+        "src/key.ts",
+        "-----BEGIN PRIVATE KEY-----\nMIIEbody\n-----END PRIVATE KEY-----\n",
+    );
+    let workspace = Workspace::scan_exact(root.path()).unwrap();
+    let found = exact_search(
+        &workspace.files,
+        "BEGIN PRIVATE KEY",
+        ExactOptions::default(),
+        10,
+    )
+    .unwrap();
+    assert!(found.hits.is_empty());
+    assert_eq!(found.redacted_lines, 3);
+}
+
+#[test]
 fn dòng_bí_mật_nhiều_chỗ_khớp_chỉ_đếm_một_lần() {
     let root = TempDir::new().unwrap();
     write(
@@ -160,6 +284,33 @@ fn dòng_bí_mật_nhiều_chỗ_khớp_chỉ_đếm_một_lần() {
     let found = exact_search(&workspace.files, "apiKey", ExactOptions::default(), 10).unwrap();
     assert!(found.hits.is_empty());
     assert_eq!(found.redacted_lines, 1);
+}
+
+#[test]
+fn đếm_dòng_bị_che_được_đánh_dấu_cận_dưới_khi_dừng_sớm() {
+    let files = [
+        SourceFile {
+            path: "a.rs".to_owned(),
+            lines: vec!["needle needle needle".to_owned()],
+        },
+        SourceFile {
+            path: "b.rs".to_owned(),
+            lines: vec!["needle apiKey = \"abcdefghijklmnopqrst\"".to_owned()],
+        },
+    ];
+    let early = flow_local::exact_search::exact_search_page(
+        &files,
+        "needle",
+        ExactOptions::default(),
+        1,
+        None,
+    )
+    .unwrap();
+    let complete = exact_search(&files, "needle", ExactOptions::default(), 10).unwrap();
+    assert_eq!(early.redacted_lines, 0);
+    assert!(!early.redacted_lines_exact);
+    assert_eq!(complete.redacted_lines, 1);
+    assert!(complete.redacted_lines_exact);
 }
 
 #[test]

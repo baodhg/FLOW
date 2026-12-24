@@ -86,6 +86,42 @@ fn tìm_mã_trong_thư_mục_đã_chọn_và_đếm_phần_bị_bỏ() {
 }
 
 #[test]
+fn tìm_mã_nêu_dòng_bí_mật_là_cận_dưới_khi_trang_dừng_sớm() {
+    let root = TempDir::new().unwrap();
+    write(
+        root.path(),
+        "a.rs",
+        "needle apiKey = \"abcdefghijklmnopqrst\"\n",
+    );
+    write(root.path(), "b.rs", "needle needle\n");
+    write(
+        root.path(),
+        "c.rs",
+        "needle apiKey = \"abcdefghijklmnopqrst\"\n",
+    );
+    let answer = Desk::open(Some(root.path()))
+        .call(
+            "search",
+            json!({"query":"needle", "limit":1, "cursor":null, "case":false, "word":false, "regex":false}),
+        )
+        .unwrap();
+    assert_eq!(answer["meta"]["page"]["total_exact"], false);
+    assert_eq!(answer["meta"]["workspace"]["redacted_lines"], 1);
+    assert_eq!(answer["meta"]["workspace"]["redacted_lines_exact"], false);
+    assert!(
+        answer["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|warning| {
+                warning["message"].as_str().is_some_and(|message| {
+                    message.contains("at least 1 line that looks like a secret was hidden")
+                })
+            })
+    );
+}
+
+#[test]
 fn mở_cả_tệp_và_che_dòng_giống_bí_mật() {
     let root = TempDir::new().unwrap();
     let value = "z".repeat(20);

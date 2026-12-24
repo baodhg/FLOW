@@ -70,6 +70,7 @@ pub struct WorkspaceSummary {
     pub files: usize,
     pub skipped: BTreeMap<SkipReason, usize>,
     pub redacted_lines: usize,
+    pub redacted_lines_exact: bool,
 }
 
 impl From<&Workspace> for WorkspaceSummary {
@@ -78,6 +79,7 @@ impl From<&Workspace> for WorkspaceSummary {
             files: workspace.files.len(),
             skipped: workspace.skipped.clone(),
             redacted_lines: workspace.redacted_lines,
+            redacted_lines_exact: workspace.redacted_lines_exact,
         }
     }
 }
@@ -116,10 +118,21 @@ impl Warning {
             warnings.push(Self::new(WarningCode::FilesSkipped, message));
         }
         if workspace.redacted_lines > 0 {
-            let message = format!(
-                "{} lines that look like secrets were hidden",
-                workspace.redacted_lines
-            );
+            let message = if workspace.redacted_lines_exact {
+                format!(
+                    "{} lines that look like secrets were hidden",
+                    workspace.redacted_lines
+                )
+            } else {
+                if workspace.redacted_lines == 1 {
+                    "at least 1 line that looks like a secret was hidden".to_owned()
+                } else {
+                    format!(
+                        "at least {} lines that look like secrets were hidden",
+                        workspace.redacted_lines
+                    )
+                }
+            };
             warnings.push(Self::new(WarningCode::LinesRedacted, message));
         }
         warnings

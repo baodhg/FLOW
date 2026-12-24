@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use crate::error::{Error, ErrorCode, Result};
 use crate::page::{Listing, Page};
-use crate::workspace::SourceFile;
+use crate::workspace::{self, REDACTED, SourceFile};
 
 const MAX_PATTERN_BYTES: usize = 4096;
 const MAX_RESULTS: usize = 100_000;
@@ -36,6 +36,7 @@ pub struct ExactFound {
     pub capped: usize,
     pub page: Option<Page>,
     pub redacted_lines: usize,
+    pub redacted_lines_exact: bool,
 }
 
 pub fn exact_search(
@@ -44,20 +45,8 @@ pub fn exact_search(
     options: ExactOptions,
     limit: usize,
 ) -> Result<ExactFound> {
-    if pattern.len() > MAX_PATTERN_BYTES {
-        return Err(Error::new(
-            ErrorCode::InvalidArgument,
-            "pattern exceeds 4096 bytes",
-        ));
-    }
-    if pattern.is_empty() {
-        return Err(Error::new(
-            ErrorCode::InvalidArgument,
-            "pattern cannot be empty",
-        ));
-    }
     let regex = compile(pattern, options)?;
-    let mut found = collect(files, &regex, options, 0, limit, None)?;
+    let mut found = collect(files, &regex, 0, limit, None)?;
     found.capped = found.total.saturating_sub(limit.min(MAX_RESULTS));
     Ok(found)
 }
@@ -80,8 +69,15 @@ fn compile(pattern: &str, options: ExactOptions) -> Result<Regex> {
     } else {
         regex::escape(pattern)
     };
+    let expression = if options.whole_word {
+        format!(r"\b(?:{expression})\b")
+    } else {
+        expression
+    };
     let regex = RegexBuilder::new(&expression)
         .case_insensitive(!options.case_sensitive)
+        .multi_line(true)
+        .unicode(true)
         .size_limit(8 * 1024 * 1024)
         .dfa_size_limit(8 * 1024 * 1024)
         .build()
@@ -114,7 +110,6 @@ fn compile(pattern: &str, options: ExactOptions) -> Result<Regex> {
 fn collect(
     files: &[SourceFile],
     regex: &Regex,
-    options: ExactOptions,
     offset: usize,
     limit: usize,
     stop_after: Option<usize>,
@@ -123,8 +118,7 @@ fn collect(
     let mut total = 0;
     let mut redacted_lines = 0;
     let mut stopped_early = false;
-    let mut last_redacted_line = None;
-    'files: for (file_index, file) in files.iter().enumerate() {
+    'files: for file in files {
         let mut content = String::with_capacity(
             file.lines.iter().map(String::len).sum::<usize>() + file.lines.len(),
         );
@@ -134,26 +128,48 @@ fn collect(
             content.push_str(line);
             content.push('\n');
         }
+        if line_starts.is_empty() {
+            continue;
+        }
+        let mut safe_lines = None;
         for found in regex.find_iter(content.as_bytes()) {
+            if safe_lines.is_none() {
+                let (lines, redacted) =
+                    workspace::redact(&content, workspace::is_config_path(&file.path));
+                redacted_lines += redacted;
+                safe_lines = Some(lines);
+            }
             let line_index = line_starts
                 .partition_point(|start| *start <= found.start())
                 .saturating_sub(1);
             let line_start = line_starts[line_index];
-            let line = &file.lines[line_index];
+            let lines = safe_lines.as_ref().unwrap_or(&file.lines);
+            let line = &lines[line_index];
             let local_start = found.start() - line_start;
-            let local_end = found.end() - line_start;
-            if local_end > line.len() || line == "[redacted]" {
-                continue;
-            }
-            if crate::workspace::matching_line_is_secret(&file.path, line) {
-                let identity = (file_index, line_index);
-                if last_redacted_line != Some(identity) {
-                    redacted_lines += 1;
-                    last_redacted_line = Some(identity);
-                }
-                continue;
-            }
-            if options.whole_word && !whole_word(line, local_start, local_end) {
+            let last_byte = if found.is_empty() {
+                found.start()
+            } else {
+                found.end().saturating_sub(1)
+            };
+            let end_line_index = line_starts
+                .partition_point(|start| *start <= last_byte)
+                .saturating_sub(1);
+            let end_line_start = line_starts[end_line_index];
+            let end_line = &lines[end_line_index];
+            let local_end = if end_line_index == line_index {
+                found.end().min(line_start + file.lines[line_index].len()) - line_start
+            } else {
+                found.end() - end_line_start
+            };
+            if line == REDACTED
+                || lines[line_index..=end_line_index]
+                    .iter()
+                    .any(|line| line == REDACTED)
+                || local_start > file.lines[line_index].len()
+                || local_end > end_line.len()
+                || !file.lines[line_index].is_char_boundary(local_start)
+                || !end_line.is_char_boundary(local_end)
+            {
                 continue;
             }
             total += 1;
@@ -161,9 +177,9 @@ fn collect(
                 hits.push(ExactHit {
                     path: file.path.clone(),
                     start_line: line_index + 1,
-                    end_line: line_index + 1,
+                    end_line: end_line_index + 1,
                     start_column: line[..local_start].chars().count() + 1,
-                    end_column: line[..local_end].chars().count() + 1,
+                    end_column: end_line[..local_end].chars().count() + 1,
                     text: line.clone(),
                     repository: ".".to_owned(),
                     score: 0.0,
@@ -183,6 +199,7 @@ fn collect(
         capped,
         page: None,
         redacted_lines,
+        redacted_lines_exact: !stopped_early,
     })
 }
 
@@ -202,27 +219,10 @@ pub fn exact_search_page(
     let regex = compile(pattern, options)?;
     let bounded_limit = limit.min(MAX_RESULTS);
     let stop_after = offset.saturating_add(bounded_limit).saturating_add(1);
-    let mut found = collect(
-        files,
-        &regex,
-        options,
-        offset,
-        bounded_limit,
-        Some(stop_after),
-    )?;
+    let mut found = collect(files, &regex, offset, bounded_limit, Some(stop_after))?;
     let mut page = listing.page(offset, bounded_limit, found.total.min(MAX_RESULTS));
     page.total_exact = found.total_exact;
     found.capped = found.total.saturating_sub(MAX_RESULTS);
     found.page = Some(page);
     Ok(found)
-}
-
-fn whole_word(line: &str, start: usize, end: usize) -> bool {
-    let before = line[..start].chars().next_back();
-    let after = line[end..].chars().next();
-    !before.is_some_and(is_word) && !after.is_some_and(is_word)
-}
-
-fn is_word(character: char) -> bool {
-    character.is_alphanumeric() || character == '_'
 }
