@@ -362,7 +362,9 @@ fn hỏi_đáp_trả_câu_trả_lời_kèm_tệp_và_dòng() {
     );
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     assert!(text.contains("loan3.rs:1"), "{text}");
-    assert!(!text.contains("charges a fee"), "{text}");
+    let (verified, rejected) = text.split_once("Unverified statements").unwrap();
+    assert!(!verified.contains("charges a fee"));
+    assert!(rejected.contains("[line_out_of_range] It charges a fee."));
 }
 
 #[test]
@@ -1139,4 +1141,40 @@ fn nhận_hai_mươi_bốn_dòng_và_chỉ_ghi_độ_dài_khoảng_vượt_mức
         reply["data"]["statements"][0]["citations"][0]["end_line"],
         25
     );
+}
+
+#[test]
+fn hiện_ý_chưa_kiểm_kèm_lý_do_kể_cả_khi_model_từ_chối() {
+    let repo = repository();
+    for (answered, code) in [(false, "not_answered"), (true, "line_out_of_range")] {
+        let server = chat(
+            &serde_json::json!({"answered":answered,"statements":[{"text":"Draft answer.","evidence":[
+                {"source":"loan3.rs:1-1","start_line":2,"end_line":2}
+            ]}]}),
+        );
+        let output = run(repo.path(), &["ask", "renew loan", "--server", &server]);
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            text.contains("Unverified") && text.contains(code) && text.contains("Draft answer."),
+            "{text}"
+        );
+        assert!(!text.contains("does not answer"));
+        let reply = json(&run(
+            repo.path(),
+            &["ask", "renew loan", "--json", "--server", &server],
+        ));
+        assert_eq!(
+            reply["data"]["unverified"],
+            serde_json::json!(["Draft answer."])
+        );
+        assert_eq!(
+            reply["data"]["unverified_reasons"],
+            serde_json::json!([[code]])
+        );
+        assert!(
+            reply["warnings"]
+                .to_string()
+                .contains("statements_unverified")
+        );
+    }
 }

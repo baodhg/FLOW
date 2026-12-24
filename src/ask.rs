@@ -61,6 +61,7 @@ pub struct AskReport {
     pub status: Status,
     pub statements: Vec<Statement>,
     pub unverified: Vec<String>,
+    pub unverified_reasons: Vec<Vec<&'static str>>,
     pub sources: Vec<String>,
     pub searched: Vec<String>,
     pub model: Option<Model>,
@@ -99,6 +100,7 @@ impl AskReport {
             status: Status::Insufficient,
             statements: Vec::new(),
             unverified: Vec::new(),
+            unverified_reasons: Vec::new(),
             sources: Vec::new(),
             searched: Vec::new(),
             model: None,
@@ -242,6 +244,8 @@ pub fn ask(server: &LlamaServer, question: &Question) -> Result<(AskReport, Vec<
             timings: [report.timings, second.report.timings].concat(),
             searched: report.searched,
             unverified: [report.unverified, second.report.unverified].concat(),
+            unverified_reasons: [report.unverified_reasons, second.report.unverified_reasons]
+                .concat(),
             ..second.report
         };
         omitted.extend(second.omitted);
@@ -416,6 +420,7 @@ fn check_support(
                 return true;
             }
             tracing::debug!(reason = "different_component", "statement rejected");
+            report.unverified_reasons.push(vec!["different_component"]);
             report.unverified.push(statement.text.clone());
             false
         });
@@ -438,6 +443,7 @@ fn check_support(
             });
             if unrelated {
                 tracing::debug!(reason = "different_routine", "statement rejected");
+                report.unverified_reasons.push(vec!["different_routine"]);
                 report.unverified.push(statement.text.clone());
             }
             !unrelated
@@ -495,6 +501,7 @@ fn check_support(
             report.statements.push(statement);
         } else {
             tracing::debug!(reason = "unsupported_claim", "statement rejected");
+            report.unverified_reasons.push(vec!["unsupported_claim"]);
             report.unverified.push(statement.text);
         }
     }
@@ -506,18 +513,24 @@ fn check_support(
 
 pub fn verify(draft: Draft, hits: &[Hit]) -> AskReport {
     let mut report = AskReport::insufficient();
-    if !draft.answered {
-        return report;
-    }
     for statement in draft.statements {
         let text = printable(&statement.text);
+        if !draft.answered {
+            report.unverified.push(text);
+            report.unverified_reasons.push(vec!["not_answered"]);
+            continue;
+        }
+        let mut reasons = Vec::new();
         let mut citations: Vec<Citation> = Vec::new();
         let mut prefix = None;
-        for (citation, hit) in statement
-            .evidence
-            .iter()
-            .filter_map(|e| selected_lines(e, hits))
-        {
+        for evidence in &statement.evidence {
+            let (citation, hit) = match selected_lines(evidence, hits) {
+                Ok(found) => found,
+                Err(reason) => {
+                    reasons.push(reason);
+                    continue;
+                }
+            };
             if !citations.contains(&citation) {
                 if citations.is_empty() {
                     prefix = controller_prefix(&citation, hit);
@@ -531,6 +544,10 @@ pub fn verify(draft: Draft, hits: &[Hit]) -> AskReport {
             citations.push(prefix);
         }
         if citations.is_empty() {
+            if reasons.is_empty() {
+                reasons.push("missing_evidence");
+            }
+            report.unverified_reasons.push(reasons);
             report.unverified.push(text);
         } else {
             report.statements.push(Statement { text, citations });
@@ -580,20 +597,23 @@ fn controller_prefix(route: &Citation, hit: &Hit) -> Option<Citation> {
     })
 }
 
-fn selected_lines<'a>(evidence: &Evidence, hits: &'a [Hit]) -> Option<(Citation, &'a Hit)> {
+fn selected_lines<'a>(
+    evidence: &Evidence,
+    hits: &'a [Hit],
+) -> std::result::Result<(Citation, &'a Hit), &'static str> {
     let Some(hit) = hits.iter().find(|hit| hit.location() == evidence.source) else {
         tracing::debug!(reason = "unknown_source", "citation rejected");
-        return None;
+        return Err("unknown_source");
     };
     let start = evidence.start_line;
     let end = evidence.end_line;
     if end < start {
         tracing::debug!(reason = "reversed_range", "citation rejected");
-        return None;
+        return Err("reversed_range");
     }
     if start == 0 || start < hit.start_line || end > hit.end_line {
         tracing::debug!(reason = "line_out_of_range", "citation rejected");
-        return None;
+        return Err("line_out_of_range");
     }
     let count = end - start + 1;
     if count > MAX_CONTEXT_SPAN {
@@ -602,7 +622,7 @@ fn selected_lines<'a>(evidence: &Evidence, hits: &'a [Hit]) -> Option<(Citation,
             line_count = count,
             "citation rejected"
         );
-        return None;
+        return Err("range_too_long");
     }
     let lines: Vec<_> = hit
         .text
@@ -613,14 +633,14 @@ fn selected_lines<'a>(evidence: &Evidence, hits: &'a [Hit]) -> Option<(Citation,
         .collect();
     if lines.len() != count {
         tracing::debug!(reason = "line_out_of_range", "citation rejected");
-        return None;
+        return Err("line_out_of_range");
     }
     let quote = lines.join("\n");
     if !quote.chars().any(char::is_alphanumeric) {
         tracing::debug!(reason = "empty_evidence", "citation rejected");
-        return None;
+        return Err("empty_evidence");
     }
-    Some((
+    Ok((
         Citation {
             path: hit.path.clone(),
             start_line: start,

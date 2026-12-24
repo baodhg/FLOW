@@ -67,12 +67,22 @@
           "items": {
             "type": "string"
           }
+        },
+        "unverified_reasons": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         }
       },
       "required": [
         "status",
         "statements",
         "unverified",
+        "unverified_reasons",
         "sources",
         "searched",
         "timings"

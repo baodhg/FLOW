@@ -204,7 +204,7 @@ fn answer(
     answer.warnings.extend(omitted_warning(&omitted));
     if !report.unverified.is_empty() {
         let message = format!(
-            "{} statements were left out because their evidence was missing or insufficient",
+            "{} statements could not be verified",
             report.unverified.len()
         );
         let code = WarningCode::StatementsUnverified;
@@ -214,7 +214,7 @@ fn answer(
 }
 
 fn answer_text(report: &AskReport) -> String {
-    if report.status == Status::Insufficient {
+    if report.status == Status::Insufficient && report.unverified.is_empty() {
         return "The code that was found does not answer this question.\n".to_owned();
     }
     let mut text = String::new();
@@ -223,6 +223,12 @@ fn answer_text(report: &AskReport) -> String {
         for citation in &statement.citations {
             let first = citation.quote.lines().next().unwrap_or_default().trim();
             let _ = writeln!(text, "  {}:{}  {first}", citation.path, citation.start_line);
+        }
+    }
+    if !report.unverified.is_empty() {
+        text.push_str("Unverified statements (do not rely on these):\n");
+        for (statement, codes) in report.unverified.iter().zip(&report.unverified_reasons) {
+            let _ = writeln!(text, "  [{}] {statement}", codes.join(", "));
         }
     }
     text
