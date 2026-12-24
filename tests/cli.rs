@@ -1571,3 +1571,40 @@ fn hiện_khoảng_dòng_và_bỏ_qua_dòng_trống_hay_chỉ_có_dấu() {
     let text = String::from_utf8(out.stdout).unwrap();
     assert!(text.contains("a.ts:2-5  throw error;"), "{text}");
 }
+
+#[test]
+fn xét_lại_đoạn_bị_bác_cùng_đoạn_mới_và_đối_chiếu_lại() {
+    for extra in [false, true] {
+        let repo = tempfile::tempdir().unwrap();
+        fs::write(repo.path().join("a.rs"), "fn renew() {\n return 42;\n}").unwrap();
+        if extra {
+            fs::write(repo.path().join("b.rs"), "fn renew() {\n return 13;\n}").unwrap();
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let server = scripted_answer(move |kind, n, r| match kind {
+            "rank" => serde_json::json!({"order":[1]}),
+            "audit" => serde_json::json!({"reasons":["Need the return value"],"supported":[n==2]}),
+            _ => {
+                tx.send(r["messages"][1]["content"].as_str().unwrap().to_owned())
+                    .unwrap();
+                serde_json::json!({"answered":true,"statements":[{"text":"Returns 42","evidence":[{"source":"a.rs:1-3","start_line":1,"end_line":n}]}]})
+            }
+        });
+        let reply = json(&run(
+            repo.path(),
+            &[
+                "ask", "renew", "--json", "--limit", "1", "--server", &server,
+            ],
+        ));
+        let prompts: Vec<_> = rx.try_iter().collect();
+        assert_eq!(prompts.len(), 2, "{reply}");
+        assert!(prompts[1].contains("Need the return value"), "{prompts:?}");
+        assert!(prompts[1].contains("a.rs:1-3"));
+        assert_eq!(prompts[1].contains("b.rs:1-3"), extra);
+        assert_eq!(
+            reply["data"]["statements"][0]["citations"][0]["end_line"],
+            2
+        );
+        assert!(!reply.to_string().contains("Need the return value"));
+    }
+}
