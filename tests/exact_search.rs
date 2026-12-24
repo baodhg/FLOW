@@ -126,3 +126,24 @@ fn trang_kết_quả_dùng_con_trỏ_của_page() {
     assert_eq!(second.hits.len(), 1);
     assert_eq!(second.page.unwrap().total, 3);
 }
+
+#[test]
+fn exact_scan_chỉ_che_dòng_bí_mật_khi_dòng_đó_khớp() {
+    let root = TempDir::new().unwrap();
+    write(
+        root.path(),
+        "src/a.rs",
+        "apiKey = \"abcdefghijklmnopqrst\"\nneedle\n",
+    );
+    let workspace = Workspace::scan_exact(root.path()).unwrap();
+    assert_eq!(workspace.redacted_lines, 0);
+    let found = exact_search(
+        &workspace.files,
+        "abcdefghijklmnopqrst",
+        ExactOptions::default(),
+        10,
+    )
+    .unwrap();
+    assert!(found.hits.is_empty());
+    assert_eq!(found.redacted_lines, 1);
+}

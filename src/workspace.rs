@@ -111,6 +111,14 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn scan(root: &Path) -> Result<Self> {
+        Self::scan_mode(root, true)
+    }
+
+    pub fn scan_exact(root: &Path) -> Result<Self> {
+        Self::scan_mode(root, false)
+    }
+
+    fn scan_mode(root: &Path, redact_lines: bool) -> Result<Self> {
         let root = open_root(root)?;
         let workspace = std::sync::Arc::new(std::sync::Mutex::new(Self::default()));
         let entries = walker(&root)
@@ -161,7 +169,7 @@ impl Workspace {
                     .unwrap_or(entry.path())
                     .to_string_lossy()
                     .replace('\\', "/");
-                let outcome = read_source(entry.path(), &relative);
+                let outcome = read_source(entry.path(), &relative, redact_lines);
                 let mut workspace = workspace
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -241,7 +249,7 @@ pub fn read_file(root: &Path, path: &str) -> Result<(SourceFile, usize)> {
     if !is_listed(&root, &target) {
         return Err(refuse("is ignored by the repository"));
     }
-    read_source(&target, &names.join("/")).map_err(skipped)
+    read_source(&target, &names.join("/"), true).map_err(skipped)
 }
 
 pub fn open_folder(root: &Path, path: &str) -> Result<PathBuf> {
@@ -344,6 +352,7 @@ pub fn diff_skip_reason(relative: &str) -> Option<&'static str> {
 fn read_source(
     path: &Path,
     relative: &str,
+    redact_lines: bool,
 ) -> std::result::Result<(SourceFile, usize), SkipReason> {
     let lower = relative.to_lowercase();
     if is_sensitive_path(relative) {
@@ -363,7 +372,11 @@ fn read_source(
         MAX_SOURCE_BYTES
     };
     let text = read_text(path, limit)?;
-    let (lines, redacted) = redact(&text, is_config_path(relative));
+    let (lines, redacted) = if redact_lines {
+        redact(&text, is_config_path(relative))
+    } else {
+        (text.lines().map(str::to_owned).collect(), 0)
+    };
     Ok((
         SourceFile {
             path: relative.to_owned(),
@@ -392,7 +405,8 @@ fn read_text(path: &Path, limit: u64) -> std::result::Result<String, SkipReason>
     if probe[..read].contains(&0) {
         return Err(SkipReason::NotText);
     }
-    let mut bytes = Vec::with_capacity(size as usize);
+    let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or_default());
+    bytes.extend_from_slice(&probe[..read]);
     source
         .read_to_end(&mut bytes)
         .map_err(|_| SkipReason::Unreadable)?;
@@ -427,6 +441,17 @@ pub fn secret_lines(fragment: &[&str], is_config: bool) -> Vec<bool> {
         secret[..=end].fill(true);
     }
     secret
+}
+
+pub fn matching_line_is_secret(relative: &str, line: &str) -> bool {
+    let lower = relative.to_lowercase();
+    let extension = lower
+        .rsplit_once('.')
+        .map_or("", |(_, extension)| extension);
+    redact(line, CONFIG_EXTENSIONS.contains(&extension))
+        .0
+        .first()
+        .is_some_and(|redacted| redacted == REDACTED)
 }
 
 pub fn redact(text: &str, is_config: bool) -> (Vec<String>, usize) {

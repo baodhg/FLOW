@@ -34,6 +34,7 @@ pub struct ExactFound {
     pub total: usize,
     pub capped: usize,
     pub page: Option<Page>,
+    pub redacted_lines: usize,
 }
 
 pub fn exact_search(
@@ -119,9 +120,18 @@ fn collect(
 ) -> Result<ExactFound> {
     let mut hits = Vec::new();
     let mut total = 0;
+    let mut redacted_lines = 0;
     for file in files {
         for (line_index, line) in file.lines.iter().enumerate() {
             if line == "[redacted]" {
+                continue;
+            }
+            let mut matches = regex.find_iter(line.as_bytes()).peekable();
+            if matches.peek().is_none() {
+                continue;
+            }
+            if crate::workspace::matching_line_is_secret(&file.path, line) {
+                redacted_lines += 1;
                 continue;
             }
             if !options.regex && pattern.is_ascii() && line.is_ascii() {
@@ -136,7 +146,7 @@ fn collect(
                     continue;
                 }
             }
-            for found in regex.find_iter(line.as_bytes()) {
+            for found in matches {
                 let (Ok(start), Ok(end)) = (
                     std::str::from_utf8(&line.as_bytes()[..found.start()]),
                     std::str::from_utf8(&line.as_bytes()[..found.end()]),
@@ -168,6 +178,7 @@ fn collect(
         total,
         capped,
         page: None,
+        redacted_lines,
     })
 }
 

@@ -2,6 +2,7 @@ use std::fmt::Write as _;
 use std::io::{ErrorKind, Write as _, stdout};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Instant;
 
 use clap::{ArgAction, Args, CommandFactory, Parser, Subcommand};
 use flow_local::bench;
@@ -485,8 +486,21 @@ fn internal(error: serde_json::Error) -> Error {
 }
 
 fn find(target: &Target, query: &str, limit: usize, cursor: Option<&str>) -> Result<Answer> {
+    let phase = Instant::now();
     let workspace = Workspace::scan(&target.repo)?;
+    tracing::info!(
+        elapsed_ms = phase.elapsed().as_millis(),
+        files = workspace.files.len(),
+        "BM25 phase: workspace scan and redaction"
+    );
+    let phase = Instant::now();
     let found = search_page(&workspace.files, query, limit, cursor)?;
+    tracing::info!(
+        elapsed_ms = phase.elapsed().as_millis(),
+        returned = found.hits.len(),
+        total = found.page.total,
+        "BM25 phase: rank"
+    );
     let mut text = String::new();
     for hit in &found.hits {
         let _ = writeln!(
@@ -521,14 +535,30 @@ fn find_exact(
     limit: u32,
     cursor: Option<&str>,
 ) -> Result<Answer> {
-    let mut workspace = Workspace::scan(root)?;
-    let listing = git::list_repositories(root, 12)?;
+    let phase = Instant::now();
+    let mut workspace = Workspace::scan_exact(root)?;
+    tracing::info!(
+        elapsed_ms = phase.elapsed().as_millis(),
+        files = workspace.files.len(),
+        "exact search phase: workspace scan"
+    );
+    let phase = Instant::now();
+    let listing = if selected.is_empty() {
+        None
+    } else {
+        Some(git::list_repositories(root, 12)?)
+    };
+    tracing::info!(
+        elapsed_ms = phase.elapsed().as_millis(),
+        "exact search phase: repository listing"
+    );
     let canonical_root = root.canonicalize().map_err(|error| {
         Error::new(ErrorCode::WorkspaceUnreadable, "cannot open search root").caused_by(error)
     })?;
     let repositories: Vec<(String, String)> = listing
-        .repos
-        .iter()
+        .as_ref()
+        .into_iter()
+        .flat_map(|listing| listing.repos.iter())
         .map(|repo| {
             let path = PathBuf::from(&repo.path);
             let relative = path
@@ -570,8 +600,16 @@ fn find_exact(
             })
         });
     }
+    let phase = Instant::now();
     let found = exact_search_page(&workspace.files, pattern, options, limit as usize, cursor)?;
+    tracing::info!(
+        elapsed_ms = phase.elapsed().as_millis(),
+        returned = found.hits.len(),
+        total = found.total,
+        "exact search phase: match"
+    );
     let mut found = found;
+    workspace.redacted_lines += found.redacted_lines;
     for hit in &mut found.hits {
         if let Some((_, name)) = repositories
             .iter()
