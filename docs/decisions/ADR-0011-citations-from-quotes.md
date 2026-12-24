@@ -1,23 +1,23 @@
-# ADR-0011: Model chép câu, FLOW tìm số dòng
+# ADR-0011: Model chọn dòng, FLOW lấy nguyên văn
 
 - Trạng thái: Đã chốt
-- Ngày: 2026-12-24
+- Ngày: 2026-12-24, người dùng đồng ý thay quyết định yêu cầu model chép câu
 - Yêu cầu: REQ-004, REQ-015
 
 ## Bối cảnh
 
-Model nhỏ hay viết sai số dòng và có thể bịa trích dẫn. Người dùng cần mở đúng chỗ để kiểm, và cần biết khi nào câu trả lời không có căn cứ.
+Quyết định ban đầu yêu cầu model chép một câu để FLOW tự tìm dòng. Trong ba lượt đo trên kho lớn, 14 trong 18 câu bị từ chối có bản nháp đúng đáp án. Bốn bản nháp còn lại sai. Các lượt từ chối gồm lỗi chép câu và lỗi khi đối chiếu ý với bằng chứng. Đúng đáp án chưa đủ để kết luận trích dẫn chứng minh được ý.
+
+Thử nghiệm kết hợp số dòng và câu chép đạt 22/30 trên bộ đã dùng, còn hai câu trả sai được chấp nhận. Yêu cầu chép câu vẫn làm mất những đáp án như hậu tố đường dẫn đúng nhưng không khớp câu trích.
 
 ## Quyết định
 
-- Model trả JSON theo schema, gồm các ý rời; mỗi ý kèm nguồn đã cho và một câu chép nguyên văn.
-- FLOW tìm câu đó trong đúng đoạn đã đưa cho model rồi tự ghi đường dẫn và số dòng. Phần hiện cho người dùng là dòng thật trong tệp, không phải bản model chép.
-- Câu trích được so theo từng từ liền nhau, bỏ qua chỗ xuống dòng và dấu chú thích đầu dòng, vì model hay nối các dòng bị ngắt. Câu quá ngắn, thiếu một từ hoặc xuất hiện ở nhiều chỗ trong đoạn thì không được tính.
-- Hằng số được nhắc trong đoạn tìm thấy được kèm dòng định nghĩa, để model thấy giá trị chứ không chỉ thấy tên.
-- Lượt đầu thiếu bằng chứng thì model đề nghị vài từ, FLOW tìm thêm đúng một lượt trên phần chưa xem. Từ do model đề nghị chỉ dùng để tìm trong repo.
-- Ý không có câu nào khớp thì tách sang danh sách chưa kiểm được, kèm cảnh báo. Không còn ý nào thì kết quả là thiếu bằng chứng.
-- Tắt chế độ suy nghĩ và đặt nhiệt độ 0 để nhanh và lặp lại được.
+- Mỗi ý kèm bằng chứng gồm nguồn đã hiển thị, dòng đầu và dòng cuối tính cả hai đầu, đếm từ 1. Model chỉ chọn vị trí. FLOW lấy nguyên văn từ đoạn đã lọc và đưa cho model.
+- Loại nguồn lạ, khoảng đảo ngược, vượt đoạn, dài hơn năm dòng hoặc không có chữ hay số. Không tự kẹp khoảng hay đoán dòng. Nhật ký chỉ ghi mã lý do.
+- Với tuyến HTTP có tiền tố controller duy nhất trong cùng đoạn, FLOW có thể bổ sung dòng khai báo tiền tố làm căn cứ riêng. Định nghĩa hằng số vẫn được tìm trước khi ghép ngữ cảnh.
+- Kiểm tra từng ý với bằng chứng thật. Ý không có căn cứ được đưa vào danh sách chưa xác minh và tính trong cảnh báo. Hết ý thì báo thiếu bằng chứng.
+- Khi cần, tìm thêm tối đa một lượt trên phần chưa xem. Từ model sinh chỉ dùng để tìm trong repo. Giữ nhiệt độ 0 và tắt chế độ suy nghĩ.
 
 ## Hệ quả
 
-Trích dẫn luôn trỏ tới dòng có thật, nhưng dòng có thật chưa chắc đã chứng minh đúng ý được viết. Người đọc vẫn cần xem dòng được dẫn; bộ câu hỏi trong `evals/` đo phần này. Câu hỏi không có đáp án trong repo tốn khoảng gấp đôi thời gian vì phải tìm thêm một lượt. Câu trả lời hiện một lần khi xong, không hiện dần.
+FLOW không còn phát hiện được dòng chọn nhầm nhờ so với câu chép. Một dòng có thật có thể thuộc hàm khác hoặc nói về nghiệp vụ khác. Giữ bước đối chiếu và đo riêng tỉ lệ loại nhầm ý đúng cùng tỉ lệ chấp nhận ý sai. Người dùng vẫn thấy đường dẫn, khoảng dòng và nội dung để tự kiểm tra.

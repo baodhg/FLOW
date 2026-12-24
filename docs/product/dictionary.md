@@ -18,11 +18,11 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Gói ngữ cảnh | `ContextPack` | Văn bản đưa cho model: việc cần làm, luật, mã |
 | Ngân sách | `budget` | Số token ước lượng tối đa của gói ngữ cảnh |
 | Token | `token` | Đơn vị model đọc; FLOW ước lượng theo byte, trừ `bench` đếm thật |
-| Gợi ý khoảng dòng | `Evidence.start_line`, `Evidence.end_line` | Dữ liệu nội bộ từ model, chỉ dùng khi khớp câu trích |
+| Vị trí bằng chứng | `Evidence.source`, `Evidence.start_line`, `Evidence.end_line` | Nguồn đã hiển thị và khoảng dòng do model chọn, tính cả hai đầu |
 | Phạm vi hàm | `Routine` | Tệp, tên hàm, chủ sở hữu nếu biết và khoảng dòng từ khai báo đến dấu đóng |
 | Ý | `Statement` | Một điều trong câu trả lời, kèm trích dẫn |
 | Trích dẫn | `Citation` | Đường dẫn, dòng và nguyên văn, do FLOW tìm ra |
-| Chưa kiểm được | `unverified` | Ý mà câu model chép không có trong mã |
+| Chưa kiểm được | `unverified` | Ý không có trích dẫn hợp lệ hoặc không qua bước đối chiếu bằng chứng |
 | Runtime | `Runtime` | Chương trình chạy model, như `llama-server` |
 | Loopback | `LoopbackEndpoint` | Địa chỉ chỉ máy này gọi được |
 | Lượt đầu | `run` | Yêu cầu chưa có cache |
@@ -98,7 +98,7 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 |---|---|---|
 | `AskReport.status` | chuỗi | `answered` hoặc `insufficient` |
 | `AskReport.statements` | danh sách `Statement` | Các ý đã có bằng chứng |
-| `AskReport.unverified` | danh sách chuỗi | Các ý không khớp dòng hoặc bị model đánh giá là thiếu căn cứ |
+| `AskReport.unverified` | danh sách chuỗi | Các ý không có trích dẫn hợp lệ hoặc bị đánh giá là thiếu căn cứ |
 | `AskReport.sources` | danh sách chuỗi | Các đoạn mã đã đưa vào lượt trả lời, kể cả khi tìm thêm. Không tính đoạn chỉ xem trước để xếp hạng |
 | `AskReport.searched` | danh sách chuỗi | Các từ do model đề nghị đã dùng để tìm, theo thứ tự viết lại truy vấn rồi tìm thêm nếu có |
 | `AskReport.model` | `Model` hoặc null | Null khi không cần hỏi model |
@@ -108,7 +108,7 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `Citation.path` | chuỗi | Đường dẫn tính từ gốc repo |
 | `Citation.start_line` | số nguyên | Dòng đầu, đếm từ 1 |
 | `Citation.end_line` | số nguyên | Dòng cuối, tính cả dòng này |
-| `Citation.quote` | chuỗi | Nguyên văn trong tệp |
+| `Citation.quote` | chuỗi | FLOW lấy từ các dòng đã lọc trong đoạn đưa cho model |
 
 ### Từ FLOW Harness
 

@@ -292,14 +292,47 @@ fn chat_body(answer: &Value) -> String {
 }
 
 #[test]
+fn schema_bằng_chứng_chỉ_yêu_cầu_nguồn_và_khoảng_dòng() {
+    let repo = repository();
+    let (send, recv) = std::sync::mpsc::channel();
+    let server = respond_with("200 OK", move |body| {
+        if !body.is_empty() {
+            send.send(serde_json::from_slice::<Value>(body).unwrap())
+                .unwrap();
+        }
+        chat_body(&serde_json::json!({"answered":false,"statements":[],"search":[]}))
+    });
+    let output = run(
+        repo.path(),
+        &["ask", "renew loan", "--json", "--server", &server],
+    );
+    assert_eq!(json(&output)["data"]["status"], "insufficient");
+    let request = recv.try_recv().unwrap();
+    let schema = &request["response_format"]["json_schema"]["schema"];
+    let evidence = &schema["properties"]["statements"]["items"]["properties"]["evidence"]["items"];
+    let required = evidence["required"].as_array().unwrap();
+    let properties = evidence["properties"].as_object().unwrap();
+    assert_eq!(required.len(), 3);
+    assert_eq!(properties.len(), 3);
+    for field in ["source", "start_line", "end_line"] {
+        assert!(required.iter().any(|name| name == field));
+        assert!(properties.contains_key(field));
+    }
+    for field in ["start_line", "end_line"] {
+        assert_eq!(properties[field]["type"], "integer");
+        assert_eq!(properties[field]["minimum"], 1);
+    }
+}
+
+#[test]
 fn hỏi_đáp_trả_câu_trả_lời_kèm_tệp_và_dòng() {
     let repo = repository();
     let server = chat(
         &serde_json::json!({ "answered": true, "supported":[true], "statements": [
         { "text": "It renews.", "evidence": [
-            { "source": "loan3.rs:1-1", "quote": "fn renew_loan_3() {}" }] },
+            { "source": "loan3.rs:1-1", "start_line": 1, "end_line": 1 }] },
         { "text": "It charges a fee.", "evidence": [
-            { "source": "loan3.rs:1-1", "quote": "charge_fee()" }] }
+            { "source": "loan3.rs:1-1", "start_line": 2, "end_line": 2 }] }
     ] }),
     );
     let reply = json(&run(
@@ -318,6 +351,8 @@ fn hỏi_đáp_trả_câu_trả_lời_kèm_tệp_và_dòng() {
     assert_eq!(reply["data"]["status"], "answered");
     assert_eq!(citation["path"], "loan3.rs");
     assert_eq!(citation["start_line"], 1);
+    assert_eq!(citation["end_line"], 1);
+    assert_eq!(citation["quote"], "fn renew_loan_3() {}");
     assert_eq!(reply["data"]["model"]["name"], "tiny.gguf");
     let warnings = reply["warnings"].to_string();
     assert!(warnings.contains("statements_unverified"), "{warnings}");
@@ -380,7 +415,7 @@ fn hỏi_tiếng_việt_tìm_được_mã_chỉ_có_tên_tiếng_anh() {
     let server = chat(&serde_json::json!({
         "answered": true, "supported":[true], "search": ["renew", "loan"], "statements": [
             {"text": "Gia hạn.", "evidence": [
-                {"source": "loan3.rs:1-1", "quote": "fn renew_loan_3() {}"}
+                {"source": "loan3.rs:1-1", "start_line": 1, "end_line": 1}
             ]}
         ]
     }));
@@ -407,7 +442,7 @@ fn hỏi_đáp_giữ_bằng_chứng_ngay_trước_mép_đoạn_và_số_dòng_g�
     let server = chat(&serde_json::json!({
         "answered": true, "supported":[true], "statements": [
             {"text": "Edits are ignored.", "evidence": [
-                {"source": "example.rs:25-43", "quote": "Edits are ignored after loading."}
+                {"source": "example.rs:25-43", "start_line": 31, "end_line": 31}
             ]}
         ]
     }));
@@ -553,8 +588,8 @@ fn log_chẩn_đoán_nêu_lý_do_loại_trích_dẫn_mà_không_lộ_nội_dung(
     let server = chat(&serde_json::json!({
         "answered":true,"statements":[
             {"text":"private answer", "evidence":[
-                {"source":"loan3.rs:1-1","quote":"private quoted passage"},
-                {"source":"loan3.rs:1-1","quote":"x"}
+                {"source":"loan3.rs:1-1","start_line":2,"end_line":2},
+                {"source":"private.rs:1-1","start_line":1,"end_line":1}
             ]}
         ]
     }));
@@ -565,7 +600,7 @@ fn log_chẩn_đoán_nêu_lý_do_loại_trích_dẫn_mà_không_lộ_nội_dung(
     let log = stderr(&output);
     assert_eq!(json(&output)["data"]["status"], "insufficient");
     assert!(
-        log.contains("quote_not_found") && log.contains("quote_too_short"),
+        log.contains("line_out_of_range") && log.contains("unknown_source"),
         "{log}"
     );
     assert!(!log.contains("private") && !log.contains("loan"), "{log}");
@@ -577,8 +612,8 @@ fn trích_dẫn_khớp_dòng_nhưng_không_chứng_minh_ý_thì_tách_ra() {
     let server = chat(&serde_json::json!({
         "answered": true,
         "statements": [
-            {"text":"It renews.", "evidence":[{"source":"loan3.rs:1-1","quote":"fn renew_loan_3() {}"}]},
-            {"text":"It charges a fee.", "evidence":[{"source":"loan3.rs:1-1","quote":"fn renew_loan_3() {}"}]}
+            {"text":"It renews.", "evidence":[{"source":"loan3.rs:1-1","start_line":1,"end_line":1}]},
+            {"text":"It charges a fee.", "evidence":[{"source":"loan3.rs:1-1","start_line":1,"end_line":1}]}
         ],
         "supported":[true,false]
     }));
@@ -605,7 +640,7 @@ fn thiếu_kết_luận_kiểm_chứng_thì_báo_lỗi_model() {
     let repo = repository();
     let server = chat(&serde_json::json!({
         "answered": true,
-        "statements": [{"text":"It renews.", "evidence":[{"source":"loan3.rs:1-1","quote":"fn renew_loan_3() {}"}]}],
+        "statements": [{"text":"It renews.", "evidence":[{"source":"loan3.rs:1-1","start_line":1,"end_line":1}]}],
         "supported":[]
     }));
     let output = run(
@@ -667,7 +702,7 @@ fn truy_vấn_ngữ_nghĩa_tìm_được_nguồn_không_trùng_từ_gốc() {
         fs::write(repo.path().join(format!("item{i}.rs")), "fn other() {}").unwrap();
     }
     let server = chat(&serde_json::json!({"answered":true,"statements":[
-        {"text":"Extend repayment.", "evidence":[{"source":"loan3.rs:1-1","quote":"fn renew_loan_3() {}"}]}
+        {"text":"Extend repayment.", "evidence":[{"source":"loan3.rs:1-1","start_line":1,"end_line":1}]}
     ], "search":["renew","loan"],"supported":[true]}));
     let output = run(
         repo.path(),
@@ -703,7 +738,7 @@ fn lỗi_sai_kiểu_không_để_lộ_nội_dung_model() {
         (
             "7",
             serde_json::json!({"answered":true,"supported":["private passage"], "statements":[
-                {"text":"It renews.", "evidence":[{"source":"loan3.rs:1-1","quote":"fn renew_loan_3() {}"}]}
+                {"text":"It renews.", "evidence":[{"source":"loan3.rs:1-1","start_line":1,"end_line":1}]}
             ]}),
         ),
         (
@@ -769,8 +804,8 @@ fn lượt_đối_chiếu_chỉ_nhận_ý_đã_khớp_và_dòng_thật_của_ý_
         chats += 1;
         if chats == 1 {
             return chat_body(&serde_json::json!({"answered":true,"statements":[
-                {"text":"Renew.", "evidence":[{"source":"loan3.rs:1-1","quote":"fn renew_loan_3() {}"}]},
-                {"text":"Guess.", "evidence":[{"source":"loan2.rs:1-1","quote":"fn absent() {}"}]}
+                {"text":"Renew.", "evidence":[{"source":"loan3.rs:1-1","start_line":1,"end_line":1}]},
+                {"text":"Guess.", "evidence":[{"source":"loan2.rs:1-1","start_line":2,"end_line":2}]}
             ]}));
         }
         send.send(serde_json::from_slice::<Value>(body).unwrap())
@@ -804,7 +839,7 @@ fn hỏi_đúng_tên_hàm_lấy_trọn_thân_và_bỏ_lượt_mở_rộng() {
     fs::write(repo.path().join("catalog.ts"), source).unwrap();
     let server = chat(
         &serde_json::json!({"answered":true,"search":[],"supported":[true],"statements":[
-            {"text":"42","evidence":[{"source":"catalog.ts:2-51","quote":"return 42;"}]}
+            {"text":"42","evidence":[{"source":"catalog.ts:2-51","start_line":50,"end_line":50}]}
         ]}),
     );
     let reply = json(&run(
@@ -861,7 +896,7 @@ fn từ_chối_bằng_chứng_của_hàm_khác_khi_hỏi_đích_danh() {
     fs::write(repo.path().join("catalog.ts"),"class Catalog {\n  listBooks() {\n    return 42;\n  }\n  findBook() {\n    return 0;\n  }\n}").unwrap();
     let server = chat(
         &serde_json::json!({"answered":true,"supported":[true],"statements":[
-            {"text":"Zero","evidence":[{"source":"catalog.ts:1-8","quote":"return 0;"}]}
+            {"text":"Zero","evidence":[{"source":"catalog.ts:1-8","start_line":6,"end_line":6}]}
         ]}),
     );
     let reply = json(&run(
@@ -884,7 +919,7 @@ fn chấp_nhận_lời_gọi_hàm_trong_phương_thức_khác() {
     fs::write(repo.path().join("catalog.rs"), "mod catalog {\n    pub fn list_books() {\n        display();\n    }\n    fn refresh() {\n        list_books();\n    }\n}").unwrap();
     let server = chat(
         &serde_json::json!({"answered":true,"supported":[true],"statements":[
-            {"text":"refresh","evidence":[{"source":"catalog.rs:1-8","quote":"list_books();"}]}
+            {"text":"refresh","evidence":[{"source":"catalog.rs:1-8","start_line":6,"end_line":6}]}
         ]}),
     );
     let reply = json(&run(
@@ -910,7 +945,7 @@ fn giá_trị_trả_về_của_hàm_con_không_chứng_minh_kết_quả_hàm_ngo
     .unwrap();
     let server = chat(
         &serde_json::json!({"answered":true,"supported":[true],"statements":[
-            {"text":"Zero","evidence":[{"source":"catalog.js:1-6","quote":"return 0;"}]}
+            {"text":"Zero","evidence":[{"source":"catalog.js:1-6","start_line":3,"end_line":3}]}
         ]}),
     );
     let reply = json(&run(
@@ -980,13 +1015,13 @@ fn dẫn_nhầm_thành_phần_thì_tìm_lại_dù_bản_nháp_không_đề_ngh�
         }
         if prompt.starts_with("You answer") {
             reads += 1;
-            let (source, quote) = if reads == 1 {
+            let (source, claim) = if reads == 1 {
                 ("billing.ts:1-1", "const ORDER_TIMEOUT = 60;")
             } else {
                 ("parcel-tracking-worker.ts:1-1", "const AGE = 15;")
             };
             return chat_body(
-                &serde_json::json!({"answered":true,"search":[],"statements":[{"text":quote,"evidence":[{"source":source,"quote":quote}]}]}),
+                &serde_json::json!({"answered":true,"search":[],"statements":[{"text":claim,"evidence":[{"source":source,"start_line":1,"end_line":1}]}]}),
             );
         }
         chat_body(
@@ -1023,7 +1058,7 @@ fn dẫn_nhầm_thành_phần_thì_tìm_lại_dù_bản_nháp_không_đề_ngh�
 #[test]
 fn từ_chối_bản_nháp_vượt_năm_ý_dù_model_xác_nhận_tất_cả() {
     let repo = repository();
-    let statement = serde_json::json!({"text":"Renew.","evidence":[{"source":"loan3.rs:1-1","quote":"fn renew_loan_3() {}"}]});
+    let statement = serde_json::json!({"text":"Renew.","evidence":[{"source":"loan3.rs:1-1","start_line":1,"end_line":1}]});
     let server = chat(
         &serde_json::json!({"answered":true,"statements":vec![statement;6],"supported":vec![true;6]}),
     );
