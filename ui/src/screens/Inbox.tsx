@@ -50,9 +50,9 @@ export function InboxBell({ feed, trees, onOpen }: InboxProps) {
         {unread.length > 0 && <b>{count(unread.length)}</b>}
       </button>
       {spot && (
-        <section className="ib-popover" aria-label="Hộp tin" style={spot}>
+        <section className="ib-popover" aria-label="Thông báo" style={spot}>
           <header className="ib-head">
-            <b>Hộp tin</b>
+            <b>Thông báo</b>
             <button type="button" disabled={unread.length === 0} onClick={() => void feed.markRead(unread)}>
               Đánh dấu đã đọc hết
             </button>
