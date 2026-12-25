@@ -479,3 +479,4 @@ export const WorktreeIcon = () => (
 );
 export const QuestionIcon = () => <Icon><path d="M4 15.5V6a2.5 2.5 0 0 1 2.5-2.5h7A2.5 2.5 0 0 1 16 6v5a2.5 2.5 0 0 1-2.5 2.5H7z" /><path d="M8.4 7.4a1.7 1.7 0 0 1 3.2.6c0 1.2-1.6 1.4-1.6 2.4M10 12.1v.1" /></Icon>;
 export const CloudIcon = () => <Icon><path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6 4.6 4.6 0 0 0-8.9 1.2A2.7 2.7 0 0 0 6 15.5z" /></Icon>;
+export const BellIcon = () => <Icon><path d="M15.2 8.5a5.2 5.2 0 0 0-10.4 0c0 6-2 6-2 7.2h14.4c0-1.2-2-1.2-2-7.2ZM8 18h4" /></Icon>;

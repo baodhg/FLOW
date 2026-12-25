@@ -1,0 +1,442 @@
+use std::collections::HashMap;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use flow_local::error::{Error, ErrorCode, Result, require};
+use flow_local::output::ErrorBody;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use tauri::ipc::Channel;
+
+use crate::agents::{AgentSessionInfo, AgentSupervisor};
+use crate::private_file::replace_json;
+use crate::settings::SettingsFile;
+
+const FILE: &str = "inbox.json";
+const SECTION: &str = "inbox";
+const MAX_ITEMS: usize = 200;
+const MAX_MUTED_BYTES: usize = 256 * 1024;
+const POLL_INTERVAL: Duration = Duration::from_secs(1);
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InboxKind {
+    Waiting,
+    Done,
+    Failed,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct InboxItem {
+    pub id: u64,
+    pub agent: String,
+    pub worktree: String,
+    pub branch: String,
+    pub kind: InboxKind,
+    pub at: u64,
+    pub read: bool,
+    #[serde(skip_deserializing)]
+    pub session: Option<u64>,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct InboxState {
+    pub items: Vec<InboxItem>,
+    pub dropped: u64,
+    pub problems: Vec<ErrorBody>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default)]
+pub struct InboxSettings {
+    pub waiting: bool,
+    pub done: bool,
+    pub failed: bool,
+    pub muted_worktrees: Vec<String>,
+}
+
+impl Default for InboxSettings {
+    fn default() -> Self {
+        Self {
+            waiting: true,
+            done: true,
+            failed: true,
+            muted_worktrees: Vec::new(),
+        }
+    }
+}
+
+impl InboxSettings {
+    fn allows(&self, kind: InboxKind, worktree: &str) -> bool {
+        let is_on = match kind {
+            InboxKind::Waiting => self.waiting,
+            InboxKind::Done => self.done,
+            InboxKind::Failed => self.failed,
+        };
+        is_on && !self.muted_worktrees.iter().any(|muted| muted == worktree)
+    }
+}
+
+impl InboxKind {
+    fn of(state: &str) -> Option<Self> {
+        match state {
+            "waiting" => Some(Self::Waiting),
+            "exited" => Some(Self::Done),
+            "failed" => Some(Self::Failed),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct Kept {
+    items: Vec<InboxItem>,
+    dropped: u64,
+}
+
+impl Kept {
+    fn trim(&mut self) {
+        let excess = self.items.len().saturating_sub(MAX_ITEMS);
+        self.items.drain(..excess);
+        self.dropped += excess as u64;
+    }
+}
+
+pub struct Inbox(Arc<Watch>);
+
+struct Watch {
+    supervisor: Arc<AgentSupervisor>,
+    settings: SettingsFile,
+    path: PathBuf,
+    state: Mutex<State>,
+}
+
+#[derive(Default)]
+struct State {
+    kept: Kept,
+    seen: HashMap<u64, String>,
+    can_save: bool,
+    load_problem: Option<ErrorBody>,
+    save_problem: Option<ErrorBody>,
+    settings_problem: Option<ErrorBody>,
+    page: Option<Channel<InboxState>>,
+    polling: Option<Sender<()>>,
+}
+
+impl State {
+    fn shown(&self) -> InboxState {
+        let problems = [
+            &self.load_problem,
+            &self.save_problem,
+            &self.settings_problem,
+        ];
+        InboxState {
+            items: self.kept.items.clone(),
+            dropped: self.kept.dropped,
+            problems: problems.into_iter().flatten().cloned().collect(),
+        }
+    }
+
+    fn publish(&self) {
+        if let Some(page) = &self.page {
+            let _ = page.send(self.shown());
+        }
+    }
+
+    fn keep(&mut self, path: &Path) {
+        if self.can_save {
+            let saved = replace_json(path, "inbox", &self.kept);
+            self.save_problem = saved.err().map(|error| (&error).into());
+        }
+        self.publish();
+    }
+}
+
+impl Inbox {
+    pub fn over(settings: SettingsFile, supervisor: Arc<AgentSupervisor>) -> Self {
+        let path = settings.beside(FILE);
+        let state = opened(&path);
+        Self(Arc::new(Watch {
+            supervisor,
+            settings,
+            path,
+            state: Mutex::new(state),
+        }))
+    }
+
+    pub fn state(&self) -> InboxState {
+        self.0.state().shown()
+    }
+
+    pub fn show(&self, page: Channel<InboxState>) {
+        let mut state = self.0.state();
+        state.page = Some(page);
+        state.publish();
+    }
+
+    pub fn follow(&self) {
+        let mut state = self.0.state();
+        if state.polling.is_some() {
+            return;
+        }
+        let (sender, stop) = channel();
+        state.polling = Some(sender);
+        let watch = Arc::downgrade(&self.0);
+        thread::spawn(move || keep_reading(&watch, &stop));
+    }
+
+    pub fn is_following(&self) -> bool {
+        self.0.state().polling.is_some()
+    }
+
+    pub fn refresh(&self) {
+        self.0.refresh();
+    }
+
+    pub fn observe(&self, sessions: &[AgentSessionInfo]) {
+        self.0.observe(&mut self.0.state(), sessions);
+    }
+
+    pub fn mark_read(&self, ids: &[u64]) {
+        let mut state = self.0.state();
+        let items = state.kept.items.iter_mut();
+        let mut has_changed = false;
+        for item in items.filter(|item| !item.read && ids.contains(&item.id)) {
+            item.read = true;
+            has_changed = true;
+        }
+        if has_changed {
+            state.keep(&self.0.path);
+        }
+    }
+
+    pub fn settings(&self) -> Result<InboxSettings> {
+        read_settings(&self.0.settings)
+    }
+
+    pub fn save_settings(&self, wanted: &InboxSettings) -> Result<()> {
+        let muted = &wanted.muted_worktrees;
+        require(
+            muted.iter().all(|path| Path::new(path).is_absolute()),
+            ErrorCode::InvalidArgument,
+            || "a muted worktree must be an absolute path".to_owned(),
+        )?;
+        require(
+            muted.iter().map(String::len).sum::<usize>() <= MAX_MUTED_BYTES,
+            ErrorCode::InvalidArgument,
+            || format!("the muted worktrees are larger than {MAX_MUTED_BYTES} bytes"),
+        )?;
+        self.0.settings.change(|settings| {
+            let mut section = section_of(settings.remove(SECTION))?;
+            for (name, is_on) in [
+                ("waiting", wanted.waiting),
+                ("done", wanted.done),
+                ("failed", wanted.failed),
+            ] {
+                if is_on {
+                    section.remove(name);
+                } else {
+                    section.insert(name.to_owned(), Value::Bool(false));
+                }
+            }
+            if muted.is_empty() {
+                section.remove("muted_worktrees");
+            } else {
+                section.insert("muted_worktrees".to_owned(), muted.clone().into());
+            }
+            if !section.is_empty() {
+                settings.insert(SECTION.to_owned(), Value::Object(section));
+            }
+            Ok(())
+        })?;
+        let mut state = self.0.state();
+        if state.settings_problem.take().is_some() {
+            state.publish();
+        }
+        Ok(())
+    }
+
+    pub fn stop(&self) {
+        let mut state = self.0.state();
+        state.page = None;
+        state.polling = None;
+    }
+}
+
+impl Watch {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn refresh(&self) {
+        let mut state = self.state();
+        let sessions = self.supervisor.list();
+        self.observe(&mut state, &sessions);
+    }
+
+    fn observe(&self, state: &mut State, sessions: &[AgentSessionInfo]) {
+        let entered: Vec<(&AgentSessionInfo, InboxKind)> = sessions
+            .iter()
+            .filter(|session| state.seen.get(&session.id) != Some(&session.state))
+            .filter_map(|session| Some((session, InboxKind::of(&session.state)?)))
+            .collect();
+        state.seen = sessions
+            .iter()
+            .map(|session| (session.id, session.state.clone()))
+            .collect();
+        if entered.is_empty() {
+            return;
+        }
+        let (settings, problem) = match read_settings(&self.settings) {
+            Ok(settings) => (settings, None),
+            Err(error) => (InboxSettings::default(), Some((&error).into())),
+        };
+        let has_new_problem = state.settings_problem != problem;
+        state.settings_problem = problem;
+        let mut next = state.kept.items.last().map_or(1, |item| item.id + 1);
+        let before = next;
+        for (session, kind) in entered {
+            if !settings.allows(kind, &session.worktree) {
+                continue;
+            }
+            state.kept.items.push(InboxItem {
+                id: next,
+                agent: session.name.clone(),
+                worktree: session.worktree.clone(),
+                branch: session.branch.clone(),
+                kind,
+                at: now(),
+                read: false,
+                session: Some(session.id),
+            });
+            next += 1;
+        }
+        if next > before {
+            state.kept.trim();
+            state.keep(&self.path);
+        } else if has_new_problem {
+            state.publish();
+        }
+    }
+
+    fn rest(&self) -> bool {
+        let mut state = self.state();
+        if self.supervisor.has_running() {
+            return false;
+        }
+        let sessions = self.supervisor.list();
+        self.observe(&mut state, &sessions);
+        state.polling = None;
+        true
+    }
+}
+
+fn keep_reading(watch: &Weak<Watch>, stop: &Receiver<()>) {
+    loop {
+        let Some(watch) = watch.upgrade() else {
+            return;
+        };
+        watch.refresh();
+        if watch.rest() {
+            return;
+        }
+        drop(watch);
+        if stop.recv_timeout(POLL_INTERVAL) != Err(RecvTimeoutError::Timeout) {
+            return;
+        }
+    }
+}
+
+fn opened(path: &Path) -> State {
+    let unreadable = |message: String, error: io::Error| {
+        Some((&Error::new(ErrorCode::WorkspaceUnreadable, message).caused_by(error)).into())
+    };
+    let contents = match fs::read(path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return State {
+                can_save: true,
+                ..State::default()
+            };
+        }
+        Err(error) => {
+            let message = format!(
+                "cannot read the inbox file {}; it was left unchanged and new items are not saved",
+                path.display()
+            );
+            return State {
+                load_problem: unreadable(message, error),
+                ..State::default()
+            };
+        }
+    };
+    let broken = match serde_json::from_slice::<Kept>(&contents) {
+        Ok(mut kept) => {
+            kept.trim();
+            return State {
+                kept,
+                can_save: true,
+                ..State::default()
+            };
+        }
+        Err(error) => error,
+    };
+    let aside = path.with_file_name(format!("inbox.broken-{}.json", now()));
+    let what = format!(
+        "the inbox file {} is broken at line {}, column {}",
+        path.display(),
+        broken.line(),
+        broken.column()
+    );
+    match fs::rename(path, &aside) {
+        Ok(()) => {
+            let message = format!(
+                "{what}; it was kept as {} and a new list was started",
+                aside.display()
+            );
+            let error = Error::new(ErrorCode::InvalidArgument, message).caused_by(broken);
+            State {
+                can_save: true,
+                load_problem: Some((&error).into()),
+                ..State::default()
+            }
+        }
+        Err(error) => State {
+            load_problem: unreadable(
+                format!("{what} and cannot be set aside, so new items are not saved"),
+                error,
+            ),
+            ..State::default()
+        },
+    }
+}
+
+fn read_settings(file: &SettingsFile) -> Result<InboxSettings> {
+    let section = section_of(file.read()?.remove(SECTION))?;
+    serde_json::from_value(Value::Object(section)).map_err(|error| {
+        Error::new(ErrorCode::InvalidArgument, "the inbox settings are invalid").caused_by(error)
+    })
+}
+
+fn section_of(section: Option<Value>) -> Result<Map<String, Value>> {
+    match section {
+        None => Ok(Map::new()),
+        Some(Value::Object(section)) => Ok(section),
+        Some(_) => Err(Error::new(
+            ErrorCode::InvalidArgument,
+            "the inbox settings are not an object; they were left unchanged",
+        )),
+    }
+}
+
+fn now() -> u64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.map_or(0, |since| {
+        u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+    })
+}

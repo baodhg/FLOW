@@ -65,6 +65,80 @@ export interface AgentSession {
   setup_output: string | null;
   setup_exit_code: number | null;
   setup_state: "running" | "done" | "failed" | null;
+  resumed_from: string | null;
+  resumed_title: string | null;
+}
+
+export interface PastSession {
+  id: string;
+  agent: string;
+  provider: string;
+  title: string;
+  folder: string;
+  folder_exists: boolean;
+  worktree: string | null;
+  branch: string | null;
+  last_active_at: number;
+  turns: number;
+  excerpt: string | null;
+}
+
+export interface SkippedTranscript {
+  path: string;
+  reason: "damaged" | "too_large" | "unknown_format" | "unreadable";
+  detail: string;
+}
+
+export interface PastSessionList {
+  sessions: PastSession[];
+  total: number;
+  capped: number;
+  partly_searched: number;
+  elsewhere: number;
+  subagents: number;
+  empty: number;
+  sources: { agent: string; path: string; files: number }[];
+  skipped: SkippedTranscript[];
+}
+
+export interface PastTurn {
+  speaker: "user" | "agent";
+  text: string;
+  at: number;
+  omitted_characters: number;
+}
+
+export interface PastSessionPage {
+  session: PastSession;
+  path: string;
+  turns: PastTurn[];
+  earlier_turns: number;
+  redacted_lines: number;
+  hidden_items: number;
+  unread_lines: number;
+}
+
+export type InboxKind = "waiting" | "done" | "failed";
+
+export interface InboxItem {
+  id: number;
+  agent: string;
+  worktree: string;
+  branch: string;
+  kind: InboxKind;
+  at: number;
+  read: boolean;
+  session: number | null;
+}
+
+export interface InboxState {
+  items: InboxItem[];
+  dropped: number;
+  problems: ErrorBody[];
+}
+
+export interface InboxSettings extends Record<InboxKind, boolean> {
+  muted_worktrees: string[];
 }
 
 export type AgentPlace = { kind: "new_worktree"; name: string; base: string } | { kind: "here" };
@@ -94,6 +168,7 @@ export interface SearchOptions {
 }
 
 export interface WorktreeChoice {
+  kind: "git" | "folder";
   id: string | null;
   path: string;
   repository: string;
@@ -111,6 +186,13 @@ export interface WorktreeSetupConfig {
   startup: "wait" | "now";
   source: "repo" | "personal";
   approved: boolean;
+}
+
+export interface FolderChanges {
+  files: ChangedFile[];
+  omitted: Record<string, number>;
+  capped: number;
+  agents: number;
 }
 
 export interface WorktreeList {
@@ -320,13 +402,21 @@ interface Commands {
   stop_agent_session: { input: { id: number }; output: null };
   remove_agent_worktree: { input: { id: number; confirmed: boolean; archive_failed_confirmed?: boolean }; output: null };
   list_worktrees: { input: undefined; output: Success<WorktreeList> };
+  folder_changes: { input: { worktree: string }; output: FolderChanges };
   read_interface: { input: undefined; output: Record<string, unknown> };
   save_interface: { input: { name: string; value: unknown }; output: null };
   read_diff: { input: { worktree: string; mode: CompareMode; branch: string | null }; output: Success<LabeledDiff> };
   watch_branches: { input: { output: Channel<BranchStatus[]> }; output: null };
+  watch_inbox: { input: { output: Channel<InboxState> }; output: null };
+  mark_inbox_read: { input: { ids: number[] }; output: null };
+  inbox_settings: { input: undefined; output: InboxSettings };
+  save_inbox_settings: { input: { settings: InboxSettings }; output: InboxSettings };
   resources: { input: undefined; output: Resources };
   resource_apps: { input: { metric: Metric }; output: AppList };
   close_resources: { input: undefined; output: null };
+  list_past_sessions: { input: { query: string; reload: boolean }; output: Success<PastSessionList> };
+  read_past_session: { input: { id: string; before: number | null }; output: Success<PastSessionPage> };
+  resume_past_session: { input: { id: string }; output: AgentSession };
 }
 
 declare global {
@@ -353,6 +443,7 @@ export const readInterface = () => call("read_interface");
 export const saveInterface = (name: string, value: unknown) => call("save_interface", { name, value });
 export const readFile = (path: string) => call("read_file", { path });
 export const listWorktrees = () => call("list_worktrees");
+export const readFolderChanges = (worktree: string) => call("folder_changes", { worktree });
 export const readDiff = (worktree: string, mode: CompareMode, branch?: string) => call("read_diff", { worktree, mode, branch: branch ?? null });
 export const readResources = () => call("resources");
 export const readResourceApps = (metric: Metric) => call("resource_apps", { metric });
@@ -376,6 +467,10 @@ export const listAgentSessions = () => call("list_agent_sessions");
 export const stopAgentSession = (id: number) => call("stop_agent_session", { id });
 export const removeAgentWorktree = (id: number, confirmed: boolean, archiveFailedConfirmed = false) => call("remove_agent_worktree", { id, confirmed, archive_failed_confirmed: archiveFailedConfirmed });
 
+export const listPastSessions = (query: string, reload: boolean) => call("list_past_sessions", { query, reload });
+export const readPastSession = (id: string, before: number | null) => call("read_past_session", { id, before });
+export const resumePastSession = (id: string) => call("resume_past_session", { id });
+
 export const forgetAgentSession = (id: number) => call("forget_agent_session", { id });
 
 export async function openTerminal(path: string, size: TerminalSize, onMessage: (message: ArrayBuffer | TerminalEvent) => void): Promise<number> {
@@ -389,6 +484,14 @@ export async function attachAgent(id: number, onMessage: (message: ArrayBuffer |
 export async function watchBranches(onMessage: (trees: BranchStatus[]) => void): Promise<void> {
   await call("watch_branches", { output: channel(onMessage) });
 }
+
+export async function watchInbox(onMessage: (state: InboxState) => void): Promise<void> {
+  await call("watch_inbox", { output: channel(onMessage) });
+}
+
+export const markInboxRead = (ids: number[]) => call("mark_inbox_read", { ids });
+export const readInboxSettings = () => call("inbox_settings");
+export const saveInboxSettings = (settings: InboxSettings) => call("save_inbox_settings", { settings });
 
 function channel<Message>(onMessage: Channel<Message>["onmessage"]): Channel<Message> {
   if (!window.__TAURI__) throw new Error(OUTSIDE_DESK);

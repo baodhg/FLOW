@@ -87,7 +87,7 @@ test("tên gốc so sánh nói rõ khi phải lùi về merge-base", () => {
 });
 
 test("dùng số thay đổi đã poll cho cây agent đang hoạt động", () => {
-  const worktree: WorktreeChoice = { id: ".", path: "/w/one", repository: "one", base_branch: "main", branch: "main", changed: 1, untracked: 1 };
+  const worktree: WorktreeChoice = { kind: "git", id: ".", path: "/w/one", repository: "one", base_branch: "main", branch: "main", changed: 1, untracked: 1 };
   assert.equal(pendingCount(worktree, { ...status([]), changed_files: 4 }), 4);
   assert.equal(pendingCount(worktree, undefined), 2);
 });

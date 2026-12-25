@@ -36,6 +36,7 @@ FLOW/
 | `desk/icons/` | Icon của ứng dụng | Icon trong giao diện | `icon` |
 | `ui/` | Cấu hình npm, TypeScript và build | Kết quả build, thư viện đã tải | Tên do công cụ quy định |
 | `ui/preview/` | Desk giả trả dữ liệu mẫu để xem giao diện trên trình duyệt | Gọi lõi thật, đọc tệp, gọi mạng | `camelCase.ts` |
+| `ui/preview/fake/` | Dữ liệu mẫu và lệnh IPC giả của từng tính năng | Gọi lõi thật, dữ liệu từ dự án riêng tư | `kebab-case.ts` theo tính năng |
 | `ui/src/` | Khung ứng dụng, cửa gọi lõi, hàm thuần | Gọi mạng, dữ liệu từ dự án riêng tư | Component `PascalCase.tsx`, còn lại `camelCase.ts` |
 | `ui/src/kit/` | Thành phần dùng lại, màu, chữ, không biết gì về lõi | Gọi lõi, chữ riêng của một màn | Component `PascalCase.tsx`, còn lại `camelCase.ts` |
 | `ui/src/kit/fonts/` | Font và giấy phép OFL | Font tải từ mạng lúc chạy | Tên font và nhóm ký tự |
@@ -78,8 +79,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/error.rs` | Mã lỗi, mã thoát, gợi ý |
 | `src/output.rs` | Lớp bọc JSON, metadata, cảnh báo, sinh schema |
 | `src/page.rs` | Con trỏ và thông tin trang |
+| `src/past_sessions.rs` | Danh sách phiên agent cũ giữ trong bộ nhớ: lọc theo thư mục được phép, tìm không dấu, phân trang |
 | `src/workspace.rs` | Quét repo, bỏ tệp nhạy cảm, che dòng giống bí mật |
 | `src/text.rs` | Bỏ dấu, tách tên định danh, ước lượng số token |
+| `src/transcripts.rs` | Tìm và đọc bản ghi phiên của Claude và Codex: lượt, tiêu đề, che bí mật, lý do không đọc được |
 | `src/search.rs` | Cắt đoạn và xếp hạng BM25 |
 | `src/exact_search.rs` | Tìm chính xác từng chỗ khớp theo vị trí ký tự |
 | `src/harness.rs` | Đọc luật, plan, ghi nhớ từ FLOW Harness |
@@ -110,6 +113,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/workspace.rs` | Mở một tệp: không ra ngoài repo, không qua liên kết, che bí mật. Liệt kê tên tệp: đếm phần không hiện và phần bị cắt |
 | `tests/context.rs` | Không vượt ngân sách, không mất luật critical |
 | `tests/harness.rs` | Phân biệt đúng các trạng thái của Harness |
+| `tests/past_sessions.rs` | Lịch sử phiên trên home giả: tệp hỏng, tệp rất lớn, thư mục đã xoá, tìm không dấu, che bí mật |
 | `tests/bench.rs` | Số đo đúng, chỉ gọi loopback |
 | `tests/process.rs` | Chương trình treo bị dừng đúng hạn |
 | `tests/git.rs` | Repo, worktree, diff, bỏ tệp nhạy cảm và cách ly cấu hình git |
@@ -137,7 +141,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/lib.rs` | Ghép cấu hình, lệnh và cửa sổ |
 | `desk/src/window.rs` | Mở cửa sổ, menu thoát, câu hỏi trước khi đóng hoặc khi macOS thoát Desk, chặn điều hướng, cửa sổ mới và tải tệp |
 | `desk/src/folder.rs` | Giữ thư mục người dùng đã chọn |
-| `desk/src/places.rs` | Đổi mã worktree thành thư mục được phép |
+| `desk/src/inbox.rs` | Hộp tin: sinh mục khi phiên agent đổi trạng thái, lưu 200 mục, đọc và ghi phần `inbox` của cài đặt |
+| `desk/src/places.rs` | Hai vùng thư mục được phép, đổi mã worktree thành thư mục trong đó |
+| `desk/src/private_file.rs` | Thay một tệp JSON trong thư mục dữ liệu bằng tệp tạm quyền `0600` rồi đổi tên |
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
 | `desk/src/agents.rs` | Agent settings, worktree an toàn và phiên agent dưới Supervisor chung |
 | `desk/src/agent_launch.rs` | Ghép dòng lệnh agent từ quyền, model, effort và tham số; kiểm thay đổi và soạn nội dung hộp xác nhận |
@@ -145,6 +151,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/search_path.rs` | Hỏi shell đăng nhập một lần để lấy `PATH`, tìm chương trình agent trong đó |
 | `desk/src/branches.rs` | Giữ điểm xuất phát của từng cây trong bộ nhớ, đọc nhánh mỗi giây khi cây có agent chạy, đẩy thay đổi cho trang |
 | `desk/src/file_changes.rs` | Gán tệp đã đổi cho phiên agent theo giờ sửa và khoảng agent chạy |
+| `desk/src/folder_changes.rs` | Đọc tệp đổi trong thư mục thường, theo giờ sửa và luật bỏ qua của lõi |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
 | `desk/src/worktree_setup.rs` | Cấu hình worktree, kiểm tra đường dẫn, chép tệp, liên kết dùng chung và chạy setup qua PTY |
 | `desk/src/review.rs` | Danh sách worktree để soát, mã worktree tính từ thư mục đang mở |
@@ -152,10 +159,13 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/tests/config.rs` | Chính sách nội dung, capability và cửa sổ đúng như khai báo |
 | `desk/tests/menu.rs` | Mục thoát trên menu macOS đi qua câu hỏi trước khi đóng; chạy trên luồng chính |
 | `desk/tests/terminals.rs` | Terminal qua IPC: phạm vi thư mục, đầu ra, mã thoát, không còn tiến trình khi Desk đóng hoặc bị buộc thoát |
-| `desk/tests/ipc.rs` | Lệnh IPC từ chối đường dẫn ngoài thư mục, trang lạ và cửa sổ khác |
+| `desk/tests/ipc.rs` | Lệnh IPC, phạm vi thư mục, folder thường, worktree và agent |
+| `desk/tests/inbox.rs` | Chuỗi trạng thái sinh đúng mục, giới hạn 200, tắt theo loại và worktree, tệp hỏng hoặc không ghi được |
 | `desk/tests/workspace.rs` | Agent chạy trong worktree mới hoặc cây có sẵn, xoá an toàn, cây thư mục, phạm vi tìm và bố cục đã lưu |
+| `desk/tests/ipc.rs` | IPC của Desk, gồm liệt kê folder, chạy agent tại chỗ và chuyển folder thành repo |
 | `desk/tests/agents.rs` | Worktree an toàn, agent giả, dừng phiên và dọn sau SIGKILL |
 | `desk/tests/agent_launch.rs` | `PATH` của shell đăng nhập: tìm và chạy agent, quá hạn, shell hỏng, chỉ chạy một lần |
+| `desk/tests/past_sessions.rs` | Lệnh tiếp tục phiên cũ qua IPC, từ chối thư mục mất hoặc nằm ngoài vùng, không ghi vào home |
 | `desk/tests/model_catalog.rs` | Lệnh probe cố định và phân tích danh sách model từ Claude/Codex |
 | `desk/tests/agent_settings.rs` | Cờ của từng mức quyền, xác nhận trước khi ghi, che giá trị biến môi trường, giữ khoá lạ |
 | `desk/tests/agent_schema.rs` | Schema settings Desk khớp kiểu Rust |
@@ -173,6 +183,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/preview/main.ts` | Gắn Desk giả rồi nạp giao diện thật |
 | `ui/preview/install.ts` | Đặt Desk giả vào trang và nghe sự kiện tải lại |
 | `ui/preview/fakeDesk.ts` | Trả lời các lệnh IPC bằng dữ liệu mẫu |
+| `ui/preview/fake/inbox.ts` | Hộp tin mẫu và một mục mới đến sau vài giây |
+| `ui/preview/fake/session-history.ts` | Phiên cũ mẫu cho bản xem |
 | `ui/frozenPrototype.mjs` | Sửa xterm lúc build để chạy được khi `Object.prototype` bị khoá |
 | `ui/index.html` | Trang của cửa sổ chính |
 | `ui/resources.html` | Trang của bảng tài nguyên |
@@ -191,8 +203,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/agentText.test.ts` | Test tên, thời gian và văn bản dán |
 | `ui/src/branchTrail.ts` | Dòng nhánh, danh sách nhánh đã đổi, chế độ và tên gốc của diff |
 | `ui/src/branchTrail.test.ts` | Test dòng nhánh, danh sách nhánh và chế độ diff |
+| `ui/src/pastSessions.ts` | Nhóm phiên cũ theo ngày, lý do không tiếp tục được, tô chỗ khớp, ghép trang |
+| `ui/src/pastSessions.test.ts` | Test nhóm ngày, lý do khoá, đếm tệp bỏ qua, tô chỗ khớp, ghép trang |
 | `ui/src/activity.ts` | Nhóm phiên theo trạng thái, chia tệp cho từng phiên và phần không gán |
 | `ui/src/activity.test.ts` | Test nhóm phiên, nhãn ước đoán và số tệp không hiện |
+| `ui/src/inbox.ts` | Lọc và xếp mục hộp tin, tìm mục mới, tên worktree để hiện |
+| `ui/src/inbox.test.ts` | Test lọc, mục mới, tên cây và cây đã tắt tiếng |
 | `ui/src/interfaceStore.ts` | Đọc và lưu bố cục vào tệp cài đặt |
 | `ui/src/interfaceStore.test.ts` | Test gộp lần lưu, bỏ giá trị mặc định và không ghi khi đọc hỏng |
 | `ui/src/searchHits.ts` | Gom chỗ khớp theo worktree và tệp, cắt đoạn hiện |
@@ -201,8 +217,11 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/quickOpen.test.ts` | Test số dòng, thứ tự khớp, số đếm và tệp đã có tab |
 | `ui/src/fileLists.ts` | Danh sách tệp của các worktree đang cần, giữ trong bộ nhớ |
 | `ui/src/fileLists.test.ts` | Test đọc lần lượt, bỏ kết quả cây cũ và giữ lỗi |
-| `ui/src/workspaceLayout.ts` | Nhóm tab ở giữa: mở, đóng, chia, chuyển tab |
-| `ui/src/workspaceLayout.test.ts` | Test nhóm tab |
+| `ui/src/workspaceLayout.ts` | Nhóm tab ở giữa: mở, đóng, chia, chuyển tab, tìm các tab theo phạm vi đóng |
+| `ui/src/workspaceLayout.test.ts` | Test nhóm tab và phạm vi đóng |
+| `ui/src/contextMenus.ts` | Mục menu tab, nhóm tab, worktree và phiên agent |
+| `ui/src/contextMenus.test.ts` | Test mục menu và lý do mục bị vô hiệu |
+| `ui/src/clipboard.ts` | Chép văn bản vào clipboard, báo lỗi nếu không chép được |
 | `ui/src/worktreeColors.ts` | Màu của từng worktree cho nhóm tab và cây |
 | `ui/src/worktreeColors.test.ts` | Test màu worktree |
 | `ui/src/workspaceState.ts` | Trạng thái Workspace của một thư mục, chuyển terminal giữa hai vùng |
@@ -228,13 +247,27 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/terminal.css` | Kiểu của khung Terminal |
 | `ui/src/screens/Overview.tsx` | Màn Tổng quan |
 | `ui/src/screens/Workspace.tsx` | Màn Workspace: ghép bốn vùng, phím tắt và lệnh |
+| `ui/src/screens/TabGroups.tsx` | Nhóm tab giữa, kéo thả, menu tab và menu nhóm |
 | `ui/src/screens/QuickOpen.tsx` | Bảng Đi tới: tab, worktree, repo, tệp và chức năng |
 | `ui/src/screens/useFileLists.ts` | Nối danh sách tệp với bảng Đi tới đang mở |
 | `ui/src/screens/quick-open.css` | Kiểu của bảng Đi tới |
 | `ui/src/screens/SideBars.tsx` | Thanh icon bên trái để đổi màn và thanh icon của khung phải |
 | `ui/src/screens/WorktreeTree.tsx` | Cây repo, worktree và phiên agent |
-| `ui/src/screens/ActivityList.tsx` | Nút đổi Worktree và Agent ở thanh bên, danh sách Hoạt động |
+| `ui/preview/fake/plain-folder.ts` | Dữ liệu giả cho thư mục thường trong bản xem trước |
+| `ui/src/agentPlace.ts` | Chọn kế hoạch chạy agent theo loại cây |
+| `ui/src/agentPlace.test.ts` | Test kế hoạch chạy agent theo loại cây |
+| `ui/src/folderChanges.ts` | Ghép tên agent với danh sách tệp đổi của thư mục |
+| `ui/src/folderChanges.test.ts` | Test danh sách tệp đổi của thư mục |
+| `ui/src/screens/FolderChanges.tsx` | Danh sách tệp đổi trong thư mục thường |
+| `ui/src/screens/ActivityList.tsx` | Nút đổi Worktree, Agent và Lịch sử ở thanh bên, danh sách Hoạt động |
 | `ui/src/screens/activity.css` | Kiểu của danh sách Hoạt động |
+| `ui/src/screens/Inbox.tsx` | Chuông, bảng Hộp tin và thông báo nổi trong cửa sổ |
+| `ui/src/screens/InboxSettings.tsx` | Nhóm Thông báo trong Cài đặt |
+| `ui/src/screens/useInbox.ts` | Nhận hộp tin qua kênh, giữ thông báo nổi, đánh dấu đã đọc |
+| `ui/src/screens/inbox.css` | Kiểu của hộp tin và thông báo nổi |
+| `ui/src/screens/HistoryList.tsx` | Danh sách Lịch sử: tìm phiên cũ, nhóm theo ngày, nguồn và tệp bị bỏ qua |
+| `ui/src/screens/HistoryTab.tsx` | Tab phiên cũ chỉ đọc, xem lượt trước và nút Tiếp tục |
+| `ui/src/screens/history.css` | Kiểu của Lịch sử và tab phiên cũ |
 | `ui/src/screens/worktrees.ts` | Tên, mã và nhánh của worktree để hiện |
 | `ui/src/screens/NewAgent.tsx` | Bảng tạo phiên: worktree mới hoặc chạy tại đây |
 | `ui/src/screens/AgentSettings.tsx` | Dòng agent và quyền chung trong Cài đặt |
@@ -295,6 +328,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/diffRows.ts` | Ghép dòng hai bên, tìm phần chữ đổi trong dòng |
 | `ui/src/kit/diffRows.test.ts` | Test ghép dòng và phần chữ đổi |
 | `ui/src/kit/MenuButton.tsx` | Nút mở menu |
+| `ui/src/kit/MenuList.tsx` | Danh sách menu nổi có điều khiển bàn phím |
+| `ui/src/kit/ContextMenu.tsx` | Menu chuột phải, định vị trong cửa sổ và đóng theo vòng đời |
 | `ui/src/kit/CommandLine.tsx` | Lệnh để chép |
 | `ui/src/kit/ContextStrip.tsx` | Dải ngữ cảnh |
 | `ui/src/kit/DataRow.tsx` | Hàng nhãn và giá trị |

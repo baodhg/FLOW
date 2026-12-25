@@ -18,8 +18,12 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Không gian làm việc | `Workspace` | Các tệp đọc được của một repo, kèm số tệp bị bỏ qua và số dòng bị che |
 | Tệp nguồn | `SourceFile` | Một tệp văn bản đã qua bộ lọc bí mật |
 | Đi tới | `QuickOpen` | Bảng nhảy tới tab, worktree, repo hoặc tệp bằng `⌘P`; `⌘K` hoặc `>` để tìm chức năng |
+| Menu ngữ cảnh | `ContextMenu` | Menu mở bằng chuột phải trên tab, nhóm tab, worktree hoặc phiên agent |
+| Phạm vi đóng tab | `CloseScope` | Tab khác, tab bên phải hoặc tab cùng worktree trong nhóm hiện tại |
 | Hoạt động | `ActivityList` | Danh sách phiên agent ở thanh bên, xếp theo trạng thái, kèm tệp đã đổi |
 | Khoảng agent chạy | `AgentRun` | Lúc bắt đầu, lúc kết thúc và các đoạn có đầu ra của một phiên, dùng để gán tệp |
+| Hộp tin | `Inbox` | Danh sách lần một phiên agent chuyển sang chờ, xong hoặc lỗi, gom từ mọi worktree |
+| Thông báo nổi | `Toast` | Thẻ báo mục mới của hộp tin, chỉ hiện trong cửa sổ Desk |
 | Không gán agent | `unassigned` | Tệp đổi khi không có agent nào chạy, hoặc của phiên đã đóng |
 | Danh sách tệp | `FileList` | Tên các tệp mở được của một worktree, không kèm nội dung |
 | Lý do không hiện | `OmitReason` | Vì sao một mục không có tên trong danh sách tệp: `ignored`, `not_regular`, `nested_repository` hoặc một lý do bỏ qua |
@@ -87,6 +91,7 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `WorktreeList.unreadable` | danh sách `UnreadableRepository` | Repo không đọc được, kèm lý do |
 | `WorktreeList.skipped` | số nguyên | Số repo và mục không hiện |
 | `WorktreeChoice.id` | chuỗi hoặc null | Đường dẫn tương đối dùng để chọn worktree; null nếu ở ngoài thư mục đã mở |
+| `WorktreeChoice.kind` | `git` hoặc `folder` | Repo git hoặc thư mục thường |
 | `WorktreeChoice.path` | chuỗi | Đường dẫn worktree |
 | `WorktreeChoice.repository` | chuỗi | Tên thư mục repo |
 | `WorktreeChoice.base_branch` | chuỗi hoặc null | Nhánh gốc của repo |
@@ -175,6 +180,11 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `WorktreeSetup.copy` | danh sách đường dẫn tương đối | Tệp chép từ worktree gốc; tệp có sẵn không bị ghi đè và tệp thiếu được báo |
 | `WorktreeSetup.shared` | danh sách đường dẫn tương đối | Thư mục trong worktree gốc được liên kết vào worktree mới |
 | `WorktreeSetup.startup` | `wait` hoặc `now` | Cách agent khởi chạy so với lệnh setup |
+| `ResolvedWorktreeSetup.setup` | chuỗi hoặc null | Lệnh setup đang có hiệu lực |
+| `ResolvedWorktreeSetup.archive` | chuỗi hoặc null | Lệnh archive đang có hiệu lực |
+| `ResolvedWorktreeSetup.copy` | danh sách đường dẫn tương đối | Tệp sẽ chép khi tạo worktree |
+| `ResolvedWorktreeSetup.shared` | danh sách đường dẫn tương đối | Thư mục sẽ liên kết khi tạo worktree |
+| `ResolvedWorktreeSetup.startup` | `wait` hoặc `now` | Cách khởi chạy agent so với setup |
 | `ResolvedWorktreeSetup.source` | `repo` hoặc `personal` | Nguồn cấu hình đang có hiệu lực; cài đặt cá nhân ưu tiên hơn repo |
 | `ResolvedWorktreeSetup.approved` | đúng hoặc sai | Lệnh repo hiện tại đã được duyệt theo repo hay chưa |
 | `AgentDefinition.name` | chuỗi | Tên chọn agent |
@@ -243,6 +253,60 @@ startup = "wait"
 | `AgentSessionInfo.setup_output` | chuỗi hoặc null | Đầu ra setup worktree đã chạy |
 | `AgentSessionInfo.setup_exit_code` | số nguyên hoặc null | Mã thoát setup |
 | `AgentSessionInfo.setup_state` | `running`, `done`, `failed` hoặc null | Trạng thái setup đang chạy nền khi `startup = "now"` |
+| `InboxState.items` | danh sách `InboxItem` | Mục cũ trước, mới sau, tối đa 200 |
+| `InboxState.dropped` | số nguyên | Số mục cũ đã bỏ vì vượt 200 |
+| `InboxState.problems` | danh sách `ErrorBody` | Lỗi đang còn: tệp hộp tin hỏng hoặc không đọc, không ghi được; cài đặt hộp tin không dùng được |
+| `InboxItem.id` | số nguyên | Mã mục, tăng dần |
+| `InboxItem.agent` | chuỗi | Tên agent |
+| `InboxItem.worktree` | đường dẫn | Cây của phiên |
+| `InboxItem.branch` | chuỗi | Nhánh của cây lúc phiên bắt đầu |
+| `InboxItem.kind` | `waiting`, `done` hoặc `failed` | Phiên vừa chuyển sang chờ, xong với mã 0, hoặc lỗi. Phiên người dùng bấm Dừng không sinh mục |
+| `InboxItem.at` | số nguyên | Lúc Desk thấy lần chuyển, mili giây từ mốc Unix |
+| `InboxItem.read` | đúng hoặc sai | Đã đọc |
+| `InboxItem.session` | số nguyên hoặc null | Mã phiên để mở tab; null với mục có từ lần mở Desk trước, vì mã phiên được cấp lại |
+| `InboxSettings.waiting` | đúng hoặc sai | Có sinh mục khi agent chờ không; mặc định đúng |
+| `InboxSettings.done` | đúng hoặc sai | Có sinh mục khi agent xong không; mặc định đúng |
+| `InboxSettings.failed` | đúng hoặc sai | Có sinh mục khi agent lỗi không; mặc định đúng |
+| `InboxSettings.muted_worktrees` | danh sách đường dẫn đầy đủ | Cây không sinh mục |
+| `AgentSessionInfo.resumed_from` | chuỗi hoặc null | Mã phiên cũ đang được tiếp tục; null với phiên mới |
+| `AgentSessionInfo.resumed_title` | chuỗi hoặc null | Tiêu đề phiên cũ, đã che bí mật |
+| `PastSessionList.sessions` | danh sách `PastSession` | Phiên cũ khớp truy vấn, mới nhất trước, tối đa 500 |
+| `PastSessionList.total` | số nguyên | Số phiên cũ trong hai vùng thư mục được phép, trước khi lọc |
+| `PastSessionList.capped` | số nguyên | Số phiên khớp nhưng không trả vì quá giới hạn |
+| `PastSessionList.partly_searched` | số nguyên | Số phiên chỉ tìm được một phần nội dung vì quá dài |
+| `PastSessionList.elsewhere` | số nguyên | Số bản ghi của thư mục ngoài hai vùng, chỉ đọc phần đầu tệp |
+| `PastSessionList.subagents` | số nguyên | Số bản ghi của agent phụ, không hiện |
+| `PastSessionList.empty` | số nguyên | Số bản ghi chưa có lượt nào |
+| `PastSessionList.sources` | danh sách `TranscriptSource` | Nơi đã đọc |
+| `PastSessionList.skipped` | danh sách `SkippedTranscript` | Tệp hoặc thư mục không đọc được |
+| `TranscriptSource.agent` | `claude` hoặc `codex` | Agent ghi bản ghi |
+| `TranscriptSource.path` | chuỗi | Thư mục bản ghi, bắt đầu bằng `~` |
+| `TranscriptSource.files` | số nguyên | Số tệp bản ghi tìm thấy, gồm của agent phụ |
+| `SkippedTranscript.path` | chuỗi | Đường dẫn, bắt đầu bằng `~` |
+| `SkippedTranscript.reason` | `damaged`, `too_large`, `unknown_format` hoặc `unreadable` | Lý do bỏ qua |
+| `SkippedTranscript.detail` | chuỗi | Nguyên nhân cụ thể, như số dòng hỏng hoặc cỡ tệp |
+| `PastSession.id` | UUID | Mã phiên do agent cấp |
+| `PastSession.agent` | `claude` hoặc `codex` | Agent đã chạy phiên |
+| `PastSession.provider` | chuỗi | Nhà cung cấp của agent |
+| `PastSession.title` | chuỗi | Tên có sẵn trong bản ghi, không có thì câu hỏi đầu; đã che bí mật, có thể rỗng |
+| `PastSession.folder` | đường dẫn | Thư mục làm việc của phiên |
+| `PastSession.folder_exists` | đúng hoặc sai | Thư mục còn và vẫn nằm trong hai vùng |
+| `PastSession.worktree` | đường dẫn hoặc null | Worktree git chứa thư mục; null khi không có |
+| `PastSession.branch` | chuỗi hoặc null | Nhánh ghi trong bản ghi |
+| `PastSession.last_active_at` | số nguyên | Lần hoạt động cuối, mili giây từ mốc Unix |
+| `PastSession.turns` | số nguyên | Số lượt; các đoạn liền nhau của agent tính là một lượt |
+| `PastSession.excerpt` | chuỗi hoặc null | Đoạn nội dung quanh chỗ khớp; null khi chỉ khớp tên |
+| `PastSessionPage.session` | `PastSession` | Phiên đang xem |
+| `PastSessionPage.path` | chuỗi | Tệp bản ghi, bắt đầu bằng `~` |
+| `PastSessionPage.turns` | danh sách `Turn` | Tối đa 20 lượt, cũ trước mới sau |
+| `PastSessionPage.earlier_turns` | số nguyên | Số lượt đứng trước trang này |
+| `PastSessionPage.redacted_lines` | số nguyên | Số dòng bị che trong cả phiên |
+| `PastSessionPage.hidden_items` | số nguyên | Số mục không hiện: lệnh công cụ, suy luận, ảnh, nội dung hệ thống |
+| `PastSessionPage.unread_lines` | số nguyên | 1 khi dòng cuối đang ghi dở, không thì 0 |
+| `Turn.speaker` | `user` hoặc `agent` | Người nói |
+| `Turn.text` | chuỗi | Lời nói, đã che bí mật |
+| `Turn.at` | số nguyên | Thời điểm, mili giây từ mốc Unix |
+| `Turn.omitted_characters` | số nguyên | Số ký tự đầu bị cắt khi lượt quá dài |
 | `BranchStatus.worktree` | đường dẫn | Cây được theo dõi |
 | `BranchStatus.start` | `BranchPoint` hoặc null | Điểm xuất phát của cây; null khi không chụp được |
 | `BranchStatus.current` | `BranchPoint` hoặc null | Nhánh và commit hiện tại; null khi không đọc được |
@@ -262,12 +326,17 @@ startup = "wait"
 | `WorktreeList.unreadable` | danh sách `UnreadableRepository` | Repo không đọc được |
 | `WorktreeList.skipped` | số nguyên | Số liên kết tượng trưng không đi theo |
 | `WorktreeChoice.id` | chuỗi hoặc null | Mã worktree: đường dẫn tính từ thư mục đang mở, `.` là chính thư mục đó; đường dẫn đầy đủ khi nằm trong thư mục worktree đã chọn; null khi nằm ngoài cả hai hoặc không còn trên đĩa |
+| `WorktreeChoice.kind` | `git` hoặc `folder` | Repo git hoặc thư mục thường |
 | `WorktreeChoice.path` | chuỗi | Đường dẫn đầy đủ để hiển thị |
 | `WorktreeChoice.repository` | chuỗi | Tên thư mục của worktree gốc |
 | `WorktreeChoice.base_branch` | chuỗi hoặc null | Nhánh của worktree gốc |
 | `WorktreeChoice.branch` | chuỗi hoặc null | Nhánh; null nếu tách rời |
 | `WorktreeChoice.changed` | số nguyên | Số tệp đã theo dõi có thay đổi chưa commit |
 | `WorktreeChoice.untracked` | số nguyên | Số mục chưa theo dõi |
+| `FolderChanges.files` | danh sách `ChangedFile` | Tệp có giờ sửa sau khi agent đầu tiên bắt đầu trong thư mục thường |
+| `FolderChanges.omitted` | bảng lý do → số | Mục bị bỏ theo bộ lọc đọc tệp hiện có |
+| `FolderChanges.capped` | số nguyên | Tệp đổi vượt giới hạn hiển thị |
+| `FolderChanges.agents` | số nguyên | Agent đang dùng chung thư mục |
 | `UnreadableRepository.path` | chuỗi | Đường dẫn repo |
 | `UnreadableRepository.reason` | chuỗi | Lý do không đọc được |
 | `FolderListing.entries` | danh sách `FolderEntry` | Mục trực tiếp trong một thư mục, theo luật bỏ qua của repo |
@@ -294,6 +363,9 @@ Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `
 | `place` của `create_agent_session` | `kind` là `new_worktree`, kèm `name` và `base`, hoặc `here` để chạy trong cây có sẵn |
 | `mode`, `branch` của `read_diff` | `mode` là một giá trị của `DiffMode`; `branch` là tên nhánh cục bộ, vắng thì đọc cây đang có |
 | `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |
+| `output` của `watch_inbox` | Kênh nhận `InboxState` ngay khi gọi và mỗi khi có thay đổi |
+| `ids` của `mark_inbox_read` | Mã các mục chuyển sang đã đọc; mã không còn thì bỏ qua |
+| `settings` của `save_inbox_settings` | Toàn bộ `InboxSettings`, lưu dưới khoá `inbox` của tệp cài đặt; chỉ ghi mục khác mặc định |
 | `name`, `value` của `save_interface` | Tên và giá trị một phần bố cục, lưu dưới khoá `interface` của tệp cài đặt; `null` là xoá |
 
 ### Lớp bọc chung
