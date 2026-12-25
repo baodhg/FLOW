@@ -418,3 +418,93 @@ requirements:
       - Đóng cửa sổ Desk thì bộ đo chạy tiếp, còn terminal và agent dừng; thoát Desk thì mọi thứ dừng
       - Không gọi mạng để đo; đo chi phí trên macOS
     evidence: [src/monitor.rs, src/app_usage.rs, desk/src/monitor.rs, desk/src/menu_bar.rs, desk/src/panel.rs]
+
+  - id: REQ-035
+    title: Hộp tin báo agent chờ, xong hoặc lỗi
+    decision: agreed
+    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Gom việc cần người dùng từ mọi worktree, lọc theo loại, đánh dấu đã đọc
+      - Bấm một mục thì mở đúng tab agent
+      - Tắt được theo loại sự kiện và theo worktree
+      - Lưu tối đa 200 mục trên máy, quyền 0600; chưa dùng thông báo hệ thống
+    evidence: []
+
+  - id: REQ-036
+    title: Agent báo trạng thái qua hook
+    decision: agreed
+    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Bật hoặc tắt hook riêng cho từng agent; tắt thì gỡ đúng mục đã thêm
+      - Sao lưu tệp cấu hình agent trước khi sửa
+      - Hook không gọi mạng, không mở cổng; agent ngoài Desk không bị ảnh hưởng
+      - Phiên chưa có hook vẫn hiện trạng thái đoán và ghi rõ là đoán
+    evidence: []
+
+  - id: REQ-037
+    title: Xem lại và tiếp tục phiên agent cũ
+    decision: agreed
+    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Chỉ đọc bản ghi phiên của Claude và Codex trên máy khi người dùng mở Lịch sử
+      - Không dựng chỉ mục trên đĩa, không gửi đi, không đưa vào MCP
+      - Tệp hỏng hoặc quá lớn được đếm kèm lý do; bí mật bị che
+      - Tiếp tục phiên mở agent mới bằng lệnh tiếp tục của agent đó; worktree đã xoá thì không cho tiếp tục
+    evidence: []
+
+  - id: REQ-038
+    title: Lệnh cài đặt khi tạo worktree
+    decision: agreed
+    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Cấu hình từ cài đặt cá nhân hoặc `flow.worktree.toml` của repo
+      - Lệnh từ repo phải được duyệt lần đầu và mỗi khi lệnh đổi
+      - Lệnh chạy trong terminal riêng, người dùng thấy đầu ra và mã thoát
+      - Chép tệp không ghi đè; thư mục dùng chung là liên kết; lệnh archive chạy trước khi xoá worktree
+    evidence: []
+
+  - id: REQ-039
+    title: Server MCP dùng chung cho mọi agent
+    decision: agreed
+    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Thêm bằng lệnh, URL hoặc khối `mcpServers`; giá trị bí mật luôn bị che
+      - Mỗi server ghi rõ gửi dữ liệu tới đâu và trạng thái kiểm gần nhất
+      - Bật theo agent và theo repo; truyền cho agent bằng cờ khi khởi chạy, không sửa cấu hình agent
+      - Chỉ chạy hoặc kết nối server khi người dùng thêm hoặc bấm kiểm lại; OAuth để đợt sau
+    evidence: []
+
+  - id: REQ-040
+    title: Mở thư mục không có git
+    decision: agreed
+    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Thư mục không git là một mục riêng trong cây, agent chạy tại chỗ
+      - Liệt kê tệp đổi theo thời gian sửa kể từ khi phiên bắt đầu, đếm phần bị bỏ
+      - Nhiều agent cùng thư mục thì báo dùng chung tệp
+      - Chạy `git init` thì tự thành repo
+    evidence: []
+
+  - id: REQ-041
+    title: Menu chuột phải trên tab, worktree và phiên
+    decision: agreed
+    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Có menu ở tab, nhóm tab, worktree và phiên agent
+      - Chỉ gọi thao tác đã có; thao tác không dùng được thì mờ kèm lý do
+      - Dùng được bằng bàn phím: mũi tên, Enter, Esc
+    evidence: []
