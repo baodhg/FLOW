@@ -694,5 +694,6 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
 | `Grant.root` | đường dẫn | Thư mục repo đã chuẩn hóa khi người dùng xác nhận |
+| `Grant.local_key` | chuỗi hoặc null | Khoá ngẫu nhiên mới mỗi lần cấp quyền local, chỉ đặt riêng cho client chạy tại máy |
 | `Grant.level` | chuỗi | `local`, `standard` hoặc `extended`. Thu hồi xoá tệp quyền |
 | `Grant.harness` | đường dẫn hoặc null | Chương trình lấy luật bên ngoài repo đã được người dùng chọn |

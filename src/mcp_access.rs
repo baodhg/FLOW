@@ -16,11 +16,12 @@ pub enum Level {
     Revoke,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Grant {
     pub root: PathBuf,
     pub level: Level,
+    pub local_key: Option<String>,
     pub harness: Option<PathBuf>,
 }
 
@@ -79,7 +80,21 @@ impl Repository {
         Ok(self.directory.join(&self.id))
     }
 
-    pub fn grant(&self) -> Result<Grant> {
+    pub fn authorized(&self) -> Result<Grant> {
+        let grant = self.grant()?;
+        if grant.level == Level::Local {
+            ensure!(
+                grant.local_key.as_ref().is_some_and(|key| key.len() == 32
+                    && std::env::var("FLOW_MCP_LOCAL_KEY").as_ref() == Ok(key)),
+                "missing local MCP key"
+            );
+        } else {
+            ensure!(grant.local_key.is_none(), "unexpected local MCP key");
+        }
+        Ok(grant)
+    }
+
+    fn grant(&self) -> Result<Grant> {
         let path = self.file()?;
         let info = path.symlink_metadata()?;
         ensure!(

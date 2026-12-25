@@ -131,3 +131,87 @@ fn bắt_tay_liệt_kê_và_thu_hồi_quyền_trong_cùng_tiến_trình() {
     assert!(client.call("flow_status", json!({}))["error"].is_object());
     client.close();
 }
+
+#[test]
+fn tìm_theo_trang_và_từ_chối_đổi_repo_hoặc_đọc_trang_sau_thu_hồi() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    let file = grant(&home, &repo, "standard", None);
+    for name in ["a.rs", "b.rs"] {
+        fs::write(
+            repo.path().join(name),
+            format!("fn needle() {{}}\nAPI_KEY={}", "x".repeat(20)),
+        )
+        .unwrap();
+    }
+    fs::create_dir_all(repo.path().join("other/.git")).unwrap();
+    fs::write(repo.path().join("other/c.rs"), "needle private_other").unwrap();
+    let mut client = Client::start(&home, &repo);
+    let first = client.call("flow_search", json!({"query":"needle","limit":1}));
+    assert_eq!(first["meta"]["page"]["total"], 2);
+    assert_eq!(first["meta"]["workspace"]["redacted_lines"], 2);
+    assert!(!first.to_string().contains(&"x".repeat(20)));
+    let next = json!({"query":"needle","limit":1,"cursor":first["meta"]["page"]["next_cursor"]});
+    let second = client.call("flow_search", next.clone());
+    assert_ne!(first["data"][0]["path"], second["data"][0]["path"]);
+    assert_eq!(second["meta"]["page"]["has_more"], false);
+    for args in [
+        json!({"query":"needle","repo":"/tmp"}),
+        json!({"query":"needle","limit":0}),
+        json!({"query":"needle","harness":"abc"}),
+        json!({"query":"needle","level":"extended"}),
+    ] {
+        assert_eq!(
+            client.call("flow_search", args)["error"]["code"],
+            "invalid_argument"
+        );
+    }
+    fs::write(repo.path().join("c.rs"), "needle").unwrap();
+    assert_eq!(
+        client.call("flow_search", next.clone())["error"]["code"],
+        "cursor_stale"
+    );
+    fs::remove_file(file).unwrap();
+    assert!(client.call("flow_search", next)["error"].is_object());
+    client.close();
+}
+
+#[test]
+fn tên_tệp_có_token_không_lọt_vào_kết_quả_và_cảnh_báo() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    grant(&home, &repo, "standard", None);
+    let value = format!("ghp_{}", "x".repeat(20));
+    fs::write(repo.path().join(format!("{value}.rs")), "needle").unwrap();
+    let mut client = Client::start(&home, &repo);
+    let reply = client.call("flow_search", json!({"query":"needle"}));
+    assert!(!reply.to_string().contains(&value));
+    assert_eq!(reply["meta"]["workspace"]["skipped"]["secret_path"], 1);
+    client.close();
+}
+
+#[test]
+fn client_cũ_không_nhận_quyền_local_khi_khởi_động_lại() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    grant(&home, &repo, "standard", None);
+    let mut client = Client::start(&home, &repo);
+    assert_eq!(
+        client.call("flow_status", json!({}))["data"]["flow_status"]["ready"],
+        true
+    );
+    grant(&home, &repo, "local", None);
+    assert!(client.call("flow_status", json!({}))["error"].is_object());
+    client.close();
+    let mut restarted = Client::start(&home, &repo);
+    assert!(restarted.call("flow_status", json!({}))["error"].is_object());
+    restarted.close();
+}
+
+#[test]
+fn tham_số_khởi_động_mcp_sai_không_in_json_cli() {
+    let home = TempDir::new().unwrap();
+    let result = executable(&home).args(["mcp", "--json"]).output().unwrap();
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+}

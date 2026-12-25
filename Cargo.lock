@@ -999,6 +999,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "getrandom 0.4.4",
  "ignore",
  "regex",
  "schemars 1.2.3",

@@ -19,6 +19,7 @@ version = "0.1.0"
 [dependencies]
 anyhow = "1.0"
 clap = { version = "4.6", features = ["derive"] }
+getrandom = "0.4"
 ignore = "0.4"
 regex = "1.13"
 schemars = "1.2.3"

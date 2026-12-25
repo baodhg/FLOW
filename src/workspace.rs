@@ -392,6 +392,10 @@ impl Workspace {
     }
 }
 
+pub fn safe_source_label(label: &str) -> bool {
+    !label.chars().any(is_display_control) && redact_harness(label).1 == 0
+}
+
 pub(crate) fn is_display_control(c: char) -> bool {
     c.is_control()
         || matches!(

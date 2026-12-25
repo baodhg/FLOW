@@ -89,11 +89,25 @@ fn change(change: Change) -> anyhow::Result<()> {
         confirmation.trim() == "yes",
         "cancelled, permissions unchanged"
     );
+    let local_key = if change.level == Level::Local {
+        let mut bytes = [0; 16];
+        getrandom::fill(&mut bytes)
+            .map_err(|_| anyhow::anyhow!("cannot generate a local MCP key"))?;
+        Some(format!("{:032x}", u128::from_le_bytes(bytes)))
+    } else {
+        None
+    };
     repo.save(&Grant {
+        local_key: local_key.clone(),
         root: repo.root.clone(),
         level: change.level,
         harness,
     })?;
+    if let Some(key) = local_key {
+        eprintln!(
+            "Set FLOW_MCP_LOCAL_KEY={key} only in the trusted offline client configuration. Do not export it globally."
+        );
+    }
     eprintln!("MCP permissions updated.");
     Ok(())
 }
@@ -139,7 +153,13 @@ fn main() -> ExitCode {
 
 fn reject(error: &clap::Error) -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if !error.use_stderr() || !args.iter().any(|arg| arg == "--json") {
+    if args
+        .iter()
+        .find(|arg| Cli::command().find_subcommand(arg).is_some())
+        .is_some_and(|name| name == "mcp" || name == "mcp-access")
+        || !error.use_stderr()
+        || !args.iter().any(|arg| arg == "--json")
+    {
         error.exit();
     }
     let command = args
