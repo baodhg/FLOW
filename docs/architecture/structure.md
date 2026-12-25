@@ -77,6 +77,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | Tệp | Việc |
 |---|---|
 | `src/main.rs` | Đọc tham số, in kết quả, chọn mã thoát |
+| `src/mcp_access.rs` | Kiểm tra danh tính repo, đọc và lưu quyền MCP |
 | `src/commands.rs` | Tham số và phần soạn kết quả của từng lệnh |
 
 | `src/ask.rs` | Hỏi model, khai báo các mã lý do loại ý, kiểm khoảng dòng và lấy nguyên văn từ đoạn mã đã đưa |
@@ -128,6 +129,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/process.rs` | Chương trình treo bị dừng đúng hạn |
 | `tests/git.rs` | Repo, worktree, diff, bỏ tệp nhạy cảm và cách ly cấu hình git |
 | `tests/cli.rs` | Binary thật: response, lỗi, phân trang, log |
+| `tests/mcp.rs` | Giao thức stdio, quyền và giới hạn công cụ MCP |
 | `tests/ask.rs` | Trích dẫn bịa bị loại, trích dẫn đúng có số dòng thật |
 | `tests/ask_eval.rs` | Chấm `evals/ask.json` bằng model thật; chỉ chạy khi gọi |
 | `tests/schemas.rs` | JSON Schema trong tài liệu khớp với mã |
