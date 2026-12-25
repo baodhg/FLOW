@@ -217,7 +217,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentInfo.choices` | `AgentChoices` hoặc null | Danh sách chọn được; null khi FLOW không biết cờ của agent |
 | `AgentInfo.model_catalog_source` | chuỗi | Nguồn danh sách model đang hiện, như FLOW built-in hoặc CLI |
 | `AgentInfo.model_catalog_refreshed_at_ms` | số nguyên hoặc null | Thời điểm Unix mili giây lấy danh sách từ CLI; null nếu đang dùng danh sách tích hợp |
-| `AgentInfo.model_catalog_error` | chuỗi hoặc null | Lý do lần làm mới gần nhất thất bại; danh sách cũ vẫn được giữ |
+| `AgentInfo.model_catalog_error` | chuỗi hoặc null | Lý do lần làm mới gần nhất thất bại. Chỉ giữ danh sách, nguồn, thời điểm và lỗi của cùng tên agent và đường dẫn chương trình đã lưu |
 | `AgentChoices.models` | danh sách chuỗi | Model chọn được |
 | `AgentChoices.efforts` | danh sách chuỗi | Mức suy luận chọn được |
 | `AgentInfo.added` | danh sách `AddedArguments` | Cờ FLOW thêm vào lệnh |
