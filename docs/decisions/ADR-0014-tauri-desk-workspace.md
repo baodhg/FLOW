@@ -34,7 +34,7 @@ Phần lớn bộ nhớ của Orca không do Electron. Electron chiếm khoảng
 - Mọi tiến trình con sống cùng cửa sổ chính của Desk. Đóng cửa sổ đó thì terminal và agent con bị dừng. Riêng trên macOS, bộ đo tài nguyên của REQ-034 chạy tiếp trên thanh menu cho tới khi người dùng thoát Desk; người dùng chốt ngày 2026-12-24. Không có daemon, relay, SSH hay tài khoản. REQ-009 được hiểu là phiên Desk là một lệnh, kết thúc khi thoát Desk.
 - Vỏ không bật plugin shell, filesystem hay HTTP của Tauri. Mỗi cửa sổ có capability riêng, chỉ gồm lệnh nó cần; bảng tài nguyên không gọi được lệnh đọc mã. Chính sách nội dung chặn mọi nguồn ngoài binary.
 - Giao diện được kiểm trên cả WebKit và Chromium.
-- Agent trên mây như Claude hay Codex được chạy trong Desk vì là chương trình người dùng tự chọn, như khi gõ trong terminal. FLOW vẫn không tự gửi dữ liệu ra ngoài máy. Mỗi agent mang nhãn ghi rõ nó gửi mã tới nhà cung cấp nào.
+- Agent trên mây như Claude hay Codex được chạy trong Desk vì là chương trình người dùng tự chọn, như khi gõ trong terminal. FLOW vẫn không tự gửi dữ liệu ra ngoài máy. Mỗi agent mang nhãn ghi rõ nó gửi mã tới nhà cung cấp nào: chữ đầy đủ ở bảng chọn agent và ở đầu tab agent; ở thanh bên là ký hiệu đám mây, tooltip ghi đủ tên nhà cung cấp. Người dùng chốt ngày 2026-12-25.
 
 Đã cân nhắc Electron: giao diện hiện đồng nhất với Chrome, hệ sinh thái lớn và Orca đã chứng minh làm được. Đổi lại, app nặng gấp khoảng 25 lần trên đĩa, RSS gần gấp đôi, và phải chạy Node cạnh lõi Rust, trái hướng một binary của ADR-0002.
 
