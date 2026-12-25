@@ -4,7 +4,7 @@ import { ProviderMark } from "./AgentParts";
 import { addMcpServers, changeMcpServer, checkMcpServers, listMcpServers, moveAgentMcpServer, readMcpPaste, removeMcpServer, toFailure } from "../core";
 import type { Failure } from "../core";
 import { shortAge } from "../format";
-import { AgentBrandIcon, AgentIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, FileIcon, FolderIcon, IconButton, LockIcon, PlusIcon, RefreshIcon, ServerIcon, SettingRow, ShareIcon, StatusIcon, Switch, TerminalIcon, ToPanelIcon, TrashIcon } from "../kit";
+import { AgentBrandIcon, AgentIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, FolderIcon, IconButton, LockIcon, PlusIcon, RefreshIcon, ServerIcon, SettingRow, ShareIcon, StatusIcon, Switch, TerminalIcon, ToPanelIcon, TrashIcon } from "../kit";
 import { blockText, destinationText, problemText, stateIcon, stateText } from "../mcpServers";
 import type { AgentOwnServer, McpChange, McpCheck, McpConnection, McpList, McpPaste, McpServer } from "../mcpServers";
 import { FailureNotice } from "./FailureNotice";
@@ -105,7 +105,7 @@ function OwnRow({ own, isBusy, onMove }: { own: AgentOwnServer; isBusy: boolean;
         <span className="mc-line">
           {own.declared_in.map(({ agent, path }) => (
             <span key={path} className="mc-stays">
-              <FileIcon />
+              <AgentBrandIcon family={agent} size={13} />
               {agent} <code>{path}</code>
             </span>
           ))}

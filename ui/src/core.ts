@@ -155,6 +155,7 @@ export type InboxKind = "waiting" | "done" | "failed" | "release";
 export interface InboxItem {
   id: number;
   agent: string;
+  family?: AgentFamily | null;
   worktree: string;
   branch: string;
   kind: InboxKind;

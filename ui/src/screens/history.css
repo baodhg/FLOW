@@ -60,3 +60,4 @@
 .fl-shell[data-collapsed] .hs-list { display: none; }
 .hs-collapsed { display: none; }
 .fl-shell[data-collapsed] .hs-collapsed { display: contents; }
+.hs-turns article > header b { display: inline-flex; align-items: center; gap: 5px; }

@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { readPastSession, resumePastSession, toFailure } from "../core";
 import type { AgentSession, PastSessionPage } from "../core";
 import { count, exactTime, shortAge } from "../format";
-import { AgentBrandIcon, AgentIcon, Button, FolderIcon, StatusIcon, UndoIcon, UnlinkIcon } from "../kit";
+import { AgentBrandIcon, Button, FolderIcon, StatusIcon, UndoIcon, UnlinkIcon } from "../kit";
 import { folderName, resumeBlock, runningCopy, withEarlier } from "../pastSessions";
 import { ProviderMark } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
@@ -66,7 +66,7 @@ export function HistoryTab({ id, agents, onResumed, onOpen }: HistoryTabProps) {
         </span>
         <i />
         {running ? (
-          <Button icon={<AgentIcon />} onClick={() => onOpen(running)}>
+          <Button icon={<AgentBrandIcon family={running.family} />} onClick={() => onOpen(running)}>
             Mở phiên đang chạy
           </Button>
         ) : (
@@ -90,7 +90,10 @@ export function HistoryTab({ id, agents, onResumed, onOpen }: HistoryTabProps) {
         {turns.map((turn, index) => (
           <article key={earlier_turns + index} data-speaker={turn.speaker}>
             <header>
-              <b>{turn.speaker === "user" ? "Bạn" : session.agent}</b>
+              <b>
+                {turn.speaker !== "user" && <AgentBrandIcon family={session.agent} size={13} />}
+                {turn.speaker === "user" ? "Bạn" : session.agent}
+              </b>
               <time className="ws-time" data-tip={exactTime(turn.at)}>{shortAge(turn.at)}</time>
             </header>
             {turn.omitted_characters > 0 && <small>Bỏ {count(turn.omitted_characters)} ký tự đầu</small>}

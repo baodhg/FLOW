@@ -108,7 +108,8 @@
 .fl-root .ib-toast-open { display: grid; flex: 1; grid-template-columns: 16px 1fr; grid-template-areas: "kind agent" ". tree"; align-items: center; gap: 3px 10px; min-width: 0; padding: 12px 4px 12px 14px; color: var(--fl-ink); text-align: left; cursor: pointer; }
 .ib-toast strong { grid-area: agent; font-size: 12px; }
 .ib-toast code { grid-area: tree; color: var(--fl-muted); font-size: 10px; }
-.ib-toast :is(strong, code), .ib-item :is(strong, code) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib-toast strong, .ib-item strong { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.ib-toast :is(strong > span, code), .ib-item :is(strong > span, code) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fl-root .ib-toast-close { display: grid; flex: none; place-items: center; width: 28px; height: 28px; margin-right: 8px; border-radius: 8px; color: var(--fl-muted); cursor: pointer; }
 .fl-root .ib-toast-close:hover { color: var(--fl-ink); }
 .ib-toast-close svg { width: 14px; height: 14px; }

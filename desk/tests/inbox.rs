@@ -297,3 +297,28 @@ fn cài_đặt_hỏng_thì_vẫn_báo_mọi_mục_và_nêu_lý_do() -> TestResul
     assert!(state.problems[0].message.contains("inbox settings"));
     Ok(())
 }
+
+#[test]
+fn mục_tin_mang_hãng_agent_và_tệp_cũ_chưa_có_hãng_vẫn_đọc_được() -> TestResult {
+    let home = Home::new()?;
+    let inbox = home.inbox();
+    let mut codex = session(2, "/b", "exited");
+    codex.name = "codex".to_owned();
+    codex.family = Some(Family::Codex);
+    inbox.observe(&[session(1, "/a", "exited"), codex]);
+    let families: Vec<Option<Family>> =
+        inbox.state().items.iter().map(|item| item.family).collect();
+    assert_eq!(families, [Some(Family::Claude), Some(Family::Codex)]);
+    assert_eq!(home.kept()?["items"][1]["family"], "codex");
+
+    fs::write(
+        home.at("inbox.json"),
+        r#"{"items":[{"id":7,"agent":"claude","worktree":"/a","branch":"main","kind":"done","at":1,"read":false}],"dropped":0}"#,
+    )?;
+    let reopened = home.inbox();
+    let state = reopened.state();
+    assert_eq!(state.items.len(), 1);
+    assert_eq!(state.items[0].family, None);
+    assert!(state.problems.is_empty());
+    Ok(())
+}
