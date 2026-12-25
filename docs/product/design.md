@@ -149,7 +149,7 @@ Người dùng duyệt ngày 2026-12-25. Đi theo REQ-035.
 ### Trang quản lý
 
 - Đầu trang là `PageHeader`: đường dẫn nằm trên, chữ 13 px, các cấp cha ngăn bằng `/` nhạt, cấp cuối đậm; cấp nào bấm được thì đưa về màn đó. Tiêu đề bên dưới là tên trang, chữ 30 px đậm, 24 px ở vùng hẹp. Việc chính của trang nằm ở mép phải.
-- Trang thuộc repo đi từ "Workspace / tên repo". Cài đặt áp dụng cho cả máy nên chỉ có tiêu đề, không có đường dẫn.
+- Trang thuộc repo đi từ "Workspace / tên repo". Cài đặt chung của máy chỉ có tiêu đề, không có đường dẫn; module Worktree liệt kê cấu hình riêng của từng repo.
 - Trang quản lý không có thanh bên, khung dưới hay khung bên phải của Workspace. Thanh icon trái và thanh trạng thái vẫn ở nguyên chỗ.
 
 #### Thống kê agent trong Tổng quan
@@ -271,7 +271,7 @@ Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Đợt đầu
 |---|---|
 | Cá nhân | Giao diện, Bố cục, Phím tắt |
 | Chức năng | Tìm mã, Ngữ cảnh |
-| Kết nối | Model, FLOW Harness, Agent, Chia sẻ qua MCP |
+| Kết nối | Model, FLOW Harness, Agent, Worktree, MCP, Chia sẻ qua MCP |
 | Hệ thống | An toàn, Dữ liệu cài đặt |
 
 - Danh sách module và ô tìm cài đặt ở bên trái, nội dung một module ở bên phải. Ô tìm lọc trên mọi module, gõ không dấu vẫn khớp. Bảng Đi tới mở thẳng được từng module bằng `⌘K`.
@@ -279,9 +279,11 @@ Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Đợt đầu
 - Lựa chọn trong cụm chuyển cũng có icon. Cài đặt dùng bánh răng.
 - Không lấy được `PATH` của shell đăng nhập thì hàng "PATH" đứng trên các agent, nêu lý do và nói đang dùng `PATH` hiện có. Bảng tạo phiên agent cũng báo. Agent mặc định không tìm thấy vẫn có tên ở cả hai nơi, ghi "Không tìm thấy chương trình trong PATH" và không bật được.
 - Module Agent làm theo Orca, người dùng chốt ngày 2026-12-25. Hàng đầu là "Quyền của mọi agent". Mỗi agent một dòng: icon, tên, nhãn nhà cung cấp, dòng lệnh sẽ chạy bằng font mono, công tắc và nút mở rộng. Cuối trang là thư mục worktree.
+- Module Worktree có một nhóm cho mỗi repo. Cấu hình cá nhân ghi ở tệp cài đặt Desk và thắng `flow.worktree.toml` tại gốc repo. Lệnh từ repo cần duyệt; đổi setup hoặc archive thì duyệt lại. Bảng cho xem setup, archive, tệp chép, thư mục dùng chung và chế độ khởi động agent. Ở bảng tạo agent, công tắc setup bị khoá khi lệnh repo chưa duyệt. Tab agent có chip Setup và Archive kèm trạng thái; bấm chip thì mở tab terminal của lệnh đó, có mã thoát và nút Dừng. Trong lúc chờ setup, tab agent hiện luôn đầu ra setup. Archive lỗi thì hỏi Giữ lại hay Xoá tiếp.
 - Mở dòng agent ra có Lệnh, Model, Effort, Quyền, Tham số và Môi trường. Agent ngoài Claude và Codex chỉ có Lệnh, Tham số và Môi trường. Tham số là các chip, xoá được từng chip; cờ do Model, Effort và Quyền sinh ra cũng là chip, xoá thì mục đó về mặc định. Môi trường thêm bằng `KEY=VALUE`, lưu rồi chỉ hiện tên. Lệnh, Tham số và Môi trường có nút đặt lại.
 - Quyền có ba mức: Hỏi từng lần là mặc định, Tự duyệt an toàn, Toàn quyền. Từng agent chọn được "Như mọi agent". Toàn quyền dùng màu cảnh báo ở menu, ở chip và cạnh tên agent. Tham số đã có cờ quyền, model hay effort thì mục đó khoá lại và ghi "Quyền đã đặt trong Tham số".
 - Đổi cách chạy agent phải qua hộp xác nhận của hệ điều hành gắn vào cửa sổ, nút "Lưu" và "Huỷ". Huỷ thì trang giữ giá trị cũ và ghi "Chưa lưu" kèm lý do. Bật tắt agent không hỏi.
+- Module MCP có hai nhóm: Server dùng chung và "Trong agent của bạn". Trạng thái là dấu, lý do và lần kiểm nằm trong tooltip; chạy được thì không hiện dấu. "Đăng nhập" bị khoá, tooltip ghi "Chưa hỗ trợ đăng nhập". Thêm server hỏi xác nhận như cách chạy agent.
 - Đổi là có hiệu lực ngay, không có nút lưu, trừ cách chạy agent ở trên. Mục khác mặc định có nút đưa về mặc định; danh sách module ghi số mục đã đổi.
 - Chỉ lưu mục khác mặc định. Giá trị không dùng được thì lấy mặc định, vẫn giữ giá trị cũ và nêu tên ở Dữ liệu cài đặt.
 - Địa chỉ model ngoài máy bị từ chối ngay tại ô nhập, kèm lý do.

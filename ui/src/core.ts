@@ -1,5 +1,6 @@
 import type { UsageCommands } from "./agentUsage.ts";
 import type { ErrorBody, Hit } from "./kit";
+import type { McpChange, McpCommands } from "./mcpServers";
 
 export interface OpenedFolder {
   name: string;
@@ -52,6 +53,12 @@ export interface AgentList {
   path_error: ErrorBody | null;
 }
 
+export interface WorktreeCommand {
+  terminal: number;
+  state: "running" | "done" | "failed" | "stopped" | "timed_out";
+  exit_code: number | null;
+}
+
 export interface AgentSession {
   id: number;
   name: string;
@@ -59,12 +66,26 @@ export interface AgentSession {
   branch: string;
   worktree: string;
   owns_worktree: boolean;
-  state: "running" | "waiting" | "exited" | "stopped" | "failed";
+  state: "setup" | "running" | "waiting" | "exited" | "stopped" | "failed";
   exit_code: number | null;
   running_seconds: number;
   error: string | null;
+  source?: "hook" | "guess" | undefined;
+  source_reason?: string | null;
+  source_error?: string | null;
+  question?: string | null;
+  invalid_hook_lines?: number;
+  has_started: boolean;
+  setup: WorktreeCommand | null;
+  archive: WorktreeCommand | null;
   resumed_from: string | null;
   resumed_title: string | null;
+}
+
+export interface AgentHookStatus {
+  agent: "claude" | "codex";
+  status: "installed" | "missing" | "error";
+  error: string | null;
 }
 
 export interface PastSession {
@@ -166,6 +187,7 @@ export interface SearchOptions {
 }
 
 export interface WorktreeChoice {
+  kind: "git" | "folder";
   id: string | null;
   path: string;
   repository: string;
@@ -173,6 +195,23 @@ export interface WorktreeChoice {
   branch: string | null;
   changed: number;
   untracked: number;
+}
+
+export interface WorktreeSetupConfig {
+  setup: string | null;
+  archive: string | null;
+  copy: string[];
+  shared: string[];
+  startup: "wait" | "now";
+  source: "repo" | "personal";
+  approved: boolean;
+}
+
+export interface FolderChanges {
+  files: ChangedFile[];
+  omitted: Record<string, number>;
+  capped: number;
+  agents: number;
 }
 
 export interface WorktreeList {
@@ -353,7 +392,7 @@ export type SearchStreamEvent =
   | { kind: "complete"; answer: Success<ExactHit[]> }
   | { kind: "cancelled" };
 
-interface Commands extends UsageCommands {
+interface Commands extends McpCommands, UsageCommands {
   current_folder: { input: undefined; output: OpenedFolder | null };
   choose_folder: { input: undefined; output: OpenedFolder | null };
   search_stream: { input: { request: { query_id: string; query: string; limit: number; cursor: string | null; options: SearchOptions }; output: Channel<SearchStreamEvent> }; output: null };
@@ -367,18 +406,25 @@ interface Commands extends UsageCommands {
   acknowledge_terminal: { input: { id: number; bytes: number }; output: null };
   close_terminal: { input: { id: number }; output: null };
   list_configured_agents: { input: undefined; output: AgentList };
+  list_agent_hooks: { input: undefined; output: AgentHookStatus[] };
+  set_agent_hook: { input: { agent: AgentHookStatus["agent"]; installed: boolean }; output: AgentHookStatus[] };
   refresh_agent_models: { input: { name: string }; output: AgentList };
   set_agent_enabled: { input: { name: string; enabled: boolean }; output: AgentList };
   save_agent_launch: { input: { change: AgentChange }; output: AgentList };
   worktree_directory: { input: undefined; output: string | null };
   choose_worktree_directory: { input: undefined; output: string | null };
-  create_agent_session: { input: { worktree: string; agent: string; place: AgentPlace }; output: AgentSession };
+  create_agent_session: { input: { worktree: string; agent: string; place: AgentPlace; run_setup?: boolean }; output: AgentSession };
+  read_worktree_setup: { input: { worktree: string }; output: WorktreeSetupConfig | null };
+  approve_worktree_setup: { input: { worktree: string; shown: Pick<WorktreeSetupConfig, "setup" | "archive"> }; output: WorktreeSetupConfig | null };
+  save_personal_worktree_setup: { input: { worktree: string; config: Omit<WorktreeSetupConfig, "source" | "approved"> }; output: WorktreeSetupConfig | null };
   attach_agent: { input: { id: number; output: OutputChannel }; output: null };
   forget_agent_session: { input: { id: number }; output: null };
   list_agent_sessions: { input: undefined; output: AgentSession[] };
   stop_agent_session: { input: { id: number }; output: null };
-  remove_agent_worktree: { input: { id: number; confirmed: boolean }; output: null };
+  stop_worktree_command: { input: { terminal: number }; output: null };
+  remove_agent_worktree: { input: { id: number; confirmed: boolean; archive_failed_confirmed?: boolean }; output: null };
   list_worktrees: { input: undefined; output: Success<WorktreeList> };
+  folder_changes: { input: { worktree: string }; output: FolderChanges };
   read_interface: { input: undefined; output: Record<string, unknown> };
   save_interface: { input: { name: string; value: unknown }; output: null };
   read_diff: { input: { worktree: string; mode: CompareMode; branch: string | null }; output: Success<LabeledDiff> };
@@ -410,6 +456,13 @@ async function call<Name extends keyof Commands>(name: Name, input?: Commands[Na
 
 export const readAgentUsage = () => call("read_agent_usage");
 export const setUsageSource = (agent: string, enabled: boolean) => call("set_usage_source", { agent, enabled });
+export const listMcpServers = () => call("list_mcp_servers");
+export const readMcpPaste = (text: string) => call("read_mcp_paste", { text });
+export const addMcpServers = (text: string, names: string[]) => call("add_mcp_servers", { text, names });
+export const checkMcpServers = (names: string[]) => call("check_mcp_servers", { names });
+export const changeMcpServer = (name: string, change: McpChange) => call("change_mcp_server", { name, change });
+export const removeMcpServer = (name: string) => call("remove_mcp_server", { name });
+export const moveAgentMcpServer = (name: string, agent: string) => call("move_agent_mcp_server", { name, agent });
 export const currentFolder = () => call("current_folder");
 export const chooseFolder = () => call("choose_folder");
 export const searchStream = (queryId: string, query: string, limit: number, cursor: string | null, options: SearchOptions, onMessage: (message: SearchStreamEvent) => void) =>
@@ -421,6 +474,7 @@ export const readInterface = () => call("read_interface");
 export const saveInterface = (name: string, value: unknown) => call("save_interface", { name, value });
 export const readFile = (path: string) => call("read_file", { path });
 export const listWorktrees = () => call("list_worktrees");
+export const readFolderChanges = (worktree: string) => call("folder_changes", { worktree });
 export const readDiff = (worktree: string, mode: CompareMode, branch?: string) => call("read_diff", { worktree, mode, branch: branch ?? null });
 export const readResources = () => call("resources");
 export const readResourceApps = (metric: Metric) => call("resource_apps", { metric });
@@ -431,15 +485,21 @@ export const resizeTerminal = (id: number, size: TerminalSize) => call("resize_t
 export const acknowledgeTerminal = (id: number, bytes: number) => call("acknowledge_terminal", { id, bytes });
 export const closeTerminal = (id: number) => call("close_terminal", { id });
 export const listConfiguredAgents = () => call("list_configured_agents");
+export const listAgentHooks = () => call("list_agent_hooks");
+export const setAgentHook = (agent: AgentHookStatus["agent"], installed: boolean) => call("set_agent_hook", { agent, installed });
 export const refreshAgentModels = (name: string) => call("refresh_agent_models", { name });
 export const setAgentEnabled = (name: string, enabled: boolean) => call("set_agent_enabled", { name, enabled });
 export const saveAgentLaunch = (change: AgentChange) => call("save_agent_launch", { change });
 export const worktreeDirectory = () => call("worktree_directory");
 export const chooseWorktreeDirectory = () => call("choose_worktree_directory");
-export const createAgentSession = (worktree: string, agent: string, place: AgentPlace) => call("create_agent_session", { worktree, agent, place });
+export const createAgentSession = (worktree: string, agent: string, place: AgentPlace, runSetup = false) => call("create_agent_session", { worktree, agent, place, run_setup: runSetup });
+export const readWorktreeSetup = (worktree: string) => call("read_worktree_setup", { worktree });
+export const approveWorktreeSetup = (worktree: string, { setup, archive }: Pick<WorktreeSetupConfig, "setup" | "archive">) => call("approve_worktree_setup", { worktree, shown: { setup, archive } });
+export const savePersonalWorktreeSetup = (worktree: string, config: Omit<WorktreeSetupConfig, "source" | "approved">) => call("save_personal_worktree_setup", { worktree, config });
 export const listAgentSessions = () => call("list_agent_sessions");
 export const stopAgentSession = (id: number) => call("stop_agent_session", { id });
-export const removeAgentWorktree = (id: number, confirmed: boolean) => call("remove_agent_worktree", { id, confirmed });
+export const stopWorktreeCommand = (terminal: number) => call("stop_worktree_command", { terminal });
+export const removeAgentWorktree = (id: number, confirmed: boolean, archiveFailedConfirmed = false) => call("remove_agent_worktree", { id, confirmed, archive_failed_confirmed: archiveFailedConfirmed });
 
 export const listPastSessions = (query: string, reload: boolean) => call("list_past_sessions", { query, reload });
 export const readPastSession = (id: string, before: number | null) => call("read_past_session", { id, before });

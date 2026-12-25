@@ -9,7 +9,6 @@ use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
 use flow_desk::window::Confirmation;
-use flow_local::past_sessions::PastSessions;
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
@@ -64,7 +63,7 @@ impl Desk {
             Terminals::new(None, None),
             SettingsFile::new(settings),
             SearchPath::inherited(),
-            PastSessions::new(base.join("home")),
+            base.join("home"),
             Confirmation::by(|_, _| false),
         )
         .build(flow_desk::context())

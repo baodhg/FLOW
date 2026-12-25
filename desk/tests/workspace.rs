@@ -15,7 +15,6 @@ use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
 use flow_desk::window::Confirmation;
 use flow_desk::window::{self, Departure, Leaving};
-use flow_local::past_sessions::PastSessions;
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
@@ -58,7 +57,7 @@ impl Desk {
             Terminals::new(Some("/bin/sh".into()), None),
             SettingsFile::new(settings.to_owned()),
             SearchPath::inherited(),
-            PastSessions::new(settings.with_file_name("home")),
+            settings.with_file_name("home"),
             Confirmation::by(|_, _| false),
         )
         .build(flow_desk::context())
@@ -861,8 +860,9 @@ fn chạy_tại_đây_chụp_điểm_xuất_phát_rồi_đẩy_dòng_nhánh_khi_
     assert_eq!(bench.saved(), saved);
     let names = fs::read_dir(bench.at("home")).unwrap();
     let names = names.map(|entry| entry.unwrap().file_name());
-    let others: Vec<_> = names.filter(|name| name != "inbox.json").collect();
-    assert_eq!(others, ["settings.json"]);
+    let mut others: Vec<_> = names.filter(|name| name != "inbox.json").collect();
+    others.sort();
+    assert_eq!(others, ["agent-hooks.jsonl", "settings.json"]);
     let inbox = fs::read_to_string(bench.at("home/inbox.json")).unwrap_or_default();
     for moved in ["feat/x", "one.ts", "old.ts"] {
         assert!(!inbox.contains(moved), "{moved}");

@@ -78,7 +78,7 @@ impl AgentRun {
     }
 }
 
-fn sessions_at(runs: &[AgentRun], at: SystemTime) -> Vec<u64> {
+pub fn sessions_at(runs: &[AgentRun], at: SystemTime) -> Vec<u64> {
     let present: Vec<&AgentRun> = runs.iter().filter(|run| run.covers(at)).collect();
     let is_heard = present.iter().any(|run| run.has_output(at));
     present
@@ -86,6 +86,10 @@ fn sessions_at(runs: &[AgentRun], at: SystemTime) -> Vec<u64> {
         .filter(|run| !is_heard || run.has_output(at))
         .map(|run| run.session)
         .collect()
+}
+
+pub fn first_start(runs: &[AgentRun]) -> Option<SystemTime> {
+    runs.iter().map(|run| run.from).min()
 }
 
 fn noticed_at(runs: &[AgentRun], after: SystemTime, now: SystemTime) -> SystemTime {

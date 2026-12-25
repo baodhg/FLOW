@@ -9,6 +9,24 @@ use flow_desk::terminals;
 use flow_terminal::guard_sessions;
 
 fn main() -> ExitCode {
+    let arguments = std::env::args_os().skip(1).collect::<Vec<_>>();
+    if arguments
+        .first()
+        .is_some_and(|argument| argument == "--flow-agent-hook")
+    {
+        let event = arguments
+            .get(1)
+            .and_then(|value| value.to_str())
+            .unwrap_or("working");
+        let mut payload = String::new();
+        if let Err(error) = std::io::Read::read_to_string(&mut stdin(), &mut payload) {
+            eprintln!("cannot read agent hook input: {error}");
+            return ExitCode::FAILURE;
+        }
+        return finish(flow_desk::agent_hooks::record_from_environment(
+            &payload, event,
+        ));
+    }
     if std::env::args_os()
         .nth(1)
         .is_some_and(|argument| argument == terminals::GUARD_ARGUMENT)

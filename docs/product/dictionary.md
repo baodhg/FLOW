@@ -12,6 +12,10 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Trạng thái terminal | `TerminalExitStatus` | Mã thoát hoặc tín hiệu kết thúc shell để giao diện hiển thị |
 | Giám sát viên | `Supervisor` | Chủ sở hữu các phiên terminal và dừng chúng khi đóng |
 | Tiến trình canh | `Guard` | Tiến trình đi kèm Desk, dừng các phiên terminal còn sót khi Desk không còn |
+| Server MCP dùng chung | `SharedServer` | Server MCP người dùng thêm một lần trong Desk để truyền cho các agent |
+| Kiểm server MCP | `McpCheck` | Một lần gửi `initialize`, chỉ khi người dùng thêm hoặc bấm kiểm lại |
+| Chuyển về FLOW | `McpMove` | Thêm server của agent vào FLOW rồi gỡ mục đó khỏi cấu hình agent, có bản sao lưu |
+| Nơi gửi | `Destination` | Máy nhận dữ liệu của server: trên máy này, host bên ngoài hoặc chưa rõ |
 | Yêu cầu thoát | `Termination` | macOS muốn thoát Desk: `Requested` khi thoát từ Dock, `SessionEnding` khi đăng xuất, khởi động lại hoặc tắt máy |
 | Khung Terminal | `TerminalDock` | Vùng ở đáy workspace chứa các tab terminal |
 | Ô | `TerminalPane` | Một terminal trong tab; một tab chia được thành nhiều ô |
@@ -91,6 +95,7 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `WorktreeList.unreadable` | danh sách `UnreadableRepository` | Repo không đọc được, kèm lý do |
 | `WorktreeList.skipped` | số nguyên | Số repo và mục không hiện |
 | `WorktreeChoice.id` | chuỗi hoặc null | Đường dẫn tương đối dùng để chọn worktree; null nếu ở ngoài thư mục đã mở |
+| `WorktreeChoice.kind` | `git` hoặc `folder` | Repo git hoặc thư mục thường |
 | `WorktreeChoice.path` | chuỗi | Đường dẫn worktree |
 | `WorktreeChoice.repository` | chuỗi | Tên thư mục repo |
 | `WorktreeChoice.base_branch` | chuỗi hoặc null | Nhánh gốc của repo |
@@ -174,6 +179,18 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSettings.agents` | danh sách `AgentDefinition` | Các agent do người dùng cấu hình |
 | `AgentSettings.agent_permission` | `ask`, `auto` hoặc `full_access` | Quyền chung của mọi agent; `ask` thì không ghi vào tệp |
 | `AgentSettings.other` | bảng JSON | Các mục cài đặt khác được giữ nguyên khi lưu |
+| `WorktreeSetup.setup` | chuỗi hoặc null | Lệnh chạy trong PTY riêng, thư mục là worktree mới |
+| `WorktreeSetup.archive` | chuỗi hoặc null | Lệnh lưu trữ chạy trước khi xoá worktree |
+| `WorktreeSetup.copy` | danh sách đường dẫn tương đối | Tệp chép từ worktree gốc; tệp có sẵn không bị ghi đè và tệp thiếu được báo |
+| `WorktreeSetup.shared` | danh sách đường dẫn tương đối | Thư mục trong worktree gốc được liên kết vào worktree mới |
+| `WorktreeSetup.startup` | `wait` hoặc `now` | Cách agent khởi chạy so với lệnh setup |
+| `ResolvedWorktreeSetup.setup` | chuỗi hoặc null | Lệnh setup đang có hiệu lực |
+| `ResolvedWorktreeSetup.archive` | chuỗi hoặc null | Lệnh archive đang có hiệu lực |
+| `ResolvedWorktreeSetup.copy` | danh sách đường dẫn tương đối | Tệp sẽ chép khi tạo worktree |
+| `ResolvedWorktreeSetup.shared` | danh sách đường dẫn tương đối | Thư mục sẽ liên kết khi tạo worktree |
+| `ResolvedWorktreeSetup.startup` | `wait` hoặc `now` | Cách khởi chạy agent so với setup |
+| `ResolvedWorktreeSetup.source` | `repo` hoặc `personal` | Nguồn cấu hình đang có hiệu lực; cài đặt cá nhân ưu tiên hơn repo |
+| `ResolvedWorktreeSetup.approved` | đúng hoặc sai | Lệnh được phép chạy: cài đặt cá nhân luôn đúng, lệnh repo chỉ đúng khi đã duyệt |
 | `AgentDefinition.name` | chuỗi | Tên chọn agent |
 | `AgentDefinition.program` | đường dẫn hoặc tên | Chương trình người dùng chỉ định; chỉ có tên thì tìm trong `PATH` |
 | `AgentDefinition.arguments` | danh sách chuỗi | Tham số cố định trong tệp cài đặt |
@@ -216,10 +233,33 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.branch` | chuỗi | Nhánh của cây lúc phiên bắt đầu |
 | `AgentSessionInfo.worktree` | đường dẫn | Cây agent đang chạy |
 | `AgentSessionInfo.owns_worktree` | đúng hoặc sai | Đúng khi FLOW tạo worktree cho phiên này; chỉ khi đó mới xoá được từ phiên |
-| `AgentSessionInfo.state` | chuỗi | `running`, `waiting`, `exited`, `stopped` khi người dùng bấm Dừng, hoặc `failed` |
+| `AgentSessionInfo.state` | chuỗi | `setup` khi agent đang chờ lệnh setup, `running`, `waiting`, `exited`, `stopped` khi người dùng bấm Dừng, hoặc `failed` |
 | `AgentSessionInfo.exit_code` | số nguyên hoặc null | Mã thoát agent |
-| `AgentSessionInfo.running_seconds` | số nguyên | Số giây đã chạy; dừng đếm khi tiến trình kết thúc |
+| `AgentSessionInfo.running_seconds` | số nguyên | Số giây đã chạy, kể cả lúc chờ setup; dừng đếm khi tiến trình kết thúc |
 | `AgentSessionInfo.error` | chuỗi hoặc null | Lỗi tiến trình hoặc đọc đầu ra |
+| `AgentSessionInfo.source` | `hook` hoặc `guess` | Nguồn trạng thái hiện tại |
+| `AgentSessionInfo.source_reason` | `no_hook`, `hook_unreadable` hoặc null | Mã lý do trạng thái được đoán; null khi hook báo |
+| `AgentSessionInfo.source_error` | chuỗi tiếng Anh hoặc null | Nguyên nhân không đọc được tệp trạng thái |
+| `AgentSessionInfo.question` | chuỗi hoặc null | Câu hỏi cần người dùng trả lời |
+| `AgentSessionInfo.invalid_hook_lines` | số nguyên | Số dòng trạng thái hook sai định dạng trong tệp Desk |
+| `AgentSessionInfo.has_started` | đúng hoặc sai | Tiến trình agent đã được mở; sai khi đang chờ setup hoặc setup không thành công |
+| `AgentSessionInfo.setup` | `WorktreeCommandInfo` hoặc null | Lệnh setup của phiên |
+| `AgentSessionInfo.archive` | `WorktreeCommandInfo` hoặc null | Lần chạy archive gần nhất của phiên |
+| `WorktreeCommandInfo.terminal` | số nguyên | Mã terminal chạy lệnh, dùng để mở tab và để dừng |
+| `WorktreeCommandInfo.state` | `running`, `done`, `failed`, `stopped` hoặc `timed_out` | Trạng thái lệnh; `stopped` là người dùng dừng |
+| `WorktreeCommandInfo.exit_code` | số nguyên hoặc null | Mã thoát; null khi đang chạy hoặc bị tín hiệu dừng |
+
+### Hook trạng thái agent
+
+| Trường | Kiểu | Nghĩa |
+|---|---|---|
+| `HookEvent.session` | chuỗi | Mã phiên Desk truyền cho hook |
+| `HookEvent.event` | chuỗi | Trạng thái do sự kiện hook báo |
+| `HookEvent.question` | chuỗi hoặc null | Câu hỏi của agent nếu sự kiện có câu hỏi |
+| `HookEvent.at_ms` | số nguyên | Thời điểm hook ghi bản ghi, mili giây Unix |
+| `HookStatus.agent` | `claude` hoặc `codex` | Agent có cấu hình hook |
+| `HookStatus.status` | `installed`, `missing` hoặc `error` | Trạng thái đọc từ tệp cấu hình agent |
+| `HookStatus.error` | chuỗi hoặc null | Nguyên nhân khi không đọc được cấu hình |
 | `InboxState.items` | danh sách `InboxItem` | Mục cũ trước, mới sau, tối đa 200 |
 | `InboxState.dropped` | số nguyên | Số mục cũ đã bỏ vì vượt 200 |
 | `InboxState.problems` | danh sách `ErrorBody` | Lỗi đang còn: tệp hộp tin hỏng hoặc không đọc, không ghi được; cài đặt hộp tin không dùng được |
@@ -299,6 +339,72 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `UsageQuota.used_percent` | số từ 0 tới 100 | Phần đã dùng tại lúc chụp |
 | `UsageQuota.resets_at` | số nguyên | Giờ đặt lại, mili giây từ mốc Unix |
 | `UsageQuota.seen_at` | số nguyên | Giờ của ảnh chụp, mili giây từ mốc Unix |
+| `SharedServer.name` | chuỗi | Tên server trong mục `mcp_servers` của tệp cài đặt |
+| `SharedServer.connection` | `McpConnection` | `kind` là `command` kèm `program`, `arguments`, hoặc `url` kèm `url`, `transport`; chỉ nằm trong tệp cài đặt |
+| `SharedServer.environment` | bảng tên và giá trị | Biến môi trường của server; không gửi cho trang |
+| `SharedServer.headers` | bảng tên và giá trị | Header của server; không gửi cho trang |
+| `SharedServer.disabled_agents` | danh sách chuỗi | Agent đã tắt server này; agent không có tên thì bật |
+| `SharedServer.repos` | bảng đường dẫn và đúng/sai | Repo đã được đặt bật hoặc tắt |
+| `SharedServer.includes_new_repos` | đúng hoặc sai | Repo chưa có trong `repos` có được bật hay không |
+| `SharedServer.last_check` | `McpCheck`, có thể không có | Lần kiểm gần nhất |
+| `SharedServer.other` | bảng JSON | Mục khác của server, giữ nguyên khi lưu |
+| `McpList.servers` | danh sách `McpServer` | Server dùng chung đọc được |
+| `McpList.broken` | danh sách `BrokenServer` | Mục hỏng trong tệp cài đặt, được giữ nguyên |
+| `McpList.agents` | danh sách `McpAgent` | Agent có thể bật server |
+| `McpList.repos` | danh sách chuỗi | Đường dẫn các repo trong thư mục đang mở |
+| `McpList.unread_repos` | danh sách `UnreadableRepository` | Repo không đọc được |
+| `McpList.agent_own` | danh sách `AgentOwnServer` | Server khai báo chung trong cấu hình của Claude và Codex |
+| `McpList.agent_own_unread` | danh sách `UnreadAgentServer` | Tệp hoặc mục của agent không đọc được |
+| `McpList.agent_own_in_projects` | số nguyên | Số server Claude khai báo riêng theo dự án, chỉ được đếm |
+| `McpServer.name` | chuỗi | Tên server |
+| `McpServer.connection` | `ShownConnection` | Lệnh hoặc URL đã che bí mật |
+| `McpServer.environment` | danh sách chuỗi | Tên biến môi trường, không có giá trị |
+| `McpServer.headers` | danh sách chuỗi | Tên header, không có giá trị |
+| `McpServer.agents` | danh sách chuỗi | Agent đang bật server |
+| `McpServer.blocked_agents` | danh sách `BlockedAgent` | Agent không nhận được server này |
+| `McpServer.repos` | danh sách chuỗi | Repo đang mở có bật server |
+| `McpServer.includes_new_repos` | đúng hoặc sai | Repo thêm sau có được bật hay không |
+| `McpServer.last_check` | `McpCheck` hoặc null | Lần kiểm gần nhất; null khi chưa kiểm |
+| `BlockedAgent.agent` | chuỗi | Tên agent |
+| `BlockedAgent.reason` | chuỗi | `no_server_flag` hoặc `event_stream` |
+| `BrokenServer.name` | chuỗi hoặc null | Tên của mục hỏng, null khi không đọc được tên |
+| `BrokenServer.reason` | chuỗi | Lý do không đọc được |
+| `McpAgent.name` | chuỗi | Tên agent |
+| `McpAgent.provider` | chuỗi | Nhà cung cấp agent |
+| `AgentOwnServer.name` | chuỗi | Tên server trong cấu hình agent |
+| `AgentOwnServer.connection` | `ShownConnection` | Lệnh hoặc URL đã che bí mật |
+| `AgentOwnServer.environment` | danh sách chuỗi | Tên biến môi trường, không có giá trị |
+| `AgentOwnServer.headers` | danh sách chuỗi | Tên header, không có giá trị |
+| `AgentOwnServer.ignored` | danh sách chuỗi | Tên các phần FLOW không giữ được |
+| `AgentOwnServer.is_shared` | đúng hoặc sai | FLOW đã có server này |
+| `AgentOwnServer.declared_in` | danh sách `AgentConfigFile` | Các tệp khai báo cùng server |
+| `AgentConfigFile.agent` | chuỗi | `claude` hoặc `codex` |
+| `AgentConfigFile.path` | chuỗi | Đường dẫn tệp cấu hình, rút gọn bằng `~` |
+| `UnreadAgentServer.path` | chuỗi | Tệp cấu hình chứa mục hỏng |
+| `UnreadAgentServer.name` | chuỗi hoặc null | Tên mục; null khi cả tệp không đọc được |
+| `UnreadAgentServer.problem` | chuỗi | Một lý do server MCP không đọc được |
+| `UnreadAgentServer.detail` | chuỗi hoặc null | Lỗi gốc khi đọc tệp |
+| `McpMove.name` | chuỗi | Tên server trong FLOW sau khi chuyển |
+| `McpMove.backups` | danh sách chuỗi | Đường dẫn các bản sao lưu đã ghi |
+| `McpMove.list` | `McpList` | Danh sách sau khi chuyển |
+| `McpCheck.state` | chuỗi | `ready`, `needs_sign_in`, `command_missing`, `unreachable` hoặc `failed` |
+| `McpCheck.reason` | chuỗi hoặc null | Nguyên nhân, đã che giá trị bí mật; null khi chạy được |
+| `McpCheck.checked_at_ms` | số nguyên | Thời điểm kiểm, Unix mili giây |
+| `McpPaste.found` | danh sách `FoundServer` | Server đọc được từ phần dán |
+| `McpPaste.unread` | danh sách `UnreadServer` | Mục không đọc được |
+| `McpPaste.problem` | chuỗi hoặc null | Lý do cả phần dán không đọc được |
+| `FoundServer.name` | chuỗi | Tên sẽ dùng khi thêm |
+| `FoundServer.connection` | `ShownConnection` | Lệnh hoặc URL đã che bí mật |
+| `FoundServer.environment` | danh sách chuỗi | Tên biến môi trường, không có giá trị |
+| `FoundServer.headers` | danh sách chuỗi | Tên header, không có giá trị |
+| `FoundServer.ignored` | danh sách chuỗi | Tên các phần FLOW không giữ được |
+| `FoundServer.is_added` | đúng hoặc sai | Đã có server cùng tên hoặc cùng kết nối |
+| `UnreadServer.name` | chuỗi hoặc null | Tên mục, nếu có |
+| `UnreadServer.line` | số nguyên hoặc null | Số dòng trong phần dán, nếu có |
+| `UnreadServer.problem` | chuỗi | Một lý do server MCP không đọc được |
+| `ShownConnection.kind` | `command` hoặc `url` | Kiểu kết nối |
+| `ShownConnection.text` | chuỗi | Dòng lệnh hoặc URL đã che bí mật |
+| `ShownConnection.destination` | `kind` là `local`, `outside` kèm `hosts`, hoặc `unknown` | Nơi server nhận dữ liệu |
 | `Turn.speaker` | `user` hoặc `agent` | Người nói |
 | `Turn.text` | chuỗi | Lời nói, đã che bí mật |
 | `Turn.at` | số nguyên | Thời điểm, mili giây từ mốc Unix |
@@ -322,12 +428,17 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `WorktreeList.unreadable` | danh sách `UnreadableRepository` | Repo không đọc được |
 | `WorktreeList.skipped` | số nguyên | Số liên kết tượng trưng không đi theo |
 | `WorktreeChoice.id` | chuỗi hoặc null | Mã worktree: đường dẫn tính từ thư mục đang mở, `.` là chính thư mục đó; đường dẫn đầy đủ khi nằm trong thư mục worktree đã chọn; null khi nằm ngoài cả hai hoặc không còn trên đĩa |
+| `WorktreeChoice.kind` | `git` hoặc `folder` | Repo git hoặc thư mục thường |
 | `WorktreeChoice.path` | chuỗi | Đường dẫn đầy đủ để hiển thị |
 | `WorktreeChoice.repository` | chuỗi | Tên thư mục của worktree gốc |
 | `WorktreeChoice.base_branch` | chuỗi hoặc null | Nhánh của worktree gốc |
 | `WorktreeChoice.branch` | chuỗi hoặc null | Nhánh; null nếu tách rời |
 | `WorktreeChoice.changed` | số nguyên | Số tệp đã theo dõi có thay đổi chưa commit |
 | `WorktreeChoice.untracked` | số nguyên | Số mục chưa theo dõi |
+| `FolderChanges.files` | danh sách `ChangedFile` | Tệp có giờ sửa sau khi agent đầu tiên bắt đầu trong thư mục thường |
+| `FolderChanges.omitted` | bảng lý do → số | Mục bị bỏ theo bộ lọc đọc tệp hiện có |
+| `FolderChanges.capped` | số nguyên | Tệp đổi vượt giới hạn hiển thị |
+| `FolderChanges.agents` | số nguyên | Agent đang dùng chung thư mục |
 | `UnreadableRepository.path` | chuỗi | Đường dẫn repo |
 | `UnreadableRepository.reason` | chuỗi | Lý do không đọc được |
 | `FolderListing.entries` | danh sách `FolderEntry` | Mục trực tiếp trong một thư mục, theo luật bỏ qua của repo |
@@ -339,6 +450,20 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `FileList.omitted` | bảng lý do → số | Số mục không hiện theo `OmitReason`; một thư mục tính là một mục, chưa đếm tệp bên trong |
 | `FileList.capped` | số nguyên | Số tệp vượt giới hạn nên không trả về |
 
+### `flow.worktree.toml`
+
+Tệp nằm ở gốc repo. Các trường `setup`, `archive`, `copy` và `shared` có thể bỏ; `startup` mặc định là `wait`.
+
+```toml
+setup = "npm ci"
+archive = "npm run archive"
+copy = [".env.local", "config/local.json"]
+shared = ["node_modules"]
+startup = "wait"
+```
+
+Đường dẫn trong `copy` và `shared` là tương đối với gốc repo. Đường dẫn tuyệt đối và thành phần `..` bị từ chối.
+
 ### Kênh tìm dần
 
 Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `cursor` và `options`. Sự kiện `batch` mang các hit đầu tiên, `complete` mang lớp bọc `Success` cùng metadata và cảnh báo, còn `cancelled` báo truy vấn đã dừng.
@@ -349,6 +474,9 @@ Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `
 |---|---|
 | `search_stream.request.options` | `case`, `word`, `regex`, và `scope`: danh sách mã worktree, vắng là cả thư mục đang mở |
 | `change` của `save_agent_launch` | `kind` là `agent`, kèm toàn bộ cách chạy của một agent, hoặc `all_agents` kèm `permission` | Thay đổi cần người dùng xác nhận; biến môi trường có `value` null thì giữ giá trị đang lưu |
+| `text`, `names` của `add_mcp_servers` | Phần người dùng dán và tên các server được chọn; lõi đọc lại phần dán rồi mới hỏi xác nhận |
+| `change` của `change_mcp_server` | `kind` là `agent`, `repo` hoặc `new_repos`, kèm `enabled` |
+| `name`, `agent` của `move_agent_mcp_server` | Tên server và agent đang khai báo nó |
 | `EnvironmentChange.name` | chuỗi | Tên biến môi trường trong `change` |
 | `EnvironmentChange.value` | chuỗi hoặc null | Giá trị mới; null thì giữ giá trị đang lưu |
 | `place` của `create_agent_session` | `kind` là `new_worktree`, kèm `name` và `base`, hoặc `here` để chạy trong cây có sẵn |
@@ -511,5 +639,8 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 | Loại nhân | `efficiency`, `performance`, `super` |
 | Chỉ số tài nguyên | `cpu`, `memory`, `network` |
 | Trạng thái Harness | `missing`, `not_initialised`, `unsupported`, `failed`, `ready` |
+| Trạng thái server MCP | `ready`, `needs_sign_in`, `command_missing`, `unreachable`, `failed` |
+| Lý do agent không nhận server MCP | `no_server_flag`, `event_stream` |
+| Lý do server MCP không đọc được | `not_json`, `not_a_block`, `empty_block`, `not_an_object`, `needs_connection`, `invalid_url`, `arguments_not_text`, `environment_not_text`, `headers_not_text`, `invalid_variable_name`, `invalid_header_name`, `control_character`, `unknown_transport`, `unclosed_quote`, `trailing_backslash`, `curly_quote`, `long_dash`, `missing_command`, `agent_command`, `unreadable` |
 
 **Bộ đo tài nguyên** là phần của Desk hiển thị CPU, RAM và lưu lượng mạng trên thanh menu macOS. Tốc độ mạng tính theo byte mỗi giây trên các giao diện có tên bắt đầu bằng `en`. **Bảng tài nguyên** mở ra từ thanh menu, có ba mục CPU, RAM, Mạng, dùng chung lịch sử mẫu của bộ đo. **Áp lực bộ nhớ** là mức macOS tự báo: `normal`, `warning`, `critical`. **Ứng dụng** trong bảng là các tiến trình cùng một gói `.app` ngoài cùng; tiến trình của FLOW và `llama-server` do FLOW mở gộp thành FLOW.

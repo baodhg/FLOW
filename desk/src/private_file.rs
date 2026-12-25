@@ -32,7 +32,7 @@ pub fn replace_json(path: &Path, what: &str, value: &impl Serialize) -> Result<(
     written
 }
 
-fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
+pub fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
         _ => {}

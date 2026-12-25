@@ -132,9 +132,6 @@ struct Searched {
 }
 
 impl PastSessions {
-    pub fn home(&self) -> &Path {
-        &self.home
-    }
     pub fn new(home: PathBuf) -> Self {
         Self::with_limits(home, Limits::default())
     }

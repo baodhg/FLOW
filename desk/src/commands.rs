@@ -17,18 +17,22 @@ use rfd::FileDialog;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::{AppHandle, Runtime, State};
+use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::agent_launch::AgentChange;
 use crate::agents::{AgentList, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo};
 use crate::branches::BranchStatus;
 use crate::folder::{OpenedFolder, Selection};
+use crate::folder_changes::{self, FolderChanges};
 use crate::inbox::{InboxSettings, InboxState};
+use crate::mcp_paste::McpPaste;
+use crate::mcp_servers::{McpChange, McpList, McpMove, McpScene, McpServers};
 use crate::places::{Place, allowed_folders, worktree_folder};
 use crate::review::{self, WorktreeList};
 use crate::settings::SettingsFile;
 use crate::terminals::Terminals;
 use crate::window::Confirmation;
+use crate::worktree_setup::{self, ResolvedWorktreeSetup, SetupCommands, WorktreeSetup};
 
 const MAX_PAGE: u8 = 100;
 
@@ -336,6 +340,30 @@ pub fn list_worktrees(
 }
 
 #[tauri::command(async)]
+pub fn folder_changes(
+    worktree: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<FolderChanges> {
+    answer("folder_changes", |_| {
+        let folder = Place::find(&selection, &agents.registry, &worktree)?.folder()?;
+        require(
+            !folder.join(".git").exists(),
+            ErrorCode::InvalidArgument,
+            || "folder became a git repository; refresh the worktree list".to_owned(),
+        )?;
+        let runs = agents.supervisor.runs_in(&folder);
+        let shared = agents
+            .supervisor
+            .sessions_in(&folder)
+            .iter()
+            .filter(|session| session.is_active())
+            .count();
+        folder_changes::read(&folder, &runs, shared)
+    })
+}
+
+#[tauri::command(async)]
 pub fn read_diff(
     worktree: String,
     mode: DiffMode,
@@ -498,6 +526,31 @@ pub fn list_configured_agents(agents: State<'_, AgentRuntime>) -> Answer<AgentLi
 }
 
 #[tauri::command(async)]
+pub fn list_agent_hooks(
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Vec<crate::agent_hooks::HookStatus>> {
+    answer("list_agent_hooks", |_| Ok(agents.hooks.list()))
+}
+
+#[tauri::command(async)]
+pub fn set_agent_hook(
+    agent: String,
+    installed: bool,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Vec<crate::agent_hooks::HookStatus>> {
+    answer("set_agent_hook", |_| {
+        agents.hooks.set(&agent, installed).map_err(|error| {
+            flow_local::error::Error::new(
+                flow_local::error::ErrorCode::Internal,
+                format!("cannot update {agent} hook configuration"),
+            )
+            .caused_by(error)
+        })?;
+        Ok(agents.hooks.list())
+    })
+}
+
+#[tauri::command(async)]
 pub fn refresh_agent_models(name: String, agents: State<'_, AgentRuntime>) -> Answer<AgentList> {
     answer("refresh_agent_models", |_| {
         agents.registry.refresh_model_catalog(&name)
@@ -553,10 +606,85 @@ pub fn choose_worktree_directory<R: Runtime>(
 }
 
 #[tauri::command(async)]
+pub fn read_worktree_setup(
+    worktree: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    settings: State<'_, SettingsFile>,
+) -> Answer<Option<ResolvedWorktreeSetup>> {
+    answer("read_worktree_setup", |_| {
+        let repository = setup_repository(&selection, &agents, &worktree)?;
+        worktree_setup::resolve(&repository, &settings)
+    })
+}
+
+#[tauri::command(async)]
+pub fn approve_worktree_setup(
+    worktree: String,
+    shown: SetupCommands,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    settings: State<'_, SettingsFile>,
+) -> Answer<Option<ResolvedWorktreeSetup>> {
+    answer("approve_worktree_setup", |_| {
+        let repository = setup_repository(&selection, &agents, &worktree)?;
+        worktree_setup::approve(&repository, &shown, &settings)?;
+        worktree_setup::resolve(&repository, &settings)
+    })
+}
+
+#[tauri::command(async)]
+pub fn save_personal_worktree_setup(
+    worktree: String,
+    config: WorktreeSetup,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    settings: State<'_, SettingsFile>,
+) -> Answer<Option<ResolvedWorktreeSetup>> {
+    answer("save_personal_worktree_setup", |_| {
+        let repository = setup_repository(&selection, &agents, &worktree)?;
+        worktree_setup::save_personal(&repository, config, &settings)?;
+        worktree_setup::resolve(&repository, &settings)
+    })
+}
+
+fn setup_repository(
+    selection: &Selection,
+    agents: &AgentRuntime,
+    worktree: &str,
+) -> Result<std::path::PathBuf> {
+    let selected = if Path::new(worktree).is_absolute() {
+        let requested = Path::new(worktree).canonicalize().map_err(|error| {
+            Error::new(
+                ErrorCode::WorkspaceUnreadable,
+                "cannot open the selected worktree",
+            )
+            .caused_by(error)
+        })?;
+        let root = selection.root()?;
+        if requested == root {
+            requested
+        } else {
+            Place::find(selection, &agents.registry, worktree)?.folder()?
+        }
+    } else {
+        Place::find(selection, &agents.registry, worktree)?.folder()?
+    };
+    let listing = flow_local::git::list_repositories(&selected, 0)?;
+    Ok(listing
+        .repos
+        .into_iter()
+        .find(|repository| repository.readable)
+        .and_then(|repository| repository.worktrees.into_iter().next())
+        .map_or(selected, |worktree| Path::new(&worktree.path).to_path_buf()))
+}
+
+#[tauri::command(async)]
 pub fn create_agent_session(
     worktree: String,
     agent: String,
     place: AgentPlace,
+    run_setup: Option<bool>,
     selection: State<'_, Selection>,
     agents: State<'_, AgentRuntime>,
 ) -> Answer<AgentSessionInfo> {
@@ -566,6 +694,7 @@ pub fn create_agent_session(
             agent: &agent,
             from: &from,
             place: &place,
+            run_setup: run_setup.unwrap_or(false),
         })
     })
 }
@@ -614,6 +743,9 @@ pub fn attach_agent(
     terminals: State<'_, Terminals>,
 ) -> Answer<()> {
     answer("attach_agent", |_| {
+        if let Some(command) = agents.supervisor.command(id) {
+            return terminals.attach_command(&command, output);
+        }
         require(
             agents.supervisor.session(id).is_some(),
             ErrorCode::InvalidArgument,
@@ -629,13 +761,31 @@ pub fn stop_agent_session(id: u64, agents: State<'_, AgentRuntime>) -> Answer<()
 }
 
 #[tauri::command(async)]
-pub fn remove_agent_worktree(
+pub fn stop_worktree_command(terminal: u64, agents: State<'_, AgentRuntime>) -> Answer<()> {
+    answer("stop_worktree_command", |_| {
+        agents.supervisor.stop_command(terminal)
+    })
+}
+
+#[tauri::command]
+pub async fn remove_agent_worktree<R: Runtime>(
     id: u64,
     confirmed: bool,
-    agents: State<'_, AgentRuntime>,
+    archive_failed_confirmed: Option<bool>,
+    app: AppHandle<R>,
 ) -> Answer<()> {
+    let removal = tauri::async_runtime::spawn_blocking(move || {
+        app.state::<AgentRuntime>().remove_worktree(
+            id,
+            confirmed,
+            archive_failed_confirmed.unwrap_or(false),
+        )
+    })
+    .await;
     answer("remove_agent_worktree", |_| {
-        agents.remove_worktree(id, confirmed)
+        removal.map_err(|error| {
+            Error::new(ErrorCode::Internal, "the worktree removal stopped early").caused_by(error)
+        })?
     })
 }
 
@@ -696,6 +846,101 @@ async fn usage<R: Runtime>(
     .await;
     answer(command, |_| {
         result.map_err(|_| Error::new(ErrorCode::Internal, "usage worker stopped unexpectedly"))?
+    })
+}
+
+fn mcp_scene(selection: &Selection, agents: &AgentRuntime) -> Result<McpScene> {
+    let definitions = agents.registry.settings()?.definitions();
+    McpScene::new(definitions, selection.folder().as_deref())
+}
+
+#[tauri::command(async)]
+pub fn list_mcp_servers(
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    mcp: State<'_, McpServers>,
+) -> Answer<McpList> {
+    answer("list_mcp_servers", |_| {
+        mcp.list(&mcp_scene(&selection, &agents)?)
+    })
+}
+
+#[tauri::command(async)]
+pub fn read_mcp_paste(text: String, mcp: State<'_, McpServers>) -> Answer<McpPaste> {
+    answer("read_mcp_paste", |_| mcp.read_paste(&text))
+}
+
+#[tauri::command(async)]
+pub fn add_mcp_servers<R: Runtime>(
+    text: String,
+    names: Vec<String>,
+    app: AppHandle<R>,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    mcp: State<'_, McpServers>,
+    confirmation: State<'_, Confirmation<R>>,
+) -> Answer<McpList> {
+    answer("add_mcp_servers", |_| {
+        let _turn = confirmation.turn()?;
+        let scene = mcp_scene(&selection, &agents)?;
+        mcp.add(&text, &names, &scene, |review| {
+            confirmation.ask(&app, review)
+        })?;
+        mcp.list(&scene)
+    })
+}
+
+#[tauri::command(async)]
+pub fn check_mcp_servers(
+    names: Vec<String>,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    mcp: State<'_, McpServers>,
+) -> Answer<McpList> {
+    answer("check_mcp_servers", |_| {
+        mcp.check(&names)?;
+        mcp.list(&mcp_scene(&selection, &agents)?)
+    })
+}
+
+#[tauri::command(async)]
+pub fn change_mcp_server(
+    name: String,
+    change: McpChange,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    mcp: State<'_, McpServers>,
+) -> Answer<McpList> {
+    answer("change_mcp_server", |_| {
+        let scene = mcp_scene(&selection, &agents)?;
+        mcp.change(&name, &change, &scene)?;
+        mcp.list(&scene)
+    })
+}
+
+#[tauri::command(async)]
+pub fn remove_mcp_server(
+    name: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    mcp: State<'_, McpServers>,
+) -> Answer<McpList> {
+    answer("remove_mcp_server", |_| {
+        mcp.remove(&name)?;
+        mcp.list(&mcp_scene(&selection, &agents)?)
+    })
+}
+
+#[tauri::command(async)]
+pub fn move_agent_mcp_server(
+    name: String,
+    agent: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    mcp: State<'_, McpServers>,
+) -> Answer<McpMove> {
+    answer("move_agent_mcp_server", |_| {
+        mcp.move_from_agent(&name, &agent, &mcp_scene(&selection, &agents)?)
     })
 }
 

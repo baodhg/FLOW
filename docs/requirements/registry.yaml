@@ -437,13 +437,16 @@ requirements:
     decision: agreed
     source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Bật hoặc tắt hook riêng cho từng agent; tắt thì gỡ đúng mục đã thêm
       - Sao lưu tệp cấu hình agent trước khi sửa
       - Hook không gọi mạng, không mở cổng; agent ngoài Desk không bị ảnh hưởng
       - Phiên chưa có hook vẫn hiện trạng thái đoán và ghi rõ là đoán
-    evidence: []
+      - Trạng thái cài đặt đọc từ cấu hình thật và phân biệt installed, missing, error
+      - Phiên có hook hiện trạng thái working, waiting hoặc done cùng câu hỏi nếu có
+      - Dòng trạng thái sai định dạng được đếm mà không làm sập Desk
+    evidence: [desk/src/agent_hooks.rs, desk/src/agents.rs, desk/src/commands.rs, desk/tests/agents.rs, desk/tests/ipc.rs, ui/src/agentHookState.ts, ui/src/agentHookState.test.ts, ui/src/screens/AgentHookSettings.tsx]
 
   - id: REQ-037
     title: Xem lại và tiếp tục phiên agent cũ
@@ -463,39 +466,39 @@ requirements:
     decision: agreed
     source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Cấu hình từ cài đặt cá nhân hoặc `flow.worktree.toml` của repo
       - Lệnh từ repo phải được duyệt lần đầu và mỗi khi lệnh đổi
       - Lệnh chạy trong terminal riêng, người dùng thấy đầu ra và mã thoát
       - Chép tệp không ghi đè; thư mục dùng chung là liên kết; lệnh archive chạy trước khi xoá worktree
-    evidence: []
+    evidence: [desk/src/worktree_setup.rs, desk/src/worktree_command.rs, desk/src/commands.rs, desk/src/agents.rs, desk/src/terminals.rs, desk/src/lib.rs, desk/tests/worktree_setup.rs, terminal/tests/terminal.rs, docs/architecture/security.md, ui/src/worktreeCommands.ts, ui/src/worktreeCommands.test.ts, ui/src/screens/CommandTab.tsx, ui/src/core.ts, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/SettingsPage.tsx, ui/src/screens/settingsCatalog.ts, ui/src/screens/worktree-setup.css, ui/src/activity.test.ts, ui/preview/fakeDesk.ts, docs/product/design.md, docs/product/dictionary.md, docs/architecture/overview.md, docs/architecture/structure.md]
 
   - id: REQ-039
     title: Server MCP dùng chung cho mọi agent
     decision: agreed
     source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Thêm bằng lệnh, URL hoặc khối `mcpServers`; giá trị bí mật luôn bị che
       - Mỗi server ghi rõ gửi dữ liệu tới đâu và trạng thái kiểm gần nhất
       - Bật theo agent và theo repo; truyền cho agent bằng cờ khi khởi chạy, không sửa cấu hình agent
       - Chỉ chạy hoặc kết nối server khi người dùng thêm hoặc bấm kiểm lại; OAuth để đợt sau
-    evidence: []
+    evidence: [desk/src/mcp_servers.rs, desk/src/mcp_paste.rs, desk/src/mcp_check.rs, desk/src/mcp_delivery.rs, desk/src/agent_mcp_config.rs, desk/tests/mcp_paste.rs, desk/tests/mcp_servers.rs, desk/tests/ipc.rs, ui/src/screens/McpSettings.tsx, ui/src/mcpServers.test.ts]
 
   - id: REQ-040
     title: Mở thư mục không có git
     decision: agreed
     source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Thư mục không git là một mục riêng trong cây, agent chạy tại chỗ
       - Liệt kê tệp đổi theo thời gian sửa kể từ khi phiên bắt đầu, đếm phần bị bỏ
       - Nhiều agent cùng thư mục thì báo dùng chung tệp
       - Chạy `git init` thì tự thành repo
-    evidence: []
+    evidence: [desk/src/review.rs, desk/src/agents.rs, desk/src/folder_changes.rs, desk/tests/ipc.rs, ui/src/screens/FolderChanges.tsx]
 
   - id: REQ-041
     title: Menu chuột phải trên tab, worktree và phiên

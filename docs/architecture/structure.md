@@ -149,23 +149,38 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
 | `desk/src/agents.rs` | Agent settings, worktree an toàn và phiên agent dưới Supervisor chung |
 | `desk/src/agent_launch.rs` | Ghép dòng lệnh agent từ quyền, model, effort và tham số; kiểm thay đổi và soạn nội dung hộp xác nhận |
+| `desk/src/agent_hooks.rs` | Cài và gỡ hook agent, sao lưu cấu hình, ghi và đọc trạng thái trong thư mục dữ liệu Desk |
 | `desk/src/model_catalog.rs` | Chạy probe model cố định cho Claude và Codex theo yêu cầu trong Cài đặt Agents |
+| `desk/src/probe.rs` | Chạy một chương trình có hạn giờ và giới hạn đầu ra, trao đổi từng dòng rồi dừng cả nhóm tiến trình |
+| `desk/src/mcp_servers.rs` | Danh sách server MCP dùng chung trong tệp cài đặt; bật theo agent và repo, chuyển từ agent về FLOW |
+| `desk/src/mcp_connection.rs` | Lệnh hoặc URL của server MCP, che bí mật và nơi nhận dữ liệu |
+| `desk/src/mcp_paste.rs` | Đọc lệnh, URL hoặc khối `mcpServers` được dán vào |
+| `desk/src/mcp_check.rs` | Gửi `initialize` tới server MCP khi người dùng thêm hoặc bấm kiểm lại |
+| `desk/src/mcp_delivery.rs` | Truyền server MCP cho Claude và Codex bằng cờ; giữ và xoá tệp tạm của phiên |
+| `desk/src/agent_mcp_config.rs` | Đọc server MCP trong cấu hình của Claude và Codex, gỡ đúng một mục kèm bản sao lưu |
 | `desk/src/search_path.rs` | Hỏi shell đăng nhập một lần để lấy `PATH`, tìm chương trình agent trong đó |
 | `desk/src/branches.rs` | Giữ điểm xuất phát của từng cây trong bộ nhớ, đọc nhánh mỗi giây khi cây có agent chạy, đẩy thay đổi cho trang |
 | `desk/src/file_changes.rs` | Gán tệp đã đổi cho phiên agent theo giờ sửa và khoảng agent chạy |
+| `desk/src/folder_changes.rs` | Đọc tệp đổi trong thư mục thường, theo giờ sửa và luật bỏ qua của lõi |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
+| `desk/src/worktree_setup.rs` | Cấu hình worktree, duyệt lệnh repo, kiểm tra đường dẫn, chép tệp và liên kết dùng chung |
+| `desk/src/worktree_command.rs` | Chạy lệnh setup và archive trong PTY riêng: trạng thái, mã thoát, dừng, giới hạn thời gian và bản sao đầu ra |
+| `desk/tests/worktree_setup.rs` | Setup chờ hoặc song song với agent, dừng, đầu ra, duyệt lệnh và archive trước khi xoá |
 | `desk/src/review.rs` | Danh sách worktree để soát, mã worktree tính từ thư mục đang mở |
 | `desk/src/terminals.rs` | Mở terminal, gửi đầu ra theo nhịp đọc của trang, dừng khi thoát |
 | `desk/tests/config.rs` | Chính sách nội dung, capability và cửa sổ đúng như khai báo |
 | `desk/tests/menu.rs` | Mục thoát trên menu macOS đi qua câu hỏi trước khi đóng; chạy trên luồng chính |
 | `desk/tests/terminals.rs` | Terminal qua IPC: phạm vi thư mục, đầu ra, mã thoát, không còn tiến trình khi Desk đóng hoặc bị buộc thoát |
-| `desk/tests/ipc.rs` | Lệnh IPC từ chối đường dẫn ngoài thư mục, trang lạ và cửa sổ khác |
+| `desk/tests/ipc.rs` | Lệnh IPC, phạm vi thư mục, folder thường, worktree và agent |
 | `desk/tests/inbox.rs` | Chuỗi trạng thái sinh đúng mục, giới hạn 200, tắt theo loại và worktree, tệp hỏng hoặc không ghi được |
 | `desk/tests/workspace.rs` | Agent chạy trong worktree mới hoặc cây có sẵn, xoá an toàn, cây thư mục, phạm vi tìm và bố cục đã lưu |
+| `desk/tests/ipc.rs` | IPC của Desk, gồm liệt kê folder, chạy agent tại chỗ và chuyển folder thành repo |
 | `desk/tests/agents.rs` | Worktree an toàn, agent giả, dừng phiên và dọn sau SIGKILL |
 | `desk/tests/agent_launch.rs` | `PATH` của shell đăng nhập: tìm và chạy agent, quá hạn, shell hỏng, chỉ chạy một lần |
 | `desk/tests/past_sessions.rs` | Công tắc nguồn thống kê và lệnh tiếp tục phiên cũ qua IPC, từ chối thư mục mất hoặc nằm ngoài vùng, không ghi vào home |
 | `desk/tests/model_catalog.rs` | Lệnh probe cố định và phân tích danh sách model từ Claude/Codex |
+| `desk/tests/mcp_paste.rs` | Đọc lệnh, URL và khối `mcpServers` được dán, mục hỏng nêu lý do, che bí mật |
+| `desk/tests/mcp_servers.rs` | Server MCP dùng chung: bật theo agent và repo, kiểm bằng server giả, cờ khởi chạy, chuyển mục từ agent |
 | `desk/tests/agent_settings.rs` | Cờ của từng mức quyền, xác nhận trước khi ghi, che giá trị biến môi trường, giữ khoá lạ |
 | `desk/tests/agent_schema.rs` | Schema settings Desk khớp kiểu Rust |
 
@@ -183,8 +198,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/preview/install.ts` | Đặt Desk giả vào trang và nghe sự kiện tải lại |
 | `ui/preview/fakeDesk.ts` | Trả lời các lệnh IPC bằng dữ liệu mẫu |
 | `ui/preview/fake/agent-usage.ts` | Số liệu token và hạn mức mẫu cho bản xem |
+| `ui/preview/fake/agent-hooks.ts` | Dữ liệu mẫu về cấu hình và phiên hook trong bản xem trước |
 | `ui/preview/fake/inbox.ts` | Hộp tin mẫu và một mục mới đến sau vài giây |
 | `ui/preview/fake/session-history.ts` | Phiên cũ mẫu cho bản xem |
+| `ui/preview/fake/mcp-gateway.ts` | Server MCP mẫu cho bản xem |
 | `ui/frozenPrototype.mjs` | Sửa xterm lúc build để chạy được khi `Object.prototype` bị khoá |
 | `ui/index.html` | Trang của cửa sổ chính |
 | `ui/resources.html` | Trang của bảng tài nguyên |
@@ -201,6 +218,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/agentArguments.test.ts` | Test tách tham số, chip và biến môi trường |
 | `ui/src/agentText.ts` | Tên phiên, nhãn nhà cung cấp, thời gian chạy, văn bản dán vào agent |
 | `ui/src/agentText.test.ts` | Test tên, thời gian và văn bản dán |
+| `ui/src/mcpServers.ts` | Kiểu dữ liệu và chữ của server MCP dùng chung |
+| `ui/src/mcpServers.test.ts` | Test chữ của trạng thái, lý do và nơi nhận dữ liệu |
 | `ui/src/branchTrail.ts` | Dòng nhánh, danh sách nhánh đã đổi, chế độ và tên gốc của diff |
 | `ui/src/branchTrail.test.ts` | Test dòng nhánh, danh sách nhánh và chế độ diff |
 | `ui/src/agentUsage.ts` | Gộp token theo giờ, ngày, agent, model, worktree và phiên; tình trạng ảnh chụp hạn mức |
@@ -257,6 +276,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/quick-open.css` | Kiểu của bảng Đi tới |
 | `ui/src/screens/SideBars.tsx` | Thanh icon bên trái để đổi màn và thanh icon của khung phải |
 | `ui/src/screens/WorktreeTree.tsx` | Cây repo, worktree và phiên agent |
+| `ui/preview/fake/plain-folder.ts` | Dữ liệu giả cho thư mục thường trong bản xem trước |
+| `ui/src/agentPlace.ts` | Chọn kế hoạch chạy agent theo loại cây |
+| `ui/src/agentPlace.test.ts` | Test kế hoạch chạy agent theo loại cây |
+| `ui/src/folderChanges.ts` | Ghép tên agent với danh sách tệp đổi của thư mục |
+| `ui/src/folderChanges.test.ts` | Test danh sách tệp đổi của thư mục |
+| `ui/src/screens/FolderChanges.tsx` | Danh sách tệp đổi trong thư mục thường |
 | `ui/src/screens/ActivityList.tsx` | Nút đổi Worktree, Agent và Lịch sử ở thanh bên, danh sách Hoạt động |
 | `ui/src/screens/activity.css` | Kiểu của danh sách Hoạt động |
 | `ui/src/screens/Inbox.tsx` | Chuông, bảng Hộp tin và thông báo nổi trong cửa sổ |
@@ -269,6 +294,15 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/worktrees.ts` | Tên, mã và nhánh của worktree để hiện |
 | `ui/src/screens/NewAgent.tsx` | Bảng tạo phiên: worktree mới hoặc chạy tại đây |
 | `ui/src/screens/AgentSettings.tsx` | Dòng agent và quyền chung trong Cài đặt |
+| `ui/src/screens/AgentHookSettings.tsx` | Bật tắt hook trạng thái cho từng agent |
+| `ui/src/screens/agent-hooks.css` | Kiểu biểu tượng câu hỏi và viền trạng thái đoán |
+| `ui/src/agentHookState.ts` | Gắn nguồn, lý do và câu hỏi vào trạng thái phiên agent |
+| `ui/src/agentHookState.test.ts` | Kiểm tra cách gắn nguồn và câu hỏi hook vào phiên |
+| `ui/src/screens/worktree-setup.css` | Kiểu cho công tắc setup, chip lệnh worktree và hộp archive lỗi |
+| `ui/src/screens/CommandTab.tsx` | Tab terminal của lệnh setup hoặc archive, có nút dừng |
+| `ui/src/worktreeCommands.ts` | Tên, trạng thái và nơi hiện của lệnh worktree trong một phiên |
+| `ui/src/worktreeCommands.test.ts` | Kiểm tra trạng thái lệnh worktree và so sánh phiên |
+| `ui/preview/fake/worktree-setup.ts` | Lệnh worktree giả cho bản xem thử |
 | `ui/src/screens/AgentTab.tsx` | Tab phiên agent: đầu ra, dừng, đóng, xoá worktree |
 | `ui/src/screens/AgentParts.tsx` | Trạng thái, thời gian chạy và dòng nhánh của phiên |
 | `ui/src/screens/useAgents.ts` | Đọc agent, phiên và thư mục worktree |
@@ -306,6 +340,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/SettingsPage.tsx` | Màn Cài đặt |
 | `ui/src/screens/settingsCatalog.ts` | Danh sách module và mục cài đặt |
 | `ui/src/screens/settings.css` | Kiểu của Cài đặt |
+| `ui/src/screens/McpSettings.tsx` | Mục MCP trong Cài đặt: danh sách, thêm, chi tiết server và server trong agent |
+| `ui/src/screens/mcp-settings.css` | Kiểu của mục MCP |
 | `ui/src/screens/AppStatus.tsx` | Nội dung thanh trạng thái |
 | `ui/src/screens/status-bar.css` | Kiểu của thanh trạng thái |
 | `ui/src/kit/index.ts` | Các thành phần được dùng từ ngoài |

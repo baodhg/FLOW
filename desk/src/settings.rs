@@ -1,6 +1,6 @@
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
@@ -29,6 +29,10 @@ impl SettingsFile {
 
     pub fn from_user() -> Self {
         Self::new(user_path())
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
     pub fn beside(&self, name: &str) -> PathBuf {
