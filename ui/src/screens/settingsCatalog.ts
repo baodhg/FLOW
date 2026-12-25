@@ -1,3 +1,5 @@
+import { fold } from "../kit";
+
 export type SettingValue = string | number | boolean;
 export type SettingId = keyof typeof SETTINGS;
 export type Overrides = Record<string, unknown>;
@@ -205,6 +207,7 @@ export const MODULES: Module[] = [
 ];
 
 export const SHORTCUTS = [
+  { label: "Đi tới tab, worktree, repo, tệp", keys: ["⌘P"] },
   { label: "Tìm chức năng", keys: ["⌘K"] },
   { label: "Mở Cài đặt", keys: ["⌘,"] },
   { label: "Gập hoặc mở thanh bên", keys: ["⌘B"] },
@@ -268,8 +271,6 @@ export function withValue(overrides: Overrides, id: string, value: SettingValue)
 }
 
 export const isOverrides = (value: unknown): value is Overrides => typeof value === "object" && value !== null && !Array.isArray(value);
-
-export const fold = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 
 export function matchesWords(query: string, ...texts: (string | undefined)[]): boolean {
   const haystack = fold(texts.filter(Boolean).join(" "));

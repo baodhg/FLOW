@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 export type Tone = "pass" | "fail" | "idle";
 
 export interface Hit {
@@ -6,6 +8,14 @@ export interface Hit {
   end_line: number;
   score: number;
   text: string;
+}
+
+export interface Command {
+  id: string;
+  label: string;
+  group: string;
+  icon: ReactNode;
+  shortcut?: string;
 }
 
 export interface ErrorBody {

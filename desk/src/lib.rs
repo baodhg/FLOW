@@ -77,6 +77,7 @@ pub fn configure<R: Runtime>(
             commands::attach_agent,
             commands::watch_branches,
             commands::list_folder,
+            commands::list_files,
             commands::read_interface,
             commands::save_interface,
             commands::list_worktrees,

@@ -25,6 +25,7 @@ const COMMANDS: &[&str] = &[
     "attach_agent",
     "watch_branches",
     "list_folder",
+    "list_files",
     "read_interface",
     "save_interface",
     "resources",

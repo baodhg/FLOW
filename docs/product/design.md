@@ -60,7 +60,7 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 | Vùng | Chứa |
 |---|---|
 | Thanh icon trái | Workspace, Tổng quan ở trên; Cài đặt ở đáy |
-| Thanh bên | Ô tìm chức năng, cây repo, worktree và phiên agent |
+| Thanh bên | Ô Đi tới, cây repo, worktree và phiên agent |
 | Giữa | Nhóm tab: phiên agent, diff, tệp, terminal |
 | Khung dưới | Terminal của worktree đang chọn, đầu ra agent chỉ đọc |
 | Khung bên phải | Tệp, Tìm mã, Thay đổi, Nhận xét; đổi bằng thanh icon sát mép phải |
@@ -108,8 +108,9 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 |---|---|---|
 | Đổi màn Workspace, Tổng quan | Thanh icon trái | `⌘1`, `⌘2` |
 | Mở Cài đặt | Bánh răng ở đáy thanh icon trái | `⌘,` |
-| Tìm chức năng | Bấm ô tìm chức năng | `⌘K` |
-| Mở thư mục | Bảng tìm chức năng, nút ở tab chào | `⌘O` |
+| Đi tới tab, worktree, repo, tệp | Bấm ô Đi tới | `⌘P` |
+| Tìm chức năng | Bấm ô Đi tới rồi gõ `>` | `⌘K` |
+| Mở thư mục | Bảng Đi tới, nút ở tab chào | `⌘O` |
 | Phiên agent mới | Nút `+` ở worktree | `⌘N` |
 | Mở khung Tệp, Tìm mã, Thay đổi, Nhận xét | Thanh icon phải | `⇧⌘E`, `⇧⌘F`, `⇧⌘R`, `⇧⌘M` |
 | Gập thanh bên, khung bên phải | Nút gập, hoặc kéo thật hẹp | `⌘B`, `⌥⌘B` |
@@ -124,13 +125,22 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 - Trang thuộc repo đi từ "Workspace / tên repo". Cài đặt áp dụng cho cả máy nên chỉ có tiêu đề, không có đường dẫn.
 - Trang quản lý không có thanh bên, khung dưới hay khung bên phải của Workspace. Thanh icon trái và thanh trạng thái vẫn ở nguyên chỗ.
 
-### Bảng tìm chức năng
+### Đi tới
 
-- Ô tìm chức năng giãn ra thành bảng ngay tại chỗ, giữ góc trên bên trái. Thanh bên đang gập thì ô thu thành nút kính lúp, vẫn lõm như ô, và bảng giãn ra từ chính nút đó.
-- Mỗi dòng có icon, tên chức năng và tên nhóm nằm dưới. Icon dùng màu chữ, không tô màu theo nhóm.
-- Dòng đang chọn nổi lên. `↑ ↓` đổi dòng, đi hết thì quay vòng; `Enter` chạy; gõ không dấu vẫn khớp; dòng khớp theo tên đứng trước dòng chỉ khớp theo nhóm.
-- Không có dòng nào khớp thì bảng nói rõ không có chức năng khớp với chữ đã gõ.
-- Đóng bảng thì con trỏ về lại ô tìm chức năng.
+Duyệt ngày 2026-12-25; đi theo REQ-030. Một bảng, hai phím: `⌘P` để đi tới, `⌘K` để tìm chức năng. Gõ `>` ở đầu cũng chuyển sang tìm chức năng, `⇧⌘P` như `⌘K`.
+
+- Ô "Đi tới" ở thanh bên giãn ra thành bảng ngay tại chỗ, giữ góc trên bên trái. Thanh bên đang gập thì ô thu thành nút kính lúp, vẫn lõm như ô, và bảng giãn ra từ chính nút đó.
+- Chưa gõ thì hiện tab đang mở, agent đang chờ đứng đầu, rồi worktree. Tab đang xem không hiện.
+- Gõ thì chia nhóm Tab đang mở, Worktree, Repo, Tệp; nhóm có dòng khớp tốt nhất đứng trước. Trong nhóm, khớp đúng tên đứng trước, rồi đầu tên, trong tên, trong đường dẫn. Gõ không dấu vẫn khớp, nhiều từ thì phải khớp đủ.
+- Mỗi nhóm hiện 6 dòng, dòng "Còn N" mở hết. Nhóm Tệp hiện 50 dòng tốt nhất, tiêu đề ghi số đang hiện trên tổng.
+- `tên:42` mở tại dòng 42, kể cả khi tệp đã có tab. Dòng vượt cuối tệp thì tới dòng cuối; dòng bị che thì tới khối che.
+- Tệp lấy từ worktree đang chọn. `Tab` hoặc cụm chuyển ở đáy đổi sang mọi worktree; mở lại bảng thì về worktree đang chọn.
+- Tệp đã có tab chỉ hiện ở nhóm Tab đang mở. Repo và worktree không mở được vẫn hiện, mờ và kèm lý do.
+- Nhãn "Không hiện N" có tooltip đếm theo từng lý do và nói rõ mỗi thư mục tính là một mục, chưa đếm tệp bên trong. Danh sách tệp dừng ở 20.000 tệp mỗi worktree; phần vượt có nhãn "Đã cắt N".
+- Đang đọc hoặc lỗi khi đọc tệp thì tab, worktree và repo vẫn dùng được; lỗi nằm trong bảng kèm nguyên nhân.
+- Mỗi dòng có icon, tên, rồi thư mục hoặc nhóm bằng chữ nhạt trên cùng hàng. Icon dùng màu chữ, không tô màu theo nhóm.
+- Dòng đang chọn nổi lên. `↑ ↓` đổi dòng, đi hết thì quay vòng; `Enter` mở hoặc chạy. Không có dòng nào khớp thì bảng nói rõ chữ đã gõ.
+- `Esc` thì con trỏ về chỗ đang đứng trước đó. Đi tới một tab thì con trỏ vào tab đó.
 
 ### Tìm mã
 
@@ -224,7 +234,7 @@ Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Đợt đầu
 | Kết nối | Model, FLOW Harness, Agent, Chia sẻ qua MCP |
 | Hệ thống | An toàn, Dữ liệu cài đặt |
 
-- Danh sách module và ô tìm cài đặt ở bên trái, nội dung một module ở bên phải. Ô tìm lọc trên mọi module, gõ không dấu vẫn khớp. Bảng tìm chức năng mở thẳng được từng module.
+- Danh sách module và ô tìm cài đặt ở bên trái, nội dung một module ở bên phải. Ô tìm lọc trên mọi module, gõ không dấu vẫn khớp. Bảng Đi tới mở thẳng được từng module bằng `⌘K`.
 - Nội dung giãn hết chiều ngang còn lại. Mỗi hàng có icon nói đúng việc, tên, mô tả và điều khiển sát mép phải. Ô icon phẳng vì không bấm được.
 - Lựa chọn trong cụm chuyển cũng có icon. Cài đặt dùng bánh răng.
 - Không lấy được `PATH` của shell đăng nhập thì hàng "PATH" đứng trên các agent, nêu lý do và nói đang dùng `PATH` hiện có. Bảng tạo phiên agent cũng báo. Agent mặc định không tìm thấy vẫn có tên ở cả hai nơi, ghi "Không tìm thấy chương trình trong PATH" và không bật được.
@@ -292,7 +302,7 @@ Nút có chữ luôn có icon nói đúng việc của nút.
 
 Thứ bấm được mà không có chữ, hoặc chữ chỉ là ký hiệu như `Aa`, luôn có tooltip ghi đúng tên, kèm phím tắt nếu có. Chữ bị cắt bằng dấu ba chấm thì tooltip ghi đủ. Tooltip hiện sau 300 mili giây; đang có một tooltip khác hoặc đi tới bằng `Tab` thì hiện ngay; bấm, cuộn, rời chuột hay `Esc` thì đóng. Tooltip là chip đặc ngược màu với nền, không dùng bong bóng mặc định của trình duyệt.
 
-Hai chức năng khác nhau không dùng chung một icon. Kính lúp dành cho ô tìm chức năng và ô lọc; Tìm mã dùng `</>`.
+Hai chức năng khác nhau không dùng chung một icon. Kính lúp dành cho ô Đi tới và ô lọc; Tìm mã dùng `</>`.
 
 Nút nguy hiểm đứng tách khỏi nút khác và phải có xác nhận trước hoặc hoàn tác ngay sau. Màu đỏ dùng chung với "Không đạt".
 
@@ -317,7 +327,7 @@ Các cặp chữ và nền đo ngày 2026-12-24 theo công thức WCAG đều t�
 ## Chuyển động
 
 - Giao diện làm việc chỉ chuyển động khi người dùng thao tác hoặc khi một bước đổi trạng thái.
-- Bảng tìm chức năng giãn ra trong 250 mili giây, nhanh lúc đầu rồi chậm dần, và co về trong 150 mili giây. Đổi dòng đang chọn thì đổi ngay. Bấm mở lại khi bảng đang co thì bảng giãn ra từ chỗ đang dừng.
+- Bảng Đi tới giãn ra trong 250 mili giây, nhanh lúc đầu rồi chậm dần, và co về trong 150 mili giây. Đổi dòng đang chọn thì đổi ngay. Bấm mở lại khi bảng đang co thì bảng giãn ra từ chỗ đang dừng.
 - Ngoại lệ duy nhất là vòng xoay của bước đang chạy. Mỗi lúc chỉ có một vòng, quay mượt một vòng mỗi giây. Nhiều agent cùng chạy thì chỉ phiên đang xem có vòng quay; các phiên khác và icon trên tab đứng yên. Không còn bước nào chạy thì không còn gì chuyển động.
 - Vòng xoay chỉ xoay một lớp riêng nên trình duyệt không phải vẽ lại. Đo ngày 2026-12-24 trên Chrome không giao diện: lúc chỉ có vòng xoay, quay mượt không sắp chữ và không vẽ lại lần nào, còn 12 nấc vẫn cập nhật nhiều hơn. Phần GPU khi model đang chạy chưa đo.
 - Bước xong thì vòng xoay dừng ở góc đang quay rồi khép kín, đổi xanh lá thành dấu tick. Icon nổi lên: phồng nhẹ tới khoảng 1,14 lần rồi về cỡ cũ trong 350 mili giây, nền lõm mờ dần thành nền nổi. Đường nối chạy xuống, và vòng xoay của bước kế chỉ hiện khi icon trước đã nổi xong.

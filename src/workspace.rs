@@ -3,7 +3,7 @@ use std::fmt;
 use std::fs;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 use ignore::{WalkBuilder, WalkState};
 use regex::Regex;
@@ -14,6 +14,7 @@ use crate::error::{Error, ErrorCode, Result, require};
 
 const MAX_SOURCE_BYTES: u64 = 512 * 1024;
 const MAX_DATA_BYTES: u64 = 32 * 1024;
+pub const MAX_LISTED_FILES: usize = 20_000;
 const GIT_DIR: &str = ".git";
 pub const REDACTED: &str = "[redacted]";
 
@@ -113,6 +114,23 @@ pub struct FolderEntry {
     pub name: String,
     pub is_folder: bool,
     pub skipped: Option<SkipReason>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OmitReason {
+    Ignored,
+    NotRegular,
+    NestedRepository,
+    #[serde(untagged)]
+    Skipped(SkipReason),
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct FileList {
+    pub paths: Vec<String>,
+    pub omitted: BTreeMap<OmitReason, usize>,
+    pub capped: usize,
 }
 
 #[derive(Debug)]
@@ -352,18 +370,7 @@ fn refuse(path: &str, why: &str) -> Error {
 }
 
 pub fn list_folder(root: &Path, path: &str) -> Result<FolderListing> {
-    let root = open_root(root)?;
-    let (target, names) = if path.is_empty() || path == "." {
-        (root, Vec::new())
-    } else {
-        resolve_inside(&root, path, OUTSIDE)?
-    };
-    if let Some(reason) = names.iter().find_map(|name| folder_skip_reason(name)) {
-        return Err(refuse(path, &format!("is not read by FLOW: {reason}")));
-    }
-    if !target.is_dir() {
-        return Err(refuse(path, "is not a folder"));
-    }
+    let (target, names) = listable_folder(root, path)?;
     let unreadable = |error| refuse(path, "cannot be read").caused_by(error);
     let present = fs::read_dir(&target)
         .map_err(unreadable)?
@@ -411,6 +418,133 @@ pub fn list_folder(root: &Path, path: &str) -> Result<FolderListing> {
     });
     let omitted = present.saturating_sub(entries.len());
     Ok(FolderListing { entries, omitted })
+}
+
+fn listable_folder(root: &Path, path: &str) -> Result<(PathBuf, Vec<String>)> {
+    let root = open_root(root)?;
+    let (target, names) = if path.is_empty() || path == "." {
+        (root, Vec::new())
+    } else {
+        resolve_inside(&root, path, OUTSIDE)?
+    };
+    if let Some(reason) = names.iter().find_map(|name| folder_skip_reason(name)) {
+        return Err(refuse(path, &format!("is not read by FLOW: {reason}")));
+    }
+    if !target.is_dir() {
+        return Err(refuse(path, "is not a folder"));
+    }
+    Ok((target, names))
+}
+
+struct FolderContents {
+    entries: usize,
+    is_repository: bool,
+}
+
+fn folder_contents(folder: &Path) -> std::io::Result<FolderContents> {
+    let mut contents = FolderContents {
+        entries: 0,
+        is_repository: false,
+    };
+    for entry in fs::read_dir(folder)? {
+        if entry?.file_name() == GIT_DIR {
+            contents.is_repository = true;
+        } else {
+            contents.entries += 1;
+        }
+    }
+    Ok(contents)
+}
+
+#[derive(Default)]
+struct FileTally {
+    list: FileList,
+    present: usize,
+    walked: usize,
+}
+
+impl FileTally {
+    fn omit(&mut self, reason: OmitReason) {
+        *self.list.omitted.entry(reason).or_default() += 1;
+    }
+
+    fn finish(self) -> FileList {
+        let mut list = self.list;
+        let ignored = self.present.saturating_sub(self.walked);
+        if ignored > 0 {
+            list.omitted.insert(OmitReason::Ignored, ignored);
+        }
+        list.capped = list.paths.len().saturating_sub(MAX_LISTED_FILES);
+        list.paths.sort_unstable();
+        list.paths.truncate(MAX_LISTED_FILES);
+        list
+    }
+}
+
+pub fn list_files(root: &Path, path: &str) -> Result<FileList> {
+    let (folder, _) = listable_folder(root, path)?;
+    let top = folder_contents(&folder)
+        .map_err(|error| refuse(path, "cannot be read").caused_by(error))?;
+    let tally = Mutex::new(FileTally {
+        present: top.entries,
+        ..FileTally::default()
+    });
+    let entries = walker(&folder)
+        .filter_entry(|entry| entry.file_name() != GIT_DIR)
+        .build_parallel();
+    entries.run(|| {
+        Box::new(|entry| {
+            let lock = || tally.lock().unwrap_or_else(PoisonError::into_inner);
+            let Ok(entry) = entry else {
+                lock().omit(OmitReason::Skipped(SkipReason::Unreadable));
+                return WalkState::Continue;
+            };
+            if entry.depth() == 0 {
+                return WalkState::Continue;
+            }
+            let kind = entry.file_type();
+            if kind.is_some_and(|kind| kind.is_dir()) {
+                let found = match folder_skip_reason(&entry.file_name().to_string_lossy()) {
+                    Some(reason) => Err(OmitReason::Skipped(reason)),
+                    None => match folder_contents(entry.path()) {
+                        Ok(contents) if contents.is_repository => Err(OmitReason::NestedRepository),
+                        Ok(contents) => Ok(contents.entries),
+                        Err(_) => Err(OmitReason::Skipped(SkipReason::Unreadable)),
+                    },
+                };
+                let mut tally = lock();
+                tally.walked += 1;
+                return match found {
+                    Ok(entries) => {
+                        tally.present += entries;
+                        WalkState::Continue
+                    }
+                    Err(reason) => {
+                        tally.omit(reason);
+                        WalkState::Skip
+                    }
+                };
+            }
+            let inside = entry.path().strip_prefix(&folder).unwrap_or(entry.path());
+            let relative = inside.to_string_lossy().replace('\\', "/");
+            let reason = if kind.is_some_and(|kind| kind.is_file()) {
+                name_skip_reason(&relative).map(OmitReason::Skipped)
+            } else {
+                Some(OmitReason::NotRegular)
+            };
+            let mut tally = lock();
+            tally.walked += 1;
+            match reason {
+                Some(reason) => tally.omit(reason),
+                None => tally.list.paths.push(relative),
+            }
+            WalkState::Continue
+        })
+    });
+    Ok(tally
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner)
+        .finish())
 }
 
 fn is_listed(root: &Path, target: &Path) -> bool {

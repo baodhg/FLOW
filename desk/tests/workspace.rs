@@ -378,6 +378,29 @@ fn cây_tệp_nêu_tên_phần_không_đọc_và_đếm_phần_không_hiện() {
 }
 
 #[test]
+fn danh_sách_tệp_chỉ_có_tên_của_worktree_được_hỏi() {
+    let bench = Bench::new();
+    bench.repository("repo/one");
+    bench.repository("repo/two");
+    bench.write("repo/loose.ts", "");
+    bench.write("repo/two/.env", "KEY=1");
+    let desk = bench.desk();
+    let list = |worktree: &str| {
+        desk.call("list_files", json!({ "worktree": worktree }))
+            .unwrap()["data"]
+            .clone()
+    };
+    assert_eq!(
+        list("two"),
+        json!({ "paths": ["src/a.ts"], "omitted": { "secret_path": 1 }, "capped": 0 })
+    );
+    assert_eq!(
+        list("."),
+        json!({ "paths": ["loose.ts"], "omitted": { "nested_repository": 2 }, "capped": 0 })
+    );
+}
+
+#[test]
 fn tìm_trong_phạm_vi_đã_chọn_và_ghi_repo_của_từng_chỗ_khớp() {
     let bench = Bench::new();
     bench.repository("repo/one");
@@ -494,6 +517,7 @@ fn chỉ_thư_mục_đang_mở_và_thư_mục_worktree_đã_chọn_được_đ�
                 json!({ "worktree": path, "mode": "against_base" }),
             ),
             ("list_folder", json!({ "path": path })),
+            ("list_files", json!({ "worktree": path })),
             ("read_file", json!({ "path": path.join("src/a.ts") })),
             (
                 "search",

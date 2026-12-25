@@ -1,5 +1,6 @@
 export * from "./types";
 export * from "./classes";
+export * from "./fold";
 export * from "./icons";
 export * from "./Button";
 export * from "./FlowMark";
@@ -25,7 +26,6 @@ export * from "./MeasureRow";
 export * from "./notices";
 export * from "./Kbd";
 export * from "./SearchField";
-export * from "./CommandMenu";
 export * from "./ScopePicker";
 export * from "./useMorph";
 export * from "./Tooltip";

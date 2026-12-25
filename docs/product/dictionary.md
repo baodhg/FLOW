@@ -16,6 +16,9 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Ô | `TerminalPane` | Một terminal trong tab; một tab chia được thành nhiều ô |
 | Không gian làm việc | `Workspace` | Các tệp đọc được của một repo, kèm số tệp bị bỏ qua và số dòng bị che |
 | Tệp nguồn | `SourceFile` | Một tệp văn bản đã qua bộ lọc bí mật |
+| Đi tới | `QuickOpen` | Bảng nhảy tới tab, worktree, repo hoặc tệp bằng `⌘P`; `⌘K` hoặc `>` để tìm chức năng |
+| Danh sách tệp | `FileList` | Tên các tệp mở được của một worktree, không kèm nội dung |
+| Lý do không hiện | `OmitReason` | Vì sao một mục không có tên trong danh sách tệp: `ignored`, `not_regular`, `nested_repository` hoặc một lý do bỏ qua |
 | Thư mục đang mở | `OpenedFolder` | Thư mục Desk đang mở; trang không tự đổi được |
 | Đoạn | `Chunk` | Tối đa 40 dòng liền nhau, là đơn vị được xếp hạng |
 | Kết quả | `Hit` | Một đoạn khớp câu tìm, có đường dẫn và dòng |
@@ -231,6 +234,9 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `FolderEntry.name` | chuỗi | Tên tệp hoặc thư mục |
 | `FolderEntry.is_folder` | đúng hoặc sai | Là thư mục |
 | `FolderEntry.skipped` | chuỗi hoặc null | Lý do FLOW không đọc mục này |
+| `FileList.paths` | danh sách chuỗi | Đường dẫn tệp tính từ worktree, xếp theo tên, tối đa 20.000 |
+| `FileList.omitted` | bảng lý do → số | Số mục không hiện theo `OmitReason`; một thư mục tính là một mục, chưa đếm tệp bên trong |
+| `FileList.capped` | số nguyên | Số tệp vượt giới hạn nên không trả về |
 
 Tham số trang gửi lên:
 

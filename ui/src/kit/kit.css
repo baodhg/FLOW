@@ -239,9 +239,6 @@
 .fl-palette li { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 7px 0 10px; box-sizing: border-box; border-radius: 10px; cursor: pointer; color: var(--fl-muted); }
 .fl-palette li[aria-selected="true"] { background: linear-gradient(180deg, var(--fl-surface-top), var(--fl-surface)); box-shadow: var(--fl-raised); color: var(--fl-ink); }
 .fl-palette-icon { display: grid; place-items: center; flex: none; }
-.fl-palette-text { display: grid; flex: 1; min-width: 0; }
-.fl-palette-text b { font: 500 13px/18px var(--fl-font); color: var(--fl-ink); }
-.fl-palette-text small { font: 400 12px/16px var(--fl-font); color: var(--fl-muted); }
 .fl-palette-empty { margin: 0; padding: 14px 10px 8px; font-size: 13px; color: var(--fl-muted); }
 .fl-root .fl-scope { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; height: 34px; padding: 0 8px 0 10px; border-radius: 11px; background: var(--fl-sunken); box-shadow: var(--fl-well); color: var(--fl-muted); font-size: 13px; text-align: left; }
 .fl-root button.fl-scope { cursor: pointer; }

@@ -1,0 +1,28 @@
+.fl-palette.qo { width: min(600px, calc(100vw - 16px)); }
+.fl-palette.qo ul { flex: 1; min-height: 0; margin-bottom: 0; }
+.fl-palette.qo ul:empty { display: none; }
+.fl-palette .qo-title { height: 26px; padding: 0 10px; cursor: default; }
+.qo-title b { font: 600 12px var(--fl-font); color: var(--fl-muted); }
+.qo-title em { font: 600 11px var(--fl-font-code); color: var(--fl-muted); }
+.fl-palette .qo-row { height: 32px; }
+.qo-row .fl-icon { width: 15px; height: 15px; }
+.qo-row .fl-status { zoom: 0.8; }
+.qo-row .fl-status-spin { animation: none; }
+.qo-row > b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 13px/18px var(--fl-font); color: var(--fl-ink); }
+.qo-row[aria-selected="true"] > b { font-weight: 600; }
+.qo-row > small { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-size: 12px; color: var(--fl-muted); }
+.qo-row > i { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--fl-font-code); color: var(--fl-muted); }
+.qo-row > em { flex: none; font: 600 11.5px var(--fl-font-code); color: var(--fl-git-modified); }
+.fl-palette .qo-row[aria-disabled] { cursor: not-allowed; }
+.qo-row[aria-disabled] > :is(b, .fl-palette-icon) { opacity: 0.5; }
+.fl-palette .qo-more { height: 26px; padding-left: 33px; }
+.qo-more > b { font-size: 12px; color: var(--fl-muted); }
+.fl-palette .qo-state { height: auto; min-height: 36px; cursor: default; font-size: 13px; }
+.qo-state .fl-status { flex: none; zoom: 0.8; }
+.fl-palette .qo-failed { color: var(--fl-fail); }
+.qo-failed span { min-width: 0; overflow-wrap: anywhere; }
+.qo-failed b { display: block; font-weight: 600; }
+.qo-foot { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 -6px -6px; padding: 6px 12px 6px 8px; border-top: 1px solid var(--fl-line); font-size: 12px; color: var(--fl-muted); }
+.qo-foot > * { flex: none; }
+.qo-foot > i { flex: 1; }
+.fl-root .qo-foot .fl-segments button { min-height: 24px; padding: 2px 9px; font-size: 12px; white-space: nowrap; }
