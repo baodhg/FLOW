@@ -358,6 +358,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/kit.css` | Kiểu của các thành phần |
 | `ui/src/kit/fonts.css` | Khai báo font |
 | `ui/src/kit/icons.tsx` | Icon |
+| `ui/src/kit/brands.ts` | Kho logo thương hiệu: hình, màu, nguồn, giấy phép |
+| `ui/src/kit/brands.test.ts` | Test nguồn, hình trung tính, màu và cỡ của logo |
+| `ui/src/kit/BrandIcon.tsx` | Logo của một hãng hoặc một agent, agent chưa rõ thì hình trung tính |
 | `ui/src/kit/AppShell.tsx` | Khung có thanh bên |
 | `ui/src/kit/AttentionCard.tsx` | Việc cần quyết |
 | `ui/src/kit/Button.tsx` | Nút |

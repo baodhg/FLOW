@@ -641,6 +641,26 @@ fn agent_không_nhận_được_server_thì_nêu_lý_do_ở_từng_server() {
 }
 
 #[test]
+fn phiên_và_danh_sách_mcp_nêu_họ_của_agent() {
+    let (bench, one, _) = sharing_bench();
+    let list = serde_json::to_value(bench.list(None)).unwrap();
+    assert_eq!(
+        list["agents"],
+        json!([
+            { "name": "claude", "provider": "x", "family": "claude" },
+            { "name": "codex", "provider": "x", "family": "codex" },
+        ])
+    );
+    for agent in ["claude", "codex"] {
+        let (runtime, id) = launched(&bench, &one, agent);
+        let session = runtime.supervisor.session(id).unwrap();
+        let session = serde_json::to_value(session).unwrap();
+        assert_eq!(session["family"], json!(agent));
+        runtime.supervisor.stop(id).unwrap();
+    }
+}
+
+#[test]
 fn tệp_tạm_của_desk_đã_chết_bị_dọn_khi_mở_lại() {
     let bench = Bench::new(&json!({}));
     let mut dead = Command::new("/usr/bin/true").spawn().unwrap();

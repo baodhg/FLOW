@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { forgetAgentSession, removeAgentWorktree, stopAgentSession, toFailure } from "../core";
 import type { BranchStatus } from "../core";
 import { count } from "../format";
-import { Button, CloseIcon, StatusIcon, StopIcon, TerminalIcon, TrashIcon, UndoIcon } from "../kit";
+import { AgentBrandIcon, Button, CloseIcon, StatusIcon, StopIcon, TerminalIcon, TrashIcon, UndoIcon } from "../kit";
 import { commandName, commandText, commandsOf } from "../worktreeCommands";
 import { AgentState, AgentTime, BranchTrail, ProviderMark, stateName } from "./AgentParts";
 import { CommandState } from "./CommandTab";
@@ -69,6 +69,7 @@ export function AgentTab({ session, trail, branch, terminal, setup, isCurrent, o
         <span data-tip={stateName(session)} role="img" aria-label={stateName(session)}>
           <AgentState session={session} />
         </span>
+        <AgentBrandIcon family={session.family} size={16} />
         <ProviderMark provider={session.provider} />
         <BranchTrail status={trail} branch={branch} />
         {commandsOf(session).map((command) => (

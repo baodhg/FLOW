@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { AgentSession } from "./core.ts";
 import { commandPlaces, commandText, commandsOf, isSameSession } from "./worktreeCommands.ts";
 
-const session = (change: Partial<AgentSession> = {}): AgentSession => ({ id: 1, name: "claude", provider: "Example", branch: "main", worktree: "/a", owns_worktree: true, state: "setup", exit_code: null, running_seconds: 0, error: null, has_started: false, setup: null, archive: null, resumed_from: null, resumed_title: null, ...change });
+const session = (change: Partial<AgentSession> = {}): AgentSession => ({ id: 1, name: "claude", provider: "Example", family: null, branch: "main", worktree: "/a", owns_worktree: true, state: "setup", exit_code: null, running_seconds: 0, error: null, has_started: false, setup: null, archive: null, resumed_from: null, resumed_title: null, ...change });
 const running = { terminal: 7, state: "running", exit_code: null } as const;
 
 test("lệnh của phiên theo thứ tự setup rồi archive, không có thì rỗng", () => {

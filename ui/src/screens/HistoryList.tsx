@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listPastSessions } from "../core";
 import type { PastSession, PastSessionList } from "../core";
-import { AgentIcon, ChevronDownIcon, SearchField, UnlinkIcon } from "../kit";
+import { AgentBrandIcon, ChevronDownIcon, SearchField, UnlinkIcon } from "../kit";
 import { folderName, groupByDay, markParts, skipLabel, skippedTotals, titleOf } from "../pastSessions";
 import { count, exactTime, shortAge } from "../format";
 import { FailureNotice } from "./FailureNotice";
@@ -23,7 +23,7 @@ function Row({ session, query, now, isShown, onPast }: { session: PastSession; q
   return (
     <li>
       <button type="button" className="ws-session hs-session" aria-current={isShown || undefined} data-tip={tip} data-tip-side="right" onClick={() => onPast(session, false)} onDoubleClick={() => onPast(session, true)}>
-        <AgentIcon />
+        <AgentBrandIcon family={session.agent} />
         <span className="ws-session-text">
           <b>
             <Marked text={titleOf(session)} query={query} />

@@ -178,7 +178,7 @@
 .ws-new-agent > button[role="radio"] { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 10px; border-radius: 10px; }
 .ws-new-agent > button[aria-checked="true"] { background: linear-gradient(180deg, var(--fl-surface-top), var(--fl-surface)); box-shadow: var(--fl-raised); }
 .ws-new-agent > button > span { flex: 1; min-width: 0; }
-.ws-new-agent b { display: block; font-weight: 600; }
+.ws-new-agent b { display: flex; align-items: center; gap: 6px; font-weight: 600; }
 .ws-new-agent small { display: block; font-size: 12px; color: var(--fl-muted); }
 .ws-new-name { display: flex; align-items: center; height: 36px; padding: 0 10px; border-radius: 11px; background: var(--fl-sunken); box-shadow: var(--fl-well); font: 13px var(--fl-font-code); color: var(--fl-muted); }
 .fl-root .ws-new-name input { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: 0; outline: 0; font: inherit; color: var(--fl-ink); }
@@ -254,5 +254,5 @@
 .ws-session-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ag-provider { display: inline-flex; flex: none; align-items: center; color: var(--fl-muted); }
 .ag-provider svg { width: 14px; height: 14px; }
-.ws-bar .ag-provider svg, .ws-new-agent .ag-provider svg { width: 16px; height: 16px; }
+.ws-bar .ag-provider svg { width: 16px; height: 16px; }
 .ws-context-error { position: fixed; z-index: 1000; left: 16px; bottom: 16px; max-width: min(520px, calc(100vw - 32px)); padding: 10px 14px; border: 1px solid var(--fl-fail); border-radius: 10px; color: var(--fl-fail); background: var(--fl-surface); box-shadow: var(--fl-raised); overflow-wrap: anywhere; }

@@ -3,8 +3,8 @@ import type { AgentOwnServer, McpChange, McpConnection, McpList, McpPaste, McpSe
 type Handler = (input: Record<string, unknown>) => unknown;
 
 const AGENTS = [
-  { name: "claude", provider: "Anthropic" },
-  { name: "codex", provider: "OpenAI" },
+  { name: "claude", provider: "Anthropic", family: "claude" as const },
+  { name: "codex", provider: "OpenAI", family: "codex" as const },
 ];
 const REPOS = ["/preview/flow", "/preview/api", "/preview/mobile-app"];
 const CLAUDE_FILE = { agent: "claude", path: "~/.claude.json" };

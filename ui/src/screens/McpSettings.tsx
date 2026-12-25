@@ -4,7 +4,7 @@ import { ProviderMark } from "./AgentParts";
 import { addMcpServers, changeMcpServer, checkMcpServers, listMcpServers, moveAgentMcpServer, readMcpPaste, removeMcpServer, toFailure } from "../core";
 import type { Failure } from "../core";
 import { shortAge } from "../format";
-import { AgentIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, FileIcon, FolderIcon, IconButton, LockIcon, PlusIcon, RefreshIcon, ServerIcon, SettingRow, ShareIcon, StatusIcon, Switch, TerminalIcon, ToPanelIcon, TrashIcon } from "../kit";
+import { AgentBrandIcon, AgentIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, FileIcon, FolderIcon, IconButton, LockIcon, PlusIcon, RefreshIcon, ServerIcon, SettingRow, ShareIcon, StatusIcon, Switch, TerminalIcon, ToPanelIcon, TrashIcon } from "../kit";
 import { blockText, destinationText, problemText, stateIcon, stateText } from "../mcpServers";
 import type { AgentOwnServer, McpChange, McpCheck, McpConnection, McpList, McpPaste, McpServer } from "../mcpServers";
 import { FailureNotice } from "./FailureNotice";
@@ -311,12 +311,12 @@ function ServerDetail({ server, list, isBusy, run, onBack }: { server: McpServer
       </header>
       <Facts server={server} />
       <Group title="Agent" note="Áp dụng từ phiên mới">
-        {list.agents.map(({ name, provider }) => {
+        {list.agents.map(({ name, provider, family }) => {
           const blocked = server.blocked_agents.find(({ agent }) => agent === name);
           return (
             <ToggleRow
               key={name}
-              icon={<AgentIcon />}
+              icon={<AgentBrandIcon family={family} />}
               label={name}
               detail={blocked ? blockText(blocked.reason) : undefined}
               mark={<ProviderMark provider={provider} />}

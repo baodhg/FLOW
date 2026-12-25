@@ -2,6 +2,7 @@ export * from "./types";
 export * from "./classes";
 export * from "./fold";
 export * from "./icons";
+export * from "./BrandIcon";
 export * from "./Button";
 export * from "./FlowMark";
 export * from "./StatusIcon";

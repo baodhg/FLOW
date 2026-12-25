@@ -3,7 +3,7 @@ import { isCloudProvider, providerLabel, runningTime } from "../agentText";
 import { hasMoved, trailText } from "../branchTrail";
 import type { BranchStatus } from "../core";
 import { count, exactTime, shortAge } from "../format";
-import { BranchIcon, CloudIcon, MachineIcon, QuestionIcon, StatusIcon } from "../kit";
+import { AgentBrandIcon, BranchIcon, CloudIcon, MachineIcon, QuestionIcon, StatusIcon } from "../kit";
 import type { StatusIconState } from "../kit";
 import { isActive } from "./useAgents";
 import type { ShownAgent } from "./useAgents";
@@ -21,6 +21,13 @@ const STATES: Record<ShownAgent["state"], { icon: StatusIconState; name: string 
 
 export const stateName = ({ state }: ShownAgent): string => STATES[state].name;
 export const AgentState = ({ session }: { session: ShownAgent }) => <span className="ag-state" data-guess={session.source === "guess" || undefined} data-tip={agentTip(session)}><StatusIcon state={STATES[session.state].icon} />{session.question && <span className="ag-ask" aria-label="Agent đang hỏi"><QuestionIcon /></span>}</span>;
+
+export const AgentFace = ({ session }: { session: ShownAgent }) => (
+  <>
+    <AgentState session={session} />
+    <AgentBrandIcon family={session.family} />
+  </>
+);
 
 export function agentTip(session: ShownAgent): string {
   return [STATES[session.state].name, session.question, session.source_reason, session.invalid_hook_lines ? `${session.invalid_hook_lines} dòng trạng thái hook bị lỗi` : undefined, session.state === "failed" && (session.error ?? `Mã thoát ${session.exit_code}`), providerLabel(session.provider)].filter(Boolean).join("\n");

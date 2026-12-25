@@ -4,7 +4,7 @@ import type { TreeActivity } from "../activity";
 import { providerLabel } from "../agentText";
 import type { BranchStatus, ChangedFile, Failure, WorktreeList } from "../core";
 import { count } from "../format";
-import { AgentIcon, ChevronDownIcon, ClockIcon, IconButton, RefreshIcon, SegmentedControl, StatusIcon, WorktreeIcon } from "../kit";
+import { AgentBrandIcon, AgentIcon, ChevronDownIcon, ClockIcon, IconButton, RefreshIcon, SegmentedControl, StatusIcon, WorktreeIcon } from "../kit";
 import { AgentAge, AgentState, BranchTrail, ProviderMark, agentTip, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
 import { HistoryList } from "./HistoryList";
@@ -148,6 +148,7 @@ export function ActivityList({ list, failure, sessions, branches, shownSession, 
           <AgentState session={session} />
           <span className="ws-session-text">
             <span className="ac-name">
+              <AgentBrandIcon family={session.family} size={14} />
               <b>{session.name}</b>
               <small data-tip-overflow="">{item?.repository ?? session.worktree}</small>
               <ProviderMark provider={session.provider} />

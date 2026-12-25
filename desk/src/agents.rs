@@ -17,8 +17,8 @@ use serde_json::{Map, Value};
 
 use crate::agent_hooks::{HookConfiguration, HookEvent, HookReport, HookStore};
 use crate::agent_launch::{
-    AddedArguments, AgentChange, AgentChoices, Choice, Launch, LaunchReview, Permission, Review,
-    changed_definition, choices_of,
+    AddedArguments, AgentChange, AgentChoices, Choice, Family, Launch, LaunchReview, Permission,
+    Review, changed_definition, choices_of,
 };
 use crate::branches::BranchWatch;
 use crate::file_changes::AgentRun;
@@ -107,6 +107,7 @@ pub struct AgentSettings {
 pub struct AgentInfo {
     pub name: String,
     pub provider: String,
+    pub family: Option<Family>,
     pub enabled: bool,
     pub program_found: bool,
     pub program: String,
@@ -138,6 +139,7 @@ pub struct AgentSessionInfo {
     pub id: u64,
     pub name: String,
     pub provider: String,
+    pub family: Option<Family>,
     pub branch: String,
     pub worktree: String,
     pub owns_worktree: bool,
@@ -562,6 +564,7 @@ struct RunningAgent {
     terminal: Option<Terminal>,
     name: String,
     provider: String,
+    family: Option<Family>,
     branch: String,
     worktree: PathBuf,
     owned_by: Option<PathBuf>,
@@ -623,6 +626,7 @@ impl Start<'_> {
             terminal: None,
             name: self.definition.name.clone(),
             provider: self.definition.provider.clone(),
+            family: Family::of(self.definition),
             branch: self.place.branch,
             worktree: self.place.folder,
             owned_by: self.place.repository,
@@ -1036,6 +1040,7 @@ impl RunningAgent {
             id,
             name: self.name.clone(),
             provider: self.provider.clone(),
+            family: self.family,
             branch: self.branch.clone(),
             worktree: self.worktree.to_string_lossy().into_owned(),
             owns_worktree: self.owned_by.is_some(),
@@ -1522,6 +1527,7 @@ pub fn configured_agents(settings: &AgentSettings, path: &SearchPath) -> AgentLi
                     .default_program()
                     .map(|program| program.to_string_lossy().into_owned()),
                 command_line: launch.command_line(),
+                family: Family::of(&agent),
                 choices: choices_of(&agent),
                 model_catalog_source: "FLOW built-in".to_owned(),
                 model_catalog_refreshed_at_ms: None,

@@ -5,7 +5,7 @@ import type { Bucket, Group, Measure, Part, Period, Split, UsageQuota, UsageRepo
 import { readAgentUsage, setUsageSource, toFailure } from "../core";
 import type { Failure } from "../core";
 import { count, exactTime, percent, shortAge } from "../format";
-import { AgentIcon, Button, ClockIcon, ColumnsChartIcon, DotsChartIcon, FlowMark, IconButton, RefreshIcon, RollingNumber, SegmentedControl, SourceIcon, StatusIcon, Switch, UsageChart, WavesChartIcon, WorktreeIcon, toneOf } from "../kit";
+import { AgentBrandIcon, Button, ClockIcon, ColumnsChartIcon, DotsChartIcon, FlowMark, IconButton, RefreshIcon, RollingNumber, SegmentedControl, SourceIcon, StatusIcon, Switch, UsageChart, WavesChartIcon, WorktreeIcon, toneOf } from "../kit";
 import type { UsageShape } from "../kit";
 import { skipLabel } from "../pastSessions";
 import { FailureNotice } from "./FailureNotice";
@@ -319,7 +319,7 @@ function Quotas({ report }: { report: UsageReport }) {
       {agents.map((source) => (
         <section key={source.agent}>
           <h3>
-            <AgentIcon />
+            <AgentBrandIcon family={source.agent} />
             {source.agent}
           </h3>
           <QuotaList quotas={report.quotas.filter((quota) => quota.agent === source.agent)} agent={source.agent} now={report.read_at} />
@@ -395,7 +395,7 @@ function SessionRow({ group, most, now }: { group: Group; most: number; now: num
     <tr>
       <td>
         <span className="au-agent-name">
-          <AgentIcon />
+          <AgentBrandIcon family={first.agent} />
           {first.agent}
         </span>
       </td>
@@ -423,7 +423,7 @@ function Sources({ report, onChange }: { report: UsageReport; onChange: (agent: 
       <ul>
         {report.sources.map((source) => (
           <li key={source.agent}>
-            <AgentIcon />
+            <AgentBrandIcon family={source.agent} />
             <span className="au-place">
               <b id={`usage-source-${source.agent}`}>{source.agent}</b>
               <code data-tip-overflow="">{source.path}</code>

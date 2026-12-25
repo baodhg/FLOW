@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { readPastSession, resumePastSession, toFailure } from "../core";
 import type { AgentSession, PastSessionPage } from "../core";
 import { count, exactTime, shortAge } from "../format";
-import { AgentIcon, Button, FolderIcon, StatusIcon, UndoIcon, UnlinkIcon } from "../kit";
+import { AgentBrandIcon, AgentIcon, Button, FolderIcon, StatusIcon, UndoIcon, UnlinkIcon } from "../kit";
 import { folderName, resumeBlock, runningCopy, withEarlier } from "../pastSessions";
 import { ProviderMark } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
@@ -57,6 +57,7 @@ export function HistoryTab({ id, agents, onResumed, onOpen }: HistoryTabProps) {
   return (
     <div className="hs-tab">
       <header className="ws-bar">
+        <AgentBrandIcon family={session.agent} />
         <b>{session.agent}</b>
         <ProviderMark provider={session.provider} />
         <span className="hs-folder" data-missing={!session.folder_exists || undefined} data-tip={[session.folder, session.branch].filter(Boolean).join("\n")}>

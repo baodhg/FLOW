@@ -1,4 +1,4 @@
-import type { AgentHookStatus, AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList } from "../src/core";
+import type { AgentFamily, AgentHookStatus, AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList } from "../src/core";
 import { fakeAgentHooks } from "./fake/agent-hooks";
 import { attachCommand, handlers as worktreeSetupHandlers, infoOf, setupConfig, startCommand, withCommands } from "./fake/worktree-setup";
 import { changes as plainFolderChanges, plainFolder } from "./fake/plain-folder";
@@ -35,9 +35,10 @@ const success = <T>(data: T): Success<T> => ({
   warnings: [],
 });
 
-const agent = (name: string, provider: string, enabled: boolean): ConfiguredAgent => ({
+const agent = (name: string, family: AgentFamily | null, provider: string, enabled: boolean): ConfiguredAgent => ({
   name,
   provider,
+  family,
   enabled,
   program_found: enabled,
   model_catalog_source: "FLOW built-in",
@@ -51,26 +52,26 @@ const agent = (name: string, provider: string, enabled: boolean): ConfiguredAgen
   permission: null,
   arguments: [],
   environment: [],
-  choices: { models: name === "claude" ? ["opus", "sonnet", "haiku"] : ["gpt-6.3-astra", "gpt-6.2"], efforts: ["low", "medium", "high"] },
+  choices: family && { models: family === "claude" ? ["opus", "sonnet", "haiku"] : ["gpt-6.3-astra", "gpt-6.2"], efforts: ["low", "medium", "high"] },
   added: [],
   set_by_arguments: [],
   is_unrestricted: false,
 });
 
 let agents: AgentList = {
-  agents: [agent("claude", "Anthropic", true), agent("codex", "OpenAI", true), agent("ollama", "local", true)],
+  agents: [agent("claude", "claude", "Anthropic", true), agent("codex", "codex", "OpenAI", true), agent("ollama", null, "local", true)],
   permission: "ask",
   path_error: null,
 };
 
 let nextSession = 7;
 let sessions: AgentSession[] = [
-  { id: 1, name: "claude", provider: "Anthropic", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, source: "hook", source_reason: null, question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
-  { id: 2, name: "codex", provider: "OpenAI", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, source: "hook", source_reason: null, question: "Cho phép chạy npm test?", resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
-  { id: 3, name: "claude", provider: "Anthropic", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null, source: "guess", source_reason: "no_hook", question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
-  { id: 4, name: "codex", provider: "OpenAI", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, source: "guess", source_reason: "no_hook", question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
-  { id: 5, name: "claude", provider: "Anthropic", branch: "", worktree: plainFolder, owns_worktree: false, state: "running", exit_code: null, running_seconds: 56, error: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
-  { id: 6, name: "codex", provider: "OpenAI", branch: "", worktree: plainFolder, owns_worktree: false, state: "waiting", exit_code: null, running_seconds: 124, error: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 1, name: "claude", provider: "Anthropic", family: "claude", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, source: "hook", source_reason: null, question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 2, name: "codex", provider: "OpenAI", family: "codex", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, source: "hook", source_reason: null, question: "Cho phép chạy npm test?", resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 3, name: "claude", provider: "Anthropic", family: "claude", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null, source: "guess", source_reason: "no_hook", question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 4, name: "codex", provider: "OpenAI", family: "codex", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, source: "guess", source_reason: "no_hook", question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 5, name: "claude", provider: "Anthropic", family: "claude", branch: "", worktree: plainFolder, owns_worktree: false, state: "running", exit_code: null, running_seconds: 56, error: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 6, name: "codex", provider: "OpenAI", family: "codex", branch: "", worktree: plainFolder, owns_worktree: false, state: "waiting", exit_code: null, running_seconds: 124, error: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
 ];
 
 let hookStatuses: AgentHookStatus[] = fakeAgentHooks;
@@ -215,7 +216,8 @@ const handlers: Record<string, Handler> = {
     const session: AgentSession = {
       id,
       name: String(name),
-      provider: name === "codex" ? "OpenAI" : "Anthropic",
+      provider: agents.agents.find((item) => item.name === name)?.provider ?? "local",
+      family: agents.agents.find((item) => item.name === name)?.family ?? null,
       branch: branchOf,
       worktree: folder,
       owns_worktree: !here,

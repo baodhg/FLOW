@@ -82,7 +82,7 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 #### Cây worktree
 
 - Mỗi worktree có nhánh, số tệp thay đổi và nút `+`. Hơn một agent đang chạy trong một cây thì có icon agent kèm số.
-- Mỗi phiên một dòng: ký hiệu trạng thái, tên agent, ký hiệu nhà cung cấp và mốc thời gian. Tooltip của dòng ghi trạng thái, câu agent đang hỏi, nguyên nhân lỗi, nhà cung cấp và lý do nếu trạng thái là đoán. Cây đổi nhánh thì thêm dòng nhánh có chấm cam, như `main → feat/x (2) → main`; số trong ngoặc là số commit ở nhánh đó, rebase hiện là `rebase lên main`. Dòng dài tối đa ba hàng, tooltip có đủ.
+- Mỗi phiên một dòng: ký hiệu trạng thái, logo hãng, tên agent, ký hiệu nơi chạy và mốc thời gian. Tooltip của dòng ghi trạng thái, câu agent đang hỏi, nguyên nhân lỗi, nhà cung cấp và lý do nếu trạng thái là đoán. Cây đổi nhánh thì thêm dòng nhánh có chấm cam, như `main → feat/x (2) → main`; số trong ngoặc là số commit ở nhánh đó, rebase hiện là `rebase lên main`. Dòng dài tối đa ba hàng, tooltip có đủ.
 - Cây chỉ có một phiên thì dòng nhánh nằm trong phiên đó. Hơn một phiên thì nằm ngay dưới worktree, không gán cho agent nào.
 - Bước git chưa nhận ra hiện thành nhãn "1 chưa rõ". Không đọc được lịch sử thì có nhãn "Chưa đọc được", tooltip nêu nguyên nhân.
 - Worktree Desk không được đọc thì hiện mờ, tooltip nêu lý do và đường dẫn.
@@ -96,7 +96,7 @@ Người dùng duyệt ngày 2026-12-25. Đi theo REQ-032.
 - Thanh bên có nút đổi giữa "Worktree", "Agent" và "Lịch sử", cạnh đó là nút Đọc lại. Mở Desk thì là Worktree. Có phiên đang chờ hoặc lỗi thì icon ở "Agent" có chấm cam.
 - "Lịch sử" xếp phiên cũ theo ngày, có ô tìm không dấu; chân danh sách nêu nguồn đọc và số tệp bị bỏ qua, bấm vào thì hiện tên và lý do. Bấm một phiên thì mở tab chỉ đọc. Không tiếp tục được thì nút "Tiếp tục" mờ, tooltip nêu lý do.
 - "Agent" gồm phiên của mọi worktree, nhóm theo trạng thái: Đang chờ, Lỗi, Đang chạy, Đã dừng, Đã xong. Nhóm rỗng không hiện, nhóm nào cũng gập được và có số phiên.
-- Mỗi phiên có ký hiệu trạng thái, tên, repo, ký hiệu nhà cung cấp, mốc thời gian, dòng nhánh và số tệp. Nguyên nhân lỗi hoặc mã thoát nằm trong tooltip của dòng.
+- Mỗi phiên có ký hiệu trạng thái, logo hãng, tên, repo, ký hiệu nơi chạy, mốc thời gian, dòng nhánh và số tệp. Nguyên nhân lỗi hoặc mã thoát nằm trong tooltip của dòng.
 - Danh sách tệp chỉ mở sẵn ở phiên đang xem, hiện năm tệp mới đổi nhất, phần còn lại sau nút "Còn N". Tệp có chữ trạng thái như ở Thay đổi; tooltip có đường dẫn và giờ đổi.
 - Bấm phiên thì mở tab agent. Bấm tệp thì mở diff của cây và cuộn tới tệp đó. Kiểu so sánh đang chọn không có tệp thì chuyển sang "Từ lúc bắt đầu"; vẫn không có thì thanh diff ghi "Không có … trong diff".
 - Cây có hơn một phiên thì số tệp có nhãn "ước đoán". Tệp gán cho nhiều phiên hiện dưới từng phiên, kèm icon agent và số phiên; tooltip nêu tên các phiên kia.
@@ -119,7 +119,7 @@ Người dùng duyệt ngày 2026-12-25. Đi theo REQ-035.
 - Chia sang phải hoặc xuống dưới. Kéo tab sang nhóm khác, hoặc thả vào mép một nhóm để tạo nhóm mới; chỗ sẽ thả được tô xanh minh chứng.
 - Tab diff và tab tệp mang tên nhánh hoặc tên tệp. Tab agent và terminal có thêm tên worktree, chữ nhạt.
 - Tệp mở từ khung Tệp hoặc kết quả tìm là tab xem tạm, tên in nghiêng, được thay bằng tệp mở sau. Bấm đúp thì giữ lại.
-- Tab agent có trạng thái, ký hiệu nơi chạy, nhánh, thời gian và nút Dừng. Worktree có lệnh cài đặt thì thanh có chip terminal kèm ký hiệu trạng thái; bấm chip mới mở log. Bấm Dừng thì phiên hiện "Đã dừng" với icon gạch ngang, không hiện là lỗi. Phiên đã dừng thì có Xoá worktree nếu FLOW tạo cây đó, không thì có Đóng phiên. Cây còn thay đổi thì hỏi lại và nêu số tệp.
+- Tab agent có trạng thái, logo hãng, ký hiệu nơi chạy, nhánh, thời gian và nút Dừng. Worktree có lệnh cài đặt thì thanh có chip terminal kèm ký hiệu trạng thái; bấm chip mới mở log. Bấm Dừng thì phiên hiện "Đã dừng" với icon gạch ngang, không hiện là lỗi. Phiên đã dừng thì có Xoá worktree nếu FLOW tạo cây đó, không thì có Đóng phiên. Cây còn thay đổi thì hỏi lại và nêu số tệp.
 - Còn agent đang chạy thì đóng cửa sổ, `⌘Q`, "Thoát FLOW" và thoát từ Dock đều hỏi trước, bằng hộp gắn vào cửa sổ. Nút đồng ý là "Dừng và đóng" hoặc "Dừng và thoát", nút kia là "Quay lại". Trang vẫn cập nhật khi hộp đang mở. Đăng xuất, khởi động lại và tắt máy cũng hiện hộp đó và máy chờ: "Dừng và thoát" thì đi tiếp, "Quay lại" thì huỷ. Không còn agent chạy thì thoát ngay. Đang có hộp khác mở thì macOS tự huỷ lần đăng xuất. Desk không gắn được câu hỏi này vào macOS thì hiện hộp cảnh báo nêu nguyên nhân ngay lúc mở.
 
 #### Khung bên phải
@@ -278,7 +278,7 @@ Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Đợt đầu
 - Nội dung giãn hết chiều ngang còn lại. Mỗi hàng có icon nói đúng việc, tên, mô tả và điều khiển sát mép phải. Ô icon phẳng vì không bấm được.
 - Lựa chọn trong cụm chuyển cũng có icon. Cài đặt dùng bánh răng.
 - Không lấy được `PATH` của shell đăng nhập thì hàng "PATH" đứng trên các agent, nêu lý do và nói đang dùng `PATH` hiện có. Bảng tạo phiên agent cũng báo. Agent mặc định không tìm thấy vẫn có tên ở cả hai nơi, ghi "Không tìm thấy chương trình trong PATH" và không bật được.
-- Module Agent làm theo Orca, người dùng chốt ngày 2026-12-25. Hàng đầu là "Quyền của mọi agent". Mỗi agent một dòng: icon, tên, ký hiệu nơi chạy, dòng lệnh sẽ chạy bằng font mono, công tắc và nút mở rộng. Cuối trang là thư mục worktree.
+- Module Agent làm theo Orca, người dùng chốt ngày 2026-12-25. Hàng đầu là "Quyền của mọi agent". Mỗi agent một dòng: logo hãng, tên, ký hiệu nơi chạy, dòng lệnh sẽ chạy bằng font mono, công tắc và nút mở rộng. Cuối trang là thư mục worktree.
 - Module Worktree có một nhóm cho mỗi repo. Cấu hình cá nhân ghi ở tệp cài đặt Desk và thắng `flow.worktree.toml` tại gốc repo. Lệnh từ repo cần duyệt; đổi setup hoặc archive thì duyệt lại. Bảng cho xem setup, archive, tệp chép, thư mục dùng chung và chế độ khởi động agent. Ở bảng tạo agent, công tắc setup bị khoá khi lệnh repo chưa duyệt. Tab agent có chip Setup và Archive kèm trạng thái; bấm chip thì mở tab terminal của lệnh đó, có mã thoát và nút Dừng. Trong lúc chờ setup, tab agent hiện luôn đầu ra setup. Archive lỗi thì hỏi Giữ lại hay Xoá tiếp.
 - Mở dòng agent ra có Lệnh, Model, Effort, Quyền, Tham số và Môi trường. Agent ngoài Claude và Codex chỉ có Lệnh, Tham số và Môi trường. Tham số là các chip, xoá được từng chip; cờ do Model, Effort và Quyền sinh ra cũng là chip, xoá thì mục đó về mặc định. Môi trường thêm bằng `KEY=VALUE`, lưu rồi chỉ hiện tên. Lệnh, Tham số và Môi trường có nút đặt lại.
 - Quyền có ba mức: Hỏi từng lần là mặc định, Tự duyệt an toàn, Toàn quyền. Từng agent chọn được "Như mọi agent". Toàn quyền dùng màu cảnh báo ở menu, ở chip và cạnh tên agent. Tham số đã có cờ quyền, model hay effort thì mục đó khoá lại và ghi "Quyền đã đặt trong Tham số".
@@ -365,6 +365,24 @@ Các cặp chữ và nền đo ngày 2026-12-24 theo công thức WCAG đều t�
 | Khe giữa thanh bên và vùng giữa | 8 px |
 | Góc thẻ, góc khung ngoài | 16 px, 20 px |
 | Chuyển động đóng, mở, trượt | 150, 250, 350 mili giây |
+
+## Logo thương hiệu
+
+Chỗ nào hiện một agent cụ thể thì vẽ logo của hãng làm ra nó. Chỗ nói về agent nói chung, như nút tạo phiên hay số agent, dùng icon agent của bộ icon.
+
+- Kho nằm ở `ui/src/kit/brands.ts`. Thêm hãng là thêm một mục gồm mã, tên, hình, màu, nguồn, giấy phép và chủ thương hiệu; nơi dùng không phải sửa.
+- Logo chọn theo trường `family`, không theo tên hay nhãn nhà cung cấp. Phiên cũ, số liệu token và hook dùng mã agent `claude` hoặc `codex`.
+- Agent chưa rõ hoặc mã lạ thì hiện ô vuông có dấu hỏi, không mượn logo của hãng khác.
+- Logo theo màu chữ, trừ Claude giữ cam `#D97757`. Chế độ đơn sắc bỏ màu gốc. Màu logo là màu nhận diện của hãng, không mang nghĩa trạng thái.
+- Logo luôn đi cùng tên agent nên trình đọc màn hình bỏ qua nó. Cỡ nhỏ nhất là 12 px.
+- Hình nằm sẵn trong bản build, không tải từ mạng.
+
+| Mã | Logo | Nguồn hình | Giấy phép dữ liệu hình | Chủ thương hiệu |
+|---|---|---|---|---|
+| `claude` | Claude | Simple Icons 16.41.0, `icons/claude.svg` | CC0-1.0 | Anthropic |
+| `codex` | OpenAI | Simple Icons 15.22.0, `icons/openai.svg` | CC0-1.0 | OpenAI |
+
+Logo là thương hiệu của từng hãng, FLOW chỉ dùng để nhận diện agent, không ngụ ý được hãng bảo trợ. CC0 của Simple Icons không cho quyền thương hiệu. Simple Icons bỏ logo OpenAI từ bản 16 vì chưa có ai xin được phép của OpenAI; FLOW lấy hình từ bản 15.22.0 và cũng chưa xin phép. Cần đối chiếu quy định thương hiệu của hai hãng trước khi phát hành công khai.
 
 ## Chuyển động
 

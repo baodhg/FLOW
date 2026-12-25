@@ -4,6 +4,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use flow_desk::agent_launch::Family;
 use flow_desk::agents::{AgentSessionInfo, AgentSupervisor};
 use flow_desk::inbox::{Inbox, InboxKind, InboxSettings, InboxState};
 use flow_desk::settings::SettingsFile;
@@ -55,6 +56,7 @@ fn session(id: u64, worktree: &str, state: &str) -> AgentSessionInfo {
         id,
         name: "claude".to_owned(),
         provider: "Anthropic".to_owned(),
+        family: Some(Family::Claude),
         branch: "main".to_owned(),
         worktree: worktree.to_owned(),
         owns_worktree: false,
