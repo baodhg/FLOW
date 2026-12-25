@@ -95,9 +95,11 @@ Agent dùng cùng `Supervisor` có trình canh với terminal; `attach_agent` n�
 
 Chỉ ghi nhận những dòng hiển thị đầy đủ trong yêu cầu đã gửi. Gộp các dòng liền nhau theo tệp. Trước mỗi lần sinh, `runtime` đếm token sau khi áp mẫu chat, dành 1.536 token đầu ra, thêm 256 khi bật suy nghĩ và 64 dự phòng. Ngân sách không vượt ngữ cảnh máy chủ. Khi thiếu chỗ, bỏ kết quả cuối và báo để model trả lời ngay. Nếu vẫn thiếu, giữ các ý đã xác nhận. Xem [ADR-0011](../decisions/ADR-0011-citations-from-quotes.md).
 
-## MCP sau M2
+## MCP chỉ đọc
 
-Theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md), mỗi client sẽ gọi cùng lõi Rust qua stdio. FLOW kiểm tra repo và quyền, lấy dữ liệu qua các nguồn hiện có, lọc trước khi ghép ngữ cảnh rồi kiểm tra kết quả trước khi trả. Giao diện MCP không chuyển nguyên tham số thành lệnh CLI. Công cụ trạng thái chỉ cho biết khả năng sẵn sàng, không trả toàn bộ báo cáo máy.
+Theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md), mỗi client gọi cùng lõi Rust qua stdio. FLOW kiểm tra repo và quyền, lấy dữ liệu qua các nguồn hiện có, lọc trước khi ghép ngữ cảnh rồi kiểm tra kết quả trước khi trả. Giao diện MCP không chuyển nguyên tham số thành lệnh CLI. Công cụ trạng thái chỉ cho biết khả năng sẵn sàng, không trả toàn bộ báo cáo máy.
+
+Khi thêm công cụ, khai báo tên, mô tả, kiểu đầu vào và hàm xử lý trong bảng `TOOLS` của `mcp_tools`. Cùng bảng này sinh danh sách và chọn hàm theo tên. Mỗi công cụ kiểm tra tham số riêng, chỉ nhận quyền từ tiến trình. `mcp_protocol` quản lý bắt tay, giới hạn dòng và vòng đời stdio. `mcp_access` kiểm tra danh tính thư mục cùng tệp quyền riêng. Phần cấp cấu hình server cho các CLI trong Desk vẫn độc lập với ba module này.
 
 ## Bất biến
 

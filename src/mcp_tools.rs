@@ -69,7 +69,7 @@ fn status(grant: &Grant, request: &Request, args: Value) -> Result<Success<Value
     for tool in TOOLS {
         data[tool.name] = json!({"ready":true});
     }
-    if let Err(error) = context_source(grant) {
+    if let Err(error) = scoped_harness(grant, "check project rules", &mut Workspace::default()) {
         data["flow_context"] = json!({"ready":false,"reason":error.to_string()});
     }
     Ok(Success {
@@ -161,27 +161,18 @@ struct Context {
     budget: Option<usize>,
 }
 
-fn context_source(grant: &Grant) -> Result<bool> {
+fn scoped_harness(
+    grant: &Grant,
+    task: &str,
+    workspace: &mut Workspace,
+) -> Result<(Harness, usize)> {
     let required = has_project_profile(&grant.root).map_err(|_| {
         Error::new(
             ErrorCode::WorkspaceUnreadable,
             "cannot validate the project rules source",
         )
     })?;
-    require(
-        !required || grant.harness.is_some(),
-        ErrorCode::WorkspaceUnreadable,
-        || "project rules require a trusted Harness executable".to_owned(),
-    )?;
-    Ok(required)
-}
-
-fn scoped_harness(
-    grant: &Grant,
-    task: &str,
-    workspace: &mut Workspace,
-) -> Result<(Harness, usize)> {
-    if !context_source(grant)? {
+    if !required {
         return Ok((Harness::Missing, 0));
     }
     let Some(program) = grant.harness.as_ref() else {

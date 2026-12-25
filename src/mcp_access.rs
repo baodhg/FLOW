@@ -84,8 +84,12 @@ impl Repository {
         let grant = self.grant()?;
         if grant.level == Level::Local {
             ensure!(
-                grant.local_key.as_ref().is_some_and(|key| key.len() == 32
-                    && std::env::var("FLOW_MCP_LOCAL_KEY").as_ref() == Ok(key)),
+                grant
+                    .local_key
+                    .as_ref()
+                    .is_some_and(|key| key.starts_with("floc_")
+                        && key.len() == 37
+                        && std::env::var("FLOW_MCP_LOCAL_KEY").as_ref() == Ok(key)),
                 "missing local MCP key"
             );
         } else {

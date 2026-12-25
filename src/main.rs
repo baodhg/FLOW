@@ -93,7 +93,7 @@ fn change(change: Change) -> anyhow::Result<()> {
         let mut bytes = [0; 16];
         getrandom::fill(&mut bytes)
             .map_err(|_| anyhow::anyhow!("cannot generate a local MCP key"))?;
-        Some(format!("{:032x}", u128::from_le_bytes(bytes)))
+        Some(format!("floc_{:032x}", u128::from_le_bytes(bytes)))
     } else {
         None
     };

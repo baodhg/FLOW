@@ -149,6 +149,7 @@ fn tìm_theo_trang_và_từ_chối_đổi_repo_hoặc_đọc_trang_sau_thu_hồi
     let mut client = Client::start(&home, &repo);
     let first = client.call("flow_search", json!({"query":"needle","limit":1}));
     assert_eq!(first["meta"]["page"]["total"], 2);
+    assert_eq!(first["meta"]["workspace"]["skipped"]["hidden"], 1);
     assert_eq!(first["meta"]["workspace"]["redacted_lines"], 2);
     assert!(!first.to_string().contains(&"x".repeat(20)));
     let next = json!({"query":"needle","limit":1,"cursor":first["meta"]["page"]["next_cursor"]});
@@ -294,8 +295,40 @@ fn lỗi_từ_nguồn_luật_không_lộ_nội_dung_kể_cả_khi_bật_log() {
     fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
     grant(&home, &repo, "standard", Some(&program));
     let mut client = Client::start(&home, &repo);
+    let status = client.call("flow_status", json!({}));
+    assert_eq!(status["data"]["flow_context"]["ready"], false);
+    assert!(!status.to_string().contains("PRIVATE_DIAGNOSTIC"));
     let result = client.call("flow_context", json!({"task":"needle"}));
     assert_eq!(result["error"]["code"], "workspace_unreadable");
     assert!(!result.to_string().contains("PRIVATE_DIAGNOSTIC"));
+    client.close();
+}
+
+#[test]
+fn không_chuyển_khoá_của_client_tại_máy_sang_kết_quả_của_client_khác() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    let token = format!("floc_{}", "a".repeat(32));
+    fs::write(
+        repo.path().join("client.json"),
+        json!({"env":{"FLOW_MCP_LOCAL_KEY":token}}).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        repo.path().join("deploy.sh"),
+        format!("export FLOW_MCP_LOCAL_KEY={token}\n"),
+    )
+    .unwrap();
+    fs::write(repo.path().join(format!("{token}.rs")), "client").unwrap();
+    grant(&home, &repo, "standard", None);
+    let mut client = Client::start(&home, &repo);
+    for response in [
+        client.call("flow_search", json!({"query":"client"})),
+        client.call("flow_context", json!({"task":"client"})),
+    ] {
+        assert!(!response.to_string().contains(&token));
+        assert_eq!(response["meta"]["workspace"]["redacted_lines"], 2);
+    }
+    assert!(client.call("flow_context", json!({"task":token}))["error"].is_object());
     client.close();
 }
