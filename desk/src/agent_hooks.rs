@@ -542,7 +542,7 @@ mod tests {
     use super::{HookConfiguration, HookEvent, HookStore, question_from_payload};
 
     #[test]
-    fn ghi_mot_dong_json_quyen_0600_va_dem_dong_hong() {
+    fn ghi_một_dòng_json_quyền_0600() {
         let directory = tempdir().unwrap();
         let store = HookStore::new(directory.path().join("hooks.jsonl"));
         store
@@ -570,7 +570,7 @@ mod tests {
     }
 
     #[test]
-    fn dong_json_hong_duoc_dem_ma_khong_lam_sap() {
+    fn dòng_json_hỏng_được_đếm_mà_không_làm_sập() {
         let directory = tempdir().unwrap();
         let path = directory.path().join("hooks.jsonl");
         fs::write(
@@ -584,7 +584,7 @@ mod tests {
     }
 
     #[test]
-    fn cai_dat_va_go_dung_hook_flow_giu_muc_khac_va_sao_luu() {
+    fn cài_và_gỡ_đúng_hook_flow_giữ_mục_khác_và_sao_lưu() {
         let directory = tempdir().unwrap();
         let home = directory.path().join("home with space");
         let config = HookConfiguration::new(home.clone(), PathBuf::from("/Applications/FLOW Desk"));
@@ -614,7 +614,7 @@ mod tests {
     }
 
     #[test]
-    fn cau_hinh_loi_khong_bi_ghi_de() {
+    fn cấu_hình_lỗi_không_bị_ghi_đè() {
         let directory = tempdir().unwrap();
         let home = directory.path().join("home");
         let config = HookConfiguration::new(home.clone(), PathBuf::from("/flow"));
@@ -630,7 +630,7 @@ mod tests {
     }
 
     #[test]
-    fn agent_la_khong_duoc_tra_duong_dan_gia() {
+    fn agent_lạ_không_được_trả_đường_dẫn_giả() {
         let directory = tempdir().unwrap();
         let config = HookConfiguration::new(directory.path().to_path_buf(), PathBuf::from("/flow"));
         assert_eq!(
@@ -641,7 +641,7 @@ mod tests {
     }
 
     #[test]
-    fn cau_hinh_giu_nguyen_thu_tu_khoa_sau_khi_tat_hook() {
+    fn cấu_hình_giữ_nguyên_thứ_tự_khoá_sau_khi_tắt_hook() {
         let directory = tempdir().unwrap();
         let home = directory.path().join("home");
         let config = HookConfiguration::new(home.clone(), PathBuf::from("/flow"));
@@ -655,7 +655,7 @@ mod tests {
     }
 
     #[test]
-    fn cau_hinh_set_loi_neu_ro_duong_dan() {
+    fn đổi_cấu_hình_lỗi_thì_nêu_rõ_đường_dẫn() {
         let directory = tempdir().unwrap();
         let home = directory.path().join("home");
         let config = HookConfiguration::new(home.clone(), PathBuf::from("/flow"));
@@ -672,7 +672,7 @@ mod tests {
     }
 
     #[test]
-    fn cau_hoi_hook_chi_giu_ten_cong_cu_va_input_da_che_bi_mat() {
+    fn câu_hỏi_hook_chỉ_giữ_tên_công_cụ_và_input_đã_che_bí_mật() {
         let question = question_from_payload(
             r#"{"tool_name":"Read","tool_input":{"file_path":"/secret","secret":"sk-example-secret"}}"#,
         );
@@ -680,7 +680,7 @@ mod tests {
     }
 
     #[test]
-    fn cau_hoi_hook_bi_cat_o_gioi_han_500_ky_tu_va_bao_ro() {
+    fn câu_hỏi_hook_bị_cắt_ở_500_ký_tự_và_báo_rõ() {
         let question =
             question_from_payload(&format!("{{\"message\":\"{}\"}}", "a".repeat(700))).unwrap();
         assert!(question.chars().count() <= 500);
@@ -688,7 +688,7 @@ mod tests {
     }
 
     #[test]
-    fn dong_hook_qua_16_kb_bi_bo_va_dem() {
+    fn dòng_hook_quá_16_kb_bị_bỏ_và_đếm() {
         let directory = tempdir().unwrap();
         let path = directory.path().join("hooks.jsonl");
         fs::write(
@@ -705,7 +705,7 @@ mod tests {
     }
 
     #[test]
-    fn chi_doc_phan_moi_tu_vi_tri_da_luu() {
+    fn chỉ_đọc_phần_mới_từ_vị_trí_đã_lưu() {
         let directory = tempdir().unwrap();
         let path = directory.path().join("hooks.jsonl");
         let store = HookStore::new(path.clone());
@@ -738,7 +738,7 @@ mod tests {
     }
 
     #[test]
-    fn tep_hook_duoc_gioi_han_khi_nhieu_su_kien() {
+    fn tệp_hook_được_giới_hạn_khi_nhiều_sự_kiện() {
         let directory = tempdir().unwrap();
         let path = directory.path().join("hooks.jsonl");
         let store = HookStore::new(path.clone());
@@ -756,7 +756,7 @@ mod tests {
     }
 
     #[test]
-    fn cai_dat_codex_dung_hooks_json_va_ghi_lenh_da_quoted() {
+    fn cài_codex_dùng_hooks_json_và_ghi_lệnh_đã_quote() {
         let directory = tempdir().unwrap();
         let home = directory.path().join("home");
         let config = HookConfiguration::new(home.clone(), PathBuf::from("/flow app/flow-desk"));
