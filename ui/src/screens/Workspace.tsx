@@ -566,7 +566,6 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
         separatorLabel="Độ rộng thanh bên"
         sidebar={
           <Sidebar label="Worktree và agent" toggleShortcut="⌘B" collapsed={isNarrow || shell.collapsed} toggleLabel="Gập hoặc mở thanh bên" onToggle={() => setShell({ ...shell, collapsed: !shell.collapsed })}>
-            <InboxBell feed={inbox} trees={choices} onOpen={openInboxItem} />
             <QuickOpen
               root={root}
               commands={[...usable.map(({ run: _run, isOff: _isOff, ...command }) => command), ...commands]}
@@ -648,7 +647,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
               </aside>
             </>
           )}
-          <RightIcons shown={right.isOpen ? right.panel : undefined} comments={comments} onPick={toggleRight} />
+          <RightIcons shown={right.isOpen ? right.panel : undefined} comments={comments} onPick={toggleRight} lead={<InboxBell feed={inbox} trees={choices} onOpen={openInboxItem} />} />
         </div>
       </AppShell>
       <InboxToasts feed={inbox} trees={choices} onOpen={openInboxItem} host={frame.current?.closest(".fl-root")} />
