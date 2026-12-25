@@ -11,6 +11,7 @@ use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody};
 
 pub const GUARD_ARGUMENT: &str = "--guard-terminals";
+const DEFAULT_SHELL: &str = "/bin/zsh";
 const BUFFERED_BYTES: usize = 2 * 1024 * 1024;
 const UNREAD_BYTES: usize = 512 * 1024;
 const MAX_SIDE: u16 = 1000;
@@ -42,7 +43,7 @@ impl Terminals {
     pub fn new(shell: Option<PathBuf>, guard: Option<Command>) -> Self {
         let supervisor = Supervisor::new(BUFFERED_BYTES);
         Self {
-            shell: shell.unwrap_or_else(|| PathBuf::from("/bin/zsh")),
+            shell: shell.unwrap_or_else(|| PathBuf::from(DEFAULT_SHELL)),
             supervisor: Arc::new(match guard {
                 Some(command) => supervisor.guarded_by(command),
                 None => supervisor,
@@ -58,10 +59,7 @@ impl Terminals {
     pub fn from_user() -> std::io::Result<Self> {
         let mut guard = Command::new(std::env::current_exe()?);
         guard.arg(GUARD_ARGUMENT);
-        Ok(Self::new(
-            std::env::var_os("SHELL").map(PathBuf::from),
-            Some(guard),
-        ))
+        Ok(Self::new(Some(user_shell()), Some(guard)))
     }
 
     pub fn open(
@@ -159,6 +157,10 @@ impl Terminals {
             .caused_by(error)
         })
     }
+}
+
+pub fn user_shell() -> PathBuf {
+    std::env::var_os("SHELL").map_or_else(|| PathBuf::from(DEFAULT_SHELL), PathBuf::from)
 }
 
 pub fn described(mut config: TerminalConfig) -> TerminalConfig {

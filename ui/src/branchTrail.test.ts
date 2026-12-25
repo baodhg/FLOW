@@ -44,8 +44,23 @@ test("không đọc được lịch sử thì vẫn nêu nhánh đầu, nhánh h
   assert.equal(needsTrail(status([], 0, 2)), true);
 });
 
-test("nhánh mới đứng trước nhánh đã đổi", () => {
-  assert.deepEqual(listedBranches(status([])), [{ name: "feat/x", isNew: true }, { name: "old", isNew: false }]);
+test("chỉ nhánh cây đã đi qua hiện sẵn, nhánh khác vẫn còn đủ trong nhóm Khác", () => {
+  const fresh = { name: "feat/x", isNew: true };
+  const old = { name: "old", isNew: false };
+  assert.deepEqual(listedBranches(status([])), { passed: [], others: [fresh, old] });
+  assert.deepEqual(listedBranches(status([checkout("main", "feat/x"), checkout("feat/x", "main", 2)])), { passed: [fresh], others: [old] });
+  assert.deepEqual(listedBranches(status([checkout("main", "old"), checkout("old", "feat/x")])), { passed: [fresh, old], others: [] });
+});
+
+test("nhánh lúc bắt đầu và nhánh đang đứng là nhánh đã đi qua", () => {
+  const started = { ...status([]), start: { branch: "old", head: "a" } };
+  assert.deepEqual(listedBranches(started).passed, [{ name: "old", isNew: false }]);
+  const standing = { ...status([]), current: { branch: "feat/x", head: "c" } };
+  assert.deepEqual(listedBranches(standing).passed, [{ name: "feat/x", isNew: true }]);
+});
+
+test("chưa đọc được lịch sử thì không có nhánh nào để liệt kê", () => {
+  assert.deepEqual(listedBranches({ ...status([]), trail: null }), { passed: [], others: [] });
 });
 
 test("diff chỉ đọc lại khi đúng thứ đang xem thay đổi", () => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentName, pastedText, providerLabel, runningTime } from "./agentText.ts";
+import { agentName, agentNote, pastedText, providerLabel, runningTime } from "./agentText.ts";
 
 test("thời gian chạy gọn và luôn thấy hai đơn vị lớn nhất", () => {
   assert.equal(runningTime(8), "0:08");
@@ -24,4 +24,9 @@ test("chữ gửi cho agent nằm trọn trong một lần dán, không mang ph�
   assert.equal(pastedText("a\nb\tc"), "\x1b[200~a\nb\tc\x1b[201~");
   assert.equal(pastedText("a\x1b[201~\rrm -rf\x03\x7f\u009bx"), "\x1b[200~a[201~\nrm -rfx\x1b[201~");
   assert.equal(pastedText("a\r\nb"), "\x1b[200~a\nb\x1b[201~");
+});
+
+test("agent không tìm thấy chương trình được nói rõ thay cho nhãn nhà cung cấp", () => {
+  assert.equal(agentNote({ provider: "OpenAI", program_found: true }), "Gửi mã tới OpenAI");
+  assert.equal(agentNote({ provider: "OpenAI", program_found: false }), "Không tìm thấy chương trình trong PATH");
 });

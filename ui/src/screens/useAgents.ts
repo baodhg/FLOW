@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { chooseWorktreeDirectory, listAgentSessions, listConfiguredAgents, setAgentEnabled, toFailure, watchBranches, worktreeDirectory } from "../core";
-import type { AgentSession, BranchStatus, ConfiguredAgent, Failure } from "../core";
+import { chooseWorktreeDirectory, listAgentSessions, listConfiguredAgents, saveAgentLaunch, setAgentEnabled, toFailure, watchBranches, worktreeDirectory } from "../core";
+import type { AgentChange, AgentList, AgentSession, BranchStatus, Failure } from "../core";
 import { TerminalSession, agentConnection } from "./terminalSession";
 
 const POLL_MS = 1000;
@@ -15,7 +15,7 @@ const isSame = (one: ShownAgent, { running_seconds: _, ...other }: AgentSession)
 
 export function useAgents(theme: string, fontSize: number) {
   const [sessions, setSessions] = useState<ShownAgent[]>();
-  const [agents, setAgents] = useState<ConfiguredAgent[]>([]);
+  const [agents, setAgents] = useState<AgentList>();
   const [branches, setBranches] = useState<BranchStatus[]>([]);
   const [directory, setDirectory] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure>();
@@ -47,9 +47,9 @@ export function useAgents(theme: string, fontSize: number) {
 
   useEffect(() => {
     void attempt(async () => {
-      setAgents(await listConfiguredAgents());
       setDirectory(await worktreeDirectory());
       await watchBranches(setBranches);
+      setAgents(await listConfiguredAgents());
     });
     void refresh();
     const timer = window.setInterval(() => void refresh(), POLL_MS);
@@ -81,12 +81,23 @@ export function useAgents(theme: string, fontSize: number) {
   return {
     sessions,
     branches,
-    agents,
+    agents: agents?.agents,
+    permission: agents?.permission,
+    pathError: agents?.path_error ?? undefined,
     directory,
     failure: failure ?? listFailure,
     refresh,
     terminal,
     toggle: (name: string, enabled: boolean) => attempt(async () => setAgents(await setAgentEnabled(name, enabled))),
+    saveLaunch: async (change: AgentChange) => {
+      try {
+        setAgents(await saveAgentLaunch(change));
+        return undefined;
+      } catch (reason) {
+        const { message, causes } = toFailure(reason).error;
+        return [message, ...causes].join(": ");
+      }
+    },
     chooseDirectory: () => attempt(async () => setDirectory(await chooseWorktreeDirectory())),
   };
 }

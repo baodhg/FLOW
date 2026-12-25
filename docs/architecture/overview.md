@@ -43,7 +43,7 @@ Theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), `desk/` là crat
 ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 ```
 
-- Trang gọi được 25 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent và nơi chạy: worktree mới hoặc chính cây đó; chương trình cùng tham số lấy từ cài đặt người dùng.
+- Trang gọi được 26 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent và nơi chạy: worktree mới hoặc chính cây đó; chương trình, tham số và môi trường lấy từ cài đặt người dùng. `save_agent_launch` đổi các mục này, và chỉ ghi sau khi người dùng bấm Lưu ở hộp xác nhận của hệ điều hành.
 - Người dùng chọn thư mục bằng tham số khi mở Desk hoặc hộp thoại của hệ điều hành. Trang không gửi được thư mục gốc.
 - `read_file` chỉ mở tệp mà `search` đọc được; `workspace` tự kiểm đường dẫn.
 - Giao diện có một màn Workspace gồm cây worktree và phiên agent, nhóm tab ở giữa, khung terminal ở dưới và các khung Tệp, Tìm mã, Thay đổi, Nhận xét ở bên phải. Tổng quan và Cài đặt là trang quản lý, có `PageHeader` và chiếm cả vùng chính. Đổi màn không làm mất phiên hay bố cục.
@@ -61,6 +61,8 @@ Crate `terminal/` cung cấp lõi PTY cho Desk, tách khỏi các tầng module 
 - Đầu ra đi theo kênh riêng của từng terminal, mỗi lần chỉ gửi phần mới. Trang báo số byte đã hiện; quá 512 KiB chưa hiện thì Desk ngừng gửi, giữ tối đa 2 MiB mới nhất và đếm phần bị bỏ. Kênh này cũng báo tên tiến trình tiền cảnh khi tên đổi, đọc từ PTY và `ps`.
 - Trang tải lại hoặc Desk thoát thì mọi terminal dừng. Tab terminal được nhớ và mở lại bằng shell mới khi người dùng xem tới. Tiến trình canh, chạy từ cùng binary với tham số `--guard-terminals`, dọn phần còn sót khi Desk bị buộc thoát.
 - `ui/` dùng xterm.js để vẽ. `freezePrototype` khoá `Object.prototype`, nên `ui/frozenPrototype.mjs` đổi một phép gán của xterm lúc build; xterm đổi cách viết thì build dừng.
+
+`search_path` hỏi shell đăng nhập của người dùng một lần lúc mở để lấy `PATH`; việc tìm agent chờ câu trả lời, còn cửa sổ, terminal và theo dõi nhánh thì không. Agent chạy với `PATH` này.
 
 Agent dùng cùng `Supervisor` có trình canh với terminal; `attach_agent` nối đầu ra của phiên vào trang theo cùng cách. Phiên agent sống tới khi người dùng dừng hoặc đóng Desk. Tạo/xoá worktree dùng Git với hook, fsmonitor, attributes, filter và diff driver bị vô hiệu hoá. Thư mục được phép lấy từ repo đang mở và thư mục worktree trong `settings.json`; không lấy từ git metadata.
 

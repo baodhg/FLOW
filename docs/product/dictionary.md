@@ -157,16 +157,41 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `OpenedFile.redacted_lines` | số nguyên | Số dòng bị che trong tệp |
 | `AgentSettings.worktree_directory` | đường dẫn hoặc null | Thư mục lưu trong cài đặt để tạo worktree agent |
 | `AgentSettings.agents` | danh sách `AgentDefinition` | Các agent do người dùng cấu hình |
+| `AgentSettings.agent_permission` | `ask`, `auto` hoặc `full_access` | Quyền chung của mọi agent; `ask` thì không ghi vào tệp |
 | `AgentSettings.other` | bảng JSON | Các mục cài đặt khác được giữ nguyên khi lưu |
 | `AgentDefinition.name` | chuỗi | Tên chọn agent |
-| `AgentDefinition.program` | đường dẫn | Chương trình người dùng chỉ định |
+| `AgentDefinition.program` | đường dẫn hoặc tên | Chương trình người dùng chỉ định; chỉ có tên thì tìm trong `PATH` |
 | `AgentDefinition.arguments` | danh sách chuỗi | Tham số cố định trong tệp cài đặt |
 | `AgentDefinition.provider` | chuỗi | Nhà cung cấp nhận mã hoặc `local` |
 | `AgentDefinition.enabled` | đúng hoặc sai | Agent đã được bật |
+| `AgentDefinition.model` | chuỗi, có thể không có | Model truyền cho Claude hoặc Codex; không có thì theo mặc định của agent |
+| `AgentDefinition.effort` | chuỗi, có thể không có | Mức suy luận truyền cho Claude hoặc Codex |
+| `AgentDefinition.permission` | như `agent_permission`, có thể không có | Quyền riêng của agent; không có thì như mọi agent |
+| `AgentDefinition.environment` | bảng tên và giá trị | Biến môi trường thêm khi chạy agent |
+| `AgentDefinition.other` | bảng JSON | Mục khác của agent, giữ nguyên khi lưu |
 | `AgentInfo.name` | chuỗi | Tên agent |
 | `AgentInfo.provider` | chuỗi | Nhà cung cấp agent |
 | `AgentInfo.enabled` | đúng hoặc sai | Trạng thái bật trong cài đặt |
-| `AgentInfo.program_found` | đúng hoặc sai | Chương trình có ở đường dẫn cài đặt |
+| `AgentInfo.program_found` | đúng hoặc sai | Chương trình có ở đường dẫn cài đặt, hoặc có trong `PATH` khi chỉ ghi tên |
+| `AgentInfo.program` | chuỗi | Chương trình trong cài đặt |
+| `AgentInfo.default_program` | chuỗi hoặc null | Chương trình khi đặt lại; null với agent người dùng tự thêm |
+| `AgentInfo.command_line` | chuỗi | Dòng lệnh sẽ chạy, đã đặt dấu nháy |
+| `AgentInfo.model` | chuỗi hoặc null | Model đang lưu |
+| `AgentInfo.effort` | chuỗi hoặc null | Mức suy luận đang lưu |
+| `AgentInfo.permission` | như `agent_permission`, hoặc null | Quyền riêng đang lưu; null thì như mọi agent |
+| `AgentInfo.arguments` | danh sách chuỗi | Tham số người dùng thêm |
+| `AgentInfo.environment` | danh sách chuỗi | Tên biến môi trường, không có giá trị |
+| `AgentInfo.choices` | `AgentChoices` hoặc null | Danh sách chọn được; null khi FLOW không biết cờ của agent |
+| `AgentChoices.models` | danh sách chuỗi | Model chọn được |
+| `AgentChoices.efforts` | danh sách chuỗi | Mức suy luận chọn được |
+| `AgentInfo.added` | danh sách `AddedArguments` | Cờ FLOW thêm vào lệnh |
+| `AddedArguments.choice` | `permission`, `model` hoặc `effort` | Mục sinh ra cờ |
+| `AddedArguments.text` | chuỗi | Cờ và giá trị, đã đặt dấu nháy |
+| `AgentInfo.set_by_arguments` | danh sách `permission`, `model`, `effort` | Mục đã đặt trong tham số nên FLOW không thêm cờ |
+| `AgentInfo.is_unrestricted` | đúng hoặc sai | Lệnh cho agent toàn quyền |
+| `AgentList.agents` | danh sách `AgentInfo` | Agent đã cấu hình và hai agent mặc định, kể cả khi không tìm thấy chương trình |
+| `AgentList.permission` | như `agent_permission` | Quyền chung của mọi agent |
+| `AgentList.path_error` | `ErrorBody` hoặc null | Lý do không lấy được `PATH` của shell đăng nhập; khác null thì đang dùng `PATH` hiện có |
 | `AgentSessionInfo.id` | số nguyên | Mã phiên Desk cấp |
 | `AgentSessionInfo.name` | chuỗi | Tên phiên |
 | `AgentSessionInfo.provider` | chuỗi | Nhà cung cấp hiện trên giao diện |
@@ -208,6 +233,9 @@ Tham số trang gửi lên:
 | Tham số | Nghĩa |
 |---|---|
 | `options` của `search` | `case`, `word`, `regex`, và `scope`: danh sách mã worktree, vắng là cả thư mục đang mở |
+| `change` của `save_agent_launch` | `kind` là `agent`, kèm toàn bộ cách chạy của một agent, hoặc `all_agents` kèm `permission` | Thay đổi cần người dùng xác nhận; biến môi trường có `value` null thì giữ giá trị đang lưu |
+| `EnvironmentChange.name` | chuỗi | Tên biến môi trường trong `change` |
+| `EnvironmentChange.value` | chuỗi hoặc null | Giá trị mới; null thì giữ giá trị đang lưu |
 | `place` của `create_agent_session` | `kind` là `new_worktree`, kèm `name` và `base`, hoặc `here` để chạy trong cây có sẵn |
 | `mode`, `branch` của `read_diff` | `mode` là một giá trị của `DiffMode`; `branch` là tên nhánh cục bộ, vắng thì đọc cây đang có |
 | `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |

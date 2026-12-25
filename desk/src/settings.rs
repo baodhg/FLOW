@@ -1,10 +1,13 @@
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
 use serde_json::{Map, Value};
 
+const OWNER_ONLY: u32 = 0o600;
 const INTERFACE: &str = "interface";
 const MAX_NAME_BYTES: usize = 64;
 const MAX_VALUE_BYTES: usize = 256 * 1024;
@@ -30,7 +33,7 @@ impl SettingsFile {
     pub fn read(&self) -> Result<Map<String, Value>> {
         let contents = match fs::read_to_string(&self.path) {
             Ok(contents) => contents,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Map::new()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Map::new()),
             Err(error) => {
                 return Err(Error::new(
                     ErrorCode::WorkspaceUnreadable,
@@ -108,7 +111,7 @@ impl SettingsFile {
     fn replace(&self, settings: &Map<String, Value>) -> Result<()> {
         let folder = self.path.parent().unwrap_or(Path::new("."));
         let failed = |what: &str| format!("cannot {what} in {}", folder.display());
-        let internal = |what: &str, error: std::io::Error| {
+        let internal = |what: &str, error: io::Error| {
             Error::new(ErrorCode::Internal, failed(what)).caused_by(error)
         };
         fs::create_dir_all(folder).map_err(|error| internal("create the folder", error))?;
@@ -119,7 +122,7 @@ impl SettingsFile {
         let temporary = self
             .path
             .with_extension(format!("json.{}.tmp", std::process::id()));
-        let written = fs::write(&temporary, contents)
+        let written = write_private(&temporary, &contents)
             .map_err(|error| internal("write the settings", error))
             .and_then(|()| {
                 fs::rename(&temporary, &self.path)
@@ -130,6 +133,19 @@ impl SettingsFile {
         }
         written
     }
+}
+
+fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(OWNER_ONLY)
+        .open(path)?;
+    file.write_all(contents)
 }
 
 fn not_an_object() -> Error {

@@ -45,12 +45,13 @@ interface SwitchProps {
   labelledBy: string;
   describedBy?: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }
 
-export function Switch({ labelledBy, describedBy, checked, onChange }: SwitchProps) {
+export function Switch({ labelledBy, describedBy, checked, disabled, onChange }: SwitchProps) {
   return (
-    <button type="button" role="switch" className="fl-switch" aria-checked={checked} aria-labelledby={labelledBy} aria-describedby={describedBy} onClick={() => onChange(!checked)}>
+    <button type="button" role="switch" className="fl-switch" aria-checked={checked} aria-labelledby={labelledBy} aria-describedby={describedBy} disabled={disabled} onClick={() => onChange(!checked)}>
       <i />
     </button>
   );

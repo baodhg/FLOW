@@ -1,3 +1,4 @@
+pub mod agent_launch;
 pub mod agents;
 pub mod branches;
 pub mod commands;
@@ -10,6 +11,7 @@ pub mod monitor;
 pub mod panel;
 pub mod places;
 pub mod review;
+pub mod search_path;
 pub mod settings;
 pub mod terminals;
 pub mod window;
@@ -19,6 +21,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use folder::Selection;
+use search_path::{LOGIN_SHELL_LIMIT, SearchPath};
 use settings::SettingsFile;
 use tauri::{AppHandle, Builder, Context, Manager, RunEvent, Runtime, WindowEvent};
 use terminals::Terminals;
@@ -32,6 +35,8 @@ pub fn configure<R: Runtime>(
     selection: Selection,
     terminals: Terminals,
     settings: SettingsFile,
+    path: SearchPath,
+    confirmation: window::Confirmation<R>,
 ) -> Builder<R> {
     #[cfg(target_os = "macos")]
     let builder = builder
@@ -40,10 +45,11 @@ pub fn configure<R: Runtime>(
     let pty = terminals.supervisor();
     builder
         .manage(window::Departure::default())
+        .manage(confirmation)
         .manage(selection)
         .manage(Arc::clone(&pty))
         .manage(agents::AgentRuntime::with_pty(
-            agents::AgentRegistry::over(settings.clone()),
+            agents::AgentRegistry::over(settings.clone(), path),
             pty,
         ))
         .manage(terminals)
@@ -60,6 +66,7 @@ pub fn configure<R: Runtime>(
             commands::close_terminal,
             commands::list_configured_agents,
             commands::set_agent_enabled,
+            commands::save_agent_launch,
             commands::worktree_directory,
             commands::choose_worktree_directory,
             commands::create_agent_session,
@@ -96,6 +103,8 @@ pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
         selection,
         Terminals::from_user()?,
         SettingsFile::from_user(),
+        SearchPath::of_login_shell(terminals::user_shell(), LOGIN_SHELL_LIMIT),
+        window::Confirmation::by(window::ask_to_save),
     )
     .build(context())?;
     #[cfg(target_os = "macos")]

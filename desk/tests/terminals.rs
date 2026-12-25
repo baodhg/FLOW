@@ -9,8 +9,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use flow_desk::folder::Selection;
+use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
+use flow_desk::window::Confirmation;
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
@@ -74,9 +76,16 @@ impl Desk {
         let terminals = Terminals::new(Some(PathBuf::from(shell)), Some(guard));
         let home = TempDir::new().unwrap();
         let settings = SettingsFile::new(home.path().join("settings.json"));
-        let app = flow_desk::configure(builder, selection, terminals, settings)
-            .build(flow_desk::context())
-            .unwrap();
+        let app = flow_desk::configure(
+            builder,
+            selection,
+            terminals,
+            settings,
+            SearchPath::inherited(),
+            Confirmation::by(|_, _| false),
+        )
+        .build(flow_desk::context())
+        .unwrap();
         flow_desk::window::open(app.handle()).unwrap();
         Self {
             app,

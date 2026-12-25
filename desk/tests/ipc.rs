@@ -2,10 +2,15 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use flow_desk::folder::Selection;
+use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
+use flow_desk::window::{self, Confirmation};
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
@@ -15,12 +20,16 @@ use tempfile::TempDir;
 
 struct Desk {
     app: App<MockRuntime>,
-    _home: TempDir,
+    home: TempDir,
 }
 
 #[cfg(test)]
 impl Desk {
     fn open(root: Option<&Path>) -> Self {
+        Self::asking(root, Confirmation::by(|_, _| false))
+    }
+
+    fn asking(root: Option<&Path>, confirmation: Confirmation<MockRuntime>) -> Self {
         let selection = Selection::default();
         if let Some(root) = root {
             selection.choose(root).unwrap();
@@ -28,11 +37,18 @@ impl Desk {
         let home = TempDir::new().unwrap();
         let settings = SettingsFile::new(home.path().join("settings.json"));
         let terminals = Terminals::new(None, None);
-        let app = flow_desk::configure(mock_builder(), selection, terminals, settings)
-            .build(flow_desk::context())
-            .unwrap();
+        let app = flow_desk::configure(
+            mock_builder(),
+            selection,
+            terminals,
+            settings,
+            SearchPath::inherited(),
+            confirmation,
+        )
+        .build(flow_desk::context())
+        .unwrap();
         flow_desk::window::open(app.handle()).unwrap();
-        Self { app, _home: home }
+        Self { app, home }
     }
 
     fn call(&self, command: &str, input: Value) -> Result<Value, Value> {
@@ -212,6 +228,113 @@ fn trang_không_chọn_được_chương_trình_hoặc_tham_số_agent() {
         .is_err()
     );
     assert!(desk.call("plugin:shell|execute", json!({})).is_err());
+
+    git(root.path(), &["init", "-q", "-b", "main"]);
+    let marker = root.path().join("ran");
+    let settings = desk.home.path().join("settings.json");
+    let before = json!({ "agents": [{ "name": "fake", "program": "/usr/bin/true", "arguments": [], "provider": "local", "enabled": true }] });
+    fs::write(&settings, before.to_string()).unwrap();
+    desk.call(
+        "create_agent_session",
+        json!({
+            "worktree": ".",
+            "agent": "fake",
+            "place": { "kind": "here" },
+            "program": "/usr/bin/touch",
+            "arguments": [marker],
+            "environment": { "A": "1" },
+        }),
+    )
+    .unwrap();
+    let ended = Instant::now();
+    while ended.elapsed() < Duration::from_secs(10)
+        && desk.call("list_agent_sessions", json!({})).unwrap()[0]["state"] != "exited"
+    {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!marker.exists());
+    let saved: Value = serde_json::from_str(&fs::read_to_string(settings).unwrap()).unwrap();
+    assert_eq!(saved, before);
+}
+
+#[cfg(test)]
+fn launch_change() -> Value {
+    json!({ "change": {
+        "kind": "agent",
+        "name": "claude",
+        "program": "/bin/echo",
+        "model": null,
+        "effort": null,
+        "permission": "full_access",
+        "arguments": ["--verbose"],
+        "environment": [{ "name": "TOKEN", "value": "hunter2" }],
+    } })
+}
+
+#[test]
+fn lệnh_lưu_cách_chạy_agent_chỉ_ghi_sau_khi_người_dùng_xác_nhận() {
+    let agrees = Arc::new(AtomicBool::new(false));
+    let shown = Arc::new(Mutex::new(Vec::new()));
+    let (answer, seen) = (Arc::clone(&agrees), Arc::clone(&shown));
+    let desk = Desk::asking(
+        None,
+        Confirmation::by(move |_, review| {
+            seen.lock().unwrap().push(review.to_string());
+            answer.load(Ordering::Relaxed)
+        }),
+    );
+    let settings = desk.home.path().join("settings.json");
+    let failure = desk.call("save_agent_launch", launch_change()).unwrap_err();
+    let message = failure["error"]["message"].as_str().unwrap();
+    assert!(message.contains("not confirmed"), "{message}");
+    assert!(!settings.exists());
+
+    agrees.store(true, Ordering::Relaxed);
+    let list = desk.call("save_agent_launch", launch_change()).unwrap();
+    assert_eq!(
+        list["agents"][0]["command_line"],
+        "/bin/echo --dangerously-skip-permissions --verbose"
+    );
+    assert_eq!(list["agents"][0]["environment"], json!(["TOKEN"]));
+    assert!(!list.to_string().contains("hunter2"));
+    let saved = fs::read_to_string(settings).unwrap();
+    assert!(saved.contains("hunter2"));
+    let shown = shown.lock().unwrap();
+    assert_eq!(shown.len(), 2);
+    assert!(shown[0].contains("/bin/echo --dangerously-skip-permissions --verbose"));
+    assert!(shown[0].contains("TOKEN") && !shown[0].contains("hunter2"));
+}
+
+#[test]
+fn hộp_xác_nhận_gắn_vào_cửa_sổ_và_phím_enter_không_lưu() {
+    let shown = Arc::new(Mutex::new(String::new()));
+    let seen = Arc::clone(&shown);
+    let desk = Desk::asking(
+        None,
+        Confirmation::by(move |app, review| {
+            *seen.lock().unwrap() = format!("{:?}", window::save_question(app, review));
+            false
+        }),
+    );
+    assert!(desk.call("save_agent_launch", launch_change()).is_err());
+    let question = shown.lock().unwrap();
+    assert!(
+        question.contains(r#"OkCancelCustom("Huỷ", "Lưu")"#),
+        "{question}"
+    );
+    assert!(!question.contains("parent: None"), "{question}");
+    assert!(question.contains("Warning"), "{question}");
+    assert!(!question.contains("hunter2"), "{question}");
+}
+
+#[test]
+fn chỉ_một_thay_đổi_được_chờ_xác_nhận_mỗi_lần() {
+    let confirmation = Confirmation::<MockRuntime>::by(|_, _| true);
+    let first = confirmation.turn().unwrap();
+    let refusal = confirmation.turn().unwrap_err().to_string();
+    assert!(refusal.contains("still waiting"), "{refusal}");
+    drop(first);
+    assert!(confirmation.turn().is_ok());
 }
 
 #[test]

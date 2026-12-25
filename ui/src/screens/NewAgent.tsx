@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { agentName, providerLabel } from "../agentText";
+import { PATH_PROBLEM, agentName, agentNote } from "../agentText";
 import { createAgentSession, toFailure } from "../core";
 import type { AgentSession, WorktreeChoice } from "../core";
 import { AgentIcon, BranchIcon, Button, CheckIcon, FolderIcon, SegmentedControl, SettingsIcon, StatusIcon, WorktreeIcon } from "../kit";
@@ -24,7 +24,7 @@ const EDGE = 8;
 const WIDTH = 320;
 
 export function NewAgent({ worktree, anchor, root, agents, taken, onSettings, onCreated, onClose }: NewAgentProps) {
-  const usable = agents.agents.filter((agent) => agent.program_found);
+  const usable = (agents.agents ?? []).filter((agent) => agent.program_found);
   const enabled = usable.filter((agent) => agent.enabled);
   const [kind, setKind] = useState<PlaceKind>("new_worktree");
   const [wanted, setWanted] = useState<string>();
@@ -87,13 +87,13 @@ export function NewAgent({ worktree, anchor, root, agents, taken, onSettings, on
           ]}
         />
         <div className="ws-new-agents" role="radiogroup" aria-label="Agent">
-          {usable.map((item) => (
-            <div key={item.name} className="ws-new-agent" data-off={!item.enabled || undefined}>
+          {(agents.agents ?? []).map((item) => (
+            <div key={item.name} className="ws-new-agent" data-off={!enabled.includes(item) || undefined}>
               <button
                 type="button"
                 role="radio"
                 aria-checked={item === agent}
-                disabled={!item.enabled}
+                disabled={!enabled.includes(item)}
                 data-first={item === agent || undefined}
                 onClick={() => {
                   setWanted(item.name);
@@ -103,11 +103,11 @@ export function NewAgent({ worktree, anchor, root, agents, taken, onSettings, on
                 <AgentIcon />
                 <span>
                   <b>{item.name}</b>
-                  <small>{providerLabel(item.provider)}</small>
+                  <small>{agentNote(item)}</small>
                 </span>
                 {item === agent && <CheckIcon />}
               </button>
-              {!item.enabled && (
+              {item.program_found && !item.enabled && (
                 <Button icon={<CheckIcon />} onClick={() => void agents.toggle(item.name, true)}>
                   Bật
                 </Button>
@@ -117,7 +117,7 @@ export function NewAgent({ worktree, anchor, root, agents, taken, onSettings, on
           {usable.length === 0 && (
             <div className="ws-new-agent">
               <StatusIcon state="idle" />
-              <span>Không thấy agent trong PATH</span>
+              <span>{agents.agents ? "Chưa có agent nào chạy được" : "Đang tìm agent"}</span>
               <Button icon={<SettingsIcon />} onClick={onSettings}>
                 Cài đặt
               </Button>
@@ -134,6 +134,12 @@ export function NewAgent({ worktree, anchor, root, agents, taken, onSettings, on
           <BranchIcon />
           <b data-tip-overflow="">{branchName(worktree)}</b>
         </p>
+        {agents.pathError && (
+          <p className="ws-problem" role="alert" data-tip={agents.pathError.message}>
+            <StatusIcon state="failed" />
+            <span>{PATH_PROBLEM}</span>
+          </p>
+        )}
         {(problem ?? agents.failure?.error.message) && (
           <p className="ws-problem" role="alert">
             <StatusIcon state="failed" />

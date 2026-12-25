@@ -16,6 +16,36 @@ export interface ConfiguredAgent {
   provider: string;
   enabled: boolean;
   program_found: boolean;
+  program: string;
+  default_program: string | null;
+  command_line: string;
+  model: string | null;
+  effort: string | null;
+  permission: Permission | null;
+  arguments: string[];
+  environment: string[];
+  choices: { models: string[]; efforts: string[] } | null;
+  added: { choice: AgentChoice; text: string }[];
+  set_by_arguments: AgentChoice[];
+  is_unrestricted: boolean;
+}
+
+export type Permission = "ask" | "auto" | "full_access";
+export type AgentChoice = "permission" | "model" | "effort";
+
+export interface EnvironmentChange {
+  name: string;
+  value: string | null;
+}
+
+export type AgentChange =
+  | { kind: "agent"; name: string; program: string; model: string | null; effort: string | null; permission: Permission | null; arguments: string[]; environment: EnvironmentChange[] }
+  | { kind: "all_agents"; permission: Permission };
+
+export interface AgentList {
+  agents: ConfiguredAgent[];
+  permission: Permission;
+  path_error: ErrorBody | null;
 }
 
 export interface AgentSession {
@@ -235,8 +265,9 @@ interface Commands {
   resize_terminal: { input: TerminalSize & { id: number }; output: null };
   acknowledge_terminal: { input: { id: number; bytes: number }; output: null };
   close_terminal: { input: { id: number }; output: null };
-  list_configured_agents: { input: undefined; output: ConfiguredAgent[] };
-  set_agent_enabled: { input: { name: string; enabled: boolean }; output: ConfiguredAgent[] };
+  list_configured_agents: { input: undefined; output: AgentList };
+  set_agent_enabled: { input: { name: string; enabled: boolean }; output: AgentList };
+  save_agent_launch: { input: { change: AgentChange }; output: AgentList };
   worktree_directory: { input: undefined; output: string | null };
   choose_worktree_directory: { input: undefined; output: string | null };
   create_agent_session: { input: { worktree: string; agent: string; place: AgentPlace }; output: AgentSession };
@@ -287,6 +318,7 @@ export const acknowledgeTerminal = (id: number, bytes: number) => call("acknowle
 export const closeTerminal = (id: number) => call("close_terminal", { id });
 export const listConfiguredAgents = () => call("list_configured_agents");
 export const setAgentEnabled = (name: string, enabled: boolean) => call("set_agent_enabled", { name, enabled });
+export const saveAgentLaunch = (change: AgentChange) => call("save_agent_launch", { change });
 export const worktreeDirectory = () => call("worktree_directory");
 export const chooseWorktreeDirectory = () => call("choose_worktree_directory");
 export const createAgentSession = (worktree: string, agent: string, place: AgentPlace) => call("create_agent_session", { worktree, agent, place });

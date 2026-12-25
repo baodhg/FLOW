@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { DiffReport } from "../core";
-import type { ListedBranch } from "../branchTrail";
+import type { BranchGroups, ListedBranch } from "../branchTrail";
 import { count } from "../format";
 import { BranchIcon, ChevronDownIcon, CommentIcon } from "../kit";
 import type { ReviewFile } from "./reviewFile";
@@ -54,8 +54,25 @@ function PathName({ path }: { path: string }) {
   );
 }
 
+function BranchList({ label, branches, branch, onBranch }: { label: string; branches: ListedBranch[]; branch: string | undefined; onBranch: (name: string) => void }) {
+  if (branches.length === 0) return null;
+  return (
+    <ul aria-label={label}>
+      {branches.map(({ name, isNew }) => (
+        <li key={name}>
+          <button type="button" className="rv-file rv-branch" aria-current={name === branch || undefined} onClick={() => onBranch(name)}>
+            <BranchIcon />
+            <b data-tip-overflow="">{name}</b>
+            <small>{isNew ? "Mới" : "Đã đổi"}</small>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 interface ReviewFilesProps {
-  branches: ListedBranch[];
+  branches: BranchGroups;
   branch: string | undefined;
   onBranch: (name: string) => void;
   files: ReviewFile[];
@@ -67,28 +84,29 @@ interface ReviewFilesProps {
 
 export function ReviewFiles({ branches, branch, onBranch, files, omitted, current, notedCount, onOpen }: ReviewFilesProps) {
   const [showsBranches, setShowsBranches] = useState(true);
+  const [showsOthers, setShowsOthers] = useState(false);
   const [showsOmitted, setShowsOmitted] = useState(false);
   return (
     <div className="rv-files">
-      {branches.length > 0 && (
+      {branches.passed.length + branches.others.length > 0 && (
         <section>
           <button type="button" className="rv-group" aria-expanded={showsBranches} onClick={() => setShowsBranches(!showsBranches)}>
             <ChevronDownIcon />
             <b>Nhánh</b>
-            <em>{count(branches.length)}</em>
+            <em>{count(branches.passed.length)}</em>
           </button>
           {showsBranches && (
-            <ul aria-label="Nhánh mới hoặc đã đổi">
-              {branches.map(({ name, isNew }) => (
-                <li key={name}>
-                  <button type="button" className="rv-file rv-branch" aria-current={name === branch || undefined} onClick={() => onBranch(name)}>
-                    <BranchIcon />
-                    <b data-tip-overflow="">{name}</b>
-                    <small>{isNew ? "Mới" : "Đã đổi"}</small>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <>
+              <BranchList label="Nhánh cây này đã đi qua" branches={branches.passed} branch={branch} onBranch={onBranch} />
+              {branches.others.length > 0 && (
+                <button type="button" className="rv-group rv-others" aria-expanded={showsOthers} data-tip="Nhánh mới hoặc đã đổi mà cây này chưa đi qua" onClick={() => setShowsOthers(!showsOthers)}>
+                  <ChevronDownIcon />
+                  <b>Khác</b>
+                  <em>{count(branches.others.length)}</em>
+                </button>
+              )}
+              {showsOthers && <BranchList label="Nhánh khác mới hoặc đã đổi" branches={branches.others} branch={branch} onBranch={onBranch} />}
+            </>
           )}
         </section>
       )}

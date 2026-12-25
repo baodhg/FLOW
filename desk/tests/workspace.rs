@@ -9,8 +9,10 @@ use std::time::{Duration, Instant};
 
 use flow_desk::agents::AgentRuntime;
 use flow_desk::folder::Selection;
+use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
+use flow_desk::window::Confirmation;
 use flow_desk::window::{self, Leaving};
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
@@ -51,6 +53,8 @@ impl Desk {
             selection,
             Terminals::new(Some("/bin/sh".into()), None),
             SettingsFile::new(settings.to_owned()),
+            SearchPath::inherited(),
+            Confirmation::by(|_, _| false),
         )
         .build(flow_desk::context())
         .unwrap();
@@ -310,6 +314,18 @@ fn trang_không_sửa_được_phần_cài_đặt_của_agent_qua_cách_sắp_x�
     }
     let large = json!({ "name": "layout", "value": "x".repeat(300 * 1024) });
     assert!(desk.call("save_interface", large).is_err());
+}
+
+#[test]
+fn danh_sách_agent_không_có_lỗi_path_khi_không_hỏi_shell() {
+    let bench = Bench::new();
+    bench.settings("sleep 30");
+    let shown = bench
+        .desk()
+        .call("list_configured_agents", json!({}))
+        .unwrap();
+    assert_eq!(shown["agents"][0]["name"], "fake");
+    assert_eq!(shown["path_error"], Value::Null);
 }
 
 #[test]

@@ -6,6 +6,8 @@ use std::process::Command;
 use std::sync::Arc;
 
 use flow_desk::agents::{AgentDefinition, AgentRegistry, AgentSupervisor, WorktreeManager};
+use flow_desk::search_path::SearchPath;
+use flow_desk::settings::SettingsFile;
 use flow_terminal::{Supervisor, guard_sessions};
 use tempfile::TempDir;
 
@@ -165,7 +167,10 @@ fn tên_agent_và_nhánh_gốc_bị_giới_hạn() -> TestResult {
 fn agent_mặc_định_chưa_bật_không_được_ghi_vào_cài_đặt() -> TestResult {
     let parent = TempDir::new()?;
     let settings_path = parent.path().join("settings.json");
-    let registry = AgentRegistry::new(settings_path.clone());
+    let registry = AgentRegistry::over(
+        SettingsFile::new(settings_path.clone()),
+        SearchPath::inherited(),
+    );
     let settings = registry.settings()?;
     assert!(settings.agents.is_empty());
     if settings
@@ -183,11 +188,9 @@ fn agent_mặc_định_chưa_bật_không_được_ghi_vào_cài_đặt() -> Tes
 fn agent_giả_chạy_trong_worktree_và_dừng_được() -> TestResult {
     let root = TempDir::new()?;
     let definition = AgentDefinition {
-        name: "fake".to_owned(),
-        program: "/bin/sh".into(),
         arguments: vec!["-c".to_owned(), "pwd; sleep 20".to_owned()],
-        provider: "local".to_owned(),
         enabled: true,
+        ..AgentDefinition::new("fake", Path::new("/bin/sh"), "local")
     };
     let pty = Arc::new(Supervisor::new(16 * 1024));
     let supervisor = AgentSupervisor::with_pty(Arc::clone(&pty));
@@ -205,14 +208,12 @@ fn agent_giả_chạy_trong_worktree_và_dừng_được() -> TestResult {
 fn dừng_tất_cả_agent_cùng_lúc_dù_agent_bỏ_qua_tín_hiệu() -> TestResult {
     let root = TempDir::new()?;
     let definition = AgentDefinition {
-        name: "stubborn".to_owned(),
-        program: "/bin/sh".into(),
         arguments: vec![
             "-c".to_owned(),
             "trap '' HUP TERM; echo ready; while :; do sleep 1; done".to_owned(),
         ],
-        provider: "local".to_owned(),
         enabled: true,
+        ..AgentDefinition::new("stubborn", Path::new("/bin/sh"), "local")
     };
     let pty = Arc::new(Supervisor::new(16 * 1024));
     let supervisor = AgentSupervisor::with_pty(Arc::clone(&pty));
@@ -234,14 +235,12 @@ fn supervisor_khi_đóng_không_để_agent_chạy_sót() -> TestResult {
     let root = TempDir::new()?;
     let pid_file = root.path().join("agent.pid");
     let definition = AgentDefinition {
-        name: "fake".to_owned(),
-        program: "/bin/sh".into(),
         arguments: vec![
             "-c".to_owned(),
             format!("sleep 20 & echo $! > {}; wait", pid_file.display()),
         ],
-        provider: "local".to_owned(),
         enabled: true,
+        ..AgentDefinition::new("fake", Path::new("/bin/sh"), "local")
     };
     let supervisor = AgentSupervisor::default();
     supervisor.start(&definition, "agent/fake".to_owned(), root.path())?;
@@ -310,14 +309,12 @@ fn desk_chạy_agent_thử_nghiệm() -> TestResult {
     let pty = Arc::new(Supervisor::new(16 * 1024).guarded_by(guard));
     let agents = AgentSupervisor::with_pty(pty);
     let definition = AgentDefinition {
-        name: "fake".into(),
-        program: "/bin/sh".into(),
         arguments: vec![
             "-c".into(),
             format!("sleep 30 & echo $! > {}; wait", marker.display()),
         ],
-        provider: "local".into(),
         enabled: true,
+        ..AgentDefinition::new("fake", Path::new("/bin/sh"), "local")
     };
     let id = agents.start(&definition, "agent/fake".into(), Path::new(&directory))?;
     let _ = id;

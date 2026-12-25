@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { pastedText } from "../agentText";
 import { hasMoved, listedBranches, trailText, versionOf } from "../branchTrail";
-import type { ListedBranch } from "../branchTrail";
+import type { BranchGroups } from "../branchTrail";
 import { writeTerminal } from "../core";
 import type { AgentSession, CompareMode, Failure, Meta, OpenedFolder, WorktreeChoice } from "../core";
 import type { InterfaceStore } from "../interfaceStore";
@@ -374,7 +374,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const reviewed = new Map<string, { worktree: string | undefined; branch?: string }>([[reviewKey(selected ?? ""), { worktree: selected }]]);
   for (const tab of tabsOf(centre)) if (tab.kind === "diff") reviewed.set(reviewKey(tab.worktree, tab.branch), tab);
   const current = statusOf(selected);
-  const listed = current ? listedBranches(current) : [];
+  const listed = current ? listedBranches(current) : { passed: [], others: [] };
   const resizeRight = (width: number) => setRight(width < RIGHT_CLOSE ? { ...right, isOpen: false } : { ...right, isOpen: true, width: clamp(width, RIGHT_MIN, RIGHT_MAX) });
   const comments = review.notesOf(notesKey(reviewKey(selected ?? "", viewed), modeOf(selected, viewed))).comments.length;
 
@@ -497,7 +497,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   );
 }
 
-function ChangesPanel({ branches, onBranch, onOpen }: { branches: ListedBranch[]; onBranch: (name: string) => void; onOpen: () => void }) {
+function ChangesPanel({ branches, onBranch, onOpen }: { branches: BranchGroups; onBranch: (name: string) => void; onOpen: () => void }) {
   return (
     <div className="rv-panel" onClickCapture={(event) => (event.target as Element).closest(".rv-file:not(.rv-branch)") && onOpen()}>
       <ReviewFilesPanel branches={branches} onBranch={onBranch} />

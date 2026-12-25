@@ -90,6 +90,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-remove-agent-worktree",
                 "allow-resize-terminal",
                 "allow-save-interface",
+                "allow-save-agent-launch",
                 "allow-search",
                 "allow-set-agent-enabled",
                 "allow-stop-agent-session",

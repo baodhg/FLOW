@@ -1,0 +1,94 @@
+import type { AgentChange, ConfiguredAgent, EnvironmentChange, Permission } from "./core";
+
+type Words = { words: string[]; problem?: undefined } | { words?: undefined; problem: string };
+
+export interface ArgumentGroup {
+  from: number;
+  count: number;
+  text: string;
+}
+
+const CURLY_QUOTES = /[“”‘’„«»]/;
+const LONG_DASHES = /^[–—]/;
+const PLAIN = /^[\p{L}\p{N}\-_=+:,./@%~]+$/u;
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\u{e0100}-\u{e01ef}]|(?! )\p{Zs}/gu;
+
+function split(text: string, isEscaping: boolean): Words {
+  const words: string[] = [];
+  let word: string | undefined;
+  let quote = "";
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index]!;
+    const next = text[index + 1];
+    if (quote) {
+      if (character === quote) quote = "";
+      else if (isEscaping && quote === '"' && character === "\\" && next !== undefined && '"\\$`'.includes(next)) {
+        word += next;
+        index += 1;
+      } else word += character;
+    } else if (character === '"' || character === "'") {
+      quote = character;
+      word ??= "";
+    } else if (isEscaping && character === "\\") {
+      if (next === undefined) return { problem: "Dấu \\ ở cuối chưa có ký tự theo sau" };
+      word = (word ?? "") + next;
+      index += 1;
+    } else if (/\s/.test(character)) {
+      if (word !== undefined) words.push(word);
+      word = undefined;
+    } else if (isEscaping && CURLY_QUOTES.test(character)) {
+      return { problem: `Dấu nháy cong ${character} không phải dấu nháy của lệnh` };
+    } else if (isEscaping && word === undefined && LONG_DASHES.test(character)) {
+      return { problem: `Dấu gạch dài ${character} không phải dấu - của lệnh` };
+    } else word = (word ?? "") + character;
+  }
+  if (quote) return { problem: `Dấu nháy ${quote} chưa đóng` };
+  if (word !== undefined) words.push(word);
+  return { words };
+}
+
+export const splitArguments = (text: string): Words => split(text, true);
+
+export function splitVariables(text: string): { variables: EnvironmentChange[]; problem?: undefined } | { variables?: undefined; problem: string } {
+  const { words, problem } = split(text, false);
+  if (problem !== undefined) return { problem };
+  const pairs = words.map((word) => /^([A-Za-z_][A-Za-z0-9_]*)=([^]*)$/.exec(word));
+  if (pairs.some((pair) => pair === null)) return { problem: "Cần dạng KEY=VALUE" };
+  return { variables: pairs.map((pair) => ({ name: pair![1]!, value: pair![2]! })) };
+}
+
+export function readableArgument(word: string): string {
+  if (PLAIN.test(word)) return word;
+  const shown = word.replaceAll("'", "'\\''").replace(HIDDEN, (character) => `\\u{${character.codePointAt(0)!.toString(16)}}`);
+  return `'${shown}'`;
+}
+
+export function argumentGroups(words: string[]): ArgumentGroup[] {
+  const end = words.indexOf("--");
+  const groups: ArgumentGroup[] = [];
+  for (let from = 0; from < words.length; ) {
+    const next = words[from + 1];
+    const isOption = (end === -1 || from < end) && /^-[^-]|^--[^=]+$/.test(words[from]!);
+    const count = isOption && next !== undefined && !next.startsWith("-") ? 2 : 1;
+    groups.push({ from, count, text: words.slice(from, from + count).map(readableArgument).join(" ") });
+    from += count;
+  }
+  return groups;
+}
+
+export const withoutGroup = (words: string[], { from, count }: ArgumentGroup): string[] => words.filter((_, index) => index < from || index >= from + count);
+
+export type AgentEdit = Partial<Omit<Extract<AgentChange, { kind: "agent" }>, "kind" | "name">>;
+
+export function agentChange(agent: ConfiguredAgent, edit: AgentEdit): AgentChange {
+  const { name, program, model, effort, permission, arguments: words, environment } = agent;
+  return { kind: "agent", name, program, model, effort, permission, arguments: words, environment: environment.map((variable) => ({ name: variable, value: null })), ...edit };
+}
+
+export const PERMISSIONS: { value: Permission; label: string }[] = [
+  { value: "ask", label: "Hỏi từng lần" },
+  { value: "auto", label: "Tự duyệt an toàn" },
+  { value: "full_access", label: "Toàn quyền" },
+];
+
+export const permissionLabel = (permission: Permission): string => PERMISSIONS.find(({ value }) => value === permission)!.label;

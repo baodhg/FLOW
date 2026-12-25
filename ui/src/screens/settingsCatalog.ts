@@ -177,7 +177,7 @@ export const SETTINGS = define({
   },
 });
 
-export type ModuleId = "appearance" | "layout" | "shortcuts" | "search" | "context" | "model" | "harness" | "sharing" | "safety" | "data";
+export type ModuleId = "appearance" | "layout" | "shortcuts" | "search" | "context" | "model" | "harness" | "agent" | "sharing" | "safety" | "data";
 
 export interface Module {
   id: ModuleId;
@@ -198,6 +198,7 @@ export const MODULES: Module[] = [
   { id: "context", title: "Ngữ cảnh", detail: "Lượng mã và luật đưa cho model mỗi lần hỏi.", group: "Chức năng", keywords: "hỏi đáp ask", settings: under("context") },
   { id: "model", title: "Model", detail: "Máy chủ model chạy trên máy này.", group: "Kết nối", keywords: "", settings: under("model") },
   { id: "harness", title: "FLOW Harness", detail: "Nguồn luật, kế hoạch và ghi nhớ của dự án.", group: "Kết nối", keywords: "", settings: under("harness") },
+  { id: "agent", title: "Agent", detail: "Chương trình chạy trong phiên agent.", group: "Kết nối", keywords: "claude codex", settings: [] },
   { id: "sharing", title: "Chia sẻ qua MCP", detail: "Agent khác được đọc gì ở từng repo.", group: "Kết nối", keywords: "agent quyền local only tiêu chuẩn mở rộng repo", settings: [] },
   { id: "safety", title: "An toàn", detail: "Các lớp bảo vệ luôn bật, không có nút tắt.", group: "Hệ thống", keywords: "bí mật secret loopback che", settings: [] },
   { id: "data", title: "Dữ liệu cài đặt", detail: "Những gì đang khác mặc định.", group: "Hệ thống", keywords: "json đặt lại reset mặc định chép", settings: [] },

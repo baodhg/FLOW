@@ -14,15 +14,15 @@ use serde_json::{Map, Value};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Runtime, State};
 
-use crate::agents::{
-    AgentInfo, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo, configured_agents,
-};
+use crate::agent_launch::AgentChange;
+use crate::agents::{AgentList, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo};
 use crate::branches::BranchStatus;
 use crate::folder::{OpenedFolder, Selection};
 use crate::places::{Place, worktree_folder};
 use crate::review::{self, WorktreeList};
 use crate::settings::SettingsFile;
 use crate::terminals::Terminals;
+use crate::window::Confirmation;
 
 const MAX_PAGE: u8 = 100;
 
@@ -270,22 +270,36 @@ fn scan_scope(
     Ok((found, owners))
 }
 
-#[tauri::command]
-pub fn list_configured_agents(agents: State<'_, AgentRuntime>) -> Answer<Vec<AgentInfo>> {
-    answer("list_configured_agents", |_| {
-        Ok(configured_agents(&agents.registry.settings()?))
-    })
+#[tauri::command(async)]
+pub fn list_configured_agents(agents: State<'_, AgentRuntime>) -> Answer<AgentList> {
+    answer("list_configured_agents", |_| agents.registry.list())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_agent_enabled(
     name: String,
     enabled: bool,
     agents: State<'_, AgentRuntime>,
-) -> Answer<Vec<AgentInfo>> {
+) -> Answer<AgentList> {
     answer("set_agent_enabled", |_| {
-        let settings = agents.registry.set_agent_enabled(&name, enabled)?;
-        Ok(configured_agents(&settings))
+        agents.registry.set_agent_enabled(&name, enabled)?;
+        agents.registry.list()
+    })
+}
+
+#[tauri::command(async)]
+pub fn save_agent_launch<R: Runtime>(
+    change: AgentChange,
+    app: AppHandle<R>,
+    agents: State<'_, AgentRuntime>,
+    confirmation: State<'_, Confirmation<R>>,
+) -> Answer<AgentList> {
+    answer("save_agent_launch", |_| {
+        let _turn = confirmation.turn()?;
+        agents
+            .registry
+            .save_launch(&change, |review| confirmation.ask(&app, review))?;
+        agents.registry.list()
     })
 }
 

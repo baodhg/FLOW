@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import type { ListedBranch } from "../branchTrail";
+import type { BranchGroups } from "../branchTrail";
 import { count } from "../format";
 import { BranchIcon, ChevronDownIcon, IconButton, MenuButton, Pane, RefreshIcon } from "../kit";
 import type { MenuItem } from "../kit";
@@ -7,7 +7,7 @@ import { ReviewNotice, branchName, readinessOf, useReview } from "./ReviewContex
 import { LineCounts, ReviewFiles } from "./ReviewFiles";
 import { useStepKeys } from "./useStepKeys";
 
-export function ReviewFilesPanel({ branches, onBranch }: { branches: ListedBranch[]; onBranch: (name: string) => void }) {
+export function ReviewFilesPanel({ branches, onBranch }: { branches: BranchGroups; onBranch: (name: string) => void }) {
   const review = useReview();
   const { diff, report, choices, unreadable, choice, base, files, selection, notes, step, reload } = review;
   const root = useRef<HTMLDivElement>(null);

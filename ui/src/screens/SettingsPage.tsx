@@ -5,7 +5,6 @@ import {
   AgentIcon,
   CheckIcon,
   ChevronDownIcon,
-  CloseIcon,
   CopyIcon,
   EyeOffIcon,
   FileIcon,
@@ -49,11 +48,13 @@ import {
   WorktreeIcon,
   WrapIcon,
 } from "../kit";
-import { providerLabel } from "../agentText";
+import { PERMISSIONS } from "../agentArguments";
+import { PATH_PROBLEM } from "../agentText";
 import { count } from "../format";
 import { LEVELS, MODULES, SAFEGUARDS, SETTINGS, SHARED_DATA, SHORTCUTS, isLevel, isUsable, matchesWords, sharingKey, valueOf, withValue } from "./settingsCatalog";
 import type { Level, Module, ModuleId, Overrides, Setting, SettingId, SettingValue } from "./settingsCatalog";
-import type { ConfiguredAgent } from "../core";
+import { AgentRow, AllAgentsPermission } from "./AgentSettings";
+import type { Agents } from "./useAgents";
 
 export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
   appearance: <ThemeIcon />,
@@ -63,6 +64,7 @@ export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
   context: <LayersIcon />,
   model: <MachineIcon />,
   harness: <RulesIcon />,
+  agent: <AgentIcon />,
   sharing: <ShareIcon />,
   safety: <LockIcon />,
   data: <FileIcon />,
@@ -259,13 +261,10 @@ interface SettingsPageProps {
   onOverrides: (next: Overrides) => void;
   repos: string[];
   onResetLayout: () => void;
-  worktreeDirectory: string | null;
-  onChooseWorktreeDirectory: () => void;
-  agents: ConfiguredAgent[];
-  onToggleAgent: (name: string, enabled: boolean) => void;
+  agents: Agents;
 }
 
-export function SettingsPage({ module, onModule, overrides, onOverrides, repos, onResetLayout, worktreeDirectory, onChooseWorktreeDirectory, agents, onToggleAgent }: SettingsPageProps) {
+export function SettingsPage({ module, onModule, overrides, onOverrides, repos, onResetLayout, agents }: SettingsPageProps) {
   const [query, setQuery] = useState("");
   const panel = useRef<HTMLDivElement>(null);
   const isSearching = query.trim() !== "";
@@ -306,11 +305,30 @@ export function SettingsPage({ module, onModule, overrides, onOverrides, repos, 
         ),
       }));
     }
-    if (item.id === "data") return [
-      ...agents.map((agent) => ({ key: `agent:${agent.name}`, text: [agent.name, agent.provider, "agent"], node: <SettingRow icon={<AgentIcon />} label={agent.name} detail={agent.program_found ? providerLabel(agent.provider) : "Không tìm thấy chương trình trong PATH"}><Button icon={agent.enabled ? <CloseIcon /> : <CheckIcon />} disabled={!agent.program_found} onClick={() => onToggleAgent(agent.name, !agent.enabled)}>{agent.enabled ? "Tắt" : "Bật"}</Button></SettingRow> })),
-      { key: "worktree-directory", text: ["Thư mục worktree", "agent"], node: <SettingRow icon={<WorktreeIcon />} label="Thư mục worktree" detail={worktreeDirectory ?? "Chưa chọn"}><Button icon={<FolderIcon />} onClick={onChooseWorktreeDirectory}>Chọn thư mục</Button></SettingRow> },
-      { key: "data", text: [item.title], node: <DataPanel overrides={overrides} onReplace={onOverrides} /> },
-    ];
+    if (item.id === "data") return [{ key: "data", text: [item.title], node: <DataPanel overrides={overrides} onReplace={onOverrides} /> }];
+    if (item.id === "agent") {
+      const { agents: listed = [], permission, pathError, directory } = agents;
+      return [
+        ...(pathError ? [{ key: "path", text: ["PATH"], node: <SettingRow icon={<TerminalIcon />} label="PATH" error={`${PATH_PROBLEM}: ${pathError.message}`} /> }] : []),
+        ...(permission ? [{ key: "permission", text: ["Quyền của mọi agent", ...PERMISSIONS.map(({ label }) => label)], node: <AllAgentsPermission permission={permission} onSave={agents.saveLaunch} /> }] : []),
+        ...listed.map((agent) => ({
+          key: `agent:${agent.name}`,
+          text: [agent.name, agent.provider, "lệnh model effort quyền tham số môi trường"],
+          node: <AgentRow agent={agent} allAgents={permission!} onToggle={(name, enabled) => void agents.toggle(name, enabled)} onSave={agents.saveLaunch} />,
+        })),
+        {
+          key: "worktree-directory",
+          text: ["Thư mục worktree"],
+          node: (
+            <SettingRow icon={<WorktreeIcon />} label="Thư mục worktree" detail={directory ?? "Chưa chọn"}>
+              <Button icon={<FolderIcon />} onClick={() => void agents.chooseDirectory()}>
+                Chọn thư mục
+              </Button>
+            </SettingRow>
+          ),
+        },
+      ];
+    }
     const rows = item.settings.map((id) => {
       const setting = SETTINGS[id] as Setting;
       return { key: id as string, text: [setting.label, setting.detail, setting.keywords, id], node: <SettingControl id={id} overrides={overrides} onChange={change} /> as ReactNode };

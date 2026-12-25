@@ -5,6 +5,11 @@ export interface ListedBranch {
   isNew: boolean;
 }
 
+export interface BranchGroups {
+  passed: ListedBranch[];
+  others: ListedBranch[];
+}
+
 const DETACHED = "HEAD";
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
@@ -37,10 +42,12 @@ export const trailText = (status: BranchStatus, shorten?: (branch: string) => st
 export const hasMoved = (status: BranchStatus): boolean => trailSteps(status).length > 1;
 export const needsTrail = (status: BranchStatus): boolean => hasMoved(status) || status.error !== null || (status.trail?.unrecognized_entries ?? 0) > 0;
 
-export const listedBranches = ({ trail }: BranchStatus): ListedBranch[] => [
-  ...(trail?.new_branches ?? []).map(({ name }) => ({ name, isNew: true })),
-  ...(trail?.changed_branches ?? []).map(({ name }) => ({ name, isNew: false })),
-];
+export function listedBranches({ start, current, trail }: BranchStatus): BranchGroups {
+  if (!trail) return { passed: [], others: [] };
+  const passed = new Set([start?.branch, current?.branch, ...trail.steps.flatMap((step) => [step.from_branch, step.to_branch])]);
+  const branches = [...trail.new_branches.map(({ name }) => ({ name, isNew: true })), ...trail.changed_branches.map(({ name }) => ({ name, isNew: false }))];
+  return { passed: branches.filter(({ name }) => passed.has(name)), others: branches.filter(({ name }) => !passed.has(name)) };
+}
 
 export function versionOf(status: BranchStatus | undefined, branch?: string): string {
   if (!status) return "";
