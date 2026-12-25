@@ -153,7 +153,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
 | `desk/src/agents.rs` | Worktree an toàn và phiên agent dưới Supervisor chung |
 | `desk/src/agents/registry.rs` | Định nghĩa, cài đặt và danh sách agent, giữ danh sách model theo tên agent và chương trình |
-| `desk/src/agent_launch/adapter.rs` | Nhận diện họ agent, khai báo model, mức suy luận, cách làm mới, cờ quyền, tiếp tục phiên và cách truyền MCP |
+| `desk/src/agent_launch/adapter.rs` | Nhận diện họ agent và khai báo các khả năng độc lập của từng CLI |
+| `desk/src/agent_launch/claude.rs` | Model, cờ, cách tiếp tục phiên và cấu hình MCP của Claude |
+| `desk/src/agent_launch/codex.rs` | Model, cờ, cách tiếp tục phiên và cấu hình MCP của Codex |
 | `desk/src/agent_launch.rs` | Ghép dòng lệnh agent từ quyền, model, effort và tham số; kiểm thay đổi và soạn nội dung hộp xác nhận |
 | `desk/src/agent_hooks.rs` | Cài và gỡ hook agent, sao lưu cấu hình, ghi và đọc trạng thái trong thư mục dữ liệu Desk |
 | `desk/src/model_catalog.rs` | Chạy probe model cố định cho Claude và Codex theo yêu cầu trong Cài đặt Agents |

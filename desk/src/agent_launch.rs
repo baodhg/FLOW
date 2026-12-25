@@ -10,13 +10,15 @@ use crate::agents::AgentDefinition;
 use crate::search_path::SearchPath;
 
 mod adapter;
+mod claude;
+mod codex;
 
 pub use adapter::Family;
-pub(crate) use adapter::McpDelivery;
-use adapter::option_words;
+pub(crate) use adapter::{McpConfig, McpDelivery};
 
 const MAX_REVIEW_CHARACTERS: usize = 2000;
 const MAX_ENVIRONMENT_BYTES: usize = 8 * 1024;
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Permission {
@@ -84,20 +86,6 @@ struct CliOption<'a> {
     value: Option<&'a str>,
 }
 
-impl<'a> CliOption<'a> {
-    fn config(&self) -> Option<(&'a str, &'a str)> {
-        if !["-c", "--config"].contains(&self.name) {
-            return None;
-        }
-        let (key, value) = self.value?.split_once('=')?;
-        let quotes = |character: char| character.is_whitespace() || "'\"".contains(character);
-        Some((
-            key.split('.').next()?.trim_matches(quotes),
-            value.trim_matches(quotes),
-        ))
-    }
-}
-
 fn options(arguments: &[String]) -> Vec<CliOption<'_>> {
     let end = arguments
         .iter()
@@ -149,17 +137,17 @@ pub struct Launch {
 
 impl Launch {
     pub fn of(definition: &AgentDefinition, all_agents: Permission) -> Self {
-        let family = Family::of(definition);
+        let flags = Family::of(definition).and_then(Family::options);
         let mut arguments = Vec::new();
         let mut added = Vec::new();
         let mut set_by_arguments = Vec::new();
-        if let Some(family) = family {
+        if let Some(flags) = flags {
             let typed = options(&definition.arguments);
             let permission = definition.permission.unwrap_or(all_agents);
             for (choice, words) in [
                 (
                     Choice::Permission,
-                    family
+                    flags
                         .permission_arguments(permission)
                         .iter()
                         .map(|word| (*word).to_owned())
@@ -167,14 +155,22 @@ impl Launch {
                 ),
                 (
                     Choice::Model,
-                    option_words(family, Choice::Model, definition.model.as_deref()),
+                    definition
+                        .model
+                        .as_ref()
+                        .map(|value| vec![flags.model_flag.to_owned(), value.clone()])
+                        .unwrap_or_default(),
                 ),
                 (
                     Choice::Effort,
-                    option_words(family, Choice::Effort, definition.effort.as_deref()),
+                    definition
+                        .effort
+                        .as_deref()
+                        .map(flags.effort)
+                        .unwrap_or_default(),
                 ),
             ] {
-                if typed.iter().any(|option| family.sets(choice, option)) {
+                if typed.iter().any(|option| (flags.sets)(choice, option)) {
                     set_by_arguments.push(choice);
                 } else if !words.is_empty() {
                     added.push(AddedArguments {
@@ -186,11 +182,8 @@ impl Launch {
             }
         }
         arguments.extend(definition.arguments.iter().cloned());
-        let is_unrestricted = family.is_some_and(|family| {
-            options(&arguments)
-                .iter()
-                .any(|option| family.is_unrestricted(option))
-        });
+        let is_unrestricted =
+            flags.is_some_and(|flags| options(&arguments).iter().any(flags.is_unrestricted));
         Self {
             program: definition.program.clone(),
             arguments,
@@ -206,17 +199,19 @@ impl Launch {
         all_agents: Permission,
         id: &str,
     ) -> Result<Self> {
-        let family = Family::of(definition).ok_or_else(|| {
-            Error::new(
-                ErrorCode::InvalidArgument,
-                format!(
-                    "FLOW does not know how {} resumes a session",
-                    definition.program.display()
-                ),
-            )
-        })?;
+        let resume = Family::of(definition)
+            .and_then(|family| family.adapter().resume)
+            .ok_or_else(|| {
+                Error::new(
+                    ErrorCode::InvalidArgument,
+                    format!(
+                        "FLOW does not know how {} resumes a session",
+                        definition.program.display()
+                    ),
+                )
+            })?;
         let mut launch = Self::of(definition, all_agents);
-        launch.arguments.splice(0..0, family.resume_arguments(id));
+        launch.arguments.splice(0..0, resume(id));
         Ok(launch)
     }
 
@@ -228,7 +223,9 @@ impl Launch {
 }
 
 pub fn choices_of(definition: &AgentDefinition) -> Option<AgentChoices> {
-    Family::of(definition).map(Family::choices)
+    Family::of(definition)
+        .and_then(Family::options)
+        .map(|options| options.choices())
 }
 
 pub fn readable(words: &[String]) -> String {

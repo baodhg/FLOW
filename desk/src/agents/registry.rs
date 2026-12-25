@@ -63,9 +63,8 @@ impl AgentDefinition {
     }
 
     pub fn default_program(&self) -> Option<PathBuf> {
-        Family::ALL
-            .into_iter()
-            .any(|family| self.name == family.name() && self.provider == family.provider())
+        Family::defaults()
+            .any(|(name, provider)| self.name == name && self.provider == provider)
             .then(|| PathBuf::from(&self.name))
     }
 }
@@ -228,15 +227,16 @@ impl AgentRegistry {
             (definition, revision)
         };
         let result = Family::of(&definition)
+            .and_then(|family| Some((family, family.adapter().probe?)))
             .ok_or_else(|| "model discovery is not supported for this agent".to_owned())
-            .and_then(|family| {
+            .and_then(|(family, probe)| {
                 let program = self.path.locate(&definition.program).ok_or_else(|| {
                     format!(
                         "the saved agent program {} was not found in PATH",
                         definition.program.display()
                     )
                 })?;
-                let models = family.probe_models(&program)?;
+                let models = probe(&program)?;
                 Ok((family, models))
             });
         if let Some(catalog) = self.catalogs().get_mut(name) {
@@ -412,12 +412,9 @@ pub fn configured_agents(settings: &AgentSettings, path: &SearchPath) -> AgentLi
 
 impl AgentSettings {
     pub fn definitions(&self) -> Vec<AgentDefinition> {
-        let missing = Family::ALL
-            .into_iter()
-            .filter(|family| !self.agents.iter().any(|agent| agent.name == family.name()))
-            .map(|family| {
-                AgentDefinition::new(family.name(), Path::new(family.name()), family.provider())
-            });
+        let missing = Family::defaults()
+            .filter(|(name, _)| !self.agents.iter().any(|agent| agent.name == *name))
+            .map(|(name, provider)| AgentDefinition::new(name, Path::new(name), provider));
         self.agents.iter().cloned().chain(missing).collect()
     }
 

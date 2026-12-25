@@ -32,7 +32,7 @@ pub enum BlockReason {
 }
 
 pub fn block_reason(family: Option<Family>, connection: &McpConnection) -> Option<BlockReason> {
-    match (family.map(Family::mcp_delivery), connection) {
+    match (family.and_then(Family::mcp_delivery), connection) {
         (None, _) => Some(BlockReason::NoServerFlag),
         (
             Some(McpDelivery::TomlOverrides),
@@ -112,16 +112,20 @@ pub fn deliver(
         return Ok(None);
     }
     match family.mcp_delivery() {
-        McpDelivery::JsonFile => {
-            let file = SessionFile::create(folder, &claude_config(servers))?;
-            let flag = format!("--mcp-config={}", file.path().display());
+        None => Err(Error::new(
+            ErrorCode::InvalidArgument,
+            "the agent does not support MCP delivery",
+        )),
+        Some(McpDelivery::JsonFile { flag }) => {
+            let file = SessionFile::create(folder, &json_config(servers))?;
+            let flag = format!("{flag}={}", file.path().display());
             launch.arguments.insert(0, flag);
             Ok(Some(file))
         }
-        McpDelivery::TomlOverrides => {
+        Some(McpDelivery::TomlOverrides) => {
             let mut words = Vec::new();
-            for (name, server) in codex_names(servers, own_names) {
-                let value = codex_value(server, &mut launch.environment);
+            for (name, server) in override_names(servers, own_names) {
+                let value = toml_value(server, &mut launch.environment);
                 words.extend([
                     "-c".to_owned(),
                     format!("mcp_servers.{name}={}", value.to_string().trim()),
@@ -133,7 +137,7 @@ pub fn deliver(
     }
 }
 
-fn claude_config(servers: &[ServerDraft]) -> Value {
+fn json_config(servers: &[ServerDraft]) -> Value {
     let entries: Map<String, Value> = servers
         .iter()
         .map(|server| {
@@ -156,7 +160,7 @@ fn claude_config(servers: &[ServerDraft]) -> Value {
     json!({ "mcpServers": entries })
 }
 
-fn codex_names<'a>(
+fn override_names<'a>(
     servers: &'a [ServerDraft],
     own_names: &BTreeSet<String>,
 ) -> Vec<(String, &'a ServerDraft)> {
@@ -176,7 +180,7 @@ fn codex_names<'a>(
     named
 }
 
-fn codex_value(server: &ServerDraft, environment: &mut BTreeMap<String, String>) -> InlineTable {
+fn toml_value(server: &ServerDraft, environment: &mut BTreeMap<String, String>) -> InlineTable {
     let mut value = InlineTable::new();
     match &server.connection {
         McpConnection::Command { program, arguments } if server.environment.is_empty() => {

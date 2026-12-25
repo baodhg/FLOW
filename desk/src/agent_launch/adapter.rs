@@ -2,110 +2,100 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use super::{AgentChoices, Choice, CliOption, Permission};
+use super::{AgentChoices, Choice, CliOption, Permission, claude, codex};
 use crate::agents::AgentDefinition;
-use crate::model_catalog;
-
-const DANGER_SANDBOX: &str = "danger-full-access";
-const CLAUDE_PERMISSION_OPTIONS: [&str; 9] = [
-    "--permission-mode",
-    "--dangerously-skip-permissions",
-    "--allow-dangerously-skip-permissions",
-    "--permission-prompt-tool",
-    "--permission-prompts",
-    "--allowedTools",
-    "--allowed-tools",
-    "--disallowedTools",
-    "--disallowed-tools",
-];
-const CODEX_PERMISSION_OPTIONS: [&str; 9] = [
-    "-a",
-    "--ask-for-approval",
-    "-s",
-    "--sandbox",
-    "--approve-for-me",
-    "--dangerously-bypass-approvals-and-sandbox",
-    "--yolo",
-    "--not-so-yolo",
-    "--full-auto",
-];
-const CODEX_PERMISSION_KEYS: [&str; 4] = [
-    "approval_policy",
-    "sandbox_mode",
-    "approvals_reviewer",
-    "sandbox_workspace_write",
-];
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Family {
     Claude,
     Codex,
+    #[cfg(test)]
+    Sample,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(crate) enum McpDelivery {
-    JsonFile,
+    JsonFile { flag: &'static str },
     TomlOverrides,
 }
 
-struct Adapter {
-    program: &'static str,
-    provider: &'static str,
-    models: &'static [&'static str],
-    efforts: &'static [&'static str],
-    probe: fn(&Path) -> Result<Vec<String>, String>,
-    resume: &'static str,
-    mcp: McpDelivery,
+#[derive(Clone, Copy)]
+pub(crate) enum McpConfig {
+    Json(&'static str),
+    Toml(&'static str),
 }
 
-const CLAUDE: Adapter = Adapter {
-    program: "claude",
-    provider: "Anthropic",
-    models: &["fable", "opus", "sonnet", "haiku"],
-    efforts: &["low", "medium", "high", "xhigh", "max"],
-    probe: model_catalog::run_claude,
-    resume: "--resume",
-    mcp: McpDelivery::JsonFile,
-};
+impl McpConfig {
+    pub(crate) fn path(self) -> &'static str {
+        match self {
+            Self::Json(path) | Self::Toml(path) => path,
+        }
+    }
+}
 
-const CODEX: Adapter = Adapter {
-    program: "codex",
-    provider: "OpenAI",
-    models: &[
-        "gpt-6.3-astra",
-        "gpt-6.2-sol",
-        "gpt-6.2-astra",
-        "gpt-6-astra",
-        "gpt-6.1-sol",
-        "gpt-6.1-terra",
-        "gpt-6-sol",
-        "gpt-6-luna",
-        "gpt-5.6-sol",
-        "gpt-5.6-terra",
-        "gpt-5.6-luna",
-        "gpt-5.5",
-    ],
-    efforts: &["low", "medium", "high", "xhigh", "max", "ultra"],
-    probe: model_catalog::run_codex,
-    resume: "resume",
-    mcp: McpDelivery::TomlOverrides,
-};
+type ModelProbe = fn(&Path) -> Result<Vec<String>, String>;
+
+pub(crate) struct Adapter {
+    pub program: &'static str,
+    pub default_provider: Option<&'static str>,
+    pub(super) options: Option<LaunchOptions>,
+    pub probe: Option<ModelProbe>,
+    pub(super) resume: Option<fn(&str) -> Vec<String>>,
+    pub mcp: Option<McpDelivery>,
+    pub config: Option<McpConfig>,
+}
+
+pub(super) struct LaunchOptions {
+    pub models: &'static [&'static str],
+    pub efforts: &'static [&'static str],
+    pub auto: &'static [&'static str],
+    pub full_access: &'static [&'static str],
+    pub model_flag: &'static str,
+    pub effort: fn(&str) -> Vec<String>,
+    pub sets: fn(Choice, &CliOption<'_>) -> bool,
+    pub is_unrestricted: fn(&CliOption<'_>) -> bool,
+}
+
+impl LaunchOptions {
+    pub(super) fn choices(&self) -> AgentChoices {
+        AgentChoices {
+            models: self.models.iter().copied().map(str::to_owned).collect(),
+            efforts: self.efforts,
+        }
+    }
+
+    pub(super) fn permission_arguments(&self, permission: Permission) -> &'static [&'static str] {
+        match permission {
+            Permission::Ask => &[],
+            Permission::Auto => self.auto,
+            Permission::FullAccess => self.full_access,
+        }
+    }
+}
 
 impl Family {
-    pub(crate) const ALL: [Self; 2] = [Self::Claude, Self::Codex];
+    pub(crate) const ALL: &'static [Self] = &[
+        Self::Claude,
+        Self::Codex,
+        #[cfg(test)]
+        Self::Sample,
+    ];
 
-    fn adapter(self) -> &'static Adapter {
+    pub(crate) fn adapter(self) -> &'static Adapter {
         match self {
-            Self::Claude => &CLAUDE,
-            Self::Codex => &CODEX,
+            Self::Claude => &claude::ADAPTER,
+            Self::Codex => &codex::ADAPTER,
+            #[cfg(test)]
+            Self::Sample => &tests::SAMPLE,
         }
     }
 
     pub fn of(definition: &AgentDefinition) -> Option<Self> {
         let program = definition.program.file_name()?;
         Self::ALL
-            .into_iter()
+            .iter()
+            .copied()
             .find(|family| program == family.name())
     }
 
@@ -113,87 +103,114 @@ impl Family {
         self.adapter().program
     }
 
-    pub(crate) fn provider(self) -> &'static str {
-        self.adapter().provider
+    pub(crate) fn defaults() -> impl Iterator<Item = (&'static str, &'static str)> {
+        Self::ALL.iter().filter_map(|family| {
+            let adapter = family.adapter();
+            Some((adapter.program, adapter.default_provider?))
+        })
     }
 
-    pub(crate) fn probe_models(self, program: &Path) -> Result<Vec<String>, String> {
-        (self.adapter().probe)(program)
-    }
-
-    pub(crate) fn mcp_delivery(self) -> McpDelivery {
+    pub(crate) fn mcp_delivery(self) -> Option<McpDelivery> {
         self.adapter().mcp
     }
 
-    pub(super) fn choices(self) -> AgentChoices {
-        let adapter = self.adapter();
-        AgentChoices {
-            models: adapter.models.iter().copied().map(str::to_owned).collect(),
-            efforts: adapter.efforts,
-        }
-    }
-
-    pub(super) fn resume_arguments(self, id: &str) -> [String; 2] {
-        [self.adapter().resume.to_owned(), id.to_owned()]
-    }
-
-    pub(super) fn permission_arguments(self, permission: Permission) -> &'static [&'static str] {
-        match (self, permission) {
-            (_, Permission::Ask) => &[],
-            (Self::Claude, Permission::Auto) => &["--permission-mode", "auto"],
-            (Self::Claude, Permission::FullAccess) => &["--dangerously-skip-permissions"],
-            (Self::Codex, Permission::Auto) => &["--approve-for-me"],
-            (Self::Codex, Permission::FullAccess) => {
-                &["--dangerously-bypass-approvals-and-sandbox"]
-            }
-        }
-    }
-
-    pub(super) fn sets(self, choice: Choice, option: &CliOption<'_>) -> bool {
-        let key = (self == Self::Codex).then(|| option.config()).flatten();
-        let key = key.map(|(key, _)| key);
-        match (self, choice) {
-            (Self::Claude, Choice::Permission) => CLAUDE_PERMISSION_OPTIONS.contains(&option.name),
-            (Self::Claude, Choice::Model) => option.name == "--model",
-            (Self::Claude, Choice::Effort) => option.name == "--effort",
-            (Self::Codex, Choice::Permission) => {
-                CODEX_PERMISSION_OPTIONS.contains(&option.name)
-                    || key.is_some_and(|key| CODEX_PERMISSION_KEYS.contains(&key))
-            }
-            (Self::Codex, Choice::Model) => {
-                ["-m", "--model"].contains(&option.name) || key == Some("model")
-            }
-            (Self::Codex, Choice::Effort) => key == Some("model_reasoning_effort"),
-        }
-    }
-
-    pub(super) fn is_unrestricted(self, option: &CliOption<'_>) -> bool {
-        match self {
-            Self::Claude => {
-                option.name == "--dangerously-skip-permissions"
-                    || (option.name == "--permission-mode"
-                        && option.value == Some("bypassPermissions"))
-            }
-            Self::Codex => {
-                ["--dangerously-bypass-approvals-and-sandbox", "--yolo"].contains(&option.name)
-                    || (["-s", "--sandbox"].contains(&option.name)
-                        && option.value == Some(DANGER_SANDBOX))
-                    || option.config() == Some(("sandbox_mode", DANGER_SANDBOX))
-            }
-        }
+    pub(super) fn options(self) -> Option<&'static LaunchOptions> {
+        self.adapter().options.as_ref()
     }
 }
 
-pub(super) fn option_words(family: Family, choice: Choice, value: Option<&str>) -> Vec<String> {
-    let Some(value) = value else {
-        return Vec::new();
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
+    use super::{Adapter, Family, McpDelivery};
+    use crate::agent_launch::{Launch, Permission, choices_of};
+    use crate::agent_mcp_config::{OwnServers, plan_removal, read_family};
+    use crate::agents::{AgentDefinition, AgentSettings};
+    use crate::mcp_connection::McpConnection;
+    use crate::mcp_delivery::{block_reason, deliver};
+    use crate::mcp_paste::ServerDraft;
+
+    pub(super) const SAMPLE: Adapter = Adapter {
+        program: "sample-mcp",
+        default_provider: None,
+        options: None,
+        probe: None,
+        resume: None,
+        mcp: Some(McpDelivery::JsonFile { flag: "--tools" }),
+        config: None,
     };
-    match (family, choice) {
-        (Family::Claude, Choice::Effort) => vec!["--effort".to_owned(), value.to_owned()],
-        (Family::Claude, _) => vec!["--model".to_owned(), value.to_owned()],
-        (Family::Codex, Choice::Effort) => {
-            vec!["-c".to_owned(), format!("model_reasoning_effort={value}")]
+
+    #[test]
+    fn mỗi_cli_nhận_diện_được_theo_tên_chương_trình_và_không_trùng_nhau() {
+        let mut programs = BTreeSet::new();
+        for &family in Family::ALL {
+            let program = family.name();
+            assert!(programs.insert(program), "{program}");
+            let agent = AgentDefinition::new("alias", Path::new(program), "local");
+            assert_eq!(Family::of(&agent), Some(family));
+            let adapter = family.adapter();
+            assert!(
+                adapter.probe.is_none() || adapter.options.is_some(),
+                "{program}"
+            );
+            assert_eq!(
+                Launch::resuming(&agent, Permission::Ask, "session").is_ok(),
+                adapter.resume.is_some()
+            );
         }
-        (Family::Codex, _) => vec!["-m".to_owned(), value.to_owned()],
+    }
+
+    #[test]
+    fn agent_chỉ_nhận_mcp_không_tự_có_cờ_quyền_model_lịch_sử_hay_tệp_cấu_hình() {
+        let mut agent = AgentDefinition::new("review", Path::new("sample-mcp"), "local");
+        agent.arguments.push("review".to_owned());
+        let family = Family::of(&agent).expect("the test adapter should be registered");
+        assert!(
+            AgentSettings::default()
+                .definitions()
+                .iter()
+                .all(|item| item.name != family.name())
+        );
+        assert!(family.adapter().probe.is_none());
+        assert!(family.adapter().config.is_none());
+        assert!(choices_of(&agent).is_none());
+        assert!(Launch::resuming(&agent, Permission::Ask, "session").is_err());
+        let mut launch = Launch::of(&agent, Permission::FullAccess);
+        assert_eq!(launch.arguments, ["review"]);
+        assert!(!launch.is_unrestricted);
+        let server = ServerDraft {
+            name: "docs".to_owned(),
+            connection: McpConnection::Command {
+                program: "fixture".to_owned(),
+                arguments: vec![],
+            },
+            environment: Default::default(),
+            headers: Default::default(),
+        };
+        assert_eq!(block_reason(Some(family), &server.connection), None);
+        let home = tempfile::tempdir().unwrap();
+        let mut own = OwnServers::default();
+        read_family(home.path(), family, &mut own);
+        assert!(own.servers.is_empty() && own.unread.is_empty());
+        assert!(plan_removal(home.path(), family, "docs").is_err());
+        let file = deliver(
+            &mut launch,
+            family,
+            &[server],
+            &BTreeSet::new(),
+            home.path(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            launch.arguments,
+            [
+                format!("--tools={}", file.path().display()),
+                "review".to_owned()
+            ]
+        );
+        assert!(file.path().exists());
     }
 }

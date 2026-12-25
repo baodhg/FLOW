@@ -598,7 +598,8 @@ impl McpServers {
         agent: &AgentDefinition,
         repository: impl FnOnce() -> Result<PathBuf>,
     ) -> Result<Option<SessionFile>> {
-        let Some(family) = Family::of(agent) else {
+        let Some(family) = Family::of(agent).filter(|family| family.mcp_delivery().is_some())
+        else {
             return Ok(None);
         };
         let (mut servers, _) = self.stored()?;
@@ -613,7 +614,7 @@ impl McpServers {
             .map(SharedServer::draft)
             .collect();
         let mut own = OwnServers::default();
-        if family.mcp_delivery() == McpDelivery::TomlOverrides && !wanted.is_empty() {
+        if family.mcp_delivery() == Some(McpDelivery::TomlOverrides) && !wanted.is_empty() {
             read_family(&self.home, family, &mut own);
         }
         let taken: BTreeSet<String> = own
