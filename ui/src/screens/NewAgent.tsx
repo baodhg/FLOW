@@ -116,10 +116,12 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
               >
                 <AgentBrandIcon family={item.family} />
                 <span>
-                  <b>{item.name}</b>
+                  <b>
+                    {item.name}
+                    {item.program_found && <ProviderMark provider={item.provider} />}
+                  </b>
                   {!item.program_found && <small>{agentNote(item)}</small>}
                 </span>
-                {item.program_found && <ProviderMark provider={item.provider} />}
                 {item === agent && <CheckIcon />}
               </button>
               {item.program_found && !item.enabled && (
