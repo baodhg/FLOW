@@ -3,6 +3,10 @@
   "title": "AgentSettings",
   "type": "object",
   "properties": {
+    "agent_permission": {
+      "$ref": "#/$defs/Permission",
+      "default": "ask"
+    },
     "agents": {
       "type": "array",
       "default": [],
@@ -29,11 +33,39 @@
             "type": "string"
           }
         },
+        "effort": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "enabled": {
           "type": "boolean"
         },
+        "environment": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "name": {
           "type": "string"
+        },
+        "permission": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Permission"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "program": {
           "type": "string"
@@ -42,12 +74,21 @@
           "type": "string"
         }
       },
+      "additionalProperties": true,
       "required": [
         "name",
         "program",
         "arguments",
         "provider",
         "enabled"
+      ]
+    },
+    "Permission": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "auto",
+        "full_access"
       ]
     }
   }

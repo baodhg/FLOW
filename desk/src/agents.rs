@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -12,6 +13,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::agent_launch::{
+    AddedArguments, AgentChange, AgentChoices, Choice, Launch, LaunchReview, Permission,
+    changed_definition, choices_of,
+};
 use crate::branches::BranchWatch;
 use crate::search_path::SearchPath;
 use crate::settings::SettingsFile;
@@ -21,13 +26,56 @@ const IDLE_AFTER: Duration = Duration::from_secs(8);
 const OUTPUT_LIMIT: usize = 16 * 1024;
 const DEFAULT_AGENTS: [(&str, &str); 2] = [("claude", "Anthropic"), ("codex", "OpenAI")];
 
-#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
+#[derive(Clone, Deserialize, JsonSchema, PartialEq, Serialize)]
 pub struct AgentDefinition {
     pub name: String,
     pub program: PathBuf,
     pub arguments: Vec<String>,
     pub provider: String,
     pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission: Option<Permission>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub environment: BTreeMap<String, String>,
+    #[serde(flatten)]
+    pub other: BTreeMap<String, Value>,
+}
+
+impl fmt::Debug for AgentDefinition {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("AgentDefinition")
+            .field("name", &self.name)
+            .field("enabled", &self.enabled)
+            .finish_non_exhaustive()
+    }
+}
+
+impl AgentDefinition {
+    pub fn new(name: &str, program: &Path, provider: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            program: program.to_path_buf(),
+            arguments: Vec::new(),
+            provider: provider.to_owned(),
+            enabled: false,
+            model: None,
+            effort: None,
+            permission: None,
+            environment: BTreeMap::new(),
+            other: BTreeMap::new(),
+        }
+    }
+
+    pub fn default_program(&self) -> Option<PathBuf> {
+        DEFAULT_AGENTS
+            .contains(&(&self.name, &self.provider))
+            .then(|| PathBuf::from(&self.name))
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema, Serialize)]
@@ -36,6 +84,8 @@ pub struct AgentSettings {
     pub worktree_directory: Option<PathBuf>,
     #[serde(default)]
     pub agents: Vec<AgentDefinition>,
+    #[serde(default)]
+    pub agent_permission: Permission,
     #[serde(flatten)]
     pub other: BTreeMap<String, Value>,
 }
@@ -46,11 +96,24 @@ pub struct AgentInfo {
     pub provider: String,
     pub enabled: bool,
     pub program_found: bool,
+    pub program: String,
+    pub default_program: Option<String>,
+    pub command_line: String,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub permission: Option<Permission>,
+    pub arguments: Vec<String>,
+    pub environment: Vec<String>,
+    pub choices: Option<AgentChoices>,
+    pub added: Vec<AddedArguments>,
+    pub set_by_arguments: Vec<Choice>,
+    pub is_unrestricted: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AgentList {
     pub agents: Vec<AgentInfo>,
+    pub permission: Permission,
     pub path_error: Option<ErrorBody>,
 }
 
@@ -105,6 +168,12 @@ impl AgentRegistry {
                 settings,
                 "agents",
                 &(!changed.agents.is_empty()).then_some(&changed.agents),
+            )?;
+            let permission = changed.agent_permission;
+            put(
+                settings,
+                "agent_permission",
+                &(permission != Permission::default()).then_some(permission),
             )
         })?;
         Ok(changed)
@@ -128,48 +197,69 @@ impl AgentRegistry {
     }
 
     pub fn set_agent_enabled(&self, name: &str, enabled: bool) -> Result<AgentSettings> {
-        self.change(|settings| set_enabled(settings, &self.path, name, enabled))
-    }
-}
-
-fn definition(settings: &AgentSettings, path: &SearchPath, name: &str) -> Result<AgentDefinition> {
-    settings
-        .definitions(path)
-        .into_iter()
-        .find(|agent| agent.name == name)
-        .ok_or_else(|| {
-            Error::new(
+        self.change(|settings| {
+            let definition = settings.definition(name)?;
+            require(
+                !enabled || self.path.locate(&definition.program).is_some(),
                 ErrorCode::InvalidArgument,
-                "agent is not configured or was not found in PATH",
-            )
-        })
-}
-
-fn set_enabled(
-    settings: &mut AgentSettings,
-    path: &SearchPath,
-    name: &str,
-    enabled: bool,
-) -> Result<()> {
-    if let Some(index) = settings.agents.iter().position(|agent| agent.name == name) {
-        let definition = &settings.agents[index];
-        let is_default = definition.arguments.is_empty()
-            && DEFAULT_AGENTS.contains(&(&definition.name, &definition.provider));
-        if is_default && !enabled {
-            settings.agents.remove(index);
-        } else {
-            settings.agents[index].enabled = enabled;
-        }
-    } else {
-        let definition = definition(settings, path, name)?;
-        if enabled {
-            settings.agents.push(AgentDefinition {
+                || "the agent program was not found in PATH".to_owned(),
+            )?;
+            settings.replace(AgentDefinition {
                 enabled,
                 ..definition
             });
-        }
+            Ok(())
+        })
     }
-    Ok(())
+
+    pub fn save_launch(
+        &self,
+        change: &AgentChange,
+        confirm: impl FnOnce(&LaunchReview) -> bool,
+    ) -> Result<()> {
+        let before = self.settings()?;
+        let mut after = before.clone();
+        let review = match change {
+            AgentChange::Agent { name, .. } => {
+                let current = before.definition(name)?;
+                let changed = changed_definition(&current, change, &self.path)?;
+                if changed == current {
+                    return Ok(());
+                }
+                let review = LaunchReview::new([&changed], before.agent_permission, &self.path);
+                after.replace(changed);
+                review
+            }
+            AgentChange::AllAgents { permission } => {
+                if before.agent_permission == *permission {
+                    return Ok(());
+                }
+                after.agent_permission = *permission;
+                let definitions = after.definitions();
+                let moved = definitions.iter().filter(|definition| {
+                    Launch::of(definition, before.agent_permission).command_line()
+                        != Launch::of(definition, *permission).command_line()
+                });
+                LaunchReview::new(moved, *permission, &self.path)
+            }
+        };
+        review.check_length()?;
+        require(confirm(&review), ErrorCode::InvalidArgument, || {
+            "the change was not confirmed, so nothing was saved".to_owned()
+        })?;
+        self.change(|settings| {
+            require(
+                settings.agents == before.agents
+                    && settings.agent_permission == before.agent_permission,
+                ErrorCode::InvalidArgument,
+                || "the agent settings changed while this change was being confirmed".to_owned(),
+            )?;
+            settings.agents = after.agents;
+            settings.agent_permission = after.agent_permission;
+            Ok(())
+        })?;
+        Ok(())
+    }
 }
 
 fn agent_settings(settings: Map<String, Value>) -> Result<AgentSettings> {
@@ -322,33 +412,31 @@ impl AgentSupervisor {
     ) -> Result<u64> {
         self.start_at(
             definition,
+            Launch::of(definition, Permission::default()),
             Workplace {
                 repository: None,
                 folder: worktree.to_path_buf(),
                 branch,
             },
-            None,
         )
     }
 
     fn start_at(
         &self,
         definition: &AgentDefinition,
+        launch: Launch,
         place: Workplace,
-        path: Option<&str>,
     ) -> Result<u64> {
         require(definition.enabled, ErrorCode::InvalidArgument, || {
             "agent is disabled in settings".to_owned()
         })?;
-        require(
-            definition.program.is_file(),
-            ErrorCode::InvalidArgument,
-            || "configured agent program is unavailable".to_owned(),
-        )?;
+        require(launch.program.is_file(), ErrorCode::InvalidArgument, || {
+            "configured agent program is unavailable".to_owned()
+        })?;
         let mut config = described(TerminalConfig::new(&place.folder))
-            .program(&definition.program, &definition.arguments);
-        if let Some(path) = path {
-            config = config.environment("PATH", path);
+            .program(&launch.program, &launch.arguments);
+        for (name, value) in launch.environment {
+            config = config.environment(name, value);
         }
         let terminal = self.pty.open(config).map_err(|error| {
             Error::new(ErrorCode::Internal, "cannot start configured agent").caused_by(error)
@@ -538,21 +626,17 @@ impl AgentRuntime {
 
     pub fn create_and_start(&self, request: &AgentRequest<'_>) -> Result<AgentSessionInfo> {
         let settings = self.registry.settings()?;
-        let definition = settings
-            .definitions(&self.registry.path)
-            .into_iter()
-            .find(|item| item.name == request.agent)
-            .ok_or_else(|| Error::new(ErrorCode::InvalidArgument, "agent is not configured"))?;
+        let definition = settings.definition(request.agent)?;
         require(definition.enabled, ErrorCode::InvalidArgument, || {
             "agent is disabled in settings".to_owned()
         })?;
         let workplace = self.workplace(request, &settings)?;
         let start = StartPoint::capture(&workplace.folder);
-        let path = self.registry.path.login();
-        match self
-            .supervisor
-            .start_at(&definition, workplace.clone(), path)
-        {
+        let launch = self.launch(&definition, settings.agent_permission);
+        match launch.and_then(|launch| {
+            self.supervisor
+                .start_at(&definition, launch, workplace.clone())
+        }) {
             Ok(id) => {
                 self.branches.begin(id, &workplace.folder, start);
                 self.supervisor.session(id).ok_or_else(|| {
@@ -566,6 +650,24 @@ impl AgentRuntime {
                 Err(error)
             }
         }
+    }
+
+    fn launch(&self, definition: &AgentDefinition, all_agents: Permission) -> Result<Launch> {
+        let path = &self.registry.path;
+        let mut launch = Launch::of(definition, all_agents);
+        launch.program = path.locate(&launch.program).ok_or_else(|| {
+            Error::new(
+                ErrorCode::InvalidArgument,
+                "configured agent program is unavailable",
+            )
+        })?;
+        if let Some(login) = path.login() {
+            launch
+                .environment
+                .entry("PATH".to_owned())
+                .or_insert_with(|| login.to_owned());
+        }
+        Ok(launch)
     }
 
     fn workplace(&self, request: &AgentRequest<'_>, settings: &AgentSettings) -> Result<Workplace> {
@@ -647,50 +749,72 @@ fn main_worktree(place: &Path) -> Result<PathBuf> {
 }
 
 pub fn configured_agents(settings: &AgentSettings, path: &SearchPath) -> AgentList {
-    let mut agents: Vec<AgentInfo> = settings
-        .definitions(path)
+    let agents = settings
+        .definitions()
         .into_iter()
-        .map(|agent| AgentInfo {
-            name: agent.name,
-            provider: agent.provider,
-            enabled: agent.enabled,
-            program_found: agent.program.is_file(),
+        .map(|agent| {
+            let launch = Launch::of(&agent, settings.agent_permission);
+            AgentInfo {
+                program_found: path.locate(&agent.program).is_some(),
+                program: agent.program.to_string_lossy().into_owned(),
+                default_program: agent
+                    .default_program()
+                    .map(|program| program.to_string_lossy().into_owned()),
+                command_line: launch.command_line(),
+                choices: choices_of(&agent),
+                name: agent.name,
+                provider: agent.provider,
+                enabled: agent.enabled,
+                model: agent.model,
+                effort: agent.effort,
+                permission: agent.permission,
+                arguments: agent.arguments,
+                environment: agent.environment.into_keys().collect(),
+                added: launch.added,
+                set_by_arguments: launch.set_by_arguments,
+                is_unrestricted: launch.is_unrestricted,
+            }
         })
         .collect();
-    for (name, provider) in DEFAULT_AGENTS {
-        if !agents.iter().any(|agent| agent.name == name) {
-            agents.push(AgentInfo {
-                name: name.to_owned(),
-                provider: provider.to_owned(),
-                enabled: false,
-                program_found: false,
-            });
-        }
-    }
-    agents[settings.agents.len()..].sort_by(|one, other| one.name.cmp(&other.name));
     AgentList {
         agents,
+        permission: settings.agent_permission,
         path_error: path.problem().cloned(),
     }
 }
 
 impl AgentSettings {
-    pub fn definitions(&self, path: &SearchPath) -> Vec<AgentDefinition> {
-        let mut agents = self.agents.clone();
-        for (name, provider) in DEFAULT_AGENTS {
-            if !agents.iter().any(|agent| agent.name == name)
-                && let Some(program) = path.find(name)
-            {
-                agents.push(AgentDefinition {
-                    name: name.to_owned(),
-                    program,
-                    arguments: Vec::new(),
-                    provider: provider.to_owned(),
-                    enabled: false,
-                });
+    pub fn definitions(&self) -> Vec<AgentDefinition> {
+        let missing = DEFAULT_AGENTS
+            .into_iter()
+            .filter(|(name, _)| !self.agents.iter().any(|agent| agent.name == *name))
+            .map(|(name, provider)| AgentDefinition::new(name, Path::new(name), provider));
+        self.agents.iter().cloned().chain(missing).collect()
+    }
+
+    fn definition(&self, name: &str) -> Result<AgentDefinition> {
+        self.definitions()
+            .into_iter()
+            .find(|agent| agent.name == name)
+            .ok_or_else(|| Error::new(ErrorCode::InvalidArgument, "agent is not configured"))
+    }
+
+    fn replace(&mut self, definition: AgentDefinition) {
+        let is_untouched = definition.default_program().is_some_and(|program| {
+            definition == AgentDefinition::new(&definition.name, &program, &definition.provider)
+        });
+        let index = self
+            .agents
+            .iter()
+            .position(|agent| agent.name == definition.name);
+        match index {
+            Some(index) if is_untouched => {
+                self.agents.remove(index);
             }
+            Some(index) => self.agents[index] = definition,
+            None if is_untouched => {}
+            None => self.agents.push(definition),
         }
-        agents
     }
 }
 

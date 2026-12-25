@@ -7,6 +7,7 @@ use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::output::ErrorBody;
 use flow_terminal::{Supervisor, TerminalConfig};
 
+use crate::agent_launch::is_bare_name;
 use crate::terminals::described;
 
 pub const LOGIN_SHELL_LIMIT: Duration = Duration::from_secs(3);
@@ -59,6 +60,15 @@ impl SearchPath {
 
     pub fn problem(&self) -> Option<&ErrorBody> {
         self.login.as_ref()?.answer().as_ref().err()
+    }
+
+    pub fn locate(&self, program: &Path) -> Option<PathBuf> {
+        if program.is_absolute() {
+            return program.is_file().then(|| program.to_path_buf());
+        }
+        is_bare_name(program)
+            .then(|| self.find(program.to_str()?))
+            .flatten()
     }
 
     pub fn find(&self, name: &str) -> Option<PathBuf> {

@@ -14,6 +14,7 @@
     "allow-close-terminal",
     "allow-list-configured-agents",
     "allow-set-agent-enabled",
+    "allow-save-agent-launch",
     "allow-worktree-directory",
     "allow-choose-worktree-directory",
     "allow-create-agent-session",

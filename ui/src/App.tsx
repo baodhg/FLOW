@@ -134,7 +134,7 @@ function Desk() {
               onCommand={(id) => actions[id]?.()}
               onShow={() => setView("workspace")}
               onOpenFolder={openFolder}
-              onAgentSettings={() => openSettings("data")}
+              onAgentSettings={() => openSettings("agent")}
               onRead={setLastRead}
             />
           </div>
@@ -162,11 +162,7 @@ function Desk() {
                   onOverrides={setOverrides}
                   repos={folder ? [folder.path] : []}
                   onResetLayout={resetLayout}
-                  worktreeDirectory={agents.directory}
-                  onChooseWorktreeDirectory={() => void agents.chooseDirectory()}
-                  agents={agents.agents}
-                  pathError={agents.pathError}
-                  onToggleAgent={(name, enabled) => void agents.toggle(name, enabled)}
+                  agents={agents}
                 />
               ) : (
                 <Overview lastRead={lastRead} onSearch={() => {

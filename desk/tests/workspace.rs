@@ -12,6 +12,7 @@ use flow_desk::folder::Selection;
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
+use flow_desk::window::Confirmation;
 use flow_desk::window::{self, Leaving};
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
@@ -53,6 +54,7 @@ impl Desk {
             Terminals::new(Some("/bin/sh".into()), None),
             SettingsFile::new(settings.to_owned()),
             SearchPath::inherited(),
+            Confirmation::by(|_, _| false),
         )
         .build(flow_desk::context())
         .unwrap();

@@ -7,6 +7,7 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use flow_desk::agent_launch::{AgentChange, EnvironmentChange, Permission};
 use flow_desk::agents::{AgentPlace, AgentRegistry, AgentRequest, AgentRuntime};
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
@@ -65,7 +66,16 @@ fn agent_được_tìm_và_chạy_bằng_path_của_shell_đăng_nhập() -> Tes
     assert!(path.problem().is_none(), "{:?}", path.problem());
     assert_eq!(path.find("claude"), Some(bin.join("claude")));
 
-    let repo = home.path().join("repo");
+    let repo = repository(home.path())?;
+    let registry = registry(home.path(), path);
+    registry.set_agent_enabled("claude", true)?;
+    run(registry, "claude", &repo)?;
+    assert_eq!(fs::read_to_string(&seen)?, expected);
+    Ok(())
+}
+
+fn repository(home: &Path) -> Result<PathBuf, Box<dyn Error>> {
+    let repo = home.join("repo");
     fs::create_dir(&repo)?;
     for arguments in [
         vec!["init", "-q", "-b", "main"],
@@ -88,19 +98,67 @@ fn agent_được_tìm_và_chạy_bằng_path_của_shell_đăng_nhập() -> Tes
             .status()?;
         assert!(status.success());
     }
-    let registry = registry(home.path(), path);
-    registry.set_agent_enabled("claude", true)?;
+    Ok(repo)
+}
+
+fn run(registry: AgentRegistry, agent: &str, repo: &Path) -> TestResult {
     let runtime = AgentRuntime::with_pty(registry, Arc::new(Supervisor::new(1024)));
-    runtime.create_and_start(&AgentRequest {
-        agent: "claude",
-        from: &repo,
-        place: &AgentPlace::Here,
-    })?;
+    let id = runtime
+        .create_and_start(&AgentRequest {
+            agent,
+            from: repo,
+            place: &AgentPlace::Here,
+        })?
+        .id;
     let started = Instant::now();
-    while fs::read_to_string(&seen).unwrap_or_default().is_empty() && started.elapsed() < PATIENT {
+    while started.elapsed() < PATIENT
+        && runtime
+            .supervisor
+            .session(id)
+            .is_some_and(|session| session.exit_code.is_none())
+    {
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert_eq!(fs::read_to_string(&seen)?, expected);
+    Ok(())
+}
+
+#[test]
+fn agent_chạy_đúng_tham_số_và_biến_môi_trường_đã_xác_nhận() -> TestResult {
+    let home = TempDir::new()?;
+    let seen = home.path().join("seen");
+    let codex = program(
+        &home.path().join("tools/codex"),
+        &format!(
+            "printf '%s|' \"$@\" \"$EXTRA\" \"$FLOW_TERMINAL_SESSION\" > '{}'",
+            seen.display()
+        ),
+    )?;
+    let registry = registry(home.path(), SearchPath::inherited());
+    let change = |name: &str| EnvironmentChange {
+        name: name.to_owned(),
+        value: Some("mine".to_owned()),
+    };
+    registry.save_launch(
+        &AgentChange::Agent {
+            name: "codex".to_owned(),
+            program: codex.to_string_lossy().into_owned(),
+            model: Some("gpt-6-sol".to_owned()),
+            effort: Some("low".to_owned()),
+            permission: Some(Permission::Auto),
+            arguments: vec!["a b".to_owned(), "$HOME;x".to_owned()],
+            environment: vec![change("EXTRA"), change("FLOW_TERMINAL_SESSION")],
+        },
+        |_| true,
+    )?;
+    registry.set_agent_enabled("codex", true)?;
+    run(registry, "codex", &repository(home.path())?)?;
+    let seen = fs::read_to_string(&seen)?;
+    let session = seen
+        .strip_prefix(
+            "--approve-for-me|-m|gpt-6-sol|-c|model_reasoning_effort=low|a b|$HOME;x|mine|",
+        )
+        .ok_or_else(|| seen.clone())?;
+    assert_ne!(session, "mine|");
     Ok(())
 }
 

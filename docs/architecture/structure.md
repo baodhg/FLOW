@@ -131,6 +131,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/places.rs` | Đổi mã worktree thành thư mục được phép |
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
 | `desk/src/agents.rs` | Agent settings, worktree an toàn và phiên agent dưới Supervisor chung |
+| `desk/src/agent_launch.rs` | Ghép dòng lệnh agent từ quyền, model, effort và tham số; kiểm thay đổi và soạn nội dung hộp xác nhận |
 | `desk/src/search_path.rs` | Hỏi shell đăng nhập một lần để lấy `PATH`, tìm chương trình agent trong đó |
 | `desk/src/branches.rs` | Giữ điểm xuất phát của từng cây trong bộ nhớ, đọc nhánh mỗi giây khi cây có agent chạy, đẩy thay đổi cho trang |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
@@ -143,6 +144,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/tests/workspace.rs` | Agent chạy trong worktree mới hoặc cây có sẵn, xoá an toàn, cây thư mục, phạm vi tìm và bố cục đã lưu |
 | `desk/tests/agents.rs` | Worktree an toàn, agent giả, dừng phiên và dọn sau SIGKILL |
 | `desk/tests/agent_launch.rs` | `PATH` của shell đăng nhập: tìm và chạy agent, quá hạn, shell hỏng, chỉ chạy một lần |
+| `desk/tests/agent_settings.rs` | Cờ của từng mức quyền, xác nhận trước khi ghi, che giá trị biến môi trường, giữ khoá lạ |
 | `desk/tests/agent_schema.rs` | Schema settings Desk khớp kiểu Rust |
 
 ## Giao diện
@@ -166,6 +168,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/core.ts` | Cửa duy nhất gọi lõi, kiểu dữ liệu của từng lệnh |
 | `ui/src/format.ts` | Định dạng số |
 | `ui/src/format.test.ts` | Test đơn vị bộ nhớ, tốc độ, phần trăm |
+| `ui/src/agentArguments.ts` | Tách tham số và `KEY=VALUE` gõ vào, gộp chip, tên các mức quyền |
+| `ui/src/agentArguments.test.ts` | Test tách tham số, chip và biến môi trường |
 | `ui/src/agentText.ts` | Tên phiên, nhãn nhà cung cấp, thời gian chạy, văn bản dán vào agent |
 | `ui/src/agentText.test.ts` | Test tên, thời gian và văn bản dán |
 | `ui/src/branchTrail.ts` | Dòng nhánh, danh sách nhánh đã đổi, chế độ và tên gốc của diff |
@@ -203,6 +207,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/WorktreeTree.tsx` | Cây repo, worktree và phiên agent |
 | `ui/src/screens/worktrees.ts` | Tên, mã và nhánh của worktree để hiện |
 | `ui/src/screens/NewAgent.tsx` | Bảng tạo phiên: worktree mới hoặc chạy tại đây |
+| `ui/src/screens/AgentSettings.tsx` | Dòng agent và quyền chung trong Cài đặt |
 | `ui/src/screens/AgentTab.tsx` | Tab phiên agent: đầu ra, dừng, đóng, xoá worktree |
 | `ui/src/screens/AgentParts.tsx` | Trạng thái, thời gian chạy và dòng nhánh của phiên |
 | `ui/src/screens/useAgents.ts` | Đọc agent, phiên và thư mục worktree |

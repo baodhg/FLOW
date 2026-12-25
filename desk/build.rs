@@ -12,6 +12,7 @@ const COMMANDS: &[&str] = &[
     "close_terminal",
     "list_configured_agents",
     "set_agent_enabled",
+    "save_agent_launch",
     "worktree_directory",
     "choose_worktree_directory",
     "create_agent_session",

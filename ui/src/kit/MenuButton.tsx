@@ -12,6 +12,7 @@ export interface MenuItem {
   needsAttention?: boolean;
   disabled?: boolean;
   checked?: boolean;
+  isDanger?: boolean;
 }
 
 interface MenuButtonProps {
@@ -93,6 +94,7 @@ export function MenuButton({ label, className, items, onPick, tip, disabled, ali
                   aria-disabled={item.disabled || undefined}
                   aria-description={item.tip}
                   data-active={index === active || undefined}
+                  data-danger={item.isDanger || undefined}
                   data-tip={item.tip}
                   data-tip-tone={item.needsAttention ? "attention" : undefined}
                   data-tip-side="right"

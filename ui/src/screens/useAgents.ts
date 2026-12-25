@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { chooseWorktreeDirectory, listAgentSessions, listConfiguredAgents, setAgentEnabled, toFailure, watchBranches, worktreeDirectory } from "../core";
-import type { AgentList, AgentSession, BranchStatus, Failure } from "../core";
+import { chooseWorktreeDirectory, listAgentSessions, listConfiguredAgents, saveAgentLaunch, setAgentEnabled, toFailure, watchBranches, worktreeDirectory } from "../core";
+import type { AgentChange, AgentList, AgentSession, BranchStatus, Failure } from "../core";
 import { TerminalSession, agentConnection } from "./terminalSession";
 
 const POLL_MS = 1000;
@@ -82,12 +82,22 @@ export function useAgents(theme: string, fontSize: number) {
     sessions,
     branches,
     agents: agents?.agents,
+    permission: agents?.permission,
     pathError: agents?.path_error ?? undefined,
     directory,
     failure: failure ?? listFailure,
     refresh,
     terminal,
     toggle: (name: string, enabled: boolean) => attempt(async () => setAgents(await setAgentEnabled(name, enabled))),
+    saveLaunch: async (change: AgentChange) => {
+      try {
+        setAgents(await saveAgentLaunch(change));
+        return undefined;
+      } catch (reason) {
+        const { message, causes } = toFailure(reason).error;
+        return [message, ...causes].join(": ");
+      }
+    },
     chooseDirectory: () => attempt(async () => setDirectory(await chooseWorktreeDirectory())),
   };
 }

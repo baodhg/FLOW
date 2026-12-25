@@ -340,6 +340,7 @@
 .fl-menu li em { flex: none; margin-left: 12px; padding: 3px 6px; border-radius: 6px; background: var(--fl-sunken); box-shadow: var(--fl-well); font: 500 11px/1 var(--fl-font); color: var(--fl-muted); }
 .fl-menu li[data-active] { background: linear-gradient(180deg, var(--fl-surface-top), var(--fl-surface)); box-shadow: var(--fl-raised); }
 .fl-menu li[aria-checked="true"] span { font-weight: 600; }
+.fl-menu li[data-danger] :is(span, .fl-icon) { color: var(--fl-fail); }
 .fl-menu li[aria-disabled] { cursor: not-allowed; }
 .fl-menu li[aria-disabled] > * { opacity: 0.5; }
 .fl-tip > span { white-space: pre-line; }

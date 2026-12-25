@@ -1,11 +1,14 @@
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard};
 use std::thread;
 
-use rfd::{MessageButtons, MessageDialog, MessageDialogResult};
+use flow_local::error::{Error, ErrorCode, Result};
+use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
 use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, Runtime, Url, WebviewWindowBuilder, WindowEvent};
 
+use crate::agent_launch::LaunchReview;
 use crate::agents::AgentRuntime;
 use crate::terminals::Terminals;
 
@@ -14,6 +17,8 @@ const PAGE_SCHEME: &str = "tauri";
 const PAGE_HOST: &str = "localhost";
 pub const QUIT: &str = "app-quit";
 const GO_BACK: &str = "Quay lại";
+const SAVE: &str = "Lưu";
+const CANCEL: &str = "Huỷ";
 
 #[derive(Default)]
 pub struct Departure {
@@ -125,6 +130,57 @@ pub fn stop_question<R: Runtime>(app: &AppHandle<R>, leaving: Leaving) -> Messag
             leaving.agreement().into(),
             GO_BACK.into(),
         ));
+    over_main(app, question)
+}
+
+type Ask<R> = dyn Fn(&AppHandle<R>, &LaunchReview) -> bool + Send + Sync;
+
+pub struct Confirmation<R: Runtime> {
+    ask: Box<Ask<R>>,
+    turn: Mutex<()>,
+}
+
+impl<R: Runtime> Confirmation<R> {
+    pub fn by(ask: impl Fn(&AppHandle<R>, &LaunchReview) -> bool + Send + Sync + 'static) -> Self {
+        Self {
+            ask: Box::new(ask),
+            turn: Mutex::new(()),
+        }
+    }
+
+    pub fn turn(&self) -> Result<MutexGuard<'_, ()>> {
+        self.turn.try_lock().map_err(|_| {
+            Error::new(
+                ErrorCode::InvalidArgument,
+                "another change is still waiting for confirmation",
+            )
+        })
+    }
+
+    pub fn ask(&self, app: &AppHandle<R>, review: &LaunchReview) -> bool {
+        (self.ask)(app, review)
+    }
+}
+
+pub fn ask_to_save<R: Runtime>(app: &AppHandle<R>, review: &LaunchReview) -> bool {
+    save_question(app, review).show() == MessageDialogResult::Custom(SAVE.into())
+}
+
+pub fn save_question<R: Runtime>(app: &AppHandle<R>, review: &LaunchReview) -> MessageDialog {
+    let level = if review.is_unrestricted() {
+        MessageLevel::Warning
+    } else {
+        MessageLevel::Info
+    };
+    let question = MessageDialog::new()
+        .set_level(level)
+        .set_title(review.title())
+        .set_description(review.to_string())
+        .set_buttons(MessageButtons::OkCancelCustom(CANCEL.into(), SAVE.into()));
+    over_main(app, question)
+}
+
+fn over_main<R: Runtime>(app: &AppHandle<R>, question: MessageDialog) -> MessageDialog {
     match app.get_webview_window(MAIN) {
         Some(window) => question.set_parent(&window),
         None => question,

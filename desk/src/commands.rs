@@ -14,6 +14,7 @@ use serde_json::{Map, Value};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Runtime, State};
 
+use crate::agent_launch::AgentChange;
 use crate::agents::{AgentList, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo};
 use crate::branches::BranchStatus;
 use crate::folder::{OpenedFolder, Selection};
@@ -21,6 +22,7 @@ use crate::places::{Place, worktree_folder};
 use crate::review::{self, WorktreeList};
 use crate::settings::SettingsFile;
 use crate::terminals::Terminals;
+use crate::window::Confirmation;
 
 const MAX_PAGE: u8 = 100;
 
@@ -281,6 +283,22 @@ pub fn set_agent_enabled(
 ) -> Answer<AgentList> {
     answer("set_agent_enabled", |_| {
         agents.registry.set_agent_enabled(&name, enabled)?;
+        agents.registry.list()
+    })
+}
+
+#[tauri::command(async)]
+pub fn save_agent_launch<R: Runtime>(
+    change: AgentChange,
+    app: AppHandle<R>,
+    agents: State<'_, AgentRuntime>,
+    confirmation: State<'_, Confirmation<R>>,
+) -> Answer<AgentList> {
+    answer("save_agent_launch", |_| {
+        let _turn = confirmation.turn()?;
+        agents
+            .registry
+            .save_launch(&change, |review| confirmation.ask(&app, review))?;
         agents.registry.list()
     })
 }
