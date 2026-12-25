@@ -41,6 +41,7 @@ import {
   TextSetting,
   TextSizeIcon,
   ThemeIcon,
+  TrashIcon,
   UndoIcon,
   UnlinkIcon,
   WholeWordIcon,
@@ -58,6 +59,8 @@ import { AgentHookSettings } from "./AgentHookSettings";
 import { INBOX_WORDS, InboxSettings } from "./InboxSettings";
 import { McpSettings } from "./McpSettings";
 import type { Agents } from "./useAgents";
+import { approveWorktreeSetup, readWorktreeSetup, savePersonalWorktreeSetup, toFailure } from "../core";
+import type { WorktreeSetupConfig } from "../core";
 
 export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
   appearance: <ThemeIcon />,
@@ -68,6 +71,7 @@ export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
   model: <MachineIcon />,
   harness: <RulesIcon />,
   agent: <AgentIcon />,
+  worktree: <WorktreeIcon />,
   mcp: <ServerIcon />,
   sharing: <ShareIcon />,
   safety: <LockIcon />,
@@ -268,6 +272,75 @@ interface SettingsPageProps {
   agents: Agents;
 }
 
+function WorktreeSetupRows({ repo }: { repo: string }) {
+  const [config, setConfig] = useState<WorktreeSetupConfig | null>();
+  const [draft, setDraft] = useState<WorktreeSetupConfig | null>(null);
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    void readWorktreeSetup(repo).then((value) => { if (current) { setConfig(value); setDraft(value); } }).catch((reason: unknown) => { if (current) setError(toFailure(reason).error.message); });
+    return () => { current = false; };
+  }, [repo]);
+
+  const approve = async (shown: WorktreeSetupConfig) => {
+    setBusy(true);
+    try {
+      setConfig(await approveWorktreeSetup(repo, shown));
+      setError(undefined);
+    } catch (reason) {
+      setError(toFailure(reason).error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = async (value: WorktreeSetupConfig) => {
+    setBusy(true);
+    try {
+      const next = await savePersonalWorktreeSetup(repo, { setup: value.setup, archive: value.archive, copy: value.copy, shared: value.shared, startup: value.startup });
+      setConfig(next);
+      setDraft(next);
+      setError(undefined);
+    } catch (reason) {
+      setError(toFailure(reason).error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const update = (change: Partial<WorktreeSetupConfig>) => setDraft((value) => value ? { ...value, ...change } : value);
+
+  const name = repo.split("/").filter(Boolean).at(-1) ?? repo;
+  if (error) return <div className="fl-setting-group" aria-label={`Worktree ${name}`}><h3>{name}</h3><p className="st-note" role="alert">Không đọc được cấu hình worktree: {error}</p></div>;
+  if (config === undefined) return <div className="fl-setting-group" aria-label={`Worktree ${name}`}><h3>{name}</h3><p className="st-note">Đang đọc</p></div>;
+  if (config === null) return <div className="fl-setting-group" aria-label={`Worktree ${name}`}><h3>{name}</h3><p className="st-note st-none">Không có cấu hình worktree</p><div className="st-actions"><Button icon={<SettingsIcon />} disabled={busy} onClick={() => void save({ setup: null, archive: null, copy: [], shared: [], startup: "wait", source: "personal", approved: false })}>Thêm cài đặt cá nhân</Button></div></div>;
+  const value = (text: string) => <span className="fl-setting-value" data-code>{text || "—"}</span>;
+  return (
+    <div className="fl-setting-group" aria-label={`Worktree ${name}`}>
+      <h3>{name}<small>{config.source === "repo" ? "Tệp trong repo" : "Cài đặt cá nhân"}</small></h3>
+      {config.source === "repo" && <SettingRow icon={<LockIcon />} label="Lệnh từ repo" detail={config.approved ? "Đã duyệt" : "Cần duyệt trước lần chạy đầu"}>
+        <Button icon={<CheckIcon />} disabled={config.approved || busy} onClick={() => void approve(config)}>Duyệt</Button>
+      </SettingRow>}
+      {config.source === "personal" && draft ? <>
+        <SettingRow icon={<TerminalIcon />} label="Setup"><input aria-label="Setup" className="fl-field" value={draft.setup ?? ""} onChange={(event) => update({ setup: event.target.value || null })} /></SettingRow>
+        <SettingRow icon={<TrashIcon />} label="Archive"><input aria-label="Archive" className="fl-field" value={draft.archive ?? ""} onChange={(event) => update({ archive: event.target.value || null })} /></SettingRow>
+        <SettingRow icon={<CopyIcon />} label="Chép tệp" detail="Đường dẫn tương đối, phân cách bằng dấu phẩy"><input aria-label="Chép tệp" className="fl-field" value={draft.copy.join(", ")} onChange={(event) => update({ copy: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} /></SettingRow>
+        <SettingRow icon={<LayersIcon />} label="Thư mục dùng chung" detail="Đường dẫn tương đối, phân cách bằng dấu phẩy"><input aria-label="Thư mục dùng chung" className="fl-field" value={draft.shared.join(", ")} onChange={(event) => update({ shared: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} /></SettingRow>
+        <SettingRow icon={<TerminalIcon />} label="Khởi động agent"><select aria-label="Khởi động agent" className="fl-field" value={draft.startup} onChange={(event) => update({ startup: event.target.value as "wait" | "now" })}><option value="wait">Chờ setup xong</option><option value="now">Chạy ngay</option></select></SettingRow>
+        <div className="st-actions"><Button icon={<CheckIcon />} disabled={busy || draft === config} onClick={() => void save(draft)}>Lưu cài đặt cá nhân</Button></div>
+      </> : <>
+        <SettingRow icon={<TerminalIcon />} label="Setup" detail={`Khởi động: ${config.startup}`}>{value(config.setup ?? "")}</SettingRow>
+        <SettingRow icon={<TrashIcon />} label="Archive">{value(config.archive ?? "")}</SettingRow>
+        <SettingRow icon={<CopyIcon />} label="Chép tệp">{value(config.copy.join(", "))}</SettingRow>
+        <SettingRow icon={<LayersIcon />} label="Thư mục dùng chung">{value(config.shared.join(", "))}</SettingRow>
+        {config.source === "repo" && <div className="st-actions"><Button icon={<SettingsIcon />} disabled={busy} onClick={() => void save(config)}>Dùng cài đặt cá nhân</Button></div>}
+      </>}
+    </div>
+  );
+}
+
 export function SettingsPage({ module, onModule, overrides, onOverrides, repos, onResetLayout, agents }: SettingsPageProps) {
   const [query, setQuery] = useState("");
   const panel = useRef<HTMLDivElement>(null);
@@ -311,6 +384,11 @@ export function SettingsPage({ module, onModule, overrides, onOverrides, repos, 
     }
     if (item.id === "mcp") return [{ key: "mcp", text: [item.title], node: <McpSettings /> }];
     if (item.id === "data") return [{ key: "data", text: [item.title], node: <DataPanel overrides={overrides} onReplace={onOverrides} /> }];
+    if (item.id === "worktree") return repos.map((repo) => ({
+      key: `worktree:${repo}`,
+      text: [repo, "setup", "archive", "copy", "shared"],
+      node: <WorktreeSetupRows repo={repo} />,
+    }));
     if (item.id === "agent") {
       const { agents: listed = [], permission, pathError, directory } = agents;
       return [

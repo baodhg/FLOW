@@ -108,6 +108,7 @@ fn run(registry: AgentRegistry, agent: &str, repo: &Path) -> TestResult {
             agent,
             from: repo,
             place: &AgentPlace::Here,
+            run_setup: false,
         })?
         .id;
     let started = Instant::now();

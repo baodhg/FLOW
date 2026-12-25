@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { chooseWorktreeDirectory, listAgentSessions, listConfiguredAgents, refreshAgentModels, saveAgentLaunch, setAgentEnabled, toFailure, watchBranches, worktreeDirectory } from "../core";
 import type { AgentChange, AgentList, AgentSession, BranchStatus, Failure } from "../core";
+import { commandsOf, isSameSession } from "../worktreeCommands";
 import { TerminalSession, agentConnection } from "./terminalSession";
 import { sourceForSession } from "../agentHookState";
 
@@ -8,14 +9,13 @@ const POLL_MS = 1000;
 
 export interface ShownAgent extends AgentSession {
   started_at: number;
-  source: "hook" | "guess";
+  source: "hook" | "guess" | undefined;
   source_reason: string | null;
   question: string | null;
 }
 
-export const isActive = ({ state }: AgentSession): boolean => state === "running" || state === "waiting";
-
-const isSame = (one: ShownAgent, { running_seconds: _, ...other }: AgentSession) => Object.entries(other).every(([key, value]) => one[key as keyof ShownAgent] === value);
+export const isActive = ({ state }: AgentSession): boolean => state === "setup" || takesInput({ state });
+export const takesInput = ({ state }: Pick<AgentSession, "state">): boolean => state === "running" || state === "waiting";
 
 export function useAgents(theme: string, fontSize: number) {
   const [sessions, setSessions] = useState<ShownAgent[]>();
@@ -28,11 +28,11 @@ export function useAgents(theme: string, fontSize: number) {
 
   const refresh = useCallback(async () => {
     try {
-      const listed = await listAgentSessions();
+      const listed = (await listAgentSessions()).map((session) => ({ ...session, ...sourceForSession(session) }));
       setSessions((shown) => {
-        if (shown?.length === listed.length && listed.every((session, index) => isSame(shown[index]!, session))) return shown;
+        if (shown?.length === listed.length && listed.every((session, index) => isSameSession(shown[index]!, session))) return shown;
         const now = Date.now();
-        return listed.map((session) => ({ ...session, ...sourceForSession(session), started_at: shown?.find(({ id }) => id === session.id)?.started_at ?? now - session.running_seconds * 1000 }));
+        return listed.map((session) => ({ ...session, started_at: shown?.find(({ id }) => id === session.id)?.started_at ?? now - session.running_seconds * 1000 }));
       });
       setListFailure(undefined);
     } catch (reason) {
@@ -63,7 +63,7 @@ export function useAgents(theme: string, fontSize: number) {
   useEffect(() => {
     if (!sessions) return;
     for (const [id, open] of terminals.current) {
-      if (sessions.some((session) => session.id === id)) continue;
+      if (sessions.some((session) => session.id === id || commandsOf(session).some(({ terminal: command }) => command === id))) continue;
       open.dispose();
       terminals.current.delete(id);
     }
@@ -73,12 +73,12 @@ export function useAgents(theme: string, fontSize: number) {
     for (const open of terminals.current.values()) open.setAppearance(theme, fontSize);
   }, [theme, fontSize]);
 
-  const terminal = (session: AgentSession) => {
-    const open = terminals.current.get(session.id);
+  const terminalAt = (id: number, worktree: string) => {
+    const open = terminals.current.get(id);
     if (open) return open;
-    const started = new TerminalSession({ root: session.worktree, path: "" }, fontSize, agentConnection(session.id));
+    const started = new TerminalSession({ root: worktree, path: "" }, fontSize, agentConnection(id));
     started.setAppearance(theme, fontSize);
-    terminals.current.set(session.id, started);
+    terminals.current.set(id, started);
     return started;
   };
 
@@ -91,7 +91,8 @@ export function useAgents(theme: string, fontSize: number) {
     directory,
     failure: failure ?? listFailure,
     refresh,
-    terminal,
+    terminal: (session: AgentSession) => terminalAt(session.id, session.worktree),
+    commandTerminal: (terminal: number, worktree: string) => terminalAt(terminal, worktree),
     toggle: (name: string, enabled: boolean) => attempt(async () => setAgents(await setAgentEnabled(name, enabled))),
     refreshModels: (name: string) => attempt(async () => setAgents(await refreshAgentModels(name))),
     saveLaunch: async (change: AgentChange) => {

@@ -447,6 +447,7 @@ fn launched(bench: &Bench, repo: &str, agent: &str) -> (AgentRuntime, u64) {
             agent,
             from: Path::new(repo),
             place: &AgentPlace::Here,
+            run_setup: false,
         })
         .unwrap();
     wait_for("the agent did not start", || {

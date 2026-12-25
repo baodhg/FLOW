@@ -1,6 +1,7 @@
 import type { AgentSession } from "./core";
 
 export function sourceForSession(session: AgentSession) {
+  if (session.has_started === false) return { source: undefined, source_reason: null, question: null };
   const reason = session.source_reason === "no_hook"
     ? "Chưa cài hook, trạng thái được đoán theo terminal"
     : session.source_reason === "hook_unreadable"

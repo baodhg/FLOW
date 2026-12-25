@@ -28,6 +28,8 @@ pub mod search_path;
 pub mod settings;
 pub mod terminals;
 pub mod window;
+pub mod worktree_command;
+pub mod worktree_setup;
 
 use std::error::Error;
 use std::path::PathBuf;
@@ -96,9 +98,13 @@ pub fn configure<R: Runtime>(
             commands::save_agent_launch,
             commands::worktree_directory,
             commands::choose_worktree_directory,
+            commands::read_worktree_setup,
+            commands::approve_worktree_setup,
+            commands::save_personal_worktree_setup,
             commands::create_agent_session,
             commands::list_agent_sessions,
             commands::stop_agent_session,
+            commands::stop_worktree_command,
             commands::remove_agent_worktree,
             commands::forget_agent_session,
             commands::attach_agent,

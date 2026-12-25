@@ -1,5 +1,6 @@
 import type { AgentHookStatus, AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList } from "../src/core";
 import { fakeAgentHooks } from "./fake/agent-hooks";
+import { attachCommand, handlers as worktreeSetupHandlers, infoOf, setupConfig, startCommand, withCommands } from "./fake/worktree-setup";
 import { changes as plainFolderChanges, plainFolder } from "./fake/plain-folder";
 import { handlers as inboxHandlers } from "./fake/inbox";
 import { handlers as mcpGatewayHandlers } from "./fake/mcp-gateway";
@@ -63,12 +64,12 @@ let agents: AgentList = {
 
 let nextSession = 7;
 let sessions: AgentSession[] = [
-  { id: 1, name: "claude", provider: "Anthropic", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, source: "hook", source_reason: null, question: null, resumed_from: null, resumed_title: null },
-  { id: 2, name: "codex", provider: "OpenAI", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, source: "hook", source_reason: null, question: "Cho phép chạy npm test?", resumed_from: null, resumed_title: null },
-  { id: 3, name: "claude", provider: "Anthropic", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null, source: "guess", source_reason: "no_hook", question: null, resumed_from: null, resumed_title: null },
-  { id: 4, name: "codex", provider: "OpenAI", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, source: "guess", source_reason: "no_hook", question: null, resumed_from: null, resumed_title: null },
-  { id: 5, name: "claude", provider: "Anthropic", branch: "", worktree: plainFolder, owns_worktree: false, state: "running", exit_code: null, running_seconds: 56, error: null, resumed_from: null, resumed_title: null },
-  { id: 6, name: "codex", provider: "OpenAI", branch: "", worktree: plainFolder, owns_worktree: false, state: "waiting", exit_code: null, running_seconds: 124, error: null, resumed_from: null, resumed_title: null },
+  { id: 1, name: "claude", provider: "Anthropic", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, source: "hook", source_reason: null, question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 2, name: "codex", provider: "OpenAI", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, source: "hook", source_reason: null, question: "Cho phép chạy npm test?", resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 3, name: "claude", provider: "Anthropic", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null, source: "guess", source_reason: "no_hook", question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 4, name: "codex", provider: "OpenAI", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, source: "guess", source_reason: "no_hook", question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 5, name: "claude", provider: "Anthropic", branch: "", worktree: plainFolder, owns_worktree: false, state: "running", exit_code: null, running_seconds: 56, error: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 6, name: "codex", provider: "OpenAI", branch: "", worktree: plainFolder, owns_worktree: false, state: "waiting", exit_code: null, running_seconds: 124, error: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
 ];
 
 let hookStatuses: AgentHookStatus[] = fakeAgentHooks;
@@ -168,6 +169,7 @@ const handlers: Record<string, Handler> = {
     return 100 + Math.floor(Math.random() * 1000);
   },
   attach_agent: ({ id, output }) => {
+    if (attachCommand(Number(id), output as Channel<unknown>)) return null;
     const session = sessions.find((item) => item.id === id);
     setTimeout(() => (output as Channel<ArrayBuffer>).onmessage(banner([session?.name ?? "agent", session?.branch].filter(Boolean).join(" · "))), 30);
     return null;
@@ -190,25 +192,42 @@ const handlers: Record<string, Handler> = {
   refresh_agent_models: () => agents,
   worktree_directory: () => "/preview/worktrees",
   choose_worktree_directory: () => "/preview/worktrees",
-  list_agent_sessions: () => sessions,
+  list_agent_sessions: () => sessions.map(withCommands),
   folder_changes: () => plainFolderChanges(),
-  create_agent_session: ({ worktree, agent: name, place }) => {
+  create_agent_session: ({ worktree, agent: name, place, run_setup }) => {
     const here = (place as { kind: string }).kind === "here";
     const branchOf = here ? branchName(String(worktree)) : `feat/${(place as { name: string }).name}`;
+    const id = nextSession++;
+    const folder = here ? (worktrees().worktrees.find((tree) => tree.id === worktree)?.path ?? ROOT) : `/preview/worktrees/${(place as { name: string }).name}`;
+    if (!here) TREES.push(folder);
+    const config = setupConfig();
+    const change = (next: Partial<AgentSession>) => (sessions = sessions.map((item) => (item.id === id ? { ...item, ...next } : item)));
+    const isAwaited = Boolean(run_setup) && config.startup === "wait";
+    const setup = run_setup
+      ? startCommand(folder, config.setup ?? ":", (run) => {
+          if (!isAwaited) return;
+          if (run.state === "done") change({ state: "running", has_started: true });
+          else if (run.state === "stopped") change({ state: "stopped" });
+          else change({ state: "failed", error: `worktree setup ended with exit code ${run.code}` });
+        })
+      : undefined;
     const session: AgentSession = {
-      id: nextSession++,
+      id,
       name: String(name),
       provider: name === "codex" ? "OpenAI" : "Anthropic",
       branch: branchOf,
-      worktree: String(worktree),
+      worktree: folder,
       owns_worktree: !here,
-      state: "running",
+      state: isAwaited ? "setup" : "running",
       exit_code: null,
       running_seconds: 0,
       error: null,
       source: "guess",
       source_reason: "no_hook",
       question: null,
+      has_started: !isAwaited,
+      setup: setup === undefined ? null : infoOf(setup),
+      archive: null,
       resumed_from: null,
       resumed_title: null,
     };
@@ -216,6 +235,8 @@ const handlers: Record<string, Handler> = {
     return session;
   },
   stop_agent_session: ({ id }) => {
+    const waiting = sessions.find((session) => session.id === id && session.state === "setup")?.setup;
+    if (waiting) return worktreeSetupHandlers.stop_worktree_command!({ terminal: waiting.terminal });
     sessions = sessions.map((session) => (session.id === id ? { ...session, state: "stopped" } : session));
     return null;
   },
@@ -223,8 +244,19 @@ const handlers: Record<string, Handler> = {
     sessions = sessions.filter((session) => session.id !== id);
     return null;
   },
-  remove_agent_worktree: ({ id }) => {
-    sessions = sessions.filter((session) => session.id !== id);
+  remove_agent_worktree: async ({ id, archive_failed_confirmed }) => {
+    const { archive } = setupConfig();
+    const session = sessions.find((item) => item.id === id);
+    if (archive && session?.setup && !archive_failed_confirmed) {
+      const state = await new Promise((resolve) => {
+        const terminal = startCommand(session.worktree, archive, (run) => resolve(run.state));
+        sessions = sessions.map((item) => (item.id === id ? { ...item, archive: infoOf(terminal) } : item));
+      });
+      if (state !== "done") throw { error: { code: "invalid_argument", message: `worktree archive failed: it ${state === "stopped" ? "was stopped" : "ended with exit code 7"}; confirm removal to continue`, hint: null, causes: [] }, meta: { request_id: "" } };
+    }
+    sessions = sessions.filter((item) => item.id !== id);
+    const removed = TREES.indexOf(session?.worktree ?? "");
+    if (removed > 0) TREES.splice(removed, 1);
     return null;
   },
   read_diff: ({ worktree, mode }) =>
@@ -274,6 +306,7 @@ const handlers: Record<string, Handler> = {
   resources: () => ({ interval_seconds: 1, samples: [], pressure: "normal", core_groups: [] }),
   resource_apps: () => ({ apps: [], total: 0, measuring: false }),
   close_resources: () => null,
+  ...worktreeSetupHandlers,
   ...inboxHandlers,
   ...mcpGatewayHandlers,
   ...sessionHistoryHandlers,
