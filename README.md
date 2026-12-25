@@ -29,6 +29,41 @@ cargo build --release
 
 Thêm `--json` để công cụ khác đọc, theo [một chuẩn chung](docs/architecture/output-contract.md) cho dữ liệu, lỗi và phân trang. Thêm `-v` để xem log.
 
+## Dùng chung mã và luật qua MCP
+
+Mỗi client mở một tiến trình cho một repo. Chọn client bạn tin cậy trước khi cấp quyền. Client dùng model trên mây có thể chuyển tiếp kết quả. Bộ lọc bí mật có thể bỏ sót dữ liệu.
+
+1. Chạy lệnh sau từ terminal cá nhân. Thay đường dẫn bằng repo của bạn. Đọc lại repo và quyền rồi nhập `yes` để xác nhận.
+
+   ```sh
+   ./target/release/flow-local mcp-access local --repo ~/du-an
+   ```
+
+   Với repo có luật FLOW Harness, thêm `--harness /duong/dan/tuyet/doi/flow` ngay lúc cấp quyền. Chỉ dùng chương trình đã kiểm tra, nằm ngoài repo. Thiếu nguồn luật bắt buộc thì `flow_context` từ chối trả dữ liệu.
+
+2. Cấu hình server stdio trong client. Thay cả hai đường dẫn bằng đường dẫn tuyệt đối. Với `local`, đặt riêng biến `FLOW_MCP_LOCAL_KEY` mà terminal vừa hiện trong môi trường của server này. Không ghi khóa vào repo hoặc cấu hình shell dùng chung.
+
+   ```json
+   {
+     "mcpServers": {
+       "flow": {
+         "command": "/duong/dan/flow-local",
+         "args": ["mcp", "--repo", "/duong/dan/du-an"]
+       }
+     }
+   }
+   ```
+
+3. Gọi `flow_status` để kiểm tra. Thử `flow_search` với `{"query":"refresh token","limit":2}` rồi `flow_context` với `{"task":"gia hạn phiên"}`. Nếu có trang tiếp theo, truyền `meta.page.next_cursor` vào `cursor` cùng truy vấn.
+
+4. Để dừng chia sẻ với tất cả client của repo, chạy lệnh sau rồi xác nhận.
+
+   ```sh
+   ./target/release/flow-local mcp-access revoke --repo ~/du-an
+   ```
+
+Chỉ chọn `local` cho client xử lý hoàn toàn tại máy. Nếu cho phép chuyển tiếp lên mây, thay `local` bằng `standard` để chia sẻ mã và luật, hoặc `extended` để chia sẻ thêm ghi nhớ và kế hoạch. Hai mức này áp dụng cho mọi client có thể khởi chạy FLOW dưới cùng tài khoản cho repo đó. Khi đổi quyền, khởi động lại server trong client. Thu hồi chặn lần trả tiếp theo, không xoá bản sao đã nhận. Xem [giới hạn quyền](docs/architecture/security.md) và [hợp đồng công cụ](docs/architecture/output-contract.md).
+
 ## Hỏi đáp
 
 ```sh

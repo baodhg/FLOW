@@ -690,3 +690,12 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 | Lý do server MCP không đọc được | `not_json`, `not_a_block`, `empty_block`, `not_an_object`, `needs_connection`, `invalid_url`, `arguments_not_text`, `environment_not_text`, `headers_not_text`, `invalid_variable_name`, `invalid_header_name`, `control_character`, `unknown_transport`, `unclosed_quote`, `trailing_backslash`, `curly_quote`, `long_dash`, `missing_command`, `agent_command`, `unreadable` |
 
 **Bộ đo tài nguyên** là phần của Desk hiển thị CPU, RAM và lưu lượng mạng trên thanh menu macOS. Tốc độ mạng tính theo byte mỗi giây trên các giao diện có tên bắt đầu bằng `en`. **Bảng tài nguyên** mở ra từ thanh menu, có ba mục CPU, RAM, Mạng, dùng chung lịch sử mẫu của bộ đo. **Áp lực bộ nhớ** là mức macOS tự báo: `normal`, `warning`, `critical`. **Ứng dụng** trong bảng là các tiến trình cùng một gói `.app` ngoài cùng; tiến trình của FLOW và `llama-server` do FLOW mở gộp thành FLOW.
+
+## Quyền công cụ MCP
+
+| Trường | Kiểu | Ý nghĩa |
+|---|---|---|
+| `Grant.root` | đường dẫn | Thư mục repo đã chuẩn hóa khi người dùng xác nhận |
+| `Grant.local_key` | chuỗi hoặc null | Khoá ngẫu nhiên mới mỗi lần cấp quyền local, chỉ đặt riêng cho client chạy tại máy |
+| `Grant.level` | chuỗi | `local`, `standard` hoặc `extended`. Thu hồi xoá tệp quyền |
+| `Grant.harness` | đường dẫn hoặc null | Chương trình lấy luật bên ngoài repo đã được người dùng chọn |

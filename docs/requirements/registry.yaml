@@ -197,16 +197,17 @@ requirements:
   - id: REQ-018
     title: Agent và trình soạn thảo dùng chung các công cụ chỉ đọc qua MCP
     decision: agreed
-    source: "Người dùng duyệt ngày 2026-12-24 về vai trò của FLOW, ba mức quyền theo repo, stdio và mốc M2.5"
+    source: "Người dùng duyệt ngày 2026-12-24 về vai trò của FLOW, ba mức quyền theo repo, stdio và mốc M2.5. Ngày 2026-12-26 duyệt CLI cấp và thu hồi quyền, xác nhận trước khi ghi tệp riêng ngoài repo"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Bắt đầu M2.5 ngay sau khi M2 qua cổng đo
       - Ít nhất hai client độc lập tìm mã, ghép ngữ cảnh và xem trạng thái tối thiểu
       - Mỗi client mở tiến trình stdio riêng cho một repo cố định, đóng đầu vào thì tiến trình thoát
       - Mặc định Local Only, người dùng cấp và thu hồi quyền tiêu chuẩn hoặc mở rộng theo repo
       - Lọc cả dữ liệu, lỗi và cảnh báo theo quyền, báo phần bị lược bỏ và chặn bí mật đã nhận diện
-    evidence: []
+      - CLI yêu cầu xác nhận trước khi ghi hoặc xoá tệp quyền riêng ngoài repo
+    evidence: [src/mcp_access.rs, src/mcp_protocol.rs, src/mcp_tools.rs, tests/mcp.rs, docs/product/roadmap.md]
 
   - id: REQ-019
     title: Nhiều người ngoài muốn và có thể đóng góp cho FLOW

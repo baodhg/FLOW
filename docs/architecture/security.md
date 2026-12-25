@@ -138,7 +138,7 @@ Sandbox của hệ điều hành cho agent thuộc mốc M4, chưa làm ở mố
 
 ## Quyền MCP theo repo
 
-Thiết kế cho M2.5 theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md), chưa triển khai. Mặc định là Local Only. Bảng dưới ghi mức tối đa được phép chia sẻ. Mỗi công cụ chỉ trả những gì cần cho tác vụ.
+M2.5 theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md). Mặc định là Local Only. Bảng dưới ghi mức tối đa được phép chia sẻ. Mỗi công cụ chỉ trả những gì cần cho tác vụ.
 
 | Dữ liệu hoặc hành động | Local Only | Tiêu chuẩn | Mở rộng |
 |---|---|---|---|
@@ -149,6 +149,8 @@ Thiết kế cho M2.5 theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md), chưa
 | Giao kết quả cho client có thể chuyển tiếp lên mây | Không | Có | Có |
 
 ### Cấp và thu hồi quyền
+
+Ngày 26/12/2026 người dùng duyệt thêm một đường ghi cho REQ-018. Chỉ lệnh `mcp-access` thay đổi quyền sau khi người dùng nhập `yes` tại terminal. Mỗi thư mục được nhận diện bằng đường dẫn thật, thiết bị và inode. Tệp quyền riêng trong `~/.flow-local-mcp/` có quyền 0600, thư mục 0700. Tệp tạm được tạo bằng thư viện tempfile đã dùng trong test và đổi tên trong cùng thư mục. Thu hồi xoá tệp. Chưa cấp quyền thì MCP từ chối cả khi client tự khai là chạy tại máy. Khi chọn Local Only, CLI dùng getrandom để sinh khoá 128 bit từ hệ điều hành, in một lần tại terminal. Chỉ đặt `FLOW_MCP_LOCAL_KEY` trong cấu hình riêng của client tin cậy, không đặt trong môi trường chung. Đổi quyền thì khởi động lại client. Cấu hình cũ dùng quyền tiêu chuẩn không tự nhận quyền local khi khởi động lại. Đây là biện pháp chống nhầm cấu hình. Chương trình chạy cùng tài khoản hệ điều hành vẫn có thể tự đọc tệp nên chỉ cấp cho client tin cậy.
 
 - Stdio không chứng minh model chạy ở đâu. Local Only chỉ dành cho FLOW và client được người dùng tin cậy xử lý hoàn toàn tại máy. Không dựa vào lời tự khai của client. Nếu không xác định được quyền, từ chối trả dữ liệu.
 - Trước khi bật tiêu chuẩn hoặc mở rộng, cho người dùng xem repo, loại dữ liệu được chia sẻ và cảnh báo về việc chuyển tiếp. Bộ lọc bí mật có thể bỏ sót. FLOW không tự gửi dữ liệu lên mây và không kiểm soát được bản sao đã giao.

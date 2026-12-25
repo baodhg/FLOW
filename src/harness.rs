@@ -155,9 +155,23 @@ fn is_missing(error: &anyhow::Error) -> bool {
         .is_some_and(|io| io.kind() == std::io::ErrorKind::NotFound)
 }
 
-fn is_initialised(workspace: &Path) -> bool {
+pub fn profile_path(workspace: &Path) -> PathBuf {
     let marker: PathBuf = [".flow", "profile.json"].iter().collect();
+    workspace.join(marker)
+}
+
+pub fn has_project_profile(workspace: &Path) -> std::io::Result<bool> {
+    let profile = profile_path(workspace);
+    match profile.symlink_metadata() {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Ok(info) if info.is_file() && profile.canonicalize()? == profile => Ok(true),
+        Err(error) => Err(error),
+        _ => Err(std::io::Error::other("invalid project profile")),
+    }
+}
+
+fn is_initialised(workspace: &Path) -> bool {
     workspace
         .ancestors()
-        .any(|directory| directory.join(&marker).is_file())
+        .any(|directory| profile_path(directory).is_file())
 }

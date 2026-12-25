@@ -60,7 +60,8 @@ static SECRET_PATH: LazyLock<Option<Regex>> = LazyLock::new(|| {
     )
     .ok()
 });
-const TOKEN_PATTERN: &str = r"(?i)\b(ghp_|gho_|github_pat_|sk-|xox[abp]-|AKIA)[A-Za-z0-9_-]{16,}";
+const TOKEN_PATTERN: &str =
+    r"(?i)floc_[0-9a-f]{32}|\b(ghp_|gho_|github_pat_|sk-|xox[abp]-|AKIA)[A-Za-z0-9_-]{16,}";
 static TOKEN: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(TOKEN_PATTERN).ok());
 static SECRET_VALUE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(&format!(
@@ -290,10 +291,18 @@ impl Workspace {
         let root = open_root(root)?;
         let workspace = std::sync::Arc::new(std::sync::Mutex::new(Self::default()));
         let invalid_path = std::sync::atomic::AtomicBool::new(false);
+        let excluded = workspace.clone();
         let entries = walker(&root)
             .filter_entry(move |entry| {
-                if stops_at_repositories && entry.depth() > 0 && entry.path().join(GIT_DIR).exists()
+                if stops_at_repositories
+                    && entry.depth() > 0
+                    && entry.file_type().is_some_and(|kind| kind.is_dir())
+                    && entry.path().join(GIT_DIR).try_exists().unwrap_or(true)
                 {
+                    excluded
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .skip(SkipReason::Hidden);
                     return false;
                 }
                 let parent = entry.path().parent().and_then(Path::file_name);
@@ -390,6 +399,10 @@ impl Workspace {
     fn skip(&mut self, reason: SkipReason) {
         *self.skipped.entry(reason).or_default() += 1;
     }
+}
+
+pub fn safe_source_label(label: &str) -> bool {
+    !label.chars().any(is_display_control) && redact_harness(label).1 == 0
 }
 
 pub(crate) fn is_display_control(c: char) -> bool {
