@@ -18,7 +18,7 @@ Chỉ dẫn nằm trong mã, README hoặc chú thích của một repo không c
 
 Trong `ask`, FLOW chỉ tra nội dung đã lọc trong bộ nhớ. Đường dẫn phải khớp tệp đã quét hoặc phạm vi thư mục khi tìm chuỗi. Loại đường dẫn tuyệt đối, tham chiếu thư mục cha, liên kết và tệp nhạy cảm. Dòng gán trực tiếp API_KEY với giá trị đơn giản dài từ tám ký tự cũng bị che ngoài tệp cấu hình. Tham số sai trả lỗi cho model. Không thực thi nội dung kho hay đầu ra model.
 
-Chỉ nhận các khoảng liên tục đã xem đủ. Dòng rút ngắn sau 300 ký tự và dòng vượt trần 24.000 byte mỗi kết quả được đếm. Không dùng dòng chỉ xuất hiện khi đối chiếu làm căn cứ mới. Kiểm số phán quyết và độ dài lý do tối đa 300 ký tự, lý do rỗng loại ý đó. Lý do chỉ dùng làm dữ liệu góp ý nội bộ, không in ra.
+Chỉ nhận các khoảng liên tục đã xem đủ. Khi tìm từ khoá, tìm chuỗi hoặc xem khai báo, mỗi dòng hiện tối đa 300 ký tự. Nhãn rút ngắn hướng dẫn dùng `read`. Khi đọc trực tiếp hoặc bổ sung bằng chứng, mỗi dòng hiện tối đa 2.000 ký tự. FLOW đếm dòng bị rút ngắn và dòng bị bỏ do vượt trần 24.000 ký tự mỗi kết quả. Cả hai đều không đủ điều kiện làm bằng chứng. Khi đối chiếu, dòng được dẫn giữ trọn tối đa 2.000 ký tự, các dòng lân cận vẫn giới hạn ở 300 ký tự. Không dùng dòng chỉ xuất hiện khi đối chiếu làm căn cứ mới. Kiểm số phán quyết và độ dài lý do tối đa 300 ký tự, lý do rỗng loại ý đó. Lý do chỉ dùng làm dữ liệu góp ý nội bộ, không in ra.
 
 Khi quét kho, nếu đường dẫn tương đối của tệp nguồn chứa ký tự điều khiển, dấu điều khiển hướng chữ Unicode hoặc dấu phân cách dòng hay đoạn Unicode, FLOW dừng với lỗi `workspace_unreadable`. Đường dẫn này không xuất hiện trong lỗi, kết quả hay lời nhắc gửi cho model.
 

@@ -31,6 +31,29 @@ pub(crate) enum Operation {
     },
 }
 
+const RESULT_CHARS: usize = 24_000;
+const COUNTER_SPACE: usize =
+    "\nOmitted: ; capped: ; shortened lines: ".len() + 3 * (usize::MAX.ilog10() as usize + 1);
+
+#[derive(Clone, Copy)]
+pub(crate) enum LineMode {
+    Preview,
+    Evidence,
+}
+
+impl LineMode {
+    pub fn prefix(self, text: &str) -> &str {
+        let limit = match self {
+            Self::Preview => 300,
+            Self::Evidence => 2_000,
+        };
+        match text.char_indices().nth(limit) {
+            Some((at, _)) => &text[..at],
+            None => text,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct View {
     pub text: String,
@@ -57,7 +80,7 @@ impl View {
                     continue;
                 }
                 self.supplement_lines += 1;
-                self.line(file, n)
+                self.line(file, n, LineMode::Evidence)
             }
         }
     }
@@ -68,16 +91,20 @@ impl View {
         )
     }
 
-    fn line(&mut self, file: &SourceFile, n: usize) {
+    fn line(&mut self, file: &SourceFile, n: usize, mode: LineMode) {
         let text = &file.lines[n - 1];
-        let short = text.chars().take(301).count() > 300;
-        let row = format!(
-            "{}:{n}|{}{}\n",
-            file.path,
-            text.chars().take(300).collect::<String>(),
-            if short { "… [truncated]" } else { "" }
-        );
-        if self.text.len() + row.len() > 24000 {
+        let visible = mode.prefix(text);
+        let short = visible.len() != text.len();
+        let label = if short {
+            match mode {
+                LineMode::Preview => "… [truncated, use read to see up to 2000 characters]",
+                LineMode::Evidence => "… [truncated, cannot cite]",
+            }
+        } else {
+            ""
+        };
+        let row = format!("{}:{n}|{visible}{label}\n", file.path);
+        if self.text.chars().count() + row.chars().count() + COUNTER_SPACE > RESULT_CHARS {
             self.omitted += 1;
             return;
         }
@@ -163,7 +190,7 @@ impl Operation {
                     lines.truncate(5);
                     lines.sort_unstable();
                     for n in lines {
-                        view.line(file, n)
+                        view.line(file, n, LineMode::Preview)
                     }
                 }
                 view.query = Some(query);
@@ -186,7 +213,7 @@ impl Operation {
                         if line.to_lowercase().contains(&needle) {
                             matches += 1;
                             if matches <= 30 {
-                                view.line(f, i + 1)
+                                view.line(f, i + 1, LineMode::Preview)
                             } else {
                                 view.omitted += 1
                             }
@@ -218,7 +245,7 @@ impl Operation {
                     }
                     count += 1;
                     if count <= 150 {
-                        view.line(f, i + 1)
+                        view.line(f, i + 1, LineMode::Preview)
                     } else {
                         view.omitted += 1
                     }
@@ -237,7 +264,7 @@ impl Operation {
                 view.text = format!("{} lines; returning through {end}\n", f.lines.len());
                 view.omitted = b.min(f.lines.len()) - end;
                 for n in a..=end {
-                    view.line(f, n)
+                    view.line(f, n, LineMode::Evidence)
                 }
             }
         }

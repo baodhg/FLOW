@@ -561,7 +561,7 @@ fn dòng_bị_cắt_vẫn_không_được_dẫn_sau_khi_bổ_sung() {
     let repo = repository();
     fs::write(
         repo.path().join("loan0.rs"),
-        format!("{}\n{}", "a".repeat(301), "code\n".repeat(120)),
+        format!("{}\n{}", "a".repeat(2001), "code\n".repeat(120)),
     )
     .unwrap();
     let (out, req) = question(
@@ -575,6 +575,8 @@ fn dòng_bị_cắt_vẫn_không_được_dẫn_sau_khi_bổ_sung() {
     );
     let d = &out["data"];
     assert_eq!(d["shortened_lines"], 2);
+    assert!(req[1].to_string().contains(&"a".repeat(2000)));
+    assert!(!req[1].to_string().contains(&"a".repeat(2001)));
     assert!(!req[1].to_string().contains("loan0.rs:121|"));
     assert!(req[2].to_string().contains("loan0.rs:121|"));
     assert_eq!(d["omitted_results"], 1);
@@ -795,4 +797,88 @@ fn không_ghi_nhận_bổ_sung_vượt_ngân_sách() {
     assert_eq!(out["data"]["sources"], serde_json::json!([]));
     assert_eq!(out["data"]["status"], "insufficient");
     assert!(!format!("{req:?}").contains("overflow-test"));
+}
+
+#[test]
+fn đọc_dẫn_và_đối_chiếu_trọn_dòng_365_ký_tự() {
+    let repo = repository();
+    let line = format!("{}proof", "đ".repeat(360));
+    let neighbor = format!("{}hidden-tail", "z".repeat(300));
+    fs::write(repo.path().join("loan0.rs"), format!("{line}\n{neighbor}")).unwrap();
+    let (out, req) = question(
+        &repo,
+        vec![read_lines(1), ("answer", answer(1)), review(true)],
+    );
+    let data = &out["data"];
+    assert_eq!(data["statements"][0]["citations"][0]["quote"], line);
+    assert!(req[1].to_string().contains(&line));
+    let audit = req[2]["messages"][1]["content"].as_str().unwrap();
+    assert!(audit.contains(&format!(">1|{line}")));
+    assert!(audit.contains(&"z".repeat(300)));
+    assert!(!audit.contains("hidden-tail"));
+    assert_eq!(data["shortened_lines"], 1);
+}
+
+#[test]
+fn xem_trước_hướng_dẫn_đọc_rồi_bổ_sung_đủ_hai_nghìn_ký_tự() {
+    for op in [
+        ("grep", serde_json::json!({"text":"anchor"})),
+        ("search", serde_json::json!({"query":"anchor"})),
+    ] {
+        let repo = repository();
+        let line = format!("anchor {}proof", "a".repeat(1988));
+        fs::write(repo.path().join("loan0.rs"), &line).unwrap();
+        let (out, req) = question(
+            &repo,
+            vec![
+                op,
+                ("answer", answer(1)),
+                ("answer", answer(1)),
+                review(true),
+            ],
+        );
+        let preview = req[1]["messages"].as_array().unwrap().last().unwrap()["content"]
+            .as_str()
+            .unwrap();
+        assert!(preview.contains("read") && !preview.contains("proof"));
+        assert!(preview.contains(&line[..300]) && !preview.contains(&line[..301]));
+        assert!(req[2].to_string().contains(&line));
+        assert_eq!(out["data"]["statements"][0]["citations"][0]["quote"], line);
+        assert_eq!(out["data"]["shortened_lines"], 1);
+    }
+}
+
+#[test]
+fn trần_kết_quả_tính_ký_tự_unicode_và_không_nhận_dòng_vượt_trần() {
+    let repo = repository();
+    fs::write(
+        repo.path().join("loan0.rs"),
+        format!("{}\n", "ệ".repeat(2000)).repeat(12),
+    )
+    .unwrap();
+    let (out, req) = question(&repo, vec![read_lines(12)]);
+    let text = req[1]["messages"].as_array().unwrap().last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(text.chars().count() <= 24000);
+    assert_eq!(out["data"]["sources"][0], "loan0.rs:1-11");
+    assert_eq!(out["data"]["omitted_results"], 1);
+}
+#[test]
+fn khoảng_nửa_mở_và_ký_hiệu_ngoặc_đứng_riêng_là_ý_đầy_đủ() {
+    for text in [
+        "Range [0, 1).",
+        "Bounds (a, b] and [0, n).",
+        "Use ( here.",
+        "Use '(' as delimiter.",
+        "Return [",
+        "The symbol { starts a block.",
+    ] {
+        let (out, req) = question(
+            &repository(),
+            vec![read_lines(1), statement(text), review(true)],
+        );
+        assert_eq!(out["data"]["statements"][0]["text"], text);
+        assert_eq!(req.len(), 3);
+    }
 }

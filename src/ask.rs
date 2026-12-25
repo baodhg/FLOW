@@ -6,7 +6,7 @@ use crate::context::assemble;
 
 use crate::error::{ErrorCode, Result, require};
 use crate::harness::Harness;
-use crate::retrieval::{Operation, View, excerpts};
+use crate::retrieval::{LineMode, Operation, View, excerpts};
 use crate::runtime::{LlamaServer, Model, Timings, model_object};
 
 use crate::search::Hit;
@@ -286,13 +286,13 @@ fn audit(
                 for k in
                     c.start_line.saturating_sub(15).max(1)..=(c.end_line + 15).min(file.lines.len())
                 {
-                    let mark = if (c.start_line..=c.end_line).contains(&k) {
-                        '>'
+                    let (mark, mode) = if (c.start_line..=c.end_line).contains(&k) {
+                        ('>', LineMode::Evidence)
                     } else {
-                        ' '
+                        (' ', LineMode::Preview)
                     };
                     let line = &file.lines[k - 1];
-                    let short: String = line.chars().take(300).collect();
+                    let short = mode.prefix(line);
                     let tail = if short.len() < line.len() {
                         report.shortened_lines += 1;
                         " [truncated]"
@@ -589,8 +589,9 @@ pub fn ask_with_counts(
 
 fn incomplete(text: &str) -> bool {
     let mut stack = Vec::new();
+    let mut quote = None;
     let mut escaped = false;
-    for ch in text.chars() {
+    for (at, ch) in text.char_indices() {
         if escaped {
             escaped = false;
             continue;
@@ -599,27 +600,44 @@ fn incomplete(text: &str) -> bool {
             escaped = true;
             continue;
         }
-        if let Some(&end) = stack.last()
-            && matches!(end, '"' | '`' | '”')
-        {
+        if let Some(end) = quote {
             if ch == end {
-                stack.pop();
+                quote = None;
             }
             continue;
         }
         match ch {
-            '(' => stack.push(')'),
-            '[' => stack.push(']'),
-            '{' => stack.push('}'),
-            '“' => stack.push('”'),
-            '"' | '`' => stack.push(ch),
-            _ if stack.last() == Some(&ch) => {
-                stack.pop();
+            '“' => quote = Some('”'),
+            '"' | '`' => quote = Some(ch),
+            '(' | '[' | '{' => {
+                let before = text[..at].chars().next_back();
+                let after = text[at + ch.len_utf8()..].chars().next();
+                let standalone = (before == Some('\'') && after == Some('\''))
+                    || (before.is_none_or(char::is_whitespace)
+                        && after.is_none_or(|c| {
+                            c.is_whitespace() || matches!(c, '.' | ',' | ':' | ';' | '!' | '?')
+                        }));
+                if !standalone {
+                    stack.push((ch, false));
+                }
+            }
+            ',' => {
+                if let Some((_, comma)) = stack.last_mut() {
+                    *comma = true
+                }
+            }
+            ')' | ']' | '}' => {
+                if let Some(&(open, comma)) = stack.last()
+                    && (matches!((open, ch), ('(', ')') | ('[', ']') | ('{', '}'))
+                        || comma && matches!((open, ch), ('[', ')') | ('(', ']')))
+                {
+                    stack.pop();
+                }
             }
             _ => {}
         }
     }
-    !stack.is_empty()
+    quote.is_some() || !stack.is_empty()
 }
 
 fn verify_seen(mut draft: Draft, hits: &[Hit]) -> AskReport {
