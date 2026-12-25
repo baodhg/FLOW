@@ -208,8 +208,11 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/quickOpen.test.ts` | Test số dòng, thứ tự khớp, số đếm và tệp đã có tab |
 | `ui/src/fileLists.ts` | Danh sách tệp của các worktree đang cần, giữ trong bộ nhớ |
 | `ui/src/fileLists.test.ts` | Test đọc lần lượt, bỏ kết quả cây cũ và giữ lỗi |
-| `ui/src/workspaceLayout.ts` | Nhóm tab ở giữa: mở, đóng, chia, chuyển tab |
-| `ui/src/workspaceLayout.test.ts` | Test nhóm tab |
+| `ui/src/workspaceLayout.ts` | Nhóm tab ở giữa: mở, đóng, chia, chuyển tab, tìm các tab theo phạm vi đóng |
+| `ui/src/workspaceLayout.test.ts` | Test nhóm tab và phạm vi đóng |
+| `ui/src/contextMenus.ts` | Mục menu tab, nhóm tab, worktree và phiên agent |
+| `ui/src/contextMenus.test.ts` | Test mục menu và lý do mục bị vô hiệu |
+| `ui/src/clipboard.ts` | Chép văn bản vào clipboard, báo lỗi nếu không chép được |
 | `ui/src/worktreeColors.ts` | Màu của từng worktree cho nhóm tab và cây |
 | `ui/src/worktreeColors.test.ts` | Test màu worktree |
 | `ui/src/workspaceState.ts` | Trạng thái Workspace của một thư mục, chuyển terminal giữa hai vùng |
@@ -235,6 +238,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/terminal.css` | Kiểu của khung Terminal |
 | `ui/src/screens/Overview.tsx` | Màn Tổng quan |
 | `ui/src/screens/Workspace.tsx` | Màn Workspace: ghép bốn vùng, phím tắt và lệnh |
+| `ui/src/screens/TabGroups.tsx` | Nhóm tab giữa, kéo thả, menu tab và menu nhóm |
 | `ui/src/screens/QuickOpen.tsx` | Bảng Đi tới: tab, worktree, repo, tệp và chức năng |
 | `ui/src/screens/useFileLists.ts` | Nối danh sách tệp với bảng Đi tới đang mở |
 | `ui/src/screens/quick-open.css` | Kiểu của bảng Đi tới |
@@ -304,6 +308,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/diffRows.ts` | Ghép dòng hai bên, tìm phần chữ đổi trong dòng |
 | `ui/src/kit/diffRows.test.ts` | Test ghép dòng và phần chữ đổi |
 | `ui/src/kit/MenuButton.tsx` | Nút mở menu |
+| `ui/src/kit/MenuList.tsx` | Danh sách menu nổi có điều khiển bàn phím |
+| `ui/src/kit/ContextMenu.tsx` | Menu chuột phải, định vị trong cửa sổ và đóng theo vòng đời |
 | `ui/src/kit/CommandLine.tsx` | Lệnh để chép |
 | `ui/src/kit/ContextStrip.tsx` | Dải ngữ cảnh |
 | `ui/src/kit/DataRow.tsx` | Hàng nhãn và giá trị |

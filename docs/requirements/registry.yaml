@@ -502,9 +502,10 @@ requirements:
     decision: agreed
     source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Có menu ở tab, nhóm tab, worktree và phiên agent
       - Chỉ gọi thao tác đã có; thao tác không dùng được thì mờ kèm lý do
-      - Dùng được bằng bàn phím: mũi tên, Enter, Esc
-    evidence: []
+      - Dùng được bằng bàn phím: mũi tên, Home, End, Enter, Esc
+      - Menu tự đóng khi cửa sổ đổi kích thước hoặc mất focus, và nằm trọn trong cửa sổ
+    evidence: [ui/src/contextMenus.ts, ui/src/contextMenus.test.ts, ui/src/kit/ContextMenu.tsx, ui/src/kit/MenuList.tsx, ui/src/screens/Workspace.tsx, ui/src/screens/TabGroups.tsx, ui/src/screens/WorktreeTree.tsx]
