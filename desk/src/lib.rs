@@ -128,6 +128,7 @@ fn run_with_monitor(app: tauri::App) {
         }
     };
     app.run(move |app, event| match event {
+        RunEvent::Ready => window::install_quit_question(app),
         RunEvent::ExitRequested { code, api, .. }
             if stays_in_menu_bar(code, app.state::<monitor::Monitor>().is_running()) =>
         {

@@ -13,7 +13,7 @@ use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
 use flow_desk::window::Confirmation;
-use flow_desk::window::{self, Leaving};
+use flow_desk::window::{self, Departure, Leaving};
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
@@ -696,6 +696,42 @@ fn chỉ_hỏi_trước_khi_thoát_khi_còn_agent_chạy_và_đồng_ý_thì_d�
     assert!(!window::must_ask(app));
     let listed = desk.app.state::<AgentRuntime>().supervisor.list();
     assert!(listed.iter().all(|session| session.state == "stopped"));
+}
+
+#[test]
+fn hệ_điều_hành_chờ_thì_câu_hỏi_đang_mở_trả_lời_luôn_cho_nó_đúng_một_lần() {
+    let departure = Departure::default();
+    assert!(departure.begin(false));
+    assert!(!departure.begin(true), "không mở hộp thứ hai");
+    assert!(!departure.begin(false), "lần thoát khác không bỏ việc chờ");
+    assert!(departure.finish());
+    assert!(departure.begin(false), "trả lời xong thì hỏi lại được");
+    assert!(!departure.finish(), "không trả lời khi không ai chờ");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn không_còn_agent_thì_dock_đăng_xuất_và_tắt_máy_thoát_ngay() {
+    use flow_quit::{Answer, Termination};
+
+    let bench = Bench::new();
+    let desk = bench.desk();
+    for termination in [Termination::Requested, Termination::SessionEnding] {
+        let answer = window::answer_termination(desk.app.handle(), termination);
+        assert_eq!(answer, Answer::Now);
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn không_gắn_được_câu_hỏi_thì_cảnh_báo_nêu_hậu_quả_và_nguyên_nhân() {
+    let bench = Bench::new();
+    let desk = bench.desk();
+    let error = flow_quit::InstallError::AlreadyAnswered;
+    let warning = window::unprotected_warning(desk.app.handle(), &error);
+    let warning = format!("{warning:?}");
+    assert!(warning.contains("đăng xuất hoặc tắt máy"), "{warning}");
+    assert!(warning.contains(&error.to_string()), "{warning}");
 }
 
 #[test]

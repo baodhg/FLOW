@@ -1,8 +1,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use flow_local::error::{Error, ErrorCode, Result};
+#[cfg(target_os = "macos")]
+use flow_quit::{Answer, InstallError, Termination};
 use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
 use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
@@ -21,9 +23,35 @@ const SAVE: &str = "Lưu";
 const CANCEL: &str = "Huỷ";
 
 #[derive(Default)]
+struct Question {
+    is_open: bool,
+    is_awaited: bool,
+}
+
+#[derive(Default)]
 pub struct Departure {
-    is_asking: AtomicBool,
+    question: Mutex<Question>,
     is_agreed: AtomicBool,
+}
+
+impl Departure {
+    pub fn begin(&self, is_awaited: bool) -> bool {
+        let mut question = self.question();
+        question.is_awaited |= is_awaited;
+        !std::mem::replace(&mut question.is_open, true)
+    }
+
+    pub fn finish(&self) -> bool {
+        std::mem::take(&mut *self.question()).is_awaited
+    }
+
+    fn agree(&self) {
+        self.is_agreed.store(true, Ordering::Relaxed);
+    }
+
+    fn question(&self) -> MutexGuard<'_, Question> {
+        self.question.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -81,11 +109,28 @@ pub fn must_ask<R: Runtime>(app: &AppHandle<R>) -> bool {
 }
 
 pub fn ask_to_stop<R: Runtime>(app: &AppHandle<R>, leaving: Leaving) {
-    if app
-        .state::<Departure>()
-        .is_asking
-        .swap(true, Ordering::Relaxed)
-    {
+    ask(app, leaving, false);
+}
+
+#[cfg(target_os = "macos")]
+pub fn answer_termination<R: Runtime>(app: &AppHandle<R>, termination: Termination) -> Answer {
+    if !must_ask(app) {
+        return Answer::Now;
+    }
+    match termination {
+        Termination::Requested => {
+            ask(app, Leaving::Desk, false);
+            Answer::Cancel
+        }
+        Termination::SessionEnding => {
+            ask(app, Leaving::Desk, true);
+            Answer::Later
+        }
+    }
+}
+
+fn ask<R: Runtime>(app: &AppHandle<R>, leaving: Leaving, is_awaited: bool) {
+    if !app.state::<Departure>().begin(is_awaited) {
         return;
     }
     if let Err(error) = show_main(app) {
@@ -94,13 +139,57 @@ pub fn ask_to_stop<R: Runtime>(app: &AppHandle<R>, leaving: Leaving) {
     let question = stop_question(app, leaving);
     let app = app.clone();
     thread::spawn(move || {
-        if question.show() == MessageDialogResult::Custom(leaving.agreement().into()) {
+        let is_agreed = question.show() == MessageDialogResult::Custom(leaving.agreement().into());
+        if is_agreed {
+            app.state::<AgentRuntime>().supervisor.stop_all();
+        }
+        if app.state::<Departure>().finish() {
+            reply_to_system(&app, is_agreed);
+        } else if is_agreed {
             leave(&app, leaving);
         }
-        app.state::<Departure>()
-            .is_asking
-            .store(false, Ordering::Relaxed);
     });
+}
+
+#[cfg(target_os = "macos")]
+fn reply_to_system<R: Runtime>(app: &AppHandle<R>, is_agreed: bool) {
+    if is_agreed {
+        app.state::<Departure>().agree();
+    }
+    let sent = app.run_on_main_thread(move || {
+        if !flow_quit::reply(is_agreed) {
+            eprintln!("cannot answer the system: not on the main thread");
+        }
+    });
+    if let Err(error) = sent {
+        eprintln!("cannot answer the system: {error}");
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn reply_to_system<R: Runtime>(_: &AppHandle<R>, _: bool) {}
+
+#[cfg(target_os = "macos")]
+pub fn install_quit_question<R: Runtime>(app: &AppHandle<R>) {
+    let handle = app.clone();
+    let installed = flow_quit::install(move |termination| answer_termination(&handle, termination));
+    if let Err(error) = installed {
+        eprintln!("cannot ask before the system quits FLOW: {error}");
+        let warning = unprotected_warning(app, &error);
+        thread::spawn(move || warning.show());
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn unprotected_warning<R: Runtime>(app: &AppHandle<R>, error: &InstallError) -> MessageDialog {
+    let warning = MessageDialog::new()
+        .set_level(MessageLevel::Warning)
+        .set_title("FLOW không hỏi được khi thoát từ Dock")
+        .set_description(format!(
+            "Thoát từ Dock, đăng xuất hoặc tắt máy sẽ dừng agent đang chạy mà không hỏi. ⌘Q và đóng cửa sổ vẫn hỏi.\n\nNguyên nhân: {error}"
+        ))
+        .set_buttons(MessageButtons::OkCustom("Đã hiểu".into()));
+    over_main(app, warning)
 }
 
 pub fn leave<R: Runtime>(app: &AppHandle<R>, leaving: Leaving) {
@@ -114,9 +203,7 @@ pub fn leave<R: Runtime>(app: &AppHandle<R>, leaving: Leaving) {
             }
         }
         Leaving::Desk => {
-            app.state::<Departure>()
-                .is_agreed
-                .store(true, Ordering::Relaxed);
+            app.state::<Departure>().agree();
             app.exit(0);
         }
     }

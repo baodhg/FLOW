@@ -143,7 +143,7 @@ fn sổ_quyết_định_liệt_kê_đủ_và_đúng_trạng_thái() {
     }
 }
 
-const DOCUMENTED: [&str; 6] = ["src", "tests", "docs", ".github", "desk", "ui"];
+const DOCUMENTED: [&str; 7] = ["src", "tests", "docs", ".github", "desk", "quit", "ui"];
 const GENERATED: [&str; 4] = [
     "ui/node_modules",
     "ui/dist",
@@ -215,6 +215,25 @@ fn từ_điển_có_đủ_mọi_trường_được_xuất_ra_json() {
 
 fn read(path: &str) -> String {
     fs::read_to_string(root().join(path)).unwrap()
+}
+
+#[test]
+fn chỉ_crate_quit_được_dùng_unsafe_và_không_quá_ba_khối() {
+    let workspace = read("Cargo.toml");
+    assert!(workspace.contains("\n[workspace.lints.rust]\nunsafe_code = \"forbid\"\n"));
+    let members = &captures(r"(?m)^members = \[(.+)\]$", &workspace)[0];
+    let mut exempt = Vec::new();
+    for member in captures(r#""([^"]+)""#, members) {
+        if !read(&format!("{member}/Cargo.toml")).contains("\n[lints]\nworkspace = true\n") {
+            exempt.push(member);
+        }
+    }
+    assert!(workspace.contains("\n[lints]\nworkspace = true\n"));
+    assert_eq!(exempt, ["quit"]);
+    assert_eq!(files_under("quit/src"), ["quit/src/lib.rs"]);
+    let source = read("quit/src/lib.rs");
+    let shipped = source.split("#[cfg(test)]").next().unwrap();
+    assert_eq!(captures(r"\b(unsafe)\b", shipped).len(), 3);
 }
 
 #[test]
