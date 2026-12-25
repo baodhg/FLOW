@@ -172,3 +172,124 @@ fn probe_claude_het_han_va_dung_ca_nhom_tien_trinh_khi_qua_han() {
         .unwrap();
     assert!(nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), None).is_err());
 }
+
+#[cfg(test)]
+fn configure_agent(settings: &std::path::Path, program: &std::path::Path) {
+    let agent = json!({
+        "name": "work", "program": program, "arguments": [],
+        "provider": "local", "enabled": false
+    });
+    fs::write(settings, json!({"agents": [agent]}).to_string()).unwrap();
+}
+
+#[cfg(test)]
+fn claude_listing(program: &std::path::Path) {
+    fs::write(
+        program,
+        r#"#!/bin/sh
+read -r request
+echo '{"type":"control_response","response":{"subtype":"success","response":{"models":[{"value":"test-model"}]}}}'
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(program, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+#[test]
+fn danh_sách_model_và_lỗi_làm_mới_chỉ_thuộc_chương_trình_đã_hỏi() {
+    let home = TempDir::new().unwrap();
+    let settings = home.path().join("settings.json");
+    let program = home.path().join("claude");
+    claude_listing(&program);
+    configure_agent(&settings, &program);
+    let registry =
+        AgentRegistry::over(SettingsFile::new(settings.clone()), SearchPath::inherited());
+    let refresh = || {
+        registry
+            .refresh_model_catalog("work")
+            .unwrap()
+            .agents
+            .remove(0)
+    };
+    let first = refresh();
+    assert_eq!(first.choices.unwrap().models, ["test-model"]);
+    assert_eq!(first.model_catalog_source, "claude CLI");
+    assert!(first.model_catalog_refreshed_at_ms.is_some());
+    fs::remove_file(&program).unwrap();
+    let failed = refresh();
+    assert_eq!(failed.choices.unwrap().models, ["test-model"]);
+    assert!(failed.model_catalog_error.is_some());
+    assert_eq!(
+        failed.model_catalog_refreshed_at_ms,
+        first.model_catalog_refreshed_at_ms
+    );
+
+    for next in ["codex", "other/claude", "custom"] {
+        configure_agent(&settings, &home.path().join(next));
+        let listed = registry.list().unwrap().agents.remove(0);
+        assert_eq!(listed.model_catalog_source, "FLOW built-in");
+        assert!(listed.model_catalog_error.is_none());
+        assert!(listed.model_catalog_refreshed_at_ms.is_none());
+        let failed = refresh();
+        assert!(failed.model_catalog_error.is_some());
+        assert_eq!(failed.model_catalog_source, "FLOW built-in");
+        if next == "custom" {
+            assert!(failed.choices.is_none());
+        } else {
+            let models = failed.choices.unwrap().models;
+            assert!(!models.is_empty());
+            assert_eq!(models, listed.choices.unwrap().models);
+            assert!(!models.iter().any(|id| id == "test-model"));
+        }
+    }
+}
+
+#[test]
+fn cli_cũ_báo_lỗi_muộn_không_xoá_danh_sách_model_của_cli_mới() {
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    let home = TempDir::new().unwrap();
+    let settings = home.path().join("settings.json");
+    let old = home.path().join("codex");
+    fs::write(
+        &old,
+        r#"#!/bin/sh
+read -r request
+touch "$0.ready"
+while [ ! -e "$0.finish" ]; do sleep 0.02; done
+exit 1
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&old, fs::Permissions::from_mode(0o700)).unwrap();
+    configure_agent(&settings, &old);
+    let registry =
+        AgentRegistry::over(SettingsFile::new(settings.clone()), SearchPath::inherited());
+    let earlier = registry.clone();
+    let pending = thread::spawn(move || earlier.refresh_model_catalog("work").unwrap());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !old.with_extension("ready").exists() {
+        assert!(Instant::now() < deadline, "the first CLI did not start");
+        thread::sleep(Duration::from_millis(20));
+    }
+    let new = home.path().join("claude");
+    claude_listing(&new);
+    configure_agent(&settings, &new);
+    let current = registry
+        .refresh_model_catalog("work")
+        .unwrap()
+        .agents
+        .remove(0);
+    assert_eq!(current.choices.unwrap().models, ["test-model"]);
+    assert!(!pending.is_finished());
+    fs::write(old.with_extension("finish"), "").unwrap();
+    let late = pending.join().unwrap().agents.remove(0);
+    assert_eq!(late.model_catalog_source, "claude CLI");
+    assert_eq!(late.choices.unwrap().models, ["test-model"]);
+    assert_eq!(
+        late.model_catalog_refreshed_at_ms,
+        current.model_catalog_refreshed_at_ms
+    );
+    assert!(late.model_catalog_error.is_none());
+}

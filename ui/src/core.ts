@@ -87,7 +87,7 @@ export interface AgentSession {
 }
 
 export interface AgentHookStatus {
-  agent: AgentFamily;
+  agent: "claude" | "codex";
   status: "installed" | "missing" | "error";
   error: string | null;
 }
