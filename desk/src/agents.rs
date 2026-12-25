@@ -159,7 +159,10 @@ pub struct AgentSessionInfo {
 
 impl AgentSessionInfo {
     pub fn is_active(&self) -> bool {
-        matches!(self.state.as_str(), SETTING_UP | "running" | "waiting")
+        matches!(
+            self.state.as_str(),
+            SETTING_UP | "running" | "waiting" | "done"
+        )
     }
 
     fn running_command(&self) -> Option<&'static str> {
@@ -1020,7 +1023,7 @@ impl RunningAgent {
         let state = match hook.map(|hook| hook.event.as_str()) {
             _ if self.exit_code.is_some() || self.error.is_some() || self.was_stopped => state,
             Some("waiting") => "waiting",
-            Some("done") => "exited",
+            Some("done") => "done",
             Some("working") => "running",
             _ => state,
         };

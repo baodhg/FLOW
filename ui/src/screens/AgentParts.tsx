@@ -13,6 +13,7 @@ const STATES: Record<ShownAgent["state"], { icon: StatusIconState; name: string 
   setup: { icon: "current", name: "Đang chờ setup" },
   running: { icon: "current", name: "Đang chạy" },
   waiting: { icon: "waiting", name: "Đang chờ" },
+  done: { icon: "done", name: "Xong lượt, chờ lệnh mới" },
   exited: { icon: "done", name: "Đã xong" },
   stopped: { icon: "idle", name: "Đã dừng" },
   failed: { icon: "failed", name: "Lỗi" },

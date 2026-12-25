@@ -253,6 +253,45 @@ fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> Test
 }
 
 #[test]
+fn hook_báo_xong_khi_tiến_trình_còn_sống_thì_phiên_vẫn_đang_hoạt_động() -> TestResult {
+    let root = TempDir::new()?;
+    let hook_state = root.path().join("agent-hooks.jsonl");
+    let session_file = root.path().join("session");
+    let definition = AgentDefinition {
+        arguments: vec![
+            "-c".to_owned(),
+            format!(
+                "printf %s \"$FLOW_AGENT_HOOK_SESSION\" > {}; sleep 20",
+                session_file.display()
+            ),
+        ],
+        enabled: true,
+        ..AgentDefinition::new("fake", Path::new("/bin/sh"), "local")
+    };
+    let pty = Arc::new(Supervisor::new(16 * 1024));
+    let supervisor = AgentSupervisor::with_hook_state(Arc::clone(&pty), hook_state.clone());
+    let id = supervisor.start(&definition, "main".to_owned(), root.path())?;
+    for _ in 0..40 {
+        if session_file.is_file() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let session = fs::read_to_string(session_file)?;
+    HookStore::new(hook_state).record(HookEvent {
+        session,
+        event: "done".to_owned(),
+        question: None,
+        at_ms: 1,
+    })?;
+    let listed = supervisor.session(id).unwrap();
+    assert_eq!(listed.state, "done");
+    assert!(listed.is_active());
+    supervisor.stop(id)?;
+    Ok(())
+}
+
+#[test]
 fn trạng_thái_hook_working_không_ghi_đè_tiến_trình_đã_thoát() -> TestResult {
     let root = TempDir::new()?;
     let hook_state = root.path().join("agent-hooks.jsonl");

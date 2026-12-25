@@ -108,6 +108,17 @@ fn chuỗi_trạng_thái_sinh_đúng_một_mục_cho_mỗi_lần_chuyển() -> T
 }
 
 #[test]
+fn hook_báo_xong_rồi_tiến_trình_thoát_chỉ_sinh_một_mục_xong() -> TestResult {
+    let home = Home::new()?;
+    let inbox = home.inbox();
+    for state in ["running", "done", "running", "done", "exited"] {
+        inbox.observe(&[session(1, "/repo", state)]);
+    }
+    assert_eq!(kinds(&inbox.state()), [InboxKind::Done, InboxKind::Done]);
+    Ok(())
+}
+
+#[test]
 fn phiên_lỗi_có_mục_còn_phiên_người_dùng_dừng_thì_không() -> TestResult {
     let home = Home::new()?;
     let inbox = home.inbox();

@@ -86,7 +86,7 @@ impl InboxKind {
     fn of(state: &str) -> Option<Self> {
         match state {
             "waiting" => Some(Self::Waiting),
-            "exited" => Some(Self::Done),
+            "done" | "exited" => Some(Self::Done),
             "failed" => Some(Self::Failed),
             _ => None,
         }
@@ -282,7 +282,11 @@ impl Watch {
     fn observe(&self, state: &mut State, sessions: &[AgentSessionInfo]) {
         let entered: Vec<(&AgentSessionInfo, InboxKind)> = sessions
             .iter()
-            .filter(|session| state.seen.get(&session.id) != Some(&session.state))
+            .filter(|session| {
+                let before = state.seen.get(&session.id).map(String::as_str);
+                before != Some(session.state.as_str())
+                    && !(before == Some("done") && session.state == "exited")
+            })
             .filter_map(|session| Some((session, InboxKind::of(&session.state)?)))
             .collect();
         state.seen = sessions

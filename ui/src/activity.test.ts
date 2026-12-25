@@ -19,6 +19,15 @@ test("nhóm phiên theo trạng thái, việc cần người dùng đứng trư�
   ]);
 });
 
+test("agent xong lượt mà còn chạy đứng ngay sau nhóm đang chạy", () => {
+  const groups = groupByState([session(1, "exited"), session(2, "done"), session(3, "running")]);
+  assert.deepEqual(groups.map(({ title, sessions }) => [title, sessions.map(({ id }) => id)]), [
+    ["Đang chạy", [3]],
+    ["Xong lượt", [2]],
+    ["Đã xong", [1]],
+  ]);
+});
+
 test("chấm cam chỉ hiện khi có phiên đang chờ hoặc lỗi", () => {
   assert.equal(needsAttention([session(1, "running"), session(2, "stopped"), session(3, "exited")]), false);
   assert.equal(needsAttention([session(1, "waiting")]), true);
