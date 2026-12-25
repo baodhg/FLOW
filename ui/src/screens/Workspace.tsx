@@ -7,10 +7,11 @@ import { pastedText } from "../agentText";
 import { hasMoved, listedBranches, trailText, versionOf } from "../branchTrail";
 import type { BranchGroups } from "../branchTrail";
 import { forgetAgentSession, stopAgentSession, writeTerminal } from "../core";
-import type { AgentSession, CompareMode, Failure, Meta, OpenedFolder, WorktreeChoice } from "../core";
+import type { AgentSession, CompareMode, Failure, Meta, OpenedFolder, PastSession, WorktreeChoice } from "../core";
 import type { InterfaceStore } from "../interfaceStore";
 import {
   AgentIcon,
+  ClockIcon,
   CloseIcon,
   ContextMenu,
   CopyIcon,
@@ -44,10 +45,10 @@ import {
 import type { Command, DiffMode, ShellLayout } from "../kit";
 import { pathIn } from "../searchHits";
 import type { SplitDirection } from "../terminalLayout";
-import { activeTab, closeGroup, closeTab, groupOf, moveTab, moveToSide, openTab, resizeGroups, selectGroup, selectTab, splitGroup, tabKey, tabsOf, tabsToClose } from "../workspaceLayout";
+import { activeTab, closeGroup, closeTab, groupOf, isPassing, moveTab, moveToSide, openTab, resizeGroups, selectGroup, selectTab, splitGroup, tabKey, tabsOf, tabsToClose } from "../workspaceLayout";
 import type { Centre, CloseScope, WorkTab } from "../workspaceLayout";
 import type { MenuItem } from "../kit/MenuList";
-import { EMPTY_WORKSPACE, centreSet, isWorkspaceState, panelSet, terminalToCentre, terminalToPanel, withAgents, withoutWorktree } from "../workspaceState";
+import { EMPTY_WORKSPACE, centreSet, isWorkspaceState, panelSet, terminalToCentre, terminalToPanel, withAgents, withPast, withoutWorktree } from "../workspaceState";
 import type { WorkspaceState } from "../workspaceState";
 import { SidebarLists } from "./ActivityList";
 import { AgentState } from "./AgentParts";
@@ -59,6 +60,7 @@ import { FailureNotice } from "./FailureNotice";
 import { FileTab } from "./FileTab";
 import type { LineGoal } from "./FileTab";
 import { FilesPanel } from "./FilesPanel";
+import { HistoryTab } from "./HistoryTab";
 import { NewAgent } from "./NewAgent";
 import { QuickOpen } from "./QuickOpen";
 import { ReviewKeeper, ReviewShelf, ReviewView, branchName, firstChoice, notesKey, reviewKey, usableMode } from "./ReviewContext";
@@ -167,6 +169,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const [fileTurn, setFileTurn] = useState(0);
   const [lines, setLines] = useState<Record<string, LineGoal>>({});
   const [goals, setGoals] = useState<Record<string, FileGoal>>({});
+  const [pastTitles, setPastTitles] = useState<ReadonlyMap<string, string>>(new Map());
   const [creating, setCreating] = useState<{ worktree: WorktreeChoice & { id: string }; anchor?: DOMRect }>();
   const [contextFailure, setContextFailure] = useState<string>();
   const frame = useRef<HTMLDivElement>(null);
@@ -176,12 +179,16 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
 
   const show = useStable((tab: WorkTab) => {
     onShow();
-    update((current) => ({ ...current, worktree: tab.worktree, centre: openTab(current.centre, tab) }));
+    update((current) => ({ ...current, worktree: tab.kind === "history" && !choices.some(({ id }) => id === tab.worktree) ? current.worktree : tab.worktree, centre: openTab(current.centre, tab) }));
   });
   const pickWorktree = useStable((id: string) => show({ kind: "diff", worktree: id }));
   const idAt = (worktree: string) => choices.find(({ path, id }) => id !== null && path === worktree)?.id ?? worktreeId(root ?? "", worktree);
   const idOf = (session: AgentSession) => idAt(session.worktree);
   const pickSession = (session: AgentSession) => show({ kind: "agent", session: session.id, worktree: idOf(session) });
+  const openPast = (session: PastSession, isPinned: boolean) => {
+    setPastTitles((titles) => new Map([...titles, [session.id, session.title]]));
+    show({ kind: "history", session: session.id, worktree: idAt(session.worktree ?? session.folder), isPreview: !isPinned });
+  };
   const openChange = useStable((path: string, file: string) => {
     const worktree = idAt(path);
     setGoals((all) => ({ ...all, [worktree]: { path: file } }));
@@ -239,6 +246,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     window.addEventListener("focus", refreshAll);
     return () => window.removeEventListener("focus", refreshAll);
   }, []);
+  useEffect(() => update((current) => withPast(current, new Set(pastTitles.keys()))), [root]);
   useEffect(() => {
     if (!agents.sessions || !list.data || root === undefined) return;
     const places = new Map(agents.sessions.map((session) => [session.id, [idOf(session), worktreeId(root, session.worktree)]]));
@@ -356,8 +364,13 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
       const { name, folder: inside } = placeLabel(tab.worktree, tab.path);
       return { icon: <FileIcon />, name, tip: [branchOf(tab.worktree), [inside, name].filter(Boolean).join("/")].join("\n") };
     }
+    if (tab.kind === "history") {
+      const title = pastTitles.get(tab.session) || "Phiên cũ";
+      return { icon: <ClockIcon />, name: title, tip: title };
+    }
     if (tab.kind === "agent") {
       const session = sessions.find(({ id }) => id === tab.session);
+      if (session?.resumed_title) return { icon: <AgentState session={session} />, name: `${session.name}: ${session.resumed_title}`, tip: `Tiếp tục: ${session.resumed_title}\n${tipOf(session)}` };
       return session ? { icon: <AgentState session={session} />, name: session.name, detail: branchOf(tab.worktree).split("/").at(-1), tip: tipOf(session) } : { icon: <AgentIcon />, name: "agent" };
     }
     const pane = terminals.at(centreSet(tab.id), tab.worktree).active;
@@ -369,6 +382,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
       return <FileTab key={tab.path} path={tab.path} worktree={tab.worktree} goal={lines[tab.path]} version={`${search.meta?.request_id}:${fileTurn}`} hits={search.hits} current={search.current} step={search.step} />;
     }
     if (tab.kind === "terminal") return <CentreTerminal key={tab.id} terminals={terminals.at(centreSet(tab.id), tab.worktree)} isCurrent={isCurrent && isShown} onLower={() => lower(tab.id)} />;
+    if (tab.kind === "history") return pastTitles.has(tab.session) ? <HistoryTab key={tab.session} id={tab.session} agents={agents} onResumed={created} onOpen={pickSession} /> : null;
     const session = sessions.find(({ id }) => id === tab.session);
     if (!session) return null;
     const removed = async () => {
@@ -531,7 +545,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
               onWorktree={pickWorktree}
               onFile={openFile}
             />
-            {folder && <SidebarLists onChange={openChange} list={list} failure={agents.failure} sessions={sessions} branches={agents.branches} selected={selected} shownSession={shown?.kind === "agent" ? shown.session : undefined} onWorktree={pickWorktree} onSession={(session: ShownAgent) => pickSession(session)} onNewAgent={askAgent} onTreeMenu={openTreeMenu} onSessionMenu={openSessionMenu} />}
+            {folder && <SidebarLists root={root} shownPast={shown?.kind === "history" ? shown.session : undefined} onPast={openPast} onChange={openChange} list={list} failure={agents.failure} sessions={sessions} branches={agents.branches} selected={selected} shownSession={shown?.kind === "agent" ? shown.session : undefined} onWorktree={pickWorktree} onSession={(session: ShownAgent) => pickSession(session)} onNewAgent={askAgent} onTreeMenu={openTreeMenu} onSessionMenu={openSessionMenu} />}
           </Sidebar>
         }
       >
@@ -544,7 +558,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
               empty={welcome}
               onFocusGroup={(group) => arrange((current) => selectGroup(current, group))}
               onSelect={show}
-              onPin={(tab) => tab.kind === "file" && show({ ...tab, isPreview: false })}
+              onPin={(tab) => isPassing(tab) && show({ ...tab, isPreview: false })}
               onClose={closeTerminal}
               onCloseGroup={(group) => arrange((current) => closeGroup(current, group))}
               onSplit={split}

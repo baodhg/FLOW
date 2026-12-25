@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EMPTY_CENTRE, activeTab, closeTab, groupOf, isCentre, keepTabs, moveTab, moveToSide, openTab, resizeGroups, selectTab, splitGroup, tabKey, tabsToClose } from "./workspaceLayout.ts";
+import { EMPTY_CENTRE, activeTab, closeTab, groupOf, isCentre, keepTabs, moveTab, moveToSide, openTab, resizeGroups, selectTab, splitGroup, tabKey, tabsOf, tabsToClose } from "./workspaceLayout.ts";
 import type { Centre, WorkTab } from "./workspaceLayout.ts";
 
 const agent = (session: number): WorkTab => ({ kind: "agent", session, worktree: "." });
@@ -133,4 +133,13 @@ test("đóng tab khác, đóng bên phải và đóng cả cây chỉ tính tron
   assert.deepEqual(keys(tabsToClose(two, "agent:2", "right")), []);
   assert.deepEqual(keys(tabsToClose(two, "agent:3", "tree")), ["agent:1", "agent:3"]);
   assert.deepEqual(keys(tabsToClose(two, "agent:9", "others")), []);
+});
+
+test("phiên cũ mở ở tab xem tạm, phiên sau thay phiên trước, giữ lại thì không bị thay", () => {
+  const past = (session: string, isPreview = true): WorkTab => ({ kind: "history", session, worktree: "a", isPreview });
+  const two = openTab(openTab(EMPTY_CENTRE, past("one")), past("two"));
+  assert.deepEqual(tabsOf(two).map(tabKey), ["history:two"]);
+  const kept = openTab(openTab(two, past("two", false)), past("three"));
+  assert.deepEqual(tabsOf(kept).map(tabKey), ["history:two", "history:three"]);
+  assert.equal(isCentre(kept), true);
 });

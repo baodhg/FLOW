@@ -46,6 +46,12 @@ impl Place {
     }
 }
 
+pub fn allowed_folders(selection: &Selection, registry: &AgentRegistry) -> Result<Vec<PathBuf>> {
+    let mut folders = vec![selection.root()?];
+    folders.extend(worktree_folder(registry)?);
+    Ok(folders)
+}
+
 pub fn worktree_folder(registry: &AgentRegistry) -> Result<Option<PathBuf>> {
     let chosen = registry.settings()?.worktree_directory;
     Ok(chosen.and_then(|folder| folder.canonicalize().ok()))
