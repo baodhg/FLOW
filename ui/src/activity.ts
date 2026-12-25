@@ -6,6 +6,7 @@ const GROUPS: { state: AgentSession["state"]; title: string }[] = [
   { state: "failed", title: "Lỗi" },
   { state: "setup", title: "Đang setup" },
   { state: "running", title: "Đang chạy" },
+  { state: "done", title: "Xong lượt" },
   { state: "stopped", title: "Đã dừng" },
   { state: "exited", title: "Đã xong" },
 ];
