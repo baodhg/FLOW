@@ -117,3 +117,4 @@
 .ib-error { margin: 8px 4px; color: var(--fl-fail); font-size: 11px; overflow-wrap: anywhere; }
 
 .ib-settings.fl-setting-group { margin-top: 0; border-top: 0; }
+.fl-root .ws-rail .ib-bell > b { top: 3px; right: 3px; bottom: auto; background: #e5484d; color: #fff; box-shadow: 0 0 0 2px var(--fl-canvas); }

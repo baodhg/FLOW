@@ -108,7 +108,7 @@ Người dùng duyệt ngày 2026-12-25. Đi theo REQ-032.
 
 Người dùng duyệt ngày 2026-12-25. Đi theo REQ-035.
 
-- Chuông Thông báo là icon ở đầu thanh icon bên phải, trên các icon khung, có số mục chưa đọc ở góc. Hộp tin đang có lỗi thì chuông có dấu ✕, mở ra thấy nguyên nhân.
+- Chuông Thông báo là icon ở đầu thanh icon bên phải, trên các icon khung, có số mục chưa đọc trong chấm đỏ ở góc trên. Hộp tin đang có lỗi thì chuông có dấu ✕, mở ra thấy nguyên nhân.
 - Bảng mở sang trái, sát chuông, đóng khi bấm ra ngoài hoặc `Esc`. Lọc theo Tất cả, Chờ bạn, Xong, Lỗi; mới nhất ở trên. Đáy bảng ghi số chưa đọc và số mục cũ đã bỏ.
 - Mỗi mục có ký hiệu loại, tên agent, repo và thư mục cây, mốc thời gian ngắn; chưa đọc thì có chấm cam. Bấm mục thì mở tab agent và đánh dấu đã đọc. Phiên không còn thì mở diff của cây; cây cũng không còn thì chỉ đánh dấu đã đọc.
 - Mục mới hiện thành thông báo nổi ở góc dưới bên phải trong 6 giây, tối đa ba thẻ, ở mọi màn. Đang nhìn đúng tab của phiên đó thì mục vào thẳng trạng thái đã đọc, không hiện thẻ.
