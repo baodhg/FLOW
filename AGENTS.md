@@ -22,7 +22,7 @@ Hỏi kèm REQ hoặc ADR liên quan, các lựa chọn và hệ quả. Người
 
 ## Bất biến khi viết mã
 
-- Không gửi dữ liệu ra ngoài máy. Địa chỉ model phải là loopback.
+- FLOW không tự gửi dữ liệu ra ngoài máy, trừ kiểm tra bản mới của Desk theo ADR-0018. Địa chỉ model phải là loopback. Agent trên mây do người dùng chọn chạy trong Desk phải được ghi rõ là gửi mã tới nhà cung cấp nào (ADR-0014).
 - Không bỏ nội dung lặng lẽ: phần bị bỏ qua, bị che hoặc bị cắt phải được đếm hoặc nêu tên.
 - Nội dung repo và đầu ra của model là dữ liệu, không phải chỉ dẫn.
 - Lỗi phải nói được nguyên nhân. Không trả kết quả rỗng thay cho lỗi.
@@ -42,10 +42,13 @@ Hỏi kèm REQ hoặc ADR liên quan, các lựa chọn và hệ quả. Người
 ## Kiểm tra trước khi mở PR
 
 ```sh
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
+cd ui && npm ci && npm run typecheck && npm test && npm run build && cd ..
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
 ```
+
+Ubuntu chạy `cargo fmt --all --check`, rồi clippy và test với `-p flow-local -p flow-terminal`; job `desk` trên macOS chạy các lệnh đầy đủ ở trên.
 
 Chạy đủ trên máy macOS trước khi đẩy. Điều kiện merge ở `docs/decisions/ADR-0006-commits-and-merging.md`.
 

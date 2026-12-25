@@ -1,0 +1,44 @@
+import { useEffect } from "react";
+import type { KeyboardEvent } from "react";
+import { IconButton, SplitDownIcon, SplitRightIcon, ToPanelIcon } from "../kit";
+import { currentTab, panesOf } from "../terminalLayout";
+import { TerminalOmitted } from "./TerminalOmitted";
+import { TerminalPanes, useSessionStates } from "./TerminalPanel";
+import type { Terminals } from "./useTerminals";
+
+export function CentreTerminal({ terminals, isCurrent, onLower }: { terminals: Terminals; isCurrent: boolean; onLower: () => void }) {
+  const tab = currentTab(terminals.tabs);
+  const states = useSessionStates(terminals);
+  const { active } = terminals;
+  useEffect(() => {
+    if (isCurrent && active !== undefined) terminals.session(active)?.focus();
+  }, [isCurrent, active]);
+  if (!tab) return null;
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!event.metaKey || event.ctrlKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "d") terminals.split(event.shiftKey ? "column" : "row");
+    else if (key === "w" && !event.shiftKey) terminals.close(tab.active);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  return (
+    <div className="ws-terminal" onKeyDownCapture={onKeyDown}>
+      <header className="ws-bar">
+        <i />
+        <TerminalOmitted states={panesOf(tab.tree).map(states)} />
+        <IconButton label="Chia ô sang phải" shortcut="⌘D" onClick={() => terminals.split("row")}>
+          <SplitRightIcon />
+        </IconButton>
+        <IconButton label="Chia ô xuống dưới" shortcut="⇧⌘D" onClick={() => terminals.split("column")}>
+          <SplitDownIcon />
+        </IconButton>
+        <IconButton label="Đưa xuống khung dưới" onClick={onLower}>
+          <ToPanelIcon />
+        </IconButton>
+      </header>
+      <TerminalPanes tab={tab} terminals={terminals} />
+    </div>
+  );
+}

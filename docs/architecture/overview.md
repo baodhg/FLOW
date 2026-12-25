@@ -5,8 +5,8 @@
 ```
 4 Giao diện   main · commands
 3 Đầu ra      output
-2 Khả năng    ask · retrieval · search · definitions · context · bench · page
-1 Nguồn       workspace · harness · runtime · machine
+2 Khả năng    ask · retrieval · exact_search · search · definitions · context · bench · page · past_sessions · agent_usage
+1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
 0 Nền         error · process · text
 ```
 
@@ -15,24 +15,76 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | Module | Tầng | Việc | Dùng |
 |---|---|---|---|
 | `main` | 4 giao diện | Đọc tham số, in kết quả, chọn mã thoát | `error`, `output` |
-| `commands` | 4 giao diện | Mỗi lệnh gọi lõi và soạn kết quả | `ask`, `bench`, `context`, `error`, `harness`, `machine`, `output`, `page`, `runtime`, `search`, `workspace` |
-| `output` | 3 đầu ra | Lớp bọc JSON, metadata, cảnh báo, schema | `ask`, `bench`, `context`, `error`, `harness`, `machine`, `page`, `runtime`, `search`, `workspace` |
+| `commands` | 4 giao diện | Mỗi lệnh gọi lõi và soạn kết quả | `ask`, `bench`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `output`, `page`, `runtime`, `search`, `workspace` |
+| `output` | 3 đầu ra | Lớp bọc JSON, metadata, cảnh báo, schema | `ask`, `bench`, `branch_trail`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `page`, `runtime`, `search`, `workspace` |
 | `ask` | 2 khả năng | Hỏi model và kiểm từng trích dẫn | `context`, `error`, `harness`, `retrieval`, `runtime`, `search`, `workspace` |
 | `bench` | 2 khả năng | Đo tốc độ với prompt lấy từ mã thật | `error`, `machine`, `runtime`, `workspace` |
 | `context` | 2 khả năng | Ghép luật và mã trong ngân sách token | `error`, `harness`, `search`, `text` |
 | `definitions` | 2 khả năng | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy | `search`, `workspace` |
 | `retrieval` | 2 khả năng | Bốn thao tác chỉ đọc và tập dòng đã hiện | `definitions`, `search`, `text`, `workspace` |
 | `search` | 2 khả năng | Cắt đoạn theo dòng, xếp hạng BM25 | `error`, `page`, `text`, `workspace` |
+| `exact_search` | 2 khả năng | Tìm từng chỗ khớp theo dòng và cột ký tự | `error`, `page`, `workspace` |
 | `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
+| `agent_usage` | 2 khả năng | Tổng hợp bộ đếm và hạn mức theo nguồn đã bật | `past_sessions`, `transcripts` |
+| `past_sessions` | 2 khả năng | Phiên agent cũ trong bộ nhớ: lọc theo thư mục, tìm không dấu, phân trang; chỉ Desk dùng | `error`, `text`, `transcripts` |
+| `git` | 1 nguồn | Liệt kê, đọc diff và tạo/xoá worktree qua lệnh Git đã cách ly | `error`, `process`, `workspace` |
+| `changed_paths` | 1 nguồn | Liệt kê tên tệp đã đổi kèm giờ sửa, từ `git status` và từ khoảng commit | `error`, `git`, `process` |
+| `branch_trail` | 1 nguồn | Chụp điểm xuất phát, theo dõi reflog và trạng thái nhánh, tạo diff có nhãn | `changed_paths`, `error`, `git`, `process` |
 | `harness` | 1 nguồn | Luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn) | `process`, `workspace` |
+| `app_usage` | 1 nguồn | CPU, RAM, mạng gộp theo ứng dụng trên macOS | `monitor`, `process` |
+| `monitor` | 1 nguồn | Bộ đếm tài nguyên động của macOS | `machine`, `process` |
 | `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |
 | `runtime` | 1 nguồn | Gọi llama-server trên loopback và kiểm trần 256 token suy nghĩ mỗi lượt đọc và trả lời | `error`, `workspace` |
 | `workspace` | 1 nguồn | Đọc tệp, bỏ tệp bí mật, che dòng bí mật | `error` |
+| `transcripts` | 1 nguồn | Tìm và đọc bản ghi phiên của Claude và Codex, che bí mật | `workspace` |
 | `error` | 0 nền | Mã lỗi và gợi ý dùng chung | không |
 | `process` | 0 nền | Chạy chương trình khác có giới hạn thời gian | không |
 | `text` | 0 nền | Tách từ, bỏ dấu, ước lượng token | không |
 
-Một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, phần cứng qua `machine`.
+Lõi và CLI là một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, cấu hình phần cứng qua `machine`, bộ đếm động qua `monitor`, mức dùng theo ứng dụng qua `app_usage`.
+
+## Desk
+
+Theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), `desk/` là crate riêng `flow-desk` trong cùng Cargo workspace, gọi thẳng thư viện `flow_local`. Lõi không biết tới Desk hay Tauri.
+
+```
+ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
+```
+
+- Trang gọi được 55 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, hộp tin, cập nhật, server MCP, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent, nơi chạy và lựa chọn setup; chương trình, tham số và môi trường lấy từ cài đặt người dùng. `save_agent_launch` đổi các mục này, và chỉ ghi sau khi người dùng bấm Lưu ở hộp xác nhận của hệ điều hành.
+- Lệnh setup và archive của worktree chạy trong PTY riêng do `worktree_command` mở, có mã terminal riêng. Khi `startup` là `wait`, lõi giữ sẵn mã phiên rồi mới mở agent bằng mã đó sau khi setup thoát với mã 0; `create_agent_session` trả lời ngay, không chờ. `attach_agent` mở được cả terminal của agent lẫn của hai lệnh này. `remove_agent_worktree` chờ archive ở luồng nền riêng.
+- Server MCP dùng chung nằm ở mục `mcp_servers` của tệp cài đặt. Khi khởi chạy hoặc tiếp tục một phiên, `mcp_delivery` thêm cờ cho Claude hoặc Codex theo agent và repo của cây; cấu hình của agent không bị sửa. Codex đã có server cùng tên thì server của FLOW mang tên `<tên>-2`, vì Codex gộp hai mục trùng tên và báo lỗi khi khác kiểu.
+- Người dùng chọn thư mục bằng tham số khi mở Desk hoặc hộp thoại của hệ điều hành. Trang không gửi được thư mục gốc.
+- `read_file` chỉ mở tệp mà `search_stream` đọc được; `workspace` tự kiểm đường dẫn.
+- `list_files` chỉ đọc tên tệp của một worktree, đi qua `Place::find`, dừng ở 20.000 tệp và đếm phần không hiện theo lý do. Tệp nhị phân hoặc quá lớn vẫn có tên vì nội dung chưa được đọc; mở ra mới báo lý do. Repo lồng bên trong không được đi vào. Trang đọc lại mỗi lần mở bảng Đi tới, giữ trong bộ nhớ và bỏ danh sách của worktree không còn cần; việc tìm khớp chạy ở trang.
+- Giao diện có một màn Workspace gồm cây worktree và phiên agent, nhóm tab ở giữa, khung terminal ở dưới và các khung Tệp, Tìm mã, Thay đổi, Nhận xét ở bên phải. Tổng quan và Cài đặt là trang quản lý, có `PageHeader` và chiếm cả vùng chính. Đổi màn không làm mất phiên hay bố cục.
+- Bố cục được nhớ theo từng thư mục trong phần `interface` của tệp cài đặt ([ADR-0013](../decisions/ADR-0013-personal-settings-file.md)), tối đa 20 thư mục gần nhất. `settings` là nơi duy nhất ghi tệp này và giữ nguyên mục nó không biết.
+- `search_stream` nhận danh sách worktree cần tìm; vắng thì tìm cả thư mục đang mở. Desk che bí mật trên cả tệp trước khi tìm.
+- `search_stream` gửi các lô hit trong lúc quét trang đầu qua kênh Tauri; `cancel_search` dừng truy vấn cũ khi câu tìm đổi. Trang kế chỉ gửi kết quả sau khi tính đúng con trỏ.
+- Workspace, Tổng quan, terminal và agent dùng dữ liệu thật. Các mục Model, Chia sẻ, Harness và Swap còn là dữ liệu mẫu, có ghi rõ trên màn hình.
+- Mã worktree là đường dẫn tính từ thư mục đang mở, hoặc đường dẫn đầy đủ khi cây nằm trong thư mục worktree đã chọn; `places` đổi mã thành thư mục. `git` từ chối đường dẫn ra ngoài, liên kết tượng trưng và thư mục không phải worktree của chính repo đó.
+- Nhận xét soát diff giữ trong bộ nhớ của trang, đóng Desk là mất. Trang gộp thành văn bản yêu cầu rồi dán vào phiên agent của worktree đó khi người dùng bấm gửi.
+- `branches` chụp điểm xuất phát của cây trước khi agent chạy và chỉ giữ trong bộ nhớ. Cây có agent đang chạy thì một luồng đọc nhánh mỗi giây, bằng `poll` của `branch_trail`; tệp ref không đổi và không có tệp nhánh mới hay mất thì không chạy git, 30 giây đối chiếu đầy đủ một lần. Có thay đổi thì đẩy cả danh sách cây qua kênh của `watch_branches`; trang không hỏi lặp. Agent cuối cùng của cây dừng thì đọc thêm một lần rồi nghỉ; đóng Desk thì dừng mọi luồng.
+- `file_changes` gán tệp đã đổi cho phiên agent, chỉ giữ trong bộ nhớ. Giờ đổi là giờ sửa của tệp, so với các khoảng agent chạy. Có agent đang có đầu ra (trạng thái `running`) thì gán cho mọi agent như vậy, không thì cho mọi agent đang chờ. Tệp bị xoá, hoặc hiện ra với giờ sửa cũ hơn lần đọc trước, thì lấy lúc phát hiện. Tệp đã bẩn lúc agent bắt đầu giữ giờ sửa cũ nên không gán cho agent đó.
+- `folder_changes` chỉ đọc tệp có giờ sửa sau lúc agent đầu tiên bắt đầu trong thư mục không git, lọc và đếm mục bỏ qua bằng luật của `list_files`, và gán tệp cho phiên agent theo khoảng chạy.
+- Theo [ADR-0018](../decisions/ADR-0018-desk-update-check.md), cửa sổ chính đọc công tắc kiểm tra bản mới khi mở. Nếu bật, trang yêu cầu Rust kiểm ngay và mỗi 24 giờ. Rust đọc lại công tắc trước khi chạy curl ở luồng nền, so phiên bản và giữ một mục bản mới trong bộ nhớ của Hộp tin. Tắt hoặc đóng cửa sổ thì huỷ lần kiểm đang chạy và xoá mục này. Chỉ khi bấm thông báo, Rust mới mở trang tag đã kiểm bằng trình duyệt hệ thống.
+- `inbox` so trạng thái của mọi phiên agent mỗi giây khi còn phiên chạy, ở một luồng riêng nên không phụ thuộc trang. Phiên chuyển sang `waiting`, `exited` hoặc `failed` thì thêm một mục; ở yên trạng thái cũ thì không. Mục nằm trong `inbox.json` cạnh `settings.json`, tối đa 200, phần bị bỏ được đếm. Trang nhận cả danh sách qua kênh của `watch_inbox`. Tệp hỏng thì được đổi tên thành `inbox.broken-<mili giây>.json`, danh sách mới bắt đầu và hộp tin nêu lý do; tệp không đọc được thì để nguyên và mục mới không được lưu. Hai Desk mở cùng lúc giữ hai danh sách riêng, bản ghi sau đè bản ghi trước.
+- Tên tệp lấy từ `git status` mà `poll` vốn chạy. Đọc thêm một `git status` khi một agent từ đang chạy sang chờ hoặc kết thúc, và một `git diff --name-status` từ điểm xuất phát khi `HEAD` đổi. Tệp đổi mà không có hai việc đó thì chờ lần đối chiếu 30 giây.
+- Gán theo giờ sửa là ước đoán: người dùng sửa tay lúc agent chạy vẫn tính cho agent, tệp bị sửa nhiều lần chỉ giữ lần cuối, và chuyển nhánh hay kéo commit về làm mới giờ sửa của nhiều tệp cùng lúc.
+- Dòng nhánh thuộc về cây, không thuộc về phiên. Nhiều agent chung một cây dùng điểm xuất phát sớm nhất còn giữ; đóng phiên đó thì chuyển sang điểm kế tiếp. Agent mới vào một cây không còn agent nào chạy thì bắt đầu điểm mới. Riêng danh sách tệp tính từ điểm sớm nhất của các phiên chưa đóng, để phiên đã xong vẫn giữ tệp của nó.
+
+Crate `terminal/` cung cấp lõi PTY cho Desk, tách khỏi các tầng module của `flow-local` và không được CLI sử dụng.
+
+Crate `quit/` trả lời macOS khi Dock, đăng xuất hoặc tắt máy muốn thoát Desk. Đây là crate duy nhất được dùng `unsafe` ([ADR-0015](../decisions/ADR-0015-unsafe-only-in-quit-crate.md)); việc hỏi người dùng nằm ở `desk/src/window.rs`.
+
+- Desk giữ một `Supervisor` và lấy shell từ `$SHELL`. Trang chỉ gửi đường dẫn tương đối; `workspace::locate_folder` tự ghép và kiểm.
+- Đầu ra đi theo kênh riêng của từng terminal, mỗi lần chỉ gửi phần mới. Trang báo số byte đã hiện; quá 512 KiB chưa hiện thì Desk ngừng gửi, giữ tối đa 2 MiB mới nhất và đếm phần bị bỏ. Kênh này cũng báo tên tiến trình tiền cảnh khi tên đổi, đọc từ PTY và `ps`.
+- Trang tải lại hoặc Desk thoát thì mọi terminal dừng. Tab terminal được nhớ và mở lại bằng shell mới khi người dùng xem tới. Tiến trình canh, chạy từ cùng binary với tham số `--guard-terminals`, dọn phần còn sót khi Desk bị buộc thoát.
+- `ui/` dùng xterm.js để vẽ. `freezePrototype` khoá `Object.prototype`, nên `ui/frozenPrototype.mjs` đổi một phép gán của xterm lúc build; xterm đổi cách viết thì build dừng.
+
+`search_path` hỏi shell đăng nhập của người dùng một lần lúc mở để lấy `PATH`; việc tìm agent chờ câu trả lời, còn cửa sổ, terminal và theo dõi nhánh thì không. Agent chạy với `PATH` này.
+
+Agent dùng cùng `Supervisor` có trình canh với terminal; `attach_agent` nối đầu ra của phiên vào trang theo cùng cách. Phiên agent sống tới khi người dùng dừng hoặc đóng Desk. Khi hook được bật, Desk thêm lệnh hook vào cấu hình Claude hoặc Codex sau khi sao lưu, rồi truyền mã phiên và đường dẫn tệp trạng thái bằng biến môi trường lúc chạy. Hook ghi JSONL cục bộ; IPC ghép trạng thái và câu hỏi gần nhất vào phiên. Tạo/xoá worktree dùng Git với hook, fsmonitor, attributes, filter và diff driver bị vô hiệu hoá. Thư mục được phép lấy từ repo đang mở và thư mục worktree trong `settings.json`; không lấy từ git metadata.
 
 ## Truy xuất cho hỏi đáp
 
@@ -60,7 +112,7 @@ Lý do của từng lựa chọn nằm ở [sổ quyết định](../decisions/R
 
 1. Có REQ `agreed` và thuộc mốc hiện tại.
 2. Phần đọc tệp đi qua `workspace`, gọi model đi qua `runtime`, chạy chương trình đi qua `process`. Không mở đường thứ hai.
-3. Thư viện nằm trong `src/`, CLI chỉ đọc tham số và in kết quả.
+3. Khả năng nằm trong `src/`. CLI chỉ đọc tham số và in kết quả; Desk chỉ nhận lệnh IPC và gọi lõi.
 4. Hành vi có test trong `tests/`, đặt theo điều người dùng thấy.
 
 ## Tích hợp FLOW Harness
@@ -89,3 +141,25 @@ Bản thử 0.1 (Rust và Python) và bản thử TypeScript là nguồn ý tư�
 - Tệp ẩn không được đọc, kể cả cấu hình CI trong `.github`. Chúng được đếm là `hidden`.
 - Tệp bị `.gitignore` loại và liên kết tượng trưng không được đọc và chưa được đếm.
 - `bench` không nhận ra chương trình khác đang dùng GPU, nên số đo có thể thấp hơn thực tế.
+
+### Bộ đo tài nguyên macOS
+
+REQ-034 chạy trong tiến trình Desk, một bộ lấy mẫu dùng chung cho thanh menu và bảng.
+
+- `monitor` lấy mẫu mỗi hai giây, giữ 60 mẫu trong RAM. `systemstat` đọc CPU và bộ nhớ, `sysinfo` đọc mạng; cả hai là API Rust an toàn nên phần này không cần `unsafe`. Áp lực bộ nhớ đọc bằng `sysctl`, mỗi hai giây khi bảng mở và mỗi mười giây khi đóng.
+- Phép đo mạng cộng các giao diện `en*`. Tập giao diện đổi hoặc bộ đếm giảm thì đợi mẫu kế tiếp.
+- `agent_usage` phục vụ Tổng quan qua `read_agent_usage` và `set_usage_source`. Desk tuần tự hoá hai lệnh ngoài luồng giao diện. Mỗi lần đọc kiểm tra lại danh sách tệp và vùng được phép. Bộ nhớ đệm theo thiết bị, inode, kích thước và thời điểm sửa chỉ chứa sự kiện đã tách. Tệp không đổi trong 60 ngày không được mở. Khi tệp thay đổi, đọc lại toàn tệp trong trần 512 MB.
+- Với Claude, gộp giá trị lớn nhất từng bộ đếm theo mã phản hồi và yêu cầu, dùng UUID khi thiếu mã phản hồi. Với Codex, tính từ `last_token_usage`, dùng mã lượt và mốc tổng để đối chiếu bản lặp cùng bộ đếm, dự phòng theo thời điểm và bộ đếm. Không cộng tổng tích luỹ hay cộng suy nghĩ lần nữa. Tổng hợp theo ô 15 phút, phiên, model và worktree. Ảnh hạn mức mới nhất của mỗi cửa sổ giữ thời gian ghi để giao diện nhận ra ảnh cũ hoặc hết hạn.
+- `app_usage` chỉ chạy khi bảng mở, năm giây một lần: `ps` cho CPU, `top` cho RAM, `nettop` cho mạng ngoài máy. Dùng công cụ của hệ điều hành vì chúng đọc được cả tiến trình của hệ thống. RAM lấy từ `top` vì RSS bỏ sót phần đã nén: ngày 2026-12-24 một `llama-server` là 6,4 GiB theo RSS và 9,0 GiB theo `top`.
+- Bảng là một cửa sổ webview riêng, tạo khi mở và huỷ khi đóng. Cửa sổ này không gọi được lệnh đọc mã. Desk đưa nền và chuyển động đã chọn vào địa chỉ của bảng, nên bảng cũng không cần quyền đọc cài đặt.
+- Đóng cửa sổ chính thì Desk ở lại thanh menu. "Thoát FLOW", `⌘Q` hoặc thoát từ Dock thì dừng hẳn. Terminal và agent phải dừng khi đóng cửa sổ chính, theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md).
+
+Đo ngày 2026-12-24 trên Apple M6, bản release, máy đang có việc khác chạy, mỗi dòng một đến hai lần đo ngắn. RSS cộng Desk và các tiến trình WebKit của nó nên có thể tính trùng trang dùng chung.
+
+| Trạng thái | Tiến trình | RSS (MiB) | CPU |
+|---|---|---|---|
+| Cửa sổ chính mở, bảng đóng | 4 | 189–192 | 0,6–1,6% |
+| Cửa sổ chính mở, bảng mở ở CPU | 5 | 220 | 2,2% |
+| Chỉ còn thanh menu | 2 | 93 | 1,0% |
+
+Từ lúc bấm tới lúc bảng hiện: 0,17–0,56 giây, riêng lần mở đầu tiên 0,69 giây. Chưa đo lúc máy rảnh và chưa đo pin.

@@ -1,0 +1,38 @@
+.ac-head { display: flex; flex: none; align-items: center; gap: 4px; }
+.ac-head .fl-segments { flex: 1; display: grid; grid-template-columns: 1fr 1fr; }
+.fl-root .ac-head .fl-segments button { justify-content: center; gap: 6px; min-height: 26px; padding: 2px 6px; font-size: 12.5px; }
+.ac-head .fl-segments .fl-icon { width: 14px; height: 14px; }
+.fl-root .ac-head > .fl-icon-button { width: 28px; height: 28px; }
+.ac-head > .fl-icon-button .fl-icon { width: 14px; height: 14px; }
+.ac-mark { position: relative; display: grid; }
+.ac-mark[data-wanted]::after { content: ""; position: absolute; top: -2px; right: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--fl-brand-orange); box-shadow: 0 0 0 1.5px var(--fl-surface); }
+
+.ac-list section + section { margin-top: 6px; }
+.ac-total { margin-left: auto; font: 600 11.5px var(--fl-font-code); color: var(--fl-muted); }
+.fl-root .ac-list .ws-session { padding-left: 8px; }
+.ac-agent + .ac-agent { margin-top: 2px; }
+.ac-name > .fl-icon { align-self: center; }
+.ac-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.ac-name > b { flex: none; max-width: 70%; }
+.ac-name > small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-root .ac-tree-problem { align-items: flex-start; padding: 2px 8px 6px 31px; font-size: 12px; }
+
+.ac-files { padding: 0 4px 4px 28px; }
+.fl-root .ac-count { display: flex; align-items: center; gap: 5px; width: 100%; height: 24px; padding: 0 4px; border-radius: 7px; font-size: 12px; }
+.ac-count .fl-icon { width: 12px; height: 12px; color: var(--fl-muted); transition: transform var(--fl-close) var(--fl-ease); }
+.ac-count[aria-expanded="false"] .fl-icon { transform: rotate(-90deg); }
+.ac-count b { font-weight: 600; }
+.ac-count em { margin-left: auto; padding: 2px 6px; border-radius: 6px; background: var(--fl-sunken); font: 600 11px/1.2 var(--fl-font); color: var(--fl-muted); }
+.fl-root .ac-file { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; height: 24px; padding: 0 4px; border-radius: 7px; font-size: 12.5px; }
+.fl-root :is(.ac-file, .ac-count, .ac-more):hover { background: color-mix(in srgb, var(--fl-sunken) 60%, transparent); }
+.ac-file b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.ac-file .rv-folder { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-size: 12px; color: var(--fl-muted); }
+.ac-file em { display: inline-flex; flex: none; align-items: center; gap: 2px; font: 600 11px var(--fl-font-code); color: var(--fl-muted); }
+.ac-file em .fl-icon { width: 12px; height: 12px; }
+.fl-root .ac-more, .ac-omitted { height: 24px; padding: 0 4px 0 24px; border-radius: 7px; font-size: 12px; line-height: 24px; color: var(--fl-muted); }
+
+.ac-place { display: flex; align-items: flex-start; gap: 6px; min-width: 0; padding: 4px 8px 2px 28px; line-height: 16px; }
+.ac-place > small { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fl-muted); }
+.ac-place > .ws-trail { flex: 1; font-size: 11.5px; }
+
+.fl-shell[data-collapsed] :is(.ac-head, .ac-files, .ac-total, .ac-loose, .ac-tree-problem, .ac-list .ws-none) { display: none; }

@@ -138,12 +138,16 @@
           "type": "integer",
           "format": "uint",
           "minimum": 0
+        },
+        "total_exact": {
+          "type": "boolean"
         }
       },
       "required": [
         "limit",
         "returned",
         "total",
+        "total_exact",
         "has_more"
       ]
     },
@@ -188,6 +192,9 @@
           "type": "integer",
           "format": "uint",
           "minimum": 0
+        },
+        "redacted_lines_exact": {
+          "type": "boolean"
         },
         "skipped": {
           "type": "object",
@@ -234,7 +241,8 @@
       "required": [
         "files",
         "skipped",
-        "redacted_lines"
+        "redacted_lines",
+        "redacted_lines_exact"
       ]
     }
   }

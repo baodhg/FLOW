@@ -104,6 +104,128 @@ fn lỗi_khi_dùng_json_vẫn_là_json_trên_stdout() {
 }
 
 #[test]
+fn find_trả_vị_trí_ký_tự_và_lớp_bọc_chuẩn() {
+    let root = TempDir::new().unwrap();
+    fs::write(root.path().join("a.rs"), "let x = needle; needle\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .args(["find", "needle", "--root"])
+        .arg(root.path())
+        .args(["--case", "--json"])
+        .output()
+        .unwrap();
+    let reply = json(&output);
+    assert!(output.status.success());
+    assert_eq!(reply["meta"]["command"], "find");
+    assert_eq!(reply["data"][0]["start_column"], 9);
+    assert_eq!(reply["data"][1]["start_column"], 17);
+}
+
+#[test]
+fn find_báo_số_dòng_bí_mật_là_cận_dưới_khi_matcher_dừng_sớm() {
+    let root = TempDir::new().unwrap();
+    fs::write(
+        root.path().join("a.rs"),
+        "needle apiKey = \"abcdefghijklmnopqrst\"\n",
+    )
+    .unwrap();
+    fs::write(root.path().join("b.rs"), "needle needle\n").unwrap();
+    fs::write(
+        root.path().join("c.rs"),
+        "needle apiKey = \"abcdefghijklmnopqrst\"\n",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .args(["find", "needle", "--root"])
+        .arg(root.path())
+        .args(["--limit", "1", "--json"])
+        .output()
+        .unwrap();
+    let reply = json(&output);
+    assert!(output.status.success());
+    assert_eq!(reply["meta"]["page"]["total_exact"], false);
+    assert_eq!(reply["meta"]["workspace"]["redacted_lines"], 1);
+    assert_eq!(reply["meta"]["workspace"]["redacted_lines_exact"], false);
+    assert!(reply["warnings"].as_array().unwrap().iter().any(|warning| {
+        warning["message"].as_str().is_some_and(|message| {
+            message.contains("at least 1 line that looks like a secret was hidden")
+        })
+    }));
+}
+
+#[test]
+fn find_hiển_thị_dòng_kết_thúc_của_chỗ_khớp_nhiều_dòng() {
+    let root = TempDir::new().unwrap();
+    fs::write(root.path().join("a.rs"), "a\nb\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .args(["find", "a\\nb", "--root"])
+        .arg(root.path())
+        .arg("--regex")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("a.rs:1:1-2:2"));
+}
+
+#[test]
+fn repos_và_diff_dùng_lớp_bọc_json_và_phân_trang() {
+    let parent = TempDir::new().unwrap();
+    let repo = parent.path().join("repo");
+    fs::create_dir(&repo).unwrap();
+    let init = Command::new("git")
+        .args(["init", "-b", "main"])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    assert!(init.status.success());
+    for args in [
+        ["config", "user.name", "Test"],
+        ["config", "user.email", "test@example.invalid"],
+    ] {
+        let configured = Command::new("git")
+            .args(args)
+            .current_dir(&repo)
+            .output()
+            .unwrap();
+        assert!(configured.status.success());
+    }
+    fs::write(repo.join("source.rs"), "fn source() {}\n").unwrap();
+    let committed = Command::new("git")
+        .args(["add", "."])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    assert!(committed.status.success());
+    let committed = Command::new("git")
+        .args(["commit", "-m", "initial"])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    assert!(committed.status.success());
+    let first = json(
+        &Command::new(env!("CARGO_BIN_EXE_flow-local"))
+            .args([
+                "repos",
+                parent.path().to_str().unwrap(),
+                "--json",
+                "--limit",
+                "1",
+            ])
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(first["meta"]["command"], "repos");
+    assert_eq!(first["meta"]["page"]["returned"], 1);
+    let diff = Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .args(["diff", repo.to_str().unwrap(), "--json", "--base", "main"])
+        .output()
+        .unwrap();
+    assert_eq!(diff.status.code(), Some(0));
+    assert_eq!(json(&diff)["meta"]["command"], "diff");
+    assert_eq!(json(&diff)["data"]["base_branch"], "main");
+    assert!(json(&diff)["data"]["merge_base"].as_str().is_some());
+}
+
+#[test]
 fn lỗi_ở_chế_độ_chữ_ra_stderr_kèm_mã_lỗi() {
     let output = run(Path::new("/no/such/repo"), &["search", "loan"]);
     assert_eq!(output.status.code(), Some(3));

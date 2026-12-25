@@ -1,0 +1,29 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { AgentSession } from "./core.ts";
+import { commandPlaces, commandText, commandsOf, isSameSession } from "./worktreeCommands.ts";
+
+const session = (change: Partial<AgentSession> = {}): AgentSession => ({ id: 1, name: "claude", provider: "Example", family: null, branch: "main", worktree: "/a", owns_worktree: true, state: "setup", exit_code: null, running_seconds: 0, error: null, has_started: false, setup: null, archive: null, resumed_from: null, resumed_title: null, ...change });
+const running = { terminal: 7, state: "running", exit_code: null } as const;
+
+test("lệnh của phiên theo thứ tự setup rồi archive, không có thì rỗng", () => {
+  assert.deepEqual(commandsOf(session()), []);
+  assert.deepEqual(commandsOf(session({ archive: { ...running, terminal: 9 }, setup: running })).map(({ kind, terminal }) => [kind, terminal]), [["setup", 7], ["archive", 9]]);
+});
+
+test("trạng thái lệnh nêu mã thoát khi lỗi và phân biệt dừng với quá hạn", () => {
+  assert.equal(commandText({ ...running, state: "failed", exit_code: 7 }), "lỗi, mã thoát 7");
+  assert.equal(commandText({ ...running, state: "failed" }), "lỗi, không có mã thoát");
+  assert.equal(commandText({ ...running, state: "stopped" }), "đã dừng");
+  assert.equal(commandText({ ...running, state: "timed_out" }), "quá thời hạn");
+});
+
+test("mỗi terminal lệnh gắn với cây của phiên", () => {
+  assert.deepEqual([...commandPlaces([session({ setup: running }), session({ id: 2 })], ({ worktree }) => [worktree])], [[7, ["/a"]]]);
+});
+
+test("danh sách phiên không đổi khi chỉ số giây tăng, có đổi khi trạng thái setup đổi", () => {
+  const before = session({ setup: running });
+  assert.equal(isSameSession(before, session({ setup: { ...running }, running_seconds: 9 })), true);
+  assert.equal(isSameSession(before, session({ setup: { ...running, state: "done", exit_code: 0 } })), false);
+});

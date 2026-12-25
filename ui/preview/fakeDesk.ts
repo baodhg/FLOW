@@ -1,0 +1,335 @@
+import type { AgentFamily, AgentHookStatus, AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList } from "../src/core";
+import { fakeAgentHooks } from "./fake/agent-hooks";
+import { attachCommand, handlers as worktreeSetupHandlers, infoOf, setupConfig, startCommand, withCommands } from "./fake/worktree-setup";
+import { changes as plainFolderChanges, plainFolder } from "./fake/plain-folder";
+import { handlers as inboxHandlers } from "./fake/inbox";
+import { handlers as mcpGatewayHandlers } from "./fake/mcp-gateway";
+import { handlers as sessionHistoryHandlers } from "./fake/session-history";
+import { handlers as agentUsageHandlers } from "./fake/agent-usage";
+
+interface Channel<Message> {
+  onmessage: (message: Message) => void;
+}
+
+const ROOT = "/preview/flow";
+const TREES = [ROOT, "/preview/worktrees/activity-panel", "/preview/worktrees/model-probe"];
+const FILES = [
+  "AGENTS.md",
+  "Cargo.toml",
+  "desk/src/agents.rs",
+  "desk/src/commands.rs",
+  "desk/src/model_catalog.rs",
+  "src/workspace.rs",
+  "src/process.rs",
+  "ui/src/App.tsx",
+  "ui/src/core.ts",
+  "ui/src/screens/Workspace.tsx",
+  "ui/src/screens/ActivityList.tsx",
+  "ui/src/screens/QuickOpen.tsx",
+  "docs/product/design.md",
+];
+
+const success = <T>(data: T): Success<T> => ({
+  data,
+  meta: { request_id: crypto.randomUUID(), generated_at: new Date().toISOString(), duration_ms: 3 },
+  warnings: [],
+});
+
+const agent = (name: string, family: AgentFamily | null, provider: string, enabled: boolean): ConfiguredAgent => ({
+  name,
+  provider,
+  family,
+  enabled,
+  program_found: enabled,
+  model_catalog_source: "FLOW built-in",
+  model_catalog_refreshed_at_ms: null,
+  model_catalog_error: null,
+  program: `/usr/local/bin/${name}`,
+  default_program: `/usr/local/bin/${name}`,
+  command_line: name,
+  model: null,
+  effort: null,
+  permission: null,
+  arguments: [],
+  environment: [],
+  choices: family && { models: family === "claude" ? ["opus", "sonnet", "haiku"] : ["gpt-6.3-astra", "gpt-6.2"], efforts: ["low", "medium", "high"] },
+  added: [],
+  set_by_arguments: [],
+  is_unrestricted: false,
+});
+
+let agents: AgentList = {
+  agents: [agent("claude", "claude", "Anthropic", true), agent("codex", "codex", "OpenAI", true), agent("ollama", null, "local", true)],
+  permission: "ask",
+  path_error: null,
+};
+
+let nextSession = 7;
+let sessions: AgentSession[] = [
+  { id: 1, name: "claude", provider: "Anthropic", family: "claude", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, source: "hook", source_reason: null, question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 2, name: "codex", provider: "OpenAI", family: "codex", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, source: "hook", source_reason: null, question: "Cho phép chạy npm test?", resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 3, name: "claude", provider: "Anthropic", family: "claude", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null, source: "guess", source_reason: "no_hook", question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 4, name: "codex", provider: "OpenAI", family: "codex", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, source: "guess", source_reason: "no_hook", question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 5, name: "claude", provider: "Anthropic", family: "claude", branch: "", worktree: plainFolder, owns_worktree: false, state: "running", exit_code: null, running_seconds: 56, error: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 6, name: "codex", provider: "OpenAI", family: "codex", branch: "", worktree: plainFolder, owns_worktree: false, state: "waiting", exit_code: null, running_seconds: 124, error: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+];
+
+let hookStatuses: AgentHookStatus[] = fakeAgentHooks;
+
+const branchName = (tree: string) => sessions.find((session) => session.worktree === tree)?.branch ?? "main";
+
+const worktrees = (): WorktreeList => ({
+  worktrees: [...TREES.map((path, index) => ({
+    kind: "git" as const,
+    id: index === 0 ? null : `tree-${index}`,
+    path,
+    repository: "flow",
+    base_branch: index === 0 ? null : "main",
+    branch: branchName(path),
+    changed: index * 2,
+    untracked: index === 1 ? 1 : 0,
+  })), { kind: "folder" as const, id: "plain-folder", path: plainFolder, repository: "plain-folder", base_branch: null, branch: null, changed: 0, untracked: 0 }],
+  unreadable: [],
+  skipped: 0,
+});
+
+const statuses = (): BranchStatus[] =>
+  TREES.map((worktree, index) => {
+    const files = FILES.slice(index * 2, index * 2 + index * 2).map((path, order) => ({
+      path,
+      status: order === 0 ? ("modified" as const) : ("added" as const),
+      changed_at: Date.now() - order * 45_000,
+      sessions: sessions.filter((session) => session.worktree === worktree).map(({ id }) => id),
+    }));
+    return {
+      worktree,
+      start: { branch: "main", head: "eb19188" },
+      current: { branch: branchName(worktree), head: index === 0 ? "eb19188" : `b04${index}ad4` },
+      changed_files: files.length,
+      files,
+      files_omitted: 0,
+      files_error: null,
+      trail: null,
+      error: null,
+    };
+  });
+
+const encoder = new TextEncoder();
+const banner = (title: string) =>
+  encoder.encode(`\x1b[1m${title}\x1b[0m\r\n\x1b[2mPreview: fake terminal, no command runs.\x1b[0m\r\n$ `).buffer;
+
+const sourceOf = (path: string) =>
+  path.endsWith(".md")
+    ? ["# " + path, "", "Sample content for the preview."]
+    : [`// ${path}`, "", "fn preview() {", "    let answer = 42;", "    println!(\"{answer}\");", "}"];
+
+const hits = (query: string): ExactHit[] =>
+  FILES.filter((path) => !path.endsWith(".md"))
+    .slice(0, 6)
+    .map((path, index) => ({
+      path,
+      repository: ROOT,
+      start_line: 10 + index,
+      end_line: 10 + index,
+      start_column: 4,
+      end_column: 4 + query.length,
+      score: 1,
+      text: `    let value = ${query}(input);`,
+    }));
+
+const interfaceState: Record<string, unknown> = JSON.parse(localStorage.getItem("flow-preview-interface") ?? "{}");
+
+type Handler = (input: Record<string, unknown>) => unknown;
+
+const handlers: Record<string, Handler> = {
+  current_folder: () => ({ name: "flow", path: ROOT }),
+  choose_folder: () => ({ name: "flow", path: ROOT }),
+  list_worktrees: () => success(worktrees()),
+  list_files: (): Success<FileList> => success({ paths: FILES, omitted: { ignored: 12 }, capped: 0 }),
+  list_folder: ({ path }) => {
+    const prefix = path === ROOT || String(path).startsWith("/preview/worktrees") ? "" : `${String(path).split("/").slice(3).join("/")}/`;
+    const names = new Map<string, boolean>();
+    for (const file of FILES) {
+      if (!file.startsWith(prefix)) continue;
+      const [head, ...rest] = file.slice(prefix.length).split("/");
+      if (head) names.set(head, rest.length > 0 || names.get(head) === true);
+    }
+    return success({ entries: [...names].map(([name, isFolder]) => ({ name, is_folder: isFolder, skipped: null })), omitted: 0 });
+  },
+  read_file: ({ path }) => success({ path: String(path), lines: sourceOf(String(path)), redacted_lines: 0 }),
+  search_stream: ({ request, output }) => {
+    const { query } = request as { query: string };
+    const channel = output as Channel<unknown>;
+    const found = hits(query);
+    setTimeout(() => channel.onmessage({ kind: "batch", hits: found.slice(0, 3) }), 60);
+    setTimeout(() => channel.onmessage({ kind: "complete", answer: { ...success(found), meta: { ...success(found).meta, page: { limit: 50, returned: found.length, total: found.length, total_exact: true, has_more: false, next_cursor: null } } } }), 160);
+    return null;
+  },
+  cancel_search: () => null,
+  open_terminal: ({ output }) => {
+    setTimeout(() => (output as Channel<ArrayBuffer>).onmessage(banner("zsh")), 30);
+    return 100 + Math.floor(Math.random() * 1000);
+  },
+  attach_agent: ({ id, output }) => {
+    if (attachCommand(Number(id), output as Channel<unknown>)) return null;
+    const session = sessions.find((item) => item.id === id);
+    setTimeout(() => (output as Channel<ArrayBuffer>).onmessage(banner([session?.name ?? "agent", session?.branch].filter(Boolean).join(" · "))), 30);
+    return null;
+  },
+  write_terminal: () => null,
+  resize_terminal: () => null,
+  acknowledge_terminal: () => null,
+  close_terminal: () => null,
+  list_configured_agents: () => agents,
+  list_agent_hooks: () => hookStatuses,
+  set_agent_hook: ({ agent, installed }) => {
+    hookStatuses = hookStatuses.map((item) => item.agent === agent ? { ...item, status: installed === true ? "installed" : "missing" } : item);
+    return hookStatuses;
+  },
+  set_agent_enabled: ({ name, enabled }) => {
+    agents = { ...agents, agents: agents.agents.map((item) => (item.name === name ? { ...item, enabled: Boolean(enabled) } : item)) };
+    return agents;
+  },
+  save_agent_launch: () => agents,
+  refresh_agent_models: () => agents,
+  worktree_directory: () => "/preview/worktrees",
+  choose_worktree_directory: () => "/preview/worktrees",
+  list_agent_sessions: () => sessions.map(withCommands),
+  folder_changes: () => plainFolderChanges(),
+  create_agent_session: ({ worktree, agent: name, place, run_setup }) => {
+    const here = (place as { kind: string }).kind === "here";
+    const branchOf = here ? branchName(String(worktree)) : `feat/${(place as { name: string }).name}`;
+    const id = nextSession++;
+    const folder = here ? (worktrees().worktrees.find((tree) => tree.id === worktree)?.path ?? ROOT) : `/preview/worktrees/${(place as { name: string }).name}`;
+    if (!here) TREES.push(folder);
+    const config = setupConfig();
+    const change = (next: Partial<AgentSession>) => (sessions = sessions.map((item) => (item.id === id ? { ...item, ...next } : item)));
+    const isAwaited = Boolean(run_setup) && config.startup === "wait";
+    const setup = run_setup
+      ? startCommand(folder, config.setup ?? ":", (run) => {
+          if (!isAwaited) return;
+          if (run.state === "done") change({ state: "running", has_started: true });
+          else if (run.state === "stopped") change({ state: "stopped" });
+          else change({ state: "failed", error: `worktree setup ended with exit code ${run.code}` });
+        })
+      : undefined;
+    const session: AgentSession = {
+      id,
+      name: String(name),
+      provider: agents.agents.find((item) => item.name === name)?.provider ?? "local",
+      family: agents.agents.find((item) => item.name === name)?.family ?? null,
+      branch: branchOf,
+      worktree: folder,
+      owns_worktree: !here,
+      state: isAwaited ? "setup" : "running",
+      exit_code: null,
+      running_seconds: 0,
+      error: null,
+      source: "guess",
+      source_reason: "no_hook",
+      question: null,
+      has_started: !isAwaited,
+      setup: setup === undefined ? null : infoOf(setup),
+      archive: null,
+      resumed_from: null,
+      resumed_title: null,
+    };
+    sessions = [...sessions, session];
+    return session;
+  },
+  stop_agent_session: ({ id }) => {
+    const waiting = sessions.find((session) => session.id === id && session.state === "setup")?.setup;
+    if (waiting) return worktreeSetupHandlers.stop_worktree_command!({ terminal: waiting.terminal });
+    sessions = sessions.map((session) => (session.id === id ? { ...session, state: "stopped" } : session));
+    return null;
+  },
+  forget_agent_session: ({ id }) => {
+    sessions = sessions.filter((session) => session.id !== id);
+    return null;
+  },
+  remove_agent_worktree: async ({ id, archive_failed_confirmed }) => {
+    const { archive } = setupConfig();
+    const session = sessions.find((item) => item.id === id);
+    if (archive && session?.setup && !archive_failed_confirmed) {
+      const state = await new Promise((resolve) => {
+        const terminal = startCommand(session.worktree, archive, (run) => resolve(run.state));
+        sessions = sessions.map((item) => (item.id === id ? { ...item, archive: infoOf(terminal) } : item));
+      });
+      if (state !== "done") throw { error: { code: "invalid_argument", message: `worktree archive failed: it ${state === "stopped" ? "was stopped" : "ended with exit code 7"}; confirm removal to continue`, hint: null, causes: [] }, meta: { request_id: "" } };
+    }
+    sessions = sessions.filter((item) => item.id !== id);
+    const removed = TREES.indexOf(session?.worktree ?? "");
+    if (removed > 0) TREES.splice(removed, 1);
+    return null;
+  },
+  read_diff: ({ worktree, mode }) =>
+    success({
+      mode,
+      start_point_is_ancestor: true,
+      fallback_reason: null,
+      report: {
+        worktree: String(worktree),
+        base_branch: "main",
+        merge_base: "eb19188",
+        files: [
+          {
+            path: "ui/src/screens/Workspace.tsx",
+            status: "modified",
+            old_path: null,
+            hunks: [
+              {
+                header: "@@ -10,3 +10,4 @@",
+                lines: [
+                  { kind: " ", old_line: 10, new_line: 10, text: "export function Workspace() {" },
+                  { kind: "-", old_line: 11, new_line: null, text: "  const layout = useLayout();" },
+                  { kind: "+", old_line: null, new_line: 11, text: "  const layout = useLayout(saved);" },
+                  { kind: "+", old_line: null, new_line: 12, text: "  const activity = useActivity();" },
+                ],
+              },
+            ],
+          },
+        ],
+        omitted: [],
+        redacted_lines: 0,
+        truncated: false,
+      },
+    }),
+  watch_branches: ({ output }) => {
+    const channel = output as Channel<BranchStatus[]>;
+    channel.onmessage(statuses());
+    setInterval(() => channel.onmessage(statuses()), 5000);
+    return null;
+  },
+  read_interface: () => interfaceState,
+  save_interface: ({ name, value }) => {
+    interfaceState[String(name)] = value;
+    localStorage.setItem("flow-preview-interface", JSON.stringify(interfaceState));
+    return null;
+  },
+  resources: () => ({ interval_seconds: 1, samples: [], pressure: "normal", core_groups: [] }),
+  resource_apps: () => ({ apps: [], total: 0, measuring: false }),
+  close_resources: () => null,
+  ...worktreeSetupHandlers,
+  ...inboxHandlers,
+  ...mcpGatewayHandlers,
+  ...sessionHistoryHandlers,
+  ...agentUsageHandlers,
+};
+
+class FakeChannel<Message> implements Channel<Message> {
+  onmessage: (message: Message) => void = () => {};
+}
+
+export function installFakeDesk(): void {
+  window.__TAURI__ = {
+    core: {
+      Channel: FakeChannel as unknown as new <Message>() => Channel<Message>,
+      invoke: async (command, input) => {
+        const handler = handlers[command];
+        if (!handler) throw { error: { code: "preview", message: `preview has no fake for ${command}`, hint: null, causes: [] }, meta: { request_id: "" } };
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return handler((input ?? {}) as Record<string, unknown>);
+      },
+    },
+  };
+}

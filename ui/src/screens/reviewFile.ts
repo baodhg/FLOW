@@ -1,0 +1,41 @@
+import type { DiffFile } from "../core";
+import { markChanges } from "../kit/diffRows";
+import type { DiffRow } from "../kit/diffRows";
+import { REDACTED, changeBlocks, linesOf } from "../review";
+import type { LineRange, ReviewLine } from "../review";
+
+export interface ReviewFile {
+  file: DiffFile;
+  lines: ReviewLine[];
+  rows: DiffRow[];
+  headers: string[];
+  blocks: LineRange[];
+  added: number;
+  removed: number;
+  redacted: number;
+}
+
+const KINDS = { "+": "added", "-": "removed", " ": "context" } as const;
+
+const toRow = (line: ReviewLine): DiffRow => ({
+  kind: KINDS[line.kind],
+  hunk: line.hunk,
+  oldNumber: line.old_line ?? undefined,
+  newNumber: line.new_line ?? undefined,
+  text: line.text === REDACTED ? null : line.text,
+});
+
+export function toReviewFile(file: DiffFile): ReviewFile {
+  const lines = linesOf(file);
+  const rows = lines.map(toRow);
+  return {
+    file,
+    lines,
+    rows: markChanges(rows),
+    headers: file.hunks.map((hunk) => hunk.header),
+    blocks: changeBlocks(lines),
+    added: rows.filter((row) => row.kind === "added").length,
+    removed: rows.filter((row) => row.kind === "removed").length,
+    redacted: rows.filter((row) => row.text === null).length,
+  };
+}

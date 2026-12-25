@@ -1,22 +1,23 @@
 # Thiết kế giao diện
 
-Giao diện của FLOW trông ra sao và hoạt động thế nào. Trạng thái: khung, dấu ấn và ngôn ngữ hình khối đã duyệt ngày 2026-12-24, **chưa có trong mã**. Yêu cầu ở REQ-022, REQ-023, REQ-024; lý do chọn công nghệ ở ADR-0010.
+Giao diện của FLOW trông ra sao và hoạt động thế nào. Trạng thái: dấu ấn, ngôn ngữ hình khối và bố cục Workspace đã duyệt ngày 2026-12-24. Desk đã có Workspace, Tổng quan và Cài đặt; phần nào còn dữ liệu mẫu ghi ở [kiến trúc](../architecture/overview.md#desk). Yêu cầu ở REQ-022, REQ-023, REQ-024 và REQ-030 tới REQ-033; lý do chọn công nghệ ở ADR-0010 và ADR-0014.
 
 ## Ba nơi, hai giao diện
 
 | Nơi | Là gì | Đọc mã của người dùng |
 |---|---|---|
 | Localhost | `flow-local ui` mở giao diện làm việc trong trình duyệt | Có, chỉ đọc |
-| Desk | Ứng dụng bọc cùng giao diện làm việc đó | Có, chỉ đọc |
+| Desk | Ứng dụng bọc cùng giao diện làm việc đó, thêm terminal và agent | Có; FLOW chỉ đọc, terminal và agent do người dùng chạy thì ghi được |
 | Trang giới thiệu | Trang công khai: FLOW là gì, số đo, cách cài | Không |
 
 ## Nguyên tắc
 
 1. **Ruột phẳng, vỏ mềm.** Mã, bảng và số đo nằm trên nền đặc, tương phản cao. Phần bấm được có độ sâu theo mục [Độ sâu](#độ-sâu). Kính mờ chỉ dùng cho thanh điều hướng nổi của trang giới thiệu. Khối 3D mềm chỉ dùng cho nhận diện.
-2. **Kết luận luôn đi cùng minh chứng.** Hai phần thấy được cùng lúc, bấm trích dẫn là tới đúng dòng.
+2. **Kết luận luôn đi cùng minh chứng.** Hai phần thấy được cùng lúc trong hai nhóm tab, bấm trích dẫn là tới đúng dòng.
 3. **Không giấu phần bị bỏ.** Số tệp bỏ qua, số dòng bị che và phần bị loại luôn có chỗ trên màn hình.
 4. **Việc cần người dùng quyết đứng đầu.**
-5. **Mỗi màu một nghĩa.** Màu không đứng một mình, luôn kèm chữ.
+5. **Mỗi màu một nghĩa.** Màu không đứng một mình, luôn kèm chữ hoặc hình.
+6. **Người dùng là dev.** Màn hình theo quy ước của VS Code và Orca, không có câu chữ giải thích thứ cơ bản. Số đếm viết gọn như `+4 −5`, `1/2`; trạng thái là chữ cái hoặc icon. Phần bị bỏ hay bị che vẫn được nêu tên, dưới dạng nhãn gập được.
 
 ## Dấu ấn
 
@@ -38,27 +39,258 @@ Ba thanh phồng xếp dọc, dài ngắn khác nhau: vừa là chữ F, vừa l
 
 ## Giao diện làm việc
 
+Duyệt ngày 2026-12-24 theo bộ ảnh của màn Workspace. Có đúng hai kiểu bố cục:
+
+| Kiểu | Dùng cho | Đầu trang | Vùng chính |
+|---|---|---|---|
+| Workspace | Mọi việc với mã, agent, diff và terminal | Không có tiêu đề màn | Bốn vùng quanh nhóm tab |
+| Trang quản lý | Tổng quan, Cài đặt và các trang thống kê sau này | `PageHeader` | Một trang chiếm cả vùng chính |
+
+Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm màn riêng. Chỉ trang quản lý hoặc thống kê mới thành màn. Đổi màn không làm mất phiên, tab hay chỗ đang đứng.
+
+### Theo quy chuẩn VS Code và Orca
+
+- Vị trí, phím tắt và cách bấm theo VS Code; cây worktree và phiên agent theo Orca. Chỉ làm khác khi quy chuẩn đó không có thứ FLOW cần.
+- Không có câu giải thích trong Workspace. Tên việc nằm trên nút hoặc tooltip, số đếm và chữ cái trạng thái đứng một mình.
+- Mỗi phần chỉ có một nơi. Khung không lặp lại thứ tab đang hiện.
+- Trạng thái là ký hiệu, không phải chữ, theo Orca; người dùng chốt ngày 2026-12-25. Rê chuột thì tooltip ghi trạng thái và chi tiết, bấm thì mở nơi xử lý. Nơi chạy của agent là ký hiệu: đám mây cho agent trên mây, máy cho agent tại máy; tooltip ghi "Gửi mã tới …" hoặc "Chạy tại máy". Ký hiệu có ở cây, danh sách agent, bảng tạo phiên, đầu tab, Cài đặt Agent và MCP; không còn nhãn chữ (người dùng chốt ngày 2026-12-26).
+- Ký hiệu trạng thái agent: vòng xoay là đang chạy, bong bóng dấu hỏi màu cam là chờ bạn, dấu ✓ xanh là xong, ✕ đỏ là lỗi, gạch ngang là đã dừng. Trạng thái đoán theo terminal thì ô trạng thái có viền nét đứt.
+- Mốc thời gian trong danh sách viết ngắn như Orca: `vừa`, `3m`, `2h`, `4d`; tooltip ghi giờ đầy đủ. Phiên đang chạy tính từ lúc bắt đầu, phiên đã kết thúc tính từ lúc kết thúc.
+
+### Workspace
+
 | Vùng | Chứa |
 |---|---|
-| Thanh bên | Ô tìm mã, điều hướng, việc cần người dùng, việc gần đây, tình trạng đọc repo |
-| Kết luận | Câu trả lời, ô hỏi tiếp, nút duyệt |
-| Minh chứng | Đoạn mã khi hỏi, diff khi duyệt |
-| Dải ngữ cảnh | Các đoạn đã đưa cho model và số token |
+| Thanh icon trái | Workspace, Tổng quan ở trên; Cài đặt ở đáy |
+| Thanh bên | Ô Đi tới, nút đổi giữa cây Worktree, danh sách Agent và Lịch sử |
+| Giữa | Nhóm tab: phiên agent, diff, tệp, terminal |
+| Khung dưới | Terminal của worktree đang chọn, đầu ra agent chỉ đọc |
+| Khung bên phải | Tệp, Tìm mã, Thay đổi, Nhận xét; đổi bằng thanh icon sát mép phải, chuông Thông báo ở đầu thanh này |
+| Thanh trạng thái | Chạy suốt đáy ở mọi màn |
 
-Hỏi đáp và duyệt sửa mã dùng chung khung này; phần duyệt sửa chỉ có sau M4.
+- Mọi nơi đều theo worktree đang chọn: khung bên phải, khung dưới và phiên agent mới.
+- Vùng, cỡ và tab đang mở được nhớ theo từng thư mục cho lần mở sau.
+- Cửa sổ dưới 765 px thì thanh bên thu về thanh icon, khung bên phải nổi lên trên vùng giữa.
+- Chưa có tab nào thì vùng giữa có dấu ba thanh và các việc chính dạng nút kèm phím tắt.
+
+#### Thanh icon
+
+- Mỗi icon có tooltip ghi tên và phím tắt. Tooltip mở về phía trong màn hình.
+- Icon đang chọn nổi lên. Bấm lại icon đang mở ở mép phải thì gập khung.
+- Số nhận xét đang có hiện thành chip nhỏ ở góc icon Nhận xét.
+
+#### Cây worktree
+
+- Mỗi worktree có nhánh, số tệp thay đổi và nút `+`. Hơn một agent đang chạy trong một cây thì có icon agent kèm số.
+- Mỗi phiên một dòng: ký hiệu trạng thái, logo hãng, tên agent, ký hiệu nơi chạy và mốc thời gian. Tooltip của dòng ghi trạng thái, câu agent đang hỏi, nguyên nhân lỗi, nhà cung cấp và lý do nếu trạng thái là đoán. Cây đổi nhánh thì thêm dòng nhánh có chấm cam, như `main → feat/x (2) → main`; số trong ngoặc là số commit ở nhánh đó, rebase hiện là `rebase lên main`. Dòng dài tối đa ba hàng, tooltip có đủ.
+- Cây chỉ có một phiên thì dòng nhánh nằm trong phiên đó. Hơn một phiên thì nằm ngay dưới worktree, không gán cho agent nào.
+- Bước git chưa nhận ra hiện thành nhãn "1 chưa rõ". Không đọc được lịch sử thì có nhãn "Chưa đọc được", tooltip nêu nguyên nhân.
+- Worktree Desk không được đọc thì hiện mờ, tooltip nêu lý do và đường dẫn.
+- Nút `+` mở bảng ngay cạnh cây: "Worktree mới" được chọn sẵn, "Chạy tại đây" phải chọn lại mỗi lần. `Enter` là chạy.
+- Thanh bên gập thì còn icon worktree và icon trạng thái phiên.
+
+#### Hoạt động
+
+Người dùng duyệt ngày 2026-12-25. Đi theo REQ-032.
+
+- Thanh bên có nút đổi giữa "Worktree", "Agent" và "Lịch sử", cạnh đó là nút Đọc lại. Mở Desk thì là Worktree. Có phiên đang chờ hoặc lỗi thì icon ở "Agent" có chấm cam.
+- "Lịch sử" xếp phiên cũ theo ngày, có ô tìm không dấu; chân danh sách nêu nguồn đọc và số tệp bị bỏ qua, bấm vào thì hiện tên và lý do. Bấm một phiên thì mở tab chỉ đọc. Không tiếp tục được thì nút "Tiếp tục" mờ, tooltip nêu lý do.
+- "Agent" gồm phiên của mọi worktree, nhóm theo trạng thái: Đang chờ, Lỗi, Đang chạy, Đã dừng, Đã xong. Nhóm rỗng không hiện, nhóm nào cũng gập được và có số phiên.
+- Mỗi phiên có ký hiệu trạng thái, logo hãng, tên, repo, ký hiệu nơi chạy, mốc thời gian, dòng nhánh và số tệp. Nguyên nhân lỗi hoặc mã thoát nằm trong tooltip của dòng.
+- Danh sách tệp chỉ mở sẵn ở phiên đang xem, hiện năm tệp mới đổi nhất, phần còn lại sau nút "Còn N". Tệp có chữ trạng thái như ở Thay đổi; tooltip có đường dẫn và giờ đổi.
+- Bấm phiên thì mở tab agent. Bấm tệp thì mở diff của cây và cuộn tới tệp đó. Kiểu so sánh đang chọn không có tệp thì chuyển sang "Từ lúc bắt đầu"; vẫn không có thì thanh diff ghi "Không có … trong diff".
+- Cây có hơn một phiên thì số tệp có nhãn "ước đoán". Tệp gán cho nhiều phiên hiện dưới từng phiên, kèm icon agent và số phiên; tooltip nêu tên các phiên kia.
+- Tệp đổi khi không có agent nào chạy, tệp đã bẩn từ trước và tệp của phiên đã đóng nằm ở nhóm "Không gán agent", chia theo worktree.
+- Tệp không nêu tên thì đếm ở "Không hiện N". Số này tính cho cả cây: cây có một phiên thì nằm dưới phiên đó, cây có nhiều phiên thì nằm ở "Không gán agent".
+- Không đọc được tệp đã đổi thì phiên hiện nguyên nhân thay cho số tệp. Chưa có phiên nào thì ghi "Chưa có agent".
+
+#### Hộp tin
+
+Người dùng duyệt ngày 2026-12-25. Đi theo REQ-035.
+
+- Chuông Thông báo là icon ở đầu thanh icon bên phải, trên các icon khung, có số mục chưa đọc trong chấm đỏ ở góc trên. Hộp tin đang có lỗi thì chuông có dấu ✕, mở ra thấy nguyên nhân.
+- Bảng mở sang trái, sát chuông, đóng khi bấm ra ngoài hoặc `Esc`. Lọc theo Tất cả, Chờ bạn, Xong, Lỗi; mới nhất ở trên. Đáy bảng ghi số chưa đọc và số mục cũ đã bỏ.
+- Mỗi mục có ký hiệu loại, tên agent, repo và thư mục cây, mốc thời gian ngắn; chưa đọc thì có chấm cam. Bấm mục thì mở tab agent và đánh dấu đã đọc. Phiên không còn thì mở diff của cây; cây cũng không còn thì chỉ đánh dấu đã đọc.
+- Mục mới hiện thành thông báo nổi ở góc dưới bên phải trong 6 giây, tối đa ba thẻ, ở mọi màn. Đang nhìn đúng tab của phiên đó thì mục vào thẳng trạng thái đã đọc, không hiện thẻ.
+- Bật tắt theo loại và theo worktree ở Cài đặt, Giao diện. Đã tắt thì không sinh mục.
+
+#### Nhóm tab
+
+- Chia sang phải hoặc xuống dưới. Kéo tab sang nhóm khác, hoặc thả vào mép một nhóm để tạo nhóm mới; chỗ sẽ thả được tô xanh minh chứng.
+- Tab diff và tab tệp mang tên nhánh hoặc tên tệp. Tab agent và terminal có thêm tên worktree, chữ nhạt.
+- Tệp mở từ khung Tệp hoặc kết quả tìm là tab xem tạm, tên in nghiêng, được thay bằng tệp mở sau. Bấm đúp thì giữ lại.
+- Tab agent có trạng thái, logo hãng, ký hiệu nơi chạy, nhánh, thời gian và nút Dừng. Worktree có lệnh cài đặt thì thanh có chip terminal kèm ký hiệu trạng thái; bấm chip mới mở log. Bấm Dừng thì phiên hiện "Đã dừng" với icon gạch ngang, không hiện là lỗi. Phiên đã dừng thì có Xoá worktree nếu FLOW tạo cây đó, không thì có Đóng phiên. Cây còn thay đổi thì hỏi lại và nêu số tệp.
+- Còn agent đang chạy thì đóng cửa sổ, `⌘Q`, "Thoát FLOW" và thoát từ Dock đều hỏi trước, bằng hộp gắn vào cửa sổ. Nút đồng ý là "Dừng và đóng" hoặc "Dừng và thoát", nút kia là "Quay lại". Trang vẫn cập nhật khi hộp đang mở. Đăng xuất, khởi động lại và tắt máy cũng hiện hộp đó và máy chờ: "Dừng và thoát" thì đi tiếp, "Quay lại" thì huỷ. Không còn agent chạy thì thoát ngay. Đang có hộp khác mở thì macOS tự huỷ lần đăng xuất. Desk không gắn được câu hỏi này vào macOS thì hiện hộp cảnh báo nêu nguyên nhân ngay lúc mở.
+
+#### Khung bên phải
+
+- **Tệp:** cây thư mục, chữ cái git ở mép phải, thư mục chứa thay đổi có chấm. Mục không đọc hiện mờ, tooltip nêu lý do; mục không liệt kê được đếm ở nhãn "Không hiện".
+- **Tìm mã:** xem [Tìm mã](#tìm-mã).
+- **Thay đổi:** nhánh và gốc so sánh, tổng `+x −y`, danh sách tệp. Nhóm "Nhánh" ở trên cùng chỉ hiện sẵn nhánh mới hoặc đã đổi mà cây này đã đi qua theo reflog, tính từ lúc agent bắt đầu. Nhánh mới hoặc đã đổi mà cây chưa đi qua nằm trong mục "Khác", thu gọn và có đếm số. Bấm một nhánh thì mở diff của nhánh đó. Bấm một tệp thì diff cuộn tới tệp đó. "Không hiện" gập được, nêu tên từng tệp kèm lý do.
+- **Nhận xét:** nhận xét theo tệp, nút Chép yêu cầu và nút Gửi cho agent của worktree.
+
+#### Thao tác
 
 | Thao tác | Chuột | Bàn phím |
 |---|---|---|
-| Đổi độ rộng hai cột | Kéo vạch giữa, bấm đúp để chia đôi | Mũi tên khi đang chọn vạch |
-| Đảo hai cột | Nút đảo, hoặc kéo tiêu đề cột sang bên kia | Nút đảo |
-| Đổi độ rộng thanh bên | Kéo mép phải | Mũi tên khi đang chọn mép |
-| Gập thanh bên | Nút gập, hoặc kéo thật hẹp | `⌘B` hoặc `Ctrl+B` |
-| Tới ô tìm mã | Bấm vào ô | `⌘K` hoặc `Ctrl+K`, thanh bên đang gập thì mở ra |
+| Đổi màn Workspace, Tổng quan | Thanh icon trái | `⌘1`, `⌘2` |
+| Mở Cài đặt | Bánh răng ở đáy thanh icon trái | `⌘,` |
+| Đi tới tab, worktree, repo, tệp | Bấm ô Đi tới | `⌘P` |
+| Tìm chức năng | Bấm ô Đi tới rồi gõ `>` | `⌘K` |
+| Mở thư mục | Bảng Đi tới, nút ở tab chào | `⌘O` |
+| Phiên agent mới | Nút `+` ở worktree | `⌘N` |
+| Mở khung Tệp, Tìm mã, Thay đổi, Nhận xét | Thanh icon phải | `⇧⌘E`, `⇧⌘F`, `⇧⌘R`, `⇧⌘M` |
+| Gập thanh bên, khung bên phải | Nút gập, hoặc kéo thật hẹp | `⌘B`, `⌥⌘B` |
+| Chia nhóm tab sang phải, xuống dưới | Nút ở góc nhóm | `⌘\`, `⇧⌘\` |
+| Đóng tab | Nút đóng trên tab | `⌘W` |
+| Chỗ khớp hoặc thay đổi sau, trước | Nút lên, xuống ở đầu tab | `⌘G`, `⇧⌘G`, hoặc `F4`, `⇧F4` |
+| Đổi cỡ một vùng | Kéo vạch, bấm đúp để về mặc định | Mũi tên khi đang chọn vạch |
 
-- Mặc định kết luận bên trái, minh chứng bên phải. Đảo cột thì mỗi phần giữ nguyên độ rộng.
-- Cách sắp xếp được nhớ cho lần mở sau.
-- Thanh bên khi gập vẫn báo có việc cần quyết.
-- Vùng hẹp dưới 720 px thì các phần xếp chồng, nút đảo đổi thứ tự trên dưới.
+### Trang quản lý
+
+- Đầu trang là `PageHeader`: đường dẫn nằm trên, chữ 13 px, các cấp cha ngăn bằng `/` nhạt, cấp cuối đậm; cấp nào bấm được thì đưa về màn đó. Tiêu đề bên dưới là tên trang, chữ 30 px đậm, 24 px ở vùng hẹp. Việc chính của trang nằm ở mép phải.
+- Trang thuộc repo đi từ "Workspace / tên repo". Cài đặt chung của máy chỉ có tiêu đề, không có đường dẫn; module Worktree liệt kê cấu hình riêng của từng repo.
+- Trang quản lý không có thanh bên, khung dưới hay khung bên phải của Workspace. Thanh icon trái và thanh trạng thái vẫn ở nguyên chỗ.
+
+#### Thống kê agent trong Tổng quan
+
+Người dùng chọn ngày 2026-12-25 sau khi xem ba phương án. Đi theo REQ-042.
+
+- Một hàng lọc ở trên cùng áp dụng cho cả trang: khoảng thời gian, cách đếm token, nút Nguồn và Đọc lại. Mặc định là Hôm nay và Token mới, không gồm đọc cache.
+- Khối đầu có số lớn, mức đổi so với cùng khoảng trước, ba số phụ và biểu đồ. Mức đổi dùng mũi tên, không tô xanh đỏ vì dùng nhiều hay ít không phải tốt hay xấu.
+- Biểu đồ có ba kiểu: chấm, cột khối và đường; mở sẵn cột khối. Hôm nay có vạch giờ hiện tại, các giờ chưa tới hiện số hôm qua bằng hình rỗng. Rê chuột hoặc dùng `←` `→` thì xem từng cột.
+- Các phần của một tổng dùng một màu xanh với độ đậm khác nhau, tối đa bốn phần, phần thừa gộp vào "Khác" kèm số lượng.
+- Dưới biểu đồ là Worktree, Hạn mức rồi Phiên. Dải ô ở mỗi worktree cho biết giờ hoặc ngày nào dùng nhiều. Phiên ngoài worktree đang mở hiện tên thư mục, dòng dưới ghi "Chưa gán". Worktree và Phiên hiện 8 dòng dùng nhiều nhất, nút "Còn N" mở hết.
+- Thước hạn mức dùng màu nút chính. Ảnh chụp cũ hơn 10 phút thì thước chuyển xám và ghi "Đã cũ"; qua giờ đặt lại thì bỏ số.
+- Chưa bật nguồn nào thì trang hiện bảng Nguồn nhật ký, dấu ba thanh và nút Tìm mã.
+- Đổi khoảng hoặc cách đếm thì chữ số lăn và cột mọc lên một lần; bật giảm chuyển động thì đổi ngay.
+
+### Đi tới
+
+Duyệt ngày 2026-12-25; đi theo REQ-030. Một bảng, hai phím: `⌘P` để đi tới, `⌘K` để tìm chức năng. Gõ `>` ở đầu cũng chuyển sang tìm chức năng, `⇧⌘P` như `⌘K`.
+
+- Ô "Đi tới" ở thanh bên giãn ra thành bảng ngay tại chỗ, giữ góc trên bên trái. Thanh bên đang gập thì ô thu thành nút kính lúp, vẫn lõm như ô, và bảng giãn ra từ chính nút đó.
+- Chưa gõ thì hiện tab đang mở, agent đang chờ đứng đầu, rồi worktree. Tab đang xem không hiện.
+- Gõ thì chia nhóm Tab đang mở, Worktree, Repo, Tệp; nhóm có dòng khớp tốt nhất đứng trước. Trong nhóm, khớp đúng tên đứng trước, rồi đầu tên, trong tên, trong đường dẫn. Gõ không dấu vẫn khớp, nhiều từ thì phải khớp đủ.
+- Mỗi nhóm hiện 6 dòng, dòng "Còn N" mở hết. Nhóm Tệp hiện 50 dòng tốt nhất, tiêu đề ghi số đang hiện trên tổng.
+- `tên:42` mở tại dòng 42, kể cả khi tệp đã có tab. Dòng vượt cuối tệp thì tới dòng cuối; dòng bị che thì tới khối che.
+- Tệp lấy từ worktree đang chọn. `Tab` hoặc cụm chuyển ở đáy đổi sang mọi worktree; mở lại bảng thì về worktree đang chọn.
+- Tệp đã có tab chỉ hiện ở nhóm Tab đang mở. Repo và worktree không mở được vẫn hiện, mờ và kèm lý do.
+- Nhãn "Không hiện N" có tooltip đếm theo từng lý do và nói rõ mỗi thư mục tính là một mục, chưa đếm tệp bên trong. Danh sách tệp dừng ở 20.000 tệp mỗi worktree; phần vượt có nhãn "Đã cắt N".
+- Đang đọc hoặc lỗi khi đọc tệp thì tab, worktree và repo vẫn dùng được; lỗi nằm trong bảng kèm nguyên nhân.
+- Mỗi dòng có icon, tên, rồi thư mục hoặc nhóm bằng chữ nhạt trên cùng hàng. Icon dùng màu chữ, không tô màu theo nhóm.
+- Dòng đang chọn nổi lên. `↑ ↓` đổi dòng, đi hết thì quay vòng; `Enter` mở hoặc chạy. Không có dòng nào khớp thì bảng nói rõ chữ đã gõ.
+- `Esc` thì con trỏ về chỗ đang đứng trước đó. Đi tới một tab thì con trỏ vào tab đó.
+
+### Tìm mã
+
+Đi theo REQ-025, REQ-026 và REQ-027. Khung Tìm mã nằm bên phải, tệp mở ở vùng giữa.
+
+- Ô tìm có ba nút `Aa`, `ab`, `.*`. Dưới đó là ô phạm vi, tổng số chỗ khớp và số tệp, rồi danh sách theo tệp. Tổng chưa đếm hết thì có dấu `+` đứng sau.
+- `Enter` hoặc `⌘G` mở chỗ khớp kế tiếp. Tab tệp hiện cả tệp, đánh dấu mọi chỗ khớp; chỗ đang đứng có nền xanh đặc, các chỗ còn lại có viền.
+- Đi hết chỗ khớp của một tệp thì sang tệp kế.
+- Phạm vi chọn trong các worktree của thư mục đang mở và của thư mục worktree đã chọn trong Cài đặt. Bảng chọn có ô lọc, nhóm theo thư mục hoặc theo repo, dấu chọn một phần, nhánh và số chỗ khớp. Repo không đọc được vẫn có tên kèm lý do, không chọn được.
+- `Enter` chọn hoặc bỏ dòng đang đứng, `⌥Enter` chọn riêng dòng đó, `←` `→` gập mở nhóm. Đổi phạm vi là tìm lại ngay.
+- Phạm vi có hơn một worktree thì kết quả nhóm theo worktree; băng tên dính ở đầu danh sách, có nhánh và số chỗ khớp.
+- Chưa chọn worktree nào thì có nút chọn tất cả.
+
+### Diff
+
+Đi theo REQ-033. Tab diff gộp mọi thay đổi của một worktree so với gốc.
+
+- Đầu tab có cụm chọn "Từ lúc bắt đầu", "So với nhánh gốc", "Chưa commit". Mặc định là so với nhánh gốc. Cây chưa có điểm xuất phát thì không có "Từ lúc bắt đầu"; diff của một nhánh không có "Chưa commit".
+- Điểm xuất phát không còn là tổ tiên của HEAD thì có nhãn "Từ merge-base" kèm chấm cam.
+- Nhận xét theo từng chế độ. Chế độ khác đang có nhận xét thì nhãn của nó kèm số.
+- Vùng hẹp thì cụm chọn xuống hàng riêng.
+- Mọi tệp nằm trong một cuộn. Đầu tệp dính ở trên khi cuộn, gập được, có chữ cái git, đường dẫn, `+x −y` và nút mở tệp.
+- Mặc định là inline, một cột. Một nút đổi sang side-by-side, hai bên; lựa chọn được nhớ.
+- Dòng thêm dùng nền `diff-added`, dòng xoá dùng nền `diff-removed`. Phần chữ đổi trong dòng có nền đậm hơn. Dấu `+`, `-` luôn có, nên không chỉ dựa vào màu.
+- Đầu tab có vị trí như `1/4` và nút đi qua từng cụm thay đổi, đi hết tệp thì sang tệp kế.
+- Rê vào dòng thì có nút `+` ở lề để nhận xét; bằng phím thì `↑ ↓` chọn dòng, giữ `⇧` để chọn nhiều dòng, `Enter` để viết, `⌘↩` để lưu. Nhận xét nằm ngay dưới dòng.
+- Dòng bị che là khối lõm có vân chéo.
+
+### Terminal
+
+Đi theo REQ-031. Khung dưới hiện terminal của worktree đang chọn; đổi worktree thì đổi theo, terminal của cây kia vẫn chạy.
+
+- Mỗi tab mang tên tiến trình đang chạy ở tiền cảnh, như `zsh`, `npm`, `cargo`. Trùng tên thì tab sau thêm số thứ tự. Tab có nhiều ô thì kèm số ô và lấy tên theo ô đang chọn.
+- Nút `+` mở terminal ngay trong worktree đang chọn, không hỏi thư mục.
+- Terminal chuyển được giữa khung dưới và vùng giữa mà tiến trình không dừng.
+- Mỗi agent của worktree có một tab đầu ra trong khung dưới, chỉ đọc, có icon agent.
+- Thanh công cụ có đưa lên giữa, chia ngang, chia dọc, phóng to và gập. Phóng to thì khung chiếm cả vùng giữa.
+- Ô không có thanh tên. Ô đang chọn có viền màu nhấn; tab chỉ có một ô thì không cần viền.
+- Tiến trình thoát thì terminal in một dòng màu chữ phụ kèm mã thoát hoặc tín hiệu, tab có icon đạt hoặc không đạt. Bấm phím bất kỳ trong ô để mở lại ở đúng thư mục cũ; phím giữ, phím tắt và phím cuộn không tính.
+- Không mở được terminal thì lỗi và nguyên nhân in màu đỏ ngay trong ô.
+- Đầu ra bị bỏ hiện thành nhãn trên thanh công cụ, như `−4 MB`. Bấm vào thì thấy số byte bỏ vì hiện không kịp và giới hạn cuộn 5.000 dòng.
+- Mở lại Desk thì tab được dựng lại bằng shell mới; đầu ra cũ không được lưu.
+
+| Thao tác | Bàn phím | Tác dụng ở |
+|---|---|---|
+| Hiện hoặc gập khung dưới | ``⌃` `` | Mọi nơi |
+| Terminal mới | ``⌃⇧` `` | Mọi nơi |
+| Terminal mới | `⌘T` | Khung dưới |
+| Chia ngang, chia dọc | `⌘D`, `⇧⌘D` | Trong terminal |
+| Đóng ô | `⌘W` | Trong terminal |
+| Đóng tab | `⇧⌘W` | Khung dưới |
+| Phóng to, thu về | `⇧⌘↩` | Khung dưới |
+
+### Thanh trạng thái
+
+Năm mục dưới đây tạm chốt ngày 2026-12-24. Mỗi mục có icon, nhãn và giá trị; bấm vào thì mở bảng chi tiết ngay phía trên, kèm nút tới đúng module cài đặt.
+
+| Mục | Giá trị | Ẩn được |
+|---|---|---|
+| Model | Sẵn sàng, đang nạp, không kết nối được, lỗi | Không |
+| Bỏ qua | Số tệp và thư mục không đọc; bảng ghi từng lý do và số dòng bị che | Không |
+| Chia sẻ | Mức quyền MCP của repo đang mở | Không |
+| Harness | Phiên bản, hoặc đang tắt | Có |
+| Máy | Swap đang dùng; bảng ghi chip và bộ nhớ | Có |
+
+- Model không trả lời thì nói rõ địa chỉ đã gọi, việc nên làm và phần nào vẫn dùng được.
+- Đáy thanh bên và đáy các khung thẳng hàng. Khung trong Workspace chỉ có viền mảnh, không đổ bóng xuống thanh trạng thái.
+- Thanh cao 24 px, bằng vùng bấm nhỏ nhất, để dành chỗ cho phần đọc mã.
+- `Esc` hoặc bấm ra ngoài thì đóng bảng.
+
+### Bảng tài nguyên
+
+Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Đợt đầu có CPU, RAM và Mạng.
+
+- CPU, RAM và mạng là ba mục riêng trên thanh menu: mục đang mở có nền sáng riêng, bảng hiện ngay dưới nó và kéo được bằng `⌘`. Mỗi mục có hai dòng: nhãn nhỏ trên, số đậm dưới; mạng ghi tải lên trên, tải xuống dưới. Chữ một màu theo thanh menu; RAM căng thì có thêm tam giác cạnh nhãn.
+- Bấm chỉ số nào thì bảng mở đúng mục đó, ngay dưới thanh menu. Bấm lại, bấm ra ngoài hoặc `Esc` thì đóng. Bấm chuột phải có "Mở FLOW" và "Thoát FLOW".
+- Bảng giữ một cỡ 356 × 532 ở mọi mục. Trên cùng là cụm chuyển có số đo ngay trong từng ô, nên luôn thấy đủ các chỉ số.
+- Mỗi mục đi từ số lớn, biểu đồ hai phút gần nhất, phần cấu tạo, tới danh sách ứng dụng. Rê chuột trên biểu đồ thì các số phía trên và phần cấu tạo đổi theo lúc đó; danh sách ứng dụng luôn là hiện tại.
+- Mỗi loại nhân có màu riêng theo năng lực: ngọc cho Tiết kiệm, tím cho Hiệu năng, hồng đậm cho Siêu. Ba màu này chỉ dùng cho nhân CPU, luôn kèm nhãn.
+- Các phần của một tổng dùng một màu xanh với độ đậm khác nhau, luôn có nhãn. Tải lên và tải xuống dùng chung một thang.
+- Tiến trình gộp theo ứng dụng, dải nền sau tên cho biết tỉ lệ so với ứng dụng đứng đầu. Bấm để xem tiến trình con. Danh sách bị cắt thì ghi số đang hiện trên tổng số.
+
+### Cài đặt
+
+Đi theo REQ-028, lưu theo REQ-029; tạm chốt ngày 2026-12-24. Workspace không đặt nút đổi nền hay kiểu hiển thị ở đầu trang, tất cả nằm ở đây.
+
+| Nhóm | Module |
+|---|---|
+| Cá nhân | Giao diện, Bố cục, Phím tắt |
+| Chức năng | Tìm mã, Ngữ cảnh |
+| Kết nối | Model, FLOW Harness, Agent, Worktree, MCP, Chia sẻ qua MCP |
+| Hệ thống | An toàn, Dữ liệu cài đặt |
+
+- Danh sách module và ô tìm cài đặt ở bên trái, nội dung một module ở bên phải. Ô tìm lọc trên mọi module, gõ không dấu vẫn khớp. Bảng Đi tới mở thẳng được từng module bằng `⌘K`.
+- Nội dung giãn hết chiều ngang còn lại. Mỗi hàng có icon nói đúng việc, tên, mô tả và điều khiển sát mép phải. Ô icon phẳng vì không bấm được.
+- Lựa chọn trong cụm chuyển cũng có icon. Cài đặt dùng bánh răng.
+- Không lấy được `PATH` của shell đăng nhập thì hàng "PATH" đứng trên các agent, nêu lý do và nói đang dùng `PATH` hiện có. Bảng tạo phiên agent cũng báo. Agent mặc định không tìm thấy vẫn có tên ở cả hai nơi, ghi "Không tìm thấy chương trình trong PATH" và không bật được.
+- Module Agent làm theo Orca, người dùng chốt ngày 2026-12-25. Hàng đầu là "Quyền của mọi agent". Mỗi agent một dòng: logo hãng, tên, ký hiệu nơi chạy, dòng lệnh sẽ chạy bằng font mono, công tắc và nút mở rộng. Cuối trang là thư mục worktree.
+- Module Worktree có một nhóm cho mỗi repo. Cấu hình cá nhân ghi ở tệp cài đặt Desk và thắng `flow.worktree.toml` tại gốc repo. Lệnh từ repo cần duyệt; đổi setup hoặc archive thì duyệt lại. Bảng cho xem setup, archive, tệp chép, thư mục dùng chung và chế độ khởi động agent. Ở bảng tạo agent, công tắc setup bị khoá khi lệnh repo chưa duyệt. Tab agent có chip Setup và Archive kèm trạng thái; bấm chip thì mở tab terminal của lệnh đó, có mã thoát và nút Dừng. Trong lúc chờ setup, tab agent hiện luôn đầu ra setup. Archive lỗi thì hỏi Giữ lại hay Xoá tiếp.
+- Mở dòng agent ra có Lệnh, Model, Effort, Quyền, Tham số và Môi trường. Agent ngoài Claude và Codex chỉ có Lệnh, Tham số và Môi trường. Tham số là các chip, xoá được từng chip; cờ do Model, Effort và Quyền sinh ra cũng là chip, xoá thì mục đó về mặc định. Môi trường thêm bằng `KEY=VALUE`, lưu rồi chỉ hiện tên. Lệnh, Tham số và Môi trường có nút đặt lại.
+- Quyền có ba mức: Hỏi từng lần là mặc định, Tự duyệt an toàn, Toàn quyền. Từng agent chọn được "Như mọi agent". Toàn quyền dùng màu cảnh báo ở menu, ở chip và cạnh tên agent. Tham số đã có cờ quyền, model hay effort thì mục đó khoá lại và ghi "Quyền đã đặt trong Tham số".
+- Đổi cách chạy agent phải qua hộp xác nhận của hệ điều hành gắn vào cửa sổ, nút "Lưu" và "Huỷ". Huỷ thì trang giữ giá trị cũ và ghi "Chưa lưu" kèm lý do. Bật tắt agent không hỏi.
+- Module MCP có hai nhóm: Server dùng chung và "Trong agent của bạn". Trạng thái là dấu, lý do và lần kiểm nằm trong tooltip; chạy được thì không hiện dấu. "Đăng nhập" bị khoá, tooltip ghi "Chưa hỗ trợ đăng nhập". Thêm server hỏi xác nhận như cách chạy agent.
+- Đổi là có hiệu lực ngay, không có nút lưu, trừ cách chạy agent ở trên. Mục khác mặc định có nút đưa về mặc định; danh sách module ghi số mục đã đổi.
+- Chỉ lưu mục khác mặc định. Giá trị không dùng được thì lấy mặc định, vẫn giữ giá trị cũ và nêu tên ở Dữ liệu cài đặt.
+- Địa chỉ model ngoài máy bị từ chối ngay tại ô nhập, kèm lý do.
+- Nâng quyền chia sẻ của một repo phải xác nhận sau khi xem phần được chia sẻ và phần giữ lại. Hạ quyền thì có hiệu lực ngay.
+- Lớp bảo vệ không tắt được hiện là "Luôn bật", không hiện như một công tắc mờ.
+- Công tắc bật dùng màu nút chính, không dùng xanh minh chứng hay xanh đạt.
+- Bản phát hành chỉ hiện module đã có chức năng thật phía sau.
 
 ## Trang giới thiệu
 
@@ -77,15 +309,19 @@ Thứ tự: ba thanh dấu ấn xuất hiện một mình khoảng 1,5 giây, r�
 | Phần lõm | `#e6eaed` | `#101215` |
 | Chữ chính | `#0e1013` | `#f1f2f4` |
 | Chữ phụ | `#555c66` | `#a6abb5` |
+| Nút nguy hiểm | Chữ `#a3152a` trên nền hồng nhạt | Chữ `#ff9ba9` trên nền đỏ sẫm |
 | Nút chính | Chữ `#ffffff` trên `#3a3e45` xuống `#17191d` | Chữ `#0e1013` trên `#ffffff` xuống `#d3d7dc` |
 | Minh chứng | `#2f4bff` trên `#e2e8ff` | `#a9baff` trên `#232f63` |
 | Minh chứng đang chọn | `#ffffff` trên `#2f4bff` | `#0e1013` trên `#4c70ff` |
 | Việc cần quyết | `#0e1013` trên `#ff6a3d` | Như nền sáng |
-| Đạt | `#11663a`, nền diff `#dcf3e5` | `#86dfa7`, nền diff `#173824` |
-| Không đạt | `#a3152a`, nền diff `#fce1e5` | `#ff9ba9`, nền diff `#451923` |
+| Đạt | `#11663a`, nền `#dcf3e5` | `#86dfa7`, nền `#173824` |
+| Không đạt | `#a3152a`, nền `#fce1e5` | `#ff9ba9`, nền `#451923` |
+| `diff-added` | Nền `#e7f7ed`, chữ đổi `#a9e5bd`, dấu `#17713f` | Nền `#14291d`, chữ đổi `#23603a`, dấu `#7fd6a0` |
+| `diff-removed` | Nền `#fdebed`, chữ đổi `#f7bcc5`, dấu `#b01e35` | Nền `#331a20`, chữ đổi `#7b2c3a`, dấu `#ff9dab` |
+| Tệp đã sửa, đã đổi tên | `#7a5700`, `#0b6870` | `#e2c08d`, `#74cdd4` |
 | Dấu ấn | `#3f5cff` và `#ff6a3d` | Như nền sáng |
 
-"Xuống" là chuyển sắc từ trên xuống dưới. Cam chỉ dùng cho dấu ấn và dấu báo việc cần quyết.
+"Xuống" là chuyển sắc từ trên xuống dưới. Cam chỉ dùng cho dấu ấn, dấu báo việc cần quyết và dấu báo agent đổi nhánh. Màu diff chỉ dùng cho diff và trạng thái git, không dùng cho đạt hay không đạt.
 
 Trạng thái luôn có hình riêng, không chỉ dựa vào màu:
 
@@ -97,9 +333,28 @@ Trạng thái luôn có hình riêng, không chỉ dựa vào màu:
 | Đang chạy | Icon tròn lõm có vòng xoay màu chữ chính, kèm tên bước |
 | Đang chờ | Icon tròn lõm để trống, kèm tên bước |
 
-Nút có chữ luôn có icon nói đúng việc của nút. Trạng thái trống dùng dấu ba thanh, một câu nói phần này sẽ chứa gì và một câu chỉ cách làm nó hiện ra.
+Nút có chữ luôn có icon nói đúng việc của nút.
 
-Các cặp chữ và nền đo ngày 2026-12-24 theo công thức WCAG đều từ 4,5:1 trở lên, thấp nhất là 4,6:1. Nền chuyển sắc được đo ở cả hai đầu. Chưa đo chữ nằm trên kính mờ.
+| Kiểu nút | Dùng khi | Ví dụ |
+|---|---|---|
+| Chính | Việc người dùng tới đây để làm, mỗi vùng tối đa một nút | Hỏi, Cho phép |
+| Phụ | Việc đi kèm, làm nhầm không mất gì | Chép, Dừng, Xem thêm |
+| Nguy hiểm | Xoá hoặc ghi đè nhiều lựa chọn của người dùng | Đưa tất cả về mặc định |
+| Chỉ có icon | Việc nhỏ lặp lại ở nhiều hàng, có tên cho trình đọc màn hình | Về mặc định một mục |
+
+Thứ bấm được mà không có chữ, hoặc chữ chỉ là ký hiệu như `Aa`, luôn có tooltip ghi đúng tên, kèm phím tắt nếu có. Chữ bị cắt bằng dấu ba chấm thì tooltip ghi đủ. Tooltip hiện sau 300 mili giây; đang có một tooltip khác hoặc đi tới bằng `Tab` thì hiện ngay; bấm, cuộn, rời chuột hay `Esc` thì đóng. Tooltip là chip đặc ngược màu với nền, không dùng bong bóng mặc định của trình duyệt.
+
+Hai chức năng khác nhau không dùng chung một icon. Kính lúp dành cho ô Đi tới và ô lọc; Tìm mã dùng `</>`.
+
+Nút nguy hiểm đứng tách khỏi nút khác và phải có xác nhận trước hoặc hoàn tác ngay sau. Màu đỏ dùng chung với "Không đạt".
+
+Trong ô tăng giảm, số và đơn vị nằm chính giữa hai nút. Ô nhập ở mép phải của hàng thì căn chữ sang phải; khi hàng xếp dọc ở chỗ hẹp thì căn trái.
+
+Kết quả đang chọn trong danh sách chỉ nổi lên, chữ đậm hơn, thanh điểm đổi sang xanh minh chứng. Không thêm vạch hay nền màu.
+
+Nhãn và giá trị là hai loại chữ khác nhau, không nối trên một dòng bằng dấu `·`. Mỗi giá trị đứng cùng nhãn của nó, nhãn nhỏ và nhạt, giá trị đậm. Trạng thái trống của một màn dùng dấu ba thanh và nút làm việc tiếp theo, không có câu giải thích; khung bên trong màn chỉ cần nút hoặc một nhãn ngắn như "Chưa có nhận xét".
+
+Các cặp chữ và nền đo ngày 2026-12-24 theo công thức WCAG đều từ 4,5:1 trở lên, thấp nhất là 4,6:1. Riêng diff, chữ chính trên nền dòng và nền chữ đổi từ 6,6:1, dấu `+` `-` từ 5,4:1. Nền chuyển sắc được đo ở cả hai đầu. Chưa đo chữ nằm trên kính mờ.
 
 | Thứ | Giá trị |
 |---|---|
@@ -107,19 +362,42 @@ Các cặp chữ và nền đo ngày 2026-12-24 theo công thức WCAG đều t�
 | Chữ mã, đường dẫn | JetBrains Mono |
 | Vùng bấm nhỏ nhất | 24 px |
 | Khe giữa các thẻ | 4 px |
+| Khe giữa thanh bên và vùng giữa | 8 px |
 | Góc thẻ, góc khung ngoài | 16 px, 20 px |
 | Chuyển động đóng, mở, trượt | 150, 250, 350 mili giây |
+
+## Logo thương hiệu
+
+Chỗ nào hiện một agent cụ thể thì vẽ logo của hãng làm ra nó: cây, danh sách Agent, tab và đầu tab agent, bảng tạo phiên, Cài đặt Agent, Hook, MCP (kể cả server agent tự khai), thống kê token, danh sách và tab Lịch sử (cả nút mở phiên đang chạy và tên agent ở từng lượt), Hộp tin và thông báo bật lên. Chỗ nói về agent nói chung, như nút tạo phiên, số agent hay tab Agent, dùng icon agent của bộ icon. Tab Lịch sử giữ icon đồng hồ để phân biệt với phiên đang chạy.
+
+- Kho nằm ở `ui/src/kit/brands.ts`. Thêm hãng là thêm một mục gồm mã, tên, hình, màu, nguồn, giấy phép và chủ thương hiệu; nơi dùng không phải sửa.
+- Logo chọn theo trường `family`, không theo tên hay nhãn nhà cung cấp. Phiên cũ, số liệu token và hook dùng mã agent `claude` hoặc `codex`.
+- Agent chưa rõ hoặc mã lạ thì hiện ô vuông có dấu hỏi, không mượn logo của hãng khác.
+- Logo luôn giữ màu hãng cho phép, không ăn theo màu chữ hay màu mờ của dòng: Claude cam `#D97757`; OpenAI đen `#000000` trên nền sáng, trắng `#ffffff` trên nền tối (biến `--fl-logo-mono`). Không có chế độ đơn sắc, không đổi tỉ lệ, không thêm hiệu ứng. Màu logo là màu nhận diện của hãng, không mang nghĩa trạng thái. Nút bị tắt vẫn mờ theo nút như mọi nội dung khác.
+- Logo luôn đi cùng tên agent nên trình đọc màn hình bỏ qua nó. Cỡ nhỏ nhất là 12 px.
+- Hình nằm sẵn trong bản build, không tải từ mạng.
+
+| Mã | Logo | Nguồn hình | Giấy phép dữ liệu hình | Chủ thương hiệu |
+|---|---|---|---|---|
+| `claude` | Claude | Simple Icons 16.41.0, `icons/claude.svg` | CC0-1.0 | Anthropic |
+| `codex` | OpenAI | Simple Icons 15.22.0, `icons/openai.svg` | CC0-1.0 | OpenAI |
+
+Logo là thương hiệu của từng hãng. FLOW dùng logo để cho biết agent nào đang chạy, như Orca và các công cụ lập trình khác vẫn làm. FLOW không ngụ ý được hãng bảo trợ, và logo không bao giờ to hay nổi hơn logo FLOW. Hình lấy từ Simple Icons (CC0), giữ nguyên tỉ lệ và màu hãng dùng. Người dùng chốt ngày 2026-12-26: không xin phép riêng. Hãng nào yêu cầu gỡ thì bỏ mục của hãng đó khỏi kho, agent sẽ hiện hình trung tính.
 
 ## Chuyển động
 
 - Giao diện làm việc chỉ chuyển động khi người dùng thao tác hoặc khi một bước đổi trạng thái.
-- Ngoại lệ duy nhất là vòng xoay của bước đang chạy. Mỗi lúc chỉ có một vòng, quay 12 nấc mỗi giây thay vì quay mượt, vì giao diện và model dùng chung GPU. Không còn bước nào chạy thì không còn gì chuyển động.
-- Bước xong thì vòng xoay khép kín, đổi xanh lá rồi thành dấu tick, đường nối chạy xuống và bước kế bắt đầu xoay.
+- Bảng Đi tới giãn ra trong 250 mili giây, nhanh lúc đầu rồi chậm dần, và co về trong 150 mili giây. Đổi dòng đang chọn thì đổi ngay. Bấm mở lại khi bảng đang co thì bảng giãn ra từ chỗ đang dừng.
+- Ngoại lệ duy nhất là vòng xoay của bước đang chạy. Mỗi lúc chỉ có một vòng, quay mượt một vòng mỗi giây. Nhiều agent cùng chạy thì chỉ phiên đang xem có vòng quay; các phiên khác và icon trên tab đứng yên. Không còn bước nào chạy thì không còn gì chuyển động.
+- Vòng xoay chỉ xoay một lớp riêng nên trình duyệt không phải vẽ lại. Đo ngày 2026-12-24 trên Chrome không giao diện: lúc chỉ có vòng xoay, quay mượt không sắp chữ và không vẽ lại lần nào, còn 12 nấc vẫn cập nhật nhiều hơn. Phần GPU khi model đang chạy chưa đo.
+- Bước xong thì vòng xoay dừng ở góc đang quay rồi khép kín, đổi xanh lá thành dấu tick. Icon nổi lên: phồng nhẹ tới khoảng 1,14 lần rồi về cỡ cũ trong 350 mili giây, nền lõm mờ dần thành nền nổi. Đường nối chạy xuống, và vòng xoay của bước kế chỉ hiện khi icon trước đã nổi xong.
+- Lúc chuyển bước, chữ đổi độ đậm ngay một lần, không đổi dần, để chữ không phải sắp lại ở mỗi khung hình.
 - Trang giới thiệu dùng GSAP cho màn mở đầu và các đoạn theo tay cuộn.
 - Người dùng bật giảm chuyển động hoặc giảm trong suốt thì nhận trang tĩnh, nền đặc, đủ nội dung.
 
 ## Chưa có
 
-- Bản duyệt cho màn tìm mã, máy và model, đang tải và lỗi.
-- Số đo vòng xoay có làm model sinh chữ chậm đi không.
+- Chỗ của hỏi đáp, minh chứng và dải ngữ cảnh trong Workspace. Bản hai cột cũ không còn dùng; phần duyệt sửa chỉ có sau M4.
+- Bản duyệt cho trang máy và model, trang thống kê, đang tải và lỗi.
+- Số đo vòng xoay mượt có làm model sinh chữ chậm đi không, đo khi model đang chạy trên máy thật.
 - Số đo thật về độ mượt và mức dùng GPU, kiểm trong ứng dụng Safari, bằng VoiceOver và trên màn hình cảm ứng thật.

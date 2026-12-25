@@ -37,7 +37,7 @@ Bản 0.1 chỉ đọc: `ask`, `doctor`, `search`, `context`, `bench`. Chưa s�
 - Dịch vụ trên mây, tài khoản, đồng bộ nhiều máy.
 - Tự huấn luyện model từ đầu.
 - Gợi ý khi gõ (REQ-003).
-- Giao diện trong trình duyệt, Desk và trang giới thiệu, cho tới khi M2 qua cổng (ADR-0010).
+- Giao diện trong trình duyệt và trang giới thiệu, cho tới khi M2 qua cổng (ADR-0010). Desk làm trong mốc W, song song M2 (ADR-0014).
 
 ## Điều còn mở
 

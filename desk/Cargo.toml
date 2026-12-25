@@ -1,0 +1,43 @@
+[package]
+name = "flow-desk"
+version.workspace = true
+edition = "2024"
+rust-version = "1.100"
+description = "Desktop shell for FLOW: one window around the shared interface, calling the core directly."
+repository = "https://github.com/baodhg/FLOW"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+flow-local = { path = ".." }
+flow-terminal = { path = "../terminal" }
+nix = { version = "0.31", features = ["process", "signal"] }
+rfd = { version = "0.18.0", default-features = false, features = ["gtk3"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["raw_value"] }
+schemars = "1.2.3"
+sha2 = "0.11.3"
+tauri = { version = "2.13.0", default-features = false, features = ["compression", "wry"] }
+toml_edit = "0.25"
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", default-features = false , features = [] }
+
+[dev-dependencies]
+tauri = { version = "2.13.0", default-features = false, features = ["test"] }
+tempfile = "3.27"
+
+[[test]]
+name = "menu"
+harness = false
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+flow-local = { path = "..", features = ["monitor"] }
+flow-quit = { path = "../quit" }
+objc2 = { version = "0.6", default-features = false, features = ["std"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSBox", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl", "NSFont", "NSFontDescriptor", "NSImage", "NSResponder", "NSStatusBarButton", "NSStatusItem", "NSText", "NSTextField", "NSView", "NSWindow", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSGeometry", "NSString"] }
+tauri = { version = "2.13.0", default-features = false, features = ["tray-icon"] }

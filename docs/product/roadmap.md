@@ -1,6 +1,6 @@
 # Lộ trình
 
-Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, việc kế tiếp là M2. Cùng ngày, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018).
+Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, việc kế tiếp là M2. Cùng ngày, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
 
 Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng, không đi tiếp. Các ngưỡng đã duyệt, xem lại sau lần đo đầu tiên.
 
@@ -9,6 +9,7 @@ Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng,
 | M0 Nền | Tìm mã, ghép ngữ cảnh, đo máy | Test và lint sạch trên macOS và Linux |
 | M1 Chọn model | Biết model và context nào hợp máy 32 GB | Xem cổng M1 bên dưới |
 | M2 Hỏi đáp chỉ đọc | `ask` trả lời kèm `tệp:dòng` | Mọi trích dẫn trỏ tới dòng có thật; 30 câu hỏi có đáp án, đúng từ 80% |
+| W Không gian làm việc, chạy song song M2 ([ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md)) | Desk mở nhiều repo, terminal, nhiều agent trong worktree, soát diff | Xem cổng W bên dưới |
 | M2.5 MCP chỉ đọc | Agent và trình soạn thảo tìm mã, lấy ngữ cảnh và xem trạng thái | Hai client độc lập vượt qua cổng M2.5 bên dưới |
 | M3 Tìm kiếm tốt hơn | Câu tiếng Việt tìm được mã tiếng Anh | hit@5 từ 14/20 lên ít nhất 17/20 và kiểm lại trên bộ câu hỏi chưa dùng để chỉnh |
 | M4 Sửa mã có kiểm soát | Agent đề xuất diff, chạy test, chờ duyệt | Không ghi ngoài worktree, không có mạng, hoàn tác được; qua bộ thử tấn công bằng chỉ dẫn giấu trong mã |
@@ -19,6 +20,43 @@ Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng,
 Ngày 25/12/2026, cổng M2 chính thức của `4d3afe3` đạt 37/60, **không đạt**. Tiếp tục thử đọc theo bước (ADR-0011). Các câu đã lộ chỉ dùng phát triển. Cần một lượt đo độc lập để kết luận.
 
 Chốt phiên bản, câu hỏi và đáp án trước khi chấm. Dùng bộ độc lập với bộ tinh chỉnh. Kiểm tra câu trả lời, bằng chứng cho từng ý và vị trí dòng. Khi đo thêm trên kho mã lớn, ghi số tệp thực đọc, phần bị bỏ qua, độ trễ và số câu thiếu bằng chứng. Báo riêng tỉ lệ tìm đúng tệp trong năm kết quả đầu và tỉ lệ trả lời đúng.
+
+## Cổng W
+
+Người dùng mở mốc ngày 2026-12-24. Ngưỡng do agent đề xuất, xem lại sau lần đo đầu tiên. Đo trên máy thật khi Docker và trình soạn thảo đang mở.
+
+| Phép đo | Ngưỡng |
+|---|---|
+| Dung lượng Desk | Dưới 30 MB |
+| `footprint` lúc rảnh, một repo, chưa mở terminal | Dưới 250 MB |
+| Từ lúc mở tới khi giao diện dùng được | Dưới 1 giây |
+| Bốn agent và ba terminal cùng chạy, đóng Desk | Không còn tiến trình con nào sau 2 giây |
+| Agent tạo và dọn worktree | Không ghi ngoài thư mục worktree, cây đang làm không đổi |
+| Webview khi đang dùng | Không có yêu cầu mạng nào ra ngoài binary |
+
+### Kết quả, 2026-12-25: đạt
+
+Bản release dựng từ `4767e82`, Apple M6 32 GB, macOS 27.3, cắm điện. Docker Desktop và Orca đang mở, không có container nào chạy. Repo thử rất nhỏ, gồm bốn tệp.
+
+| Phép đo | Kết quả |
+|---|---|
+| Dung lượng Desk | 15,5 MiB |
+| `footprint` lúc rảnh, cộng bốn tiến trình | 97 MB, ba lần đo như nhau |
+| Từ lúc mở tới khi có nút bấm được | Trung vị 366 ms trong chín lần; lần đầu ngay sau khi dựng là 1032 ms |
+| Đóng Desk khi có bốn agent và ba terminal | Sạch 0,08 giây sau khi Desk thoát |
+| Desk bị SIGKILL khi có bốn agent và bốn terminal, thêm tiến trình `nohup` và `setsid` | Sạch sau 0,63 giây |
+| Tạo và dọn worktree | Cây đang làm không đổi một byte |
+| Webview khi đang dùng | Không thấy socket nào trong năm lần lấy mẫu cách nhau 1 giây |
+
+Tính từ lúc bấm đồng ý đóng, bản này mất 2,55 giây vì dừng agent lần lượt. Bản dừng cùng lúc mất 1,33 giây, đo một lần mỗi bản. Lần mở đầu tiên sau khi dựng vượt 1 giây, chưa đo lần mở nguội có kiểm soát.
+
+Đọc nhánh mỗi giây chưa có ngưỡng. CPU tính theo một nhân, gồm Desk và các tiến trình git nó gọi; agent thử là một tiến trình ngủ.
+
+| Số cây có agent | Nghỉ 60 giây: git mỗi giây, CPU | Mỗi cây commit 5 giây một lần: git mỗi giây, CPU |
+|---:|---|---|
+| 1 | 0,3 và 0,4% | 12 và 8% |
+| 4 | 2,1 và 1,9% | 41 và 26% |
+| 8 | 5,1 và 3,6% | 98 và 56% |
 
 ## Cổng M2.5
 
@@ -85,7 +123,7 @@ Bản Q4 của 35B-A3B nặng 22 GB nên không để đủ chỗ cho môi trư�
 
 ## Giao diện
 
-[Thiết kế](design.md) đã duyệt, mã bắt đầu sau khi M2 qua cổng: `flow-local ui` trên localhost trước (REQ-022), Desk sau (REQ-023). Trang giới thiệu (REQ-024) đi cùng lần giới thiệu rộng sau M2.
+[Thiết kế](design.md) đã duyệt. Desk bằng Tauri làm ngay trong mốc W (REQ-023, ADR-0014). `flow-local ui` trên localhost (REQ-022) vẫn bắt đầu sau khi M2 qua cổng. Trang giới thiệu (REQ-024) đi cùng lần giới thiệu rộng sau M2.
 
 ## Để sau
 

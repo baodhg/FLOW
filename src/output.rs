@@ -9,6 +9,8 @@ use crate::ask::AskReport;
 use crate::bench;
 use crate::context::ContextPack;
 use crate::error::{Error, ErrorCode};
+use crate::exact_search::ExactHit;
+use crate::git::{DiffReport, RepositoryListing};
 use crate::harness::Harness;
 use crate::machine::{Machine, Runtime};
 use crate::page::Page;
@@ -31,7 +33,7 @@ pub struct Failure {
     pub meta: Meta,
 }
 
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct ErrorBody {
     pub code: ErrorCode,
     pub message: String,
@@ -69,6 +71,7 @@ pub struct WorkspaceSummary {
     pub files: usize,
     pub skipped: BTreeMap<SkipReason, usize>,
     pub redacted_lines: usize,
+    pub redacted_lines_exact: bool,
 }
 
 impl From<&Workspace> for WorkspaceSummary {
@@ -77,6 +80,7 @@ impl From<&Workspace> for WorkspaceSummary {
             files: workspace.files.len(),
             skipped: workspace.skipped.clone(),
             redacted_lines: workspace.redacted_lines,
+            redacted_lines_exact: workspace.redacted_lines_exact,
         }
     }
 }
@@ -107,6 +111,40 @@ impl Warning {
             code,
             message: message.into(),
         }
+    }
+
+    pub fn from_scan(workspace: &Workspace) -> Vec<Self> {
+        let mut warnings = Vec::new();
+        let skipped: usize = workspace.skipped.values().sum();
+        if skipped > 0 {
+            let reasons = serde_json::to_string(&workspace.skipped).unwrap_or_default();
+            let message = format!("{skipped} files or folders were not read: {reasons}");
+            warnings.push(Self::new(WarningCode::FilesSkipped, message));
+        }
+        if workspace.redacted_lines > 0 {
+            let message = if workspace.redacted_lines_exact {
+                format!(
+                    "{} lines that look like secrets were hidden",
+                    workspace.redacted_lines
+                )
+            } else {
+                if workspace.redacted_lines == 1 {
+                    "at least 1 line that looks like a secret was hidden".to_owned()
+                } else {
+                    format!(
+                        "at least {} lines that look like secrets were hidden",
+                        workspace.redacted_lines
+                    )
+                }
+            };
+            warnings.push(Self::new(WarningCode::LinesRedacted, message));
+        }
+        warnings
+    }
+
+    pub fn results_capped(capped: usize) -> Self {
+        let message = format!("{capped} more matches are hidden in files that already show two");
+        Self::new(WarningCode::ResultsCapped, message)
     }
 }
 
@@ -156,13 +194,23 @@ impl Request {
     }
 }
 
-pub fn schemas() -> [(&'static str, Schema); 6] {
+pub fn schemas() -> [(&'static str, Schema); 13] {
     [
         ("ask", schema_for!(Success<AskReport>)),
         ("bench", schema_for!(Success<bench::Report>)),
+        ("branch-diff", schema_for!(crate::branch_trail::LabeledDiff)),
+        ("branch-poll", schema_for!(crate::branch_trail::BranchPoll)),
+        ("branch-start", schema_for!(crate::branch_trail::StartPoint)),
+        (
+            "branch-trail",
+            schema_for!(crate::branch_trail::BranchTrail),
+        ),
         ("context", schema_for!(Success<ContextReport>)),
         ("doctor", schema_for!(Success<DoctorReport>)),
+        ("diff", schema_for!(Success<DiffReport>)),
         ("error", schema_for!(Failure)),
+        ("find", schema_for!(Success<Vec<ExactHit>>)),
+        ("repos", schema_for!(Success<RepositoryListing>)),
         ("search", schema_for!(Success<Vec<Hit>>)),
     ]
 }

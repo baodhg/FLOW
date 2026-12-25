@@ -1,0 +1,601 @@
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::Path;
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use flow_desk::folder::Selection;
+use flow_desk::search_path::SearchPath;
+use flow_desk::settings::SettingsFile;
+use flow_desk::terminals::Terminals;
+use flow_desk::window::{self, Confirmation};
+use serde_json::{Value, json};
+use tauri::ipc::{CallbackFn, InvokeBody};
+use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
+use tauri::webview::InvokeRequest;
+use tauri::{App, Manager, WebviewWindow, WebviewWindowBuilder};
+use tempfile::TempDir;
+
+struct Desk {
+    app: App<MockRuntime>,
+    home: TempDir,
+}
+
+#[cfg(test)]
+impl Desk {
+    fn open(root: Option<&Path>) -> Self {
+        Self::asking(root, Confirmation::by(|_, _| false))
+    }
+
+    fn asking(root: Option<&Path>, confirmation: Confirmation<MockRuntime>) -> Self {
+        let selection = Selection::default();
+        if let Some(root) = root {
+            selection.choose(root).unwrap();
+        }
+        let home = TempDir::new().unwrap();
+        let settings = SettingsFile::new(home.path().join("settings.json"));
+        let terminals = Terminals::new(None, None);
+        let app = flow_desk::configure(
+            mock_builder(),
+            selection,
+            terminals,
+            settings,
+            SearchPath::inherited(),
+            home.path().to_path_buf(),
+            confirmation,
+        )
+        .build(flow_desk::context())
+        .unwrap();
+        flow_desk::window::open(app.handle()).unwrap();
+        Self { app, home }
+    }
+
+    fn call(&self, command: &str, input: Value) -> Result<Value, Value> {
+        let page = self.app.get_webview_window("main").unwrap();
+        invoke(&page, "tauri://localhost", command, input)
+    }
+}
+
+#[cfg(test)]
+fn invoke(
+    page: &WebviewWindow<MockRuntime>,
+    origin: &str,
+    command: &str,
+    input: Value,
+) -> Result<Value, Value> {
+    let request = InvokeRequest {
+        cmd: command.to_owned(),
+        callback: CallbackFn(0),
+        error: CallbackFn(1),
+        url: origin.parse().unwrap(),
+        body: InvokeBody::Json(input),
+        headers: Default::default(),
+        invoke_key: INVOKE_KEY.to_owned(),
+    };
+    get_ipc_response(page, request).map(|body| body.deserialize().unwrap())
+}
+
+#[cfg(test)]
+fn write(root: &Path, path: &str, text: &str) {
+    let file = root.join(path);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, text).unwrap();
+}
+
+#[test]
+fn mở_cả_tệp_và_che_dòng_giống_bí_mật() {
+    let root = TempDir::new().unwrap();
+    let value = "z".repeat(20);
+    write(
+        root.path(),
+        "a.ts",
+        &format!("const a = 1\nconst apiKey = \"{value}\""),
+    );
+    let answer = Desk::open(Some(root.path()))
+        .call("read_file", json!({ "path": "a.ts" }))
+        .unwrap();
+    assert_eq!(
+        answer["data"]["lines"],
+        json!(["const a = 1", "[redacted]"])
+    );
+    assert_eq!(answer["data"]["redacted_lines"], 1);
+}
+
+#[test]
+fn ipc_trả_trạng_thái_hook_từ_cấu_hình_agent() {
+    let statuses = Desk::open(None)
+        .call("list_agent_hooks", json!({}))
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(statuses.len(), 2);
+    assert!(statuses.iter().any(|status| status["agent"] == "claude"));
+    assert!(statuses.iter().any(|status| status["agent"] == "codex"));
+    assert!(statuses.iter().all(|status| {
+        ["installed", "missing", "error"].contains(&status["status"].as_str().unwrap())
+    }));
+}
+
+#[test]
+fn từ_chối_đường_dẫn_ngoài_thư_mục_đã_chọn() {
+    let parent = TempDir::new().unwrap();
+    write(parent.path(), "private.ts", "outsideSymbol");
+    write(parent.path(), "repo/src/a.ts", "inside");
+    let desk = Desk::open(Some(&parent.path().join("repo")));
+    let absolute = parent.path().join("private.ts");
+    for path in [
+        "../private.ts",
+        "src/../../private.ts",
+        absolute.to_str().unwrap(),
+    ] {
+        let failure = desk.call("read_file", json!({ "path": path })).unwrap_err();
+        assert_eq!(failure["error"]["code"], "invalid_argument", "{path}");
+        assert!(!failure.to_string().contains("outsideSymbol"));
+    }
+}
+
+#[test]
+fn từ_chối_đường_dẫn_đi_qua_liên_kết_tượng_trưng() {
+    let outside = TempDir::new().unwrap();
+    write(outside.path(), "private.ts", "outsideSymbol");
+    let root = TempDir::new().unwrap();
+    symlink(outside.path(), root.path().join("linked")).unwrap();
+    symlink(outside.path().join("private.ts"), root.path().join("a.ts")).unwrap();
+    let desk = Desk::open(Some(root.path()));
+    for path in ["linked/private.ts", "a.ts"] {
+        let failure = desk.call("read_file", json!({ "path": path })).unwrap_err();
+        let message = failure["error"]["message"].as_str().unwrap();
+        assert!(message.contains("symbolic link"), "{message}");
+    }
+}
+
+#[test]
+fn trang_không_chọn_được_chương_trình_hoặc_tham_số_agent() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(Some(root.path()));
+    assert!(
+        desk.call(
+            "create_agent_session",
+            json!({"program": "/bin/sh", "arguments": ["-c", "echo unsafe"]}),
+        )
+        .is_err()
+    );
+    assert!(desk.call("plugin:shell|execute", json!({})).is_err());
+
+    git(root.path(), &["init", "-q", "-b", "main"]);
+    let marker = root.path().join("ran");
+    let settings = desk.home.path().join("settings.json");
+    let before = json!({ "agents": [{ "name": "fake", "program": "/usr/bin/true", "arguments": [], "provider": "local", "enabled": true }] });
+    fs::write(&settings, before.to_string()).unwrap();
+    desk.call(
+        "create_agent_session",
+        json!({
+            "worktree": ".",
+            "agent": "fake",
+            "place": { "kind": "here" },
+            "program": "/usr/bin/touch",
+            "arguments": [marker],
+            "environment": { "A": "1" },
+        }),
+    )
+    .unwrap();
+    let ended = Instant::now();
+    while ended.elapsed() < Duration::from_secs(10)
+        && desk.call("list_agent_sessions", json!({})).unwrap()[0]["state"] != "exited"
+    {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!marker.exists());
+    let saved: Value = serde_json::from_str(&fs::read_to_string(settings).unwrap()).unwrap();
+    assert_eq!(saved, before);
+}
+
+#[test]
+fn agent_trong_thư_mục_thường_chạy_tại_chỗ_dù_nhận_lựa_chọn_worktree_mới() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(Some(root.path()));
+    let marker = root.path().join("ran");
+    let settings = desk.home.path().join("settings.json");
+    fs::write(&settings, json!({ "agents": [{ "name": "fake", "program": "/usr/bin/touch", "arguments": [marker], "provider": "local", "enabled": true }] }).to_string()).unwrap();
+    let session = desk.call("create_agent_session", json!({ "worktree": ".", "agent": "fake", "place": { "kind": "new_worktree", "name": "agent/test", "base": "main" } })).unwrap();
+    assert_eq!(
+        session["worktree"],
+        root.path()
+            .canonicalize()
+            .unwrap()
+            .to_string_lossy()
+            .as_ref()
+    );
+    assert_eq!(session["owns_worktree"], false);
+    let ended = Instant::now();
+    while ended.elapsed() < Duration::from_secs(10) && !marker.exists() {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(marker.exists());
+}
+
+#[cfg(test)]
+fn claude_program(desk: &Desk) -> String {
+    let program = desk.home.path().join("claude");
+    symlink("/bin/echo", &program).unwrap();
+    program.to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+fn launch_change(program: &str) -> Value {
+    json!({ "change": {
+        "kind": "agent",
+        "name": "claude",
+        "program": program,
+        "model": null,
+        "effort": null,
+        "permission": "full_access",
+        "arguments": ["--verbose"],
+        "environment": [{ "name": "TOKEN", "value": "hunter2" }],
+    } })
+}
+
+#[test]
+fn lệnh_lưu_cách_chạy_agent_chỉ_ghi_sau_khi_người_dùng_xác_nhận() {
+    let agrees = Arc::new(AtomicBool::new(false));
+    let shown = Arc::new(Mutex::new(Vec::new()));
+    let (answer, seen) = (Arc::clone(&agrees), Arc::clone(&shown));
+    let desk = Desk::asking(
+        None,
+        Confirmation::by(move |_, review| {
+            seen.lock().unwrap().push(review.to_string());
+            answer.load(Ordering::Relaxed)
+        }),
+    );
+    let program = claude_program(&desk);
+    let settings = desk.home.path().join("settings.json");
+    let failure = desk
+        .call("save_agent_launch", launch_change(&program))
+        .unwrap_err();
+    let message = failure["error"]["message"].as_str().unwrap();
+    assert!(message.contains("not confirmed"), "{message}");
+    assert!(!settings.exists());
+
+    agrees.store(true, Ordering::Relaxed);
+    let list = desk
+        .call("save_agent_launch", launch_change(&program))
+        .unwrap();
+    assert_eq!(
+        list["agents"][0]["command_line"],
+        format!("{program} --dangerously-skip-permissions --verbose")
+    );
+    assert_eq!(list["agents"][0]["environment"], json!(["TOKEN"]));
+    assert!(!list.to_string().contains("hunter2"));
+    let saved = fs::read_to_string(settings).unwrap();
+    assert!(saved.contains("hunter2"));
+    let shown = shown.lock().unwrap();
+    assert_eq!(shown.len(), 2);
+    assert!(shown[0].contains(&format!(
+        "{program} --dangerously-skip-permissions --verbose"
+    )));
+    assert!(shown[0].contains("TOKEN") && !shown[0].contains("hunter2"));
+}
+
+#[test]
+fn hộp_xác_nhận_gắn_vào_cửa_sổ_và_phím_enter_không_lưu() {
+    let shown = Arc::new(Mutex::new(String::new()));
+    let seen = Arc::clone(&shown);
+    let desk = Desk::asking(
+        None,
+        Confirmation::by(move |app, review| {
+            *seen.lock().unwrap() = format!("{:?}", window::save_question(app, review));
+            false
+        }),
+    );
+    let program = claude_program(&desk);
+    assert!(
+        desk.call("save_agent_launch", launch_change(&program))
+            .is_err()
+    );
+    let question = shown.lock().unwrap();
+    assert!(
+        question.contains(r#"OkCancelCustom("Huỷ", "Lưu")"#),
+        "{question}"
+    );
+    assert!(!question.contains("parent: None"), "{question}");
+    assert!(question.contains("Warning"), "{question}");
+    assert!(!question.contains("hunter2"), "{question}");
+}
+
+#[test]
+fn chỉ_một_thay_đổi_được_chờ_xác_nhận_mỗi_lần() {
+    let confirmation = Confirmation::<MockRuntime>::by(|_, _| true);
+    let first = confirmation.turn().unwrap();
+    let refusal = confirmation.turn().unwrap_err().to_string();
+    assert!(refusal.contains("still waiting"), "{refusal}");
+    drop(first);
+    assert!(confirmation.turn().is_ok());
+}
+
+#[test]
+fn tham_số_tạo_agent_giao_diện_gửi_tới_được_lệnh() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(Some(root.path()));
+    let failure = desk
+        .call(
+            "create_agent_session",
+            json!({ "worktree": ".", "agent": "not-configured", "place": { "kind": "new_worktree", "name": "try", "base": "main" } }),
+        )
+        .unwrap_err();
+    assert!(
+        failure["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("agent is not configured"),
+        "{failure}"
+    );
+}
+
+#[test]
+fn chưa_chọn_thư_mục_thì_trả_null() {
+    let desk = Desk::open(None);
+    assert_eq!(desk.call("current_folder", json!({})).unwrap(), Value::Null);
+}
+
+#[test]
+fn lệnh_ngoài_capability_cửa_sổ_khác_và_trang_lạ_bị_từ_chối() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "a.ts", "inside");
+    let desk = Desk::open(Some(root.path()));
+    for command in [
+        "plugin:webview|create_webview_window",
+        "plugin:window|close",
+        "plugin:event|listen",
+        "plugin:path|resolve_directory",
+        "plugin:shell|execute",
+        "search",
+        "run",
+    ] {
+        assert!(desk.call(command, json!({})).is_err(), "{command}");
+    }
+    let main = desk.app.get_webview_window("main").unwrap();
+    assert!(invoke(&main, "https://example.com", "search_stream", json!({})).is_err());
+    let other = WebviewWindowBuilder::new(&desk.app, "other", Default::default())
+        .build()
+        .unwrap();
+    assert!(invoke(&other, "tauri://localhost", "search_stream", json!({})).is_err());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn bảng_tài_nguyên_và_cửa_sổ_chính_không_gọi_được_lệnh_của_nhau() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "a.ts", "inside");
+    let desk = Desk::open(Some(root.path()));
+    let panel = WebviewWindowBuilder::new(&desk.app, "resources", Default::default())
+        .build()
+        .unwrap();
+    let from_panel = |command, input| invoke(&panel, "tauri://localhost", command, input);
+    assert_eq!(
+        from_panel("resources", json!({})).unwrap()["samples"],
+        json!([])
+    );
+    let apps = from_panel("resource_apps", json!({ "metric": "cpu" })).unwrap();
+    assert!(apps["total"].as_u64().unwrap() > 0);
+    assert!(from_panel("read_file", json!({ "path": "a.ts" })).is_err());
+    assert!(from_panel("current_folder", json!({})).is_err());
+    for command in ["resources", "resource_apps", "close_resources"] {
+        assert!(
+            desk.call(command, json!({ "metric": "cpu" })).is_err(),
+            "{command}"
+        );
+    }
+}
+
+#[cfg(test)]
+fn git(directory: &Path, args: &[&str]) {
+    let output = Command::new("git")
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+        ])
+        .args(args)
+        .current_dir(directory)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    let reason = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{reason}");
+}
+
+#[cfg(test)]
+fn repository(root: &Path) {
+    write(root, "src/a.ts", "const a = 1\n");
+    git(root, &["init", "-b", "main"]);
+    git(root, &["add", "."]);
+    git(root, &["commit", "-m", "initial"]);
+}
+
+#[test]
+fn soát_diff_của_worktree_che_tệp_và_dòng_bí_mật() {
+    let root = TempDir::new().unwrap();
+    let repo = root.path().join("repo");
+    repository(&repo);
+    git(&repo, &["worktree", "add", "-b", "feat/x", "../feature"]);
+    let value = "z".repeat(20);
+    let feature = root.path().join("feature");
+    write(
+        &feature,
+        "src/a.ts",
+        &format!("const a = 2\nconst apiKey = \"{value}\"\n"),
+    );
+    write(&feature, "src/new.ts", "const added = true\n");
+    write(&feature, ".env", &format!("KEY={value}"));
+    let desk = Desk::open(Some(root.path()));
+    let list = desk.call("list_worktrees", json!({})).unwrap();
+    let choice = list["data"]["worktrees"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|choice| choice["id"] == "feature")
+        .unwrap();
+    assert_eq!(choice["id"], "feature");
+    assert_eq!(choice["repository"], "repo");
+    assert_eq!(choice["branch"], "feat/x");
+    assert_eq!(choice["base_branch"], "main");
+    let answer = desk
+        .call(
+            "read_diff",
+            json!({ "worktree": "feature", "mode": "against_base" }),
+        )
+        .unwrap();
+    assert_eq!(answer["data"]["mode"], "against_base");
+    let report = &answer["data"]["report"];
+    assert!(!answer.to_string().contains(&value));
+    assert_eq!(
+        report["omitted"],
+        json!([{ "path": ".env", "reason": "sensitive_path" }])
+    );
+    assert_eq!(report["redacted_lines"], 1);
+    assert_eq!(
+        report["files"][0]["hunks"][0]["lines"][2]["text"],
+        "[redacted]"
+    );
+    assert_eq!(report["files"][1]["path"], "src/new.ts");
+}
+
+#[test]
+fn thư_mục_thường_được_liệt_kê_như_một_mục_folder_và_nâng_cấp_sau_git_init() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(Some(root.path()));
+    let list = desk.call("list_worktrees", json!({})).unwrap();
+    assert_eq!(list["data"]["worktrees"][0]["id"], ".");
+    assert_eq!(list["data"]["worktrees"][0]["kind"], "folder");
+    assert_eq!(list["data"]["worktrees"][0]["branch"], Value::Null);
+    git(root.path(), &["init", "-q", "-b", "main"]);
+    let list = desk.call("list_worktrees", json!({})).unwrap();
+    assert_eq!(list["data"]["worktrees"][0]["kind"], "git");
+}
+
+#[test]
+fn không_soát_được_worktree_ngoài_thư_mục_đã_chọn() {
+    let root = TempDir::new().unwrap();
+    let folder = root.path().join("folder");
+    repository(&folder.join("repo"));
+    git(
+        &folder.join("repo"),
+        &["worktree", "add", "-b", "far", "../../far"],
+    );
+    write(&root.path().join("far"), "src/a.ts", "outsideSymbol\n");
+    symlink(root.path().join("far"), folder.join("link")).unwrap();
+    let desk = Desk::open(Some(&folder));
+    let list = desk.call("list_worktrees", json!({})).unwrap();
+    let worktrees = list["data"]["worktrees"].as_array().unwrap();
+    assert!(worktrees.iter().any(|item| item["id"] == "repo"));
+    assert!(
+        worktrees
+            .iter()
+            .any(|item| item["id"].is_null() && item["branch"] == "far")
+    );
+    let far = root.path().join("far");
+    for worktree in [
+        "../far",
+        "repo/../../far",
+        "link",
+        "",
+        "repo/src",
+        far.to_str().unwrap(),
+    ] {
+        let failure = desk
+            .call(
+                "read_diff",
+                json!({ "worktree": worktree, "mode": "against_base" }),
+            )
+            .unwrap_err();
+        assert_eq!(failure["error"]["code"], "invalid_argument", "{worktree}");
+        assert!(!failure.to_string().contains("outsideSymbol"));
+    }
+    assert!(
+        desk.call(
+            "read_diff",
+            json!({ "worktree": 1, "mode": "against_base" })
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn lệnh_thêm_server_mcp_hỏi_trước_khi_ghi_và_không_trả_giá_trị_bí_mật() {
+    let agrees = Arc::new(AtomicBool::new(false));
+    let shown = Arc::new(Mutex::new(String::new()));
+    let (answer, seen) = (Arc::clone(&agrees), Arc::clone(&shown));
+    let desk = Desk::asking(
+        None,
+        Confirmation::by(move |_, review| {
+            *seen.lock().unwrap() = format!("{}\n{review}", review.title());
+            answer.load(Ordering::Relaxed)
+        }),
+    );
+    let text = ["PASS=hunter2 flow-no-such-program", "--token", "hunter3"].join(" ");
+    let paste = desk
+        .call("read_mcp_paste", json!({ "text": text }))
+        .unwrap();
+    assert_eq!(paste["found"][0]["name"], "flow-no-such-program");
+    let request = json!({ "text": text, "names": ["flow-no-such-program"] });
+    let failure = desk.call("add_mcp_servers", request.clone()).unwrap_err();
+    let message = failure["error"]["message"].as_str().unwrap();
+    assert!(message.contains("not confirmed"), "{message}");
+    assert!(!desk.home.path().join("settings.json").exists());
+
+    agrees.store(true, Ordering::Relaxed);
+    let list = desk.call("add_mcp_servers", request).unwrap();
+    assert_eq!(list["servers"][0]["last_check"]["state"], "command_missing");
+    let shown = shown.lock().unwrap();
+    assert!(
+        shown.contains("flow-no-such-program --token •••"),
+        "{shown}"
+    );
+    for text in [paste.to_string(), list.to_string(), shown.clone()] {
+        assert!(!text.contains("hunter"), "{text}");
+    }
+}
+
+#[test]
+fn mở_bản_phát_hành_không_nhận_tham_số_và_cần_bản_mới_đã_kiểm() {
+    let desk = Desk::open(None);
+    let missing = desk.call("open_release", json!({})).unwrap_err();
+    assert_eq!(
+        missing["error"]["message"],
+        "no verified update is available"
+    );
+    for input in [
+        json!({"url": "https://example.com"}),
+        json!({"version": "9.9.9"}),
+    ] {
+        let error = desk.call("open_release", input).unwrap_err();
+        assert_eq!(error["error"]["message"], "open_release takes no arguments");
+    }
+}
+
+#[test]
+fn tắt_kiểm_tra_bản_mới_trong_cài_đặt_cá_nhân() {
+    let desk = Desk::open(None);
+    assert_eq!(
+        desk.call("read_update_settings", json!({})).unwrap()["enabled"],
+        true
+    );
+    assert_eq!(
+        desk.call("set_update_checks", json!({"enabled":false}))
+            .unwrap()["enabled"],
+        false
+    );
+    let state = desk.call("check_for_updates", json!({})).unwrap();
+    assert_eq!(state["enabled"], false);
+    assert_eq!(state["checked_at_ms"], Value::Null);
+    assert_eq!(
+        desk.call("set_update_checks", json!({"enabled":true}))
+            .unwrap()["enabled"],
+        true
+    );
+}

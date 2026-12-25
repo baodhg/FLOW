@@ -7,7 +7,7 @@
 | Mã nguồn | Bị gửi ra ngoài máy | Chỉ loopback, không proxy, không theo chuyển hướng |
 | Khoá, mật khẩu | Lọt vào ngữ cảnh hoặc log | Bỏ qua tệp nhạy cảm, che dòng giống bí mật |
 | Tệp ngoài repo | Bị đọc qua liên kết tượng trưng | Không đi theo liên kết |
-| Cây làm việc của người dùng | Bị sửa ngoài ý muốn | Chưa có khả năng ghi |
+| Cây làm việc của người dùng | Bị sửa ngoài ý muốn | Desk chỉ tạo/xoá worktree trong thư mục worktree người dùng chọn; không xoá worktree chính |
 
 ## Ranh giới tin cậy
 
@@ -30,6 +30,7 @@ FLOW chỉ dùng phần suy nghĩ để đếm token bằng `/tokenize` trên c�
 
 - Với script shell nhận diện theo đuôi hoặc shebang, FLOW che dòng gán trực tiếp giá trị nhạy cảm, kể cả khi không có dấu nháy. Tham chiếu như `TOKEN=$1` hay `PASSWORD=$(cmd)` không phải giá trị trực tiếp.
 - FLOW che từng trường văn bản của Harness trước khi ghép ngữ cảnh hoặc xuất báo cáo. CLI cộng số dòng đã che của luật, kế hoạch, ghi nhớ và trạng thái vào tổng của kho đúng một lần, kể cả khi ghép nhiều lượt.
+- Diff che cả khoá riêng nhiều dòng khi hunk chỉ chứa một phần khoá, dựa vào dấu mở, dấu đóng và dòng base64 dài. Dòng dài giống base64 nhưng không phải khoá cũng bị che.
 - Che bí mật dựa trên mẫu nên có thể sót. Không dùng FLOW để chứng minh repo sạch bí mật.
 - Mã trong repo có thể khiến `ask` trả lời sai. Câu trả lời chỉ là chữ: không chạy lệnh, không ghi tệp, và mã điều khiển terminal bị lọc bỏ.
 - Lời nhắc "đoạn trích là dữ liệu" giảm rủi ro chứ không chặn được chỉ dẫn độc. Vì vậy quyền phải bị giới hạn bên ngoài model.
@@ -43,7 +44,7 @@ FLOW chỉ dùng phần suy nghĩ để đếm token bằng `/tokenize` trên c�
 - Từ chối yêu cầu có `Host` khác đúng địa chỉ và cổng đang nghe, để chặn DNS rebinding.
 - Từ chối yêu cầu có `Origin` của trang khác. Không gửi header CORS.
 - Mỗi lần chạy có một mã phiên ngẫu nhiên, mọi API đều đòi. Mã truyền qua phần sau dấu `#` của địa chỉ rồi gửi bằng header. Không dùng cookie, vì cookie dùng chung cho mọi cổng của cùng máy.
-- API chỉ đọc và chỉ đọc các repo người dùng chỉ định khi chạy lệnh.
+- API chỉ đọc các repo người dùng chỉ định khi chạy lệnh. Đường ghi duy nhất là tệp cài đặt cá nhân theo [ADR-0013](../decisions/ADR-0013-personal-settings-file.md), không nhận đường dẫn tệp từ yêu cầu.
 - Nội dung repo và đầu ra của model hiện như văn bản, không bao giờ như HTML.
 - Chính sách nội dung của trang chặn mọi nguồn ngoài binary, và trang không cho nhúng vào khung của trang khác.
 - Có test cho từng điều kiện, gồm yêu cầu giả làm trang lạ.
@@ -52,12 +53,86 @@ FLOW chỉ dùng phần suy nghĩ để đếm token bằng `/tokenize` trên c�
 
 Cần người dùng duyệt riêng trước khi viết mã.
 
-- Làm việc trong git worktree riêng, không động tới cây của người dùng.
+- Vòng lặp sửa mã của chính FLOW làm việc trong git worktree riêng, không động tới cây của người dùng. Agent người dùng tự chạy trong Desk theo điều kiện ở phần Desk.
 - Lệnh chạy trong sandbox của hệ điều hành: chỉ ghi trong worktree, chặn mạng.
 - Danh sách lệnh được phép lấy từ cấu hình người dùng đã duyệt, không lấy từ đầu ra của model hay từ repo lạ.
+- Quyền ghi trạng thái task/bản bàn giao, quyền chạy agent và quyền chạy lệnh là ba quyền riêng; cấp một quyền không tự cấp hai quyền còn lại.
 - Người dùng duyệt diff trước khi áp vào nhánh.
+- Trạng thái worker hoàn tất, kiểm tra đạt và người dùng duyệt diff được giữ riêng; hoàn tất worker không có nghĩa là kiểm tra đạt hoặc diff đã được duyệt.
 - Giới hạn số vòng, thời gian và số tệp mỗi việc.
 - Có bộ thử tấn công bằng chỉ dẫn giấu trong mã, chạy trong CI.
+
+## Điều kiện cho Desk
+
+Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md). Desk là nơi duy nhất FLOW chạy lệnh của người dùng.
+
+- Terminal và agent là chương trình người dùng chỉ định, nên được tin như người dùng. Repo, đầu ra của model và đầu ra của agent không được chọn chương trình, tham số hay thư mục chạy.
+- Lúc mở, Desk chạy đúng một lần shell của người dùng, `$SHELL -ilc`, chỉ để in `PATH`, rồi dùng `PATH` đó khi tìm và chạy agent. Người dùng chốt ngày 2026-12-25, vì Desk mở từ Finder chỉ có `PATH` mặc định của hệ thống. Cần cả `-i` vì nhiều công cụ thêm `PATH` trong `.zshrc`, mà zsh chỉ đọc tệp đó khi chạy tương tác; đo cùng ngày, `claude` trên máy người dùng chỉ thấy được khi có `-i`. Desk đặt `FLOW_SHELL_PATH_PROBE=1` cho riêng lần chạy này để tệp rc nhận ra và bỏ qua phần nặng như tmux hay dấu nhắc. Lần chạy này nằm trong một PTY riêng, không chờ trước khi mở cửa sổ và tối đa 3 giây; xong hoặc quá hạn thì dừng cả nhóm tiến trình. Chỉ đọc phần nằm giữa hai dấu mốc, phần còn lại của đầu ra bị bỏ, không ghi log và không lưu. Quá hạn hoặc lỗi thì dùng `PATH` hiện có và giao diện nêu lý do. Mục tương đối trong `PATH` không được dùng để tìm agent, nên repo đang mở không chen được chương trình vào.
+- Mọi thay đổi chương trình, tham số hay môi trường của agent phải qua hộp xác nhận của hệ điều hành do lõi tạo. Người dùng chốt ngày 2026-12-25. Trang chỉ gửi cấu hình có kiểu qua `save_agent_launch`; lõi kiểm, ghép dòng lệnh đầy đủ rồi hiện chương trình, tham số và tên biến môi trường. Bấm Lưu mới ghi `settings.json`; Huỷ, hoặc cài đặt agent đổi trong lúc chờ, thì không ghi gì và trả lỗi có nguyên nhân. Mỗi lúc chỉ một hộp. Huỷ là nút mặc định, nên phím Enter gõ quá tay hay đang gõ dở trong terminal không xác nhận hộ người dùng. Nội dung hộp dài quá 2000 ký tự thì thay đổi bị từ chối, cảnh báo toàn quyền đứng đầu, ký tự ẩn hiện thành mã, để không giấu được tham số trong hộp.
+- Chỉ khi người dùng bấm `Làm mới` trong Cài đặt Agents, IPC `refresh_agent_models` mới chạy probe model. Rust lấy đúng chương trình đã lưu và đã qua hộp xác nhận, tìm bằng PATH của shell đăng nhập, rồi tự ghép lệnh cố định `claude -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --settings '{"disableAllHooks":true}'` hoặc `codex -c approval_policy=on-request -c features.plugins=false app-server`; trang không gửi chương trình, tham số hay môi trường probe. Probe dùng stdin, stdout và stderr dạng pipe, chạy trong `/tmp`, chỉ nhận dòng stdout hoàn chỉnh kết thúc bằng `\n` khi dòng đó parse thành JSON khớp phản hồi cần tìm, có tối đa 8 giây và 64 KiB đầu ra. Khi kết thúc, lỗi hoặc quá hạn, Desk dừng cả nhóm tiến trình rồi chờ tiến trình chính kết thúc. FLOW không ghi tệp; danh sách, nguồn, thời điểm và lỗi chỉ ở bộ nhớ Desk. Probe không chạy khi mở trang hoặc lưu cấu hình. Agent `Khác` báo rõ là không hỗ trợ. Lỗi giữ danh sách trước đó và hiện nguyên nhân. CLI vẫn có thể dùng tài khoản của người dùng và tự gửi dữ liệu tới nhà cung cấp theo hành vi của nó.
+- Giá trị biến môi trường không hiện trong hộp và không gửi về trang sau khi lưu; trang chỉ nhận tên. Giá trị nằm dạng chữ thường trong `settings.json`, như mọi mục khác của tệp này.
+- Vì có thể chứa giá trị bí mật, `settings.json` luôn được ghi vào tệp tạm mới tạo cùng thư mục với quyền `0600` rồi đổi tên đè lên, nên tệp đang mở quyền rộng hơn cũng về `0600` ở lần ghi kế tiếp.
+- Quyền mặc định của agent là hỏi từng lần: `claude` và `codex` chạy không kèm cờ quyền. Tự duyệt an toàn dùng `--permission-mode auto` và `--approve-for-me`; Toàn quyền dùng `--dangerously-skip-permissions` và `--dangerously-bypass-approvals-and-sandbox`. Tham số người dùng gõ đã có cờ quyền thì FLOW không thêm cờ nào. Hộp xác nhận cảnh báo khi lệnh cho toàn quyền, kể cả khi cờ do người dùng gõ. Bật tắt agent không đổi chương trình, tham số hay môi trường nên không hỏi.
+- Cấu hình repo và attributes không được phép khiến FLOW chạy chương trình.
+- Đọc, tạo và xoá worktree đều đi qua `run_git` của lõi. Lệnh Git ghi tắt hook và fsmonitor, cố định attributes rỗng, cách ly config hệ thống/toàn cục, và ghi đè mọi filter, clean/smudge/process, textconv và diff command tìm thấy trong config repo.
+- Đọc trạng thái và diff yêu cầu Git 2.40 trở lên để cố định nguồn attributes về cây rỗng; phiên bản cũ phải báo lỗi.
+- Trang không có API chạy lệnh tự do. Mỗi lệnh IPC nhận tham số có kiểu, ví dụ mã terminal hoặc mã worktree, và lõi Rust tự ghép đường dẫn từ hai vùng được phép ở dưới.
+- Đường ghi mới chỉ có năm: tạo và xoá worktree trong thư mục worktree người dùng chọn, tệp cài đặt theo ADR-0013, tệp cấu hình MCP tạm của phiên, cấu hình của agent khi người dùng bấm `Chuyển về FLOW`, và tệp hộp tin theo [ADR-0016](../decisions/ADR-0016-desk-agent-companions.md). Tệp hộp tin có quyền `0600`, chỉ chứa tên agent, đường dẫn cây, nhánh, loại, giờ và trạng thái đã đọc, không có đầu ra của agent; trang không chọn được đường dẫn tệp. Xoá worktree bẩn phải hỏi lại và nêu số tệp; không bao giờ xoá worktree chính.
+- Mặc định mỗi agent có worktree riêng. Chỉ chạy trong cây có sẵn khi người dùng chọn rõ cho lần đó; lựa chọn này không được lưu. FLOW không xoá cây nó không tạo, và không xoá cây còn agent khác đang chạy.
+- Điểm xuất phát của agent, lịch sử nhánh, khoảng agent chạy và tên tệp đã đổi chỉ nằm trong bộ nhớ của Desk, không ghi tệp. Danh sách tệp gửi cho trang chỉ có tên, trạng thái và giờ sửa; tên giống tệp bí mật bị giữ lại và chỉ được đếm. Theo dõi nhánh chỉ đọc tệp ref, reflog và chạy git chỉ đọc qua `run_git`. Tên nhánh trang gửi lên phải đúng là một nhánh cục bộ có thật thì mới đọc diff.
+- Desk đọc, tìm và chạy trong đúng hai vùng: thư mục đang mở, và thư mục worktree người dùng chọn rõ trong Cài đặt. Người dùng chốt ngày 2026-12-24 cho REQ-026. Chưa chọn thư mục worktree thì chỉ còn thư mục đang mở. Mọi nơi khác bị từ chối, kể cả worktree git báo có và liên kết tượng trưng trỏ ra ngoài. Trang chỉ gửi mã worktree, không đặt được hai vùng này; lõi kiểm lại đường dẫn ở mỗi lần gọi.
+- Lịch sử phiên chỉ đọc `~/.claude/projects` và `~/.codex/sessions`, chỉ khi người dùng mở mục Lịch sử hoặc một phiên cũ trong đó. Không đi theo liên kết tượng trưng, tệp trên 512 MB bị bỏ qua. Bản ghi của thư mục ngoài hai vùng chỉ được đọc phần đầu để biết thư mục rồi đếm. Danh sách và nội dung tìm chỉ ở bộ nhớ Desk, không ghi tệp; bố cục đã lưu chỉ có mã phiên và Desk đóng các tab đó ở lần mở sau. Tiêu đề, nội dung và đoạn trích đều qua bộ lọc bí mật trước khi tìm hay gửi cho trang, theo mức chặt của tệp cấu hình. Trang chỉ gửi mã phiên; lõi lấy thư mục từ bản ghi, kiểm lại vùng, rồi chạy `claude --resume <mã>` hoặc `codex resume <mã>` kèm tham số đã lưu. Mã phiên phải là UUID nên bản ghi không chèn được tham số.
+- Thống kê agent (REQ-042) dùng `read_agent_usage` và `set_usage_source` trong cửa sổ chính. Chỉ lưu công tắc đã bật trong `usage_sources` của `settings.json`, tách khỏi quyền chạy agent. FLOW chỉ đọc `~/.claude/projects` và `~/.codex/sessions` của nguồn người dùng đã bật trong Tổng quan. Người dùng chốt ngày 2026-12-25; mặc định tắt, tắt lại thì ngừng đọc và xoá số liệu khỏi bộ nhớ. Trang chỉ gửi tên agent, không gửi đường dẫn. Lõi chỉ giữ bộ đếm, thời điểm, model, mã phiên, thư mục và nhánh; nội dung trò chuyện không rời hàm đọc. Phiên của thư mục ngoài hai vùng được phép vẫn tính vào tổng và ghi là chưa gán; người dùng chốt ngày 2026-12-26 cho trang nhận riêng tên thư mục cuối, không có đường dẫn hay nhánh, thư mục nhà ghi là `~`. Hai thư mục trùng tên hiện chung một dòng. Không đi theo liên kết tượng trưng, tệp trên 512 MB bị bỏ qua. Hạn mức lấy từ ảnh chụp có sẵn trong nhật ký; FLOW không gọi hãng để làm mới.
+- Mọi tiến trình con nằm trong một nhóm tiến trình do Desk giữ. Đóng cửa sổ chính hoặc thoát Desk thì dừng cả nhóm. Desk chạy kèm một tiến trình canh từ chính binary của nó, chỉ đọc một pipe từ Desk và không ghi tệp. Pipe đóng, kể cả khi Desk bị buộc thoát, thì tiến trình canh dừng mọi phiên còn sót, gồm tiến trình đã tách phiên, rồi tự thoát. Người dùng duyệt cách này ngày 2026-12-24.
+- Hook trạng thái chỉ được cài hoặc gỡ khi người dùng bật/tắt riêng từng agent. Desk sao lưu `~/.claude/settings.json` hoặc `~/.codex/hooks.json` trước khi ghi, chỉ gỡ lệnh hook có marker FLOW, và không ghi nếu cấu hình không phân tích được. Khi bật, JSON được định dạng lại; bản sao lưu giữ nguyên bytes, và khi tắt hook Desk khôi phục chính xác bytes đó. Lúc chạy, Desk truyền mã phiên và đường dẫn JSONL trạng thái qua môi trường; binary hook thoát êm khi thiếu biến, chỉ ghi tệp trong thư mục dữ liệu Desk với quyền `0600`, không gọi mạng và không mở cổng. Desk làm rỗng tệp khi khởi động, giữ vị trí đọc cùng sự kiện mới nhất theo phiên trong bộ nhớ và chỉ đọc phần mới; tệp bị giới hạn khoảng 1 MiB, dòng quá 16 KiB bị bỏ và đếm vào `invalid_hook_lines`. Nội dung câu hỏi không giữ nguyên `tool_input`: chỉ ghi tên công cụ và tối đa 300 ký tự input, che dòng bí mật, rồi cắt toàn câu ở 500 ký tự kèm dấu cắt.
+- Webview không có mạng ngoài trang trong binary. FLOW không gửi mã ra ngoài máy. Agent trên mây do người dùng chạy thì tự gửi mã tới nhà cung cấp của nó; Desk ghi rõ điều này trên mỗi agent.
+- Nội dung terminal, diff và đầu ra agent hiện như văn bản, không bao giờ như HTML.
+- Có test cho từng điều kiện, gồm hook `post-checkout`, filter process nạp qua `includeIf`, tham số giả làm đường dẫn ngoài hai vùng được phép và tiến trình con cố sống sót khi Desk đóng.
+
+Đã có trong mã: agent PTY chạy dưới cùng Supervisor và tiến trình canh với terminal; chương trình, tham số và môi trường lấy từ settings file, chỉ đổi được sau hộp xác nhận, mặc định Claude/Codex tìm thấy trong `PATH` của shell đăng nhập nhưng tắt; tạo/xoá worktree với cách ly Git; IPC chỉ nhận mã worktree, tên agent, nơi chạy, tên agent để làm mới model hoặc mã tab để mở tệp; giao diện hiện trạng thái và ký hiệu nơi chạy (đám mây hoặc máy, tooltip ghi nhà cung cấp) của từng phiên. Test gồm repo tạm có hook/filter độc, worktree bẩn, chương trình giả, shell đăng nhập treo hoặc hỏng, và Desk bị SIGKILL. Cửa sổ `main` được cấp 55 lệnh IPC, trong đó `search_stream` và `cancel_search` chỉ phục vụ tìm mã; cửa sổ `resources` chỉ được cấp ba lệnh của bảng tài nguyên và không đọc được mã; chính sách nội dung chặn nguồn ngoài binary.
+
+**Kiểm tra bản mới của Desk**
+
+Người dùng duyệt ngày 2026-12-26 cho REQ-043 theo [ADR-0018](../decisions/ADR-0018-desk-update-check.md). Đây là ngoại lệ duy nhất cho việc FLOW tự gửi dữ liệu ra ngoài máy. Chỉ cửa sổ `main` có quyền gọi bốn lệnh sau.
+
+- `read_update_settings` và `set_update_checks` dùng tệp cá nhân quyền `0600`. Mặc định bật, chỉ ghi `update_checks: false` khi tắt. Tắt thì không có kết nối kiểm tra nào, kể cả khi gọi IPC trực tiếp. Cài đặt không đọc được hoặc sai kiểu cũng không cho chạy.
+- `check_for_updates` chạy `/usr/bin/curl` trong `/tmp` với môi trường rỗng và bỏ cấu hình cá nhân. Chỉ HEAD tới `https://github.com/baodhg/FLOW/releases/latest`, `--proto =https`, `--max-redirs 0`, không theo chuyển hướng, không proxy. Giới hạn 10 giây và 64 KiB stdout. Ngoài thông tin định tuyến bắt buộc chỉ có User-Agent `FLOW-Desk`. Không cookie, phiên bản, hệ điều hành, mã máy hay mã nguồn. GitHub thấy IP và thời điểm. Kiểm ngay khi mở rồi mỗi 24 giờ khi cửa sổ còn mở. Tắt hoặc đóng thì huỷ lần đang chạy. Lỗi hiện trong Cài đặt và không chặn việc khác.
+- HTTP 404 hoặc chuyển hướng về đúng trang danh sách Release của repo là chưa có bản phát hành. Chỉ chấp nhận một `Location` tới đúng trang tag của repo trên `github.com`, kiểm từng phần số và loại bản thử trước khi thông báo. Tên host hay đường dẫn lạ là lỗi. Không tải nội dung trang, gói cài hoặc cờ tính năng.
+- Người dùng duyệt riêng `open_release` ngày 2026-12-26. Bấm mục bản mới của Hộp tin thì Rust dựng `https://github.com/baodhg/FLOW/releases/tag/vX.Y.Z` từ bản mới đã kiểm trong bộ nhớ và truyền đúng một đối số cho `/usr/bin/open`, không qua shell. Không nhận URL hay tham số từ trang. Chưa có bản mới đã kiểm thì từ chối trước khi chạy, mở lỗi thì trả nguyên nhân. Trình duyệt hệ thống quản lý kết nối sau thao tác này. Không cấp plugin hoặc quyền mạng cho trang.
+
+Terminal:
+
+- Chỉ mở trong thư mục đang mở hoặc thư mục worktree đã chọn. Danh sách worktree do git của repo báo chỉ để hiện; đường dẫn được kiểm lại khi mở, worktree nằm ngoài hai nơi đó bị từ chối.
+- Trang không chọn được chương trình, tham số hay biến môi trường của terminal. Với agent thì theo điều kiện hộp xác nhận ở trên: `create_agent_session` không nhận chương trình hay tham số, và `save_agent_launch` không ghi gì khi chưa xác nhận.
+- Bố cục giao diện lưu trong phần `interface` của tệp cài đặt: tên khung, cỡ, tab và đường dẫn, không có đầu ra terminal, nội dung tệp hay nhận xét. Trang chỉ ghi được phần này, mỗi mục tối đa 256 KiB; tệp hỏng thì không ghi đè.
+- `style-src` có thêm `'unsafe-inline'` vì xterm đặt màu và cỡ chữ bằng thẻ `style` và thuộc tính `style`. Script, mạng, ảnh và khung vẫn bị chặn như cũ, nên kiểu chèn vào không có đường gửi dữ liệu ra ngoài.
+- Liên kết trong đầu ra không bấm được.
+- Để tìm tiến trình đã tách, Desk gắn một mã phiên vào môi trường của shell và khi dừng thì đọc danh sách tiến trình kèm môi trường bằng `ps`. Phần đọc được chỉ dùng để so mã, không lưu và không gửi đi đâu.
+- Giới hạn: macOS không cho đọc môi trường của chương trình thuộc hệ điều hành. Chương trình loại đó tự tách hẳn khỏi shell trong chưa tới một giây, trước khi tiến trình canh kịp thấy, thì có thể còn sót. Buộc dừng cả Desk lẫn tiến trình canh cùng lúc cũng không có ai dọn.
+
+Lệnh setup và archive của worktree, theo REQ-038 và [ADR-0016](../decisions/ADR-0016-desk-agent-companions.md):
+
+- Lệnh đến từ hai nơi: cài đặt cá nhân của người dùng, được tin như người dùng; hoặc `flow.worktree.toml` ở worktree chính của repo, không được tin cho tới khi duyệt. Trang không gửi được lệnh để chạy. `create_agent_session` chỉ nhận có chạy setup hay không, và từ chối trước khi tạo worktree nếu lệnh repo chưa duyệt.
+- Khi duyệt, trang gửi lại đúng hai lệnh đã hiện. Tệp trong repo đã khác thì lõi từ chối, nên không duyệt nhầm lệnh chưa thấy. Lõi lưu SHA-256 của chuỗi JSON gồm đường dẫn repo, `setup` và `archive`, dạng hex, trong `settings.json`. Một ký tự trong hai lệnh hoặc đường dẫn repo đổi thì mất duyệt.
+- Việc duyệt không bao gồm `copy`, `shared` và `startup`: chúng không chạy lệnh, và đường dẫn phải nằm trong repo. Lệnh đã duyệt gọi tệp khác trong repo, như `npm ci` hay một script, thì nội dung tệp đó đổi mà không hỏi lại.
+- Lệnh chạy bằng `/bin/sh -c`, thư mục là worktree mới, trong PTY riêng dưới cùng Supervisor và tiến trình canh với terminal. Môi trường là của Desk, thêm biến mô tả terminal và `PATH` của shell đăng nhập nếu đọc được. Biến môi trường và server MCP đặt cho agent không được truyền vào.
+- Không có sandbox: lệnh có quyền như người dùng gõ nó trong terminal, kể cả gọi mạng.
+- Người dùng thấy toàn bộ đầu ra ở tab terminal của lệnh: đầu ra hiện trực tiếp và cuộn lại như terminal thường, theo cùng giới hạn bộ đệm và số dòng cuộn của terminal. Giới hạn 64 KiB cuối chỉ áp cho bản sao Desk giữ trong phiên, dùng cho thông báo lỗi archive và khi mở lại terminal đã đóng; phần đầu bị bỏ được ghi rõ số byte. Danh sách phiên chỉ gửi trạng thái, mã thoát và mã terminal. Đầu ra không ghi ra đĩa và không được che bí mật.
+- Lệnh thoát, bị dừng hoặc quá hạn thì mọi tiến trình nó để lại trong nhóm cũng bị dừng. Setup không có giới hạn thời gian, người dùng dừng được bất cứ lúc nào. Archive có tối đa 5 phút.
+- Setup lỗi hoặc bị dừng khi `startup` là `wait` thì agent không chạy và worktree được giữ. Archive lỗi, bị dừng, quá hạn, hoặc lệnh repo chưa duyệt thì worktree được giữ tới khi người dùng xác nhận xoá tiếp.
+
+Server MCP dùng chung, theo REQ-039 và [ADR-0016](../decisions/ADR-0016-desk-agent-companions.md):
+
+- Thêm server phải qua hộp xác nhận của hệ điều hành như cách chạy agent, vì server là chương trình hoặc địa chỉ do phần dán chọn. Hộp hiện lệnh hoặc URL và tên biến, tên header; Huỷ thì không ghi và không chạy gì.
+- Danh sách và giá trị bí mật nằm trong `settings.json` quyền `0600`. Trang chỉ nhận tên biến, tên header và kết nối đã che.
+- Desk chỉ chạy hoặc kết nối tới server khi người dùng thêm hoặc bấm kiểm lại, không kiểm nền. Server dạng lệnh chạy trong thư mục tạm, nhận một `initialize`, có tối đa 30 giây và 256 KiB đầu ra, rồi cả nhóm tiến trình bị dừng.
+- Server dạng URL được kiểm bằng `/usr/bin/curl` tới đúng URL đã lưu: không theo chuyển hướng, không qua proxy, chỉ `http` và `https`, tối đa 10 giây. URL và header đi qua stdin, không nằm trong tham số và không ghi ra đĩa.
+- Claude nhận server qua `--mcp-config=<tệp>`. Tệp quyền `0600` trong thư mục quyền `0700` cạnh tệp cài đặt, bị xoá khi phiên kết thúc; tệp còn sót của Desk đã chết bị xoá ở lần mở sau.
+- Codex nhận server qua `-c mcp_servers.<tên>`. Giá trị biến môi trường và header đi qua môi trường của tiến trình Codex, không nằm trong tham số.
+- Desk chỉ đọc `~/.claude.json` và `~/.codex/config.toml` khi mở mục MCP hoặc khởi chạy agent. Chỉ `Chuyển về FLOW` mới ghi: gỡ đúng một mục, giữ nguyên phần còn lại từng ký tự, ghi bản sao lưu quyền `0600` trước, và dừng nếu tệp đổi trong lúc đó. Mục có phần FLOW không giữ được thì không chuyển.
+- Giới hạn: tham số và URL của server truyền cho Codex nằm trong tham số tiến trình, nên bí mật viết thẳng trong đó thì chương trình khác của cùng người dùng đọc được. Chưa có đăng nhập OAuth.
+
+Sandbox của hệ điều hành cho agent thuộc mốc M4, chưa làm ở mốc W. Ở mốc W, agent có quyền như chính người dùng chạy nó trong terminal.
 
 ## Quyền MCP theo repo
 

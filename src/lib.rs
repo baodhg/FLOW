@@ -1,16 +1,27 @@
+pub mod agent_usage;
 pub mod ask;
 pub mod bench;
+pub mod branch_trail;
+pub mod changed_paths;
 pub mod context;
 pub mod definitions;
 pub mod error;
+pub mod exact_search;
+pub mod git;
 pub mod harness;
 pub mod machine;
 pub mod output;
 pub mod page;
+pub mod past_sessions;
 pub mod process;
 mod retrieval;
 pub mod runtime;
-
 pub mod search;
 pub mod text;
+pub mod transcripts;
 pub mod workspace;
+
+#[cfg(all(target_os = "macos", feature = "monitor"))]
+pub mod app_usage;
+#[cfg(all(target_os = "macos", feature = "monitor"))]
+pub mod monitor;

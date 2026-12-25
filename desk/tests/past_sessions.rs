@@ -1,0 +1,297 @@
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use flow_desk::folder::Selection;
+use flow_desk::search_path::SearchPath;
+use flow_desk::settings::SettingsFile;
+use flow_desk::terminals::Terminals;
+use flow_desk::window::Confirmation;
+use serde_json::{Value, json};
+use tauri::ipc::{CallbackFn, InvokeBody};
+use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
+use tauri::webview::InvokeRequest;
+use tauri::{App, Manager};
+use tempfile::TempDir;
+
+const CLAUDE_ID: &str = "5b1c7e02-0000-4000-8000-000000000001";
+const CODEX_ID: &str = "01998f3a-0000-7000-8000-000000000002";
+const GONE_ID: &str = "5b1c7e02-0000-4000-8000-000000000003";
+const PLAIN_ID: &str = "5b1c7e02-0000-4000-8000-000000000004";
+
+struct Desk {
+    app: App<MockRuntime>,
+    base: PathBuf,
+    _parent: TempDir,
+}
+
+#[cfg(test)]
+impl Desk {
+    fn open() -> Self {
+        let parent = TempDir::new().unwrap();
+        let base = parent.path().canonicalize().unwrap();
+        for folder in ["home", "open/repo/ui", "open/plain", "trees"] {
+            fs::create_dir_all(base.join(folder)).unwrap();
+        }
+        let repo = base.join("open/repo");
+        git(&repo, &["init", "-q", "-b", "main"]);
+        git(&repo, &["config", "user.name", "Test"]);
+        git(&repo, &["config", "user.email", "test@example.invalid"]);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "base"]);
+        let agents: Vec<Value> = ["claude", "codex"]
+            .into_iter()
+            .map(|name| {
+                json!({
+                    "name": name,
+                    "program": recorder(&base, name),
+                    "arguments": ["--search"],
+                    "provider": "local",
+                    "enabled": true,
+                })
+            })
+            .collect();
+        let settings = base.join("settings.json");
+        let saved = json!({ "agents": agents, "worktree_directory": base.join("trees") });
+        fs::write(&settings, saved.to_string()).unwrap();
+        let selection = Selection::default();
+        selection.choose(&base.join("open")).unwrap();
+        let app = flow_desk::configure(
+            mock_builder(),
+            selection,
+            Terminals::new(None, None),
+            SettingsFile::new(settings),
+            SearchPath::inherited(),
+            base.join("home"),
+            Confirmation::by(|_, _| false),
+        )
+        .build(flow_desk::context())
+        .unwrap();
+        flow_desk::window::open(app.handle()).unwrap();
+        Self {
+            app,
+            base,
+            _parent: parent,
+        }
+    }
+
+    fn call(&self, command: &str, input: Value) -> Result<Value, Value> {
+        let request = InvokeRequest {
+            cmd: command.to_owned(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: "tauri://localhost".parse().unwrap(),
+            body: InvokeBody::Json(input),
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.to_owned(),
+        };
+        let page = self.app.get_webview_window("main").unwrap();
+        get_ipc_response(&page, request).map(|body| body.deserialize().unwrap())
+    }
+
+    fn list(&self) -> Value {
+        self.call("list_past_sessions", json!({ "query": "", "reload": true }))
+            .unwrap()["data"]
+            .clone()
+    }
+
+    fn resume(&self, id: &str) -> Result<Value, Value> {
+        self.call("resume_past_session", json!({ "id": id }))
+    }
+
+    fn claude(&self, id: &str, folder: &Path) {
+        let line = json!({
+            "type": "user",
+            "cwd": folder,
+            "timestamp": "2026-12-24T10:00:00.000Z",
+            "message": { "content": "việc cũ" },
+        });
+        self.transcript(&format!(".claude/projects/-a/{id}.jsonl"), &[line]);
+    }
+
+    fn codex(&self, id: &str, folder: &Path) {
+        let lines = [
+            json!({ "type": "session_meta", "payload": { "id": id, "cwd": folder, "source": "cli" } }),
+            json!({ "type": "response_item", "payload": { "type": "message", "role": "user", "content": [{ "type": "input_text", "text": "việc codex" }] } }),
+        ];
+        self.transcript(
+            &format!(".codex/sessions/2026/12/24/rollout-{id}.jsonl"),
+            &lines,
+        );
+    }
+
+    fn transcript(&self, path: &str, lines: &[Value]) {
+        let path = self.base.join("home").join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
+        fs::write(path, text).unwrap();
+    }
+
+    fn recorded(&self, name: &str) -> String {
+        let path = self.base.join(format!("{name}.seen"));
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            match fs::read_to_string(&path) {
+                Ok(text) if text.ends_with("end\n") => return text,
+                _ => assert!(Instant::now() < deadline, "{name} did not run"),
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+#[cfg(test)]
+fn git(folder: &Path, arguments: &[&str]) {
+    let status = Command::new("git")
+        .args(arguments)
+        .current_dir(folder)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+#[cfg(test)]
+fn recorder(base: &Path, name: &str) -> PathBuf {
+    let program = base.join("bin").join(name);
+    fs::create_dir_all(base.join("bin")).unwrap();
+    let seen = base.join(format!("{name}.seen"));
+    let script = format!(
+        "#!/bin/sh\n{{ pwd -P; printf '%s\\n' \"$@\" end; }} > '{}'\nsleep 60\n",
+        seen.display()
+    );
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    program
+}
+
+#[cfg(test)]
+fn message(failure: &Value) -> &str {
+    failure["error"]["message"].as_str().unwrap()
+}
+
+#[test]
+fn tiếp_tục_phiên_chạy_lệnh_của_agent_trong_đúng_thư_mục_cũ() {
+    let desk = Desk::open();
+    let repo = desk.base.join("open/repo");
+    desk.claude(CLAUDE_ID, &repo.join("ui"));
+    desk.codex(CODEX_ID, &repo);
+    assert_eq!(desk.list()["total"], 2);
+
+    let session = desk.resume(CLAUDE_ID).unwrap();
+    assert_eq!(session["name"], "claude");
+    assert_eq!(session["branch"], "main");
+    assert_eq!(session["worktree"], json!(repo));
+    assert_eq!(session["owns_worktree"], false);
+    assert_eq!(session["resumed_from"], CLAUDE_ID);
+    assert_eq!(session["resumed_title"], "việc cũ");
+    assert_eq!(
+        desk.recorded("claude"),
+        format!(
+            "{}\n--resume\n{CLAUDE_ID}\n--search\nend\n",
+            repo.join("ui").display()
+        )
+    );
+    let again = desk.resume(CLAUDE_ID).unwrap_err();
+    assert!(message(&again).contains("already running"), "{again}");
+
+    desk.resume(CODEX_ID).unwrap();
+    assert_eq!(
+        desk.recorded("codex"),
+        format!("{}\nresume\n{CODEX_ID}\n--search\nend\n", repo.display())
+    );
+    desk.call("stop_agent_session", json!({ "id": session["id"] }))
+        .unwrap();
+    desk.resume(CLAUDE_ID).unwrap();
+}
+
+#[test]
+fn không_tiếp_tục_khi_thư_mục_mất_không_phải_git_hoặc_mã_lạ() {
+    let desk = Desk::open();
+    let gone = desk.base.join("trees/old");
+    fs::create_dir_all(&gone).unwrap();
+    desk.claude(GONE_ID, &gone);
+    desk.claude(PLAIN_ID, &desk.base.join("open/plain"));
+    desk.claude(CLAUDE_ID, &desk.base.join("home"));
+    assert_eq!(desk.list()["elsewhere"], 1);
+    fs::remove_dir(&gone).unwrap();
+    let list = desk.list();
+    let found = |id: &str| {
+        let sessions = list["sessions"].as_array().unwrap();
+        sessions
+            .iter()
+            .find(|session| session["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(found(GONE_ID)["folder_exists"], false);
+    assert_eq!(found(PLAIN_ID)["folder_exists"], true);
+    assert_eq!(found(PLAIN_ID)["worktree"], Value::Null);
+
+    for (id, reason) in [
+        (GONE_ID, "is gone"),
+        (PLAIN_ID, "not inside a git worktree"),
+        (CLAUDE_ID, "no past session"),
+        ("--dangerously-skip-permissions", "no past session"),
+    ] {
+        let failure = desk.resume(id).unwrap_err();
+        assert!(message(&failure).contains(reason), "{failure}");
+    }
+    assert_eq!(
+        desk.call("list_agent_sessions", json!({})).unwrap(),
+        json!([])
+    );
+    assert!(!desk.base.join("claude.seen").exists());
+}
+
+#[test]
+fn thư_mục_bị_thay_bằng_liên_kết_ra_ngoài_thì_không_tiếp_tục() {
+    let desk = Desk::open();
+    let folder = desk.base.join("trees/swapped");
+    fs::create_dir_all(&folder).unwrap();
+    desk.claude(CLAUDE_ID, &folder);
+    assert_eq!(desk.list()["sessions"][0]["folder_exists"], true);
+    fs::remove_dir(&folder).unwrap();
+    std::os::unix::fs::symlink(desk.base.join("home"), &folder).unwrap();
+    let failure = desk.resume(CLAUDE_ID).unwrap_err();
+    assert!(message(&failure).contains("is gone"), "{failure}");
+}
+
+#[test]
+fn xem_lịch_sử_không_ghi_tệp_nào_trong_home() {
+    let desk = Desk::open();
+    desk.claude(CLAUDE_ID, &desk.base.join("open/repo"));
+    desk.list();
+    let page = desk
+        .call(
+            "read_past_session",
+            json!({ "id": CLAUDE_ID, "before": null }),
+        )
+        .unwrap();
+    assert_eq!(page["data"]["turns"][0]["text"], "việc cũ");
+    assert_eq!(page["data"]["turns"][0]["speaker"], "user");
+    let entries = |path: &str| {
+        fs::read_dir(desk.base.join("home").join(path))
+            .unwrap()
+            .count()
+    };
+    assert_eq!((entries(""), entries(".claude/projects/-a")), (1, 1));
+}
+
+#[test]
+fn nguồn_thống_kê_mặc_định_tắt_và_thu_hồi_độc_lập() {
+    let desk = Desk::open();
+    desk.transcript(".claude/projects/a/one.jsonl",&[json!({"type":"assistant","timestamp":"2026-12-25T00:00:00Z","sessionId":"abc","uuid":"u","message":{"usage":{"input_tokens":1,"output_tokens":1}}})]);
+    let read = || desk.call("read_agent_usage", json!({})).unwrap();
+    let toggle = |agent: &str, enabled: bool| {
+        desk.call("set_usage_source", json!({"agent":agent,"enabled":enabled}))
+    };
+    assert_eq!(read()["sources"][0]["enabled"], false);
+    assert!(toggle("other", true).is_err());
+    assert_eq!(toggle("claude", true).unwrap()["sources"][0]["files"], 1);
+    assert_eq!(read()["sources"][1]["enabled"], false);
+    assert_eq!(toggle("claude", false).unwrap()["sources"][0]["files"], 0);
+    assert!(read()["rows"].as_array().unwrap().is_empty());
+}

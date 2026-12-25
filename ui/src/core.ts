@@ -1,0 +1,569 @@
+import type { UsageCommands } from "./agentUsage.ts";
+import type { ErrorBody, Hit } from "./kit";
+import type { McpChange, McpCommands } from "./mcpServers";
+
+export interface OpenedFolder {
+  name: string;
+  path: string;
+}
+
+export interface OpenedFile {
+  path: string;
+  lines: string[];
+  redacted_lines: number;
+}
+
+export type AgentFamily = "claude" | "codex";
+
+export interface ConfiguredAgent {
+  name: string;
+  provider: string;
+  family: AgentFamily | null;
+  enabled: boolean;
+  program_found: boolean;
+  program: string;
+  default_program: string | null;
+  command_line: string;
+  model: string | null;
+  effort: string | null;
+  permission: Permission | null;
+  arguments: string[];
+  environment: string[];
+  choices: { models: string[]; efforts: string[] } | null;
+  model_catalog_source: string;
+  model_catalog_refreshed_at_ms: number | null;
+  model_catalog_error: string | null;
+  added: { choice: AgentChoice; text: string }[];
+  set_by_arguments: AgentChoice[];
+  is_unrestricted: boolean;
+}
+
+export type Permission = "ask" | "auto" | "full_access";
+export type AgentChoice = "permission" | "model" | "effort";
+
+export interface EnvironmentChange {
+  name: string;
+  value: string | null;
+}
+
+export type AgentChange =
+  | { kind: "agent"; name: string; program: string; model: string | null; effort: string | null; permission: Permission | null; arguments: string[]; environment: EnvironmentChange[] }
+  | { kind: "all_agents"; permission: Permission };
+
+export interface AgentList {
+  agents: ConfiguredAgent[];
+  permission: Permission;
+  path_error: ErrorBody | null;
+}
+
+export interface WorktreeCommand {
+  terminal: number;
+  state: "running" | "done" | "failed" | "stopped" | "timed_out";
+  exit_code: number | null;
+}
+
+export interface AgentSession {
+  id: number;
+  name: string;
+  provider: string;
+  family: AgentFamily | null;
+  branch: string;
+  worktree: string;
+  owns_worktree: boolean;
+  state: "setup" | "running" | "waiting" | "done" | "exited" | "stopped" | "failed";
+  exit_code: number | null;
+  running_seconds: number;
+  error: string | null;
+  source?: "hook" | "guess" | undefined;
+  source_reason?: string | null;
+  source_error?: string | null;
+  question?: string | null;
+  invalid_hook_lines?: number;
+  has_started: boolean;
+  setup: WorktreeCommand | null;
+  archive: WorktreeCommand | null;
+  resumed_from: string | null;
+  resumed_title: string | null;
+}
+
+export interface AgentHookStatus {
+  agent: AgentFamily;
+  status: "installed" | "missing" | "error";
+  error: string | null;
+}
+
+export interface PastSession {
+  id: string;
+  agent: string;
+  provider: string;
+  title: string;
+  folder: string;
+  folder_exists: boolean;
+  worktree: string | null;
+  branch: string | null;
+  last_active_at: number;
+  turns: number;
+  excerpt: string | null;
+}
+
+export interface SkippedTranscript {
+  path: string;
+  reason: "damaged" | "too_large" | "unknown_format" | "unreadable";
+  detail: string;
+}
+
+export interface PastSessionList {
+  sessions: PastSession[];
+  total: number;
+  capped: number;
+  partly_searched: number;
+  elsewhere: number;
+  subagents: number;
+  empty: number;
+  sources: { agent: string; path: string; files: number }[];
+  skipped: SkippedTranscript[];
+}
+
+export interface PastTurn {
+  speaker: "user" | "agent";
+  text: string;
+  at: number;
+  omitted_characters: number;
+}
+
+export interface PastSessionPage {
+  session: PastSession;
+  path: string;
+  turns: PastTurn[];
+  earlier_turns: number;
+  redacted_lines: number;
+  hidden_items: number;
+  unread_lines: number;
+}
+
+export interface UpdateStatus {
+  enabled: boolean;
+  current: string;
+  checked_at_ms: number | null;
+  latest: string | null;
+  available: boolean;
+  reason: string | null;
+}
+
+export type InboxKind = "waiting" | "done" | "failed" | "release";
+
+export interface InboxItem {
+  id: number;
+  agent: string;
+  family?: AgentFamily | null;
+  worktree: string;
+  branch: string;
+  kind: InboxKind;
+  version?: string;
+  at: number;
+  read: boolean;
+  session: number | null;
+}
+
+export interface InboxState {
+  items: InboxItem[];
+  dropped: number;
+  problems: ErrorBody[];
+}
+
+export interface InboxSettings extends Record<Exclude<InboxKind, "release">, boolean> {
+  muted_worktrees: string[];
+}
+
+export type AgentPlace = { kind: "new_worktree"; name: string; base: string } | { kind: "here" };
+
+export interface FolderEntry {
+  name: string;
+  is_folder: boolean;
+  skipped: string | null;
+}
+
+export interface FolderListing {
+  entries: FolderEntry[];
+  omitted: number;
+}
+
+export interface FileList {
+  paths: string[];
+  omitted: Record<string, number>;
+  capped: number;
+}
+
+export interface SearchOptions {
+  case: boolean;
+  word: boolean;
+  regex: boolean;
+  scope: string[] | null;
+}
+
+export interface WorktreeChoice {
+  kind: "git" | "folder";
+  id: string | null;
+  path: string;
+  repository: string;
+  base_branch: string | null;
+  branch: string | null;
+  changed: number;
+  untracked: number;
+}
+
+export interface WorktreeSetupConfig {
+  setup: string | null;
+  archive: string | null;
+  copy: string[];
+  shared: string[];
+  startup: "wait" | "now";
+  source: "repo" | "personal";
+  approved: boolean;
+}
+
+export interface FolderChanges {
+  files: ChangedFile[];
+  omitted: Record<string, number>;
+  capped: number;
+  agents: number;
+}
+
+export interface WorktreeList {
+  worktrees: WorktreeChoice[];
+  unreadable: { path: string; reason: string }[];
+  skipped: number;
+}
+
+export interface DiffLine {
+  kind: " " | "+" | "-";
+  old_line: number | null;
+  new_line: number | null;
+  text: string;
+}
+
+export interface DiffFile {
+  path: string;
+  status: "added" | "modified" | "deleted" | "renamed" | "untracked";
+  old_path: string | null;
+  hunks: { header: string; lines: DiffLine[] }[];
+}
+
+export interface DiffReport {
+  worktree: string;
+  base_branch: string;
+  merge_base: string;
+  files: DiffFile[];
+  omitted: { path: string; reason: string }[];
+  redacted_lines: number;
+  truncated: boolean;
+}
+
+export type CompareMode = "since_start" | "against_base" | "uncommitted";
+
+export interface LabeledDiff {
+  mode: CompareMode;
+  start_point_is_ancestor: boolean | null;
+  fallback_reason: string | null;
+  report: DiffReport;
+}
+
+export interface BranchRef {
+  name: string;
+  head: string;
+}
+
+export interface BranchStep {
+  operation: "checkout" | "rebase";
+  from_branch: string | null;
+  to_branch: string | null;
+  onto: string | null;
+  commits_on_from: number;
+}
+
+export interface BranchTrail {
+  steps: BranchStep[];
+  current_branch_commits: number;
+  new_branches: BranchRef[];
+  changed_branches: BranchRef[];
+  unrecognized_entries: number;
+}
+
+export interface BranchPoint {
+  branch: string | null;
+  head: string;
+}
+
+export interface ChangedFile {
+  path: string;
+  status: DiffFile["status"];
+  changed_at: number;
+  sessions: number[];
+}
+
+export interface BranchStatus {
+  worktree: string;
+  start: BranchPoint | null;
+  current: BranchPoint | null;
+  changed_files: number;
+  files: ChangedFile[];
+  files_omitted: number;
+  files_error: ErrorBody | null;
+  trail: BranchTrail | null;
+  error: ErrorBody | null;
+}
+
+export interface WorkspaceSummary {
+  files: number;
+  skipped: Record<string, number>;
+  redacted_lines: number;
+  redacted_lines_exact: boolean;
+}
+
+export interface Page {
+  limit: number;
+  returned: number;
+  total: number;
+  total_exact: boolean;
+  has_more: boolean;
+  next_cursor: string | null;
+}
+
+export interface Meta {
+  request_id: string;
+  generated_at: string;
+  duration_ms: number;
+  workspace?: WorkspaceSummary;
+  page?: Page;
+}
+
+export interface Success<T> {
+  data: T;
+  meta: Meta;
+  warnings: { code: string; message: string }[];
+}
+
+export interface Failure {
+  error: ErrorBody;
+  meta: Pick<Meta, "request_id">;
+}
+
+export interface Rates {
+  received: number;
+  sent: number;
+}
+
+export interface ResourceSample {
+  age_seconds: number;
+  cpu: { user: number; system: number; cores: number[] } | null;
+  memory: { total: number; used: number; app: number; wired: number; compressed: number; swap: number | null } | null;
+  network: Rates | null;
+}
+
+export interface Resources {
+  interval_seconds: number;
+  samples: ResourceSample[];
+  pressure: "normal" | "warning" | "critical" | null;
+  core_groups: { kind: "efficiency" | "performance" | "super"; cores: number[] }[];
+}
+
+export type Metric = "cpu" | "memory" | "network";
+
+export interface AppUsage {
+  name: string;
+  processes: number;
+  value: number;
+  network: Rates | null;
+  members: { name: string; pid: number; value: number }[];
+}
+
+export interface AppList {
+  apps: AppUsage[];
+  total: number;
+  measuring: boolean;
+}
+
+export type TerminalEvent = { kind: "foreground"; process: string } | { kind: "discarded"; bytes: number } | { kind: "exited"; code: number | null; signal: string | null };
+
+export interface TerminalSize {
+  rows: number;
+  columns: number;
+}
+
+interface Channel<Message> {
+  onmessage: (message: Message) => void;
+}
+
+type OutputChannel = Channel<ArrayBuffer | TerminalEvent>;
+
+export interface ExactHit extends Hit {
+  start_column: number;
+  end_column: number;
+  repository: string;
+}
+
+export type SearchStreamEvent =
+  | { kind: "batch"; hits: ExactHit[] }
+  | { kind: "complete"; answer: Success<ExactHit[]> }
+  | { kind: "cancelled" };
+
+interface Commands extends McpCommands, UsageCommands {
+  current_folder: { input: undefined; output: OpenedFolder | null };
+  choose_folder: { input: undefined; output: OpenedFolder | null };
+  search_stream: { input: { request: { query_id: string; query: string; limit: number; cursor: string | null; options: SearchOptions }; output: Channel<SearchStreamEvent> }; output: null };
+  cancel_search: { input: { query_id: string }; output: null };
+  read_file: { input: { path: string }; output: Success<OpenedFile> };
+  list_folder: { input: { path: string }; output: Success<FolderListing> };
+  list_files: { input: { worktree: string }; output: Success<FileList> };
+  open_terminal: { input: TerminalSize & { path: string; output: OutputChannel }; output: number };
+  write_terminal: { input: { id: number; input: string }; output: null };
+  resize_terminal: { input: TerminalSize & { id: number }; output: null };
+  acknowledge_terminal: { input: { id: number; bytes: number }; output: null };
+  close_terminal: { input: { id: number }; output: null };
+  list_configured_agents: { input: undefined; output: AgentList };
+  list_agent_hooks: { input: undefined; output: AgentHookStatus[] };
+  set_agent_hook: { input: { agent: AgentHookStatus["agent"]; installed: boolean }; output: AgentHookStatus[] };
+  refresh_agent_models: { input: { name: string }; output: AgentList };
+  set_agent_enabled: { input: { name: string; enabled: boolean }; output: AgentList };
+  save_agent_launch: { input: { change: AgentChange }; output: AgentList };
+  worktree_directory: { input: undefined; output: string | null };
+  choose_worktree_directory: { input: undefined; output: string | null };
+  create_agent_session: { input: { worktree: string; agent: string; place: AgentPlace; run_setup?: boolean }; output: AgentSession };
+  read_worktree_setup: { input: { worktree: string }; output: WorktreeSetupConfig | null };
+  approve_worktree_setup: { input: { worktree: string; shown: Pick<WorktreeSetupConfig, "setup" | "archive"> }; output: WorktreeSetupConfig | null };
+  save_personal_worktree_setup: { input: { worktree: string; config: Omit<WorktreeSetupConfig, "source" | "approved"> }; output: WorktreeSetupConfig | null };
+  attach_agent: { input: { id: number; output: OutputChannel }; output: null };
+  forget_agent_session: { input: { id: number }; output: null };
+  list_agent_sessions: { input: undefined; output: AgentSession[] };
+  stop_agent_session: { input: { id: number }; output: null };
+  stop_worktree_command: { input: { terminal: number }; output: null };
+  remove_agent_worktree: { input: { id: number; confirmed: boolean; archive_failed_confirmed?: boolean }; output: null };
+  list_worktrees: { input: undefined; output: Success<WorktreeList> };
+  folder_changes: { input: { worktree: string }; output: FolderChanges };
+  read_interface: { input: undefined; output: Record<string, unknown> };
+  save_interface: { input: { name: string; value: unknown }; output: null };
+  read_diff: { input: { worktree: string; mode: CompareMode; branch: string | null }; output: Success<LabeledDiff> };
+  watch_branches: { input: { output: Channel<BranchStatus[]> }; output: null };
+  read_update_settings: { input: undefined; output: UpdateStatus };
+  set_update_checks: { input: { enabled: boolean }; output: UpdateStatus };
+  check_for_updates: { input: undefined; output: UpdateStatus };
+  open_release: { input: undefined; output: null };
+  watch_inbox: { input: { output: Channel<InboxState> }; output: null };
+  mark_inbox_read: { input: { ids: number[] }; output: null };
+  inbox_settings: { input: undefined; output: InboxSettings };
+  save_inbox_settings: { input: { settings: InboxSettings }; output: InboxSettings };
+  resources: { input: undefined; output: Resources };
+  resource_apps: { input: { metric: Metric }; output: AppList };
+  close_resources: { input: undefined; output: null };
+  list_past_sessions: { input: { query: string; reload: boolean }; output: Success<PastSessionList> };
+  read_past_session: { input: { id: string; before: number | null }; output: Success<PastSessionPage> };
+  resume_past_session: { input: { id: string }; output: AgentSession };
+}
+
+declare global {
+  interface Window {
+    __TAURI__?: { core: { invoke: (command: string, input?: object) => Promise<unknown>; Channel: new <Message>() => Channel<Message> } };
+  }
+}
+
+const OUTSIDE_DESK = "the page is not running inside FLOW Desk";
+
+async function call<Name extends keyof Commands>(name: Name, input?: Commands[Name]["input"]): Promise<Commands[Name]["output"]> {
+  if (!window.__TAURI__) throw new Error(OUTSIDE_DESK);
+  return (await window.__TAURI__.core.invoke(name, input)) as Commands[Name]["output"];
+}
+
+export const readAgentUsage = () => call("read_agent_usage");
+export const setUsageSource = (agent: string, enabled: boolean) => call("set_usage_source", { agent, enabled });
+export const listMcpServers = () => call("list_mcp_servers");
+export const readMcpPaste = (text: string) => call("read_mcp_paste", { text });
+export const addMcpServers = (text: string, names: string[]) => call("add_mcp_servers", { text, names });
+export const checkMcpServers = (names: string[]) => call("check_mcp_servers", { names });
+export const changeMcpServer = (name: string, change: McpChange) => call("change_mcp_server", { name, change });
+export const removeMcpServer = (name: string) => call("remove_mcp_server", { name });
+export const moveAgentMcpServer = (name: string, agent: string) => call("move_agent_mcp_server", { name, agent });
+export const currentFolder = () => call("current_folder");
+export const chooseFolder = () => call("choose_folder");
+export const searchStream = (queryId: string, query: string, limit: number, cursor: string | null, options: SearchOptions, onMessage: (message: SearchStreamEvent) => void) =>
+  call("search_stream", { request: { query_id: queryId, query, limit, cursor, options }, output: channel(onMessage) });
+export const cancelSearch = (queryId: string) => call("cancel_search", { query_id: queryId });
+export const listFolder = (path: string) => call("list_folder", { path });
+export const listFiles = (worktree: string) => call("list_files", { worktree });
+export const readInterface = () => call("read_interface");
+export const saveInterface = (name: string, value: unknown) => call("save_interface", { name, value });
+export const readFile = (path: string) => call("read_file", { path });
+export const listWorktrees = () => call("list_worktrees");
+export const readFolderChanges = (worktree: string) => call("folder_changes", { worktree });
+export const readDiff = (worktree: string, mode: CompareMode, branch?: string) => call("read_diff", { worktree, mode, branch: branch ?? null });
+export const readResources = () => call("resources");
+export const readResourceApps = (metric: Metric) => call("resource_apps", { metric });
+export const closeResources = () => call("close_resources");
+
+export const writeTerminal = (id: number, input: string) => call("write_terminal", { id, input });
+export const resizeTerminal = (id: number, size: TerminalSize) => call("resize_terminal", { id, ...size });
+export const acknowledgeTerminal = (id: number, bytes: number) => call("acknowledge_terminal", { id, bytes });
+export const closeTerminal = (id: number) => call("close_terminal", { id });
+export const listConfiguredAgents = () => call("list_configured_agents");
+export const listAgentHooks = () => call("list_agent_hooks");
+export const setAgentHook = (agent: AgentHookStatus["agent"], installed: boolean) => call("set_agent_hook", { agent, installed });
+export const refreshAgentModels = (name: string) => call("refresh_agent_models", { name });
+export const setAgentEnabled = (name: string, enabled: boolean) => call("set_agent_enabled", { name, enabled });
+export const saveAgentLaunch = (change: AgentChange) => call("save_agent_launch", { change });
+export const worktreeDirectory = () => call("worktree_directory");
+export const chooseWorktreeDirectory = () => call("choose_worktree_directory");
+export const createAgentSession = (worktree: string, agent: string, place: AgentPlace, runSetup = false) => call("create_agent_session", { worktree, agent, place, run_setup: runSetup });
+export const readWorktreeSetup = (worktree: string) => call("read_worktree_setup", { worktree });
+export const approveWorktreeSetup = (worktree: string, { setup, archive }: Pick<WorktreeSetupConfig, "setup" | "archive">) => call("approve_worktree_setup", { worktree, shown: { setup, archive } });
+export const savePersonalWorktreeSetup = (worktree: string, config: Omit<WorktreeSetupConfig, "source" | "approved">) => call("save_personal_worktree_setup", { worktree, config });
+export const listAgentSessions = () => call("list_agent_sessions");
+export const stopAgentSession = (id: number) => call("stop_agent_session", { id });
+export const stopWorktreeCommand = (terminal: number) => call("stop_worktree_command", { terminal });
+export const removeAgentWorktree = (id: number, confirmed: boolean, archiveFailedConfirmed = false) => call("remove_agent_worktree", { id, confirmed, archive_failed_confirmed: archiveFailedConfirmed });
+
+export const listPastSessions = (query: string, reload: boolean) => call("list_past_sessions", { query, reload });
+export const readPastSession = (id: string, before: number | null) => call("read_past_session", { id, before });
+export const resumePastSession = (id: string) => call("resume_past_session", { id });
+
+export const forgetAgentSession = (id: number) => call("forget_agent_session", { id });
+
+export async function openTerminal(path: string, size: TerminalSize, onMessage: (message: ArrayBuffer | TerminalEvent) => void): Promise<number> {
+  return call("open_terminal", { path, ...size, output: channel(onMessage) });
+}
+
+export async function attachAgent(id: number, onMessage: (message: ArrayBuffer | TerminalEvent) => void): Promise<void> {
+  await call("attach_agent", { id, output: channel(onMessage) });
+}
+
+export async function watchBranches(onMessage: (trees: BranchStatus[]) => void): Promise<void> {
+  await call("watch_branches", { output: channel(onMessage) });
+}
+
+export async function watchInbox(onMessage: (state: InboxState) => void): Promise<void> {
+  await call("watch_inbox", { output: channel(onMessage) });
+}
+
+export const readUpdateSettings = () => call("read_update_settings");
+export const setUpdateChecks = (enabled: boolean) => call("set_update_checks", { enabled });
+export const checkForUpdates = () => call("check_for_updates");
+export const openRelease = () => call("open_release");
+export const markInboxRead = (ids: number[]) => call("mark_inbox_read", { ids });
+export const readInboxSettings = () => call("inbox_settings");
+export const saveInboxSettings = (settings: InboxSettings) => call("save_inbox_settings", { settings });
+
+function channel<Message>(onMessage: Channel<Message>["onmessage"]): Channel<Message> {
+  if (!window.__TAURI__) throw new Error(OUTSIDE_DESK);
+  const output = new window.__TAURI__.core.Channel<Message>();
+  output.onmessage = onMessage;
+  return output;
+}
+
+export function toFailure(reason: unknown): Failure {
+  if (typeof reason === "object" && reason !== null && "error" in reason && "meta" in reason) return reason as Failure;
+  const message = reason instanceof Error ? reason.message : String(reason);
+  return { error: { code: "internal", message, hint: null, causes: [] }, meta: { request_id: "" } };
+}
+
+export function failureReason(reason: unknown): string {
+  const { message, causes } = toFailure(reason).error;
+  return [message, ...causes].join(": ");
+}

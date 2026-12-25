@@ -1,0 +1,10 @@
+{
+  "identifier": "resources",
+  "description": "Commands the resource panel may call",
+  "windows": ["resources"],
+  "permissions": [
+    "allow-resources",
+    "allow-resource-apps",
+    "allow-close-resources"
+  ]
+}

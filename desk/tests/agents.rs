@@ -1,0 +1,480 @@
+use std::error::Error;
+use std::fs;
+use std::io::BufReader;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
+
+use flow_desk::agent_hooks::{HookEvent, HookStore};
+use flow_desk::agents::{AgentDefinition, AgentRegistry, AgentSupervisor, WorktreeManager};
+use flow_desk::search_path::SearchPath;
+use flow_desk::settings::SettingsFile;
+use flow_terminal::{Supervisor, guard_sessions};
+use tempfile::TempDir;
+
+type TestResult = Result<(), Box<dyn Error>>;
+
+fn git(directory: &Path, args: &[&str]) -> TestResult {
+    let status = Command::new("git")
+        .args(args)
+        .current_dir(directory)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .status()?;
+    assert!(status.success());
+    Ok(())
+}
+
+fn repository() -> Result<(TempDir, PathBuf), Box<dyn Error>> {
+    let parent = TempDir::new()?;
+    let root = parent.path().join("repo");
+    fs::create_dir(&root)?;
+    git(&root, &["init", "-b", "main"])?;
+    git(&root, &["config", "user.name", "Test"])?;
+    git(&root, &["config", "user.email", "test@example.invalid"])?;
+    fs::write(root.join("tracked.txt"), "base\n")?;
+    git(&root, &["add", "."])?;
+    git(&root, &["commit", "-m", "base"])?;
+    Ok((parent, root))
+}
+
+#[test]
+fn tạo_xoá_worktree_an_toàn_và_từ_chối_xoá_khi_còn_thay_đổi() -> TestResult {
+    let (parent, root) = repository()?;
+    let manager = WorktreeManager::new();
+    let worktrees = parent.path().join("agents");
+    fs::create_dir(&worktrees)?;
+    assert!(manager.remove(&root, &root, true).is_err());
+    assert!(root.join("tracked.txt").is_file());
+    let path = manager.create(&root, &worktrees, "claude", "main")?;
+    assert!(path.join("tracked.txt").is_file());
+    assert!(manager.remove(&root, &path, false).is_ok());
+
+    let path = manager.create(&root, &worktrees, "codex", "main")?;
+    fs::write(path.join("tracked.txt"), "changed\n")?;
+    assert!(manager.remove(&root, &path, false).is_err());
+    assert!(path.exists());
+    manager.remove(&root, &path, true)?;
+    assert!(!path.exists());
+    Ok(())
+}
+
+#[test]
+fn tạo_worktree_không_chạy_hook_hoặc_filter() -> TestResult {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (parent, root) = repository()?;
+    let marker = parent.path().join("ran");
+    let hook = root.join(".git/hooks/post-checkout");
+    fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\n", marker.display()))?;
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755))?;
+    let attrs = root.join(".gitattributes");
+    fs::write(&attrs, "*.txt filter=evil\n")?;
+    git(&root, &["add", ".gitattributes"])?;
+    git(&root, &["commit", "-m", "attributes"])?;
+    git(
+        &root,
+        &[
+            "config",
+            "filter.evil.smudge",
+            &format!("touch {}", marker.display()),
+        ],
+    )?;
+    let manager = WorktreeManager::new();
+    let worktrees = parent.path().join("agents");
+    fs::create_dir(&worktrees)?;
+    manager.create(&root, &worktrees, "claude", "main")?;
+    assert!(!marker.exists());
+    Ok(())
+}
+
+#[test]
+fn tạo_và_xoá_worktree_chặn_hook_filter_process_và_include_if() -> TestResult {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (parent, root) = repository()?;
+    let marker = parent.path().join("ran");
+    let hook = root.join(".git/hooks/post-checkout");
+    fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\n", marker.display()))?;
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755))?;
+    fs::write(root.join(".gitattributes"), "*.txt filter=evil\n")?;
+    git(&root, &["add", ".gitattributes"])?;
+    git(&root, &["commit", "-m", "attributes"])?;
+    let external_config = parent.path().join("included.gitconfig");
+    fs::write(
+        &external_config,
+        format!("[filter \"evil\"]\n process = touch {}\n", marker.display()),
+    )?;
+    let mut local_config = fs::OpenOptions::new()
+        .append(true)
+        .open(root.join(".git/config"))?;
+    use std::io::Write;
+    writeln!(
+        local_config,
+        "\n[includeIf \"gitdir:**/repo/.git\"]\n path = {}",
+        external_config.display()
+    )?;
+    let config = Command::new("git")
+        .args(["config", "--includes", "--get", "filter.evil.process"])
+        .current_dir(&root)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()?;
+    assert!(
+        config.status.success(),
+        "{}",
+        String::from_utf8_lossy(&config.stderr)
+    );
+    assert!(String::from_utf8_lossy(&config.stdout).contains("touch"));
+
+    let manager = WorktreeManager::new();
+    let worktrees = parent.path().join("agents");
+    fs::create_dir(&worktrees)?;
+    let path = manager.create(&root, &worktrees, "guarded", "main")?;
+    manager.remove(&root, &path, false)?;
+    assert!(!marker.exists());
+    Ok(())
+}
+
+#[test]
+fn tên_agent_và_nhánh_gốc_bị_giới_hạn() -> TestResult {
+    let (parent, root) = repository()?;
+    git(
+        &root,
+        &["update-ref", "refs/remotes/origin/remote-only", "HEAD"],
+    )?;
+    let worktrees = parent.path().join("agents");
+    fs::create_dir(&worktrees)?;
+    let manager = WorktreeManager::new();
+    for name in ["..", "../outside", "．．", "a\u{202e}b", "你好"] {
+        assert!(manager.create(&root, &worktrees, name, "main").is_err());
+    }
+    assert!(manager.create(&root, &worktrees, "safe", "--main").is_err());
+    assert!(
+        manager
+            .create(&root, &worktrees, "safe", "missing")
+            .is_err()
+    );
+    assert!(
+        manager
+            .create(&root, &worktrees, "safe", "origin/remote-only")
+            .is_err()
+    );
+    assert!(!parent.path().join("outside").exists());
+    Ok(())
+}
+
+#[test]
+fn agent_mặc_định_chưa_bật_không_được_ghi_vào_cài_đặt() -> TestResult {
+    let parent = TempDir::new()?;
+    let settings_path = parent.path().join("settings.json");
+    let registry = AgentRegistry::over(
+        SettingsFile::new(settings_path.clone()),
+        SearchPath::inherited(),
+    );
+    let settings = registry.settings()?;
+    assert!(settings.agents.is_empty());
+    if settings
+        .definitions()
+        .iter()
+        .any(|agent| agent.name == "claude")
+    {
+        registry.set_agent_enabled("claude", false)?;
+        assert!(!settings_path.exists());
+    }
+    Ok(())
+}
+
+#[test]
+fn agent_giả_chạy_trong_worktree_và_dừng_được() -> TestResult {
+    let root = TempDir::new()?;
+    let definition = AgentDefinition {
+        arguments: vec!["-c".to_owned(), "pwd; sleep 20".to_owned()],
+        enabled: true,
+        ..AgentDefinition::new("fake", Path::new("/bin/sh"), "local")
+    };
+    let pty = Arc::new(Supervisor::new(16 * 1024));
+    let supervisor = AgentSupervisor::with_pty(Arc::clone(&pty));
+    let id = supervisor.start(&definition, "agent/fake".to_owned(), root.path())?;
+    pty.terminal(id)?.read_until(
+        root.path().to_string_lossy().as_bytes(),
+        std::time::Duration::from_secs(10),
+    )?;
+    supervisor.stop(id)?;
+    assert!(!supervisor.has_running());
+    Ok(())
+}
+
+#[test]
+fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> TestResult {
+    let root = TempDir::new()?;
+    let hook_state = root.path().join("agent-hooks.jsonl");
+    let session_file = root.path().join("session");
+    let definition = AgentDefinition {
+        arguments: vec![
+            "-c".to_owned(),
+            format!(
+                "printf %s \"$FLOW_AGENT_HOOK_SESSION\" > {}; sleep 20",
+                session_file.display()
+            ),
+        ],
+        enabled: true,
+        ..AgentDefinition::new("fake", Path::new("/bin/sh"), "local")
+    };
+    let pty = Arc::new(Supervisor::new(16 * 1024));
+    let supervisor = AgentSupervisor::with_hook_state(Arc::clone(&pty), hook_state.clone());
+    let id = supervisor.start(&definition, "main".to_owned(), root.path())?;
+    for _ in 0..40 {
+        if session_file.is_file() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let session = fs::read_to_string(session_file)?;
+    assert!(!session.is_empty());
+    HookStore::new(hook_state).record(HookEvent {
+        session,
+        event: "waiting".to_owned(),
+        question: Some("Allow command?".to_owned()),
+        at_ms: 1,
+    })?;
+    use std::io::Write;
+    let mut state = fs::OpenOptions::new()
+        .append(true)
+        .open(root.path().join("agent-hooks.jsonl"))?;
+    state.write_all(b"{broken}\n")?;
+    let listed = supervisor.session(id).unwrap();
+    assert_eq!(listed.source, "hook");
+    assert_eq!(listed.state, "waiting");
+    assert_eq!(listed.question.as_deref(), Some("Allow command?"));
+    assert_eq!(listed.invalid_hook_lines, 1);
+    supervisor.stop(id)?;
+    Ok(())
+}
+
+#[test]
+fn hook_báo_xong_khi_tiến_trình_còn_sống_thì_phiên_vẫn_đang_hoạt_động() -> TestResult {
+    let root = TempDir::new()?;
+    let hook_state = root.path().join("agent-hooks.jsonl");
+    let session_file = root.path().join("session");
+    let definition = AgentDefinition {
+        arguments: vec![
+            "-c".to_owned(),
+            format!(
+                "printf %s \"$FLOW_AGENT_HOOK_SESSION\" > {}; sleep 20",
+                session_file.display()
+            ),
+        ],
+        enabled: true,
+        ..AgentDefinition::new("fake", Path::new("/bin/sh"), "local")
+    };
+    let pty = Arc::new(Supervisor::new(16 * 1024));
+    let supervisor = AgentSupervisor::with_hook_state(Arc::clone(&pty), hook_state.clone());
+    let id = supervisor.start(&definition, "main".to_owned(), root.path())?;
+    for _ in 0..40 {
+        if session_file.is_file() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let session = fs::read_to_string(session_file)?;
+    HookStore::new(hook_state).record(HookEvent {
+        session,
+        event: "done".to_owned(),
+        question: None,
+        at_ms: 1,
+    })?;
+    let listed = supervisor.session(id).unwrap();
+    assert_eq!(listed.state, "done");
+    assert!(listed.is_active());
+    supervisor.stop(id)?;
+    Ok(())
+}
+
+#[test]
+fn trạng_thái_hook_working_không_ghi_đè_tiến_trình_đã_thoát() -> TestResult {
+    let root = TempDir::new()?;
+    let hook_state = root.path().join("agent-hooks.jsonl");
+    let session_file = root.path().join("session");
+    let definition = AgentDefinition {
+        arguments: vec![
+            "-c".to_owned(),
+            format!(
+                "printf %s \"$FLOW_AGENT_HOOK_SESSION\" > {}; exit 0",
+                session_file.display()
+            ),
+        ],
+        enabled: true,
+        ..AgentDefinition::new("fake", Path::new("/bin/sh"), "local")
+    };
+    let pty = Arc::new(Supervisor::new(16 * 1024));
+    let supervisor = AgentSupervisor::with_hook_state(Arc::clone(&pty), hook_state.clone());
+    let id = supervisor.start(&definition, "main".to_owned(), root.path())?;
+    for _ in 0..40 {
+        if session_file.is_file() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let session = fs::read_to_string(session_file)?;
+    HookStore::new(hook_state).record(HookEvent {
+        session,
+        event: "working".to_owned(),
+        question: None,
+        at_ms: 1,
+    })?;
+    for _ in 0..40 {
+        if supervisor
+            .session(id)
+            .is_some_and(|listed| listed.state == "exited")
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert_eq!(supervisor.session(id).unwrap().state, "exited");
+    Ok(())
+}
+
+#[test]
+fn khởi_động_supervisor_xoá_sự_kiện_hook_cũ() -> TestResult {
+    let root = TempDir::new()?;
+    let hook_state = root.path().join("agent-hooks.jsonl");
+    fs::write(
+        &hook_state,
+        "{\"session\":\"old-pid-1\",\"event\":\"waiting\",\"question\":null,\"at_ms\":1}\n",
+    )?;
+    let _supervisor =
+        AgentSupervisor::with_hook_state(Arc::new(Supervisor::new(16 * 1024)), hook_state.clone());
+    assert_eq!(fs::read(hook_state)?, b"");
+    Ok(())
+}
+
+#[test]
+fn dừng_tất_cả_agent_cùng_lúc_dù_agent_bỏ_qua_tín_hiệu() -> TestResult {
+    let root = TempDir::new()?;
+    let definition = AgentDefinition {
+        arguments: vec![
+            "-c".to_owned(),
+            "trap '' HUP TERM; echo ready; while :; do sleep 1; done".to_owned(),
+        ],
+        enabled: true,
+        ..AgentDefinition::new("stubborn", Path::new("/bin/sh"), "local")
+    };
+    let pty = Arc::new(Supervisor::new(16 * 1024));
+    let supervisor = AgentSupervisor::with_pty(Arc::clone(&pty));
+    for _ in 0..6 {
+        let id = supervisor.start(&definition, "main".to_owned(), root.path())?;
+        pty.terminal(id)?
+            .read_until(b"ready", std::time::Duration::from_secs(10))?;
+    }
+    let started = std::time::Instant::now();
+    supervisor.stop_all();
+    let took = started.elapsed();
+    assert!(!supervisor.has_running());
+    assert!(took < std::time::Duration::from_secs(2), "{took:?}");
+    Ok(())
+}
+
+#[test]
+fn supervisor_khi_đóng_không_để_agent_chạy_sót() -> TestResult {
+    let root = TempDir::new()?;
+    let pid_file = root.path().join("agent.pid");
+    let definition = AgentDefinition {
+        arguments: vec![
+            "-c".to_owned(),
+            format!("sleep 20 & echo $! > {}; wait", pid_file.display()),
+        ],
+        enabled: true,
+        ..AgentDefinition::new("fake", Path::new("/bin/sh"), "local")
+    };
+    let supervisor = AgentSupervisor::default();
+    supervisor.start(&definition, "agent/fake".to_owned(), root.path())?;
+    for _ in 0..40 {
+        if pid_file.is_file() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let pid = fs::read_to_string(&pid_file)?;
+    drop(supervisor);
+    let status = Command::new("kill").args(["-0", pid.trim()]).status()?;
+    assert!(!status.success());
+    Ok(())
+}
+
+#[test]
+fn cha_thử_nghiệm_agent_bị_sigkill_không_để_lại_tiến_trình() -> TestResult {
+    let directory = TempDir::new()?;
+    let marker = directory.path().join("agent.pid");
+    let mut desk = Command::new(std::env::current_exe()?)
+        .args(["--exact", "desk_chạy_agent_thử_nghiệm", "--nocapture"])
+        .env("FLOW_AGENT_GUARDED_DIRECTORY", directory.path())
+        .spawn()?;
+    for _ in 0..100 {
+        if marker.is_file() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let pid = fs::read_to_string(marker)?;
+    Command::new("/bin/kill")
+        .args(["-KILL", &desk.id().to_string()])
+        .status()?;
+    let _ = desk.wait();
+    let stopped = std::time::Instant::now();
+    while stopped.elapsed() < std::time::Duration::from_secs(2) {
+        if !Command::new("/bin/kill")
+            .args(["-0", pid.trim()])
+            .status()?
+            .success()
+        {
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(
+        !Command::new("/bin/kill")
+            .args(["-0", pid.trim()])
+            .status()?
+            .success()
+    );
+    Ok(())
+}
+
+#[test]
+fn desk_chạy_agent_thử_nghiệm() -> TestResult {
+    let Ok(directory) = std::env::var("FLOW_AGENT_GUARDED_DIRECTORY") else {
+        return Ok(());
+    };
+    let marker = Path::new(&directory).join("agent.pid");
+    let mut guard = Command::new(std::env::current_exe()?);
+    guard
+        .args(["--exact", "trình_canh_agent_thử_nghiệm", "--nocapture"])
+        .env("FLOW_AGENT_IS_GUARD", "1");
+    let pty = Arc::new(Supervisor::new(16 * 1024).guarded_by(guard));
+    let agents = AgentSupervisor::with_pty(pty);
+    let definition = AgentDefinition {
+        arguments: vec![
+            "-c".into(),
+            format!("sleep 30 & echo $! > {}; wait", marker.display()),
+        ],
+        enabled: true,
+        ..AgentDefinition::new("fake", Path::new("/bin/sh"), "local")
+    };
+    let id = agents.start(&definition, "agent/fake".into(), Path::new(&directory))?;
+    let _ = id;
+    while !marker.is_file() {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    std::thread::sleep(std::time::Duration::from_secs(30));
+    Ok(())
+}
+
+#[test]
+fn trình_canh_agent_thử_nghiệm() -> TestResult {
+    if std::env::var_os("FLOW_AGENT_IS_GUARD").is_some() {
+        guard_sessions(BufReader::new(std::io::stdin()))?;
+    }
+    Ok(())
+}

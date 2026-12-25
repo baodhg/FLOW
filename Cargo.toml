@@ -1,12 +1,20 @@
 [package]
 name = "flow-local"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 rust-version = "1.100"
 description = "Local-first coding assistant core: code search, context assembly and model benchmarking on your own machine."
 repository = "https://github.com/baodhg/FLOW"
 license = "MIT OR Apache-2.0"
 publish = false
+
+[workspace]
+members = ["desk", "quit", "terminal"]
+default-members = ["."]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
 
 [dependencies]
 anyhow = "1.0"
@@ -24,12 +32,22 @@ ureq = { version = "3.6", default-features = false, features = ["json"] }
 [dev-dependencies]
 tempfile = "3.27"
 
-[lints.rust]
+[lints]
+workspace = true
+
+[workspace.lints.rust]
 unsafe_code = "forbid"
 
-[lints.clippy]
+[workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
 
 [profile.release]
 lto = "thin"
+
+[features]
+monitor = ["dep:sysinfo", "dep:systemstat"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+sysinfo = { version = "0.40.5", default-features = false, features = ["network"], optional = true }
+systemstat = { version = "0.2.8", optional = true }

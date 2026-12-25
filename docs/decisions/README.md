@@ -13,8 +13,14 @@
 | [ADR-0007](ADR-0007-measured-milestones.md) | Mỗi mốc có cổng đo | Đã chốt |
 | [ADR-0008](ADR-0008-open-source.md) | Mở mã nguồn theo hai bước, `MIT OR Apache-2.0` | Đã chốt |
 | [ADR-0009](ADR-0009-output-contract.md) | Một chuẩn đầu ra cho mọi lệnh | Đã chốt |
-| [ADR-0010](ADR-0010-browser-ui-before-desktop.md) | Giao diện trên localhost trước, Desk bọc lại sau | Đã chốt |
+| [ADR-0010](ADR-0010-browser-ui-before-desktop.md) | Giao diện trên localhost trước, Desk bọc lại sau | Đã thay thế một phần |
 | [ADR-0011](ADR-0011-citations-from-quotes.md) | Model chọn dòng, FLOW lấy nguyên văn | Đã chốt |
 | [ADR-0012](ADR-0012-mcp-stdio.md) | Công cụ chỉ đọc qua MCP stdio | Đã chốt |
+| [ADR-0013](ADR-0013-personal-settings-file.md) | Cài đặt cá nhân nằm trong một tệp ngoài repo | Đã chốt |
+| [ADR-0014](ADR-0014-tauri-desk-workspace.md) | Desk dùng Tauri, mở mốc không gian làm việc song song M2 | Đã chốt |
+| [ADR-0015](ADR-0015-unsafe-only-in-quit-crate.md) | Chỉ crate `quit` được dùng `unsafe`, để hỏi trước khi macOS thoát Desk | Đã chốt |
+| [ADR-0016](ADR-0016-desk-agent-companions.md) | Desk đọc và ghi quanh agent theo lệnh người dùng | Đã chốt |
+| [ADR-0017](ADR-0017-versioning-and-releases.md) | Đánh số phiên bản và phát hành | Đã chốt |
+| [ADR-0018](ADR-0018-desk-update-check.md) | Desk kiểm tra bản mới | Đã chốt |
 
 Thêm ADR: lấy số kế tiếp, giữ các mục Bối cảnh, Quyết định, Hệ quả, thêm một dòng vào bảng này. Thay một quyết định thì viết ADR mới và đổi trạng thái bản cũ thành `Đã thay thế`.

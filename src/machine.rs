@@ -49,7 +49,7 @@ fn find_program(name: &str) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-fn sysctl(key: &str) -> Option<String> {
+pub(crate) fn sysctl(key: &str) -> Option<String> {
     let finished = process::run(
         Path::new("/usr/sbin/sysctl"),
         &["-n", key],

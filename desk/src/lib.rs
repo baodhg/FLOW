@@ -1,0 +1,266 @@
+pub mod agent_hooks;
+pub mod agent_launch;
+pub mod agent_mcp_config;
+pub mod agents;
+pub mod branches;
+pub mod commands;
+pub mod file_changes;
+pub mod folder;
+pub mod folder_changes;
+pub mod inbox;
+pub mod mcp_check;
+pub mod mcp_connection;
+pub mod mcp_delivery;
+pub mod mcp_paste;
+pub mod mcp_servers;
+#[cfg(target_os = "macos")]
+pub mod menu_bar;
+pub mod model_catalog;
+#[cfg(target_os = "macos")]
+pub mod monitor;
+#[cfg(target_os = "macos")]
+pub mod panel;
+pub mod places;
+mod private_file;
+pub mod probe;
+pub mod review;
+pub mod search_path;
+pub mod settings;
+pub mod terminals;
+pub mod updates;
+pub mod window;
+pub mod worktree_command;
+pub mod worktree_setup;
+
+use std::error::Error;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use flow_local::past_sessions::PastSessions;
+use folder::Selection;
+use mcp_servers::McpServers;
+use search_path::{LOGIN_SHELL_LIMIT, SearchPath};
+use settings::SettingsFile;
+use tauri::{AppHandle, Builder, Context, Manager, RunEvent, Runtime, WindowEvent};
+use terminals::Terminals;
+
+pub fn context<R: Runtime>() -> Context<R> {
+    tauri::generate_context!()
+}
+
+pub fn configure<R: Runtime>(
+    builder: Builder<R>,
+    selection: Selection,
+    terminals: Terminals,
+    settings: SettingsFile,
+    path: SearchPath,
+    home: PathBuf,
+    confirmation: window::Confirmation<R>,
+) -> Builder<R> {
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .manage(monitor::Monitor::default())
+        .manage(panel::Panel::default());
+    let pty = terminals.supervisor();
+    let mcp = McpServers::new(settings.clone(), path.clone(), home.clone());
+    builder
+        .manage(window::Departure::default())
+        .manage(confirmation)
+        .manage(commands::SearchSessions::default())
+        .manage(selection)
+        .manage(Arc::clone(&pty))
+        .manage(
+            agents::AgentRuntime::with_pty(
+                agents::AgentRegistry::over(settings.clone(), path),
+                pty,
+            )
+            .sharing(mcp.clone()),
+        )
+        .manage(mcp)
+        .manage(terminals)
+        .manage(updates::Updates::default())
+        .manage(settings)
+        .manage(std::sync::Mutex::new(
+            flow_local::agent_usage::AgentUsage::new(home.clone()),
+        ))
+        .manage(PastSessions::new(home))
+        .invoke_handler(tauri::generate_handler![
+            commands::current_folder,
+            commands::choose_folder,
+            commands::search_stream,
+            commands::cancel_search,
+            commands::read_file,
+            commands::open_terminal,
+            commands::write_terminal,
+            commands::resize_terminal,
+            commands::acknowledge_terminal,
+            commands::close_terminal,
+            commands::list_configured_agents,
+            commands::list_agent_hooks,
+            commands::set_agent_hook,
+            commands::refresh_agent_models,
+            commands::set_agent_enabled,
+            commands::save_agent_launch,
+            commands::worktree_directory,
+            commands::choose_worktree_directory,
+            commands::read_worktree_setup,
+            commands::approve_worktree_setup,
+            commands::save_personal_worktree_setup,
+            commands::create_agent_session,
+            commands::list_agent_sessions,
+            commands::stop_agent_session,
+            commands::stop_worktree_command,
+            commands::remove_agent_worktree,
+            commands::forget_agent_session,
+            commands::attach_agent,
+            commands::watch_branches,
+            commands::read_update_settings,
+            commands::set_update_checks,
+            commands::check_for_updates,
+            commands::open_release,
+            commands::watch_inbox,
+            commands::mark_inbox_read,
+            commands::inbox_settings,
+            commands::save_inbox_settings,
+            commands::list_folder,
+            commands::list_files,
+            commands::read_interface,
+            commands::save_interface,
+            commands::list_worktrees,
+            commands::folder_changes,
+            commands::read_diff,
+            commands::read_agent_usage,
+            commands::set_usage_source,
+            commands::list_mcp_servers,
+            commands::read_mcp_paste,
+            commands::add_mcp_servers,
+            commands::check_mcp_servers,
+            commands::change_mcp_server,
+            commands::remove_mcp_server,
+            commands::move_agent_mcp_server,
+            commands::list_past_sessions,
+            commands::read_past_session,
+            commands::resume_past_session,
+            #[cfg(target_os = "macos")]
+            monitor::resources,
+            #[cfg(target_os = "macos")]
+            monitor::resource_apps,
+            #[cfg(target_os = "macos")]
+            monitor::close_resources,
+        ])
+        .setup(|app| Ok(window::open(app.handle())?))
+}
+
+pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
+    let selection = Selection::default();
+    if let Some(folder) = folder {
+        selection.choose(&folder)?;
+    }
+    let home = std::env::home_dir().ok_or("cannot find the home folder")?;
+    let app = configure(
+        tauri::Builder::default()
+            .menu(window::menu)
+            .on_menu_event(window::on_menu),
+        selection,
+        Terminals::from_user()?,
+        SettingsFile::from_user(),
+        SearchPath::of_login_shell(terminals::user_shell(), LOGIN_SHELL_LIMIT),
+        home,
+        window::Confirmation::by(window::ask_to_save),
+    )
+    .build(context())?;
+    #[cfg(target_os = "macos")]
+    run_with_monitor(app);
+    #[cfg(not(target_os = "macos"))]
+    app.run(on_event);
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn run_with_monitor(app: tauri::App) {
+    let stop = match monitor::start(app.handle()) {
+        Ok(stop) => {
+            monitor::mark_running(app.handle());
+            Some(stop)
+        }
+        Err(error) => {
+            eprintln!("Resource monitor unavailable: {error}");
+            None
+        }
+    };
+    app.run(move |app, event| match event {
+        RunEvent::Ready => window::install_quit_question(app),
+        RunEvent::ExitRequested { code, api, .. }
+            if stays_in_menu_bar(code, app.state::<monitor::Monitor>().is_running()) =>
+        {
+            api.prevent_exit();
+        }
+        RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => {
+            if let Err(error) = window::show_main(app) {
+                eprintln!("cannot open the FLOW window: {error}");
+            }
+        }
+        RunEvent::Exit => {
+            if let Some(stop) = &stop {
+                let _ = stop.send(());
+            }
+            on_event(app, RunEvent::Exit);
+        }
+        event => on_event(app, event),
+    });
+}
+
+#[cfg(target_os = "macos")]
+fn stays_in_menu_bar(code: Option<i32>, is_monitoring: bool) -> bool {
+    code.is_none() && is_monitoring
+}
+
+pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
+    match event {
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Destroyed,
+            ..
+        } => on_window_destroyed(app, &label),
+        RunEvent::ExitRequested {
+            code: Some(_), api, ..
+        } if window::must_ask(app) => {
+            api.prevent_exit();
+            window::ask_to_stop(app, window::Leaving::Desk);
+        }
+        RunEvent::Exit => stop_sessions(app),
+        _ => {}
+    }
+}
+
+pub fn on_window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    if label == window::MAIN {
+        stop_sessions(app);
+    }
+}
+
+fn stop_sessions<R: Runtime>(app: &AppHandle<R>) {
+    let agents = app.state::<agents::AgentRuntime>();
+    agents.branches.stop();
+    agents.inbox.stop();
+    app.state::<updates::Updates>().stop(&agents.inbox);
+    agents.supervisor.stop_all();
+    if let Err(error) = app.state::<Terminals>().close_all() {
+        eprintln!("error: {error}");
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::stays_in_menu_bar;
+
+    #[test]
+    fn đóng_cửa_sổ_cuối_chỉ_giữ_desk_khi_bộ_đo_còn_chạy() {
+        assert!(stays_in_menu_bar(None, true));
+        assert!(!stays_in_menu_bar(None, false));
+        assert!(!stays_in_menu_bar(Some(0), true));
+    }
+}
