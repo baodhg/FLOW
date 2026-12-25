@@ -74,6 +74,12 @@ export interface FolderListing {
   omitted: number;
 }
 
+export interface FileList {
+  paths: string[];
+  omitted: Record<string, number>;
+  capped: number;
+}
+
 export interface SearchOptions {
   case: boolean;
   word: boolean;
@@ -260,6 +266,7 @@ interface Commands {
   search: { input: { query: string; limit: number; cursor: string | null; options: SearchOptions }; output: Success<ExactHit[]> };
   read_file: { input: { path: string }; output: Success<OpenedFile> };
   list_folder: { input: { path: string }; output: Success<FolderListing> };
+  list_files: { input: { worktree: string }; output: Success<FileList> };
   open_terminal: { input: TerminalSize & { path: string; output: OutputChannel }; output: number };
   write_terminal: { input: { id: number; input: string }; output: null };
   resize_terminal: { input: TerminalSize & { id: number }; output: null };
@@ -303,6 +310,7 @@ export const currentFolder = () => call("current_folder");
 export const chooseFolder = () => call("choose_folder");
 export const search = (query: string, limit: number, cursor: string | null, options: SearchOptions) => call("search", { query, limit, cursor, options });
 export const listFolder = (path: string) => call("list_folder", { path });
+export const listFiles = (worktree: string) => call("list_files", { worktree });
 export const readInterface = () => call("read_interface");
 export const saveInterface = (name: string, value: unknown) => call("save_interface", { name, value });
 export const readFile = (path: string) => call("read_file", { path });

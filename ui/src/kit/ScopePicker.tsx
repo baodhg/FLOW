@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
+import { fold } from "./fold";
 import { ChevronDownIcon, FolderIcon, OnlyIcon, SearchIcon, SelectAllIcon, SelectNoneIcon } from "./icons";
 import { Kbd } from "./Kbd";
 import { SegmentedControl } from "./SegmentedControl";
@@ -46,7 +47,6 @@ type Row =
   | { kind: "repo"; repo: ScopeRepo; label: string; nested: boolean }
   | { kind: "loose" };
 
-const fold = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 
 function Check({ state }: { state: "on" | "off" | "mixed" }) {
   return (

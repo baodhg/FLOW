@@ -11,7 +11,6 @@ import {
   AppShell,
   Button,
   CodeSearchIcon,
-  CommandMenu,
   DEFAULT_SHELL_LAYOUT,
   DiffIcon,
   FileIcon,
@@ -45,8 +44,10 @@ import { CommentsPanel } from "./CommentsPanel";
 import { DiffTab } from "./DiffTab";
 import { FailureNotice } from "./FailureNotice";
 import { FileTab } from "./FileTab";
+import type { LineGoal } from "./FileTab";
 import { FilesPanel } from "./FilesPanel";
 import { NewAgent } from "./NewAgent";
+import { QuickOpen } from "./QuickOpen";
 import { ReviewKeeper, ReviewShelf, ReviewView, branchName, firstChoice, notesKey, reviewKey, usableMode } from "./ReviewContext";
 import { ReviewFilesPanel } from "./ReviewFilesPanel";
 import { SearchPanel } from "./SearchPanel";
@@ -150,11 +151,12 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const [focusTurn, setFocusTurn] = useState(0);
   const [searchTurn, setSearchTurn] = useState(0);
   const [fileTurn, setFileTurn] = useState(0);
-  const [lines, setLines] = useState<Record<string, number>>({});
+  const [lines, setLines] = useState<Record<string, LineGoal>>({});
   const [creating, setCreating] = useState<{ worktree: WorktreeChoice & { id: string }; anchor?: DOMRect }>();
   const frame = useRef<HTMLDivElement>(null);
   const middle = useRef<HTMLDivElement>(null);
   const shown = activeTab(centre);
+  const tabs = useMemo(() => tabsOf(centre), [centre]);
 
   const show = useStable((tab: WorkTab) => {
     onShow();
@@ -171,7 +173,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const toggleRight = (id: RightPanel) => (right.isOpen && right.panel === id && isShown ? setRight({ ...right, isOpen: false }) : showRight(id));
   const openFile = useStable((worktree: string, path: string, line?: number) => {
     const full = pathIn(worktree, path);
-    setLines((all) => ({ ...all, [full]: line ?? 1 }));
+    setLines((all) => ({ ...all, [full]: { line: line ?? 1 } }));
     show({ kind: "file", path: full, worktree });
   });
   const openHit = useStable((path: string, owner: string) => {
@@ -332,7 +334,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const body = (tab: WorkTab, isCurrent: boolean): ReactNode => {
     if (tab.kind === "diff") return <DiffTab key={tabKey(tab)} shelf={shelf} worktree={tab.worktree} branch={tab.branch} mode={diffMode} onMode={setDiffMode} onComments={showComments} onOpenFile={openFile} />;
     if (tab.kind === "file") {
-      return <FileTab key={tab.path} path={tab.path} worktree={tab.worktree} line={lines[tab.path]} version={`${search.meta?.request_id}:${fileTurn}`} hits={search.hits} current={search.current} step={search.step} />;
+      return <FileTab key={tab.path} path={tab.path} worktree={tab.worktree} goal={lines[tab.path]} version={`${search.meta?.request_id}:${fileTurn}`} hits={search.hits} current={search.current} step={search.step} />;
     }
     if (tab.kind === "terminal") return <CentreTerminal key={tab.id} terminals={terminals.at(centreSet(tab.id), tab.worktree)} isCurrent={isCurrent && isShown} onLower={() => lower(tab.id)} />;
     const session = sessions.find(({ id }) => id === tab.session);
@@ -365,14 +367,14 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
       <Button icon={<FolderIcon />} variant={folder ? "secondary" : "primary"} shortcutLabel="⌘O" onClick={onOpenFolder}>
         Mở thư mục
       </Button>
-      <Button icon={<SearchIcon />} shortcutLabel="⌘K" onClick={() => frame.current?.querySelector<HTMLElement>(".fl-palette-trigger")?.click()}>
-        Tìm chức năng
+      <Button icon={<SearchIcon />} shortcutLabel="⌘P" onClick={() => frame.current?.querySelector<HTMLElement>(".fl-palette-trigger")?.click()}>
+        Đi tới
       </Button>
     </div>
   );
 
   const reviewed = new Map<string, { worktree: string | undefined; branch?: string }>([[reviewKey(selected ?? ""), { worktree: selected }]]);
-  for (const tab of tabsOf(centre)) if (tab.kind === "diff") reviewed.set(reviewKey(tab.worktree, tab.branch), tab);
+  for (const tab of tabs) if (tab.kind === "diff") reviewed.set(reviewKey(tab.worktree, tab.branch), tab);
   const current = statusOf(selected);
   const listed = current ? listedBranches(current) : { passed: [], others: [] };
   const resizeRight = (width: number) => setRight(width < RIGHT_CLOSE ? { ...right, isOpen: false } : { ...right, isOpen: true, width: clamp(width, RIGHT_MIN, RIGHT_MAX) });
@@ -402,14 +404,19 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
         separatorLabel="Độ rộng thanh bên"
         sidebar={
           <Sidebar label="Worktree và agent" toggleShortcut="⌘B" collapsed={isNarrow || shell.collapsed} toggleLabel="Gập hoặc mở thanh bên" onToggle={() => setShell({ ...shell, collapsed: !shell.collapsed })}>
-            <CommandMenu
-              label="Tìm chức năng"
-              placeholder="Tìm chức năng"
-              shortcutLabel="⌘K"
-              closeLabel="Esc"
+            <QuickOpen
+              root={root}
               commands={[...usable.map(({ run: _run, isOff: _isOff, ...command }) => command), ...commands]}
-              emptyLabel={(text) => `Không có chức năng khớp “${text}”`}
-              onRun={run}
+              tabs={tabs}
+              current={shown}
+              face={face}
+              isWaiting={(tab) => tab.kind === "agent" && sessions.some(({ id, state: now }) => id === tab.session && now === "waiting")}
+              list={list}
+              place={place}
+              onCommand={run}
+              onTab={show}
+              onWorktree={pickWorktree}
+              onFile={openFile}
             />
             {folder && <WorktreeTree list={list} failure={agents.failure} sessions={sessions} branches={agents.branches} selected={selected} shownSession={shown?.kind === "agent" ? shown.session : undefined} onWorktree={pickWorktree} onSession={(session: ShownAgent) => pickSession(session)} onNewAgent={askAgent} />}
           </Sidebar>

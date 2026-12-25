@@ -99,7 +99,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 |---|---|
 | `tests/search.rs` | Tìm đúng, không lộ bí mật, không ra ngoài repo |
 | `tests/exact_search.rs` | Tìm từng chỗ khớp, tuỳ chọn, giới hạn và phạm vi nhiều repo |
-| `tests/workspace.rs` | Mở một tệp: không ra ngoài repo, không qua liên kết, che bí mật |
+| `tests/workspace.rs` | Mở một tệp: không ra ngoài repo, không qua liên kết, che bí mật. Liệt kê tên tệp: đếm phần không hiện và phần bị cắt |
 | `tests/context.rs` | Không vượt ngân sách, không mất luật critical |
 | `tests/harness.rs` | Phân biệt đúng các trạng thái của Harness |
 | `tests/bench.rs` | Số đo đúng, chỉ gọi loopback |
@@ -178,6 +178,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/interfaceStore.test.ts` | Test gộp lần lưu, bỏ giá trị mặc định và không ghi khi đọc hỏng |
 | `ui/src/searchHits.ts` | Gom chỗ khớp theo worktree và tệp, cắt đoạn hiện |
 | `ui/src/searchHits.test.ts` | Test gom và cắt đoạn |
+| `ui/src/quickOpen.ts` | Tách chữ tìm và số dòng, xếp hạng dòng và nhóm của bảng Đi tới |
+| `ui/src/quickOpen.test.ts` | Test số dòng, thứ tự khớp, số đếm và tệp đã có tab |
+| `ui/src/fileLists.ts` | Danh sách tệp của các worktree đang cần, giữ trong bộ nhớ |
+| `ui/src/fileLists.test.ts` | Test đọc lần lượt, bỏ kết quả cây cũ và giữ lỗi |
 | `ui/src/workspaceLayout.ts` | Nhóm tab ở giữa: mở, đóng, chia, chuyển tab |
 | `ui/src/workspaceLayout.test.ts` | Test nhóm tab |
 | `ui/src/workspaceState.ts` | Trạng thái Workspace của một thư mục, chuyển terminal giữa hai vùng |
@@ -203,6 +207,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/terminal.css` | Kiểu của khung Terminal |
 | `ui/src/screens/Overview.tsx` | Màn Tổng quan |
 | `ui/src/screens/Workspace.tsx` | Màn Workspace: ghép bốn vùng, phím tắt và lệnh |
+| `ui/src/screens/QuickOpen.tsx` | Bảng Đi tới: tab, worktree, repo, tệp và chức năng |
+| `ui/src/screens/useFileLists.ts` | Nối danh sách tệp với bảng Đi tới đang mở |
+| `ui/src/screens/quick-open.css` | Kiểu của bảng Đi tới |
 | `ui/src/screens/SideBars.tsx` | Thanh icon bên trái để đổi màn và thanh icon của khung phải |
 | `ui/src/screens/WorktreeTree.tsx` | Cây repo, worktree và phiên agent |
 | `ui/src/screens/worktrees.ts` | Tên, mã và nhánh của worktree để hiện |
@@ -249,6 +256,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/status-bar.css` | Kiểu của thanh trạng thái |
 | `ui/src/kit/index.ts` | Các thành phần được dùng từ ngoài |
 | `ui/src/kit/types.ts` | Kiểu dữ liệu dùng chung |
+| `ui/src/kit/fold.ts` | Bỏ dấu và chữ hoa để so khớp |
 | `ui/src/kit/classes.ts` | Ghép tên lớp CSS, giới hạn số |
 | `ui/src/kit/tokens.css` | Màu, bóng, khoảng cách, thời gian |
 | `ui/src/kit/kit.css` | Kiểu của các thành phần |
@@ -264,7 +272,6 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/diffRows.test.ts` | Test ghép dòng và phần chữ đổi |
 | `ui/src/kit/MenuButton.tsx` | Nút mở menu |
 | `ui/src/kit/CommandLine.tsx` | Lệnh để chép |
-| `ui/src/kit/CommandMenu.tsx` | Bảng tìm chức năng |
 | `ui/src/kit/ContextStrip.tsx` | Dải ngữ cảnh |
 | `ui/src/kit/DataRow.tsx` | Hàng nhãn và giá trị |
 | `ui/src/kit/FlowMark.tsx` | Dấu ba thanh |

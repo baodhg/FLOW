@@ -43,9 +43,10 @@ Theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), `desk/` là crat
 ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 ```
 
-- Trang gọi được 26 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent và nơi chạy: worktree mới hoặc chính cây đó; chương trình, tham số và môi trường lấy từ cài đặt người dùng. `save_agent_launch` đổi các mục này, và chỉ ghi sau khi người dùng bấm Lưu ở hộp xác nhận của hệ điều hành.
+- Trang gọi được 27 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent và nơi chạy: worktree mới hoặc chính cây đó; chương trình, tham số và môi trường lấy từ cài đặt người dùng. `save_agent_launch` đổi các mục này, và chỉ ghi sau khi người dùng bấm Lưu ở hộp xác nhận của hệ điều hành.
 - Người dùng chọn thư mục bằng tham số khi mở Desk hoặc hộp thoại của hệ điều hành. Trang không gửi được thư mục gốc.
 - `read_file` chỉ mở tệp mà `search` đọc được; `workspace` tự kiểm đường dẫn.
+- `list_files` chỉ đọc tên tệp của một worktree, đi qua `Place::find`, dừng ở 20.000 tệp và đếm phần không hiện theo lý do. Tệp nhị phân hoặc quá lớn vẫn có tên vì nội dung chưa được đọc; mở ra mới báo lý do. Repo lồng bên trong không được đi vào. Trang đọc lại mỗi lần mở bảng Đi tới, giữ trong bộ nhớ và bỏ danh sách của worktree không còn cần; việc tìm khớp chạy ở trang.
 - Giao diện có một màn Workspace gồm cây worktree và phiên agent, nhóm tab ở giữa, khung terminal ở dưới và các khung Tệp, Tìm mã, Thay đổi, Nhận xét ở bên phải. Tổng quan và Cài đặt là trang quản lý, có `PageHeader` và chiếm cả vùng chính. Đổi màn không làm mất phiên hay bố cục.
 - Bố cục được nhớ theo từng thư mục trong phần `interface` của tệp cài đặt ([ADR-0013](../decisions/ADR-0013-personal-settings-file.md)), tối đa 20 thư mục gần nhất. `settings` là nơi duy nhất ghi tệp này và giữ nguyên mục nó không biết.
 - `search` nhận danh sách worktree cần tìm; vắng thì tìm cả thư mục đang mở. Desk che bí mật trên cả tệp trước khi tìm.

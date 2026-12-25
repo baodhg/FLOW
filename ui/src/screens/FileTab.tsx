@@ -20,24 +20,27 @@ export function Marked({ parts }: { parts: LinePart[] }) {
   );
 }
 
+export interface LineGoal {
+  line: number;
+}
+
 interface FileTabProps {
   path: string;
   worktree: string;
-  line: number | undefined;
+  goal: LineGoal | undefined;
   version: string;
   hits: ExactHit[];
   current: number;
   step: (delta: number) => void;
 }
 
-export const FileTab = memo(function FileTab({ path, worktree, line, version, hits, current, step }: FileTabProps) {
+export const FileTab = memo(function FileTab({ path, worktree, goal, version, hits, current, step }: FileTabProps) {
   const { file, failure } = useFile(path, version);
   const root = useRef<HTMLDivElement>(null);
-  const revealed = useRef<string>(undefined);
+  const revealed = useRef<{ goal: LineGoal | undefined; line: number; current: number }>(undefined);
   const indexes = useMemo(() => hits.flatMap((hit, index) => (hit.path === path ? [index] : [])), [hits, path]);
   const position = indexes.indexOf(current);
   const shown = position >= 0 ? hits[current] : undefined;
-  const wanted = line ?? shown?.start_line;
   useStepKeys(step, root);
 
   const marks = useMemo(() => {
@@ -49,14 +52,15 @@ export const FileTab = memo(function FileTab({ path, worktree, line, version, hi
     return byLine;
   }, [hits, indexes, current]);
   const rows = useMemo(() => (file ? codeRows(file.lines.join("\n"), 1) : []), [file]);
+  const wanted = goal && file ? Math.min(goal.line, file.lines.length) : shown?.start_line;
   const hasMoved = file !== undefined && indexes.some((index) => file.lines[hits[index]!.start_line - 1] !== hits[index]!.text);
 
   useLayoutEffect(() => {
-    const target = `${wanted}:${current}`;
-    if (!file || wanted === undefined || revealed.current === target) return;
-    revealed.current = target;
-    root.current?.querySelector(`[data-line="${wanted}"]`)?.scrollIntoView({ block: "center" });
-  }, [file, wanted, current]);
+    const last = revealed.current;
+    if (!file || wanted === undefined || (last?.goal === goal && last?.line === wanted && last.current === current)) return;
+    revealed.current = { goal, line: wanted, current };
+    [...(root.current?.querySelectorAll<HTMLElement>("[data-line]") ?? [])].findLast((row) => Number(row.dataset.line) <= wanted)?.scrollIntoView({ block: "center" });
+  }, [file, goal, wanted, current]);
 
   return (
     <div ref={root} className="ws-file">
@@ -89,7 +93,7 @@ export const FileTab = memo(function FileTab({ path, worktree, line, version, hi
           {rows.map((row) => {
             if (row.kind === "redacted") {
               return (
-                <p key={row.first} className="fl-code-redacted">
+                <p key={row.first} className="fl-code-redacted" data-line={row.first}>
                   {row.first === row.last ? `Dòng ${row.first} đã che` : `Dòng ${row.first}-${row.last} đã che`}
                 </p>
               );

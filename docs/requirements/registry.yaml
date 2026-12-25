@@ -345,14 +345,16 @@ requirements:
   - id: REQ-030
     title: Desk mở nhiều repo và worktree trong một cửa sổ
     decision: agreed
-    source: "Người dùng ngày 2026-12-24: phát triển FLOW theo các tính năng tiêu biểu của Orca, mở mốc mới song song M2. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất"
+    source: "Người dùng ngày 2026-12-24: phát triển FLOW theo các tính năng tiêu biểu của Orca, mở mốc mới song song M2. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất; riêng bảng Đi tới với ⌘P và ⌘K do người dùng duyệt ngày 2026-12-25"
     milestone: later
     delivery: partial
     acceptance:
       - Liệt kê repo trong thư mục người dùng chọn và các worktree của từng repo, kèm nhánh
       - Xem trạng thái và diff git chỉ đọc, không chạy lệnh git có ghi
-      - Nhảy tới repo, worktree hoặc tệp bằng bảng tìm chức năng
-    evidence: [src/git.rs, tests/git.rs, src/main.rs, desk/src/places.rs, desk/tests/workspace.rs, ui/src/screens/WorktreeTree.tsx]
+      - Nhảy tới tab, worktree, repo hoặc tệp bằng bảng Đi tới, mở bằng ⌘P; gõ `>` hoặc mở bằng ⌘K thì cùng bảng đó tìm chức năng
+      - Tệp mặc định lấy từ worktree đang chọn, đổi được sang mọi worktree; gõ `tên:42` thì mở tại dòng 42
+      - Tệp bị ignore, tệp ẩn, tệp giống bí mật và phần vượt giới hạn không hiện tên nhưng được đếm, và nhãn nói rõ phần chưa đếm
+    evidence: [src/git.rs, tests/git.rs, src/main.rs, src/workspace.rs, tests/workspace.rs, desk/src/places.rs, desk/tests/workspace.rs, ui/src/screens/WorktreeTree.tsx, ui/src/screens/QuickOpen.tsx, ui/src/quickOpen.test.ts, ui/src/fileLists.test.ts]
 
   - id: REQ-031
     title: Terminal trong Desk, sống cùng cửa sổ

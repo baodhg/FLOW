@@ -27,6 +27,7 @@
     "allow-attach-agent",
     "allow-watch-branches",
     "allow-list-folder",
+    "allow-list-files",
     "allow-read-interface",
     "allow-save-interface"
   ]

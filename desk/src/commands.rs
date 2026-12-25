@@ -7,7 +7,7 @@ use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::exact_search::{ExactHit, ExactOptions, exact_search_page};
 use flow_local::git;
 use flow_local::output::{Failure, Request, Success, Warning};
-use flow_local::workspace::{self, FolderListing, Workspace};
+use flow_local::workspace::{self, FileList, FolderListing, Workspace};
 use rfd::FileDialog;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -137,6 +137,22 @@ pub fn list_folder(
         let place = Place::find(&selection, &agents.registry, &path)?;
         Ok(Success {
             data: workspace::list_folder(&place.root, &place.path)?,
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn list_files(
+    worktree: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Success<FileList>> {
+    answer("list_files", |request| {
+        let place = Place::find(&selection, &agents.registry, &worktree)?;
+        Ok(Success {
+            data: workspace::list_files(&place.root, &place.path)?,
             meta: request.meta(None, None),
             warnings: Vec::new(),
         })

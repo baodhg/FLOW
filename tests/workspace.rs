@@ -1,9 +1,9 @@
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
 use flow_local::error::ErrorCode;
-use flow_local::workspace::{locate_folder, read_file};
+use flow_local::workspace::{MAX_LISTED_FILES, list_files, locate_folder, read_file};
 use tempfile::TempDir;
 
 fn write(root: &Path, path: &str, text: &str) {
@@ -124,5 +124,80 @@ fn chỉ_nhận_thư_mục_nằm_trong_thư_mục_đã_chọn() {
         let error = locate_folder(&root, path).unwrap_err();
         assert_eq!(error.code, ErrorCode::InvalidArgument, "{path}");
         assert!(error.to_string().contains(reason), "{error}");
+    }
+}
+
+#[test]
+fn liệt_kê_tên_tệp_và_đếm_phần_không_hiện_theo_lý_do() {
+    let root = TempDir::new().unwrap();
+    for path in [
+        "src/a.ts",
+        "src/deep/b.ts",
+        "logo.png",
+        ".env",
+        ".github/ci.yml",
+        "keys/server.pem",
+        "node_modules/x/index.js",
+        "Cargo.lock",
+        "debug.log",
+        "src/trace.log",
+        "generated/one.ts",
+        "generated/two.ts",
+        "nested/.git/HEAD",
+        "nested/inner.ts",
+        ".git/HEAD",
+    ] {
+        write(root.path(), path, "text\0");
+    }
+    write(root.path(), ".gitignore", "*.log\ngenerated/\n");
+    symlink(root.path().join("src"), root.path().join("linked")).unwrap();
+    let list = list_files(root.path(), ".").unwrap();
+    assert_eq!(list.paths, ["logo.png", "src/a.ts", "src/deep/b.ts"]);
+    assert_eq!(list.capped, 0);
+    assert_eq!(
+        serde_json::to_value(&list.omitted).unwrap(),
+        serde_json::json!({
+            "ignored": 3,
+            "not_regular": 1,
+            "nested_repository": 1,
+            "secret_path": 2,
+            "hidden": 2,
+            "build_directory": 1,
+            "lock_or_minified": 1,
+        })
+    );
+}
+
+#[test]
+fn danh_sách_tệp_dừng_ở_giới_hạn_và_đếm_phần_bị_cắt() {
+    let root = TempDir::new().unwrap();
+    for index in 0..MAX_LISTED_FILES + 3 {
+        fs::write(root.path().join(format!("{index:05}.ts")), "").unwrap();
+    }
+    let list = list_files(root.path(), ".").unwrap();
+    assert_eq!(list.paths.len(), MAX_LISTED_FILES);
+    assert_eq!(list.paths[0], "00000.ts");
+    assert_eq!(list.capped, 3);
+}
+
+#[test]
+fn danh_sách_tệp_nêu_lỗi_và_đếm_thư_mục_không_đọc_được() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "a.ts", "");
+    write(root.path(), "locked/b.ts", "");
+    write(root.path(), ".hidden/c.ts", "");
+    let locked = root.path().join("locked");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    let list = list_files(root.path(), ".");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    let list = list.unwrap();
+    assert_eq!(list.paths, ["a.ts"]);
+    assert_eq!(
+        serde_json::to_value(&list.omitted).unwrap(),
+        serde_json::json!({ "hidden": 1, "unreadable": 1 })
+    );
+    assert_eq!(list_files(root.path(), "locked").unwrap().paths, ["b.ts"]);
+    for path in ["..", ".hidden", "a.ts", "missing", "/etc"] {
+        assert!(list_files(root.path(), path).is_err(), "{path}");
     }
 }

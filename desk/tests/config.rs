@@ -81,6 +81,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-forget-agent-session",
                 "allow-list-agent-sessions",
                 "allow-list-configured-agents",
+                "allow-list-files",
                 "allow-list-folder",
                 "allow-list-worktrees",
                 "allow-open-terminal",
