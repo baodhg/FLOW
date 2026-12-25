@@ -88,6 +88,9 @@ impl Tokens {
             thinking,
         })
     }
+    fn is_empty(&self) -> bool {
+        self.fresh == 0 && self.read == 0 && self.output == 0 && self.write.unwrap_or(0) == 0
+    }
     fn merge(&mut self, other: Self) {
         self.fresh = self.fresh.max(other.fresh);
         self.read = self.read.max(other.read);
@@ -518,6 +521,9 @@ impl Parsed {
                 let tokens = Tokens::parse(&message.usage, source)?;
                 if session_id.is_empty() {
                     return None;
+                }
+                if tokens.is_empty() {
+                    return Some(());
                 }
                 self.events.push(Event {
                     key,

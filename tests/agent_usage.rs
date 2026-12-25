@@ -184,3 +184,19 @@ fn không_đi_qua_liên_kết_ở_gốc_nguồn_và_bỏ_tệp_vượt_trần() 
             .all(|s| s.skipped.len() == 1 && s.files == 0)
     );
 }
+
+#[test]
+fn phản_hồi_không_có_token_không_thành_model_hay_phiên() {
+    let tmp = TempDir::new().unwrap();
+    let h = tmp.path();
+    write(
+        h,
+        ".claude/projects/a/one.jsonl",
+        &[
+            json!({"type":"assistant","timestamp":"2026-12-25T00:00:00Z","sessionId":"abc","uuid":"u","message":{"id":"i","model":"<synthetic>","usage":{"input_tokens":0,"output_tokens":0,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}),
+        ],
+    );
+    let r = AgentUsage::new(h.to_owned()).read_at(&[Source::Claude], &[], NOW);
+    assert!(r.rows.is_empty());
+    assert_eq!((r.sources[0].files, r.sources[0].unread_lines), (1, 0));
+}
