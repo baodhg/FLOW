@@ -92,6 +92,35 @@ impl Exchange {
         }
     }
 
+    pub(crate) fn read_to_end(
+        &mut self,
+        cancelled: impl Fn() -> bool,
+    ) -> Result<Vec<u8>, ProbeError> {
+        self.finish_input();
+        let mut bytes = self.unfinished_line();
+        while !cancelled() {
+            let left = self.deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(ProbeError::Timeout(self.limits.time));
+            }
+            match self
+                .output
+                .recv_timeout(left.min(Duration::from_millis(50)))
+            {
+                Ok(chunk) => {
+                    self.bytes_read += chunk.len();
+                    if self.bytes_read > self.limits.bytes {
+                        return Err(ProbeError::TooLarge(self.limits.bytes));
+                    }
+                    bytes.extend(chunk);
+                }
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => return Ok(bytes),
+            }
+        }
+        Err(ProbeError::Closed)
+    }
+
     pub fn unfinished_line(&mut self) -> Vec<u8> {
         std::mem::take(&mut self.pending)
     }

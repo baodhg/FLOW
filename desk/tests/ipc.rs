@@ -560,3 +560,42 @@ fn lệnh_thêm_server_mcp_hỏi_trước_khi_ghi_và_không_trả_giá_trị_b�
         assert!(!text.contains("hunter"), "{text}");
     }
 }
+
+#[test]
+fn mở_bản_phát_hành_không_nhận_tham_số_và_cần_bản_mới_đã_kiểm() {
+    let desk = Desk::open(None);
+    let missing = desk.call("open_release", json!({})).unwrap_err();
+    assert_eq!(
+        missing["error"]["message"],
+        "no verified update is available"
+    );
+    for input in [
+        json!({"url": "https://example.com"}),
+        json!({"version": "9.9.9"}),
+    ] {
+        let error = desk.call("open_release", input).unwrap_err();
+        assert_eq!(error["error"]["message"], "open_release takes no arguments");
+    }
+}
+
+#[test]
+fn tắt_kiểm_tra_bản_mới_trong_cài_đặt_cá_nhân() {
+    let desk = Desk::open(None);
+    assert_eq!(
+        desk.call("read_update_settings", json!({})).unwrap()["enabled"],
+        true
+    );
+    assert_eq!(
+        desk.call("set_update_checks", json!({"enabled":false}))
+            .unwrap()["enabled"],
+        false
+    );
+    let state = desk.call("check_for_updates", json!({})).unwrap();
+    assert_eq!(state["enabled"], false);
+    assert_eq!(state["checked_at_ms"], Value::Null);
+    assert_eq!(
+        desk.call("set_update_checks", json!({"enabled":true}))
+            .unwrap()["enabled"],
+        true
+    );
+}

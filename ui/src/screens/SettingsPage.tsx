@@ -57,12 +57,14 @@ import type { Level, Module, ModuleId, Overrides, Setting, SettingId, SettingVal
 import { AgentRow, AllAgentsPermission } from "./AgentSettings";
 import { AgentHookSettings } from "./AgentHookSettings";
 import { INBOX_WORDS, InboxSettings } from "./InboxSettings";
+import { UpdateSettings, type useUpdates } from "./UpdateSettings";
 import { McpSettings } from "./McpSettings";
 import type { Agents } from "./useAgents";
 import { approveWorktreeSetup, readWorktreeSetup, savePersonalWorktreeSetup, toFailure } from "../core";
 import type { WorktreeSetupConfig } from "../core";
 
 export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
+  updates: <RefreshIcon />,
   appearance: <ThemeIcon />,
   layout: <LayoutIcon />,
   shortcuts: <KeyboardIcon />,
@@ -263,6 +265,7 @@ function DataPanel({ overrides, onReplace }: { overrides: Overrides; onReplace: 
 }
 
 interface SettingsPageProps {
+  updates: ReturnType<typeof useUpdates>;
   module: ModuleId;
   onModule: (module: ModuleId) => void;
   overrides: Overrides;
@@ -341,7 +344,7 @@ function WorktreeSetupRows({ repo }: { repo: string }) {
   );
 }
 
-export function SettingsPage({ module, onModule, overrides, onOverrides, repos, onResetLayout, agents }: SettingsPageProps) {
+export function SettingsPage({ updates, module, onModule, overrides, onOverrides, repos, onResetLayout, agents }: SettingsPageProps) {
   const [query, setQuery] = useState("");
   const panel = useRef<HTMLDivElement>(null);
   const isSearching = query.trim() !== "";
@@ -382,6 +385,7 @@ export function SettingsPage({ module, onModule, overrides, onOverrides, repos, 
         ),
       }));
     }
+    if (item.id === "updates") return [{ key: "updates", text: ["Kiểm tra ngay", "github.com", "bản mới"], node: <UpdateSettings {...updates} /> }];
     if (item.id === "mcp") return [{ key: "mcp", text: [item.title], node: <McpSettings /> }];
     if (item.id === "data") return [{ key: "data", text: [item.title], node: <DataPanel overrides={overrides} onReplace={onOverrides} /> }];
     if (item.id === "worktree") return repos.map((repo) => ({

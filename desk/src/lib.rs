@@ -27,6 +27,7 @@ pub mod review;
 pub mod search_path;
 pub mod settings;
 pub mod terminals;
+pub mod updates;
 pub mod window;
 pub mod worktree_command;
 pub mod worktree_setup;
@@ -77,6 +78,7 @@ pub fn configure<R: Runtime>(
         )
         .manage(mcp)
         .manage(terminals)
+        .manage(updates::Updates::default())
         .manage(settings)
         .manage(std::sync::Mutex::new(
             flow_local::agent_usage::AgentUsage::new(home.clone()),
@@ -112,6 +114,10 @@ pub fn configure<R: Runtime>(
             commands::forget_agent_session,
             commands::attach_agent,
             commands::watch_branches,
+            commands::read_update_settings,
+            commands::set_update_checks,
+            commands::check_for_updates,
+            commands::open_release,
             commands::watch_inbox,
             commands::mark_inbox_read,
             commands::inbox_settings,
@@ -240,6 +246,7 @@ fn stop_sessions<R: Runtime>(app: &AppHandle<R>) {
     let agents = app.state::<agents::AgentRuntime>();
     agents.branches.stop();
     agents.inbox.stop();
+    app.state::<updates::Updates>().stop(&agents.inbox);
     agents.supervisor.stop_all();
     if let Err(error) = app.state::<Terminals>().close_all() {
         eprintln!("error: {error}");

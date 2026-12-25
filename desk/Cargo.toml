@@ -1,6 +1,6 @@
 [package]
 name = "flow-desk"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 rust-version = "1.100"
 description = "Desktop shell for FLOW: one window around the shared interface, calling the core directly."
