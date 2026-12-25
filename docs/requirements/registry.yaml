@@ -508,11 +508,4 @@ requirements:
       - Chỉ gọi thao tác đã có; thao tác không dùng được thì mờ kèm lý do
       - Dùng được bằng bàn phím: mũi tên, Home, End, Enter, Esc
       - Menu tự đóng khi cửa sổ đổi kích thước hoặc mất focus, và nằm trọn trong cửa sổ
-    evidence:
-      - ui/src/contextMenus.ts
-      - ui/src/contextMenus.test.ts
-      - ui/src/kit/ContextMenu.tsx
-      - ui/src/kit/MenuList.tsx
-      - ui/src/screens/Workspace.tsx
-      - ui/src/screens/TabGroups.tsx
-      - ui/src/screens/WorktreeTree.tsx
+    evidence: [ui/src/contextMenus.ts, ui/src/contextMenus.test.ts, ui/src/kit/ContextMenu.tsx, ui/src/kit/MenuList.tsx, ui/src/screens/Workspace.tsx, ui/src/screens/TabGroups.tsx, ui/src/screens/WorktreeTree.tsx]
