@@ -208,22 +208,25 @@ impl AgentRegistry {
     }
 
     pub fn refresh_model_catalog(&self, name: &str) -> Result<AgentList> {
-        let definition = self
-            .settings()?
-            .definitions()
-            .into_iter()
-            .find(|agent| agent.name == name)
-            .ok_or_else(|| {
-                Error::new(
-                    ErrorCode::InvalidArgument,
-                    format!("agent {name} does not exist"),
-                )
-            })?;
-        let revision = self
-            .catalogs()
-            .entry(name.to_owned())
-            .or_default()
-            .begin_refresh(&definition.program);
+        let (definition, revision) = {
+            let mut catalogs = self.catalogs();
+            let definition = self
+                .settings()?
+                .definitions()
+                .into_iter()
+                .find(|agent| agent.name == name)
+                .ok_or_else(|| {
+                    Error::new(
+                        ErrorCode::InvalidArgument,
+                        format!("agent {name} does not exist"),
+                    )
+                })?;
+            let revision = catalogs
+                .entry(name.to_owned())
+                .or_default()
+                .begin_refresh(&definition.program);
+            (definition, revision)
+        };
         let result = Family::of(&definition)
             .ok_or_else(|| "model discovery is not supported for this agent".to_owned())
             .and_then(|family| {
