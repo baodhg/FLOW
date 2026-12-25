@@ -38,8 +38,13 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Che | `redacted` | Một dòng bị thay bằng `[redacted]` vì giống bí mật |
 | Bị loại | `omitted` | Một phần không vừa ngân sách, được nêu tên |
 | Gói ngữ cảnh | `ContextPack` | Văn bản đưa cho model: việc cần làm, luật, mã |
-| Ngân sách | `budget` | Số token ước lượng tối đa của gói ngữ cảnh |
+| Ngân sách | `budget` | Mặc định 8.000 token ước lượng cho `context`. Riêng `ask` dùng tối đa 32.000 token mỗi yêu cầu theo mặc định, gồm dự phòng sinh và giới hạn bởi ngữ cảnh máy chủ. Mỗi lần tìm BM25 trong `ask` mặc định lấy tám đoạn |
 | Token | `token` | Đơn vị model đọc; FLOW ước lượng theo byte, trừ `bench` đếm thật |
+| Vị trí bằng chứng | `Evidence.source`, `Evidence.start_line`, `Evidence.end_line` | Nguồn đã hiển thị và khoảng dòng do model chọn, tính cả hai đầu |
+| Phạm vi hàm | `Routine` | Tệp, tên hàm, chủ sở hữu nếu biết và khoảng dòng từ khai báo đến dấu đóng |
+| Ý | `Statement` | Một điều trong câu trả lời, kèm trích dẫn |
+| Trích dẫn | `Citation` | Đường dẫn, dòng và nguyên văn, do FLOW tìm ra |
+| Chưa kiểm được | `unverified` | Ý không có trích dẫn hợp lệ hoặc không qua bước đối chiếu bằng chứng |
 | Runtime | `Runtime` | Chương trình chạy model, như `llama-server` |
 | Loopback | `LoopbackEndpoint` | Địa chỉ chỉ máy này gọi được |
 | Lượt đầu | `run` | Yêu cầu chưa có cache |
@@ -527,7 +532,7 @@ Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `
 | `Meta.page` | `Page`, có thể vắng | Có khi dữ liệu phân trang |
 | `WorkspaceSummary.files` | số nguyên | Số tệp đọc được |
 | `WorkspaceSummary.skipped` | bảng lý do và số lượng | Tệp và thư mục không đọc; thư mục đếm là một |
-| `WorkspaceSummary.redacted_lines` | số nguyên | Số dòng bị che |
+| `WorkspaceSummary.redacted_lines` | số nguyên | Số dòng đã che trong kho và dữ liệu Harness được đọc |
 | `WorkspaceSummary.redacted_lines_exact` | đúng hoặc sai | Cho biết số dòng bị che đã đầy đủ hay mới là cận dưới |
 | `Page.limit` | số nguyên | Số mục tối đa được yêu cầu |
 | `Page.returned` | số nguyên | Số mục trong trang này |
@@ -541,6 +546,31 @@ Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `
 | `DoctorReport.runtimes` | danh sách `Runtime` | Runtime đã tìm |
 | `DoctorReport.model_server` | trạng thái máy chủ model | Kèm `reason` khi không sẵn sàng |
 | `DoctorReport.harness` | trạng thái Harness | Trạng thái và phiên bản |
+
+### Hỏi đáp
+
+| Trường | Kiểu | Nghĩa |
+|---|---|---|
+| `AskReport.status` | chuỗi | `answered` hoặc `insufficient` |
+| `AskReport.statements` | danh sách `Statement` | Các ý đã có bằng chứng |
+| `AskReport.unverified_reasons` | danh sách các nhóm mã | Danh sách mã hợp lệ ở schema ask. Mỗi nhóm nêu lý do loại của một ý theo thứ tự trong `unverified` |
+| `AskReport.unverified` | danh sách chuỗi | Các ý không có trích dẫn hợp lệ hoặc bị đánh giá là thiếu căn cứ |
+| `AskReport.sources` | danh sách chuỗi | Khoảng dòng liên tục đã hiển thị đủ |
+| `AskReport.searched` | danh sách chuỗi | Truy vấn BM25 và chuỗi đã tìm |
+| `AskReport.read_steps` | số | Số thao tác đọc đã thử |
+| `AskReport.tool_errors` | số | Số lần gọi công cụ lỗi |
+| `AskReport.limits` | danh sách chuỗi | Các trần đã chạm khi đọc, sửa hoặc đối chiếu |
+| `AskReport.missing` | danh sách chuỗi | Các phần câu hỏi còn thiếu sau lần đối chiếu gần nhất |
+| `AskReport.omitted_results` | số | Số kết quả bỏ qua, gồm đoạn, dòng hoặc phản hồi công cụ |
+| `AskReport.shortened_lines` | số | Số lượt dòng bị rút ngắn khi hiển thị hoặc đối chiếu |
+| `AskReport.model` | `Model` hoặc null | Null khi không cần hỏi model |
+| `AskReport.timings` | danh sách `Timings` | Thời gian từng lần gọi model theo thứ tự, gồm thao tác đọc, trả lời và đối chiếu |
+| `Statement.text` | chuỗi | Nội dung ý |
+| `Statement.citations` | danh sách `Citation` | Ít nhất một trích dẫn |
+| `Citation.path` | chuỗi | Đường dẫn tính từ gốc repo |
+| `Citation.start_line` | số nguyên | Dòng đầu, đếm từ 1 |
+| `Citation.end_line` | số nguyên | Dòng cuối, tính cả dòng này |
+| `Citation.quote` | chuỗi | FLOW lấy từ các dòng đã lọc trong đoạn đưa cho model, thay mỗi tab bằng một dấu cách và bỏ ký tự điều khiển hiển thị. Bộ chấm cũng thay mỗi tab bằng một dấu cách |
 
 ### Từ FLOW Harness
 
@@ -648,7 +678,8 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 |---|---|
 | Kiểu diff | `since_start`, `against_base`, `uncommitted` |
 | Lý do bỏ qua | `secret_path`, `hidden`, `build_directory`, `lock_or_minified`, `too_large`, `not_text`, `unreadable` |
-| Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `harness_failed` |
+| Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `harness_failed`, `statements_unverified`, `reasoning_missing`, `citations_rejected` |
+| Trạng thái câu trả lời | `answered`, `insufficient` |
 | Trạng thái máy chủ model | `ready`, `loading`, `unreachable`, `failed` |
 | Áp lực bộ nhớ | `normal`, `warning`, `critical` |
 | Loại nhân | `efficiency`, `performance`, `super` |

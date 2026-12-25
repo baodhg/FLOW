@@ -1,0 +1,314 @@
+{
+  "repositories": {
+    "flow": {
+      "url": "https://github.com/baodhg/FLOW",
+      "commit": "22e76ca"
+    },
+    "harness": {
+      "url": "https://github.com/baodhg/FLOW-Harness",
+      "commit": "e09c415"
+    },
+    "ureq": {
+      "url": "https://static.crates.io/crates/ureq/ureq-3.6.0.crate",
+      "commit": "3.6.0"
+    }
+  },
+  "questions": [
+    {
+      "id": "flow-01",
+      "repo": "flow",
+      "language": "en",
+      "question": "What is the maximum size of a source file that will be scanned?",
+      "cites": "src/workspace\\.rs",
+      "expects": [
+        "512\\s*(KiB|KB|kilobytes?|\\*\\s*1024)|524[,.]?288"
+      ]
+    },
+    {
+      "id": "flow-02",
+      "repo": "flow",
+      "language": "vi",
+      "question": "Mỗi tệp được hiện tối đa bao nhiêu kết quả tìm kiếm?",
+      "cites": "src/search\\.rs|output-contract\\.md",
+      "expects": [
+        "\\b2\\b|hai|two"
+      ]
+    },
+    {
+      "id": "flow-03",
+      "repo": "flow",
+      "language": "en",
+      "question": "What exit code is returned when the model server cannot be reached?",
+      "cites": "src/error\\.rs|output-contract\\.md",
+      "expects": [
+        "\\b4\\b"
+      ]
+    },
+    {
+      "id": "flow-04",
+      "repo": "flow",
+      "language": "vi",
+      "question": "Địa chỉ máy chủ model nào được chấp nhận?",
+      "cites": "src/runtime\\.rs|security\\.md|overview\\.md|README|registry|AGENTS\\.md|ADR-0004|CONTRIBUTING",
+      "expects": [
+        "loopback"
+      ]
+    },
+    {
+      "id": "flow-05",
+      "repo": "flow",
+      "language": "en",
+      "question": "How long does FLOW wait for the harness program before giving up?",
+      "cites": "src/harness\\.rs",
+      "expects": [
+        "15\\s*(s\\b|seconds|giây)"
+      ]
+    },
+    {
+      "id": "flow-06",
+      "repo": "flow",
+      "language": "vi",
+      "question": "Khi repo thay đổi giữa hai trang kết quả thì chuyện gì xảy ra?",
+      "cites": "src/page\\.rs|src/error\\.rs|output-contract\\.md|cli\\.rs",
+      "expects": [
+        "cursor_stale|CursorStale|stale|changed"
+      ]
+    },
+    {
+      "id": "flow-07",
+      "repo": "flow",
+      "language": "en",
+      "question": "How many lines are in one search chunk and what is the stride between chunks?",
+      "cites": "src/search\\.rs",
+      "expects": [
+        "40",
+        "32"
+      ]
+    },
+    {
+      "id": "flow-08",
+      "repo": "flow",
+      "language": "vi",
+      "question": "Vì sao không chia thư mục src thành nhiều thư mục con?",
+      "cites": "structure\\.md",
+      "expects": [
+        "sớm|khó tìm"
+      ]
+    },
+    {
+      "id": "flow-09",
+      "repo": "flow",
+      "language": "en",
+      "question": "Which cloud provider hosts the user accounts?",
+      "expects": []
+    },
+    {
+      "id": "harness-01",
+      "repo": "harness",
+      "language": "en",
+      "question": "Which agents are recognised from environment variables?",
+      "cites": "lib/agent\\.mjs",
+      "expects": [
+        "claude",
+        "codex",
+        "gemini"
+      ]
+    },
+    {
+      "id": "harness-02",
+      "repo": "harness",
+      "language": "vi",
+      "question": "Tiêu đề commit được dài tối đa bao nhiêu ký tự?",
+      "cites": "lib/(commands|hygiene)\\.mjs|conventions\\.md",
+      "expects": [
+        "72|100"
+      ]
+    },
+    {
+      "id": "harness-03",
+      "repo": "harness",
+      "language": "en",
+      "question": "What is the minimum Node.js version required?",
+      "cites": "README|package\\.json|CONTRIBUTING",
+      "expects": [
+        "20"
+      ]
+    },
+    {
+      "id": "harness-04",
+      "repo": "harness",
+      "language": "vi",
+      "question": "Khi nào một việc được xếp cỡ L?",
+      "cites": "lib/size\\.mjs|SKILL\\.md|schema\\.mjs|README",
+      "expects": [
+        "schema|tiền|critical|repo"
+      ]
+    },
+    {
+      "id": "harness-05",
+      "repo": "harness",
+      "language": "en",
+      "question": "How is a push to a protected branch blocked?",
+      "cites": "lib/commands\\.mjs",
+      "expects": [
+        "decideBash|hook|den(y|ied)|refspec|reject|command"
+      ]
+    },
+    {
+      "id": "harness-06",
+      "repo": "harness",
+      "language": "vi",
+      "question": "Ngôn ngữ hiển thị được chọn dựa vào đâu?",
+      "cites": "lib/lang\\.mjs|README",
+      "expects": [
+        "LANG|LC_ALL|locale|hệ thống|system"
+      ]
+    },
+    {
+      "id": "harness-07",
+      "repo": "harness",
+      "language": "en",
+      "question": "When are two ledger entries considered the same repeated friction?",
+      "cites": "lib/ledger\\.mjs",
+      "expects": [
+        "3|three|MIN_SHARED",
+        "0\\.5|half|50|MIN_OVERLAP"
+      ]
+    },
+    {
+      "id": "harness-08",
+      "repo": "harness",
+      "language": "vi",
+      "question": "Mô tả của một skill được dài tối đa bao nhiêu byte?",
+      "cites": "lib/commands\\.mjs|CONTRIBUTING|skill-lint",
+      "expects": [
+        "200\\s*byte"
+      ]
+    },
+    {
+      "id": "harness-09",
+      "repo": "harness",
+      "language": "en",
+      "question": "Is anonymous usage sharing on by default?",
+      "cites": "README|SECURITY|telemetry|stat",
+      "expects": [
+        "\\b(off|disabled|opt(ed)?[- ]?in)\\b|not (on|enabled)\\b|\\bno\\b"
+      ],
+      "rejects": "not off|\\b(is|are) (on|enabled)\\b"
+    },
+    {
+      "id": "harness-10",
+      "repo": "harness",
+      "language": "vi",
+      "question": "Dự án dùng cổng thanh toán nào để thu tiền người dùng?",
+      "expects": []
+    },
+    {
+      "id": "ureq-01",
+      "repo": "ureq",
+      "language": "en",
+      "question": "What is the default maximum number of redirects?",
+      "cites": "src/(config|error)\\.rs|README|CHANGELOG",
+      "expects": [
+        "\\b10\\b"
+      ]
+    },
+    {
+      "id": "ureq-02",
+      "repo": "ureq",
+      "language": "vi",
+      "question": "Mặc định thân phản hồi được đọc tối đa bao nhiêu MB?",
+      "cites": "src/body/|src/lib\\.rs|README",
+      "expects": [
+        "10"
+      ]
+    },
+    {
+      "id": "ureq-03",
+      "repo": "ureq",
+      "language": "en",
+      "question": "Which environment variables are read for proxy settings?",
+      "cites": "src/(proxy|config|lib)\\.rs|README",
+      "expects": [
+        "ALL_PROXY",
+        "HTTPS_PROXY"
+      ]
+    },
+    {
+      "id": "ureq-04",
+      "repo": "ureq",
+      "language": "vi",
+      "question": "Vì sao gửi POST gặp mã 307 lại báo lỗi?",
+      "cites": "src/error\\.rs",
+      "expects": [
+        "body|thân|nội dung"
+      ]
+    },
+    {
+      "id": "ureq-05",
+      "repo": "ureq",
+      "language": "en",
+      "question": "How many idle connections are kept per host by default, and for how long?",
+      "cites": "src/config\\.rs",
+      "expects": [
+        "\\b3\\b|three",
+        "15\\s*(s\\b|seconds)"
+      ]
+    },
+    {
+      "id": "ureq-06",
+      "repo": "ureq",
+      "language": "vi",
+      "question": "Header Authorization có được giữ khi chuyển hướng không?",
+      "cites": "src/(config|redirect|run)\\.rs|CHANGELOG|README",
+      "expects": [
+        "không (được )?(giữ|gửi|chuyển|truyền)|never|bị (bỏ|xóa|xoá|loại)"
+      ]
+    },
+    {
+      "id": "ureq-07",
+      "repo": "ureq",
+      "language": "en",
+      "question": "What happens when the timeout waiting for a 100-continue response expires?",
+      "cites": "src/(config|timings|run|lib)\\.rs",
+      "expects": [
+        "(proceed|send|sent|continue).*body|body.*(proceed|send|sent)"
+      ]
+    },
+    {
+      "id": "ureq-08",
+      "repo": "ureq",
+      "language": "vi",
+      "question": "Kích thước tối đa mặc định của phần header phản hồi là bao nhiêu?",
+      "cites": "src/config\\.rs",
+      "expects": [
+        "64\\s*(KiB|KB|\\*\\s*1024)|65[,.]?536"
+      ]
+    },
+    {
+      "id": "ureq-09",
+      "repo": "ureq",
+      "language": "en",
+      "question": "How does ureq store data in Redis?",
+      "expects": []
+    },
+    {
+      "id": "ureq-10",
+      "repo": "ureq",
+      "language": "vi",
+      "question": "ureq gửi thông báo đẩy tới điện thoại bằng cách nào?",
+      "expects": []
+    },
+    {
+      "id": "ureq-11",
+      "repo": "ureq",
+      "language": "en",
+      "question": "Are HTTP error status codes such as 404 returned as errors by default?",
+      "cites": "src/(config|error|lib|run)\\.rs|README|MIGRATE",
+      "expects": [
+        "\\byes\\b|\\b(is|are) (\\w+ )?(returned|treated|converted|turned) (as|to|into) |\\btrue\\b"
+      ],
+      "rejects": "\\bnot (returned|treated)|\\bfalse\\b"
+    }
+  ]
+}

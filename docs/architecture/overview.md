@@ -3,9 +3,9 @@
 ## Các tầng
 
 ```
-4 Giao diện   main
+4 Giao diện   main · commands
 3 Đầu ra      output
-2 Khả năng    exact_search · search · context · bench · page · past_sessions · agent_usage
+2 Khả năng    ask · retrieval · exact_search · search · definitions · context · bench · page · past_sessions · agent_usage
 1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
               agent_protocol
 0 Nền         error · process · text
@@ -15,10 +15,14 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 
 | Module | Tầng | Việc | Dùng |
 |---|---|---|---|
-| `main` | 4 giao diện | Đọc tham số, in kết quả, chọn mã thoát | `bench`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `output`, `page`, `runtime`, `search`, `workspace` |
-| `output` | 3 đầu ra | Lớp bọc JSON, metadata, cảnh báo, schema | `bench`, `branch_trail`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `page`, `runtime`, `search`, `workspace` |
+| `main` | 4 giao diện | Đọc tham số, in kết quả, chọn mã thoát | `error`, `output` |
+| `commands` | 4 giao diện | Mỗi lệnh gọi lõi và soạn kết quả | `ask`, `bench`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `output`, `page`, `runtime`, `search`, `workspace` |
+| `output` | 3 đầu ra | Lớp bọc JSON, metadata, cảnh báo, schema | `ask`, `bench`, `branch_trail`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `page`, `runtime`, `search`, `workspace` |
+| `ask` | 2 khả năng | Hỏi model và kiểm từng trích dẫn | `context`, `error`, `harness`, `retrieval`, `runtime`, `search`, `workspace` |
 | `bench` | 2 khả năng | Đo tốc độ với prompt lấy từ mã thật | `error`, `machine`, `runtime`, `workspace` |
 | `context` | 2 khả năng | Ghép luật và mã trong ngân sách token | `error`, `harness`, `search`, `text` |
+| `definitions` | 2 khả năng | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy | `search`, `workspace` |
+| `retrieval` | 2 khả năng | Bốn thao tác chỉ đọc và tập dòng đã hiện | `definitions`, `search`, `text`, `workspace` |
 | `search` | 2 khả năng | Cắt đoạn theo dòng, xếp hạng BM25 | `error`, `page`, `text`, `workspace` |
 | `exact_search` | 2 khả năng | Tìm từng chỗ khớp theo dòng và cột ký tự | `error`, `page`, `workspace` |
 | `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
@@ -27,11 +31,11 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `git` | 1 nguồn | Liệt kê, đọc diff và tạo/xoá worktree qua lệnh Git đã cách ly | `error`, `process`, `workspace` |
 | `changed_paths` | 1 nguồn | Liệt kê tên tệp đã đổi kèm giờ sửa, từ `git status` và từ khoảng commit | `error`, `git`, `process` |
 | `branch_trail` | 1 nguồn | Chụp điểm xuất phát, theo dõi reflog và trạng thái nhánh, tạo diff có nhãn | `changed_paths`, `error`, `git`, `process` |
-| `harness` | 1 nguồn | Luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn) | `process` |
+| `harness` | 1 nguồn | Luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn) | `process`, `workspace` |
 | `app_usage` | 1 nguồn | CPU, RAM, mạng gộp theo ứng dụng trên macOS | `monitor`, `process` |
 | `monitor` | 1 nguồn | Bộ đếm tài nguyên động của macOS | `machine`, `process` |
 | `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |
-| `runtime` | 1 nguồn | Gọi llama-server trên loopback | `error`, `workspace` |
+| `runtime` | 1 nguồn | Gọi llama-server trên loopback và kiểm trần 256 token suy nghĩ mỗi lượt đọc và trả lời | `error`, `workspace` |
 | `workspace` | 1 nguồn | Đọc tệp, bỏ tệp bí mật, che dòng bí mật | `error` |
 | `agent_protocol` | 1 nguồn | Trạng thái hoạt động và ghép lượt hội thoại trong bộ nhớ, che bí mật | `workspace` |
 | `transcripts` | 1 nguồn | Tìm và giải mã bản ghi phiên thành sự kiện nội bộ | `agent_protocol` |
@@ -98,6 +102,12 @@ Crate `quit/` trả lời macOS khi Dock, đăng xuất hoặc tắt máy muốn
 `search_path` hỏi shell đăng nhập của người dùng một lần lúc mở để lấy `PATH`; việc tìm agent chờ câu trả lời, còn cửa sổ, terminal và theo dõi nhánh thì không. Agent chạy với `PATH` này.
 
 Agent dùng cùng `Supervisor` có trình canh với terminal; `attach_agent` nối đầu ra của phiên vào trang theo cùng cách. Phiên agent sống tới khi người dùng dừng hoặc đóng Desk. Khi hook được bật, Desk thêm lệnh hook vào cấu hình Claude hoặc Codex sau khi sao lưu, rồi truyền mã phiên và đường dẫn tệp trạng thái bằng biến môi trường lúc chạy. Hook ghi JSONL cục bộ; IPC ghép trạng thái và câu hỏi gần nhất vào phiên. Tạo/xoá worktree dùng Git với hook, fsmonitor, attributes, filter và diff driver bị vô hiệu hoá. Thư mục được phép lấy từ repo đang mở và thư mục worktree trong `settings.json`; không lấy từ git metadata.
+
+## Truy xuất cho hỏi đáp
+
+`ask` ghép nhiệm vụ và luật Harness, rồi cho model gọi từng thao tác. `retrieval` tìm BM25 kèm định nghĩa, tìm chuỗi không phân biệt hoa thường, nhận diện khai báo bằng biểu thức chính quy hoặc mở khoảng dòng. Danh sách khai báo có thể thiếu hàm nhiều dòng. Khi trùng đường dẫn chuẩn hoá, lệnh dừng trước khi gửi dữ liệu.
+
+Chỉ ghi nhận những dòng hiển thị đầy đủ trong yêu cầu đã gửi. Gộp các dòng liền nhau theo tệp. Trước mỗi lần sinh, `runtime` đếm token sau khi áp mẫu chat, dành 1.536 token đầu ra, thêm 256 khi bật suy nghĩ và 64 dự phòng. Ngân sách không vượt ngữ cảnh máy chủ. Khi thiếu chỗ, bỏ kết quả cuối và báo để model trả lời ngay. Nếu vẫn thiếu, giữ các ý đã xác nhận. Xem [ADR-0011](../decisions/ADR-0011-citations-from-quotes.md).
 
 ## MCP sau M2
 

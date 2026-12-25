@@ -56,3 +56,31 @@ fn thiếu_chỗ_cho_luật_critical_thì_báo_lỗi_chứ_không_bỏ_lặng_l�
     let error = assemble("task", &harness, &[], 100).unwrap_err();
     assert!(error.to_string().contains("rule must"));
 }
+
+#[test]
+fn ghép_trực_tiếp_cũng_che_bí_mật_của_luật_trước_khi_tính_ngân_sách() {
+    let fake = "q".repeat(18);
+    let harness = ready(vec![rule(
+        "r",
+        "critical",
+        &format!("keep\nexport DB_PASSWORD={fake}"),
+    )]);
+    let pack = assemble("task", &harness, &[], 500).unwrap();
+    assert!(pack.text.contains("keep\nexport DB_PASSWORD=[redacted]"));
+    assert!(!pack.text.contains(&fake));
+}
+
+#[test]
+fn giữ_văn_bản_luật_và_chỉ_che_giá_trị_nhạy_cảm() {
+    let safe = "Token: refreshToken phải xoay vòng mỗi lần dùng\nPassword: bcrypt.hash() trước khi lưu, cấm so sánh chuỗi\nToken: idempotency bắt buộc cho mọi lệnh trả tiền\nĐặt max_tokens=1024 khi gọi model";
+    let sensitive = "Chạy `API_KEY=FAKEVALUE1234 ./run`\nStaging dùng password: FAKEVALUE1234\n- **Password**: FAKEVALUE1234\nĐăng nhập (password=FAKEVALUE1234)\nMật khẩu: FAKEVALUE1234\nexport TOKEN=FAKEVALUE1234 SECRET=FAKEVALUE1234";
+    let mut harness = ready(vec![rule("r", "critical", &format!("{safe}\n{sensitive}"))]);
+    assert_eq!(harness.redact(), 6);
+    assert_eq!(harness.redact(), 0);
+    let pack = assemble("task", &harness, &[], 1000).unwrap();
+    assert!(pack.text.contains(safe));
+    assert!(
+        pack.text
+            .contains(&sensitive.replace("FAKEVALUE1234", "[redacted]"))
+    );
+}

@@ -142,25 +142,28 @@ requirements:
 
   - id: REQ-014
     title: Bí mật trong repo không vào ngữ cảnh của model
-    decision: proposed
-    source: "Đề xuất của agent, suy từ REQ-001"
+    decision: agreed
+    source: "Người dùng duyệt ngày 2026-12-24 theo đề xuất của agent, suy từ REQ-001"
     milestone: M0
-    delivery: partial
+    delivery: done
     acceptance:
       - Tệp khoá và tệp môi trường bị bỏ qua và được đếm
       - Dòng giống bí mật bị che, phần còn lại của tệp vẫn tìm được
-    evidence: [src/workspace.rs, tests/search.rs]
+      - Che giá trị bí mật không có dấu nháy trong script shell
+      - Che nội dung nhạy cảm từ Harness và đếm số dòng đã che
+    evidence: [src/workspace.rs, src/harness.rs, src/context.rs, tests/search.rs, tests/harness.rs, tests/context.rs]
 
   - id: REQ-015
     title: Hỏi đáp có trích dẫn kiểm chứng được
-    decision: proposed
-    source: "Đề xuất trong trao đổi gốc và lộ trình"
+    decision: agreed
+    source: "Người dùng duyệt ngày 2026-12-24, gồm kết hợp truy vấn, xếp hạng theo nghĩa, kiểm chứng bằng chứng và đo trên kho mã lớn; ngày 2026-12-26 duyệt ghi nhận M2 qua cổng và dùng Qwen3.6 35B-A3B làm model chính cho máy từ 32 GB"
     milestone: M2
-    delivery: planned
+    delivery: done
     acceptance:
+      - Đúng ít nhất 24 trong 30 câu độc lập, báo riêng kết quả trên kho mã lớn
       - Mọi trích dẫn trỏ tới tệp và dòng có thật
       - Thiếu bằng chứng thì nói là thiếu
-    evidence: []
+    evidence: [src/ask.rs, src/retrieval.rs, tests/ask.rs, tests/ask_eval.rs, evals/ask.json, docs/product/roadmap.md]
 
   - id: REQ-016
     title: Một worker thực hiện nhiệm vụ và chờ người dùng duyệt diff
