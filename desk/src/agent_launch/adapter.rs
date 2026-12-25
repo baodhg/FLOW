@@ -122,7 +122,10 @@ impl Family {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::fs;
     use std::path::Path;
+
+    use flow_local::error::ErrorCode;
 
     use super::{Adapter, Family, McpDelivery};
     use crate::agent_launch::{Launch, Permission, choices_of};
@@ -191,10 +194,24 @@ mod tests {
         };
         assert_eq!(block_reason(Some(family), &server.connection), None);
         let home = tempfile::tempdir().unwrap();
+        fs::write(
+            home.path().join(".claude.json"),
+            r#"{"mcpServers":{"docs":{"command":"fixture"}}}"#,
+        )
+        .unwrap();
+        fs::create_dir(home.path().join(".codex")).unwrap();
+        fs::write(
+            home.path().join(".codex/config.toml"),
+            r#"[mcp_servers.docs]
+command = "fixture"
+"#,
+        )
+        .unwrap();
         let mut own = OwnServers::default();
         read_family(home.path(), family, &mut own);
         assert!(own.servers.is_empty() && own.unread.is_empty());
-        assert!(plan_removal(home.path(), family, "docs").is_err());
+        let refused = plan_removal(home.path(), family, "docs").err().unwrap();
+        assert_eq!(refused.code, ErrorCode::InvalidArgument);
         let file = deliver(
             &mut launch,
             family,
