@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { CloseIcon, IconButton, SplitDownIcon, SplitRightIcon, classes } from "../kit";
 import { useDrag } from "../kit/useDrag";
@@ -6,6 +6,7 @@ import type { SplitDirection, SplitStep } from "../terminalLayout";
 import { currentOf, tabKey } from "../workspaceLayout";
 import type { Centre, Side, WorkTab } from "../workspaceLayout";
 import { PaneGrid } from "./PaneGrid";
+import { crowdedOf, runsOf } from "../worktreeColors";
 
 const EDGE_SHARE = 0.25;
 
@@ -14,6 +15,8 @@ export interface TabFace {
   name: string;
   detail?: string;
   tip?: string;
+  groupedName?: string;
+  group?: { key: string; label: string; tip: string; color: number };
 }
 
 type Drop = { group: string; at: number } | { group: string; side: Side | "middle" };
@@ -86,24 +89,49 @@ function Group({ id, drop, centre, face, body, empty, onFocusGroup, onSelect, on
   const isActive = centre.active === id;
   const isOnly = centre.tree === id;
   const at = drop && "at" in drop ? drop.at : undefined;
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const faces = group.tabs.map(face);
+  const runs = runsOf(group.tabs, (tab) => faces[group.tabs.indexOf(tab)]!.group?.key ?? "");
+  const crowded = crowdedOf(group.tabs, (tab) => faces[group.tabs.indexOf(tab)]!.group?.key ?? "", (tab) => tab.kind === "agent");
+  const fold = (key: string) => setFolded((keys) => (keys.has(key) ? new Set([...keys].filter((item) => item !== key)) : new Set([...keys, key])));
   return (
     <section className="fl-card ws-group" data-group={id} data-active={(isActive && !isOnly) || undefined} data-drop={drop && "side" in drop ? drop.side : undefined} aria-label="Nhóm tab" onFocusCapture={() => onFocusGroup(id)} onPointerDownCapture={() => onFocusGroup(id)}>
       <header className="ws-tabbar">
         <div className="ws-tabs" role="tablist" aria-label="Các tab">
-          {group.tabs.map((tab, index) => (
-            <GroupTab
-              key={tabKey(tab)}
-              tab={tab}
-              face={face(tab)}
-              isCurrent={tab === current}
-              hasCaret={at === index}
-              onSelect={() => onSelect(tab)}
-              onPin={() => onPin(tab)}
-              onClose={() => onClose(tab)}
-              onDrag={(x, y) => onDrag(tabKey(tab), x, y)}
-              onDrop={onDrop}
-            />
-          ))}
+          {runs.map(({ key, items }) => {
+            const label = faces[items[0]!.index]!.group;
+            const isGrouped = crowded.has(key);
+            const isFolded = isGrouped && folded.has(key);
+            const hidden = items.filter(({ item }) => isFolded && item !== current).length;
+            return (
+              <div key={`${key}:${items[0]!.index}`} className="ws-run" role="group" aria-label={label?.label} data-grouped={isGrouped || undefined} data-tree-color={label?.color}>
+                {isGrouped && label && (
+                  <span className="ws-run-head">
+                    <button type="button" className="ws-run-chip" aria-expanded={!isFolded} data-tip={isFolded ? `${label.tip}\n${hidden} tab đang gom` : label.tip} data-tip-side="bottom" onClick={() => fold(key)}>
+                      {label.label}
+                      {hidden > 0 && <small>{hidden}</small>}
+                    </button>
+                  </span>
+                )}
+                {items
+                  .filter(({ item }) => !isFolded || item === current)
+                  .map(({ item: tab, index }) => (
+                    <GroupTab
+                      key={tabKey(tab)}
+                      tab={tab}
+                      face={isGrouped ? { ...faces[index]!, name: faces[index]!.groupedName ?? faces[index]!.name, detail: undefined } : faces[index]!}
+                      isCurrent={tab === current}
+                      hasCaret={at === index}
+                      onSelect={() => onSelect(tab)}
+                      onPin={() => onPin(tab)}
+                      onClose={() => onClose(tab)}
+                      onDrag={(x, y) => onDrag(tabKey(tab), x, y)}
+                      onDrop={onDrop}
+                    />
+                  ))}
+              </div>
+            );
+          })}
           {at !== undefined && at >= group.tabs.length && <i className="ws-caret" />}
         </div>
         <div className="ws-group-actions">
@@ -141,6 +169,10 @@ interface GroupTabProps {
 
 function GroupTab({ tab, face, isCurrent, hasCaret, onSelect, onPin, onClose, onDrag, onDrop }: GroupTabProps) {
   const startDrag = useDrag({ onMove: onDrag, onEnd: onDrop });
+  const self = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (isCurrent) self.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [isCurrent]);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (step !== undefined) {
@@ -153,7 +185,7 @@ function GroupTab({ tab, face, isCurrent, hasCaret, onSelect, onPin, onClose, on
   return (
     <>
       {hasCaret && <i className="ws-caret" />}
-      <div className={classes("ws-tab", isCurrent && "ws-tab-current")} data-tab="" data-preview={(tab.kind === "file" && tab.isPreview) || undefined} onAuxClick={(event) => event.button === 1 && onClose()}>
+      <div ref={self} className={classes("ws-tab", isCurrent && "ws-tab-current")} data-tab="" data-preview={(tab.kind === "file" && tab.isPreview) || undefined} onAuxClick={(event) => event.button === 1 && onClose()}>
         <div
           role="tab"
           tabIndex={isCurrent ? 0 : -1}

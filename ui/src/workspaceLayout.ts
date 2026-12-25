@@ -45,7 +45,10 @@ export function openTab(centre: Centre, tab: WorkTab): Centre {
     const isPassing = (item: WorkTab) => item.kind === "file" && item.isPreview === true;
     const at = tab.kind === "file" && tab.isPreview ? tabs.findIndex(isPassing) : -1;
     if (at >= 0) return { tabs: tabs.with(at, tab), current: key };
-    return { tabs: tabs.toSpliced(tabs.findIndex((item) => tabKey(item) === current) + 1, 0, tab), current: key };
+    const here = tabs.findIndex((item) => tabKey(item) === current);
+    const kin = tabs.findLastIndex((item) => item.worktree === tab.worktree);
+    const after = here >= 0 && tabs[here]!.worktree !== tab.worktree && kin >= 0 ? kin : here;
+    return { tabs: tabs.toSpliced(after + 1, 0, tab), current: key };
   });
 }
 

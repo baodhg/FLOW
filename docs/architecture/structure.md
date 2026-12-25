@@ -202,6 +202,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/fileLists.test.ts` | Test đọc lần lượt, bỏ kết quả cây cũ và giữ lỗi |
 | `ui/src/workspaceLayout.ts` | Nhóm tab ở giữa: mở, đóng, chia, chuyển tab |
 | `ui/src/workspaceLayout.test.ts` | Test nhóm tab |
+| `ui/src/worktreeColors.ts` | Màu của từng worktree cho nhóm tab và cây |
+| `ui/src/worktreeColors.test.ts` | Test màu worktree |
 | `ui/src/workspaceState.ts` | Trạng thái Workspace của một thư mục, chuyển terminal giữa hai vùng |
 | `ui/src/workspaceState.test.ts` | Test trạng thái Workspace |
 | `ui/src/review.ts` | Cụm thay đổi, vị trí nhận xét, văn bản yêu cầu gửi agent |

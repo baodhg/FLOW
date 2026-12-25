@@ -3,6 +3,7 @@ import type { BranchStatus, Failure, WorktreeChoice, WorktreeList } from "../cor
 import { providerLabel } from "../agentText";
 import { needsTrail } from "../branchTrail";
 import { count } from "../format";
+import { colorOf } from "../worktreeColors";
 import { AgentIcon, BranchIcon, ChevronDownIcon, IconButton, PlusIcon, classes } from "../kit";
 import { AgentState, AgentTime, BranchTrail, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
@@ -30,6 +31,7 @@ export interface WorktreeTreeProps {
 export function WorktreeTree({ list, failure, sessions, branches, selected, shownSession, onWorktree, onSession, onNewAgent }: WorktreeTreeProps) {
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const worktrees = list.data?.worktrees ?? [];
+  const order = worktrees.flatMap(({ id }) => (id === null ? [] : [id]));
   const elsewhere = sessions.filter((session) => !worktrees.some((item) => item.path === session.worktree));
   const toggle = (name: string) =>
     setFolded((names) => {
@@ -88,6 +90,7 @@ export function WorktreeTree({ list, failure, sessions, branches, selected, show
                           aria-label={[branchName(item), pending > 0 && `${count(pending)} tệp thay đổi`, active > 1 && `${active} agent`].filter(Boolean).join(", ")}
                           data-tip={item.id === null ? `Ngoài thư mục đang mở hoặc đã bị xoá\n${item.path}` : item.path}
                           data-tip-side="right"
+                          data-tree-color={item.id === null ? undefined : colorOf(item.id, order)}
                           onClick={() => item.id !== null && onWorktree(item.id)}
                         >
                           <BranchIcon />

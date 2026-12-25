@@ -63,6 +63,7 @@ import type { Agents, ShownAgent } from "./useAgents";
 import { useCodeSearch } from "./useCodeSearch";
 import type { SearchToggle } from "./useCodeSearch";
 import { useInterface } from "./useInterface";
+import { colorOf } from "../worktreeColors";
 import { useNarrow } from "./useNarrow";
 import { useWorktrees } from "./useReview";
 import { useReviewSession } from "./useReviewNotes";
@@ -333,9 +334,11 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     const status = ownTrail(session, sessions, agents.branches);
     return status && hasMoved(status) ? trailText(status) : branchHere(session);
   };
-  const face = (tab: WorkTab): TabFace => {
+  const treeOrder = choices.flatMap(({ id }) => (id === null ? [] : [id]));
+  const face = (tab: WorkTab): TabFace => ({ ...faceOf(tab), group: { key: tab.worktree, label: branchOf(tab.worktree).split("/").at(-1)!, tip: branchOf(tab.worktree), color: colorOf(tab.worktree, treeOrder) } });
+  const faceOf = (tab: WorkTab): TabFace => {
     if (tab.kind === "diff" && tab.branch !== undefined) return { icon: <DiffIcon />, name: tab.branch, tip: `Diff ${tab.branch}` };
-    if (tab.kind === "diff") return { icon: <DiffIcon />, name: branchOf(tab.worktree), tip: `Diff ${branchOf(tab.worktree)}` };
+    if (tab.kind === "diff") return { icon: <DiffIcon />, name: branchOf(tab.worktree), groupedName: "Diff", tip: `Diff ${branchOf(tab.worktree)}` };
     if (tab.kind === "file") {
       const { name, folder: inside } = placeLabel(tab.worktree, tab.path);
       return { icon: <FileIcon />, name, tip: [branchOf(tab.worktree), [inside, name].filter(Boolean).join("/")].join("\n") };

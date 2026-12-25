@@ -18,6 +18,14 @@ test("mở tab thì thêm sau tab đang đứng, mở lại thì chỉ chọn", 
   assert.deepEqual(names(openTab(three, agent(2))), names(three));
 });
 
+test("đang đứng ở cây khác thì tab mới đứng liền sau tab cuối của cây mình", () => {
+  const at = (session: number, worktree: string): WorkTab => ({ kind: "agent", session, worktree });
+  const centre = open([at(1, "a"), at(2, "b"), at(3, "b")]);
+  assert.deepEqual(names(openTab(centre, at(4, "a"))), { main: ["agent:1", "agent:4", "agent:2", "agent:3"] });
+  assert.deepEqual(names(openTab(selectTab(centre, "agent:2"), at(5, "b"))), { main: ["agent:1", "agent:2", "agent:5", "agent:3"] });
+  assert.deepEqual(names(openTab(centre, at(6, "c"))), { main: ["agent:1", "agent:2", "agent:3", "agent:6"] });
+});
+
 test("tệp xem lướt được thay bằng tệp xem lướt kế tiếp, tệp đã ghim thì giữ", () => {
   const browsing = open([file("a.ts", true), file("b.ts", true)]);
   assert.deepEqual(names(browsing), { main: ["file:b.ts"] });

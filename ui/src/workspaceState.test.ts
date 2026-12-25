@@ -62,6 +62,6 @@ test("tab agent chỉ giữ khi phiên còn và đúng cây, số phiên dùng l
   ];
   const state = { ...EMPTY_WORKSPACE, centre: tabs.reduce((all, tab) => openTab(all, tab as Parameters<typeof openTab>[1]), EMPTY_WORKSPACE.centre) };
   const kept = withAgents(state, new Map([[1, ["/w/other"]], [2, ["/w/link", "/w/two"]]]));
-  assert.deepEqual(keys(kept), ["agent:2", "diff:."]);
+  assert.deepEqual(keys(kept), ["diff:.", "agent:2"]);
   assert.equal(withAgents(kept, new Map([[2, ["/w/two"]]])), kept);
 });

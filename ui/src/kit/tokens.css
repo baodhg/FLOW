@@ -46,9 +46,23 @@
   --fl-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --fl-font: "Plus Jakarta Sans", system-ui, sans-serif;
   --fl-font-code: "JetBrains Mono", ui-monospace, monospace;
+  --fl-tree-1: #3f5cff;
+  --fl-tree-2: #ff6a3d;
+  --fl-tree-3: #1f9d55;
+  --fl-tree-4: #8b5cf6;
+  --fl-tree-5: #0e9aa7;
+  --fl-tree-6: #e0457b;
+  --fl-on-tree: #ffffff;
   color-scheme: light;
 }
 .fl-root[data-theme="dark"] {
+  --fl-tree-1: #8fa0ff;
+  --fl-tree-2: #ff9a76;
+  --fl-tree-3: #6fdc9a;
+  --fl-tree-4: #b79bff;
+  --fl-tree-5: #6fd6df;
+  --fl-tree-6: #ff8fb3;
+  --fl-on-tree: #0e1013;
   --fl-canvas: #0b0c0e;
   --fl-canvas-top: #1b1d21;
   --fl-surface: #1a1c20;
