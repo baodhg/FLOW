@@ -1,6 +1,7 @@
 import type { AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList, WorktreeSetupConfig } from "../src/core";
 import { changes as plainFolderChanges, plainFolder } from "./fake/plain-folder";
 import { handlers as inboxHandlers } from "./fake/inbox";
+import { handlers as mcpGatewayHandlers } from "./fake/mcp-gateway";
 import { handlers as sessionHistoryHandlers } from "./fake/session-history";
 
 interface Channel<Message> {
@@ -276,6 +277,7 @@ const handlers: Record<string, Handler> = {
   resource_apps: () => ({ apps: [], total: 0, measuring: false }),
   close_resources: () => null,
   ...inboxHandlers,
+  ...mcpGatewayHandlers,
   ...sessionHistoryHandlers,
 };
 

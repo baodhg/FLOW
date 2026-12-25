@@ -56,6 +56,7 @@ import { LEVELS, MODULES, SAFEGUARDS, SETTINGS, SHARED_DATA, SHORTCUTS, isLevel,
 import type { Level, Module, ModuleId, Overrides, Setting, SettingId, SettingValue } from "./settingsCatalog";
 import { AgentRow, AllAgentsPermission } from "./AgentSettings";
 import { INBOX_WORDS, InboxSettings } from "./InboxSettings";
+import { McpSettings } from "./McpSettings";
 import type { Agents } from "./useAgents";
 import { approveWorktreeSetup, readWorktreeSetup, savePersonalWorktreeSetup, toFailure } from "../core";
 import type { WorktreeSetupConfig } from "../core";
@@ -70,6 +71,7 @@ export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
   harness: <RulesIcon />,
   agent: <AgentIcon />,
   worktree: <WorktreeIcon />,
+  mcp: <ServerIcon />,
   sharing: <ShareIcon />,
   safety: <LockIcon />,
   data: <FileIcon />,
@@ -379,6 +381,7 @@ export function SettingsPage({ module, onModule, overrides, onOverrides, repos, 
         ),
       }));
     }
+    if (item.id === "mcp") return [{ key: "mcp", text: [item.title], node: <McpSettings /> }];
     if (item.id === "data") return [{ key: "data", text: [item.title], node: <DataPanel overrides={overrides} onReplace={onOverrides} /> }];
     if (item.id === "worktree") return repos.map((repo) => ({
       key: `worktree:${repo}`,

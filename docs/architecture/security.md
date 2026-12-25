@@ -64,7 +64,7 @@ Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [A
 - Đọc, tạo và xoá worktree đều đi qua `run_git` của lõi. Lệnh Git ghi tắt hook và fsmonitor, cố định attributes rỗng, cách ly config hệ thống/toàn cục, và ghi đè mọi filter, clean/smudge/process, textconv và diff command tìm thấy trong config repo.
 - Đọc trạng thái và diff yêu cầu Git 2.40 trở lên để cố định nguồn attributes về cây rỗng; phiên bản cũ phải báo lỗi.
 - Trang không có API chạy lệnh tự do. Mỗi lệnh IPC nhận tham số có kiểu, ví dụ mã terminal hoặc mã worktree, và lõi Rust tự ghép đường dẫn từ hai vùng được phép ở dưới.
-- Đường ghi mới chỉ có ba: tạo và xoá worktree trong thư mục worktree người dùng chọn, tệp cài đặt theo ADR-0013, và tệp hộp tin theo [ADR-0016](../decisions/ADR-0016-desk-agent-companions.md). Tệp hộp tin có quyền `0600`, chỉ chứa tên agent, đường dẫn cây, nhánh, loại, giờ và trạng thái đã đọc, không có đầu ra của agent; trang không chọn được đường dẫn tệp. Xoá worktree bẩn phải hỏi lại và nêu số tệp; không bao giờ xoá worktree chính.
+- Đường ghi mới chỉ có năm: tạo và xoá worktree trong thư mục worktree người dùng chọn, tệp cài đặt theo ADR-0013, tệp cấu hình MCP tạm của phiên, cấu hình của agent khi người dùng bấm `Chuyển về FLOW`, và tệp hộp tin theo [ADR-0016](../decisions/ADR-0016-desk-agent-companions.md). Tệp hộp tin có quyền `0600`, chỉ chứa tên agent, đường dẫn cây, nhánh, loại, giờ và trạng thái đã đọc, không có đầu ra của agent; trang không chọn được đường dẫn tệp. Xoá worktree bẩn phải hỏi lại và nêu số tệp; không bao giờ xoá worktree chính.
 - Mặc định mỗi agent có worktree riêng. Chỉ chạy trong cây có sẵn khi người dùng chọn rõ cho lần đó; lựa chọn này không được lưu. FLOW không xoá cây nó không tạo, và không xoá cây còn agent khác đang chạy.
 - Điểm xuất phát của agent, lịch sử nhánh, khoảng agent chạy và tên tệp đã đổi chỉ nằm trong bộ nhớ của Desk, không ghi tệp. Danh sách tệp gửi cho trang chỉ có tên, trạng thái và giờ sửa; tên giống tệp bí mật bị giữ lại và chỉ được đếm. Theo dõi nhánh chỉ đọc tệp ref, reflog và chạy git chỉ đọc qua `run_git`. Tên nhánh trang gửi lên phải đúng là một nhánh cục bộ có thật thì mới đọc diff.
 - Desk đọc, tìm và chạy trong đúng hai vùng: thư mục đang mở, và thư mục worktree người dùng chọn rõ trong Cài đặt. Người dùng chốt ngày 2026-12-24 cho REQ-026. Chưa chọn thư mục worktree thì chỉ còn thư mục đang mở. Mọi nơi khác bị từ chối, kể cả worktree git báo có và liên kết tượng trưng trỏ ra ngoài. Trang chỉ gửi mã worktree, không đặt được hai vùng này; lõi kiểm lại đường dẫn ở mỗi lần gọi.
@@ -74,7 +74,7 @@ Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [A
 - Nội dung terminal, diff và đầu ra agent hiện như văn bản, không bao giờ như HTML.
 - Có test cho từng điều kiện, gồm hook `post-checkout`, filter process nạp qua `includeIf`, tham số giả làm đường dẫn ngoài hai vùng được phép và tiến trình con cố sống sót khi Desk đóng.
 
-Đã có trong mã: agent PTY chạy dưới cùng Supervisor và tiến trình canh với terminal; chương trình, tham số và môi trường lấy từ settings file, chỉ đổi được sau hộp xác nhận, mặc định Claude/Codex tìm thấy trong `PATH` của shell đăng nhập nhưng tắt; tạo/xoá worktree với cách ly Git; IPC chỉ nhận mã worktree, tên agent, nơi chạy, tên agent để làm mới model hoặc mã tab để mở tệp; giao diện hiện trạng thái và nhãn nhà cung cấp của từng phiên. Test gồm repo tạm có hook/filter độc, worktree bẩn, chương trình giả, shell đăng nhập treo hoặc hỏng, và Desk bị SIGKILL. Cửa sổ `main` được cấp 36 lệnh IPC, trong đó `search_stream` và `cancel_search` chỉ phục vụ tìm mã; cửa sổ `resources` chỉ được cấp ba lệnh của bảng tài nguyên và không đọc được mã; chính sách nội dung chặn nguồn ngoài binary.
+Đã có trong mã: agent PTY chạy dưới cùng Supervisor và tiến trình canh với terminal; chương trình, tham số và môi trường lấy từ settings file, chỉ đổi được sau hộp xác nhận, mặc định Claude/Codex tìm thấy trong `PATH` của shell đăng nhập nhưng tắt; tạo/xoá worktree với cách ly Git; IPC chỉ nhận mã worktree, tên agent, nơi chạy, tên agent để làm mới model hoặc mã tab để mở tệp; giao diện hiện trạng thái và nhãn nhà cung cấp của từng phiên. Test gồm repo tạm có hook/filter độc, worktree bẩn, chương trình giả, shell đăng nhập treo hoặc hỏng, và Desk bị SIGKILL. Cửa sổ `main` được cấp 46 lệnh IPC, trong đó `search_stream` và `cancel_search` chỉ phục vụ tìm mã; cửa sổ `resources` chỉ được cấp ba lệnh của bảng tài nguyên và không đọc được mã; chính sách nội dung chặn nguồn ngoài binary.
 
 Terminal:
 
@@ -85,6 +85,17 @@ Terminal:
 - Liên kết trong đầu ra không bấm được.
 - Để tìm tiến trình đã tách, Desk gắn một mã phiên vào môi trường của shell và khi dừng thì đọc danh sách tiến trình kèm môi trường bằng `ps`. Phần đọc được chỉ dùng để so mã, không lưu và không gửi đi đâu.
 - Giới hạn: macOS không cho đọc môi trường của chương trình thuộc hệ điều hành. Chương trình loại đó tự tách hẳn khỏi shell trong chưa tới một giây, trước khi tiến trình canh kịp thấy, thì có thể còn sót. Buộc dừng cả Desk lẫn tiến trình canh cùng lúc cũng không có ai dọn.
+
+Server MCP dùng chung, theo REQ-039 và [ADR-0016](../decisions/ADR-0016-desk-agent-companions.md):
+
+- Thêm server phải qua hộp xác nhận của hệ điều hành như cách chạy agent, vì server là chương trình hoặc địa chỉ do phần dán chọn. Hộp hiện lệnh hoặc URL và tên biến, tên header; Huỷ thì không ghi và không chạy gì.
+- Danh sách và giá trị bí mật nằm trong `settings.json` quyền `0600`. Trang chỉ nhận tên biến, tên header và kết nối đã che.
+- Desk chỉ chạy hoặc kết nối tới server khi người dùng thêm hoặc bấm kiểm lại, không kiểm nền. Server dạng lệnh chạy trong thư mục tạm, nhận một `initialize`, có tối đa 30 giây và 256 KiB đầu ra, rồi cả nhóm tiến trình bị dừng.
+- Server dạng URL được kiểm bằng `/usr/bin/curl` tới đúng URL đã lưu: không theo chuyển hướng, không qua proxy, chỉ `http` và `https`, tối đa 10 giây. URL và header đi qua stdin, không nằm trong tham số và không ghi ra đĩa.
+- Claude nhận server qua `--mcp-config=<tệp>`. Tệp quyền `0600` trong thư mục quyền `0700` cạnh tệp cài đặt, bị xoá khi phiên kết thúc; tệp còn sót của Desk đã chết bị xoá ở lần mở sau.
+- Codex nhận server qua `-c mcp_servers.<tên>`. Giá trị biến môi trường và header đi qua môi trường của tiến trình Codex, không nằm trong tham số.
+- Desk chỉ đọc `~/.claude.json` và `~/.codex/config.toml` khi mở mục MCP hoặc khởi chạy agent. Chỉ `Chuyển về FLOW` mới ghi: gỡ đúng một mục, giữ nguyên phần còn lại từng ký tự, ghi bản sao lưu quyền `0600` trước, và dừng nếu tệp đổi trong lúc đó. Mục có phần FLOW không giữ được thì không chuyển.
+- Giới hạn: tham số và URL của server truyền cho Codex nằm trong tham số tiến trình, nên bí mật viết thẳng trong đó thì chương trình khác của cùng người dùng đọc được. Chưa có đăng nhập OAuth.
 
 Sandbox của hệ điều hành cho agent thuộc mốc M4, chưa làm ở mốc W. Ở mốc W, agent có quyền như chính người dùng chạy nó trong terminal.
 

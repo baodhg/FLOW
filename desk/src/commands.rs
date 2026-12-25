@@ -23,6 +23,8 @@ use crate::branches::BranchStatus;
 use crate::folder::{OpenedFolder, Selection};
 use crate::folder_changes::{self, FolderChanges};
 use crate::inbox::{InboxSettings, InboxState};
+use crate::mcp_paste::McpPaste;
+use crate::mcp_servers::{McpChange, McpList, McpMove, McpScene, McpServers};
 use crate::places::{Place, allowed_folders, worktree_folder};
 use crate::review::{self, WorktreeList};
 use crate::settings::SettingsFile;
@@ -742,6 +744,101 @@ pub fn remove_agent_worktree(
 #[tauri::command(async)]
 pub fn forget_agent_session(id: u64, agents: State<'_, AgentRuntime>) -> Answer<()> {
     answer("forget_agent_session", |_| agents.forget(id))
+}
+
+fn mcp_scene(selection: &Selection, agents: &AgentRuntime) -> Result<McpScene> {
+    let definitions = agents.registry.settings()?.definitions();
+    McpScene::new(definitions, selection.folder().as_deref())
+}
+
+#[tauri::command(async)]
+pub fn list_mcp_servers(
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    mcp: State<'_, McpServers>,
+) -> Answer<McpList> {
+    answer("list_mcp_servers", |_| {
+        mcp.list(&mcp_scene(&selection, &agents)?)
+    })
+}
+
+#[tauri::command(async)]
+pub fn read_mcp_paste(text: String, mcp: State<'_, McpServers>) -> Answer<McpPaste> {
+    answer("read_mcp_paste", |_| mcp.read_paste(&text))
+}
+
+#[tauri::command(async)]
+pub fn add_mcp_servers<R: Runtime>(
+    text: String,
+    names: Vec<String>,
+    app: AppHandle<R>,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    mcp: State<'_, McpServers>,
+    confirmation: State<'_, Confirmation<R>>,
+) -> Answer<McpList> {
+    answer("add_mcp_servers", |_| {
+        let _turn = confirmation.turn()?;
+        let scene = mcp_scene(&selection, &agents)?;
+        mcp.add(&text, &names, &scene, |review| {
+            confirmation.ask(&app, review)
+        })?;
+        mcp.list(&scene)
+    })
+}
+
+#[tauri::command(async)]
+pub fn check_mcp_servers(
+    names: Vec<String>,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    mcp: State<'_, McpServers>,
+) -> Answer<McpList> {
+    answer("check_mcp_servers", |_| {
+        mcp.check(&names)?;
+        mcp.list(&mcp_scene(&selection, &agents)?)
+    })
+}
+
+#[tauri::command(async)]
+pub fn change_mcp_server(
+    name: String,
+    change: McpChange,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    mcp: State<'_, McpServers>,
+) -> Answer<McpList> {
+    answer("change_mcp_server", |_| {
+        let scene = mcp_scene(&selection, &agents)?;
+        mcp.change(&name, &change, &scene)?;
+        mcp.list(&scene)
+    })
+}
+
+#[tauri::command(async)]
+pub fn remove_mcp_server(
+    name: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    mcp: State<'_, McpServers>,
+) -> Answer<McpList> {
+    answer("remove_mcp_server", |_| {
+        mcp.remove(&name)?;
+        mcp.list(&mcp_scene(&selection, &agents)?)
+    })
+}
+
+#[tauri::command(async)]
+pub fn move_agent_mcp_server(
+    name: String,
+    agent: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    mcp: State<'_, McpServers>,
+) -> Answer<McpMove> {
+    answer("move_agent_mcp_server", |_| {
+        mcp.move_from_agent(&name, &agent, &mcp_scene(&selection, &agents)?)
+    })
 }
 
 #[tauri::command(async)]
