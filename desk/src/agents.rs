@@ -3,7 +3,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use flow_local::branch_trail::StartPoint;
 use flow_local::error::{Error, ErrorCode, Result, require};
@@ -18,6 +18,7 @@ use crate::agent_launch::{
     changed_definition, choices_of,
 };
 use crate::branches::BranchWatch;
+use crate::file_changes::AgentRun;
 use crate::search_path::SearchPath;
 use crate::settings::SettingsFile;
 use crate::terminals::described;
@@ -132,7 +133,7 @@ pub struct AgentSessionInfo {
 }
 
 impl AgentSessionInfo {
-    fn is_active(&self) -> bool {
+    pub fn is_active(&self) -> bool {
         self.state == "running" || self.state == "waiting"
     }
 }
@@ -380,6 +381,7 @@ struct RunningAgent {
     owned_by: Option<PathBuf>,
     started: Instant,
     ran_for: Option<Duration>,
+    run: AgentRun,
     was_stopped: bool,
     exit_code: Option<u32>,
     error: Option<String>,
@@ -438,6 +440,7 @@ impl AgentSupervisor {
         for (name, value) in launch.environment {
             config = config.environment(name, value);
         }
+        let from = SystemTime::now();
         let terminal = self.pty.open(config).map_err(|error| {
             Error::new(ErrorCode::Internal, "cannot start configured agent").caused_by(error)
         })?;
@@ -456,6 +459,7 @@ impl AgentSupervisor {
                     owned_by: place.repository,
                     started: Instant::now(),
                     ran_for: None,
+                    run: AgentRun::new(id, from),
                     was_stopped: false,
                     exit_code: None,
                     error: None,
@@ -488,8 +492,12 @@ impl AgentSupervisor {
                     "running"
                 };
                 let ran_for = session.started.elapsed();
+                let now = SystemTime::now();
+                let quiet_for = session.terminal.quiet_for();
+                session.run.hear(now, quiet_for, IDLE_AFTER);
                 if session.exit_code.is_some() || state == "failed" {
                     session.ran_for.get_or_insert(ran_for);
+                    session.run.end(now);
                 }
                 AgentSessionInfo {
                     id: session.terminal.id(),
@@ -552,11 +560,25 @@ impl AgentSupervisor {
     }
 
     pub fn is_active_in(&self, worktree: &Path, except: Option<u64>) -> bool {
-        self.list().iter().any(|session| {
-            session.is_active()
-                && Some(session.id) != except
-                && Path::new(&session.worktree) == worktree
-        })
+        let sessions = self.sessions_in(worktree);
+        let mut others = sessions.iter().filter(|session| Some(session.id) != except);
+        others.any(AgentSessionInfo::is_active)
+    }
+
+    pub fn sessions_in(&self, worktree: &Path) -> Vec<AgentSessionInfo> {
+        let mut sessions = self.list();
+        sessions.retain(|session| Path::new(&session.worktree) == worktree);
+        sessions
+    }
+
+    pub fn runs_in(&self, worktree: &Path) -> Vec<AgentRun> {
+        let listed = self.sessions_in(worktree);
+        let sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        let runs = listed.iter().filter_map(|session| {
+            let session = sessions.get(&session.id)?;
+            Some(session.run.clone())
+        });
+        runs.collect()
     }
 
     pub fn stop_all(&self) {

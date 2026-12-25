@@ -162,11 +162,21 @@ export interface BranchPoint {
   head: string;
 }
 
+export interface ChangedFile {
+  path: string;
+  status: DiffFile["status"];
+  changed_at: number;
+  sessions: number[];
+}
+
 export interface BranchStatus {
   worktree: string;
   start: BranchPoint | null;
   current: BranchPoint | null;
   changed_files: number;
+  files: ChangedFile[];
+  files_omitted: number;
+  files_error: ErrorBody | null;
   trail: BranchTrail | null;
   error: ErrorBody | null;
 }

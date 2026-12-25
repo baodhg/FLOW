@@ -948,3 +948,143 @@ fn không_chụp_được_điểm_xuất_phát_thì_agent_vẫn_chạy_và_nêu_
     assert_eq!(tree["start"], Value::Null);
     assert!(!tree["error"]["causes"].as_array().unwrap().is_empty());
 }
+
+fn listed<'a>(tree: &'a Value, path: &str) -> Option<&'a Value> {
+    let mut files = tree["files"].as_array()?.iter();
+    files.find(|file| file["path"] == path)
+}
+
+fn has_file(tree: &Value, path: &str) -> bool {
+    listed(tree, path).is_some()
+}
+
+#[test]
+fn tệp_agent_đổi_gán_cho_agent_còn_tệp_bẩn_từ_trước_thì_không() {
+    let bench = Bench::new();
+    bench.repository("repo");
+    bench.write("repo/before.ts", "before\n");
+    bench.write("repo/.env.local", "TOKEN=1\n");
+    bench.settings("sleep 0.3; echo work > made.ts; echo done; read line");
+    let desk = bench.desk();
+    desk.call("watch_branches", json!({ "output": "__CHANNEL__:5" }))
+        .unwrap();
+    let session = desk.start_agent(".", json!({ "kind": "here" }));
+    let repo = bench.at("repo");
+    let tree = desk.tree(&repo, |tree| has_file(tree, "before.ts"));
+    assert_eq!(listed(&tree, "before.ts").unwrap()["sessions"], json!([]));
+    thread::sleep(Duration::from_millis(600));
+    desk.stop_agent(&session);
+    let tree = desk.tree(&repo, |tree| has_file(tree, "made.ts"));
+    let made = listed(&tree, "made.ts").unwrap();
+    assert_eq!(made["status"], "untracked");
+    assert_eq!(made["sessions"], json!([session["id"]]));
+    assert!(made["changed_at"].as_u64().unwrap() > 0);
+    assert_eq!(listed(&tree, "before.ts").unwrap()["sessions"], json!([]));
+    assert!(!has_file(&tree, ".env.local"));
+    assert_eq!(tree["files_omitted"], 1);
+    assert_eq!(tree["files_error"], Value::Null);
+}
+
+#[test]
+fn tệp_đã_commit_và_tệp_bị_xoá_vẫn_hiện_dưới_agent() {
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let repo = bench.at("repo");
+    let session = desk.start_agent(".", json!({ "kind": "here" }));
+    desk.tree(&repo, |tree| tree["trail"].is_object());
+    bench.commit("repo", "kept.ts");
+    let tree = desk.tree(&repo, |tree| has_file(tree, "kept.ts"));
+    let kept = listed(&tree, "kept.ts").unwrap();
+    assert_eq!(kept["status"], "added");
+    assert_eq!(kept["sessions"], json!([session["id"]]));
+    fs::remove_file(bench.at("repo/src/a.ts")).unwrap();
+    desk.stop_agent(&session);
+    let tree = desk.tree(&repo, |tree| has_file(tree, "src/a.ts"));
+    let gone = listed(&tree, "src/a.ts").unwrap();
+    assert_eq!(gone["status"], "deleted");
+    assert_eq!(gone["sessions"], json!([session["id"]]));
+    assert!(has_file(&tree, "kept.ts"));
+}
+
+#[test]
+fn tệp_sửa_tay_sau_khi_agent_dừng_không_gán_và_agent_cũ_giữ_tệp_của_nó() {
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let repo = bench.at("repo");
+    let first = desk.start_agent(".", json!({ "kind": "here" }));
+    bench.commit("repo", "first.ts");
+    desk.stop_agent(&first);
+    desk.wait(|desk| (!desk.is_polling(&repo)).then_some(()));
+    bench.write("repo/by-hand.ts", "me\n");
+    fs::remove_file(bench.at("repo/src/a.ts")).unwrap();
+    let second = desk.start_agent(".", json!({ "kind": "here" }));
+    let tree = desk.tree(&repo, |tree| has_file(tree, "by-hand.ts"));
+    assert_eq!(listed(&tree, "by-hand.ts").unwrap()["sessions"], json!([]));
+    assert_eq!(listed(&tree, "src/a.ts").unwrap()["sessions"], json!([]));
+    assert_eq!(
+        listed(&tree, "first.ts").unwrap()["sessions"],
+        json!([first["id"]])
+    );
+    bench.write("repo/both.ts", "both\n");
+    desk.stop_agent(&second);
+    let tree = desk.tree(&repo, |tree| has_file(tree, "both.ts"));
+    assert_eq!(
+        listed(&tree, "both.ts").unwrap()["sessions"],
+        json!([second["id"]])
+    );
+    desk.call("forget_agent_session", json!({ "id": second["id"] }))
+        .unwrap();
+    let tree = desk.tree(&repo, |tree| {
+        listed(tree, "both.ts").is_some_and(|file| file["sessions"] == json!([]))
+    });
+    assert_eq!(
+        listed(&tree, "first.ts").unwrap()["sessions"],
+        json!([first["id"]])
+    );
+}
+
+#[test]
+fn hai_agent_cùng_chạy_thì_tệp_gán_cho_cả_hai() {
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let repo = bench.at("repo");
+    let first = desk.start_agent(".", json!({ "kind": "here" }));
+    let second = desk.start_agent(".", json!({ "kind": "here" }));
+    bench.write("repo/shared.ts", "shared\n");
+    desk.stop_agent(&first);
+    let tree = desk.tree(&repo, |tree| has_file(tree, "shared.ts"));
+    assert_eq!(
+        listed(&tree, "shared.ts").unwrap()["sessions"],
+        json!([first["id"], second["id"]])
+    );
+}
+
+#[test]
+fn agent_chuyển_sang_chờ_thì_đọc_lại_tệp_ngay() {
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let repo = bench.at("repo");
+    let session = desk.start_agent(".", json!({ "kind": "here" }));
+    desk.tree(&repo, |tree| tree["trail"].is_object());
+    bench.write("repo/quiet.ts", "quiet\n");
+    thread::sleep(Duration::from_secs(9));
+    let tree = desk.tree(&repo, |tree| has_file(tree, "quiet.ts"));
+    assert_eq!(
+        listed(&tree, "quiet.ts").unwrap()["sessions"],
+        json!([session["id"]])
+    );
+}
+
+#[test]
+fn không_đọc_được_tệp_đã_đổi_thì_nêu_nguyên_nhân() {
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let repo = bench.at("repo");
+    let session = desk.start_agent(".", json!({ "kind": "here" }));
+    desk.tree(&repo, |tree| tree["trail"].is_object());
+    fs::write(bench.at("repo/.git/index"), "broken").unwrap();
+    desk.stop_agent(&session);
+    let tree = desk.tree(&repo, |tree| tree["files_error"].is_object());
+    assert_eq!(tree["files"], json!([]));
+    assert!(!tree["files_error"]["causes"].as_array().unwrap().is_empty());
+}

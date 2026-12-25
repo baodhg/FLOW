@@ -23,7 +23,7 @@ import { removeComment, restoreComment, saveDraft } from "../reviewNotes";
 import { FailureNotice } from "./FailureNotice";
 import { CommentCard, DraftCard, RemovedCard } from "./ReviewComments";
 import { ReviewNotice, readinessOf, useReview } from "./ReviewContext";
-import { LineCounts, StatusLetter } from "./ReviewFiles";
+import { LineCounts, OMITTED_LABELS, StatusLetter } from "./ReviewFiles";
 import type { ReviewFile } from "./reviewFile";
 import { useStepKeys } from "./useStepKeys";
 
@@ -144,6 +144,11 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
             {review.isFallback && (
               <span className="rv-warn" data-tip="Điểm xuất phát không còn là tổ tiên của HEAD">
                 Từ merge-base
+              </span>
+            )}
+            {review.missing !== undefined && (
+              <span className="rv-warn" role="status" data-tip={[review.missing, OMITTED_LABELS[report?.omitted.find(({ path }) => path === review.missing)?.reason ?? ""]].filter(Boolean).join("\n")}>
+                Không có {review.missing.split("/").at(-1)} trong diff
               </span>
             )}
             <i />

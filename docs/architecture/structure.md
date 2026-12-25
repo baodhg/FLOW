@@ -89,6 +89,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/app_usage.rs` | Đọc CPU, RAM, mạng của tiến trình rồi gộp theo ứng dụng |
 | `src/machine.rs` | Đọc chip, RAM, swap, runtime đã cài |
 | `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái/diff, tạo/xoá worktree qua lệnh Git đã cách ly |
+| `src/changed_paths.rs` | Đọc tên, trạng thái và giờ sửa của tệp chưa commit và tệp đã commit từ một điểm |
 | `src/branch_trail.rs` | Chụp điểm xuất phát, đọc lịch sử nhánh, poll worktree và tạo diff có nhãn |
 | `src/process.rs` | Chạy chương trình khác có giới hạn thời gian |
 | `terminal/Cargo.toml` | Khai báo crate PTY cho Desk |
@@ -141,6 +142,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/agent_launch.rs` | Ghép dòng lệnh agent từ quyền, model, effort và tham số; kiểm thay đổi và soạn nội dung hộp xác nhận |
 | `desk/src/search_path.rs` | Hỏi shell đăng nhập một lần để lấy `PATH`, tìm chương trình agent trong đó |
 | `desk/src/branches.rs` | Giữ điểm xuất phát của từng cây trong bộ nhớ, đọc nhánh mỗi giây khi cây có agent chạy, đẩy thay đổi cho trang |
+| `desk/src/file_changes.rs` | Gán tệp đã đổi cho phiên agent theo giờ sửa và khoảng agent chạy |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
 | `desk/src/review.rs` | Danh sách worktree để soát, mã worktree tính từ thư mục đang mở |
 | `desk/src/terminals.rs` | Mở terminal, gửi đầu ra theo nhịp đọc của trang, dừng khi thoát |
@@ -181,6 +183,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/agentText.test.ts` | Test tên, thời gian và văn bản dán |
 | `ui/src/branchTrail.ts` | Dòng nhánh, danh sách nhánh đã đổi, chế độ và tên gốc của diff |
 | `ui/src/branchTrail.test.ts` | Test dòng nhánh, danh sách nhánh và chế độ diff |
+| `ui/src/activity.ts` | Nhóm phiên theo trạng thái, chia tệp cho từng phiên và phần không gán |
+| `ui/src/activity.test.ts` | Test nhóm phiên, nhãn ước đoán và số tệp không hiện |
 | `ui/src/interfaceStore.ts` | Đọc và lưu bố cục vào tệp cài đặt |
 | `ui/src/interfaceStore.test.ts` | Test gộp lần lưu, bỏ giá trị mặc định và không ghi khi đọc hỏng |
 | `ui/src/searchHits.ts` | Gom chỗ khớp theo worktree và tệp, cắt đoạn hiện |
@@ -219,6 +223,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/quick-open.css` | Kiểu của bảng Đi tới |
 | `ui/src/screens/SideBars.tsx` | Thanh icon bên trái để đổi màn và thanh icon của khung phải |
 | `ui/src/screens/WorktreeTree.tsx` | Cây repo, worktree và phiên agent |
+| `ui/src/screens/ActivityList.tsx` | Nút đổi Worktree và Agent ở thanh bên, danh sách Hoạt động |
+| `ui/src/screens/activity.css` | Kiểu của danh sách Hoạt động |
 | `ui/src/screens/worktrees.ts` | Tên, mã và nhánh của worktree để hiện |
 | `ui/src/screens/NewAgent.tsx` | Bảng tạo phiên: worktree mới hoặc chạy tại đây |
 | `ui/src/screens/AgentSettings.tsx` | Dòng agent và quyền chung trong Cài đặt |

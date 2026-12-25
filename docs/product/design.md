@@ -60,7 +60,7 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 | Vùng | Chứa |
 |---|---|
 | Thanh icon trái | Workspace, Tổng quan ở trên; Cài đặt ở đáy |
-| Thanh bên | Ô Đi tới, cây repo, worktree và phiên agent |
+| Thanh bên | Ô Đi tới, nút đổi giữa cây Worktree và danh sách Agent |
 | Giữa | Nhóm tab: phiên agent, diff, tệp, terminal |
 | Khung dưới | Terminal của worktree đang chọn, đầu ra agent chỉ đọc |
 | Khung bên phải | Tệp, Tìm mã, Thay đổi, Nhận xét; đổi bằng thanh icon sát mép phải |
@@ -86,6 +86,20 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 - Worktree Desk không được đọc thì hiện mờ, tooltip nêu lý do và đường dẫn.
 - Nút `+` mở bảng ngay cạnh cây: "Worktree mới" được chọn sẵn, "Chạy tại đây" phải chọn lại mỗi lần. `Enter` là chạy.
 - Thanh bên gập thì còn icon worktree và icon trạng thái phiên.
+
+#### Hoạt động
+
+Người dùng duyệt ngày 2026-12-25. Đi theo REQ-032.
+
+- Thanh bên có nút đổi giữa "Worktree" và "Agent", cạnh đó là nút Đọc lại. Mở Desk thì là Worktree. Có phiên đang chờ hoặc lỗi thì icon ở "Agent" có chấm cam.
+- "Agent" gồm phiên của mọi worktree, nhóm theo trạng thái: Đang chờ, Lỗi, Đang chạy, Đã dừng, Đã xong. Nhóm rỗng không hiện, nhóm nào cũng gập được và có số phiên.
+- Mỗi phiên có icon trạng thái, tên, repo, thời gian, nhãn "Gửi mã tới …", dòng nhánh và số tệp. Phiên lỗi có thêm nguyên nhân hoặc mã thoát.
+- Danh sách tệp chỉ mở sẵn ở phiên đang xem, hiện năm tệp mới đổi nhất, phần còn lại sau nút "Còn N". Tệp có chữ trạng thái như ở Thay đổi; tooltip có đường dẫn và giờ đổi.
+- Bấm phiên thì mở tab agent. Bấm tệp thì mở diff của cây và cuộn tới tệp đó. Kiểu so sánh đang chọn không có tệp thì chuyển sang "Từ lúc bắt đầu"; vẫn không có thì thanh diff ghi "Không có … trong diff".
+- Cây có hơn một phiên thì số tệp có nhãn "ước đoán". Tệp gán cho nhiều phiên hiện dưới từng phiên, kèm icon agent và số phiên; tooltip nêu tên các phiên kia.
+- Tệp đổi khi không có agent nào chạy, tệp đã bẩn từ trước và tệp của phiên đã đóng nằm ở nhóm "Không gán agent", chia theo worktree.
+- Tệp không nêu tên thì đếm ở "Không hiện N". Số này tính cho cả cây: cây có một phiên thì nằm dưới phiên đó, cây có nhiều phiên thì nằm ở "Không gán agent".
+- Không đọc được tệp đã đổi thì phiên hiện nguyên nhân thay cho số tệp. Chưa có phiên nào thì ghi "Chưa có agent".
 
 #### Nhóm tab
 

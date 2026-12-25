@@ -1,11 +1,11 @@
 import { useState } from "react";
-import type { DiffReport } from "../core";
+import type { DiffFile, DiffReport } from "../core";
 import type { BranchGroups, ListedBranch } from "../branchTrail";
 import { count } from "../format";
 import { BranchIcon, ChevronDownIcon, CommentIcon } from "../kit";
 import type { ReviewFile } from "./reviewFile";
 
-const OMITTED_LABELS: Record<string, string> = {
+export const OMITTED_LABELS: Record<string, string> = {
   sensitive_path: "Giống tệp bí mật",
   hidden: "Tệp ẩn",
   build_directory: "Kết quả build",
@@ -25,7 +25,7 @@ const STATUS = {
   untracked: { letter: "U", name: "Chưa theo dõi" },
 } as const;
 
-export function StatusLetter({ file }: { file: ReviewFile["file"] }) {
+export function StatusLetter({ file }: { file: Pick<DiffFile, "status" | "old_path"> }) {
   const { letter, name } = STATUS[file.status];
   const full = file.old_path ? `${name} từ ${file.old_path}` : name;
   return (
@@ -44,7 +44,7 @@ export function LineCounts({ added, removed }: { added: number; removed: number 
   );
 }
 
-function PathName({ path }: { path: string }) {
+export function PathName({ path }: { path: string }) {
   const slash = path.lastIndexOf("/");
   return (
     <>

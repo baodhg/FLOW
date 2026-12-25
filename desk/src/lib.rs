@@ -2,6 +2,7 @@ pub mod agent_launch;
 pub mod agents;
 pub mod branches;
 pub mod commands;
+pub mod file_changes;
 pub mod folder;
 #[cfg(target_os = "macos")]
 pub mod menu_bar;
