@@ -22,6 +22,8 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Phạm vi đóng tab | `CloseScope` | Tab khác, tab bên phải hoặc tab cùng worktree trong nhóm hiện tại |
 | Hoạt động | `ActivityList` | Danh sách phiên agent ở thanh bên, xếp theo trạng thái, kèm tệp đã đổi |
 | Khoảng agent chạy | `AgentRun` | Lúc bắt đầu, lúc kết thúc và các đoạn có đầu ra của một phiên, dùng để gán tệp |
+| Hộp tin | `Inbox` | Danh sách lần một phiên agent chuyển sang chờ, xong hoặc lỗi, gom từ mọi worktree |
+| Thông báo nổi | `Toast` | Thẻ báo mục mới của hộp tin, chỉ hiện trong cửa sổ Desk |
 | Không gán agent | `unassigned` | Tệp đổi khi không có agent nào chạy, hoặc của phiên đã đóng |
 | Danh sách tệp | `FileList` | Tên các tệp mở được của một worktree, không kèm nội dung |
 | Lý do không hiện | `OmitReason` | Vì sao một mục không có tên trong danh sách tệp: `ignored`, `not_regular`, `nested_repository` hoặc một lý do bỏ qua |
@@ -218,6 +220,21 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.exit_code` | số nguyên hoặc null | Mã thoát agent |
 | `AgentSessionInfo.running_seconds` | số nguyên | Số giây đã chạy; dừng đếm khi tiến trình kết thúc |
 | `AgentSessionInfo.error` | chuỗi hoặc null | Lỗi tiến trình hoặc đọc đầu ra |
+| `InboxState.items` | danh sách `InboxItem` | Mục cũ trước, mới sau, tối đa 200 |
+| `InboxState.dropped` | số nguyên | Số mục cũ đã bỏ vì vượt 200 |
+| `InboxState.problems` | danh sách `ErrorBody` | Lỗi đang còn: tệp hộp tin hỏng hoặc không đọc, không ghi được; cài đặt hộp tin không dùng được |
+| `InboxItem.id` | số nguyên | Mã mục, tăng dần |
+| `InboxItem.agent` | chuỗi | Tên agent |
+| `InboxItem.worktree` | đường dẫn | Cây của phiên |
+| `InboxItem.branch` | chuỗi | Nhánh của cây lúc phiên bắt đầu |
+| `InboxItem.kind` | `waiting`, `done` hoặc `failed` | Phiên vừa chuyển sang chờ, xong với mã 0, hoặc lỗi. Phiên người dùng bấm Dừng không sinh mục |
+| `InboxItem.at` | số nguyên | Lúc Desk thấy lần chuyển, mili giây từ mốc Unix |
+| `InboxItem.read` | đúng hoặc sai | Đã đọc |
+| `InboxItem.session` | số nguyên hoặc null | Mã phiên để mở tab; null với mục có từ lần mở Desk trước, vì mã phiên được cấp lại |
+| `InboxSettings.waiting` | đúng hoặc sai | Có sinh mục khi agent chờ không; mặc định đúng |
+| `InboxSettings.done` | đúng hoặc sai | Có sinh mục khi agent xong không; mặc định đúng |
+| `InboxSettings.failed` | đúng hoặc sai | Có sinh mục khi agent lỗi không; mặc định đúng |
+| `InboxSettings.muted_worktrees` | danh sách đường dẫn đầy đủ | Cây không sinh mục |
 | `AgentSessionInfo.resumed_from` | chuỗi hoặc null | Mã phiên cũ đang được tiếp tục; null với phiên mới |
 | `AgentSessionInfo.resumed_title` | chuỗi hoặc null | Tiêu đề phiên cũ, đã che bí mật |
 | `PastSessionList.sessions` | danh sách `PastSession` | Phiên cũ khớp truy vấn, mới nhất trước, tối đa 500 |
@@ -308,6 +325,9 @@ Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `
 | `place` của `create_agent_session` | `kind` là `new_worktree`, kèm `name` và `base`, hoặc `here` để chạy trong cây có sẵn |
 | `mode`, `branch` của `read_diff` | `mode` là một giá trị của `DiffMode`; `branch` là tên nhánh cục bộ, vắng thì đọc cây đang có |
 | `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |
+| `output` của `watch_inbox` | Kênh nhận `InboxState` ngay khi gọi và mỗi khi có thay đổi |
+| `ids` của `mark_inbox_read` | Mã các mục chuyển sang đã đọc; mã không còn thì bỏ qua |
+| `settings` của `save_inbox_settings` | Toàn bộ `InboxSettings`, lưu dưới khoá `inbox` của tệp cài đặt; chỉ ghi mục khác mặc định |
 | `name`, `value` của `save_interface` | Tên và giá trị một phần bố cục, lưu dưới khoá `interface` của tệp cài đặt; `null` là xoá |
 
 ### Lớp bọc chung

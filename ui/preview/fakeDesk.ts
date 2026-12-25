@@ -1,4 +1,5 @@
 import type { AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList } from "../src/core";
+import { handlers as inboxHandlers } from "./fake/inbox";
 import { handlers as sessionHistoryHandlers } from "./fake/session-history";
 
 interface Channel<Message> {
@@ -71,7 +72,7 @@ const worktrees = (): WorktreeList => ({
   worktrees: TREES.map((path, index) => ({
     id: index === 0 ? null : `tree-${index}`,
     path,
-    repository: ROOT,
+    repository: "flow",
     base_branch: index === 0 ? null : "main",
     branch: branchName(path),
     changed: index * 2,
@@ -256,6 +257,7 @@ const handlers: Record<string, Handler> = {
   resources: () => ({ interval_seconds: 1, samples: [], pressure: "normal", core_groups: [] }),
   resource_apps: () => ({ apps: [], total: 0, measuring: false }),
   close_resources: () => null,
+  ...inboxHandlers,
   ...sessionHistoryHandlers,
 };
 
