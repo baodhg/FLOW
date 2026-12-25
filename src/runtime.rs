@@ -12,6 +12,7 @@ use ureq::{Agent, Body};
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::workspace::redact;
 
+const REASONING_LIMIT: usize = 256;
 const HEALTH_LIMIT: Duration = Duration::from_secs(2);
 const MAX_ERROR_BYTES: u64 = 64 * 1024;
 const MAX_REASON_CHARS: usize = 200;
@@ -73,6 +74,14 @@ pub struct Model {
     pub runtime: String,
 }
 
+#[derive(Debug)]
+pub(crate) struct Reply {
+    pub missing_reasoning: bool,
+    pub calls: Vec<serde_json::Value>,
+    pub content: String,
+    pub timings: Timings,
+}
+
 pub struct LlamaServer {
     endpoint: LoopbackEndpoint,
 }
@@ -100,8 +109,14 @@ impl LlamaServer {
     }
 
     pub fn model(&self) -> Result<Model> {
+        self.properties().map(|(model, _)| model)
+    }
+
+    pub(crate) fn properties(&self) -> Result<(Model, usize)> {
         #[derive(Deserialize)]
         struct Props {
+            #[serde(default)]
+            default_generation_settings: serde_json::Value,
             model_path: String,
             build_info: String,
         }
@@ -115,18 +130,27 @@ impl LlamaServer {
             .rsplit(['/', '\\'])
             .next()
             .unwrap_or_default();
-        Ok(Model {
-            name: name.to_owned(),
-            runtime: props.build_info,
-        })
+        Ok((
+            Model {
+                name: name.to_owned(),
+                runtime: props.build_info,
+            },
+            props.default_generation_settings["n_ctx"]
+                .as_u64()
+                .unwrap_or(0) as usize,
+        ))
     }
 
     pub fn tokenize(&self, content: &str) -> Result<Vec<u32>> {
+        self.token_ids(&json!({ "content": content }))
+    }
+
+    fn token_ids(&self, request: &serde_json::Value) -> Result<Vec<u32>> {
         #[derive(Deserialize)]
         struct Tokens {
             tokens: Vec<u32>,
         }
-        let reply: Tokens = self.post("tokenize", &json!({ "content": content }))?;
+        let reply: Tokens = self.post("tokenize", request)?;
         Ok(reply.tokens)
     }
 
@@ -149,6 +173,96 @@ impl LlamaServer {
         )
     }
 
+    pub(crate) fn generate(
+        &self,
+        mut request: serde_json::Value,
+        budget: usize,
+        thinking: bool,
+    ) -> Result<Option<Reply>> {
+        #[derive(Deserialize)]
+        struct Template {
+            prompt: String,
+        }
+        let limit = 1536 + if thinking { REASONING_LIMIT } else { 0 };
+        request["temperature"] = json!(0);
+        request["max_tokens"] = json!(limit);
+        request["chat_template_kwargs"] = json!({"enable_thinking":thinking});
+        if thinking {
+            request["reasoning_budget_tokens"] = json!(REASONING_LIMIT);
+        }
+        let template:Template=self.post("apply-template",&json!({"messages":request["messages"],"tools":request.get("tools").cloned().unwrap_or(json!([])),"chat_template_kwargs":request["chat_template_kwargs"]}))?;
+        let count = self
+            .token_ids(&json!({"content":template.prompt,"add_special":true,"parse_special":true}))?
+            .len();
+        if count + limit + 64 > budget {
+            return Ok(None);
+        }
+        #[derive(Deserialize)]
+        struct Chat {
+            choices: Vec<Choice>,
+            timings: Timings,
+        }
+        #[derive(Deserialize)]
+        struct Choice {
+            finish_reason: String,
+            message: Message,
+        }
+        #[derive(Deserialize)]
+        struct Message {
+            content: Option<String>,
+            #[serde(default)]
+            tool_calls: Vec<serde_json::Value>,
+            reasoning_content: Option<String>,
+        }
+        let chat: Chat = self.post("v1/chat/completions", &request)?;
+        let choice =
+            chat.choices.into_iter().next().ok_or_else(|| {
+                Error::new(ErrorCode::ModelFailed, "the model returned no answer")
+            })?;
+        require(
+            choice.finish_reason != "length" && chat.timings.predicted_n <= limit,
+            ErrorCode::ModelFailed,
+            || format!("the answer exceeded the {limit} token limit"),
+        )?;
+        let content = choice.message.content.unwrap_or_default();
+        require(
+            !content.contains("<think>")
+                && !content.contains("</think>")
+                && choice.message.tool_calls.iter().all(|c| {
+                    let raw = c.to_string();
+                    !raw.contains("<think>") && !raw.contains("</think>")
+                }),
+            ErrorCode::ModelFailed,
+            || "model mixed reasoning into the answer; use --reasoning-format deepseek".to_owned(),
+        )?;
+        let thought = choice
+            .message
+            .reasoning_content
+            .filter(|text| !text.trim().is_empty());
+        let missing_reasoning = thinking && thought.is_none();
+        if thinking && let Some(thought) = thought {
+            let count = self
+                .token_ids(&json!({"content": thought, "add_special": false}))?
+                .len();
+            tracing::debug!(reasoning_tokens = count, "checked step reasoning");
+            require(
+                (1..=REASONING_LIMIT).contains(&count),
+                ErrorCode::ModelFailed,
+                || {
+                    format!(
+                        "invalid step reasoning token count {count}; use --reasoning-budget {REASONING_LIMIT}"
+                    )
+                },
+            )?;
+        }
+        Ok(Some(Reply {
+            missing_reasoning,
+            calls: choice.message.tool_calls,
+            content,
+            timings: chat.timings,
+        }))
+    }
+
     fn url(&self, path: &str) -> String {
         format!("http://{}/{path}", self.endpoint.0)
     }
@@ -168,6 +282,23 @@ impl LlamaServer {
     }
 }
 
+pub(crate) fn model_object<T: DeserializeOwned>(text: &str, message: &str) -> Result<T> {
+    require(
+        text.trim_start().starts_with('{'),
+        ErrorCode::ModelFailed,
+        || message.to_owned(),
+    )?;
+    serde_json::from_str(text).map_err(|error| {
+        let location = format!(
+            "{:?} error at line {}, column {}",
+            error.classify(),
+            error.line(),
+            error.column()
+        );
+        Error::new(ErrorCode::ModelFailed, message).caused_by(location)
+    })
+}
+
 fn decode<T: DeserializeOwned>(path: &str, mut response: Response<Body>) -> Result<T> {
     tracing::info!(
         path,
@@ -177,9 +308,11 @@ fn decode<T: DeserializeOwned>(path: &str, mut response: Response<Body>) -> Resu
     if response.status() != 200 {
         return Err(failure(path, response));
     }
-    response.body_mut().read_json().map_err(|error| {
-        let message = format!("unexpected reply from {path}");
-        Error::new(ErrorCode::ModelFailed, message).caused_by(error)
+    response.body_mut().read_json().map_err(|_| {
+        Error::new(
+            ErrorCode::ModelFailed,
+            format!("cannot decode the JSON response from {path}"),
+        )
     })
 }
 
@@ -207,7 +340,12 @@ fn failure(path: &str, mut response: Response<Body>) -> Error {
             } else {
                 ErrorCode::ModelFailed
             };
-            (code, excerpt(&error.message))
+            let detail = if matches!(path, "tokenize" | "apply-template" | "v1/chat/completions") {
+                "model request rejected; response details withheld".to_owned()
+            } else {
+                excerpt(&error.message)
+            };
+            (code, detail)
         }
         Err(_) => (
             ErrorCode::ModelFailed,

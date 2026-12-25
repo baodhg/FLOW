@@ -6,6 +6,7 @@ Mỗi thư mục một trách nhiệm, mỗi tệp một việc. Thêm, đổi t
 FLOW/
 ├── src/                  lõi và CLI
 ├── tests/                hành vi nhìn từ bên ngoài
+├── evals/                câu hỏi có đáp án để chấm model
 ├── desk/                 vỏ ứng dụng Desk bằng Tauri
 ├── quit/                 crate duy nhất dùng `unsafe`: hỏi trước khi macOS thoát Desk
 ├── ui/                   giao diện React dùng chung
@@ -29,6 +30,7 @@ FLOW/
 | `quit/src/` | Trả lời `applicationShouldTerminate` của macOS, nơi duy nhất có `unsafe` | Hộp hỏi, agent, Tauri | `snake_case.rs` |
 | `quit/tests/` | Test gắn vào delegate thật của AppKit | Test của Desk | Theo phần được kiểm |
 | `tests/` | Test hành vi qua API công khai hoặc binary thật | Test hàm nội bộ, dữ liệu từ dự án riêng tư | Theo module hoặc phần được kiểm |
+| `evals/` | Câu hỏi, đáp án, commit của repo công khai được hỏi | Mã chấm, kết quả chạy, dữ liệu riêng tư | Tên lệnh được chấm, `.json` |
 | `desk/` | Crate `flow-desk`: cấu hình Tauri và build | Logic của lõi, plugin Tauri | Tên do Cargo và Tauri quy định |
 | `desk/src/` | Cửa sổ, thư mục đã chọn, lệnh IPC gọi lõi | Đọc tệp hoặc chạy lệnh trực tiếp | `snake_case.rs` |
 | `desk/src/agent_launch/` | Quy ước của từng CLI agent | Khởi chạy tiến trình và đọc cấu hình | `snake_case.rs` |
@@ -76,21 +78,26 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 
 | Tệp | Việc |
 |---|---|
-| `src/main.rs` | Đọc tham số, gọi lõi, in kết quả |
+| `src/main.rs` | Đọc tham số, in kết quả, chọn mã thoát |
+| `src/commands.rs` | Tham số và phần soạn kết quả của từng lệnh |
+
+| `src/ask.rs` | Hỏi model, khai báo các mã lý do loại ý, kiểm khoảng dòng và lấy nguyên văn từ đoạn mã đã đưa |
 | `src/lib.rs` | Khai báo các module của lõi |
 | `src/error.rs` | Mã lỗi, mã thoát, gợi ý |
-| `src/output.rs` | Lớp bọc JSON, metadata, cảnh báo, sinh schema |
+| `src/output.rs` | Lớp bọc JSON, metadata, cảnh báo cả khi trích dẫn bị loại, sinh schema |
 | `src/page.rs` | Con trỏ và thông tin trang |
 | `src/agent_usage.rs` | Đọc bộ đếm Claude và Codex, gộp phản hồi và ảnh hạn mức trong bộ nhớ |
 | `src/agent_protocol.rs` | Trạng thái hoạt động, sự kiện hội thoại, che bí mật và ghép lượt độc lập với chương trình agent |
 | `src/past_sessions.rs` | Danh sách phiên agent cũ giữ trong bộ nhớ: lọc theo thư mục được phép, tìm không dấu, phân trang |
 | `src/workspace.rs` | Quét repo, bỏ tệp nhạy cảm, che dòng giống bí mật |
 | `src/text.rs` | Bỏ dấu, tách tên định danh, ước lượng số token |
+| `src/definitions.rs` | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy |
 | `src/transcripts.rs` | Tìm và đọc bản ghi phiên của Claude và Codex: lượt, tiêu đề, che bí mật, lý do không đọc được |
 | `src/search.rs` | Cắt đoạn và xếp hạng BM25 |
 | `src/exact_search.rs` | Tìm chính xác từng chỗ khớp theo vị trí ký tự |
 | `src/harness.rs` | Đọc luật, plan, ghi nhớ từ FLOW Harness |
 | `src/context.rs` | Ghép luật và mã trong ngân sách token |
+| `src/retrieval.rs` | Tìm BM25, tìm chuỗi, liệt kê khai báo, đọc dòng và theo dõi bằng chứng đã xem |
 | `src/runtime.rs` | Gọi máy chủ model trên loopback |
 | `src/bench.rs` | Đo tốc độ model bằng mã thật |
 | `src/monitor.rs` | Lấy mẫu CPU, RAM, swap, áp lực bộ nhớ và mạng trên macOS |
@@ -112,6 +119,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 
 | Tệp | Giữ điều gì |
 |---|---|
+| `tests/definitions.rs` | Hằng số được nhắc phải kèm đúng dòng định nghĩa |
 | `tests/search.rs` | Tìm đúng, không lộ bí mật, không ra ngoài repo |
 | `tests/exact_search.rs` | Tìm từng chỗ khớp, tuỳ chọn, giới hạn và phạm vi nhiều repo |
 | `tests/workspace.rs` | Mở một tệp: không ra ngoài repo, không qua liên kết, che bí mật. Liệt kê tên tệp: đếm phần không hiện và phần bị cắt |
@@ -123,6 +131,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/process.rs` | Chương trình treo bị dừng đúng hạn |
 | `tests/git.rs` | Repo, worktree, diff, bỏ tệp nhạy cảm và cách ly cấu hình git |
 | `tests/cli.rs` | Binary thật: response, lỗi, phân trang, log |
+| `tests/ask.rs` | Trích dẫn bịa bị loại, trích dẫn đúng có số dòng thật |
+| `tests/ask_eval.rs` | Chấm `evals/ask.json` bằng model thật; chỉ chạy khi gọi |
 | `tests/schemas.rs` | JSON Schema trong tài liệu khớp với mã |
 | `tests/version.rs` | Kiểm tra các crate kế thừa phiên bản, Desk và giao diện không khai số riêng |
 | `tests/docs.rs` | Tài liệu khớp với nhau và với mã |
@@ -419,6 +429,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/fonts/jetbrains-mono-vietnamese-wght-normal.woff2` | Chữ mã, tiếng Việt |
 | `ui/src/kit/fonts/jetbrains-mono-OFL.txt` | Giấy phép JetBrains Mono |
 
+## Bộ đo
+
+| Tệp | Nội dung |
+|---|---|
+| `evals/ask.json` | 30 câu hỏi cho `ask`, gồm cả câu không có đáp án |
+
 ## Tài liệu
 
 | Tệp | Nội dung |
@@ -434,6 +450,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `docs/architecture/structure.md` | Tệp này |
 | `docs/architecture/output-contract.md` | Chuẩn response, phân trang, metadata, lỗi, log |
 | `docs/architecture/security.md` | Ranh giới tin cậy và giới hạn an toàn |
+| `docs/schemas/ask.json` | Schema của `ask --json` |
 | `docs/schemas/bench.json` | Schema của `bench --json` |
 | `docs/schemas/branch-diff.json` | Schema diff lõi có nhãn `since_start`, `against_base` hoặc `uncommitted` |
 | `docs/schemas/branch-poll.json` | Schema trạng thái poll của worktree |
@@ -467,7 +484,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 
 | Cần thêm | Đặt ở |
 |---|---|
-| Cách in hoặc tham số dòng lệnh | `src/main.rs` |
+| Lệnh mới, tham số, câu chữ hiện ra | `src/commands.rs` |
 | Trường, cảnh báo hoặc metadata trong JSON | `src/output.rs`, rồi sinh lại schema |
 | Mã lỗi | `src/error.rs` |
 | Khả năng của lõi | Module có sẵn cùng trách nhiệm; không có thì module mới trong `src/` |

@@ -14,6 +14,7 @@
 | [ADR-0008](ADR-0008-open-source.md) | Mở mã nguồn theo hai bước, `MIT OR Apache-2.0` | Đã chốt |
 | [ADR-0009](ADR-0009-output-contract.md) | Một chuẩn đầu ra cho mọi lệnh | Đã chốt |
 | [ADR-0010](ADR-0010-browser-ui-before-desktop.md) | Giao diện trên localhost trước, Desk bọc lại sau | Đã thay thế một phần |
+| [ADR-0011](ADR-0011-citations-from-quotes.md) | Model chọn dòng, FLOW lấy nguyên văn | Đã chốt |
 | [ADR-0012](ADR-0012-mcp-stdio.md) | Công cụ chỉ đọc qua MCP stdio | Đã chốt |
 | [ADR-0013](ADR-0013-personal-settings-file.md) | Cài đặt cá nhân nằm trong một tệp ngoài repo | Đã chốt |
 | [ADR-0014](ADR-0014-tauri-desk-workspace.md) | Desk dùng Tauri, mở mốc không gian làm việc song song M2 | Đã chốt |
