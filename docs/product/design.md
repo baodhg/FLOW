@@ -53,7 +53,9 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 - Vị trí, phím tắt và cách bấm theo VS Code; cây worktree và phiên agent theo Orca. Chỉ làm khác khi quy chuẩn đó không có thứ FLOW cần.
 - Không có câu giải thích trong Workspace. Tên việc nằm trên nút hoặc tooltip, số đếm và chữ cái trạng thái đứng một mình.
 - Mỗi phần chỉ có một nơi. Khung không lặp lại thứ tab đang hiện.
-- Nhãn "Gửi mã tới …" của agent trên mây luôn hiện ở cây, ở bảng tạo phiên và ở đầu tab, không giấu trong tooltip.
+- Trạng thái là ký hiệu, không phải chữ, theo Orca; người dùng chốt ngày 2026-12-25. Rê chuột thì tooltip ghi trạng thái và chi tiết, bấm thì mở nơi xử lý. Nhãn "Gửi mã tới …" hiện đủ chữ ở bảng tạo phiên và ở đầu tab; ở cây và danh sách agent là ký hiệu đám mây sau tên, tooltip ghi đủ.
+- Ký hiệu trạng thái agent: vòng xoay là đang chạy, bong bóng dấu hỏi màu cam là chờ bạn, dấu ✓ xanh là xong, ✕ đỏ là lỗi, gạch ngang là đã dừng. Trạng thái đoán theo terminal thì ô trạng thái có viền nét đứt.
+- Mốc thời gian trong danh sách viết ngắn như Orca: `vừa`, `3m`, `2h`, `4d`; tooltip ghi giờ đầy đủ. Phiên đang chạy tính từ lúc bắt đầu, phiên đã kết thúc tính từ lúc kết thúc.
 
 ### Workspace
 
@@ -80,7 +82,7 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 #### Cây worktree
 
 - Mỗi worktree có nhánh, số tệp thay đổi và nút `+`. Hơn một agent đang chạy trong một cây thì có icon agent kèm số.
-- Mỗi phiên có icon trạng thái, tên agent, thời gian chạy và nhãn nhà cung cấp. Cây đổi nhánh thì thêm dòng nhánh có chấm cam, như `main → feat/x (2) → main`; số trong ngoặc là số commit ở nhánh đó, rebase hiện là `rebase lên main`. Dòng dài tối đa ba hàng, tooltip có đủ.
+- Mỗi phiên một dòng: ký hiệu trạng thái, tên agent, ký hiệu nhà cung cấp và mốc thời gian. Tooltip của dòng ghi trạng thái, câu agent đang hỏi, nguyên nhân lỗi, nhà cung cấp và lý do nếu trạng thái là đoán. Cây đổi nhánh thì thêm dòng nhánh có chấm cam, như `main → feat/x (2) → main`; số trong ngoặc là số commit ở nhánh đó, rebase hiện là `rebase lên main`. Dòng dài tối đa ba hàng, tooltip có đủ.
 - Cây chỉ có một phiên thì dòng nhánh nằm trong phiên đó. Hơn một phiên thì nằm ngay dưới worktree, không gán cho agent nào.
 - Bước git chưa nhận ra hiện thành nhãn "1 chưa rõ". Không đọc được lịch sử thì có nhãn "Chưa đọc được", tooltip nêu nguyên nhân.
 - Worktree Desk không được đọc thì hiện mờ, tooltip nêu lý do và đường dẫn.
@@ -93,7 +95,7 @@ Người dùng duyệt ngày 2026-12-25. Đi theo REQ-032.
 
 - Thanh bên có nút đổi giữa "Worktree" và "Agent", cạnh đó là nút Đọc lại. Mở Desk thì là Worktree. Có phiên đang chờ hoặc lỗi thì icon ở "Agent" có chấm cam.
 - "Agent" gồm phiên của mọi worktree, nhóm theo trạng thái: Đang chờ, Lỗi, Đang chạy, Đã dừng, Đã xong. Nhóm rỗng không hiện, nhóm nào cũng gập được và có số phiên.
-- Mỗi phiên có icon trạng thái, tên, repo, thời gian, nhãn "Gửi mã tới …", dòng nhánh và số tệp. Phiên lỗi có thêm nguyên nhân hoặc mã thoát.
+- Mỗi phiên có ký hiệu trạng thái, tên, repo, ký hiệu nhà cung cấp, mốc thời gian, dòng nhánh và số tệp. Nguyên nhân lỗi hoặc mã thoát nằm trong tooltip của dòng.
 - Danh sách tệp chỉ mở sẵn ở phiên đang xem, hiện năm tệp mới đổi nhất, phần còn lại sau nút "Còn N". Tệp có chữ trạng thái như ở Thay đổi; tooltip có đường dẫn và giờ đổi.
 - Bấm phiên thì mở tab agent. Bấm tệp thì mở diff của cây và cuộn tới tệp đó. Kiểu so sánh đang chọn không có tệp thì chuyển sang "Từ lúc bắt đầu"; vẫn không có thì thanh diff ghi "Không có … trong diff".
 - Cây có hơn một phiên thì số tệp có nhãn "ước đoán". Tệp gán cho nhiều phiên hiện dưới từng phiên, kèm icon agent và số phiên; tooltip nêu tên các phiên kia.
@@ -106,7 +108,7 @@ Người dùng duyệt ngày 2026-12-25. Đi theo REQ-032.
 - Chia sang phải hoặc xuống dưới. Kéo tab sang nhóm khác, hoặc thả vào mép một nhóm để tạo nhóm mới; chỗ sẽ thả được tô xanh minh chứng.
 - Tab diff và tab tệp mang tên nhánh hoặc tên tệp. Tab agent và terminal có thêm tên worktree, chữ nhạt.
 - Tệp mở từ khung Tệp hoặc kết quả tìm là tab xem tạm, tên in nghiêng, được thay bằng tệp mở sau. Bấm đúp thì giữ lại.
-- Tab agent có trạng thái, nhãn nhà cung cấp, nhánh, thời gian và nút Dừng. Bấm Dừng thì phiên hiện "Đã dừng" với icon gạch ngang, không hiện là lỗi. Phiên đã dừng thì có Xoá worktree nếu FLOW tạo cây đó, không thì có Đóng phiên. Cây còn thay đổi thì hỏi lại và nêu số tệp.
+- Tab agent có trạng thái, nhãn nhà cung cấp, nhánh, thời gian và nút Dừng. Worktree có lệnh cài đặt thì thanh có chip terminal kèm ký hiệu trạng thái; bấm chip mới mở log. Bấm Dừng thì phiên hiện "Đã dừng" với icon gạch ngang, không hiện là lỗi. Phiên đã dừng thì có Xoá worktree nếu FLOW tạo cây đó, không thì có Đóng phiên. Cây còn thay đổi thì hỏi lại và nêu số tệp.
 - Còn agent đang chạy thì đóng cửa sổ, `⌘Q`, "Thoát FLOW" và thoát từ Dock đều hỏi trước, bằng hộp gắn vào cửa sổ. Nút đồng ý là "Dừng và đóng" hoặc "Dừng và thoát", nút kia là "Quay lại". Trang vẫn cập nhật khi hộp đang mở. Đăng xuất, khởi động lại và tắt máy cũng hiện hộp đó và máy chờ: "Dừng và thoát" thì đi tiếp, "Quay lại" thì huỷ. Không còn agent chạy thì thoát ngay. Đang có hộp khác mở thì macOS tự huỷ lần đăng xuất. Desk không gắn được câu hỏi này vào macOS thì hiện hộp cảnh báo nêu nguyên nhân ngay lúc mở.
 
 #### Khung bên phải
