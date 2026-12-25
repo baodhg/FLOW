@@ -55,7 +55,7 @@ struct Client {
 impl Client {
     fn start(home: &TempDir, repo: &TempDir) -> Self {
         let mut child = executable(home)
-            .args(["mcp", "--repo"])
+            .args(["mcp", "-vv", "--repo"])
             .arg(repo.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -214,4 +214,88 @@ fn tham_số_khởi_động_mcp_sai_không_in_json_cli() {
     let result = executable(&home).args(["mcp", "--json"]).output().unwrap();
     assert!(!result.status.success());
     assert!(result.stdout.is_empty());
+}
+
+#[test]
+fn lọc_bản_chữ_cùng_bản_có_cấu_trúc_và_giữ_luật_bắt_buộc() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    fs::write(repo.path().join("main.rs"), "fn needle() {}").unwrap();
+    let profile = flow_local::harness::profile_path(repo.path());
+    fs::create_dir(profile.parent().unwrap()).unwrap();
+    fs::write(profile, "{}").unwrap();
+    let program = home.path().canonicalize().unwrap().join("brief");
+    let token = format!("ghp_{}", "a".repeat(20));
+    let brief = json!({
+        "rules":[{"id":"required","title":"project rule","severity":"critical","gist":format!("safe_rule {token}"),"file":"policy.md"}],
+        "plans":[{"slug":"private_plan","next":"later","status":"active","file":"plan.md"}],
+        "memory":[{"name":"private_memory","file":"personal.md"}]
+    });
+    fs::write(
+        &program,
+        format!("#!/bin/sh\nif [ \"$1\" = --version ]; then echo '1.2'; else echo '{brief}'; fi\n"),
+    )
+    .unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    for level in ["standard", "extended"] {
+        grant(&home, &repo, level, Some(&program));
+        let mut client = Client::start(&home, &repo);
+        let result = client.call("flow_context", json!({"task":"needle"}));
+        let text = result["data"]["text"].as_str().unwrap();
+        assert!(text.contains("safe_rule") && text.contains("fn needle"));
+        assert!(!result.to_string().contains(&token));
+        for marker in ["private_memory", "private_plan", "personal.md", "plan.md"] {
+            assert_eq!(result.to_string().contains(marker), level == "extended");
+        }
+        if level == "standard" {
+            assert!(result["warnings"].to_string().contains("2 restricted"));
+        }
+        let error = client.call("flow_context", json!({"task":"needle","budget":1}));
+        assert_eq!(error["error"]["code"], "budget_too_small");
+        assert!(!error.to_string().contains("safe_rule"));
+        assert!(
+            client.call("flow_context", json!({"task":"needle","server":"other"}))["error"]
+                .is_object()
+        );
+        client.close();
+    }
+    grant(&home, &repo, "standard", None);
+    let mut client = Client::start(&home, &repo);
+    assert_eq!(
+        client.call("flow_status", json!({}))["data"]["flow_context"]["ready"],
+        false
+    );
+    assert!(client.call("flow_context", json!({"task":"needle"}))["error"].is_object());
+    client.close();
+}
+
+#[test]
+fn dữ_liệu_nhạy_cảm_trong_task_không_bị_in_lại() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    grant(&home, &repo, "standard", None);
+    let mut client = Client::start(&home, &repo);
+    let token = format!("ghp_{}", "a".repeat(20));
+    let result = client.call("flow_context", json!({"task":token}));
+    assert!(!result.to_string().contains(&token));
+    assert!(result["error"].is_object());
+    client.close();
+}
+
+#[test]
+fn lỗi_từ_nguồn_luật_không_lộ_nội_dung_kể_cả_khi_bật_log() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    let profile = flow_local::harness::profile_path(repo.path());
+    fs::create_dir(profile.parent().unwrap()).unwrap();
+    fs::write(profile, "{}").unwrap();
+    let program = home.path().canonicalize().unwrap().join("brief");
+    fs::write(&program, "#!/bin/sh\necho PRIVATE_DIAGNOSTIC >&2\nexit 1\n").unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    grant(&home, &repo, "standard", Some(&program));
+    let mut client = Client::start(&home, &repo);
+    let result = client.call("flow_context", json!({"task":"needle"}));
+    assert_eq!(result["error"]["code"], "workspace_unreadable");
+    assert!(!result.to_string().contains("PRIVATE_DIAGNOSTIC"));
+    client.close();
 }

@@ -1,12 +1,14 @@
+use flow_local::context::assemble;
 use flow_local::error::{Error, ErrorCode, Result, require};
+use flow_local::harness::{Harness, has_project_profile};
 use flow_local::output::{Failure, Request, Success, Warning, WarningCode, WorkspaceSummary};
-use flow_local::search::search_page;
+use flow_local::search::{search_page, search_with_counts};
 use flow_local::workspace::{SkipReason, Workspace, safe_source_label};
 use schemars::{JsonSchema, schema_for};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::mcp_access::{Grant, Repository};
+use super::mcp_access::{Grant, Level, Repository};
 
 pub struct Tools {
     repo: Repository,
@@ -29,6 +31,12 @@ fn schema<T: JsonSchema>() -> Value {
 struct Status {}
 
 const TOOLS: &[Tool] = &[
+    Tool {
+        name: "flow_context",
+        description: "Assemble approved project rules and source excerpts for a short task.",
+        schema: schema::<Context>,
+        run: context,
+    },
     Tool {
         name: "flow_search",
         description: "Search approved source files. Pass next_cursor as cursor to continue.",
@@ -55,11 +63,14 @@ fn arguments<T: serde::de::DeserializeOwned>(args: Value) -> Result<T> {
     ))
 }
 
-fn status(_grant: &Grant, request: &Request, args: Value) -> Result<Success<Value>> {
+fn status(grant: &Grant, request: &Request, args: Value) -> Result<Success<Value>> {
     let _: Status = arguments(args)?;
     let mut data = json!({});
     for tool in TOOLS {
         data[tool.name] = json!({"ready":true});
+    }
+    if let Err(error) = context_source(grant) {
+        data["flow_context"] = json!({"ready":false,"reason":error.to_string()});
     }
     Ok(Success {
         data,
@@ -118,19 +129,124 @@ fn search(grant: &Grant, request: &Request, args: Value) -> Result<Success<Value
         limit,
         input.cursor.as_deref(),
     )?;
-    let mut warnings = Warning::from_scan(&workspace);
-    if found.capped > 0 {
-        warnings.push(Warning::results_capped(found.capped));
+    let warnings = search_warnings(&workspace, found.capped, found.hits.is_empty());
+    Ok(Success {
+        data: json!(found.hits),
+        meta: request.meta(Some(WorkspaceSummary::from(&workspace)), Some(found.page)),
+        warnings,
+    })
+}
+
+fn search_warnings(workspace: &Workspace, capped: usize, empty: bool) -> Vec<Warning> {
+    let mut warnings = Warning::from_scan(workspace);
+    if capped > 0 {
+        warnings.push(Warning::results_capped(capped));
     }
-    if found.hits.is_empty() {
+    if empty {
         warnings.push(Warning::new(
             WarningCode::NoCodeFound,
             "no matching excerpts",
         ));
     }
+    warnings
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Context {
+    task: String,
+    #[schemars(range(min = 1, max = 20))]
+    limit: Option<usize>,
+    #[schemars(range(min = 1, max = 32000))]
+    budget: Option<usize>,
+}
+
+fn context_source(grant: &Grant) -> Result<bool> {
+    let required = has_project_profile(&grant.root).map_err(|_| {
+        Error::new(
+            ErrorCode::WorkspaceUnreadable,
+            "cannot validate the project rules source",
+        )
+    })?;
+    require(
+        !required || grant.harness.is_some(),
+        ErrorCode::WorkspaceUnreadable,
+        || "project rules require a trusted Harness executable".to_owned(),
+    )?;
+    Ok(required)
+}
+
+fn scoped_harness(
+    grant: &Grant,
+    task: &str,
+    workspace: &mut Workspace,
+) -> Result<(Harness, usize)> {
+    if !context_source(grant)? {
+        return Ok((Harness::Missing, 0));
+    }
+    let Some(program) = grant.harness.as_ref() else {
+        return Err(Error::new(
+            ErrorCode::WorkspaceUnreadable,
+            "missing trusted Harness executable",
+        ));
+    };
+    let mut source = Harness::read(program, &grant.root, task, &[]);
+    let Harness::Ready { brief, .. } = &mut source else {
+        return Err(Error::new(
+            ErrorCode::WorkspaceUnreadable,
+            "cannot obtain required project rules from Harness",
+        ));
+    };
+    let mut restricted = 0;
+    if grant.level == Level::Standard {
+        restricted = brief.plans.len() + brief.memory.len();
+        brief.plans.clear();
+        brief.memory.clear();
+    }
+    workspace.redacted_lines += source.redact();
+    Ok((source, restricted))
+}
+
+fn context(grant: &Grant, request: &Request, args: Value) -> Result<Success<Value>> {
+    let input: Context = arguments(args)?;
+    let limit = limit(input.limit)?;
+    let budget = input.budget.unwrap_or(8000);
+    let task = input.task.trim();
+    require(
+        !task.is_empty() && task.len() <= 4096 && !task.starts_with('-') && safe_source_label(task),
+        ErrorCode::InvalidArgument,
+        || "expected a single safe task up to 4096 bytes without leading options".to_owned(),
+    )?;
+    require(
+        (1..=32000).contains(&budget),
+        ErrorCode::InvalidArgument,
+        || "budget must be between 1 and 32000".to_owned(),
+    )?;
+    let mut workspace = scan(grant)?;
+    let (source, restricted) = scoped_harness(grant, task, &mut workspace)?;
+    let (hits, capped) = search_with_counts(&workspace.files, task, limit);
+    let pack = assemble(task, &source, &hits, budget).map_err(|error| {
+        Error::new(
+            error.code,
+            "the task or required rules exceed the context budget",
+        )
+    })?;
+    let mut warnings = search_warnings(&workspace, capped, hits.is_empty());
+    if restricted > 0 {
+        warnings.push(Warning::new(
+            WarningCode::ContextOmitted,
+            format!("{restricted} restricted entries omitted"),
+        ));
+    }
+    if !pack.omitted.is_empty() {
+        warnings.push(Warning::new(
+            WarningCode::ContextOmitted,
+            format!("{} sections omitted due to budget", pack.omitted.len()),
+        ));
+    }
     Ok(Success {
-        data: json!(found.hits),
-        meta: request.meta(Some(WorkspaceSummary::from(&workspace)), Some(found.page)),
+        data: json!(pack),
+        meta: request.meta(Some(WorkspaceSummary::from(&workspace)), None),
         warnings,
     })
 }
