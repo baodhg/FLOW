@@ -5,7 +5,8 @@ export type WorkTab =
   | { kind: "agent"; session: number; worktree: string }
   | { kind: "diff"; worktree: string; branch?: string }
   | { kind: "file"; path: string; worktree: string; isPreview?: boolean }
-  | { kind: "terminal"; id: string; worktree: string };
+  | { kind: "terminal"; id: string; worktree: string }
+  | { kind: "history"; session: string; worktree: string; isPreview?: boolean };
 
 export interface TabGroup {
   tabs: WorkTab[];
@@ -26,8 +27,11 @@ export const EMPTY_CENTRE: Centre = { tree: FIRST_GROUP, groups: { [FIRST_GROUP]
 export function tabKey(tab: WorkTab): string {
   if (tab.kind === "agent") return `agent:${tab.session}`;
   if (tab.kind === "diff") return tab.branch === undefined ? `diff:${tab.worktree}` : `branch:${JSON.stringify([tab.worktree, tab.branch])}`;
+  if (tab.kind === "history") return `history:${tab.session}`;
   return tab.kind === "file" ? `file:${tab.path}` : `terminal:${tab.id}`;
 }
+
+export const isPassing = (tab: WorkTab): tab is Extract<WorkTab, { kind: "file" | "history" }> => (tab.kind === "file" || tab.kind === "history") && tab.isPreview === true;
 
 export const tabsOf = (centre: Centre): WorkTab[] => panesOf(centre.tree).flatMap((group) => centre.groups[group]!.tabs);
 export const currentOf = (group: TabGroup): WorkTab | undefined => group.tabs.find((tab) => tabKey(tab) === group.current);
@@ -38,12 +42,11 @@ export function openTab(centre: Centre, tab: WorkTab): Centre {
   const key = tabKey(tab);
   const owner = groupOf(centre, key);
   if (owner !== undefined) {
-    const pinned = tab.kind === "file" && !tab.isPreview ? withGroup(centre, owner, (group) => ({ ...group, tabs: group.tabs.map((item) => (tabKey(item) === key ? tab : item)) })) : centre;
+    const pinned = (tab.kind === "file" || tab.kind === "history") && !tab.isPreview ? withGroup(centre, owner, (group) => ({ ...group, tabs: group.tabs.map((item) => (tabKey(item) === key ? tab : item)) })) : centre;
     return selectTab(pinned, key);
   }
   return withGroup(centre, centre.active, ({ tabs, current }) => {
-    const isPassing = (item: WorkTab) => item.kind === "file" && item.isPreview === true;
-    const at = tab.kind === "file" && tab.isPreview ? tabs.findIndex(isPassing) : -1;
+    const at = isPassing(tab) ? tabs.findIndex(isPassing) : -1;
     if (at >= 0) return { tabs: tabs.with(at, tab), current: key };
     const here = tabs.findIndex((item) => tabKey(item) === current);
     const kin = tabs.findLastIndex((item) => item.worktree === tab.worktree);
@@ -123,6 +126,7 @@ function isWorkTab(value: unknown): value is WorkTab {
   if (typeof tab !== "object" || tab === null || typeof tab.worktree !== "string") return false;
   if (tab.kind === "agent") return typeof tab.session === "number";
   if (tab.kind === "file") return typeof tab.path === "string";
+  if (tab.kind === "history") return typeof tab.session === "string";
   if (tab.kind === "terminal") return typeof tab.id === "string";
   return tab.kind === "diff" && (tab.branch === undefined || typeof tab.branch === "string");
 }
