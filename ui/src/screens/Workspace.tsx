@@ -1,21 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import { copyText } from "../clipboard";
+import { sessionMenu, tabMenu, treeMenu } from "../contextMenus";
+import type { MenuSpec } from "../contextMenus";
 import { pastedText } from "../agentText";
 import { hasMoved, listedBranches, trailText, versionOf } from "../branchTrail";
 import type { BranchGroups } from "../branchTrail";
-import { writeTerminal } from "../core";
+import { forgetAgentSession, stopAgentSession, writeTerminal } from "../core";
 import type { AgentSession, CompareMode, Failure, Meta, OpenedFolder, PastSession, WorktreeChoice } from "../core";
 import type { InterfaceStore } from "../interfaceStore";
 import {
   AgentIcon,
   ClockIcon,
+  CloseIcon,
+  ContextMenu,
+  CopyIcon,
   AppShell,
+  BranchIcon,
   Button,
   CodeSearchIcon,
   DEFAULT_SHELL_LAYOUT,
   DiffIcon,
   FileIcon,
   FlowMark,
+  FoldIcon,
   FolderIcon,
   PlusIcon,
   RefreshIcon,
@@ -27,15 +35,19 @@ import {
   SplitDownIcon,
   SplitRightIcon,
   TerminalIcon,
+  StopIcon,
   ToCentreIcon,
   ToPanelIcon,
+  UnfoldIcon,
+  useContextMenu,
   clamp,
 } from "../kit";
 import type { Command, DiffMode, ShellLayout } from "../kit";
 import { pathIn } from "../searchHits";
 import type { SplitDirection } from "../terminalLayout";
-import { activeTab, closeGroup, closeTab, isPassing, moveTab, moveToSide, openTab, resizeGroups, selectGroup, splitGroup, tabKey, tabsOf } from "../workspaceLayout";
-import type { Centre, WorkTab } from "../workspaceLayout";
+import { activeTab, closeGroup, closeTab, groupOf, isPassing, moveTab, moveToSide, openTab, resizeGroups, selectGroup, selectTab, splitGroup, tabKey, tabsOf, tabsToClose } from "../workspaceLayout";
+import type { Centre, CloseScope, WorkTab } from "../workspaceLayout";
+import type { MenuItem } from "../kit/MenuList";
 import { EMPTY_WORKSPACE, centreSet, isWorkspaceState, panelSet, terminalToCentre, terminalToPanel, withAgents, withPast, withoutWorktree } from "../workspaceState";
 import type { WorkspaceState } from "../workspaceState";
 import { SidebarLists } from "./ActivityList";
@@ -159,6 +171,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const [goals, setGoals] = useState<Record<string, FileGoal>>({});
   const [pastTitles, setPastTitles] = useState<ReadonlyMap<string, string>>(new Map());
   const [creating, setCreating] = useState<{ worktree: WorktreeChoice & { id: string }; anchor?: DOMRect }>();
+  const [contextFailure, setContextFailure] = useState<string>();
   const frame = useRef<HTMLDivElement>(null);
   const middle = useRef<HTMLDivElement>(null);
   const shown = activeTab(centre);
@@ -380,6 +393,85 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     return <AgentTab key={session.id} session={session} trail={ownTrail(session, sessions, agents.branches)} branch={branchHere(session)} terminal={agents.terminal(session)} isCurrent={isCurrent && isShown} onChanged={agents.refresh} onRemoved={removed} />;
   };
 
+  const contextMenu = useContextMenu();
+  const menuIcons: Record<string, ReactNode> = {
+    close: <CloseIcon />,
+    "close-others": <CloseIcon />,
+    "close-right": <CloseIcon />,
+    "close-tree": <CloseIcon />,
+    "split-row": <SplitRightIcon />,
+    "split-column": <SplitDownIcon />,
+    keep: <FileIcon />,
+    "copy-path": <CopyIcon />,
+    "copy-relative": <CopyIcon />,
+    "copy-branch": <BranchIcon />,
+    stop: <StopIcon />,
+    lower: <ToPanelIcon />,
+    agent: <AgentIcon />,
+    diff: <DiffIcon />,
+    open: <AgentIcon />,
+    forget: <CloseIcon />,
+    fold: <FoldIcon />,
+    unfold: <UnfoldIcon />,
+  };
+  const itemsOf = (specs: MenuSpec[]): MenuItem[] => specs.map((spec) => ({ ...spec, icon: menuIcons[spec.id] }));
+  const reportContextFailure = (error: unknown) => setContextFailure(error instanceof Error ? error.message : String(error));
+  const copy = (text: string) => void copyText(text).catch(reportContextFailure);
+  const closeAll = (tab: WorkTab, scope: CloseScope) => tabsToClose(centre, tabKey(tab), scope).forEach(closeTerminal);
+  const openTabMenu = (event: MouseEvent, tab: WorkTab) => {
+    const key = tabKey(tab);
+    const owned = centre.groups[groupOf(centre, key) ?? centre.active]!.tabs;
+    const at = owned.findIndex((item) => tabKey(item) === key);
+    const session = tab.kind === "agent" ? sessions.find(({ id }) => id === tab.session) : undefined;
+    const specs = tabMenu({ kind: tab.kind, isPreview: tab.kind === "file" && tab.isPreview === true, hasOthers: owned.length > 1, hasRight: at < owned.length - 1, isRunning: session !== undefined && isActive(session) });
+    const treePath = choices.find(({ id }) => id === tab.worktree)?.path ?? root ?? tab.worktree;
+    contextMenu.open(event, `Tab ${face(tab).name}`, itemsOf(specs), (id) => {
+      if (id === "close") closeTerminal(tab);
+      else if (id === "close-others") closeAll(tab, "others");
+      else if (id === "close-right") closeAll(tab, "right");
+      else if (id === "close-tree") closeAll(tab, "tree");
+      else if (id === "split-row" || id === "split-column") arrange((current) => splitGroup(selectTab(current, key), id === "split-row" ? "row" : "column", crypto.randomUUID()));
+      else if (id === "keep" && tab.kind === "file") show({ ...tab, isPreview: false });
+      else if (id === "copy-path") copy(tab.kind === "file" ? tab.path : treePath);
+      else if (id === "copy-relative" && tab.kind === "file") {
+        const { folder: inside, name } = placeLabel(tab.worktree, tab.path);
+        copy([inside, name].filter(Boolean).join("/"));
+      } else if (id === "copy-branch") copy(session?.branch ?? branchOf(tab.worktree));
+      else if (id === "stop" && session) void stopAgentSession(session.id).then(() => agents.refresh()).catch(reportContextFailure);
+      else if (id === "lower" && tab.kind === "terminal") lower(tab.id);
+    });
+  };
+  const openRunMenu = (event: MouseEvent, tab: WorkTab, fold: { isFolded: boolean; toggle: () => void }) => {
+    const choice = choices.find(({ id }) => id === tab.worktree);
+    const specs: MenuSpec[] = [{ id: fold.isFolded ? "unfold" : "fold", label: fold.isFolded ? "Mở nhóm" : "Gập nhóm" }, { id: "agent", label: "Phiên agent mới trong cây", badge: "⌘N", disabled: !choice, tip: choice ? undefined : "Worktree không còn khả dụng" }, { id: "close-tree", label: "Đóng tab cùng cây", startsGroup: true }];
+    contextMenu.open(event, `Nhóm ${branchOf(tab.worktree)}`, itemsOf(specs), (id) => {
+      if (id === "fold" || id === "unfold") fold.toggle();
+      else if (id === "agent" && choice) askAgent(choice);
+      else if (id === "close-tree") closeAll(tab, "tree");
+    });
+  };
+  const openTreeMenu = (event: MouseEvent, worktree: WorktreeChoice) => {
+    if (worktree.id === null) return;
+    const id = worktree.id;
+    const anchor = event.currentTarget as HTMLElement;
+    contextMenu.open(event, branchName(worktree), itemsOf(treeMenu({ hasTabs: tabs.some((tab) => tab.worktree === id), hasBranch: worktree.branch !== null })), (picked) => {
+      if (picked === "agent") askAgent(worktree, anchor);
+      else if (picked === "diff") pickWorktree(id);
+      else if (picked === "copy-path") copy(worktree.path);
+      else if (picked === "copy-branch" && worktree.branch) copy(worktree.branch);
+      else if (picked === "close-tree") tabs.filter((tab) => tab.worktree === id).forEach(closeTerminal);
+    });
+  };
+  const openSessionMenu = (event: MouseEvent, session: ShownAgent) => {
+    contextMenu.open(event, session.name, itemsOf(sessionMenu({ isRunning: isActive(session) })), (picked) => {
+      if (picked === "open") pickSession(session);
+      else if (picked === "stop") void stopAgentSession(session.id).then(() => agents.refresh()).catch(reportContextFailure);
+      else if (picked === "forget") void forgetAgentSession(session.id).then(() => agents.refresh()).catch(reportContextFailure);
+      else if (picked === "copy-branch") copy(session.branch);
+      else if (picked === "copy-path") copy(session.worktree);
+    });
+  };
+
   const welcome = (
     <div className="ws-welcome">
       <FlowMark size="large" />
@@ -453,7 +545,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
               onWorktree={pickWorktree}
               onFile={openFile}
             />
-            {folder && <SidebarLists root={root} shownPast={shown?.kind === "history" ? shown.session : undefined} onPast={openPast} onChange={openChange} list={list} failure={agents.failure} sessions={sessions} branches={agents.branches} selected={selected} shownSession={shown?.kind === "agent" ? shown.session : undefined} onWorktree={pickWorktree} onSession={(session: ShownAgent) => pickSession(session)} onNewAgent={askAgent} />}
+            {folder && <SidebarLists root={root} shownPast={shown?.kind === "history" ? shown.session : undefined} onPast={openPast} onChange={openChange} list={list} failure={agents.failure} sessions={sessions} branches={agents.branches} selected={selected} shownSession={shown?.kind === "agent" ? shown.session : undefined} onWorktree={pickWorktree} onSession={(session: ShownAgent) => pickSession(session)} onNewAgent={askAgent} onTreeMenu={openTreeMenu} onSessionMenu={openSessionMenu} />}
           </Sidebar>
         }
       >
@@ -473,6 +565,8 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
               onMove={(key, group, index) => arrange((current) => moveTab(current, key, group, index))}
               onMoveToSide={(key, group, side) => arrange((current) => moveToSide(current, key, group, side, crypto.randomUUID()))}
               onResize={(path, ratio) => arrange((current) => resizeGroups(current, path, ratio))}
+              onTabMenu={openTabMenu}
+              onRunMenu={openRunMenu}
             />
             {folder && dock.view !== "hidden" && (
               <TerminalDock
@@ -520,6 +614,8 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
           <RightIcons shown={right.isOpen ? right.panel : undefined} comments={comments} onPick={toggleRight} />
         </div>
       </AppShell>
+      {contextMenu.menu && <ContextMenu menu={contextMenu.menu} onClose={contextMenu.close} />}
+      {contextFailure && <div className="ws-context-error" role="alert">{contextFailure}</div>}
       {creating && frame.current && (
         <NewAgent
           worktree={creating.worktree}
