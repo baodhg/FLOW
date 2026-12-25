@@ -382,13 +382,7 @@ Chỗ nào hiện một agent cụ thể thì vẽ logo của hãng làm ra nó:
 | `claude` | Claude | Simple Icons 16.41.0, `icons/claude.svg` | CC0-1.0 | Anthropic |
 | `codex` | OpenAI | Simple Icons 15.22.0, `icons/openai.svg` | CC0-1.0 | OpenAI |
 
-Logo là thương hiệu của từng hãng, FLOW chỉ dùng để nhận diện agent, không ngụ ý được hãng bảo trợ, và logo không bao giờ to hay nổi hơn logo FLOW. CC0 của Simple Icons chỉ áp cho dữ liệu hình, không cho quyền thương hiệu. Simple Icons bỏ logo OpenAI từ bản 16 vì chưa có ai xin được phép của OpenAI; FLOW lấy hình từ bản 15.22.0.
-
-Đối chiếu ngày 2026-12-26:
-
-- OpenAI (`openai.com/brand`): chỉ dùng logo khi liên quan trực tiếp tới dịch vụ OpenAI; không đổi màu, tỉ lệ hay hình; giữ khoảng trống quanh logo; Blossom được đứng riêng; không ngụ ý bảo trợ, không dùng nổi hơn thương hiệu của mình. Dùng ngoài điều khoản cần xin phép qua `partnercomms@openai.com`. FLOW đã làm theo mọi điều trên nhưng chưa xin phép.
-- Anthropic: trang `anthropic.com/brand` trả 404, chưa đọc được quy định.
-- Trước khi phát hành công khai, người dùng gửi thư xin phép OpenAI và tìm quy định của Anthropic. Chưa có phép thì thay logo bằng hình trung tính chỉ bằng cách bỏ mục khỏi kho.
+Logo là thương hiệu của từng hãng. FLOW dùng logo để cho biết agent nào đang chạy, như Orca và các công cụ lập trình khác vẫn làm. FLOW không ngụ ý được hãng bảo trợ, và logo không bao giờ to hay nổi hơn logo FLOW. Hình lấy từ Simple Icons (CC0), giữ nguyên tỉ lệ và màu hãng dùng. Người dùng chốt ngày 2026-12-26: không xin phép riêng. Hãng nào yêu cầu gỡ thì bỏ mục của hãng đó khỏi kho, agent sẽ hiện hình trung tính.
 
 ## Chuyển động
 
