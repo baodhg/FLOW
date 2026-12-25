@@ -36,7 +36,9 @@ llama-server -m <model.gguf> --host 127.0.0.1 --ctx-size 34000 --port 8080 --par
 ./target/release/flow-local ask "phiên đăng nhập hết hạn khi nào?" --repo ~/du-an
 ```
 
-Dùng model hỗ trợ gọi công cụ và suy nghĩ. Máy chủ cần hỗ trợ `reasoning_budget_tokens`, tách `reasoning_content`, cung cấp `/props`, `/apply-template` và `/tokenize`. Cờ `--cache-ram 0` giúp tránh tăng swap với model lớn. Trong thử nghiệm 35B, khi bật bộ đệm, swap tăng từ 2,2 lên 9,8 GB.
+Máy từ 32 GB nên dùng Qwen3.6 35B-A3B UD-IQ4_XS, 17,7 GB. Bản này đúng 51 trong 60 câu của [lượt đo chính thức](docs/product/roadmap.md). Máy ít bộ nhớ hơn dùng được Qwen3.5 9B Q4_K_M, 5,68 GB, nhưng kém chính xác hơn.
+
+Model khác cần hỗ trợ gọi công cụ và suy nghĩ. Máy chủ cần hỗ trợ `reasoning_budget_tokens`, tách `reasoning_content`, cung cấp `/props`, `/apply-template` và `/tokenize`. Cờ `--cache-ram 0` giúp tránh tăng swap với model lớn. Trong thử nghiệm 35B, khi bật bộ đệm, swap tăng từ 2,2 lên 9,8 GB.
 
 FLOW tìm theo từ khoá hoặc chuỗi chính xác, liệt kê khai báo và đọc tối đa 120 dòng mỗi lần trong các tệp đã quét. Sau tối đa 16 thao tác, model phải trả lời từ bằng chứng đã xem hoặc nói thiếu bằng chứng. Mỗi lượt đọc và trả lời có tối đa 256 token suy nghĩ. Riêng `ask` mặc định dùng `--budget 32000 --limit 8`, gồm cả phần dành cho câu trả lời và tối đa tám đoạn mỗi lần tìm BM25. Để dùng trọn ngân sách, khởi động máy chủ với `--ctx-size 34000`. Đọc nhiều hơn có thể chậm hơn. Nếu ngữ cảnh máy chủ nhỏ hơn ngân sách, FLOW dùng mức của máy chủ và cảnh báo cả hai con số. `context` vẫn mặc định 8.000 token.
 

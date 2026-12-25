@@ -156,14 +156,14 @@ requirements:
   - id: REQ-015
     title: Hỏi đáp có trích dẫn kiểm chứng được
     decision: agreed
-    source: "Người dùng duyệt ngày 2026-12-24, gồm kết hợp truy vấn, xếp hạng theo nghĩa, kiểm chứng bằng chứng và đo trên kho mã lớn"
+    source: "Người dùng duyệt ngày 2026-12-24, gồm kết hợp truy vấn, xếp hạng theo nghĩa, kiểm chứng bằng chứng và đo trên kho mã lớn; ngày 2026-12-26 duyệt ghi nhận M2 qua cổng và dùng Qwen3.6 35B-A3B làm model chính cho máy từ 32 GB"
     milestone: M2
-    delivery: partial
+    delivery: done
     acceptance:
       - Đúng ít nhất 24 trong 30 câu độc lập, báo riêng kết quả trên kho mã lớn
       - Mọi trích dẫn trỏ tới tệp và dòng có thật
       - Thiếu bằng chứng thì nói là thiếu
-    evidence: [src/ask.rs, src/retrieval.rs, tests/ask.rs, tests/ask_eval.rs, evals/ask.json]
+    evidence: [src/ask.rs, src/retrieval.rs, tests/ask.rs, tests/ask_eval.rs, evals/ask.json, docs/product/roadmap.md]
 
   - id: REQ-016
     title: Một worker thực hiện nhiệm vụ và chờ người dùng duyệt diff
