@@ -504,7 +504,7 @@ Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `
 | `Warning.code` | chuỗi | Mã cảnh báo cố định |
 | `Warning.message` | chuỗi | Câu mô tả cho người đọc |
 | `Meta.schema_version` | số nguyên | Phiên bản của chuẩn đầu ra |
-| `Meta.tool_version` | chuỗi | Phiên bản `flow-local` |
+| `Meta.tool_version` | chuỗi | Phiên bản chung của lõi, CLI và Desk từ `workspace.package.version`, độc lập với phiên bản chuẩn đầu ra |
 | `Meta.command` | chuỗi | Lệnh đã chạy |
 | `Meta.request_id` | chuỗi | Mã nối kết quả với log |
 | `Meta.generated_at` | chuỗi | Giờ UTC theo RFC 3339 |

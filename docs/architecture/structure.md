@@ -61,7 +61,7 @@ FLOW/
 | `README.md` | Trang đầu cho người dùng: FLOW là gì, chạy thử |
 | `CONTRIBUTING.md` | Hướng dẫn đóng góp, tiếng Anh |
 | `SECURITY.md` | Cách báo lỗ hổng, tiếng Anh |
-| `Cargo.toml` | Crate lõi, workspace, luật lint dùng chung |
+| `Cargo.toml` | Crate lõi, workspace, phiên bản duy nhất cho bốn crate, luật lint dùng chung |
 | `Cargo.lock` | Khoá phiên bản thư viện; mọi kiểm tra chạy với `--locked` |
 | `clippy.toml` | Ngoại lệ lint cho test |
 | `LICENSE-MIT` | Giấy phép MIT |
@@ -121,6 +121,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/git.rs` | Repo, worktree, diff, bỏ tệp nhạy cảm và cách ly cấu hình git |
 | `tests/cli.rs` | Binary thật: response, lỗi, phân trang, log |
 | `tests/schemas.rs` | JSON Schema trong tài liệu khớp với mã |
+| `tests/version.rs` | Kiểm tra các crate kế thừa phiên bản, Desk và giao diện không khai số riêng |
 | `tests/docs.rs` | Tài liệu khớp với nhau và với mã |
 | `terminal/tests/terminal.rs` | Hành vi của lõi PTY trong crate Desk |
 | `quit/tests/delegate.rs` | Từng câu trả lời tới được AppKit, từng lỗi gắn có nguyên nhân; chạy trên luồng chính |
@@ -131,7 +132,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 |---|---|
 | `desk/Cargo.toml` | Thư viện của Desk; phụ thuộc lõi `flow-local` |
 | `desk/build.rs` | Khai báo lệnh IPC để Tauri sinh quyền cho từng lệnh |
-| `desk/tauri.conf.json` | Cửa sổ, chính sách nội dung, đóng gói |
+| `desk/tauri.conf.json` | Cửa sổ, chính sách nội dung, đóng gói theo phiên bản Cargo |
 | `desk/capabilities/main.json` | Lệnh cửa sổ chính được gọi |
 | `desk/capabilities/resources.json` | Lệnh bảng tài nguyên được gọi |
 | `desk/icons/icon.png` | Icon cửa sổ |
