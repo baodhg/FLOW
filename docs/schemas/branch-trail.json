@@ -11,8 +11,7 @@
     },
     "current_branch_commits": {
       "type": "integer",
-      "format": "uint",
-      "minimum": 0
+      "format": "int64"
     },
     "current_head": {
       "type": "string"
@@ -72,14 +71,22 @@
       "properties": {
         "commits_on_from": {
           "type": "integer",
-          "format": "uint",
-          "minimum": 0
+          "format": "int64"
         },
         "from_branch": {
           "type": [
             "string",
             "null"
           ]
+        },
+        "onto": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "operation": {
+          "$ref": "#/$defs/BranchStepOperation"
         },
         "to_branch": {
           "type": [
@@ -89,7 +96,15 @@
         }
       },
       "required": [
+        "operation",
         "commits_on_from"
+      ]
+    },
+    "BranchStepOperation": {
+      "type": "string",
+      "enum": [
+        "checkout",
+        "rebase"
       ]
     }
   }

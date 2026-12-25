@@ -37,9 +37,18 @@ pub struct StartPoint {
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct BranchStep {
+    pub operation: BranchStepOperation,
     pub from_branch: Option<String>,
     pub to_branch: Option<String>,
-    pub commits_on_from: usize,
+    pub onto: Option<String>,
+    pub commits_on_from: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BranchStepOperation {
+    Checkout,
+    Rebase,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -48,7 +57,7 @@ pub struct BranchTrail {
     pub start_head: String,
     pub current_head: String,
     pub steps: Vec<BranchStep>,
-    pub current_branch_commits: usize,
+    pub current_branch_commits: i64,
     pub new_branches: Vec<BranchRef>,
     pub changed_branches: Vec<BranchRef>,
     pub unrecognized_entries: usize,
@@ -177,8 +186,9 @@ pub fn trail(start: &StartPoint) -> Result<BranchTrail> {
     let current = read_state(&path)?;
     let mut steps = Vec::new();
     let mut branch = start.branch.clone();
-    let mut commits_on_branch = 0;
+    let mut commits_on_branch = 0_i64;
     let mut unrecognized_entries = 0;
+    let mut rebase: Option<(String, Option<String>)> = None;
     for line in text.lines() {
         let Some((old, new, message)) = parse_reflog_entry(line) else {
             unrecognized_entries += 1;
@@ -186,15 +196,50 @@ pub fn trail(start: &StartPoint) -> Result<BranchTrail> {
         };
         if let Some((from, to)) = parse_checkout(message, &start.branches, &current.branches) {
             steps.push(BranchStep {
+                operation: BranchStepOperation::Checkout,
                 from_branch: from,
                 to_branch: to.clone(),
+                onto: None,
                 commits_on_from: commits_on_branch,
             });
             branch = to;
             commits_on_branch = 0;
-        } else if message.starts_with("commit (amend)") {
-        } else if old != new && is_commit_update(message) && branch.is_some() {
-            commits_on_branch += commit_count(&path, old, new)?;
+        } else if message.starts_with("rebase (start):") {
+            let onto_name = message
+                .split_once("checkout ")
+                .map(|(_, target)| target.trim().to_owned());
+            rebase = Some((new.to_owned(), onto_name));
+        } else if message.starts_with("rebase (pick):") {
+            if rebase.is_none() {
+                unrecognized_entries += 1;
+            }
+        } else if message.starts_with("rebase (finish):") {
+            let Some((onto, onto_name)) = rebase.take() else {
+                unrecognized_entries += 1;
+                continue;
+            };
+            let merge_base = git_read(&path, &["merge-base", &onto, new])?;
+            let merge_base = merge_base.trim();
+            let rebased_commits = commit_count(&path, &format!("{merge_base}..{new}"))?;
+            let to = message
+                .strip_prefix("rebase (finish): returning to refs/heads/")
+                .map(str::to_owned)
+                .or_else(|| branch.clone());
+            steps.push(BranchStep {
+                operation: BranchStepOperation::Rebase,
+                from_branch: branch.clone(),
+                to_branch: to.clone(),
+                onto: onto_name,
+                commits_on_from: commits_on_branch,
+            });
+            branch = to;
+            commits_on_branch = rebased_commits;
+        } else if message.starts_with("commit (amend):") {
+        } else if old != new
+            && (is_commit_update(message) || is_ref_update(message))
+            && branch.is_some()
+        {
+            commits_on_branch += commit_delta(&path, old, new)?;
         } else {
             unrecognized_entries += 1;
         }
@@ -516,13 +561,30 @@ fn branch_name(candidate: &str, _branches: &[&str]) -> Option<String> {
 }
 
 fn is_commit_update(message: &str) -> bool {
-    message.starts_with("commit")
-        || message.starts_with("rebase (pick)")
-        || message.starts_with("cherry-pick")
+    message.starts_with("commit") || message.starts_with("cherry-pick")
 }
 
-fn commit_count(path: &Path, old: &str, new: &str) -> Result<usize> {
-    let result = git_read(path, &["rev-list", "--count", &format!("{old}..{new}")])?;
+fn is_ref_update(message: &str) -> bool {
+    message.starts_with("reset:")
+        || message.starts_with("merge ")
+        || message.starts_with("pull ")
+        || message.starts_with("pull:")
+}
+
+fn commit_delta(path: &Path, old: &str, new: &str) -> Result<i64> {
+    if old.bytes().all(|byte| byte == b'0') {
+        return commit_count(path, new);
+    }
+    let forward = commit_count(path, &format!("{old}..{new}"))?;
+    if forward != 0 {
+        return Ok(forward);
+    }
+    let backward = commit_count(path, &format!("{new}..{old}"))?;
+    Ok(-backward)
+}
+
+fn commit_count(path: &Path, revision: &str) -> Result<i64> {
+    let result = git_read(path, &["rev-list", "--count", revision])?;
     result.trim().parse().map_err(|error| {
         Error::new(
             ErrorCode::WorkspaceUnreadable,

@@ -94,12 +94,14 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `StartPoint.changed_files` | số nguyên | Số tệp đang thay đổi tại thời điểm chụp |
 | `BranchStep.from_branch` | chuỗi hoặc null | Nhánh rời đi, null nếu HEAD tách rời |
 | `BranchStep.to_branch` | chuỗi hoặc null | Nhánh chuyển tới, null nếu HEAD tách rời |
-| `BranchStep.commits_on_from` | số nguyên | Số commit tạo trên nhánh rời đi trước bước chuyển |
+| `BranchStep.operation` | `checkout` hoặc `rebase` | Thao tác tạo bước lịch sử |
+| `BranchStep.onto` | chuỗi hoặc null | Nhánh hoặc SHA đích của rebase; null với checkout |
+| `BranchStep.commits_on_from` | số nguyên có dấu | Delta commit trên nhánh rời đi; reset lùi có thể làm số này âm |
 | `BranchTrail.worktree` | chuỗi | Cây có lịch sử được đọc |
 | `BranchTrail.start_head` | chuỗi | SHA HEAD tại điểm xuất phát |
 | `BranchTrail.current_head` | chuỗi | SHA HEAD hiện tại |
 | `BranchTrail.steps` | danh sách `BranchStep` | Các lần chuyển nhánh kể từ điểm xuất phát |
-| `BranchTrail.current_branch_commits` | số nguyên | Số commit trên nhánh hiện tại kể từ bước chuyển gần nhất |
+| `BranchTrail.current_branch_commits` | số nguyên có dấu | Delta commit trên nhánh hiện tại kể từ điểm xuất phát hoặc bước chuyển gần nhất |
 | `BranchTrail.new_branches` | danh sách `BranchRef` | Nhánh được tạo kể từ điểm xuất phát |
 | `BranchTrail.changed_branches` | danh sách `BranchRef` | Nhánh có SHA đổi kể từ điểm xuất phát |
 | `BranchTrail.unrecognized_entries` | số nguyên | Số dòng reflog không đọc được hoặc thao tác chưa nhận dạng |

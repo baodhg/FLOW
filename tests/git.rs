@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use flow_local::branch_trail::{
-    DiffMode, StartPoint, capture, diff_against_base, diff_since_start, diff_uncommitted, poll,
-    poll_with_interval, trail,
+    BranchStepOperation, DiffMode, StartPoint, capture, diff_against_base, diff_since_start,
+    diff_uncommitted, poll, poll_with_interval, trail,
 };
 use flow_local::error::ErrorCode;
 use flow_local::git::{FileStatus, diff, diff_inside, diff_with_base, list_repositories};
@@ -205,6 +205,103 @@ fn lịch_sử_đánh_dấu_head_tách_rời() {
             step.from_branch.as_deref() == Some("main") && step.to_branch.is_none()
         })
     );
+}
+
+#[test]
+fn lịch_sử_gộp_rebase_thành_một_bước_và_đếm_commit_mới() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    git(root.path(), &["switch", "-c", "feat"]);
+    commit_file(root.path(), "feature.rs");
+    git(root.path(), &["switch", "main"]);
+    commit_file(root.path(), "base.rs");
+    git(root.path(), &["switch", "feat"]);
+    let start = capture(root.path()).unwrap();
+    git(root.path(), &["rebase", "main"]);
+
+    let history = trail(&start).unwrap();
+
+    assert_eq!(history.steps.len(), 1);
+    assert_eq!(history.steps[0].operation, BranchStepOperation::Rebase);
+    assert_eq!(history.steps[0].from_branch.as_deref(), Some("feat"));
+    assert_eq!(history.steps[0].to_branch.as_deref(), Some("feat"));
+    assert_eq!(history.steps[0].onto.as_deref(), Some("main"));
+    assert_eq!(history.current_branch_commits, 1);
+    assert_eq!(history.unrecognized_entries, 0);
+}
+
+#[test]
+fn lịch_sử_reset_lùi_ghi_nhận_delta_commit_âm() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    commit_file(root.path(), "before-reset.rs");
+    let start = capture(root.path()).unwrap();
+    git(root.path(), &["reset", "--hard", "HEAD~1"]);
+
+    let history = trail(&start).unwrap();
+
+    assert_eq!(history.current_branch_commits, -1);
+    assert_eq!(history.unrecognized_entries, 0);
+}
+
+#[test]
+fn lịch_sử_fast_forward_tính_commit_theo_delta_sha() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    git(root.path(), &["switch", "-c", "feat"]);
+    commit_file(root.path(), "fast-forward.rs");
+    git(root.path(), &["switch", "main"]);
+    let start = capture(root.path()).unwrap();
+    git(root.path(), &["merge", "--ff-only", "feat"]);
+
+    let history = trail(&start).unwrap();
+
+    assert_eq!(history.current_branch_commits, 1);
+    assert_eq!(history.unrecognized_entries, 0);
+}
+
+#[test]
+fn lịch_sử_pull_fast_forward_tính_commit_theo_delta_sha() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    git(root.path(), &["switch", "-c", "feat"]);
+    commit_file(root.path(), "pulled.rs");
+    git(root.path(), &["switch", "main"]);
+    let start = capture(root.path()).unwrap();
+    git(root.path(), &["pull", ".", "feat"]);
+
+    let history = trail(&start).unwrap();
+
+    assert_eq!(history.current_branch_commits, 1);
+    assert_eq!(history.unrecognized_entries, 0);
+}
+
+#[test]
+fn lịch_sử_commit_đầu_tiên_trên_nhánh_mồ_côi_được_đếm() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    let start = capture(root.path()).unwrap();
+    git(root.path(), &["switch", "--orphan", "fresh"]);
+    commit_file(root.path(), "first.rs");
+
+    let history = trail(&start).unwrap();
+
+    assert_eq!(history.current_branch_commits, 1);
+    assert_eq!(history.unrecognized_entries, 0);
+}
+
+#[test]
+fn lịch_sử_amend_không_tăng_đếm_commit() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    let start = capture(root.path()).unwrap();
+    commit_file(root.path(), "amended.rs");
+    git(root.path(), &["commit", "--amend", "--no-edit"]);
+
+    let history = trail(&start).unwrap();
+
+    assert_eq!(history.current_branch_commits, 1);
+    assert_eq!(history.unrecognized_entries, 0);
 }
 
 #[test]
