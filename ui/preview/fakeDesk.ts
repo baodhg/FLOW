@@ -1,4 +1,5 @@
 import type { AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList } from "../src/core";
+import { handlers as mcpGatewayHandlers } from "./fake/mcp-gateway";
 
 interface Channel<Message> {
   onmessage: (message: Message) => void;
@@ -253,6 +254,7 @@ const handlers: Record<string, Handler> = {
   resources: () => ({ interval_seconds: 1, samples: [], pressure: "normal", core_groups: [] }),
   resource_apps: () => ({ apps: [], total: 0, measuring: false }),
   close_resources: () => null,
+  ...mcpGatewayHandlers,
 };
 
 class FakeChannel<Message> implements Channel<Message> {

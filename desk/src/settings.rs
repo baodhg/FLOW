@@ -30,6 +30,10 @@ impl SettingsFile {
         Self::new(user_path())
     }
 
+    pub fn folder(&self) -> &Path {
+        self.path.parent().unwrap_or(Path::new("."))
+    }
+
     pub fn read(&self) -> Result<Map<String, Value>> {
         let contents = match fs::read_to_string(&self.path) {
             Ok(contents) => contents,
@@ -109,7 +113,7 @@ impl SettingsFile {
     }
 
     fn replace(&self, settings: &Map<String, Value>) -> Result<()> {
-        let folder = self.path.parent().unwrap_or(Path::new("."));
+        let folder = self.folder();
         let failed = |what: &str| format!("cannot {what} in {}", folder.display());
         let internal = |what: &str, error: io::Error| {
             Error::new(ErrorCode::Internal, failed(what)).caused_by(error)
@@ -135,7 +139,7 @@ impl SettingsFile {
     }
 }
 
-fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
+pub(crate) fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
         _ => {}
@@ -155,10 +159,14 @@ fn not_an_object() -> Error {
     )
 }
 
-fn user_path() -> PathBuf {
-    let home = std::env::var_os("HOME")
+pub fn user_home() -> PathBuf {
+    std::env::var_os("HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn user_path() -> PathBuf {
+    let home = user_home();
     if cfg!(target_os = "macos") {
         return home.join("Library/Application Support/FLOW/settings.json");
     }

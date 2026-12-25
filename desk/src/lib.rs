@@ -1,9 +1,15 @@
 pub mod agent_launch;
+pub mod agent_mcp_config;
 pub mod agents;
 pub mod branches;
 pub mod commands;
 pub mod file_changes;
 pub mod folder;
+pub mod mcp_check;
+pub mod mcp_connection;
+pub mod mcp_delivery;
+pub mod mcp_paste;
+pub mod mcp_servers;
 #[cfg(target_os = "macos")]
 pub mod menu_bar;
 pub mod model_catalog;
@@ -12,6 +18,7 @@ pub mod monitor;
 #[cfg(target_os = "macos")]
 pub mod panel;
 pub mod places;
+pub mod probe;
 pub mod review;
 pub mod search_path;
 pub mod settings;
@@ -23,6 +30,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use folder::Selection;
+use mcp_servers::McpServers;
 use search_path::{LOGIN_SHELL_LIMIT, SearchPath};
 use settings::SettingsFile;
 use tauri::{AppHandle, Builder, Context, Manager, RunEvent, Runtime, WindowEvent};
@@ -38,6 +46,7 @@ pub fn configure<R: Runtime>(
     terminals: Terminals,
     settings: SettingsFile,
     path: SearchPath,
+    home: PathBuf,
     confirmation: window::Confirmation<R>,
 ) -> Builder<R> {
     #[cfg(target_os = "macos")]
@@ -45,16 +54,21 @@ pub fn configure<R: Runtime>(
         .manage(monitor::Monitor::default())
         .manage(panel::Panel::default());
     let pty = terminals.supervisor();
+    let mcp = McpServers::new(settings.clone(), path.clone(), home);
     builder
         .manage(window::Departure::default())
         .manage(confirmation)
         .manage(commands::SearchSessions::default())
         .manage(selection)
         .manage(Arc::clone(&pty))
-        .manage(agents::AgentRuntime::with_pty(
-            agents::AgentRegistry::over(settings.clone(), path),
-            pty,
-        ))
+        .manage(
+            agents::AgentRuntime::with_pty(
+                agents::AgentRegistry::over(settings.clone(), path),
+                pty,
+            )
+            .sharing(mcp.clone()),
+        )
+        .manage(mcp)
         .manage(terminals)
         .manage(settings)
         .invoke_handler(tauri::generate_handler![
@@ -87,6 +101,13 @@ pub fn configure<R: Runtime>(
             commands::save_interface,
             commands::list_worktrees,
             commands::read_diff,
+            commands::list_mcp_servers,
+            commands::read_mcp_paste,
+            commands::add_mcp_servers,
+            commands::check_mcp_servers,
+            commands::change_mcp_server,
+            commands::remove_mcp_server,
+            commands::move_agent_mcp_server,
             #[cfg(target_os = "macos")]
             monitor::resources,
             #[cfg(target_os = "macos")]
@@ -110,6 +131,7 @@ pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
         Terminals::from_user()?,
         SettingsFile::from_user(),
         SearchPath::of_login_shell(terminals::user_shell(), LOGIN_SHELL_LIMIT),
+        settings::user_home(),
         window::Confirmation::by(window::ask_to_save),
     )
     .build(context())?;

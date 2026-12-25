@@ -4,7 +4,7 @@ use flow_local::error::Result;
 use flow_local::git::{Worktree, list_repositories};
 use serde::Serialize;
 
-const REPOSITORY_DEPTH: usize = 3;
+pub const REPOSITORY_DEPTH: usize = 3;
 
 #[derive(Debug, Serialize)]
 pub struct WorktreeList {
@@ -24,7 +24,7 @@ pub struct WorktreeChoice {
     pub untracked: usize,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct UnreadableRepository {
     pub path: String,
     pub reason: String,

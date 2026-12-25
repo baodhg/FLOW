@@ -1,13 +1,9 @@
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 
-use nix::sys::signal::{Signal, killpg};
-use nix::unistd::Pid;
 use serde_json::Value;
-use std::io::{Read, Write};
-use std::os::unix::process::CommandExt;
-use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
-use std::thread;
+
+use crate::probe::{self, Exchange, ProbeError, ProbeLimits};
 
 pub const PROBE_LIMIT: Duration = Duration::from_secs(8);
 const OUTPUT_LIMIT: usize = 64 * 1024;
@@ -126,12 +122,9 @@ fn valid_model_id(value: &str) -> bool {
 
 pub fn run_claude(command: &std::path::Path) -> Result<Vec<String>, String> {
     let args = claude_arguments().map(str::to_owned);
-    let output = run_probe(command, &args, |stdin, output, deadline| {
-        stdin
-            .write_all(CLAUDE_REQUEST.as_bytes())
-            .and_then(|()| stdin.flush())
-            .map_err(|error| format!("cannot request Claude model listing: {error}"))?;
-        collect_until(output, deadline, |value| {
+    let output = run_probe(command, &args, |exchange| {
+        exchange.send(CLAUDE_REQUEST)?;
+        collect_until(exchange, |value| {
             value.get("type").and_then(Value::as_str) == Some("control_response")
         })
     })
@@ -147,21 +140,15 @@ pub fn run_claude(command: &std::path::Path) -> Result<Vec<String>, String> {
 
 pub fn run_codex(command: &std::path::Path) -> Result<Vec<String>, String> {
     let args = codex_arguments().map(str::to_owned);
-    let output = run_probe(command, &args, |stdin, output, deadline| {
-        stdin
-            .write_all(CODEX_INITIALIZE.as_bytes())
-            .and_then(|()| stdin.flush())
-            .map_err(|error| format!("cannot initialize Codex model listing: {error}"))?;
-        collect_until(output, deadline, |value| {
+    let output = run_probe(command, &args, |exchange| {
+        exchange.send(CODEX_INITIALIZE)?;
+        collect_until(exchange, |value| {
             value.get("id").and_then(Value::as_u64) == Some(1)
                 && (value.get("result").is_some() || value.get("error").is_some())
         })?;
-        stdin
-            .write_all(CODEX_INITIALIZED.as_bytes())
-            .and_then(|()| stdin.write_all(CODEX_MODEL_LIST.as_bytes()))
-            .and_then(|()| stdin.flush())
-            .map_err(|error| format!("cannot request Codex model listing: {error}"))?;
-        collect_until(output, deadline, |value| {
+        exchange.send(CODEX_INITIALIZED)?;
+        exchange.send(CODEX_MODEL_LIST)?;
+        collect_until(exchange, |value| {
             value.get("id").and_then(Value::as_u64) == Some(2)
                 && (value.get("result").is_some() || value.get("error").is_some())
         })
@@ -176,124 +163,41 @@ pub fn run_codex(command: &std::path::Path) -> Result<Vec<String>, String> {
     Ok(models)
 }
 
-fn run_probe<T>(
+fn run_probe(
     command: &std::path::Path,
     args: &[String],
-    request: impl FnOnce(&mut std::process::ChildStdin, &mut ProbeOutput, Instant) -> Result<T, String>,
-) -> Result<T, String> {
-    let mut child = Command::new(command)
-        .args(args)
-        .current_dir(std::env::temp_dir())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0)
-        .spawn()
-        .map_err(|error| format!("cannot start model listing: {error}"))?;
-    let Some(stdout) = child.stdout.take() else {
-        stop_process_group(&mut child);
-        return Err("cannot read model listing stdout".to_owned());
+    exchange: impl FnOnce(&mut Exchange) -> Result<String, ProbeError>,
+) -> Result<String, ProbeError> {
+    let limits = ProbeLimits {
+        time: PROBE_LIMIT,
+        bytes: OUTPUT_LIMIT,
+        grace: Duration::ZERO,
     };
-    let Some(stderr) = child.stderr.take() else {
-        stop_process_group(&mut child);
-        return Err("cannot read model listing stderr".to_owned());
-    };
-    let Some(mut stdin) = child.stdin.take() else {
-        stop_process_group(&mut child);
-        return Err("cannot write model listing request".to_owned());
-    };
-    let (sender, receiver) = mpsc::channel();
-    let stdout_reader = thread::spawn(move || {
-        let mut reader = stdout;
-        loop {
-            let mut buffer = [0; 4096];
-            match reader.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(length) => {
-                    if sender.send(buffer[..length].to_vec()).is_err() {
-                        break;
-                    }
-                }
-                Err(_) => break,
-            }
-        }
-    });
-    let stderr_reader = thread::spawn(move || {
-        let mut stderr = stderr;
-        let mut buffer = [0; 4096];
-        while stderr.read(&mut buffer).unwrap_or(0) > 0 {}
-    });
-    let deadline = Instant::now() + PROBE_LIMIT;
-    let mut output = ProbeOutput {
-        receiver,
-        pending: Vec::new(),
-        bytes_read: 0,
-    };
-    let result = request(&mut stdin, &mut output, deadline);
-    drop(stdin);
-    stop_process_group(&mut child);
-    let _ = stdout_reader.join();
-    let _ = stderr_reader.join();
-    result
-}
-
-struct ProbeOutput {
-    receiver: Receiver<Vec<u8>>,
-    pending: Vec<u8>,
-    bytes_read: usize,
+    probe::run(
+        Command::new(command)
+            .args(args)
+            .current_dir(std::env::temp_dir()),
+        limits,
+        exchange,
+    )
+    .result
 }
 
 fn collect_until(
-    output: &mut ProbeOutput,
-    deadline: Instant,
+    exchange: &mut Exchange,
     matches: impl Fn(&Value) -> bool,
-) -> Result<String, String> {
+) -> Result<String, ProbeError> {
     let mut output_text = String::new();
     loop {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return Err(format!(
-                "model listing timed out after {} seconds",
-                PROBE_LIMIT.as_secs()
-            ));
-        }
-        let chunk = output
-            .receiver
-            .recv_timeout(remaining)
-            .map_err(|error| match error {
-                mpsc::RecvTimeoutError::Timeout => {
-                    format!(
-                        "model listing timed out after {} seconds",
-                        PROBE_LIMIT.as_secs()
-                    )
-                }
-                mpsc::RecvTimeoutError::Disconnected => {
-                    "model listing process closed stdout before a complete response".to_owned()
-                }
-            })?;
-        output.bytes_read += chunk.len();
-        if output.bytes_read > OUTPUT_LIMIT {
-            return Err("model listing output exceeded 64 KiB".to_owned());
-        }
-        output.pending.extend(chunk);
-        while let Some(end) = output.pending.iter().position(|byte| *byte == b'\n') {
-            let line: Vec<u8> = output.pending.drain(..=end).collect();
-            let Ok(text) = std::str::from_utf8(&line) else {
-                continue;
-            };
-            if let Ok(value) = serde_json::from_str::<Value>(text) {
-                output_text.push_str(text);
-                if matches(&value) {
-                    return Ok(output_text);
-                }
+        let line = exchange.next_line()?;
+        let Ok(text) = std::str::from_utf8(&line) else {
+            continue;
+        };
+        if let Ok(value) = serde_json::from_str::<Value>(text) {
+            output_text.push_str(text);
+            if matches(&value) {
+                return Ok(output_text);
             }
         }
     }
-}
-
-fn stop_process_group(child: &mut Child) {
-    if let Ok(pid) = i32::try_from(child.id()) {
-        let _ = killpg(Pid::from_raw(pid), Signal::SIGKILL);
-    }
-    let _ = child.wait();
 }

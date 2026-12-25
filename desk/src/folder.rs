@@ -36,7 +36,7 @@ impl Selection {
             .ok_or_else(|| Error::new(ErrorCode::WorkspaceUnreadable, "no folder is open"))
     }
 
-    fn folder(&self) -> Option<PathBuf> {
+    pub fn folder(&self) -> Option<PathBuf> {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

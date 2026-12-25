@@ -14,11 +14,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::agent_launch::{
-    AddedArguments, AgentChange, AgentChoices, Choice, Launch, LaunchReview, Permission,
+    AddedArguments, AgentChange, AgentChoices, Choice, Launch, LaunchReview, Permission, Review,
     changed_definition, choices_of,
 };
 use crate::branches::BranchWatch;
 use crate::file_changes::AgentRun;
+use crate::mcp_delivery::SessionFile;
+use crate::mcp_servers::McpServers;
 use crate::model_catalog;
 use crate::search_path::SearchPath;
 use crate::settings::SettingsFile;
@@ -498,6 +500,7 @@ struct RunningAgent {
     was_stopped: bool,
     exit_code: Option<u32>,
     error: Option<String>,
+    mcp_file: Option<SessionFile>,
 }
 
 impl Default for AgentSupervisor {
@@ -533,6 +536,7 @@ impl AgentSupervisor {
                 folder: worktree.to_path_buf(),
                 branch,
             },
+            None,
         )
     }
 
@@ -541,6 +545,7 @@ impl AgentSupervisor {
         definition: &AgentDefinition,
         launch: Launch,
         place: Workplace,
+        mcp_file: Option<SessionFile>,
     ) -> Result<u64> {
         require(definition.enabled, ErrorCode::InvalidArgument, || {
             "agent is disabled in settings".to_owned()
@@ -576,6 +581,7 @@ impl AgentSupervisor {
                     was_stopped: false,
                     exit_code: None,
                     error: None,
+                    mcp_file,
                 },
             );
         Ok(id)
@@ -611,6 +617,7 @@ impl AgentSupervisor {
                 if session.exit_code.is_some() || state == "failed" {
                     session.ran_for.get_or_insert(ran_for);
                     session.run.end(now);
+                    session.mcp_file = None;
                 }
                 AgentSessionInfo {
                     id: session.terminal.id(),
@@ -665,7 +672,12 @@ impl AgentSupervisor {
         };
         terminal.close().map_err(|error| {
             Error::new(ErrorCode::Internal, "cannot stop agent session").caused_by(error)
-        })
+        })?;
+        let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(session) = sessions.get_mut(&id) {
+            session.mcp_file = None;
+        }
+        Ok(())
     }
 
     pub fn has_running(&self) -> bool {
@@ -722,6 +734,7 @@ pub struct AgentRuntime {
     pub supervisor: Arc<AgentSupervisor>,
     pub branches: BranchWatch,
     worktrees: WorktreeManager,
+    mcp: Option<McpServers>,
 }
 
 pub struct AgentRequest<'a> {
@@ -756,7 +769,13 @@ impl AgentRuntime {
             branches: BranchWatch::new(Arc::clone(&supervisor)),
             supervisor,
             worktrees: WorktreeManager::new(),
+            mcp: None,
         }
+    }
+
+    pub fn sharing(mut self, mcp: McpServers) -> Self {
+        self.mcp = Some(mcp);
+        self
     }
 
     pub fn create_and_start(&self, request: &AgentRequest<'_>) -> Result<AgentSessionInfo> {
@@ -768,9 +787,13 @@ impl AgentRuntime {
         let workplace = self.workplace(request, &settings)?;
         let start = StartPoint::capture(&workplace.folder);
         let launch = self.launch(&definition, settings.agent_permission);
-        match launch.and_then(|launch| {
+        let launch = launch.and_then(|mut launch| {
+            let mcp_file = self.deliver_mcp(&mut launch, &definition, &workplace)?;
+            Ok((launch, mcp_file))
+        });
+        match launch.and_then(|(launch, mcp_file)| {
             self.supervisor
-                .start_at(&definition, launch, workplace.clone())
+                .start_at(&definition, launch, workplace.clone(), mcp_file)
         }) {
             Ok(id) => {
                 self.branches.begin(id, &workplace.folder, start);
@@ -803,6 +826,22 @@ impl AgentRuntime {
                 .or_insert_with(|| login.to_owned());
         }
         Ok(launch)
+    }
+
+    fn deliver_mcp(
+        &self,
+        launch: &mut Launch,
+        definition: &AgentDefinition,
+        workplace: &Workplace,
+    ) -> Result<Option<SessionFile>> {
+        let Some(mcp) = &self.mcp else {
+            return Ok(None);
+        };
+        let repository = match &workplace.repository {
+            Some(repository) => repository.clone(),
+            None => main_worktree(&workplace.folder)?,
+        };
+        mcp.deliver(launch, definition, &repository)
     }
 
     fn workplace(&self, request: &AgentRequest<'_>, settings: &AgentSettings) -> Result<Workplace> {

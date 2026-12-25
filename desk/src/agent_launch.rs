@@ -104,17 +104,24 @@ impl fmt::Debug for EnvironmentChange {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Family {
+pub enum Family {
     Claude,
     Codex,
 }
 
 impl Family {
-    fn of(definition: &AgentDefinition) -> Option<Self> {
+    pub fn of(definition: &AgentDefinition) -> Option<Self> {
         match definition.program.file_name()?.to_str()? {
             "claude" => Some(Self::Claude),
             "codex" => Some(Self::Codex),
             _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
         }
     }
 
@@ -395,6 +402,23 @@ fn is_hidden(character: char) -> bool {
         )
 }
 
+pub trait Review: fmt::Display {
+    fn title(&self) -> String;
+    fn is_unrestricted(&self) -> bool;
+
+    fn check_length(&self) -> Result<()> {
+        require(
+            self.to_string().chars().count() <= MAX_REVIEW_CHARACTERS,
+            ErrorCode::InvalidArgument,
+            || {
+                format!(
+                    "the change is longer than the {MAX_REVIEW_CHARACTERS} characters a confirmation can show"
+                )
+            },
+        )
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ReviewedAgent {
     name: String,
@@ -435,24 +459,14 @@ impl LaunchReview {
             .collect();
         Self { agents }
     }
+}
 
-    pub fn check_length(&self) -> Result<()> {
-        require(
-            self.to_string().chars().count() <= MAX_REVIEW_CHARACTERS,
-            ErrorCode::InvalidArgument,
-            || {
-                format!(
-                    "the change is longer than the {MAX_REVIEW_CHARACTERS} characters a confirmation can show"
-                )
-            },
-        )
-    }
-
-    pub fn is_unrestricted(&self) -> bool {
+impl Review for LaunchReview {
+    fn is_unrestricted(&self) -> bool {
         self.agents.iter().any(|agent| agent.is_unrestricted)
     }
 
-    pub fn title(&self) -> String {
+    fn title(&self) -> String {
         match self.agents.as_slice() {
             [agent] => format!(
                 "Lưu cách chạy {}?",
