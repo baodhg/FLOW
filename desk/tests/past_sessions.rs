@@ -101,6 +101,55 @@ impl Desk {
         self.call("resume_past_session", json!({ "id": id }))
     }
 
+    fn start_in_repo(&self, agent: &str) -> Value {
+        self.call(
+            "create_agent_session",
+            json!({"worktree":"repo","agent":agent,"place":{"kind":"here"}}),
+        )
+        .unwrap()
+    }
+
+    fn hook_key(&self, agent: &str) -> String {
+        let path = self.base.join(format!("{agent}.seen.hook"));
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Ok(text) = fs::read_to_string(&path)
+                && text.ends_with('\n')
+            {
+                fs::remove_file(&path).unwrap();
+                return text.trim().to_owned();
+            }
+            assert!(Instant::now() < deadline, "missing hook key");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn emit(&self, key: &str, state: &str, input: &Value) {
+        self.emit_raw(key, state, &input.to_string());
+    }
+
+    fn emit_raw(&self, key: &str, state: &str, input: &str) {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_flow-desk"))
+            .args(["--flow-agent-hook", state])
+            .env("FLOW_AGENT_HOOK_STATE", self.base.join("agent-hooks.jsonl"))
+            .env("FLOW_AGENT_HOOK_SESSION", key)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        write!(child.stdin.take().unwrap(), "{input}").unwrap();
+        assert!(child.wait().unwrap().success());
+    }
+
+    fn live(&self, session: &Value) -> Value {
+        let all = self.call("list_agent_sessions", json!({})).unwrap();
+        all.as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == session["id"])
+            .unwrap()
+            .clone()
+    }
+
     fn claude(&self, id: &str, folder: &Path) {
         let line = json!({
             "type": "user",
@@ -324,53 +373,6 @@ fn không_chuyển_mã_phiên_cũ_cho_cli_khác_dù_tên_agent_vẫn_như_cũ() 
     assert!(!desk.base.join("claude.seen").exists());
 }
 
-impl Desk {
-    fn start_in_repo(&self, agent: &str) -> Value {
-        self.call(
-            "create_agent_session",
-            json!({"worktree":"repo","agent":agent,"place":{"kind":"here"}}),
-        )
-        .unwrap()
-    }
-
-    fn hook_key(&self, agent: &str) -> String {
-        let path = self.base.join(format!("{agent}.seen.hook"));
-        let deadline = Instant::now() + Duration::from_secs(20);
-        loop {
-            if let Ok(text) = fs::read_to_string(&path)
-                && text.ends_with('\n')
-            {
-                fs::remove_file(&path).unwrap();
-                return text.trim().to_owned();
-            }
-            assert!(Instant::now() < deadline, "missing hook key");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    }
-
-    fn emit(&self, key: &str, state: &str, input: &Value) {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_flow-desk"))
-            .args(["--flow-agent-hook", state])
-            .env("FLOW_AGENT_HOOK_STATE", self.base.join("agent-hooks.jsonl"))
-            .env("FLOW_AGENT_HOOK_SESSION", key)
-            .stdin(Stdio::piped())
-            .spawn()
-            .unwrap();
-        write!(child.stdin.take().unwrap(), "{input}").unwrap();
-        assert!(child.wait().unwrap().success());
-    }
-
-    fn live(&self, session: &Value) -> Value {
-        let all = self.call("list_agent_sessions", json!({})).unwrap();
-        all.as_array()
-            .unwrap()
-            .iter()
-            .find(|item| item["id"] == session["id"])
-            .unwrap()
-            .clone()
-    }
-}
-
 #[test]
 fn hai_phiên_mới_cùng_thư_mục_ghép_theo_mã_hook_và_chặn_mở_trùng() {
     let desk = Desk::open();
@@ -439,4 +441,18 @@ fn mã_hook_sai_được_đếm_không_lưu_giá_trị_và_không_ghi_đè_mã_�
     assert_eq!(live["agent_session_id"], CODEX_ID);
     let contents = fs::read_to_string(desk.base.join("agent-hooks.jsonl")).unwrap();
     assert!(!contents.contains("not-a-session"));
+}
+
+#[test]
+fn hook_thiếu_mã_vẫn_báo_trạng_thái_còn_json_hỏng_bị_đếm_và_bỏ_qua() {
+    let desk = Desk::open();
+    let session = desk.start_in_repo("claude");
+    let key = desk.hook_key("claude");
+    desk.emit(&key, "working", &json!({"session_id":CLAUDE_ID}));
+    desk.emit(&key, "waiting", &json!({}));
+    desk.emit_raw(&key, "done", r#"{"session_id":"#);
+    let live = desk.live(&session);
+    assert_eq!(live["invalid_hook_lines"], 1);
+    assert_eq!(live["state"], "waiting");
+    assert_eq!(live["agent_session_id"], CLAUDE_ID);
 }

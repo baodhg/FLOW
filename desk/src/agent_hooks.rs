@@ -491,18 +491,18 @@ pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()
     ) else {
         return Ok(());
     };
-    let payload = serde_json::from_str::<Value>(payload).unwrap_or(Value::Null);
-    let session_id = payload.get("session_id").map(|value| {
-        value
-            .as_str()
-            .filter(|id| is_session_id(id))
-            .unwrap_or(REDACTED)
-            .to_owned()
-    });
-    let activity =
-        activity_from_hook(event, || question_from_payload(&payload)).ok_or_else(|| {
-            std::io::Error::new(std::io::ErrorKind::InvalidInput, "unknown hook event")
-        })?;
+    let payload = serde_json::from_str::<Value>(payload)
+        .ok()
+        .filter(Value::is_object);
+    let session_id = match payload.as_ref().map(|value| value.get("session_id")) {
+        Some(None) => None,
+        Some(Some(Value::String(id))) if is_session_id(id) => Some(id.clone()),
+        _ => Some(REDACTED.to_owned()),
+    };
+    let question = || payload.as_ref().and_then(question_from_payload);
+    let activity = activity_from_hook(event, question).ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "unknown hook event")
+    })?;
     HookStore::new(PathBuf::from(path)).record(HookEvent {
         session_id,
         session,
