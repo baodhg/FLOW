@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -14,6 +15,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::agent_hooks::{HookConfiguration, HookEvent, HookReport, HookStore};
 use crate::agent_launch::{
     AddedArguments, AgentChange, AgentChoices, Choice, Launch, LaunchReview, Permission, Review,
     changed_definition, choices_of,
@@ -35,6 +37,7 @@ const OUTPUT_LIMIT: usize = 16 * 1024;
 const ARCHIVE_LIMIT: Duration = Duration::from_secs(5 * 60);
 const SETTING_UP: &str = "setup";
 const DEFAULT_AGENTS: [(&str, &str); 2] = [("claude", "Anthropic"), ("codex", "OpenAI")];
+static NEXT_HOOK_SESSION: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, Deserialize, JsonSchema, PartialEq, Serialize)]
 pub struct AgentDefinition {
@@ -142,6 +145,11 @@ pub struct AgentSessionInfo {
     pub exit_code: Option<u32>,
     pub running_seconds: u64,
     pub error: Option<String>,
+    pub source: String,
+    pub source_reason: Option<String>,
+    pub source_error: Option<String>,
+    pub question: Option<String>,
+    pub invalid_hook_lines: usize,
     pub has_started: bool,
     pub setup: Option<WorktreeCommandInfo>,
     pub archive: Option<WorktreeCommandInfo>,
@@ -534,7 +542,17 @@ impl Default for WorktreeManager {
 
 pub struct AgentSupervisor {
     pty: Arc<Supervisor>,
+    hook_state: PathBuf,
+    hook_cache: Mutex<HookCache>,
     sessions: Mutex<HashMap<u64, RunningAgent>>,
+}
+
+#[derive(Default)]
+struct HookCache {
+    offset: u64,
+    events: HashMap<String, HookEvent>,
+    invalid_lines: usize,
+    error: Option<String>,
 }
 
 struct RunningAgent {
@@ -553,6 +571,7 @@ struct RunningAgent {
     setup: Option<WorktreeCommand>,
     archive: Option<WorktreeCommand>,
     is_archive_settled: bool,
+    hook_session: String,
     mcp_file: Option<SessionFile>,
     resumed: Option<Resumed>,
 }
@@ -564,10 +583,16 @@ struct Start<'a> {
     mcp_file: Option<SessionFile>,
     resumed: Option<Resumed>,
     setup: Option<WorktreeCommand>,
+    hook_session: String,
+}
+
+fn new_hook_session() -> String {
+    let number = NEXT_HOOK_SESSION.fetch_add(1, Ordering::Relaxed);
+    format!("{}-{number}", std::process::id())
 }
 
 impl Start<'_> {
-    fn config(&self) -> Result<TerminalConfig> {
+    fn config(&self, hook_state: &Path) -> Result<TerminalConfig> {
         require(self.definition.enabled, ErrorCode::InvalidArgument, || {
             "agent is disabled in settings".to_owned()
         })?;
@@ -578,13 +603,16 @@ impl Start<'_> {
         )?;
         let config = described(TerminalConfig::new(&self.place.run_in))
             .program(&self.launch.program, &self.launch.arguments);
-        Ok(self
+        let config = self
             .launch
             .environment
             .iter()
             .fold(config, |config, (name, value)| {
                 config.environment(name, value)
-            }))
+            });
+        Ok(config
+            .environment("FLOW_AGENT_HOOK_STATE", hook_state.to_string_lossy())
+            .environment("FLOW_AGENT_HOOK_SESSION", &self.hook_session))
     }
 
     fn session(self) -> RunningAgent {
@@ -604,6 +632,7 @@ impl Start<'_> {
             setup: self.setup,
             archive: None,
             is_archive_settled: false,
+            hook_session: self.hook_session,
             mcp_file: self.mcp_file,
             resumed: self.resumed,
         }
@@ -618,21 +647,33 @@ struct Resumed {
 
 impl Default for AgentSupervisor {
     fn default() -> Self {
-        Self {
-            pty: Arc::new(Supervisor::new(OUTPUT_LIMIT)),
-            sessions: Mutex::new(HashMap::new()),
-        }
+        Self::with_hook_state(
+            Arc::new(Supervisor::new(OUTPUT_LIMIT)),
+            std::env::temp_dir().join("flow-agent-hooks.jsonl"),
+        )
     }
 }
 
 impl AgentSupervisor {
     pub fn with_pty(pty: Arc<Supervisor>) -> Self {
+        Self::with_hook_state(pty, std::env::temp_dir().join("flow-agent-hooks.jsonl"))
+    }
+
+    pub fn with_hook_state(pty: Arc<Supervisor>, hook_state: PathBuf) -> Self {
+        let mut hook_cache = HookCache::default();
+        if let Err(error) = HookStore::new(hook_state.clone()).reset() {
+            hook_cache.error = Some(format!("cannot reset {}: {error}", hook_state.display()));
+        }
         Self {
             pty,
+            hook_state,
+            hook_cache: Mutex::new(hook_cache),
             sessions: Mutex::new(HashMap::new()),
         }
     }
 }
+
+impl AgentSupervisor {}
 
 impl AgentSupervisor {
     pub fn start(
@@ -653,11 +694,12 @@ impl AgentSupervisor {
             mcp_file: None,
             resumed: None,
             setup: None,
+            hook_session: new_hook_session(),
         })
     }
 
     fn start_at(&self, start: Start<'_>) -> Result<u64> {
-        let config = start.config()?;
+        let config = start.config(&self.hook_state)?;
         let from = SystemTime::now();
         let terminal = self.open_agent(config)?;
         let id = terminal.id();
@@ -670,7 +712,7 @@ impl AgentSupervisor {
 
     fn hold(&self, start: Start<'_>) -> Result<(u64, TerminalConfig)> {
         let id = reserve_id();
-        let config = start.config()?.reserved(id);
+        let config = start.config(&self.hook_state)?.reserved(id);
         self.sessions().insert(id, start.session());
         Ok((id, config))
     }
@@ -706,11 +748,39 @@ impl AgentSupervisor {
         self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn read_hooks(&self) -> HookReading {
+        let mut cache = self
+            .hook_cache
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let mut report = HookReport::default();
+        if let Err(error) =
+            HookStore::new(self.hook_state.clone()).read_new(&mut cache.offset, &mut report)
+        {
+            cache.error = Some(format!(
+                "cannot read {}: {error}",
+                self.hook_state.display()
+            ));
+        } else {
+            cache.invalid_lines += report.invalid_lines;
+            for event in report.events {
+                cache.events.insert(event.session.clone(), event);
+            }
+            cache.error = None;
+        }
+        HookReading {
+            events: cache.events.clone(),
+            invalid_lines: cache.invalid_lines,
+            error: cache.error.clone(),
+        }
+    }
+
     pub fn list(&self) -> Vec<AgentSessionInfo> {
+        let hooks = self.read_hooks();
         let mut sessions = self.sessions();
         let mut listed: Vec<AgentSessionInfo> = sessions
             .iter_mut()
-            .map(|(id, session)| session.info(*id))
+            .map(|(id, session)| session.info(*id, &hooks))
             .collect();
         listed.sort_by_key(|session| session.id);
         listed
@@ -894,6 +964,12 @@ impl AgentSupervisor {
     }
 }
 
+struct HookReading {
+    events: HashMap<String, HookEvent>,
+    invalid_lines: usize,
+    error: Option<String>,
+}
+
 impl RunningAgent {
     fn commands(&self) -> impl Iterator<Item = &WorktreeCommand> {
         self.setup.iter().chain(&self.archive)
@@ -919,7 +995,7 @@ impl RunningAgent {
         }
     }
 
-    fn info(&mut self, id: u64) -> AgentSessionInfo {
+    fn info(&mut self, id: u64, hooks: &HookReading) -> AgentSessionInfo {
         if let Some(terminal) = &self.terminal {
             match terminal.try_exit_status() {
                 Ok(Some(status)) => self.exit_code = Some(status.exit_code()),
@@ -940,6 +1016,19 @@ impl RunningAgent {
             }
             self.mcp_file = None;
         }
+        let hook = hooks.events.get(&self.hook_session);
+        let state = match hook.map(|hook| hook.event.as_str()) {
+            _ if self.exit_code.is_some() || self.error.is_some() || self.was_stopped => state,
+            Some("waiting") => "waiting",
+            Some("done") => "exited",
+            Some("working") => "running",
+            _ => state,
+        };
+        let guess_reason = if hooks.error.is_some() {
+            "hook_unreadable"
+        } else {
+            "no_hook"
+        };
         AgentSessionInfo {
             id,
             name: self.name.clone(),
@@ -951,6 +1040,11 @@ impl RunningAgent {
             exit_code: self.exit_code,
             running_seconds: self.ran_for.unwrap_or(ran_for).as_secs(),
             error: self.error.clone(),
+            source: if hook.is_some() { "hook" } else { "guess" }.to_owned(),
+            source_reason: hook.is_none().then(|| guess_reason.to_owned()),
+            source_error: hooks.error.clone(),
+            question: hook.and_then(|event| event.question.clone()),
+            invalid_hook_lines: hooks.invalid_lines,
             has_started: self.terminal.is_some(),
             setup: self.setup.as_ref().map(WorktreeCommand::info),
             archive: self.archive.as_ref().map(WorktreeCommand::info),
@@ -967,6 +1061,7 @@ pub struct AgentRuntime {
     pub inbox: Inbox,
     worktrees: WorktreeManager,
     archive_limit: Duration,
+    pub hooks: HookConfiguration,
     mcp: Option<McpServers>,
 }
 
@@ -1003,7 +1098,15 @@ impl AgentRuntime {
     }
 
     pub fn with_pty(registry: AgentRegistry, pty: Arc<Supervisor>) -> Self {
-        let supervisor = Arc::new(AgentSupervisor::with_pty(pty));
+        let data_directory = registry
+            .file
+            .path()
+            .parent()
+            .unwrap_or(Path::new("."))
+            .to_path_buf();
+        let hook_state = data_directory.join("agent-hooks.jsonl");
+        let supervisor = Arc::new(AgentSupervisor::with_hook_state(pty, hook_state.clone()));
+        let hooks = HookConfiguration::user(std::env::current_exe().unwrap_or_default());
         Self {
             inbox: Inbox::over(registry.file.clone(), Arc::clone(&supervisor)),
             registry,
@@ -1011,6 +1114,7 @@ impl AgentRuntime {
             supervisor,
             worktrees: WorktreeManager::new(),
             archive_limit: ARCHIVE_LIMIT,
+            hooks,
             mcp: None,
         }
     }
@@ -1160,6 +1264,7 @@ impl AgentRuntime {
                 mcp_file,
                 resumed,
                 setup: command.clone(),
+                hook_session: new_hook_session(),
             };
             match &command {
                 Some(command) if is_awaited => {

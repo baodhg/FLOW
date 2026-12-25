@@ -1,4 +1,5 @@
-import type { AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList } from "../src/core";
+import type { AgentHookStatus, AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList } from "../src/core";
+import { fakeAgentHooks } from "./fake/agent-hooks";
 import { attachCommand, handlers as worktreeSetupHandlers, infoOf, setupConfig, startCommand, withCommands } from "./fake/worktree-setup";
 import { changes as plainFolderChanges, plainFolder } from "./fake/plain-folder";
 import { handlers as inboxHandlers } from "./fake/inbox";
@@ -63,13 +64,15 @@ let agents: AgentList = {
 
 let nextSession = 7;
 let sessions: AgentSession[] = [
-  { id: 1, name: "claude", provider: "Anthropic", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
-  { id: 2, name: "codex", provider: "OpenAI", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
-  { id: 3, name: "claude", provider: "Anthropic", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
-  { id: 4, name: "codex", provider: "OpenAI", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 1, name: "claude", provider: "Anthropic", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, source: "hook", source_reason: null, question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 2, name: "codex", provider: "OpenAI", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, source: "hook", source_reason: null, question: "Cho phép chạy npm test?", resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 3, name: "claude", provider: "Anthropic", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null, source: "guess", source_reason: "no_hook", question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 4, name: "codex", provider: "OpenAI", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, source: "guess", source_reason: "no_hook", question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
   { id: 5, name: "claude", provider: "Anthropic", branch: "", worktree: plainFolder, owns_worktree: false, state: "running", exit_code: null, running_seconds: 56, error: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
   { id: 6, name: "codex", provider: "OpenAI", branch: "", worktree: plainFolder, owns_worktree: false, state: "waiting", exit_code: null, running_seconds: 124, error: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
 ];
+
+let hookStatuses: AgentHookStatus[] = fakeAgentHooks;
 
 const branchName = (tree: string) => sessions.find((session) => session.worktree === tree)?.branch ?? "main";
 
@@ -176,6 +179,11 @@ const handlers: Record<string, Handler> = {
   acknowledge_terminal: () => null,
   close_terminal: () => null,
   list_configured_agents: () => agents,
+  list_agent_hooks: () => hookStatuses,
+  set_agent_hook: ({ agent, installed }) => {
+    hookStatuses = hookStatuses.map((item) => item.agent === agent ? { ...item, status: installed === true ? "installed" : "missing" } : item);
+    return hookStatuses;
+  },
   set_agent_enabled: ({ name, enabled }) => {
     agents = { ...agents, agents: agents.agents.map((item) => (item.name === name ? { ...item, enabled: Boolean(enabled) } : item)) };
     return agents;
@@ -214,6 +222,9 @@ const handlers: Record<string, Handler> = {
       exit_code: null,
       running_seconds: 0,
       error: null,
+      source: "guess",
+      source_reason: "no_hook",
+      question: null,
       has_started: !isAwaited,
       setup: setup === undefined ? null : infoOf(setup),
       archive: null,

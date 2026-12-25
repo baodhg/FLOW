@@ -3,11 +3,15 @@ import { chooseWorktreeDirectory, listAgentSessions, listConfiguredAgents, refre
 import type { AgentChange, AgentList, AgentSession, BranchStatus, Failure } from "../core";
 import { commandsOf, isSameSession } from "../worktreeCommands";
 import { TerminalSession, agentConnection } from "./terminalSession";
+import { sourceForSession } from "../agentHookState";
 
 const POLL_MS = 1000;
 
 export interface ShownAgent extends AgentSession {
   started_at: number;
+  source: "hook" | "guess" | undefined;
+  source_reason: string | null;
+  question: string | null;
 }
 
 export const isActive = ({ state }: AgentSession): boolean => state === "setup" || takesInput({ state });
@@ -24,7 +28,7 @@ export function useAgents(theme: string, fontSize: number) {
 
   const refresh = useCallback(async () => {
     try {
-      const listed = await listAgentSessions();
+      const listed = (await listAgentSessions()).map((session) => ({ ...session, ...sourceForSession(session) }));
       setSessions((shown) => {
         if (shown?.length === listed.length && listed.every((session, index) => isSameSession(shown[index]!, session))) return shown;
         const now = Date.now();

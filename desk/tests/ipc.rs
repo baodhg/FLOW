@@ -104,6 +104,22 @@ fn mở_cả_tệp_và_che_dòng_giống_bí_mật() {
 }
 
 #[test]
+fn ipc_trả_trạng_thái_hook_từ_cấu_hình_agent() {
+    let statuses = Desk::open(None)
+        .call("list_agent_hooks", json!({}))
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(statuses.len(), 2);
+    assert!(statuses.iter().any(|status| status["agent"] == "claude"));
+    assert!(statuses.iter().any(|status| status["agent"] == "codex"));
+    assert!(statuses.iter().all(|status| {
+        ["installed", "missing", "error"].contains(&status["status"].as_str().unwrap())
+    }));
+}
+
+#[test]
 fn từ_chối_đường_dẫn_ngoài_thư_mục_đã_chọn() {
     let parent = TempDir::new().unwrap();
     write(parent.path(), "private.ts", "outsideSymbol");

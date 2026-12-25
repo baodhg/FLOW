@@ -860,8 +860,9 @@ fn chạy_tại_đây_chụp_điểm_xuất_phát_rồi_đẩy_dòng_nhánh_khi_
     assert_eq!(bench.saved(), saved);
     let names = fs::read_dir(bench.at("home")).unwrap();
     let names = names.map(|entry| entry.unwrap().file_name());
-    let others: Vec<_> = names.filter(|name| name != "inbox.json").collect();
-    assert_eq!(others, ["settings.json"]);
+    let mut others: Vec<_> = names.filter(|name| name != "inbox.json").collect();
+    others.sort();
+    assert_eq!(others, ["agent-hooks.jsonl", "settings.json"]);
     let inbox = fs::read_to_string(bench.at("home/inbox.json")).unwrap_or_default();
     for moved in ["feat/x", "one.ts", "old.ts"] {
         assert!(!inbox.contains(moved), "{moved}");

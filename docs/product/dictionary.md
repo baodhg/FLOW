@@ -191,8 +191,6 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `ResolvedWorktreeSetup.startup` | `wait` hoặc `now` | Cách khởi chạy agent so với setup |
 | `ResolvedWorktreeSetup.source` | `repo` hoặc `personal` | Nguồn cấu hình đang có hiệu lực; cài đặt cá nhân ưu tiên hơn repo |
 | `ResolvedWorktreeSetup.approved` | đúng hoặc sai | Lệnh được phép chạy: cài đặt cá nhân luôn đúng, lệnh repo chỉ đúng khi đã duyệt |
-| `SetupCommands.setup` | chuỗi hoặc null | Lệnh setup trang đã hiện khi người dùng bấm duyệt |
-| `SetupCommands.archive` | chuỗi hoặc null | Lệnh archive trang đã hiện khi người dùng bấm duyệt |
 | `AgentDefinition.name` | chuỗi | Tên chọn agent |
 | `AgentDefinition.program` | đường dẫn hoặc tên | Chương trình người dùng chỉ định; chỉ có tên thì tìm trong `PATH` |
 | `AgentDefinition.arguments` | danh sách chuỗi | Tham số cố định trong tệp cài đặt |
@@ -239,12 +237,29 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.exit_code` | số nguyên hoặc null | Mã thoát agent |
 | `AgentSessionInfo.running_seconds` | số nguyên | Số giây đã chạy, kể cả lúc chờ setup; dừng đếm khi tiến trình kết thúc |
 | `AgentSessionInfo.error` | chuỗi hoặc null | Lỗi tiến trình hoặc đọc đầu ra |
+| `AgentSessionInfo.source` | `hook` hoặc `guess` | Nguồn trạng thái hiện tại |
+| `AgentSessionInfo.source_reason` | `no_hook`, `hook_unreadable` hoặc null | Mã lý do trạng thái được đoán; null khi hook báo |
+| `AgentSessionInfo.source_error` | chuỗi tiếng Anh hoặc null | Nguyên nhân không đọc được tệp trạng thái |
+| `AgentSessionInfo.question` | chuỗi hoặc null | Câu hỏi cần người dùng trả lời |
+| `AgentSessionInfo.invalid_hook_lines` | số nguyên | Số dòng trạng thái hook sai định dạng trong tệp Desk |
 | `AgentSessionInfo.has_started` | đúng hoặc sai | Tiến trình agent đã được mở; sai khi đang chờ setup hoặc setup không thành công |
 | `AgentSessionInfo.setup` | `WorktreeCommandInfo` hoặc null | Lệnh setup của phiên |
 | `AgentSessionInfo.archive` | `WorktreeCommandInfo` hoặc null | Lần chạy archive gần nhất của phiên |
 | `WorktreeCommandInfo.terminal` | số nguyên | Mã terminal chạy lệnh, dùng để mở tab và để dừng |
 | `WorktreeCommandInfo.state` | `running`, `done`, `failed`, `stopped` hoặc `timed_out` | Trạng thái lệnh; `stopped` là người dùng dừng |
 | `WorktreeCommandInfo.exit_code` | số nguyên hoặc null | Mã thoát; null khi đang chạy hoặc bị tín hiệu dừng |
+
+### Hook trạng thái agent
+
+| Trường | Kiểu | Nghĩa |
+|---|---|---|
+| `HookEvent.session` | chuỗi | Mã phiên Desk truyền cho hook |
+| `HookEvent.event` | chuỗi | Trạng thái do sự kiện hook báo |
+| `HookEvent.question` | chuỗi hoặc null | Câu hỏi của agent nếu sự kiện có câu hỏi |
+| `HookEvent.at_ms` | số nguyên | Thời điểm hook ghi bản ghi, mili giây Unix |
+| `HookStatus.agent` | `claude` hoặc `codex` | Agent có cấu hình hook |
+| `HookStatus.status` | `installed`, `missing` hoặc `error` | Trạng thái đọc từ tệp cấu hình agent |
+| `HookStatus.error` | chuỗi hoặc null | Nguyên nhân khi không đọc được cấu hình |
 | `InboxState.items` | danh sách `InboxItem` | Mục cũ trước, mới sau, tối đa 200 |
 | `InboxState.dropped` | số nguyên | Số mục cũ đã bỏ vì vượt 200 |
 | `InboxState.problems` | danh sách `ErrorBody` | Lỗi đang còn: tệp hộp tin hỏng hoặc không đọc, không ghi được; cài đặt hộp tin không dùng được |
