@@ -424,13 +424,13 @@ requirements:
     decision: agreed
     source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Gom việc cần người dùng từ mọi worktree, lọc theo loại, đánh dấu đã đọc
       - Bấm một mục thì mở đúng tab agent
       - Tắt được theo loại sự kiện và theo worktree
       - Lưu tối đa 200 mục trên máy, quyền 0600; chưa dùng thông báo hệ thống
-    evidence: []
+    evidence: [desk/src/inbox.rs, desk/tests/inbox.rs, desk/tests/workspace.rs, ui/src/screens/Inbox.tsx, ui/src/screens/InboxSettings.tsx, ui/src/inbox.test.ts]
 
   - id: REQ-036
     title: Agent báo trạng thái qua hook
@@ -502,12 +502,13 @@ requirements:
     decision: agreed
     source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Có menu ở tab, nhóm tab, worktree và phiên agent
       - Chỉ gọi thao tác đã có; thao tác không dùng được thì mờ kèm lý do
-      - Dùng được bằng bàn phím: mũi tên, Enter, Esc
-    evidence: []
+      - Dùng được bằng bàn phím: mũi tên, Home, End, Enter, Esc
+      - Menu tự đóng khi cửa sổ đổi kích thước hoặc mất focus, và nằm trọn trong cửa sổ
+    evidence: [ui/src/contextMenus.ts, ui/src/contextMenus.test.ts, ui/src/kit/ContextMenu.tsx, ui/src/kit/MenuList.tsx, ui/src/screens/Workspace.tsx, ui/src/screens/TabGroups.tsx, ui/src/screens/WorktreeTree.tsx]
 
   - id: REQ-042
     title: Thống kê token và hạn mức của agent trong Tổng quan

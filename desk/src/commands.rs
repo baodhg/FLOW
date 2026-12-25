@@ -23,6 +23,7 @@ use crate::agent_launch::AgentChange;
 use crate::agents::{AgentList, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo};
 use crate::branches::BranchStatus;
 use crate::folder::{OpenedFolder, Selection};
+use crate::inbox::{InboxSettings, InboxState};
 use crate::places::{Place, allowed_folders, worktree_folder};
 use crate::review::{self, WorktreeList};
 use crate::settings::SettingsFile;
@@ -577,6 +578,32 @@ pub fn list_agent_sessions(agents: State<'_, AgentRuntime>) -> Answer<Vec<AgentS
 #[tauri::command(async)]
 pub fn watch_branches(output: Channel<Vec<BranchStatus>>, agents: State<'_, AgentRuntime>) {
     agents.branches.show(output);
+}
+
+#[tauri::command(async)]
+pub fn watch_inbox(output: Channel<InboxState>, agents: State<'_, AgentRuntime>) {
+    agents.inbox.show(output);
+}
+
+#[tauri::command(async)]
+pub fn mark_inbox_read(ids: Vec<u64>, agents: State<'_, AgentRuntime>) {
+    agents.inbox.mark_read(&ids);
+}
+
+#[tauri::command(async)]
+pub fn inbox_settings(agents: State<'_, AgentRuntime>) -> Answer<InboxSettings> {
+    answer("inbox_settings", |_| agents.inbox.settings())
+}
+
+#[tauri::command(async)]
+pub fn save_inbox_settings(
+    settings: InboxSettings,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<InboxSettings> {
+    answer("save_inbox_settings", |_| {
+        agents.inbox.save_settings(&settings)?;
+        agents.inbox.settings()
+    })
 }
 
 #[tauri::command(async)]

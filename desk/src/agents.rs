@@ -20,6 +20,7 @@ use crate::agent_launch::{
 };
 use crate::branches::BranchWatch;
 use crate::file_changes::AgentRun;
+use crate::inbox::Inbox;
 use crate::model_catalog;
 use crate::search_path::SearchPath;
 use crate::settings::SettingsFile;
@@ -737,6 +738,7 @@ pub struct AgentRuntime {
     pub registry: AgentRegistry,
     pub supervisor: Arc<AgentSupervisor>,
     pub branches: BranchWatch,
+    pub inbox: Inbox,
     worktrees: WorktreeManager,
 }
 
@@ -769,6 +771,7 @@ impl AgentRuntime {
     pub fn with_pty(registry: AgentRegistry, pty: Arc<Supervisor>) -> Self {
         let supervisor = Arc::new(AgentSupervisor::with_pty(pty));
         Self {
+            inbox: Inbox::over(registry.file.clone(), Arc::clone(&supervisor)),
             registry,
             branches: BranchWatch::new(Arc::clone(&supervisor)),
             supervisor,
@@ -832,6 +835,7 @@ impl AgentRuntime {
         }) {
             Ok(id) => {
                 self.branches.begin(id, &workplace.folder, start);
+                self.inbox.follow();
                 self.supervisor.session(id).ok_or_else(|| {
                     Error::new(ErrorCode::Internal, "started agent session is missing")
                 })
@@ -904,6 +908,7 @@ impl AgentRuntime {
     }
 
     pub fn forget(&self, id: u64) -> Result<()> {
+        self.inbox.refresh();
         self.supervisor.forget(id)?;
         self.branches.forget(id);
         Ok(())

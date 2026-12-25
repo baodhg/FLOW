@@ -500,3 +500,4 @@ export const SourceIcon = () => (
     <path d="M4 5v10c0 1.3 2.7 2.3 6 2.3s6-1 6-2.3V5M4 10c0 1.3 2.7 2.3 6 2.3s6-1 6-2.3" />
   </Icon>
 );
+export const BellIcon = () => <Icon><path d="M15.2 8.5a5.2 5.2 0 0 0-10.4 0c0 6-2 6-2 7.2h14.4c0-1.2-2-1.2-2-7.2ZM8 18h4" /></Icon>;

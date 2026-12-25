@@ -71,6 +71,18 @@ export function closeTab(centre: Centre, key: string): Centre {
 
 export const closeGroup = (centre: Centre, group: string): Centre => withoutEmpty(withGroup(centre, group, () => ({ tabs: [] })), group);
 
+export type CloseScope = "others" | "right" | "tree";
+
+export function tabsToClose(centre: Centre, key: string, scope: CloseScope): WorkTab[] {
+  const owner = groupOf(centre, key);
+  if (owner === undefined) return [];
+  const tabs = centre.groups[owner]!.tabs;
+  const at = tabs.findIndex((tab) => tabKey(tab) === key);
+  if (scope === "right") return tabs.slice(at + 1);
+  if (scope === "tree") return tabs.filter((tab) => tab.worktree === tabs[at]!.worktree);
+  return tabs.filter((_, index) => index !== at);
+}
+
 export function splitGroup(centre: Centre, direction: SplitDirection, next: string): Centre {
   const { active } = centre;
   const group = centre.groups[active]!;

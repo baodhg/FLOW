@@ -116,6 +116,29 @@ export interface PastSessionPage {
   unread_lines: number;
 }
 
+export type InboxKind = "waiting" | "done" | "failed";
+
+export interface InboxItem {
+  id: number;
+  agent: string;
+  worktree: string;
+  branch: string;
+  kind: InboxKind;
+  at: number;
+  read: boolean;
+  session: number | null;
+}
+
+export interface InboxState {
+  items: InboxItem[];
+  dropped: number;
+  problems: ErrorBody[];
+}
+
+export interface InboxSettings extends Record<InboxKind, boolean> {
+  muted_worktrees: string[];
+}
+
 export type AgentPlace = { kind: "new_worktree"; name: string; base: string } | { kind: "here" };
 
 export interface FolderEntry {
@@ -360,6 +383,10 @@ interface Commands extends UsageCommands {
   save_interface: { input: { name: string; value: unknown }; output: null };
   read_diff: { input: { worktree: string; mode: CompareMode; branch: string | null }; output: Success<LabeledDiff> };
   watch_branches: { input: { output: Channel<BranchStatus[]> }; output: null };
+  watch_inbox: { input: { output: Channel<InboxState> }; output: null };
+  mark_inbox_read: { input: { ids: number[] }; output: null };
+  inbox_settings: { input: undefined; output: InboxSettings };
+  save_inbox_settings: { input: { settings: InboxSettings }; output: InboxSettings };
   resources: { input: undefined; output: Resources };
   resource_apps: { input: { metric: Metric }; output: AppList };
   close_resources: { input: undefined; output: null };
@@ -431,6 +458,14 @@ export async function attachAgent(id: number, onMessage: (message: ArrayBuffer |
 export async function watchBranches(onMessage: (trees: BranchStatus[]) => void): Promise<void> {
   await call("watch_branches", { output: channel(onMessage) });
 }
+
+export async function watchInbox(onMessage: (state: InboxState) => void): Promise<void> {
+  await call("watch_inbox", { output: channel(onMessage) });
+}
+
+export const markInboxRead = (ids: number[]) => call("mark_inbox_read", { ids });
+export const readInboxSettings = () => call("inbox_settings");
+export const saveInboxSettings = (settings: InboxSettings) => call("save_inbox_settings", { settings });
 
 function channel<Message>(onMessage: Channel<Message>["onmessage"]): Channel<Message> {
   if (!window.__TAURI__) throw new Error(OUTSIDE_DESK);

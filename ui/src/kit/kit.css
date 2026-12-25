@@ -340,6 +340,9 @@
 .fl-menu li[data-danger] :is(span, .fl-icon) { color: var(--fl-fail); }
 .fl-menu li[aria-disabled] { cursor: not-allowed; }
 .fl-menu li[aria-disabled] > * { opacity: 0.5; }
+.fl-menu li[data-group] { position: relative; margin-top: 9px; }
+.fl-menu li[data-group]::before { content: ""; position: absolute; top: -5px; left: 8px; right: 8px; height: 1px; background: var(--fl-line); pointer-events: none; }
+.fl-menu[data-context] { min-width: 220px; max-width: 320px; }
 .fl-tip > span { white-space: pre-line; }
 .fl-tip[data-tone="attention"] { color: var(--fl-tip-attention); font-weight: 600; }
 
