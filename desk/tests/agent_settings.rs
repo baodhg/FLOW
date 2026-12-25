@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
 use flow_desk::agent_launch::{
@@ -462,6 +463,52 @@ fn lưu_cách_chạy_giữ_mọi_khoá_lạ_và_đặt_lại_hết_thì_trở_v�
     assert_eq!(bench.saved(), expected);
     bench.save(agent("claude")).unwrap();
     assert_eq!(bench.saved(), before);
+}
+
+#[test]
+fn tệp_cài_đặt_chỉ_chủ_máy_đọc_được_sau_khi_lưu() -> TestResult {
+    let mode = |path: &Path| fs::metadata(path).map(|file| file.permissions().mode() & 0o777);
+    let secret = with(agent("claude"), |change| {
+        change["environment"] = json!([{ "name": "TOKEN", "value": "hunter2" }]);
+    });
+
+    let home = TempDir::new()?;
+    let path = home.path().join("new/settings.json");
+    AgentRegistry::over(SettingsFile::new(path.clone()), SearchPath::inherited())
+        .save_launch(&secret, |_| true)?;
+    assert_eq!(mode(&path)?, 0o600);
+
+    let bench = Bench::new(&json!({ "future": 1 }));
+    let path = bench.home.path().join("settings.json");
+    let leftover = path.with_extension(format!("json.{}.tmp", std::process::id()));
+    fs::write(&leftover, "left by a crash")?;
+    for file in [&path, &leftover] {
+        fs::set_permissions(file, fs::Permissions::from_mode(0o644))?;
+    }
+    bench.save(secret)?;
+    assert_eq!(mode(&path)?, 0o600);
+    assert_eq!(bench.saved()["future"], 1);
+    assert_eq!(fs::read_dir(bench.home.path())?.count(), 1);
+    Ok(())
+}
+
+#[test]
+fn tệp_tạm_không_ghi_xuyên_qua_liên_kết_có_sẵn() -> TestResult {
+    let bench = Bench::new(&json!({}));
+    let path = bench.home.path().join("settings.json");
+    let outside = TempDir::new()?;
+    let target = outside.path().join("target");
+    fs::write(&target, "kept")?;
+    symlink(
+        &target,
+        path.with_extension(format!("json.{}.tmp", std::process::id())),
+    )?;
+    bench.save(with(agent("claude"), |change| {
+        change["model"] = json!("opus");
+    }))?;
+    assert_eq!(fs::read_to_string(&target)?, "kept");
+    assert!(fs::symlink_metadata(&path)?.is_file());
+    Ok(())
 }
 
 #[test]
