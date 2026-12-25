@@ -1,10 +1,12 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
 
 use flow_local::branch_trail::{self, DiffMode, LabeledDiff};
 use flow_local::error::{Error, ErrorCode, Result, require};
-use flow_local::exact_search::{ExactHit, ExactOptions, exact_search_page};
+use flow_local::exact_search::{ExactHit, ExactMatcher, ExactOptions, exact_search_page};
 use flow_local::git;
 use flow_local::output::{Failure, Request, Success, Warning};
 use flow_local::workspace::{self, FileList, FolderListing, Workspace};
@@ -43,6 +45,61 @@ pub struct SearchOptions {
     pub scope: Option<Vec<String>>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct SearchRequest {
+    pub query_id: String,
+    pub query: String,
+    pub limit: u8,
+    pub cursor: Option<String>,
+    pub options: SearchOptions,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SearchEvent {
+    Batch { hits: Vec<ExactHit> },
+    Complete { answer: Box<Success<Vec<ExactHit>>> },
+    Cancelled,
+}
+
+#[derive(Default)]
+pub struct SearchSessions {
+    active: Mutex<HashMap<String, Arc<AtomicBool>>>,
+}
+
+impl SearchSessions {
+    fn begin(&self, id: &str) -> Arc<AtomicBool> {
+        let mut active = self
+            .active
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for cancelled in active.values() {
+            cancelled.store(true, Ordering::Relaxed);
+        }
+        let cancelled = Arc::new(AtomicBool::new(false));
+        active.insert(id.to_owned(), Arc::clone(&cancelled));
+        cancelled
+    }
+
+    fn cancel(&self, id: &str) {
+        if let Some(cancelled) = self
+            .active
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(id)
+        {
+            cancelled.store(true, Ordering::Relaxed);
+        }
+    }
+
+    fn finish(&self, id: &str) {
+        self.active
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(id);
+    }
+}
+
 #[tauri::command]
 pub fn current_folder(selection: State<'_, Selection>) -> Option<OpenedFolder> {
     selection.current()
@@ -60,50 +117,138 @@ pub fn choose_folder<R: Runtime>(
 }
 
 #[tauri::command(async)]
-pub fn search(
-    query: String,
-    limit: u8,
-    cursor: Option<String>,
-    options: SearchOptions,
+pub fn search_stream(
+    request: SearchRequest,
+    output: Channel<SearchEvent>,
     selection: State<'_, Selection>,
     agents: State<'_, AgentRuntime>,
-) -> Answer<Success<Vec<ExactHit>>> {
-    answer("search", |request| {
+    sessions: State<'_, SearchSessions>,
+) -> Answer<()> {
+    search_stream_with(request, output, &selection, &agents, &sessions)
+}
+
+fn search_stream_with(
+    request: SearchRequest,
+    output: Channel<SearchEvent>,
+    selection: &Selection,
+    agents: &AgentRuntime,
+    sessions: &SearchSessions,
+) -> Answer<()> {
+    let SearchRequest {
+        query_id,
+        query,
+        limit,
+        cursor,
+        options,
+    } = request;
+    let cancelled = sessions.begin(&query_id);
+    let result = answer("search_stream", |request| {
         require(
             (1..=MAX_PAGE).contains(&limit),
             ErrorCode::InvalidArgument,
             || format!("limit must be between 1 and {MAX_PAGE}"),
         )?;
-        let (workspace, owners) = match &options.scope {
-            Some(scope) => scan_scope(&selection, &agents, scope)?,
-            None => (Workspace::scan(&selection.root()?)?, HashMap::new()),
-        };
-        let mut found = exact_search_page(
-            &workspace.files,
-            &query,
-            ExactOptions {
-                case_sensitive: options.case,
-                whole_word: options.word,
-                regex: options.regex,
+        let matcher = ExactMatcher::new(&query, exact_options(&options))?;
+        let emitted = Mutex::new(0usize);
+        let (workspace, owners) = scan_search_workspace(
+            selection,
+            agents,
+            options.scope.as_deref(),
+            || cancelled.load(Ordering::Relaxed),
+            |file, path, owner| {
+                if cursor.is_none()
+                    && let Ok(mut matches) = matcher.search_file(file, usize::from(limit))
+                {
+                    for hit in &mut matches.hits {
+                        hit.path = path.to_owned();
+                        hit.repository = owner.to_owned();
+                    }
+                    emit_search_hits(
+                        matches.hits,
+                        usize::from(limit),
+                        &emitted,
+                        &output,
+                        &cancelled,
+                    );
+                }
             },
-            usize::from(limit),
-            cursor.as_deref(),
         )?;
-        for hit in &mut found.hits {
-            if let Some(owner) = owners.get(&hit.path) {
-                hit.repository.clone_from(owner);
-            }
+        if cancelled.load(Ordering::Relaxed) {
+            return Ok(Success {
+                data: Vec::new(),
+                meta: request.meta(Some((&workspace).into()), None),
+                warnings: Warning::from_scan(&workspace),
+            });
         }
-        let mut warnings = Warning::from_scan(&workspace);
-        if found.capped > 0 {
-            warnings.push(Warning::results_capped(found.capped));
+        search_response(
+            request,
+            &workspace,
+            &owners,
+            &query,
+            &options,
+            limit,
+            cursor.as_deref(),
+        )
+    });
+    sessions.finish(&query_id);
+    match result {
+        Ok(_) if cancelled.load(Ordering::Relaxed) => {
+            output.send(SearchEvent::Cancelled).map_err(|error| {
+                failed_answer(Error::new(
+                    ErrorCode::Internal,
+                    format!("cannot send search cancellation: {error}"),
+                ))
+            })?;
+            Ok(())
         }
-        Ok(Success {
-            data: found.hits,
-            meta: request.meta(Some((&workspace).into()), found.page),
-            warnings,
-        })
+        Ok(answer) => output
+            .send(SearchEvent::Complete {
+                answer: Box::new(answer),
+            })
+            .map_err(|error| {
+                failed_answer(Error::new(
+                    ErrorCode::Internal,
+                    format!("cannot send search results: {error}"),
+                ))
+            }),
+        Err(error) => Err(error),
+    }
+}
+
+fn failed_answer(error: Error) -> Box<Failure> {
+    let request = Request::start("search_stream");
+    Box::new(Failure {
+        error: (&error).into(),
+        meta: request.meta(None, None),
     })
+}
+
+#[tauri::command]
+pub fn cancel_search(query_id: String, sessions: State<'_, SearchSessions>) {
+    sessions.cancel(&query_id);
+}
+
+fn emit_search_hits(
+    hits: Vec<ExactHit>,
+    limit: usize,
+    emitted: &Mutex<usize>,
+    output: &Channel<SearchEvent>,
+    cancelled: &AtomicBool,
+) {
+    if hits.is_empty() || cancelled.load(Ordering::Relaxed) {
+        return;
+    }
+    let mut emitted = emitted
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let remaining = limit.saturating_sub(*emitted);
+    let batch = hits.into_iter().take(remaining).collect::<Vec<_>>();
+    if !batch.is_empty() {
+        *emitted += batch.len();
+        if output.send(SearchEvent::Batch { hits: batch }).is_err() {
+            cancelled.store(true, Ordering::Relaxed);
+        }
+    }
 }
 
 #[tauri::command(async)]
@@ -265,25 +410,82 @@ pub fn close_terminal(id: u64, terminals: State<'_, Terminals>) -> Answer<()> {
     answer("close_terminal", |_| terminals.close(id))
 }
 
-fn scan_scope(
+fn exact_options(options: &SearchOptions) -> ExactOptions {
+    ExactOptions {
+        case_sensitive: options.case,
+        whole_word: options.word,
+        regex: options.regex,
+    }
+}
+
+fn search_response(
+    request: &Request,
+    workspace: &Workspace,
+    owners: &HashMap<String, String>,
+    query: &str,
+    options: &SearchOptions,
+    limit: u8,
+    cursor: Option<&str>,
+) -> Result<Success<Vec<ExactHit>>> {
+    let mut found = exact_search_page(
+        &workspace.files,
+        query,
+        exact_options(options),
+        usize::from(limit),
+        cursor,
+    )?;
+    for hit in &mut found.hits {
+        if let Some(owner) = owners.get(&hit.path) {
+            hit.repository.clone_from(owner);
+        }
+    }
+    let mut warnings = Warning::from_scan(workspace);
+    if found.capped > 0 {
+        warnings.push(Warning::results_capped(found.capped));
+    }
+    Ok(Success {
+        data: found.hits,
+        meta: request.meta(Some(workspace.into()), found.page),
+        warnings,
+    })
+}
+
+fn scan_search_workspace(
     selection: &Selection,
     agents: &AgentRuntime,
-    scope: &[String],
+    scope: Option<&[String]>,
+    cancelled: impl Fn() -> bool + Send + Sync,
+    on_file: impl Fn(&workspace::SourceFile, &str, &str) + Send + Sync,
 ) -> Result<(Workspace, HashMap<String, String>)> {
     let mut found = Workspace::default();
     let mut owners = HashMap::new();
-    for owner in scope {
-        let place = Place::find(selection, &agents.registry, owner)?;
-        let mut part = Workspace::scan_repository(&place.folder()?)?;
-        for file in &mut part.files {
-            let inside = Path::new(&place.path).join(&file.path);
-            let inside = inside.strip_prefix(".").unwrap_or(&inside);
-            file.path = place.name(&inside.to_string_lossy());
-            owners.insert(file.path.clone(), owner.clone());
+    if let Some(scope) = scope {
+        for owner in scope {
+            if cancelled() {
+                break;
+            }
+            let place = Place::find(selection, &agents.registry, owner)?;
+            let mut part = Workspace::scan_repository_with(&place.folder()?, &cancelled, |file| {
+                on_file(file, &scoped_path(&place, &file.path), owner)
+            })?;
+            for file in &mut part.files {
+                file.path = scoped_path(&place, &file.path);
+                owners.insert(file.path.clone(), owner.clone());
+            }
+            found.join(part);
         }
-        found.join(part);
+    } else {
+        found = Workspace::scan_with(&selection.root()?, &cancelled, |file| {
+            on_file(file, &file.path, ".");
+        })?;
     }
     Ok((found, owners))
+}
+
+fn scoped_path(place: &Place, path: &str) -> String {
+    let inside = Path::new(&place.path).join(path);
+    let inside = inside.strip_prefix(".").unwrap_or(&inside);
+    place.name(&inside.to_string_lossy())
 }
 
 #[tauri::command(async)]
@@ -426,4 +628,97 @@ pub(crate) fn answer<T>(command: &str, run: impl FnOnce(&Request) -> Result<T>) 
 
 fn dialog_failed(error: impl std::error::Error + Send + Sync + 'static) -> Error {
     Error::new(ErrorCode::Internal, "cannot show the folder dialog").caused_by(error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SearchEvent, SearchOptions, SearchRequest, SearchSessions, search_stream_with};
+    use crate::agents::{AgentRegistry, AgentRuntime};
+    use crate::folder::Selection;
+    use crate::search_path::SearchPath;
+    use crate::settings::SettingsFile;
+    use std::fs;
+    use std::path::Path;
+    use std::sync::atomic::Ordering;
+    use std::sync::{Arc, Mutex};
+    use tauri::ipc::Channel;
+    use tempfile::TempDir;
+
+    fn write(root: &Path, path: &str, text: &str) {
+        let file = root.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, text).unwrap();
+    }
+
+    #[test]
+    fn truy_vấn_mới_huỷ_truy_vấn_đang_chạy() {
+        let sessions = SearchSessions::default();
+        let previous = sessions.begin("previous");
+        let current = sessions.begin("current");
+
+        assert!(previous.load(Ordering::Relaxed));
+        assert!(!current.load(Ordering::Relaxed));
+        sessions.cancel("current");
+        assert!(current.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn luồng_tìm_gửi_hit_và_trang_cuối_kèm_số_liệu_che_và_bỏ_qua() {
+        let root = TempDir::new().unwrap();
+        let home = TempDir::new().unwrap();
+        write(
+            root.path(),
+            "src/search.ts",
+            "needle\nconst apiKey = \"abcdefghijklmnopqrst\";\n",
+        );
+        write(root.path(), ".env", "KEY=value\n");
+        let selection = Selection::default();
+        selection.choose(root.path()).unwrap();
+        let settings = SettingsFile::new(home.path().join("settings.json"));
+        let agents = AgentRuntime::new(AgentRegistry::over(settings, SearchPath::inherited()));
+        let sessions = SearchSessions::default();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let receiver = Arc::clone(&events);
+        let output = Channel::<SearchEvent>::new(move |message| {
+            receiver
+                .lock()
+                .unwrap()
+                .push(message.deserialize::<serde_json::Value>()?);
+            Ok(())
+        });
+
+        search_stream_with(
+            SearchRequest {
+                query_id: "first".to_owned(),
+                query: "needle".to_owned(),
+                limit: 5,
+                cursor: None,
+                options: SearchOptions {
+                    case: false,
+                    word: false,
+                    regex: false,
+                    scope: None,
+                },
+            },
+            output,
+            &selection,
+            &agents,
+            &sessions,
+        )
+        .unwrap();
+
+        let events = events.lock().unwrap();
+        assert_eq!(events[0]["kind"], "batch");
+        assert_eq!(events[0]["hits"][0]["path"], "src/search.ts");
+        let complete = events
+            .iter()
+            .find(|event| event["kind"] == "complete")
+            .unwrap();
+        assert_eq!(complete["answer"]["data"][0]["path"], "src/search.ts");
+        assert_eq!(complete["answer"]["meta"]["workspace"]["redacted_lines"], 1);
+        assert_eq!(
+            complete["answer"]["meta"]["workspace"]["skipped"]["secret_path"],
+            1
+        );
+    }
 }

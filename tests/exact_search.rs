@@ -1,4 +1,4 @@
-use flow_local::exact_search::{ExactOptions, exact_search};
+use flow_local::exact_search::{ExactMatcher, ExactOptions, exact_search};
 use flow_local::workspace::{SkipReason, SourceFile, Workspace};
 use std::fs;
 use std::path::Path;
@@ -27,6 +27,14 @@ fn nhiều_chỗ_khớp_trên_một_dòng_trả_vị_trí_ký_tự() {
         (found.hits[2].start_column, found.hits[2].end_column),
         (5, 6)
     );
+}
+
+#[test]
+fn bộ_tìm_dùng_lại_trả_hit_đúng_cho_từng_tệp() {
+    let matcher = ExactMatcher::new("needle", ExactOptions::default()).unwrap();
+    let found = matcher.search_file(&file("needle needle"), 10).unwrap();
+    assert_eq!(found.hits.len(), 2);
+    assert_eq!(found.hits[0].path, "src/a.rs");
 }
 
 #[test]

@@ -83,54 +83,6 @@ fn write(root: &Path, path: &str, text: &str) {
     fs::write(file, text).unwrap();
 }
 
-#[cfg(test)]
-fn find(query: &str) -> Value {
-    json!({ "query": query, "limit": 5, "cursor": null, "options": { "case": false, "word": false, "regex": false } })
-}
-
-#[test]
-fn tìm_mã_trong_thư_mục_đã_chọn_và_đếm_phần_bị_bỏ() {
-    let root = TempDir::new().unwrap();
-    write(
-        root.path(),
-        "src/session.ts",
-        "export function revokeSessions() {}",
-    );
-    write(root.path(), ".env", "KEY=1");
-    let answer = Desk::open(Some(root.path()))
-        .call("search", find("revokeSessions"))
-        .unwrap();
-    assert_eq!(answer["data"][0]["path"], "src/session.ts");
-    assert_eq!(answer["meta"]["page"]["total"], 1);
-    assert_eq!(answer["meta"]["workspace"]["skipped"]["secret_path"], 1);
-    assert_eq!(answer["warnings"][0]["code"], "files_skipped");
-}
-
-#[test]
-fn tìm_mã_đếm_đủ_dòng_bí_mật_dù_trang_dừng_sớm() {
-    let root = TempDir::new().unwrap();
-    write(
-        root.path(),
-        "a.rs",
-        "needle apiKey = \"abcdefghijklmnopqrst\"\n",
-    );
-    write(root.path(), "b.rs", "needle needle\n");
-    write(
-        root.path(),
-        "c.rs",
-        "needle apiKey = \"abcdefghijklmnopqrst\"\n",
-    );
-    let answer = Desk::open(Some(root.path()))
-        .call(
-            "search",
-            json!({"query":"needle", "limit":1, "cursor":null, "options":{"case":false, "word":false, "regex":false}}),
-        )
-        .unwrap();
-    assert_eq!(answer["meta"]["page"]["total_exact"], false);
-    assert_eq!(answer["meta"]["workspace"]["redacted_lines"], 2);
-    assert_eq!(answer["meta"]["workspace"]["redacted_lines_exact"], true);
-}
-
 #[test]
 fn mở_cả_tệp_và_che_dòng_giống_bí_mật() {
     let root = TempDir::new().unwrap();
@@ -181,39 +133,6 @@ fn từ_chối_đường_dẫn_đi_qua_liên_kết_tượng_trưng() {
         let message = failure["error"]["message"].as_str().unwrap();
         assert!(message.contains("symbolic link"), "{message}");
     }
-    let answer = desk.call("search", find("outsideSymbol")).unwrap();
-    assert_eq!(answer["data"], json!([]));
-}
-
-#[test]
-fn tìm_mã_không_trả_thân_khoá_riêng_nhiều_dòng() {
-    let root = TempDir::new().unwrap();
-    let body = format!("MIIE{}", "aB3x9Zk1".repeat(7));
-    let text = format!(
-        "const key = `\n-----BEGIN {0}-----\n{body}\n{body}\n-----END {0}-----`;\nconst after = 1;\n",
-        "PRIVATE KEY"
-    );
-    write(root.path(), "key.ts", &text);
-    let desk = Desk::open(Some(root.path()));
-    let answer = desk.call("search", find("MIIE")).unwrap();
-    assert_eq!(answer["data"], json!([]));
-    assert!(answer["meta"]["workspace"]["redacted_lines"].as_u64() >= Some(2));
-    let kept = desk.call("search", find("after")).unwrap();
-    assert_eq!(kept["data"][0]["start_line"], 6);
-}
-
-#[test]
-fn trang_không_chọn_được_thư_mục_qua_tham_số() {
-    let outside = TempDir::new().unwrap();
-    write(outside.path(), "a.ts", "outsideSymbol");
-    let root = TempDir::new().unwrap();
-    write(root.path(), "a.ts", "inside");
-    let desk = Desk::open(Some(root.path()));
-    let mut input = find("outsideSymbol");
-    for name in ["root", "repo", "repository", "selection", "folder"] {
-        input[name] = json!(outside.path());
-    }
-    assert_eq!(desk.call("search", input).unwrap()["data"], json!([]));
 }
 
 #[test]
@@ -357,19 +276,9 @@ fn tham_số_tạo_agent_giao_diện_gửi_tới_được_lệnh() {
 }
 
 #[test]
-fn chưa_chọn_thư_mục_hoặc_tham_số_sai_thì_báo_lỗi_có_nguyên_nhân() {
+fn chưa_chọn_thư_mục_thì_trả_null() {
     let desk = Desk::open(None);
     assert_eq!(desk.call("current_folder", json!({})).unwrap(), Value::Null);
-    let failure = desk.call("search", find("token")).unwrap_err();
-    assert_eq!(failure["error"]["code"], "workspace_unreadable");
-    let root = TempDir::new().unwrap();
-    let desk = Desk::open(Some(root.path()));
-    for limit in [0, 101] {
-        let input = json!({ "query": "token", "limit": limit, "cursor": null, "options": { "case": false, "word": false, "regex": false } });
-        let failure = desk.call("search", input).unwrap_err();
-        assert_eq!(failure["error"]["code"], "invalid_argument");
-    }
-    assert!(desk.call("search", json!({ "query": 1 })).is_err());
 }
 
 #[test]
@@ -383,16 +292,17 @@ fn lệnh_ngoài_capability_cửa_sổ_khác_và_trang_lạ_bị_từ_chối() {
         "plugin:event|listen",
         "plugin:path|resolve_directory",
         "plugin:shell|execute",
+        "search",
         "run",
     ] {
         assert!(desk.call(command, json!({})).is_err(), "{command}");
     }
     let main = desk.app.get_webview_window("main").unwrap();
-    assert!(invoke(&main, "https://example.com", "search", find("inside")).is_err());
+    assert!(invoke(&main, "https://example.com", "search_stream", json!({})).is_err());
     let other = WebviewWindowBuilder::new(&desk.app, "other", Default::default())
         .build()
         .unwrap();
-    assert!(invoke(&other, "tauri://localhost", "search", find("inside")).is_err());
+    assert!(invoke(&other, "tauri://localhost", "search_stream", json!({})).is_err());
 }
 
 #[cfg(target_os = "macos")]

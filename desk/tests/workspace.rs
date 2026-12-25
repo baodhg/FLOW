@@ -3,6 +3,7 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -22,6 +23,7 @@ use tauri::{App, Manager};
 use tempfile::TempDir;
 
 const BRANCHES: u32 = 5;
+static SEARCH_CHANNEL: AtomicU32 = AtomicU32::new(100);
 
 type Pages = Arc<Mutex<HashMap<u32, (String, Vec<Value>)>>>;
 
@@ -146,11 +148,28 @@ impl Desk {
     }
 
     fn find(&self, query: &str, scope: Option<&[&str]>) -> Value {
+        let channel = SEARCH_CHANNEL.fetch_add(1, Ordering::Relaxed);
         self.call(
-            "search",
-            json!({ "query": query, "limit": 50, "cursor": null, "options": { "case": false, "word": false, "regex": false, "scope": scope } }),
+            "search_stream",
+            json!({
+                "request": {
+                    "query_id": format!("test-{channel}"),
+                    "query": query,
+                    "limit": 50,
+                    "cursor": null,
+                    "options": { "case": false, "word": false, "regex": false, "scope": scope }
+                },
+                "output": format!("__CHANNEL__:{channel}")
+            }),
         )
-        .unwrap()
+        .unwrap();
+        self.pages
+            .lock()
+            .unwrap()
+            .get(&channel)
+            .and_then(|(_, events)| events.iter().find(|event| event["kind"] == "complete"))
+            .unwrap()["answer"]
+            .clone()
     }
 }
 
@@ -511,6 +530,7 @@ fn chỉ_thư_mục_đang_mở_và_thư_mục_worktree_đã_chọn_được_đ�
     symlink(&elsewhere, &linked).unwrap();
     let requests = |path: &Path| {
         let options = json!({ "case": false, "word": false, "regex": false, "scope": [path] });
+        let channel = SEARCH_CHANNEL.fetch_add(1, Ordering::Relaxed);
         [
             (
                 "read_diff",
@@ -520,8 +540,17 @@ fn chỉ_thư_mục_đang_mở_và_thư_mục_worktree_đã_chọn_được_đ�
             ("list_files", json!({ "worktree": path })),
             ("read_file", json!({ "path": path.join("src/a.ts") })),
             (
-                "search",
-                json!({ "query": "shared", "limit": 5, "cursor": null, "options": options }),
+                "search_stream",
+                json!({
+                    "request": {
+                        "query_id": format!("scope-{channel}"),
+                        "query": "shared",
+                        "limit": 5,
+                        "cursor": null,
+                        "options": options
+                    },
+                    "output": format!("__CHANNEL__:{channel}")
+                }),
             ),
             (
                 "open_terminal",

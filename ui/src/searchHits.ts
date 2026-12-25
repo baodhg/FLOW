@@ -19,6 +19,24 @@ export interface OwnerHits {
   files: { path: string; indexes: number[] }[];
 }
 
+export function mergeSearchHits(existing: ExactHit[], incoming: ExactHit[]): ExactHit[] {
+  const unique = new Map<string, ExactHit>();
+  for (const hit of [...existing, ...incoming]) {
+    const key = `${hit.repository}\0${hit.path}\0${hit.start_line}\0${hit.start_column}\0${hit.end_line}\0${hit.end_column}`;
+    unique.set(key, hit);
+  }
+  const compareText = (one: string, other: string) => (one < other ? -1 : one > other ? 1 : 0);
+  return [...unique.values()].sort(
+    (one, other) =>
+      compareText(one.path, other.path) ||
+      one.start_line - other.start_line ||
+      one.start_column - other.start_column ||
+      one.end_line - other.end_line ||
+      one.end_column - other.end_column ||
+      compareText(one.repository, other.repository),
+  );
+}
+
 export function lineParts(text: string, marks: LineMark[]): LinePart[] {
   const letters = Array.from(text);
   const parts: LinePart[] = [];

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { byOwner, lineParts, nameIn, snippetParts } from "./searchHits.ts";
+import { byOwner, lineParts, mergeSearchHits, nameIn, snippetParts } from "./searchHits.ts";
 import type { ExactHit } from "./core.ts";
 
 const hit = (path: string, line: number, start: number, end: number, text = "", repository = "."): ExactHit => ({ path, start_line: line, end_line: line, start_column: start, end_column: end, text, repository, score: 0 });
@@ -29,6 +29,20 @@ test("gom theo repo rồi theo tệp, giữ thứ tự của lõi và số thứ
     { owner: "web", count: 2, files: [{ path: "web/a.ts", indexes: [0, 1] }] },
     { owner: "api", count: 1, files: [{ path: "api/b.ts", indexes: [2] }] },
   ]);
+});
+
+test("hit dần được thay bằng trang cuối, khử trùng và giữ thứ tự ổn định", () => {
+  const first = hit("a.ts", 1, 1, 2);
+  const second = hit("b.ts", 2, 1, 2);
+  const third = hit("c.ts", 3, 1, 2);
+  const streamed = mergeSearchHits([], [second, first, first]);
+  const during = mergeSearchHits([], [...streamed, third]);
+  const complete = mergeSearchHits([], [first, second]);
+
+  assert.deepEqual(streamed, [first, second]);
+  assert.deepEqual(during, [first, second, third]);
+  assert.deepEqual(complete, streamed);
+  assert.equal(mergeSearchHits([], [third, first]).some(({ path }) => path === "b.ts"), false);
 });
 
 test("tên tệp trong cây bỏ phần đường dẫn của cây", () => {
