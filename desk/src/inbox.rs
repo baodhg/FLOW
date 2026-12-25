@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tauri::ipc::Channel;
 
+use crate::agent_launch::Family;
 use crate::agents::{AgentSessionInfo, AgentSupervisor};
 use crate::private_file::replace_json;
 use crate::settings::SettingsFile;
@@ -37,6 +38,8 @@ pub enum InboxKind {
 pub struct InboxItem {
     pub id: u64,
     pub agent: String,
+    #[serde(default)]
+    pub family: Option<Family>,
     pub worktree: String,
     pub branch: String,
     pub kind: InboxKind,
@@ -227,6 +230,7 @@ impl Inbox {
         state.release = version.map(|version| InboxItem {
             id: 0,
             agent: String::new(),
+            family: None,
             worktree: String::new(),
             branch: String::new(),
             kind: InboxKind::Release,
@@ -354,6 +358,7 @@ impl Watch {
             state.kept.items.push(InboxItem {
                 id: next,
                 agent: session.name.clone(),
+                family: session.family,
                 worktree: session.worktree.clone(),
                 branch: session.branch.clone(),
                 kind,

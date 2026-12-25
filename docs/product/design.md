@@ -368,7 +368,7 @@ Các cặp chữ và nền đo ngày 2026-12-24 theo công thức WCAG đều t�
 
 ## Logo thương hiệu
 
-Chỗ nào hiện một agent cụ thể thì vẽ logo của hãng làm ra nó. Chỗ nói về agent nói chung, như nút tạo phiên hay số agent, dùng icon agent của bộ icon.
+Chỗ nào hiện một agent cụ thể thì vẽ logo của hãng làm ra nó: cây, danh sách Agent, tab và đầu tab agent, bảng tạo phiên, Cài đặt Agent, Hook, MCP (kể cả server agent tự khai), thống kê token, danh sách và tab Lịch sử (cả nút mở phiên đang chạy và tên agent ở từng lượt), Hộp tin và thông báo bật lên. Chỗ nói về agent nói chung, như nút tạo phiên, số agent hay tab Agent, dùng icon agent của bộ icon. Tab Lịch sử giữ icon đồng hồ để phân biệt với phiên đang chạy.
 
 - Kho nằm ở `ui/src/kit/brands.ts`. Thêm hãng là thêm một mục gồm mã, tên, hình, màu, nguồn, giấy phép và chủ thương hiệu; nơi dùng không phải sửa.
 - Logo chọn theo trường `family`, không theo tên hay nhãn nhà cung cấp. Phiên cũ, số liệu token và hook dùng mã agent `claude` hoặc `codex`.

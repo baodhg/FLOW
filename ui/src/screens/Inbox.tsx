@@ -4,7 +4,7 @@ import type { InboxItem, WorktreeChoice } from "../core";
 import { count, exactTime, shortAge } from "../format";
 import { filterInbox, kindLabel, treeLabel, unreadIds } from "../inbox";
 import type { InboxFilter } from "../inbox";
-import { BellIcon, CloseIcon, IconButton, QuestionIcon, RefreshIcon, StatusIcon } from "../kit";
+import { AgentBrandIcon, BellIcon, CloseIcon, IconButton, QuestionIcon, RefreshIcon, StatusIcon } from "../kit";
 import { useDismiss } from "./useDismiss";
 import type { InboxFeed } from "./useInbox";
 import "./inbox.css";
@@ -32,7 +32,10 @@ function ItemText({ item, trees }: Pick<InboxProps, "trees"> & { item: InboxItem
   if (item.kind === "release") return <><strong>FLOW v{item.version}</strong><code>Mở bản phát hành trên GitHub ↗</code></>;
   return (
     <>
-      <strong>{item.agent}</strong>
+      <strong>
+        <AgentBrandIcon family={item.family} size={13} />
+        <span>{item.agent}</span>
+      </strong>
       <code data-tip={[item.branch, item.worktree].join("\n")}>{treeLabel(item.worktree, trees)}</code>
     </>
   );

@@ -2,7 +2,7 @@ import type { UpdateStatus, InboxItem, InboxSettings, InboxState } from "../../s
 
 const MINUTE = 60_000;
 const ago = (minutes: number) => Date.now() - minutes * MINUTE;
-const item = (id: number, minutes: number, kind: InboxItem["kind"], agent: string, worktree: string, session: number | null, read = false): InboxItem => ({ id, kind, agent, worktree, session, read, branch: "main", at: ago(minutes) });
+const item = (id: number, minutes: number, kind: InboxItem["kind"], agent: string, worktree: string, session: number | null, read = false): InboxItem => ({ id, kind, agent, family: agent === "claude" || agent === "codex" ? agent : null, worktree, session, read, branch: "main", at: ago(minutes) });
 
 let state: InboxState = {
   items: [

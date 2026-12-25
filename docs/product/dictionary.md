@@ -273,6 +273,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `InboxState.problems` | danh sách `ErrorBody` | Lỗi đang còn: tệp hộp tin hỏng hoặc không đọc, không ghi được; cài đặt hộp tin không dùng được |
 | `InboxItem.id` | số nguyên | Mã mục agent tăng dần, 0 dành cho bản mới |
 | `InboxItem.agent` | chuỗi | Tên agent. Mục bản mới để trống tên, cây và nhánh |
+| `InboxItem.family` | `claude`, `codex` hoặc null | Hãng của agent để vẽ logo; mục bản mới và mục lưu trước khi có trường này là null |
 | `InboxItem.worktree` | đường dẫn | Cây của phiên |
 | `InboxItem.branch` | chuỗi | Nhánh của cây lúc phiên bắt đầu |
 | `InboxItem.version` | chuỗi tuỳ chọn | Số bản mới, chỉ có ở thông báo phát hành |
