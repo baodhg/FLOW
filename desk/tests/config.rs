@@ -90,6 +90,8 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-list-mcp-servers",
                 "allow-list-past-sessions",
                 "allow-list-worktrees",
+                "allow-read-agent-usage",
+                "allow-set-usage-source",
                 "allow-move-agent-mcp-server",
                 "allow-read-past-session",
                 "allow-resume-past-session",

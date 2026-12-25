@@ -1,3 +1,4 @@
+import type { UsageCommands } from "./agentUsage.ts";
 import type { ErrorBody, Hit } from "./kit";
 import type { McpChange, McpCommands } from "./mcpServers";
 
@@ -391,7 +392,7 @@ export type SearchStreamEvent =
   | { kind: "complete"; answer: Success<ExactHit[]> }
   | { kind: "cancelled" };
 
-interface Commands extends McpCommands {
+interface Commands extends McpCommands, UsageCommands {
   current_folder: { input: undefined; output: OpenedFolder | null };
   choose_folder: { input: undefined; output: OpenedFolder | null };
   search_stream: { input: { request: { query_id: string; query: string; limit: number; cursor: string | null; options: SearchOptions }; output: Channel<SearchStreamEvent> }; output: null };
@@ -453,6 +454,8 @@ async function call<Name extends keyof Commands>(name: Name, input?: Commands[Na
   return (await window.__TAURI__.core.invoke(name, input)) as Commands[Name]["output"];
 }
 
+export const readAgentUsage = () => call("read_agent_usage");
+export const setUsageSource = (agent: string, enabled: boolean) => call("set_usage_source", { agent, enabled });
 export const listMcpServers = () => call("list_mcp_servers");
 export const readMcpPaste = (text: string) => call("read_mcp_paste", { text });
 export const addMcpServers = (text: string, names: string[]) => call("add_mcp_servers", { text, names });

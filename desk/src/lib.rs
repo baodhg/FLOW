@@ -78,6 +78,9 @@ pub fn configure<R: Runtime>(
         .manage(mcp)
         .manage(terminals)
         .manage(settings)
+        .manage(std::sync::Mutex::new(
+            flow_local::agent_usage::AgentUsage::new(home.clone()),
+        ))
         .manage(PastSessions::new(home))
         .invoke_handler(tauri::generate_handler![
             commands::current_folder,
@@ -120,6 +123,8 @@ pub fn configure<R: Runtime>(
             commands::list_worktrees,
             commands::folder_changes,
             commands::read_diff,
+            commands::read_agent_usage,
+            commands::set_usage_source,
             commands::list_mcp_servers,
             commands::read_mcp_paste,
             commands::add_mcp_servers,

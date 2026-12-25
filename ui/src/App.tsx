@@ -3,8 +3,9 @@ import type { CSSProperties } from "react";
 import { chooseFolder, currentFolder, readInterface, saveInterface, toFailure } from "./core";
 import type { Failure, Meta, OpenedFolder } from "./core";
 import { InterfaceStore } from "./interfaceStore";
-import { Button, FolderIcon, PageHeader, RefreshIcon, StatusIcon, Tag, ThemeIcon, TooltipLayer } from "./kit";
+import { Button, CodeSearchIcon, FolderIcon, PageHeader, RefreshIcon, StatusIcon, Tag, ThemeIcon, TooltipLayer } from "./kit";
 import type { Command } from "./kit";
+import { AgentUsage } from "./screens/AgentUsage";
 import { AppStatus } from "./screens/AppStatus";
 import { Overview } from "./screens/Overview";
 import { MODULE_ICONS, SettingsPage } from "./screens/SettingsPage";
@@ -165,10 +166,20 @@ function Desk() {
                   agents={agents}
                 />
               ) : (
-                <Overview lastRead={lastRead} onSearch={() => {
-                    setRight((layout) => ({ ...layout, panel: "search", isOpen: true }));
-                    setView("workspace");
-                  }} />
+                <div className="au-page">
+                  <AgentUsage>
+                    <Button
+                      icon={<CodeSearchIcon />}
+                      onClick={() => {
+                        setRight((layout) => ({ ...layout, panel: "search", isOpen: true }));
+                        setView("workspace");
+                      }}
+                    >
+                      Tìm mã
+                    </Button>
+                  </AgentUsage>
+                  <Overview lastRead={lastRead} />
+                </div>
               )}
             </div>
           )}

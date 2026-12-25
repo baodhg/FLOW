@@ -522,7 +522,7 @@ fn is_still_inside(folder: &Path, areas: &[PathBuf]) -> bool {
         .is_ok_and(|folder| folder.is_dir() && is_inside(&folder, areas))
 }
 
-fn worktree_of(folder: &Path, areas: &[PathBuf]) -> Option<PathBuf> {
+pub(crate) fn worktree_of(folder: &Path, areas: &[PathBuf]) -> Option<PathBuf> {
     folder
         .ancestors()
         .take_while(|ancestor| is_inside(ancestor, areas))

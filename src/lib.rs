@@ -1,3 +1,4 @@
+pub mod agent_usage;
 pub mod bench;
 pub mod branch_trail;
 pub mod changed_paths;

@@ -279,3 +279,19 @@ fn xem_lịch_sử_không_ghi_tệp_nào_trong_home() {
     };
     assert_eq!((entries(""), entries(".claude/projects/-a")), (1, 1));
 }
+
+#[test]
+fn nguồn_thống_kê_mặc_định_tắt_và_thu_hồi_độc_lập() {
+    let desk = Desk::open();
+    desk.transcript(".claude/projects/a/one.jsonl",&[json!({"type":"assistant","timestamp":"2026-12-25T00:00:00Z","sessionId":"abc","uuid":"u","message":{"usage":{"input_tokens":1,"output_tokens":1}}})]);
+    let read = || desk.call("read_agent_usage", json!({})).unwrap();
+    let toggle = |agent: &str, enabled: bool| {
+        desk.call("set_usage_source", json!({"agent":agent,"enabled":enabled}))
+    };
+    assert_eq!(read()["sources"][0]["enabled"], false);
+    assert!(toggle("other", true).is_err());
+    assert_eq!(toggle("claude", true).unwrap()["sources"][0]["files"], 1);
+    assert_eq!(read()["sources"][1]["enabled"], false);
+    assert_eq!(toggle("claude", false).unwrap()["sources"][0]["files"], 0);
+    assert!(read()["rows"].as_array().unwrap().is_empty());
+}

@@ -5,6 +5,7 @@ import { changes as plainFolderChanges, plainFolder } from "./fake/plain-folder"
 import { handlers as inboxHandlers } from "./fake/inbox";
 import { handlers as mcpGatewayHandlers } from "./fake/mcp-gateway";
 import { handlers as sessionHistoryHandlers } from "./fake/session-history";
+import { handlers as agentUsageHandlers } from "./fake/agent-usage";
 
 interface Channel<Message> {
   onmessage: (message: Message) => void;
@@ -310,6 +311,7 @@ const handlers: Record<string, Handler> = {
   ...inboxHandlers,
   ...mcpGatewayHandlers,
   ...sessionHistoryHandlers,
+  ...agentUsageHandlers,
 };
 
 class FakeChannel<Message> implements Channel<Message> {

@@ -49,6 +49,8 @@
     "allow-list-files",
     "allow-read-interface",
     "allow-save-interface",
+    "allow-read-agent-usage",
+    "allow-set-usage-source",
     "allow-list-past-sessions",
     "allow-read-past-session",
     "allow-resume-past-session"

@@ -1,22 +1,9 @@
 import type { Meta } from "../core";
-import { Button, CodeSearchIcon, FlowMark } from "../kit";
 import { count } from "../format";
 
-export function Overview({ lastRead, onSearch }: { lastRead: Meta | undefined; onSearch: () => void }) {
+export function Overview({ lastRead }: { lastRead: Meta | undefined }) {
   const summary = lastRead?.workspace;
-  const search = (
-    <Button icon={<CodeSearchIcon />} onClick={onSearch}>
-      Tìm mã
-    </Button>
-  );
-  if (!summary || !lastRead?.page) {
-    return (
-      <section className="overview app-start">
-        <FlowMark size="large" />
-        {search}
-      </section>
-    );
-  }
+  if (!summary || !lastRead?.page) return null;
   const skipped = Object.values(summary.skipped).reduce((sum, amount) => sum + amount, 0);
   return (
     <section className="overview">
@@ -26,7 +13,6 @@ export function Overview({ lastRead, onSearch }: { lastRead: Meta | undefined; o
         <div><dt>Dòng bị che</dt><dd>{summary.redacted_lines_exact ? count(summary.redacted_lines) : `≥ ${count(summary.redacted_lines)}`}</dd></div>
         <div><dt>Đoạn khớp</dt><dd>{count(lastRead.page.total)}</dd></div>
       </dl>
-      {search}
     </section>
   );
 }

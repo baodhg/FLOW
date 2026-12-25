@@ -10,6 +10,7 @@ import "./screens/status-bar.css";
 import "./screens/review.css";
 import "./screens/workspace.css";
 import "./screens/quick-open.css";
+import "./screens/agent-usage.css";
 import "./screens/activity.css";
 import "./screens/history.css";
 

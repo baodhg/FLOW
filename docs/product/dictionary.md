@@ -310,6 +310,36 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `PastSessionPage.redacted_lines` | số nguyên | Số dòng bị che trong cả phiên |
 | `PastSessionPage.hidden_items` | số nguyên | Số mục không hiện: lệnh công cụ, suy luận, ảnh, nội dung hệ thống |
 | `PastSessionPage.unread_lines` | số nguyên | 1 khi dòng cuối đang ghi dở, không thì 0 |
+| `UsageReport.read_at` | số nguyên | Lúc đọc xong, mili giây từ mốc Unix |
+| `UsageReport.rows` | danh sách `UsageRow` | Token đã gộp theo 15 phút, model, worktree và phiên; 60 ngày gần nhất |
+| `UsageReport.sources` | danh sách `UsageSource` | Mọi nguồn, kể cả nguồn đang tắt |
+| `UsageReport.quotas` | danh sách `UsageQuota` | Ảnh chụp hạn mức mới nhất của từng cửa sổ |
+| `UsageRow.at` | số nguyên | Lần ghi cuối trong khoảng 15 phút, mili giây từ mốc Unix |
+| `UsageRow.agent` | `claude` hoặc `codex` | Agent đã chạy |
+| `UsageRow.model` | chuỗi | Tên model trong nhật ký, `unknown` khi không có |
+| `UsageRow.repo` | chuỗi hoặc null | Tên repo; null khi chưa gán được |
+| `UsageRow.branch` | chuỗi hoặc null | Nhánh; null khi chưa gán được |
+| `UsageRow.folder` | chuỗi hoặc null | Tên thư mục của phiên chưa gán, không kèm đường dẫn; `~` khi là thư mục nhà; null khi đã có `repo` hoặc nhật ký không ghi |
+| `UsageRow.session` | chuỗi | Mã phiên do agent cấp |
+| `UsageRow.fresh` | số nguyên | Đầu vào không lấy từ cache và không tính ở `cache_write` |
+| `UsageRow.cache_read` | số nguyên | Đầu vào đọc lại từ cache |
+| `UsageRow.cache_write` | số nguyên hoặc null | Đầu vào được ghi vào cache; null khi nguồn không tách riêng khỏi `fresh` |
+| `UsageRow.output` | số nguyên | Đầu ra, gồm cả suy nghĩ |
+| `UsageRow.thinking` | số nguyên hoặc null | Phần suy nghĩ trong `output`; null khi nguồn không ghi |
+| `UsageSource.agent` | chuỗi | Agent của nguồn |
+| `UsageSource.provider` | chuỗi | Nhà cung cấp của agent |
+| `UsageSource.path` | chuỗi | Thư mục nhật ký, bắt đầu bằng `~` |
+| `UsageSource.enabled` | đúng hoặc sai | Người dùng đã cho đọc |
+| `UsageSource.files` | số nguyên | Số tệp đã đọc |
+| `UsageSource.duplicates` | số nguyên | Số đường dẫn trùng một tệp đã đếm |
+| `UsageSource.older_files` | số nguyên | Số tệp không đổi trong 60 ngày nên không đọc |
+| `UsageSource.unread_lines` | số nguyên | Số dòng không đọc được |
+| `UsageSource.skipped` | danh sách `SkippedTranscript` | Tệp hoặc thư mục không đọc được |
+| `UsageQuota.agent` | chuỗi | Agent có hạn mức |
+| `UsageQuota.window_minutes` | số nguyên | Độ dài cửa sổ, phút |
+| `UsageQuota.used_percent` | số từ 0 tới 100 | Phần đã dùng tại lúc chụp |
+| `UsageQuota.resets_at` | số nguyên | Giờ đặt lại, mili giây từ mốc Unix |
+| `UsageQuota.seen_at` | số nguyên | Giờ của ảnh chụp, mili giây từ mốc Unix |
 | `SharedServer.name` | chuỗi | Tên server trong mục `mcp_servers` của tệp cài đặt |
 | `SharedServer.connection` | `McpConnection` | `kind` là `command` kèm `program`, `arguments`, hoặc `url` kèm `url`, `transport`; chỉ nằm trong tệp cài đặt |
 | `SharedServer.environment` | bảng tên và giá trị | Biến môi trường của server; không gửi cho trang |
