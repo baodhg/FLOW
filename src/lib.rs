@@ -1,3 +1,4 @@
+pub mod agent_protocol;
 pub mod agent_usage;
 pub mod ask;
 pub mod bench;
