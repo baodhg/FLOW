@@ -386,3 +386,17 @@ requirements:
       - Ghi nhận xét vào dòng và gửi thành yêu cầu mới cho agent của worktree đó
       - Không tự commit, push hay mở PR; người dùng tự làm hoặc bấm từng việc
     evidence: [src/git.rs, tests/git.rs, desk/src/review.rs, desk/tests/ipc.rs, ui/src/screens/DiffPanel.tsx, ui/src/screens/CommentsPanel.tsx, ui/src/review.ts, ui/src/review.test.ts]
+
+  - id: REQ-034
+    title: Theo dõi tài nguyên macOS trên thanh menu
+    decision: agreed
+    source: "Người dùng duyệt ngày 2026-12-24, đợt đầu gồm CPU, RAM và mạng trong tiến trình Desk; cùng ngày duyệt bảng tài nguyên mới và cho bộ đo chạy tiếp khi đóng cửa sổ Desk"
+    milestone: later
+    delivery: partial
+    acceptance:
+      - Hiện CPU, RAM và tốc độ mạng hai chiều trên thanh menu; bấm vào chỉ số nào thì bảng mở đúng mục đó
+      - Bảng chi tiết dùng chung mẫu, giới hạn lịch sử và chỉ đọc danh sách ứng dụng khi mở
+      - Tiến trình gộp theo ứng dụng; RAM lấy theo phần bộ nhớ macOS tính cho tiến trình, gồm cả phần đã nén
+      - Đóng cửa sổ Desk thì bộ đo chạy tiếp, còn terminal và agent dừng; thoát Desk thì mọi thứ dừng
+      - Không gọi mạng để đo; đo chi phí trên macOS
+    evidence: [src/monitor.rs, src/app_usage.rs, desk/src/monitor.rs, desk/src/menu_bar.rs, desk/src/panel.rs]

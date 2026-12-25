@@ -2,6 +2,12 @@ pub mod agents;
 pub mod branches;
 pub mod commands;
 pub mod folder;
+#[cfg(target_os = "macos")]
+pub mod menu_bar;
+#[cfg(target_os = "macos")]
+pub mod monitor;
+#[cfg(target_os = "macos")]
+pub mod panel;
 pub mod places;
 pub mod review;
 pub mod settings;
@@ -14,7 +20,7 @@ use std::sync::Arc;
 
 use folder::Selection;
 use settings::SettingsFile;
-use tauri::{AppHandle, Builder, Context, Manager, RunEvent, Runtime};
+use tauri::{AppHandle, Builder, Context, Manager, RunEvent, Runtime, WindowEvent};
 use terminals::Terminals;
 
 pub fn context<R: Runtime>() -> Context<R> {
@@ -27,6 +33,10 @@ pub fn configure<R: Runtime>(
     terminals: Terminals,
     settings: SettingsFile,
 ) -> Builder<R> {
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .manage(monitor::Monitor::default())
+        .manage(panel::Panel::default());
     let pty = terminals.supervisor();
     builder
         .manage(selection)
@@ -63,6 +73,12 @@ pub fn configure<R: Runtime>(
             commands::save_interface,
             commands::list_worktrees,
             commands::read_diff,
+            #[cfg(target_os = "macos")]
+            monitor::resources,
+            #[cfg(target_os = "macos")]
+            monitor::resource_apps,
+            #[cfg(target_os = "macos")]
+            monitor::close_resources,
         ])
         .setup(|app| Ok(window::open(app.handle())?))
 }
@@ -72,22 +88,96 @@ pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     if let Some(folder) = folder {
         selection.choose(&folder)?;
     }
-    configure(
+    let app = configure(
         tauri::Builder::default(),
         selection,
         Terminals::from_user()?,
         SettingsFile::from_user(),
     )
-    .build(context())?
-    .run(on_event);
+    .build(context())?;
+    #[cfg(target_os = "macos")]
+    run_with_monitor(app);
+    #[cfg(not(target_os = "macos"))]
+    app.run(on_event);
     Ok(())
 }
 
-pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
-    if let RunEvent::Exit = event {
-        app.state::<agents::AgentRuntime>().branches.stop();
-        if let Err(error) = app.state::<Terminals>().close_all() {
-            eprintln!("error: {error}");
+#[cfg(target_os = "macos")]
+fn run_with_monitor(app: tauri::App) {
+    let stop = match monitor::start(app.handle()) {
+        Ok(stop) => {
+            monitor::mark_running(app.handle());
+            Some(stop)
         }
+        Err(error) => {
+            eprintln!("Resource monitor unavailable: {error}");
+            None
+        }
+    };
+    app.run(move |app, event| match event {
+        RunEvent::ExitRequested { code, api, .. }
+            if stays_in_menu_bar(code, app.state::<monitor::Monitor>().is_running()) =>
+        {
+            api.prevent_exit();
+        }
+        RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => {
+            if let Err(error) = window::show_main(app) {
+                eprintln!("cannot open the FLOW window: {error}");
+            }
+        }
+        RunEvent::Exit => {
+            if let Some(stop) = &stop {
+                let _ = stop.send(());
+            }
+            on_event(app, RunEvent::Exit);
+        }
+        event => on_event(app, event),
+    });
+}
+
+#[cfg(target_os = "macos")]
+fn stays_in_menu_bar(code: Option<i32>, is_monitoring: bool) -> bool {
+    code.is_none() && is_monitoring
+}
+
+pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
+    match event {
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Destroyed,
+            ..
+        } => on_window_destroyed(app, &label),
+        RunEvent::Exit => stop_sessions(app),
+        _ => {}
+    }
+}
+
+pub fn on_window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    if label == window::MAIN {
+        stop_sessions(app);
+    }
+}
+
+fn stop_sessions<R: Runtime>(app: &AppHandle<R>) {
+    let agents = app.state::<agents::AgentRuntime>();
+    agents.branches.stop();
+    agents.supervisor.stop_all();
+    if let Err(error) = app.state::<Terminals>().close_all() {
+        eprintln!("error: {error}");
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::stays_in_menu_bar;
+
+    #[test]
+    fn đóng_cửa_sổ_cuối_chỉ_giữ_desk_khi_bộ_đo_còn_chạy() {
+        assert!(stays_in_menu_bar(None, true));
+        assert!(!stays_in_menu_bar(None, false));
+        assert!(!stays_in_menu_bar(Some(0), true));
     }
 }

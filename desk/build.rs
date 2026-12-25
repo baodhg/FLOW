@@ -26,6 +26,9 @@ const COMMANDS: &[&str] = &[
     "list_folder",
     "read_interface",
     "save_interface",
+    "resources",
+    "resource_apps",
+    "close_resources",
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

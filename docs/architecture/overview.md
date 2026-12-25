@@ -6,7 +6,7 @@
 4 Giao diện   main
 3 Đầu ra      output
 2 Khả năng    exact_search · search · context · bench · page
-1 Nguồn       git · branch_trail · workspace · harness · runtime · machine
+1 Nguồn       git · branch_trail · workspace · harness · runtime · machine · monitor · app_usage
 0 Nền         error · process · text
 ```
 
@@ -24,6 +24,8 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `git` | 1 nguồn | Liệt kê, đọc diff và tạo/xoá worktree qua lệnh Git đã cách ly | `error`, `process`, `workspace` |
 | `branch_trail` | 1 nguồn | Chụp điểm xuất phát, theo dõi reflog và trạng thái nhánh, tạo diff có nhãn | `error`, `git`, `process` |
 | `harness` | 1 nguồn | Luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn) | `process` |
+| `app_usage` | 1 nguồn | CPU, RAM, mạng gộp theo ứng dụng trên macOS | `monitor`, `process` |
+| `monitor` | 1 nguồn | Bộ đếm tài nguyên động của macOS | `machine`, `process` |
 | `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |
 | `runtime` | 1 nguồn | Gọi llama-server trên loopback | `error`, `workspace` |
 | `workspace` | 1 nguồn | Đọc tệp, bỏ tệp bí mật, che dòng bí mật | `error` |
@@ -31,7 +33,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `process` | 0 nền | Chạy chương trình khác có giới hạn thời gian | không |
 | `text` | 0 nền | Tách từ, bỏ dấu, ước lượng token | không |
 
-Lõi và CLI là một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, phần cứng qua `machine`.
+Lõi và CLI là một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, cấu hình phần cứng qua `machine`, bộ đếm động qua `monitor`, mức dùng theo ứng dụng qua `app_usage`.
 
 ## Desk
 
@@ -111,3 +113,23 @@ Bản thử 0.1 (Rust và Python) và bản thử TypeScript là nguồn ý tư�
 - Tệp ẩn không được đọc, kể cả cấu hình CI trong `.github`. Chúng được đếm là `hidden`.
 - Tệp bị `.gitignore` loại và liên kết tượng trưng không được đọc và chưa được đếm.
 - `bench` không nhận ra chương trình khác đang dùng GPU, nên số đo có thể thấp hơn thực tế.
+
+### Bộ đo tài nguyên macOS
+
+REQ-034 chạy trong tiến trình Desk, một bộ lấy mẫu dùng chung cho thanh menu và bảng.
+
+- `monitor` lấy mẫu mỗi hai giây, giữ 60 mẫu trong RAM. `systemstat` đọc CPU và bộ nhớ, `sysinfo` đọc mạng; cả hai là API Rust an toàn nên FLOW không cần `unsafe`. Áp lực bộ nhớ đọc bằng `sysctl`, mỗi hai giây khi bảng mở và mỗi mười giây khi đóng.
+- Phép đo mạng cộng các giao diện `en*`. Tập giao diện đổi hoặc bộ đếm giảm thì đợi mẫu kế tiếp.
+- `app_usage` chỉ chạy khi bảng mở, năm giây một lần: `ps` cho CPU, `top` cho RAM, `nettop` cho mạng ngoài máy. Dùng công cụ của hệ điều hành vì chúng đọc được cả tiến trình của hệ thống. RAM lấy từ `top` vì RSS bỏ sót phần đã nén: ngày 2026-12-24 một `llama-server` là 6,4 GiB theo RSS và 9,0 GiB theo `top`.
+- Bảng là một cửa sổ webview riêng, tạo khi mở và huỷ khi đóng. Cửa sổ này không gọi được lệnh đọc mã. Desk đưa nền và chuyển động đã chọn vào địa chỉ của bảng, nên bảng cũng không cần quyền đọc cài đặt.
+- Đóng cửa sổ chính thì Desk ở lại thanh menu. "Thoát FLOW" hoặc `⌘Q` thì dừng hẳn. Terminal và agent phải dừng khi đóng cửa sổ chính, theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md).
+
+Đo ngày 2026-12-24 trên Apple M6, bản release, máy đang có việc khác chạy, mỗi dòng một đến hai lần đo ngắn. RSS cộng Desk và các tiến trình WebKit của nó nên có thể tính trùng trang dùng chung.
+
+| Trạng thái | Tiến trình | RSS (MiB) | CPU |
+|---|---|---|---|
+| Cửa sổ chính mở, bảng đóng | 4 | 189–192 | 0,6–1,6% |
+| Cửa sổ chính mở, bảng mở ở CPU | 5 | 220 | 2,2% |
+| Chỉ còn thanh menu | 2 | 93 | 1,0% |
+
+Từ lúc bấm tới lúc bảng hiện: 0,17–0,56 giây, riêng lần mở đầu tiên 0,69 giây. Chưa đo lúc máy rảnh và chưa đo pin.

@@ -61,48 +61,66 @@ fn chỉ_có_một_cửa_sổ_do_lõi_mở_và_không_tải_trang_ngoài() {
 }
 
 #[test]
-fn capability_chỉ_cấp_đúng_lệnh_của_app_cho_cửa_sổ_chính() {
-    assert_eq!(config()["app"]["security"]["capabilities"], json!(["main"]));
-    assert_eq!(capabilities().len(), 1);
-    let capability: Value = serde_json::from_str(&read("capabilities/main.json")).unwrap();
-    assert_eq!(capability["windows"], json!(["main"]));
-    for wider in ["webviews", "remote", "platforms"] {
-        assert!(capability.get(wider).is_none(), "{wider}");
+fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
+    assert_eq!(
+        config()["app"]["security"]["capabilities"],
+        json!(["main", "resources"])
+    );
+    assert_eq!(capabilities().len(), 2);
+    for (window, expected) in [
+        (
+            "main",
+            BTreeSet::from([
+                "allow-acknowledge-terminal",
+                "allow-attach-agent",
+                "allow-choose-folder",
+                "allow-choose-worktree-directory",
+                "allow-close-terminal",
+                "allow-create-agent-session",
+                "allow-current-folder",
+                "allow-forget-agent-session",
+                "allow-list-agent-sessions",
+                "allow-list-configured-agents",
+                "allow-list-folder",
+                "allow-list-worktrees",
+                "allow-open-terminal",
+                "allow-read-diff",
+                "allow-read-file",
+                "allow-read-interface",
+                "allow-remove-agent-worktree",
+                "allow-resize-terminal",
+                "allow-save-interface",
+                "allow-search",
+                "allow-set-agent-enabled",
+                "allow-stop-agent-session",
+                "allow-watch-branches",
+                "allow-worktree-directory",
+                "allow-write-terminal",
+            ]),
+        ),
+        (
+            "resources",
+            BTreeSet::from([
+                "allow-close-resources",
+                "allow-resource-apps",
+                "allow-resources",
+            ]),
+        ),
+    ] {
+        let capability: Value =
+            serde_json::from_str(&read(&format!("capabilities/{window}.json"))).unwrap();
+        assert_eq!(capability["windows"], json!([window]));
+        for wider in ["webviews", "remote", "platforms"] {
+            assert!(capability.get(wider).is_none(), "{window}: {wider}");
+        }
+        let granted: BTreeSet<&str> = capability["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|permission| permission.as_str().unwrap())
+            .collect();
+        assert_eq!(granted, expected, "{window}");
     }
-    let granted: BTreeSet<&str> = capability["permissions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|permission| permission.as_str().unwrap())
-        .collect();
-    let expected = BTreeSet::from([
-        "allow-acknowledge-terminal",
-        "allow-choose-folder",
-        "allow-close-terminal",
-        "allow-current-folder",
-        "allow-list-configured-agents",
-        "allow-set-agent-enabled",
-        "allow-worktree-directory",
-        "allow-choose-worktree-directory",
-        "allow-create-agent-session",
-        "allow-list-agent-sessions",
-        "allow-stop-agent-session",
-        "allow-remove-agent-worktree",
-        "allow-forget-agent-session",
-        "allow-open-terminal",
-        "allow-list-worktrees",
-        "allow-read-diff",
-        "allow-attach-agent",
-        "allow-watch-branches",
-        "allow-list-folder",
-        "allow-read-interface",
-        "allow-save-interface",
-        "allow-read-file",
-        "allow-resize-terminal",
-        "allow-search",
-        "allow-write-terminal",
-    ]);
-    assert_eq!(granted, expected);
 }
 
 #[test]

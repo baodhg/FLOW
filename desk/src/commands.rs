@@ -26,7 +26,7 @@ use crate::terminals::Terminals;
 
 const MAX_PAGE: u8 = 100;
 
-type Answer<T> = std::result::Result<T, Box<Failure>>;
+pub(crate) type Answer<T> = std::result::Result<T, Box<Failure>>;
 
 #[derive(Debug, Serialize)]
 pub struct OpenedFile {
@@ -384,7 +384,7 @@ fn pick_folder<R: Runtime>(app: &AppHandle<R>) -> Result<Option<PathBuf>> {
     picked.recv().map_err(dialog_failed)
 }
 
-fn answer<T>(command: &str, run: impl FnOnce(&Request) -> Result<T>) -> Answer<T> {
+pub(crate) fn answer<T>(command: &str, run: impl FnOnce(&Request) -> Result<T>) -> Answer<T> {
     let request = Request::start(command);
     run(&request).map_err(|error| {
         Box::new(Failure {

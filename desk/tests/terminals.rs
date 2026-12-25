@@ -321,6 +321,18 @@ fn thoát_desk_thì_không_còn_tiến_trình_con() {
 }
 
 #[test]
+fn đóng_cửa_sổ_chính_thì_terminal_dừng_còn_đóng_bảng_tài_nguyên_thì_không() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(root.path());
+    let id = desk.open_terminal("", 1).unwrap();
+    let process = desk.background_process(&id, 1);
+    flow_desk::on_window_destroyed(desk.app.handle(), "resources");
+    assert!(is_running(process));
+    flow_desk::on_window_destroyed(desk.app.handle(), "main");
+    assert!(!is_running(process), "process {process} survived");
+}
+
+#[test]
 fn desk_bị_sigkill_thì_sau_hai_giây_không_còn_tiến_trình_kể_cả_đã_setsid() {
     let folder = TempDir::new().unwrap();
     let mut desk = Command::new(std::env::current_exe().unwrap())

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import { chooseFolder, currentFolder, readInterface, saveInterface, toFailure } from "./core";
 import type { Failure, Meta, OpenedFolder } from "./core";
@@ -17,13 +17,9 @@ import type { ModuleId } from "./screens/settingsCatalog";
 import { useAgents } from "./screens/useAgents";
 import { useInterface } from "./screens/useInterface";
 import { useStable } from "./screens/useStable";
+import { useTheme } from "./theme";
 
 const store = new InterfaceStore({ read: readInterface, save: saveInterface });
-const darkQuery = matchMedia("(prefers-color-scheme: dark)");
-const watchDark = (notify: () => void) => {
-  darkQuery.addEventListener("change", notify);
-  return () => darkQuery.removeEventListener("change", notify);
-};
 
 export function App() {
   const [isReady, setReady] = useState(false);
@@ -46,10 +42,8 @@ function Desk() {
   const [folder, setFolder] = useState<OpenedFolder | null>();
   const [failure, setFailure] = useState<Failure>();
   const [lastRead, setLastRead] = useState<Meta>();
-  const isSystemDark = useSyncExternalStore(watchDark, () => darkQuery.matches);
 
-  const chosenTheme = valueOf(overrides, "appearance.theme");
-  const theme = chosenTheme === "system" ? (isSystemDark ? "dark" : "light") : (chosenTheme as string);
+  const theme = useTheme(valueOf(overrides, "appearance.theme"));
   const codeSize = valueOf(overrides, "appearance.code_size") as number;
   const agents = useAgents(theme, codeSize);
 

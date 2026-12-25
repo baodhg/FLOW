@@ -272,6 +272,32 @@ fn lệnh_ngoài_capability_cửa_sổ_khác_và_trang_lạ_bị_từ_chối() {
     assert!(invoke(&other, "tauri://localhost", "search", find("inside")).is_err());
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn bảng_tài_nguyên_và_cửa_sổ_chính_không_gọi_được_lệnh_của_nhau() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "a.ts", "inside");
+    let desk = Desk::open(Some(root.path()));
+    let panel = WebviewWindowBuilder::new(&desk.app, "resources", Default::default())
+        .build()
+        .unwrap();
+    let from_panel = |command, input| invoke(&panel, "tauri://localhost", command, input);
+    assert_eq!(
+        from_panel("resources", json!({})).unwrap()["samples"],
+        json!([])
+    );
+    let apps = from_panel("resource_apps", json!({ "metric": "cpu" })).unwrap();
+    assert!(apps["total"].as_u64().unwrap() > 0);
+    assert!(from_panel("read_file", json!({ "path": "a.ts" })).is_err());
+    assert!(from_panel("current_folder", json!({})).is_err());
+    for command in ["resources", "resource_apps", "close_resources"] {
+        assert!(
+            desk.call(command, json!({ "metric": "cpu" })).is_err(),
+            "{command}"
+        );
+    }
+}
+
 #[cfg(test)]
 fn git(directory: &Path, args: &[&str]) {
     let output = Command::new("git")
