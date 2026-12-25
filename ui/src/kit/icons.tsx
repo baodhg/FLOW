@@ -477,3 +477,5 @@ export const WorktreeIcon = () => (
     <path d="M5.5 6.5v7M5.5 10h5a3 3 0 0 0 3-3V5.5M14.5 12v5M12 14.5h5" />
   </Icon>
 );
+export const QuestionIcon = () => <Icon><path d="M4 15.5V6a2.5 2.5 0 0 1 2.5-2.5h7A2.5 2.5 0 0 1 16 6v5a2.5 2.5 0 0 1-2.5 2.5H7z" /><path d="M8.4 7.4a1.7 1.7 0 0 1 3.2.6c0 1.2-1.6 1.4-1.6 2.4M10 12.1v.1" /></Icon>;
+export const CloudIcon = () => <Icon><path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6 4.6 4.6 0 0 0-8.9 1.2A2.7 2.7 0 0 0 6 15.5z" /></Icon>;

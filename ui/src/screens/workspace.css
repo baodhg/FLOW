@@ -226,3 +226,7 @@
   .ws-middle[data-right] > .ws-right { position: absolute; z-index: 25; inset: 0 42px 0 auto; width: min(var(--ws-right), calc(100% - 42px)); border-radius: var(--fl-radius); box-shadow: var(--fl-float); }
   .ws-view .fl-code { max-height: none; }
 }
+
+.ws-session-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ag-cloud { display: inline-flex; flex: none; color: var(--fl-muted); }
+.ag-cloud svg { width: 13px; height: 13px; }

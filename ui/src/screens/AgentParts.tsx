@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { runningTime } from "../agentText";
+import { providerLabel, runningTime } from "../agentText";
 import { hasMoved, trailText } from "../branchTrail";
 import type { BranchStatus } from "../core";
-import { count } from "../format";
-import { BranchIcon, StatusIcon } from "../kit";
+import { count, exactTime, shortAge } from "../format";
+import { BranchIcon, CloudIcon, StatusIcon } from "../kit";
 import type { StatusIconState } from "../kit";
 import { isActive } from "./useAgents";
 import type { ShownAgent } from "./useAgents";
@@ -18,6 +18,35 @@ const STATES: Record<ShownAgent["state"], { icon: StatusIconState; name: string 
 
 export const stateName = ({ state }: ShownAgent): string => STATES[state].name;
 export const AgentState = ({ session }: { session: ShownAgent }) => <StatusIcon state={STATES[session.state].icon} />;
+
+const isCloud = (provider: string) => !providerLabel(provider).startsWith("Chạy");
+
+export function agentTip(session: ShownAgent): string {
+  return [STATES[session.state].name, session.state === "failed" && (session.error ?? `Mã thoát ${session.exit_code}`), providerLabel(session.provider)].filter(Boolean).join("\n");
+}
+
+export function AgentCloud({ session }: { session: ShownAgent }) {
+  if (!isCloud(session.provider)) return null;
+  return (
+    <span className="ag-cloud" aria-hidden="true">
+      <CloudIcon />
+    </span>
+  );
+}
+
+export function AgentAge({ session }: { session: ShownAgent }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const at = isActive(session) ? session.started_at : session.started_at + session.running_seconds * 1000;
+  return (
+    <time className="ws-time" data-tip={`${isActive(session) ? "Bắt đầu" : "Kết thúc"} ${exactTime(at)}`}>
+      {shortAge(at, now)}
+    </time>
+  );
+}
 
 export function AgentTime({ session }: { session: ShownAgent }) {
   const [, tick] = useState(0);

@@ -5,7 +5,7 @@ import { needsTrail } from "../branchTrail";
 import { count } from "../format";
 import { colorOf } from "../worktreeColors";
 import { AgentIcon, BranchIcon, ChevronDownIcon, IconButton, PlusIcon, classes } from "../kit";
-import { AgentState, AgentTime, BranchTrail, stateName } from "./AgentParts";
+import { AgentAge, AgentCloud, AgentState, BranchTrail, agentTip, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
 import { branchName } from "./ReviewContext";
 import type { ShownAgent } from "./useAgents";
@@ -48,14 +48,17 @@ export function WorktreeTree({ list, failure, sessions, branches, selected, show
         className="ws-session"
         aria-current={session.id === shownSession || undefined}
         aria-label={[session.name, stateName(session), providerLabel(session.provider)].join(", ")}
+        data-tip={agentTip(session)}
         data-tip-side="right"
         onClick={() => onSession(session)}
       >
         <AgentState session={session} />
         <span className="ws-session-text">
-          <b>{session.name}</b>
-          <AgentTime session={session} />
-          <small>{providerLabel(session.provider)}</small>
+          <span className="ws-session-name">
+            <b>{session.name}</b>
+            <AgentCloud session={session} />
+          </span>
+          <AgentAge session={session} />
           {trailOf(ownTrail(session, sessions, branches))}
         </span>
       </button>

@@ -5,7 +5,7 @@ import { providerLabel } from "../agentText";
 import type { BranchStatus, ChangedFile, Failure, WorktreeList } from "../core";
 import { count } from "../format";
 import { AgentIcon, ChevronDownIcon, IconButton, RefreshIcon, SegmentedControl, StatusIcon, WorktreeIcon } from "../kit";
-import { AgentState, AgentTime, BranchTrail, stateName } from "./AgentParts";
+import { AgentAge, AgentCloud, AgentState, BranchTrail, agentTip, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
 import { PathName, StatusLetter } from "./ReviewFiles";
 import { WorktreeTree } from "./WorktreeTree";
@@ -139,6 +139,7 @@ export function ActivityList({ list, failure, sessions, branches, shownSession, 
           className="ws-session"
           aria-current={isShown || undefined}
           aria-label={[session.name, item?.repository, stateName(session), providerLabel(session.provider)].filter(Boolean).join(", ")}
+          data-tip={agentTip(session)}
           data-tip-side="right"
           onClick={() => onSession(session)}
         >
@@ -147,11 +148,10 @@ export function ActivityList({ list, failure, sessions, branches, shownSession, 
             <span className="ac-name">
               <b>{session.name}</b>
               <small data-tip-overflow="">{item?.repository ?? session.worktree}</small>
+              <AgentCloud session={session} />
             </span>
-            <AgentTime session={session} />
-            <small>{providerLabel(session.provider)}</small>
+            <AgentAge session={session} />
             <BranchTrail status={ownTrail(session, sessions, branches)} branch={item?.branch ?? session.branch} />
-            {session.state === "failed" && <span className="ac-problem">{session.error ?? `Mã thoát ${session.exit_code}`}</span>}
           </span>
         </button>
         {error ? (
