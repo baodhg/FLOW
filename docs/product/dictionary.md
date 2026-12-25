@@ -30,6 +30,10 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Lượt đầu | `run` | Yêu cầu chưa có cache |
 | Lượt sau | `follow_up` | Yêu cầu nối tiếp câu trả lời trước, dùng lại cache |
 | Luật critical | `is_critical` | Luật không bao giờ được cắt khỏi ngữ cảnh |
+| Nhiệm vụ | `Task` | Một việc cụ thể người dùng giao cho worker agent |
+| Lần giao | `Dispatch` | Một lần giao nhiệm vụ cho một worker agent |
+| Bản bàn giao | `Handoff` | Bản ghi bền trên máy về nhiệm vụ, trạng thái và tham chiếu bằng chứng để tiếp tục việc |
+| Trở ngại | `Blocker` | Vấn đề có lý do cụ thể đang ngăn nhiệm vụ tiếp tục |
 
 Dễ nhầm:
 

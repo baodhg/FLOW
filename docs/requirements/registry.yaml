@@ -162,24 +162,32 @@ requirements:
     evidence: []
 
   - id: REQ-016
-    title: Agent đề xuất sửa mã, chạy test và chờ duyệt
+    title: Một worker thực hiện nhiệm vụ và chờ người dùng duyệt diff
     decision: proposed
-    source: "Đề xuất trong trao đổi gốc: tự sửa nhiều tệp, chạy terminal, build và test"
+    source: "Người dùng chốt hướng ngày 2026-12-25"
     milestone: M4
     delivery: planned
     acceptance:
-      - Thiết kế an toàn được người dùng duyệt trước khi viết mã
-      - Đạt mọi điều kiện ở mục mốc M4 của tài liệu an toàn
+      - Người dùng chọn một worker agent và một nhiệm vụ; worker chạy trong sandbox M4 và chỉ ghi trong worktree riêng
+      - Worker nộp diff cùng kết quả kiểm tra thực tế, nêu rõ lệnh chưa chạy và phần bị giới hạn
+      - Trạng thái worker hoàn tất, kiểm tra đạt và người dùng duyệt diff được thể hiện riêng
+      - Người dùng duyệt diff trước khi áp dụng vào nhánh
+      - Không tự chia task cho nhiều worker, tự chạy lại, tự commit hoặc tự push
+      - Đạt các điều kiện an toàn ở mục mốc M4 của tài liệu an toàn
     evidence: [docs/architecture/security.md]
 
   - id: REQ-017
-    title: Tiếp tục việc dở từ agent khác khi hết hạn mức
+    title: Lưu và tiếp tục từ bản bàn giao nhiệm vụ trên máy
     decision: proposed
-    source: "Đề xuất trong trao đổi gốc: chuyển giao giữa Claude Code, Codex và FLOW"
+    source: "Người dùng chốt hướng ngày 2026-12-25"
     milestone: M5
     delivery: planned
     acceptance:
-      - Chỉ đọc plan và phần bàn giao người dùng cho phép, không tự nạp lịch sử trò chuyện
+      - FLOW lưu bản bàn giao bền trên máy; nơi lưu, quyền tệp (0600), thời gian giữ và cách xem, xuất, xoá phải được chốt trước khi triển khai
+      - Không mặc định chọn SQLite hay JSON làm định dạng lưu
+      - Chỉ đọc bản bàn giao và nguồn người dùng cho phép; không tự nạp lịch sử trò chuyện
+      - Bằng chứng chỉ lưu hash kèm tham chiếu tới worktree hoặc commit, không lưu nội dung diff
+      - Nếu worktree bị xoá thì không thể xem lại diff từ tham chiếu đó
     evidence: []
 
   - id: REQ-018

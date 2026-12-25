@@ -43,7 +43,9 @@ Cần người dùng duyệt riêng trước khi viết mã.
 - Vòng lặp sửa mã của chính FLOW làm việc trong git worktree riêng, không động tới cây của người dùng. Agent người dùng tự chạy trong Desk theo điều kiện ở phần Desk.
 - Lệnh chạy trong sandbox của hệ điều hành: chỉ ghi trong worktree, chặn mạng.
 - Danh sách lệnh được phép lấy từ cấu hình người dùng đã duyệt, không lấy từ đầu ra của model hay từ repo lạ.
+- Quyền ghi trạng thái task/bản bàn giao, quyền chạy agent và quyền chạy lệnh là ba quyền riêng; cấp một quyền không tự cấp hai quyền còn lại.
 - Người dùng duyệt diff trước khi áp vào nhánh.
+- Trạng thái worker hoàn tất, kiểm tra đạt và người dùng duyệt diff được giữ riêng; hoàn tất worker không có nghĩa là kiểm tra đạt hoặc diff đã được duyệt.
 - Giới hạn số vòng, thời gian và số tệp mỗi việc.
 - Có bộ thử tấn công bằng chỉ dẫn giấu trong mã, chạy trong CI.
 
