@@ -21,7 +21,7 @@ Giao diện của FLOW trông ra sao và hoạt động thế nào. Trạng thá
 
 ## Nguồn tham khảo và nghiệm thu UI/UX
 
-Trước khi thiết kế, xác định việc người dùng cần làm và tìm thành phần tương ứng trong bộ UI của FLOW. Ưu tiên ba nguồn sau khi cần đối chiếu. Ghi đường dẫn tới đúng mẫu, hành vi muốn giữ, điểm thay đổi và lý do trong bản gửi duyệt.
+Trước khi thiết kế, xác định việc người dùng cần làm và tìm thành phần tương ứng trong bộ UI của FLOW. Bố cục và thao tác tuân theo [quy chuẩn VS Code và Orca](#theo-quy-chuẩn-vs-code-và-orca). Ba nguồn sau chỉ dùng để tham khảo chi tiết thành phần và chuyển động. Ghi đường dẫn tới đúng mẫu, hành vi muốn giữ, điểm thay đổi và lý do trong bản gửi duyệt.
 
 | Nguồn | Điều cần xem | Cách áp dụng trong FLOW |
 |---|---|---|
