@@ -373,7 +373,7 @@ Chỗ nào hiện một agent cụ thể thì vẽ logo của hãng làm ra nó:
 - Kho nằm ở `ui/src/kit/brands.ts`. Thêm hãng là thêm một mục gồm mã, tên, hình, màu, nguồn, giấy phép và chủ thương hiệu; nơi dùng không phải sửa.
 - Logo chọn theo trường `family`, không theo tên hay nhãn nhà cung cấp. Phiên cũ, số liệu token và hook dùng mã agent `claude` hoặc `codex`.
 - Agent chưa rõ hoặc mã lạ thì hiện ô vuông có dấu hỏi, không mượn logo của hãng khác.
-- Logo luôn giữ màu hãng cho phép, không ăn theo màu chữ hay màu mờ của dòng: Claude cam `#D97757`; OpenAI đen `#000000` trên nền sáng, trắng `#ffffff` trên nền tối (biến `--fl-logo-mono`). Không có chế độ đơn sắc, không đổi tỉ lệ, không thêm hiệu ứng. Màu logo là màu nhận diện của hãng, không mang nghĩa trạng thái. Nút bị tắt vẫn mờ theo nút như mọi nội dung khác.
+- Logo Claude luôn giữ màu cam `#D97757`. Logo OpenAI mặc định dùng màu đen `#000000` trên nền sáng và trắng `#ffffff` trên nền tối (biến `--fl-logo-mono`). Riêng trong nút chính, nền đảo sáng tối nên logo đơn sắc dùng màu chữ của nút. Giữ nguyên tỉ lệ và không thêm hiệu ứng. Màu logo là màu nhận diện của hãng, không mang nghĩa trạng thái. Nút bị tắt vẫn mờ theo nút như mọi nội dung khác.
 - Logo luôn đi cùng tên agent nên trình đọc màn hình bỏ qua nó. Cỡ nhỏ nhất là 12 px.
 - Hình nằm sẵn trong bản build, không tải từ mạng.
 
