@@ -172,8 +172,6 @@
         "no_code_found",
         "harness_failed",
         "statements_unverified",
-        "search_skipped",
-        "reselection_failed",
         "citations_rejected"
       ]
     },

@@ -16,8 +16,14 @@ Thử nghiệm kết hợp số dòng và câu chép đạt 22/30 trên bộ đ�
 - Loại nguồn lạ, khoảng đảo ngược, vượt đoạn, dài hơn 24 dòng hoặc không có chữ hay số. Không tự kẹp khoảng hay đoán dòng. Nhật ký ghi mã lý do và số dòng khi quá giới hạn. Người dùng duyệt mức 24 dòng ngày 24/12/2026 sau khi 10 lượt trích dẫn vượt mức năm dòng trong 60 câu đã đo.
 - Với tuyến HTTP có tiền tố controller duy nhất trong cùng đoạn, FLOW có thể bổ sung dòng khai báo tiền tố làm căn cứ riêng. Định nghĩa hằng số vẫn được tìm trước khi ghép ngữ cảnh.
 - Kiểm tra từng ý với bằng chứng thật. Ý không có căn cứ được đưa vào danh sách chưa xác minh và tính trong cảnh báo. Hết ý thì báo thiếu bằng chứng.
-- Dùng tối đa một lượt bổ sung. Nếu mọi ý thiếu vị trí hợp lệ, cho model chọn lại dòng trong cùng đoạn kèm mã lỗi. Nếu hết ý vì lý do khác, tìm trên phần chưa xem. Từ model sinh chỉ dùng để tìm trong repo. Giữ nhiệt độ 0.
-- Ngày 25/12/2026, người dùng duyệt bật suy nghĩ cho mỗi lượt viết nháp, kể cả sau khi tìm thêm. Giới hạn 256 token suy nghĩ mỗi lượt và tăng trần sinh từ 1.024 lên 1.280 token. Tắt suy nghĩ khi dịch truy vấn, xếp hạng, chọn lại dòng và đối chiếu.
+- Ngày 25/12/2026, người dùng duyệt thay giới hạn một lượt bổ sung bằng đọc theo bước. Model chỉ tìm BM25, tìm chuỗi, xem khai báo hoặc đọc khoảng dòng trong các tệp đã quét và che bí mật. Không mở tệp mới. Không chạy lệnh theo yêu cầu model. Nhiệt độ 0.
+- Tối đa 16 thao tác đọc, 120 dòng mỗi lần mở. Đếm token theo mẫu chat của máy chủ và chừa chỗ sinh. Chạm trần thì yêu cầu trả lời hoặc báo thiếu bằng chứng. Trả lại vị trí sai cho model sửa tối đa hai lần. Một lần sửa theo góp ý đối chiếu. Tổng cộng tối đa 21 lượt gọi công cụ kể cả trả lời và lượt lỗi. Giữ ý đã xác nhận khi model từ chối sau đó.
+- Báo phần lược bỏ cho model và người dùng. Chỉ dẫn dòng đã hiển thị đủ. Mỗi phán quyết gắn trực tiếp lý do với kết luận. Nêu phần câu hỏi còn thiếu và bỏ mục rỗng.
+
+**Hai chi tiết theo bản thử để người dùng xem lại, chưa được hỏi riêng**
+
+1. Mở rộng trần suy nghĩ 256 token từ mỗi lượt viết nháp sang mọi lượt đọc và trả lời. Đối chiếu vẫn tắt suy nghĩ.
+2. Bước đối chiếu xem thêm tối đa 15 dòng mỗi phía. Các dòng này giúp nhận diện ngữ cảnh, không tự trở thành bằng chứng được phép dẫn.
 
 ## Hệ quả
 

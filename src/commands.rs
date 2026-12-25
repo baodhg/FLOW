@@ -40,9 +40,17 @@ pub enum Command {
         harness: HarnessProgram,
         #[arg(long, default_value = "127.0.0.1:8080")]
         server: LoopbackEndpoint,
-        #[arg(long, default_value_t = 8_000, help = "Estimated token budget")]
+        #[arg(
+            long,
+            default_value_t = 8_000,
+            help = "Total token budget per request, including generation reserve"
+        )]
         budget: usize,
-        #[arg(long, default_value_t = 12, help = "Code excerpts to consider")]
+        #[arg(
+            long,
+            default_value_t = 12,
+            help = "BM25 excerpts per search (up to 32)"
+        )]
         limit: usize,
     },
     #[command(about = "Show the hardware, model runtimes and harness this machine offers")]
@@ -206,19 +214,15 @@ fn answer(
     answer.warnings.extend(harness_warning(&harness));
     answer.warnings.extend(omitted_warning(&omitted));
     answer.warnings.extend(capped_warning(capped));
-    if report.search_skipped() > 0 {
+    if report.omitted_results + report.shortened_lines + report.tool_errors > 0
+        || !report.limits.is_empty()
+    {
         answer.warnings.push(Warning::new(
-            WarningCode::SearchSkipped,
+            WarningCode::ContextOmitted,
             format!(
-                "{} suggested queries skipped after the single retry",
-                report.search_skipped()
+                "{} results omitted, {} lines shortened, {} tool errors, limits: {:?}",
+                report.omitted_results, report.shortened_lines, report.tool_errors, report.limits
             ),
-        ));
-    }
-    if report.reselection_failed() {
-        answer.warnings.push(Warning::new(
-            WarningCode::ReselectionFailed,
-            "model failed during evidence reselection; kept the first draft",
         ));
     }
     if report.citations_rejected() > 0 {
@@ -243,6 +247,9 @@ fn answer(
 
 fn answer_text(report: &AskReport) -> String {
     let mut text = String::new();
+    for part in &report.missing {
+        text.push_str(&format!("Missing: {part}\n"));
+    }
     if report.status == Status::Insufficient {
         text.push_str("The code that was found does not answer this question.\n");
     }

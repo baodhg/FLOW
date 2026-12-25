@@ -59,7 +59,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 |---|---|
 | `src/main.rs` | Đọc tham số, in kết quả, chọn mã thoát |
 | `src/commands.rs` | Tham số và phần soạn kết quả của từng lệnh |
-| `src/scope.rs` | Nhận diện phạm vi hàm trong mã đã lọc |
+
 | `src/ask.rs` | Hỏi model, khai báo các mã lý do loại ý, kiểm khoảng dòng và lấy nguyên văn từ đoạn mã đã đưa |
 | `src/lib.rs` | Khai báo các module của lõi |
 | `src/error.rs` | Mã lỗi, mã thoát, gợi ý |
@@ -71,7 +71,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/search.rs` | Cắt đoạn và xếp hạng BM25 |
 | `src/harness.rs` | Đọc luật, plan, ghi nhớ từ FLOW Harness |
 | `src/context.rs` | Ghép luật và mã trong ngân sách token |
-| `src/retrieval.rs` | Kết hợp truy vấn gốc và truy vấn model, xếp hạng đoạn mã cho hỏi đáp |
+| `src/retrieval.rs` | Tìm BM25, tìm chuỗi, liệt kê khai báo, đọc dòng và theo dõi bằng chứng đã xem |
 | `src/runtime.rs` | Gọi máy chủ model trên loopback |
 | `src/bench.rs` | Đo tốc độ model bằng mã thật |
 | `src/machine.rs` | Đọc chip, RAM, swap, runtime đã cài |

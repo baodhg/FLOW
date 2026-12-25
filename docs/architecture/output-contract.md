@@ -110,10 +110,8 @@ Harness hỏng không làm lệnh thất bại vì nó là phần tuỳ chọn, 
 - Với `--json`, lỗi và cảnh báo nằm trong kết quả, không lặp lại ở log.
 - Mỗi dòng có `request_id`.
 - Không ghi mã nguồn, prompt, câu tìm hay thân phản hồi của model. Lỗi từ máy chủ model chỉ giữ mã trạng thái và một đoạn ngắn đã che bí mật.
-- Cảnh báo `citations_rejected` đếm các trích dẫn bị loại ở ý còn nguồn hợp lệ trước khi đối chiếu.
-- `reselection_failed` báo model trả dữ liệu hỏng khi chọn lại hoặc đối chiếu lượt đó. FLOW giữ bản nháp đầu. Lỗi kết nối vẫn làm lệnh thất bại.
-- `search_skipped` đếm cụm từ gợi ý chưa dùng khi đã hết lượt bổ sung. `searched` chỉ ghi cụm từ thực sự đã tìm.
+- `citations_rejected` đếm vị trí bị loại trước đối chiếu. `context_omitted` nêu số kết quả bỏ qua, dòng rút ngắn, lỗi công cụ và trần đã chạm. `missing` nêu phần câu hỏi còn thiếu.
 - Bản chữ hiện đường dẫn, dòng đầu và cuối cùng dòng đầu tiên có chữ hoặc số. Khi thiếu bằng chứng, FLOW thông báo trước danh sách ý chưa kiểm.
 - Lệnh `ask` hiện riêng các ý chưa kiểm chứng cùng mã lý do. JSON giữ `unverified` và kèm `unverified_reasons` theo cùng thứ tự. Các ý trùng nguyên văn gộp mã không lặp. Ý đã được chứng minh không nằm trong nhóm chưa kiểm. `not_answered` nghĩa là model tự từ chối dù đưa ra ý, `missing_evidence` là không kèm nguồn.
-- Khi chạy `ask -vv`, mỗi trích dẫn bị loại ghi mã lý do. `unknown_source` là nguồn chưa hiển thị, `line_out_of_range` là dòng ngoài đoạn, `reversed_range` là khoảng đảo ngược, `range_too_long` là quá 24 dòng (kèm độ dài trong `line_count`) và `empty_evidence` là đoạn không có chữ hay số. Khi quá ngân sách đối chiếu, FLOW bỏ thông tin hàm bao trước, sau đó chuyển từng ý cuối sang nhóm chưa kiểm với mã `check_budget` đến khi vừa. `empty_reason` là lý do đối chiếu rỗng. `unsupported_claim` là ý không đủ căn cứ. Không ghi nội dung bị loại.
+- Khi chạy `ask -vv`, mỗi trích dẫn bị loại ghi mã lý do. `unknown_source` là nguồn chưa hiển thị, `line_out_of_range` là dòng ngoài đoạn, `reversed_range` là khoảng đảo ngược, `range_too_long` là quá 24 dòng (kèm độ dài trong `line_count`) và `empty_evidence` là đoạn không có chữ hay số. Khi quá ngân sách đối chiếu, FLOW chuyển các ý của lượt đó vào nhóm chưa kiểm với mã `check_budget`. `empty_reason` là lý do đối chiếu rỗng. `unsupported_claim` là ý không đủ căn cứ. Không ghi nội dung bị loại.
 - Không ghi ra tệp.

@@ -16,7 +16,7 @@ Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng,
 
 ## Cổng M2
 
-Ngày 2026-12-24, người dùng đồng ý thử viết lại truy vấn và bổ sung các dòng sát mép đoạn mã ngay trong `ask` (REQ-015, ADR-0003). Thử thêm kết hợp thứ hạng của hai truy vấn, xếp hạng theo ngữ nghĩa và kiểm chứng từng ý bằng model tại máy. M3 vẫn đo riêng chất lượng tìm kiếm.
+Ngày 25/12/2026, cổng M2 chính thức của `4d3afe3` đạt 37/60, **không đạt**. Tiếp tục thử đọc theo bước (ADR-0011). Các câu đã lộ chỉ dùng phát triển. Cần một lượt đo độc lập để kết luận.
 
 Chốt phiên bản, câu hỏi và đáp án trước khi chấm. Dùng bộ độc lập với bộ tinh chỉnh. Kiểm tra câu trả lời, bằng chứng cho từng ý và vị trí dòng. Khi đo thêm trên kho mã lớn, ghi số tệp thực đọc, phần bị bỏ qua, độ trễ và số câu thiếu bằng chứng. Báo riêng tỉ lệ tìm đúng tệp trong năm kết quả đầu và tỉ lệ trả lời đúng.
 

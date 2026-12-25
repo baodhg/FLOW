@@ -30,13 +30,15 @@ Thêm `--json` để công cụ khác đọc, theo [một chuẩn chung](docs/ar
 ## Hỏi đáp
 
 ```sh
-llama-server -m <model.gguf> --host 127.0.0.1 --ctx-size 34000 --port 8080 --parallel 1 --reasoning-budget 256 --reasoning-format deepseek
+llama-server -m <model.gguf> --host 127.0.0.1 --ctx-size 34000 --port 8080 --parallel 1 --reasoning-budget 256 --reasoning-format deepseek --cache-ram 0
 ./target/release/flow-local ask "phiên đăng nhập hết hạn khi nào?" --repo ~/du-an
 ```
 
-Dùng model hỗ trợ suy nghĩ và phiên bản máy chủ hỗ trợ trần theo yêu cầu (`reasoning_budget_tokens`) cùng trường riêng `reasoning_content`. Đã thử với Qwen3.5-9B-Q4_K_M và llama-server b13368. Mỗi lượt viết nháp có thêm tối đa 256 token suy nghĩ. Nếu máy chủ không trả phần này riêng hoặc vượt trần, FLOW báo lỗi.
+Dùng model hỗ trợ gọi công cụ và suy nghĩ. Máy chủ cần hỗ trợ `reasoning_budget_tokens`, tách `reasoning_content`, cung cấp `/props`, `/apply-template` và `/tokenize`. Cờ `--cache-ram 0` giúp tránh tăng swap với model lớn. Trong thử nghiệm 35B, khi bật bộ đệm, swap tăng từ 2,2 lên 9,8 GB.
 
-FLOW có thể nhờ model tại máy mở rộng truy vấn và xếp hạng các đoạn mã theo câu hỏi. Sau khi kiểm tra vị trí từng trích dẫn, FLOW dùng một lượt riêng để đánh giá xem các dòng đó có hỗ trợ câu trả lời hay không. Các bước này làm tăng thời gian chờ. Mỗi ý kèm dòng mã làm bằng chứng. Mã tìm được không đủ để trả lời thì FLOW nói là không đủ. Dòng được dẫn luôn có thật, nhưng hãy đọc nó trước khi tin vào ý được viết.
+FLOW tìm theo từ khoá hoặc chuỗi chính xác, liệt kê khai báo và đọc tối đa 120 dòng mỗi lần trong các tệp đã quét. Sau tối đa 16 thao tác, model phải trả lời từ bằng chứng đã xem hoặc nói thiếu bằng chứng. Mỗi lượt đọc và trả lời có tối đa 256 token suy nghĩ. Ngân sách mặc định 8.000 token mỗi yêu cầu gồm cả phần dành cho câu trả lời. Dùng `--budget 32000` với máy chủ 34.000 token nếu muốn đọc thêm và chấp nhận chờ lâu hơn.
+
+FLOW đối chiếu từng ý, báo phần chưa trả lời, số kết quả bỏ qua và số dòng rút ngắn. Trích dẫn đúng vị trí vẫn có thể nói về tính năng khác. Hãy đọc các dòng được dẫn trước khi dùng kết quả.
 
 ## Đo model
 

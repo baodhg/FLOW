@@ -61,6 +61,7 @@ static SECRET_VALUE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(
         r#"(?ix)
         (api[_-]?key|passw(or)?d|secret|(access|auth|refresh)[_-]?token)["']?\s*[:=]\s*["'][^"'\s]{8,}["']
+        | ^\s*api[_-]?key\s*=\s*[A-Za-z0-9_./+=-]{8,}
         | \b(ghp_|gho_|github_pat_|sk-|xox[abp]-|AKIA)[A-Za-z0-9_-]{16,}
         | ://[^/\s:@]+:[^/\s:@]+@"#,
     )

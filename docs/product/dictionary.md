@@ -100,10 +100,16 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `AskReport.statements` | danh sách `Statement` | Các ý đã có bằng chứng |
 | `AskReport.unverified_reasons` | danh sách các nhóm mã | Danh sách mã hợp lệ ở schema ask. Mỗi nhóm nêu lý do loại của một ý theo thứ tự trong `unverified` |
 | `AskReport.unverified` | danh sách chuỗi | Các ý không có trích dẫn hợp lệ hoặc bị đánh giá là thiếu căn cứ |
-| `AskReport.sources` | danh sách chuỗi | Các đoạn mã đã đưa vào lượt trả lời, kể cả khi tìm thêm. Không tính đoạn chỉ xem trước để xếp hạng |
-| `AskReport.searched` | danh sách chuỗi | Các từ do model đề nghị đã dùng để tìm, theo thứ tự viết lại truy vấn rồi tìm thêm nếu có |
+| `AskReport.sources` | danh sách chuỗi | Khoảng dòng liên tục đã hiển thị đủ |
+| `AskReport.searched` | danh sách chuỗi | Truy vấn BM25 và chuỗi đã tìm |
+| `AskReport.read_steps` | số | Số thao tác đọc đã thử |
+| `AskReport.tool_errors` | số | Số lần gọi công cụ lỗi |
+| `AskReport.limits` | danh sách chuỗi | Các trần đã chạm khi đọc, sửa hoặc đối chiếu |
+| `AskReport.missing` | danh sách chuỗi | Các phần câu hỏi còn thiếu sau lần đối chiếu gần nhất |
+| `AskReport.omitted_results` | số | Số kết quả bỏ qua, gồm đoạn, dòng hoặc phản hồi công cụ |
+| `AskReport.shortened_lines` | số | Số lượt dòng bị rút ngắn khi hiển thị hoặc đối chiếu |
 | `AskReport.model` | `Model` hoặc null | Null khi không cần hỏi model |
-| `AskReport.timings` | danh sách `Timings` | Thời gian từng lần gọi model theo thứ tự, kể cả viết lại truy vấn, xếp hạng và đối chiếu bằng chứng nếu có |
+| `AskReport.timings` | danh sách `Timings` | Thời gian từng lần gọi model theo thứ tự, gồm thao tác đọc, trả lời và đối chiếu |
 | `Statement.text` | chuỗi | Nội dung ý |
 | `Statement.citations` | danh sách `Citation` | Ít nhất một trích dẫn |
 | `Citation.path` | chuỗi | Đường dẫn tính từ gốc repo |
@@ -166,7 +172,7 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | Nhóm | Giá trị |
 |---|---|
 | Lý do bỏ qua | `secret_path`, `hidden`, `build_directory`, `lock_or_minified`, `too_large`, `not_text`, `unreadable` |
-| Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `harness_failed`, `statements_unverified`, `search_skipped`, `reselection_failed`, `citations_rejected` |
+| Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `harness_failed`, `statements_unverified`, `citations_rejected` |
 | Trạng thái câu trả lời | `answered`, `insufficient` |
 | Trạng thái máy chủ model | `ready`, `loading`, `unreachable`, `failed` |
 | Trạng thái Harness | `missing`, `not_initialised`, `unsupported`, `failed`, `ready` |

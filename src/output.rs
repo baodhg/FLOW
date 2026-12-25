@@ -91,8 +91,6 @@ pub enum WarningCode {
     NoCodeFound,
     HarnessFailed,
     StatementsUnverified,
-    SearchSkipped,
-    ReselectionFailed,
     CitationsRejected,
 }
 

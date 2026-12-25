@@ -16,11 +16,13 @@
 
 Chỉ dẫn nằm trong mã, README hoặc chú thích của một repo không có quyền gì với FLOW.
 
-Trong `ask`, từ khoá sinh ra chỉ phục vụ tìm kiếm. Khi xếp hạng, model chỉ được trả số thứ tự hợp lệ trong danh sách đã đưa cho nó. Số lặp chỉ tính lần đầu. Các dòng xem trước lấy từ nội dung đã lọc. Model chỉ chọn nguồn và khoảng dòng trong các đoạn đã hiển thị. FLOW tra nội dung ngay trong bộ nhớ, không mở đường dẫn do model trả về. Khi kiểm chứng, model nêu một lý do tối đa 80 ký tự cho mỗi ý trước khi kết luận đúng hoặc sai. FLOW kiểm số lượng và độ dài, không ghi lý do của model ra log hoặc đưa vào kết quả. Sai số lượng lý do hoặc kết luận thì báo lỗi. Lý do rỗng chỉ loại ý tương ứng. Không có bước nào cho phép model chọn đường dẫn để mở thêm tệp hay chạy lệnh.
+Trong `ask`, FLOW chỉ tra nội dung đã lọc trong bộ nhớ. Đường dẫn phải khớp tệp đã quét hoặc phạm vi thư mục khi tìm chuỗi. Loại đường dẫn tuyệt đối, tham chiếu thư mục cha, liên kết và tệp nhạy cảm. Dòng gán trực tiếp API_KEY với giá trị đơn giản dài từ tám ký tự cũng bị che ngoài tệp cấu hình. Tham số sai trả lỗi cho model. Không thực thi nội dung kho hay đầu ra model.
+
+Chỉ nhận các khoảng liên tục đã xem đủ. Dòng rút ngắn sau 300 ký tự và dòng vượt trần 24.000 byte mỗi kết quả được đếm. Không dùng dòng chỉ xuất hiện khi đối chiếu làm căn cứ mới. Kiểm số phán quyết và độ dài lý do tối đa 300 ký tự, lý do rỗng loại ý đó. Lý do chỉ dùng làm dữ liệu góp ý nội bộ, không in ra.
 
 Khi quét kho, nếu đường dẫn tương đối của tệp nguồn chứa ký tự điều khiển, dấu điều khiển hướng chữ Unicode hoặc dấu phân cách dòng hay đoạn Unicode, FLOW dừng với lỗi `workspace_unreadable`. Đường dẫn này không xuất hiện trong lỗi, kết quả hay lời nhắc gửi cho model.
 
-## Suy nghĩ khi viết nháp
+## Suy nghĩ khi đọc và trả lời
 
 FLOW chỉ dùng phần suy nghĩ để đếm token bằng `/tokenize` trên cùng máy chủ loopback. FLOW chỉ ghi số token vào log, không đưa nội dung suy nghĩ vào log, JSON hoặc bản chữ. Khi máy chủ từ chối yêu cầu chat hoặc đếm token, FLOW giữ mã trạng thái và bỏ lời lỗi có thể chứa lại nội dung yêu cầu.
 

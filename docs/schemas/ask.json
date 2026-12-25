@@ -25,6 +25,18 @@
     "AskReport": {
       "type": "object",
       "properties": {
+        "limits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "model": {
           "anyOf": [
             {
@@ -35,11 +47,26 @@
             }
           ]
         },
+        "omitted_results": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "read_steps": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
         "searched": {
           "type": "array",
           "items": {
             "type": "string"
           }
+        },
+        "shortened_lines": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
         },
         "sources": {
           "type": "array",
@@ -61,6 +88,11 @@
           "items": {
             "$ref": "#/$defs/Timings"
           }
+        },
+        "tool_errors": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
         },
         "unverified": {
           "type": "array",
@@ -93,6 +125,12 @@
       "required": [
         "status",
         "statements",
+        "missing",
+        "limits",
+        "read_steps",
+        "tool_errors",
+        "omitted_results",
+        "shortened_lines",
         "unverified",
         "unverified_reasons",
         "sources",
@@ -327,8 +365,6 @@
         "no_code_found",
         "harness_failed",
         "statements_unverified",
-        "search_skipped",
-        "reselection_failed",
         "citations_rejected"
       ]
     },

@@ -105,10 +105,6 @@ fn sections(harness: &Harness, hits: &[Hit]) -> Vec<Section> {
     sections
 }
 
-pub(crate) fn code_tokens(hit: &Hit) -> usize {
-    estimate_tokens(&code_section(hit).text)
-}
-
 fn code_section(hit: &Hit) -> Section {
     let location = hit.location();
     let mut text = format!("\n## Code {location}\n");
