@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { providerLabel, runningTime } from "../agentText";
+import { isCloudProvider, providerLabel, runningTime } from "../agentText";
 import { hasMoved, trailText } from "../branchTrail";
 import type { BranchStatus } from "../core";
 import { count, exactTime, shortAge } from "../format";
-import { BranchIcon, CloudIcon, QuestionIcon, StatusIcon } from "../kit";
+import { BranchIcon, CloudIcon, MachineIcon, QuestionIcon, StatusIcon } from "../kit";
 import type { StatusIconState } from "../kit";
 import { isActive } from "./useAgents";
 import type { ShownAgent } from "./useAgents";
@@ -22,17 +22,16 @@ const STATES: Record<ShownAgent["state"], { icon: StatusIconState; name: string 
 export const stateName = ({ state }: ShownAgent): string => STATES[state].name;
 export const AgentState = ({ session }: { session: ShownAgent }) => <span className="ag-state" data-guess={session.source === "guess" || undefined} data-tip={agentTip(session)}><StatusIcon state={STATES[session.state].icon} />{session.question && <span className="ag-ask" aria-label="Agent đang hỏi"><QuestionIcon /></span>}</span>;
 
-const isCloud = (provider: string) => !providerLabel(provider).startsWith("Chạy");
-
 export function agentTip(session: ShownAgent): string {
   return [STATES[session.state].name, session.question, session.source_reason, session.invalid_hook_lines ? `${session.invalid_hook_lines} dòng trạng thái hook bị lỗi` : undefined, session.state === "failed" && (session.error ?? `Mã thoát ${session.exit_code}`), providerLabel(session.provider)].filter(Boolean).join("\n");
 }
 
-export function AgentCloud({ session }: { session: ShownAgent }) {
-  if (!isCloud(session.provider)) return null;
+export function ProviderMark({ provider }: { provider: string }) {
+  const label = providerLabel(provider);
+  const cloud = isCloudProvider(provider);
   return (
-    <span className="ag-cloud" aria-hidden="true">
-      <CloudIcon />
+    <span className="ag-provider" role="img" aria-label={label} data-tip={label} data-cloud={cloud || undefined}>
+      {cloud ? <CloudIcon /> : <MachineIcon />}
     </span>
   );
 }

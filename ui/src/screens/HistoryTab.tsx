@@ -1,10 +1,10 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { providerLabel } from "../agentText";
 import { readPastSession, resumePastSession, toFailure } from "../core";
 import type { AgentSession, PastSessionPage } from "../core";
 import { count, exactTime, shortAge } from "../format";
 import { AgentIcon, Button, FolderIcon, StatusIcon, UndoIcon, UnlinkIcon } from "../kit";
 import { folderName, resumeBlock, runningCopy, withEarlier } from "../pastSessions";
+import { ProviderMark } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
 import type { Agents } from "./useAgents";
 import { useAnswer } from "./useReview";
@@ -58,7 +58,7 @@ export function HistoryTab({ id, agents, onResumed, onOpen }: HistoryTabProps) {
     <div className="hs-tab">
       <header className="ws-bar">
         <b>{session.agent}</b>
-        <span className="ws-provider">{providerLabel(session.provider)}</span>
+        <ProviderMark provider={session.provider} />
         <span className="hs-folder" data-missing={!session.folder_exists || undefined} data-tip={[session.folder, session.branch].filter(Boolean).join("\n")}>
           {session.folder_exists ? <FolderIcon /> : <UnlinkIcon />}
           <bdi>{folderName(session.folder)}</bdi>

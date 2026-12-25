@@ -58,7 +58,7 @@ const agent = (name: string, provider: string, enabled: boolean): ConfiguredAgen
 });
 
 let agents: AgentList = {
-  agents: [agent("claude", "Anthropic", true), agent("codex", "OpenAI", true)],
+  agents: [agent("claude", "Anthropic", true), agent("codex", "OpenAI", true), agent("ollama", "local", true)],
   permission: "ask",
   path_error: null,
 };

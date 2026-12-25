@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
-import { providerLabel } from "../agentText";
 import { forgetAgentSession, removeAgentWorktree, stopAgentSession, toFailure } from "../core";
 import type { BranchStatus } from "../core";
 import { count } from "../format";
 import { Button, CloseIcon, StatusIcon, StopIcon, TerminalIcon, TrashIcon, UndoIcon } from "../kit";
 import { commandName, commandText, commandsOf } from "../worktreeCommands";
-import { AgentState, AgentTime, BranchTrail, stateName } from "./AgentParts";
+import { AgentState, AgentTime, BranchTrail, ProviderMark, stateName } from "./AgentParts";
 import { CommandState } from "./CommandTab";
 import { OutputMirror } from "./OutputMirror";
 import { TerminalPane } from "./TerminalPane";
@@ -70,7 +69,7 @@ export function AgentTab({ session, trail, branch, terminal, setup, isCurrent, o
         <span data-tip={stateName(session)} role="img" aria-label={stateName(session)}>
           <AgentState session={session} />
         </span>
-        <span className="ws-provider">{providerLabel(session.provider)}</span>
+        <ProviderMark provider={session.provider} />
         <BranchTrail status={trail} branch={branch} />
         {commandsOf(session).map((command) => (
           <button key={command.kind} type="button" className="ws-setup-chip" aria-label={`Mở terminal ${commandName(command.kind)}, ${commandText(command)}`} data-tip={`${commandName(command.kind)} ${commandText(command)}`} onClick={() => onCommand(command.terminal)}>
