@@ -80,7 +80,9 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 #### Cây worktree
 
 - Mỗi worktree có nhánh, số tệp thay đổi và nút `+`. Hơn một agent đang chạy trong một cây thì có icon agent kèm số.
-- Mỗi phiên có icon trạng thái, tên agent, thời gian chạy và nhãn nhà cung cấp. Agent đổi nhánh thì thêm một dòng ghi nhánh cũ, mũi tên, nhánh mới, có chấm cam.
+- Mỗi phiên có icon trạng thái, tên agent, thời gian chạy và nhãn nhà cung cấp. Cây đổi nhánh thì thêm dòng nhánh có chấm cam, như `main → feat/x (2) → main`; số trong ngoặc là số commit ở nhánh đó, rebase hiện là `rebase lên main`. Dòng dài tối đa ba hàng, tooltip có đủ.
+- Cây chỉ có một phiên thì dòng nhánh nằm trong phiên đó. Hơn một phiên thì nằm ngay dưới worktree, không gán cho agent nào.
+- Bước git chưa nhận ra hiện thành nhãn "1 chưa rõ". Không đọc được lịch sử thì có nhãn "Chưa đọc được", tooltip nêu nguyên nhân.
 - Worktree Desk không được đọc thì hiện mờ, tooltip nêu lý do và đường dẫn.
 - Nút `+` mở bảng ngay cạnh cây: "Worktree mới" được chọn sẵn, "Chạy tại đây" phải chọn lại mỗi lần. `Enter` là chạy.
 - Thanh bên gập thì còn icon worktree và icon trạng thái phiên.
@@ -96,7 +98,7 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 
 - **Tệp:** cây thư mục, chữ cái git ở mép phải, thư mục chứa thay đổi có chấm. Mục không đọc hiện mờ, tooltip nêu lý do; mục không liệt kê được đếm ở nhãn "Không hiện".
 - **Tìm mã:** xem [Tìm mã](#tìm-mã).
-- **Thay đổi:** nhánh và gốc so sánh, tổng `+x −y`, danh sách tệp. Bấm một tệp thì diff cuộn tới tệp đó. "Không hiện" gập được, nêu tên từng tệp kèm lý do.
+- **Thay đổi:** nhánh và gốc so sánh, tổng `+x −y`, danh sách tệp. Nhóm "Nhánh" ở trên cùng liệt kê nhánh mới hoặc đã đổi từ lúc agent bắt đầu; bấm vào thì mở diff của nhánh đó. Bấm một tệp thì diff cuộn tới tệp đó. "Không hiện" gập được, nêu tên từng tệp kèm lý do.
 - **Nhận xét:** nhận xét theo tệp, nút Chép yêu cầu và nút Gửi cho agent của worktree.
 
 #### Thao tác
@@ -145,6 +147,10 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 
 Đi theo REQ-033. Tab diff gộp mọi thay đổi của một worktree so với gốc.
 
+- Đầu tab có cụm chọn "Từ lúc bắt đầu", "So với nhánh gốc", "Chưa commit". Mặc định là so với nhánh gốc. Cây chưa có điểm xuất phát thì không có "Từ lúc bắt đầu"; diff của một nhánh không có "Chưa commit".
+- Điểm xuất phát không còn là tổ tiên của HEAD thì có nhãn "Từ merge-base" kèm chấm cam.
+- Nhận xét theo từng chế độ. Chế độ khác đang có nhận xét thì nhãn của nó kèm số.
+- Vùng hẹp thì cụm chọn xuống hàng riêng.
 - Mọi tệp nằm trong một cuộn. Đầu tệp dính ở trên khi cuộn, gập được, có chữ cái git, đường dẫn, `+x −y` và nút mở tệp.
 - Mặc định là inline, một cột. Một nút đổi sang side-by-side, hai bên; lựa chọn được nhớ.
 - Dòng thêm dùng nền `diff-added`, dòng xoá dùng nền `diff-removed`. Phần chữ đổi trong dòng có nền đậm hơn. Dấu `+`, `-` luôn có, nên không chỉ dựa vào màu.

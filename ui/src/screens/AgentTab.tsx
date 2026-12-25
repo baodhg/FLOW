@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { providerLabel } from "../agentText";
 import { forgetAgentSession, removeAgentWorktree, stopAgentSession, toFailure } from "../core";
-import type { WorktreeChoice } from "../core";
+import type { BranchStatus } from "../core";
 import { count } from "../format";
 import { Button, CloseIcon, StatusIcon, StopIcon, TrashIcon, UndoIcon } from "../kit";
 import { AgentState, AgentTime, BranchTrail, stateName } from "./AgentParts";
@@ -9,11 +9,11 @@ import { TerminalPane } from "./TerminalPane";
 import type { TerminalSession } from "./terminalSession";
 import { isActive } from "./useAgents";
 import type { ShownAgent } from "./useAgents";
-import { branchTrail } from "./worktrees";
 
 interface AgentTabProps {
   session: ShownAgent;
-  worktree: WorktreeChoice | undefined;
+  trail: BranchStatus | undefined;
+  branch: string;
   terminal: TerminalSession;
   isCurrent: boolean;
   onChanged: () => Promise<void>;
@@ -22,7 +22,7 @@ interface AgentTabProps {
 
 const nothing = () => undefined;
 
-export function AgentTab({ session, worktree, terminal, isCurrent, onChanged, onRemoved }: AgentTabProps) {
+export function AgentTab({ session, trail, branch, terminal, isCurrent, onChanged, onRemoved }: AgentTabProps) {
   const [problem, setProblem] = useState<string>();
   const [changedFiles, setChangedFiles] = useState<number>();
   const isRunning = isActive(session);
@@ -55,7 +55,7 @@ export function AgentTab({ session, worktree, terminal, isCurrent, onChanged, on
           <AgentState session={session} />
         </span>
         <span className="ws-provider">{providerLabel(session.provider)}</span>
-        <BranchTrail branches={branchTrail(session, worktree)} />
+        <BranchTrail status={trail} branch={branch} />
         <i />
         <AgentTime session={session} />
         {isRunning && (

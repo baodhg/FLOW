@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-use crate::error::{Error, ErrorCode, Result};
+use crate::error::{Error, ErrorCode, Result, require};
 use crate::git::{self, DiffReport};
 use crate::process::run_git;
 
@@ -35,7 +35,7 @@ pub struct StartPoint {
     reflog_offset: Option<u64>,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct BranchStep {
     pub operation: BranchStepOperation,
     pub from_branch: Option<String>,
@@ -51,7 +51,7 @@ pub enum BranchStepOperation {
     Rebase,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct BranchTrail {
     pub worktree: String,
     pub start_head: String,
@@ -94,7 +94,7 @@ impl PollSnapshot {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DiffMode {
     SinceStart,
@@ -290,7 +290,11 @@ pub fn poll_with_interval(
     reconcile_interval: Duration,
 ) -> Result<(BranchPoll, PollSnapshot)> {
     let path = PathBuf::from(&start.worktree);
-    let current_watch = watch_paths(&path)?;
+    let current_watch = start
+        .watch
+        .iter()
+        .map(|stamp| file_stamp(stamp.path.clone()))
+        .collect::<Result<Vec<_>>>()?;
     let now = Instant::now();
     let watch_changed = previous.map_or(start.watch != current_watch, |snapshot| {
         snapshot.watch != current_watch
@@ -352,11 +356,22 @@ pub fn poll_with_interval(
 pub fn diff_since_start(start: &StartPoint) -> Result<LabeledDiff> {
     let path = PathBuf::from(&start.worktree);
     let current_head = git_read(&path, &["rev-parse", "HEAD"])?;
-    let current_head = current_head.trim();
-    let ancestor_result = git_result(
-        &path,
-        &["merge-base", "--is-ancestor", &start.head, current_head],
-    )?;
+    since(&path, &start.head, current_head.trim(), None)
+}
+
+pub fn diff_branch_since_start(start: &StartPoint, branch: &str) -> Result<LabeledDiff> {
+    let path = PathBuf::from(&start.worktree);
+    let head = branch_head(&path, branch)?;
+    let from = start
+        .branches
+        .iter()
+        .find(|entry| entry.name == branch)
+        .map_or(&start.head, |entry| &entry.head);
+    since(&path, from, &head, Some(&head))
+}
+
+fn since(path: &Path, start: &str, head: &str, commit: Option<&str>) -> Result<LabeledDiff> {
+    let ancestor_result = git_result(path, &["merge-base", "--is-ancestor", start, head])?;
     let is_ancestor = if ancestor_result.success {
         true
     } else if ancestor_result.stderr.trim().is_empty() {
@@ -369,32 +384,55 @@ pub fn diff_since_start(start: &StartPoint) -> Result<LabeledDiff> {
         .caused_by(ancestor_result.stderr.trim().to_owned()));
     };
     let (base, base_label, fallback_reason) = if is_ancestor {
-        (start.head.as_str().to_owned(), "start_point", None)
+        (start.to_owned(), "start_point", None)
     } else {
         (
-            git_read(&path, &["merge-base", &start.head, current_head])?
+            git_read(path, &["merge-base", start, head])?
                 .trim()
                 .to_owned(),
             "merge-base",
             Some("start point is no longer an ancestor of HEAD; using merge-base".to_owned()),
         )
     };
-    let report = git::diff_from_commit(&path, base_label, &base)?;
     Ok(LabeledDiff {
         mode: DiffMode::SinceStart,
         start_point_is_ancestor: Some(is_ancestor),
         fallback_reason,
-        report,
+        report: git::diff_from_commit(path, base_label, &base, commit)?,
     })
 }
 
 pub fn diff_against_base(worktree: &Path, base: Option<&str>) -> Result<LabeledDiff> {
-    Ok(LabeledDiff {
+    Ok(against_base(git::diff_with_base(worktree, base)?))
+}
+
+pub fn diff_branch_against_base(
+    worktree: &Path,
+    branch: &str,
+    base: Option<&str>,
+) -> Result<LabeledDiff> {
+    let path = canonical_worktree(worktree)?;
+    let head = branch_head(&path, branch)?;
+    let report = git::diff_commit_with_base(&path, base, Some(&head))?;
+    Ok(against_base(report))
+}
+
+fn against_base(report: DiffReport) -> LabeledDiff {
+    LabeledDiff {
         mode: DiffMode::AgainstBase,
         start_point_is_ancestor: None,
         fallback_reason: None,
-        report: git::diff_with_base(worktree, base)?,
-    })
+        report,
+    }
+}
+
+fn branch_head(path: &Path, branch: &str) -> Result<String> {
+    let reference = format!("refs/heads/{branch}");
+    let found = git_result(path, &["show-ref", "--verify", "--hash", &reference])?;
+    require(found.success, ErrorCode::InvalidArgument, || {
+        format!("{branch:?} is not a local branch")
+    })?;
+    Ok(found.stdout.trim().to_owned())
 }
 
 pub fn diff_uncommitted(worktree: &Path) -> Result<LabeledDiff> {
@@ -405,7 +443,7 @@ pub fn diff_uncommitted(worktree: &Path) -> Result<LabeledDiff> {
         mode: DiffMode::Uncommitted,
         start_point_is_ancestor: None,
         fallback_reason: None,
-        report: git::diff_from_commit(&path, "HEAD", head)?,
+        report: git::diff_from_commit(&path, "HEAD", head, None)?,
     })
 }
 

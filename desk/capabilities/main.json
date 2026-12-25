@@ -24,6 +24,7 @@
     "allow-list-worktrees",
     "allow-read-diff",
     "allow-attach-agent",
+    "allow-watch-branches",
     "allow-list-folder",
     "allow-read-interface",
     "allow-save-interface"

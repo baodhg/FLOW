@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
+import { COMPARE_LABELS } from "../branchTrail";
 import { count } from "../format";
 import {
   Button,
@@ -12,6 +13,7 @@ import {
   OpenFileIcon,
   Pane,
   RefreshIcon,
+  SegmentedControl,
   SplitIcon,
 } from "../kit";
 import type { DiffMode } from "../kit";
@@ -115,7 +117,7 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
   };
 
   return (
-    <div ref={root} className="rv-panel">
+    <div ref={root} className="rv-panel rv-diff">
       <Pane
         title="Diff"
         bar={
@@ -132,6 +134,17 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
                   <ChevronDownIcon />
                 </IconButton>
               </>
+            )}
+            <SegmentedControl
+              label="So sánh diff"
+              options={review.modes.map(({ value, notes }) => ({ value, label: notes > 0 && value !== review.mode ? `${COMPARE_LABELS[value]} (${count(notes)})` : COMPARE_LABELS[value] }))}
+              value={review.mode}
+              onChange={review.onMode}
+            />
+            {review.isFallback && (
+              <span className="rv-warn" data-tip="Điểm xuất phát không còn là tổ tiên của HEAD">
+                Từ merge-base
+              </span>
             )}
             <i />
             {comments.length > 0 && (
@@ -181,7 +194,7 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
                       </button>
                       {redacted > 0 && <small>{count(redacted)} dòng đã che</small>}
                       <LineCounts added={added} removed={gone} />
-                      {file.status !== "deleted" && (
+                      {file.status !== "deleted" && review.branch === undefined && (
                         <IconButton label="Mở tệp" onClick={() => onOpenFile(file.path, file.hunks[0]?.lines.find((line) => line.new_line !== null)?.new_line ?? undefined)}>
                           <OpenFileIcon />
                         </IconButton>

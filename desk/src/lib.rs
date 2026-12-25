@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod branches;
 pub mod commands;
 pub mod folder;
 pub mod places;
@@ -56,6 +57,7 @@ pub fn configure<R: Runtime>(
             commands::remove_agent_worktree,
             commands::forget_agent_session,
             commands::attach_agent,
+            commands::watch_branches,
             commands::list_folder,
             commands::read_interface,
             commands::save_interface,
@@ -82,9 +84,10 @@ pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
 }
 
 pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
-    if let RunEvent::Exit = event
-        && let Err(error) = app.state::<Terminals>().close_all()
-    {
-        eprintln!("error: {error}");
+    if let RunEvent::Exit = event {
+        app.state::<agents::AgentRuntime>().branches.stop();
+        if let Err(error) = app.state::<Terminals>().close_all() {
+            eprintln!("error: {error}");
+        }
     }
 }

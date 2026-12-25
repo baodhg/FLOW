@@ -3,12 +3,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use flow_local::branch_trail::StartPoint;
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_terminal::{Supervisor, Terminal, TerminalConfig};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::branches::BranchWatch;
 use crate::settings::SettingsFile;
 use crate::terminals::described;
 
@@ -441,6 +443,14 @@ impl AgentSupervisor {
         self.list().iter().any(AgentSessionInfo::is_active)
     }
 
+    pub fn is_active_in(&self, worktree: &Path, except: Option<u64>) -> bool {
+        self.list().iter().any(|session| {
+            session.is_active()
+                && Some(session.id) != except
+                && Path::new(&session.worktree) == worktree
+        })
+    }
+
     pub fn stop_all(&self) {
         let ids: Vec<u64> = self
             .list()
@@ -460,7 +470,8 @@ impl AgentSupervisor {
 
 pub struct AgentRuntime {
     pub registry: AgentRegistry,
-    pub supervisor: AgentSupervisor,
+    pub supervisor: Arc<AgentSupervisor>,
+    pub branches: BranchWatch,
     worktrees: WorktreeManager,
 }
 
@@ -490,9 +501,11 @@ impl AgentRuntime {
     }
 
     pub fn with_pty(registry: AgentRegistry, pty: Arc<Supervisor>) -> Self {
+        let supervisor = Arc::new(AgentSupervisor::with_pty(pty));
         Self {
             registry,
-            supervisor: AgentSupervisor::with_pty(pty),
+            branches: BranchWatch::new(Arc::clone(&supervisor)),
+            supervisor,
             worktrees: WorktreeManager::new(),
         }
     }
@@ -508,11 +521,14 @@ impl AgentRuntime {
             "agent is disabled in settings".to_owned()
         })?;
         let workplace = self.workplace(request, &settings)?;
+        let start = StartPoint::capture(&workplace.folder);
         match self.supervisor.start_at(&definition, workplace.clone()) {
-            Ok(id) => self
-                .supervisor
-                .session(id)
-                .ok_or_else(|| Error::new(ErrorCode::Internal, "started agent session is missing")),
+            Ok(id) => {
+                self.branches.begin(id, &workplace.folder, start);
+                self.supervisor.session(id).ok_or_else(|| {
+                    Error::new(ErrorCode::Internal, "started agent session is missing")
+                })
+            }
             Err(error) => {
                 if let Some(repository) = workplace.repository {
                     let _ = self.worktrees.remove(&repository, &workplace.folder, true);
@@ -562,15 +578,19 @@ impl AgentRuntime {
         })?;
         let is_shared = self
             .supervisor
-            .list()
-            .iter()
-            .any(|other| other.is_active() && other.worktree == session.worktree);
+            .is_active_in(Path::new(&session.worktree), None);
         require(!is_shared, ErrorCode::InvalidArgument, || {
             "another agent is still running in this worktree".to_owned()
         })?;
         self.worktrees
             .remove(&repository, Path::new(&session.worktree), confirmed)?;
-        self.supervisor.forget(id)
+        self.forget(id)
+    }
+
+    pub fn forget(&self, id: u64) -> Result<()> {
+        self.supervisor.forget(id)?;
+        self.branches.forget(id);
+        Ok(())
     }
 }
 

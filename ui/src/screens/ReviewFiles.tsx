@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { DiffReport } from "../core";
+import type { ListedBranch } from "../branchTrail";
 import { count } from "../format";
-import { ChevronDownIcon, CommentIcon } from "../kit";
+import { BranchIcon, ChevronDownIcon, CommentIcon } from "../kit";
 import type { ReviewFile } from "./reviewFile";
 
 const OMITTED_LABELS: Record<string, string> = {
@@ -54,6 +55,9 @@ function PathName({ path }: { path: string }) {
 }
 
 interface ReviewFilesProps {
+  branches: ListedBranch[];
+  branch: string | undefined;
+  onBranch: (name: string) => void;
   files: ReviewFile[];
   omitted: DiffReport["omitted"];
   current: string | undefined;
@@ -61,10 +65,33 @@ interface ReviewFilesProps {
   onOpen: (path: string) => void;
 }
 
-export function ReviewFiles({ files, omitted, current, notedCount, onOpen }: ReviewFilesProps) {
+export function ReviewFiles({ branches, branch, onBranch, files, omitted, current, notedCount, onOpen }: ReviewFilesProps) {
+  const [showsBranches, setShowsBranches] = useState(true);
   const [showsOmitted, setShowsOmitted] = useState(false);
   return (
     <div className="rv-files">
+      {branches.length > 0 && (
+        <section>
+          <button type="button" className="rv-group" aria-expanded={showsBranches} onClick={() => setShowsBranches(!showsBranches)}>
+            <ChevronDownIcon />
+            <b>Nhánh</b>
+            <em>{count(branches.length)}</em>
+          </button>
+          {showsBranches && (
+            <ul aria-label="Nhánh mới hoặc đã đổi">
+              {branches.map(({ name, isNew }) => (
+                <li key={name}>
+                  <button type="button" className="rv-file rv-branch" aria-current={name === branch || undefined} onClick={() => onBranch(name)}>
+                    <BranchIcon />
+                    <b data-tip-overflow="">{name}</b>
+                    <small>{isNew ? "Mới" : "Đã đổi"}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       {files.length > 0 && (
         <ul aria-label="Tệp thay đổi">
           {files.map(({ file, added, removed }) => {

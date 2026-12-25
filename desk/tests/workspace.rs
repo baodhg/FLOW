@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use flow_desk::agents::AgentRuntime;
 use flow_desk::folder::Selection;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
@@ -16,6 +17,8 @@ use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
 use tauri::webview::InvokeRequest;
 use tauri::{App, Manager};
 use tempfile::TempDir;
+
+const BRANCHES: u32 = 5;
 
 type Pages = Arc<Mutex<HashMap<u32, (String, Vec<Value>)>>>;
 
@@ -93,6 +96,50 @@ impl Desk {
             .map_or(String::new(), |page| page.0.clone())
     }
 
+    fn trees(&self) -> Vec<Value> {
+        let pages = self.pages.lock().unwrap();
+        pages
+            .get(&BRANCHES)
+            .map_or(Vec::new(), |page| page.1.clone())
+    }
+
+    #[track_caller]
+    fn tree(&self, worktree: &Path, is_wanted: impl Fn(&Value) -> bool) -> Value {
+        self.wait(|desk| {
+            let latest = desk.trees().pop()?;
+            let mut trees = latest.as_array().unwrap().iter();
+            trees
+                .find(|tree| tree["worktree"] == json!(worktree) && is_wanted(tree))
+                .cloned()
+        })
+    }
+
+    #[track_caller]
+    fn start_agent(&self, worktree: &str, place: Value) -> Value {
+        let input = json!({ "worktree": worktree, "agent": "fake", "place": place });
+        self.call("create_agent_session", input).unwrap()
+    }
+
+    #[track_caller]
+    fn stop_agent(&self, session: &Value) {
+        self.call("stop_agent_session", json!({ "id": session["id"] }))
+            .unwrap();
+        self.wait(|desk| {
+            let listed = desk.call("list_agent_sessions", json!({})).unwrap();
+            let mut listed = listed.as_array().unwrap().iter();
+            listed
+                .any(|item| item["id"] == session["id"] && item["exit_code"].is_u64())
+                .then_some(())
+        });
+    }
+
+    fn is_polling(&self, worktree: &Path) -> bool {
+        self.app
+            .state::<AgentRuntime>()
+            .branches
+            .is_polling(worktree)
+    }
+
     fn find(&self, query: &str, scope: Option<&[&str]>) -> Value {
         self.call(
             "search",
@@ -164,6 +211,21 @@ impl Bench {
 
     fn saved(&self) -> Value {
         serde_json::from_str(&fs::read_to_string(self.at("home/settings.json")).unwrap()).unwrap()
+    }
+
+    fn commit(&self, path: &str, name: &str) {
+        self.write(&format!("{path}/{name}"), &format!("{name}\n"));
+        self.git(path, &["add", name]);
+        self.git(path, &["commit", "-qm", name]);
+    }
+
+    fn watched(&self) -> Desk {
+        self.repository("repo");
+        self.settings("read line");
+        let desk = self.desk();
+        desk.call("watch_branches", json!({ "output": "__CHANNEL__:5" }))
+            .unwrap();
+        desk
     }
 
     fn desk(&self) -> Desk {
@@ -354,9 +416,12 @@ fn worktree_trong_thư_mục_đã_chọn_ở_cài_đặt_mở_được_còn_ch�
     assert_eq!(id("agent/claude"), json!(inside));
     assert_eq!(id("other"), Value::Null);
     let diff = desk
-        .call("read_diff", json!({ "worktree": inside }))
+        .call(
+            "read_diff",
+            json!({ "worktree": inside, "mode": "against_base" }),
+        )
         .unwrap();
-    assert_eq!(diff["data"]["files"][0]["path"], "src/a.ts");
+    assert_eq!(diff["data"]["report"]["files"][0]["path"], "src/a.ts");
     let file = desk
         .call("read_file", json!({ "path": inside.join("src/a.ts") }))
         .unwrap();
@@ -371,7 +436,13 @@ fn worktree_trong_thư_mục_đã_chọn_ở_cài_đặt_mở_được_còn_ch�
         bench.at("worktrees/../home/other"),
         bench.at("home"),
     ] {
-        assert!(desk.call("read_diff", json!({ "worktree": path })).is_err());
+        assert!(
+            desk.call(
+                "read_diff",
+                json!({ "worktree": path, "mode": "against_base" })
+            )
+            .is_err()
+        );
         assert!(desk.call("list_folder", json!({ "path": path })).is_err());
         assert!(
             desk.call("read_file", json!({ "path": path.join("src/a.ts") }))
@@ -401,7 +472,10 @@ fn chỉ_thư_mục_đang_mở_và_thư_mục_worktree_đã_chọn_được_đ�
     let requests = |path: &Path| {
         let options = json!({ "case": false, "word": false, "regex": false, "scope": [path] });
         [
-            ("read_diff", json!({ "worktree": path })),
+            (
+                "read_diff",
+                json!({ "worktree": path, "mode": "against_base" }),
+            ),
             ("list_folder", json!({ "path": path })),
             ("read_file", json!({ "path": path.join("src/a.ts") })),
             (
@@ -562,4 +636,153 @@ fn không_xoá_worktree_khi_agent_khác_còn_chạy_trong_đó() {
     stop(&guest);
     desk.call("remove_agent_worktree", remove).unwrap();
     assert!(!bench.at("worktrees/one").exists());
+}
+
+#[test]
+fn chạy_tại_đây_chụp_điểm_xuất_phát_rồi_đẩy_dòng_nhánh_khi_cây_đổi_nhánh() {
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let saved = bench.saved();
+    let repo = bench.at("repo");
+    bench.git("repo", &["branch", "old"]);
+    desk.start_agent(".", json!({ "kind": "here" }));
+    let tree = desk.tree(&repo, |tree| tree["trail"].is_object());
+    assert_eq!(tree["start"]["branch"], "main");
+    assert_eq!(tree["trail"]["steps"], json!([]));
+    bench.git("repo", &["switch", "-qc", "feat/x"]);
+    bench.commit("repo", "one.ts");
+    bench.commit("repo", "two.ts");
+    bench.git("repo", &["switch", "-q", "old"]);
+    bench.commit("repo", "old.ts");
+    bench.git("repo", &["switch", "-q", "main"]);
+    let tree = desk.tree(&repo, |tree| {
+        tree["trail"]["steps"]
+            .as_array()
+            .is_some_and(|steps| steps.len() == 3)
+    });
+    let steps = tree["trail"]["steps"].as_array().unwrap();
+    assert_eq!(steps[1]["from_branch"], "feat/x");
+    assert_eq!(steps[1]["commits_on_from"], 2);
+    assert_eq!(steps[2]["to_branch"], "main");
+    assert_eq!(tree["current"]["branch"], "main");
+    for (list, name) in [("new_branches", "feat/x"), ("changed_branches", "old")] {
+        let listed = tree["trail"][list].as_array().unwrap();
+        assert_eq!(listed.len(), 1, "{list}");
+        assert_eq!(listed[0]["name"], name);
+    }
+    let files = |mode: &str, branch: Option<&str>| {
+        let input = json!({ "worktree": ".", "mode": mode, "branch": branch });
+        let answer = desk.call("read_diff", input).unwrap();
+        assert_eq!(answer["data"]["mode"], mode);
+        let files = answer["data"]["report"]["files"].as_array().unwrap();
+        let names = files.iter().map(|file| file["path"].as_str().unwrap());
+        names.map(str::to_owned).collect::<Vec<_>>()
+    };
+    assert_eq!(files("since_start", Some("feat/x")), ["one.ts", "two.ts"]);
+    assert_eq!(files("against_base", Some("old")), ["old.ts"]);
+    bench.write("repo/dirty.ts", "dirty\n");
+    for mode in ["since_start", "against_base", "uncommitted"] {
+        assert_eq!(files(mode, None), ["dirty.ts"]);
+    }
+    for (mode, branch) in [
+        ("uncommitted", "feat/x"),
+        ("since_start", "missing"),
+        ("against_base", "--output=/tmp/x"),
+    ] {
+        let input = json!({ "worktree": ".", "mode": mode, "branch": branch });
+        let failure = desk.call("read_diff", input).unwrap_err();
+        assert_eq!(failure["error"]["code"], "invalid_argument", "{mode}");
+    }
+    assert_eq!(bench.saved(), saved);
+    assert_eq!(fs::read_dir(bench.at("home")).unwrap().count(), 1);
+}
+
+#[test]
+fn worktree_mới_có_điểm_xuất_phát_và_im_lặng_khi_không_có_gì_đổi() {
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let place = json!({ "kind": "new_worktree", "name": "one", "base": "main" });
+    let input = json!({ "worktree": ".", "mode": "since_start" });
+    let missing = desk.call("read_diff", input).unwrap_err();
+    assert_eq!(missing["error"]["code"], "invalid_argument");
+    desk.start_agent(".", place);
+    let one = bench.at("worktrees/one");
+    let tree = desk.tree(&one, |tree| tree["trail"].is_object());
+    assert_eq!(tree["start"]["branch"], "agent/one");
+    let before = desk.trees().len();
+    thread::sleep(Duration::from_millis(2500));
+    assert_eq!(desk.trees().len(), before);
+    assert!(desk.is_polling(&one));
+}
+
+#[test]
+fn agent_dừng_thì_đọc_lần_cuối_rồi_thôi_theo_dõi_và_đóng_phiên_thì_quên() {
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let repo = bench.at("repo");
+    let session = desk.start_agent(".", json!({ "kind": "here" }));
+    desk.tree(&repo, |tree| tree["trail"].is_object());
+    bench.git("repo", &["switch", "-qc", "last"]);
+    desk.stop_agent(&session);
+    desk.wait(|desk| (!desk.is_polling(&repo)).then_some(()));
+    desk.tree(&repo, |tree| tree["current"]["branch"] == "last");
+    let before = desk.trees().len();
+    bench.git("repo", &["switch", "-qc", "after"]);
+    thread::sleep(Duration::from_millis(1500));
+    assert_eq!(desk.trees().len(), before);
+    desk.call("forget_agent_session", json!({ "id": session["id"] }))
+        .unwrap();
+    assert_eq!(desk.trees().pop(), Some(json!([])));
+}
+
+#[test]
+fn đóng_desk_thì_thôi_theo_dõi_nhánh() {
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let repo = bench.at("repo");
+    desk.start_agent(".", json!({ "kind": "here" }));
+    assert!(desk.is_polling(&repo));
+    flow_desk::on_event(desk.app.handle(), tauri::RunEvent::Exit);
+    assert!(!desk.is_polling(&repo));
+    let before = desk.trees().len();
+    bench.git("repo", &["switch", "-qc", "after"]);
+    thread::sleep(Duration::from_millis(1500));
+    assert_eq!(desk.trees().len(), before);
+}
+
+#[test]
+fn hai_agent_chung_cây_dùng_một_điểm_xuất_phát_sớm_nhất() {
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let repo = bench.at("repo");
+    let first = desk.start_agent(".", json!({ "kind": "here" }));
+    bench.git("repo", &["switch", "-qc", "side"]);
+    desk.tree(&repo, |tree| tree["current"]["branch"] == "side");
+    desk.start_agent(".", json!({ "kind": "here" }));
+    let latest = desk.trees().pop().unwrap();
+    assert_eq!(latest.as_array().unwrap().len(), 1);
+    assert_eq!(latest[0]["start"]["branch"], "main");
+    assert!(latest[0].get("session").is_none());
+    desk.stop_agent(&first);
+    assert!(desk.is_polling(&repo));
+    desk.call("forget_agent_session", json!({ "id": first["id"] }))
+        .unwrap();
+    let tree = desk.tree(&repo, |tree| tree["trail"].is_object());
+    assert_eq!(tree["start"]["branch"], "side");
+    assert_eq!(tree["trail"]["steps"], json!([]));
+}
+
+#[test]
+fn không_chụp_được_điểm_xuất_phát_thì_agent_vẫn_chạy_và_nêu_lý_do() {
+    let bench = Bench::new();
+    bench.settings("read line");
+    bench.git("repo", &["init", "-q", "-b", "main"]);
+    let desk = bench.desk();
+    desk.call("watch_branches", json!({ "output": "__CHANNEL__:5" }))
+        .unwrap();
+    let session = desk.start_agent(".", json!({ "kind": "here" }));
+    assert_eq!(session["state"], "running");
+    let tree = desk.tree(&bench.at("repo"), |tree| tree["error"].is_object());
+    assert_eq!(tree["start"], Value::Null);
+    assert!(!tree["error"]["causes"].as_array().unwrap().is_empty());
 }

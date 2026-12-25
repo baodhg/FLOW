@@ -1,6 +1,7 @@
 import { useState } from "react";
-import type { Failure, WorktreeChoice, WorktreeList } from "../core";
+import type { BranchStatus, Failure, WorktreeChoice, WorktreeList } from "../core";
 import { providerLabel } from "../agentText";
+import { needsTrail } from "../branchTrail";
 import { count } from "../format";
 import { AgentIcon, BranchIcon, ChevronDownIcon, IconButton, PlusIcon, RefreshIcon, classes } from "../kit";
 import { AgentState, AgentTime, BranchTrail, stateName } from "./AgentParts";
@@ -9,12 +10,15 @@ import { branchName } from "./ReviewContext";
 import type { ShownAgent } from "./useAgents";
 import { isActive } from "./useAgents";
 import type { Answer } from "./useReview";
-import { agentsIn, branchTrail, byRepository, pendingIn } from "./worktrees";
+import { agentsIn, byRepository, ownTrail, pendingIn } from "./worktrees";
+
+const withoutPrefix = (branch: string) => branch.replace(/^agent\//, "");
 
 interface WorktreeTreeProps {
   list: Answer<WorktreeList>;
   failure: Failure | undefined;
   sessions: ShownAgent[];
+  branches: BranchStatus[];
   selected: string | undefined;
   shownSession: number | undefined;
   onWorktree: (id: string) => void;
@@ -22,7 +26,7 @@ interface WorktreeTreeProps {
   onNewAgent: (worktree: WorktreeChoice, anchor: HTMLElement) => void;
 }
 
-export function WorktreeTree({ list, failure, sessions, selected, shownSession, onWorktree, onSession, onNewAgent }: WorktreeTreeProps) {
+export function WorktreeTree({ list, failure, sessions, branches, selected, shownSession, onWorktree, onSession, onNewAgent }: WorktreeTreeProps) {
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const worktrees = list.data?.worktrees ?? [];
   const elsewhere = sessions.filter((session) => !worktrees.some((item) => item.path === session.worktree));
@@ -33,7 +37,8 @@ export function WorktreeTree({ list, failure, sessions, selected, shownSession, 
       return next;
     });
 
-  const row = (session: ShownAgent, worktree?: WorktreeChoice) => (
+  const trailOf = (status: BranchStatus | undefined) => status && needsTrail(status) && <BranchTrail status={status} branch={withoutPrefix(status.start?.branch ?? "HEAD")} shorten={withoutPrefix} />;
+  const row = (session: ShownAgent) => (
     <li key={session.id}>
       <button
         type="button"
@@ -48,7 +53,7 @@ export function WorktreeTree({ list, failure, sessions, selected, shownSession, 
           <b>{session.name}</b>
           <AgentTime session={session} />
           <small>{providerLabel(session.provider)}</small>
-          {branchTrail(session, worktree).length > 1 && <BranchTrail branches={branchTrail(session, worktree).map((branch) => branch.replace(/^agent\//, ""))} />}
+          {trailOf(ownTrail(session, sessions, branches))}
         </span>
       </button>
     </li>
@@ -106,7 +111,8 @@ export function WorktreeTree({ list, failure, sessions, selected, shownSession, 
                           </IconButton>
                         )}
                       </div>
-                      {inside.length > 0 && <ul>{inside.map((session) => row(session, item))}</ul>}
+                      {inside.length > 1 && trailOf(branches.find(({ worktree }) => worktree === item.path))}
+                      {inside.length > 0 && <ul>{inside.map(row)}</ul>}
                     </li>
                   );
                 })}
@@ -118,7 +124,7 @@ export function WorktreeTree({ list, failure, sessions, selected, shownSession, 
       {elsewhere.length > 0 && (
         <section aria-label="Ngoài thư mục đang mở">
           <h3>Ngoài thư mục đang mở</h3>
-          <ul>{elsewhere.map((session) => row(session))}</ul>
+          <ul>{elsewhere.map(row)}</ul>
         </section>
       )}
       {(list.data?.unreadable ?? []).map((item) => (
