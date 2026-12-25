@@ -60,14 +60,16 @@ static SECRET_PATH: LazyLock<Option<Regex>> = LazyLock::new(|| {
     )
     .ok()
 });
+const TOKEN_PATTERN: &str = r"(?i)\b(ghp_|gho_|github_pat_|sk-|xox[abp]-|AKIA)[A-Za-z0-9_-]{16,}";
+static TOKEN: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(TOKEN_PATTERN).ok());
 static SECRET_VALUE: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    Regex::new(
+    Regex::new(&format!(
         r#"(?ix)
-        (api[_-]?key|passw(or)?d|secret|(access|auth|refresh)[_-]?token)["']?\s*[:=]\s*["'][^"'\s]{8,}["']
-        | ^\s*api[_-]?key\s*=\s*[A-Za-z0-9_./+=-]{8,}
-        | \b(ghp_|gho_|github_pat_|sk-|xox[abp]-|AKIA)[A-Za-z0-9_-]{16,}
+        (api[_-]?key|passw(or)?d|secret|(access|auth|refresh)[_-]?token)["']?\s*[:=]\s*["'][^"'\s]{{8,}}["']
+        | ^\s*api[_-]?key\s*=\s*[A-Za-z0-9_./+=-]{{8,}}
+        | {TOKEN_PATTERN}
         | ://[^/\s:@]+:[^/\s:@]+@"#,
-    )
+    ))
     .ok()
 });
 static HARNESS_SECRET: LazyLock<Option<Regex>> = LazyLock::new(|| {
@@ -287,6 +289,7 @@ impl Workspace {
     ) -> Result<Self> {
         let root = open_root(root)?;
         let workspace = std::sync::Arc::new(std::sync::Mutex::new(Self::default()));
+        let invalid_path = std::sync::atomic::AtomicBool::new(false);
         let entries = walker(&root)
             .filter_entry(move |entry| {
                 if stops_at_repositories && entry.depth() > 0 && entry.path().join(GIT_DIR).exists()
@@ -303,6 +306,7 @@ impl Workspace {
         entries.run(|| {
             let root = root.clone();
             let workspace = workspace.clone();
+            let invalid_path = &invalid_path;
             let cancelled = &cancelled;
             let on_file = &on_file;
             Box::new(move |entry| {
@@ -344,6 +348,10 @@ impl Workspace {
                     .unwrap_or(entry.path())
                     .to_string_lossy()
                     .replace('\\', "/");
+                if root.join(&relative) != entry.path() {
+                    invalid_path.store(true, std::sync::atomic::Ordering::Relaxed);
+                    return WalkState::Quit;
+                }
                 let outcome = read_source(entry.path(), &relative, redact_lines);
                 let mut workspace = workspace
                     .lock()
@@ -359,6 +367,11 @@ impl Workspace {
                 WalkState::Continue
             })
         });
+        require(
+            !invalid_path.load(std::sync::atomic::Ordering::Relaxed),
+            ErrorCode::WorkspaceUnreadable,
+            || "a source path cannot be represented exactly".to_owned(),
+        )?;
         let mut workspace = std::sync::Arc::try_unwrap(workspace)
             .unwrap_or_else(|_| unreachable!())
             .into_inner()
@@ -398,6 +411,7 @@ fn open_root(root: &Path) -> Result<PathBuf> {
     require(
         SECRET_PATH.is_some()
             && SECRET_VALUE.is_some()
+            && TOKEN.is_some()
             && SHELL_REFERENCE.is_some()
             && SHELL_METADATA.is_some()
             && SHELL_SECRET.is_some()
@@ -869,6 +883,7 @@ fn redact_with_shell(text: &str, is_config: bool, shell: bool) -> (Vec<String>, 
             let candidate = filtered.as_deref().unwrap_or(line);
             let secret = inside_key
                 || key_starts
+                || (shell && TOKEN.as_ref().is_none_or(|pattern| pattern.is_match(line)))
                 || SECRET_VALUE
                     .as_ref()
                     .is_none_or(|pattern| pattern.is_match(candidate))

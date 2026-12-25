@@ -260,3 +260,37 @@ ACCESS_TOKEN="$(get-token)""#;
     );
     assert_eq!(workspace.redacted_lines, 14);
 }
+
+#[test]
+fn che_token_có_mẫu_rõ_trong_tên_và_tham_chiếu_shell() {
+    let root = TempDir::new().unwrap();
+    let value = format!("ghp_{}", "x".repeat(20));
+    write(
+        root.path(),
+        "deploy.sh",
+        &format!("SECRET_NAME={value}\nTOKEN=${value}\nSECRET_NAME=app-config"),
+    );
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(
+        workspace.files[0].lines,
+        ["[redacted]", "[redacted]", "SECRET_NAME=app-config"]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn từ_chối_đường_dẫn_không_thể_biểu_diễn_chính_xác_kể_cả_khi_không_trùng() {
+    use std::os::unix::ffi::OsStrExt;
+    let check = |name: &[u8]| {
+        let root = TempDir::new().unwrap();
+        fs::write(
+            root.path().join(std::ffi::OsStr::from_bytes(name)),
+            "fn test() {}",
+        )
+        .unwrap();
+        assert!(Workspace::scan(root.path()).is_err());
+    };
+    check(br"a\b.rs");
+    #[cfg(target_os = "linux")]
+    check(b"a\xff.rs");
+}

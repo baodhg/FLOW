@@ -20,7 +20,7 @@ Trong `ask`, FLOW chỉ tra nội dung đã lọc trong bộ nhớ. Đường d�
 
 Chỉ nhận các khoảng liên tục đã xem đủ. Khi tìm từ khoá, tìm chuỗi hoặc xem khai báo, mỗi dòng hiện tối đa 300 ký tự. Nhãn rút ngắn hướng dẫn dùng `read`. Khi đọc trực tiếp hoặc bổ sung bằng chứng, mỗi dòng hiện tối đa 2.000 ký tự. FLOW đếm dòng bị rút ngắn và dòng bị bỏ do vượt trần 24.000 ký tự mỗi kết quả. Cả hai đều không đủ điều kiện làm bằng chứng. Khi đối chiếu, dòng được dẫn giữ trọn tối đa 2.000 ký tự, các dòng lân cận vẫn giới hạn ở 300 ký tự. Không dùng dòng chỉ xuất hiện khi đối chiếu làm căn cứ mới. Kiểm số phán quyết và độ dài lý do tối đa 300 ký tự, lý do rỗng loại ý đó. Lý do chỉ dùng làm dữ liệu góp ý nội bộ, không in ra.
 
-Khi quét kho, nếu đường dẫn tương đối của tệp nguồn chứa ký tự điều khiển, dấu điều khiển hướng chữ Unicode hoặc dấu phân cách dòng hay đoạn Unicode, FLOW dừng với lỗi `workspace_unreadable`. Đường dẫn này không xuất hiện trong lỗi, kết quả hay lời nhắc gửi cho model.
+Khi quét kho, nếu đường dẫn tương đối của tệp nguồn chứa ký tự điều khiển, dấu điều khiển hướng chữ Unicode hoặc dấu phân cách dòng hay đoạn Unicode, FLOW dừng với lỗi `workspace_unreadable`. Đường dẫn phải biểu diễn chính xác bằng UTF-8 sau khi chuẩn hoá dấu phân cách. Trên Unix, tên chứa dấu gạch chéo ngược bị từ chối. Đường dẫn lỗi không xuất hiện trong lỗi, kết quả hay lời nhắc gửi cho model.
 
 ## Suy nghĩ khi đọc và trả lời
 
@@ -160,6 +160,6 @@ Thiết kế cho M2.5 theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md), chưa
 
 ## Giới hạn đã biết
 
-Bộ lọc shell xét từng dòng, kể cả phép nối `+=`, giá trị mặc định trong biến và dòng cấu hình không nháy trong heredoc. Bộ lọc có thể bỏ sót phần tiếp theo của chuỗi nhiều dòng, lệnh nối dòng, tên như `DB_PASS`, `PASSPHRASE` hay `PRIVATE_KEY`. Chưa bảo đảm nhận ra lệnh shell trong Dockerfile, Makefile, Markdown, YAML, fish, tệp không đuôi thiếu shebang hay có BOM đứng trước shebang. Tham chiếu thuần, lệnh thay thế và biến mô tả số lượng, tên hoặc đường dẫn có thể chứa nội dung nhạy cảm bên trong.
+Bộ lọc kiểm tra mẫu token trên dòng gốc trước khi loại các tham chiếu và biến mô tả của shell. Bộ lọc shell xét từng dòng, kể cả phép nối `+=`, giá trị mặc định trong biến và dòng cấu hình không nháy trong heredoc. Bộ lọc có thể bỏ sót phần tiếp theo của chuỗi nhiều dòng, lệnh nối dòng, tên như `DB_PASS`, `PASSPHRASE` hay `PRIVATE_KEY`. Chưa bảo đảm nhận ra lệnh shell trong Dockerfile, Makefile, Markdown, YAML, fish, tệp không đuôi thiếu shebang hay có BOM đứng trước shebang. Tham chiếu thuần, lệnh thay thế và biến mô tả số lượng, tên hoặc đường dẫn có thể chứa nội dung nhạy cảm bên trong.
 
 Trong câu văn Harness, FLOW thay giá trị giống bí mật bằng `[redacted]` và giữ phần còn lại. Khối khoá riêng vẫn bị che từng dòng. Nhận diện câu mô tả sau dấu hai chấm chỉ là ước lượng. Giá trị giống từ thường ở đầu một câu dài có thể bị nhận nhầm là lời mô tả.

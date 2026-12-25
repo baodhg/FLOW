@@ -568,7 +568,7 @@ Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `
 | `Citation.path` | chuỗi | Đường dẫn tính từ gốc repo |
 | `Citation.start_line` | số nguyên | Dòng đầu, đếm từ 1 |
 | `Citation.end_line` | số nguyên | Dòng cuối, tính cả dòng này |
-| `Citation.quote` | chuỗi | FLOW lấy từ các dòng đã lọc trong đoạn đưa cho model |
+| `Citation.quote` | chuỗi | FLOW lấy từ các dòng đã lọc trong đoạn đưa cho model, thay mỗi tab bằng một dấu cách và bỏ ký tự điều khiển hiển thị. Bộ chấm cũng thay mỗi tab bằng một dấu cách |
 
 ### Từ FLOW Harness
 
