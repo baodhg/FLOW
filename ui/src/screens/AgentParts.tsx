@@ -70,6 +70,7 @@ export function BranchTrail({ status, branch, shorten }: BranchTrailProps) {
   const text = (status && trailText(status, shorten)) || branch;
   const isMoved = status !== undefined && hasMoved(status);
   const unrecognized = status?.trail?.unrecognized_entries ?? 0;
+  if (!text && !status?.error) return null;
   return (
     <span className="ws-trail" data-moved={isMoved || undefined} data-tip={isMoved ? trailText(status) : undefined}>
       <BranchIcon />

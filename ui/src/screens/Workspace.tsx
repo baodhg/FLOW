@@ -58,6 +58,7 @@ import { CommentsPanel } from "./CommentsPanel";
 import { DiffTab } from "./DiffTab";
 import { FailureNotice } from "./FailureNotice";
 import { FileTab } from "./FileTab";
+import { FolderChanges } from "./FolderChanges";
 import type { LineGoal } from "./FileTab";
 import { FilesPanel } from "./FilesPanel";
 import { InboxBell, InboxToasts } from "./Inbox";
@@ -227,6 +228,14 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     const path = choices.find(({ id }) => id !== null && id === worktree)?.path;
     return agents.branches.find((status) => status.worktree === path);
   };
+  const isFolderAt = (worktree: string | undefined) => choices.some(({ id, kind }) => id !== null && id === worktree && kind === "folder");
+  const folderChanges = (worktree: string) => {
+    const item = choices.find(({ id }) => id === worktree);
+    if (!item) return null;
+    const inside = sessions.filter((session) => session.worktree === item.path);
+    const since = inside.length === 0 ? undefined : Math.min(...inside.map(({ started_at }) => started_at));
+    return <FolderChanges name={branchOf(worktree)} worktree={worktree} sessions={inside} since={since} onOpen={(file) => openFile(worktree, file)} />;
+  };
   const viewed = shown?.kind === "diff" && shown.worktree === selected ? shown.branch : undefined;
   const showDiff = () => show({ kind: "diff", worktree: place, ...(viewed === undefined ? {} : { branch: viewed }) });
   const pickBranch = (branch: string) => (statusOf(place)?.current?.branch === branch ? pickWorktree(place) : show({ kind: "diff", worktree: place, branch }));
@@ -369,6 +378,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const face = (tab: WorkTab): TabFace => ({ ...faceOf(tab), group: { key: tab.worktree, label: branchOf(tab.worktree).split("/").at(-1)!, tip: branchOf(tab.worktree), color: colorOf(tab.worktree, treeOrder) } });
   const faceOf = (tab: WorkTab): TabFace => {
     if (tab.kind === "diff" && tab.branch !== undefined) return { icon: <DiffIcon />, name: tab.branch, tip: `Diff ${tab.branch}` };
+    if (tab.kind === "diff" && isFolderAt(tab.worktree)) return { icon: <FolderIcon />, name: branchOf(tab.worktree), groupedName: "Tệp đổi", tip: `Tệp đổi trong ${branchOf(tab.worktree)}` };
     if (tab.kind === "diff") return { icon: <DiffIcon />, name: branchOf(tab.worktree), groupedName: "Diff", tip: `Diff ${branchOf(tab.worktree)}` };
     if (tab.kind === "file") {
       const { name, folder: inside } = placeLabel(tab.worktree, tab.path);
@@ -387,6 +397,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     return { icon: <TerminalIcon />, name: (pane && terminals.session(pane)?.snapshot().process) || "terminal", detail: branchOf(tab.worktree).split("/").at(-1) };
   };
   const body = (tab: WorkTab, isCurrent: boolean): ReactNode => {
+    if (tab.kind === "diff" && isFolderAt(tab.worktree)) return folderChanges(tab.worktree);
     if (tab.kind === "diff") return <DiffTab key={tabKey(tab)} shelf={shelf} worktree={tab.worktree} branch={tab.branch} mode={diffMode} onMode={setDiffMode} onComments={showComments} onOpenFile={openFile} />;
     if (tab.kind === "file") {
       return <FileTab key={tab.path} path={tab.path} worktree={tab.worktree} goal={lines[tab.path]} version={`${search.meta?.request_id}:${fileTurn}`} hits={search.hits} current={search.current} step={search.step} />;
@@ -613,7 +624,8 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
                   <ReviewView shelf={shelf} worktree={selected} branch={viewed}>
                     {right.panel === "files" && <FilesPanel worktree={place} title={branchOf(place)} current={shown?.kind === "file" ? shown.path : undefined} onOpen={(path, isPinned) => show({ kind: "file", path, worktree: place, isPreview: !isPinned })} />}
                     {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} />}
-                    {right.panel === "changes" && <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} />}
+                    {right.panel === "changes" && isFolderAt(selected) && folderChanges(selected!)}
+                    {right.panel === "changes" && !isFolderAt(selected) && <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} />}
                     {right.panel === "comments" && <CommentsPanel agent={target?.name} onSend={send} onShow={showDiff} />}
                   </ReviewView>
                 ) : (
@@ -635,6 +647,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
           root={frame.current.closest<HTMLElement>(".fl-root")!}
           agents={agents}
           taken={[...choices.flatMap(({ branch, path }) => [branch ?? "", path]), ...sessions.map(({ branch }) => branch)]}
+          sharing={sessions.filter((session) => session.worktree === creating.worktree.path && isActive(session)).map(({ name }) => name)}
           onSettings={() => {
             setCreating(undefined);
             onAgentSettings();

@@ -489,13 +489,13 @@ requirements:
     decision: agreed
     source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Thư mục không git là một mục riêng trong cây, agent chạy tại chỗ
       - Liệt kê tệp đổi theo thời gian sửa kể từ khi phiên bắt đầu, đếm phần bị bỏ
       - Nhiều agent cùng thư mục thì báo dùng chung tệp
       - Chạy `git init` thì tự thành repo
-    evidence: []
+    evidence: [desk/src/review.rs, desk/src/agents.rs, desk/src/folder_changes.rs, desk/tests/ipc.rs, ui/src/screens/FolderChanges.tsx]
 
   - id: REQ-041
     title: Menu chuột phải trên tab, worktree và phiên

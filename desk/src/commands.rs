@@ -21,6 +21,7 @@ use crate::agent_launch::AgentChange;
 use crate::agents::{AgentList, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo};
 use crate::branches::BranchStatus;
 use crate::folder::{OpenedFolder, Selection};
+use crate::folder_changes::{self, FolderChanges};
 use crate::inbox::{InboxSettings, InboxState};
 use crate::mcp_paste::McpPaste;
 use crate::mcp_servers::{McpChange, McpList, McpMove, McpScene, McpServers};
@@ -332,6 +333,30 @@ pub fn list_worktrees(
             meta: request.meta(None, None),
             warnings: Vec::new(),
         })
+    })
+}
+
+#[tauri::command(async)]
+pub fn folder_changes(
+    worktree: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<FolderChanges> {
+    answer("folder_changes", |_| {
+        let folder = Place::find(&selection, &agents.registry, &worktree)?.folder()?;
+        require(
+            !folder.join(".git").exists(),
+            ErrorCode::InvalidArgument,
+            || "folder became a git repository; refresh the worktree list".to_owned(),
+        )?;
+        let runs = agents.supervisor.runs_in(&folder);
+        let shared = agents
+            .supervisor
+            .sessions_in(&folder)
+            .iter()
+            .filter(|session| session.is_active())
+            .count();
+        folder_changes::read(&folder, &runs, shared)
     })
 }
 

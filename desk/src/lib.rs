@@ -5,6 +5,7 @@ pub mod branches;
 pub mod commands;
 pub mod file_changes;
 pub mod folder;
+pub mod folder_changes;
 pub mod inbox;
 pub mod mcp_check;
 pub mod mcp_connection;
@@ -108,6 +109,7 @@ pub fn configure<R: Runtime>(
             commands::read_interface,
             commands::save_interface,
             commands::list_worktrees,
+            commands::folder_changes,
             commands::read_diff,
             commands::list_mcp_servers,
             commands::read_mcp_paste,

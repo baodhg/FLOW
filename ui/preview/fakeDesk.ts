@@ -1,4 +1,5 @@
 import type { AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList } from "../src/core";
+import { changes as plainFolderChanges, plainFolder } from "./fake/plain-folder";
 import { handlers as inboxHandlers } from "./fake/inbox";
 import { handlers as mcpGatewayHandlers } from "./fake/mcp-gateway";
 import { handlers as sessionHistoryHandlers } from "./fake/session-history";
@@ -59,18 +60,21 @@ let agents: AgentList = {
   path_error: null,
 };
 
-let nextSession = 5;
+let nextSession = 7;
 let sessions: AgentSession[] = [
   { id: 1, name: "claude", provider: "Anthropic", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, resumed_from: null, resumed_title: null },
   { id: 2, name: "codex", provider: "OpenAI", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, resumed_from: null, resumed_title: null },
   { id: 3, name: "claude", provider: "Anthropic", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null, resumed_from: null, resumed_title: null },
   { id: 4, name: "codex", provider: "OpenAI", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, resumed_from: null, resumed_title: null },
+  { id: 5, name: "claude", provider: "Anthropic", branch: "", worktree: plainFolder, owns_worktree: false, state: "running", exit_code: null, running_seconds: 56, error: null, resumed_from: null, resumed_title: null },
+  { id: 6, name: "codex", provider: "OpenAI", branch: "", worktree: plainFolder, owns_worktree: false, state: "waiting", exit_code: null, running_seconds: 124, error: null, resumed_from: null, resumed_title: null },
 ];
 
 const branchName = (tree: string) => sessions.find((session) => session.worktree === tree)?.branch ?? "main";
 
 const worktrees = (): WorktreeList => ({
-  worktrees: TREES.map((path, index) => ({
+  worktrees: [...TREES.map((path, index) => ({
+    kind: "git" as const,
     id: index === 0 ? null : `tree-${index}`,
     path,
     repository: "flow",
@@ -78,7 +82,7 @@ const worktrees = (): WorktreeList => ({
     branch: branchName(path),
     changed: index * 2,
     untracked: index === 1 ? 1 : 0,
-  })),
+  })), { kind: "folder" as const, id: "plain-folder", path: plainFolder, repository: "plain-folder", base_branch: null, branch: null, changed: 0, untracked: 0 }],
   unreadable: [],
   skipped: 0,
 });
@@ -162,7 +166,7 @@ const handlers: Record<string, Handler> = {
   },
   attach_agent: ({ id, output }) => {
     const session = sessions.find((item) => item.id === id);
-    setTimeout(() => (output as Channel<ArrayBuffer>).onmessage(banner(`${session?.name ?? "agent"} · ${session?.branch ?? ""}`)), 30);
+    setTimeout(() => (output as Channel<ArrayBuffer>).onmessage(banner([session?.name ?? "agent", session?.branch].filter(Boolean).join(" · "))), 30);
     return null;
   },
   write_terminal: () => null,
@@ -179,6 +183,7 @@ const handlers: Record<string, Handler> = {
   worktree_directory: () => "/preview/worktrees",
   choose_worktree_directory: () => "/preview/worktrees",
   list_agent_sessions: () => sessions,
+  folder_changes: () => plainFolderChanges(),
   create_agent_session: ({ worktree, agent: name, place }) => {
     const here = (place as { kind: string }).kind === "here";
     const branchOf = here ? branchName(String(worktree)) : `feat/${(place as { name: string }).name}`;
