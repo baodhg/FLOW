@@ -192,7 +192,7 @@ requirements:
       - Chỉ đọc bản bàn giao và nguồn người dùng cho phép; không tự nạp lịch sử trò chuyện
       - Bằng chứng chỉ lưu hash kèm tham chiếu tới worktree hoặc commit, không lưu nội dung diff
       - Nếu worktree bị xoá thì không thể xem lại diff từ tham chiếu đó
-    evidence: [docs/decisions/ADR-0019-handoff-checkpoints.md, src/handoff.rs]
+    evidence: [docs/decisions/ADR-0019-handoff-checkpoints.md, src/handoff_store.rs, src/handoff_cli.rs, tests/handoff.rs, src/handoff.rs]
 
   - id: REQ-018
     title: Agent và trình soạn thảo dùng chung các công cụ chỉ đọc qua MCP

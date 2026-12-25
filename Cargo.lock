@@ -1001,6 +1001,7 @@ dependencies = [
  "clap",
  "getrandom 0.4.4",
  "ignore",
+ "portable-pty",
  "regex",
  "rustix",
  "schemars 1.2.3",

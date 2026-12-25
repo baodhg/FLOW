@@ -7,9 +7,13 @@ use crate::workspace::{is_sensitive_path, redact, redact_harness};
 
 const MAX_BYTES: u64 = 65536;
 
+#[derive(Serialize)]
+#[serde(transparent)]
+pub struct Handoff(Document);
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct Handoff {
+struct Document {
     version: u8,
     task: Task,
     source: Source,
@@ -119,7 +123,7 @@ impl Handoff {
             bytes.len() <= MAX_BYTES as usize,
             "handoff exceeds 65536 bytes"
         );
-        let record: Self = serde_json::from_slice(&bytes).map_err(|error| anyhow::anyhow!(
+        let record: Document = serde_json::from_slice(&bytes).map_err(|error| anyhow::anyhow!(
             "invalid handoff JSON or unexpected, duplicate or missing field at line {}, column {}", error.line(), error.column()
         ))?;
         let fields = serde_json::to_value(&record)?;
@@ -129,9 +133,19 @@ impl Handoff {
         );
         check_values(&fields)?;
         record.validate()?;
-        Ok(record)
+        Ok(Self(record))
     }
 
+    pub fn task_id(&self) -> &str {
+        &self.0.task.id
+    }
+
+    pub fn status(&self) -> &str {
+        &self.0.task.status
+    }
+}
+
+impl Document {
     fn validate(&self) -> Result<()> {
         ensure!(self.version == 1, "unsupported handoff version");
         ensure!(
@@ -176,15 +190,8 @@ impl Handoff {
         }
         Ok(())
     }
-
-    pub fn task_id(&self) -> &str {
-        &self.task.id
-    }
-
-    pub fn status(&self) -> &str {
-        &self.task.status
-    }
 }
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;

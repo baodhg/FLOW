@@ -33,6 +33,9 @@ tracing-subscriber = { version = "0.3.24", default-features = false, features = 
 unicode-normalization = "0.1"
 ureq = { version = "3.6", default-features = false, features = ["json"] }
 
+[dev-dependencies]
+portable-pty = "0.9"
+
 [lints]
 workspace = true
 

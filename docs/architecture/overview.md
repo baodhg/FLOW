@@ -3,7 +3,7 @@
 ## Các tầng
 
 ```
-4 Giao diện   main · commands · mcp_access · mcp_protocol · mcp_tools
+4 Giao diện   handoff_cli · main · commands · mcp_access · mcp_protocol · mcp_tools
 3 Đầu ra      output
 2 Khả năng    handoff_store · handoff · ask · retrieval · exact_search · search · definitions · context · bench · page · past_sessions · agent_usage
 1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
@@ -14,6 +14,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 
 | Module | Tầng | Việc | Dùng |
 |---|---|---|---|
+| `handoff_cli` | 4 giao diện | Xem, xác nhận và xuất bản bàn giao | `handoff`, `handoff_store` |
 | `main` | 4 giao diện | Đọc tham số, in kết quả, chọn mã thoát | `error`, `output` |
 | `mcp_protocol` | 4 giao diện | Bắt tay và đọc từng dòng JSON-RPC qua stdio | không |
 | `mcp_tools` | 4 giao diện | Đăng ký công cụ, kiểm quyền và lọc kết quả trước khi trả | `context`, `error`, `harness`, `output`, `search`, `workspace` |

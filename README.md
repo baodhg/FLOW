@@ -29,6 +29,23 @@ cargo build --release
 
 Thêm `--json` để công cụ khác đọc, theo [một chuẩn chung](docs/architecture/output-contract.md) cho dữ liệu, lỗi và phân trang. Thêm `-v` để xem log.
 
+## Giữ việc dở để bàn giao
+
+Chọn thư mục dự án ổn định cho `--repo` và dùng cùng thư mục khi chuyển agent. Bản JSON v1 do người dùng chọn chứa tóm tắt, quyết định, phần dở, kết quả kiểm tra và việc tiếp. Nếu đã cài phiên bản hỗ trợ bàn giao của FLOW Harness, gọi `$flow-handoff checkpoint` trong chat để soạn bản thật hoặc dùng `flow handoff example` để thử với dữ liệu hư cấu.
+
+```sh
+flow handoff example | ./target/release/flow-local handoff check
+flow handoff example | ./target/release/flow-local handoff save --repo ~/du-an
+./target/release/flow-local handoff list --repo ~/du-an
+./target/release/flow-local handoff show renew-loan --repo ~/du-an
+./target/release/flow-local handoff export renew-loan --repo ~/du-an | flow handoff check
+./target/release/flow-local handoff delete renew-loan --repo ~/du-an
+```
+
+Không cần cài Harness nếu đã có bản v1. Đưa dữ liệu vào stdin, ví dụ `flow-local handoff save --repo ~/du-an < ban-giao.json`. Khi tạo, thay hoặc xóa, hãy đọc nội dung trên terminal rồi gõ `yes` để xác nhận. Mỗi nhiệm vụ chỉ giữ bản mới nhất trong `~/.flow-local/handoffs` cho đến khi thay hoặc xóa. Muốn giữ bản cũ, xuất trước bằng `export`. Lệnh này ghi JSON v1 ra stdout, có thể chứa nội dung riêng tư.
+
+Để tiếp tục, xem lại bản xuất trước khi chia sẻ với agent nhận kèm `$flow-handoff continue`. Hãy kiểm tra mã thực tế và dừng các phiên còn ghi vào worktree. Bản bàn giao không chứa bản sao mã chưa commit. Xóa worktree có thể làm mất phần đó. Xem [giới hạn và quyền](docs/architecture/security.md).
+
 ## Dùng chung mã và luật qua MCP
 
 Mỗi client mở một tiến trình cho một repo. Chọn client bạn tin cậy trước khi cấp quyền. Client dùng model trên mây có thể chuyển tiếp kết quả. Bộ lọc bí mật có thể bỏ sót dữ liệu.

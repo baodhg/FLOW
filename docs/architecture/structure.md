@@ -77,6 +77,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | Tệp | Việc |
 |---|---|
 | `src/handoff_store.rs` | Tách bản bàn giao theo repo, khóa và thay tệp riêng |
+| `src/handoff_cli.rs` | Lệnh bàn giao và xác nhận trên terminal |
 | `src/handoff.rs` | Đọc và kiểm bản bàn giao v1 |
 | `src/main.rs` | Đọc tham số, in kết quả, chọn mã thoát |
 | `src/mcp_protocol.rs` | Vòng đời giao thức MCP stdio |
@@ -132,6 +133,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/bench.rs` | Số đo đúng, chỉ gọi loopback |
 | `tests/process.rs` | Chương trình treo bị dừng đúng hạn |
 | `tests/git.rs` | Repo, worktree, diff, bỏ tệp nhạy cảm và cách ly cấu hình git |
+| `tests/handoff.rs` | Kiểm tra chuyển nhiệm vụ, xác nhận trên PTY và từ chối qua pipe |
 | `tests/cli.rs` | Binary thật: response, lỗi, phân trang, log |
 | `tests/mcp.rs` | Giao thức stdio, quyền và giới hạn công cụ MCP |
 | `tests/ask.rs` | Trích dẫn bịa bị loại, trích dẫn đúng có số dòng thật |
