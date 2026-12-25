@@ -1,4 +1,7 @@
 use std::io::Read;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -57,9 +60,41 @@ struct Verification {
     reference: String,
 }
 
+static HANDOFF_TOKEN: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r"(?x)
+        ASIA[A-Z0-9]{16}|gh[usr]_[A-Za-z0-9]{36}|gl(?:pat|dt|rt)-[\w-]{20}
+        |xox[abprs]-[\w-]{10}|hooks\.slack\.com/services/[A-Za-z0-9/]{20}
+        |AIza[\w-]{35}|[sr]k_live_[A-Za-z0-9]{16}|npm_[A-Za-z0-9]{36}
+        |SG\.[\w-]{16,}\.[\w-]{16}|[0-9]{8,10}:AA[\w-]{32}
+        |eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8}
+    ",
+    )
+    .ok()
+});
+
+fn patch_line(line: &str) -> bool {
+    let line = line.trim_start();
+    [
+        "diff --git",
+        "diff --cc",
+        "diff --combined",
+        "GIT binary patch",
+        "--- ",
+        "+++ ",
+    ]
+    .iter()
+    .any(|header| line.starts_with(header))
+        || (line.starts_with("@@") && line.trim_start_matches('@').trim_start().starts_with('-'))
+}
+
+fn blank(ch: char) -> bool {
+    ch.is_whitespace() || ch == '\u{feff}'
+}
+
 fn label(value: &str) -> bool {
     !value.is_empty()
-        && !value.starts_with(char::is_whitespace)
+        && !value.starts_with(blank)
         && !value.contains([':', '/', '\\', '\u{2028}', '\u{2029}'])
         && !value.contains(char::is_control)
 }
@@ -85,17 +120,21 @@ fn check_values(value: &serde_json::Value) -> Result<()> {
     match value {
         serde_json::Value::String(text) => {
             ensure!(
-                !text.trim().is_empty() && text.chars().count() <= 1024,
+                !text.trim_matches(blank).is_empty() && text.chars().count() <= 1024,
                 "expected 1 to 1024 characters with non-blank text"
             );
             ensure!(
-                redact_harness(text).1 == 0 && redact(text, true).1 == 0,
+                redact_harness(text).1 == 0
+                    && redact(text, true).1 == 0
+                    && HANDOFF_TOKEN
+                        .as_ref()
+                        .is_some_and(|filter| !filter.is_match(text)),
                 "possible secret in handoff"
             );
             ensure!(
                 !text
-                    .lines()
-                    .any(|line| line.starts_with("diff --git ") || line.starts_with("@@ -")),
+                    .split(['\n', '\r', '\u{2028}', '\u{2029}'])
+                    .any(patch_line),
                 "remove raw diffs before saving"
             );
         }

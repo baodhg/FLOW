@@ -84,7 +84,9 @@ impl Options {
             }
             Action::Export { task } => {
                 let record = load(&store()?, &task)?;
-                serde_json::to_writer(io::stdout().lock(), &record)?;
+                let mut output = io::stdout().lock();
+                serde_json::to_writer(&mut output, &record)?;
+                output.flush()?;
             }
             Action::Delete { task } => {
                 let store = store()?;

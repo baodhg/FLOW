@@ -164,3 +164,61 @@ fn tạo_thay_xem_xuất_và_xóa_phải_giữ_đúng_quyết_định_trên_term
     assert!(confirm(&["delete", "loan"], "", "yes"));
     assert!(!run(&["show", "loan"]).status.success());
 }
+
+#[test]
+fn chặn_diff_thụt_dòng_và_diff_gộp() {
+    for patch in [
+        "  diff --git a/file b/file\n+code",
+        "diff --cc loan\n@@@ -2,2 -2,3 +2,4 @@@",
+        "  @@ -1 +1 @@",
+        "--- a/loan\n+++ b/loan\n+code",
+    ] {
+        let data = sample().replace("check the failed test", &patch.replace('\n', "\\n"));
+        assert!(
+            flow_local::handoff::Handoff::read(data.as_bytes()).is_err(),
+            "{patch}"
+        );
+    }
+}
+
+#[test]
+fn chặn_token_trước_khi_lưu_và_không_in_giá_trị() {
+    for prefix in ["glpat-", "ghu_", "npm_", "xoxs-", "AIza", "rk_live_"] {
+        let token = format!("{prefix}{}", "X".repeat(40));
+        let data = sample().replace("check the failed test", &token);
+        let error = flow_local::handoff::Handoff::read(data.as_bytes())
+            .err()
+            .unwrap();
+        assert!(!format!("{error:#}").contains(&token));
+    }
+}
+
+#[test]
+fn xuất_không_thành_công_khi_ống_dẫn_đã_đóng() {
+    let home = tempdir().unwrap();
+    let repo = tempdir().unwrap();
+    assert!(interactive(
+        home.path(),
+        repo.path(),
+        &["save"],
+        &sample(),
+        "yes"
+    ));
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let result = Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .env("HOME", home.path())
+        .args(["handoff", "export", "loan", "--repo"])
+        .arg(repo.path())
+        .stdout(writer)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(!result.stderr.is_empty());
+}
+
+#[test]
+fn dấu_bom_không_được_coi_là_nội_dung() {
+    let input = sample().replace("check the failed test", "\u{feff}");
+    assert!(flow_local::handoff::Handoff::read(input.as_bytes()).is_err());
+}
