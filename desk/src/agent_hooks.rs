@@ -469,6 +469,13 @@ impl HookStore {
     }
 }
 
+pub(crate) fn hook_time_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
 pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()> {
     let (Some(path), Some(session)) = (
         std::env::var_os("FLOW_AGENT_HOOK_STATE"),
@@ -480,15 +487,11 @@ pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()
         activity_from_hook(event, || question_from_payload(payload)).ok_or_else(|| {
             std::io::Error::new(std::io::ErrorKind::InvalidInput, "unknown hook event")
         })?;
-    let at_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64;
     HookStore::new(PathBuf::from(path)).record(HookEvent {
         session,
         event: event.to_owned(),
         question: activity.question().map(str::to_owned),
-        at_ms,
+        at_ms: hook_time_ms(),
     })
 }
 

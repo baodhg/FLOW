@@ -35,6 +35,13 @@ pub struct ActivityUpdate {
     pub at_ms: u64,
 }
 
+impl ActivityUpdate {
+    pub fn is_current(&self, previous: Option<&Self>, now_ms: u64) -> bool {
+        self.at_ms <= now_ms
+            && previous.is_none_or(|last| last.at_ms > now_ms || self.at_ms >= last.at_ms)
+    }
+}
+
 pub const MAX_TURN_CHARACTERS: usize = 64 * 1024;
 const MAX_TITLE_CHARACTERS: usize = 200;
 
@@ -144,7 +151,19 @@ impl Conversation {
         }
     }
 
+    fn filtered_label(&mut self, text: String) -> String {
+        let (visible, count) = hide_secrets(&text);
+        self.redacted_lines += count;
+        visible
+    }
+
     pub(crate) fn finish(mut self) -> Transcript {
+        let branch = self.branch.take().map(|name| self.filtered_label(name));
+        let label = self
+            .own_title
+            .take()
+            .or_else(|| self.given_title.take())
+            .map(|title| self.filtered_label(title));
         let first_question = || {
             let mut asked = self
                 .turns
@@ -152,13 +171,7 @@ impl Conversation {
                 .filter(|turn| turn.speaker == Speaker::User);
             asked.next().map(|turn| turn.text.clone())
         };
-        let title = self
-            .own_title
-            .take()
-            .or_else(|| self.given_title.take())
-            .map(|title| hide_secrets(&title).0)
-            .or_else(first_question)
-            .unwrap_or_default();
+        let title = label.or_else(first_question).unwrap_or_default();
         for turn in &mut self.turns {
             keep_end(turn);
         }
@@ -171,7 +184,7 @@ impl Conversation {
                 .chars()
                 .take(MAX_TITLE_CHARACTERS)
                 .collect(),
-            branch: self.branch,
+            branch,
             last_active_at: self.last_active_at.unwrap_or(self.modified_at),
             turns: self.turns,
             redacted_lines: self.redacted_lines,
@@ -202,4 +215,49 @@ fn hide_secrets(text: &str) -> (String, usize) {
         .map(|(line, is_secret)| if is_secret { REDACTED } else { line })
         .collect();
     (shown.join("\n"), hidden)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Conversation, ConversationEvent as Event, Speaker};
+
+    #[test]
+    fn nguồn_thứ_ba_chỉ_cần_phát_sự_kiện_để_dựng_hội_thoại_đã_lọc() {
+        let secret = format!("ghp_{}", "x".repeat(20));
+        let mut conversation = Conversation::new(None);
+        for event in [
+            Event::Branch(format!("feature/{secret}")),
+            Event::CustomTitle(secret.clone()),
+            Event::ActivityAt(10),
+            Event::Message {
+                speaker: Speaker::User,
+                text: "Find the setting".to_owned(),
+            },
+            Event::ToolCall,
+            Event::ToolResult,
+            Event::Reasoning,
+            Event::Message {
+                speaker: Speaker::Agent,
+                text: secret,
+            },
+            Event::ActivityAt(20),
+            Event::Message {
+                speaker: Speaker::Agent,
+                text: "Done".to_owned(),
+            },
+            Event::IncompleteLine,
+        ] {
+            conversation.accept(event);
+        }
+        let result = conversation.finish();
+        assert_eq!(result.title, "[redacted]");
+        assert_eq!(result.branch.as_deref(), Some("[redacted]"));
+        assert_eq!(result.redacted_lines, 3);
+        assert_eq!(result.hidden_items, 3);
+        assert_eq!(result.unread_lines, 1);
+        assert_eq!(result.turns.len(), 2);
+        assert_eq!(result.turns[0].at, 10);
+        assert_eq!(result.turns[1].at, 20);
+        assert_eq!(result.turns[1].text, "[redacted]\n\nDone");
+    }
 }

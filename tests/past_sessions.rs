@@ -607,3 +607,31 @@ fn khối_công_cụ_và_suy_luận_có_text_không_trở_thành_lời_thoại_h
     assert!(past.list(&home.areas(), hidden, true)?.sessions.is_empty());
     Ok(())
 }
+
+#[test]
+fn tên_nhánh_và_tiêu_đề_đã_che_không_lọt_vào_tìm_kiếm_ở_cả_hai_nguồn() -> TestResult {
+    let home = Home::new()?;
+    let secret = format!("ghp_{}", "x".repeat(20));
+    let branch = format!("feature/{secret}");
+    let mut question = asked(&home.repo, 1, "hello");
+    question["gitBranch"] = json!(branch);
+    home.claude(
+        CLAUDE_ID,
+        &[
+            question,
+            json!({"type":"custom-title","customTitle":secret}),
+        ],
+    )?;
+    let mut meta = codex_meta(CODEX_ID, &home.repo, json!("vscode"));
+    meta["payload"]["git"] = json!({"branch":branch});
+    home.codex(CODEX_ID, &[meta, codex_said("user", 1, &[&secret])])?;
+    let past = PastSessions::new(home.home.clone());
+    assert!(past.list(&home.areas(), &secret, true)?.sessions.is_empty());
+    for id in [CLAUDE_ID, CODEX_ID] {
+        let page = past.read(&home.areas(), id, None)?;
+        assert_eq!(page.session.branch.as_deref(), Some("[redacted]"));
+        assert_eq!(page.session.title, "[redacted]");
+        assert_eq!(page.redacted_lines, 2);
+    }
+    Ok(())
+}

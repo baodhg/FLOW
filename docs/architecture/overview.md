@@ -6,7 +6,8 @@
 4 Giao diện   main
 3 Đầu ra      output
 2 Khả năng    exact_search · search · context · bench · page · past_sessions · agent_usage
-1 Nguồn       agent_protocol · git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
+1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
+              agent_protocol
 0 Nền         error · process · text
 ```
 
@@ -73,6 +74,17 @@ ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 - Tên tệp lấy từ `git status` mà `poll` vốn chạy. Đọc thêm một `git status` khi một agent từ đang chạy sang chờ hoặc kết thúc, và một `git diff --name-status` từ điểm xuất phát khi `HEAD` đổi. Tệp đổi mà không có hai việc đó thì chờ lần đối chiếu 30 giây.
 - Gán theo giờ sửa là ước đoán: người dùng sửa tay lúc agent chạy vẫn tính cho agent, tệp bị sửa nhiều lần chỉ giữ lần cuối, và chuyển nhánh hay kéo commit về làm mới giờ sửa của nhiều tệp cùng lúc.
 - Dòng nhánh thuộc về cây, không thuộc về phiên. Nhiều agent chung một cây dùng điểm xuất phát sớm nhất còn giữ; đóng phiên đó thì chuyển sang điểm kế tiếp. Agent mới vào một cây không còn agent nào chạy thì bắt đầu điểm mới. Riêng danh sách tệp tính từ điểm sớm nhất của các phiên chưa đóng, để phiên đã xong vẫn giữ tệp của nó.
+
+### Dữ liệu agent trong bộ nhớ
+
+Một chương trình có thể hỗ trợ một hoặc cả hai luồng sau. Mỗi luồng có bộ giải mã riêng ở đầu vào. Lõi `agent_protocol` không cần biết tên chương trình, vị trí tệp hoặc định dạng JSON của hãng.
+
+- Khi phiên chạy, `agent_hooks` đổi tín hiệu thành `ActivityUpdate` gồm mã phiên, thời điểm và hoạt động. Chỉ `Waiting` có câu hỏi. Trong cùng phiên, tín hiệu mới nhất thắng, cùng thời điểm thì lấy dòng sau. Desk đếm dòng lạ, quá cũ hoặc mang mốc tương lai. Kết quả dừng hay thoát của tiến trình luôn thắng tín hiệu. `Done` chỉ kết thúc một lượt, tiến trình có thể tiếp tục nhận lệnh.
+- Khi người dùng mở Lịch sử, `transcripts` giải mã từng dòng thành các `ConversationEvent`. Chỉ khối văn bản được nhận diện mới trở thành lời nói. Sự kiện gọi công cụ, kết quả và suy luận không mang nội dung. `Conversation` đếm phần ẩn, ghép câu trả lời liền nhau, che bí mật trong văn bản, tiêu đề và tên nhánh trước khi tìm kiếm và phân trang.
+
+Khi thêm nguồn, kiểm tra quyền theo [ADR-0016](../decisions/ADR-0016-desk-agent-companions.md). Với nguồn trực tiếp, ánh xạ các hoạt động và kiểm tra ưu tiên của tiến trình trong `desk/tests/agents.rs`. Với nguồn lịch sử, khai báo nguồn, bộ đọc thông tin đầu phiên và bộ giải mã sự kiện. Đối chiếu số lượt, số mục ẩn và kết quả tìm kiếm trong `tests/past_sessions.rs`. Không chuyển hội thoại sang MCP hoặc dùng lịch sử để tự phát lại hoạt động trực tiếp.
+
+### Terminal và vòng đời tiến trình
 
 Crate `terminal/` cung cấp lõi PTY cho Desk, tách khỏi các tầng module của `flow-local` và không được CLI sử dụng.
 

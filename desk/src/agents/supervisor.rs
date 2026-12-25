@@ -10,7 +10,7 @@ use flow_terminal::{Supervisor, Terminal, TerminalConfig, reserve_id};
 use serde::Serialize;
 
 use super::{AgentDefinition, OUTPUT_LIMIT, Resumed, Start, Workplace, new_hook_session};
-use crate::agent_hooks::{HookReport, HookStore};
+use crate::agent_hooks::{HookReport, HookStore, hook_time_ms};
 use crate::agent_launch::{Family, Launch, Permission};
 use crate::file_changes::AgentRun;
 use crate::mcp_delivery::SessionFile;
@@ -269,15 +269,12 @@ impl AgentSupervisor {
             ));
         } else {
             cache.invalid_lines += report.invalid_lines;
+            let now_ms = hook_time_ms();
             for event in report.events {
-                if cache
-                    .events
-                    .get(&event.session)
-                    .is_some_and(|last| last.at_ms > event.at_ms)
-                {
-                    cache.invalid_lines += 1;
-                } else {
+                if event.is_current(cache.events.get(&event.session), now_ms) {
                     cache.events.insert(event.session.clone(), event);
+                } else {
+                    cache.invalid_lines += 1;
                 }
             }
             cache.error = None;
