@@ -85,6 +85,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/past_sessions.rs` | Danh sách phiên agent cũ giữ trong bộ nhớ: lọc theo thư mục được phép, tìm không dấu, phân trang |
 | `src/workspace.rs` | Quét repo, bỏ tệp nhạy cảm, che dòng giống bí mật |
 | `src/text.rs` | Bỏ dấu, tách tên định danh, ước lượng số token |
+| `src/agent_protocol.rs` | Trạng thái hoạt động độc lập với chương trình agent |
 | `src/transcripts.rs` | Tìm và đọc bản ghi phiên của Claude và Codex: lượt, tiêu đề, che bí mật, lý do không đọc được |
 | `src/search.rs` | Cắt đoạn và xếp hạng BM25 |
 | `src/exact_search.rs` | Tìm chính xác từng chỗ khớp theo vị trí ký tự |

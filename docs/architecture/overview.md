@@ -6,7 +6,7 @@
 4 Giao diện   main
 3 Đầu ra      output
 2 Khả năng    exact_search · search · context · bench · page · past_sessions · agent_usage
-1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
+1 Nguồn       agent_protocol · git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
 0 Nền         error · process · text
 ```
 
@@ -32,6 +32,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |
 | `runtime` | 1 nguồn | Gọi llama-server trên loopback | `error`, `workspace` |
 | `workspace` | 1 nguồn | Đọc tệp, bỏ tệp bí mật, che dòng bí mật | `error` |
+| `agent_protocol` | 1 nguồn | Trạng thái hoạt động của agent trong bộ nhớ | không |
 | `transcripts` | 1 nguồn | Tìm và đọc bản ghi phiên của Claude và Codex, che bí mật | `workspace` |
 | `error` | 0 nền | Mã lỗi và gợi ý dùng chung | không |
 | `process` | 0 nền | Chạy chương trình khác có giới hạn thời gian | không |
