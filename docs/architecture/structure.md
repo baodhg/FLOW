@@ -87,6 +87,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/output.rs` | Lớp bọc JSON, metadata, cảnh báo cả khi trích dẫn bị loại, sinh schema |
 | `src/page.rs` | Con trỏ và thông tin trang |
 | `src/agent_usage.rs` | Đọc bộ đếm Claude và Codex, gộp phản hồi và ảnh hạn mức trong bộ nhớ |
+| `src/agent_protocol.rs` | Trạng thái hoạt động, sự kiện hội thoại, che bí mật và ghép lượt độc lập với chương trình agent |
 | `src/past_sessions.rs` | Danh sách phiên agent cũ giữ trong bộ nhớ: lọc theo thư mục được phép, tìm không dấu, phân trang |
 | `src/workspace.rs` | Quét repo, bỏ tệp nhạy cảm, che dòng giống bí mật |
 | `src/text.rs` | Bỏ dấu, tách tên định danh, ước lượng số token |
