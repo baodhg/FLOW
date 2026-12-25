@@ -1,4 +1,9 @@
 mod commands;
+mod mcp_access;
+mod mcp_protocol;
+mod mcp_tools;
+
+use std::path::PathBuf;
 
 use std::io::{ErrorKind, Write as _, stdout};
 use std::process::ExitCode;
@@ -16,7 +21,105 @@ struct Cli {
     #[arg(short, long, global = true, action = ArgAction::Count, help = "Log more to stderr; repeat for detail")]
     verbose: u8,
     #[command(subcommand)]
-    command: Command,
+    command: Entry,
+}
+
+#[derive(clap::Subcommand)]
+enum Entry {
+    #[command(flatten)]
+    Core(Command),
+    #[command(about = "Confirm or revoke MCP access for one repository")]
+    McpAccess(Change),
+    #[command(about = "Serve read-only MCP tools over stdio for one approved repository")]
+    Mcp {
+        #[arg(long)]
+        repo: PathBuf,
+    },
+}
+
+#[derive(clap::Args)]
+struct Change {
+    level: mcp_access::Level,
+    #[arg(long)]
+    repo: PathBuf,
+    #[arg(
+        long,
+        help = "Trusted absolute path to FLOW Harness outside this repository"
+    )]
+    harness: Option<PathBuf>,
+}
+
+fn change(change: Change) -> anyhow::Result<()> {
+    use anyhow::ensure;
+    use mcp_access::{Grant, Level, Repository, trusted_program};
+    use std::io::{self, IsTerminal};
+    let repo = Repository::open(&change.repo)?;
+    let harness = change
+        .harness
+        .as_deref()
+        .map(|p| trusted_program(p, &repo.root))
+        .transpose()?;
+    ensure!(
+        change.level != Level::Revoke || harness.is_none(),
+        "revoke does not accept a Harness program"
+    );
+    ensure!(
+        io::stdin().is_terminal() && io::stderr().is_terminal(),
+        "confirm MCP access in an interactive terminal"
+    );
+    let scope = match change.level {
+        Level::Local => {
+            "Local Only. Only use with trusted offline clients. Includes code, rules, memory and plans."
+        }
+        Level::Standard => {
+            "Standard. Clients can forward code and rules to the cloud. Excludes memory and plans."
+        }
+        Level::Extended => {
+            "Extended. Clients can forward code, rules, memory and plans to the cloud."
+        }
+        Level::Revoke => "Revoke MCP access for all clients of this repository.",
+    };
+    eprintln!("Repository {:?}\nHarness {:?}\n{scope}", repo.root, harness);
+    eprintln!("Secret detection may miss data. Already delivered copies cannot be recalled.");
+    eprint!("Type yes to confirm: ");
+    io::stderr().flush()?;
+    let mut confirmation = String::new();
+    io::stdin().read_line(&mut confirmation)?;
+    ensure!(
+        confirmation.trim() == "yes",
+        "cancelled, permissions unchanged"
+    );
+    let local_key = if change.level == Level::Local {
+        let mut bytes = [0; 16];
+        getrandom::fill(&mut bytes)
+            .map_err(|_| anyhow::anyhow!("cannot generate a local MCP key"))?;
+        Some(format!("floc_{:032x}", u128::from_le_bytes(bytes)))
+    } else {
+        None
+    };
+    repo.save(&Grant {
+        local_key: local_key.clone(),
+        root: repo.root.clone(),
+        level: change.level,
+        harness,
+    })?;
+    if let Some(key) = local_key {
+        eprintln!(
+            "Set FLOW_MCP_LOCAL_KEY={key} only in the trusted offline client configuration. Do not export it globally."
+        );
+    }
+    eprintln!("MCP permissions updated.");
+    Ok(())
+}
+
+fn finish(result: anyhow::Result<()>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error:#}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn main() -> ExitCode {
@@ -24,11 +127,21 @@ fn main() -> ExitCode {
         Ok(cli) => cli,
         Err(error) => return reject(&error),
     };
+    let command = match cli.command {
+        Entry::Core(command) => command,
+        Entry::McpAccess(change_request) => return finish(change(change_request)),
+        Entry::Mcp { repo } => {
+            return finish(mcp_access::Repository::open(&repo).and_then(|repository| {
+                mcp_protocol::serve(repository, std::io::stdin().lock(), stdout().lock())
+                    .map_err(Into::into)
+            }));
+        }
+    };
     start_log(cli.verbose);
-    let request = Request::start(cli.command.name());
+    let request = Request::start(command.name());
     let _span = tracing::error_span!("run", request_id = request.id).entered();
-    let json = cli.command.wants_json();
-    let printed = match cli.command.run() {
+    let json = command.wants_json();
+    let printed = match command.run() {
         Ok(answer) => succeed(&request, answer, json),
         Err(error) => return fail(&request, &error, json),
     };
@@ -40,7 +153,13 @@ fn main() -> ExitCode {
 
 fn reject(error: &clap::Error) -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if !error.use_stderr() || !args.iter().any(|arg| arg == "--json") {
+    if args
+        .iter()
+        .find(|arg| Cli::command().find_subcommand(arg).is_some())
+        .is_some_and(|name| name == "mcp" || name == "mcp-access")
+        || !error.use_stderr()
+        || !args.iter().any(|arg| arg == "--json")
+    {
         error.exit();
     }
     let command = args

@@ -1,6 +1,6 @@
 # Lộ trình
 
-Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; mốc kế tiếp là M2.5. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
+Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; M2.5 cũng đã qua cổng ngày 2026-12-26. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
 
 Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng, không đi tiếp. Các ngưỡng đã duyệt, xem lại sau lần đo đầu tiên.
 
@@ -87,6 +87,21 @@ Chỉ bắt đầu triển khai khi M2 có ít nhất 24 câu đúng trong 30 c�
 3. Đặt dữ liệu giả dễ nhận biết trong mã, luật, ghi nhớ và kế hoạch. Đối chiếu cả ba [mức quyền](../architecture/security.md), kể cả sau khi thu hồi quyền. Kiểm tra kết quả, bản văn bản, lỗi, cảnh báo và log. Phần bị lược bỏ phải được báo mà không để lộ nội dung.
 
 Ghi lại tên và phiên bản client cùng kết quả từng phép thử. Hỏi model qua MCP và bàn giao phiên nằm ngoài cổng này.
+
+### Kết quả M2.5 ngày 26/12/2026
+
+Đạt trên macOS arm64 tại máy phát triển. Hai client thử độc lập dùng SDK Python 1.30.0 với Python 3.12.16 và SDK TypeScript 1.32.3 với Node 24.24.0. Mỗi client khởi chạy binary debug qua stdio. Cả hai và các tiến trình con chạy trong sandbox macOS cấm mạng. Nguồn luật là chương trình thử bên ngoài hai repo tạm. Không kết nối dịch vụ của nhà cung cấp model.
+
+| Phép thử | Python | TypeScript |
+|---|---|---|
+| Bắt tay, liệt kê và gọi cả ba công cụ khi chặn mạng | Đạt | Đạt |
+| Hai trang, mỗi trang một tệp, đủ hai tệp khác nhau | Đạt | Đạt |
+| Hai repo đồng thời có cùng từ khoá và dấu riêng, từ chối đổi repo, chương trình, model và quyền | Đạt | Đạt |
+| Local Only, tiêu chuẩn, mở rộng, kiểm cả bản chữ và cấu trúc, không lộ token giả hoặc dữ liệu ngoài quyền | Đạt | Đạt |
+| Thu hồi khi đang chạy, chặn trang sau và ngữ cảnh, đóng client không có log lỗi | Đạt | Đạt |
+
+Đã thử huỷ cấp quyền qua terminal và dùng sai khoá local. Client Python bị từ chối ở cả hai trường hợp. Thu hồi repo thứ nhất không ảnh hưởng tới client TypeScript ở repo thứ hai. Test tiến trình kiểm thêm việc đóng stdin, nguồn luật lỗi, con trỏ cũ, số mục bị loại, trường hợp đổi từ tiêu chuẩn sang local và bỏ repo lồng. Đây là phép đo giao thức bằng hai SDK, chưa đo trong ứng dụng agent thương mại.
+
 
 ## Cổng M1
 

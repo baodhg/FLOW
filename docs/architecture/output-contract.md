@@ -6,6 +6,18 @@ Lý do lựa chọn ở ADR-0009, yêu cầu ở REQ-020. JSON Schema của từ
 
 Với MCP, [ADR-0012](../decisions/ADR-0012-mcp-stdio.md) giữ lớp bọc dữ liệu hoặc lỗi, metadata và cảnh báo bên trong kết quả công cụ. Lỗi giao thức do MCP xử lý riêng. Chỉ tạo bản văn bản từ kết quả đã lọc theo [quyền của repo](security.md). Không sao chép nguyên JSON của CLI vì báo cáo có thể chứa dữ liệu ngoài quyền được cấp. Các schema CLI hiện tại giữ nguyên.
 
+## MCP stdio
+
+Mỗi dòng đầu vào tối đa 64 KiB tính cả ký tự xuống dòng. Thứ tự là `initialize`, `notifications/initialized`, rồi `tools/list` hoặc `tools/call`. Phiên bản giao thức là [2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle). Khi stdin đóng, tiến trình thoát. Mỗi kết quả công cụ có `structuredContent` và một bản JSON tương ứng trong `content[0].text`. Lỗi thực thi có `isError` bằng true.
+
+| Công cụ | Đầu vào | Dữ liệu |
+|---|---|---|
+| `flow_status` | Đối tượng rỗng | Theo từng tên công cụ có `ready`, kèm `reason` khi thiếu nguồn luật hoặc nguồn lỗi. Quyền không hợp lệ trả lỗi chung trước khi truy cập repo |
+| `flow_search` | `query` tối đa 4.096 byte, có thể thêm `limit` và `cursor` | Danh sách đoạn trích cùng vị trí, thông tin trang trong `meta.page` |
+| `flow_context` | `task` một dòng tối đa 4.096 byte, có thể thêm `limit` và `budget` từ 1 đến 32.000 token, mặc định 8.000 | Gói ngữ cảnh có số token, phần đã dùng, phần không vừa và văn bản. Phần ngoài quyền chỉ báo số lượng |
+
+Giới hạn đoạn trích mặc định là 8, từ 1 đến 20. Từ chối tham số lạ. Trong phạm vi một repo, thư mục repo lồng bị loại và được đếm trong `meta.workspace.skipped.hidden`. FLOW không tự đính kèm đường dẫn tuyệt đối của repo hay lỗi gốc của chương trình lấy luật. Đoạn mã và luật dự án có thể chứa đường dẫn do người viết đưa vào.
+
 ## Thành công
 
 ```json
