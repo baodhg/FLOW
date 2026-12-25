@@ -6,7 +6,7 @@ import type { MenuSpec } from "../contextMenus";
 import { pastedText } from "../agentText";
 import { hasMoved, listedBranches, trailText, versionOf } from "../branchTrail";
 import type { BranchGroups } from "../branchTrail";
-import { forgetAgentSession, stopAgentSession, stopWorktreeCommand, writeTerminal } from "../core";
+import { failureReason, forgetAgentSession, openRelease, stopAgentSession, stopWorktreeCommand, writeTerminal } from "../core";
 import type { AgentSession, CompareMode, Failure, InboxItem, Meta, OpenedFolder, PastSession, WorktreeChoice } from "../core";
 import type { InterfaceStore } from "../interfaceStore";
 import {
@@ -193,6 +193,14 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const pickSession = (session: AgentSession) => show({ kind: "agent", session: session.id, worktree: idOf(session) });
   const inbox = useInbox((item) => document.hasFocus() && isShown && shown?.kind === "agent" && shown.session === item.session);
   const openInboxItem = (item: InboxItem) => {
+    if (item.kind === "release") {
+      setContextFailure(undefined);
+      void openRelease().then(
+        () => inbox.markRead([item.id]),
+        (reason: unknown) => setContextFailure(failureReason(reason)),
+      );
+      return;
+    }
     void inbox.markRead(item.read ? [] : [item.id]);
     const session = sessions.find(({ id }) => id === item.session);
     if (session) return pickSession(session);

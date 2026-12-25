@@ -15,6 +15,7 @@ import { START_DOCK, isDockLayout } from "./screens/TerminalDock";
 import { START_RIGHT, START_SHELL, Workspace, isRightLayout, isShellLayout } from "./screens/Workspace";
 import { MODULES, isOverrides, valueOf, withValue } from "./screens/settingsCatalog";
 import type { ModuleId } from "./screens/settingsCatalog";
+import { useUpdates } from "./screens/UpdateSettings";
 import { useAgents } from "./screens/useAgents";
 import { useInterface } from "./screens/useInterface";
 import { useStable } from "./screens/useStable";
@@ -46,6 +47,7 @@ function Desk() {
 
   const theme = useTheme(valueOf(overrides, "appearance.theme"));
   const codeSize = valueOf(overrides, "appearance.code_size") as number;
+  const updates = useUpdates();
   const agents = useAgents(theme, codeSize);
 
   const openSettings = (id: ModuleId) => {
@@ -157,6 +159,7 @@ function Desk() {
               />
               {view === "settings" ? (
                 <SettingsPage
+                  updates={updates}
                   module={module}
                   onModule={setModule}
                   overrides={overrides}

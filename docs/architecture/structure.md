@@ -61,7 +61,7 @@ FLOW/
 | `README.md` | Trang đầu cho người dùng: FLOW là gì, chạy thử |
 | `CONTRIBUTING.md` | Hướng dẫn đóng góp, tiếng Anh |
 | `SECURITY.md` | Cách báo lỗ hổng, tiếng Anh |
-| `Cargo.toml` | Crate lõi, workspace, luật lint dùng chung |
+| `Cargo.toml` | Crate lõi, workspace, phiên bản duy nhất cho bốn crate, luật lint dùng chung |
 | `Cargo.lock` | Khoá phiên bản thư viện; mọi kiểm tra chạy với `--locked` |
 | `clippy.toml` | Ngoại lệ lint cho test |
 | `LICENSE-MIT` | Giấy phép MIT |
@@ -121,6 +121,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/git.rs` | Repo, worktree, diff, bỏ tệp nhạy cảm và cách ly cấu hình git |
 | `tests/cli.rs` | Binary thật: response, lỗi, phân trang, log |
 | `tests/schemas.rs` | JSON Schema trong tài liệu khớp với mã |
+| `tests/version.rs` | Kiểm tra các crate kế thừa phiên bản, Desk và giao diện không khai số riêng |
 | `tests/docs.rs` | Tài liệu khớp với nhau và với mã |
 | `terminal/tests/terminal.rs` | Hành vi của lõi PTY trong crate Desk |
 | `quit/tests/delegate.rs` | Từng câu trả lời tới được AppKit, từng lỗi gắn có nguyên nhân; chạy trên luồng chính |
@@ -131,7 +132,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 |---|---|
 | `desk/Cargo.toml` | Thư viện của Desk; phụ thuộc lõi `flow-local` |
 | `desk/build.rs` | Khai báo lệnh IPC để Tauri sinh quyền cho từng lệnh |
-| `desk/tauri.conf.json` | Cửa sổ, chính sách nội dung, đóng gói |
+| `desk/tauri.conf.json` | Cửa sổ, chính sách nội dung, đóng gói theo phiên bản Cargo |
 | `desk/capabilities/main.json` | Lệnh cửa sổ chính được gọi |
 | `desk/capabilities/resources.json` | Lệnh bảng tài nguyên được gọi |
 | `desk/icons/icon.png` | Icon cửa sổ |
@@ -143,6 +144,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/lib.rs` | Ghép cấu hình, lệnh và cửa sổ |
 | `desk/src/window.rs` | Mở cửa sổ, menu thoát, câu hỏi trước khi đóng hoặc khi macOS thoát Desk, chặn điều hướng, cửa sổ mới và tải tệp |
 | `desk/src/folder.rs` | Giữ thư mục người dùng đã chọn |
+| `desk/src/updates.rs` | Kiểm tra bản phát hành, so phiên bản và mở đúng trang tag đã kiểm |
 | `desk/src/inbox.rs` | Hộp tin: sinh mục khi phiên agent đổi trạng thái, lưu 200 mục, đọc và ghi phần `inbox` của cài đặt |
 | `desk/src/places.rs` | Hai vùng thư mục được phép, đổi mã worktree thành thư mục trong đó |
 | `desk/src/private_file.rs` | Thay một tệp JSON trong thư mục dữ liệu bằng tệp tạm quyền `0600` rồi đổi tên |
@@ -172,6 +174,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/tests/menu.rs` | Mục thoát trên menu macOS đi qua câu hỏi trước khi đóng; chạy trên luồng chính |
 | `desk/tests/terminals.rs` | Terminal qua IPC: phạm vi thư mục, đầu ra, mã thoát, không còn tiến trình khi Desk đóng hoặc bị buộc thoát |
 | `desk/tests/ipc.rs` | Lệnh IPC, phạm vi thư mục, folder thường, worktree và agent |
+| `desk/tests/updates.rs` | Dùng curl và trình mở giả để kiểm giới hạn, lỗi, công tắc, phiên bản và thông báo |
 | `desk/tests/inbox.rs` | Chuỗi trạng thái sinh đúng mục, giới hạn 200, tắt theo loại và worktree, tệp hỏng hoặc không ghi được |
 | `desk/tests/workspace.rs` | Agent chạy trong worktree mới hoặc cây có sẵn, xoá an toàn, cây thư mục, phạm vi tìm và bố cục đã lưu |
 | `desk/tests/ipc.rs` | IPC của Desk, gồm liệt kê folder, chạy agent tại chỗ và chuyển folder thành repo |
@@ -228,6 +231,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/pastSessions.test.ts` | Test nhóm ngày, lý do khoá, đếm tệp bỏ qua, tô chỗ khớp, ghép trang |
 | `ui/src/activity.ts` | Nhóm phiên theo trạng thái, chia tệp cho từng phiên và phần không gán |
 | `ui/src/activity.test.ts` | Test nhóm phiên, nhãn ước đoán và số tệp không hiện |
+| `ui/src/updates.ts` | Lịch kiểm khi mở và sau mỗi 24 giờ |
+| `ui/src/updates.test.ts` | Đồng hồ giả kiểm lịch và huỷ lịch |
 | `ui/src/inbox.ts` | Lọc và xếp mục hộp tin, tìm mục mới, tên worktree để hiện |
 | `ui/src/inbox.test.ts` | Test lọc, mục mới, tên cây và cây đã tắt tiếng |
 | `ui/src/interfaceStore.ts` | Đọc và lưu bố cục vào tệp cài đặt |
@@ -285,6 +290,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/ActivityList.tsx` | Nút đổi Worktree, Agent và Lịch sử ở thanh bên, danh sách Hoạt động |
 | `ui/src/screens/activity.css` | Kiểu của danh sách Hoạt động |
 | `ui/src/screens/Inbox.tsx` | Chuông, bảng Hộp tin và thông báo nổi trong cửa sổ |
+| `ui/src/screens/UpdateSettings.tsx` | Công tắc, kiểm ngay, kết quả và tuổi lần kiểm bản mới |
 | `ui/src/screens/InboxSettings.tsx` | Nhóm Thông báo trong Cài đặt |
 | `ui/src/screens/useInbox.ts` | Nhận hộp tin qua kênh, giữ thông báo nổi, đánh dấu đã đọc |
 | `ui/src/screens/inbox.css` | Kiểu của hộp tin và thông báo nổi |

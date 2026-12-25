@@ -8,7 +8,11 @@ use crate::probe::{self, Exchange, ProbeError, ProbeLimits};
 pub const PROBE_LIMIT: Duration = Duration::from_secs(8);
 const OUTPUT_LIMIT: usize = 64 * 1024;
 const CLAUDE_REQUEST: &str = "{\"type\":\"control_request\",\"request_id\":\"flow-model-discovery\",\"request\":{\"subtype\":\"list_models\"}}\n";
-const CODEX_INITIALIZE: &str = "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"flow\",\"title\":\"FLOW\",\"version\":\"0.1.0\"},\"capabilities\":{}}}\n";
+const CODEX_INITIALIZE: &str = concat!(
+    "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"flow\",\"title\":\"FLOW\",\"version\":\"",
+    env!("CARGO_PKG_VERSION"),
+    "\"},\"capabilities\":{}}}\n"
+);
 const CODEX_INITIALIZED: &str = "{\"method\":\"initialized\",\"params\":{}}\n";
 const CODEX_MODEL_LIST: &str = "{\"id\":2,\"method\":\"model/list\",\"params\":{}}\n";
 

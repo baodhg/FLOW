@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { InboxItem, WorktreeChoice } from "./core.ts";
-import { arrivals, filterInbox, kindLabel, mutedChoices, treeLabel, unreadIds } from "./inbox.ts";
+import { arrivals, mergeToasts, filterInbox, kindLabel, mutedChoices, treeLabel, unreadIds } from "./inbox.ts";
 
 const item = (id: number, kind: InboxItem["kind"], at: number, read = false): InboxItem => ({ id, kind, at, read, agent: "claude", worktree: "/work/flow", branch: "main", session: id });
 const tree = (path: string, repository: string): WorktreeChoice => ({ id: path, path, repository, base_branch: "main", branch: "main", changed: 0, untracked: 0 });
@@ -39,4 +39,21 @@ test("tên cây ghi repo kèm thư mục, cây không còn thì ghi tên thư m�
 test("cây đã tắt tiếng mà không còn trong danh sách vẫn bật lại được", () => {
   const trees = [tree("/work/flow", "flow")];
   assert.deepEqual(mutedChoices(trees, ["/trees/gone", "/work/flow"]), ["/work/flow", "/trees/gone"]);
+});
+
+test("bản mới có loại riêng và chỉ báo một lần cho mỗi phiên bản", () => {
+  const release = { ...item(0, "release", 50), version: "8.4.2", session: null };
+  assert.equal(kindLabel(release.kind), "Bản mới");
+  assert.deepEqual(arrivals(items, [...items, release]), [release]);
+  assert.deepEqual(arrivals([...items, release], [release]), []);
+  const next = { ...release, version: "8.4.3" };
+  assert.deepEqual(arrivals([release], [next]), [next]);
+});
+
+test("bản phát hành kế tiếp thay thông báo nổi đang hiện", () => {
+  const first = { ...item(0, "release", 50), version: "8.4.2", session: null };
+  const next = { ...first, version: "8.4.3" };
+  const fresh = arrivals([first], [next]);
+  assert.deepEqual(mergeToasts([first], [next], fresh), [next]);
+  assert.deepEqual(mergeToasts([next], [], []), []);
 });

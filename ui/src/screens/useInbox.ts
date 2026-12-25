@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { markInboxRead, toFailure, watchInbox } from "../core";
 import type { Failure, InboxItem, InboxState } from "../core";
-import { arrivals, unreadIds } from "../inbox";
+import { arrivals, mergeToasts } from "../inbox";
 import { useStable } from "./useStable";
 
-const MAX_TOASTS = 3;
 const NOTHING: InboxState = { items: [], dropped: 0, problems: [] };
 
 export function useInbox(isWatched: (item: InboxItem) => boolean) {
@@ -27,8 +26,7 @@ export function useInbox(isWatched: (item: InboxItem) => boolean) {
     const fresh = arrivals(before.current, next.items);
     before.current = next.items;
     setState(next);
-    const unread = new Set(unreadIds(next.items));
-    setToasts((shown) => [...shown.filter(({ id }) => unread.has(id)), ...fresh.filter((item) => !isWatched(item))].slice(-MAX_TOASTS));
+    setToasts((shown) => mergeToasts(shown, next.items, fresh.filter((item) => !isWatched(item))));
     void markRead(fresh.filter(isWatched).map(({ id }) => id));
   });
 
