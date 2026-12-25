@@ -209,7 +209,7 @@ export function ActivityList({ list, failure, sessions, branches, shownSession, 
   );
 }
 
-export function SidebarLists({ onChange, root, shownPast, onPast, ...tree }: WorktreeTreeProps & Pick<ActivityListProps, "onChange"> & Omit<HistoryListProps, "turn">) {
+export function SidebarLists({ onChange, root, shownPast, onPast, ...tree }: WorktreeTreeProps & Pick<ActivityListProps, "onChange"> & Omit<HistoryListProps, "turn" | "active">) {
   const [shown, setShown] = useState<"worktrees" | "agents" | "history">("worktrees");
   const [historyTurn, setHistoryTurn] = useState(0);
   const isWanted = needsAttention(tree.sessions);
@@ -242,7 +242,7 @@ export function SidebarLists({ onChange, root, shownPast, onPast, ...tree }: Wor
       {shown === "agents" && <ActivityList {...tree} onChange={onChange} />}
       {shown === "history" && (
         <>
-          <HistoryList key={root} root={root} turn={historyTurn} shownPast={shownPast} onPast={onPast} />
+          <HistoryList key={root} active={tree.sessions} root={root} turn={historyTurn} shownPast={shownPast} onPast={onPast} />
           <div className="hs-collapsed">
             <WorktreeTree {...tree} />
           </div>

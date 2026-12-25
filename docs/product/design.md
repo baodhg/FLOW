@@ -94,7 +94,7 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 Người dùng duyệt ngày 2026-12-25. Đi theo REQ-032.
 
 - Thanh bên có nút đổi giữa "Worktree", "Agent" và "Lịch sử", cạnh đó là nút Đọc lại. Mở Desk thì là Worktree. Có phiên đang chờ hoặc lỗi thì icon ở "Agent" có chấm cam.
-- "Lịch sử" xếp phiên cũ theo ngày, có ô tìm không dấu; chân danh sách nêu nguồn đọc và số tệp bị bỏ qua, bấm vào thì hiện tên và lý do. Bấm một phiên thì mở tab chỉ đọc. Không tiếp tục được thì nút "Tiếp tục" mờ, tooltip nêu lý do.
+- "Lịch sử" xếp phiên cũ theo ngày, có ô tìm không dấu; chân danh sách nêu nguồn đọc và số tệp bị bỏ qua, bấm vào thì hiện tên và lý do. Bấm một phiên thì mở tab chỉ đọc. Nếu phiên còn mở, dòng trong danh sách và đầu tab hiện cùng ký hiệu trạng thái như ở tab agent. Nút chính "Mở phiên" đưa về đúng phiên đó, kể cả khi đã xong lượt. Phiên kết thúc giữ nút "Tiếp tục". Không tiếp tục được thì nút mờ, tooltip nêu lý do. Desk nhận diện phiên theo họ CLI và mã phiên do hook gửi. Khi chưa có mã từ hook, chỉ phiên đã tiếp tục được nhận diện theo mã gốc.
 - "Agent" gồm phiên của mọi worktree, nhóm theo trạng thái: Đang chờ, Lỗi, Đang chạy, Đã dừng, Đã xong. Nhóm rỗng không hiện, nhóm nào cũng gập được và có số phiên.
 - Mỗi phiên có ký hiệu trạng thái, logo hãng, tên, repo, ký hiệu nơi chạy, mốc thời gian, dòng nhánh và số tệp. Nguyên nhân lỗi hoặc mã thoát nằm trong tooltip của dòng.
 - Danh sách tệp chỉ mở sẵn ở phiên đang xem, hiện năm tệp mới đổi nhất, phần còn lại sau nút "Còn N". Tệp có chữ trạng thái như ở Thay đổi; tooltip có đường dẫn và giờ đổi.
@@ -368,7 +368,7 @@ Các cặp chữ và nền đo ngày 2026-12-24 theo công thức WCAG đều t�
 
 ## Logo thương hiệu
 
-Chỗ nào hiện một agent cụ thể thì vẽ logo của hãng làm ra nó: cây, danh sách Agent, tab và đầu tab agent, bảng tạo phiên, Cài đặt Agent, Hook, MCP (kể cả server agent tự khai), thống kê token, danh sách và tab Lịch sử (cả nút mở phiên đang chạy và tên agent ở từng lượt), Hộp tin và thông báo bật lên. Chỗ nói về agent nói chung, như nút tạo phiên, số agent hay tab Agent, dùng icon agent của bộ icon. Tab Lịch sử giữ icon đồng hồ để phân biệt với phiên đang chạy.
+Chỗ nào hiện một agent cụ thể thì vẽ logo của hãng làm ra nó: cây, danh sách Agent, tab và đầu tab agent, bảng tạo phiên, Cài đặt Agent, Hook, MCP (kể cả server agent tự khai), thống kê token, danh sách và tab Lịch sử (cả nút "Mở phiên" và tên agent ở từng lượt), Hộp tin và thông báo bật lên. Chỗ nói về agent nói chung, như nút tạo phiên, số agent hay tab Agent, dùng icon agent của bộ icon. Tab Lịch sử giữ icon đồng hồ để phân biệt với phiên đang chạy.
 
 - Kho nằm ở `ui/src/kit/brands.ts`. Thêm hãng là thêm một mục gồm mã, tên, hình, màu, nguồn, giấy phép và chủ thương hiệu; nơi dùng không phải sửa.
 - Logo chọn theo trường `family`, không theo tên hay nhãn nhà cung cấp. Phiên cũ, số liệu token và hook dùng mã agent `claude` hoặc `codex`.

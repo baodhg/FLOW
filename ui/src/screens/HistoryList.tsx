@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listPastSessions } from "../core";
 import type { PastSession, PastSessionList } from "../core";
 import { AgentBrandIcon, ChevronDownIcon, SearchField, UnlinkIcon } from "../kit";
-import { folderName, groupByDay, markParts, skipLabel, skippedTotals, titleOf } from "../pastSessions";
+import { folderName, groupByDay, markParts, runningCopy, skipLabel, skippedTotals, titleOf } from "../pastSessions";
 import { count, exactTime, shortAge } from "../format";
+import { AgentState, stateName } from "./AgentParts";
+import type { ShownAgent } from "./useAgents";
 import { FailureNotice } from "./FailureNotice";
 import { useAnswer } from "./useReview";
 
@@ -12,13 +14,14 @@ const SEARCH_DELAY = 150;
 export interface HistoryListProps {
   root: string | undefined;
   turn: number;
+  active: ShownAgent[];
   shownPast: string | undefined;
   onPast: (session: PastSession, isPinned: boolean) => void;
 }
 
 export const Marked = ({ text, query }: { text: string; query: string }) => <>{markParts(text, query).map((part, index) => (part.isMatch ? <mark key={index}>{part.text}</mark> : part.text))}</>;
 
-function Row({ session, query, now, isShown, onPast }: { session: PastSession; query: string; now: number; isShown: boolean; onPast: HistoryListProps["onPast"] }) {
+function Row({ session, live, query, now, isShown, onPast }: { session: PastSession; live: ShownAgent | undefined; query: string; now: number; isShown: boolean; onPast: HistoryListProps["onPast"] }) {
   const tip = [titleOf(session), session.folder, session.branch, exactTime(session.last_active_at)].filter(Boolean).join("\n");
   return (
     <li>
@@ -28,7 +31,10 @@ function Row({ session, query, now, isShown, onPast }: { session: PastSession; q
           <b>
             <Marked text={titleOf(session)} query={query} />
           </b>
-          <time className="ws-time" data-tip={exactTime(session.last_active_at)}>{shortAge(session.last_active_at, now)}</time>
+          <span className="hs-when">
+            {live && <span role="img" aria-label={stateName(live)}><AgentState session={live} /></span>}
+            <time className="ws-time" data-tip={exactTime(session.last_active_at)}>{shortAge(session.last_active_at, now)}</time>
+          </span>
           <small className="hs-place">
             <span>{session.agent}</span>
             <span data-missing={!session.folder_exists || undefined}>
@@ -96,7 +102,7 @@ function Sources({ list }: { list: PastSessionList }) {
   );
 }
 
-export function HistoryList({ root, turn, shownPast, onPast }: HistoryListProps) {
+export function HistoryList({ root, turn, active, shownPast, onPast }: HistoryListProps) {
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
@@ -135,7 +141,7 @@ export function HistoryList({ root, turn, shownPast, onPast }: HistoryListProps)
               {!closed.has(title) && (
                 <ul>
                   {sessions.map((session) => (
-                    <Row key={session.id} session={session} query={list.query} now={now} isShown={session.id === shownPast} onPast={onPast} />
+                    <Row key={session.id} session={session} live={runningCopy(session, active)} query={list.query} now={now} isShown={session.id === shownPast} onPast={onPast} />
                   ))}
                 </ul>
               )}

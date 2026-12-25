@@ -235,9 +235,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/branchTrail.test.ts` | Test dòng nhánh, danh sách nhánh và chế độ diff |
 | `ui/src/agentUsage.ts` | Gộp token theo giờ, ngày, agent, model, worktree và phiên; tình trạng ảnh chụp hạn mức |
 | `ui/src/agentUsage.test.ts` | Test tổng các cột, so với khoảng trước, phần gộp và hạn mức cũ |
-| `ui/src/pastSessions.ts` | Nhóm phiên cũ theo ngày, lý do không tiếp tục được, tô chỗ khớp, ghép trang |
-| `ui/src/pastSessions.test.ts` | Test nhóm ngày, lý do khoá, đếm tệp bỏ qua, tô chỗ khớp, ghép trang |
-| `ui/src/activity.ts` | Nhóm phiên theo trạng thái, chia tệp cho từng phiên và phần không gán |
+| `ui/src/pastSessions.ts` | Ghép phiên đang mở theo họ CLI và mã, nhóm phiên cũ theo ngày, lý do không tiếp tục được, tô chỗ khớp, ghép trang |
+| `ui/src/pastSessions.test.ts` | Test ghép phiên đang mở, nhóm ngày, lý do khoá, đếm tệp bỏ qua, tô chỗ khớp, ghép trang |
+| `ui/src/activity.ts` | Nhận biết phiên còn hoạt động, nhóm phiên theo trạng thái, chia tệp cho từng phiên và phần không gán |
 | `ui/src/activity.test.ts` | Test nhóm phiên, nhãn ước đoán và số tệp không hiện |
 | `ui/src/updates.ts` | Lịch kiểm khi mở và sau mỗi 24 giờ |
 | `ui/src/updates.test.ts` | Đồng hồ giả kiểm lịch và huỷ lịch |
@@ -302,8 +302,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/InboxSettings.tsx` | Nhóm Thông báo trong Cài đặt |
 | `ui/src/screens/useInbox.ts` | Nhận hộp tin qua kênh, giữ thông báo nổi, đánh dấu đã đọc |
 | `ui/src/screens/inbox.css` | Kiểu của hộp tin và thông báo nổi |
-| `ui/src/screens/HistoryList.tsx` | Danh sách Lịch sử: tìm phiên cũ, nhóm theo ngày, nguồn và tệp bị bỏ qua |
-| `ui/src/screens/HistoryTab.tsx` | Tab phiên cũ chỉ đọc, xem lượt trước và nút Tiếp tục |
+| `ui/src/screens/HistoryList.tsx` | Danh sách Lịch sử: tìm phiên cũ, hiện trạng thái phiên còn mở, nhóm theo ngày, nguồn và tệp bị bỏ qua |
+| `ui/src/screens/HistoryTab.tsx` | Tab phiên cũ chỉ đọc, xem lượt trước, Mở phiên hoặc Tiếp tục |
 | `ui/src/screens/history.css` | Kiểu của Lịch sử và tab phiên cũ |
 | `ui/src/screens/worktrees.ts` | Tên, mã và nhánh của worktree để hiện |
 | `ui/src/screens/NewAgent.tsx` | Bảng tạo phiên: worktree mới hoặc chạy tại đây |
