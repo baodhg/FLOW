@@ -456,3 +456,25 @@ fn hook_thiếu_mã_vẫn_báo_trạng_thái_còn_json_hỏng_bị_đếm_và_b�
     assert_eq!(live["state"], "waiting");
     assert_eq!(live["agent_session_id"], CLAUDE_ID);
 }
+
+#[test]
+fn hai_lệnh_tiếp_tục_đồng_thời_chỉ_mở_một_phiên() {
+    let desk = Desk::open();
+    let repo = desk.base.join("open/repo");
+    desk.claude(CLAUDE_ID, &repo);
+    let history = desk.app.state::<flow_local::past_sessions::PastSessions>();
+    let past = history.find(&[repo], CLAUDE_ID).unwrap();
+    let agents = desk.app.state::<flow_desk::agents::AgentRuntime>();
+    let ready = std::sync::Barrier::new(2);
+    let resume = || {
+        ready.wait();
+        agents.resume(&past)
+    };
+    let results = std::thread::scope(|scope| {
+        let other = scope.spawn(resume);
+        [resume(), other.join().unwrap()]
+    });
+    assert_eq!(results.iter().filter(|answer| answer.is_ok()).count(), 1);
+    let error = results.into_iter().find_map(Result::err).unwrap();
+    assert!(error.to_string().contains("already running"), "{error}");
+}
