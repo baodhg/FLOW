@@ -377,9 +377,9 @@ requirements:
     decision: agreed
     source: "Người dùng ngày 2026-12-24: phát triển FLOW theo các tính năng tiêu biểu của Orca. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất"
     milestone: later
-    delivery: planned
+    delivery: partial
     acceptance:
       - Xem diff của từng worktree so với nhánh gốc, theo tệp và theo dòng
       - Ghi nhận xét vào dòng và gửi thành yêu cầu mới cho agent của worktree đó
       - Không tự commit, push hay mở PR; người dùng tự làm hoặc bấm từng việc
-    evidence: []
+    evidence: [src/git.rs, tests/git.rs, desk/src/review.rs, desk/tests/ipc.rs, ui/src/screens/DiffPanel.tsx, ui/src/review.ts, ui/src/review.test.ts]

@@ -358,6 +358,8 @@ export const CodeSearchIcon = () => (
 export const AgentIcon = () => (
   <Icon><path d="M10 2.5l2 2 2.8-.2.7 2.7 2.2 1.8-1.2 2.5-2.8.4L14 14.2l-2.5-.6L10 16l-1.5-2.4-2.5.6-1.7-2.1-2.8-.4-1.2-2.5 2.2-1.8.7-2.7 2.8.2z" transform="translate(1.5 1) scale(.85)" /><circle cx="10" cy="10" r="2.5" /></Icon>
 );
+export const CommentIcon = () => <Icon><path d="M3 4.5h14v10H9l-4.5 3v-3H3z" /><path d="M6 8h8M6 11h5" /></Icon>;
+export const EditIcon = () => <Icon><path d="M4 14.5L13.8 4.7a1.8 1.8 0 0 1 2.5 2.5L6.5 17H4z" /><path d="M11.8 6.7l2.5 2.5" /></Icon>;
 export const TrashIcon = () => <Icon><path d="M3.5 5.5h13M8 5.5V3.5h4v2M5.5 5.5l.7 11h7.6l.7-11M8 8v5.5M12 8v5.5" /></Icon>;
 export const FoldIcon = () => <Icon><rect x="3" y="3" width="14" height="14" rx="2" /><path d="M8 3v14M13.5 7.5L11 10l2.5 2.5" /></Icon>;
 export const UnfoldIcon = () => <Icon><rect x="3" y="3" width="14" height="14" rx="2" /><path d="M8 3v14M11 7.5l2.5 2.5-2.5 2.5" /></Icon>;
@@ -397,5 +399,25 @@ export const MaximizeIcon = () => (
 export const RestoreIcon = () => (
   <Icon>
     <path d="M16 9h-5V4M11 9l5.5-5.5M4 11h5v5M9 11l-5.5 5.5" />
+  </Icon>
+);
+
+export const SplitIcon = () => (
+  <Icon>
+    <rect x="2.5" y="3.5" width="15" height="13" rx="3" />
+    <path d="M10 3.5v13M5.5 8h2M5.5 11h2M12.5 8h2M12.5 11h2" />
+  </Icon>
+);
+
+export const InlineIcon = () => (
+  <Icon>
+    <rect x="2.5" y="3.5" width="15" height="13" rx="3" />
+    <path d="M6 7.5h8M6 10h8M6 12.5h5" />
+  </Icon>
+);
+
+export const OpenFileIcon = () => (
+  <Icon>
+    <path d="M11 3.5H6A1.5 1.5 0 0 0 4.5 5v10A1.5 1.5 0 0 0 6 16.5h8a1.5 1.5 0 0 0 1.5-1.5V9.5M12.5 3.5h4v4M16.2 3.8L10 10" />
   </Icon>
 );

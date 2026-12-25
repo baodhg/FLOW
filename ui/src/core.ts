@@ -11,6 +11,12 @@ export interface OpenedFile {
   redacted_lines: number;
 }
 
+export interface WorktreeChoice { id: string | null; path: string; repository: string; base_branch: string | null; branch: string | null; changed: number; untracked: number }
+export interface WorktreeList { worktrees: WorktreeChoice[]; unreadable: { path: string; reason: string }[]; skipped: number }
+export interface DiffLine { kind: " " | "+" | "-"; old_line: number | null; new_line: number | null; text: string }
+export interface DiffFile { path: string; status: "added" | "modified" | "deleted" | "renamed" | "untracked"; old_path: string | null; hunks: { header: string; lines: DiffLine[] }[] }
+export interface DiffReport { worktree: string; base_branch: string; merge_base: string; files: DiffFile[]; omitted: { path: string; reason: string }[]; redacted_lines: number; truncated: boolean }
+
 export interface ConfiguredAgent { name: string; provider: string; enabled: boolean; program_found: boolean }
 export interface AgentSession { id: number; name: string; provider: string; branch: string; worktree: string; state: "running" | "waiting" | "exited" | "failed"; exit_code: number | null; last_output: string; discarded_output_bytes: number; error: string | null; changed_files: number; added_lines: number; removed_lines: number; }
 
@@ -74,6 +80,8 @@ interface Commands {
   choose_folder: { input: undefined; output: OpenedFolder | null };
   search: { input: { query: string; limit: number; cursor: string | null }; output: Success<Hit[]> };
   read_file: { input: { path: string }; output: Success<OpenedFile> };
+  list_worktrees: { input: undefined; output: Success<WorktreeList> };
+  read_diff: { input: { worktree: string }; output: Success<DiffReport> };
   terminal_folders: { input: undefined; output: Success<TerminalFolders> };
   open_terminal: { input: TerminalSize & { path: string; output: OutputChannel }; output: number };
   write_terminal: { input: { id: number; input: string }; output: null };
@@ -107,6 +115,8 @@ export const currentFolder = () => call("current_folder");
 export const chooseFolder = () => call("choose_folder");
 export const search = (query: string, limit: number, cursor: string | null) => call("search", { query, limit, cursor });
 export const readFile = (path: string) => call("read_file", { path });
+export const listWorktrees = () => call("list_worktrees");
+export const readDiff = (worktree: string) => call("read_diff", { worktree });
 
 export const terminalFolders = () => call("terminal_folders");
 export const writeTerminal = (id: number, input: string) => call("write_terminal", { id, input });

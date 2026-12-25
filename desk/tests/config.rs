@@ -90,6 +90,8 @@ fn capability_chỉ_cấp_đúng_lệnh_của_app_cho_cửa_sổ_chính() {
         "allow-remove-agent-worktree",
         "allow-open-terminal",
         "allow-read-file",
+        "allow-list-worktrees",
+        "allow-read-diff",
         "allow-resize-terminal",
         "allow-search",
         "allow-terminal-folders",

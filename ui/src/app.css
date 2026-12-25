@@ -15,6 +15,7 @@ body{margin:0}
 .app[data-theme="dark"] ::selection{background:color-mix(in srgb,var(--fl-ink) 26%,var(--fl-surface))}
 .app .fl-code mark::selection{color:var(--fl-ink);background:color-mix(in srgb,var(--fl-accent) 32%,var(--fl-accent-soft))}
 .app[data-theme="dark"] .fl-code mark::selection{color:var(--fl-on-accent);background:color-mix(in srgb,var(--fl-accent) 72%,var(--fl-ink))}
+.cs-root{display:grid;min-width:0;min-height:0}
 .cs-head{padding:10px 10px 0;display:grid;gap:8px;flex:none}
 .cs-query{margin:0}
 .cs-query label{padding-right:4px}
