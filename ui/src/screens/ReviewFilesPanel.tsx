@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import type { ListedBranch } from "../branchTrail";
 import { count } from "../format";
 import { BranchIcon, ChevronDownIcon, IconButton, MenuButton, Pane, RefreshIcon } from "../kit";
 import type { MenuItem } from "../kit";
@@ -6,7 +7,7 @@ import { ReviewNotice, branchName, readinessOf, useReview } from "./ReviewContex
 import { LineCounts, ReviewFiles } from "./ReviewFiles";
 import { useStepKeys } from "./useStepKeys";
 
-export function ReviewFilesPanel() {
+export function ReviewFilesPanel({ branches, onBranch }: { branches: ListedBranch[]; onBranch: (name: string) => void }) {
   const review = useReview();
   const { diff, report, choices, unreadable, choice, base, files, selection, notes, step, reload } = review;
   const root = useRef<HTMLDivElement>(null);
@@ -38,7 +39,7 @@ export function ReviewFilesPanel() {
         bar={
           <MenuButton label="So sánh" className="fl-scope rv-compare" tip={choice?.path} items={worktreeItems} onPick={review.onWorktree}>
             <BranchIcon />
-            <b>{choice ? branchName(choice) : "Chọn worktree"}</b>
+            <b>{review.title ?? "Chọn worktree"}</b>
             {choice && <span>← {base}</span>}
             <ChevronDownIcon />
           </MenuButton>
@@ -55,7 +56,7 @@ export function ReviewFilesPanel() {
                 <RefreshIcon />
               </IconButton>
             </div>
-            <ReviewFiles files={files} omitted={report?.omitted ?? []} current={selection?.path} notedCount={(path) => notes.comments.filter((item) => item.path === path).length} onOpen={review.openFile} />
+            <ReviewFiles branches={branches} branch={review.branch} onBranch={onBranch} files={files} omitted={report?.omitted ?? []} current={selection?.path} notedCount={(path) => notes.comments.filter((item) => item.path === path).length} onOpen={review.openFile} />
           </>
         ) : (
           <div className="rv-notice" aria-busy={readinessOf(review) === "loading"}>

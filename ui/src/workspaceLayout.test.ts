@@ -84,6 +84,15 @@ test("bỏ tab không còn dùng được thì nhóm trống cũng mất", () =>
   assert.equal(keepTabs(kept, () => true), kept);
 });
 
+test("diff của một nhánh là tab riêng bên cạnh diff của worktree, mở lại thì về đúng tab đó", () => {
+  const branch: WorkTab = { kind: "diff", worktree: ".", branch: "feat/x" };
+  const both = openTab(open([diff]), branch);
+  assert.deepEqual(names(both), { main: ["diff:.", 'branch:[".","feat/x"]'] });
+  assert.deepEqual(names(openTab(both, branch)), names(both));
+  assert.ok(isCentre(JSON.parse(JSON.stringify(both))));
+  assert.equal(isCentre(JSON.parse(JSON.stringify(both).replace('"branch":"feat/x"', '"branch":1'))), false);
+});
+
 test("đổi cỡ hai nhóm có chặn dưới và chặn trên", () => {
   const two = splitGroup(open([agent(1), diff]), "row", "g2");
   assert.deepEqual(resizeGroups(two, [], 0.99).tree, { direction: "row", ratio: 0.9, first: "main", second: "g2" });

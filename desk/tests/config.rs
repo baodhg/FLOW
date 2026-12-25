@@ -93,6 +93,7 @@ fn capability_chỉ_cấp_đúng_lệnh_của_app_cho_cửa_sổ_chính() {
         "allow-list-worktrees",
         "allow-read-diff",
         "allow-attach-agent",
+        "allow-watch-branches",
         "allow-list-folder",
         "allow-read-interface",
         "allow-save-interface",

@@ -58,13 +58,14 @@ Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [A
 - Trang không có API chạy lệnh tự do. Mỗi lệnh IPC nhận tham số có kiểu, ví dụ mã terminal hoặc mã worktree, và lõi Rust tự ghép đường dẫn từ hai vùng được phép ở dưới.
 - Đường ghi mới chỉ có hai: tạo và xoá worktree trong thư mục worktree người dùng chọn, và tệp cài đặt theo ADR-0013. Xoá worktree bẩn phải hỏi lại và nêu số tệp; không bao giờ xoá worktree chính.
 - Mặc định mỗi agent có worktree riêng. Chỉ chạy trong cây có sẵn khi người dùng chọn rõ cho lần đó; lựa chọn này không được lưu. FLOW không xoá cây nó không tạo, và không xoá cây còn agent khác đang chạy.
+- Điểm xuất phát của agent và lịch sử nhánh chỉ nằm trong bộ nhớ của Desk, không ghi tệp. Theo dõi nhánh chỉ đọc tệp ref, reflog và chạy git chỉ đọc qua `run_git`. Tên nhánh trang gửi lên phải đúng là một nhánh cục bộ có thật thì mới đọc diff.
 - Desk đọc, tìm và chạy trong đúng hai vùng: thư mục đang mở, và thư mục worktree người dùng chọn rõ trong Cài đặt. Người dùng chốt ngày 2026-12-24 cho REQ-026. Chưa chọn thư mục worktree thì chỉ còn thư mục đang mở. Mọi nơi khác bị từ chối, kể cả worktree git báo có và liên kết tượng trưng trỏ ra ngoài. Trang chỉ gửi mã worktree, không đặt được hai vùng này; lõi kiểm lại đường dẫn ở mỗi lần gọi.
 - Mọi tiến trình con nằm trong một nhóm tiến trình do Desk giữ. Đóng Desk thì dừng cả nhóm. Desk chạy kèm một tiến trình canh từ chính binary của nó, chỉ đọc một pipe từ Desk và không ghi tệp. Pipe đóng, kể cả khi Desk bị buộc thoát, thì tiến trình canh dừng mọi phiên còn sót, gồm tiến trình đã tách phiên, rồi tự thoát. Người dùng duyệt cách này ngày 2026-12-24.
 - Webview không có mạng ngoài trang trong binary. FLOW không gửi mã ra ngoài máy. Agent trên mây do người dùng chạy thì tự gửi mã tới nhà cung cấp của nó; Desk ghi rõ điều này trên mỗi agent.
 - Nội dung terminal, diff và đầu ra agent hiện như văn bản, không bao giờ như HTML.
 - Có test cho từng điều kiện, gồm hook `post-checkout`, filter process nạp qua `includeIf`, tham số giả làm đường dẫn ngoài hai vùng được phép và tiến trình con cố sống sót khi Desk đóng.
 
-Đã có trong mã: agent PTY chạy dưới cùng Supervisor và tiến trình canh với terminal; chương trình và tham số lấy từ settings file, mặc định Claude/Codex tìm thấy trong PATH nhưng tắt; tạo/xoá worktree với cách ly Git; IPC chỉ nhận mã worktree, tên agent và nơi chạy; giao diện hiện trạng thái và nhãn nhà cung cấp của từng phiên. Test gồm repo tạm có hook/filter độc, worktree bẩn, chương trình giả và Desk bị SIGKILL. Một cửa sổ `main`, capability cấp 24 lệnh IPC, chính sách nội dung chặn nguồn ngoài binary.
+Đã có trong mã: agent PTY chạy dưới cùng Supervisor và tiến trình canh với terminal; chương trình và tham số lấy từ settings file, mặc định Claude/Codex tìm thấy trong PATH nhưng tắt; tạo/xoá worktree với cách ly Git; IPC chỉ nhận mã worktree, tên agent và nơi chạy; giao diện hiện trạng thái và nhãn nhà cung cấp của từng phiên. Test gồm repo tạm có hook/filter độc, worktree bẩn, chương trình giả và Desk bị SIGKILL. Một cửa sổ `main`, capability cấp 25 lệnh IPC, chính sách nội dung chặn nguồn ngoài binary.
 
 Terminal:
 

@@ -397,6 +397,10 @@ fn parse_status(path: &str, branch: Option<String>, detached: bool, text: &str) 
 }
 
 pub fn diff_inside(folder: &Path, worktree: &str) -> Result<DiffReport> {
+    diff(&worktree_inside(folder, worktree)?)
+}
+
+pub fn worktree_inside(folder: &Path, worktree: &str) -> Result<PathBuf> {
     let path = open_folder(folder, worktree)?;
     let top = read(&path, &["rev-parse", "--show-toplevel"])?;
     let listed = parse_worktrees(&read(&path, &["worktree", "list", "--porcelain"])?);
@@ -410,7 +414,7 @@ pub fn diff_inside(folder: &Path, worktree: &str) -> Result<DiffReport> {
             )
         },
     )?;
-    diff(&path)
+    Ok(path)
 }
 
 pub fn diff(worktree: &Path) -> Result<DiffReport> {
@@ -418,39 +422,47 @@ pub fn diff(worktree: &Path) -> Result<DiffReport> {
 }
 
 pub fn diff_with_base(worktree: &Path, requested_base: Option<&str>) -> Result<DiffReport> {
+    diff_commit_with_base(worktree, requested_base, None)
+}
+
+pub(crate) fn diff_commit_with_base(
+    worktree: &Path,
+    requested_base: Option<&str>,
+    commit: Option<&str>,
+) -> Result<DiffReport> {
     let path = worktree.canonicalize().map_err(|error| {
         Error::new(ErrorCode::WorkspaceUnreadable, "cannot open worktree").caused_by(error)
     })?;
     read(&path, &["rev-parse", "--show-toplevel"])?;
     let (base_name, base_ref) = resolve_diff_base(&path, requested_base)?;
-    let merge = read(&path, &["merge-base", &base_ref, "HEAD"])?;
+    let merge = read(&path, &["merge-base", &base_ref, commit.unwrap_or("HEAD")])?;
     let merge = merge.trim().to_owned();
-    diff_from_commit(&path, &base_name, &merge)
+    diff_from_commit(&path, &base_name, &merge, commit)
 }
 
 pub(crate) fn diff_from_commit(
     worktree: &Path,
     base_name: &str,
     merge: &str,
+    commit: Option<&str>,
 ) -> Result<DiffReport> {
     let path = worktree.canonicalize().map_err(|error| {
         Error::new(ErrorCode::WorkspaceUnreadable, "cannot open worktree").caused_by(error)
     })?;
     let top = read(&path, &["rev-parse", "--show-toplevel"])?;
     let top = Path::new(top.trim_end_matches('\n'));
-    let listed = read(
-        &path,
-        &[
-            "diff",
-            "--no-ext-diff",
-            "--find-renames",
-            "--no-relative",
-            "--ignore-submodules=all",
-            "--name-status",
-            "-z",
-            merge,
-        ],
-    )?;
+    let mut listing = vec![
+        "diff",
+        "--no-ext-diff",
+        "--find-renames",
+        "--no-relative",
+        "--ignore-submodules=all",
+        "--name-status",
+        "-z",
+        merge,
+    ];
+    listing.extend(commit);
+    let listed = read(&path, &listing)?;
     let changes = parse_changes(&listed);
     let hides_a_side = changes.iter().any(|(old, new)| {
         old.is_some_and(|old| diff_skip_reason(old).is_some() || diff_skip_reason(new).is_some())
@@ -460,28 +472,26 @@ pub(crate) fn diff_from_commit(
     } else {
         "--find-renames"
     };
-    let result = run_git(
-        &[
-            "-c",
-            "core.quotePath=false",
-            "-c",
-            "diff.suppressBlankEmpty=false",
-            "diff",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--no-color",
-            renames,
-            "--no-relative",
-            "--src-prefix=a/",
-            "--dst-prefix=b/",
-            "--ignore-submodules=all",
-            "--unified=3",
-            merge,
-        ],
-        &path,
-        GIT_TIMEOUT,
-    )
-    .map_err(|error| Error::new(ErrorCode::WorkspaceUnreadable, error.to_string()))?;
+    let mut content = vec![
+        "-c",
+        "core.quotePath=false",
+        "-c",
+        "diff.suppressBlankEmpty=false",
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        renames,
+        "--no-relative",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "--ignore-submodules=all",
+        "--unified=3",
+        merge,
+    ];
+    content.extend(commit);
+    let result = run_git(&content, &path, GIT_TIMEOUT)
+        .map_err(|error| Error::new(ErrorCode::WorkspaceUnreadable, error.to_string()))?;
     require(result.success, ErrorCode::WorkspaceUnreadable, || {
         result.stderr.trim().to_owned()
     })?;
@@ -506,7 +516,10 @@ pub(crate) fn diff_from_commit(
             .collect();
         omitted.extend(cut);
     }
-    let untracked = read(top, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let untracked = match commit {
+        Some(_) => String::new(),
+        None => read(top, &["ls-files", "--others", "--exclude-standard", "-z"])?,
+    };
     let mut new_bytes = 0;
     for name in untracked.split_terminator('\0') {
         match read_new_file(top, name) {

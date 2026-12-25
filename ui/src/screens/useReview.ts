@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { listWorktrees, readDiff, toFailure } from "../core";
-import type { DiffReport, Failure, Success, WorktreeList } from "../core";
+import type { CompareMode, Failure, LabeledDiff, Success, WorktreeList } from "../core";
 
 export interface Answer<T> {
   data?: T;
@@ -41,7 +41,7 @@ export function useWorktrees(folder: string | undefined): Answer<WorktreeList> {
   return useAnswer(folder === undefined ? undefined : ask);
 }
 
-export function useDiff(worktree: string | undefined): Answer<DiffReport> {
-  const ask = useCallback(() => readDiff(worktree!), [worktree]);
+export function useDiff(worktree: string | undefined, mode: CompareMode, branch: string | undefined): Answer<LabeledDiff> {
+  const ask = useCallback(() => readDiff(worktree!, mode, branch), [worktree, mode, branch]);
   return useAnswer(worktree === undefined ? undefined : ask);
 }

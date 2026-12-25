@@ -177,6 +177,14 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.exit_code` | số nguyên hoặc null | Mã thoát agent |
 | `AgentSessionInfo.running_seconds` | số nguyên | Số giây đã chạy; dừng đếm khi tiến trình kết thúc |
 | `AgentSessionInfo.error` | chuỗi hoặc null | Lỗi tiến trình hoặc đọc đầu ra |
+| `BranchStatus.worktree` | đường dẫn | Cây được theo dõi |
+| `BranchStatus.start` | `BranchPoint` hoặc null | Điểm xuất phát của cây; null khi không chụp được |
+| `BranchStatus.current` | `BranchPoint` hoặc null | Nhánh và commit hiện tại; null khi không đọc được |
+| `BranchStatus.changed_files` | số nguyên | Số tệp đang thay đổi |
+| `BranchStatus.trail` | `BranchTrail` hoặc null | Lịch sử nhánh từ điểm xuất phát; null khi chưa đọc hoặc không đọc được |
+| `BranchStatus.error` | `ErrorBody` hoặc null | Lý do không chụp hoặc không đọc được |
+| `BranchPoint.branch` | chuỗi hoặc null | Nhánh; null nếu tách rời |
+| `BranchPoint.head` | chuỗi | SHA của HEAD |
 | `WorktreeList.worktrees` | danh sách `WorktreeChoice` | Worktree của các repo trong thư mục đang mở |
 | `WorktreeList.unreadable` | danh sách `UnreadableRepository` | Repo không đọc được |
 | `WorktreeList.skipped` | số nguyên | Số liên kết tượng trưng không đi theo |
@@ -201,6 +209,8 @@ Tham số trang gửi lên:
 |---|---|
 | `options` của `search` | `case`, `word`, `regex`, và `scope`: danh sách mã worktree, vắng là cả thư mục đang mở |
 | `place` của `create_agent_session` | `kind` là `new_worktree`, kèm `name` và `base`, hoặc `here` để chạy trong cây có sẵn |
+| `mode`, `branch` của `read_diff` | `mode` là một giá trị của `DiffMode`; `branch` là tên nhánh cục bộ, vắng thì đọc cây đang có |
+| `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |
 | `name`, `value` của `save_interface` | Tên và giá trị một phần bố cục, lưu dưới khoá `interface` của tệp cài đặt; `null` là xoá |
 
 ### Lớp bọc chung

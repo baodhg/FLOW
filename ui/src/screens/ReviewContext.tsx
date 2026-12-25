@@ -1,6 +1,7 @@
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import type { WorktreeChoice, WorktreeList } from "../core";
+import { baseName, compareModes } from "../branchTrail";
+import type { CompareMode, WorktreeChoice, WorktreeList } from "../core";
 import { Button, RefreshIcon } from "../kit";
 import { changePosition, placeOf, quoteOf, stepChange } from "../review";
 import type { LineRange } from "../review";
@@ -29,20 +30,31 @@ export function firstChoice(worktrees: WorktreeChoice[]): string | undefined {
   return wanted?.id ?? undefined;
 }
 
+export const reviewKey = (worktree: string, branch?: string): string => (branch === undefined ? worktree : JSON.stringify([worktree, branch]));
+export const notesKey = (review: string, mode: CompareMode): string => JSON.stringify([review, mode]);
+export const DEFAULT_MODE: CompareMode = "against_base";
+export const usableMode = (wanted: CompareMode | undefined, hasStart: boolean, branch?: string): CompareMode => (wanted && compareModes(hasStart, branch).includes(wanted) ? wanted : DEFAULT_MODE);
+
 interface ReviewInput {
   worktree: string | undefined;
+  branch?: string;
+  mode: CompareMode;
+  hasStart: boolean;
+  version: string;
+  onMode: (key: string, mode: CompareMode) => void;
   session: ReviewSession;
   list: Answer<WorktreeList>;
   onWorktree: (id: string) => void;
 }
 
-function useReviewState({ worktree, session, list, onWorktree }: ReviewInput) {
+function useReviewState({ worktree, branch, mode, hasStart, version, onMode, session, list, onWorktree }: ReviewInput) {
   const choices = list.data?.worktrees ?? [];
   const unreadable = list.data?.unreadable ?? [];
   const choice = choices.find((item) => item.id !== null && item.id === worktree);
-  const diff = useDiff(worktree);
-  const report = diff.data;
-  const pending = choice && choice.changed + choice.untracked;
+  const diff = useDiff(worktree, mode, branch);
+  const report = diff.data?.report;
+  const key = reviewKey(worktree ?? "", branch);
+  const pending = choice && `${choice.changed + choice.untracked}:${version}`;
   const read = useRef(pending);
   useEffect(() => {
     if (read.current !== undefined && read.current !== pending) diff.reload();
@@ -55,8 +67,8 @@ function useReviewState({ worktree, session, list, onWorktree }: ReviewInput) {
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const stack = useRef<HTMLDivElement>(null);
 
-  const notes = session.notesOf(worktree ?? "");
-  const update = (change: Parameters<ReviewSession["update"]>[1]) => session.update(worktree ?? "", change);
+  const notes = session.notesOf(notesKey(key, mode));
+  const update = (change: Parameters<ReviewSession["update"]>[1]) => session.update(notesKey(key, mode), change);
 
   const at = files.findIndex((item) => item.file.path === selection?.path);
   const active = files[at];
@@ -65,7 +77,7 @@ function useReviewState({ worktree, session, list, onWorktree }: ReviewInput) {
   useEffect(() => {
     setFolded(new Set());
     setSelection(undefined);
-  }, [worktree]);
+  }, [worktree, branch, mode]);
 
   useEffect(() => {
     if (files.length === 0) return;
@@ -126,7 +138,13 @@ function useReviewState({ worktree, session, list, onWorktree }: ReviewInput) {
     unreadable,
     worktree,
     choice,
-    base: report?.base_branch ?? choice?.base_branch ?? "main",
+    branch,
+    title: branch ?? (choice && branchName(choice)),
+    mode,
+    modes: compareModes(hasStart, branch).map((value) => ({ value, notes: session.notesOf(notesKey(key, value)).comments.length })),
+    onMode: (next: CompareMode) => onMode(key, next),
+    isFallback: diff.data !== undefined && diff.data.fallback_reason !== null,
+    base: diff.data ? baseName(diff.data) : (choice?.base_branch ?? "main"),
     onWorktree,
     files,
     changes,
@@ -160,13 +178,13 @@ export class ReviewShelf {
   private readonly reviews = new Map<string, Review>();
   private readonly watchers = new Set<() => void>();
 
-  put(worktree: string, review: Review | undefined) {
-    if (review) this.reviews.set(worktree, review);
-    else this.reviews.delete(worktree);
+  put(key: string, review: Review | undefined) {
+    if (review) this.reviews.set(key, review);
+    else this.reviews.delete(key);
     for (const notify of this.watchers) notify();
   }
 
-  get = (worktree: string) => this.reviews.get(worktree);
+  get = (key: string) => this.reviews.get(key);
 
   watch = (notify: () => void) => {
     this.watchers.add(notify);
@@ -178,14 +196,14 @@ const NO_WORKTREE = "";
 
 export const ReviewKeeper = memo(function ReviewKeeper({ shelf, ...input }: ReviewInput & { shelf: ReviewShelf }) {
   const review = useReviewState(input);
-  const name = input.worktree ?? NO_WORKTREE;
+  const name = reviewKey(input.worktree ?? NO_WORKTREE, input.branch);
   useLayoutEffect(() => shelf.put(name, review));
   useLayoutEffect(() => () => shelf.put(name, undefined), [shelf, name]);
   return null;
 });
 
-export function ReviewView({ shelf, worktree = NO_WORKTREE, children }: { shelf: ReviewShelf; worktree?: string; children: ReactNode }) {
-  const review = useSyncExternalStore(shelf.watch, () => shelf.get(worktree));
+export function ReviewView({ shelf, worktree = NO_WORKTREE, branch, children }: { shelf: ReviewShelf; worktree?: string; branch?: string; children: ReactNode }) {
+  const review = useSyncExternalStore(shelf.watch, () => shelf.get(reviewKey(worktree, branch)));
   return review && <ReviewContext.Provider value={review}>{children}</ReviewContext.Provider>;
 }
 

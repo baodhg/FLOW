@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { pastedText } from "../agentText";
+import { hasMoved, listedBranches, trailText, versionOf } from "../branchTrail";
+import type { ListedBranch } from "../branchTrail";
 import { writeTerminal } from "../core";
-import type { AgentSession, Failure, Meta, OpenedFolder, WorktreeChoice } from "../core";
+import type { AgentSession, CompareMode, Failure, Meta, OpenedFolder, WorktreeChoice } from "../core";
 import type { InterfaceStore } from "../interfaceStore";
 import {
   AgentIcon,
@@ -45,7 +47,7 @@ import { FailureNotice } from "./FailureNotice";
 import { FileTab } from "./FileTab";
 import { FilesPanel } from "./FilesPanel";
 import { NewAgent } from "./NewAgent";
-import { ReviewKeeper, ReviewShelf, ReviewView, branchName, firstChoice } from "./ReviewContext";
+import { ReviewKeeper, ReviewShelf, ReviewView, branchName, firstChoice, notesKey, reviewKey, usableMode } from "./ReviewContext";
 import { ReviewFilesPanel } from "./ReviewFilesPanel";
 import { SearchPanel } from "./SearchPanel";
 import { RIGHT_PANELS, RightIcons } from "./SideBars";
@@ -64,7 +66,7 @@ import { useWorktrees } from "./useReview";
 import { useReviewSession } from "./useReviewNotes";
 import { useStable } from "./useStable";
 import { useTerminals } from "./useTerminals";
-import { branchTrail, placeLabel, worktreeId } from "./worktrees";
+import { ownTrail, placeLabel, worktreeId } from "./worktrees";
 
 export interface RightLayout {
   panel: RightPanel;
@@ -179,11 +181,22 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const showComments = useStable(() => showRight("comments"));
   const search = useCodeSearch(list.data, searchToggles, onRead, openHit);
 
+  const statusOf = (worktree: string | undefined) => {
+    const path = choices.find(({ id }) => id !== null && id === worktree)?.path;
+    return agents.branches.find((status) => status.worktree === path);
+  };
+  const viewed = shown?.kind === "diff" && shown.worktree === selected ? shown.branch : undefined;
+  const showDiff = () => show({ kind: "diff", worktree: place, ...(viewed === undefined ? {} : { branch: viewed }) });
+  const pickBranch = (branch: string) => (statusOf(place)?.current?.branch === branch ? pickWorktree(place) : show({ kind: "diff", worktree: place, branch }));
+  const [modes, setModes] = useState<Record<string, CompareMode>>({});
+  const compare = useStable((key: string, mode: CompareMode) => setModes((all) => ({ ...all, [key]: mode })));
+  const modeOf = (worktree: string | undefined, branch?: string) => usableMode(modes[reviewKey(worktree ?? "", branch)], (statusOf(worktree)?.start ?? null) !== null, branch);
+
   const refreshAll = useStable(() => {
     list.reload();
     setFileTurn((turn) => turn + 1);
   });
-  const signature = sessions.map(({ id, state: now }) => `${id}:${now}`).join();
+  const signature = [...sessions.map(({ id, state: now }) => `${id}:${now}`), ...agents.branches.map((status) => `${status.current?.branch}:${versionOf(status)}`)].join();
   const lastSignature = useRef(signature);
   useEffect(() => {
     if (lastSignature.current === signature) return;
@@ -297,7 +310,13 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     const found = choices.find(({ id }) => id === worktree);
     return found ? branchName(found) : (worktree === ROOT ? (folder?.name ?? "") : worktree.split("/").at(-1)!);
   };
+  const branchHere = (session: ShownAgent) => choices.find(({ path }) => path === session.worktree)?.branch ?? session.branch;
+  const tipOf = (session: ShownAgent) => {
+    const status = ownTrail(session, sessions, agents.branches);
+    return status && hasMoved(status) ? trailText(status) : branchHere(session);
+  };
   const face = (tab: WorkTab): TabFace => {
+    if (tab.kind === "diff" && tab.branch !== undefined) return { icon: <DiffIcon />, name: tab.branch, tip: `Diff ${tab.branch}` };
     if (tab.kind === "diff") return { icon: <DiffIcon />, name: branchOf(tab.worktree), tip: `Diff ${branchOf(tab.worktree)}` };
     if (tab.kind === "file") {
       const { name, folder: inside } = placeLabel(tab.worktree, tab.path);
@@ -305,13 +324,13 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     }
     if (tab.kind === "agent") {
       const session = sessions.find(({ id }) => id === tab.session);
-      return session ? { icon: <AgentState session={session} />, name: session.name, detail: branchOf(tab.worktree).split("/").at(-1), tip: branchTrail(session, choices.find(({ path }) => path === session.worktree)).join(" → ") } : { icon: <AgentIcon />, name: "agent" };
+      return session ? { icon: <AgentState session={session} />, name: session.name, detail: branchOf(tab.worktree).split("/").at(-1), tip: tipOf(session) } : { icon: <AgentIcon />, name: "agent" };
     }
     const pane = terminals.at(centreSet(tab.id), tab.worktree).active;
     return { icon: <TerminalIcon />, name: (pane && terminals.session(pane)?.snapshot().process) || "terminal", detail: branchOf(tab.worktree).split("/").at(-1) };
   };
   const body = (tab: WorkTab, isCurrent: boolean): ReactNode => {
-    if (tab.kind === "diff") return <DiffTab key={tab.worktree} shelf={shelf} worktree={tab.worktree} mode={diffMode} onMode={setDiffMode} onComments={showComments} onOpenFile={openFile} />;
+    if (tab.kind === "diff") return <DiffTab key={tabKey(tab)} shelf={shelf} worktree={tab.worktree} branch={tab.branch} mode={diffMode} onMode={setDiffMode} onComments={showComments} onOpenFile={openFile} />;
     if (tab.kind === "file") {
       return <FileTab key={tab.path} path={tab.path} worktree={tab.worktree} line={lines[tab.path]} version={`${search.meta?.request_id}:${fileTurn}`} hits={search.hits} current={search.current} step={search.step} />;
     }
@@ -323,7 +342,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
       update((current) => withoutWorktree(current, tab.worktree));
       list.reload();
     };
-    return <AgentTab key={session.id} session={session} worktree={choices.find(({ path }) => path === session.worktree)} terminal={agents.terminal(session)} isCurrent={isCurrent && isShown} onChanged={agents.refresh} onRemoved={removed} />;
+    return <AgentTab key={session.id} session={session} trail={ownTrail(session, sessions, agents.branches)} branch={branchHere(session)} terminal={agents.terminal(session)} isCurrent={isCurrent && isShown} onChanged={agents.refresh} onRemoved={removed} />;
   };
 
   const welcome = (
@@ -352,13 +371,31 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     </div>
   );
 
-  const reviewed = [...new Set([selected, ...tabsOf(centre).flatMap((tab) => (tab.kind === "diff" ? [tab.worktree] : []))])];
+  const reviewed = new Map<string, { worktree: string | undefined; branch?: string }>([[reviewKey(selected ?? ""), { worktree: selected }]]);
+  for (const tab of tabsOf(centre)) if (tab.kind === "diff") reviewed.set(reviewKey(tab.worktree, tab.branch), tab);
+  const current = statusOf(selected);
+  const listed = current ? listedBranches(current) : [];
   const resizeRight = (width: number) => setRight(width < RIGHT_CLOSE ? { ...right, isOpen: false } : { ...right, isOpen: true, width: clamp(width, RIGHT_MIN, RIGHT_MAX) });
-  const comments = review.notesOf(selected ?? "").comments.length;
+  const comments = review.notesOf(notesKey(reviewKey(selected ?? "", viewed), modeOf(selected, viewed))).comments.length;
 
   return (
     <div ref={frame} className="ws-view">
-      {folder && reviewed.map((worktree) => <ReviewKeeper key={worktree ?? ""} shelf={shelf} worktree={worktree} session={review} list={list} onWorktree={pickWorktree} />)}
+      {folder &&
+        [...reviewed].map(([key, { worktree, branch }]) => (
+          <ReviewKeeper
+            key={key}
+            shelf={shelf}
+            worktree={worktree}
+            branch={branch}
+            mode={modeOf(worktree, branch)}
+            hasStart={(statusOf(worktree)?.start ?? null) !== null}
+            version={versionOf(statusOf(worktree), branch)}
+            onMode={compare}
+            session={review}
+            list={list}
+            onWorktree={pickWorktree}
+          />
+        ))}
       <AppShell
         layout={isNarrow ? { ...shell, collapsed: true } : shell}
         onLayoutChange={setShell}
@@ -374,7 +411,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
               emptyLabel={(text) => `Không có chức năng khớp “${text}”`}
               onRun={run}
             />
-            {folder && <WorktreeTree list={list} failure={agents.failure} sessions={sessions} selected={selected} shownSession={shown?.kind === "agent" ? shown.session : undefined} onWorktree={pickWorktree} onSession={(session: ShownAgent) => pickSession(session)} onNewAgent={askAgent} />}
+            {folder && <WorktreeTree list={list} failure={agents.failure} sessions={sessions} branches={agents.branches} selected={selected} shownSession={shown?.kind === "agent" ? shown.session : undefined} onWorktree={pickWorktree} onSession={(session: ShownAgent) => pickSession(session)} onNewAgent={askAgent} />}
           </Sidebar>
         }
       >
@@ -426,11 +463,11 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
               />
               <aside className="ws-right" aria-label={RIGHT_PANELS[right.panel].title}>
                 {folder ? (
-                  <ReviewView shelf={shelf} worktree={selected}>
+                  <ReviewView shelf={shelf} worktree={selected} branch={viewed}>
                     {right.panel === "files" && <FilesPanel worktree={place} title={branchOf(place)} current={shown?.kind === "file" ? shown.path : undefined} onOpen={(path, isPinned) => show({ kind: "file", path, worktree: place, isPreview: !isPinned })} />}
                     {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} />}
-                    {right.panel === "changes" && <ChangesPanel onOpen={() => pickWorktree(place)} />}
-                    {right.panel === "comments" && <CommentsPanel agent={target?.name} onSend={send} onShow={() => pickWorktree(place)} />}
+                    {right.panel === "changes" && <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} />}
+                    {right.panel === "comments" && <CommentsPanel agent={target?.name} onSend={send} onShow={showDiff} />}
                   </ReviewView>
                 ) : (
                   <div className="fl-card" />
@@ -460,10 +497,10 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   );
 }
 
-function ChangesPanel({ onOpen }: { onOpen: () => void }) {
+function ChangesPanel({ branches, onBranch, onOpen }: { branches: ListedBranch[]; onBranch: (name: string) => void; onOpen: () => void }) {
   return (
-    <div className="rv-panel" onClickCapture={(event) => (event.target as Element).closest(".rv-file") && onOpen()}>
-      <ReviewFilesPanel />
+    <div className="rv-panel" onClickCapture={(event) => (event.target as Element).closest(".rv-file:not(.rv-branch)") && onOpen()}>
+      <ReviewFilesPanel branches={branches} onBranch={onBranch} />
     </div>
   );
 }

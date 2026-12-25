@@ -41,7 +41,7 @@ Theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), `desk/` là crat
 ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 ```
 
-- Trang gọi được 24 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent và nơi chạy: worktree mới hoặc chính cây đó; chương trình cùng tham số lấy từ cài đặt người dùng.
+- Trang gọi được 25 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent và nơi chạy: worktree mới hoặc chính cây đó; chương trình cùng tham số lấy từ cài đặt người dùng.
 - Người dùng chọn thư mục bằng tham số khi mở Desk hoặc hộp thoại của hệ điều hành. Trang không gửi được thư mục gốc.
 - `read_file` chỉ mở tệp mà `search` đọc được; `workspace` tự kiểm đường dẫn.
 - Giao diện có một màn Workspace gồm cây worktree và phiên agent, nhóm tab ở giữa, khung terminal ở dưới và các khung Tệp, Tìm mã, Thay đổi, Nhận xét ở bên phải. Tổng quan và Cài đặt là trang quản lý, có `PageHeader` và chiếm cả vùng chính. Đổi màn không làm mất phiên hay bố cục.
@@ -50,6 +50,8 @@ ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 - Workspace, Tổng quan, terminal và agent dùng dữ liệu thật. Các mục Model, Chia sẻ, Harness và Swap còn là dữ liệu mẫu, có ghi rõ trên màn hình.
 - Mã worktree là đường dẫn tính từ thư mục đang mở, hoặc đường dẫn đầy đủ khi cây nằm trong thư mục worktree đã chọn; `places` đổi mã thành thư mục. `git` từ chối đường dẫn ra ngoài, liên kết tượng trưng và thư mục không phải worktree của chính repo đó.
 - Nhận xét soát diff giữ trong bộ nhớ của trang, đóng Desk là mất. Trang gộp thành văn bản yêu cầu rồi dán vào phiên agent của worktree đó khi người dùng bấm gửi.
+- `branches` chụp điểm xuất phát của cây trước khi agent chạy và chỉ giữ trong bộ nhớ. Cây có agent đang chạy thì một luồng đọc nhánh mỗi giây, bằng `poll` của `branch_trail`; tệp ref không đổi thì không chạy git, 30 giây đối chiếu đầy đủ một lần. Có thay đổi thì đẩy cả danh sách cây qua kênh của `watch_branches`; trang không hỏi lặp. Agent cuối cùng của cây dừng thì đọc thêm một lần rồi nghỉ; đóng Desk thì dừng mọi luồng.
+- Dòng nhánh thuộc về cây, không thuộc về phiên. Nhiều agent chung một cây dùng điểm xuất phát sớm nhất còn giữ; đóng phiên đó thì chuyển sang điểm kế tiếp. Agent mới vào một cây không còn agent nào chạy thì bắt đầu điểm mới.
 
 Crate `terminal/` cung cấp lõi PTY cho Desk, tách khỏi các tầng module của `flow-local` và không được CLI sử dụng.
 
