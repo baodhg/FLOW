@@ -22,3 +22,14 @@ export function transferRate(bytesPerSecond: number): Quantity {
 }
 
 export const joined = ({ value, unit }: Quantity) => (unit === "%" ? `${value}%` : `${value} ${unit}`);
+
+export function shortAge(at: number, now = Date.now()): string {
+  const minutes = Math.floor((now - at) / 60_000);
+  if (minutes < 1) return "vừa";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  return `${Math.floor(hours / 24)}d`;
+}
+
+export const exactTime = (at: number) => new Date(at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
