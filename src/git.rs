@@ -421,11 +421,23 @@ pub fn diff_with_base(worktree: &Path, requested_base: Option<&str>) -> Result<D
     let path = worktree.canonicalize().map_err(|error| {
         Error::new(ErrorCode::WorkspaceUnreadable, "cannot open worktree").caused_by(error)
     })?;
-    let top = read(&path, &["rev-parse", "--show-toplevel"])?;
-    let top = Path::new(top.trim_end_matches('\n'));
+    read(&path, &["rev-parse", "--show-toplevel"])?;
     let (base_name, base_ref) = resolve_diff_base(&path, requested_base)?;
     let merge = read(&path, &["merge-base", &base_ref, "HEAD"])?;
     let merge = merge.trim().to_owned();
+    diff_from_commit(&path, &base_name, &merge)
+}
+
+pub(crate) fn diff_from_commit(
+    worktree: &Path,
+    base_name: &str,
+    merge: &str,
+) -> Result<DiffReport> {
+    let path = worktree.canonicalize().map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot open worktree").caused_by(error)
+    })?;
+    let top = read(&path, &["rev-parse", "--show-toplevel"])?;
+    let top = Path::new(top.trim_end_matches('\n'));
     let listed = read(
         &path,
         &[
@@ -436,7 +448,7 @@ pub fn diff_with_base(worktree: &Path, requested_base: Option<&str>) -> Result<D
             "--ignore-submodules=all",
             "--name-status",
             "-z",
-            &merge,
+            merge,
         ],
     )?;
     let changes = parse_changes(&listed);
@@ -464,7 +476,7 @@ pub fn diff_with_base(worktree: &Path, requested_base: Option<&str>) -> Result<D
             "--dst-prefix=b/",
             "--ignore-submodules=all",
             "--unified=3",
-            &merge,
+            merge,
         ],
         &path,
         GIT_TIMEOUT,
@@ -515,8 +527,8 @@ pub fn diff_with_base(worktree: &Path, requested_base: Option<&str>) -> Result<D
     omitted.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(DiffReport {
         worktree: display_path(&path),
-        base_branch: base_name,
-        merge_base: merge,
+        base_branch: base_name.to_owned(),
+        merge_base: merge.to_owned(),
         files,
         omitted,
         redacted_lines,

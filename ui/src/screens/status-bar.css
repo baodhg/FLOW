@@ -26,7 +26,6 @@
 .fl-sidebar > .fl-sidebar-section:last-child { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--fl-line); }
 
 @media (max-width: 780px) {
-  .workspace { display: block; }
   .fl-status-bar { position: sticky; bottom: 0; z-index: 30; flex-wrap: wrap; height: auto; padding: 2px 6px; background: var(--fl-canvas); }
   .fl-status-gap, .fl-status-note { display: none; }
   .fl-status-slot { position: static; }

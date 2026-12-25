@@ -1,33 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { search, toFailure } from "../core";
-import type { Failure, Meta, Success } from "../core";
-import type { Hit } from "../kit";
+import type { ExactHit, Failure, Meta, SearchOptions, Success } from "../core";
 
 const PAGE_SIZE = 50;
 const TYPING_PAUSE_MS = 200;
 
 interface SearchState {
-  hits: Hit[];
+  hits: ExactHit[];
   answered: string;
   isBusy: boolean;
   meta?: Meta;
-  warnings: Success<Hit[]>["warnings"];
+  warnings: Success<ExactHit[]>["warnings"];
   failure?: Failure;
 }
 
 const NOTHING: SearchState = { hits: [], answered: "", isBusy: false, warnings: [] };
 
-export function useSearch(query: string, onRead: (meta: Meta) => void) {
+export function useSearch(query: string, onRead: (meta: Meta) => void, options: SearchOptions) {
   const [state, setState] = useState<SearchState>(NOTHING);
   const turn = useRef(0);
-  const wanted = query.trim();
+  const wanted = options.scope?.length === 0 ? "" : query.trim();
 
   const run = useCallback(
     async (cursor: string | null) => {
       const mine = ++turn.current;
       setState((previous) => ({ ...previous, isBusy: true, failure: undefined }));
       try {
-        const answer = await search(wanted, PAGE_SIZE, cursor);
+        const answer = await search(wanted, PAGE_SIZE, cursor, options);
         if (mine !== turn.current) return;
         setState((previous) => ({
           hits: cursor ? [...previous.hits, ...answer.data] : answer.data,
@@ -42,7 +41,7 @@ export function useSearch(query: string, onRead: (meta: Meta) => void) {
         setState((previous) => ({ ...(cursor ? previous : NOTHING), answered: wanted, isBusy: false, failure: toFailure(reason) }));
       }
     },
-    [wanted, onRead],
+    [wanted, onRead, options],
   );
 
   useEffect(() => {

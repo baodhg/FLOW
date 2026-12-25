@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LabeledDiff",
+  "type": "object",
+  "properties": {
+    "fallback_reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "mode": {
+      "$ref": "#/$defs/DiffMode"
+    },
+    "report": {
+      "$ref": "#/$defs/DiffReport"
+    },
+    "start_point_is_ancestor": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "mode",
+    "report"
+  ],
+  "$defs": {
+    "DiffFile": {
+      "type": "object",
+      "properties": {
+        "hunks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DiffHunk"
+          }
+        },
+        "old_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/FileStatus"
+        }
+      },
+      "required": [
+        "path",
+        "status",
+        "hunks"
+      ]
+    },
+    "DiffHunk": {
+      "type": "object",
+      "properties": {
+        "header": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DiffLine"
+          }
+        }
+      },
+      "required": [
+        "header",
+        "lines"
+      ]
+    },
+    "DiffLine": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "new_line": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "old_line": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ]
+    },
+    "DiffMode": {
+      "type": "string",
+      "enum": [
+        "since_start",
+        "against_base",
+        "uncommitted"
+      ]
+    },
+    "DiffReport": {
+      "type": "object",
+      "properties": {
+        "base_branch": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DiffFile"
+          }
+        },
+        "merge_base": {
+          "type": "string"
+        },
+        "omitted": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OmittedFile"
+          }
+        },
+        "redacted_lines": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "worktree": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "worktree",
+        "base_branch",
+        "merge_base",
+        "files",
+        "omitted",
+        "redacted_lines",
+        "truncated"
+      ]
+    },
+    "FileStatus": {
+      "type": "string",
+      "enum": [
+        "added",
+        "modified",
+        "deleted",
+        "renamed",
+        "untracked"
+      ]
+    },
+    "OmittedFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "reason"
+      ]
+    }
+  }
+}

@@ -1,6 +1,8 @@
 pub mod bench;
+pub mod branch_trail;
 pub mod context;
 pub mod error;
+pub mod exact_search;
 pub mod git;
 pub mod harness;
 pub mod machine;

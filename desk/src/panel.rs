@@ -5,6 +5,7 @@ use objc2_app_kit::{
     NSApplication, NSWindowAnimationBehavior, NSWindowButton, NSWindowCollectionBehavior,
 };
 use objc2_foundation::MainThreadMarker;
+use serde_json::{Map, Value};
 use tauri::{
     AppHandle, LogicalPosition, Manager, Rect, Runtime, TitleBarStyle, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
@@ -12,6 +13,7 @@ use tauri::{
 
 use crate::menu_bar;
 use crate::monitor::{Monitor, held};
+use crate::settings::SettingsFile;
 use crate::window::confine;
 
 const LABEL: &str = "resources";
@@ -76,10 +78,17 @@ pub fn toggle<R: Runtime>(app: &AppHandle<R>, anchor: Rect, tab: Tab) -> tauri::
         return Ok(());
     }
     *held(&panel.shown) = Some(tab);
+    let look = app
+        .state::<SettingsFile>()
+        .interface()
+        .unwrap_or_else(|error| {
+            eprintln!("cannot read the theme for the resource panel: {error}");
+            Map::new()
+        });
     let window = confine(WebviewWindowBuilder::new(
         app,
         LABEL,
-        WebviewUrl::App(format!("resources.html#{}", tab.name()).into()),
+        WebviewUrl::App(page(tab, &look).into()),
     ))
     .title(TITLE)
     .title_bar_style(TitleBarStyle::Overlay)
@@ -98,6 +107,19 @@ pub fn toggle<R: Runtime>(app: &AppHandle<R>, anchor: Rect, tab: Tab) -> tauri::
     window.set_position(place)?;
     menu_bar::highlight(app, tab, true);
     window.set_focus()
+}
+
+fn page(tab: Tab, look: &Map<String, Value>) -> String {
+    let chosen = |name: &str| look.get("settings")?.get(name)?.as_str();
+    let mut query = Vec::new();
+    if let Some(theme @ ("dark" | "light")) = chosen("appearance.theme") {
+        query.push(format!("theme={theme}"));
+    }
+    if chosen("appearance.motion") == Some("reduce") {
+        query.push("motion=reduce".to_owned());
+    }
+    let mark = if query.is_empty() { "" } else { "?" };
+    format!("resources.html{mark}{}#{}", query.join("&"), tab.name())
 }
 
 fn place<R: Runtime>(app: &AppHandle<R>, anchor: Rect) -> tauri::Result<LogicalPosition<f64>> {
@@ -174,7 +196,26 @@ fn beside(center: f64, screen: Option<(f64, f64)>) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+
+    #[test]
+    fn bảng_theo_nền_và_chuyển_động_đã_chọn_và_bỏ_giá_trị_lạ() {
+        let page_for = |settings: Value| {
+            let look = Map::from_iter([("settings".to_owned(), settings)]);
+            page(Tab::Memory, &look)
+        };
+        assert_eq!(page(Tab::Cpu, &Map::new()), "resources.html#cpu");
+        assert_eq!(
+            page_for(json!({ "appearance.theme": "light", "appearance.motion": "reduce" })),
+            "resources.html?theme=light&motion=reduce#memory"
+        );
+        assert_eq!(
+            page_for(json!({ "appearance.theme": "x&y#z", "appearance.motion": 1 })),
+            "resources.html#memory"
+        );
+    }
 
     #[test]
     fn bấm_lại_đúng_chỉ_số_đang_mở_thì_bảng_đóng_hẳn() {

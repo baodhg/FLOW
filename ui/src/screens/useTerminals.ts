@@ -1,91 +1,85 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { OpenedFolder } from "../core";
+import { useEffect, useRef } from "react";
 import { failureLine } from "../terminalText";
-import { NO_TABS, addTab, closePane, currentTab, panesOf, renamePane, selectPane, setRatio, splitPane } from "../terminalLayout";
+import { addTab, closePane, currentTab, renamePane, selectPane, setRatio, splitPane, takeTab } from "../terminalLayout";
 import type { SplitDirection, SplitStep, TabSet } from "../terminalLayout";
+import { setOf, settled, withPane, withSet } from "../workspaceState";
+import type { WorkspaceState } from "../workspaceState";
 import { TerminalSession } from "./terminalSession";
-import type { SessionPlace } from "./terminalSession";
 
-let lastPane = 0;
+export type ChangeWorkspace = (change: (state: WorkspaceState) => WorkspaceState) => void;
 
-export function useTerminals(folder: OpenedFolder | undefined, theme: string, fontSize: number) {
-  const [tabs, setTabs] = useState<TabSet>(NO_TABS);
+interface TerminalsInput {
+  root: string | undefined;
+  state: WorkspaceState;
+  update: ChangeWorkspace;
+  theme: string;
+  fontSize: number;
+}
+
+const newPane = () => `terminal-${crypto.randomUUID()}`;
+
+export function useTerminals({ root, state, update, theme, fontSize }: TerminalsInput) {
   const sessions = useRef(new Map<string, TerminalSession>());
+  const { folders } = state.terminals;
 
-  const active = currentTab(tabs)?.active;
-  const session = (pane: string) => sessions.current.get(pane);
+  const session = (pane: string) => {
+    const open = sessions.current.get(pane);
+    const path = folders[pane];
+    if (open || path === undefined || root === undefined) return open;
+    const started = new TerminalSession({ root, path }, fontSize);
+    started.setAppearance(theme, fontSize);
+    sessions.current.set(pane, started);
+    return started;
+  };
 
   useEffect(() => {
     for (const open of sessions.current.values()) open.setAppearance(theme, fontSize);
-  }, [theme, fontSize, tabs]);
+  }, [theme, fontSize]);
+
+  useEffect(() => {
+    for (const [pane, open] of sessions.current) {
+      if (open.place.root !== root || pane in folders) continue;
+      open.dispose();
+      sessions.current.delete(pane);
+    }
+  }, [root, folders]);
 
   useEffect(() => {
     const open = sessions.current;
     return () => open.forEach((item) => item.dispose());
   }, []);
 
-  const start = useCallback(
-    (place: SessionPlace) => {
-      const pane = `terminal-${++lastPane}`;
-      sessions.current.set(pane, new TerminalSession(place, fontSize));
-      return pane;
-    },
-    [fontSize],
-  );
-
-  const placeAt = (path: string): SessionPlace | undefined => folder && { root: folder.path, path };
-  const nearby = (): SessionPlace | undefined => {
-    const current = active === undefined ? undefined : session(active)?.place;
-    return current && current.root === folder?.path ? current : placeAt("");
+  const at = (name: string, worktree: string) => {
+    const tabs = setOf(state, name);
+    const active = currentTab(tabs)?.active;
+    const change = (edit: (set: TabSet) => TabSet) => 
+      update((current) => {
+        const next = withSet(current, name, edit);
+        return next === current ? current : settled(next);
+      });
+    const start = (edit: (set: TabSet, pane: string) => TabSet) => {
+      const pane = newPane();
+      update((current) => settled(withSet(withPane(current, pane, worktree), name, (set) => edit(set, pane))));
+    };
+    return {
+      tabs,
+      active,
+      session,
+      open: () => start(addTab),
+      split: (direction: SplitDirection) => start((set, pane) => (active === undefined ? addTab(set, pane) : splitPane(set, active, direction, pane))),
+      close: (pane: string) => change((set) => closePane(set, pane)),
+      closeTab: (id: string) => change((set) => takeTab(set, id)),
+      reopen: (pane: string) => {
+        const ended = session(pane);
+        if (ended && ended.place.root !== root) return ended.printLast(failureLine("Không mở lại được", [`${ended.place.root} không còn là thư mục đang mở`]));
+        start((set, next) => renamePane(set, pane, next));
+      },
+      select: (pane: string) => change((set) => selectPane(set, pane)),
+      resize: (tab: string, path: SplitStep[], ratio: number) => change((set) => setRatio(set, tab, path, ratio)),
+    };
   };
 
-  const open = (path?: string) => {
-    const place = path === undefined ? nearby() : placeAt(path);
-    if (place) setTabs(addTab(tabs, start(place)));
-  };
-  const split = (direction: SplitDirection) => {
-    const place = nearby();
-    if (!place) return;
-    setTabs(active === undefined ? addTab(tabs, start(place)) : splitPane(tabs, active, direction, start(place)));
-  };
-  const stop = (pane: string) => {
-    session(pane)?.dispose();
-    sessions.current.delete(pane);
-  };
-  const close = (pane: string) => {
-    stop(pane);
-    setTabs(closePane(tabs, pane));
-  };
-  const closeTab = (id: string) => {
-    const closing = tabs.tabs.find((tab) => tab.id === id);
-    if (!closing) return;
-    const panes = panesOf(closing.tree);
-    panes.forEach(stop);
-    setTabs(panes.reduce(closePane, tabs));
-  };
-  const reopen = (pane: string) => {
-    const ended = session(pane);
-    if (!ended) return;
-    const { place } = ended;
-    if (place.root !== folder?.path) return ended.printLast(failureLine("Không mở lại được", [`${place.root} không còn là thư mục đang mở`]));
-    const next = start(place);
-    stop(pane);
-    setTabs(renamePane(tabs, pane, next));
-  };
-
-  return {
-    tabs,
-    active,
-    session,
-    open,
-    split,
-    close,
-    closeTab,
-    reopen,
-    nearby,
-    select: (pane: string) => setTabs((current) => selectPane(current, pane)),
-    resize: (tab: string, path: SplitStep[], ratio: number) => setTabs(setRatio(tabs, tab, path, ratio)),
-  };
+  return { at, session };
 }
 
-export type Terminals = ReturnType<typeof useTerminals>;
+export type Terminals = ReturnType<ReturnType<typeof useTerminals>["at"]>;

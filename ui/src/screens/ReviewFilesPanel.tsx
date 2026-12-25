@@ -35,7 +35,6 @@ export function ReviewFilesPanel() {
     <div ref={root} className="rv-panel">
       <Pane
         title="Thay đổi"
-        swapLabel="Đảo hai cột"
         bar={
           <MenuButton label="So sánh" className="fl-scope rv-compare" tip={choice?.path} items={worktreeItems} onPick={review.onWorktree}>
             <BranchIcon />

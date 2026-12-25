@@ -4,16 +4,15 @@ import { closeResources } from "../core";
 import type { AppUsage, Metric, Resources, ResourceSample } from "../core";
 import { joined, memorySize, percent, transferRate } from "../format";
 import type { Quantity } from "../format";
-import { usePersistentState } from "../kit/usePersistentState";
 import { MetricTabs } from "../kit/MetricTabs";
 import { TrendChart } from "../kit/TrendChart";
 import type { TrendArea } from "../kit/TrendChart";
 import type { Series } from "../kit/trend";
 import { useTheme } from "../theme";
 import { FailureNotice } from "./FailureNotice";
-import { isOverrides, valueOf } from "./settingsCatalog";
 import { useResourceApps, useResources } from "./useResources";
 
+const LOOK = new URLSearchParams(location.search);
 const SLOTS = 60;
 const MISSING = "—";
 const BUSY_RATE = 2e6;
@@ -30,8 +29,7 @@ const text = (quantity: Quantity | undefined) => (quantity ? joined(quantity) : 
 const zeros = (series: Series): Series => series.map(() => 0);
 
 export function ResourcePanel() {
-  const [overrides] = usePersistentState("settings", {}, isOverrides);
-  const theme = useTheme(valueOf(overrides, "appearance.theme"));
+  const theme = useTheme(LOOK.get("theme"));
   const [metric, setMetric] = useState<Metric>(() => requestedMetric() ?? "cpu");
   const { data, failure } = useResources();
 
@@ -43,7 +41,7 @@ export function ResourcePanel() {
       const requested = requestedMetric();
       if (!requested) return;
       setMetric(requested);
-      history.replaceState(null, "", location.pathname);
+      history.replaceState(null, "", location.pathname + location.search);
     };
     onRequest();
     window.addEventListener("keydown", onKey);
@@ -70,7 +68,7 @@ export function ResourcePanel() {
   ];
 
   return (
-    <main className="fl-root resources" data-theme={theme} data-motion={valueOf(overrides, "appearance.motion") === "reduce" ? "reduce" : undefined}>
+    <main className="fl-root resources" data-theme={theme} data-motion={LOOK.get("motion") === "reduce" ? "reduce" : undefined}>
       <MetricTabs label="Chỉ số" tabs={tabs} value={metric} panelId={PANEL_ID} onChange={setMetric} />
       <section id={PANEL_ID} role="tabpanel" aria-label={tabs.find((tab) => tab.id === metric)?.label}>
         {failure ? <FailureNotice title="Chưa đọc được số đo" failure={failure} /> : data && now ? <Details key={metric} metric={metric} data={data} /> : <p className="fl-note">Đang đo…</p>}

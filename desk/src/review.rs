@@ -30,7 +30,7 @@ pub struct UnreadableRepository {
     pub reason: String,
 }
 
-pub fn list_worktrees(folder: &Path) -> Result<WorktreeList> {
+pub fn list_worktrees(folder: &Path, worktree_folder: Option<&Path>) -> Result<WorktreeList> {
     let listing = list_repositories(folder, REPOSITORY_DEPTH)?;
     let mut worktrees = Vec::new();
     let mut unreadable = Vec::new();
@@ -47,7 +47,7 @@ pub fn list_worktrees(folder: &Path) -> Result<WorktreeList> {
         let name = name.to_string_lossy().into_owned();
         for worktree in repository.worktrees {
             worktrees.push(WorktreeChoice {
-                id: id_inside(folder, &worktree),
+                id: id_inside(folder, worktree_folder, &worktree),
                 path: worktree.path,
                 repository: name.clone(),
                 base_branch: repository.branch.clone(),
@@ -64,8 +64,12 @@ pub fn list_worktrees(folder: &Path) -> Result<WorktreeList> {
     })
 }
 
-fn id_inside(folder: &Path, worktree: &Worktree) -> Option<String> {
+fn id_inside(folder: &Path, worktree_folder: Option<&Path>, worktree: &Worktree) -> Option<String> {
     let path = Path::new(&worktree.path).canonicalize().ok()?;
-    let relative = path.strip_prefix(folder).ok()?.to_str()?;
-    Some(if relative.is_empty() { "." } else { relative }.to_owned())
+    if let Ok(relative) = path.strip_prefix(folder) {
+        let relative = relative.to_str()?;
+        return Some(if relative.is_empty() { "." } else { relative }.to_owned());
+    }
+    path.strip_prefix(worktree_folder?).ok()?;
+    path.to_str().map(str::to_owned)
 }

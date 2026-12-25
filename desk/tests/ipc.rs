@@ -4,6 +4,7 @@ use std::path::Path;
 use std::process::Command;
 
 use flow_desk::folder::Selection;
+use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody};
@@ -14,6 +15,7 @@ use tempfile::TempDir;
 
 struct Desk {
     app: App<MockRuntime>,
+    _home: TempDir,
 }
 
 #[cfg(test)]
@@ -23,11 +25,14 @@ impl Desk {
         if let Some(root) = root {
             selection.choose(root).unwrap();
         }
-        let app = flow_desk::configure(mock_builder(), selection, Terminals::new(None, None))
+        let home = TempDir::new().unwrap();
+        let settings = SettingsFile::new(home.path().join("settings.json"));
+        let terminals = Terminals::new(None, None);
+        let app = flow_desk::configure(mock_builder(), selection, terminals, settings)
             .build(flow_desk::context())
             .unwrap();
         flow_desk::window::open(app.handle()).unwrap();
-        Self { app }
+        Self { app, _home: home }
     }
 
     fn call(&self, command: &str, input: Value) -> Result<Value, Value> {
@@ -64,7 +69,7 @@ fn write(root: &Path, path: &str, text: &str) {
 
 #[cfg(test)]
 fn find(query: &str) -> Value {
-    json!({ "query": query, "limit": 5, "cursor": null })
+    json!({ "query": query, "limit": 5, "cursor": null, "options": { "case": false, "word": false, "regex": false } })
 }
 
 #[test]
@@ -83,6 +88,31 @@ fn tìm_mã_trong_thư_mục_đã_chọn_và_đếm_phần_bị_bỏ() {
     assert_eq!(answer["meta"]["page"]["total"], 1);
     assert_eq!(answer["meta"]["workspace"]["skipped"]["secret_path"], 1);
     assert_eq!(answer["warnings"][0]["code"], "files_skipped");
+}
+
+#[test]
+fn tìm_mã_đếm_đủ_dòng_bí_mật_dù_trang_dừng_sớm() {
+    let root = TempDir::new().unwrap();
+    write(
+        root.path(),
+        "a.rs",
+        "needle apiKey = \"abcdefghijklmnopqrst\"\n",
+    );
+    write(root.path(), "b.rs", "needle needle\n");
+    write(
+        root.path(),
+        "c.rs",
+        "needle apiKey = \"abcdefghijklmnopqrst\"\n",
+    );
+    let answer = Desk::open(Some(root.path()))
+        .call(
+            "search",
+            json!({"query":"needle", "limit":1, "cursor":null, "options":{"case":false, "word":false, "regex":false}}),
+        )
+        .unwrap();
+    assert_eq!(answer["meta"]["page"]["total_exact"], false);
+    assert_eq!(answer["meta"]["workspace"]["redacted_lines"], 2);
+    assert_eq!(answer["meta"]["workspace"]["redacted_lines_exact"], true);
 }
 
 #[test]
@@ -140,6 +170,23 @@ fn từ_chối_đường_dẫn_đi_qua_liên_kết_tượng_trưng() {
 }
 
 #[test]
+fn tìm_mã_không_trả_thân_khoá_riêng_nhiều_dòng() {
+    let root = TempDir::new().unwrap();
+    let body = format!("MIIE{}", "aB3x9Zk1".repeat(7));
+    let text = format!(
+        "const key = `\n-----BEGIN {0}-----\n{body}\n{body}\n-----END {0}-----`;\nconst after = 1;\n",
+        "PRIVATE KEY"
+    );
+    write(root.path(), "key.ts", &text);
+    let desk = Desk::open(Some(root.path()));
+    let answer = desk.call("search", find("MIIE")).unwrap();
+    assert_eq!(answer["data"], json!([]));
+    assert!(answer["meta"]["workspace"]["redacted_lines"].as_u64() >= Some(2));
+    let kept = desk.call("search", find("after")).unwrap();
+    assert_eq!(kept["data"][0]["start_line"], 6);
+}
+
+#[test]
 fn trang_không_chọn_được_thư_mục_qua_tham_số() {
     let outside = TempDir::new().unwrap();
     write(outside.path(), "a.ts", "outsideSymbol");
@@ -174,10 +221,16 @@ fn tham_số_tạo_agent_giao_diện_gửi_tới_được_lệnh() {
     let failure = desk
         .call(
             "create_agent_session",
-            json!({ "agent": "not-configured", "name": "try", "base_branch": "main" }),
+            json!({ "worktree": ".", "agent": "not-configured", "place": { "kind": "new_worktree", "name": "try", "base": "main" } }),
         )
         .unwrap_err();
-    assert!(failure["error"]["code"].is_string(), "{failure}");
+    assert!(
+        failure["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("agent is not configured"),
+        "{failure}"
+    );
 }
 
 #[test]
@@ -189,7 +242,7 @@ fn chưa_chọn_thư_mục_hoặc_tham_số_sai_thì_báo_lỗi_có_nguyên_nhâ
     let root = TempDir::new().unwrap();
     let desk = Desk::open(Some(root.path()));
     for limit in [0, 101] {
-        let input = json!({ "query": "token", "limit": limit, "cursor": null });
+        let input = json!({ "query": "token", "limit": limit, "cursor": null, "options": { "case": false, "word": false, "regex": false } });
         let failure = desk.call("search", input).unwrap_err();
         assert_eq!(failure["error"]["code"], "invalid_argument");
     }

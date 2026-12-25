@@ -50,6 +50,14 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `Hit.end_line` | số nguyên | Dòng cuối, tính cả dòng này |
 | `Hit.score` | số thực | Điểm khớp; chỉ so sánh trong cùng một câu tìm |
 | `Hit.text` | chuỗi | Nội dung đoạn, đã che bí mật |
+| `ExactHit.path` | chuỗi | Đường dẫn tính từ thư mục gốc, dùng dấu `/` |
+| `ExactHit.repository` | chuỗi | Tên repo chứa tệp hoặc `.` cho tệp lẻ |
+| `ExactHit.start_line` | số nguyên | Dòng khớp, đếm từ 1 |
+| `ExactHit.end_line` | số nguyên | Dòng cuối, tính cả dòng này |
+| `ExactHit.start_column` | số nguyên | Cột ký tự bắt đầu, đếm từ 1 |
+| `ExactHit.end_column` | số nguyên | Cột ký tự kết thúc, không tính cột này |
+| `ExactHit.text` | chuỗi | Dòng khớp đã che bí mật |
+| `ExactHit.score` | số thực | Điểm tương thích với cấu trúc `Hit`; tìm chính xác luôn trả `0` |
 | `RepositoryListing.repos` | danh sách `Repository` | Repo tìm được trong thư mục đã chọn |
 | `RepositoryListing.skipped` | số nguyên | Số repo không đọc được và mục symlink không đi theo |
 | `Repository.path` | chuỗi | Đường dẫn repo |
@@ -76,8 +84,43 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `WorktreeChoice.untracked` | số nguyên | Số tệp chưa theo dõi |
 | `UnreadableRepository.path` | chuỗi | Đường dẫn repo không đọc được |
 | `UnreadableRepository.reason` | chuỗi | Lý do không đọc được repo |
+| `BranchRef.name` | chuỗi | Tên nhánh local |
+| `BranchRef.head` | chuỗi | SHA tại HEAD của nhánh local |
+| `StartPoint.worktree` | chuỗi | Cây được chụp điểm xuất phát |
+| `StartPoint.branch` | chuỗi hoặc null | Nhánh tại thời điểm chụp, null nếu tách rời |
+| `StartPoint.detached` | đúng hoặc sai | HEAD có tách rời khi chụp hay không |
+| `StartPoint.head` | chuỗi | SHA HEAD tại thời điểm chụp |
+| `StartPoint.branches` | danh sách `BranchRef` | Nhánh local và SHA tại thời điểm chụp |
+| `StartPoint.changed_files` | số nguyên | Số tệp đang thay đổi tại thời điểm chụp |
+| `BranchStep.from_branch` | chuỗi hoặc null | Nhánh rời đi, null nếu HEAD tách rời |
+| `BranchStep.to_branch` | chuỗi hoặc null | Nhánh chuyển tới, null nếu HEAD tách rời |
+| `BranchStep.operation` | `checkout` hoặc `rebase` | Thao tác tạo bước lịch sử |
+| `BranchStep.onto` | chuỗi hoặc null | Nhánh hoặc SHA đích của rebase; null với checkout |
+| `BranchStep.commits_on_from` | số nguyên có dấu | Delta commit trên nhánh rời đi; reset lùi có thể làm số này âm |
+| `BranchTrail.worktree` | chuỗi | Cây có lịch sử được đọc |
+| `BranchTrail.start_head` | chuỗi | SHA HEAD tại điểm xuất phát |
+| `BranchTrail.current_head` | chuỗi | SHA HEAD hiện tại |
+| `BranchTrail.steps` | danh sách `BranchStep` | Các lần chuyển nhánh kể từ điểm xuất phát |
+| `BranchTrail.current_branch_commits` | số nguyên có dấu | Delta commit trên nhánh hiện tại kể từ điểm xuất phát hoặc bước chuyển gần nhất |
+| `BranchTrail.new_branches` | danh sách `BranchRef` | Nhánh được tạo kể từ điểm xuất phát |
+| `BranchTrail.changed_branches` | danh sách `BranchRef` | Nhánh có SHA đổi kể từ điểm xuất phát |
+| `BranchTrail.unrecognized_entries` | số nguyên | Số dòng reflog không đọc được hoặc thao tác chưa nhận dạng |
+| `WorktreeState.branch` | chuỗi hoặc null | Nhánh hiện tại, null nếu tách rời |
+| `WorktreeState.detached` | đúng hoặc sai | HEAD hiện tại có tách rời hay không |
+| `WorktreeState.head` | chuỗi | SHA HEAD hiện tại |
+| `WorktreeState.branches` | danh sách `BranchRef` | Nhánh local và SHA hiện tại |
+| `WorktreeState.changed_files` | số nguyên | Số tệp hiện đang thay đổi |
+| `BranchPoll.worktree` | chuỗi | Cây được poll |
+| `BranchPoll.current` | `WorktreeState` | Trạng thái mới nhất của cây |
+| `BranchPoll.changed` | đúng hoặc sai | Theo dõi tệp Git hoặc trạng thái cây đã đổi kể từ điểm xuất phát |
+| `BranchPoll.branch_changed` | đúng hoặc sai | Nhánh hiện tại khác nhánh lúc chụp |
+| `DiffMode` | chuỗi | `since_start`, `against_base` hoặc `uncommitted` |
+| `LabeledDiff.mode` | `DiffMode` | Kiểu diff được yêu cầu |
+| `LabeledDiff.start_point_is_ancestor` | đúng, sai hoặc null | SHA xuất phát còn là tổ tiên HEAD hay không; null ngoài `since_start` |
+| `LabeledDiff.fallback_reason` | chuỗi hoặc null | Lý do dùng merge-base thay điểm xuất phát |
+| `LabeledDiff.report` | `DiffReport` | Nội dung diff đã qua bộ lọc và che bí mật |
 | `DiffReport.worktree` | chuỗi | Worktree được đọc |
-| `DiffReport.base_branch` | chuỗi | Gốc diff: `--base` nếu được chỉ định, nếu không lần lượt là `origin/HEAD`, `main`, `master` |
+| `DiffReport.base_branch` | chuỗi | Gốc diff: `--base`, rồi `origin/HEAD`, `main`, `master`; diff theo điểm xuất phát dùng `start_point` hoặc `merge-base`, diff chưa commit dùng `HEAD` |
 | `DiffReport.merge_base` | chuỗi | Mã commit của merge-base giữa gốc và HEAD |
 | `DiffReport.files` | danh sách `DiffFile` | Tệp có diff đã lọc, gồm tệp văn bản mới chưa theo dõi |
 | `DiffReport.omitted` | danh sách `OmittedFile` | Tệp đã đổi nhưng không hiện nội dung, kèm lý do |
@@ -127,17 +170,38 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.id` | số nguyên | Mã phiên Desk cấp |
 | `AgentSessionInfo.name` | chuỗi | Tên phiên |
 | `AgentSessionInfo.provider` | chuỗi | Nhà cung cấp hiện trên giao diện |
-| `AgentSessionInfo.branch` | chuỗi | Nhánh worktree |
-| `AgentSessionInfo.worktree` | đường dẫn | Worktree do FLOW tạo |
+| `AgentSessionInfo.branch` | chuỗi | Nhánh của cây lúc phiên bắt đầu |
+| `AgentSessionInfo.worktree` | đường dẫn | Cây agent đang chạy |
+| `AgentSessionInfo.owns_worktree` | đúng hoặc sai | Đúng khi FLOW tạo worktree cho phiên này; chỉ khi đó mới xoá được từ phiên |
 | `AgentSessionInfo.state` | chuỗi | `running`, `waiting`, `exited` hoặc `failed` |
 | `AgentSessionInfo.exit_code` | số nguyên hoặc null | Mã thoát agent |
-| `AgentSessionInfo.last_output` | chuỗi | Đầu ra gần nhất, hiện dạng văn bản |
-| `AgentSessionInfo.discarded_output_bytes` | số nguyên | Byte đầu ra bị bỏ do giới hạn scrollback |
+| `AgentSessionInfo.running_seconds` | số nguyên | Số giây đã chạy; dừng đếm khi tiến trình kết thúc |
 | `AgentSessionInfo.error` | chuỗi hoặc null | Lỗi tiến trình hoặc đọc đầu ra |
-| `AgentSessionView.session` | `AgentSessionInfo` | Trường Rust trải ra cùng cấp trong IPC |
-| `AgentSessionView.changed_files` | số nguyên | Số tệp đổi theo `flow_local::git` |
-| `AgentSessionView.added_lines` | số nguyên | Số dòng thêm theo diff đọc từ `flow_local::git` |
-| `AgentSessionView.removed_lines` | số nguyên | Số dòng xoá theo diff đọc từ `flow_local::git` |
+| `WorktreeList.worktrees` | danh sách `WorktreeChoice` | Worktree của các repo trong thư mục đang mở |
+| `WorktreeList.unreadable` | danh sách `UnreadableRepository` | Repo không đọc được |
+| `WorktreeList.skipped` | số nguyên | Số liên kết tượng trưng không đi theo |
+| `WorktreeChoice.id` | chuỗi hoặc null | Mã worktree: đường dẫn tính từ thư mục đang mở, `.` là chính thư mục đó; đường dẫn đầy đủ khi nằm trong thư mục worktree đã chọn; null khi nằm ngoài cả hai hoặc không còn trên đĩa |
+| `WorktreeChoice.path` | chuỗi | Đường dẫn đầy đủ để hiển thị |
+| `WorktreeChoice.repository` | chuỗi | Tên thư mục của worktree gốc |
+| `WorktreeChoice.base_branch` | chuỗi hoặc null | Nhánh của worktree gốc |
+| `WorktreeChoice.branch` | chuỗi hoặc null | Nhánh; null nếu tách rời |
+| `WorktreeChoice.changed` | số nguyên | Số tệp đã theo dõi có thay đổi chưa commit |
+| `WorktreeChoice.untracked` | số nguyên | Số mục chưa theo dõi |
+| `UnreadableRepository.path` | chuỗi | Đường dẫn repo |
+| `UnreadableRepository.reason` | chuỗi | Lý do không đọc được |
+| `FolderListing.entries` | danh sách `FolderEntry` | Mục trực tiếp trong một thư mục, theo luật bỏ qua của repo |
+| `FolderListing.omitted` | số nguyên | Số mục không liệt kê vì `.gitignore` hoặc là liên kết tượng trưng |
+| `FolderEntry.name` | chuỗi | Tên tệp hoặc thư mục |
+| `FolderEntry.is_folder` | đúng hoặc sai | Là thư mục |
+| `FolderEntry.skipped` | chuỗi hoặc null | Lý do FLOW không đọc mục này |
+
+Tham số trang gửi lên:
+
+| Tham số | Nghĩa |
+|---|---|
+| `options` của `search` | `case`, `word`, `regex`, và `scope`: danh sách mã worktree, vắng là cả thư mục đang mở |
+| `place` của `create_agent_session` | `kind` là `new_worktree`, kèm `name` và `base`, hoặc `here` để chạy trong cây có sẵn |
+| `name`, `value` của `save_interface` | Tên và giá trị một phần bố cục, lưu dưới khoá `interface` của tệp cài đặt; `null` là xoá |
 
 ### Lớp bọc chung
 
@@ -165,9 +229,11 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `WorkspaceSummary.files` | số nguyên | Số tệp đọc được |
 | `WorkspaceSummary.skipped` | bảng lý do và số lượng | Tệp và thư mục không đọc; thư mục đếm là một |
 | `WorkspaceSummary.redacted_lines` | số nguyên | Số dòng bị che |
+| `WorkspaceSummary.redacted_lines_exact` | đúng hoặc sai | Cho biết số dòng bị che đã đầy đủ hay mới là cận dưới |
 | `Page.limit` | số nguyên | Số mục tối đa được yêu cầu |
 | `Page.returned` | số nguyên | Số mục trong trang này |
 | `Page.total` | số nguyên | Tổng số mục |
+| `Page.total_exact` | đúng hoặc sai | Cho biết `total` là tổng chính xác hay cận dưới đã biết |
 | `Page.has_more` | đúng hoặc sai | Còn trang sau hay không |
 | `Page.next_cursor` | chuỗi hoặc null | Con trỏ trang sau |
 | `ContextReport.harness` | trạng thái Harness | Trạng thái và luật đọc được |
@@ -269,14 +335,6 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 
 ### Terminal trong Desk
 
-| Trường | Kiểu | Nghĩa |
-|---|---|---|
-| `TerminalFolders.folders` | danh sách `TerminalFolder` | Repo và worktree tìm thấy, kèm thư mục đang mở |
-| `TerminalFolders.skipped` | số nguyên | Số liên kết tượng trưng và repo không đọc được |
-| `TerminalFolder.path` | chuỗi hoặc null | Đường dẫn tương đối để mở terminal; null khi nằm ngoài thư mục đang mở |
-| `TerminalFolder.location` | chuỗi | Đường dẫn đầy đủ, chỉ để hiện |
-| `TerminalFolder.branch` | chuỗi hoặc null | Nhánh; null khi không ở nhánh nào |
-
 Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân biệt bằng trường `kind`:
 
 | Tin | Kèm theo |
@@ -289,6 +347,7 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 
 | Nhóm | Giá trị |
 |---|---|
+| Kiểu diff | `since_start`, `against_base`, `uncommitted` |
 | Lý do bỏ qua | `secret_path`, `hidden`, `build_directory`, `lock_or_minified`, `too_large`, `not_text`, `unreadable` |
 | Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `harness_failed` |
 | Trạng thái máy chủ model | `ready`, `loading`, `unreachable`, `failed` |

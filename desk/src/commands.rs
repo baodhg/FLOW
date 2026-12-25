@@ -1,24 +1,28 @@
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use flow_local::error::{Error, ErrorCode, Result, require};
-use flow_local::git;
-use flow_local::git::DiffReport;
+use flow_local::exact_search::{ExactHit, ExactOptions, exact_search_page};
+use flow_local::git::{self, DiffReport};
 use flow_local::output::{Failure, Request, Success, Warning};
-use flow_local::search::{Hit, search_page};
-use flow_local::workspace::{self, Workspace};
+use flow_local::workspace::{self, FolderListing, Workspace};
 use rfd::FileDialog;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Runtime, State};
 
-use crate::agents::{AgentInfo, AgentRuntime, AgentSessionInfo, allowed_roots, configured_agents};
+use crate::agents::{
+    AgentInfo, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo, configured_agents,
+};
 use crate::folder::{OpenedFolder, Selection};
+use crate::places::{Place, worktree_folder};
 use crate::review::{self, WorktreeList};
+use crate::settings::SettingsFile;
 use crate::terminals::Terminals;
 
 const MAX_PAGE: u8 = 100;
-const REPOSITORY_DEPTH: usize = 3;
 
 pub(crate) type Answer<T> = std::result::Result<T, Box<Failure>>;
 
@@ -29,17 +33,12 @@ pub struct OpenedFile {
     pub redacted_lines: usize,
 }
 
-#[derive(Debug, Serialize)]
-pub struct TerminalFolders {
-    pub folders: Vec<TerminalFolder>,
-    pub skipped: usize,
-}
-
-#[derive(Debug, Serialize)]
-pub struct TerminalFolder {
-    pub path: Option<String>,
-    pub location: String,
-    pub branch: Option<String>,
+#[derive(Debug, Deserialize)]
+pub struct SearchOptions {
+    pub case: bool,
+    pub word: bool,
+    pub regex: bool,
+    pub scope: Option<Vec<String>>,
 }
 
 #[tauri::command]
@@ -53,12 +52,7 @@ pub fn choose_folder<R: Runtime>(
     selection: State<'_, Selection>,
 ) -> Answer<Option<OpenedFolder>> {
     answer("choose_folder", |_| {
-        let (sender, picked) = mpsc::channel();
-        app.run_on_main_thread(move || {
-            let _ = sender.send(FileDialog::new().pick_folder());
-        })
-        .map_err(dialog_failed)?;
-        let folder = picked.recv().map_err(dialog_failed)?;
+        let folder = pick_folder(&app)?;
         folder.map(|folder| selection.choose(&folder)).transpose()
     })
 }
@@ -68,40 +62,60 @@ pub fn search(
     query: String,
     limit: u8,
     cursor: Option<String>,
+    options: SearchOptions,
     selection: State<'_, Selection>,
-) -> Answer<Success<Vec<Hit>>> {
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Success<Vec<ExactHit>>> {
     answer("search", |request| {
         require(
             (1..=MAX_PAGE).contains(&limit),
             ErrorCode::InvalidArgument,
             || format!("limit must be between 1 and {MAX_PAGE}"),
         )?;
-        let workspace = Workspace::scan(&selection.root()?)?;
-        let found = search_page(
+        let (workspace, owners) = match &options.scope {
+            Some(scope) => scan_scope(&selection, &agents, scope)?,
+            None => (Workspace::scan(&selection.root()?)?, HashMap::new()),
+        };
+        let mut found = exact_search_page(
             &workspace.files,
             &query,
+            ExactOptions {
+                case_sensitive: options.case,
+                whole_word: options.word,
+                regex: options.regex,
+            },
             usize::from(limit),
             cursor.as_deref(),
         )?;
+        for hit in &mut found.hits {
+            if let Some(owner) = owners.get(&hit.path) {
+                hit.repository.clone_from(owner);
+            }
+        }
         let mut warnings = Warning::from_scan(&workspace);
         if found.capped > 0 {
             warnings.push(Warning::results_capped(found.capped));
         }
         Ok(Success {
             data: found.hits,
-            meta: request.meta(Some((&workspace).into()), Some(found.page)),
+            meta: request.meta(Some((&workspace).into()), found.page),
             warnings,
         })
     })
 }
 
 #[tauri::command(async)]
-pub fn read_file(path: String, selection: State<'_, Selection>) -> Answer<Success<OpenedFile>> {
+pub fn read_file(
+    path: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Success<OpenedFile>> {
     answer("read_file", |request| {
-        let (file, redacted_lines) = workspace::read_file(&selection.root()?, &path)?;
+        let place = Place::find(&selection, &agents.registry, &path)?;
+        let (file, redacted_lines) = workspace::read_file(&place.root, &place.path)?;
         Ok(Success {
             data: OpenedFile {
-                path: file.path,
+                path: place.name(&file.path),
                 lines: file.lines,
                 redacted_lines,
             },
@@ -112,10 +126,42 @@ pub fn read_file(path: String, selection: State<'_, Selection>) -> Answer<Succes
 }
 
 #[tauri::command(async)]
-pub fn list_worktrees(selection: State<'_, Selection>) -> Answer<Success<WorktreeList>> {
+pub fn list_folder(
+    path: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Success<FolderListing>> {
+    answer("list_folder", |request| {
+        let place = Place::find(&selection, &agents.registry, &path)?;
+        Ok(Success {
+            data: workspace::list_folder(&place.root, &place.path)?,
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn read_interface(settings: State<'_, SettingsFile>) -> Answer<Map<String, Value>> {
+    answer("read_interface", |_| settings.interface())
+}
+
+#[tauri::command(async)]
+pub fn save_interface(name: String, value: Value, settings: State<'_, SettingsFile>) -> Answer<()> {
+    answer("save_interface", |_| settings.set_interface(&name, value))
+}
+
+#[tauri::command(async)]
+pub fn list_worktrees(
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Success<WorktreeList>> {
     answer("list_worktrees", |request| {
         Ok(Success {
-            data: review::list_worktrees(&selection.root()?)?,
+            data: review::list_worktrees(
+                &selection.root()?,
+                worktree_folder(&agents.registry)?.as_deref(),
+            )?,
             meta: request.meta(None, None),
             warnings: Vec::new(),
         })
@@ -123,48 +169,15 @@ pub fn list_worktrees(selection: State<'_, Selection>) -> Answer<Success<Worktre
 }
 
 #[tauri::command(async)]
-pub fn read_diff(worktree: String, selection: State<'_, Selection>) -> Answer<Success<DiffReport>> {
+pub fn read_diff(
+    worktree: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Success<DiffReport>> {
     answer("read_diff", |request| {
+        let place = Place::find(&selection, &agents.registry, &worktree)?;
         Ok(Success {
-            data: git::diff_inside(&selection.root()?, &worktree)?,
-            meta: request.meta(None, None),
-            warnings: Vec::new(),
-        })
-    })
-}
-
-#[tauri::command(async)]
-pub fn terminal_folders(selection: State<'_, Selection>) -> Answer<Success<TerminalFolders>> {
-    answer("terminal_folders", |request| {
-        let root = selection.root()?;
-        let listing = git::list_repositories(&root, REPOSITORY_DEPTH)?;
-        let mut folders = listing
-            .repos
-            .into_iter()
-            .flat_map(|repo| repo.worktrees)
-            .map(|worktree| TerminalFolder {
-                path: path_inside(&root, &worktree.path),
-                location: worktree.path,
-                branch: worktree.branch,
-            })
-            .collect::<Vec<_>>();
-        if !folders
-            .iter()
-            .any(|folder| folder.path.as_deref() == Some(""))
-        {
-            folders.push(TerminalFolder {
-                path: Some(String::new()),
-                location: root.display().to_string(),
-                branch: None,
-            });
-        }
-        folders
-            .sort_by(|a, b| (a.path.is_none(), &a.location).cmp(&(b.path.is_none(), &b.location)));
-        Ok(Success {
-            data: TerminalFolders {
-                folders,
-                skipped: listing.skipped,
-            },
+            data: git::diff_inside(&place.root, &place.path)?,
             meta: request.meta(None, None),
             warnings: Vec::new(),
         })
@@ -178,10 +191,11 @@ pub fn open_terminal(
     columns: u16,
     output: Channel<InvokeResponseBody>,
     selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
     terminals: State<'_, Terminals>,
 ) -> Answer<u64> {
     answer("open_terminal", |_| {
-        let folder = workspace::locate_folder(&selection.root()?, &path)?;
+        let folder = Place::find(&selection, &agents.registry, &path)?.folder()?;
         terminals.open(folder, rows, columns, output)
     })
 }
@@ -211,19 +225,25 @@ pub fn close_terminal(id: u64, terminals: State<'_, Terminals>) -> Answer<()> {
     answer("close_terminal", |_| terminals.close(id))
 }
 
-fn path_inside(root: &Path, location: &str) -> Option<String> {
-    let path = Path::new(location).strip_prefix(root).ok()?.to_str()?;
-    workspace::locate_folder(root, path).ok()?;
-    Some(path.to_owned())
-}
-
-#[derive(Debug, Serialize)]
-pub struct AgentSessionView {
-    #[serde(flatten)]
-    pub session: AgentSessionInfo,
-    pub changed_files: usize,
-    pub added_lines: usize,
-    pub removed_lines: usize,
+fn scan_scope(
+    selection: &Selection,
+    agents: &AgentRuntime,
+    scope: &[String],
+) -> Result<(Workspace, HashMap<String, String>)> {
+    let mut found = Workspace::default();
+    let mut owners = HashMap::new();
+    for owner in scope {
+        let place = Place::find(selection, &agents.registry, owner)?;
+        let mut part = Workspace::scan_repository(&place.folder()?)?;
+        for file in &mut part.files {
+            let inside = Path::new(&place.path).join(&file.path);
+            let inside = inside.strip_prefix(".").unwrap_or(&inside);
+            file.path = place.name(&inside.to_string_lossy());
+            owners.insert(file.path.clone(), owner.clone());
+        }
+        found.join(part);
+    }
+    Ok((found, owners))
 }
 
 #[tauri::command]
@@ -246,20 +266,9 @@ pub fn set_agent_enabled(
 }
 
 #[tauri::command]
-pub fn allowed_worktree_roots(
-    selection: State<'_, Selection>,
-    agents: State<'_, AgentRuntime>,
-) -> Answer<Vec<String>> {
-    answer("allowed_worktree_roots", |_| {
-        let opened = selection
-            .current()
-            .map(|folder| std::path::PathBuf::from(folder.path));
-        Ok(
-            allowed_roots(opened.as_deref(), &agents.registry.settings()?)?
-                .into_iter()
-                .map(|path| path.to_string_lossy().into_owned())
-                .collect(),
-        )
+pub fn worktree_directory(agents: State<'_, AgentRuntime>) -> Answer<Option<PathBuf>> {
+    answer("worktree_directory", |_| {
+        Ok(agents.registry.settings()?.worktree_directory)
     })
 }
 
@@ -267,111 +276,83 @@ pub fn allowed_worktree_roots(
 pub fn choose_worktree_directory<R: Runtime>(
     app: AppHandle<R>,
     agents: State<'_, AgentRuntime>,
-) -> Answer<Vec<String>> {
+) -> Answer<Option<PathBuf>> {
     answer("choose_worktree_directory", |_| {
-        let (sender, picked) = mpsc::channel();
-        app.run_on_main_thread(move || {
-            let _ = sender.send(FileDialog::new().pick_folder());
-        })
-        .map_err(dialog_failed)?;
-        let folder = picked.recv().map_err(dialog_failed)?;
-        let Some(folder) = folder else {
-            return Ok(Vec::new());
-        };
-        let settings = agents.registry.set_worktree_directory(&folder)?;
-        Ok(allowed_roots(None, &settings)?
-            .into_iter()
-            .map(|path| path.to_string_lossy().into_owned())
-            .collect())
+        if let Some(folder) = pick_folder(&app)? {
+            agents.registry.set_worktree_directory(&folder)?;
+        }
+        Ok(agents.registry.settings()?.worktree_directory)
     })
 }
 
-#[tauri::command(rename_all = "snake_case")]
+#[tauri::command(async)]
 pub fn create_agent_session(
+    worktree: String,
     agent: String,
-    name: String,
-    base_branch: String,
+    place: AgentPlace,
     selection: State<'_, Selection>,
     agents: State<'_, AgentRuntime>,
 ) -> Answer<AgentSessionInfo> {
     answer("create_agent_session", |_| {
-        agents.create_and_start(&selection.root()?, &agent, &name, &base_branch)
+        let from = Place::find(&selection, &agents.registry, &worktree)?.folder()?;
+        agents.create_and_start(&AgentRequest {
+            agent: &agent,
+            from: &from,
+            place: &place,
+        })
     })
 }
 
-#[tauri::command]
-pub fn list_agent_sessions(agents: State<'_, AgentRuntime>) -> Answer<Vec<AgentSessionView>> {
-    answer("list_agent_sessions", |_| {
-        let sessions = agents.supervisor.list();
-        sessions
-            .into_iter()
-            .map(|session| {
-                let listing =
-                    flow_local::git::list_repositories(std::path::Path::new(&session.worktree), 0)?;
-                let repository = listing.repos.first().ok_or_else(|| {
-                    Error::new(
-                        ErrorCode::WorkspaceUnreadable,
-                        "cannot inspect agent worktree status",
-                    )
-                })?;
-                require(repository.readable, ErrorCode::WorkspaceUnreadable, || {
-                    repository
-                        .reason
-                        .clone()
-                        .unwrap_or_else(|| "cannot inspect agent worktree status".to_owned())
-                })?;
-                let worktree = repository
-                    .worktrees
-                    .iter()
-                    .find(|worktree| worktree.path == session.worktree)
-                    .ok_or_else(|| {
-                        Error::new(
-                            ErrorCode::WorkspaceUnreadable,
-                            "agent worktree is missing from git status",
-                        )
-                    })?;
-                let changed_files = worktree.changed + worktree.untracked;
-                let diff = git::diff(std::path::Path::new(&session.worktree))?;
-                let added_lines = diff
-                    .files
-                    .iter()
-                    .flat_map(|file| &file.hunks)
-                    .flat_map(|hunk| &hunk.lines)
-                    .filter(|line| line.kind == "+")
-                    .count();
-                let removed_lines = diff
-                    .files
-                    .iter()
-                    .flat_map(|file| &file.hunks)
-                    .flat_map(|hunk| &hunk.lines)
-                    .filter(|line| line.kind == "-")
-                    .count();
-                Ok(AgentSessionView {
-                    session,
-                    changed_files,
-                    added_lines,
-                    removed_lines,
-                })
-            })
-            .collect()
+#[tauri::command(async)]
+pub fn list_agent_sessions(agents: State<'_, AgentRuntime>) -> Answer<Vec<AgentSessionInfo>> {
+    answer("list_agent_sessions", |_| Ok(agents.supervisor.list()))
+}
+
+#[tauri::command(async)]
+pub fn attach_agent(
+    id: u64,
+    output: Channel<InvokeResponseBody>,
+    agents: State<'_, AgentRuntime>,
+    terminals: State<'_, Terminals>,
+) -> Answer<()> {
+    answer("attach_agent", |_| {
+        require(
+            agents.supervisor.session(id).is_some(),
+            ErrorCode::InvalidArgument,
+            || format!("agent session {id} does not exist"),
+        )?;
+        terminals.attach(id, output)
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stop_agent_session(id: u64, agents: State<'_, AgentRuntime>) -> Answer<()> {
     answer("stop_agent_session", |_| agents.supervisor.stop(id))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn remove_agent_worktree(
     id: u64,
     confirmed: bool,
-    selection: State<'_, Selection>,
     agents: State<'_, AgentRuntime>,
 ) -> Answer<()> {
     answer("remove_agent_worktree", |_| {
-        agents.remove_worktree(&selection.root()?, id, confirmed)
+        agents.remove_worktree(id, confirmed)
     })
+}
+
+#[tauri::command(async)]
+pub fn forget_agent_session(id: u64, agents: State<'_, AgentRuntime>) -> Answer<()> {
+    answer("forget_agent_session", |_| agents.supervisor.forget(id))
+}
+
+fn pick_folder<R: Runtime>(app: &AppHandle<R>) -> Result<Option<PathBuf>> {
+    let (sender, picked) = mpsc::channel();
+    app.run_on_main_thread(move || {
+        let _ = sender.send(FileDialog::new().pick_folder());
+    })
+    .map_err(dialog_failed)?;
+    picked.recv().map_err(dialog_failed)
 }
 
 pub(crate) fn answer<T>(command: &str, run: impl FnOnce(&Request) -> Result<T>) -> Answer<T> {

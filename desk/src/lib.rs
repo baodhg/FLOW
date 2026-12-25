@@ -7,7 +7,9 @@ pub mod menu_bar;
 pub mod monitor;
 #[cfg(target_os = "macos")]
 pub mod panel;
+pub mod places;
 pub mod review;
+pub mod settings;
 pub mod terminals;
 pub mod window;
 
@@ -16,6 +18,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use folder::Selection;
+use settings::SettingsFile;
 use tauri::{AppHandle, Builder, Context, Manager, RunEvent, Runtime, WindowEvent};
 use terminals::Terminals;
 
@@ -27,6 +30,7 @@ pub fn configure<R: Runtime>(
     builder: Builder<R>,
     selection: Selection,
     terminals: Terminals,
+    settings: SettingsFile,
 ) -> Builder<R> {
     #[cfg(target_os = "macos")]
     let builder = builder
@@ -37,18 +41,16 @@ pub fn configure<R: Runtime>(
         .manage(selection)
         .manage(Arc::clone(&pty))
         .manage(agents::AgentRuntime::with_pty(
-            agents::AgentRegistry::new(settings_path()),
+            agents::AgentRegistry::over(settings.clone()),
             pty,
         ))
         .manage(terminals)
+        .manage(settings)
         .invoke_handler(tauri::generate_handler![
             commands::current_folder,
             commands::choose_folder,
             commands::search,
             commands::read_file,
-            commands::list_worktrees,
-            commands::read_diff,
-            commands::terminal_folders,
             commands::open_terminal,
             commands::write_terminal,
             commands::resize_terminal,
@@ -56,12 +58,19 @@ pub fn configure<R: Runtime>(
             commands::close_terminal,
             commands::list_configured_agents,
             commands::set_agent_enabled,
-            commands::allowed_worktree_roots,
+            commands::worktree_directory,
             commands::choose_worktree_directory,
             commands::create_agent_session,
             commands::list_agent_sessions,
             commands::stop_agent_session,
             commands::remove_agent_worktree,
+            commands::forget_agent_session,
+            commands::attach_agent,
+            commands::list_folder,
+            commands::read_interface,
+            commands::save_interface,
+            commands::list_worktrees,
+            commands::read_diff,
             #[cfg(target_os = "macos")]
             monitor::resources,
             #[cfg(target_os = "macos")]
@@ -70,23 +79,6 @@ pub fn configure<R: Runtime>(
             monitor::close_resources,
         ])
         .setup(|app| Ok(window::open(app.handle())?))
-}
-
-pub fn settings_path() -> PathBuf {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
-    #[cfg(target_os = "macos")]
-    {
-        home.join("Library/Application Support/FLOW/settings.json")
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".config"))
-            .join("flow/settings.json")
-    }
 }
 
 pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
@@ -98,6 +90,7 @@ pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
         tauri::Builder::default(),
         selection,
         Terminals::from_user()?,
+        SettingsFile::from_user(),
     )
     .build(context())?;
     #[cfg(target_os = "macos")]

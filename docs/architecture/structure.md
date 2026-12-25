@@ -76,6 +76,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/workspace.rs` | Quét repo, bỏ tệp nhạy cảm, che dòng giống bí mật |
 | `src/text.rs` | Bỏ dấu, tách tên định danh, ước lượng số token |
 | `src/search.rs` | Cắt đoạn và xếp hạng BM25 |
+| `src/exact_search.rs` | Tìm chính xác từng chỗ khớp theo vị trí ký tự |
 | `src/harness.rs` | Đọc luật, plan, ghi nhớ từ FLOW Harness |
 | `src/context.rs` | Ghép luật và mã trong ngân sách token |
 | `src/runtime.rs` | Gọi máy chủ model trên loopback |
@@ -84,6 +85,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/app_usage.rs` | Đọc CPU, RAM, mạng của tiến trình rồi gộp theo ứng dụng |
 | `src/machine.rs` | Đọc chip, RAM, swap, runtime đã cài |
 | `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái/diff, tạo/xoá worktree qua lệnh Git đã cách ly |
+| `src/branch_trail.rs` | Chụp điểm xuất phát, đọc lịch sử nhánh, poll worktree và tạo diff có nhãn |
 | `src/process.rs` | Chạy chương trình khác có giới hạn thời gian |
 | `terminal/Cargo.toml` | Khai báo crate PTY cho Desk |
 | `terminal/src/lib.rs` | Quản lý phiên PTY và scrollback trong bộ nhớ |
@@ -96,6 +98,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | Tệp | Giữ điều gì |
 |---|---|
 | `tests/search.rs` | Tìm đúng, không lộ bí mật, không ra ngoài repo |
+| `tests/exact_search.rs` | Tìm từng chỗ khớp, tuỳ chọn, giới hạn và phạm vi nhiều repo |
 | `tests/workspace.rs` | Mở một tệp: không ra ngoài repo, không qua liên kết, che bí mật |
 | `tests/context.rs` | Không vượt ngân sách, không mất luật critical |
 | `tests/harness.rs` | Phân biệt đúng các trạng thái của Harness |
@@ -125,18 +128,18 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/lib.rs` | Ghép cấu hình, lệnh và cửa sổ |
 | `desk/src/window.rs` | Mở cửa sổ, chặn điều hướng, cửa sổ mới và tải tệp |
 | `desk/src/folder.rs` | Giữ thư mục người dùng đã chọn |
+| `desk/src/places.rs` | Đổi mã worktree thành thư mục được phép |
+| `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
 | `desk/src/agents.rs` | Agent settings, worktree an toàn và phiên agent dưới Supervisor chung |
-| `desk/src/agents.rs` | Cài đặt agent, supervisor phiên và thao tác worktree có cách ly Git |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
 | `desk/src/review.rs` | Danh sách worktree để soát, mã worktree tính từ thư mục đang mở |
 | `desk/src/terminals.rs` | Mở terminal, gửi đầu ra theo nhịp đọc của trang, dừng khi thoát |
 | `desk/tests/config.rs` | Chính sách nội dung, capability và cửa sổ đúng như khai báo |
 | `desk/tests/terminals.rs` | Terminal qua IPC: phạm vi thư mục, đầu ra, mã thoát, không còn tiến trình khi Desk đóng hoặc bị buộc thoát |
 | `desk/tests/ipc.rs` | Lệnh IPC từ chối đường dẫn ngoài thư mục, trang lạ và cửa sổ khác |
+| `desk/tests/workspace.rs` | Agent chạy trong worktree mới hoặc cây có sẵn, xoá an toàn, cây thư mục, phạm vi tìm và bố cục đã lưu |
 | `desk/tests/agents.rs` | Worktree an toàn, agent giả, dừng phiên và dọn sau SIGKILL |
 | `desk/tests/agent_schema.rs` | Schema settings Desk khớp kiểu Rust |
-| `desk/tests/agents.rs` | Worktree an toàn, filter/hook, phiên agent giả và thư mục được phép |
-| `desk/tests/agent_schema.rs` | Schema tệp cài đặt agent khớp kiểu Rust |
 
 ## Giao diện
 
@@ -153,14 +156,22 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/main.tsx` | Gắn giao diện vào trang |
 | `ui/src/resources.tsx` | Gắn bảng tài nguyên vào trang |
 | `ui/src/theme.ts` | Chọn nền sáng hay tối theo cài đặt và hệ điều hành |
-| `ui/src/App.tsx` | Khung ứng dụng: điều hướng, phím tắt, thư mục đang mở |
-| `ui/src/app.css` | Kiểu của khung, Tổng quan và Tìm mã |
+| `ui/src/App.tsx` | Khung ứng dụng: đổi màn, thư mục đang mở, cài đặt |
+| `ui/src/app.css` | Kiểu của khung, Tổng quan và kết quả tìm |
 | `ui/src/assets.d.ts` | Khai báo kiểu cho tệp CSS |
 | `ui/src/core.ts` | Cửa duy nhất gọi lõi, kiểu dữ liệu của từng lệnh |
 | `ui/src/format.ts` | Định dạng số |
 | `ui/src/format.test.ts` | Test đơn vị bộ nhớ, tốc độ, phần trăm |
-| `ui/src/terms.ts` | Tách từ của câu tìm và vị trí cần đánh dấu |
-| `ui/src/terms.test.ts` | Test tách từ và đánh dấu |
+| `ui/src/agentText.ts` | Tên phiên, nhãn nhà cung cấp, thời gian chạy, văn bản dán vào agent |
+| `ui/src/agentText.test.ts` | Test tên, thời gian và văn bản dán |
+| `ui/src/interfaceStore.ts` | Đọc và lưu bố cục vào tệp cài đặt |
+| `ui/src/interfaceStore.test.ts` | Test gộp lần lưu, bỏ giá trị mặc định và không ghi khi đọc hỏng |
+| `ui/src/searchHits.ts` | Gom chỗ khớp theo worktree và tệp, cắt đoạn hiện |
+| `ui/src/searchHits.test.ts` | Test gom và cắt đoạn |
+| `ui/src/workspaceLayout.ts` | Nhóm tab ở giữa: mở, đóng, chia, chuyển tab |
+| `ui/src/workspaceLayout.test.ts` | Test nhóm tab |
+| `ui/src/workspaceState.ts` | Trạng thái Workspace của một thư mục, chuyển terminal giữa hai vùng |
+| `ui/src/workspaceState.test.ts` | Test trạng thái Workspace |
 | `ui/src/review.ts` | Cụm thay đổi, vị trí nhận xét, văn bản yêu cầu gửi agent |
 | `ui/src/review.test.ts` | Test vị trí nhận xét, đi qua thay đổi và văn bản yêu cầu |
 | `ui/src/reviewNotes.ts` | Lưu, xoá, hoàn tác nhận xét |
@@ -177,29 +188,45 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/TerminalPane.tsx` | Một ô terminal |
 | `ui/src/screens/TerminalOmitted.tsx` | Nhãn phần đầu ra bị bỏ |
 | `ui/src/screens/useDismiss.ts` | Đóng bảng nổi bằng `Esc` hoặc bấm ra ngoài, chọn hướng mở |
-| `ui/src/screens/TerminalFolderMenu.tsx` | Chọn repo hoặc worktree để mở terminal |
 | `ui/src/screens/terminalSession.ts` | Nối một xterm với một phiên trong lõi |
 | `ui/src/screens/useTerminals.ts` | Các phiên đang mở và thao tác trên chúng |
 | `ui/src/screens/terminal.css` | Kiểu của khung Terminal |
 | `ui/src/screens/Overview.tsx` | Màn Tổng quan |
-| `ui/src/screens/CodeSearch.tsx` | Màn Tìm mã |
-| `ui/src/screens/ReviewPage.tsx` | Màn Soát diff |
+| `ui/src/screens/Workspace.tsx` | Màn Workspace: ghép bốn vùng, phím tắt và lệnh |
+| `ui/src/screens/SideBars.tsx` | Thanh icon bên trái để đổi màn và thanh icon của khung phải |
+| `ui/src/screens/WorktreeTree.tsx` | Cây repo, worktree và phiên agent |
+| `ui/src/screens/worktrees.ts` | Tên, mã và nhánh của worktree để hiện |
+| `ui/src/screens/NewAgent.tsx` | Bảng tạo phiên: worktree mới hoặc chạy tại đây |
+| `ui/src/screens/AgentTab.tsx` | Tab phiên agent: đầu ra, dừng, đóng, xoá worktree |
+| `ui/src/screens/AgentParts.tsx` | Trạng thái, thời gian chạy và dòng nhánh của phiên |
+| `ui/src/screens/useAgents.ts` | Đọc agent, phiên và thư mục worktree |
+| `ui/src/screens/TabGroups.tsx` | Nhóm tab: chọn, kéo, chia |
+| `ui/src/screens/PaneGrid.tsx` | Lưới ô chia được, dùng cho nhóm tab và terminal |
+| `ui/src/screens/DiffTab.tsx` | Tab diff gộp của một worktree |
+| `ui/src/screens/FileTab.tsx` | Tab cả tệp, đi qua từng chỗ khớp |
+| `ui/src/screens/CentreTerminal.tsx` | Tab terminal ở giữa |
+| `ui/src/screens/OutputMirror.tsx` | Xem đầu ra agent ở khung dưới, chỉ đọc |
+| `ui/src/screens/FilesPanel.tsx` | Khung Tệp: cây thư mục kèm chữ trạng thái git |
+| `ui/src/screens/SearchPanel.tsx` | Khung Tìm mã |
+| `ui/src/screens/CommentsPanel.tsx` | Khung Nhận xét: chép hoặc gửi cho agent |
+| `ui/src/screens/skipLabels.ts` | Tên tiếng Việt của lý do bỏ qua |
+| `ui/src/screens/useCodeSearch.ts` | Câu tìm, phạm vi và chỗ khớp đang đứng |
+| `ui/src/screens/useInterface.ts` | Nối một phần bố cục với tệp cài đặt |
+| `ui/src/screens/useNarrow.ts` | Nhận biết cửa sổ hẹp |
+| `ui/src/screens/useStable.ts` | Giữ một hàm không đổi giữa các lần vẽ |
+| `ui/src/screens/workspace.css` | Kiểu của Workspace |
+| `ui/src/screens/useSearch.ts` | Gọi lệnh tìm, lật trang, bỏ kết quả cũ |
+| `ui/src/screens/useFile.ts` | Đọc tệp đang xem |
+| `ui/src/screens/useStepKeys.ts` | Phím đi tới chỗ trước và chỗ sau |
 | `ui/src/screens/ReviewContext.tsx` | Trạng thái soát diff dùng chung cho các panel: worktree, diff, dòng đang chọn |
-| `ui/src/screens/ReviewFilesPanel.tsx` | Panel chọn worktree và danh sách tệp |
-| `ui/src/screens/DiffPanel.tsx` | Panel diff và nhận xét |
+| `ui/src/screens/ReviewFilesPanel.tsx` | Panel chọn worktree và danh sách tệp, đặt được ở bất kỳ đâu |
+| `ui/src/screens/DiffPanel.tsx` | Panel diff và nhận xét, đặt được ở bất kỳ đâu |
 | `ui/src/screens/ReviewFiles.tsx` | Danh sách tệp thay đổi và tệp không hiện |
 | `ui/src/screens/ReviewComments.tsx` | Ô viết và thẻ nhận xét dưới dòng |
 | `ui/src/screens/reviewFile.ts` | Đổi tệp diff của lõi thành dòng để vẽ và số đếm |
 | `ui/src/screens/useReview.ts` | Đọc danh sách worktree và diff |
 | `ui/src/screens/useReviewNotes.ts` | Giữ nhận xét trong bộ nhớ của phiên Desk |
-| `ui/src/screens/useStepKeys.ts` | Phím đi tới chỗ trước và chỗ sau |
 | `ui/src/screens/review.css` | Kiểu của Soát diff |
-| `ui/src/screens/Agents.tsx` | Danh sách phiên agent và đầu ra |
-| `ui/src/screens/agents.css` | Kiểu màn Agent |
-| `ui/src/screens/Agents.tsx` | Màn Agent: danh sách phiên, trạng thái, đầu ra và thao tác worktree |
-| `ui/src/screens/agents.css` | Kiểu của màn Agent |
-| `ui/src/screens/useSearch.ts` | Gọi lệnh tìm, lật trang, bỏ kết quả cũ |
-| `ui/src/screens/useFile.ts` | Đọc tệp đang xem |
 | `ui/src/screens/ResourcePanel.tsx` | Bảng tài nguyên: CPU, RAM, Mạng |
 | `ui/src/screens/useResources.ts` | Hỏi lại số đo và danh sách ứng dụng theo nhịp |
 | `ui/src/screens/resource-panel.css` | Kiểu của bảng tài nguyên |
@@ -254,7 +281,6 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/notices.tsx` | Báo việc, trạng thái trống, lỗi |
 | `ui/src/kit/useDrag.ts` | Kéo bằng con trỏ |
 | `ui/src/kit/useMorph.ts` | Bảng giãn ra tại chỗ |
-| `ui/src/kit/usePersistentState.ts` | Nhớ cách sắp xếp trong webview |
 | `ui/src/kit/fonts/plus-jakarta-sans-latin-wght-normal.woff2` | Chữ giao diện, Latin |
 | `ui/src/kit/fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2` | Chữ giao diện, Latin mở rộng |
 | `ui/src/kit/fonts/plus-jakarta-sans-vietnamese-wght-normal.woff2` | Chữ giao diện, tiếng Việt |
@@ -280,11 +306,16 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `docs/architecture/output-contract.md` | Chuẩn response, phân trang, metadata, lỗi, log |
 | `docs/architecture/security.md` | Ranh giới tin cậy và giới hạn an toàn |
 | `docs/schemas/bench.json` | Schema của `bench --json` |
+| `docs/schemas/branch-diff.json` | Schema diff lõi có nhãn `since_start`, `against_base` hoặc `uncommitted` |
+| `docs/schemas/branch-poll.json` | Schema trạng thái poll của worktree |
+| `docs/schemas/branch-start.json` | Schema điểm xuất phát của worktree |
+| `docs/schemas/branch-trail.json` | Schema lịch sử nhánh của worktree |
 | `docs/schemas/context.json` | Schema của `context --json` |
 | `docs/schemas/doctor.json` | Schema của `doctor --json` |
 | `docs/schemas/diff.json` | Schema của `diff --json` |
 | `docs/schemas/repos.json` | Schema của `repos --json` |
 | `docs/schemas/search.json` | Schema của `search --json` |
+| `docs/schemas/find.json` | Schema của `find --json` |
 | `docs/schemas/error.json` | Schema của mọi lỗi |
 | `docs/schemas/settings.json` | Schema của tệp cài đặt Desk, sinh từ `AgentSettings` |
 | `docs/decisions/README.md` | Sổ quyết định |

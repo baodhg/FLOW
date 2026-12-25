@@ -7,9 +7,6 @@
     "allow-choose-folder",
     "allow-search",
     "allow-read-file",
-    "allow-list-worktrees",
-    "allow-read-diff",
-    "allow-terminal-folders",
     "allow-open-terminal",
     "allow-write-terminal",
     "allow-resize-terminal",
@@ -17,11 +14,18 @@
     "allow-close-terminal",
     "allow-list-configured-agents",
     "allow-set-agent-enabled",
-    "allow-allowed-worktree-roots",
+    "allow-worktree-directory",
     "allow-choose-worktree-directory",
     "allow-create-agent-session",
     "allow-list-agent-sessions",
     "allow-stop-agent-session",
-    "allow-remove-agent-worktree"
+    "allow-remove-agent-worktree",
+    "allow-forget-agent-session",
+    "allow-list-worktrees",
+    "allow-read-diff",
+    "allow-attach-agent",
+    "allow-list-folder",
+    "allow-read-interface",
+    "allow-save-interface"
   ]
 }

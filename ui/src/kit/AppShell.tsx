@@ -27,6 +27,7 @@ export function AppShell({ sidebar, children, layout, onLayoutChange, separatorL
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "b") return;
+      if (!root.current?.checkVisibility()) return;
       event.preventDefault();
       onLayoutChange({ ...layout, collapsed: !layout.collapsed });
     };

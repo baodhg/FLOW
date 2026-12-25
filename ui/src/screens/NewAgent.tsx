@@ -1,0 +1,156 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { createPortal } from "react-dom";
+import { agentName, providerLabel } from "../agentText";
+import { createAgentSession, toFailure } from "../core";
+import type { AgentSession, WorktreeChoice } from "../core";
+import { AgentIcon, BranchIcon, Button, CheckIcon, FolderIcon, SegmentedControl, SettingsIcon, StatusIcon, WorktreeIcon } from "../kit";
+import { branchName } from "./ReviewContext";
+import type { Agents } from "./useAgents";
+
+interface NewAgentProps {
+  worktree: WorktreeChoice & { id: string };
+  anchor: DOMRect | undefined;
+  root: HTMLElement;
+  agents: Agents;
+  taken: string[];
+  onSettings: () => void;
+  onCreated: (session: AgentSession) => Promise<void>;
+  onClose: () => void;
+}
+
+type PlaceKind = "new_worktree" | "here";
+const EDGE = 8;
+const WIDTH = 320;
+
+export function NewAgent({ worktree, anchor, root, agents, taken, onSettings, onCreated, onClose }: NewAgentProps) {
+  const usable = agents.agents.filter((agent) => agent.program_found);
+  const enabled = usable.filter((agent) => agent.enabled);
+  const [kind, setKind] = useState<PlaceKind>("new_worktree");
+  const [wanted, setWanted] = useState<string>();
+  const [typed, setTyped] = useState<string>();
+  const [isBusy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const form = useRef<HTMLFormElement>(null);
+  const [top, setTop] = useState(anchor?.top ?? 96);
+  const agent = enabled.find(({ name }) => name === wanted) ?? enabled[0];
+  const name = typed ?? agentName(agent?.name ?? "", taken);
+  const needsFolder = kind === "new_worktree" && !agents.directory;
+  const canCreate = agent !== undefined && !needsFolder && !isBusy && (kind === "here" || name !== "");
+
+  useEffect(() => form.current?.querySelector<HTMLElement>("[data-first]")?.focus(), []);
+  useLayoutEffect(() => {
+    const height = form.current?.offsetHeight ?? 0;
+    setTop(Math.max(EDGE, Math.min(anchor?.top ?? 96, innerHeight - height - EDGE)));
+  });
+
+  const create = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!agent || !canCreate) return;
+    setBusy(true);
+    try {
+      await onCreated(await createAgentSession(worktree.id, agent.name, kind === "here" ? { kind } : { kind, name, base: worktree.branch ?? worktree.base_branch ?? "HEAD" }));
+      onClose();
+    } catch (reason) {
+      const { message, causes } = toFailure(reason).error;
+      setProblem([message, ...causes].join(": "));
+      setBusy(false);
+    }
+  };
+
+  return createPortal(
+    <div className="fl-palette-layer" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <form
+        ref={form}
+        className="ws-new"
+        role="dialog"
+        aria-label="Phiên agent mới"
+        style={{ top, width: WIDTH, left: anchor ? Math.min(anchor.right + EDGE, innerWidth - WIDTH - EDGE) : (innerWidth - WIDTH) / 2 }}
+        onSubmit={(event) => void create(event)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && (event.target as HTMLElement).role === "radio") {
+            event.preventDefault();
+            form.current?.requestSubmit();
+          }
+          if (event.key !== "Escape") return;
+          event.stopPropagation();
+          onClose();
+        }}
+      >
+        <SegmentedControl
+          label="Nơi chạy"
+          value={kind}
+          onChange={setKind}
+          options={[
+            { value: "new_worktree", label: "Worktree mới", icon: <WorktreeIcon /> },
+            { value: "here", label: "Chạy tại đây", icon: <BranchIcon /> },
+          ]}
+        />
+        <div className="ws-new-agents" role="radiogroup" aria-label="Agent">
+          {usable.map((item) => (
+            <div key={item.name} className="ws-new-agent" data-off={!item.enabled || undefined}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={item === agent}
+                disabled={!item.enabled}
+                data-first={item === agent || undefined}
+                onClick={() => {
+                  setWanted(item.name);
+                  setTyped(undefined);
+                }}
+              >
+                <AgentIcon />
+                <span>
+                  <b>{item.name}</b>
+                  <small>{providerLabel(item.provider)}</small>
+                </span>
+                {item === agent && <CheckIcon />}
+              </button>
+              {!item.enabled && (
+                <Button icon={<CheckIcon />} onClick={() => void agents.toggle(item.name, true)}>
+                  Bật
+                </Button>
+              )}
+            </div>
+          ))}
+          {usable.length === 0 && (
+            <div className="ws-new-agent">
+              <StatusIcon state="idle" />
+              <span>Không thấy agent trong PATH</span>
+              <Button icon={<SettingsIcon />} onClick={onSettings}>
+                Cài đặt
+              </Button>
+            </div>
+          )}
+        </div>
+        {kind === "new_worktree" && !needsFolder && (
+          <label className="ws-new-name">
+            <span>agent/</span>
+            <input aria-label="Tên nhánh và thư mục" value={name} spellCheck={false} onChange={(event) => setTyped(event.target.value)} />
+          </label>
+        )}
+        <p className="ws-new-from">
+          <BranchIcon />
+          <b data-tip-overflow="">{branchName(worktree)}</b>
+        </p>
+        {(problem ?? agents.failure?.error.message) && (
+          <p className="ws-problem" role="alert">
+            <StatusIcon state="failed" />
+            <span>{problem ?? agents.failure?.error.message}</span>
+          </p>
+        )}
+        {needsFolder ? (
+          <Button icon={<FolderIcon />} variant="primary" data-first="" onClick={() => void agents.chooseDirectory()}>
+            Chọn thư mục worktree
+          </Button>
+        ) : (
+          <Button type="submit" icon={<AgentIcon />} variant="primary" shortcutLabel="↵" disabled={!canCreate}>
+            {kind === "here" ? "Chạy tại đây" : "Tạo và chạy"}
+          </Button>
+        )}
+      </form>
+    </div>,
+    root,
+  );
+}

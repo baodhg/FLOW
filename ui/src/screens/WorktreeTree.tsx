@@ -1,0 +1,136 @@
+import { useState } from "react";
+import type { Failure, WorktreeChoice, WorktreeList } from "../core";
+import { providerLabel } from "../agentText";
+import { count } from "../format";
+import { AgentIcon, BranchIcon, ChevronDownIcon, IconButton, PlusIcon, RefreshIcon, classes } from "../kit";
+import { AgentState, AgentTime, BranchTrail, stateName } from "./AgentParts";
+import { FailureNotice } from "./FailureNotice";
+import { branchName } from "./ReviewContext";
+import type { ShownAgent } from "./useAgents";
+import { isActive } from "./useAgents";
+import type { Answer } from "./useReview";
+import { agentsIn, branchTrail, byRepository, pendingIn } from "./worktrees";
+
+interface WorktreeTreeProps {
+  list: Answer<WorktreeList>;
+  failure: Failure | undefined;
+  sessions: ShownAgent[];
+  selected: string | undefined;
+  shownSession: number | undefined;
+  onWorktree: (id: string) => void;
+  onSession: (session: ShownAgent) => void;
+  onNewAgent: (worktree: WorktreeChoice, anchor: HTMLElement) => void;
+}
+
+export function WorktreeTree({ list, failure, sessions, selected, shownSession, onWorktree, onSession, onNewAgent }: WorktreeTreeProps) {
+  const [folded, setFolded] = useState<Set<string>>(new Set());
+  const worktrees = list.data?.worktrees ?? [];
+  const elsewhere = sessions.filter((session) => !worktrees.some((item) => item.path === session.worktree));
+  const toggle = (name: string) =>
+    setFolded((names) => {
+      const next = new Set(names);
+      if (!next.delete(name)) next.add(name);
+      return next;
+    });
+
+  const row = (session: ShownAgent, worktree?: WorktreeChoice) => (
+    <li key={session.id}>
+      <button
+        type="button"
+        className="ws-session"
+        aria-current={session.id === shownSession || undefined}
+        aria-label={[session.name, stateName(session), providerLabel(session.provider)].join(", ")}
+        data-tip-side="right"
+        onClick={() => onSession(session)}
+      >
+        <AgentState session={session} />
+        <span className="ws-session-text">
+          <b>{session.name}</b>
+          <AgentTime session={session} />
+          <small>{providerLabel(session.provider)}</small>
+          {branchTrail(session, worktree).length > 1 && <BranchTrail branches={branchTrail(session, worktree).map((branch) => branch.replace(/^agent\//, ""))} />}
+        </span>
+      </button>
+    </li>
+  );
+
+  return (
+    <div className="ws-tree">
+      <header className="ws-tree-head">
+        <h2>Worktree</h2>
+        <IconButton label="Đọc lại" disabled={list.isBusy} onClick={list.reload}>
+          <RefreshIcon />
+        </IconButton>
+      </header>
+      {list.failure && <FailureNotice title="Chưa liệt kê được worktree" failure={list.failure} />}
+      {failure && <FailureNotice title="Chưa đọc được agent" failure={failure} />}
+      {byRepository(worktrees).map((group) => {
+        const isOpen = !folded.has(group.name);
+        return (
+          <section key={group.name} aria-label={group.name}>
+            <button type="button" className="ws-repository" aria-expanded={isOpen} onClick={() => toggle(group.name)}>
+              <ChevronDownIcon />
+              <b data-tip-overflow="">{group.name}</b>
+            </button>
+            {isOpen && (
+              <ul>
+                {group.worktrees.map((item) => {
+                  const inside = agentsIn(item, sessions);
+                  const active = inside.filter(isActive).length;
+                  const pending = pendingIn(item);
+                  return (
+                    <li key={item.path}>
+                      <div className={classes("ws-worktree", item.id !== null && item.id === selected && "ws-worktree-current")}>
+                        <button
+                          type="button"
+                          aria-current={(item.id !== null && item.id === selected) || undefined}
+                          aria-disabled={item.id === null || undefined}
+                          aria-label={[branchName(item), pending > 0 && `${count(pending)} tệp thay đổi`, active > 1 && `${active} agent`].filter(Boolean).join(", ")}
+                          data-tip={item.id === null ? `Ngoài thư mục đang mở hoặc đã bị xoá\n${item.path}` : item.path}
+                          data-tip-side="right"
+                          onClick={() => item.id !== null && onWorktree(item.id)}
+                        >
+                          <BranchIcon />
+                          <span>{branchName(item)}</span>
+                          {active > 1 && (
+                            <em className="ws-agents" data-tip={`${active} agent đang chạy trong cây này`}>
+                              <AgentIcon />
+                              {active}
+                            </em>
+                          )}
+                          {pending > 0 && <em data-tip={`${count(pending)} tệp thay đổi`}>{count(pending)}</em>}
+                        </button>
+                        {item.id !== null && (
+                          <IconButton label="Phiên agent mới" shortcut={item.id === selected ? "⌘N" : undefined} data-new-agent={item.id} onClick={(event) => onNewAgent(item, event.currentTarget)}>
+                            <PlusIcon />
+                          </IconButton>
+                        )}
+                      </div>
+                      {inside.length > 0 && <ul>{inside.map((session) => row(session, item))}</ul>}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+      {elsewhere.length > 0 && (
+        <section aria-label="Ngoài thư mục đang mở">
+          <h3>Ngoài thư mục đang mở</h3>
+          <ul>{elsewhere.map((session) => row(session))}</ul>
+        </section>
+      )}
+      {(list.data?.unreadable ?? []).map((item) => (
+        <p key={item.path} className="ws-unreadable" data-tip={`${item.reason}\n${item.path}`} data-tip-side="right">
+          {item.path.split("/").at(-1)}
+        </p>
+      ))}
+      {(list.data?.skipped ?? 0) > 0 && (
+        <p className="ws-unreadable" data-tip="Bỏ qua: symlink hoặc repo không đọc được" data-tip-side="right">
+          Không hiện {count(list.data!.skipped)}
+        </p>
+      )}
+    </div>
+  );
+}

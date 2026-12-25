@@ -1,0 +1,179 @@
+import { useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
+import { CloseIcon, IconButton, SplitDownIcon, SplitRightIcon, classes } from "../kit";
+import { useDrag } from "../kit/useDrag";
+import type { SplitDirection, SplitStep } from "../terminalLayout";
+import { currentOf, tabKey } from "../workspaceLayout";
+import type { Centre, Side, WorkTab } from "../workspaceLayout";
+import { PaneGrid } from "./PaneGrid";
+
+const EDGE_SHARE = 0.25;
+
+export interface TabFace {
+  icon: ReactNode;
+  name: string;
+  detail?: string;
+  tip?: string;
+}
+
+type Drop = { group: string; at: number } | { group: string; side: Side | "middle" };
+
+interface TabGroupsProps {
+  centre: Centre;
+  face: (tab: WorkTab) => TabFace;
+  body: (tab: WorkTab, isCurrent: boolean) => ReactNode;
+  empty: ReactNode;
+  onFocusGroup: (group: string) => void;
+  onSelect: (tab: WorkTab) => void;
+  onPin: (tab: WorkTab) => void;
+  onClose: (tab: WorkTab) => void;
+  onCloseGroup: (group: string) => void;
+  onSplit: (group: string, direction: SplitDirection) => void;
+  onMove: (key: string, group: string, index: number) => void;
+  onMoveToSide: (key: string, group: string, side: Side) => void;
+  onResize: (path: SplitStep[], ratio: number) => void;
+}
+
+function dropAt(clientX: number, clientY: number): Drop | undefined {
+  const under = document.elementFromPoint(clientX, clientY);
+  const root = under?.closest<HTMLElement>("[data-group]");
+  const group = root?.dataset.group;
+  if (!root || group === undefined) return undefined;
+  const tabs = [...root.querySelectorAll<HTMLElement>("[data-tab]")];
+  if (under?.closest(".ws-tabbar")) {
+    return { group, at: tabs.filter((tab) => tab.getBoundingClientRect().left + tab.offsetWidth / 2 < clientX).length };
+  }
+  const rect = root.getBoundingClientRect();
+  const x = (clientX - rect.left) / rect.width;
+  const y = (clientY - rect.top) / rect.height;
+  const nearest = ([["left", x], ["right", 1 - x], ["up", y], ["down", 1 - y]] as [Side, number][]).reduce((best, item) => (item[1] < best[1] ? item : best));
+  return { group, side: nearest[1] < EDGE_SHARE ? nearest[0] : "middle" };
+}
+
+export function TabGroups(props: TabGroupsProps) {
+  const { centre, onMove, onMoveToSide, onResize } = props;
+  const [drop, setDrop] = useState<Drop>();
+  const [dragged, setDragged] = useState<string>();
+  const finish = () => {
+    setDrop(undefined);
+    setDragged(undefined);
+    if (!drop || dragged === undefined) return;
+    if ("at" in drop) onMove(dragged, drop.group, drop.at);
+    else if (drop.side === "middle") onMove(dragged, drop.group, centre.groups[drop.group]!.tabs.length);
+    else onMoveToSide(dragged, drop.group, drop.side);
+  };
+  const drag = (key: string, clientX: number, clientY: number) => {
+    setDragged(key);
+    setDrop(dropAt(clientX, clientY));
+  };
+  return (
+    <PaneGrid tree={centre.tree} rowLabel="Độ rộng hai nhóm tab" columnLabel="Độ cao hai nhóm tab" onResize={onResize}>
+      {(group) => <Group key={group} id={group} {...props} drop={drop?.group === group ? drop : undefined} onDrag={drag} onDrop={finish} />}
+    </PaneGrid>
+  );
+}
+
+interface GroupProps extends TabGroupsProps {
+  id: string;
+  drop: Drop | undefined;
+  onDrag: (key: string, clientX: number, clientY: number) => void;
+  onDrop: () => void;
+}
+
+function Group({ id, drop, centre, face, body, empty, onFocusGroup, onSelect, onPin, onClose, onCloseGroup, onSplit, onDrag, onDrop }: GroupProps) {
+  const group = centre.groups[id]!;
+  const current = currentOf(group);
+  const isActive = centre.active === id;
+  const isOnly = centre.tree === id;
+  const at = drop && "at" in drop ? drop.at : undefined;
+  return (
+    <section className="fl-card ws-group" data-group={id} data-active={(isActive && !isOnly) || undefined} data-drop={drop && "side" in drop ? drop.side : undefined} aria-label="Nhóm tab" onFocusCapture={() => onFocusGroup(id)} onPointerDownCapture={() => onFocusGroup(id)}>
+      <header className="ws-tabbar">
+        <div className="ws-tabs" role="tablist" aria-label="Các tab">
+          {group.tabs.map((tab, index) => (
+            <GroupTab
+              key={tabKey(tab)}
+              tab={tab}
+              face={face(tab)}
+              isCurrent={tab === current}
+              hasCaret={at === index}
+              onSelect={() => onSelect(tab)}
+              onPin={() => onPin(tab)}
+              onClose={() => onClose(tab)}
+              onDrag={(x, y) => onDrag(tabKey(tab), x, y)}
+              onDrop={onDrop}
+            />
+          ))}
+          {at !== undefined && at >= group.tabs.length && <i className="ws-caret" />}
+        </div>
+        <div className="ws-group-actions">
+          <IconButton label="Chia sang phải" shortcut="⌘\" onClick={() => onSplit(id, "row")}>
+            <SplitRightIcon />
+          </IconButton>
+          <IconButton label="Chia xuống dưới" shortcut="⇧⌘\" onClick={() => onSplit(id, "column")}>
+            <SplitDownIcon />
+          </IconButton>
+          {!isOnly && group.tabs.length === 0 && (
+            <IconButton label="Đóng nhóm" shortcut="⌘W" onClick={() => onCloseGroup(id)}>
+              <CloseIcon />
+            </IconButton>
+          )}
+        </div>
+      </header>
+      <div className="ws-group-body" role="tabpanel" aria-label={current && face(current).name}>
+        {current ? body(current, isActive) : empty}
+      </div>
+    </section>
+  );
+}
+
+interface GroupTabProps {
+  tab: WorkTab;
+  face: TabFace;
+  isCurrent: boolean;
+  hasCaret: boolean;
+  onSelect: () => void;
+  onPin: () => void;
+  onClose: () => void;
+  onDrag: (clientX: number, clientY: number) => void;
+  onDrop: () => void;
+}
+
+function GroupTab({ tab, face, isCurrent, hasCaret, onSelect, onPin, onClose, onDrag, onDrop }: GroupTabProps) {
+  const startDrag = useDrag({ onMove: onDrag, onEnd: onDrop });
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (step !== undefined) {
+      const tabs = [...event.currentTarget.closest("[role=tablist]")!.querySelectorAll<HTMLElement>("[role=tab]")];
+      tabs[(tabs.indexOf(event.currentTarget) + step + tabs.length) % tabs.length]?.focus();
+    } else if (event.key === "Enter" || event.key === " ") onSelect();
+    else return;
+    event.preventDefault();
+  };
+  return (
+    <>
+      {hasCaret && <i className="ws-caret" />}
+      <div className={classes("ws-tab", isCurrent && "ws-tab-current")} data-tab="" data-preview={(tab.kind === "file" && tab.isPreview) || undefined} onAuxClick={(event) => event.button === 1 && onClose()}>
+        <div
+          role="tab"
+          tabIndex={isCurrent ? 0 : -1}
+          aria-selected={isCurrent}
+          aria-label={[face.name, face.detail].filter(Boolean).join(", ")}
+          data-tip={face.tip}
+          data-tip-side="bottom"
+          onPointerDown={startDrag}
+          onClick={onSelect}
+          onDoubleClick={onPin}
+          onKeyDown={onKeyDown}
+        >
+          {face.icon}
+          <span>{face.name}</span>
+          {face.detail && <small>{face.detail}</small>}
+        </div>
+        <IconButton label={`Đóng ${face.name}`} shortcut={isCurrent ? "⌘W" : undefined} onClick={onClose}>
+          <CloseIcon />
+        </IconButton>
+      </div>
+    </>
+  );
+}

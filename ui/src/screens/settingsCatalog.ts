@@ -93,17 +93,6 @@ export const SETTINGS = define({
     keywords: "wrap word cuộn ngang",
     initial: false,
   },
-  "layout.evidence_side": {
-    kind: "choice",
-    label: "Vị trí minh chứng",
-    detail: "Đoạn mã nằm bên nào của câu trả lời và danh sách kết quả.",
-    keywords: "đảo cột trái phải swap",
-    initial: "right",
-    options: [
-      { value: "left", label: "Trái" },
-      { value: "right", label: "Phải" },
-    ],
-  },
   "layout.status_harness": {
     kind: "toggle",
     label: "Harness ở thanh trạng thái",
@@ -218,9 +207,18 @@ export const SHORTCUTS = [
   { label: "Tìm chức năng", keys: ["⌘K"] },
   { label: "Mở Cài đặt", keys: ["⌘,"] },
   { label: "Gập hoặc mở thanh bên", keys: ["⌘B"] },
-  { label: "Chỗ khớp sau", keys: ["⌘G", "F4"] },
-  { label: "Chỗ khớp trước", keys: ["⇧⌘G", "⇧F4"] },
-  { label: "Đổi độ rộng cột khi đang chọn vạch", keys: ["←", "→"] },
+  { label: "Chỗ khớp hoặc thay đổi sau", keys: ["⌘G", "F4"] },
+  { label: "Chỗ khớp hoặc thay đổi trước", keys: ["⇧⌘G", "⇧F4"] },
+  { label: "Đổi độ rộng khi đang chọn vạch", keys: ["←", "→"] },
+  { label: "Workspace, Tổng quan", keys: ["⌘1", "⌘2"] },
+  { label: "Mở thư mục", keys: ["⌘O"] },
+  { label: "Phiên agent mới", keys: ["⌘N"] },
+  { label: "Tệp, Tìm mã, Thay đổi, Nhận xét", keys: ["⇧⌘E", "⇧⌘F", "⇧⌘R", "⇧⌘M"] },
+  { label: "Gập hoặc mở khung bên phải", keys: ["⌥⌘B"] },
+  { label: "Hiện hoặc gập khung dưới", keys: ["⌃`"] },
+  { label: "Terminal mới", keys: ["⌃⇧`"] },
+  { label: "Chia nhóm tab sang phải, xuống dưới", keys: ["⌘\\", "⇧⌘\\"] },
+  { label: "Đóng tab", keys: ["⌘W"] },
 ];
 
 export const SAFEGUARDS = [
