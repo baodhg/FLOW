@@ -41,10 +41,10 @@ Theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), `desk/` là crat
 ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 ```
 
-- Trang gọi được 18 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent và worktree. Agent chỉ nhận tên, nhánh gốc và tên phiên; chương trình cùng tham số lấy từ cài đặt người dùng.
+- Trang gọi được 20 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent và soát diff. Agent chỉ nhận tên, nhánh gốc và tên phiên; chương trình cùng tham số lấy từ cài đặt người dùng.
 - Người dùng chọn thư mục bằng tham số khi mở Desk hoặc hộp thoại của hệ điều hành. Trang không gửi được thư mục gốc.
 - `read_file` chỉ mở tệp mà `search` đọc được; `workspace` tự kiểm đường dẫn.
-- Màn Tìm mã, Tổng quan, Terminal và Agent dùng dữ liệu thật. Các mục Model, Chia sẻ, Harness và Swap còn là dữ liệu mẫu, có ghi rõ trên màn hình.
+- Màn Tìm mã, Tổng quan, Soát diff, Terminal và Agent dùng dữ liệu thật. Các mục Model, Chia sẻ, Harness và Swap còn là dữ liệu mẫu, có ghi rõ trên màn hình.
 
 Crate `terminal/` cung cấp lõi PTY cho Desk, tách khỏi các tầng module của `flow-local` và không được CLI sử dụng.
 

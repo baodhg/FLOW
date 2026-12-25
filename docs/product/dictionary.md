@@ -64,6 +64,18 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `Worktree.untracked` | số nguyên | Số tệp chưa theo dõi |
 | `Worktree.ahead` | số nguyên | Số commit đi trước upstream |
 | `Worktree.behind` | số nguyên | Số commit đi sau upstream |
+| `WorktreeList.worktrees` | danh sách `WorktreeChoice` | Các worktree nằm trong phạm vi thư mục đã mở |
+| `WorktreeList.unreadable` | danh sách `UnreadableRepository` | Repo không đọc được, kèm lý do |
+| `WorktreeList.skipped` | số nguyên | Số repo và mục không hiện |
+| `WorktreeChoice.id` | chuỗi hoặc null | Đường dẫn tương đối dùng để chọn worktree; null nếu ở ngoài thư mục đã mở |
+| `WorktreeChoice.path` | chuỗi | Đường dẫn worktree |
+| `WorktreeChoice.repository` | chuỗi | Tên thư mục repo |
+| `WorktreeChoice.base_branch` | chuỗi hoặc null | Nhánh gốc của repo |
+| `WorktreeChoice.branch` | chuỗi hoặc null | Nhánh worktree; null nếu tách rời |
+| `WorktreeChoice.changed` | số nguyên | Số tệp đã theo dõi có thay đổi |
+| `WorktreeChoice.untracked` | số nguyên | Số tệp chưa theo dõi |
+| `UnreadableRepository.path` | chuỗi | Đường dẫn repo không đọc được |
+| `UnreadableRepository.reason` | chuỗi | Lý do không đọc được repo |
 | `DiffReport.worktree` | chuỗi | Worktree được đọc |
 | `DiffReport.base_branch` | chuỗi | Gốc diff: `--base` nếu được chỉ định, nếu không lần lượt là `origin/HEAD`, `main`, `master` |
 | `DiffReport.merge_base` | chuỗi | Mã commit của merge-base giữa gốc và HEAD |

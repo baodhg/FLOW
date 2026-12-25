@@ -7,6 +7,7 @@ pub mod menu_bar;
 pub mod monitor;
 #[cfg(target_os = "macos")]
 pub mod panel;
+pub mod review;
 pub mod terminals;
 pub mod window;
 
@@ -45,6 +46,8 @@ pub fn configure<R: Runtime>(
             commands::choose_folder,
             commands::search,
             commands::read_file,
+            commands::list_worktrees,
+            commands::read_diff,
             commands::terminal_folders,
             commands::open_terminal,
             commands::write_terminal,

@@ -62,7 +62,7 @@ Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [A
 - Nội dung terminal, diff và đầu ra agent hiện như văn bản, không bao giờ như HTML.
 - Có test cho từng điều kiện, gồm hook `post-checkout`, filter process nạp qua `includeIf`, tham số giả làm đường dẫn ngoài thư mục đã chọn và tiến trình con cố sống sót khi Desk đóng.
 
-Đã có trong mã: agent PTY chạy dưới cùng Supervisor và tiến trình canh với terminal; chương trình và tham số lấy từ settings file, mặc định Claude/Codex tìm thấy trong PATH nhưng tắt; tạo/xoá worktree với cách ly Git; IPC chỉ nhận tên agent/nhánh/tên phiên; màn Agent hiện trạng thái, số dòng và nhãn nhà cung cấp. Test gồm repo tạm có hook/filter độc, worktree bẩn, chương trình giả và Desk bị SIGKILL. Cửa sổ `main` được cấp 18 lệnh IPC, cửa sổ `resources` chỉ được cấp ba lệnh của bảng tài nguyên và không đọc được mã; chính sách nội dung chặn nguồn ngoài binary.
+Đã có trong mã: agent PTY chạy dưới cùng Supervisor và tiến trình canh với terminal; chương trình và tham số lấy từ settings file, mặc định Claude/Codex tìm thấy trong PATH nhưng tắt; tạo/xoá worktree với cách ly Git; IPC chỉ nhận tên agent/nhánh/tên phiên; màn Agent hiện trạng thái, số dòng và nhãn nhà cung cấp. Test gồm repo tạm có hook/filter độc, worktree bẩn, chương trình giả và Desk bị SIGKILL. Cửa sổ `main` được cấp 20 lệnh IPC, cửa sổ `resources` chỉ được cấp ba lệnh của bảng tài nguyên và không đọc được mã; chính sách nội dung chặn nguồn ngoài binary.
 
 Terminal:
 

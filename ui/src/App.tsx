@@ -29,12 +29,14 @@ import {
   TooltipLayer,
   usePersistentState,
 } from "./kit";
-import type { ShellLayout, SplitLayout } from "./kit";
+import type { DiffMode, ShellLayout, SplitLayout } from "./kit";
 import { AppStatus } from "./screens/AppStatus";
 import { CodeSearch } from "./screens/CodeSearch";
 import { Agents } from "./screens/Agents";
 import { FailureNotice } from "./screens/FailureNotice";
 import { Overview } from "./screens/Overview";
+import { ReviewPage } from "./screens/ReviewPage";
+import { useReviewSession } from "./screens/useReviewNotes";
 import { MODULE_ICONS, SettingsPage } from "./screens/SettingsPage";
 import { START_DOCK, TerminalDock, isDockLayout, unfolded } from "./screens/TerminalDock";
 import { useTerminals } from "./screens/useTerminals";
@@ -42,9 +44,9 @@ import { MODULES, isOverrides, valueOf, withValue } from "./screens/settingsCata
 import type { ModuleId } from "./screens/settingsCatalog";
 import { useTheme } from "./theme";
 
-type View = "overview" | "search" | "agents" | "settings";
+type View = "overview" | "search" | "agents" | "review" | "settings";
 
-const TITLES: Record<View, string> = { overview: "Tổng quan", search: "Tìm mã", agents: "Agent", settings: "Cài đặt" };
+const TITLES: Record<View, string> = { overview: "Tổng quan", search: "Tìm mã", agents: "Agent", review: "Soát diff", settings: "Cài đặt" };
 const START_SHELL: ShellLayout = { ...DEFAULT_SHELL_LAYOUT, width: 186 };
 const START_RATIO = 0.32;
 
@@ -53,12 +55,14 @@ const isShellLayout = (value: unknown): value is ShellLayout => {
   return typeof layout?.width === "number" && layout.width >= 150 && layout.width <= 300 && typeof layout.collapsed === "boolean";
 };
 const isRatio = (value: unknown): value is number => typeof value === "number" && value >= 0.1 && value <= 0.9;
+const isDiffMode = (value: unknown): value is DiffMode => value === "inline" || value === "split";
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
 export function App() {
   const [shell, setShell] = usePersistentState("shell-layout", START_SHELL, isShellLayout);
   const [overrides, setOverrides] = usePersistentState("settings", {}, isOverrides);
   const [ratio, setRatio] = usePersistentState("search-ratio", START_RATIO, isRatio);
+  const [diffMode, setDiffMode] = usePersistentState<DiffMode>("diff-mode", "inline", isDiffMode);
   const [module, setModule] = useState<ModuleId>("appearance");
   const [view, setCurrentView] = useState<View>("search");
   const [folder, setFolder] = useState<OpenedFolder | null>();
@@ -69,6 +73,7 @@ export function App() {
   const [agentRatio, setAgentRatio] = usePersistentState("agent-ratio", START_RATIO, isRatio);
   const [agentFlipped, setAgentFlipped] = usePersistentState("agent-flipped", false, isBoolean);
   const [dock, setDock] = usePersistentState("terminal-dock", START_DOCK, isDockLayout);
+  const review = useReviewSession(folder?.path);
 
   const theme = useTheme(valueOf(overrides, "appearance.theme"));
   const codeSize = valueOf(overrides, "appearance.code_size") as number;
@@ -145,6 +150,7 @@ export function App() {
     overview: () => setView("overview"),
     search: () => setView("search"),
     agents: () => setView("agents"),
+    review: () => setView("review"),
     settings: () => setView("settings"),
     open: openFolder,
     terminal: showTerminal,
@@ -164,6 +170,7 @@ export function App() {
     { id: "overview", label: "Tổng quan", group: "Đi tới màn", icon: <OverviewIcon /> },
     { id: "search", label: "Tìm mã", group: "Đi tới màn", icon: <CodeSearchIcon /> },
     { id: "agents", label: "Agent", group: "Đi tới màn", icon: <AgentIcon /> },
+    { id: "review", label: "Soát diff", group: "Đi tới màn", icon: <CodeSearchIcon /> },
     { id: "settings", label: "Mở Cài đặt", group: "Đi tới màn", icon: <SettingsIcon />, shortcut: "⌘," },
     { id: "open", label: "Mở thư mục khác", group: "Không gian làm việc", icon: <FolderIcon /> },
     { id: "terminal", label: "Terminal", group: "Đi tới màn", icon: <TerminalIcon />, shortcut: "⌃`" },
@@ -212,6 +219,7 @@ export function App() {
                 <SidebarItem icon={<OverviewIcon />} label={TITLES.overview} current={view === "overview"} onClick={() => setView("overview")} />
                 <SidebarItem icon={<CodeSearchIcon />} label={TITLES.search} current={view === "search"} onClick={() => setView("search")} />
                 <SidebarItem icon={<AgentIcon />} label={TITLES.agents} current={view === "agents"} onClick={() => setView("agents")} />
+                <SidebarItem icon={<CodeSearchIcon />} label={TITLES.review} current={view === "review"} onClick={() => setView("review")} />
                 <SidebarItem icon={<TerminalIcon />} label="Terminal" expanded={isDockOpen} onClick={toggleTerminal} />
               </SidebarSection>
               <SidebarSection>
@@ -243,6 +251,8 @@ export function App() {
           ) : folder && !failure ? (
             view === "overview" ? (
               <Overview lastRead={lastRead} onSearch={() => setView("search")} />
+            ) : view === "review" ? (
+              <ReviewPage key={folder.path} session={review} mode={diffMode} onMode={setDiffMode} split={split} onSplit={setSplit} />
             ) : (
               <CodeSearch key={folder.path} folder={folder} query={query} onQuery={setQuery} split={split} onSplit={setSplit} onRead={setLastRead} />
             )

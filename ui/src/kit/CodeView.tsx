@@ -55,29 +55,6 @@ export function CodeView({ label, text, startLine, citedLines, terms = [], redac
   );
 }
 
-export interface DiffLine {
-  kind: "added" | "removed" | "context";
-  oldNumber?: number;
-  newNumber?: number;
-  text: string;
-}
-
-const DIFF_SIGN = { added: "+", removed: "-", context: " " } as const;
-
-export function DiffView({ label, lines }: { label: string; lines: DiffLine[] }) {
-  return (
-    <div className="fl-code" role="region" aria-label={label} tabIndex={0}>
-      {lines.map((line, index) => (
-        <div key={index} className={`fl-code-line fl-code-${line.kind}`}>
-          <i>{line.oldNumber}</i>
-          <i>{line.newNumber}</i>
-          <span>{`${DIFF_SIGN[line.kind]} ${line.text}`}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function termPattern(terms: string[]): RegExp | null {
   const escaped = terms.filter(Boolean).map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   return escaped.length > 0 ? new RegExp(`(${escaped.join("|")})`, "gi") : null;
