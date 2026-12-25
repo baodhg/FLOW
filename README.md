@@ -31,7 +31,7 @@ Thêm `--json` để công cụ khác đọc, theo [một chuẩn chung](docs/ar
 
 ## Giữ việc dở để bàn giao
 
-Chọn thư mục dự án ổn định cho `--repo` và dùng cùng thư mục khi chuyển agent. Bản JSON v1 do người dùng chọn chứa tóm tắt, quyết định, phần dở, kết quả kiểm tra và việc tiếp. Nếu đã cài phiên bản hỗ trợ bàn giao của FLOW Harness, gọi `$flow-handoff checkpoint` trong chat để soạn bản thật hoặc dùng `flow handoff example` để thử với dữ liệu hư cấu.
+Chọn thư mục dự án ổn định cho `--repo` và dùng cùng thư mục khi chuyển agent. Bản JSON v1 do người dùng chọn chứa tóm tắt, quyết định, phần dở, kết quả kiểm tra và việc tiếp. Nếu đã cài phiên bản hỗ trợ bàn giao của FLOW Harness, gọi `$flow-handoff checkpoint` trong chat để soạn bản thật hoặc thử với dữ liệu hư cấu như bên dưới.
 
 ```sh
 flow handoff example | ./target/release/flow-local handoff check
