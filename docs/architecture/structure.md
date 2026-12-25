@@ -35,6 +35,7 @@ FLOW/
 | `desk/capabilities/` | Lệnh mà mỗi cửa sổ được gọi | Quyền của Tauri mà app không dùng | Tên cửa sổ, `.json` |
 | `desk/icons/` | Icon của ứng dụng | Icon trong giao diện | `icon` |
 | `ui/` | Cấu hình npm, TypeScript và build | Kết quả build, thư viện đã tải | Tên do công cụ quy định |
+| `ui/preview/` | Desk giả trả dữ liệu mẫu để xem giao diện trên trình duyệt | Gọi lõi thật, đọc tệp, gọi mạng | `camelCase.ts` |
 | `ui/src/` | Khung ứng dụng, cửa gọi lõi, hàm thuần | Gọi mạng, dữ liệu từ dự án riêng tư | Component `PascalCase.tsx`, còn lại `camelCase.ts` |
 | `ui/src/kit/` | Thành phần dùng lại, màu, chữ, không biết gì về lõi | Gọi lõi, chữ riêng của một màn | Component `PascalCase.tsx`, còn lại `camelCase.ts` |
 | `ui/src/kit/fonts/` | Font và giấy phép OFL | Font tải từ mạng lúc chạy | Tên font và nhóm ký tự |
@@ -167,6 +168,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/package-lock.json` | Khoá phiên bản thư viện |
 | `ui/tsconfig.json` | Luật kiểm kiểu |
 | `ui/build.mjs` | Gộp giao diện vào `ui/dist/` bằng esbuild |
+| `ui/preview.mjs` | Chạy bản xem trên trình duyệt ở `127.0.0.1` từ `target/ui-preview/`, tự tải lại khi sửa mã |
+| `ui/preview/main.ts` | Gắn Desk giả rồi nạp giao diện thật |
+| `ui/preview/install.ts` | Đặt Desk giả vào trang và nghe sự kiện tải lại |
+| `ui/preview/fakeDesk.ts` | Trả lời các lệnh IPC bằng dữ liệu mẫu |
 | `ui/frozenPrototype.mjs` | Sửa xterm lúc build để chạy được khi `Object.prototype` bị khoá |
 | `ui/index.html` | Trang của cửa sổ chính |
 | `ui/resources.html` | Trang của bảng tài nguyên |
