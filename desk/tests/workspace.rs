@@ -11,6 +11,7 @@ use flow_desk::agents::AgentRuntime;
 use flow_desk::folder::Selection;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
+use flow_desk::window::{self, Leaving};
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
@@ -599,6 +600,62 @@ fn chạy_tại_đây_dùng_cây_có_sẵn_và_không_bao_giờ_xoá_cây_đó()
     let left = desk.call("list_agent_sessions", json!({})).unwrap();
     assert_eq!(left.as_array().unwrap().len(), 1);
     assert_eq!(left[0]["id"], second["id"]);
+}
+
+#[test]
+fn agent_người_dùng_bấm_dừng_hiện_là_đã_dừng_không_phải_lỗi() {
+    let bench = Bench::new();
+    bench.repository("repo");
+    bench.settings("read line; exit 3");
+    let desk = bench.desk();
+    let here = json!({ "kind": "here" });
+    let stopped = desk.start_agent(".", here.clone());
+    let failed = desk.start_agent(".", here);
+    desk.stop_agent(&stopped);
+    let input = json!({ "id": failed["id"], "input": "\n" });
+    desk.call("write_terminal", input).unwrap();
+    desk.wait(|desk| {
+        let listed = desk.call("list_agent_sessions", json!({})).unwrap();
+        (listed[1]["exit_code"] == 3).then_some(())
+    });
+    desk.stop_agent(&failed);
+    let listed = desk.call("list_agent_sessions", json!({})).unwrap();
+    assert_eq!(listed[0]["state"], "stopped");
+    assert_eq!(listed[1]["state"], "failed");
+    let id = json!({ "id": stopped["id"] });
+    desk.call("forget_agent_session", id).unwrap();
+}
+
+#[test]
+fn hộp_hỏi_trước_khi_đóng_hay_thoát_gắn_vào_cửa_sổ_và_dùng_tiếng_việt() {
+    let bench = Bench::new();
+    let desk = bench.desk();
+    for (leaving, agreement) in [
+        (Leaving::Window, "Dừng và đóng"),
+        (Leaving::Desk, "Dừng và thoát"),
+    ] {
+        let question = format!("{:?}", window::stop_question(desk.app.handle(), leaving));
+        assert!(!question.contains("parent: None"), "{question}");
+        assert!(question.contains(agreement), "{question}");
+        assert!(question.contains("Quay lại"), "{question}");
+    }
+}
+
+#[test]
+fn chỉ_hỏi_trước_khi_thoát_khi_còn_agent_chạy_và_đồng_ý_thì_dừng_hết() {
+    let bench = Bench::new();
+    bench.repository("repo");
+    bench.settings("read line");
+    let desk = bench.desk();
+    let app = desk.app.handle();
+    assert!(!window::must_ask(app));
+    desk.start_agent(".", json!({ "kind": "here" }));
+    desk.start_agent(".", json!({ "kind": "here" }));
+    assert!(window::must_ask(app));
+    window::leave(app, Leaving::Window);
+    assert!(!window::must_ask(app));
+    let listed = desk.app.state::<AgentRuntime>().supervisor.list();
+    assert!(listed.iter().all(|session| session.state == "stopped"));
 }
 
 #[test]

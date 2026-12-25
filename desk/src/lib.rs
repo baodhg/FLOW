@@ -39,6 +39,7 @@ pub fn configure<R: Runtime>(
         .manage(panel::Panel::default());
     let pty = terminals.supervisor();
     builder
+        .manage(window::Departure::default())
         .manage(selection)
         .manage(Arc::clone(&pty))
         .manage(agents::AgentRuntime::with_pty(
@@ -89,7 +90,9 @@ pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
         selection.choose(&folder)?;
     }
     let app = configure(
-        tauri::Builder::default(),
+        tauri::Builder::default()
+            .menu(window::menu)
+            .on_menu_event(window::on_menu),
         selection,
         Terminals::from_user()?,
         SettingsFile::from_user(),
@@ -150,6 +153,12 @@ pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
             event: WindowEvent::Destroyed,
             ..
         } => on_window_destroyed(app, &label),
+        RunEvent::ExitRequested {
+            code: Some(_), api, ..
+        } if window::must_ask(app) => {
+            api.prevent_exit();
+            window::ask_to_stop(app, window::Leaving::Desk);
+        }
         RunEvent::Exit => stop_sessions(app),
         _ => {}
     }

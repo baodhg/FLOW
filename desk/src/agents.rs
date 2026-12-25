@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use flow_local::branch_trail::StartPoint;
@@ -285,6 +286,7 @@ struct RunningAgent {
     owned_by: Option<PathBuf>,
     started: Instant,
     ran_for: Option<Duration>,
+    was_stopped: bool,
     exit_code: Option<u32>,
     error: Option<String>,
 }
@@ -357,6 +359,7 @@ impl AgentSupervisor {
                     owned_by: place.repository,
                     started: Instant::now(),
                     ran_for: None,
+                    was_stopped: false,
                     exit_code: None,
                     error: None,
                 },
@@ -377,14 +380,18 @@ impl AgentSupervisor {
                 let state = if session.error.is_some() {
                     "failed"
                 } else if let Some(code) = session.exit_code {
-                    if code == 0 { "exited" } else { "failed" }
+                    match code {
+                        _ if session.was_stopped => "stopped",
+                        0 => "exited",
+                        _ => "failed",
+                    }
                 } else if session.terminal.quiet_for() >= IDLE_AFTER {
                     "waiting"
                 } else {
                     "running"
                 };
                 let ran_for = session.started.elapsed();
-                if state == "exited" || state == "failed" {
+                if session.exit_code.is_some() || state == "failed" {
                     session.ran_for.get_or_insert(ran_for);
                 }
                 AgentSessionInfo {
@@ -430,11 +437,15 @@ impl AgentSupervisor {
     }
 
     pub fn stop(&self, id: u64) -> Result<()> {
-        let sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
-        let session = sessions.get(&id).ok_or_else(|| {
-            Error::new(ErrorCode::InvalidArgument, "agent session does not exist")
-        })?;
-        session.terminal.close().map_err(|error| {
+        let terminal = {
+            let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+            let session = sessions.get_mut(&id).ok_or_else(|| {
+                Error::new(ErrorCode::InvalidArgument, "agent session does not exist")
+            })?;
+            session.was_stopped |= matches!(session.terminal.try_exit_status(), Ok(None));
+            session.terminal.clone()
+        };
+        terminal.close().map_err(|error| {
             Error::new(ErrorCode::Internal, "cannot stop agent session").caused_by(error)
         })
     }
@@ -458,9 +469,15 @@ impl AgentSupervisor {
             .filter(AgentSessionInfo::is_active)
             .map(|session| session.id)
             .collect();
-        for id in ids {
-            let _ = self.stop(id);
-        }
+        thread::scope(|scope| {
+            for id in ids {
+                scope.spawn(move || {
+                    if let Err(error) = self.stop(id) {
+                        eprintln!("cannot stop agent session {id}: {error}");
+                    }
+                });
+            }
+        });
     }
 
     pub fn session(&self, id: u64) -> Option<AgentSessionInfo> {

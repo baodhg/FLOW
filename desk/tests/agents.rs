@@ -202,6 +202,34 @@ fn agent_giả_chạy_trong_worktree_và_dừng_được() -> TestResult {
 }
 
 #[test]
+fn dừng_tất_cả_agent_cùng_lúc_dù_agent_bỏ_qua_tín_hiệu() -> TestResult {
+    let root = TempDir::new()?;
+    let definition = AgentDefinition {
+        name: "stubborn".to_owned(),
+        program: "/bin/sh".into(),
+        arguments: vec![
+            "-c".to_owned(),
+            "trap '' HUP TERM; echo ready; while :; do sleep 1; done".to_owned(),
+        ],
+        provider: "local".to_owned(),
+        enabled: true,
+    };
+    let pty = Arc::new(Supervisor::new(16 * 1024));
+    let supervisor = AgentSupervisor::with_pty(Arc::clone(&pty));
+    for _ in 0..6 {
+        let id = supervisor.start(&definition, "main".to_owned(), root.path())?;
+        pty.terminal(id)?
+            .read_until(b"ready", std::time::Duration::from_secs(10))?;
+    }
+    let started = std::time::Instant::now();
+    supervisor.stop_all();
+    let took = started.elapsed();
+    assert!(!supervisor.has_running());
+    assert!(took < std::time::Duration::from_secs(2), "{took:?}");
+    Ok(())
+}
+
+#[test]
 fn supervisor_khi_đóng_không_để_agent_chạy_sót() -> TestResult {
     let root = TempDir::new()?;
     let pid_file = root.path().join("agent.pid");
