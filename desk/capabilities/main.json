@@ -5,7 +5,8 @@
   "permissions": [
     "allow-current-folder",
     "allow-choose-folder",
-    "allow-search",
+    "allow-search-stream",
+    "allow-cancel-search",
     "allow-read-file",
     "allow-open-terminal",
     "allow-write-terminal",

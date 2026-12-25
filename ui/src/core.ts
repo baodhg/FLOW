@@ -260,10 +260,16 @@ export interface ExactHit extends Hit {
   repository: string;
 }
 
+export type SearchStreamEvent =
+  | { kind: "batch"; hits: ExactHit[] }
+  | { kind: "complete"; answer: Success<ExactHit[]> }
+  | { kind: "cancelled" };
+
 interface Commands {
   current_folder: { input: undefined; output: OpenedFolder | null };
   choose_folder: { input: undefined; output: OpenedFolder | null };
-  search: { input: { query: string; limit: number; cursor: string | null; options: SearchOptions }; output: Success<ExactHit[]> };
+  search_stream: { input: { request: { query_id: string; query: string; limit: number; cursor: string | null; options: SearchOptions }; output: Channel<SearchStreamEvent> }; output: null };
+  cancel_search: { input: { query_id: string }; output: null };
   read_file: { input: { path: string }; output: Success<OpenedFile> };
   list_folder: { input: { path: string }; output: Success<FolderListing> };
   list_files: { input: { worktree: string }; output: Success<FileList> };
@@ -308,7 +314,9 @@ async function call<Name extends keyof Commands>(name: Name, input?: Commands[Na
 
 export const currentFolder = () => call("current_folder");
 export const chooseFolder = () => call("choose_folder");
-export const search = (query: string, limit: number, cursor: string | null, options: SearchOptions) => call("search", { query, limit, cursor, options });
+export const searchStream = (queryId: string, query: string, limit: number, cursor: string | null, options: SearchOptions, onMessage: (message: SearchStreamEvent) => void) =>
+  call("search_stream", { request: { query_id: queryId, query, limit, cursor, options }, output: channel(onMessage) });
+export const cancelSearch = (queryId: string) => call("cancel_search", { query_id: queryId });
 export const listFolder = (path: string) => call("list_folder", { path });
 export const listFiles = (worktree: string) => call("list_files", { worktree });
 export const readInterface = () => call("read_interface");

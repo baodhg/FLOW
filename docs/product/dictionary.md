@@ -239,11 +239,15 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `FileList.omitted` | bảng lý do → số | Số mục không hiện theo `OmitReason`; một thư mục tính là một mục, chưa đếm tệp bên trong |
 | `FileList.capped` | số nguyên | Số tệp vượt giới hạn nên không trả về |
 
-Tham số trang gửi lên:
+### Kênh tìm dần
+
+Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `cursor` và `options`. Sự kiện `batch` mang các hit đầu tiên, `complete` mang lớp bọc `Success` cùng metadata và cảnh báo, còn `cancelled` báo truy vấn đã dừng.
+
+### Tham số trang gửi lên
 
 | Tham số | Nghĩa |
 |---|---|
-| `options` của `search` | `case`, `word`, `regex`, và `scope`: danh sách mã worktree, vắng là cả thư mục đang mở |
+| `search_stream.request.options` | `case`, `word`, `regex`, và `scope`: danh sách mã worktree, vắng là cả thư mục đang mở |
 | `change` của `save_agent_launch` | `kind` là `agent`, kèm toàn bộ cách chạy của một agent, hoặc `all_agents` kèm `permission` | Thay đổi cần người dùng xác nhận; biến môi trường có `value` null thì giữ giá trị đang lưu |
 | `EnvironmentChange.name` | chuỗi | Tên biến môi trường trong `change` |
 | `EnvironmentChange.value` | chuỗi hoặc null | Giá trị mới; null thì giữ giá trị đang lưu |

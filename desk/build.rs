@@ -3,7 +3,8 @@ use tauri_build::{AppManifest, Attributes};
 const COMMANDS: &[&str] = &[
     "current_folder",
     "choose_folder",
-    "search",
+    "search_stream",
+    "cancel_search",
     "read_file",
     "open_terminal",
     "write_terminal",

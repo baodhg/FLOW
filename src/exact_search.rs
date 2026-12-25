@@ -39,14 +39,30 @@ pub struct ExactFound {
     pub redacted_lines_exact: bool,
 }
 
+pub struct ExactMatcher {
+    regex: Regex,
+}
+
+impl ExactMatcher {
+    pub fn new(pattern: &str, options: ExactOptions) -> Result<Self> {
+        Ok(Self {
+            regex: compile(pattern, options)?,
+        })
+    }
+
+    pub fn search_file(&self, file: &SourceFile, limit: usize) -> Result<ExactFound> {
+        collect(std::slice::from_ref(file), &self.regex, 0, limit, None)
+    }
+}
+
 pub fn exact_search(
     files: &[SourceFile],
     pattern: &str,
     options: ExactOptions,
     limit: usize,
 ) -> Result<ExactFound> {
-    let regex = compile(pattern, options)?;
-    let mut found = collect(files, &regex, 0, limit, None)?;
+    let matcher = ExactMatcher::new(pattern, options)?;
+    let mut found = collect(files, &matcher.regex, 0, limit, None)?;
     found.capped = found.total.saturating_sub(limit.min(MAX_RESULTS));
     Ok(found)
 }

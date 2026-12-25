@@ -154,15 +154,39 @@ impl Default for Workspace {
 
 impl Workspace {
     pub fn scan(root: &Path) -> Result<Self> {
-        Self::walk(root, false, true)
+        Self::walk(root, false, true, || false, |_| {})
+    }
+
+    pub fn scan_with(
+        root: &Path,
+        cancelled: impl Fn() -> bool + Send + Sync,
+        on_file: impl Fn(&SourceFile) + Send + Sync,
+    ) -> Result<Self> {
+        Self::walk(root, false, true, cancelled, on_file)
     }
 
     pub fn scan_exact(root: &Path) -> Result<Self> {
-        Self::walk(root, false, false)
+        Self::walk(root, false, false, || false, |_| {})
+    }
+
+    pub fn scan_exact_with(
+        root: &Path,
+        cancelled: impl Fn() -> bool + Send + Sync,
+        on_file: impl Fn(&SourceFile) + Send + Sync,
+    ) -> Result<Self> {
+        Self::walk(root, false, false, cancelled, on_file)
     }
 
     pub fn scan_repository(root: &Path) -> Result<Self> {
-        Self::walk(root, true, true)
+        Self::walk(root, true, true, || false, |_| {})
+    }
+
+    pub fn scan_repository_with(
+        root: &Path,
+        cancelled: impl Fn() -> bool + Send + Sync,
+        on_file: impl Fn(&SourceFile) + Send + Sync,
+    ) -> Result<Self> {
+        Self::walk(root, true, true, cancelled, on_file)
     }
 
     pub fn join(&mut self, other: Self) {
@@ -174,7 +198,13 @@ impl Workspace {
         }
     }
 
-    fn walk(root: &Path, stops_at_repositories: bool, redact_lines: bool) -> Result<Self> {
+    fn walk(
+        root: &Path,
+        stops_at_repositories: bool,
+        redact_lines: bool,
+        cancelled: impl Fn() -> bool + Send + Sync,
+        on_file: impl Fn(&SourceFile) + Send + Sync,
+    ) -> Result<Self> {
         let root = open_root(root)?;
         let workspace = std::sync::Arc::new(std::sync::Mutex::new(Self::default()));
         let entries = walker(&root)
@@ -193,7 +223,12 @@ impl Workspace {
         entries.run(|| {
             let root = root.clone();
             let workspace = workspace.clone();
+            let cancelled = &cancelled;
+            let on_file = &on_file;
             Box::new(move |entry| {
+                if cancelled() {
+                    return WalkState::Quit;
+                }
                 let Ok(entry) = entry else {
                     workspace
                         .lock()
@@ -235,6 +270,7 @@ impl Workspace {
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 match outcome {
                     Ok((file, redacted)) => {
+                        on_file(&file);
                         workspace.redacted_lines += redacted;
                         workspace.files.push(file);
                     }

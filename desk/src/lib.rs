@@ -46,6 +46,7 @@ pub fn configure<R: Runtime>(
     builder
         .manage(window::Departure::default())
         .manage(confirmation)
+        .manage(commands::SearchSessions::default())
         .manage(selection)
         .manage(Arc::clone(&pty))
         .manage(agents::AgentRuntime::with_pty(
@@ -57,7 +58,8 @@ pub fn configure<R: Runtime>(
         .invoke_handler(tauri::generate_handler![
             commands::current_folder,
             commands::choose_folder,
-            commands::search,
+            commands::search_stream,
+            commands::cancel_search,
             commands::read_file,
             commands::open_terminal,
             commands::write_terminal,
