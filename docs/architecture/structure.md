@@ -122,6 +122,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/agents.rs` | Agent settings, worktree an toàn và phiên agent dưới Supervisor chung |
 | `desk/src/agents.rs` | Cài đặt agent, supervisor phiên và thao tác worktree có cách ly Git |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
+| `desk/src/review.rs` | Danh sách worktree để soát, mã worktree tính từ thư mục đang mở |
 | `desk/src/terminals.rs` | Mở terminal, gửi đầu ra theo nhịp đọc của trang, dừng khi thoát |
 | `desk/tests/config.rs` | Chính sách nội dung, capability và cửa sổ đúng như khai báo |
 | `desk/tests/terminals.rs` | Terminal qua IPC: phạm vi thư mục, đầu ra, mã thoát, không còn tiến trình khi Desk đóng hoặc bị buộc thoát |
@@ -150,6 +151,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/format.ts` | Định dạng số |
 | `ui/src/terms.ts` | Tách từ của câu tìm và vị trí cần đánh dấu |
 | `ui/src/terms.test.ts` | Test tách từ và đánh dấu |
+| `ui/src/review.ts` | Cụm thay đổi, vị trí nhận xét, văn bản yêu cầu gửi agent |
+| `ui/src/review.test.ts` | Test vị trí nhận xét, đi qua thay đổi và văn bản yêu cầu |
+| `ui/src/reviewNotes.ts` | Lưu, xoá, hoàn tác nhận xét |
+| `ui/src/reviewNotes.test.ts` | Test lưu, xoá, hoàn tác nhận xét |
 | `ui/src/terminalLayout.ts` | Tab và cây chia ô của khung Terminal |
 | `ui/src/terminalLayout.test.ts` | Test mở, chia, đóng và chọn ô |
 | `ui/src/terminalInput.ts` | Gửi phím theo đúng thứ tự gõ, chọn phím mở lại terminal |
@@ -168,6 +173,17 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/terminal.css` | Kiểu của khung Terminal |
 | `ui/src/screens/Overview.tsx` | Màn Tổng quan |
 | `ui/src/screens/CodeSearch.tsx` | Màn Tìm mã |
+| `ui/src/screens/ReviewPage.tsx` | Màn Soát diff |
+| `ui/src/screens/ReviewContext.tsx` | Trạng thái soát diff dùng chung cho các panel: worktree, diff, dòng đang chọn |
+| `ui/src/screens/ReviewFilesPanel.tsx` | Panel chọn worktree và danh sách tệp |
+| `ui/src/screens/DiffPanel.tsx` | Panel diff và nhận xét |
+| `ui/src/screens/ReviewFiles.tsx` | Danh sách tệp thay đổi và tệp không hiện |
+| `ui/src/screens/ReviewComments.tsx` | Ô viết và thẻ nhận xét dưới dòng |
+| `ui/src/screens/reviewFile.ts` | Đổi tệp diff của lõi thành dòng để vẽ và số đếm |
+| `ui/src/screens/useReview.ts` | Đọc danh sách worktree và diff |
+| `ui/src/screens/useReviewNotes.ts` | Giữ nhận xét trong bộ nhớ của phiên Desk |
+| `ui/src/screens/useStepKeys.ts` | Phím đi tới chỗ trước và chỗ sau |
+| `ui/src/screens/review.css` | Kiểu của Soát diff |
 | `ui/src/screens/Agents.tsx` | Danh sách phiên agent và đầu ra |
 | `ui/src/screens/agents.css` | Kiểu màn Agent |
 | `ui/src/screens/Agents.tsx` | Màn Agent: danh sách phiên, trạng thái, đầu ra và thao tác worktree |
@@ -192,6 +208,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/Button.tsx` | Nút |
 | `ui/src/kit/Citation.tsx` | Trích dẫn `tệp:dòng` |
 | `ui/src/kit/CodeView.tsx` | Đoạn mã, dòng bị che, diff |
+| `ui/src/kit/DiffView.tsx` | Diff của một tệp, một cột hoặc hai bên, chọn dòng |
+| `ui/src/kit/diffRows.ts` | Ghép dòng hai bên, tìm phần chữ đổi trong dòng |
+| `ui/src/kit/diffRows.test.ts` | Test ghép dòng và phần chữ đổi |
+| `ui/src/kit/MenuButton.tsx` | Nút mở menu |
 | `ui/src/kit/CommandLine.tsx` | Lệnh để chép |
 | `ui/src/kit/CommandMenu.tsx` | Bảng tìm chức năng |
 | `ui/src/kit/ContextStrip.tsx` | Dải ngữ cảnh |

@@ -148,10 +148,11 @@ interface PaneProps {
   swapLabel?: string;
   collapseLabel?: string;
   restoreLabel?: string;
+  bar?: ReactNode;
   children: ReactNode;
 }
 
-export function Pane({ title, subtitle, isPath, swapLabel, collapseLabel, restoreLabel, children }: PaneProps) {
+export function Pane({ title, subtitle, isPath, swapLabel, collapseLabel, restoreLabel, bar, children }: PaneProps) {
   const split = useContext(SplitContext);
   const side = useContext(SideContext);
   const collapsed = split?.collapsed ?? null;
@@ -181,6 +182,7 @@ export function Pane({ title, subtitle, isPath, swapLabel, collapseLabel, restor
         {split && collapseLabel && collapsed === null && <IconButton label={collapseLabel} onClick={() => split.toggle(side)}><FoldIcon /></IconButton>}
         {split && restoreLabel && collapsed !== null && collapsed !== side && <IconButton label={restoreLabel} onClick={() => split.toggle(collapsed)}><UnfoldIcon /></IconButton>}
       </header>
+      {bar}
       {children}
     </section>
   );

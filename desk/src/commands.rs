@@ -3,6 +3,7 @@ use std::sync::mpsc;
 
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::git;
+use flow_local::git::DiffReport;
 use flow_local::output::{Failure, Request, Success, Warning};
 use flow_local::search::{Hit, search_page};
 use flow_local::workspace::{self, Workspace};
@@ -13,6 +14,7 @@ use tauri::{AppHandle, Runtime, State};
 
 use crate::agents::{AgentInfo, AgentRuntime, AgentSessionInfo, allowed_roots, configured_agents};
 use crate::folder::{OpenedFolder, Selection};
+use crate::review::{self, WorktreeList};
 use crate::terminals::Terminals;
 
 const MAX_PAGE: u8 = 100;
@@ -103,6 +105,28 @@ pub fn read_file(path: String, selection: State<'_, Selection>) -> Answer<Succes
                 lines: file.lines,
                 redacted_lines,
             },
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn list_worktrees(selection: State<'_, Selection>) -> Answer<Success<WorktreeList>> {
+    answer("list_worktrees", |request| {
+        Ok(Success {
+            data: review::list_worktrees(&selection.root()?)?,
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn read_diff(worktree: String, selection: State<'_, Selection>) -> Answer<Success<DiffReport>> {
+    answer("read_diff", |request| {
+        Ok(Success {
+            data: git::diff_inside(&selection.root()?, &worktree)?,
             meta: request.meta(None, None),
             warnings: Vec::new(),
         })

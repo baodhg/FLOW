@@ -7,6 +7,8 @@
     "allow-choose-folder",
     "allow-search",
     "allow-read-file",
+    "allow-list-worktrees",
+    "allow-read-diff",
     "allow-terminal-folders",
     "allow-open-terminal",
     "allow-write-terminal",

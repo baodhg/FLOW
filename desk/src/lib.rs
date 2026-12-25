@@ -1,6 +1,7 @@
 pub mod agents;
 pub mod commands;
 pub mod folder;
+pub mod review;
 pub mod terminals;
 pub mod window;
 
@@ -35,6 +36,8 @@ pub fn configure<R: Runtime>(
             commands::choose_folder,
             commands::search,
             commands::read_file,
+            commands::list_worktrees,
+            commands::read_diff,
             commands::terminal_folders,
             commands::open_terminal,
             commands::write_terminal,

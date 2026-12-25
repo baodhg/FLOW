@@ -5,6 +5,8 @@ const COMMANDS: &[&str] = &[
     "choose_folder",
     "search",
     "read_file",
+    "list_worktrees",
+    "read_diff",
     "terminal_folders",
     "open_terminal",
     "write_terminal",
