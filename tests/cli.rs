@@ -67,6 +67,69 @@ fn lỗi_khi_dùng_json_vẫn_là_json_trên_stdout() {
 }
 
 #[test]
+fn find_trả_vị_trí_ký_tự_và_lớp_bọc_chuẩn() {
+    let root = TempDir::new().unwrap();
+    fs::write(root.path().join("a.rs"), "let x = needle; needle\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .args(["find", "needle", "--root"])
+        .arg(root.path())
+        .args(["--case", "--json"])
+        .output()
+        .unwrap();
+    let reply = json(&output);
+    assert!(output.status.success());
+    assert_eq!(reply["meta"]["command"], "find");
+    assert_eq!(reply["data"][0]["start_column"], 9);
+    assert_eq!(reply["data"][1]["start_column"], 17);
+}
+
+#[test]
+fn find_báo_số_dòng_bí_mật_là_cận_dưới_khi_matcher_dừng_sớm() {
+    let root = TempDir::new().unwrap();
+    fs::write(
+        root.path().join("a.rs"),
+        "needle apiKey = \"abcdefghijklmnopqrst\"\n",
+    )
+    .unwrap();
+    fs::write(root.path().join("b.rs"), "needle needle\n").unwrap();
+    fs::write(
+        root.path().join("c.rs"),
+        "needle apiKey = \"abcdefghijklmnopqrst\"\n",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .args(["find", "needle", "--root"])
+        .arg(root.path())
+        .args(["--limit", "1", "--json"])
+        .output()
+        .unwrap();
+    let reply = json(&output);
+    assert!(output.status.success());
+    assert_eq!(reply["meta"]["page"]["total_exact"], false);
+    assert_eq!(reply["meta"]["workspace"]["redacted_lines"], 1);
+    assert_eq!(reply["meta"]["workspace"]["redacted_lines_exact"], false);
+    assert!(reply["warnings"].as_array().unwrap().iter().any(|warning| {
+        warning["message"].as_str().is_some_and(|message| {
+            message.contains("at least 1 line that looks like a secret was hidden")
+        })
+    }));
+}
+
+#[test]
+fn find_hiển_thị_dòng_kết_thúc_của_chỗ_khớp_nhiều_dòng() {
+    let root = TempDir::new().unwrap();
+    fs::write(root.path().join("a.rs"), "a\nb\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .args(["find", "a\\nb", "--root"])
+        .arg(root.path())
+        .arg("--regex")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("a.rs:1:1-2:2"));
+}
+
+#[test]
 fn repos_và_diff_dùng_lớp_bọc_json_và_phân_trang() {
     let parent = TempDir::new().unwrap();
     let repo = parent.path().join("repo");

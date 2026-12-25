@@ -10,11 +10,11 @@ import { useSearch } from "./useSearch";
 import { useStepKeys } from "./useStepKeys";
 
 const SNIPPET_LEAD = 20;
-const UNAVAILABLE = [
-  { glyph: "Aa", label: "Phân biệt hoa thường: lõi chưa hỗ trợ" },
-  { glyph: "ab", label: "Khớp nguyên từ: lõi chưa hỗ trợ" },
-  { glyph: ".*", label: "Biểu thức chính quy: lõi chưa hỗ trợ" },
-];
+const OPTIONS = [
+  { key: "case", glyph: "Aa", label: "Phân biệt hoa thường" },
+  { key: "word", glyph: "ab", label: "Khớp nguyên từ" },
+  { key: "regex", glyph: ".*", label: "Biểu thức chính quy" },
+] as const;
 
 function Marked({ text, terms, isCurrent }: { text: string; terms: Set<string>; isCurrent?: boolean }) {
   const parts = [];
@@ -54,7 +54,8 @@ interface CodeSearchProps {
 }
 
 export function CodeSearch({ folder, query, onQuery, split, onSplit, onRead }: CodeSearchProps) {
-  const { hits, answered, isBusy, meta, warnings, failure, retry, more } = useSearch(query, onRead);
+  const [options, setOptions] = useState({ case: false, word: false, regex: false });
+  const { hits, answered, isBusy, meta, warnings, failure, retry, more } = useSearch(query, onRead, options);
   const [current, setCurrent] = useState(0);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const root = useRef<HTMLDivElement>(null);
@@ -140,8 +141,8 @@ export function CodeSearch({ folder, query, onQuery, split, onSplit, onRead }: C
                 <label>
                   <SearchIcon />
                   <input type="search" aria-label="Tìm trong mã" placeholder="Từ, tên hàm hoặc câu ngắn" value={query} onChange={(event) => onQuery(event.target.value)} autoFocus />
-                  {UNAVAILABLE.map((option) => (
-                    <button key={option.glyph} type="button" className="cs-toggle" aria-label={option.label} aria-disabled="true">
+                  {OPTIONS.map((option) => (
+                    <button key={option.key} type="button" className="cs-toggle" aria-label={option.label} aria-pressed={options[option.key]} onClick={() => setOptions((previous) => ({ ...previous, [option.key]: !previous[option.key] }))}>
                       {option.glyph}
                     </button>
                   ))}
@@ -164,7 +165,7 @@ export function CodeSearch({ folder, query, onQuery, split, onSplit, onRead }: C
                 <dl className="cs-facts">
                   <div><dt>Tệp đã đọc</dt><dd>{count(scanned.files)}</dd></div>
                   <div><dt>Bỏ qua</dt><dd>{count(skipped ?? 0)}</dd></div>
-                  <div><dt>Dòng bị che</dt><dd>{count(scanned.redacted_lines)}</dd></div>
+                  <div><dt>Dòng bị che</dt><dd>{scanned.redacted_lines_exact ? count(scanned.redacted_lines) : `≥ ${count(scanned.redacted_lines)}`}</dd></div>
                 </dl>
               )}
             </div>

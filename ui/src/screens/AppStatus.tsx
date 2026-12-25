@@ -79,7 +79,7 @@ export function AppStatus({ folder, lastRead, overrides, onSettings }: AppStatus
                 ["Repo", folder.path],
                 ["Tệp đọc được", count(scanned.files)],
                 ...skipped.map(([reason, amount]): [string, string] => [SKIP_LABELS[reason] ?? reason, count(amount)]),
-                ["Dòng bị che", count(scanned.redacted_lines)],
+                ["Dòng bị che", scanned.redacted_lines_exact ? count(scanned.redacted_lines) : `≥ ${count(scanned.redacted_lines)}`],
                 ["Đọc lúc", new Date(lastRead.generated_at).toLocaleString("vi-VN")],
               ]}
             />

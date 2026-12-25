@@ -118,6 +118,16 @@ fn mỗi_yêu_cầu_có_nguồn_trạng_thái_và_bằng_chứng_hợp_lệ() {
 }
 
 #[test]
+fn req_001_và_req_004_giữ_trạng_thái_partial_khi_còn_bằng_chứng() {
+    let entries = entries();
+    for id in ["REQ-001", "REQ-004"] {
+        let entry = entries.iter().find(|entry| entry.starts_with(id)).unwrap();
+        assert!(entry.contains("    delivery: partial\n"), "{id}");
+        assert!(!entry.contains("    evidence: []\n"), "{id}");
+    }
+}
+
+#[test]
 fn sổ_quyết_định_liệt_kê_đủ_và_đúng_trạng_thái() {
     let index = fs::read_to_string(root().join("docs/decisions/README.md")).unwrap();
     for (path, text) in documents() {

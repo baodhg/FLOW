@@ -50,6 +50,14 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `Hit.end_line` | số nguyên | Dòng cuối, tính cả dòng này |
 | `Hit.score` | số thực | Điểm khớp; chỉ so sánh trong cùng một câu tìm |
 | `Hit.text` | chuỗi | Nội dung đoạn, đã che bí mật |
+| `ExactHit.path` | chuỗi | Đường dẫn tính từ thư mục gốc, dùng dấu `/` |
+| `ExactHit.repository` | chuỗi | Tên repo chứa tệp hoặc `.` cho tệp lẻ |
+| `ExactHit.start_line` | số nguyên | Dòng khớp, đếm từ 1 |
+| `ExactHit.end_line` | số nguyên | Dòng cuối, tính cả dòng này |
+| `ExactHit.start_column` | số nguyên | Cột ký tự bắt đầu, đếm từ 1 |
+| `ExactHit.end_column` | số nguyên | Cột ký tự kết thúc, không tính cột này |
+| `ExactHit.text` | chuỗi | Dòng khớp đã che bí mật |
+| `ExactHit.score` | số thực | Điểm tương thích với cấu trúc `Hit`; tìm chính xác luôn trả `0` |
 | `RepositoryListing.repos` | danh sách `Repository` | Repo tìm được trong thư mục đã chọn |
 | `RepositoryListing.skipped` | số nguyên | Số repo không đọc được và mục symlink không đi theo |
 | `Repository.path` | chuỗi | Đường dẫn repo |
@@ -165,9 +173,11 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `WorkspaceSummary.files` | số nguyên | Số tệp đọc được |
 | `WorkspaceSummary.skipped` | bảng lý do và số lượng | Tệp và thư mục không đọc; thư mục đếm là một |
 | `WorkspaceSummary.redacted_lines` | số nguyên | Số dòng bị che |
+| `WorkspaceSummary.redacted_lines_exact` | đúng hoặc sai | Cho biết số dòng bị che đã đầy đủ hay mới là cận dưới |
 | `Page.limit` | số nguyên | Số mục tối đa được yêu cầu |
 | `Page.returned` | số nguyên | Số mục trong trang này |
 | `Page.total` | số nguyên | Tổng số mục |
+| `Page.total_exact` | đúng hoặc sai | Cho biết `total` là tổng chính xác hay cận dưới đã biết |
 | `Page.has_more` | đúng hoặc sai | Còn trang sau hay không |
 | `Page.next_cursor` | chuỗi hoặc null | Con trỏ trang sau |
 | `ContextReport.harness` | trạng thái Harness | Trạng thái và luật đọc được |

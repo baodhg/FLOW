@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
-use ignore::WalkBuilder;
+use ignore::{WalkBuilder, WalkState};
 use regex::Regex;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -101,59 +102,104 @@ impl fmt::Display for SkipReason {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Workspace {
     pub files: Vec<SourceFile>,
     pub skipped: BTreeMap<SkipReason, usize>,
     pub redacted_lines: usize,
+    pub redacted_lines_exact: bool,
+}
+
+impl Default for Workspace {
+    fn default() -> Self {
+        Self {
+            files: Vec::new(),
+            skipped: BTreeMap::new(),
+            redacted_lines: 0,
+            redacted_lines_exact: true,
+        }
+    }
 }
 
 impl Workspace {
     pub fn scan(root: &Path) -> Result<Self> {
+        Self::scan_mode(root, true)
+    }
+
+    pub fn scan_exact(root: &Path) -> Result<Self> {
+        Self::scan_mode(root, false)
+    }
+
+    fn scan_mode(root: &Path, redact_lines: bool) -> Result<Self> {
         let root = open_root(root)?;
-        let mut workspace = Self::default();
+        let workspace = std::sync::Arc::new(std::sync::Mutex::new(Self::default()));
         let entries = walker(&root)
             .filter_entry(|entry| {
                 let parent = entry.path().parent().and_then(Path::file_name);
-                entry.depth() < 2
-                    || !parent.is_some_and(|name| is_closed_dir(&name.to_string_lossy()))
+                let name = entry.file_name().to_string_lossy();
+                name != GIT_DIR
+                    && (entry.depth() < 2
+                        || !parent.is_some_and(|name| is_closed_dir(&name.to_string_lossy())))
             })
-            .build();
-        for entry in entries {
-            let Ok(entry) = entry else {
-                workspace.skip(SkipReason::Unreadable);
-                continue;
-            };
-            let name = entry.file_name().to_string_lossy();
-            let kind = entry.file_type();
-            if entry.depth() == 0 || name == GIT_DIR {
-                continue;
-            }
-            if kind.is_some_and(|kind| kind.is_dir()) {
-                if is_hidden(&name) {
-                    workspace.skip(SkipReason::Hidden);
-                } else if is_closed_dir(&name) {
-                    workspace.skip(SkipReason::BuildDirectory);
+            .build_parallel();
+        entries.run(|| {
+            let root = root.clone();
+            let workspace = workspace.clone();
+            Box::new(move |entry| {
+                let Ok(entry) = entry else {
+                    workspace
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .skip(SkipReason::Unreadable);
+                    return WalkState::Continue;
+                };
+                let name = entry.file_name().to_string_lossy();
+                let kind = entry.file_type();
+                if entry.depth() == 0 || name == GIT_DIR {
+                    return WalkState::Continue;
                 }
-                continue;
-            }
-            if !kind.is_some_and(|kind| kind.is_file()) {
-                continue;
-            }
-            let relative = entry
-                .path()
-                .strip_prefix(&root)
-                .unwrap_or(entry.path())
-                .to_string_lossy()
-                .replace('\\', "/");
-            match read_source(entry.path(), &relative) {
-                Ok((file, redacted)) => {
-                    workspace.redacted_lines += redacted;
-                    workspace.files.push(file);
+                if kind.is_some_and(|kind| kind.is_dir()) {
+                    if is_hidden(&name) {
+                        workspace
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .skip(SkipReason::Hidden);
+                    } else if is_closed_dir(&name) {
+                        workspace
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .skip(SkipReason::BuildDirectory);
+                    }
+                    return WalkState::Continue;
                 }
-                Err(reason) => workspace.skip(reason),
-            }
-        }
+                if !kind.is_some_and(|kind| kind.is_file()) {
+                    return WalkState::Continue;
+                }
+                let relative = entry
+                    .path()
+                    .strip_prefix(&root)
+                    .unwrap_or(entry.path())
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let outcome = read_source(entry.path(), &relative, redact_lines);
+                let mut workspace = workspace
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                match outcome {
+                    Ok((file, redacted)) => {
+                        workspace.redacted_lines += redacted;
+                        workspace.files.push(file);
+                    }
+                    Err(reason) => workspace.skip(reason),
+                }
+                WalkState::Continue
+            })
+        });
+        let mut workspace = std::sync::Arc::try_unwrap(workspace)
+            .unwrap_or_else(|_| unreachable!())
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        workspace.redacted_lines_exact = redact_lines;
         workspace.files.sort_by(|a, b| a.path.cmp(&b.path));
         tracing::info!(
             files = workspace.files.len(),
@@ -216,7 +262,7 @@ pub fn read_file(root: &Path, path: &str) -> Result<(SourceFile, usize)> {
     if !is_listed(&root, &target) {
         return Err(refuse("is ignored by the repository"));
     }
-    read_source(&target, &names.join("/")).map_err(skipped)
+    read_source(&target, &names.join("/"), true).map_err(skipped)
 }
 
 pub fn open_folder(root: &Path, path: &str) -> Result<PathBuf> {
@@ -319,6 +365,7 @@ pub fn diff_skip_reason(relative: &str) -> Option<&'static str> {
 fn read_source(
     path: &Path,
     relative: &str,
+    redact_lines: bool,
 ) -> std::result::Result<(SourceFile, usize), SkipReason> {
     let lower = relative.to_lowercase();
     if is_sensitive_path(relative) {
@@ -338,7 +385,11 @@ fn read_source(
         MAX_SOURCE_BYTES
     };
     let text = read_text(path, limit)?;
-    let (lines, redacted) = redact(&text, is_config_path(relative));
+    let (lines, redacted) = if redact_lines {
+        redact(&text, is_config_path(relative))
+    } else {
+        (text.lines().map(str::to_owned).collect(), 0)
+    };
     Ok((
         SourceFile {
             path: relative.to_owned(),
@@ -359,10 +410,19 @@ fn read_text(path: &Path, limit: u64) -> std::result::Result<String, SkipReason>
     if size > limit {
         return Err(SkipReason::TooLarge);
     }
-    let bytes = fs::read(path).map_err(|_| SkipReason::Unreadable)?;
-    if bytes.contains(&0) {
+    let mut probe = [0; 8192];
+    let mut source = fs::File::open(path).map_err(|_| SkipReason::Unreadable)?;
+    let read = source
+        .read(&mut probe)
+        .map_err(|_| SkipReason::Unreadable)?;
+    if probe[..read].contains(&0) {
         return Err(SkipReason::NotText);
     }
+    let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or_default());
+    bytes.extend_from_slice(&probe[..read]);
+    source
+        .read_to_end(&mut bytes)
+        .map_err(|_| SkipReason::Unreadable)?;
     String::from_utf8(bytes).map_err(|_| SkipReason::NotText)
 }
 
@@ -394,6 +454,17 @@ pub fn secret_lines(fragment: &[&str], is_config: bool) -> Vec<bool> {
         secret[..=end].fill(true);
     }
     secret
+}
+
+pub fn matching_line_is_secret(relative: &str, line: &str) -> bool {
+    let lower = relative.to_lowercase();
+    let extension = lower
+        .rsplit_once('.')
+        .map_or("", |(_, extension)| extension);
+    redact(line, CONFIG_EXTENSIONS.contains(&extension))
+        .0
+        .first()
+        .is_some_and(|redacted| redacted == REDACTED)
 }
 
 pub fn redact(text: &str, is_config: bool) -> (Vec<String>, usize) {

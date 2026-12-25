@@ -8,6 +8,7 @@ use serde::Serialize;
 use crate::bench;
 use crate::context::ContextPack;
 use crate::error::{Error, ErrorCode};
+use crate::exact_search::ExactHit;
 use crate::git::{DiffReport, RepositoryListing};
 use crate::harness::Harness;
 use crate::machine::{Machine, Runtime};
@@ -69,6 +70,7 @@ pub struct WorkspaceSummary {
     pub files: usize,
     pub skipped: BTreeMap<SkipReason, usize>,
     pub redacted_lines: usize,
+    pub redacted_lines_exact: bool,
 }
 
 impl From<&Workspace> for WorkspaceSummary {
@@ -77,6 +79,7 @@ impl From<&Workspace> for WorkspaceSummary {
             files: workspace.files.len(),
             skipped: workspace.skipped.clone(),
             redacted_lines: workspace.redacted_lines,
+            redacted_lines_exact: workspace.redacted_lines_exact,
         }
     }
 }
@@ -115,10 +118,21 @@ impl Warning {
             warnings.push(Self::new(WarningCode::FilesSkipped, message));
         }
         if workspace.redacted_lines > 0 {
-            let message = format!(
-                "{} lines that look like secrets were hidden",
-                workspace.redacted_lines
-            );
+            let message = if workspace.redacted_lines_exact {
+                format!(
+                    "{} lines that look like secrets were hidden",
+                    workspace.redacted_lines
+                )
+            } else {
+                if workspace.redacted_lines == 1 {
+                    "at least 1 line that looks like a secret was hidden".to_owned()
+                } else {
+                    format!(
+                        "at least {} lines that look like secrets were hidden",
+                        workspace.redacted_lines
+                    )
+                }
+            };
             warnings.push(Self::new(WarningCode::LinesRedacted, message));
         }
         warnings
@@ -176,13 +190,14 @@ impl Request {
     }
 }
 
-pub fn schemas() -> [(&'static str, Schema); 7] {
+pub fn schemas() -> [(&'static str, Schema); 8] {
     [
         ("bench", schema_for!(Success<bench::Report>)),
         ("context", schema_for!(Success<ContextReport>)),
         ("doctor", schema_for!(Success<DoctorReport>)),
         ("diff", schema_for!(Success<DiffReport>)),
         ("error", schema_for!(Failure)),
+        ("find", schema_for!(Success<Vec<ExactHit>>)),
         ("repos", schema_for!(Success<RepositoryListing>)),
         ("search", schema_for!(Success<Vec<Hit>>)),
     ]
