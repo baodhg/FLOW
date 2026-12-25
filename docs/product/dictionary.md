@@ -173,7 +173,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.branch` | chuỗi | Nhánh của cây lúc phiên bắt đầu |
 | `AgentSessionInfo.worktree` | đường dẫn | Cây agent đang chạy |
 | `AgentSessionInfo.owns_worktree` | đúng hoặc sai | Đúng khi FLOW tạo worktree cho phiên này; chỉ khi đó mới xoá được từ phiên |
-| `AgentSessionInfo.state` | chuỗi | `running`, `waiting`, `exited` hoặc `failed` |
+| `AgentSessionInfo.state` | chuỗi | `running`, `waiting`, `exited`, `stopped` khi người dùng bấm Dừng, hoặc `failed` |
 | `AgentSessionInfo.exit_code` | số nguyên hoặc null | Mã thoát agent |
 | `AgentSessionInfo.running_seconds` | số nguyên | Số giây đã chạy; dừng đếm khi tiến trình kết thúc |
 | `AgentSessionInfo.error` | chuỗi hoặc null | Lỗi tiến trình hoặc đọc đầu ra |

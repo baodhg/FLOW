@@ -25,6 +25,10 @@ nix = { version = "0.31", features = ["process"] }
 tauri = { version = "2.13.0", default-features = false, features = ["test"] }
 tempfile = "3.27"
 
+[[test]]
+name = "menu"
+harness = false
+
 [lints]
 workspace = true
 

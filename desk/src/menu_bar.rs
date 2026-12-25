@@ -124,7 +124,7 @@ impl<R: Runtime> MenuBar<R> {
                     eprintln!("cannot open the FLOW window: {error}");
                 }
             }
-            QUIT if window::may_stop_agents(app, "Thoát FLOW") => app.exit(0),
+            QUIT => app.exit(0),
             _ => {}
         });
         let mut items = Vec::new();

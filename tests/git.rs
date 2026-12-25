@@ -155,6 +155,33 @@ fn poll_đối_chiếu_định_kỳ_phát_hiện_ref_lồng() {
 }
 
 #[test]
+fn poll_thấy_ngay_nhánh_mới_nằm_trong_thư_mục_nhánh_đã_có() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    git(root.path(), &["branch", "feat/first"]);
+    let start = capture(root.path()).unwrap();
+    let (_, snapshot) =
+        poll_with_interval(&start, None, std::time::Duration::from_secs(30)).unwrap();
+    git(root.path(), &["branch", "feat/second"]);
+
+    let (created, snapshot) =
+        poll_with_interval(&start, Some(&snapshot), std::time::Duration::from_secs(30)).unwrap();
+    let (quiet, snapshot) =
+        poll_with_interval(&start, Some(&snapshot), std::time::Duration::from_secs(30)).unwrap();
+    git(root.path(), &["branch", "-D", "feat/second"]);
+    let (deleted, _) =
+        poll_with_interval(&start, Some(&snapshot), std::time::Duration::from_secs(30)).unwrap();
+
+    let has_second = |poll: &flow_local::branch_trail::BranchPoll| {
+        let mut branches = poll.current.branches.iter();
+        branches.any(|branch| branch.name == "feat/second")
+    };
+    assert!(created.changed && has_second(&created));
+    assert!(!quiet.changed);
+    assert!(deleted.changed && !has_second(&deleted));
+}
+
+#[test]
 fn poll_phát_hiện_head_ngay_trước_hạn_đối_chiếu() {
     let root = TempDir::new().unwrap();
     repository(root.path());

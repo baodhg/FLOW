@@ -121,6 +121,7 @@ struct FileStamp {
     path: PathBuf,
     length: Option<u64>,
     modified: Option<SystemTime>,
+    branches: Vec<PathBuf>,
 }
 
 pub fn capture(worktree: &Path) -> Result<StartPoint> {
@@ -544,19 +545,44 @@ fn file_stamp(path: PathBuf) -> Result<FileStamp> {
     let metadata = match fs::metadata(&path) {
         Ok(metadata) => Some(metadata),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => {
-            return Err(Error::new(
-                ErrorCode::WorkspaceUnreadable,
-                "cannot inspect git metadata for worktree poll",
-            )
-            .caused_by(error));
-        }
+        Err(error) => return Err(uninspectable(error)),
     };
+    let mut branches = Vec::new();
+    if metadata.as_ref().is_some_and(fs::Metadata::is_dir) {
+        list_branch_files(&path, &mut branches).map_err(uninspectable)?;
+        branches.sort();
+    }
     Ok(FileStamp {
         path,
         length: metadata.as_ref().map(fs::Metadata::len),
         modified: metadata.and_then(|metadata| metadata.modified().ok()),
+        branches,
     })
+}
+
+fn list_branch_files(folder: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    let entries = match fs::read_dir(folder) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            list_branch_files(&path, found)?;
+        } else if path.extension().is_none_or(|extension| extension != "lock") {
+            found.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn uninspectable(error: std::io::Error) -> Error {
+    Error::new(
+        ErrorCode::WorkspaceUnreadable,
+        "cannot inspect git metadata for worktree poll",
+    )
+    .caused_by(error)
 }
 
 fn git_path(worktree: &Path, path: &str) -> Result<PathBuf> {

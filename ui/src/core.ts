@@ -25,7 +25,7 @@ export interface AgentSession {
   branch: string;
   worktree: string;
   owns_worktree: boolean;
-  state: "running" | "waiting" | "exited" | "failed";
+  state: "running" | "waiting" | "exited" | "stopped" | "failed";
   exit_code: number | null;
   running_seconds: number;
   error: string | null;

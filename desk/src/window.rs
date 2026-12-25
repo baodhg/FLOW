@@ -1,6 +1,8 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use rfd::{MessageButtons, MessageDialog, MessageDialogResult};
+use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, Runtime, Url, WebviewWindowBuilder, WindowEvent};
 
@@ -10,6 +12,36 @@ use crate::terminals::Terminals;
 pub const MAIN: &str = "main";
 const PAGE_SCHEME: &str = "tauri";
 const PAGE_HOST: &str = "localhost";
+pub const QUIT: &str = "app-quit";
+const GO_BACK: &str = "Quay lại";
+
+#[derive(Default)]
+pub struct Departure {
+    is_asking: AtomicBool,
+    is_agreed: AtomicBool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Leaving {
+    Window,
+    Desk,
+}
+
+impl Leaving {
+    fn warning(self) -> &'static str {
+        match self {
+            Self::Window => "Đóng cửa sổ sẽ dừng tất cả agent đang chạy.",
+            Self::Desk => "Thoát FLOW sẽ dừng tất cả agent đang chạy.",
+        }
+    }
+
+    pub fn agreement(self) -> &'static str {
+        match self {
+            Self::Window => "Dừng và đóng",
+            Self::Desk => "Dừng và thoát",
+        }
+    }
+}
 
 pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     for config in &app.config().app.windows {
@@ -31,28 +63,97 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                 && app.state::<AgentRuntime>().supervisor.has_running()
             {
                 api.prevent_close();
-                if may_stop_agents(&app, "Đóng cửa sổ")
-                    && let Some(window) = app.get_webview_window(MAIN)
-                    && let Err(error) = window.destroy()
-                {
-                    eprintln!("cannot close the FLOW window: {error}");
-                }
+                ask_to_stop(&app, Leaving::Window);
             }
         });
     }
     Ok(())
 }
 
-pub fn may_stop_agents<R: Runtime>(app: &AppHandle<R>, action: &str) -> bool {
-    !app.state::<AgentRuntime>().supervisor.has_running()
-        || MessageDialog::new()
-            .set_title("Đang có agent chạy")
-            .set_description(format!(
-                "{action} sẽ dừng tất cả agent đang chạy. Bạn muốn tiếp tục?"
-            ))
-            .set_buttons(MessageButtons::YesNo)
-            .show()
-            == MessageDialogResult::Yes
+pub fn must_ask<R: Runtime>(app: &AppHandle<R>) -> bool {
+    !app.state::<Departure>().is_agreed.load(Ordering::Relaxed)
+        && app.state::<AgentRuntime>().supervisor.has_running()
+}
+
+pub fn ask_to_stop<R: Runtime>(app: &AppHandle<R>, leaving: Leaving) {
+    if app
+        .state::<Departure>()
+        .is_asking
+        .swap(true, Ordering::Relaxed)
+    {
+        return;
+    }
+    if let Err(error) = show_main(app) {
+        eprintln!("cannot show the FLOW window: {error}");
+    }
+    let question = stop_question(app, leaving);
+    let app = app.clone();
+    thread::spawn(move || {
+        if question.show() == MessageDialogResult::Custom(leaving.agreement().into()) {
+            leave(&app, leaving);
+        }
+        app.state::<Departure>()
+            .is_asking
+            .store(false, Ordering::Relaxed);
+    });
+}
+
+pub fn leave<R: Runtime>(app: &AppHandle<R>, leaving: Leaving) {
+    app.state::<AgentRuntime>().supervisor.stop_all();
+    match leaving {
+        Leaving::Window => {
+            if let Some(window) = app.get_webview_window(MAIN)
+                && let Err(error) = window.destroy()
+            {
+                eprintln!("cannot close the FLOW window: {error}");
+            }
+        }
+        Leaving::Desk => {
+            app.state::<Departure>()
+                .is_agreed
+                .store(true, Ordering::Relaxed);
+            app.exit(0);
+        }
+    }
+}
+
+pub fn stop_question<R: Runtime>(app: &AppHandle<R>, leaving: Leaving) -> MessageDialog {
+    let question = MessageDialog::new()
+        .set_title("Đang có agent chạy")
+        .set_description(leaving.warning())
+        .set_buttons(MessageButtons::OkCancelCustom(
+            leaving.agreement().into(),
+            GO_BACK.into(),
+        ));
+    match app.get_webview_window(MAIN) {
+        Some(window) => question.set_parent(&window),
+        None => question,
+    }
+}
+
+pub fn menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+    let menu = Menu::default(app)?;
+    if cfg!(target_os = "macos")
+        && let Some(MenuItemKind::Submenu(application)) = menu.items()?.into_iter().next()
+        && let Some(terminate) = application.items()?.last()
+    {
+        application.remove(terminate)?;
+        let title = format!("Quit {}", app.package_info().name);
+        application.append(&MenuItem::with_id(
+            app,
+            QUIT,
+            title,
+            true,
+            Some("CmdOrCtrl+Q"),
+        )?)?;
+    }
+    Ok(menu)
+}
+
+pub fn on_menu<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
+    if event.id() == QUIT {
+        app.exit(0);
+    }
 }
 
 pub fn show_main<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {

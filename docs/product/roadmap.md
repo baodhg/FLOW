@@ -28,6 +28,30 @@ Người dùng mở mốc ngày 2026-12-24. Ngưỡng do agent đề xuất, xem
 | Agent tạo và dọn worktree | Không ghi ngoài thư mục worktree, cây đang làm không đổi |
 | Webview khi đang dùng | Không có yêu cầu mạng nào ra ngoài binary |
 
+### Kết quả, 2026-12-25: đạt
+
+Bản release dựng từ `4767e82`, Apple M6 32 GB, macOS 27.3, cắm điện. Docker Desktop và Orca đang mở, không có container nào chạy. Repo thử rất nhỏ, gồm bốn tệp.
+
+| Phép đo | Kết quả |
+|---|---|
+| Dung lượng Desk | 15,5 MiB |
+| `footprint` lúc rảnh, cộng bốn tiến trình | 97 MB, ba lần đo như nhau |
+| Từ lúc mở tới khi có nút bấm được | Trung vị 366 ms trong chín lần; lần đầu ngay sau khi dựng là 1032 ms |
+| Đóng Desk khi có bốn agent và ba terminal | Sạch 0,08 giây sau khi Desk thoát |
+| Desk bị SIGKILL khi có bốn agent và bốn terminal, thêm tiến trình `nohup` và `setsid` | Sạch sau 0,63 giây |
+| Tạo và dọn worktree | Cây đang làm không đổi một byte |
+| Webview khi đang dùng | Không thấy socket nào trong năm lần lấy mẫu cách nhau 1 giây |
+
+Tính từ lúc bấm đồng ý đóng, bản này mất 2,55 giây vì dừng agent lần lượt. Bản dừng cùng lúc mất 1,33 giây, đo một lần mỗi bản. Lần mở đầu tiên sau khi dựng vượt 1 giây, chưa đo lần mở nguội có kiểm soát.
+
+Đọc nhánh mỗi giây chưa có ngưỡng. CPU tính theo một nhân, gồm Desk và các tiến trình git nó gọi; agent thử là một tiến trình ngủ.
+
+| Số cây có agent | Nghỉ 60 giây: git mỗi giây, CPU | Mỗi cây commit 5 giây một lần: git mỗi giây, CPU |
+|---:|---|---|
+| 1 | 0,3 và 0,4% | 12 và 8% |
+| 4 | 2,1 và 1,9% | 41 và 26% |
+| 8 | 5,1 và 3,6% | 98 và 56% |
+
 ## Cổng M2.5
 
 Chỉ bắt đầu triển khai khi M2 có ít nhất 24 câu đúng trong 30 câu và mọi trích dẫn đều hợp lệ. Lịch bắt đầu giao diện sau M2 giữ nguyên (ADR-0010).
