@@ -30,7 +30,7 @@ export const AgentFace = ({ session }: { session: ShownAgent }) => (
 );
 
 export function agentTip(session: ShownAgent): string {
-  return [STATES[session.state].name, session.question, session.source_reason, session.invalid_hook_lines ? `${session.invalid_hook_lines} dòng trạng thái hook bị lỗi` : undefined, session.state === "failed" && (session.error ?? `Mã thoát ${session.exit_code}`), providerLabel(session.provider)].filter(Boolean).join("\n");
+  return [STATES[session.state].name, session.question, session.source_reason, session.invalid_hook_lines ? `${session.invalid_hook_lines} dòng hook bị bỏ qua` : undefined, session.state === "failed" && (session.error ?? `Mã thoát ${session.exit_code}`), providerLabel(session.provider)].filter(Boolean).join("\n");
 }
 
 export function ProviderMark({ provider }: { provider: string }) {

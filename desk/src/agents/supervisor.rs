@@ -201,7 +201,7 @@ impl AgentSupervisor {
             mcp_file: None,
             resumed: None,
             setup: None,
-            hook_session: new_hook_session(),
+            hook_session: new_hook_session(definition),
         })
     }
 

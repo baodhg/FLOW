@@ -3,6 +3,7 @@ use std::io::{BufRead, BufReader, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use flow_local::agent_protocol::{Activity, ActivityUpdate, is_session_id};
+use flow_local::transcripts::Source;
 use flow_local::workspace::{REDACTED, secret_lines};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -346,12 +347,7 @@ fn activity_from_hook(event: &str, question: impl FnOnce() -> Option<String>) ->
 
 impl HookEvent {
     fn into_update(self) -> Option<ActivityUpdate> {
-        if self.session.trim().is_empty()
-            || self
-                .session_id
-                .as_deref()
-                .is_some_and(|id| !is_session_id(id))
-        {
+        if self.session.trim().is_empty() {
             return None;
         }
         let activity =
@@ -381,6 +377,10 @@ impl HookStore {
     }
 
     pub fn record(&self, event: HookEvent) -> std::io::Result<()> {
+        self.append(serde_json::to_vec(&event)?)
+    }
+
+    fn append(&self, mut line: Vec<u8>) -> std::io::Result<()> {
         if let Some(parent) = self.path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -400,7 +400,6 @@ impl HookStore {
             use std::os::unix::fs::PermissionsExt;
             file.set_permissions(fs::Permissions::from_mode(0o600))?;
         }
-        let mut line = serde_json::to_vec(&event)?;
         line.push(b'\n');
         file.write_all(&line)
     }
@@ -469,7 +468,17 @@ impl HookStore {
                 .ok()
                 .and_then(HookEvent::into_update)
             {
-                Some(event) => report.events.push(event),
+                Some(mut event) => {
+                    if event
+                        .agent_session_id
+                        .as_deref()
+                        .is_some_and(|id| !is_session_id(id))
+                    {
+                        report.invalid_lines += 1;
+                        event.agent_session_id = None;
+                    }
+                    report.events.push(event);
+                }
                 None => report.invalid_lines += 1,
             }
         }
@@ -484,6 +493,15 @@ pub(crate) fn hook_time_ms() -> u64 {
         .as_millis() as u64
 }
 
+fn hook_source(payload: &Value) -> Option<Source> {
+    let path = Path::new(payload.get("transcript_path")?.as_str()?);
+    path.ancestors().find_map(|folder| {
+        Source::ALL
+            .into_iter()
+            .find(|source| folder.ends_with(source.folder()))
+    })
+}
+
 pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()> {
     let (Some(path), Some(session)) = (
         std::env::var_os("FLOW_AGENT_HOOK_STATE"),
@@ -491,19 +509,28 @@ pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()
     ) else {
         return Ok(());
     };
-    let payload = serde_json::from_str::<Value>(payload)
+    let store = HookStore::new(PathBuf::from(path));
+    let Some(payload) = serde_json::from_str::<Value>(payload)
         .ok()
-        .filter(Value::is_object);
-    let session_id = match payload.as_ref().map(|value| value.get("session_id")) {
-        Some(None) => None,
-        Some(Some(Value::String(id))) if is_session_id(id) => Some(id.clone()),
+        .filter(Value::is_object)
+    else {
+        return store.append(b"{}".to_vec());
+    };
+    let source = hook_source(&payload);
+    let family = session.split_once(':').map(|(name, _)| name);
+    if source.is_some_and(|source| family != Some(source.agent())) {
+        return store.append(b"{}".to_vec());
+    }
+    let session_id = match payload.get("session_id") {
+        None => None,
+        Some(Value::String(id)) if is_session_id(id) => source.map(|_| id.clone()),
         _ => Some(REDACTED.to_owned()),
     };
-    let question = || payload.as_ref().and_then(question_from_payload);
+    let question = || question_from_payload(&payload);
     let activity = activity_from_hook(event, question).ok_or_else(|| {
         std::io::Error::new(std::io::ErrorKind::InvalidInput, "unknown hook event")
     })?;
-    HookStore::new(PathBuf::from(path)).record(HookEvent {
+    store.record(HookEvent {
         session_id,
         session,
         event: event.to_owned(),

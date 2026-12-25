@@ -149,9 +149,10 @@ struct Start<'a> {
     hook_session: String,
 }
 
-fn new_hook_session() -> String {
+fn new_hook_session(definition: &AgentDefinition) -> String {
+    let family = Family::of(definition).map_or("unknown", Family::name);
     let number = NEXT_HOOK_SESSION.fetch_add(1, Ordering::Relaxed);
-    format!("{}-{number}", std::process::id())
+    format!("{family}:{}-{number}", std::process::id())
 }
 
 #[derive(Clone)]
@@ -393,7 +394,7 @@ impl AgentRuntime {
                 mcp_file,
                 resumed,
                 setup: command.clone(),
-                hook_session: new_hook_session(),
+                hook_session: new_hook_session(definition),
             };
             match &command {
                 Some(command) if is_awaited => {
