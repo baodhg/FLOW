@@ -227,22 +227,25 @@ fn context_cảnh_báo_khi_tệp_có_hơn_hai_đoạn_khớp() {
 #[test]
 fn che_biến_thể_shell_và_giữ_tham_chiếu_thuần() {
     let root = TempDir::new().unwrap();
-    let sensitive = r#"cd /app&&DB_PASSWORD=FAKEVALUE1234 ./run
-(DB_PASSWORD=FAKEVALUE1234 ./run)
-docker run -e "DB_PASSWORD=FAKEVALUE1234" img
-export "DB_PASSWORD=FAKEVALUE1234"
-sh -c 'DB_PASSWORD=FAKEVALUE1234 ./run'
-mysql --password=FAKEVALUE1234
-DB_PASSWORD=${DB_PASSWORD:-FAKEVALUE1234}
-TOKEN="${TOKEN:-FAKEVALUE1234}"
-export DB_TOKEN='$FAKEVALUE1234'
-DB_PASSWORD=$'FAKEVALUE1234'
-DB_PASSWORD+=FAKEVALUE1234
-DB_PASSWORD=$PREFIX-FAKEVALUE1234
+    let sample = "x".repeat(16);
+    let sensitive = format!(
+        r#"cd /app&&DB_PASSWORD={sample} ./run
+(DB_PASSWORD={sample} ./run)
+docker run -e "DB_PASSWORD={sample}" img
+export "DB_PASSWORD={sample}"
+sh -c 'DB_PASSWORD={sample} ./run'
+mysql --password={sample}
+DB_PASSWORD=${{DB_PASSWORD:-{sample}}}
+TOKEN="${{TOKEN:-{sample}}}"
+export DB_TOKEN='${sample}'
+DB_PASSWORD=$'{sample}'
+DB_PASSWORD+={sample}
+DB_PASSWORD=$PREFIX-{sample}
 cat <<END
-password: FAKEVALUE1234
-password = FAKEVALUE1234
-END"#;
+password: {sample}
+password = {sample}
+END"#
+    );
     let safe = r#"MAX_TOKENS=1024
 TOKEN_COUNT=0
 TOKEN_FILE=/run/secrets/token
@@ -253,7 +256,7 @@ ACCESS_TOKEN="$(get-token)""#;
     write(root.path(), "deploy.sh", &format!("{sensitive}\n{safe}"));
     let workspace = Workspace::scan(root.path()).unwrap();
     let lines = &workspace.files[0].lines;
-    assert!(!lines.join("\n").contains("FAKEVALUE1234"));
+    assert!(!lines.join("\n").contains(&sample));
     assert_eq!(
         &lines[sensitive.lines().count()..],
         safe.lines().collect::<Vec<_>>()
