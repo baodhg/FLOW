@@ -140,6 +140,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
 | `desk/src/agents.rs` | Agent settings, worktree an toàn và phiên agent dưới Supervisor chung |
 | `desk/src/agent_launch.rs` | Ghép dòng lệnh agent từ quyền, model, effort và tham số; kiểm thay đổi và soạn nội dung hộp xác nhận |
+| `desk/src/model_catalog.rs` | Chạy probe model cố định cho Claude và Codex theo yêu cầu trong Cài đặt Agents |
 | `desk/src/search_path.rs` | Hỏi shell đăng nhập một lần để lấy `PATH`, tìm chương trình agent trong đó |
 | `desk/src/branches.rs` | Giữ điểm xuất phát của từng cây trong bộ nhớ, đọc nhánh mỗi giây khi cây có agent chạy, đẩy thay đổi cho trang |
 | `desk/src/file_changes.rs` | Gán tệp đã đổi cho phiên agent theo giờ sửa và khoảng agent chạy |
@@ -153,6 +154,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/tests/workspace.rs` | Agent chạy trong worktree mới hoặc cây có sẵn, xoá an toàn, cây thư mục, phạm vi tìm và bố cục đã lưu |
 | `desk/tests/agents.rs` | Worktree an toàn, agent giả, dừng phiên và dọn sau SIGKILL |
 | `desk/tests/agent_launch.rs` | `PATH` của shell đăng nhập: tìm và chạy agent, quá hạn, shell hỏng, chỉ chạy một lần |
+| `desk/tests/model_catalog.rs` | Lệnh probe cố định và phân tích danh sách model từ Claude/Codex |
 | `desk/tests/agent_settings.rs` | Cờ của từng mức quyền, xác nhận trước khi ghi, che giá trị biến môi trường, giữ khoá lạ |
 | `desk/tests/agent_schema.rs` | Schema settings Desk khớp kiểu Rust |
 

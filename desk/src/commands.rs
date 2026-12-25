@@ -494,6 +494,13 @@ pub fn list_configured_agents(agents: State<'_, AgentRuntime>) -> Answer<AgentLi
 }
 
 #[tauri::command(async)]
+pub fn refresh_agent_models(name: String, agents: State<'_, AgentRuntime>) -> Answer<AgentList> {
+    answer("refresh_agent_models", |_| {
+        agents.registry.refresh_model_catalog(&name)
+    })
+}
+
+#[tauri::command(async)]
 pub fn set_agent_enabled(
     name: String,
     enabled: bool,

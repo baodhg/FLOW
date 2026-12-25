@@ -3,7 +3,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use flow_local::branch_trail::StartPoint;
 use flow_local::error::{Error, ErrorCode, Result, require};
@@ -19,6 +19,7 @@ use crate::agent_launch::{
 };
 use crate::branches::BranchWatch;
 use crate::file_changes::AgentRun;
+use crate::model_catalog;
 use crate::search_path::SearchPath;
 use crate::settings::SettingsFile;
 use crate::terminals::described;
@@ -106,6 +107,9 @@ pub struct AgentInfo {
     pub arguments: Vec<String>,
     pub environment: Vec<String>,
     pub choices: Option<AgentChoices>,
+    pub model_catalog_source: String,
+    pub model_catalog_refreshed_at_ms: Option<u64>,
+    pub model_catalog_error: Option<String>,
     pub added: Vec<AddedArguments>,
     pub set_by_arguments: Vec<Choice>,
     pub is_unrestricted: bool,
@@ -144,15 +148,124 @@ pub struct WorktreeManager;
 pub struct AgentRegistry {
     file: SettingsFile,
     path: SearchPath,
+    model_catalogs: Arc<Mutex<HashMap<String, ModelCatalog>>>,
+}
+
+#[derive(Clone, Debug)]
+struct ModelCatalog {
+    models: Vec<String>,
+    source: String,
+    refreshed_at_ms: Option<u64>,
+    error: Option<String>,
 }
 
 impl AgentRegistry {
     pub fn over(file: SettingsFile, path: SearchPath) -> Self {
-        Self { file, path }
+        Self {
+            file,
+            path,
+            model_catalogs: Arc::default(),
+        }
     }
 
     pub fn list(&self) -> Result<AgentList> {
-        Ok(configured_agents(&self.settings()?, &self.path))
+        let mut listed = configured_agents(&self.settings()?, &self.path);
+        let catalogs = self
+            .model_catalogs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        for agent in &mut listed.agents {
+            let Some(catalog) = catalogs.get(&agent.name) else {
+                continue;
+            };
+            if let Some(choices) = &mut agent.choices {
+                choices.models.clone_from(&catalog.models);
+            }
+            agent.model_catalog_source.clone_from(&catalog.source);
+            agent.model_catalog_refreshed_at_ms = catalog.refreshed_at_ms;
+            agent.model_catalog_error.clone_from(&catalog.error);
+        }
+        Ok(listed)
+    }
+
+    pub fn refresh_model_catalog(&self, name: &str) -> Result<AgentList> {
+        let definition = self
+            .settings()?
+            .definitions()
+            .into_iter()
+            .find(|agent| agent.name == name)
+            .ok_or_else(|| {
+                Error::new(
+                    ErrorCode::InvalidArgument,
+                    format!("agent {name} does not exist"),
+                )
+            })?;
+        let family = if definition
+            .program
+            .file_name()
+            .is_some_and(|file| file == "claude")
+        {
+            Some("claude")
+        } else if definition
+            .program
+            .file_name()
+            .is_some_and(|file| file == "codex")
+        {
+            Some("codex")
+        } else {
+            None
+        };
+        let result = family
+            .ok_or_else(|| "model discovery is not supported for this agent".to_owned())
+            .and_then(|family| {
+                let program = self.path.locate(&definition.program).ok_or_else(|| {
+                    format!(
+                        "the saved agent program {} was not found in PATH",
+                        definition.program.display()
+                    )
+                })?;
+                match family {
+                    "claude" => model_catalog::run_claude(&program),
+                    "codex" => model_catalog::run_codex(&program),
+                    _ => unreachable!(),
+                }
+            });
+        let mut catalogs = self
+            .model_catalogs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        match result {
+            Ok(models) => {
+                let refreshed_at_ms = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |duration| {
+                        duration.as_millis().min(u128::from(u64::MAX)) as u64
+                    });
+                catalogs.insert(
+                    name.to_owned(),
+                    ModelCatalog {
+                        models,
+                        source: format!("{} CLI", family.unwrap_or("agent")),
+                        refreshed_at_ms: Some(refreshed_at_ms),
+                        error: None,
+                    },
+                );
+            }
+            Err(error) => {
+                let catalog = catalogs
+                    .entry(name.to_owned())
+                    .or_insert_with(|| ModelCatalog {
+                        models: choices_of(&definition)
+                            .map_or_else(Vec::new, |choices| choices.models),
+                        source: "FLOW built-in".to_owned(),
+                        refreshed_at_ms: None,
+                        error: None,
+                    });
+                catalog.error = Some(error);
+            }
+        }
+        drop(catalogs);
+        self.list()
     }
 
     pub fn settings(&self) -> Result<AgentSettings> {
@@ -784,6 +897,9 @@ pub fn configured_agents(settings: &AgentSettings, path: &SearchPath) -> AgentLi
                     .map(|program| program.to_string_lossy().into_owned()),
                 command_line: launch.command_line(),
                 choices: choices_of(&agent),
+                model_catalog_source: "FLOW built-in".to_owned(),
+                model_catalog_refreshed_at_ms: None,
+                model_catalog_error: None,
                 name: agent.name,
                 provider: agent.provider,
                 enabled: agent.enabled,

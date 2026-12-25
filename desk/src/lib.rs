@@ -6,6 +6,7 @@ pub mod file_changes;
 pub mod folder;
 #[cfg(target_os = "macos")]
 pub mod menu_bar;
+pub mod model_catalog;
 #[cfg(target_os = "macos")]
 pub mod monitor;
 #[cfg(target_os = "macos")]
@@ -68,6 +69,7 @@ pub fn configure<R: Runtime>(
             commands::acknowledge_terminal,
             commands::close_terminal,
             commands::list_configured_agents,
+            commands::refresh_agent_models,
             commands::set_agent_enabled,
             commands::save_agent_launch,
             commands::worktree_directory,

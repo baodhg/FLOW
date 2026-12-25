@@ -72,6 +72,7 @@
 .st-field > .fl-setting-reset { margin-top: 3px; }
 .st-field small { display: block; margin-top: 4px; font-size: 12px; color: var(--fl-muted); }
 .st-field small.fl-setting-error { color: var(--fl-fail); }
+.st-model-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .fl-root .st-field .fl-field { width: 100%; text-align: left; }
 .fl-root .st-pick { width: 230px; max-width: 100%; height: 36px; }
 .fl-root .st-pick:disabled { opacity: .5; cursor: default; }

@@ -1,0 +1,174 @@
+use flow_desk::agents::AgentRegistry;
+use flow_desk::model_catalog::{
+    claude_arguments, codex_arguments, parse_claude_models, parse_codex_models, run_claude,
+    run_codex,
+};
+use flow_desk::search_path::SearchPath;
+use flow_desk::settings::SettingsFile;
+use serde_json::json;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use tempfile::TempDir;
+
+#[test]
+fn agent_khac_bao_khong_ho_tro_va_giu_danh_sach_co_san() {
+    let home = TempDir::new().unwrap();
+    let settings = home.path().join("settings.json");
+    fs::write(
+        &settings,
+        json!({
+            "agents": [{
+                "name": "mine",
+                "program": "/bin/echo",
+                "arguments": [],
+                "provider": "local",
+                "enabled": false
+            }]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let registry = AgentRegistry::over(SettingsFile::new(settings), SearchPath::inherited());
+    let listed = registry.refresh_model_catalog("mine").unwrap();
+    assert_eq!(
+        listed.agents[0].model_catalog_error.as_deref(),
+        Some("model discovery is not supported for this agent")
+    );
+    assert_eq!(listed.agents[0].model_catalog_source, "FLOW built-in");
+    assert_eq!(listed.agents[0].model_catalog_refreshed_at_ms, None);
+}
+
+#[test]
+fn ten_agent_claude_khong_duoc_doi_chieu_khi_ten_tep_chuong_trinh_khac() {
+    let home = TempDir::new().unwrap();
+    let settings = home.path().join("settings.json");
+    fs::write(
+        &settings,
+        json!({
+            "agents": [{
+                "name": "claude",
+                "program": "/bin/echo",
+                "arguments": [],
+                "provider": "local",
+                "enabled": false
+            }]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let registry = AgentRegistry::over(SettingsFile::new(settings), SearchPath::inherited());
+    let listed = registry.refresh_model_catalog("claude").unwrap();
+    assert_eq!(
+        listed.agents[0].model_catalog_error.as_deref(),
+        Some("model discovery is not supported for this agent")
+    );
+    assert_eq!(listed.agents[0].model_catalog_source, "FLOW built-in");
+    assert!(listed.agents[0].choices.is_none());
+}
+
+#[test]
+fn probe_claude_dung_lenh_listing_co_dinh() {
+    assert_eq!(
+        claude_arguments(),
+        [
+            "-p",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--strict-mcp-config",
+            "--settings",
+            "{\"disableAllHooks\":true}"
+        ]
+    );
+}
+
+#[test]
+fn probe_codex_dung_lenh_listing_co_dinh() {
+    assert_eq!(
+        codex_arguments(),
+        [
+            "-c",
+            "approval_policy=on-request",
+            "-c",
+            "features.plugins=false",
+            "app-server"
+        ]
+    );
+}
+
+#[test]
+fn danh_sach_claude_chi_nhan_model_hop_le_tu_control_response() {
+    let output = concat!(
+        "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"response\":{\"models\":[",
+        "{\"value\":\"opus\",\"displayName\":\"Opus\"},",
+        "{\"value\":\"\",\"displayName\":\"Invalid\"}]}}}\n"
+    );
+    assert_eq!(parse_claude_models(output), ["opus"]);
+}
+
+#[test]
+fn danh_sach_codex_chi_nhan_model_tu_model_list_response() {
+    let output = concat!(
+        "{\"id\":2,\"result\":{\"data\":[",
+        "{\"id\":\"gpt-test\",\"model\":\"gpt-test\",\"displayName\":\"GPT Test\"}]}}\n"
+    );
+    assert_eq!(parse_codex_models(output), ["gpt-test"]);
+}
+
+#[test]
+fn danh_sach_khong_hop_le_duoc_bao_la_that_bai() {
+    assert!(parse_claude_models("{}\n").is_empty());
+    assert!(parse_codex_models("{}\n").is_empty());
+}
+
+#[test]
+fn probe_claude_dung_pipe_va_doc_tron_dong_json_dai() {
+    let temp = TempDir::new().unwrap();
+    let script = temp.path().join("claude");
+    fs::write(
+        &script,
+        "#!/bin/sh\n[ ! -t 0 ] || exit 23\nIFS= read -r request || exit 24\nprintf '%s' '{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"response\":{\"models\":[{\"value\":\"opus\"}]},\"padding\":\"'\nsleep 0.1\ni=0\nwhile [ $i -lt 20000 ]; do printf x; i=$((i + 1)); done\nprintf '%s\\n' '\"}}'\n",
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(run_claude(&script).unwrap(), ["opus"]);
+}
+
+#[test]
+fn probe_codex_doi_den_dong_json_day_du() {
+    let temp = TempDir::new().unwrap();
+    let script = temp.path().join("codex");
+    fs::write(
+        &script,
+        "#!/bin/sh\n[ ! -t 0 ] || exit 23\nIFS= read -r initialize || exit 24\nprintf '%s\\n' '{\"id\":1,\"result\":{}}'\nIFS= read -r initialized || exit 25\nIFS= read -r request || exit 26\nprintf '%s' '{\"id\":2,\"result\":{\"data\":[{\"id\":\"gpt-test\"}],\"padding\":\"'\nsleep 0.1\ni=0\nwhile [ $i -lt 20000 ]; do printf x; i=$((i + 1)); done\nprintf '%s\\n' '\"}}'\n",
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(run_codex(&script).unwrap(), ["gpt-test"]);
+}
+
+#[test]
+fn probe_claude_het_han_va_dung_ca_nhom_tien_trinh_khi_qua_han() {
+    let temp = TempDir::new().unwrap();
+    let script = temp.path().join("claude");
+    let child_pid = temp.path().join("child.pid");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nsleep 60 &\necho $! > '{}'\nwait\n",
+            child_pid.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let error = run_claude(&script).unwrap_err();
+    assert!(error.contains("timed out after 8 seconds"));
+    let pid: i32 = fs::read_to_string(child_pid)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    assert!(nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), None).is_err());
+}

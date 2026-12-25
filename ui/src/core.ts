@@ -25,6 +25,9 @@ export interface ConfiguredAgent {
   arguments: string[];
   environment: string[];
   choices: { models: string[]; efforts: string[] } | null;
+  model_catalog_source: string;
+  model_catalog_refreshed_at_ms: number | null;
+  model_catalog_error: string | null;
   added: { choice: AgentChoice; text: string }[];
   set_by_arguments: AgentChoice[];
   is_unrestricted: boolean;
@@ -289,6 +292,7 @@ interface Commands {
   acknowledge_terminal: { input: { id: number; bytes: number }; output: null };
   close_terminal: { input: { id: number }; output: null };
   list_configured_agents: { input: undefined; output: AgentList };
+  refresh_agent_models: { input: { name: string }; output: AgentList };
   set_agent_enabled: { input: { name: string; enabled: boolean }; output: AgentList };
   save_agent_launch: { input: { change: AgentChange }; output: AgentList };
   worktree_directory: { input: undefined; output: string | null };
@@ -343,6 +347,7 @@ export const resizeTerminal = (id: number, size: TerminalSize) => call("resize_t
 export const acknowledgeTerminal = (id: number, bytes: number) => call("acknowledge_terminal", { id, bytes });
 export const closeTerminal = (id: number) => call("close_terminal", { id });
 export const listConfiguredAgents = () => call("list_configured_agents");
+export const refreshAgentModels = (name: string) => call("refresh_agent_models", { name });
 export const setAgentEnabled = (name: string, enabled: boolean) => call("set_agent_enabled", { name, enabled });
 export const saveAgentLaunch = (change: AgentChange) => call("save_agent_launch", { change });
 export const worktreeDirectory = () => call("worktree_directory");
