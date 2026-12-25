@@ -243,7 +243,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.source_reason` | `no_hook`, `hook_unreadable` hoặc null | Mã lý do trạng thái được đoán; null khi hook báo |
 | `AgentSessionInfo.source_error` | chuỗi tiếng Anh hoặc null | Nguyên nhân không đọc được tệp trạng thái |
 | `AgentSessionInfo.question` | chuỗi hoặc null | Câu hỏi cần người dùng trả lời |
-| `AgentSessionInfo.invalid_hook_lines` | số nguyên | Số dòng trạng thái hook sai định dạng trong tệp Desk |
+| `AgentSessionInfo.invalid_hook_lines` | số nguyên | Số dòng hook sai định dạng, thiếu mã phiên, có trạng thái lạ hoặc có thời điểm trong tương lai hay cũ hơn trạng thái đã nhận của cùng phiên |
 | `AgentSessionInfo.has_started` | đúng hoặc sai | Tiến trình agent đã được mở; sai khi đang chờ setup hoặc setup không thành công |
 | `AgentSessionInfo.setup` | `WorktreeCommandInfo` hoặc null | Lệnh setup của phiên |
 | `AgentSessionInfo.archive` | `WorktreeCommandInfo` hoặc null | Lần chạy archive gần nhất của phiên |
@@ -256,7 +256,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | Trường | Kiểu | Nghĩa |
 |---|---|---|
 | `HookEvent.session` | chuỗi | Mã phiên Desk truyền cho hook |
-| `HookEvent.event` | chuỗi | Trạng thái do sự kiện hook báo |
+| `HookEvent.event` | chuỗi | Một trong `working`, `waiting`, `done`. Chỉ `waiting` có thể kèm câu hỏi |
 | `HookEvent.question` | chuỗi hoặc null | Câu hỏi của agent nếu sự kiện có câu hỏi |
 | `HookEvent.at_ms` | số nguyên | Thời điểm hook ghi bản ghi, mili giây Unix |
 | `HookStatus.agent` | `claude` hoặc `codex` | Agent có cấu hình hook |
@@ -309,7 +309,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `PastSession.folder` | đường dẫn | Thư mục làm việc của phiên |
 | `PastSession.folder_exists` | đúng hoặc sai | Thư mục còn và vẫn nằm trong hai vùng |
 | `PastSession.worktree` | đường dẫn hoặc null | Worktree git chứa thư mục; null khi không có |
-| `PastSession.branch` | chuỗi hoặc null | Nhánh ghi trong bản ghi |
+| `PastSession.branch` | chuỗi hoặc null | Nhánh trong bản ghi sau khi che bí mật |
 | `PastSession.last_active_at` | số nguyên | Lần hoạt động cuối, mili giây từ mốc Unix |
 | `PastSession.turns` | số nguyên | Số lượt; các đoạn liền nhau của agent tính là một lượt |
 | `PastSession.excerpt` | chuỗi hoặc null | Đoạn nội dung quanh chỗ khớp; null khi chỉ khớp tên |
@@ -317,7 +317,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `PastSessionPage.path` | chuỗi | Tệp bản ghi, bắt đầu bằng `~` |
 | `PastSessionPage.turns` | danh sách `Turn` | Tối đa 20 lượt, cũ trước mới sau |
 | `PastSessionPage.earlier_turns` | số nguyên | Số lượt đứng trước trang này |
-| `PastSessionPage.redacted_lines` | số nguyên | Số dòng bị che trong cả phiên |
+| `PastSessionPage.redacted_lines` | số nguyên | Số dòng bị che trong lời thoại, tiêu đề và nhánh. Không đếm lại lời thoại khi dùng làm tiêu đề |
 | `PastSessionPage.hidden_items` | số nguyên | Số mục không hiện: lệnh công cụ, suy luận, ảnh, nội dung hệ thống |
 | `PastSessionPage.unread_lines` | số nguyên | 1 khi dòng cuối đang ghi dở, không thì 0 |
 | `UsageReport.read_at` | số nguyên | Lúc đọc xong, mili giây từ mốc Unix |

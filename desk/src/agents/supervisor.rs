@@ -4,12 +4,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
+use flow_local::agent_protocol::ActivityUpdate;
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_terminal::{Supervisor, Terminal, TerminalConfig, reserve_id};
 use serde::Serialize;
 
 use super::{AgentDefinition, OUTPUT_LIMIT, Resumed, Start, Workplace, new_hook_session};
-use crate::agent_hooks::{HookEvent, HookReport, HookStore};
+use crate::agent_hooks::{HookReport, HookStore, hook_time_ms};
 use crate::agent_launch::{Family, Launch, Permission};
 use crate::file_changes::AgentRun;
 use crate::mcp_delivery::SessionFile;
@@ -78,7 +79,7 @@ pub struct AgentSupervisor {
 #[derive(Default)]
 struct HookCache {
     offset: u64,
-    events: HashMap<String, HookEvent>,
+    events: HashMap<String, ActivityUpdate>,
     invalid_lines: usize,
     error: Option<String>,
 }
@@ -268,8 +269,13 @@ impl AgentSupervisor {
             ));
         } else {
             cache.invalid_lines += report.invalid_lines;
+            let now_ms = hook_time_ms();
             for event in report.events {
-                cache.events.insert(event.session.clone(), event);
+                if event.is_current(cache.events.get(&event.session), now_ms) {
+                    cache.events.insert(event.session.clone(), event);
+                } else {
+                    cache.invalid_lines += 1;
+                }
             }
             cache.error = None;
         }
@@ -470,7 +476,7 @@ impl AgentSupervisor {
 }
 
 struct HookReading {
-    events: HashMap<String, HookEvent>,
+    events: HashMap<String, ActivityUpdate>,
     invalid_lines: usize,
     error: Option<String>,
 }
@@ -521,14 +527,17 @@ impl RunningAgent {
             }
             self.mcp_file = None;
         }
-        let hook = hooks.events.get(&self.hook_session);
-        let state = match hook.map(|hook| hook.event.as_str()) {
-            _ if self.exit_code.is_some() || self.error.is_some() || self.was_stopped => state,
-            Some("waiting") => "waiting",
-            Some("done") => "done",
-            Some("working") => "running",
-            _ => state,
-        };
+        let hook = hooks
+            .events
+            .get(&self.hook_session)
+            .filter(|_| {
+                self.terminal.is_some()
+                    && self.exit_code.is_none()
+                    && self.error.is_none()
+                    && !self.was_stopped
+            })
+            .map(|update| &update.activity);
+        let state = hook.map_or(state, |activity| activity.state());
         let guess_reason = if hooks.error.is_some() {
             "hook_unreadable"
         } else {
@@ -549,7 +558,9 @@ impl RunningAgent {
             source: if hook.is_some() { "hook" } else { "guess" }.to_owned(),
             source_reason: hook.is_none().then(|| guess_reason.to_owned()),
             source_error: hooks.error.clone(),
-            question: hook.and_then(|event| event.question.clone()),
+            question: hook
+                .and_then(|activity| activity.question())
+                .map(str::to_owned),
             invalid_hook_lines: hooks.invalid_lines,
             has_started: self.terminal.is_some(),
             setup: self.setup.as_ref().map(WorktreeCommand::info),

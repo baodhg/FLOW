@@ -2,6 +2,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+use flow_local::agent_protocol::{Activity, ActivityUpdate};
 use flow_local::workspace::{REDACTED, secret_lines};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -330,9 +331,35 @@ pub struct HookEvent {
     pub at_ms: u64,
 }
 
+fn activity_from_hook(event: &str, question: impl FnOnce() -> Option<String>) -> Option<Activity> {
+    match event {
+        "working" => Some(Activity::Working),
+        "waiting" => Some(Activity::Waiting {
+            question: question(),
+        }),
+        "done" => Some(Activity::Done),
+        _ => None,
+    }
+}
+
+impl HookEvent {
+    fn into_update(self) -> Option<ActivityUpdate> {
+        if self.session.trim().is_empty() {
+            return None;
+        }
+        let activity =
+            activity_from_hook(&self.event, || self.question.as_deref().map(safe_question))?;
+        Some(ActivityUpdate {
+            session: self.session,
+            activity,
+            at_ms: self.at_ms,
+        })
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct HookReport {
-    pub events: Vec<HookEvent>,
+    pub events: Vec<ActivityUpdate>,
     pub invalid_lines: usize,
 }
 
@@ -430,33 +457,41 @@ impl HookStore {
                 report.invalid_lines += 1;
                 continue;
             }
-            match serde_json::from_slice(&line) {
-                Ok(event) => report.events.push(event),
-                Err(_) => report.invalid_lines += 1,
+            match serde_json::from_slice::<HookEvent>(&line)
+                .ok()
+                .and_then(HookEvent::into_update)
+            {
+                Some(event) => report.events.push(event),
+                None => report.invalid_lines += 1,
             }
         }
         Ok(())
     }
 }
 
+pub(crate) fn hook_time_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
 pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()> {
-    let (Some(path), Some(session), Some(event)) = (
+    let (Some(path), Some(session)) = (
         std::env::var_os("FLOW_AGENT_HOOK_STATE"),
         std::env::var("FLOW_AGENT_HOOK_SESSION").ok(),
-        Some(event.to_owned()),
     ) else {
         return Ok(());
     };
-    let question = question_from_payload(payload);
-    let at_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64;
+    let activity =
+        activity_from_hook(event, || question_from_payload(payload)).ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "unknown hook event")
+        })?;
     HookStore::new(PathBuf::from(path)).record(HookEvent {
         session,
-        event,
-        question,
-        at_ms,
+        event: event.to_owned(),
+        question: activity.question().map(str::to_owned),
+        at_ms: hook_time_ms(),
     })
 }
 
@@ -490,6 +525,10 @@ fn question_from_payload(payload: &str) -> Option<String> {
                         })
                 })
         })?;
+    Some(safe_question(&question))
+}
+
+fn safe_question(question: &str) -> String {
     let was_truncated = question.chars().count() > 500;
     let lines: Vec<&str> = question.lines().collect();
     let hidden = secret_lines(&lines, true);
@@ -499,13 +538,13 @@ fn question_from_payload(payload: &str) -> Option<String> {
         .map(|(line, secret)| if secret { REDACTED } else { line })
         .collect::<Vec<_>>()
         .join("\n");
-    Some(if was_truncated {
+    if was_truncated {
         let marker = " [truncated]";
         let keep = 500usize.saturating_sub(marker.chars().count());
         format!("{}{}", safe.chars().take(keep).collect::<String>(), marker)
     } else {
         truncate_with_marker(&safe, 500)
-    })
+    }
 }
 
 fn summarize_tool_input(value: &Value) -> String {
@@ -734,7 +773,10 @@ mod tests {
             .unwrap();
         store.read_new(&mut offset, &mut second).unwrap();
         assert_eq!(second.events.len(), 1);
-        assert_eq!(second.events[0].event, "waiting");
+        assert_eq!(
+            second.events[0].activity,
+            super::Activity::Waiting { question: None }
+        );
     }
 
     #[test]
