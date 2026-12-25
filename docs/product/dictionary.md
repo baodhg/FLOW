@@ -228,7 +228,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentList.agents` | danh sách `AgentInfo` | Agent đã cấu hình và hai agent mặc định, kể cả khi không tìm thấy chương trình |
 | `AgentList.permission` | như `agent_permission` | Quyền chung của mọi agent |
 | `AgentList.path_error` | `ErrorBody` hoặc null | Lý do không lấy được `PATH` của shell đăng nhập; khác null thì đang dùng `PATH` hiện có |
-| `AgentSessionInfo.id` | số nguyên | Mã phiên Desk cấp |
+| `AgentSessionInfo.id` | số nguyên | Mã phiên do bộ giám sát agent của Desk cấp, độc lập với mã phiên gốc của CLI |
 | `AgentSessionInfo.name` | chuỗi | Tên phiên |
 | `AgentSessionInfo.provider` | chuỗi | Nhà cung cấp hiện trên giao diện |
 | `AgentSessionInfo.family` | `claude`, `codex` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
