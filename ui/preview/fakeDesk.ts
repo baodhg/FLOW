@@ -35,7 +35,7 @@ const success = <T>(data: T): Success<T> => ({
   warnings: [],
 });
 
-const agent = (name: string, family: AgentFamily | null, provider: string, enabled: boolean): ConfiguredAgent => ({
+const agent = (name: string, family: AgentFamily | null, provider: string, enabled: boolean, models?: string[]): ConfiguredAgent => ({
   name,
   provider,
   family,
@@ -52,14 +52,18 @@ const agent = (name: string, family: AgentFamily | null, provider: string, enabl
   permission: null,
   arguments: [],
   environment: [],
-  choices: family && { models: family === "claude" ? ["opus", "sonnet", "haiku"] : ["gpt-6.3-astra", "gpt-6.2"], efforts: ["low", "medium", "high"] },
+  choices: models ? { models, efforts: ["low", "medium", "high"] } : null,
   added: [],
   set_by_arguments: [],
   is_unrestricted: false,
 });
 
 let agents: AgentList = {
-  agents: [agent("claude", "claude", "Anthropic", true), agent("codex", "codex", "OpenAI", true), agent("ollama", null, "local", true)],
+  agents: [
+    agent("claude", "claude", "Anthropic", true, ["opus", "sonnet", "haiku"]),
+    agent("codex", "codex", "OpenAI", true, ["gpt-6.3-astra", "gpt-6.2"]),
+    agent("ollama", null, "local", true),
+  ],
   permission: "ask",
   path_error: null,
 };
