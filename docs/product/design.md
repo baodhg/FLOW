@@ -373,7 +373,7 @@ Chỗ nào hiện một agent cụ thể thì vẽ logo của hãng làm ra nó:
 - Kho nằm ở `ui/src/kit/brands.ts`. Thêm hãng là thêm một mục gồm mã, tên, hình, màu, nguồn, giấy phép và chủ thương hiệu; nơi dùng không phải sửa.
 - Logo chọn theo trường `family`, không theo tên hay nhãn nhà cung cấp. Phiên cũ, số liệu token và hook dùng mã agent `claude` hoặc `codex`.
 - Agent chưa rõ hoặc mã lạ thì hiện ô vuông có dấu hỏi, không mượn logo của hãng khác.
-- Logo theo màu chữ, trừ Claude giữ cam `#D97757`. Chế độ đơn sắc bỏ màu gốc. Màu logo là màu nhận diện của hãng, không mang nghĩa trạng thái.
+- Logo luôn giữ màu hãng cho phép, không ăn theo màu chữ hay màu mờ của dòng: Claude cam `#D97757`; OpenAI đen `#000000` trên nền sáng, trắng `#ffffff` trên nền tối (biến `--fl-logo-mono`). Không có chế độ đơn sắc, không đổi tỉ lệ, không thêm hiệu ứng. Màu logo là màu nhận diện của hãng, không mang nghĩa trạng thái. Nút bị tắt vẫn mờ theo nút như mọi nội dung khác.
 - Logo luôn đi cùng tên agent nên trình đọc màn hình bỏ qua nó. Cỡ nhỏ nhất là 12 px.
 - Hình nằm sẵn trong bản build, không tải từ mạng.
 
@@ -382,7 +382,13 @@ Chỗ nào hiện một agent cụ thể thì vẽ logo của hãng làm ra nó:
 | `claude` | Claude | Simple Icons 16.41.0, `icons/claude.svg` | CC0-1.0 | Anthropic |
 | `codex` | OpenAI | Simple Icons 15.22.0, `icons/openai.svg` | CC0-1.0 | OpenAI |
 
-Logo là thương hiệu của từng hãng, FLOW chỉ dùng để nhận diện agent, không ngụ ý được hãng bảo trợ. CC0 của Simple Icons không cho quyền thương hiệu. Simple Icons bỏ logo OpenAI từ bản 16 vì chưa có ai xin được phép của OpenAI; FLOW lấy hình từ bản 15.22.0 và cũng chưa xin phép. Cần đối chiếu quy định thương hiệu của hai hãng trước khi phát hành công khai.
+Logo là thương hiệu của từng hãng, FLOW chỉ dùng để nhận diện agent, không ngụ ý được hãng bảo trợ, và logo không bao giờ to hay nổi hơn logo FLOW. CC0 của Simple Icons chỉ áp cho dữ liệu hình, không cho quyền thương hiệu. Simple Icons bỏ logo OpenAI từ bản 16 vì chưa có ai xin được phép của OpenAI; FLOW lấy hình từ bản 15.22.0.
+
+Đối chiếu ngày 2026-12-26:
+
+- OpenAI (`openai.com/brand`): chỉ dùng logo khi liên quan trực tiếp tới dịch vụ OpenAI; không đổi màu, tỉ lệ hay hình; giữ khoảng trống quanh logo; Blossom được đứng riêng; không ngụ ý bảo trợ, không dùng nổi hơn thương hiệu của mình. Dùng ngoài điều khoản cần xin phép qua `partnercomms@openai.com`. FLOW đã làm theo mọi điều trên nhưng chưa xin phép.
+- Anthropic: trang `anthropic.com/brand` trả 404, chưa đọc được quy định.
+- Trước khi phát hành công khai, người dùng gửi thư xin phép OpenAI và tìm quy định của Anthropic. Chưa có phép thì thay logo bằng hình trung tính chỉ bằng cách bỏ mục khỏi kho.
 
 ## Chuyển động
 

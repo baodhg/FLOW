@@ -3,23 +3,22 @@ import type { Brand } from "./brands";
 
 interface LogoProps {
   size?: number;
-  isMonochrome?: boolean;
 }
 
 const sized = (size: number | undefined) => (size === undefined ? {} : { width: size, height: size });
 
-export function BrandIcon({ brand, size, isMonochrome = false }: LogoProps & { brand: Brand }) {
-  const color = isMonochrome || brand.color === "text" ? {} : { color: brand.color };
+export function BrandIcon({ brand, size }: LogoProps & { brand: Brand }) {
+  const color = brand.color === "mono" ? "var(--fl-logo-mono)" : brand.color;
   return (
-    <svg className="fl-icon fl-brand" viewBox={brand.viewBox} style={{ ...sized(size), ...color }} aria-hidden="true">
+    <svg className="fl-icon fl-logo" viewBox={brand.viewBox} style={{ ...sized(size), color }} aria-hidden="true">
       <path d={brand.path} />
     </svg>
   );
 }
 
-export function AgentBrandIcon({ family, size, isMonochrome }: LogoProps & { family: string | null | undefined }) {
+export function AgentBrandIcon({ family, size }: LogoProps & { family: string | null | undefined }) {
   const brand = brandOf(family);
-  if (brand) return <BrandIcon brand={brand} size={size} isMonochrome={isMonochrome} />;
+  if (brand) return <BrandIcon brand={brand} size={size} />;
   return (
     <svg className="fl-icon" viewBox="0 0 20 20" style={sized(size)} aria-hidden="true">
       <rect x="2.5" y="2.5" width="15" height="15" rx="4" />
