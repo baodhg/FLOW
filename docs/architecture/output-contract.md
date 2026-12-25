@@ -1,6 +1,6 @@
 # Chuẩn đầu ra
 
-Lý do lựa chọn ở ADR-0009, yêu cầu ở REQ-020. JSON Schema của từng lệnh nằm ở [thư mục schema](../schemas/search.json), sinh từ mã bằng `UPDATE_SCHEMAS=1 cargo test --test schemas`.
+Lý do lựa chọn ở ADR-0009, yêu cầu ở REQ-020. JSON Schema của từng lệnh và kiểu kết quả API lõi nằm trong thư mục schema, sinh từ mã bằng `UPDATE_SCHEMAS=1 cargo test --test schemas`.
 
 Áp dụng cho `--json` của mọi lệnh. HTTP sẽ dùng lại cùng lớp bọc.
 

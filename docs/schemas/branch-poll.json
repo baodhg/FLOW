@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BranchPoll",
+  "type": "object",
+  "properties": {
+    "branch_changed": {
+      "type": "boolean"
+    },
+    "changed": {
+      "type": "boolean"
+    },
+    "current": {
+      "$ref": "#/$defs/WorktreeState"
+    },
+    "worktree": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "worktree",
+    "current",
+    "changed",
+    "branch_changed"
+  ],
+  "$defs": {
+    "BranchRef": {
+      "type": "object",
+      "properties": {
+        "head": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "head"
+      ]
+    },
+    "WorktreeState": {
+      "type": "object",
+      "properties": {
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BranchRef"
+          }
+        },
+        "changed_files": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "detached": {
+          "type": "boolean"
+        },
+        "head": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "detached",
+        "head",
+        "branches",
+        "changed_files"
+      ]
+    }
+  }
+}

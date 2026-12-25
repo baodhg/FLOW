@@ -83,6 +83,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/bench.rs` | Đo tốc độ model bằng mã thật |
 | `src/machine.rs` | Đọc chip, RAM, swap, runtime đã cài |
 | `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái/diff, tạo/xoá worktree qua lệnh Git đã cách ly |
+| `src/branch_trail.rs` | Chụp điểm xuất phát, đọc lịch sử nhánh, poll worktree và tạo diff có nhãn |
 | `src/process.rs` | Chạy chương trình khác có giới hạn thời gian |
 | `terminal/Cargo.toml` | Khai báo crate PTY cho Desk |
 | `terminal/src/lib.rs` | Quản lý phiên PTY và scrollback trong bộ nhớ |
@@ -288,6 +289,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `docs/architecture/output-contract.md` | Chuẩn response, phân trang, metadata, lỗi, log |
 | `docs/architecture/security.md` | Ranh giới tin cậy và giới hạn an toàn |
 | `docs/schemas/bench.json` | Schema của `bench --json` |
+| `docs/schemas/branch-diff.json` | Schema diff lõi có nhãn `since_start`, `against_base` hoặc `uncommitted` |
+| `docs/schemas/branch-poll.json` | Schema trạng thái poll của worktree |
+| `docs/schemas/branch-start.json` | Schema điểm xuất phát của worktree |
+| `docs/schemas/branch-trail.json` | Schema lịch sử nhánh của worktree |
 | `docs/schemas/context.json` | Schema của `context --json` |
 | `docs/schemas/doctor.json` | Schema của `doctor --json` |
 | `docs/schemas/diff.json` | Schema của `diff --json` |
