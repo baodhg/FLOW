@@ -4,7 +4,7 @@ import type { InboxItem, WorktreeChoice } from "../core";
 import { count, exactTime, shortAge } from "../format";
 import { filterInbox, kindLabel, treeLabel, unreadIds } from "../inbox";
 import type { InboxFilter } from "../inbox";
-import { BellIcon, CloseIcon, QuestionIcon, StatusIcon } from "../kit";
+import { BellIcon, CloseIcon, IconButton, QuestionIcon, StatusIcon } from "../kit";
 import { useDismiss } from "./useDismiss";
 import type { InboxFeed } from "./useInbox";
 import "./inbox.css";
@@ -37,18 +37,17 @@ export function InboxBell({ feed, trees, onOpen }: InboxProps) {
   useDismiss(anchor, spot !== undefined, () => setSpot(undefined));
 
   const toggle = (bell: HTMLElement) => {
-    const { bottom, right } = bell.getBoundingClientRect();
-    setSpot(spot ? undefined : { top: bottom + 6, left: Math.max(EDGE, Math.min(right - 4, innerWidth - WIDTH - EDGE)) });
+    const { top, left } = bell.getBoundingClientRect();
+    setSpot(spot ? undefined : { top: Math.max(EDGE, top), left: Math.max(EDGE, left - WIDTH - 6) });
   };
 
   return (
     <div className="ib-anchor" ref={anchor}>
-      <button className="ib-bell" type="button" aria-label={`Thông báo, ${count(unread.length)} chưa đọc`} aria-expanded={spot !== undefined} onClick={(event) => toggle(event.currentTarget)}>
+      <IconButton className="ib-bell" label={`Thông báo, ${count(unread.length)} chưa đọc`} data-tip="Thông báo" data-tip-side="left" aria-expanded={spot !== undefined} onClick={(event) => toggle(event.currentTarget)}>
         <BellIcon />
-        <span>Thông báo</span>
         {feed.problems.length > 0 && <StatusIcon state="failed" />}
-        {unread.length > 0 && <b>{count(unread.length)}</b>}
-      </button>
+        {unread.length > 0 && <b>{unread.length > 99 ? "99+" : unread.length}</b>}
+      </IconButton>
       {spot && (
         <section className="ib-popover" aria-label="Thông báo" style={spot}>
           <header className="ib-head">

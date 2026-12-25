@@ -1,38 +1,6 @@
-.ib-anchor {
-  position: relative;
-  z-index: 45;
-  flex: none;
-  margin-bottom: 8px;
-}
-
-.fl-root .ib-bell {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 32px;
-  padding: 4px 8px;
-  border: 1px solid var(--fl-line);
-  border-radius: 9px;
-  color: var(--fl-ink);
-  background: var(--fl-surface);
-  text-align: left;
-  cursor: pointer;
-}
-
-.ib-bell .fl-status { margin-left: auto; }
-.ib-bell .fl-status + b { margin-left: 0; }
-
-.ib-bell b {
-  margin-left: auto;
-  min-width: 18px;
-  padding: 1px 5px;
-  border-radius: 10px;
-  background: var(--fl-accent);
-  color: white;
-  font-size: 11px;
-  text-align: center;
-}
+.ib-anchor { position: relative; z-index: 45; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ib-anchor::after { content: ""; width: 18px; height: 1px; background: var(--fl-line); }
+.ws-rail .ib-bell .fl-status { position: absolute; top: 2px; right: 2px; width: 10px; height: 10px; }
 
 .ib-popover {
   position: fixed;
@@ -145,9 +113,6 @@
 .fl-root .ib-toast-close:hover { color: var(--fl-ink); }
 .ib-toast-close svg { width: 14px; height: 14px; }
 
-.fl-shell[data-collapsed] .ib-bell { position: relative; justify-content: center; padding: 0; }
-.fl-shell[data-collapsed] .ib-bell > span:not(.fl-status) { display: none; }
-.fl-shell[data-collapsed] .ib-bell > :is(b, .fl-status) { position: absolute; top: -5px; right: -3px; }
 
 .ib-error { margin: 8px 4px; color: var(--fl-fail); font-size: 11px; overflow-wrap: anywhere; }
 

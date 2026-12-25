@@ -62,10 +62,10 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 | Vùng | Chứa |
 |---|---|
 | Thanh icon trái | Workspace, Tổng quan ở trên; Cài đặt ở đáy |
-| Thanh bên | Chuông Thông báo, ô Đi tới, nút đổi giữa cây Worktree, danh sách Agent và Lịch sử |
+| Thanh bên | Ô Đi tới, nút đổi giữa cây Worktree, danh sách Agent và Lịch sử |
 | Giữa | Nhóm tab: phiên agent, diff, tệp, terminal |
 | Khung dưới | Terminal của worktree đang chọn, đầu ra agent chỉ đọc |
-| Khung bên phải | Tệp, Tìm mã, Thay đổi, Nhận xét; đổi bằng thanh icon sát mép phải |
+| Khung bên phải | Tệp, Tìm mã, Thay đổi, Nhận xét; đổi bằng thanh icon sát mép phải, chuông Thông báo ở đầu thanh này |
 | Thanh trạng thái | Chạy suốt đáy ở mọi màn |
 
 - Mọi nơi đều theo worktree đang chọn: khung bên phải, khung dưới và phiên agent mới.
@@ -108,8 +108,8 @@ Người dùng duyệt ngày 2026-12-25. Đi theo REQ-032.
 
 Người dùng duyệt ngày 2026-12-25. Đi theo REQ-035.
 
-- Chuông "Thông báo" ở đầu thanh bên có số mục chưa đọc. Thanh bên gập thì còn icon và số. Hộp tin đang có lỗi thì chuông có dấu ✕, mở ra thấy nguyên nhân.
-- Bảng mở cạnh chuông, đóng khi bấm ra ngoài hoặc `Esc`. Lọc theo Tất cả, Chờ bạn, Xong, Lỗi; mới nhất ở trên. Đáy bảng ghi số chưa đọc và số mục cũ đã bỏ.
+- Chuông Thông báo là icon ở đầu thanh icon bên phải, trên các icon khung, có số mục chưa đọc ở góc. Hộp tin đang có lỗi thì chuông có dấu ✕, mở ra thấy nguyên nhân.
+- Bảng mở sang trái, sát chuông, đóng khi bấm ra ngoài hoặc `Esc`. Lọc theo Tất cả, Chờ bạn, Xong, Lỗi; mới nhất ở trên. Đáy bảng ghi số chưa đọc và số mục cũ đã bỏ.
 - Mỗi mục có ký hiệu loại, tên agent, repo và thư mục cây, mốc thời gian ngắn; chưa đọc thì có chấm cam. Bấm mục thì mở tab agent và đánh dấu đã đọc. Phiên không còn thì mở diff của cây; cây cũng không còn thì chỉ đánh dấu đã đọc.
 - Mục mới hiện thành thông báo nổi ở góc dưới bên phải trong 6 giây, tối đa ba thẻ, ở mọi màn. Đang nhìn đúng tab của phiên đó thì mục vào thẳng trạng thái đã đọc, không hiện thẻ.
 - Bật tắt theo loại và theo worktree ở Cài đặt, Giao diện. Đã tắt thì không sinh mục.

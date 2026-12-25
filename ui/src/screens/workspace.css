@@ -15,7 +15,7 @@
 .fl-root .ws-rail .fl-icon-button { position: relative; width: 34px; height: 34px; border-radius: 10px; }
 .fl-root .ws-rail .fl-icon-button:is([aria-current], [aria-pressed="true"]) { color: var(--fl-ink); background: linear-gradient(180deg, var(--fl-surface-top), var(--fl-surface)); box-shadow: var(--fl-raised); }
 .ws-rail .fl-icon { width: 18px; height: 18px; }
-.ws-rail b { position: absolute; right: 1px; bottom: 1px; min-width: 14px; padding: 0 3px; border-radius: 7px; background: var(--fl-solid); color: var(--fl-on-solid); font: 600 9.5px/14px var(--fl-font-code); text-align: center; }
+.ws-rail .fl-icon-button > b { position: absolute; right: 1px; bottom: 1px; min-width: 14px; padding: 0 3px; border-radius: 7px; background: var(--fl-solid); color: var(--fl-on-solid); font: 600 9.5px/14px var(--fl-font-code); text-align: center; }
 
 .app .ws-view .fl-shell { padding: 4px 0 4px 0; }
 .app .ws-view .fl-shell-main { display: block; padding: 0; }

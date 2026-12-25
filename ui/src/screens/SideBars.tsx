@@ -33,9 +33,10 @@ export function ActivityRail({ view, onView }: { view: View; onView: (view: View
   );
 }
 
-export function RightIcons({ shown, comments, onPick }: { shown: RightPanel | undefined; comments: number; onPick: (panel: RightPanel) => void }) {
+export function RightIcons({ shown, comments, onPick, lead }: { shown: RightPanel | undefined; comments: number; onPick: (panel: RightPanel) => void; lead?: ReactNode }) {
   return (
     <nav className="ws-rail ws-rail-right" aria-label="Các khung bên phải">
+      {lead}
       {(Object.keys(RIGHT_PANELS) as RightPanel[]).map((id) => (
         <IconButton key={id} label={RIGHT_PANELS[id].title} shortcut={RIGHT_PANELS[id].shortcut} data-tip-side="left" aria-pressed={id === shown} onClick={() => onPick(id)}>
           {RIGHT_PANELS[id].icon}
