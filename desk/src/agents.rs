@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -169,6 +169,7 @@ pub struct AgentRuntime {
     archive_limit: Duration,
     pub hooks: HookConfiguration,
     mcp: Option<McpServers>,
+    resume_lock: Mutex<()>,
 }
 
 pub struct AgentRequest<'a> {
@@ -222,6 +223,7 @@ impl AgentRuntime {
             archive_limit: ARCHIVE_LIMIT,
             hooks,
             mcp: None,
+            resume_lock: Mutex::new(()),
         }
     }
 
@@ -330,10 +332,21 @@ impl AgentRuntime {
                 format!("{} is not inside a git worktree", past.folder),
             )
         })?;
-        let is_running =
-            self.supervisor.list().iter().any(|session| {
-                session.is_active() && session.resumed_from.as_ref() == Some(&past.id)
-            });
+        let _guard = self
+            .resume_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let is_running = self.supervisor.list().iter().any(|session| {
+            session.is_active()
+                && session
+                    .family
+                    .is_some_and(|family| family.name() == past.agent)
+                && session
+                    .agent_session_id
+                    .as_ref()
+                    .or(session.resumed_from.as_ref())
+                    == Some(&past.id)
+        });
         require(!is_running, ErrorCode::InvalidArgument, || {
             "this session is already running in Desk".to_owned()
         })?;

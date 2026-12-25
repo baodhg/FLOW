@@ -41,6 +41,7 @@ pub struct AgentSessionInfo {
     pub has_started: bool,
     pub setup: Option<WorktreeCommandInfo>,
     pub archive: Option<WorktreeCommandInfo>,
+    pub agent_session_id: Option<String>,
     pub resumed_from: Option<String>,
     pub resumed_title: Option<String>,
 }
@@ -270,8 +271,13 @@ impl AgentSupervisor {
         } else {
             cache.invalid_lines += report.invalid_lines;
             let now_ms = hook_time_ms();
-            for event in report.events {
-                if event.is_current(cache.events.get(&event.session), now_ms) {
+            for mut event in report.events {
+                let previous = cache.events.get(&event.session);
+                if event.is_current(previous, now_ms) {
+                    if event.agent_session_id.is_none() {
+                        event.agent_session_id =
+                            previous.and_then(|last| last.agent_session_id.clone());
+                    }
                     cache.events.insert(event.session.clone(), event);
                 } else {
                     cache.invalid_lines += 1;
@@ -527,16 +533,13 @@ impl RunningAgent {
             }
             self.mcp_file = None;
         }
-        let hook = hooks
-            .events
-            .get(&self.hook_session)
-            .filter(|_| {
-                self.terminal.is_some()
-                    && self.exit_code.is_none()
-                    && self.error.is_none()
-                    && !self.was_stopped
-            })
-            .map(|update| &update.activity);
+        let update = hooks.events.get(&self.hook_session).filter(|_| {
+            self.terminal.is_some()
+                && self.exit_code.is_none()
+                && self.error.is_none()
+                && !self.was_stopped
+        });
+        let hook = update.map(|update| &update.activity);
         let state = hook.map_or(state, |activity| activity.state());
         let guess_reason = if hooks.error.is_some() {
             "hook_unreadable"
@@ -565,6 +568,7 @@ impl RunningAgent {
             has_started: self.terminal.is_some(),
             setup: self.setup.as_ref().map(WorktreeCommand::info),
             archive: self.archive.as_ref().map(WorktreeCommand::info),
+            agent_session_id: update.and_then(|event| event.agent_session_id.clone()),
             resumed_from: self.resumed.as_ref().map(|past| past.from.clone()),
             resumed_title: self.resumed.as_ref().map(|past| past.title.clone()),
         }

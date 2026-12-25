@@ -2,7 +2,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
-use flow_local::agent_protocol::{Activity, ActivityUpdate};
+use flow_local::agent_protocol::{Activity, ActivityUpdate, is_session_id};
 use flow_local::workspace::{REDACTED, secret_lines};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -325,6 +325,8 @@ fn write_private(path: &Path, contents: &[u8]) -> std::io::Result<()> {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct HookEvent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
     pub session: String,
     pub event: String,
     pub question: Option<String>,
@@ -344,12 +346,18 @@ fn activity_from_hook(event: &str, question: impl FnOnce() -> Option<String>) ->
 
 impl HookEvent {
     fn into_update(self) -> Option<ActivityUpdate> {
-        if self.session.trim().is_empty() {
+        if self.session.trim().is_empty()
+            || self
+                .session_id
+                .as_deref()
+                .is_some_and(|id| !is_session_id(id))
+        {
             return None;
         }
         let activity =
             activity_from_hook(&self.event, || self.question.as_deref().map(safe_question))?;
         Some(ActivityUpdate {
+            agent_session_id: self.session_id,
             session: self.session,
             activity,
             at_ms: self.at_ms,
@@ -483,11 +491,20 @@ pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()
     ) else {
         return Ok(());
     };
+    let payload = serde_json::from_str::<Value>(payload).unwrap_or(Value::Null);
+    let session_id = payload.get("session_id").map(|value| {
+        value
+            .as_str()
+            .filter(|id| is_session_id(id))
+            .unwrap_or(REDACTED)
+            .to_owned()
+    });
     let activity =
-        activity_from_hook(event, || question_from_payload(payload)).ok_or_else(|| {
+        activity_from_hook(event, || question_from_payload(&payload)).ok_or_else(|| {
             std::io::Error::new(std::io::ErrorKind::InvalidInput, "unknown hook event")
         })?;
     HookStore::new(PathBuf::from(path)).record(HookEvent {
+        session_id,
         session,
         event: event.to_owned(),
         question: activity.question().map(str::to_owned),
@@ -495,34 +512,30 @@ pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()
     })
 }
 
-fn question_from_payload(payload: &str) -> Option<String> {
-    let question = serde_json::from_str::<serde_json::Value>(payload)
-        .ok()
-        .and_then(|value| {
+fn question_from_payload(value: &Value) -> Option<String> {
+    let question = value
+        .get("message")
+        .or_else(|| value.get("prompt"))
+        .or_else(|| value.get("reason"))
+        .map(|value| {
             value
-                .get("message")
-                .or_else(|| value.get("prompt"))
-                .or_else(|| value.get("reason"))
-                .map(|value| {
-                    value
-                        .as_str()
-                        .map(str::to_owned)
-                        .unwrap_or_else(|| value.to_string())
-                })
-                .or_else(|| {
-                    value
-                        .get("tool_name")
-                        .and_then(serde_json::Value::as_str)
-                        .map(|name| {
-                            let input = value
-                                .get("tool_input")
-                                .map_or_else(String::new, summarize_tool_input);
-                            if input.is_empty() {
-                                name.to_owned()
-                            } else {
-                                format!("{name}: {input}")
-                            }
-                        })
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| value.to_string())
+        })
+        .or_else(|| {
+            value
+                .get("tool_name")
+                .and_then(serde_json::Value::as_str)
+                .map(|name| {
+                    let input = value
+                        .get("tool_input")
+                        .map_or_else(String::new, summarize_tool_input);
+                    if input.is_empty() {
+                        name.to_owned()
+                    } else {
+                        format!("{name}: {input}")
+                    }
                 })
         })?;
     Some(safe_question(&question))
@@ -586,6 +599,7 @@ mod tests {
         let store = HookStore::new(directory.path().join("hooks.jsonl"));
         store
             .record(HookEvent {
+                session_id: None,
                 session: "session 1".to_owned(),
                 event: "waiting".to_owned(),
                 question: Some("Run tests?".to_owned()),
@@ -713,7 +727,7 @@ mod tests {
     #[test]
     fn câu_hỏi_hook_chỉ_giữ_tên_công_cụ_và_input_đã_che_bí_mật() {
         let question = question_from_payload(
-            r#"{"tool_name":"Read","tool_input":{"file_path":"/secret","secret":"sk-example-secret"}}"#,
+            &serde_json::json!({"tool_name":"Read","tool_input":{"file_path":"/secret","secret":"sk-example-secret"}}),
         );
         assert_eq!(question.as_deref(), Some("Read: [redacted]"));
     }
@@ -721,7 +735,7 @@ mod tests {
     #[test]
     fn câu_hỏi_hook_bị_cắt_ở_500_ký_tự_và_báo_rõ() {
         let question =
-            question_from_payload(&format!("{{\"message\":\"{}\"}}", "a".repeat(700))).unwrap();
+            question_from_payload(&serde_json::json!({"message": "a".repeat(700)})).unwrap();
         assert!(question.chars().count() <= 500);
         assert!(question.ends_with(" [truncated]"));
     }
@@ -750,6 +764,7 @@ mod tests {
         let store = HookStore::new(path.clone());
         store
             .record(HookEvent {
+                session_id: None,
                 session: "s".to_owned(),
                 event: "working".to_owned(),
                 question: None,
@@ -765,6 +780,7 @@ mod tests {
         assert!(second.events.is_empty());
         store
             .record(HookEvent {
+                session_id: None,
                 session: "s".to_owned(),
                 event: "waiting".to_owned(),
                 question: None,
@@ -787,6 +803,7 @@ mod tests {
         for at_ms in 0..100 {
             store
                 .record(HookEvent {
+                    session_id: None,
                     session: "s".to_owned(),
                     event: "working".to_owned(),
                     question: Some("x".repeat(16 * 1024)),

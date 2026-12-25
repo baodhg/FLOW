@@ -243,7 +243,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.source_reason` | `no_hook`, `hook_unreadable` hoặc null | Mã lý do trạng thái được đoán; null khi hook báo |
 | `AgentSessionInfo.source_error` | chuỗi tiếng Anh hoặc null | Nguyên nhân không đọc được tệp trạng thái |
 | `AgentSessionInfo.question` | chuỗi hoặc null | Câu hỏi cần người dùng trả lời |
-| `AgentSessionInfo.invalid_hook_lines` | số nguyên | Số dòng hook sai định dạng, thiếu mã phiên, có trạng thái lạ hoặc có thời điểm trong tương lai hay cũ hơn trạng thái đã nhận của cùng phiên |
+| `AgentSessionInfo.invalid_hook_lines` | số nguyên | Số dòng hook sai định dạng, thiếu mã Desk, sai định dạng mã CLI, có trạng thái lạ hoặc có thời điểm trong tương lai hay cũ hơn trạng thái đã nhận của cùng phiên |
 | `AgentSessionInfo.has_started` | đúng hoặc sai | Tiến trình agent đã được mở; sai khi đang chờ setup hoặc setup không thành công |
 | `AgentSessionInfo.setup` | `WorktreeCommandInfo` hoặc null | Lệnh setup của phiên |
 | `AgentSessionInfo.archive` | `WorktreeCommandInfo` hoặc null | Lần chạy archive gần nhất của phiên |
@@ -255,6 +255,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 
 | Trường | Kiểu | Nghĩa |
 |---|---|---|
+| `HookEvent.session_id` | chuỗi tuỳ chọn | UUID phiên do CLI gửi trên stdin. Thiếu trường này vẫn nhận trạng thái. Mã sai được thay bằng `[redacted]` khi ghi và dòng bị đếm là lỗi khi đọc |
 | `HookEvent.session` | chuỗi | Mã phiên Desk truyền cho hook |
 | `HookEvent.event` | chuỗi | Một trong `working`, `waiting`, `done`. Chỉ `waiting` có thể kèm câu hỏi |
 | `HookEvent.question` | chuỗi hoặc null | Câu hỏi của agent nếu sự kiện có câu hỏi |
@@ -285,7 +286,8 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `InboxSettings.done` | đúng hoặc sai | Có sinh mục khi agent xong không; mặc định đúng |
 | `InboxSettings.failed` | đúng hoặc sai | Có sinh mục khi agent lỗi không; mặc định đúng |
 | `InboxSettings.muted_worktrees` | danh sách đường dẫn đầy đủ | Cây không sinh mục |
-| `AgentSessionInfo.resumed_from` | chuỗi hoặc null | Mã phiên cũ đang được tiếp tục; null với phiên mới |
+| `AgentSessionInfo.agent_session_id` | chuỗi hoặc null | UUID gần nhất từ hook hợp lệ của phiên còn hoạt động. Dùng cùng `family` để ghép Lịch sử, ưu tiên hơn `resumed_from` |
+| `AgentSessionInfo.resumed_from` | chuỗi hoặc null | Mã gốc dùng khi tiếp tục, giữ nguyên khi CLI đổi mã. Phiên mới có giá trị null |
 | `AgentSessionInfo.resumed_title` | chuỗi hoặc null | Tiêu đề phiên cũ, đã che bí mật |
 | `PastSessionList.sessions` | danh sách `PastSession` | Phiên cũ khớp truy vấn, mới nhất trước, tối đa 500 |
 | `PastSessionList.total` | số nguyên | Số phiên cũ trong hai vùng thư mục được phép, trước khi lọc |

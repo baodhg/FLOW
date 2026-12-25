@@ -7,7 +7,7 @@ use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::agent_protocol::{Conversation, ConversationEvent};
+use crate::agent_protocol::{Conversation, ConversationEvent, is_session_id};
 pub use crate::agent_protocol::{MAX_TURN_CHARACTERS, Speaker, Transcript, Turn};
 
 pub const MAX_TRANSCRIPT_BYTES: u64 = 512 * 1024 * 1024;
@@ -225,13 +225,7 @@ pub fn read_start(file: &TranscriptFile) -> Reading<Start> {
         Source::Claude => claude_start(file),
         Source::Codex => codex_start(file),
     }?;
-    let is_id = start.id.len() == 36
-        && start
-            .id
-            .chars()
-            .all(|character| character.is_ascii_hexdigit() || character == '-')
-        && !start.id.starts_with('-');
-    if !is_id {
+    if !is_session_id(&start.id) {
         return Err(Refusal::new(
             Problem::UnknownFormat,
             "the session ID is not a UUID",
