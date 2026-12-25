@@ -211,7 +211,9 @@ impl BranchWatch {
     }
 
     pub fn stop(&self) {
-        for tree in self.0.state().trees.values_mut() {
+        let mut state = self.0.state();
+        state.page = None;
+        for tree in state.trees.values_mut() {
             tree.polling = None;
         }
     }
