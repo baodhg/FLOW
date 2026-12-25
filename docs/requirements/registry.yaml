@@ -362,18 +362,19 @@ requirements:
   - id: REQ-032
     title: Chạy nhiều agent song song, mặc định mỗi agent một worktree
     decision: agreed
-    source: "Người dùng ngày 2026-12-24: muốn điều phối nhiều phiên Claude và Codex cùng lúc như Orca. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất; riêng nơi chạy, nhánh và số agent trong một cây do người dùng chốt ngày 2026-12-24"
+    source: "Người dùng ngày 2026-12-24: muốn điều phối nhiều phiên Claude và Codex cùng lúc như Orca. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất; riêng nơi chạy, nhánh và số agent trong một cây do người dùng chốt ngày 2026-12-24; PATH của shell đăng nhập và mục Khác của nhóm Nhánh do người dùng chốt ngày 2026-12-25"
     milestone: later
     delivery: partial
     acceptance:
       - Mặc định tạo worktree riêng trong thư mục người dùng chọn, không động tới cây đang làm. Chỉ chạy trong cây có sẵn khi người dùng chọn rõ cho lần đó.
-      - Ghi nhánh và commit lúc bắt đầu; hiện mọi lần cây đổi nhánh, và các nhánh mới hoặc đã đổi từ lúc đó.
+      - Ghi nhánh và commit lúc bắt đầu; hiện mọi lần cây đổi nhánh, và các nhánh mới hoặc đã đổi từ lúc đó: nhánh cây đã đi qua hiện sẵn, nhánh khác thu gọn và có đếm số.
       - Cây có hơn một agent đang chạy thì hiện số agent.
       - Agent là chương trình người dùng chỉ định trong cài đặt, không lấy từ repo hay đầu ra của model
+      - Tìm và chạy agent bằng PATH của shell đăng nhập; không lấy được thì dùng PATH hiện có và nêu lý do
       - Hiện trạng thái từng agent, dừng được từng agent; đóng Desk thì hỏi trước khi dừng agent đang chạy. Chưa đạt khi thoát từ Dock, đăng xuất và tắt máy, vì tao 0.38 chưa có applicationShouldTerminate; các đường đó dừng agent rồi thoát ngay
       - Ghi rõ trên giao diện agent nào gửi mã tới nhà cung cấp trên mây
       - Đạt mọi điều kiện cho Desk ở tài liệu an toàn
-    evidence: [desk/src/agents.rs, desk/src/branches.rs, desk/src/commands.rs, desk/src/window.rs, desk/tests/agents.rs, desk/tests/agent_schema.rs, desk/tests/ipc.rs, desk/tests/menu.rs, desk/tests/workspace.rs, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/agentText.test.ts, ui/src/branchTrail.test.ts]
+    evidence: [desk/src/agents.rs, desk/src/branches.rs, desk/src/commands.rs, desk/src/search_path.rs, desk/src/window.rs, desk/tests/agents.rs, desk/tests/agent_launch.rs, desk/tests/agent_schema.rs, desk/tests/ipc.rs, desk/tests/menu.rs, desk/tests/workspace.rs, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/agentText.test.ts, ui/src/branchTrail.test.ts]
 
   - id: REQ-033
     title: Soát diff của worktree trước khi gộp

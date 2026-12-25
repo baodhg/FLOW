@@ -165,6 +165,7 @@ function Desk() {
                   worktreeDirectory={agents.directory}
                   onChooseWorktreeDirectory={() => void agents.chooseDirectory()}
                   agents={agents.agents}
+                  pathError={agents.pathError}
                   onToggleAgent={(name, enabled) => void agents.toggle(name, enabled)}
                 />
               ) : (

@@ -6,17 +6,20 @@ use std::time::{Duration, Instant};
 
 use flow_local::branch_trail::StartPoint;
 use flow_local::error::{Error, ErrorCode, Result, require};
+use flow_local::output::ErrorBody;
 use flow_terminal::{Supervisor, Terminal, TerminalConfig};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::branches::BranchWatch;
+use crate::search_path::SearchPath;
 use crate::settings::SettingsFile;
 use crate::terminals::described;
 
 const IDLE_AFTER: Duration = Duration::from_secs(8);
 const OUTPUT_LIMIT: usize = 16 * 1024;
+const DEFAULT_AGENTS: [(&str, &str); 2] = [("claude", "Anthropic"), ("codex", "OpenAI")];
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 pub struct AgentDefinition {
@@ -34,7 +37,7 @@ pub struct AgentSettings {
     #[serde(default)]
     pub agents: Vec<AgentDefinition>,
     #[serde(flatten)]
-    pub other: BTreeMap<String, serde_json::Value>,
+    pub other: BTreeMap<String, Value>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -43,6 +46,12 @@ pub struct AgentInfo {
     pub provider: String,
     pub enabled: bool,
     pub program_found: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct AgentList {
+    pub agents: Vec<AgentInfo>,
+    pub path_error: Option<ErrorBody>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -70,15 +79,16 @@ pub struct WorktreeManager;
 #[derive(Clone)]
 pub struct AgentRegistry {
     file: SettingsFile,
+    path: SearchPath,
 }
 
 impl AgentRegistry {
-    pub fn new(settings_path: PathBuf) -> Self {
-        Self::over(SettingsFile::new(settings_path))
+    pub fn over(file: SettingsFile, path: SearchPath) -> Self {
+        Self { file, path }
     }
 
-    pub fn over(file: SettingsFile) -> Self {
-        Self { file }
+    pub fn list(&self) -> Result<AgentList> {
+        Ok(configured_agents(&self.settings()?, &self.path))
     }
 
     pub fn settings(&self) -> Result<AgentSettings> {
@@ -118,52 +128,46 @@ impl AgentRegistry {
     }
 
     pub fn set_agent_enabled(&self, name: &str, enabled: bool) -> Result<AgentSettings> {
-        self.change(|settings| set_enabled(settings, name, enabled))
+        self.change(|settings| set_enabled(settings, &self.path, name, enabled))
     }
 }
 
-fn set_enabled(settings: &mut AgentSettings, name: &str, enabled: bool) -> Result<()> {
+fn definition(settings: &AgentSettings, path: &SearchPath, name: &str) -> Result<AgentDefinition> {
+    settings
+        .definitions(path)
+        .into_iter()
+        .find(|agent| agent.name == name)
+        .ok_or_else(|| {
+            Error::new(
+                ErrorCode::InvalidArgument,
+                "agent is not configured or was not found in PATH",
+            )
+        })
+}
+
+fn set_enabled(
+    settings: &mut AgentSettings,
+    path: &SearchPath,
+    name: &str,
+    enabled: bool,
+) -> Result<()> {
     if let Some(index) = settings.agents.iter().position(|agent| agent.name == name) {
         let definition = &settings.agents[index];
-        let is_default = ["claude", "codex"].contains(&definition.name.as_str())
-            && definition.arguments.is_empty()
-            && definition.provider
-                == if definition.name == "claude" {
-                    "Anthropic"
-                } else {
-                    "OpenAI"
-                };
+        let is_default = definition.arguments.is_empty()
+            && DEFAULT_AGENTS.contains(&(&definition.name, &definition.provider));
         if is_default && !enabled {
             settings.agents.remove(index);
         } else {
             settings.agents[index].enabled = enabled;
         }
-    } else if enabled {
-        let definition = settings
-            .definitions()
-            .into_iter()
-            .find(|agent| agent.name == name)
-            .ok_or_else(|| {
-                Error::new(
-                    ErrorCode::InvalidArgument,
-                    "agent is not configured or was not found in PATH",
-                )
-            })?;
-        settings.agents.push(AgentDefinition {
-            enabled: true,
-            ..definition
-        });
-    } else if settings
-        .definitions()
-        .iter()
-        .any(|agent| agent.name == name)
-    {
-        return Ok(());
     } else {
-        return Err(Error::new(
-            ErrorCode::InvalidArgument,
-            "agent is not configured or was not found in PATH",
-        ));
+        let definition = definition(settings, path, name)?;
+        if enabled {
+            settings.agents.push(AgentDefinition {
+                enabled,
+                ..definition
+            });
+        }
     }
     Ok(())
 }
@@ -323,10 +327,16 @@ impl AgentSupervisor {
                 folder: worktree.to_path_buf(),
                 branch,
             },
+            None,
         )
     }
 
-    fn start_at(&self, definition: &AgentDefinition, place: Workplace) -> Result<u64> {
+    fn start_at(
+        &self,
+        definition: &AgentDefinition,
+        place: Workplace,
+        path: Option<&str>,
+    ) -> Result<u64> {
         require(definition.enabled, ErrorCode::InvalidArgument, || {
             "agent is disabled in settings".to_owned()
         })?;
@@ -335,15 +345,14 @@ impl AgentSupervisor {
             ErrorCode::InvalidArgument,
             || "configured agent program is unavailable".to_owned(),
         )?;
-        let terminal = self
-            .pty
-            .open(
-                described(TerminalConfig::new(&place.folder))
-                    .program(&definition.program, &definition.arguments),
-            )
-            .map_err(|error| {
-                Error::new(ErrorCode::Internal, "cannot start configured agent").caused_by(error)
-            })?;
+        let mut config = described(TerminalConfig::new(&place.folder))
+            .program(&definition.program, &definition.arguments);
+        if let Some(path) = path {
+            config = config.environment("PATH", path);
+        }
+        let terminal = self.pty.open(config).map_err(|error| {
+            Error::new(ErrorCode::Internal, "cannot start configured agent").caused_by(error)
+        })?;
         let id = terminal.id();
         self.sessions
             .lock()
@@ -530,7 +539,7 @@ impl AgentRuntime {
     pub fn create_and_start(&self, request: &AgentRequest<'_>) -> Result<AgentSessionInfo> {
         let settings = self.registry.settings()?;
         let definition = settings
-            .definitions()
+            .definitions(&self.registry.path)
             .into_iter()
             .find(|item| item.name == request.agent)
             .ok_or_else(|| Error::new(ErrorCode::InvalidArgument, "agent is not configured"))?;
@@ -539,7 +548,11 @@ impl AgentRuntime {
         })?;
         let workplace = self.workplace(request, &settings)?;
         let start = StartPoint::capture(&workplace.folder);
-        match self.supervisor.start_at(&definition, workplace.clone()) {
+        let path = self.registry.path.login();
+        match self
+            .supervisor
+            .start_at(&definition, workplace.clone(), path)
+        {
             Ok(id) => {
                 self.branches.begin(id, &workplace.folder, start);
                 self.supervisor.session(id).ok_or_else(|| {
@@ -633,22 +646,9 @@ fn main_worktree(place: &Path) -> Result<PathBuf> {
         })
 }
 
-pub fn configured_agents(settings: &AgentSettings) -> Vec<AgentInfo> {
-    let mut agents = settings.agents.clone();
-    for (name, provider) in [("claude", "Anthropic"), ("codex", "OpenAI")] {
-        if !agents.iter().any(|agent| agent.name == name)
-            && let Some(program) = find_program(name)
-        {
-            agents.push(AgentDefinition {
-                name: name.to_owned(),
-                program,
-                arguments: Vec::new(),
-                provider: provider.to_owned(),
-                enabled: false,
-            });
-        }
-    }
-    agents
+pub fn configured_agents(settings: &AgentSettings, path: &SearchPath) -> AgentList {
+    let mut agents: Vec<AgentInfo> = settings
+        .definitions(path)
         .into_iter()
         .map(|agent| AgentInfo {
             name: agent.name,
@@ -656,15 +656,30 @@ pub fn configured_agents(settings: &AgentSettings) -> Vec<AgentInfo> {
             enabled: agent.enabled,
             program_found: agent.program.is_file(),
         })
-        .collect()
+        .collect();
+    for (name, provider) in DEFAULT_AGENTS {
+        if !agents.iter().any(|agent| agent.name == name) {
+            agents.push(AgentInfo {
+                name: name.to_owned(),
+                provider: provider.to_owned(),
+                enabled: false,
+                program_found: false,
+            });
+        }
+    }
+    agents[settings.agents.len()..].sort_by(|one, other| one.name.cmp(&other.name));
+    AgentList {
+        agents,
+        path_error: path.problem().cloned(),
+    }
 }
 
 impl AgentSettings {
-    pub fn definitions(&self) -> Vec<AgentDefinition> {
+    pub fn definitions(&self, path: &SearchPath) -> Vec<AgentDefinition> {
         let mut agents = self.agents.clone();
-        for (name, provider) in [("claude", "Anthropic"), ("codex", "OpenAI")] {
+        for (name, provider) in DEFAULT_AGENTS {
             if !agents.iter().any(|agent| agent.name == name)
-                && let Some(program) = find_program(name)
+                && let Some(program) = path.find(name)
             {
                 agents.push(AgentDefinition {
                     name: name.to_owned(),
@@ -677,12 +692,6 @@ impl AgentSettings {
         }
         agents
     }
-}
-
-fn find_program(name: &str) -> Option<PathBuf> {
-    std::env::split_paths(&std::env::var_os("PATH")?)
-        .map(|directory| directory.join(name))
-        .find(|path| path.is_file())
 }
 
 fn canonical_repository(path: &Path) -> Result<PathBuf> {

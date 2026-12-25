@@ -4,6 +4,7 @@ use std::path::Path;
 use std::process::Command;
 
 use flow_desk::folder::Selection;
+use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
 use serde_json::{Value, json};
@@ -28,9 +29,15 @@ impl Desk {
         let home = TempDir::new().unwrap();
         let settings = SettingsFile::new(home.path().join("settings.json"));
         let terminals = Terminals::new(None, None);
-        let app = flow_desk::configure(mock_builder(), selection, terminals, settings)
-            .build(flow_desk::context())
-            .unwrap();
+        let app = flow_desk::configure(
+            mock_builder(),
+            selection,
+            terminals,
+            settings,
+            SearchPath::inherited(),
+        )
+        .build(flow_desk::context())
+        .unwrap();
         flow_desk::window::open(app.handle()).unwrap();
         Self { app, _home: home }
     }

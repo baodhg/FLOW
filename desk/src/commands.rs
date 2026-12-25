@@ -14,9 +14,7 @@ use serde_json::{Map, Value};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Runtime, State};
 
-use crate::agents::{
-    AgentInfo, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo, configured_agents,
-};
+use crate::agents::{AgentList, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo};
 use crate::branches::BranchStatus;
 use crate::folder::{OpenedFolder, Selection};
 use crate::places::{Place, worktree_folder};
@@ -270,22 +268,20 @@ fn scan_scope(
     Ok((found, owners))
 }
 
-#[tauri::command]
-pub fn list_configured_agents(agents: State<'_, AgentRuntime>) -> Answer<Vec<AgentInfo>> {
-    answer("list_configured_agents", |_| {
-        Ok(configured_agents(&agents.registry.settings()?))
-    })
+#[tauri::command(async)]
+pub fn list_configured_agents(agents: State<'_, AgentRuntime>) -> Answer<AgentList> {
+    answer("list_configured_agents", |_| agents.registry.list())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_agent_enabled(
     name: String,
     enabled: bool,
     agents: State<'_, AgentRuntime>,
-) -> Answer<Vec<AgentInfo>> {
+) -> Answer<AgentList> {
     answer("set_agent_enabled", |_| {
-        let settings = agents.registry.set_agent_enabled(&name, enabled)?;
-        Ok(configured_agents(&settings))
+        agents.registry.set_agent_enabled(&name, enabled)?;
+        agents.registry.list()
     })
 }
 

@@ -58,6 +58,7 @@
 .rv-group svg { transition: transform var(--fl-close) var(--fl-ease); }
 .rv-group[aria-expanded="false"] svg { transform: rotate(-90deg); }
 .rv-group b { flex: 1; font-weight: 600; }
+.fl-root .rv-others { color: var(--fl-muted); }
 .rv-group em { padding: 3px 6px; border-radius: 6px; background: var(--fl-sunken); box-shadow: var(--fl-well); font: 600 11px/1 var(--fl-font); color: var(--fl-muted); }
 .rv-files ul { list-style: none; margin: 0; padding: 0; }
 .rv-files section, .rv-files section + ul { margin-top: 8px; }

@@ -6,6 +6,8 @@ use std::process::Command;
 use std::sync::Arc;
 
 use flow_desk::agents::{AgentDefinition, AgentRegistry, AgentSupervisor, WorktreeManager};
+use flow_desk::search_path::SearchPath;
+use flow_desk::settings::SettingsFile;
 use flow_terminal::{Supervisor, guard_sessions};
 use tempfile::TempDir;
 
@@ -165,11 +167,14 @@ fn tên_agent_và_nhánh_gốc_bị_giới_hạn() -> TestResult {
 fn agent_mặc_định_chưa_bật_không_được_ghi_vào_cài_đặt() -> TestResult {
     let parent = TempDir::new()?;
     let settings_path = parent.path().join("settings.json");
-    let registry = AgentRegistry::new(settings_path.clone());
+    let registry = AgentRegistry::over(
+        SettingsFile::new(settings_path.clone()),
+        SearchPath::inherited(),
+    );
     let settings = registry.settings()?;
     assert!(settings.agents.is_empty());
     if settings
-        .definitions()
+        .definitions(&SearchPath::inherited())
         .iter()
         .any(|agent| agent.name == "claude")
     {

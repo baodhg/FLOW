@@ -99,7 +99,7 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 
 - **Tệp:** cây thư mục, chữ cái git ở mép phải, thư mục chứa thay đổi có chấm. Mục không đọc hiện mờ, tooltip nêu lý do; mục không liệt kê được đếm ở nhãn "Không hiện".
 - **Tìm mã:** xem [Tìm mã](#tìm-mã).
-- **Thay đổi:** nhánh và gốc so sánh, tổng `+x −y`, danh sách tệp. Nhóm "Nhánh" ở trên cùng liệt kê nhánh mới hoặc đã đổi từ lúc agent bắt đầu; bấm vào thì mở diff của nhánh đó. Bấm một tệp thì diff cuộn tới tệp đó. "Không hiện" gập được, nêu tên từng tệp kèm lý do.
+- **Thay đổi:** nhánh và gốc so sánh, tổng `+x −y`, danh sách tệp. Nhóm "Nhánh" ở trên cùng chỉ hiện sẵn nhánh mới hoặc đã đổi mà cây này đã đi qua theo reflog, tính từ lúc agent bắt đầu. Nhánh mới hoặc đã đổi mà cây chưa đi qua nằm trong mục "Khác", thu gọn và có đếm số. Bấm một nhánh thì mở diff của nhánh đó. Bấm một tệp thì diff cuộn tới tệp đó. "Không hiện" gập được, nêu tên từng tệp kèm lý do.
 - **Nhận xét:** nhận xét theo tệp, nút Chép yêu cầu và nút Gửi cho agent của worktree.
 
 #### Thao tác
@@ -227,6 +227,7 @@ Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Đợt đầu
 - Danh sách module và ô tìm cài đặt ở bên trái, nội dung một module ở bên phải. Ô tìm lọc trên mọi module, gõ không dấu vẫn khớp. Bảng tìm chức năng mở thẳng được từng module.
 - Nội dung giãn hết chiều ngang còn lại. Mỗi hàng có icon nói đúng việc, tên, mô tả và điều khiển sát mép phải. Ô icon phẳng vì không bấm được.
 - Lựa chọn trong cụm chuyển cũng có icon. Cài đặt dùng bánh răng.
+- Không lấy được `PATH` của shell đăng nhập thì hàng "PATH" đứng trên các agent, nêu lý do và nói đang dùng `PATH` hiện có. Bảng tạo phiên agent cũng báo. Agent mặc định không tìm thấy vẫn có tên ở cả hai nơi, ghi "Không tìm thấy chương trình trong PATH" và không bật được.
 - Đổi là có hiệu lực ngay, không có nút lưu. Mục khác mặc định có nút đưa về mặc định; danh sách module ghi số mục đã đổi.
 - Chỉ lưu mục khác mặc định. Giá trị không dùng được thì lấy mặc định, vẫn giữ giá trị cũ và nêu tên ở Dữ liệu cài đặt.
 - Địa chỉ model ngoài máy bị từ chối ngay tại ô nhập, kèm lý do.

@@ -166,7 +166,9 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentInfo.name` | chuỗi | Tên agent |
 | `AgentInfo.provider` | chuỗi | Nhà cung cấp agent |
 | `AgentInfo.enabled` | đúng hoặc sai | Trạng thái bật trong cài đặt |
-| `AgentInfo.program_found` | đúng hoặc sai | Chương trình có ở đường dẫn cài đặt |
+| `AgentInfo.program_found` | đúng hoặc sai | Chương trình có ở đường dẫn cài đặt, hoặc có trong `PATH` với agent mặc định chưa cấu hình |
+| `AgentList.agents` | danh sách `AgentInfo` | Agent đã cấu hình và hai agent mặc định, kể cả khi không tìm thấy chương trình |
+| `AgentList.path_error` | `ErrorBody` hoặc null | Lý do không lấy được `PATH` của shell đăng nhập; khác null thì đang dùng `PATH` hiện có |
 | `AgentSessionInfo.id` | số nguyên | Mã phiên Desk cấp |
 | `AgentSessionInfo.name` | chuỗi | Tên phiên |
 | `AgentSessionInfo.provider` | chuỗi | Nhà cung cấp hiện trên giao diện |

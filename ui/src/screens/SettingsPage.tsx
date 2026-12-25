@@ -49,11 +49,12 @@ import {
   WorktreeIcon,
   WrapIcon,
 } from "../kit";
-import { providerLabel } from "../agentText";
+import { PATH_PROBLEM, agentNote } from "../agentText";
 import { count } from "../format";
 import { LEVELS, MODULES, SAFEGUARDS, SETTINGS, SHARED_DATA, SHORTCUTS, isLevel, isUsable, matchesWords, sharingKey, valueOf, withValue } from "./settingsCatalog";
 import type { Level, Module, ModuleId, Overrides, Setting, SettingId, SettingValue } from "./settingsCatalog";
 import type { ConfiguredAgent } from "../core";
+import type { ErrorBody } from "../kit";
 
 export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
   appearance: <ThemeIcon />,
@@ -261,11 +262,12 @@ interface SettingsPageProps {
   onResetLayout: () => void;
   worktreeDirectory: string | null;
   onChooseWorktreeDirectory: () => void;
-  agents: ConfiguredAgent[];
+  agents: ConfiguredAgent[] | undefined;
+  pathError: ErrorBody | undefined;
   onToggleAgent: (name: string, enabled: boolean) => void;
 }
 
-export function SettingsPage({ module, onModule, overrides, onOverrides, repos, onResetLayout, worktreeDirectory, onChooseWorktreeDirectory, agents, onToggleAgent }: SettingsPageProps) {
+export function SettingsPage({ module, onModule, overrides, onOverrides, repos, onResetLayout, worktreeDirectory, onChooseWorktreeDirectory, agents, pathError, onToggleAgent }: SettingsPageProps) {
   const [query, setQuery] = useState("");
   const panel = useRef<HTMLDivElement>(null);
   const isSearching = query.trim() !== "";
@@ -307,7 +309,8 @@ export function SettingsPage({ module, onModule, overrides, onOverrides, repos, 
       }));
     }
     if (item.id === "data") return [
-      ...agents.map((agent) => ({ key: `agent:${agent.name}`, text: [agent.name, agent.provider, "agent"], node: <SettingRow icon={<AgentIcon />} label={agent.name} detail={agent.program_found ? providerLabel(agent.provider) : "Không tìm thấy chương trình trong PATH"}><Button icon={agent.enabled ? <CloseIcon /> : <CheckIcon />} disabled={!agent.program_found} onClick={() => onToggleAgent(agent.name, !agent.enabled)}>{agent.enabled ? "Tắt" : "Bật"}</Button></SettingRow> })),
+      ...(pathError ? [{ key: "path", text: ["PATH", "agent"], node: <SettingRow icon={<TerminalIcon />} label="PATH" error={`${PATH_PROBLEM}: ${pathError.message}`} /> }] : []),
+      ...(agents ?? []).map((agent) => ({ key: `agent:${agent.name}`, text: [agent.name, agent.provider, "agent"], node: <SettingRow icon={<AgentIcon />} label={agent.name} detail={agentNote(agent)}><Button icon={agent.enabled ? <CloseIcon /> : <CheckIcon />} disabled={!agent.program_found} onClick={() => onToggleAgent(agent.name, !agent.enabled)}>{agent.enabled ? "Tắt" : "Bật"}</Button></SettingRow> })),
       { key: "worktree-directory", text: ["Thư mục worktree", "agent"], node: <SettingRow icon={<WorktreeIcon />} label="Thư mục worktree" detail={worktreeDirectory ?? "Chưa chọn"}><Button icon={<FolderIcon />} onClick={onChooseWorktreeDirectory}>Chọn thư mục</Button></SettingRow> },
       { key: "data", text: [item.title], node: <DataPanel overrides={overrides} onReplace={onOverrides} /> },
     ];

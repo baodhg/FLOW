@@ -52,6 +52,7 @@ Cần người dùng duyệt riêng trước khi viết mã.
 Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md). Desk là nơi duy nhất FLOW chạy lệnh của người dùng.
 
 - Terminal và agent là chương trình người dùng chỉ định, nên được tin như người dùng. Repo, đầu ra của model và đầu ra của agent không được chọn chương trình, tham số hay thư mục chạy.
+- Lúc mở, Desk chạy đúng một lần shell của người dùng, `$SHELL -ilc`, chỉ để in `PATH`, rồi dùng `PATH` đó khi tìm và chạy agent. Người dùng chốt ngày 2026-12-25, vì Desk mở từ Finder chỉ có `PATH` mặc định của hệ thống. Cần cả `-i` vì nhiều công cụ thêm `PATH` trong `.zshrc`, mà zsh chỉ đọc tệp đó khi chạy tương tác; đo cùng ngày, `claude` trên máy người dùng chỉ thấy được khi có `-i`. Desk đặt `FLOW_SHELL_PATH_PROBE=1` cho riêng lần chạy này để tệp rc nhận ra và bỏ qua phần nặng như tmux hay dấu nhắc. Lần chạy này nằm trong một PTY riêng, không chờ trước khi mở cửa sổ và tối đa 3 giây; xong hoặc quá hạn thì dừng cả nhóm tiến trình. Chỉ đọc phần nằm giữa hai dấu mốc, phần còn lại của đầu ra bị bỏ, không ghi log và không lưu. Quá hạn hoặc lỗi thì dùng `PATH` hiện có và giao diện nêu lý do. Mục tương đối trong `PATH` không được dùng để tìm agent, nên repo đang mở không chen được chương trình vào.
 - Cấu hình repo và attributes không được phép khiến FLOW chạy chương trình.
 - Đọc, tạo và xoá worktree đều đi qua `run_git` của lõi. Lệnh Git ghi tắt hook và fsmonitor, cố định attributes rỗng, cách ly config hệ thống/toàn cục, và ghi đè mọi filter, clean/smudge/process, textconv và diff command tìm thấy trong config repo.
 - Đọc trạng thái và diff yêu cầu Git 2.40 trở lên để cố định nguồn attributes về cây rỗng; phiên bản cũ phải báo lỗi.
@@ -65,7 +66,7 @@ Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [A
 - Nội dung terminal, diff và đầu ra agent hiện như văn bản, không bao giờ như HTML.
 - Có test cho từng điều kiện, gồm hook `post-checkout`, filter process nạp qua `includeIf`, tham số giả làm đường dẫn ngoài hai vùng được phép và tiến trình con cố sống sót khi Desk đóng.
 
-Đã có trong mã: agent PTY chạy dưới cùng Supervisor và tiến trình canh với terminal; chương trình và tham số lấy từ settings file, mặc định Claude/Codex tìm thấy trong PATH nhưng tắt; tạo/xoá worktree với cách ly Git; IPC chỉ nhận mã worktree, tên agent và nơi chạy; giao diện hiện trạng thái và nhãn nhà cung cấp của từng phiên. Test gồm repo tạm có hook/filter độc, worktree bẩn, chương trình giả và Desk bị SIGKILL. Cửa sổ `main` được cấp 25 lệnh IPC, cửa sổ `resources` chỉ được cấp ba lệnh của bảng tài nguyên và không đọc được mã; chính sách nội dung chặn nguồn ngoài binary.
+Đã có trong mã: agent PTY chạy dưới cùng Supervisor và tiến trình canh với terminal; chương trình và tham số lấy từ settings file, mặc định Claude/Codex tìm thấy trong `PATH` của shell đăng nhập nhưng tắt; tạo/xoá worktree với cách ly Git; IPC chỉ nhận mã worktree, tên agent và nơi chạy; giao diện hiện trạng thái và nhãn nhà cung cấp của từng phiên. Test gồm repo tạm có hook/filter độc, worktree bẩn, chương trình giả, shell đăng nhập treo hoặc hỏng, và Desk bị SIGKILL. Cửa sổ `main` được cấp 25 lệnh IPC, cửa sổ `resources` chỉ được cấp ba lệnh của bảng tài nguyên và không đọc được mã; chính sách nội dung chặn nguồn ngoài binary.
 
 Terminal:
 

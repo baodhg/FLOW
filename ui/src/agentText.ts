@@ -1,4 +1,5 @@
 const LOCAL = ["local", "tại máy"];
+export const PATH_PROBLEM = "Không đọc được PATH của shell đăng nhập, đang dùng PATH hiện có";
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
 
@@ -10,6 +11,8 @@ export function runningTime(seconds: number): string {
 }
 
 export const providerLabel = (provider: string): string => (LOCAL.includes(provider.trim().toLocaleLowerCase("vi")) ? "Chạy tại máy" : `Gửi mã tới ${provider}`);
+
+export const agentNote = ({ provider, program_found }: { provider: string; program_found: boolean }): string => (program_found ? providerLabel(provider) : "Không tìm thấy chương trình trong PATH");
 
 export function agentName(agent: string, taken: string[]): string {
   const stem = agent.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "agent";

@@ -18,6 +18,11 @@ export interface ConfiguredAgent {
   program_found: boolean;
 }
 
+export interface AgentList {
+  agents: ConfiguredAgent[];
+  path_error: ErrorBody | null;
+}
+
 export interface AgentSession {
   id: number;
   name: string;
@@ -235,8 +240,8 @@ interface Commands {
   resize_terminal: { input: TerminalSize & { id: number }; output: null };
   acknowledge_terminal: { input: { id: number; bytes: number }; output: null };
   close_terminal: { input: { id: number }; output: null };
-  list_configured_agents: { input: undefined; output: ConfiguredAgent[] };
-  set_agent_enabled: { input: { name: string; enabled: boolean }; output: ConfiguredAgent[] };
+  list_configured_agents: { input: undefined; output: AgentList };
+  set_agent_enabled: { input: { name: string; enabled: boolean }; output: AgentList };
   worktree_directory: { input: undefined; output: string | null };
   choose_worktree_directory: { input: undefined; output: string | null };
   create_agent_session: { input: { worktree: string; agent: string; place: AgentPlace }; output: AgentSession };
