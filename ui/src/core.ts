@@ -91,6 +91,7 @@ export interface SearchOptions {
 }
 
 export interface WorktreeChoice {
+  kind: "git" | "folder";
   id: string | null;
   path: string;
   repository: string;
@@ -98,6 +99,13 @@ export interface WorktreeChoice {
   branch: string | null;
   changed: number;
   untracked: number;
+}
+
+export interface FolderChanges {
+  files: ChangedFile[];
+  omitted: Record<string, number>;
+  capped: number;
+  agents: number;
 }
 
 export interface WorktreeList {
@@ -304,6 +312,7 @@ interface Commands {
   stop_agent_session: { input: { id: number }; output: null };
   remove_agent_worktree: { input: { id: number; confirmed: boolean }; output: null };
   list_worktrees: { input: undefined; output: Success<WorktreeList> };
+  folder_changes: { input: { worktree: string }; output: FolderChanges };
   read_interface: { input: undefined; output: Record<string, unknown> };
   save_interface: { input: { name: string; value: unknown }; output: null };
   read_diff: { input: { worktree: string; mode: CompareMode; branch: string | null }; output: Success<LabeledDiff> };
@@ -337,6 +346,7 @@ export const readInterface = () => call("read_interface");
 export const saveInterface = (name: string, value: unknown) => call("save_interface", { name, value });
 export const readFile = (path: string) => call("read_file", { path });
 export const listWorktrees = () => call("list_worktrees");
+export const readFolderChanges = (worktree: string) => call("folder_changes", { worktree });
 export const readDiff = (worktree: string, mode: CompareMode, branch?: string) => call("read_diff", { worktree, mode, branch: branch ?? null });
 export const readResources = () => call("resources");
 export const readResourceApps = (metric: Metric) => call("resource_apps", { metric });

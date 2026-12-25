@@ -145,6 +145,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/search_path.rs` | Hỏi shell đăng nhập một lần để lấy `PATH`, tìm chương trình agent trong đó |
 | `desk/src/branches.rs` | Giữ điểm xuất phát của từng cây trong bộ nhớ, đọc nhánh mỗi giây khi cây có agent chạy, đẩy thay đổi cho trang |
 | `desk/src/file_changes.rs` | Gán tệp đã đổi cho phiên agent theo giờ sửa và khoảng agent chạy |
+| `desk/src/folder_changes.rs` | Đọc tệp đổi trong thư mục thường, theo giờ sửa và luật bỏ qua của lõi |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
 | `desk/src/review.rs` | Danh sách worktree để soát, mã worktree tính từ thư mục đang mở |
 | `desk/src/terminals.rs` | Mở terminal, gửi đầu ra theo nhịp đọc của trang, dừng khi thoát |
@@ -153,6 +154,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/tests/terminals.rs` | Terminal qua IPC: phạm vi thư mục, đầu ra, mã thoát, không còn tiến trình khi Desk đóng hoặc bị buộc thoát |
 | `desk/tests/ipc.rs` | Lệnh IPC từ chối đường dẫn ngoài thư mục, trang lạ và cửa sổ khác |
 | `desk/tests/workspace.rs` | Agent chạy trong worktree mới hoặc cây có sẵn, xoá an toàn, cây thư mục, phạm vi tìm và bố cục đã lưu |
+| `desk/tests/ipc.rs` | IPC của Desk, gồm liệt kê folder, chạy agent tại chỗ và chuyển folder thành repo |
 | `desk/tests/agents.rs` | Worktree an toàn, agent giả, dừng phiên và dọn sau SIGKILL |
 | `desk/tests/agent_launch.rs` | `PATH` của shell đăng nhập: tìm và chạy agent, quá hạn, shell hỏng, chỉ chạy một lần |
 | `desk/tests/model_catalog.rs` | Lệnh probe cố định và phân tích danh sách model từ Claude/Codex |
@@ -232,6 +234,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/quick-open.css` | Kiểu của bảng Đi tới |
 | `ui/src/screens/SideBars.tsx` | Thanh icon bên trái để đổi màn và thanh icon của khung phải |
 | `ui/src/screens/WorktreeTree.tsx` | Cây repo, worktree và phiên agent |
+| `ui/preview/fake/plain-folder.ts` | Dữ liệu giả cho thư mục thường trong bản xem trước |
+| `ui/src/agentPlace.ts` | Chọn kế hoạch chạy agent theo loại cây |
+| `ui/src/agentPlace.test.ts` | Test kế hoạch chạy agent theo loại cây |
+| `ui/src/folderChanges.ts` | Ghép tên agent với danh sách tệp đổi của thư mục |
+| `ui/src/folderChanges.test.ts` | Test danh sách tệp đổi của thư mục |
+| `ui/src/screens/FolderChanges.tsx` | Danh sách tệp đổi trong thư mục thường |
 | `ui/src/screens/ActivityList.tsx` | Nút đổi Worktree và Agent ở thanh bên, danh sách Hoạt động |
 | `ui/src/screens/activity.css` | Kiểu của danh sách Hoạt động |
 | `ui/src/screens/worktrees.ts` | Tên, mã và nhánh của worktree để hiện |

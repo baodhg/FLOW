@@ -4,7 +4,7 @@ import { providerLabel } from "../agentText";
 import { needsTrail } from "../branchTrail";
 import { count } from "../format";
 import { colorOf } from "../worktreeColors";
-import { AgentIcon, BranchIcon, ChevronDownIcon, IconButton, PlusIcon, classes } from "../kit";
+import { AgentIcon, BranchIcon, ChevronDownIcon, FolderIcon, IconButton, PlusIcon, classes } from "../kit";
 import { AgentAge, AgentCloud, AgentState, BranchTrail, agentTip, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
 import { branchName } from "./ReviewContext";
@@ -70,13 +70,11 @@ export function WorktreeTree({ list, failure, sessions, branches, selected, show
       {list.failure && <FailureNotice title="Chưa liệt kê được worktree" failure={list.failure} />}
       {failure && <FailureNotice title="Chưa đọc được agent" failure={failure} />}
       {byRepository(worktrees).map((group) => {
-        const isOpen = !folded.has(group.name);
+        const isFolder = group.worktrees.every(({ kind }) => kind === "folder");
+        const isOpen = isFolder || !folded.has(group.name);
         return (
-          <section key={group.name} aria-label={group.name}>
-            <button type="button" className="ws-repository" aria-expanded={isOpen} onClick={() => toggle(group.name)}>
-              <ChevronDownIcon />
-              <b data-tip-overflow="">{group.name}</b>
-            </button>
+          <section key={group.name} aria-label={group.name} data-folder={isFolder || undefined}>
+            {!isFolder && <button type="button" className="ws-repository" aria-expanded={isOpen} onClick={() => toggle(group.name)}><ChevronDownIcon /><b data-tip-overflow="">{group.name}</b></button>}
             {isOpen && (
               <ul>
                 {group.worktrees.map((item) => {
@@ -96,9 +94,9 @@ export function WorktreeTree({ list, failure, sessions, branches, selected, show
                           data-tree-color={item.id === null ? undefined : colorOf(item.id, order)}
                           onClick={() => item.id !== null && onWorktree(item.id)}
                         >
-                          <BranchIcon />
+                          {item.kind === "folder" ? <FolderIcon /> : <BranchIcon />}
                           <span>{branchName(item)}</span>
-                          {active > 1 && (
+                          {active > 1 && item.kind !== "folder" && (
                             <em className="ws-agents" data-tip={`${active} agent đang chạy trong cây này`}>
                               <AgentIcon />
                               {active}
@@ -112,6 +110,7 @@ export function WorktreeTree({ list, failure, sessions, branches, selected, show
                           </IconButton>
                         )}
                       </div>
+                      {item.kind === "folder" && active > 1 && <p className="ws-shared" role="note" data-tip={`${active} agent dùng chung tệp`}><AgentIcon /><span>{active} agent dùng chung tệp</span></p>}
                       {inside.length > 1 && trailOf(branches.find(({ worktree }) => worktree === item.path))}
                       {inside.length > 0 && <ul>{inside.map(row)}</ul>}
                     </li>

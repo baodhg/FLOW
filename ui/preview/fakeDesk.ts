@@ -1,4 +1,5 @@
 import type { AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList } from "../src/core";
+import { changes as plainFolderChanges, plainFolder } from "./fake/plain-folder";
 
 interface Channel<Message> {
   onmessage: (message: Message) => void;
@@ -62,12 +63,15 @@ let sessions: AgentSession[] = [
   { id: 2, name: "codex", provider: "OpenAI", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null },
   { id: 3, name: "claude", provider: "Anthropic", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null },
   { id: 4, name: "codex", provider: "OpenAI", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null },
+  { id: 5, name: "claude", provider: "Anthropic", branch: "", worktree: plainFolder, owns_worktree: false, state: "running", exit_code: null, running_seconds: 56, error: null },
+  { id: 6, name: "codex", provider: "OpenAI", branch: "", worktree: plainFolder, owns_worktree: false, state: "waiting", exit_code: null, running_seconds: 124, error: null },
 ];
 
 const branchName = (tree: string) => sessions.find((session) => session.worktree === tree)?.branch ?? "main";
 
 const worktrees = (): WorktreeList => ({
-  worktrees: TREES.map((path, index) => ({
+  worktrees: [...TREES.map((path, index) => ({
+    kind: "git" as const,
     id: index === 0 ? null : `tree-${index}`,
     path,
     repository: ROOT,
@@ -75,7 +79,7 @@ const worktrees = (): WorktreeList => ({
     branch: branchName(path),
     changed: index * 2,
     untracked: index === 1 ? 1 : 0,
-  })),
+  })), { kind: "folder" as const, id: "plain-folder", path: plainFolder, repository: "plain-folder", base_branch: null, branch: null, changed: 0, untracked: 0 }],
   unreadable: [],
   skipped: 0,
 });
@@ -176,6 +180,7 @@ const handlers: Record<string, Handler> = {
   worktree_directory: () => "/preview/worktrees",
   choose_worktree_directory: () => "/preview/worktrees",
   list_agent_sessions: () => sessions,
+  folder_changes: () => plainFolderChanges(),
   create_agent_session: ({ worktree, agent: name, place }) => {
     const here = (place as { kind: string }).kind === "here";
     const branchOf = here ? branchName(String(worktree)) : `feat/${(place as { name: string }).name}`;

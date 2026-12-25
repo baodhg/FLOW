@@ -176,6 +176,30 @@ fn trang_không_chọn_được_chương_trình_hoặc_tham_số_agent() {
     assert_eq!(saved, before);
 }
 
+#[test]
+fn agent_trong_thư_mục_thường_chạy_tại_chỗ_dù_nhận_lựa_chọn_worktree_mới() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(Some(root.path()));
+    let marker = root.path().join("ran");
+    let settings = desk.home.path().join("settings.json");
+    fs::write(&settings, json!({ "agents": [{ "name": "fake", "program": "/usr/bin/touch", "arguments": [marker], "provider": "local", "enabled": true }] }).to_string()).unwrap();
+    let session = desk.call("create_agent_session", json!({ "worktree": ".", "agent": "fake", "place": { "kind": "new_worktree", "name": "agent/test", "base": "main" } })).unwrap();
+    assert_eq!(
+        session["worktree"],
+        root.path()
+            .canonicalize()
+            .unwrap()
+            .to_string_lossy()
+            .as_ref()
+    );
+    assert_eq!(session["owns_worktree"], false);
+    let ended = Instant::now();
+    while ended.elapsed() < Duration::from_secs(10) && !marker.exists() {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(marker.exists());
+}
+
 #[cfg(test)]
 fn claude_program(desk: &Desk) -> String {
     let program = desk.home.path().join("claude");
@@ -393,7 +417,12 @@ fn soát_diff_của_worktree_che_tệp_và_dòng_bí_mật() {
     write(&feature, ".env", &format!("KEY={value}"));
     let desk = Desk::open(Some(root.path()));
     let list = desk.call("list_worktrees", json!({})).unwrap();
-    let choice = &list["data"]["worktrees"][1];
+    let choice = list["data"]["worktrees"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|choice| choice["id"] == "feature")
+        .unwrap();
     assert_eq!(choice["id"], "feature");
     assert_eq!(choice["repository"], "repo");
     assert_eq!(choice["branch"], "feat/x");
@@ -420,6 +449,19 @@ fn soát_diff_của_worktree_che_tệp_và_dòng_bí_mật() {
 }
 
 #[test]
+fn thư_mục_thường_được_liệt_kê_như_một_mục_folder_và_nâng_cấp_sau_git_init() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(Some(root.path()));
+    let list = desk.call("list_worktrees", json!({})).unwrap();
+    assert_eq!(list["data"]["worktrees"][0]["id"], ".");
+    assert_eq!(list["data"]["worktrees"][0]["kind"], "folder");
+    assert_eq!(list["data"]["worktrees"][0]["branch"], Value::Null);
+    git(root.path(), &["init", "-q", "-b", "main"]);
+    let list = desk.call("list_worktrees", json!({})).unwrap();
+    assert_eq!(list["data"]["worktrees"][0]["kind"], "git");
+}
+
+#[test]
 fn không_soát_được_worktree_ngoài_thư_mục_đã_chọn() {
     let root = TempDir::new().unwrap();
     let folder = root.path().join("folder");
@@ -432,9 +474,13 @@ fn không_soát_được_worktree_ngoài_thư_mục_đã_chọn() {
     symlink(root.path().join("far"), folder.join("link")).unwrap();
     let desk = Desk::open(Some(&folder));
     let list = desk.call("list_worktrees", json!({})).unwrap();
-    assert_eq!(list["data"]["worktrees"][0]["id"], "repo");
-    assert_eq!(list["data"]["worktrees"][1]["id"], Value::Null);
-    assert_eq!(list["data"]["worktrees"][1]["branch"], "far");
+    let worktrees = list["data"]["worktrees"].as_array().unwrap();
+    assert!(worktrees.iter().any(|item| item["id"] == "repo"));
+    assert!(
+        worktrees
+            .iter()
+            .any(|item| item["id"].is_null() && item["branch"] == "far")
+    );
     let far = root.path().join("far");
     for worktree in [
         "../far",
