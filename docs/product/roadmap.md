@@ -15,6 +15,8 @@ Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng,
 | M4 Sửa mã có kiểm soát | Agent đề xuất diff, chạy test, chờ duyệt | Không ghi ngoài worktree, không có mạng, hoàn tác được; qua bộ thử tấn công bằng chỉ dẫn giấu trong mã |
 | M5 Tiếp việc từ agent khác | Nhận plan và phần bàn giao để làm tiếp | Tiếp đúng task trên các kịch bản có sẵn |
 
+Ngày 26/12/2026, người dùng duyệt mở sớm riêng phần lưu bản bàn giao của M5 theo [ADR-0019](../decisions/ADR-0019-handoff-checkpoints.md). Các cổng M3, M4 và việc tiếp quản tự động vẫn giữ nguyên.
+
 ## Cổng M2
 
 Chốt phiên bản, câu hỏi và đáp án trước khi chấm. Dùng bộ độc lập với bộ tinh chỉnh. Kiểm tra câu trả lời, bằng chứng cho từng ý và vị trí dòng. Khi đo thêm trên kho mã lớn, ghi số tệp thực đọc, phần bị bỏ qua, độ trễ và số câu thiếu bằng chứng. Báo riêng tỉ lệ tìm đúng tệp trong năm kết quả đầu và tỉ lệ trả lời đúng.

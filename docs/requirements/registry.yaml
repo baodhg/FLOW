@@ -182,17 +182,17 @@ requirements:
 
   - id: REQ-017
     title: Lưu và tiếp tục từ bản bàn giao nhiệm vụ trên máy
-    decision: proposed
-    source: "Người dùng chốt hướng ngày 2026-12-25"
+    decision: agreed
+    source: "Người dùng duyệt ngày 2026-12-26 cho mở sớm riêng P3 theo ADR-0019, các phần còn lại chờ cổng M5"
     milestone: M5
-    delivery: planned
+    delivery: partial
     acceptance:
-      - FLOW lưu bản bàn giao bền trên máy; nơi lưu, quyền tệp (0600), thời gian giữ và cách xem, xuất, xoá phải được chốt trước khi triển khai
-      - Không mặc định chọn SQLite hay JSON làm định dạng lưu
+      - CLI giữ một bản JSON v1 mới nhất cho từng nhiệm vụ theo repo ở ~/.flow-local/handoffs ngoài repo, thư mục 0700 và tệp 0600
+      - Cho xem và xuất qua stdout, xác nhận trước khi ghi mới, thay hoặc xóa, giữ đến khi thay hoặc xóa
       - Chỉ đọc bản bàn giao và nguồn người dùng cho phép; không tự nạp lịch sử trò chuyện
       - Bằng chứng chỉ lưu hash kèm tham chiếu tới worktree hoặc commit, không lưu nội dung diff
       - Nếu worktree bị xoá thì không thể xem lại diff từ tham chiếu đó
-    evidence: []
+    evidence: [docs/decisions/ADR-0019-handoff-checkpoints.md, src/handoff.rs]
 
   - id: REQ-018
     title: Agent và trình soạn thảo dùng chung các công cụ chỉ đọc qua MCP
