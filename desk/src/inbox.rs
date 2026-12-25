@@ -29,6 +29,8 @@ pub enum InboxKind {
     Waiting,
     Done,
     Failed,
+    #[serde(skip_deserializing)]
+    Release,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -38,6 +40,8 @@ pub struct InboxItem {
     pub worktree: String,
     pub branch: String,
     pub kind: InboxKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
     pub at: u64,
     pub read: bool,
     #[serde(skip_deserializing)]
@@ -77,6 +81,7 @@ impl InboxSettings {
             InboxKind::Waiting => self.waiting,
             InboxKind::Done => self.done,
             InboxKind::Failed => self.failed,
+            InboxKind::Release => false,
         };
         is_on && !self.muted_worktrees.iter().any(|muted| muted == worktree)
     }
@@ -119,6 +124,7 @@ struct Watch {
 #[derive(Default)]
 struct State {
     kept: Kept,
+    release: Option<InboxItem>,
     seen: HashMap<u64, String>,
     can_save: bool,
     load_problem: Option<ErrorBody>,
@@ -136,7 +142,13 @@ impl State {
             &self.settings_problem,
         ];
         InboxState {
-            items: self.kept.items.clone(),
+            items: self
+                .kept
+                .items
+                .iter()
+                .chain(&self.release)
+                .cloned()
+                .collect(),
             dropped: self.kept.dropped,
             problems: problems.into_iter().flatten().cloned().collect(),
         }
@@ -202,8 +214,39 @@ impl Inbox {
         self.0.observe(&mut self.0.state(), sessions);
     }
 
+    pub(crate) fn show_release(&self, version: Option<&str>) {
+        let mut state = self.0.state();
+        if state
+            .release
+            .as_ref()
+            .and_then(|item| item.version.as_deref())
+            == version
+        {
+            return;
+        }
+        state.release = version.map(|version| InboxItem {
+            id: 0,
+            agent: String::new(),
+            worktree: String::new(),
+            branch: String::new(),
+            kind: InboxKind::Release,
+            version: Some(version.to_owned()),
+            at: now(),
+            read: false,
+            session: None,
+        });
+        state.publish();
+    }
+
     pub fn mark_read(&self, ids: &[u64]) {
         let mut state = self.0.state();
+        if let Some(item) = &mut state.release
+            && !item.read
+            && ids.contains(&item.id)
+        {
+            item.read = true;
+            state.publish();
+        }
         let items = state.kept.items.iter_mut();
         let mut has_changed = false;
         for item in items.filter(|item| !item.read && ids.contains(&item.id)) {
@@ -314,6 +357,7 @@ impl Watch {
                 worktree: session.worktree.clone(),
                 branch: session.branch.clone(),
                 kind,
+                version: None,
                 at: now(),
                 read: false,
                 session: Some(session.id),
@@ -438,7 +482,7 @@ fn section_of(section: Option<Value>) -> Result<Map<String, Value>> {
     }
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     since.map_or(0, |since| {
         u64::try_from(since.as_millis()).unwrap_or(u64::MAX)

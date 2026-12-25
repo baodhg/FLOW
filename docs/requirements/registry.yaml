@@ -2,13 +2,14 @@ requirements:
   - id: REQ-001
     title: Chạy được hoàn toàn offline
     decision: agreed
-    source: "Người dùng: ưu tiên chạy hoàn toàn offline"
+    source: "Người dùng: ưu tiên chạy hoàn toàn offline. Người dùng ngày 2026-12-26 cho phép Desk kiểm tra bản mới, bật sẵn, tắt được"
     milestone: M2
     delivery: partial
     acceptance:
       - Ngắt mạng sau khi đã tải model thì mọi lệnh vẫn chạy
       - Địa chỉ model ngoài loopback bị từ chối
-    evidence: [src/runtime.rs, tests/bench.rs]
+      - Kiểm tra bản mới lỗi mạng thì không ảnh hưởng việc khác
+    evidence: [src/runtime.rs, tests/bench.rs, desk/src/updates.rs, desk/tests/updates.rs]
 
   - id: REQ-002
     title: Dùng được trên MacBook Pro M6 32 GB cho việc lập trình hằng ngày
@@ -530,3 +531,40 @@ requirements:
       - Tệp trùng, tệp quá cũ, tệp bỏ qua và dòng không đọc được đều được đếm
       - Số liệu chỉ ở bộ nhớ của Desk
     evidence: [src/agent_usage.rs, src/transcripts.rs, tests/agent_usage.rs, desk/src/commands.rs, desk/src/settings.rs, desk/tests/past_sessions.rs, desk/tests/config.rs, ui/src/agentUsage.ts, ui/src/agentUsage.test.ts, ui/src/screens/AgentUsage.tsx]
+
+  - id: REQ-043
+    title: Desk kiểm tra và báo có bản mới
+    decision: agreed
+    source: "Người dùng ngày 2026-12-26 duyệt kiểm tra bật sẵn, chỉ báo trong Desk và cho mở trang Release bằng open_release theo ADR-0018"
+    milestone: later
+    delivery: done
+    acceptance:
+      - Bật sẵn, kiểm khi mở Desk và mỗi 24 giờ, bấm kiểm ngay được
+      - Tắt trong Cài đặt thì không có kết nối kiểm cập nhật nào
+      - Chỉ gọi github.com, không theo chuyển hướng, không gửi phiên bản, hệ điều hành hay mã máy
+      - Lỗi nêu rõ lý do và không ảnh hưởng việc khác
+      - Hộp tin báo bản ổn định mới hơn, chỉ mở trang phát hành khi bấm, không tự tải hay cài
+    evidence: [desk/src/updates.rs, desk/tests/updates.rs, desk/tests/ipc.rs, desk/tests/config.rs, desk/src/inbox.rs, ui/src/screens/UpdateSettings.tsx, ui/src/updates.test.ts, ui/src/inbox.test.ts, docs/decisions/ADR-0018-desk-update-check.md]
+
+  - id: REQ-044
+    title: Cài bản mới ngay trong Desk bằng tauri-plugin-updater
+    decision: proposed
+    source: "Đề xuất dùng gói cập nhật có chữ ký, người dùng ngày 2026-12-26 để bước cài trong ứng dụng sang đợt sau"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Kiểm chữ ký và phiên bản trước khi cài, từ chối hạ cấp
+      - Hỏi trước khi dừng agent và giữ bản cũ nếu cài lỗi
+    evidence: []
+
+  - id: REQ-045
+    title: Một nguồn số phiên bản cho lõi, CLI và Desk
+    decision: agreed
+    source: "Người dùng ngày 2026-12-26 chốt SemVer, số chung và quy trình phát hành theo ADR-0017"
+    milestone: later
+    delivery: done
+    acceptance:
+      - Chỉ khai số phiên bản SemVer ở workspace.package.version trong Cargo.toml gốc
+      - Tag ổn định vX.Y.Z và bản thử vX.Y.Z-rc.N, không có kênh beta
+      - "Người phát hành chọn số và mở PR `chore: release vX.Y.Z` trước khi tạo tag từ main"
+    evidence: [Cargo.toml, tests/version.rs, desk/src/model_catalog.rs, docs/decisions/ADR-0017-versioning-and-releases.md]

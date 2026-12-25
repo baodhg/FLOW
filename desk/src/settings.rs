@@ -76,6 +76,22 @@ impl SettingsFile {
         replace_json(&self.path, "settings", &after)
     }
 
+    pub fn update_checks(&self) -> Result<bool> {
+        update_checks(&self.read()?)
+    }
+
+    pub fn set_update_checks(&self, enabled: bool) -> Result<()> {
+        self.change(|settings| {
+            update_checks(settings)?;
+            if enabled {
+                settings.remove("update_checks");
+            } else {
+                settings.insert("update_checks".into(), Value::Bool(false));
+            }
+            Ok(())
+        })
+    }
+
     pub fn usage_sources(&self) -> Result<Vec<Source>> {
         let values = usage_values(&self.read()?)?;
         Ok(Source::ALL
@@ -139,6 +155,17 @@ impl SettingsFile {
             }
             Ok(())
         })
+    }
+}
+
+fn update_checks(settings: &Map<String, Value>) -> Result<bool> {
+    match settings.get("update_checks") {
+        None => Ok(true),
+        Some(Value::Bool(enabled)) => Ok(*enabled),
+        Some(_) => Err(Error::new(
+            ErrorCode::InvalidArgument,
+            "update_checks must be a boolean",
+        )),
     }
 }
 

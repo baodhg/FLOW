@@ -137,7 +137,16 @@ export interface PastSessionPage {
   unread_lines: number;
 }
 
-export type InboxKind = "waiting" | "done" | "failed";
+export interface UpdateStatus {
+  enabled: boolean;
+  current: string;
+  checked_at_ms: number | null;
+  latest: string | null;
+  available: boolean;
+  reason: string | null;
+}
+
+export type InboxKind = "waiting" | "done" | "failed" | "release";
 
 export interface InboxItem {
   id: number;
@@ -145,6 +154,7 @@ export interface InboxItem {
   worktree: string;
   branch: string;
   kind: InboxKind;
+  version?: string;
   at: number;
   read: boolean;
   session: number | null;
@@ -156,7 +166,7 @@ export interface InboxState {
   problems: ErrorBody[];
 }
 
-export interface InboxSettings extends Record<InboxKind, boolean> {
+export interface InboxSettings extends Record<Exclude<InboxKind, "release">, boolean> {
   muted_worktrees: string[];
 }
 
@@ -429,6 +439,10 @@ interface Commands extends McpCommands, UsageCommands {
   save_interface: { input: { name: string; value: unknown }; output: null };
   read_diff: { input: { worktree: string; mode: CompareMode; branch: string | null }; output: Success<LabeledDiff> };
   watch_branches: { input: { output: Channel<BranchStatus[]> }; output: null };
+  read_update_settings: { input: undefined; output: UpdateStatus };
+  set_update_checks: { input: { enabled: boolean }; output: UpdateStatus };
+  check_for_updates: { input: undefined; output: UpdateStatus };
+  open_release: { input: undefined; output: null };
   watch_inbox: { input: { output: Channel<InboxState> }; output: null };
   mark_inbox_read: { input: { ids: number[] }; output: null };
   inbox_settings: { input: undefined; output: InboxSettings };
@@ -523,6 +537,10 @@ export async function watchInbox(onMessage: (state: InboxState) => void): Promis
   await call("watch_inbox", { output: channel(onMessage) });
 }
 
+export const readUpdateSettings = () => call("read_update_settings");
+export const setUpdateChecks = (enabled: boolean) => call("set_update_checks", { enabled });
+export const checkForUpdates = () => call("check_for_updates");
+export const openRelease = () => call("open_release");
 export const markInboxRead = (ids: number[]) => call("mark_inbox_read", { ids });
 export const readInboxSettings = () => call("inbox_settings");
 export const saveInboxSettings = (settings: InboxSettings) => call("save_inbox_settings", { settings });
@@ -538,4 +556,9 @@ export function toFailure(reason: unknown): Failure {
   if (typeof reason === "object" && reason !== null && "error" in reason && "meta" in reason) return reason as Failure;
   const message = reason instanceof Error ? reason.message : String(reason);
   return { error: { code: "internal", message, hint: null, causes: [] }, meta: { request_id: "" } };
+}
+
+export function failureReason(reason: unknown): string {
+  const { message, causes } = toFailure(reason).error;
+  return [message, ...causes].join(": ");
 }

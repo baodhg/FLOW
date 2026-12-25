@@ -1,4 +1,4 @@
-import type { InboxItem, InboxSettings, InboxState } from "../../src/core";
+import type { UpdateStatus, InboxItem, InboxSettings, InboxState } from "../../src/core";
 
 const MINUTE = 60_000;
 const ago = (minutes: number) => Date.now() - minutes * MINUTE;
@@ -23,7 +23,24 @@ const publish = (next: InboxState) => {
   page?.onmessage(state);
 };
 
+let updates: UpdateStatus = { current: "1.4.0", enabled: true, checked_at_ms: null, latest: null, available: false, reason: null };
+
 export const handlers: Record<string, (input: Record<string, unknown>) => unknown> = {
+  read_update_settings: () => updates,
+  set_update_checks: ({ enabled }) => {
+    updates = { ...updates, enabled: Boolean(enabled), checked_at_ms: null, latest: null, available: false };
+    if (!enabled) publish({ ...state, items: state.items.filter((entry) => entry.kind !== "release") });
+    return updates;
+  },
+  check_for_updates: () => {
+    if (!updates.enabled) return updates;
+    updates = { ...updates, checked_at_ms: Date.now(), latest: "1.5.0", available: true };
+    if (!state.items.some((entry) => entry.kind === "release")) {
+      publish({ ...state, items: [...state.items, { ...item(0, 0, "release", "", "", null), version: "1.5.0" }] });
+    }
+    return updates;
+  },
+  open_release: () => null,
   watch_inbox: ({ output }) => {
     page = output as typeof page;
     publish(state);

@@ -1,23 +1,18 @@
 import { useEffect, useState } from "react";
-import { readInboxSettings, saveInboxSettings, toFailure } from "../core";
+import { readInboxSettings, saveInboxSettings, failureReason } from "../core";
 import type { InboxKind, InboxSettings as Settings } from "../core";
 import { mutedChoices, treeLabel } from "../inbox";
 import { CheckIcon, CloseIcon, QuestionIcon, SettingRow, Switch, WorktreeIcon } from "../kit";
 import { useWorktrees } from "./useReview";
 import "./inbox.css";
 
-const KINDS: { kind: InboxKind; label: string; icon: typeof CheckIcon }[] = [
+const KINDS: { kind: Exclude<InboxKind, "release">; label: string; icon: typeof CheckIcon }[] = [
   { kind: "waiting", label: "Khi chờ bạn", icon: QuestionIcon },
   { kind: "done", label: "Khi xong", icon: CheckIcon },
   { kind: "failed", label: "Khi lỗi", icon: CloseIcon },
 ];
 
 export const INBOX_WORDS = ["Thông báo", "Tắt tiếng theo worktree", ...KINDS.map(({ label }) => label)];
-
-const reasonOf = (reason: unknown): string => {
-  const { message, causes } = toFailure(reason).error;
-  return [message, ...causes].join(": ");
-};
 
 export function InboxSettings({ folder }: { folder: string | undefined }) {
   const [settings, setSettings] = useState<Settings>();
@@ -27,7 +22,7 @@ export function InboxSettings({ folder }: { folder: string | undefined }) {
   const trees = list.data?.worktrees ?? [];
 
   useEffect(() => {
-    readInboxSettings().then(setSettings, (reason: unknown) => setProblem(reasonOf(reason)));
+    readInboxSettings().then(setSettings, (reason: unknown) => setProblem(failureReason(reason)));
   }, []);
 
   const save = async (next: Settings) => {
@@ -36,7 +31,7 @@ export function InboxSettings({ folder }: { folder: string | undefined }) {
       setSettings(await saveInboxSettings(next));
       setProblem(undefined);
     } catch (reason) {
-      setProblem(reasonOf(reason));
+      setProblem(failureReason(reason));
     }
     setBusy(false);
   };
@@ -59,7 +54,7 @@ export function InboxSettings({ folder }: { folder: string | undefined }) {
       {(paths.length > 0 || list.failure) && <h4 id="ib-muted">Tắt tiếng theo worktree</h4>}
       {list.failure && (
         <p className="ib-error" role="alert">
-          {reasonOf(list.failure)}
+          {failureReason(list.failure)}
         </p>
       )}
       {settings &&

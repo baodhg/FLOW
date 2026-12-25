@@ -31,6 +31,7 @@ use crate::places::{Place, allowed_folders, worktree_folder};
 use crate::review::{self, WorktreeList};
 use crate::settings::SettingsFile;
 use crate::terminals::Terminals;
+use crate::updates::{UpdateStatus, Updates};
 use crate::window::Confirmation;
 use crate::worktree_setup::{self, ResolvedWorktreeSetup, SetupCommands, WorktreeSetup};
 
@@ -707,6 +708,53 @@ pub fn list_agent_sessions(agents: State<'_, AgentRuntime>) -> Answer<Vec<AgentS
 #[tauri::command(async)]
 pub fn watch_branches(output: Channel<Vec<BranchStatus>>, agents: State<'_, AgentRuntime>) {
     agents.branches.show(output);
+}
+
+#[tauri::command(async)]
+pub fn read_update_settings(settings: State<'_, SettingsFile>) -> Answer<UpdateStatus> {
+    answer("read_update_settings", |_| {
+        settings.update_checks().map(UpdateStatus::new)
+    })
+}
+
+#[tauri::command(async)]
+pub fn set_update_checks(
+    enabled: bool,
+    settings: State<'_, SettingsFile>,
+    agents: State<'_, AgentRuntime>,
+    updates: State<'_, Updates>,
+) -> Answer<UpdateStatus> {
+    answer("set_update_checks", |_| {
+        updates.set_enabled(&settings, &agents.inbox, enabled)
+    })
+}
+
+#[tauri::command]
+pub async fn check_for_updates<R: Runtime>(app: AppHandle<R>) -> Answer<UpdateStatus> {
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Updates>().check(
+            &app.state::<SettingsFile>(),
+            &app.state::<AgentRuntime>().inbox,
+        )
+    })
+    .await;
+    answer("check_for_updates", |_| {
+        result.map_err(|error| {
+            Error::new(ErrorCode::Internal, "update check failed").caused_by(error)
+        })?
+    })
+}
+
+#[tauri::command(async)]
+pub fn open_release(request: tauri::ipc::Request<'_>, updates: State<'_, Updates>) -> Answer<()> {
+    answer("open_release", |_| {
+        require(
+            matches!(request.body(), tauri::ipc::InvokeBody::Json(Value::Object(args)) if args.is_empty()),
+            ErrorCode::InvalidArgument,
+            || "open_release takes no arguments".into(),
+        )?;
+        updates.open_release()
+    })
 }
 
 #[tauri::command(async)]

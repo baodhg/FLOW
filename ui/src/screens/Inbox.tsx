@@ -4,7 +4,7 @@ import type { InboxItem, WorktreeChoice } from "../core";
 import { count, exactTime, shortAge } from "../format";
 import { filterInbox, kindLabel, treeLabel, unreadIds } from "../inbox";
 import type { InboxFilter } from "../inbox";
-import { BellIcon, CloseIcon, IconButton, QuestionIcon, StatusIcon } from "../kit";
+import { BellIcon, CloseIcon, IconButton, QuestionIcon, RefreshIcon, StatusIcon } from "../kit";
 import { useDismiss } from "./useDismiss";
 import type { InboxFeed } from "./useInbox";
 import "./inbox.css";
@@ -12,7 +12,7 @@ import "./inbox.css";
 const EDGE = 8;
 const WIDTH = 352;
 const TOAST_MS = 6000;
-const FILTERS: InboxFilter[] = ["all", "waiting", "done", "failed"];
+const FILTERS: InboxFilter[] = ["all", "waiting", "done", "failed", "release"];
 
 interface InboxProps {
   feed: InboxFeed;
@@ -23,8 +23,18 @@ interface InboxProps {
 function KindIcon({ kind }: Pick<InboxItem, "kind">) {
   return (
     <span className="ib-kind" data-kind={kind} role="img" aria-label={kindLabel(kind)} data-tip={kindLabel(kind)}>
-      {kind === "waiting" ? <QuestionIcon /> : <StatusIcon state={kind} />}
+      {kind === "release" ? <RefreshIcon /> : kind === "waiting" ? <QuestionIcon /> : <StatusIcon state={kind} />}
     </span>
+  );
+}
+
+function ItemText({ item, trees }: Pick<InboxProps, "trees"> & { item: InboxItem }) {
+  if (item.kind === "release") return <><strong>FLOW v{item.version}</strong><code>Mở bản phát hành trên GitHub ↗</code></>;
+  return (
+    <>
+      <strong>{item.agent}</strong>
+      <code data-tip={[item.branch, item.worktree].join("\n")}>{treeLabel(item.worktree, trees)}</code>
+    </>
   );
 }
 
@@ -82,8 +92,7 @@ export function InboxBell({ feed, trees, onOpen }: InboxProps) {
               >
                 {!item.read && <i role="img" aria-label="Chưa đọc" />}
                 <KindIcon kind={item.kind} />
-                <strong>{item.agent}</strong>
-                <code data-tip={[item.branch, item.worktree].join("\n")}>{treeLabel(item.worktree, trees)}</code>
+                <ItemText item={item} trees={trees} />
                 <time data-tip={exactTime(item.at)}>{shortAge(item.at)}</time>
               </button>
             ))}
@@ -108,8 +117,7 @@ function Toast({ item, trees, onOpen, onClose }: { item: InboxItem; trees: Workt
     <div className="ib-toast">
       <button className="ib-toast-open" type="button" onClick={onOpen}>
         <KindIcon kind={item.kind} />
-        <strong>{item.agent}</strong>
-        <code>{treeLabel(item.worktree, trees)}</code>
+        <ItemText item={item} trees={trees} />
       </button>
       <button className="ib-toast-close" type="button" aria-label="Đóng thông báo" onClick={() => onClose(item.id)}>
         <CloseIcon />

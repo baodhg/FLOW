@@ -34,7 +34,7 @@ Phần lớn bộ nhớ của Orca không do Electron. Electron chiếm khoảng
 - Mọi tiến trình con sống cùng cửa sổ chính của Desk. Đóng cửa sổ đó thì terminal và agent con bị dừng. Riêng trên macOS, bộ đo tài nguyên của REQ-034 chạy tiếp trên thanh menu cho tới khi người dùng thoát Desk; người dùng chốt ngày 2026-12-24. Không có daemon, relay, SSH hay tài khoản. REQ-009 được hiểu là phiên Desk là một lệnh, kết thúc khi thoát Desk.
 - Vỏ không bật plugin shell, filesystem hay HTTP của Tauri. Mỗi cửa sổ có capability riêng, chỉ gồm lệnh nó cần; bảng tài nguyên không gọi được lệnh đọc mã. Chính sách nội dung chặn mọi nguồn ngoài binary.
 - Giao diện được kiểm trên cả WebKit và Chromium.
-- Agent trên mây như Claude hay Codex được chạy trong Desk vì là chương trình người dùng tự chọn, như khi gõ trong terminal. FLOW vẫn không tự gửi dữ liệu ra ngoài máy. Mỗi agent mang ký hiệu cho biết nó gửi mã tới nhà cung cấp nào: đám mây cho agent trên mây, máy cho agent chạy tại máy; tooltip và nhãn đọc màn hình ghi đủ "Gửi mã tới <nhà cung cấp>" hoặc "Chạy tại máy". Ký hiệu có ở mọi nơi hiện agent, kể cả bảng chọn agent và đầu tab agent. Người dùng chốt ngày 2026-12-25; ngày 2026-12-26 người dùng bỏ nhãn chữ, chỉ giữ ký hiệu.
+- Agent trên mây như Claude hay Codex được chạy trong Desk vì là chương trình người dùng tự chọn, như khi gõ trong terminal. FLOW không tự gửi mã nguồn ra ngoài máy. Mỗi agent mang ký hiệu cho biết nó gửi mã tới nhà cung cấp nào: đám mây cho agent trên mây, máy cho agent chạy tại máy; tooltip và nhãn đọc màn hình ghi đủ "Gửi mã tới <nhà cung cấp>" hoặc "Chạy tại máy". Ký hiệu có ở mọi nơi hiện agent, kể cả bảng chọn agent và đầu tab agent. Người dùng chốt ngày 2026-12-25; ngày 2026-12-26 người dùng bỏ nhãn chữ, chỉ giữ ký hiệu.
 
 Đã cân nhắc Electron: giao diện hiện đồng nhất với Chrome, hệ sinh thái lớn và Orca đã chứng minh làm được. Đổi lại, app nặng gấp khoảng 25 lần trên đĩa, RSS gần gấp đôi, và phải chạy Node cạnh lõi Rust, trái hướng một binary của ADR-0002.
 
@@ -42,6 +42,6 @@ Phần lớn bộ nhớ của Orca không do Electron. Electron chiếm khoảng
 
 - ADR-0010 chuyển sang `Đã thay thế một phần`: phần localhost trước và giới hạn sau M2 không còn áp dụng cho Desk.
 - Desk ghi tệp và chạy lệnh, nên mỗi phần phải đạt [điều kiện cho Desk](../architecture/security.md).
-- Bất biến về dữ liệu trong `AGENTS.md` đổi thành: FLOW không tự gửi dữ liệu ra ngoài máy.
+- FLOW không tự gửi dữ liệu ra ngoài máy, trừ kiểm tra bản mới của Desk theo [ADR-0018](ADR-0018-desk-update-check.md). Người dùng duyệt ngoại lệ này và quyền mở trang phát hành khi bấm thông báo ngày 2026-12-26.
 - Bản phát hành Desk cần ký và notarize. Chưa có trong quy trình.
 - Mỗi thay đổi giao diện phải chạy được trên WebKit. Lỗi riêng của WebKit tìm bằng Web Inspector ở bản debug.

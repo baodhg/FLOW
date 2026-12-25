@@ -2,7 +2,8 @@ import type { InboxItem, InboxKind, WorktreeChoice } from "./core";
 
 export type InboxFilter = "all" | InboxKind;
 
-const KINDS: Record<InboxKind, string> = { waiting: "Chờ bạn", done: "Xong", failed: "Lỗi" };
+const MAX_TOASTS = 3;
+const KINDS: Record<InboxKind, string> = { waiting: "Chờ bạn", done: "Xong", failed: "Lỗi", release: "Bản mới" };
 
 export const kindLabel = (kind: InboxKind): string => KINDS[kind];
 
@@ -15,7 +16,14 @@ export const unreadIds = (items: InboxItem[]): number[] => items.filter((item) =
 export function arrivals(before: InboxItem[] | undefined, items: InboxItem[]): InboxItem[] {
   if (!before) return [];
   const last = Math.max(0, ...before.map(({ id }) => id));
-  return items.filter((item) => item.id > last && !item.read);
+  const release = before.find((item) => item.kind === "release");
+  return items.filter((item) => !item.read && (item.kind === "release" ? item.version !== release?.version : item.id > last));
+}
+
+export function mergeToasts(shown: InboxItem[], items: InboxItem[], fresh: InboxItem[]): InboxItem[] {
+  const unread = new Set(unreadIds(items));
+  const kept = shown.filter(({ id }) => unread.has(id) && !fresh.some((item) => item.id === id));
+  return [...kept, ...fresh].slice(-MAX_TOASTS);
 }
 
 export function treeLabel(path: string, trees: WorktreeChoice[]): string {
