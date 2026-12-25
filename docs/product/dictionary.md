@@ -12,6 +12,7 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Trạng thái terminal | `TerminalExitStatus` | Mã thoát hoặc tín hiệu kết thúc shell để giao diện hiển thị |
 | Giám sát viên | `Supervisor` | Chủ sở hữu các phiên terminal và dừng chúng khi đóng |
 | Tiến trình canh | `Guard` | Tiến trình đi kèm Desk, dừng các phiên terminal còn sót khi Desk không còn |
+| Yêu cầu thoát | `Termination` | macOS muốn thoát Desk: `Requested` khi thoát từ Dock, `SessionEnding` khi đăng xuất, khởi động lại hoặc tắt máy |
 | Khung Terminal | `TerminalDock` | Vùng ở đáy workspace chứa các tab terminal |
 | Ô | `TerminalPane` | Một terminal trong tab; một tab chia được thành nhiều ô |
 | Không gian làm việc | `Workspace` | Các tệp đọc được của một repo, kèm số tệp bị bỏ qua và số dòng bị che |

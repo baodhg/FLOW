@@ -93,7 +93,7 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 - Tab diff và tab tệp mang tên nhánh hoặc tên tệp. Tab agent và terminal có thêm tên worktree, chữ nhạt.
 - Tệp mở từ khung Tệp hoặc kết quả tìm là tab xem tạm, tên in nghiêng, được thay bằng tệp mở sau. Bấm đúp thì giữ lại.
 - Tab agent có trạng thái, nhãn nhà cung cấp, nhánh, thời gian và nút Dừng. Bấm Dừng thì phiên hiện "Đã dừng" với icon gạch ngang, không hiện là lỗi. Phiên đã dừng thì có Xoá worktree nếu FLOW tạo cây đó, không thì có Đóng phiên. Cây còn thay đổi thì hỏi lại và nêu số tệp.
-- Còn agent đang chạy thì đóng cửa sổ, `⌘Q` và "Thoát FLOW" đều hỏi trước, bằng hộp gắn vào cửa sổ. Nút đồng ý là "Dừng và đóng" hoặc "Dừng và thoát", nút kia là "Quay lại". Trang vẫn cập nhật khi hộp đang mở. Thoát từ Dock, đăng xuất và tắt máy chưa hỏi được: Desk dừng mọi agent rồi thoát ngay, nên không giữ máy lại.
+- Còn agent đang chạy thì đóng cửa sổ, `⌘Q`, "Thoát FLOW" và thoát từ Dock đều hỏi trước, bằng hộp gắn vào cửa sổ. Nút đồng ý là "Dừng và đóng" hoặc "Dừng và thoát", nút kia là "Quay lại". Trang vẫn cập nhật khi hộp đang mở. Đăng xuất, khởi động lại và tắt máy cũng hiện hộp đó và máy chờ: "Dừng và thoát" thì đi tiếp, "Quay lại" thì huỷ. Không còn agent chạy thì thoát ngay. Đang có hộp khác mở thì macOS tự huỷ lần đăng xuất. Desk không gắn được câu hỏi này vào macOS thì hiện hộp cảnh báo nêu nguyên nhân ngay lúc mở.
 
 #### Khung bên phải
 

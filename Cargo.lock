@@ -976,6 +976,7 @@ name = "flow-desk"
 version = "0.1.0"
 dependencies = [
  "flow-local",
+ "flow-quit",
  "flow-terminal",
  "nix 0.31.4",
  "objc2",
@@ -1008,6 +1009,15 @@ dependencies = [
  "tracing-subscriber",
  "unicode-normalization",
  "ureq",
+]
+
+[[package]]
+name = "flow-quit"
+version = "0.1.0"
+dependencies = [
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
 ]
 
 [[package]]

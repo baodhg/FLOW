@@ -7,6 +7,7 @@ FLOW/
 ├── src/                  lõi và CLI
 ├── tests/                hành vi nhìn từ bên ngoài
 ├── desk/                 vỏ ứng dụng Desk bằng Tauri
+├── quit/                 crate duy nhất dùng `unsafe`: hỏi trước khi macOS thoát Desk
 ├── ui/                   giao diện React dùng chung
 ├── docs/
 │   ├── product/          làm gì, cho ai, theo thứ tự nào
@@ -24,6 +25,9 @@ FLOW/
 |---|---|---|---|
 | `src/` | Mã chạy trong sản phẩm, một module mỗi tệp | Script tạm, dữ liệu mẫu, mã riêng cho sản phẩm khác | Danh từ tiếng Anh, `snake_case.rs` |
 | `terminal/` | Crate PTY riêng cho Desk | Giao diện xterm.js | `snake_case.rs` |
+| `quit/` | Khai báo crate `flow-quit` | Phần không cần `unsafe` | Tên do Cargo quy định |
+| `quit/src/` | Trả lời `applicationShouldTerminate` của macOS, nơi duy nhất có `unsafe` | Hộp hỏi, agent, Tauri | `snake_case.rs` |
+| `quit/tests/` | Test gắn vào delegate thật của AppKit | Test của Desk | Theo phần được kiểm |
 | `tests/` | Test hành vi qua API công khai hoặc binary thật | Test hàm nội bộ, dữ liệu từ dự án riêng tư | Theo module hoặc phần được kiểm |
 | `desk/` | Crate `flow-desk`: cấu hình Tauri và build | Logic của lõi, plugin Tauri | Tên do Cargo và Tauri quy định |
 | `desk/src/` | Cửa sổ, thư mục đã chọn, lệnh IPC gọi lõi | Đọc tệp hoặc chạy lệnh trực tiếp | `snake_case.rs` |
@@ -92,6 +96,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `terminal/src/process_tree.rs` | Tìm, dừng và đọc tên tiến trình của một phiên |
 | `terminal/src/guard.rs` | Tiến trình canh dọn phiên còn sót |
 | `terminal/tests/terminal.rs` | Kiểm tra shell, kích thước PTY, scrollback và dọn tiến trình |
+| `quit/Cargo.toml` | Khai báo crate và luật lint riêng của nó |
+| `quit/src/lib.rs` | Gắn câu trả lời vào delegate, đọc lý do thoát, trả lời khi máy đang chờ |
 
 ## Test
 
@@ -109,6 +115,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/schemas.rs` | JSON Schema trong tài liệu khớp với mã |
 | `tests/docs.rs` | Tài liệu khớp với nhau và với mã |
 | `terminal/tests/terminal.rs` | Hành vi của lõi PTY trong crate Desk |
+| `quit/tests/delegate.rs` | Từng câu trả lời tới được AppKit, từng lỗi gắn có nguyên nhân; chạy trên luồng chính |
 
 ## Desk
 
@@ -126,7 +133,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/menu_bar.rs` | Ba mục CPU, RAM, mạng trên thanh menu macOS |
 | `desk/src/panel.rs` | Mở, đặt chỗ và đóng cửa sổ bảng tài nguyên |
 | `desk/src/lib.rs` | Ghép cấu hình, lệnh và cửa sổ |
-| `desk/src/window.rs` | Mở cửa sổ, menu thoát, câu hỏi trước khi đóng, chặn điều hướng, cửa sổ mới và tải tệp |
+| `desk/src/window.rs` | Mở cửa sổ, menu thoát, câu hỏi trước khi đóng hoặc khi macOS thoát Desk, chặn điều hướng, cửa sổ mới và tải tệp |
 | `desk/src/folder.rs` | Giữ thư mục người dùng đã chọn |
 | `desk/src/places.rs` | Đổi mã worktree thành thư mục được phép |
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
