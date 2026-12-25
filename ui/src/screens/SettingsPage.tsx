@@ -283,10 +283,10 @@ function WorktreeSetupRows({ repo }: { repo: string }) {
     return () => { current = false; };
   }, [repo]);
 
-  const approve = async () => {
+  const approve = async (shown: WorktreeSetupConfig) => {
     setBusy(true);
     try {
-      setConfig(await approveWorktreeSetup(repo));
+      setConfig(await approveWorktreeSetup(repo, shown));
       setError(undefined);
     } catch (reason) {
       setError(toFailure(reason).error.message);
@@ -320,7 +320,7 @@ function WorktreeSetupRows({ repo }: { repo: string }) {
     <div className="fl-setting-group" aria-label={`Worktree ${name}`}>
       <h3>{name}<small>{config.source === "repo" ? "Tệp trong repo" : "Cài đặt cá nhân"}</small></h3>
       {config.source === "repo" && <SettingRow icon={<LockIcon />} label="Lệnh từ repo" detail={config.approved ? "Đã duyệt" : "Cần duyệt trước lần chạy đầu"}>
-        <Button icon={<CheckIcon />} disabled={config.approved || busy} onClick={() => void approve()}>Duyệt</Button>
+        <Button icon={<CheckIcon />} disabled={config.approved || busy} onClick={() => void approve(config)}>Duyệt</Button>
       </SettingRow>}
       {config.source === "personal" && draft ? <>
         <SettingRow icon={<TerminalIcon />} label="Setup"><input aria-label="Setup" className="fl-field" value={draft.setup ?? ""} onChange={(event) => update({ setup: event.target.value || null })} /></SettingRow>

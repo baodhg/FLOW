@@ -15,7 +15,7 @@ use rfd::FileDialog;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::{AppHandle, Runtime, State};
+use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::agent_launch::AgentChange;
 use crate::agents::{AgentList, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo};
@@ -30,7 +30,7 @@ use crate::review::{self, WorktreeList};
 use crate::settings::SettingsFile;
 use crate::terminals::Terminals;
 use crate::window::Confirmation;
-use crate::worktree_setup::{self, ResolvedWorktreeSetup, WorktreeSetup};
+use crate::worktree_setup::{self, ResolvedWorktreeSetup, SetupCommands, WorktreeSetup};
 
 const MAX_PAGE: u8 = 100;
 
@@ -578,7 +578,7 @@ pub fn choose_worktree_directory<R: Runtime>(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_worktree_setup(
     worktree: String,
     selection: State<'_, Selection>,
@@ -591,21 +591,22 @@ pub fn read_worktree_setup(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn approve_worktree_setup(
     worktree: String,
+    shown: SetupCommands,
     selection: State<'_, Selection>,
     agents: State<'_, AgentRuntime>,
     settings: State<'_, SettingsFile>,
 ) -> Answer<Option<ResolvedWorktreeSetup>> {
     answer("approve_worktree_setup", |_| {
         let repository = setup_repository(&selection, &agents, &worktree)?;
-        worktree_setup::approve(&repository, &settings)?;
+        worktree_setup::approve(&repository, &shown, &settings)?;
         worktree_setup::resolve(&repository, &settings)
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_personal_worktree_setup(
     worktree: String,
     config: WorktreeSetup,
@@ -673,7 +674,7 @@ pub fn create_agent_session(
 
 #[tauri::command(async)]
 pub fn list_agent_sessions(agents: State<'_, AgentRuntime>) -> Answer<Vec<AgentSessionInfo>> {
-    answer("list_agent_sessions", |_| Ok(agents.list_sessions()))
+    answer("list_agent_sessions", |_| Ok(agents.supervisor.list()))
 }
 
 #[tauri::command(async)]
@@ -715,6 +716,9 @@ pub fn attach_agent(
     terminals: State<'_, Terminals>,
 ) -> Answer<()> {
     answer("attach_agent", |_| {
+        if let Some(command) = agents.supervisor.command(id) {
+            return terminals.attach_command(&command, output);
+        }
         require(
             agents.supervisor.session(id).is_some(),
             ErrorCode::InvalidArgument,
@@ -730,14 +734,31 @@ pub fn stop_agent_session(id: u64, agents: State<'_, AgentRuntime>) -> Answer<()
 }
 
 #[tauri::command(async)]
-pub fn remove_agent_worktree(
+pub fn stop_worktree_command(terminal: u64, agents: State<'_, AgentRuntime>) -> Answer<()> {
+    answer("stop_worktree_command", |_| {
+        agents.supervisor.stop_command(terminal)
+    })
+}
+
+#[tauri::command]
+pub async fn remove_agent_worktree<R: Runtime>(
     id: u64,
     confirmed: bool,
     archive_failed_confirmed: Option<bool>,
-    agents: State<'_, AgentRuntime>,
+    app: AppHandle<R>,
 ) -> Answer<()> {
+    let removal = tauri::async_runtime::spawn_blocking(move || {
+        app.state::<AgentRuntime>().remove_worktree(
+            id,
+            confirmed,
+            archive_failed_confirmed.unwrap_or(false),
+        )
+    })
+    .await;
     answer("remove_agent_worktree", |_| {
-        agents.remove_worktree(id, confirmed, archive_failed_confirmed.unwrap_or(false))
+        removal.map_err(|error| {
+            Error::new(ErrorCode::Internal, "the worktree removal stopped early").caused_by(error)
+        })?
     })
 }
 

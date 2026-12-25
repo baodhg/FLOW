@@ -27,6 +27,7 @@ pub mod search_path;
 pub mod settings;
 pub mod terminals;
 pub mod window;
+pub mod worktree_command;
 pub mod worktree_setup;
 
 use std::error::Error;
@@ -100,6 +101,7 @@ pub fn configure<R: Runtime>(
             commands::create_agent_session,
             commands::list_agent_sessions,
             commands::stop_agent_session,
+            commands::stop_worktree_command,
             commands::remove_agent_worktree,
             commands::forget_agent_session,
             commands::attach_agent,

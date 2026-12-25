@@ -62,7 +62,7 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
     if (!agent || !canCreate) return;
     setBusy(true);
     try {
-      await onCreated(await createAgentSession(worktree.id, agent.name, plan.kind === "here" ? { kind: "here" } : { kind: "new_worktree", name, base: worktree.branch ?? worktree.base_branch ?? "HEAD" }, runSetup));
+      await onCreated(await createAgentSession(worktree.id, agent.name, plan.kind === "here" ? { kind: "here" } : { kind: "new_worktree", name, base: worktree.branch ?? worktree.base_branch ?? "HEAD" }, kind === "new_worktree" && runSetup));
       onClose();
     } catch (reason) {
       const { message, causes } = toFailure(reason).error;
@@ -150,7 +150,7 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
         {kind === "new_worktree" && setup && (
           <div className="ws-new-setup" data-tip={`Chép ${setup.copy.join(", ") || "—"}\nDùng chung ${setup.shared.join(", ") || "—"}`}>
             <TerminalIcon />
-            <code id="ws-setup-label">{setup.setup ?? "—"}</code>
+            <code id="ws-new-setup-label">{setup.setup ?? "—"}</code>
             {!setup.approved && <span aria-label="Cần duyệt"><LockIcon /></span>}
             <Switch labelledBy="ws-new-setup-label" checked={runSetup && setup.approved} disabled={!setup.approved} onChange={setRunSetup} />
           </div>

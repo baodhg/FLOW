@@ -11,7 +11,6 @@ use flow_desk::agent_launch::{AgentChange, EnvironmentChange, Permission};
 use flow_desk::agents::{AgentPlace, AgentRegistry, AgentRequest, AgentRuntime};
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
-use flow_desk::worktree_setup::{WorktreeSetup, save_personal};
 use flow_terminal::Supervisor;
 use tempfile::TempDir;
 
@@ -161,63 +160,6 @@ fn agent_chạy_đúng_tham_số_và_biến_môi_trường_đã_xác_nhận() ->
         )
         .ok_or_else(|| seen.clone())?;
     assert_ne!(session, "mine|");
-    Ok(())
-}
-
-#[test]
-fn setup_lỗi_không_khởi_chạy_agent_trong_worktree_mới() -> TestResult {
-    let home = TempDir::new()?;
-    let repo = repository(home.path())?;
-    let worktrees = home.path().join("worktrees");
-    fs::create_dir(&worktrees)?;
-    let settings = SettingsFile::new(home.path().join("settings.json"));
-    let agent_path = program(
-        &home.path().join("tools/agent"),
-        &format!(
-            "printf started > '{}'",
-            home.path().join("agent-started").display()
-        ),
-    )?;
-    let registry = AgentRegistry::over(settings.clone(), SearchPath::inherited());
-    registry.set_worktree_directory(&worktrees)?;
-    registry.save_launch(
-        &AgentChange::Agent {
-            name: "codex".to_owned(),
-            program: agent_path.to_string_lossy().into_owned(),
-            model: None,
-            effort: None,
-            permission: None,
-            arguments: Vec::new(),
-            environment: Vec::new(),
-        },
-        |_| true,
-    )?;
-    registry.set_agent_enabled("codex", true)?;
-    save_personal(
-        &repo,
-        WorktreeSetup::new(
-            Some("printf setup-failed; exit 7".to_owned()),
-            None,
-            Vec::new(),
-            Vec::new(),
-            "wait".to_owned(),
-        ),
-        &settings,
-    )?;
-    let runtime = AgentRuntime::with_pty(registry, Arc::new(Supervisor::new(1024)));
-    let error = runtime
-        .create_and_start(&AgentRequest {
-            agent: "codex",
-            from: &repo,
-            place: &AgentPlace::NewWorktree {
-                name: "setup-fails".to_owned(),
-                base: "main".to_owned(),
-            },
-            run_setup: true,
-        })
-        .expect_err("failed setup must block agent startup");
-    assert!(error.to_string().contains("exit code 7"), "{error}");
-    assert!(!home.path().join("agent-started").exists());
     Ok(())
 }
 

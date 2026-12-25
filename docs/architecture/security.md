@@ -74,7 +74,7 @@ Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [A
 - Nội dung terminal, diff và đầu ra agent hiện như văn bản, không bao giờ như HTML.
 - Có test cho từng điều kiện, gồm hook `post-checkout`, filter process nạp qua `includeIf`, tham số giả làm đường dẫn ngoài hai vùng được phép và tiến trình con cố sống sót khi Desk đóng.
 
-Đã có trong mã: agent PTY chạy dưới cùng Supervisor và tiến trình canh với terminal; chương trình, tham số và môi trường lấy từ settings file, chỉ đổi được sau hộp xác nhận, mặc định Claude/Codex tìm thấy trong `PATH` của shell đăng nhập nhưng tắt; tạo/xoá worktree với cách ly Git; IPC chỉ nhận mã worktree, tên agent, nơi chạy, tên agent để làm mới model hoặc mã tab để mở tệp; giao diện hiện trạng thái và nhãn nhà cung cấp của từng phiên. Test gồm repo tạm có hook/filter độc, worktree bẩn, chương trình giả, shell đăng nhập treo hoặc hỏng, và Desk bị SIGKILL. Cửa sổ `main` được cấp 46 lệnh IPC, trong đó `search_stream` và `cancel_search` chỉ phục vụ tìm mã; cửa sổ `resources` chỉ được cấp ba lệnh của bảng tài nguyên và không đọc được mã; chính sách nội dung chặn nguồn ngoài binary.
+Đã có trong mã: agent PTY chạy dưới cùng Supervisor và tiến trình canh với terminal; chương trình, tham số và môi trường lấy từ settings file, chỉ đổi được sau hộp xác nhận, mặc định Claude/Codex tìm thấy trong `PATH` của shell đăng nhập nhưng tắt; tạo/xoá worktree với cách ly Git; IPC chỉ nhận mã worktree, tên agent, nơi chạy, tên agent để làm mới model hoặc mã tab để mở tệp; giao diện hiện trạng thái và nhãn nhà cung cấp của từng phiên. Test gồm repo tạm có hook/filter độc, worktree bẩn, chương trình giả, shell đăng nhập treo hoặc hỏng, và Desk bị SIGKILL. Cửa sổ `main` được cấp 47 lệnh IPC, trong đó `search_stream` và `cancel_search` chỉ phục vụ tìm mã; cửa sổ `resources` chỉ được cấp ba lệnh của bảng tài nguyên và không đọc được mã; chính sách nội dung chặn nguồn ngoài binary.
 
 Terminal:
 
@@ -85,6 +85,17 @@ Terminal:
 - Liên kết trong đầu ra không bấm được.
 - Để tìm tiến trình đã tách, Desk gắn một mã phiên vào môi trường của shell và khi dừng thì đọc danh sách tiến trình kèm môi trường bằng `ps`. Phần đọc được chỉ dùng để so mã, không lưu và không gửi đi đâu.
 - Giới hạn: macOS không cho đọc môi trường của chương trình thuộc hệ điều hành. Chương trình loại đó tự tách hẳn khỏi shell trong chưa tới một giây, trước khi tiến trình canh kịp thấy, thì có thể còn sót. Buộc dừng cả Desk lẫn tiến trình canh cùng lúc cũng không có ai dọn.
+
+Lệnh setup và archive của worktree, theo REQ-038 và [ADR-0016](../decisions/ADR-0016-desk-agent-companions.md):
+
+- Lệnh đến từ hai nơi: cài đặt cá nhân của người dùng, được tin như người dùng; hoặc `flow.worktree.toml` ở worktree chính của repo, không được tin cho tới khi duyệt. Trang không gửi được lệnh để chạy. `create_agent_session` chỉ nhận có chạy setup hay không, và từ chối trước khi tạo worktree nếu lệnh repo chưa duyệt.
+- Khi duyệt, trang gửi lại đúng hai lệnh đã hiện. Tệp trong repo đã khác thì lõi từ chối, nên không duyệt nhầm lệnh chưa thấy. Lõi lưu SHA-256 của chuỗi JSON gồm đường dẫn repo, `setup` và `archive`, dạng hex, trong `settings.json`. Một ký tự trong hai lệnh hoặc đường dẫn repo đổi thì mất duyệt.
+- Việc duyệt không bao gồm `copy`, `shared` và `startup`: chúng không chạy lệnh, và đường dẫn phải nằm trong repo. Lệnh đã duyệt gọi tệp khác trong repo, như `npm ci` hay một script, thì nội dung tệp đó đổi mà không hỏi lại.
+- Lệnh chạy bằng `/bin/sh -c`, thư mục là worktree mới, trong PTY riêng dưới cùng Supervisor và tiến trình canh với terminal. Môi trường là của Desk, thêm biến mô tả terminal và `PATH` của shell đăng nhập nếu đọc được. Biến môi trường và server MCP đặt cho agent không được truyền vào.
+- Không có sandbox: lệnh có quyền như người dùng gõ nó trong terminal, kể cả gọi mạng.
+- Người dùng thấy toàn bộ đầu ra ở tab terminal của lệnh: đầu ra hiện trực tiếp và cuộn lại như terminal thường, theo cùng giới hạn bộ đệm và số dòng cuộn của terminal. Giới hạn 64 KiB cuối chỉ áp cho bản sao Desk giữ trong phiên, dùng cho thông báo lỗi archive và khi mở lại terminal đã đóng; phần đầu bị bỏ được ghi rõ số byte. Danh sách phiên chỉ gửi trạng thái, mã thoát và mã terminal. Đầu ra không ghi ra đĩa và không được che bí mật.
+- Lệnh thoát, bị dừng hoặc quá hạn thì mọi tiến trình nó để lại trong nhóm cũng bị dừng. Setup không có giới hạn thời gian, người dùng dừng được bất cứ lúc nào. Archive có tối đa 5 phút.
+- Setup lỗi hoặc bị dừng khi `startup` là `wait` thì agent không chạy và worktree được giữ. Archive lỗi, bị dừng, quá hạn, hoặc lệnh repo chưa duyệt thì worktree được giữ tới khi người dùng xác nhận xoá tiếp.
 
 Server MCP dùng chung, theo REQ-039 và [ADR-0016](../decisions/ADR-0016-desk-agent-companions.md):
 

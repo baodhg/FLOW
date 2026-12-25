@@ -62,9 +62,9 @@ fn session(id: u64, worktree: &str, state: &str) -> AgentSessionInfo {
         exit_code: None,
         running_seconds: 1,
         error: None,
-        setup_output: None,
-        setup_exit_code: None,
-        setup_state: None,
+        has_started: true,
+        setup: None,
+        archive: None,
         resumed_from: None,
         resumed_title: None,
     }

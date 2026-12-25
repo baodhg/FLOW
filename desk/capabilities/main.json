@@ -22,6 +22,7 @@
     "allow-create-agent-session",
     "allow-list-agent-sessions",
     "allow-stop-agent-session",
+    "allow-stop-worktree-command",
     "allow-remove-agent-worktree",
     "allow-forget-agent-session",
     "allow-list-worktrees",

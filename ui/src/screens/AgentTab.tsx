@@ -4,7 +4,10 @@ import { forgetAgentSession, removeAgentWorktree, stopAgentSession, toFailure } 
 import type { BranchStatus } from "../core";
 import { count } from "../format";
 import { Button, CloseIcon, StatusIcon, StopIcon, TerminalIcon, TrashIcon, UndoIcon } from "../kit";
+import { commandName, commandText, commandsOf } from "../worktreeCommands";
 import { AgentState, AgentTime, BranchTrail, stateName } from "./AgentParts";
+import { CommandState } from "./CommandTab";
+import { OutputMirror } from "./OutputMirror";
 import { TerminalPane } from "./TerminalPane";
 import type { TerminalSession } from "./terminalSession";
 import { isActive } from "./useAgents";
@@ -15,26 +18,28 @@ interface AgentTabProps {
   session: ShownAgent;
   trail: BranchStatus | undefined;
   branch: string;
-  terminal: TerminalSession;
+  terminal: TerminalSession | undefined;
+  setup: TerminalSession | undefined;
   isCurrent: boolean;
+  onCommand: (terminal: number) => void;
   onChanged: () => Promise<void>;
   onRemoved: () => Promise<void>;
 }
 
 const nothing = () => undefined;
 
-export function AgentTab({ session, trail, branch, terminal, isCurrent, onChanged, onRemoved }: AgentTabProps) {
+export function AgentTab({ session, trail, branch, terminal, setup, isCurrent, onCommand, onChanged, onRemoved }: AgentTabProps) {
   const [problem, setProblem] = useState<string>();
   const [changedFiles, setChangedFiles] = useState<number>();
-  const [archiveFailure, setArchiveFailure] = useState<string>();
-  const [setupOpen, setSetupOpen] = useState(false);
+  const [archiveFailure, setArchiveFailure] = useState<{ text: string; confirmed: boolean }>();
+  const [isRemoving, setRemoving] = useState(false);
   const isRunning = isActive(session);
 
   useEffect(() => {
-    if (isCurrent) terminal.focus();
+    if (isCurrent) terminal?.focus();
   }, [terminal, isCurrent]);
 
-  const attempt = async (request: () => Promise<unknown>) => {
+  const attempt = async (request: () => Promise<unknown>, confirmed = false) => {
     try {
       await request();
       setProblem(undefined);
@@ -42,16 +47,22 @@ export function AgentTab({ session, trail, branch, terminal, isCurrent, onChange
       const { message, causes } = toFailure(reason).error;
       const pending = /^worktree has (\d+) changed files; confirmation is required$/.exec(message)?.[1];
       if (pending) setChangedFiles(Number(pending));
-      else if (message.startsWith("worktree archive failed")) setArchiveFailure([message, ...causes].join(": "));
+      else if (message.startsWith("worktree archive failed")) setArchiveFailure({ text: [message, ...causes].join(": "), confirmed });
       else setProblem([message, ...causes].join(": "));
     }
   };
   const remove = (confirmed: boolean, archiveFailedConfirmed = false) =>
     attempt(async () => {
-      await removeAgentWorktree(session.id, confirmed, archiveFailedConfirmed);
-      await onRemoved();
+      setRemoving(true);
+      setChangedFiles(undefined);
       setArchiveFailure(undefined);
-    });
+      try {
+        await removeAgentWorktree(session.id, confirmed, archiveFailedConfirmed);
+      } finally {
+        setRemoving(false);
+      }
+      await onRemoved();
+    }, confirmed);
 
   return (
     <div className="ws-agent">
@@ -61,7 +72,13 @@ export function AgentTab({ session, trail, branch, terminal, isCurrent, onChange
         </span>
         <span className="ws-provider">{providerLabel(session.provider)}</span>
         <BranchTrail status={trail} branch={branch} />
-        {session.setup_state && <button type="button" className="ws-setup-chip" aria-expanded={setupOpen} data-tip={session.setup_state === "running" ? "Setup đang chạy" : session.setup_state === "done" ? "Setup xong" : `Setup lỗi · mã thoát ${session.setup_exit_code}`} onClick={() => setSetupOpen((open) => !open)}><TerminalIcon /><StatusIcon state={session.setup_state === "running" ? "current" : session.setup_state} /></button>}
+        {commandsOf(session).map((command) => (
+          <button key={command.kind} type="button" className="ws-setup-chip" aria-label={`Mở terminal ${commandName(command.kind)}, ${commandText(command)}`} data-tip={`${commandName(command.kind)} ${commandText(command)}`} onClick={() => onCommand(command.terminal)}>
+            <TerminalIcon />
+            {commandName(command.kind)}
+            <CommandState command={command} />
+          </button>
+        ))}
         <i />
         <AgentTime session={session} />
         {isRunning && (
@@ -75,7 +92,7 @@ export function AgentTab({ session, trail, branch, terminal, isCurrent, onChange
           </Button>
         )}
         {!isRunning && session.owns_worktree && changedFiles === undefined && (
-          <Button icon={<TrashIcon />} variant="danger" onClick={() => void remove(false)}>
+          <Button icon={<TrashIcon />} variant="danger" disabled={isRemoving} onClick={() => void remove(false)}>
             Xoá worktree
           </Button>
         )}
@@ -91,19 +108,25 @@ export function AgentTab({ session, trail, branch, terminal, isCurrent, onChange
           </Button>
         </div>
       )}
-      {archiveFailure && <div className="ws-confirm" role="alertdialog" aria-label="Lệnh archive lỗi">
-        <pre>{archiveFailure}</pre>
-        <Button icon={<UndoIcon />} autoFocus onClick={() => setArchiveFailure(undefined)}>Giữ lại</Button>
-        <Button icon={<TrashIcon />} variant="danger" onClick={() => void remove(false, true)}>Xoá tiếp</Button>
-      </div>}
+      {archiveFailure && (
+        <div className="ws-confirm ws-archive-failed" role="alertdialog" aria-label="Lệnh archive lỗi">
+          <pre>{archiveFailure.text}</pre>
+          <Button icon={<UndoIcon />} autoFocus onClick={() => setArchiveFailure(undefined)}>
+            Giữ lại
+          </Button>
+          <Button icon={<TrashIcon />} variant="danger" onClick={() => void remove(archiveFailure.confirmed, true)}>
+            Xoá tiếp
+          </Button>
+        </div>
+      )}
       {(problem ?? session.error) && (
         <p className="ws-problem" role="alert">
           <StatusIcon state="failed" />
           <span>{problem ?? session.error}</span>
         </p>
       )}
-      {session.setup_output !== null && setupOpen && <section className="ws-setup-status" aria-label="Đầu ra setup"><pre>{session.setup_output}</pre></section>}
-      <TerminalPane session={terminal} isActive isAlone onSelect={nothing} onStartAgain={nothing} />
+      {terminal && <TerminalPane session={terminal} isActive isAlone onSelect={nothing} onStartAgain={nothing} />}
+      {!terminal && setup && <OutputMirror session={setup} label="Đầu ra setup" />}
     </div>
   );
 }

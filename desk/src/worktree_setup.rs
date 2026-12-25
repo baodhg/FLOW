@@ -1,18 +1,17 @@
-use std::collections::hash_map::DefaultHasher;
 use std::fs::{self, OpenOptions};
-use std::hash::{Hash, Hasher};
 use std::io::{self, Write};
 use std::os::unix::fs::symlink;
 use std::path::{Component, Path, PathBuf};
 
-use flow_local::error::{Error, ErrorCode, Result};
-use flow_terminal::{Supervisor, TerminalConfig};
+use flow_local::error::{Error, ErrorCode, Result, require};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
 
 use crate::settings::SettingsFile;
 
 const SETTINGS_KEY: &str = "worktree_setup";
+const APPROVED_KEY: &str = "approved_hash";
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct WorktreeSetup {
@@ -40,12 +39,31 @@ impl WorktreeSetup {
         }
     }
 
-    pub fn command_hash(&self, repository: &Path) -> u64 {
-        let mut hasher = DefaultHasher::new();
-        repository.hash(&mut hasher);
-        self.setup.hash(&mut hasher);
-        self.archive.hash(&mut hasher);
-        hasher.finish()
+    pub fn commands(&self) -> SetupCommands {
+        SetupCommands {
+            setup: self.setup.clone(),
+            archive: self.archive.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct SetupCommands {
+    pub setup: Option<String>,
+    pub archive: Option<String>,
+}
+
+impl SetupCommands {
+    fn hash_in(&self, repository: &Path) -> String {
+        let approved = serde_json::json!([
+            repository.to_string_lossy(),
+            self.setup.as_deref(),
+            self.archive.as_deref(),
+        ]);
+        Sha256::digest(approved.to_string())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
     }
 }
 
@@ -67,51 +85,31 @@ pub struct ResolvedWorktreeSetup {
     pub approved: bool,
 }
 
-#[derive(Debug, PartialEq)]
-pub struct SetupRun {
-    pub output: String,
-    pub exit_code: u32,
+impl ResolvedWorktreeSetup {
+    pub fn check_approved(&self) -> Result<()> {
+        require(self.approved, ErrorCode::InvalidArgument, || {
+            "approve the repository worktree commands in settings before running them".to_owned()
+        })
+    }
 }
 
-pub fn run_setup(supervisor: &Supervisor, folder: &Path, command: &str) -> Result<SetupRun> {
-    let terminal = supervisor
-        .open(
-            TerminalConfig::new(folder).program("/bin/sh", &["-lc".to_owned(), command.to_owned()]),
-        )
-        .map_err(|error| {
-            Error::new(
-                ErrorCode::Internal,
-                "cannot start the worktree setup terminal",
-            )
-            .caused_by(error)
-        })?;
-    let mut output = Vec::new();
-    loop {
-        if let Some(bytes) = terminal
-            .next_output(std::time::Duration::from_millis(100))
-            .map_err(|error| {
-                Error::new(
-                    ErrorCode::Internal,
-                    "cannot read the worktree setup terminal",
-                )
-                .caused_by(error)
-            })?
-        {
-            output.extend(bytes);
-        }
-        if let Some(status) = terminal.try_exit_status().map_err(|error| {
-            Error::new(
-                ErrorCode::Internal,
-                "cannot read the worktree setup exit status",
-            )
-            .caused_by(error)
-        })? {
-            return Ok(SetupRun {
-                output: String::from_utf8_lossy(&output).into_owned(),
-                exit_code: status.exit_code(),
-            });
-        }
-    }
+pub fn prepare(
+    repository: &Path,
+    worktree: &Path,
+    setup: &ResolvedWorktreeSetup,
+) -> Result<Vec<String>> {
+    let copy = copy_files(repository, worktree, &setup.copy)?;
+    let linked = link_shared(repository, worktree, &setup.shared)?;
+    let notes = [
+        ("Missing copy files", copy.missing),
+        ("Copy files already present", copy.existing),
+        ("Shared folders already present", linked),
+    ];
+    Ok(notes
+        .into_iter()
+        .filter(|(_, items)| !items.is_empty())
+        .map(|(title, items)| format!("{title}: {}", items.join(", ")))
+        .collect())
 }
 
 pub fn resolve(
@@ -144,16 +142,13 @@ pub fn resolve(
         };
         parse_config(&contents)?
     };
-    let hash = config.command_hash(&repository).to_string();
-    let approved = personal
-        .and_then(|value| value.get("approved_hash"))
-        .and_then(Value::as_str)
-        == Some(hash.as_str());
-    let source = if personal.and_then(|value| value.get("config")).is_some() {
-        "personal"
-    } else {
-        "repo"
-    };
+    let is_personal = personal.is_some_and(|value| value.contains_key("config"));
+    let approved = is_personal
+        || personal
+            .and_then(|value| value.get(APPROVED_KEY))
+            .and_then(Value::as_str)
+            == Some(config.commands().hash_in(&repository).as_str());
+    let source = if is_personal { "personal" } else { "repo" };
     Ok(Some(ResolvedWorktreeSetup {
         setup: config.setup,
         archive: config.archive,
@@ -165,7 +160,7 @@ pub fn resolve(
     }))
 }
 
-pub fn approve(repository: &Path, settings: &SettingsFile) -> Result<()> {
+pub fn approve(repository: &Path, shown: &SetupCommands, settings: &SettingsFile) -> Result<()> {
     let repository = repository
         .canonicalize()
         .map_err(|error| path_io("open the repository", repository, error))?;
@@ -173,7 +168,12 @@ pub fn approve(repository: &Path, settings: &SettingsFile) -> Result<()> {
     let contents = fs::read_to_string(&path)
         .map_err(|error| path_io("read worktree setup settings", &path, error))?;
     let config = parse_config(&contents)?;
-    let hash = config.command_hash(&repository).to_string();
+    require(
+        config.commands() == *shown,
+        ErrorCode::InvalidArgument,
+        || "the repository worktree commands changed; read them again before approving".to_owned(),
+    )?;
+    let approved = shown.hash_in(&repository);
     settings.change(|values| {
         let mut all = object(values, SETTINGS_KEY)?;
         let entry = all
@@ -182,7 +182,7 @@ pub fn approve(repository: &Path, settings: &SettingsFile) -> Result<()> {
         let entry = entry
             .as_object_mut()
             .ok_or_else(invalid_personal_settings)?;
-        entry.insert("approved_hash".to_owned(), Value::String(hash));
+        entry.insert(APPROVED_KEY.to_owned(), Value::String(approved));
         values.insert(SETTINGS_KEY.to_owned(), Value::Object(all));
         Ok(())
     })
@@ -479,15 +479,15 @@ fn path_io(action: &str, path: &Path, error: io::Error) -> Error {
 mod tests {
     use std::fs;
     use std::path::Path;
+    use std::process::Command;
 
     use tempfile::TempDir;
 
     use crate::settings::SettingsFile;
-    use flow_terminal::Supervisor;
 
     use super::{
-        WorktreeSetup, approve, copy_files, link_shared, parse_config, resolve, save_personal,
-        validate_relative,
+        SetupCommands, WorktreeSetup, approve, copy_files, link_shared, parse_config, resolve,
+        save_personal, validate_relative,
     };
 
     #[test]
@@ -550,16 +550,6 @@ mod tests {
     }
 
     #[test]
-    fn setup_lỗi_trả_mã_thoát_và_đầu_ra() {
-        let folder = TempDir::new().unwrap();
-        let supervisor = Supervisor::new(1024 * 1024);
-        let result =
-            super::run_setup(&supervisor, folder.path(), "printf setup-failed; exit 7").unwrap();
-        assert_eq!(result.exit_code, 7);
-        assert!(result.output.contains("setup-failed"));
-    }
-
-    #[test]
     fn liên_kết_thư_mục_chung_và_giữ_nguyên_nơi_đích_đã_tồn_tại() {
         let source = TempDir::new().unwrap();
         let target = TempDir::new().unwrap();
@@ -591,63 +581,76 @@ mod tests {
         assert!(!outside.path().join("config.json").exists());
     }
 
-    #[test]
-    fn lệnh_đổi_làm_mất_duyệt() {
-        let first = WorktreeSetup::new(Some("npm ci".into()), None, vec![], vec![], "wait".into());
-        let second = WorktreeSetup::new(
-            Some("npm install".into()),
-            None,
-            vec![],
-            vec![],
-            "wait".into(),
-        );
-        assert_ne!(
-            first.command_hash(Path::new("/repo")),
-            second.command_hash(Path::new("/repo"))
-        );
-        let first_archive = WorktreeSetup::new(
-            None,
-            Some("echo archive-one".into()),
-            vec![],
-            vec![],
-            "wait".into(),
-        );
-        let second_archive = WorktreeSetup::new(
-            None,
-            Some("echo archive-two".into()),
-            vec![],
-            vec![],
-            "wait".into(),
-        );
-        assert_ne!(
-            first_archive.command_hash(Path::new("/repo")),
-            second_archive.command_hash(Path::new("/repo"))
-        );
+    fn repo_with(contents: &str) -> (TempDir, SettingsFile) {
+        let repo = TempDir::new().unwrap();
+        let settings = SettingsFile::new(repo.path().join("home/settings.json"));
+        write_config(&repo, contents);
+        (repo, settings)
+    }
+
+    fn write_config(repo: &TempDir, contents: &str) {
+        fs::write(repo.path().join("flow.worktree.toml"), contents).unwrap();
+    }
+
+    fn commands(setup: Option<&str>, archive: Option<&str>) -> SetupCommands {
+        SetupCommands {
+            setup: setup.map(str::to_owned),
+            archive: archive.map(str::to_owned),
+        }
+    }
+
+    fn is_approved(repo: &TempDir, settings: &SettingsFile) -> bool {
+        resolve(repo.path(), settings).unwrap().unwrap().approved
     }
 
     #[test]
-    fn duyệt_lệnh_repo_gắn_với_repo_và_lệnh_hiện_tại() {
-        let repo = TempDir::new().unwrap();
-        std::process::Command::new("git")
-            .args(["init", "--quiet"])
-            .current_dir(repo.path())
-            .status()
+    fn duyệt_lưu_sha256_theo_đường_dẫn_repo_và_mất_khi_một_lệnh_đổi() {
+        let first = "setup = \"echo one\"\narchive = \"echo bye\"\n";
+        let (repo, settings) = repo_with(first);
+        assert!(!is_approved(&repo, &settings));
+        let shown = commands(Some("echo one"), Some("echo bye"));
+        approve(repo.path(), &shown, &settings).unwrap();
+        assert!(is_approved(&repo, &settings));
+        let key = repo.path().canonicalize().unwrap();
+        let saved = settings.read().unwrap()["worktree_setup"][key.to_str().unwrap()].clone();
+        let expected = Command::new("/bin/sh")
+            .args(["-c", "printf %s \"$1\" | shasum -a 256 | cut -c1-64", "sh"])
+            .arg(format!("[{:?},\"echo one\",\"echo bye\"]", key))
+            .output()
             .unwrap();
-        let settings = SettingsFile::new(repo.path().join("home/settings.json"));
-        fs::write(
-            repo.path().join("flow.worktree.toml"),
+        let expected = String::from_utf8(expected.stdout).unwrap();
+        assert_eq!(saved, serde_json::json!({"approved_hash": expected.trim()}));
+        for changed in [
+            "setup = \"echo one \"\narchive = \"echo bye\"\n",
+            "setup = \"echo one\"\narchive = \"echo late\"\n",
             "setup = \"echo one\"\n",
-        )
-        .unwrap();
-        assert!(!resolve(repo.path(), &settings).unwrap().unwrap().approved);
-        approve(repo.path(), &settings).unwrap();
-        assert!(resolve(repo.path(), &settings).unwrap().unwrap().approved);
-        fs::write(
-            repo.path().join("flow.worktree.toml"),
-            "setup = \"echo two\"\n",
-        )
-        .unwrap();
-        assert!(!resolve(repo.path(), &settings).unwrap().unwrap().approved);
+        ] {
+            write_config(&repo, changed);
+            assert!(!is_approved(&repo, &settings), "{changed}");
+        }
+        write_config(&repo, first);
+        assert!(is_approved(&repo, &settings));
+    }
+
+    #[test]
+    fn duyệt_bị_từ_chối_khi_lệnh_trong_tệp_khác_lệnh_đã_hiện() {
+        let (repo, settings) = repo_with("setup = \"echo new\"\n");
+        let shown = commands(Some("echo old"), None);
+        assert!(approve(repo.path(), &shown, &settings).is_err());
+        assert!(!is_approved(&repo, &settings));
+    }
+
+    #[test]
+    fn duyệt_ở_repo_này_không_dùng_được_cho_repo_khác() {
+        let shown = commands(Some("npm ci"), None);
+        assert_ne!(
+            shown.hash_in(Path::new("/a")),
+            shown.hash_in(Path::new("/b"))
+        );
+        assert_ne!(
+            commands(Some("x"), None).hash_in(Path::new("/a")),
+            commands(None, Some("x")).hash_in(Path::new("/a"))
+        );
     }
 
     #[test]
@@ -672,6 +675,7 @@ mod tests {
         let resolved = resolve(repo.path(), &settings).unwrap().unwrap();
         assert_eq!(resolved.setup.as_deref(), Some("echo personal"));
         assert_eq!(resolved.source, "personal");
+        assert!(resolved.approved);
     }
 
     #[test]

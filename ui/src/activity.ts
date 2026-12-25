@@ -4,6 +4,7 @@ import type { ErrorBody } from "./kit";
 const GROUPS: { state: AgentSession["state"]; title: string }[] = [
   { state: "waiting", title: "Đang chờ" },
   { state: "failed", title: "Lỗi" },
+  { state: "setup", title: "Đang setup" },
   { state: "running", title: "Đang chạy" },
   { state: "stopped", title: "Đã dừng" },
   { state: "exited", title: "Đã xong" },

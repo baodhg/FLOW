@@ -107,6 +107,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-cancel-search",
                 "allow-set-agent-enabled",
                 "allow-stop-agent-session",
+                "allow-stop-worktree-command",
                 "allow-watch-branches",
                 "allow-read-worktree-setup",
                 "allow-approve-worktree-setup",

@@ -46,7 +46,8 @@ Theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), `desk/` là crat
 ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 ```
 
-- Trang gọi được 46 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, hộp tin, server MCP, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent, nơi chạy và lựa chọn setup; chương trình, tham số và môi trường lấy từ cài đặt người dùng. `save_agent_launch` đổi các mục này, và chỉ ghi sau khi người dùng bấm Lưu ở hộp xác nhận của hệ điều hành.
+- Trang gọi được 47 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, hộp tin, server MCP, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent, nơi chạy và lựa chọn setup; chương trình, tham số và môi trường lấy từ cài đặt người dùng. `save_agent_launch` đổi các mục này, và chỉ ghi sau khi người dùng bấm Lưu ở hộp xác nhận của hệ điều hành.
+- Lệnh setup và archive của worktree chạy trong PTY riêng do `worktree_command` mở, có mã terminal riêng. Khi `startup` là `wait`, lõi giữ sẵn mã phiên rồi mới mở agent bằng mã đó sau khi setup thoát với mã 0; `create_agent_session` trả lời ngay, không chờ. `attach_agent` mở được cả terminal của agent lẫn của hai lệnh này. `remove_agent_worktree` chờ archive ở luồng nền riêng.
 - Server MCP dùng chung nằm ở mục `mcp_servers` của tệp cài đặt. Khi khởi chạy hoặc tiếp tục một phiên, `mcp_delivery` thêm cờ cho Claude hoặc Codex theo agent và repo của cây; cấu hình của agent không bị sửa. Codex đã có server cùng tên thì server của FLOW mang tên `<tên>-2`, vì Codex gộp hai mục trùng tên và báo lỗi khi khác kiểu.
 - Người dùng chọn thư mục bằng tham số khi mở Desk hoặc hộp thoại của hệ điều hành. Trang không gửi được thư mục gốc.
 - `read_file` chỉ mở tệp mà `search_stream` đọc được; `workspace` tự kiểm đường dẫn.

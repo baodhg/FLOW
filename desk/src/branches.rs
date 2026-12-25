@@ -36,6 +36,7 @@ pub struct BranchStatus {
     pub error: Option<ErrorBody>,
 }
 
+#[derive(Clone)]
 pub struct BranchWatch(Arc<Watch>);
 
 struct Watch {

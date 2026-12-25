@@ -20,6 +20,7 @@ const COMMANDS: &[&str] = &[
     "create_agent_session",
     "list_agent_sessions",
     "stop_agent_session",
+    "stop_worktree_command",
     "remove_agent_worktree",
     "forget_agent_session",
     "list_worktrees",
