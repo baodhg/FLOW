@@ -18,6 +18,9 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Không gian làm việc | `Workspace` | Các tệp đọc được của một repo, kèm số tệp bị bỏ qua và số dòng bị che |
 | Tệp nguồn | `SourceFile` | Một tệp văn bản đã qua bộ lọc bí mật |
 | Đi tới | `QuickOpen` | Bảng nhảy tới tab, worktree, repo hoặc tệp bằng `⌘P`; `⌘K` hoặc `>` để tìm chức năng |
+| Hoạt động | `ActivityList` | Danh sách phiên agent ở thanh bên, xếp theo trạng thái, kèm tệp đã đổi |
+| Khoảng agent chạy | `AgentRun` | Lúc bắt đầu, lúc kết thúc và các đoạn có đầu ra của một phiên, dùng để gán tệp |
+| Không gán agent | `unassigned` | Tệp đổi khi không có agent nào chạy, hoặc của phiên đã đóng |
 | Danh sách tệp | `FileList` | Tên các tệp mở được của một worktree, không kèm nội dung |
 | Lý do không hiện | `OmitReason` | Vì sao một mục không có tên trong danh sách tệp: `ignored`, `not_regular`, `nested_repository` hoặc một lý do bỏ qua |
 | Thư mục đang mở | `OpenedFolder` | Thư mục Desk đang mở; trang không tự đổi được |
@@ -214,6 +217,13 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `BranchStatus.start` | `BranchPoint` hoặc null | Điểm xuất phát của cây; null khi không chụp được |
 | `BranchStatus.current` | `BranchPoint` hoặc null | Nhánh và commit hiện tại; null khi không đọc được |
 | `BranchStatus.changed_files` | số nguyên | Số tệp đang thay đổi |
+| `BranchStatus.files` | danh sách `ChangedFile` | Tệp chưa commit và tệp đổi từ điểm xuất phát, mới nhất trước, tối đa 500 |
+| `BranchStatus.files_omitted` | số nguyên | Số tệp không nêu tên: giống bí mật, ẩn, kết quả build, tệp khoá, thư mục, hoặc vượt giới hạn |
+| `BranchStatus.files_error` | `ErrorBody` hoặc null | Lý do không đọc được danh sách tệp; khi có lỗi thì `files` rỗng |
+| `ChangedFile.path` | chuỗi | Đường dẫn tính từ worktree |
+| `ChangedFile.status` | chuỗi | Cùng giá trị với `DiffFile.status` |
+| `ChangedFile.changed_at` | số nguyên | Giờ đổi, mili giây từ mốc Unix; tệp bị xoá thì là lúc phát hiện |
+| `ChangedFile.sessions` | danh sách số nguyên | Mã các phiên được gán; rỗng là không gán agent |
 | `BranchStatus.trail` | `BranchTrail` hoặc null | Lịch sử nhánh từ điểm xuất phát; null khi chưa đọc hoặc không đọc được |
 | `BranchStatus.error` | `ErrorBody` hoặc null | Lý do không chụp hoặc không đọc được |
 | `BranchPoint.branch` | chuỗi hoặc null | Nhánh; null nếu tách rời |

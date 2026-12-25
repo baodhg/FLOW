@@ -12,6 +12,9 @@ function status(steps: BranchStep[], commits = 0, unrecognized = 0): BranchStatu
     start: { branch: "main", head: "a" },
     current: { branch: "main", head: "b" },
     changed_files: 0,
+    files: [],
+    files_omitted: 0,
+    files_error: null,
     trail: { steps, current_branch_commits: commits, new_branches: [{ name: "feat/x", head: "c" }], changed_branches: [{ name: "old", head: "d" }], unrecognized_entries: unrecognized },
     error: null,
   };

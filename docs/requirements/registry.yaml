@@ -372,13 +372,16 @@ requirements:
   - id: REQ-032
     title: Chạy nhiều agent song song, mặc định mỗi agent một worktree
     decision: agreed
-    source: "Người dùng ngày 2026-12-24: muốn điều phối nhiều phiên Claude và Codex cùng lúc như Orca. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất; riêng nơi chạy, nhánh và số agent trong một cây do người dùng chốt ngày 2026-12-24; PATH của shell đăng nhập và mục Khác của nhóm Nhánh, trang Cài đặt → Agent theo Orca và hộp xác nhận do người dùng chốt ngày 2026-12-25; cách hỏi khi thoát từ Dock, đăng xuất và tắt máy do người dùng chốt ngày 2026-12-25 (ADR-0015)"
+    source: "Người dùng ngày 2026-12-24: muốn điều phối nhiều phiên Claude và Codex cùng lúc như Orca. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất; riêng nơi chạy, nhánh và số agent trong một cây do người dùng chốt ngày 2026-12-24; PATH của shell đăng nhập và mục Khác của nhóm Nhánh, trang Cài đặt → Agent theo Orca và hộp xác nhận do người dùng chốt ngày 2026-12-25; cách hỏi khi thoát từ Dock, đăng xuất và tắt máy do người dùng chốt ngày 2026-12-25 (ADR-0015); danh sách Hoạt động ở thanh bên và cách gán tệp cho agent do người dùng chốt ngày 2026-12-25"
     milestone: later
     delivery: partial
     acceptance:
       - Mặc định tạo worktree riêng trong thư mục người dùng chọn, không động tới cây đang làm. Chỉ chạy trong cây có sẵn khi người dùng chọn rõ cho lần đó.
       - Ghi nhánh và commit lúc bắt đầu; hiện mọi lần cây đổi nhánh, và các nhánh mới hoặc đã đổi từ lúc đó: nhánh cây đã đi qua hiện sẵn, nhánh khác thu gọn và có đếm số.
       - Cây có hơn một agent đang chạy thì hiện số agent.
+      - Thanh bên đổi được giữa cây Worktree và danh sách Agent. Danh sách gồm mọi worktree, nhóm theo Đang chờ, Lỗi, Đang chạy, Đã dừng, Đã xong; có dấu báo khi có phiên đang chờ hoặc lỗi. Bấm phiên thì mở tab agent, bấm tệp thì diff của cây cuộn tới tệp đó.
+      - Tệp đã đổi, kể cả đã commit hay bị xoá, gán cho phiên theo giờ sửa. Nhiều agent cùng chạy thì gán cho mọi agent đang có đầu ra, không có thì cho agent đang chờ. Tệp đã bẩn lúc agent bắt đầu và tệp đổi khi không có agent nào chạy thì không gán cho agent.
+      - Cây có hơn một phiên thì ghi rõ là ước đoán. Tệp không nêu tên thì có số đếm; không đọc được thì nêu nguyên nhân. Dữ liệu gán chỉ nằm trong bộ nhớ.
       - Agent là chương trình người dùng chỉ định trong cài đặt, không lấy từ repo hay đầu ra của model
       - Đổi chương trình, tham số, môi trường hay quyền của agent phải qua hộp xác nhận của hệ điều hành; mặc định agent hỏi từng lần
       - Tìm và chạy agent bằng PATH của shell đăng nhập; không lấy được thì dùng PATH hiện có và nêu lý do
@@ -386,7 +389,7 @@ requirements:
       - Đăng xuất, khởi động lại hoặc tắt máy khi còn agent chạy thì máy chờ câu trả lời, đồng ý thì đi tiếp, quay lại thì huỷ; không còn agent thì thoát ngay. Mới thử bằng Apple event giả lập, chưa thử đăng xuất và tắt máy thật
       - Ghi rõ trên giao diện agent nào gửi mã tới nhà cung cấp trên mây
       - Đạt mọi điều kiện cho Desk ở tài liệu an toàn
-    evidence: [desk/src/agents.rs, desk/src/agent_launch.rs, desk/src/branches.rs, desk/src/commands.rs, desk/src/search_path.rs, desk/src/window.rs, desk/tests/agents.rs, desk/tests/agent_launch.rs, desk/tests/agent_settings.rs, desk/tests/agent_schema.rs, desk/tests/ipc.rs, desk/tests/menu.rs, desk/tests/workspace.rs, quit/src/lib.rs, quit/tests/delegate.rs, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/AgentSettings.tsx, ui/src/agentArguments.test.ts, ui/src/agentText.test.ts, ui/src/branchTrail.test.ts]
+    evidence: [desk/src/agents.rs, desk/src/agent_launch.rs, desk/src/branches.rs, desk/src/file_changes.rs, src/changed_paths.rs, ui/src/screens/ActivityList.tsx, ui/src/activity.test.ts, desk/src/commands.rs, desk/src/search_path.rs, desk/src/window.rs, desk/tests/agents.rs, desk/tests/agent_launch.rs, desk/tests/agent_settings.rs, desk/tests/agent_schema.rs, desk/tests/ipc.rs, desk/tests/menu.rs, desk/tests/workspace.rs, quit/src/lib.rs, quit/tests/delegate.rs, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/AgentSettings.tsx, ui/src/agentArguments.test.ts, ui/src/agentText.test.ts, ui/src/branchTrail.test.ts]
 
   - id: REQ-033
     title: Soát diff của worktree trước khi gộp

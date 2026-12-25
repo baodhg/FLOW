@@ -13,6 +13,10 @@ import { useDiff } from "./useReview";
 import type { Answer } from "./useReview";
 import type { ReviewSession } from "./useReviewNotes";
 
+export interface FileGoal {
+  path: string;
+}
+
 interface Selection {
   path: string;
   anchor: number;
@@ -42,12 +46,14 @@ interface ReviewInput {
   hasStart: boolean;
   version: string;
   onMode: (key: string, mode: CompareMode) => void;
+  goal?: FileGoal;
+  onGoal: (worktree: string) => void;
   session: ReviewSession;
   list: Answer<WorktreeList>;
   onWorktree: (id: string) => void;
 }
 
-function useReviewState({ worktree, branch, mode, hasStart, version, onMode, session, list, onWorktree }: ReviewInput) {
+function useReviewState({ worktree, branch, mode, hasStart, version, onMode, goal, onGoal, session, list, onWorktree }: ReviewInput) {
   const choices = list.data?.worktrees ?? [];
   const unreadable = list.data?.unreadable ?? [];
   const choice = choices.find((item) => item.id !== null && item.id === worktree);
@@ -64,6 +70,7 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, ses
   const files = useMemo(() => (report?.files ?? []).map(toReviewFile), [report]);
   const changes = useMemo(() => files.flatMap(({ blocks }, at) => blocks.map((block) => ({ ...block, at }))), [files]);
   const [selection, setSelection] = useState<Selection>();
+  const [missing, setMissing] = useState<string>();
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const stack = useRef<HTMLDivElement>(null);
 
@@ -77,6 +84,7 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, ses
   useEffect(() => {
     setFolded(new Set());
     setSelection(undefined);
+    setMissing(undefined);
   }, [worktree, branch, mode]);
 
   useEffect(() => {
@@ -102,6 +110,25 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, ses
       stack.current?.querySelector(`[data-file="${files.indexOf(file)}"]`)?.scrollIntoView({ block: "start" });
     });
   };
+
+  const retried = useRef<FileGoal>(undefined);
+  useEffect(() => {
+    if (!goal || worktree === undefined) return;
+    const settle = (absent?: string) => {
+      setMissing(absent);
+      onGoal(worktree);
+    };
+    if (diff.failure) return settle();
+    if (!report || diff.isBusy) return;
+    if (files.some((item) => item.file.path === goal.path)) {
+      settle();
+      return openFile(goal.path);
+    }
+    if (retried.current === goal) return settle(goal.path);
+    retried.current = goal;
+    if (hasStart && mode !== "since_start") onMode(key, "since_start");
+    else diff.reload();
+  }, [goal, files, diff.failure, diff.isBusy]);
 
   const here = range && { at, first: range.first };
   const step = (delta: number) => {
@@ -158,6 +185,7 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, ses
     fold: (path: string) => setFolded((paths) => new Set([...paths, path])),
     unfold,
     openFile,
+    missing: files.some((item) => item.file.path === missing) ? undefined : missing,
     pick,
     comment,
     commentAt,

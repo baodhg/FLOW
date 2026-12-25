@@ -6,6 +6,7 @@ use std::time::{Duration, Instant, SystemTime};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::changed_paths::{self, PathsReading};
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::git::{self, DiffReport};
 use crate::process::run_git;
@@ -33,6 +34,12 @@ pub struct StartPoint {
     #[serde(skip)]
     #[schemars(skip)]
     reflog_offset: Option<u64>,
+    #[serde(skip)]
+    #[schemars(skip)]
+    paths: PathsReading,
+    #[serde(skip)]
+    #[schemars(skip)]
+    captured_at: SystemTime,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
@@ -85,6 +92,10 @@ pub struct PollSnapshot {
     state: WorktreeState,
     watch: Vec<FileStamp>,
     last_reconcile: Instant,
+    pub paths: PathsReading,
+    pub read_at: SystemTime,
+    pub is_fresh: bool,
+    pub refs_changed: bool,
 }
 
 impl PollSnapshot {
@@ -114,6 +125,14 @@ impl StartPoint {
     pub fn capture(worktree: &Path) -> Result<Self> {
         capture(worktree)
     }
+
+    pub fn paths(&self) -> &PathsReading {
+        &self.paths
+    }
+
+    pub fn captured_at(&self) -> SystemTime {
+        self.captured_at
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,6 +144,7 @@ struct FileStamp {
 }
 
 pub fn capture(worktree: &Path) -> Result<StartPoint> {
+    let captured_at = SystemTime::now();
     let path = canonical_worktree(worktree)?;
     let state = read_state(&path)?;
     let reflog_path = git_path(&path, "logs/HEAD")?;
@@ -149,6 +169,8 @@ pub fn capture(worktree: &Path) -> Result<StartPoint> {
         changed_files: state.changed_files,
         watch,
         reflog_offset,
+        paths: state.paths,
+        captured_at,
     })
 }
 
@@ -285,11 +307,28 @@ pub fn poll(
     poll_with_interval(start, previous, RECONCILE_INTERVAL)
 }
 
+pub fn poll_files(
+    start: &StartPoint,
+    previous: Option<&PollSnapshot>,
+) -> Result<(BranchPoll, PollSnapshot)> {
+    poll_worktree(start, previous, RECONCILE_INTERVAL, true)
+}
+
 pub fn poll_with_interval(
     start: &StartPoint,
     previous: Option<&PollSnapshot>,
     reconcile_interval: Duration,
 ) -> Result<(BranchPoll, PollSnapshot)> {
+    poll_worktree(start, previous, reconcile_interval, false)
+}
+
+fn poll_worktree(
+    start: &StartPoint,
+    previous: Option<&PollSnapshot>,
+    reconcile_interval: Duration,
+    reads_files: bool,
+) -> Result<(BranchPoll, PollSnapshot)> {
+    let asked_at = SystemTime::now();
     let path = PathBuf::from(&start.worktree);
     let current_watch = start
         .watch
@@ -302,13 +341,20 @@ pub fn poll_with_interval(
     });
     let reconcile = previous
         .is_none_or(|snapshot| now.duration_since(snapshot.last_reconcile) >= reconcile_interval);
-    let (state, last_reconcile) = if watch_changed || reconcile {
-        (read_state(&path)?, now)
+    let reads_all = watch_changed || reconcile;
+    let is_fresh = reads_all || reads_files;
+    let (state, last_reconcile, read_at) = if reads_all {
+        (read_state(&path)?, now, asked_at)
     } else {
         let Some(snapshot) = previous else {
             return Err(Error::new(ErrorCode::Internal, "poll snapshot is missing"));
         };
         let cached = &snapshot.state;
+        let (changed_files, paths) = if reads_files {
+            changed_paths::uncommitted(&path)?
+        } else {
+            (cached.changed_files, snapshot.paths.clone())
+        };
         (
             WorktreeStateWithPath {
                 worktree: start.worktree.clone(),
@@ -316,11 +362,23 @@ pub fn poll_with_interval(
                 detached: cached.detached,
                 head: cached.head.clone(),
                 branches: cached.branches.clone(),
-                changed_files: cached.changed_files,
+                changed_files,
+                paths,
             },
             snapshot.last_reconcile,
+            if reads_files {
+                asked_at
+            } else {
+                snapshot.read_at
+            },
         )
     };
+    let refs_changed = previous.is_none_or(|snapshot| {
+        watch_changed
+            || snapshot.state.head != state.head
+            || snapshot.state.branch != state.branch
+            || snapshot.state.branches != state.branches
+    });
     let branch_changed = start.branch != state.branch || start.detached != state.detached;
     let changed = previous.map_or(
         start.head != state.head
@@ -350,6 +408,10 @@ pub fn poll_with_interval(
         state: result.current.clone(),
         watch: current_watch,
         last_reconcile,
+        paths: state.paths,
+        read_at,
+        is_fresh,
+        refs_changed,
     };
     Ok((result, snapshot))
 }
@@ -507,11 +569,7 @@ fn read_state(path: &Path) -> Result<WorktreeStateWithPath> {
             })
         })
         .collect();
-    let status = git_read(path, &["status", "--porcelain=v1", "--untracked-files=all"])?;
-    let changed_files = status
-        .lines()
-        .filter(|line| line.len() >= 2 && !line.starts_with("!!"))
-        .count();
+    let (changed_files, paths) = changed_paths::uncommitted(path)?;
     Ok(WorktreeStateWithPath {
         worktree: worktree.to_string_lossy().into_owned(),
         branch: branch.clone(),
@@ -519,6 +577,7 @@ fn read_state(path: &Path) -> Result<WorktreeStateWithPath> {
         head: head.trim().to_owned(),
         branches,
         changed_files,
+        paths,
     })
 }
 
@@ -529,6 +588,7 @@ struct WorktreeStateWithPath {
     head: String,
     branches: Vec<BranchRef>,
     changed_files: usize,
+    paths: PathsReading,
 }
 
 fn watch_paths(path: &Path) -> Result<Vec<FileStamp>> {

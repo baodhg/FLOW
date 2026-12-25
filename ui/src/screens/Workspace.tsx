@@ -37,6 +37,7 @@ import { activeTab, closeGroup, closeTab, moveTab, moveToSide, openTab, resizeGr
 import type { Centre, WorkTab } from "../workspaceLayout";
 import { EMPTY_WORKSPACE, centreSet, isWorkspaceState, panelSet, terminalToCentre, terminalToPanel, withAgents, withoutWorktree } from "../workspaceState";
 import type { WorkspaceState } from "../workspaceState";
+import { SidebarLists } from "./ActivityList";
 import { AgentState } from "./AgentParts";
 import { AgentTab } from "./AgentTab";
 import { CentreTerminal } from "./CentreTerminal";
@@ -49,6 +50,7 @@ import { FilesPanel } from "./FilesPanel";
 import { NewAgent } from "./NewAgent";
 import { QuickOpen } from "./QuickOpen";
 import { ReviewKeeper, ReviewShelf, ReviewView, branchName, firstChoice, notesKey, reviewKey, usableMode } from "./ReviewContext";
+import type { FileGoal } from "./ReviewContext";
 import { ReviewFilesPanel } from "./ReviewFilesPanel";
 import { SearchPanel } from "./SearchPanel";
 import { RIGHT_PANELS, RightIcons } from "./SideBars";
@@ -56,7 +58,6 @@ import type { RightPanel } from "./SideBars";
 import { TabGroups } from "./TabGroups";
 import type { TabFace } from "./TabGroups";
 import { START_DOCK, TerminalDock, isDockLayout, unfolded } from "./TerminalDock";
-import { WorktreeTree } from "./WorktreeTree";
 import { isActive } from "./useAgents";
 import type { Agents, ShownAgent } from "./useAgents";
 import { useCodeSearch } from "./useCodeSearch";
@@ -152,6 +153,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const [searchTurn, setSearchTurn] = useState(0);
   const [fileTurn, setFileTurn] = useState(0);
   const [lines, setLines] = useState<Record<string, LineGoal>>({});
+  const [goals, setGoals] = useState<Record<string, FileGoal>>({});
   const [creating, setCreating] = useState<{ worktree: WorktreeChoice & { id: string }; anchor?: DOMRect }>();
   const frame = useRef<HTMLDivElement>(null);
   const middle = useRef<HTMLDivElement>(null);
@@ -163,8 +165,15 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     update((current) => ({ ...current, worktree: tab.worktree, centre: openTab(current.centre, tab) }));
   });
   const pickWorktree = useStable((id: string) => show({ kind: "diff", worktree: id }));
-  const idOf = (session: AgentSession) => choices.find(({ path, id }) => id !== null && path === session.worktree)?.id ?? worktreeId(root ?? "", session.worktree);
+  const idAt = (worktree: string) => choices.find(({ path, id }) => id !== null && path === worktree)?.id ?? worktreeId(root ?? "", worktree);
+  const idOf = (session: AgentSession) => idAt(session.worktree);
   const pickSession = (session: AgentSession) => show({ kind: "agent", session: session.id, worktree: idOf(session) });
+  const openChange = useStable((path: string, file: string) => {
+    const worktree = idAt(path);
+    setGoals((all) => ({ ...all, [worktree]: { path: file } }));
+    pickWorktree(worktree);
+  });
+  const dropGoal = useStable((worktree: string) => setGoals(({ [worktree]: _, ...all }) => all));
   const showRight = useStable((id: RightPanel) => {
     onShow();
     setRight((layout) => ({ ...layout, panel: id, isOpen: true }));
@@ -400,6 +409,8 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
             hasStart={(statusOf(worktree)?.start ?? null) !== null}
             version={versionOf(statusOf(worktree), branch)}
             onMode={compare}
+            goal={branch === undefined ? goals[worktree ?? ""] : undefined}
+            onGoal={dropGoal}
             session={review}
             list={list}
             onWorktree={pickWorktree}
@@ -425,7 +436,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
               onWorktree={pickWorktree}
               onFile={openFile}
             />
-            {folder && <WorktreeTree list={list} failure={agents.failure} sessions={sessions} branches={agents.branches} selected={selected} shownSession={shown?.kind === "agent" ? shown.session : undefined} onWorktree={pickWorktree} onSession={(session: ShownAgent) => pickSession(session)} onNewAgent={askAgent} />}
+            {folder && <SidebarLists onChange={openChange} list={list} failure={agents.failure} sessions={sessions} branches={agents.branches} selected={selected} shownSession={shown?.kind === "agent" ? shown.session : undefined} onWorktree={pickWorktree} onSession={(session: ShownAgent) => pickSession(session)} onNewAgent={askAgent} />}
           </Sidebar>
         }
       >

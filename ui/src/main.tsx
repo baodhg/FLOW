@@ -9,5 +9,6 @@ import "./screens/status-bar.css";
 import "./screens/review.css";
 import "./screens/workspace.css";
 import "./screens/quick-open.css";
+import "./screens/activity.css";
 
 createRoot(document.getElementById("root")!).render(<App />);

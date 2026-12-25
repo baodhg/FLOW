@@ -3,7 +3,7 @@ import type { BranchStatus, Failure, WorktreeChoice, WorktreeList } from "../cor
 import { providerLabel } from "../agentText";
 import { needsTrail } from "../branchTrail";
 import { count } from "../format";
-import { AgentIcon, BranchIcon, ChevronDownIcon, IconButton, PlusIcon, RefreshIcon, classes } from "../kit";
+import { AgentIcon, BranchIcon, ChevronDownIcon, IconButton, PlusIcon, classes } from "../kit";
 import { AgentState, AgentTime, BranchTrail, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
 import { branchName } from "./ReviewContext";
@@ -15,7 +15,7 @@ import { agentsIn, byRepository, ownTrail } from "./worktrees";
 
 const withoutPrefix = (branch: string) => branch.replace(/^agent\//, "");
 
-interface WorktreeTreeProps {
+export interface WorktreeTreeProps {
   list: Answer<WorktreeList>;
   failure: Failure | undefined;
   sessions: ShownAgent[];
@@ -62,12 +62,6 @@ export function WorktreeTree({ list, failure, sessions, branches, selected, show
 
   return (
     <div className="ws-tree">
-      <header className="ws-tree-head">
-        <h2>Worktree</h2>
-        <IconButton label="Đọc lại" disabled={list.isBusy} onClick={list.reload}>
-          <RefreshIcon />
-        </IconButton>
-      </header>
       {list.failure && <FailureNotice title="Chưa liệt kê được worktree" failure={list.failure} />}
       {failure && <FailureNotice title="Chưa đọc được agent" failure={failure} />}
       {byRepository(worktrees).map((group) => {
