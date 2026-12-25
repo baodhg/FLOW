@@ -47,7 +47,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `process` | 0 nền | Chạy chương trình khác có giới hạn thời gian | không |
 | `text` | 0 nền | Tách từ, bỏ dấu, ước lượng token | không |
 
-Lõi và CLI là một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, cấu hình phần cứng qua `machine`, bộ đếm động qua `monitor`, mức dùng theo ứng dụng qua `app_usage`.
+Lõi và CLI là một crate, một binary. Tầng giao diện chịu trách nhiệm in kết quả. `main` xử lý đầu ra chung, `handoff_cli` quản lý bản xem trước, xác nhận trên terminal và xuất v1 qua stdout. `handoff` kiểm dữ liệu và `handoff_store` quản lý kho riêng theo [ADR-0019](../decisions/ADR-0019-handoff-checkpoints.md). Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, cấu hình phần cứng qua `machine`, bộ đếm động qua `monitor`, mức dùng theo ứng dụng qua `app_usage`.
 
 ## Desk
 
