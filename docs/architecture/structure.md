@@ -177,6 +177,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/preview/main.ts` | Gắn Desk giả rồi nạp giao diện thật |
 | `ui/preview/install.ts` | Đặt Desk giả vào trang và nghe sự kiện tải lại |
 | `ui/preview/fakeDesk.ts` | Trả lời các lệnh IPC bằng dữ liệu mẫu |
+| `ui/preview/fake/agent-usage.ts` | Số liệu token và hạn mức mẫu cho bản xem |
 | `ui/preview/fake/session-history.ts` | Phiên cũ mẫu cho bản xem |
 | `ui/frozenPrototype.mjs` | Sửa xterm lúc build để chạy được khi `Object.prototype` bị khoá |
 | `ui/index.html` | Trang của cửa sổ chính |
@@ -196,6 +197,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/agentText.test.ts` | Test tên, thời gian và văn bản dán |
 | `ui/src/branchTrail.ts` | Dòng nhánh, danh sách nhánh đã đổi, chế độ và tên gốc của diff |
 | `ui/src/branchTrail.test.ts` | Test dòng nhánh, danh sách nhánh và chế độ diff |
+| `ui/src/agentUsage.ts` | Gộp token theo giờ, ngày, agent, model, worktree và phiên; tình trạng ảnh chụp hạn mức |
+| `ui/src/agentUsage.test.ts` | Test tổng các cột, so với khoảng trước, phần gộp và hạn mức cũ |
 | `ui/src/pastSessions.ts` | Nhóm phiên cũ theo ngày, lý do không tiếp tục được, tô chỗ khớp, ghép trang |
 | `ui/src/pastSessions.test.ts` | Test nhóm ngày, lý do khoá, đếm tệp bỏ qua, tô chỗ khớp, ghép trang |
 | `ui/src/activity.ts` | Nhóm phiên theo trạng thái, chia tệp cho từng phiên và phần không gán |
@@ -233,7 +236,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/terminalSession.ts` | Nối một xterm với một phiên trong lõi |
 | `ui/src/screens/useTerminals.ts` | Các phiên đang mở và thao tác trên chúng |
 | `ui/src/screens/terminal.css` | Kiểu của khung Terminal |
-| `ui/src/screens/Overview.tsx` | Màn Tổng quan |
+| `ui/src/screens/Overview.tsx` | Số đếm của lần đọc repo gần nhất trong Tổng quan |
+| `ui/src/screens/AgentUsage.tsx` | Thống kê agent trong Tổng quan |
+| `ui/src/screens/agent-usage.css` | Kiểu của thống kê agent, biểu đồ token và số lăn |
 | `ui/src/screens/Workspace.tsx` | Màn Workspace: ghép bốn vùng, phím tắt và lệnh |
 | `ui/src/screens/QuickOpen.tsx` | Bảng Đi tới: tab, worktree, repo, tệp và chức năng |
 | `ui/src/screens/useFileLists.ts` | Nối danh sách tệp với bảng Đi tới đang mở |
@@ -327,6 +332,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/Tag.tsx` | Nhãn trạng thái |
 | `ui/src/kit/Tooltip.tsx` | Chú giải khi rê chuột |
 | `ui/src/kit/TrendChart.tsx` | Biểu đồ miền theo thời gian, rê để xem từng mẫu |
+| `ui/src/kit/UsageChart.tsx` | Biểu đồ theo cột thời gian, ba kiểu chấm, cột khối và đường |
+| `ui/src/kit/RollingNumber.tsx` | Số lăn từng chữ số khi đổi giá trị |
 | `ui/src/kit/trend.ts` | Toạ độ và đường vẽ của biểu đồ |
 | `ui/src/kit/trend.test.ts` | Test chỗ thiếu số đo và vị trí rê chuột |
 | `ui/src/kit/notices.tsx` | Báo việc, trạng thái trống, lỗi |

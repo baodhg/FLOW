@@ -479,3 +479,24 @@ export const WorktreeIcon = () => (
 );
 export const QuestionIcon = () => <Icon><path d="M4 15.5V6a2.5 2.5 0 0 1 2.5-2.5h7A2.5 2.5 0 0 1 16 6v5a2.5 2.5 0 0 1-2.5 2.5H7z" /><path d="M8.4 7.4a1.7 1.7 0 0 1 3.2.6c0 1.2-1.6 1.4-1.6 2.4M10 12.1v.1" /></Icon>;
 export const CloudIcon = () => <Icon><path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6 4.6 4.6 0 0 0-8.9 1.2A2.7 2.7 0 0 0 6 15.5z" /></Icon>;
+export const DotsChartIcon = () => (
+  <Icon>
+    <path d="M4 15.5h.01M8 15.5h.01M8 11.5h.01M12 15.5h.01M12 11.5h.01M12 7.5h.01M16 15.5h.01M16 11.5h.01M16 7.5h.01M16 3.5h.01" strokeWidth="2.6" />
+  </Icon>
+);
+export const ColumnsChartIcon = () => (
+  <Icon>
+    <path d="M3 17h14M4.5 17v-5.5h3V17M8.5 17V7.5h3V17M12.5 17V3.5h3V17" />
+  </Icon>
+);
+export const WavesChartIcon = () => (
+  <Icon>
+    <path d="M3 8c2.3-4 4.7-4 7 0s4.7 4 7 0M3 14c2.3-4 4.7-4 7 0s4.7 4 7 0" />
+  </Icon>
+);
+export const SourceIcon = () => (
+  <Icon>
+    <ellipse cx="10" cy="5" rx="6" ry="2.3" />
+    <path d="M4 5v10c0 1.3 2.7 2.3 6 2.3s6-1 6-2.3V5M4 10c0 1.3 2.7 2.3 6 2.3s6-1 6-2.3" />
+  </Icon>
+);

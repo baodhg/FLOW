@@ -5,7 +5,6 @@
 .ws-screen[hidden] { display: none; }
 .ws-view { height: 100%; min-height: 0; }
 .ws-page { container: fl-shell / inline-size; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--fl-gap); min-width: 0; min-height: 0; padding: 4px 4px 4px 0; }
-.ws-page > .overview { min-height: 0; overflow: auto; }
 .ws-unsaved { grid-row: 1; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 4px 8px 0 14px; font-size: 13px; }
 .ws-unsaved code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fl-muted); }
 .fl-root .ws-unsaved .fl-button { height: 28px; padding: 0 12px 0 10px; }

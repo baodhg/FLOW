@@ -142,6 +142,19 @@ Người dùng duyệt ngày 2026-12-25. Đi theo REQ-032.
 - Trang thuộc repo đi từ "Workspace / tên repo". Cài đặt áp dụng cho cả máy nên chỉ có tiêu đề, không có đường dẫn.
 - Trang quản lý không có thanh bên, khung dưới hay khung bên phải của Workspace. Thanh icon trái và thanh trạng thái vẫn ở nguyên chỗ.
 
+#### Thống kê agent trong Tổng quan
+
+Người dùng chọn ngày 2026-12-25 sau khi xem ba phương án. Đi theo REQ-042.
+
+- Một hàng lọc ở trên cùng áp dụng cho cả trang: khoảng thời gian, cách đếm token, nút Nguồn và Đọc lại. Mặc định là Hôm nay và Token mới, không gồm đọc cache.
+- Khối đầu có số lớn, mức đổi so với cùng khoảng trước, ba số phụ và biểu đồ. Mức đổi dùng mũi tên, không tô xanh đỏ vì dùng nhiều hay ít không phải tốt hay xấu.
+- Biểu đồ có ba kiểu: chấm, cột khối và đường; mở sẵn cột khối. Hôm nay có vạch giờ hiện tại, các giờ chưa tới hiện số hôm qua bằng hình rỗng. Rê chuột hoặc dùng `←` `→` thì xem từng cột.
+- Các phần của một tổng dùng một màu xanh với độ đậm khác nhau, tối đa bốn phần, phần thừa gộp vào "Khác" kèm số lượng.
+- Dưới biểu đồ là Worktree, Hạn mức rồi Phiên. Dải ô ở mỗi worktree cho biết giờ hoặc ngày nào dùng nhiều.
+- Thước hạn mức dùng màu nút chính. Ảnh chụp cũ hơn 10 phút thì thước chuyển xám và ghi "Đã cũ"; qua giờ đặt lại thì bỏ số.
+- Chưa bật nguồn nào thì trang hiện bảng Nguồn nhật ký, dấu ba thanh và nút Tìm mã.
+- Đổi khoảng hoặc cách đếm thì chữ số lăn và cột mọc lên một lần; bật giảm chuyển động thì đổi ngay.
+
 ### Đi tới
 
 Duyệt ngày 2026-12-25; đi theo REQ-030. Một bảng, hai phím: `⌘P` để đi tới, `⌘K` để tìm chức năng. Gõ `>` ở đầu cũng chuyển sang tìm chức năng, `⇧⌘P` như `⌘K`.

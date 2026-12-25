@@ -1,5 +1,6 @@
 import type { AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList } from "../src/core";
 import { handlers as sessionHistoryHandlers } from "./fake/session-history";
+import { handlers as agentUsageHandlers } from "./fake/agent-usage";
 
 interface Channel<Message> {
   onmessage: (message: Message) => void;
@@ -257,6 +258,7 @@ const handlers: Record<string, Handler> = {
   resource_apps: () => ({ apps: [], total: 0, measuring: false }),
   close_resources: () => null,
   ...sessionHistoryHandlers,
+  ...agentUsageHandlers,
 };
 
 class FakeChannel<Message> implements Channel<Message> {

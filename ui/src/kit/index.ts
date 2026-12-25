@@ -35,3 +35,5 @@ export * from "./Settings";
 export * from "./StatusBar";
 export * from "./MetricTabs";
 export * from "./TrendChart";
+export * from "./RollingNumber";
+export * from "./UsageChart";
