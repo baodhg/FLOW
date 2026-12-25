@@ -12,6 +12,7 @@ use ureq::{Agent, Body};
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::workspace::redact;
 
+const REASONING_LIMIT: usize = 256;
 const HEALTH_LIMIT: Duration = Duration::from_secs(2);
 const MAX_ERROR_BYTES: u64 = 64 * 1024;
 const MAX_REASON_CHARS: usize = 200;
@@ -128,11 +129,15 @@ impl LlamaServer {
     }
 
     pub fn tokenize(&self, content: &str) -> Result<Vec<u32>> {
+        self.token_ids(&json!({ "content": content }))
+    }
+
+    fn token_ids(&self, request: &serde_json::Value) -> Result<Vec<u32>> {
         #[derive(Deserialize)]
         struct Tokens {
             tokens: Vec<u32>,
         }
-        let reply: Tokens = self.post("tokenize", &json!({ "content": content }))?;
+        let reply: Tokens = self.post("tokenize", request)?;
         Ok(reply.tokens)
     }
 
@@ -162,6 +167,28 @@ impl LlamaServer {
         schema: &serde_json::Value,
         output_tokens: usize,
     ) -> Result<Reply> {
+        self.generate(instructions, message, schema, output_tokens, false)
+    }
+
+    pub(crate) fn draft(
+        &self,
+        instructions: &str,
+        message: &str,
+        schema: &serde_json::Value,
+        output_tokens: usize,
+    ) -> Result<Reply> {
+        self.generate(instructions, message, schema, output_tokens, true)
+    }
+
+    fn generate(
+        &self,
+        instructions: &str,
+        message: &str,
+        schema: &serde_json::Value,
+        output_tokens: usize,
+        thinking: bool,
+    ) -> Result<Reply> {
+        let limit = output_tokens + if thinking { REASONING_LIMIT } else { 0 };
         #[derive(Deserialize)]
         struct Chat {
             choices: Vec<Choice>,
@@ -175,34 +202,65 @@ impl LlamaServer {
         #[derive(Deserialize)]
         struct Message {
             content: String,
+            reasoning_content: Option<String>,
         }
-        let chat: Chat = self.post(
-            "v1/chat/completions",
-            &json!({
-                "messages": [
-                    { "role": "system", "content": instructions },
-                    { "role": "user", "content": message },
-                ],
-                "temperature": 0,
-                "max_tokens": output_tokens,
-                "chat_template_kwargs": { "enable_thinking": false },
-                "response_format": {
-                    "type": "json_schema",
-                    "json_schema": { "name": "answer", "schema": schema },
-                },
-            }),
-        )?;
+        let mut request = json!({
+            "messages": [
+                { "role": "system", "content": instructions },
+                { "role": "user", "content": message },
+            ],
+            "temperature": 0,
+            "max_tokens": limit,
+            "chat_template_kwargs": { "enable_thinking": thinking },
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": { "name": "answer", "schema": schema },
+            },
+        });
+        if thinking {
+            request["reasoning_budget_tokens"] = json!(REASONING_LIMIT);
+        }
+        let chat: Chat = self.post("v1/chat/completions", &request)?;
         let choice =
             chat.choices.into_iter().next().ok_or_else(|| {
                 Error::new(ErrorCode::ModelFailed, "the model returned no answer")
             })?;
         require(
-            choice.finish_reason != "length",
+            choice.finish_reason != "length" && chat.timings.predicted_n <= limit,
             ErrorCode::ModelFailed,
-            || format!("the answer was cut off at {output_tokens} tokens"),
+            || format!("the answer exceeded the {limit} token limit"),
         )?;
+        let content = choice.message.content;
+        require(
+            !content.contains("<think>") && !content.contains("</think>"),
+            ErrorCode::ModelFailed,
+            || "model mixed reasoning into the answer; use --reasoning-format deepseek".to_owned(),
+        )?;
+        if thinking {
+            let thought = choice.message.reasoning_content
+                .filter(|text| !text.trim().is_empty())
+                .ok_or_else(|| {
+                    Error::new(
+                        ErrorCode::ModelFailed,
+                        "draft reasoning missing; use a thinking model and --reasoning-format deepseek",
+                    )
+                })?;
+            let count = self
+                .token_ids(&json!({"content": thought, "add_special": false}))?
+                .len();
+            tracing::debug!(reasoning_tokens = count, "checked draft reasoning");
+            require(
+                (1..=REASONING_LIMIT).contains(&count),
+                ErrorCode::ModelFailed,
+                || {
+                    format!(
+                        "invalid draft reasoning token count {count}; use --reasoning-budget {REASONING_LIMIT}"
+                    )
+                },
+            )?;
+        }
         Ok(Reply {
-            content: choice.message.content,
+            content,
             timings: chat.timings,
         })
     }
@@ -284,7 +342,12 @@ fn failure(path: &str, mut response: Response<Body>) -> Error {
             } else {
                 ErrorCode::ModelFailed
             };
-            (code, excerpt(&error.message))
+            let detail = if matches!(path, "tokenize" | "v1/chat/completions") {
+                "model request rejected; response details withheld".to_owned()
+            } else {
+                excerpt(&error.message)
+            };
+            (code, detail)
         }
         Err(_) => (
             ErrorCode::ModelFailed,

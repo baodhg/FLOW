@@ -66,7 +66,19 @@ fn respond_with(
     thread::spawn(move || {
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
-            let body = reply(&read_request(&stream));
+            let request = read_request(&stream);
+            let body = if let Ok(data) = serde_json::from_slice::<Value>(&request)
+                && data.get("add_special").is_some()
+            {
+                let count = if data["content"] == "too-long" {
+                    257
+                } else {
+                    1
+                };
+                serde_json::json!({"tokens":vec![1;count]}).to_string()
+            } else {
+                reply(&request)
+            };
             let _ = write!(
                 stream,
                 "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
@@ -284,7 +296,7 @@ fn chat(answer: &Value) -> String {
 fn chat_body(answer: &Value) -> String {
     let body = serde_json::json!({
         "model_path": "/models/tiny.gguf", "build_info": "b1",
-        "choices": [{ "finish_reason": "stop", "message": { "content": answer.to_string() } }],
+        "choices": [{ "finish_reason": "stop", "message": { "content": answer.to_string(),"reasoning_content":"private-thought" } }],
         "timings": { "cache_n": 0, "prompt_n": 9, "prompt_ms": 5.0, "prompt_per_second": 1.0,
             "predicted_n": 3, "predicted_ms": 5.0, "predicted_per_second": 1.0 }
     });
@@ -1225,6 +1237,11 @@ fn chọn_lại_dòng_thành_công_thì_bỏ_ý_đã_chứng_minh_khỏi_nhóm_c
     let requests: Vec<_> = recv.try_iter().collect();
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[0]["messages"][1], requests[1]["messages"][1]);
+    assert_eq!(
+        requests[1]["chat_template_kwargs"]["enable_thinking"],
+        false
+    );
+    assert_eq!(requests[1]["max_tokens"], 1024);
     assert!(
         requests[1]["messages"][0]["content"]
             .as_str()
@@ -1570,4 +1587,78 @@ fn hiện_khoảng_dòng_và_bỏ_qua_dòng_trống_hay_chỉ_có_dấu() {
     let out = run(repo.path(), &["ask", "throw error", "--server", &server]);
     let text = String::from_utf8(out.stdout).unwrap();
     assert!(text.contains("a.ts:2-5  throw error;"), "{text}");
+}
+
+#[test]
+fn bật_suy_nghĩ_cho_cả_hai_bản_nháp_nhưng_tắt_khi_xếp_hạng_và_đối_chiếu() {
+    let repo = repository();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let server = scripted_answer(move |kind, n, r| {
+        tx.send((kind.to_owned(), r.clone())).unwrap();
+        match kind {
+            "rank" => serde_json::json!({"order":[]}),
+            "audit" => serde_json::json!({"reasons":["ok"],"supported":[true]}),
+            _ if n == 1 => serde_json::json!({"answered":false,"statements":[],"search":["loan6"]}),
+            _ => {
+                serde_json::json!({"answered":true,"statements":[{"text":"Renew","evidence":[{"source":"loan6.rs:1-1","start_line":1,"end_line":1}]}]})
+            }
+        }
+    });
+    let out = run(
+        repo.path(),
+        &[
+            "ask",
+            "renew loan",
+            "--limit",
+            "1",
+            "--server",
+            &server,
+            "--json",
+            "-vv",
+        ],
+    );
+    assert_eq!(json(&out)["data"]["status"], "answered");
+    assert!(!stderr(&out).contains("private-thought"));
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("private-thought"));
+    let calls: Vec<_> = rx.try_iter().collect();
+    assert_eq!(
+        calls.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(),
+        ["rank", "read", "read", "audit"]
+    );
+    for (kind, r) in calls {
+        assert_eq!(r["chat_template_kwargs"]["enable_thinking"], kind == "read");
+        if kind == "read" {
+            assert_eq!(r["reasoning_budget_tokens"], 256);
+            assert_eq!(r["max_tokens"], 1280);
+        }
+    }
+}
+
+#[test]
+fn từ_chối_suy_nghĩ_thiếu_vượt_trần_hoặc_lẫn_vào_đáp_án() {
+    let repo = repository();
+    for thought in [
+        Value::Null,
+        serde_json::json!("too-long"),
+        serde_json::json!("private-thought"),
+    ] {
+        let mut reply: Value = serde_json::from_str(&chat_body(
+            &serde_json::json!({"answered":false,"statements":[]}),
+        ))
+        .unwrap();
+        if thought == "private-thought" {
+            reply["choices"][0]["message"]["content"] = serde_json::json!(
+                "{\"answered\":false,\"statements\":[],\"extra\":\"<think>private-thought</think>\"}"
+            );
+        }
+        reply["choices"][0]["message"]["reasoning_content"] = thought;
+        let server = respond("200 OK", reply.to_string());
+        let out = run(
+            repo.path(),
+            &["ask", "renew loan", "--json", "--server", &server, "-vv"],
+        );
+        assert_eq!(json(&out)["error"]["code"], "model_failed");
+        assert!(!stderr(&out).contains("private-thought"));
+        assert!(!String::from_utf8_lossy(&out.stdout).contains("private-thought"));
+    }
 }

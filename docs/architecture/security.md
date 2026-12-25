@@ -20,6 +20,10 @@ Trong `ask`, từ khoá sinh ra chỉ phục vụ tìm kiếm. Khi xếp hạng,
 
 Khi quét kho, nếu đường dẫn tương đối của tệp nguồn chứa ký tự điều khiển, dấu điều khiển hướng chữ Unicode hoặc dấu phân cách dòng hay đoạn Unicode, FLOW dừng với lỗi `workspace_unreadable`. Đường dẫn này không xuất hiện trong lỗi, kết quả hay lời nhắc gửi cho model.
 
+## Suy nghĩ khi viết nháp
+
+FLOW chỉ dùng phần suy nghĩ để đếm token bằng `/tokenize` trên cùng máy chủ loopback. FLOW chỉ ghi số token vào log, không đưa nội dung suy nghĩ vào log, JSON hoặc bản chữ. Khi máy chủ từ chối yêu cầu chat hoặc đếm token, FLOW giữ mã trạng thái và bỏ lời lỗi có thể chứa lại nội dung yêu cầu.
+
 ## Giới hạn đã biết
 
 - Với script shell nhận diện theo đuôi hoặc shebang, FLOW che dòng gán trực tiếp giá trị nhạy cảm, kể cả khi không có dấu nháy. Tham chiếu như `TOKEN=$1` hay `PASSWORD=$(cmd)` không phải giá trị trực tiếp.

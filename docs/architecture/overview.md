@@ -27,7 +27,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
 | `harness` | 1 nguồn | Luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn) | `process`, `workspace` |
 | `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |
-| `runtime` | 1 nguồn | Gọi llama-server trên loopback | `error`, `workspace` |
+| `runtime` | 1 nguồn | Gọi llama-server trên loopback và kiểm trần 256 token suy nghĩ mỗi lượt viết nháp | `error`, `workspace` |
 | `workspace` | 1 nguồn | Đọc tệp, bỏ tệp bí mật, che dòng bí mật | `error` |
 | `error` | 0 nền | Mã lỗi và gợi ý dùng chung | không |
 | `process` | 0 nền | Chạy chương trình khác có giới hạn thời gian | không |

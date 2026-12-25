@@ -16,7 +16,8 @@ Thử nghiệm kết hợp số dòng và câu chép đạt 22/30 trên bộ đ�
 - Loại nguồn lạ, khoảng đảo ngược, vượt đoạn, dài hơn 24 dòng hoặc không có chữ hay số. Không tự kẹp khoảng hay đoán dòng. Nhật ký ghi mã lý do và số dòng khi quá giới hạn. Người dùng duyệt mức 24 dòng ngày 24/12/2026 sau khi 10 lượt trích dẫn vượt mức năm dòng trong 60 câu đã đo.
 - Với tuyến HTTP có tiền tố controller duy nhất trong cùng đoạn, FLOW có thể bổ sung dòng khai báo tiền tố làm căn cứ riêng. Định nghĩa hằng số vẫn được tìm trước khi ghép ngữ cảnh.
 - Kiểm tra từng ý với bằng chứng thật. Ý không có căn cứ được đưa vào danh sách chưa xác minh và tính trong cảnh báo. Hết ý thì báo thiếu bằng chứng.
-- Dùng tối đa một lượt bổ sung. Nếu mọi ý thiếu vị trí hợp lệ, cho model chọn lại dòng trong cùng đoạn kèm mã lỗi. Nếu hết ý vì lý do khác, tìm trên phần chưa xem. Từ model sinh chỉ dùng để tìm trong repo. Giữ nhiệt độ 0 và tắt chế độ suy nghĩ.
+- Dùng tối đa một lượt bổ sung. Nếu mọi ý thiếu vị trí hợp lệ, cho model chọn lại dòng trong cùng đoạn kèm mã lỗi. Nếu hết ý vì lý do khác, tìm trên phần chưa xem. Từ model sinh chỉ dùng để tìm trong repo. Giữ nhiệt độ 0.
+- Ngày 25/12/2026, người dùng duyệt bật suy nghĩ cho mỗi lượt viết nháp, kể cả sau khi tìm thêm. Giới hạn 256 token suy nghĩ mỗi lượt và tăng trần sinh từ 1.024 lên 1.280 token. Tắt suy nghĩ khi dịch truy vấn, xếp hạng, chọn lại dòng và đối chiếu.
 
 ## Hệ quả
 
@@ -25,3 +26,9 @@ FLOW không còn phát hiện được dòng chọn nhầm nhờ so với câu c
 **Thử nghiệm ngày 24/12/2026**
 
 Người dùng duyệt thử đưa đoạn bị bác cùng lý do và đoạn mới vào lượt bổ sung, đồng thời sửa nhãn khi duy nhất một đoạn đã hiện cùng tệp chứa trọn khoảng dòng. Trong 21 câu đã lộ, bản thử nhận hai câu sai mới ở nhóm bốn nháp sai cần chặn. Theo điều kiện nghiệm thu, giữ cách đối chiếu và chọn nguồn trước thử nghiệm. Hai thay đổi được đo chung nên chưa kết luận được tác động riêng của việc sửa nhãn.
+
+**Thử nghiệm ngày 25/12/2026**
+
+Trên Qwen3.5-9B-Q4_K_M, lấy cả 35 câu trượt và 40 câu lấy mẫu từ 115 câu đạt của bản nền. B2 cứu 15 câu và mất 1 câu. Ước lượng đạt 115 + 15 − 115 × 1/40 = 127,125 trên 150 câu đã lộ. Số câu sai cốt lõi trên mẫu giảm từ 7 xuống 4, không có câu sai cốt lõi mới. Riêng tuning:4, người dùng chấp nhận ý phụ gán nhầm giới hạn 127.0.0.1 của giao diện web cho địa chỉ model.
+
+Trung vị thời gian mỗi lệnh tăng từ 38,165 lên 42,981 giây, p95 (câu thứ 72 theo thời gian tăng dần) từ 63,072 lên 78,079 giây. Bản thử có thêm proxy và lượt đếm token, điều kiện nguồn điện khác nhau. Đây là ước lượng trên mẫu, chưa phải kết quả kiểm định độc lập.

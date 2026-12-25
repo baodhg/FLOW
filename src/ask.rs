@@ -492,14 +492,18 @@ fn read(
     let sources: Vec<String> = shown.iter().map(Hit::location).collect();
     let schema = answer_schema(&sources);
     let mut timings = Vec::new();
-    let mut select = |instructions: &str| -> Result<_> {
-        let reply = server.chat(instructions, &context.text, &schema, MAX_ANSWER_TOKENS)?;
+    let mut select = |instructions: &str, draft_round: bool| -> Result<_> {
+        let reply = if draft_round {
+            server.draft(instructions, &context.text, &schema, MAX_ANSWER_TOKENS)?
+        } else {
+            server.chat(instructions, &context.text, &schema, MAX_ANSWER_TOKENS)?
+        };
         timings.push(reply.timings);
         let draft = Draft::parse(&reply.content)?;
         let search = search_words(&draft.search)?;
         Ok((verify(draft, &shown), search))
     };
-    let (mut report, mut search) = select(INSTRUCTIONS)?;
+    let (mut report, mut search) = select(INSTRUCTIONS, true)?;
     let reselected = allow_reselection
         && report.statements.is_empty()
         && !report.unverified_reasons.is_empty()
@@ -519,7 +523,7 @@ fn read(
         let instructions = format!(
             "{INSTRUCTIONS}\nPrevious evidence rejected: {codes}. Select valid line ranges from these same excerpts. Check source boundaries and the displayed line numbers carefully."
         );
-        let retry = select(&instructions).and_then(|(mut retry, words)| {
+        let retry = select(&instructions, false).and_then(|(mut retry, words)| {
             let result = check_support(server, question, &mut retry, scopes, component);
             timings.append(&mut retry.timings);
             result?;

@@ -30,9 +30,11 @@ Thêm `--json` để công cụ khác đọc, theo [một chuẩn chung](docs/ar
 ## Hỏi đáp
 
 ```sh
-llama-server -m <model.gguf> --ctx-size 34000 --port 8080
+llama-server -m <model.gguf> --host 127.0.0.1 --ctx-size 34000 --port 8080 --parallel 1 --reasoning-budget 256 --reasoning-format deepseek
 ./target/release/flow-local ask "phiên đăng nhập hết hạn khi nào?" --repo ~/du-an
 ```
+
+Dùng model hỗ trợ suy nghĩ và phiên bản máy chủ hỗ trợ trần theo yêu cầu (`reasoning_budget_tokens`) cùng trường riêng `reasoning_content`. Đã thử với Qwen3.5-9B-Q4_K_M và llama-server b13368. Mỗi lượt viết nháp có thêm tối đa 256 token suy nghĩ. Nếu máy chủ không trả phần này riêng hoặc vượt trần, FLOW báo lỗi.
 
 FLOW có thể nhờ model tại máy mở rộng truy vấn và xếp hạng các đoạn mã theo câu hỏi. Sau khi kiểm tra vị trí từng trích dẫn, FLOW dùng một lượt riêng để đánh giá xem các dòng đó có hỗ trợ câu trả lời hay không. Các bước này làm tăng thời gian chờ. Mỗi ý kèm dòng mã làm bằng chứng. Mã tìm được không đủ để trả lời thì FLOW nói là không đủ. Dòng được dẫn luôn có thật, nhưng hãy đọc nó trước khi tin vào ý được viết.
 
