@@ -1,14 +1,17 @@
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use objc2_app_kit::{NSApplication, NSWindowAnimationBehavior, NSWindowButton};
+use objc2_app_kit::{
+    NSApplication, NSWindowAnimationBehavior, NSWindowButton, NSWindowCollectionBehavior,
+};
 use objc2_foundation::MainThreadMarker;
 use tauri::{
-    AppHandle, Manager, Rect, Runtime, TitleBarStyle, WebviewUrl, WebviewWindow,
+    AppHandle, LogicalPosition, Manager, Rect, Runtime, TitleBarStyle, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
 };
 
-use crate::monitor::Monitor;
+use crate::menu_bar;
+use crate::monitor::{Monitor, held};
 use crate::window::confine;
 
 const LABEL: &str = "resources";
@@ -18,7 +21,7 @@ const HEIGHT: f64 = 532.0;
 const GAP: f64 = 6.0;
 const SAME_CLICK: Duration = Duration::from_millis(400);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tab {
     Cpu,
     Memory,
@@ -32,11 +35,11 @@ pub struct Panel {
 }
 
 impl Tab {
-    fn page(self) -> &'static str {
+    fn name(self) -> &'static str {
         match self {
-            Self::Cpu => "resources.html#cpu",
-            Self::Memory => "resources.html#memory",
-            Self::Network => "resources.html#network",
+            Self::Cpu => "cpu",
+            Self::Memory => "memory",
+            Self::Network => "network",
         }
     }
 }
@@ -53,42 +56,36 @@ pub fn close<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-pub fn toggle<R: Runtime>(
-    app: &AppHandle<R>,
-    anchor: Rect,
-    tab_at: impl FnOnce(f64) -> Tab,
-) -> tauri::Result<()> {
-    let corner = anchor.position.to_physical::<f64>(1.0);
-    let monitor = app.monitor_from_point(corner.x, corner.y)?;
-    let scale = monitor.as_ref().map_or(1.0, |found| found.scale_factor());
-    let tab = tab_at(scale);
+pub fn toggle<R: Runtime>(app: &AppHandle<R>, anchor: Rect, tab: Tab) -> tauri::Result<()> {
     let panel = app.state::<Panel>();
-    if is_open(app) {
-        close(app);
+    let place = place(app, anchor)?;
+    let shown = *held(&panel.shown);
+    if let (Some(window), Some(shown)) = (app.get_webview_window(LABEL), shown) {
+        if shown == tab {
+            close(app);
+            return Ok(());
+        }
+        window.eval(format!("location.hash = \"{}\"", tab.name()))?;
+        window.set_position(place)?;
+        *held(&panel.shown) = Some(tab);
+        menu_bar::highlight(app, shown, false);
+        menu_bar::highlight(app, tab, true);
+        return window.set_focus();
+    }
+    if closes_on_click(*held(&panel.closed), tab, Instant::now()) {
         return Ok(());
     }
-    let closed = *panel.closed.lock().unwrap_or_else(PoisonError::into_inner);
-    if closes_on_click(closed, tab, Instant::now()) {
-        return Ok(());
-    }
-    let position = anchor.position.to_logical::<f64>(scale);
-    let size = anchor.size.to_logical::<f64>(scale);
-    let screen = monitor.map(|found| {
-        let left = found.position().to_logical::<f64>(scale).x;
-        (left, left + found.size().to_logical::<f64>(scale).width)
-    });
-    let x = beside(position.x + size.width / 2.0, screen);
-    *panel.shown.lock().unwrap_or_else(PoisonError::into_inner) = Some(tab);
+    *held(&panel.shown) = Some(tab);
     let window = confine(WebviewWindowBuilder::new(
         app,
         LABEL,
-        WebviewUrl::App(tab.page().into()),
+        WebviewUrl::App(format!("resources.html#{}", tab.name()).into()),
     ))
     .title(TITLE)
     .title_bar_style(TitleBarStyle::Overlay)
     .hidden_title(true)
     .inner_size(WIDTH, HEIGHT)
-    .position(x, position.y + size.height + GAP)
+    .position(place.x, place.y)
     .resizable(false)
     .minimizable(false)
     .maximizable(false)
@@ -98,7 +95,25 @@ pub fn toggle<R: Runtime>(
     follow(&window);
     dress();
     window.show()?;
+    window.set_position(place)?;
+    menu_bar::highlight(app, tab, true);
     window.set_focus()
+}
+
+fn place<R: Runtime>(app: &AppHandle<R>, anchor: Rect) -> tauri::Result<LogicalPosition<f64>> {
+    let corner = anchor.position.to_physical::<f64>(1.0);
+    let monitor = app.monitor_from_point(corner.x, corner.y)?;
+    let scale = monitor.as_ref().map_or(1.0, |found| found.scale_factor());
+    let position = anchor.position.to_logical::<f64>(scale);
+    let size = anchor.size.to_logical::<f64>(scale);
+    let screen = monitor.map(|found| {
+        let left = found.position().to_logical::<f64>(scale).x;
+        (left, left + found.size().to_logical::<f64>(scale).width)
+    });
+    Ok(LogicalPosition::new(
+        beside(position.x + size.width / 2.0, screen),
+        position.y + size.height + GAP,
+    ))
 }
 
 fn follow<R: Runtime>(window: &WebviewWindow<R>) {
@@ -108,13 +123,11 @@ fn follow<R: Runtime>(window: &WebviewWindow<R>) {
         WindowEvent::Destroyed => {
             app.state::<Monitor>().forget_transfers();
             let panel = app.state::<Panel>();
-            let tab = panel
-                .shown
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .take();
-            *panel.closed.lock().unwrap_or_else(PoisonError::into_inner) =
-                tab.map(|tab| (Instant::now(), tab));
+            let tab = held(&panel.shown).take();
+            if let Some(tab) = tab {
+                menu_bar::highlight(&app, tab, false);
+            }
+            *held(&panel.closed) = tab.map(|tab| (Instant::now(), tab));
         }
         _ => {}
     });
@@ -128,6 +141,12 @@ fn dress() {
         if window.title().to_string() != TITLE {
             continue;
         }
+        window.setCollectionBehavior(
+            NSWindowCollectionBehavior::Transient
+                | NSWindowCollectionBehavior::IgnoresCycle
+                | NSWindowCollectionBehavior::MoveToActiveSpace
+                | NSWindowCollectionBehavior::FullScreenAuxiliary,
+        );
         window.setAnimationBehavior(NSWindowAnimationBehavior::UtilityWindow);
         for kind in [
             NSWindowButton::CloseButton,

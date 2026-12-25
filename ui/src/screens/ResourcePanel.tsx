@@ -22,24 +22,36 @@ const CORE_LABELS = { efficiency: "Tiết kiệm", performance: "Hiệu năng", 
 const PRESSURE_LABELS = { normal: "Bình thường", warning: "Căng", critical: "Nguy cấp" };
 
 const isMetric = (value: string): value is Metric => value === "cpu" || value === "memory" || value === "network";
+const requestedMetric = () => {
+  const requested = location.hash.slice(1);
+  return isMetric(requested) ? requested : undefined;
+};
 const text = (quantity: Quantity | undefined) => (quantity ? joined(quantity) : MISSING);
 const zeros = (series: Series): Series => series.map(() => 0);
 
 export function ResourcePanel() {
   const [overrides] = usePersistentState("settings", {}, isOverrides);
   const theme = useTheme(valueOf(overrides, "appearance.theme"));
-  const [metric, setMetric] = useState<Metric>(() => {
-    const requested = location.hash.slice(1);
-    return isMetric(requested) ? requested : "cpu";
-  });
+  const [metric, setMetric] = useState<Metric>(() => requestedMetric() ?? "cpu");
   const { data, failure } = useResources();
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") void closeResources();
     };
+    const onRequest = () => {
+      const requested = requestedMetric();
+      if (!requested) return;
+      setMetric(requested);
+      history.replaceState(null, "", location.pathname);
+    };
+    onRequest();
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("hashchange", onRequest);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("hashchange", onRequest);
+    };
   }, []);
 
   const now = data?.samples.at(-1);

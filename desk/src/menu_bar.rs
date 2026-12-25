@@ -1,9 +1,12 @@
 use std::cell::RefCell;
+use std::collections::HashMap;
 
-use flow_local::monitor::{Pressure, Sample};
+use flow_local::monitor::{Pressure, Rates, Sample};
 use objc2::rc::Retained;
 use objc2::{AllocAnyThread, MainThreadOnly};
-use objc2_app_kit::{NSColor, NSFont, NSImage, NSTextAlignment, NSTextField, NSView};
+use objc2_app_kit::{
+    NSBox, NSBoxType, NSColor, NSFont, NSImage, NSTextAlignment, NSTextField, NSView,
+};
 use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize, NSString};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
@@ -12,77 +15,110 @@ use tauri::{AppHandle, Runtime};
 use crate::panel::{self, Tab};
 use crate::window;
 
-const CPU_WIDTH: f64 = 40.0;
-const MEMORY_WIDTH: f64 = 50.0;
-const NETWORK_WIDTH: f64 = 70.0;
-const WIDTH: f64 = CPU_WIDTH + MEMORY_WIDTH + NETWORK_WIDTH;
 const HEIGHT: f64 = 22.0;
+const INSET: f64 = 4.0;
+const CORNER: f64 = 5.0;
+const OPEN_SHADE: f64 = 0.22;
 const BOLD: f64 = 0.4;
 const MEDIUM: f64 = 0.23;
 const OPEN: &str = "open";
 const QUIT: &str = "quit";
 
-thread_local! {
-    static SHOWN: RefCell<Option<Reading>> = const { RefCell::new(None) };
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Reading {
-    pub cpu: String,
-    pub memory: String,
-    pub is_tight: bool,
-    pub sent: String,
-    pub received: String,
+pub enum Face {
+    Usage {
+        label: &'static str,
+        value: String,
+        is_tight: bool,
+    },
+    Traffic {
+        sent: String,
+        received: String,
+    },
 }
 
-impl Reading {
-    fn unknown() -> Self {
-        Self {
-            cpu: "—".into(),
-            memory: "—".into(),
-            is_tight: false,
-            sent: "— ↑".into(),
-            received: "— ↓".into(),
-        }
-    }
-
-    pub fn new(sample: &Sample, pressure: Option<Pressure>) -> Self {
-        let percent =
-            |value: Option<f64>| value.map_or_else(|| "—".into(), |value| format!("{value:.0}%"));
-        let rate = |value: Option<f64>| value.map_or_else(|| "—".into(), speed);
-        Self {
-            cpu: percent(
-                sample
-                    .cpu
-                    .as_ref()
-                    .map(|cpu| f64::from(cpu.user + cpu.system)),
-            ),
-            memory: percent(
-                sample
-                    .memory
-                    .as_ref()
-                    .filter(|memory| memory.total > 0)
-                    .map(|memory| 100.0 * memory.used as f64 / memory.total as f64),
-            ),
-            is_tight: matches!(pressure, Some(Pressure::Warning | Pressure::Critical)),
-            sent: format!("{} ↑", rate(sample.network.map(|network| network.sent))),
-            received: format!("{} ↓", rate(sample.network.map(|network| network.received))),
-        }
-    }
+#[derive(Default, Clone)]
+struct Look {
+    face: Option<Face>,
+    is_open: bool,
 }
 
-pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<TrayIcon<R>> {
-    let menu = Menu::with_items(
-        app,
-        &[
-            &MenuItem::with_id(app, OPEN, "Mở FLOW", true, None::<&str>)?,
-            &MenuItem::with_id(app, QUIT, "Thoát FLOW", true, None::<&str>)?,
-        ],
-    )?;
-    let tray = TrayIconBuilder::new()
-        .menu(&menu)
-        .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
+thread_local! {
+    static LOOKS: RefCell<HashMap<Tab, Look>> = RefCell::default();
+}
+
+pub type Faces = [(Tab, Face); 3];
+
+pub struct MenuBar<R: Runtime> {
+    items: Vec<(Tab, TrayIcon<R>, Option<Face>)>,
+}
+
+pub fn unknown() -> Faces {
+    faces(None, None, None, None)
+}
+
+pub fn read(sample: &Sample, pressure: Option<Pressure>) -> Faces {
+    faces(
+        sample
+            .cpu
+            .as_ref()
+            .map(|cpu| f64::from(cpu.user + cpu.system)),
+        sample
+            .memory
+            .as_ref()
+            .filter(|memory| memory.total > 0)
+            .map(|memory| 100.0 * memory.used as f64 / memory.total as f64),
+        sample.network,
+        pressure,
+    )
+}
+
+fn faces(
+    cpu: Option<f64>,
+    memory: Option<f64>,
+    network: Option<Rates>,
+    pressure: Option<Pressure>,
+) -> Faces {
+    let percent =
+        |value: Option<f64>| value.map_or_else(|| "—".into(), |value| format!("{value:.0}%"));
+    let rate = |value: Option<f64>| value.map_or_else(|| "—".into(), speed);
+    [
+        (
+            Tab::Cpu,
+            Face::Usage {
+                label: "CPU",
+                value: percent(cpu),
+                is_tight: false,
+            },
+        ),
+        (
+            Tab::Memory,
+            Face::Usage {
+                label: "RAM",
+                value: percent(memory),
+                is_tight: matches!(pressure, Some(Pressure::Warning | Pressure::Critical)),
+            },
+        ),
+        (
+            Tab::Network,
+            Face::Traffic {
+                sent: format!("{} ↑", rate(network.map(|network| network.sent))),
+                received: format!("{} ↓", rate(network.map(|network| network.received))),
+            },
+        ),
+    ]
+}
+
+impl<R: Runtime> MenuBar<R> {
+    pub fn build(app: &AppHandle<R>) -> tauri::Result<Self> {
+        let menu = Menu::with_items(
+            app,
+            &[
+                &MenuItem::with_id(app, OPEN, "Mở FLOW", true, None::<&str>)?,
+                &MenuItem::with_id(app, QUIT, "Thoát FLOW", true, None::<&str>)?,
+            ],
+        )?;
+        app.on_menu_event(|app, event| match event.id().as_ref() {
             OPEN => {
                 if let Err(error) = window::show_main(app) {
                     eprintln!("cannot open the FLOW window: {error}");
@@ -90,84 +126,137 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<TrayIcon<R>> {
             }
             QUIT => app.exit(0),
             _ => {}
-        })
-        .on_tray_icon_event(|tray, event| {
+        });
+        let mut items = Vec::new();
+        for (tab, _) in unknown().into_iter().rev() {
+            items.push((tab, add(app, &menu, tab)?, None));
+        }
+        let mut bar = Self { items };
+        bar.show(unknown())?;
+        Ok(bar)
+    }
+
+    pub fn show(&mut self, faces: Faces) -> tauri::Result<()> {
+        for (tab, face) in faces {
+            for (_, tray, shown) in self.items.iter_mut().filter(|item| item.0 == tab) {
+                if shown.as_ref() != Some(&face) {
+                    let next = face.clone();
+                    paint(tray, tab, move |look| look.face = Some(next))?;
+                    *shown = Some(face.clone());
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn highlight<R: Runtime>(app: &AppHandle<R>, tab: Tab, is_open: bool) {
+    if let Some(tray) = app.tray_by_id(id(tab))
+        && let Err(error) = paint(&tray, tab, move |look| look.is_open = is_open)
+    {
+        eprintln!("cannot highlight the menu bar item: {error}");
+    }
+}
+
+fn id(tab: Tab) -> &'static str {
+    match tab {
+        Tab::Cpu => "flow-cpu",
+        Tab::Memory => "flow-memory",
+        Tab::Network => "flow-network",
+    }
+}
+
+fn add<R: Runtime>(app: &AppHandle<R>, menu: &Menu<R>, tab: Tab) -> tauri::Result<TrayIcon<R>> {
+    TrayIconBuilder::with_id(id(tab))
+        .autosave_name(id(tab))
+        .menu(menu)
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(move |tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
                 rect,
-                position,
                 ..
             } = event
-                && let Err(error) = panel::toggle(tray.app_handle(), rect, |scale| {
-                    let left = rect.position.to_logical::<f64>(scale).x;
-                    let width = rect.size.to_logical::<f64>(scale).width;
-                    tab_at(position.to_logical::<f64>(scale).x - left, width)
-                })
+                && let Err(error) = panel::toggle(tray.app_handle(), rect, tab)
             {
                 eprintln!("cannot open the resource panel: {error}");
             }
         })
-        .build(app)?;
-    show(&tray, Reading::unknown())?;
-    Ok(tray)
+        .build(app)
 }
 
-pub fn show<R: Runtime>(tray: &TrayIcon<R>, reading: Reading) -> tauri::Result<()> {
+fn paint<R: Runtime>(
+    tray: &TrayIcon<R>,
+    tab: Tab,
+    change: impl FnOnce(&mut Look) + Send + 'static,
+) -> tauri::Result<()> {
     tray.with_inner_tray_icon(move |tray| {
-        if SHOWN.with_borrow(|shown| shown.as_ref() == Some(&reading)) {
-            return;
+        let look = LOOKS.with_borrow_mut(|looks| {
+            let look = looks.entry(tab).or_default();
+            change(look);
+            look.clone()
+        });
+        if let (Some(face), Some(thread), Some(item)) =
+            (look.face, MainThreadMarker::new(), tray.ns_status_item())
+            && let Some(button) = item.button(thread)
+        {
+            button.setImage(draw(&face, look.is_open, thread).as_deref());
+            item.setLength(width(&face));
         }
-        let (Some(thread), Some(item)) = (MainThreadMarker::new(), tray.ns_status_item()) else {
-            return;
-        };
-        let Some(button) = item.button(thread) else {
-            return;
-        };
-        button.setImage(draw(&reading, thread).as_deref());
-        SHOWN.with_borrow_mut(|shown| *shown = Some(reading));
     })?;
     tray.set_title(Some(""))
 }
 
-fn tab_at(x: f64, width: f64) -> Tab {
-    let x = x - (width - WIDTH) / 2.0;
-    if x < CPU_WIDTH {
-        Tab::Cpu
-    } else if x < CPU_WIDTH + MEMORY_WIDTH {
-        Tab::Memory
-    } else {
-        Tab::Network
+fn width(face: &Face) -> f64 {
+    match face {
+        Face::Usage { .. } => 46.0,
+        Face::Traffic { .. } => 70.0,
     }
 }
 
-fn draw(reading: &Reading, thread: MainThreadMarker) -> Option<Retained<NSImage>> {
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(WIDTH, HEIGHT));
+fn draw(face: &Face, is_open: bool, thread: MainThreadMarker) -> Option<Retained<NSImage>> {
+    let width = width(face);
+    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(width, HEIGHT));
     let canvas = NSView::initWithFrame(NSView::alloc(thread), frame);
-    let memory = CPU_WIDTH;
-    let network = CPU_WIDTH + MEMORY_WIDTH;
-    let write = |text: &str, x: f64, y: f64, width: f64, size: f64, weight: f64| {
+    if is_open {
+        let shade = NSBox::initWithFrame(NSBox::alloc(thread), frame);
+        shade.setBoxType(NSBoxType::Custom);
+        shade.setBorderWidth(0.0);
+        shade.setCornerRadius(CORNER);
+        shade.setFillColor(&NSColor::colorWithWhite_alpha(0.0, OPEN_SHADE));
+        canvas.addSubview(&shade);
+    }
+    let write = |text: &str, x: f64, y: f64, size: f64, weight: f64| {
         let field = NSTextField::labelWithString(&NSString::from_str(text), thread);
         field.setFont(Some(&NSFont::monospacedDigitSystemFontOfSize_weight(
             size, weight,
         )));
         field.setTextColor(Some(&NSColor::blackColor()));
         field.setFrame(NSRect::new(
-            NSPoint::new(x, y),
-            NSSize::new(width, size + 4.0),
+            NSPoint::new(INSET + x, y),
+            NSSize::new(width - 2.0 * INSET - x, size + 4.0),
         ));
         canvas.addSubview(&field);
         field
     };
-    write("CPU", 0.0, 10.0, CPU_WIDTH, 8.5, BOLD);
-    write(&reading.cpu, 0.0, -1.0, CPU_WIDTH, 11.5, BOLD);
-    write("RAM", memory, 10.0, MEMORY_WIDTH, 8.5, BOLD);
-    write(&reading.memory, memory, -1.0, MEMORY_WIDTH, 11.5, BOLD);
-    if reading.is_tight {
-        write("▲", memory + 26.0, 9.0, 14.0, 8.5, BOLD);
-    }
-    for (text, y) in [(&reading.sent, 9.5), (&reading.received, -1.0)] {
-        write(text, network, y, NETWORK_WIDTH, 9.5, MEDIUM).setAlignment(NSTextAlignment::Right);
+    match face {
+        Face::Usage {
+            label,
+            value,
+            is_tight,
+        } => {
+            write(label, 0.0, 10.0, 8.5, BOLD);
+            write(value, 0.0, -1.0, 11.5, BOLD);
+            if *is_tight {
+                write("▲", 26.0, 9.0, 8.5, BOLD);
+            }
+        }
+        Face::Traffic { sent, received } => {
+            for (text, y) in [(sent, 9.5), (received, -1.0)] {
+                write(text, 0.0, y, 9.5, MEDIUM).setAlignment(NSTextAlignment::Right);
+            }
+        }
     }
     let image = NSImage::initWithData(NSImage::alloc(), &canvas.dataWithPDFInsideRect(frame))?;
     image.setTemplate(true);
@@ -188,9 +277,28 @@ fn speed(bytes: f64) -> String {
 mod tests {
     use std::time::Instant;
 
-    use flow_local::monitor::{Cpu, MemoryUse, Rates};
+    use flow_local::monitor::{Cpu, MemoryUse};
 
     use super::*;
+
+    fn usage(faces: &Faces, tab: Tab) -> (&str, bool) {
+        match faces.iter().find(|face| face.0 == tab) {
+            Some((
+                _,
+                Face::Usage {
+                    value, is_tight, ..
+                },
+            )) => (value, *is_tight),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn traffic(faces: &Faces) -> (&str, &str) {
+        match &faces[2] {
+            (Tab::Network, Face::Traffic { sent, received }) => (sent, received),
+            other => panic!("{other:?}"),
+        }
+    }
 
     #[test]
     fn hiện_gạch_ngang_khi_không_đọc_được_số_đo() {
@@ -200,14 +308,14 @@ mod tests {
             memory: None,
             network: None,
         };
-        let reading = Reading::new(&sample, None);
-        assert_eq!((reading.cpu.as_str(), reading.memory.as_str()), ("—", "—"));
-        assert_eq!(reading.sent, "— ↑");
-        assert!(!reading.is_tight);
+        let faces = read(&sample, None);
+        assert_eq!(usage(&faces, Tab::Cpu), ("—", false));
+        assert_eq!(usage(&faces, Tab::Memory), ("—", false));
+        assert_eq!(traffic(&faces), ("— ↑", "— ↓"));
     }
 
     #[test]
-    fn thanh_menu_ghi_đúng_số_đo_và_mức_áp_lực() {
+    fn mỗi_mục_ghi_số_đo_của_riêng_nó_và_chỉ_ram_báo_căng() {
         let sample = Sample {
             at: Instant::now(),
             cpu: Some(Cpu {
@@ -228,27 +336,9 @@ mod tests {
                 sent: 24_310.0,
             }),
         };
-        let reading = Reading::new(&sample, Some(Pressure::Warning));
-        assert_eq!(
-            (reading.cpu.as_str(), reading.memory.as_str()),
-            ("38%", "83%")
-        );
-        assert_eq!(reading.sent, "24 KB/s ↑");
-        assert_eq!(reading.received, "1,5 MB/s ↓");
-        assert!(reading.is_tight);
-    }
-
-    #[test]
-    fn bấm_vào_chỉ_số_nào_thì_mở_đúng_mục_đó() {
-        for (x, tab) in [
-            (3.0, Tab::Cpu),
-            (44.0, Tab::Cpu),
-            (54.0, Tab::Memory),
-            (94.0, Tab::Memory),
-            (104.0, Tab::Network),
-            (175.0, Tab::Network),
-        ] {
-            assert_eq!(tab_at(x, WIDTH + 18.0), tab);
-        }
+        let faces = read(&sample, Some(Pressure::Warning));
+        assert_eq!(usage(&faces, Tab::Cpu), ("38%", false));
+        assert_eq!(usage(&faces, Tab::Memory), ("83%", true));
+        assert_eq!(traffic(&faces), ("24 KB/s ↑", "1,5 MB/s ↓"));
     }
 }

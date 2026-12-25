@@ -110,7 +110,7 @@ Năm mục dưới đây tạm chốt ngày 2026-12-24. Mỗi mục có icon, nh
 
 Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Đợt đầu có CPU, RAM và Mạng.
 
-- Thanh menu có hai dòng: nhãn nhỏ trên, số đậm dưới; mạng ghi tải lên trên, tải xuống dưới. Cả mục là một màu theo thanh menu; RAM căng thì có thêm tam giác cạnh nhãn.
+- CPU, RAM và mạng là ba mục riêng trên thanh menu: mục đang mở có nền sáng riêng, bảng hiện ngay dưới nó và kéo được bằng `⌘`. Mỗi mục có hai dòng: nhãn nhỏ trên, số đậm dưới; mạng ghi tải lên trên, tải xuống dưới. Chữ một màu theo thanh menu; RAM căng thì có thêm tam giác cạnh nhãn.
 - Bấm chỉ số nào thì bảng mở đúng mục đó, ngay dưới thanh menu. Bấm lại, bấm ra ngoài hoặc `Esc` thì đóng. Bấm chuột phải có "Mở FLOW" và "Thoát FLOW".
 - Bảng giữ một cỡ 356 × 532 ở mọi mục. Trên cùng là cụm chuyển có số đo ngay trong từng ô, nên luôn thấy đủ các chỉ số.
 - Mỗi mục đi từ số lớn, biểu đồ hai phút gần nhất, phần cấu tạo, tới danh sách ứng dụng. Rê chuột trên biểu đồ thì các số phía trên và phần cấu tạo đổi theo lúc đó; danh sách ứng dụng luôn là hiện tại.

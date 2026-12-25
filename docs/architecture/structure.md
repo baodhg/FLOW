@@ -118,7 +118,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/icons/icon.icns` | Icon gói macOS |
 | `desk/src/main.rs` | Đọc thư mục từ dòng lệnh rồi mở Desk |
 | `desk/src/monitor.rs` | Giữ lịch sử mẫu, chạy vòng lấy mẫu và trả lời lệnh của bảng tài nguyên |
-| `desk/src/menu_bar.rs` | Mục CPU, RAM, mạng trên thanh menu macOS |
+| `desk/src/menu_bar.rs` | Ba mục CPU, RAM, mạng trên thanh menu macOS |
 | `desk/src/panel.rs` | Mở, đặt chỗ và đóng cửa sổ bảng tài nguyên |
 | `desk/src/lib.rs` | Ghép cấu hình, lệnh và cửa sổ |
 | `desk/src/window.rs` | Mở cửa sổ, chặn điều hướng, cửa sổ mới và tải tệp |

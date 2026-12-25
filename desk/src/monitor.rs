@@ -12,7 +12,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::commands::{Answer, answer};
-use crate::menu_bar::{self, Reading};
+use crate::menu_bar::{self, MenuBar};
 use crate::panel;
 
 const INTERVAL: Duration = Duration::from_secs(2);
@@ -97,7 +97,7 @@ pub fn close_resources<R: Runtime>(app: AppHandle<R>) {
 
 pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<mpsc::Sender<()>, Box<dyn StdError>> {
     let mut sampler = Sampler::new()?;
-    let tray = menu_bar::build(app)?;
+    let mut bar = MenuBar::build(app)?;
     let (stop, waits) = mpsc::channel();
     let app = app.clone();
     std::thread::Builder::new()
@@ -111,16 +111,16 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<mpsc::Sender<()>, Box<dyn
                 let is_open = panel::is_open(&app);
                 let level = (is_open || tick % TICKS_PER_PRESSURE == 0).then(pressure);
                 tick += 1;
-                let reading = {
+                let faces = {
                     let mut latest = held(&monitor.latest);
                     if let Some(level) = level {
                         latest.pressure = level;
                     }
-                    let reading = Reading::new(&sample, latest.pressure);
+                    let faces = menu_bar::read(&sample, latest.pressure);
                     latest.history.push(sample);
-                    reading
+                    faces
                 };
-                if let Err(error) = menu_bar::show(&tray, reading) {
+                if let Err(error) = bar.show(faces) {
                     eprintln!("Resource menu update failed: {error}");
                     break;
                 }
@@ -136,7 +136,7 @@ pub fn mark_running<R: Runtime>(app: &AppHandle<R>) {
         .store(true, Ordering::Relaxed);
 }
 
-fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
