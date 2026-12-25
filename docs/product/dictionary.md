@@ -172,7 +172,7 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | Nhóm | Giá trị |
 |---|---|
 | Lý do bỏ qua | `secret_path`, `hidden`, `build_directory`, `lock_or_minified`, `too_large`, `not_text`, `unreadable` |
-| Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `harness_failed`, `statements_unverified`, `citations_rejected` |
+| Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `harness_failed`, `statements_unverified`, `reasoning_missing`, `citations_rejected` |
 | Trạng thái câu trả lời | `answered`, `insufficient` |
 | Trạng thái máy chủ model | `ready`, `loading`, `unreachable`, `failed` |
 | Trạng thái Harness | `missing`, `not_initialised`, `unsupported`, `failed`, `ready` |

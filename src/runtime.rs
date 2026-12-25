@@ -76,6 +76,7 @@ pub struct Model {
 
 #[derive(Debug)]
 pub(crate) struct Reply {
+    pub missing_reasoning: bool,
     pub calls: Vec<serde_json::Value>,
     pub content: String,
     pub timings: Timings,
@@ -234,15 +235,12 @@ impl LlamaServer {
             ErrorCode::ModelFailed,
             || "model mixed reasoning into the answer; use --reasoning-format deepseek".to_owned(),
         )?;
-        if thinking {
-            let thought = choice.message.reasoning_content
-                .filter(|text| !text.trim().is_empty())
-                .ok_or_else(|| {
-                    Error::new(
-                        ErrorCode::ModelFailed,
-                        "step reasoning missing; use a thinking model and --reasoning-format deepseek",
-                    )
-                })?;
+        let thought = choice
+            .message
+            .reasoning_content
+            .filter(|text| !text.trim().is_empty());
+        let missing_reasoning = thinking && thought.is_none();
+        if thinking && let Some(thought) = thought {
             let count = self
                 .token_ids(&json!({"content": thought, "add_special": false}))?
                 .len();
@@ -258,6 +256,7 @@ impl LlamaServer {
             )?;
         }
         Ok(Some(Reply {
+            missing_reasoning,
             calls: choice.message.tool_calls,
             content,
             timings: chat.timings,

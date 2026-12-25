@@ -172,6 +172,7 @@
         "no_code_found",
         "harness_failed",
         "statements_unverified",
+        "reasoning_missing",
         "citations_rejected"
       ]
     },

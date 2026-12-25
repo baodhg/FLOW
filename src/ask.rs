@@ -47,6 +47,8 @@ pub struct AskReport {
     pub statements: Vec<Statement>,
     #[serde(skip)]
     citations_rejected: usize,
+    #[serde(skip)]
+    missing_reasoning: usize,
     pub missing: Vec<String>,
     pub limits: Vec<&'static str>,
     pub read_steps: usize,
@@ -106,6 +108,9 @@ impl Draft {
 }
 
 impl AskReport {
+    pub fn missing_reasoning(&self) -> usize {
+        self.missing_reasoning
+    }
     pub fn citations_rejected(&self) -> usize {
         self.citations_rejected
     }
@@ -140,6 +145,7 @@ impl AskReport {
             status: Status::Insufficient,
             statements: Vec::new(),
             citations_rejected: 0,
+            missing_reasoning: 0,
             missing: vec![],
             limits: vec![],
             read_steps: 0,
@@ -375,6 +381,17 @@ pub fn ask_with_counts(
             })?;
             break;
         };
+        if reply.missing_reasoning {
+            require(
+                turn > 0 && reply.calls.len() == 1,
+                ErrorCode::ModelFailed,
+                || {
+                    "step reasoning missing; use a thinking model and --reasoning-format deepseek"
+                        .into()
+                },
+            )?;
+            report.missing_reasoning += 1;
+        }
         if let Some(view) = pending.take() {
             view.show(&mut seen);
         }

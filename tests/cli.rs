@@ -390,6 +390,12 @@ fn steps(calls: Vec<(&'static str, Value)>) -> (String, std::sync::mpsc::Receive
             serde_json::json!({"answered":false,"statements":[]}),
         ));
         let m = &mut data["choices"][0]["message"];
+        let name = if name == "silent" {
+            m["reasoning_content"] = Value::Null;
+            "answer"
+        } else {
+            name
+        };
         if name == "audit" {
             m["content"] = args.to_string().into()
         } else {
@@ -662,4 +668,14 @@ fn vượt_ngân_sách_thì_bỏ_kết_quả_và_không_cho_dẫn() {
     assert_eq!(out["data"]["sources"], serde_json::json!([]));
     assert_eq!(req[1]["tools"].as_array().unwrap().len(), 1);
     assert!(!req[1].to_string().contains("overflow-test"));
+}
+
+#[test]
+fn cảnh_báo_lượt_công_cụ_không_có_suy_nghĩ_sau_lượt_đã_xác_nhận() {
+    let (out, _) = question(
+        &repository(),
+        vec![read_lines(1), ("silent", answer(1)), review(true)],
+    );
+    assert_eq!(out["data"]["status"], "answered");
+    assert!(out["warnings"].to_string().contains("reasoning"));
 }

@@ -225,6 +225,9 @@ fn answer(
             ),
         ));
     }
+    if report.missing_reasoning() > 0 {
+        answer.warnings.push(Warning::new(WarningCode::ReasoningMissing,format!("{} subsequent tool calls returned no separate reasoning despite thinking being enabled",report.missing_reasoning())));
+    }
     if report.citations_rejected() > 0 {
         answer.warnings.push(Warning::new(
             WarningCode::CitationsRejected,
