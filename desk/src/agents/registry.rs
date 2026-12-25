@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
@@ -122,11 +122,50 @@ pub struct AgentRegistry {
 
 #[derive(Default)]
 struct ModelCatalog {
+    revision: u64,
     program: PathBuf,
     models: Option<Vec<String>>,
     source: String,
     refreshed_at_ms: Option<u64>,
     error: Option<String>,
+}
+
+impl ModelCatalog {
+    fn begin_refresh(&mut self, program: &Path) -> u64 {
+        let revision = self.revision.wrapping_add(1);
+        if self.program != program {
+            *self = Self {
+                program: program.to_owned(),
+                ..Self::default()
+            };
+        }
+        self.revision = revision;
+        revision
+    }
+
+    fn finish_refresh(
+        &mut self,
+        revision: u64,
+        result: std::result::Result<(Family, Vec<String>), String>,
+    ) {
+        if self.revision != revision {
+            return;
+        }
+        match result {
+            Ok((family, models)) => {
+                let refreshed_at_ms = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |duration| {
+                        duration.as_millis().min(u128::from(u64::MAX)) as u64
+                    });
+                self.models = Some(models);
+                self.source = format!("{} CLI", family.name());
+                self.refreshed_at_ms = Some(refreshed_at_ms);
+                self.error = None;
+            }
+            Err(error) => self.error = Some(error),
+        }
+    }
 }
 
 impl AgentRegistry {
@@ -142,12 +181,15 @@ impl AgentRegistry {
         &self.file
     }
 
+    fn catalogs(&self) -> MutexGuard<'_, HashMap<String, ModelCatalog>> {
+        self.model_catalogs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn list(&self) -> Result<AgentList> {
         let mut listed = configured_agents(&self.settings()?, &self.path);
-        let catalogs = self
-            .model_catalogs
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let catalogs = self.catalogs();
         for agent in &mut listed.agents {
             let Some(catalog) = catalogs
                 .get(&agent.name)
@@ -177,6 +219,11 @@ impl AgentRegistry {
                     format!("agent {name} does not exist"),
                 )
             })?;
+        let revision = self
+            .catalogs()
+            .entry(name.to_owned())
+            .or_default()
+            .begin_refresh(&definition.program);
         let result = Family::of(&definition)
             .ok_or_else(|| "model discovery is not supported for this agent".to_owned())
             .and_then(|family| {
@@ -189,32 +236,9 @@ impl AgentRegistry {
                 let models = family.probe_models(&program)?;
                 Ok((family, models))
             });
-        let mut catalogs = self
-            .model_catalogs
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let catalog = catalogs.entry(name.to_owned()).or_default();
-        if catalog.program != definition.program {
-            *catalog = ModelCatalog {
-                program: definition.program,
-                ..ModelCatalog::default()
-            };
+        if let Some(catalog) = self.catalogs().get_mut(name) {
+            catalog.finish_refresh(revision, result);
         }
-        match result {
-            Ok((family, models)) => {
-                let refreshed_at_ms = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map_or(0, |duration| {
-                        duration.as_millis().min(u128::from(u64::MAX)) as u64
-                    });
-                catalog.models = Some(models);
-                catalog.source = format!("{} CLI", family.name());
-                catalog.refreshed_at_ms = Some(refreshed_at_ms);
-                catalog.error = None;
-            }
-            Err(error) => catalog.error = Some(error),
-        }
-        drop(catalogs);
         self.list()
     }
 
