@@ -5,6 +5,7 @@
   --fl-surface-top: #ffffff;
   --fl-sunken: #e6eaed;
   --fl-ink: #0e1013;
+  --fl-logo-mono: #000000;
   --fl-muted: #555c66;
   --fl-line: #0e10131a;
   --fl-pass: #11663a;
@@ -69,6 +70,7 @@
   --fl-surface-top: #24272c;
   --fl-sunken: #101215;
   --fl-ink: #f1f2f4;
+  --fl-logo-mono: #ffffff;
   --fl-muted: #a6abb5;
   --fl-line: #ffffff14;
   --fl-pass: #86dfa7;

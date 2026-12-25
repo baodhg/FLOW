@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
 import { BRANDS, brandOf } from "./brands.ts";
@@ -7,7 +8,6 @@ import { BRANDS, brandOf } from "./brands.ts";
 interface AgentLook {
   family: string | null | undefined;
   size?: number;
-  isMonochrome?: boolean;
 }
 
 const { outputFiles } = buildSync({
@@ -61,10 +61,21 @@ test("agent chưa rõ hoặc mã lạ thì vẽ cùng một hình trung tính, k
   for (const { path } of BRANDS) assert.ok(!neutral.includes(path));
 });
 
-test("Claude giữ màu gốc, Codex theo màu chữ, chế độ đơn sắc bỏ màu gốc", () => {
+test("logo luôn giữ màu hãng cho phép: Claude cam, OpenAI đen hoặc trắng, không ăn theo màu chữ", () => {
   assert.match(draw({ family: "claude" }), /color:#D97757/i);
-  assert.doesNotMatch(draw({ family: "codex" }), /color:/);
-  assert.doesNotMatch(draw({ family: "claude", isMonochrome: true }), /color:/);
+  assert.match(draw({ family: "codex" }), /color:var\(--fl-logo-mono\)/);
+  const tokens = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+  const light = tokens.slice(0, tokens.indexOf('[data-theme="dark"]'));
+  const dark = tokens.slice(tokens.indexOf('[data-theme="dark"]'));
+  assert.match(light, /--fl-logo-mono: #000000;/);
+  assert.match(dark, /--fl-logo-mono: #ffffff;/);
+});
+
+test("logo hãng dùng lớp riêng, không trùng lớp logo FLOW ở thanh bên", () => {
+  for (const family of ["claude", "codex"]) {
+    assert.match(draw({ family }), /class="fl-icon fl-logo"/);
+    assert.doesNotMatch(draw({ family }), /fl-brand/);
+  }
 });
 
 test("cỡ truyền vào áp cho cả logo và hình trung tính", () => {
