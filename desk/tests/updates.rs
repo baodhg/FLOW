@@ -179,6 +179,7 @@ fn chỉ_gửi_head_tới_một_địa_chỉ_và_chỉ_mở_bản_đã_kiểm() 
 fn chưa_phát_hành_và_bản_thử_không_làm_phát_sinh_thông_báo() {
     for headers in [
         "HTTP/1.1 404 Not Found",
+        "HTTP/2 302\\r\\nlocation: https://github.com/baodhg/FLOW/releases",
         "HTTP/2 302\\r\\nLocation: https://github.com/baodhg/FLOW/releases/tag/v99.1.2-rc.1",
     ] {
         let desk = Desk::new(&format!("printf '{headers}\\r\\n\\r\\n'"));

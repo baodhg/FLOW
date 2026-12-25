@@ -12,6 +12,7 @@ use crate::probe::{self, ProbeLimits, Probed};
 use crate::settings::SettingsFile;
 
 const LATEST: &str = "https://github.com/baodhg/FLOW/releases/latest";
+const NO_RELEASE: &str = "https://github.com/baodhg/FLOW/releases";
 const TAG: &str = "https://github.com/baodhg/FLOW/releases/tag/v";
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
@@ -218,6 +219,9 @@ fn release(bytes: &[u8]) -> std::result::Result<Option<(String, bool)>, String> 
     let mut location = None;
     for line in lines {
         if line.is_empty() {
+            if location == Some(NO_RELEASE) {
+                return Ok(None);
+            }
             let version = location
                 .and_then(|url: &str| url.strip_prefix(TAG))
                 .ok_or("missing or unexpected release Location")?;

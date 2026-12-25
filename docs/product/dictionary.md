@@ -263,7 +263,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `UpdateStatus.enabled` | đúng hoặc sai | Kiểm tra bản mới đang bật, mặc định đúng |
 | `UpdateStatus.current` | chuỗi | Phiên bản ứng dụng lấy từ Cargo |
 | `UpdateStatus.checked_at_ms` | số nguyên hoặc null | Lúc kiểm xong tính bằng mili giây từ mốc Unix, null khi chưa kiểm |
-| `UpdateStatus.latest` | chuỗi hoặc null | Số phiên bản từ tag hợp lệ, không có tiền tố v. Null khi chưa có kết quả, lỗi hoặc HTTP 404 |
+| `UpdateStatus.latest` | chuỗi hoặc null | Số phiên bản từ tag hợp lệ, không có tiền tố v. Null khi chưa có kết quả, lỗi hoặc chưa có bản phát hành |
 | `UpdateStatus.available` | đúng hoặc sai | Có bản ổn định mới hơn bản đang dùng |
 | `UpdateStatus.reason` | chuỗi hoặc null | Nguyên nhân lần kiểm thất bại |
 | `InboxState.items` | danh sách `InboxItem` | Tối đa 200 mục agent theo thứ tự thời gian và một mục bản mới chỉ ở bộ nhớ |
