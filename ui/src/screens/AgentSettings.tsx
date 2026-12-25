@@ -6,6 +6,7 @@ import { agentNote } from "../agentText";
 import type { AgentChange, AgentChoice, ConfiguredAgent, Permission } from "../core";
 import { AgentBrandIcon, AskIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, GaugeIcon, IconButton, LayersIcon, MachineIcon, MenuButton, SettingRow, Switch, UndoIcon, UnlinkIcon } from "../kit";
 import type { MenuItem } from "../kit";
+import { ProviderMark } from "./AgentParts";
 
 type SaveLaunch = (change: AgentChange) => Promise<string | undefined>;
 
@@ -250,7 +251,7 @@ export function AgentRow({ agent, allAgents, onToggle, onSave, onRefresh }: Agen
         <div className="fl-setting-text">
           <div className="st-agent-name">
             <b id={`${id}-name`}>{agent.name}</b>
-            <small className={agent.program_found ? undefined : "fl-setting-error"}>{agentNote(agent)}</small>
+            {agent.program_found ? <ProviderMark provider={agent.provider} /> : <small className="fl-setting-error">{agentNote(agent)}</small>}
             {agent.is_unrestricted && <small className="fl-setting-error">{permissionLabel("full_access")}</small>}
           </div>
           <code className="st-command" data-tip-overflow="">

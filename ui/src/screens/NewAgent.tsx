@@ -6,6 +6,7 @@ import { PATH_PROBLEM, agentName, agentNote } from "../agentText";
 import { createAgentSession, readWorktreeSetup, toFailure } from "../core";
 import type { AgentSession, WorktreeChoice, WorktreeSetupConfig } from "../core";
 import { AgentBrandIcon, AgentIcon, BranchIcon, Button, CheckIcon, FolderIcon, LockIcon, SegmentedControl, SettingsIcon, StatusIcon, Switch, TerminalIcon, WorktreeIcon } from "../kit";
+import { ProviderMark } from "./AgentParts";
 import { branchName } from "./ReviewContext";
 import type { Agents } from "./useAgents";
 import "./worktree-setup.css";
@@ -116,8 +117,9 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
                 <AgentBrandIcon family={item.family} />
                 <span>
                   <b>{item.name}</b>
-                  <small>{agentNote(item)}</small>
+                  {!item.program_found && <small>{agentNote(item)}</small>}
                 </span>
+                {item.program_found && <ProviderMark provider={item.provider} />}
                 {item === agent && <CheckIcon />}
               </button>
               {item.program_found && !item.enabled && (

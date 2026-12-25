@@ -5,7 +5,7 @@ import { providerLabel } from "../agentText";
 import type { BranchStatus, ChangedFile, Failure, WorktreeList } from "../core";
 import { count } from "../format";
 import { AgentBrandIcon, AgentIcon, ChevronDownIcon, ClockIcon, IconButton, RefreshIcon, SegmentedControl, StatusIcon, WorktreeIcon } from "../kit";
-import { AgentAge, AgentCloud, AgentState, BranchTrail, agentTip, stateName } from "./AgentParts";
+import { AgentAge, AgentState, BranchTrail, ProviderMark, agentTip, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
 import { HistoryList } from "./HistoryList";
 import type { HistoryListProps } from "./HistoryList";
@@ -151,7 +151,7 @@ export function ActivityList({ list, failure, sessions, branches, shownSession, 
               <AgentBrandIcon family={session.family} size={14} />
               <b>{session.name}</b>
               <small data-tip-overflow="">{item?.repository ?? session.worktree}</small>
-              <AgentCloud session={session} />
+              <ProviderMark provider={session.provider} />
             </span>
             <AgentAge session={session} />
             <BranchTrail status={ownTrail(session, sessions, branches)} branch={item?.branch ?? session.branch} />

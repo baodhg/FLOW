@@ -59,7 +59,7 @@ const agent = (name: string, family: AgentFamily | null, provider: string, enabl
 });
 
 let agents: AgentList = {
-  agents: [agent("claude", "claude", "Anthropic", true), agent("codex", "codex", "OpenAI", true), agent("house-agent", null, "local", true)],
+  agents: [agent("claude", "claude", "Anthropic", true), agent("codex", "codex", "OpenAI", true), agent("ollama", null, "local", true)],
   permission: "ask",
   path_error: null,
 };

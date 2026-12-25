@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { providerLabel } from "../agentText";
+import { ProviderMark } from "./AgentParts";
 import { addMcpServers, changeMcpServer, checkMcpServers, listMcpServers, moveAgentMcpServer, readMcpPaste, removeMcpServer, toFailure } from "../core";
 import type { Failure } from "../core";
 import { shortAge } from "../format";
@@ -243,10 +243,11 @@ function Facts({ server }: { server: McpServer }) {
   );
 }
 
-function ToggleRow({ icon, label, detail, checked, disabled, onChange }: { icon: ReactNode; label: string; detail?: string; checked: boolean; disabled: boolean; onChange: (enabled: boolean) => void }) {
+function ToggleRow({ icon, label, detail, mark, checked, disabled, onChange }: { icon: ReactNode; label: string; detail?: string; mark?: ReactNode; checked: boolean; disabled: boolean; onChange: (enabled: boolean) => void }) {
   const id = useId();
   return (
     <SettingRow icon={icon} label={label} labelId={id} detail={detail}>
+      {mark}
       <Switch labelledBy={id} checked={checked} disabled={disabled} onChange={onChange} />
     </SettingRow>
   );
@@ -317,7 +318,8 @@ function ServerDetail({ server, list, isBusy, run, onBack }: { server: McpServer
               key={name}
               icon={<AgentBrandIcon family={family} />}
               label={name}
-              detail={blocked ? blockText(blocked.reason) : providerLabel(provider)}
+              detail={blocked ? blockText(blocked.reason) : undefined}
+              mark={<ProviderMark provider={provider} />}
               checked={server.agents.includes(name)}
               disabled={isBusy || blocked !== undefined}
               onChange={(enabled) => change({ kind: "agent", agent: name, enabled })}

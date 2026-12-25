@@ -91,7 +91,6 @@
 .ws-bar .fl-status { zoom: 0.8; }
 .ws-bar > .fl-icon-button + .fl-icon-button { margin-left: -8px; }
 .fl-root .ws-bar .fl-button { height: 28px; padding: 0 12px 0 10px; }
-.ws-provider { flex: none; padding: 2px 8px; border-radius: 7px; background: var(--fl-sunken); font-size: 12px; font-weight: 600; }
 .ws-trail { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font: 12px var(--fl-font-code); color: var(--fl-muted); }
 .ws-trail bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-trail .fl-icon { width: 14px; height: 14px; }
@@ -253,6 +252,7 @@
 }
 
 .ws-session-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.ag-cloud { display: inline-flex; flex: none; color: var(--fl-muted); }
-.ag-cloud svg { width: 13px; height: 13px; }
+.ag-provider { display: inline-flex; flex: none; align-items: center; color: var(--fl-muted); }
+.ag-provider svg { width: 14px; height: 14px; }
+.ws-bar .ag-provider svg, .ws-new-agent .ag-provider svg { width: 16px; height: 16px; }
 .ws-context-error { position: fixed; z-index: 1000; left: 16px; bottom: 16px; max-width: min(520px, calc(100vw - 32px)); padding: 10px 14px; border: 1px solid var(--fl-fail); border-radius: 10px; color: var(--fl-fail); background: var(--fl-surface); box-shadow: var(--fl-raised); overflow-wrap: anywhere; }
