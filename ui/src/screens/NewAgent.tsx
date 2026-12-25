@@ -3,10 +3,12 @@ import type { FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { planOf } from "../agentPlace";
 import { PATH_PROBLEM, agentName, agentNote } from "../agentText";
-import { createAgentSession, toFailure } from "../core";
-import type { AgentSession, WorktreeChoice } from "../core";
-import { AgentIcon, BranchIcon, Button, CheckIcon, FolderIcon, SegmentedControl, SettingsIcon, StatusIcon, WorktreeIcon } from "../kit";
+import { createAgentSession, readWorktreeSetup, toFailure } from "../core";
+import type { AgentSession, WorktreeChoice, WorktreeSetupConfig } from "../core";
+import { AgentIcon, BranchIcon, Button, CheckIcon, FolderIcon, LockIcon, SegmentedControl, SettingsIcon, StatusIcon, Switch, TerminalIcon, WorktreeIcon } from "../kit";
+import { branchName } from "./ReviewContext";
 import type { Agents } from "./useAgents";
+import "./worktree-setup.css";
 
 interface NewAgentProps {
   worktree: WorktreeChoice & { id: string };
@@ -32,6 +34,8 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
   const [typed, setTyped] = useState<string>();
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
+  const [setup, setSetup] = useState<WorktreeSetupConfig | null>();
+  const [runSetup, setRunSetup] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const [top, setTop] = useState(anchor?.top ?? 96);
   const agent = enabled.find(({ name }) => name === wanted) ?? enabled[0];
@@ -39,6 +43,13 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
   const plan = planOf({ worktree, kind, name, directory: agents.directory ?? undefined, sharing });
   const needsFolder = plan.kind === "new_worktree" && !agents.directory;
   const canCreate = agent !== undefined && !needsFolder && !isBusy && (plan.kind === "here" || name !== "");
+
+  useEffect(() => {
+    let current = true;
+    if (kind !== "new_worktree") { setSetup(null); return () => { current = false; }; }
+    void readWorktreeSetup(worktree.id).then((value) => { if (current) { setSetup(value); setRunSetup(false); } }).catch((reason: unknown) => { if (current) setProblem(toFailure(reason).error.message); });
+    return () => { current = false; };
+  }, [kind, worktree.id]);
 
   useEffect(() => form.current?.querySelector<HTMLElement>("[data-first]")?.focus(), []);
   useLayoutEffect(() => {
@@ -51,7 +62,7 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
     if (!agent || !canCreate) return;
     setBusy(true);
     try {
-      await onCreated(await createAgentSession(worktree.id, agent.name, plan.kind === "here" ? { kind: "here" } : { kind: "new_worktree", name, base: worktree.branch ?? worktree.base_branch ?? "HEAD" }));
+      await onCreated(await createAgentSession(worktree.id, agent.name, plan.kind === "here" ? { kind: "here" } : { kind: "new_worktree", name, base: worktree.branch ?? worktree.base_branch ?? "HEAD" }, kind === "new_worktree" && runSetup));
       onClose();
     } catch (reason) {
       const { message, causes } = toFailure(reason).error;
@@ -131,6 +142,18 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
             <span>agent/</span>
             <input aria-label="Tên nhánh và thư mục" value={name} spellCheck={false} onChange={(event) => setTyped(event.target.value)} />
           </label>
+        )}
+        <p className="ws-new-from">
+          <BranchIcon />
+          <b data-tip-overflow="">{branchName(worktree)}</b>
+        </p>
+        {kind === "new_worktree" && setup && (
+          <div className="ws-new-setup" data-tip={`Chép ${setup.copy.join(", ") || "—"}\nDùng chung ${setup.shared.join(", ") || "—"}`}>
+            <TerminalIcon />
+            <code id="ws-new-setup-label">{setup.setup ?? "—"}</code>
+            {!setup.approved && <span aria-label="Cần duyệt"><LockIcon /></span>}
+            <Switch labelledBy="ws-new-setup-label" checked={runSetup && setup.approved} disabled={!setup.approved} onChange={setRunSetup} />
+          </div>
         )}
         <section className="ws-new-plan" aria-label="Sẽ làm">
           <b>Sẽ làm</b>

@@ -16,7 +16,7 @@ test("menu tab: đóng trước, chia nhóm sau, cuối cùng là thao tác riê
 test("menu tab agent: chỉ dừng được agent đang chạy, và không bao giờ quá 10 mục", () => {
   const stopped = tabMenu({ kind: "agent", isPreview: false, hasOthers: false, hasRight: false, isRunning: false });
   assert.deepEqual(off(stopped), ["close-others", "close-right", "stop"]);
-  for (const kind of ["agent", "diff", "file", "terminal"] as const) assert.ok(tabMenu({ kind, isPreview: true, hasOthers: true, hasRight: true, isRunning: true }).length <= 10);
+  for (const kind of ["agent", "command", "diff", "file", "terminal"] as const) assert.ok(tabMenu({ kind, isPreview: true, hasOthers: true, hasRight: true, isRunning: true }).length <= 10);
 });
 
 

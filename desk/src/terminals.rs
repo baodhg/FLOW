@@ -10,6 +10,8 @@ use flow_terminal::{Supervisor, Terminal, TerminalConfig, TerminalError, Termina
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody};
 
+use crate::worktree_command::WorktreeCommand;
+
 pub const GUARD_ARGUMENT: &str = "--guard-terminals";
 const DEFAULT_SHELL: &str = "/bin/zsh";
 const BUFFERED_BYTES: usize = 2 * 1024 * 1024;
@@ -31,6 +33,15 @@ enum Event {
         code: Option<u32>,
         signal: Option<String>,
     },
+}
+
+impl Event {
+    fn exited(status: Option<TerminalExitStatus>) -> Self {
+        Self::Exited {
+            code: status.as_ref().map(TerminalExitStatus::exit_code),
+            signal: status.and_then(|status| status.signal().map(str::to_owned)),
+        }
+    }
 }
 
 pub struct Terminals {
@@ -90,6 +101,32 @@ impl Terminals {
 
     pub fn attach(&self, id: u64, page: Channel<InvokeResponseBody>) -> Result<()> {
         self.show(self.terminal(id)?, page)
+    }
+
+    pub fn attach_command(
+        &self,
+        command: &WorktreeCommand,
+        page: Channel<InvokeResponseBody>,
+    ) -> Result<()> {
+        let id = command.terminal().id();
+        if self.supervisor.terminal(id).is_ok() {
+            return self.attach(id, page);
+        }
+        let copy = command.terminal().output_copy();
+        if copy.discarded > 0 {
+            send(
+                &page,
+                &Event::Discarded {
+                    bytes: copy.discarded,
+                },
+            );
+        }
+        let shown = [command.heading().as_bytes(), &copy.bytes].concat();
+        page.send(InvokeResponseBody::Raw(shown)).map_err(|error| {
+            Error::new(ErrorCode::Internal, "cannot show the kept output").caused_by(error)
+        })?;
+        send(&page, &Event::exited(wait_for_exit(command.terminal())));
+        Ok(())
     }
 
     fn show(&self, terminal: Terminal, page: Channel<InvokeResponseBody>) -> Result<()> {
@@ -279,14 +316,7 @@ fn deliver(terminal: &Terminal, view: &View, page: &Channel<InvokeResponseBody>)
             }
         }
     }
-    let status = wait_for_exit(terminal);
-    send(
-        page,
-        &Event::Exited {
-            code: status.as_ref().map(TerminalExitStatus::exit_code),
-            signal: status.and_then(|status| status.signal().map(str::to_owned)),
-        },
-    );
+    send(page, &Event::exited(wait_for_exit(terminal)));
 }
 
 fn send(page: &Channel<InvokeResponseBody>, event: &Event) {

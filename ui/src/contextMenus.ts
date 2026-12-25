@@ -23,6 +23,7 @@ const COPY_PATH: MenuSpec = { id: "copy-path", label: "Sao chép đường dẫn
 function ownOf({ kind, isPreview, isRunning }: TabMenuInput): MenuSpec[] {
   if (kind === "file") return [{ id: "keep", label: "Giữ tab", disabled: !isPreview, tip: isPreview ? undefined : "Tab đã được giữ" }, COPY_PATH, { id: "copy-relative", label: "Sao chép đường dẫn tương đối" }];
   if (kind === "agent") return [{ id: "stop", label: "Dừng agent", disabled: !isRunning, tip: isRunning ? undefined : "Agent không còn chạy" }, { id: "copy-branch", label: "Sao chép tên nhánh" }];
+  if (kind === "command") return [{ id: "stop", label: "Dừng lệnh", disabled: !isRunning, tip: isRunning ? undefined : "Lệnh không còn chạy" }];
   if (kind === "terminal") return [{ id: "lower", label: "Đưa xuống khung dưới" }];
   return [{ id: "copy-branch", label: "Sao chép tên nhánh" }];
 }

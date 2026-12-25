@@ -59,11 +59,14 @@ test("tab agent chỉ giữ khi phiên còn và đúng cây, số phiên dùng l
     { kind: "agent", session: 2, worktree: "/w/two" },
     { kind: "agent", session: 3, worktree: "/w/three" },
     { kind: "diff", worktree: "." },
+    { kind: "command", terminal: 7, worktree: "/w/two" },
+    { kind: "command", terminal: 8, worktree: "/w/two" },
   ];
   const state = { ...EMPTY_WORKSPACE, centre: tabs.reduce((all, tab) => openTab(all, tab as Parameters<typeof openTab>[1]), EMPTY_WORKSPACE.centre) };
-  const kept = withAgents(state, new Map([[1, ["/w/other"]], [2, ["/w/link", "/w/two"]]]));
-  assert.deepEqual(keys(kept), ["diff:.", "agent:2"]);
-  assert.equal(withAgents(kept, new Map([[2, ["/w/two"]]])), kept);
+  const kept = withAgents(state, new Map([[1, ["/w/other"]], [2, ["/w/link", "/w/two"]]]), new Map([[7, ["/w/two"]]]));
+  assert.ok(isWorkspaceState(JSON.parse(JSON.stringify(kept))));
+  assert.deepEqual(keys(kept), ["diff:.", "agent:2", "command:7"]);
+  assert.equal(withAgents(kept, new Map([[2, ["/w/two"]]]), new Map([[7, ["/w/two"]]])), kept);
 });
 
 test("tab phiên cũ của lần chạy trước bị đóng, tab mở trong lần này được giữ", () => {

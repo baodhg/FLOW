@@ -179,6 +179,18 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSettings.agents` | danh sách `AgentDefinition` | Các agent do người dùng cấu hình |
 | `AgentSettings.agent_permission` | `ask`, `auto` hoặc `full_access` | Quyền chung của mọi agent; `ask` thì không ghi vào tệp |
 | `AgentSettings.other` | bảng JSON | Các mục cài đặt khác được giữ nguyên khi lưu |
+| `WorktreeSetup.setup` | chuỗi hoặc null | Lệnh chạy trong PTY riêng, thư mục là worktree mới |
+| `WorktreeSetup.archive` | chuỗi hoặc null | Lệnh lưu trữ chạy trước khi xoá worktree |
+| `WorktreeSetup.copy` | danh sách đường dẫn tương đối | Tệp chép từ worktree gốc; tệp có sẵn không bị ghi đè và tệp thiếu được báo |
+| `WorktreeSetup.shared` | danh sách đường dẫn tương đối | Thư mục trong worktree gốc được liên kết vào worktree mới |
+| `WorktreeSetup.startup` | `wait` hoặc `now` | Cách agent khởi chạy so với lệnh setup |
+| `ResolvedWorktreeSetup.setup` | chuỗi hoặc null | Lệnh setup đang có hiệu lực |
+| `ResolvedWorktreeSetup.archive` | chuỗi hoặc null | Lệnh archive đang có hiệu lực |
+| `ResolvedWorktreeSetup.copy` | danh sách đường dẫn tương đối | Tệp sẽ chép khi tạo worktree |
+| `ResolvedWorktreeSetup.shared` | danh sách đường dẫn tương đối | Thư mục sẽ liên kết khi tạo worktree |
+| `ResolvedWorktreeSetup.startup` | `wait` hoặc `now` | Cách khởi chạy agent so với setup |
+| `ResolvedWorktreeSetup.source` | `repo` hoặc `personal` | Nguồn cấu hình đang có hiệu lực; cài đặt cá nhân ưu tiên hơn repo |
+| `ResolvedWorktreeSetup.approved` | đúng hoặc sai | Lệnh được phép chạy: cài đặt cá nhân luôn đúng, lệnh repo chỉ đúng khi đã duyệt |
 | `AgentDefinition.name` | chuỗi | Tên chọn agent |
 | `AgentDefinition.program` | đường dẫn hoặc tên | Chương trình người dùng chỉ định; chỉ có tên thì tìm trong `PATH` |
 | `AgentDefinition.arguments` | danh sách chuỗi | Tham số cố định trong tệp cài đặt |
@@ -221,15 +233,21 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.branch` | chuỗi | Nhánh của cây lúc phiên bắt đầu |
 | `AgentSessionInfo.worktree` | đường dẫn | Cây agent đang chạy |
 | `AgentSessionInfo.owns_worktree` | đúng hoặc sai | Đúng khi FLOW tạo worktree cho phiên này; chỉ khi đó mới xoá được từ phiên |
-| `AgentSessionInfo.state` | chuỗi | `running`, `waiting`, `exited`, `stopped` khi người dùng bấm Dừng, hoặc `failed` |
+| `AgentSessionInfo.state` | chuỗi | `setup` khi agent đang chờ lệnh setup, `running`, `waiting`, `exited`, `stopped` khi người dùng bấm Dừng, hoặc `failed` |
 | `AgentSessionInfo.exit_code` | số nguyên hoặc null | Mã thoát agent |
-| `AgentSessionInfo.running_seconds` | số nguyên | Số giây đã chạy; dừng đếm khi tiến trình kết thúc |
+| `AgentSessionInfo.running_seconds` | số nguyên | Số giây đã chạy, kể cả lúc chờ setup; dừng đếm khi tiến trình kết thúc |
 | `AgentSessionInfo.error` | chuỗi hoặc null | Lỗi tiến trình hoặc đọc đầu ra |
 | `AgentSessionInfo.source` | `hook` hoặc `guess` | Nguồn trạng thái hiện tại |
 | `AgentSessionInfo.source_reason` | `no_hook`, `hook_unreadable` hoặc null | Mã lý do trạng thái được đoán; null khi hook báo |
 | `AgentSessionInfo.source_error` | chuỗi tiếng Anh hoặc null | Nguyên nhân không đọc được tệp trạng thái |
 | `AgentSessionInfo.question` | chuỗi hoặc null | Câu hỏi cần người dùng trả lời |
 | `AgentSessionInfo.invalid_hook_lines` | số nguyên | Số dòng trạng thái hook sai định dạng trong tệp Desk |
+| `AgentSessionInfo.has_started` | đúng hoặc sai | Tiến trình agent đã được mở; sai khi đang chờ setup hoặc setup không thành công |
+| `AgentSessionInfo.setup` | `WorktreeCommandInfo` hoặc null | Lệnh setup của phiên |
+| `AgentSessionInfo.archive` | `WorktreeCommandInfo` hoặc null | Lần chạy archive gần nhất của phiên |
+| `WorktreeCommandInfo.terminal` | số nguyên | Mã terminal chạy lệnh, dùng để mở tab và để dừng |
+| `WorktreeCommandInfo.state` | `running`, `done`, `failed`, `stopped` hoặc `timed_out` | Trạng thái lệnh; `stopped` là người dùng dừng |
+| `WorktreeCommandInfo.exit_code` | số nguyên hoặc null | Mã thoát; null khi đang chạy hoặc bị tín hiệu dừng |
 
 ### Hook trạng thái agent
 
@@ -402,6 +420,20 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `FileList.paths` | danh sách chuỗi | Đường dẫn tệp tính từ worktree, xếp theo tên, tối đa 20.000 |
 | `FileList.omitted` | bảng lý do → số | Số mục không hiện theo `OmitReason`; một thư mục tính là một mục, chưa đếm tệp bên trong |
 | `FileList.capped` | số nguyên | Số tệp vượt giới hạn nên không trả về |
+
+### `flow.worktree.toml`
+
+Tệp nằm ở gốc repo. Các trường `setup`, `archive`, `copy` và `shared` có thể bỏ; `startup` mặc định là `wait`.
+
+```toml
+setup = "npm ci"
+archive = "npm run archive"
+copy = [".env.local", "config/local.json"]
+shared = ["node_modules"]
+startup = "wait"
+```
+
+Đường dẫn trong `copy` và `shared` là tương đối với gốc repo. Đường dẫn tuyệt đối và thành phần `..` bị từ chối.
 
 ### Kênh tìm dần
 

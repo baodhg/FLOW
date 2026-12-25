@@ -420,3 +420,37 @@ fn tiến_trình_tiền_cảnh_theo_lệnh_đang_chạy_rồi_trở_lại_shell(
     assert_eq!(terminal.foreground_process()?, None);
     Ok(())
 }
+
+#[test]
+fn terminal_hiện_đủ_đầu_ra_còn_bản_sao_chỉ_giữ_phần_cuối_và_đếm_phần_bỏ() -> TestResult {
+    let directory = tempdir()?;
+    let supervisor = Supervisor::new(1024 * 1024);
+    let id = flow_terminal::reserve_id();
+    let arguments = [
+        "-c".to_owned(),
+        "head -c 9000 /dev/zero | tr '\\0' x; printf end".to_owned(),
+    ];
+    let terminal = supervisor.open(
+        TerminalConfig::new(directory.path())
+            .program("/bin/sh", &arguments)
+            .reserved(id)
+            .copying_last(1000)
+            .heading("$ setup\r\n"),
+    )?;
+    assert_eq!(terminal.id(), id);
+    let started = Instant::now();
+    let mut shown = Vec::new();
+    while started.elapsed() < Duration::from_secs(5) {
+        let Some(bytes) = terminal.next_output(Duration::from_millis(100))? else {
+            break;
+        };
+        shown.extend(bytes);
+    }
+    assert!(shown.starts_with(b"$ setup\r\nxxx"));
+    assert_eq!(shown.len(), 9 + 9003);
+    let copy = terminal.output_copy();
+    assert_eq!(copy.bytes.len(), 1000);
+    assert!(copy.bytes.ends_with(b"xend"));
+    assert_eq!(copy.discarded, 8003);
+    Ok(())
+}

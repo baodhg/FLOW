@@ -3,16 +3,17 @@ import { test } from "node:test";
 import { groupByState, needsAttention, problemOf, treeActivity, unassigned } from "./activity.ts";
 import type { AgentSession, BranchStatus, ChangedFile } from "./core.ts";
 
-const session = (id: number, state: AgentSession["state"], worktree = "/a"): AgentSession => ({ id, name: `agent-${id}`, provider: "Example", branch: "main", worktree, owns_worktree: false, state, exit_code: null, running_seconds: 0, error: null });
+const session = (id: number, state: AgentSession["state"], worktree = "/a"): AgentSession => ({ id, name: `agent-${id}`, provider: "Example", branch: "main", worktree, owns_worktree: false, state, exit_code: null, running_seconds: 0, error: null, has_started: true, setup: null, archive: null, resumed_from: null, resumed_title: null });
 const file = (path: string, ...sessions: number[]): ChangedFile => ({ path, status: "modified", changed_at: 1, sessions });
 const status = (files: ChangedFile[], files_omitted = 0, worktree = "/a"): BranchStatus => ({ worktree, start: null, current: null, changed_files: files.length, files, files_omitted, files_error: null, trail: null, error: null });
 const paths = (files: ChangedFile[]) => files.map(({ path }) => path);
 
 test("nhóm phiên theo trạng thái, việc cần người dùng đứng trước, bỏ nhóm rỗng", () => {
-  const groups = groupByState([session(1, "exited"), session(2, "running"), session(3, "failed"), session(4, "waiting"), session(5, "running")]);
+  const groups = groupByState([session(1, "exited"), session(2, "running"), session(3, "failed"), session(4, "waiting"), session(5, "running"), session(6, "setup")]);
   assert.deepEqual(groups.map(({ title, sessions }) => [title, sessions.map(({ id }) => id)]), [
     ["Đang chờ", [4]],
     ["Lỗi", [3]],
+    ["Đang setup", [6]],
     ["Đang chạy", [2, 5]],
     ["Đã xong", [1]],
   ]);

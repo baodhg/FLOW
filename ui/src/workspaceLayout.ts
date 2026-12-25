@@ -6,6 +6,7 @@ export type WorkTab =
   | { kind: "diff"; worktree: string; branch?: string }
   | { kind: "file"; path: string; worktree: string; isPreview?: boolean }
   | { kind: "terminal"; id: string; worktree: string }
+  | { kind: "command"; terminal: number; worktree: string }
   | { kind: "history"; session: string; worktree: string; isPreview?: boolean };
 
 export interface TabGroup {
@@ -27,6 +28,7 @@ export const EMPTY_CENTRE: Centre = { tree: FIRST_GROUP, groups: { [FIRST_GROUP]
 export function tabKey(tab: WorkTab): string {
   if (tab.kind === "agent") return `agent:${tab.session}`;
   if (tab.kind === "diff") return tab.branch === undefined ? `diff:${tab.worktree}` : `branch:${JSON.stringify([tab.worktree, tab.branch])}`;
+  if (tab.kind === "command") return `command:${tab.terminal}`;
   if (tab.kind === "history") return `history:${tab.session}`;
   return tab.kind === "file" ? `file:${tab.path}` : `terminal:${tab.id}`;
 }
@@ -137,6 +139,7 @@ function isWorkTab(value: unknown): value is WorkTab {
   const tab = value as WorkTab | null;
   if (typeof tab !== "object" || tab === null || typeof tab.worktree !== "string") return false;
   if (tab.kind === "agent") return typeof tab.session === "number";
+  if (tab.kind === "command") return typeof tab.terminal === "number";
   if (tab.kind === "file") return typeof tab.path === "string";
   if (tab.kind === "history") return typeof tab.session === "string";
   if (tab.kind === "terminal") return typeof tab.id === "string";

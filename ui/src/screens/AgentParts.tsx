@@ -10,6 +10,7 @@ import type { ShownAgent } from "./useAgents";
 import "./agent-hooks.css";
 
 const STATES: Record<ShownAgent["state"], { icon: StatusIconState; name: string }> = {
+  setup: { icon: "current", name: "Đang chờ setup" },
   running: { icon: "current", name: "Đang chạy" },
   waiting: { icon: "waiting", name: "Đang chờ" },
   exited: { icon: "done", name: "Đã xong" },

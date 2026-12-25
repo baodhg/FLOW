@@ -12,3 +12,8 @@ test("giữ nguồn, lý do và câu hỏi hook từ IPC", () => {
 test("nêu lý do khi trạng thái được đoán", () => {
   assert.deepEqual(sourceForSession(base), { source: "guess", source_reason: "Chưa cài hook, trạng thái được đoán theo terminal", question: null });
 });
+
+test("agent chưa mở vì đang chờ setup thì trạng thái không phải là đoán", () => {
+  const waiting = { state: "setup", has_started: false, source: "guess", source_reason: "no_hook" } as Parameters<typeof sourceForSession>[0];
+  assert.deepEqual(sourceForSession(waiting), { source: undefined, source_reason: null, question: null });
+});
