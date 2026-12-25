@@ -9,6 +9,7 @@ use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::exact_search::{ExactHit, ExactMatcher, ExactOptions, exact_search_page};
 use flow_local::git;
 use flow_local::output::{Failure, Request, Success, Warning};
+use flow_local::past_sessions::{PastSessionList, PastSessionPage, PastSessions};
 use flow_local::workspace::{self, FileList, FolderListing, Workspace};
 use rfd::FileDialog;
 use serde::{Deserialize, Serialize};
@@ -21,7 +22,7 @@ use crate::agents::{AgentList, AgentPlace, AgentRequest, AgentRuntime, AgentSess
 use crate::branches::BranchStatus;
 use crate::folder::{OpenedFolder, Selection};
 use crate::folder_changes::{self, FolderChanges};
-use crate::places::{Place, worktree_folder};
+use crate::places::{Place, allowed_folders, worktree_folder};
 use crate::review::{self, WorktreeList};
 use crate::settings::SettingsFile;
 use crate::terminals::Terminals;
@@ -637,6 +638,55 @@ pub fn remove_agent_worktree(
 #[tauri::command(async)]
 pub fn forget_agent_session(id: u64, agents: State<'_, AgentRuntime>) -> Answer<()> {
     answer("forget_agent_session", |_| agents.forget(id))
+}
+
+#[tauri::command(async)]
+pub fn list_past_sessions(
+    query: String,
+    reload: bool,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    past: State<'_, PastSessions>,
+) -> Answer<Success<PastSessionList>> {
+    answer("list_past_sessions", |request| {
+        let folders = allowed_folders(&selection, &agents.registry)?;
+        Ok(Success {
+            data: past.list(&folders, &query, reload)?,
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn read_past_session(
+    id: String,
+    before: Option<usize>,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    past: State<'_, PastSessions>,
+) -> Answer<Success<PastSessionPage>> {
+    answer("read_past_session", |request| {
+        let folders = allowed_folders(&selection, &agents.registry)?;
+        Ok(Success {
+            data: past.read(&folders, &id, before)?,
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn resume_past_session(
+    id: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    past: State<'_, PastSessions>,
+) -> Answer<AgentSessionInfo> {
+    answer("resume_past_session", |_| {
+        let folders = allowed_folders(&selection, &agents.registry)?;
+        agents.resume(&past.find(&folders, &id)?)
+    })
 }
 
 fn pick_folder<R: Runtime>(app: &AppHandle<R>) -> Result<Option<PathBuf>> {

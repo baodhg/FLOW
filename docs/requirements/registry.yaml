@@ -450,13 +450,13 @@ requirements:
     decision: agreed
     source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Chỉ đọc bản ghi phiên của Claude và Codex trên máy khi người dùng mở Lịch sử
       - Không dựng chỉ mục trên đĩa, không gửi đi, không đưa vào MCP
       - Tệp hỏng hoặc quá lớn được đếm kèm lý do; bí mật bị che
       - Tiếp tục phiên mở agent mới bằng lệnh tiếp tục của agent đó; worktree đã xoá thì không cho tiếp tục
-    evidence: []
+    evidence: [src/transcripts.rs, src/past_sessions.rs, tests/past_sessions.rs, desk/src/agents.rs, desk/tests/past_sessions.rs, ui/src/screens/HistoryList.tsx, ui/src/screens/HistoryTab.tsx, ui/src/pastSessions.test.ts]
 
   - id: REQ-038
     title: Lệnh cài đặt khi tạo worktree
@@ -502,9 +502,10 @@ requirements:
     decision: agreed
     source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Có menu ở tab, nhóm tab, worktree và phiên agent
       - Chỉ gọi thao tác đã có; thao tác không dùng được thì mờ kèm lý do
-      - Dùng được bằng bàn phím: mũi tên, Enter, Esc
-    evidence: []
+      - Dùng được bằng bàn phím: mũi tên, Home, End, Enter, Esc
+      - Menu tự đóng khi cửa sổ đổi kích thước hoặc mất focus, và nằm trọn trong cửa sổ
+    evidence: [ui/src/contextMenus.ts, ui/src/contextMenus.test.ts, ui/src/kit/ContextMenu.tsx, ui/src/kit/MenuList.tsx, ui/src/screens/Workspace.tsx, ui/src/screens/TabGroups.tsx, ui/src/screens/WorktreeTree.tsx]

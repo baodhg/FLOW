@@ -23,6 +23,7 @@ use std::error::Error;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use flow_local::past_sessions::PastSessions;
 use folder::Selection;
 use search_path::{LOGIN_SHELL_LIMIT, SearchPath};
 use settings::SettingsFile;
@@ -39,6 +40,7 @@ pub fn configure<R: Runtime>(
     terminals: Terminals,
     settings: SettingsFile,
     path: SearchPath,
+    past_sessions: PastSessions,
     confirmation: window::Confirmation<R>,
 ) -> Builder<R> {
     #[cfg(target_os = "macos")]
@@ -58,6 +60,7 @@ pub fn configure<R: Runtime>(
         ))
         .manage(terminals)
         .manage(settings)
+        .manage(past_sessions)
         .invoke_handler(tauri::generate_handler![
             commands::current_folder,
             commands::choose_folder,
@@ -89,6 +92,9 @@ pub fn configure<R: Runtime>(
             commands::list_worktrees,
             commands::folder_changes,
             commands::read_diff,
+            commands::list_past_sessions,
+            commands::read_past_session,
+            commands::resume_past_session,
             #[cfg(target_os = "macos")]
             monitor::resources,
             #[cfg(target_os = "macos")]
@@ -104,6 +110,7 @@ pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     if let Some(folder) = folder {
         selection.choose(&folder)?;
     }
+    let home = std::env::home_dir().ok_or("cannot find the home folder")?;
     let app = configure(
         tauri::Builder::default()
             .menu(window::menu)
@@ -112,6 +119,7 @@ pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
         Terminals::from_user()?,
         SettingsFile::from_user(),
         SearchPath::of_login_shell(terminals::user_shell(), LOGIN_SHELL_LIMIT),
+        PastSessions::new(home),
         window::Confirmation::by(window::ask_to_save),
     )
     .build(context())?;

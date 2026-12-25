@@ -1,0 +1,61 @@
+import type { WorkTab } from "./workspaceLayout.ts";
+
+export interface MenuSpec {
+  id: string;
+  label: string;
+  badge?: string;
+  disabled?: boolean;
+  tip?: string;
+  startsGroup?: boolean;
+  isDanger?: boolean;
+}
+
+interface TabMenuInput {
+  kind: WorkTab["kind"];
+  isPreview: boolean;
+  hasOthers: boolean;
+  hasRight: boolean;
+  isRunning: boolean;
+}
+
+const COPY_PATH: MenuSpec = { id: "copy-path", label: "Sao chép đường dẫn" };
+
+function ownOf({ kind, isPreview, isRunning }: TabMenuInput): MenuSpec[] {
+  if (kind === "file") return [{ id: "keep", label: "Giữ tab", disabled: !isPreview, tip: isPreview ? undefined : "Tab đã được giữ" }, COPY_PATH, { id: "copy-relative", label: "Sao chép đường dẫn tương đối" }];
+  if (kind === "agent") return [{ id: "stop", label: "Dừng agent", disabled: !isRunning, tip: isRunning ? undefined : "Agent không còn chạy" }, { id: "copy-branch", label: "Sao chép tên nhánh" }];
+  if (kind === "terminal") return [{ id: "lower", label: "Đưa xuống khung dưới" }];
+  return [{ id: "copy-branch", label: "Sao chép tên nhánh" }];
+}
+
+export function tabMenu(input: TabMenuInput): MenuSpec[] {
+  const own = ownOf(input);
+  return [
+    { id: "close", label: "Đóng", badge: "⌘W" },
+    { id: "close-others", label: "Đóng tab khác", disabled: !input.hasOthers, tip: input.hasOthers ? undefined : "Không có tab khác trong nhóm" },
+    { id: "close-right", label: "Đóng tab bên phải", disabled: !input.hasRight, tip: input.hasRight ? undefined : "Không có tab bên phải" },
+    { id: "close-tree", label: "Đóng các tab cùng cây" },
+    { id: "split-row", label: "Chia sang phải", badge: "⌘\\", startsGroup: true },
+    { id: "split-column", label: "Chia xuống dưới", badge: "⇧⌘\\" },
+    ...own.map((item, index) => (index === 0 ? { ...item, startsGroup: true } : item)),
+  ];
+}
+
+export function treeMenu({ hasTabs, hasBranch }: { hasTabs: boolean; hasBranch: boolean }): MenuSpec[] {
+  return [
+    { id: "agent", label: "Phiên agent mới", badge: "⌘N" },
+    { id: "diff", label: "Xem diff" },
+    { ...COPY_PATH, startsGroup: true },
+    { id: "copy-branch", label: "Sao chép tên nhánh", disabled: !hasBranch, tip: hasBranch ? undefined : "Worktree không có nhánh hiện tại" },
+    { id: "close-tree", label: "Đóng các tab của cây", disabled: !hasTabs, tip: hasTabs ? undefined : "Cây này chưa có tab", startsGroup: true },
+  ];
+}
+
+export function sessionMenu({ isRunning }: { isRunning: boolean }): MenuSpec[] {
+  return [
+    { id: "open", label: "Mở" },
+    { id: "stop", label: "Dừng agent", disabled: !isRunning, tip: isRunning ? undefined : "Agent không còn chạy" },
+    { id: "forget", label: "Bỏ khỏi danh sách", disabled: isRunning, tip: isRunning ? "Dừng agent trước" : undefined },
+    { id: "copy-branch", label: "Sao chép tên nhánh", startsGroup: true },
+    COPY_PATH,
+  ];
+}

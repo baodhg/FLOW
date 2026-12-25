@@ -255,3 +255,4 @@
 .ws-session-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ag-cloud { display: inline-flex; flex: none; color: var(--fl-muted); }
 .ag-cloud svg { width: 13px; height: 13px; }
+.ws-context-error { position: fixed; z-index: 1000; left: 16px; bottom: 16px; max-width: min(520px, calc(100vw - 32px)); padding: 10px 14px; border: 1px solid var(--fl-fail); border-radius: 10px; color: var(--fl-fail); background: var(--fl-surface); box-shadow: var(--fl-raised); overflow-wrap: anywhere; }

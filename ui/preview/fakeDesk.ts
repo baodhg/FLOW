@@ -1,5 +1,6 @@
 import type { AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList } from "../src/core";
 import { changes as plainFolderChanges, plainFolder } from "./fake/plain-folder";
+import { handlers as sessionHistoryHandlers } from "./fake/session-history";
 
 interface Channel<Message> {
   onmessage: (message: Message) => void;
@@ -57,14 +58,14 @@ let agents: AgentList = {
   path_error: null,
 };
 
-let nextSession = 5;
+let nextSession = 7;
 let sessions: AgentSession[] = [
-  { id: 1, name: "claude", provider: "Anthropic", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null },
-  { id: 2, name: "codex", provider: "OpenAI", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null },
-  { id: 3, name: "claude", provider: "Anthropic", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null },
-  { id: 4, name: "codex", provider: "OpenAI", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null },
-  { id: 5, name: "claude", provider: "Anthropic", branch: "", worktree: plainFolder, owns_worktree: false, state: "running", exit_code: null, running_seconds: 56, error: null },
-  { id: 6, name: "codex", provider: "OpenAI", branch: "", worktree: plainFolder, owns_worktree: false, state: "waiting", exit_code: null, running_seconds: 124, error: null },
+  { id: 1, name: "claude", provider: "Anthropic", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, resumed_from: null, resumed_title: null },
+  { id: 2, name: "codex", provider: "OpenAI", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, resumed_from: null, resumed_title: null },
+  { id: 3, name: "claude", provider: "Anthropic", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null, resumed_from: null, resumed_title: null },
+  { id: 4, name: "codex", provider: "OpenAI", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, resumed_from: null, resumed_title: null },
+  { id: 5, name: "claude", provider: "Anthropic", branch: "", worktree: plainFolder, owns_worktree: false, state: "running", exit_code: null, running_seconds: 56, error: null, resumed_from: null, resumed_title: null },
+  { id: 6, name: "codex", provider: "OpenAI", branch: "", worktree: plainFolder, owns_worktree: false, state: "waiting", exit_code: null, running_seconds: 124, error: null, resumed_from: null, resumed_title: null },
 ];
 
 const branchName = (tree: string) => sessions.find((session) => session.worktree === tree)?.branch ?? "main";
@@ -195,6 +196,8 @@ const handlers: Record<string, Handler> = {
       exit_code: null,
       running_seconds: 0,
       error: null,
+      resumed_from: null,
+      resumed_title: null,
     };
     sessions = [...sessions, session];
     return session;
@@ -258,6 +261,7 @@ const handlers: Record<string, Handler> = {
   resources: () => ({ interval_seconds: 1, samples: [], pressure: "normal", core_groups: [] }),
   resource_apps: () => ({ apps: [], total: 0, measuring: false }),
   close_resources: () => null,
+  ...sessionHistoryHandlers,
 };
 
 class FakeChannel<Message> implements Channel<Message> {
