@@ -82,6 +82,7 @@ export interface AgentSession {
   has_started: boolean;
   setup: WorktreeCommand | null;
   archive: WorktreeCommand | null;
+  agent_session_id: string | null;
   resumed_from: string | null;
   resumed_title: string | null;
 }

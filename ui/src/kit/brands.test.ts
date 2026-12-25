@@ -61,7 +61,7 @@ test("agent chưa rõ hoặc mã lạ thì vẽ cùng một hình trung tính, k
   for (const { path } of BRANDS) assert.ok(!neutral.includes(path));
 });
 
-test("logo luôn giữ màu hãng cho phép: Claude cam, OpenAI đen hoặc trắng, không ăn theo màu chữ", () => {
+test("logo mặc định giữ màu hãng với Claude cam và OpenAI đen hoặc trắng", () => {
   assert.match(draw({ family: "claude" }), /color:#D97757/i);
   assert.match(draw({ family: "codex" }), /color:var\(--fl-logo-mono\)/);
   const tokens = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
@@ -80,4 +80,12 @@ test("logo hãng dùng lớp riêng, không trùng lớp logo FLOW ở thanh bê
 
 test("cỡ truyền vào áp cho cả logo và hình trung tính", () => {
   for (const family of ["claude", "codex", null]) assert.match(draw({ family, size: 12 }), /width:12px;height:12px/);
+});
+
+test("nút chính cho logo đơn sắc cùng màu chữ và giữ màu riêng của Claude", () => {
+  const kit = readFileSync(new URL("./kit.css", import.meta.url), "utf8");
+  const primary = kit.match(/\.fl-root \.fl-button-primary\s*\{([^}]*)\}/)?.[1] ?? "";
+  assert.match(primary, /--fl-logo-mono:\s*currentColor;/);
+  assert.match(draw({ family: "codex" }), /color:var\(--fl-logo-mono\)/);
+  assert.match(draw({ family: "claude" }), /color:#D97757/i);
 });

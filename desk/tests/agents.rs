@@ -233,6 +233,7 @@ fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> Test
     let session = fs::read_to_string(session_file)?;
     assert!(!session.is_empty());
     HookStore::new(hook_state).record(HookEvent {
+        session_id: None,
         session,
         event: "waiting".to_owned(),
         question: Some("Allow command?".to_owned()),
@@ -279,6 +280,7 @@ fn hook_báo_xong_khi_tiến_trình_còn_sống_thì_phiên_vẫn_đang_hoạt_�
     }
     let session = fs::read_to_string(session_file)?;
     HookStore::new(hook_state).record(HookEvent {
+        session_id: None,
         session,
         event: "done".to_owned(),
         question: None,
@@ -318,6 +320,7 @@ fn trạng_thái_hook_working_không_ghi_đè_tiến_trình_đã_thoát() -> Tes
     }
     let session = fs::read_to_string(session_file)?;
     HookStore::new(hook_state).record(HookEvent {
+        session_id: None,
         session,
         event: "working".to_owned(),
         question: None,
@@ -500,6 +503,7 @@ fn chỉ_hook_hợp_lệ_mới_nhất_của_chính_phiên_được_đổi_trạn
     let store = HookStore::new(path);
     let emit = |session: &str, event: &str, at_ms: u64, question: &str| {
         store.record(HookEvent {
+            session_id: None,
             session: session.to_owned(),
             event: event.to_owned(),
             at_ms,

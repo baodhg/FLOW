@@ -1,7 +1,8 @@
 use std::fs;
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use flow_desk::folder::Selection;
@@ -100,6 +101,55 @@ impl Desk {
         self.call("resume_past_session", json!({ "id": id }))
     }
 
+    fn start_in_repo(&self, agent: &str) -> Value {
+        self.call(
+            "create_agent_session",
+            json!({"worktree":"repo","agent":agent,"place":{"kind":"here"}}),
+        )
+        .unwrap()
+    }
+
+    fn hook_key(&self, agent: &str) -> String {
+        let path = self.base.join(format!("{agent}.seen.hook"));
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Ok(text) = fs::read_to_string(&path)
+                && text.ends_with('\n')
+            {
+                fs::remove_file(&path).unwrap();
+                return text.trim().to_owned();
+            }
+            assert!(Instant::now() < deadline, "missing hook key");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn emit(&self, key: &str, state: &str, input: &Value) {
+        self.emit_raw(key, state, &input.to_string());
+    }
+
+    fn emit_raw(&self, key: &str, state: &str, input: &str) {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_flow-desk"))
+            .args(["--flow-agent-hook", state])
+            .env("FLOW_AGENT_HOOK_STATE", self.base.join("agent-hooks.jsonl"))
+            .env("FLOW_AGENT_HOOK_SESSION", key)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        write!(child.stdin.take().unwrap(), "{input}").unwrap();
+        assert!(child.wait().unwrap().success());
+    }
+
+    fn live(&self, session: &Value) -> Value {
+        let all = self.call("list_agent_sessions", json!({})).unwrap();
+        all.as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == session["id"])
+            .unwrap()
+            .clone()
+    }
+
     fn claude(&self, id: &str, folder: &Path) {
         let line = json!({
             "type": "user",
@@ -159,7 +209,8 @@ fn recorder(base: &Path, name: &str) -> PathBuf {
     fs::create_dir_all(base.join("bin")).unwrap();
     let seen = base.join(format!("{name}.seen"));
     let script = format!(
-        "#!/bin/sh\n{{ pwd -P; printf '%s\\n' \"$@\" end; }} > '{}'\nsleep 60\n",
+        "#!/bin/sh\nprintf '%s\\n' \"$FLOW_AGENT_HOOK_SESSION\" > '{}.hook'\n{{ pwd -P; printf '%s\\n' \"$@\" end; }} > '{}'\nsleep 60\n",
+        seen.display(),
         seen.display()
     );
     fs::write(&program, script).unwrap();
@@ -320,4 +371,180 @@ fn không_chuyển_mã_phiên_cũ_cho_cli_khác_dù_tên_agent_vẫn_như_cũ() 
     );
     assert!(!desk.base.join("codex.seen").exists());
     assert!(!desk.base.join("claude.seen").exists());
+}
+
+fn claude_hook(id: &str) -> Value {
+    json!({"session_id":id, "transcript_path":format!("/home/user/.claude/projects/-repo/{id}.jsonl")})
+}
+
+fn codex_hook(id: &str) -> Value {
+    json!({"session_id":id, "transcript_path":format!("/home/user/.codex/sessions/2026/12/26/rollout-2026-12-26T01-02-03-{id}.jsonl")})
+}
+
+#[test]
+fn hai_phiên_mới_cùng_thư_mục_ghép_theo_mã_hook_và_chặn_mở_trùng() {
+    let desk = Desk::open();
+    let repo = desk.base.join("open/repo");
+    desk.claude(CLAUDE_ID, &repo);
+    desk.claude(PLAIN_ID, &repo);
+    desk.codex(CODEX_ID, &repo);
+    desk.list();
+    let first = desk.start_in_repo("claude");
+    let one = desk.hook_key("claude");
+    let second = desk.start_in_repo("claude");
+    let two = desk.hook_key("claude");
+    let codex = desk.start_in_repo("codex");
+    let three = desk.hook_key("codex");
+    desk.emit(&two, "waiting", &claude_hook(PLAIN_ID));
+    desk.emit(&one, "done", &claude_hook(CLAUDE_ID));
+    desk.emit(&three, "working", &codex_hook(CODEX_ID));
+    for (session, id) in [(&first, CLAUDE_ID), (&second, PLAIN_ID), (&codex, CODEX_ID)] {
+        let live = desk.live(session);
+        assert_eq!(live["agent_session_id"], id);
+        assert_eq!(live["resumed_from"], Value::Null);
+        assert!(message(&desk.resume(id).unwrap_err()).contains("already running"));
+    }
+}
+
+#[test]
+fn đổi_mã_sau_khi_tiếp_tục_thì_chỉ_chặn_mã_hiện_tại_đúng_họ_cli() {
+    let desk = Desk::open();
+    let repo = desk.base.join("open/repo");
+    desk.claude(CLAUDE_ID, &repo);
+    desk.claude(PLAIN_ID, &repo);
+    desk.codex(CODEX_ID, &repo);
+    desk.list();
+    let first = desk.resume(CLAUDE_ID).unwrap();
+    let key = desk.hook_key("claude");
+    desk.emit(&key, "working", &json!({}));
+    assert!(message(&desk.resume(CLAUDE_ID).unwrap_err()).contains("already running"));
+    desk.emit(&key, "working", &claude_hook(PLAIN_ID));
+    desk.emit(&key, "done", &json!({}));
+    assert_eq!(desk.live(&first)["resumed_from"], CLAUDE_ID);
+    assert!(message(&desk.resume(PLAIN_ID).unwrap_err()).contains("already running"));
+    desk.resume(CLAUDE_ID).unwrap();
+    desk.emit(&key, "working", &claude_hook(CODEX_ID));
+    assert_eq!(desk.live(&first)["agent_session_id"], CODEX_ID);
+    desk.resume(CODEX_ID).unwrap();
+    desk.resume(PLAIN_ID).unwrap();
+}
+
+#[test]
+fn mã_hook_sai_được_đếm_không_lưu_giá_trị_và_không_ghi_đè_mã_đúng() {
+    let desk = Desk::open();
+    let session = desk.start_in_repo("codex");
+    let key = desk.hook_key("codex");
+    desk.emit(&key, "working", &json!({}));
+    assert!(desk.live(&session)["agent_session_id"].is_null());
+    desk.emit(&key, "working", &codex_hook(CODEX_ID));
+    for bad in [
+        json!("not-a-session"),
+        json!(123),
+        json!("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+    ] {
+        desk.emit(&key, "done", &json!({"session_id":bad}));
+    }
+    let live = desk.live(&session);
+    assert_eq!(live["invalid_hook_lines"], 3);
+    assert_eq!(live["state"], "done");
+    assert_eq!(live["agent_session_id"], CODEX_ID);
+    let contents = fs::read_to_string(desk.base.join("agent-hooks.jsonl")).unwrap();
+    assert!(!contents.contains("not-a-session"));
+}
+
+#[test]
+fn hook_thiếu_mã_vẫn_báo_trạng_thái_còn_json_hỏng_bị_đếm_và_bỏ_qua() {
+    let desk = Desk::open();
+    let session = desk.start_in_repo("claude");
+    let key = desk.hook_key("claude");
+    desk.emit(&key, "working", &claude_hook(CLAUDE_ID));
+    desk.emit(&key, "waiting", &json!({}));
+    desk.emit_raw(&key, "done", r#"{"session_id":"#);
+    let live = desk.live(&session);
+    assert_eq!(live["invalid_hook_lines"], 1);
+    assert_eq!(live["state"], "waiting");
+    assert_eq!(live["agent_session_id"], CLAUDE_ID);
+}
+
+#[test]
+fn hai_lệnh_tiếp_tục_đồng_thời_chỉ_mở_một_phiên() {
+    let desk = Desk::open();
+    let repo = desk.base.join("open/repo");
+    desk.claude(CLAUDE_ID, &repo);
+    let history = desk.app.state::<flow_local::past_sessions::PastSessions>();
+    let past = history.find(&[repo], CLAUDE_ID).unwrap();
+    let agents = desk.app.state::<flow_desk::agents::AgentRuntime>();
+    let ready = std::sync::Barrier::new(2);
+    let resume = || {
+        ready.wait();
+        agents.resume(&past)
+    };
+    let results = std::thread::scope(|scope| {
+        let other = scope.spawn(resume);
+        [resume(), other.join().unwrap()]
+    });
+    assert_eq!(results.iter().filter(|answer| answer.is_ok()).count(), 1);
+    let error = results.into_iter().find_map(Result::err).unwrap();
+    assert!(error.to_string().contains("already running"), "{error}");
+}
+
+#[test]
+fn hook_từ_cli_con_khác_họ_không_chiếm_phiên_cha_ở_cả_hai_chiều() {
+    let desk = Desk::open();
+    let repo = desk.base.join("open/repo");
+    desk.claude(CLAUDE_ID, &repo);
+    desk.codex(CODEX_ID, &repo);
+    desk.list();
+    for (agent, id, parent, child) in [
+        (
+            "claude",
+            CLAUDE_ID,
+            claude_hook(CLAUDE_ID),
+            codex_hook(CODEX_ID),
+        ),
+        (
+            "codex",
+            CODEX_ID,
+            codex_hook(CODEX_ID),
+            claude_hook(CLAUDE_ID),
+        ),
+    ] {
+        let session = desk.start_in_repo(agent);
+        let key = desk.hook_key(agent);
+        desk.emit(&key, "working", &parent);
+        desk.emit(&key, "done", &child);
+        let live = desk.live(&session);
+        assert_eq!(live["agent_session_id"], id);
+        assert_eq!(live["state"], "running");
+        assert_eq!(
+            live["invalid_hook_lines"],
+            if agent == "claude" { 1 } else { 2 }
+        );
+        assert!(message(&desk.resume(id).unwrap_err()).contains("already running"));
+    }
+    let log = fs::read_to_string(desk.base.join("agent-hooks.jsonl")).unwrap();
+    assert!(!log.contains("/home/user"));
+}
+
+#[test]
+fn chưa_rõ_họ_hook_vẫn_cập_nhật_trạng_thái_nhưng_không_gán_mã() {
+    let desk = Desk::open();
+    let session = desk.start_in_repo("codex");
+    let key = desk.hook_key("codex");
+    desk.emit(
+        &key,
+        "working",
+        &json!({"session_id":CODEX_ID,"transcript_path":null}),
+    );
+    assert!(desk.live(&session)["agent_session_id"].is_null());
+    desk.emit(&key, "working", &codex_hook(CODEX_ID));
+    desk.emit(
+        &key,
+        "waiting",
+        &json!({"session_id":PLAIN_ID,"message":"Allow?"}),
+    );
+    let live = desk.live(&session);
+    assert_eq!(live["agent_session_id"], CODEX_ID);
+    assert_eq!(live["state"], "waiting");
+    assert_eq!(live["question"], "Allow?");
 }
