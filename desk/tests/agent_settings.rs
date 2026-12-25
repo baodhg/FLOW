@@ -5,7 +5,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
 use flow_desk::agent_launch::{
-    AgentChange, Choice, EnvironmentChange, LaunchReview, Permission, readable,
+    AgentChange, Choice, EnvironmentChange, LaunchReview, Permission, Review, readable,
 };
 use flow_desk::agents::{AgentDefinition, AgentRegistry};
 use flow_desk::search_path::SearchPath;

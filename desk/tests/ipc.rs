@@ -11,7 +11,6 @@ use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
 use flow_desk::window::{self, Confirmation};
-use flow_local::past_sessions::PastSessions;
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
@@ -44,7 +43,7 @@ impl Desk {
             terminals,
             settings,
             SearchPath::inherited(),
-            PastSessions::new(home.path().to_owned()),
+            home.path().to_path_buf(),
             confirmation,
         )
         .build(flow_desk::context())
@@ -524,4 +523,40 @@ fn không_soát_được_worktree_ngoài_thư_mục_đã_chọn() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn lệnh_thêm_server_mcp_hỏi_trước_khi_ghi_và_không_trả_giá_trị_bí_mật() {
+    let agrees = Arc::new(AtomicBool::new(false));
+    let shown = Arc::new(Mutex::new(String::new()));
+    let (answer, seen) = (Arc::clone(&agrees), Arc::clone(&shown));
+    let desk = Desk::asking(
+        None,
+        Confirmation::by(move |_, review| {
+            *seen.lock().unwrap() = format!("{}\n{review}", review.title());
+            answer.load(Ordering::Relaxed)
+        }),
+    );
+    let text = ["PASS=hunter2 flow-no-such-program", "--token", "hunter3"].join(" ");
+    let paste = desk
+        .call("read_mcp_paste", json!({ "text": text }))
+        .unwrap();
+    assert_eq!(paste["found"][0]["name"], "flow-no-such-program");
+    let request = json!({ "text": text, "names": ["flow-no-such-program"] });
+    let failure = desk.call("add_mcp_servers", request.clone()).unwrap_err();
+    let message = failure["error"]["message"].as_str().unwrap();
+    assert!(message.contains("not confirmed"), "{message}");
+    assert!(!desk.home.path().join("settings.json").exists());
+
+    agrees.store(true, Ordering::Relaxed);
+    let list = desk.call("add_mcp_servers", request).unwrap();
+    assert_eq!(list["servers"][0]["last_check"]["state"], "command_missing");
+    let shown = shown.lock().unwrap();
+    assert!(
+        shown.contains("flow-no-such-program --token •••"),
+        "{shown}"
+    );
+    for text in [paste.to_string(), list.to_string(), shown.clone()] {
+        assert!(!text.contains("hunter"), "{text}");
+    }
 }

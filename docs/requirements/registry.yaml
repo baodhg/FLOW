@@ -479,13 +479,13 @@ requirements:
     decision: agreed
     source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Thêm bằng lệnh, URL hoặc khối `mcpServers`; giá trị bí mật luôn bị che
       - Mỗi server ghi rõ gửi dữ liệu tới đâu và trạng thái kiểm gần nhất
       - Bật theo agent và theo repo; truyền cho agent bằng cờ khi khởi chạy, không sửa cấu hình agent
       - Chỉ chạy hoặc kết nối server khi người dùng thêm hoặc bấm kiểm lại; OAuth để đợt sau
-    evidence: []
+    evidence: [desk/src/mcp_servers.rs, desk/src/mcp_paste.rs, desk/src/mcp_check.rs, desk/src/mcp_delivery.rs, desk/src/agent_mcp_config.rs, desk/tests/mcp_paste.rs, desk/tests/mcp_servers.rs, desk/tests/ipc.rs, ui/src/screens/McpSettings.tsx, ui/src/mcpServers.test.ts]
 
   - id: REQ-040
     title: Mở thư mục không có git
