@@ -700,6 +700,8 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 
 ## Bản bàn giao Handoff v1
 
+`HandoffStore` quản lý bản mới nhất theo thư mục repo và mã nhiệm vụ.
+
 `Handoff` mô tả một nhiệm vụ giữa các phiên. `version` là 1. `task` mang mã `id`, mục tiêu `goal` và trạng thái `status`. `source` nêu agent, dự án, nhãn worktree, nhánh, commit và trạng thái qua `agent`, `project`, `worktree`, `branch`, `commit`, `state`.
 
 `decisions` và `constraints` là quyết định và ràng buộc. `completed`, `in_progress`, `pending` phân biệt việc đã xong, phần đang dở và việc chưa bắt đầu. `files` là tên tệp tương đối. `attempts` ghi cách đã thử. Mỗi mục `verification` có phép kiểm `check`, kết quả `result` và tham chiếu `reference`. `unknowns` là thông tin chưa rõ, `omissions` là phần lược bỏ, `next` gợi ý bước tiếp.

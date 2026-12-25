@@ -5,7 +5,7 @@
 ```
 4 Giao diện   main · commands · mcp_access · mcp_protocol · mcp_tools
 3 Đầu ra      output
-2 Khả năng    handoff · ask · retrieval · exact_search · search · definitions · context · bench · page · past_sessions · agent_usage
+2 Khả năng    handoff_store · handoff · ask · retrieval · exact_search · search · definitions · context · bench · page · past_sessions · agent_usage
 1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
 0 Nền         error · process · text
 ```
@@ -20,6 +20,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `mcp_access` | 4 giao diện | Cấp và kiểm tra quyền MCP theo thư mục của người dùng | không |
 | `commands` | 4 giao diện | Mỗi lệnh gọi lõi và soạn kết quả | `ask`, `bench`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `output`, `page`, `runtime`, `search`, `workspace` |
 | `output` | 3 đầu ra | Lớp bọc JSON, metadata, cảnh báo, schema | `ask`, `bench`, `branch_trail`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `page`, `runtime`, `search`, `workspace` |
+| `handoff_store` | 2 khả năng | Kho bản bàn giao riêng theo repo và nhiệm vụ | `handoff` |
 | `handoff` | 2 khả năng | Kiểm dữ liệu bàn giao giữa các agent | `workspace` |
 | `ask` | 2 khả năng | Hỏi model và kiểm từng trích dẫn | `context`, `error`, `harness`, `retrieval`, `runtime`, `search`, `workspace` |
 | `bench` | 2 khả năng | Đo tốc độ với prompt lấy từ mã thật | `error`, `machine`, `runtime`, `workspace` |

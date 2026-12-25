@@ -9,6 +9,7 @@ pub mod error;
 pub mod exact_search;
 pub mod git;
 pub mod handoff;
+pub mod handoff_store;
 pub mod harness;
 pub mod machine;
 pub mod output;

@@ -76,6 +76,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 
 | Tệp | Việc |
 |---|---|
+| `src/handoff_store.rs` | Tách bản bàn giao theo repo, khóa và thay tệp riêng |
 | `src/handoff.rs` | Đọc và kiểm bản bàn giao v1 |
 | `src/main.rs` | Đọc tham số, in kết quả, chọn mã thoát |
 | `src/mcp_protocol.rs` | Vòng đời giao thức MCP stdio |
