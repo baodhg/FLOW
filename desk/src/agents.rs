@@ -885,6 +885,16 @@ impl AgentRuntime {
         })?;
         let settings = self.registry.settings()?;
         let definition = settings.definition(&past.agent)?;
+        require(
+            Family::of(&definition).is_some_and(|family| family.name() == past.agent),
+            ErrorCode::InvalidArgument,
+            || {
+                format!(
+                    "the configured program does not match the {} session",
+                    past.agent
+                )
+            },
+        )?;
         let launch = Launch::resuming(&definition, settings.agent_permission, &past.id)?;
         let workplace = Workplace {
             run_in: PathBuf::from(&past.folder),
