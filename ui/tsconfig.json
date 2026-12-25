@@ -13,6 +13,6 @@
     "allowImportingTsExtensions": true,
     "types": ["react", "react-dom"]
   },
-  "include": ["src"],
+  "include": ["src", "preview"],
   "exclude": ["src/**/*.test.ts"]
 }
