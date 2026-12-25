@@ -12,6 +12,8 @@ const COMMANDS: &[&str] = &[
     "acknowledge_terminal",
     "close_terminal",
     "list_configured_agents",
+    "list_agent_hooks",
+    "set_agent_hook",
     "refresh_agent_models",
     "set_agent_enabled",
     "save_agent_launch",

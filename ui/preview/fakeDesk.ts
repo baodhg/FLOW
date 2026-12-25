@@ -1,4 +1,5 @@
-import type { AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList } from "../src/core";
+import type { AgentHookStatus, AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList } from "../src/core";
+import { fakeAgentHooks } from "./fake/agent-hooks";
 
 interface Channel<Message> {
   onmessage: (message: Message) => void;
@@ -58,11 +59,13 @@ let agents: AgentList = {
 
 let nextSession = 5;
 let sessions: AgentSession[] = [
-  { id: 1, name: "claude", provider: "Anthropic", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null },
-  { id: 2, name: "codex", provider: "OpenAI", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null },
-  { id: 3, name: "claude", provider: "Anthropic", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null },
-  { id: 4, name: "codex", provider: "OpenAI", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null },
+  { id: 1, name: "claude", provider: "Anthropic", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, source: "hook", source_reason: null, question: null },
+  { id: 2, name: "codex", provider: "OpenAI", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, source: "hook", source_reason: null, question: "Cho phép chạy npm test?" },
+  { id: 3, name: "claude", provider: "Anthropic", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null, source: "guess", source_reason: "Chưa cài hook, đoán theo terminal", question: null },
+  { id: 4, name: "codex", provider: "OpenAI", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, source: "guess", source_reason: "Chưa cài hook, đoán theo terminal", question: null },
 ];
+
+let hookStatuses: AgentHookStatus[] = fakeAgentHooks;
 
 const branchName = (tree: string) => sessions.find((session) => session.worktree === tree)?.branch ?? "main";
 
@@ -167,6 +170,11 @@ const handlers: Record<string, Handler> = {
   acknowledge_terminal: () => null,
   close_terminal: () => null,
   list_configured_agents: () => agents,
+  list_agent_hooks: () => hookStatuses,
+  set_agent_hook: ({ agent, installed }) => {
+    hookStatuses = hookStatuses.map((item) => item.agent === agent ? { ...item, status: installed === true ? "installed" : "missing" } : item);
+    return hookStatuses;
+  },
   set_agent_enabled: ({ name, enabled }) => {
     agents = { ...agents, agents: agents.agents.map((item) => (item.name === name ? { ...item, enabled: Boolean(enabled) } : item)) };
     return agents;
@@ -190,6 +198,9 @@ const handlers: Record<string, Handler> = {
       exit_code: null,
       running_seconds: 0,
       error: null,
+      source: "guess",
+      source_reason: "Chưa cài hook, đoán theo terminal",
+      question: null,
     };
     sessions = [...sessions, session];
     return session;

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
+use flow_desk::agent_hooks::{HookEvent, HookStore};
 use flow_desk::agents::{AgentDefinition, AgentRegistry, AgentSupervisor, WorktreeManager};
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
@@ -201,6 +202,53 @@ fn agent_giả_chạy_trong_worktree_và_dừng_được() -> TestResult {
     )?;
     supervisor.stop(id)?;
     assert!(!supervisor.has_running());
+    Ok(())
+}
+
+#[test]
+fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> TestResult {
+    let root = TempDir::new()?;
+    let hook_state = root.path().join("agent-hooks.jsonl");
+    let session_file = root.path().join("session");
+    let definition = AgentDefinition {
+        arguments: vec![
+            "-c".to_owned(),
+            format!(
+                "printf %s \"$FLOW_AGENT_HOOK_SESSION\" > {}; sleep 20",
+                session_file.display()
+            ),
+        ],
+        enabled: true,
+        ..AgentDefinition::new("fake", Path::new("/bin/sh"), "local")
+    };
+    let pty = Arc::new(Supervisor::new(16 * 1024));
+    let supervisor = AgentSupervisor::with_hook_state(Arc::clone(&pty), hook_state.clone());
+    let id = supervisor.start(&definition, "main".to_owned(), root.path())?;
+    for _ in 0..40 {
+        if session_file.is_file() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let session = fs::read_to_string(session_file)?;
+    assert!(!session.is_empty());
+    HookStore::new(hook_state).record(HookEvent {
+        session,
+        event: "waiting".to_owned(),
+        question: Some("Allow command?".to_owned()),
+        at_ms: 1,
+    })?;
+    use std::io::Write;
+    let mut state = fs::OpenOptions::new()
+        .append(true)
+        .open(root.path().join("agent-hooks.jsonl"))?;
+    state.write_all(b"{broken}\n")?;
+    let listed = supervisor.session(id).unwrap();
+    assert_eq!(listed.source, "hook");
+    assert_eq!(listed.state, "waiting");
+    assert_eq!(listed.question.as_deref(), Some("Allow command?"));
+    assert_eq!(listed.invalid_hook_lines, 1);
+    supervisor.stop(id)?;
     Ok(())
 }
 

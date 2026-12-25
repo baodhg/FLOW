@@ -54,6 +54,7 @@ import { count } from "../format";
 import { LEVELS, MODULES, SAFEGUARDS, SETTINGS, SHARED_DATA, SHORTCUTS, isLevel, isUsable, matchesWords, sharingKey, valueOf, withValue } from "./settingsCatalog";
 import type { Level, Module, ModuleId, Overrides, Setting, SettingId, SettingValue } from "./settingsCatalog";
 import { AgentRow, AllAgentsPermission } from "./AgentSettings";
+import { AgentHookSettings } from "./AgentHookSettings";
 import type { Agents } from "./useAgents";
 
 export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
@@ -311,6 +312,7 @@ export function SettingsPage({ module, onModule, overrides, onOverrides, repos, 
       return [
         ...(pathError ? [{ key: "path", text: ["PATH"], node: <SettingRow icon={<TerminalIcon />} label="PATH" error={`${PATH_PROBLEM}: ${pathError.message}`} /> }] : []),
         ...(permission ? [{ key: "permission", text: ["Quyền của mọi agent", ...PERMISSIONS.map(({ label }) => label)], node: <AllAgentsPermission permission={permission} onSave={agents.saveLaunch} /> }] : []),
+        { key: "hooks", text: ["Hooks trạng thái", "Claude Code", "Codex"], node: <AgentHookSettings /> },
         ...listed.map((agent) => ({
           key: `agent:${agent.name}`,
           text: [agent.name, agent.provider, "lệnh model effort quyền tham số môi trường"],

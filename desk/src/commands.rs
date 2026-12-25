@@ -494,6 +494,31 @@ pub fn list_configured_agents(agents: State<'_, AgentRuntime>) -> Answer<AgentLi
 }
 
 #[tauri::command(async)]
+pub fn list_agent_hooks(
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Vec<crate::agent_hooks::HookStatus>> {
+    answer("list_agent_hooks", |_| Ok(agents.hooks.list()))
+}
+
+#[tauri::command(async)]
+pub fn set_agent_hook(
+    agent: String,
+    installed: bool,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Vec<crate::agent_hooks::HookStatus>> {
+    answer("set_agent_hook", |_| {
+        agents.hooks.set(&agent, installed).map_err(|error| {
+            flow_local::error::Error::new(
+                flow_local::error::ErrorCode::Internal,
+                format!("cannot update {agent} hook configuration"),
+            )
+            .caused_by(error)
+        })?;
+        Ok(agents.hooks.list())
+    })
+}
+
+#[tauri::command(async)]
 pub fn refresh_agent_models(name: String, agents: State<'_, AgentRuntime>) -> Answer<AgentList> {
     answer("refresh_agent_models", |_| {
         agents.registry.refresh_model_catalog(&name)

@@ -62,6 +62,16 @@ export interface AgentSession {
   exit_code: number | null;
   running_seconds: number;
   error: string | null;
+  source?: "hook" | "guess";
+  source_reason?: string | null;
+  question?: string | null;
+  invalid_hook_lines?: number;
+}
+
+export interface AgentHookStatus {
+  agent: "claude" | "codex";
+  status: "installed" | "missing" | "error";
+  error: string | null;
 }
 
 export type AgentPlace = { kind: "new_worktree"; name: string; base: string } | { kind: "here" };
@@ -292,6 +302,8 @@ interface Commands {
   acknowledge_terminal: { input: { id: number; bytes: number }; output: null };
   close_terminal: { input: { id: number }; output: null };
   list_configured_agents: { input: undefined; output: AgentList };
+  list_agent_hooks: { input: undefined; output: AgentHookStatus[] };
+  set_agent_hook: { input: { agent: AgentHookStatus["agent"]; installed: boolean }; output: AgentHookStatus[] };
   refresh_agent_models: { input: { name: string }; output: AgentList };
   set_agent_enabled: { input: { name: string; enabled: boolean }; output: AgentList };
   save_agent_launch: { input: { change: AgentChange }; output: AgentList };
@@ -347,6 +359,8 @@ export const resizeTerminal = (id: number, size: TerminalSize) => call("resize_t
 export const acknowledgeTerminal = (id: number, bytes: number) => call("acknowledge_terminal", { id, bytes });
 export const closeTerminal = (id: number) => call("close_terminal", { id });
 export const listConfiguredAgents = () => call("list_configured_agents");
+export const listAgentHooks = () => call("list_agent_hooks");
+export const setAgentHook = (agent: AgentHookStatus["agent"], installed: boolean) => call("set_agent_hook", { agent, installed });
 export const refreshAgentModels = (name: string) => call("refresh_agent_models", { name });
 export const setAgentEnabled = (name: string, enabled: boolean) => call("set_agent_enabled", { name, enabled });
 export const saveAgentLaunch = (change: AgentChange) => call("save_agent_launch", { change });

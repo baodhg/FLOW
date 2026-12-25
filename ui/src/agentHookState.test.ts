@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { AgentSession } from "./core.ts";
+import { sourceForSession } from "./agentHookState.ts";
+
+const base: AgentSession = { id: 1, name: "claude", provider: "Anthropic", branch: "main", worktree: ".", owns_worktree: false, state: "waiting", exit_code: null, running_seconds: 1, error: null };
+
+test("giữ nguồn, lý do và câu hỏi hook từ IPC", () => {
+  assert.deepEqual(sourceForSession({ ...base, source: "hook", source_reason: null, question: "Cho phép lệnh?" }), { source: "hook", source_reason: null, question: "Cho phép lệnh?" });
+});
+
+test("nêu lý do khi trạng thái được đoán", () => {
+  assert.deepEqual(sourceForSession(base), { source: "guess", source_reason: "Chưa cài hook, đoán theo terminal", question: null });
+});

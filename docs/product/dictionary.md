@@ -216,6 +216,22 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.exit_code` | số nguyên hoặc null | Mã thoát agent |
 | `AgentSessionInfo.running_seconds` | số nguyên | Số giây đã chạy; dừng đếm khi tiến trình kết thúc |
 | `AgentSessionInfo.error` | chuỗi hoặc null | Lỗi tiến trình hoặc đọc đầu ra |
+| `AgentSessionInfo.source` | `hook` hoặc `guess` | Nguồn trạng thái hiện tại |
+| `AgentSessionInfo.source_reason` | chuỗi hoặc null | Lý do trạng thái được đoán; null khi hook báo |
+| `AgentSessionInfo.question` | chuỗi hoặc null | Câu hỏi cần người dùng trả lời |
+| `AgentSessionInfo.invalid_hook_lines` | số nguyên | Số dòng trạng thái hook sai định dạng trong tệp Desk |
+
+### Hook trạng thái agent
+
+| Trường | Kiểu | Nghĩa |
+|---|---|---|
+| `HookEvent.session` | chuỗi | Mã phiên Desk truyền cho hook |
+| `HookEvent.event` | chuỗi | Trạng thái do sự kiện hook báo |
+| `HookEvent.question` | chuỗi hoặc null | Câu hỏi của agent nếu sự kiện có câu hỏi |
+| `HookEvent.at_ms` | số nguyên | Thời điểm hook ghi bản ghi, mili giây Unix |
+| `HookStatus.agent` | `claude` hoặc `codex` | Agent có cấu hình hook |
+| `HookStatus.status` | `installed`, `missing` hoặc `error` | Trạng thái đọc từ tệp cấu hình agent |
+| `HookStatus.error` | chuỗi hoặc null | Nguyên nhân khi không đọc được cấu hình |
 | `BranchStatus.worktree` | đường dẫn | Cây được theo dõi |
 | `BranchStatus.start` | `BranchPoint` hoặc null | Điểm xuất phát của cây; null khi không chụp được |
 | `BranchStatus.current` | `BranchPoint` hoặc null | Nhánh và commit hiện tại; null khi không đọc được |
