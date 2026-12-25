@@ -44,7 +44,7 @@ Theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), `desk/` là crat
 ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 ```
 
-- Trang gọi được 28 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent và nơi chạy: worktree mới hoặc chính cây đó; chương trình, tham số và môi trường lấy từ cài đặt người dùng. `save_agent_launch` đổi các mục này, và chỉ ghi sau khi người dùng bấm Lưu ở hộp xác nhận của hệ điều hành.
+- Trang gọi được 31 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent, nơi chạy và lựa chọn setup; chương trình, tham số và môi trường lấy từ cài đặt người dùng. `save_agent_launch` đổi các mục này, và chỉ ghi sau khi người dùng bấm Lưu ở hộp xác nhận của hệ điều hành. Cấu hình setup đọc từ `flow.worktree.toml` hoặc cài đặt cá nhân theo repo; duyệt lệnh repo gắn với repo, tệp chép không ghi đè và thư mục dùng chung là liên kết.
 - Người dùng chọn thư mục bằng tham số khi mở Desk hoặc hộp thoại của hệ điều hành. Trang không gửi được thư mục gốc.
 - `read_file` chỉ mở tệp mà `search_stream` đọc được; `workspace` tự kiểm đường dẫn.
 - `list_files` chỉ đọc tên tệp của một worktree, đi qua `Place::find`, dừng ở 20.000 tệp và đếm phần không hiện theo lý do. Tệp nhị phân hoặc quá lớn vẫn có tên vì nội dung chưa được đọc; mở ra mới báo lý do. Repo lồng bên trong không được đi vào. Trang đọc lại mỗi lần mở bảng Đi tới, giữ trong bộ nhớ và bỏ danh sách của worktree không còn cần; việc tìm khớp chạy ở trang.

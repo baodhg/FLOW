@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -134,6 +134,9 @@ pub struct AgentSessionInfo {
     pub exit_code: Option<u32>,
     pub running_seconds: u64,
     pub error: Option<String>,
+    pub setup_output: Option<String>,
+    pub setup_exit_code: Option<u32>,
+    pub setup_state: Option<String>,
 }
 
 impl AgentSessionInfo {
@@ -166,6 +169,10 @@ impl AgentRegistry {
             path,
             model_catalogs: Arc::default(),
         }
+    }
+
+    pub fn settings_file(&self) -> &SettingsFile {
+        &self.file
     }
 
     pub fn list(&self) -> Result<AgentList> {
@@ -498,6 +505,8 @@ struct RunningAgent {
     was_stopped: bool,
     exit_code: Option<u32>,
     error: Option<String>,
+    setup_output: Option<String>,
+    setup_exit_code: Option<u32>,
 }
 
 impl Default for AgentSupervisor {
@@ -516,6 +525,10 @@ impl AgentSupervisor {
             sessions: Mutex::new(HashMap::new()),
         }
     }
+
+    pub fn terminal_supervisor(&self) -> Arc<Supervisor> {
+        Arc::clone(&self.pty)
+    }
 }
 
 impl AgentSupervisor {
@@ -532,6 +545,9 @@ impl AgentSupervisor {
                 repository: None,
                 folder: worktree.to_path_buf(),
                 branch,
+                setup_output: None,
+                setup_exit_code: None,
+                pending_setup: None,
             },
         )
     }
@@ -576,6 +592,8 @@ impl AgentSupervisor {
                     was_stopped: false,
                     exit_code: None,
                     error: None,
+                    setup_output: place.setup_output,
+                    setup_exit_code: place.setup_exit_code,
                 },
             );
         Ok(id)
@@ -623,6 +641,17 @@ impl AgentSupervisor {
                     exit_code: session.exit_code,
                     running_seconds: session.ran_for.unwrap_or(ran_for).as_secs(),
                     error: session.error.clone(),
+                    setup_output: session.setup_output.clone(),
+                    setup_exit_code: session.setup_exit_code,
+                    setup_state: session.setup_output.as_ref().map(|_| {
+                        if session.setup_exit_code == Some(0) {
+                            "done".to_owned()
+                        } else if session.setup_exit_code.is_some() {
+                            "failed".to_owned()
+                        } else {
+                            "running".to_owned()
+                        }
+                    }),
                 }
             })
             .collect();
@@ -722,12 +751,21 @@ pub struct AgentRuntime {
     pub supervisor: Arc<AgentSupervisor>,
     pub branches: BranchWatch,
     worktrees: WorktreeManager,
+    setup_jobs: Mutex<HashMap<u64, Arc<Mutex<SetupProgress>>>>,
+    archived_worktrees: Mutex<HashSet<u64>>,
+}
+
+#[derive(Clone)]
+struct SetupProgress {
+    output: String,
+    exit_code: Option<u32>,
 }
 
 pub struct AgentRequest<'a> {
     pub agent: &'a str,
     pub from: &'a Path,
     pub place: &'a AgentPlace,
+    pub run_setup: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -742,6 +780,9 @@ struct Workplace {
     repository: Option<PathBuf>,
     folder: PathBuf,
     branch: String,
+    setup_output: Option<String>,
+    setup_exit_code: Option<u32>,
+    pending_setup: Option<String>,
 }
 
 impl AgentRuntime {
@@ -756,6 +797,8 @@ impl AgentRuntime {
             branches: BranchWatch::new(Arc::clone(&supervisor)),
             supervisor,
             worktrees: WorktreeManager::new(),
+            setup_jobs: Mutex::new(HashMap::new()),
+            archived_worktrees: Mutex::new(HashSet::new()),
         }
     }
 
@@ -765,7 +808,69 @@ impl AgentRuntime {
         require(definition.enabled, ErrorCode::InvalidArgument, || {
             "agent is disabled in settings".to_owned()
         })?;
-        let workplace = self.workplace(request, &settings)?;
+        let mut workplace = self.workplace(request, &settings)?;
+        if request.run_setup
+            && let Some(repository) = &workplace.repository
+        {
+            let setup = crate::worktree_setup::resolve(repository, self.registry.settings_file())?
+                .ok_or_else(|| {
+                    Error::new(
+                        ErrorCode::InvalidArgument,
+                        "the repository has no worktree setup configuration",
+                    )
+                })?;
+            require(
+                setup.source != "repo" || setup.approved,
+                ErrorCode::InvalidArgument,
+                || "approve the repository worktree setup command before running it".to_owned(),
+            )?;
+            let copy =
+                crate::worktree_setup::copy_files(repository, &workplace.folder, &setup.copy)?;
+            let existing =
+                crate::worktree_setup::link_shared(repository, &workplace.folder, &setup.shared)?;
+            let mut report = String::new();
+            if !copy.missing.is_empty() {
+                report.push_str(&format!(
+                    "Missing copy files: {}\n",
+                    copy.missing.join(", ")
+                ));
+            }
+            if !copy.existing.is_empty() {
+                report.push_str(&format!(
+                    "Copy files already present: {}\n",
+                    copy.existing.join(", ")
+                ));
+            }
+            if !existing.is_empty() {
+                report.push_str(&format!(
+                    "Shared folders already present: {}\n",
+                    existing.join(", ")
+                ));
+            }
+            workplace.setup_output = Some(report.clone());
+            if let Some(command) = setup.setup {
+                if setup.startup == "wait" {
+                    let pty = self.supervisor.terminal_supervisor();
+                    let result =
+                        crate::worktree_setup::run_setup(&pty, &workplace.folder, &command)?;
+                    let output = format!("{report}{}", result.output);
+                    workplace.setup_output = Some(output.clone());
+                    workplace.setup_exit_code = Some(result.exit_code);
+                    require(result.exit_code == 0, ErrorCode::InvalidArgument, || {
+                        format!(
+                            "worktree setup failed with exit code {}: {}",
+                            result.exit_code,
+                            output.trim()
+                        )
+                    })?;
+                } else {
+                    workplace.pending_setup = Some(command);
+                    workplace.setup_output = Some(format!("{report}Setup is running\n"));
+                }
+            } else {
+                workplace.setup_exit_code = Some(0);
+            }
+        }
         let start = StartPoint::capture(&workplace.folder);
         let launch = self.launch(&definition, settings.agent_permission);
         match launch.and_then(|launch| {
@@ -774,6 +879,32 @@ impl AgentRuntime {
         }) {
             Ok(id) => {
                 self.branches.begin(id, &workplace.folder, start);
+                if let Some(command) = workplace.pending_setup.clone() {
+                    let progress = Arc::new(Mutex::new(SetupProgress {
+                        output: workplace.setup_output.clone().unwrap_or_default(),
+                        exit_code: None,
+                    }));
+                    self.setup_jobs
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .insert(id, Arc::clone(&progress));
+                    let folder = workplace.folder.clone();
+                    let pty = self.supervisor.terminal_supervisor();
+                    thread::spawn(move || {
+                        let result = crate::worktree_setup::run_setup(&pty, &folder, &command);
+                        let mut progress = progress.lock().unwrap_or_else(PoisonError::into_inner);
+                        match result {
+                            Ok(result) => {
+                                progress.output.push_str(&result.output);
+                                progress.exit_code = Some(result.exit_code);
+                            }
+                            Err(error) => {
+                                progress.output.push_str(&error.to_string());
+                                progress.exit_code = Some(255);
+                            }
+                        }
+                    });
+                }
                 self.supervisor.session(id).ok_or_else(|| {
                     Error::new(ErrorCode::Internal, "started agent session is missing")
                 })
@@ -785,6 +916,34 @@ impl AgentRuntime {
                 Err(error)
             }
         }
+    }
+
+    pub fn list_sessions(&self) -> Vec<AgentSessionInfo> {
+        let mut sessions = self.supervisor.list();
+        let jobs = self
+            .setup_jobs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        for session in &mut sessions {
+            if let Some(job) = jobs.get(&session.id) {
+                let job = job.lock().unwrap_or_else(PoisonError::into_inner);
+                session.setup_output = Some(job.output.clone());
+                session.setup_exit_code = job.exit_code;
+                session.setup_state = Some(
+                    if job.exit_code.is_some() {
+                        if job.exit_code == Some(0) {
+                            "done"
+                        } else {
+                            "failed"
+                        }
+                    } else {
+                        "running"
+                    }
+                    .to_owned(),
+                );
+            }
+        }
+        sessions
     }
 
     fn launch(&self, definition: &AgentDefinition, all_agents: Permission) -> Result<Launch> {
@@ -816,6 +975,9 @@ impl AgentRuntime {
                 repository: None,
                 folder,
                 branch: branch.unwrap_or_else(|| "HEAD".to_owned()),
+                setup_output: None,
+                setup_exit_code: None,
+                pending_setup: None,
             });
         };
         let directory = settings.worktree_directory.as_deref().ok_or_else(|| {
@@ -830,13 +992,37 @@ impl AgentRuntime {
             repository: Some(repository),
             folder,
             branch: format!("agent/{name}"),
+            setup_output: None,
+            setup_exit_code: None,
+            pending_setup: None,
         })
     }
 
-    pub fn remove_worktree(&self, id: u64, confirmed: bool) -> Result<()> {
+    pub fn remove_worktree(
+        &self,
+        id: u64,
+        confirmed: bool,
+        archive_failed_confirmed: bool,
+    ) -> Result<()> {
         let session = self
             .supervisor
             .ended(id, "stop the agent before removing its worktree")?;
+        if let Some(job) = self
+            .setup_jobs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&id)
+            && job
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .exit_code
+                .is_none()
+        {
+            return Err(Error::new(
+                ErrorCode::InvalidArgument,
+                "finish worktree setup before removing its worktree",
+            ));
+        }
         let repository = self.supervisor.owner_of(id).ok_or_else(|| {
             Error::new(
                 ErrorCode::InvalidArgument,
@@ -849,6 +1035,46 @@ impl AgentRuntime {
         require(!is_shared, ErrorCode::InvalidArgument, || {
             "another agent is still running in this worktree".to_owned()
         })?;
+        let was_archived = self
+            .archived_worktrees
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(&id);
+        if !archive_failed_confirmed
+            && !was_archived
+            && let Some(setup) =
+                crate::worktree_setup::resolve(&repository, self.registry.settings_file())?
+            && let Some(command) = setup.archive.as_deref()
+        {
+            require(
+                setup.source != "repo" || setup.approved,
+                ErrorCode::InvalidArgument,
+                || {
+                    "approve the repository worktree setup command before running archive"
+                        .to_owned()
+                },
+            )?;
+            let pty = self.supervisor.terminal_supervisor();
+            let result =
+                crate::worktree_setup::run_setup(&pty, Path::new(&session.worktree), command)?;
+            require(result.exit_code == 0, ErrorCode::InvalidArgument, || {
+                format!(
+                    "worktree archive failed with exit code {}; confirm removal to continue; output: {}",
+                    result.exit_code,
+                    result.output.trim()
+                )
+            })?;
+            self.archived_worktrees
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(id);
+        }
+        if archive_failed_confirmed {
+            self.archived_worktrees
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(id);
+        }
         self.worktrees
             .remove(&repository, Path::new(&session.worktree), confirmed)?;
         self.forget(id)
@@ -857,6 +1083,14 @@ impl AgentRuntime {
     pub fn forget(&self, id: u64) -> Result<()> {
         self.supervisor.forget(id)?;
         self.branches.forget(id);
+        self.archived_worktrees
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+        self.setup_jobs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
         Ok(())
     }
 }

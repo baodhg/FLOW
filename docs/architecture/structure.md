@@ -146,6 +146,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/branches.rs` | Giữ điểm xuất phát của từng cây trong bộ nhớ, đọc nhánh mỗi giây khi cây có agent chạy, đẩy thay đổi cho trang |
 | `desk/src/file_changes.rs` | Gán tệp đã đổi cho phiên agent theo giờ sửa và khoảng agent chạy |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
+| `desk/src/worktree_setup.rs` | Cấu hình worktree, kiểm tra đường dẫn, chép tệp, liên kết dùng chung và chạy setup qua PTY |
 | `desk/src/review.rs` | Danh sách worktree để soát, mã worktree tính từ thư mục đang mở |
 | `desk/src/terminals.rs` | Mở terminal, gửi đầu ra theo nhịp đọc của trang, dừng khi thoát |
 | `desk/tests/config.rs` | Chính sách nội dung, capability và cửa sổ đúng như khai báo |
@@ -237,6 +238,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/worktrees.ts` | Tên, mã và nhánh của worktree để hiện |
 | `ui/src/screens/NewAgent.tsx` | Bảng tạo phiên: worktree mới hoặc chạy tại đây |
 | `ui/src/screens/AgentSettings.tsx` | Dòng agent và quyền chung trong Cài đặt |
+| `ui/src/screens/worktree-setup.css` | Kiểu cho công tắc setup, trạng thái PTY và đầu ra setup |
 | `ui/src/screens/AgentTab.tsx` | Tab phiên agent: đầu ra, dừng, đóng, xoá worktree |
 | `ui/src/screens/AgentParts.tsx` | Trạng thái, thời gian chạy và dòng nhánh của phiên |
 | `ui/src/screens/useAgents.ts` | Đọc agent, phiên và thư mục worktree |

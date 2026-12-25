@@ -1,0 +1,19 @@
+.ws-new-setup {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--fl-line);
+  color: var(--fl-ink);
+  font-size: 12px;
+}
+
+.ws-new-setup > svg { width: 14px; height: 14px; flex: none; color: var(--fl-muted); }
+.ws-new-setup code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px var(--fl-font-code); }
+.ws-new-setup > span { display: inline-flex; color: var(--fl-tip-attention); }
+.ws-new-setup > span svg { width: 13px; height: 13px; }
+.ws-new-setup .fl-switch { margin-left: auto; }
+
+.ws-setup-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; border: 1px solid var(--fl-line); border-radius: 6px; color: var(--fl-muted); }
+.ws-setup-status { margin: 8px 12px; padding: 8px 10px; border: 1px solid var(--fl-line); border-radius: 6px; background: var(--fl-surface); }
+.ws-setup-status pre { overflow: auto; max-height: 240px; margin: 0; color: var(--fl-muted); font: 11px/1.45 var(--fl-font-code); white-space: pre-wrap; }

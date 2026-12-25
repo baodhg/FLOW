@@ -463,13 +463,13 @@ requirements:
     decision: agreed
     source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Cấu hình từ cài đặt cá nhân hoặc `flow.worktree.toml` của repo
       - Lệnh từ repo phải được duyệt lần đầu và mỗi khi lệnh đổi
       - Lệnh chạy trong terminal riêng, người dùng thấy đầu ra và mã thoát
       - Chép tệp không ghi đè; thư mục dùng chung là liên kết; lệnh archive chạy trước khi xoá worktree
-    evidence: []
+    evidence: [desk/src/worktree_setup.rs, desk/src/commands.rs, desk/src/agents.rs, desk/src/lib.rs, desk/tests/agent_launch.rs, ui/src/core.ts, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/SettingsPage.tsx, ui/src/screens/settingsCatalog.ts, ui/src/screens/worktree-setup.css, ui/src/activity.test.ts, ui/preview/fakeDesk.ts, docs/product/design.md, docs/product/dictionary.md, docs/architecture/overview.md, docs/architecture/structure.md]
 
   - id: REQ-039
     title: Server MCP dùng chung cho mọi agent

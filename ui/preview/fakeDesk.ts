@@ -1,4 +1,4 @@
-import type { AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList } from "../src/core";
+import type { AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList, WorktreeSetupConfig } from "../src/core";
 
 interface Channel<Message> {
   onmessage: (message: Message) => void;
@@ -57,11 +57,12 @@ let agents: AgentList = {
 };
 
 let nextSession = 5;
+let setupConfig: WorktreeSetupConfig = { setup: "npm ci", archive: "npm run archive", copy: [".env.local"], shared: ["node_modules"], startup: "wait", source: "repo", approved: false };
 let sessions: AgentSession[] = [
-  { id: 1, name: "claude", provider: "Anthropic", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null },
-  { id: 2, name: "codex", provider: "OpenAI", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null },
-  { id: 3, name: "claude", provider: "Anthropic", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null },
-  { id: 4, name: "codex", provider: "OpenAI", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null },
+  { id: 1, name: "claude", provider: "Anthropic", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, setup_output: null, setup_exit_code: null, setup_state: null },
+  { id: 2, name: "codex", provider: "OpenAI", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, setup_output: null, setup_exit_code: null, setup_state: null },
+  { id: 3, name: "claude", provider: "Anthropic", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null, setup_output: null, setup_exit_code: null, setup_state: null },
+  { id: 4, name: "codex", provider: "OpenAI", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, setup_output: null, setup_exit_code: null, setup_state: null },
 ];
 
 const branchName = (tree: string) => sessions.find((session) => session.worktree === tree)?.branch ?? "main";
@@ -98,6 +99,8 @@ const statuses = (): BranchStatus[] =>
       files_error: null,
       trail: null,
       error: null,
+      setup_output: null,
+      setup_exit_code: null,
     };
   });
 
@@ -175,8 +178,17 @@ const handlers: Record<string, Handler> = {
   refresh_agent_models: () => agents,
   worktree_directory: () => "/preview/worktrees",
   choose_worktree_directory: () => "/preview/worktrees",
+  read_worktree_setup: () => setupConfig,
+  approve_worktree_setup: () => {
+    setupConfig = { ...setupConfig, approved: true };
+    return setupConfig;
+  },
+  save_personal_worktree_setup: ({ config }) => {
+    setupConfig = { ...(config as WorktreeSetupConfig), source: "personal", approved: true };
+    return setupConfig;
+  },
   list_agent_sessions: () => sessions,
-  create_agent_session: ({ worktree, agent: name, place }) => {
+  create_agent_session: ({ worktree, agent: name, place, run_setup }) => {
     const here = (place as { kind: string }).kind === "here";
     const branchOf = here ? branchName(String(worktree)) : `feat/${(place as { name: string }).name}`;
     const session: AgentSession = {
@@ -190,6 +202,9 @@ const handlers: Record<string, Handler> = {
       exit_code: null,
       running_seconds: 0,
       error: null,
+      setup_output: run_setup ? `> ${setupConfig.setup}\nadded 0 packages` : null,
+      setup_exit_code: run_setup ? 0 : null,
+      setup_state: run_setup ? "done" : null,
     };
     sessions = [...sessions, session];
     return session;

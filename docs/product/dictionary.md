@@ -170,6 +170,13 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSettings.agents` | danh sách `AgentDefinition` | Các agent do người dùng cấu hình |
 | `AgentSettings.agent_permission` | `ask`, `auto` hoặc `full_access` | Quyền chung của mọi agent; `ask` thì không ghi vào tệp |
 | `AgentSettings.other` | bảng JSON | Các mục cài đặt khác được giữ nguyên khi lưu |
+| `WorktreeSetup.setup` | chuỗi hoặc null | Lệnh chạy trong PTY worktree mới |
+| `WorktreeSetup.archive` | chuỗi hoặc null | Lệnh lưu trữ chạy trước khi xoá worktree |
+| `WorktreeSetup.copy` | danh sách đường dẫn tương đối | Tệp chép từ worktree gốc; tệp có sẵn không bị ghi đè và tệp thiếu được báo |
+| `WorktreeSetup.shared` | danh sách đường dẫn tương đối | Thư mục trong worktree gốc được liên kết vào worktree mới |
+| `WorktreeSetup.startup` | `wait` hoặc `now` | Cách agent khởi chạy so với lệnh setup |
+| `ResolvedWorktreeSetup.source` | `repo` hoặc `personal` | Nguồn cấu hình đang có hiệu lực; cài đặt cá nhân ưu tiên hơn repo |
+| `ResolvedWorktreeSetup.approved` | đúng hoặc sai | Lệnh repo hiện tại đã được duyệt theo repo hay chưa |
 | `AgentDefinition.name` | chuỗi | Tên chọn agent |
 | `AgentDefinition.program` | đường dẫn hoặc tên | Chương trình người dùng chỉ định; chỉ có tên thì tìm trong `PATH` |
 | `AgentDefinition.arguments` | danh sách chuỗi | Tham số cố định trong tệp cài đặt |
@@ -180,6 +187,23 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentDefinition.permission` | như `agent_permission`, có thể không có | Quyền riêng của agent; không có thì như mọi agent |
 | `AgentDefinition.environment` | bảng tên và giá trị | Biến môi trường thêm khi chạy agent |
 | `AgentDefinition.other` | bảng JSON | Mục khác của agent, giữ nguyên khi lưu |
+
+### `flow.worktree.toml`
+
+Tệp nằm ở gốc repo. Các trường `setup`, `archive`, `copy` và `shared` có thể bỏ; `startup` mặc định là `wait`.
+
+```toml
+setup = "npm ci"
+archive = "npm run archive"
+copy = [".env.local", "config/local.json"]
+shared = ["node_modules"]
+startup = "wait"
+```
+
+Đường dẫn trong `copy` và `shared` là tương đối với gốc repo. Đường dẫn tuyệt đối và thành phần `..` bị từ chối.
+
+| Trường | Kiểu | Nghĩa |
+|---|---|---|
 | `AgentInfo.name` | chuỗi | Tên agent |
 | `AgentInfo.provider` | chuỗi | Nhà cung cấp agent |
 | `AgentInfo.enabled` | đúng hoặc sai | Trạng thái bật trong cài đặt |
@@ -216,6 +240,9 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.exit_code` | số nguyên hoặc null | Mã thoát agent |
 | `AgentSessionInfo.running_seconds` | số nguyên | Số giây đã chạy; dừng đếm khi tiến trình kết thúc |
 | `AgentSessionInfo.error` | chuỗi hoặc null | Lỗi tiến trình hoặc đọc đầu ra |
+| `AgentSessionInfo.setup_output` | chuỗi hoặc null | Đầu ra setup worktree đã chạy |
+| `AgentSessionInfo.setup_exit_code` | số nguyên hoặc null | Mã thoát setup |
+| `AgentSessionInfo.setup_state` | `running`, `done`, `failed` hoặc null | Trạng thái setup đang chạy nền khi `startup = "now"` |
 | `BranchStatus.worktree` | đường dẫn | Cây được theo dõi |
 | `BranchStatus.start` | `BranchPoint` hoặc null | Điểm xuất phát của cây; null khi không chụp được |
 | `BranchStatus.current` | `BranchPoint` hoặc null | Nhánh và commit hiện tại; null khi không đọc được |

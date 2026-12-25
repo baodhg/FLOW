@@ -25,6 +25,7 @@ use crate::review::{self, WorktreeList};
 use crate::settings::SettingsFile;
 use crate::terminals::Terminals;
 use crate::window::Confirmation;
+use crate::worktree_setup::{self, ResolvedWorktreeSetup, WorktreeSetup};
 
 const MAX_PAGE: u8 = 100;
 
@@ -548,11 +549,85 @@ pub fn choose_worktree_directory<R: Runtime>(
     })
 }
 
+#[tauri::command]
+pub fn read_worktree_setup(
+    worktree: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    settings: State<'_, SettingsFile>,
+) -> Answer<Option<ResolvedWorktreeSetup>> {
+    answer("read_worktree_setup", |_| {
+        let repository = setup_repository(&selection, &agents, &worktree)?;
+        worktree_setup::resolve(&repository, &settings)
+    })
+}
+
+#[tauri::command]
+pub fn approve_worktree_setup(
+    worktree: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    settings: State<'_, SettingsFile>,
+) -> Answer<Option<ResolvedWorktreeSetup>> {
+    answer("approve_worktree_setup", |_| {
+        let repository = setup_repository(&selection, &agents, &worktree)?;
+        worktree_setup::approve(&repository, &settings)?;
+        worktree_setup::resolve(&repository, &settings)
+    })
+}
+
+#[tauri::command]
+pub fn save_personal_worktree_setup(
+    worktree: String,
+    config: WorktreeSetup,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    settings: State<'_, SettingsFile>,
+) -> Answer<Option<ResolvedWorktreeSetup>> {
+    answer("save_personal_worktree_setup", |_| {
+        let repository = setup_repository(&selection, &agents, &worktree)?;
+        worktree_setup::save_personal(&repository, config, &settings)?;
+        worktree_setup::resolve(&repository, &settings)
+    })
+}
+
+fn setup_repository(
+    selection: &Selection,
+    agents: &AgentRuntime,
+    worktree: &str,
+) -> Result<std::path::PathBuf> {
+    let selected = if Path::new(worktree).is_absolute() {
+        let requested = Path::new(worktree).canonicalize().map_err(|error| {
+            Error::new(
+                ErrorCode::WorkspaceUnreadable,
+                "cannot open the selected worktree",
+            )
+            .caused_by(error)
+        })?;
+        let root = selection.root()?;
+        if requested == root {
+            requested
+        } else {
+            Place::find(selection, &agents.registry, worktree)?.folder()?
+        }
+    } else {
+        Place::find(selection, &agents.registry, worktree)?.folder()?
+    };
+    let listing = flow_local::git::list_repositories(&selected, 0)?;
+    Ok(listing
+        .repos
+        .into_iter()
+        .find(|repository| repository.readable)
+        .and_then(|repository| repository.worktrees.into_iter().next())
+        .map_or(selected, |worktree| Path::new(&worktree.path).to_path_buf()))
+}
+
 #[tauri::command(async)]
 pub fn create_agent_session(
     worktree: String,
     agent: String,
     place: AgentPlace,
+    run_setup: Option<bool>,
     selection: State<'_, Selection>,
     agents: State<'_, AgentRuntime>,
 ) -> Answer<AgentSessionInfo> {
@@ -562,13 +637,14 @@ pub fn create_agent_session(
             agent: &agent,
             from: &from,
             place: &place,
+            run_setup: run_setup.unwrap_or(false),
         })
     })
 }
 
 #[tauri::command(async)]
 pub fn list_agent_sessions(agents: State<'_, AgentRuntime>) -> Answer<Vec<AgentSessionInfo>> {
-    answer("list_agent_sessions", |_| Ok(agents.supervisor.list()))
+    answer("list_agent_sessions", |_| Ok(agents.list_sessions()))
 }
 
 #[tauri::command(async)]
@@ -602,10 +678,11 @@ pub fn stop_agent_session(id: u64, agents: State<'_, AgentRuntime>) -> Answer<()
 pub fn remove_agent_worktree(
     id: u64,
     confirmed: bool,
+    archive_failed_confirmed: Option<bool>,
     agents: State<'_, AgentRuntime>,
 ) -> Answer<()> {
     answer("remove_agent_worktree", |_| {
-        agents.remove_worktree(id, confirmed)
+        agents.remove_worktree(id, confirmed, archive_failed_confirmed.unwrap_or(false))
     })
 }
 
