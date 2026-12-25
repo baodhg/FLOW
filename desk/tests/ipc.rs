@@ -177,11 +177,18 @@ fn trang_không_chọn_được_chương_trình_hoặc_tham_số_agent() {
 }
 
 #[cfg(test)]
-fn launch_change() -> Value {
+fn claude_program(desk: &Desk) -> String {
+    let program = desk.home.path().join("claude");
+    symlink("/bin/echo", &program).unwrap();
+    program.to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+fn launch_change(program: &str) -> Value {
     json!({ "change": {
         "kind": "agent",
         "name": "claude",
-        "program": "/bin/echo",
+        "program": program,
         "model": null,
         "effort": null,
         "permission": "full_access",
@@ -202,17 +209,22 @@ fn lệnh_lưu_cách_chạy_agent_chỉ_ghi_sau_khi_người_dùng_xác_nhận()
             answer.load(Ordering::Relaxed)
         }),
     );
+    let program = claude_program(&desk);
     let settings = desk.home.path().join("settings.json");
-    let failure = desk.call("save_agent_launch", launch_change()).unwrap_err();
+    let failure = desk
+        .call("save_agent_launch", launch_change(&program))
+        .unwrap_err();
     let message = failure["error"]["message"].as_str().unwrap();
     assert!(message.contains("not confirmed"), "{message}");
     assert!(!settings.exists());
 
     agrees.store(true, Ordering::Relaxed);
-    let list = desk.call("save_agent_launch", launch_change()).unwrap();
+    let list = desk
+        .call("save_agent_launch", launch_change(&program))
+        .unwrap();
     assert_eq!(
         list["agents"][0]["command_line"],
-        "/bin/echo --dangerously-skip-permissions --verbose"
+        format!("{program} --dangerously-skip-permissions --verbose")
     );
     assert_eq!(list["agents"][0]["environment"], json!(["TOKEN"]));
     assert!(!list.to_string().contains("hunter2"));
@@ -220,7 +232,9 @@ fn lệnh_lưu_cách_chạy_agent_chỉ_ghi_sau_khi_người_dùng_xác_nhận()
     assert!(saved.contains("hunter2"));
     let shown = shown.lock().unwrap();
     assert_eq!(shown.len(), 2);
-    assert!(shown[0].contains("/bin/echo --dangerously-skip-permissions --verbose"));
+    assert!(shown[0].contains(&format!(
+        "{program} --dangerously-skip-permissions --verbose"
+    )));
     assert!(shown[0].contains("TOKEN") && !shown[0].contains("hunter2"));
 }
 
@@ -235,7 +249,11 @@ fn hộp_xác_nhận_gắn_vào_cửa_sổ_và_phím_enter_không_lưu() {
             false
         }),
     );
-    assert!(desk.call("save_agent_launch", launch_change()).is_err());
+    let program = claude_program(&desk);
+    assert!(
+        desk.call("save_agent_launch", launch_change(&program))
+            .is_err()
+    );
     let question = shown.lock().unwrap();
     assert!(
         question.contains(r#"OkCancelCustom("Huỷ", "Lưu")"#),

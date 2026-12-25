@@ -64,9 +64,9 @@ pub struct AddedArguments {
     pub text: String,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct AgentChoices {
-    pub models: &'static [&'static str],
+    pub models: Vec<String>,
     pub efforts: &'static [&'static str],
 }
 
@@ -111,22 +111,24 @@ enum Family {
 
 impl Family {
     fn of(definition: &AgentDefinition) -> Option<Self> {
-        let named = |name: &str| match name {
+        match definition.program.file_name()?.to_str()? {
             "claude" => Some(Self::Claude),
             "codex" => Some(Self::Codex),
             _ => None,
-        };
-        named(&definition.name).or_else(|| named(definition.program.file_name()?.to_str()?))
+        }
     }
 
     fn choices(self) -> AgentChoices {
         match self {
             Self::Claude => AgentChoices {
-                models: &["fable", "opus", "sonnet", "haiku"],
+                models: ["fable", "opus", "sonnet", "haiku"]
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect(),
                 efforts: &["low", "medium", "high", "xhigh", "max"],
             },
             Self::Codex => AgentChoices {
-                models: &[
+                models: [
                     "gpt-6.3-astra",
                     "gpt-6.2-sol",
                     "gpt-6.2-astra",
@@ -139,7 +141,10 @@ impl Family {
                     "gpt-5.6-terra",
                     "gpt-5.6-luna",
                     "gpt-5.5",
-                ],
+                ]
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
                 efforts: &["low", "medium", "high", "xhigh", "max", "ultra"],
             },
         }

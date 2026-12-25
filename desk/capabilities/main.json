@@ -14,6 +14,7 @@
     "allow-acknowledge-terminal",
     "allow-close-terminal",
     "allow-list-configured-agents",
+    "allow-refresh-agent-models",
     "allow-set-agent-enabled",
     "allow-save-agent-launch",
     "allow-worktree-directory",

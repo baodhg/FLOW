@@ -314,7 +314,7 @@ export function SettingsPage({ module, onModule, overrides, onOverrides, repos, 
         ...listed.map((agent) => ({
           key: `agent:${agent.name}`,
           text: [agent.name, agent.provider, "lệnh model effort quyền tham số môi trường"],
-          node: <AgentRow agent={agent} allAgents={permission!} onToggle={(name, enabled) => void agents.toggle(name, enabled)} onSave={agents.saveLaunch} />,
+          node: <AgentRow agent={agent} allAgents={permission!} onToggle={(name, enabled) => void agents.toggle(name, enabled)} onSave={agents.saveLaunch} onRefresh={agents.refreshModels} />,
         })),
         {
           key: "worktree-directory",

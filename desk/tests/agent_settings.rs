@@ -269,9 +269,11 @@ fn không_đổi_gì_thì_không_hỏi_và_không_ghi() -> TestResult {
 #[test]
 fn hộp_xác_nhận_nêu_chương_trình_tham_số_và_chỉ_tên_biến() {
     let bench = Bench::new(&json!({}));
+    let program = bench.home.path().join("claude");
+    symlink("/bin/echo", &program).unwrap();
     let review = bench
         .save(with(agent("claude"), |change| {
-            change["program"] = json!("/bin/echo");
+            change["program"] = json!(program.to_string_lossy());
             change["permission"] = json!("full_access");
             change["arguments"] = json!(["--name", "a b"]);
             change["environment"] = json!([{ "name": "API_KEY", "value": "hunter2" }]);
@@ -279,7 +281,10 @@ fn hộp_xác_nhận_nêu_chương_trình_tham_số_và_chỉ_tên_biến() {
         .unwrap();
     let text = review.to_string();
     assert!(
-        text.contains("/bin/echo --dangerously-skip-permissions --name 'a b'"),
+        text.contains(&format!(
+            "{} --dangerously-skip-permissions --name 'a b'",
+            program.display()
+        )),
         "{text}"
     );
     assert!(text.contains("API_KEY"), "{text}");

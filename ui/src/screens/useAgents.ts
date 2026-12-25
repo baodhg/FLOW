@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { chooseWorktreeDirectory, listAgentSessions, listConfiguredAgents, saveAgentLaunch, setAgentEnabled, toFailure, watchBranches, worktreeDirectory } from "../core";
+import { chooseWorktreeDirectory, listAgentSessions, listConfiguredAgents, refreshAgentModels, saveAgentLaunch, setAgentEnabled, toFailure, watchBranches, worktreeDirectory } from "../core";
 import type { AgentChange, AgentList, AgentSession, BranchStatus, Failure } from "../core";
 import { TerminalSession, agentConnection } from "./terminalSession";
 
@@ -89,6 +89,7 @@ export function useAgents(theme: string, fontSize: number) {
     refresh,
     terminal,
     toggle: (name: string, enabled: boolean) => attempt(async () => setAgents(await setAgentEnabled(name, enabled))),
+    refreshModels: (name: string) => attempt(async () => setAgents(await refreshAgentModels(name))),
     saveLaunch: async (change: AgentChange) => {
       try {
         setAgents(await saveAgentLaunch(change));

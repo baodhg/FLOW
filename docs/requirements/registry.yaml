@@ -372,7 +372,7 @@ requirements:
   - id: REQ-032
     title: Chạy nhiều agent song song, mặc định mỗi agent một worktree
     decision: agreed
-    source: "Người dùng ngày 2026-12-24: muốn điều phối nhiều phiên Claude và Codex cùng lúc như Orca. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất; riêng nơi chạy, nhánh và số agent trong một cây do người dùng chốt ngày 2026-12-24; PATH của shell đăng nhập và mục Khác của nhóm Nhánh, trang Cài đặt → Agent theo Orca và hộp xác nhận do người dùng chốt ngày 2026-12-25; cách hỏi khi thoát từ Dock, đăng xuất và tắt máy do người dùng chốt ngày 2026-12-25 (ADR-0015); danh sách Hoạt động ở thanh bên và cách gán tệp cho agent do người dùng chốt ngày 2026-12-25"
+    source: "Người dùng ngày 2026-12-24: muốn điều phối nhiều phiên Claude và Codex cùng lúc như Orca. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất; riêng nơi chạy, nhánh và số agent trong một cây do người dùng chốt ngày 2026-12-24; PATH của shell đăng nhập và mục Khác của nhóm Nhánh, trang Cài đặt → Agent theo Orca và hộp xác nhận do người dùng chốt ngày 2026-12-25; cách hỏi khi thoát từ Dock, đăng xuất và tắt máy do người dùng chốt ngày 2026-12-25 (ADR-0015); danh sách Hoạt động ở thanh bên và cách gán tệp cho agent do người dùng chốt ngày 2026-12-25; chỉ làm mới model khi bấm nút bằng chương trình đã lưu do người dùng chốt ngày 2026-12-25"
     milestone: later
     delivery: partial
     acceptance:
@@ -388,8 +388,10 @@ requirements:
       - Hiện trạng thái từng agent, dừng được từng agent; đóng Desk thì hỏi trước khi dừng agent đang chạy, kể cả khi thoát từ Dock
       - Đăng xuất, khởi động lại hoặc tắt máy khi còn agent chạy thì máy chờ câu trả lời, đồng ý thì đi tiếp, quay lại thì huỷ; không còn agent thì thoát ngay. Mới thử bằng Apple event giả lập, chưa thử đăng xuất và tắt máy thật
       - Ghi rõ trên giao diện agent nào gửi mã tới nhà cung cấp trên mây
+      - Chỉ nút Làm mới trong Cài đặt Agents chạy lệnh model cố định cho Claude hoặc Codex bằng chương trình đã lưu; lỗi nêu nguyên nhân và giữ danh sách cũ, còn danh sách cho biết nguồn và thời điểm
+      - Agent Khác báo không hỗ trợ; probe có giới hạn thời gian, dừng cả nhóm tiến trình, không ghi tệp và không nhận chương trình hay tham số từ trang
       - Đạt mọi điều kiện cho Desk ở tài liệu an toàn
-    evidence: [desk/src/agents.rs, desk/src/agent_launch.rs, desk/src/branches.rs, desk/src/file_changes.rs, src/changed_paths.rs, ui/src/screens/ActivityList.tsx, ui/src/activity.test.ts, desk/src/commands.rs, desk/src/search_path.rs, desk/src/window.rs, desk/tests/agents.rs, desk/tests/agent_launch.rs, desk/tests/agent_settings.rs, desk/tests/agent_schema.rs, desk/tests/ipc.rs, desk/tests/menu.rs, desk/tests/workspace.rs, quit/src/lib.rs, quit/tests/delegate.rs, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/AgentSettings.tsx, ui/src/agentArguments.test.ts, ui/src/agentText.test.ts, ui/src/branchTrail.test.ts]
+    evidence: [desk/src/agents.rs, desk/src/agent_launch.rs, desk/src/branches.rs, desk/src/file_changes.rs, src/changed_paths.rs, ui/src/screens/ActivityList.tsx, ui/src/activity.test.ts, desk/src/commands.rs, desk/src/search_path.rs, desk/src/window.rs, desk/tests/agents.rs, desk/tests/agent_launch.rs, desk/tests/agent_settings.rs, desk/tests/agent_schema.rs, desk/tests/ipc.rs, desk/tests/menu.rs, desk/tests/workspace.rs, quit/src/lib.rs, quit/tests/delegate.rs, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/AgentSettings.tsx, ui/src/agentArguments.test.ts, ui/src/agentText.test.ts, ui/src/branchTrail.test.ts, desk/src/model_catalog.rs, desk/tests/model_catalog.rs, desk/tests/config.rs]
 
   - id: REQ-033
     title: Soát diff của worktree trước khi gộp

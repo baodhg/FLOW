@@ -88,6 +88,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-read-diff",
                 "allow-read-file",
                 "allow-read-interface",
+                "allow-refresh-agent-models",
                 "allow-remove-agent-worktree",
                 "allow-resize-terminal",
                 "allow-save-interface",
