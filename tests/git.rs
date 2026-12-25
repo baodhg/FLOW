@@ -7,7 +7,7 @@ use std::process::Command;
 
 use flow_local::branch_trail::{
     DiffMode, StartPoint, capture, diff_against_base, diff_since_start, diff_uncommitted, poll,
-    trail,
+    poll_with_interval, trail,
 };
 use flow_local::error::ErrorCode;
 use flow_local::git::{FileStatus, diff, diff_inside, diff_with_base, list_repositories};
@@ -118,6 +118,55 @@ fn poll_phát_hiện_nhánh_tạo_mà_không_checkout() {
             .iter()
             .any(|branch| branch.name == "side")
     );
+}
+
+#[test]
+fn poll_đối_chiếu_định_kỳ_phát_hiện_ref_lồng() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    git(root.path(), &["update-ref", "refs/heads/feat/x", "main"]);
+    commit_file(root.path(), "nested-target.rs");
+    let target = git_output(root.path(), &["rev-parse", "HEAD"]);
+    let start = capture(root.path()).unwrap();
+    let (initial, snapshot) =
+        poll_with_interval(&start, None, std::time::Duration::from_secs(30)).unwrap();
+    assert!(!initial.changed);
+    git(root.path(), &["update-ref", "refs/heads/feat/x", &target]);
+
+    let (before_due, snapshot) =
+        poll_with_interval(&start, Some(&snapshot), std::time::Duration::from_secs(30)).unwrap();
+    let (after_due, _) = poll_with_interval(
+        &start,
+        Some(&snapshot.with_elapsed(std::time::Duration::from_secs(31))),
+        std::time::Duration::from_secs(30),
+    )
+    .unwrap();
+
+    assert!(!before_due.changed);
+    assert!(after_due.changed);
+    assert!(
+        after_due
+            .current
+            .branches
+            .iter()
+            .any(|branch| branch.name == "feat/x")
+    );
+}
+
+#[test]
+fn poll_phát_hiện_head_ngay_trước_hạn_đối_chiếu() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    let start = capture(root.path()).unwrap();
+    let (_, snapshot) =
+        poll_with_interval(&start, None, std::time::Duration::from_secs(30)).unwrap();
+    git(root.path(), &["switch", "--detach", "HEAD"]);
+
+    let (state, _) =
+        poll_with_interval(&start, Some(&snapshot), std::time::Duration::from_secs(30)).unwrap();
+
+    assert!(state.changed);
+    assert!(state.branch_changed);
 }
 
 #[test]

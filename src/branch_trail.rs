@@ -78,6 +78,13 @@ pub struct PollSnapshot {
     last_reconcile: Instant,
 }
 
+impl PollSnapshot {
+    pub fn with_elapsed(mut self, elapsed: Duration) -> Self {
+        self.last_reconcile = Instant::now() - elapsed;
+        self
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DiffMode {
@@ -229,6 +236,14 @@ pub fn poll(
     start: &StartPoint,
     previous: Option<&PollSnapshot>,
 ) -> Result<(BranchPoll, PollSnapshot)> {
+    poll_with_interval(start, previous, RECONCILE_INTERVAL)
+}
+
+pub fn poll_with_interval(
+    start: &StartPoint,
+    previous: Option<&PollSnapshot>,
+    reconcile_interval: Duration,
+) -> Result<(BranchPoll, PollSnapshot)> {
     let path = PathBuf::from(&start.worktree);
     let current_watch = watch_paths(&path)?;
     let now = Instant::now();
@@ -236,7 +251,7 @@ pub fn poll(
         snapshot.watch != current_watch
     });
     let reconcile = previous
-        .is_none_or(|snapshot| now.duration_since(snapshot.last_reconcile) >= RECONCILE_INTERVAL);
+        .is_none_or(|snapshot| now.duration_since(snapshot.last_reconcile) >= reconcile_interval);
     let (state, last_reconcile) = if watch_changed || reconcile {
         (read_state(&path)?, now)
     } else {
