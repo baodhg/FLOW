@@ -3,9 +3,9 @@
 ## Các tầng
 
 ```
-4 Giao diện   main · commands · mcp_access · mcp_protocol · mcp_tools
+4 Giao diện   handoff_cli · main · commands · mcp_access · mcp_protocol · mcp_tools
 3 Đầu ra      output
-2 Khả năng    ask · retrieval · exact_search · search · definitions · context · bench · page · past_sessions · agent_usage
+2 Khả năng    handoff_store · handoff · ask · retrieval · exact_search · search · definitions · context · bench · page · past_sessions · agent_usage
 1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
               agent_protocol
 0 Nền         error · process · text
@@ -15,12 +15,15 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 
 | Module | Tầng | Việc | Dùng |
 |---|---|---|---|
+| `handoff_cli` | 4 giao diện | Xem, xác nhận và xuất bản bàn giao | `handoff`, `handoff_store` |
 | `main` | 4 giao diện | Đọc tham số, in kết quả, chọn mã thoát | `error`, `output` |
 | `mcp_protocol` | 4 giao diện | Bắt tay và đọc từng dòng JSON-RPC qua stdio | không |
 | `mcp_tools` | 4 giao diện | Đăng ký công cụ, kiểm quyền và lọc kết quả trước khi trả | `context`, `error`, `harness`, `output`, `search`, `workspace` |
 | `mcp_access` | 4 giao diện | Cấp và kiểm tra quyền MCP theo thư mục của người dùng | không |
 | `commands` | 4 giao diện | Mỗi lệnh gọi lõi và soạn kết quả | `ask`, `bench`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `output`, `page`, `runtime`, `search`, `workspace` |
 | `output` | 3 đầu ra | Lớp bọc JSON, metadata, cảnh báo, schema | `ask`, `bench`, `branch_trail`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `page`, `runtime`, `search`, `workspace` |
+| `handoff_store` | 2 khả năng | Kho bản bàn giao riêng theo repo và nhiệm vụ | `handoff` |
+| `handoff` | 2 khả năng | Kiểm dữ liệu bàn giao giữa các agent | `workspace` |
 | `ask` | 2 khả năng | Hỏi model và kiểm từng trích dẫn | `context`, `error`, `harness`, `retrieval`, `runtime`, `search`, `workspace` |
 | `bench` | 2 khả năng | Đo tốc độ với prompt lấy từ mã thật | `error`, `machine`, `runtime`, `workspace` |
 | `context` | 2 khả năng | Ghép luật và mã trong ngân sách token | `error`, `harness`, `search`, `text` |
@@ -46,7 +49,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `process` | 0 nền | Chạy chương trình khác có giới hạn thời gian | không |
 | `text` | 0 nền | Tách từ, bỏ dấu, ước lượng token | không |
 
-Lõi và CLI là một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, cấu hình phần cứng qua `machine`, bộ đếm động qua `monitor`, mức dùng theo ứng dụng qua `app_usage`.
+Lõi và CLI là một crate, một binary. Tầng giao diện chịu trách nhiệm in kết quả. `main` xử lý đầu ra chung, `handoff_cli` quản lý bản xem trước, xác nhận trên terminal và xuất v1 qua stdout. `handoff` kiểm dữ liệu và `handoff_store` quản lý kho riêng theo [ADR-0019](../decisions/ADR-0019-handoff-checkpoints.md). Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, cấu hình phần cứng qua `machine`, bộ đếm động qua `monitor`, mức dùng theo ứng dụng qua `app_usage`.
 
 ## Desk
 

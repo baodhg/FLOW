@@ -1,4 +1,5 @@
 mod commands;
+mod handoff_cli;
 mod mcp_access;
 mod mcp_protocol;
 mod mcp_tools;
@@ -28,6 +29,8 @@ struct Cli {
 enum Entry {
     #[command(flatten)]
     Core(Command),
+    #[command(about = "Review and keep private task handoffs on this machine")]
+    Handoff(handoff_cli::Options),
     #[command(about = "Confirm or revoke MCP access for one repository")]
     McpAccess(Change),
     #[command(about = "Serve read-only MCP tools over stdio for one approved repository")]
@@ -129,6 +132,7 @@ fn main() -> ExitCode {
     };
     let command = match cli.command {
         Entry::Core(command) => command,
+        Entry::Handoff(options) => return finish(options.run()),
         Entry::McpAccess(change_request) => return finish(change(change_request)),
         Entry::Mcp { repo } => {
             return finish(mcp_access::Repository::open(&repo).and_then(|repository| {
@@ -156,7 +160,7 @@ fn reject(error: &clap::Error) -> ExitCode {
     if args
         .iter()
         .find(|arg| Cli::command().find_subcommand(arg).is_some())
-        .is_some_and(|name| name == "mcp" || name == "mcp-access")
+        .is_some_and(|name| matches!(name.as_str(), "mcp" | "mcp-access" | "handoff"))
         || !error.use_stderr()
         || !args.iter().any(|arg| arg == "--json")
     {
