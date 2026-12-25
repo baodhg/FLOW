@@ -62,7 +62,7 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 | Vùng | Chứa |
 |---|---|
 | Thanh icon trái | Workspace, Tổng quan ở trên; Cài đặt ở đáy |
-| Thanh bên | Ô Đi tới, nút đổi giữa cây Worktree và danh sách Agent |
+| Thanh bên | Chuông Thông báo, ô Đi tới, nút đổi giữa cây Worktree và danh sách Agent |
 | Giữa | Nhóm tab: phiên agent, diff, tệp, terminal |
 | Khung dưới | Terminal của worktree đang chọn, đầu ra agent chỉ đọc |
 | Khung bên phải | Tệp, Tìm mã, Thay đổi, Nhận xét; đổi bằng thanh icon sát mép phải |
@@ -102,6 +102,16 @@ Người dùng duyệt ngày 2026-12-25. Đi theo REQ-032.
 - Tệp đổi khi không có agent nào chạy, tệp đã bẩn từ trước và tệp của phiên đã đóng nằm ở nhóm "Không gán agent", chia theo worktree.
 - Tệp không nêu tên thì đếm ở "Không hiện N". Số này tính cho cả cây: cây có một phiên thì nằm dưới phiên đó, cây có nhiều phiên thì nằm ở "Không gán agent".
 - Không đọc được tệp đã đổi thì phiên hiện nguyên nhân thay cho số tệp. Chưa có phiên nào thì ghi "Chưa có agent".
+
+#### Hộp tin
+
+Người dùng duyệt ngày 2026-12-25. Đi theo REQ-035.
+
+- Chuông "Thông báo" ở đầu thanh bên có số mục chưa đọc. Thanh bên gập thì còn icon và số. Hộp tin đang có lỗi thì chuông có dấu ✕, mở ra thấy nguyên nhân.
+- Bảng mở cạnh chuông, đóng khi bấm ra ngoài hoặc `Esc`. Lọc theo Tất cả, Chờ bạn, Xong, Lỗi; mới nhất ở trên. Đáy bảng ghi số chưa đọc và số mục cũ đã bỏ.
+- Mỗi mục có ký hiệu loại, tên agent, repo và thư mục cây, mốc thời gian ngắn; chưa đọc thì có chấm cam. Bấm mục thì mở tab agent và đánh dấu đã đọc. Phiên không còn thì mở diff của cây; cây cũng không còn thì chỉ đánh dấu đã đọc.
+- Mục mới hiện thành thông báo nổi ở góc dưới bên phải trong 6 giây, tối đa ba thẻ, ở mọi màn. Đang nhìn đúng tab của phiên đó thì mục vào thẳng trạng thái đã đọc, không hiện thẻ.
+- Bật tắt theo loại và theo worktree ở Cài đặt, Giao diện. Đã tắt thì không sinh mục.
 
 #### Nhóm tab
 

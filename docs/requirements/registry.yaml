@@ -424,13 +424,13 @@ requirements:
     decision: agreed
     source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Gom việc cần người dùng từ mọi worktree, lọc theo loại, đánh dấu đã đọc
       - Bấm một mục thì mở đúng tab agent
       - Tắt được theo loại sự kiện và theo worktree
       - Lưu tối đa 200 mục trên máy, quyền 0600; chưa dùng thông báo hệ thống
-    evidence: []
+    evidence: [desk/src/inbox.rs, desk/tests/inbox.rs, desk/tests/workspace.rs, ui/src/screens/Inbox.tsx, ui/src/screens/InboxSettings.tsx, ui/src/inbox.test.ts]
 
   - id: REQ-036
     title: Agent báo trạng thái qua hook
