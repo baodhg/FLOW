@@ -20,6 +20,13 @@ Thử nghiệm kết hợp số dòng và câu chép đạt 22/30 trên bộ đ�
 - Tối đa 16 thao tác đọc, 120 dòng mỗi lần mở. Đếm token theo mẫu chat của máy chủ và chừa chỗ sinh. Chạm trần thì yêu cầu trả lời hoặc báo thiếu bằng chứng. Trả lại vị trí sai cho model sửa tối đa hai lần. Một lần sửa theo góp ý đối chiếu. Tổng cộng tối đa 21 lượt gọi công cụ kể cả trả lời và lượt lỗi. Giữ ý đã xác nhận khi model từ chối sau đó.
 - Báo phần lược bỏ cho model và người dùng. Chỉ dẫn dòng đã hiển thị đủ. Mỗi phán quyết gắn trực tiếp lý do với kết luận. Nêu phần câu hỏi còn thiếu và bỏ mục rỗng.
 
+**Bổ sung ngày 25/12/2026 sau khi đo 2ed209f**
+
+- Người dùng duyệt nâng ngân sách mặc định riêng `ask` lên 32.000 token. Với mức cũ 8.000, 7/8 câu thử chạm trần. Mỗi lần tìm lấy tối đa tám đoạn theo cấu hình đã đo. Dùng máy chủ 34.000 token để có đủ chỗ. Khi giảm ngân sách theo máy chủ, nêu cả mức yêu cầu và mức thực dùng.
+- Khi sửa vị trí, kèm khoảng có thật chưa xem trong tệp đã quét, tối đa 24 dòng mỗi khoảng, 120 dòng mỗi phản hồi. Phản hồi kèm dòng tính một lượt đọc. Chỉ công nhận dòng hiện đầy đủ sau khi gửi thành công. Dữ liệu bị bỏ vì ngân sách không được dẫn.
+- Khi phát hiện dấu mở chưa đóng, cho viết lại toàn bộ một lần trong tổng trần hiện có. Đưa ý vẫn đứt vào nhóm chưa xác minh. Kiểm tra cú pháp này có thể nhầm ký hiệu dùng riêng lẻ hoặc bỏ sót câu đứt không có dấu mở.
+- Khi bản sửa có ý được xác nhận, dùng các ý đã xác nhận của bản sửa. Khi từ chối hoặc không còn ý được xác nhận, giữ bản đã xác nhận trước đó.
+
 **Hai chi tiết theo bản thử để người dùng xem lại, chưa được hỏi riêng**
 
 1. Mở rộng trần suy nghĩ 256 token từ mỗi lượt viết nháp sang mọi lượt đọc và trả lời. Đối chiếu vẫn tắt suy nghĩ.

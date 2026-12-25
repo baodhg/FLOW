@@ -38,10 +38,36 @@ pub(crate) struct View {
     pub shortened: usize,
     pub capped: usize,
     pub query: Option<String>,
+    supplement_lines: usize,
     lines: BTreeMap<String, BTreeSet<usize>>,
 }
 
 impl View {
+    pub fn include_range(&mut self, files: &[SourceFile], path: &str, start: usize, end: usize) {
+        let Some(file) = files.iter().find(|f| f.path == path) else {
+            return;
+        };
+        if start == 0 || end < start || end > file.lines.len() {
+            return;
+        }
+        for n in start..=end {
+            if !self.lines.get(path).is_some_and(|lines| lines.contains(&n)) {
+                if self.supplement_lines == 120 {
+                    self.omitted += 1;
+                    continue;
+                }
+                self.supplement_lines += 1;
+                self.line(file, n)
+            }
+        }
+    }
+    pub fn display(&self) -> String {
+        format!(
+            "{}\nOmitted: {}; capped: {}; shortened lines: {}",
+            self.text, self.omitted, self.capped, self.shortened
+        )
+    }
+
     fn line(&mut self, file: &SourceFile, n: usize) {
         let text = &file.lines[n - 1];
         let short = text.chars().take(301).count() > 300;

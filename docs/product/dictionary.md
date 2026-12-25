@@ -16,7 +16,7 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Che | `redacted` | Một dòng bị thay bằng `[redacted]` vì giống bí mật |
 | Bị loại | `omitted` | Một phần không vừa ngân sách, được nêu tên |
 | Gói ngữ cảnh | `ContextPack` | Văn bản đưa cho model: việc cần làm, luật, mã |
-| Ngân sách | `budget` | Số token ước lượng tối đa của gói ngữ cảnh |
+| Ngân sách | `budget` | Mặc định 8.000 token ước lượng cho `context`. Riêng `ask` dùng tối đa 32.000 token mỗi yêu cầu theo mặc định, gồm dự phòng sinh và giới hạn bởi ngữ cảnh máy chủ. Mỗi lần tìm BM25 trong `ask` mặc định lấy tám đoạn |
 | Token | `token` | Đơn vị model đọc; FLOW ước lượng theo byte, trừ `bench` đếm thật |
 | Vị trí bằng chứng | `Evidence.source`, `Evidence.start_line`, `Evidence.end_line` | Nguồn đã hiển thị và khoảng dòng do model chọn, tính cả hai đầu |
 | Phạm vi hàm | `Routine` | Tệp, tên hàm, chủ sở hữu nếu biết và khoảng dòng từ khai báo đến dấu đóng |

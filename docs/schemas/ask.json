@@ -116,6 +116,7 @@
                 "not_answered",
                 "check_budget",
                 "empty_reason",
+                "incomplete_statement",
                 "unsupported_claim"
               ]
             }

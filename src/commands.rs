@@ -42,13 +42,13 @@ pub enum Command {
         server: LoopbackEndpoint,
         #[arg(
             long,
-            default_value_t = 8_000,
+            default_value_t = 32_000,
             help = "Total token budget per request, including generation reserve"
         )]
         budget: usize,
         #[arg(
             long,
-            default_value_t = 12,
+            default_value_t = 8,
             help = "BM25 excerpts per search (up to 32)"
         )]
         limit: usize,
@@ -208,6 +208,9 @@ fn answer(
         },
     )?;
     let mut answer = Answer::new(&workspace, &report, answer_text(&report))?;
+    if let Some(size) = report.reduced_budget() {
+        answer.warnings.push(Warning::new(WarningCode::ContextOmitted,format!("requested budget of {budget} tokens exceeds the server context; using {size} tokens")));
+    }
     if report.sources.is_empty() {
         answer.warnings.push(no_code_found());
     }

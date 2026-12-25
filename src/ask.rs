@@ -49,6 +49,8 @@ pub struct AskReport {
     citations_rejected: usize,
     #[serde(skip)]
     missing_reasoning: usize,
+    #[serde(skip)]
+    reduced_budget: Option<usize>,
     pub missing: Vec<String>,
     pub limits: Vec<&'static str>,
     pub read_steps: usize,
@@ -76,6 +78,7 @@ fn reason_codes(schema: &mut schemars::Schema) {
             "not_answered",
             "check_budget",
             "empty_reason",
+            "incomplete_statement",
             "unsupported_claim"
         ]);
     }
@@ -96,6 +99,35 @@ pub struct Citation {
 }
 
 impl Draft {
+    fn remove_fragments(&mut self) -> Vec<String> {
+        let mut fragments = Vec::new();
+        self.statements.retain(|s| {
+            if incomplete(&s.text) {
+                fragments.push(printable(&s.text));
+                false
+            } else {
+                true
+            }
+        });
+        fragments
+    }
+
+    fn unseen_lines(&self, files: &[SourceFile], hits: &[Hit]) -> View {
+        let mut supplement = View::default();
+        for e in self.statements.iter().flat_map(|s| &s.evidence) {
+            if e.start_line > 0
+                && e.end_line >= e.start_line
+                && e.end_line - e.start_line < MAX_CONTEXT_SPAN
+                && !hits.iter().any(|h| {
+                    h.path == e.source && h.start_line <= e.start_line && e.end_line <= h.end_line
+                })
+            {
+                supplement.include_range(files, &e.source, e.start_line, e.end_line);
+            }
+        }
+        supplement
+    }
+
     pub fn parse(reply: &str) -> Result<Self> {
         let draft: Self = model_object(reply, "the model did not finish a well-formed answer")?;
         require(
@@ -108,6 +140,16 @@ impl Draft {
 }
 
 impl AskReport {
+    fn reject_fragments(&mut self, fragments: Vec<String>) {
+        for fragment in fragments {
+            self.unverified.push(fragment);
+            self.unverified_reasons.push(vec!["incomplete_statement"]);
+        }
+    }
+
+    pub fn reduced_budget(&self) -> Option<usize> {
+        self.reduced_budget
+    }
     pub fn missing_reasoning(&self) -> usize {
         self.missing_reasoning
     }
@@ -146,6 +188,7 @@ impl AskReport {
             statements: Vec::new(),
             citations_rejected: 0,
             missing_reasoning: 0,
+            reduced_budget: None,
             missing: vec![],
             limits: vec![],
             read_steps: 0,
@@ -285,17 +328,18 @@ fn audit(
         ErrorCode::ModelFailed,
         || "invalid review length or verdict count".into(),
     )?;
-    report.missing = review
+    let missing: Vec<_> = review
         .missing
         .iter()
         .map(|s| printable(s.trim()))
         .filter(|s| !s.is_empty())
         .collect();
+    let mut confirmed = Vec::new();
     let mut feedback = vec![];
     for (i, (s, v)) in statements.into_iter().zip(review.verdicts).enumerate() {
         if v.supported && !v.reason.trim().is_empty() {
-            if !report.statements.contains(&s) {
-                report.statements.push(s)
+            if !confirmed.contains(&s) {
+                confirmed.push(s)
             }
         } else {
             let reason = if v.reason.trim().is_empty() {
@@ -308,7 +352,11 @@ fn audit(
             report.unverified_reasons.push(vec![reason]);
         }
     }
-    feedback.extend(report.missing.iter().map(|m| format!("Missing: {m}")));
+    feedback.extend(missing.iter().map(|m| format!("Missing: {m}")));
+    if !confirmed.is_empty() || report.statements.is_empty() {
+        report.statements = confirmed;
+        report.missing = missing;
+    }
     Ok(feedback)
 }
 
@@ -339,6 +387,7 @@ pub fn ask_with_counts(
         "server did not report n_ctx".into()
     })?;
     let budget = size.min(q.budget_tokens);
+    report.reduced_budget = (budget < q.budget_tokens).then_some(budget);
     report.model = Some(model);
     let mut messages = vec![
         json!({"role":"system","content":SYSTEM}),
@@ -348,6 +397,8 @@ pub fn ask_with_counts(
     let mut pending: Option<View> = None;
     let (mut fixes, mut reviews, mut capped) = (0, 0, 0);
     let mut final_turn = false;
+    let mut rewritten = false;
+    let mut pending_fragments = Vec::new();
     for turn in 0..READ_LIMIT + 5 {
         if !final_turn && (report.read_steps == READ_LIMIT || turn == READ_LIMIT + 4) {
             final_turn = true;
@@ -418,7 +469,7 @@ pub fn ask_with_counts(
         }
         let feedback = if name == "answer" {
             let draft = Draft::parse(raw);
-            if let Ok(draft) = draft
+            if let Ok(mut draft) = draft
                 && (!draft.answered || !draft.statements.is_empty())
                 && draft
                     .statements
@@ -433,16 +484,43 @@ pub fn ask_with_counts(
                         .extend(rejected.unverified_reasons);
                     break;
                 }
-                let checked = verify_seen(draft, &excerpts(q.files, &seen));
+                let fragments = draft.remove_fragments();
+                let rewrite = !fragments.is_empty() && !rewritten;
+                if rewrite {
+                    pending_fragments = fragments;
+                } else {
+                    pending_fragments.clear();
+                    report.reject_fragments(fragments);
+                }
+                let hits = excerpts(q.files, &seen);
+                let supplement = if fixes < 2 && !final_turn && !rewrite {
+                    draft.unseen_lines(q.files, &hits)
+                } else {
+                    View::default()
+                };
+                let checked = verify_seen(draft, &hits);
                 let rejected = checked.unverified_reasons.concat();
                 let invalid = checked.citations_rejected + rejected.len();
                 report.citations_rejected += invalid;
                 report.unverified.extend(checked.unverified);
                 report.unverified_reasons.extend(checked.unverified_reasons);
-                if invalid > 0 && fixes < 2 {
+                if rewrite {
+                    rewritten = true;
+                    "A statement appears incomplete. Rewrite the entire answer once with complete statements and balanced delimiters.".into()
+                } else if invalid > 0 && fixes < 2 {
                     fixes += 1;
+                    let lines = if supplement.text.is_empty() {
+                        String::new()
+                    } else {
+                        report.read_steps += 1;
+                        report.shortened_lines += supplement.shortened;
+                        report.omitted_results += supplement.omitted;
+                        let text = supplement.display();
+                        pending = Some(supplement);
+                        text
+                    };
                     format!(
-                        "{invalid} invalid evidence selections {rejected:?}. Use only fully displayed lines from the exact path, at most 24 consecutive lines. Correct and call answer again."
+                        "{invalid} invalid evidence selections {rejected:?}. Use only fully displayed lines from the exact path, at most 24 consecutive lines. Correct and call answer again.\n{lines}"
                     )
                 } else {
                     if invalid > 0 {
@@ -484,10 +562,7 @@ pub fn ask_with_counts(
                     if let Some(query) = view.query.take() {
                         report.searched.push(printable(&query))
                     }
-                    let result = format!(
-                        "{}\nOmitted: {}; capped: {}; shortened lines: {}",
-                        view.text, view.omitted, view.capped, view.shortened
-                    );
+                    let result = view.display();
                     pending = Some(view);
                     result
                 }
@@ -504,11 +579,47 @@ pub fn ask_with_counts(
         }
     }
     report.sources = excerpts(q.files, &seen).iter().map(Hit::location).collect();
+    report.reject_fragments(pending_fragments);
     report.consolidate_unverified();
     if !report.statements.is_empty() {
         report.status = Status::Answered
     }
     Ok((report, context.omitted, capped))
+}
+
+fn incomplete(text: &str) -> bool {
+    let mut stack = Vec::new();
+    let mut escaped = false;
+    for ch in text.chars() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if ch == '\\' {
+            escaped = true;
+            continue;
+        }
+        if let Some(&end) = stack.last()
+            && matches!(end, '"' | '`' | '”')
+        {
+            if ch == end {
+                stack.pop();
+            }
+            continue;
+        }
+        match ch {
+            '(' => stack.push(')'),
+            '[' => stack.push(']'),
+            '{' => stack.push('}'),
+            '“' => stack.push('”'),
+            '"' | '`' => stack.push(ch),
+            _ if stack.last() == Some(&ch) => {
+                stack.pop();
+            }
+            _ => {}
+        }
+    }
+    !stack.is_empty()
 }
 
 fn verify_seen(mut draft: Draft, hits: &[Hit]) -> AskReport {

@@ -367,11 +367,17 @@ fn từ_chối_giới_hạn_hỏi_bằng_không() {
 }
 
 fn steps(calls: Vec<(&'static str, Value)>) -> (String, std::sync::mpsc::Receiver<Value>) {
+    steps_with_context(calls, 34000)
+}
+fn steps_with_context(
+    calls: Vec<(&'static str, Value)>,
+    size: usize,
+) -> (String, std::sync::mpsc::Receiver<Value>) {
     let (tx, rx) = std::sync::mpsc::channel();
     let mut calls = calls.into_iter();
     let server = respond_with("200 OK", move |body| {
         let mut data: Value = serde_json::from_str(&chat_body(&Value::Null)).unwrap();
-        data["default_generation_settings"] = serde_json::json!({"n_ctx":34000});
+        data["default_generation_settings"] = serde_json::json!({"n_ctx":size});
         if body.is_empty() {
             return data.to_string();
         }
@@ -551,7 +557,7 @@ fn hết_mười_sáu_lượt_chỉ_cho_trả_lời() {
     assert_eq!(req[16]["tools"][0]["function"]["name"], "answer");
 }
 #[test]
-fn dòng_bị_cắt_và_ngoài_một_trăm_hai_mươi_dòng_không_được_dẫn() {
+fn dòng_bị_cắt_vẫn_không_được_dẫn_sau_khi_bổ_sung() {
     let repo = repository();
     fs::write(
         repo.path().join("loan0.rs"),
@@ -562,15 +568,17 @@ fn dòng_bị_cắt_và_ngoài_một_trăm_hai_mươi_dòng_không_được_dẫ
         &repo,
         vec![
             read_lines(121),
+            ("answer", answer(121)),
             ("answer", answer(1)),
-            ("answer", answer(121)),
-            ("answer", answer(121)),
+            ("answer", answer(1)),
         ],
     );
     let d = &out["data"];
-    assert_eq!(d["shortened_lines"], 1);
+    assert_eq!(d["shortened_lines"], 2);
+    assert!(!req[1].to_string().contains("loan0.rs:121|"));
+    assert!(req[2].to_string().contains("loan0.rs:121|"));
     assert_eq!(d["omitted_results"], 1);
-    assert_eq!(d["sources"][0], "loan0.rs:2-120");
+    assert_eq!(d["sources"][0], "loan0.rs:2-121");
     assert_eq!(d["status"], "insufficient");
     assert_eq!(d["limits"][0], "citation_repairs");
     assert!(req[1].to_string().contains("shortened lines: 1"));
@@ -632,7 +640,7 @@ fn chỉ_sửa_một_lần_theo_góp_ý() {
     assert_eq!(out["data"]["unverified_reasons"][0][0], "unsupported_claim");
 }
 #[test]
-fn không_dẫn_khoảng_có_lỗ_hổng() {
+fn chỉ_dẫn_khoảng_có_lỗ_hổng_sau_khi_nhận_dòng_bổ_sung() {
     let repo = repository();
     fs::write(repo.path().join("loan0.rs"), "renew\nsecret gap\nrenew").unwrap();
     let mut draft = answer(1);
@@ -644,12 +652,16 @@ fn không_dẫn_khoảng_có_lỗ_hổng() {
                 "grep",
                 serde_json::json!({"text":"renew","path":"loan0.rs"}),
             ),
+            ("answer", draft.clone()),
             ("answer", draft),
+            review(true),
         ],
     );
-    assert_eq!(out["data"]["status"], "insufficient");
-    assert_eq!(out["data"]["sources"].as_array().unwrap().len(), 2);
-    assert!(!format!("{req:?}").contains("secret gap"));
+    assert_eq!(out["data"]["status"], "answered");
+    assert_eq!(out["data"]["sources"][0], "loan0.rs:1-3");
+    assert!(!req[1].to_string().contains("secret gap"));
+    assert!(req[2].to_string().contains("secret gap"));
+    assert_eq!(req.len(), 4);
 }
 
 #[test]
@@ -678,4 +690,109 @@ fn cảnh_báo_lượt_công_cụ_không_có_suy_nghĩ_sau_lượt_đã_xác_nh�
     );
     assert_eq!(out["data"]["status"], "answered");
     assert!(out["warnings"].to_string().contains("reasoning"));
+}
+
+#[test]
+fn ngân_sách_hỏi_theo_máy_chủ_và_tám_đoạn_mặc_định() {
+    let repo = repository();
+    let help = run(repo.path(), &["ask", "--help"]);
+    let text = String::from_utf8(help.stdout).unwrap();
+    assert!(
+        text.contains("[default: 32000]") && text.contains("[default: 8]"),
+        "{text}"
+    );
+    let (server, _rx) = steps_with_context(vec![], 12000);
+    let out = json(&run(
+        repo.path(),
+        &["ask", "renew", "--server", &server, "--json"],
+    ));
+    let warnings = out["warnings"].to_string();
+    assert!(warnings.contains("32000") && warnings.contains("12000"));
+    assert_eq!(out["data"]["status"], "insufficient");
+}
+
+fn statement(text: &str) -> (&'static str, Value) {
+    let mut draft = answer(1);
+    draft["statements"][0]["text"] = text.into();
+    ("answer", draft)
+}
+
+#[test]
+fn ý_đứt_trong_json_hợp_lệ_phải_viết_lại_một_lần() {
+    let broken = statement("The result is (see `value = ");
+    let (out, req) = question(
+        &repository(),
+        vec![read_lines(1), broken.clone(), broken, review(true)],
+    );
+    assert_eq!(out["data"]["status"], "insufficient");
+    assert_eq!(
+        out["data"]["unverified_reasons"][0][0],
+        "incomplete_statement"
+    );
+    assert_eq!(req.len(), 3);
+    assert!(req[2]["tools"].is_array());
+}
+
+#[test]
+fn sửa_ý_đứt_và_cho_phép_dấu_ngoặc_trong_mã() {
+    let complete = "Return `(` for \"renew\".";
+    let (out, req) = question(
+        &repository(),
+        vec![
+            read_lines(1),
+            statement("Return \"renew"),
+            statement(complete),
+            review(true),
+        ],
+    );
+    assert_eq!(out["data"]["statements"][0]["text"], complete);
+    assert_eq!(out["data"]["unverified"], serde_json::json!([]));
+    assert_eq!(req.len(), 4);
+}
+
+#[test]
+fn ý_mới_đã_kiểm_thay_thế_ý_cũ() {
+    let first = (
+        "audit",
+        serde_json::json!({"verdicts":[{"reason":"ok","supported":true}],"missing":["detail"]}),
+    );
+    for ok in [true, false] {
+        let (out, _) = question(
+            &repository(),
+            vec![
+                read_lines(1),
+                statement("old"),
+                first.clone(),
+                statement("new"),
+                review(ok),
+            ],
+        );
+        let items = out["data"]["statements"].as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["text"], if ok { "new" } else { "old" });
+    }
+}
+
+#[test]
+fn không_bổ_sung_khoảng_quá_dài_hoặc_tệp_bị_loại() {
+    let repo = repository();
+    fs::write(repo.path().join("loan0.rs"), "hidden-marker\n".repeat(25)).unwrap();
+    let mut long = answer(1);
+    long["statements"][0]["evidence"][0]["end_line"] = 25.into();
+    let mut secret = answer(1);
+    secret["statements"][0]["evidence"][0]["path"] = ".env".into();
+    let (out, req) = question(&repo, vec![("answer", long), ("answer", secret)]);
+    assert_eq!(out["data"]["sources"], serde_json::json!([]));
+    assert!(!format!("{req:?}").contains("hidden-marker"));
+    assert!(!format!("{req:?}").contains("abcdefghijkl"));
+}
+#[test]
+fn không_ghi_nhận_bổ_sung_vượt_ngân_sách() {
+    let repo = repository();
+    fs::write(repo.path().join("loan0.rs"), "overflow-test").unwrap();
+    let (out, req) = question(&repo, vec![("answer", answer(1)), ("answer", answer(1))]);
+    assert_eq!(out["data"]["limits"][0], "context_budget");
+    assert_eq!(out["data"]["sources"], serde_json::json!([]));
+    assert_eq!(out["data"]["status"], "insufficient");
+    assert!(!format!("{req:?}").contains("overflow-test"));
 }

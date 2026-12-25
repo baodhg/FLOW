@@ -68,7 +68,8 @@ Prompt dài hơn, mỗi mức một lượt:
 ### Lựa chọn mặc định
 
 - Model: Qwen3.5 9B Q4_K_M.
-- Ngân sách ngữ cảnh: 8.000 token ước lượng. Trên sáu gói thử khoảng 12.000 token, số token thật lệch từ thấp hơn 13% tới cao hơn 12%, nên mức này vẫn dưới 15 giây. Người dùng tăng bằng `--budget` khi chấp nhận chờ lâu hơn.
+- Ngân sách của `context` giữ ở 8.000 token ước lượng. Ngày 25/12/2026, người dùng duyệt tăng riêng `ask` lên 32.000 token vì 7 trong 8 câu thử với 8.000 token chạm trần, có câu từ chối sau hai lượt đọc. Dùng tám đoạn mỗi lần tìm và máy chủ 34.000 token. Có thể chờ lâu hơn. Hai lượt chấm độc lập trên 60 câu đã lộ của `2ed209f` cho 51 và 50 câu đạt, 107/107 trích dẫn khớp. Đây là số đo phát triển.
+- Cơ sở chọn ngân sách `context` ban đầu. Trên sáu gói thử khoảng 12.000 token, số token thật lệch từ thấp hơn 13% tới cao hơn 12%, nên mức này vẫn dưới 15 giây. Người dùng tăng bằng `--budget` khi chấp nhận chờ lâu hơn.
 - Phần nặng là lượt đầu. Hỏi tiếp trên cùng ngữ cảnh gần như không phải chờ, nên `ask` cần giữ nguyên phần đầu của prompt giữa các lượt.
 
 Ngày 2026-12-23 đo khi có trò chơi dùng chung GPU, tốc độ sinh chỉ còn 11,4 token/giây và token đầu 18,9 giây. Ứng dụng nặng đồ hoạ làm FLOW chậm khoảng một nửa.
