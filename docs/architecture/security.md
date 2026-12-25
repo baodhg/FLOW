@@ -153,6 +153,7 @@ Ngày 26/12/2026 người dùng duyệt thêm một đường ghi cho REQ-018. C
 - Stdio không chứng minh model chạy ở đâu. Local Only chỉ dành cho FLOW và client được người dùng tin cậy xử lý hoàn toàn tại máy. Không dựa vào lời tự khai của client. Nếu không xác định được quyền, từ chối trả dữ liệu.
 - Trước khi bật tiêu chuẩn hoặc mở rộng, cho người dùng xem repo, loại dữ liệu được chia sẻ và cảnh báo về việc chuyển tiếp. Bộ lọc bí mật có thể bỏ sót. FLOW không tự gửi dữ liệu lên mây và không kiểm soát được bản sao đã giao.
 - Kiểm tra quyền hiện hành trước mỗi lần trả, kể cả khi phân trang hoặc dùng lại kết quả cũ. Thu hồi có hiệu lực từ lần trả tiếp theo. Quyền của một repo không áp dụng cho repo khác.
+- Ngoại lệ theo [ADR-0020](../decisions/ADR-0020-mcp-follows-session-worktree.md), đã chốt nhưng chưa có trong mã: worktree trong thư mục worktree đã chọn cho Desk dùng quyền hiện hành của repo gốc, không cao hơn, sau khi người dùng xác nhận quyền có áp dụng cho worktree. Git phải xác nhận liên kết hai chiều. Không áp dụng cho Local Only, worktree nằm ngoài thư mục đó và client chạy ngoài Desk.
 
 ### Giới hạn của công cụ
 

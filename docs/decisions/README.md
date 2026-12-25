@@ -22,5 +22,6 @@
 | [ADR-0016](ADR-0016-desk-agent-companions.md) | Desk đọc và ghi quanh agent theo lệnh người dùng | Đã chốt |
 | [ADR-0017](ADR-0017-versioning-and-releases.md) | Đánh số phiên bản và phát hành | Đã chốt |
 | [ADR-0018](ADR-0018-desk-update-check.md) | Desk kiểm tra bản mới | Đã chốt |
+| [ADR-0020](ADR-0020-mcp-follows-session-worktree.md) | FLOW MCP đọc đúng worktree của phiên | Đã chốt |
 
 Thêm ADR: lấy số kế tiếp, giữ các mục Bối cảnh, Quyết định, Hệ quả, thêm một dòng vào bảng này. Thay một quyết định thì viết ADR mới và đổi trạng thái bản cũ thành `Đã thay thế`.
