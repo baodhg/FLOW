@@ -1,3 +1,4 @@
+import type { AgentFamily } from "./core";
 import type { StatusIconState } from "./kit";
 
 export type McpState = "ready" | "needs_sign_in" | "command_missing" | "unreachable" | "failed";
@@ -62,7 +63,7 @@ export interface AgentOwnServer {
 export interface McpList {
   servers: McpServer[];
   broken: { name: string | null; reason: string }[];
-  agents: { name: string; provider: string }[];
+  agents: { name: string; provider: string; family: AgentFamily | null }[];
   repos: string[];
   unread_repos: { path: string; reason: string }[];
   agent_own: AgentOwnServer[];

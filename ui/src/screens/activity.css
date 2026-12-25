@@ -11,6 +11,7 @@
 .ac-total { margin-left: auto; font: 600 11.5px var(--fl-font-code); color: var(--fl-muted); }
 .fl-root .ac-list .ws-session { padding-left: 8px; }
 .ac-agent + .ac-agent { margin-top: 2px; }
+.ac-name > .fl-icon { align-self: center; }
 .ac-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .ac-name > b { flex: none; max-width: 70%; }
 .ac-name > small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

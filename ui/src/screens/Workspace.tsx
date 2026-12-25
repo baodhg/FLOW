@@ -10,6 +10,7 @@ import { forgetAgentSession, stopAgentSession, stopWorktreeCommand, writeTermina
 import type { AgentSession, CompareMode, Failure, InboxItem, Meta, OpenedFolder, PastSession, WorktreeChoice } from "../core";
 import type { InterfaceStore } from "../interfaceStore";
 import {
+  AgentBrandIcon,
   AgentIcon,
   ClockIcon,
   CloseIcon,
@@ -52,7 +53,7 @@ import { commandName, commandPlaces, commandText, commandsOf } from "../worktree
 import { EMPTY_WORKSPACE, centreSet, isWorkspaceState, panelSet, terminalToCentre, terminalToPanel, withAgents, withPast, withoutWorktree } from "../workspaceState";
 import type { WorkspaceState } from "../workspaceState";
 import { SidebarLists } from "./ActivityList";
-import { AgentState } from "./AgentParts";
+import { AgentFace } from "./AgentParts";
 import { AgentTab } from "./AgentTab";
 import { CentreTerminal } from "./CentreTerminal";
 import { CommandState, CommandTab } from "./CommandTab";
@@ -394,8 +395,8 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     }
     if (tab.kind === "agent") {
       const session = sessions.find(({ id }) => id === tab.session);
-      if (session?.resumed_title) return { icon: <AgentState session={session} />, name: `${session.name}: ${session.resumed_title}`, tip: `Tiếp tục: ${session.resumed_title}\n${tipOf(session)}` };
-      return session ? { icon: <AgentState session={session} />, name: session.name, detail: branchOf(tab.worktree).split("/").at(-1), tip: tipOf(session) } : { icon: <AgentIcon />, name: "agent" };
+      if (session?.resumed_title) return { icon: <AgentFace session={session} />, name: `${session.name}: ${session.resumed_title}`, tip: `Tiếp tục: ${session.resumed_title}\n${tipOf(session)}` };
+      return session ? { icon: <AgentFace session={session} />, name: session.name, detail: branchOf(tab.worktree).split("/").at(-1), tip: tipOf(session) } : { icon: <AgentBrandIcon family={null} />, name: "agent" };
     }
     if (tab.kind === "command") {
       const command = commandAt(tab.terminal)?.command;
@@ -608,7 +609,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
                 key={place}
                 terminals={panel}
                 canOpen
-                outputs={here.filter(({ has_started }) => has_started).map((session) => ({ id: session.id, name: session.name, session: agents.terminal(session) }))}
+                outputs={here.filter(({ has_started }) => has_started).map((session) => ({ id: session.id, name: session.name, family: session.family, session: agents.terminal(session) }))}
                 output={here.some(({ id }) => id === output) ? output : undefined}
                 onOutput={setOutput}
                 onRaise={(tab) => update((current) => terminalToCentre(current, place, tab))}

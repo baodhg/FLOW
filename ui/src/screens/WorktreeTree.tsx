@@ -5,7 +5,7 @@ import { providerLabel } from "../agentText";
 import { needsTrail } from "../branchTrail";
 import { count } from "../format";
 import { colorOf } from "../worktreeColors";
-import { AgentIcon, BranchIcon, ChevronDownIcon, FolderIcon, IconButton, PlusIcon, classes } from "../kit";
+import { AgentBrandIcon, AgentIcon, BranchIcon, ChevronDownIcon, FolderIcon, IconButton, PlusIcon, classes } from "../kit";
 import { AgentAge, AgentCloud, AgentState, BranchTrail, agentTip, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
 import { branchName } from "./ReviewContext";
@@ -59,6 +59,7 @@ export function WorktreeTree({ list, failure, sessions, branches, selected, show
         <AgentState session={session} />
         <span className="ws-session-text">
           <span className="ws-session-name">
+            <AgentBrandIcon family={session.family} size={14} />
             <b>{session.name}</b>
             <AgentCloud session={session} />
           </span>

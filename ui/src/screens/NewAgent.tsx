@@ -5,7 +5,7 @@ import { planOf } from "../agentPlace";
 import { PATH_PROBLEM, agentName, agentNote } from "../agentText";
 import { createAgentSession, readWorktreeSetup, toFailure } from "../core";
 import type { AgentSession, WorktreeChoice, WorktreeSetupConfig } from "../core";
-import { AgentIcon, BranchIcon, Button, CheckIcon, FolderIcon, LockIcon, SegmentedControl, SettingsIcon, StatusIcon, Switch, TerminalIcon, WorktreeIcon } from "../kit";
+import { AgentBrandIcon, AgentIcon, BranchIcon, Button, CheckIcon, FolderIcon, LockIcon, SegmentedControl, SettingsIcon, StatusIcon, Switch, TerminalIcon, WorktreeIcon } from "../kit";
 import { branchName } from "./ReviewContext";
 import type { Agents } from "./useAgents";
 import "./worktree-setup.css";
@@ -113,7 +113,7 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
                   setTyped(undefined);
                 }}
               >
-                <AgentIcon />
+                <AgentBrandIcon family={item.family} />
                 <span>
                   <b>{item.name}</b>
                   <small>{agentNote(item)}</small>

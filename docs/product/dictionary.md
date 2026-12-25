@@ -203,6 +203,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentDefinition.other` | bảng JSON | Mục khác của agent, giữ nguyên khi lưu |
 | `AgentInfo.name` | chuỗi | Tên agent |
 | `AgentInfo.provider` | chuỗi | Nhà cung cấp agent |
+| `AgentInfo.family` | `claude`, `codex` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
 | `AgentInfo.enabled` | đúng hoặc sai | Trạng thái bật trong cài đặt |
 | `AgentInfo.program_found` | đúng hoặc sai | Chương trình có ở đường dẫn cài đặt, hoặc có trong `PATH` khi chỉ ghi tên |
 | `AgentInfo.program` | chuỗi | Chương trình trong cài đặt |
@@ -230,6 +231,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.id` | số nguyên | Mã phiên Desk cấp |
 | `AgentSessionInfo.name` | chuỗi | Tên phiên |
 | `AgentSessionInfo.provider` | chuỗi | Nhà cung cấp hiện trên giao diện |
+| `AgentSessionInfo.family` | `claude`, `codex` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
 | `AgentSessionInfo.branch` | chuỗi | Nhánh của cây lúc phiên bắt đầu |
 | `AgentSessionInfo.worktree` | đường dẫn | Cây agent đang chạy |
 | `AgentSessionInfo.owns_worktree` | đúng hoặc sai | Đúng khi FLOW tạo worktree cho phiên này; chỉ khi đó mới xoá được từ phiên |
@@ -372,6 +374,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `BrokenServer.reason` | chuỗi | Lý do không đọc được |
 | `McpAgent.name` | chuỗi | Tên agent |
 | `McpAgent.provider` | chuỗi | Nhà cung cấp agent |
+| `McpAgent.family` | `claude`, `codex` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
 | `AgentOwnServer.name` | chuỗi | Tên server trong cấu hình agent |
 | `AgentOwnServer.connection` | `ShownConnection` | Lệnh hoặc URL đã che bí mật |
 | `AgentOwnServer.environment` | danh sách chuỗi | Tên biến môi trường, không có giá trị |

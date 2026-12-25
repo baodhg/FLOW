@@ -13,9 +13,12 @@ export interface OpenedFile {
   redacted_lines: number;
 }
 
+export type AgentFamily = "claude" | "codex";
+
 export interface ConfiguredAgent {
   name: string;
   provider: string;
+  family: AgentFamily | null;
   enabled: boolean;
   program_found: boolean;
   program: string;
@@ -63,6 +66,7 @@ export interface AgentSession {
   id: number;
   name: string;
   provider: string;
+  family: AgentFamily | null;
   branch: string;
   worktree: string;
   owns_worktree: boolean;
@@ -83,7 +87,7 @@ export interface AgentSession {
 }
 
 export interface AgentHookStatus {
-  agent: "claude" | "codex";
+  agent: AgentFamily;
   status: "installed" | "missing" | "error";
   error: string | null;
 }

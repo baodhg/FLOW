@@ -4,7 +4,7 @@ import { PERMISSIONS, agentChange, argumentGroups, permissionLabel, splitArgumen
 import type { AgentEdit } from "../agentArguments";
 import { agentNote } from "../agentText";
 import type { AgentChange, AgentChoice, ConfiguredAgent, Permission } from "../core";
-import { AgentIcon, AskIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, GaugeIcon, IconButton, LayersIcon, MachineIcon, MenuButton, SettingRow, Switch, UndoIcon, UnlinkIcon } from "../kit";
+import { AgentBrandIcon, AskIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, GaugeIcon, IconButton, LayersIcon, MachineIcon, MenuButton, SettingRow, Switch, UndoIcon, UnlinkIcon } from "../kit";
 import type { MenuItem } from "../kit";
 
 type SaveLaunch = (change: AgentChange) => Promise<string | undefined>;
@@ -245,7 +245,7 @@ export function AgentRow({ agent, allAgents, onToggle, onSave, onRefresh }: Agen
     <>
       <div className="fl-setting">
         <span className="fl-setting-icon">
-          <AgentIcon />
+          <AgentBrandIcon family={agent.family} />
         </span>
         <div className="fl-setting-text">
           <div className="st-agent-name">

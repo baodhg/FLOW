@@ -85,6 +85,7 @@ pub struct BrokenServer {
 pub struct McpAgent {
     pub name: String,
     pub provider: String,
+    pub family: Option<Family>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -377,6 +378,7 @@ impl McpServers {
                 .map(|agent| McpAgent {
                     name: agent.name.clone(),
                     provider: agent.provider.clone(),
+                    family: Family::of(agent),
                 })
                 .collect(),
             repos,

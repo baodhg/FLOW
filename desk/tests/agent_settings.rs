@@ -131,6 +131,33 @@ fn quyền_riêng_của_agent_thắng_quyền_chung_và_agent_lạ_không_nhận
 }
 
 #[test]
+fn họ_agent_theo_tên_chương_trình_chứ_không_theo_tên_hay_nhà_cung_cấp() {
+    let bench = Bench::new(&json!({
+        "agents": [
+            { "name": "review", "program": "/opt/bin/codex", "arguments": [], "provider": "x", "enabled": true },
+            { "name": "imitation", "program": "/bin/echo", "arguments": [], "provider": "Anthropic", "enabled": true },
+        ],
+    }));
+    let list = serde_json::to_value(bench.registry.list().unwrap()).unwrap();
+    let families: Vec<(&str, &Value)> = list["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|agent| (agent["name"].as_str().unwrap(), &agent["family"]))
+        .collect();
+    assert_eq!(
+        families,
+        [
+            ("review", &json!("codex")),
+            ("imitation", &Value::Null),
+            ("claude", &json!("claude")),
+            ("codex", &json!("codex")),
+        ]
+    );
+    assert!(list["agents"][1].get("family").is_some());
+}
+
+#[test]
 fn model_và_mức_suy_luận_thành_cờ_đứng_trước_tham_số_người_dùng() {
     let bench = Bench::new(&json!({}));
     bench

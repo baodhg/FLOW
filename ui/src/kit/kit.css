@@ -10,6 +10,7 @@
 .fl-number { font-variant-numeric: tabular-nums; font-size: 13px; text-align: right; }
 .fl-card { background: linear-gradient(180deg, var(--fl-surface-top), var(--fl-surface)); border-radius: var(--fl-radius); box-shadow: var(--fl-card-shadow); min-width: 0; min-height: 0; }
 .fl-icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.fl-root .fl-brand { fill: currentColor; stroke: none; }
 .fl-attention { width: 7px; height: 7px; border-radius: 9px; background: var(--fl-brand-orange); flex: none; }
 
 
