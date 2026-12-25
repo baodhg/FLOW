@@ -295,3 +295,29 @@ fn nguồn_thống_kê_mặc_định_tắt_và_thu_hồi_độc_lập() {
     assert_eq!(toggle("claude", false).unwrap()["sources"][0]["files"], 0);
     assert!(read()["rows"].as_array().unwrap().is_empty());
 }
+
+#[test]
+fn không_chuyển_mã_phiên_cũ_cho_cli_khác_dù_tên_agent_vẫn_như_cũ() {
+    let desk = Desk::open();
+    let repo = desk.base.join("open/repo");
+    desk.claude(CLAUDE_ID, &repo);
+    desk.codex(CODEX_ID, &repo);
+    assert_eq!(desk.list()["total"], 2);
+
+    let settings = desk.base.join("settings.json");
+    let mut saved: Value = serde_json::from_slice(&fs::read(&settings).unwrap()).unwrap();
+    saved["agents"][0]["program"] = json!(desk.base.join("bin/codex"));
+    saved["agents"][1]["program"] = json!(desk.base.join("bin/claude"));
+    fs::write(&settings, saved.to_string()).unwrap();
+
+    for id in [CLAUDE_ID, CODEX_ID] {
+        let failure = desk.resume(id).unwrap_err();
+        assert!(message(&failure).contains("does not match"), "{failure}");
+    }
+    assert_eq!(
+        desk.call("list_agent_sessions", json!({})).unwrap(),
+        json!([])
+    );
+    assert!(!desk.base.join("codex.seen").exists());
+    assert!(!desk.base.join("claude.seen").exists());
+}

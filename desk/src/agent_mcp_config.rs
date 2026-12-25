@@ -11,7 +11,7 @@ use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 use toml_edit::{Document, Item, Table, TableLike};
 
-use crate::agent_launch::Family;
+use crate::agent_launch::{Family, McpConfig};
 use crate::mcp_paste::{Entry, EntryProblem, read_entry};
 use crate::private_file::write_private;
 
@@ -39,25 +39,28 @@ pub struct OwnServers {
 }
 
 pub fn shown_path(family: Family) -> &'static str {
-    match family {
-        Family::Claude => "~/.claude.json",
-        Family::Codex => "~/.codex/config.toml",
-    }
+    family
+        .adapter()
+        .config
+        .map_or("No MCP configuration file", McpConfig::path)
 }
 
-fn file_of(home: &Path, family: Family) -> PathBuf {
-    home.join(shown_path(family).trim_start_matches("~/"))
+fn file_of(home: &Path, config: McpConfig) -> PathBuf {
+    home.join(config.path().trim_start_matches("~/"))
 }
 
 pub fn read_own_servers(home: &Path) -> OwnServers {
     let mut own = OwnServers::default();
-    for family in [Family::Claude, Family::Codex] {
+    for &family in Family::ALL {
         read_family(home, family, &mut own);
     }
     own
 }
 
 pub fn read_family(home: &Path, family: Family, own: &mut OwnServers) {
+    let Some(config) = family.adapter().config else {
+        return;
+    };
     let mut refuse = |problem, detail: Option<String>| {
         own.unread.push(UnreadOwnServer {
             family,
@@ -66,13 +69,13 @@ pub fn read_family(home: &Path, family: Family, own: &mut OwnServers) {
             detail,
         });
     };
-    let text = match fs::read_to_string(file_of(home, family)) {
+    let text = match fs::read_to_string(file_of(home, config)) {
         Ok(text) => text,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return,
         Err(error) => return refuse(EntryProblem::Unreadable, Some(error.to_string())),
     };
-    let block = match family {
-        Family::Claude => match serde_json::from_str::<Value>(&text) {
+    let block = match config {
+        McpConfig::Json(_) => match serde_json::from_str::<Value>(&text) {
             Ok(mut root) => {
                 own.in_projects += servers_in_projects(&root);
                 root.get_mut(JSON_BLOCK).map(Value::take)
@@ -82,7 +85,7 @@ pub fn read_family(home: &Path, family: Family, own: &mut OwnServers) {
                 return refuse(EntryProblem::Unreadable, Some(place));
             }
         },
-        Family::Codex => match Document::parse(text.as_str()) {
+        McpConfig::Toml(_) => match Document::parse(text.as_str()) {
             Ok(document) => document.get(TOML_BLOCK).map(plain),
             Err(error) => {
                 let line = error
@@ -170,7 +173,13 @@ pub struct Removal {
 }
 
 pub fn plan_removal(home: &Path, family: Family, name: &str) -> Result<Removal> {
-    let shown = shown_path(family);
+    let config = family.adapter().config.ok_or_else(|| {
+        Error::new(
+            ErrorCode::InvalidArgument,
+            "the agent has no supported MCP configuration file",
+        )
+    })?;
+    let shown = config.path();
     let unreadable = |error: io::Error| {
         Error::new(
             ErrorCode::WorkspaceUnreadable,
@@ -178,11 +187,11 @@ pub fn plan_removal(home: &Path, family: Family, name: &str) -> Result<Removal> 
         )
         .caused_by(error)
     };
-    let file = file_of(home, family).canonicalize().map_err(unreadable)?;
+    let file = file_of(home, config).canonicalize().map_err(unreadable)?;
     let before = fs::read_to_string(&file).map_err(unreadable)?;
-    let after = match family {
-        Family::Claude => without_json_server(&before, name),
-        Family::Codex => without_toml_server(&before, name),
+    let after = match config {
+        McpConfig::Json(_) => without_json_server(&before, name),
+        McpConfig::Toml(_) => without_toml_server(&before, name),
     }
     .ok_or_else(|| {
         Error::new(
