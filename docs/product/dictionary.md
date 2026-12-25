@@ -18,6 +18,8 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Không gian làm việc | `Workspace` | Các tệp đọc được của một repo, kèm số tệp bị bỏ qua và số dòng bị che |
 | Tệp nguồn | `SourceFile` | Một tệp văn bản đã qua bộ lọc bí mật |
 | Đi tới | `QuickOpen` | Bảng nhảy tới tab, worktree, repo hoặc tệp bằng `⌘P`; `⌘K` hoặc `>` để tìm chức năng |
+| Menu ngữ cảnh | `ContextMenu` | Menu mở bằng chuột phải trên tab, nhóm tab, worktree hoặc phiên agent |
+| Phạm vi đóng tab | `CloseScope` | Tab khác, tab bên phải hoặc tab cùng worktree trong nhóm hiện tại |
 | Hoạt động | `ActivityList` | Danh sách phiên agent ở thanh bên, xếp theo trạng thái, kèm tệp đã đổi |
 | Khoảng agent chạy | `AgentRun` | Lúc bắt đầu, lúc kết thúc và các đoạn có đầu ra của một phiên, dùng để gán tệp |
 | Không gán agent | `unassigned` | Tệp đổi khi không có agent nào chạy, hoặc của phiên đã đóng |

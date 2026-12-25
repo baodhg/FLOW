@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EMPTY_CENTRE, activeTab, closeTab, groupOf, isCentre, keepTabs, moveTab, moveToSide, openTab, resizeGroups, selectTab, splitGroup, tabKey } from "./workspaceLayout.ts";
+import { EMPTY_CENTRE, activeTab, closeTab, groupOf, isCentre, keepTabs, moveTab, moveToSide, openTab, resizeGroups, selectTab, splitGroup, tabKey, tabsToClose } from "./workspaceLayout.ts";
 import type { Centre, WorkTab } from "./workspaceLayout.ts";
 
 const agent = (session: number): WorkTab => ({ kind: "agent", session, worktree: "." });
@@ -121,4 +121,16 @@ test("chỉ nhận cách sắp xếp đã lưu khi cây nhóm và danh sách tab
     { ...two, groups: { ...two.groups, g2: { tabs: [diff, diff], current: "diff:." } } },
     { ...two, groups: { ...two.groups, main: { tabs: [agent(1)], current: "agent:9" } } },
   ]) assert.equal(isCentre(broken), false, JSON.stringify(broken));
+});
+
+test("đóng tab khác, đóng bên phải và đóng cả cây chỉ tính trong nhóm của tab được bấm", () => {
+  const at = (session: number, worktree: string): WorkTab => ({ kind: "agent", session, worktree });
+  const two = splitGroup(open([at(1, "a"), at(2, "b"), at(3, "a"), at(4, "b")]), "row", "g2");
+  const keys = (tabs: WorkTab[]) => tabs.map(tabKey);
+  assert.deepEqual(keys(tabsToClose(two, "agent:2", "others")), ["agent:1", "agent:3"]);
+  assert.deepEqual(names(two), { main: ["agent:1", "agent:3", "agent:2"], g2: ["agent:4"] });
+  assert.deepEqual(keys(tabsToClose(two, "agent:1", "right")), ["agent:3", "agent:2"]);
+  assert.deepEqual(keys(tabsToClose(two, "agent:2", "right")), []);
+  assert.deepEqual(keys(tabsToClose(two, "agent:3", "tree")), ["agent:1", "agent:3"]);
+  assert.deepEqual(keys(tabsToClose(two, "agent:9", "others")), []);
 });

@@ -15,6 +15,8 @@ export * from "./CodeView";
 export * from "./DiffView";
 export * from "./diffRows";
 export * from "./MenuButton";
+export * from "./ContextMenu";
+export type { MenuItem } from "./MenuList";
 export * from "./Citation";
 export * from "./ContextStrip";
 export * from "./StepList";
