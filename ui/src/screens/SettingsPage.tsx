@@ -55,6 +55,7 @@ import { LEVELS, MODULES, SAFEGUARDS, SETTINGS, SHARED_DATA, SHORTCUTS, isLevel,
 import type { Level, Module, ModuleId, Overrides, Setting, SettingId, SettingValue } from "./settingsCatalog";
 import { AgentRow, AllAgentsPermission } from "./AgentSettings";
 import { INBOX_WORDS, InboxSettings } from "./InboxSettings";
+import { McpSettings } from "./McpSettings";
 import type { Agents } from "./useAgents";
 
 export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
@@ -66,6 +67,7 @@ export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
   model: <MachineIcon />,
   harness: <RulesIcon />,
   agent: <AgentIcon />,
+  mcp: <ServerIcon />,
   sharing: <ShareIcon />,
   safety: <LockIcon />,
   data: <FileIcon />,
@@ -306,6 +308,7 @@ export function SettingsPage({ module, onModule, overrides, onOverrides, repos, 
         ),
       }));
     }
+    if (item.id === "mcp") return [{ key: "mcp", text: [item.title], node: <McpSettings /> }];
     if (item.id === "data") return [{ key: "data", text: [item.title], node: <DataPanel overrides={overrides} onReplace={onOverrides} /> }];
     if (item.id === "agent") {
       const { agents: listed = [], permission, pathError, directory } = agents;

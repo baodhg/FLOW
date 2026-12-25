@@ -258,7 +258,7 @@ Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Đợt đầu
 |---|---|
 | Cá nhân | Giao diện, Bố cục, Phím tắt |
 | Chức năng | Tìm mã, Ngữ cảnh |
-| Kết nối | Model, FLOW Harness, Agent, Chia sẻ qua MCP |
+| Kết nối | Model, FLOW Harness, Agent, MCP, Chia sẻ qua MCP |
 | Hệ thống | An toàn, Dữ liệu cài đặt |
 
 - Danh sách module và ô tìm cài đặt ở bên trái, nội dung một module ở bên phải. Ô tìm lọc trên mọi module, gõ không dấu vẫn khớp. Bảng Đi tới mở thẳng được từng module bằng `⌘K`.
@@ -269,6 +269,7 @@ Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Đợt đầu
 - Mở dòng agent ra có Lệnh, Model, Effort, Quyền, Tham số và Môi trường. Agent ngoài Claude và Codex chỉ có Lệnh, Tham số và Môi trường. Tham số là các chip, xoá được từng chip; cờ do Model, Effort và Quyền sinh ra cũng là chip, xoá thì mục đó về mặc định. Môi trường thêm bằng `KEY=VALUE`, lưu rồi chỉ hiện tên. Lệnh, Tham số và Môi trường có nút đặt lại.
 - Quyền có ba mức: Hỏi từng lần là mặc định, Tự duyệt an toàn, Toàn quyền. Từng agent chọn được "Như mọi agent". Toàn quyền dùng màu cảnh báo ở menu, ở chip và cạnh tên agent. Tham số đã có cờ quyền, model hay effort thì mục đó khoá lại và ghi "Quyền đã đặt trong Tham số".
 - Đổi cách chạy agent phải qua hộp xác nhận của hệ điều hành gắn vào cửa sổ, nút "Lưu" và "Huỷ". Huỷ thì trang giữ giá trị cũ và ghi "Chưa lưu" kèm lý do. Bật tắt agent không hỏi.
+- Module MCP có hai nhóm: Server dùng chung và "Trong agent của bạn". Trạng thái là dấu, lý do và lần kiểm nằm trong tooltip; chạy được thì không hiện dấu. "Đăng nhập" bị khoá, tooltip ghi "Chưa hỗ trợ đăng nhập". Thêm server hỏi xác nhận như cách chạy agent.
 - Đổi là có hiệu lực ngay, không có nút lưu, trừ cách chạy agent ở trên. Mục khác mặc định có nút đưa về mặc định; danh sách module ghi số mục đã đổi.
 - Chỉ lưu mục khác mặc định. Giá trị không dùng được thì lấy mặc định, vẫn giữ giá trị cũ và nêu tên ở Dữ liệu cài đặt.
 - Địa chỉ model ngoài máy bị từ chối ngay tại ô nhập, kèm lý do.
