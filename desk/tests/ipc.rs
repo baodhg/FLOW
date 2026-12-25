@@ -3,6 +3,7 @@ use std::os::unix::fs::symlink;
 use std::path::Path;
 
 use flow_desk::folder::Selection;
+use flow_desk::terminals::Terminals;
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
@@ -21,7 +22,7 @@ impl Desk {
         if let Some(root) = root {
             selection.choose(root).unwrap();
         }
-        let app = flow_desk::configure(mock_builder(), selection)
+        let app = flow_desk::configure(mock_builder(), selection, Terminals::new(None, None))
             .build(flow_desk::context())
             .unwrap();
         flow_desk::window::open(app.handle()).unwrap();
@@ -149,6 +150,33 @@ fn trang_không_chọn_được_thư_mục_qua_tham_số() {
         input[name] = json!(outside.path());
     }
     assert_eq!(desk.call("search", input).unwrap()["data"], json!([]));
+}
+
+#[test]
+fn trang_không_chọn_được_chương_trình_hoặc_tham_số_agent() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(Some(root.path()));
+    assert!(
+        desk.call(
+            "create_agent_session",
+            json!({"program": "/bin/sh", "arguments": ["-c", "echo unsafe"]}),
+        )
+        .is_err()
+    );
+    assert!(desk.call("plugin:shell|execute", json!({})).is_err());
+}
+
+#[test]
+fn tham_số_tạo_agent_giao_diện_gửi_tới_được_lệnh() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(Some(root.path()));
+    let failure = desk
+        .call(
+            "create_agent_session",
+            json!({ "agent": "not-configured", "name": "try", "base_branch": "main" }),
+        )
+        .unwrap_err();
+    assert!(failure["error"]["code"].is_string(), "{failure}");
 }
 
 #[test]

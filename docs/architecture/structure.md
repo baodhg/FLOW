@@ -23,7 +23,7 @@ FLOW/
 | Thư mục | Chứa | Không chứa | Tên tệp |
 |---|---|---|---|
 | `src/` | Mã chạy trong sản phẩm, một module mỗi tệp | Script tạm, dữ liệu mẫu, mã riêng cho sản phẩm khác | Danh từ tiếng Anh, `snake_case.rs` |
-| `terminal/` | Crate PTY riêng cho Desk | Giao diện xterm.js | `Cargo.toml`, `src/lib.rs`, `tests/terminal.rs` |
+| `terminal/` | Crate PTY riêng cho Desk | Giao diện xterm.js | `snake_case.rs` |
 | `tests/` | Test hành vi qua API công khai hoặc binary thật | Test hàm nội bộ, dữ liệu từ dự án riêng tư | Theo module hoặc phần được kiểm |
 | `desk/` | Crate `flow-desk`: cấu hình Tauri và build | Logic của lõi, plugin Tauri | Tên do Cargo và Tauri quy định |
 | `desk/src/` | Cửa sổ, thư mục đã chọn, lệnh IPC gọi lõi | Đọc tệp hoặc chạy lệnh trực tiếp | `snake_case.rs` |
@@ -83,10 +83,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/monitor.rs` | Lấy mẫu CPU, RAM, swap, áp lực bộ nhớ và mạng trên macOS |
 | `src/app_usage.rs` | Đọc CPU, RAM, mạng của tiến trình rồi gộp theo ứng dụng |
 | `src/machine.rs` | Đọc chip, RAM, swap, runtime đã cài |
-| `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái và diff git |
+| `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái/diff, tạo/xoá worktree qua lệnh Git đã cách ly |
 | `src/process.rs` | Chạy chương trình khác có giới hạn thời gian |
 | `terminal/Cargo.toml` | Khai báo crate PTY cho Desk |
-| `terminal/src/lib.rs` | Quản lý phiên PTY, nhóm tiến trình và scrollback trong bộ nhớ |
+| `terminal/src/lib.rs` | Quản lý phiên PTY và scrollback trong bộ nhớ |
+| `terminal/src/process_tree.rs` | Tìm, dừng và đọc tên tiến trình của một phiên |
+| `terminal/src/guard.rs` | Tiến trình canh dọn phiên còn sót |
 | `terminal/tests/terminal.rs` | Kiểm tra shell, kích thước PTY, scrollback và dọn tiến trình |
 
 ## Test
@@ -123,9 +125,17 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/lib.rs` | Ghép cấu hình, lệnh và cửa sổ |
 | `desk/src/window.rs` | Mở cửa sổ, chặn điều hướng, cửa sổ mới và tải tệp |
 | `desk/src/folder.rs` | Giữ thư mục người dùng đã chọn |
+| `desk/src/agents.rs` | Agent settings, worktree an toàn và phiên agent dưới Supervisor chung |
+| `desk/src/agents.rs` | Cài đặt agent, supervisor phiên và thao tác worktree có cách ly Git |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
+| `desk/src/terminals.rs` | Mở terminal, gửi đầu ra theo nhịp đọc của trang, dừng khi thoát |
 | `desk/tests/config.rs` | Chính sách nội dung, capability và cửa sổ đúng như khai báo |
+| `desk/tests/terminals.rs` | Terminal qua IPC: phạm vi thư mục, đầu ra, mã thoát, không còn tiến trình khi Desk đóng hoặc bị buộc thoát |
 | `desk/tests/ipc.rs` | Lệnh IPC từ chối đường dẫn ngoài thư mục, trang lạ và cửa sổ khác |
+| `desk/tests/agents.rs` | Worktree an toàn, agent giả, dừng phiên và dọn sau SIGKILL |
+| `desk/tests/agent_schema.rs` | Schema settings Desk khớp kiểu Rust |
+| `desk/tests/agents.rs` | Worktree an toàn, filter/hook, phiên agent giả và thư mục được phép |
+| `desk/tests/agent_schema.rs` | Schema tệp cài đặt agent khớp kiểu Rust |
 
 ## Giao diện
 
@@ -136,6 +146,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/package-lock.json` | Khoá phiên bản thư viện |
 | `ui/tsconfig.json` | Luật kiểm kiểu |
 | `ui/build.mjs` | Gộp giao diện vào `ui/dist/` bằng esbuild |
+| `ui/frozenPrototype.mjs` | Sửa xterm lúc build để chạy được khi `Object.prototype` bị khoá |
 | `ui/index.html` | Trang của cửa sổ chính |
 | `ui/resources.html` | Trang của bảng tài nguyên |
 | `ui/src/main.tsx` | Gắn giao diện vào trang |
@@ -149,8 +160,28 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/format.test.ts` | Test đơn vị bộ nhớ, tốc độ, phần trăm |
 | `ui/src/terms.ts` | Tách từ của câu tìm và vị trí cần đánh dấu |
 | `ui/src/terms.test.ts` | Test tách từ và đánh dấu |
+| `ui/src/terminalLayout.ts` | Tab và cây chia ô của khung Terminal |
+| `ui/src/terminalLayout.test.ts` | Test mở, chia, đóng và chọn ô |
+| `ui/src/terminalInput.ts` | Gửi phím theo đúng thứ tự gõ, chọn phím mở lại terminal |
+| `ui/src/terminalInput.test.ts` | Test thứ tự gửi phím và phím mở lại |
+| `ui/src/frozenPrototype.test.ts` | Test xterm nạp được khi `Object.prototype` bị khoá |
+| `ui/src/terminalText.ts` | Tên tab, dòng báo thoát, dòng lỗi và cỡ đầu ra bị bỏ |
+| `ui/src/terminalText.test.ts` | Test tên trùng, mã thoát và mã điều khiển trong lỗi |
+| `ui/src/screens/TerminalPanel.tsx` | Tab, chia ô và thanh công cụ terminal, đặt được ở bất kỳ đâu |
+| `ui/src/screens/TerminalDock.tsx` | Khung đáy chứa `TerminalPanel`: phóng to, gập, kéo cỡ |
+| `ui/src/screens/TerminalPane.tsx` | Một ô terminal |
+| `ui/src/screens/TerminalOmitted.tsx` | Nhãn phần đầu ra bị bỏ |
+| `ui/src/screens/useDismiss.ts` | Đóng bảng nổi bằng `Esc` hoặc bấm ra ngoài, chọn hướng mở |
+| `ui/src/screens/TerminalFolderMenu.tsx` | Chọn repo hoặc worktree để mở terminal |
+| `ui/src/screens/terminalSession.ts` | Nối một xterm với một phiên trong lõi |
+| `ui/src/screens/useTerminals.ts` | Các phiên đang mở và thao tác trên chúng |
+| `ui/src/screens/terminal.css` | Kiểu của khung Terminal |
 | `ui/src/screens/Overview.tsx` | Màn Tổng quan |
 | `ui/src/screens/CodeSearch.tsx` | Màn Tìm mã |
+| `ui/src/screens/Agents.tsx` | Danh sách phiên agent và đầu ra |
+| `ui/src/screens/agents.css` | Kiểu màn Agent |
+| `ui/src/screens/Agents.tsx` | Màn Agent: danh sách phiên, trạng thái, đầu ra và thao tác worktree |
+| `ui/src/screens/agents.css` | Kiểu của màn Agent |
 | `ui/src/screens/useSearch.ts` | Gọi lệnh tìm, lật trang, bỏ kết quả cũ |
 | `ui/src/screens/useFile.ts` | Đọc tệp đang xem |
 | `ui/src/screens/ResourcePanel.tsx` | Bảng tài nguyên: CPU, RAM, Mạng |
@@ -235,6 +266,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `docs/schemas/repos.json` | Schema của `repos --json` |
 | `docs/schemas/search.json` | Schema của `search --json` |
 | `docs/schemas/error.json` | Schema của mọi lỗi |
+| `docs/schemas/settings.json` | Schema của tệp cài đặt Desk, sinh từ `AgentSettings` |
 | `docs/decisions/README.md` | Sổ quyết định |
 | `docs/decisions/ADR-*.md` | Mỗi quyết định một tệp |
 | `docs/sources/2026-12-23-chatgpt.md` | Tóm tắt trao đổi gốc |

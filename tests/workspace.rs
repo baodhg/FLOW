@@ -3,7 +3,7 @@ use std::os::unix::fs::symlink;
 use std::path::Path;
 
 use flow_local::error::ErrorCode;
-use flow_local::workspace::read_file;
+use flow_local::workspace::{locate_folder, read_file};
 use tempfile::TempDir;
 
 fn write(root: &Path, path: &str, text: &str) {
@@ -92,5 +92,37 @@ fn từ_chối_tệp_mà_tìm_mã_không_đọc_kèm_lý_do() {
     ] {
         let message = refusal(root.path(), path);
         assert!(message.contains(reason), "{path}: {message}");
+    }
+}
+
+#[test]
+fn chỉ_nhận_thư_mục_nằm_trong_thư_mục_đã_chọn() {
+    let parent = TempDir::new().unwrap();
+    write(parent.path(), "repo/.worktrees/fix/a.ts", "inside");
+    fs::create_dir(parent.path().join("outside")).unwrap();
+    symlink(
+        parent.path().join("outside"),
+        parent.path().join("repo/linked"),
+    )
+    .unwrap();
+    let root = parent.path().join("repo");
+    let canonical = root.canonicalize().unwrap();
+    assert_eq!(locate_folder(&root, "").unwrap(), canonical);
+    assert_eq!(
+        locate_folder(&root, ".worktrees/fix").unwrap(),
+        canonical.join(".worktrees/fix")
+    );
+    let absolute = parent.path().join("outside");
+    for (path, reason) in [
+        ("../outside", "open that folder"),
+        (".worktrees/../../outside", "open that folder"),
+        (absolute.to_str().unwrap(), "open that folder"),
+        ("linked", "symbolic link"),
+        ("missing", "no such file"),
+        (".worktrees/fix/a.ts", "is not a folder"),
+    ] {
+        let error = locate_folder(&root, path).unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidArgument, "{path}");
+        assert!(error.to_string().contains(reason), "{error}");
     }
 }

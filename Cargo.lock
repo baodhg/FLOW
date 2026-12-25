@@ -976,10 +976,13 @@ name = "flow-desk"
 version = "0.1.0"
 dependencies = [
  "flow-local",
+ "flow-terminal",
+ "nix 0.31.4",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
  "rfd",
+ "schemars 1.2.3",
  "serde",
  "serde_json",
  "tauri",

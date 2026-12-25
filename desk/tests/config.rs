@@ -31,7 +31,7 @@ fn chính_sách_nội_dung_chỉ_cho_nguồn_trong_binary() {
         json!({
             "default-src": "'none'",
             "script-src": "'self'",
-            "style-src": "'self'",
+            "style-src": "'self' 'unsafe-inline'",
             "font-src": "'self'",
             "connect-src": "ipc://localhost",
             "base-uri": "'none'",
@@ -71,10 +71,24 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
         (
             "main",
             BTreeSet::from([
+                "allow-acknowledge-terminal",
+                "allow-allowed-worktree-roots",
                 "allow-choose-folder",
+                "allow-choose-worktree-directory",
+                "allow-close-terminal",
+                "allow-create-agent-session",
                 "allow-current-folder",
+                "allow-list-agent-sessions",
+                "allow-list-configured-agents",
+                "allow-open-terminal",
                 "allow-read-file",
+                "allow-remove-agent-worktree",
+                "allow-resize-terminal",
                 "allow-search",
+                "allow-set-agent-enabled",
+                "allow-stop-agent-session",
+                "allow-terminal-folders",
+                "allow-write-terminal",
             ]),
         ),
         (

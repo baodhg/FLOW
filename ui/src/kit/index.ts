@@ -1,4 +1,5 @@
 export * from "./types";
+export * from "./classes";
 export * from "./usePersistentState";
 export * from "./icons";
 export * from "./Button";

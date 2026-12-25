@@ -1,6 +1,7 @@
 import { cp, mkdir, readdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { xtermWithFrozenPrototype } from "./frozenPrototype.mjs";
 
 const at = (path) => fileURLToPath(new URL(path, import.meta.url));
 const fonts = "src/kit/fonts";
@@ -20,6 +21,7 @@ await build({
   loader: { ".woff2": "file" },
   assetNames: "fonts/[name]",
   legalComments: "linked",
+  plugins: [xtermWithFrozenPrototype],
 });
 for (const page of ["index.html", "resources.html"]) await cp(at(page), at(`dist/${page}`));
 for (const name of await readdir(at(fonts))) {

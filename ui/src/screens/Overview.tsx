@@ -1,36 +1,32 @@
-import type { Meta, OpenedFolder } from "../core";
-import { Button, CodeSearchIcon, EmptyState, StepList } from "../kit";
+import type { Meta } from "../core";
+import { Button, CodeSearchIcon, FlowMark } from "../kit";
 import { count } from "../format";
 
-const STATE_LABELS = { done: "xong", current: "đang chạy", waiting: "đang chờ", failed: "lỗi" };
-
-export function Overview({ folder, lastRead, onSearch }: { folder: OpenedFolder; lastRead: Meta | undefined; onSearch: () => void }) {
+export function Overview({ lastRead, onSearch }: { lastRead: Meta | undefined; onSearch: () => void }) {
   const summary = lastRead?.workspace;
+  const search = (
+    <Button icon={<CodeSearchIcon />} onClick={onSearch}>
+      Tìm mã
+    </Button>
+  );
   if (!summary || !lastRead?.page) {
     return (
-      <section className="overview">
-        <EmptyState title="Chưa đọc repo này">Tìm một từ trong {folder.name} thì số tệp đã đọc, dòng bị che và chỗ khớp hiện ở đây.</EmptyState>
-        <Button icon={<CodeSearchIcon />} onClick={onSearch}>
-          Mở tìm mã
-        </Button>
+      <section className="overview app-start">
+        <FlowMark size="large" />
+        {search}
       </section>
     );
   }
+  const skipped = Object.values(summary.skipped).reduce((sum, amount) => sum + amount, 0);
   return (
     <section className="overview">
-      <h2>Lần đọc repo gần nhất</h2>
-      <StepList
-        label="Tiến trình đọc repo"
-        stateLabels={STATE_LABELS}
-        steps={[
-          { id: "scan", label: "Quét tệp", detail: `${count(summary.files)} tệp`, state: "done" },
-          { id: "redact", label: "Che dòng giống bí mật", detail: `${count(summary.redacted_lines)} dòng`, state: "done" },
-          { id: "rank", label: "Xếp hạng đoạn khớp", detail: `${count(lastRead.page.total)} đoạn`, state: "done" },
-        ]}
-      />
-      <Button icon={<CodeSearchIcon />} onClick={onSearch}>
-        Mở tìm mã
-      </Button>
+      <dl className="overview-counts" aria-label="Lần đọc repo gần nhất">
+        <div><dt>Tệp đã đọc</dt><dd>{count(summary.files)}</dd></div>
+        <div><dt>Bỏ qua</dt><dd>{count(skipped)}</dd></div>
+        <div><dt>Dòng bị che</dt><dd>{count(summary.redacted_lines)}</dd></div>
+        <div><dt>Đoạn khớp</dt><dd>{count(lastRead.page.total)}</dd></div>
+      </dl>
+      {search}
     </section>
   );
 }

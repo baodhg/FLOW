@@ -1,6 +1,6 @@
 # Thiết kế giao diện
 
-Giao diện của FLOW trông ra sao và hoạt động thế nào. Trạng thái: khung, dấu ấn và ngôn ngữ hình khối đã duyệt ngày 2026-12-24. Desk đã có khung, Tìm mã, Tổng quan và Cài đặt; phần nào còn dữ liệu mẫu ghi ở [kiến trúc](../architecture/overview.md#desk). Yêu cầu ở REQ-022, REQ-023, REQ-024; lý do chọn công nghệ ở ADR-0010.
+Giao diện của FLOW trông ra sao và hoạt động thế nào. Trạng thái: khung, dấu ấn và ngôn ngữ hình khối đã duyệt ngày 2026-12-24. Desk đã có khung, Tìm mã, Tổng quan, Terminal và Cài đặt; phần nào còn dữ liệu mẫu ghi ở [kiến trúc](../architecture/overview.md#desk). Yêu cầu ở REQ-022, REQ-023, REQ-024; lý do chọn công nghệ ở ADR-0010.
 
 ## Ba nơi, hai giao diện
 
@@ -16,7 +16,8 @@ Giao diện của FLOW trông ra sao và hoạt động thế nào. Trạng thá
 2. **Kết luận luôn đi cùng minh chứng.** Hai phần thấy được cùng lúc, bấm trích dẫn là tới đúng dòng.
 3. **Không giấu phần bị bỏ.** Số tệp bỏ qua, số dòng bị che và phần bị loại luôn có chỗ trên màn hình.
 4. **Việc cần người dùng quyết đứng đầu.**
-5. **Mỗi màu một nghĩa.** Màu không đứng một mình, luôn kèm chữ.
+5. **Mỗi màu một nghĩa.** Màu không đứng một mình, luôn kèm chữ hoặc hình.
+6. **Người dùng là dev.** Màn hình theo quy ước của VS Code và Orca, không có câu chữ giải thích thứ cơ bản. Số đếm viết gọn như `+4 −5`, `1/2`; trạng thái là chữ cái hoặc icon. Phần bị bỏ hay bị che vẫn được nêu tên, dưới dạng nhãn gập được.
 
 ## Dấu ấn
 
@@ -88,6 +89,31 @@ Duyệt ngày 2026-12-24; đi theo REQ-025, REQ-026 và REQ-027, làm trong mố
 - Chưa chọn repo nào thì có nút chọn tất cả. Không khớp trong các repo đã chọn thì có nút tìm trong cả thư mục. Đang đọc thì kết quả hiện dần, có thanh tiến độ và nút dừng; dừng rồi thì ghi rõ kết quả chưa đủ và có nút đọc tiếp.
 - Đảo hai cột thì cả hai cột giữ nguyên chỗ đang cuộn.
 - Desk hiện tìm bằng BM25 trong một thư mục: mỗi dòng kết quả là một đoạn khớp, ba nút `Aa`, `ab`, `.*` hiện mờ và ghi rõ lõi chưa hỗ trợ cho tới khi có REQ-025, chưa chọn được nhiều repo cho tới khi có REQ-026.
+
+### Terminal
+
+Duyệt ngày 2026-12-24; đi theo REQ-031. Khung nằm ở đáy workspace, dùng chung cho mọi màn trừ khi được phóng to.
+
+- Mỗi tab mang tên tiến trình đang chạy ở tiền cảnh, như `zsh`, `npm`, `cargo`. Trùng tên thì tab sau thêm số thứ tự: `zsh`, `zsh 2`. Đường dẫn đầy đủ của thư mục nằm trong tooltip. Tab có nhiều ô thì kèm số ô và lấy tên theo ô đang chọn.
+- Nút `+` mở menu: thư mục hiện tại đứng đầu, rồi các repo và worktree kèm nhánh. Worktree nằm ngoài thư mục đang mở hiện mờ, có ổ khoá, tooltip nêu lý do và đường dẫn cần mở.
+- Thanh công cụ có chia ngang, chia dọc, phóng to và gập. Phóng to thì khung chiếm cả workspace; chuyển sang màn khác thì khung về cỡ cũ.
+- Ô không có thanh tên. Ô đang chọn có viền màu nhấn; tab chỉ có một ô thì không cần viền.
+- Tiến trình thoát thì terminal in một dòng màu chữ phụ kèm mã thoát hoặc tín hiệu, tab có icon đạt hoặc không đạt. Bấm phím bất kỳ trong ô để mở lại ở đúng thư mục cũ; phím giữ, phím tắt và phím cuộn không tính.
+- Không mở được terminal thì lỗi và nguyên nhân in màu đỏ ngay trong ô.
+- Đầu ra bị bỏ hiện thành nhãn trên thanh công cụ, như `−4 MB`. Bấm vào thì thấy số byte bỏ vì hiện không kịp và giới hạn cuộn 5.000 dòng.
+- Chưa có terminal nào thì chỉ có nút Terminal mới.
+
+| Thao tác | Chuột | Bàn phím |
+|---|---|---|
+| Hiện hoặc gập khung | Mục Terminal ở thanh bên, nút gập | ``⌃` `` |
+| Terminal mới | Nút `+` | `⌘T` |
+| Chia ngang, chia dọc | Nút trên thanh công cụ | `⌘D`, `⇧⌘D` |
+| Đóng ô | Mục Đóng ô trong bảng tìm chức năng | `⌘W` |
+| Đóng tab | Nút đóng trên tab | `⇧⌘W` |
+| Phóng to, thu về | Nút trên thanh công cụ | `⇧⌘↩` |
+| Đổi cỡ | Kéo vạch, bấm đúp để về mặc định | Mũi tên khi đang chọn vạch |
+
+Trừ ``⌃` ``, các phím này có tác dụng khi con trỏ đang ở trong khung.
 
 ### Thanh trạng thái
 
@@ -197,7 +223,7 @@ Trong ô tăng giảm, số và đơn vị nằm chính giữa hai nút. Ô nh�
 
 Kết quả đang chọn trong danh sách chỉ nổi lên, chữ đậm hơn, thanh điểm đổi sang xanh minh chứng. Không thêm vạch hay nền màu.
 
-Nhãn và giá trị là hai loại chữ khác nhau, không nối trên một dòng bằng dấu `·`. Mỗi giá trị đứng cùng nhãn của nó, nhãn nhỏ và nhạt, giá trị đậm. Trạng thái trống dùng dấu ba thanh, một câu nói phần này sẽ chứa gì và một câu chỉ cách làm nó hiện ra.
+Nhãn và giá trị là hai loại chữ khác nhau, không nối trên một dòng bằng dấu `·`. Mỗi giá trị đứng cùng nhãn của nó, nhãn nhỏ và nhạt, giá trị đậm. Trạng thái trống của một màn dùng dấu ba thanh và nút làm việc tiếp theo, không có câu giải thích; khung và cột bên trong màn chỉ cần nút.
 
 Các cặp chữ và nền đo ngày 2026-12-24 theo công thức WCAG đều từ 4,5:1 trở lên, thấp nhất là 4,6:1. Nền chuyển sắc được đo ở cả hai đầu. Chưa đo chữ nằm trên kính mờ.
 

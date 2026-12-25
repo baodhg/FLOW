@@ -11,6 +11,9 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Terminal | `Terminal` | Phiên PTY chạy shell do người dùng chọn, có đầu ra chỉ giữ trong bộ nhớ |
 | Trạng thái terminal | `TerminalExitStatus` | Mã thoát hoặc tín hiệu kết thúc shell để giao diện hiển thị |
 | Giám sát viên | `Supervisor` | Chủ sở hữu các phiên terminal và dừng chúng khi đóng |
+| Tiến trình canh | `Guard` | Tiến trình đi kèm Desk, dừng các phiên terminal còn sót khi Desk không còn |
+| Khung Terminal | `TerminalDock` | Vùng ở đáy workspace chứa các tab terminal |
+| Ô | `TerminalPane` | Một terminal trong tab; một tab chia được thành nhiều ô |
 | Không gian làm việc | `Workspace` | Các tệp đọc được của một repo, kèm số tệp bị bỏ qua và số dòng bị che |
 | Tệp nguồn | `SourceFile` | Một tệp văn bản đã qua bộ lọc bí mật |
 | Thư mục đang mở | `OpenedFolder` | Thư mục Desk đang mở; trang không tự đổi được |
@@ -62,7 +65,8 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `Worktree.ahead` | số nguyên | Số commit đi trước upstream |
 | `Worktree.behind` | số nguyên | Số commit đi sau upstream |
 | `DiffReport.worktree` | chuỗi | Worktree được đọc |
-| `DiffReport.base_branch` | chuỗi hoặc null | Nhánh worktree gốc dùng làm mốc |
+| `DiffReport.base_branch` | chuỗi | Gốc diff: `--base` nếu được chỉ định, nếu không lần lượt là `origin/HEAD`, `main`, `master` |
+| `DiffReport.merge_base` | chuỗi | Mã commit của merge-base giữa gốc và HEAD |
 | `DiffReport.files` | danh sách `DiffFile` | Tệp có diff đã lọc, gồm tệp văn bản mới chưa theo dõi |
 | `DiffReport.omitted` | danh sách `OmittedFile` | Tệp đã đổi nhưng không hiện nội dung, kèm lý do |
 | `DiffReport.redacted_lines` | số nguyên | Số dòng diff bị che |
@@ -96,6 +100,32 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `OpenedFile.path` | chuỗi | Đường dẫn tính từ gốc repo, dùng dấu `/` |
 | `OpenedFile.lines` | danh sách chuỗi | Mọi dòng của tệp, đã che bí mật |
 | `OpenedFile.redacted_lines` | số nguyên | Số dòng bị che trong tệp |
+| `AgentSettings.worktree_directory` | đường dẫn hoặc null | Thư mục lưu trong cài đặt để tạo worktree agent |
+| `AgentSettings.agents` | danh sách `AgentDefinition` | Các agent do người dùng cấu hình |
+| `AgentSettings.other` | bảng JSON | Các mục cài đặt khác được giữ nguyên khi lưu |
+| `AgentDefinition.name` | chuỗi | Tên chọn agent |
+| `AgentDefinition.program` | đường dẫn | Chương trình người dùng chỉ định |
+| `AgentDefinition.arguments` | danh sách chuỗi | Tham số cố định trong tệp cài đặt |
+| `AgentDefinition.provider` | chuỗi | Nhà cung cấp nhận mã hoặc `local` |
+| `AgentDefinition.enabled` | đúng hoặc sai | Agent đã được bật |
+| `AgentInfo.name` | chuỗi | Tên agent |
+| `AgentInfo.provider` | chuỗi | Nhà cung cấp agent |
+| `AgentInfo.enabled` | đúng hoặc sai | Trạng thái bật trong cài đặt |
+| `AgentInfo.program_found` | đúng hoặc sai | Chương trình có ở đường dẫn cài đặt |
+| `AgentSessionInfo.id` | số nguyên | Mã phiên Desk cấp |
+| `AgentSessionInfo.name` | chuỗi | Tên phiên |
+| `AgentSessionInfo.provider` | chuỗi | Nhà cung cấp hiện trên giao diện |
+| `AgentSessionInfo.branch` | chuỗi | Nhánh worktree |
+| `AgentSessionInfo.worktree` | đường dẫn | Worktree do FLOW tạo |
+| `AgentSessionInfo.state` | chuỗi | `running`, `waiting`, `exited` hoặc `failed` |
+| `AgentSessionInfo.exit_code` | số nguyên hoặc null | Mã thoát agent |
+| `AgentSessionInfo.last_output` | chuỗi | Đầu ra gần nhất, hiện dạng văn bản |
+| `AgentSessionInfo.discarded_output_bytes` | số nguyên | Byte đầu ra bị bỏ do giới hạn scrollback |
+| `AgentSessionInfo.error` | chuỗi hoặc null | Lỗi tiến trình hoặc đọc đầu ra |
+| `AgentSessionView.session` | `AgentSessionInfo` | Trường Rust trải ra cùng cấp trong IPC |
+| `AgentSessionView.changed_files` | số nguyên | Số tệp đổi theo `flow_local::git` |
+| `AgentSessionView.added_lines` | số nguyên | Số dòng thêm theo diff đọc từ `flow_local::git` |
+| `AgentSessionView.removed_lines` | số nguyên | Số dòng xoá theo diff đọc từ `flow_local::git` |
 
 ### Lớp bọc chung
 
@@ -224,6 +254,24 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 | `AppProcess.name` | chuỗi | Tên chương trình |
 | `AppProcess.pid` | số nguyên | Mã tiến trình |
 | `AppProcess.value` | số thực | Như `AppUsage.value` |
+
+### Terminal trong Desk
+
+| Trường | Kiểu | Nghĩa |
+|---|---|---|
+| `TerminalFolders.folders` | danh sách `TerminalFolder` | Repo và worktree tìm thấy, kèm thư mục đang mở |
+| `TerminalFolders.skipped` | số nguyên | Số liên kết tượng trưng và repo không đọc được |
+| `TerminalFolder.path` | chuỗi hoặc null | Đường dẫn tương đối để mở terminal; null khi nằm ngoài thư mục đang mở |
+| `TerminalFolder.location` | chuỗi | Đường dẫn đầy đủ, chỉ để hiện |
+| `TerminalFolder.branch` | chuỗi hoặc null | Nhánh; null khi không ở nhánh nào |
+
+Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân biệt bằng trường `kind`:
+
+| Tin | Kèm theo |
+|---|---|
+| `foreground` | `process`: tên tiến trình đang chạy ở tiền cảnh, không kèm đường dẫn hay tham số; gửi khi tên đổi |
+| `discarded` | `bytes`: tổng số byte đầu ra đã bỏ |
+| `exited` | `code`: mã thoát, null khi không rõ; `signal`: tín hiệu đã dừng shell, null khi không có |
 
 ### Giá trị cố định
 

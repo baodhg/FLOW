@@ -116,11 +116,13 @@ fn repos_và_diff_dùng_lớp_bọc_json_và_phân_trang() {
     assert_eq!(first["meta"]["command"], "repos");
     assert_eq!(first["meta"]["page"]["returned"], 1);
     let diff = Command::new(env!("CARGO_BIN_EXE_flow-local"))
-        .args(["diff", repo.to_str().unwrap(), "--json"])
+        .args(["diff", repo.to_str().unwrap(), "--json", "--base", "main"])
         .output()
         .unwrap();
     assert_eq!(diff.status.code(), Some(0));
     assert_eq!(json(&diff)["meta"]["command"], "diff");
+    assert_eq!(json(&diff)["data"]["base_branch"], "main");
+    assert!(json(&diff)["data"]["merge_base"].as_str().is_some());
 }
 
 #[test]

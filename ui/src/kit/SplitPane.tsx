@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, 
 import type { CSSProperties, ReactNode } from "react";
 import { clamp, classes } from "./classes";
 import { IconButton } from "./Button";
-import { SwapIcon } from "./icons";
+import { FoldIcon, SwapIcon, UnfoldIcon } from "./icons";
 import { Separator } from "./Separator";
 import type { SplitLayout } from "./types";
 import { useDrag } from "./useDrag";
@@ -24,6 +24,8 @@ type Side = "primary" | "secondary";
 interface SplitContextValue {
   swap: () => void;
   swapIfPast: (side: Side, clientX: number) => void;
+  collapsed: Side | null;
+  toggle: (side: Side) => void;
 }
 
 const SplitContext = createContext<SplitContextValue | null>(null);
@@ -44,6 +46,7 @@ export function SplitPane({ primary, secondary, layout, onLayoutChange, separato
   const leftShare = layout.flipped ? 1 - layout.ratio : layout.ratio;
 
   const [width, setWidth] = useState(0);
+  const [collapsed, setCollapsed] = useState<Side | null>(null);
   const minShare = minLeftShare(width);
 
   useEffect(() => {
@@ -80,8 +83,8 @@ export function SplitPane({ primary, secondary, layout, onLayoutChange, separato
       const isLeft = (side === "primary") !== layout.flipped;
       if (isLeft ? clientX > middle : clientX < middle) swap();
     };
-    return { swap, swapIfPast };
-  }, [layout, onLayoutChange]);
+    return { swap, swapIfPast, collapsed, toggle: (side) => setCollapsed((current) => current === side ? null : side) };
+  }, [layout, onLayoutChange, collapsed]);
 
   useLayoutEffect(() => {
     const previous = before.current;
@@ -102,7 +105,7 @@ export function SplitPane({ primary, secondary, layout, onLayoutChange, separato
   }, [layout.flipped]);
 
   const pane = (side: Side, content: ReactNode) => (
-    <div key={side} className="fl-split-side" ref={(node) => void (sides.current[side] = node)}>
+    <div key={side} className="fl-split-side" data-side={side} aria-hidden={collapsed === side} inert={collapsed === side} ref={(node) => void (sides.current[side] = node)}>
       <SideContext.Provider value={side}>{content}</SideContext.Provider>
     </div>
   );
@@ -129,9 +132,10 @@ export function SplitPane({ primary, secondary, layout, onLayoutChange, separato
       <div
         ref={root}
         className="fl-split"
-        style={{ "--fl-left": `${leftShare}fr`, "--fl-right": `${1 - leftShare}fr` } as CSSProperties}
+        data-collapsed={collapsed ?? undefined}
+        style={{ "--fl-left": collapsed ? ((collapsed === "primary") !== layout.flipped ? "0fr" : "1fr") : `${leftShare}fr`, "--fl-right": collapsed ? ((collapsed === "secondary") !== layout.flipped ? "0fr" : "1fr") : `${1 - leftShare}fr`, "--fl-split-gap": collapsed ? "0px" : "var(--fl-gap)" } as CSSProperties}
       >
-        {layout.flipped ? [second, separator, first] : [first, separator, second]}
+        {layout.flipped ? [second, collapsed ? <div key="separator" /> : separator, first] : [first, collapsed ? <div key="separator" /> : separator, second]}
       </div>
     </SplitContext.Provider>
   );
@@ -142,12 +146,15 @@ interface PaneProps {
   subtitle?: string;
   isPath?: boolean;
   swapLabel?: string;
+  collapseLabel?: string;
+  restoreLabel?: string;
   children: ReactNode;
 }
 
-export function Pane({ title, subtitle, isPath, swapLabel, children }: PaneProps) {
+export function Pane({ title, subtitle, isPath, swapLabel, collapseLabel, restoreLabel, children }: PaneProps) {
   const split = useContext(SplitContext);
   const side = useContext(SideContext);
+  const collapsed = split?.collapsed ?? null;
   const headingId = useId();
   const [lifted, setLifted] = useState(false);
   const startDrag = useDrag({
@@ -171,6 +178,8 @@ export function Pane({ title, subtitle, isPath, swapLabel, children }: PaneProps
             <SwapIcon />
           </IconButton>
         )}
+        {split && collapseLabel && collapsed === null && <IconButton label={collapseLabel} onClick={() => split.toggle(side)}><FoldIcon /></IconButton>}
+        {split && restoreLabel && collapsed !== null && collapsed !== side && <IconButton label={restoreLabel} onClick={() => split.toggle(collapsed)}><UnfoldIcon /></IconButton>}
       </header>
       {children}
     </section>

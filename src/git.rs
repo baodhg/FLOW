@@ -46,7 +46,8 @@ pub struct Worktree {
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct DiffReport {
     pub worktree: String,
-    pub base_branch: Option<String>,
+    pub base_branch: String,
+    pub merge_base: String,
     pub files: Vec<DiffFile>,
     pub omitted: Vec<OmittedFile>,
     pub redacted_lines: usize,
@@ -152,6 +153,103 @@ pub fn list_repositories(directory: &Path, max_depth: usize) -> Result<Repositor
         }
     }
     Ok(RepositoryListing { repos, skipped })
+}
+
+pub fn add_worktree(repository: &Path, path: &Path, branch: &str, base: &str) -> Result<()> {
+    require(
+        !branch.is_empty()
+            && !branch.starts_with('-')
+            && !base.is_empty()
+            && !base.starts_with('-'),
+        ErrorCode::InvalidArgument,
+        || "worktree branch name is invalid".to_owned(),
+    )?;
+    let repository = repository.canonicalize().map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot open repository").caused_by(error)
+    })?;
+    let path = path.to_str().ok_or_else(|| {
+        Error::new(
+            ErrorCode::InvalidArgument,
+            "worktree path is not valid UTF-8",
+        )
+    })?;
+    let base_ref = format!("refs/heads/{base}");
+    let exists = run_git(
+        &["show-ref", "--verify", "--quiet", &base_ref],
+        &repository,
+        GIT_TIMEOUT,
+    )
+    .map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot inspect base branch").caused_by(error)
+    })?;
+    if !exists.success {
+        return Err(Error::new(
+            ErrorCode::InvalidArgument,
+            "base branch does not exist locally",
+        ));
+    }
+    let result = run_git(
+        &["worktree", "add", "-b", branch, path, base],
+        &repository,
+        GIT_TIMEOUT,
+    )
+    .map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot create worktree").caused_by(error)
+    })?;
+    require(result.success, ErrorCode::WorkspaceUnreadable, || {
+        result.stderr.trim().to_owned()
+    })
+}
+
+pub fn remove_worktree(repository: &Path, worktree: &Path, force: bool) -> Result<()> {
+    let repository = repository.canonicalize().map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot open repository").caused_by(error)
+    })?;
+    let worktree = worktree.canonicalize().map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot open worktree").caused_by(error)
+    })?;
+    let listing = list_repositories(&repository, 0)?;
+    let selected = listing
+        .repos
+        .iter()
+        .find(|repo| {
+            repo.readable
+                && Path::new(&repo.path).canonicalize().ok().as_deref()
+                    == Some(repository.as_path())
+        })
+        .ok_or_else(|| {
+            Error::new(
+                ErrorCode::WorkspaceUnreadable,
+                "cannot inspect repository worktrees",
+            )
+        })?;
+    require(worktree != repository, ErrorCode::InvalidArgument, || {
+        "the primary worktree cannot be removed".to_owned()
+    })?;
+    require(
+        selected.worktrees.iter().any(|item| {
+            Path::new(&item.path).canonicalize().ok().as_deref() == Some(worktree.as_path())
+        }),
+        ErrorCode::InvalidArgument,
+        || "path is not a worktree of the selected repository".to_owned(),
+    )?;
+    let worktree_arg = worktree.to_str().ok_or_else(|| {
+        Error::new(
+            ErrorCode::InvalidArgument,
+            "worktree path is not valid UTF-8",
+        )
+    })?;
+    let mut arguments = vec!["worktree", "remove"];
+    if force {
+        arguments.push("--force");
+    }
+    arguments.push(worktree_arg);
+    let result = run_git(&arguments, &repository, GIT_TIMEOUT).map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot remove worktree").caused_by(error)
+    })?;
+    require(result.success, ErrorCode::WorkspaceUnreadable, || {
+        result.stderr.trim().to_owned()
+    })
 }
 
 fn collect_repositories(
@@ -316,17 +414,18 @@ pub fn diff_inside(folder: &Path, worktree: &str) -> Result<DiffReport> {
 }
 
 pub fn diff(worktree: &Path) -> Result<DiffReport> {
+    diff_with_base(worktree, None)
+}
+
+pub fn diff_with_base(worktree: &Path, requested_base: Option<&str>) -> Result<DiffReport> {
     let path = worktree.canonicalize().map_err(|error| {
         Error::new(ErrorCode::WorkspaceUnreadable, "cannot open worktree").caused_by(error)
     })?;
     let top = read(&path, &["rev-parse", "--show-toplevel"])?;
     let top = Path::new(top.trim_end_matches('\n'));
-    let worktrees = parse_worktrees(&read(&path, &["worktree", "list", "--porcelain"])?);
-    let base = worktrees.first().and_then(|entry| entry.1.clone());
-    let base_name = base.as_deref().unwrap_or("main");
-    let base_ref = format!("refs/heads/{base_name}");
+    let (base_name, base_ref) = resolve_diff_base(&path, requested_base)?;
     let merge = read(&path, &["merge-base", &base_ref, "HEAD"])?;
-    let merge = merge.trim();
+    let merge = merge.trim().to_owned();
     let listed = read(
         &path,
         &[
@@ -337,7 +436,7 @@ pub fn diff(worktree: &Path) -> Result<DiffReport> {
             "--ignore-submodules=all",
             "--name-status",
             "-z",
-            merge,
+            &merge,
         ],
     )?;
     let changes = parse_changes(&listed);
@@ -365,7 +464,7 @@ pub fn diff(worktree: &Path) -> Result<DiffReport> {
             "--dst-prefix=b/",
             "--ignore-submodules=all",
             "--unified=3",
-            merge,
+            &merge,
         ],
         &path,
         GIT_TIMEOUT,
@@ -416,12 +515,55 @@ pub fn diff(worktree: &Path) -> Result<DiffReport> {
     omitted.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(DiffReport {
         worktree: display_path(&path),
-        base_branch: base,
+        base_branch: base_name,
+        merge_base: merge,
         files,
         omitted,
         redacted_lines,
         truncated,
     })
+}
+
+fn resolve_diff_base(path: &Path, requested_base: Option<&str>) -> Result<(String, String)> {
+    if let Some(base) = requested_base {
+        require(
+            !base.is_empty() && !base.starts_with('-'),
+            ErrorCode::InvalidArgument,
+            || "base must be a non-empty git ref".to_owned(),
+        )?;
+        let reference = format!("{base}^{{commit}}");
+        let commit = read(path, &["rev-parse", "--verify", "--quiet", &reference])?;
+        return Ok((base.to_owned(), commit.trim().to_owned()));
+    }
+
+    if let Ok(symbolic) = read(
+        path,
+        &[
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "refs/remotes/origin/HEAD",
+        ],
+    ) {
+        let symbolic = symbolic.trim();
+        let reference = format!("refs/remotes/{symbolic}^{{commit}}");
+        if let Ok(commit) = read(path, &["rev-parse", "--verify", "--quiet", &reference]) {
+            return Ok((symbolic.to_owned(), commit.trim().to_owned()));
+        }
+    }
+
+    for branch in ["main", "master"] {
+        let reference = format!("refs/heads/{branch}^{{commit}}");
+        if let Ok(commit) = read(path, &["rev-parse", "--verify", "--quiet", &reference]) {
+            return Ok((branch.to_owned(), commit.trim().to_owned()));
+        }
+    }
+
+    Err(Error::new(
+        ErrorCode::WorkspaceUnreadable,
+        "cannot determine repository default branch",
+    )
+    .caused_by("refs/remotes/origin/HEAD, refs/heads/main, and refs/heads/master were not found"))
 }
 
 impl OmittedFile {
