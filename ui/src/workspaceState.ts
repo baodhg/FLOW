@@ -68,6 +68,11 @@ export function withAgents(state: WorkspaceState, places: Map<number, string[]>)
   return centre === state.centre ? state : { ...state, centre };
 }
 
+export function withPast(state: WorkspaceState, opened: ReadonlySet<string>): WorkspaceState {
+  const centre = keepTabs(state.centre, (tab) => tab.kind !== "history" || opened.has(tab.session));
+  return centre === state.centre ? state : { ...state, centre };
+}
+
 export function withoutWorktree(state: WorkspaceState, worktree: string): WorkspaceState {
   const { [panelSet(worktree)]: _closed, ...sets } = state.terminals.sets;
   return settled({

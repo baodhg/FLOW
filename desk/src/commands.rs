@@ -9,6 +9,7 @@ use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::exact_search::{ExactHit, ExactMatcher, ExactOptions, exact_search_page};
 use flow_local::git;
 use flow_local::output::{Failure, Request, Success, Warning};
+use flow_local::past_sessions::{PastSessionList, PastSessionPage, PastSessions};
 use flow_local::workspace::{self, FileList, FolderListing, Workspace};
 use rfd::FileDialog;
 use serde::{Deserialize, Serialize};
@@ -20,7 +21,9 @@ use crate::agent_launch::AgentChange;
 use crate::agents::{AgentList, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo};
 use crate::branches::BranchStatus;
 use crate::folder::{OpenedFolder, Selection};
-use crate::places::{Place, worktree_folder};
+use crate::folder_changes::{self, FolderChanges};
+use crate::inbox::{InboxSettings, InboxState};
+use crate::places::{Place, allowed_folders, worktree_folder};
 use crate::review::{self, WorktreeList};
 use crate::settings::SettingsFile;
 use crate::terminals::Terminals;
@@ -332,6 +335,30 @@ pub fn list_worktrees(
 }
 
 #[tauri::command(async)]
+pub fn folder_changes(
+    worktree: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<FolderChanges> {
+    answer("folder_changes", |_| {
+        let folder = Place::find(&selection, &agents.registry, &worktree)?.folder()?;
+        require(
+            !folder.join(".git").exists(),
+            ErrorCode::InvalidArgument,
+            || "folder became a git repository; refresh the worktree list".to_owned(),
+        )?;
+        let runs = agents.supervisor.runs_in(&folder);
+        let shared = agents
+            .supervisor
+            .sessions_in(&folder)
+            .iter()
+            .filter(|session| session.is_active())
+            .count();
+        folder_changes::read(&folder, &runs, shared)
+    })
+}
+
+#[tauri::command(async)]
 pub fn read_diff(
     worktree: String,
     mode: DiffMode,
@@ -602,6 +629,32 @@ pub fn watch_branches(output: Channel<Vec<BranchStatus>>, agents: State<'_, Agen
 }
 
 #[tauri::command(async)]
+pub fn watch_inbox(output: Channel<InboxState>, agents: State<'_, AgentRuntime>) {
+    agents.inbox.show(output);
+}
+
+#[tauri::command(async)]
+pub fn mark_inbox_read(ids: Vec<u64>, agents: State<'_, AgentRuntime>) {
+    agents.inbox.mark_read(&ids);
+}
+
+#[tauri::command(async)]
+pub fn inbox_settings(agents: State<'_, AgentRuntime>) -> Answer<InboxSettings> {
+    answer("inbox_settings", |_| agents.inbox.settings())
+}
+
+#[tauri::command(async)]
+pub fn save_inbox_settings(
+    settings: InboxSettings,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<InboxSettings> {
+    answer("save_inbox_settings", |_| {
+        agents.inbox.save_settings(&settings)?;
+        agents.inbox.settings()
+    })
+}
+
+#[tauri::command(async)]
 pub fn attach_agent(
     id: u64,
     output: Channel<InvokeResponseBody>,
@@ -637,6 +690,55 @@ pub fn remove_agent_worktree(
 #[tauri::command(async)]
 pub fn forget_agent_session(id: u64, agents: State<'_, AgentRuntime>) -> Answer<()> {
     answer("forget_agent_session", |_| agents.forget(id))
+}
+
+#[tauri::command(async)]
+pub fn list_past_sessions(
+    query: String,
+    reload: bool,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    past: State<'_, PastSessions>,
+) -> Answer<Success<PastSessionList>> {
+    answer("list_past_sessions", |request| {
+        let folders = allowed_folders(&selection, &agents.registry)?;
+        Ok(Success {
+            data: past.list(&folders, &query, reload)?,
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn read_past_session(
+    id: String,
+    before: Option<usize>,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    past: State<'_, PastSessions>,
+) -> Answer<Success<PastSessionPage>> {
+    answer("read_past_session", |request| {
+        let folders = allowed_folders(&selection, &agents.registry)?;
+        Ok(Success {
+            data: past.read(&folders, &id, before)?,
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn resume_past_session(
+    id: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    past: State<'_, PastSessions>,
+) -> Answer<AgentSessionInfo> {
+    answer("resume_past_session", |_| {
+        let folders = allowed_folders(&selection, &agents.registry)?;
+        agents.resume(&past.find(&folders, &id)?)
+    })
 }
 
 fn pick_folder<R: Runtime>(app: &AppHandle<R>) -> Result<Option<PathBuf>> {

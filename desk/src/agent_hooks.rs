@@ -1,11 +1,14 @@
 use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+use flow_local::workspace::{REDACTED, secret_lines};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const HOOK_FLAG: &str = "--flow-agent-hook";
+const MAX_HOOK_LINE_BYTES: usize = 16 * 1024;
+const MAX_HOOK_FILE_BYTES: u64 = 1024 * 1024;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct HookStatus {
@@ -39,7 +42,16 @@ impl HookConfiguration {
     }
 
     pub fn status(&self, agent: &str) -> HookStatus {
-        let path = self.path(agent);
+        let path = match self.path(agent) {
+            Ok(path) => path,
+            Err(error) => {
+                return HookStatus {
+                    agent: agent.to_owned(),
+                    status: "error".to_owned(),
+                    error: Some(error.to_string()),
+                };
+            }
+        };
         match fs::read(&path) {
             Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
                 Ok(value) if valid_shape(&value).is_err() => HookStatus {
@@ -77,50 +89,71 @@ impl HookConfiguration {
     }
 
     pub fn set(&self, agent: &str, installed: bool) -> std::io::Result<HookStatus> {
-        if !matches!(agent, "claude" | "codex") {
-            return Err(std::io::Error::other(
-                "unsupported agent hook configuration",
-            ));
-        }
-        let path = self.path(agent);
+        let path = self.path(agent)?;
         let before = match fs::read(&path) {
             Ok(bytes) => Some(bytes),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => return Err(error),
+            Err(error) => {
+                return Err(std::io::Error::other(format!(
+                    "cannot read {}: {error}",
+                    path.display()
+                )));
+            }
         };
         let mut value = match &before {
-            Some(bytes) => serde_json::from_slice::<Value>(bytes).map_err(std::io::Error::other)?,
+            Some(bytes) => serde_json::from_slice::<Value>(bytes).map_err(|error| {
+                std::io::Error::other(format!("cannot parse {}: {error}", path.display()))
+            })?,
             None => serde_json::json!({}),
         };
         if !value.is_object() {
-            return Err(std::io::Error::other(
-                "agent hook configuration must be a JSON object",
-            ));
+            return Err(std::io::Error::other(format!(
+                "{} must contain a JSON object",
+                path.display()
+            )));
         }
         if installed {
-            add_flow_hooks(&mut value, &self.executable)?;
+            add_flow_hooks(&mut value, &self.executable).map_err(|error| {
+                std::io::Error::other(format!("cannot update {}: {error}", path.display()))
+            })?;
         } else if has_flow_hook(&value, &self.executable) {
             remove_flow_hooks(&mut value, &self.executable);
         } else {
             return Ok(self.status(agent));
         }
-        if !installed && let Some(saved) = matching_backup(&path, &value)? {
-            backup_and_replace(&path, before.as_deref(), &saved)?;
+        if !installed
+            && let Some(saved) = matching_backup(&path, &value).map_err(|error| {
+                std::io::Error::other(format!(
+                    "cannot read backup for {}: {error}",
+                    path.display()
+                ))
+            })?
+        {
+            backup_and_replace(&path, before.as_deref(), &saved).map_err(|error| {
+                std::io::Error::other(format!("cannot restore {}: {error}", path.display()))
+            })?;
             return Ok(self.status(agent));
         }
-        let mut after = serde_json::to_vec_pretty(&value).map_err(std::io::Error::other)?;
+        let mut after = serde_json::to_vec_pretty(&value).map_err(|error| {
+            std::io::Error::other(format!("cannot encode {}: {error}", path.display()))
+        })?;
         after.push(b'\n');
         if before.as_deref() != Some(after.as_slice()) {
-            backup_and_replace(&path, before.as_deref(), &after)?;
+            backup_and_replace(&path, before.as_deref(), &after).map_err(|error| {
+                std::io::Error::other(format!("cannot update {}: {error}", path.display()))
+            })?;
         }
         Ok(self.status(agent))
     }
 
-    fn path(&self, agent: &str) -> PathBuf {
+    fn path(&self, agent: &str) -> std::io::Result<PathBuf> {
         match agent {
-            "claude" => self.home.join(".claude/settings.json"),
-            "codex" => self.home.join(".codex/hooks.json"),
-            _ => self.home.join(".flow/invalid-hooks.json"),
+            "claude" => Ok(self.home.join(".claude/settings.json")),
+            "codex" => Ok(self.home.join(".codex/hooks.json")),
+            _ => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "unsupported agent hook configuration",
+            )),
         }
     }
 }
@@ -324,6 +357,9 @@ impl HookStore {
             options.mode(0o600);
         }
         let mut file = options.open(&self.path)?;
+        if file.metadata()?.len() > MAX_HOOK_FILE_BYTES {
+            file.set_len(0)?;
+        }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -335,17 +371,63 @@ impl HookStore {
     }
 
     pub fn read(&self) -> std::io::Result<HookReport> {
+        let mut report = HookReport::default();
+        let mut offset = 0;
+        self.read_new(&mut offset, &mut report)?;
+        Ok(report)
+    }
+
+    pub fn reset(&self) -> std::io::Result<()> {
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut options = OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let file = options.open(&self.path)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        }
+        Ok(())
+    }
+
+    pub fn read_new(&self, offset: &mut u64, report: &mut HookReport) -> std::io::Result<()> {
         let file = match fs::File::open(&self.path) {
             Ok(file) => file,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(HookReport::default());
-            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(error) => return Err(error),
         };
-        let mut report = HookReport::default();
-        for line in BufReader::new(file).split(b'\n') {
-            let line = line?;
+        let length = file.metadata()?.len();
+        if length < *offset {
+            *offset = 0;
+        }
+        let mut reader = BufReader::new(file);
+        reader.seek(SeekFrom::Start(*offset))?;
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            let read = reader.read_until(b'\n', &mut line)?;
+            if read == 0 {
+                break;
+            }
+            *offset += read as u64;
+            if line.last() == Some(&b'\n') {
+                line.pop();
+            } else {
+                *offset -= read as u64;
+                break;
+            }
             if line.is_empty() {
+                continue;
+            }
+            if line.len() > MAX_HOOK_LINE_BYTES {
+                report.invalid_lines += 1;
                 continue;
             }
             match serde_json::from_slice(&line) {
@@ -353,7 +435,7 @@ impl HookStore {
                 Err(_) => report.invalid_lines += 1,
             }
         }
-        Ok(report)
+        Ok(())
     }
 }
 
@@ -365,6 +447,20 @@ pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()
     ) else {
         return Ok(());
     };
+    let question = question_from_payload(payload);
+    let at_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+    HookStore::new(PathBuf::from(path)).record(HookEvent {
+        session,
+        event,
+        question,
+        at_ms,
+    })
+}
+
+fn question_from_payload(payload: &str) -> Option<String> {
     let question = serde_json::from_str::<serde_json::Value>(payload)
         .ok()
         .and_then(|value| {
@@ -385,7 +481,7 @@ pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()
                         .map(|name| {
                             let input = value
                                 .get("tool_input")
-                                .map_or_else(String::new, ToString::to_string);
+                                .map_or_else(String::new, summarize_tool_input);
                             if input.is_empty() {
                                 name.to_owned()
                             } else {
@@ -393,17 +489,46 @@ pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()
                             }
                         })
                 })
-        });
-    let at_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64;
-    HookStore::new(PathBuf::from(path)).record(HookEvent {
-        session,
-        event,
-        question,
-        at_ms,
+        })?;
+    let was_truncated = question.chars().count() > 500;
+    let lines: Vec<&str> = question.lines().collect();
+    let hidden = secret_lines(&lines, true);
+    let safe = lines
+        .into_iter()
+        .zip(hidden)
+        .map(|(line, secret)| if secret { REDACTED } else { line })
+        .collect::<Vec<_>>()
+        .join("\n");
+    Some(if was_truncated {
+        let marker = " [truncated]";
+        let keep = 500usize.saturating_sub(marker.chars().count());
+        format!("{}{}", safe.chars().take(keep).collect::<String>(), marker)
+    } else {
+        truncate_with_marker(&safe, 500)
     })
+}
+
+fn summarize_tool_input(value: &Value) -> String {
+    let input = value.to_string();
+    let lines: Vec<&str> = input.lines().collect();
+    let hidden = secret_lines(&lines, true);
+    let safe = lines
+        .into_iter()
+        .zip(hidden)
+        .map(|(line, secret)| if secret { REDACTED } else { line })
+        .collect::<Vec<_>>()
+        .join("\n");
+    truncate_with_marker(&safe, 300)
+}
+
+fn truncate_with_marker(value: &str, limit: usize) -> String {
+    let count = value.chars().count();
+    if count <= limit {
+        return value.to_owned();
+    }
+    let marker = " [truncated]";
+    let keep = limit.saturating_sub(marker.chars().count());
+    format!("{}{}", value.chars().take(keep).collect::<String>(), marker)
 }
 
 #[cfg(test)]
@@ -414,7 +539,7 @@ mod tests {
 
     use tempfile::tempdir;
 
-    use super::{HookConfiguration, HookEvent, HookStore};
+    use super::{HookConfiguration, HookEvent, HookStore, question_from_payload};
 
     #[test]
     fn ghi_mot_dong_json_quyen_0600_va_dem_dong_hong() {
@@ -502,6 +627,132 @@ mod tests {
         );
         assert_eq!(fs::read(path).unwrap(), b"broken");
         assert_eq!(config.status("codex").status, "error");
+    }
+
+    #[test]
+    fn agent_la_khong_duoc_tra_duong_dan_gia() {
+        let directory = tempdir().unwrap();
+        let config = HookConfiguration::new(directory.path().to_path_buf(), PathBuf::from("/flow"));
+        assert_eq!(
+            config.set("stranger", true).unwrap_err().kind(),
+            std::io::ErrorKind::InvalidInput
+        );
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn cau_hinh_giu_nguyen_thu_tu_khoa_sau_khi_tat_hook() {
+        let directory = tempdir().unwrap();
+        let home = directory.path().join("home");
+        let config = HookConfiguration::new(home.clone(), PathBuf::from("/flow"));
+        let path = home.join(".claude/settings.json");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let original = b"{\n  \"last\": 1,\n  \"first\": 2\n}\n";
+        fs::write(&path, original).unwrap();
+        config.set("claude", true).unwrap();
+        config.set("claude", false).unwrap();
+        assert_eq!(fs::read(path).unwrap(), original);
+    }
+
+    #[test]
+    fn cau_hinh_set_loi_neu_ro_duong_dan() {
+        let directory = tempdir().unwrap();
+        let home = directory.path().join("home");
+        let config = HookConfiguration::new(home.clone(), PathBuf::from("/flow"));
+        let path = home.join(".claude/settings.json");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "broken").unwrap();
+        assert!(
+            config
+                .set("claude", true)
+                .unwrap_err()
+                .to_string()
+                .contains(&path.display().to_string())
+        );
+    }
+
+    #[test]
+    fn cau_hoi_hook_chi_giu_ten_cong_cu_va_input_da_che_bi_mat() {
+        let question = question_from_payload(
+            r#"{"tool_name":"Read","tool_input":{"file_path":"/secret","secret":"sk-example-secret"}}"#,
+        );
+        assert_eq!(question.as_deref(), Some("Read: [redacted]"));
+    }
+
+    #[test]
+    fn cau_hoi_hook_bi_cat_o_gioi_han_500_ky_tu_va_bao_ro() {
+        let question =
+            question_from_payload(&format!("{{\"message\":\"{}\"}}", "a".repeat(700))).unwrap();
+        assert!(question.chars().count() <= 500);
+        assert!(question.ends_with(" [truncated]"));
+    }
+
+    #[test]
+    fn dong_hook_qua_16_kb_bi_bo_va_dem() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("hooks.jsonl");
+        fs::write(
+            &path,
+            format!(
+                "{}\n{{\"session\":\"s\",\"event\":\"done\",\"question\":null,\"at_ms\":1}}\n",
+                "x".repeat(16 * 1024)
+            ),
+        )
+        .unwrap();
+        let report = HookStore::new(path).read().unwrap();
+        assert_eq!(report.events.len(), 1);
+        assert_eq!(report.invalid_lines, 1);
+    }
+
+    #[test]
+    fn chi_doc_phan_moi_tu_vi_tri_da_luu() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("hooks.jsonl");
+        let store = HookStore::new(path.clone());
+        store
+            .record(HookEvent {
+                session: "s".to_owned(),
+                event: "working".to_owned(),
+                question: None,
+                at_ms: 1,
+            })
+            .unwrap();
+        let mut offset = 0;
+        let mut first = super::HookReport::default();
+        store.read_new(&mut offset, &mut first).unwrap();
+        assert_eq!(first.events.len(), 1);
+        let mut second = super::HookReport::default();
+        store.read_new(&mut offset, &mut second).unwrap();
+        assert!(second.events.is_empty());
+        store
+            .record(HookEvent {
+                session: "s".to_owned(),
+                event: "waiting".to_owned(),
+                question: None,
+                at_ms: 2,
+            })
+            .unwrap();
+        store.read_new(&mut offset, &mut second).unwrap();
+        assert_eq!(second.events.len(), 1);
+        assert_eq!(second.events[0].event, "waiting");
+    }
+
+    #[test]
+    fn tep_hook_duoc_gioi_han_khi_nhieu_su_kien() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("hooks.jsonl");
+        let store = HookStore::new(path.clone());
+        for at_ms in 0..100 {
+            store
+                .record(HookEvent {
+                    session: "s".to_owned(),
+                    event: "working".to_owned(),
+                    question: Some("x".repeat(16 * 1024)),
+                    at_ms,
+                })
+                .unwrap();
+        }
+        assert!(fs::metadata(path).unwrap().len() <= 1024 * 1024 + 17 * 1024);
     }
 
     #[test]

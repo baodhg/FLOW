@@ -253,6 +253,65 @@ fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> Test
 }
 
 #[test]
+fn trạng_thái_hook_working_không_ghi_đè_tiến_trình_đã_thoát() -> TestResult {
+    let root = TempDir::new()?;
+    let hook_state = root.path().join("agent-hooks.jsonl");
+    let session_file = root.path().join("session");
+    let definition = AgentDefinition {
+        arguments: vec![
+            "-c".to_owned(),
+            format!(
+                "printf %s \"$FLOW_AGENT_HOOK_SESSION\" > {}; exit 0",
+                session_file.display()
+            ),
+        ],
+        enabled: true,
+        ..AgentDefinition::new("fake", Path::new("/bin/sh"), "local")
+    };
+    let pty = Arc::new(Supervisor::new(16 * 1024));
+    let supervisor = AgentSupervisor::with_hook_state(Arc::clone(&pty), hook_state.clone());
+    let id = supervisor.start(&definition, "main".to_owned(), root.path())?;
+    for _ in 0..40 {
+        if session_file.is_file() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let session = fs::read_to_string(session_file)?;
+    HookStore::new(hook_state).record(HookEvent {
+        session,
+        event: "working".to_owned(),
+        question: None,
+        at_ms: 1,
+    })?;
+    for _ in 0..40 {
+        if supervisor
+            .session(id)
+            .is_some_and(|listed| listed.state == "exited")
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert_eq!(supervisor.session(id).unwrap().state, "exited");
+    Ok(())
+}
+
+#[test]
+fn khởi_động_supervisor_xoá_sự_kiện_hook_cũ() -> TestResult {
+    let root = TempDir::new()?;
+    let hook_state = root.path().join("agent-hooks.jsonl");
+    fs::write(
+        &hook_state,
+        "{\"session\":\"old-pid-1\",\"event\":\"waiting\",\"question\":null,\"at_ms\":1}\n",
+    )?;
+    let _supervisor =
+        AgentSupervisor::with_hook_state(Arc::new(Supervisor::new(16 * 1024)), hook_state.clone());
+    assert_eq!(fs::read(hook_state)?, b"");
+    Ok(())
+}
+
+#[test]
 fn dừng_tất_cả_agent_cùng_lúc_dù_agent_bỏ_qua_tín_hiệu() -> TestResult {
     let root = TempDir::new()?;
     let definition = AgentDefinition {

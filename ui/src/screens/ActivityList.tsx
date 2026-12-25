@@ -4,9 +4,11 @@ import type { TreeActivity } from "../activity";
 import { providerLabel } from "../agentText";
 import type { BranchStatus, ChangedFile, Failure, WorktreeList } from "../core";
 import { count } from "../format";
-import { AgentIcon, ChevronDownIcon, IconButton, RefreshIcon, SegmentedControl, StatusIcon, WorktreeIcon } from "../kit";
+import { AgentIcon, ChevronDownIcon, ClockIcon, IconButton, RefreshIcon, SegmentedControl, StatusIcon, WorktreeIcon } from "../kit";
 import { AgentAge, AgentCloud, AgentState, BranchTrail, agentTip, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
+import { HistoryList } from "./HistoryList";
+import type { HistoryListProps } from "./HistoryList";
 import { PathName, StatusLetter } from "./ReviewFiles";
 import { WorktreeTree } from "./WorktreeTree";
 import type { WorktreeTreeProps } from "./WorktreeTree";
@@ -206,8 +208,9 @@ export function ActivityList({ list, failure, sessions, branches, shownSession, 
   );
 }
 
-export function SidebarLists({ onChange, ...tree }: WorktreeTreeProps & Pick<ActivityListProps, "onChange">) {
-  const [shown, setShown] = useState<"worktrees" | "agents">("worktrees");
+export function SidebarLists({ onChange, root, shownPast, onPast, ...tree }: WorktreeTreeProps & Pick<ActivityListProps, "onChange"> & Omit<HistoryListProps, "turn">) {
+  const [shown, setShown] = useState<"worktrees" | "agents" | "history">("worktrees");
+  const [historyTurn, setHistoryTurn] = useState(0);
   const isWanted = needsAttention(tree.sessions);
   return (
     <>
@@ -227,13 +230,23 @@ export function SidebarLists({ onChange, ...tree }: WorktreeTreeProps & Pick<Act
                 </span>
               ),
             },
+            { value: "history", label: "Lịch sử", icon: <ClockIcon /> },
           ]}
         />
-        <IconButton label="Đọc lại" disabled={tree.list.isBusy} onClick={tree.list.reload}>
+        <IconButton label="Đọc lại" disabled={shown !== "history" && tree.list.isBusy} onClick={() => (shown === "history" ? setHistoryTurn((turn) => turn + 1) : tree.list.reload())}>
           <RefreshIcon />
         </IconButton>
       </header>
-      {shown === "worktrees" ? <WorktreeTree {...tree} /> : <ActivityList {...tree} onChange={onChange} />}
+      {shown === "worktrees" && <WorktreeTree {...tree} />}
+      {shown === "agents" && <ActivityList {...tree} onChange={onChange} />}
+      {shown === "history" && (
+        <>
+          <HistoryList key={root} root={root} turn={historyTurn} shownPast={shownPast} onPast={onPast} />
+          <div className="hs-collapsed">
+            <WorktreeTree {...tree} />
+          </div>
+        </>
+      )}
     </>
   );
 }

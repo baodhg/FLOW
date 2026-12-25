@@ -25,7 +25,7 @@ interface Selection {
 }
 
 const rangeOf = ({ anchor, head }: Selection): LineRange => ({ first: Math.min(anchor, head), last: Math.max(anchor, head) });
-export const branchName = (choice: WorktreeChoice) => choice.branch ?? "HEAD tách rời";
+export const branchName = (choice: WorktreeChoice) => choice.kind === "folder" ? choice.path.split("/").at(-1)! : choice.branch ?? "HEAD tách rời";
 
 export function firstChoice(worktrees: WorktreeChoice[]): string | undefined {
   const open = worktrees.filter((item) => item.id !== null);

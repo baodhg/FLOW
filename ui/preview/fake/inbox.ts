@@ -1,0 +1,39 @@
+import type { InboxItem, InboxSettings, InboxState } from "../../src/core";
+
+const MINUTE = 60_000;
+const ago = (minutes: number) => Date.now() - minutes * MINUTE;
+const item = (id: number, minutes: number, kind: InboxItem["kind"], agent: string, worktree: string, session: number | null, read = false): InboxItem => ({ id, kind, agent, worktree, session, read, branch: "main", at: ago(minutes) });
+
+let state: InboxState = {
+  items: [
+    item(1, 1500, "done", "codex", "/preview/worktrees/removed", null, true),
+    item(2, 180, "waiting", "claude", "/preview/worktrees/activity-panel", null, true),
+    item(3, 24, "done", "claude", "/preview/flow", 3),
+    item(4, 11, "failed", "codex", "/preview/worktrees/activity-panel", 4),
+    item(5, 3, "waiting", "codex", "/preview/worktrees/model-probe", 2),
+  ],
+  dropped: 12,
+  problems: [],
+};
+let settings: InboxSettings = { waiting: true, done: true, failed: true, muted_worktrees: [] };
+let page: { onmessage: (state: InboxState) => void } | undefined;
+
+const publish = (next: InboxState) => {
+  state = next;
+  page?.onmessage(state);
+};
+
+export const handlers: Record<string, (input: Record<string, unknown>) => unknown> = {
+  watch_inbox: ({ output }) => {
+    page = output as typeof page;
+    publish(state);
+    setTimeout(() => publish({ ...state, items: [...state.items, item(6, 0, "waiting", "claude", "/preview/worktrees/activity-panel", 1)] }), 3000);
+    return null;
+  },
+  mark_inbox_read: ({ ids }) => {
+    publish({ ...state, items: state.items.map((entry) => ((ids as number[]).includes(entry.id) ? { ...entry, read: true } : entry)) });
+    return null;
+  },
+  inbox_settings: () => settings,
+  save_inbox_settings: (input) => (settings = input.settings as InboxSettings),
+};

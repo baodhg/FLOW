@@ -30,9 +30,16 @@
     "allow-read-diff",
     "allow-attach-agent",
     "allow-watch-branches",
+    "allow-watch-inbox",
+    "allow-mark-inbox-read",
+    "allow-inbox-settings",
+    "allow-save-inbox-settings",
     "allow-list-folder",
     "allow-list-files",
     "allow-read-interface",
-    "allow-save-interface"
+    "allow-save-interface",
+    "allow-list-past-sessions",
+    "allow-read-past-session",
+    "allow-resume-past-session"
   ]
 }

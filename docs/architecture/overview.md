@@ -5,8 +5,8 @@
 ```
 4 Giao diện   main
 3 Đầu ra      output
-2 Khả năng    exact_search · search · context · bench · page
-1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage
+2 Khả năng    exact_search · search · context · bench · page · past_sessions
+1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
 0 Nền         error · process · text
 ```
 
@@ -21,6 +21,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `search` | 2 khả năng | Cắt đoạn theo dòng, xếp hạng BM25 | `error`, `page`, `text`, `workspace` |
 | `exact_search` | 2 khả năng | Tìm từng chỗ khớp theo dòng và cột ký tự | `error`, `page`, `workspace` |
 | `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
+| `past_sessions` | 2 khả năng | Phiên agent cũ trong bộ nhớ: lọc theo thư mục, tìm không dấu, phân trang; chỉ Desk dùng | `error`, `text`, `transcripts` |
 | `git` | 1 nguồn | Liệt kê, đọc diff và tạo/xoá worktree qua lệnh Git đã cách ly | `error`, `process`, `workspace` |
 | `changed_paths` | 1 nguồn | Liệt kê tên tệp đã đổi kèm giờ sửa, từ `git status` và từ khoảng commit | `error`, `git`, `process` |
 | `branch_trail` | 1 nguồn | Chụp điểm xuất phát, theo dõi reflog và trạng thái nhánh, tạo diff có nhãn | `changed_paths`, `error`, `git`, `process` |
@@ -30,6 +31,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |
 | `runtime` | 1 nguồn | Gọi llama-server trên loopback | `error`, `workspace` |
 | `workspace` | 1 nguồn | Đọc tệp, bỏ tệp bí mật, che dòng bí mật | `error` |
+| `transcripts` | 1 nguồn | Tìm và đọc bản ghi phiên của Claude và Codex, che bí mật | `workspace` |
 | `error` | 0 nền | Mã lỗi và gợi ý dùng chung | không |
 | `process` | 0 nền | Chạy chương trình khác có giới hạn thời gian | không |
 | `text` | 0 nền | Tách từ, bỏ dấu, ước lượng token | không |
@@ -44,7 +46,7 @@ Theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), `desk/` là crat
 ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 ```
 
-- Trang gọi được 28 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent và nơi chạy: worktree mới hoặc chính cây đó; chương trình, tham số và môi trường lấy từ cài đặt người dùng. `save_agent_launch` đổi các mục này, và chỉ ghi sau khi người dùng bấm Lưu ở hộp xác nhận của hệ điều hành.
+- Trang gọi được 39 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, hộp tin, lịch sử, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent và nơi chạy: worktree mới hoặc chính cây đó; chương trình, tham số và môi trường lấy từ cài đặt người dùng. `save_agent_launch` đổi các mục này, và chỉ ghi sau khi người dùng bấm Lưu ở hộp xác nhận của hệ điều hành.
 - Người dùng chọn thư mục bằng tham số khi mở Desk hoặc hộp thoại của hệ điều hành. Trang không gửi được thư mục gốc.
 - `read_file` chỉ mở tệp mà `search_stream` đọc được; `workspace` tự kiểm đường dẫn.
 - `list_files` chỉ đọc tên tệp của một worktree, đi qua `Place::find`, dừng ở 20.000 tệp và đếm phần không hiện theo lý do. Tệp nhị phân hoặc quá lớn vẫn có tên vì nội dung chưa được đọc; mở ra mới báo lý do. Repo lồng bên trong không được đi vào. Trang đọc lại mỗi lần mở bảng Đi tới, giữ trong bộ nhớ và bỏ danh sách của worktree không còn cần; việc tìm khớp chạy ở trang.
@@ -57,6 +59,8 @@ ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 - Nhận xét soát diff giữ trong bộ nhớ của trang, đóng Desk là mất. Trang gộp thành văn bản yêu cầu rồi dán vào phiên agent của worktree đó khi người dùng bấm gửi.
 - `branches` chụp điểm xuất phát của cây trước khi agent chạy và chỉ giữ trong bộ nhớ. Cây có agent đang chạy thì một luồng đọc nhánh mỗi giây, bằng `poll` của `branch_trail`; tệp ref không đổi và không có tệp nhánh mới hay mất thì không chạy git, 30 giây đối chiếu đầy đủ một lần. Có thay đổi thì đẩy cả danh sách cây qua kênh của `watch_branches`; trang không hỏi lặp. Agent cuối cùng của cây dừng thì đọc thêm một lần rồi nghỉ; đóng Desk thì dừng mọi luồng.
 - `file_changes` gán tệp đã đổi cho phiên agent, chỉ giữ trong bộ nhớ. Giờ đổi là giờ sửa của tệp, so với các khoảng agent chạy. Có agent đang có đầu ra (trạng thái `running`) thì gán cho mọi agent như vậy, không thì cho mọi agent đang chờ. Tệp bị xoá, hoặc hiện ra với giờ sửa cũ hơn lần đọc trước, thì lấy lúc phát hiện. Tệp đã bẩn lúc agent bắt đầu giữ giờ sửa cũ nên không gán cho agent đó.
+- `folder_changes` chỉ đọc tệp có giờ sửa sau lúc agent đầu tiên bắt đầu trong thư mục không git, lọc và đếm mục bỏ qua bằng luật của `list_files`, và gán tệp cho phiên agent theo khoảng chạy.
+- `inbox` so trạng thái của mọi phiên agent mỗi giây khi còn phiên chạy, ở một luồng riêng nên không phụ thuộc trang. Phiên chuyển sang `waiting`, `exited` hoặc `failed` thì thêm một mục; ở yên trạng thái cũ thì không. Mục nằm trong `inbox.json` cạnh `settings.json`, tối đa 200, phần bị bỏ được đếm. Trang nhận cả danh sách qua kênh của `watch_inbox`. Tệp hỏng thì được đổi tên thành `inbox.broken-<mili giây>.json`, danh sách mới bắt đầu và hộp tin nêu lý do; tệp không đọc được thì để nguyên và mục mới không được lưu. Hai Desk mở cùng lúc giữ hai danh sách riêng, bản ghi sau đè bản ghi trước.
 - Tên tệp lấy từ `git status` mà `poll` vốn chạy. Đọc thêm một `git status` khi một agent từ đang chạy sang chờ hoặc kết thúc, và một `git diff --name-status` từ điểm xuất phát khi `HEAD` đổi. Tệp đổi mà không có hai việc đó thì chờ lần đối chiếu 30 giây.
 - Gán theo giờ sửa là ước đoán: người dùng sửa tay lúc agent chạy vẫn tính cho agent, tệp bị sửa nhiều lần chỉ giữ lần cuối, và chuyển nhánh hay kéo commit về làm mới giờ sửa của nhiều tệp cùng lúc.
 - Dòng nhánh thuộc về cây, không thuộc về phiên. Nhiều agent chung một cây dùng điểm xuất phát sớm nhất còn giữ; đóng phiên đó thì chuyển sang điểm kế tiếp. Agent mới vào một cây không còn agent nào chạy thì bắt đầu điểm mới. Riêng danh sách tệp tính từ điểm sớm nhất của các phiên chưa đóng, để phiên đã xong vẫn giữ tệp của nó.

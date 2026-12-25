@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { CloseIcon, IconButton, SplitDownIcon, SplitRightIcon, classes } from "../kit";
 import { useDrag } from "../kit/useDrag";
 import type { SplitDirection, SplitStep } from "../terminalLayout";
-import { currentOf, tabKey } from "../workspaceLayout";
+import { currentOf, isPassing, tabKey } from "../workspaceLayout";
 import type { Centre, Side, WorkTab } from "../workspaceLayout";
 import { PaneGrid } from "./PaneGrid";
 import { crowdedOf, runsOf } from "../worktreeColors";
@@ -35,6 +35,8 @@ interface TabGroupsProps {
   onMove: (key: string, group: string, index: number) => void;
   onMoveToSide: (key: string, group: string, side: Side) => void;
   onResize: (path: SplitStep[], ratio: number) => void;
+  onTabMenu: (event: MouseEvent, tab: WorkTab) => void;
+  onRunMenu: (event: MouseEvent, tab: WorkTab, fold: { isFolded: boolean; toggle: () => void }) => void;
 }
 
 function dropAt(clientX: number, clientY: number): Drop | undefined {
@@ -83,7 +85,7 @@ interface GroupProps extends TabGroupsProps {
   onDrop: () => void;
 }
 
-function Group({ id, drop, centre, face, body, empty, onFocusGroup, onSelect, onPin, onClose, onCloseGroup, onSplit, onDrag, onDrop }: GroupProps) {
+function Group({ id, drop, centre, face, body, empty, onFocusGroup, onSelect, onPin, onClose, onCloseGroup, onSplit, onTabMenu, onRunMenu, onDrag, onDrop }: GroupProps) {
   const group = centre.groups[id]!;
   const current = currentOf(group);
   const isActive = centre.active === id;
@@ -107,7 +109,7 @@ function Group({ id, drop, centre, face, body, empty, onFocusGroup, onSelect, on
               <div key={`${key}:${items[0]!.index}`} className="ws-run" role="group" aria-label={label?.label} data-grouped={isGrouped || undefined} data-tree-color={label?.color}>
                 {isGrouped && label && (
                   <span className="ws-run-head">
-                    <button type="button" className="ws-run-chip" aria-expanded={!isFolded} data-tip={isFolded ? `${label.tip}\n${hidden} tab đang gom` : label.tip} data-tip-side="bottom" onClick={() => fold(key)}>
+                    <button type="button" className="ws-run-chip" aria-expanded={!isFolded} data-tip={isFolded ? `${label.tip}\n${hidden} tab đang gom` : label.tip} data-tip-side="bottom" onClick={() => fold(key)} onContextMenu={(event) => onRunMenu(event, items[0]!.item, { isFolded, toggle: () => fold(key) })}>
                       {label.label}
                       {hidden > 0 && <small>{hidden}</small>}
                     </button>
@@ -125,6 +127,7 @@ function Group({ id, drop, centre, face, body, empty, onFocusGroup, onSelect, on
                       onSelect={() => onSelect(tab)}
                       onPin={() => onPin(tab)}
                       onClose={() => onClose(tab)}
+                      onMenu={(event) => onTabMenu(event, tab)}
                       onDrag={(x, y) => onDrag(tabKey(tab), x, y)}
                       onDrop={onDrop}
                     />
@@ -163,11 +166,12 @@ interface GroupTabProps {
   onSelect: () => void;
   onPin: () => void;
   onClose: () => void;
+  onMenu: (event: MouseEvent) => void;
   onDrag: (clientX: number, clientY: number) => void;
   onDrop: () => void;
 }
 
-function GroupTab({ tab, face, isCurrent, hasCaret, onSelect, onPin, onClose, onDrag, onDrop }: GroupTabProps) {
+function GroupTab({ tab, face, isCurrent, hasCaret, onSelect, onPin, onClose, onMenu, onDrag, onDrop }: GroupTabProps) {
   const startDrag = useDrag({ onMove: onDrag, onEnd: onDrop });
   const self = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -185,7 +189,7 @@ function GroupTab({ tab, face, isCurrent, hasCaret, onSelect, onPin, onClose, on
   return (
     <>
       {hasCaret && <i className="ws-caret" />}
-      <div ref={self} className={classes("ws-tab", isCurrent && "ws-tab-current")} data-tab="" data-preview={(tab.kind === "file" && tab.isPreview) || undefined} onAuxClick={(event) => event.button === 1 && onClose()}>
+      <div ref={self} className={classes("ws-tab", isCurrent && "ws-tab-current")} data-tab="" data-preview={isPassing(tab) || undefined} onAuxClick={(event) => event.button === 1 && onClose()} onContextMenu={onMenu}>
         <div
           role="tab"
           tabIndex={isCurrent ? 0 : -1}
