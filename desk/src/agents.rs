@@ -867,6 +867,15 @@ impl AgentRuntime {
     }
 
     fn workplace(&self, request: &AgentRequest<'_>, settings: &AgentSettings) -> Result<Workplace> {
+        if !request.from.join(".git").exists() {
+            let folder = canonical_folder(request.from)?;
+            return Ok(Workplace {
+                repository: None,
+                branch: "".to_owned(),
+                run_in: folder.clone(),
+                folder,
+            });
+        }
         let AgentPlace::NewWorktree { name, base } = request.place else {
             return existing_worktree(request.from);
         };
@@ -1034,6 +1043,12 @@ fn canonical_repository(path: &Path) -> Result<PathBuf> {
         || "selected folder is not a git worktree".to_owned(),
     )?;
     Ok(root)
+}
+
+fn canonical_folder(path: &Path) -> Result<PathBuf> {
+    path.canonicalize().map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot open folder").caused_by(error)
+    })
 }
 
 fn validate_name(name: &str) -> Result<()> {

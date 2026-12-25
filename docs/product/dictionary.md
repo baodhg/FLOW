@@ -91,6 +91,7 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `WorktreeList.unreadable` | danh sách `UnreadableRepository` | Repo không đọc được, kèm lý do |
 | `WorktreeList.skipped` | số nguyên | Số repo và mục không hiện |
 | `WorktreeChoice.id` | chuỗi hoặc null | Đường dẫn tương đối dùng để chọn worktree; null nếu ở ngoài thư mục đã mở |
+| `WorktreeChoice.kind` | `git` hoặc `folder` | Repo git hoặc thư mục thường |
 | `WorktreeChoice.path` | chuỗi | Đường dẫn worktree |
 | `WorktreeChoice.repository` | chuỗi | Tên thư mục repo |
 | `WorktreeChoice.base_branch` | chuỗi hoặc null | Nhánh gốc của repo |
@@ -293,12 +294,17 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `WorktreeList.unreadable` | danh sách `UnreadableRepository` | Repo không đọc được |
 | `WorktreeList.skipped` | số nguyên | Số liên kết tượng trưng không đi theo |
 | `WorktreeChoice.id` | chuỗi hoặc null | Mã worktree: đường dẫn tính từ thư mục đang mở, `.` là chính thư mục đó; đường dẫn đầy đủ khi nằm trong thư mục worktree đã chọn; null khi nằm ngoài cả hai hoặc không còn trên đĩa |
+| `WorktreeChoice.kind` | `git` hoặc `folder` | Repo git hoặc thư mục thường |
 | `WorktreeChoice.path` | chuỗi | Đường dẫn đầy đủ để hiển thị |
 | `WorktreeChoice.repository` | chuỗi | Tên thư mục của worktree gốc |
 | `WorktreeChoice.base_branch` | chuỗi hoặc null | Nhánh của worktree gốc |
 | `WorktreeChoice.branch` | chuỗi hoặc null | Nhánh; null nếu tách rời |
 | `WorktreeChoice.changed` | số nguyên | Số tệp đã theo dõi có thay đổi chưa commit |
 | `WorktreeChoice.untracked` | số nguyên | Số mục chưa theo dõi |
+| `FolderChanges.files` | danh sách `ChangedFile` | Tệp có giờ sửa sau khi agent đầu tiên bắt đầu trong thư mục thường |
+| `FolderChanges.omitted` | bảng lý do → số | Mục bị bỏ theo bộ lọc đọc tệp hiện có |
+| `FolderChanges.capped` | số nguyên | Tệp đổi vượt giới hạn hiển thị |
+| `FolderChanges.agents` | số nguyên | Agent đang dùng chung thư mục |
 | `UnreadableRepository.path` | chuỗi | Đường dẫn repo |
 | `UnreadableRepository.reason` | chuỗi | Lý do không đọc được |
 | `FolderListing.entries` | danh sách `FolderEntry` | Mục trực tiếp trong một thư mục, theo luật bỏ qua của repo |

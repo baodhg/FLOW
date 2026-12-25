@@ -4,6 +4,7 @@ pub mod branches;
 pub mod commands;
 pub mod file_changes;
 pub mod folder;
+pub mod folder_changes;
 pub mod inbox;
 #[cfg(target_os = "macos")]
 pub mod menu_bar;
@@ -95,6 +96,7 @@ pub fn configure<R: Runtime>(
             commands::read_interface,
             commands::save_interface,
             commands::list_worktrees,
+            commands::folder_changes,
             commands::read_diff,
             commands::list_past_sessions,
             commands::read_past_session,
