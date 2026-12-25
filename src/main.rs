@@ -1,5 +1,8 @@
 mod commands;
 mod mcp_access;
+mod mcp_protocol;
+mod mcp_tools;
+
 use std::path::PathBuf;
 
 use std::io::{ErrorKind, Write as _, stdout};
@@ -27,6 +30,11 @@ enum Entry {
     Core(Command),
     #[command(about = "Confirm or revoke MCP access for one repository")]
     McpAccess(Change),
+    #[command(about = "Serve read-only MCP tools over stdio for one approved repository")]
+    Mcp {
+        #[arg(long)]
+        repo: PathBuf,
+    },
 }
 
 #[derive(clap::Args)]
@@ -90,6 +98,16 @@ fn change(change: Change) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn finish(result: anyhow::Result<()>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
@@ -97,14 +115,12 @@ fn main() -> ExitCode {
     };
     let command = match cli.command {
         Entry::Core(command) => command,
-        Entry::McpAccess(change_request) => {
-            return match change(change_request) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(error) => {
-                    eprintln!("{error:#}");
-                    ExitCode::FAILURE
-                }
-            };
+        Entry::McpAccess(change_request) => return finish(change(change_request)),
+        Entry::Mcp { repo } => {
+            return finish(mcp_access::Repository::open(&repo).and_then(|repository| {
+                mcp_protocol::serve(repository, std::io::stdin().lock(), stdout().lock())
+                    .map_err(Into::into)
+            }));
         }
     };
     start_log(cli.verbose);

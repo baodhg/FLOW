@@ -77,6 +77,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | Tệp | Việc |
 |---|---|
 | `src/main.rs` | Đọc tham số, in kết quả, chọn mã thoát |
+| `src/mcp_protocol.rs` | Vòng đời giao thức MCP stdio |
+| `src/mcp_tools.rs` | Khai báo và thực thi công cụ MCP |
 | `src/mcp_access.rs` | Kiểm tra danh tính repo, đọc và lưu quyền MCP |
 | `src/commands.rs` | Tham số và phần soạn kết quả của từng lệnh |
 
