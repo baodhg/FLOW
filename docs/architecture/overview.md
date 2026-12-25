@@ -32,8 +32,8 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |
 | `runtime` | 1 nguồn | Gọi llama-server trên loopback | `error`, `workspace` |
 | `workspace` | 1 nguồn | Đọc tệp, bỏ tệp bí mật, che dòng bí mật | `error` |
-| `agent_protocol` | 1 nguồn | Trạng thái hoạt động của agent trong bộ nhớ | không |
-| `transcripts` | 1 nguồn | Tìm và đọc bản ghi phiên của Claude và Codex, che bí mật | `workspace` |
+| `agent_protocol` | 1 nguồn | Trạng thái hoạt động và ghép lượt hội thoại trong bộ nhớ, che bí mật | `workspace` |
+| `transcripts` | 1 nguồn | Tìm và giải mã bản ghi phiên thành sự kiện nội bộ | `agent_protocol` |
 | `error` | 0 nền | Mã lỗi và gợi ý dùng chung | không |
 | `process` | 0 nền | Chạy chương trình khác có giới hạn thời gian | không |
 | `text` | 0 nền | Tách từ, bỏ dấu, ước lượng token | không |

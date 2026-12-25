@@ -1,3 +1,9 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::Serialize;
+
+use crate::workspace::{REDACTED, secret_lines};
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Activity {
     Working,
@@ -27,4 +33,173 @@ pub struct ActivityUpdate {
     pub session: String,
     pub activity: Activity,
     pub at_ms: u64,
+}
+
+pub const MAX_TURN_CHARACTERS: usize = 64 * 1024;
+const MAX_TITLE_CHARACTERS: usize = 200;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Speaker {
+    User,
+    Agent,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Turn {
+    pub speaker: Speaker,
+    pub text: String,
+    pub at: u64,
+    pub omitted_characters: usize,
+}
+
+#[derive(Debug)]
+pub struct Transcript {
+    pub title: String,
+    pub branch: Option<String>,
+    pub last_active_at: u64,
+    pub turns: Vec<Turn>,
+    pub redacted_lines: usize,
+    pub hidden_items: usize,
+    pub unread_lines: usize,
+}
+
+pub(crate) enum ConversationEvent {
+    ActivityAt(u64),
+    Branch(String),
+    SuggestedTitle(String),
+    CustomTitle(String),
+    Message { speaker: Speaker, text: String },
+    ToolCall,
+    ToolResult,
+    Reasoning,
+    Hidden,
+    IncompleteLine,
+}
+
+pub(crate) struct Conversation {
+    given_title: Option<String>,
+    own_title: Option<String>,
+    branch: Option<String>,
+    last_active_at: Option<u64>,
+    modified_at: u64,
+    turns: Vec<Turn>,
+    redacted_lines: usize,
+    hidden_items: usize,
+    unread_lines: usize,
+}
+
+impl Conversation {
+    pub(crate) fn new(modified: Option<SystemTime>) -> Self {
+        let modified_at = modified
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())
+            .unwrap_or_default();
+        Self {
+            given_title: None,
+            own_title: None,
+            branch: None,
+            last_active_at: None,
+            modified_at,
+            turns: Vec::new(),
+            redacted_lines: 0,
+            hidden_items: 0,
+            unread_lines: 0,
+        }
+    }
+
+    pub(crate) fn accept(&mut self, event: ConversationEvent) {
+        match event {
+            ConversationEvent::ActivityAt(at) => {
+                self.last_active_at = Some(self.last_active_at.map_or(at, |last| last.max(at)));
+            }
+            ConversationEvent::Branch(branch) => self.branch = Some(branch),
+            ConversationEvent::SuggestedTitle(title) => self.given_title = Some(title),
+            ConversationEvent::CustomTitle(title) => self.own_title = Some(title),
+            ConversationEvent::Message { speaker, text } => self.say(speaker, &text),
+            ConversationEvent::ToolCall
+            | ConversationEvent::ToolResult
+            | ConversationEvent::Reasoning
+            | ConversationEvent::Hidden => self.hidden_items += 1,
+            ConversationEvent::IncompleteLine => self.unread_lines += 1,
+        }
+    }
+
+    fn say(&mut self, speaker: Speaker, text: &str) {
+        let (text, redacted) = hide_secrets(text.trim());
+        self.redacted_lines += redacted;
+        let at = self.last_active_at.unwrap_or(self.modified_at);
+        match self.turns.last_mut() {
+            Some(turn) if speaker == Speaker::Agent && turn.speaker == speaker => {
+                turn.text.push_str("\n\n");
+                turn.text.push_str(&text);
+                turn.at = at;
+            }
+            _ => self.turns.push(Turn {
+                speaker,
+                text,
+                at,
+                omitted_characters: 0,
+            }),
+        }
+    }
+
+    pub(crate) fn finish(mut self) -> Transcript {
+        let first_question = || {
+            let mut asked = self
+                .turns
+                .iter()
+                .filter(|turn| turn.speaker == Speaker::User);
+            asked.next().map(|turn| turn.text.clone())
+        };
+        let title = self
+            .own_title
+            .take()
+            .or_else(|| self.given_title.take())
+            .map(|title| hide_secrets(&title).0)
+            .or_else(first_question)
+            .unwrap_or_default();
+        for turn in &mut self.turns {
+            keep_end(turn);
+        }
+        Transcript {
+            title: title
+                .lines()
+                .map(str::trim)
+                .find(|line| !line.is_empty())
+                .unwrap_or_default()
+                .chars()
+                .take(MAX_TITLE_CHARACTERS)
+                .collect(),
+            branch: self.branch,
+            last_active_at: self.last_active_at.unwrap_or(self.modified_at),
+            turns: self.turns,
+            redacted_lines: self.redacted_lines,
+            hidden_items: self.hidden_items,
+            unread_lines: self.unread_lines,
+        }
+    }
+}
+
+fn keep_end(turn: &mut Turn) {
+    if turn.text.len() <= MAX_TURN_CHARACTERS {
+        return;
+    }
+    let total = turn.text.chars().count();
+    turn.omitted_characters = total.saturating_sub(MAX_TURN_CHARACTERS);
+    if turn.omitted_characters > 0 {
+        turn.text = turn.text.chars().skip(turn.omitted_characters).collect();
+    }
+}
+
+fn hide_secrets(text: &str) -> (String, usize) {
+    let lines: Vec<&str> = text.lines().collect();
+    let secret = secret_lines(&lines, true);
+    let hidden = secret.iter().filter(|is_secret| **is_secret).count();
+    let shown: Vec<&str> = lines
+        .into_iter()
+        .zip(secret)
+        .map(|(line, is_secret)| if is_secret { REDACTED } else { line })
+        .collect();
+    (shown.join("\n"), hidden)
 }

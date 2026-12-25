@@ -560,3 +560,50 @@ fn chưa_có_thư_mục_bản_ghi_thì_danh_sách_rỗng_không_ghi_gì() -> Tes
     assert_eq!(fs::read_dir(&home.home)?.count(), 0);
     Ok(())
 }
+
+#[test]
+fn khối_công_cụ_và_suy_luận_có_text_không_trở_thành_lời_thoại_hoặc_kết_quả_tìm() -> TestResult {
+    let home = Home::new()?;
+    let repo = &home.repo;
+    let hidden = "private_marker";
+    let parts = |text_type: &str, call: &str, result: &str| {
+        json!([
+            {"type":call,"text":hidden},
+            {"type":result,"text":hidden},
+            {"type":"reasoning","text":hidden},
+            {"type":"unexpected","text":hidden},
+            {"type":text_type,"text":"visible"}
+        ])
+    };
+    home.claude(
+        CLAUDE_ID,
+        &[
+            asked(repo, 1, "hello"),
+            said(
+                "assistant",
+                repo,
+                2,
+                parts("text", "tool_use", "tool_result"),
+            ),
+        ],
+    )?;
+    let mut answer = codex_said("assistant", 2, &[]);
+    answer["payload"]["content"] = parts("output_text", "function_call", "function_call_output");
+    home.codex(
+        CODEX_ID,
+        &[
+            codex_meta(CODEX_ID, repo, json!("vscode")),
+            codex_said("user", 1, &["hello"]),
+            answer,
+        ],
+    )?;
+    let past = PastSessions::new(home.home.clone());
+    for id in [CLAUDE_ID, CODEX_ID] {
+        let page = past.read(&home.areas(), id, None)?;
+        assert_eq!(page.turns.len(), 2);
+        assert_eq!(page.turns[1].text, "visible");
+        assert_eq!(page.hidden_items, 4);
+    }
+    assert!(past.list(&home.areas(), hidden, true)?.sessions.is_empty());
+    Ok(())
+}
