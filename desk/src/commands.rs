@@ -4,12 +4,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
+use flow_local::agent_usage::{AgentUsage, UsageReport};
 use flow_local::branch_trail::{self, DiffMode, LabeledDiff};
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::exact_search::{ExactHit, ExactMatcher, ExactOptions, exact_search_page};
 use flow_local::git;
 use flow_local::output::{Failure, Request, Success, Warning};
 use flow_local::past_sessions::{PastSessionList, PastSessionPage, PastSessions};
+use flow_local::transcripts::Source;
 use flow_local::workspace::{self, FileList, FolderListing, Workspace};
 use rfd::FileDialog;
 use serde::{Deserialize, Serialize};
@@ -613,6 +615,61 @@ pub fn remove_agent_worktree(
 #[tauri::command(async)]
 pub fn forget_agent_session(id: u64, agents: State<'_, AgentRuntime>) -> Answer<()> {
     answer("forget_agent_session", |_| agents.forget(id))
+}
+
+#[tauri::command]
+pub async fn read_agent_usage<R: Runtime>(app: AppHandle<R>) -> Answer<UsageReport> {
+    usage(app, "read_agent_usage", None).await
+}
+
+#[tauri::command]
+pub async fn set_usage_source<R: Runtime>(
+    app: AppHandle<R>,
+    agent: String,
+    enabled: bool,
+) -> Answer<UsageReport> {
+    usage(app, "set_usage_source", Some((agent, enabled))).await
+}
+
+async fn usage<R: Runtime>(
+    app: AppHandle<R>,
+    command: &'static str,
+    change: Option<(String, bool)>,
+) -> Answer<UsageReport> {
+    use tauri::Manager;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<AgentUsage>>();
+        let mut reader = state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let settings = app.state::<SettingsFile>();
+        if let Some((name, enabled)) = change {
+            let source = Source::ALL
+                .into_iter()
+                .find(|s| s.agent() == name)
+                .ok_or_else(|| {
+                    Error::new(
+                        ErrorCode::InvalidArgument,
+                        "unknown usage source; expected claude or codex",
+                    )
+                })?;
+            settings.set_usage_source(source, enabled)?;
+            if !enabled {
+                reader.clear(source)
+            }
+        }
+        let sources = settings.usage_sources()?;
+        let mut areas = Vec::new();
+        if !sources.is_empty() {
+            areas.extend(app.state::<Selection>().root().ok());
+            areas.extend(worktree_folder(&app.state::<AgentRuntime>().registry)?);
+        }
+        Ok(reader.read(&sources, &areas))
+    })
+    .await;
+    answer(command, |_| {
+        result.map_err(|_| Error::new(ErrorCode::Internal, "usage worker stopped unexpectedly"))?
+    })
 }
 
 #[tauri::command(async)]

@@ -79,6 +79,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/error.rs` | Mã lỗi, mã thoát, gợi ý |
 | `src/output.rs` | Lớp bọc JSON, metadata, cảnh báo, sinh schema |
 | `src/page.rs` | Con trỏ và thông tin trang |
+| `src/agent_usage.rs` | Đọc bộ đếm Claude và Codex, gộp phản hồi và ảnh hạn mức trong bộ nhớ |
 | `src/past_sessions.rs` | Danh sách phiên agent cũ giữ trong bộ nhớ: lọc theo thư mục được phép, tìm không dấu, phân trang |
 | `src/workspace.rs` | Quét repo, bỏ tệp nhạy cảm, che dòng giống bí mật |
 | `src/text.rs` | Bỏ dấu, tách tên định danh, ước lượng số token |
@@ -113,6 +114,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/workspace.rs` | Mở một tệp: không ra ngoài repo, không qua liên kết, che bí mật. Liệt kê tên tệp: đếm phần không hiện và phần bị cắt |
 | `tests/context.rs` | Không vượt ngân sách, không mất luật critical |
 | `tests/harness.rs` | Phân biệt đúng các trạng thái của Harness |
+| `tests/agent_usage.rs` | Home giả kiểm quyền đọc, bản sao, phiên con, fork, bộ đếm và hạn mức |
 | `tests/past_sessions.rs` | Lịch sử phiên trên home giả: tệp hỏng, tệp rất lớn, thư mục đã xoá, tìm không dấu, che bí mật |
 | `tests/bench.rs` | Số đo đúng, chỉ gọi loopback |
 | `tests/process.rs` | Chương trình treo bị dừng đúng hạn |
@@ -159,7 +161,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/tests/workspace.rs` | Agent chạy trong worktree mới hoặc cây có sẵn, xoá an toàn, cây thư mục, phạm vi tìm và bố cục đã lưu |
 | `desk/tests/agents.rs` | Worktree an toàn, agent giả, dừng phiên và dọn sau SIGKILL |
 | `desk/tests/agent_launch.rs` | `PATH` của shell đăng nhập: tìm và chạy agent, quá hạn, shell hỏng, chỉ chạy một lần |
-| `desk/tests/past_sessions.rs` | Lệnh tiếp tục phiên cũ qua IPC, từ chối thư mục mất hoặc nằm ngoài vùng, không ghi vào home |
+| `desk/tests/past_sessions.rs` | Công tắc nguồn thống kê và lệnh tiếp tục phiên cũ qua IPC, từ chối thư mục mất hoặc nằm ngoài vùng, không ghi vào home |
 | `desk/tests/model_catalog.rs` | Lệnh probe cố định và phân tích danh sách model từ Claude/Codex |
 | `desk/tests/agent_settings.rs` | Cờ của từng mức quyền, xác nhận trước khi ghi, che giá trị biến môi trường, giữ khoá lạ |
 | `desk/tests/agent_schema.rs` | Schema settings Desk khớp kiểu Rust |

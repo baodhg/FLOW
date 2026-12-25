@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
+use flow_local::transcripts::Source;
 use serde_json::{Map, Value};
 
 const OWNER_ONLY: u32 = 0o600;
@@ -65,6 +66,30 @@ impl SettingsFile {
             return Ok(());
         }
         self.replace(&after)
+    }
+
+    pub fn usage_sources(&self) -> Result<Vec<Source>> {
+        let values = usage_values(&self.read()?)?;
+        Ok(Source::ALL
+            .into_iter()
+            .filter(|s| values.get(s.agent()).and_then(Value::as_bool) == Some(true))
+            .collect())
+    }
+    pub fn set_usage_source(&self, source: Source, enabled: bool) -> Result<()> {
+        self.change(|settings| {
+            let mut values = usage_values(settings)?;
+            if enabled {
+                values.insert(source.agent().into(), Value::Bool(true));
+            } else {
+                values.remove(source.agent());
+            }
+            if values.is_empty() {
+                settings.remove("usage_sources");
+            } else {
+                settings.insert("usage_sources".into(), Value::Object(values));
+            }
+            Ok(())
+        })
     }
 
     pub fn interface(&self) -> Result<Map<String, Value>> {
@@ -146,6 +171,26 @@ fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
         .mode(OWNER_ONLY)
         .open(path)?;
     file.write_all(contents)
+}
+
+fn usage_values(settings: &Map<String, Value>) -> Result<Map<String, Value>> {
+    match settings.get("usage_sources") {
+        None => Ok(Map::new()),
+        Some(Value::Object(values)) => {
+            for source in Source::ALL {
+                require(
+                    values.get(source.agent()).is_none_or(Value::is_boolean),
+                    ErrorCode::InvalidArgument,
+                    || format!("usage_sources.{} must be a boolean", source.agent()),
+                )?;
+            }
+            Ok(values.clone())
+        }
+        _ => Err(Error::new(
+            ErrorCode::InvalidArgument,
+            "usage_sources must be an object",
+        )),
+    }
 }
 
 fn not_an_object() -> Error {

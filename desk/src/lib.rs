@@ -59,6 +59,9 @@ pub fn configure<R: Runtime>(
         ))
         .manage(terminals)
         .manage(settings)
+        .manage(std::sync::Mutex::new(
+            flow_local::agent_usage::AgentUsage::new(past_sessions.home().to_path_buf()),
+        ))
         .manage(past_sessions)
         .invoke_handler(tauri::generate_handler![
             commands::current_folder,
@@ -90,6 +93,8 @@ pub fn configure<R: Runtime>(
             commands::save_interface,
             commands::list_worktrees,
             commands::read_diff,
+            commands::read_agent_usage,
+            commands::set_usage_source,
             commands::list_past_sessions,
             commands::read_past_session,
             commands::resume_past_session,

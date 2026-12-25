@@ -165,12 +165,33 @@ pub struct Transcript {
 }
 
 pub fn find_files(home: &Path, source: Source) -> FoundFiles {
+    discover(home, source, false)
+}
+
+pub(crate) fn discover(home: &Path, source: Source, include_subagents: bool) -> FoundFiles {
     let mut found = FoundFiles::default();
-    walk(&home.join(source.folder()), source, 0, &mut found);
+    let mut folder = home.to_owned();
+    for part in Path::new(source.folder()) {
+        folder.push(part);
+        if folder.is_symlink() {
+            found.refused.push((
+                folder,
+                Refusal::new(Problem::Unreadable, "symbolic links are not followed"),
+            ));
+            return found;
+        }
+    }
+    walk(&folder, source, 0, include_subagents, &mut found);
     found
 }
 
-fn walk(folder: &Path, source: Source, depth: usize, found: &mut FoundFiles) {
+fn walk(
+    folder: &Path,
+    source: Source,
+    depth: usize,
+    include_subagents: bool,
+    found: &mut FoundFiles,
+) {
     let entries = match fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(error) if depth == 0 && error.kind() == io::ErrorKind::NotFound => return,
@@ -180,7 +201,7 @@ fn walk(folder: &Path, source: Source, depth: usize, found: &mut FoundFiles) {
         }
     };
     for entry in entries {
-        if let Err((path, error)) = visit(folder, entry, source, depth, found) {
+        if let Err((path, error)) = visit(folder, entry, source, depth, include_subagents, found) {
             found.refused.push((path, Refusal::unreadable(&error)));
         }
     }
@@ -191,6 +212,7 @@ fn visit(
     entry: io::Result<fs::DirEntry>,
     source: Source,
     depth: usize,
+    include_subagents: bool,
     found: &mut FoundFiles,
 ) -> std::result::Result<(), (PathBuf, io::Error)> {
     let entry = entry.map_err(|error| (folder.to_path_buf(), error))?;
@@ -200,20 +222,20 @@ fn visit(
         .extension()
         .is_some_and(|extension| extension == "jsonl");
     if kind.is_symlink() {
-        if is_transcript || path.is_dir() {
+        if include_subagents || is_transcript || path.is_dir() {
             let refusal = Refusal::new(Problem::Unreadable, "symbolic links are not followed");
             found.refused.push((path, refusal));
         }
     } else if kind.is_dir() {
         if depth < MAX_DEPTH {
-            walk(&path, source, depth + 1, found);
+            walk(&path, source, depth + 1, include_subagents, found);
         } else {
             let refusal = Refusal::new(Problem::Unreadable, "the folder is nested too deeply");
             found.refused.push((path, refusal));
         }
-    } else if is_transcript && source == Source::Claude && depth > 1 {
+    } else if is_transcript && !include_subagents && source == Source::Claude && depth > 1 {
         found.subagents += 1;
-    } else if is_transcript {
+    } else if is_transcript && kind.is_file() {
         let facts = entry.metadata().map_err(|error| (path.clone(), error))?;
         found.files.push(TranscriptFile {
             source,
@@ -280,14 +302,14 @@ pub fn read(file: &TranscriptFile) -> Reading<Transcript> {
     Ok(notes.finish())
 }
 
-struct Lines {
+pub(crate) struct Lines {
     reader: BufReader<Take<File>>,
     line: Vec<u8>,
     number: usize,
 }
 
 impl Lines {
-    fn open(file: &TranscriptFile, limit: u64) -> Reading<Self> {
+    pub(crate) fn open(file: &TranscriptFile, limit: u64) -> Reading<Self> {
         let opened = File::open(&file.path).map_err(|error| Refusal::unreadable(&error))?;
         Ok(Self {
             reader: BufReader::with_capacity(BUFFER_BYTES, opened.take(limit)),
@@ -296,7 +318,15 @@ impl Lines {
         })
     }
 
-    fn next(&mut self) -> Reading<Option<&[u8]>> {
+    pub(crate) fn metadata(&self) -> Reading<fs::Metadata> {
+        self.reader
+            .get_ref()
+            .get_ref()
+            .metadata()
+            .map_err(|error| Refusal::unreadable(&error))
+    }
+
+    pub(crate) fn next(&mut self) -> Reading<Option<&[u8]>> {
         loop {
             self.line.clear();
             let read = self
@@ -643,7 +673,7 @@ fn codex_line(bytes: &[u8], notes: &mut Notes) -> serde_json::Result<()> {
     Ok(())
 }
 
-fn milliseconds(timestamp: &str) -> Option<u64> {
+pub(crate) fn milliseconds(timestamp: &str) -> Option<u64> {
     let (date, time) = timestamp.strip_suffix('Z')?.split_once('T')?;
     let mut date = date.splitn(3, '-').map(|part| part.parse::<u64>().ok());
     let (year, month, day) = (date.next()??, date.next()??, date.next()??);

@@ -514,7 +514,7 @@ requirements:
     decision: agreed
     source: "Người dùng ngày 2026-12-25: Codex và Claude đều xem được thống kê bằng lệnh, Desk là nơi tổng hợp. Cùng ngày duyệt bốn điểm: cho phép riêng từng thư mục nhật ký, chỉ giữ số liệu trong bộ nhớ, hạn mức lấy từ ảnh chụp có sẵn, đặt trong Tổng quan với Claude và Codex trước; xem bản thử rồi chọn phương án A mở sẵn cột khối. Điều kiện nhận chi tiết do agent đề xuất"
     milestone: later
-    delivery: planned
+    delivery: partial
     acceptance:
       - Mỗi agent có công tắc nguồn riêng, mặc định tắt; tắt nguồn thì không đọc thư mục đó và số liệu của nó biến khỏi trang
       - Chỉ lấy bộ đếm, thời điểm, model, mã phiên, thư mục và nhánh; không lấy nội dung trò chuyện
@@ -525,4 +525,4 @@ requirements:
       - Hạn mức ghi giờ của ảnh chụp, có nhãn khi đã cũ, bỏ số khi qua giờ đặt lại; không gọi mạng để làm mới
       - Tệp trùng, tệp quá cũ, tệp bỏ qua và dòng không đọc được đều được đếm
       - Số liệu chỉ ở bộ nhớ của Desk
-    evidence: []
+    evidence: [src/agent_usage.rs, src/transcripts.rs, tests/agent_usage.rs, desk/src/commands.rs, desk/src/settings.rs, desk/tests/past_sessions.rs, desk/tests/config.rs, ui/src/agentUsage.ts, ui/src/agentUsage.test.ts, ui/src/screens/AgentUsage.tsx]

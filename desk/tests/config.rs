@@ -85,6 +85,8 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-list-folder",
                 "allow-list-past-sessions",
                 "allow-list-worktrees",
+                "allow-read-agent-usage",
+                "allow-set-usage-source",
                 "allow-read-past-session",
                 "allow-resume-past-session",
                 "allow-open-terminal",

@@ -30,6 +30,8 @@ const COMMANDS: &[&str] = &[
     "list_files",
     "read_interface",
     "save_interface",
+    "read_agent_usage",
+    "set_usage_source",
     "list_past_sessions",
     "read_past_session",
     "resume_past_session",
