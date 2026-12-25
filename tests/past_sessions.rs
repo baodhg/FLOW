@@ -635,3 +635,17 @@ fn tên_nhánh_và_tiêu_đề_đã_che_không_lọt_vào_tìm_kiếm_ở_cả_h
     }
     Ok(())
 }
+
+#[test]
+fn mã_đủ_độ_dài_nhưng_sai_vị_trí_gạch_nối_bị_báo_định_dạng_lạ() -> TestResult {
+    let home = Home::new()?;
+    home.claude(
+        "5b1c7e0-20000-4000-8000-000000000001",
+        &[asked(&home.repo, 1, "một")],
+    )?;
+    let list = home.list("")?;
+    assert!(list.sessions.is_empty());
+    assert_eq!(list.skipped.len(), 1);
+    assert_eq!(list.skipped[0].reason, Problem::UnknownFormat);
+    Ok(())
+}

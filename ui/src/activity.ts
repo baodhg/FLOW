@@ -1,6 +1,9 @@
 import type { AgentSession, BranchStatus, ChangedFile } from "./core";
 import type { ErrorBody } from "./kit";
 
+export const isActive = ({ state }: AgentSession): boolean => state === "setup" || takesInput({ state });
+export const takesInput = ({ state }: Pick<AgentSession, "state">): boolean => state === "running" || state === "waiting" || state === "done";
+
 const GROUPS: { state: AgentSession["state"]; title: string }[] = [
   { state: "waiting", title: "Đang chờ" },
   { state: "failed", title: "Lỗi" },

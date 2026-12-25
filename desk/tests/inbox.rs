@@ -72,6 +72,7 @@ fn session(id: u64, worktree: &str, state: &str) -> AgentSessionInfo {
         has_started: true,
         setup: None,
         archive: None,
+        agent_session_id: None,
         resumed_from: None,
         resumed_title: None,
     }

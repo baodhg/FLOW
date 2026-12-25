@@ -4,7 +4,7 @@ import type { AgentSession, PastSessionPage } from "../core";
 import { count, exactTime, shortAge } from "../format";
 import { AgentBrandIcon, Button, FolderIcon, StatusIcon, UndoIcon, UnlinkIcon } from "../kit";
 import { folderName, resumeBlock, runningCopy, withEarlier } from "../pastSessions";
-import { ProviderMark } from "./AgentParts";
+import { AgentState, ProviderMark, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
 import type { Agents } from "./useAgents";
 import { useAnswer } from "./useReview";
@@ -32,7 +32,7 @@ export function HistoryTab({ id, agents, onResumed, onOpen }: HistoryTabProps) {
   if (!data) return <div className="hs-tab" aria-busy="true" />;
 
   const { session, turns, earlier_turns, redacted_lines, hidden_items, unread_lines, path } = data;
-  const running = runningCopy(id, agents.sessions ?? []);
+  const running = runningCopy(session, agents.sessions ?? []);
   const block = resumeBlock(session, agents.agents);
   const attempt = async (request: () => Promise<void>) => {
     setBusy(true);
@@ -57,6 +57,7 @@ export function HistoryTab({ id, agents, onResumed, onOpen }: HistoryTabProps) {
   return (
     <div className="hs-tab">
       <header className="ws-bar">
+        {running && <span role="img" aria-label={stateName(running)}><AgentState session={running} /></span>}
         <AgentBrandIcon family={session.agent} />
         <b>{session.agent}</b>
         <ProviderMark provider={session.provider} />
@@ -66,8 +67,8 @@ export function HistoryTab({ id, agents, onResumed, onOpen }: HistoryTabProps) {
         </span>
         <i />
         {running ? (
-          <Button icon={<AgentBrandIcon family={running.family} />} onClick={() => onOpen(running)}>
-            Mở phiên đang chạy
+          <Button variant="primary" icon={<AgentBrandIcon family={running.family} />} onClick={() => onOpen(running)}>
+            Mở phiên
           </Button>
         ) : (
           <Button icon={<UndoIcon />} variant="primary" aria-disabled={block !== undefined || isBusy || undefined} aria-description={block} data-tip={block} data-tip-side="bottom" onClick={() => block === undefined && !isBusy && void resume()}>

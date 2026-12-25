@@ -28,8 +28,17 @@ impl Activity {
     }
 }
 
+pub fn is_session_id(id: &str) -> bool {
+    id.len() == 36
+        && id.bytes().enumerate().all(|(index, byte)| match index {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        })
+}
+
 #[derive(Clone, Debug)]
 pub struct ActivityUpdate {
+    pub agent_session_id: Option<String>,
     pub session: String,
     pub activity: Activity,
     pub at_ms: u64,
