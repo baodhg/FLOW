@@ -10,7 +10,8 @@ import { branchName } from "./ReviewContext";
 import type { ShownAgent } from "./useAgents";
 import { isActive } from "./useAgents";
 import type { Answer } from "./useReview";
-import { agentsIn, byRepository, ownTrail, pendingIn } from "./worktrees";
+import { pendingCount } from "../branchTrail";
+import { agentsIn, byRepository, ownTrail } from "./worktrees";
 
 const withoutPrefix = (branch: string) => branch.replace(/^agent\//, "");
 
@@ -82,7 +83,7 @@ export function WorktreeTree({ list, failure, sessions, branches, selected, show
                 {group.worktrees.map((item) => {
                   const inside = agentsIn(item, sessions);
                   const active = inside.filter(isActive).length;
-                  const pending = pendingIn(item);
+                  const pending = pendingCount(item, branches.find(({ worktree }) => worktree === item.path));
                   return (
                     <li key={item.path}>
                       <div className={classes("ws-worktree", item.id !== null && item.id === selected && "ws-worktree-current")}>
