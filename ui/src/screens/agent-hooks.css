@@ -1,0 +1,11 @@
+.ws-session-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+
+.ag-state { display: inline-flex; flex: none; }
+.ag-ask { display: inline-grid; place-items: center; width: 16px; height: 16px; color: var(--fl-tip-attention); }
+.ag-ask svg { width: 15px; height: 15px; }
+.ag-state[data-guess] .fl-status { outline: 1px dashed color-mix(in srgb, var(--fl-muted) 70%, transparent); outline-offset: 1px; border-radius: 50%; }
+.ag-cloud { display: inline-flex; flex: none; color: var(--fl-muted); }
+.ag-cloud svg { width: 13px; height: 13px; }
+.ws-setup-chip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 6px; border-radius: 7px; color: var(--fl-muted); }
+.ws-setup-chip:hover, .ws-setup-chip[aria-expanded="true"] { background: var(--fl-sunken); color: var(--fl-ink); }
+.ws-setup-chip > svg { width: 14px; height: 14px; }

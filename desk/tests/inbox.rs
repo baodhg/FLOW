@@ -62,6 +62,11 @@ fn session(id: u64, worktree: &str, state: &str) -> AgentSessionInfo {
         exit_code: None,
         running_seconds: 1,
         error: None,
+        source: "guess".to_owned(),
+        source_reason: None,
+        source_error: None,
+        question: None,
+        invalid_hook_lines: 0,
         resumed_from: None,
         resumed_title: None,
     }

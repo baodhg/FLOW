@@ -437,13 +437,16 @@ requirements:
     decision: agreed
     source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Bật hoặc tắt hook riêng cho từng agent; tắt thì gỡ đúng mục đã thêm
       - Sao lưu tệp cấu hình agent trước khi sửa
       - Hook không gọi mạng, không mở cổng; agent ngoài Desk không bị ảnh hưởng
       - Phiên chưa có hook vẫn hiện trạng thái đoán và ghi rõ là đoán
-    evidence: []
+      - Trạng thái cài đặt đọc từ cấu hình thật và phân biệt installed, missing, error
+      - Phiên có hook hiện trạng thái working, waiting hoặc done cùng câu hỏi nếu có
+      - Dòng trạng thái sai định dạng được đếm mà không làm sập Desk
+    evidence: [desk/src/agent_hooks.rs, desk/src/agents.rs, desk/src/commands.rs, desk/tests/agents.rs, desk/tests/ipc.rs, ui/src/agentHookState.ts, ui/src/agentHookState.test.ts, ui/src/screens/AgentHookSettings.tsx]
 
   - id: REQ-037
     title: Xem lại và tiếp tục phiên agent cũ

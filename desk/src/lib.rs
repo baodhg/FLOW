@@ -1,3 +1,4 @@
+pub mod agent_hooks;
 pub mod agent_launch;
 pub mod agent_mcp_config;
 pub mod agents;
@@ -88,6 +89,8 @@ pub fn configure<R: Runtime>(
             commands::acknowledge_terminal,
             commands::close_terminal,
             commands::list_configured_agents,
+            commands::list_agent_hooks,
+            commands::set_agent_hook,
             commands::refresh_agent_models,
             commands::set_agent_enabled,
             commands::save_agent_launch,

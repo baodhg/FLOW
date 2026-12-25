@@ -147,6 +147,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
 | `desk/src/agents.rs` | Agent settings, worktree an toàn và phiên agent dưới Supervisor chung |
 | `desk/src/agent_launch.rs` | Ghép dòng lệnh agent từ quyền, model, effort và tham số; kiểm thay đổi và soạn nội dung hộp xác nhận |
+| `desk/src/agent_hooks.rs` | Cài và gỡ hook agent, sao lưu cấu hình, ghi và đọc trạng thái trong thư mục dữ liệu Desk |
 | `desk/src/model_catalog.rs` | Chạy probe model cố định cho Claude và Codex theo yêu cầu trong Cài đặt Agents |
 | `desk/src/probe.rs` | Chạy một chương trình có hạn giờ và giới hạn đầu ra, trao đổi từng dòng rồi dừng cả nhóm tiến trình |
 | `desk/src/mcp_servers.rs` | Danh sách server MCP dùng chung trong tệp cài đặt; bật theo agent và repo, chuyển từ agent về FLOW |
@@ -191,6 +192,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/preview/main.ts` | Gắn Desk giả rồi nạp giao diện thật |
 | `ui/preview/install.ts` | Đặt Desk giả vào trang và nghe sự kiện tải lại |
 | `ui/preview/fakeDesk.ts` | Trả lời các lệnh IPC bằng dữ liệu mẫu |
+| `ui/preview/fake/agent-hooks.ts` | Dữ liệu mẫu về cấu hình và phiên hook trong bản xem trước |
 | `ui/preview/fake/inbox.ts` | Hộp tin mẫu và một mục mới đến sau vài giây |
 | `ui/preview/fake/session-history.ts` | Phiên cũ mẫu cho bản xem |
 | `ui/preview/fake/mcp-gateway.ts` | Server MCP mẫu cho bản xem |
@@ -282,6 +284,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/worktrees.ts` | Tên, mã và nhánh của worktree để hiện |
 | `ui/src/screens/NewAgent.tsx` | Bảng tạo phiên: worktree mới hoặc chạy tại đây |
 | `ui/src/screens/AgentSettings.tsx` | Dòng agent và quyền chung trong Cài đặt |
+| `ui/src/screens/AgentHookSettings.tsx` | Bật tắt hook trạng thái cho từng agent |
+| `ui/src/screens/agent-hooks.css` | Kiểu biểu tượng câu hỏi và viền trạng thái đoán |
+| `ui/src/agentHookState.ts` | Gắn nguồn, lý do và câu hỏi vào trạng thái phiên agent |
+| `ui/src/agentHookState.test.ts` | Kiểm tra cách gắn nguồn và câu hỏi hook vào phiên |
 | `ui/src/screens/AgentTab.tsx` | Tab phiên agent: đầu ra, dừng, đóng, xoá worktree |
 | `ui/src/screens/AgentParts.tsx` | Trạng thái, thời gian chạy và dòng nhánh của phiên |
 | `ui/src/screens/useAgents.ts` | Đọc agent, phiên và thư mục worktree |

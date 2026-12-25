@@ -2,11 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { chooseWorktreeDirectory, listAgentSessions, listConfiguredAgents, refreshAgentModels, saveAgentLaunch, setAgentEnabled, toFailure, watchBranches, worktreeDirectory } from "../core";
 import type { AgentChange, AgentList, AgentSession, BranchStatus, Failure } from "../core";
 import { TerminalSession, agentConnection } from "./terminalSession";
+import { sourceForSession } from "../agentHookState";
 
 const POLL_MS = 1000;
 
 export interface ShownAgent extends AgentSession {
   started_at: number;
+  source: "hook" | "guess";
+  source_reason: string | null;
+  question: string | null;
 }
 
 export const isActive = ({ state }: AgentSession): boolean => state === "running" || state === "waiting";
@@ -28,7 +32,7 @@ export function useAgents(theme: string, fontSize: number) {
       setSessions((shown) => {
         if (shown?.length === listed.length && listed.every((session, index) => isSame(shown[index]!, session))) return shown;
         const now = Date.now();
-        return listed.map((session) => ({ ...session, started_at: shown?.find(({ id }) => id === session.id)?.started_at ?? now - session.running_seconds * 1000 }));
+        return listed.map((session) => ({ ...session, ...sourceForSession(session), started_at: shown?.find(({ id }) => id === session.id)?.started_at ?? now - session.running_seconds * 1000 }));
       });
       setListFailure(undefined);
     } catch (reason) {
