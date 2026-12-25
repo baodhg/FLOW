@@ -51,11 +51,13 @@ fn gộp_phản_hồi_con_bản_chép_và_ẩn_thư_mục_ngoài_vùng() {
         ),
         (25, 5, 40, Some(8), None)
     );
+    assert_eq!(row.folder, None);
     assert_eq!(row.repo.as_deref(), Some("repo"));
     assert_eq!(row.branch.as_deref(), Some("main"));
     let hidden = usage.read_at(&[Source::Claude], &[], NOW);
     assert!(hidden.rows[0].repo.is_none() && hidden.rows[0].branch.is_none());
     let text = serde_json::to_string(&hidden).unwrap();
+    assert_eq!(hidden.rows[0].folder.as_deref(), Some("repo"));
     for secret in ["PRIVATE CONTENT", "main", "/repo"] {
         assert!(!text.contains(secret))
     }
@@ -199,4 +201,36 @@ fn phản_hồi_không_có_token_không_thành_model_hay_phiên() {
     let r = AgentUsage::new(h.to_owned()).read_at(&[Source::Claude], &[], NOW);
     assert!(r.rows.is_empty());
     assert_eq!((r.sources[0].files, r.sources[0].unread_lines), (1, 0));
+}
+
+#[test]
+fn phiên_ngoài_vùng_chỉ_nêu_tên_thư_mục_và_giấu_tên_home() {
+    let tmp = TempDir::new().unwrap();
+    let h = tmp.path();
+    let event = |id: &str, cwd: Option<PathBuf>| json!({"type":"assistant","timestamp":"2026-12-25T00:00:00Z","sessionId":"abc","cwd":cwd,"gitBranch":"private","message":{"id":id,"model":"m","usage":{"input_tokens":1,"output_tokens":1}}});
+    write(
+        h,
+        ".claude/projects/a/one.jsonl",
+        &[
+            event("a", Some(h.join("work/shop"))),
+            event("b", Some(h.join("work/site"))),
+            event("c", Some(h.to_owned())),
+            event("d", None),
+            event("e", Some("C:\\Users\\Someone\\shop\\".into())),
+        ],
+    );
+    let r = AgentUsage::new(h.to_owned()).read_at(&[Source::Claude], &[], NOW);
+    let mut folders: Vec<_> = r.rows.iter().map(|row| row.folder.as_deref()).collect();
+    folders.sort();
+    assert_eq!(folders, [None, Some("shop"), Some("site"), Some("~")]);
+    assert_eq!(r.rows.iter().map(|row| row.fresh).sum::<u64>(), 5);
+    let text = serde_json::to_string(&r).unwrap();
+    for hidden in [
+        "private",
+        "Someone",
+        "work",
+        &*h.file_name().unwrap().to_string_lossy(),
+    ] {
+        assert!(!text.contains(hidden))
+    }
 }

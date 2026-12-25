@@ -319,6 +319,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `UsageRow.model` | chuỗi | Tên model trong nhật ký, `unknown` khi không có |
 | `UsageRow.repo` | chuỗi hoặc null | Tên repo; null khi chưa gán được |
 | `UsageRow.branch` | chuỗi hoặc null | Nhánh; null khi chưa gán được |
+| `UsageRow.folder` | chuỗi hoặc null | Tên thư mục của phiên chưa gán, không kèm đường dẫn; `~` khi là thư mục nhà; null khi đã có `repo` hoặc nhật ký không ghi |
 | `UsageRow.session` | chuỗi | Mã phiên do agent cấp |
 | `UsageRow.fresh` | số nguyên | Đầu vào không lấy từ cache và không tính ở `cache_write` |
 | `UsageRow.cache_read` | số nguyên | Đầu vào đọc lại từ cache |

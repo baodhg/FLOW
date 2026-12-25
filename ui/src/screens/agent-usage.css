@@ -101,7 +101,7 @@
 .au-quotas h3 .fl-icon { color: var(--fl-muted); }
 .au-quota-list { display: grid; gap: 14px; }
 .au-quota { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; font-size: 13px; }
-.au-quota b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.au-quota b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .au-quota small { display: inline-flex; align-items: center; gap: 4px; }
 .au-quota small .fl-icon { width: 13px; height: 13px; }
 .au-gauge { grid-column: 1 / -1; display: flex; gap: 2px; height: 16px; }
@@ -112,6 +112,8 @@
 
 
 .au-scroll { overflow-x: auto; }
+.fl-root .au-more { display: block; margin: 6px auto 0; padding: 4px 12px; border: 0; border-radius: 7px; background: none; font-size: 12px; color: var(--fl-muted); }
+.fl-root .au-more:hover { background: var(--fl-sunken); color: var(--fl-ink); }
 .au table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .au th { padding: 4px 14px 6px 0; font-size: 12px; font-weight: 500; text-align: left; color: var(--fl-muted); white-space: nowrap; }
 .au td { height: 44px; padding: 4px 14px 4px 0; border-top: 1px solid var(--fl-line); white-space: nowrap; }

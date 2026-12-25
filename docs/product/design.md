@@ -160,7 +160,7 @@ Người dùng chọn ngày 2026-12-25 sau khi xem ba phương án. Đi theo REQ
 - Khối đầu có số lớn, mức đổi so với cùng khoảng trước, ba số phụ và biểu đồ. Mức đổi dùng mũi tên, không tô xanh đỏ vì dùng nhiều hay ít không phải tốt hay xấu.
 - Biểu đồ có ba kiểu: chấm, cột khối và đường; mở sẵn cột khối. Hôm nay có vạch giờ hiện tại, các giờ chưa tới hiện số hôm qua bằng hình rỗng. Rê chuột hoặc dùng `←` `→` thì xem từng cột.
 - Các phần của một tổng dùng một màu xanh với độ đậm khác nhau, tối đa bốn phần, phần thừa gộp vào "Khác" kèm số lượng.
-- Dưới biểu đồ là Worktree, Hạn mức rồi Phiên. Dải ô ở mỗi worktree cho biết giờ hoặc ngày nào dùng nhiều.
+- Dưới biểu đồ là Worktree, Hạn mức rồi Phiên. Dải ô ở mỗi worktree cho biết giờ hoặc ngày nào dùng nhiều. Phiên ngoài worktree đang mở hiện tên thư mục, dòng dưới ghi "Chưa gán". Worktree và Phiên hiện 8 dòng dùng nhiều nhất, nút "Còn N" mở hết.
 - Thước hạn mức dùng màu nút chính. Ảnh chụp cũ hơn 10 phút thì thước chuyển xám và ghi "Đã cũ"; qua giờ đặt lại thì bỏ số.
 - Chưa bật nguồn nào thì trang hiện bảng Nguồn nhật ký, dấu ba thanh và nút Tìm mã.
 - Đổi khoảng hoặc cách đếm thì chữ số lăn và cột mọc lên một lần; bật giảm chuyển động thì đổi ngay.

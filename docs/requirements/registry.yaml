@@ -525,7 +525,7 @@ requirements:
       - Cùng một phản hồi chỉ được cộng một lần, kể cả khi nhật ký có bản sao, liên kết cứng hoặc phiên chép từ phiên khác
       - Đầu vào mới, ghi cache, đọc cache và đầu ra tách riêng; trường nguồn không ghi thì để trống, không coi là 0
       - Xem được theo hôm nay, 7 ngày, 30 ngày; chia theo agent, loại token, model; có danh sách worktree và phiên
-      - Phiên không thuộc worktree đang được phép thì vào nhóm Chưa gán, vẫn tính vào tổng
+      - Phiên không thuộc worktree đang được phép thì ghi Chưa gán kèm riêng tên thư mục, không kèm đường dẫn hay nhánh, vẫn tính vào tổng (người dùng chốt ngày 2026-12-26)
       - Hạn mức ghi giờ của ảnh chụp, có nhãn khi đã cũ, bỏ số khi qua giờ đặt lại; không gọi mạng để làm mới
       - Tệp trùng, tệp quá cũ, tệp bỏ qua và dòng không đọc được đều được đếm
       - Số liệu chỉ ở bộ nhớ của Desk

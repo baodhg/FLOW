@@ -5,14 +5,14 @@ type Handler = (input: Record<string, unknown>) => unknown;
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 const RHYTHM = [2, 1, 0, 0, 0, 0, 0, 1, 5, 14, 24, 19, 7, 11, 21, 26, 22, 14, 6, 8, 17, 23, 15, 6];
-const WORK: { agent: string; model: string; repo: string | null; branch: string | null; session: string; weight: number }[] = [
-  { agent: "claude", model: "opus-5.6", repo: "flow", branch: "feat/proto-inbox", session: "c-71", weight: 5 },
-  { agent: "codex", model: "gpt-6.2-sol", repo: "flow", branch: "feat/ask", session: "x-14", weight: 6 },
-  { agent: "claude", model: "sonnet-5.6", repo: "flow", branch: "main", session: "c-68", weight: 2 },
-  { agent: "codex", model: "gpt-6-luna", repo: "flow", branch: "feat/model-probe", session: "x-11", weight: 2 },
-  { agent: "claude", model: "opus-5.6", repo: "CastrolMobility", branch: "feat/login", session: "c-59", weight: 3 },
-  { agent: "claude", model: "haiku-5.5", repo: "CastrolMobility", branch: "main", session: "c-44", weight: 1 },
-  { agent: "codex", model: "gpt-6.2-sol", repo: null, branch: null, session: "x-09", weight: 1 },
+const WORK: { agent: string; model: string; repo: string | null; branch: string | null; folder: string | null; session: string; weight: number }[] = [
+  { agent: "claude", model: "opus-5.6", repo: "flow", branch: "feat/proto-inbox", folder: null, session: "c-71", weight: 5 },
+  { agent: "codex", model: "gpt-6.2-sol", repo: "flow", branch: "feat/ask", folder: null, session: "x-14", weight: 6 },
+  { agent: "claude", model: "sonnet-5.6", repo: "flow", branch: "main", folder: null, session: "c-68", weight: 2 },
+  { agent: "codex", model: "gpt-6-luna", repo: "flow", branch: "feat/model-probe", folder: null, session: "x-11", weight: 2 },
+  { agent: "claude", model: "opus-5.6", repo: "CastrolMobility", branch: "feat/login", folder: null, session: "c-59", weight: 3 },
+  { agent: "claude", model: "haiku-5.5", repo: "CastrolMobility", branch: "main", folder: null, session: "c-44", weight: 1 },
+  { agent: "codex", model: "gpt-6.2-sol", repo: null, branch: null, folder: "landing", session: "x-09", weight: 1 },
 ];
 
 function randomFrom(seed: number): () => number {

@@ -38,6 +38,7 @@ pub struct UsageRow {
     pub model: String,
     pub repo: Option<String>,
     pub branch: Option<String>,
+    pub folder: Option<String>,
     pub session: String,
     pub fresh: u64,
     pub cache_read: u64,
@@ -205,7 +206,7 @@ impl AgentUsage {
                 report.quotas.extend(quotas.into_values());
                 report
                     .rows
-                    .extend(group(source, areas, unique.into_values()));
+                    .extend(group(source, &self.home, areas, unique.into_values()));
             }
             report.sources.push(info);
         }
@@ -306,8 +307,20 @@ impl UsageSource {
     }
 }
 
+fn folder_name(folder: &Path, home: &Path) -> Option<String> {
+    if folder == home {
+        return Some("~".into());
+    }
+    folder
+        .to_string_lossy()
+        .rsplit(['/', '\\'])
+        .find(|part| !part.is_empty())
+        .map(str::to_owned)
+}
+
 fn group<'a>(
     source: Source,
+    home: &Path,
     areas: &[PathBuf],
     events: impl Iterator<Item = (&'a Event, Tokens)>,
 ) -> Vec<UsageRow> {
@@ -330,11 +343,16 @@ fn group<'a>(
             .and_then(Path::file_name)
             .map(|s| s.to_string_lossy().into_owned());
         let branch = repo.as_ref().and(c.branch.clone());
+        let folder = match repo {
+            Some(_) => None,
+            None => folder_name(&c.cwd, home),
+        };
         let key = (
             event.at / BUCKET,
             &c.model,
             tree.clone(),
             branch.clone(),
+            folder.clone(),
             &c.session,
         );
         let row = rows.entry(key).or_insert_with(|| UsageRow {
@@ -347,6 +365,7 @@ fn group<'a>(
             },
             repo,
             branch,
+            folder,
             session: c.session.clone(),
             fresh: 0,
             cache_read: 0,

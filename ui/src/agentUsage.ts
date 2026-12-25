@@ -18,6 +18,7 @@ export interface UsageRow extends UsageTokens {
   model: string;
   repo: string | null;
   branch: string | null;
+  folder: string | null;
   session: string;
 }
 
@@ -172,7 +173,7 @@ export function groupBy(rows: UsageRow[], keyOf: (row: UsageRow) => string, meas
     .sort((left, right) => right.total - left.total);
 }
 
-export const placeOf = ({ repo, branch }: UsageRow) => (repo ? `${repo}\n${branch ?? ""}` : "");
+export const placeOf = ({ repo, branch, folder }: UsageRow) => (repo ? `${repo}\n${branch ?? ""}` : (folder ?? ""));
 
 export function cacheShare(rows: UsageTokens[]): number | null {
   const read = sum(rows.map((row) => row.cache_read));

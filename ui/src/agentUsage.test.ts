@@ -10,6 +10,7 @@ const row = (change: Partial<UsageRow> = {}): UsageRow => ({
   agent: "claude",
   model: "opus",
   repo: "flow",
+  folder: null,
   branch: "main",
   session: "a",
   fresh: 10,
@@ -57,9 +58,10 @@ test("so với cùng khoảng trước, không có gì để so thì bỏ trốn
   assert.equal(changeFromBefore([row(), row({ at: at(24, 13) })], "today", "work", NOW), null);
 });
 
-test("nhóm theo nơi giữ phiên chưa gán thành một nhóm riêng", () => {
-  const groups = groupBy([row(), row({ repo: null, branch: null, output: 0 })], placeOf, "work");
-  assert.deepEqual(groups.map(({ id }) => id), ["flow\nmain", ""]);
+test("nhóm theo nơi tách phiên ngoài vùng theo tên thư mục", () => {
+  const outside = { repo: null, branch: null };
+  const groups = groupBy([row(), row({ ...outside, folder: "flow", output: 0 }), row({ ...outside, fresh: 0, output: 0 })], placeOf, "work");
+  assert.deepEqual(groups.map(({ id }) => id), ["flow\nmain", "flow", ""]);
 });
 
 test("tỉ lệ đọc cache tính trên đầu vào", () => {

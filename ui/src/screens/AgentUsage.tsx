@@ -32,6 +32,7 @@ const MEASURES: { value: Measure; label: string }[] = [
 ];
 const WINDOWS: Record<number, string> = { 300: "5 giờ", 10_080: "Tuần" };
 const MINUTE = 60_000;
+const FIRST_ROWS = 8;
 
 const share = (value: number, total: number) => (total === 0 ? "0%" : `${percent((value / total) * 100).value}%`);
 
@@ -249,9 +250,30 @@ function Ticks({ view, rows, label }: { view: View; rows: UsageRow[]; label: str
   );
 }
 
+function useFirstRows(groups: Group[], period: Period) {
+  const [openPeriod, setOpenPeriod] = useState<Period>();
+  const isOpen = openPeriod === period;
+  const hidden = isOpen ? 0 : Math.max(0, groups.length - FIRST_ROWS);
+  return {
+    shown: isOpen ? groups : groups.slice(0, FIRST_ROWS),
+    more: hidden > 0 && (
+      <button type="button" className="au-more" onClick={() => setOpenPeriod(period)}>
+        Còn {count(hidden)}
+      </button>
+    ),
+  };
+}
+
 function PlaceName({ id }: { id: string }) {
   const [repo, branch] = id.split("\n");
-  if (!repo) return <b className="au-place" data-tip="Thư mục không khớp worktree nào">Chưa gán</b>;
+  if (branch === undefined) {
+    return (
+      <span className="au-place" data-tip="Thư mục không thuộc worktree đang mở">
+        {repo && <b>{repo}</b>}
+        {repo ? <small>Chưa gán</small> : <b>Chưa gán</b>}
+      </span>
+    );
+  }
   return (
     <span className="au-place">
       <b data-tip-overflow="">{branch}</b>
@@ -262,6 +284,7 @@ function PlaceName({ id }: { id: string }) {
 
 function Places({ view }: { view: View }) {
   const groups = groupBy(view.rows, placeOf, view.measure);
+  const { shown, more } = useFirstRows(groups, view.period);
   return (
     <article className="fl-card au-list">
       <header>
@@ -269,7 +292,7 @@ function Places({ view }: { view: View }) {
         <span className="fl-count">{groups.length}</span>
       </header>
       <ul>
-        {groups.map((group) => (
+        {shown.map((group) => (
           <li key={group.id}>
             <WorktreeIcon />
             <PlaceName id={group.id} />
@@ -281,6 +304,7 @@ function Places({ view }: { view: View }) {
           </li>
         ))}
       </ul>
+      {more}
     </article>
   );
 }
@@ -336,6 +360,7 @@ function QuotaList({ quotas, agent, now }: { quotas: UsageQuota[]; agent: string
 function Sessions({ view }: { view: View }) {
   const groups = groupBy(view.rows, (row) => row.session, view.measure);
   const most = groups[0]?.total ?? 1;
+  const { shown, more } = useFirstRows(groups, view.period);
   return (
     <article className="fl-card au-list">
       <header>
@@ -355,9 +380,10 @@ function Sessions({ view }: { view: View }) {
               <th scope="col">Cuối</th>
             </tr>
           </thead>
-          <tbody>{groups.map((group) => <SessionRow key={group.id} group={group} most={most} now={view.now} />)}</tbody>
+          <tbody>{shown.map((group) => <SessionRow key={group.id} group={group} most={most} now={view.now} />)}</tbody>
         </table>
       </div>
+      {more}
     </article>
   );
 }
