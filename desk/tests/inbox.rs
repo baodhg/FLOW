@@ -62,6 +62,8 @@ fn session(id: u64, worktree: &str, state: &str) -> AgentSessionInfo {
         exit_code: None,
         running_seconds: 1,
         error: None,
+        resumed_from: None,
+        resumed_title: None,
     }
 }
 

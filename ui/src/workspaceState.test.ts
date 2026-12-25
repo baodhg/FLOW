@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NO_TABS, addTab, panesOf, splitPane } from "./terminalLayout.ts";
 import { openTab, tabKey, tabsOf } from "./workspaceLayout.ts";
-import { EMPTY_WORKSPACE, centreSet, isWorkspaceState, panelSet, setOf, settled, terminalToCentre, terminalToPanel, withPane, withAgents, withSet, withoutWorktree } from "./workspaceState.ts";
+import { EMPTY_WORKSPACE, centreSet, isWorkspaceState, panelSet, setOf, settled, terminalToCentre, terminalToPanel, withPane, withAgents, withPast, withSet, withoutWorktree } from "./workspaceState.ts";
 import type { WorkspaceState } from "./workspaceState.ts";
 
 const panel = panelSet(".");
@@ -64,4 +64,11 @@ test("tab agent chỉ giữ khi phiên còn và đúng cây, số phiên dùng l
   const kept = withAgents(state, new Map([[1, ["/w/other"]], [2, ["/w/link", "/w/two"]]]));
   assert.deepEqual(keys(kept), ["diff:.", "agent:2"]);
   assert.equal(withAgents(kept, new Map([[2, ["/w/two"]]])), kept);
+});
+
+test("tab phiên cũ của lần chạy trước bị đóng, tab mở trong lần này được giữ", () => {
+  const centre = openTab(openTab(EMPTY_WORKSPACE.centre, { kind: "history", session: "cũ", worktree: "." }), { kind: "history", session: "mới", worktree: "." });
+  const state = { ...EMPTY_WORKSPACE, centre };
+  assert.deepEqual(keys(withPast(state, new Set(["mới"]))), ["history:mới"]);
+  assert.equal(withPast(state, new Set(["cũ", "mới"])), state);
 });

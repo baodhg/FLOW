@@ -62,6 +62,57 @@ export interface AgentSession {
   exit_code: number | null;
   running_seconds: number;
   error: string | null;
+  resumed_from: string | null;
+  resumed_title: string | null;
+}
+
+export interface PastSession {
+  id: string;
+  agent: string;
+  provider: string;
+  title: string;
+  folder: string;
+  folder_exists: boolean;
+  worktree: string | null;
+  branch: string | null;
+  last_active_at: number;
+  turns: number;
+  excerpt: string | null;
+}
+
+export interface SkippedTranscript {
+  path: string;
+  reason: "damaged" | "too_large" | "unknown_format" | "unreadable";
+  detail: string;
+}
+
+export interface PastSessionList {
+  sessions: PastSession[];
+  total: number;
+  capped: number;
+  partly_searched: number;
+  elsewhere: number;
+  subagents: number;
+  empty: number;
+  sources: { agent: string; path: string; files: number }[];
+  skipped: SkippedTranscript[];
+}
+
+export interface PastTurn {
+  speaker: "user" | "agent";
+  text: string;
+  at: number;
+  omitted_characters: number;
+}
+
+export interface PastSessionPage {
+  session: PastSession;
+  path: string;
+  turns: PastTurn[];
+  earlier_turns: number;
+  redacted_lines: number;
+  hidden_items: number;
+  unread_lines: number;
 }
 
 export type InboxKind = "waiting" | "done" | "failed";
@@ -338,6 +389,9 @@ interface Commands {
   resources: { input: undefined; output: Resources };
   resource_apps: { input: { metric: Metric }; output: AppList };
   close_resources: { input: undefined; output: null };
+  list_past_sessions: { input: { query: string; reload: boolean }; output: Success<PastSessionList> };
+  read_past_session: { input: { id: string; before: number | null }; output: Success<PastSessionPage> };
+  resume_past_session: { input: { id: string }; output: AgentSession };
 }
 
 declare global {
@@ -383,6 +437,10 @@ export const createAgentSession = (worktree: string, agent: string, place: Agent
 export const listAgentSessions = () => call("list_agent_sessions");
 export const stopAgentSession = (id: number) => call("stop_agent_session", { id });
 export const removeAgentWorktree = (id: number, confirmed: boolean) => call("remove_agent_worktree", { id, confirmed });
+
+export const listPastSessions = (query: string, reload: boolean) => call("list_past_sessions", { query, reload });
+export const readPastSession = (id: string, before: number | null) => call("read_past_session", { id, before });
+export const resumePastSession = (id: string) => call("resume_past_session", { id });
 
 export const forgetAgentSession = (id: number) => call("forget_agent_session", { id });
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { MouseEvent } from "react";
 import type { BranchStatus, Failure, WorktreeChoice, WorktreeList } from "../core";
 import { providerLabel } from "../agentText";
 import { needsTrail } from "../branchTrail";
@@ -26,9 +27,11 @@ export interface WorktreeTreeProps {
   onWorktree: (id: string) => void;
   onSession: (session: ShownAgent) => void;
   onNewAgent: (worktree: WorktreeChoice, anchor: HTMLElement) => void;
+  onTreeMenu: (event: MouseEvent, worktree: WorktreeChoice) => void;
+  onSessionMenu: (event: MouseEvent, session: ShownAgent) => void;
 }
 
-export function WorktreeTree({ list, failure, sessions, branches, selected, shownSession, onWorktree, onSession, onNewAgent }: WorktreeTreeProps) {
+export function WorktreeTree({ list, failure, sessions, branches, selected, shownSession, onWorktree, onSession, onNewAgent, onTreeMenu, onSessionMenu }: WorktreeTreeProps) {
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const worktrees = list.data?.worktrees ?? [];
   const order = worktrees.flatMap(({ id }) => (id === null ? [] : [id]));
@@ -51,6 +54,7 @@ export function WorktreeTree({ list, failure, sessions, branches, selected, show
         data-tip={agentTip(session)}
         data-tip-side="right"
         onClick={() => onSession(session)}
+        onContextMenu={(event) => onSessionMenu(event, session)}
       >
         <AgentState session={session} />
         <span className="ws-session-text">
@@ -95,6 +99,7 @@ export function WorktreeTree({ list, failure, sessions, branches, selected, show
                           data-tip-side="right"
                           data-tree-color={item.id === null ? undefined : colorOf(item.id, order)}
                           onClick={() => item.id !== null && onWorktree(item.id)}
+                          onContextMenu={(event) => (item.id === null ? event.preventDefault() : onTreeMenu(event, item))}
                         >
                           <BranchIcon />
                           <span>{branchName(item)}</span>

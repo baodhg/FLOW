@@ -18,6 +18,8 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Không gian làm việc | `Workspace` | Các tệp đọc được của một repo, kèm số tệp bị bỏ qua và số dòng bị che |
 | Tệp nguồn | `SourceFile` | Một tệp văn bản đã qua bộ lọc bí mật |
 | Đi tới | `QuickOpen` | Bảng nhảy tới tab, worktree, repo hoặc tệp bằng `⌘P`; `⌘K` hoặc `>` để tìm chức năng |
+| Menu ngữ cảnh | `ContextMenu` | Menu mở bằng chuột phải trên tab, nhóm tab, worktree hoặc phiên agent |
+| Phạm vi đóng tab | `CloseScope` | Tab khác, tab bên phải hoặc tab cùng worktree trong nhóm hiện tại |
 | Hoạt động | `ActivityList` | Danh sách phiên agent ở thanh bên, xếp theo trạng thái, kèm tệp đã đổi |
 | Khoảng agent chạy | `AgentRun` | Lúc bắt đầu, lúc kết thúc và các đoạn có đầu ra của một phiên, dùng để gán tệp |
 | Hộp tin | `Inbox` | Danh sách lần một phiên agent chuyển sang chờ, xong hoặc lỗi, gom từ mọi worktree |
@@ -233,6 +235,45 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `InboxSettings.done` | đúng hoặc sai | Có sinh mục khi agent xong không; mặc định đúng |
 | `InboxSettings.failed` | đúng hoặc sai | Có sinh mục khi agent lỗi không; mặc định đúng |
 | `InboxSettings.muted_worktrees` | danh sách đường dẫn đầy đủ | Cây không sinh mục |
+| `AgentSessionInfo.resumed_from` | chuỗi hoặc null | Mã phiên cũ đang được tiếp tục; null với phiên mới |
+| `AgentSessionInfo.resumed_title` | chuỗi hoặc null | Tiêu đề phiên cũ, đã che bí mật |
+| `PastSessionList.sessions` | danh sách `PastSession` | Phiên cũ khớp truy vấn, mới nhất trước, tối đa 500 |
+| `PastSessionList.total` | số nguyên | Số phiên cũ trong hai vùng thư mục được phép, trước khi lọc |
+| `PastSessionList.capped` | số nguyên | Số phiên khớp nhưng không trả vì quá giới hạn |
+| `PastSessionList.partly_searched` | số nguyên | Số phiên chỉ tìm được một phần nội dung vì quá dài |
+| `PastSessionList.elsewhere` | số nguyên | Số bản ghi của thư mục ngoài hai vùng, chỉ đọc phần đầu tệp |
+| `PastSessionList.subagents` | số nguyên | Số bản ghi của agent phụ, không hiện |
+| `PastSessionList.empty` | số nguyên | Số bản ghi chưa có lượt nào |
+| `PastSessionList.sources` | danh sách `TranscriptSource` | Nơi đã đọc |
+| `PastSessionList.skipped` | danh sách `SkippedTranscript` | Tệp hoặc thư mục không đọc được |
+| `TranscriptSource.agent` | `claude` hoặc `codex` | Agent ghi bản ghi |
+| `TranscriptSource.path` | chuỗi | Thư mục bản ghi, bắt đầu bằng `~` |
+| `TranscriptSource.files` | số nguyên | Số tệp bản ghi tìm thấy, gồm của agent phụ |
+| `SkippedTranscript.path` | chuỗi | Đường dẫn, bắt đầu bằng `~` |
+| `SkippedTranscript.reason` | `damaged`, `too_large`, `unknown_format` hoặc `unreadable` | Lý do bỏ qua |
+| `SkippedTranscript.detail` | chuỗi | Nguyên nhân cụ thể, như số dòng hỏng hoặc cỡ tệp |
+| `PastSession.id` | UUID | Mã phiên do agent cấp |
+| `PastSession.agent` | `claude` hoặc `codex` | Agent đã chạy phiên |
+| `PastSession.provider` | chuỗi | Nhà cung cấp của agent |
+| `PastSession.title` | chuỗi | Tên có sẵn trong bản ghi, không có thì câu hỏi đầu; đã che bí mật, có thể rỗng |
+| `PastSession.folder` | đường dẫn | Thư mục làm việc của phiên |
+| `PastSession.folder_exists` | đúng hoặc sai | Thư mục còn và vẫn nằm trong hai vùng |
+| `PastSession.worktree` | đường dẫn hoặc null | Worktree git chứa thư mục; null khi không có |
+| `PastSession.branch` | chuỗi hoặc null | Nhánh ghi trong bản ghi |
+| `PastSession.last_active_at` | số nguyên | Lần hoạt động cuối, mili giây từ mốc Unix |
+| `PastSession.turns` | số nguyên | Số lượt; các đoạn liền nhau của agent tính là một lượt |
+| `PastSession.excerpt` | chuỗi hoặc null | Đoạn nội dung quanh chỗ khớp; null khi chỉ khớp tên |
+| `PastSessionPage.session` | `PastSession` | Phiên đang xem |
+| `PastSessionPage.path` | chuỗi | Tệp bản ghi, bắt đầu bằng `~` |
+| `PastSessionPage.turns` | danh sách `Turn` | Tối đa 20 lượt, cũ trước mới sau |
+| `PastSessionPage.earlier_turns` | số nguyên | Số lượt đứng trước trang này |
+| `PastSessionPage.redacted_lines` | số nguyên | Số dòng bị che trong cả phiên |
+| `PastSessionPage.hidden_items` | số nguyên | Số mục không hiện: lệnh công cụ, suy luận, ảnh, nội dung hệ thống |
+| `PastSessionPage.unread_lines` | số nguyên | 1 khi dòng cuối đang ghi dở, không thì 0 |
+| `Turn.speaker` | `user` hoặc `agent` | Người nói |
+| `Turn.text` | chuỗi | Lời nói, đã che bí mật |
+| `Turn.at` | số nguyên | Thời điểm, mili giây từ mốc Unix |
+| `Turn.omitted_characters` | số nguyên | Số ký tự đầu bị cắt khi lượt quá dài |
 | `BranchStatus.worktree` | đường dẫn | Cây được theo dõi |
 | `BranchStatus.start` | `BranchPoint` hoặc null | Điểm xuất phát của cây; null khi không chụp được |
 | `BranchStatus.current` | `BranchPoint` hoặc null | Nhánh và commit hiện tại; null khi không đọc được |
