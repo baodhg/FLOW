@@ -173,6 +173,7 @@ fn probe_claude_het_han_va_dung_ca_nhom_tien_trinh_khi_qua_han() {
     assert!(nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), None).is_err());
 }
 
+#[cfg(test)]
 fn configure_agent(settings: &std::path::Path, program: &std::path::Path) {
     let agent = json!({
         "name": "work", "program": program, "arguments": [],
@@ -181,6 +182,7 @@ fn configure_agent(settings: &std::path::Path, program: &std::path::Path) {
     fs::write(settings, json!({"agents": [agent]}).to_string()).unwrap();
 }
 
+#[cfg(test)]
 fn claude_listing(program: &std::path::Path) {
     fs::write(
         program,
