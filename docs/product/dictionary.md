@@ -203,7 +203,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentDefinition.other` | bảng JSON | Mục khác của agent, giữ nguyên khi lưu |
 | `AgentInfo.name` | chuỗi | Tên agent |
 | `AgentInfo.provider` | chuỗi | Nhà cung cấp agent |
-| `AgentInfo.family` | `claude`, `codex` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
+| `AgentInfo.family` | `claude`, `codex` hoặc null | Họ agent theo tên tệp chương trình. Desk dùng họ để chọn cờ, cách làm mới model, tiếp tục phiên, truyền MCP và hiện logo. Giá trị null khi FLOW không nhận ra |
 | `AgentInfo.enabled` | đúng hoặc sai | Trạng thái bật trong cài đặt |
 | `AgentInfo.program_found` | đúng hoặc sai | Chương trình có ở đường dẫn cài đặt, hoặc có trong `PATH` khi chỉ ghi tên |
 | `AgentInfo.program` | chuỗi | Chương trình trong cài đặt |

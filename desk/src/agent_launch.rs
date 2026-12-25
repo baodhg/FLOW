@@ -9,38 +9,14 @@ use serde::{Deserialize, Serialize};
 use crate::agents::AgentDefinition;
 use crate::search_path::SearchPath;
 
+mod adapter;
+
+pub use adapter::Family;
+pub(crate) use adapter::McpDelivery;
+use adapter::option_words;
+
 const MAX_REVIEW_CHARACTERS: usize = 2000;
 const MAX_ENVIRONMENT_BYTES: usize = 8 * 1024;
-const DANGER_SANDBOX: &str = "danger-full-access";
-const CLAUDE_PERMISSION_OPTIONS: [&str; 9] = [
-    "--permission-mode",
-    "--dangerously-skip-permissions",
-    "--allow-dangerously-skip-permissions",
-    "--permission-prompt-tool",
-    "--permission-prompts",
-    "--allowedTools",
-    "--allowed-tools",
-    "--disallowedTools",
-    "--disallowed-tools",
-];
-const CODEX_PERMISSION_OPTIONS: [&str; 9] = [
-    "-a",
-    "--ask-for-approval",
-    "-s",
-    "--sandbox",
-    "--approve-for-me",
-    "--dangerously-bypass-approvals-and-sandbox",
-    "--yolo",
-    "--not-so-yolo",
-    "--full-auto",
-];
-const CODEX_PERMISSION_KEYS: [&str; 4] = [
-    "approval_policy",
-    "sandbox_mode",
-    "approvals_reviewer",
-    "sandbox_workspace_write",
-];
-
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Permission {
@@ -100,116 +76,6 @@ impl fmt::Debug for EnvironmentChange {
             .debug_struct("EnvironmentChange")
             .field("name", &self.name)
             .finish_non_exhaustive()
-    }
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Family {
-    Claude,
-    Codex,
-}
-
-impl Family {
-    pub fn of(definition: &AgentDefinition) -> Option<Self> {
-        match definition.program.file_name()?.to_str()? {
-            "claude" => Some(Self::Claude),
-            "codex" => Some(Self::Codex),
-            _ => None,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Codex => "codex",
-        }
-    }
-
-    fn choices(self) -> AgentChoices {
-        match self {
-            Self::Claude => AgentChoices {
-                models: ["fable", "opus", "sonnet", "haiku"]
-                    .into_iter()
-                    .map(str::to_owned)
-                    .collect(),
-                efforts: &["low", "medium", "high", "xhigh", "max"],
-            },
-            Self::Codex => AgentChoices {
-                models: [
-                    "gpt-6.3-astra",
-                    "gpt-6.2-sol",
-                    "gpt-6.2-astra",
-                    "gpt-6-astra",
-                    "gpt-6.1-sol",
-                    "gpt-6.1-terra",
-                    "gpt-6-sol",
-                    "gpt-6-luna",
-                    "gpt-5.6-sol",
-                    "gpt-5.6-terra",
-                    "gpt-5.6-luna",
-                    "gpt-5.5",
-                ]
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
-                efforts: &["low", "medium", "high", "xhigh", "max", "ultra"],
-            },
-        }
-    }
-
-    fn permission_arguments(self, permission: Permission) -> &'static [&'static str] {
-        match (self, permission) {
-            (_, Permission::Ask) => &[],
-            (Self::Claude, Permission::Auto) => &["--permission-mode", "auto"],
-            (Self::Claude, Permission::FullAccess) => &["--dangerously-skip-permissions"],
-            (Self::Codex, Permission::Auto) => &["--approve-for-me"],
-            (Self::Codex, Permission::FullAccess) => {
-                &["--dangerously-bypass-approvals-and-sandbox"]
-            }
-        }
-    }
-
-    fn resume_arguments(self, id: &str) -> [String; 2] {
-        let word = match self {
-            Self::Claude => "--resume",
-            Self::Codex => "resume",
-        };
-        [word.to_owned(), id.to_owned()]
-    }
-
-    fn sets(self, choice: Choice, option: &CliOption<'_>) -> bool {
-        let key = (self == Self::Codex).then(|| option.config()).flatten();
-        let key = key.map(|(key, _)| key);
-        match (self, choice) {
-            (Self::Claude, Choice::Permission) => CLAUDE_PERMISSION_OPTIONS.contains(&option.name),
-            (Self::Claude, Choice::Model) => option.name == "--model",
-            (Self::Claude, Choice::Effort) => option.name == "--effort",
-            (Self::Codex, Choice::Permission) => {
-                CODEX_PERMISSION_OPTIONS.contains(&option.name)
-                    || key.is_some_and(|key| CODEX_PERMISSION_KEYS.contains(&key))
-            }
-            (Self::Codex, Choice::Model) => {
-                ["-m", "--model"].contains(&option.name) || key == Some("model")
-            }
-            (Self::Codex, Choice::Effort) => key == Some("model_reasoning_effort"),
-        }
-    }
-
-    fn is_unrestricted(self, option: &CliOption<'_>) -> bool {
-        match self {
-            Self::Claude => {
-                option.name == "--dangerously-skip-permissions"
-                    || (option.name == "--permission-mode"
-                        && option.value == Some("bypassPermissions"))
-            }
-            Self::Codex => {
-                ["--dangerously-bypass-approvals-and-sandbox", "--yolo"].contains(&option.name)
-                    || (["-s", "--sandbox"].contains(&option.name)
-                        && option.value == Some(DANGER_SANDBOX))
-                    || option.config() == Some(("sandbox_mode", DANGER_SANDBOX))
-            }
-        }
     }
 }
 
@@ -358,20 +224,6 @@ impl Launch {
         let mut words = vec![self.program.to_string_lossy().into_owned()];
         words.extend(self.arguments.iter().cloned());
         readable(&words)
-    }
-}
-
-fn option_words(family: Family, choice: Choice, value: Option<&str>) -> Vec<String> {
-    let Some(value) = value else {
-        return Vec::new();
-    };
-    match (family, choice) {
-        (Family::Claude, Choice::Effort) => vec!["--effort".to_owned(), value.to_owned()],
-        (Family::Claude, _) => vec!["--model".to_owned(), value.to_owned()],
-        (Family::Codex, Choice::Effort) => {
-            vec!["-c".to_owned(), format!("model_reasoning_effort={value}")]
-        }
-        (Family::Codex, _) => vec!["-m".to_owned(), value.to_owned()],
     }
 }
 

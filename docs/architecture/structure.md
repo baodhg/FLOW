@@ -31,6 +31,7 @@ FLOW/
 | `tests/` | Test hành vi qua API công khai hoặc binary thật | Test hàm nội bộ, dữ liệu từ dự án riêng tư | Theo module hoặc phần được kiểm |
 | `desk/` | Crate `flow-desk`: cấu hình Tauri và build | Logic của lõi, plugin Tauri | Tên do Cargo và Tauri quy định |
 | `desk/src/` | Cửa sổ, thư mục đã chọn, lệnh IPC gọi lõi | Đọc tệp hoặc chạy lệnh trực tiếp | `snake_case.rs` |
+| `desk/src/agent_launch/` | Quy ước của từng CLI agent | Khởi chạy tiến trình và đọc cấu hình | `snake_case.rs` |
 | `desk/src/agents/` | Cấu hình và danh mục agent của Desk | Lệnh IPC và quản lý tiến trình | `snake_case.rs` |
 | `desk/tests/` | Test lệnh IPC và cấu hình an toàn | Test của lõi | Theo phần được kiểm |
 | `desk/capabilities/` | Lệnh mà mỗi cửa sổ được gọi | Quyền của Tauri mà app không dùng | Tên cửa sổ, `.json` |
@@ -152,6 +153,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
 | `desk/src/agents.rs` | Worktree an toàn và phiên agent dưới Supervisor chung |
 | `desk/src/agents/registry.rs` | Định nghĩa, cài đặt và danh sách agent, giữ danh sách model theo tên agent và chương trình |
+| `desk/src/agent_launch/adapter.rs` | Nhận diện họ agent, khai báo model, mức suy luận, cách làm mới, cờ quyền, tiếp tục phiên và cách truyền MCP |
 | `desk/src/agent_launch.rs` | Ghép dòng lệnh agent từ quyền, model, effort và tham số; kiểm thay đổi và soạn nội dung hộp xác nhận |
 | `desk/src/agent_hooks.rs` | Cài và gỡ hook agent, sao lưu cấu hình, ghi và đọc trạng thái trong thư mục dữ liệu Desk |
 | `desk/src/model_catalog.rs` | Chạy probe model cố định cho Claude và Codex theo yêu cầu trong Cài đặt Agents |

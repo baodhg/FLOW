@@ -13,7 +13,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use toml_edit::{Array, InlineTable};
 
-use crate::agent_launch::{Family, Launch};
+use crate::agent_launch::{Family, Launch, McpDelivery};
 use crate::mcp_connection::{McpConnection, Transport};
 use crate::mcp_paste::{ServerDraft, free_name};
 use crate::private_file::write_private;
@@ -32,10 +32,10 @@ pub enum BlockReason {
 }
 
 pub fn block_reason(family: Option<Family>, connection: &McpConnection) -> Option<BlockReason> {
-    match (family, connection) {
+    match (family.map(Family::mcp_delivery), connection) {
         (None, _) => Some(BlockReason::NoServerFlag),
         (
-            Some(Family::Codex),
+            Some(McpDelivery::TomlOverrides),
             McpConnection::Url {
                 transport: Transport::Sse,
                 ..
@@ -111,14 +111,14 @@ pub fn deliver(
     if servers.is_empty() {
         return Ok(None);
     }
-    match family {
-        Family::Claude => {
+    match family.mcp_delivery() {
+        McpDelivery::JsonFile => {
             let file = SessionFile::create(folder, &claude_config(servers))?;
             let flag = format!("--mcp-config={}", file.path().display());
             launch.arguments.insert(0, flag);
             Ok(Some(file))
         }
-        Family::Codex => {
+        McpDelivery::TomlOverrides => {
             let mut words = Vec::new();
             for (name, server) in codex_names(servers, own_names) {
                 let value = codex_value(server, &mut launch.environment);

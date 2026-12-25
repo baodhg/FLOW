@@ -14,11 +14,8 @@ use crate::agent_launch::{
     AddedArguments, AgentChange, AgentChoices, Choice, Family, Launch, LaunchReview, Permission,
     Review, changed_definition, choices_of,
 };
-use crate::model_catalog;
 use crate::search_path::SearchPath;
 use crate::settings::SettingsFile;
-
-const DEFAULT_AGENTS: [(&str, &str); 2] = [("claude", "Anthropic"), ("codex", "OpenAI")];
 
 #[derive(Clone, Deserialize, JsonSchema, PartialEq, Serialize)]
 pub struct AgentDefinition {
@@ -66,8 +63,9 @@ impl AgentDefinition {
     }
 
     pub fn default_program(&self) -> Option<PathBuf> {
-        DEFAULT_AGENTS
-            .contains(&(&self.name, &self.provider))
+        Family::ALL
+            .into_iter()
+            .any(|family| self.name == family.name() && self.provider == family.provider())
             .then(|| PathBuf::from(&self.name))
     }
 }
@@ -188,10 +186,7 @@ impl AgentRegistry {
                         definition.program.display()
                     )
                 })?;
-                let models = match family {
-                    Family::Claude => model_catalog::run_claude(&program),
-                    Family::Codex => model_catalog::run_codex(&program),
-                }?;
+                let models = family.probe_models(&program)?;
                 Ok((family, models))
             });
         let mut catalogs = self
@@ -390,10 +385,12 @@ pub fn configured_agents(settings: &AgentSettings, path: &SearchPath) -> AgentLi
 
 impl AgentSettings {
     pub fn definitions(&self) -> Vec<AgentDefinition> {
-        let missing = DEFAULT_AGENTS
+        let missing = Family::ALL
             .into_iter()
-            .filter(|(name, _)| !self.agents.iter().any(|agent| agent.name == *name))
-            .map(|(name, provider)| AgentDefinition::new(name, Path::new(name), provider));
+            .filter(|family| !self.agents.iter().any(|agent| agent.name == family.name()))
+            .map(|family| {
+                AgentDefinition::new(family.name(), Path::new(family.name()), family.provider())
+            });
         self.agents.iter().cloned().chain(missing).collect()
     }
 

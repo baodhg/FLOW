@@ -8,7 +8,7 @@ use flow_local::git::list_repositories;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::agent_launch::{Family, Launch, Review, readable};
+use crate::agent_launch::{Family, Launch, McpDelivery, Review, readable};
 use crate::agent_mcp_config::plan_removal;
 use crate::agent_mcp_config::{OwnServer, OwnServers, read_family, read_own_servers, shown_path};
 use crate::agents::AgentDefinition;
@@ -613,7 +613,7 @@ impl McpServers {
             .map(SharedServer::draft)
             .collect();
         let mut own = OwnServers::default();
-        if family == Family::Codex && !wanted.is_empty() {
+        if family.mcp_delivery() == McpDelivery::TomlOverrides && !wanted.is_empty() {
             read_family(&self.home, family, &mut own);
         }
         let taken: BTreeSet<String> = own
