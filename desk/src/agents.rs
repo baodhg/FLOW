@@ -20,6 +20,7 @@ use crate::agent_launch::{
 };
 use crate::branches::BranchWatch;
 use crate::file_changes::AgentRun;
+use crate::inbox::Inbox;
 use crate::mcp_delivery::SessionFile;
 use crate::mcp_servers::McpServers;
 use crate::model_catalog;
@@ -749,6 +750,7 @@ pub struct AgentRuntime {
     pub registry: AgentRegistry,
     pub supervisor: Arc<AgentSupervisor>,
     pub branches: BranchWatch,
+    pub inbox: Inbox,
     worktrees: WorktreeManager,
     mcp: Option<McpServers>,
 }
@@ -782,6 +784,7 @@ impl AgentRuntime {
     pub fn with_pty(registry: AgentRegistry, pty: Arc<Supervisor>) -> Self {
         let supervisor = Arc::new(AgentSupervisor::with_pty(pty));
         Self {
+            inbox: Inbox::over(registry.file.clone(), Arc::clone(&supervisor)),
             registry,
             branches: BranchWatch::new(Arc::clone(&supervisor)),
             supervisor,
@@ -855,6 +858,7 @@ impl AgentRuntime {
         }) {
             Ok(id) => {
                 self.branches.begin(id, &workplace.folder, start);
+                self.inbox.follow();
                 self.supervisor.session(id).ok_or_else(|| {
                     Error::new(ErrorCode::Internal, "started agent session is missing")
                 })
@@ -894,11 +898,10 @@ impl AgentRuntime {
         let Some(mcp) = &self.mcp else {
             return Ok(None);
         };
-        let repository = match &workplace.repository {
-            Some(repository) => repository.clone(),
-            None => main_worktree(&workplace.folder)?,
-        };
-        mcp.deliver(launch, definition, &repository)
+        mcp.deliver(launch, definition, || match &workplace.repository {
+            Some(repository) => Ok(repository.clone()),
+            None => main_worktree(&workplace.folder),
+        })
     }
 
     fn workplace(&self, request: &AgentRequest<'_>, settings: &AgentSettings) -> Result<Workplace> {
@@ -943,6 +946,7 @@ impl AgentRuntime {
     }
 
     pub fn forget(&self, id: u64) -> Result<()> {
+        self.inbox.refresh();
         self.supervisor.forget(id)?;
         self.branches.forget(id);
         Ok(())

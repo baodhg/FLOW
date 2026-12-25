@@ -16,7 +16,7 @@ use toml_edit::{Array, InlineTable};
 use crate::agent_launch::{Family, Launch};
 use crate::mcp_connection::{McpConnection, Transport};
 use crate::mcp_paste::{ServerDraft, free_name};
-use crate::settings::write_private;
+use crate::private_file::write_private;
 
 const SECRET_VARIABLE: &str = "FLOW_MCP_SECRET_";
 const FILE_START: &str = "session-";

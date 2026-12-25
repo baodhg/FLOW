@@ -13,7 +13,7 @@ use toml_edit::{Document, Item, Table, TableLike};
 
 use crate::agent_launch::Family;
 use crate::mcp_paste::{Entry, EntryProblem, read_entry};
-use crate::settings::write_private;
+use crate::private_file::write_private;
 
 const JSON_BLOCK: &str = "mcpServers";
 const TOML_BLOCK: &str = "mcp_servers";

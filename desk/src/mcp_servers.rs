@@ -330,7 +330,7 @@ impl McpServers {
     }
 
     fn session_folder(&self) -> PathBuf {
-        self.file.folder().join(SESSION_FOLDER)
+        self.file.beside(SESSION_FOLDER)
     }
 
     fn stored(&self) -> Result<(Vec<SharedServer>, Vec<BrokenServer>)> {
@@ -594,16 +594,20 @@ impl McpServers {
         &self,
         launch: &mut Launch,
         agent: &AgentDefinition,
-        repository: &Path,
+        repository: impl FnOnce() -> Result<PathBuf>,
     ) -> Result<Option<SessionFile>> {
         let Some(family) = Family::of(agent) else {
             return Ok(None);
         };
-        let repo = repo_id(repository);
-        let (servers, _) = self.stored()?;
+        let (mut servers, _) = self.stored()?;
+        servers.retain(|server| server.is_on_for(agent));
+        if servers.is_empty() {
+            return Ok(None);
+        }
+        let repo = repo_id(&repository()?);
         let wanted: Vec<ServerDraft> = servers
             .iter()
-            .filter(|server| server.is_on_for(agent) && server.is_on_in(&repo))
+            .filter(|server| server.is_on_in(&repo))
             .map(SharedServer::draft)
             .collect();
         let mut own = OwnServers::default();

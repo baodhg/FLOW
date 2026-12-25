@@ -7,7 +7,7 @@ import { pastedText } from "../agentText";
 import { hasMoved, listedBranches, trailText, versionOf } from "../branchTrail";
 import type { BranchGroups } from "../branchTrail";
 import { forgetAgentSession, stopAgentSession, writeTerminal } from "../core";
-import type { AgentSession, CompareMode, Failure, Meta, OpenedFolder, PastSession, WorktreeChoice } from "../core";
+import type { AgentSession, CompareMode, Failure, InboxItem, Meta, OpenedFolder, PastSession, WorktreeChoice } from "../core";
 import type { InterfaceStore } from "../interfaceStore";
 import {
   AgentIcon,
@@ -60,6 +60,7 @@ import { FailureNotice } from "./FailureNotice";
 import { FileTab } from "./FileTab";
 import type { LineGoal } from "./FileTab";
 import { FilesPanel } from "./FilesPanel";
+import { InboxBell, InboxToasts } from "./Inbox";
 import { HistoryTab } from "./HistoryTab";
 import { NewAgent } from "./NewAgent";
 import { QuickOpen } from "./QuickOpen";
@@ -76,6 +77,7 @@ import { isActive } from "./useAgents";
 import type { Agents, ShownAgent } from "./useAgents";
 import { useCodeSearch } from "./useCodeSearch";
 import type { SearchToggle } from "./useCodeSearch";
+import { useInbox } from "./useInbox";
 import { useInterface } from "./useInterface";
 import { colorOf } from "../worktreeColors";
 import { useNarrow } from "./useNarrow";
@@ -185,6 +187,14 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const idAt = (worktree: string) => choices.find(({ path, id }) => id !== null && path === worktree)?.id ?? worktreeId(root ?? "", worktree);
   const idOf = (session: AgentSession) => idAt(session.worktree);
   const pickSession = (session: AgentSession) => show({ kind: "agent", session: session.id, worktree: idOf(session) });
+  const inbox = useInbox((item) => document.hasFocus() && isShown && shown?.kind === "agent" && shown.session === item.session);
+  const openInboxItem = (item: InboxItem) => {
+    void inbox.markRead(item.read ? [] : [item.id]);
+    const session = sessions.find(({ id }) => id === item.session);
+    if (session) return pickSession(session);
+    const tree = choices.find(({ path }) => path === item.worktree)?.id;
+    if (tree) pickWorktree(tree);
+  };
   const openPast = (session: PastSession, isPinned: boolean) => {
     setPastTitles((titles) => new Map([...titles, [session.id, session.title]]));
     show({ kind: "history", session: session.id, worktree: idAt(session.worktree ?? session.folder), isPreview: !isPinned });
@@ -531,6 +541,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
         separatorLabel="Độ rộng thanh bên"
         sidebar={
           <Sidebar label="Worktree và agent" toggleShortcut="⌘B" collapsed={isNarrow || shell.collapsed} toggleLabel="Gập hoặc mở thanh bên" onToggle={() => setShell({ ...shell, collapsed: !shell.collapsed })}>
+            <InboxBell feed={inbox} trees={choices} onOpen={openInboxItem} />
             <QuickOpen
               root={root}
               commands={[...usable.map(({ run: _run, isOff: _isOff, ...command }) => command), ...commands]}
@@ -614,6 +625,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
           <RightIcons shown={right.isOpen ? right.panel : undefined} comments={comments} onPick={toggleRight} />
         </div>
       </AppShell>
+      <InboxToasts feed={inbox} trees={choices} onOpen={openInboxItem} host={frame.current?.closest(".fl-root")} />
       {contextMenu.menu && <ContextMenu menu={contextMenu.menu} onClose={contextMenu.close} />}
       {contextFailure && <div className="ws-context-error" role="alert">{contextFailure}</div>}
       {creating && frame.current && (

@@ -5,6 +5,7 @@ pub mod branches;
 pub mod commands;
 pub mod file_changes;
 pub mod folder;
+pub mod inbox;
 pub mod mcp_check;
 pub mod mcp_connection;
 pub mod mcp_delivery;
@@ -18,6 +19,7 @@ pub mod monitor;
 #[cfg(target_os = "macos")]
 pub mod panel;
 pub mod places;
+mod private_file;
 pub mod probe;
 pub mod review;
 pub mod search_path;
@@ -97,6 +99,10 @@ pub fn configure<R: Runtime>(
             commands::forget_agent_session,
             commands::attach_agent,
             commands::watch_branches,
+            commands::watch_inbox,
+            commands::mark_inbox_read,
+            commands::inbox_settings,
+            commands::save_inbox_settings,
             commands::list_folder,
             commands::list_files,
             commands::read_interface,
@@ -217,6 +223,7 @@ pub fn on_window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
 fn stop_sessions<R: Runtime>(app: &AppHandle<R>) {
     let agents = app.state::<agents::AgentRuntime>();
     agents.branches.stop();
+    agents.inbox.stop();
     agents.supervisor.stop_all();
     if let Err(error) = app.state::<Terminals>().close_all() {
         eprintln!("error: {error}");

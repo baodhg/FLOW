@@ -54,6 +54,7 @@ import { count } from "../format";
 import { LEVELS, MODULES, SAFEGUARDS, SETTINGS, SHARED_DATA, SHORTCUTS, isLevel, isUsable, matchesWords, sharingKey, valueOf, withValue } from "./settingsCatalog";
 import type { Level, Module, ModuleId, Overrides, Setting, SettingId, SettingValue } from "./settingsCatalog";
 import { AgentRow, AllAgentsPermission } from "./AgentSettings";
+import { INBOX_WORDS, InboxSettings } from "./InboxSettings";
 import { McpSettings } from "./McpSettings";
 import type { Agents } from "./useAgents";
 
@@ -336,6 +337,7 @@ export function SettingsPage({ module, onModule, overrides, onOverrides, repos, 
       const setting = SETTINGS[id] as Setting;
       return { key: id as string, text: [setting.label, setting.detail, setting.keywords, id], node: <SettingControl id={id} overrides={overrides} onChange={change} /> as ReactNode };
     });
+    if (item.id === "appearance") rows.push({ key: "inbox", text: INBOX_WORDS, node: <InboxSettings folder={repos[0]} /> });
     if (item.id === "layout") {
       rows.push({
         key: "layout.reset",
