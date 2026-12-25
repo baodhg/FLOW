@@ -43,7 +43,7 @@ export function FolderChanges({ name, worktree, sessions, since, onOpen }: Folde
         <span>
           {count(rows.length + omitted)} tệp đổi{since === undefined ? "" : ` từ ${shortAge(since)}`}
         </span>
-        <em data-tip="Chạy git init trong thư mục thì FLOW tự chuyển nó thành repo và có diff">không có diff · chưa có git</em>
+        <em data-tip="Chạy git init trong thư mục thì FLOW tự chuyển nó thành repo và có diff">chưa có git</em>
       </header>
       {problem && <p className="ws-problem" role="alert">{problem}</p>}
       <ul>

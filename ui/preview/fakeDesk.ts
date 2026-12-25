@@ -165,7 +165,7 @@ const handlers: Record<string, Handler> = {
   },
   attach_agent: ({ id, output }) => {
     const session = sessions.find((item) => item.id === id);
-    setTimeout(() => (output as Channel<ArrayBuffer>).onmessage(banner(`${session?.name ?? "agent"} · ${session?.branch ?? ""}`)), 30);
+    setTimeout(() => (output as Channel<ArrayBuffer>).onmessage(banner([session?.name ?? "agent", session?.branch].filter(Boolean).join(" · "))), 30);
     return null;
   },
   write_terminal: () => null,
