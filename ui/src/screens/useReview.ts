@@ -41,7 +41,7 @@ export function useWorktrees(folder: string | undefined): Answer<WorktreeList> {
   return useAnswer(folder === undefined ? undefined : ask);
 }
 
-export function useDiff(worktree: string | undefined, mode: CompareMode, branch: string | undefined): Answer<LabeledDiff> {
-  const ask = useCallback(() => readDiff(worktree!, mode, branch), [worktree, mode, branch]);
+export function useDiff(worktree: string | undefined, mode: CompareMode, branch: string | undefined, version = ""): Answer<LabeledDiff> {
+  const ask = useCallback(() => readDiff(worktree!, mode, branch), [worktree, mode, branch, version]);
   return useAnswer(worktree === undefined ? undefined : ask);
 }

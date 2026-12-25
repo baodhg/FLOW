@@ -18,11 +18,13 @@ interface AgentTabProps {
   isCurrent: boolean;
   onChanged: () => Promise<void>;
   onRemoved: () => Promise<void>;
+  onRequest: (text?: string) => void;
+  onReview: () => void;
 }
 
 const nothing = () => undefined;
 
-export function AgentTab({ session, trail, branch, terminal, isCurrent, onChanged, onRemoved }: AgentTabProps) {
+export function AgentTab({ session, trail, branch, terminal, isCurrent, onChanged, onRemoved, onRequest, onReview }: AgentTabProps) {
   const [problem, setProblem] = useState<string>();
   const [changedFiles, setChangedFiles] = useState<number>();
   const isRunning = isActive(session);
@@ -58,6 +60,13 @@ export function AgentTab({ session, trail, branch, terminal, isCurrent, onChange
         <BranchTrail status={trail} branch={branch} />
         <i />
         <AgentTime session={session} />
+        <Button icon={null} onClick={() => onRequest()}>Giao việc</Button>
+        <Button icon={null} onMouseDown={(event) => event.preventDefault()} onClick={() => {
+          const text = terminal.selectedText();
+          if (text) onRequest(text);
+          else setProblem("Hãy chọn đoạn đầu ra trong terminal trước khi kèm ngữ cảnh.");
+        }}>Kèm đoạn terminal</Button>
+        <Button icon={null} onClick={onReview}>Soát diff</Button>
         {isRunning && (
           <Button icon={<StopIcon />} onClick={() => void attempt(() => stopAgentSession(session.id).then(onChanged))}>
             Dừng

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { count } from "../format";
+import type { ExactHit } from "../core";
 import { BranchIcon, Button, ChevronDownIcon, LOOSE, Pane, RefreshIcon, ScopePicker, SearchIcon, SelectAllIcon } from "../kit";
 import type { ScopeLabels } from "../kit";
 import { byOwner, nameIn, snippetParts } from "../searchHits";
@@ -37,7 +38,7 @@ const SCOPE_LABELS: ScopeLabels = {
   empty: (query) => `Không có mục khớp “${query}”`,
 };
 
-export function SearchPanel({ root, search, focusTurn }: { root: string; search: CodeSearchState; focusTurn: number }) {
+export function SearchPanel({ root, search, focusTurn, onContext }: { root: string; search: CodeSearchState; focusTurn: number; onContext: (hit: ExactHit) => void }) {
   const { query, hits, answered, isBusy, meta, warnings, failure, retry, more, repos, scope, hasLoose, current } = search;
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const panel = useRef<HTMLDivElement>(null);
@@ -146,6 +147,7 @@ export function SearchPanel({ root, search, focusTurn }: { root: string; search:
                           <code>
                             <Marked parts={snippetParts(hits[index]!)} />
                           </code>
+                          <button type="button" className="aw-hit-attach" aria-label={`Kèm ngữ cảnh ${nameIn(owner, path)}:${hits[index]!.start_line}`} onClick={(event) => { event.stopPropagation(); onContext(hits[index]!); }}>Kèm</button>
                         </div>
                       ))}
                   </section>

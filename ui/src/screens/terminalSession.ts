@@ -175,6 +175,8 @@ export class TerminalSession {
 
   forgottenBytes = () => this.historyBytes - this.keptBytes;
 
+  selectedText = (): string => this.terminal.getSelection() || [...this.mirrors].map((mirror) => mirror.getSelection()).find((text) => text.length > 0) || "";
+
   detach(parent: HTMLElement) {
     if (this.host.parentElement === parent) this.host.remove();
   }

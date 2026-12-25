@@ -19,6 +19,10 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Tệp nguồn | `SourceFile` | Một tệp văn bản đã qua bộ lọc bí mật |
 | Đi tới | `QuickOpen` | Bảng nhảy tới tab, worktree, repo hoặc tệp bằng `⌘P`; `⌘K` hoặc `>` để tìm chức năng |
 | Hoạt động | `ActivityList` | Danh sách phiên agent ở thanh bên, xếp theo trạng thái, kèm tệp đã đổi |
+| Việc cần xử lý | `InboxItem` | Phiên lỗi, đang chờ hoặc cây có thay đổi cần người dùng review |
+| Yêu cầu cho agent | `AgentRequest` | Bản nháp nhiệm vụ và ngữ cảnh, người dùng xem trước rồi gửi vào một phiên Desk đang chạy |
+| Ngữ cảnh được chọn | `ContextAttachment` | Các dòng người dùng chủ động chọn kèm vào yêu cầu, có nguồn và phạm vi dòng |
+| Trạng thái nghiệm thu diff | `ReviewProgress` | Kết quả kiểm tra người dùng ghi nhận, bằng chứng và việc duyệt diff; tách khỏi trạng thái tiến trình, chỉ giữ trong bộ nhớ |
 | Khoảng agent chạy | `AgentRun` | Lúc bắt đầu, lúc kết thúc và các đoạn có đầu ra của một phiên, dùng để gán tệp |
 | Không gán agent | `unassigned` | Tệp đổi khi không có agent nào chạy, hoặc của phiên đã đóng |
 | Danh sách tệp | `FileList` | Tên các tệp mở được của một worktree, không kèm nội dung |

@@ -1,7 +1,7 @@
-import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ExactHit } from "../core";
 import { count } from "../format";
-import { ChevronDownIcon, IconButton, codeRows } from "../kit";
+import { Button, ChevronDownIcon, IconButton, codeRows } from "../kit";
 import { lineParts, nameIn } from "../searchHits";
 import type { LineMark, LinePart } from "../searchHits";
 import { FailureNotice } from "./FailureNotice";
@@ -32,11 +32,27 @@ interface FileTabProps {
   hits: ExactHit[];
   current: number;
   step: (delta: number) => void;
+  onContext: (first: number, lines: string[]) => void;
 }
 
-export const FileTab = memo(function FileTab({ path, worktree, goal, version, hits, current, step }: FileTabProps) {
+export const FileTab = memo(function FileTab({ path, worktree, goal, version, hits, current, step, onContext }: FileTabProps) {
   const { file, failure } = useFile(path, version);
   const root = useRef<HTMLDivElement>(null);
+  const [problem, setProblem] = useState<string>();
+  const selectedContext = () => {
+    const selection = window.getSelection();
+    const at = (node: Node | null | undefined) => {
+      const element = node instanceof Element ? node : node?.parentElement;
+      const row = element?.closest<HTMLElement>("[data-line]");
+      return row && root.current?.contains(row) ? Number(row.dataset.line) : undefined;
+    };
+    const anchor = at(selection?.anchorNode);
+    const focus = at(selection?.focusNode);
+    if (!file || !selection || selection.isCollapsed || anchor === undefined || focus === undefined) return setProblem("Hãy chọn các dòng trong tệp trước khi kèm ngữ cảnh.");
+    const first = Math.min(anchor, focus);
+    onContext(first, file.lines.slice(first - 1, Math.max(anchor, focus)));
+    setProblem(undefined);
+  };
   const revealed = useRef<{ goal: LineGoal | undefined; line: number; current: number }>(undefined);
   const indexes = useMemo(() => hits.flatMap((hit, index) => (hit.path === path ? [index] : [])), [hits, path]);
   const position = indexes.indexOf(current);
@@ -67,6 +83,8 @@ export const FileTab = memo(function FileTab({ path, worktree, goal, version, hi
       <header className="ws-bar">
         <code data-tip-overflow="">{nameIn(worktree, path)}</code>
         <i />
+        <Button icon={null} disabled={!file || !!failure} onClick={() => file && onContext(1, file.lines)}>Kèm tệp</Button>
+        <Button icon={null} disabled={!file || !!failure} onMouseDown={(event) => event.preventDefault()} onClick={selectedContext}>Kèm dòng đã chọn</Button>
         {file && file.redacted_lines > 0 && <small>{count(file.redacted_lines)} dòng đã che</small>}
         {hasMoved && (
           <span className="rv-warn" data-tip="Tệp đã đổi sau lần tìm, chỗ đánh dấu có thể lệch">
@@ -88,6 +106,7 @@ export const FileTab = memo(function FileTab({ path, worktree, goal, version, hi
         )}
       </header>
       {failure && <FailureNotice title="Chưa mở được tệp" failure={failure} />}
+      {problem && <p className="ws-problem" role="alert">{problem}</p>}
       {file && (
         <div className="fl-code cs-file-view" role="region" tabIndex={0} aria-label={file.path}>
           {rows.map((row) => {

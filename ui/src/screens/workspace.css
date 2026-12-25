@@ -1,4 +1,35 @@
 .workspace { grid-template-rows: auto minmax(0, 1fr) auto; }
+.aw-request { box-sizing: border-box; width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); padding: 0; border: 1px solid var(--fl-line); border-radius: 14px; background: var(--fl-surface); color: var(--fl-ink); font-family: var(--fl-font); box-shadow: 0 24px 90px #0005; }
+.aw-request[open] { display: flex; flex-direction: column; }
+.aw-request::backdrop { background: #0006; }
+.aw-request .ws-bar { flex: none; padding: 10px 14px; }
+.aw-request h2 { margin: 0; font-size: 16px; }
+.aw-request-body { display: grid; gap: 14px; padding: 16px; overflow: auto; }
+.aw-request label, .aw-review label { display: grid; gap: 6px; font-size: 12px; font-weight: 500; }
+.aw-request :is(textarea, select), .aw-review :is(textarea, select) { box-sizing: border-box; width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--fl-line); border-radius: 7px; background: var(--fl-sunken); color: var(--fl-ink); font: 13px/1.5 var(--fl-font); }
+.aw-request textarea, .aw-review textarea { resize: vertical; }
+.aw-request .aw-preview { font: 12px/1.6 var(--fl-font-code); }
+.aw-request :is(textarea, select):focus-visible, .aw-review :is(textarea, select):focus-visible { outline: 2px solid var(--fl-accent); outline-offset: 2px; }
+.aw-source, .aw-provider { margin: 0; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.aw-source { color: var(--fl-muted); }
+.aw-request ul { list-style: none; padding: 0; margin: 8px 0 0; }
+.aw-request li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.aw-request li code { overflow-wrap: anywhere; min-width: 0; }
+.aw-review { display: grid; gap: 9px; flex: none; padding: 12px; border-bottom: 1px solid var(--fl-line); max-height: 45%; overflow: auto; }
+.aw-review > b { font-size: 13px; }
+.aw-review small { color: var(--fl-muted); font-size: 11px; line-height: 1.5; }
+.aw-review .aw-approval { display: flex; align-items: center; font-size: 12px; line-height: 1.5; }
+.aw-approval input { accent-color: var(--fl-accent); }
+.fl-root .aw-inbox-toggle { display: flex; align-items: center; gap: 8px; margin: 5px 8px; padding: 9px 10px; border-radius: 8px; font-size: 12px; text-align: left; }
+.aw-inbox-toggle[aria-pressed="true"] { background: var(--fl-sunken); }
+.aw-inbox-toggle span:last-child { margin-left: auto; font-variant-numeric: tabular-nums; }
+.aw-inbox > section { display: grid; gap: 7px; margin: 4px 7px 10px; padding: 10px; border: 1px solid var(--fl-line); border-radius: 9px; font-size: 12px; overflow-wrap: anywhere; }
+.aw-inbox small { color: var(--fl-muted); line-height: 1.5; }
+.aw-inbox section > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.aw-inbox section > p { margin: 0; }
+.fl-root .aw-hit-attach { margin-left: auto; flex: none; border-radius: 4px; padding: 3px 5px; font-size: 11px; }
+.ws-agent > .ws-bar, .ws-file > .ws-bar { overflow-x: auto; }
+.aw-request .ws-panel-foot { flex: none; }
 .workspace > .ws-app { grid-row: 2; display: grid; grid-template-columns: 44px minmax(0, 1fr); min-width: 0; min-height: 0; }
 .workspace > .fl-status-bar { grid-row: 3; }
 .ws-screen { min-width: 0; min-height: 0; }

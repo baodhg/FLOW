@@ -57,16 +57,9 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, goa
   const choices = list.data?.worktrees ?? [];
   const unreadable = list.data?.unreadable ?? [];
   const choice = choices.find((item) => item.id !== null && item.id === worktree);
-  const diff = useDiff(worktree, mode, branch);
+  const diff = useDiff(worktree, mode, branch, `${choice?.changed}:${choice?.untracked}:${version}`);
   const report = diff.data?.report;
   const key = reviewKey(worktree ?? "", branch);
-  const pending = choice && `${choice.changed + choice.untracked}:${version}`;
-  const read = useRef(pending);
-  useEffect(() => {
-    if (read.current !== undefined && read.current !== pending) diff.reload();
-    read.current = pending;
-  }, [pending]);
-
   const files = useMemo(() => (report?.files ?? []).map(toReviewFile), [report]);
   const changes = useMemo(() => files.flatMap(({ blocks }, at) => blocks.map((block) => ({ ...block, at }))), [files]);
   const [selection, setSelection] = useState<Selection>();

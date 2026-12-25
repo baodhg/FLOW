@@ -1,13 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { IconButton, SplitDownIcon, SplitRightIcon, ToPanelIcon } from "../kit";
+import { Button, IconButton, SplitDownIcon, SplitRightIcon, ToPanelIcon } from "../kit";
 import { currentTab, panesOf } from "../terminalLayout";
 import { TerminalOmitted } from "./TerminalOmitted";
 import { TerminalPanes, useSessionStates } from "./TerminalPanel";
 import type { Terminals } from "./useTerminals";
 
-export function CentreTerminal({ terminals, isCurrent, onLower }: { terminals: Terminals; isCurrent: boolean; onLower: () => void }) {
+export function CentreTerminal({ terminals, isCurrent, onLower, onContext }: { terminals: Terminals; isCurrent: boolean; onLower: () => void; onContext: (text: string) => void }) {
   const tab = currentTab(terminals.tabs);
+  const [problem, setProblem] = useState<string>();
   const states = useSessionStates(terminals);
   const { active } = terminals;
   useEffect(() => {
@@ -27,6 +28,11 @@ export function CentreTerminal({ terminals, isCurrent, onLower }: { terminals: T
     <div className="ws-terminal" onKeyDownCapture={onKeyDown}>
       <header className="ws-bar">
         <i />
+        <Button icon={null} onMouseDown={(event) => event.preventDefault()} onClick={() => {
+          const text = active === undefined ? "" : terminals.session(active)?.selectedText();
+          if (text) { setProblem(undefined); onContext(text); }
+          else setProblem("Hãy chọn đoạn đầu ra trong terminal trước khi kèm ngữ cảnh.");
+        }}>Kèm đoạn đã chọn</Button>
         <TerminalOmitted states={panesOf(tab.tree).map(states)} />
         <IconButton label="Chia ô sang phải" shortcut="⌘D" onClick={() => terminals.split("row")}>
           <SplitRightIcon />
@@ -38,6 +44,7 @@ export function CentreTerminal({ terminals, isCurrent, onLower }: { terminals: T
           <ToPanelIcon />
         </IconButton>
       </header>
+      {problem && <p className="ws-problem" role="alert">{problem}</p>}
       <TerminalPanes tab={tab} terminals={terminals} />
     </div>
   );

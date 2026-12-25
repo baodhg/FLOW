@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from "react";
+import { useEffect, useReducer, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { AgentIcon, Button, CloseIcon, IconButton, PlusIcon, SplitDownIcon, SplitRightIcon, StatusIcon, ToCentreIcon, classes } from "../kit";
 import { currentTab, panesOf } from "../terminalLayout";
@@ -29,10 +29,12 @@ interface TerminalPanelProps {
   isFolded?: boolean;
   actions?: ReactNode;
   onUse?: () => void;
+  onContext?: (text: string) => void;
 }
 
-export function TerminalPanel({ terminals, canOpen, outputs, output, onOutput, onRaise, focusTurn, isFolded = false, actions, onUse }: TerminalPanelProps) {
+export function TerminalPanel({ terminals, canOpen, outputs, output, onOutput, onRaise, focusTurn, isFolded = false, actions, onUse, onContext }: TerminalPanelProps) {
   const { tabs, active } = terminals;
+  const [problem, setProblem] = useState<string>();
   const shown = outputs.find(({ id }) => id === output);
   const tab = shown ? undefined : currentTab(tabs);
   const states = useSessionStates(terminals);
@@ -104,6 +106,11 @@ export function TerminalPanel({ terminals, canOpen, outputs, output, onOutput, o
           <PlusIcon />
         </IconButton>
         <div className="terminal-actions">
+          {onContext && <Button icon={null} onMouseDown={(event) => event.preventDefault()} onClick={() => {
+            const text = (shown?.session ?? (active === undefined ? undefined : terminals.session(active)))?.selectedText();
+            if (text) { setProblem(undefined); onContext(text); }
+            else setProblem("Hãy chọn đoạn đầu ra trong terminal trước khi kèm ngữ cảnh.");
+          }}>Kèm đoạn đã chọn</Button>}
           {tab && <TerminalOmitted states={panesOf(tab.tree).map(states)} />}
           {shown && shown.session.forgottenBytes() > 0 && <span className="terminal-forgotten" data-tip="Phần đầu của đầu ra không còn được giữ">−{byteSize(shown.session.forgottenBytes())}</span>}
           <IconButton label="Đưa lên giữa" disabled={!tab} onClick={() => tab && onRaise(tab.id)}>
@@ -118,6 +125,7 @@ export function TerminalPanel({ terminals, canOpen, outputs, output, onOutput, o
           {actions}
         </div>
       </header>
+      {problem && <p className="ws-problem" role="alert">{problem}</p>}
       <div className="terminal-body">
         {shown && !isFolded && <OutputMirror key={shown.id} session={shown.session} label={`Đầu ra ${shown.name}`} />}
         {tab && <TerminalPanes tab={tab} terminals={terminals} />}

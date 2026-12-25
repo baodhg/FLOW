@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { inboxItems } from "../agentWorkflow";
+import type { ReviewProgress } from "../agentWorkflow";
 import { groupByState, needsAttention, problemOf, treeActivity, unassigned } from "../activity";
 import type { TreeActivity } from "../activity";
 import { providerLabel } from "../agentText";
 import type { BranchStatus, ChangedFile, Failure, WorktreeList } from "../core";
 import { count } from "../format";
-import { AgentIcon, ChevronDownIcon, IconButton, RefreshIcon, SegmentedControl, StatusIcon, WorktreeIcon } from "../kit";
+import { AgentIcon, Button, ChevronDownIcon, IconButton, RefreshIcon, SegmentedControl, StatusIcon, WorktreeIcon } from "../kit";
 import { AgentState, AgentTime, BranchTrail, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
 import { PathName, StatusLetter } from "./ReviewFiles";
@@ -206,15 +208,21 @@ export function ActivityList({ list, failure, sessions, branches, shownSession, 
   );
 }
 
-export function SidebarLists({ onChange, ...tree }: WorktreeTreeProps & Pick<ActivityListProps, "onChange">) {
-  const [shown, setShown] = useState<"worktrees" | "agents">("worktrees");
+export function SidebarLists({ onChange, onReview, reviews, attentionTurn, ...tree }: WorktreeTreeProps & Pick<ActivityListProps, "onChange"> & { onReview: (worktree: string) => void; reviews: Record<string, ReviewProgress>; attentionTurn: number }) {
+  const [shown, setShown] = useState<"worktrees" | "agents" | "inbox">("worktrees");
+  const inbox = inboxItems(tree.sessions, tree.branches, reviews);
+  useEffect(() => { if (attentionTurn > 0) setShown("inbox"); }, [attentionTurn]);
   const isWanted = needsAttention(tree.sessions);
   return (
     <>
+      <button type="button" className="aw-inbox-toggle" aria-pressed={shown === "inbox"} onClick={() => setShown(shown === "inbox" ? "agents" : "inbox")}>
+        <StatusIcon state={inbox.length > 0 ? "waiting" : "idle"} />
+        <b>Cần xử lý</b><span>{inbox.length}</span>
+      </button>
       <header className="ac-head">
         <SegmentedControl
           label="Xếp theo"
-          value={shown}
+          value={shown === "inbox" ? "agents" : shown}
           onChange={setShown}
           options={[
             { value: "worktrees", label: "Worktree", icon: <WorktreeIcon /> },
@@ -233,7 +241,26 @@ export function SidebarLists({ onChange, ...tree }: WorktreeTreeProps & Pick<Act
           <RefreshIcon />
         </IconButton>
       </header>
-      {shown === "worktrees" ? <WorktreeTree {...tree} /> : <ActivityList {...tree} onChange={onChange} />}
+      {shown === "inbox" ? (
+        <div className="ws-tree aw-inbox" aria-label="Cần xử lý" aria-live="polite">
+          {tree.failure && <FailureNotice title="Chưa đọc được agent" failure={tree.failure} />}
+          {inbox.length === 0 && !tree.failure && <p className="ws-none">Không có việc cần xử lý</p>}
+          {inbox.map(({ session, kind }) => (
+            <section key={`${kind}:${session.id}`}>
+              <b>{kind === "failed" ? "Agent gặp lỗi" : kind === "waiting" ? "Đang chờ bạn" : "Cần review thay đổi"}</b>
+              <span>{session.name} · #{session.id}</span>
+              <small>{session.worktree}</small>
+              <small>{providerLabel(session.provider)}</small>
+              {kind === "failed" && <p>{session.error ?? `Mã thoát ${session.exit_code ?? "không rõ"}`}</p>}
+              {kind === "review" && <small>Phiên đã dừng; chưa xác nhận kiểm tra đạt hoặc bạn đã duyệt diff.</small>}
+              <div><Button icon={null} onClick={() => tree.onSession(session as ShownAgent)}>Mở phiên</Button><Button icon={null} onClick={() => {
+                const worktree = tree.list.data?.worktrees.find(({ path }) => path === session.worktree);
+                if (worktree?.id) onReview(worktree.id);
+              }}>Soát diff</Button></div>
+            </section>
+          ))}
+        </div>
+      ) : shown === "worktrees" ? <WorktreeTree {...tree} /> : <ActivityList {...tree} onChange={onChange} />}
     </>
   );
 }

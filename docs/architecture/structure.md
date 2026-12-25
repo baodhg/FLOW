@@ -184,6 +184,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/branchTrail.ts` | Dòng nhánh, danh sách nhánh đã đổi, chế độ và tên gốc của diff |
 | `ui/src/branchTrail.test.ts` | Test dòng nhánh, danh sách nhánh và chế độ diff |
 | `ui/src/activity.ts` | Nhóm phiên theo trạng thái, chia tệp cho từng phiên và phần không gán |
+| `ui/src/agentWorkflow.ts` | Hộp cần xử lý, trạng thái nghiệm thu trong bộ nhớ, ghép ngữ cảnh và gửi yêu cầu vào đúng agent |
+| `ui/src/agentWorkflow.test.ts` | Test phân loại việc cần xử lý, mất hiệu lực nghiệm thu, giới hạn ngữ cảnh và lỗi gửi terminal |
+| `ui/src/screens/AgentRequest.tsx` | Bảng xem trước yêu cầu, chọn phiên nhận, nhà cung cấp và gửi vào terminal agent |
 | `ui/src/activity.test.ts` | Test nhóm phiên, nhãn ước đoán và số tệp không hiện |
 | `ui/src/interfaceStore.ts` | Đọc và lưu bố cục vào tệp cài đặt |
 | `ui/src/interfaceStore.test.ts` | Test gộp lần lưu, bỏ giá trị mặc định và không ghi khi đọc hỏng |
