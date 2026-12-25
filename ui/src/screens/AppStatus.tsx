@@ -4,6 +4,7 @@ import type { Meta, OpenedFolder } from "../core";
 import { count } from "../format";
 import { LEVELS, SHARED_DATA, isLevel, sharingKey, valueOf } from "./settingsCatalog";
 import type { ModuleId, Overrides } from "./settingsCatalog";
+import { SKIP_LABELS } from "./skipLabels";
 
 const SAMPLE = {
   chip: "Apple M6",
@@ -13,15 +14,6 @@ const SAMPLE = {
   program: "llama-server",
 };
 
-const SKIP_LABELS: Record<string, string> = {
-  secret_path: "Tệp giống chứa bí mật",
-  hidden: "Tệp và thư mục ẩn",
-  build_directory: "Thư mục kết quả build",
-  lock_or_minified: "Tệp khoá phiên bản hoặc đã nén",
-  too_large: "Tệp quá lớn",
-  not_text: "Tệp không phải văn bản",
-  unreadable: "Không đọc được",
-};
 
 function Sample() {
   return <p>Dữ liệu mẫu, chưa nối với lõi.</p>;

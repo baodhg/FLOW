@@ -283,17 +283,18 @@ requirements:
     evidence: [src/exact_search.rs, tests/exact_search.rs, tests/cli.rs]
 
   - id: REQ-026
-    title: Tìm trong một repo, một nhóm repo hoặc cả thư mục do người dùng chỉ định khi mở
+    title: Tìm trong một repo, một nhóm repo hoặc cả các thư mục do người dùng chỉ định
     decision: agreed
-    source: "Người dùng ngày 2026-12-24: VS Code chỉ tìm trong workspace đang mở; FLOW phải tìm được cả thư mục chứa nhiều repo. Chọn cách chỉ định thư mục khi chạy lệnh và đổi phạm vi trong giao diện. Cùng ngày người dùng bác công tắc hai lựa chọn và duyệt bảng chọn repo. Ngày 2026-12-24 người dùng đồng ý làm trong mốc W, trước cổng M2, vì phần này không cần model"
+    source: "Người dùng ngày 2026-12-24: VS Code chỉ tìm trong workspace đang mở; FLOW phải tìm được cả thư mục chứa nhiều repo. Chọn cách chỉ định thư mục khi chạy lệnh và đổi phạm vi trong giao diện. Cùng ngày người dùng bác công tắc hai lựa chọn và duyệt bảng chọn repo. Ngày 2026-12-24 người dùng đồng ý làm trong mốc W, trước cổng M2, vì phần này không cần model. Thư mục worktree chọn trong Cài đặt cũng được đọc, tìm và chạy: người dùng chốt ngày 2026-12-24"
     milestone: later
     delivery: partial
     acceptance:
-      - Người dùng chỉ định thư mục khi chạy lệnh; giao diện chọn được một repo, một nhóm hoặc bất kỳ tập repo nào trong thư mục đó, không đọc ngoài thư mục đó
+      - Người dùng chỉ định thư mục khi chạy lệnh; giao diện chọn được một repo, một nhóm hoặc bất kỳ tập repo nào trong thư mục đó
+      - Trong Desk, thư mục worktree người dùng chọn rõ trong Cài đặt cũng thuộc vùng được đọc, tìm và chạy; ngoài hai thư mục này không đọc gì
       - Repo không đọc được vẫn được liệt kê kèm lý do và được đếm vào phần bỏ qua
       - Mỗi repo trong thư mục giữ luật bỏ qua của chính nó
       - Kết quả ghi rõ repo của từng tệp
-    evidence: [src/main.rs, src/git.rs, src/workspace.rs, tests/exact_search.rs]
+    evidence: [src/main.rs, src/git.rs, src/workspace.rs, tests/exact_search.rs, desk/tests/workspace.rs, ui/src/screens/SearchPanel.tsx]
 
   - id: REQ-027
     title: Mở cả tệp tại đúng chỗ khớp và đi qua từng chỗ khớp
@@ -305,7 +306,7 @@ requirements:
       - Đọc cả tệp trong phạm vi đã chỉ định, vẫn che dòng giống bí mật và từ chối tệp nhạy cảm kèm lý do
       - Chỗ khớp đang đứng khác hẳn các chỗ khớp còn lại ở cả nền sáng và nền tối
       - Đi tới chỗ khớp trước, sau bằng nút và phím, đi hết tệp thì sang tệp kế
-    evidence: [src/workspace.rs, tests/workspace.rs, desk/src/commands.rs, desk/tests/ipc.rs, ui/src/screens/CodeSearch.tsx]
+    evidence: [src/workspace.rs, tests/workspace.rs, desk/src/commands.rs, desk/tests/ipc.rs, ui/src/screens/FileTab.tsx, ui/src/searchHits.test.ts]
 
   - id: REQ-028
     title: Cài đặt theo cá nhân, chia theo từng module
@@ -343,7 +344,7 @@ requirements:
       - Liệt kê repo trong thư mục người dùng chọn và các worktree của từng repo, kèm nhánh
       - Xem trạng thái và diff git chỉ đọc, không chạy lệnh git có ghi
       - Nhảy tới repo, worktree hoặc tệp bằng bảng tìm chức năng
-    evidence: [src/git.rs, tests/git.rs, src/main.rs]
+    evidence: [src/git.rs, tests/git.rs, src/main.rs, desk/src/places.rs, desk/tests/workspace.rs, ui/src/screens/WorktreeTree.tsx]
 
   - id: REQ-031
     title: Terminal trong Desk, sống cùng cửa sổ
@@ -356,21 +357,23 @@ requirements:
       - Đóng tab thì dừng tiến trình của tab đó; đóng Desk thì không còn tiến trình con nào
       - Nội dung terminal chỉ giữ trong bộ nhớ và không vào ngữ cảnh model khi người dùng chưa chọn
       - Đạt mọi điều kiện cho Desk ở tài liệu an toàn
-    evidence: [terminal/src/lib.rs, terminal/tests/terminal.rs, desk/src/terminals.rs, desk/tests/terminals.rs, ui/src/screens/TerminalDock.tsx, ui/src/terminalLayout.test.ts]
+    evidence: [terminal/src/lib.rs, terminal/tests/terminal.rs, desk/src/terminals.rs, desk/tests/terminals.rs, ui/src/screens/TerminalDock.tsx, ui/src/terminalLayout.test.ts, ui/src/workspaceState.test.ts]
 
   - id: REQ-032
-    title: Chạy nhiều agent song song, mỗi agent một worktree
+    title: Chạy nhiều agent song song, mặc định mỗi agent một worktree
     decision: agreed
-    source: "Người dùng ngày 2026-12-24: muốn điều phối nhiều phiên Claude và Codex cùng lúc như Orca. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất"
+    source: "Người dùng ngày 2026-12-24: muốn điều phối nhiều phiên Claude và Codex cùng lúc như Orca. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất; riêng nơi chạy, nhánh và số agent trong một cây do người dùng chốt ngày 2026-12-24"
     milestone: later
     delivery: partial
     acceptance:
-      - Tạo worktree riêng cho từng agent trong thư mục người dùng chọn, không động tới cây đang làm
+      - Mặc định tạo worktree riêng trong thư mục người dùng chọn, không động tới cây đang làm. Chỉ chạy trong cây có sẵn khi người dùng chọn rõ cho lần đó.
+      - Ghi nhánh và commit lúc bắt đầu; hiện mọi lần cây đổi nhánh, và các nhánh mới hoặc đã đổi từ lúc đó.
+      - Cây có hơn một agent đang chạy thì hiện số agent.
       - Agent là chương trình người dùng chỉ định trong cài đặt, không lấy từ repo hay đầu ra của model
       - Hiện trạng thái từng agent, dừng được từng agent; đóng Desk thì hỏi trước khi dừng agent đang chạy
       - Ghi rõ trên giao diện agent nào gửi mã tới nhà cung cấp trên mây
       - Đạt mọi điều kiện cho Desk ở tài liệu an toàn
-    evidence: [desk/src/agents.rs, desk/src/commands.rs, desk/tests/agents.rs, desk/tests/agent_schema.rs, desk/tests/ipc.rs, ui/src/screens/Agents.tsx]
+    evidence: [desk/src/agents.rs, desk/src/commands.rs, desk/tests/agents.rs, desk/tests/agent_schema.rs, desk/tests/ipc.rs, desk/tests/workspace.rs, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/agentText.test.ts]
 
   - id: REQ-033
     title: Soát diff của worktree trước khi gộp
@@ -382,4 +385,4 @@ requirements:
       - Xem diff của từng worktree so với nhánh gốc, theo tệp và theo dòng
       - Ghi nhận xét vào dòng và gửi thành yêu cầu mới cho agent của worktree đó
       - Không tự commit, push hay mở PR; người dùng tự làm hoặc bấm từng việc
-    evidence: [src/git.rs, tests/git.rs, desk/src/review.rs, desk/tests/ipc.rs, ui/src/screens/DiffPanel.tsx, ui/src/review.ts, ui/src/review.test.ts]
+    evidence: [src/git.rs, tests/git.rs, desk/src/review.rs, desk/tests/ipc.rs, ui/src/screens/DiffPanel.tsx, ui/src/screens/CommentsPanel.tsx, ui/src/review.ts, ui/src/review.test.ts]

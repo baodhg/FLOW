@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { EMPTY_CENTRE, activeTab, closeTab, groupOf, isCentre, keepTabs, moveTab, moveToSide, openTab, resizeGroups, selectTab, splitGroup, tabKey } from "./workspaceLayout.ts";
+import type { Centre, WorkTab } from "./workspaceLayout.ts";
+
+const agent = (session: number): WorkTab => ({ kind: "agent", session, worktree: "." });
+const file = (path: string, isPreview = false): WorkTab => ({ kind: "file", path, worktree: ".", isPreview });
+const diff: WorkTab = { kind: "diff", worktree: "." };
+const open = (tabs: WorkTab[], start: Centre = EMPTY_CENTRE) => tabs.reduce((centre, tab) => openTab(centre, tab), start);
+const names = (centre: Centre) => Object.fromEntries(Object.entries(centre.groups).map(([id, group]) => [id, group.tabs.map(tabKey)]));
+
+test("mở tab thì thêm sau tab đang đứng, mở lại thì chỉ chọn", () => {
+  const centre = open([agent(1), agent(2)]);
+  const first = selectTab(centre, tabKey(agent(1)));
+  const three = openTab(first, diff);
+  assert.deepEqual(names(three), { main: ["agent:1", "diff:.", "agent:2"] });
+  assert.equal(tabKey(activeTab(openTab(three, agent(2)))!), "agent:2");
+  assert.deepEqual(names(openTab(three, agent(2))), names(three));
+});
+
+test("tệp xem lướt được thay bằng tệp xem lướt kế tiếp, tệp đã ghim thì giữ", () => {
+  const browsing = open([file("a.ts", true), file("b.ts", true)]);
+  assert.deepEqual(names(browsing), { main: ["file:b.ts"] });
+  const pinned = openTab(browsing, file("b.ts"));
+  assert.deepEqual(names(openTab(pinned, file("c.ts", true))), { main: ["file:b.ts", "file:c.ts"] });
+  assert.deepEqual(names(openTab(openTab(pinned, file("b.ts", true)), file("c.ts", true))), { main: ["file:b.ts", "file:c.ts"] });
+});
+
+test("chia nhóm thì tab đang đứng sang nhóm mới; nhóm một tab thì nhóm mới để trống", () => {
+  const two = splitGroup(open([agent(1), diff]), "row", "g2");
+  assert.deepEqual(two.tree, { direction: "row", ratio: 0.5, first: "main", second: "g2" });
+  assert.deepEqual(names(two), { main: ["agent:1"], g2: ["diff:."] });
+  assert.equal(two.active, "g2");
+  const empty = splitGroup(open([agent(1)]), "column", "g2");
+  assert.deepEqual(names(empty), { main: ["agent:1"], g2: [] });
+});
+
+test("đóng tab cuối của một nhóm thì nhóm bên cạnh lấy lại chỗ, nhóm cuối cùng thì ở lại", () => {
+  const two = splitGroup(open([agent(1), diff]), "row", "g2");
+  const one = closeTab(two, "diff:.");
+  assert.equal(one.tree, "main");
+  assert.equal(one.active, "main");
+  assert.deepEqual(names(closeTab(one, "agent:1")), { main: [] });
+});
+
+test("đóng tab đang đứng thì sang tab kế bên, đóng tab khác thì đứng yên", () => {
+  const three = open([agent(1), agent(2), agent(3)]);
+  assert.equal(tabKey(activeTab(closeTab(selectTab(three, "agent:2"), "agent:2"))!), "agent:3");
+  assert.equal(tabKey(activeTab(closeTab(three, "agent:3"))!), "agent:2");
+  assert.equal(tabKey(activeTab(closeTab(three, "agent:1"))!), "agent:3");
+});
+
+test("kéo tab sang nhóm khác đúng vị trí, nhóm nguồn trống thì mất", () => {
+  const two = splitGroup(open([agent(1), agent(2), diff]), "row", "g2");
+  const moved = moveTab(two, "agent:2", "g2", 0);
+  assert.deepEqual(names(moved), { main: ["agent:1"], g2: ["agent:2", "diff:."] });
+  assert.equal(moved.active, "g2");
+  const last = moveTab(moved, "agent:1", "g2", 2);
+  assert.deepEqual(names(last), { g2: ["agent:2", "diff:.", "agent:1"] });
+  assert.equal(last.tree, "g2");
+});
+
+test("đổi thứ tự trong cùng nhóm tính vị trí theo hàng tab đang thấy", () => {
+  const three = open([agent(1), agent(2), agent(3)]);
+  assert.deepEqual(names(moveTab(three, "agent:1", "main", 2)), { main: ["agent:2", "agent:1", "agent:3"] });
+  assert.deepEqual(names(moveTab(three, "agent:3", "main", 0)), { main: ["agent:3", "agent:1", "agent:2"] });
+  assert.deepEqual(names(moveTab(three, "agent:2", "main", 2)), names(three));
+});
+
+test("thả tab vào một cạnh thì tạo nhóm mới ở cạnh đó", () => {
+  const two = open([agent(1), diff]);
+  assert.deepEqual(moveToSide(two, "diff:.", "main", "left", "g2").tree, { direction: "row", ratio: 0.5, first: "g2", second: "main" });
+  assert.deepEqual(moveToSide(two, "diff:.", "main", "down", "g2").tree, { direction: "column", ratio: 0.5, first: "main", second: "g2" });
+  const alone = open([diff]);
+  assert.equal(moveToSide(alone, "diff:.", "main", "right", "g2"), alone);
+});
+
+test("bỏ tab không còn dùng được thì nhóm trống cũng mất", () => {
+  const two = splitGroup(open([agent(1), diff]), "row", "g2");
+  const kept = keepTabs(two, (tab) => tab.kind !== "agent");
+  assert.deepEqual(names(kept), { g2: ["diff:."] });
+  assert.equal(kept.tree, "g2");
+  assert.equal(groupOf(kept, "agent:1"), undefined);
+  assert.equal(keepTabs(kept, () => true), kept);
+});
+
+test("đổi cỡ hai nhóm có chặn dưới và chặn trên", () => {
+  const two = splitGroup(open([agent(1), diff]), "row", "g2");
+  assert.deepEqual(resizeGroups(two, [], 0.99).tree, { direction: "row", ratio: 0.9, first: "main", second: "g2" });
+});
+
+test("chỉ nhận cách sắp xếp đã lưu khi cây nhóm và danh sách tab khớp nhau", () => {
+  const two = splitGroup(open([agent(1), diff, file("a.ts")]), "row", "g2");
+  assert.ok(isCentre(JSON.parse(JSON.stringify(two))));
+  assert.ok(isCentre(EMPTY_CENTRE));
+  for (const broken of [
+    null,
+    {},
+    { ...two, active: "gone" },
+    { ...two, tree: "main" },
+    { ...two, tree: { direction: "row", ratio: 0.5, first: "main", second: "main" } },
+    { ...two, tree: { direction: "row", ratio: 5, first: "main", second: "g2" } },
+    { ...two, groups: { ...two.groups, g2: { tabs: [{ kind: "file" }], current: undefined } } },
+    { ...two, groups: { ...two.groups, g2: { tabs: [diff, diff], current: "diff:." } } },
+    { ...two, groups: { ...two.groups, main: { tabs: [agent(1)], current: "agent:9" } } },
+  ]) assert.equal(isCentre(broken), false, JSON.stringify(broken));
+});

@@ -1,12 +1,13 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import type { ITheme } from "@xterm/xterm";
-import { acknowledgeTerminal, closeTerminal, openTerminal, resizeTerminal, toFailure, writeTerminal } from "../core";
-import type { Failure, TerminalEvent } from "../core";
+import { acknowledgeTerminal, attachAgent, closeTerminal, openTerminal, resizeTerminal, toFailure, writeTerminal } from "../core";
+import type { Failure, TerminalEvent, TerminalSize } from "../core";
 import { orderedInput, startsAgain } from "../terminalInput";
 import { exitLine, failureLine } from "../terminalText";
 
 export const SCROLLBACK_LINES = 5000;
+export const HISTORY_BYTES = 1024 * 1024;
 const ACKNOWLEDGE_BYTES = 64 * 1024;
 const HIDE_CURSOR = "\x1b[?25l";
 const LEAVE_ALTERNATE_SCREEN = "\x1b[?1049l";
@@ -55,6 +56,23 @@ export interface SessionPlace {
   path: string;
 }
 
+interface Connection {
+  open: (size: TerminalSize, onMessage: (message: ArrayBuffer | TerminalEvent) => void) => Promise<number>;
+  close: (id: number) => Promise<unknown>;
+  keepsOutput: boolean;
+}
+
+const shellAt = (place: SessionPlace): Connection => ({ open: (size, onMessage) => openTerminal(place.path, size, onMessage), close: closeTerminal, keepsOutput: false });
+
+export const agentConnection = (id: number): Connection => ({
+  open: async (_, onMessage) => {
+    await attachAgent(id, onMessage);
+    return id;
+  },
+  close: async () => undefined,
+  keepsOutput: true,
+});
+
 export interface SessionState {
   status: "starting" | "running" | "exited" | "failed";
   process: string;
@@ -81,13 +99,21 @@ export class TerminalSession {
   private id: number | undefined;
   private announceOpen: () => void = () => undefined;
   private readonly opened = new Promise<void>((resolve) => (this.announceOpen = resolve));
+  private readonly connection: Connection;
+  private readonly mirrors = new Set<Terminal>();
+  private history: Uint8Array[] = [];
+  private historyBytes = 0;
+  private keptBytes = 0;
+  private appearance = { theme: "light", fontSize: 0 };
   private hasStarted = false;
+  private isDisplayed = false;
   private wantsFocus = false;
   private isDisposed = false;
   private unacknowledged = 0;
 
-  constructor(place: SessionPlace, fontSize: number) {
+  constructor(place: SessionPlace, fontSize: number, connection = shellAt(place)) {
     this.place = place;
+    this.connection = connection;
     this.host.className = "terminal-host";
     this.terminal = new Terminal({
       fontFamily: FONT,
@@ -103,7 +129,10 @@ export class TerminalSession {
     this.input = orderedInput((text) => this.whenOpen((id) => writeTerminal(id, text)), onFailure);
     this.resize = orderedInput(() => this.whenOpen((id) => resizeTerminal(id, this.size())), onFailure);
     this.terminal.onData(this.input);
-    this.terminal.onResize(() => this.resize("resize"));
+    this.terminal.onResize(({ cols, rows }) => {
+      this.resize("resize");
+      for (const mirror of this.mirrors) mirror.resize(cols, rows);
+    });
     this.terminal.onLineFeed(() => {
       if (!this.state.hasTrimmedLines && this.terminal.buffer.normal.length >= SCROLLBACK_LINES + this.terminal.rows) this.update({ hasTrimmedLines: true });
     });
@@ -122,11 +151,29 @@ export class TerminalSession {
 
   attach(parent: HTMLElement) {
     parent.append(this.host);
+    this.applyAppearance();
     this.observer.observe(this.host);
-    if (this.hasStarted) return this.fit();
-    this.hasStarted = true;
-    void this.start();
+    if (this.isDisplayed) return this.fit();
+    this.isDisplayed = true;
+    void this.display();
   }
+
+  mirrorInto(parent: HTMLElement): () => void {
+    const { theme, fontSize } = this.terminal.options;
+    const mirror = new Terminal({ fontFamily: FONT, fontSize, lineHeight: 1.25, scrollback: SCROLLBACK_LINES, minimumContrastRatio: 4.5, disableStdin: true, cursorInactiveStyle: "none", theme, cols: this.terminal.cols, rows: this.terminal.rows, linkHandler: { activate: () => undefined } });
+    mirror.open(parent);
+    mirror.attachCustomKeyEventHandler(() => false);
+    for (const bytes of this.history) mirror.write(bytes);
+    this.mirrors.add(mirror);
+    this.applyAppearance();
+    void this.connect();
+    return () => {
+      this.mirrors.delete(mirror);
+      mirror.dispose();
+    };
+  }
+
+  forgottenBytes = () => this.historyBytes - this.keptBytes;
 
   detach(parent: HTMLElement) {
     if (this.host.parentElement === parent) this.host.remove();
@@ -138,7 +185,15 @@ export class TerminalSession {
   }
 
   setAppearance(theme: string, fontSize: number) {
-    const styles = getComputedStyle(this.host);
+    this.appearance = { theme, fontSize };
+    if (this.host.isConnected || this.mirrors.size > 0) this.applyAppearance();
+  }
+
+  private applyAppearance() {
+    const { theme, fontSize } = this.appearance;
+    const source = this.host.isConnected ? this.host : [...this.mirrors][0]?.element;
+    if (!source || fontSize === 0) return;
+    const styles = getComputedStyle(source);
     const token = (name: string) => styles.getPropertyValue(name).trim();
     const ink = token("--fl-ink");
     this.terminal.options.theme = {
@@ -152,6 +207,10 @@ export class TerminalSession {
       scrollbarSliderHoverBackground: `${ink}40`,
       scrollbarSliderActiveBackground: `${ink}59`,
     };
+    for (const mirror of this.mirrors) {
+      mirror.options.theme = this.terminal.options.theme;
+      mirror.options.fontSize = fontSize;
+    }
     if (this.terminal.options.fontSize !== fontSize) {
       this.terminal.options.fontSize = fontSize;
       this.fit();
@@ -185,18 +244,25 @@ export class TerminalSession {
     this.isDisposed = true;
     this.observer.disconnect();
     this.host.remove();
+    this.mirrors.forEach((mirror) => mirror.dispose());
     this.terminal.dispose();
     if (this.id !== undefined) void this.close(this.id);
   }
 
-  private async start() {
+  private async display() {
     await document.fonts.load(`${this.terminal.options.fontSize}px ${FONT}`);
     if (this.isDisposed) return;
     this.terminal.open(this.host);
     this.fit();
     if (this.wantsFocus) this.terminal.focus();
+    await this.connect();
+  }
+
+  private async connect() {
+    if (this.hasStarted) return;
+    this.hasStarted = true;
     try {
-      const id = await openTerminal(this.place.path, this.size(), (message) => this.receive(message));
+      const id = await this.connection.open(this.size(), (message) => this.receive(message));
       this.id = id;
       this.announceOpen();
       if (this.isDisposed) return void this.close(id);
@@ -213,6 +279,8 @@ export class TerminalSession {
     if (message instanceof ArrayBuffer) {
       const bytes = new Uint8Array(message);
       this.terminal.write(bytes, () => this.acknowledge(bytes.length));
+      if (this.connection.keepsOutput) this.remember(bytes);
+      for (const mirror of this.mirrors) mirror.write(bytes);
     } else if (message.kind === "discarded") {
       this.update({ discardedBytes: message.bytes });
     } else if (message.kind === "foreground") {
@@ -222,6 +290,13 @@ export class TerminalSession {
       this.printLast(exitLine(message.code, message.signal));
       this.update({ status: "exited", code: message.code, signal: message.signal });
     }
+  }
+
+  private remember(bytes: Uint8Array) {
+    this.history.push(bytes);
+    this.historyBytes += bytes.length;
+    this.keptBytes += bytes.length;
+    while (this.keptBytes > HISTORY_BYTES && this.history.length > 1) this.keptBytes -= this.history.shift()!.length;
   }
 
   private acknowledge(bytes: number) {
@@ -239,7 +314,7 @@ export class TerminalSession {
 
   private async close(id: number) {
     try {
-      await closeTerminal(id);
+      await this.connection.close(id);
     } catch (reason) {
       console.error("cannot close the terminal", reason);
     }

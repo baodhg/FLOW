@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use flow_desk::folder::Selection;
+use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
@@ -38,6 +39,7 @@ impl Received {
 struct Desk {
     app: App<MockRuntime>,
     pages: Arc<Mutex<HashMap<u32, Received>>>,
+    _home: TempDir,
 }
 
 #[cfg(test)]
@@ -70,11 +72,17 @@ impl Desk {
             true
         });
         let terminals = Terminals::new(Some(PathBuf::from(shell)), Some(guard));
-        let app = flow_desk::configure(builder, selection, terminals)
+        let home = TempDir::new().unwrap();
+        let settings = SettingsFile::new(home.path().join("settings.json"));
+        let app = flow_desk::configure(builder, selection, terminals, settings)
             .build(flow_desk::context())
             .unwrap();
         flow_desk::window::open(app.handle()).unwrap();
-        Self { app, pages }
+        Self {
+            app,
+            pages,
+            _home: home,
+        }
     }
 
     fn call(&self, command: &str, input: Value) -> Result<Value, Value> {
@@ -406,7 +414,7 @@ fn đầu_ra_dừng_gửi_khi_trang_chưa_đọc_kịp_và_đếm_phần_bị_b�
 }
 
 #[test]
-fn liệt_kê_worktree_và_không_cho_mở_worktree_nằm_ngoài() {
+fn mở_terminal_trong_worktree_và_từ_chối_worktree_nằm_ngoài() {
     let parent = TempDir::new().unwrap();
     let root = parent.path().join("repo");
     fs::create_dir(&root).unwrap();
@@ -424,20 +432,7 @@ fn liệt_kê_worktree_và_không_cho_mở_worktree_nằm_ngoài() {
     git(&["worktree", "add", "-q", "-b", "inside", ".worktrees/inside"]);
     git(&["worktree", "add", "-q", "-b", "outside", "../outside"]);
     let desk = Desk::open(&root);
-    let answer = desk.call("terminal_folders", json!({})).unwrap();
-    let folders = answer["data"]["folders"].as_array().unwrap();
-    let listed = folders
-        .iter()
-        .map(|folder| (folder["branch"].as_str().unwrap(), &folder["path"]))
-        .collect::<Vec<_>>();
-    assert_eq!(
-        listed,
-        [
-            ("main", &json!("")),
-            ("inside", &json!(".worktrees/inside")),
-            ("outside", &Value::Null),
-        ]
-    );
+    assert!(desk.open_terminal("../outside", 4).is_err());
     let id = desk.open_terminal(".worktrees/inside", 4).unwrap();
     desk.write(&id, "git branch --show-current\n");
     desk.wait_for_output(4, "inside\r\n");

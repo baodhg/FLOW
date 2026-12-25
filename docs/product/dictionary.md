@@ -72,18 +72,6 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 | `Worktree.untracked` | số nguyên | Số tệp chưa theo dõi |
 | `Worktree.ahead` | số nguyên | Số commit đi trước upstream |
 | `Worktree.behind` | số nguyên | Số commit đi sau upstream |
-| `WorktreeList.worktrees` | danh sách `WorktreeChoice` | Các worktree nằm trong phạm vi thư mục đã mở |
-| `WorktreeList.unreadable` | danh sách `UnreadableRepository` | Repo không đọc được, kèm lý do |
-| `WorktreeList.skipped` | số nguyên | Số repo và mục không hiện |
-| `WorktreeChoice.id` | chuỗi hoặc null | Đường dẫn tương đối dùng để chọn worktree; null nếu ở ngoài thư mục đã mở |
-| `WorktreeChoice.path` | chuỗi | Đường dẫn worktree |
-| `WorktreeChoice.repository` | chuỗi | Tên thư mục repo |
-| `WorktreeChoice.base_branch` | chuỗi hoặc null | Nhánh gốc của repo |
-| `WorktreeChoice.branch` | chuỗi hoặc null | Nhánh worktree; null nếu tách rời |
-| `WorktreeChoice.changed` | số nguyên | Số tệp đã theo dõi có thay đổi |
-| `WorktreeChoice.untracked` | số nguyên | Số tệp chưa theo dõi |
-| `UnreadableRepository.path` | chuỗi | Đường dẫn repo không đọc được |
-| `UnreadableRepository.reason` | chuỗi | Lý do không đọc được repo |
 | `DiffReport.worktree` | chuỗi | Worktree được đọc |
 | `DiffReport.base_branch` | chuỗi | Gốc diff: `--base` nếu được chỉ định, nếu không lần lượt là `origin/HEAD`, `main`, `master` |
 | `DiffReport.merge_base` | chuỗi | Mã commit của merge-base giữa gốc và HEAD |
@@ -135,17 +123,38 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.id` | số nguyên | Mã phiên Desk cấp |
 | `AgentSessionInfo.name` | chuỗi | Tên phiên |
 | `AgentSessionInfo.provider` | chuỗi | Nhà cung cấp hiện trên giao diện |
-| `AgentSessionInfo.branch` | chuỗi | Nhánh worktree |
-| `AgentSessionInfo.worktree` | đường dẫn | Worktree do FLOW tạo |
+| `AgentSessionInfo.branch` | chuỗi | Nhánh của cây lúc phiên bắt đầu |
+| `AgentSessionInfo.worktree` | đường dẫn | Cây agent đang chạy |
+| `AgentSessionInfo.owns_worktree` | đúng hoặc sai | Đúng khi FLOW tạo worktree cho phiên này; chỉ khi đó mới xoá được từ phiên |
 | `AgentSessionInfo.state` | chuỗi | `running`, `waiting`, `exited` hoặc `failed` |
 | `AgentSessionInfo.exit_code` | số nguyên hoặc null | Mã thoát agent |
-| `AgentSessionInfo.last_output` | chuỗi | Đầu ra gần nhất, hiện dạng văn bản |
-| `AgentSessionInfo.discarded_output_bytes` | số nguyên | Byte đầu ra bị bỏ do giới hạn scrollback |
+| `AgentSessionInfo.running_seconds` | số nguyên | Số giây đã chạy; dừng đếm khi tiến trình kết thúc |
 | `AgentSessionInfo.error` | chuỗi hoặc null | Lỗi tiến trình hoặc đọc đầu ra |
-| `AgentSessionView.session` | `AgentSessionInfo` | Trường Rust trải ra cùng cấp trong IPC |
-| `AgentSessionView.changed_files` | số nguyên | Số tệp đổi theo `flow_local::git` |
-| `AgentSessionView.added_lines` | số nguyên | Số dòng thêm theo diff đọc từ `flow_local::git` |
-| `AgentSessionView.removed_lines` | số nguyên | Số dòng xoá theo diff đọc từ `flow_local::git` |
+| `WorktreeList.worktrees` | danh sách `WorktreeChoice` | Worktree của các repo trong thư mục đang mở |
+| `WorktreeList.unreadable` | danh sách `UnreadableRepository` | Repo không đọc được |
+| `WorktreeList.skipped` | số nguyên | Số liên kết tượng trưng không đi theo |
+| `WorktreeChoice.id` | chuỗi hoặc null | Mã worktree: đường dẫn tính từ thư mục đang mở, `.` là chính thư mục đó; đường dẫn đầy đủ khi nằm trong thư mục worktree đã chọn; null khi nằm ngoài cả hai hoặc không còn trên đĩa |
+| `WorktreeChoice.path` | chuỗi | Đường dẫn đầy đủ để hiển thị |
+| `WorktreeChoice.repository` | chuỗi | Tên thư mục của worktree gốc |
+| `WorktreeChoice.base_branch` | chuỗi hoặc null | Nhánh của worktree gốc |
+| `WorktreeChoice.branch` | chuỗi hoặc null | Nhánh; null nếu tách rời |
+| `WorktreeChoice.changed` | số nguyên | Số tệp đã theo dõi có thay đổi chưa commit |
+| `WorktreeChoice.untracked` | số nguyên | Số mục chưa theo dõi |
+| `UnreadableRepository.path` | chuỗi | Đường dẫn repo |
+| `UnreadableRepository.reason` | chuỗi | Lý do không đọc được |
+| `FolderListing.entries` | danh sách `FolderEntry` | Mục trực tiếp trong một thư mục, theo luật bỏ qua của repo |
+| `FolderListing.omitted` | số nguyên | Số mục không liệt kê vì `.gitignore` hoặc là liên kết tượng trưng |
+| `FolderEntry.name` | chuỗi | Tên tệp hoặc thư mục |
+| `FolderEntry.is_folder` | đúng hoặc sai | Là thư mục |
+| `FolderEntry.skipped` | chuỗi hoặc null | Lý do FLOW không đọc mục này |
+
+Tham số trang gửi lên:
+
+| Tham số | Nghĩa |
+|---|---|
+| `options` của `search` | `case`, `word`, `regex`, và `scope`: danh sách mã worktree, vắng là cả thư mục đang mở |
+| `place` của `create_agent_session` | `kind` là `new_worktree`, kèm `name` và `base`, hoặc `here` để chạy trong cây có sẵn |
+| `name`, `value` của `save_interface` | Tên và giá trị một phần bố cục, lưu dưới khoá `interface` của tệp cài đặt; `null` là xoá |
 
 ### Lớp bọc chung
 
@@ -239,14 +248,6 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `run_git` | — | Lệnh git chỉ đọc, tắt hook, pager, fsmonitor, external diff và config toàn cục |
 
 ### Terminal trong Desk
-
-| Trường | Kiểu | Nghĩa |
-|---|---|---|
-| `TerminalFolders.folders` | danh sách `TerminalFolder` | Repo và worktree tìm thấy, kèm thư mục đang mở |
-| `TerminalFolders.skipped` | số nguyên | Số liên kết tượng trưng và repo không đọc được |
-| `TerminalFolder.path` | chuỗi hoặc null | Đường dẫn tương đối để mở terminal; null khi nằm ngoài thư mục đang mở |
-| `TerminalFolder.location` | chuỗi | Đường dẫn đầy đủ, chỉ để hiện |
-| `TerminalFolder.branch` | chuỗi hoặc null | Nhánh; null khi không ở nhánh nào |
 
 Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân biệt bằng trường `kind`:
 

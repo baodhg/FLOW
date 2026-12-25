@@ -1,0 +1,469 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { pastedText } from "../agentText";
+import { writeTerminal } from "../core";
+import type { AgentSession, Failure, Meta, OpenedFolder, WorktreeChoice } from "../core";
+import type { InterfaceStore } from "../interfaceStore";
+import {
+  AgentIcon,
+  AppShell,
+  Button,
+  CodeSearchIcon,
+  CommandMenu,
+  DEFAULT_SHELL_LAYOUT,
+  DiffIcon,
+  FileIcon,
+  FlowMark,
+  FolderIcon,
+  PlusIcon,
+  RefreshIcon,
+  RightBarIcon,
+  SearchIcon,
+  Separator,
+  Sidebar,
+  SidebarIcon,
+  SplitDownIcon,
+  SplitRightIcon,
+  TerminalIcon,
+  ToCentreIcon,
+  ToPanelIcon,
+  clamp,
+} from "../kit";
+import type { Command, DiffMode, ShellLayout } from "../kit";
+import { pathIn } from "../searchHits";
+import type { SplitDirection } from "../terminalLayout";
+import { activeTab, closeGroup, closeTab, moveTab, moveToSide, openTab, resizeGroups, selectGroup, splitGroup, tabKey, tabsOf } from "../workspaceLayout";
+import type { Centre, WorkTab } from "../workspaceLayout";
+import { EMPTY_WORKSPACE, centreSet, isWorkspaceState, panelSet, terminalToCentre, terminalToPanel, withAgents, withoutWorktree } from "../workspaceState";
+import type { WorkspaceState } from "../workspaceState";
+import { AgentState } from "./AgentParts";
+import { AgentTab } from "./AgentTab";
+import { CentreTerminal } from "./CentreTerminal";
+import { CommentsPanel } from "./CommentsPanel";
+import { DiffTab } from "./DiffTab";
+import { FailureNotice } from "./FailureNotice";
+import { FileTab } from "./FileTab";
+import { FilesPanel } from "./FilesPanel";
+import { NewAgent } from "./NewAgent";
+import { ReviewKeeper, ReviewShelf, ReviewView, branchName, firstChoice } from "./ReviewContext";
+import { ReviewFilesPanel } from "./ReviewFilesPanel";
+import { SearchPanel } from "./SearchPanel";
+import { RIGHT_PANELS, RightIcons } from "./SideBars";
+import type { RightPanel } from "./SideBars";
+import { TabGroups } from "./TabGroups";
+import type { TabFace } from "./TabGroups";
+import { START_DOCK, TerminalDock, isDockLayout, unfolded } from "./TerminalDock";
+import { WorktreeTree } from "./WorktreeTree";
+import { isActive } from "./useAgents";
+import type { Agents, ShownAgent } from "./useAgents";
+import { useCodeSearch } from "./useCodeSearch";
+import type { SearchToggle } from "./useCodeSearch";
+import { useInterface } from "./useInterface";
+import { useNarrow } from "./useNarrow";
+import { useWorktrees } from "./useReview";
+import { useReviewSession } from "./useReviewNotes";
+import { useStable } from "./useStable";
+import { useTerminals } from "./useTerminals";
+import { branchTrail, placeLabel, worktreeId } from "./worktrees";
+
+export interface RightLayout {
+  panel: RightPanel;
+  width: number;
+  isOpen: boolean;
+}
+
+export const START_SHELL: ShellLayout = { ...DEFAULT_SHELL_LAYOUT, width: 248 };
+export const START_RIGHT: RightLayout = { panel: "changes", width: 300, isOpen: true };
+const KEPT_FOLDERS = 20;
+const RIGHT_MIN = 220;
+const RIGHT_MAX = 560;
+const RIGHT_CLOSE = 140;
+const RIGHT_STEP = 16;
+const ROOT = ".";
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const isDiffMode = (value: unknown): value is DiffMode => value === "inline" || value === "split";
+export const isShellLayout = (value: unknown): value is ShellLayout => {
+  const layout = value as ShellLayout | null;
+  return typeof layout?.width === "number" && layout.width >= 150 && layout.width <= 300 && typeof layout.collapsed === "boolean";
+};
+export const isRightLayout = (value: unknown): value is RightLayout => {
+  const layout = value as RightLayout | null;
+  return typeof layout?.width === "number" && layout.width >= RIGHT_MIN && layout.width <= RIGHT_MAX && layout.panel in RIGHT_PANELS && typeof layout.isOpen === "boolean";
+};
+
+interface WorkspaceProps {
+  store: InterfaceStore;
+  folder: OpenedFolder | undefined;
+  failure: Failure | undefined;
+  agents: Agents;
+  theme: string;
+  codeSize: number;
+  searchToggles: Record<SearchToggle, boolean>;
+  isShown: boolean;
+  commands: Command[];
+  onCommand: (id: string) => void;
+  onShow: () => void;
+  onOpenFolder: () => void;
+  onAgentSettings: () => void;
+  onRead: (meta: Meta) => void;
+}
+
+export function Workspace({ store, folder, failure, agents, theme, codeSize, searchToggles, isShown, commands, onCommand, onShow, onOpenFolder, onAgentSettings, onRead }: WorkspaceProps) {
+  const root = folder?.path;
+  const [saved, setSaved] = useInterface(store, "workspaces", {}, isRecord);
+  const isNarrow = useNarrow();
+  const [shell, setShell] = useInterface(store, "shell-layout", START_SHELL, isShellLayout);
+  const [dock, setDock] = useInterface(store, "terminal-dock", START_DOCK, isDockLayout);
+  const [right, setRight] = useInterface(store, "right-bar", START_RIGHT, isRightLayout);
+  const [diffMode, setDiffMode] = useInterface<DiffMode>(store, "diff-mode", "inline", isDiffMode);
+  const kept = root === undefined ? undefined : saved[root];
+  const state = useMemo(() => (isWorkspaceState(kept) ? kept : EMPTY_WORKSPACE), [kept]);
+  const { centre } = state;
+  const update = useStable((change: (state: WorkspaceState) => WorkspaceState) => {
+    if (root === undefined) return;
+    setSaved((all) => {
+      const { [root]: before, ...others } = all;
+      const current = isWorkspaceState(before) ? before : EMPTY_WORKSPACE;
+      const next = change(current);
+      return next === current ? all : { ...Object.fromEntries(Object.entries(others).slice(1 - KEPT_FOLDERS)), [root]: next };
+    });
+  });
+  const arrange = (change: (centre: Centre) => Centre) => update((current) => ({ ...current, centre: change(current.centre) }));
+
+  const list = useWorktrees(root);
+  const choices = list.data?.worktrees ?? [];
+  const isKnown = state.worktree !== undefined && (list.isBusy || choices.some(({ id }) => id === state.worktree));
+  const selected = isKnown ? state.worktree : firstChoice(choices);
+  const place = selected ?? ROOT;
+  const choice = choices.find(({ id }) => id !== null && id === selected);
+  const sessions = agents.sessions ?? [];
+  const here = choice ? sessions.filter((session) => session.worktree === choice.path) : [];
+
+  const review = useReviewSession(root);
+  const [shelf] = useState(() => new ReviewShelf());
+  const terminals = useTerminals({ root, state, update, theme, fontSize: codeSize });
+  const panel = terminals.at(panelSet(place), place);
+  const [output, setOutput] = useState<number>();
+  const [focusTurn, setFocusTurn] = useState(0);
+  const [searchTurn, setSearchTurn] = useState(0);
+  const [fileTurn, setFileTurn] = useState(0);
+  const [lines, setLines] = useState<Record<string, number>>({});
+  const [creating, setCreating] = useState<{ worktree: WorktreeChoice & { id: string }; anchor?: DOMRect }>();
+  const frame = useRef<HTMLDivElement>(null);
+  const middle = useRef<HTMLDivElement>(null);
+  const shown = activeTab(centre);
+
+  const show = useStable((tab: WorkTab) => {
+    onShow();
+    update((current) => ({ ...current, worktree: tab.worktree, centre: openTab(current.centre, tab) }));
+  });
+  const pickWorktree = useStable((id: string) => show({ kind: "diff", worktree: id }));
+  const idOf = (session: AgentSession) => choices.find(({ path, id }) => id !== null && path === session.worktree)?.id ?? worktreeId(root ?? "", session.worktree);
+  const pickSession = (session: AgentSession) => show({ kind: "agent", session: session.id, worktree: idOf(session) });
+  const showRight = useStable((id: RightPanel) => {
+    onShow();
+    setRight((layout) => ({ ...layout, panel: id, isOpen: true }));
+    if (id === "search") setSearchTurn((turn) => turn + 1);
+  });
+  const toggleRight = (id: RightPanel) => (right.isOpen && right.panel === id && isShown ? setRight({ ...right, isOpen: false }) : showRight(id));
+  const openFile = useStable((worktree: string, path: string, line?: number) => {
+    const full = pathIn(worktree, path);
+    setLines((all) => ({ ...all, [full]: line ?? 1 }));
+    show({ kind: "file", path: full, worktree });
+  });
+  const openHit = useStable((path: string, owner: string) => {
+    setLines(({ [path]: _, ...all }) => all);
+    show({ kind: "file", path, worktree: owner, isPreview: true });
+  });
+  const showComments = useStable(() => showRight("comments"));
+  const search = useCodeSearch(list.data, searchToggles, onRead, openHit);
+
+  const refreshAll = useStable(() => {
+    list.reload();
+    setFileTurn((turn) => turn + 1);
+  });
+  const signature = sessions.map(({ id, state: now }) => `${id}:${now}`).join();
+  const lastSignature = useRef(signature);
+  useEffect(() => {
+    if (lastSignature.current === signature) return;
+    lastSignature.current = signature;
+    refreshAll();
+  }, [signature]);
+  useEffect(() => {
+    window.addEventListener("focus", refreshAll);
+    return () => window.removeEventListener("focus", refreshAll);
+  }, []);
+  useEffect(() => {
+    if (!agents.sessions || !list.data || root === undefined) return;
+    const places = new Map(agents.sessions.map((session) => [session.id, [idOf(session), worktreeId(root, session.worktree)]]));
+    update((current) => withAgents(current, places));
+  }, [agents.sessions, list.data, root]);
+
+  const askAgent = (worktree = choice, anchor?: HTMLElement) => {
+    if (!worktree || worktree.id === null) return;
+    onShow();
+    const target = anchor ?? frame.current?.querySelector<HTMLElement>(`[data-new-agent="${CSS.escape(worktree.id)}"]`);
+    const rect = target?.getBoundingClientRect();
+    setCreating({ worktree: { ...worktree, id: worktree.id }, anchor: rect && rect.width > 0 ? rect : undefined });
+  };
+  const created = async (session: AgentSession) => {
+    await agents.refresh();
+    list.reload();
+    pickSession(session);
+  };
+
+  const target = here.filter(isActive).find((session) => shown?.kind === "agent" && shown.session === session.id) ?? here.find(isActive);
+  const send = target
+    ? async ({ text }: { text: string }) => {
+        await writeTerminal(target.id, pastedText(text));
+        await writeTerminal(target.id, "\r");
+        pickSession(target);
+      }
+    : undefined;
+
+  const newTerminal = () => {
+    onShow();
+    setOutput(undefined);
+    panel.open();
+    setDock(unfolded);
+    setFocusTurn((turn) => turn + 1);
+  };
+  const toggleDock = () => {
+    const isOpen = dock.view === "open" || dock.view === "maximized";
+    if (isShown && isOpen) return setDock({ ...dock, view: panel.tabs.tabs.length + here.length > 0 ? "folded" : "hidden" });
+    if (panel.tabs.tabs.length === 0 && root !== undefined) return newTerminal();
+    onShow();
+    setDock(unfolded);
+    setFocusTurn((turn) => turn + 1);
+  };
+  const split = (group: string, direction: SplitDirection) => arrange((current) => splitGroup(selectGroup(current, group), direction, crypto.randomUUID()));
+  const close = (tab: WorkTab) => arrange((current) => closeTab(current, tabKey(tab)));
+  const closeCurrent = () => arrange((current) => (shown ? closeTab(current, tabKey(shown)) : closeGroup(current, current.active)));
+  const closeTerminal = (tab: WorkTab) => (tab.kind === "terminal" ? terminals.at(centreSet(tab.id), tab.worktree).closeTab(tab.id) : close(tab));
+
+  const own: (Command & { run: () => void; isOff?: boolean })[] = [
+    { id: "ws:agent", label: "Phiên agent mới", group: "Workspace", icon: <PlusIcon />, shortcut: "⌘N", run: () => askAgent(), isOff: !choice },
+    { id: "ws:terminal", label: "Terminal mới", group: "Workspace", icon: <TerminalIcon />, shortcut: "⌃⇧`", run: newTerminal, isOff: !folder },
+    { id: "ws:diff", label: "Diff của worktree", group: "Workspace", icon: <DiffIcon />, run: () => pickWorktree(place), isOff: !choice },
+    ...(Object.keys(RIGHT_PANELS) as RightPanel[]).map((id) => ({ id: `ws:${id}`, label: RIGHT_PANELS[id].title, group: "Khung bên phải", icon: RIGHT_PANELS[id].icon, shortcut: RIGHT_PANELS[id].shortcut, run: () => showRight(id) })),
+    { id: "ws:reload", label: "Đọc lại worktree", group: "Workspace", icon: <RefreshIcon />, run: refreshAll, isOff: !folder },
+    { id: "ws:raise", label: "Đưa terminal lên giữa", group: "Terminal", icon: <ToCentreIcon />, run: () => panel.tabs.current && update((current) => terminalToCentre(current, place, panel.tabs.current!)), isOff: !panel.tabs.current },
+    { id: "ws:lower", label: "Đưa terminal xuống khung dưới", group: "Terminal", icon: <ToPanelIcon />, run: () => shown?.kind === "terminal" && lower(shown.id), isOff: shown?.kind !== "terminal" },
+    { id: "ws:split-row", label: "Chia nhóm tab sang phải", group: "Bố cục", icon: <SplitRightIcon />, shortcut: "⌘\\", run: () => split(centre.active, "row"), isOff: !folder },
+    { id: "ws:split-column", label: "Chia nhóm tab xuống dưới", group: "Bố cục", icon: <SplitDownIcon />, shortcut: "⇧⌘\\", run: () => split(centre.active, "column"), isOff: !folder },
+    { id: "ws:left", label: shell.collapsed ? "Mở thanh bên" : "Gập thanh bên", group: "Bố cục", icon: <SidebarIcon />, shortcut: "⌘B", run: () => setShell({ ...shell, collapsed: !shell.collapsed }) },
+    { id: "ws:dock", label: "Hiện hoặc gập khung dưới", group: "Bố cục", icon: <TerminalIcon />, shortcut: "⌃`", run: toggleDock, isOff: !folder },
+    { id: "ws:right", label: right.isOpen ? "Gập khung bên phải" : "Mở khung bên phải", group: "Bố cục", icon: <RightBarIcon />, shortcut: "⌥⌘B", run: () => setRight({ ...right, isOpen: !right.isOpen }) },
+  ];
+  const usable = own.filter((command) => !command.isOff);
+  const run = (id: string) => {
+    const command = usable.find((item) => item.id === id);
+    if (!command) return onCommand(id);
+    onShow();
+    command.run();
+  };
+  const lower = (id: string) => {
+    update((current) => terminalToPanel(current, id));
+    setOutput(undefined);
+    setDock(unfolded);
+  };
+
+  const onKey = useStable((event: KeyboardEvent) => {
+    const isCommand = event.metaKey && !event.ctrlKey;
+    const byCode: Record<string, string> = { KeyE: "ws:files", KeyF: "ws:search", KeyR: "ws:changes", KeyM: "ws:comments" };
+    let id: string | undefined;
+    if (event.ctrlKey && !event.metaKey && !event.altKey && event.code === "Backquote") id = event.shiftKey ? "ws:terminal" : "ws:dock";
+    else if (isCommand && event.altKey && event.code === "KeyB") id = "ws:right";
+    else if (isCommand && event.shiftKey && !event.altKey && byCode[event.code]) id = byCode[event.code];
+    else if (isCommand && !event.altKey && event.code === "Backslash") id = event.shiftKey ? "ws:split-column" : "ws:split-row";
+    else if (isCommand && !event.altKey && !event.shiftKey && event.code === "KeyN") id = "ws:agent";
+    else if (isCommand && !event.altKey && !event.shiftKey && event.code === "KeyW" && isShown) {
+      event.preventDefault();
+      return closeCurrent();
+    }
+    if (id === undefined) return;
+    event.preventDefault();
+    const wanted = id.slice(3);
+    if (wanted in RIGHT_PANELS) toggleRight(wanted as RightPanel);
+    else run(id);
+  });
+  useEffect(() => {
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const branchOf = (worktree: string) => {
+    const found = choices.find(({ id }) => id === worktree);
+    return found ? branchName(found) : (worktree === ROOT ? (folder?.name ?? "") : worktree.split("/").at(-1)!);
+  };
+  const face = (tab: WorkTab): TabFace => {
+    if (tab.kind === "diff") return { icon: <DiffIcon />, name: branchOf(tab.worktree), tip: `Diff ${branchOf(tab.worktree)}` };
+    if (tab.kind === "file") {
+      const { name, folder: inside } = placeLabel(tab.worktree, tab.path);
+      return { icon: <FileIcon />, name, tip: [branchOf(tab.worktree), [inside, name].filter(Boolean).join("/")].join("\n") };
+    }
+    if (tab.kind === "agent") {
+      const session = sessions.find(({ id }) => id === tab.session);
+      return session ? { icon: <AgentState session={session} />, name: session.name, detail: branchOf(tab.worktree).split("/").at(-1), tip: branchTrail(session, choices.find(({ path }) => path === session.worktree)).join(" → ") } : { icon: <AgentIcon />, name: "agent" };
+    }
+    const pane = terminals.at(centreSet(tab.id), tab.worktree).active;
+    return { icon: <TerminalIcon />, name: (pane && terminals.session(pane)?.snapshot().process) || "terminal", detail: branchOf(tab.worktree).split("/").at(-1) };
+  };
+  const body = (tab: WorkTab, isCurrent: boolean): ReactNode => {
+    if (tab.kind === "diff") return <DiffTab key={tab.worktree} shelf={shelf} worktree={tab.worktree} mode={diffMode} onMode={setDiffMode} onComments={showComments} onOpenFile={openFile} />;
+    if (tab.kind === "file") {
+      return <FileTab key={tab.path} path={tab.path} worktree={tab.worktree} line={lines[tab.path]} version={`${search.meta?.request_id}:${fileTurn}`} hits={search.hits} current={search.current} step={search.step} />;
+    }
+    if (tab.kind === "terminal") return <CentreTerminal key={tab.id} terminals={terminals.at(centreSet(tab.id), tab.worktree)} isCurrent={isCurrent && isShown} onLower={() => lower(tab.id)} />;
+    const session = sessions.find(({ id }) => id === tab.session);
+    if (!session) return null;
+    const removed = async () => {
+      await agents.refresh();
+      update((current) => withoutWorktree(current, tab.worktree));
+      list.reload();
+    };
+    return <AgentTab key={session.id} session={session} worktree={choices.find(({ path }) => path === session.worktree)} terminal={agents.terminal(session)} isCurrent={isCurrent && isShown} onChanged={agents.refresh} onRemoved={removed} />;
+  };
+
+  const welcome = (
+    <div className="ws-welcome">
+      <FlowMark size="large" />
+      {failure && <FailureNotice title="Chưa mở được thư mục" failure={failure} />}
+      {folder && (
+        <>
+          <Button icon={<AgentIcon />} variant="primary" shortcutLabel="⌘N" disabled={!choice} onClick={() => askAgent()}>
+            Phiên agent mới
+          </Button>
+          <Button icon={<CodeSearchIcon />} shortcutLabel="⇧⌘F" onClick={() => showRight("search")}>
+            Tìm mã
+          </Button>
+          <Button icon={<TerminalIcon />} shortcutLabel="⌃⇧`" onClick={newTerminal}>
+            Terminal mới
+          </Button>
+        </>
+      )}
+      <Button icon={<FolderIcon />} variant={folder ? "secondary" : "primary"} shortcutLabel="⌘O" onClick={onOpenFolder}>
+        Mở thư mục
+      </Button>
+      <Button icon={<SearchIcon />} shortcutLabel="⌘K" onClick={() => frame.current?.querySelector<HTMLElement>(".fl-palette-trigger")?.click()}>
+        Tìm chức năng
+      </Button>
+    </div>
+  );
+
+  const reviewed = [...new Set([selected, ...tabsOf(centre).flatMap((tab) => (tab.kind === "diff" ? [tab.worktree] : []))])];
+  const resizeRight = (width: number) => setRight(width < RIGHT_CLOSE ? { ...right, isOpen: false } : { ...right, isOpen: true, width: clamp(width, RIGHT_MIN, RIGHT_MAX) });
+  const comments = review.notesOf(selected ?? "").comments.length;
+
+  return (
+    <div ref={frame} className="ws-view">
+      {folder && reviewed.map((worktree) => <ReviewKeeper key={worktree ?? ""} shelf={shelf} worktree={worktree} session={review} list={list} onWorktree={pickWorktree} />)}
+      <AppShell
+        layout={isNarrow ? { ...shell, collapsed: true } : shell}
+        onLayoutChange={setShell}
+        separatorLabel="Độ rộng thanh bên"
+        sidebar={
+          <Sidebar label="Worktree và agent" toggleShortcut="⌘B" collapsed={isNarrow || shell.collapsed} toggleLabel="Gập hoặc mở thanh bên" onToggle={() => setShell({ ...shell, collapsed: !shell.collapsed })}>
+            <CommandMenu
+              label="Tìm chức năng"
+              placeholder="Tìm chức năng"
+              shortcutLabel="⌘K"
+              closeLabel="Esc"
+              commands={[...usable.map(({ run: _run, isOff: _isOff, ...command }) => command), ...commands]}
+              emptyLabel={(text) => `Không có chức năng khớp “${text}”`}
+              onRun={run}
+            />
+            {folder && <WorktreeTree list={list} failure={agents.failure} sessions={sessions} selected={selected} shownSession={shown?.kind === "agent" ? shown.session : undefined} onWorktree={pickWorktree} onSession={(session: ShownAgent) => pickSession(session)} onNewAgent={askAgent} />}
+          </Sidebar>
+        }
+      >
+        <div ref={middle} className="ws-middle" data-right={right.isOpen || undefined} style={{ "--ws-right": `${right.width}px` } as CSSProperties}>
+          <div className="ws-centre" data-dock={dock.view}>
+            <TabGroups
+              centre={centre}
+              face={face}
+              body={body}
+              empty={welcome}
+              onFocusGroup={(group) => arrange((current) => selectGroup(current, group))}
+              onSelect={show}
+              onPin={(tab) => tab.kind === "file" && show({ ...tab, isPreview: false })}
+              onClose={closeTerminal}
+              onCloseGroup={(group) => arrange((current) => closeGroup(current, group))}
+              onSplit={split}
+              onMove={(key, group, index) => arrange((current) => moveTab(current, key, group, index))}
+              onMoveToSide={(key, group, side) => arrange((current) => moveToSide(current, key, group, side, crypto.randomUUID()))}
+              onResize={(path, ratio) => arrange((current) => resizeGroups(current, path, ratio))}
+            />
+            {folder && dock.view !== "hidden" && (
+              <TerminalDock
+                key={place}
+                terminals={panel}
+                canOpen
+                outputs={here.map((session) => ({ id: session.id, name: session.name, session: agents.terminal(session) }))}
+                output={here.some(({ id }) => id === output) ? output : undefined}
+                onOutput={setOutput}
+                onRaise={(tab) => update((current) => terminalToCentre(current, place, tab))}
+                focusTurn={focusTurn}
+                layout={dock}
+                onLayout={setDock}
+              />
+            )}
+          </div>
+          {right.isOpen && (
+            <>
+              <Separator
+                label="Độ rộng khung bên phải"
+                value={right.width}
+                min={RIGHT_MIN}
+                max={RIGHT_MAX}
+                onDrag={(clientX) => {
+                  const edge = middle.current?.querySelector(".ws-rail-right")?.getBoundingClientRect().left;
+                  if (edge !== undefined) resizeRight(edge - clientX);
+                }}
+                onStep={(direction) => resizeRight(clamp(right.width - direction * RIGHT_STEP, RIGHT_MIN, RIGHT_MAX))}
+                onReset={() => setRight({ ...right, width: START_RIGHT.width })}
+              />
+              <aside className="ws-right" aria-label={RIGHT_PANELS[right.panel].title}>
+                {folder ? (
+                  <ReviewView shelf={shelf} worktree={selected}>
+                    {right.panel === "files" && <FilesPanel worktree={place} title={branchOf(place)} current={shown?.kind === "file" ? shown.path : undefined} onOpen={(path, isPinned) => show({ kind: "file", path, worktree: place, isPreview: !isPinned })} />}
+                    {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} />}
+                    {right.panel === "changes" && <ChangesPanel onOpen={() => pickWorktree(place)} />}
+                    {right.panel === "comments" && <CommentsPanel agent={target?.name} onSend={send} onShow={() => pickWorktree(place)} />}
+                  </ReviewView>
+                ) : (
+                  <div className="fl-card" />
+                )}
+              </aside>
+            </>
+          )}
+          <RightIcons shown={right.isOpen ? right.panel : undefined} comments={comments} onPick={toggleRight} />
+        </div>
+      </AppShell>
+      {creating && frame.current && (
+        <NewAgent
+          worktree={creating.worktree}
+          anchor={creating.anchor}
+          root={frame.current.closest<HTMLElement>(".fl-root")!}
+          agents={agents}
+          taken={[...choices.flatMap(({ branch, path }) => [branch ?? "", path]), ...sessions.map(({ branch }) => branch)]}
+          onSettings={() => {
+            setCreating(undefined);
+            onAgentSettings();
+          }}
+          onCreated={created}
+          onClose={() => setCreating(undefined)}
+        />
+      )}
+    </div>
+  );
+}
+
+function ChangesPanel({ onOpen }: { onOpen: () => void }) {
+  return (
+    <div className="rv-panel" onClickCapture={(event) => (event.target as Element).closest(".rv-file") && onOpen()}>
+      <ReviewFilesPanel />
+    </div>
+  );
+}

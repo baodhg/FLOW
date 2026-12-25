@@ -1,14 +1,15 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import type { WorktreeChoice } from "../core";
-import { Button, EmptyState, RefreshIcon } from "../kit";
+import type { WorktreeChoice, WorktreeList } from "../core";
+import { Button, RefreshIcon } from "../kit";
 import { changePosition, placeOf, quoteOf, stepChange } from "../review";
 import type { LineRange } from "../review";
 import { saveDraft } from "../reviewNotes";
 import { FailureNotice } from "./FailureNotice";
 import { toReviewFile } from "./reviewFile";
 import type { ReviewFile } from "./reviewFile";
-import { useDiff, useWorktrees } from "./useReview";
+import { useDiff } from "./useReview";
+import type { Answer } from "./useReview";
 import type { ReviewSession } from "./useReviewNotes";
 
 interface Selection {
@@ -21,28 +22,37 @@ interface Selection {
 const rangeOf = ({ anchor, head }: Selection): LineRange => ({ first: Math.min(anchor, head), last: Math.max(anchor, head) });
 export const branchName = (choice: WorktreeChoice) => choice.branch ?? "HEAD tách rời";
 
-function firstChoice(worktrees: WorktreeChoice[]): string | undefined {
+export function firstChoice(worktrees: WorktreeChoice[]): string | undefined {
   const open = worktrees.filter((item) => item.id !== null);
   const linked = open.filter((item) => item.branch !== item.base_branch);
   const wanted = open.find((item) => item.id === ".") ?? linked.find((item) => item.changed + item.untracked > 0) ?? linked[0] ?? open[0];
   return wanted?.id ?? undefined;
 }
 
-function useReviewState(session: ReviewSession) {
-  const list = useWorktrees();
+interface ReviewInput {
+  worktree: string | undefined;
+  session: ReviewSession;
+  list: Answer<WorktreeList>;
+  onWorktree: (id: string) => void;
+}
+
+function useReviewState({ worktree, session, list, onWorktree }: ReviewInput) {
   const choices = list.data?.worktrees ?? [];
   const unreadable = list.data?.unreadable ?? [];
-  const kept = choices.some((item) => item.id !== null && item.id === session.worktree) ? session.worktree : undefined;
-  const worktree = kept ?? firstChoice(choices);
   const choice = choices.find((item) => item.id !== null && item.id === worktree);
   const diff = useDiff(worktree);
   const report = diff.data;
+  const pending = choice && choice.changed + choice.untracked;
+  const read = useRef(pending);
+  useEffect(() => {
+    if (read.current !== undefined && read.current !== pending) diff.reload();
+    read.current = pending;
+  }, [pending]);
 
   const files = useMemo(() => (report?.files ?? []).map(toReviewFile), [report]);
   const changes = useMemo(() => files.flatMap(({ blocks }, at) => blocks.map((block) => ({ ...block, at }))), [files]);
   const [selection, setSelection] = useState<Selection>();
   const [folded, setFolded] = useState<Set<string>>(new Set());
-  const [opened, setOpened] = useState<string>();
   const stack = useRef<HTMLDivElement>(null);
 
   const notes = session.notesOf(worktree ?? "");
@@ -54,7 +64,6 @@ function useReviewState(session: ReviewSession) {
 
   useEffect(() => {
     setFolded(new Set());
-    setOpened(undefined);
     setSelection(undefined);
   }, [worktree]);
 
@@ -70,7 +79,6 @@ function useReviewState(session: ReviewSession) {
   const unfold = (path: string) => setFolded((paths) => (paths.has(path) ? new Set([...paths].filter((item) => item !== path)) : paths));
   const goTo = (file: ReviewFile, block: LineRange | undefined) => {
     unfold(file.file.path);
-    setOpened(undefined);
     setSelection({ path: file.file.path, anchor: block?.last ?? 0, head: block?.first ?? 0, byHand: false });
   };
   const openFile = (path: string) => {
@@ -119,7 +127,7 @@ function useReviewState(session: ReviewSession) {
     worktree,
     choice,
     base: report?.base_branch ?? choice?.base_branch ?? "main",
-    onWorktree: session.onWorktree,
+    onWorktree,
     files,
     changes,
     position: changePosition(changes, here),
@@ -131,8 +139,6 @@ function useReviewState(session: ReviewSession) {
     folded,
     fold: (path: string) => setFolded((paths) => new Set([...paths, path])),
     unfold,
-    opened,
-    setOpened,
     openFile,
     pick,
     comment,
@@ -150,13 +156,42 @@ function useReviewState(session: ReviewSession) {
 type Review = ReturnType<typeof useReviewState>;
 const ReviewContext = createContext<Review | null>(null);
 
-export function ReviewProvider({ session, children }: { session: ReviewSession; children: ReactNode }) {
-  return <ReviewContext.Provider value={useReviewState(session)}>{children}</ReviewContext.Provider>;
+export class ReviewShelf {
+  private readonly reviews = new Map<string, Review>();
+  private readonly watchers = new Set<() => void>();
+
+  put(worktree: string, review: Review | undefined) {
+    if (review) this.reviews.set(worktree, review);
+    else this.reviews.delete(worktree);
+    for (const notify of this.watchers) notify();
+  }
+
+  get = (worktree: string) => this.reviews.get(worktree);
+
+  watch = (notify: () => void) => {
+    this.watchers.add(notify);
+    return () => void this.watchers.delete(notify);
+  };
+}
+
+const NO_WORKTREE = "";
+
+export const ReviewKeeper = memo(function ReviewKeeper({ shelf, ...input }: ReviewInput & { shelf: ReviewShelf }) {
+  const review = useReviewState(input);
+  const name = input.worktree ?? NO_WORKTREE;
+  useLayoutEffect(() => shelf.put(name, review));
+  useLayoutEffect(() => () => shelf.put(name, undefined), [shelf, name]);
+  return null;
+});
+
+export function ReviewView({ shelf, worktree = NO_WORKTREE, children }: { shelf: ReviewShelf; worktree?: string; children: ReactNode }) {
+  const review = useSyncExternalStore(shelf.watch, () => shelf.get(worktree));
+  return review && <ReviewContext.Provider value={review}>{children}</ReviewContext.Provider>;
 }
 
 export function useReview(): Review {
   const review = useContext(ReviewContext);
-  if (!review) throw new Error("useReview needs a ReviewProvider above it");
+  if (!review) throw new Error("useReview needs a ReviewView above it");
   return review;
 }
 
@@ -185,7 +220,7 @@ export function ReviewNotice() {
   if (!list.data) return null;
   return (
     <>
-      <EmptyState title="Không có repo git" />
+      <p className="ws-none">Không có repo git</p>
       {retry}
     </>
   );

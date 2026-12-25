@@ -175,6 +175,10 @@ impl Terminal {
         self.session.discarded_bytes()
     }
 
+    pub fn quiet_for(&self) -> Duration {
+        self.session.quiet_for()
+    }
+
     pub fn try_exit_status(&self) -> Result<Option<TerminalExitStatus>, TerminalError> {
         self.session.try_exit_status()
     }
@@ -310,6 +314,7 @@ struct OutputBuffer {
     bytes: VecDeque<u8>,
     discarded: u64,
     closed: bool,
+    changed: Instant,
 }
 
 struct Session {
@@ -350,6 +355,7 @@ impl Session {
                 bytes: VecDeque::new(),
                 discarded: 0,
                 closed: false,
+                changed: Instant::now(),
             }),
             ready: Condvar::new(),
             capacity,
@@ -442,6 +448,19 @@ impl Session {
             .unwrap_or(0)
     }
 
+    fn quiet_for(&self) -> Duration {
+        self.output_state
+            .as_ref()
+            .and_then(|state| {
+                state
+                    .output
+                    .lock()
+                    .ok()
+                    .map(|buffer| buffer.changed.elapsed())
+            })
+            .unwrap_or_default()
+    }
+
     fn stop(&self) -> Result<(), TerminalError> {
         let mut stopped = self.stopped.lock().map_err(lock_error)?;
         if *stopped {
@@ -482,6 +501,7 @@ struct OutputState {
 impl OutputState {
     fn push(&self, bytes: &[u8]) {
         if let Ok(mut output) = self.output.lock() {
+            output.changed = Instant::now();
             if bytes.len() >= self.capacity {
                 output.discarded += (output.bytes.len() + bytes.len() - self.capacity) as u64;
                 output.bytes.clear();
@@ -535,6 +555,7 @@ mod tests {
                 bytes: VecDeque::new(),
                 discarded: 0,
                 closed: false,
+                changed: super::Instant::now(),
             }),
             ready: Condvar::new(),
             capacity,

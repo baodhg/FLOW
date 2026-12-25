@@ -1,8 +1,6 @@
-.rv-page { display: grid; min-width: 0; min-height: 0; }
 .rv-panel { display: grid; min-width: 0; min-height: 0; height: 100%; }
 .rv-panel > .fl-pane { min-width: 0; min-height: 0; }
 .rv-notice { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 20px; }
-.rv-whole { flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
 .rv-prev svg { transform: rotate(180deg); }
 .rv-warn { margin: 0 2px; font-size: 12px; color: var(--fl-muted); }
 .rv-warn::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--fl-brand-orange); vertical-align: 1px; }
@@ -78,9 +76,5 @@
 .rv-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .rv-removed { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--fl-muted); }
 
-.rv-opened { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-bottom: 1px solid var(--fl-line); }
-.rv-opened code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; }
-.rv-back svg { transform: rotate(90deg); }
 .rv-panel > .fl-pane > .fl-error { padding: 20px; }
 
-@container fl-shell (max-width: 720px) { .rv-page .rv-stack { max-height: 70dvh; } }
