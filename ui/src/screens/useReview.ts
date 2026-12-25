@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { listWorktrees, readDiff, toFailure } from "../core";
 import type { DiffReport, Failure, Success, WorktreeList } from "../core";
 
-interface Answer<T> {
+export interface Answer<T> {
   data?: T;
   failure?: Failure;
   isBusy: boolean;
   reload: () => void;
 }
 
-function useAnswer<T>(ask: (() => Promise<Success<T>>) | undefined): Answer<T> {
+export function useAnswer<T>(ask: (() => Promise<Success<T>>) | undefined): Answer<T> {
   const [state, setState] = useState<{ ask?: unknown; data?: T; failure?: Failure }>({});
   const [turn, setTurn] = useState(0);
   const [isBusy, setBusy] = useState(false);
@@ -33,10 +33,13 @@ function useAnswer<T>(ask: (() => Promise<Success<T>>) | undefined): Answer<T> {
   }, [ask, turn]);
   const reload = useCallback(() => setTurn((value) => value + 1), []);
   const known = state.ask === ask ? state : {};
-  return { data: known.data, failure: known.failure, isBusy, reload };
+  return useMemo(() => ({ data: known.data, failure: known.failure, isBusy, reload }), [known.data, known.failure, isBusy, reload]);
 }
 
-export const useWorktrees = (): Answer<WorktreeList> => useAnswer(listWorktrees);
+export function useWorktrees(folder: string | undefined): Answer<WorktreeList> {
+  const ask = useCallback(() => listWorktrees(), [folder]);
+  return useAnswer(folder === undefined ? undefined : ask);
+}
 
 export function useDiff(worktree: string | undefined): Answer<DiffReport> {
   const ask = useCallback(() => readDiff(worktree!), [worktree]);

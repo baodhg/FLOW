@@ -77,33 +77,40 @@ impl Terminals {
             ErrorCode::Internal,
             || format!("the shell {} cannot be started", self.shell.display()),
         )?;
-        let mut config = TerminalConfig::new(directory)
+        let config = described(TerminalConfig::new(directory))
             .shell(&self.shell)
             .argument("-l")
-            .size(rows, columns)
-            .environment("TERM", "xterm-256color")
-            .environment("COLORTERM", "truecolor")
-            .environment("TERM_PROGRAM", "FLOW");
-        if ["LC_ALL", "LC_CTYPE", "LANG"]
-            .iter()
-            .all(|name| std::env::var_os(name).is_none())
-        {
-            config = config.environment("LC_CTYPE", "UTF-8");
-        }
+            .size(rows, columns);
         let terminal = self
             .supervisor
             .open(config)
             .map_err(|error| failed("cannot open a terminal", error))?;
         let id = terminal.id();
+        self.show(terminal, page)?;
+        Ok(id)
+    }
+
+    pub fn attach(&self, id: u64, page: Channel<InvokeResponseBody>) -> Result<()> {
+        self.show(self.terminal(id)?, page)
+    }
+
+    fn show(&self, terminal: Terminal, page: Channel<InvokeResponseBody>) -> Result<()> {
+        let id = terminal.id();
         let view = Arc::new(View::default());
-        lock(&self.views).insert(id, Arc::clone(&view));
+        {
+            let mut views = lock(&self.views);
+            require(!views.contains_key(&id), ErrorCode::InvalidArgument, || {
+                format!("terminal {id} is already shown")
+            })?;
+            views.insert(id, Arc::clone(&view));
+        }
         let supervisor = Arc::downgrade(&self.supervisor);
         let views = Arc::downgrade(&self.views);
         thread::spawn(move || {
             deliver(&terminal, &view, &page);
             forget(id, &supervisor, &views);
         });
-        Ok(id)
+        Ok(())
     }
 
     pub fn write(&self, id: u64, input: &str) -> Result<()> {
@@ -152,6 +159,20 @@ impl Terminals {
             .caused_by(error)
         })
     }
+}
+
+pub fn described(mut config: TerminalConfig) -> TerminalConfig {
+    config = config
+        .environment("TERM", "xterm-256color")
+        .environment("COLORTERM", "truecolor")
+        .environment("TERM_PROGRAM", "FLOW");
+    if ["LC_ALL", "LC_CTYPE", "LANG"]
+        .iter()
+        .all(|name| std::env::var_os(name).is_none())
+    {
+        config = config.environment("LC_CTYPE", "UTF-8");
+    }
+    config
 }
 
 #[derive(Default)]

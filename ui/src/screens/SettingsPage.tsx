@@ -5,8 +5,7 @@ import {
   AgentIcon,
   CheckIcon,
   ChevronDownIcon,
-  ColumnLeftIcon,
-  ColumnRightIcon,
+  CloseIcon,
   CopyIcon,
   EyeOffIcon,
   FileIcon,
@@ -47,8 +46,10 @@ import {
   UnlinkIcon,
   WholeWordIcon,
   WidthIcon,
+  WorktreeIcon,
   WrapIcon,
 } from "../kit";
+import { providerLabel } from "../agentText";
 import { count } from "../format";
 import { LEVELS, MODULES, SAFEGUARDS, SETTINGS, SHARED_DATA, SHORTCUTS, isLevel, isUsable, matchesWords, sharingKey, valueOf, withValue } from "./settingsCatalog";
 import type { Level, Module, ModuleId, Overrides, Setting, SettingId, SettingValue } from "./settingsCatalog";
@@ -72,7 +73,6 @@ const SETTING_ICONS: Record<SettingId, ReactNode> = {
   "appearance.motion": <MotionIcon />,
   "appearance.code_size": <TextSizeIcon />,
   "appearance.code_wrap": <WrapIcon />,
-  "layout.evidence_side": <LayoutIcon />,
   "layout.status_harness": <RulesIcon />,
   "layout.status_machine": <MachineIcon />,
   "search.match_case": <LetterCaseIcon />,
@@ -88,7 +88,6 @@ const SETTING_ICONS: Record<SettingId, ReactNode> = {
 const OPTION_ICONS: Partial<Record<SettingId, Record<string, ReactNode>>> = {
   "appearance.theme": { system: <MonitorIcon />, light: <SunIcon />, dark: <MoonIcon /> },
   "appearance.motion": { system: <MonitorIcon />, reduce: <StillIcon /> },
-  "layout.evidence_side": { left: <ColumnLeftIcon />, right: <ColumnRightIcon /> },
 };
 
 const LEVEL_ICONS: Record<Level, ReactNode> = { local_only: <LockIcon />, standard: <ShareIcon />, extended: <LayersIcon /> };
@@ -260,12 +259,13 @@ interface SettingsPageProps {
   onOverrides: (next: Overrides) => void;
   repos: string[];
   onResetLayout: () => void;
+  worktreeDirectory: string | null;
   onChooseWorktreeDirectory: () => void;
   agents: ConfiguredAgent[];
   onToggleAgent: (name: string, enabled: boolean) => void;
 }
 
-export function SettingsPage({ module, onModule, overrides, onOverrides, repos, onResetLayout, onChooseWorktreeDirectory, agents, onToggleAgent }: SettingsPageProps) {
+export function SettingsPage({ module, onModule, overrides, onOverrides, repos, onResetLayout, worktreeDirectory, onChooseWorktreeDirectory, agents, onToggleAgent }: SettingsPageProps) {
   const [query, setQuery] = useState("");
   const panel = useRef<HTMLDivElement>(null);
   const isSearching = query.trim() !== "";
@@ -282,7 +282,7 @@ export function SettingsPage({ module, onModule, overrides, onOverrides, repos, 
         key: entry.label,
         text: [entry.label, ...entry.keys],
         node: (
-          <SettingRow icon={SHORTCUT_ICONS[index]} label={entry.label}>
+          <SettingRow icon={SHORTCUT_ICONS[index] ?? <KeyboardIcon />} label={entry.label}>
             {entry.keys.map((key) => (
               <Kbd key={key}>{key}</Kbd>
             ))}
@@ -307,8 +307,8 @@ export function SettingsPage({ module, onModule, overrides, onOverrides, repos, 
       }));
     }
     if (item.id === "data") return [
-      ...agents.map((agent) => ({ key: `agent:${agent.name}`, text: [agent.name, agent.provider, "agent"], node: <SettingRow icon={<AgentIcon />} label={agent.name} detail={`${agent.provider}${agent.program_found ? "" : " · không tìm thấy chương trình trong PATH"}`}><Button icon={<SettingsIcon />} disabled={!agent.program_found} onClick={() => onToggleAgent(agent.name, !agent.enabled)}>{agent.enabled ? "Tắt agent" : "Bật agent"}</Button></SettingRow> })),
-      { key: "worktree-directory", text: ["Thư mục worktree", "agent"], node: <SettingRow icon={<AgentIcon />} label="Thư mục worktree cho agent" detail="Nơi FLOW tạo worktree riêng cho từng phiên agent."><Button icon={<FolderIcon />} onClick={onChooseWorktreeDirectory}>Chọn thư mục</Button></SettingRow> },
+      ...agents.map((agent) => ({ key: `agent:${agent.name}`, text: [agent.name, agent.provider, "agent"], node: <SettingRow icon={<AgentIcon />} label={agent.name} detail={agent.program_found ? providerLabel(agent.provider) : "Không tìm thấy chương trình trong PATH"}><Button icon={agent.enabled ? <CloseIcon /> : <CheckIcon />} disabled={!agent.program_found} onClick={() => onToggleAgent(agent.name, !agent.enabled)}>{agent.enabled ? "Tắt" : "Bật"}</Button></SettingRow> })),
+      { key: "worktree-directory", text: ["Thư mục worktree", "agent"], node: <SettingRow icon={<WorktreeIcon />} label="Thư mục worktree" detail={worktreeDirectory ?? "Chưa chọn"}><Button icon={<FolderIcon />} onClick={onChooseWorktreeDirectory}>Chọn thư mục</Button></SettingRow> },
       { key: "data", text: [item.title], node: <DataPanel overrides={overrides} onReplace={onOverrides} /> },
     ];
     const rows = item.settings.map((id) => {
@@ -320,7 +320,7 @@ export function SettingsPage({ module, onModule, overrides, onOverrides, repos, 
         key: "layout.reset",
         text: ["Độ rộng các vùng", "thanh bên cột"],
         node: (
-          <SettingRow icon={<WidthIcon />} label="Độ rộng các vùng" detail="Thanh bên và hai cột nhớ độ rộng bạn đã kéo.">
+          <SettingRow icon={<WidthIcon />} label="Độ rộng các vùng" detail="Thanh bên, khung bên phải và khung dưới.">
             <Button icon={<UndoIcon />} onClick={onResetLayout}>
               Về ban đầu
             </Button>
@@ -386,7 +386,7 @@ export function SettingsPage({ module, onModule, overrides, onOverrides, repos, 
         ))}
       </nav>
       <div className="fl-card st-panel" ref={panel}>
-        <p className="st-note st-sample">Màn này còn dùng dữ liệu mẫu. Giao diện và Bố cục có hiệu lực ngay trong cửa sổ này; lựa chọn ở các module khác chưa nối với lõi.</p>
+        <p className="st-note st-sample">Ngữ cảnh, Model, FLOW Harness và Chia sẻ qua MCP còn là dữ liệu mẫu, chưa nối với lõi.</p>
         {isSearching && shown.length === 0 && <p className="st-note st-none">Không có cài đặt nào khớp “{query.trim()}”.</p>}
         {shown.map(({ item, rows }) => (
           <section key={item.id} className="st-section" aria-labelledby={`st-${item.id}`}>

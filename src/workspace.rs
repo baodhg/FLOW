@@ -102,6 +102,19 @@ impl fmt::Display for SkipReason {
     }
 }
 
+#[derive(Debug, Serialize)]
+pub struct FolderListing {
+    pub entries: Vec<FolderEntry>,
+    pub omitted: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FolderEntry {
+    pub name: String,
+    pub is_folder: bool,
+    pub skipped: Option<SkipReason>,
+}
+
 #[derive(Debug)]
 pub struct Workspace {
     pub files: Vec<SourceFile>,
@@ -123,18 +136,35 @@ impl Default for Workspace {
 
 impl Workspace {
     pub fn scan(root: &Path) -> Result<Self> {
-        Self::scan_mode(root, true)
+        Self::walk(root, false, true)
     }
 
     pub fn scan_exact(root: &Path) -> Result<Self> {
-        Self::scan_mode(root, false)
+        Self::walk(root, false, false)
     }
 
-    fn scan_mode(root: &Path, redact_lines: bool) -> Result<Self> {
+    pub fn scan_repository(root: &Path) -> Result<Self> {
+        Self::walk(root, true, true)
+    }
+
+    pub fn join(&mut self, other: Self) {
+        self.files.extend(other.files);
+        self.redacted_lines += other.redacted_lines;
+        self.redacted_lines_exact &= other.redacted_lines_exact;
+        for (reason, count) in other.skipped {
+            *self.skipped.entry(reason).or_default() += count;
+        }
+    }
+
+    fn walk(root: &Path, stops_at_repositories: bool, redact_lines: bool) -> Result<Self> {
         let root = open_root(root)?;
         let workspace = std::sync::Arc::new(std::sync::Mutex::new(Self::default()));
         let entries = walker(&root)
-            .filter_entry(|entry| {
+            .filter_entry(move |entry| {
+                if stops_at_repositories && entry.depth() > 0 && entry.path().join(GIT_DIR).exists()
+                {
+                    return false;
+                }
                 let parent = entry.path().parent().and_then(Path::file_name);
                 let name = entry.file_name().to_string_lossy();
                 name != GIT_DIR
@@ -321,6 +351,68 @@ fn refuse(path: &str, why: &str) -> Error {
     Error::new(ErrorCode::InvalidArgument, format!("{path:?} {why}"))
 }
 
+pub fn list_folder(root: &Path, path: &str) -> Result<FolderListing> {
+    let root = open_root(root)?;
+    let (target, names) = if path.is_empty() || path == "." {
+        (root, Vec::new())
+    } else {
+        resolve_inside(&root, path, OUTSIDE)?
+    };
+    if let Some(reason) = names.iter().find_map(|name| folder_skip_reason(name)) {
+        return Err(refuse(path, &format!("is not read by FLOW: {reason}")));
+    }
+    if !target.is_dir() {
+        return Err(refuse(path, "is not a folder"));
+    }
+    let unreadable = |error| refuse(path, "cannot be read").caused_by(error);
+    let present = fs::read_dir(&target)
+        .map_err(unreadable)?
+        .filter(|entry| {
+            entry
+                .as_ref()
+                .is_ok_and(|entry| entry.file_name() != GIT_DIR)
+        })
+        .count();
+    let mut entries: Vec<FolderEntry> = walker(&target)
+        .max_depth(Some(1))
+        .build()
+        .flatten()
+        .filter(|entry| entry.depth() == 1 && entry.file_name() != GIT_DIR)
+        .filter_map(|entry| {
+            let kind = entry.file_type()?;
+            if !kind.is_dir() && !kind.is_file() {
+                return None;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let relative = names
+                .iter()
+                .chain([&name])
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join("/");
+            let skipped = if kind.is_dir() {
+                folder_skip_reason(&name)
+            } else {
+                name_skip_reason(&relative)
+            };
+            Some(FolderEntry {
+                name,
+                is_folder: kind.is_dir(),
+                skipped,
+            })
+        })
+        .collect();
+    entries.sort_by_cached_key(|entry| {
+        (
+            !entry.is_folder,
+            entry.name.to_lowercase(),
+            entry.name.clone(),
+        )
+    });
+    let omitted = present.saturating_sub(entries.len());
+    Ok(FolderListing { entries, omitted })
+}
+
 fn is_listed(root: &Path, target: &Path) -> bool {
     let wanted = target.to_owned();
     walker(root)
@@ -332,6 +424,25 @@ fn is_listed(root: &Path, target: &Path) -> bool {
 
 fn is_hidden(name: &str) -> bool {
     name.starts_with('.')
+}
+
+fn folder_skip_reason(name: &str) -> Option<SkipReason> {
+    if is_hidden(name) {
+        return Some(SkipReason::Hidden);
+    }
+    is_closed_dir(name).then_some(SkipReason::BuildDirectory)
+}
+
+fn name_skip_reason(relative: &str) -> Option<SkipReason> {
+    if is_sensitive_path(relative) {
+        return Some(SkipReason::SecretPath);
+    }
+    let lower = relative.to_lowercase();
+    let name = lower.rsplit('/').next().unwrap_or(&lower);
+    if is_hidden(name) {
+        return Some(SkipReason::Hidden);
+    }
+    (LOCK_FILES.contains(&name) || name.contains(".min.")).then_some(SkipReason::LockOrMinified)
 }
 
 fn is_closed_dir(name: &str) -> bool {
@@ -368,16 +479,10 @@ fn read_source(
     redact_lines: bool,
 ) -> std::result::Result<(SourceFile, usize), SkipReason> {
     let lower = relative.to_lowercase();
-    if is_sensitive_path(relative) {
-        return Err(SkipReason::SecretPath);
+    if let Some(reason) = name_skip_reason(relative) {
+        return Err(reason);
     }
     let name = lower.rsplit('/').next().unwrap_or(&lower);
-    if is_hidden(name) {
-        return Err(SkipReason::Hidden);
-    }
-    if LOCK_FILES.contains(&name) || name.contains(".min.") {
-        return Err(SkipReason::LockOrMinified);
-    }
     let extension = name.rsplit_once('.').map_or("", |(_, extension)| extension);
     let limit = if DATA_EXTENSIONS.contains(&extension) {
         MAX_DATA_BYTES

@@ -1,0 +1,91 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { chooseWorktreeDirectory, listAgentSessions, listConfiguredAgents, setAgentEnabled, toFailure, worktreeDirectory } from "../core";
+import type { AgentSession, ConfiguredAgent, Failure } from "../core";
+import { TerminalSession, agentConnection } from "./terminalSession";
+
+const POLL_MS = 1000;
+
+export interface ShownAgent extends AgentSession {
+  started_at: number;
+}
+
+export const isActive = ({ state }: AgentSession): boolean => state === "running" || state === "waiting";
+
+const isSame = (one: ShownAgent, { running_seconds: _, ...other }: AgentSession) => Object.entries(other).every(([key, value]) => one[key as keyof ShownAgent] === value);
+
+export function useAgents(theme: string, fontSize: number) {
+  const [sessions, setSessions] = useState<ShownAgent[]>();
+  const [agents, setAgents] = useState<ConfiguredAgent[]>([]);
+  const [directory, setDirectory] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure>();
+  const [listFailure, setListFailure] = useState<Failure>();
+  const terminals = useRef(new Map<number, TerminalSession>());
+
+  const refresh = useCallback(async () => {
+    try {
+      const listed = await listAgentSessions();
+      setSessions((shown) => {
+        if (shown?.length === listed.length && listed.every((session, index) => isSame(shown[index]!, session))) return shown;
+        const now = Date.now();
+        return listed.map((session) => ({ ...session, started_at: shown?.find(({ id }) => id === session.id)?.started_at ?? now - session.running_seconds * 1000 }));
+      });
+      setListFailure(undefined);
+    } catch (reason) {
+      setListFailure(toFailure(reason));
+    }
+  }, []);
+
+  const attempt = useCallback(async (request: () => Promise<void>) => {
+    try {
+      await request();
+      setFailure(undefined);
+    } catch (reason) {
+      setFailure(toFailure(reason));
+    }
+  }, []);
+
+  useEffect(() => {
+    void attempt(async () => {
+      setAgents(await listConfiguredAgents());
+      setDirectory(await worktreeDirectory());
+    });
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), POLL_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!sessions) return;
+    for (const [id, open] of terminals.current) {
+      if (sessions.some((session) => session.id === id)) continue;
+      open.dispose();
+      terminals.current.delete(id);
+    }
+  }, [sessions]);
+
+  useEffect(() => {
+    for (const open of terminals.current.values()) open.setAppearance(theme, fontSize);
+  }, [theme, fontSize]);
+
+  const terminal = (session: AgentSession) => {
+    const open = terminals.current.get(session.id);
+    if (open) return open;
+    const started = new TerminalSession({ root: session.worktree, path: "" }, fontSize, agentConnection(session.id));
+    started.setAppearance(theme, fontSize);
+    terminals.current.set(session.id, started);
+    return started;
+  };
+
+  return {
+    sessions,
+    agents,
+    directory,
+    failure: failure ?? listFailure,
+    refresh,
+    terminal,
+    toggle: (name: string, enabled: boolean) => attempt(async () => setAgents(await setAgentEnabled(name, enabled))),
+    chooseDirectory: () => attempt(async () => setDirectory(await chooseWorktreeDirectory())),
+  };
+}
+
+export type Agents = ReturnType<typeof useAgents>;

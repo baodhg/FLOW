@@ -5,8 +5,8 @@ import "./kit/tokens.css";
 import "./kit/kit.css";
 import "./app.css";
 import "./screens/settings.css";
-import "./screens/agents.css";
 import "./screens/status-bar.css";
 import "./screens/review.css";
+import "./screens/workspace.css";
 
 createRoot(document.getElementById("root")!).render(<App />);

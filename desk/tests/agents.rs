@@ -5,9 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
-use flow_desk::agents::{
-    AgentDefinition, AgentRegistry, AgentSettings, AgentSupervisor, WorktreeManager, allowed_roots,
-};
+use flow_desk::agents::{AgentDefinition, AgentRegistry, AgentSupervisor, WorktreeManager};
 use flow_terminal::{Supervisor, guard_sessions};
 use tempfile::TempDir;
 
@@ -191,24 +189,13 @@ fn agent_giả_chạy_trong_worktree_và_dừng_được() -> TestResult {
         provider: "local".to_owned(),
         enabled: true,
     };
-    let supervisor = AgentSupervisor::default();
+    let pty = Arc::new(Supervisor::new(16 * 1024));
+    let supervisor = AgentSupervisor::with_pty(Arc::clone(&pty));
     let id = supervisor.start(&definition, "agent/fake".to_owned(), root.path())?;
-    let mut output = supervisor.list();
-    for _ in 0..20 {
-        if output[0]
-            .last_output
-            .contains(root.path().to_string_lossy().as_ref())
-        {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(25));
-        output = supervisor.list();
-    }
-    assert!(
-        output[0]
-            .last_output
-            .contains(root.path().to_string_lossy().as_ref())
-    );
+    pty.terminal(id)?.read_until(
+        root.path().to_string_lossy().as_bytes(),
+        std::time::Duration::from_secs(10),
+    )?;
     supervisor.stop(id)?;
     assert!(!supervisor.has_running());
     Ok(())
@@ -240,26 +227,6 @@ fn supervisor_khi_đóng_không_để_agent_chạy_sót() -> TestResult {
     drop(supervisor);
     let status = Command::new("kill").args(["-0", pid.trim()]).status()?;
     assert!(!status.success());
-    Ok(())
-}
-
-#[test]
-fn allowed_roots_chỉ_lấy_từ_thư_mục_mở_và_cài_đặt() -> TestResult {
-    let opened = TempDir::new()?;
-    let worktrees = TempDir::new()?;
-    let settings = AgentSettings {
-        worktree_directory: Some(worktrees.path().to_path_buf()),
-        agents: Vec::new(),
-        other: Default::default(),
-    };
-    let roots = allowed_roots(Some(opened.path()), &settings)?;
-    assert_eq!(
-        roots,
-        vec![
-            opened.path().canonicalize()?,
-            worktrees.path().canonicalize()?
-        ]
-    );
     Ok(())
 }
 

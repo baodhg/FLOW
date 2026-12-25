@@ -168,12 +168,13 @@ export function Pane({ title, subtitle, isPath, swapLabel, collapseLabel, restor
   return (
     <section className={classes("fl-card", "fl-pane", lifted && "fl-pane-lifted")} aria-labelledby={headingId}>
       <header className={classes("fl-pane-header", split !== null && "fl-pane-movable")} onPointerDown={split ? startDrag : undefined}>
-        <div>
+        <div className={classes(bar !== undefined && "fl-hidden")}>
           <h2 id={headingId} className={classes(isPath && "fl-mono")} data-tip-overflow={isPath ? "" : undefined}>
             {title}
           </h2>
           {subtitle && <p>{subtitle}</p>}
         </div>
+        {bar}
         {split && swapLabel && (
           <IconButton label={swapLabel} onClick={split.swap}>
             <SwapIcon />
@@ -182,7 +183,6 @@ export function Pane({ title, subtitle, isPath, swapLabel, collapseLabel, restor
         {split && collapseLabel && collapsed === null && <IconButton label={collapseLabel} onClick={() => split.toggle(side)}><FoldIcon /></IconButton>}
         {split && restoreLabel && collapsed !== null && collapsed !== side && <IconButton label={restoreLabel} onClick={() => split.toggle(collapsed)}><UnfoldIcon /></IconButton>}
       </header>
-      {bar}
       {children}
     </section>
   );

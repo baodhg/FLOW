@@ -1,9 +1,9 @@
 import { useRef } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
-import type { OpenedFolder } from "../core";
 import { ChevronDownIcon, ChevronUpIcon, IconButton, MaximizeIcon, RestoreIcon, Separator, clamp } from "../kit";
 import { currentTab } from "../terminalLayout";
 import { TerminalPanel } from "./TerminalPanel";
+import type { AgentOutput } from "./TerminalPanel";
 import type { Terminals } from "./useTerminals";
 import "./terminal.css";
 
@@ -27,24 +27,29 @@ export const unfolded = (layout: DockLayout): DockLayout => (layout.view === "ma
 
 interface TerminalDockProps {
   terminals: Terminals;
-  folder: OpenedFolder | undefined;
+  canOpen: boolean;
+  outputs: AgentOutput[];
+  output: number | undefined;
+  onOutput: (id: number | undefined) => void;
+  onRaise: (tab: string) => void;
+  focusTurn: number;
   layout: DockLayout;
   onLayout: (layout: DockLayout) => void;
-  onOpenFolder: () => void;
 }
 
-export function TerminalDock({ terminals, folder, layout, onLayout, onOpenFolder }: TerminalDockProps) {
+export function TerminalDock({ terminals, layout, onLayout, output, ...panel }: TerminalDockProps) {
   const root = useRef<HTMLElement>(null);
   const isFolded = layout.view === "folded";
   const tab = currentTab(terminals.tabs);
-  const isMaximized = layout.view === "maximized" && tab !== undefined;
+  const hasContent = tab !== undefined || panel.outputs.length > 0;
+  const isMaximized = layout.view === "maximized" && hasContent;
   const unfold = () => onLayout(unfolded(layout));
-  const toggleFold = () => onLayout({ ...layout, view: isFolded ? "open" : tab ? "folded" : "hidden" });
+  const toggleFold = () => onLayout({ ...layout, view: isFolded ? "open" : hasContent ? "folded" : "hidden" });
   const toggleMaximized = () => onLayout({ ...layout, view: isMaximized ? "open" : "maximized" });
   const setHeight = (height: number) =>
     onLayout(height < FOLD_BELOW ? { ...layout, view: "folded" } : { height: clamp(height, MIN_HEIGHT, MAX_HEIGHT), view: "open" });
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Enter" || !event.metaKey || !event.shiftKey || event.ctrlKey || event.altKey || !tab) return;
+    if (event.key !== "Enter" || !event.metaKey || !event.shiftKey || event.ctrlKey || event.altKey || !hasContent) return;
     event.preventDefault();
     event.stopPropagation();
     toggleMaximized();
@@ -75,13 +80,13 @@ export function TerminalDock({ terminals, folder, layout, onLayout, onOpenFolder
       />
       <TerminalPanel
         terminals={terminals}
-        folder={folder}
+        output={output}
+        {...panel}
         isFolded={isFolded}
         onUse={unfold}
-        onOpenFolder={onOpenFolder}
         actions={
           <>
-            <IconButton label={isMaximized ? "Thu về cỡ cũ" : "Phóng to"} shortcut="⇧⌘↩" disabled={!tab} onClick={toggleMaximized}>
+            <IconButton label={isMaximized ? "Thu về cỡ cũ" : "Phóng to"} shortcut="⇧⌘↩" disabled={!hasContent} onClick={toggleMaximized}>
               {isMaximized ? <RestoreIcon /> : <MaximizeIcon />}
             </IconButton>
             <IconButton label={isFolded ? "Mở" : "Gập"} shortcut="⌃`" aria-expanded={!isFolded} onClick={toggleFold}>

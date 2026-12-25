@@ -1,59 +1,52 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { count } from "../format";
 import {
   Button,
-  CheckIcon,
   ChevronDownIcon,
-  CodeView,
   CommentIcon,
-  CopyIcon,
   DiffView,
   EmptyState,
   IconButton,
   InlineIcon,
-  MenuButton,
   OpenFileIcon,
   Pane,
   RefreshIcon,
-  SendIcon,
   SplitIcon,
 } from "../kit";
 import type { DiffMode } from "../kit";
-import { anchorOf, requestText } from "../review";
-import type { ReviewComment, SendReviewRequest } from "../review";
+import { anchorOf } from "../review";
+import type { ReviewComment } from "../review";
 import { removeComment, restoreComment, saveDraft } from "../reviewNotes";
 import { FailureNotice } from "./FailureNotice";
 import { CommentCard, DraftCard, RemovedCard } from "./ReviewComments";
-import { ReviewNotice, branchName, readinessOf, useReview } from "./ReviewContext";
+import { ReviewNotice, readinessOf, useReview } from "./ReviewContext";
 import { LineCounts, StatusLetter } from "./ReviewFiles";
 import type { ReviewFile } from "./reviewFile";
-import { useFile } from "./useFile";
 import { useStepKeys } from "./useStepKeys";
 
 const DIFF_LABELS = { comment: "Thêm nhận xét", redacted: "đã che", redactedReason: "Giống bí mật" };
 const NO_CARDS = new Map<number, ReactNode>();
-const DELIVERED_MS = 2000;
 
 interface DiffPanelProps {
   mode: DiffMode;
   onMode: (mode: DiffMode) => void;
-  onSend?: SendReviewRequest;
+  onComments: () => void;
+  onOpenFile: (path: string, line?: number) => void;
 }
 
-export function DiffPanel({ mode, onMode, onSend }: DiffPanelProps) {
+export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelProps) {
   const review = useReview();
-  const { diff, report, worktree, choice, base, files, changes, position, step, selection, range, at, active } = review;
-  const { folded, fold, unfold, opened, setOpened, pick, comment, commentAt, update, stack, reload } = review;
+  const { diff, report, worktree, files, changes, position, step, selection, range, at, active } = review;
+  const { folded, fold, unfold, pick, comment, commentAt, update, stack, reload } = review;
   const { comments, draft, removed } = review.notes;
-  const [delivery, setDelivery] = useState<{ done?: "copied" | "sent"; problem?: string }>({});
   const root = useRef<HTMLDivElement>(null);
   const shown = useRef<string>(undefined);
   useStepKeys(step, root);
   const isReady = readinessOf(review) === "ready";
 
   useLayoutEffect(() => {
-    if (!selection || opened) return;
+    if (!selection) return;
     if (shown.current !== worktree && !selection.byHand && at === 0) {
       shown.current = worktree;
       return;
@@ -63,13 +56,7 @@ export function DiffPanel({ mode, onMode, onSend }: DiffPanelProps) {
     reveal();
     const frame = requestAnimationFrame(reveal);
     return () => cancelAnimationFrame(frame);
-  }, [selection, mode, opened]);
-
-  useEffect(() => {
-    if (!delivery.done) return;
-    const timer = window.setTimeout(() => setDelivery({}), DELIVERED_MS);
-    return () => clearTimeout(timer);
-  }, [delivery]);
+  }, [selection, mode]);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -127,21 +114,10 @@ export function DiffPanel({ mode, onMode, onSend }: DiffPanelProps) {
     return found ? new Map([...found].map(([row, nodes]): [number, ReactNode] => [row, <div className="rv-inline">{nodes}</div>])) : NO_CARDS;
   };
 
-  const deliver = async (kind: "copied" | "sent") => {
-    const request = { worktree: worktree ?? "", text: requestText({ branch: choice ? branchName(choice) : "", base, comments, files: report?.files ?? [] }) };
-    try {
-      await (kind === "copied" ? navigator.clipboard.writeText(request.text) : onSend?.(request));
-      setDelivery({ done: kind });
-    } catch (reason) {
-      setDelivery({ problem: `${kind === "copied" ? "Chưa chép được" : "Chưa gửi được"}: ${reason instanceof Error ? reason.message : String(reason)}` });
-    }
-  };
-
   return (
     <div ref={root} className="rv-panel">
       <Pane
         title="Diff"
-        swapLabel="Đảo hai cột"
         bar={
           <div className="rv-bar">
             {changes.length > 0 && (
@@ -158,22 +134,10 @@ export function DiffPanel({ mode, onMode, onSend }: DiffPanelProps) {
               </>
             )}
             <i />
-            {delivery.problem && <span className="rv-warn" role="alert">{delivery.problem}</span>}
             {comments.length > 0 && (
-              <MenuButton
-                label={`Nhận xét ${comments.length}`}
-                className="fl-button fl-button-secondary"
-                align="end"
-                items={[
-                  { id: "copied", label: "Chép yêu cầu", icon: <CopyIcon /> },
-                  { id: "sent", label: "Gửi cho agent", icon: <SendIcon />, disabled: !onSend, tip: onSend ? undefined : "Worktree này chưa có agent" },
-                ]}
-                onPick={(id) => void deliver(id as "copied" | "sent")}
-              >
-                {delivery.done ? <CheckIcon /> : <CommentIcon />}
-                <span aria-live="polite">{delivery.done === "copied" ? "Đã chép" : delivery.done === "sent" ? "Đã gửi" : `Nhận xét ${count(comments.length)}`}</span>
-                <ChevronDownIcon />
-              </MenuButton>
+              <Button icon={<CommentIcon />} onClick={onComments}>
+                Nhận xét {count(comments.length)}
+              </Button>
             )}
             <IconButton label={mode === "inline" ? "Xem hai bên" : "Xem một cột"} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>
               {mode === "inline" ? <SplitIcon /> : <InlineIcon />}
@@ -194,10 +158,9 @@ export function DiffPanel({ mode, onMode, onSend }: DiffPanelProps) {
           </div>
         )}
         {isReady && !worktree && <EmptyState title="Không có worktree trong thư mục này" />}
-        {opened !== undefined && worktree !== undefined && <WholeFile worktree={worktree} path={opened} onClose={() => setOpened(undefined)} />}
         {report && files.length === 0 && loose.length === 0 && <EmptyState title="Không có thay đổi" />}
         {report && (files.length > 0 || loose.length > 0) && (
-          <div ref={stack} className="fl-code rv-stack" role="region" aria-label="Diff" tabIndex={0} hidden={opened !== undefined} onKeyDown={onKeyDown}>
+          <div ref={stack} className="fl-code rv-stack" role="region" aria-label="Diff" tabIndex={0} onKeyDown={onKeyDown}>
             <div className="rv-stack-body">
               {loose.length > 0 && <div className="rv-inline">{loose}</div>}
               {files.map((item, index) => {
@@ -219,7 +182,7 @@ export function DiffPanel({ mode, onMode, onSend }: DiffPanelProps) {
                       {redacted > 0 && <small>{count(redacted)} dòng đã che</small>}
                       <LineCounts added={added} removed={gone} />
                       {file.status !== "deleted" && (
-                        <IconButton label="Mở tệp" onClick={() => setOpened(file.path)}>
+                        <IconButton label="Mở tệp" onClick={() => onOpenFile(file.path, file.hunks[0]?.lines.find((line) => line.new_line !== null)?.new_line ?? undefined)}>
                           <OpenFileIcon />
                         </IconButton>
                       )}
@@ -247,18 +210,3 @@ export function DiffPanel({ mode, onMode, onSend }: DiffPanelProps) {
   );
 }
 
-function WholeFile({ worktree, path, onClose }: { worktree: string; path: string; onClose: () => void }) {
-  const { file, failure } = useFile(worktree === "." ? path : `${worktree}/${path}`, undefined);
-  return (
-    <div className="rv-whole" tabIndex={-1} onKeyDown={(event) => event.key === "Escape" && onClose()}>
-      <div className="rv-opened">
-        <IconButton label="Về diff" shortcut="Esc" className="rv-back" onClick={onClose} autoFocus>
-          <ChevronDownIcon />
-        </IconButton>
-        <code data-tip-overflow="">{path}</code>
-      </div>
-      {failure && <FailureNotice title="Chưa mở được tệp" failure={failure} />}
-      {file && <CodeView label={path} text={file.lines.join("\n")} startLine={1} redactedLabel={(first, last) => (first === last ? `Dòng ${first} đã che` : `Dòng ${first}-${last} đã che`)} />}
-    </div>
-  );
-}

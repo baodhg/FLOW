@@ -358,9 +358,6 @@ export const CodeSearchIcon = () => (
 export const AgentIcon = () => (
   <Icon><path d="M10 2.5l2 2 2.8-.2.7 2.7 2.2 1.8-1.2 2.5-2.8.4L14 14.2l-2.5-.6L10 16l-1.5-2.4-2.5.6-1.7-2.1-2.8-.4-1.2-2.5 2.2-1.8.7-2.7 2.8.2z" transform="translate(1.5 1) scale(.85)" /><circle cx="10" cy="10" r="2.5" /></Icon>
 );
-export const CommentIcon = () => <Icon><path d="M3 4.5h14v10H9l-4.5 3v-3H3z" /><path d="M6 8h8M6 11h5" /></Icon>;
-export const EditIcon = () => <Icon><path d="M4 14.5L13.8 4.7a1.8 1.8 0 0 1 2.5 2.5L6.5 17H4z" /><path d="M11.8 6.7l2.5 2.5" /></Icon>;
-export const TrashIcon = () => <Icon><path d="M3.5 5.5h13M8 5.5V3.5h4v2M5.5 5.5l.7 11h7.6l.7-11M8 8v5.5M12 8v5.5" /></Icon>;
 export const FoldIcon = () => <Icon><rect x="3" y="3" width="14" height="14" rx="2" /><path d="M8 3v14M13.5 7.5L11 10l2.5 2.5" /></Icon>;
 export const UnfoldIcon = () => <Icon><rect x="3" y="3" width="14" height="14" rx="2" /><path d="M8 3v14M11 7.5l2.5 2.5-2.5 2.5" /></Icon>;
 
@@ -402,6 +399,31 @@ export const RestoreIcon = () => (
   </Icon>
 );
 
+export const DiffIcon = () => (
+  <Icon>
+    <rect x="3" y="3" width="14" height="14" rx="3" />
+    <path d="M10 5.8v5M7.5 8.3h5M7.5 13.8h5" />
+  </Icon>
+);
+
+export const CommentIcon = () => (
+  <Icon>
+    <path d="M5.5 3.5h9a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3a2 2 0 0 1-1.5-2v-6a2 2 0 0 1 2-2zM10 6v5M7.5 8.5h5" />
+  </Icon>
+);
+
+export const EditIcon = () => (
+  <Icon>
+    <path d="M4 16l.8-3.2L13.2 4.4a1.4 1.4 0 0 1 2 0l.4.4a1.4 1.4 0 0 1 0 2L7.2 15.2zM12 5.6l2.4 2.4" />
+  </Icon>
+);
+
+export const TrashIcon = () => (
+  <Icon>
+    <path d="M4 5.5h12M8 5.5V3.8h4v1.7M5.5 5.5l.7 10.2a1 1 0 0 0 1 .8h5.6a1 1 0 0 0 1-.8l.7-10.2M8.5 8.5v5M11.5 8.5v5" />
+  </Icon>
+);
+
 export const SplitIcon = () => (
   <Icon>
     <rect x="2.5" y="3.5" width="15" height="13" rx="3" />
@@ -419,5 +441,39 @@ export const InlineIcon = () => (
 export const OpenFileIcon = () => (
   <Icon>
     <path d="M11 3.5H6A1.5 1.5 0 0 0 4.5 5v10A1.5 1.5 0 0 0 6 16.5h8a1.5 1.5 0 0 0 1.5-1.5V9.5M12.5 3.5h4v4M16.2 3.8L10 10" />
+  </Icon>
+);
+
+export const WorkspaceIcon = () => (
+  <Icon>
+    <rect x="2.5" y="3.5" width="15" height="13" rx="3" />
+    <path d="M7 3.5v13M7 12h10.5" />
+  </Icon>
+);
+
+export const ToCentreIcon = () => (
+  <Icon>
+    <path d="M10 13V4M6.5 7.5L10 4l3.5 3.5M4 16.5h12" />
+  </Icon>
+);
+
+export const ToPanelIcon = () => (
+  <Icon>
+    <path d="M10 3.5v9M6.5 9l3.5 3.5L13.5 9M4 16.5h12" />
+  </Icon>
+);
+
+export const RightBarIcon = () => (
+  <Icon>
+    <rect x="2.5" y="3.5" width="15" height="13" rx="3" />
+    <path d="M12.5 3.5v13" />
+  </Icon>
+);
+
+export const WorktreeIcon = () => (
+  <Icon>
+    <circle cx="5.5" cy="4.5" r="2" />
+    <circle cx="5.5" cy="15.5" r="2" />
+    <path d="M5.5 6.5v7M5.5 10h5a3 3 0 0 0 3-3V5.5M14.5 12v5M12 14.5h5" />
   </Icon>
 );

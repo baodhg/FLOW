@@ -1,39 +1,52 @@
-import { useEffect, useReducer, useRef } from "react";
-import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
-import type { OpenedFolder } from "../core";
-import { Button, CloseIcon, FolderIcon, IconButton, PlusIcon, Separator, SplitDownIcon, SplitRightIcon, StatusIcon, classes } from "../kit";
+import { useEffect, useReducer } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
+import { AgentIcon, Button, CloseIcon, IconButton, PlusIcon, SplitDownIcon, SplitRightIcon, StatusIcon, ToCentreIcon, classes } from "../kit";
 import { currentTab, panesOf } from "../terminalLayout";
-import type { PaneTree, SplitStep, TerminalTab } from "../terminalLayout";
-import { exitText, tabNames } from "../terminalText";
-import { TerminalFolderMenu } from "./TerminalFolderMenu";
+import type { TerminalTab } from "../terminalLayout";
+import { byteSize, exitText, tabNames } from "../terminalText";
+import { PaneGrid } from "./PaneGrid";
 import { TerminalOmitted } from "./TerminalOmitted";
 import { TerminalPane } from "./TerminalPane";
+import { OutputMirror } from "./OutputMirror";
 import type { SessionState, TerminalSession } from "./terminalSession";
 import type { Terminals } from "./useTerminals";
 import "./terminal.css";
 
-const RATIO_STEP = 0.04;
+export interface AgentOutput {
+  id: number;
+  name: string;
+  session: TerminalSession;
+}
 
 interface TerminalPanelProps {
   terminals: Terminals;
-  folder: OpenedFolder | undefined;
+  canOpen: boolean;
+  outputs: AgentOutput[];
+  output: number | undefined;
+  onOutput: (id: number | undefined) => void;
+  onRaise: (tab: string) => void;
+  focusTurn: number;
   isFolded?: boolean;
   actions?: ReactNode;
   onUse?: () => void;
-  onOpenFolder: () => void;
 }
 
-export function TerminalPanel({ terminals, folder, isFolded = false, actions, onUse, onOpenFolder }: TerminalPanelProps) {
+export function TerminalPanel({ terminals, canOpen, outputs, output, onOutput, onRaise, focusTurn, isFolded = false, actions, onUse }: TerminalPanelProps) {
   const { tabs, active } = terminals;
-  const tab = currentTab(tabs);
+  const shown = outputs.find(({ id }) => id === output);
+  const tab = shown ? undefined : currentTab(tabs);
   const states = useSessionStates(terminals);
   const names = tabNames(tabs.tabs.map((item) => states(item.active)?.process ?? ""));
 
   useEffect(() => {
-    if (!isFolded && active !== undefined) terminals.session(active)?.focus();
-  }, [active, isFolded]);
+    if (!isFolded && tab && active !== undefined && document.activeElement?.closest(".terminal-dock")) terminals.session(active)?.focus();
+  }, [active, isFolded, shown]);
+  useEffect(() => {
+    if (focusTurn > 0 && active !== undefined) terminals.session(active)?.focus();
+  }, [focusTurn]);
 
   const use = (action: () => void) => () => {
+    onOutput(undefined);
     action();
     onUse?.();
   };
@@ -69,33 +82,50 @@ export function TerminalPanel({ terminals, folder, isFolded = false, actions, on
               onClose={() => terminals.closeTab(item.id)}
             />
           ))}
+          {outputs.map(({ id, name }) => (
+            <div key={id} className={classes("terminal-tab", "terminal-output-tab", id === output && "terminal-tab-current")}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={id === output}
+                aria-label={`Đầu ra ${name}, chỉ đọc`}
+                onClick={() => {
+                  onOutput(id);
+                  onUse?.();
+                }}
+              >
+                <AgentIcon />
+                <span>{name}</span>
+              </button>
+            </div>
+          ))}
         </div>
-        <TerminalFolderMenu folder={folder} current={terminals.nearby()} onPick={(path) => use(() => terminals.open(path))()} />
+        <IconButton label="Terminal mới" shortcut="⌘T" disabled={!canOpen} onClick={use(() => terminals.open())}>
+          <PlusIcon />
+        </IconButton>
         <div className="terminal-actions">
           {tab && <TerminalOmitted states={panesOf(tab.tree).map(states)} />}
-          <IconButton label="Chia ngang" shortcut="⌘D" disabled={!folder || !tab} onClick={use(() => terminals.split("row"))}>
+          {shown && shown.session.forgottenBytes() > 0 && <span className="terminal-forgotten" data-tip="Phần đầu của đầu ra không còn được giữ">−{byteSize(shown.session.forgottenBytes())}</span>}
+          <IconButton label="Đưa lên giữa" disabled={!tab} onClick={() => tab && onRaise(tab.id)}>
+            <ToCentreIcon />
+          </IconButton>
+          <IconButton label="Chia ngang" shortcut="⌘D" disabled={!tab} onClick={use(() => terminals.split("row"))}>
             <SplitRightIcon />
           </IconButton>
-          <IconButton label="Chia dọc" shortcut="⇧⌘D" disabled={!folder || !tab} onClick={use(() => terminals.split("column"))}>
+          <IconButton label="Chia dọc" shortcut="⇧⌘D" disabled={!tab} onClick={use(() => terminals.split("column"))}>
             <SplitDownIcon />
           </IconButton>
           {actions}
         </div>
       </header>
       <div className="terminal-body">
-        {tab ? (
-          <PaneTreeView key={tab.id} tree={tab.tree} path={[]} tab={tab} terminals={terminals} />
-        ) : (
+        {shown && !isFolded && <OutputMirror key={shown.id} session={shown.session} label={`Đầu ra ${shown.name}`} />}
+        {tab && <TerminalPanes tab={tab} terminals={terminals} />}
+        {!shown && !tab && (
           <div className="terminal-empty">
-            {folder ? (
-              <Button icon={<PlusIcon />} onClick={use(() => terminals.open())}>
-                Terminal mới
-              </Button>
-            ) : (
-              <Button icon={<FolderIcon />} onClick={onOpenFolder}>
-                Mở thư mục
-              </Button>
-            )}
+            <Button icon={<PlusIcon />} disabled={!canOpen} onClick={use(() => terminals.open())}>
+              Terminal mới
+            </Button>
           </div>
         )}
       </div>
@@ -103,7 +133,7 @@ export function TerminalPanel({ terminals, folder, isFolded = false, actions, on
   );
 }
 
-function useSessionStates(terminals: Terminals): (pane: string) => SessionState | undefined {
+export function useSessionStates(terminals: Terminals): (pane: string) => SessionState | undefined {
   const [, refresh] = useReducer((count: number) => count + 1, 0);
   useEffect(() => {
     const stops = terminals.tabs.tabs.flatMap((tab) => panesOf(tab.tree)).map((pane) => terminals.session(pane)?.watch(refresh));
@@ -147,47 +177,24 @@ function PanelTab({ tab, name, isCurrent, session, onSelect, onClose }: PanelTab
   );
 }
 
-function PaneTreeView({ tree, path, tab, terminals }: { tree: PaneTree; path: SplitStep[]; tab: TerminalTab; terminals: Terminals }) {
-  const root = useRef<HTMLDivElement>(null);
-  if (typeof tree === "string") {
-    const session = terminals.session(tree);
-    return (
-      session && (
-        <TerminalPane
-          key={tree}
-          session={session}
-          isActive={tab.active === tree}
-          isAlone={typeof tab.tree === "string"}
-          onSelect={() => terminals.select(tree)}
-          onStartAgain={() => terminals.reopen(tree)}
-        />
-      )
-    );
-  }
-  const isRow = tree.direction === "row";
-  const resize = (ratio: number) => terminals.resize(tab.id, path, ratio);
+export function TerminalPanes({ tab, terminals }: { tab: TerminalTab; terminals: Terminals }) {
   return (
-    <div
-      ref={root}
-      className="terminal-split"
-      data-direction={tree.direction}
-      style={{ "--terminal-first": `${tree.ratio}fr`, "--terminal-second": `${1 - tree.ratio}fr` } as CSSProperties}
-    >
-      <PaneTreeView tree={tree.first} path={[...path, "first"]} tab={tab} terminals={terminals} />
-      <Separator
-        label={isRow ? "Độ rộng hai ô" : "Độ cao hai ô"}
-        orientation={isRow ? "vertical" : "horizontal"}
-        value={tree.ratio * 100}
-        min={10}
-        max={90}
-        onDrag={(clientX, clientY) => {
-          const rect = root.current?.getBoundingClientRect();
-          if (rect) resize(isRow ? (clientX - rect.left) / rect.width : (clientY - rect.top) / rect.height);
-        }}
-        onStep={(direction) => resize(tree.ratio + direction * RATIO_STEP)}
-        onReset={() => resize(0.5)}
-      />
-      <PaneTreeView tree={tree.second} path={[...path, "second"]} tab={tab} terminals={terminals} />
-    </div>
+    <PaneGrid key={tab.id} tree={tab.tree} rowLabel="Độ rộng hai ô" columnLabel="Độ cao hai ô" onResize={(path, ratio) => terminals.resize(tab.id, path, ratio)}>
+      {(pane) => {
+        const session = terminals.session(pane);
+        return (
+          session && (
+            <TerminalPane
+              key={pane}
+              session={session}
+              isActive={tab.active === pane}
+              isAlone={typeof tab.tree === "string"}
+              onSelect={() => terminals.select(pane)}
+              onStartAgain={() => terminals.reopen(pane)}
+            />
+          )
+        );
+      }}
+    </PaneGrid>
   );
 }

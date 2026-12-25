@@ -1,26 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { search, toFailure } from "../core";
-import type { Failure, Meta, Success } from "../core";
-import type { Hit } from "../kit";
+import type { ExactHit, Failure, Meta, SearchOptions, Success } from "../core";
 
 const PAGE_SIZE = 50;
 const TYPING_PAUSE_MS = 200;
 
 interface SearchState {
-  hits: Hit[];
+  hits: ExactHit[];
   answered: string;
   isBusy: boolean;
   meta?: Meta;
-  warnings: Success<Hit[]>["warnings"];
+  warnings: Success<ExactHit[]>["warnings"];
   failure?: Failure;
 }
 
 const NOTHING: SearchState = { hits: [], answered: "", isBusy: false, warnings: [] };
 
-export function useSearch(query: string, onRead: (meta: Meta) => void, options = { case: false, word: false, regex: false }) {
+export function useSearch(query: string, onRead: (meta: Meta) => void, options: SearchOptions) {
   const [state, setState] = useState<SearchState>(NOTHING);
   const turn = useRef(0);
-  const wanted = query.trim();
+  const wanted = options.scope?.length === 0 ? "" : query.trim();
 
   const run = useCallback(
     async (cursor: string | null) => {
