@@ -5,8 +5,8 @@
 ```
 4 Giao diện   main
 3 Đầu ra      output
-2 Khả năng    exact_search · search · context · bench · page
-1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage
+2 Khả năng    exact_search · search · context · bench · page · past_sessions
+1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
 0 Nền         error · process · text
 ```
 
@@ -21,6 +21,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `search` | 2 khả năng | Cắt đoạn theo dòng, xếp hạng BM25 | `error`, `page`, `text`, `workspace` |
 | `exact_search` | 2 khả năng | Tìm từng chỗ khớp theo dòng và cột ký tự | `error`, `page`, `workspace` |
 | `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
+| `past_sessions` | 2 khả năng | Phiên agent cũ trong bộ nhớ: lọc theo thư mục, tìm không dấu, phân trang; chỉ Desk dùng | `error`, `text`, `transcripts` |
 | `git` | 1 nguồn | Liệt kê, đọc diff và tạo/xoá worktree qua lệnh Git đã cách ly | `error`, `process`, `workspace` |
 | `changed_paths` | 1 nguồn | Liệt kê tên tệp đã đổi kèm giờ sửa, từ `git status` và từ khoảng commit | `error`, `git`, `process` |
 | `branch_trail` | 1 nguồn | Chụp điểm xuất phát, theo dõi reflog và trạng thái nhánh, tạo diff có nhãn | `changed_paths`, `error`, `git`, `process` |
@@ -30,6 +31,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |
 | `runtime` | 1 nguồn | Gọi llama-server trên loopback | `error`, `workspace` |
 | `workspace` | 1 nguồn | Đọc tệp, bỏ tệp bí mật, che dòng bí mật | `error` |
+| `transcripts` | 1 nguồn | Tìm và đọc bản ghi phiên của Claude và Codex, che bí mật | `workspace` |
 | `error` | 0 nền | Mã lỗi và gợi ý dùng chung | không |
 | `process` | 0 nền | Chạy chương trình khác có giới hạn thời gian | không |
 | `text` | 0 nền | Tách từ, bỏ dấu, ước lượng token | không |
@@ -44,7 +46,8 @@ Theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), `desk/` là crat
 ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 ```
 
-- Trang gọi được 28 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent và nơi chạy: worktree mới hoặc chính cây đó; chương trình, tham số và môi trường lấy từ cài đặt người dùng. `save_agent_launch` đổi các mục này, và chỉ ghi sau khi người dùng bấm Lưu ở hộp xác nhận của hệ điều hành.
+- Trang gọi được 39 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, server MCP, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent và nơi chạy: worktree mới hoặc chính cây đó; chương trình, tham số và môi trường lấy từ cài đặt người dùng. `save_agent_launch` đổi các mục này, và chỉ ghi sau khi người dùng bấm Lưu ở hộp xác nhận của hệ điều hành.
+- Server MCP dùng chung nằm ở mục `mcp_servers` của tệp cài đặt. Khi khởi chạy hoặc tiếp tục một phiên, `mcp_delivery` thêm cờ cho Claude hoặc Codex theo agent và repo của cây; cấu hình của agent không bị sửa. Codex đã có server cùng tên thì server của FLOW mang tên `<tên>-2`, vì Codex gộp hai mục trùng tên và báo lỗi khi khác kiểu.
 - Người dùng chọn thư mục bằng tham số khi mở Desk hoặc hộp thoại của hệ điều hành. Trang không gửi được thư mục gốc.
 - `read_file` chỉ mở tệp mà `search_stream` đọc được; `workspace` tự kiểm đường dẫn.
 - `list_files` chỉ đọc tên tệp của một worktree, đi qua `Place::find`, dừng ở 20.000 tệp và đếm phần không hiện theo lý do. Tệp nhị phân hoặc quá lớn vẫn có tên vì nội dung chưa được đọc; mở ra mới báo lý do. Repo lồng bên trong không được đi vào. Trang đọc lại mỗi lần mở bảng Đi tới, giữ trong bộ nhớ và bỏ danh sách của worktree không còn cần; việc tìm khớp chạy ở trang.

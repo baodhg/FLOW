@@ -169,6 +169,14 @@ impl Family {
         }
     }
 
+    fn resume_arguments(self, id: &str) -> [String; 2] {
+        let word = match self {
+            Self::Claude => "--resume",
+            Self::Codex => "resume",
+        };
+        [word.to_owned(), id.to_owned()]
+    }
+
     fn sets(self, choice: Choice, option: &CliOption<'_>) -> bool {
         let key = (self == Self::Codex).then(|| option.config()).flatten();
         let key = key.map(|(key, _)| key);
@@ -324,6 +332,25 @@ impl Launch {
             set_by_arguments,
             is_unrestricted,
         }
+    }
+
+    pub fn resuming(
+        definition: &AgentDefinition,
+        all_agents: Permission,
+        id: &str,
+    ) -> Result<Self> {
+        let family = Family::of(definition).ok_or_else(|| {
+            Error::new(
+                ErrorCode::InvalidArgument,
+                format!(
+                    "FLOW does not know how {} resumes a session",
+                    definition.program.display()
+                ),
+            )
+        })?;
+        let mut launch = Self::of(definition, all_agents);
+        launch.arguments.splice(0..0, family.resume_arguments(id));
+        Ok(launch)
     }
 
     pub fn command_line(&self) -> String {

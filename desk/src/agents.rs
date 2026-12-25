@@ -8,6 +8,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use flow_local::branch_trail::StartPoint;
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::output::ErrorBody;
+use flow_local::past_sessions::PastSession;
 use flow_terminal::{Supervisor, Terminal, TerminalConfig};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -136,6 +137,8 @@ pub struct AgentSessionInfo {
     pub exit_code: Option<u32>,
     pub running_seconds: u64,
     pub error: Option<String>,
+    pub resumed_from: Option<String>,
+    pub resumed_title: Option<String>,
 }
 
 impl AgentSessionInfo {
@@ -501,6 +504,13 @@ struct RunningAgent {
     exit_code: Option<u32>,
     error: Option<String>,
     mcp_file: Option<SessionFile>,
+    resumed: Option<Resumed>,
+}
+
+#[derive(Clone)]
+struct Resumed {
+    from: String,
+    title: String,
 }
 
 impl Default for AgentSupervisor {
@@ -534,8 +544,10 @@ impl AgentSupervisor {
             Workplace {
                 repository: None,
                 folder: worktree.to_path_buf(),
+                run_in: worktree.to_path_buf(),
                 branch,
             },
+            None,
             None,
         )
     }
@@ -546,6 +558,7 @@ impl AgentSupervisor {
         launch: Launch,
         place: Workplace,
         mcp_file: Option<SessionFile>,
+        resumed: Option<Resumed>,
     ) -> Result<u64> {
         require(definition.enabled, ErrorCode::InvalidArgument, || {
             "agent is disabled in settings".to_owned()
@@ -553,7 +566,7 @@ impl AgentSupervisor {
         require(launch.program.is_file(), ErrorCode::InvalidArgument, || {
             "configured agent program is unavailable".to_owned()
         })?;
-        let mut config = described(TerminalConfig::new(&place.folder))
+        let mut config = described(TerminalConfig::new(&place.run_in))
             .program(&launch.program, &launch.arguments);
         for (name, value) in launch.environment {
             config = config.environment(name, value);
@@ -582,6 +595,7 @@ impl AgentSupervisor {
                     exit_code: None,
                     error: None,
                     mcp_file,
+                    resumed,
                 },
             );
         Ok(id)
@@ -630,6 +644,8 @@ impl AgentSupervisor {
                     exit_code: session.exit_code,
                     running_seconds: session.ran_for.unwrap_or(ran_for).as_secs(),
                     error: session.error.clone(),
+                    resumed_from: session.resumed.as_ref().map(|past| past.from.clone()),
+                    resumed_title: session.resumed.as_ref().map(|past| past.title.clone()),
                 }
             })
             .collect();
@@ -754,6 +770,7 @@ pub enum AgentPlace {
 struct Workplace {
     repository: Option<PathBuf>,
     folder: PathBuf,
+    run_in: PathBuf,
     branch: String,
 }
 
@@ -785,15 +802,56 @@ impl AgentRuntime {
             "agent is disabled in settings".to_owned()
         })?;
         let workplace = self.workplace(request, &settings)?;
+        let launch = Launch::of(&definition, settings.agent_permission);
+        self.start(&definition, launch, workplace, None)
+    }
+
+    pub fn resume(&self, past: &PastSession) -> Result<AgentSessionInfo> {
+        require(past.folder_exists, ErrorCode::InvalidArgument, || {
+            format!("the folder of this session is gone: {}", past.folder)
+        })?;
+        let worktree = past.worktree.as_deref().ok_or_else(|| {
+            Error::new(
+                ErrorCode::InvalidArgument,
+                format!("{} is not inside a git worktree", past.folder),
+            )
+        })?;
+        let is_running =
+            self.supervisor.list().iter().any(|session| {
+                session.is_active() && session.resumed_from.as_ref() == Some(&past.id)
+            });
+        require(!is_running, ErrorCode::InvalidArgument, || {
+            "this session is already running in Desk".to_owned()
+        })?;
+        let settings = self.registry.settings()?;
+        let definition = settings.definition(&past.agent)?;
+        let launch = Launch::resuming(&definition, settings.agent_permission, &past.id)?;
+        let workplace = Workplace {
+            run_in: PathBuf::from(&past.folder),
+            ..existing_worktree(Path::new(worktree))?
+        };
+        let resumed = Resumed {
+            from: past.id.clone(),
+            title: past.title.clone(),
+        };
+        self.start(&definition, launch, workplace, Some(resumed))
+    }
+
+    fn start(
+        &self,
+        definition: &AgentDefinition,
+        launch: Launch,
+        workplace: Workplace,
+        resumed: Option<Resumed>,
+    ) -> Result<AgentSessionInfo> {
         let start = StartPoint::capture(&workplace.folder);
-        let launch = self.launch(&definition, settings.agent_permission);
-        let launch = launch.and_then(|mut launch| {
-            let mcp_file = self.deliver_mcp(&mut launch, &definition, &workplace)?;
+        let launch = self.located(launch).and_then(|mut launch| {
+            let mcp_file = self.deliver_mcp(&mut launch, definition, &workplace)?;
             Ok((launch, mcp_file))
         });
         match launch.and_then(|(launch, mcp_file)| {
             self.supervisor
-                .start_at(&definition, launch, workplace.clone(), mcp_file)
+                .start_at(definition, launch, workplace.clone(), mcp_file, resumed)
         }) {
             Ok(id) => {
                 self.branches.begin(id, &workplace.folder, start);
@@ -810,9 +868,8 @@ impl AgentRuntime {
         }
     }
 
-    fn launch(&self, definition: &AgentDefinition, all_agents: Permission) -> Result<Launch> {
+    fn located(&self, mut launch: Launch) -> Result<Launch> {
         let path = &self.registry.path;
-        let mut launch = Launch::of(definition, all_agents);
         launch.program = path.locate(&launch.program).ok_or_else(|| {
             Error::new(
                 ErrorCode::InvalidArgument,
@@ -846,16 +903,7 @@ impl AgentRuntime {
 
     fn workplace(&self, request: &AgentRequest<'_>, settings: &AgentSettings) -> Result<Workplace> {
         let AgentPlace::NewWorktree { name, base } = request.place else {
-            let folder = canonical_repository(request.from)?;
-            let branch = worktrees_of(&folder)?
-                .into_iter()
-                .find(|worktree| Path::new(&worktree.path) == folder)
-                .and_then(|worktree| worktree.branch);
-            return Ok(Workplace {
-                repository: None,
-                folder,
-                branch: branch.unwrap_or_else(|| "HEAD".to_owned()),
-            });
+            return existing_worktree(request.from);
         };
         let directory = settings.worktree_directory.as_deref().ok_or_else(|| {
             Error::new(
@@ -867,6 +915,7 @@ impl AgentRuntime {
         let folder = self.worktrees.create(&repository, directory, name, base)?;
         Ok(Workplace {
             repository: Some(repository),
+            run_in: folder.clone(),
             folder,
             branch: format!("agent/{name}"),
         })
@@ -907,6 +956,20 @@ fn worktrees_of(place: &Path) -> Result<Vec<flow_local::git::Worktree>> {
         .into_iter()
         .flat_map(|repository| repository.worktrees)
         .collect())
+}
+
+fn existing_worktree(place: &Path) -> Result<Workplace> {
+    let folder = canonical_repository(place)?;
+    let branch = worktrees_of(&folder)?
+        .into_iter()
+        .find(|worktree| Path::new(&worktree.path) == folder)
+        .and_then(|worktree| worktree.branch);
+    Ok(Workplace {
+        repository: None,
+        run_in: folder.clone(),
+        folder,
+        branch: branch.unwrap_or_else(|| "HEAD".to_owned()),
+    })
 }
 
 fn main_worktree(place: &Path) -> Result<PathBuf> {

@@ -3,7 +3,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { CloseIcon, IconButton, SplitDownIcon, SplitRightIcon, classes } from "../kit";
 import { useDrag } from "../kit/useDrag";
 import type { SplitDirection, SplitStep } from "../terminalLayout";
-import { currentOf, tabKey } from "../workspaceLayout";
+import { currentOf, isPassing, tabKey } from "../workspaceLayout";
 import type { Centre, Side, WorkTab } from "../workspaceLayout";
 import { PaneGrid } from "./PaneGrid";
 import { crowdedOf, runsOf } from "../worktreeColors";
@@ -185,7 +185,7 @@ function GroupTab({ tab, face, isCurrent, hasCaret, onSelect, onPin, onClose, on
   return (
     <>
       {hasCaret && <i className="ws-caret" />}
-      <div ref={self} className={classes("ws-tab", isCurrent && "ws-tab-current")} data-tab="" data-preview={(tab.kind === "file" && tab.isPreview) || undefined} onAuxClick={(event) => event.button === 1 && onClose()}>
+      <div ref={self} className={classes("ws-tab", isCurrent && "ws-tab-current")} data-tab="" data-preview={isPassing(tab) || undefined} onAuxClick={(event) => event.button === 1 && onClose()}>
         <div
           role="tab"
           tabIndex={isCurrent ? 0 : -1}

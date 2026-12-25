@@ -29,6 +29,7 @@ use std::error::Error;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use flow_local::past_sessions::PastSessions;
 use folder::Selection;
 use mcp_servers::McpServers;
 use search_path::{LOGIN_SHELL_LIMIT, SearchPath};
@@ -54,7 +55,7 @@ pub fn configure<R: Runtime>(
         .manage(monitor::Monitor::default())
         .manage(panel::Panel::default());
     let pty = terminals.supervisor();
-    let mcp = McpServers::new(settings.clone(), path.clone(), home);
+    let mcp = McpServers::new(settings.clone(), path.clone(), home.clone());
     builder
         .manage(window::Departure::default())
         .manage(confirmation)
@@ -71,6 +72,7 @@ pub fn configure<R: Runtime>(
         .manage(mcp)
         .manage(terminals)
         .manage(settings)
+        .manage(PastSessions::new(home))
         .invoke_handler(tauri::generate_handler![
             commands::current_folder,
             commands::choose_folder,
@@ -108,6 +110,9 @@ pub fn configure<R: Runtime>(
             commands::change_mcp_server,
             commands::remove_mcp_server,
             commands::move_agent_mcp_server,
+            commands::list_past_sessions,
+            commands::read_past_session,
+            commands::resume_past_session,
             #[cfg(target_os = "macos")]
             monitor::resources,
             #[cfg(target_os = "macos")]
@@ -123,6 +128,7 @@ pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     if let Some(folder) = folder {
         selection.choose(&folder)?;
     }
+    let home = std::env::home_dir().ok_or("cannot find the home folder")?;
     let app = configure(
         tauri::Builder::default()
             .menu(window::menu)
@@ -131,7 +137,7 @@ pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
         Terminals::from_user()?,
         SettingsFile::from_user(),
         SearchPath::of_login_shell(terminals::user_shell(), LOGIN_SHELL_LIMIT),
-        settings::user_home(),
+        home,
         window::Confirmation::by(window::ask_to_save),
     )
     .build(context())?;

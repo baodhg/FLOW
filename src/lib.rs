@@ -9,10 +9,12 @@ pub mod harness;
 pub mod machine;
 pub mod output;
 pub mod page;
+pub mod past_sessions;
 pub mod process;
 pub mod runtime;
 pub mod search;
 pub mod text;
+pub mod transcripts;
 pub mod workspace;
 
 #[cfg(all(target_os = "macos", feature = "monitor"))]

@@ -56,7 +56,7 @@ impl Desk {
             Terminals::new(Some("/bin/sh".into()), None),
             SettingsFile::new(settings.to_owned()),
             SearchPath::inherited(),
-            settings.parent().unwrap().to_path_buf(),
+            settings.with_file_name("home"),
             Confirmation::by(|_, _| false),
         )
         .build(flow_desk::context())

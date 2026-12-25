@@ -16,6 +16,7 @@ use flow_desk::mcp_servers::{McpChange, McpList, McpScene, McpServers};
 use flow_desk::probe::ProbeLimits;
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
+use flow_local::past_sessions::PastSession;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -523,6 +524,42 @@ fn claude_nhận_server_của_repo_qua_tệp_tạm_0600_và_tệp_mất_khi_phi�
         runtime.supervisor.list();
         !file.exists()
     });
+}
+
+#[test]
+fn tiếp_tục_phiên_cũ_cũng_nhận_server_của_repo() {
+    let (bench, one, _) = sharing_bench();
+    let registry = AgentRegistry::over(
+        SettingsFile::new(bench.at("settings.json")),
+        SearchPath::inherited(),
+    );
+    let runtime = AgentRuntime::new(registry).sharing(bench.mcp.clone());
+    for (agent, resuming) in [("claude", "--resume"), ("codex", "resume")] {
+        runtime
+            .resume(&PastSession {
+                id: format!("{agent}-0b1c"),
+                agent: agent.to_owned(),
+                provider: "x".to_owned(),
+                title: "cũ".to_owned(),
+                folder: one.clone(),
+                folder_exists: true,
+                worktree: Some(one.clone()),
+                branch: None,
+                last_active_at: 0,
+                turns: 1,
+                excerpt: None,
+            })
+            .unwrap();
+        wait_for("the agent did not start", || {
+            bench.at(&format!("bin/{agent}.done")).exists()
+        });
+        let arguments = fs::read_to_string(bench.at(&format!("bin/{agent}.arguments"))).unwrap();
+        let shared = arguments.find("mcp").unwrap();
+        let resumed = arguments
+            .find(&format!("\n{resuming}\n{agent}-0b1c\n"))
+            .unwrap();
+        assert!(shared < resumed, "{arguments}");
+    }
 }
 
 #[test]

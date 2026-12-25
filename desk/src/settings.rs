@@ -159,14 +159,10 @@ fn not_an_object() -> Error {
     )
 }
 
-pub fn user_home() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
-}
-
 fn user_path() -> PathBuf {
-    let home = user_home();
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
     if cfg!(target_os = "macos") {
         return home.join("Library/Application Support/FLOW/settings.json");
     }

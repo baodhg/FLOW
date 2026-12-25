@@ -450,13 +450,13 @@ requirements:
     decision: agreed
     source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Chỉ đọc bản ghi phiên của Claude và Codex trên máy khi người dùng mở Lịch sử
       - Không dựng chỉ mục trên đĩa, không gửi đi, không đưa vào MCP
       - Tệp hỏng hoặc quá lớn được đếm kèm lý do; bí mật bị che
       - Tiếp tục phiên mở agent mới bằng lệnh tiếp tục của agent đó; worktree đã xoá thì không cho tiếp tục
-    evidence: []
+    evidence: [src/transcripts.rs, src/past_sessions.rs, tests/past_sessions.rs, desk/src/agents.rs, desk/tests/past_sessions.rs, ui/src/screens/HistoryList.tsx, ui/src/screens/HistoryTab.tsx, ui/src/pastSessions.test.ts]
 
   - id: REQ-038
     title: Lệnh cài đặt khi tạo worktree
@@ -476,13 +476,13 @@ requirements:
     decision: agreed
     source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Thêm bằng lệnh, URL hoặc khối `mcpServers`; giá trị bí mật luôn bị che
       - Mỗi server ghi rõ gửi dữ liệu tới đâu và trạng thái kiểm gần nhất
       - Bật theo agent và theo repo; truyền cho agent bằng cờ khi khởi chạy, không sửa cấu hình agent
       - Chỉ chạy hoặc kết nối server khi người dùng thêm hoặc bấm kiểm lại; OAuth để đợt sau
-    evidence: []
+    evidence: [desk/src/mcp_servers.rs, desk/src/mcp_paste.rs, desk/src/mcp_check.rs, desk/src/mcp_delivery.rs, desk/src/agent_mcp_config.rs, desk/tests/mcp_paste.rs, desk/tests/mcp_servers.rs, desk/tests/ipc.rs, ui/src/screens/McpSettings.tsx, ui/src/mcpServers.test.ts]
 
   - id: REQ-040
     title: Mở thư mục không có git
