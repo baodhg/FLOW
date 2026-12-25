@@ -93,6 +93,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-search",
                 "allow-set-agent-enabled",
                 "allow-stop-agent-session",
+                "allow-watch-branches",
                 "allow-worktree-directory",
                 "allow-write-terminal",
             ]),

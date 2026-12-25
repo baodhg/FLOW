@@ -33,6 +33,15 @@
 .rv-bar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
 .rv-bar > i, .rv-summary > i, .rv-card header > i { flex: 1; }
 .rv-bar > span[role="status"] { min-width: 34px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fl-root .rv-bar .fl-segments button { min-height: 24px; padding: 2px 9px; font-size: 12.5px; white-space: nowrap; }
+.rv-diff { container: rv-diff / inline-size; }
+@container rv-diff (max-width: 640px) {
+  .rv-bar { flex-wrap: wrap; }
+  .rv-bar .fl-segments { order: 1; flex: 1 0 100%; overflow: hidden; }
+  .fl-root .rv-bar .fl-segments button { flex: 1 1 auto; justify-content: center; min-width: 0; padding: 2px 5px; }
+}
+.rv-branch .fl-icon { flex: none; width: 14px; height: 14px; color: var(--fl-muted); }
+.rv-branch small { flex: none; margin-left: auto; font-size: 12px; color: var(--fl-muted); }
 .rv-bar .rv-warn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fl-root .rv-bar .fl-button { height: 30px; padding: 0 10px; }
 .rv-bar .fl-button > svg:last-child { width: 14px; height: 14px; }
@@ -51,7 +60,7 @@
 .rv-group b { flex: 1; font-weight: 600; }
 .rv-group em { padding: 3px 6px; border-radius: 6px; background: var(--fl-sunken); box-shadow: var(--fl-well); font: 600 11px/1 var(--fl-font); color: var(--fl-muted); }
 .rv-files ul { list-style: none; margin: 0; padding: 0; }
-.rv-files section { margin-top: 8px; }
+.rv-files section, .rv-files section + ul { margin-top: 8px; }
 .fl-root .rv-file, .rv-omitted { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 28px; padding: 3px 8px 3px 6px; border-radius: 8px; font-size: 13px; }
 .rv-omitted { padding-left: 27px; }
 .fl-root .rv-file:not([aria-current]):hover { background: color-mix(in srgb, var(--fl-sunken) 60%, transparent); }

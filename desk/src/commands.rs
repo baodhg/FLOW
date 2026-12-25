@@ -2,9 +2,10 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
+use flow_local::branch_trail::{self, DiffMode, LabeledDiff};
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::exact_search::{ExactHit, ExactOptions, exact_search_page};
-use flow_local::git::{self, DiffReport};
+use flow_local::git;
 use flow_local::output::{Failure, Request, Success, Warning};
 use flow_local::workspace::{self, FolderListing, Workspace};
 use rfd::FileDialog;
@@ -16,6 +17,7 @@ use tauri::{AppHandle, Runtime, State};
 use crate::agents::{
     AgentInfo, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo, configured_agents,
 };
+use crate::branches::BranchStatus;
 use crate::folder::{OpenedFolder, Selection};
 use crate::places::{Place, worktree_folder};
 use crate::review::{self, WorktreeList};
@@ -171,13 +173,35 @@ pub fn list_worktrees(
 #[tauri::command(async)]
 pub fn read_diff(
     worktree: String,
+    mode: DiffMode,
+    branch: Option<String>,
     selection: State<'_, Selection>,
     agents: State<'_, AgentRuntime>,
-) -> Answer<Success<DiffReport>> {
+) -> Answer<Success<LabeledDiff>> {
     answer("read_diff", |request| {
         let place = Place::find(&selection, &agents.registry, &worktree)?;
+        let folder = git::worktree_inside(&place.root, &place.path)?;
+        let data = match (mode, branch.as_deref()) {
+            (DiffMode::SinceStart, None) => {
+                branch_trail::diff_since_start(&*agents.branches.start_of(&folder)?)?
+            }
+            (DiffMode::SinceStart, Some(branch)) => {
+                branch_trail::diff_branch_since_start(&*agents.branches.start_of(&folder)?, branch)?
+            }
+            (DiffMode::AgainstBase, None) => branch_trail::diff_against_base(&folder, None)?,
+            (DiffMode::AgainstBase, Some(branch)) => {
+                branch_trail::diff_branch_against_base(&folder, branch, None)?
+            }
+            (DiffMode::Uncommitted, None) => branch_trail::diff_uncommitted(&folder)?,
+            (DiffMode::Uncommitted, Some(_)) => {
+                return Err(Error::new(
+                    ErrorCode::InvalidArgument,
+                    "uncommitted changes belong to a worktree, not to a branch",
+                ));
+            }
+        };
         Ok(Success {
-            data: git::diff_inside(&place.root, &place.path)?,
+            data,
             meta: request.meta(None, None),
             warnings: Vec::new(),
         })
@@ -309,6 +333,11 @@ pub fn list_agent_sessions(agents: State<'_, AgentRuntime>) -> Answer<Vec<AgentS
 }
 
 #[tauri::command(async)]
+pub fn watch_branches(output: Channel<Vec<BranchStatus>>, agents: State<'_, AgentRuntime>) {
+    agents.branches.show(output);
+}
+
+#[tauri::command(async)]
 pub fn attach_agent(
     id: u64,
     output: Channel<InvokeResponseBody>,
@@ -343,7 +372,7 @@ pub fn remove_agent_worktree(
 
 #[tauri::command(async)]
 pub fn forget_agent_session(id: u64, agents: State<'_, AgentRuntime>) -> Answer<()> {
-    answer("forget_agent_session", |_| agents.supervisor.forget(id))
+    answer("forget_agent_session", |_| agents.forget(id))
 }
 
 fn pick_folder<R: Runtime>(app: &AppHandle<R>) -> Result<Option<PathBuf>> {

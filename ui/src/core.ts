@@ -91,6 +91,50 @@ export interface DiffReport {
   truncated: boolean;
 }
 
+export type CompareMode = "since_start" | "against_base" | "uncommitted";
+
+export interface LabeledDiff {
+  mode: CompareMode;
+  start_point_is_ancestor: boolean | null;
+  fallback_reason: string | null;
+  report: DiffReport;
+}
+
+export interface BranchRef {
+  name: string;
+  head: string;
+}
+
+export interface BranchStep {
+  operation: "checkout" | "rebase";
+  from_branch: string | null;
+  to_branch: string | null;
+  onto: string | null;
+  commits_on_from: number;
+}
+
+export interface BranchTrail {
+  steps: BranchStep[];
+  current_branch_commits: number;
+  new_branches: BranchRef[];
+  changed_branches: BranchRef[];
+  unrecognized_entries: number;
+}
+
+export interface BranchPoint {
+  branch: string | null;
+  head: string;
+}
+
+export interface BranchStatus {
+  worktree: string;
+  start: BranchPoint | null;
+  current: BranchPoint | null;
+  changed_files: number;
+  trail: BranchTrail | null;
+  error: ErrorBody | null;
+}
+
 export interface WorkspaceSummary {
   files: number;
   skipped: Record<string, number>;
@@ -168,9 +212,11 @@ export interface TerminalSize {
   columns: number;
 }
 
-interface OutputChannel {
-  onmessage: (message: ArrayBuffer | TerminalEvent) => void;
+interface Channel<Message> {
+  onmessage: (message: Message) => void;
 }
+
+type OutputChannel = Channel<ArrayBuffer | TerminalEvent>;
 
 export interface ExactHit extends Hit {
   start_column: number;
@@ -202,7 +248,8 @@ interface Commands {
   list_worktrees: { input: undefined; output: Success<WorktreeList> };
   read_interface: { input: undefined; output: Record<string, unknown> };
   save_interface: { input: { name: string; value: unknown }; output: null };
-  read_diff: { input: { worktree: string }; output: Success<DiffReport> };
+  read_diff: { input: { worktree: string; mode: CompareMode; branch: string | null }; output: Success<LabeledDiff> };
+  watch_branches: { input: { output: Channel<BranchStatus[]> }; output: null };
   resources: { input: undefined; output: Resources };
   resource_apps: { input: { metric: Metric }; output: AppList };
   close_resources: { input: undefined; output: null };
@@ -210,7 +257,7 @@ interface Commands {
 
 declare global {
   interface Window {
-    __TAURI__?: { core: { invoke: (command: string, input?: object) => Promise<unknown>; Channel: new () => OutputChannel } };
+    __TAURI__?: { core: { invoke: (command: string, input?: object) => Promise<unknown>; Channel: new <Message>() => Channel<Message> } };
   }
 }
 
@@ -229,7 +276,7 @@ export const readInterface = () => call("read_interface");
 export const saveInterface = (name: string, value: unknown) => call("save_interface", { name, value });
 export const readFile = (path: string) => call("read_file", { path });
 export const listWorktrees = () => call("list_worktrees");
-export const readDiff = (worktree: string) => call("read_diff", { worktree });
+export const readDiff = (worktree: string, mode: CompareMode, branch?: string) => call("read_diff", { worktree, mode, branch: branch ?? null });
 export const readResources = () => call("resources");
 export const readResourceApps = (metric: Metric) => call("resource_apps", { metric });
 export const closeResources = () => call("close_resources");
@@ -257,9 +304,13 @@ export async function attachAgent(id: number, onMessage: (message: ArrayBuffer |
   await call("attach_agent", { id, output: channel(onMessage) });
 }
 
-function channel(onMessage: OutputChannel["onmessage"]): OutputChannel {
+export async function watchBranches(onMessage: (trees: BranchStatus[]) => void): Promise<void> {
+  await call("watch_branches", { output: channel(onMessage) });
+}
+
+function channel<Message>(onMessage: Channel<Message>["onmessage"]): Channel<Message> {
   if (!window.__TAURI__) throw new Error(OUTSIDE_DESK);
-  const output = new window.__TAURI__.core.Channel();
+  const output = new window.__TAURI__.core.Channel<Message>();
   output.onmessage = onMessage;
   return output;
 }

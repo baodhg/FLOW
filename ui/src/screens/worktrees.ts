@@ -1,4 +1,4 @@
-import type { WorktreeChoice } from "../core";
+import type { BranchStatus, WorktreeChoice } from "../core";
 import { nameIn } from "../searchHits";
 import type { ShownAgent } from "./useAgents";
 
@@ -19,8 +19,8 @@ export const agentsIn = (worktree: WorktreeChoice, sessions: ShownAgent[]): Show
 
 export const pendingIn = ({ changed, untracked }: WorktreeChoice): number => changed + untracked;
 
-export const branchTrail = (session: ShownAgent, worktree: WorktreeChoice | undefined): string[] =>
-  worktree && (worktree.branch ?? "HEAD") !== session.branch ? [session.branch, worktree.branch ?? "HEAD"] : [session.branch];
+export const ownTrail = (session: ShownAgent, sessions: ShownAgent[], branches: BranchStatus[]): BranchStatus | undefined =>
+  sessions.some((other) => other.id !== session.id && other.worktree === session.worktree) ? undefined : branches.find(({ worktree }) => worktree === session.worktree);
 
 export function placeLabel(worktree: string, path: string): { name: string; folder: string } {
   const inside = nameIn(worktree, path);

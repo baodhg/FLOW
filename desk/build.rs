@@ -22,6 +22,7 @@ const COMMANDS: &[&str] = &[
     "list_worktrees",
     "read_diff",
     "attach_agent",
+    "watch_branches",
     "list_folder",
     "read_interface",
     "save_interface",

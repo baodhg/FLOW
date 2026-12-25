@@ -131,6 +131,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/places.rs` | Đổi mã worktree thành thư mục được phép |
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
 | `desk/src/agents.rs` | Agent settings, worktree an toàn và phiên agent dưới Supervisor chung |
+| `desk/src/branches.rs` | Giữ điểm xuất phát của từng cây trong bộ nhớ, đọc nhánh mỗi giây khi cây có agent chạy, đẩy thay đổi cho trang |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
 | `desk/src/review.rs` | Danh sách worktree để soát, mã worktree tính từ thư mục đang mở |
 | `desk/src/terminals.rs` | Mở terminal, gửi đầu ra theo nhịp đọc của trang, dừng khi thoát |
@@ -164,6 +165,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/format.test.ts` | Test đơn vị bộ nhớ, tốc độ, phần trăm |
 | `ui/src/agentText.ts` | Tên phiên, nhãn nhà cung cấp, thời gian chạy, văn bản dán vào agent |
 | `ui/src/agentText.test.ts` | Test tên, thời gian và văn bản dán |
+| `ui/src/branchTrail.ts` | Dòng nhánh, danh sách nhánh đã đổi, chế độ và tên gốc của diff |
+| `ui/src/branchTrail.test.ts` | Test dòng nhánh, danh sách nhánh và chế độ diff |
 | `ui/src/interfaceStore.ts` | Đọc và lưu bố cục vào tệp cài đặt |
 | `ui/src/interfaceStore.test.ts` | Test gộp lần lưu, bỏ giá trị mặc định và không ghi khi đọc hỏng |
 | `ui/src/searchHits.ts` | Gom chỗ khớp theo worktree và tệp, cắt đoạn hiện |

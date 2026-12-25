@@ -4,12 +4,12 @@ import { isStale, requestText } from "../review";
 import type { SendReviewRequest } from "../review";
 import { removeComment, restoreComment, saveDraft } from "../reviewNotes";
 import { CommentCard, RemovedCard } from "./ReviewComments";
-import { branchName, useReview } from "./ReviewContext";
+import { useReview } from "./ReviewContext";
 
 const DELIVERED_MS = 2000;
 
 export function CommentsPanel({ agent, onSend, onShow }: { agent: string | undefined; onSend: SendReviewRequest | undefined; onShow: () => void }) {
-  const { report, worktree, choice, base, notes, update, openFile } = useReview();
+  const { report, worktree, title, base, notes, update, openFile } = useReview();
   const { comments, removed } = notes;
   const [done, setDone] = useState<"copied" | "sent">();
   const [problem, setProblem] = useState<string>();
@@ -21,7 +21,7 @@ export function CommentsPanel({ agent, onSend, onShow }: { agent: string | undef
   }, [done]);
 
   const deliver = async (kind: "copied" | "sent") => {
-    const request = { worktree: worktree ?? "", text: requestText({ branch: choice ? branchName(choice) : "", base, comments, files: report?.files ?? [] }) };
+    const request = { worktree: worktree ?? "", text: requestText({ branch: title ?? "", base, comments, files: report?.files ?? [] }) };
     try {
       await (kind === "copied" ? navigator.clipboard.writeText(request.text) : onSend?.(request));
       setDone(kind);
@@ -39,7 +39,7 @@ export function CommentsPanel({ agent, onSend, onShow }: { agent: string | undef
       bar={
         <div className="ws-panel-bar">
           <BranchIcon />
-          <b data-tip-overflow="">{choice ? branchName(choice) : "Nhận xét"}</b>
+          <b data-tip-overflow="">{title ?? "Nhận xét"}</b>
         </div>
       }
     >

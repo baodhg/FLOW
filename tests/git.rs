@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use flow_local::branch_trail::{
-    BranchStepOperation, DiffMode, StartPoint, capture, diff_against_base, diff_since_start,
-    diff_uncommitted, poll, poll_with_interval, trail,
+    BranchStepOperation, DiffMode, StartPoint, capture, diff_against_base,
+    diff_branch_against_base, diff_branch_since_start, diff_since_start, diff_uncommitted, poll,
+    poll_with_interval, trail,
 };
 use flow_local::error::ErrorCode;
 use flow_local::git::{FileStatus, diff, diff_inside, diff_with_base, list_repositories};
@@ -167,6 +168,53 @@ fn poll_phát_hiện_head_ngay_trước_hạn_đối_chiếu() {
 
     assert!(state.changed);
     assert!(state.branch_changed);
+}
+
+#[test]
+fn poll_không_chạy_git_khi_tệp_theo_dõi_không_đổi() {
+    let root = TempDir::new().unwrap();
+    let main = root.path().join("main");
+    let linked = root.path().join("linked");
+    repository(&main);
+    git(&main, &["worktree", "add", "-b", "side", "../linked"]);
+    let start = capture(&linked).unwrap();
+    let (_, snapshot) = poll(&start, None).unwrap();
+    fs::write(linked.join(".git"), "gitdir: /missing").unwrap();
+    assert!(poll(&start, None).is_err());
+
+    let (state, _) = poll(&start, Some(&snapshot)).unwrap();
+
+    assert!(!state.changed);
+    assert_eq!(state.current.branch.as_deref(), Some("side"));
+}
+
+#[test]
+fn diff_của_nhánh_không_checkout_chỉ_gồm_commit_của_nhánh_đó() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    git(root.path(), &["switch", "-c", "old"]);
+    commit_file(root.path(), "before.rs");
+    let start = capture(root.path()).unwrap();
+    commit_file(root.path(), "after.rs");
+    git(root.path(), &["switch", "-c", "new", "main"]);
+    commit_file(root.path(), "fresh.rs");
+    git(root.path(), &["switch", "main"]);
+    fs::write(root.path().join("dirty.rs"), "fn dirty() {}\n").unwrap();
+
+    let old = diff_branch_since_start(&start, "old").unwrap();
+    let new = diff_branch_since_start(&start, "new").unwrap();
+    let against = diff_branch_against_base(root.path(), "old", None).unwrap();
+
+    assert_eq!(paths(&old.report.files), ["after.rs"]);
+    assert_eq!(old.start_point_is_ancestor, Some(true));
+    assert_eq!(paths(&new.report.files), ["fresh.rs"]);
+    assert_eq!(new.start_point_is_ancestor, Some(false));
+    assert_eq!(paths(&against.report.files), ["after.rs", "before.rs"]);
+    assert_eq!(against.mode, DiffMode::AgainstBase);
+    for name in ["missing", "-x", "old^", "old..new", ""] {
+        assert!(diff_branch_against_base(root.path(), name, None).is_err());
+        assert!(diff_branch_since_start(&start, name).is_err());
+    }
 }
 
 #[test]

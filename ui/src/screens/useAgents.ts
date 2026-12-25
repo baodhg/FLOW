@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { chooseWorktreeDirectory, listAgentSessions, listConfiguredAgents, setAgentEnabled, toFailure, worktreeDirectory } from "../core";
-import type { AgentSession, ConfiguredAgent, Failure } from "../core";
+import { chooseWorktreeDirectory, listAgentSessions, listConfiguredAgents, setAgentEnabled, toFailure, watchBranches, worktreeDirectory } from "../core";
+import type { AgentSession, BranchStatus, ConfiguredAgent, Failure } from "../core";
 import { TerminalSession, agentConnection } from "./terminalSession";
 
 const POLL_MS = 1000;
@@ -16,6 +16,7 @@ const isSame = (one: ShownAgent, { running_seconds: _, ...other }: AgentSession)
 export function useAgents(theme: string, fontSize: number) {
   const [sessions, setSessions] = useState<ShownAgent[]>();
   const [agents, setAgents] = useState<ConfiguredAgent[]>([]);
+  const [branches, setBranches] = useState<BranchStatus[]>([]);
   const [directory, setDirectory] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure>();
   const [listFailure, setListFailure] = useState<Failure>();
@@ -48,6 +49,7 @@ export function useAgents(theme: string, fontSize: number) {
     void attempt(async () => {
       setAgents(await listConfiguredAgents());
       setDirectory(await worktreeDirectory());
+      await watchBranches(setBranches);
     });
     void refresh();
     const timer = window.setInterval(() => void refresh(), POLL_MS);
@@ -78,6 +80,7 @@ export function useAgents(theme: string, fontSize: number) {
 
   return {
     sessions,
+    branches,
     agents,
     directory,
     failure: failure ?? listFailure,

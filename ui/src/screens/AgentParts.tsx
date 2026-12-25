@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { runningTime } from "../agentText";
+import { hasMoved, trailText } from "../branchTrail";
+import type { BranchStatus } from "../core";
+import { count } from "../format";
 import { BranchIcon, StatusIcon } from "../kit";
 import type { StatusIconState } from "../kit";
 import { isActive } from "./useAgents";
@@ -27,11 +30,22 @@ export function AgentTime({ session }: { session: ShownAgent }) {
   return <time className="ws-time">{runningTime(seconds)}</time>;
 }
 
-export function BranchTrail({ branches }: { branches: string[] }) {
+interface BranchTrailProps {
+  status: BranchStatus | undefined;
+  branch: string;
+  shorten?: (branch: string) => string;
+}
+
+export function BranchTrail({ status, branch, shorten }: BranchTrailProps) {
+  const text = (status && trailText(status, shorten)) || branch;
+  const isMoved = status !== undefined && hasMoved(status);
+  const unrecognized = status?.trail?.unrecognized_entries ?? 0;
   return (
-    <span className="ws-trail" data-moved={branches.length > 1 || undefined} data-tip={branches.length > 1 ? `Đã đổi nhánh: ${branches.join(" → ")}` : undefined}>
+    <span className="ws-trail" data-moved={isMoved || undefined} data-tip={isMoved ? trailText(status) : undefined}>
       <BranchIcon />
-      <bdi data-tip-overflow={branches.length > 1 ? undefined : ""}>{branches.join(" → ")}</bdi>
+      <bdi data-tip-overflow={isMoved ? undefined : ""}>{text}</bdi>
+      {unrecognized > 0 && <em data-tip={`${count(unrecognized)} mục reflog chưa nhận ra`}>{count(unrecognized)} chưa rõ</em>}
+      {status?.error && <em data-tip={[status.error.message, ...status.error.causes].join("\n")}>Chưa đọc được</em>}
     </span>
   );
 }

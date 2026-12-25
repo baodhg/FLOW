@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod branches;
 pub mod commands;
 pub mod folder;
 #[cfg(target_os = "macos")]
@@ -66,6 +67,7 @@ pub fn configure<R: Runtime>(
             commands::remove_agent_worktree,
             commands::forget_agent_session,
             commands::attach_agent,
+            commands::watch_branches,
             commands::list_folder,
             commands::read_interface,
             commands::save_interface,
@@ -160,7 +162,9 @@ pub fn on_window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
 }
 
 fn stop_sessions<R: Runtime>(app: &AppHandle<R>) {
-    app.state::<agents::AgentRuntime>().supervisor.stop_all();
+    let agents = app.state::<agents::AgentRuntime>();
+    agents.branches.stop();
+    agents.supervisor.stop_all();
     if let Err(error) = app.state::<Terminals>().close_all() {
         eprintln!("error: {error}");
     }

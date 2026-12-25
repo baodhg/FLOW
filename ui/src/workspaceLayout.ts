@@ -3,7 +3,7 @@ import type { PaneTree, SplitDirection, SplitStep } from "./terminalLayout.ts";
 
 export type WorkTab =
   | { kind: "agent"; session: number; worktree: string }
-  | { kind: "diff"; worktree: string }
+  | { kind: "diff"; worktree: string; branch?: string }
   | { kind: "file"; path: string; worktree: string; isPreview?: boolean }
   | { kind: "terminal"; id: string; worktree: string };
 
@@ -25,7 +25,7 @@ export const EMPTY_CENTRE: Centre = { tree: FIRST_GROUP, groups: { [FIRST_GROUP]
 
 export function tabKey(tab: WorkTab): string {
   if (tab.kind === "agent") return `agent:${tab.session}`;
-  if (tab.kind === "diff") return `diff:${tab.worktree}`;
+  if (tab.kind === "diff") return tab.branch === undefined ? `diff:${tab.worktree}` : `branch:${JSON.stringify([tab.worktree, tab.branch])}`;
   return tab.kind === "file" ? `file:${tab.path}` : `terminal:${tab.id}`;
 }
 
@@ -120,7 +120,8 @@ function isWorkTab(value: unknown): value is WorkTab {
   if (typeof tab !== "object" || tab === null || typeof tab.worktree !== "string") return false;
   if (tab.kind === "agent") return typeof tab.session === "number";
   if (tab.kind === "file") return typeof tab.path === "string";
-  return tab.kind === "terminal" ? typeof tab.id === "string" : tab.kind === "diff";
+  if (tab.kind === "terminal") return typeof tab.id === "string";
+  return tab.kind === "diff" && (tab.branch === undefined || typeof tab.branch === "string");
 }
 
 function withGroup(centre: Centre, id: string, change: (group: TabGroup) => TabGroup): Centre {

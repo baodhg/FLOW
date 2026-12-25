@@ -348,9 +348,13 @@ fn soát_diff_của_worktree_che_tệp_và_dòng_bí_mật() {
     assert_eq!(choice["branch"], "feat/x");
     assert_eq!(choice["base_branch"], "main");
     let answer = desk
-        .call("read_diff", json!({ "worktree": "feature" }))
+        .call(
+            "read_diff",
+            json!({ "worktree": "feature", "mode": "against_base" }),
+        )
         .unwrap();
-    let report = &answer["data"];
+    assert_eq!(answer["data"]["mode"], "against_base");
+    let report = &answer["data"]["report"];
     assert!(!answer.to_string().contains(&value));
     assert_eq!(
         report["omitted"],
@@ -390,10 +394,19 @@ fn không_soát_được_worktree_ngoài_thư_mục_đã_chọn() {
         far.to_str().unwrap(),
     ] {
         let failure = desk
-            .call("read_diff", json!({ "worktree": worktree }))
+            .call(
+                "read_diff",
+                json!({ "worktree": worktree, "mode": "against_base" }),
+            )
             .unwrap_err();
         assert_eq!(failure["error"]["code"], "invalid_argument", "{worktree}");
         assert!(!failure.to_string().contains("outsideSymbol"));
     }
-    assert!(desk.call("read_diff", json!({ "worktree": 1 })).is_err());
+    assert!(
+        desk.call(
+            "read_diff",
+            json!({ "worktree": 1, "mode": "against_base" })
+        )
+        .is_err()
+    );
 }
