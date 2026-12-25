@@ -198,13 +198,20 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     list.reload();
     setFileTurn((turn) => turn + 1);
   });
-  const signature = [...sessions.map(({ id, state: now }) => `${id}:${now}`), ...agents.branches.map((status) => `${status.current?.branch}:${versionOf(status)}`)].join();
-  const lastSignature = useRef(signature);
+  const sessionSignature = sessions.map(({ id, state: now }) => `${id}:${now}`).join();
+  const lastSessionSignature = useRef(sessionSignature);
   useEffect(() => {
-    if (lastSignature.current === signature) return;
-    lastSignature.current = signature;
+    if (lastSessionSignature.current === sessionSignature) return;
+    lastSessionSignature.current = sessionSignature;
     refreshAll();
-  }, [signature]);
+  }, [sessionSignature]);
+  const branchSignature = agents.branches.map((status) => `${status.worktree}:${status.current?.branch}:${versionOf(status)}`).join();
+  const lastBranchSignature = useRef(branchSignature);
+  useEffect(() => {
+    if (lastBranchSignature.current === branchSignature) return;
+    lastBranchSignature.current = branchSignature;
+    setFileTurn((turn) => turn + 1);
+  }, [branchSignature]);
   useEffect(() => {
     window.addEventListener("focus", refreshAll);
     return () => window.removeEventListener("focus", refreshAll);

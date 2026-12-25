@@ -1,4 +1,4 @@
-import type { BranchStatus, CompareMode, LabeledDiff } from "./core";
+import type { BranchStatus, CompareMode, LabeledDiff, WorktreeChoice } from "./core";
 
 export interface ListedBranch {
   name: string;
@@ -14,6 +14,9 @@ const DETACHED = "HEAD";
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 export const COMPARE_LABELS: Record<CompareMode, string> = { since_start: "Từ lúc bắt đầu", against_base: "So với nhánh gốc", uncommitted: "Chưa commit" };
+
+export const pendingCount = (worktree: WorktreeChoice, status: BranchStatus | undefined): number =>
+  status?.current ? status.changed_files : worktree.changed + worktree.untracked;
 
 const named = (branch: string | null): string => branch ?? DETACHED;
 const target = (name: string): string => (SHA.test(name) ? name.slice(0, 7) : name);

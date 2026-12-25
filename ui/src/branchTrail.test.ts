@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { baseName, compareModes, hasMoved, listedBranches, needsTrail, trailText, versionOf } from "./branchTrail.ts";
-import type { BranchStatus, BranchStep, LabeledDiff } from "./core.ts";
+import { baseName, compareModes, hasMoved, listedBranches, needsTrail, pendingCount, trailText, versionOf } from "./branchTrail.ts";
+import type { BranchStatus, BranchStep, LabeledDiff, WorktreeChoice } from "./core.ts";
 
 const checkout = (from: string | null, to: string | null, commits = 0): BranchStep => ({ operation: "checkout", from_branch: from, to_branch: to, onto: null, commits_on_from: commits });
 const rebase = (branch: string, onto: string | null, commits = 0): BranchStep => ({ operation: "rebase", from_branch: branch, to_branch: branch, onto, commits_on_from: commits });
@@ -81,4 +81,10 @@ test("tên gốc so sánh nói rõ khi phải lùi về merge-base", () => {
   assert.equal(baseName({ mode: "since_start", fallback_reason: null, start_point_is_ancestor: true, report }), "lúc bắt đầu");
   assert.equal(baseName({ mode: "since_start", fallback_reason: "x", start_point_is_ancestor: false, report }), "merge-base");
   assert.equal(baseName({ mode: "against_base", fallback_reason: null, start_point_is_ancestor: null, report: { ...report, base_branch: "main" } }), "main");
+});
+
+test("dùng số thay đổi đã poll cho cây agent đang hoạt động", () => {
+  const worktree: WorktreeChoice = { id: ".", path: "/w/one", repository: "one", base_branch: "main", branch: "main", changed: 1, untracked: 1 };
+  assert.equal(pendingCount(worktree, { ...status([]), changed_files: 4 }), 4);
+  assert.equal(pendingCount(worktree, undefined), 2);
 });

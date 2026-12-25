@@ -1,7 +1,8 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -11,6 +12,41 @@ const POLL_INTERVAL: Duration = Duration::from_millis(10);
 const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 static GIT_VERSION_CHECK: OnceLock<std::result::Result<(), String>> = OnceLock::new();
+static CONFIG_CACHE: OnceLock<Mutex<BTreeMap<std::path::PathBuf, CachedDriverOverrides>>> =
+    OnceLock::new();
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ConfigFileStamp {
+    path: std::path::PathBuf,
+    length: Option<u64>,
+    modified: Option<std::time::SystemTime>,
+}
+
+impl ConfigFileStamp {
+    fn from_path(path: impl AsRef<Path>) -> Self {
+        let path = path.as_ref().to_path_buf();
+        Self::metadata(path)
+    }
+
+    fn metadata(path: std::path::PathBuf) -> Self {
+        let metadata = std::fs::metadata(&path).ok();
+        Self {
+            path,
+            length: metadata.as_ref().map(std::fs::Metadata::len),
+            modified: metadata.and_then(|metadata| metadata.modified().ok()),
+        }
+    }
+
+    fn current(&self) -> Self {
+        Self::metadata(self.path.clone())
+    }
+}
+
+#[derive(Clone)]
+struct CachedDriverOverrides {
+    origins: Vec<ConfigFileStamp>,
+    overrides: Vec<String>,
+}
 
 #[derive(Debug)]
 pub struct Finished {
@@ -58,7 +94,7 @@ pub fn run(program: &Path, args: &[&str], directory: &Path, limit: Duration) -> 
 
 pub fn run_git(args: &[&str], directory: &Path, limit: Duration) -> Result<Finished> {
     ensure_git_version(directory)?;
-    let overrides = configured_driver_overrides(directory, limit)?;
+    let overrides = cached_driver_overrides(directory, limit)?;
     let mut command = Command::new("git");
     command.args([
         "-c",
@@ -93,7 +129,37 @@ pub fn run_git(args: &[&str], directory: &Path, limit: Duration) -> Result<Finis
     run_command(command, "git", directory, limit)
 }
 
-fn configured_driver_overrides(directory: &Path, limit: Duration) -> Result<Vec<String>> {
+fn cached_driver_overrides(directory: &Path, limit: Duration) -> Result<Vec<String>> {
+    let cache = CONFIG_CACHE.get_or_init(|| Mutex::new(BTreeMap::new()));
+    let mut cache = cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(cached) = cache.get(directory)
+        && cached
+            .origins
+            .iter()
+            .all(|origin| origin.current() == *origin)
+    {
+        return Ok(cached.overrides.clone());
+    }
+    cache.remove(directory);
+    let (origins, overrides) = configured_driver_overrides(directory, limit)?;
+    if let Some(origins) = origins {
+        cache.insert(
+            directory.to_path_buf(),
+            CachedDriverOverrides {
+                origins,
+                overrides: overrides.clone(),
+            },
+        );
+    }
+    Ok(overrides)
+}
+
+fn configured_driver_overrides(
+    directory: &Path,
+    limit: Duration,
+) -> Result<(Option<Vec<ConfigFileStamp>>, Vec<String>)> {
     let mut command = Command::new("git");
     command
         .args([
@@ -105,6 +171,7 @@ fn configured_driver_overrides(directory: &Path, limit: Duration) -> Result<Vec<
             "--local",
             "--includes",
             "--null",
+            "--show-origin",
             "--name-only",
             "--list",
         ])
@@ -120,9 +187,9 @@ fn configured_driver_overrides(directory: &Path, limit: Duration) -> Result<Vec<
             "cannot inspect repository git driver configuration safely"
         ));
     }
-    Ok(config
-        .stdout
-        .split('\0')
+    let keys = config_keys(&config.stdout);
+    let overrides = keys
+        .iter()
         .filter(|key| {
             let key = key.to_ascii_lowercase();
             (key.starts_with("filter.")
@@ -135,7 +202,37 @@ fn configured_driver_overrides(directory: &Path, limit: Duration) -> Result<Vec<
                         .any(|suffix| key.ends_with(suffix)))
         })
         .map(|key| format!("{key}="))
-        .collect())
+        .collect();
+    Ok((config_file_stamps(&config.stdout), overrides))
+}
+
+fn config_keys(output: &str) -> Vec<String> {
+    output
+        .split('\0')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_owned)
+        .collect()
+}
+
+fn config_file_stamps(output: &str) -> Option<Vec<ConfigFileStamp>> {
+    let values = output.split('\0').collect::<Vec<_>>();
+    if values.len() % 2 != 1 {
+        return None;
+    }
+    if values.chunks(2).any(|pair| {
+        pair.len() == 2
+            && (pair[1].to_ascii_lowercase().starts_with("include.")
+                || pair[1].to_ascii_lowercase().starts_with("includeif."))
+    }) {
+        return None;
+    }
+    let paths = values
+        .chunks(2)
+        .filter(|pair| pair.len() == 2)
+        .map(|pair| pair[0].strip_prefix("file:").map(std::path::PathBuf::from))
+        .collect::<Option<BTreeSet<_>>>()?;
+    Some(paths.into_iter().map(ConfigFileStamp::from_path).collect())
 }
 
 fn ensure_git_version(directory: &Path) -> Result<()> {
@@ -261,6 +358,8 @@ fn join(handle: thread::JoinHandle<std::io::Result<String>>) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     #[test]
@@ -269,5 +368,49 @@ mod tests {
         assert!(supports_attr_source("git version 2.54.0 (Apple Git-157)"));
         assert!(!supports_attr_source("git version 2.39.9"));
         assert!(!supports_attr_source("unknown"));
+    }
+
+    #[test]
+    fn git_config_origins_are_paired_with_keys() {
+        let output =
+            "file:/repo/.git/config\0filter.sample.clean\0file:/tmp/extra\0core.hooksPath\0";
+        assert_eq!(
+            config_keys(output),
+            vec!["filter.sample.clean", "core.hooksPath"]
+        );
+        assert_eq!(
+            config_file_stamps(output),
+            Some(vec![
+                ConfigFileStamp::from_path("/repo/.git/config"),
+                ConfigFileStamp::from_path("/tmp/extra")
+            ])
+        );
+    }
+
+    #[test]
+    fn include_configs_remain_uncached() {
+        let output = "file:/repo/.git/config\0includeif.gitdir:/repo/.git.path\0";
+        assert!(config_file_stamps(output).is_none());
+    }
+
+    #[test]
+    fn config_file_changes_invalidate_cached_values() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config");
+        fs::write(&path, "[core]\n\thooksPath = /dev/null\n").unwrap();
+        let before = ConfigFileStamp::from_path(&path);
+        fs::write(&path, "[core]\n\thooksPath = /tmp/hooks\n").unwrap();
+        let after = ConfigFileStamp::from_path(&path);
+        assert_ne!(before, after);
+    }
+
+    #[test]
+    fn config_file_stamp_records_missing_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config");
+        let stamp = ConfigFileStamp::from_path(&path);
+        assert_eq!(stamp.current(), stamp);
+        fs::write(&path, "[core]\n").unwrap();
+        assert_ne!(stamp.current(), stamp);
     }
 }
