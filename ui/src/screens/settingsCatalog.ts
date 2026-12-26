@@ -102,9 +102,9 @@ export const SETTINGS = define({
   },
   "layout.status_machine": {
     kind: "toggle",
-    label: "Máy ở thanh trạng thái",
-    detail: "Hiện swap đang dùng, bấm vào để xem chip và bộ nhớ.",
-    keywords: "status bar đáy swap ram",
+    label: "Tài nguyên máy ở thanh trạng thái",
+    detail: "CPU, RAM, swap và GPU đo liên tục, bấm vào để xem theo thời gian.",
+    keywords: "status bar đáy swap ram cpu gpu máy",
     initial: true,
   },
   "search.match_case": {

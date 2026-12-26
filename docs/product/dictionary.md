@@ -668,13 +668,28 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 | Trường | Kiểu | Nghĩa |
 |---|---|---|
 | `Resources.interval_seconds` | số nguyên | Khoảng cách giữa hai mẫu, giây |
-| `Resources.samples` | danh sách `TimedSample` | Lịch sử mẫu, cũ trước mới sau, tối đa 60 |
+| `Resources.span_seconds` | số nguyên | Độ dài khoảng đang xem, giây |
+| `Resources.step_seconds` | số nguyên | Mỗi mẫu đại diện cho bao nhiêu giây; lớn hơn `interval_seconds` thì là trung bình |
+| `Resources.newest_at` | số nguyên hoặc null | Lúc lấy mẫu mới nhất, mili giây từ 1970 |
+| `Resources.facts` | `Facts` | Thông tin máy đổi chậm |
+| `Resources.samples` | danh sách `TimedSample` | Lịch sử mẫu của khoảng đang xem, cũ trước mới sau; dài hơn khoảng đó tối đa hai bước |
 | `Resources.pressure` | chuỗi hoặc null | Áp lực bộ nhớ; null khi không đọc được |
 | `Resources.core_groups` | danh sách `CoreGroup` | Nhóm nhân của chip; rỗng khi không nhận ra |
 | `TimedSample.age_seconds` | số thực | Tuổi của mẫu lúc trả lời, giây |
 | `TimedSample.cpu` | `Cpu` hoặc null | Tải CPU; null khi không đọc được |
 | `TimedSample.memory` | `MemoryUse` hoặc null | Bộ nhớ; null khi không đọc được |
 | `TimedSample.network` | `Rates` hoặc null | Tốc độ mạng; null khi chưa đủ hai lần đọc |
+| `TimedSample.gpu` | `Gpu` hoặc null | GPU; đọc xen kẽ với ổ đĩa nên cứ hai mẫu có một null |
+| `TimedSample.disk` | `DiskRates` hoặc null | Tốc độ ổ đĩa; đọc xen kẽ với GPU |
+| `Gpu.load` | số thực | Phần trăm tải của GPU bận nhất |
+| `Gpu.memory` | số nguyên | Bộ nhớ GPU đang dùng, byte |
+| `DiskRates.read` | số thực | Byte đọc mỗi giây, cộng mọi ổ |
+| `DiskRates.written` | số thực | Byte ghi mỗi giây, cộng mọi ổ |
+| `Facts.load` | ba số thực hoặc null | Tải trung bình 1, 5 và 15 phút |
+| `Facts.booted_at` | số nguyên hoặc null | Lúc bật máy, giây từ 1970 |
+| `Facts.volume` | `Volume` hoặc null | Ổ chứa dữ liệu người dùng |
+| `Volume.total` | số nguyên | Dung lượng ổ, byte |
+| `Volume.free` | số nguyên | Phần còn trống, byte |
 | `Cpu.user` | số thực | Phần trăm cho chương trình, trung bình mọi nhân |
 | `Cpu.system` | số thực | Phần trăm cho nhân hệ điều hành |
 | `Cpu.cores` | danh sách số thực | Phần trăm tải của từng nhân |
@@ -685,7 +700,9 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 | `MemoryUse.app` | số nguyên | Phần của ứng dụng, không tính tệp đệm, byte |
 | `MemoryUse.wired` | số nguyên | Phần hệ thống giữ, không nén được, byte |
 | `MemoryUse.compressed` | số nguyên | Phần đã nén, byte |
-| `MemoryUse.swap` | số nguyên hoặc null | Swap đang dùng, byte |
+| `MemoryUse.swap` | `SwapUse` hoặc null | Swap; null khi không đọc được |
+| `SwapUse.total` | số nguyên | Swap macOS đã cấp, byte |
+| `SwapUse.used` | số nguyên | Swap đang dùng, byte |
 | `Rates.received` | số thực | Byte nhận mỗi giây |
 | `Rates.sent` | số thực | Byte gửi mỗi giây |
 | `AppList.apps` | danh sách `AppUsage` | Tối đa 20 ứng dụng dùng nhiều nhất |
@@ -722,12 +739,13 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 | Áp lực bộ nhớ | `normal`, `warning`, `critical` |
 | Loại nhân | `efficiency`, `performance`, `super` |
 | Chỉ số tài nguyên | `cpu`, `memory`, `network` |
+| Khoảng xem tài nguyên | `two_minutes`, `quarter_hour`, `hour`, `day` |
 | Trạng thái Harness | `missing`, `not_initialised`, `unsupported`, `failed`, `ready` |
 | Trạng thái server MCP | `ready`, `needs_sign_in`, `command_missing`, `unreachable`, `failed` |
 | Lý do agent không nhận server MCP | `no_server_flag`, `event_stream` |
 | Lý do server MCP không đọc được | `not_json`, `not_a_block`, `empty_block`, `not_an_object`, `needs_connection`, `invalid_url`, `arguments_not_text`, `environment_not_text`, `headers_not_text`, `invalid_variable_name`, `invalid_header_name`, `control_character`, `unknown_transport`, `unclosed_quote`, `trailing_backslash`, `curly_quote`, `long_dash`, `missing_command`, `agent_command`, `unreadable` |
 
-**Bộ đo tài nguyên** là phần của Desk hiển thị CPU, RAM và lưu lượng mạng trên thanh menu macOS. Tốc độ mạng tính theo byte mỗi giây trên các giao diện có tên bắt đầu bằng `en`. **Bảng tài nguyên** mở ra từ thanh menu, có ba mục CPU, RAM, Mạng, dùng chung lịch sử mẫu của bộ đo. **Áp lực bộ nhớ** là mức macOS tự báo: `normal`, `warning`, `critical`. **Ứng dụng** trong bảng là các tiến trình cùng một gói `.app` ngoài cùng; tiến trình của FLOW và `llama-server` do FLOW mở gộp thành FLOW.
+**Bộ đo tài nguyên** là phần của Desk hiển thị CPU, RAM và lưu lượng mạng trên thanh menu macOS. Tốc độ mạng tính theo byte mỗi giây trên các giao diện có tên bắt đầu bằng `en`. **Bảng tài nguyên** mở ra từ thanh menu, có ba mục CPU, RAM, Mạng, dùng chung lịch sử mẫu của bộ đo. **Dải đo** là cụm CPU, RAM, Swap, GPU kèm biểu đồ nhỏ ở thanh trạng thái của Desk; bấm vào thì mở bảng sáu mục. **Áp lực bộ nhớ** là mức macOS tự báo: `normal`, `warning`, `critical`. **Ứng dụng** trong bảng là các tiến trình cùng một gói `.app` ngoài cùng; tiến trình của FLOW và `llama-server` do FLOW mở gộp thành FLOW.
 
 ## Quyền công cụ MCP
 

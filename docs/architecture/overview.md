@@ -90,7 +90,7 @@ ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 - Bố cục được nhớ theo từng thư mục trong phần `interface` của tệp cài đặt ([ADR-0013](../decisions/ADR-0013-personal-settings-file.md)), tối đa 20 thư mục gần nhất. `settings` là nơi duy nhất ghi tệp này và giữ nguyên mục nó không biết.
 - `search_stream` nhận danh sách worktree cần tìm; vắng thì tìm cả thư mục đang mở. Desk che bí mật trên cả tệp trước khi tìm.
 - `search_stream` gửi các lô hit trong lúc quét trang đầu qua kênh Tauri; `cancel_search` dừng truy vấn cũ khi câu tìm đổi. Trang kế chỉ gửi kết quả sau khi tính đúng con trỏ.
-- Workspace, Tổng quan, terminal và agent dùng dữ liệu thật. Các mục Model, Chia sẻ, Harness và Swap còn là dữ liệu mẫu, có ghi rõ trên màn hình.
+- Workspace, Tổng quan, terminal và agent dùng dữ liệu thật. Hai mục Chia sẻ và Harness ở thanh trạng thái còn là dữ liệu mẫu, có ghi rõ trên màn hình.
 - Mã worktree là đường dẫn tính từ thư mục đang mở, hoặc đường dẫn đầy đủ khi cây nằm trong thư mục worktree đã chọn; `places` đổi mã thành thư mục. `git` từ chối đường dẫn ra ngoài, liên kết tượng trưng và thư mục không phải worktree của chính repo đó.
 - Nhận xét soát diff giữ trong bộ nhớ của trang, đóng Desk là mất. Trang gộp thành văn bản yêu cầu rồi dán vào phiên agent của worktree đó khi người dùng bấm gửi.
 - `branches` chụp điểm xuất phát của cây trước khi agent chạy và chỉ giữ trong bộ nhớ. Cây có agent đang chạy thì một luồng đọc nhánh mỗi giây, bằng `poll` của `branch_trail`; tệp ref không đổi và không có tệp nhánh mới hay mất thì không chạy git, 30 giây đối chiếu đầy đủ một lần. Có thay đổi thì đẩy cả danh sách cây qua kênh của `watch_branches`; trang không hỏi lặp. Agent cuối cùng của cây dừng thì đọc thêm một lần rồi nghỉ; đóng Desk thì dừng mọi luồng.
@@ -207,9 +207,11 @@ Bản thử 0.1 (Rust và Python) và bản thử TypeScript là nguồn ý tư�
 
 ### Bộ đo tài nguyên macOS
 
-REQ-034 chạy trong tiến trình Desk, một bộ lấy mẫu dùng chung cho thanh menu và bảng.
+REQ-034 chạy trong tiến trình Desk, một bộ lấy mẫu dùng chung cho thanh menu, bảng và dải đo trong cửa sổ chính.
 
-- `monitor` lấy mẫu mỗi hai giây, giữ 60 mẫu trong RAM. `systemstat` đọc CPU và bộ nhớ, `sysinfo` đọc mạng; cả hai là API Rust an toàn nên phần này không cần `unsafe`. Áp lực bộ nhớ đọc bằng `sysctl`, mỗi hai giây khi bảng mở và mỗi mười giây khi đóng.
+- `monitor` lấy mẫu mỗi hai giây, giữ đủ hai phút trong RAM. Ba khoảng dài giữ trung bình 10 giây, 30 giây và 5 phút, cũng chỉ trong RAM, không ghi ra tệp. `systemstat` đọc CPU và bộ nhớ, `sysinfo` đọc mạng; cả hai là API Rust an toàn nên phần này không cần `unsafe`. Áp lực bộ nhớ đọc bằng `sysctl`, mỗi hai giây khi bảng mở và mỗi mười giây khi đóng.
+- GPU và ổ đĩa đọc bằng `ioreg`, xen kẽ nhau nên mỗi loại bốn giây một lần; không cần quyền quản trị. Nhiệt độ và xung nhịp chưa có vì cần API riêng của Apple.
+- Biểu đồ tự vẽ bằng SVG và trôi bằng `motion/mini` có sẵn. Không dùng thư viện biểu đồ vì phải giữ thang cố định và để đứt chỗ thiếu mẫu.
 - Phép đo mạng cộng các giao diện `en*`. Tập giao diện đổi hoặc bộ đếm giảm thì đợi mẫu kế tiếp.
 - `agent_usage` phục vụ Tổng quan qua `read_agent_usage` và `set_usage_source`. Desk tuần tự hoá hai lệnh ngoài luồng giao diện. Mỗi lần đọc kiểm tra lại danh sách tệp và vùng được phép. Bộ nhớ đệm theo thiết bị, inode, kích thước và thời điểm sửa chỉ chứa sự kiện đã tách. Tệp không đổi trong 60 ngày không được mở. Khi tệp thay đổi, đọc lại toàn tệp trong trần 512 MB.
 - Với Claude, gộp giá trị lớn nhất từng bộ đếm theo mã phản hồi và yêu cầu, dùng UUID khi thiếu mã phản hồi. Với Codex, tính từ `last_token_usage`, dùng mã lượt và mốc tổng để đối chiếu bản lặp cùng bộ đếm, dự phòng theo thời điểm và bộ đếm. Không cộng tổng tích luỹ hay cộng suy nghĩ lần nữa. Tổng hợp theo ô 15 phút, phiên, model và worktree. Ảnh hạn mức mới nhất của mỗi cửa sổ giữ thời gian ghi để giao diện nhận ra ảnh cũ hoặc hết hạn.

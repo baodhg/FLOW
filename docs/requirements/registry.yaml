@@ -418,18 +418,21 @@ requirements:
     evidence: [src/git.rs, tests/git.rs, desk/src/review.rs, desk/tests/ipc.rs, ui/src/screens/DiffPanel.tsx, ui/src/screens/CommentsPanel.tsx, ui/src/review.ts, ui/src/review.test.ts, ui/src/agentWorkflow.ts, ui/src/agentWorkflow.test.ts, ui/src/screens/AgentRequest.tsx, ui/src/screens/agentWorkflowScreens.test.ts]
 
   - id: REQ-034
-    title: Theo dõi tài nguyên macOS trên thanh menu
+    title: Theo dõi tài nguyên macOS theo thời gian trên thanh menu và trong Desk
     decision: agreed
-    source: "Người dùng duyệt ngày 2026-12-24, đợt đầu gồm CPU, RAM và mạng trong tiến trình Desk; cùng ngày duyệt bảng tài nguyên mới và cho bộ đo chạy tiếp khi đóng cửa sổ Desk"
+    source: "Người dùng duyệt ngày 2026-12-24, đợt đầu gồm CPU, RAM và mạng trong tiến trình Desk; cùng ngày duyệt bảng tài nguyên mới và cho bộ đo chạy tiếp khi đóng cửa sổ Desk; ngày 2026-12-26 yêu cầu CPU, RAM, swap theo dõi liên tục theo thời gian ngay trong Desk, theo ý tưởng của Stats"
     milestone: later
     delivery: partial
     acceptance:
       - Hiện CPU, RAM và tốc độ mạng hai chiều trên thanh menu; bấm vào chỉ số nào thì bảng mở đúng mục đó
       - Bảng chi tiết dùng chung mẫu, giới hạn lịch sử và chỉ đọc danh sách ứng dụng khi mở
+      - Thanh trạng thái của Desk hiện CPU, RAM, swap và GPU kèm biểu đồ nhỏ chạy liên tục; bấm vào thì mở bảng có thêm ổ đĩa và mạng
+      - Xem lại 2 phút, 15 phút, 1 giờ và 24 giờ; khoảng dài ghi rõ mỗi điểm là trung bình bao lâu, chỗ không đo được để trống
+      - Lịch sử chỉ giữ trong bộ nhớ, mất khi thoát Desk
       - Tiến trình gộp theo ứng dụng; RAM lấy theo phần bộ nhớ macOS tính cho tiến trình, gồm cả phần đã nén
       - Đóng cửa sổ Desk thì bộ đo chạy tiếp, còn terminal và agent dừng; thoát Desk thì mọi thứ dừng
       - Không gọi mạng để đo; đo chi phí trên macOS
-    evidence: [src/monitor.rs, src/app_usage.rs, desk/src/monitor.rs, desk/src/menu_bar.rs, desk/src/panel.rs]
+    evidence: [src/monitor.rs, src/app_usage.rs, desk/src/monitor.rs, desk/src/menu_bar.rs, desk/src/panel.rs, ui/src/screens/ResourceStrip.tsx, ui/src/screens/resourceScreens.test.ts, ui/src/kit/live.test.ts]
 
   - id: REQ-035
     title: Hộp tin báo agent chờ, xong hoặc lỗi

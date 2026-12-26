@@ -96,6 +96,8 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-move-agent-mcp-server",
                 "allow-read-past-session",
                 "allow-resume-past-session",
+                "allow-resources",
+                "allow-resource-apps",
                 "allow-read-update-settings",
                 "allow-check-for-updates",
                 "allow-set-update-checks",

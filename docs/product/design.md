@@ -278,7 +278,7 @@ Duyệt ngày 2026-12-25; đi theo REQ-030. Một bảng, hai phím: `⌘P` đ�
 
 ### Thanh trạng thái
 
-Năm mục dưới đây tạm chốt ngày 2026-12-24. Mỗi mục có icon, nhãn và giá trị; bấm vào thì mở bảng chi tiết ngay phía trên, kèm nút tới đúng module cài đặt.
+Các mục dưới đây tạm chốt ngày 2026-12-24. Mỗi mục có icon, nhãn và giá trị; bấm vào thì mở bảng chi tiết ngay phía trên, kèm nút tới đúng module cài đặt.
 
 | Mục | Giá trị | Ẩn được |
 |---|---|---|
@@ -286,16 +286,27 @@ Năm mục dưới đây tạm chốt ngày 2026-12-24. Mỗi mục có icon, nh
 | Bỏ qua | Số tệp và thư mục không đọc; bảng ghi từng lý do và số dòng bị che | Không |
 | Chia sẻ | Mức quyền MCP của repo đang mở | Không |
 | Harness | Phiên bản, hoặc đang tắt | Có |
-| Máy | Swap đang dùng; bảng ghi chip và bộ nhớ | Có |
+| Dải đo | CPU, RAM, Swap, GPU, mỗi chỉ số có biểu đồ một phút chạy liên tục | Có |
 
 - Model không trả lời thì nói rõ địa chỉ đã gọi, việc nên làm và phần nào vẫn dùng được.
 - Đáy thanh bên và đáy các khung thẳng hàng. Khung trong Workspace chỉ có viền mảnh, không đổ bóng xuống thanh trạng thái.
 - Thanh cao 24 px, bằng vùng bấm nhỏ nhất, để dành chỗ cho phần đọc mã.
 - `Esc` hoặc bấm ra ngoài thì đóng bảng.
 
+### Dải đo
+
+Đi theo REQ-034, chỉ có trên macOS; người dùng yêu cầu ngày 2026-12-26 theo ý tưởng của ứng dụng Stats.
+
+- Mỗi chỉ số ở thanh trạng thái có nhãn, biểu đồ nhỏ và số đang đo. RAM căng thì biểu đồ của RAM và Swap đổi sang cam, nguy cấp thì đỏ. Không đọc được thì hiện dấu gạch, không hiện 0.
+- Bấm một chỉ số thì mở bảng 620 × 580 ngay phía trên, đúng mục đó. Bảng có sáu mục: CPU, RAM, Swap, GPU, Ổ đĩa, Mạng, và cụm chọn 2 phút, 15 phút, 1 giờ, 24 giờ.
+- Biểu đồ trôi đều sang trái theo thời gian thật, thang cố định 0–100% cho CPU và GPU. Chỗ không có mẫu, như lúc máy ngủ, thì để đứt. Khoảng dài ghi "Trung bình 10 giây", "30 giây" hoặc "5 phút".
+- Số lớn lăn khi đổi, thanh nhân CPU chạy tới mức mới, hàng ứng dụng trượt khi đổi hạng. Chọn giảm chuyển động thì tất cả đứng yên.
+- Cửa sổ hẹp hơn 1240 px thì ẩn biểu đồ nhỏ, hẹp hơn 1100 px thì ẩn thêm GPU; bảng vẫn đủ sáu mục.
+- Khi bảng mở, thông báo nổi dời lên góc trên để không che số.
+
 ### Bảng tài nguyên
 
-Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Đợt đầu có CPU, RAM và Mạng.
+Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Bảng ở thanh menu có CPU, RAM và Mạng.
 
 - CPU, RAM và mạng là ba mục riêng trên thanh menu: mục đang mở có nền sáng riêng, bảng hiện ngay dưới nó và kéo được bằng `⌘`. Mỗi mục có hai dòng: nhãn nhỏ trên, số đậm dưới; mạng ghi tải lên trên, tải xuống dưới. Chữ một màu theo thanh menu; RAM căng thì có thêm tam giác cạnh nhãn.
 - Bấm chỉ số nào thì bảng mở đúng mục đó, ngay dưới thanh menu. Bấm lại, bấm ra ngoài hoặc `Esc` thì đóng. Bấm chuột phải có "Mở FLOW" và "Thoát FLOW".

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { joined, memorySize, percent, transferRate, shortAge } from "./format.ts";
+import { diskSize, joined, memorySize, percent, transferRate, shortAge } from "./format.ts";
 
 test("bộ nhớ đổi sang GB từ 1024 MB và dùng dấu phẩy", () => {
   assert.equal(joined(memorySize(890 * 1024 ** 2)), "890 MB");
@@ -27,4 +27,9 @@ test("tuổi ngắn theo kiểu Orca: vừa, phút, giờ, ngày", () => {
   assert.equal(shortAge(now - 23 * 3_600_000 - 59 * 60_000, now), "23h");
   assert.equal(shortAge(now - 3 * 86_400_000, now), "3d");
   assert.equal(shortAge(now + 5_000, now), "vừa");
+});
+
+test("dung lượng ổ đĩa đổi sang TB từ 1000 GB", () => {
+  assert.equal(joined(diskSize(994_662_584_320)), "995 GB");
+  assert.equal(joined(diskSize(1_995_000_000_000)), "2,00 TB");
 });

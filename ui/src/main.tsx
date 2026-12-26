@@ -14,5 +14,6 @@ import "./screens/agent-usage.css";
 import "./screens/activity.css";
 import "./screens/history.css";
 import "./screens/ask.css";
+import "./screens/resource-panel.css";
 
 createRoot(document.getElementById("root")!).render(<App />);

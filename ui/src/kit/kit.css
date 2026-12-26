@@ -359,3 +359,12 @@
 .fl-setting-group > h4 { margin: 12px 0 4px; padding: 0 12px; color: var(--fl-muted); font-size: 11px; font-weight: 600; }
 .fl-setting-value { color: var(--fl-ink); font-size: 12px; text-align: right; overflow-wrap: anywhere; }
 .fl-setting-value[data-code] { font-family: var(--fl-font-code); }
+
+.fl-roll { position: relative; display: inline-block; }
+.fl-roll > span:last-child { display: inline-flex; perspective: 420px; }
+.fl-roll i { position: relative; font-style: normal; transform-style: preserve-3d; }
+.fl-roll :is(s, b) { display: inline-block; font-weight: inherit; text-decoration: none; backface-visibility: hidden; }
+.fl-roll s { position: absolute; inset: 0 auto auto 0; opacity: 0; animation: fl-roll-out 200ms ease-in backwards; }
+.fl-roll b { animation: fl-roll-in 460ms cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
+@keyframes fl-roll-out { from { transform: none; opacity: 1; } to { transform: translateY(-58%) rotateX(82deg); opacity: 0; } }
+@keyframes fl-roll-in { from { transform: translateY(62%) rotateX(-84deg); opacity: 0; } 45% { opacity: 1; } }
