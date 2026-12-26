@@ -6,7 +6,7 @@ use std::process::Command;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use flow_desk::agent_launch::AgentChange;
+use flow_desk::agent_launch::{AgentChange, EnvironmentChange};
 use flow_desk::agents::{AgentPlace, AgentRegistry, AgentRequest, AgentRuntime, AgentSessionInfo};
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
@@ -397,7 +397,7 @@ impl Desk {
             &agent,
             &format!(
                 "printf started > '{}'\nexec sleep 60",
-                home.path().join("agent-started").display()
+                home.path().join("state/agent-started").display()
             ),
         )?;
         let registry = AgentRegistry::over(settings.clone(), path(home.path())?);
@@ -410,7 +410,10 @@ impl Desk {
                 effort: None,
                 permission: None,
                 arguments: Vec::new(),
-                environment: Vec::new(),
+                environment: vec![EnvironmentChange {
+                    name: "CODEX_HOME".to_owned(),
+                    value: Some(home.path().join("state").to_string_lossy().into_owned()),
+                }],
             },
             |_| true,
         )?;
@@ -471,7 +474,7 @@ impl Desk {
     }
 
     fn agent_has_started(&self) -> bool {
-        self.home.path().join("agent-started").exists()
+        self.home.path().join("state/agent-started").exists()
     }
 
     fn shown(&self, terminal: u64) -> Result<String, Box<dyn Error>> {

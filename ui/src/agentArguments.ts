@@ -85,6 +85,13 @@ export function agentChange(agent: ConfiguredAgent, edit: AgentEdit): AgentChang
   return { kind: "agent", name, program, model, effort, permission, arguments: words, environment: environment.map((variable) => ({ name: variable, value: null })), ...edit };
 }
 
+export const DESK_SANDBOX_NOTE = "Sandbox do Desk giữ";
+
+export const argumentNotes = ({ desk_sandbox, dropped_arguments }: Pick<ConfiguredAgent, "desk_sandbox" | "dropped_arguments">): string[] => [
+  ...(desk_sandbox === null ? [] : [DESK_SANDBOX_NOTE]),
+  ...(dropped_arguments.length === 0 ? [] : [`Bỏ qua ${dropped_arguments.join(", ")}`]),
+];
+
 export const PERMISSIONS: { value: Permission; label: string }[] = [
   { value: "ask", label: "Hỏi từng lần" },
   { value: "auto", label: "Tự duyệt an toàn" },

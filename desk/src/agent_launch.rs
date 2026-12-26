@@ -14,7 +14,8 @@ mod claude;
 mod codex;
 
 pub use adapter::Family;
-pub(crate) use adapter::{McpConfig, McpDelivery};
+use adapter::FittedArguments;
+pub(crate) use adapter::{McpConfig, McpDelivery, Network, StateFolder};
 
 const MAX_REVIEW_CHARACTERS: usize = 2000;
 const MAX_ENVIRONMENT_BYTES: usize = 8 * 1024;
@@ -133,17 +134,36 @@ pub struct Launch {
     pub added: Vec<AddedArguments>,
     pub set_by_arguments: Vec<Choice>,
     pub is_unrestricted: bool,
+    pub desk_sandbox: Option<String>,
+    pub dropped_arguments: Vec<String>,
 }
 
 impl Launch {
     pub fn of(definition: &AgentDefinition, all_agents: Permission) -> Self {
         let flags = Family::of(definition).and_then(Family::options);
+        let permission = definition.permission.unwrap_or(all_agents);
         let mut arguments = Vec::new();
         let mut added = Vec::new();
         let mut set_by_arguments = Vec::new();
+        let desk_sandbox = flags.and_then(|flags| flags.desk_sandbox.as_ref());
+        let fitted = match desk_sandbox {
+            Some(sandbox) => (sandbox.fit)(&definition.arguments),
+            None => FittedArguments {
+                kept: definition.arguments.clone(),
+                dropped: Vec::new(),
+            },
+        };
+        let desk_sandbox = desk_sandbox.map(|sandbox| {
+            let words: Vec<String> = (sandbox.arguments)(permission)
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect();
+            let text = readable(&words);
+            arguments.extend(words);
+            text
+        });
         if let Some(flags) = flags {
-            let typed = options(&definition.arguments);
-            let permission = definition.permission.unwrap_or(all_agents);
+            let typed = options(&fitted.kept);
             for (choice, words) in [
                 (
                     Choice::Permission,
@@ -181,7 +201,7 @@ impl Launch {
                 }
             }
         }
-        arguments.extend(definition.arguments.iter().cloned());
+        arguments.extend(fitted.kept);
         let is_unrestricted =
             flags.is_some_and(|flags| options(&arguments).iter().any(flags.is_unrestricted));
         Self {
@@ -191,6 +211,8 @@ impl Launch {
             added,
             set_by_arguments,
             is_unrestricted,
+            desk_sandbox,
+            dropped_arguments: fitted.dropped,
         }
     }
 
@@ -303,6 +325,8 @@ pub struct ReviewedAgent {
     is_found: bool,
     variables: Vec<String>,
     is_unrestricted: bool,
+    is_sandboxed_by_desk: bool,
+    dropped_arguments: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -331,6 +355,8 @@ impl LaunchReview {
                     is_found,
                     variables: launch.environment.keys().cloned().collect(),
                     is_unrestricted: launch.is_unrestricted,
+                    is_sandboxed_by_desk: launch.desk_sandbox.is_some(),
+                    dropped_arguments: launch.dropped_arguments,
                 }
             })
             .collect();
@@ -367,6 +393,16 @@ impl fmt::Display for LaunchReview {
                 formatter.write_str("Toàn quyền: chạy lệnh và sửa tệp mà không hỏi.\n")?;
             }
             write!(formatter, "Lệnh: {}", agent.command_line)?;
+            if agent.is_sandboxed_by_desk {
+                formatter.write_str("\nSandbox do Desk giữ.")?;
+            }
+            if !agent.dropped_arguments.is_empty() {
+                write!(
+                    formatter,
+                    "\nBỏ qua tham số sandbox: {}",
+                    agent.dropped_arguments.join(", ")
+                )?;
+            }
             if !agent.is_found {
                 formatter.write_str("\nKhông tìm thấy chương trình trong PATH.")?;
             }
