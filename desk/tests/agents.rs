@@ -306,14 +306,39 @@ fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> Test
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_millis() as u64;
-    tick("working", now - 300000)?;
+    for (event, session_id, at_ms) in [
+        (
+            "working",
+            "11111111-1111-4111-8111-111111111111",
+            now - 300000,
+        ),
+        (
+            "tool_progress",
+            "22222222-2222-4222-8222-222222222222",
+            now - 1000,
+        ),
+    ] {
+        store.record(HookEvent {
+            session_id: Some(session_id.into()),
+            session: session.clone(),
+            event: event.into(),
+            question: None,
+            at_ms,
+        })?;
+    }
+    let unchanged = supervisor.session(id).unwrap();
+    assert_eq!(unchanged.invalid_hook_lines, 2);
+    assert_eq!(
+        unchanged.health.unwrap().status,
+        flow_desk::agents::HealthStatus::LongRunning
+    );
     tick("tool_progress", now - 10)?;
     let fresh = supervisor.session(id).unwrap();
     assert_eq!(
         fresh.health.unwrap().status,
         flow_desk::agents::HealthStatus::Working
     );
-    assert_eq!(fresh.invalid_hook_lines, 1);
+    assert_eq!(fresh.invalid_hook_lines, 2);
     tick("done", now)?;
     let ended = supervisor.session(id).unwrap();
     assert_eq!(ended.health.unwrap().sample_count, 6);
