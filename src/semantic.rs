@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use sha2::{Digest, Sha256};
 
 use crate::embedding_cache::{EmbeddingCache, Key, Vectors};
-use crate::error::{ErrorCode, Result, require};
+use crate::error::{Error, ErrorCode, Result, require};
 use crate::runtime::LlamaServer;
 use crate::search::{Passage, Similarity};
 
@@ -20,14 +20,33 @@ pub fn similarity(
     passages: &[Passage<'_>],
 ) -> Result<Similarity> {
     let model = server.embedding_model()?;
-    let query = embed_whole(server, &[(QUERY_PREFIX.to_owned(), query)])?.remove(0);
+    let mut vectors = embed_whole(
+        server,
+        &[
+            (QUERY_PREFIX.to_owned(), query),
+            (String::new(), "flow embedding cache identity"),
+        ],
+    )?
+    .into_iter();
+    let query = vectors
+        .next()
+        .ok_or_else(|| Error::new(ErrorCode::ModelFailed, "missing query embedding"))?;
+    let probe = vectors
+        .next()
+        .ok_or_else(|| Error::new(ErrorCode::ModelFailed, "missing reference embedding"))?;
+    let mut signature = Sha256::new();
+    signature.update(model.as_bytes());
+    for value in probe {
+        signature.update(value.to_le_bytes());
+    }
+    let identity = signature.finalize();
     let keys: Vec<Option<Key>> = passages
         .iter()
         .map(|passage| {
             passage
                 .text
                 .contains(char::is_alphanumeric)
-                .then(|| key(&model, passage))
+                .then(|| key(&identity, passage))
         })
         .collect();
     let vectors = refresh(server, cache, &keys, passages, query.len())?;
@@ -104,9 +123,10 @@ fn heading(passage: &Passage) -> String {
     format!("title: {} | text: ", passage.path)
 }
 
-fn key(model: &str, passage: &Passage) -> Key {
+fn key(model: &[u8], passage: &Passage) -> Key {
     let mut hash = Sha256::new();
-    for part in [CHUNKING_VERSION, model, &heading(passage), &passage.text] {
+    hash.update(model);
+    for part in [CHUNKING_VERSION, &heading(passage), &passage.text] {
         hash.update((part.len() as u64).to_le_bytes());
         hash.update(part);
     }
@@ -149,13 +169,15 @@ fn split(server: &LlamaServer, prefix: &str, text: &str) -> Result<Vec<String>> 
     let mut parts = Vec::new();
     while let Some(text) = pending.pop() {
         let input = format!("{prefix}{text}");
-        if input.len() <= MAX_INPUT_TOKENS
-            || text.chars().nth(1).is_none()
-            || server.tokenize(&input)?.len() <= MAX_INPUT_TOKENS
-        {
+        if input.len() <= MAX_INPUT_TOKENS || server.tokenize(&input)?.len() <= MAX_INPUT_TOKENS {
             parts.push(input);
             continue;
         }
+        require(
+            text.chars().nth(1).is_some(),
+            ErrorCode::ModelFailed,
+            || "embedding input exceeds the token limit even at the smallest split".to_owned(),
+        )?;
         let (first, second) = halves(text);
         pending.push(second);
         pending.push(first);
@@ -164,7 +186,9 @@ fn split(server: &LlamaServer, prefix: &str, text: &str) -> Result<Vec<String>> 
 }
 
 fn halves(text: &str) -> (&str, &str) {
-    let middle = text.floor_char_boundary(text.len() / 2);
+    let middle = text
+        .floor_char_boundary(text.len() / 2)
+        .max(text.ceil_char_boundary(1));
     let at = [&['\n'][..], &[' ', '\t'][..]]
         .into_iter()
         .find_map(|breaks| {
@@ -198,4 +222,18 @@ fn dot(left: &[f32], right: &[f32]) -> f64 {
         .zip(right)
         .map(|(left, right)| f64::from(left * right))
         .sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chia_đoạn_unicode_luôn_ngắn_hơn_đầu_vào() {
+        for text in ["éa", "ệa", "🌱x", "a b", "x\ny"] {
+            let (left, right) = halves(text);
+            assert!(!left.is_empty() && !right.is_empty(), "{text}");
+            assert_eq!(format!("{left}{right}"), text);
+        }
+    }
 }

@@ -276,6 +276,7 @@ Người dùng duyệt ngày 26/12/2026 theo [ADR-0024](../decisions/ADR-0024-lo
 
 - Nơi ghi: `~/.flow-local/embeddings`, một tệp mỗi repo, tên là SHA-256 của đường dẫn thật. Thư mục 0700, tệp 0600 thuộc người dùng. Dùng chung cách kiểm với kho bàn giao: nằm ngoài repo, không theo liên kết, từ chối tệp sai quyền hoặc có nhiều liên kết cứng, thay bằng cách đổi tên tệp tạm.
 - Có lưu: vector của từng đoạn và một khoá SHA-256 tính từ nội dung đoạn, đường dẫn tương đối, model và phiên bản cách cắt. Không lưu văn bản mã, đường dẫn dạng đọc được, tên model hay câu tìm.
+- Để phân biệt các model cùng tên, kích thước và số tham số, CLI gửi thêm một chuỗi cố định cùng câu hỏi. Khoá cache gồm cả hash của vector chuẩn hoá trả về cho chuỗi này. Đây là phép kiểm tra hành vi. Hai model trả cùng vector mẫu vẫn có thể dùng chung cache, còn sai khác số thực giữa hai lượt có thể khiến CLI tính lại.
 - Vector vẫn mang thông tin về nội dung và có thể bị dùng để suy đoán lại một phần. Tệp không mã hoá, chương trình chạy cùng tài khoản đọc được. Không chia sẻ tệp này.
 - Đoạn không còn trong repo bị bỏ ở lần ghi kế tiếp. Tệp hỏng thì được dựng lại và nêu trong log.
 - Xoá toàn bộ: `rm -r ~/.flow-local/embeddings`. Xoá của một repo: xoá tệp `.bin` có tên bằng kết quả của `printf %s "$(cd <repo> && pwd -P)" | shasum -a 256`. Lần tìm sau tính lại từ đầu.

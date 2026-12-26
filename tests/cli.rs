@@ -1149,6 +1149,10 @@ struct Embedder {
 
 impl Embedder {
     fn start() -> Self {
+        Self::with_weight(1.0)
+    }
+
+    fn with_weight(weight: f64) -> Self {
         let (sender, inputs) = std::sync::mpsc::channel();
         let server = respond_with("200 OK", move |body| {
             if body.is_empty() {
@@ -1174,7 +1178,7 @@ impl Embedder {
                     sender.send(text.to_owned()).unwrap();
                     let has = |word: &str| f64::from(u8::from(text.contains(word)));
                     let renewal = has("chuông") * 2.0 + has("bell");
-                    serde_json::json!({"index": index, "embedding": [renewal, 1.0, has("tail")]})
+                    serde_json::json!({"index": index, "embedding": [renewal, 1.0, has("tail") + weight - 1.0]})
                 })
                 .collect();
             serde_json::json!({ "data": data }).to_string()
@@ -1449,4 +1453,15 @@ fn tìm_theo_nghĩa_dùng_cùng_lúc_với_viết_lại_truy_vấn() {
     assert!(output.status.success(), "{reply}");
     assert_eq!(reply["model_terms"], serde_json::json!(["unrelat"]));
     assert_eq!(reply["data"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn đổi_trọng_số_cùng_tên_và_kích_thước_không_dùng_lại_vector_cũ() {
+    let (repo, home) = (bell_repository(), TempDir::new().unwrap());
+    let first = Embedder::start();
+    assert!(first.search(repo.path(), home.path(), &[]).status.success());
+    assert_eq!(first.passages().len(), 3);
+    let other = Embedder::with_weight(2.0);
+    assert!(other.search(repo.path(), home.path(), &[]).status.success());
+    assert_eq!(other.passages().len(), 3);
 }
