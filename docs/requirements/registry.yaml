@@ -577,6 +577,19 @@ requirements:
     evidence: [Cargo.toml, tests/version.rs, desk/src/model_catalog.rs, docs/decisions/ADR-0017-versioning-and-releases.md]
 
   - id: REQ-046
+    title: FLOW MCP trong Desk đọc đúng worktree của phiên
+    decision: agreed
+    source: "Người dùng ngày 2026-12-26 duyệt cho FLOW MCP tự theo worktree của phiên, dùng quyền hiện hành của repo gốc và nhận biết worktree qua thư mục đã chọn cùng liên kết Git, theo ADR-0020"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Mỗi phiên chỉ nhận mã của worktree của mình, kể cả thay đổi chưa commit
+      - Worktree dùng đúng mức quyền của repo gốc sau khi người dùng xác nhận lại; thu hồi có hiệu lực từ lần trả kế tiếp
+      - Từ chối và nêu lý do khi liên kết Git không khớp hai chiều, repo gốc ở mức Local Only hoặc worktree nằm ngoài thư mục đã chọn
+      - Không sửa server MCP khác
+    evidence: []
+
+  - id: REQ-047
     title: Giao việc cho phiên agent với ngữ cảnh người dùng chọn và xem trước
     decision: agreed
     source: "Người dùng ngày 2026-12-25 giao triển khai ba đề xuất: hộp việc cần xử lý, vòng review gửi nhận xét và giao việc kèm ngữ cảnh; thực hiện trong Desk theo ADR-0014"

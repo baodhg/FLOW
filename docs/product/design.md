@@ -19,6 +19,25 @@ Giao diện của FLOW trông ra sao và hoạt động thế nào. Trạng thá
 5. **Mỗi màu một nghĩa.** Màu không đứng một mình, luôn kèm chữ hoặc hình.
 6. **Người dùng là dev.** Màn hình theo quy ước của VS Code và Orca, không có câu chữ giải thích thứ cơ bản. Số đếm viết gọn như `+4 −5`, `1/2`; trạng thái là chữ cái hoặc icon. Phần bị bỏ hay bị che vẫn được nêu tên, dưới dạng nhãn gập được.
 
+## Nguồn tham khảo và nghiệm thu UI/UX
+
+Trước khi thiết kế, xác định việc người dùng cần làm và tìm thành phần tương ứng trong bộ UI của FLOW. Bố cục và thao tác tuân theo [quy chuẩn VS Code và Orca](#theo-quy-chuẩn-vs-code-và-orca). Ba nguồn sau chỉ dùng để tham khảo chi tiết thành phần và chuyển động. Ghi đường dẫn tới đúng mẫu, hành vi muốn giữ, điểm thay đổi và lý do trong bản gửi duyệt.
+
+| Nguồn | Điều cần xem | Cách áp dụng trong FLOW |
+|---|---|---|
+| [affectUI — Agent Handoff](https://www.affectui.com/components/agent-handoff) | Người nhận biết phần ngữ cảnh nào đi tiếp, phần nào bị bỏ bằng cách nào? | Cho xem nội dung và nêu rõ phần loại ra trước khi xác nhận. |
+| [Kobra — Task List](https://kobra.systems/components/task-list) | Làm sao tìm lại nhiệm vụ và phân biệt các trạng thái khi quét danh sách? | Dùng hàng gọn, tên rõ, trạng thái có chữ hoặc biểu tượng. Giữ lựa chọn khi mở chi tiết. |
+| [Transitions.dev — Panel reveal](https://transitions.dev/transitions/panel-reveal/) | Người dùng có theo được vị trí mở và đóng của khung không? | Dùng [nhịp chuyển động của FLOW](#chuyển-động), giữ điểm tập trung khi đóng và thử với chế độ giảm chuyển động. |
+
+Tự dựng bằng component, màu, chữ, độ sâu và chuyển động của FLOW. Không sao chép mã, nhập thư viện hoặc tải tài nguyên từ các trang mẫu lúc chạy. Nếu mẫu xung đột với tính dễ đọc, khả năng dùng bàn phím hoặc giới hạn tài nguyên, ưu tiên các ràng buộc của FLOW và ghi lại kết quả đo.
+
+### Người dùng trực tiếp nghiệm thu
+
+1. Dựng bản tương tác riêng có mã phiên bản. Ghi rõ dữ liệu mẫu, thao tác mô phỏng và phần chưa thử được. Dùng dữ liệu an toàn cho cả ảnh và bản thử.
+2. **Xem ảnh.** Chụp từ chính bản đó theo thứ tự thao tác. Ghi bước, kích thước cửa sổ và giao diện sáng hoặc tối. Với Desk, dùng 1340 × 836 và 1024 × 768 làm mốc, thêm khung hẹp khi bố cục thay đổi. Bao phủ trạng thái ban đầu, lựa chọn, kết quả, hủy và các tình huống chờ, rỗng, lỗi hoặc bị chặn có liên quan.
+3. **Tự thao tác.** Giao cùng phiên bản để người dùng thử bằng chuột và bàn phím, kiểm tra đường quay lại, giảm chuyển động và cách đặt lại. Mỗi ca có bước làm và kết quả mong đợi. Phân biệt kết quả kiểm tra của nhóm với ý kiến người dùng.
+4. Ghi riêng kết quả xem ảnh và tự thao tác theo phiên bản, màn hình và phạm vi được duyệt. Chỉ đưa phần người dùng đã xác nhận qua cả hai bước vào sản phẩm. Khi sửa, đánh dấu phần thay đổi chờ duyệt lại và chụp lại các bước bị ảnh hưởng.
+
 ## Dấu ấn
 
 Ba thanh phồng xếp dọc, dài ngắn khác nhau: vừa là chữ F, vừa là các dòng mã. Thanh giữa màu cam là dòng tìm thấy. Hình này là logo, là hình mở đầu trang giới thiệu, và lặp lại ở thanh ngữ cảnh: mỗi khối là một đoạn, khối xanh là đoạn được trích dẫn. Không thêm hình 3D khác.

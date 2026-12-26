@@ -306,10 +306,8 @@ impl Supervisor {
         command.cwd(&config.directory);
         let child = pair.slave.spawn_command(command)?;
         drop(pair.slave);
-        let process_group = pair
-            .master
-            .process_group_leader()
-            .and_then(|pid| u32::try_from(pid).ok())
+        let process_group = child
+            .process_id()
             .ok_or_else(|| TerminalError("terminal process group is unavailable".into()))?;
         let reader = pair.master.try_clone_reader()?;
         let writer = pair.master.take_writer()?;

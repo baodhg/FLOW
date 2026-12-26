@@ -237,6 +237,31 @@ fn shell_kết_thúc_trả_trạng_thái_cho_giao_diện() -> TestResult {
 }
 
 #[test]
+fn chương_trình_thoát_ngay_vẫn_mở_được_khi_máy_bận() -> TestResult {
+    let directory = tempdir()?;
+    let config = || TerminalConfig::new(directory.path()).program("/usr/bin/true", &[]);
+    let failures = thread::scope(|scope| {
+        let openers = (0..12)
+            .map(|_| {
+                scope.spawn(|| {
+                    let supervisor = Supervisor::new(1024);
+                    (0..16)
+                        .filter_map(|_| supervisor.open(config()).err())
+                        .map(|error| error.to_string())
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect::<Vec<_>>();
+        openers
+            .into_iter()
+            .flat_map(|opener| opener.join().unwrap_or_else(|_| vec!["panicked".into()]))
+            .collect::<Vec<_>>()
+    });
+    assert!(failures.is_empty(), "{failures:?}");
+    Ok(())
+}
+
+#[test]
 fn đóng_terminal_dừng_cả_tiến_trình_nền_đã_rời_khỏi_shell() -> TestResult {
     let directory = tempdir()?;
     let marker = directory.path().join("background.pid");
