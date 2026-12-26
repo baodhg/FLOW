@@ -34,6 +34,7 @@ pub struct Change<'a> {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Failure {
+    HistoryReset,
     Patch,
     Path,
     Sensitive,
@@ -335,6 +336,10 @@ impl Journal {
             return Err(Failure::Unverified);
         }
         Ok(track)
+    }
+
+    pub(crate) fn original(&self, target: Target<'_>, current: &str) -> Result<&str, Failure> {
+        Ok(&self.checked(target, current)?.base)
     }
 
     pub fn owner(

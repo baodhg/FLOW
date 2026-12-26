@@ -836,3 +836,20 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 - **Luồng thay đổi trực tiếp** (`LiveImpact`) ghép phiên Desk với hội thoại Codex và các đích được phép theo dõi. Hai phiên cùng theo dõi một đích dùng chung mốc nội dung đã xác minh gần nhất.
 - **Phiên Codex qua stdio** (`codex_stdio`) là tùy chọn cho một lần gọi `create_agent_session`. Mặc định là `false`. Khi bật, Desk chạy Codex App Server qua hai đường ống riêng. Terminal hiển thị hội thoại và nhận lệnh cục bộ.
 - **Nhật ký chung theo thư mục** (`SessionImpactRegistry`) giữ chuỗi phiên bản trong RAM của Desk cho các phiên stdio đang mở cùng thư mục. Mỗi phiên có danh sách tệp đăng ký và kết quả xem lại riêng. Trường `lines` là số dòng hiện còn hiệu lực, `history` là các dòng thêm và bỏ của chính phiên đó.
+
+### Thay đổi theo phiên
+
+`codex_stdio` trên phiên cho biết Desk có dùng cầu nối Codex App Server. Lệnh `read_session_diff` nhận `id` phiên và `worktree` đã chọn. Trong `files`, mỗi `path` có `added` và `removed` là các cặp số dòng và nội dung. Khi `problem` có giá trị, Desk không trả nội dung tệp đó. `omitted` đếm số tệp vượt giới hạn của lượt đọc.
+
+Trường `repository_root` trên mỗi cây là đường dẫn cây chính của kho, dùng phân biệt hai kho trùng tên khi chọn phiên xem cùng.
+
+| Trường | Kiểu | Ý nghĩa |
+|---|---|---|
+| `WorktreeChoice.repository_root` | chuỗi | Đường dẫn cây chính hoặc thư mục thường |
+| `AgentSessionInfo.codex_stdio` | boolean | Phiên dùng Codex App Server qua stdio |
+| `SessionDiff.files` | danh sách `FileDiff` | Các tệp có thao tác trong nhật ký của phiên |
+| `SessionDiff.omitted` | số nguyên | Số tệp chưa trả vì vượt giới hạn |
+| `FileDiff.path` | chuỗi | Đường dẫn tương đối trong cây của phiên |
+| `FileDiff.removed` | danh sách cặp | Số dòng từ 1 và nội dung bị xóa trên bản mốc |
+| `FileDiff.added` | danh sách cặp | Số dòng từ 1 và nội dung được thêm còn trên đĩa |
+| `FileDiff.problem` | chuỗi hoặc null | Lý do không thể hiển thị dòng, null khi đã xác minh |

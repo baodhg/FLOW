@@ -770,6 +770,19 @@ pub async fn create_agent_session<R: Runtime>(
 }
 
 #[tauri::command(async)]
+pub fn read_session_diff(
+    id: u64,
+    worktree: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<crate::session_impact::SessionDiff> {
+    answer("read_session_diff", |_| {
+        let root = Place::find(&selection, &agents.registry, &worktree)?.folder()?;
+        agents.supervisor.session_diff(id, &root)
+    })
+}
+
+#[tauri::command(async)]
 pub fn list_agent_sessions(agents: State<'_, AgentRuntime>) -> Answer<Vec<AgentSessionInfo>> {
     answer("list_agent_sessions", |_| Ok(agents.supervisor.list()))
 }

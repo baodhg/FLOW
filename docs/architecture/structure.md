@@ -227,6 +227,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/impact.rs` | Đối chiếu thao tác sửa có định danh với hai phiên bản tệp trong RAM |
 | `desk/src/live_impact.rs` | Ghép thông báo Codex App Server với phiên và mốc tệp đã đăng ký |
 | `desk/src/session_impact.rs` | Quản lý nhật ký theo thư mục, lọc kết quả theo phiên |
+| `desk/src/session_impact/diff.rs` | Kiểm tra lại bản trên đĩa, giới hạn và trích dòng theo phiên |
 | `desk/src/session_impact/channel.rs` | Kênh Unix giữa Desk và cầu nối, xác thực PID hai chiều |
 | `desk/src/session_impact/tests.rs` | Thử hai phiên, thay cây, ngắt kết nối và xác thực tiến trình |
 | `desk/src/impact_patch.rs` | Kiểm từng khối thay đổi, phần ngữ cảnh và phần nằm ngoài patch |
@@ -362,6 +363,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/Overview.tsx` | Số đếm của lần đọc repo gần nhất trong Tổng quan |
 | `ui/src/screens/AgentUsage.tsx` | Thống kê agent trong Tổng quan |
 | `ui/src/screens/agent-usage.css` | Kiểu của thống kê agent, biểu đồ token và số lăn |
+| `ui/src/sessionDiff.ts` | Chọn nguồn đã xác minh theo tab và kho |
+| `ui/src/sessionDiff.test.ts` | Thử đổi tab, cách ly kho và phiên PTY |
+| `ui/src/screens/SessionChanges.tsx` | Xem dòng theo phiên hoặc chuyển về toàn cây |
+| `ui/src/screens/sessionChanges.css` | Trình bày từng nguồn và dòng thay đổi |
 | `ui/src/screens/Workspace.tsx` | Màn Workspace: ghép bốn vùng, phím tắt và lệnh |
 | `ui/src/screens/TabGroups.tsx` | Nhóm tab giữa, kéo thả, menu tab và menu nhóm |
 | `ui/src/screens/QuickOpen.tsx` | Bảng Đi tới: tab, worktree, repo, tệp và chức năng |
@@ -591,3 +596,5 @@ Giữ `src/` phẳng cho tới khi có một trong các dấu hiệu sau. Chia s
 | Từ ba module trở lên cùng phục vụ một khả năng | Gom vào một thư mục theo khả năng đó |
 | Có sản phẩm thứ hai dùng lõi | Tách crate, viết ADR trước |
 | Một thư mục tài liệu vượt khoảng 10 tệp, trừ ADR | Chia theo người đọc |
+
+Thiếu `repository_root` thì chỉ xem các phiên cùng cây. Desk từ chối trả diff nếu phiên không còn kết nối với nhật ký của đúng thư mục thực.

@@ -30,6 +30,7 @@ use lifecycle::{IDLE_AFTER, Phase, ProcessState};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AgentSessionInfo {
+    pub codex_stdio: bool,
     pub selection: crate::agent_launch::Selection,
     pub id: u64,
     pub name: String,
@@ -670,6 +671,31 @@ impl AgentSupervisor {
         self.sessions().contains_key(&id)
     }
 
+    pub(crate) fn session_diff(
+        &self,
+        id: u64,
+        root: &Path,
+    ) -> Result<crate::session_impact::SessionDiff> {
+        let allowed = self
+            .sessions()
+            .get(&id)
+            .is_some_and(|session| session.impact_root.as_deref() == Some(root));
+        require(allowed, ErrorCode::InvalidArgument, || {
+            "session does not belong to this worktree".to_owned()
+        })?;
+        self.impacts.diff(id, root).map_err(|reason| {
+            Error::new(
+                ErrorCode::Internal,
+                match reason {
+                    crate::impact::Failure::HistoryReset => {
+                        "session history was reset. Register files again with :track".to_owned()
+                    }
+                    _ => format!("cannot verify session changes: {reason:?}"),
+                },
+            )
+        })
+    }
+
     pub fn session(&self, id: u64) -> Option<AgentSessionInfo> {
         let hooks = self.read_hooks();
         self.sessions()
@@ -766,6 +792,7 @@ impl RunningAgent {
             "no_hook"
         };
         AgentSessionInfo {
+            codex_stdio: self.impact_root.is_some(),
             selection: self.selection.clone(),
             id,
             name: self.name.clone(),

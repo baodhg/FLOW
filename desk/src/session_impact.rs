@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
 mod channel;
+mod diff;
 pub(crate) use channel::Listener;
+pub use diff::SessionDiff;
 #[cfg(test)]
 mod tests;
 
@@ -26,6 +28,8 @@ struct Group {
 
 #[derive(Default)]
 struct State {
+    members: BTreeMap<u64, Option<u64>>,
+    revision: u64,
     stream: LiveImpact,
     generation: u64,
 }
@@ -33,6 +37,7 @@ struct State {
 impl State {
     fn reset(&mut self) {
         self.generation += 1;
+        self.revision += 1;
         self.stream = LiveImpact::default();
     }
 }
@@ -100,6 +105,12 @@ impl SessionImpactRegistry {
             *slot = Arc::downgrade(&group);
             group
         });
+        group
+            .state
+            .lock()
+            .map_err(|_| io::Error::other("impact registry unavailable"))?
+            .members
+            .insert(session, None);
         Ok(Member {
             session,
             root,
@@ -117,8 +128,11 @@ impl SessionImpactRegistry {
 
 impl Drop for Member {
     fn drop(&mut self) {
-        if let Ok(mut state) = self.group.state.lock()
-            && self.generation == state.generation
+        let Ok(mut state) = self.group.state.lock() else {
+            return;
+        };
+        state.members.remove(&self.session);
+        if self.generation == state.generation
             && self
                 .thread
                 .as_ref()
@@ -153,6 +167,7 @@ impl Member {
                 .bind(self.session, &thread, 1, &self.root, &[(&path, &text)])?;
             let reset = self.thread.is_some() && self.generation != state.generation;
             self.generation = state.generation;
+            state.members.insert(self.session, Some(self.generation));
             self.thread = Some(thread);
             return Ok(Reply::Tracked { reset });
         }
@@ -166,6 +181,7 @@ impl Member {
                     return Err(Failure::Identity);
                 }
                 let bytes = serde_json::to_vec(&frame).map_err(|_| Failure::Patch)?;
+                state.revision += 1;
                 let result = state.stream.receive(&bytes, |_, path| {
                     after.remove(path).ok_or(Failure::Incomplete)
                 });

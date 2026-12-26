@@ -127,6 +127,7 @@ pub fn configure<R: Runtime>(
             commands::save_personal_worktree_setup,
             commands::create_agent_session,
             commands::list_agent_sessions,
+            commands::read_session_diff,
             commands::stop_agent_session,
             commands::stop_worktree_command,
             commands::remove_agent_worktree,
