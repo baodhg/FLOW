@@ -29,6 +29,8 @@ const COMMANDS: &[&str] = &[
     "remove_agent_worktree",
     "forget_agent_session",
     "list_worktrees",
+    "list_handoffs",
+    "read_handoff",
     "read_diff",
     "list_mcp_servers",
     "read_mcp_paste",

@@ -401,6 +401,30 @@ pub fn diff_inside(folder: &Path, worktree: &str) -> Result<DiffReport> {
 }
 
 pub fn worktree_inside(folder: &Path, worktree: &str) -> Result<PathBuf> {
+    Ok(worktree_membership(folder, worktree)?.path)
+}
+
+pub struct WorktreeMembership {
+    pub path: PathBuf,
+    listed: Vec<(String, Option<String>, bool)>,
+}
+
+impl WorktreeMembership {
+    pub fn main_tree(&self) -> &Path {
+        Path::new(&self.listed[0].0)
+    }
+
+    pub fn unique_tree(&self, branch: &str) -> Option<&Path> {
+        let mut matches = self
+            .listed
+            .iter()
+            .filter(|(_, name, detached)| !detached && name.as_deref() == Some(branch));
+        let (path, _, _) = matches.next()?;
+        matches.next().is_none().then(|| Path::new(path))
+    }
+}
+
+pub fn worktree_membership(folder: &Path, worktree: &str) -> Result<WorktreeMembership> {
     let path = open_folder(folder, worktree)?;
     let top = read(&path, &["rev-parse", "--show-toplevel"])?;
     let listed = parse_worktrees(&read(&path, &["worktree", "list", "--porcelain"])?);
@@ -414,7 +438,7 @@ pub fn worktree_inside(folder: &Path, worktree: &str) -> Result<PathBuf> {
             )
         },
     )?;
-    Ok(path)
+    Ok(WorktreeMembership { path, listed })
 }
 
 pub fn diff(worktree: &Path) -> Result<DiffReport> {

@@ -15,7 +15,7 @@ Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng,
 | M4 Sửa mã có kiểm soát | Agent đề xuất diff, chạy test, chờ duyệt | Không ghi ngoài worktree, không có mạng, hoàn tác được; qua bộ thử tấn công bằng chỉ dẫn giấu trong mã |
 | M5 Tiếp việc từ agent khác | Nhận plan và phần bàn giao để làm tiếp | Tiếp đúng task trên các kịch bản có sẵn |
 
-Ngày 26/12/2026, người dùng duyệt mở sớm riêng phần lưu bản bàn giao của M5 theo [ADR-0019](../decisions/ADR-0019-handoff-checkpoints.md). Các cổng M3, M4 và việc tiếp quản tự động vẫn giữ nguyên.
+Ngày 26/12/2026, người dùng duyệt mở sớm riêng phần lưu bản bàn giao của M5 theo [ADR-0019](../decisions/ADR-0019-handoff-checkpoints.md). Cùng ngày, người dùng duyệt mở sớm P4 cho phép giao việc thủ công từ bản bàn giao giữa các phiên Claude và Codex trong Desk theo [ADR-0022](../decisions/ADR-0022-desk-handoff.md). Trước khi gộp, thử mỗi chiều một lần trong Desk với repo tạm. Các cổng M3, M4 và việc tiếp quản tự động vẫn giữ nguyên.
 
 ## Cổng M2
 

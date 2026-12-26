@@ -153,6 +153,19 @@ const handlers: Record<string, Handler> = {
   current_folder: () => ({ name: "flow", path: ROOT }),
   choose_folder: () => ({ name: "flow", path: ROOT }),
   list_worktrees: () => success(worktrees()),
+  list_handoffs: () => [["filters", "in_progress"]],
+  read_handoff: () => ({
+    target: TREES[1],
+    document: {
+      version: 1, task: { id: "filters", goal: "Mỗi worktree nhớ truy vấn riêng.", status: "in_progress" },
+      source: { agent: "codex", project: "flow", worktree: "activity-panel", branch: "feat/activity-panel", commit: "unknown", state: "dirty" },
+      decisions: ["Giữ bộ lọc trong phiên."], constraints: ["Không ghi lịch sử xuống đĩa."],
+      completed: ["Đã tách bộ lọc theo đường dẫn."], in_progress: ["Quay về A vẫn thấy truy vấn của B."], pending: [],
+      files: ["Filter.tsx", "Filter.test.ts"], attempts: ["Đặt lại làm mất truy vấn của A."],
+      verification: [{ check: "A → B", result: "passed", reference: "worktree:activity-panel" }],
+      unknowns: ["Điều gì xảy ra khi xóa B?"], omissions: [], next: "Viết test A → B → A.",
+    },
+  }),
   list_files: (): Success<FileList> => success({ paths: FILES, omitted: { ignored: 12 }, capped: 0 }),
   list_folder: ({ path }) => {
     const prefix = path === ROOT || String(path).startsWith("/preview/worktrees") ? "" : `${String(path).split("/").slice(3).join("/")}/`;

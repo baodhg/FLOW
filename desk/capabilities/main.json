@@ -31,6 +31,8 @@
     "allow-remove-agent-worktree",
     "allow-forget-agent-session",
     "allow-list-worktrees",
+    "allow-list-handoffs",
+    "allow-read-handoff",
     "allow-read-diff",
     "allow-list-mcp-servers",
     "allow-read-mcp-paste",

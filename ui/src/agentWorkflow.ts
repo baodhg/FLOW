@@ -1,3 +1,4 @@
+import type { HandoffContext } from "./handoff";
 import { pastedText } from "./agentText.ts";
 import { problemOf, takesInput } from "./activity.ts";
 import type { AgentSession, BranchStatus } from "./core";
@@ -21,6 +22,7 @@ export interface AgentRequest {
   worktree: string;
   instruction: string;
   attachments: ContextAttachment[];
+  handoff?: HandoffContext;
   onSent?: (session: AgentSession) => void;
 }
 

@@ -197,6 +197,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/agent_hooks.rs` | Cài và gỡ hook agent, sao lưu cấu hình, ghi và đọc trạng thái trong thư mục dữ liệu Desk |
 | `desk/src/model_catalog.rs` | Chạy probe model cố định cho Claude và Codex theo yêu cầu trong Cài đặt Agents |
 | `desk/src/probe.rs` | Chạy một chương trình có hạn giờ và giới hạn đầu ra, trao đổi từng dòng rồi dừng cả nhóm tiến trình |
+| `desk/src/handoffs.rs` | Đọc kho bàn giao của repo gốc và xác định worktree đúng nhánh |
 | `desk/src/mcp_servers.rs` | Mục FLOW theo worktree, trạng thái quyền từng repo và danh sách server MCP dùng chung trong tệp cài đặt; bật theo agent và repo, chuyển từ agent về FLOW |
 | `desk/src/mcp_connection.rs` | Lệnh hoặc URL của server MCP, che bí mật và nơi nhận dữ liệu |
 | `desk/src/mcp_paste.rs` | Đọc lệnh, URL hoặc khối `mcpServers` được dán vào |
@@ -280,6 +281,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/pastSessions.ts` | Ghép phiên đang mở theo họ CLI và mã, nhóm phiên cũ theo ngày, lý do không tiếp tục được, tô chỗ khớp, ghép trang |
 | `ui/src/pastSessions.test.ts` | Test ghép phiên đang mở, nhóm ngày, lý do khoá, đếm tệp bỏ qua, tô chỗ khớp, ghép trang |
 | `ui/src/activity.ts` | Nhận biết phiên còn hoạt động, nhóm phiên theo trạng thái, chia tệp cho từng phiên và phần không gán |
+| `ui/src/handoff.ts` | Chọn phiên nhận, ghép dữ liệu bàn giao và kiểm lại trước khi gửi |
+| `ui/src/handoff.test.ts` | Kiểm nhánh, nơi nhận, nội dung và thay đổi khi đang xem trước |
 | `ui/src/agentWorkflow.ts` | Phiên cần review, trạng thái nghiệm thu trong bộ nhớ, ghép ngữ cảnh và gửi yêu cầu vào đúng agent |
 | `ui/src/agentWorkflow.test.ts` | Test phiên cần review và lý do, mất hiệu lực nghiệm thu, giới hạn ngữ cảnh và lỗi gửi terminal |
 | `ui/src/screens/AttachSelection.tsx` | Nút giao việc kèm phần đang chọn trong terminal hoặc tệp |
@@ -364,6 +367,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/worktreeCommands.ts` | Tên, trạng thái và nơi hiện của lệnh worktree trong một phiên |
 | `ui/src/worktreeCommands.test.ts` | Kiểm tra trạng thái lệnh worktree và so sánh phiên |
 | `ui/preview/fake/worktree-setup.ts` | Lệnh worktree giả cho bản xem thử |
+| `ui/src/screens/HandoffPanel.tsx` | Khung đọc checkpoint trong phiên và biên nhận gửi |
+| `ui/src/screens/handoff-panel.css` | Bố cục khung bàn giao |
+| `ui/src/screens/HandoffRelay.tsx` | Nơi nhận, nhà cung cấp và hiệu ứng chuyển giao |
+| `ui/src/screens/handoff-relay.css` | Đường nối từ phiên giữ việc tới phiên nhận |
 | `ui/src/screens/AgentTab.tsx` | Tab phiên agent: đầu ra, dừng, đóng, xoá worktree |
 | `ui/src/screens/AgentParts.tsx` | Trạng thái, thời gian chạy và dòng nhánh của phiên |
 | `ui/src/screens/useAgents.ts` | Đọc agent, phiên và thư mục worktree |

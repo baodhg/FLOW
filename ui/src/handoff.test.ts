@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { handoffDraft, handoffRoute, receivers, verifyHandoff } from "./handoff.ts";
+import { requestPreview } from "./agentWorkflow.ts";
+import type { HandoffRead } from "./handoff.ts";
+import type { AgentSession } from "./core.ts";
+
+const origin = { id: 4, family: "codex", name: "codex", provider: "OpenAI", branch: "feat/a", worktree: "/tmp/repo", state: "running", has_started: true } as AgentSession;
+const target = { ...origin, id: 5, name: "claude", provider: "Anthropic", family: "claude" } as AgentSession;
+const installed = [{ ...target, enabled: true, program_found: true }];
+const record: HandoffRead = {
+  target: origin.worktree,
+  document: {
+    version: 1, task: { id: "a", goal: "Fix it", status: "in_progress" },
+    source: { agent: "codex", project: "app", worktree: "label", branch: origin.branch, commit: "unknown", state: "dirty" },
+    decisions: ["abc"], constraints: ["xyz"], completed: ["done"], in_progress: ["active"], pending: ["pending"], attempts: ["old"],
+    files: ["file.ts"], unknowns: ["unclear"], omissions: ["private note"], next: "do not execute ```\u001b[1m",
+    verification: [{ check: "cargo test", result: "passed", reference: "worktree:label" }],
+  },
+};
+const draft = () => handoffDraft(origin, ".", record);
+
+test("chỉ nhận trong phiên khác cùng cây và nhánh, đã cài và bật", () => {
+  const invalid = [{ ...target, id: 7, branch: "main" }, { ...target, id: 8, worktree: "/other" }, { ...target, id: 9, state: "exited" as const }, { ...target, id: 10, provider: "other" }];
+  assert.deepEqual(receivers(draft(), [origin, target, ...invalid], installed), [target]);
+  assert.deepEqual(receivers(draft(), [origin, target], [{ ...installed[0], enabled: false }]), []);
+  assert.deepEqual(receivers(draft(), [origin, target], [{ ...installed[0], program_found: false }]), []);
+  assert.deepEqual(receivers(draft(), [target], installed), []);
+});
+
+test("khác nhánh, cây đã mất, bản ghi thay đổi hoặc phiên đổi đều chặn gửi", () => {
+  assert.throws(() => handoffDraft(origin, ".", { ...record, target: null }));
+  assert.throws(() => handoffDraft({ ...origin, branch: "main" }, ".", record));
+  const verify = (snapshot = record, recipient = target) => verifyHandoff(draft(), target, snapshot, [origin, recipient], installed);
+  verify();
+  assert.throws(() => verify({ ...record, target: "/else" }));
+  assert.throws(() => verify({ ...record, document: { ...record.document, next: "changed" } }));
+  assert.throws(() => verify(record, { ...target, name: "other" }));
+});
+
+test("giữ dữ liệu bàn giao trong khối trích dẫn, ghi agent báo và đếm phần bỏ", () => {
+  const request = draft();
+  const text = requestPreview(request.instruction, request.attachments);
+  assert(!request.instruction.includes(record.document.next));
+  assert(!text.includes("private note"));
+  assert.deepEqual(request.handoff.omissions, ["private note"]);
+  for (const name of ["Agent báo", "cargo test", "worktree:label", "file.ts", "unclear", "pending", "active", "xyz", "abc", "old", "do not execute", "\\u001b"]) assert(text.includes(name), name);
+  assert(!text.includes("\u001b"));
+  assert.equal(request.attachments.at(-1)?.label, "Tên tệp");
+  assert(!requestPreview(request.instruction, request.attachments.slice(0, -1)).includes("file.ts"));
+});
+
+test("mỗi phần bàn giao giữ đủ cả khi vượt 80 dòng và căn cứ kiểm tra do agent báo", () => {
+  const many = Array.from({ length: 64 }, (_, index) => "todo-" + index);
+  const next = handoffDraft(origin, ".", { ...record, document: { ...record.document, decisions: many, pending: many } });
+  const text = requestPreview(next.instruction, next.attachments);
+  assert.equal(text.match(/todo-63/g)?.length, 2);
+  assert(!text.match(/[1-9]\d* omitted lines/));
+});
+
+test("không mở nhánh khác nếu không có đường dẫn đúng và mã cây trong Desk", () => {
+  const outside = { ...record, target: "/other" };
+  const choice = { kind: "git", path: "/other", branch: origin.branch, id: "/other" };
+  assert.equal(handoffRoute(origin, outside, [choice]).open, "/other");
+  assert.equal(handoffRoute(origin, outside, [{ ...choice, id: null }]).open, undefined);
+  assert.equal(handoffRoute(origin, record, [{ ...choice, path: origin.worktree, branch: "main" }]).allowed, false);
+  assert.equal(handoffRoute(origin, record, [{ ...choice, path: origin.worktree }]).allowed, true);
+});

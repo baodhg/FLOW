@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { HandoffPanel } from "./HandoffPanel";
+import type { HandoffActions } from "./HandoffPanel";
+import { useEffect, useRef, useState } from "react";
 import { forgetAgentSession, removeAgentWorktree, stopAgentSession, toFailure } from "../core";
 import type { BranchStatus } from "../core";
 import { count } from "../format";
-import { AgentBrandIcon, Button, CloseIcon, DiffIcon, IconButton, SendIcon, StatusIcon, StopIcon, TerminalIcon, TrashIcon, UndoIcon } from "../kit";
+import { AgentBrandIcon, SwapIcon, Button, CloseIcon, DiffIcon, IconButton, SendIcon, StatusIcon, StopIcon, TerminalIcon, TrashIcon, UndoIcon } from "../kit";
 import { commandName, commandText, commandsOf } from "../worktreeCommands";
 import { AgentState, AgentTime, BranchTrail, ProviderMark, stateName } from "./AgentParts";
 import { AttachSelection } from "./AttachSelection";
@@ -15,6 +17,7 @@ import type { ShownAgent } from "./useAgents";
 import "./worktree-setup.css";
 
 interface AgentTabProps {
+  handoff?: HandoffActions;
   session: ShownAgent;
   trail: BranchStatus | undefined;
   branch: string;
@@ -30,7 +33,13 @@ interface AgentTabProps {
 
 const nothing = () => undefined;
 
-export function AgentTab({ session, trail, branch, terminal, setup, isCurrent, onCommand, onChanged, onRemoved, onRequest, onReview }: AgentTabProps) {
+export function AgentTab({ handoff, session, trail, branch, terminal, setup, isCurrent, onCommand, onChanged, onRemoved, onRequest, onReview }: AgentTabProps) {
+  const [isHandingOff, display] = useState(false);
+  const handoffButton = useRef<HTMLSpanElement>(null);
+  const back = () => {
+    display(false);
+    requestAnimationFrame(() => handoffButton.current?.querySelector("button")?.focus());
+  };
   const [problem, setProblem] = useState<string>();
   const [changedFiles, setChangedFiles] = useState<number>();
   const [archiveFailure, setArchiveFailure] = useState<{ text: string; confirmed: boolean }>();
@@ -38,8 +47,8 @@ export function AgentTab({ session, trail, branch, terminal, setup, isCurrent, o
   const isRunning = isActive(session);
 
   useEffect(() => {
-    if (isCurrent) terminal?.focus();
-  }, [terminal, isCurrent]);
+    if (isCurrent && !isHandingOff) terminal?.focus();
+  }, [terminal, isCurrent, isHandingOff]);
 
   const attempt = async (request: () => Promise<unknown>, confirmed = false) => {
     try {
@@ -84,6 +93,7 @@ export function AgentTab({ session, trail, branch, terminal, setup, isCurrent, o
         ))}
         <i />
         <AgentTime session={session} />
+        {handoff && <span ref={handoffButton}><IconButton label="Bàn giao" onClick={() => display(!isHandingOff)}><SwapIcon /></IconButton></span>}
         <IconButton label="Giao việc" onClick={() => onRequest()}>
           <SendIcon />
         </IconButton>
@@ -135,7 +145,7 @@ export function AgentTab({ session, trail, branch, terminal, setup, isCurrent, o
           <span>{problem ?? session.error}</span>
         </p>
       )}
-      {terminal && <TerminalPane session={terminal} isActive isAlone onSelect={nothing} onStartAgain={nothing} />}
+      {handoff && isHandingOff ? <HandoffPanel key={handoff.treeId} {...handoff} origin={session} onBack={back} /> : terminal && <TerminalPane session={terminal} isActive isAlone onSelect={nothing} onStartAgain={nothing} />}
       {!terminal && setup && <OutputMirror session={setup} label="Đầu ra setup" />}
     </div>
   );

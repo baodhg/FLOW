@@ -1,3 +1,4 @@
+import { receivers, verifyHandoff } from "../handoff";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { copyText } from "../clipboard";
@@ -7,7 +8,7 @@ import { createRequestSender, reviewItems, reviewProgress, worktreeRevision } fr
 import type { AgentRequest as Request, ReviewProgress } from "../agentWorkflow";
 import { hasMoved, listedBranches, trailText, versionOf } from "../branchTrail";
 import type { BranchGroups } from "../branchTrail";
-import { failureReason, forgetAgentSession, listAgentSessions, openRelease, stopAgentSession, stopWorktreeCommand, writeTerminal } from "../core";
+import { listConfiguredAgents, readHandoff, failureReason, forgetAgentSession, listAgentSessions, openRelease, stopAgentSession, stopWorktreeCommand, writeTerminal } from "../core";
 import type { AgentSession, CompareMode, Failure, InboxItem, Meta, OpenedFolder, PastSession, WorktreeChoice } from "../core";
 import type { InterfaceStore } from "../interfaceStore";
 import {
@@ -196,6 +197,18 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     onShow();
     setContextFailure(undefined);
     setRequest({ root, draft });
+  };
+  const deliver = async (session: AgentSession, text: string) => {
+    if (!request || request.root !== root) throw new Error("Workspace changed");
+    const { handoff } = request.draft;
+    if (handoff) {
+      const [live, installed, current] = await Promise.all([
+        listAgentSessions(), listConfiguredAgents(), readHandoff(handoff.treeId, handoff.snapshot.document.task.id),
+      ]);
+      verifyHandoff(request.draft, session, current, live, installed.agents);
+    }
+    await sendRequest(session, text);
+    if (!handoff) pickSession(session);
   };
   const [contextFailure, setContextFailure] = useState<string>();
   const frame = useRef<HTMLDivElement>(null);
@@ -463,7 +476,9 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
       update((current) => withoutWorktree(current, tab.worktree));
       list.reload();
     };
-    return <AgentTab key={session.id} session={session} trail={ownTrail(session, sessions, agents.branches)} branch={branchHere(session)} terminal={session.has_started ? agents.terminal(session) : undefined} setup={!session.has_started && session.setup ? agents.commandTerminal(session.setup.terminal, session.worktree) : undefined} isCurrent={isCurrent && isShown} onCommand={(terminal) => show({ kind: "command", terminal, worktree: tab.worktree })} onChanged={agents.refresh} onRemoved={removed} onRequest={(text) => compose({ worktree: session.worktree, instruction: "", attachments: text ? [{ worktree: session.worktree, label: `Terminal ${session.name}`, first: 1, lines: text.split("\n") }] : [] })} onReview={() => openReview(session.worktree)} />;
+    const tree = choices.find((item) => item.kind === "git" && item.path === session.worktree);
+    const handoff = tree?.id != null && session.family ? { treeId: tree.id, choices, onOpen: pickWorktree, onCompose: compose } : undefined;
+    return <AgentTab handoff={handoff} key={session.id} session={session} trail={ownTrail(session, sessions, agents.branches)} branch={branchHere(session)} terminal={session.has_started ? agents.terminal(session) : undefined} setup={!session.has_started && session.setup ? agents.commandTerminal(session.setup.terminal, session.worktree) : undefined} isCurrent={isCurrent && isShown} onCommand={(terminal) => show({ kind: "command", terminal, worktree: tab.worktree })} onChanged={agents.refresh} onRemoved={removed} onRequest={(text) => compose({ worktree: session.worktree, instruction: "", attachments: text ? [{ worktree: session.worktree, label: `Terminal ${session.name}`, first: 1, lines: text.split("\n") }] : [] })} onReview={() => openReview(session.worktree)} />;
   };
 
   const contextMenu = useContextMenu();
@@ -692,7 +707,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
           <RightIcons shown={right.isOpen ? right.panel : undefined} comments={comments} onPick={toggleRight} lead={<InboxBell feed={inbox} trees={choices} onOpen={openInboxItem} />} />
         </div>
       </AppShell>
-      {request && request.root === root && <AgentRequest key={root} request={request.draft} tree={choices.find(({ path }) => path === request.draft.worktree)} sessions={sessions} onSend={async (session, text) => { await sendRequest(session, text); pickSession(session); }} onClose={() => setRequest(undefined)} />}
+      {request && request.root === root && <AgentRequest key={root} request={request.draft} tree={choices.find(({ path }) => path === request.draft.worktree)} sessions={receivers(request.draft, sessions, agents.agents ?? [])} onSend={deliver} onClose={() => setRequest(undefined)} />}
       <InboxToasts feed={inbox} trees={choices} onOpen={openInboxItem} host={frame.current?.closest(".fl-root")} />
       {contextMenu.menu && <ContextMenu menu={contextMenu.menu} onClose={contextMenu.close} />}
       {contextFailure && <div className="ws-context-error" role="alert">{contextFailure}</div>}
