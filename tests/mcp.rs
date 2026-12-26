@@ -1,3 +1,6 @@
+#[path = "support/worktree.rs"]
+mod contract;
+
 use std::fs;
 use std::process::{Command, Stdio};
 
@@ -406,6 +409,44 @@ fn allow(home: &TempDir, root: &TempDir, level: &str) -> PathBuf {
     data["desk_worktrees"] = json!(true);
     fs::write(&file, data.to_string()).unwrap();
     file
+}
+
+#[test]
+fn cli_và_mcp_cùng_trả_mã_chưa_commit_và_báo_tệp_bị_bỏ() {
+    let home = TempDir::new().unwrap();
+    let root = TempDir::new().unwrap();
+    let parent = TempDir::new().unwrap();
+    let tree = worktree(&root, &parent, "alpha");
+    contract::populate(root.path(), &tree).unwrap();
+    allow(&home, &root, "standard");
+    let mut client = Client::open(&home, &tree, Some(&root));
+    let output = executable(&home)
+        .args(["search", "--json", "--limit", "1", "--repo"])
+        .arg(&tree)
+        .arg("renew")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let cli: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let mcp = client.call("flow_search", json!({"query":"renew","limit":1}));
+    assert_eq!(cli["data"], mcp["data"]);
+    assert_eq!(cli["data"][0]["path"], "loan.rs");
+    assert_eq!(
+        cli["data"][0]["text"].as_str().unwrap().trim(),
+        contract::QUOTE
+    );
+    for reply in [&cli, &mcp] {
+        assert_eq!(reply["meta"]["page"]["total"], 1);
+        assert!(
+            reply["warnings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|w| w["code"] == "files_skipped")
+        );
+        assert!(!reply.to_string().contains("forbidden"));
+    }
+    client.close();
 }
 
 #[test]
