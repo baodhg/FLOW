@@ -5,6 +5,7 @@ use std::thread;
 
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::git::list_repositories;
+use flow_local::mcp_access::desk_access;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -14,7 +15,9 @@ use crate::agent_mcp_config::{OwnServer, OwnServers, read_family, read_own_serve
 use crate::agents::AgentDefinition;
 use crate::mcp_check::{McpCheck, McpState, check};
 use crate::mcp_connection::{ConnectionKind, McpConnection, ShownConnection};
-use crate::mcp_delivery::{BlockReason, SessionFile, block_reason, deliver, remove_stale_files};
+use crate::mcp_delivery::{
+    BlockReason, SessionFile, block_reason, deliver, override_names, remove_stale_files,
+};
 use crate::mcp_paste::{EntryProblem, McpPaste, Reading, ServerDraft, free_name, read_paste, slug};
 use crate::review::{REPOSITORY_DEPTH, UnreadableRepository};
 use crate::search_path::SearchPath;
@@ -45,7 +48,13 @@ pub struct SharedServer {
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub struct FlowMcp {
+    pub worktree_repos: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct McpList {
+    pub flow_mcp: FlowMcp,
     pub servers: Vec<McpServer>,
     pub broken: Vec<BrokenServer>,
     pub agents: Vec<McpAgent>,
@@ -353,6 +362,14 @@ impl McpServers {
             in_projects,
         } = read_own_servers(&self.home);
         Ok(McpList {
+            flow_mcp: FlowMcp {
+                worktree_repos: scene
+                    .repos
+                    .iter()
+                    .filter(|root| desk_access(Path::new(root), &self.home))
+                    .cloned()
+                    .collect(),
+            },
             agent_own: grouped(own)
                 .iter()
                 .map(|group| shown_group(group, &servers))
@@ -596,6 +613,9 @@ impl McpServers {
         &self,
         launch: &mut Launch,
         agent: &AgentDefinition,
+        worktree: &Path,
+        run_in: &Path,
+        worktree_directory: Option<&Path>,
         repository: impl FnOnce() -> Result<PathBuf>,
     ) -> Result<Option<SessionFile>> {
         let Some(family) = Family::of(agent).filter(|family| family.mcp_delivery().is_some())
@@ -604,17 +624,21 @@ impl McpServers {
         };
         let (mut servers, _) = self.stored()?;
         servers.retain(|server| server.is_on_for(agent));
-        if servers.is_empty() {
+        if servers.is_empty() && !worktree.join(".git").exists() {
             return Ok(None);
         }
-        let repo = repo_id(&repository()?);
-        let wanted: Vec<ServerDraft> = servers
+        let root = repository()?;
+        let repo = repo_id(&root);
+        let use_flow = desk_access(&root, &self.home);
+        let mut wanted: Vec<ServerDraft> = servers
             .iter()
             .filter(|server| server.is_on_in(&repo))
             .map(SharedServer::draft)
             .collect();
         let mut own = OwnServers::default();
-        if family.mcp_delivery() == Some(McpDelivery::TomlOverrides) && !wanted.is_empty() {
+        if use_flow
+            || (family.mcp_delivery() == Some(McpDelivery::TomlOverrides) && !wanted.is_empty())
+        {
             read_family(&self.home, family, &mut own);
         }
         let taken: BTreeSet<String> = own
@@ -623,6 +647,19 @@ impl McpServers {
             .map(|server| server.name)
             .chain(own.unread.into_iter().filter_map(|unread| unread.name))
             .collect();
+        if use_flow {
+            let reserved = override_names(&wanted, &taken);
+            let name = free_name("flow", |name| {
+                taken.contains(name) || reserved.iter().any(|(existing, _)| existing == name)
+            });
+            wanted.push(flow_server(
+                name,
+                &root,
+                worktree,
+                run_in,
+                worktree_directory,
+            )?);
+        }
         deliver(launch, family, &wanted, &taken, &self.session_folder())
     }
 
@@ -638,6 +675,59 @@ impl McpServers {
             Ok(())
         })
     }
+}
+
+fn flow_server(
+    name: String,
+    root: &Path,
+    worktree: &Path,
+    run_in: &Path,
+    directory: Option<&Path>,
+) -> Result<ServerDraft> {
+    let invalid = |message| Error::new(ErrorCode::InvalidArgument, message);
+    let arguments = flow_arguments(root, worktree, run_in, directory)
+        .unwrap_or_else(|reason| vec!["--flow-mcp-denied".to_owned(), reason.to_owned()]);
+    let executable = std::env::current_exe()
+        .map_err(|error| invalid("cannot locate Desk for FLOW MCP").caused_by(error))?;
+    let path = |p: &Path| {
+        p.to_str()
+            .map(str::to_owned)
+            .ok_or_else(|| invalid("FLOW MCP requires UTF-8 paths"))
+    };
+    Ok(ServerDraft {
+        name,
+        connection: McpConnection::Command {
+            program: path(&executable)?,
+            arguments,
+        },
+        environment: BTreeMap::new(),
+        headers: BTreeMap::new(),
+    })
+}
+
+fn flow_arguments(
+    root: &Path,
+    worktree: &Path,
+    run_in: &Path,
+    directory: Option<&Path>,
+) -> std::result::Result<Vec<String>, &'static str> {
+    let canonical = |folder: &Path| folder.canonicalize().map_err(|_| "invalid");
+    let root = canonical(root)?;
+    let tree = canonical(worktree)?;
+    if tree != root {
+        let parent = directory.ok_or("unset")?;
+        if canonical(parent)? != parent || tree == parent || !tree.starts_with(parent) {
+            return Err("outside");
+        }
+    }
+    if tree != worktree || !canonical(run_in)?.starts_with(&tree) {
+        return Err("invalid");
+    }
+    Ok(vec![
+        "--flow-mcp".to_owned(),
+        root.to_str().ok_or("invalid")?.to_owned(),
+        tree.to_str().ok_or("invalid")?.to_owned(),
+    ])
 }
 
 fn no_server(name: &str) -> String {

@@ -10,6 +10,30 @@ use flow_terminal::guard_sessions;
 
 fn main() -> ExitCode {
     let arguments = std::env::args_os().skip(1).collect::<Vec<_>>();
+    if let [flag, reason] = arguments.as_slice()
+        && flag == "--flow-mcp-denied"
+    {
+        let message = match reason.to_str() {
+            Some("unset") => "FLOW MCP unavailable. Please choose a worktree directory in Desk.",
+            Some("outside") => {
+                "FLOW MCP unavailable. This session is outside the chosen worktree directory."
+            }
+            _ => "FLOW MCP unavailable. Cannot resolve the session inside its worktree.",
+        };
+        return finish(flow_local::mcp_protocol::serve_denied(message));
+    }
+    if arguments
+        .first()
+        .is_some_and(|argument| argument == "--flow-mcp")
+    {
+        let [_, root, session] = arguments.as_slice() else {
+            return finish(Err("FLOW MCP expects a repository and a session worktree"));
+        };
+        return finish(flow_local::mcp_protocol::serve_desk(
+            std::path::Path::new(root),
+            std::path::Path::new(session),
+        ));
+    }
     if arguments
         .first()
         .is_some_and(|argument| argument == "--flow-agent-hook")

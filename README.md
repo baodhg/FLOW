@@ -212,6 +212,16 @@ Each client starts one process for one repository. Only grant access to clients 
    ./target/release/flow-local mcp-access revoke --repo ~/my-project
    ```
 
+To attach FLOW MCP to each Desk session’s worktree, run this command in a terminal and confirm with `yes`. Enable it only if you agree to let the agent forward uncommitted code and project rules to its provider.
+
+```sh
+./target/release/flow-local mcp-access standard --repo ~/my-project --desk-worktrees
+```
+
+Use the main repository path. Access covers sessions started or resumed there and in valid linked worktrees under the folder you selected in Desk, including manually created worktrees. Existing grants stay unchanged until you confirm again. To stop sharing with worktrees, grant access again without `--desk-worktrees` or revoke access.
+
+If you haven’t selected a worktree folder or the worktree is outside it, FLOW MCP returns an error explaining why. The agent and servers you added still work. See [access scope](docs/decisions/ADR-0020-mcp-follows-session-worktree.md).
+
 Use `local` only for clients that process everything on your machine. If you accept forwarding to the cloud, use `standard` to share code and rules, or `extended` to add memory and plans. Both levels apply to every client that can start FLOW under your account for that repository. Restart the server in your client after changing access. Revoking blocks the next response but cannot remove copies already received. See the [access limits](docs/architecture/security.md) and [tool contract](docs/architecture/output-contract.md).
 
 ### Hand off unfinished work

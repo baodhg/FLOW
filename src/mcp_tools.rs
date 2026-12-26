@@ -1,9 +1,9 @@
-use flow_local::context::assemble;
-use flow_local::error::{Error, ErrorCode, Result, require};
-use flow_local::harness::{Harness, has_project_profile};
-use flow_local::output::{Failure, Request, Success, Warning, WarningCode, WorkspaceSummary};
-use flow_local::search::{search_page, search_with_counts};
-use flow_local::workspace::{SkipReason, Workspace, safe_source_label};
+use crate::context::assemble;
+use crate::error::{Error, ErrorCode, Result, require};
+use crate::harness::{Harness, has_project_profile};
+use crate::output::{Failure, Request, Success, Warning, WarningCode, WorkspaceSummary};
+use crate::search::{search_page, search_with_counts};
+use crate::workspace::{SkipReason, Workspace, safe_source_label};
 use schemars::{JsonSchema, schema_for};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::mcp_access::{Grant, Level, Repository};
 
 pub struct Tools {
-    repo: Repository,
+    repo: std::result::Result<Repository, &'static str>,
     initial: Option<Grant>,
 }
 
@@ -245,7 +245,17 @@ fn context(grant: &Grant, request: &Request, args: Value) -> Result<Success<Valu
 impl Tools {
     pub fn new(repo: Repository) -> Self {
         let initial = repo.authorized().ok();
-        Self { repo, initial }
+        Self {
+            repo: Ok(repo),
+            initial,
+        }
+    }
+
+    pub fn denied(reason: &'static str) -> Self {
+        Self {
+            repo: Err(reason),
+            initial: None,
+        }
     }
 
     pub fn list(&self) -> Value {
@@ -261,27 +271,50 @@ impl Tools {
         json!({"tools":tools})
     }
 
-    fn current(&self) -> Result<&Grant> {
-        if let Some(grant) = &self.initial
-            && self.repo.authorized().is_ok_and(|active| active == *grant)
-        {
-            return Ok(grant);
+    fn current(&self) -> Result<Grant> {
+        let repo = self
+            .repo
+            .as_ref()
+            .map_err(|reason| Error::new(ErrorCode::WorkspaceUnreadable, *reason))?;
+        let denied = || {
+            Error::new(
+                ErrorCode::WorkspaceUnreadable,
+                if repo.is_desk() {
+                    "Desk worktree or access changed. Check both Git links and confirm standard or extended access with --desk-worktrees."
+                } else {
+                    "MCP access missing, invalid or changed. Check mcp-access and restart the client."
+                },
+            )
+        };
+        let initial = self.initial.as_ref().ok_or_else(denied)?;
+        let mut grant = repo.authorized().map_err(|_| denied())?;
+        if repo.is_desk() && initial.root == grant.root && initial.harness == grant.harness {
+            if initial.level == Level::Standard {
+                grant.level = Level::Standard;
+            }
+        } else if &grant != initial {
+            return Err(denied());
         }
-        Err(Error::new(
-            ErrorCode::WorkspaceUnreadable,
-            "MCP access missing, invalid or changed. Check mcp-access and restart the client.",
-        ))
+        Ok(grant)
     }
 
     pub fn call(&self, name: &str, args: Value) -> Option<Value> {
         let tool = TOOLS.iter().find(|tool| tool.name == name)?;
         let request = Request::start(name);
-        let outcome = self
-            .current()
-            .and_then(|grant| (tool.run)(grant, &request, args));
-        let reply = render(&request, outcome);
+        let grant = match self.current() {
+            Ok(grant) => grant,
+            Err(error) => return Some(render(&request, Err(error))),
+        };
+        let reply = render(&request, (tool.run)(&grant, &request, args));
         Some(match self.current() {
-            Ok(_) => reply,
+            Ok(active) if active == grant => reply,
+            Ok(_) => render(
+                &request,
+                Err(Error::new(
+                    ErrorCode::WorkspaceUnreadable,
+                    "MCP access changed during the request. Retry the tool.",
+                )),
+            ),
             Err(error) => render(&request, Err(error)),
         })
     }

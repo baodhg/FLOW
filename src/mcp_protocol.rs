@@ -15,9 +15,30 @@ enum Phase {
     Ready,
 }
 
-pub fn serve(repo: Repository, mut input: impl BufRead, mut output: impl Write) -> io::Result<()> {
+pub fn serve_desk(root: &std::path::Path, session: &std::path::Path) -> anyhow::Result<()> {
+    let home = std::env::var_os("HOME").ok_or_else(|| anyhow::anyhow!("missing HOME"))?;
+    let Ok(repo) = Repository::desk(root, session, std::path::Path::new(&home)) else {
+        return Ok(serve_denied(
+            "FLOW MCP unavailable. Cannot verify the repository and Git worktree links.",
+        )?);
+    };
+    Ok(serve(repo, io::stdin().lock(), io::stdout().lock())?)
+}
+
+pub fn serve_denied(reason: &'static str) -> io::Result<()> {
+    run(
+        Tools::denied(reason),
+        io::stdin().lock(),
+        io::stdout().lock(),
+    )
+}
+
+pub fn serve(repo: Repository, input: impl BufRead, output: impl Write) -> io::Result<()> {
+    run(Tools::new(repo), input, output)
+}
+
+fn run(tools: Tools, mut input: impl BufRead, mut output: impl Write) -> io::Result<()> {
     let mut phase = Phase::New;
-    let tools = Tools::new(repo);
     let mut frame = Vec::new();
     loop {
         frame.clear();

@@ -259,7 +259,14 @@ impl AgentRuntime {
             }
             _ => None,
         };
-        self.start(&definition, launch, workplace, None, opened)
+        self.start(
+            &definition,
+            launch,
+            workplace,
+            None,
+            opened,
+            settings.worktree_directory.as_deref(),
+        )
     }
 
     fn setup_for(&self, request: &AgentRequest<'_>) -> Result<Option<ResolvedWorktreeSetup>> {
@@ -372,7 +379,14 @@ impl AgentRuntime {
             from: past.id.clone(),
             title: past.title.clone(),
         };
-        self.start(&definition, launch, workplace, Some(resumed), None)
+        self.start(
+            &definition,
+            launch,
+            workplace,
+            Some(resumed),
+            None,
+            settings.worktree_directory.as_deref(),
+        )
     }
 
     fn start(
@@ -382,11 +396,13 @@ impl AgentRuntime {
         workplace: Workplace,
         resumed: Option<Resumed>,
         setup: Option<OpenedSetup>,
+        worktree_directory: Option<&Path>,
     ) -> Result<AgentSessionInfo> {
         let command = setup.as_ref().map(|setup| setup.command.clone());
         let is_awaited = setup.is_some_and(|setup| setup.is_awaited);
         let started = self.located(launch).and_then(|mut launch| {
-            let mcp_file = self.deliver_mcp(&mut launch, definition, &workplace)?;
+            let mcp_file =
+                self.deliver_mcp(&mut launch, definition, &workplace, worktree_directory)?;
             let start = Start {
                 definition,
                 launch,
@@ -481,14 +497,22 @@ impl AgentRuntime {
         launch: &mut Launch,
         definition: &AgentDefinition,
         workplace: &Workplace,
+        worktree_directory: Option<&Path>,
     ) -> Result<Option<SessionFile>> {
         let Some(mcp) = &self.mcp else {
             return Ok(None);
         };
-        mcp.deliver(launch, definition, || match &workplace.repository {
-            Some(repository) => Ok(repository.clone()),
-            None => main_worktree(&workplace.folder),
-        })
+        mcp.deliver(
+            launch,
+            definition,
+            &workplace.folder,
+            &workplace.run_in,
+            worktree_directory,
+            || match &workplace.repository {
+                Some(repository) => Ok(repository.clone()),
+                None => main_worktree(&workplace.folder),
+            },
+        )
     }
 
     fn workplace(&self, request: &AgentRequest<'_>, settings: &AgentSettings) -> Result<Workplace> {

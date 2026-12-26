@@ -581,13 +581,13 @@ requirements:
     decision: agreed
     source: "Người dùng ngày 2026-12-26 duyệt cho FLOW MCP tự theo worktree của phiên, dùng quyền hiện hành của repo gốc và nhận biết worktree qua thư mục đã chọn cùng liên kết Git, theo ADR-0020"
     milestone: later
-    delivery: planned
+    delivery: partial
     acceptance:
       - Mỗi phiên chỉ nhận mã của worktree của mình, kể cả thay đổi chưa commit
       - Worktree dùng đúng mức quyền của repo gốc sau khi người dùng xác nhận lại; thu hồi có hiệu lực từ lần trả kế tiếp
       - Từ chối và nêu lý do khi liên kết Git không khớp hai chiều, repo gốc ở mức Local Only hoặc worktree nằm ngoài thư mục đã chọn
       - Không sửa server MCP khác
-    evidence: []
+    evidence: [src/mcp_worktree.rs, src/mcp_access.rs, src/mcp_tools.rs, desk/src/mcp_servers.rs, tests/mcp.rs, desk/tests/mcp_servers.rs]
 
   - id: REQ-047
     title: Giao việc cho phiên agent với ngữ cảnh người dùng chọn và xem trước

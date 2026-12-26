@@ -1,8 +1,7 @@
 mod commands;
 mod handoff_cli;
-mod mcp_access;
-mod mcp_protocol;
-mod mcp_tools;
+use flow_local::mcp_access;
+use flow_local::mcp_protocol;
 
 use std::path::PathBuf;
 
@@ -43,6 +42,11 @@ enum Entry {
 #[derive(clap::Args)]
 struct Change {
     level: mcp_access::Level,
+    #[arg(
+        long,
+        help = "Include Desk worktrees and enable FLOW MCP for supported Desk agents"
+    )]
+    desk_worktrees: bool,
     #[arg(long)]
     repo: PathBuf,
     #[arg(
@@ -56,6 +60,10 @@ fn change(change: Change) -> anyhow::Result<()> {
     use anyhow::ensure;
     use mcp_access::{Grant, Level, Repository, trusted_program};
     use std::io::{self, IsTerminal};
+    ensure!(
+        !change.desk_worktrees || matches!(change.level, Level::Standard | Level::Extended),
+        "Desk worktrees require standard or extended access"
+    );
     let repo = Repository::open(&change.repo)?;
     let harness = change
         .harness
@@ -83,6 +91,13 @@ fn change(change: Change) -> anyhow::Result<()> {
         Level::Revoke => "Revoke MCP access for all clients of this repository.",
     };
     eprintln!("Repository {:?}\nHarness {:?}\n{scope}", repo.root, harness);
+    if change.desk_worktrees {
+        eprintln!(
+            "Enable FLOW MCP for Desk agents in this repository and all linked worktrees under the selected Desk worktree folder, including manually created worktrees. Uncommitted code may be forwarded to cloud providers."
+        );
+    } else {
+        eprintln!("Desk worktree sharing is off.");
+    }
     eprintln!("Secret detection may miss data. Already delivered copies cannot be recalled.");
     eprint!("Type yes to confirm: ");
     io::stderr().flush()?;
@@ -101,6 +116,7 @@ fn change(change: Change) -> anyhow::Result<()> {
         None
     };
     repo.save(&Grant {
+        desk_worktrees: change.desk_worktrees,
         local_key: local_key.clone(),
         root: repo.root.clone(),
         level: change.level,

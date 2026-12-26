@@ -3,7 +3,7 @@
 ## Các tầng
 
 ```
-4 Giao diện   handoff_cli · main · commands · mcp_access · mcp_protocol · mcp_tools
+4 Giao diện   handoff_cli · main · commands · mcp_worktree · mcp_access · mcp_protocol · mcp_tools
 3 Đầu ra      output
 2 Khả năng    handoff_store · handoff · ask · retrieval · exact_search · search · definitions · context · bench · page · past_sessions · agent_usage
 1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
@@ -16,10 +16,11 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | Module | Tầng | Việc | Dùng |
 |---|---|---|---|
 | `handoff_cli` | 4 giao diện | Xem, xác nhận và xuất bản bàn giao | `handoff`, `handoff_store` |
-| `main` | 4 giao diện | Đọc tham số, in kết quả, chọn mã thoát | `error`, `output` |
+| `main` | 4 giao diện | Đọc tham số, in kết quả, chọn mã thoát | `error`, `mcp_access`, `mcp_protocol`, `output` |
 | `mcp_protocol` | 4 giao diện | Bắt tay và đọc từng dòng JSON-RPC qua stdio | không |
 | `mcp_tools` | 4 giao diện | Đăng ký công cụ, kiểm quyền và lọc kết quả trước khi trả | `context`, `error`, `harness`, `output`, `search`, `workspace` |
-| `mcp_access` | 4 giao diện | Cấp và kiểm tra quyền MCP theo thư mục của người dùng | không |
+| `mcp_access` | 4 giao diện | Cấp và kiểm tra quyền MCP theo thư mục của người dùng | `mcp_worktree` |
+| `mcp_worktree` | 4 giao diện | Kiểm tra liên kết Git hai chiều và danh tính thư mục của phiên | không |
 | `commands` | 4 giao diện | Mỗi lệnh gọi lõi và soạn kết quả | `ask`, `bench`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `output`, `page`, `runtime`, `search`, `workspace` |
 | `output` | 3 đầu ra | Lớp bọc JSON, metadata, cảnh báo, schema | `ask`, `bench`, `branch_trail`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `page`, `runtime`, `search`, `workspace` |
 | `handoff_store` | 2 khả năng | Kho bản bàn giao riêng theo repo và nhiệm vụ | `handoff` |
@@ -121,7 +122,7 @@ Chỉ ghi nhận những dòng hiển thị đầy đủ trong yêu cầu đã g
 
 Theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md), mỗi client gọi cùng lõi Rust qua stdio. FLOW kiểm tra repo và quyền, lấy dữ liệu qua các nguồn hiện có, lọc trước khi ghép ngữ cảnh rồi kiểm tra kết quả trước khi trả. Giao diện MCP không chuyển nguyên tham số thành lệnh CLI. Công cụ trạng thái chỉ cho biết khả năng sẵn sàng, không trả toàn bộ báo cáo máy.
 
-Khi thêm công cụ, khai báo tên, mô tả, kiểu đầu vào và hàm xử lý trong bảng `TOOLS` của `mcp_tools`. Cùng bảng này sinh danh sách và chọn hàm theo tên. Mỗi công cụ kiểm tra tham số riêng, chỉ nhận quyền từ tiến trình. `mcp_protocol` quản lý bắt tay, giới hạn dòng và vòng đời stdio. `mcp_access` kiểm tra danh tính thư mục cùng tệp quyền riêng. Phần cấp cấu hình server cho các CLI trong Desk vẫn độc lập với ba module này.
+Khi thêm công cụ, khai báo tên, mô tả, kiểu đầu vào và hàm xử lý trong bảng `TOOLS` của `mcp_tools`. Cùng bảng này sinh danh sách và chọn hàm theo tên. Mỗi công cụ kiểm tra tham số riêng, chỉ nhận quyền từ tiến trình. `mcp_protocol` quản lý bắt tay, giới hạn dòng và vòng đời stdio. `mcp_access` kiểm tra danh tính thư mục cùng tệp quyền riêng. Desk dùng chung bộ đọc quyền và giao thức này cho mục FLOW dựng sẵn theo [ADR-0020](../decisions/ADR-0020-mcp-follows-session-worktree.md). Khi mở hoặc tiếp tục, Desk xác định repo gốc và kiểm tra vị trí phiên trong thư mục worktree đã chọn. Chế độ stdio của chính chương trình Desk nhận hai đường dẫn cố định. Các mục do người dùng thêm vẫn giữ lệnh và tham số đã lưu.
 
 ## Bất biến
 
