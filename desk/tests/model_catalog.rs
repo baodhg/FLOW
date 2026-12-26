@@ -359,11 +359,13 @@ echo '{"id":2,"result":{"data":[{"id":"luna","supportedReasoningEfforts":[{"reas
         .unwrap();
     let listed = registry.list().unwrap().agents.remove(0);
     assert!(listed.command_line.contains("service_tier=priority"));
-    assert!(
-        registry
-            .save_launch(&change(vec!["--profile=other"], "fast"), |_| true)
-            .is_err()
-    );
+    for profile in [vec!["--profile=other"], vec!["-p", "other"]] {
+        assert!(
+            registry
+                .save_launch(&change(profile, "fast"), |_| true)
+                .is_err()
+        );
+    }
     assert!(
         registry
             .save_launch(&change(vec!["-mluna", "-c", "model=astra"], "fast"), |_| {
