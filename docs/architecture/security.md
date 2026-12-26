@@ -208,7 +208,7 @@ Dòng cuối là cách Desk chạy Codex ở mức tự duyệt và toàn quyề
 
 - Địa chỉ model lấy từ mục `model.endpoint` trong cài đặt, mặc định `127.0.0.1:8080`. Địa chỉ không phải loopback thì Desk không mở phiên và báo nguyên nhân. Chưa chọn model thì Desk dùng model đầu tiên máy chủ liệt kê; không hỏi được máy chủ thì không mở phiên.
 - Desk luôn thêm `--standalone`. Thiếu cờ này, opencode nối tới tiến trình nền dùng chung, có thể đang chạy ngoài sandbox. Vì cùng lý do, `--server`, `--no-standalone` và `--standalone=…` người dùng gõ bị bỏ và được nêu tên.
-- Desk sinh `OPENCODE_CONFIG_CONTENT` với `autoupdate` tắt, `share` tắt và `webfetch` bị cấm ở mọi mức, và đặt `OPENCODE_DISABLE_MODELS_FETCH`, `OPENCODE_DISABLE_AUTOUPDATE`, `OPENCODE_DISABLE_CLAUDE_CODE`, `OPENCODE_DISABLE_FREE_MODELS`. Biến người dùng đã đặt mà bị thay thì được nêu tên trong Cài đặt và hộp xác nhận, không kèm giá trị.
+- Khi người dùng hoặc môi trường kế thừa đã đặt `OPENCODE_CONFIG_CONTENT`, Desk chặn mở và tiếp tục phiên trước khi thay cấu hình, kể cả khi giá trị rỗng. Lỗi chỉ nêu tên biến. Khi biến chưa được đặt, Desk sinh `OPENCODE_CONFIG_CONTENT` với `autoupdate` tắt, `share` tắt và `webfetch` bị cấm ở mọi mức, và đặt `OPENCODE_DISABLE_MODELS_FETCH`, `OPENCODE_DISABLE_AUTOUPDATE`, `OPENCODE_DISABLE_CLAUDE_CODE`, `OPENCODE_DISABLE_FREE_MODELS`. Biến người dùng đã đặt mà bị thay thì được nêu tên trong Cài đặt và hộp xác nhận, không kèm giá trị.
 - Desk đặt `OPENCODE_DISABLE_PROJECT_CONFIG` và `OPENCODE_CONFIG_PROJECT_DISABLE`, nên `opencode.json`, `opencode.jsonc` và `.opencode` của repo không được đọc. Thử thật cho thấy `agent.build.permission.edit: allow` trong repo thắng `edit: ask` của Desk, và plugin của repo là mã chạy được. Hai biến này cũng làm opencode bỏ `AGENTS.md`, nên Desk nạp lại `AGENTS.md` ở gốc worktree qua `instructions`. Cài đặt và hộp xác nhận nêu tên các tệp không đọc.
 
 | Mức quyền của Desk | Cấu hình `permission` | Cờ thêm |
@@ -219,12 +219,14 @@ Dòng cuối là cách Desk chạy Codex ở mức tự duyệt và toàn quyề
 
 - `--auto`, `--yolo` và `--dangerously-skip-permissions` đều bị báo là toàn quyền.
 - opencode ghi được `opencode` trong `XDG_DATA_HOME` (`~/.local/share`) và `XDG_STATE_HOME` (`~/.local/state`). Thiếu một trong hai thì nó không khởi động. `~/.config/opencode` và `~/.cache/opencode` chỉ đọc; Desk tạo sẵn thư mục rỗng nếu chưa có, vì opencode dừng khi không tạo được.
+- Theo ADR-0025, khi mở hoặc tiếp tục phiên, Desk chặn nếu môi trường của agent hoặc môi trường kế thừa có giá trị khác rỗng cho `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`, `OPENCODE_CLI_CONFIG_CONTENT` hoặc `OPENCODE_TEST_HOME`. Lỗi nêu tên biến và giữ kín giá trị.
+- Desk kiểm tra `$XDG_CONFIG_HOME/opencode` (mặc định `~/.config/opencode`) và `~/.opencode`. Nếu có `config.json`, `config.jsonc`, `opencode.json`, `opencode.jsonc` hoặc mục `agent`, `mode`, `plugin` ở dạng số ít hay số nhiều, Desk chặn và nêu đường dẫn. Liên kết hỏng hoặc lỗi kiểm tra cũng chặn. Desk chỉ xem thông tin hệ thống tệp, nên một tệp không chứa quyền hoặc một thư mục plugin rỗng cũng có thể khiến phiên bị chặn. Cả quyền cho phép và quyền cấm trong tệp cá nhân đều được giữ nguyên.
 - TUI của opencode không nhận `-m` và thoát ngay khi gặp cờ này, nên model chỉ đi qua cấu hình.
 
 Giới hạn:
 
 - Loopback gồm mọi dịch vụ trên máy. Lệnh shell của agent vẫn gọi được một dịch vụ loopback chạy ngoài sandbox, kể cả tiến trình nền của opencode hay proxy, và dịch vụ đó có thể ra mạng. Ở mức hỏi và tự duyệt, lệnh shell phải được người dùng duyệt.
-- Cấu hình riêng của người dùng ở `~/.config/opencode` vẫn được đọc. Quyền đặt theo từng agent trong đó thắng mức quyền của Desk.
+- Desk kiểm tra nguồn cấu hình trước khi chọn model và kiểm tra lại ngay trước khi mở tiến trình, kể cả sau khi chờ chuẩn bị worktree. Kiểm tra này không theo dõi thay đổi tệp trong lúc OpenCode đang chạy.
 - FLOW không đọc cấu hình MCP riêng của opencode. Server của FLOW trùng tên thì thay server đó trong phiên.
 - Server MCP ở địa chỉ ngoài máy không kết nối được vì sandbox chặn mạng.
 

@@ -417,8 +417,9 @@ impl AgentRuntime {
             };
             match &command {
                 Some(command) if is_awaited => {
+                    let check = start.launch.permission_check();
                     let (id, config) = self.supervisor.hold(start)?;
-                    self.start_after(command.clone(), id, config, &workplace.folder);
+                    self.start_after(command.clone(), id, config, &workplace.folder, check);
                     Ok(id)
                 }
                 _ => {
@@ -456,6 +457,7 @@ impl AgentRuntime {
         id: u64,
         config: TerminalConfig,
         worktree: &Path,
+        check: impl FnOnce() -> Result<()> + Send + 'static,
     ) {
         let supervisor = Arc::clone(&self.supervisor);
         let branches = self.branches.clone();
@@ -465,7 +467,7 @@ impl AgentRuntime {
             match ended.state {
                 CommandState::Done => {
                     let captured = StartPoint::capture(&worktree);
-                    match supervisor.release(id, config) {
+                    match check().and_then(|()| supervisor.release(id, config)) {
                         Ok(true) => branches.begin(id, &worktree, captured),
                         Ok(false) => {}
                         Err(error) => supervisor.give_up(id, Some(error.to_string())),
