@@ -99,6 +99,10 @@ impl Selection {
         }
     }
 
+    pub(crate) fn needs_model(&self) -> bool {
+        self.model.is_some() && (self.effort.is_some() || self.speed == Speed::Fast)
+    }
+
     pub(crate) fn check(&self, agent: &AgentDefinition, model: Option<&ModelOption>) -> Result<()> {
         let family = Family::of(agent);
         if let Some(effort) = &self.effort {

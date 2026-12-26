@@ -23,10 +23,18 @@ struct ProgramStamp {
 
 impl ProgramStamp {
     fn read(program: &Path) -> Option<Self> {
+        Self::from_metadata(program.to_owned(), program.metadata().ok()?)
+    }
+
+    fn locate(path: &SearchPath, program: &Path) -> Option<Self> {
+        let (executable, metadata) = path.locate_file(program)?;
+        Self::from_metadata(executable, metadata)
+    }
+
+    fn from_metadata(executable: PathBuf, metadata: std::fs::Metadata) -> Option<Self> {
         use std::os::unix::fs::MetadataExt;
-        let metadata = program.metadata().ok()?;
         Some(Self {
-            executable: program.to_owned(),
+            executable,
             modified: metadata.modified().ok()?,
             inode: metadata.ino(),
         })
@@ -45,10 +53,7 @@ impl CatalogTarget {
             Some(ModelProbe::ModelServer) => Self::Server(
                 SettingsFile::endpoint_from(settings.other.get("interface")).map_err(reason),
             ),
-            _ => Self::Program(
-                path.locate(&agent.program)
-                    .and_then(|p| ProgramStamp::read(&p)),
-            ),
+            _ => Self::Program(ProgramStamp::locate(path, &agent.program)),
         }
     }
 
@@ -197,11 +202,7 @@ impl ModelCatalog {
         match self.target.as_ref()? {
             CatalogTarget::Program(Some(stamp))
                 if !launch.selection.custom_profile
-                    && path
-                        .locate(&self.program)
-                        .and_then(|p| ProgramStamp::read(&p))
-                        .as_ref()
-                        == Some(stamp) =>
+                    && ProgramStamp::locate(path, &self.program).as_ref() == Some(stamp) =>
             {
                 Some(snapshot)
             }
@@ -278,6 +279,9 @@ impl Catalogs {
         launch: &Launch,
         path: &SearchPath,
     ) -> Result<()> {
+        if !launch.selection.needs_model() {
+            return launch.selection.check(definition, None);
+        }
         let catalog = self.lock().get(&definition.name).cloned();
         let model = catalog
             .as_ref()
@@ -335,5 +339,101 @@ mod tests {
         assert_eq!(verify(&catalog), Some(true));
         catalog.error = Some("discovery failed".into());
         assert_eq!(verify(&catalog), None);
+    }
+
+    fn cached_cli() -> (tempfile::TempDir, AgentDefinition, Catalogs) {
+        let directory = tempfile::tempdir().unwrap();
+        let program = directory.path().join("claude");
+        std::os::unix::fs::symlink(std::env::current_exe().unwrap(), &program).unwrap();
+        let mut agent = AgentDefinition::new("alias", &program, "local");
+        agent.model = Some("unit".into());
+        let model = ModelOption {
+            fast_mode: Some(true),
+            efforts: Some(vec!["low".into()]),
+            ..ModelOption::named("unit".into())
+        };
+        let catalog = ModelCatalog {
+            target: Some(CatalogTarget::Program(ProgramStamp::read(&program))),
+            program,
+            snapshot: Some(Arc::new(
+                Snapshot::new("fixture".into(), vec![model]).unwrap(),
+            )),
+            ..Default::default()
+        };
+        let catalogs = Catalogs::default();
+        catalogs.lock().insert(agent.name.clone(), catalog);
+        (directory, agent, catalogs)
+    }
+
+    #[test]
+    #[ignore = "measures warm selection validation without launching the CLI"]
+    fn đo_chi_phí_kiểm_lựa_chọn_khi_đã_có_danh_mục() {
+        use std::hint::black_box;
+        let (_directory, mut agent, catalogs) = cached_cli();
+        let path = SearchPath::inherited();
+        for (speed, effort) in [
+            (Speed::Inherit, None),
+            (Speed::Standard, None),
+            (Speed::Inherit, Some("low")),
+            (Speed::Fast, None),
+        ] {
+            agent.speed = speed;
+            agent.effort = effort.map(str::to_owned);
+            let launch = Launch::of(&agent, Permission::Ask);
+            let check = || {
+                catalogs
+                    .check(black_box(&agent), black_box(&launch), &path)
+                    .unwrap()
+            };
+            check();
+            let mut samples = [0; 41];
+            for sample in &mut samples {
+                let start = Instant::now();
+                for _ in 0..1000 {
+                    check();
+                }
+                *sample = start.elapsed().as_nanos() / 1000;
+            }
+            samples.sort_unstable();
+            println!(
+                "{speed:?} effort={effort:?} ns/check median={} p95={}",
+                samples[20], samples[38]
+            );
+        }
+    }
+
+    #[test]
+    fn chỉ_cần_danh_mục_khi_model_có_thể_đổi_kết_quả_kiểm_tra() {
+        let (_directory, mut agent, catalogs) = cached_cli();
+        let path = SearchPath::inherited();
+        for (speed, effort, needed, accepted) in [
+            (Speed::Inherit, None, false, true),
+            (Speed::Standard, None, false, true),
+            (Speed::Fast, None, true, true),
+            (Speed::Inherit, Some("high"), true, false),
+        ] {
+            agent.speed = speed;
+            agent.effort = effort.map(str::to_owned);
+            let launch = Launch::of(&agent, Permission::Ask);
+            assert_eq!(launch.selection.needs_model(), needed);
+            assert_eq!(catalogs.check(&agent, &launch, &path).is_ok(), accepted);
+        }
+        agent.model = None;
+        agent.speed = Speed::Fast;
+        let launch = Launch::of(&agent, Permission::Ask);
+        assert!(!launch.selection.needs_model());
+        assert!(catalogs.check(&agent, &launch, &path).is_err());
+    }
+
+    #[test]
+    fn thay_tệp_cli_làm_mất_xác_nhận_chế_độ_nhanh() {
+        let (_directory, mut agent, catalogs) = cached_cli();
+        let path = SearchPath::inherited();
+        agent.speed = Speed::Fast;
+        let launch = Launch::of(&agent, Permission::Ask);
+        catalogs.check(&agent, &launch, &path).unwrap();
+        std::fs::remove_file(&agent.program).unwrap();
+        std::fs::write(&agent.program, b"replacement").unwrap();
+        assert!(catalogs.check(&agent, &launch, &path).is_err());
     }
 }
