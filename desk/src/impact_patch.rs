@@ -31,7 +31,7 @@ fn header(line: &str) -> Option<Edit> {
 }
 
 pub(crate) fn verify(old: &[&str], new: &[&str], patch: &str) -> Result<Vec<Edit>, Failure> {
-    let mut edits = Vec::new();
+    let mut edits: Vec<Edit> = Vec::new();
     let mut lines = patch.lines().peekable();
     let (mut a, mut b) = (0, 0);
     while let Some(line) = lines.next() {
@@ -70,9 +70,16 @@ pub(crate) fn verify(old: &[&str], new: &[&str], patch: &str) -> Result<Vec<Edit
                 lines.next();
                 b += 1;
             }
-            let removed: std::collections::BTreeSet<_> = old[from..a].iter().copied().collect();
-            if (from, to) == (a, b) || new[to..b].iter().any(|line| removed.contains(line)) {
+            if (from, to) == (a, b) {
                 return Err(Failure::Patch);
+            }
+            if let Some(last) = edits.last_mut()
+                && last.old.end == from
+                && last.new.end == to
+            {
+                last.old.end = a;
+                last.new.end = b;
+                continue;
             }
             edits.push(Edit {
                 old: from..a,
@@ -85,6 +92,16 @@ pub(crate) fn verify(old: &[&str], new: &[&str], patch: &str) -> Result<Vec<Edit
     }
     if edits.is_empty() || old[a..] != new[b..] {
         return Err(Failure::Patch);
+    }
+    for edit in &edits {
+        let removed: std::collections::BTreeSet<_> =
+            old[edit.old.clone()].iter().copied().collect();
+        if new[edit.new.clone()]
+            .iter()
+            .any(|line| removed.contains(line))
+        {
+            return Err(Failure::Patch);
+        }
     }
     Ok(edits)
 }

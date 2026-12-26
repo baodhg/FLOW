@@ -1,7 +1,7 @@
 pub use crate::impact_patch::Edit;
 use crate::impact_patch::verify;
 use flow_local::workspace::{diff_skip_reason, is_config_path, secret_lines};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -61,7 +61,6 @@ struct Track {
     latest: usize,
     lines: Vec<Line>,
     removed: Vec<Option<usize>>,
-    interrupted: bool,
 }
 
 #[derive(Default)]
@@ -69,6 +68,8 @@ pub struct Journal {
     files: BTreeMap<(u64, String), Track>,
     history: Vec<Entry>,
     retained: usize,
+    interrupted: BTreeSet<u64>,
+    receipts: BTreeMap<(String, String, String), Operation>,
 }
 
 fn validate_target(target: Target<'_>) -> Result<(), Failure> {
@@ -118,7 +119,17 @@ impl Journal {
         change: Change<'_>,
         message: &[u8],
     ) -> Result<(), Failure> {
-        if message.len() > MAX_BYTES {
+        self.record_codex_batch(receipt, &[change], message)
+    }
+
+    pub fn record_codex_batch(
+        &mut self,
+        receipt: CodexReceipt<'_>,
+        changes: &[Change<'_>],
+        message: &[u8],
+    ) -> Result<(), Failure> {
+        let first = changes.first().ok_or(Failure::Incomplete)?;
+        if message.len() > MAX_BYTES || self.history.len() + changes.len() > MAX_EVENTS {
             return Err(Failure::Limit);
         }
         let event: serde_json::Value =
@@ -138,23 +149,89 @@ impl Journal {
         {
             return Err(Failure::Identity);
         }
-        validate_target(change.target)?;
-        let [file] = item["changes"].as_array().ok_or(Failure::Patch)?.as_slice() else {
-            return Err(Failure::Unsupported);
-        };
-        let path = file["path"].as_str().ok_or(Failure::Path)?;
+        if [receipt.thread, receipt.turn, receipt.item]
+            .iter()
+            .any(|v| v.len() > 256)
+        {
+            return Err(Failure::Limit);
+        }
+        let id = (
+            receipt.thread.to_owned(),
+            receipt.turn.to_owned(),
+            receipt.item.to_owned(),
+        );
+        if self.receipts.contains_key(&id) {
+            return Err(Failure::Duplicate);
+        }
+        for ((thread, turn, _), op) in &self.receipts {
+            if (op.session == first.operation.session) != (thread == receipt.thread)
+                || (op.session == first.operation.session
+                    && (op.turn == first.operation.turn) != (turn == receipt.turn))
+                || *op == first.operation
+            {
+                return Err(Failure::Identity);
+            }
+        }
+        let files = item["changes"].as_array().ok_or(Failure::Patch)?;
+        if files.len() != changes.len() {
+            return Err(Failure::Incomplete);
+        }
         if !receipt.root.is_absolute()
-            || receipt.root.join(change.target.path).to_str() != Some(path)
+            || receipt
+                .root
+                .components()
+                .any(|part| part == std::path::Component::ParentDir)
         {
             return Err(Failure::Path);
         }
-        if file["kind"]["type"] != "update" || !file["kind"]["move_path"].is_null() {
-            return Err(Failure::Unsupported);
+        let mut targets = BTreeMap::new();
+        for change in changes {
+            validate_target(change.target)?;
+            if change.operation != first.operation || change.target.tree != first.target.tree {
+                return Err(Failure::Identity);
+            }
+            if targets
+                .insert(
+                    receipt.root.join(change.target.path).into_os_string(),
+                    *change,
+                )
+                .is_some()
+            {
+                return Err(Failure::Duplicate);
+            }
         }
-        self.record(change, file["diff"].as_str().ok_or(Failure::Patch)?)
+        let mut pending = Vec::new();
+        let mut bytes = self.retained;
+        for file in files {
+            let path = file["path"].as_str().ok_or(Failure::Path)?;
+            let change = targets
+                .remove(std::ffi::OsStr::new(path))
+                .ok_or(Failure::Path)?;
+            if file["kind"]["type"] != "update" || !file["kind"]["move_path"].is_null() {
+                return Err(Failure::Unsupported);
+            }
+            let (entry, cost) =
+                self.prepare(change, file["diff"].as_str().ok_or(Failure::Patch)?)?;
+            bytes += cost;
+            if bytes > MAX_RETAINED {
+                return Err(Failure::Limit);
+            }
+            pending.push((entry, cost));
+        }
+        for (entry, cost) in pending {
+            self.commit(entry, cost)
+        }
+        self.receipts.insert(id, first.operation);
+        Ok(())
     }
 
     pub fn record(&mut self, change: Change<'_>, patch: &str) -> Result<(), Failure> {
+        let (entry, cost) = self.prepare(change, patch)?;
+        self.commit(entry, cost);
+        Ok(())
+    }
+
+    fn prepare(&self, change: Change<'_>, patch: &str) -> Result<(Entry, usize), Failure> {
         let Change {
             operation,
             target,
@@ -175,7 +252,7 @@ impl Journal {
         }
         let key = (target.tree, target.path.to_owned());
         let track = self.files.get(&key);
-        if track.is_some_and(|t| t.interrupted) {
+        if self.interrupted.len() >= MAX_EVENTS || self.interrupted.contains(&target.tree) {
             return Err(Failure::Unverified);
         }
         let previous = track.map(|t| &self.history[t.latest]);
@@ -199,28 +276,38 @@ impl Journal {
         if self.retained + cost > MAX_RETAINED {
             return Err(Failure::Limit);
         }
+        Ok((
+            Entry {
+                operation,
+                tree: target.tree,
+                path: target.path.to_owned(),
+                revision,
+                before: previous.map_or_else(|| Arc::from(before), |e| e.after.clone()),
+                after: Arc::from(after),
+                edits,
+            },
+            cost,
+        ))
+    }
+
+    fn commit(&mut self, entry: Entry, cost: usize) {
         let latest = self.history.len();
-        let before = previous.map_or_else(|| Arc::from(before), |e| e.after.clone());
-        let after: Arc<str> = Arc::from(after);
-        let track = self.files.entry(key).or_insert_with(|| Track {
-            base: before.clone(),
-            latest,
-            lines: (0..old.len()).map(Line::original).collect(),
-            removed: vec![None; old.len()],
-            interrupted: false,
-        });
-        track.apply(latest, &edits, &new);
-        self.history.push(Entry {
-            operation,
-            tree: target.tree,
-            path: target.path.to_owned(),
-            revision,
-            before,
-            after,
-            edits,
-        });
+        let track = self
+            .files
+            .entry((entry.tree, entry.path.clone()))
+            .or_insert_with(|| {
+                let count = entry.before.lines().count();
+                Track {
+                    base: entry.before.clone(),
+                    latest,
+                    lines: (0..count).map(Line::original).collect(),
+                    removed: vec![None; count],
+                }
+            });
+        let new: Vec<_> = entry.after.lines().collect();
+        track.apply(latest, &entry.edits, &new);
+        self.history.push(entry);
         self.retained += cost;
-        Ok(())
     }
 
     pub fn history(&self, scope: Scope<'_>) -> impl Iterator<Item = &Entry> {
@@ -230,10 +317,8 @@ impl Journal {
     }
 
     pub fn interrupt(&mut self, tree: u64) {
-        for ((id, _), track) in &mut self.files {
-            if *id == tree {
-                track.interrupted = true
-            }
+        if self.interrupted.len() < MAX_EVENTS {
+            self.interrupted.insert(tree);
         }
     }
 
@@ -243,7 +328,10 @@ impl Journal {
             .files
             .get(&(target.tree, target.path.to_owned()))
             .ok_or(Failure::Unverified)?;
-        if track.interrupted || self.history[track.latest].after.as_ref() != current {
+        if self.interrupted.len() >= MAX_EVENTS
+            || self.interrupted.contains(&target.tree)
+            || self.history[track.latest].after.as_ref() != current
+        {
             return Err(Failure::Unverified);
         }
         Ok(track)
@@ -373,30 +461,36 @@ impl Track {
 
     fn restore(&mut self, new: &[&str]) {
         let base: Vec<_> = self.base.lines().collect();
+        if base == new {
+            self.lines = (0..new.len()).map(Line::original).collect();
+            self.removed.fill(None);
+            return;
+        }
         let (mut a, mut b) = (0, 0);
         for i in 0..=new.len() {
-            if i < new.len() && self.lines[i].owner.is_some() {
-                continue;
-            }
-            let end = self
-                .lines
-                .get(i)
-                .and_then(|l| l.origin)
-                .unwrap_or(base.len());
-            if base[a..end] == new[b..i] {
-                for (offset, line) in self.lines[b..i].iter_mut().enumerate() {
-                    *line = Line::original(a + offset);
+            let end = if i == new.len() {
+                base.len()
+            } else if let Some(origin) = self.lines[i].origin {
+                if base[origin] == new[i] {
+                    self.lines[i].owner = None;
+                    self.removed[origin] = None;
                 }
-                self.removed[a..end].fill(None);
+                origin
             } else {
-                for (offset, line) in self.lines[b..i].iter_mut().enumerate() {
-                    if let Some(origin) = line.origin
-                        && base[origin] == new[b + offset]
-                    {
-                        line.owner = None;
-                        self.removed[origin] = None;
-                    }
-                }
+                continue;
+            };
+            let (mut left, mut right) = (end, i);
+            while a < left && b < right && base[a] == new[b] {
+                self.lines[b] = Line::original(a);
+                self.removed[a] = None;
+                a += 1;
+                b += 1;
+            }
+            while a < left && b < right && base[left - 1] == new[right - 1] {
+                left -= 1;
+                right -= 1;
+                self.lines[right] = Line::original(left);
+                self.removed[left] = None;
             }
             a = end + 1;
             b = i + 1;

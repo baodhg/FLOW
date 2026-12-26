@@ -249,3 +249,15 @@ REQ-034 chạy trong tiến trình Desk, một bộ lấy mẫu dùng chung cho 
 Đo lại ngày 2026-12-26 khi thêm GPU, ổ đĩa và dải đo, cùng máy, trong 40 giây lúc màn hình khoá: tiến trình Desk 0,7% CPU, webview 0,3%, cộng `ioreg` khoảng 12 ms mỗi hai giây. Chưa đo lúc màn hình sáng và khi thẻ chỉ số đang mở.
 
 Từ lúc bấm tới lúc bảng hiện: 0,17–0,56 giây, riêng lần mở đầu tiên 0,69 giây. Chưa đo lúc máy rảnh và chưa đo pin.
+
+## Đối chứng thay đổi theo phiên
+
+Thư viện Rust `flow_desk::impact` nhận sự kiện do bộ điều phối cung cấp. Chưa có luồng gửi sự kiện trực tiếp từ PTY, hook hoặc giao diện vào thư viện này. Phép ước đoán theo giờ sửa của REQ-032 vẫn giữ nguyên.
+
+- Bộ điều phối chịu trách nhiệm xác nhận danh tính phiên, lượt, thao tác, gốc worktree được phép, vòng đời cây, thứ tự phiên bản và hai bản nội dung được quan sát độc lập. Một phiên có thể gửi nhiều thao tác tới nhiều cây. Khi hai phiên cùng sửa một tệp, nơi gọi phải xếp thứ tự theo lần ghi của tệp, không theo thứ tự kết thúc cuộc trò chuyện.
+- `record_codex_batch` nhận `item/completed` dạng `fileChange` thành công của Codex App Server. Mã luồng, lượt và thao tác phải khớp với giá trị mong đợi. Tất cả cập nhật trong cùng sự kiện phải cùng cây và khớp trước khi ghi nhận. Phát lại báo lỗi. Adapter khác có thể gọi `record` cho một thay đổi đã chuẩn hóa và xác nhận thành công, với mã ổn định cho mỗi lần phát lại.
+- Patch văn bản phải có số dòng, ngữ cảnh và nội dung trùng với hai bản. Các khoảng không sửa cũng phải khớp. Chỉ nhận cập nhật tệp văn bản UTF-8 dùng LF có xuống dòng cuối hoặc nội dung rỗng. Chưa hỗ trợ tạo, xóa, đổi tên tệp, patch bị cắt, thay đổi nhị phân hoặc lệnh shell thiếu patch. Trả lỗi khi khối thay thế chứa lại dòng vừa xóa, thay vì đoán tác giả.
+- `history` lọc trước khi trả từng lần sửa theo phiên, lượt, cây hoặc nhóm phiên của một nhiệm vụ, kể cả phiên con được bên gọi xác nhận. Phạm vi cây chỉ gồm sự kiện có bằng chứng. Diff Git toàn cây vẫn do lõi cung cấp. `current` so nội dung hiện tại với phiên bản mới nhất rồi trả số dòng thêm trên bản hiện tại và số dòng bị bỏ trên bản đầu. Khi thay thế, ghép theo vị trí trong khối. Dòng về mốc cũ được loại khỏi phần còn hiệu lực khi nhận diện được. Không dùng kết quả này để tự áp patch hoặc cấp quyền duyệt. Các lần di chuyển hay lặp lại dòng có thể có nhiều cách ghép.
+- Gặp sai phiên bản hoặc nội dung phải đối chiếu lại đầu vào. Nếu mất sự kiện, mất nguồn hoặc cây bị xóa, bên gọi phải dùng `interrupt` ngay. Khi đó chỉ đọc được lịch sử, kể cả cây mới cùng đường dẫn phải có định danh mới và mốc riêng. Nếu đã ngắt 2.048 cây, cần tạo nhật ký mới. Không suy ra rằng không có thay đổi từ danh sách trống hoặc từ lỗi thiếu bằng chứng.
+
+Kiểm tra bằng `cargo test --locked -p flow-desk --test impact`. Chạy riêng `cargo test --locked -p flow-desk --test impact -- --ignored --nocapture` để đo P95 ghi và truy vấn trên tệp hai dòng với 1.000 thay đổi lần lượt từ hai phiên. Phép đo chỉ bao gồm xử lý Rust trong bộ nhớ.
