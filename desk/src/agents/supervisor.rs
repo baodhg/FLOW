@@ -859,7 +859,9 @@ esac
                 None => Launch::of(agent, Permission::Ask),
             };
             launch.selection.check(agent, None).unwrap();
-            launch.connect_model(|| "127.0.0.1:1".parse()).unwrap();
+            launch
+                .connect_model(|| "127.0.0.1:1".parse(), |_| unreachable!())
+                .unwrap();
             let id = self
                 .desk
                 .start_at(Start {

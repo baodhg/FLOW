@@ -693,3 +693,33 @@ fn đổi_địa_chỉ_máy_chủ_loại_danh_mục_cũ_ngay_khi_liệt_kê() ->
     assert!(agent.model_catalog_refreshed_at_ms.is_none());
     Ok(())
 }
+
+#[test]
+fn tải_danh_mục_và_mở_phiên_dùng_chung_thời_gian_chờ() -> TestResult {
+    let bench = Bench::new(&closed_address()?, |_| {})?;
+    let registry = bench.registry();
+    let runtime = AgentRuntime::new(registry.clone());
+    let listed = registry.refresh_model_catalog("opencode")?;
+    assert!(
+        listed.agents[0]
+            .model_catalog_error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("cannot reach")
+    );
+    let refused = runtime
+        .create_and_start(&AgentRequest {
+            agent: "opencode",
+            from: &bench.repo,
+            place: &AgentPlace::Here,
+            run_setup: false,
+        })
+        .err()
+        .ok_or("the agent was started")?;
+    assert!(
+        refused.to_string().contains("model discovery paused"),
+        "{refused}"
+    );
+    assert!(!bench.recorded("arguments").exists());
+    Ok(())
+}

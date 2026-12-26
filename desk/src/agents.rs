@@ -22,6 +22,7 @@ use crate::worktree_command::{CommandState, WorktreeCommand};
 use crate::worktree_setup::{self, ResolvedWorktreeSetup};
 
 mod catalog;
+mod circuit;
 mod launch_queue;
 mod registry;
 mod supervisor;
@@ -558,7 +559,10 @@ impl AgentRuntime {
     }
 
     fn connected(&self, mut launch: Launch) -> Result<Launch> {
-        launch.connect_model(|| self.registry.settings_file().model_endpoint())?;
+        launch.connect_model(
+            || self.registry.settings_file().model_endpoint(),
+            |endpoint| self.registry.model_catalogs.circuit.models(endpoint),
+        )?;
         Ok(launch)
     }
 

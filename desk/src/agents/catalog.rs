@@ -3,8 +3,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use super::circuit::ModelCircuit;
 use flow_local::error::{Error, ErrorCode, Result};
-use flow_local::runtime::{LlamaServer, LoopbackEndpoint};
+use flow_local::runtime::LoopbackEndpoint;
 
 use super::registry::{AgentDefinition, AgentSettings};
 use crate::agent_launch::{Family, Launch, ModelProbe};
@@ -57,11 +58,15 @@ impl CatalogTarget {
         }
     }
 
-    fn discover(&self, agent: &AgentDefinition) -> std::result::Result<Snapshot, String> {
+    fn discover(
+        &self,
+        agent: &AgentDefinition,
+        circuit: &ModelCircuit,
+    ) -> std::result::Result<Snapshot, String> {
         let (source, models) = match self {
             Self::Server(endpoint) => {
                 let endpoint = endpoint.clone()?;
-                let models = LlamaServer::new(endpoint).models().map_err(reason)?;
+                let models = circuit.models(endpoint).map_err(reason)?;
                 (
                     format!("model server {endpoint}"),
                     models.into_iter().map(ModelOption::named).collect(),
@@ -213,11 +218,14 @@ impl ModelCatalog {
 }
 
 #[derive(Clone, Default)]
-pub(super) struct Catalogs(Arc<Mutex<HashMap<String, ModelCatalog>>>);
+pub(super) struct Catalogs {
+    entries: Arc<Mutex<HashMap<String, ModelCatalog>>>,
+    pub(super) circuit: ModelCircuit,
+}
 
 impl Catalogs {
     fn lock(&self) -> MutexGuard<'_, HashMap<String, ModelCatalog>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.entries.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(super) fn get(
@@ -264,9 +272,12 @@ impl Catalogs {
                 .begin_refresh(&definition.program, target);
             (definition, refresh)
         };
-        let result = refresh
-            .result
-            .get_or_init(|| refresh.target.discover(&definition).map(Arc::new));
+        let result = refresh.result.get_or_init(|| {
+            refresh
+                .target
+                .discover(&definition, &self.circuit)
+                .map(Arc::new)
+        });
         if let Some(catalog) = self.lock().get_mut(name) {
             catalog.finish_refresh(&refresh, result);
         }
