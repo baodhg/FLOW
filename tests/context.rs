@@ -84,3 +84,18 @@ fn giữ_văn_bản_luật_và_chỉ_che_giá_trị_nhạy_cảm() {
             .contains(&sensitive.replace("FAKEVALUE1234", "[redacted]"))
     );
 }
+
+#[test]
+fn tệp_chỉ_định_sau_luật_bắt_buộc_và_trước_luật_tùy_chọn() {
+    let required = rule("must", "critical", "keep");
+    let hits = [hit("chosen.rs", 1), hit("other.rs", 1)];
+    let budget = assemble("task", &ready(vec![required.clone()]), &hits[..1], 1000)
+        .unwrap()
+        .used_tokens;
+    let harness = ready(vec![rule("low", "low", "optional"), required]);
+    let pack =
+        flow_local::context::assemble_prioritized("task", &harness, &hits, 1, budget).unwrap();
+    assert_eq!(pack.included, ["rule must", "code chosen.rs:33-33"]);
+    assert_eq!(pack.omitted, ["rule low", "code other.rs:33-33"]);
+    assert_eq!(pack.used_tokens, budget);
+}
