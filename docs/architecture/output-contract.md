@@ -90,7 +90,7 @@ Tham số: `--limit`, từ 1 đến 100, và `--cursor` lấy từ `next_cursor`
 
 - Con trỏ là chuỗi mờ, gồm vị trí, dấu vân tay của câu tìm và của các tệp đã đọc.
 - Với `search --rewrite`, truyền lại cờ ở mỗi trang. CLI gọi lại model và tính cả danh sách từ mới vào dấu vân tay. Nếu danh sách thay đổi, CLI trả `cursor_invalid`. Hãy tìm lại từ trang đầu.
-- Với `search --semantic`, cũng truyền lại cờ ở mỗi trang. Dấu vân tay gồm định danh model, nên bỏ cờ hoặc đổi model giữa chừng trả `cursor_invalid`.
+- Với `search --semantic`, cũng truyền lại cờ ở mỗi trang. Định danh model gồm cả vector của câu tham chiếu. Bỏ cờ, đổi model hoặc thay trọng số làm đổi vector này giữa hai trang đều trả `cursor_invalid`.
 - Repo thay đổi giữa hai trang thì trả lỗi `cursor_stale`, không trả trang có thể trùng hoặc thiếu mục.
 - Con trỏ chỉ dùng trong lúc lật trang; bản FLOW khác có thể từ chối.
 - Thứ tự cố định: điểm giảm dần, rồi đường dẫn, rồi dòng.

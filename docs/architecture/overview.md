@@ -31,7 +31,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `definitions` | 2 khả năng | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy | `search`, `workspace` |
 | `retrieval` | 2 khả năng | Bốn thao tác chỉ đọc và tập dòng đã hiện | `definitions`, `search`, `text`, `workspace` |
 | `rewrite` | 2 khả năng | Yêu cầu model đề xuất từ khoá tiếng Anh và kiểm danh sách trả về | `error`, `runtime` |
-| `semantic` | 2 khả năng | Tính độ tương đồng của từng đoạn với câu tìm bằng model embedding, chỉ tính đoạn chưa có vector | `embedding_cache`, `error`, `runtime`, `search` |
+| `semantic` | 2 khả năng | Tính độ tương đồng của từng đoạn với câu tìm bằng model embedding, chỉ tính đoạn chưa có vector | `embedding_cache`, `error`, `private_store`, `runtime`, `search` |
 | `embedding_cache` | 2 khả năng | Vector theo hash nội dung, một tệp mỗi repo | `error`, `private_store` |
 | `declarations` | 2 khả năng | Chia tệp mã thành vùng theo khai báo, kèm tên | `workspace` |
 | `search` | 2 khả năng | Cắt đoạn theo khai báo, xếp hạng BM25, kết hợp độ tương đồng nếu được đưa vào | `declarations`, `error`, `page`, `text`, `vietnamese`, `workspace` |
