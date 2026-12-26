@@ -169,6 +169,8 @@ fn flow_hooks(executable: &Path) -> impl Iterator<Item = (&'static str, Value)> 
     let program = shell_quote(&executable.to_string_lossy());
     [
         ("UserPromptSubmit", "working"),
+        ("PreToolUse", "tool_progress"),
+        ("PostToolUse", "tool_progress"),
         ("PermissionRequest", "waiting"),
         ("Stop", "done"),
     ]
@@ -341,6 +343,7 @@ pub struct HookEvent {
 fn activity_from_hook(event: &str, question: impl FnOnce() -> Option<String>) -> Option<Activity> {
     match event {
         "working" => Some(Activity::Working),
+        "tool_progress" => Some(Activity::ToolProgress { turn_ms: None }),
         "waiting" => Some(Activity::Waiting {
             question: question(),
         }),
@@ -991,7 +994,13 @@ mod tests {
             config.set(agent, true).unwrap();
             let original: serde_json::Value =
                 serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-            for name in ["UserPromptSubmit", "PermissionRequest", "Stop"] {
+            for name in [
+                "UserPromptSubmit",
+                "PermissionRequest",
+                "Stop",
+                "PreToolUse",
+                "PostToolUse",
+            ] {
                 let mut partial = original.clone();
                 partial["hooks"].as_object_mut().unwrap().remove(name);
                 fs::write(&path, partial.to_string()).unwrap();

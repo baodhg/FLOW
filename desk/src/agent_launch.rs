@@ -4,7 +4,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
-use flow_local::runtime::{LlamaServer, LoopbackEndpoint};
+use flow_local::runtime::LoopbackEndpoint;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -13,6 +13,8 @@ use crate::agents::AgentDefinition;
 use crate::search_path::SearchPath;
 
 mod adapter;
+mod capabilities;
+pub use capabilities::{Discovery, DiscoveryRecovery, ProviderCapabilities};
 mod claude;
 mod codex;
 mod opencode;
@@ -202,6 +204,7 @@ fn no_model_server() -> Error {
 }
 
 pub struct Launch {
+    pub(crate) codex_stdio: bool,
     pub selection: Selection,
     pub program: PathBuf,
     pub arguments: Vec<String>,
@@ -325,6 +328,7 @@ impl Launch {
         }
         Self {
             selection,
+            codex_stdio: false,
             program: definition.program.clone(),
             arguments,
             environment,
@@ -362,6 +366,7 @@ impl Launch {
     pub(crate) fn connect_model(
         &mut self,
         endpoint: impl FnOnce() -> Result<LoopbackEndpoint>,
+        models: impl FnOnce(LoopbackEndpoint) -> Result<Vec<String>>,
     ) -> Result<()> {
         if let Some(variable) = self.personal_config() {
             return Err(personal_config_error(variable));
@@ -373,7 +378,7 @@ impl Launch {
         let endpoint = endpoint()?;
         let model = match &config.model {
             Some(model) => model.clone(),
-            None => LlamaServer::new(endpoint).models()?.swap_remove(0),
+            None => models(endpoint)?.swap_remove(0),
         };
         check_served_model(&model)?;
         config.settings = Some((config.source.settings)(
@@ -485,6 +490,9 @@ fn is_hidden(character: char) -> bool {
 }
 
 pub trait Review: fmt::Display {
+    fn confirmation_label(&self) -> Option<&'static str> {
+        None
+    }
     fn title(&self) -> String;
     fn is_unrestricted(&self) -> bool;
 
@@ -698,7 +706,7 @@ pub(crate) fn uses_model_server(definition: &AgentDefinition) -> bool {
 }
 
 fn check_choices(definition: &AgentDefinition) -> Result<()> {
-    let choices = choices_of(definition);
+    let choices = Family::of(definition).and_then(Family::options);
     require(
         choices.is_some()
             || (definition.model.is_none()

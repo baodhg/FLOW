@@ -415,6 +415,11 @@ fn danh_sách_model_lấy_từ_máy_chủ_tại_máy() -> TestResult {
         format!("model server {address}")
     );
     assert_eq!(agent.model_catalog_error, None);
+    let caps = &serde_json::to_value(agent)?["capabilities"];
+    assert_eq!(caps["discovery"], "model_server");
+    assert_eq!(caps["discovery_recovery"], "manual_backoff");
+    assert_eq!(caps["speeds"], json!(["inherit"]));
+    assert_eq!(caps["efforts"], json!([]));
     let change = saving(&bench, |change| {
         change["model"] = json!("/models/Tiny-Q4.gguf");
     })?;
@@ -699,6 +704,36 @@ fn đổi_địa_chỉ_máy_chủ_loại_danh_mục_cũ_ngay_khi_liệt_kê() ->
 }
 
 #[test]
+fn tải_danh_mục_và_mở_phiên_dùng_chung_thời_gian_chờ() -> TestResult {
+    let bench = Bench::new(&closed_address()?, |_| {})?;
+    let registry = bench.registry();
+    let runtime = AgentRuntime::new(registry.clone());
+    let listed = registry.refresh_model_catalog("opencode")?;
+    assert!(
+        listed.agents[0]
+            .model_catalog_error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("cannot reach")
+    );
+    let refused = runtime
+        .create_and_start(&AgentRequest {
+            agent: "opencode",
+            from: &bench.repo,
+            place: &AgentPlace::Here,
+            run_setup: false,
+        })
+        .err()
+        .ok_or("the agent was started")?;
+    assert!(
+        refused.to_string().contains("model discovery paused"),
+        "{refused}"
+    );
+    assert!(!bench.recorded("arguments").exists());
+    Ok(())
+}
+
+#[test]
 fn mất_máy_chủ_model_không_tạo_phiên_và_thử_lại_được_sau_khi_kết_nối_lại() -> TestResult {
     let bench = Bench::new(&closed_address()?, |_| {})?;
     let runtime = AgentRuntime::new(bench.registry());
@@ -734,6 +769,7 @@ fn mất_máy_chủ_model_không_tạo_phiên_và_thử_lại_được_sau_khi_k
 fn không_xếp_lại_cùng_phiên_khi_máy_chủ_chưa_trả_lời_rồi_ngắt_kết_nối() -> TestResult {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     listener.set_nonblocking(true)?;
+    let retry_address = closed_address()?;
     let bench = Bench::new(&listener.local_addr()?.to_string(), |_| {})?;
     let runtime = AgentRuntime::new(bench.registry());
     let past = bench.past();
@@ -760,6 +796,15 @@ fn không_xếp_lại_cùng_phiên_khi_máy_chủ_chưa_trả_lời_rồi_ngắt
         assert!(error.to_string().contains("already running"), "{error}");
     });
     assert!(runtime.supervisor.list().is_empty());
+    let paused = runtime.resume(&past).unwrap_err();
+    assert_eq!(paused.code, flow_local::error::ErrorCode::ModelFailed);
+    assert!(
+        paused.to_string().contains("model discovery paused"),
+        "{paused}"
+    );
+    bench
+        .settings()
+        .set_interface("model.endpoint", json!(retry_address))?;
     let retry = runtime.resume(&past).unwrap_err();
     assert_eq!(retry.code, flow_local::error::ErrorCode::ModelUnreachable);
     Ok(())

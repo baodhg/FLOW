@@ -22,6 +22,7 @@ use crate::worktree_command::{CommandState, WorktreeCommand};
 use crate::worktree_setup::{self, ResolvedWorktreeSetup};
 
 mod catalog;
+mod circuit;
 mod launch_queue;
 mod registry;
 mod supervisor;
@@ -29,7 +30,10 @@ mod supervisor;
 pub use registry::{
     AgentDefinition, AgentInfo, AgentList, AgentRegistry, AgentSettings, configured_agents,
 };
-pub use supervisor::{AgentSessionInfo, AgentSupervisor};
+pub use supervisor::{
+    AgentHealth, AgentLaunchFailure, AgentSessionInfo, AgentSupervisor, HealthStatus,
+    RecoveryAction, RecoveryAdvice,
+};
 
 const OUTPUT_LIMIT: usize = 16 * 1024;
 const ARCHIVE_LIMIT: Duration = Duration::from_secs(5 * 60);
@@ -165,6 +169,8 @@ struct Resumed {
     title: String,
 }
 
+type ConfirmStdio<'a> = dyn Fn(&dyn crate::agent_launch::Review) -> Result<bool> + 'a;
+
 pub struct AgentRuntime {
     pub registry: AgentRegistry,
     pub supervisor: Arc<AgentSupervisor>,
@@ -294,13 +300,14 @@ impl AgentRuntime {
     }
 
     pub fn create_and_start(&self, request: &AgentRequest<'_>) -> Result<AgentSessionInfo> {
-        self.create_prepared(request, self.prepare_launch(None)?)
+        self.create_prepared(request, self.prepare_launch(None)?, None)
     }
 
     pub(crate) fn create_prepared(
         &self,
         request: &AgentRequest<'_>,
         pending: Pending,
+        confirm_stdio: Option<&ConfirmStdio<'_>>,
     ) -> Result<AgentSessionInfo> {
         let (_slot, settings, definition) = self.admit(request.agent, Origin::New, pending)?;
         require(definition.enabled, ErrorCode::InvalidArgument, || {
@@ -309,7 +316,19 @@ impl AgentRuntime {
         let launch = Launch::of(&definition, settings.agent_permission);
         self.registry.check_selection(&definition, &launch)?;
         let setup = self.setup_for(request)?;
-        let launch = self.connected(self.located(launch)?)?;
+        let mut launch = self.connected(self.located(launch)?)?;
+        if let Some(confirm) = confirm_stdio {
+            require(
+                Family::of(&definition) == Some(Family::Codex) && definition.arguments.is_empty(),
+                ErrorCode::InvalidArgument,
+                || "App Server requires Codex without custom arguments".into(),
+            )?;
+            let review = crate::codex_stdio::ReviewLaunch::new(&launch)?;
+            require(confirm(&review)?, ErrorCode::InvalidArgument, || {
+                "Codex App Server launch cancelled".into()
+            })?;
+            launch.codex_stdio = true;
+        }
         let workplace = self.workplace(request, &settings)?;
         let opened = match (&setup, &workplace.repository) {
             (Some(setup), Some(repository)) => Some(
@@ -558,7 +577,10 @@ impl AgentRuntime {
     }
 
     fn connected(&self, mut launch: Launch) -> Result<Launch> {
-        launch.connect_model(|| self.registry.settings_file().model_endpoint())?;
+        launch.connect_model(
+            || self.registry.settings_file().model_endpoint(),
+            |endpoint| self.registry.model_catalogs.circuit.models(endpoint),
+        )?;
         Ok(launch)
     }
 

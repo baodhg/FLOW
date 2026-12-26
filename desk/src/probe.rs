@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use nix::sys::signal::{Signal, killpg};
 use nix::unistd::Pid;
 
-const DIAGNOSTICS_LIMIT: usize = 4096;
+pub(crate) const DIAGNOSTICS_LIMIT: usize = 4096;
 const DIAGNOSTICS_WAIT: Duration = Duration::from_millis(300);
 const EXIT_POLL: Duration = Duration::from_millis(20);
 
@@ -189,7 +189,7 @@ fn read_chunks(mut stdout: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
     receiver
 }
 
-fn read_tail(mut stderr: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
+pub(crate) fn read_tail(mut stderr: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
         let mut tail = Vec::new();

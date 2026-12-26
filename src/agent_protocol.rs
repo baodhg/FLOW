@@ -7,6 +7,7 @@ use crate::workspace::hide_secret_lines;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Activity {
     Working,
+    ToolProgress { turn_ms: Option<u64> },
     Waiting { question: Option<String> },
     Done,
 }
@@ -14,7 +15,7 @@ pub enum Activity {
 impl Activity {
     pub fn state(&self) -> &'static str {
         match self {
-            Self::Working => "running",
+            Self::Working | Self::ToolProgress { .. } => "running",
             Self::Waiting { .. } => "waiting",
             Self::Done => "done",
         }
@@ -23,7 +24,7 @@ impl Activity {
     pub fn question(&self) -> Option<&str> {
         match self {
             Self::Waiting { question } => question.as_deref(),
-            Self::Working | Self::Done => None,
+            Self::Working | Self::ToolProgress { .. } | Self::Done => None,
         }
     }
 }
@@ -45,6 +46,39 @@ pub struct ActivityUpdate {
 }
 
 impl ActivityUpdate {
+    pub fn turn_start(&self) -> Option<u64> {
+        match self.activity {
+            Activity::Working => Some(self.at_ms),
+            Activity::ToolProgress { turn_ms } => turn_ms,
+            _ => None,
+        }
+    }
+
+    pub fn link_progress(&mut self, previous: Option<&Self>) -> bool {
+        if !matches!(self.activity, Activity::ToolProgress { .. }) {
+            return true;
+        }
+        let Some(last) = previous else {
+            return false;
+        };
+        let Some(start) = last.turn_start() else {
+            return false;
+        };
+        if last
+            .agent_session_id
+            .as_ref()
+            .zip(self.agent_session_id.as_ref())
+            .is_some_and(|(a, b)| a != b)
+            || self.at_ms < last.at_ms
+        {
+            return false;
+        }
+        self.activity = Activity::ToolProgress {
+            turn_ms: Some(start),
+        };
+        true
+    }
+
     pub fn is_current(&self, previous: Option<&Self>, now_ms: u64) -> bool {
         self.at_ms <= now_ms
             && previous.is_none_or(|last| last.at_ms > now_ms || self.at_ms >= last.at_ms)

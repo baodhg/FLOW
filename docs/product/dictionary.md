@@ -57,6 +57,7 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Che | `redacted` | Một dòng bị thay bằng `[redacted]` vì giống bí mật |
 | Bị loại | `omitted` | Một phần không vừa ngân sách, được nêu tên |
 | Gói ngữ cảnh | `ContextPack` | Văn bản đưa cho model: việc cần làm, luật, mã |
+| Tệp chỉ định | `context --path` | Đường dẫn tương đối trong tập đã quét. Sau luật bắt buộc, ưu tiên một đoạn mỗi tệp theo thứ tự yêu cầu trong giới hạn chung. Lấy đoạn khớp tốt nhất hoặc đoạn đầu có nội dung theo ADR-0023 khi không khớp. Đếm tệp không có dữ liệu và tệp quá giới hạn riêng. |
 | Ngân sách | `budget` | Mặc định 8.000 token ước lượng cho `context`. Riêng `ask` dùng tối đa 32.000 token mỗi yêu cầu theo mặc định, gồm dự phòng sinh và giới hạn bởi ngữ cảnh máy chủ. Mỗi lần tìm BM25 trong `ask` mặc định lấy tám đoạn |
 | Token | `token` | Đơn vị model đọc; FLOW ước lượng theo byte, trừ `bench` đếm thật |
 | Vị trí bằng chứng | `Evidence.source`, `Evidence.start_line`, `Evidence.end_line` | Nguồn đã hiển thị và khoảng dòng do model chọn, tính cả hai đầu |
@@ -240,6 +241,15 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentInfo.permission` | như `agent_permission`, hoặc null | Quyền riêng đang lưu; null thì như mọi agent |
 | `AgentInfo.arguments` | danh sách chuỗi | Tham số người dùng thêm |
 | `AgentInfo.environment` | danh sách chuỗi | Tên biến môi trường, không có giá trị |
+| `AgentInfo.capabilities` | ProviderCapabilities | Năng lực của cấu hình đang xét, chỉ đọc |
+| `ProviderCapabilities.model` | chuỗi hoặc null | Mã model từ lựa chọn sau khi tính tham số nhập tay, null nếu chưa biết |
+| `ProviderCapabilities.verified` | boolean | Tìm thấy mã đã chọn trong danh mục còn hiệu lực. Không xác nhận quyền tài khoản |
+| `ProviderCapabilities.efforts` | danh sách chuỗi | Mức suy luận của model, dùng mức của adapter nếu model không công bố. Danh sách công bố rỗng vẫn là rỗng |
+| `ProviderCapabilities.speeds` | danh sách chuỗi | Các lựa chọn tốc độ được phép, luôn gồm `inherit`. Chỉ có `fast` khi đã xác minh và không xung đột |
+| `ProviderCapabilities.permissions` | danh sách chuỗi | Mức quyền Desk có thể truyền, rỗng khi CLI không có bộ cờ hoặc quyền do tham số tay quyết định |
+| `ProviderCapabilities.discovery` | chuỗi | `program` hỏi CLI, `model_server` hỏi máy chủ tại máy, `none` không có đường dò |
+| `ProviderCapabilities.discovery_recovery` | chuỗi | `manual` dò lại theo yêu cầu, `manual_backoff` có giới hạn theo địa chỉ, `none` không hỗ trợ dò. Không biểu thị thời gian còn lại |
+| `ProviderCapabilities.resume` | boolean | Adapter có lệnh tiếp tục phiên, chưa kiểm tra phiên cụ thể |
 | `AgentInfo.choices` | `AgentChoices` hoặc null | Danh sách chọn được. Giá trị null khi CLI không có bộ cờ cho model, mức suy luận và quyền, kể cả khi có hỗ trợ MCP |
 | `AgentInfo.model_catalog_source` | chuỗi | Nguồn danh sách model đang hiện, như FLOW built-in, CLI hoặc máy chủ model |
 | `AgentInfo.model_catalog_refreshed_at_ms` | số nguyên hoặc null | Thời điểm Unix mili giây lấy danh sách từ CLI hoặc máy chủ model; null nếu đang dùng danh sách tích hợp |
@@ -285,6 +295,19 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.worktree` | đường dẫn | Cây agent đang chạy |
 | `AgentSessionInfo.owns_worktree` | đúng hoặc sai | Đúng khi FLOW tạo worktree cho phiên này; chỉ khi đó mới xoá được từ phiên |
 | `AgentSessionInfo.state` | chuỗi | `setup` khi agent đang chờ lệnh setup, `running`, `waiting`, `done` khi hook báo agent xong lượt mà tiến trình còn chạy, `exited`, `stopped` khi người dùng bấm Dừng, hoặc `failed` |
+| `AgentSessionInfo.health` | đối tượng hoặc null | Quan sát khi tiến trình còn sống và chưa yêu cầu dừng |
+| `AgentSessionInfo.recovery` | `RecoveryAdvice` hoặc null | Khuyến nghị tại lần đọc này, null nếu không cần xử lý |
+| `AgentLaunchFailure.error` | `ErrorBody` | Lỗi của lệnh mở hoặc tiếp tục phiên, giữ mã, thông điệp, gợi ý và nguyên nhân |
+| `AgentLaunchFailure.meta` | `Meta` | Thông tin lần gọi lệnh |
+| `AgentLaunchFailure.recovery` | `RecoveryAdvice` | Khuyến nghị sau khi lệnh mở hoặc tiếp tục trả lỗi |
+| `RecoveryAdvice.action` | chuỗi | `retry_launch` cân nhắc thử lại lệnh mở, `review_launch` kiểm tra lỗi mở, `inspect_session` kiểm tra phiên còn sống, `review_failure` xem lỗi của phiên |
+| `RecoveryAdvice.retry_delays_seconds` | mảng số nguyên | Các khoảng chờ còn lại tính bằng giây trước mỗi lần thử thủ công khi dò model, dùng chung theo địa chỉ trong cùng bộ quản lý agent, mảng rỗng khi không đề xuất thử lại |
+| `RecoveryAdvice.requires_confirmation` | boolean | Luôn true. Mỗi lần chạy lại cần người dùng quyết định |
+| `AgentHealth.status` | chuỗi | `active`, `quiet` theo PTY, `working`, `long_running`, `stall_suspected` theo hook làm việc và PTY, `waiting_for_input`, `turn_done` theo hook, `output_closed` khi luồng đọc kết thúc, `unknown` khi thiếu dữ liệu |
+| `AgentHealth.sample_count` | số nguyên | Số mẫu làm việc đã hoàn tất đang giữ cho cấu hình này, từ 0 đến 16 |
+| `AgentHealth.stall_after_seconds` | số nguyên | Ngưỡng nghi treo hiện tại tính bằng giây, từ 120 đến 600 |
+| `AgentHealth.quiet_seconds` | số nguyên hoặc null | Số giây tròn từ lần nhận đầu ra PTY gần nhất hoặc khi mở luồng. Null khi thiếu dữ liệu PTY |
+| `AgentHealth.hook_age_seconds` | số nguyên hoặc null | Tuổi sự kiện hook theo đồng hồ hệ thống, tính bằng giây tròn. Null khi thiếu hook hoặc đồng hồ lùi trước mốc sự kiện |
 | `AgentSessionInfo.exit_code` | số nguyên hoặc null | Mã thoát agent |
 | `AgentSessionInfo.running_seconds` | số nguyên | Số giây đã chạy, kể cả lúc chờ setup; dừng đếm khi tiến trình kết thúc |
 | `AgentSessionInfo.error` | chuỗi hoặc null | Lỗi tiến trình hoặc đọc đầu ra |
@@ -306,7 +329,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 |---|---|---|
 | `HookEvent.session_id` | chuỗi tuỳ chọn | UUID phiên do CLI gửi trên stdin. Thiếu trường này vẫn nhận trạng thái. Không rõ họ CLI thì không ghi mã. Mã sai được thay bằng `[redacted]` khi ghi và bị đếm khi đọc, còn trạng thái vẫn được nhận |
 | `HookEvent.session` | chuỗi | Mã phiên Desk truyền cho hook, dạng `<họ CLI>:<mã tiến trình Desk>-<số thứ tự>`; họ là `unknown` khi Desk không nhận ra chương trình |
-| `HookEvent.event` | chuỗi | Một trong `working`, `waiting`, `done`. Chỉ `waiting` có thể kèm câu hỏi |
+| `HookEvent.event` | chuỗi | Một trong `working`, `tool_progress`, `waiting`, `done`. Chỉ `waiting` có thể kèm câu hỏi |
 | `HookEvent.question` | chuỗi hoặc null | Câu hỏi của agent nếu sự kiện có câu hỏi |
 | `HookEvent.at_ms` | số nguyên | Thời điểm hook ghi bản ghi, mili giây Unix |
 | `HookStatus.agent` | `claude` hoặc `codex` | Agent có cấu hình hook |
@@ -804,3 +827,29 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 ## Vòng đời phiên agent
 
 `agents::supervisor::lifecycle` xác định trạng thái phiên từ tiến trình và hook. Một lượt hoàn tất vẫn có thể nhận lượt tiếp theo.
+
+## Bằng chứng chỉnh sửa theo phiên
+
+- **Thao tác sửa** (`Operation`) gồm mã phiên, lượt và thao tác do bộ điều phối ánh xạ. Mã công cụ có thể trùng giữa hai phiên.
+- **Đích** (`Target`) gồm mã duy nhất cho một vòng đời worktree trong bộ nhớ và đường dẫn tương đối. Cây tạo lại phải cấp mã khác.
+- **Phiên bản** (`revision`) là số thứ tự tăng từng đơn vị theo đích, bắt đầu từ 1. Khoảng dòng trong `Edit` tính từ 0, không gồm điểm kết thúc. Truy vấn người sửa dùng số dòng tính từ 1.
+- **Luồng thay đổi trực tiếp** (`LiveImpact`) ghép phiên Desk với hội thoại Codex và các đích được phép theo dõi. Hai phiên cùng theo dõi một đích dùng chung mốc nội dung đã xác minh gần nhất.
+- **Phiên Codex qua stdio** (`codex_stdio`) là tùy chọn cho một lần gọi `create_agent_session`. Mặc định là `false`. Khi bật, Desk chạy Codex App Server qua hai đường ống riêng. Terminal hiển thị hội thoại và nhận lệnh cục bộ.
+- **Nhật ký chung theo thư mục** (`SessionImpactRegistry`) giữ chuỗi phiên bản trong RAM của Desk cho các phiên stdio đang mở cùng thư mục. Mỗi phiên có danh sách tệp đăng ký và kết quả xem lại riêng. Trường `lines` là số dòng hiện còn hiệu lực, `history` là các dòng thêm và bỏ của chính phiên đó.
+
+### Thay đổi theo phiên
+
+`codex_stdio` trên phiên cho biết Desk có dùng cầu nối Codex App Server. Lệnh `read_session_diff` nhận `id` phiên và `worktree` đã chọn. Trong `files`, mỗi `path` có `added` và `removed` là các cặp số dòng và nội dung. Khi `problem` có giá trị, Desk không trả nội dung tệp đó. `omitted` đếm số tệp vượt giới hạn của lượt đọc.
+
+Trường `repository_root` trên mỗi cây là đường dẫn cây chính của kho, dùng phân biệt hai kho trùng tên khi chọn phiên xem cùng.
+
+| Trường | Kiểu | Ý nghĩa |
+|---|---|---|
+| `WorktreeChoice.repository_root` | chuỗi | Đường dẫn cây chính hoặc thư mục thường |
+| `AgentSessionInfo.codex_stdio` | boolean | Phiên dùng Codex App Server qua stdio |
+| `SessionDiff.files` | danh sách `FileDiff` | Các tệp có thao tác trong nhật ký của phiên |
+| `SessionDiff.omitted` | số nguyên | Số tệp chưa trả vì vượt giới hạn |
+| `FileDiff.path` | chuỗi | Đường dẫn tương đối trong cây của phiên |
+| `FileDiff.removed` | danh sách cặp | Số dòng từ 1 và nội dung bị xóa trên bản mốc |
+| `FileDiff.added` | danh sách cặp | Số dòng từ 1 và nội dung được thêm còn trên đĩa |
+| `FileDiff.problem` | chuỗi hoặc null | Lý do không thể hiển thị dòng, null khi đã xác minh |

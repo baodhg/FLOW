@@ -36,6 +36,7 @@ FLOW/
 | `desk/` | Crate `flow-desk`: cấu hình Tauri và build | Logic của lõi, plugin Tauri | Tên do Cargo và Tauri quy định |
 | `desk/src/` | Cửa sổ, thư mục đã chọn, lệnh IPC gọi lõi | Đọc tệp hoặc chạy lệnh trực tiếp | `snake_case.rs` |
 | `desk/src/agent_launch/` | Quy ước của từng CLI agent | Khởi chạy tiến trình và đọc cấu hình | `snake_case.rs` |
+| `desk/src/session_impact/` | Kênh Unix và kiểm thử nhật ký phiên | Giao diện và lệnh Git | `snake_case.rs` |
 | `desk/src/agents/` | Cấu hình, danh mục và vòng đời phiên agent của Desk | Lệnh IPC và cú pháp CLI | `snake_case.rs` |
 | `desk/src/agents/supervisor/` | Trạng thái tiến trình và hoạt động của phiên agent | Cấu hình và cờ riêng của CLI | `snake_case.rs` |
 | `desk/tests/` | Test lệnh IPC và cấu hình an toàn | Test của lõi | Theo phần được kiểm |
@@ -194,11 +195,15 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/private_file.rs` | Thay một tệp JSON trong thư mục dữ liệu bằng tệp tạm quyền `0600` rồi đổi tên |
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
 | `desk/src/agents.rs` | Điều phối worktree, setup, mở phiên, tiếp tục và archive |
-| `desk/src/agents/supervisor/lifecycle.rs` | Hợp nhất trạng thái tiến trình và hoạt động từ hook để xác định vòng đời phiên |
+| `desk/src/agents/supervisor/lifecycle.rs` | Hợp nhất trạng thái tiến trình và hoạt động từ hook để xác định vòng đời phiên và tính `AgentSessionInfo.health` từ hook và PTY |
+| `desk/src/agents/supervisor/history.rs` | Giữ mẫu thời gian, tính ngưỡng theo cấu hình agent và lưu kết quả tra cứu theo phiên bản lịch sử |
+| `desk/src/agents/supervisor/recovery.rs` | Phân loại lỗi mở agent và khuyến nghị kiểm tra phiên từ trạng thái tiến trình, hook và PTY |
 | `desk/src/agents/supervisor.rs` | Vòng đời phiên, PTY, mã phiên từ hook, trạng thái và dừng tiến trình của agent |
 | `desk/src/agents/registry.rs` | Định nghĩa, cài đặt và danh sách agent |
 | `desk/src/agents/launch_queue.rs` | Điều phối lượt mở và tiếp tục phiên, hủy yêu cầu đang chờ |
+| `desk/src/agents/circuit.rs` | Gộp lượt đọc và giới hạn số lần thử lại theo địa chỉ máy chủ model của agent |
 | `desk/src/agents/catalog.rs` | Dùng chung lượt dò đang chạy, giữ danh mục trong bộ nhớ và tra năng lực theo mã model |
+| `desk/src/agent_launch/capabilities.rs` | Xác định năng lực theo adapter, lựa chọn thực tế và danh mục còn hiệu lực cho cả liệt kê và kiểm tra trước khi chạy |
 | `desk/src/agent_launch/selection.rs` | Chọn tốc độ, suy luận và quyền theo model và tham số còn lại sau lọc, giữ lựa chọn theo phiên |
 | `desk/src/agent_launch/adapter.rs` | Nhận diện họ agent và khai báo các khả năng độc lập của từng CLI |
 | `desk/src/agent_launch/claude.rs` | Model, cờ, cách tiếp tục phiên, cấu hình MCP, vùng ghi và mạng của Claude |
@@ -219,8 +224,16 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/search_path.rs` | Hỏi shell đăng nhập một lần để lấy `PATH`, tìm chương trình agent trong đó |
 | `desk/src/branches.rs` | Giữ điểm xuất phát của từng cây trong bộ nhớ, đọc nhánh mỗi giây khi cây có agent chạy, đẩy thay đổi cho trang |
 | `desk/src/ask.rs` | Chạy một câu hỏi kèm luật của repo gốc, đẩy từng bước cho trang, ngắt kết nối tới model khi dừng và hỏi trạng thái máy chủ model |
+| `desk/src/impact.rs` | Đối chiếu thao tác sửa có định danh với hai phiên bản tệp trong RAM |
+| `desk/src/live_impact.rs` | Ghép thông báo Codex App Server với phiên và mốc tệp đã đăng ký |
+| `desk/src/session_impact.rs` | Quản lý nhật ký theo thư mục, lọc kết quả theo phiên |
+| `desk/src/session_impact/diff.rs` | Kiểm tra lại bản trên đĩa, giới hạn và trích dòng theo phiên |
+| `desk/src/session_impact/channel.rs` | Kênh Unix giữa Desk và cầu nối, xác thực PID hai chiều |
+| `desk/src/session_impact/tests.rs` | Thử hai phiên, thay cây, ngắt kết nối và xác thực tiến trình |
+| `desk/src/impact_patch.rs` | Kiểm từng khối thay đổi, phần ngữ cảnh và phần nằm ngoài patch |
 | `desk/src/file_changes.rs` | Gán tệp đã đổi cho phiên agent theo giờ sửa và khoảng agent chạy |
 | `desk/src/folder_changes.rs` | Đọc tệp đổi trong thư mục thường, theo giờ sửa và luật bỏ qua của lõi |
+| `desk/src/codex_stdio.rs` | Điều phối App Server qua stdio trong sandbox, ghép bằng chứng từng lượt |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
 | `desk/src/worktree_setup.rs` | Cấu hình worktree, duyệt lệnh repo, kiểm tra đường dẫn, chép tệp và liên kết dùng chung |
 | `desk/src/worktree_command.rs` | Chạy lệnh setup và archive trong PTY riêng: trạng thái, mã thoát, dừng, giới hạn thời gian và bản sao đầu ra |
@@ -233,11 +246,14 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/tests/ipc.rs` | Lệnh IPC, phạm vi thư mục, folder thường, worktree và agent |
 | `desk/tests/updates.rs` | Dùng curl và trình mở giả để kiểm giới hạn, lỗi, công tắc, phiên bản và thông báo |
 | `desk/tests/inbox.rs` | Chuỗi trạng thái sinh đúng mục, giới hạn 200, tắt theo loại và worktree, tệp hỏng hoặc không ghi được |
+| `desk/tests/codex_stdio.rs` | Thử trao đổi RPC, từ chối cấp quyền và ngắt kết nối |
 | `desk/tests/workspace.rs` | Agent chạy trong worktree mới hoặc cây có sẵn, xoá an toàn, cây thư mục, phạm vi tìm và bố cục đã lưu |
 | `desk/tests/ipc.rs` | IPC của Desk, gồm liệt kê folder, chạy agent tại chỗ và chuyển folder thành repo |
 | `desk/tests/agents.rs` | Worktree an toàn, agent giả, dừng phiên và dọn sau SIGKILL |
 | `desk/tests/ask.rs` | Bước và câu trả lời qua kênh, dừng thật với model giả, câu mới thay câu cũ, nguyên nhân lỗi |
 | `desk/tests/agent_sandbox.rs` | Vùng ghi, mạng, đường dẫn có ký tự đặc biệt và lỗi dựng sandbox với agent giả |
+| `desk/tests/impact.rs` | Đối chứng hai phiên cùng sửa tệp, sự kiện Codex và phần còn hiệu lực |
+| `desk/tests/live_impact.rs` | Kiểm tra xen kẽ phiên, chuyển cây và mất bằng chứng khi ghi |
 | `desk/tests/local_agent.rs` | opencode giả: cấu hình theo mức quyền, địa chỉ loopback, tham số và biến bị thay, danh sách model, MCP, mạng và vùng ghi |
 | `desk/tests/agent_launch.rs` | `PATH` của shell đăng nhập: tìm và chạy agent, quá hạn, shell hỏng, chỉ chạy một lần |
 | `desk/tests/past_sessions.rs` | Công tắc nguồn thống kê và lệnh tiếp tục phiên cũ qua IPC, ghép phiên theo mã hook và chặn mở trùng, từ chối thư mục mất hoặc nằm ngoài vùng, không ghi vào home |
@@ -347,6 +363,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/Overview.tsx` | Số đếm của lần đọc repo gần nhất trong Tổng quan |
 | `ui/src/screens/AgentUsage.tsx` | Thống kê agent trong Tổng quan |
 | `ui/src/screens/agent-usage.css` | Kiểu của thống kê agent, biểu đồ token và số lăn |
+| `ui/src/sessionDiff.ts` | Chọn nguồn đã xác minh theo tab và kho |
+| `ui/src/sessionDiff.test.ts` | Thử đổi tab, cách ly kho và phiên PTY |
+| `ui/src/screens/SessionChanges.tsx` | Xem dòng theo phiên hoặc chuyển về toàn cây |
+| `ui/src/screens/sessionChanges.css` | Trình bày từng nguồn và dòng thay đổi |
 | `ui/src/screens/Workspace.tsx` | Màn Workspace: ghép bốn vùng, phím tắt và lệnh |
 | `ui/src/screens/TabGroups.tsx` | Nhóm tab giữa, kéo thả, menu tab và menu nhóm |
 | `ui/src/screens/QuickOpen.tsx` | Bảng Đi tới: tab, worktree, repo, tệp và chức năng |
@@ -576,3 +596,5 @@ Giữ `src/` phẳng cho tới khi có một trong các dấu hiệu sau. Chia s
 | Từ ba module trở lên cùng phục vụ một khả năng | Gom vào một thư mục theo khả năng đó |
 | Có sản phẩm thứ hai dùng lõi | Tách crate, viết ADR trước |
 | Một thư mục tài liệu vượt khoảng 10 tệp, trừ ADR | Chia theo người đọc |
+
+Thiếu `repository_root` thì chỉ xem các phiên cùng cây. Desk từ chối trả diff nếu phiên không còn kết nối với nhật ký của đúng thư mục thực.

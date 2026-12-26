@@ -251,13 +251,17 @@ fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> Test
     state.write_all(b"{broken}\n")?;
     let listed = supervisor.session(id).unwrap();
     assert_eq!(listed.source, "hook");
+    let health = &serde_json::to_value(&listed)?["health"];
+    assert_eq!(health["status"], "waiting_for_input");
+    assert!(health["quiet_seconds"].is_u64());
+    assert!(health["hook_age_seconds"].is_u64());
     assert_eq!(listed.state, "waiting");
     assert_eq!(listed.question.as_deref(), Some("Allow command?"));
     assert_eq!(listed.invalid_hook_lines, 1);
     store.reset()?;
     store.record(HookEvent {
         session_id: None,
-        session,
+        session: session.clone(),
         event: "waiting".to_owned(),
         question: Some("Allow a different and much longer command?".to_owned()),
         at_ms: 2,
@@ -268,6 +272,89 @@ fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> Test
         Some("Allow a different and much longer command?")
     );
     assert_eq!(latest.invalid_hook_lines, 1);
+    for turn in 0..5 {
+        for (event, offset) in [
+            ("working", 0),
+            ("tool_progress", 98000),
+            ("tool_progress", 99000),
+            ("done", 100000),
+        ] {
+            store.record(HookEvent {
+                session_id: None,
+                session: session.clone(),
+                event: event.to_owned(),
+                question: None,
+                at_ms: 10 + turn * 101000 + offset,
+            })?;
+        }
+    }
+    for _ in 0..2 {
+        let info = serde_json::to_value(supervisor.session(id).unwrap())?;
+        assert_eq!(info["health"]["sample_count"], 5);
+        assert_eq!(info["health"]["stall_after_seconds"], 200);
+        assert_eq!(info["health"]["status"], "turn_done");
+    }
+    let tick = |event: &str, at_ms| {
+        store.record(HookEvent {
+            session_id: None,
+            session: session.clone(),
+            event: event.to_owned(),
+            question: None,
+            at_ms,
+        })
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_millis() as u64;
+    for (event, session_id, at_ms) in [
+        (
+            "working",
+            "11111111-1111-4111-8111-111111111111",
+            now - 300000,
+        ),
+        (
+            "tool_progress",
+            "22222222-2222-4222-8222-222222222222",
+            now - 1000,
+        ),
+    ] {
+        store.record(HookEvent {
+            session_id: Some(session_id.into()),
+            session: session.clone(),
+            event: event.into(),
+            question: None,
+            at_ms,
+        })?;
+    }
+    let unchanged = supervisor.session(id).unwrap();
+    assert_eq!(unchanged.invalid_hook_lines, 2);
+    assert_eq!(
+        unchanged.health.unwrap().status,
+        flow_desk::agents::HealthStatus::LongRunning
+    );
+    tick("tool_progress", now - 10)?;
+    let fresh = supervisor.session(id).unwrap();
+    assert_eq!(
+        fresh.health.unwrap().status,
+        flow_desk::agents::HealthStatus::Working
+    );
+    assert_eq!(fresh.invalid_hook_lines, 2);
+    tick("done", now)?;
+    let ended = supervisor.session(id).unwrap();
+    assert_eq!(ended.health.unwrap().sample_count, 6);
+    tick("tool_progress", now)?;
+    assert_eq!(supervisor.session(id).unwrap().state, "done");
+    tick("waiting", now)?;
+    tick("tool_progress", now)?;
+    assert_eq!(supervisor.session(id).unwrap().state, "waiting");
+    let mut next = definition;
+    for (model, expected) in [(None, 6), (Some("other"), 0)] {
+        next.model = model.map(str::to_owned);
+        let peer = supervisor.start(&next, "main".to_owned(), root.path())?;
+        let health = supervisor.session(peer).unwrap().health.unwrap();
+        assert_eq!(health.sample_count, expected);
+        supervisor.stop(peer)?;
+    }
     supervisor.stop(id)?;
     Ok(())
 }

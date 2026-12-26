@@ -5,12 +5,16 @@ pub mod agent_sandbox;
 pub mod agents;
 pub mod ask;
 pub mod branches;
+pub mod codex_stdio;
 pub mod commands;
 pub mod file_changes;
 pub mod folder;
 pub mod folder_changes;
 mod handoffs;
+pub mod impact;
+mod impact_patch;
 pub mod inbox;
+pub mod live_impact;
 pub mod mcp_check;
 pub mod mcp_connection;
 pub mod mcp_delivery;
@@ -28,6 +32,7 @@ mod private_file;
 pub mod probe;
 pub mod review;
 pub mod search_path;
+mod session_impact;
 pub mod settings;
 pub mod terminals;
 pub mod updates;
@@ -122,6 +127,7 @@ pub fn configure<R: Runtime>(
             commands::save_personal_worktree_setup,
             commands::create_agent_session,
             commands::list_agent_sessions,
+            commands::read_session_diff,
             commands::stop_agent_session,
             commands::stop_worktree_command,
             commands::remove_agent_worktree,

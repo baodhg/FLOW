@@ -18,13 +18,19 @@ use crate::mcp_delivery::SessionFile;
 use crate::terminals::described;
 use crate::worktree_command::{WorktreeCommand, WorktreeCommandInfo};
 
+mod history;
 mod lifecycle;
+mod recovery;
 use super::launch_queue::LaunchQueue;
+use history::{History, Profile};
+pub use recovery::{AgentLaunchFailure, RecoveryAction, RecoveryAdvice};
 
+pub use lifecycle::{AgentHealth, HealthStatus};
 use lifecycle::{IDLE_AFTER, Phase, ProcessState};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AgentSessionInfo {
+    pub codex_stdio: bool,
     pub selection: crate::agent_launch::Selection,
     pub id: u64,
     pub name: String,
@@ -34,6 +40,8 @@ pub struct AgentSessionInfo {
     pub worktree: String,
     pub owns_worktree: bool,
     pub state: String,
+    pub health: Option<AgentHealth>,
+    pub recovery: Option<RecoveryAdvice>,
     pub exit_code: Option<u32>,
     pub running_seconds: u64,
     pub error: Option<String>,
@@ -71,7 +79,10 @@ impl AgentSessionInfo {
     }
 }
 
+use crate::session_impact::{Listener, SessionImpactRegistry};
+
 pub struct AgentSupervisor {
+    impacts: SessionImpactRegistry,
     pub(super) launches: Arc<LaunchQueue>,
     pub(super) pty: Arc<Supervisor>,
     hook_state: PathBuf,
@@ -85,6 +96,8 @@ struct HookCache {
     sequence: u64,
     cursor: HookCursor,
     events: Arc<HashMap<String, Option<ActivityUpdate>>>,
+    profiles: Arc<HashMap<String, Arc<Profile>>>,
+    history: Arc<History>,
     invalid_lines: usize,
     error: Option<String>,
 }
@@ -98,6 +111,9 @@ enum ArchiveState {
 }
 
 struct RunningAgent {
+    impact_root: Option<PathBuf>,
+    #[cfg(test)]
+    simulated_output: Option<flow_terminal::OutputActivity>,
     selection: crate::agent_launch::Selection,
     terminal: Option<Terminal>,
     name: String,
@@ -115,6 +131,7 @@ struct RunningAgent {
     setup: Option<WorktreeCommand>,
     archive: Option<WorktreeCommand>,
     archive_state: ArchiveState,
+    cached_policy: history::CachedPolicy,
     hook_session: String,
     last_live_id: Option<String>,
     last_hook_read: u64,
@@ -159,11 +176,20 @@ impl Start<'_> {
             Some(inline) => config.environment(inline.variable(), inline.text()?),
             None => config,
         };
+        if self.launch.codex_stdio {
+            let bridge = std::env::current_exe()
+                .map_err(|e| Error::new(ErrorCode::Internal, "cannot locate Desk").caused_by(e))?;
+            let words = crate::codex_stdio::arguments(&self.launch)?;
+            return sandbox.confine(config, &bridge, &words);
+        }
         sandbox.confine(config, &self.launch.program, &self.launch.arguments)
     }
 
     fn session(self, temporary: TemporaryFolder) -> RunningAgent {
         RunningAgent {
+            impact_root: self.launch.codex_stdio.then_some(self.place.run_in),
+            #[cfg(test)]
+            simulated_output: None,
             selection: self.launch.selection,
             terminal: None,
             name: self.definition.name.clone(),
@@ -181,6 +207,7 @@ impl Start<'_> {
             setup: self.setup,
             archive: None,
             archive_state: ArchiveState::Pending,
+            cached_policy: Default::default(),
             hook_session: self.hook_session,
             last_live_id: None,
             last_hook_read: 0,
@@ -212,12 +239,22 @@ impl AgentSupervisor {
         }
         Self {
             pty,
+            impacts: SessionImpactRegistry::default(),
             hook_state,
             sandbox_program: PathBuf::from(SANDBOX_PROGRAM),
             launches: Arc::default(),
             hook_cache: Mutex::new(hook_cache),
             sessions: Mutex::new(HashMap::new()),
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn observe_load(
+        &self,
+        cpu: Option<f32>,
+        pressure: Option<flow_local::monitor::Pressure>,
+    ) {
+        self.launches.observe(cpu, pressure);
     }
 
     pub fn sandboxed_by(mut self, program: PathBuf) -> Self {
@@ -256,9 +293,17 @@ impl AgentSupervisor {
         let (config, temporary) = start.confined(&self.hook_state, &self.sandbox_program)?;
         let from = SystemTime::now();
         let check = start.launch.permission_check();
-        self.register_hook(&start.hook_session);
+        self.register_hook(&start);
         let terminal = check()
-            .and_then(|()| self.open_agent(config))
+            .and_then(|()| {
+                self.open_agent(
+                    config,
+                    start
+                        .launch
+                        .codex_stdio
+                        .then_some((&temporary, start.place.run_in.as_path())),
+                )
+            })
             .inspect_err(|_| {
                 self.unregister_hook(&start.hook_session);
             })?;
@@ -273,7 +318,7 @@ impl AgentSupervisor {
     pub(super) fn hold(&self, start: Start<'_>) -> Result<(u64, TerminalConfig)> {
         let id = reserve_id();
         let (config, temporary) = start.confined(&self.hook_state, &self.sandbox_program)?;
-        self.register_hook(&start.hook_session);
+        self.register_hook(&start);
         self.sessions().insert(id, start.session(temporary));
         Ok((id, config.reserved(id)))
     }
@@ -293,7 +338,15 @@ impl AgentSupervisor {
             return Ok(false);
         }
         let from = SystemTime::now();
-        session.terminal = Some(self.open_agent(config)?);
+        session.terminal = Some(
+            self.open_agent(
+                config,
+                session
+                    .temporary
+                    .as_ref()
+                    .zip(session.impact_root.as_deref()),
+            )?,
+        );
         session.run = Some(AgentRun::new(id, from));
         Ok(true)
     }
@@ -305,10 +358,33 @@ impl AgentSupervisor {
         }
     }
 
-    fn open_agent(&self, config: TerminalConfig) -> Result<Terminal> {
-        self.pty.open(config).map_err(|error| {
+    fn open_agent(
+        &self,
+        config: TerminalConfig,
+        shared: Option<(&TemporaryFolder, &Path)>,
+    ) -> Result<Terminal> {
+        let failed =
+            |e| Error::new(ErrorCode::Internal, "cannot open session impact channel").caused_by(e);
+        let listener = shared
+            .map(|(folder, root)| Listener::bind(folder.path()).map(|socket| (socket, root)))
+            .transpose()
+            .map_err(failed)?;
+        let terminal = self.pty.open(config).map_err(|error| {
             Error::new(ErrorCode::Internal, "cannot start configured agent").caused_by(error)
-        })
+        })?;
+        if let Some((socket, root)) = listener {
+            let id = terminal.id();
+            terminal
+                .process_id()
+                .map_err(|e| {
+                    Error::new(ErrorCode::Internal, "cannot identify impact peer").caused_by(e)
+                })
+                .and_then(|pid| socket.serve(&self.impacts, id, root, pid).map_err(failed))
+                .inspect_err(|_| {
+                    let _ = self.pty.close(id);
+                })?;
+        }
+        Ok(terminal)
     }
 
     fn sessions(&self) -> MutexGuard<'_, HashMap<u64, RunningAgent>> {
@@ -321,30 +397,42 @@ impl AgentSupervisor {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn register_hook(&self, key: &str) {
+    fn register_hook(&self, start: &Start<'_>) {
+        let key = &start.hook_session;
         let mut cache = self.hooks();
+        Arc::make_mut(&mut cache.profiles).insert(key.clone(), Arc::new(Profile::new(start)));
         Arc::make_mut(&mut cache.events).insert(key.to_owned(), None);
     }
 
     fn unregister_hook(&self, key: &str) {
         let mut cache = self.hooks();
+        Arc::make_mut(&mut cache.profiles).remove(key);
         Arc::make_mut(&mut cache.events).remove(key);
     }
 
     fn read_hooks(&self) -> HookReading {
         let mut cache = self.hooks();
         let mut pending = HashMap::<String, ActivityUpdate>::new();
-        let HookCache { cursor, events, .. } = &mut *cache;
+        let mut history = cache.history.clone();
+        let HookCache {
+            cursor,
+            events,
+            profiles,
+            ..
+        } = &mut *cache;
         let result = HookStore::new(self.hook_state.clone()).visit_since(cursor, |mut event| {
             let Some(slot) = events.get(&event.session) else {
                 return false;
             };
             let previous = pending.get(&event.session).or(slot.as_ref());
-            if !event.is_current(previous, hook_time_ms()) {
+            if !event.is_current(previous, hook_time_ms()) || !event.link_progress(previous) {
                 return false;
             }
             if event.agent_session_id.is_none() {
                 event.agent_session_id = previous.and_then(|last| last.agent_session_id.clone());
+            }
+            if let Some(profile) = profiles.get(&event.session) {
+                History::observe(&mut history, profile, previous, &event);
             }
             pending.insert(event.session.clone(), event);
             true
@@ -354,6 +442,7 @@ impl AgentSupervisor {
                 for (key, event) in pending {
                     Arc::make_mut(events).insert(key, Some(event));
                 }
+                cache.history = history;
                 cache.invalid_lines += invalid;
                 cache.error = None;
             }
@@ -368,6 +457,8 @@ impl AgentSupervisor {
         HookReading {
             sequence: cache.sequence,
             events: cache.events.clone(),
+            profiles: cache.profiles.clone(),
+            history: cache.history.clone(),
             invalid_lines: cache.invalid_lines,
             error: cache.error.clone(),
         }
@@ -596,6 +687,31 @@ impl AgentSupervisor {
         self.sessions().contains_key(&id)
     }
 
+    pub(crate) fn session_diff(
+        &self,
+        id: u64,
+        root: &Path,
+    ) -> Result<crate::session_impact::SessionDiff> {
+        let allowed = self
+            .sessions()
+            .get(&id)
+            .is_some_and(|session| session.impact_root.as_deref() == Some(root));
+        require(allowed, ErrorCode::InvalidArgument, || {
+            "session does not belong to this worktree".to_owned()
+        })?;
+        self.impacts.diff(id, root).map_err(|reason| {
+            Error::new(
+                ErrorCode::Internal,
+                match reason {
+                    crate::impact::Failure::HistoryReset => {
+                        "session history was reset. Register files again with :track".to_owned()
+                    }
+                    _ => format!("cannot verify session changes: {reason:?}"),
+                },
+            )
+        })
+    }
+
     pub fn session(&self, id: u64) -> Option<AgentSessionInfo> {
         let hooks = self.read_hooks();
         self.sessions()
@@ -607,6 +723,8 @@ impl AgentSupervisor {
 struct HookReading {
     sequence: u64,
     events: Arc<HashMap<String, Option<ActivityUpdate>>>,
+    profiles: Arc<HashMap<String, Arc<Profile>>>,
+    history: Arc<History>,
     invalid_lines: usize,
     error: Option<String>,
 }
@@ -632,7 +750,12 @@ impl RunningAgent {
             Some(code) => code,
             None => match terminal.try_exit_status() {
                 Ok(Some(status)) => status.exit_code(),
-                Ok(None) => return ProcessState::Live(terminal.quiet_for()),
+                Ok(None) => {
+                    let output = terminal.output_activity();
+                    #[cfg(test)]
+                    let output = self.simulated_output.or(output);
+                    return ProcessState::Live(output);
+                }
                 Err(error) => {
                     self.error = Some(error.to_string());
                     return ProcessState::Failed;
@@ -648,6 +771,9 @@ impl RunningAgent {
 
     fn info(&mut self, id: u64, hooks: &HookReading) -> AgentSessionInfo {
         let process = self.process_state();
+        let policy = self
+            .cached_policy
+            .resolve(&hooks.history, || hooks.profiles.get(&self.hook_session));
         let observed = process.observe(
             self.was_stopped,
             hooks
@@ -660,7 +786,7 @@ impl RunningAgent {
             let now = SystemTime::now();
             if let (Some(terminal), Some(run)) = (&self.terminal, &mut self.run) {
                 let quiet = match process {
-                    ProcessState::Live(quiet) => quiet,
+                    ProcessState::Live(output) => output.map(|o| o.quiet_for).unwrap_or_default(),
                     _ => terminal.quiet_for(),
                 };
                 run.hear(now, quiet, IDLE_AFTER);
@@ -684,12 +810,14 @@ impl RunningAgent {
         }
         let hook = update.map(|update| &update.activity);
         let state = observed.phase.name();
+        let health = process.health(self.was_stopped, update, hook_time_ms, policy);
         let guess_reason = if hooks.error.is_some() {
             "hook_unreadable"
         } else {
             "no_hook"
         };
         AgentSessionInfo {
+            codex_stdio: self.impact_root.is_some(),
             selection: self.selection.clone(),
             id,
             name: self.name.clone(),
@@ -699,6 +827,11 @@ impl RunningAgent {
             worktree: self.worktree.to_string_lossy().into_owned(),
             owns_worktree: self.owned_by.is_some(),
             state: state.to_owned(),
+            recovery: RecoveryAdvice::for_session(
+                &observed.phase,
+                health.as_ref().map(|h| h.status),
+            ),
+            health,
             exit_code: self.exit_code,
             running_seconds: self.ran_for.unwrap_or(ran_for).as_secs(),
             error: self.error.clone(),
@@ -723,6 +856,419 @@ impl RunningAgent {
 mod tests {
     use super::*;
     use crate::agent_hooks::HookEvent;
+
+    #[test]
+    fn mọi_adapter_báo_đúng_vòng_đời_tiến_độ_và_lỗi_thoát() {
+        each_adapter(check_session);
+    }
+
+    #[test]
+    fn mọi_adapter_cô_lập_lỗi_và_nhận_lại_công_việc() {
+        each_adapter(check_faults);
+    }
+
+    fn each_adapter(check: fn(Family)) {
+        let overrides: Vec<_> = std::env::vars_os()
+            .map(|(key, _)| key)
+            .filter(|key| key.as_encoded_bytes().starts_with(b"OPENCODE_"))
+            .collect();
+        if !overrides.is_empty() {
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            for key in overrides {
+                child.env_remove(key);
+            }
+            let output = child
+                .args(["--exact", thread::current().name().unwrap()])
+                .output()
+                .unwrap();
+            let report = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && report.contains("1 passed"),
+                "{report} {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        for &family in Family::ALL {
+            check(family);
+        }
+    }
+
+    struct Fixture {
+        root: tempfile::TempDir,
+        _home: tempfile::TempDir,
+        agent: AgentDefinition,
+        desk: AgentSupervisor,
+    }
+
+    impl Fixture {
+        fn new(family: Family) -> Self {
+            use std::fs;
+            use std::os::unix::fs::PermissionsExt;
+
+            let root = tempfile::tempdir().unwrap();
+            let dir = root.path();
+            let program = dir.join(family.name());
+            fs::write(
+                &program,
+                r#"#!/bin/sh
+printf '%s\n' "$@" > args
+printf %s "$FLOW_AGENT_HOOK_SESSION" > key
+read -r reply
+case "$reply" in
+  disconnect)
+    trap '' TERM HUP
+    exec </dev/null >/dev/null 2>&1
+    printf ready > disconnected
+    exec /bin/sleep 20 ;;
+  memory)
+    printf '%65536s' x
+    echo 'allocation failed' >&2
+    exit 71 ;;
+  finish) exit 0 ;;
+  *) exit 17 ;;
+esac
+"#,
+            )
+            .unwrap();
+            fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+            let mut agent = AgentDefinition::new("alias", &program, "local");
+            agent.enabled = true;
+            let path = dir.join("events");
+            let pty = Arc::new(Supervisor::new(OUTPUT_LIMIT));
+            let desk = AgentSupervisor::with_hook_state(pty, path);
+            let home = tempfile::tempdir().unwrap();
+            for variable in ["HOME", "XDG_CONFIG_HOME"] {
+                agent
+                    .environment
+                    .insert(variable.into(), home.path().display().to_string());
+            }
+            if crate::agent_launch::uses_model_server(&agent) {
+                agent.model = Some("fixture-model".into());
+            }
+            Self {
+                root,
+                _home: home,
+                agent,
+                desk,
+            }
+        }
+
+        fn start(&self, resume: Option<&str>) -> (u64, String) {
+            let agent = &self.agent;
+            let dir = self.root.path();
+            let mut launch = match resume {
+                Some(id) => Launch::resuming(agent, Permission::Ask, id).unwrap(),
+                None => Launch::of(agent, Permission::Ask),
+            };
+            launch.selection.check(agent, None).unwrap();
+            launch
+                .connect_model(|| "127.0.0.1:1".parse(), |_| unreachable!())
+                .unwrap();
+            let id = self
+                .desk
+                .start_at(Start {
+                    definition: agent,
+                    launch,
+                    place: Workplace {
+                        repository: None,
+                        folder: dir.into(),
+                        run_in: dir.into(),
+                        branch: "main".into(),
+                    },
+                    mcp_file: None,
+                    resumed: resume.map(|id| Resumed {
+                        from: id.into(),
+                        title: "test".into(),
+                    }),
+                    setup: None,
+                    hook_session: new_hook_session(agent),
+                })
+                .unwrap();
+            let key = self.desk.sessions()[&id].hook_session.clone();
+            wait_until(|| std::fs::read_to_string(dir.join("key")).is_ok_and(|k| k == key));
+            assert!(key.starts_with(&format!("{}:", Family::of(agent).unwrap().name())));
+            (id, key)
+        }
+
+        fn send(&self, id: u64, command: &str) {
+            self.desk
+                .pty
+                .terminal(id)
+                .unwrap()
+                .write_all(format!("{command}\n").as_bytes())
+                .unwrap();
+        }
+
+        fn emit(&self, key: &str, event: &str, at_ms: u64, session_id: Option<&str>) {
+            self.store()
+                .record(HookEvent {
+                    session: key.into(),
+                    event: event.into(),
+                    at_ms,
+                    session_id: session_id.map(str::to_owned),
+                    question: None,
+                })
+                .unwrap();
+        }
+
+        fn store(&self) -> HookStore {
+            HookStore::new(self.root.path().join("events"))
+        }
+    }
+
+    #[track_caller]
+    fn wait_until(mut ready: impl FnMut() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !ready() {
+            assert!(Instant::now() < deadline, "agent fixture timed out");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn check_session(family: Family) {
+        let fixture = Fixture::new(family);
+        let (id, key) = fixture.start(None);
+        let desk = &fixture.desk;
+        let read = || desk.session(id).unwrap();
+        assert_eq!(read().family, Some(family));
+        assert_eq!(read().source, "guess", "{family:?}");
+        check_progress(family, fixture.root.path(), &key, fixture.store(), read);
+        fixture.send(id, "exit");
+        wait_until(|| !read().is_active());
+        let ended = read();
+        assert_eq!(ended.state, "failed", "{family:?}");
+        assert_eq!(ended.exit_code, Some(17), "{family:?}");
+        assert!(
+            ended.health.is_none() && ended.question.is_none(),
+            "{family:?}"
+        );
+        desk.forget(id).unwrap();
+        assert!(desk.session(id).is_none(), "{family:?}");
+    }
+
+    fn check_faults(family: Family) {
+        let fixture = Fixture::new(family);
+        check_disconnect(&fixture, family);
+        let source = "11111111-2222-4333-8444-555555555555";
+        let old_key = check_memory_failure(&fixture, family, source);
+        check_recovery(&fixture, family, source, &old_key);
+    }
+
+    fn check_disconnect(fixture: &Fixture, family: Family) {
+        let desk = &fixture.desk;
+        let (id, key) = fixture.start(None);
+        let now = hook_time_ms();
+        if family.adapter().hook_path.is_some() {
+            fixture.emit(&key, "working", now - 180000, None);
+            fixture.emit(&key, "waiting", now - 180001, None);
+            let current = desk.session(id).unwrap();
+            assert_eq!(current.state, "running", "{family:?}");
+            assert_eq!(current.invalid_hook_lines, 1, "{family:?}");
+        }
+        fixture.send(id, "disconnect");
+        wait_until(|| fixture.root.path().join("disconnected").is_file());
+        let terminal = desk.pty.terminal(id).unwrap();
+        assert!(terminal.try_exit_status().unwrap().is_none(), "{family:?}");
+        let observe = |closed| {
+            desk.sessions().get_mut(&id).unwrap().simulated_output =
+                Some(flow_terminal::OutputActivity {
+                    quiet_for: Duration::from_secs(180),
+                    closed,
+                });
+            desk.session(id).unwrap().health.unwrap().status
+        };
+        assert_eq!(
+            observe(false),
+            if family.adapter().hook_path.is_some() {
+                HealthStatus::StallSuspected
+            } else {
+                HealthStatus::Quiet
+            },
+            "{family:?}"
+        );
+        assert_eq!(observe(true), HealthStatus::OutputClosed, "{family:?}");
+        let live = serde_json::to_value(desk.session(id).unwrap()).unwrap();
+        assert_eq!(live["recovery"]["action"], "inspect_session", "{family:?}");
+        assert_eq!(
+            live["recovery"]["retry_delays_seconds"],
+            serde_json::json!([])
+        );
+        assert!(desk.session(id).unwrap().is_active(), "{family:?}");
+        assert!(desk.forget(id).is_err(), "{family:?}");
+        let stopping = Instant::now();
+        desk.stop(id).unwrap();
+        assert!(stopping.elapsed() < Duration::from_secs(10), "{family:?}");
+        assert!(terminal.try_exit_status().unwrap().is_some(), "{family:?}");
+        assert!(terminal.output_activity().unwrap().closed, "{family:?}");
+        fixture.emit(&key, "waiting", now, None);
+        let stopped = desk.session(id).unwrap();
+        assert_eq!(stopped.state, "stopped", "{family:?}");
+        assert!(
+            stopped.health.is_none() && stopped.source == "guess",
+            "{family:?}"
+        );
+        desk.forget(id).unwrap();
+        assert!(desk.pty.terminal(id).is_err(), "{family:?}");
+    }
+
+    fn check_memory_failure(fixture: &Fixture, family: Family, source: &str) -> String {
+        let desk = &fixture.desk;
+        let (failed, old_key) = fixture.start(None);
+        if family.adapter().hook_path.is_some() {
+            fixture.emit(&old_key, "working", hook_time_ms(), Some(source));
+            assert_eq!(
+                desk.session(failed).unwrap().agent_session_id.as_deref(),
+                Some(source),
+                "{family:?}"
+            );
+        }
+        let terminal = desk.pty.terminal(failed).unwrap();
+        fixture.send(failed, "memory");
+        wait_until(|| !desk.session(failed).unwrap().is_active());
+        let info = desk.session(failed).unwrap();
+        assert_eq!(info.state, "failed", "{family:?}");
+        assert_eq!(info.exit_code, Some(71), "{family:?}");
+        assert_eq!(
+            serde_json::to_value(&info).unwrap()["recovery"]["action"],
+            "review_failure",
+            "{family:?}"
+        );
+        wait_until(|| {
+            terminal
+                .output_activity()
+                .is_some_and(|output| output.closed)
+        });
+        assert!(
+            terminal.discarded_bytes() >= 65536 - OUTPUT_LIMIT as u64,
+            "{family:?}"
+        );
+        let tail = terminal.output_copy();
+        assert!(
+            tail.discarded > 0 && tail.bytes.len() <= OUTPUT_LIMIT,
+            "{family:?}"
+        );
+        assert!(
+            String::from_utf8_lossy(&tail.bytes).contains("allocation failed"),
+            "{family:?}"
+        );
+        desk.forget(failed).unwrap();
+
+        old_key
+    }
+
+    fn check_recovery(fixture: &Fixture, family: Family, source: &str, old_key: &str) {
+        let desk = &fixture.desk;
+        let resume = family.supports_resume().then_some(source);
+        let (next, new_key) = fixture.start(resume);
+        assert_ne!(old_key, new_key, "{family:?}");
+        let args = std::fs::read_to_string(fixture.root.path().join("args")).unwrap();
+        assert_eq!(
+            args.matches(source).count(),
+            usize::from(resume.is_some()),
+            "{family:?}"
+        );
+        let before = desk.session(next).unwrap().invalid_hook_lines;
+        fixture.emit(old_key, "done", hook_time_ms(), Some(source));
+        let recovered = desk.session(next).unwrap();
+        assert_eq!(recovered.invalid_hook_lines, before + 1, "{family:?}");
+        assert_eq!(recovered.source, "guess", "{family:?}");
+        assert_eq!(recovered.resumed_from.as_deref(), resume, "{family:?}");
+        assert!(recovered.is_active(), "{family:?}");
+        fixture.send(next, "finish");
+        wait_until(|| !desk.session(next).unwrap().is_active());
+        assert_eq!(desk.session(next).unwrap().state, "exited", "{family:?}");
+        desk.forget(next).unwrap();
+        assert!(desk.list().is_empty(), "{family:?}");
+    }
+
+    fn check_progress(
+        family: Family,
+        dir: &Path,
+        key: &str,
+        store: HookStore,
+        read: impl Fn() -> AgentSessionInfo,
+    ) {
+        use crate::agent_hooks::HookConfiguration;
+        use std::fs;
+        let config = HookConfiguration::new(dir.into(), "/fixture/desk".into());
+        if let Some(relative) = family.adapter().hook_path {
+            assert_eq!(
+                config.set(family.name(), true).unwrap().status,
+                "installed",
+                "{family:?}"
+            );
+            let installed: serde_json::Value =
+                serde_json::from_slice(&fs::read(dir.join(relative)).unwrap()).unwrap();
+
+            let now = hook_time_ms() - 100;
+            for (index, (name, event, state, status)) in [
+                (
+                    "UserPromptSubmit",
+                    "working",
+                    "running",
+                    HealthStatus::Working,
+                ),
+                (
+                    "PreToolUse",
+                    "tool_progress",
+                    "running",
+                    HealthStatus::Working,
+                ),
+                (
+                    "PostToolUse",
+                    "tool_progress",
+                    "running",
+                    HealthStatus::Working,
+                ),
+                (
+                    "PermissionRequest",
+                    "waiting",
+                    "waiting",
+                    HealthStatus::WaitingForInput,
+                ),
+                ("Stop", "done", "done", HealthStatus::TurnDone),
+                (
+                    "UserPromptSubmit",
+                    "working",
+                    "running",
+                    HealthStatus::Working,
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let command = &installed["hooks"][name][0]["hooks"][0]["command"];
+                assert_eq!(
+                    command,
+                    &format!("'/fixture/desk' --flow-agent-hook {event}"),
+                    "{family:?} {name}"
+                );
+                store
+                    .record(HookEvent {
+                        session: key.into(),
+                        session_id: None,
+                        event: event.into(),
+                        question: Some("Continue?".into()),
+                        at_ms: now + index as u64,
+                    })
+                    .unwrap();
+                let info = read();
+                assert!(info.is_active(), "{family:?} {name}");
+                assert_eq!(info.source, "hook", "{family:?} {name}");
+                assert_eq!(info.state, state, "{family:?} {name}");
+                assert_eq!(info.health.unwrap().status, status, "{family:?} {name}");
+                assert_eq!(
+                    info.question.as_deref(),
+                    (event == "waiting").then_some("Continue?"),
+                    "{family:?} {name}"
+                );
+                assert_eq!(info.invalid_hook_lines, 0, "{family:?} {name}");
+            }
+        } else {
+            assert!(config.set(family.name(), true).is_err(), "{family:?}");
+        }
+    }
 
     #[test]
     fn chỉ_giữ_hook_của_phiên_còn_được_quản_lý() {

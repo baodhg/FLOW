@@ -1,0 +1,539 @@
+pub use crate::impact_patch::Edit;
+use crate::impact_patch::verify;
+use flow_local::workspace::{diff_skip_reason, is_config_path, secret_lines};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+use std::sync::Arc;
+
+pub(crate) const MAX_BYTES: usize = 256 * 1024;
+const MAX_LINES: usize = 8192;
+pub(crate) const MAX_RETAINED: usize = 16 * 1024 * 1024;
+pub(crate) const MAX_EVENTS: usize = 2048;
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct Operation {
+    pub session: u64,
+    pub turn: u64,
+    pub item: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct Target<'a> {
+    pub tree: u64,
+    pub path: &'a str,
+}
+
+#[derive(Clone, Copy)]
+pub struct Change<'a> {
+    pub operation: Operation,
+    pub target: Target<'a>,
+    pub revision: u64,
+    pub before: &'a str,
+    pub after: &'a str,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum Failure {
+    HistoryReset,
+    Patch,
+    Path,
+    Sensitive,
+    Limit,
+    Revision,
+    Unverified,
+    Duplicate,
+    Unsupported,
+    Identity,
+    Incomplete,
+}
+
+pub struct Entry {
+    pub operation: Operation,
+    pub tree: u64,
+    pub path: String,
+    pub revision: u64,
+    before: Arc<str>,
+    after: Arc<str>,
+    pub edits: Vec<Edit>,
+}
+
+struct Track {
+    base: Arc<str>,
+    latest: usize,
+    lines: Vec<Line>,
+    removed: Vec<Option<usize>>,
+}
+
+#[derive(Default)]
+pub struct Journal {
+    files: BTreeMap<(u64, String), Track>,
+    history: Vec<Entry>,
+    retained: usize,
+    interrupted: BTreeSet<u64>,
+    receipts: BTreeMap<(String, String, String), Operation>,
+}
+
+pub(crate) fn validate_target(target: Target<'_>) -> Result<(), Failure> {
+    let path = target.path;
+    if path.len() > 4096
+        || path.contains(['\\', ':'])
+        || path.chars().any(char::is_control)
+        || path.split('/').any(|part| matches!(part, "" | "." | ".."))
+        || diff_skip_reason(path).is_some()
+    {
+        return Err(Failure::Path);
+    }
+    Ok(())
+}
+
+pub(crate) fn safe_lines<'a>(path: &str, text: &'a str) -> Result<Vec<&'a str>, Failure> {
+    if text.len() > MAX_BYTES {
+        return Err(Failure::Limit);
+    }
+    if text.contains('\0') || text.contains('\r') || (!text.is_empty() && !text.ends_with('\n')) {
+        return Err(Failure::Unsupported);
+    }
+    let lines: Vec<_> = text.lines().take(MAX_LINES + 1).collect();
+    if lines.len() > MAX_LINES {
+        return Err(Failure::Limit);
+    }
+    if secret_lines(&lines, is_config_path(path))
+        .into_iter()
+        .any(|v| v)
+    {
+        return Err(Failure::Sensitive);
+    }
+    Ok(lines)
+}
+
+pub struct CodexReceipt<'a> {
+    pub thread: &'a str,
+    pub turn: &'a str,
+    pub item: &'a str,
+    pub root: &'a Path,
+}
+
+impl Journal {
+    pub fn record_codex(
+        &mut self,
+        receipt: CodexReceipt<'_>,
+        change: Change<'_>,
+        message: &[u8],
+    ) -> Result<(), Failure> {
+        self.record_codex_batch(receipt, &[change], message)
+    }
+
+    pub fn record_codex_batch(
+        &mut self,
+        receipt: CodexReceipt<'_>,
+        changes: &[Change<'_>],
+        message: &[u8],
+    ) -> Result<(), Failure> {
+        let first = changes.first().ok_or(Failure::Incomplete)?;
+        if message.len() > MAX_BYTES || self.history.len() + changes.len() > MAX_EVENTS {
+            return Err(Failure::Limit);
+        }
+        let event: serde_json::Value =
+            serde_json::from_slice(message).map_err(|_| Failure::Patch)?;
+        let params = &event["params"];
+        let item = &params["item"];
+        if event["method"] != "item/completed"
+            || item["type"] != "fileChange"
+            || item["status"] != "completed"
+        {
+            return Err(Failure::Incomplete);
+        }
+        if [receipt.thread, receipt.turn, receipt.item].contains(&"")
+            || params["threadId"] != receipt.thread
+            || params["turnId"] != receipt.turn
+            || item["id"] != receipt.item
+        {
+            return Err(Failure::Identity);
+        }
+        if [receipt.thread, receipt.turn, receipt.item]
+            .iter()
+            .any(|v| v.len() > 256)
+        {
+            return Err(Failure::Limit);
+        }
+        let id = (
+            receipt.thread.to_owned(),
+            receipt.turn.to_owned(),
+            receipt.item.to_owned(),
+        );
+        if self.receipts.contains_key(&id) {
+            return Err(Failure::Duplicate);
+        }
+        for ((thread, turn, _), op) in &self.receipts {
+            if (op.session == first.operation.session) != (thread == receipt.thread)
+                || (op.session == first.operation.session
+                    && (op.turn == first.operation.turn) != (turn == receipt.turn))
+                || *op == first.operation
+            {
+                return Err(Failure::Identity);
+            }
+        }
+        let files = item["changes"].as_array().ok_or(Failure::Patch)?;
+        if files.len() != changes.len() {
+            return Err(Failure::Incomplete);
+        }
+        if !receipt.root.is_absolute()
+            || receipt
+                .root
+                .components()
+                .any(|part| part == std::path::Component::ParentDir)
+        {
+            return Err(Failure::Path);
+        }
+        let mut targets = BTreeMap::new();
+        for change in changes {
+            validate_target(change.target)?;
+            if change.operation != first.operation || change.target.tree != first.target.tree {
+                return Err(Failure::Identity);
+            }
+            if targets
+                .insert(
+                    receipt.root.join(change.target.path).into_os_string(),
+                    *change,
+                )
+                .is_some()
+            {
+                return Err(Failure::Duplicate);
+            }
+        }
+        let mut pending = Vec::new();
+        let mut bytes = self.retained;
+        for file in files {
+            let path = file["path"].as_str().ok_or(Failure::Path)?;
+            let change = targets
+                .remove(std::ffi::OsStr::new(path))
+                .ok_or(Failure::Path)?;
+            if file["kind"]["type"] != "update" || !file["kind"]["move_path"].is_null() {
+                return Err(Failure::Unsupported);
+            }
+            let (entry, cost) =
+                self.prepare(change, file["diff"].as_str().ok_or(Failure::Patch)?)?;
+            bytes += cost;
+            if bytes > MAX_RETAINED {
+                return Err(Failure::Limit);
+            }
+            pending.push((entry, cost));
+        }
+        for (entry, cost) in pending {
+            self.commit(entry, cost)
+        }
+        self.receipts.insert(id, first.operation);
+        Ok(())
+    }
+
+    pub fn record(&mut self, change: Change<'_>, patch: &str) -> Result<(), Failure> {
+        let (entry, cost) = self.prepare(change, patch)?;
+        self.commit(entry, cost);
+        Ok(())
+    }
+
+    fn prepare(&self, change: Change<'_>, patch: &str) -> Result<(Entry, usize), Failure> {
+        let Change {
+            operation,
+            target,
+            revision,
+            before,
+            after,
+        } = change;
+        validate_target(target)?;
+        if patch.len() > MAX_BYTES || self.history.len() >= MAX_EVENTS {
+            return Err(Failure::Limit);
+        }
+        if self
+            .history
+            .iter()
+            .any(|e| e.operation == operation && e.tree == target.tree && e.path == target.path)
+        {
+            return Err(Failure::Duplicate);
+        }
+        let key = (target.tree, target.path.to_owned());
+        let track = self.files.get(&key);
+        if self.interrupted.len() >= MAX_EVENTS || self.interrupted.contains(&target.tree) {
+            return Err(Failure::Unverified);
+        }
+        let previous = track.map(|t| &self.history[t.latest]);
+        if previous.map_or(Some(1), |e| e.revision.checked_add(1)) != Some(revision)
+            || previous.is_some_and(|e| e.after.as_ref() != before)
+        {
+            return Err(Failure::Revision);
+        }
+        let old = safe_lines(target.path, before)?;
+        let new = safe_lines(target.path, after)?;
+        if before == after {
+            return Err(Failure::Patch);
+        }
+        let edits = verify(&old, &new, patch)?;
+        let cost = target.path.len()
+            + before.len()
+            + after.len()
+            + edits.len() * size_of::<Edit>()
+            + old.len() * size_of::<Option<usize>>()
+            + new.len() * size_of::<Line>();
+        if self.retained + cost > MAX_RETAINED {
+            return Err(Failure::Limit);
+        }
+        Ok((
+            Entry {
+                operation,
+                tree: target.tree,
+                path: target.path.to_owned(),
+                revision,
+                before: previous.map_or_else(|| Arc::from(before), |e| e.after.clone()),
+                after: Arc::from(after),
+                edits,
+            },
+            cost,
+        ))
+    }
+
+    fn commit(&mut self, entry: Entry, cost: usize) {
+        let latest = self.history.len();
+        let track = self
+            .files
+            .entry((entry.tree, entry.path.clone()))
+            .or_insert_with(|| {
+                let count = entry.before.lines().count();
+                Track {
+                    base: entry.before.clone(),
+                    latest,
+                    lines: (0..count).map(Line::original).collect(),
+                    removed: vec![None; count],
+                }
+            });
+        let new: Vec<_> = entry.after.lines().collect();
+        track.apply(latest, &entry.edits, &new);
+        self.history.push(entry);
+        self.retained += cost;
+    }
+
+    pub fn history(&self, scope: Scope<'_>) -> impl Iterator<Item = &Entry> {
+        self.history
+            .iter()
+            .filter(move |entry| scope.includes(entry.operation, entry.tree))
+    }
+
+    pub fn interrupt(&mut self, tree: u64) {
+        if self.interrupted.len() < MAX_EVENTS {
+            self.interrupted.insert(tree);
+        }
+    }
+
+    fn checked(&self, target: Target<'_>, current: &str) -> Result<&Track, Failure> {
+        validate_target(target)?;
+        let track = self
+            .files
+            .get(&(target.tree, target.path.to_owned()))
+            .ok_or(Failure::Unverified)?;
+        if self.interrupted.len() >= MAX_EVENTS
+            || self.interrupted.contains(&target.tree)
+            || self.history[track.latest].after.as_ref() != current
+        {
+            return Err(Failure::Unverified);
+        }
+        Ok(track)
+    }
+
+    pub(crate) fn original(&self, target: Target<'_>, current: &str) -> Result<&str, Failure> {
+        Ok(&self.checked(target, current)?.base)
+    }
+
+    pub fn owner(
+        &self,
+        target: Target<'_>,
+        line: usize,
+        current: &str,
+    ) -> Result<Option<Operation>, Failure> {
+        let track = self.checked(target, current)?;
+        let row = track
+            .lines
+            .get(line.checked_sub(1).ok_or(Failure::Unverified)?)
+            .ok_or(Failure::Unverified)?;
+        Ok(row.owner.map(|id| self.history[id].operation))
+    }
+
+    pub fn current(
+        &self,
+        scope: Scope<'_>,
+        target: Target<'_>,
+        current: &str,
+    ) -> Result<Impact, Failure> {
+        let track = self.checked(target, current)?;
+        let collect = |index: usize, id: Option<usize>| {
+            let operation = self.history[id?].operation;
+            scope
+                .includes(operation, target.tree)
+                .then_some((index + 1, operation))
+        };
+        Ok(Impact {
+            added: track
+                .lines
+                .iter()
+                .enumerate()
+                .filter_map(|(i, line)| collect(i, line.owner))
+                .collect(),
+            removed: track
+                .removed
+                .iter()
+                .enumerate()
+                .filter_map(|(i, id)| collect(i, *id))
+                .collect(),
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Scope<'a> {
+    Session(u64),
+    Turn { session: u64, turn: u64 },
+    Task(&'a [u64]),
+    Worktree(u64),
+}
+
+impl Scope<'_> {
+    fn includes(self, op: Operation, tree: u64) -> bool {
+        match self {
+            Self::Session(id) => op.session == id,
+            Self::Turn { session, turn } => op.session == session && op.turn == turn,
+            Self::Task(members) => members.contains(&op.session),
+            Self::Worktree(id) => id == tree,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Default)]
+pub struct Impact {
+    pub added: Vec<(usize, Operation)>,
+    pub removed: Vec<(usize, Operation)>,
+}
+
+impl Entry {
+    pub fn changes(&self) -> impl Iterator<Item = (Vec<&str>, Vec<&str>)> {
+        let before: Vec<_> = self.before.lines().collect();
+        let after: Vec<_> = self.after.lines().collect();
+        self.edits.iter().map(move |edit| {
+            (
+                before[edit.old.clone()].to_vec(),
+                after[edit.new.clone()].to_vec(),
+            )
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Line {
+    origin: Option<usize>,
+    owner: Option<usize>,
+}
+impl Line {
+    fn original(index: usize) -> Self {
+        Self {
+            origin: Some(index),
+            owner: None,
+        }
+    }
+}
+
+impl Track {
+    fn apply(&mut self, latest: usize, edits: &[Edit], new: &[&str]) {
+        let baseline = self.base.clone();
+        let base: Vec<_> = baseline.lines().collect();
+        let mut lines = Vec::with_capacity(new.len());
+        let mut start = 0;
+        for edit in edits {
+            lines.extend_from_slice(&self.lines[start..edit.old.start]);
+            let old = &self.lines[edit.old.clone()];
+            for row in old {
+                if let Some(origin) = row.origin {
+                    self.removed[origin] = Some(latest)
+                }
+            }
+            let prefix = old
+                .first()
+                .and_then(|line| line.origin)
+                .map_or(0, |origin| {
+                    let excess = edit.new.len().saturating_sub(old.len());
+                    if excess > 0
+                        && origin >= excess
+                        && self.removed[origin - excess..origin]
+                            .iter()
+                            .all(Option::is_some)
+                        && base[origin - excess..origin]
+                            == new[edit.new.start..edit.new.start + excess]
+                    {
+                        excess
+                    } else {
+                        0
+                    }
+                });
+            let extra = edit.new.len().saturating_sub(old.len());
+            let restored_tail = if extra > prefix {
+                old.iter()
+                    .rev()
+                    .zip(new[edit.new.clone()].iter().rev())
+                    .take_while(|(line, text)| line.origin.is_some_and(|i| base[i] == **text))
+                    .count()
+            } else {
+                0
+            };
+            let split = old.len() - restored_tail;
+            for offset in 0..edit.new.len() {
+                let source = if offset >= edit.new.len() - restored_tail {
+                    Some(offset - extra)
+                } else {
+                    offset.checked_sub(prefix).filter(|n| *n < split)
+                };
+                lines.push(Line {
+                    origin: source.and_then(|n| old[n].origin),
+                    owner: Some(latest),
+                });
+            }
+            start = edit.old.end;
+        }
+        lines.extend_from_slice(&self.lines[start..]);
+        self.lines = lines;
+        self.latest = latest;
+        self.restore(&base, new);
+    }
+
+    fn restore(&mut self, base: &[&str], new: &[&str]) {
+        if base == new {
+            self.lines = (0..new.len()).map(Line::original).collect();
+            self.removed.fill(None);
+            return;
+        }
+        let (mut a, mut b) = (0, 0);
+        for i in 0..=new.len() {
+            let end = if i == new.len() {
+                base.len()
+            } else if let Some(origin) = self.lines[i].origin {
+                if base[origin] == new[i] {
+                    self.lines[i].owner = None;
+                    self.removed[origin] = None;
+                }
+                origin
+            } else {
+                continue;
+            };
+            let (mut left, mut right) = (end, i);
+            while a < left && b < right && base[a] == new[b] {
+                self.lines[b] = Line::original(a);
+                self.removed[a] = None;
+                a += 1;
+                b += 1;
+            }
+            while a < left && b < right && base[left - 1] == new[right - 1] {
+                left -= 1;
+                right -= 1;
+                self.lines[right] = Line::original(left);
+                self.removed[left] = None;
+            }
+            a = end + 1;
+            b = i + 1;
+        }
+    }
+}

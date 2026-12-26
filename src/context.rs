@@ -32,6 +32,16 @@ pub fn assemble(
     hits: &[Hit],
     budget_tokens: usize,
 ) -> Result<ContextPack> {
+    assemble_prioritized(task, harness, hits, 0, budget_tokens)
+}
+
+pub fn assemble_prioritized(
+    task: &str,
+    harness: &Harness,
+    hits: &[Hit],
+    priority: usize,
+    budget_tokens: usize,
+) -> Result<ContextPack> {
     let mut text = format!("# Task\n{task}\n\n{NOTICE}\n");
     let mut used_tokens = estimate_tokens(&text);
     require(
@@ -41,7 +51,14 @@ pub fn assemble(
     )?;
     let mut included = Vec::new();
     let mut omitted = Vec::new();
-    for section in sections(harness, hits) {
+    let (requested, retrieved) = hits.split_at(priority.min(hits.len()));
+    let mut ordered = sections(harness, retrieved);
+    let after_required = ordered.partition_point(|section| section.required);
+    ordered.splice(
+        after_required..after_required,
+        requested.iter().map(code_section),
+    );
+    for section in ordered {
         let cost = estimate_tokens(&section.text);
         if used_tokens + cost <= budget_tokens {
             used_tokens += cost;

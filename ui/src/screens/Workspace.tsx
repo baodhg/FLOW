@@ -1,3 +1,6 @@
+import type { AskCitation } from "../ask";
+import { diffSources, toggleSource } from "../sessionDiff";
+import { SessionChanges } from "./SessionChanges";
 import { receivers, supportsHandoff, verifyHandoff } from "../handoff";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
@@ -215,6 +218,9 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const frame = useRef<HTMLDivElement>(null);
   const middle = useRef<HTMLDivElement>(null);
   const shown = activeTab(centre);
+  const [includedByTab, setIncludedByTab] = useState<Record<string, number[]>>({});
+  const diffGroup = shown?.kind === "agent" && shown.worktree === place ? diffSources(shown.session, place, sessions, choices) : undefined;
+  const groupKey = JSON.stringify([root, diffGroup?.active.id, place]);
   const tabs = useMemo(() => tabsOf(centre), [centre]);
 
   const show = useStable((tab: WorkTab) => {
@@ -258,9 +264,9 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     if (id === "ask") setAskTurn((turn) => turn + 1);
   });
   const toggleRight = (id: RightPanel) => (right.isOpen && right.panel === id && isShown ? setRight({ ...right, isOpen: false }) : showRight(id));
-  const openFile = useStable((worktree: string, path: string, line?: number) => {
+  const openFile = useStable((worktree: string, path: string, line?: number, citation?: AskCitation) => {
     const full = pathIn(worktree, path);
-    setLines((all) => ({ ...all, [full]: { line: line ?? 1 } }));
+    setLines((all) => ({ ...all, [full]: { line: line ?? 1, citation } }));
     show({ kind: "file", path: full, worktree });
   });
   const openHit = useStable((path: string, owner: string) => {
@@ -596,6 +602,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const resizeRight = (width: number) => setRight(width < RIGHT_CLOSE ? { ...right, isOpen: false } : { ...right, isOpen: true, width: clamp(width, RIGHT_MIN, RIGHT_MAX) });
   const comments = review.notesOf(notesKey(reviewKey(selected ?? "", viewed), modeOf(selected, viewed))).comments.length;
 
+  const treeChanges = () => isFolderAt(selected) ? folderChanges(selected!) : <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} />;
   return (
     <div ref={frame} className="ws-view">
       {folder &&
@@ -694,9 +701,12 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
                   <ReviewView shelf={shelf} worktree={selected} branch={viewed}>
                     {right.panel === "files" && <FilesPanel worktree={place} title={branchOf(place)} current={shown?.kind === "file" ? shown.path : undefined} onOpen={(path, isPinned) => show({ kind: "file", path, worktree: place, isPreview: !isPinned })} />}
                     {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} onContext={(hit) => attach(hit.repository, nameIn(hit.repository, hit.path), hit.start_line, hit.text.split("\n"))} />}
-                    {right.panel === "ask" && <AskPanel key={asking.scope} state={asking} place={branchOf(place)} focusTurn={askTurn} onOpen={(worktree, { path, start_line }) => openFile(worktree, path, start_line)} onModelSettings={onModelSettings} />}
-                    {right.panel === "changes" && isFolderAt(selected) && folderChanges(selected!)}
-                    {right.panel === "changes" && !isFolderAt(selected) && <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} />}
+                    {right.panel === "ask" && <AskPanel key={asking.scope} state={asking} place={branchOf(place)} focusTurn={askTurn} onOpen={(worktree, citation) => openFile(worktree, citation.path, citation.start_line, citation)} onModelSettings={onModelSettings} />}
+                    {right.panel === "changes" && (diffGroup && isShown ?
+                      <SessionChanges branches={agents.branches} key={groupKey} active={diffGroup.active} others={diffGroup.others} included={includedByTab[groupKey] ?? []}
+                        toggle={(id) => setIncludedByTab((all) => ({ ...all, [groupKey]: toggleSource(all[groupKey] ?? [], id) }))}>
+                        {treeChanges()}
+                      </SessionChanges> : treeChanges())}
                     {right.panel === "comments" && <CommentsPanel key={reviewKey(place, viewed)} progress={reviewProgress(reviews[choice?.path ?? ""], worktreeRevision(statusOf(place)))} onProgress={(progress) => choice && record(choice.path, progress)} onCompose={compose} onShow={showDiff} />}
                   </ReviewView>
                 ) : (
