@@ -18,6 +18,7 @@ pub(super) struct LaunchQueue {
 struct State {
     active: usize,
     resuming: bool,
+    resume_keys: HashSet<(String, String)>,
     server: usize,
     paused: usize,
     next: u64,
@@ -56,6 +57,17 @@ pub(super) struct Slot<'a> {
     pub(super) waited: bool,
 }
 
+pub(super) struct ResumeClaim<'a> {
+    queue: &'a LaunchQueue,
+    key: (String, String),
+}
+
+impl Drop for ResumeClaim<'_> {
+    fn drop(&mut self) {
+        self.queue.lock().resume_keys.remove(&self.key);
+    }
+}
+
 pub(super) struct Pause<'a>(&'a LaunchQueue);
 
 impl State {
@@ -79,6 +91,17 @@ impl State {
 impl LaunchQueue {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn claim_resume(&self, family: &str, id: &str) -> Result<ResumeClaim<'_>> {
+        let key = (family.to_owned(), id.to_owned());
+        if !self.lock().resume_keys.insert(key.clone()) {
+            return Err(Error::new(
+                ErrorCode::InvalidArgument,
+                "a resume request for this session is already running in Desk",
+            ));
+        }
+        Ok(ResumeClaim { queue: self, key })
     }
 
     pub(super) fn busy(&self) -> bool {

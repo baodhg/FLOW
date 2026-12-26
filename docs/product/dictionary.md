@@ -335,7 +335,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `InboxSettings.done` | đúng hoặc sai | Có sinh mục khi agent xong không; mặc định đúng |
 | `InboxSettings.failed` | đúng hoặc sai | Có sinh mục khi agent lỗi không; mặc định đúng |
 | `InboxSettings.muted_worktrees` | danh sách đường dẫn đầy đủ | Cây không sinh mục |
-| `AgentSessionInfo.agent_session_id` | chuỗi hoặc null | UUID gần nhất từ hook hợp lệ của phiên còn hoạt động. Dùng cùng `family` để ghép Lịch sử, ưu tiên hơn `resumed_from` |
+| `AgentSessionInfo.agent_session_id` | chuỗi hoặc null | UUID hợp lệ gần nhất Desk đã quan sát khi tiến trình còn sống. Giữ mã này sau khi dừng hoặc lỗi đến khi quên phiên hay đóng Desk. Dùng cùng `family` để ghép Lịch sử, ưu tiên hơn `resumed_from` |
 | `AgentSessionInfo.resumed_from` | chuỗi hoặc null | Mã gốc dùng khi tiếp tục, giữ nguyên khi CLI đổi mã. Phiên mới có giá trị null |
 | `AgentSessionInfo.resumed_title` | chuỗi hoặc null | Tiêu đề phiên cũ, đã che bí mật |
 | `PastSessionList.sessions` | danh sách `PastSession` | Phiên cũ khớp truy vấn, mới nhất trước, tối đa 500 |

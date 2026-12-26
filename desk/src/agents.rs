@@ -386,6 +386,10 @@ impl AgentRuntime {
                 format!("{} is not inside a git worktree", past.folder),
             )
         })?;
+        let _claim = self
+            .supervisor
+            .launches
+            .claim_resume(&past.agent, &past.id)?;
         let (_slot, settings, definition) = self.admit(&past.agent, Origin::Resume, pending)?;
         let is_running = self.supervisor.list().iter().any(|session| {
             session.is_active()

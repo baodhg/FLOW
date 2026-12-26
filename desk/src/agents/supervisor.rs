@@ -115,6 +115,7 @@ struct RunningAgent {
     archive: Option<WorktreeCommand>,
     archive_state: ArchiveState,
     hook_session: String,
+    last_live_id: Option<String>,
     mcp_file: Option<SessionFile>,
     temporary: Option<TemporaryFolder>,
     resumed: Option<Resumed>,
@@ -179,6 +180,7 @@ impl Start<'_> {
             archive: None,
             archive_state: ArchiveState::Pending,
             hook_session: self.hook_session,
+            last_live_id: None,
             mcp_file: self.mcp_file,
             temporary: Some(temporary),
             resumed: self.resumed,
@@ -666,6 +668,11 @@ impl RunningAgent {
             }
         }
         let update = observed.update;
+        if let Some(id) = update.and_then(|event| event.agent_session_id.as_deref())
+            && self.last_live_id.as_deref() != Some(id)
+        {
+            self.last_live_id = Some(id.to_owned());
+        }
         let hook = update.map(|update| &update.activity);
         let state = observed.phase.name();
         let guess_reason = if hooks.error.is_some() {
@@ -696,7 +703,7 @@ impl RunningAgent {
             has_started: self.terminal.is_some(),
             setup: self.setup.as_ref().map(WorktreeCommand::info),
             archive: self.archive.as_ref().map(WorktreeCommand::info),
-            agent_session_id: update.and_then(|event| event.agent_session_id.clone()),
+            agent_session_id: self.last_live_id.clone(),
             resumed_from: self.resumed.as_ref().map(|past| past.from.clone()),
             resumed_title: self.resumed.as_ref().map(|past| past.title.clone()),
         }
