@@ -25,7 +25,7 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Menu ngữ cảnh | `ContextMenu` | Menu mở bằng chuột phải trên tab, nhóm tab, worktree hoặc phiên agent |
 | Phạm vi đóng tab | `CloseScope` | Tab khác, tab bên phải hoặc tab cùng worktree trong nhóm hiện tại |
 | Hoạt động | `ActivityList` | Danh sách phiên agent ở thanh bên, xếp theo trạng thái, kèm tệp đã đổi |
-| Việc cần xử lý | `AttentionItem` | Phiên lỗi, đang chờ hoặc cây có thay đổi cần người dùng review |
+| Cần review | `ReviewItem` | Phiên đã xong hoặc dừng mà thay đổi của cây chưa ghi nhận kiểm tra hoặc chưa duyệt diff, kèm lý do |
 | Yêu cầu cho agent | `AgentRequest` | Bản nháp nhiệm vụ và ngữ cảnh, người dùng xem trước rồi gửi vào một phiên Desk đang chạy |
 | Ngữ cảnh được chọn | `ContextAttachment` | Các dòng người dùng chủ động chọn kèm vào yêu cầu, có nguồn và phạm vi dòng |
 | Trạng thái nghiệm thu diff | `ReviewProgress` | Kết quả kiểm tra người dùng ghi nhận, bằng chứng và việc duyệt diff; tách khỏi trạng thái tiến trình, chỉ giữ trong bộ nhớ |

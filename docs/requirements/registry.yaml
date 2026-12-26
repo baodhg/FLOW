@@ -384,8 +384,8 @@ requirements:
       - Mặc định tạo worktree riêng trong thư mục người dùng chọn, không động tới cây đang làm. Chỉ chạy trong cây có sẵn khi người dùng chọn rõ cho lần đó.
       - Ghi nhánh và commit lúc bắt đầu; hiện mọi lần cây đổi nhánh, và các nhánh mới hoặc đã đổi từ lúc đó: nhánh cây đã đi qua hiện sẵn, nhánh khác thu gọn và có đếm số.
       - Cây có hơn một agent đang chạy thì hiện số agent.
-      - Thanh bên đổi được giữa cây Worktree và danh sách Agent. Danh sách gồm mọi worktree, nhóm theo Đang chờ, Lỗi, Đang chạy, Đã dừng, Đã xong; có dấu báo khi có phiên đang chờ hoặc lỗi. Bấm phiên thì mở tab agent, bấm tệp thì diff của cây cuộn tới tệp đó.
-      - Hộp Cần xử lý tập hợp phiên lỗi, phiên đang chờ người dùng và cây có thay đổi cần review sau khi phiên dừng; mở được đúng phiên hoặc diff. Người dùng giao triển khai ngày 2026-12-25.
+      - Thanh bên đổi được giữa cây Worktree và danh sách Agent. Danh sách gồm mọi worktree, nhóm theo Đang chờ, Lỗi, Đang chạy, Đã dừng, Đã xong; có dấu báo khi có phiên đang chờ, lỗi hoặc cây cần review. Bấm phiên thì mở tab agent, bấm tệp thì diff của cây cuộn tới tệp đó.
+      - Phiên đã xong hoặc dừng mà cây còn thay đổi chưa ghi nhận kiểm tra hoặc chưa duyệt diff thì dòng phiên có ký hiệu cần review, mỗi cây một ký hiệu; tooltip nêu lý do, bấm thì mở diff của cây. Phiên lỗi và đang chờ dùng ký hiệu trạng thái và Hộp tin sẵn có, không có hộp riêng. Người dùng chốt ngày 2026-12-26 theo quy ước ký hiệu.
       - Tệp đã đổi, kể cả đã commit hay bị xoá, gán cho phiên theo giờ sửa. Nhiều agent cùng chạy thì gán cho mọi agent đang có đầu ra, không có thì cho agent đang chờ. Tệp đã bẩn lúc agent bắt đầu và tệp đổi khi không có agent nào chạy thì không gán cho agent.
       - Cây có hơn một phiên thì ghi rõ là ước đoán. Tệp không nêu tên thì có số đếm; không đọc được thì nêu nguyên nhân. Dữ liệu gán chỉ nằm trong bộ nhớ.
       - Agent là chương trình người dùng chỉ định trong cài đặt, không lấy từ repo hay đầu ra của model
@@ -411,7 +411,7 @@ requirements:
       - Người dùng duyệt ngày 2026-12-25: xem trước yêu cầu, chọn rõ phiên nhận khi có nhiều agent cùng cây; kiểm lại phiên còn sống và đúng cây trước khi gửi; lỗi dán hoặc gửi không báo thành công và không tự gửi lại.
       - Trạng thái agent dừng, kết quả kiểm tra do người dùng ghi nhận cùng bằng chứng và người dùng duyệt diff được giữ riêng trong bộ nhớ; thay đổi commit hoặc metadata tệp làm mất hiệu lực kết quả cũ. Gửi nhận xét không xoá nhận xét; đọc lại diff để so sánh sau lần sửa.
       - Không tự commit, push hay mở PR; người dùng tự làm hoặc bấm từng việc
-    evidence: [src/git.rs, tests/git.rs, desk/src/review.rs, desk/tests/ipc.rs, ui/src/screens/DiffPanel.tsx, ui/src/screens/CommentsPanel.tsx, ui/src/review.ts, ui/src/review.test.ts, ui/src/agentWorkflow.ts, ui/src/agentWorkflow.test.ts, ui/src/screens/AgentRequest.tsx]
+    evidence: [src/git.rs, tests/git.rs, desk/src/review.rs, desk/tests/ipc.rs, ui/src/screens/DiffPanel.tsx, ui/src/screens/CommentsPanel.tsx, ui/src/review.ts, ui/src/review.test.ts, ui/src/agentWorkflow.ts, ui/src/agentWorkflow.test.ts, ui/src/screens/AgentRequest.tsx, ui/src/screens/agentWorkflowScreens.test.ts]
 
   - id: REQ-034
     title: Theo dõi tài nguyên macOS trên thanh menu
