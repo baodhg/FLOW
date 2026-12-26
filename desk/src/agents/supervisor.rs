@@ -10,7 +10,7 @@ use flow_terminal::{Supervisor, Terminal, TerminalConfig, reserve_id};
 use serde::Serialize;
 
 use super::{AgentDefinition, OUTPUT_LIMIT, Resumed, Start, Workplace, new_hook_session};
-use crate::agent_hooks::{HookReport, HookStore, hook_time_ms};
+use crate::agent_hooks::{HookCursor, HookStore, hook_time_ms};
 use crate::agent_launch::{Family, Launch, Permission};
 use crate::agent_sandbox::{self, AgentSandbox, SANDBOX_PROGRAM, TemporaryFolder};
 use crate::file_changes::AgentRun;
@@ -18,8 +18,9 @@ use crate::mcp_delivery::SessionFile;
 use crate::terminals::described;
 use crate::worktree_command::{WorktreeCommand, WorktreeCommandInfo};
 
-const IDLE_AFTER: Duration = Duration::from_secs(8);
-const SETTING_UP: &str = "setup";
+mod lifecycle;
+
+use lifecycle::{IDLE_AFTER, Phase, ProcessState};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AgentSessionInfo {
@@ -50,10 +51,7 @@ pub struct AgentSessionInfo {
 
 impl AgentSessionInfo {
     pub fn is_active(&self) -> bool {
-        matches!(
-            self.state.as_str(),
-            SETTING_UP | "running" | "waiting" | "done"
-        )
+        Phase::active(&self.state)
     }
 
     fn running_command(&self) -> Option<&'static str> {
@@ -82,8 +80,8 @@ pub struct AgentSupervisor {
 
 #[derive(Default)]
 struct HookCache {
-    offset: u64,
-    events: HashMap<String, ActivityUpdate>,
+    cursor: HookCursor,
+    events: Arc<HashMap<String, Option<ActivityUpdate>>>,
     invalid_lines: usize,
     error: Option<String>,
 }
@@ -247,8 +245,12 @@ impl AgentSupervisor {
         let (config, temporary) = start.confined(&self.hook_state, &self.sandbox_program)?;
         let from = SystemTime::now();
         let check = start.launch.permission_check();
-        check()?;
-        let terminal = self.open_agent(config)?;
+        self.register_hook(&start.hook_session);
+        let terminal = check()
+            .and_then(|()| self.open_agent(config))
+            .inspect_err(|_| {
+                self.unregister_hook(&start.hook_session);
+            })?;
         let id = terminal.id();
         let mut session = start.session(temporary);
         session.terminal = Some(terminal);
@@ -260,6 +262,7 @@ impl AgentSupervisor {
     pub(super) fn hold(&self, start: Start<'_>) -> Result<(u64, TerminalConfig)> {
         let id = reserve_id();
         let (config, temporary) = start.confined(&self.hook_state, &self.sandbox_program)?;
+        self.register_hook(&start.hook_session);
         self.sessions().insert(id, start.session(temporary));
         Ok((id, config.reserved(id)))
     }
@@ -295,35 +298,54 @@ impl AgentSupervisor {
         self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn read_hooks(&self) -> HookReading {
-        let mut cache = self
-            .hook_cache
+    fn hooks(&self) -> MutexGuard<'_, HookCache> {
+        self.hook_cache
             .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let mut report = HookReport::default();
-        if let Err(error) =
-            HookStore::new(self.hook_state.clone()).read_new(&mut cache.offset, &mut report)
-        {
-            cache.error = Some(format!(
-                "cannot read {}: {error}",
-                self.hook_state.display()
-            ));
-        } else {
-            cache.invalid_lines += report.invalid_lines;
-            let now_ms = hook_time_ms();
-            for mut event in report.events {
-                let previous = cache.events.get(&event.session);
-                if event.is_current(previous, now_ms) {
-                    if event.agent_session_id.is_none() {
-                        event.agent_session_id =
-                            previous.and_then(|last| last.agent_session_id.clone());
-                    }
-                    cache.events.insert(event.session.clone(), event);
-                } else {
-                    cache.invalid_lines += 1;
-                }
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn register_hook(&self, key: &str) {
+        let mut cache = self.hooks();
+        Arc::make_mut(&mut cache.events).insert(key.to_owned(), None);
+    }
+
+    fn unregister_hook(&self, key: &str) {
+        let mut cache = self.hooks();
+        Arc::make_mut(&mut cache.events).remove(key);
+    }
+
+    fn read_hooks(&self) -> HookReading {
+        let mut cache = self.hooks();
+        let mut pending = HashMap::<String, ActivityUpdate>::new();
+        let HookCache { cursor, events, .. } = &mut *cache;
+        let result = HookStore::new(self.hook_state.clone()).visit_since(cursor, |mut event| {
+            let Some(slot) = events.get(&event.session) else {
+                return false;
+            };
+            let previous = pending.get(&event.session).or(slot.as_ref());
+            if !event.is_current(previous, hook_time_ms()) {
+                return false;
             }
-            cache.error = None;
+            if event.agent_session_id.is_none() {
+                event.agent_session_id = previous.and_then(|last| last.agent_session_id.clone());
+            }
+            pending.insert(event.session.clone(), event);
+            true
+        });
+        match result {
+            Ok(invalid) => {
+                for (key, event) in pending {
+                    Arc::make_mut(events).insert(key, Some(event));
+                }
+                cache.invalid_lines += invalid;
+                cache.error = None;
+            }
+            Err(error) => {
+                cache.error = Some(format!(
+                    "cannot read {}: {error}",
+                    self.hook_state.display()
+                ));
+            }
         }
         HookReading {
             events: cache.events.clone(),
@@ -333,10 +355,15 @@ impl AgentSupervisor {
     }
 
     pub fn list(&self) -> Vec<AgentSessionInfo> {
+        self.list_matching(|_| true)
+    }
+
+    fn list_matching(&self, matches: impl Fn(&RunningAgent) -> bool) -> Vec<AgentSessionInfo> {
         let hooks = self.read_hooks();
-        let mut sessions = self.sessions();
-        let mut listed: Vec<AgentSessionInfo> = sessions
+        let mut listed: Vec<_> = self
+            .sessions()
             .iter_mut()
+            .filter(|(_, session)| matches(session))
             .map(|(id, session)| session.info(*id, &hooks))
             .collect();
         listed.sort_by_key(|session| session.id);
@@ -346,6 +373,9 @@ impl AgentSupervisor {
     pub fn forget(&self, id: u64) -> Result<()> {
         self.ended(id, "stop the agent before closing its session")?;
         let closed = self.sessions().remove(&id);
+        if let Some(session) = &closed {
+            self.unregister_hook(&session.hook_session);
+        }
         for command in closed.iter().flat_map(RunningAgent::commands) {
             let terminal = command.terminal().id();
             self.pty.close(terminal).map_err(|error| {
@@ -501,9 +531,7 @@ impl AgentSupervisor {
     }
 
     pub fn sessions_in(&self, worktree: &Path) -> Vec<AgentSessionInfo> {
-        let mut sessions = self.list();
-        sessions.retain(|session| Path::new(&session.worktree) == worktree);
-        sessions
+        self.list_matching(|session| session.worktree == worktree)
     }
 
     pub fn runs_in(&self, worktree: &Path) -> Vec<AgentRun> {
@@ -544,12 +572,15 @@ impl AgentSupervisor {
     }
 
     pub fn session(&self, id: u64) -> Option<AgentSessionInfo> {
-        self.list().into_iter().find(|session| session.id == id)
+        let hooks = self.read_hooks();
+        self.sessions()
+            .get_mut(&id)
+            .map(|session| session.info(id, &hooks))
     }
 }
 
 struct HookReading {
-    events: HashMap<String, ActivityUpdate>,
+    events: Arc<HashMap<String, Option<ActivityUpdate>>>,
     invalid_lines: usize,
     error: Option<String>,
 }
@@ -564,61 +595,61 @@ impl RunningAgent {
         self.temporary = None;
     }
 
-    fn state(&self) -> &'static str {
+    fn process_state(&mut self) -> ProcessState {
         if self.error.is_some() {
-            return "failed";
+            return ProcessState::Failed;
         }
         let Some(terminal) = &self.terminal else {
-            return if self.was_stopped {
-                "stopped"
-            } else {
-                SETTING_UP
-            };
+            return ProcessState::Setup;
         };
-        match self.exit_code {
-            Some(_) if self.was_stopped => "stopped",
-            Some(0) => "exited",
-            Some(_) => "failed",
-            None if terminal.quiet_for() >= IDLE_AFTER => "waiting",
-            None => "running",
+        let code = match self.exit_code {
+            Some(code) => code,
+            None => match terminal.try_exit_status() {
+                Ok(Some(status)) => status.exit_code(),
+                Ok(None) => return ProcessState::Live(terminal.quiet_for()),
+                Err(error) => {
+                    self.error = Some(error.to_string());
+                    return ProcessState::Failed;
+                }
+            },
+        };
+        self.exit_code = Some(code);
+        if !self.was_stopped {
+            self.error = agent_sandbox::failure(code, || terminal.output_copy());
         }
+        ProcessState::Exited(code)
     }
 
     fn info(&mut self, id: u64, hooks: &HookReading) -> AgentSessionInfo {
-        if let Some(terminal) = &self.terminal {
-            match terminal.try_exit_status() {
-                Ok(Some(status)) => {
-                    let code = status.exit_code();
-                    self.exit_code = Some(code);
-                    if !self.was_stopped && self.error.is_none() {
-                        self.error = agent_sandbox::failure(code, &terminal.output_copy());
-                    }
-                }
-                Err(error) => self.error = Some(error.to_string()),
-                _ => {}
-            }
-        }
-        let state = self.state();
+        let process = self.process_state();
+        let observed = process.observe(
+            self.was_stopped,
+            hooks
+                .events
+                .get(&self.hook_session)
+                .and_then(Option::as_ref),
+        );
         let ran_for = self.started.elapsed();
-        let now = SystemTime::now();
-        if let (Some(terminal), Some(run)) = (&self.terminal, &mut self.run) {
-            run.hear(now, terminal.quiet_for(), IDLE_AFTER);
-        }
-        if matches!(state, "failed" | "stopped" | "exited") {
-            self.ran_for.get_or_insert(ran_for);
-            if let Some(run) = &mut self.run {
-                run.end(now);
+        if self.ran_for.is_none() {
+            let now = SystemTime::now();
+            if let (Some(terminal), Some(run)) = (&self.terminal, &mut self.run) {
+                let quiet = match process {
+                    ProcessState::Live(quiet) => quiet,
+                    _ => terminal.quiet_for(),
+                };
+                run.hear(now, quiet, IDLE_AFTER);
             }
-            self.discard_files();
+            if observed.phase.ended() {
+                self.ran_for = Some(ran_for);
+                if let Some(run) = &mut self.run {
+                    run.end(now);
+                }
+                self.discard_files();
+            }
         }
-        let update = hooks.events.get(&self.hook_session).filter(|_| {
-            self.terminal.is_some()
-                && self.exit_code.is_none()
-                && self.error.is_none()
-                && !self.was_stopped
-        });
+        let update = observed.update;
         let hook = update.map(|update| &update.activity);
-        let state = hook.map_or(state, |activity| activity.state());
+        let state = observed.phase.name();
         let guess_reason = if hooks.error.is_some() {
             "hook_unreadable"
         } else {
@@ -651,5 +682,56 @@ impl RunningAgent {
             resumed_from: self.resumed.as_ref().map(|past| past.from.clone()),
             resumed_title: self.resumed.as_ref().map(|past| past.title.clone()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent_hooks::HookEvent;
+
+    #[test]
+    fn chỉ_giữ_hook_của_phiên_còn_được_quản_lý() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("hooks.jsonl");
+        let supervisor =
+            AgentSupervisor::with_hook_state(Arc::new(Supervisor::new(16384)), path.clone());
+        let store = HookStore::new(path);
+        let mut agent = AgentDefinition::new("test", Path::new("/bin/sleep"), "local");
+        agent.enabled = true;
+        agent.arguments = vec!["30".into()];
+        assert!(
+            supervisor
+                .start(&agent, "main".into(), &root.path().join("missing"))
+                .is_err()
+        );
+        assert!(supervisor.read_hooks().events.is_empty());
+        let id = supervisor
+            .start(&agent, "main".into(), root.path())
+            .unwrap();
+        let key = supervisor.sessions()[&id].hook_session.clone();
+        let emit = |session: &str| {
+            store
+                .record(HookEvent {
+                    session: session.into(),
+                    session_id: None,
+                    event: "working".into(),
+                    at_ms: 1,
+                    question: None,
+                })
+                .unwrap()
+        };
+        emit(&key);
+        assert_eq!(supervisor.session(id).unwrap().source, "hook");
+        supervisor.stop(id).unwrap();
+        supervisor.forget(id).unwrap();
+        emit(&key);
+        for i in 0..256 {
+            emit(&format!("unknown:{i}"));
+        }
+        let snapshot = supervisor.read_hooks();
+        assert!(snapshot.events.is_empty());
+        assert_eq!(snapshot.invalid_lines, 257);
+        assert_eq!(supervisor.read_hooks().invalid_lines, 257);
     }
 }

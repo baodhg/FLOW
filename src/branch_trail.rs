@@ -170,19 +170,7 @@ pub fn capture(worktree: &Path) -> Result<StartPoint> {
     let captured_at = SystemTime::now();
     let path = canonical_worktree(worktree)?;
     let state = read_state(&path)?;
-    let reflog_path = git_path(&path, "logs/HEAD")?;
-    let reflog_offset = match fs::metadata(&reflog_path) {
-        Ok(metadata) => Some(metadata.len()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => {
-            return Err(Error::new(
-                ErrorCode::WorkspaceUnreadable,
-                "cannot inspect worktree HEAD reflog",
-            )
-            .caused_by(error));
-        }
-    };
-    let watch = watch_paths(&path)?;
+    let (watch, reflog_offset) = watch_paths(&path)?;
     Ok(StartPoint {
         worktree: state.worktree,
         branch: state.branch,
@@ -651,14 +639,42 @@ struct WorktreeStateWithPath {
     paths: PathsReading,
 }
 
-fn watch_paths(path: &Path) -> Result<Vec<FileStamp>> {
-    ["HEAD", "logs/HEAD", "packed-refs", "refs/heads"]
-        .into_iter()
-        .map(|name| {
-            let path = git_path(path, name)?;
-            file_stamp(path)
-        })
-        .collect()
+fn watch_paths(path: &Path) -> Result<(Vec<FileStamp>, Option<u64>)> {
+    let resolved = git_read(
+        path,
+        &[
+            "rev-parse",
+            "--git-path",
+            "HEAD",
+            "--git-path",
+            "logs/HEAD",
+            "--git-path",
+            "packed-refs",
+            "--git-path",
+            "refs/heads",
+        ],
+    )?;
+    let paths = resolved.lines().collect::<Vec<_>>();
+    let [head, reflog, packed, branches] = paths.as_slice() else {
+        return Err(Error::new(
+            ErrorCode::WorkspaceUnreadable,
+            "cannot resolve worktree watch paths",
+        ));
+    };
+    require(
+        paths.iter().all(|entry| !entry.is_empty()),
+        ErrorCode::WorkspaceUnreadable,
+        || "empty worktree watch path".to_owned(),
+    )?;
+    let reflog = file_stamp(path.join(reflog))?;
+    let offset = reflog.length;
+    let watch = vec![
+        file_stamp(path.join(head))?,
+        reflog,
+        file_stamp(path.join(packed))?,
+        file_stamp(path.join(branches))?,
+    ];
+    Ok((watch, offset))
 }
 
 fn file_stamp(path: PathBuf) -> Result<FileStamp> {
