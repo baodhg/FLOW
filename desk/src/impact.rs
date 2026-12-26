@@ -5,10 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
-const MAX_BYTES: usize = 256 * 1024;
+pub(crate) const MAX_BYTES: usize = 256 * 1024;
 const MAX_LINES: usize = 8192;
-const MAX_RETAINED: usize = 16 * 1024 * 1024;
-const MAX_EVENTS: usize = 2048;
+pub(crate) const MAX_RETAINED: usize = 16 * 1024 * 1024;
+pub(crate) const MAX_EVENTS: usize = 2048;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Operation {
@@ -72,7 +72,7 @@ pub struct Journal {
     receipts: BTreeMap<(String, String, String), Operation>,
 }
 
-fn validate_target(target: Target<'_>) -> Result<(), Failure> {
+pub(crate) fn validate_target(target: Target<'_>) -> Result<(), Failure> {
     let path = target.path;
     if path.len() > 4096
         || path.contains(['\\', ':'])
@@ -85,7 +85,7 @@ fn validate_target(target: Target<'_>) -> Result<(), Failure> {
     Ok(())
 }
 
-fn safe_lines<'a>(path: &str, text: &'a str) -> Result<Vec<&'a str>, Failure> {
+pub(crate) fn safe_lines<'a>(path: &str, text: &'a str) -> Result<Vec<&'a str>, Failure> {
     if text.len() > MAX_BYTES {
         return Err(Failure::Limit);
     }
