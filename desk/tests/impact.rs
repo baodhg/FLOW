@@ -159,3 +159,192 @@ fn không_nhận_phần_ngoài_patch_hoặc_đường_dẫn_nhạy_cảm() {
         );
     }
 }
+
+const C: Operation = Operation {
+    session: 1,
+    turn: 2,
+    item: 1,
+};
+
+#[test]
+fn hoàn_tác_một_phần_giữ_nguyên_phần_của_phiên_khác() {
+    let mut journal = Journal::default();
+    journal.record(change(A, 1, BASE, FIRST), PATCH).unwrap();
+    journal.record(change(B, 2, FIRST, SECOND), OTHER).unwrap();
+    let current = "timeout = 30\npermission = auto\n";
+    journal
+        .record(
+            change(C, 3, SECOND, current),
+            "@@ -1 +1 @@\n-timeout = 60\n+timeout = 30\n",
+        )
+        .unwrap();
+    assert_eq!(journal.owner(X, 1, current), Ok(None));
+    assert_eq!(journal.owner(X, 2, current), Ok(Some(B)));
+}
+
+#[test]
+fn không_cho_phép_patch_nhận_vơ_dòng_không_đổi() {
+    let mut journal = Journal::default();
+    assert_eq!(
+        journal.record(
+            change(A, 1, BASE, FIRST),
+            "@@ -1,2 +1,2 @@\n-timeout = 30\n-permission = ask\n+timeout = 60\n+permission = ask\n"
+        ),
+        Err(Failure::Patch)
+    );
+}
+
+use flow_desk::impact::{Impact, Scope};
+#[test]
+fn một_phiên_nhiều_cây_và_task_gồm_cả_phiên_con() {
+    let mut journal = Journal::default();
+    let y = Target { tree: 2, ..X };
+    journal.record(change(A, 1, BASE, FIRST), PATCH).unwrap();
+    journal
+        .record(
+            Change {
+                target: y,
+                ..change(C, 1, BASE, FIRST)
+            },
+            PATCH,
+        )
+        .unwrap();
+    journal.record(change(B, 2, FIRST, SECOND), OTHER).unwrap();
+    assert_eq!(journal.history(Scope::Session(1)).count(), 2);
+    assert_eq!(journal.history(Scope::Task(&[1, 2])).count(), 3);
+    assert_eq!(
+        journal
+            .history(Scope::Turn {
+                session: 1,
+                turn: 2
+            })
+            .next()
+            .unwrap()
+            .tree,
+        2
+    );
+    assert_eq!(journal.history(Scope::Worktree(1)).count(), 2);
+    assert_eq!(
+        journal
+            .history(Scope::Worktree(2))
+            .next()
+            .unwrap()
+            .changes()
+            .collect::<Vec<_>>(),
+        [(vec!["timeout = 30"], vec!["timeout = 60"])]
+    );
+    assert_eq!(
+        journal.current(Scope::Session(1), X, SECOND).unwrap(),
+        Impact {
+            added: vec![(1, A)],
+            removed: vec![(1, A)]
+        }
+    );
+    assert_eq!(
+        journal.current(Scope::Session(2), y, FIRST).unwrap(),
+        Impact::default()
+    );
+    assert_eq!(journal.owner(y, 1, FIRST), Ok(Some(C)));
+}
+
+#[test]
+fn sửa_chồng_giữ_lịch_sử_và_chỉ_gán_phần_còn_lại() {
+    let mut journal = Journal::default();
+    let third = "timeout = 120\npermission = ask\n";
+    journal.record(change(A, 1, BASE, FIRST), PATCH).unwrap();
+    journal
+        .record(
+            change(B, 2, FIRST, third),
+            "@@ -1 +1 @@\n-timeout = 60\n+timeout = 120\n",
+        )
+        .unwrap();
+    assert_eq!(
+        journal.current(Scope::Session(1), X, third).unwrap(),
+        Impact::default()
+    );
+    assert_eq!(journal.history(Scope::Session(1)).count(), 1);
+    assert_eq!(journal.owner(X, 1, third), Ok(Some(B)));
+    assert_eq!(journal.owner(X, 1, FIRST), Err(Failure::Unverified));
+}
+
+#[test]
+fn chèn_xóa_và_dịch_dòng_vẫn_nhớ_phiên_gốc() {
+    let mut journal = Journal::default();
+    let extra = "log\ntimeout = 60\npermission = ask\n";
+    journal.record(change(A, 1, BASE, FIRST), PATCH).unwrap();
+    journal
+        .record(change(B, 2, FIRST, extra), "@@ -0,0 +1 @@\n+log\n")
+        .unwrap();
+    assert_eq!(journal.owner(X, 2, extra), Ok(Some(A)));
+    assert_eq!(journal.owner(X, 1, extra), Ok(Some(B)));
+    journal
+        .record(change(C, 3, extra, FIRST), "@@ -1 +0,0 @@\n-log\n")
+        .unwrap();
+    assert_eq!(
+        journal.current(Scope::Session(2), X, FIRST).unwrap(),
+        Impact::default()
+    );
+    assert_eq!(journal.owner(X, 1, FIRST), Ok(Some(A)));
+}
+
+#[test]
+fn ngắt_nguồn_thì_dừng_gán_cây_cũ_và_không_trộn_với_cây_tái_tạo() {
+    let mut journal = Journal::default();
+    journal.record(change(A, 1, BASE, FIRST), PATCH).unwrap();
+    assert_eq!(
+        journal.record(change(B, 3, FIRST, SECOND), OTHER),
+        Err(Failure::Revision)
+    );
+    assert_eq!(
+        journal.record(change(B, 2, BASE, FIRST), PATCH),
+        Err(Failure::Revision)
+    );
+    journal.interrupt(1);
+    assert_eq!(journal.owner(X, 1, FIRST), Err(Failure::Unverified));
+    assert_eq!(
+        journal.record(change(B, 2, FIRST, SECOND), OTHER),
+        Err(Failure::Unverified)
+    );
+    let y = Target { tree: 2, ..X };
+    journal
+        .record(
+            Change {
+                target: y,
+                ..change(B, 1, BASE, FIRST)
+            },
+            PATCH,
+        )
+        .unwrap();
+    assert_eq!(journal.owner(y, 1, FIRST), Ok(Some(B)));
+    assert_eq!(journal.history(Scope::Session(1)).count(), 1);
+}
+
+#[test]
+fn nhiều_khối_kiểm_tra_cả_khoảng_trống() {
+    let mut journal = Journal::default();
+    let old = "a\nb\nc\n";
+    let new = "x\ny\nb\nz\n";
+    let patch = "@@ -1 +1,2 @@\n-a\n+x\n+y\n@@ -3 +4 @@\n-c\n+z\n";
+    assert_eq!(
+        journal.record(change(A, 1, old, "x\ny\np\nz\n"), patch),
+        Err(Failure::Patch)
+    );
+    journal.record(change(A, 1, old, new), patch).unwrap();
+    assert_eq!(journal.owner(X, 3, new), Ok(None));
+    assert_eq!(journal.owner(X, 4, new), Ok(Some(A)));
+}
+
+#[test]
+fn giới_hạn_không_nhận_thêm_nhưng_giữ_bằng_chứng_cũ() {
+    let mut journal = Journal::default();
+    journal.record(change(A, 1, BASE, FIRST), PATCH).unwrap();
+    assert_eq!(
+        journal.record(change(B, 2, FIRST, &"a\n".repeat(8193)), OTHER),
+        Err(Failure::Limit)
+    );
+    assert_eq!(
+        journal.record(change(B, 2, FIRST, SECOND), &"X".repeat(262145)),
+        Err(Failure::Limit)
+    );
+    assert_eq!(journal.owner(X, 1, FIRST), Ok(Some(A)));
+}

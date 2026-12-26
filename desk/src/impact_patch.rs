@@ -70,7 +70,8 @@ pub(crate) fn verify(old: &[&str], new: &[&str], patch: &str) -> Result<Vec<Edit
                 lines.next();
                 b += 1;
             }
-            if (from, to) == (a, b) || old[from..a] == new[to..b] {
+            let removed: std::collections::BTreeSet<_> = old[from..a].iter().copied().collect();
+            if (from, to) == (a, b) || new[to..b].iter().any(|line| removed.contains(line)) {
                 return Err(Failure::Patch);
             }
             edits.push(Edit {

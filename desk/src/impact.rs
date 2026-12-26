@@ -51,15 +51,17 @@ pub struct Entry {
     pub tree: u64,
     pub path: String,
     pub revision: u64,
-    pub before: Arc<str>,
-    pub after: Arc<str>,
+    before: Arc<str>,
+    after: Arc<str>,
     pub edits: Vec<Edit>,
 }
 
 struct Track {
     base: Arc<str>,
     latest: usize,
-    owners: Vec<Option<usize>>,
+    lines: Vec<Line>,
+    removed: Vec<Option<usize>>,
+    interrupted: bool,
 }
 
 #[derive(Default)]
@@ -173,6 +175,9 @@ impl Journal {
         }
         let key = (target.tree, target.path.to_owned());
         let track = self.files.get(&key);
+        if track.is_some_and(|t| t.interrupted) {
+            return Err(Failure::Unverified);
+        }
         let previous = track.map(|t| &self.history[t.latest]);
         if previous.map_or(Some(1), |e| e.revision.checked_add(1)) != Some(revision)
             || previous.is_some_and(|e| e.after.as_ref() != before)
@@ -189,7 +194,8 @@ impl Journal {
             + before.len()
             + after.len()
             + edits.len() * size_of::<Edit>()
-            + new.len() * size_of::<Option<usize>>();
+            + old.len() * size_of::<Option<usize>>()
+            + new.len() * size_of::<Line>();
         if self.retained + cost > MAX_RETAINED {
             return Err(Failure::Limit);
         }
@@ -199,18 +205,11 @@ impl Journal {
         let track = self.files.entry(key).or_insert_with(|| Track {
             base: before.clone(),
             latest,
-            owners: vec![None; old.len()],
+            lines: (0..old.len()).map(Line::original).collect(),
+            removed: vec![None; old.len()],
+            interrupted: false,
         });
-        for edit in edits.iter().rev() {
-            track.owners.splice(
-                edit.old.clone(),
-                std::iter::repeat_n(Some(latest), edit.new.len()),
-            );
-        }
-        if track.base == after {
-            track.owners.fill(None)
-        }
-        track.latest = latest;
+        track.apply(latest, &edits, &new);
         self.history.push(Entry {
             operation,
             tree: target.tree,
@@ -224,23 +223,183 @@ impl Journal {
         Ok(())
     }
 
+    pub fn history(&self, scope: Scope<'_>) -> impl Iterator<Item = &Entry> {
+        self.history
+            .iter()
+            .filter(move |entry| scope.includes(entry.operation, entry.tree))
+    }
+
+    pub fn interrupt(&mut self, tree: u64) {
+        for ((id, _), track) in &mut self.files {
+            if *id == tree {
+                track.interrupted = true
+            }
+        }
+    }
+
+    fn checked(&self, target: Target<'_>, current: &str) -> Result<&Track, Failure> {
+        validate_target(target)?;
+        let track = self
+            .files
+            .get(&(target.tree, target.path.to_owned()))
+            .ok_or(Failure::Unverified)?;
+        if track.interrupted || self.history[track.latest].after.as_ref() != current {
+            return Err(Failure::Unverified);
+        }
+        Ok(track)
+    }
+
     pub fn owner(
         &self,
         target: Target<'_>,
         line: usize,
         current: &str,
     ) -> Result<Option<Operation>, Failure> {
-        let track = self
-            .files
-            .get(&(target.tree, target.path.to_owned()))
-            .ok_or(Failure::Unverified)?;
-        if self.history[track.latest].after.as_ref() != current {
-            return Err(Failure::Unverified);
-        }
-        let owner = track
-            .owners
+        let track = self.checked(target, current)?;
+        let row = track
+            .lines
             .get(line.checked_sub(1).ok_or(Failure::Unverified)?)
             .ok_or(Failure::Unverified)?;
-        Ok(owner.map(|id| self.history[id].operation))
+        Ok(row.owner.map(|id| self.history[id].operation))
+    }
+
+    pub fn current(
+        &self,
+        scope: Scope<'_>,
+        target: Target<'_>,
+        current: &str,
+    ) -> Result<Impact, Failure> {
+        let track = self.checked(target, current)?;
+        let collect = |index: usize, id: Option<usize>| {
+            let operation = self.history[id?].operation;
+            scope
+                .includes(operation, target.tree)
+                .then_some((index + 1, operation))
+        };
+        Ok(Impact {
+            added: track
+                .lines
+                .iter()
+                .enumerate()
+                .filter_map(|(i, line)| collect(i, line.owner))
+                .collect(),
+            removed: track
+                .removed
+                .iter()
+                .enumerate()
+                .filter_map(|(i, id)| collect(i, *id))
+                .collect(),
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Scope<'a> {
+    Session(u64),
+    Turn { session: u64, turn: u64 },
+    Task(&'a [u64]),
+    Worktree(u64),
+}
+
+impl Scope<'_> {
+    fn includes(self, op: Operation, tree: u64) -> bool {
+        match self {
+            Self::Session(id) => op.session == id,
+            Self::Turn { session, turn } => op.session == session && op.turn == turn,
+            Self::Task(members) => members.contains(&op.session),
+            Self::Worktree(id) => id == tree,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Default)]
+pub struct Impact {
+    pub added: Vec<(usize, Operation)>,
+    pub removed: Vec<(usize, Operation)>,
+}
+
+impl Entry {
+    pub fn changes(&self) -> impl Iterator<Item = (Vec<&str>, Vec<&str>)> {
+        let before: Vec<_> = self.before.lines().collect();
+        let after: Vec<_> = self.after.lines().collect();
+        self.edits.iter().map(move |edit| {
+            (
+                before[edit.old.clone()].to_vec(),
+                after[edit.new.clone()].to_vec(),
+            )
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Line {
+    origin: Option<usize>,
+    owner: Option<usize>,
+}
+impl Line {
+    fn original(index: usize) -> Self {
+        Self {
+            origin: Some(index),
+            owner: None,
+        }
+    }
+}
+
+impl Track {
+    fn apply(&mut self, latest: usize, edits: &[Edit], new: &[&str]) {
+        let mut lines = Vec::with_capacity(new.len());
+        let mut start = 0;
+        for edit in edits {
+            lines.extend_from_slice(&self.lines[start..edit.old.start]);
+            let old = &self.lines[edit.old.clone()];
+            for row in old {
+                if let Some(origin) = row.origin {
+                    self.removed[origin] = Some(latest)
+                }
+            }
+            for offset in 0..edit.new.len() {
+                lines.push(Line {
+                    origin: old.get(offset).and_then(|line| line.origin),
+                    owner: Some(latest),
+                });
+            }
+            start = edit.old.end;
+        }
+        lines.extend_from_slice(&self.lines[start..]);
+        self.lines = lines;
+        self.latest = latest;
+        self.restore(new);
+    }
+
+    fn restore(&mut self, new: &[&str]) {
+        let base: Vec<_> = self.base.lines().collect();
+        let (mut a, mut b) = (0, 0);
+        for i in 0..=new.len() {
+            if i < new.len() && self.lines[i].owner.is_some() {
+                continue;
+            }
+            let end = self
+                .lines
+                .get(i)
+                .and_then(|l| l.origin)
+                .unwrap_or(base.len());
+            if base[a..end] == new[b..i] {
+                for (offset, line) in self.lines[b..i].iter_mut().enumerate() {
+                    *line = Line::original(a + offset);
+                }
+                self.removed[a..end].fill(None);
+            } else {
+                for (offset, line) in self.lines[b..i].iter_mut().enumerate() {
+                    if let Some(origin) = line.origin
+                        && base[origin] == new[b + offset]
+                    {
+                        line.owner = None;
+                        self.removed[origin] = None;
+                    }
+                }
+            }
+            a = end + 1;
+            b = i + 1;
+        }
     }
 }
