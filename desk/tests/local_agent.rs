@@ -539,28 +539,6 @@ fn opencode_chỉ_ra_được_loopback_và_chỉ_ghi_được_dữ_liệu_cùng_
 }
 
 #[test]
-fn opencode_có_sẵn_trong_danh_sách_và_tiếp_tục_phiên_bằng_cờ_session() -> TestResult {
-    let home = TempDir::new()?;
-    let settings = SettingsFile::new(home.path().join("settings.json"));
-    let list = AgentRegistry::over(settings, SearchPath::inherited()).list()?;
-    let listed = list
-        .agents
-        .iter()
-        .find(|agent| agent.name == "opencode")
-        .ok_or("opencode is missing")?;
-    assert_eq!(listed.provider, "local");
-    assert!(!listed.enabled);
-    assert_eq!(listed.default_program.as_deref(), Some("opencode"));
-
-    let agent = AgentDefinition::new("work", Path::new("/opt/bin/opencode"), "local");
-    let launch = Launch::resuming(&agent, Permission::Ask, "ses_1")?;
-    assert_eq!(launch.arguments, ["--session", "ses_1", "--standalone"]);
-    let choices = choices_of(&agent).ok_or("no choices")?;
-    assert!(choices.models.is_empty() && choices.efforts.is_empty());
-    Ok(())
-}
-
-#[test]
 fn cấu_hình_cá_nhân_có_thể_đổi_quyền_thì_không_chạy_và_không_sửa_tệp() -> TestResult {
     for (name, rule) in [
         ("opencode.json", "allow"),
@@ -675,5 +653,27 @@ fn không_thay_quyền_cấm_trong_biến_cá_nhân_bằng_quyền_cho_phép() -
         );
         assert!(!bench.recorded("done").exists());
     }
+    Ok(())
+}
+
+#[test]
+fn opencode_có_sẵn_trong_danh_sách_và_tiếp_tục_phiên_bằng_cờ_session() -> TestResult {
+    let home = TempDir::new()?;
+    let settings = SettingsFile::new(home.path().join("settings.json"));
+    let list = AgentRegistry::over(settings, SearchPath::inherited()).list()?;
+    let listed = list
+        .agents
+        .iter()
+        .find(|agent| agent.name == "opencode")
+        .ok_or("opencode is missing")?;
+    assert_eq!(listed.provider, "local");
+    assert!(!listed.enabled);
+    assert_eq!(listed.default_program.as_deref(), Some("opencode"));
+
+    let agent = AgentDefinition::new("work", Path::new("/opt/bin/opencode"), "local");
+    let launch = Launch::resuming(&agent, Permission::Ask, "ses_1")?;
+    assert_eq!(launch.arguments, ["--session", "ses_1", "--standalone"]);
+    let choices = choices_of(&agent).ok_or("no choices")?;
+    assert!(choices.models.is_empty() && choices.efforts.is_empty());
     Ok(())
 }
