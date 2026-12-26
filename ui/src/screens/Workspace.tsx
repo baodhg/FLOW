@@ -702,7 +702,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
                     {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} onContext={(hit) => attach(hit.repository, nameIn(hit.repository, hit.path), hit.start_line, hit.text.split("\n"))} />}
                     {right.panel === "ask" && <AskPanel key={asking.scope} state={asking} place={branchOf(place)} focusTurn={askTurn} onOpen={(worktree, { path, start_line }) => openFile(worktree, path, start_line)} onModelSettings={onModelSettings} />}
                     {right.panel === "changes" && (diffGroup && isShown ?
-                      <SessionChanges key={groupKey} active={diffGroup.active} others={diffGroup.others} included={includedByTab[groupKey] ?? []}
+                      <SessionChanges branches={agents.branches} key={groupKey} active={diffGroup.active} others={diffGroup.others} included={includedByTab[groupKey] ?? []}
                         toggle={(id) => setIncludedByTab((all) => ({ ...all, [groupKey]: toggleSource(all[groupKey] ?? [], id) }))}>
                         {treeChanges()}
                       </SessionChanges> : treeChanges())}

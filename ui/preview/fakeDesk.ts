@@ -103,9 +103,22 @@ const worktrees = (): WorktreeList => ({
   skipped: 0,
 });
 
+const sampleFiles = [
+  {path: "src/settings.ts", status: "modified", before: "timeout: 30,", after: "timeout: 60,"},
+  {path: "desk/src/activity.rs", status: "added", after: "pub struct Activity;"},
+  {path: "desk/src/legacy.rs", status: "deleted", before: "pub struct Legacy;"},
+  {path: "ui/src/Activity.tsx", status: "modified", before: "const live = false;", after: "const live = true;"},
+] as const;
+
+const modelFiles = [
+  {path: "src/settings.ts", status: "modified", before: 'permission: "ask",', after: 'permission: "auto",'},
+  {path: "desk/src/catalog.rs", status: "added", after: "pub struct Catalog;"},
+  {path: "src/model.rs", status: "modified", before: "let retries = 1;", after: "let retries = 3;"},
+] as const;
+
 const statuses = (): BranchStatus[] =>
   TREES.map((worktree, index) => {
-    const files = FILES.slice(index * 2, index * 2 + index * 2).map((path, order) => ({
+    const files = index > 0 ? (index === 1 ? sampleFiles : modelFiles).map(({path,status}, i) => ({path,status,changed_at: OPENED_AT, sessions: i === 3 ? [1,4] : [4]})) : FILES.slice(index * 2, index * 2 + index * 2).map((path, order) => ({
       path,
       status: order === 0 ? ("modified" as const) : ("added" as const),
       changed_at: OPENED_AT - order * 45_000,
@@ -302,7 +315,13 @@ const handlers: Record<string, Handler> = {
         worktree: String(worktree),
         base_branch: "main",
         merge_base: "eb19188",
-        files: [
+        files: mode === "since_start" ? (worktree === "tree-1" ? sampleFiles : modelFiles).map((file) => ({
+          path: file.path, status: file.status, old_path: null,
+          hunks: [{header: file.status === "added" ? "@@ -0,0 +1 @@" : file.status === "deleted" ? "@@ -1 +0,0 @@" : "@@ -1 +1 @@", lines: [
+            ...("before" in file ? [{kind: "-",old_line:1,new_line:null,text:file.before}] : []),
+            ...("after" in file ? [{kind: "+",old_line:null,new_line:1,text:file.after}] : []),
+          ]}],
+        })) : [
           {
             path: "ui/src/screens/Workspace.tsx",
             status: "modified",

@@ -34,3 +34,13 @@ test("hai kho trùng tên nằm ở hai thư mục khác nhau không được gh
   const choices = trees.map((tree) => ({ ...tree, repository: "api", repository_root: tree.id === "two" ? "/b/api" : "/a/api" }));
   assert.deepEqual(diffSources(11, ".", sessions, choices)?.others.map((source) => source.id), [12]);
 });
+
+test("trạng thái theo tệp lấy từ Git, thêm dòng trong tệp cũ vẫn là M", async () => {
+  const { sessionRows } = await import("./sessionDiff.ts");
+  const verified = [{path:"a", added:[[1,"new"]] as [number,string][], removed:[], problem:null}];
+  const paths = (["modified","added","deleted","untracked"] as const).map((status,i)=>({path:"abcd"[i]!,status,sessions:i===3?[12]:[11,12],changed_at:1}));
+  const rows = sessionRows(11,verified,paths);
+  assert.deepEqual(rows.map(row=>[row.path,row.status,!!row.verified]),[["a","modified",true],["b","added",false],["c","deleted",false]]);
+  assert.equal(sessionRows(11,verified,[])[0]?.status,"modified");
+  assert.equal(sessionRows(11,[],paths)[0]?.sessions.length,2);
+});

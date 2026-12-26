@@ -5,11 +5,24 @@
 .ws-session-scroll { overflow: auto; min-height: 0; }
 .ws-session-source { font-size: 12px; color: var(--fl-ink); }
 .ws-session-source header { flex-wrap: wrap; }
-.ws-session-source header span { color: var(--fl-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ws-session-source article { border-bottom: 1px solid var(--fl-line); }
-.ws-session-source article > b { display: block; padding: 10px; overflow-wrap: anywhere; font-weight: 600; }
+.ws-session-source > header > span { flex: 1; color: var(--fl-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ws-session-source p { margin: 10px; color: var(--fl-muted); line-height: 1.5; overflow-wrap: anywhere; }
-.ws-session-code { overflow-x: auto; font: 12px/1.65 var(--fl-font-code); }
-.ws-session-code > div { display: flex; width: max-content; min-width: 100%; white-space: pre; }
+.ws-session-code { overflow: auto; font: 13px/1.65 var(--fl-font-code); }
+.ws-session-code div { display: flex; width: max-content; min-width: 100%; white-space: pre; }
 .ws-session-code span { min-width: 5ch; padding: 0 8px; color: var(--fl-muted); user-select: none; }
 .ws-session-code code { padding-right: 8px; unicode-bidi: isolate; }
+.ws-session-source header > b, .ws-session-source h4 span { color: var(--fl-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.ws-session-source header { padding: 12px; }
+.ws-session-source .rv-files { padding-bottom: 10px; }
+.ws-session-source h4 { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--fl-muted); margin: 10px 7px 5px; }
+.ws-session-source .rv-file { min-height: 32px; gap: 5px; }
+.ws-session-source .rv-file > svg { flex: none; width: 15px; height: 15px; color: var(--fl-muted); }
+.ws-session-source .rv-file em { font-size: 11px; font-weight: 400; }
+.ws-session-source + .ws-session-source { border-top: 1px solid var(--fl-line); }
+.ws-session-detail { margin: auto; padding: 0; color: var(--fl-ink); background: var(--fl-surface); border: 1px solid var(--fl-line); border-radius: 14px; width: min(880px, 90vw); max-height: 80vh; box-shadow: 0 16px 64px #0003; }
+.ws-session-detail[open] { display: flex; flex-direction: column; }
+.ws-session-detail::backdrop { background: #080b1366; }
+.ws-session-detail strong { flex: 1; font-size: 14px; overflow-wrap: anywhere; }
+.ws-session-detail .ws-session-code { padding: 0 0 16px; }
+.ws-session-detail .ws-session-code span { min-width: 8ch; text-align: right; }
+.ws-session-detail .ws-session-code p { font-family: var(--fl-font-code); }

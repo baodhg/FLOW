@@ -1,4 +1,4 @@
-import type { AgentSession, WorktreeChoice } from "./core";
+import type { AgentSession, ChangedFile, SessionDiff, WorktreeChoice } from "./core";
 
 type Session = Pick<AgentSession, "id" | "name" | "worktree" | "codex_stdio">;
 type Tree = Pick<WorktreeChoice, "id" | "path" | "repository_root" | "branch">;
@@ -27,4 +27,24 @@ export function diffSources(id: number, selected: string, sessions: Session[], t
 
 export function toggleSource(ids: number[], id: number) {
   return ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id];
+}
+
+export interface SessionRow {
+  path: string;
+  status: ChangedFile["status"];
+  sessions: number[];
+  verified?: SessionDiff["files"][number];
+}
+
+export function sessionRows(id: number, files: SessionDiff["files"], changes: ChangedFile[]) {
+  const git = new Map(changes.map((file) => [file.path, file]));
+  const rows: SessionRow[] = files.map((file) => {
+    const entry = git.get(file.path);
+    git.delete(file.path);
+    return { path: file.path, status: entry?.status ?? "modified", sessions: entry?.sessions ?? [], verified: file };
+  });
+  for (const file of git.values()) {
+    if (file.sessions.includes(id)) rows.push(file);
+  }
+  return rows;
 }
