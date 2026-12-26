@@ -1,6 +1,7 @@
 pub mod agent_hooks;
 pub mod agent_launch;
 pub mod agent_mcp_config;
+pub mod agent_sandbox;
 pub mod agents;
 pub mod ask;
 pub mod branches;

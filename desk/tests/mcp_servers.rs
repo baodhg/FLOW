@@ -464,9 +464,11 @@ fn sharing_bench() -> (Bench, String, String) {
     let on = json!({ one.clone(): true });
     let agents: Vec<Value> = ["claude", "codex"]
         .map(|name| {
+            let state = ["CLAUDE_CONFIG_DIR", "CODEX_HOME"].map(|key| (key, bench.at("bin")));
             json!({
                 "name": name,
                 "program": bench.program(&format!("bin/{name}"), FAKE_AGENT),
+                "environment": BTreeMap::from(state),
                 "arguments": ["--typed"],
                 "provider": "x",
                 "enabled": true,

@@ -1,4 +1,4 @@
-use super::adapter::{Adapter, LaunchOptions, McpConfig, McpDelivery};
+use super::adapter::{Adapter, LaunchOptions, McpConfig, McpDelivery, Network, StateFolder};
 use super::{Choice, CliOption};
 use crate::model_catalog;
 
@@ -52,6 +52,14 @@ pub(super) const ADAPTER: Adapter = Adapter {
     resume: Some(|id| vec!["resume".to_owned(), id.to_owned()]),
     mcp: Some(McpDelivery::TomlOverrides),
     config: Some(McpConfig::Toml("~/.codex/config.toml")),
+    network: Network::Cloud,
+    state: Some(StateFolder {
+        variable: "CODEX_HOME",
+        folder: ".codex",
+        home_prefixes: &[],
+        read_only: &["hooks.json", "packages"],
+        temporary_variable: None,
+    }),
 };
 
 impl<'a> CliOption<'a> {

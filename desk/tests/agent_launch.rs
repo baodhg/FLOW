@@ -52,11 +52,7 @@ fn is_alive(pid: &str) -> Result<bool, Box<dyn Error>> {
 fn agent_được_tìm_và_chạy_bằng_path_của_shell_đăng_nhập() -> TestResult {
     let home = TempDir::new()?;
     let bin = home.path().join("only here/bin");
-    let seen = home.path().join("seen");
-    program(
-        &bin.join("claude"),
-        &format!("printf '%s' \"$PATH\" > '{}'", seen.display()),
-    )?;
+    program(&bin.join("claude"), "printf '%s' \"$PATH\" > seen")?;
     let expected = format!("{}:/usr/bin:/bin", bin.display());
     let shell = login_shell(
         home.path(),
@@ -68,10 +64,29 @@ fn agent_được_tìm_và_chạy_bằng_path_của_shell_đăng_nhập() -> Tes
 
     let repo = repository(home.path())?;
     let registry = registry(home.path(), path);
+    registry.save_launch(
+        &AgentChange::Agent {
+            name: "claude".to_owned(),
+            program: "claude".to_owned(),
+            model: None,
+            effort: None,
+            permission: None,
+            arguments: Vec::new(),
+            environment: vec![state_in(home.path(), "CLAUDE_CONFIG_DIR")],
+        },
+        |_| true,
+    )?;
     registry.set_agent_enabled("claude", true)?;
     run(registry, "claude", &repo)?;
-    assert_eq!(fs::read_to_string(&seen)?, expected);
+    assert_eq!(fs::read_to_string(repo.join("seen"))?, expected);
     Ok(())
+}
+
+fn state_in(home: &Path, name: &str) -> EnvironmentChange {
+    EnvironmentChange {
+        name: name.to_owned(),
+        value: Some(home.join("state").to_string_lossy().into_owned()),
+    }
 }
 
 fn repository(home: &Path) -> Result<PathBuf, Box<dyn Error>> {
@@ -126,13 +141,9 @@ fn run(registry: AgentRegistry, agent: &str, repo: &Path) -> TestResult {
 #[test]
 fn agent_chạy_đúng_tham_số_và_biến_môi_trường_đã_xác_nhận() -> TestResult {
     let home = TempDir::new()?;
-    let seen = home.path().join("seen");
     let codex = program(
         &home.path().join("tools/codex"),
-        &format!(
-            "printf '%s|' \"$@\" \"$EXTRA\" \"$FLOW_TERMINAL_SESSION\" > '{}'",
-            seen.display()
-        ),
+        "printf '%s|' \"$@\" \"$EXTRA\" \"$FLOW_TERMINAL_SESSION\" > seen",
     )?;
     let registry = registry(home.path(), SearchPath::inherited());
     let change = |name: &str| EnvironmentChange {
@@ -147,13 +158,18 @@ fn agent_chạy_đúng_tham_số_và_biến_môi_trường_đã_xác_nhận() ->
             effort: Some("low".to_owned()),
             permission: Some(Permission::Auto),
             arguments: vec!["a b".to_owned(), "$HOME;x".to_owned()],
-            environment: vec![change("EXTRA"), change("FLOW_TERMINAL_SESSION")],
+            environment: vec![
+                change("EXTRA"),
+                change("FLOW_TERMINAL_SESSION"),
+                state_in(home.path(), "CODEX_HOME"),
+            ],
         },
         |_| true,
     )?;
     registry.set_agent_enabled("codex", true)?;
-    run(registry, "codex", &repository(home.path())?)?;
-    let seen = fs::read_to_string(&seen)?;
+    let repo = repository(home.path())?;
+    run(registry, "codex", &repo)?;
+    let seen = fs::read_to_string(repo.join("seen"))?;
     let session = seen
         .strip_prefix(
             "--approve-for-me|-m|gpt-6-sol|-c|model_reasoning_effort=low|a b|$HOME;x|mine|",

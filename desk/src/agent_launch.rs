@@ -14,7 +14,7 @@ mod claude;
 mod codex;
 
 pub use adapter::Family;
-pub(crate) use adapter::{McpConfig, McpDelivery};
+pub(crate) use adapter::{McpConfig, McpDelivery, Network, StateFolder};
 
 const MAX_REVIEW_CHARACTERS: usize = 2000;
 const MAX_ENVIRONMENT_BYTES: usize = 8 * 1024;
