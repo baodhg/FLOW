@@ -65,6 +65,34 @@ fn resolve(base: &Path, pointer: &str) -> Result<PathBuf> {
     Ok(base.join(path))
 }
 
+fn admin_folder(path: &Path, marker: &str) -> Result<PathBuf> {
+    resolve(
+        path,
+        marker
+            .strip_prefix("gitdir: ")
+            .context("invalid worktree .git file")?,
+    )
+}
+
+pub struct LinkedGit {
+    pub common: PathBuf,
+    pub admin: PathBuf,
+}
+
+pub fn linked_git(path: &Path) -> Result<LinkedGit> {
+    let marker = open(&path.join(".git"), false)?;
+    let admin = admin_folder(path, &pointer(&marker)?)?;
+    let root = admin
+        .ancestors()
+        .nth(3)
+        .context("worktree does not belong to a repository")?;
+    Worktree::bind(root, path)?;
+    Ok(LinkedGit {
+        common: root.join(".git"),
+        admin,
+    })
+}
+
 impl Worktree {
     pub fn bind(root: &Path, path: &Path) -> Result<Self> {
         let mut handles = vec![open(root, true)?, open(path, true)?];
@@ -74,11 +102,7 @@ impl Worktree {
             let marker = path.join(".git");
             let forward = open(&marker, false)?;
             let text = pointer(&forward)?;
-            let admin = resolve(
-                path,
-                text.strip_prefix("gitdir: ")
-                    .context("invalid worktree .git file")?,
-            )?;
+            let admin = admin_folder(path, &text)?;
             ensure!(
                 admin.parent() == Some(registry.as_path()),
                 "worktree does not belong to the approved repository"

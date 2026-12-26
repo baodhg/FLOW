@@ -48,6 +48,10 @@ impl Desk {
                     "name": name,
                     "program": recorder(&base, name),
                     "arguments": ["--search"],
+                    "environment": {
+                        "CLAUDE_CONFIG_DIR": base.join("bin"),
+                        "CODEX_HOME": base.join("bin"),
+                    },
                     "provider": "local",
                     "enabled": true,
                 })
@@ -110,7 +114,7 @@ impl Desk {
     }
 
     fn hook_key(&self, agent: &str) -> String {
-        let path = self.base.join(format!("{agent}.seen.hook"));
+        let path = self.base.join(format!("bin/{agent}.seen.hook"));
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
             if let Ok(text) = fs::read_to_string(&path)
@@ -179,7 +183,7 @@ impl Desk {
     }
 
     fn recorded(&self, name: &str) -> String {
-        let path = self.base.join(format!("{name}.seen"));
+        let path = self.base.join(format!("bin/{name}.seen"));
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
             match fs::read_to_string(&path) {
@@ -207,7 +211,7 @@ fn git(folder: &Path, arguments: &[&str]) {
 fn recorder(base: &Path, name: &str) -> PathBuf {
     let program = base.join("bin").join(name);
     fs::create_dir_all(base.join("bin")).unwrap();
-    let seen = base.join(format!("{name}.seen"));
+    let seen = base.join(format!("bin/{name}.seen"));
     let script = format!(
         "#!/bin/sh\nprintf '%s\\n' \"$FLOW_AGENT_HOOK_SESSION\" > '{}.hook'\n{{ pwd -P; printf '%s\\n' \"$@\" end; }} > '{}'\nsleep 60\n",
         seen.display(),
@@ -251,7 +255,10 @@ fn tiếp_tục_phiên_chạy_lệnh_của_agent_trong_đúng_thư_mục_cũ() {
     desk.resume(CODEX_ID).unwrap();
     assert_eq!(
         desk.recorded("codex"),
-        format!("{}\nresume\n{CODEX_ID}\n--search\nend\n", repo.display())
+        format!(
+            "{}\nresume\n{CODEX_ID}\n--sandbox\nread-only\n-c\napproval_policy=on-request\n-c\napprovals_reviewer=user\n--search\nend\n",
+            repo.display()
+        )
     );
     desk.call("stop_agent_session", json!({ "id": session["id"] }))
         .unwrap();
@@ -294,7 +301,7 @@ fn không_tiếp_tục_khi_thư_mục_mất_không_phải_git_hoặc_mã_lạ() 
         desk.call("list_agent_sessions", json!({})).unwrap(),
         json!([])
     );
-    assert!(!desk.base.join("claude.seen").exists());
+    assert!(!desk.base.join("bin/claude.seen").exists());
 }
 
 #[test]
@@ -369,8 +376,8 @@ fn không_chuyển_mã_phiên_cũ_cho_cli_khác_dù_tên_agent_vẫn_như_cũ() 
         desk.call("list_agent_sessions", json!({})).unwrap(),
         json!([])
     );
-    assert!(!desk.base.join("codex.seen").exists());
-    assert!(!desk.base.join("claude.seen").exists());
+    assert!(!desk.base.join("bin/codex.seen").exists());
+    assert!(!desk.base.join("bin/claude.seen").exists());
 }
 
 fn claude_hook(id: &str) -> Value {

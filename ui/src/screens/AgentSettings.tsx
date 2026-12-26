@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { PERMISSIONS, agentChange, argumentGroups, permissionLabel, splitArguments, splitVariables, withoutGroup } from "../agentArguments";
+import { DESK_SANDBOX_NOTE, PERMISSIONS, agentChange, argumentGroups, argumentNotes, permissionLabel, splitArguments, splitVariables, withoutGroup } from "../agentArguments";
 import type { AgentEdit } from "../agentArguments";
 import { agentNote } from "../agentText";
 import type { AgentChange, AgentChoice, ConfiguredAgent, Permission } from "../core";
@@ -127,6 +127,7 @@ interface Chip {
   key: string;
   text: string;
   isDanger?: boolean;
+  tip?: string;
   onRemove?: () => void;
 }
 
@@ -137,7 +138,7 @@ function Chips({ label, placeholder, chips, onAdd }: { label: string; placeholde
     <>
       <div className="st-chips" onClick={(event) => event.target === event.currentTarget && field.current?.focus()}>
         {chips.map((chip) => (
-          <span key={chip.key} className="st-chip" data-danger={chip.isDanger || undefined}>
+          <span key={chip.key} className="st-chip" data-danger={chip.isDanger || undefined} data-tip={chip.tip}>
             <code>{chip.text}</code>
             {chip.onRemove && (
               <button type="button" aria-label={`Xoá ${chip.text}`} onClick={chip.onRemove}>
@@ -176,6 +177,7 @@ function AgentFields({ agent, allAgents, onEdit, onRefresh, refreshing }: { agen
     return onEdit({ environment: [...new Map([...environment, ...variables].map((variable) => [variable.name, variable])).values()] });
   };
   const chips: Chip[] = [
+    ...(agent.desk_sandbox === null ? [] : [{ key: "sandbox", text: agent.desk_sandbox, tip: DESK_SANDBOX_NOTE }]),
     ...agent.added.map(({ choice, text }) => ({ key: choice, text, isDanger: choice === "permission" && agent.is_unrestricted, onRemove: choice === "permission" && shown === "ask" ? undefined : () => edit(DEFAULT_CHOICE[choice]) })),
     ...argumentGroups(agent.arguments).map((group) => ({ key: `${group.from}:${group.text}`, text: group.text, onRemove: () => edit({ arguments: withoutGroup(agent.arguments, group) }) })),
   ];
@@ -216,7 +218,7 @@ function AgentFields({ agent, allAgents, onEdit, onRefresh, refreshing }: { agen
           {agent.model_catalog_error && <small className="fl-setting-error" role="status">Không cập nhật được: {agent.model_catalog_error}</small>}
         </Field>
       )}
-      <Field label="Tham số" resetLabel="Đặt lại tham số" onReset={agent.arguments.length > 0 ? () => edit({ arguments: [] }) : undefined}>
+      <Field label="Tham số" notes={argumentNotes(agent)} resetLabel="Đặt lại tham số" onReset={agent.arguments.length > 0 ? () => edit({ arguments: [] }) : undefined}>
         <Chips label={`Thêm tham số cho ${agent.name}`} placeholder="Không có tham số" chips={chips} onAdd={addArguments} />
       </Field>
       <Field label="Môi trường" resetLabel="Đặt lại môi trường" onReset={environment.length > 0 ? () => edit({ environment: [] }) : undefined}>
