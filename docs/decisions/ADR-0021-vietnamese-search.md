@@ -19,3 +19,7 @@ Ngày 26/12/2026, người dùng chốt làm hai lớp và đo riêng từng l�
 ## Hệ quả
 
 CLI và MCP dùng cùng cách tính điểm. Từ đa nghĩa có thể dẫn tới mã không liên quan, còn tên thư mục chỉ là dấu hiệu nhận biết bản dịch. Việc ghép bản dựng với nguồn dựa vào đường dẫn nên có thể bỏ sót bản đổi tên hoặc gộp nhiều tệp. Các kết quả trên [bộ phát triển](../product/roadmap.md) chỉ dùng để so sánh. Cổng M3 vẫn cần bộ câu độc lập.
+
+### Thử nghiệm ngày 26/12/2026
+
+Sau ADR-0023, người dùng duyệt thử thay trọng số đường dẫn, tên khai báo và giảm điểm đoạn trùng. [Đối chứng trên ba bộ phát triển](../product/roadmap.md#đối-chứng-xếp-hạng-sau-adr-0023-26122026) không tăng số câu tìm được bằng chứng. Giữ nguyên cách xếp hạng và giới hạn hiện hành.

@@ -238,6 +238,15 @@ Thời gian toàn lệnh, chạy xen kẽ hai bản trên cùng câu hỏi trong
 | `ask.json`, mặc định | 26,8 ms, 43,7 ms | 27,9 ms, 44,7 ms |
 | 20 câu, `--rewrite` | 1,25 giây, 1,58 giây | 1,22 giây, 1,40 giây |
 
+### Đối chứng xếp hạng sau ADR-0023, 26/12/2026
+
+Trên bản `874f8fa`, chạy lại ba bộ phát triển ở trên bằng CLI release mặc định, năm đoạn đầu. Giữ nguyên cách cắt, từng lượt chỉ thay yếu tố đang thử. Cả bản gốc và năm biến thể đều trúng **36/52, 14/20 và 21/26**. Đối chiếu từng câu không có câu nào đổi từ trúng sang trượt hoặc ngược lại.
+
+- Tăng trọng số đường dẫn từ 3 lên 6 hoặc tên khai báo từ 10 lên 20, mỗi lần một yếu tố.
+- Sau khi chọn đoạn không chồng lấn, nhân điểm đoạn thứ hai cùng tệp với 0,5 hoặc nhân điểm bản sao nguyên văn sau lần xuất hiện đầu với 0,25. Thử cả hai riêng và kết hợp rồi xếp lại theo điểm giảm dần, giữ thứ tự khi bằng điểm.
+
+Đối chứng dương dùng năm tệp Rust giống nhau chứa `fn renew_session() { refresh(); }` và một tệp chứa `fn store() { if expired() { renew_session(); } }`. Với truy vấn `renew session`, giảm điểm bản sao đưa tệp thứ sáu lên hạng hai. Chưa có lợi ích trên 98 câu thực tế nên giữ cách tính cũ. Phép thử này chưa đo đoạn chỉ giống một phần, độ đúng câu trả lời hoặc chế độ viết lại truy vấn.
+
 ## Cổng M1
 
 Đo khi trình soạn thảo và Docker đang mở.
