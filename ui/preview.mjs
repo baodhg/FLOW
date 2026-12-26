@@ -22,7 +22,7 @@ const builder = await context({
   jsx: "automatic",
   sourcemap: true,
   define: { "process.env.NODE_ENV": '"development"' },
-  loader: { ".woff2": "file" },
+  loader: { ".woff2": "file", ".rs": "text" },
   assetNames: "fonts/[name]",
   plugins: [xtermWithFrozenPrototype],
 });

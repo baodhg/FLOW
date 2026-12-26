@@ -84,15 +84,41 @@ pub(crate) struct Reply {
 
 pub struct LlamaServer {
     endpoint: LoopbackEndpoint,
+    agent: Agent,
+}
+
+#[derive(Clone)]
+pub struct StopHandle(Agent);
+
+impl StopHandle {
+    pub fn stop(&self) {
+        self.0.clone().shutdown();
+    }
 }
 
 impl LlamaServer {
     pub fn new(endpoint: LoopbackEndpoint) -> Self {
-        Self { endpoint }
+        Self {
+            endpoint,
+            agent: agent(),
+        }
+    }
+
+    pub fn stop_handle(&self) -> StopHandle {
+        StopHandle(self.agent.clone())
+    }
+
+    fn get(&self, path: &str) -> std::result::Result<Response<Body>, ureq::Error> {
+        self.agent
+            .get(self.url(path))
+            .config()
+            .timeout_global(Some(HEALTH_LIMIT))
+            .build()
+            .call()
     }
 
     pub fn state(&self) -> ServerState {
-        let failure = match agent(HEALTH_LIMIT).get(self.url("health")).call() {
+        let failure = match self.get("health") {
             Ok(response) if response.status() == 200 => return ServerState::Ready,
             Ok(response) => failure("health", response),
             Err(error) => self.unreachable(error),
@@ -120,10 +146,7 @@ impl LlamaServer {
             model_path: String,
             build_info: String,
         }
-        let reply = agent(HEALTH_LIMIT)
-            .get(self.url("props"))
-            .call()
-            .map_err(|error| self.unreachable(error))?;
+        let reply = self.get("props").map_err(|error| self.unreachable(error))?;
         let props: Props = decode("props", reply)?;
         let name = props
             .model_path
@@ -269,7 +292,8 @@ impl LlamaServer {
 
     fn post<T: DeserializeOwned>(&self, path: &str, body: &serde_json::Value) -> Result<T> {
         tracing::debug!(path, "calling the model server");
-        let response = agent(GENERATION_LIMIT)
+        let response = self
+            .agent
             .post(self.url(path))
             .send_json(body)
             .map_err(|error| self.unreachable(error))?;
@@ -365,12 +389,13 @@ fn excerpt(message: &str) -> String {
     lines.join(" ").chars().take(MAX_REASON_CHARS).collect()
 }
 
-fn agent(limit: Duration) -> Agent {
+fn agent() -> Agent {
     Agent::config_builder()
         .proxy(None)
         .max_redirects(0)
         .http_status_as_error(false)
-        .timeout_global(Some(limit))
+        .max_idle_connections(0)
+        .timeout_global(Some(GENERATION_LIMIT))
         .build()
         .into()
 }

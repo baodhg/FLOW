@@ -58,7 +58,7 @@ Repo Harness trước đây mang tên FLOW, nay là `baodhg/FLOW-Harness`. Tài 
 
 ## Hiện có gì
 
-Bản 0.1 gồm Desk và `flow-local`. Desk chạy agent trong worktree, có terminal, soát diff, hộp tin, lịch sử phiên và server MCP dùng chung. `flow-local` chỉ đọc mã qua `mcp`, `ask`, `doctor`, `search`, `find`, `context`, `bench`, `repos`, `diff`. Lệnh `mcp-access` quản lý quyền cá nhân, `handoff` giữ bản bàn giao. Lõi chưa sửa mã; agent chạy trong Desk sửa được theo quyền người dùng cấp. `ask` đã qua cổng M2 ngày 2026-12-26, model mặc định đã chọn theo số đo thật (xem [lộ trình](roadmap.md)).
+Bản 0.1 gồm Desk và `flow-local`. Desk chạy agent trong worktree, có terminal, soát diff, hộp tin, lịch sử phiên, server MCP dùng chung và khung Hỏi mã dùng model tại máy. `flow-local` chỉ đọc mã qua `mcp`, `ask`, `doctor`, `search`, `find`, `context`, `bench`, `repos`, `diff`. Lệnh `mcp-access` quản lý quyền cá nhân, `handoff` giữ bản bàn giao. Lõi chưa sửa mã; agent chạy trong Desk sửa được theo quyền người dùng cấp. `ask` đã qua cổng M2 ngày 2026-12-26, model mặc định đã chọn theo số đo thật (xem [lộ trình](roadmap.md)).
 
 ## Không làm lúc này
 

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import { CodeSearchIcon, CommentIcon, DiffIcon, FileIcon, IconButton, OverviewIcon, SettingsIcon, WorkspaceIcon } from "../kit";
+import { AskIcon, CodeSearchIcon, CommentIcon, DiffIcon, FileIcon, IconButton, OverviewIcon, SettingsIcon, WorkspaceIcon } from "../kit";
 
 export type View = "workspace" | "overview" | "settings";
-export type RightPanel = "files" | "search" | "changes" | "comments";
+export type RightPanel = "files" | "search" | "ask" | "changes" | "comments";
 
 export const VIEWS: Record<View, { title: string; icon: ReactNode; shortcut: string }> = {
   workspace: { title: "Workspace", icon: <WorkspaceIcon />, shortcut: "⌘1" },
@@ -13,6 +13,7 @@ export const VIEWS: Record<View, { title: string; icon: ReactNode; shortcut: str
 export const RIGHT_PANELS: Record<RightPanel, { title: string; icon: ReactNode; shortcut: string }> = {
   files: { title: "Tệp", icon: <FileIcon />, shortcut: "⇧⌘E" },
   search: { title: "Tìm mã", icon: <CodeSearchIcon />, shortcut: "⇧⌘F" },
+  ask: { title: "Hỏi mã", icon: <AskIcon />, shortcut: "⌃⌘I" },
   changes: { title: "Thay đổi", icon: <DiffIcon />, shortcut: "⇧⌘R" },
   comments: { title: "Nhận xét", icon: <CommentIcon />, shortcut: "⇧⌘M" },
 };

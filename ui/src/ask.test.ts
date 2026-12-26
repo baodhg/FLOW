@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { applyEvent, elapsed, toSteps } from "./ask.ts";
+import type { AskEntry, AskEvent, AskReport } from "./ask.ts";
+
+const started: AskEntry = { id: "1", question: "?", worktree: ".", place: "main", startedAt: 1000, steps: [], state: "running" };
+const read: AskEvent = { kind: "step", step: { tool: "read", target: "src/deep/loan.rs:3-9" } };
+const check: AskEvent = { kind: "step", step: { tool: "check", target: "" } };
+const complete = (status: AskReport["status"]) => ({ kind: "complete", answer: { data: { status } } }) as AskEvent;
+
+test("mỗi bước xong có thời gian riêng và chỉ bước cuối đang chạy", () => {
+  const entry = applyEvent(applyEvent(started, read, 4000), check, 9000);
+  assert.deepEqual(
+    toSteps(entry).map(({ label, target, detail, state }) => [label, target, detail, state]),
+    [
+      ["Đọc", "loan.rs:3-9", "8s", "done"],
+      ["Đối chiếu trích dẫn", "", undefined, "current"],
+    ],
+  );
+  assert.equal(toSteps(entry)[0]!.targetTip, "src/deep/loan.rs:3-9");
+});
+
+test("chưa có bước nào thì hiện đang đọc repo", () => {
+  assert.deepEqual(toSteps(started), [{ id: "0", label: "Đọc repo", state: "current" }]);
+});
+
+test("câu trả lời, thiếu bằng chứng và dừng là ba kết quả khác nhau", () => {
+  const running = applyEvent(started, read, 2000);
+  assert.equal(applyEvent(running, complete("answered"), 3000).state, "answered");
+  assert.equal(applyEvent(running, complete("insufficient"), 3000).state, "insufficient");
+  const stopped = applyEvent(running, { kind: "cancelled" }, 3000);
+  assert.equal(stopped.endedAt, 3000);
+  assert.equal(toSteps(stopped).at(-1)!.state, "waiting");
+});
+
+test("sự kiện đến sau khi đã dừng không đổi kết quả", () => {
+  const stopped = applyEvent(started, { kind: "cancelled" }, 3000);
+  assert.equal(applyEvent(stopped, read, 4000), stopped);
+});
+
+test("thời gian dài hơn một phút hiện cả phút và giây", () => {
+  assert.equal(elapsed(0, 59_000), "59s");
+  assert.equal(elapsed(0, 146_000), "2m 26s");
+});

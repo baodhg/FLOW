@@ -2,6 +2,7 @@ pub mod agent_hooks;
 pub mod agent_launch;
 pub mod agent_mcp_config;
 pub mod agents;
+pub mod ask;
 pub mod branches;
 pub mod commands;
 pub mod file_changes;
@@ -67,6 +68,7 @@ pub fn configure<R: Runtime>(
         .manage(window::Departure::default())
         .manage(confirmation)
         .manage(commands::SearchSessions::default())
+        .manage(ask::AskSessions::default())
         .manage(selection)
         .manage(Arc::clone(&pty))
         .manage(
@@ -89,6 +91,8 @@ pub fn configure<R: Runtime>(
             commands::choose_folder,
             commands::search_stream,
             commands::cancel_search,
+            commands::ask_stream,
+            commands::cancel_ask,
             commands::read_file,
             commands::open_terminal,
             commands::write_terminal,
@@ -243,6 +247,7 @@ pub fn on_window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
 }
 
 fn stop_sessions<R: Runtime>(app: &AppHandle<R>) {
+    app.state::<ask::AskSessions>().cancel_all();
     let agents = app.state::<agents::AgentRuntime>();
     agents.branches.stop();
     agents.inbox.stop();

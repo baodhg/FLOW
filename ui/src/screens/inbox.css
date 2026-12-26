@@ -93,7 +93,7 @@
 .fl-root .ib-head > button:disabled { color: var(--fl-muted); cursor: default; }
 .ib-none { margin: 10px 4px; color: var(--fl-muted); font-size: 11px; text-align: center; }
 
-.ib-toasts { position: fixed; right: 18px; bottom: 36px; z-index: 55; display: grid; gap: 8px; width: 300px; pointer-events: none; }
+.ib-toasts { position: fixed; right: 18px; bottom: calc(36px + var(--ask-composer-space, 0px)); z-index: 55; display: grid; gap: 8px; width: 300px; pointer-events: none; }
 
 .ib-toast {
   display: flex;

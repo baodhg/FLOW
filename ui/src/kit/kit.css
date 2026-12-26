@@ -149,6 +149,12 @@
 .fl-steps li:not(:last-child)::before, .fl-steps li:not(:last-child)::after { content: ""; position: absolute; left: 9px; top: calc(50% + 13px); width: 2px; height: calc(100% - 26px); border-radius: 2px; background: var(--fl-line); }
 .fl-steps li:not(:last-child)::after { background: var(--fl-pass); transform: scaleY(0); transform-origin: top; transition: transform var(--fl-slide) var(--fl-ease) var(--fl-open); }
 .fl-steps li[data-state="done"]:not(:last-child)::after { transform: scaleY(1); }
+.fl-steps code { margin-left: 6px; font: 0.92em var(--fl-font-code); color: var(--fl-muted); }
+.fl-steps[data-growing] li:not(:last-child)::before { content: none; }
+.fl-steps[data-growing] li[data-state="done"]:not(:last-child)::after { animation: fl-step-line var(--fl-slide) var(--fl-ease) var(--fl-open) both; }
+.fl-steps[data-growing] li:not(:first-child) { animation: fl-step-in var(--fl-open) var(--fl-ease) calc(var(--fl-open) + var(--fl-close)) both; }
+@keyframes fl-step-line { from { transform: scaleY(0); } }
+@keyframes fl-step-in { from { opacity: 0; transform: translateY(-6px); } }
 .fl-steps small { font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--fl-muted); transition: opacity var(--fl-slide) ease; }
 @starting-style { .fl-steps small { opacity: 0; } }
 .fl-steps [data-state="waiting"] { color: var(--fl-muted); }
