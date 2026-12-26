@@ -1,6 +1,6 @@
 # Lộ trình
 
-Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; M2.5 cũng đã qua cổng ngày 2026-12-26. M3 đạt 17/20 với chế độ viết lại trên bộ kín sau ADR-0023 ngày 2026-12-26, mặc định đạt 16/20. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
+Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; M2.5 cũng đã qua cổng ngày 2026-12-26. M3 chưa đạt ổn định: ngày 2026-12-26, bộ kín sau ADR-0023 đạt 17/20 với chế độ viết lại, nhưng bộ kín thứ hai trên cùng bản chỉ đạt 15/20. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
 
 Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng, không đi tiếp. Các ngưỡng đã duyệt, xem lại sau lần đo đầu tiên.
 
@@ -358,6 +358,30 @@ Trước khi chạy [phép chấm](../../tests/search_eval.rs), kiểm lại SHA
 | Bốn cây mã | `b5c60fd70f7ce055a8540bb5bc52597bfe3d0f134d8e31aa892ed9fcba773a54` |
 | CLI | `9132ea7a369c5591c2e170d68470bd0d25a245b8ea7e0082f449a5fcc6a7cf1f` |
 | Chương trình chấm | `6176d247adaf2b68dea8faa4180c8afe29371879eef4cd7bbabd5445cb9a75a6` |
+
+### Chấm kín bộ thứ hai sau ADR-0023, 26/12/2026
+
+**Chưa đạt: 15/20 với `--rewrite`, dưới ngưỡng 17/20. Mặc định đạt 10/20.** Người dùng chốt chấm thêm bộ này để kiểm lại kết quả 17/20 ở trên trước khi công nhận M3. Bộ gồm 20 câu, 10 câu tiếng Việt và 10 câu tiếng Anh, trên lettre 0.11.26 (Rust), @trpc/server 11.37.2 (TypeScript), beets 2.15.0 (Python) và image 0.25.10 (Rust). Hai phiên agent soạn độc lập, mỗi phiên 10 câu, không chạy công cụ tìm kiếm của FLOW. Bộ được khoá lúc 14:07, trước khi các phiên tinh chỉnh tìm kiếm chạy xong, và chưa phiên nào được đọc.
+
+Trước khi chấm đã kiểm lại SHA-256 của đề và cây mã, rồi ghi lúc 16:05 chế độ chính là `--rewrite`, bản `874f8fa`, binary `4bea26d0…51b4f9` và ngưỡng 17/20. Binary dựng lại khác mã băm với lần chấm ở trên vì đường dẫn dựng khác nhau. Cấu hình `llama-server` giống lần chấm ở trên. Mỗi chế độ chạy một lượt tuần tự, một câu trúng khi tệp bằng chứng chính nằm trong năm đoạn đầu.
+
+| Repo | Mặc định Việt | Mặc định Anh | Viết lại Việt | Viết lại Anh |
+|---|---:|---:|---:|---:|
+| lettre 0.11.26 | 1/3 | 2/2 | 2/3 | 2/2 |
+| @trpc/server 11.37.2 | 2/2 | 1/3 | 2/2 | 2/3 |
+| beets 2.15.0 | 1/3 | 0/2 | 3/3 | 0/2 |
+| image 0.25.10 | 0/2 | 3/3 | 1/2 | 3/3 |
+| **Tổng** | **4/10** | **6/10** | **8/10** | **7/10** |
+
+Thời gian trung vị và lâu nhất: 0,04 và 0,45 giây ở mặc định, 1,22 và 1,47 giây khi viết lại.
+
+| Thành phần | SHA-256 |
+|---|---|
+| Đề | `94350a6141017d573e4ce0096d7b709858c36b7c3740397c11d4f31fc321ce13` |
+| Bốn cây mã | `349e4c6bb9e1e6c1bdb4a5fa4041e4c1bb8969fe304d6b989044fb047f7ae43d` |
+| CLI | `4bea26d05ef13abec7bcb1b7fb8af53c9c8b8a03ca8dd57bd04fe021d251b4f9` |
+
+Cộng ba lượt chấm kín với chế độ viết lại: 14/20 ở `b6b998c`, rồi 17/20 và 15/20 ở `874f8fa`. Câu tiếng Việt khi viết lại đạt 8/10 ở cả hai bộ sau, phần còn trượt chủ yếu ở câu tiếng Anh và ở beets. Bộ này đã dùng một lần nên không dùng lại cho lần chấm kín sau. Người dùng đang xem lại cách đo cổng M3 cho khớp cách agent dùng tìm kiếm.
 
 ## Cổng M1
 
