@@ -48,3 +48,8 @@ export function sessionRows(id: number, files: SessionDiff["files"], changes: Ch
   }
   return rows;
 }
+
+export function detailStatus(listed: ChangedFile["status"], compared?: ChangedFile["status"]) {
+  const status = compared ?? listed;
+  return { status, changed: status !== listed };
+}

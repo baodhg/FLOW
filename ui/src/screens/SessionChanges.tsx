@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { failureReason, readDiff, readSessionDiff } from "../core";
 import type { BranchStatus, DiffFile, SessionDiff } from "../core";
-import { sessionRows, type DiffSource, type SessionRow } from "../sessionDiff";
+import { detailStatus, sessionRows, type DiffSource, type SessionRow } from "../sessionDiff";
 import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
 import { CloseIcon, FileIcon, BranchIcon, ChevronDownIcon, IconButton, MenuButton, RefreshIcon, SegmentedControl } from "../kit";
 import "./sessionChanges.css";
@@ -112,23 +112,24 @@ function FileDetail({ row, source, close }: { row?: SessionRow; source: DiffSour
     return () => { cancelled = true; };
   }, [fromGit, path, source.worktree]);
   const file = row?.verified;
-  const lines = typeof git === "object" && git.status === row?.status ? git.hunks.flatMap((hunk) => hunk.lines) : [];
+  const status = row && detailStatus(row.status, typeof git === "object" ? git.status : undefined);
+  const lines = typeof git === "object" ? git.hunks.flatMap((hunk) => hunk.lines) : [];
   return <dialog ref={dialog} className="ws-session-detail" aria-label={path ?? "Thay đổi"} onCancel={(event) => { event.preventDefault(); close(); }} onKeyDown={(event) => event.stopPropagation()}>
     <header>
-      {row && <StatusLetter file={{status: row.status, old_path: null}} />}
+      {status && <StatusLetter file={{status: status.status, old_path: typeof git === "object" ? git.old_path : null}} />}
       <strong>{path}</strong>
       {file && !file.problem && <LineCounts added={file.added.length} removed={file.removed.length} />}
       {lines.length > 0 && <LineCounts added={lines.filter((line) => line.kind === "+").length} removed={lines.filter((line) => line.kind === "-").length} />}
       <IconButton label="Đóng chi tiết" onClick={close}><CloseIcon /></IconButton>
     </header>
     <p>{source.branch} · {fromGit ? "Git từ lúc bắt đầu · Chưa xác minh tác giả" : source.name + " #" + source.id}</p>
+    {status?.changed && row && <p>Danh sách ghi <StatusLetter file={{status: row.status, old_path: null}} />. Git so với mốc đầu ghi <StatusLetter file={{status: status.status, old_path: null}} />.</p>}
     {!row ? <p>Tệp không còn trong danh sách.</p> : file ?
       file.problem ? <p>{file.problem === "Limit" ? "Tệp vượt giới hạn hiển thị." : "Không xác minh được bản hiện tại."}</p>
       : !file.added.length && !file.removed.length ? <p>Không còn thay đổi của phiên này.</p>
       : <div className="ws-session-code">{(["removed", "added"] as const).map((kind) =>
         file[kind].map(([line, text]) => <div key={kind + line} className={"fl-code-" + kind}><span>{line} {kind === "added" ? "+" : "−"}</span><code>{text}</code></div>))}</div>
       : git === undefined ? <p>Đang đọc Git…</p> : typeof git === "string" ? <p>{git}</p>
-      : git.status !== row.status ? <p>Trạng thái Git đã thay đổi. Hãy mở lại tệp.</p>
       : !git.hunks.length ? <p>Git không có dòng nào để hiển thị.</p>
       : <div className="ws-session-code">{git.hunks.map((hunk, index) => <section key={index}>
         <p>{hunk.header}</p>

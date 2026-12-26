@@ -44,3 +44,9 @@ test("trạng thái theo tệp lấy từ Git, thêm dòng trong tệp cũ vẫn
   assert.equal(sessionRows(11,verified,[])[0]?.status,"modified");
   assert.equal(sessionRows(11,[],paths)[0]?.sessions.length,2);
 });
+
+test("danh sách ghi đổi tên nhưng bản so sánh ghi thêm thì chi tiết giữ trạng thái của bản so sánh", async () => {
+  const { detailStatus } = await import("./sessionDiff.ts");
+  assert.deepEqual(detailStatus("renamed", "added"), { status: "added", changed: true });
+  assert.deepEqual(detailStatus("modified", undefined), { status: "modified", changed: false });
+});

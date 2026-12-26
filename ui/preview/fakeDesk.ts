@@ -118,11 +118,12 @@ const modelFiles = [
 
 const statuses = (): BranchStatus[] =>
   TREES.map((worktree, index) => {
-    const files = index > 0 ? (index === 1 ? sampleFiles : modelFiles).map(({path,status}, i) => ({path,status,changed_at: OPENED_AT, sessions: i === 3 ? [1,4] : [4]})) : FILES.slice(index * 2, index * 2 + index * 2).map((path, order) => ({
+    const samples = index === 1 ? sampleFiles : index === 2 ? modelFiles : [];
+    const files = samples.map(({ path, status }, i) => ({
       path,
-      status: order === 0 ? ("modified" as const) : ("added" as const),
-      changed_at: OPENED_AT - order * 45_000,
-      sessions: sessions.filter((session) => session.worktree === worktree).map(({ id }) => id),
+      status,
+      changed_at: OPENED_AT,
+      sessions: index === 2 ? [2] : i === 3 ? [1, 4] : [4],
     }));
     return {
       worktree,
