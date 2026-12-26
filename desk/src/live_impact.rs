@@ -29,7 +29,8 @@ pub struct LiveImpact {
     sessions: BTreeMap<String, Session>,
     interrupted: bool,
     pending_bytes: usize,
-    order: u64,
+    turn_count: usize,
+    item_count: u64,
     retained: usize,
     registrations: usize,
 }
@@ -196,10 +197,10 @@ impl LiveImpact {
                 if state.active.is_some() || state.turns.contains(turn) {
                     return Err(Failure::Duplicate);
                 }
-                if self.order >= MAX_EVENTS as u64 {
+                if self.turn_count >= MAX_EVENTS {
                     return Err(Failure::Limit);
                 }
-                self.order += 1;
+                self.turn_count += 1;
                 state.turns.insert(turn.to_owned());
                 state.active = Some(turn.to_owned());
             } else {
@@ -267,7 +268,7 @@ impl LiveImpact {
         let operation = Operation {
             session: state.id,
             turn: state.turns.len() as u64,
-            item: self.order + 1,
+            item: self.item_count + 1,
         };
         let replaced: usize = patches.keys().map(|path| self.files[path].text.len()).sum();
         let mut cost = self.retained - replaced;
@@ -305,7 +306,7 @@ impl LiveImpact {
             root: &self.roots[&tree],
         };
         self.journal.record_codex_batch(receipt, &batch, frame)?;
-        self.order += 1;
+        self.item_count += 1;
         self.retained = cost;
         for (path, text) in patches.keys().zip(snapshots) {
             if let Some(file) = self.files.get_mut(path) {

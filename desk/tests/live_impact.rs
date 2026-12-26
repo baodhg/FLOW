@@ -273,3 +273,24 @@ fn đổi_kích_thước_hai_tệp_khi_đã_đầy_ngân_sách() {
         assert_eq!(result, Ok(if method == "item/started" { 0 } else { 2 }));
     }
 }
+
+#[test]
+fn thao_tác_không_chiếm_hạn_mức_lượt() {
+    let mut stream = LiveImpact::default();
+    stream
+        .bind(1, "a", 7, Path::new("/repo"), &[(PATH, BASE)])
+        .unwrap();
+    send(&mut stream, frame("a", "turn/started", ""), BASE).unwrap();
+    send(&mut stream, frame("a", "item/started", ONE), BASE).unwrap();
+    send(&mut stream, frame("a", "item/completed", ONE), FIRST).unwrap();
+    send(&mut stream, frame("a", "turn/completed", ""), FIRST).unwrap();
+    for i in 2..=2048 {
+        for method in ["turn/started", "turn/completed"] {
+            let event =
+                json!({"method":method,"params":{"threadId":"a","turn":{"id":i.to_string()}}});
+            assert_eq!(send(&mut stream, event, FIRST), Ok(0));
+        }
+    }
+    let extra = json!({"method":"turn/started","params":{"threadId":"a","turn":{"id":"extra"}}});
+    assert_eq!(send(&mut stream, extra, FIRST), Err(Failure::Limit));
+}
