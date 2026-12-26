@@ -143,6 +143,38 @@ Bộ [ask.json](../../evals/ask.json) dùng biểu thức chính quy `cites` nh�
 cargo test --locked --release --test search_eval -- --ignored --nocapture
 ```
 
+### Lớp 2: model viết lại truy vấn, 2026-12-26
+
+Đo `search --rewrite` với Qwen3.6 35B-A3B UD-IQ4_XS, llama.cpp b13368, Apple M6 32 GB, CLI release, context máy chủ 34.000, `--parallel 1` và `--cache-ram 0`. Hai lớp dùng cùng binary, câu hỏi và bản sao repo như trên, mỗi câu một lượt, chạy tuần tự. **Đây vẫn là hai bộ phát triển đã lộ, chưa phải cổng M3.** Tìm mặc định, MCP và `ask` không dùng lớp này.
+
+Bộ phát triển 60 câu, tính 52 câu có bằng chứng:
+
+| Repo | Tiếng Việt lớp 1 | Tiếng Việt lớp 1 + 2 | Tiếng Anh lớp 1 | Tiếng Anh lớp 1 + 2 |
+|---|---:|---:|---:|---:|
+| devpost | 0/6 | 1/6 | 5/7 | 6/7 |
+| rustls | 4/7 | 5/7 | 6/6 | 6/6 |
+| tower | 5/6 | 5/6 | 5/7 | 5/7 |
+| zod | 3/7 | 4/7 | 5/6 | 5/6 |
+| **Tổng** | **12/26** | **15/26** | **21/26** | **22/26** |
+
+Bộ `evals/ask.json`, tính 26 câu có `cites`:
+
+| Repo | Tiếng Việt lớp 1 | Tiếng Việt lớp 1 + 2 | Tiếng Anh lớp 1 | Tiếng Anh lớp 1 + 2 |
+|---|---:|---:|---:|---:|
+| flow | 4/4 | 4/4 | 3/4 | 3/4 |
+| harness | 3/4 | 3/4 | 3/5 | 3/5 |
+| ureq | 4/4 | 4/4 | 5/5 | 5/5 |
+| **Tổng** | **11/12** | **11/12** | **11/14** | **11/14** |
+
+Thời gian toàn lệnh mỗi truy vấn, gồm quét repo và gọi model:
+
+| Bộ | Lớp 1: trung vị, p95 | Lớp 1 + 2: trung vị, p95 |
+|---|---|---|
+| 60 câu | 60 ms, 154 ms | 1,30 giây, 1,46 giây |
+| `evals/ask.json` | 27 ms, 47 ms | 1,14 giây, 1,26 giây |
+
+Để đo lớp 2, chạy `llama-server` ở `127.0.0.1:8080` rồi thêm `FLOW_EVAL_REWRITE=1` vào lệnh đo ở trên.
+
 ## Cổng M1
 
 Đo khi trình soạn thảo và Docker đang mở.

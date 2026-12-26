@@ -39,6 +39,8 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Đoạn | `Chunk` | Tối đa 40 dòng liền nhau, là đơn vị được xếp hạng |
 | Từ mở rộng | `vietnamese::expand` | Từ tiếng Anh thêm vào truy vấn khi khớp một mục trong từ điển Việt–Anh, tính điểm thấp hơn từ gốc |
 | Trọng số tệp | `file_weight` | Hệ số nhân điểm từng đoạn theo đường dẫn bản dịch và bản dựng trùng nguồn |
+| Viết lại truy vấn | `--rewrite` | CLI dùng model tại máy để bổ sung từ tìm kiếm tiếng Anh |
+| Truy vấn tìm kiếm | `SearchQuery` | Từ gốc, từ do từ điển thêm và từ mới do model gợi ý, mỗi từ chỉ tính một lần |
 | Tỉ lệ tìm đúng trong năm đoạn đầu | `hit@5` | Số câu có tệp bằng chứng trong năm đoạn đầu chia cho số câu có bằng chứng cần tìm |
 | Kết quả | `Hit` | Một đoạn khớp câu tìm, có đường dẫn và dòng |
 | Bỏ qua | `skipped` | Cả tệp hoặc thư mục không được đọc, luôn có lý do |
@@ -536,6 +538,8 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 
 | Trường | Kiểu | Nghĩa |
 |---|---|---|
+| `SearchSuccess.result` | `Success` | Các trường kết quả của `search` được xuất thẳng ở cấp ngoài cùng |
+| `SearchSuccess.model_terms` | danh sách chuỗi, có thể không có | Những từ mới sau khi tách và rút gọn định danh của model, chỉ có với `search --rewrite` |
 | `Success.data` | theo lệnh | Dữ liệu của lệnh |
 | `Success.meta` | `Meta` | Thông tin về lần chạy |
 | `Success.warnings` | danh sách `Warning` | Điều cần biết dù lệnh thành công |

@@ -5,7 +5,7 @@
 ```
 4 Giao diện   handoff_cli · main · commands · mcp_worktree · mcp_access · mcp_protocol · mcp_tools
 3 Đầu ra      output
-2 Khả năng    handoff_store · handoff · ask · retrieval · exact_search · search · vietnamese · definitions · context · bench · page · past_sessions · agent_usage
+2 Khả năng    handoff_store · handoff · ask · retrieval · rewrite · exact_search · search · vietnamese · definitions · context · bench · page · past_sessions · agent_usage
 1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
               agent_protocol
 0 Nền         error · process · text
@@ -21,7 +21,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `mcp_tools` | 4 giao diện | Đăng ký công cụ, kiểm quyền và lọc kết quả trước khi trả | `context`, `error`, `harness`, `output`, `search`, `workspace` |
 | `mcp_access` | 4 giao diện | Cấp và kiểm tra quyền MCP theo thư mục của người dùng | `mcp_worktree` |
 | `mcp_worktree` | 4 giao diện | Kiểm tra liên kết Git hai chiều và danh tính thư mục của phiên | không |
-| `commands` | 4 giao diện | Mỗi lệnh gọi lõi và soạn kết quả | `ask`, `bench`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `output`, `page`, `runtime`, `search`, `workspace` |
+| `commands` | 4 giao diện | Mỗi lệnh gọi lõi và soạn kết quả | `ask`, `bench`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `output`, `page`, `rewrite`, `runtime`, `search`, `workspace` |
 | `output` | 3 đầu ra | Lớp bọc JSON, metadata, cảnh báo, schema | `ask`, `bench`, `branch_trail`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `page`, `runtime`, `search`, `workspace` |
 | `handoff_store` | 2 khả năng | Kho bản bàn giao riêng theo repo và nhiệm vụ | `handoff` |
 | `handoff` | 2 khả năng | Kiểm dữ liệu bàn giao giữa các agent | `workspace` |
@@ -30,6 +30,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `context` | 2 khả năng | Ghép luật và mã trong ngân sách token | `error`, `harness`, `search`, `text` |
 | `definitions` | 2 khả năng | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy | `search`, `workspace` |
 | `retrieval` | 2 khả năng | Bốn thao tác chỉ đọc và tập dòng đã hiện | `definitions`, `search`, `text`, `workspace` |
+| `rewrite` | 2 khả năng | Yêu cầu model đề xuất từ khoá tiếng Anh và kiểm danh sách trả về | `error`, `runtime` |
 | `search` | 2 khả năng | Cắt đoạn theo dòng, xếp hạng BM25 | `error`, `page`, `text`, `vietnamese`, `workspace` |
 | `vietnamese` | 2 khả năng | Mở rộng truy vấn theo từ điển Việt–Anh | `text` |
 | `exact_search` | 2 khả năng | Tìm từng chỗ khớp theo dòng và cột ký tự | `error`, `page`, `workspace` |
@@ -116,6 +117,8 @@ Agent dùng cùng `Supervisor` có trình canh với terminal; `attach_agent` n�
 ## Tìm kiếm theo từ khoá
 
 Theo [ADR-0021](../decisions/ADR-0021-vietnamese-search.md), trước khi tính BM25, lõi tra cụm dài nhất từ trái sang phải trên câu gốc, tối đa bốn từ. Ưu tiên cụm khớp dấu, thử lại không dấu cho cụm nhiều từ. Từ tiếng Anh được tách và rút gọn giống từ trong mã. Mỗi từ chỉ tính một lần với trọng số 1 nếu đã có trong truy vấn, 0,75 nếu thêm từ từ điển.
+
+Riêng CLI `search --rewrite` gọi `rewrite` với câu gốc qua `LlamaServer` như `ask`. Model sinh JSON theo schema ở nhiệt độ 0, tắt suy nghĩ. `SearchQuery` tách định danh, rút gọn từ và chỉ thêm những từ chưa có sau lớp từ điển. Mỗi từ mới có trọng số 0,85. Lõi tìm kiếm chỉ nhận chuỗi, vẫn dùng được độc lập với model theo REQ-006. Tìm mặc định, MCP và `ask` giữ cách tính của lớp 1.
 
 Từng đoạn trong `locales`, `locale`, `i18n`, `lang` hoặc tệp `messages.*` nhận hệ số 0,1. Tệp `.js`, `.cjs`, `.mjs` ở gốc gói nhận thêm hệ số 0,25 nếu có tệp `.ts`, `.tsx`, `.cts` hoặc `.mts` tương ứng dưới `src` trong cùng gói. So cả đường dẫn tương đối sau khi bỏ đuôi.
 
