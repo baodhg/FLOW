@@ -478,7 +478,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
       list.reload();
     };
     const tree = choices.find((item) => item.kind === "git" && item.path === session.worktree);
-    const handoff = tree?.id != null && session.family ? { treeId: tree.id, choices, onOpen: pickWorktree, onCompose: compose } : undefined;
+    const handoff = tree?.id != null && session.family ? { treeId: tree.id, choices, refreshTrees: list.reload, onOpen: pickWorktree, onCompose: compose } : undefined;
     return <AgentTab handoff={handoff} key={session.id} session={session} trail={ownTrail(session, sessions, agents.branches)} branch={branchHere(session)} terminal={session.has_started ? agents.terminal(session) : undefined} setup={!session.has_started && session.setup ? agents.commandTerminal(session.setup.terminal, session.worktree) : undefined} isCurrent={isCurrent && isShown} onCommand={(terminal) => show({ kind: "command", terminal, worktree: tab.worktree })} onChanged={agents.refresh} onRemoved={removed} onRequest={(text) => compose({ worktree: session.worktree, instruction: "", attachments: text ? [{ worktree: session.worktree, label: `Terminal ${session.name}`, first: 1, lines: text.split("\n") }] : [] })} onReview={() => openReview(session.worktree)} />;
   };
 
@@ -708,7 +708,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
           <RightIcons shown={right.isOpen ? right.panel : undefined} comments={comments} onPick={toggleRight} lead={<InboxBell feed={inbox} trees={choices} onOpen={openInboxItem} />} />
         </div>
       </AppShell>
-      {request && request.root === root && <AgentRequest key={root} request={request.draft} tree={choices.find(({ path }) => path === request.draft.worktree)} sessions={receivers(request.draft, sessions, agents.agents ?? [])} onSend={deliver} onClose={() => setRequest(undefined)} />}
+      {request && request.root === root && <AgentRequest key={root} request={request.draft} tree={choices.find(({ path }) => path === request.draft.worktree)} liveSessions={sessions} sessions={receivers(request.draft, sessions, agents.agents ?? [])} onSend={deliver} onClose={() => setRequest(undefined)} />}
       <InboxToasts feed={inbox} trees={choices} onOpen={openInboxItem} host={frame.current?.closest(".fl-root")} />
       {contextMenu.menu && <ContextMenu menu={contextMenu.menu} onClose={contextMenu.close} />}
       {contextFailure && <div className="ws-context-error" role="alert">{contextFailure}</div>}

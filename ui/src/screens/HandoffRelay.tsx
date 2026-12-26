@@ -9,6 +9,7 @@ interface RelayProps {
   origin: AgentSession;
   options: AgentSession[];
   selected?: AgentSession;
+  unavailable?: { agent: AgentSession; reason: string };
   locked: boolean;
   transferring: boolean;
   onSelect: (agent: AgentSession) => void;
@@ -71,11 +72,11 @@ function Flight({ transferring, onFinish }: { transferring: boolean; onFinish: (
   return <span className="relay-flight" ref={dot}>{transferring && <SendIcon />}</span>;
 }
 
-export function HandoffRelay({ origin, options, selected, locked, transferring, onSelect, onFinish }: RelayProps) {
+export function HandoffRelay({ origin, options, selected, unavailable, locked, transferring, onSelect, onFinish }: RelayProps) {
   const marker = useId().replace(/[^a-zA-Z0-9]/g, "");
   const [moving, setMoving] = useState<number>();
   const index = options.findIndex((option) => option.id === selected?.id);
-  const height = ROW_HEIGHT * options.length;
+  const height = ROW_HEIGHT * (options.length + (unavailable ? 1 : 0));
   const connecting = !locked && selected && moving === selected.id;
   useLayoutEffect(() => {
     if (locked || !selected) setMoving(undefined);
@@ -96,6 +97,7 @@ export function HandoffRelay({ origin, options, selected, locked, transferring, 
               </marker>
             ))}
           </defs>
+          {unavailable && <path pathLength="1" d={`M 6 ${height / 2} L 152 ${targetY(options.length)}`} className="relay-idle" />}
           {options.map((agent, i) => {
             const y = targetY(i);
             const state = i === index ? "active" : "idle";
@@ -151,6 +153,15 @@ export function HandoffRelay({ origin, options, selected, locked, transferring, 
             </button>
           ))}
         </div>
+        {unavailable && (
+          <div className="relay-card" role="status">
+            <AgentBrandIcon family={unavailable.agent.family} size={22} />
+            <span>
+              <b>{unavailable.agent.name} #{unavailable.agent.id}</b>
+              <small>{unavailable.reason}</small>
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -78,6 +78,14 @@ function matches(session: AgentSession, expected: AgentSession) {
     session.name === expected.name && session.provider === expected.provider && session.family === expected.family;
 }
 
+export function recipientState(recipient: AgentSession | undefined, available: AgentSession[], sessions: AgentSession[]) {
+  const selected = recipient && available.find((session) => matches(session, recipient));
+  if (!recipient || selected) return { selected, unavailable: undefined };
+  const current = sessions.find((session) => session.id === recipient.id);
+  const closed = !current || ["exited", "stopped", "failed"].includes(current.state);
+  return { selected, unavailable: { agent: recipient, reason: closed ? "đã đóng" : "không còn phù hợp" } };
+}
+
 export function receivers<T extends AgentSession>(request: AgentRequest, sessions: T[], installed: Installed[]) {
   if (!request.handoff) return sessions;
   const { origin, snapshot } = request.handoff;
@@ -99,6 +107,7 @@ export function verifyHandoff(request: AgentRequest, target: AgentSession, curre
 export function handoffRoute(origin: AgentSession, snapshot: HandoffRead, choices: { id: string | null; kind: string; path: string; branch: string | null }[]) {
   const tree = choices.find((item) => item.kind === "git" && item.path === snapshot.target && item.branch === snapshot.document.source.branch);
   return {
+    currentBranch: choices.find((item) => item.kind === "git" && item.path === origin.worktree)?.branch || undefined,
     allowed: tree?.id != null && acceptsHandoff(origin, snapshot),
     open: tree && tree.path !== origin.worktree ? tree.id ?? undefined : undefined,
   };

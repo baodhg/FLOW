@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { handoffDraft, handoffRoute, receivers, verifyHandoff } from "./handoff.ts";
+import { handoffDraft, handoffRoute, recipientState, receivers, verifyHandoff } from "./handoff.ts";
 import { requestPreview } from "./agentWorkflow.ts";
 import type { HandoffRead } from "./handoff.ts";
 import type { AgentSession } from "./core.ts";
@@ -65,4 +65,25 @@ test("không mở nhánh khác nếu không có đường dẫn đúng và mã c
   assert.equal(handoffRoute(origin, outside, [{ ...choice, id: null }]).open, undefined);
   assert.equal(handoffRoute(origin, record, [{ ...choice, path: origin.worktree, branch: "main" }]).allowed, false);
   assert.equal(handoffRoute(origin, record, [{ ...choice, path: origin.worktree }]).allowed, true);
+});
+
+test("đối chiếu nhánh đang checkout và không lấy nhánh lúc mở phiên khi thiếu dữ liệu", () => {
+  const tree = { kind: "git", path: origin.worktree, branch: "p4-check", id: "." };
+  const moved = handoffRoute(origin, { ...record, target: null }, [tree]);
+  assert.equal(moved.allowed, false);
+  assert.equal(moved.currentBranch, "p4-check");
+  assert.equal(handoffRoute(origin, record, [{ ...tree, branch: null }]).currentBranch, undefined);
+  assert.equal(handoffRoute(origin, record, []).currentBranch, undefined);
+});
+
+test("giữ nơi nhận đã đóng và không chọn thay dù có phiên khác cùng tên", () => {
+  const other = { ...target, id: 8 };
+  for (const live of [[other], [other, { ...target, state: "exited" as const }]]) {
+    const result = recipientState(target, [other], live);
+    assert.equal(result.selected, undefined);
+    assert.deepEqual(result.unavailable, { agent: target, reason: "đã đóng" });
+  }
+  assert.equal(recipientState(undefined, [], []).unavailable, undefined);
+  assert.equal(recipientState(target, [], [target]).unavailable?.reason, "không còn phù hợp");
+  assert.equal(recipientState(target, [target], [target]).selected, target);
 });

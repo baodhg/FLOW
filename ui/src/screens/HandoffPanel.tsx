@@ -10,6 +10,7 @@ import "./handoff-panel.css";
 export interface HandoffActions {
   treeId: string;
   choices: WorktreeChoice[];
+  refreshTrees: () => void;
   onOpen: (tree: string) => void;
   onCompose: (draft: AgentRequest) => void;
 }
@@ -31,9 +32,11 @@ function Checkpoint({ origin, treeId, choices, onOpen, onCompose, snapshot }: Ha
     return (
       <div className="ho-block">
         <b>Nhánh hoặc worktree không khớp</b>
-        <code>{origin.branch} → {source.branch}</code>
+        <code>{route.currentBranch ?? "Chưa rõ nhánh hiện tại"} → {source.branch}</code>
         {open !== undefined ? <Button icon={<WorktreeIcon />} onClick={() => onOpen(open)}>Mở đúng worktree</Button> :
-          <span>{snapshot.target ? "Cần mở lại phiên trên nhánh đã lưu" : "Không có worktree phù hợp trong phạm vi Desk"}</span>}
+          <span>{!route.currentBranch ? "Không xác định được nhánh đang checkout" :
+            route.currentBranch !== source.branch ? "Worktree hiện tại đang ở nhánh khác" :
+            snapshot.target ? "Cần mở lại phiên trên nhánh đã lưu" : "Không xác định được worktree phù hợp trong phạm vi Desk"}</span>}
       </div>
     );
   }
@@ -71,7 +74,7 @@ function Checkpoint({ origin, treeId, choices, onOpen, onCompose, snapshot }: Ha
 }
 
 export function HandoffPanel(props: Props) {
-  const { treeId, onBack } = props;
+  const { treeId, onBack, refreshTrees } = props;
   const title = useRef<HTMLHeadingElement>(null);
   const [turn, refresh] = useState(0);
   const [tasks, setTasks] = useState<[string, string][]>();
@@ -81,13 +84,14 @@ export function HandoffPanel(props: Props) {
   useEffect(() => title.current?.focus(), []);
   useEffect(() => {
     let active = true;
+    refreshTrees();
     void listHandoffs(treeId).then((items) => {
       if (!active) return;
       setTasks(items);
       select((prior) => items.some(([id]) => id === prior) ? prior : items[0]?.[0]);
     }, (error) => { if (active) fail(failureReason(error)); });
     return () => { active = false; };
-  }, [treeId, turn]);
+  }, [treeId, turn, refreshTrees]);
   useEffect(() => {
     if (!task || !tasks) return;
     let active = true;

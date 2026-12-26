@@ -11,6 +11,7 @@ interface Screens {
   renderToStaticMarkup: (element: unknown) => string;
   ActivityList: Component;
   AgentRequest: Component;
+  HandoffRelay: Component;
   ReviewMark: Component;
   SidebarLists: Component;
   WorktreeTree: Component;
@@ -23,6 +24,7 @@ const { outputFiles } = buildSync({
   export { renderToStaticMarkup } from "react-dom/server.edge";
   export { ActivityList, SidebarLists } from "./ActivityList";
   export { AgentRequest } from "./AgentRequest";
+  export { HandoffRelay } from "./HandoffRelay";
   export { ReviewMark } from "./AgentParts";
   export { WorktreeTree } from "./WorktreeTree";
 `,
@@ -160,4 +162,14 @@ test("bàn giao không có nơi nhận vẫn giữ thông tin loại trừ", () 
   assert.match(markup, /Chưa có phiên nhận phù hợp/);
   assert.match(markup, /Không gửi/);
   assert.equal(sendButton(markup), undefined);
+});
+
+test("thẻ phiên đã đóng vẫn có tên và số phiên, không chọn thay nơi nhận", () => {
+  const markup = draw(screens.HandoffRelay, {
+    origin: running, options: [session(8, "claude", "running")], unavailable: { agent: done, reason: "đã đóng" },
+    locked: false, transferring: false, onSelect: nothing, onFinish: nothing,
+  });
+  assert.match(markup, /role="status".*claude #3.*đã đóng/s);
+  assert.doesNotMatch(markup, /aria-checked="true"|Đã gửi/);
+  assert.equal(radios(markup).length, 1);
 });
