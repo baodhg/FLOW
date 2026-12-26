@@ -22,6 +22,65 @@ type TestResult = Result<(), Box<dyn Error>>;
 const PATIENT: Duration = Duration::from_secs(20);
 
 #[test]
+fn giữ_cây_khi_lỗi_sau_khi_chép_tệp_kể_cả_tệp_git_bỏ_qua() -> TestResult {
+    for ignored in [false, true] {
+        let desk = Desk::with(
+            WorktreeSetup::new(
+                None,
+                None,
+                vec!["local.data".to_owned()],
+                vec!["missing".to_owned()],
+                "wait".to_owned(),
+            ),
+            |_| Ok(SearchPath::inherited()),
+        )?;
+        if ignored {
+            fs::write(desk.repo.join(".git/info/exclude"), "local.data")?;
+        }
+        fs::write(desk.repo.join("local.data"), "keep")?;
+        let error = desk.start("partial").err().ok_or("expected setup error")?;
+        let tree = desk.worktree("partial");
+        assert!(tree.exists(), "{error}");
+        assert_eq!(fs::read_to_string(tree.join("local.data"))?, "keep");
+        assert!(error.to_string().contains("missing"), "{error}");
+        assert!(
+            error
+                .to_string()
+                .contains(&tree.canonicalize()?.display().to_string()),
+            "{error}"
+        );
+        assert!(!desk.agent_has_started());
+    }
+    Ok(())
+}
+
+#[test]
+fn giữ_cây_mới_và_báo_đường_dẫn_khi_giao_mcp_lỗi() -> TestResult {
+    let mut desk = Desk::new("true", None, "now")?;
+    let home = desk.home.path();
+    let file = home.join("broken.json");
+    fs::write(&file, "{")?;
+    desk.runtime = desk
+        .runtime
+        .sharing(flow_desk::mcp_servers::McpServers::new(
+            SettingsFile::new(file),
+            SearchPath::inherited(),
+            home.to_owned(),
+        ));
+    let error = desk.start("failed").err().ok_or("expected launch error")?;
+    let tree = desk.worktree("failed");
+    assert!(tree.exists(), "{error}");
+    assert!(
+        error
+            .to_string()
+            .contains(&tree.canonicalize()?.display().to_string()),
+        "{error}"
+    );
+    assert!(!desk.agent_has_started());
+    Ok(())
+}
+
+#[test]
 fn chờ_setup_xong_thì_agent_mới_chạy_và_lệnh_tạo_phiên_không_bị_chặn() -> TestResult {
     let desk = Desk::new(
         "while [ ! -f go ]; do sleep 0.05; done; pwd -P > where",
@@ -108,6 +167,8 @@ fn dừng_khi_đang_chờ_setup_thì_agent_không_bao_giờ_chạy() -> TestResu
             supervisor.stop_command(setup)?;
         }
         let stopped = desk.wait_for(started.id, |session| session.state == "stopped")?;
+        supervisor.stop(started.id)?;
+        assert_eq!(desk.session(started.id)?.state, "stopped");
         assert_eq!(
             stopped.setup.map(|setup| setup.state),
             Some(CommandState::Stopped)
@@ -225,6 +286,21 @@ fn archive_lỗi_hoặc_quá_hạn_thì_giữ_worktree_tới_khi_người_dùng_
 }
 
 #[test]
+fn xác_nhận_lỗi_khi_chưa_archive_không_được_bỏ_qua_lệnh() -> TestResult {
+    let desk = Desk::new("true", Some("printf x >> ../attempts; exit 4"), "wait")?;
+    let id = desk.ended_agent("one")?;
+    let result = desk.runtime.remove_worktree(id, false, true);
+    assert!(result.is_err());
+    assert!(desk.worktree("one").is_dir());
+    let marker = desk.home.path().join("worktrees/attempts");
+    assert_eq!(fs::read_to_string(&marker)?, "x");
+    desk.runtime.remove_worktree(id, false, true)?;
+    assert_eq!(fs::read_to_string(marker)?, "x");
+    assert!(!desk.worktree("one").exists());
+    Ok(())
+}
+
+#[test]
 fn archive_chạy_một_lần_trong_worktree_rồi_mới_xoá() -> TestResult {
     let desk = Desk::new("true", Some("printf x >> \"$PWD/../archived\""), "wait")?;
     let id = desk.ended_agent("one")?;
@@ -316,7 +392,7 @@ impl Desk {
         let worktrees = home.path().join("worktrees");
         fs::create_dir(&worktrees)?;
         let settings = SettingsFile::new(home.path().join("settings.json"));
-        let agent = home.path().join("agent");
+        let agent = home.path().join("codex");
         script(
             &agent,
             &format!(

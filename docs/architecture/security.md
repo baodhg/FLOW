@@ -127,6 +127,7 @@ Lệnh setup và archive của worktree, theo REQ-038 và [ADR-0016](../decision
 - Không có sandbox: lệnh có quyền như người dùng gõ nó trong terminal, kể cả gọi mạng.
 - Người dùng thấy toàn bộ đầu ra ở tab terminal của lệnh: đầu ra hiện trực tiếp và cuộn lại như terminal thường, theo cùng giới hạn bộ đệm và số dòng cuộn của terminal. Giới hạn 64 KiB cuối chỉ áp cho bản sao Desk giữ trong phiên, dùng cho thông báo lỗi archive và khi mở lại terminal đã đóng; phần đầu bị bỏ được ghi rõ số byte. Danh sách phiên chỉ gửi trạng thái, mã thoát và mã terminal. Đầu ra không ghi ra đĩa và không được che bí mật.
 - Lệnh thoát, bị dừng hoặc quá hạn thì mọi tiến trình nó để lại trong nhóm cũng bị dừng. Setup không có giới hạn thời gian, người dùng dừng được bất cứ lúc nào. Archive có tối đa 5 phút.
+- Nếu chuẩn bị setup, giao MCP hoặc mở agent thất bại sau khi tạo cây, Desk giữ worktree mới và báo đường dẫn kèm nguyên nhân. Cây có thể chứa cả tệp Git bỏ qua.
 - Setup lỗi hoặc bị dừng khi `startup` là `wait` thì agent không chạy và worktree được giữ. Archive lỗi, bị dừng, quá hạn, hoặc lệnh repo chưa duyệt thì worktree được giữ tới khi người dùng xác nhận xoá tiếp.
 
 Server MCP dùng chung, theo REQ-039 và [ADR-0016](../decisions/ADR-0016-desk-agent-companions.md):

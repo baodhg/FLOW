@@ -1,9 +1,11 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use crate::declarations::regions;
 use crate::error::{ErrorCode, Result, require};
 use crate::page::{Listing, Page};
 use crate::text::{query_terms, terms};
@@ -12,6 +14,7 @@ use crate::workspace::SourceFile;
 const CHUNK_LINES: usize = 40;
 const CHUNK_STRIDE: usize = 32;
 const PATH_WEIGHT: f64 = 3.0;
+const NAME_WEIGHT: f64 = 10.0;
 const MODEL_WEIGHT: f64 = 0.85;
 const EXPANSION_WEIGHT: f64 = 0.75;
 const TRANSLATION_WEIGHT: f64 = 0.10;
@@ -215,40 +218,51 @@ fn chunk_file<'a>(
 ) -> Vec<Chunk<'a>> {
     let path_terms = terms(&file.path);
     let mut chunks = Vec::new();
-    let mut start = 0;
-    while start < file.lines.len() {
-        let end = (start + CHUNK_LINES).min(file.lines.len());
-        let mut frequencies = vec![0.0; positions.len()];
-        let mut length = 0.0;
-        for line in &file.lines[start..end] {
-            for term in terms(line) {
-                length += 1.0;
-                if let Some(&at) = positions.get(term.as_str()) {
-                    frequencies[at] += 1.0;
+    for region in regions(&file.path, &file.lines, CHUNK_LINES) {
+        let name_terms = query_terms(&region.names.join(" "));
+        for lines in windows(region.lines) {
+            let mut frequencies = vec![0.0; positions.len()];
+            let mut length = 0.0;
+            for line in &file.lines[lines.clone()] {
+                for term in terms(line) {
+                    length += 1.0;
+                    if let Some(&at) = positions.get(term.as_str()) {
+                        frequencies[at] += 1.0;
+                    }
                 }
             }
-        }
-        if length > 0.0 {
-            for term in &path_terms {
-                if let Some(&at) = positions.get(term.as_str()) {
-                    frequencies[at] += PATH_WEIGHT;
+            if length == 0.0 {
+                continue;
+            }
+            let weighted = [(&path_terms, PATH_WEIGHT), (&name_terms, NAME_WEIGHT)];
+            for (terms, weight) in weighted {
+                for term in terms {
+                    if let Some(&at) = positions.get(term.as_str()) {
+                        frequencies[at] += weight;
+                    }
                 }
             }
             chunks.push(Chunk {
                 file,
-                start,
-                end,
+                start: lines.start,
+                end: lines.end,
                 frequencies,
                 length,
                 file_weight,
             });
         }
-        if end == file.lines.len() {
-            break;
-        }
-        start += CHUNK_STRIDE;
     }
     chunks
+}
+
+fn windows(lines: Range<usize>) -> impl Iterator<Item = Range<usize>> {
+    let mut next = Some(lines.start);
+    std::iter::from_fn(move || {
+        let start = next?;
+        let end = (start + CHUNK_LINES).min(lines.end);
+        next = (end < lines.end).then_some(start + CHUNK_STRIDE);
+        Some(start..end)
+    })
 }
 
 fn score(chunk: &Chunk, rarity: &[f64], average: f64) -> f64 {

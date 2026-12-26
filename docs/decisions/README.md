@@ -26,5 +26,6 @@
 | [ADR-0020](ADR-0020-mcp-follows-session-worktree.md) | FLOW MCP đọc đúng worktree của phiên | Đã chốt |
 | [ADR-0021](ADR-0021-vietnamese-search.md) | Tìm mã tiếng Anh từ câu tiếng Việt theo hai lớp | Đã chốt |
 | [ADR-0022](ADR-0022-desk-handoff.md) | Giao việc thủ công từ bản bàn giao trong Desk | Đã chốt |
+| [ADR-0023](ADR-0023-declaration-chunks.md) | Cắt đoạn theo khai báo và cộng điểm tên định danh | Đã chốt |
 
 Thêm ADR: lấy số kế tiếp, giữ các mục Bối cảnh, Quyết định, Hệ quả, thêm một dòng vào bảng này. Thay một quyết định thì viết ADR mới và đổi trạng thái bản cũ thành `Đã thay thế`.

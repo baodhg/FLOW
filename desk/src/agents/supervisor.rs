@@ -85,6 +85,14 @@ struct HookCache {
     error: Option<String>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ArchiveState {
+    Pending,
+    Running,
+    Failed,
+    Settled,
+}
+
 struct RunningAgent {
     terminal: Option<Terminal>,
     name: String,
@@ -101,7 +109,7 @@ struct RunningAgent {
     error: Option<String>,
     setup: Option<WorktreeCommand>,
     archive: Option<WorktreeCommand>,
-    is_archive_settled: bool,
+    archive_state: ArchiveState,
     hook_session: String,
     mcp_file: Option<SessionFile>,
     resumed: Option<Resumed>,
@@ -148,7 +156,7 @@ impl Start<'_> {
             error: None,
             setup: self.setup,
             archive: None,
-            is_archive_settled: false,
+            archive_state: ArchiveState::Pending,
             hook_session: self.hook_session,
             mcp_file: self.mcp_file,
             resumed: self.resumed,
@@ -411,16 +419,43 @@ impl AgentSupervisor {
         Ok(archive)
     }
 
-    pub(super) fn settle_archive(&self, id: u64) {
-        if let Some(session) = self.sessions().get_mut(&id) {
-            session.is_archive_settled = true;
+    pub(super) fn ensure_archived(
+        &self,
+        id: u64,
+        failure_confirmed: bool,
+        archive: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        {
+            let mut sessions = self.sessions();
+            let session = sessions.get_mut(&id).ok_or_else(|| {
+                Error::new(ErrorCode::InvalidArgument, "agent session does not exist")
+            })?;
+            match session.archive_state {
+                ArchiveState::Settled => return Ok(()),
+                ArchiveState::Running => {
+                    return Err(Error::new(
+                        ErrorCode::InvalidArgument,
+                        "worktree archive is still running",
+                    ));
+                }
+                ArchiveState::Failed if failure_confirmed => {
+                    session.archive_state = ArchiveState::Settled;
+                    return Ok(());
+                }
+                ArchiveState::Pending | ArchiveState::Failed => {
+                    session.archive_state = ArchiveState::Running;
+                }
+            }
         }
-    }
-
-    pub(super) fn is_archive_settled(&self, id: u64) -> bool {
-        self.sessions()
-            .get(&id)
-            .is_some_and(|session| session.is_archive_settled)
+        let result = archive();
+        if let Some(session) = self.sessions().get_mut(&id) {
+            session.archive_state = if result.is_ok() {
+                ArchiveState::Settled
+            } else {
+                ArchiveState::Failed
+            };
+        }
+        result
     }
 
     pub fn has_running(&self) -> bool {

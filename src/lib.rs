@@ -5,6 +5,7 @@ pub mod bench;
 pub mod branch_trail;
 pub mod changed_paths;
 pub mod context;
+mod declarations;
 pub mod definitions;
 pub mod error;
 pub mod exact_search;

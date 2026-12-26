@@ -31,7 +31,8 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `definitions` | 2 khả năng | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy | `search`, `workspace` |
 | `retrieval` | 2 khả năng | Bốn thao tác chỉ đọc và tập dòng đã hiện | `definitions`, `search`, `text`, `workspace` |
 | `rewrite` | 2 khả năng | Yêu cầu model đề xuất từ khoá tiếng Anh và kiểm danh sách trả về | `error`, `runtime` |
-| `search` | 2 khả năng | Cắt đoạn theo dòng, xếp hạng BM25 | `error`, `page`, `text`, `vietnamese`, `workspace` |
+| `declarations` | 2 khả năng | Chia tệp mã thành vùng theo khai báo, kèm tên | `workspace` |
+| `search` | 2 khả năng | Cắt đoạn theo khai báo, xếp hạng BM25 | `declarations`, `error`, `page`, `text`, `vietnamese`, `workspace` |
 | `vietnamese` | 2 khả năng | Mở rộng truy vấn theo từ điển Việt–Anh | `text` |
 | `exact_search` | 2 khả năng | Tìm từng chỗ khớp theo dòng và cột ký tự | `error`, `page`, `workspace` |
 | `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
@@ -53,6 +54,17 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `text` | 0 nền | Tách từ, bỏ dấu, ước lượng token | không |
 
 Lõi và CLI là một crate, một binary. Tầng giao diện chịu trách nhiệm in kết quả. `main` xử lý đầu ra chung, `handoff_cli` quản lý bản xem trước, xác nhận trên terminal và xuất v1 qua stdout. `handoff` kiểm dữ liệu và `handoff_store` quản lý kho riêng theo [ADR-0019](../decisions/ADR-0019-handoff-checkpoints.md). Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, cấu hình phần cứng qua `machine`, bộ đếm động qua `monitor`, mức dùng theo ứng dụng qua `app_usage`.
+
+## Phụ thuộc trực tiếp giữa các crate
+
+| Crate | Trách nhiệm | Phụ thuộc trong workspace |
+|---|---|---|
+| `flow-local` | Đọc mã, Git, truy xuất, kiểm quyền MCP, CLI | Không có |
+| `flow-terminal` | PTY, nhóm tiến trình và trình canh | Không có |
+| `flow-desk` | IPC Tauri và điều phối vòng đời phiên | `flow-local`, `flow-terminal`, `flow-quit` trên macOS |
+| `flow-quit` | Xử lý yêu cầu thoát của macOS | Không có |
+
+Bài kiểm tra trong `tests/docs.rs` đọc tên gói qua Cargo để nhận ra cả phụ thuộc đổi bí danh. Lõi và Terminal không phụ thuộc trực tiếp vào nhau, Desk hay Tauri.
 
 ## Desk
 
@@ -116,6 +128,10 @@ Agent dùng cùng `Supervisor` có trình canh với terminal; `attach_agent` n�
 
 ## Tìm kiếm theo từ khoá
 
+Theo [ADR-0023](../decisions/ADR-0023-declaration-chunks.md), `declarations` chia tệp Rust, TypeScript, JavaScript, Python và Go thành vùng theo khai báo, dựa vào biểu thức chính quy và mức thụt dòng. Vùng gồm cả chú thích và thuộc tính đứng ngay trước. Lớp, `impl`, `trait`, module dài hơn 40 dòng được tách thành phần đầu và từng thành viên; ngắn hơn thì để nguyên. Tệp không quá 40 dòng là một đoạn. Các hằng, trường và bí danh kiểu liền nhau gộp chung tới 40 dòng. `search` chia vùng dài hơn 40 dòng thành cửa sổ 40 dòng, bước 32. Tệp ngôn ngữ khác và phần mã nằm ngoài khai báo cũng dùng cửa sổ này.
+
+Mỗi từ truy vấn có trong tên khai báo của đoạn được cộng `NAME_WEIGHT` = 10 vào tần suất, cùng cách với `PATH_WEIGHT` = 3 cho đường dẫn. Điểm vẫn nhân với trọng số của từ như dưới đây. Mọi cửa sổ của một hàm dài đều mang tên hàm đó.
+
 Theo [ADR-0021](../decisions/ADR-0021-vietnamese-search.md), trước khi tính BM25, lõi tra cụm dài nhất từ trái sang phải trên câu gốc, tối đa bốn từ. Ưu tiên cụm khớp dấu, thử lại không dấu cho cụm nhiều từ. Từ tiếng Anh được tách và rút gọn giống từ trong mã. Mỗi từ chỉ tính một lần với trọng số 1 nếu đã có trong truy vấn, 0,75 nếu thêm từ từ điển.
 
 Riêng CLI `search --rewrite` gọi `rewrite` với câu gốc qua `LlamaServer` như `ask`. Model sinh JSON theo schema ở nhiệt độ 0, tắt suy nghĩ. `SearchQuery` tách định danh, rút gọn từ và chỉ thêm những từ chưa có sau lớp từ điển. Mỗi từ mới có trọng số 0,85. Lõi tìm kiếm chỉ nhận chuỗi, vẫn dùng được độc lập với model theo REQ-006. Tìm mặc định, MCP và `ask` giữ cách tính của lớp 1.
@@ -175,7 +191,7 @@ Bản thử 0.1 (Rust và Python) và bản thử TypeScript là nguồn ý tư�
 ## Giới hạn đã biết
 
 - Số token là ước lượng theo byte, chưa dùng tokenizer của model. Số thật có thể cao hơn ngân sách khoảng 12%.
-- Đoạn mã cắt theo dòng, có thể ngắt giữa hàm.
+- Ranh giới khai báo dựa vào biểu thức chính quy và mức thụt dòng. Chuỗi nhiều dòng sát lề hoặc mã thụt dòng lệch có thể ngắt sớm một hàm. Tên trong nhóm `const (` của Go và hàm lồng trong hàm chưa được nhận riêng.
 - Bộ lọc bí mật dựa trên mẫu.
 - Tệp ẩn không được đọc, kể cả cấu hình CI trong `.github`. Chúng được đếm là `hidden`.
 - Tệp bị `.gitignore` loại và liên kết tượng trưng không được đọc và chưa được đếm.

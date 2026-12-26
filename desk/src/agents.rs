@@ -195,6 +195,19 @@ struct Workplace {
     branch: String,
 }
 
+impl Workplace {
+    fn start_error(&self, error: Error) -> Error {
+        if self.repository.is_none() {
+            return error;
+        }
+        Error::new(
+            error.code,
+            format!("{error}; new worktree kept at {}", self.folder.display()),
+        )
+        .caused_by(error)
+    }
+}
+
 struct OpenedSetup {
     command: WorktreeCommand,
     is_awaited: bool,
@@ -248,15 +261,10 @@ impl AgentRuntime {
         let launch = self.located(Launch::of(&definition, settings.agent_permission))?;
         let workplace = self.workplace(request, &settings)?;
         let opened = match (&setup, &workplace.repository) {
-            (Some(setup), Some(repository)) => {
-                match self.open_setup(repository, &workplace.folder, setup) {
-                    Ok(opened) => Some(opened),
-                    Err(error) => {
-                        self.discard(&workplace);
-                        return Err(error);
-                    }
-                }
-            }
+            (Some(setup), Some(repository)) => Some(
+                self.open_setup(repository, &workplace.folder, setup)
+                    .map_err(|error| workplace.start_error(error))?,
+            ),
             _ => None,
         };
         self.start(
@@ -317,17 +325,6 @@ impl AgentRuntime {
             notes,
             self.registry.path.login(),
         )
-    }
-
-    fn discard(&self, workplace: &Workplace) {
-        if let Some(repository) = &workplace.repository
-            && let Err(error) = self.worktrees.remove(repository, &workplace.folder, true)
-        {
-            eprintln!(
-                "cannot remove the unused worktree {}: {error}",
-                workplace.folder.display()
-            );
-        }
     }
 
     pub fn resume(&self, past: &PastSession) -> Result<AgentSessionInfo> {
@@ -442,8 +439,7 @@ impl AgentRuntime {
                 {
                     eprintln!("cannot stop the unused worktree setup: {error}");
                 }
-                self.discard(&workplace);
-                Err(error)
+                Err(workplace.start_error(error))
             }
         }
     }
@@ -563,13 +559,10 @@ impl AgentRuntime {
         self.check_unshared(worktree)?;
         self.worktrees
             .check_removal(&repository, worktree, confirmed)?;
-        if archive_failed_confirmed {
-            self.supervisor.settle_archive(id);
-        }
-        if !self.supervisor.is_archive_settled(id) {
-            self.archive(id, &repository, worktree)?;
-            self.supervisor.settle_archive(id);
-        }
+        self.supervisor
+            .ensure_archived(id, archive_failed_confirmed, || {
+                self.archive(id, &repository, worktree)
+            })?;
         self.check_unshared(worktree)?;
         self.worktrees.remove(&repository, worktree, confirmed)?;
         self.forget(id)

@@ -311,3 +311,53 @@ fn tài_liệu_theo_đúng_khung_và_có_trong_mục_lục() {
         }
     }
 }
+
+#[test]
+fn lõi_và_terminal_độc_lập_với_desk_và_tauri() {
+    let metadata = std::process::Command::new(env!("CARGO"))
+        .current_dir(root())
+        .args([
+            "metadata",
+            "--offline",
+            "--locked",
+            "--no-deps",
+            "--format-version",
+            "1",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        metadata.status.success(),
+        "{}",
+        String::from_utf8_lossy(&metadata.stderr)
+    );
+    let workspace: serde_json::Value = serde_json::from_slice(&metadata.stdout).unwrap();
+    let packages = workspace["packages"].as_array().unwrap();
+    for name in ["flow-local", "flow-terminal", "flow-quit", "flow-desk"] {
+        let package = packages.iter().find(|item| item["name"] == name).unwrap();
+        let dependencies: BTreeSet<_> = package["dependencies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|dependency| dependency["name"].as_str().unwrap())
+            .filter(|name| {
+                packages.iter().any(|package| package["name"] == *name)
+                    || *name == "tauri"
+                    || name.starts_with("tauri-")
+            })
+            .collect();
+        if name == "flow-desk" {
+            for dependency in package["dependencies"].as_array().unwrap() {
+                if dependency["name"] == "flow-quit" {
+                    assert!(dependency["kind"].is_null());
+                    assert_eq!(dependency["target"], r#"cfg(target_os = "macos")"#);
+                }
+            }
+            for required in ["flow-local", "flow-terminal", "flow-quit", "tauri"] {
+                assert!(dependencies.contains(required), "{name} -> {required}");
+            }
+        } else {
+            assert!(dependencies.is_empty(), "{name} -> {dependencies:?}");
+        }
+    }
+}
