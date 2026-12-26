@@ -4,7 +4,7 @@ import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { copyText } from "../clipboard";
 import { sessionMenu, tabMenu, treeMenu } from "../contextMenus";
 import type { MenuSpec } from "../contextMenus";
-import { createRequestSender, reviewItems, reviewProgress, worktreeRevision } from "../agentWorkflow";
+import { createRequestSender, recordReview, reviewItems, reviewProgress, worktreeRevision } from "../agentWorkflow";
 import type { AgentRequest as Request, ReviewProgress } from "../agentWorkflow";
 import { hasMoved, listedBranches, trailText, versionOf } from "../branchTrail";
 import type { BranchGroups } from "../branchTrail";
@@ -191,7 +191,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const reviews = records[root ?? ""] ?? {};
   const record = (path: string, progress: ReviewProgress) => {
     if (root === undefined) return;
-    setRecords((all) => ({ ...all, [root]: { ...all[root], [path]: progress } }));
+    setRecords((all) => ({ ...all, [root]: { ...all[root], [path]: recordReview(all[root]?.[path], progress) } }));
   };
   const compose = (draft: Request) => {
     if (root === undefined) return;
