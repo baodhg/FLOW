@@ -246,8 +246,12 @@ impl Bench {
     }
 
     fn watched(&self) -> Desk {
+        self.watched_running("read line")
+    }
+
+    fn watched_running(&self, script: &str) -> Desk {
         self.repository("repo");
-        self.settings("read line");
+        self.settings(script);
         let desk = self.desk();
         desk.call("watch_branches", json!({ "output": "__CHANNEL__:5" }))
             .unwrap();
@@ -1054,9 +1058,9 @@ fn tệp_sửa_tay_sau_khi_agent_dừng_không_gán_và_agent_cũ_giữ_tệp_c�
 }
 
 #[test]
-fn hai_agent_cùng_chạy_thì_tệp_gán_cho_cả_hai() {
+fn hai_agent_cùng_có_đầu_ra_thì_tệp_gán_cho_cả_hai() {
     let bench = Bench::new();
-    let desk = bench.watched();
+    let desk = bench.watched_running("while :; do echo working; sleep 0.2; done");
     let repo = bench.at("repo");
     let first = desk.start_agent(".", json!({ "kind": "here" }));
     let second = desk.start_agent(".", json!({ "kind": "here" }));
