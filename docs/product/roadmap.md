@@ -578,22 +578,24 @@ Bản Q4 thông thường của 35B-A3B nặng 22 GB nên không để đủ ch�
 
 **Chưa đủ bằng chứng.**
 
-Ngày 26/12/2026, bản `5ac4f55` qua 235 test giao diện và 603 test Rust trên macOS. Hai bài đánh giá cần dữ liệu ngoài được bỏ qua trong lượt này. Bảng ghi 137 test thuộc sáu nhóm trong lượt `cargo test --locked --workspace`. Để chạy riêng, nối cột Tham số vào `cargo test --locked`. Số lỗi chỉ tính trong nhóm đã chạy.
+Ngày 26/12/2026, bản `06d5186` qua 235 test giao diện và 614 test Rust trên macOS. Có 5 bài được đánh dấu chạy riêng, không tính vào số đã qua. Bảng ghi 138 test thuộc sáu nhóm trong lượt `cargo test --locked --workspace`. Để chạy riêng, nối cột Tham số vào `cargo test --locked`. Số lỗi chỉ tính trong nhóm đã chạy.
 
 | Tiêu chí | SHA | Tham số | Kết quả | Số lỗi | Còn thiếu |
 |---|---|---|---|---:|---|
-| Bàn giao | 5ac4f55 | `-p flow-local --test handoff` | 9/9 | 0 | Kiểm tiếp việc trên 20 nhiệm vụ, gồm nhận diện đúng việc và loại bằng chứng cũ |
-| Kiến trúc | 5ac4f55 | `-p flow-local --test docs --test context` | 19/19 | 0 | Đối chiếu lại các hợp đồng sau khi tích hợp thay đổi về tải |
-| Lõi Rust | 5ac4f55 | `-p flow-local --test ask --test search` | 42/42 | 0 | Chấm bộ kín mới theo quy trình tối đa ba lần tìm và đánh giá độc lập chất lượng câu trả lời |
-| Desk | 5ac4f55 | `-p flow-desk --test terminals` | 14/14 | 0 | Kiểm lại độ trễ dọn tiến trình trên bản tích hợp khi máy bận |
-| Nhiều agent | 5ac4f55 | `-p flow-desk --test workspace` | 34/34 | 0 | Chạy đủ hai giờ, xác nhận dọn hết phiên và kiểm lại sau tích hợp |
-| MCP | 5ac4f55 | `-p flow-local --test mcp` | 19/19 | 0 | Xác minh Claude gọi công cụ và tiếp tục phiên khi chặn mạng |
+| Bàn giao | 06d5186 | `-p flow-local --test handoff` | 9/9 | 0 | Kiểm tiếp việc trên 20 nhiệm vụ, gồm nhận diện đúng việc và loại bằng chứng cũ |
+| Kiến trúc | 06d5186 | `-p flow-local --test docs --test context` | 19/19 | 0 | Không |
+| Lõi Rust | 06d5186 | `-p flow-local --test ask --test search` | 42/42 | 0 | Kiểm độ ổn định của cách tìm mới và đánh giá độc lập chất lượng câu trả lời |
+| Desk | 06d5186 | `-p flow-desk --test terminals` | 14/14 | 0 | Kiểm lại độ trễ dọn tiến trình trên bản tích hợp khi máy bận |
+| Nhiều agent | 06d5186 | `-p flow-desk --test workspace` | 35/35 | 0 | Xác nhận dọn hết tám phiên sau hai giờ liên tục |
+| MCP | 06d5186 | `-p flow-local --test mcp` | 19/19 | 0 | Xác minh Claude gọi công cụ và tiếp tục phiên khi chặn mạng |
 
-Các phép đo riêng dưới đây có phạm vi khác nhau, không cộng vào số test trong bảng.
+Năm bài chạy riêng gồm đánh giá hỏi đáp, tìm kiếm, đo Git, đóng mở 100 lần và giữ tám phiên trong hai giờ. Các phép đo dưới đây không cộng vào số test trong bảng.
+
+- **Kiến trúc.** Trên `06d5186`, kiểm tra chiều phụ thuộc của lõi và terminal đã qua. Hai ca trong `desk/tests/ask.rs` và `tests/mcp.rs` xác nhận Desk vẫn lấy luật của repo gốc, CLI và MCP cùng trả mã chưa commit của cây con và báo tệp bị bỏ.
 
 - **Bàn giao.** WebKit trên bản thử `b70b3d7` với cài đặt tạm chuyển đúng 1.040 byte sang Codex và 1.039 byte sang Claude khi chỉ tính nội dung bên trong thẻ dán. Hai phiên đáp đúng mã mẫu. Trên `47c2cd0`, đóng nơi nhận giữ nguyên bản nháp và đổi nhánh chặn gửi. Hai lượt này chỉ kiểm việc chuyển nội dung, chưa đo khả năng tự tiếp tục một nhiệm vụ.
-- **Lõi Rust. M3 chưa đạt ổn định.** Trên cùng bản `874f8fa`, chế độ `--rewrite` đạt 17/20 ở [bộ kín thứ nhất](#chấm-kín-sau-adr-0023-26122026) và 15/20 ở [bộ kín thứ hai](#chấm-kín-bộ-thứ-hai-sau-adr-0023-26122026). Chế độ mặc định lần lượt đạt 16/20 và 10/20. Chỉ lượt viết lại trên bộ thứ nhất chạm ngưỡng 17/20. Không dùng lại hai bộ này để chấm kín. [Cách đo mới](#cách-đo-cổng-m3-tối-đa-3-lần-tìm-26122026) cho phép tối đa ba lần tìm mỗi câu. Kết quả 109/118 trên dữ liệu phát triển chưa đủ để mở M4. Cần ít nhất 17/20 trên bộ kín mới.
-- **Nhiều agent.** Loại đợt đo Git lúc 16:04 vì trùng kiểm tra macOS. Đợt đo riêng ngày 26/12/2026 có 468 cập nhật ở bản gốc `874f8fa` với 1, 4 và 8 cây, thêm 288 cập nhật ở bản thử `0c850f9` với 8 cây. Cả hai dùng cùng phép đo IPC. So riêng 288 cập nhật mỗi bản khi tám cây cùng có commit, số lệnh Git giảm từ 29,59 xuống 20,00 mỗi giây (32,4%). P95 gộp giảm từ 1.224 xuống 1.129 ms (7,8%). Lượt chạy bền trước dừng ở phút 72, chưa xác minh dọn tài nguyên sau hai giờ.
+- **Lõi Rust. M3 chưa đạt ổn định.** Trên cùng bản `874f8fa`, chế độ `--rewrite` đạt 17/20 ở [bộ kín thứ nhất](#chấm-kín-sau-adr-0023-26122026) và 15/20 ở [bộ kín thứ hai](#chấm-kín-bộ-thứ-hai-sau-adr-0023-26122026). Chế độ mặc định lần lượt đạt 16/20 và 10/20. Chỉ lượt viết lại trên bộ thứ nhất chạm ngưỡng 17/20. Không dùng lại hai bộ này để chấm kín. [Cách đo mới](#cách-đo-cổng-m3-tối-đa-3-lần-tìm-26122026) cho phép tối đa ba lần tìm mỗi câu. Trên bộ kín thứ ba, bản `2074c28` đạt 10/20 ở lần tìm đầu và 17/20 sau tối đa ba lần tìm (10/10 tiếng Việt, 7/10 tiếng Anh). Một lượt vừa đủ ngưỡng chưa chứng minh được độ ổn định.
+- **Nhiều agent.** Loại đợt đo Git lúc 16:04 vì trùng kiểm tra macOS. Đợt đo riêng ngày 26/12/2026 có 468 cập nhật ở bản gốc `874f8fa` với 1, 4 và 8 cây, thêm 288 cập nhật ở bản thử `0c850f9` với 8 cây. Cả hai dùng cùng phép đo IPC. So riêng 288 cập nhật mỗi bản khi tám cây cùng có commit, số lệnh Git giảm từ 29,59 xuống 20,00 mỗi giây (32,4%). P95 gộp giảm từ 1.224 xuống 1.129 ms (7,8%). Đã kiểm riêng 100 vòng đóng mở với agent giả. Hai lượt chạy bền dừng ở phút 72 và phút 10. Không cộng dồn hai lượt này để xác nhận dọn tài nguyên sau hai giờ.
 - **Quét và huỷ.** Đo riêng trên bản `874f8fa` có thêm phép đo quét. Đủ 24 tổ hợp gồm bốn mức từ 1.000 đến 100.000 tệp, 1, 4 hoặc 8 phiên và hai thao tác. Với 100.000 tệp và 8 phiên, sau khi tách vòng đầu, mỗi thao tác có 104 mẫu. P95 quét là 4.409 ms, p95 từ lúc yêu cầu huỷ tới lúc dừng là 15,24 ms. Đây là số đo gốc để đối chiếu khi tối ưu.
 - **Desk.** Trên `84793d7` có thêm phép đo thời gian, test dọn terminal sau SIGKILL qua 30 lượt riêng và 30 lượt có tải. P95 lần lượt là 355 và 1.621 ms, cao nhất 368 và 1.667 ms. Ở lớp Desk, một lượt khác trên `47c2cd0` còn tiến trình sau hai giây. Ca này qua khi chạy riêng và khi kiểm lại toàn bộ trên `e7e084e`. Chưa xác định nguyên nhân.
 - **MCP.** [Ma trận hai worktree](#kiểm-trên-hai-worktree-26122026) ghi riêng kết nối, gọi công cụ và tiếp tục phiên. Kết nối thành công chỉ chứng minh được bước bắt tay.
