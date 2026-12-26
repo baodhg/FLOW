@@ -1,6 +1,6 @@
 # Lộ trình
 
-Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; M2.5 cũng đã qua cổng ngày 2026-12-26. M3 chưa đạt ổn định: ngày 2026-12-26, bộ kín sau ADR-0023 đạt 17/20 với chế độ viết lại, nhưng bộ kín thứ hai trên cùng bản chỉ đạt 15/20. Cùng ngày, người dùng đổi cách đo cổng M3 sang tối đa 3 lần tìm; chưa có lượt chấm kín nào theo cách mới. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
+Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; M2.5 cũng đã qua cổng ngày 2026-12-26. M3 chưa đạt ổn định: ngày 2026-12-26, bộ kín sau ADR-0023 đạt 17/20 với chế độ viết lại, nhưng bộ kín thứ hai trên cùng bản chỉ đạt 15/20. Cùng ngày, người dùng đổi cách đo cổng M3 sang tối đa 3 lần tìm. Theo cách đo này, M3 đạt 17/20 trên bộ kín thứ ba ngày 2026-12-26, đúng ngưỡng. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
 
 Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng, không đi tiếp. Các ngưỡng đã duyệt, xem lại sau lần đo đầu tiên.
 
@@ -101,6 +101,22 @@ Tính từ lúc bấm đồng ý đóng, bản này mất 2,55 giây vì dừng 
 | 1 | 0,3 và 0,4% | 12 và 8% |
 | 4 | 2,1 và 1,9% | 41 và 26% |
 | 8 | 5,1 và 3,6% | 98 và 56% |
+
+### Đo Git và độ trễ nhận commit qua IPC, 2026-12-26
+
+Đo trên macOS arm64, bản debug từ `874f8fa` có thêm phép đo trong `desk/tests/workspace.rs`. Mỗi phiên chạy shell giả chờ nhập trong worktree riêng của cùng một repo tạm. Mỗi lượt nghỉ 60 giây rồi thêm một commit mỗi cây mỗi 5 giây trong 60 giây. Ba vòng theo thứ tự 1, 4, 8 cây. Mỗi ô ghi ba lượt theo thứ tự chạy.
+
+| Cây | Git/giây khi nghỉ | Git/giây khi commit | p95 mỗi lượt (ms) | CPU cả lượt (giây) |
+|---|---|---|---|---|
+| 1 | 0,10 / 0,10 / 0,10 | 3,70 / 3,70 / 3,70 | 1326 / 1294 / 1296 | 3,35 / 3,35 / 3,35 |
+| 4 | 0,77 / 0,77 / 0,95 | 14,80 / 14,80 / 14,80 | 1260 / 1200 / 1243 | 10,64 / 10,15 / 10,43 |
+| 8 | 1,72 / 1,80 / 1,75 | 29,59 / 29,59 / 29,59 | 1272 / 1237 / 1192 | 18,85 / 18,66 / 18,70 |
+
+Dựng bằng `cargo test --locked -p flow-desk --test workspace --no-run`. Đặt `FLOW_BENCH_AGENTS` bằng số cây, `GIT_TRACE2_EVENT` là đường dẫn tuyệt đối tới tệp tạm trống, chạy binary test vừa dựng với `--ignored --exact đo_độ_trễ_nhận_commit_trên_nhiều_worktree --nocapture`. Chỉ đếm sự kiện `start` có tham số `--attr-source=…`, `--git-common-dir` hoặc `config` giữa các mốc `idle`, `active`, `finished`. Cách lọc này loại lệnh tạo commit và kiểm HEAD của phép đo, không so trực tiếp với bảng cũ. Không dùng Trace2 trên repo cá nhân vì nhật ký chứa tham số Git.
+
+Độ trễ tính từ lúc lệnh commit trả về đến lần đầu kênh theo dõi nhánh nhận đúng đường dẫn và HEAD. Mỗi lượt có 12 mẫu mỗi cây, p95 lấy hạng làm tròn lên. Phép đo thất bại khi thiếu commit hoặc không giữ được chu kỳ 5 giây. Kiểm ID, trạng thái sống và mã thoát trước hai pha và cuối lượt. Kiểm cặp sự kiện version và start theo ID Git, cùng số lệnh diff có đối số `--name-status` bằng số commit. Đủ 468 mẫu. CPU là tổng thời gian người dùng và hệ thống của tiến trình con theo `getrusage(RUSAGE_CHILDREN)` sau khi chờ test thoát, gồm cả dựng và dọn dữ liệu. Đo xác nhận từ 16:27 sau khi tách tải. Cứ hai giây kiểm tra tiến trình biên dịch, chấm model và tải của máy chủ model. Không ghi nhận lượt nào trùng các tải này. Việc lấy mẫu có thể bỏ sót tiến trình ngắn.
+
+Chạy riêng `đóng_mở_một_trăm_lần_không_sót_phiên_và_bộ_theo_dõi` với `--ignored --exact` trên cùng binary mất 247,87 giây. Cả 100 ID khác nhau, mỗi vòng đều hết phiên và ngừng theo dõi sau khi dừng và đóng.
 
 ## Cổng M2.5
 
@@ -463,6 +479,33 @@ Model đôi khi gửi lại đúng truy vấn vừa dùng dù prompt yêu cầu 
 | Bộ cổng đầu | `856bbfc844893fec0ebfd6ce7e47f86485e92035cced9072568b48336ad26ac0` |
 | Bộ kín thứ hai | `94350a6141017d573e4ce0096d7b709858c36b7c3740397c11d4f31fc321ce13` |
 | `evals/ask.json` | `3f4f71b49c2c64cbce364634ef7b219eedbf2bce04ee1059149d0389e70e554a` |
+
+### Kết quả cổng M3 theo cách đo tối đa 3 lần tìm, 26/12/2026: đạt
+
+**Đạt 17/20, đúng ngưỡng.** Tìm một lần đầu tiên đạt 10/20. Tiếng Việt 10/10, tiếng Anh 7/10.
+
+Bộ kín thứ ba có 20 câu, 10 câu tiếng Việt và 10 câu tiếng Anh, trên quinn-proto 0.11.19 (Rust), @xterm/xterm 6.0.0 (TypeScript), httpie 3.2.4 (Python) và hashicorp/raft 1.8.0 (Go). Chưa repo nào trong số này từng được dùng. Hai phiên agent soạn độc lập, mỗi phiên 10 câu, không chạy công cụ tìm kiếm của FLOW. Bộ được khoá lúc 16:12, trước khi công cụ chấm mới được merge. Phiên viết công cụ chấm không được đọc bộ này.
+
+Lúc 16:28, trước khi chấm, đã ghi lại cách chấm: bản `2074c28`, tệp chấm `tests/search_eval.rs` có SHA-256 phải khớp, cấu hình model, ngưỡng 17/20, chấm một lượt, model lỗi tính trượt. Ngay trước khi chạy, kiểm lại SHA-256 của đề và cây mã. Chạy một lượt lúc 17:01, trên macOS arm64 với Qwen3.6 35B-A3B UD-IQ4_XS, llama.cpp b13368, context 34.048, `--parallel 1`, `--cache-ram 0`. Không có lỗi model.
+
+| Repo | Việt, lần đầu | Việt, tối đa 3 lần | Anh, lần đầu | Anh, tối đa 3 lần |
+|---|---:|---:|---:|---:|
+| quinn-proto 0.11.19 | 2/2 | 2/2 | 2/3 | 2/3 |
+| @xterm/xterm 6.0.0 | 1/3 | 3/3 | 0/2 | 0/2 |
+| httpie 3.2.4 | 2/3 | 3/3 | 1/2 | 2/2 |
+| hashicorp/raft 1.8.0 | 0/2 | 2/2 | 2/3 | 3/3 |
+| **Tổng** | **5/10** | **10/10** | **5/10** | **7/10** |
+
+Câu trúng lần đầu ở lần tìm thứ nhất, thứ hai và thứ ba lần lượt là 10, 5 và 2 câu. Dùng 53 lần tìm cho 20 câu. Mỗi câu mất trung vị 3,75 giây, p95 4,46 giây. Lần tìm đầu mất trung vị 42 ms.
+
+| Thành phần | SHA-256 |
+|---|---|
+| Đề | `9d1756c7bfb3c3be116dcfcab289ed70b8f4528d77b095543c32f3cdbf512ed3` |
+| Bốn cây mã | `ee8882769f141cb801fcebd803315e9d088e84db170474ea5fdd93bfef696c77` |
+| Tệp chấm | `28d5d3c4a102e649d7d8ca71161847e50f1727497ee2670ba799728f82245ebd` |
+| CLI | `9eb4058bdb6195d114f5627d95ee0dc5e5d8da5c22e589df45d2bd9c7bd361f8` |
+
+Kết quả vừa đúng ngưỡng sau một lượt chấm, nên chưa đủ để nói kết quả ổn định. Một câu trượt nữa là không qua. Cả ba câu trượt đều là câu tiếng Anh, hai trong số đó ở xterm. Cách đo này cần model tại máy chạy. Kết quả không áp dụng cho một lần `flow_search` qua MCP. Bộ này đã dùng một lần nên không dùng lại cho lần chấm kín sau.
 
 ## Cổng M1
 
