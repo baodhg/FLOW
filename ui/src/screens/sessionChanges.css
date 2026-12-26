@@ -11,8 +11,8 @@
 .ws-session-code div { display: flex; width: max-content; min-width: 100%; white-space: pre; }
 .ws-session-code span { min-width: 5ch; padding: 0 8px; color: var(--fl-muted); user-select: none; }
 .ws-session-code code { padding-right: 8px; unicode-bidi: isolate; }
-.ws-session-source header > b, .ws-session-source h4 span { color: var(--fl-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
-.ws-session-source header { padding: 12px; }
+.ws-session-source h4 span { color: var(--fl-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.ws-session-source > header { padding: 12px 12px 6px; border: 0; }
 .ws-session-source .rv-files { padding-bottom: 10px; }
 .ws-session-source h4 { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--fl-muted); margin: 10px 7px 5px; }
 .ws-session-source .rv-file { min-height: 32px; gap: 5px; }
@@ -26,3 +26,13 @@
 .ws-session-detail .ws-session-code { padding: 0 0 16px; }
 .ws-session-detail .ws-session-code span { min-width: 8ch; text-align: right; }
 .ws-session-detail .ws-session-code p { font-family: var(--fl-font-code); }
+.ws-file-totals { display: flex; align-items: center; gap: 10px; padding: 2px 12px 10px; border-bottom: 1px solid var(--fl-line); font-variant-numeric: tabular-nums; }
+.ws-file-totals strong { margin-right: auto; font-weight: 500; color: var(--fl-muted); }
+.ws-file-totals > span { display: inline-flex; gap: 3px; align-items: center; }
+.ws-session-source .rv-file > .rv-letter, .ws-file-totals .rv-letter { width: 19px; border-radius: 5px; background: color-mix(in srgb, currentColor 12%, transparent); }
+.ws-session-source .rv-file[data-change="added"] > svg { color: var(--fl-diff-added-ink); }
+.ws-session-source .rv-file[data-change="modified"] > svg { color: var(--fl-git-modified); }
+.ws-session-source .rv-file[data-change="deleted"] > svg { color: var(--fl-diff-removed-ink); }
+.ws-session-source .rv-file[data-change="deleted"] > b { text-decoration: line-through; text-decoration-color: var(--fl-muted); }
+.ws-session-source .rv-file > b { font-weight: 500; }
+.ws-session-source .rv-file .rv-folder { font-size: 11px; }

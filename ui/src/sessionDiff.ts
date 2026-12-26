@@ -53,3 +53,10 @@ export function detailStatus(listed: ChangedFile["status"], compared?: ChangedFi
   const status = compared ?? listed;
   return { status, changed: status !== listed };
 }
+
+export function fileTotals(rows: SessionRow[]) {
+  const counts = new Map<SessionRow["status"], number>();
+  for (const { status } of rows) counts.set(status, (counts.get(status) ?? 0) + 1);
+  const order = ["added", "modified", "deleted", "renamed", "untracked"] as const;
+  return order.filter((status) => counts.has(status)).map((status) => [status, counts.get(status)!] as const);
+}

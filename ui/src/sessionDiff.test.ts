@@ -50,3 +50,11 @@ test("danh sách ghi đổi tên nhưng bản so sánh ghi thêm thì chi tiết
   assert.deepEqual(detailStatus("renamed", "added"), { status: "added", changed: true });
   assert.deepEqual(detailStatus("modified", undefined), { status: "modified", changed: false });
 });
+
+test("tổng theo trạng thái đếm tệp một lần kể cả khi hai phiên cùng hoạt động", async () => {
+  const { fileTotals } = await import("./sessionDiff.ts");
+  const rows = (["modified", "deleted", "added", "modified", "untracked"] as const)
+    .map((status, i) => ({ status, path: String(i), sessions: [1, 2] }));
+  assert.deepEqual(fileTotals(rows), [["added", 1], ["modified", 2], ["deleted", 1], ["untracked", 1]]);
+  assert.deepEqual(fileTotals([]), []);
+});

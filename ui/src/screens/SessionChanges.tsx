@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { failureReason, readDiff, readSessionDiff } from "../core";
 import type { BranchStatus, DiffFile, SessionDiff } from "../core";
-import { detailStatus, sessionRows, type DiffSource, type SessionRow } from "../sessionDiff";
+import { detailStatus, fileTotals, sessionRows, type DiffSource, type SessionRow } from "../sessionDiff";
 import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
 import { CloseIcon, FileIcon, BranchIcon, ChevronDownIcon, IconButton, MenuButton, RefreshIcon, SegmentedControl } from "../kit";
 import "./sessionChanges.css";
@@ -66,15 +66,21 @@ function SessionFiles({ source, refresh, branch }: { source: DiffSource; refresh
   const groups = [rows.filter((row) => row.verified), rows.filter((row) => !row.verified)];
   const selected = rows.find((row) => row.path === opened);
   return <section className="ws-session-source" aria-label={source.name + " #" + id}>
-    <header><strong>{source.name} #{id}</strong><span title={source.path}>{source.branch}</span><b>{rows.length}</b></header>
+    <header><strong>{source.name} #{id}</strong><span title={source.path}>{source.branch}</span></header>
+    {rows.length > 0 && <div className="ws-file-totals">
+      <strong>{rows.length} tệp</strong>
+      {fileTotals(rows).map(([status, count]) => <span key={status}>
+        <StatusLetter file={{ status, old_path: null }} />{count}
+      </span>)}
+    </div>}
     {result === undefined && <p>Đang kiểm tra…</p>}
     {typeof result === "string" && <p role="alert">{result}</p>}
     {issue && <p role="alert">{issue.message}</p>}
     {verified && !rows.length && <p>Chưa có thay đổi. Gõ <code>:track đường-dẫn</code> trước khi sửa.</p>}
     {groups.map((group, i) => group.length > 0 && <div className="rv-files" key={i}>
-      <h4>{i === 0 ? "Nhật ký phiên" : "Git · Trùng thời gian"} <span>{group.length}</span></h4>
+      <h4>{i === 0 ? "Nhật ký phiên" : "Git · Chưa xác minh tác giả"} <span>{group.length}</span></h4>
       <ul>{group.map((row) => <li key={row.path}>
-        <button type="button" className="rv-file" title={row.path} aria-haspopup="dialog" aria-current={opened === row.path || undefined} onClick={() => setOpened(row.path)}>
+        <button type="button" className="rv-file" data-change={row.status} title={row.path} aria-haspopup="dialog" aria-current={opened === row.path || undefined} onClick={() => setOpened(row.path)}>
           <FileIcon /><PathName path={row.path} />
           {row.verified?.problem ? <em>?</em> : row.verified ? <LineCounts added={row.verified.added.length} removed={row.verified.removed.length} />
             : row.sessions.length > 1 && <em title={row.sessions.map((id) => "#" + id).join(", ")}>{row.sessions.length} phiên</em>}
