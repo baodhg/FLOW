@@ -8,6 +8,13 @@ export interface AskCitation {
   quote: string;
 }
 
+export function citationLine(citation: AskCitation, lines: string[]) {
+  const { start_line: start, end_line: end, quote } = citation;
+  if (start < 1 || end < start || end > lines.length) return undefined;
+  const text = lines.slice(start - 1, end).map((line) => line.replaceAll("\t", " ").replace(/[\p{Cc}\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/gu, "")).join("\n");
+  return text === quote ? start : undefined;
+}
+
 export interface AskReport {
   status: "answered" | "insufficient";
   statements: { text: string; citations: AskCitation[] }[];
@@ -127,7 +134,11 @@ export interface AskHistory {
 export const askScope = (root: string | undefined, worktree: string) => JSON.stringify([root, worktree]);
 
 export function updateAsk(all: ReadonlyMap<string, AskHistory>, scope: string, change: (state: AskHistory) => AskHistory) {
-  return new Map(all).set(scope, change(all.get(scope) ?? { entries: [], draft: "" }));
+  const next = change(all.get(scope) ?? { entries: [], draft: "" });
+  const history = new Map(all);
+  if (next.entries.length || next.draft) history.set(scope, next);
+  else history.delete(scope);
+  return history;
 }
 
 export function askActivity(all: ReadonlyMap<string, AskHistory>, scope: string) {
