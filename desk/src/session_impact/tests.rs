@@ -196,7 +196,13 @@ fn đăng_ký_lại_báo_mất_lịch_sử_và_quên_tệp_cũ() {
     b.track("b", PATH, BASE).unwrap();
     edit(&mut a, "a", &root, true, FIRST).unwrap();
     assert!(edit(&mut b, "b", &root, false, "unexpected\n").is_err());
+    assert!(registry.diff(1, &root).is_err());
+    assert!(registry.diff(2, &root).is_err());
+    let _new = registry.join(3, &root).unwrap();
+    assert!(registry.diff(3, &root).unwrap().files.is_empty());
     assert!(a.track("a", PATH, FIRST).unwrap());
+    assert!(registry.diff(1, &root).unwrap().files.is_empty());
+    assert!(registry.diff(2, &root).is_err());
     assert!(!a.registered("other.txt"));
     assert!(!a.track("a", "other.txt", BASE).unwrap());
 }

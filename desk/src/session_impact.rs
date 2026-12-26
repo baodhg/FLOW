@@ -28,7 +28,7 @@ struct Group {
 
 #[derive(Default)]
 struct State {
-    members: std::collections::BTreeSet<u64>,
+    members: BTreeMap<u64, Option<u64>>,
     revision: u64,
     stream: LiveImpact,
     generation: u64,
@@ -110,7 +110,7 @@ impl SessionImpactRegistry {
             .lock()
             .map_err(|_| io::Error::other("impact registry unavailable"))?
             .members
-            .insert(session);
+            .insert(session, None);
         Ok(Member {
             session,
             root,
@@ -167,6 +167,7 @@ impl Member {
                 .bind(self.session, &thread, 1, &self.root, &[(&path, &text)])?;
             let reset = self.thread.is_some() && self.generation != state.generation;
             self.generation = state.generation;
+            state.members.insert(self.session, Some(self.generation));
             self.thread = Some(thread);
             return Ok(Reply::Tracked { reset });
         }

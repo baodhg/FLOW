@@ -34,6 +34,7 @@ pub struct Change<'a> {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Failure {
+    HistoryReset,
     Patch,
     Path,
     Sensitive,

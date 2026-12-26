@@ -88,8 +88,9 @@ impl SessionImpactRegistry {
         };
         let (revision, paths) = {
             let state = group.state.lock().map_err(|_| Failure::Unverified)?;
-            if !state.members.contains(&session) {
-                return Err(Failure::Identity);
+            let generation = state.members.get(&session).ok_or(Failure::Identity)?;
+            if generation.is_some_and(|value| value != state.generation) {
+                return Err(Failure::HistoryReset);
             }
             let paths = state
                 .stream
@@ -133,7 +134,7 @@ impl SessionImpactRegistry {
         let state = group.state.lock().map_err(|_| Failure::Unverified)?;
         if (current.dev(), current.ino()) != identity
             || state.revision != revision
-            || !state.members.contains(&session)
+            || !state.members.contains_key(&session)
         {
             return Err(Failure::Unverified);
         }

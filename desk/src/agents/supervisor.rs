@@ -686,7 +686,12 @@ impl AgentSupervisor {
         self.impacts.diff(id, root).map_err(|reason| {
             Error::new(
                 ErrorCode::Internal,
-                format!("cannot verify session changes: {reason:?}"),
+                match reason {
+                    crate::impact::Failure::HistoryReset => {
+                        "session history was reset. Register files again with :track".to_owned()
+                    }
+                    _ => format!("cannot verify session changes: {reason:?}"),
+                },
             )
         })
     }
