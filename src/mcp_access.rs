@@ -210,7 +210,7 @@ impl Grant {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum DeskLevel {
+pub enum DeskLevel {
     None,
     Local,
     Standard,
@@ -220,7 +220,7 @@ enum DeskLevel {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum WorktreeAccess {
+pub enum WorktreeAccess {
     Inactive,
     Confirm,
     Enabled,
@@ -230,10 +230,10 @@ enum WorktreeAccess {
 #[derive(Clone, Debug, Serialize)]
 pub struct DeskAccess {
     pub root: String,
-    level: DeskLevel,
-    worktrees: WorktreeAccess,
+    pub level: DeskLevel,
+    pub worktrees: WorktreeAccess,
     #[serde(skip_serializing_if = "Option::is_none")]
-    harness: Option<PathBuf>,
+    pub harness: Option<PathBuf>,
 }
 
 impl DeskAccess {
