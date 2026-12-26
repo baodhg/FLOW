@@ -251,6 +251,10 @@ fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> Test
     state.write_all(b"{broken}\n")?;
     let listed = supervisor.session(id).unwrap();
     assert_eq!(listed.source, "hook");
+    let health = &serde_json::to_value(&listed)?["health"];
+    assert_eq!(health["status"], "waiting_for_input");
+    assert!(health["quiet_seconds"].is_u64());
+    assert!(health["hook_age_seconds"].is_u64());
     assert_eq!(listed.state, "waiting");
     assert_eq!(listed.question.as_deref(), Some("Allow command?"));
     assert_eq!(listed.invalid_hook_lines, 1);

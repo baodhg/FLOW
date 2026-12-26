@@ -29,7 +29,7 @@ mod supervisor;
 pub use registry::{
     AgentDefinition, AgentInfo, AgentList, AgentRegistry, AgentSettings, configured_agents,
 };
-pub use supervisor::{AgentSessionInfo, AgentSupervisor};
+pub use supervisor::{AgentHealth, AgentSessionInfo, AgentSupervisor, HealthStatus};
 
 const OUTPUT_LIMIT: usize = 16 * 1024;
 const ARCHIVE_LIMIT: Duration = Duration::from_secs(5 * 60);

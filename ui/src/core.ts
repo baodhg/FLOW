@@ -85,7 +85,15 @@ export interface WorktreeCommand {
   exit_code: number | null;
 }
 
+export interface AgentHealth {
+  status: "active" | "quiet" | "working" | "long_running" | "waiting_for_input"
+    | "turn_done" | "stall_suspected" | "output_closed" | "unknown";
+  quiet_seconds: number | null;
+  hook_age_seconds: number | null;
+}
+
 export interface AgentSession {
+  health?: AgentHealth | null;
   id: number;
   name: string;
   provider: string;
