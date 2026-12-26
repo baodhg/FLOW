@@ -517,3 +517,27 @@ fn chèn_lại_dòng_đầu_trong_cùng_khối_thay_thế_không_chiếm_dòng_g
         }
     );
 }
+
+#[test]
+fn thêm_dòng_trước_phần_hoàn_tác_chỉ_tính_dòng_mới() {
+    let mut journal = Journal::default();
+    journal
+        .record(change(A, 1, "a\nb\n", "x\nb\n"), "@@ -1 +1 @@\n-a\n+x\n")
+        .unwrap();
+    let after = "y\na\nb\n";
+    journal
+        .record(change(B, 2, "x\nb\n", after), "@@ -1 +1,2 @@\n-x\n+y\n+a\n")
+        .unwrap();
+    for scope in [Scope::Session(B.session), Scope::Worktree(1)] {
+        let current = journal.current(scope, X, after).unwrap();
+        assert_eq!(current.added, [(1, B)]);
+        assert!(current.removed.is_empty());
+    }
+    let next = "y\nz\nb\n";
+    journal
+        .record(change(C, 3, after, next), "@@ -2 +2 @@\n-a\n+z\n")
+        .unwrap();
+    let current = journal.current(Scope::Session(C.session), X, next).unwrap();
+    assert_eq!(current.removed, [(1, C)]);
+    assert_eq!(current.added, [(2, C)]);
+}

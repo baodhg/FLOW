@@ -80,9 +80,20 @@ export const withoutGroup = (words: string[], { from, count }: ArgumentGroup): s
 
 export type AgentEdit = Partial<Omit<Extract<AgentChange, { kind: "agent" }>, "kind" | "name">>;
 
+export function modelChoices(agent: ConfiguredAgent, model = agent.model) {
+  const option = agent.set_by_arguments?.includes("model") ? undefined : agent.choices?.model_options?.find(({ id }) => id === model);
+  const efforts = option?.efforts ?? agent.choices?.efforts ?? [];
+  const fast = agent.family === "codex" ? option?.service_tiers?.includes("priority") === true
+    : agent.family === "claude" && option?.fast_mode === true;
+  return { efforts, fast };
+}
+
 export function agentChange(agent: ConfiguredAgent, edit: AgentEdit): AgentChange {
   const { name, program, model, effort, permission, arguments: words, environment } = agent;
-  return { kind: "agent", name, program, model, effort, permission, arguments: words, environment: environment.map((variable) => ({ name: variable, value: null })), ...edit };
+  const changed = edit.model !== undefined && edit.model !== model;
+  const resetEffort = changed && effort !== null && !modelChoices(agent, edit.model).efforts.includes(effort);
+  return { kind: "agent", name, program, model, effort: resetEffort ? null : effort, permission,
+    ...(changed && agent.speed === "fast" ? { speed: "inherit" as const } : {}), arguments: words, environment: environment.map((variable) => ({ name: variable, value: null })), ...edit };
 }
 
 export const DESK_SANDBOX_NOTE = "Sandbox do Desk giữ";
