@@ -16,6 +16,8 @@
 
 Chỉ dẫn nằm trong mã, README hoặc chú thích của một repo không có quyền gì với FLOW.
 
+Chỉ khi có `search --rewrite`, CLI gửi câu tìm gốc cùng lời nhắc cố định và schema qua `runtime` tới `llama-server` trên loopback. Không gửi tệp, đường dẫn repo hay kết quả tìm kiếm. CLI chỉ nhận từ 1 đến 8 chuỗi trong `keywords`, mỗi chuỗi dài tối đa 48 ký tự, bắt đầu bằng chữ cái ASCII, sau đó chỉ có chữ cái ASCII, chữ số hoặc dấu gạch dưới. Các trường JSON khác bị bỏ qua. Lời gọi công cụ, JSON sai hoặc từ khoá ngoài giới hạn khiến lệnh báo lỗi. Từ khoá chỉ dùng để tính điểm BM25. Trường `model_terms` có thể tiết lộ chủ đề câu tìm nên cần kiểm tra trước khi chia sẻ kết quả.
+
 Trong `ask`, FLOW chỉ tra nội dung đã lọc trong bộ nhớ. Đường dẫn phải khớp tệp đã quét hoặc phạm vi thư mục khi tìm chuỗi. Loại đường dẫn tuyệt đối, tham chiếu thư mục cha, liên kết và tệp nhạy cảm. Dòng gán trực tiếp API_KEY với giá trị đơn giản dài từ tám ký tự cũng bị che ngoài tệp cấu hình. Tham số sai trả lỗi cho model. Không thực thi nội dung kho hay đầu ra model.
 
 Chỉ nhận các khoảng liên tục đã xem đủ. Khi tìm từ khoá, tìm chuỗi hoặc xem khai báo, mỗi dòng hiện tối đa 300 ký tự. Nhãn rút ngắn hướng dẫn dùng `read`. Khi đọc trực tiếp hoặc bổ sung bằng chứng, mỗi dòng hiện tối đa 2.000 ký tự. FLOW đếm dòng bị rút ngắn và dòng bị bỏ do vượt trần 24.000 ký tự mỗi kết quả. Cả hai đều không đủ điều kiện làm bằng chứng. Khi đối chiếu, dòng được dẫn giữ trọn tối đa 2.000 ký tự, các dòng lân cận vẫn giới hạn ở 300 ký tự. Không dùng dòng chỉ xuất hiện khi đối chiếu làm căn cứ mới. Kiểm số phán quyết và độ dài lý do tối đa 300 ký tự, lý do rỗng loại ý đó. Lý do chỉ dùng làm dữ liệu góp ý nội bộ, không in ra.

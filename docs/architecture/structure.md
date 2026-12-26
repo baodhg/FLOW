@@ -114,7 +114,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/text.rs` | Bỏ dấu, tách tên định danh, ước lượng số token |
 | `src/definitions.rs` | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy |
 | `src/transcripts.rs` | Tìm và đọc bản ghi phiên của Claude và Codex: lượt, tiêu đề, che bí mật, lý do không đọc được |
-| `src/search.rs` | Cắt đoạn và xếp hạng BM25 |
+| `src/rewrite.rs` | Xin từ khoá tiếng Anh từ model tại máy và kiểm định dạng, số lượng, độ dài |
+| `src/search.rs` | Ghép từ theo nguồn, cắt đoạn và xếp hạng BM25 |
 | `src/vietnamese.rs` | Từ điển lập trình Việt–Anh và cách mở rộng cụm từ khi tìm mã |
 | `src/exact_search.rs` | Tìm chính xác từng chỗ khớp theo vị trí ký tự |
 | `src/harness.rs` | Đọc luật, plan, ghi nhớ từ FLOW Harness |
@@ -143,7 +144,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 |---|---|
 | `tests/definitions.rs` | Hằng số được nhắc phải kèm đúng dòng định nghĩa |
 | `tests/search.rs` | Tìm đúng, không lộ bí mật, không ra ngoài repo |
-| `tests/search_eval.rs` | Đo hit@5 và thời gian tìm bằng CLI trên bộ phát triển khi gọi riêng |
+| `tests/search_eval.rs` | Đo hit@5, trung vị và p95 của CLI trên bộ phát triển, có hoặc không viết lại truy vấn |
 | `tests/exact_search.rs` | Tìm từng chỗ khớp, tuỳ chọn, giới hạn và phạm vi nhiều repo |
 | `tests/workspace.rs` | Mở một tệp: không ra ngoài repo, không qua liên kết, che bí mật. Liệt kê tên tệp: đếm phần không hiện và phần bị cắt |
 | `tests/context.rs` | Không vượt ngân sách, không mất luật critical |
@@ -154,7 +155,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/process.rs` | Chương trình treo bị dừng đúng hạn |
 | `tests/git.rs` | Repo, worktree, diff, bỏ tệp nhạy cảm và cách ly cấu hình git |
 | `tests/handoff.rs` | Kiểm tra chuyển nhiệm vụ, xác nhận trên PTY và từ chối qua pipe |
-| `tests/cli.rs` | Binary thật: response, lỗi, phân trang, log |
+| `tests/cli.rs` | Binary thật, gồm phản hồi, lỗi, phân trang, log và viết lại truy vấn với máy chủ giả |
 | `tests/mcp.rs` | Giao thức stdio, quyền và giới hạn công cụ MCP |
 | `tests/ask.rs` | Trích dẫn bịa bị loại, trích dẫn đúng có số dòng thật |
 | `tests/ask_eval.rs` | Chấm `evals/ask.json` bằng model thật; chỉ chạy khi gọi |

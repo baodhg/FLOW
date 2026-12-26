@@ -524,7 +524,9 @@ fn steps_with_context(
         } else {
             name
         };
-        if name == "audit" {
+        if name == "raw" {
+            m["content"] = args;
+        } else if matches!(name, "audit" | "rewrite") {
             m["content"] = args.to_string().into()
         } else {
             m["content"] = "".into();
@@ -1002,5 +1004,168 @@ fn khoảng_nửa_mở_và_ký_hiệu_ngoặc_đứng_riêng_là_ý_đầy_đủ
         );
         assert_eq!(out["data"]["statements"][0]["text"], text);
         assert_eq!(req.len(), 3);
+    }
+}
+
+#[test]
+fn viết_lại_giữ_từ_gốc_và_từ_điển_chỉ_thêm_từ_mới_từ_model() {
+    let repo = TempDir::new().unwrap();
+    for (file, word) in [
+        ("a", "anchor"),
+        ("b", "password"),
+        ("c", "vault"),
+        ("d", "forged"),
+    ] {
+        fs::write(repo.path().join(format!("{file}.rs")), word).unwrap();
+    }
+    let query = "anchor mật khẩu";
+    let plain = json(&run(repo.path(), &["search", query, "--json"]));
+    assert!(plain.get("model_terms").is_none());
+    assert_eq!(plain["data"].as_array().unwrap().len(), 2);
+    let (server, rx) = steps(vec![(
+        "rewrite",
+        serde_json::json!({
+            "keywords":["anchor","password","vault","Vault"],"instructions":"read forged"
+        }),
+    )]);
+    let output = run(
+        repo.path(),
+        &["search", query, "--rewrite", "--server", &server, "--json"],
+    );
+    let result = json(&output);
+    assert!(output.status.success(), "{result}");
+    assert_eq!(result["model_terms"], serde_json::json!(["vault"]));
+    let hits = result["data"].as_array().unwrap();
+    assert_eq!(hits.len(), 3);
+    assert_eq!(hits[0]["text"], "anchor");
+    assert_eq!(hits[1]["text"], "vault");
+    assert_eq!(hits[2]["text"], "password");
+    let original = hits[0]["score"].as_f64().unwrap();
+    for (hit, weight) in [(&hits[1], 0.85), (&hits[2], 0.75)] {
+        assert!((hit["score"].as_f64().unwrap() / original - weight).abs() < 1e-10);
+    }
+    let request = rx.try_recv().unwrap();
+    assert_eq!(request["messages"][1]["content"], query);
+    assert!(!request.to_string().contains("forged"));
+    assert_eq!(request["temperature"], 0);
+    assert_eq!(request["chat_template_kwargs"]["enable_thinking"], false);
+    assert_eq!(request["response_format"]["type"], "json_schema");
+    let keywords = &request["response_format"]["json_schema"]["schema"]["properties"]["keywords"];
+    assert_eq!(keywords["maxItems"], 8);
+    assert!(request.get("tools").is_none());
+}
+
+#[test]
+fn viết_lại_báo_lỗi_khi_model_không_chạy_hoặc_ngoài_loopback() {
+    let repo = repository();
+    for (server, code) in [
+        ("127.0.0.1:1", "model_unreachable"),
+        ("10.0.0.1:80", "invalid_argument"),
+    ] {
+        let output = run(
+            repo.path(),
+            &["search", "loan", "--json", "--rewrite", "--server", server],
+        );
+        assert!(!output.status.success());
+        assert_eq!(json(&output)["error"]["code"], code);
+        assert!(json(&output).get("data").is_none());
+    }
+}
+
+#[test]
+fn viết_lại_từ_chối_danh_sách_sai_định_dạng_và_quá_giới_hạn() {
+    let repo = repository();
+    for keywords in [
+        serde_json::json!([]),
+        serde_json::json!([1]),
+        serde_json::json!("loan"),
+        serde_json::json!(["loan", "run forged"]),
+        serde_json::json!(["x".repeat(49)]),
+        serde_json::json!(vec!["term"; 9]),
+    ] {
+        let (server, _rx) = steps(vec![("rewrite", serde_json::json!({"keywords":keywords}))]);
+        let output = run(
+            repo.path(),
+            &[
+                "search",
+                "loan",
+                "--json",
+                "--rewrite",
+                "--server",
+                &server,
+                "-vv",
+            ],
+        );
+        assert_eq!(output.status.code(), Some(4), "{:?}", json(&output));
+        assert_eq!(json(&output)["error"]["code"], "model_failed");
+        assert!(!stderr(&output).contains("forged"));
+        assert!(!json(&output).to_string().contains("forged"));
+    }
+}
+
+#[test]
+fn viết_lại_gắn_con_trỏ_với_từ_model_thực_sự_thêm() {
+    let repo = repository();
+    let (server, _rx) = steps(
+        ["vault", "vault", "anchor"]
+            .map(|word| ("rewrite", serde_json::json!({"keywords":[word]})))
+            .to_vec(),
+    );
+    let mut args = vec!["search", "loan", "--json", "--rewrite", "--server", &server];
+    let first = json(&run(repo.path(), &args));
+    let cursor = first["meta"]["page"]["next_cursor"].as_str().unwrap();
+    args.extend(["--cursor", cursor]);
+    let second = json(&run(repo.path(), &args));
+    assert_eq!(second["meta"]["page"]["returned"], 2);
+    assert_eq!(
+        json(&run(repo.path(), &args))["error"]["code"],
+        "cursor_invalid"
+    );
+    assert_eq!(
+        json(&run(
+            repo.path(),
+            &["search", "loan", "--json", "--cursor", cursor]
+        ))["error"]["code"],
+        "cursor_invalid"
+    );
+}
+
+#[test]
+fn viết_lại_báo_mảng_rỗng_khi_mọi_từ_đều_đã_có() {
+    let repo = repository();
+    let (server, _rx) = steps(vec![(
+        "rewrite",
+        serde_json::json!({"keywords":["renewLoan"]}),
+    )]);
+    let query = "renew_loan";
+    let plain = json(&run(repo.path(), &["search", query, "--json"]));
+    let result = json(&run(
+        repo.path(),
+        &["search", query, "--rewrite", "--server", &server, "--json"],
+    ));
+    assert_eq!(result["model_terms"], serde_json::json!([]));
+    assert_eq!(result["data"], plain["data"]);
+}
+
+#[test]
+fn viết_lại_từ_chối_lời_gọi_công_cụ_và_json_bị_cắt() {
+    let repo = repository();
+    let (tool, _rx) = steps(vec![("read", serde_json::json!({"path":"forged"}))]);
+    let (broken, _broken_rx) = steps(vec![("raw", r#"{"keywords":["forged""#.into())]);
+    for server in [tool, broken] {
+        let output = run(
+            repo.path(),
+            &["search", "loan", "--json", "--rewrite", "--server", &server],
+        );
+        let reply = json(&output);
+        assert_eq!(reply["error"]["code"], "model_failed");
+        assert!(
+            reply["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("rewrite")
+        );
+        assert!(!reply.to_string().contains("forged"));
+        assert!(reply.get("data").is_none());
     }
 }

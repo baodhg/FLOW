@@ -16,8 +16,9 @@ use flow_local::output::{
     no_code_found, omitted_warning,
 };
 use flow_local::page::{Listing, Page};
+use flow_local::rewrite;
 use flow_local::runtime::{LlamaServer, LoopbackEndpoint, ServerState};
-use flow_local::search::{search_page, search_with_counts};
+use flow_local::search::{SearchQuery, search_with_counts};
 use flow_local::workspace::Workspace;
 use serde::Serialize;
 
@@ -91,6 +92,10 @@ pub enum Command {
     #[command(about = "Find code by keywords, identifiers or a question")]
     Search {
         query: String,
+        #[arg(long, help = "Add English keywords from the local model")]
+        rewrite: bool,
+        #[arg(long, requires = "rewrite", default_value = "127.0.0.1:8080")]
+        server: LoopbackEndpoint,
         #[command(flatten)]
         target: Target,
         #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(u8).range(1..=100))]
@@ -152,6 +157,7 @@ pub struct Answer {
     pub text: String,
     pub workspace: WorkspaceSummary,
     pub page: Option<Page>,
+    pub model_terms: Option<Vec<String>>,
     pub warnings: Vec<Warning>,
 }
 
@@ -163,6 +169,7 @@ impl Answer {
             text,
             workspace: workspace.into(),
             page: None,
+            model_terms: None,
             warnings: Warning::from_scan(workspace),
         })
     }
@@ -235,7 +242,15 @@ impl Command {
                 target,
                 limit,
                 cursor,
-            } => find(&target, &query, usize::from(limit), cursor.as_deref()),
+                rewrite,
+                server,
+            } => find(
+                &target,
+                &query,
+                usize::from(limit),
+                cursor.as_deref(),
+                rewrite.then_some(server),
+            ),
             Self::Context {
                 task,
                 target,
@@ -477,7 +492,13 @@ pub fn internal(error: serde_json::Error) -> Error {
     Error::new(ErrorCode::Internal, "cannot encode the result").caused_by(error)
 }
 
-fn find(target: &Target, query: &str, limit: usize, cursor: Option<&str>) -> Result<Answer> {
+fn find(
+    target: &Target,
+    query: &str,
+    limit: usize,
+    cursor: Option<&str>,
+    server: Option<LoopbackEndpoint>,
+) -> Result<Answer> {
     let phase = Instant::now();
     let workspace = Workspace::scan(&target.repo)?;
     tracing::info!(
@@ -485,8 +506,12 @@ fn find(target: &Target, query: &str, limit: usize, cursor: Option<&str>) -> Res
         files = workspace.files.len(),
         "BM25 phase: workspace scan and redaction"
     );
+    let mut search = SearchQuery::new(query)?;
+    if let Some(endpoint) = server {
+        search.add_keywords(&rewrite::keywords(&LlamaServer::new(endpoint), query)?);
+    }
     let phase = Instant::now();
-    let found = search_page(&workspace.files, query, limit, cursor)?;
+    let found = search.page(&workspace.files, limit, cursor)?;
     tracing::info!(
         elapsed_ms = phase.elapsed().as_millis(),
         returned = found.hits.len(),
@@ -494,6 +519,9 @@ fn find(target: &Target, query: &str, limit: usize, cursor: Option<&str>) -> Res
         "BM25 phase: rank"
     );
     let mut text = String::new();
+    if server.is_some() {
+        let _ = writeln!(text, "Added search terms: {:?}", search.added_terms());
+    }
     for hit in &found.hits {
         let _ = writeln!(
             text,
@@ -512,6 +540,7 @@ fn find(target: &Target, query: &str, limit: usize, cursor: Option<&str>) -> Res
         );
     }
     let mut answer = Answer::new(&workspace, &found.hits, text)?;
+    answer.model_terms = server.map(|_| search.added_terms().to_vec());
     if found.capped > 0 {
         answer.warnings.push(Warning::results_capped(found.capped));
     }

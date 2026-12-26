@@ -37,6 +37,10 @@ Giới hạn đoạn trích mặc định là 8, từ 1 đến 20. Từ chối t
 }
 ```
 
+### Từ model bổ sung cho `search`
+
+Khi `search --rewrite --json` thành công, trường `model_terms` cùng cấp với `data` liệt kê các từ mới thực sự dùng để tính điểm, theo thứ tự thêm. Ví dụ, `refreshToken` có thể thêm `["refreshtoken", "refresh", "token"]`. Định danh được tách và rút gọn như mã nguồn, nên số từ có thể vượt số định danh. Nếu mọi từ đã có sau lớp 1, mảng rỗng. Trường này vắng khi tìm thường và trong MCP. Lỗi máy chủ hoặc đầu ra model sai định dạng trả lỗi của nhóm model, mã thoát 4.
+
 ## Lỗi
 
 ```json
@@ -81,6 +85,7 @@ Tham số: `--limit`, từ 1 đến 100, và `--cursor` lấy từ `next_cursor`
 | `next_cursor` | Con trỏ trang sau; null ở trang cuối |
 
 - Con trỏ là chuỗi mờ, gồm vị trí, dấu vân tay của câu tìm và của các tệp đã đọc.
+- Với `search --rewrite`, truyền lại cờ ở mỗi trang. CLI gọi lại model và tính cả danh sách từ mới vào dấu vân tay. Nếu danh sách thay đổi, CLI trả `cursor_invalid`. Hãy tìm lại từ trang đầu.
 - Repo thay đổi giữa hai trang thì trả lỗi `cursor_stale`, không trả trang có thể trùng hoặc thiếu mục.
 - Con trỏ chỉ dùng trong lúc lật trang; bản FLOW khác có thể từ chối.
 - Thứ tự cố định: điểm giảm dần, rồi đường dẫn, rồi dòng.

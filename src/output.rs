@@ -28,6 +28,14 @@ pub struct Success<T> {
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
+pub struct SearchSuccess<T> {
+    #[serde(flatten)]
+    pub result: Success<T>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_terms: Option<Vec<String>>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct Failure {
     pub error: ErrorBody,
     pub meta: Meta,
@@ -276,7 +284,7 @@ pub fn schemas() -> [(&'static str, Schema); 13] {
         ("error", schema_for!(Failure)),
         ("find", schema_for!(Success<Vec<ExactHit>>)),
         ("repos", schema_for!(Success<RepositoryListing>)),
-        ("search", schema_for!(Success<Vec<Hit>>)),
+        ("search", schema_for!(SearchSuccess<Vec<Hit>>)),
     ]
 }
 
