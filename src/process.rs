@@ -466,11 +466,16 @@ mod tests {
     }
 
     #[test]
-    fn đóng_đầu_ra_sớm_vẫn_dừng_khi_quá_hạn() {
-        let mut command = Command::new("/bin/sh");
-        command.args(["-c", "exec >&-; exec sleep 3"]);
-        let result = run_command(command, "test", Path::new("."), Duration::from_millis(100));
-        assert!(result.unwrap_err().to_string().contains("did not finish"));
+    fn dừng_khi_quá_hạn_dù_đầu_ra_mở_hay_đóng_sớm() {
+        for script in ["exec sleep 3", "exec >&-; exec sleep 3"] {
+            let mut command = Command::new("/bin/sh");
+            command.args(["-c", script]);
+            let result = run_command(command, "test", Path::new("."), Duration::from_millis(100));
+            assert!(
+                result.unwrap_err().to_string().contains("did not finish"),
+                "{script}"
+            );
+        }
     }
 
     #[test]
