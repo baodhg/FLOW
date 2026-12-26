@@ -1,4 +1,4 @@
-# ADR-0022: Cắt đoạn theo khai báo và cộng điểm tên định danh
+# ADR-0023: Cắt đoạn theo khai báo và cộng điểm tên định danh
 
 - Trạng thái: Đã chốt
 - Ngày: 2026-12-26

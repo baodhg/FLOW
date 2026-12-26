@@ -191,7 +191,7 @@ Ngưỡng cổng là 17/20 nên M3 chưa qua. Hai lớp cùng tăng 5 câu so v�
 
 ### Hướng 3: cắt đoạn theo khai báo, 2026-12-26
 
-Sau lượt chấm cổng, người dùng chốt thử cắt đoạn theo khai báo và cộng điểm tên định danh theo [ADR-0022](../decisions/ADR-0022-declaration-chunks.md). So `84793d7` với bản có cách cắt mới, cùng máy, model và cấu hình `llama-server` như lớp 2, mỗi câu lấy năm đoạn đầu. **Cả ba bộ dưới đây là dữ liệu phát triển đã lộ, dùng để chọn tham số, không phải kết quả cổng M3.** Bộ 20 câu là bộ cổng cũ đã dùng một lần.
+Sau lượt chấm cổng, người dùng chốt thử cắt đoạn theo khai báo và cộng điểm tên định danh theo [ADR-0023](../decisions/ADR-0023-declaration-chunks.md). So `84793d7` với bản có cách cắt mới, cùng máy, model và cấu hình `llama-server` như lớp 2, mỗi câu lấy năm đoạn đầu. **Cả ba bộ dưới đây là dữ liệu phát triển đã lộ, dùng để chọn tham số, không phải kết quả cổng M3.** Bộ 20 câu là bộ cổng cũ đã dùng một lần.
 
 | Bộ | Repo | Ngôn ngữ | Mặc định trước | Mặc định sau | `--rewrite` trước | `--rewrite` sau |
 |---|---|---|---:|---:|---:|---:|

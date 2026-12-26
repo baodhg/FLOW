@@ -53,7 +53,7 @@ requirements:
     acceptance:
       - Tìm được mã, schema và cấu hình theo từ khoá, tên định danh hoặc câu hỏi
       - Kết quả luôn có đường dẫn và dòng
-    evidence: [src/search.rs, src/declarations.rs, src/vietnamese.rs, src/rewrite.rs, src/workspace.rs, tests/search.rs, tests/cli.rs, tests/search_eval.rs, docs/decisions/ADR-0021-vietnamese-search.md, docs/decisions/ADR-0022-declaration-chunks.md, docs/product/roadmap.md]
+    evidence: [src/search.rs, src/declarations.rs, src/vietnamese.rs, src/rewrite.rs, src/workspace.rs, tests/search.rs, tests/cli.rs, tests/search_eval.rs, docs/decisions/ADR-0021-vietnamese-search.md, docs/decisions/ADR-0023-declaration-chunks.md, docs/product/roadmap.md]
 
   - id: REQ-006
     title: Lõi truy xuất tách được để sản phẩm khác dùng lại, nhưng chưa tích hợp lúc này
