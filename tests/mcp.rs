@@ -662,3 +662,48 @@ fn tìm_mã_tiếng_anh_qua_mcp_không_cần_model() {
     assert_eq!(reply["data"][1]["path"], "messages.ts");
     client.close();
 }
+
+#[test]
+fn thu_hồi_lúc_đọc_luật_thì_chặn_cả_bản_chữ_và_dữ_liệu_đang_tạo() {
+    let home = TempDir::new().unwrap();
+    let root = TempDir::new().unwrap();
+    let parent = TempDir::new().unwrap();
+    let tree = worktree(&root, &parent, "session");
+    let profile = flow_local::harness::profile_path(&tree);
+    fs::create_dir(profile.parent().unwrap()).unwrap();
+    fs::write(profile, "{}").unwrap();
+    let file = allow(&home, &root, "extended");
+    let program = home.path().canonicalize().unwrap().join("brief");
+    let body = r#"#!/bin/sh
+if [ "$1" = --version ]; then echo 1.2; exit 0; fi
+if [ -f "$0.revoke" ]; then
+    IFS= read -r grant < "$0.revoke"
+    mv "$grant" "$0.revoked" || exit 1
+fi
+echo '{"rules":[],"plans":[],"memory":[{"name":"private_memory","file":"memory.md"}]}'
+"#;
+    fs::write(&program, body).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut data: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    data["harness"] = json!(program);
+    fs::write(&file, data.to_string()).unwrap();
+    let mut client = Client::open(&home, &tree, Some(&root));
+    let context = json!({"task":"needle"});
+    let before = client.call("flow_context", context.clone()).to_string();
+    assert!(before.contains("private_memory") && before.contains("session()"));
+    fs::write(
+        program.with_extension("revoke"),
+        format!("{}\n", file.display()),
+    )
+    .unwrap();
+    let blocked = client.request(
+        "tools/call",
+        json!({"name":"flow_context","arguments":context}),
+    );
+    assert!(program.with_extension("revoked").exists());
+    assert!(blocked["result"]["structuredContent"]["error"].is_object());
+    let raw = blocked.to_string();
+    assert!(!raw.contains("private_memory") && !raw.contains("session()"));
+    assert!(client.call("flow_status", json!({}))["error"].is_object());
+    client.close();
+}

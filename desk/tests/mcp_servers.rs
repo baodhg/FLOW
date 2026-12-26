@@ -668,6 +668,12 @@ fn tệp_tạm_của_desk_đã_chết_bị_dọn_khi_mở_lại() {
     let left = |owner: u32| bench.write(&format!("mcp-sessions/session-{owner}-900.json"), "{}");
     let (stale, live) = (left(dead.id()), left(std::process::id()));
     let other = bench.write("mcp-sessions/notes.json", "{}");
+    let similar = ["notes.json", "900.json.bak", "900-extra.json", "901"].map(|suffix| {
+        bench.write(
+            &format!("mcp-sessions/session-{}-{suffix}", dead.id()),
+            "keep",
+        )
+    });
     McpServers::new(
         SettingsFile::new(bench.at("settings.json")),
         SearchPath::inherited(),
@@ -675,6 +681,9 @@ fn tệp_tạm_của_desk_đã_chết_bị_dọn_khi_mở_lại() {
     );
     assert!(!stale.exists());
     assert!(live.exists() && other.exists());
+    for path in similar {
+        assert_eq!(fs::read_to_string(path).unwrap(), "keep");
+    }
 }
 
 const CLAUDE_FILE: &str = r#"{
