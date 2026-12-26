@@ -78,7 +78,10 @@ impl AgentSessionInfo {
     }
 }
 
+use crate::session_impact::{Listener, SessionImpactRegistry};
+
 pub struct AgentSupervisor {
+    impacts: SessionImpactRegistry,
     pub(super) launches: Arc<LaunchQueue>,
     pub(super) pty: Arc<Supervisor>,
     hook_state: PathBuf,
@@ -106,6 +109,7 @@ enum ArchiveState {
 }
 
 struct RunningAgent {
+    impact_root: Option<PathBuf>,
     #[cfg(test)]
     simulated_output: Option<flow_terminal::OutputActivity>,
     selection: crate::agent_launch::Selection,
@@ -179,6 +183,7 @@ impl Start<'_> {
 
     fn session(self, temporary: TemporaryFolder) -> RunningAgent {
         RunningAgent {
+            impact_root: self.launch.codex_stdio.then_some(self.place.run_in),
             #[cfg(test)]
             simulated_output: None,
             selection: self.launch.selection,
@@ -228,6 +233,7 @@ impl AgentSupervisor {
         }
         Self {
             pty,
+            impacts: SessionImpactRegistry::default(),
             hook_state,
             sandbox_program: PathBuf::from(SANDBOX_PROGRAM),
             launches: Arc::default(),
@@ -274,7 +280,15 @@ impl AgentSupervisor {
         let check = start.launch.permission_check();
         self.register_hook(&start);
         let terminal = check()
-            .and_then(|()| self.open_agent(config))
+            .and_then(|()| {
+                self.open_agent(
+                    config,
+                    start
+                        .launch
+                        .codex_stdio
+                        .then_some((&temporary, start.place.run_in.as_path())),
+                )
+            })
             .inspect_err(|_| {
                 self.unregister_hook(&start.hook_session);
             })?;
@@ -309,7 +323,15 @@ impl AgentSupervisor {
             return Ok(false);
         }
         let from = SystemTime::now();
-        session.terminal = Some(self.open_agent(config)?);
+        session.terminal = Some(
+            self.open_agent(
+                config,
+                session
+                    .temporary
+                    .as_ref()
+                    .zip(session.impact_root.as_deref()),
+            )?,
+        );
         session.run = Some(AgentRun::new(id, from));
         Ok(true)
     }
@@ -321,10 +343,33 @@ impl AgentSupervisor {
         }
     }
 
-    fn open_agent(&self, config: TerminalConfig) -> Result<Terminal> {
-        self.pty.open(config).map_err(|error| {
+    fn open_agent(
+        &self,
+        config: TerminalConfig,
+        shared: Option<(&TemporaryFolder, &Path)>,
+    ) -> Result<Terminal> {
+        let failed =
+            |e| Error::new(ErrorCode::Internal, "cannot open session impact channel").caused_by(e);
+        let listener = shared
+            .map(|(folder, root)| Listener::bind(folder.path()).map(|socket| (socket, root)))
+            .transpose()
+            .map_err(failed)?;
+        let terminal = self.pty.open(config).map_err(|error| {
             Error::new(ErrorCode::Internal, "cannot start configured agent").caused_by(error)
-        })
+        })?;
+        if let Some((socket, root)) = listener {
+            let id = terminal.id();
+            terminal
+                .process_id()
+                .map_err(|e| {
+                    Error::new(ErrorCode::Internal, "cannot identify impact peer").caused_by(e)
+                })
+                .and_then(|pid| socket.serve(&self.impacts, id, root, pid).map_err(failed))
+                .inspect_err(|_| {
+                    let _ = self.pty.close(id);
+                })?;
+        }
+        Ok(terminal)
     }
 
     fn sessions(&self) -> MutexGuard<'_, HashMap<u64, RunningAgent>> {

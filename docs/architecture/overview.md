@@ -272,4 +272,10 @@ Nếu hai thao tác cùng mở trên một đích hoặc có lỗi xác minh, to
 
 Khi tạo phiên, chọn Codex không có đối số tùy chỉnh rồi bật Codex App Server. Sau xác nhận, terminal của Desk chạy cầu nối trong sandbox. Cầu nối mở chương trình Codex đã chọn qua stdin và stdout, tạo hội thoại trong thư mục phiên, gửi mỗi dòng yêu cầu thành một lượt. Dùng `:quit` để thoát. Khi tắt công tắc hoặc tiếp tục lịch sử, Desk dùng đường PTY cũ.
 
-Gõ `:track src/lib.rs` trước khi yêu cầu sửa. Sau lượt sửa, gõ `:diff src/lib.rs` để xem số dòng hiện còn hiệu lực và lịch sử các lần sửa đã xác minh. Mỗi phiên có nhật ký riêng trong RAM, phạm vi là thư mục khởi chạy. Thao tác ghi bằng shell không có patch được xác minh. Khi nội dung thực tế lệch mốc, truy vấn từ chối kết quả. Nếu nhận sửa đổi ngoài danh sách, luồng dừng và cần đăng ký lại. Cách ước đoán ở bảng thay đổi của worktree theo REQ-032 giữ nguyên.
+Gõ `:track src/lib.rs` trước khi yêu cầu sửa. Sau lượt sửa, gõ `:diff src/lib.rs` để xem số dòng hiện còn hiệu lực và lịch sử các lần sửa đã xác minh. Các phiên stdio trong cùng thư mục khởi chạy dùng chung nhật ký trong RAM của Desk. Mỗi phiên vẫn đăng ký riêng từng đường dẫn và chỉ xem thao tác của mình. Thao tác ghi bằng shell không có patch được xác minh. Khi nội dung thực tế lệch mốc, truy vấn từ chối kết quả. Nếu nhận sửa đổi ngoài danh sách, luồng dừng và cần đăng ký lại. Cách ước đoán ở bảng thay đổi của worktree theo REQ-032 giữ nguyên.
+
+### Nhật ký chung cho nhiều phiên
+
+Hai cầu nối do cùng một Desk mở trong một thư mục thực dùng chung chuỗi phiên bản. Ví dụ, cả hai gõ `:track settings.txt`, sau đó lần lượt sửa hai dòng khác nhau. Gõ `:diff settings.txt` ở mỗi phiên để xem các dòng hiện còn hiệu lực và lịch sử riêng. Nếu phiên sau sửa đè dòng của phiên trước, dòng đó rời danh sách hiện tại của phiên trước nhưng vẫn có trong lịch sử. Không khẳng định tác giả trong khi có thao tác đang ghi vào đích.
+
+Khi phát hiện thao tác chồng lấn, sai patch hoặc mất kết nối giữa lần sửa, Desk bỏ mốc và lịch sử của nhóm thư mục đó. Các phiên phải đăng ký lại. Lần đăng ký đầu tiên sau khi mất mốc sẽ báo đã xóa lịch sử và bỏ danh sách tệp cũ. Phiên khác thư mục có nhật ký riêng. Đóng phiên cuối cùng giải phóng nhật ký. Cơ chế này chưa theo dõi cây nằm ngoài thư mục khởi chạy và chưa thay đổi bảng Git của giao diện.

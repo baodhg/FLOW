@@ -34,6 +34,9 @@ static NEXT_FOLDER: AtomicU64 = AtomicU64::new(1);
 pub(crate) struct TemporaryFolder(PathBuf);
 
 impl TemporaryFolder {
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
+    }
     fn create() -> Result<Self> {
         let parent = resolved(&std::env::temp_dir())?;
         loop {
