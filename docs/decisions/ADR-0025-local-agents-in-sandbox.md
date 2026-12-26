@@ -1,0 +1,22 @@
+# ADR-0025: M4 là agent dùng model tại máy chạy trong Desk, có sandbox
+
+- Trạng thái: Đã chốt
+- Ngày: 2026-12-26
+- Yêu cầu: REQ-016, REQ-032, REQ-001
+
+## Bối cảnh
+
+Lộ trình cũ định nghĩa M4 là vòng lặp sửa mã do FLOW tự viết. Trong khi đó, Desk đã chạy được agent trên mây sửa mã trong worktree riêng qua adapter, nhưng agent có toàn quyền như người dùng. Nhiều agent CLI có sẵn đã nói chuyện được với `llama-server` qua endpoint tương thích OpenAI và nhận server MCP. Claude Code và Codex CLI đều dùng Seatbelt trên macOS. Tuy nhiên sandbox của Claude Code tắt mặc định, còn giới hạn mạng của Codex không có tác dụng trên macOS. Tự viết thêm một vòng lặp sửa mã nữa đi ngược kim chỉ nam "agent thay được, ngữ cảnh dự án thì giữ".
+
+## Quyết định
+
+Ngày 26/12/2026, người dùng chốt đổi M4 thành hai phần:
+
+1. Desk chạy được agent CLI dùng model tại máy qua adapter, như mọi agent khác. Model nằm ở địa chỉ loopback, còn ngữ cảnh dự án lấy qua FLOW MCP. FLOW không tự viết vòng lặp sửa mã. Adapter đầu tiên nhắm opencode. Tải hoặc cài chương trình đó cần người dùng duyệt riêng.
+2. Desk đặt mọi agent nó khởi chạy vào sandbox Seatbelt của macOS. Agent chỉ được ghi trong worktree của phiên và các thư mục trạng thái mà adapter khai báo. Agent dùng model tại máy chỉ được kết nối loopback. Agent trên mây vẫn được ra mạng để tới nhà cung cấp, và Desk ghi rõ điều đó theo ADR-0014. Nếu không dựng được sandbox, Desk không chạy agent và báo nguyên nhân.
+
+Người dùng duyệt diff trước khi áp vào nhánh. Desk không tự commit, push hay merge.
+
+## Hệ quả
+
+`sandbox-exec` đã bị Apple đánh dấu lỗi thời nhưng cơ chế Seatbelt vẫn được Codex, Claude Code và các trình bọc khác dùng. Nếu Apple gỡ công cụ này thì phải tìm lại cách khác. Cần thử xem sandbox riêng của từng CLI có chạy được bên trong sandbox của Desk không. Nếu không chạy được, ghi rõ lớp nào còn hiệu lực. Trên macOS, Seatbelt chỉ chặn hoặc mở mạng, không lọc được theo tên miền, nên agent trên mây vẫn ra được mọi địa chỉ. Cổng M4 đo trên bộ việc nhỏ có test và bộ thử chỉ dẫn độc trong mã, xem [lộ trình](../product/roadmap.md). Ngưỡng 6/10 do agent đề xuất và sẽ xem lại sau lần đo đầu tiên.

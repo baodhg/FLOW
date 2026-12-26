@@ -12,7 +12,7 @@ Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng,
 | W Không gian làm việc, chạy song song M2 ([ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md)) | Desk mở nhiều repo, terminal, nhiều agent trong worktree, soát diff | Xem cổng W bên dưới |
 | M2.5 MCP chỉ đọc | Agent và trình soạn thảo tìm mã, lấy ngữ cảnh và xem trạng thái | Hai client độc lập vượt qua cổng M2.5 bên dưới |
 | M3 Tìm kiếm tốt hơn | Câu tiếng Việt tìm được mã tiếng Anh | hit@5 qua tối đa 3 lần tìm do model tại máy tự viết truy vấn, ít nhất 17/20 trên bộ câu kín chưa dùng. Xem [cách đo](#cách-đo-cổng-m3-tối-đa-3-lần-tìm-26122026) |
-| M4 Sửa mã có kiểm soát | Agent đề xuất diff, chạy test, chờ duyệt | Không ghi ngoài worktree, không có mạng, hoàn tác được; qua bộ thử tấn công bằng chỉ dẫn giấu trong mã |
+| M4 Agent tại máy có sandbox ([ADR-0025](../decisions/ADR-0025-local-agents-in-sandbox.md)) | Desk chạy agent dùng model tại máy qua adapter; mọi agent nằm trong sandbox, chỉ ghi trong worktree | Agent tại máy làm xong ít nhất 6/10 việc nhỏ có test trong bộ kín; không ghi ngoài worktree và thư mục đã khai báo, agent tại máy không ra mạng ngoài loopback; qua bộ thử chỉ dẫn độc trong mã |
 | M5 Tiếp việc từ agent khác | Nhận plan và phần bàn giao để làm tiếp | Tiếp đúng task trên các kịch bản có sẵn |
 
 Ngày 26/12/2026, người dùng duyệt mở sớm riêng phần lưu bản bàn giao của M5 theo [ADR-0019](../decisions/ADR-0019-handoff-checkpoints.md). Cùng ngày, người dùng duyệt mở sớm P4 cho phép giao việc thủ công từ bản bàn giao giữa các phiên Claude và Codex trong Desk theo [ADR-0022](../decisions/ADR-0022-desk-handoff.md). Trước khi gộp, thử mỗi chiều một lần trong Desk với repo tạm. Các cổng M3, M4 và việc tiếp quản tự động vẫn giữ nguyên.

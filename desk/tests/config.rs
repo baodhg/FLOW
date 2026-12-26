@@ -183,3 +183,30 @@ fn chỉ_trang_trong_binary_được_điều_hướng_tới() {
         assert_eq!(flow_desk::window::is_own_page(&url), allowed, "{url}");
     }
 }
+
+#[test]
+fn lệnh_có_tham_số_nhiều_từ_nhận_đúng_tên_trang_gửi() {
+    let source = read("src/commands.rs");
+    let renamed: Vec<&str> = source
+        .split("#[tauri::command")
+        .skip(1)
+        .filter_map(|command| {
+            let (attribute, body) = command.split_once(']').unwrap();
+            let signature = body.split_once(" {\n").unwrap().0;
+            let (head, arguments) = signature.split_once('(').unwrap();
+            let takes_words = arguments
+                .split([',', '\n'])
+                .filter_map(|argument| argument.split_once(':'))
+                .any(|(name, _)| name.trim().contains('_'));
+            let name = head.split("fn ").last().unwrap();
+            if takes_words {
+                assert!(
+                    attribute.contains("rename_all = \"snake_case\""),
+                    "{name} must take its arguments as snake_case"
+                );
+            }
+            takes_words.then_some(name)
+        })
+        .collect();
+    assert_eq!(renamed.len(), 4, "{renamed:?}");
+}

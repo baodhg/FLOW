@@ -234,7 +234,7 @@ fn failed_answer(error: Error) -> Box<Failure> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn cancel_search(query_id: String, sessions: State<'_, SearchSessions>) {
     sessions.cancel(&query_id);
 }
@@ -253,7 +253,7 @@ pub fn ask_stream(
     })
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn cancel_ask(query_id: String, sessions: State<'_, AskSessions>) {
     sessions.cancel(&query_id);
 }
@@ -706,7 +706,7 @@ fn setup_repository(
         .map_or(selected, |worktree| Path::new(&worktree.path).to_path_buf()))
 }
 
-#[tauri::command(async)]
+#[tauri::command(async, rename_all = "snake_case")]
 pub fn create_agent_session(
     worktree: String,
     agent: String,
@@ -841,7 +841,7 @@ pub fn stop_worktree_command(terminal: u64, agents: State<'_, AgentRuntime>) -> 
     })
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub async fn remove_agent_worktree<R: Runtime>(
     id: u64,
     confirmed: bool,
