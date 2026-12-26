@@ -371,6 +371,11 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `SharedServer.last_check` | `McpCheck`, có thể không có | Lần kiểm gần nhất |
 | `SharedServer.other` | bảng JSON | Mục khác của server, giữ nguyên khi lưu |
 | `McpList.flow_mcp` | `FlowMcp` | Mục FLOW có sẵn, tách khỏi cấu hình dán |
+| `FlowMcp.access` | danh sách `DeskAccess` | Quyền MCP của từng repo đọc được trong thư mục đang mở |
+| `DeskAccess.root` | chuỗi | Đường dẫn repo gốc |
+| `DeskAccess.level` | `none`, `local`, `standard`, `extended`, `unreadable` | Chưa cấp hoặc đã thu hồi, Local Only, Tiêu chuẩn, Mở rộng, hoặc không đọc được |
+| `DeskAccess.worktrees` | `inactive`, `confirm`, `enabled`, `unknown` | Không áp dụng, cần xác nhận lại, áp dụng, hoặc chưa xác định. Đây là phạm vi quyền của repo. Từng phiên còn phải qua kiểm tra thư mục và liên kết Git |
+| `DeskAccess.harness` | chuỗi, nếu có | Đường dẫn Harness đã kiểm để giữ cấu hình khi người dùng cấp lại qua CLI |
 | `FlowMcp.worktree_repos` | danh sách chuỗi | Repo đang mở có quyền chia sẻ với worktree Desk |
 | `McpList.servers` | danh sách `McpServer` | Server dùng chung đọc được |
 | `McpList.broken` | danh sách `BrokenServer` | Mục hỏng trong tệp cài đặt, được giữ nguyên |

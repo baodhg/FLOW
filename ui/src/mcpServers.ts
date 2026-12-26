@@ -60,7 +60,27 @@ export interface AgentOwnServer {
   declared_in: { agent: string; path: string }[];
 }
 
+export interface FlowAccess {
+  root: string;
+  level: "none" | "local" | "standard" | "extended" | "unreadable";
+  worktrees: "inactive" | "confirm" | "enabled" | "unknown";
+  harness?: string;
+}
+
+export const flowLevels = { none: "Chưa cấp", local: "Local Only", standard: "Tiêu chuẩn", extended: "Mở rộng", unreadable: "Không đọc được" };
+export const flowScopes = { inactive: "Không áp dụng", confirm: "Cần xác nhận lại", enabled: "Áp dụng", unknown: "Chưa xác định" };
+
+export function flowCommand({ root, level, worktrees, harness }: FlowAccess) {
+  if (worktrees === "enabled" || worktrees === "unknown" || level === "unreadable") return null;
+  if (/[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(root + (harness ?? ""))) return null;
+  const quote = (path: string) => "'" + path.replaceAll("'", "'\\''") + "'";
+  const grant = level === "extended" ? "extended" : "standard";
+  const program = harness ? " --harness " + quote(harness) : "";
+  return "flow-local mcp-access " + grant + " --repo " + quote(root) + " --desk-worktrees" + program;
+}
+
 export interface McpList {
+  flow_mcp: { access: FlowAccess[]; worktree_repos: string[] };
   servers: McpServer[];
   broken: { name: string | null; reason: string }[];
   agents: { name: string; provider: string; family: AgentFamily | null }[];

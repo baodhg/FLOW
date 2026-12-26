@@ -52,6 +52,14 @@ let agentOwn: AgentOwnServer[] = [
 ];
 
 const list = (): McpList => ({
+  flow_mcp: {
+    access: [
+      { root: "/preview/flow", level: "none", worktrees: "inactive" },
+      { root: "/preview/api", level: "standard", worktrees: "enabled" },
+      { root: "/preview/mobile-app", level: "extended", worktrees: "confirm" },
+    ],
+    worktree_repos: ["/preview/api"],
+  },
   servers,
   broken: [],
   agents: AGENTS,

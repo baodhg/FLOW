@@ -152,6 +152,10 @@ M2.5 theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md). Mặc định là Loca
 
 ### Cấp và thu hồi quyền
 
+Mục FLOW MCP trong Desk chỉ đọc quyền từng repo qua `list_mcp_servers`. Lõi trả mức quyền, phạm vi worktree và đường dẫn Harness hợp lệ nếu có. Khoá Local Only không đi qua IPC. Khi tệp quyền hỏng hoặc không đọc được, Desk báo lỗi và ẩn lệnh cấp lại. Tệp đã thu hồi và tệp chưa từng được tạo đều hiện “Chưa cấp”.
+
+Nút Sao chép chỉ chép lệnh CLI. Lệnh giữ mức Mở rộng nếu đã có, dùng Tiêu chuẩn cho các trường hợp còn lại và giữ cấu hình Harness. Đường dẫn được trích dẫn cho shell. Desk ẩn lệnh nếu đường dẫn chứa ký tự điều khiển. Người dùng chạy lệnh và xác nhận trong terminal, rồi chọn Đọc lại quyền trong Desk.
+
 Ngày 26/12/2026 người dùng duyệt thêm một đường ghi cho REQ-018. Chỉ lệnh `mcp-access` thay đổi quyền sau khi người dùng nhập `yes` tại terminal. Mỗi thư mục được nhận diện bằng đường dẫn thật, thiết bị và inode. Tệp quyền riêng trong `~/.flow-local-mcp/` có quyền 0600, thư mục 0700. Tệp tạm được tạo bằng thư viện tempfile đã dùng trong test và đổi tên trong cùng thư mục. Thu hồi xoá tệp. Chưa cấp quyền thì MCP từ chối cả khi client tự khai là chạy tại máy. Khi chọn Local Only, CLI dùng getrandom để sinh khoá 128 bit từ hệ điều hành, in một lần tại terminal. Chỉ đặt `FLOW_MCP_LOCAL_KEY` trong cấu hình riêng của client tin cậy, không đặt trong môi trường chung. Đổi quyền thì khởi động lại client. Cấu hình cũ dùng quyền tiêu chuẩn không tự nhận quyền local khi khởi động lại. Đây là biện pháp chống nhầm cấu hình. Chương trình chạy cùng tài khoản hệ điều hành vẫn có thể tự đọc tệp nên chỉ cấp cho client tin cậy.
 
 - Stdio không chứng minh model chạy ở đâu. Local Only chỉ dành cho FLOW và client được người dùng tin cậy xử lý hoàn toàn tại máy. Không dựa vào lời tự khai của client. Nếu không xác định được quyền, từ chối trả dữ liệu.
