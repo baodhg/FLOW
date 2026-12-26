@@ -220,10 +220,17 @@ mod tests {
         assert_eq!(measure(8, None, 121000).status, Quiet);
         assert_eq!(measure(300, None, 301000).status, Quiet);
         assert_eq!(measure(120, Some(&event), 120999).status, Working);
-        let suspect = measure(120, Some(&event), 121000);
-        assert_eq!(suspect.status, StallSuspected);
-        assert_eq!(suspect.hook_age_seconds, Some(120));
-        assert_eq!(measure(0, Some(&event), 121000).status, LongRunning);
+        for (quiet_for, expected) in [(LONG_AFTER, StallSuspected), (Duration::ZERO, LongRunning)] {
+            let live = ProcessState::Live(Some(OutputActivity {
+                quiet_for,
+                closed: false,
+            }));
+            let observed = live.observe(false, Some(&event));
+            assert_eq!(observed.phase, Phase::Running);
+            let health = live.health(false, observed.update, || 121000).unwrap();
+            assert_eq!(health.status, expected);
+            assert_eq!(health.hook_age_seconds, Some(120));
+        }
         assert_eq!(measure(120, Some(&event), 999).hook_age_seconds, None);
         event.at_ms = 121000;
         assert_eq!(measure(120, Some(&event), 121000).status, Working);
