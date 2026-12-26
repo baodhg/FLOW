@@ -89,6 +89,7 @@ pub struct BranchPoll {
 
 #[derive(Debug, Clone)]
 pub struct PollSnapshot {
+    worktree: String,
     state: WorktreeState,
     watch: Vec<FileStamp>,
     last_reconcile: Instant,
@@ -99,6 +100,28 @@ pub struct PollSnapshot {
 }
 
 impl PollSnapshot {
+    pub fn trail(&self, start: &StartPoint) -> Result<BranchTrail> {
+        if self.worktree != start.worktree {
+            return Err(Error::new(
+                ErrorCode::InvalidArgument,
+                "poll belongs to another worktree",
+            ));
+        }
+        let path = git_path(Path::new(&start.worktree), "logs/HEAD")?;
+        let length = self
+            .watch
+            .iter()
+            .find(|stamp| stamp.path == path)
+            .and_then(|stamp| stamp.length)
+            .ok_or_else(|| {
+                Error::new(
+                    ErrorCode::WorkspaceUnreadable,
+                    "worktree HEAD reflog was unavailable at poll time",
+                )
+            })?;
+        read_trail(start, &path, Some((length, &self.state)))
+    }
+
     pub fn with_elapsed(mut self, elapsed: Duration) -> Self {
         self.last_reconcile = Instant::now() - elapsed;
         self
@@ -175,6 +198,15 @@ pub fn capture(worktree: &Path) -> Result<StartPoint> {
 }
 
 pub fn trail(start: &StartPoint) -> Result<BranchTrail> {
+    let path = git_path(Path::new(&start.worktree), "logs/HEAD")?;
+    read_trail(start, &path, None)
+}
+
+fn read_trail(
+    start: &StartPoint,
+    reflog_path: &Path,
+    polled: Option<(u64, &WorktreeState)>,
+) -> Result<BranchTrail> {
     let path = PathBuf::from(&start.worktree);
     let offset = start.reflog_offset.ok_or_else(|| {
         Error::new(
@@ -183,14 +215,22 @@ pub fn trail(start: &StartPoint) -> Result<BranchTrail> {
         )
         .caused_by("HEAD reflog was not present when the start point was captured")
     })?;
-    let reflog_path = git_path(&path, "logs/HEAD")?;
-    let bytes = fs::read(&reflog_path).map_err(|error| {
+    let bytes = fs::read(reflog_path).map_err(|error| {
         Error::new(
             ErrorCode::WorkspaceUnreadable,
             "cannot read worktree HEAD reflog",
         )
         .caused_by(error)
     })?;
+    let bytes = match polled {
+        Some((length, _)) => bytes.get(..length as usize).ok_or_else(|| {
+            Error::new(
+                ErrorCode::WorkspaceUnreadable,
+                "worktree HEAD reflog shortened after poll",
+            )
+        })?,
+        None => &bytes,
+    };
     let offset = usize::try_from(offset).unwrap_or(usize::MAX);
     if bytes.len() < offset {
         return Err(Error::new(
@@ -206,7 +246,23 @@ pub fn trail(start: &StartPoint) -> Result<BranchTrail> {
         )
         .caused_by(error)
     })?;
-    let current = read_state(&path)?;
+    let fresh;
+    let (head, branches) = if let Some((_, state)) = polled {
+        let recorded_head = match text.lines().next_back() {
+            Some(line) => line.split_whitespace().nth(1),
+            None => Some(start.head.as_str()),
+        };
+        if recorded_head != Some(state.head.as_str()) {
+            return Err(Error::new(
+                ErrorCode::WorkspaceUnreadable,
+                "worktree HEAD reflog does not match the polled HEAD",
+            ));
+        }
+        (&state.head, &state.branches)
+    } else {
+        fresh = read_state(&path)?;
+        (&fresh.head, &fresh.branches)
+    };
     let mut steps = Vec::new();
     let mut branch = start.branch.clone();
     let mut commits_on_branch = 0_i64;
@@ -217,7 +273,7 @@ pub fn trail(start: &StartPoint) -> Result<BranchTrail> {
             unrecognized_entries += 1;
             continue;
         };
-        if let Some((from, to)) = parse_checkout(message, &start.branches, &current.branches) {
+        if let Some((from, to)) = parse_checkout(message, &start.branches, branches) {
             steps.push(BranchStep {
                 operation: BranchStepOperation::Checkout,
                 from_branch: from,
@@ -272,14 +328,12 @@ pub fn trail(start: &StartPoint) -> Result<BranchTrail> {
         .iter()
         .map(|entry| (entry.name.as_str(), entry.head.as_str()))
         .collect();
-    let new_branches = current
-        .branches
+    let new_branches = branches
         .iter()
         .filter(|entry| !start_branches.contains_key(entry.name.as_str()))
         .cloned()
         .collect();
-    let changed_branches = current
-        .branches
+    let changed_branches = branches
         .iter()
         .filter(|entry| {
             start_branches
@@ -291,7 +345,7 @@ pub fn trail(start: &StartPoint) -> Result<BranchTrail> {
     Ok(BranchTrail {
         worktree: start.worktree.clone(),
         start_head: start.head.clone(),
-        current_head: current.head,
+        current_head: head.clone(),
         steps,
         current_branch_commits: commits_on_branch,
         new_branches,
@@ -405,6 +459,7 @@ fn poll_worktree(
         branch_changed,
     };
     let snapshot = PollSnapshot {
+        worktree: start.worktree.clone(),
         state: result.current.clone(),
         watch: current_watch,
         last_reconcile,
@@ -517,7 +572,13 @@ fn canonical_worktree(worktree: &Path) -> Result<PathBuf> {
 }
 
 fn read_state(path: &Path) -> Result<WorktreeStateWithPath> {
-    let worktree = git_read(path, &["rev-parse", "--show-toplevel"])?;
+    let resolved = git_read(path, &["rev-parse", "--show-toplevel", "HEAD"])?;
+    let (worktree, head) = resolved.trim_end().rsplit_once('\n').ok_or_else(|| {
+        Error::new(
+            ErrorCode::WorkspaceUnreadable,
+            "cannot resolve worktree and HEAD",
+        )
+    })?;
     let worktree = PathBuf::from(worktree.trim())
         .canonicalize()
         .map_err(|error| {
@@ -550,7 +611,6 @@ fn read_state(path: &Path) -> Result<WorktreeStateWithPath> {
         )
         .caused_by(branch_result.stderr.trim().to_owned()));
     };
-    let head = git_read(path, &["rev-parse", "HEAD"])?;
     let branch_text = git_read(
         path,
         &[

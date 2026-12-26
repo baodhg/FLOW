@@ -1084,3 +1084,62 @@ fn đổi_tên_từ_tên_an_toàn_sang_tên_bí_mật_vẫn_nêu_tệp_cũ() {
     assert_eq!(report.files[0].status, FileStatus::Deleted);
     assert_eq!(report.omitted[0].path, ".env");
 }
+
+#[test]
+fn lịch_sử_dùng_cùng_mốc_với_lần_đọc_nhánh_khi_có_commit_mới() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    let start = capture(root.path()).unwrap();
+    commit_file(root.path(), "first.rs");
+    let (first, snapshot) = poll(&start, None).unwrap();
+    commit_file(root.path(), "second.rs");
+    let earlier = snapshot.trail(&start).unwrap();
+    assert_eq!(earlier.current_head, first.current.head);
+    assert_eq!(earlier.current_branch_commits, 1);
+    let (second, _) = poll(&start, Some(&snapshot)).unwrap();
+    assert_ne!(first.current.head, second.current.head);
+    assert_eq!(trail(&start).unwrap().current_branch_commits, 2);
+}
+
+#[test]
+fn không_dùng_lần_đọc_của_cây_khác_để_dựng_lịch_sử() {
+    let one = TempDir::new().unwrap();
+    let other = TempDir::new().unwrap();
+    repository(one.path());
+    repository(other.path());
+    let (_, snapshot) = poll(&capture(one.path()).unwrap(), None).unwrap();
+    let error = snapshot.trail(&capture(other.path()).unwrap()).unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidArgument);
+}
+
+#[test]
+fn từ_chối_reflog_bị_ghi_lại_cùng_độ_dài_sau_khi_đọc_nhánh() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    let start = capture(root.path()).unwrap();
+    commit_file(root.path(), "first.rs");
+    let (first, snapshot) = poll(&start, None).unwrap();
+    let log = root.path().join(".git/logs/HEAD");
+    let text = fs::read_to_string(&log).unwrap();
+    fs::write(log, text.replace(&first.current.head, &start.head)).unwrap();
+    assert_eq!(
+        snapshot.trail(&start).unwrap_err().code,
+        ErrorCode::WorkspaceUnreadable
+    );
+}
+
+#[test]
+fn reflog_thiếu_thông_điệp_nhưng_đúng_head_vẫn_đếm_dòng_chưa_nhận_diện() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    let start = capture(root.path()).unwrap();
+    commit_file(root.path(), "first.rs");
+    let log = root.path().join(".git/logs/HEAD");
+    let text = fs::read_to_string(&log).unwrap();
+    let (header, _) = text.rsplit_once('\t').unwrap();
+    fs::write(log, format!("{header}\n")).unwrap();
+    let (_, snapshot) = poll(&start, None).unwrap();
+    let expected = trail(&start).unwrap();
+    assert_eq!(expected.unrecognized_entries, 1);
+    assert_eq!(snapshot.trail(&start).unwrap(), expected);
+}

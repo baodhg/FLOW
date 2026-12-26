@@ -126,6 +126,14 @@ Crate `quit/` trả lời macOS khi Dock, đăng xuất hoặc tắt máy muốn
 
 Agent dùng cùng `Supervisor` có trình canh với terminal; `attach_agent` nối đầu ra của phiên vào trang theo cùng cách. Phiên agent sống tới khi người dùng dừng hoặc đóng Desk. Khi hook được bật, Desk thêm lệnh hook vào cấu hình Claude hoặc Codex sau khi sao lưu, rồi truyền mã phiên và đường dẫn tệp trạng thái bằng biến môi trường lúc chạy. Hook ghi JSONL cục bộ; IPC ghép trạng thái và câu hỏi gần nhất vào phiên. Tạo/xoá worktree dùng Git với hook, fsmonitor, attributes, filter và diff driver bị vô hiệu hoá. Thư mục được phép lấy từ repo đang mở và thư mục worktree trong `settings.json`; không lấy từ git metadata.
 
+### Lịch sử nhánh trong một lần làm mới
+
+Desk dùng HEAD, danh sách nhánh và chiều dài reflog của cùng lần thăm dò. Khi dựng lịch sử, chỉ xét phần reflog đến mốc này. Nếu tệp bị rút ngắn, HEAD cuối không trùng hoặc cây khác, trả lỗi. Dòng có đúng HEAD nhưng thiếu thông điệp vẫn tính vào số dòng chưa nhận diện. Điểm xuất phát và thao tác đọc lịch sử độc lập của CLI giữ nguyên.
+
+Đo trên macOS arm64 với bài [đo IPC](../product/roadmap.md) ở tám cây, ba lượt mỗi bản, 96 commit mỗi lượt. Bản gốc `874f8fa` chạy 1.776 lệnh Git trong mỗi pha có commit dài 60 giây. Khi Desk dùng lại trạng thái nhánh và gộp hai lần gọi rev-parse, cả ba lượt đều chạy 1.200 lệnh. Giảm từ 29,59 xuống 20,00 lệnh/giây, giảm 32,4%.
+
+Đủ 288 cập nhật mỗi bản. P95 gộp giảm từ 1.224 xuống 1.129 ms. P95 từng lượt trước là 1.272, 1.237, 1.192 ms và sau là 1.099, 1.142, 1.146 ms. Giá trị lớn nhất giảm từ 1.334 xuống 1.208 ms. Kết quả này dùng lượt xác nhận tách tải, cùng mã nền và cùng bài đo. Ở lượt thăm dò có tải khác, p95 gộp giảm từ 1.218 xuống 1.204 ms nhưng lượt đầu tăng 15,7%. Chưa kết luận độ trễ luôn giảm hay cần giới hạn thêm số tác vụ đồng thời.
+
 ## Tìm kiếm theo từ khoá
 
 Theo [ADR-0023](../decisions/ADR-0023-declaration-chunks.md), `declarations` chia tệp Rust, TypeScript, JavaScript, Python và Go thành vùng theo khai báo, dựa vào biểu thức chính quy và mức thụt dòng. Vùng gồm cả chú thích và thuộc tính đứng ngay trước. Lớp, `impl`, `trait`, module dài hơn 40 dòng được tách thành phần đầu và từng thành viên; ngắn hơn thì để nguyên. Tệp không quá 40 dòng là một đoạn. Các hằng, trường và bí danh kiểu liền nhau gộp chung tới 40 dòng. `search` chia vùng dài hơn 40 dòng thành cửa sổ 40 dòng, bước 32. Tệp ngôn ngữ khác và phần mã nằm ngoài khai báo cũng dùng cửa sổ này.
