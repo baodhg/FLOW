@@ -738,6 +738,207 @@ mod tests {
     use crate::agent_hooks::HookEvent;
 
     #[test]
+    fn mọi_adapter_báo_đúng_vòng_đời_tiến_độ_và_lỗi_thoát() {
+        let overrides: Vec<_> = std::env::vars_os()
+            .map(|(key, _)| key)
+            .filter(|key| key.as_encoded_bytes().starts_with(b"OPENCODE_"))
+            .collect();
+        if !overrides.is_empty() {
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            for key in overrides {
+                child.env_remove(key);
+            }
+            let output = child
+                .args(["--exact", thread::current().name().unwrap()])
+                .output()
+                .unwrap();
+            let report = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && report.contains("1 passed"),
+                "{report} {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        for &family in Family::ALL {
+            check_session(family);
+        }
+    }
+
+    fn check_session(family: Family) {
+        use std::fs;
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        let program = dir.join(family.name());
+        fs::write(
+            &program,
+            "#!/bin/sh\nprintf %s \"$FLOW_AGENT_HOOK_SESSION\" > key\nread -r reply\nexit 17\n",
+        )
+        .unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+        let mut agent = AgentDefinition::new("alias", &program, "local");
+        agent.enabled = true;
+        let path = dir.join("events");
+        let pty = Arc::new(Supervisor::new(16384));
+        let desk = AgentSupervisor::with_hook_state(pty.clone(), path.clone());
+        let home = tempfile::tempdir().unwrap();
+        for variable in ["HOME", "XDG_CONFIG_HOME"] {
+            agent
+                .environment
+                .insert(variable.into(), home.path().display().to_string());
+        }
+        if crate::agent_launch::uses_model_server(&agent) {
+            agent.model = Some("fixture-model".into());
+        }
+        let mut launch = Launch::of(&agent, Permission::Ask);
+        launch.selection.check(&agent, None).unwrap();
+        launch.connect_model(|| "127.0.0.1:1".parse()).unwrap();
+        let id = desk
+            .start_at(Start {
+                definition: &agent,
+                launch,
+                place: Workplace {
+                    repository: None,
+                    folder: dir.into(),
+                    run_in: dir.into(),
+                    branch: "main".into(),
+                },
+                mcp_file: None,
+                resumed: None,
+                setup: None,
+                hook_session: new_hook_session(&agent),
+            })
+            .unwrap_or_else(|e| panic!("{family:?}: {e}"));
+        let read = || desk.session(id).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let key = loop {
+            if let Ok(key) = fs::read_to_string(dir.join("key"))
+                && !key.is_empty()
+            {
+                break key;
+            }
+            assert!(
+                Instant::now() < deadline && read().is_active(),
+                "{family:?}: {:?}",
+                read()
+            );
+            thread::sleep(Duration::from_millis(10));
+        };
+        assert!(
+            key.starts_with(&format!("{}:", family.name())),
+            "{family:?}"
+        );
+        assert_eq!(read().family, Some(family));
+        assert_eq!(read().source, "guess", "{family:?}");
+        check_progress(family, dir, &key, HookStore::new(path), read);
+        pty.terminal(id).unwrap().write_all(b"exit\n").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while read().is_active() {
+            assert!(Instant::now() < deadline, "{family:?}");
+            thread::sleep(Duration::from_millis(10));
+        }
+        let ended = read();
+        assert_eq!(ended.state, "failed", "{family:?}");
+        assert_eq!(ended.exit_code, Some(17), "{family:?}");
+        assert!(
+            ended.health.is_none() && ended.question.is_none(),
+            "{family:?}"
+        );
+        desk.forget(id).unwrap();
+        assert!(desk.session(id).is_none(), "{family:?}");
+    }
+
+    fn check_progress(
+        family: Family,
+        dir: &Path,
+        key: &str,
+        store: HookStore,
+        read: impl Fn() -> AgentSessionInfo,
+    ) {
+        use crate::agent_hooks::HookConfiguration;
+        use std::fs;
+        let config = HookConfiguration::new(dir.into(), "/fixture/desk".into());
+        if let Some(relative) = family.adapter().hook_path {
+            assert_eq!(
+                config.set(family.name(), true).unwrap().status,
+                "installed",
+                "{family:?}"
+            );
+            let installed: serde_json::Value =
+                serde_json::from_slice(&fs::read(dir.join(relative)).unwrap()).unwrap();
+
+            let now = hook_time_ms() - 100;
+            for (index, (name, event, state, status)) in [
+                (
+                    "UserPromptSubmit",
+                    "working",
+                    "running",
+                    HealthStatus::Working,
+                ),
+                (
+                    "PreToolUse",
+                    "tool_progress",
+                    "running",
+                    HealthStatus::Working,
+                ),
+                (
+                    "PostToolUse",
+                    "tool_progress",
+                    "running",
+                    HealthStatus::Working,
+                ),
+                (
+                    "PermissionRequest",
+                    "waiting",
+                    "waiting",
+                    HealthStatus::WaitingForInput,
+                ),
+                ("Stop", "done", "done", HealthStatus::TurnDone),
+                (
+                    "UserPromptSubmit",
+                    "working",
+                    "running",
+                    HealthStatus::Working,
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let command = &installed["hooks"][name][0]["hooks"][0]["command"];
+                assert_eq!(
+                    command,
+                    &format!("'/fixture/desk' --flow-agent-hook {event}"),
+                    "{family:?} {name}"
+                );
+                store
+                    .record(HookEvent {
+                        session: key.into(),
+                        session_id: None,
+                        event: event.into(),
+                        question: Some("Continue?".into()),
+                        at_ms: now + index as u64,
+                    })
+                    .unwrap();
+                let info = read();
+                assert!(info.is_active(), "{family:?} {name}");
+                assert_eq!(info.source, "hook", "{family:?} {name}");
+                assert_eq!(info.state, state, "{family:?} {name}");
+                assert_eq!(info.health.unwrap().status, status, "{family:?} {name}");
+                assert_eq!(
+                    info.question.as_deref(),
+                    (event == "waiting").then_some("Continue?"),
+                    "{family:?} {name}"
+                );
+                assert_eq!(info.invalid_hook_lines, 0, "{family:?} {name}");
+            }
+        } else {
+            assert!(config.set(family.name(), true).is_err(), "{family:?}");
+        }
+    }
+
+    #[test]
     fn chỉ_giữ_hook_của_phiên_còn_được_quản_lý() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("hooks.jsonl");
