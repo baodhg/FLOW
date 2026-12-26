@@ -43,6 +43,20 @@ Trước khi khoá đề, tám câu được làm rõ và bảy câu bỏ bớt 
 
 Lượt chính thức trước đó, ngày 2026-12-25, dùng bản `4d3afe3` với Qwen3.5 9B và đạt 37/60, không qua cổng. Hai lượt khác nhau cả cách đọc mã, model và bộ câu hỏi nên không tách được phần đóng góp của từng thứ. Cả hai bộ câu đã lộ, chỉ còn dùng để phát triển.
 
+### Kiểm lại 30 câu đã dùng khi phát triển, 26/12/2026
+
+Chạy [phép chấm hỏi đáp](../../tests/ask_eval.rs) trên [bộ 30 câu](../../evals/ask.json) với mã CLI debug từ `874f8fa`, Qwen3.6 35B-A3B UD-IQ4_XS, llama.cpp b13368, context 34.000, một luồng yêu cầu và `--cache-ram 0`. Đặt `FLOW_EVAL_ROOT` tới thư mục chứa ba bản sao repo rồi chạy `cargo test --locked -p flow-local --test ask_eval -- --ignored --nocapture`.
+
+| Chỉ số | Kết quả |
+|---|---|
+| Trả lời khớp mẫu nội dung | 26/26 |
+| Có trích dẫn từ tệp mong đợi | 26/26 |
+| Trích dẫn khớp nội dung và phạm vi dòng | 50/50 |
+| Từ chối đúng khi thiếu bằng chứng | 4/4 |
+| Đạt cả điều kiện của từng câu | 30/30 |
+
+Kiểm lại cùng đầu ra bằng mẫu cũ và mẫu có thêm điều kiện loại câu đảo nghĩa về giới hạn kích thước, cả hai đều đạt 30/30. Bộ chấm cũng đã loại được trích dẫn có dòng kết thúc vượt cuối tệp. Việc khớp biểu thức chính quy chưa xác minh mọi suy luận. Bộ câu đã lộ nên không thay thế lượt chấm độc lập 51/60.
+
 ## Cổng W
 
 Người dùng mở mốc ngày 2026-12-24. Ngưỡng do agent đề xuất, xem lại sau lần đo đầu tiên. Đo trên máy thật khi Docker và trình soạn thảo đang mở.

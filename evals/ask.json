@@ -16,6 +16,7 @@
   "questions": [
     {
       "id": "flow-01",
+      "rejects": "(^|[.!?]\\s+)(all |even )?files (larger than|over|above) (512\\s*(ki?b|kilobytes?|\\*\\s*1024( bytes)?)|524[,.]?288( bytes)?) (are|will be) (always |still )?(scanned|included)",
       "repo": "flow",
       "language": "en",
       "question": "What is the maximum size of a source file that will be scanned?",
