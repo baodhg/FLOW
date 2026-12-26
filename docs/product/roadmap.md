@@ -112,6 +112,20 @@ Ghi lại tên và phiên bản client cùng kết quả từng phép thử. H�
 
 Đã thử huỷ cấp quyền qua terminal và dùng sai khoá local. Client Python bị từ chối ở cả hai trường hợp. Thu hồi repo thứ nhất không ảnh hưởng tới client TypeScript ở repo thứ hai. Test tiến trình kiểm thêm việc đóng stdin, nguồn luật lỗi, con trỏ cũ, số mục bị loại, trường hợp đổi từ tiêu chuẩn sang local và bỏ repo lồng. Đây là phép đo giao thức bằng hai SDK, chưa đo trong ứng dụng agent thương mại.
 
+### Kiểm trên hai worktree, 26/12/2026
+
+Chạy binary debug từ `874f8fa` trên macOS với thư mục nhà tạm, chặn mạng bằng `sandbox-exec`. Hai cây Git cùng gốc, mỗi cây có hai tệp chưa commit cùng khai báo `needle` nhưng thân hàm mang dấu riêng. Client khởi chạy `flow-desk --flow-mcp` với gốc và đường dẫn cây tương ứng.
+
+| Client | Kết nối và gọi công cụ | Tiếp tục phiên |
+|---|---|---|
+| Python MCP 1.30.0, TypeScript SDK 1.32.3 | Mỗi SDK trên một cây, đủ ba công cụ | Không đo |
+| Codex CLI 0.173.0 qua app-server | Đủ ba công cụ trên cả hai cây | Đã gọi sau khi tiếp tục đúng ID của từng luồng có một tin nhắn giả lập |
+| Claude Code 2.1.358 | `claude mcp list` báo Connected ở cả hai cây | Chưa xác minh gọi công cụ hay tiếp tục phiên thật khi chặn mạng |
+
+Hai SDK và Codex đọc hai trang khác nhau, nội dung tìm được đúng cây. Bản chữ khớp dữ liệu có cấu trúc. Khi đổi từ extended xuống standard, ngữ cảnh vẫn dùng được nhưng mất mục memory. Sau thu hồi, đọc ngữ cảnh và dùng lại con trỏ đều trả lỗi. Codex cần lịch sử để tiếp tục, luồng trống báo không tìm thấy bản ghi. Bài thử dùng `thread/inject_items` trong thư mục tạm, huỷ đăng ký rồi gọi `thread/resume` và `mcpServer/tool/call`. Không chạy suy luận trên mây.
+
+Đo riêng hai SDK với `flow-local mcp` trên hai repo độc lập đã qua cả ba mức quyền, gồm từ chối sai khoá Local Only. Kết quả này không mở quyền Local Only cho cây phụ của Desk. Các ca [chuyển cấu hình và tiếp tục phiên](../../desk/tests/mcp_servers.rs) dùng agent giả để kiểm đối số và bảo toàn server khác.
+
 ## M3 — Tìm mã tiếng Anh từ câu tiếng Việt
 
 Ngày 26/12/2026, đo lớp 1 theo [ADR-0021](../decisions/ADR-0021-vietnamese-search.md) trên macOS arm64, CLI release, không chạy model. **Cả hai bộ dưới đây là dữ liệu phát triển đã lộ. Chưa đo cổng M3.** So cùng câu hỏi và bản sao repo giữa `ded07cb` và lớp 1. Mỗi câu trúng khi một trong năm **đoạn** đầu có đường dẫn khớp bằng chứng. Hai đoạn cùng tệp vẫn chiếm hai vị trí.
