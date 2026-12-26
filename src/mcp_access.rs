@@ -2,6 +2,7 @@ use std::fs::{self, DirBuilder, File};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
+use crate::mcp_worktree::Worktree;
 use anyhow::{Context, Result, ensure};
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,8 @@ pub enum Level {
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Grant {
+    #[serde(default)]
+    pub desk_worktrees: bool,
     pub root: PathBuf,
     pub level: Level,
     pub local_key: Option<String>,
@@ -29,6 +32,7 @@ pub struct Repository {
     pub root: PathBuf,
     directory: PathBuf,
     id: String,
+    session: Option<Worktree>,
 }
 
 fn identity(root: &Path) -> Result<String> {
@@ -49,9 +53,28 @@ pub fn trusted_program(path: &Path, root: &Path) -> Result<PathBuf> {
 
 impl Repository {
     pub fn open(path: &Path) -> Result<Self> {
+        let home = PathBuf::from(std::env::var_os("HOME").context("missing HOME")?);
+        Self::with_home(path, &home)
+    }
+
+    pub fn desk(root: &Path, session: &Path, home: &Path) -> Result<Self> {
+        let mut repo = Self::with_home(root, home)?;
+        ensure!(root == repo.root, "expected the canonical Desk repository");
+        ensure!(
+            !repo.directory.starts_with(session) && !session.starts_with(&repo.directory),
+            "MCP permissions must be outside the worktree"
+        );
+        repo.session = Some(Worktree::bind(root, session)?);
+        Ok(repo)
+    }
+
+    pub(crate) fn is_desk(&self) -> bool {
+        self.session.is_some()
+    }
+
+    fn with_home(path: &Path, home: &Path) -> Result<Self> {
         let root = path.canonicalize().context("cannot open repository")?;
         let id = identity(&root)?;
-        let home = PathBuf::from(std::env::var_os("HOME").context("missing HOME")?);
         ensure!(home.is_absolute(), "HOME must be absolute");
         let directory = home.canonicalize()?.join(".flow-local-mcp");
         ensure!(
@@ -62,6 +85,7 @@ impl Repository {
             root,
             directory,
             id,
+            session: None,
         })
     }
 
@@ -81,7 +105,18 @@ impl Repository {
     }
 
     pub fn authorized(&self) -> Result<Grant> {
-        let grant = self.grant()?;
+        let mut grant = self.grant()?;
+        if let Some(session) = &self.session {
+            session.verify(&self.root)?;
+            ensure!(
+                grant.includes_desk(),
+                "Desk worktrees require confirmed standard or extended access"
+            );
+            if let Some(program) = &grant.harness {
+                trusted_program(program, &session.path)?;
+            }
+            grant.root = session.path.clone();
+        }
         if grant.level == Level::Local {
             ensure!(
                 grant
@@ -141,4 +176,18 @@ impl Repository {
         ensure!(self.grant()? == *grant, "saved permission changed");
         Ok(())
     }
+}
+
+impl Grant {
+    fn includes_desk(&self) -> bool {
+        self.desk_worktrees
+            && matches!(self.level, Level::Standard | Level::Extended)
+            && self.local_key.is_none()
+    }
+}
+
+pub fn desk_access(root: &Path, home: &Path) -> bool {
+    Repository::with_home(root, home)
+        .and_then(|repository| repository.grant())
+        .is_ok_and(|grant| grant.includes_desk())
 }

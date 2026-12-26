@@ -84,6 +84,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/main.rs` | Đọc tham số, in kết quả, chọn mã thoát |
 | `src/mcp_protocol.rs` | Vòng đời giao thức MCP stdio |
 | `src/mcp_tools.rs` | Khai báo và thực thi công cụ MCP |
+| `src/mcp_worktree.rs` | Kiểm tra liên kết Git hai chiều, đường dẫn thật, thiết bị và inode trong suốt phiên MCP |
 | `src/mcp_access.rs` | Kiểm tra danh tính repo, đọc và lưu quyền MCP |
 | `src/commands.rs` | Tham số và phần soạn kết quả của từng lệnh |
 
@@ -180,7 +181,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/agent_hooks.rs` | Cài và gỡ hook agent, sao lưu cấu hình, ghi và đọc trạng thái trong thư mục dữ liệu Desk |
 | `desk/src/model_catalog.rs` | Chạy probe model cố định cho Claude và Codex theo yêu cầu trong Cài đặt Agents |
 | `desk/src/probe.rs` | Chạy một chương trình có hạn giờ và giới hạn đầu ra, trao đổi từng dòng rồi dừng cả nhóm tiến trình |
-| `desk/src/mcp_servers.rs` | Danh sách server MCP dùng chung trong tệp cài đặt; bật theo agent và repo, chuyển từ agent về FLOW |
+| `desk/src/mcp_servers.rs` | Mục FLOW theo worktree và danh sách server MCP dùng chung trong tệp cài đặt; bật theo agent và repo, chuyển từ agent về FLOW |
 | `desk/src/mcp_connection.rs` | Lệnh hoặc URL của server MCP, che bí mật và nơi nhận dữ liệu |
 | `desk/src/mcp_paste.rs` | Đọc lệnh, URL hoặc khối `mcpServers` được dán vào |
 | `desk/src/mcp_check.rs` | Gửi `initialize` tới server MCP khi người dùng thêm hoặc bấm kiểm lại |

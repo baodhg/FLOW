@@ -15,6 +15,12 @@ enum Phase {
     Ready,
 }
 
+pub fn serve_desk(root: &std::path::Path, session: &std::path::Path) -> anyhow::Result<()> {
+    let home = std::env::var_os("HOME").ok_or_else(|| anyhow::anyhow!("missing HOME"))?;
+    let repo = Repository::desk(root, session, std::path::Path::new(&home))?;
+    Ok(serve(repo, io::stdin().lock(), io::stdout().lock())?)
+}
+
 pub fn serve(repo: Repository, mut input: impl BufRead, mut output: impl Write) -> io::Result<()> {
     let mut phase = Phase::New;
     let tools = Tools::new(repo);

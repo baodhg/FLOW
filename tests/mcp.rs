@@ -24,11 +24,12 @@ fn từ_chối_cấp_quyền_từ_ống_dẫn_và_không_tạo_tệp() {
     assert_eq!(fs::read_dir(home.path()).unwrap().count(), 0);
 }
 
+use flow_local::mcp_access::Repository;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdout};
 
 fn grant(home: &TempDir, repo: &TempDir, level: &str, harness: Option<&Path>) -> PathBuf {
     let root = repo.path().canonicalize().unwrap();
@@ -47,25 +48,60 @@ fn grant(home: &TempDir, repo: &TempDir, level: &str, harness: Option<&Path>) ->
 }
 
 struct Client {
-    child: Child,
-    reader: BufReader<ChildStdout>,
+    writer: Box<dyn Write>,
+    reader: Box<dyn BufRead>,
+    finish: Box<dyn FnOnce()>,
     id: u64,
 }
 
 impl Client {
     fn start(home: &TempDir, repo: &TempDir) -> Self {
+        Self::open(home, repo.path(), None)
+    }
+    fn open(home: &TempDir, session: &Path, root: Option<&TempDir>) -> Self {
+        if let Some(root) = root {
+            let repo = Repository::desk(&root.path().canonicalize().unwrap(), session, home.path())
+                .unwrap();
+            let (server, client) = UnixStream::pair().unwrap();
+            let worker = std::thread::spawn(move || {
+                flow_local::mcp_protocol::serve(repo, BufReader::new(&server), &server).unwrap()
+            });
+            return Self::connect(
+                client.try_clone().unwrap(),
+                client.try_clone().unwrap(),
+                move || {
+                    client.shutdown(std::net::Shutdown::Write).unwrap();
+                    worker.join().unwrap();
+                },
+            );
+        }
         let mut child = executable(home)
             .args(["mcp", "-vv", "--repo"])
-            .arg(repo.path())
+            .arg(session)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        let reader = BufReader::new(child.stdout.take().unwrap());
+        Self::connect(
+            child.stdin.take().unwrap(),
+            child.stdout.take().unwrap(),
+            move || {
+                let output = child.wait_with_output().unwrap();
+                assert!(output.status.success());
+                assert!(output.stderr.is_empty());
+            },
+        )
+    }
+    fn connect(
+        writer: impl Write + 'static,
+        reader: impl std::io::Read + 'static,
+        finish: impl FnOnce() + 'static,
+    ) -> Self {
         let mut client = Self {
-            child,
-            reader,
+            writer: Box::new(writer),
+            reader: Box::new(BufReader::new(reader)),
+            finish: Box::new(finish),
             id: 0,
         };
         let init=client.request("initialize",json!({"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}));
@@ -74,7 +110,7 @@ impl Client {
         client
     }
     fn send(&mut self, value: Value) {
-        writeln!(self.child.stdin.as_mut().unwrap(), "{value}").unwrap();
+        writeln!(self.writer, "{value}").unwrap();
     }
     fn request(&mut self, method: &str, params: Value) -> Value {
         self.id += 1;
@@ -98,10 +134,8 @@ impl Client {
         result["structuredContent"].clone()
     }
     fn close(mut self) {
-        drop(self.child.stdin.take());
-        let output = self.child.wait_with_output().unwrap();
-        assert!(output.status.success());
-        assert!(output.stderr.is_empty());
+        drop(self.writer);
+        (self.finish)();
         assert!(self.reader.fill_buf().unwrap().is_empty());
     }
 }
@@ -331,4 +365,238 @@ fn không_chuyển_khoá_của_client_tại_máy_sang_kết_quả_của_client_k
     }
     assert!(client.call("flow_context", json!({"task":token}))["error"].is_object());
     client.close();
+}
+
+fn worktree(root: &TempDir, parent: &TempDir, name: &str) -> PathBuf {
+    let path = parent.path().canonicalize().unwrap().join(name);
+    let git = |args: &[&str]| {
+        let status = Command::new("git")
+            .current_dir(root.path())
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .args([
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.org",
+                "-c",
+                "core.hooksPath=/dev/null",
+            ])
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    if !root.path().join(".git").exists() {
+        git(&["init", "-q"]);
+        git(&["commit", "-qm", "base", "--allow-empty"]);
+    }
+    git(&["worktree", "add", "-q", "--detach", path.to_str().unwrap()]);
+    fs::write(path.join("a.rs"), format!("fn needle() {{ {name}() }}")).unwrap();
+    fs::write(
+        path.join("b.rs"),
+        format!("fn needle_more() {{ {name}() }}"),
+    )
+    .unwrap();
+    path
+}
+
+fn allow(home: &TempDir, root: &TempDir, level: &str) -> PathBuf {
+    let file = grant(home, root, level, None);
+    let mut data: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    data["desk_worktrees"] = json!(true);
+    fs::write(&file, data.to_string()).unwrap();
+    file
+}
+
+#[test]
+fn hai_worktree_đọc_riêng_mã_chưa_commit_và_kiểm_quyền_từng_trang() {
+    let home = TempDir::new().unwrap();
+    let root = TempDir::new().unwrap();
+    let parent = TempDir::new().unwrap();
+    let a = worktree(&root, &parent, "alpha");
+    let b = worktree(&root, &parent, "beta");
+    fs::write(root.path().join("root.rs"), "fn needle() { primary() }").unwrap();
+    let query = json!({"query":"needle","limit":1});
+    grant(&home, &root, "standard", None);
+    let mut old = Client::open(&home, &a, Some(&root));
+    assert!(old.call("flow_search", query.clone())["error"].is_object());
+    allow(&home, &root, "extended");
+    assert!(old.call("flow_search", query.clone())["error"].is_object());
+    old.close();
+    let mut outside = Client::open(&home, &a, None);
+    assert!(outside.call("flow_search", query.clone())["error"].is_object());
+    outside.close();
+    let mut one = Client::open(&home, &a, Some(&root));
+    let mut two = Client::open(&home, &b, Some(&root));
+    let first = one.call("flow_search", query.clone());
+    assert!(
+        first["data"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("alpha()")
+    );
+    assert!(
+        two.call("flow_search", query.clone())["data"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("beta()")
+    );
+    let page = json!({"query":"needle","limit":1,"cursor":first["meta"]["page"]["next_cursor"]});
+    let file = allow(&home, &root, "standard");
+    let next = one.call("flow_search", page.clone());
+    assert!(
+        next["data"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("alpha()")
+    );
+    assert_ne!(next["data"][0]["path"], first["data"][0]["path"]);
+    fs::remove_file(file).unwrap();
+    assert!(one.call("flow_search", page)["error"].is_object());
+    assert!(two.call("flow_status", json!({}))["error"].is_object());
+    one.close();
+    two.close();
+}
+
+#[test]
+fn từ_chối_local_only_và_kiểm_lại_liên_kết_khi_thay_cây() {
+    let home = TempDir::new().unwrap();
+    let root = TempDir::new().unwrap();
+    let parent = TempDir::new().unwrap();
+    let path = worktree(&root, &parent, "session");
+    let file = allow(&home, &root, "local");
+    let mut data: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    let key = format!("floc_{}", "a".repeat(32));
+    data["local_key"] = json!(key);
+    fs::write(file, data.to_string()).unwrap();
+    let mut local = executable(&home);
+    local.env("FLOW_MCP_LOCAL_KEY", &key);
+    let result = local
+        .args(["mcp-access", "local", "--desk-worktrees", "--repo"])
+        .arg(root.path())
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    let mut client = Client::open(&home, &path, Some(&root));
+    assert!(client.call("flow_status", json!({}))["error"].is_object());
+    client.close();
+    allow(&home, &root, "standard");
+    let mut client = Client::open(&home, &path, Some(&root));
+    assert!(client.call("flow_status", json!({}))["data"].is_object());
+    let old = parent.path().join("old");
+    fs::rename(&path, &old).unwrap();
+    fs::create_dir(&path).unwrap();
+    fs::copy(old.join(".git"), path.join(".git")).unwrap();
+    fs::write(path.join("a.rs"), "fn needle() { replaced() }").unwrap();
+    assert!(client.call("flow_search", json!({"query":"needle"}))["error"].is_object());
+    client.close();
+}
+
+#[test]
+fn chặn_liên_kết_một_chiều_thư_mục_giả_và_symlink() {
+    let home = TempDir::new().unwrap();
+    let root = TempDir::new().unwrap();
+    let parent = TempDir::new().unwrap();
+    let a = worktree(&root, &parent, "alpha");
+    allow(&home, &root, "standard");
+    let fake = parent.path().canonicalize().unwrap().join("fake");
+    let denied = |session: &Path| {
+        assert!(
+            Repository::desk(&root.path().canonicalize().unwrap(), session, home.path()).is_err()
+        );
+    };
+    fs::create_dir(&fake).unwrap();
+    denied(&fake);
+    fs::copy(a.join(".git"), fake.join(".git")).unwrap();
+    denied(&fake);
+    let alias = parent.path().canonicalize().unwrap().join("alias");
+    std::os::unix::fs::symlink(&a, &alias).unwrap();
+    denied(&alias);
+    let mut client = Client::open(&home, &a, Some(&root));
+    let back = root.path().join(".git/worktrees/alpha/gitdir");
+    fs::write(&back, fake.join(".git").to_str().unwrap()).unwrap();
+    assert!(client.call("flow_status", json!({}))["error"].is_object());
+    client.close();
+    denied(&a);
+    fs::remove_file(&back).unwrap();
+    let target = parent.path().join("outside");
+    fs::write(&target, a.join(".git").to_str().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&target, &back).unwrap();
+    denied(&a);
+}
+
+#[test]
+fn git_dùng_đường_dẫn_tương_đối_vẫn_phải_khớp_hai_chiều() {
+    let home = TempDir::new().unwrap();
+    let root = TempDir::new().unwrap();
+    let parent = TempDir::new().unwrap();
+    let path = worktree(&root, &parent, "relative");
+    let base = root.path().canonicalize().unwrap();
+    let admin = base.join(".git/worktrees/relative");
+    let ancestor = base.parent().unwrap();
+    assert!(path.starts_with(ancestor));
+    fs::write(
+        path.join(".git"),
+        format!(
+            "gitdir: ../../{}\n",
+            admin.strip_prefix(ancestor).unwrap().display()
+        ),
+    )
+    .unwrap();
+    fs::write(
+        admin.join("gitdir"),
+        format!(
+            "../../../../{}/.git\n",
+            path.strip_prefix(ancestor).unwrap().display()
+        ),
+    )
+    .unwrap();
+    allow(&home, &root, "standard");
+    let mut client = Client::open(&home, &path, Some(&root));
+    assert!(client.call("flow_status", json!({}))["data"].is_object());
+    fs::write(admin.join("commondir"), "../../other").unwrap();
+    assert!(client.call("flow_status", json!({}))["error"].is_object());
+    client.close();
+}
+
+#[test]
+fn ngữ_cảnh_phiên_giảm_theo_quyền_gốc_và_không_tự_nâng_mức() {
+    let home = TempDir::new().unwrap();
+    let root = TempDir::new().unwrap();
+    let parent = TempDir::new().unwrap();
+    let path = worktree(&root, &parent, "session");
+    let profile = flow_local::harness::profile_path(&path);
+    fs::create_dir(profile.parent().unwrap()).unwrap();
+    fs::write(profile, "{}").unwrap();
+    let program = home.path().canonicalize().unwrap().join("brief");
+    let brief =
+        json!({"rules":[],"plans":[],"memory":[{"name":"private_memory","file":"memory.md"}]});
+    fs::write(
+        &program,
+        format!("#!/bin/sh\nif [ \"$1\" = --version ]; then echo '1.2'; else echo '{brief}'; fi\n"),
+    )
+    .unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    let set = |level| {
+        let file = allow(&home, &root, level);
+        let mut data: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        data["harness"] = json!(program);
+        fs::write(file, data.to_string()).unwrap();
+    };
+    set("extended");
+    let mut full = Client::open(&home, &path, Some(&root));
+    let context = |client: &mut Client| {
+        let data = client.call("flow_context", json!({"task":"needle"}));
+        assert!(data["data"]["text"].as_str().unwrap().contains("session()"));
+        data.to_string().contains("private_memory")
+    };
+    assert!(context(&mut full));
+    set("standard");
+    assert!(!context(&mut full));
+    let mut limited = Client::open(&home, &path, Some(&root));
+    set("extended");
+    assert!(!context(&mut limited));
+    assert!(context(&mut full));
+    full.close();
+    limited.close();
 }

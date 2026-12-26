@@ -871,3 +871,188 @@ fn chuyển_mục_trùng_kết_nối_thì_không_thêm_bản_thứ_hai() {
     assert_eq!(moved.list.servers.len(), 1);
     assert!(!fs::read_to_string(file).unwrap().contains("last.example"));
 }
+
+#[cfg(test)]
+fn worktree_bench() -> (Bench, String, String) {
+    use std::os::unix::fs::MetadataExt;
+    let (bench, root, _) = sharing_bench();
+    let info = fs::metadata(&root).unwrap();
+    let file = bench.write(
+        &format!(".flow-local-mcp/{}-{}.json", info.dev(), info.ino()),
+        &json!({"root": root, "level": "standard", "desk_worktrees": true}).to_string(),
+    );
+    fs::set_permissions(file.parent().unwrap(), fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(file, fs::Permissions::from_mode(0o600)).unwrap();
+    let path = bench.at("trees/agent a");
+    git(
+        Path::new(&root),
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "agent-a",
+            path.to_str().unwrap(),
+        ],
+    );
+    let mut settings = bench.saved();
+    settings["worktree_directory"] = json!(bench.at("trees").canonicalize().unwrap());
+    settings["mcp_servers"][0]["name"] = json!("flow");
+    fs::write(bench.at("settings.json"), settings.to_string()).unwrap();
+    (
+        bench,
+        root,
+        path.canonicalize().unwrap().to_str().unwrap().to_owned(),
+    )
+}
+
+#[cfg(test)]
+fn assert_flow_delivery(bench: &Bench, agent: &str, root: &str, tree: &str) {
+    let executable = std::env::current_exe().unwrap();
+    if agent == "claude" {
+        let bytes = fs::read(bench.at("bin/claude.config")).unwrap();
+        let config: Value = serde_json::from_slice(&bytes).unwrap();
+        let entries = &config["mcpServers"];
+        assert_eq!(entries["flow"]["command"], "npx");
+        assert_eq!(entries["flow-2"]["command"], json!(executable));
+        assert_eq!(entries["flow-2"]["args"], json!(["--flow-mcp", root, tree]));
+    } else {
+        let words = fs::read_to_string(bench.at("bin/codex.arguments")).unwrap();
+        assert!(words.contains("mcp_servers.flow="));
+        let record = words
+            .lines()
+            .find(|word| word.starts_with("mcp_servers.flow-2="))
+            .unwrap();
+        let config: toml_edit::DocumentMut = record.parse().unwrap();
+        let entry = &config["mcp_servers"]["flow-2"];
+        assert_eq!(entry["command"].as_str(), executable.to_str());
+        let args = entry["args"].as_array().unwrap();
+        assert_eq!(
+            args.iter()
+                .map(|arg| arg.as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["--flow-mcp", root, tree]
+        );
+    }
+}
+
+#[test]
+fn flow_mcp_đi_theo_worktree_khi_mở_và_tiếp_tục_cả_hai_agent() {
+    let (bench, root, tree) = worktree_bench();
+    let original = bench.saved();
+    for agent in ["claude", "codex"] {
+        let (runtime, id) = launched(&bench, &tree, agent);
+        assert_flow_delivery(&bench, agent, &root, &tree);
+        runtime.supervisor.stop(id).unwrap();
+        let done = bench.at(&format!("bin/{agent}.done"));
+        fs::remove_file(&done).unwrap();
+        let sub = Path::new(&tree).join("src");
+        fs::create_dir_all(&sub).unwrap();
+        let session = runtime
+            .resume(&PastSession {
+                id: format!("{agent}-0b1c"),
+                agent: agent.to_owned(),
+                provider: "x".to_owned(),
+                title: "test".to_owned(),
+                folder: sub.to_str().unwrap().to_owned(),
+                folder_exists: true,
+                worktree: Some(tree.clone()),
+                branch: None,
+                last_active_at: 0,
+                turns: 1,
+                excerpt: None,
+            })
+            .unwrap();
+        wait_for("agent did not resume", || done.exists());
+        assert_flow_delivery(&bench, agent, &root, &tree);
+        runtime.supervisor.stop(session.id).unwrap();
+    }
+    assert_eq!(bench.saved(), original);
+}
+
+#[test]
+fn flow_mcp_từ_chối_worktree_ngoài_thư_mục_được_chọn_dù_có_liên_kết_tượng_trưng() {
+    let (bench, _, tree) = worktree_bench();
+    let file = SettingsFile::new(bench.at("settings.json"));
+    let registry = AgentRegistry::over(file, SearchPath::inherited());
+    let allowed = bench.at("allowed");
+    fs::create_dir_all(&allowed).unwrap();
+    registry.set_worktree_directory(&allowed).unwrap();
+    let link = allowed.join("link");
+    std::os::unix::fs::symlink(&tree, &link).unwrap();
+    let runtime = AgentRuntime::new(registry).sharing(bench.mcp.clone());
+    for from in [Path::new(&tree), &link] {
+        let result = runtime.create_and_start(&AgentRequest {
+            agent: "codex",
+            from,
+            place: &AgentPlace::Here,
+            run_setup: false,
+        });
+        assert!(result.is_err_and(|error| error.to_string().contains("worktree directory")));
+    }
+}
+
+#[test]
+fn flow_mcp_có_sẵn_khi_không_có_server_dán_và_nhận_đúng_worktree_mới() {
+    let (bench, root, _) = worktree_bench();
+    let mut settings = bench.saved();
+    settings["mcp_servers"] = json!([]);
+    fs::write(bench.at("settings.json"), settings.to_string()).unwrap();
+    let listing = serde_json::to_value(bench.list(Some(&root))).unwrap();
+    assert_eq!(listing["flow_mcp"]["worktree_repos"], json!([root]));
+    assert_eq!(listing["servers"], json!([]));
+    let (runtime, id) = launched(&bench, &root, "codex");
+    let flags = fs::read_to_string(bench.at("bin/codex.arguments")).unwrap();
+    let entry = flags
+        .lines()
+        .nth(1)
+        .unwrap()
+        .parse::<toml_edit::DocumentMut>()
+        .unwrap();
+    let args = &entry["mcp_servers"]["flow"]["args"];
+    assert_eq!(args[1].as_str(), Some(root.as_str()));
+    assert_eq!(args[2].as_str(), Some(root.as_str()));
+    runtime.supervisor.stop(id).unwrap();
+    let next = runtime
+        .create_and_start(&AgentRequest {
+            agent: "claude",
+            from: Path::new(&root),
+            place: &AgentPlace::NewWorktree {
+                name: "other".to_owned(),
+                base: "main".to_owned(),
+            },
+            run_setup: false,
+        })
+        .unwrap();
+    wait_for("Claude did not start", || {
+        bench.at("bin/claude.done").exists()
+    });
+    let config: Value =
+        serde_json::from_slice(&fs::read(bench.at("bin/claude.config")).unwrap()).unwrap();
+    let tree = bench.at("trees/other").canonicalize().unwrap();
+    assert_eq!(
+        config["mcpServers"]["flow"]["args"],
+        json!(["--flow-mcp", root, tree])
+    );
+    runtime.supervisor.stop(next.id).unwrap();
+    assert_eq!(bench.saved(), settings);
+}
+
+#[test]
+fn flow_dựng_sẵn_giữ_nguyên_tên_đã_đổi_của_server_trùng_tên_với_codex() {
+    let (bench, _, tree) = worktree_bench();
+    bench.write(
+        ".codex/config.toml",
+        "[mcp_servers.flow]\ncommand = 'private'\n",
+    );
+    let (runtime, id) = launched(&bench, &tree, "codex");
+    let flags = fs::read_to_string(bench.at("bin/codex.arguments")).unwrap();
+    let mut entries = flags
+        .lines()
+        .filter(|word| word.starts_with("mcp_servers.flow-"));
+    let shared = entries.next().unwrap();
+    assert!(shared.starts_with("mcp_servers.flow-2=") && shared.contains("npx"));
+    let builtin = entries.next().unwrap();
+    assert!(builtin.starts_with("mcp_servers.flow-3=") && builtin.contains("--flow-mcp"));
+    runtime.supervisor.stop(id).unwrap();
+}

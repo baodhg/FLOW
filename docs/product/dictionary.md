@@ -366,6 +366,8 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `SharedServer.includes_new_repos` | đúng hoặc sai | Repo chưa có trong `repos` có được bật hay không |
 | `SharedServer.last_check` | `McpCheck`, có thể không có | Lần kiểm gần nhất |
 | `SharedServer.other` | bảng JSON | Mục khác của server, giữ nguyên khi lưu |
+| `McpList.flow_mcp` | `FlowMcp` | Mục FLOW có sẵn, tách khỏi cấu hình dán |
+| `FlowMcp.worktree_repos` | danh sách chuỗi | Repo đang mở có quyền chia sẻ với worktree Desk |
 | `McpList.servers` | danh sách `McpServer` | Server dùng chung đọc được |
 | `McpList.broken` | danh sách `BrokenServer` | Mục hỏng trong tệp cài đặt, được giữ nguyên |
 | `McpList.agents` | danh sách `McpAgent` | Agent có thể bật server |
@@ -695,6 +697,7 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
+| `Grant.desk_worktrees` | boolean | Cho phép mục FLOW của Desk dùng quyền repo gốc với worktree hợp lệ. Thiếu trường tương đương false. Chỉ bật bằng `--desk-worktrees` khi xác nhận mức standard hoặc extended |
 | `Grant.root` | đường dẫn | Thư mục repo đã chuẩn hóa khi người dùng xác nhận |
 | `Grant.local_key` | chuỗi hoặc null | Khoá ngẫu nhiên mới mỗi lần cấp quyền local, chỉ đặt riêng cho client chạy tại máy |
 | `Grant.level` | chuỗi | `local`, `standard` hoặc `extended`. Thu hồi xoá tệp quyền |

@@ -79,6 +79,14 @@ Mỗi client mở một tiến trình cho một repo. Chọn client bạn tin c�
    ./target/release/flow-local mcp-access revoke --repo ~/du-an
    ```
 
+Để Desk tự gắn FLOW MCP với worktree của từng phiên, chạy lệnh dưới đây trên terminal rồi xác nhận bằng `yes`. Chỉ bật khi đồng ý cho agent chuyển tiếp mã chưa commit và luật dự án tới nhà cung cấp.
+
+```sh
+./target/release/flow-local mcp-access standard --repo ~/du-an --desk-worktrees
+```
+
+Dùng đường dẫn repo gốc. Quyền áp dụng cho các phiên mở hoặc tiếp tục tại đó và trong các worktree liên kết hợp lệ dưới thư mục đã chọn của Desk, kể cả worktree tạo thủ công. Quyền cũ giữ nguyên cho đến khi xác nhận lại. Để ngừng chia sẻ với worktree, cấp lại không kèm `--desk-worktrees` hoặc thu hồi. Các server tự thêm không đổi. [Chi tiết phạm vi](docs/decisions/ADR-0020-mcp-follows-session-worktree.md).
+
 Chỉ chọn `local` cho client xử lý hoàn toàn tại máy. Nếu cho phép chuyển tiếp lên mây, thay `local` bằng `standard` để chia sẻ mã và luật, hoặc `extended` để chia sẻ thêm ghi nhớ và kế hoạch. Hai mức này áp dụng cho mọi client có thể khởi chạy FLOW dưới cùng tài khoản cho repo đó. Khi đổi quyền, khởi động lại server trong client. Thu hồi chặn lần trả tiếp theo, không xoá bản sao đã nhận. Xem [giới hạn quyền](docs/architecture/security.md) và [hợp đồng công cụ](docs/architecture/output-contract.md).
 
 ## Hỏi đáp

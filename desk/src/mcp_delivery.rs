@@ -160,7 +160,7 @@ fn json_config(servers: &[ServerDraft]) -> Value {
     json!({ "mcpServers": entries })
 }
 
-fn override_names<'a>(
+pub(crate) fn override_names<'a>(
     servers: &'a [ServerDraft],
     own_names: &BTreeSet<String>,
 ) -> Vec<(String, &'a ServerDraft)> {
