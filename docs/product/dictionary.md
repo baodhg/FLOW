@@ -539,7 +539,7 @@ Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `
 
 ### Kênh hỏi mã
 
-Kênh IPC `ask_stream` nhận `request` gồm `query_id`, `question`, `worktree`, `server` và `harness`. `harness` là công tắc dùng luật và ghi nhớ của FLOW Harness. `server` phải là địa chỉ loopback. Sự kiện `step` mang một `Step`, `complete` mang lớp bọc `Success` của `AskReport` trong `answer`, kèm `project` là số luật, kế hoạch và ghi nhớ đã đưa vào lời nhắc (`rules`, `plans`, `memory`), còn `cancelled` báo câu hỏi đã dừng. `cancel_ask` nhận `query_id` và ngắt kết nối đang chờ model. Mỗi lúc chỉ có một câu chạy.
+Kênh IPC `ask_stream` nhận `root` là đường dẫn thư mục đã mở lúc soạn câu hỏi, `output` là kênh sự kiện và `request` gồm `query_id`, `question`, `worktree`, `server` và `harness`. Desk đối chiếu `root` với thư mục đang mở trước khi tìm cây và từ chối nếu đã đổi thư mục. Trang không được dùng trường này để mở đường dẫn. Lịch sử và bản nháp trong bộ nhớ tách theo cặp `root` và `worktree`. `harness` là công tắc dùng luật và ghi nhớ của FLOW Harness. `server` phải là địa chỉ loopback. Sự kiện `step` mang một `Step`, `complete` mang lớp bọc `Success` của `AskReport` trong `answer`, kèm `project` là số luật, kế hoạch và ghi nhớ đã đưa vào lời nhắc (`rules`, `plans`, `memory`), còn `cancelled` báo câu hỏi đã dừng. `cancel_ask` nhận `query_id` và ngắt kết nối đang chờ model. Mỗi lúc chỉ có một câu chạy.
 
 Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback, và trả `state` là `ready`, `loading`, `unreachable` hoặc `failed`. Hai trạng thái sau kèm `reason`.
 

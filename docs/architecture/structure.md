@@ -189,7 +189,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/folder.rs` | Giữ thư mục người dùng đã chọn |
 | `desk/src/updates.rs` | Kiểm tra bản phát hành, so phiên bản và mở đúng trang tag đã kiểm |
 | `desk/src/inbox.rs` | Hộp tin: sinh mục khi phiên agent đổi trạng thái, lưu 200 mục, đọc và ghi phần `inbox` của cài đặt |
-| `desk/src/places.rs` | Hai vùng thư mục được phép, đổi mã worktree thành thư mục trong đó |
+| `desk/src/places.rs` | Hai vùng thư mục được phép, đổi mã worktree thành thư mục từ cùng lần đọc thư mục đã chọn |
 | `desk/src/private_file.rs` | Thay một tệp JSON trong thư mục dữ liệu bằng tệp tạm quyền `0600` rồi đổi tên |
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
 | `desk/src/agents.rs` | Điều phối worktree, setup, mở phiên, tiếp tục và archive |
@@ -286,7 +286,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/branchTrail.test.ts` | Test dòng nhánh, danh sách nhánh và chế độ diff |
 | `ui/src/agentUsage.ts` | Gộp token theo giờ, ngày, agent, model, worktree và phiên; tình trạng ảnh chụp hạn mức |
 | `ui/src/agentUsage.test.ts` | Test tổng các cột, so với khoảng trước, phần gộp và hạn mức cũ |
-| `ui/src/ask.ts` | Trạng thái một câu hỏi, tên bước, lý do loại ý và trần đã chạm |
+| `ui/src/ask.ts` | Khoá lịch sử theo thư mục và worktree, trạng thái một câu hỏi, tên bước, lý do loại ý và trần đã chạm |
 | `ui/src/ask.test.ts` | Test bước, thời gian từng bước, dừng và sự kiện tới muộn |
 | `ui/src/modelState.ts` | Chữ, dấu và nhịp hỏi lại của trạng thái model |
 | `ui/src/modelState.test.ts` | Test bốn trạng thái, lúc chưa hỏi xong và nhịp hỏi lại |
@@ -399,7 +399,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/CommentsPanel.tsx` | Khung Nhận xét: chép hoặc gửi cho agent |
 | `ui/src/screens/skipLabels.ts` | Tên tiếng Việt của lý do bỏ qua |
 | `ui/src/screens/useCodeSearch.ts` | Câu tìm, phạm vi và chỗ khớp đang đứng |
-| `ui/src/screens/useAsk.ts` | Các câu đã hỏi, câu đang chạy, hỏi và dừng |
+| `ui/src/screens/useAsk.ts` | Câu hỏi và bản nháp theo thư mục và worktree. Chỉ một lượt chạy trong Desk, chỉ cây đang hỏi được dừng lượt đó |
 | `ui/src/screens/useInterface.ts` | Nối một phần bố cục với tệp cài đặt |
 | `ui/src/screens/useNarrow.ts` | Nhận biết cửa sổ hẹp |
 | `ui/src/screens/useStable.ts` | Giữ một hàm không đổi giữa các lần vẽ |
