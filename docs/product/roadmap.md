@@ -70,6 +70,14 @@ Bản release dựng từ `4767e82`, Apple M6 32 GB, macOS 27.3, cắm điện. 
 | Tạo và dọn worktree | Cây đang làm không đổi một byte |
 | Webview khi đang dùng | Không thấy socket nào trong năm lần lấy mẫu cách nhau 1 giây |
 
+Đo lại dung lượng ngày 2026-12-26, cùng máy, cùng lệnh `cargo tauri build --bundles app -- --locked`, đo gói `.app` bằng `du -sk`:
+
+| Bản | Gói `.app` | Ghi chú |
+|---|---|---|
+| `4767e82` dựng lại | 15.848 KiB (15,48 MiB) | Khớp số đo ngày 2026-12-25 |
+| `e2538ee` | 20.032 KiB (19,56 MiB) | Mã máy tăng 2,1 MiB vì tính năng mới, bảng ký hiệu tăng 1,2 MiB, giao diện nhúng tăng 0,26 MiB |
+| `8aafb84` với `strip = true` | 14.732 KiB (14,39 MiB) | Bản release bỏ bảng ký hiệu; backtrace khi panic chỉ còn địa chỉ. Người dùng chốt ngày 2026-12-26 |
+
 Tính từ lúc bấm đồng ý đóng, bản này mất 2,55 giây vì dừng agent lần lượt. Bản dừng cùng lúc mất 1,33 giây, đo một lần mỗi bản. Lần mở đầu tiên sau khi dựng vượt 1 giây, chưa đo lần mở nguội có kiểm soát.
 
 Đọc nhánh mỗi giây chưa có ngưỡng. CPU tính theo một nhân, gồm Desk và các tiến trình git nó gọi; agent thử là một tiến trình ngủ.
