@@ -446,3 +446,66 @@ fn claude_chỉ_bật_nhanh_khi_model_công_bố_hỗ_trợ() {
     assert!(listed.selection_error.is_some());
     assert!(listed.choices.unwrap().model_options.is_empty());
 }
+
+#[test]
+fn tám_lượt_làm_mới_đồng_thời_dùng_chung_một_lần_dò_và_lượt_sau_dò_lại() {
+    use std::sync::{Arc, Barrier};
+    let home = TempDir::new().unwrap();
+    let program = home.path().join("claude");
+    claude_listing(&program);
+    let script = fs::read_to_string(&program).unwrap().replace(
+        "read -r request",
+        "read -r request\necho run >> \"$0.count\"\nsleep 0.5",
+    );
+    fs::write(&program, script).unwrap();
+    let settings = home.path().join("settings.json");
+    configure_agent(&settings, &program);
+    let registry = AgentRegistry::over(SettingsFile::new(settings), SearchPath::inherited());
+    let barrier = Arc::new(Barrier::new(8));
+    let jobs: Vec<_> = (0..8)
+        .map(|_| {
+            let registry = registry.clone();
+            let barrier = barrier.clone();
+            std::thread::spawn(move || {
+                barrier.wait();
+                registry
+                    .refresh_model_catalog("work")
+                    .unwrap()
+                    .agents
+                    .remove(0)
+            })
+        })
+        .collect();
+    let results: Vec<_> = jobs.into_iter().map(|job| job.join().unwrap()).collect();
+    let count = || {
+        fs::read_to_string(program.with_extension("count"))
+            .unwrap()
+            .lines()
+            .count()
+    };
+    assert_eq!(count(), 1);
+    for agent in results {
+        assert_eq!(agent.choices.unwrap().models, ["test-model"]);
+    }
+    registry.refresh_model_catalog("work").unwrap();
+    assert_eq!(count(), 2);
+}
+
+#[test]
+fn từ_chối_danh_mục_trùng_mã_model_để_không_chọn_nhầm_năng_lực() {
+    let home = TempDir::new().unwrap();
+    let program = home.path().join("claude");
+    claude_listing(&program);
+    let script=fs::read_to_string(&program).unwrap().replace(r#"{"value":"test-model"}"#,r#"{"value":"test-model","supportsFastMode":true},{"value":"test-model","supportsFastMode":false}"#);
+    fs::write(&program, script).unwrap();
+    let settings = home.path().join("settings.json");
+    configure_agent(&settings, &program);
+    let registry = AgentRegistry::over(SettingsFile::new(settings), SearchPath::inherited());
+    let agent = registry
+        .refresh_model_catalog("work")
+        .unwrap()
+        .agents
+        .remove(0);
+    assert!(agent.model_catalog_error.unwrap().contains("duplicate"));
+    assert!(agent.choices.unwrap().model_options.is_empty());
+}

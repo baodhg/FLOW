@@ -226,7 +226,7 @@ impl AgentSupervisor {
         worktree: &Path,
     ) -> Result<u64> {
         let launch = Launch::of(definition, Permission::default());
-        launch.selection.check(definition, &[])?;
+        launch.selection.check(definition, None)?;
         self.start_at(Start {
             definition,
             launch,

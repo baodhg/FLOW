@@ -99,9 +99,8 @@ impl Selection {
         }
     }
 
-    pub(crate) fn check(&self, agent: &AgentDefinition, catalog: &[ModelOption]) -> Result<()> {
+    pub(crate) fn check(&self, agent: &AgentDefinition, model: Option<&ModelOption>) -> Result<()> {
         let family = Family::of(agent);
-        let model = catalog.iter().find(|m| Some(&m.id) == self.model.as_ref());
         if let Some(effort) = &self.effort {
             if let Some(levels) = model.and_then(|m| m.efforts.as_ref()) {
                 require(levels.contains(effort), ErrorCode::InvalidArgument, || {

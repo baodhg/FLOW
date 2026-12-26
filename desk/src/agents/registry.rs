@@ -1,20 +1,16 @@
-use std::collections::{BTreeMap, HashMap};
-use std::fmt;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
-
-use crate::model_catalog::ModelOption;
+use super::catalog::Catalogs;
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::output::ErrorBody;
-use flow_local::runtime::LlamaServer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::{Path, PathBuf};
 
 use crate::agent_launch::{
-    AddedArguments, AgentChange, AgentChoices, Choice, Family, Launch, LaunchReview, ModelProbe,
-    Permission, Review, Speed, changed_definition, choices_of,
+    AddedArguments, AgentChange, AgentChoices, Choice, Family, Launch, LaunchReview, Permission,
+    Review, Speed, changed_definition, choices_of,
 };
 use crate::search_path::SearchPath;
 use crate::settings::SettingsFile;
@@ -127,85 +123,7 @@ pub struct AgentList {
 pub struct AgentRegistry {
     file: SettingsFile,
     pub(crate) path: SearchPath,
-    model_catalogs: Arc<Mutex<HashMap<String, ModelCatalog>>>,
-}
-
-#[derive(PartialEq)]
-struct ProgramStamp {
-    executable: PathBuf,
-    modified: SystemTime,
-    inode: u64,
-}
-
-impl ProgramStamp {
-    fn read(program: &Path) -> Option<Self> {
-        use std::os::unix::fs::MetadataExt;
-        let metadata = program.metadata().ok()?;
-        Some(Self {
-            executable: program.to_owned(),
-            modified: metadata.modified().ok()?,
-            inode: metadata.ino(),
-        })
-    }
-}
-
-#[derive(Default)]
-struct ModelCatalog {
-    revision: u64,
-    stamp: Option<ProgramStamp>,
-    program: PathBuf,
-    models: Option<Vec<ModelOption>>,
-    source: String,
-    refreshed_at_ms: Option<u64>,
-    error: Option<String>,
-}
-
-impl ModelCatalog {
-    fn current(&self, path: &SearchPath) -> bool {
-        self.error.is_none()
-            && self.stamp.as_ref().is_some_and(|stamp| {
-                path.locate(&self.program)
-                    .and_then(|p| ProgramStamp::read(&p))
-                    .as_ref()
-                    == Some(stamp)
-            })
-    }
-
-    fn begin_refresh(&mut self, program: &Path) -> u64 {
-        let revision = self.revision.wrapping_add(1);
-        if self.program != program {
-            *self = Self {
-                program: program.to_owned(),
-                ..Self::default()
-            };
-        }
-        self.revision = revision;
-        revision
-    }
-
-    fn finish_refresh(
-        &mut self,
-        revision: u64,
-        result: std::result::Result<(String, Vec<ModelOption>), String>,
-    ) {
-        if self.revision != revision {
-            return;
-        }
-        match result {
-            Ok((source, models)) => {
-                let refreshed_at_ms = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map_or(0, |duration| {
-                        duration.as_millis().min(u128::from(u64::MAX)) as u64
-                    });
-                self.models = Some(models);
-                self.source = source;
-                self.refreshed_at_ms = Some(refreshed_at_ms);
-                self.error = None;
-            }
-            Err(error) => self.error = Some(error),
-        }
-    }
+    model_catalogs: Catalogs,
 }
 
 impl AgentRegistry {
@@ -213,7 +131,7 @@ impl AgentRegistry {
         Self {
             file,
             path,
-            model_catalogs: Arc::default(),
+            model_catalogs: Catalogs::default(),
         }
     }
 
@@ -221,81 +139,18 @@ impl AgentRegistry {
         &self.file
     }
 
-    fn catalogs(&self) -> MutexGuard<'_, HashMap<String, ModelCatalog>> {
-        self.model_catalogs
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-    }
-
     pub fn list(&self) -> Result<AgentList> {
-        let settings = self.settings()?;
-        Ok(list_with_catalogs(&settings, &self.path, &self.catalogs()))
+        Ok(list_with_catalogs(
+            &self.settings()?,
+            &self.path,
+            &self.model_catalogs,
+        ))
     }
 
     pub fn refresh_model_catalog(&self, name: &str) -> Result<AgentList> {
-        let (definition, revision) = {
-            let mut catalogs = self.catalogs();
-            let definition = self
-                .settings()?
-                .definitions()
-                .into_iter()
-                .find(|agent| agent.name == name)
-                .ok_or_else(|| {
-                    Error::new(
-                        ErrorCode::InvalidArgument,
-                        format!("agent {name} does not exist"),
-                    )
-                })?;
-            let revision = catalogs
-                .entry(name.to_owned())
-                .or_default()
-                .begin_refresh(&definition.program);
-            (definition, revision)
-        };
-        let mut stamp = None;
-        let result = Family::of(&definition)
-            .and_then(|family| Some((family, family.adapter().probe?)))
-            .ok_or_else(|| "model discovery is not supported for this agent".to_owned())
-            .and_then(|(family, probe)| {
-                let probe = match probe {
-                    ModelProbe::Program(probe) => probe,
-                    ModelProbe::ModelServer => return self.served_models(),
-                };
-                let program = self.path.locate(&definition.program).ok_or_else(|| {
-                    format!(
-                        "the saved agent program {} was not found in PATH",
-                        definition.program.display()
-                    )
-                })?;
-                stamp = ProgramStamp::read(&program);
-                let models = probe(&program)?;
-                Ok((format!("{} CLI", family.name()), models))
-            });
-        if let Some(catalog) = self.catalogs().get_mut(name) {
-            if catalog.revision == revision {
-                catalog.stamp = stamp;
-            }
-            catalog.finish_refresh(revision, result);
-        }
+        self.model_catalogs
+            .refresh(name, &self.path, || self.settings())?;
         self.list()
-    }
-
-    fn served_models(&self) -> std::result::Result<(String, Vec<ModelOption>), String> {
-        self.file
-            .model_endpoint()
-            .and_then(|endpoint| {
-                let models = LlamaServer::new(endpoint).models()?;
-                Ok((
-                    format!("model server {endpoint}"),
-                    models.into_iter().map(ModelOption::named).collect(),
-                ))
-            })
-            .map_err(|error| {
-                std::iter::once(error.to_string())
-                    .chain(error.causes())
-                    .collect::<Vec<_>>()
-                    .join(": ")
-            })
     }
 
     pub fn settings(&self) -> Result<AgentSettings> {
@@ -361,14 +216,7 @@ impl AgentRegistry {
         definition: &AgentDefinition,
         launch: &Launch,
     ) -> Result<()> {
-        let catalogs = self.catalogs();
-        let models = verified_models(
-            catalogs.get(&definition.name),
-            definition,
-            launch,
-            &self.path,
-        );
-        launch.selection.check(definition, models)
+        self.model_catalogs.check(definition, launch, &self.path)
     }
 
     pub fn save_launch(
@@ -441,54 +289,29 @@ fn put(settings: &mut Map<String, Value>, name: &str, value: &impl Serialize) ->
 }
 
 pub fn configured_agents(settings: &AgentSettings, path: &SearchPath) -> AgentList {
-    list_with_catalogs(settings, path, &HashMap::new())
-}
-
-fn verified_models<'a>(
-    catalog: Option<&'a ModelCatalog>,
-    agent: &AgentDefinition,
-    launch: &Launch,
-    path: &SearchPath,
-) -> &'a [ModelOption] {
-    catalog
-        .filter(|c| {
-            c.program == agent.program && !launch.selection.custom_profile && c.current(path)
-        })
-        .and_then(|c| c.models.as_deref())
-        .unwrap_or_default()
+    list_with_catalogs(settings, path, &Catalogs::default())
 }
 
 fn list_with_catalogs(
     settings: &AgentSettings,
     path: &SearchPath,
-    catalogs: &HashMap<String, ModelCatalog>,
+    catalogs: &Catalogs,
 ) -> AgentList {
     let agents = settings
         .definitions()
         .into_iter()
         .map(|agent| {
             let launch = Launch::of(&agent, settings.agent_permission);
-            let catalog = catalogs
-                .get(&agent.name)
-                .filter(|c| c.program == agent.program);
-            let models = verified_models(catalog, &agent, &launch, path);
+            let entry = catalogs.get(&agent, settings, path);
+            let catalog = entry.as_ref();
+            let snapshot = catalog.and_then(|c| c.snapshot.as_deref());
+            let verified = catalog.and_then(|c| c.verified(&launch, path));
             let mut choices = choices_of(&agent);
-            let mut source = "FLOW built-in".to_owned();
-            let mut refreshed = None;
-            if let (Some(choices), Some(catalog)) = (&mut choices, catalog)
-                && let Some(listed) = &catalog.models
-            {
-                choices.models = listed.iter().map(|m| m.id.clone()).collect();
-                choices.model_options = if matches!(
-                    Family::of(&agent).and_then(|f| f.adapter().probe),
-                    Some(ModelProbe::ModelServer)
-                ) {
-                    listed.clone()
-                } else {
-                    models.to_vec()
-                };
-                source.clone_from(&catalog.source);
-                refreshed = catalog.refreshed_at_ms;
+            if let (Some(choices), Some(snapshot)) = (&mut choices, snapshot) {
+                choices.models = snapshot.models.iter().map(|m| m.id.clone()).collect();
+                if let Some(verified) = verified {
+                    choices.model_options.clone_from(&verified.models);
+                }
             }
             AgentInfo {
                 program_found: path.locate(&agent.program).is_some(),
@@ -500,13 +323,14 @@ fn list_with_catalogs(
                 speed: agent.speed,
                 selection_error: launch
                     .selection
-                    .check(&agent, models)
+                    .check(&agent, verified.and_then(|s| s.selected(&launch)))
                     .err()
                     .map(|e| e.to_string()),
                 family: Family::of(&agent),
                 choices,
-                model_catalog_source: source,
-                model_catalog_refreshed_at_ms: refreshed,
+                model_catalog_source: snapshot
+                    .map_or_else(|| "FLOW built-in".to_owned(), |s| s.source.clone()),
+                model_catalog_refreshed_at_ms: snapshot.map(|s| s.refreshed_at_ms),
                 model_catalog_error: catalog.and_then(|c| c.error.clone()),
                 name: agent.name,
                 provider: agent.provider,
