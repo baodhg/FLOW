@@ -127,6 +127,8 @@ pub(super) struct LaunchOptions {
 }
 
 pub(super) struct InlineConfig {
+    pub check_permissions:
+        fn(&std::collections::BTreeMap<String, String>) -> flow_local::error::Result<()>,
     pub variable: &'static str,
     pub environment: &'static [(&'static str, &'static str)],
     pub ignored_project_files: &'static [&'static str],
