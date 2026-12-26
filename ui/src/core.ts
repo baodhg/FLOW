@@ -85,6 +85,12 @@ export interface WorktreeCommand {
   exit_code: number | null;
 }
 
+export interface RecoveryAdvice {
+  action: "retry_launch" | "review_launch" | "inspect_session" | "review_failure";
+  retry_delays_seconds: readonly number[];
+  requires_confirmation: boolean;
+}
+
 export interface AgentHealth {
   sample_count: number;
   stall_after_seconds: number;
@@ -95,6 +101,7 @@ export interface AgentHealth {
 }
 
 export interface AgentSession {
+  recovery?: RecoveryAdvice | null;
   health?: AgentHealth | null;
   id: number;
   name: string;
@@ -379,6 +386,7 @@ export interface Success<T> {
 }
 
 export interface Failure {
+  recovery?: RecoveryAdvice;
   error: ErrorBody;
   meta: Pick<Meta, "request_id">;
 }

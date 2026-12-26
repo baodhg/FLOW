@@ -20,7 +20,9 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::agent_launch::{AgentChange, Family};
-use crate::agents::{AgentList, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo};
+use crate::agents::{
+    AgentLaunchFailure, AgentList, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo,
+};
 use crate::ask::{AskEvent, AskRequest, AskSessions};
 use crate::branches::BranchStatus;
 use crate::folder::{OpenedFolder, Selection};
@@ -710,18 +712,15 @@ fn setup_repository(
         .map_or(selected, |worktree| Path::new(&worktree.path).to_path_buf()))
 }
 
+type LaunchAnswer = std::result::Result<AgentSessionInfo, Box<AgentLaunchFailure>>;
+
 async fn launch_agent<R: Runtime>(
     command: &'static str,
     app: AppHandle<R>,
     run: impl FnOnce(AppHandle<R>, crate::agents::Pending) -> Result<AgentSessionInfo> + Send + 'static,
-) -> Answer<AgentSessionInfo> {
+) -> LaunchAnswer {
     let request = Request::start(command);
-    let failure = |error: Error| {
-        Box::new(Failure {
-            error: (&error).into(),
-            meta: request.meta(None, None),
-        })
-    };
+    let failure = |error| Box::new(AgentLaunchFailure::new(&request, error));
     let pending = app
         .state::<AgentRuntime>()
         .prepare_launch()
@@ -741,7 +740,7 @@ pub async fn create_agent_session<R: Runtime>(
     place: AgentPlace,
     run_setup: Option<bool>,
     app: AppHandle<R>,
-) -> Answer<AgentSessionInfo> {
+) -> LaunchAnswer {
     launch_agent("create_agent_session", app, move |app, pending| {
         let agents = app.state::<AgentRuntime>();
         let selection = app.state::<Selection>();
@@ -1082,10 +1081,7 @@ pub fn read_past_session(
 }
 
 #[tauri::command(async)]
-pub async fn resume_past_session<R: Runtime>(
-    id: String,
-    app: AppHandle<R>,
-) -> Answer<AgentSessionInfo> {
+pub async fn resume_past_session<R: Runtime>(id: String, app: AppHandle<R>) -> LaunchAnswer {
     launch_agent("resume_past_session", app, move |app, pending| {
         let agents = app.state::<AgentRuntime>();
         let selection = app.state::<Selection>();
@@ -1137,6 +1133,40 @@ mod tests {
         let file = root.join(path);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, text).unwrap();
+    }
+
+    #[test]
+    fn đề_xuất_chờ_khi_model_đang_nạp_không_tự_mở_lại() {
+        use flow_local::error::{Error, ErrorCode};
+        use std::sync::atomic::AtomicUsize;
+        let home = TempDir::new().unwrap();
+        let settings = SettingsFile::new(home.path().join("settings.json"));
+        let agents = AgentRuntime::new(AgentRegistry::over(settings, SearchPath::inherited()));
+        let app = tauri::test::mock_builder()
+            .manage(agents)
+            .build(crate::context())
+            .unwrap();
+        for command in ["create_agent_session", "resume_past_session"] {
+            let calls = Arc::new(AtomicUsize::new(0));
+            let count = calls.clone();
+            let failed = tauri::async_runtime::block_on(super::launch_agent(
+                command,
+                app.handle().clone(),
+                move |_, _| {
+                    count.fetch_add(1, Ordering::Relaxed);
+                    Err(Error::new(ErrorCode::ModelLoading, "model is loading"))
+                },
+            ))
+            .unwrap_err();
+            let value = serde_json::to_value(failed).unwrap();
+            assert_eq!(value["meta"]["command"], command);
+            assert_eq!(value["error"]["code"], "model_loading");
+            assert_eq!(
+                value["recovery"],
+                serde_json::json!({"action":"retry_launch","retry_delays_seconds":[5,15,45],"requires_confirmation":true})
+            );
+            assert_eq!(calls.load(Ordering::Relaxed), 1);
+        }
     }
 
     #[test]

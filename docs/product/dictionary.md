@@ -286,6 +286,13 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.owns_worktree` | đúng hoặc sai | Đúng khi FLOW tạo worktree cho phiên này; chỉ khi đó mới xoá được từ phiên |
 | `AgentSessionInfo.state` | chuỗi | `setup` khi agent đang chờ lệnh setup, `running`, `waiting`, `done` khi hook báo agent xong lượt mà tiến trình còn chạy, `exited`, `stopped` khi người dùng bấm Dừng, hoặc `failed` |
 | `AgentSessionInfo.health` | đối tượng hoặc null | Quan sát khi tiến trình còn sống và chưa yêu cầu dừng |
+| `AgentSessionInfo.recovery` | `RecoveryAdvice` hoặc null | Khuyến nghị tại lần đọc này, null nếu không cần xử lý |
+| `AgentLaunchFailure.error` | `ErrorBody` | Lỗi của lệnh mở hoặc tiếp tục phiên, giữ mã, thông điệp, gợi ý và nguyên nhân |
+| `AgentLaunchFailure.meta` | `Meta` | Thông tin lần gọi lệnh |
+| `AgentLaunchFailure.recovery` | `RecoveryAdvice` | Khuyến nghị sau khi lệnh mở hoặc tiếp tục trả lỗi |
+| `RecoveryAdvice.action` | chuỗi | `retry_launch` cân nhắc thử lại lệnh mở, `review_launch` kiểm tra lỗi mở, `inspect_session` kiểm tra phiên còn sống, `review_failure` xem lỗi của phiên |
+| `RecoveryAdvice.retry_delays_seconds` | mảng số nguyên | Thời gian chờ đề xuất trước từng lần thử lại, mảng rỗng khi không đề xuất thử lại |
+| `RecoveryAdvice.requires_confirmation` | boolean | Luôn true. Mỗi lần chạy lại cần người dùng quyết định |
 | `AgentHealth.status` | chuỗi | `active`, `quiet` theo PTY, `working`, `long_running`, `stall_suspected` theo hook làm việc và PTY, `waiting_for_input`, `turn_done` theo hook, `output_closed` khi luồng đọc kết thúc, `unknown` khi thiếu dữ liệu |
 | `AgentHealth.sample_count` | số nguyên | Số mẫu làm việc đã hoàn tất đang giữ cho cấu hình này, từ 0 đến 16 |
 | `AgentHealth.stall_after_seconds` | số nguyên | Ngưỡng nghi treo hiện tại tính bằng giây, từ 120 đến 600 |
