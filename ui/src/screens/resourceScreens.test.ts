@@ -7,6 +7,7 @@ type Props = Record<string, unknown>;
 interface Screens {
   createElement: (component: unknown, props: Props) => unknown;
   renderToStaticMarkup: (element: unknown) => string;
+  ResourceCard: unknown;
   ResourceChips: unknown;
   ResourceDetails: unknown;
 }
@@ -16,7 +17,7 @@ const { outputFiles } = buildSync({
     contents: `
   export { createElement } from "react";
   export { renderToStaticMarkup } from "react-dom/server.edge";
-  export { ResourceChips } from "./ResourceStrip";
+  export { ResourceCard, ResourceChips } from "./ResourceStrip";
   export { ResourceDetails } from "./ResourceDetails";
 `,
     resolveDir: fileURLToPath(new URL(".", import.meta.url)),
@@ -47,13 +48,21 @@ const measured = (samples: unknown[], pressure = "normal", step = 2) => ({
 const chips = (answer: unknown) => draw(screens.ResourceChips, { answer, opened: null, onPick: nothing });
 const chip = (markup: string, id: string) => new RegExp(`<button[^>]*data-metric="${id}".*?</button>`, "s").exec(markup)![0];
 
-test("dải đo có đủ CPU, RAM, swap, GPU kèm biểu đồ nhỏ", () => {
+test("dải đo có đủ sáu chỉ số, mỗi chỉ số một nút", () => {
   const markup = chips({ data: measured([sample(4, 10, null), sample(2, 20, 30), sample(0, 40, null)]) });
   assert.match(chip(markup, "cpu"), /<b>40%<\/b>/);
   assert.match(chip(markup, "memory"), /<b>50%<\/b>/);
   assert.match(chip(markup, "swap"), /<b>1,0 GB<\/b>/);
   assert.match(chip(markup, "gpu"), /<b>30%<\/b>/);
   assert.match(chip(markup, "cpu"), /<path/);
+  assert.equal(markup.match(/data-metric=/g)?.length, 6);
+});
+
+test("bấm RAM thì thẻ chỉ có RAM, không kèm nút sang chỉ số khác", () => {
+  const recent = { data: measured([sample(2, 10, 10), sample(0, 10, 10)]) };
+  const card = draw(screens.ResourceCard, { metric: "memory", recent });
+  assert.match(card, /role="dialog" aria-label="RAM"/);
+  assert.doesNotMatch(card, /role="tab"|CPU|GPU|Swap|Mạng|Ổ đĩa/);
 });
 
 test("thiếu mẫu thì đường biểu đồ đứt, không nối qua khoảng trống", () => {
@@ -65,7 +74,7 @@ test("thiếu mẫu thì đường biểu đồ đứt, không nối qua khoản
 
 test("không đọc được số đo thì hiện dấu gạch chứ không hiện 0%", () => {
   const markup = chips({ failure: { error: { code: "monitor", message: "x", hint: null, causes: [] }, meta: { request_id: "" } } });
-  assert.equal(markup.match(/<b>—<\/b>/g)?.length, 4);
+  assert.equal(markup.match(/<b>—<\/b>/g)?.length, 6);
   assert.doesNotMatch(markup, /0%/);
 });
 

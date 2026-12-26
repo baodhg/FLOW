@@ -103,7 +103,7 @@ export const SETTINGS = define({
   "layout.status_machine": {
     kind: "toggle",
     label: "Tài nguyên máy ở thanh trạng thái",
-    detail: "CPU, RAM, swap và GPU đo liên tục, bấm vào để xem theo thời gian.",
+    detail: "CPU, RAM, swap, GPU, ổ đĩa và mạng đo liên tục, bấm vào để xem theo thời gian.",
     keywords: "status bar đáy swap ram cpu gpu máy",
     initial: true,
   },

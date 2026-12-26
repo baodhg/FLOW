@@ -82,7 +82,7 @@ export function AppStatus({ folder, lastRead, overrides, onSettings }: AppStatus
       id: "sharing",
       icon: rank === 0 ? <LockIcon /> : <ShareIcon />,
       label: "Chia sẻ",
-      value: level.label,
+      value: `${level.label} (mẫu)`,
       details: (
         <>
           <h3>{rank === 0 ? "Repo này không chia sẻ cho agent khác" : `Agent khác đọc được repo này ở mức ${level.label}`}</h3>
@@ -98,7 +98,7 @@ export function AppStatus({ folder, lastRead, overrides, onSettings }: AppStatus
       id: "harness",
       icon: <RulesIcon />,
       label: "Harness",
-      value: usesHarness ? SAMPLE_HARNESS : "Đang tắt",
+      value: usesHarness ? `${SAMPLE_HARNESS} (mẫu)` : "Đang tắt",
       align: "end",
       details: (
         <>
@@ -113,7 +113,6 @@ export function AppStatus({ folder, lastRead, overrides, onSettings }: AppStatus
   return (
     <StatusBar label="Trạng thái" segments={segments}>
       {(valueOf(overrides, "layout.status_machine") as boolean) && <ResourceStrip />}
-      <span className="fl-status-note">Chia sẻ và Harness là dữ liệu mẫu</span>
     </StatusBar>
   );
 }

@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { Resources, ResourceSample, Span } from "../core";
 import { Sparkline } from "../kit/LiveChart";
-import { MetricTabs } from "../kit/MetricTabs";
 import { SegmentedControl } from "../kit/SegmentedControl";
 import { FailureNotice } from "./FailureNotice";
-import { MISSING, ResourceDetails, metricTabs } from "./ResourceDetails";
+import { METRIC_LABELS, MISSING, ResourceDetails, metricValues } from "./ResourceDetails";
 import type { ResourceMetric } from "./ResourceDetails";
 import { useDismiss } from "./useDismiss";
 import { useResources } from "./useResources";
 import type { Answer } from "./useResources";
 
-const PANEL_ID = "machine-resources";
 const SPARK_SECONDS = 60;
 const SPANS: { value: Span; label: string }[] = [
   { value: "two_minutes", label: "2 phút" },
@@ -23,6 +22,7 @@ interface Chip {
   id: ResourceMetric;
   part: (sample: ResourceSample) => number | null;
   cadence: number;
+  isRate?: boolean;
 }
 
 const share = (used: number, total: number) => (total > 0 ? (100 * used) / total : 0);
@@ -31,33 +31,52 @@ const CHIPS: Chip[] = [
   { id: "memory", part: ({ memory }) => memory && share(memory.used, memory.total), cadence: 1 },
   { id: "swap", part: ({ memory }) => (memory?.swap ? share(memory.swap.used, memory.swap.total) : null), cadence: 1 },
   { id: "gpu", part: ({ gpu }) => gpu && gpu.load, cadence: 2 },
+  { id: "disk", part: ({ disk }) => disk && disk.read + disk.written, cadence: 2, isRate: true },
+  { id: "network", part: ({ network }) => network && network.received + network.sent, cadence: 1, isRate: true },
 ];
+const QUIET_RATE = 1e6;
 
-export function ResourceChips({ answer, opened, onPick }: { answer: Answer<Resources>; opened: ResourceMetric | null; onPick: (metric: ResourceMetric) => void }) {
+interface ResourceChipsProps {
+  answer: Answer<Resources>;
+  opened: ResourceMetric | null;
+  onPick: (metric: ResourceMetric) => void;
+  card?: ReactNode;
+}
+
+export function ResourceChips({ answer, opened, onPick, card }: ResourceChipsProps) {
   const { data, failure } = answer;
   const samples = data?.samples ?? [];
   const newest = samples.at(-1)?.age_seconds ?? 0;
   const recent = samples.filter(({ age_seconds }) => age_seconds - newest <= SPARK_SECONDS);
   const ages = recent.map(({ age_seconds }) => age_seconds - newest);
-  const tabs = metricTabs({ samples });
-  return CHIPS.map(({ id, part, cadence }) => {
-    const tab = tabs.find((item) => item.id === id)!;
+  const shown = metricValues(samples);
+  return CHIPS.map(({ id, part, cadence, isRate }) => {
     const isMemory = id === "memory" || id === "swap";
+    const values = recent.map(part);
     return (
-      <button
-        key={id}
-        type="button"
-        className="fl-status-segment resource-chip"
-        data-metric={id}
-        data-pressure={isMemory ? (data?.pressure ?? undefined) : undefined}
-        aria-haspopup="dialog"
-        aria-expanded={opened === id}
-        onClick={() => onPick(id)}
-      >
-        <span>{tab.label}</span>
-        <Sparkline values={recent.map(part)} ages={ages} newestAt={data?.newest_at ?? 0} limit={100} span={SPARK_SECONDS} step={cadence * (data?.interval_seconds ?? 2)} />
-        <b>{failure ? MISSING : tab.value}</b>
-      </button>
+      <div key={id} className="fl-status-slot">
+        <button
+          type="button"
+          className="fl-status-segment resource-chip"
+          data-metric={id}
+          data-pressure={isMemory ? (data?.pressure ?? undefined) : undefined}
+          aria-haspopup="dialog"
+          aria-expanded={opened === id}
+          onClick={() => onPick(id)}
+        >
+          <span>{METRIC_LABELS[id]}</span>
+          <Sparkline
+            values={values}
+            ages={ages}
+            newestAt={data?.newest_at ?? 0}
+            limit={isRate ? Math.max(QUIET_RATE, ...values.map((value) => value ?? 0)) : 100}
+            span={SPARK_SECONDS}
+            step={cadence * (data?.interval_seconds ?? 2)}
+          />
+          <b>{failure ? MISSING : shown[id]}</b>
+        </button>
+        {opened === id && card}
+      </div>
     );
   });
 }
@@ -66,34 +85,36 @@ export function ResourceStrip() {
   const answer = useResources("two_minutes");
   const [metric, setMetric] = useState<ResourceMetric | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const close = () => setMetric(null);
-  useDismiss(root, metric !== null, close);
+  useDismiss(root, metric !== null, () => setMetric(null));
   return (
     <div ref={root} className="resource-strip">
-      <ResourceChips answer={answer} opened={metric} onPick={(next) => setMetric(next === metric ? null : next)} />
-      {metric && <ResourcePopover metric={metric} recent={answer} onMetric={setMetric} />}
+      <ResourceChips
+        answer={answer}
+        opened={metric}
+        onPick={(next) => setMetric(next === metric ? null : next)}
+        card={metric && <ResourceCard key={metric} metric={metric} recent={answer} />}
+      />
     </div>
   );
 }
 
-function ResourcePopover({ metric, recent, onMetric }: { metric: ResourceMetric; recent: Answer<Resources>; onMetric: (metric: ResourceMetric) => void }) {
+export function ResourceCard({ metric, recent }: { metric: ResourceMetric; recent: Answer<Resources> }) {
   const [span, setSpan] = useState<Span>("two_minutes");
-  const panel = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
   const answer = useResources(span);
   const { data, failure } = answer.data || answer.failure ? answer : recent;
-  useEffect(() => panel.current?.focus(), []);
-  const tabs = metricTabs({ samples: recent.data?.samples ?? [] });
+  useEffect(() => card.current?.focus(), []);
   return (
-    <div ref={panel} className="resources resource-popover" role="dialog" aria-label="Tài nguyên máy" tabIndex={-1}>
-      <MetricTabs label="Chỉ số" tabs={tabs} value={metric} panelId={PANEL_ID} onChange={onMetric} />
-      <div className="resource-span">
+    <div ref={card} className="resources resource-card" role="dialog" aria-label={METRIC_LABELS[metric]} tabIndex={-1}>
+      <div className="resource-card-head">
+        <h2 className="resource-title">{METRIC_LABELS[metric]}</h2>
         <SegmentedControl label="Khoảng thời gian" options={SPANS} value={span} onChange={setSpan} />
       </div>
-      <section id={PANEL_ID} role="tabpanel" aria-label={tabs.find((tab) => tab.id === metric)?.label}>
+      <section>
         {failure ? (
           <FailureNotice title="Chưa đọc được số đo" failure={failure} />
         ) : data?.samples.length ? (
-          <ResourceDetails key={metric} metric={metric} data={data} isLive />
+          <ResourceDetails metric={metric} data={data} isLive />
         ) : (
           <p className="fl-note">Đang đo…</p>
         )}

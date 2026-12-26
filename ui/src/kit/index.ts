@@ -36,7 +36,6 @@ export * from "./PageHeader";
 export * from "./AttentionCard";
 export * from "./Settings";
 export * from "./StatusBar";
-export * from "./MetricTabs";
 export * from "./TrendChart";
 export * from "./LiveChart";
 export * from "./motion";

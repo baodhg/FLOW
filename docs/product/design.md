@@ -286,7 +286,7 @@ Các mục dưới đây tạm chốt ngày 2026-12-24. Mỗi mục có icon, nh
 | Bỏ qua | Số tệp và thư mục không đọc; bảng ghi từng lý do và số dòng bị che | Không |
 | Chia sẻ | Mức quyền MCP của repo đang mở | Không |
 | Harness | Phiên bản, hoặc đang tắt | Có |
-| Dải đo | CPU, RAM, Swap, GPU, mỗi chỉ số có biểu đồ một phút chạy liên tục | Có |
+| Dải đo | CPU, RAM, Swap, GPU, Ổ đĩa, Mạng, mỗi chỉ số có biểu đồ một phút chạy liên tục | Có |
 
 - Model không trả lời thì nói rõ địa chỉ đã gọi, việc nên làm và phần nào vẫn dùng được.
 - Đáy thanh bên và đáy các khung thẳng hàng. Khung trong Workspace chỉ có viền mảnh, không đổ bóng xuống thanh trạng thái.
@@ -298,11 +298,11 @@ Các mục dưới đây tạm chốt ngày 2026-12-24. Mỗi mục có icon, nh
 Đi theo REQ-034, chỉ có trên macOS; người dùng yêu cầu ngày 2026-12-26 theo ý tưởng của ứng dụng Stats.
 
 - Mỗi chỉ số ở thanh trạng thái có nhãn, biểu đồ nhỏ và số đang đo. RAM căng thì biểu đồ của RAM và Swap đổi sang cam, nguy cấp thì đỏ. Không đọc được thì hiện dấu gạch, không hiện 0.
-- Bấm một chỉ số thì mở bảng 620 × 580 ngay phía trên, đúng mục đó. Bảng có sáu mục: CPU, RAM, Swap, GPU, Ổ đĩa, Mạng, và cụm chọn 2 phút, 15 phút, 1 giờ, 24 giờ.
+- Mỗi chỉ số có một thẻ riêng, mở ngay trên chỗ vừa bấm và chỉ nói về chỉ số đó; người dùng chốt ngày 2026-12-26. Không có hàng chuyển sang chỉ số khác trong thẻ. Đầu thẻ là tên và cụm chọn 2 phút, 15 phút, 1 giờ, 24 giờ; chiều cao theo nội dung.
 - Biểu đồ trôi đều sang trái theo thời gian thật, thang cố định 0–100% cho CPU và GPU. Chỗ không có mẫu, như lúc máy ngủ, thì để đứt. Khoảng dài ghi "Trung bình 10 giây", "30 giây" hoặc "5 phút".
 - Số lớn lăn khi đổi, thanh nhân CPU chạy tới mức mới, hàng ứng dụng trượt khi đổi hạng. Chọn giảm chuyển động thì tất cả đứng yên.
-- Cửa sổ hẹp hơn 1240 px thì ẩn biểu đồ nhỏ, hẹp hơn 1100 px thì ẩn thêm GPU; bảng vẫn đủ sáu mục.
-- Khi bảng mở, thông báo nổi dời lên góc trên để không che số.
+- Cửa sổ hẹp hơn 1460 px thì ẩn biểu đồ nhỏ của Ổ đĩa và Mạng, hẹp hơn 1280 px thì ẩn mọi biểu đồ nhỏ, hẹp hơn 1180 px thì các mục bên trái chỉ còn icon và giá trị. Sáu chỉ số luôn bấm được.
+- Khi thẻ mở, thông báo nổi dời lên góc trên để không che số.
 
 ### Bảng tài nguyên
 
@@ -310,7 +310,7 @@ Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Bảng ở th
 
 - CPU, RAM và mạng là ba mục riêng trên thanh menu: mục đang mở có nền sáng riêng, bảng hiện ngay dưới nó và kéo được bằng `⌘`. Mỗi mục có hai dòng: nhãn nhỏ trên, số đậm dưới; mạng ghi tải lên trên, tải xuống dưới. Chữ một màu theo thanh menu; RAM căng thì có thêm tam giác cạnh nhãn.
 - Bấm chỉ số nào thì bảng mở đúng mục đó, ngay dưới thanh menu. Bấm lại, bấm ra ngoài hoặc `Esc` thì đóng. Bấm chuột phải có "Mở FLOW" và "Thoát FLOW".
-- Bảng giữ một cỡ 356 × 532 ở mọi mục. Trên cùng là cụm chuyển có số đo ngay trong từng ô, nên luôn thấy đủ các chỉ số.
+- Bảng giữ một cỡ 356 × 488 ở mọi mục. Trên cùng là tên chỉ số; muốn xem chỉ số khác thì bấm mục của nó trên thanh menu.
 - Mỗi mục đi từ số lớn, biểu đồ hai phút gần nhất, phần cấu tạo, tới danh sách ứng dụng. Rê chuột trên biểu đồ thì các số phía trên và phần cấu tạo đổi theo lúc đó; danh sách ứng dụng luôn là hiện tại.
 - Mỗi loại nhân có màu riêng theo năng lực: ngọc cho Tiết kiệm, tím cho Hiệu năng, hồng đậm cho Siêu. Ba màu này chỉ dùng cho nhân CPU, luôn kèm nhãn.
 - Các phần của một tổng dùng một màu xanh với độ đậm khác nhau, luôn có nhãn. Tải lên và tải xuống dùng chung một thang.

@@ -4,7 +4,6 @@ import type { AppUsage, Metric, Resources, ResourceSample } from "../core";
 import { diskSize, joined, memorySize, percent, transferRate } from "../format";
 import type { Quantity } from "../format";
 import { LiveChart } from "../kit/LiveChart";
-import type { MetricTab } from "../kit/MetricTabs";
 import { useReorder } from "../kit/motion";
 import { RollingNumber } from "../kit/RollingNumber";
 import { TrendChart } from "../kit/TrendChart";
@@ -18,8 +17,6 @@ type Chart = (label: string, areas: TrendArea[], range: [number, number], limitL
 
 export const SLOTS = 60;
 export const MISSING = "—";
-const BUSY_RATE = 2e6;
-const BUSY_DISK = 5e8;
 const CORE_LABELS = { efficiency: "Tiết kiệm", performance: "Hiệu năng", super: "Siêu" };
 const PRESSURE_LABELS = { normal: "Bình thường", warning: "Căng", critical: "Nguy cấp" };
 const SPAN_STARTS: Record<number, string> = { 120: "2 phút trước", 900: "15 phút trước", 3600: "1 giờ trước", 86400: "24 giờ trước" };
@@ -41,26 +38,21 @@ export function latest<T>(samples: ResourceSample[], sample: ResourceSample, par
   return part(sample) ?? (index > 0 ? part(samples[index - 1]!) : null);
 }
 
-export function metricTabs({ samples }: Pick<Resources, "samples">): MetricTab<ResourceMetric>[] {
+export const METRIC_LABELS: Record<ResourceMetric, string> = { cpu: "CPU", memory: "RAM", swap: "Swap", gpu: "GPU", disk: "Ổ đĩa", network: "Mạng" };
+
+export function metricValues(samples: ResourceSample[]): Record<ResourceMetric, string> {
   const now = samples.at(-1);
-  const load = now?.cpu ? now.cpu.user + now.cpu.system : undefined;
   const memory = now?.memory;
-  const filled = memory ? (100 * memory.used) / memory.total : undefined;
-  const swap = memory?.swap;
   const gpu = now && latest(samples, now, (sample) => sample.gpu);
   const disk = now && latest(samples, now, (sample) => sample.disk);
-  const traffic = now?.network ? now.network.received + now.network.sent : undefined;
-  const moved = disk ? disk.read + disk.written : undefined;
-  const share = (value: number | undefined) => text(value === undefined ? undefined : percent(value));
-  const speed = (value: number | undefined) => text(value === undefined ? undefined : transferRate(value));
-  return [
-    { id: "cpu", label: "CPU", value: share(load), level: load ?? 0 },
-    { id: "memory", label: "RAM", value: share(filled), level: filled ?? 0 },
-    { id: "swap", label: "Swap", value: text(swap ? memorySize(swap.used) : undefined), level: swap?.total ? (100 * swap.used) / swap.total : 0 },
-    { id: "gpu", label: "GPU", value: share(gpu?.load), level: gpu?.load ?? 0 },
-    { id: "disk", label: "Ổ đĩa", value: speed(moved), level: (100 * (moved ?? 0)) / BUSY_DISK },
-    { id: "network", label: "Mạng", value: speed(traffic), level: (100 * (traffic ?? 0)) / BUSY_RATE },
-  ];
+  return {
+    cpu: text(now?.cpu ? percent(now.cpu.user + now.cpu.system) : undefined),
+    memory: text(memory ? percent((100 * memory.used) / memory.total) : undefined),
+    swap: text(memory?.swap ? memorySize(memory.swap.used) : undefined),
+    gpu: text(gpu ? percent(gpu.load) : undefined),
+    disk: text(disk ? transferRate(disk.read + disk.written) : undefined),
+    network: text(now?.network ? transferRate(now.network.received + now.network.sent) : undefined),
+  };
 }
 
 export function ResourceDetails({ metric, data, isLive = false }: { metric: ResourceMetric; data: Resources; isLive?: boolean }) {
@@ -104,7 +96,7 @@ export function ResourceDetails({ metric, data, isLive = false }: { metric: Reso
     );
 
   if (metric === "cpu") return <CpuDetails data={data} sample={sample} chart={chart} />;
-  if (metric === "memory") return <MemoryDetails data={data} sample={sample} chart={chart} />;
+  if (metric === "memory") return <MemoryDetails data={data} sample={sample} chart={chart} hasSwap={!isLive} />;
   if (metric === "swap") return <SwapDetails data={data} sample={sample} chart={chart} />;
   if (metric === "gpu") return <GpuDetails data={data} sample={sample} chart={chart} />;
   if (metric === "disk") return <DiskDetails data={data} sample={sample} chart={chart} />;
@@ -174,7 +166,7 @@ function CpuDetails({ data, sample, chart }: DetailsProps) {
   );
 }
 
-function MemoryDetails({ data, sample, chart }: DetailsProps) {
+function MemoryDetails({ data, sample, chart, hasSwap }: DetailsProps & { hasSwap: boolean }) {
   const used = data.samples.map(({ memory }) => memory?.used ?? null);
   const memory = sample.memory;
   const total = memory?.total ?? 1;
@@ -190,7 +182,7 @@ function MemoryDetails({ data, sample, chart }: DetailsProps) {
     <>
       <header>
         <Big quantity={memory ? memorySize(memory.used) : undefined} suffix={memory ? `/ ${joined(memorySize(memory.total)).replace(",0", "")}` : undefined} />
-        <Fact label="Swap" value={text(memory?.swap ? memorySize(memory.swap.used) : undefined)} />
+        {hasSwap && <Fact label="Swap" value={text(memory?.swap ? memorySize(memory.swap.used) : undefined)} />}
         <PressureFact pressure={data.pressure} />
       </header>
       {chart("RAM đang dùng", [{ from: zeros(used), to: used, tone: "wash" }], [0, total], memory ? joined(memorySize(total)).replace(",0", "") : "")}
@@ -227,7 +219,6 @@ function SwapDetails({ data, sample, chart }: DetailsProps) {
         <PressureFact pressure={data.pressure} />
       </header>
       {chart("Swap đang dùng", [{ from: zeros(used), to: used, tone: "wash" }], [0, limit], joined(memorySize(limit)).replace(",0", ""))}
-      <Apps metric="memory" unit="RAM" format={(value) => joined(memorySize(value))} />
     </>
   );
 }

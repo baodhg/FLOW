@@ -412,7 +412,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/review.css` | Kiểu của Soát diff |
 | `ui/src/screens/ResourcePanel.tsx` | Bảng tài nguyên của thanh menu: CPU, RAM, Mạng |
 | `ui/src/screens/ResourceDetails.tsx` | Nội dung từng chỉ số, dùng chung cho hai bảng |
-| `ui/src/screens/ResourceStrip.tsx` | Dải đo ở thanh trạng thái và bảng sáu chỉ số |
+| `ui/src/screens/ResourceStrip.tsx` | Dải đo ở thanh trạng thái và thẻ của từng chỉ số |
 | `ui/src/screens/resourceScreens.test.ts` | Test dải đo và chi tiết chỉ số |
 | `ui/src/screens/useResources.ts` | Hỏi lại số đo, danh sách ứng dụng và trạng thái model theo nhịp |
 | `ui/src/screens/resource-panel.css` | Kiểu của bảng tài nguyên và dải đo |
@@ -455,7 +455,6 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/InputBar.tsx` | Ô hỏi |
 | `ui/src/kit/Kbd.tsx` | Phím |
 | `ui/src/kit/MeasureRow.tsx` | Số đo so với ngưỡng |
-| `ui/src/kit/MetricTabs.tsx` | Cụm chuyển có số đo trong từng ô |
 | `ui/src/kit/PageHeader.tsx` | Đường dẫn và tiêu đề màn |
 | `ui/src/kit/ScopePicker.tsx` | Phạm vi tìm |
 | `ui/src/kit/SearchField.tsx` | Ô tìm |

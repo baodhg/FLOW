@@ -426,7 +426,7 @@ requirements:
     acceptance:
       - Hiện CPU, RAM và tốc độ mạng hai chiều trên thanh menu; bấm vào chỉ số nào thì bảng mở đúng mục đó
       - Bảng chi tiết dùng chung mẫu, giới hạn lịch sử và chỉ đọc danh sách ứng dụng khi mở
-      - Thanh trạng thái của Desk hiện CPU, RAM, swap và GPU kèm biểu đồ nhỏ chạy liên tục; bấm vào thì mở bảng có thêm ổ đĩa và mạng
+      - Thanh trạng thái của Desk hiện CPU, RAM, swap, GPU, ổ đĩa và mạng chạy liên tục; bấm chỉ số nào thì mở thẻ riêng của chỉ số đó
       - Xem lại 2 phút, 15 phút, 1 giờ và 24 giờ; khoảng dài ghi rõ mỗi điểm là trung bình bao lâu, chỗ không đo được để trống
       - Lịch sử chỉ giữ trong bộ nhớ, mất khi thoát Desk
       - Tiến trình gộp theo ứng dụng; RAM lấy theo phần bộ nhớ macOS tính cho tiến trình, gồm cả phần đã nén
