@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 
 use crate::agent_launch::{
     AddedArguments, AgentChange, AgentChoices, Choice, Family, Launch, LaunchReview, ModelProbe,
-    Permission, Review, changed_definition, choices_of,
+    Permission, Review, Speed, changed_definition, choices_of,
 };
 use crate::search_path::SearchPath;
 use crate::settings::SettingsFile;
@@ -30,6 +30,8 @@ pub struct AgentDefinition {
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Speed::inherited")]
+    pub speed: Speed,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permission: Option<Permission>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -58,6 +60,7 @@ impl AgentDefinition {
             enabled: false,
             model: None,
             effort: None,
+            speed: Speed::Inherit,
             permission: None,
             environment: BTreeMap::new(),
             other: BTreeMap::new(),
@@ -93,6 +96,8 @@ pub struct AgentInfo {
     pub program: String,
     pub default_program: Option<String>,
     pub command_line: String,
+    pub speed: Speed,
+    pub selection_error: Option<String>,
     pub model: Option<String>,
     pub effort: Option<String>,
     pub permission: Option<Permission>,
@@ -125,9 +130,29 @@ pub struct AgentRegistry {
     model_catalogs: Arc<Mutex<HashMap<String, ModelCatalog>>>,
 }
 
+#[derive(PartialEq)]
+struct ProgramStamp {
+    executable: PathBuf,
+    modified: SystemTime,
+    inode: u64,
+}
+
+impl ProgramStamp {
+    fn read(program: &Path) -> Option<Self> {
+        use std::os::unix::fs::MetadataExt;
+        let metadata = program.metadata().ok()?;
+        Some(Self {
+            executable: program.to_owned(),
+            modified: metadata.modified().ok()?,
+            inode: metadata.ino(),
+        })
+    }
+}
+
 #[derive(Default)]
 struct ModelCatalog {
     revision: u64,
+    stamp: Option<ProgramStamp>,
     program: PathBuf,
     models: Option<Vec<ModelOption>>,
     source: String,
@@ -136,6 +161,16 @@ struct ModelCatalog {
 }
 
 impl ModelCatalog {
+    fn current(&self, path: &SearchPath) -> bool {
+        self.error.is_none()
+            && self.stamp.as_ref().is_some_and(|stamp| {
+                path.locate(&self.program)
+                    .and_then(|p| ProgramStamp::read(&p))
+                    .as_ref()
+                    == Some(stamp)
+            })
+    }
+
     fn begin_refresh(&mut self, program: &Path) -> u64 {
         let revision = self.revision.wrapping_add(1);
         if self.program != program {
@@ -193,24 +228,8 @@ impl AgentRegistry {
     }
 
     pub fn list(&self) -> Result<AgentList> {
-        let mut listed = configured_agents(&self.settings()?, &self.path);
-        let catalogs = self.catalogs();
-        for agent in &mut listed.agents {
-            let Some(catalog) = catalogs
-                .get(&agent.name)
-                .filter(|catalog| catalog.program == Path::new(&agent.program))
-            else {
-                continue;
-            };
-            if let (Some(choices), Some(models)) = (&mut agent.choices, &catalog.models) {
-                choices.models = models.iter().map(|model| model.id.clone()).collect();
-                choices.model_options.clone_from(models);
-                agent.model_catalog_source.clone_from(&catalog.source);
-                agent.model_catalog_refreshed_at_ms = catalog.refreshed_at_ms;
-            }
-            agent.model_catalog_error.clone_from(&catalog.error);
-        }
-        Ok(listed)
+        let settings = self.settings()?;
+        Ok(list_with_catalogs(&settings, &self.path, &self.catalogs()))
     }
 
     pub fn refresh_model_catalog(&self, name: &str) -> Result<AgentList> {
@@ -233,6 +252,7 @@ impl AgentRegistry {
                 .begin_refresh(&definition.program);
             (definition, revision)
         };
+        let mut stamp = None;
         let result = Family::of(&definition)
             .and_then(|family| Some((family, family.adapter().probe?)))
             .ok_or_else(|| "model discovery is not supported for this agent".to_owned())
@@ -247,10 +267,14 @@ impl AgentRegistry {
                         definition.program.display()
                     )
                 })?;
+                stamp = ProgramStamp::read(&program);
                 let models = probe(&program)?;
                 Ok((format!("{} CLI", family.name()), models))
             });
         if let Some(catalog) = self.catalogs().get_mut(name) {
+            if catalog.revision == revision {
+                catalog.stamp = stamp;
+            }
             catalog.finish_refresh(revision, result);
         }
         self.list()
@@ -332,6 +356,22 @@ impl AgentRegistry {
         })
     }
 
+    pub(super) fn check_selection(
+        &self,
+        definition: &AgentDefinition,
+        permission: Permission,
+    ) -> Result<()> {
+        let launch = Launch::of(definition, permission);
+        let catalogs = self.catalogs();
+        let models = verified_models(
+            catalogs.get(&definition.name),
+            definition,
+            &launch,
+            &self.path,
+        );
+        launch.selection.check(definition, models)
+    }
+
     pub fn save_launch(
         &self,
         change: &AgentChange,
@@ -343,6 +383,7 @@ impl AgentRegistry {
             AgentChange::Agent { name, .. } => {
                 let current = before.definition(name)?;
                 let changed = changed_definition(&current, change, &self.path)?;
+                self.check_selection(&changed, before.agent_permission)?;
                 if changed == current {
                     return Ok(());
                 }
@@ -401,11 +442,52 @@ fn put(settings: &mut Map<String, Value>, name: &str, value: &impl Serialize) ->
 }
 
 pub fn configured_agents(settings: &AgentSettings, path: &SearchPath) -> AgentList {
+    list_with_catalogs(settings, path, &HashMap::new())
+}
+
+fn verified_models<'a>(
+    catalog: Option<&'a ModelCatalog>,
+    agent: &AgentDefinition,
+    launch: &Launch,
+    path: &SearchPath,
+) -> &'a [ModelOption] {
+    catalog
+        .filter(|c| {
+            c.program == agent.program && !launch.selection.custom_profile && c.current(path)
+        })
+        .and_then(|c| c.models.as_deref())
+        .unwrap_or_default()
+}
+
+fn list_with_catalogs(
+    settings: &AgentSettings,
+    path: &SearchPath,
+    catalogs: &HashMap<String, ModelCatalog>,
+) -> AgentList {
     let agents = settings
         .definitions()
         .into_iter()
         .map(|agent| {
             let launch = Launch::of(&agent, settings.agent_permission);
+            let catalog = catalogs
+                .get(&agent.name)
+                .filter(|c| c.program == agent.program);
+            let models = verified_models(catalog, &agent, &launch, path);
+            let mut choices = choices_of(&agent);
+            let mut source = "FLOW built-in".to_owned();
+            let mut refreshed = None;
+            if let (Some(choices), Some(catalog)) = (&mut choices, catalog)
+                && let Some(listed) = &catalog.models
+            {
+                choices.models = listed.iter().map(|m| m.id.clone()).collect();
+                choices.model_options = if Family::of(&agent) == Some(Family::Opencode) {
+                    listed.clone()
+                } else {
+                    models.to_vec()
+                };
+                source.clone_from(&catalog.source);
+                refreshed = catalog.refreshed_at_ms;
+            }
             AgentInfo {
                 program_found: path.locate(&agent.program).is_some(),
                 program: agent.program.to_string_lossy().into_owned(),
@@ -413,11 +495,17 @@ pub fn configured_agents(settings: &AgentSettings, path: &SearchPath) -> AgentLi
                     .default_program()
                     .map(|program| program.to_string_lossy().into_owned()),
                 command_line: launch.command_line(),
+                speed: agent.speed,
+                selection_error: launch
+                    .selection
+                    .check(&agent, models)
+                    .err()
+                    .map(|e| e.to_string()),
                 family: Family::of(&agent),
-                choices: choices_of(&agent),
-                model_catalog_source: "FLOW built-in".to_owned(),
-                model_catalog_refreshed_at_ms: None,
-                model_catalog_error: None,
+                choices,
+                model_catalog_source: source,
+                model_catalog_refreshed_at_ms: refreshed,
+                model_catalog_error: catalog.and_then(|c| c.error.clone()),
                 name: agent.name,
                 provider: agent.provider,
                 enabled: agent.enabled,

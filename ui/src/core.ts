@@ -18,6 +18,8 @@ export interface OpenedFile {
 
 export type AgentFamily = "claude" | "codex" | "opencode";
 
+export type AgentSpeed = "inherit" | "standard" | "fast";
+
 export type ModelOption = {
   id: string;
   display_name: string | null;
@@ -45,6 +47,8 @@ export interface ConfiguredAgent {
   arguments: string[];
   environment: string[];
   choices: { models: string[]; model_options?: ModelOption[]; efforts: string[] } | null;
+  speed?: AgentSpeed;
+  selection_error?: string | null;
   model_catalog_source: string;
   model_catalog_refreshed_at_ms: number | null;
   model_catalog_error: string | null;
@@ -66,7 +70,7 @@ export interface EnvironmentChange {
 }
 
 export type AgentChange =
-  | { kind: "agent"; name: string; program: string; model: string | null; effort: string | null; permission: Permission | null; arguments: string[]; environment: EnvironmentChange[] }
+  | { kind: "agent"; speed?: AgentSpeed; name: string; program: string; model: string | null; effort: string | null; permission: Permission | null; arguments: string[]; environment: EnvironmentChange[] }
   | { kind: "all_agents"; permission: Permission };
 
 export interface AgentList {
@@ -102,6 +106,7 @@ export interface AgentSession {
   setup: WorktreeCommand | null;
   archive: WorktreeCommand | null;
   agent_session_id: string | null;
+  selection?: { model: string | null; effort: string | null; speed: AgentSpeed; permission: Permission | null; confirmed: boolean };
   resumed_from: string | null;
   resumed_title: string | null;
 }

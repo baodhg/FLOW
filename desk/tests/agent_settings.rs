@@ -59,6 +59,7 @@ fn agent(name: &str) -> AgentChange {
         name: name.to_owned(),
         program: name.to_owned(),
         model: None,
+        speed: None,
         effort: None,
         permission: None,
         arguments: Vec::new(),

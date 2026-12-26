@@ -16,6 +16,8 @@ mod adapter;
 mod claude;
 mod codex;
 mod opencode;
+mod selection;
+pub use selection::{Selection, Speed};
 
 pub use adapter::Family;
 use adapter::{FittedArguments, InlineConfig};
@@ -63,6 +65,7 @@ pub enum AgentChange {
         program: String,
         model: Option<String>,
         effort: Option<String>,
+        speed: Option<Speed>,
         permission: Option<Permission>,
         arguments: Vec<String>,
         environment: Vec<EnvironmentChange>,
@@ -193,6 +196,7 @@ fn no_model_server() -> Error {
 }
 
 pub struct Launch {
+    pub selection: Selection,
     pub program: PathBuf,
     pub arguments: Vec<String>,
     pub environment: BTreeMap<String, String>,
@@ -284,6 +288,8 @@ impl Launch {
                 arguments.extend(words);
             }
         }
+        arguments.extend(definition.speed.arguments(Family::of(definition)));
+        let selection = Selection::from_definition(definition, permission, &fitted.kept);
         arguments.extend(fitted.kept);
         let is_unrestricted =
             flags.is_some_and(|flags| options(&arguments).iter().any(flags.is_unrestricted));
@@ -315,6 +321,7 @@ impl Launch {
             );
         }
         Self {
+            selection,
             program: definition.program.clone(),
             arguments,
             environment,
@@ -599,6 +606,7 @@ pub fn changed_definition(
         program,
         model,
         effort,
+        speed,
         permission,
         arguments,
         environment,
@@ -611,6 +619,18 @@ pub fn changed_definition(
         program: PathBuf::from(program),
         model: model.clone(),
         effort: effort.clone(),
+        speed: speed.unwrap_or_else(|| {
+            if current.speed == Speed::Fast
+                && (current.program != Path::new(program)
+                    || current.model != *model
+                    || current.arguments != *arguments
+                    || !environment.is_empty())
+            {
+                Speed::Inherit
+            } else {
+                current.speed
+            }
+        }),
         permission: *permission,
         arguments: arguments.clone(),
         environment: changed_environment(&current.environment, environment)?,
@@ -677,7 +697,7 @@ fn check_choices(definition: &AgentDefinition) -> Result<()> {
     }
     if let (Some(effort), Some(choices)) = (&definition.effort, choices) {
         require(
-            choices.efforts.contains(&effort.as_str()),
+            !choices.efforts.is_empty() && crate::model_catalog::valid_model_id(effort),
             ErrorCode::InvalidArgument,
             || format!("{} does not have this effort level", definition.name),
         )?;

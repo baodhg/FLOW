@@ -257,6 +257,8 @@ impl AgentRuntime {
         require(definition.enabled, ErrorCode::InvalidArgument, || {
             "agent is disabled in settings".to_owned()
         })?;
+        self.registry
+            .check_selection(&definition, settings.agent_permission)?;
         let setup = self.setup_for(request)?;
         let launch =
             self.connected(self.located(Launch::of(&definition, settings.agent_permission))?)?;
@@ -368,6 +370,8 @@ impl AgentRuntime {
                 )
             },
         )?;
+        self.registry
+            .check_selection(&definition, settings.agent_permission)?;
         let launch = self.connected(Launch::resuming(
             &definition,
             settings.agent_permission,

@@ -318,3 +318,124 @@ fn giữ_năng_lực_riêng_của_từng_model_và_phân_biệt_thiếu_với_t�
     assert_eq!(claude[1].fast_mode, None);
     assert_eq!(claude[1].efforts.as_deref().unwrap(), ["medium"]);
 }
+
+#[test]
+fn mức_suy_luận_dựa_trên_model_thực_sự_truyền_và_lỗi_chặn_trước_xác_nhận() {
+    let home = TempDir::new().unwrap();
+    let settings = home.path().join("settings.json");
+    let program = home.path().join("codex");
+    fs::write(&program, r#"#!/bin/sh
+read -r init
+echo '{"id":1,"result":{}}'
+read -r initialized
+read -r list
+echo '{"id":2,"result":{"data":[{"id":"luna","supportedReasoningEfforts":[{"reasoningEffort":"max"}]},{"id":"astra","supportedReasoningEfforts":[{"reasoningEffort":"ultra"}],"serviceTiers":[{"id":"priority"}]}]}}'
+"#).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    configure_agent(&settings, &program);
+    let registry = AgentRegistry::over(SettingsFile::new(settings), SearchPath::inherited());
+    registry.refresh_model_catalog("work").unwrap();
+    let change = |args: Vec<&str>, speed: &str| {
+        serde_json::from_value(json!({
+            "kind":"agent","name":"work","program":program,"model":"astra","effort":"ultra",
+            "arguments":args,"environment":[],"speed":speed
+        }))
+        .unwrap()
+    };
+    for args in [
+        vec!["-mluna"],
+        vec!["-c", "model='luna'"],
+        vec!["--model=luna"],
+    ] {
+        let err = registry
+            .save_launch(&change(args, "inherit"), |_| {
+                panic!("invalid request reached confirmation")
+            })
+            .unwrap_err();
+        assert!(err.to_string().contains("luna"), "{err}");
+    }
+    registry
+        .save_launch(&change(vec![], "fast"), |_| true)
+        .unwrap();
+    let listed = registry.list().unwrap().agents.remove(0);
+    assert!(listed.command_line.contains("service_tier=priority"));
+    assert!(
+        registry
+            .save_launch(&change(vec!["--profile=other"], "fast"), |_| true)
+            .is_err()
+    );
+    assert!(
+        registry
+            .save_launch(&change(vec!["-mluna", "-c", "model=astra"], "fast"), |_| {
+                true
+            })
+            .is_err()
+    );
+    let mut filtered =
+        serde_json::to_value(change(vec!["--sandbox", "--model=astra"], "fast")).unwrap();
+    filtered["model"] = json!("luna");
+    assert!(
+        registry
+            .save_launch(&serde_json::from_value(filtered).unwrap(), |_| true)
+            .is_err()
+    );
+    let mut switched = serde_json::to_value(change(vec![], "fast")).unwrap();
+    switched["environment"] = json!([{"name":"CODEX_HOME","value":"/tmp/other"}]);
+    assert!(
+        registry
+            .save_launch(&serde_json::from_value(switched.clone()).unwrap(), |_| true)
+            .is_err()
+    );
+    switched["environment"] = json!([]);
+    switched["model"] = json!("luna");
+    switched["effort"] = json!("max");
+    switched.as_object_mut().unwrap().remove("speed");
+    registry
+        .save_launch(&serde_json::from_value(switched).unwrap(), |_| true)
+        .unwrap();
+    assert!(
+        !registry.list().unwrap().agents[0]
+            .command_line
+            .contains("priority")
+    );
+    assert!(
+        registry
+            .save_launch(&change(vec!["-c", "service_tier=default"], "fast"), |_| {
+                true
+            })
+            .is_err()
+    );
+}
+
+#[test]
+fn claude_chỉ_bật_nhanh_khi_model_công_bố_hỗ_trợ() {
+    let home = TempDir::new().unwrap();
+    let settings = home.path().join("settings.json");
+    let program = home.path().join("claude");
+    claude_listing(&program);
+    configure_agent(&settings, &program);
+    let registry = AgentRegistry::over(SettingsFile::new(settings), SearchPath::inherited());
+    let change = serde_json::from_value(json!({
+        "kind":"agent","name":"work","program":program,"model":"test-model",
+        "arguments":[],"environment":[],"speed":"fast"
+    }))
+    .unwrap();
+    registry.refresh_model_catalog("work").unwrap();
+    assert!(registry.save_launch(&change, |_| true).is_err());
+    let script = fs::read_to_string(&program).unwrap().replace(
+        r#""value":"test-model""#,
+        r#""value":"test-model","supportsFastMode":true"#,
+    );
+    fs::write(&program, script).unwrap();
+    registry.refresh_model_catalog("work").unwrap();
+    registry.save_launch(&change, |_| true).unwrap();
+    assert!(
+        registry.list().unwrap().agents[0]
+            .command_line
+            .contains("fastMode")
+    );
+    fs::write(&program, "#!/bin/sh\nexit 1\n").unwrap();
+    let listed = registry.list().unwrap().agents.remove(0);
+    assert!(listed.selection_error.is_some());
+    assert!(listed.choices.unwrap().model_options.is_empty());
+}

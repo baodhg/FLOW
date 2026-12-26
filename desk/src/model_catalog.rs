@@ -195,7 +195,7 @@ fn codex_error(output: &str) -> Option<String> {
         })
 }
 
-fn valid_model_id(value: &str) -> bool {
+pub(crate) fn valid_model_id(value: &str) -> bool {
     value.starts_with(|first: char| first.is_ascii_alphanumeric())
         && value.len() <= 128
         && value

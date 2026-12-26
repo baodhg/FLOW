@@ -74,7 +74,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
 };
 
 impl<'a> CliOption<'a> {
-    fn config(&self) -> Option<(&'a str, &'a str)> {
+    pub(super) fn config(&self) -> Option<(&'a str, &'a str)> {
         if !["-c", "--config"].contains(&self.name) {
             return None;
         }
