@@ -5,6 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::process;
+use crate::workspace::redact_harness;
 
 const SUPPORTED_MAJOR: &str = "1";
 const TIME_LIMIT: Duration = Duration::from_secs(15);
@@ -88,6 +89,52 @@ impl Harness {
         }
     }
 
+    pub fn redact(&mut self) -> usize {
+        let mut count = 0;
+        let mut clean = |field: &mut String| {
+            let (cleaned, hidden) = redact_harness(field);
+            if hidden > 0 {
+                *field = cleaned;
+                count += hidden;
+            }
+        };
+        match self {
+            Self::Ready { version, brief } => {
+                clean(version);
+                for rule in &mut brief.rules {
+                    for field in [
+                        &mut rule.id,
+                        &mut rule.severity,
+                        &mut rule.title,
+                        &mut rule.gist,
+                        &mut rule.file,
+                    ] {
+                        clean(field);
+                    }
+                }
+                for plan in &mut brief.plans {
+                    for field in [
+                        &mut plan.slug,
+                        &mut plan.status,
+                        &mut plan.next,
+                        &mut plan.file,
+                    ] {
+                        clean(field);
+                    }
+                }
+                for memory in &mut brief.memory {
+                    for field in [&mut memory.name, &mut memory.description, &mut memory.file] {
+                        clean(field);
+                    }
+                }
+            }
+            Self::NotInitialised { version } | Self::Unsupported { version } => clean(version),
+            Self::Failed { reason } => clean(reason),
+            Self::Missing => {}
+        }
+        count
+    }
+
     pub fn brief(&self) -> Option<&Brief> {
         match self {
             Self::Ready { brief, .. } => Some(brief),
@@ -108,9 +155,23 @@ fn is_missing(error: &anyhow::Error) -> bool {
         .is_some_and(|io| io.kind() == std::io::ErrorKind::NotFound)
 }
 
-fn is_initialised(workspace: &Path) -> bool {
+pub fn profile_path(workspace: &Path) -> PathBuf {
     let marker: PathBuf = [".flow", "profile.json"].iter().collect();
+    workspace.join(marker)
+}
+
+pub fn has_project_profile(workspace: &Path) -> std::io::Result<bool> {
+    let profile = profile_path(workspace);
+    match profile.symlink_metadata() {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Ok(info) if info.is_file() && profile.canonicalize()? == profile => Ok(true),
+        Err(error) => Err(error),
+        _ => Err(std::io::Error::other("invalid project profile")),
+    }
+}
+
+fn is_initialised(workspace: &Path) -> bool {
     workspace
         .ancestors()
-        .any(|directory| directory.join(&marker).is_file())
+        .any(|directory| profile_path(directory).is_file())
 }

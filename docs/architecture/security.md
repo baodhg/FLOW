@@ -16,10 +16,23 @@
 
 Chỉ dẫn nằm trong mã, README hoặc chú thích của một repo không có quyền gì với FLOW.
 
+Trong `ask`, FLOW chỉ tra nội dung đã lọc trong bộ nhớ. Đường dẫn phải khớp tệp đã quét hoặc phạm vi thư mục khi tìm chuỗi. Loại đường dẫn tuyệt đối, tham chiếu thư mục cha, liên kết và tệp nhạy cảm. Dòng gán trực tiếp API_KEY với giá trị đơn giản dài từ tám ký tự cũng bị che ngoài tệp cấu hình. Tham số sai trả lỗi cho model. Không thực thi nội dung kho hay đầu ra model.
+
+Chỉ nhận các khoảng liên tục đã xem đủ. Khi tìm từ khoá, tìm chuỗi hoặc xem khai báo, mỗi dòng hiện tối đa 300 ký tự. Nhãn rút ngắn hướng dẫn dùng `read`. Khi đọc trực tiếp hoặc bổ sung bằng chứng, mỗi dòng hiện tối đa 2.000 ký tự. FLOW đếm dòng bị rút ngắn và dòng bị bỏ do vượt trần 24.000 ký tự mỗi kết quả. Cả hai đều không đủ điều kiện làm bằng chứng. Khi đối chiếu, dòng được dẫn giữ trọn tối đa 2.000 ký tự, các dòng lân cận vẫn giới hạn ở 300 ký tự. Không dùng dòng chỉ xuất hiện khi đối chiếu làm căn cứ mới. Kiểm số phán quyết và độ dài lý do tối đa 300 ký tự, lý do rỗng loại ý đó. Lý do chỉ dùng làm dữ liệu góp ý nội bộ, không in ra.
+
+Khi quét kho, nếu đường dẫn tương đối của tệp nguồn chứa ký tự điều khiển, dấu điều khiển hướng chữ Unicode hoặc dấu phân cách dòng hay đoạn Unicode, FLOW dừng với lỗi `workspace_unreadable`. Đường dẫn phải biểu diễn chính xác bằng UTF-8 sau khi chuẩn hoá dấu phân cách. Trên Unix, tên chứa dấu gạch chéo ngược bị từ chối. Đường dẫn lỗi không xuất hiện trong lỗi, kết quả hay lời nhắc gửi cho model.
+
+## Suy nghĩ khi đọc và trả lời
+
+FLOW chỉ dùng phần suy nghĩ để đếm token bằng `/tokenize` trên cùng máy chủ loopback. FLOW chỉ ghi số token vào log, không đưa nội dung suy nghĩ vào log, JSON hoặc bản chữ. Khi máy chủ từ chối yêu cầu chat hoặc đếm token, FLOW giữ mã trạng thái và bỏ lời lỗi có thể chứa lại nội dung yêu cầu.
+
 ## Giới hạn đã biết
 
+- Với script shell nhận diện theo đuôi hoặc shebang, FLOW che dòng gán trực tiếp giá trị nhạy cảm, kể cả khi không có dấu nháy. Tham chiếu như `TOKEN=$1` hay `PASSWORD=$(cmd)` không phải giá trị trực tiếp.
+- FLOW che từng trường văn bản của Harness trước khi ghép ngữ cảnh hoặc xuất báo cáo. CLI cộng số dòng đã che của luật, kế hoạch, ghi nhớ và trạng thái vào tổng của kho đúng một lần, kể cả khi ghép nhiều lượt.
 - Diff che cả khoá riêng nhiều dòng khi hunk chỉ chứa một phần khoá, dựa vào dấu mở, dấu đóng và dòng base64 dài. Dòng dài giống base64 nhưng không phải khoá cũng bị che.
 - Che bí mật dựa trên mẫu nên có thể sót. Không dùng FLOW để chứng minh repo sạch bí mật.
+- Mã trong repo có thể khiến `ask` trả lời sai. Câu trả lời chỉ là chữ: không chạy lệnh, không ghi tệp, và mã điều khiển terminal bị lọc bỏ.
 - Lời nhắc "đoạn trích là dữ liệu" giảm rủi ro chứ không chặn được chỉ dẫn độc. Vì vậy quyền phải bị giới hạn bên ngoài model.
 - FLOW Harness được chạy như một chương trình của người dùng, không có sandbox.
 
@@ -72,6 +85,8 @@ Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [A
 - Thống kê agent (REQ-042) dùng `read_agent_usage` và `set_usage_source` trong cửa sổ chính. Chỉ lưu công tắc đã bật trong `usage_sources` của `settings.json`, tách khỏi quyền chạy agent. FLOW chỉ đọc `~/.claude/projects` và `~/.codex/sessions` của nguồn người dùng đã bật trong Tổng quan. Người dùng chốt ngày 2026-12-25; mặc định tắt, tắt lại thì ngừng đọc và xoá số liệu khỏi bộ nhớ. Trang chỉ gửi tên agent, không gửi đường dẫn. Lõi chỉ giữ bộ đếm, thời điểm, model, mã phiên, thư mục và nhánh; nội dung trò chuyện không rời hàm đọc. Phiên của thư mục ngoài hai vùng được phép vẫn tính vào tổng và ghi là chưa gán; người dùng chốt ngày 2026-12-26 cho trang nhận riêng tên thư mục cuối, không có đường dẫn hay nhánh, thư mục nhà ghi là `~`. Hai thư mục trùng tên hiện chung một dòng. Không đi theo liên kết tượng trưng, tệp trên 512 MB bị bỏ qua. Hạn mức lấy từ ảnh chụp có sẵn trong nhật ký; FLOW không gọi hãng để làm mới.
 - Mọi tiến trình con nằm trong một nhóm tiến trình do Desk giữ. Đóng cửa sổ chính hoặc thoát Desk thì dừng cả nhóm. Desk chạy kèm một tiến trình canh từ chính binary của nó, chỉ đọc một pipe từ Desk và không ghi tệp. Pipe đóng, kể cả khi Desk bị buộc thoát, thì tiến trình canh dừng mọi phiên còn sót, gồm tiến trình đã tách phiên, rồi tự thoát. Người dùng duyệt cách này ngày 2026-12-24.
 - Hook trạng thái chỉ được cài hoặc gỡ khi người dùng bật/tắt riêng từng agent. Desk sao lưu `~/.claude/settings.json` hoặc `~/.codex/hooks.json` trước khi ghi, chỉ gỡ lệnh hook có marker FLOW, và không ghi nếu cấu hình không phân tích được. Khi bật, JSON được định dạng lại; bản sao lưu giữ nguyên bytes, và khi tắt hook Desk khôi phục chính xác bytes đó. Lúc chạy, Desk truyền mã phiên và đường dẫn JSONL trạng thái qua môi trường; binary hook thoát êm khi thiếu biến, chỉ ghi tệp trong thư mục dữ liệu Desk với quyền `0600`, không gọi mạng và không mở cổng. Desk làm rỗng tệp khi khởi động, giữ vị trí đọc cùng sự kiện mới nhất theo phiên trong bộ nhớ và chỉ đọc phần mới; tệp bị giới hạn khoảng 1 MiB, dòng quá 16 KiB bị bỏ và đếm vào `invalid_hook_lines`. Nội dung câu hỏi không giữ nguyên `tool_input`: chỉ ghi tên công cụ và tối đa 300 ký tự input, che dòng bí mật, rồi cắt toàn câu ở 500 ký tự kèm dấu cắt.
+- Với [Claude Code](https://code.claude.com/docs/en/hooks) và [Codex](https://developers.openai.com/codex/hooks/), hook đọc thêm `session_id` từ JSON trên stdin của `UserPromptSubmit`, `PermissionRequest` và `Stop`. Desk chỉ nhận UUID dạng 8-4-4-4-12 chữ số hệ 16, kiểm lại khi đọc JSONL. Mã sai được che trước khi ghi và tính vào `invalid_hook_lines`, còn trạng thái của dòng đó vẫn được dùng. JSON hỏng hoặc không phải đối tượng thì bỏ cả dòng và đếm. Hook đọc `transcript_path` chỉ để biết họ CLI theo `.claude/projects` hoặc `.codex/sessions`, không mở và không ghi đường dẫn này. Agent chạy CLI khác họ bên trong thì dòng của CLI con bị bỏ và đếm, phiên cha giữ nguyên trạng thái và mã. Không rõ họ thì chỉ cập nhật trạng thái, không gán mã. Đối tượng thiếu trường vẫn cập nhật trạng thái và giữ mã hợp lệ gần nhất. Khi CLI đổi mã, liên kết đổi sau hook hợp lệ kế tiếp có mã mới.
+- Mã hook chỉ dùng để so với bản ghi Lịch sử cùng họ CLI do Desk nhận diện từ chương trình đã chạy. Desk không dùng nó để chọn đường dẫn hoặc tạo tham số lệnh. Khi chưa nhận mã, kể cả lúc chưa cài hook, Desk chưa thể nhận ra hay chặn mở trùng phiên tạo mới. Phiên tiếp tục vẫn được nhận ra theo mã gốc. Hook của agent phụ Codex dùng mã phiên cha. Claude Code có trường `agent_id` riêng cho agent phụ. Desk không dùng trường đó thay cho `session_id`. Chưa phân biệt được một tiến trình CLI khác cùng họ thừa hưởng khoá Desk với phiên cha vừa đổi mã. CLI con cùng họ vẫn có thể thay mã và trạng thái của phiên cha.
 - Webview không có mạng ngoài trang trong binary. FLOW không gửi mã ra ngoài máy. Agent trên mây do người dùng chạy thì tự gửi mã tới nhà cung cấp của nó; Desk ghi rõ điều này trên mỗi agent.
 - Nội dung terminal, diff và đầu ra agent hiện như văn bản, không bao giờ như HTML.
 - Có test cho từng điều kiện, gồm hook `post-checkout`, filter process nạp qua `includeIf`, tham số giả làm đường dẫn ngoài hai vùng được phép và tiến trình con cố sống sót khi Desk đóng.
@@ -123,7 +138,7 @@ Sandbox của hệ điều hành cho agent thuộc mốc M4, chưa làm ở mố
 
 ## Quyền MCP theo repo
 
-Thiết kế cho M2.5 theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md), chưa triển khai. Mặc định là Local Only. Bảng dưới ghi mức tối đa được phép chia sẻ. Mỗi công cụ chỉ trả những gì cần cho tác vụ.
+M2.5 theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md). Mặc định là Local Only. Bảng dưới ghi mức tối đa được phép chia sẻ. Mỗi công cụ chỉ trả những gì cần cho tác vụ.
 
 | Dữ liệu hoặc hành động | Local Only | Tiêu chuẩn | Mở rộng |
 |---|---|---|---|
@@ -135,6 +150,8 @@ Thiết kế cho M2.5 theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md), chưa
 
 ### Cấp và thu hồi quyền
 
+Ngày 26/12/2026 người dùng duyệt thêm một đường ghi cho REQ-018. Chỉ lệnh `mcp-access` thay đổi quyền sau khi người dùng nhập `yes` tại terminal. Mỗi thư mục được nhận diện bằng đường dẫn thật, thiết bị và inode. Tệp quyền riêng trong `~/.flow-local-mcp/` có quyền 0600, thư mục 0700. Tệp tạm được tạo bằng thư viện tempfile đã dùng trong test và đổi tên trong cùng thư mục. Thu hồi xoá tệp. Chưa cấp quyền thì MCP từ chối cả khi client tự khai là chạy tại máy. Khi chọn Local Only, CLI dùng getrandom để sinh khoá 128 bit từ hệ điều hành, in một lần tại terminal. Chỉ đặt `FLOW_MCP_LOCAL_KEY` trong cấu hình riêng của client tin cậy, không đặt trong môi trường chung. Đổi quyền thì khởi động lại client. Cấu hình cũ dùng quyền tiêu chuẩn không tự nhận quyền local khi khởi động lại. Đây là biện pháp chống nhầm cấu hình. Chương trình chạy cùng tài khoản hệ điều hành vẫn có thể tự đọc tệp nên chỉ cấp cho client tin cậy.
+
 - Stdio không chứng minh model chạy ở đâu. Local Only chỉ dành cho FLOW và client được người dùng tin cậy xử lý hoàn toàn tại máy. Không dựa vào lời tự khai của client. Nếu không xác định được quyền, từ chối trả dữ liệu.
 - Trước khi bật tiêu chuẩn hoặc mở rộng, cho người dùng xem repo, loại dữ liệu được chia sẻ và cảnh báo về việc chuyển tiếp. Bộ lọc bí mật có thể bỏ sót. FLOW không tự gửi dữ liệu lên mây và không kiểm soát được bản sao đã giao.
 - Kiểm tra quyền hiện hành trước mỗi lần trả, kể cả khi phân trang hoặc dùng lại kết quả cũ. Thu hồi có hiệu lực từ lần trả tiếp theo. Quyền của một repo không áp dụng cho repo khác.
@@ -144,3 +161,17 @@ Thiết kế cho M2.5 theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md), chưa
 - Cố định thư mục gốc khi mở tiến trình. Không nhận từ lời gọi công cụ quyền mới, repo khác, đường dẫn chương trình Harness hay địa chỉ model. Chỉ dùng cấu hình do người dùng tin cậy cung cấp ngoài repo.
 - Xem tham số của agent, mã nguồn và kết quả Harness là dữ liệu chưa tin cậy. Loại phần bị cấm trước khi ghép văn bản, kể cả khi đưa vào lời nhắc cho model. Nếu không thể giữ luật bắt buộc trong phạm vi cho phép thì báo lỗi.
 - Kiểm tra cả dữ liệu có cấu trúc, văn bản, đường dẫn, metadata, lỗi, cảnh báo và log. Ví dụ, ở mức tiêu chuẩn phải loại ghi nhớ khỏi cả bản tóm tắt Harness lẫn văn bản ngữ cảnh. Chỉ báo số mục bị loại nếu tên mục cũng bị hạn chế.
+
+## Giới hạn đã biết
+
+Bộ lọc kiểm tra mẫu token trên dòng gốc trước khi loại các tham chiếu và biến mô tả của shell. Bộ lọc shell xét từng dòng, kể cả phép nối `+=`, giá trị mặc định trong biến và dòng cấu hình không nháy trong heredoc. Bộ lọc có thể bỏ sót phần tiếp theo của chuỗi nhiều dòng, lệnh nối dòng, tên như `DB_PASS`, `PASSPHRASE` hay `PRIVATE_KEY`. Chưa bảo đảm nhận ra lệnh shell trong Dockerfile, Makefile, Markdown, YAML, fish, tệp không đuôi thiếu shebang hay có BOM đứng trước shebang. Tham chiếu thuần, lệnh thay thế và biến mô tả số lượng, tên hoặc đường dẫn có thể chứa nội dung nhạy cảm bên trong.
+
+Trong câu văn Harness, FLOW thay giá trị giống bí mật bằng `[redacted]` và giữ phần còn lại. Khối khoá riêng vẫn bị che từng dòng. Nhận diện câu mô tả sau dấu hai chấm chỉ là ước lượng. Giá trị giống từ thường ở đầu một câu dài có thể bị nhận nhầm là lời mô tả.
+
+## Bản bàn giao riêng theo nhiệm vụ
+
+Theo [ADR-0019](../decisions/ADR-0019-handoff-checkpoints.md), CLI chỉ nhận JSON v1 qua stdin tối đa 65536 byte, 64 phần tử mỗi danh sách, 1024 ký tự mỗi chuỗi. CLI kiểm cả khi đọc lại, chặn trường thừa, khóa trùng, đường dẫn tệp nhạy cảm, một số dấu hiệu của diff và bí mật. Bộ lọc có thể bỏ sót nội dung nhạy cảm trong văn bản tự do. Người dùng phải rà nội dung, kể cả thông tin cá nhân, trước khi lưu và trước khi chuyển. Các nhãn, kết quả và bước tiếp là lời kể. Lệnh không đọc transcript, không theo đường dẫn trong bản ghi, không chạy lệnh, không mở quyền MCP.
+
+CLI đọc xác nhận từ terminal điều khiển sau khi hiện bản hiện có và bản thay thế nếu có. Dữ liệu trên stdin không xác nhận được. Thư mục `~/.flow-local/handoffs` nằm ngoài repo, quyền 0700, tệp 0600 thuộc người dùng, không theo liên kết và từ chối tệp có nhiều liên kết cứng. Tên tệp gồm SHA-256 của đường dẫn đã chuẩn hóa cùng thiết bị, inode và SHA-256 riêng của mã nhiệm vụ. Dùng cùng thư mục gốc ổn định cho mọi lần truy cập. Di chuyển hay tạo lại thư mục có thể làm bản cũ không còn được liệt kê. CLI không tự xóa các bản đó.
+
+Kho dùng `rustix` để mở tương đối với thư mục đã kiểm tra, khóa thư mục khi ghi, đối chiếu lại nội dung với bản vừa xem rồi thay qua đổi tên tệp tạm. Tệp JSON không mã hóa, các chương trình chạy cùng tài khoản vẫn có thể đọc. Khi sự cố dừng tiến trình giữa lúc ghi, tệp tạm riêng có thể còn lại. Bản đã xuất và lịch sử terminal nằm ngoài phạm vi xóa. Không đưa dữ liệu bàn giao vào log.

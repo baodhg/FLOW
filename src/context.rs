@@ -65,7 +65,9 @@ pub fn assemble(
 
 fn sections(harness: &Harness, hits: &[Hit]) -> Vec<Section> {
     let mut sections = Vec::new();
-    if let Some(brief) = harness.brief() {
+    let mut safe = harness.clone();
+    safe.redact();
+    if let Some(brief) = safe.brief() {
         let (critical, other): (Vec<_>, Vec<_>) =
             brief.rules.iter().partition(|rule| rule.is_critical());
         for rule in critical.into_iter().chain(other) {
@@ -99,17 +101,19 @@ fn sections(harness: &Harness, hits: &[Hit]) -> Vec<Section> {
             });
         }
     }
-    for hit in hits {
-        let location = format!("{}:{}-{}", hit.path, hit.start_line, hit.end_line);
-        let mut text = format!("\n## Code {location}\n");
-        for (offset, line) in hit.text.lines().enumerate() {
-            let _ = writeln!(text, "{:>5} | {line}", hit.start_line + offset);
-        }
-        sections.push(Section {
-            label: format!("code {location}"),
-            text,
-            required: false,
-        });
-    }
+    sections.extend(hits.iter().map(code_section));
     sections
+}
+
+fn code_section(hit: &Hit) -> Section {
+    let location = hit.location();
+    let mut text = format!("\n## Code {location}\n");
+    for (offset, line) in hit.text.lines().enumerate() {
+        let _ = writeln!(text, "{:>5} | {line}", hit.start_line + offset);
+    }
+    Section {
+        label: format!("code {location}"),
+        text,
+        required: false,
+    }
 }

@@ -14,8 +14,7 @@ export interface ShownAgent extends AgentSession {
   question: string | null;
 }
 
-export const isActive = ({ state }: AgentSession): boolean => state === "setup" || takesInput({ state });
-export const takesInput = ({ state }: Pick<AgentSession, "state">): boolean => state === "running" || state === "waiting" || state === "done";
+export { isActive, takesInput } from "../activity";
 
 export function useAgents(theme: string, fontSize: number) {
   const [sessions, setSessions] = useState<ShownAgent[]>();

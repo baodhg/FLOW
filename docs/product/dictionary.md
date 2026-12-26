@@ -38,8 +38,13 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Che | `redacted` | Một dòng bị thay bằng `[redacted]` vì giống bí mật |
 | Bị loại | `omitted` | Một phần không vừa ngân sách, được nêu tên |
 | Gói ngữ cảnh | `ContextPack` | Văn bản đưa cho model: việc cần làm, luật, mã |
-| Ngân sách | `budget` | Số token ước lượng tối đa của gói ngữ cảnh |
+| Ngân sách | `budget` | Mặc định 8.000 token ước lượng cho `context`. Riêng `ask` dùng tối đa 32.000 token mỗi yêu cầu theo mặc định, gồm dự phòng sinh và giới hạn bởi ngữ cảnh máy chủ. Mỗi lần tìm BM25 trong `ask` mặc định lấy tám đoạn |
 | Token | `token` | Đơn vị model đọc; FLOW ước lượng theo byte, trừ `bench` đếm thật |
+| Vị trí bằng chứng | `Evidence.source`, `Evidence.start_line`, `Evidence.end_line` | Nguồn đã hiển thị và khoảng dòng do model chọn, tính cả hai đầu |
+| Phạm vi hàm | `Routine` | Tệp, tên hàm, chủ sở hữu nếu biết và khoảng dòng từ khai báo đến dấu đóng |
+| Ý | `Statement` | Một điều trong câu trả lời, kèm trích dẫn |
+| Trích dẫn | `Citation` | Đường dẫn, dòng và nguyên văn, do FLOW tìm ra |
+| Chưa kiểm được | `unverified` | Ý không có trích dẫn hợp lệ hoặc không qua bước đối chiếu bằng chứng |
 | Runtime | `Runtime` | Chương trình chạy model, như `llama-server` |
 | Loopback | `LoopbackEndpoint` | Địa chỉ chỉ máy này gọi được |
 | Lượt đầu | `run` | Yêu cầu chưa có cache |
@@ -203,7 +208,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentDefinition.other` | bảng JSON | Mục khác của agent, giữ nguyên khi lưu |
 | `AgentInfo.name` | chuỗi | Tên agent |
 | `AgentInfo.provider` | chuỗi | Nhà cung cấp agent |
-| `AgentInfo.family` | `claude`, `codex` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
+| `AgentInfo.family` | `claude`, `codex` hoặc null | Họ agent theo tên tệp chương trình. Desk dùng họ để chọn cờ, cách làm mới model, tiếp tục phiên, truyền MCP và hiện logo. Giá trị null khi FLOW không nhận ra |
 | `AgentInfo.enabled` | đúng hoặc sai | Trạng thái bật trong cài đặt |
 | `AgentInfo.program_found` | đúng hoặc sai | Chương trình có ở đường dẫn cài đặt, hoặc có trong `PATH` khi chỉ ghi tên |
 | `AgentInfo.program` | chuỗi | Chương trình trong cài đặt |
@@ -214,10 +219,10 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentInfo.permission` | như `agent_permission`, hoặc null | Quyền riêng đang lưu; null thì như mọi agent |
 | `AgentInfo.arguments` | danh sách chuỗi | Tham số người dùng thêm |
 | `AgentInfo.environment` | danh sách chuỗi | Tên biến môi trường, không có giá trị |
-| `AgentInfo.choices` | `AgentChoices` hoặc null | Danh sách chọn được; null khi FLOW không biết cờ của agent |
+| `AgentInfo.choices` | `AgentChoices` hoặc null | Danh sách chọn được. Giá trị null khi CLI không có bộ cờ cho model, mức suy luận và quyền, kể cả khi có hỗ trợ MCP |
 | `AgentInfo.model_catalog_source` | chuỗi | Nguồn danh sách model đang hiện, như FLOW built-in hoặc CLI |
 | `AgentInfo.model_catalog_refreshed_at_ms` | số nguyên hoặc null | Thời điểm Unix mili giây lấy danh sách từ CLI; null nếu đang dùng danh sách tích hợp |
-| `AgentInfo.model_catalog_error` | chuỗi hoặc null | Lý do lần làm mới gần nhất thất bại; danh sách cũ vẫn được giữ |
+| `AgentInfo.model_catalog_error` | chuỗi hoặc null | Lý do lần làm mới gần nhất thất bại. Chỉ giữ danh sách, nguồn, thời điểm và lỗi của cùng tên agent và đường dẫn chương trình đã lưu |
 | `AgentChoices.models` | danh sách chuỗi | Model chọn được |
 | `AgentChoices.efforts` | danh sách chuỗi | Mức suy luận chọn được |
 | `AgentInfo.added` | danh sách `AddedArguments` | Cờ FLOW thêm vào lệnh |
@@ -228,7 +233,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentList.agents` | danh sách `AgentInfo` | Agent đã cấu hình và hai agent mặc định, kể cả khi không tìm thấy chương trình |
 | `AgentList.permission` | như `agent_permission` | Quyền chung của mọi agent |
 | `AgentList.path_error` | `ErrorBody` hoặc null | Lý do không lấy được `PATH` của shell đăng nhập; khác null thì đang dùng `PATH` hiện có |
-| `AgentSessionInfo.id` | số nguyên | Mã phiên Desk cấp |
+| `AgentSessionInfo.id` | số nguyên | Mã phiên do bộ giám sát agent của Desk cấp, độc lập với mã phiên gốc của CLI |
 | `AgentSessionInfo.name` | chuỗi | Tên phiên |
 | `AgentSessionInfo.provider` | chuỗi | Nhà cung cấp hiện trên giao diện |
 | `AgentSessionInfo.family` | `claude`, `codex` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
@@ -243,7 +248,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.source_reason` | `no_hook`, `hook_unreadable` hoặc null | Mã lý do trạng thái được đoán; null khi hook báo |
 | `AgentSessionInfo.source_error` | chuỗi tiếng Anh hoặc null | Nguyên nhân không đọc được tệp trạng thái |
 | `AgentSessionInfo.question` | chuỗi hoặc null | Câu hỏi cần người dùng trả lời |
-| `AgentSessionInfo.invalid_hook_lines` | số nguyên | Số dòng trạng thái hook sai định dạng trong tệp Desk |
+| `AgentSessionInfo.invalid_hook_lines` | số nguyên | Số dòng hook sai định dạng, thiếu mã Desk, sai định dạng mã CLI, đến từ CLI khác họ, có trạng thái lạ hoặc có thời điểm trong tương lai hay cũ hơn trạng thái đã nhận của cùng phiên |
 | `AgentSessionInfo.has_started` | đúng hoặc sai | Tiến trình agent đã được mở; sai khi đang chờ setup hoặc setup không thành công |
 | `AgentSessionInfo.setup` | `WorktreeCommandInfo` hoặc null | Lệnh setup của phiên |
 | `AgentSessionInfo.archive` | `WorktreeCommandInfo` hoặc null | Lần chạy archive gần nhất của phiên |
@@ -255,8 +260,9 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 
 | Trường | Kiểu | Nghĩa |
 |---|---|---|
-| `HookEvent.session` | chuỗi | Mã phiên Desk truyền cho hook |
-| `HookEvent.event` | chuỗi | Trạng thái do sự kiện hook báo |
+| `HookEvent.session_id` | chuỗi tuỳ chọn | UUID phiên do CLI gửi trên stdin. Thiếu trường này vẫn nhận trạng thái. Không rõ họ CLI thì không ghi mã. Mã sai được thay bằng `[redacted]` khi ghi và bị đếm khi đọc, còn trạng thái vẫn được nhận |
+| `HookEvent.session` | chuỗi | Mã phiên Desk truyền cho hook, dạng `<họ CLI>:<mã tiến trình Desk>-<số thứ tự>`; họ là `unknown` khi Desk không nhận ra chương trình |
+| `HookEvent.event` | chuỗi | Một trong `working`, `waiting`, `done`. Chỉ `waiting` có thể kèm câu hỏi |
 | `HookEvent.question` | chuỗi hoặc null | Câu hỏi của agent nếu sự kiện có câu hỏi |
 | `HookEvent.at_ms` | số nguyên | Thời điểm hook ghi bản ghi, mili giây Unix |
 | `HookStatus.agent` | `claude` hoặc `codex` | Agent có cấu hình hook |
@@ -285,7 +291,8 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `InboxSettings.done` | đúng hoặc sai | Có sinh mục khi agent xong không; mặc định đúng |
 | `InboxSettings.failed` | đúng hoặc sai | Có sinh mục khi agent lỗi không; mặc định đúng |
 | `InboxSettings.muted_worktrees` | danh sách đường dẫn đầy đủ | Cây không sinh mục |
-| `AgentSessionInfo.resumed_from` | chuỗi hoặc null | Mã phiên cũ đang được tiếp tục; null với phiên mới |
+| `AgentSessionInfo.agent_session_id` | chuỗi hoặc null | UUID gần nhất từ hook hợp lệ của phiên còn hoạt động. Dùng cùng `family` để ghép Lịch sử, ưu tiên hơn `resumed_from` |
+| `AgentSessionInfo.resumed_from` | chuỗi hoặc null | Mã gốc dùng khi tiếp tục, giữ nguyên khi CLI đổi mã. Phiên mới có giá trị null |
 | `AgentSessionInfo.resumed_title` | chuỗi hoặc null | Tiêu đề phiên cũ, đã che bí mật |
 | `PastSessionList.sessions` | danh sách `PastSession` | Phiên cũ khớp truy vấn, mới nhất trước, tối đa 500 |
 | `PastSessionList.total` | số nguyên | Số phiên cũ trong hai vùng thư mục được phép, trước khi lọc |
@@ -309,7 +316,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `PastSession.folder` | đường dẫn | Thư mục làm việc của phiên |
 | `PastSession.folder_exists` | đúng hoặc sai | Thư mục còn và vẫn nằm trong hai vùng |
 | `PastSession.worktree` | đường dẫn hoặc null | Worktree git chứa thư mục; null khi không có |
-| `PastSession.branch` | chuỗi hoặc null | Nhánh ghi trong bản ghi |
+| `PastSession.branch` | chuỗi hoặc null | Nhánh trong bản ghi sau khi che bí mật |
 | `PastSession.last_active_at` | số nguyên | Lần hoạt động cuối, mili giây từ mốc Unix |
 | `PastSession.turns` | số nguyên | Số lượt; các đoạn liền nhau của agent tính là một lượt |
 | `PastSession.excerpt` | chuỗi hoặc null | Đoạn nội dung quanh chỗ khớp; null khi chỉ khớp tên |
@@ -317,7 +324,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `PastSessionPage.path` | chuỗi | Tệp bản ghi, bắt đầu bằng `~` |
 | `PastSessionPage.turns` | danh sách `Turn` | Tối đa 20 lượt, cũ trước mới sau |
 | `PastSessionPage.earlier_turns` | số nguyên | Số lượt đứng trước trang này |
-| `PastSessionPage.redacted_lines` | số nguyên | Số dòng bị che trong cả phiên |
+| `PastSessionPage.redacted_lines` | số nguyên | Số dòng bị che trong lời thoại, tiêu đề và nhánh. Không đếm lại lời thoại khi dùng làm tiêu đề |
 | `PastSessionPage.hidden_items` | số nguyên | Số mục không hiện: lệnh công cụ, suy luận, ảnh, nội dung hệ thống |
 | `PastSessionPage.unread_lines` | số nguyên | 1 khi dòng cuối đang ghi dở, không thì 0 |
 | `UsageReport.read_at` | số nguyên | Lúc đọc xong, mili giây từ mốc Unix |
@@ -525,7 +532,7 @@ Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `
 | `Meta.page` | `Page`, có thể vắng | Có khi dữ liệu phân trang |
 | `WorkspaceSummary.files` | số nguyên | Số tệp đọc được |
 | `WorkspaceSummary.skipped` | bảng lý do và số lượng | Tệp và thư mục không đọc; thư mục đếm là một |
-| `WorkspaceSummary.redacted_lines` | số nguyên | Số dòng bị che |
+| `WorkspaceSummary.redacted_lines` | số nguyên | Số dòng đã che trong kho và dữ liệu Harness được đọc |
 | `WorkspaceSummary.redacted_lines_exact` | đúng hoặc sai | Cho biết số dòng bị che đã đầy đủ hay mới là cận dưới |
 | `Page.limit` | số nguyên | Số mục tối đa được yêu cầu |
 | `Page.returned` | số nguyên | Số mục trong trang này |
@@ -539,6 +546,31 @@ Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `
 | `DoctorReport.runtimes` | danh sách `Runtime` | Runtime đã tìm |
 | `DoctorReport.model_server` | trạng thái máy chủ model | Kèm `reason` khi không sẵn sàng |
 | `DoctorReport.harness` | trạng thái Harness | Trạng thái và phiên bản |
+
+### Hỏi đáp
+
+| Trường | Kiểu | Nghĩa |
+|---|---|---|
+| `AskReport.status` | chuỗi | `answered` hoặc `insufficient` |
+| `AskReport.statements` | danh sách `Statement` | Các ý đã có bằng chứng |
+| `AskReport.unverified_reasons` | danh sách các nhóm mã | Danh sách mã hợp lệ ở schema ask. Mỗi nhóm nêu lý do loại của một ý theo thứ tự trong `unverified` |
+| `AskReport.unverified` | danh sách chuỗi | Các ý không có trích dẫn hợp lệ hoặc bị đánh giá là thiếu căn cứ |
+| `AskReport.sources` | danh sách chuỗi | Khoảng dòng liên tục đã hiển thị đủ |
+| `AskReport.searched` | danh sách chuỗi | Truy vấn BM25 và chuỗi đã tìm |
+| `AskReport.read_steps` | số | Số thao tác đọc đã thử |
+| `AskReport.tool_errors` | số | Số lần gọi công cụ lỗi |
+| `AskReport.limits` | danh sách chuỗi | Các trần đã chạm khi đọc, sửa hoặc đối chiếu |
+| `AskReport.missing` | danh sách chuỗi | Các phần câu hỏi còn thiếu sau lần đối chiếu gần nhất |
+| `AskReport.omitted_results` | số | Số kết quả bỏ qua, gồm đoạn, dòng hoặc phản hồi công cụ |
+| `AskReport.shortened_lines` | số | Số lượt dòng bị rút ngắn khi hiển thị hoặc đối chiếu |
+| `AskReport.model` | `Model` hoặc null | Null khi không cần hỏi model |
+| `AskReport.timings` | danh sách `Timings` | Thời gian từng lần gọi model theo thứ tự, gồm thao tác đọc, trả lời và đối chiếu |
+| `Statement.text` | chuỗi | Nội dung ý |
+| `Statement.citations` | danh sách `Citation` | Ít nhất một trích dẫn |
+| `Citation.path` | chuỗi | Đường dẫn tính từ gốc repo |
+| `Citation.start_line` | số nguyên | Dòng đầu, đếm từ 1 |
+| `Citation.end_line` | số nguyên | Dòng cuối, tính cả dòng này |
+| `Citation.quote` | chuỗi | FLOW lấy từ các dòng đã lọc trong đoạn đưa cho model, thay mỗi tab bằng một dấu cách và bỏ ký tự điều khiển hiển thị. Bộ chấm cũng thay mỗi tab bằng một dấu cách |
 
 ### Từ FLOW Harness
 
@@ -646,7 +678,8 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 |---|---|
 | Kiểu diff | `since_start`, `against_base`, `uncommitted` |
 | Lý do bỏ qua | `secret_path`, `hidden`, `build_directory`, `lock_or_minified`, `too_large`, `not_text`, `unreadable` |
-| Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `harness_failed` |
+| Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `harness_failed`, `statements_unverified`, `reasoning_missing`, `citations_rejected` |
+| Trạng thái câu trả lời | `answered`, `insufficient` |
 | Trạng thái máy chủ model | `ready`, `loading`, `unreachable`, `failed` |
 | Áp lực bộ nhớ | `normal`, `warning`, `critical` |
 | Loại nhân | `efficiency`, `performance`, `super` |
@@ -657,3 +690,20 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 | Lý do server MCP không đọc được | `not_json`, `not_a_block`, `empty_block`, `not_an_object`, `needs_connection`, `invalid_url`, `arguments_not_text`, `environment_not_text`, `headers_not_text`, `invalid_variable_name`, `invalid_header_name`, `control_character`, `unknown_transport`, `unclosed_quote`, `trailing_backslash`, `curly_quote`, `long_dash`, `missing_command`, `agent_command`, `unreadable` |
 
 **Bộ đo tài nguyên** là phần của Desk hiển thị CPU, RAM và lưu lượng mạng trên thanh menu macOS. Tốc độ mạng tính theo byte mỗi giây trên các giao diện có tên bắt đầu bằng `en`. **Bảng tài nguyên** mở ra từ thanh menu, có ba mục CPU, RAM, Mạng, dùng chung lịch sử mẫu của bộ đo. **Áp lực bộ nhớ** là mức macOS tự báo: `normal`, `warning`, `critical`. **Ứng dụng** trong bảng là các tiến trình cùng một gói `.app` ngoài cùng; tiến trình của FLOW và `llama-server` do FLOW mở gộp thành FLOW.
+
+## Quyền công cụ MCP
+
+| Trường | Kiểu | Ý nghĩa |
+|---|---|---|
+| `Grant.root` | đường dẫn | Thư mục repo đã chuẩn hóa khi người dùng xác nhận |
+| `Grant.local_key` | chuỗi hoặc null | Khoá ngẫu nhiên mới mỗi lần cấp quyền local, chỉ đặt riêng cho client chạy tại máy |
+| `Grant.level` | chuỗi | `local`, `standard` hoặc `extended`. Thu hồi xoá tệp quyền |
+| `Grant.harness` | đường dẫn hoặc null | Chương trình lấy luật bên ngoài repo đã được người dùng chọn |
+
+## Bản bàn giao Handoff v1
+
+`HandoffStore` quản lý bản mới nhất theo thư mục repo và mã nhiệm vụ.
+
+`Handoff` mô tả một nhiệm vụ giữa các phiên. `version` là 1. `task` mang mã `id`, mục tiêu `goal` và trạng thái `status`. `source` nêu agent, dự án, nhãn worktree, nhánh, commit và trạng thái qua `agent`, `project`, `worktree`, `branch`, `commit`, `state`.
+
+`decisions` và `constraints` là quyết định và ràng buộc. `completed`, `in_progress`, `pending` phân biệt việc đã xong, phần đang dở và việc chưa bắt đầu. `files` là tên tệp tương đối. `attempts` ghi cách đã thử. Mỗi mục `verification` có phép kiểm `check`, kết quả `result` và tham chiếu `reference`. `unknowns` là thông tin chưa rõ, `omissions` là phần lược bỏ, `next` gợi ý bước tiếp.

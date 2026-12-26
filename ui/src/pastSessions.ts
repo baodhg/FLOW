@@ -1,4 +1,5 @@
 import type { AgentSession, ConfiguredAgent, PastSession, PastSessionPage, SkippedTranscript } from "./core.ts";
+import { isActive } from "./activity.ts";
 import { fold } from "./kit/fold.ts";
 
 export interface DayGroup {
@@ -34,7 +35,9 @@ export function resumeBlock(session: PastSession, agents: ConfiguredAgent[] | un
   return agent.enabled ? undefined : `${session.agent} đang tắt`;
 }
 
-export const runningCopy = <T extends AgentSession>(id: string, sessions: T[]): T | undefined => sessions.find(({ resumed_from, state }) => resumed_from === id && (state === "running" || state === "waiting"));
+export function runningCopy<T extends AgentSession>(past: PastSession, sessions: T[]): T | undefined {
+  return sessions.find((session) => session.family === past.agent && (session.agent_session_id ?? session.resumed_from) === past.id && isActive(session));
+}
 
 export function skippedTotals(skipped: SkippedTranscript[]): { label: string; total: number }[] {
   return (Object.keys(SKIP_LABELS) as SkippedTranscript["reason"][])

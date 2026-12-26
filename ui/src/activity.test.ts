@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { groupByState, needsAttention, problemOf, treeActivity, unassigned } from "./activity.ts";
 import type { AgentSession, BranchStatus, ChangedFile } from "./core.ts";
 
-const session = (id: number, state: AgentSession["state"], worktree = "/a"): AgentSession => ({ id, name: `agent-${id}`, provider: "Example", family: null, branch: "main", worktree, owns_worktree: false, state, exit_code: null, running_seconds: 0, error: null, has_started: true, setup: null, archive: null, resumed_from: null, resumed_title: null });
+const session = (id: number, state: AgentSession["state"], worktree = "/a"): AgentSession => ({ id, name: `agent-${id}`, provider: "Example", family: null, branch: "main", worktree, owns_worktree: false, state, exit_code: null, running_seconds: 0, error: null, has_started: true, setup: null, archive: null, agent_session_id: null, resumed_from: null, resumed_title: null });
 const file = (path: string, ...sessions: number[]): ChangedFile => ({ path, status: "modified", changed_at: 1, sessions });
 const status = (files: ChangedFile[], files_omitted = 0, worktree = "/a"): BranchStatus => ({ worktree, start: null, current: null, changed_files: files.length, files, files_omitted, files_error: null, trail: null, error: null });
 const paths = (files: ChangedFile[]) => files.map(({ path }) => path);

@@ -58,6 +58,7 @@ pub struct Finished {
 
 pub fn run(program: &Path, args: &[&str], directory: &Path, limit: Duration) -> Result<Finished> {
     let mut child = Command::new(program)
+        .env_remove("FLOW_MCP_LOCAL_KEY")
         .args(args)
         .current_dir(directory)
         .stdin(Stdio::null())

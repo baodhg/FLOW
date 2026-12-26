@@ -5,6 +5,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use schemars::{JsonSchema, Schema, schema_for};
 use serde::Serialize;
 
+use crate::ask::AskReport;
 use crate::bench;
 use crate::context::ContextPack;
 use crate::error::{Error, ErrorCode};
@@ -93,6 +94,9 @@ pub enum WarningCode {
     ContextOmitted,
     NoCodeFound,
     HarnessFailed,
+    StatementsUnverified,
+    ReasoningMissing,
+    CitationsRejected,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -190,8 +194,9 @@ impl Request {
     }
 }
 
-pub fn schemas() -> [(&'static str, Schema); 12] {
+pub fn schemas() -> [(&'static str, Schema); 13] {
     [
+        ("ask", schema_for!(Success<AskReport>)),
         ("bench", schema_for!(Success<bench::Report>)),
         ("branch-diff", schema_for!(crate::branch_trail::LabeledDiff)),
         ("branch-poll", schema_for!(crate::branch_trail::BranchPoll)),

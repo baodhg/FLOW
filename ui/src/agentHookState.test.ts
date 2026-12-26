@@ -17,3 +17,12 @@ test("agent chưa mở vì đang chờ setup thì trạng thái không phải l�
   const waiting = { state: "setup", has_started: false, source: "guess", source_reason: "no_hook" } as Parameters<typeof sourceForSession>[0];
   assert.deepEqual(sourceForSession(waiting), { source: undefined, source_reason: null, question: null });
 });
+
+test("phiên đã dừng, lỗi hoặc thoát không hiện câu hỏi cũ hay nhãn đoán", () => {
+  for (const state of ["stopped", "exited", "failed"] as const) {
+    for (const source of ["hook", "guess"] as const) {
+      const session = { ...base, state, source, question: "Cho phép lệnh?" };
+      assert.deepEqual(sourceForSession(session), { source: undefined, source_reason: null, question: null });
+    }
+  }
+});

@@ -1,6 +1,6 @@
 # Lộ trình
 
-Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, việc kế tiếp là M2. Cùng ngày, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
+Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; M2.5 cũng đã qua cổng ngày 2026-12-26. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
 
 Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng, không đi tiếp. Các ngưỡng đã duyệt, xem lại sau lần đo đầu tiên.
 
@@ -14,6 +14,34 @@ Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng,
 | M3 Tìm kiếm tốt hơn | Câu tiếng Việt tìm được mã tiếng Anh | hit@5 từ 14/20 lên ít nhất 17/20 và kiểm lại trên bộ câu hỏi chưa dùng để chỉnh |
 | M4 Sửa mã có kiểm soát | Agent đề xuất diff, chạy test, chờ duyệt | Không ghi ngoài worktree, không có mạng, hoàn tác được; qua bộ thử tấn công bằng chỉ dẫn giấu trong mã |
 | M5 Tiếp việc từ agent khác | Nhận plan và phần bàn giao để làm tiếp | Tiếp đúng task trên các kịch bản có sẵn |
+
+Ngày 26/12/2026, người dùng duyệt mở sớm riêng phần lưu bản bàn giao của M5 theo [ADR-0019](../decisions/ADR-0019-handoff-checkpoints.md). Các cổng M3, M4 và việc tiếp quản tự động vẫn giữ nguyên.
+
+## Cổng M2
+
+Chốt phiên bản, câu hỏi và đáp án trước khi chấm. Dùng bộ độc lập với bộ tinh chỉnh. Kiểm tra câu trả lời, bằng chứng cho từng ý và vị trí dòng. Khi đo thêm trên kho mã lớn, ghi số tệp thực đọc, phần bị bỏ qua, độ trễ và số câu thiếu bằng chứng. Báo riêng tỉ lệ tìm đúng tệp trong năm kết quả đầu và tỉ lệ trả lời đúng.
+
+### Kết quả, 2026-12-26: đạt
+
+Bản `7ec47e2` với Qwen3.6 35B-A3B UD-IQ4_XS, cấu hình mặc định, đúng 51 trong 60 câu. Đề, đáp án, ghi chú chấm, binary và model được khoá bằng SHA-256 trước khi chạy. Hai phiên agent soạn câu hỏi, hai phiên khác trả lời độc lập để tìm câu mơ hồ. Hai agent chấm riêng cho cùng kết quả ở cả 60 câu.
+
+| Phép đo | Kết quả |
+|---|---|
+| netverse3d, kho lớn 1.843 tệp | 12/15 |
+| my-portfolio | 13/15 |
+| axum 0.8.9 | 13/15 |
+| h2 0.4.17 | 13/15 |
+| Câu tiếng Việt, câu tiếng Anh | 24/30, 27/30 |
+| Trích dẫn khớp nguyên văn | 116/116 |
+| Câu không có đáp án được từ chối đúng | 8/8 |
+| Câu có đáp án bị từ chối | 1/52 |
+| Thời gian mỗi câu | Trung vị 49 giây, p95 146 giây, lâu nhất 150 giây |
+
+Trong chín câu trượt có năm câu kết luận sai dù trích dẫn có thật, ba câu nêu quy tắc nhưng không đi tới đáp án và một câu từ chối. Trích dẫn đúng chỗ không bảo đảm kết luận đúng.
+
+Trước khi khoá đề, tám câu được làm rõ và bảy câu bỏ bớt ý chấm không được hỏi. Chấm bảy câu này theo ý gốc thì thấp nhất là 50/60. Tám câu làm rõ chưa được trả lời độc lập lại. Lượt này không đo riêng tỉ lệ tìm đúng tệp trong năm kết quả đầu.
+
+Lượt chính thức trước đó, ngày 2026-12-25, dùng bản `4d3afe3` với Qwen3.5 9B và đạt 37/60, không qua cổng. Hai lượt khác nhau cả cách đọc mã, model và bộ câu hỏi nên không tách được phần đóng góp của từng thứ. Cả hai bộ câu đã lộ, chỉ còn dùng để phát triển.
 
 ## Cổng W
 
@@ -62,6 +90,21 @@ Chỉ bắt đầu triển khai khi M2 có ít nhất 24 câu đúng trong 30 c�
 
 Ghi lại tên và phiên bản client cùng kết quả từng phép thử. Hỏi model qua MCP và bàn giao phiên nằm ngoài cổng này.
 
+### Kết quả M2.5 ngày 26/12/2026
+
+Đạt trên macOS arm64 tại máy phát triển. Hai client thử độc lập dùng SDK Python 1.30.0 với Python 3.12.16 và SDK TypeScript 1.32.3 với Node 24.24.0. Mỗi client khởi chạy binary debug qua stdio. Cả hai và các tiến trình con chạy trong sandbox macOS cấm mạng. Nguồn luật là chương trình thử bên ngoài hai repo tạm. Không kết nối dịch vụ của nhà cung cấp model.
+
+| Phép thử | Python | TypeScript |
+|---|---|---|
+| Bắt tay, liệt kê và gọi cả ba công cụ khi chặn mạng | Đạt | Đạt |
+| Hai trang, mỗi trang một tệp, đủ hai tệp khác nhau | Đạt | Đạt |
+| Hai repo đồng thời có cùng từ khoá và dấu riêng, từ chối đổi repo, chương trình, model và quyền | Đạt | Đạt |
+| Local Only, tiêu chuẩn, mở rộng, kiểm cả bản chữ và cấu trúc, không lộ token giả hoặc dữ liệu ngoài quyền | Đạt | Đạt |
+| Thu hồi khi đang chạy, chặn trang sau và ngữ cảnh, đóng client không có log lỗi | Đạt | Đạt |
+
+Đã thử huỷ cấp quyền qua terminal và dùng sai khoá local. Client Python bị từ chối ở cả hai trường hợp. Thu hồi repo thứ nhất không ảnh hưởng tới client TypeScript ở repo thứ hai. Test tiến trình kiểm thêm việc đóng stdin, nguồn luật lỗi, con trỏ cũ, số mục bị loại, trường hợp đổi từ tiêu chuẩn sang local và bỏ repo lồng. Đây là phép đo giao thức bằng hai SDK, chưa đo trong ứng dụng agent thương mại.
+
+
 ## Cổng M1
 
 Đo khi trình soạn thảo và Docker đang mở.
@@ -97,10 +140,25 @@ Prompt dài hơn, mỗi mức một lượt:
 | 16K | 23,4 giây | 0,55 giây | 22,7 token/giây |
 | 32K | 56,2 giây | 0,66 giây | 18,8 token/giây |
 
+Qwen3.6 35B-A3B UD-IQ4_XS, đo ngày 2026-12-26 trên cùng máy với `--cache-ram 0`. Docker Desktop và Orca đang mở, không có container nào chạy. Mỗi số 8K là trung vị của ba lượt.
+
+| Phép đo | Lần 1 | Lần 2 | So với ngưỡng |
+|---|---|---|---|
+| Prompt 8K, chưa có cache: token đầu | 8,8 giây | 8,2 giây | Đạt |
+| Lượt sau, dùng lại cache: token đầu | 0,46 giây | 0,47 giây | Đạt |
+| Tốc độ sinh | 41,7 token/giây | 44,1 token/giây | Đạt |
+| Swap tăng thêm | 0 MB | 0 MB | Đạt |
+
+Prompt 32K đo một lượt: token đầu sau 42,8 giây, sinh 33,4 token/giây, lượt sau 0,63 giây, swap không tăng.
+
+Chưa đo riêng phần gọi công cụ đúng định dạng trên 50 lượt cho model này. Lượt đo M2 không có câu nào lỗi lệnh.
+
 ### Lựa chọn mặc định
 
-- Model: Qwen3.5 9B Q4_K_M.
-- Ngân sách ngữ cảnh: 8.000 token ước lượng. Trên sáu gói thử khoảng 12.000 token, số token thật lệch từ thấp hơn 13% tới cao hơn 12%, nên mức này vẫn dưới 15 giây. Người dùng tăng bằng `--budget` khi chấp nhận chờ lâu hơn.
+- Model: Qwen3.6 35B-A3B UD-IQ4_XS, 17,7 GB, cho máy từ 32 GB. Người dùng chốt ngày 2026-12-26 sau khi M2 qua cổng.
+- Máy ít bộ nhớ hơn dùng Qwen3.5 9B Q4_K_M, 5,68 GB. Bản này kém chính xác hơn ở lượt đo chính thức duy nhất, 37/60 với cách đọc mã cũ, và chưa được đo chính thức với cách đọc theo bước.
+- Ngân sách của `context` giữ ở 8.000 token ước lượng. Ngày 25/12/2026, người dùng duyệt tăng riêng `ask` lên 32.000 token vì 7 trong 8 câu thử với 8.000 token chạm trần, có câu từ chối sau hai lượt đọc. Dùng tám đoạn mỗi lần tìm và máy chủ 34.000 token. Có thể chờ lâu hơn. Hai lượt chấm độc lập trên 60 câu đã lộ của `2ed209f` cho 51 và 50 câu đạt, 107/107 trích dẫn khớp. Đây là số đo phát triển.
+- Cơ sở chọn ngân sách `context` ban đầu. Trên sáu gói thử khoảng 12.000 token, số token thật lệch từ thấp hơn 13% tới cao hơn 12%, nên mức này vẫn dưới 15 giây. Người dùng tăng bằng `--budget` khi chấp nhận chờ lâu hơn.
 - Phần nặng là lượt đầu. Hỏi tiếp trên cùng ngữ cảnh gần như không phải chờ, nên `ask` cần giữ nguyên phần đầu của prompt giữa các lượt.
 
 Ngày 2026-12-23 đo khi có trò chơi dùng chung GPU, tốc độ sinh chỉ còn 11,4 token/giây và token đầu 18,9 giây. Ứng dụng nặng đồ hoạ làm FLOW chậm khoảng một nửa.
@@ -110,13 +168,13 @@ Thứ tự đo:
 1. Qwen3.5 9B Q4_K_M, 5,68 GB.
 2. Qwen3.6 35B-A3B Q3_K_M, 16,6 GB, chỉ khi bản 9B trượt phần gọi công cụ.
 
-Bản Q4 của 35B-A3B nặng 22 GB nên không để đủ chỗ cho môi trường phát triển.
+Bản Q4 thông thường của 35B-A3B nặng 22 GB nên không để đủ chỗ cho môi trường phát triển. Bản UD-IQ4_XS nặng 17,7 GB được chọn sau đó, ngoài thứ tự đo ban đầu.
 
 Điều kiện an toàn của M4 nằm ở [tài liệu an toàn](../architecture/security.md).
 
 ## Giao diện
 
-[Thiết kế](design.md) đã duyệt. Desk bằng Tauri làm ngay trong mốc W (REQ-023, ADR-0014). `flow-local ui` trên localhost (REQ-022) vẫn bắt đầu sau khi M2 qua cổng. Trang giới thiệu (REQ-024) đi cùng lần giới thiệu rộng sau M2.
+[Thiết kế](design.md) đã duyệt. Desk bằng Tauri làm ngay trong mốc W (REQ-023, ADR-0014). `flow-local ui` trên localhost (REQ-022) chờ M2 qua cổng, nay đã đủ điều kiện bắt đầu. Trang giới thiệu (REQ-024) đi cùng lần giới thiệu rộng sau M2.
 
 ## Để sau
 

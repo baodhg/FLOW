@@ -6,7 +6,7 @@ Trợ lý lập trình chạy hoàn toàn trên máy của người dùng. FLOW 
 
 Người dùng đầu tiên là chủ dự án: một lập trình viên fullstack dùng MacBook Pro M6 32 GB, làm nhiều repo cùng lúc và thường chạy Docker cùng trình soạn thảo.
 
-Người dùng có thể làm việc trực tiếp với FLOW. Từ mốc M2.5, kế hoạch là cho agent và trình soạn thảo dùng chung khả năng tìm mã và ghép ngữ cảnh qua MCP (REQ-018). Các công cụ này sẽ dùng cùng lõi với CLI. Khả năng hỏi model tại máy qua MCP sẽ được bổ sung sau khi kiểm chứng chất lượng hỏi đáp.
+Người dùng có thể làm việc trực tiếp với FLOW. Từ mốc M2.5, agent và trình soạn thảo dùng chung khả năng tìm mã và ghép ngữ cảnh qua MCP (REQ-018). Các công cụ này dùng cùng lõi với CLI. Khả năng hỏi model tại máy qua MCP sẽ được bổ sung sau khi kiểm chứng chất lượng hỏi đáp.
 
 ## Vấn đề cần giải
 
@@ -29,7 +29,7 @@ Repo Harness trước đây mang tên FLOW, nay là `baodhg/FLOW-Harness`. Tài 
 
 ## Hiện có gì
 
-Bản nền 0.1 chỉ đọc: `doctor`, `search`, `context`, `bench`. Chưa hỏi đáp bằng model, chưa sửa mã, model mặc định đã chọn theo số đo thật (xem [lộ trình](roadmap.md)).
+Bản 0.1 chỉ đọc mã qua `mcp`, `ask`, `doctor`, `search`, `context`, `bench`. Lệnh `mcp-access` quản lý quyền cá nhân. FLOW chưa sửa mã, `ask` đã qua cổng M2 ngày 2026-12-26, model mặc định đã chọn theo số đo thật (xem [lộ trình](roadmap.md)).
 
 ## Không làm lúc này
 
@@ -37,7 +37,6 @@ Bản nền 0.1 chỉ đọc: `doctor`, `search`, `context`, `bench`. Chưa hỏ
 - Dịch vụ trên mây, tài khoản, đồng bộ nhiều máy.
 - Tự huấn luyện model từ đầu.
 - Gợi ý khi gõ (REQ-003).
-- Giao diện trong trình duyệt và trang giới thiệu, cho tới khi M2 qua cổng (ADR-0010). Desk làm trong mốc W, song song M2 (ADR-0014).
 
 ## Điều còn mở
 
