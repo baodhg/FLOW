@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
+use flow_local::{LinkedGit, linked_git};
 use flow_terminal::{OutputCopy, TerminalConfig};
 
 use crate::agent_launch::{Family, Network, StateFolder};
@@ -17,6 +18,9 @@ const FAILED_EXIT_CODES: [u32; 2] = [65, 71];
 const REPORT_BYTES: usize = 4096;
 const OWNER_ONLY_FOLDER: u32 = 0o700;
 const ZSH_TEMPORARY_PREFIX: &str = "TMPPREFIX";
+const GIT_FOLDERS: [&str; 3] = ["objects", "refs", "logs"];
+const GIT_FILES: [&str; 3] = ["packed-refs", "packed-refs.lock", "packed-refs.new"];
+const GIT_POINTERS: [&str; 3] = ["commondir", "gitdir", "config.worktree"];
 const TERMINAL_DEVICES: &str = r#"(allow file-write*
   (literal "/dev/null")
   (literal "/dev/tty")
@@ -65,6 +69,7 @@ impl Drop for TemporaryFolder {
 struct WritableArea {
     folders: Vec<PathBuf>,
     prefixes: Vec<PathBuf>,
+    files: Vec<PathBuf>,
     read_only: Vec<PathBuf>,
 }
 
@@ -108,7 +113,9 @@ impl AgentSandbox {
         if let Some(state) = state {
             area.add_state(state, environment, &home)?;
         }
+        area.add_linked_git(&worktree);
         area.folders.push(worktree);
+        area.files.push(sibling(hook_state)?);
         for folder in &area.folders {
             require(
                 !home.starts_with(folder),
@@ -135,7 +142,7 @@ impl AgentSandbox {
         area.folders.push(temporary.0.clone());
         Ok(Self {
             program: program.to_path_buf(),
-            profile: profile(&area, &sibling(hook_state)?, Network::of(definition))?,
+            profile: profile(&area, Network::of(definition))?,
             environment: variables,
             temporary,
         })
@@ -172,6 +179,28 @@ pub(crate) fn failure(exit_code: u32, output: &OutputCopy) -> Option<String> {
 }
 
 impl WritableArea {
+    fn add_linked_git(&mut self, worktree: &Path) {
+        let marker = worktree.join(".git");
+        if !marker.is_file() {
+            return;
+        }
+        match linked_git(worktree) {
+            Ok(LinkedGit { common, admin }) => {
+                self.folders
+                    .extend(GIT_FOLDERS.map(|name| common.join(name)));
+                self.files.extend(GIT_FILES.map(|name| common.join(name)));
+                self.read_only
+                    .extend(GIT_POINTERS.map(|name| admin.join(name)));
+                self.folders.push(admin);
+            }
+            Err(error) => eprintln!(
+                "the agent cannot write Git data of {}: {error:#}",
+                worktree.display()
+            ),
+        }
+        self.read_only.push(marker);
+    }
+
     fn add_state(
         &mut self,
         state: &StateFolder,
@@ -211,7 +240,7 @@ impl WritableArea {
     }
 }
 
-fn profile(area: &WritableArea, hook_state: &Path, network: Network) -> Result<String> {
+fn profile(area: &WritableArea, network: Network) -> Result<String> {
     let folders = filters("subpath", &area.folders)?;
     let roots = filters("literal", &area.folders)?;
     let mut rules = vec![
@@ -222,9 +251,9 @@ fn profile(area: &WritableArea, hook_state: &Path, network: Network) -> Result<S
         "(deny file-write*)".to_owned(),
         TERMINAL_DEVICES.to_owned(),
         format!(
-            "(allow file-write* {folders} {} (literal {}))",
+            "(allow file-write* {folders} {} {})",
             filters("prefix", &area.prefixes)?,
-            quoted(hook_state)?
+            filters("literal", &area.files)?
         ),
         format!("(deny file-write-unlink {roots})"),
     ];
@@ -306,7 +335,7 @@ mod tests {
             folders: vec![PathBuf::from("/work")],
             ..WritableArea::default()
         };
-        let of = |network| profile(&area, Path::new("/state"), network).unwrap();
+        let of = |network| profile(&area, network).unwrap();
         assert!(!of(Network::Cloud).contains("network"));
         assert!(of(Network::Local).contains("(deny network*)"));
     }

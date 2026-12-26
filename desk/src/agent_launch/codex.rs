@@ -1,25 +1,27 @@
-use super::adapter::{Adapter, LaunchOptions, McpConfig, McpDelivery, Network, StateFolder};
-use super::{Choice, CliOption};
+use super::adapter::{
+    Adapter, DeskSandbox, FittedArguments, LaunchOptions, McpConfig, McpDelivery, Network,
+    StateFolder,
+};
+use super::{Choice, CliOption, readable};
 use crate::model_catalog;
 
-const DANGER_SANDBOX: &str = "danger-full-access";
-const CODEX_PERMISSION_OPTIONS: [&str; 9] = [
+const DESK_SANDBOX: &[&str] = &["--sandbox", "danger-full-access"];
+const SANDBOX_OPTIONS: [&str; 2] = ["-s", "--sandbox"];
+const AUTO_REVIEW: &[&str] = &[
+    "-c",
+    "approval_policy=on-request",
+    "-c",
+    "approvals_reviewer=auto_review",
+];
+const AUTO_REVIEW_OPTIONS: [&str; 2] = ["--approve-for-me", "--not-so-yolo"];
+const CODEX_PERMISSION_OPTIONS: [&str; 5] = [
     "-a",
     "--ask-for-approval",
-    "-s",
-    "--sandbox",
-    "--approve-for-me",
     "--dangerously-bypass-approvals-and-sandbox",
     "--yolo",
-    "--not-so-yolo",
     "--full-auto",
 ];
-const CODEX_PERMISSION_KEYS: [&str; 4] = [
-    "approval_policy",
-    "sandbox_mode",
-    "approvals_reviewer",
-    "sandbox_workspace_write",
-];
+const CODEX_PERMISSION_KEYS: [&str; 2] = ["approval_policy", "approvals_reviewer"];
 
 pub(super) const ADAPTER: Adapter = Adapter {
     program: "codex",
@@ -41,12 +43,16 @@ pub(super) const ADAPTER: Adapter = Adapter {
         ],
         efforts: &["low", "medium", "high", "xhigh", "max", "ultra"],
         ask: &[],
-        auto: &["--approve-for-me"],
+        auto: AUTO_REVIEW,
         full_access: &["--dangerously-bypass-approvals-and-sandbox"],
         model_flag: "-m",
         effort: |value| vec!["-c".to_owned(), format!("model_reasoning_effort={value}")],
         sets,
         is_unrestricted,
+        desk_sandbox: Some(DeskSandbox {
+            arguments: DESK_SANDBOX,
+            fit,
+        }),
     }),
     probe: Some(model_catalog::run_codex),
     resume: Some(|id| vec!["resume".to_owned(), id.to_owned()]),
@@ -90,6 +96,37 @@ fn sets(choice: Choice, option: &CliOption<'_>) -> bool {
 
 fn is_unrestricted(option: &CliOption<'_>) -> bool {
     ["--dangerously-bypass-approvals-and-sandbox", "--yolo"].contains(&option.name)
-        || (["-s", "--sandbox"].contains(&option.name) && option.value == Some(DANGER_SANDBOX))
-        || option.config() == Some(("sandbox_mode", DANGER_SANDBOX))
+        || (["-a", "--ask-for-approval"].contains(&option.name) && option.value == Some("never"))
+        || option.config() == Some(("approval_policy", "never"))
+}
+
+fn fit(typed: &[String]) -> FittedArguments {
+    let mut fitted = FittedArguments::default();
+    let mut left = typed.iter();
+    while let Some(argument) = left.next() {
+        if argument == "--" {
+            fitted.kept.push(argument.clone());
+            fitted.kept.extend(left.cloned());
+            break;
+        }
+        if AUTO_REVIEW_OPTIONS.contains(&argument.as_str()) {
+            let words = AUTO_REVIEW.iter().map(|word| (*word).to_owned());
+            fitted.kept.extend(words);
+        } else if SANDBOX_OPTIONS.contains(&argument.as_str()) {
+            let words: Vec<_> = std::iter::once(argument)
+                .chain(left.next())
+                .cloned()
+                .collect();
+            fitted.dropped.push(readable(&words));
+        } else if argument.starts_with("--sandbox=")
+            || (argument.starts_with("-s") && !argument.starts_with("--"))
+        {
+            fitted
+                .dropped
+                .push(readable(std::slice::from_ref(argument)));
+        } else {
+            fitted.kept.push(argument.clone());
+        }
+    }
+    fitted
 }

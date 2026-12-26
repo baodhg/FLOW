@@ -255,7 +255,10 @@ fn tiếp_tục_phiên_chạy_lệnh_của_agent_trong_đúng_thư_mục_cũ() {
     desk.resume(CODEX_ID).unwrap();
     assert_eq!(
         desk.recorded("codex"),
-        format!("{}\nresume\n{CODEX_ID}\n--search\nend\n", repo.display())
+        format!(
+            "{}\nresume\n{CODEX_ID}\n--sandbox\ndanger-full-access\n--search\nend\n",
+            repo.display()
+        )
     );
     desk.call("stop_agent_session", json!({ "id": session["id"] }))
         .unwrap();

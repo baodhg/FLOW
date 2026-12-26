@@ -57,7 +57,7 @@ const agent = (name: string, family: AgentFamily | null, provider: string, enabl
   choices: models ? { models, efforts: ["low", "medium", "high"] } : null,
   added: [],
   set_by_arguments: [],
-  is_unrestricted: false,
+  is_unrestricted: false, desk_sandbox: family === "codex" ? "--sandbox danger-full-access" : null, dropped_arguments: [],
 });
 
 let agents: AgentList = {

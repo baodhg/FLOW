@@ -99,7 +99,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/main.rs` | Đọc tham số, in kết quả, chọn mã thoát |
 | `src/mcp_protocol.rs` | Vòng đời giao thức MCP stdio |
 | `src/mcp_tools.rs` | Khai báo và thực thi công cụ MCP |
-| `src/mcp_worktree.rs` | Kiểm tra liên kết Git hai chiều, đường dẫn thật, thiết bị và inode trong suốt phiên MCP |
+| `src/mcp_worktree.rs` | Kiểm tra liên kết Git hai chiều, đường dẫn thật, thiết bị và inode trong suốt phiên MCP; tìm phần Git của worktree liên kết cho sandbox của Desk |
 | `src/mcp_access.rs` | Kiểm tra danh tính repo, đọc và lưu quyền MCP |
 | `src/commands.rs` | Tham số và phần soạn kết quả của từng lệnh |
 
@@ -272,7 +272,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/format.ts` | Định dạng số |
 | `ui/src/format.test.ts` | Test đơn vị bộ nhớ, tốc độ, phần trăm |
 | `ui/src/agentArguments.ts` | Tách tham số và `KEY=VALUE` gõ vào, gộp chip, tên các mức quyền |
-| `ui/src/agentArguments.test.ts` | Test tách tham số, chip và biến môi trường |
+| `ui/src/agentArguments.test.ts` | Test tách tham số, chip, ghi chú sandbox và biến môi trường |
 | `ui/src/agentText.ts` | Tên phiên, nhãn và loại nhà cung cấp (mây hay tại máy), thời gian chạy, văn bản dán vào agent |
 | `ui/src/agentText.test.ts` | Test tên, thời gian và văn bản dán |
 | `ui/src/mcpServers.ts` | Kiểu, nhãn quyền và cách trích dẫn đường dẫn cho lệnh CLI của FLOW MCP, trạng thái server dùng chung |

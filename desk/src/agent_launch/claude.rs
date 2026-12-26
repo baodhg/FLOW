@@ -27,6 +27,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
         effort: |value| vec!["--effort".to_owned(), value.to_owned()],
         sets,
         is_unrestricted,
+        desk_sandbox: None,
     }),
     probe: Some(model_catalog::run_claude),
     resume: Some(|id| vec!["--resume".to_owned(), id.to_owned()]),

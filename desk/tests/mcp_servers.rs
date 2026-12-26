@@ -571,8 +571,9 @@ fn codex_nhận_server_qua_cờ_c_và_bí_mật_chỉ_nằm_trong_môi_trường
     let (runtime, id) = launched(&bench, &one, "codex");
     let arguments = fs::read_to_string(bench.at("bin/codex.arguments")).unwrap();
     let words: Vec<&str> = arguments.lines().collect();
-    assert_eq!(words.len(), 5, "{arguments}");
-    assert_eq!((words[0], words[2], words[4]), ("-c", "-c", "--typed"));
+    assert_eq!(words.len(), 7, "{arguments}");
+    assert_eq!((words[0], words[2], words[6]), ("-c", "-c", "--typed"));
+    assert_eq!(words[4..6], ["--sandbox", "danger-full-access"]);
     assert!(!arguments.contains("hunter"));
     let entry = |word: &str| -> toml_edit::DocumentMut { word.parse().unwrap() };
     let db = entry(words[1]);

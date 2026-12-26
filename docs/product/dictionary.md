@@ -249,6 +249,8 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AddedArguments.text` | chuỗi | Cờ và giá trị, đã đặt dấu nháy |
 | `AgentInfo.set_by_arguments` | danh sách `permission`, `model`, `effort` | Mục đã đặt trong tham số nên FLOW không thêm cờ |
 | `AgentInfo.is_unrestricted` | đúng hoặc sai | Lệnh cho agent toàn quyền |
+| `AgentInfo.desk_sandbox` | chuỗi hoặc null | Tham số Desk thêm khi giữ sandbox thay CLI |
+| `AgentInfo.dropped_arguments` | danh sách chuỗi | Tham số sandbox người dùng gõ mà Desk bỏ qua |
 | `AgentList.agents` | danh sách `AgentInfo` | Agent đã cấu hình và hai agent mặc định, kể cả khi không tìm thấy chương trình |
 | `AgentList.permission` | như `agent_permission` | Quyền chung của mọi agent |
 | `AgentList.path_error` | `ErrorBody` hoặc null | Lý do không lấy được `PATH` của shell đăng nhập; khác null thì đang dùng `PATH` hiện có |

@@ -76,7 +76,7 @@ Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [A
 - Chỉ khi người dùng bấm `Làm mới` trong Cài đặt Agents, IPC `refresh_agent_models` mới chạy probe model. Rust lấy đúng chương trình đã lưu và đã qua hộp xác nhận, tìm bằng PATH của shell đăng nhập, rồi tự ghép lệnh cố định `claude -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --settings '{"disableAllHooks":true}'` hoặc `codex -c approval_policy=on-request -c features.plugins=false app-server`; trang không gửi chương trình, tham số hay môi trường probe. Probe dùng stdin, stdout và stderr dạng pipe, chạy trong `/tmp`, chỉ nhận dòng stdout hoàn chỉnh kết thúc bằng `\n` khi dòng đó parse thành JSON khớp phản hồi cần tìm, có tối đa 8 giây và 64 KiB đầu ra. Khi kết thúc, lỗi hoặc quá hạn, Desk dừng cả nhóm tiến trình rồi chờ tiến trình chính kết thúc. FLOW không ghi tệp; danh sách, nguồn, thời điểm và lỗi chỉ ở bộ nhớ Desk. Probe không chạy khi mở trang hoặc lưu cấu hình. Agent `Khác` báo rõ là không hỗ trợ. Lỗi giữ danh sách trước đó và hiện nguyên nhân. CLI vẫn có thể dùng tài khoản của người dùng và tự gửi dữ liệu tới nhà cung cấp theo hành vi của nó.
 - Giá trị biến môi trường không hiện trong hộp và không gửi về trang sau khi lưu; trang chỉ nhận tên. Giá trị nằm dạng chữ thường trong `settings.json`, như mọi mục khác của tệp này.
 - Vì có thể chứa giá trị bí mật, `settings.json` luôn được ghi vào tệp tạm mới tạo cùng thư mục với quyền `0600` rồi đổi tên đè lên, nên tệp đang mở quyền rộng hơn cũng về `0600` ở lần ghi kế tiếp.
-- Quyền mặc định của agent là hỏi từng lần: `claude` chạy với `--permission-mode manual`, vì không có cờ thì Claude Code có thể tự vào auto mode (đo với bản 2.1.358 ngày 2026-12-26); `codex` chạy không kèm cờ quyền nên theo cấu hình Codex của người dùng. Tự duyệt an toàn dùng `--permission-mode auto` và `--approve-for-me`; Toàn quyền dùng `--dangerously-skip-permissions` và `--dangerously-bypass-approvals-and-sandbox`. Tham số người dùng gõ đã có cờ quyền thì FLOW không thêm cờ nào. Hộp xác nhận cảnh báo khi lệnh cho toàn quyền, kể cả khi cờ do người dùng gõ. Bật tắt agent không đổi chương trình, tham số hay môi trường nên không hỏi.
+- Quyền mặc định của agent là hỏi từng lần: `claude` chạy với `--permission-mode manual`, vì không có cờ thì Claude Code có thể tự vào auto mode (đo với bản 2.1.358 ngày 2026-12-26); `codex` không nhận cờ duyệt lệnh nên theo cấu hình Codex của người dùng. Tự duyệt an toàn dùng `--permission-mode auto` cho Claude, và `-c approval_policy=on-request -c approvals_reviewer=auto_review` cho Codex, vì Codex không nhận `--approve-for-me` cùng `--sandbox`; Toàn quyền dùng `--dangerously-skip-permissions` và `--dangerously-bypass-approvals-and-sandbox`. Tham số người dùng gõ đã có cờ quyền thì FLOW không thêm cờ nào. Hộp xác nhận cảnh báo khi lệnh cho toàn quyền, kể cả khi cờ do người dùng gõ. Bật tắt agent không đổi chương trình, tham số hay môi trường nên không hỏi.
 - Cấu hình repo và attributes không được phép khiến FLOW chạy chương trình.
 - Đọc, tạo và xoá worktree đều đi qua `run_git` của lõi. Lệnh Git ghi tắt hook và fsmonitor, cố định attributes rỗng, cách ly config hệ thống/toàn cục, và ghi đè mọi filter, clean/smudge/process, textconv và diff command tìm thấy trong config repo.
 - Đọc trạng thái và diff yêu cầu Git 2.40 trở lên để cố định nguồn attributes về cây rỗng; phiên bản cũ phải báo lỗi.
@@ -149,6 +149,8 @@ Theo [ADR-0025](../decisions/ADR-0025-local-agents-in-sandbox.md), mọi phiên 
 - Vùng ghi gồm: worktree của phiên, thư mục trạng thái adapter khai báo, một thư mục tạm riêng của phiên, tệp trạng thái hook của Desk và thiết bị terminal. Mọi chỗ ghi khác bị chặn, kể cả repo gốc, worktree khác và phần còn lại của thư mục nhà.
 - Đường dẫn được chuẩn hoá bằng realpath trước khi vào profile, rồi thoát dấu `"` và `\`. Thư mục chứa cả thư mục nhà, hoặc thư mục chạy nằm ngoài worktree, thì Desk từ chối mở agent.
 - Thư mục tạm có quyền `0700`, được truyền qua `TMPDIR`, `TMPPREFIX` của zsh và `CLAUDE_CODE_TMPDIR`, và bị xoá khi phiên kết thúc. `/tmp` dùng chung không ghi được.
+- Với worktree liên kết, người dùng chốt ngày 2026-12-26 cho agent ghi phần Git cần để commit: `.git/worktrees/<tên>` của chính phiên, `.git/objects`, `.git/refs`, `.git/logs` và `.git/packed-refs` cùng tệp tạm của nó. Phần còn lại của `.git` ở repo gốc vẫn bị chặn, gồm `hooks`, `config`, `info` và thư mục của worktree khác. Tệp `.git` của worktree cùng `commondir`, `gitdir` và `config.worktree` của phiên cũng chỉ đọc, để agent không trỏ Git sang cấu hình khác.
+- Desk chỉ mở phần Git này khi liên kết hai chiều giữa worktree và repo gốc khớp nhau và không có symlink. Liên kết trỏ ra ngoài repo gốc hoặc sang worktree khác thì không mở thêm vùng ghi nào; agent vẫn chạy nhưng không commit được, và Desk ghi lý do ra stderr.
 - Claude ghi được `~/.claude`, thư mục trong `CLAUDE_CONFIG_DIR`, các tệp `~/.claude.json*`, và keychain đăng nhập cùng tệp khoá của nó, vì Claude Code lưu khoá đăng nhập ở đó. `settings.json` chỉ đọc.
 - Codex ghi được `~/.codex` và thư mục trong `CODEX_HOME`. `hooks.json` và `packages` chỉ đọc. `config.toml` phải ghi được, vì thử thật cho thấy Codex không mở được thư mục mới nếu không lưu được lựa chọn tin cậy.
 - Agent có adapter khai báo `Local`, hoặc có nhà cung cấp là `local` hay `Tại máy`, chỉ kết nối được loopback. DNS, UDP ra ngoài và dịch vụ tải nền `nsurlsessiond` của macOS đều bị chặn. Agent khác ra được mọi địa chỉ, vì Seatbelt không lọc theo tên miền.
@@ -158,12 +160,18 @@ Theo [ADR-0025](../decisions/ADR-0025-local-agents-in-sandbox.md), mọi phiên 
 Giới hạn:
 
 - Đọc tệp không bị chặn, vì agent cần đọc toolchain, shell và cấu hình. Agent trên mây vẫn đọc được mọi tệp người dùng đọc được và gửi ra mạng.
-- Trong worktree phụ, dữ liệu Git nằm ở repo gốc nên `git add` và `git commit` của agent bị chặn; `git status` và `git diff` vẫn chạy. Mở agent ngay tại cây chính thì `.git` nằm trong vùng ghi.
+- Agent trong worktree liên kết vẫn đổi được ref và reflog của nhánh khác trong cùng repo, và xoá được đối tượng Git, vì mọi worktree dùng chung các phần này.
+- Mở agent ngay tại cây chính thì cả `.git`, gồm `hooks` và `config`, nằm trong vùng ghi.
+- `/usr/bin/git` của macOS có thể in lỗi không tạo được tệp cache `xcrun_db`; lệnh Git vẫn chạy.
 - Các thư mục cache ngoài worktree như `~/.npm` hay `~/.cargo` không ghi được, nên lệnh cần tải gói có thể hỏng. Server MCP dạng lệnh cũng vậy.
 - Seatbelt chặn chương trình setuid, nên `ps` và `crontab` không chạy được.
 - Agent vẫn sửa được cấu hình có thể chạy lệnh ở lần mở sau ngoài Desk: `~/.claude.json`, plugin và skill của Claude, `config.toml` của Codex, và mọi script trong worktree. Người dùng cần xem diff trước khi chạy mã của worktree.
 - Agent trên mây gọi được socket của dịch vụ khác trên máy. Dịch vụ đó chạy ngoài sandbox; ví dụ Docker có thể ghi thay agent ra ngoài vùng cho phép.
 - Lệnh setup, archive, terminal, kiểm server MCP và lệnh hỏi danh sách model không nằm trong sandbox này.
+
+Sandbox của Codex do Desk giữ. Người dùng chốt ngày 2026-12-26: Desk luôn chạy Codex với `--sandbox danger-full-access` bên trong Seatbelt, ở mọi mức quyền. Mức quyền của Desk chỉ quyết định chính sách duyệt lệnh. Desk bỏ `-s` và `--sandbox` người dùng gõ, và nêu tên phần bị bỏ trong Cài đặt lẫn hộp xác nhận. Cờ sandbox không làm Codex bị báo toàn quyền; chỉ cờ bỏ duyệt lệnh, như `--yolo` hay `-a never`, mới bị báo.
+
+Ở mức hỏi từng lần, chính Codex quyết định lúc nào cần hỏi. Khi không còn sandbox riêng, Codex có thể chạy lệnh trong vùng cho phép mà không hỏi. Điều này chưa kiểm được trong giao diện Codex thật.
 
 Seatbelt không cho lồng sandbox. Thử thật ngày 2026-12-26 trên macOS 27.3:
 
@@ -174,7 +182,7 @@ Seatbelt không cho lồng sandbox. Thử thật ngày 2026-12-26 trên macOS 27
 | Codex CLI 0.173.0 | `workspace-write` | Lệnh shell hỏng với cùng lỗi |
 | Codex CLI 0.173.0 | `danger-full-access` | Lệnh shell chạy được; ghi ra thư mục nhà bị chặn |
 
-Desk chưa đổi cài đặt sandbox riêng của CLI. Vì vậy Codex với quyền mặc định có thể không chạy được lệnh shell trong Desk cho tới khi người dùng chốt cách xử lý. Khi sandbox riêng của CLI tắt, lớp còn hiệu lực là sandbox của Desk.
+Dòng cuối là cách Desk chạy Codex. Desk không đổi cài đặt sandbox riêng của Claude Code; bật sandbox đó thì mọi lệnh Bash trong Desk hỏng. Lớp còn hiệu lực trong các dòng chạy được là sandbox của Desk.
 
 ## Quyền MCP theo repo
 

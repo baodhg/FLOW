@@ -84,6 +84,18 @@ pub(super) struct LaunchOptions {
     pub effort: fn(&str) -> Vec<String>,
     pub sets: fn(Choice, &CliOption<'_>) -> bool,
     pub is_unrestricted: fn(&CliOption<'_>) -> bool,
+    pub desk_sandbox: Option<DeskSandbox>,
+}
+
+pub(super) struct DeskSandbox {
+    pub arguments: &'static [&'static str],
+    pub fit: fn(&[String]) -> FittedArguments,
+}
+
+#[derive(Default)]
+pub(super) struct FittedArguments {
+    pub kept: Vec<String>,
+    pub dropped: Vec<String>,
 }
 
 impl LaunchOptions {

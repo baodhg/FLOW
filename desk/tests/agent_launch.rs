@@ -172,7 +172,7 @@ fn agent_chạy_đúng_tham_số_và_biến_môi_trường_đã_xác_nhận() ->
     let seen = fs::read_to_string(repo.join("seen"))?;
     let session = seen
         .strip_prefix(
-            "--approve-for-me|-m|gpt-6-sol|-c|model_reasoning_effort=low|a b|$HOME;x|mine|",
+            "--sandbox|danger-full-access|-c|approval_policy=on-request|-c|approvals_reviewer=auto_review|-m|gpt-6-sol|-c|model_reasoning_effort=low|a b|$HOME;x|mine|",
         )
         .ok_or_else(|| seen.clone())?;
     assert_ne!(session, "mine|");
@@ -323,4 +323,42 @@ fn path_hiện_có_được_giữ_khi_không_hỏi_shell() {
             .find(|file| file.is_file())
             .map(OsString::from)
     );
+}
+
+#[test]
+fn codex_giả_nhận_cờ_sandbox_của_desk_ở_cả_mức_hỏi_và_tự_động() -> TestResult {
+    for (permission, approval) in [
+        (Permission::Ask, ""),
+        (
+            Permission::Auto,
+            "-c|approval_policy=on-request|-c|approvals_reviewer=auto_review|",
+        ),
+    ] {
+        let home = TempDir::new()?;
+        let codex = program(
+            &home.path().join("tools/codex"),
+            "printf '%s|' \"$@\" > seen",
+        )?;
+        let registry = registry(home.path(), SearchPath::inherited());
+        registry.save_launch(
+            &AgentChange::Agent {
+                name: "codex".to_owned(),
+                program: codex.to_string_lossy().into_owned(),
+                model: None,
+                effort: None,
+                permission: Some(permission),
+                arguments: vec!["-s".to_owned(), "read-only".to_owned()],
+                environment: vec![state_in(home.path(), "CODEX_HOME")],
+            },
+            |review| !review.to_string().contains("Toàn quyền"),
+        )?;
+        registry.set_agent_enabled("codex", true)?;
+        let repo = repository(home.path())?;
+        run(registry, "codex", &repo)?;
+        assert_eq!(
+            fs::read_to_string(repo.join("seen"))?,
+            format!("--sandbox|danger-full-access|{approval}")
+        );
+    }
+    Ok(())
 }

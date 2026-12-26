@@ -5,6 +5,7 @@ use std::fs;
 use std::net::TcpListener;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -79,6 +80,41 @@ impl Bench {
         self.run(&self.agent(provider, &script))?;
         Ok(fs::read_to_string(report)?)
     }
+}
+
+fn git(folder: &Path, arguments: &[&str]) -> Result<String, Box<dyn Error>> {
+    let output = Command::new("/usr/bin/git")
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+        ])
+        .args(arguments)
+        .current_dir(folder)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into_owned().into());
+    }
+    Ok(String::from_utf8(output.stdout)?)
+}
+
+fn linked_bench() -> Result<(Bench, PathBuf), Box<dyn Error>> {
+    let bench = Bench::new()?;
+    let main = bench.home.join("main");
+    fs::create_dir(&main)?;
+    git(&main, &["init", "-q", "-b", "main"])?;
+    git(&main, &["commit", "-q", "--allow-empty", "-m", "base"])?;
+    git(&main, &["pack-refs", "--all"])?;
+    for name in ["one", "two"] {
+        let tree = bench.home.join("trees").join(name);
+        fs::remove_dir(&tree)?;
+        let tree = tree.to_string_lossy().into_owned();
+        git(&main, &["worktree", "add", "-q", "-b", name, &tree])?;
+    }
+    Ok((bench, main))
 }
 
 fn ended(supervisor: &AgentSupervisor, id: u64) -> Result<AgentSessionInfo, Box<dyn Error>> {
@@ -317,5 +353,108 @@ fn sandbox_không_dựng_được_thì_phiên_lỗi_có_nguyên_nhân() -> TestR
     assert!(error.contains("unbound variable: nope"), "{error}");
     assert_eq!(supervisor.session(id).ok_or("missing")?.state, "failed");
     assert!(!bench.worktree.join("ran").exists());
+    Ok(())
+}
+
+#[test]
+fn agent_trong_worktree_liên_kết_add_và_commit_được_nhánh_của_mình() -> TestResult {
+    let (bench, main) = linked_bench()?;
+    let said = bench.said(
+        "Example",
+        "echo a > a; git add a; git -c user.name=A -c user.email=a@example.invalid commit -qm mine; git pack-refs --all; echo code=$?; git status --short",
+    )?;
+    let said: Vec<_> = said
+        .lines()
+        .filter(|line| !line.contains("xcrun_db"))
+        .collect();
+    assert_eq!(said, ["code=0", "?? report"]);
+    assert_eq!(git(&main, &["log", "-1", "--format=%s", "one"])?, "mine\n");
+    assert_eq!(git(&main, &["log", "-1", "--format=%s", "main"])?, "base\n");
+    Ok(())
+}
+
+#[test]
+fn agent_trong_worktree_liên_kết_không_ghi_được_phần_chạy_lệnh_của_git() -> TestResult {
+    let (bench, main) = linked_bench()?;
+    let common = main.join(".git");
+    let session = common.join("worktrees/one");
+    fs::create_dir_all(common.join("hooks"))?;
+    fs::create_dir_all(common.join("info"))?;
+    let blocked = [
+        common.join("hooks/pre-commit"),
+        common.join("config"),
+        common.join("config.lock"),
+        common.join("info/attributes"),
+        common.join("HEAD"),
+        common.join("other"),
+        common.join("worktrees/two/HEAD"),
+        session.join("commondir"),
+        session.join("gitdir"),
+        session.join("config.worktree"),
+        bench.worktree.join(".git"),
+        main.join("file"),
+    ];
+    let before: Vec<_> = blocked.iter().map(|path| fs::read(path).ok()).collect();
+    let mut script = String::new();
+    for path in &blocked {
+        script.push_str(&format!(
+            "echo x > '{0}'; echo x > n; mv -f n '{0}'; ",
+            path.display()
+        ));
+    }
+    for folder in ["refs", "objects", "logs", "worktrees/one"] {
+        script.push_str(&format!("mv '{}' moved; ", common.join(folder).display()));
+    }
+    let said = bench.said("Example", &format!("{script} echo end"))?;
+    assert!(said.ends_with("end\n"), "{said}");
+    let after: Vec<_> = blocked.iter().map(|path| fs::read(path).ok()).collect();
+    assert_eq!(before, after, "{said}");
+    assert!(!bench.worktree.join("moved").exists(), "{said}");
+    Ok(())
+}
+
+#[test]
+fn gitdir_trỏ_ra_ngoài_repo_gốc_thì_không_mở_thêm_vùng_ghi() -> TestResult {
+    let (bench, main) = linked_bench()?;
+    let common = main.join(".git");
+    let session = common.join("worktrees/one");
+    let pointer = bench.worktree.join(".git");
+    let other = bench.home.join("other");
+    fs::create_dir(&other)?;
+    git(&other, &["init", "-q"])?;
+    let foreign = other.join(".git/worktrees/one");
+    fs::create_dir_all(&foreign)?;
+    fs::write(foreign.join("commondir"), "../..\n")?;
+    fs::write(foreign.join("gitdir"), "/elsewhere/.git\n")?;
+    let two = common.join("worktrees/two");
+    let forged = [
+        (&pointer, format!("gitdir: {}\n", foreign.display())),
+        (&pointer, format!("gitdir: {}\n", two.display())),
+        (
+            &session.join("commondir"),
+            format!("{}\n", other.join(".git").display()),
+        ),
+    ];
+    for (file, text) in forged {
+        let kept = fs::read(file)?;
+        fs::write(file, &text)?;
+        let mut script = String::new();
+        for folder in [&common, &other.join(".git")] {
+            for place in ["refs", "objects", "worktrees/one", "worktrees/two"] {
+                script.push_str(&format!(
+                    "touch '{}/planted'; ",
+                    folder.join(place).display()
+                ));
+            }
+        }
+        let said = bench.said("Example", &format!("{script} echo end"))?;
+        assert!(said.ends_with("end\n"), "{said}");
+        assert_eq!(
+            said.matches("Operation not permitted").count(),
+            7,
+            "{text}{said}"
+        );
+        fs::write(file, kept)?;
+    }
     Ok(())
 }
