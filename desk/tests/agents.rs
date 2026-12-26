@@ -261,7 +261,7 @@ fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> Test
     store.reset()?;
     store.record(HookEvent {
         session_id: None,
-        session,
+        session: session.clone(),
         event: "waiting".to_owned(),
         question: Some("Allow a different and much longer command?".to_owned()),
         at_ms: 2,
@@ -272,6 +272,23 @@ fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> Test
         Some("Allow a different and much longer command?")
     );
     assert_eq!(latest.invalid_hook_lines, 1);
+    for turn in 0..5 {
+        for (event, offset) in [("working", 0), ("done", 100000)] {
+            store.record(HookEvent {
+                session_id: None,
+                session: session.clone(),
+                event: event.to_owned(),
+                question: None,
+                at_ms: 10 + turn * 101000 + offset,
+            })?;
+        }
+    }
+    for _ in 0..2 {
+        let info = serde_json::to_value(supervisor.session(id).unwrap())?;
+        assert_eq!(info["health"]["sample_count"], 5);
+        assert_eq!(info["health"]["stall_after_seconds"], 200);
+        assert_eq!(info["health"]["status"], "turn_done");
+    }
     supervisor.stop(id)?;
     Ok(())
 }

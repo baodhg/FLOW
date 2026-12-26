@@ -86,6 +86,8 @@ export interface WorktreeCommand {
 }
 
 export interface AgentHealth {
+  sample_count: number;
+  stall_after_seconds: number;
   status: "active" | "quiet" | "working" | "long_running" | "waiting_for_input"
     | "turn_done" | "stall_suspected" | "output_closed" | "unknown";
   quiet_seconds: number | null;
