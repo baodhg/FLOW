@@ -74,26 +74,33 @@ fn with(change: AgentChange, edit: impl FnOnce(&mut Value)) -> AgentChange {
 }
 
 #[test]
-fn mặc_định_claude_nhận_cờ_hỏi_từng_lần_và_codex_chạy_trơn() {
+fn mặc_định_claude_nhận_cờ_hỏi_từng_lần_và_codex_theo_sandbox_của_desk() {
     let bench = Bench::new(&json!({}));
     assert_eq!(bench.command("claude"), "claude --permission-mode manual");
-    assert_eq!(bench.command("codex"), "codex");
+    assert_eq!(
+        bench.command("codex"),
+        "codex --sandbox read-only -c approval_policy=on-request -c approvals_reviewer=user"
+    );
     assert_eq!(bench.registry.list().unwrap().permission, Permission::Ask);
 }
 
 #[test]
 fn ba_mức_quyền_ra_đúng_cờ_của_từng_agent() {
     for (permission, claude, codex) in [
-        ("ask", "claude --permission-mode manual", "codex"),
+        (
+            "ask",
+            "claude --permission-mode manual",
+            "codex --sandbox read-only -c approval_policy=on-request -c approvals_reviewer=user",
+        ),
         (
             "auto",
             "claude --permission-mode auto",
-            "codex --approve-for-me",
+            "codex --sandbox danger-full-access -c approval_policy=on-request -c approvals_reviewer=auto_review",
         ),
         (
             "full_access",
             "claude --dangerously-skip-permissions",
-            "codex --dangerously-bypass-approvals-and-sandbox",
+            "codex --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox",
         ),
     ] {
         let bench = Bench::new(&json!({ "agent_permission": permission }));
@@ -126,7 +133,7 @@ fn quyền_riêng_của_agent_thắng_quyền_chung_và_agent_lạ_không_nhận
     assert_eq!(bench.command("mine"), "/bin/echo 'hi there'");
     assert_eq!(
         bench.command("codex"),
-        "codex --dangerously-bypass-approvals-and-sandbox"
+        "codex --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox"
     );
 }
 
@@ -180,24 +187,20 @@ fn model_và_mức_suy_luận_thành_cờ_đứng_trước_tham_số_người_d�
         .unwrap();
     assert_eq!(
         bench.command("codex"),
-        "codex --approve-for-me -m gpt-6-sol -c model_reasoning_effort=xhigh"
+        "codex --sandbox danger-full-access -c approval_policy=on-request -c approvals_reviewer=auto_review -m gpt-6-sol -c model_reasoning_effort=xhigh"
     );
 }
 
 #[test]
 fn tham_số_đã_có_cờ_thì_không_thêm_cờ_nữa() {
-    let cases: [(&str, &[&str]); 12] = [
+    let cases: [(&str, &[&str]); 8] = [
         ("claude", &["--permission-mode", "plan"]),
         ("claude", &["--permission-mode=plan"]),
         ("claude", &["--allowedTools", "Bash"]),
         ("claude", &["--dangerously-skip-permissions"]),
         ("codex", &["-a", "never"]),
         ("codex", &["-anever"]),
-        ("codex", &["--sandbox=read-only"]),
-        ("codex", &["-sread-only"]),
         ("codex", &["-c", "approval_policy=never"]),
-        ("codex", &["-csandbox_mode=read-only"]),
-        ("codex", &["--config=sandbox_workspace_write.x=1"]),
         ("codex", &["--full-auto"]),
     ];
     for (name, arguments) in cases {
@@ -209,7 +212,10 @@ fn tham_số_đã_có_cờ_thì_không_thêm_cờ_nữa() {
             .unwrap();
         assert_eq!(
             bench.command(name),
-            format!("{name} {}", arguments.join(" "))
+            match name {
+                "codex" => format!("codex --sandbox danger-full-access {}", arguments.join(" ")),
+                _ => format!("{name} {}", arguments.join(" ")),
+            }
         );
         let list = bench.registry.list().unwrap();
         let shown = list.agents.iter().find(|agent| agent.name == name).unwrap();
@@ -232,7 +238,7 @@ fn tham_số_đã_có_cờ_thì_không_thêm_cờ_nữa() {
         assert!(
             bench
                 .command("codex")
-                .starts_with("codex --approve-for-me ")
+                .starts_with("codex --sandbox danger-full-access -c approval_policy=on-request -c approvals_reviewer=auto_review ")
         );
     }
     let bench = Bench::new(&json!({}));
@@ -245,7 +251,7 @@ fn tham_số_đã_có_cờ_thì_không_thêm_cờ_nữa() {
         .unwrap();
     assert_eq!(
         bench.command("codex"),
-        "codex --model=gpt-5.5 -cmodel_reasoning_effort=high"
+        "codex --sandbox read-only -c approval_policy=on-request -c approvals_reviewer=user --model=gpt-5.5 -cmodel_reasoning_effort=high"
     );
 }
 
@@ -334,8 +340,8 @@ fn cờ_toàn_quyền_gõ_tay_cũng_bị_cảnh_báo() {
         ("claude", json!(["--permission-mode", "bypassPermissions"])),
         ("claude", json!(["--permission-mode=bypassPermissions"])),
         ("codex", json!(["--yolo"])),
-        ("codex", json!(["-s", "danger-full-access"])),
-        ("codex", json!(["-csandbox_mode=danger-full-access"])),
+        ("codex", json!(["-anever"])),
+        ("codex", json!(["-capproval_policy=never"])),
     ] {
         let review = bench
             .save(with(agent(name), |change| {
@@ -363,7 +369,10 @@ fn đổi_quyền_chung_nêu_mọi_agent_bị_đổi() {
         })
         .unwrap();
     let text = review.to_string();
-    assert!(text.contains("codex --dangerously-bypass"), "{text}");
+    assert!(
+        text.contains("codex --sandbox danger-full-access --dangerously-bypass"),
+        "{text}"
+    );
     assert!(!text.contains("claude"), "{text}");
     assert_eq!(bench.saved()["agent_permission"], "full_access");
     bench
@@ -598,7 +607,17 @@ fn bí_danh_dùng_đúng_model_cờ_tiếp_tục_và_cách_nhận_mcp_của_chư
         ),
         (
             "/opt/bin/codex",
-            &["resume", "session", "--search"][..],
+            &[
+                "resume",
+                "session",
+                "--sandbox",
+                "read-only",
+                "-c",
+                "approval_policy=on-request",
+                "-c",
+                "approvals_reviewer=user",
+                "--search",
+            ][..],
             "gpt-5.5",
             Some(BlockReason::EventStream),
         ),
@@ -630,4 +649,62 @@ fn bí_danh_dùng_đúng_model_cờ_tiếp_tục_và_cách_nhận_mcp_của_chư
         block_reason(Family::of(&agent), &connection(Transport::Http)),
         Some(BlockReason::NoServerFlag)
     );
+}
+
+#[test]
+fn sandbox_của_codex_do_desk_giữ_và_không_bị_báo_toàn_quyền() {
+    for (permission, sandbox) in [
+        ("ask", "--sandbox read-only"),
+        ("auto", "--sandbox danger-full-access"),
+    ] {
+        let bench = Bench::new(&json!({ "agent_permission": permission }));
+        let expected = bench.command("codex");
+        for (typed, dropped) in [
+            (json!([]), vec![]),
+            (json!(["-s", "workspace-write"]), vec!["-s workspace-write"]),
+            (
+                json!(["--sandbox=danger-full-access", "-sworkspace-write"]),
+                vec!["--sandbox=danger-full-access", "-sworkspace-write"],
+            ),
+        ] {
+            let change = with(agent("codex"), |change| change["arguments"] = typed.clone());
+            if !dropped.is_empty() {
+                let review = bench.save(change).unwrap();
+                let text = review.to_string();
+                assert!(!review.is_unrestricted(), "{text}");
+                assert!(text.contains("Sandbox do Desk giữ"), "{text}");
+                assert!(dropped.iter().all(|word| text.contains(word)), "{text}");
+            }
+            assert_eq!(bench.command("codex"), expected);
+            let listed = serde_json::to_value(bench.registry.list().unwrap()).unwrap();
+            let codex = listed["agents"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|agent| agent["name"] == "codex")
+                .unwrap();
+            assert_eq!(codex["is_unrestricted"], false, "{typed}");
+            assert_eq!(codex["desk_sandbox"], sandbox);
+            assert_eq!(codex["dropped_arguments"], json!(dropped));
+            assert_eq!(codex["set_by_arguments"], json!([]));
+        }
+    }
+}
+
+#[test]
+fn cờ_tự_duyệt_gõ_tay_của_codex_được_đổi_vì_không_đi_cùng_cờ_sandbox() {
+    for flag in ["--approve-for-me", "--not-so-yolo"] {
+        let bench = Bench::new(&json!({ "agent_permission": "auto" }));
+        bench
+            .save(with(agent("codex"), |change| {
+                change["arguments"] = json!([flag, "--search", "--", flag])
+            }))
+            .unwrap();
+        assert_eq!(
+            bench.command("codex"),
+            format!(
+                "codex --sandbox danger-full-access -c approval_policy=on-request -c approvals_reviewer=auto_review --search -- {flag}"
+            )
+        );
+    }
 }

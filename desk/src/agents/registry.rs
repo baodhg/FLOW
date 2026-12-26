@@ -103,6 +103,8 @@ pub struct AgentInfo {
     pub added: Vec<AddedArguments>,
     pub set_by_arguments: Vec<Choice>,
     pub is_unrestricted: bool,
+    pub desk_sandbox: Option<String>,
+    pub dropped_arguments: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -400,6 +402,8 @@ pub fn configured_agents(settings: &AgentSettings, path: &SearchPath) -> AgentLi
                 added: launch.added,
                 set_by_arguments: launch.set_by_arguments,
                 is_unrestricted: launch.is_unrestricted,
+                desk_sandbox: launch.desk_sandbox,
+                dropped_arguments: launch.dropped_arguments,
             }
         })
         .collect();

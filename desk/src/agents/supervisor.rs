@@ -12,6 +12,7 @@ use serde::Serialize;
 use super::{AgentDefinition, OUTPUT_LIMIT, Resumed, Start, Workplace, new_hook_session};
 use crate::agent_hooks::{HookReport, HookStore, hook_time_ms};
 use crate::agent_launch::{Family, Launch, Permission};
+use crate::agent_sandbox::{self, AgentSandbox, SANDBOX_PROGRAM, TemporaryFolder};
 use crate::file_changes::AgentRun;
 use crate::mcp_delivery::SessionFile;
 use crate::terminals::described;
@@ -73,6 +74,7 @@ impl AgentSessionInfo {
 pub struct AgentSupervisor {
     pub(super) pty: Arc<Supervisor>,
     hook_state: PathBuf,
+    sandbox_program: PathBuf,
     hook_cache: Mutex<HookCache>,
     sessions: Mutex<HashMap<u64, RunningAgent>>,
 }
@@ -112,11 +114,16 @@ struct RunningAgent {
     archive_state: ArchiveState,
     hook_session: String,
     mcp_file: Option<SessionFile>,
+    temporary: Option<TemporaryFolder>,
     resumed: Option<Resumed>,
 }
 
 impl Start<'_> {
-    fn config(&self, hook_state: &Path) -> Result<TerminalConfig> {
+    fn confined(
+        &self,
+        hook_state: &Path,
+        sandbox_program: &Path,
+    ) -> Result<(TerminalConfig, TemporaryFolder)> {
         require(self.definition.enabled, ErrorCode::InvalidArgument, || {
             "agent is disabled in settings".to_owned()
         })?;
@@ -125,21 +132,28 @@ impl Start<'_> {
             ErrorCode::InvalidArgument,
             || "configured agent program is unavailable".to_owned(),
         )?;
-        let config = described(TerminalConfig::new(&self.place.run_in))
-            .program(&self.launch.program, &self.launch.arguments);
+        let sandbox = AgentSandbox::new(
+            sandbox_program,
+            self.definition,
+            &self.launch.environment,
+            &self.place.folder,
+            &self.place.run_in,
+            hook_state,
+        )?;
         let config = self
             .launch
             .environment
             .iter()
-            .fold(config, |config, (name, value)| {
-                config.environment(name, value)
-            });
-        Ok(config
+            .fold(
+                described(TerminalConfig::new(&self.place.run_in)),
+                |config, (name, value)| config.environment(name, value),
+            )
             .environment("FLOW_AGENT_HOOK_STATE", hook_state.to_string_lossy())
-            .environment("FLOW_AGENT_HOOK_SESSION", &self.hook_session))
+            .environment("FLOW_AGENT_HOOK_SESSION", &self.hook_session);
+        sandbox.confine(config, &self.launch.program, &self.launch.arguments)
     }
 
-    fn session(self) -> RunningAgent {
+    fn session(self, temporary: TemporaryFolder) -> RunningAgent {
         RunningAgent {
             terminal: None,
             name: self.definition.name.clone(),
@@ -159,6 +173,7 @@ impl Start<'_> {
             archive_state: ArchiveState::Pending,
             hook_session: self.hook_session,
             mcp_file: self.mcp_file,
+            temporary: Some(temporary),
             resumed: self.resumed,
         }
     }
@@ -186,9 +201,15 @@ impl AgentSupervisor {
         Self {
             pty,
             hook_state,
+            sandbox_program: PathBuf::from(SANDBOX_PROGRAM),
             hook_cache: Mutex::new(hook_cache),
             sessions: Mutex::new(HashMap::new()),
         }
+    }
+
+    pub fn sandboxed_by(mut self, program: PathBuf) -> Self {
+        self.sandbox_program = program;
+        self
     }
 
     pub fn start(
@@ -214,11 +235,11 @@ impl AgentSupervisor {
     }
 
     pub(super) fn start_at(&self, start: Start<'_>) -> Result<u64> {
-        let config = start.config(&self.hook_state)?;
+        let (config, temporary) = start.confined(&self.hook_state, &self.sandbox_program)?;
         let from = SystemTime::now();
         let terminal = self.open_agent(config)?;
         let id = terminal.id();
-        let mut session = start.session();
+        let mut session = start.session(temporary);
         session.terminal = Some(terminal);
         session.run = Some(AgentRun::new(id, from));
         self.sessions().insert(id, session);
@@ -227,9 +248,9 @@ impl AgentSupervisor {
 
     pub(super) fn hold(&self, start: Start<'_>) -> Result<(u64, TerminalConfig)> {
         let id = reserve_id();
-        let config = start.config(&self.hook_state)?.reserved(id);
-        self.sessions().insert(id, start.session());
-        Ok((id, config))
+        let (config, temporary) = start.confined(&self.hook_state, &self.sandbox_program)?;
+        self.sessions().insert(id, start.session(temporary));
+        Ok((id, config.reserved(id)))
     }
 
     pub(super) fn release(&self, id: u64, config: TerminalConfig) -> Result<bool> {
@@ -369,7 +390,7 @@ impl AgentSupervisor {
             (None, None) => {}
         }
         if let Some(session) = self.sessions().get_mut(&id) {
-            session.mcp_file = None;
+            session.discard_files();
         }
         Ok(())
     }
@@ -527,6 +548,11 @@ impl RunningAgent {
         self.setup.iter().chain(&self.archive)
     }
 
+    fn discard_files(&mut self) {
+        self.mcp_file = None;
+        self.temporary = None;
+    }
+
     fn state(&self) -> &'static str {
         if self.error.is_some() {
             return "failed";
@@ -550,7 +576,13 @@ impl RunningAgent {
     fn info(&mut self, id: u64, hooks: &HookReading) -> AgentSessionInfo {
         if let Some(terminal) = &self.terminal {
             match terminal.try_exit_status() {
-                Ok(Some(status)) => self.exit_code = Some(status.exit_code()),
+                Ok(Some(status)) => {
+                    let code = status.exit_code();
+                    self.exit_code = Some(code);
+                    if !self.was_stopped && self.error.is_none() {
+                        self.error = agent_sandbox::failure(code, &terminal.output_copy());
+                    }
+                }
                 Err(error) => self.error = Some(error.to_string()),
                 _ => {}
             }
@@ -566,7 +598,7 @@ impl RunningAgent {
             if let Some(run) = &mut self.run {
                 run.end(now);
             }
-            self.mcp_file = None;
+            self.discard_files();
         }
         let update = hooks.events.get(&self.hook_session).filter(|_| {
             self.terminal.is_some()

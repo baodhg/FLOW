@@ -12,6 +12,10 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Trạng thái terminal | `TerminalExitStatus` | Mã thoát hoặc tín hiệu kết thúc shell để giao diện hiển thị |
 | Giám sát viên | `Supervisor` | Chủ sở hữu các phiên terminal và dừng chúng khi đóng |
 | Tiến trình canh | `Guard` | Tiến trình đi kèm Desk, dừng các phiên terminal còn sót khi Desk không còn |
+| Sandbox của agent | `AgentSandbox` | Giới hạn Seatbelt Desk đặt quanh một phiên agent và mọi tiến trình con của nó |
+| Thư mục trạng thái | `StateFolder` | Nơi một CLI giữ cấu hình và phiên của nó, do adapter khai báo để agent ghi được |
+| Nơi chạy mạng | `Network` | `Cloud` ra được mạng, `Local` chỉ kết nối loopback |
+| Thư mục tạm của phiên | `TemporaryFolder` | Thư mục tạm riêng của một phiên agent, bị xoá khi phiên kết thúc |
 | Server MCP dùng chung | `SharedServer` | Server MCP người dùng thêm một lần trong Desk để truyền cho các agent |
 | Kiểm server MCP | `McpCheck` | Một lần gửi `initialize`, chỉ khi người dùng thêm hoặc bấm kiểm lại |
 | Chuyển về FLOW | `McpMove` | Thêm server của agent vào FLOW rồi gỡ mục đó khỏi cấu hình agent, có bản sao lưu |
@@ -245,6 +249,8 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AddedArguments.text` | chuỗi | Cờ và giá trị, đã đặt dấu nháy |
 | `AgentInfo.set_by_arguments` | danh sách `permission`, `model`, `effort` | Mục đã đặt trong tham số nên FLOW không thêm cờ |
 | `AgentInfo.is_unrestricted` | đúng hoặc sai | Lệnh cho agent toàn quyền |
+| `AgentInfo.desk_sandbox` | chuỗi hoặc null | Tham số Desk thêm khi giữ sandbox thay CLI |
+| `AgentInfo.dropped_arguments` | danh sách chuỗi | Tham số sandbox người dùng gõ mà Desk bỏ qua |
 | `AgentList.agents` | danh sách `AgentInfo` | Agent đã cấu hình và hai agent mặc định, kể cả khi không tìm thấy chương trình |
 | `AgentList.permission` | như `agent_permission` | Quyền chung của mọi agent |
 | `AgentList.path_error` | `ErrorBody` hoặc null | Lý do không lấy được `PATH` của shell đăng nhập; khác null thì đang dùng `PATH` hiện có |

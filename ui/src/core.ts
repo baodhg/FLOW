@@ -39,6 +39,8 @@ export interface ConfiguredAgent {
   added: { choice: AgentChoice; text: string }[];
   set_by_arguments: AgentChoice[];
   is_unrestricted: boolean;
+  desk_sandbox: string | null;
+  dropped_arguments: string[];
 }
 
 export type Permission = "ask" | "auto" | "full_access";
