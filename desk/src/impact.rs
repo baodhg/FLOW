@@ -465,12 +465,25 @@ impl Track {
                         0
                     }
                 });
+            let extra = edit.new.len().saturating_sub(old.len());
+            let restored_tail = if extra > prefix {
+                old.iter()
+                    .rev()
+                    .zip(new[edit.new.clone()].iter().rev())
+                    .take_while(|(line, text)| line.origin.is_some_and(|i| base[i] == **text))
+                    .count()
+            } else {
+                0
+            };
+            let split = old.len() - restored_tail;
             for offset in 0..edit.new.len() {
+                let source = if offset >= edit.new.len() - restored_tail {
+                    Some(offset - extra)
+                } else {
+                    offset.checked_sub(prefix).filter(|n| *n < split)
+                };
                 lines.push(Line {
-                    origin: offset
-                        .checked_sub(prefix)
-                        .and_then(|n| old.get(n))
-                        .and_then(|line| line.origin),
+                    origin: source.and_then(|n| old[n].origin),
                     owner: Some(latest),
                 });
             }

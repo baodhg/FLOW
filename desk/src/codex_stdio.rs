@@ -100,7 +100,7 @@ fn prompt(reader: &mut impl BufRead, terminal: bool) -> io::Result<Option<(Strin
     let mut inside = false;
     loop {
         let Some(part) = (if terminal {
-            terminal_line(reader)
+            terminal_line(reader, inside)
         } else {
             line(reader)
         })?
@@ -130,9 +130,9 @@ fn prompt(reader: &mut impl BufRead, terminal: bool) -> io::Result<Option<(Strin
     }
 }
 
-fn terminal_line(reader: &mut impl BufRead) -> io::Result<Option<String>> {
+fn terminal_line(reader: &mut impl BufRead, mut inside: bool) -> io::Result<Option<String>> {
     let mut bytes = Vec::new();
-    let mut marker_left = 0;
+    let mut escape = None;
     loop {
         let input = reader.fill_buf()?;
         if input.is_empty() {
@@ -148,7 +148,41 @@ fn terminal_line(reader: &mut impl BufRead) -> io::Result<Option<String>> {
             .map_or(input.len(), |i| i + 1);
         let mut echo = Vec::new();
         for &b in &input[..n] {
+            if let Some(start) = escape {
+                if !inside && b == b'\n' && bytes.len() == start + 1 {
+                    bytes.truncate(start);
+                    escape = None;
+                } else if b != b'\n' {
+                    if bytes.len() - start >= 32 || bytes.len() >= MAX_BYTES {
+                        return Err(invalid("invalid terminal sequence"));
+                    }
+                    bytes.push(b);
+                    if bytes.len() == start + 2 && matches!(b, b'[' | b'O') {
+                        continue;
+                    }
+                    if (0x40..=0x7e).contains(&b) {
+                        match &bytes[start..] {
+                            b"\x1b[201~" if inside => inside = false,
+                            _ if inside => return Err(invalid("invalid paste sequence")),
+                            b"\x1b[200~" => inside = true,
+                            [0x1b, b'[' | b'O', params @ .., b'A'..=b'D' | b'H' | b'F']
+                                if params.iter().all(|b| b.is_ascii_digit() || *b == b';') =>
+                            {
+                                bytes.truncate(start)
+                            }
+                            b"\x1b[1~" | b"\x1b[4~" | b"\x1b[5~" | b"\x1b[6~" | b"\x1b[7~"
+                            | b"\x1b[8~" => bytes.truncate(start),
+                            _ => return Err(invalid("invalid terminal sequence")),
+                        }
+                        escape = None;
+                    }
+                    continue;
+                } else {
+                    return Err(invalid("incomplete terminal sequence"));
+                }
+            }
             match b {
+                4 | 8 | 21 | 127 if inside => return Err(invalid("invalid paste input")),
                 4 if bytes.is_empty() => return Ok(None),
                 8 | 127 if bytes.is_empty() => {}
                 8 | 127 => {
@@ -169,9 +203,7 @@ fn terminal_line(reader: &mut impl BufRead) -> io::Result<Option<String>> {
                     }
                     bytes.push(b);
                     if b == 0x1b {
-                        marker_left = 5;
-                    } else if marker_left > 0 {
-                        marker_left -= 1;
+                        escape = Some(bytes.len() - 1);
                     } else if !b.is_ascii_control() || matches!(b, b'\n' | b'\t') {
                         echo.push(b)
                     }
@@ -528,5 +560,13 @@ impl Client {
                 return Ok(Value::Null);
             }
         }
+    }
+}
+
+#[test]
+fn không_bỏ_phím_điều_hướng_trong_nội_dung_dán() {
+    for prefix in ["a", "a\n"] {
+        let text = format!("\x1b[200~{prefix}\x1b[Db\x1b[201~\n");
+        assert!(prompt(&mut text.as_bytes(), true).is_err());
     }
 }
