@@ -249,7 +249,7 @@ pub fn ask_stream(
 ) -> Answer<()> {
     answer("ask", |meta| {
         let folder = Place::find(&selection, &agents.registry, &request.worktree)?.folder()?;
-        sessions.run(&request, &folder, meta, &output)
+        sessions.run(&request, &folder, &agents.registry.path, meta, &output)
     })
 }
 

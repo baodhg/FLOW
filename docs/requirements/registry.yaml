@@ -138,7 +138,7 @@ requirements:
     acceptance:
       - Phân biệt chưa cài, chưa khởi tạo, sai phiên bản, lỗi và sẵn sàng
       - Luật critical không bao giờ bị cắt khỏi ngữ cảnh
-    evidence: [src/harness.rs, tests/harness.rs, tests/context.rs]
+    evidence: [src/harness.rs, tests/harness.rs, tests/context.rs, desk/src/ask.rs, desk/tests/ask.rs]
 
   - id: REQ-014
     title: Bí mật trong repo không vào ngữ cảnh của model

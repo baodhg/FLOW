@@ -49,8 +49,6 @@ export function checkEndpoint(value: string): string | undefined {
   return port >= 1 && port <= 65535 ? undefined : "Cổng phải từ 1 đến 65535.";
 }
 
-const checkProgram = (value: string) => (value === "" || value.startsWith("/") ? undefined : "Cần đường dẫn đầy đủ, bắt đầu bằng dấu /. Để trống thì FLOW tự tìm.");
-
 const define = <T extends Record<string, Setting>>(settings: T) => settings;
 
 export const SETTINGS = define({
@@ -167,15 +165,6 @@ export const SETTINGS = define({
     detail: "Tắt thì FLOW vẫn chạy, chỉ thiếu luật dự án trong ngữ cảnh.",
     keywords: "rule memory plan luật kế hoạch",
     initial: true,
-  },
-  "harness.program": {
-    kind: "text",
-    label: "Chương trình Harness",
-    detail: "Để trống thì tìm lệnh flow đã cài.",
-    keywords: "path executable đường dẫn",
-    initial: "",
-    placeholder: "Tự tìm",
-    check: checkProgram,
   },
 });
 

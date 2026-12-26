@@ -29,7 +29,13 @@ export interface AskStep {
   target: string;
 }
 
-export type AskEvent = { kind: "step"; step: AskStep } | { kind: "complete"; answer: Success<AskReport> } | { kind: "cancelled" };
+export interface ProjectContext {
+  rules: number;
+  plans: number;
+  memory: number;
+}
+
+export type AskEvent = { kind: "step"; step: AskStep } | { kind: "complete"; answer: Success<AskReport>; project: ProjectContext } | { kind: "cancelled" };
 
 export interface AskEntry {
   id: string;
@@ -41,6 +47,7 @@ export interface AskEntry {
   steps: (AskStep & { at: number })[];
   state: "running" | "answered" | "insufficient" | "failed" | "cancelled";
   answer?: Success<AskReport>;
+  project?: ProjectContext;
   failure?: Failure;
 }
 
@@ -88,8 +95,11 @@ export function applyEvent(entry: AskEntry, event: AskEvent, now: number): AskEn
   if (entry.state !== "running") return entry;
   if (event.kind === "step") return { ...entry, steps: [...entry.steps, { ...event.step, at: now }] };
   if (event.kind === "cancelled") return { ...entry, state: "cancelled", endedAt: now };
-  return { ...entry, state: event.answer.data.status, answer: event.answer, endedAt: now };
+  return { ...entry, state: event.answer.data.status, answer: event.answer, project: event.project, endedAt: now };
 }
+
+export const projectFacts = (project?: ProjectContext): [string, number][] =>
+  ([["luật dự án", project?.rules ?? 0], ["kế hoạch", project?.plans ?? 0], ["ghi nhớ", project?.memory ?? 0]] satisfies [string, number][]).filter(([, amount]) => amount > 0);
 
 const LAST_STEP: Record<AskEntry["state"], StepState> = { running: "current", answered: "done", insufficient: "done", failed: "failed", cancelled: "waiting" };
 
