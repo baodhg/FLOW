@@ -75,7 +75,7 @@ impl Budget {
             let level = if cpu >= 95.0 {
                 2
             } else if cpu >= 85.0 {
-                1
+                self.cpu.current().max(1)
             } else if cpu >= 70.0 {
                 self.cpu.current()
             } else {
@@ -637,5 +637,39 @@ mod tests {
             assert!(waiting.join().unwrap().unwrap().waited);
         });
         assert!(!queue.busy());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn tải_cpu_cao_kéo_dài_không_tự_tăng_suất() {
+        let queue = LaunchQueue::default();
+        queue.observe(Some(99.0), None);
+        for cpu in [88.0, 92.0, 94.0] {
+            queue.observe(Some(cpu), None);
+        }
+        assert_eq!(queue.lock().budget.limits(), (1, 1));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn tự_mở_lượt_chờ_khi_mẫu_hết_hạn_dù_không_có_tín_hiệu_mới() {
+        let queue = LaunchQueue::default();
+        let first = queue.enter(false, Origin::New).unwrap();
+        queue.observe(Some(96.0), None);
+        let (sent, received) = std::sync::mpsc::channel();
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                let slot = queue.enter(false, Origin::New).unwrap();
+                sent.send(slot.waited).unwrap();
+            });
+            wait_for(|| queue.lock().waiting.len() == 1);
+            let expiry = Instant::now() + Duration::from_millis(150);
+            queue.lock().budget.cpu.updated = Some(expiry - SAMPLE_LIFETIME);
+            queue.changed.notify_all();
+            let result = received.recv_timeout(Duration::from_secs(3));
+            drop(first);
+            assert!(result.unwrap());
+            assert!(Instant::now() >= expiry);
+        });
     }
 }
