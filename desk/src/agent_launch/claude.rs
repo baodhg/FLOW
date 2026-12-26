@@ -1,7 +1,8 @@
+use super::CliOption;
 use super::adapter::{
-    Adapter, LaunchOptions, McpConfig, McpDelivery, ModelProbe, Network, StateFolder,
+    Adapter, LaunchOptions, McpConfig, McpDelivery, ModelProbe, Network, Override, SpeedOptions,
+    StateFolder,
 };
-use super::{Choice, CliOption};
 use crate::model_catalog;
 
 const CLAUDE_PERMISSION_OPTIONS: [&str; 9] = [
@@ -27,12 +28,16 @@ pub(super) const ADAPTER: Adapter = Adapter {
         full_access: &["--dangerously-skip-permissions"],
         model: |value| vec!["--model".to_owned(), value.to_owned()],
         effort: |value| vec!["--effort".to_owned(), value.to_owned()],
-        sets,
+        classify,
+        speed: Some(SpeedOptions {
+            supports_fast: |model| model.fast_mode == Some(true),
+            arguments: |fast| vec!["--settings".into(), format!(r#"{{"fastMode":{fast}}}"#)],
+        }),
         is_unrestricted,
         desk_sandbox: None,
         inline_config: None,
     }),
-    probe: Some(ModelProbe::Program(model_catalog::run_claude)),
+    probe: Some(ModelProbe::Program(model_catalog::probe_claude)),
     resume: Some(|id| vec!["--resume".to_owned(), id.to_owned()]),
     mcp: Some(McpDelivery::JsonFile {
         flag: "--mcp-config",
@@ -53,11 +58,14 @@ pub(super) const ADAPTER: Adapter = Adapter {
     }],
 };
 
-fn sets(choice: Choice, option: &CliOption<'_>) -> bool {
-    match choice {
-        Choice::Permission => CLAUDE_PERMISSION_OPTIONS.contains(&option.name),
-        Choice::Model => option.name == "--model",
-        Choice::Effort => option.name == "--effort",
+fn classify(option: CliOption<'_>) -> Override<'_> {
+    match option.name {
+        "--model" => Override::Model(option.value),
+        "--effort" => Override::Effort(option.value),
+        "--settings" => Override::Settings,
+        "--setting-sources" | "--profile" => Override::Profile,
+        name if CLAUDE_PERMISSION_OPTIONS.contains(&name) => Override::Permission,
+        _ => Override::Other,
     }
 }
 

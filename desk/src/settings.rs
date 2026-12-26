@@ -120,7 +120,16 @@ impl SettingsFile {
     }
 
     pub fn model_endpoint(&self) -> Result<LoopbackEndpoint> {
-        match self.interface()?.get(MODEL_ENDPOINT) {
+        Self::endpoint_from(self.read()?.get(INTERFACE))
+    }
+
+    pub(crate) fn endpoint_from(interface: Option<&Value>) -> Result<LoopbackEndpoint> {
+        let address = match interface {
+            None => None,
+            Some(Value::Object(values)) => values.get(MODEL_ENDPOINT),
+            Some(_) => return Err(not_an_object()),
+        };
+        match address {
             None => DEFAULT_MODEL_ENDPOINT.parse(),
             Some(Value::String(address)) => address.parse(),
             Some(_) => Err(Error::new(
