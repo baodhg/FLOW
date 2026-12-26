@@ -257,6 +257,21 @@ impl AgentRuntime {
         self.supervisor.launches.prepare()
     }
 
+    fn recheck_settings(
+        registry: &AgentRegistry,
+        definition: &AgentDefinition,
+        permission: crate::agent_launch::Permission,
+    ) -> Result<AgentSettings> {
+        let current = registry.settings()?;
+        require(
+            current.definition(&definition.name)? == *definition
+                && current.agent_permission == permission,
+            ErrorCode::InvalidArgument,
+            || "agent settings changed while waiting, retry startup".into(),
+        )?;
+        Ok(current)
+    }
+
     fn admit(
         &self,
         agent: &str,
@@ -268,13 +283,8 @@ impl AgentRuntime {
         let server = crate::agent_launch::uses_model_server(&definition);
         let slot = self.supervisor.launches.admit(server, origin, pending)?;
         if slot.waited {
-            let current = self.registry.settings()?;
-            require(
-                current.definition(agent)? == definition
-                    && current.agent_permission == settings.agent_permission,
-                ErrorCode::InvalidArgument,
-                || "agent settings changed while waiting, retry startup".into(),
-            )?;
+            let current =
+                Self::recheck_settings(&self.registry, &definition, settings.agent_permission)?;
             return Ok((slot, current, definition));
         }
         Ok((slot, settings, definition))
@@ -305,14 +315,7 @@ impl AgentRuntime {
             ),
             _ => None,
         };
-        self.start(
-            &definition,
-            launch,
-            workplace,
-            None,
-            opened,
-            settings.worktree_directory.as_deref(),
-        )
+        self.start(&definition, launch, workplace, None, opened, &settings)
     }
 
     fn setup_for(&self, request: &AgentRequest<'_>) -> Result<Option<ResolvedWorktreeSetup>> {
@@ -425,7 +428,7 @@ impl AgentRuntime {
             workplace,
             Some(resumed),
             None,
-            settings.worktree_directory.as_deref(),
+            &settings,
         )
     }
 
@@ -436,14 +439,18 @@ impl AgentRuntime {
         workplace: Workplace,
         resumed: Option<Resumed>,
         setup: Option<OpenedSetup>,
-        worktree_directory: Option<&Path>,
+        settings: &AgentSettings,
     ) -> Result<AgentSessionInfo> {
         let command = setup.as_ref().map(|setup| setup.command.clone());
         let is_awaited = setup.is_some_and(|setup| setup.is_awaited);
         let started = self.located(launch).and_then(|mut launch| {
             launch.load_rules(&workplace.folder)?;
-            let mcp_file =
-                self.deliver_mcp(&mut launch, definition, &workplace, worktree_directory)?;
+            let mcp_file = self.deliver_mcp(
+                &mut launch,
+                definition,
+                &workplace,
+                settings.worktree_directory.as_deref(),
+            )?;
             let start = Start {
                 definition,
                 launch,
@@ -456,7 +463,14 @@ impl AgentRuntime {
             match &command {
                 Some(command) if is_awaited => {
                     let server = start.launch.config.is_some();
-                    let check = start.launch.permission_check();
+                    let check_personal = start.launch.permission_check();
+                    let registry = self.registry.clone();
+                    let original = definition.clone();
+                    let permission = settings.agent_permission;
+                    let check = move || {
+                        Self::recheck_settings(&registry, &original, permission)?;
+                        check_personal()
+                    };
                     let (id, config) = self.supervisor.hold(start)?;
                     self.start_after(
                         command.clone(),
