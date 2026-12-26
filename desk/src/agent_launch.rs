@@ -184,6 +184,13 @@ impl LaunchConfig {
     }
 }
 
+fn personal_config_error(variable: &str) -> Error {
+    Error::new(
+        ErrorCode::InvalidArgument,
+        format!("cannot start agent: {variable} can override Desk permissions"),
+    )
+}
+
 fn no_model_server() -> Error {
     Error::new(
         ErrorCode::Internal,
@@ -328,13 +335,37 @@ impl Launch {
         }
     }
 
+    fn personal_config(&self) -> Option<&'static str> {
+        let variable = self.config.as_ref()?.variable();
+        self.replaced_environment
+            .contains(&variable)
+            .then_some(variable)
+    }
+
+    pub(crate) fn permission_check(&self) -> impl FnOnce() -> Result<()> + Send + 'static {
+        let personal = self.personal_config();
+        let check = self
+            .config
+            .as_ref()
+            .map(|config| (config.source.check_permissions, self.environment.clone()));
+        move || match (personal, check) {
+            (Some(variable), _) => Err(personal_config_error(variable)),
+            (None, Some((validate, environment))) => validate(&environment),
+            (None, None) => Ok(()),
+        }
+    }
+
     pub(crate) fn connect_model(
         &mut self,
         endpoint: impl FnOnce() -> Result<LoopbackEndpoint>,
     ) -> Result<()> {
+        if let Some(variable) = self.personal_config() {
+            return Err(personal_config_error(variable));
+        }
         let Some(config) = &mut self.config else {
             return Ok(());
         };
+        (config.source.check_permissions)(&self.environment)?;
         let endpoint = endpoint()?;
         let model = match &config.model {
             Some(model) => model.clone(),

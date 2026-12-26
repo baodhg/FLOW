@@ -87,3 +87,16 @@ test("giữ nơi nhận đã đóng và không chọn thay dù có phiên khác 
   assert.equal(recipientState(target, [], [target]).unavailable?.reason, "không còn phù hợp");
   assert.equal(recipientState(target, [target], [target]).selected, target);
 });
+
+test("bản bàn giao chỉ cho phép Claude và Codex ở cả hai đầu", () => {
+  const local = { ...target, id: 6, family: "opencode" as const, name: "opencode", provider: "local" };
+  const agents = [...installed, { ...local, enabled: true, program_found: true }, { ...origin, enabled: true, program_found: true }];
+  const sessions = [origin, target, local];
+  assert.deepEqual(receivers(draft(), sessions, agents), [target]);
+  assert.throws(() => verifyHandoff(draft(), local, record, sessions, agents));
+  assert.throws(() => handoffDraft(local, ".", record));
+  const reverse = handoffDraft(target, ".", record);
+  assert.deepEqual(receivers(reverse, sessions, agents), [origin]);
+  verifyHandoff(reverse, origin, record, sessions, agents);
+  assert.deepEqual(receivers({ ...draft(), handoff: undefined }, sessions, agents), sessions);
+});

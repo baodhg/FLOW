@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contextText, createRequestSender, selectedRange, reviewItems, requestPreview, reviewProgress, worktreeRevision } from "./agentWorkflow.ts";
+import { contextText, createRequestSender, selectedRange, reviewItems, requestPreview, recordReview, reviewProgress, worktreeRevision } from "./agentWorkflow.ts";
+import type { ReviewProgress } from "./agentWorkflow.ts";
 import type { AgentSession, BranchStatus } from "./core.ts";
 
 const session = (id: number, state: AgentSession["state"] = "waiting", worktree = "/repo/a"): AgentSession => ({ id, name: `agent-${id}`, provider: "Example", family: null, branch: "feat/a", worktree, owns_worktree: true, state, exit_code: null, running_seconds: 2, error: null, has_started: true, setup: null, archive: null, agent_session_id: null, resumed_from: null, resumed_title: null });
@@ -154,4 +155,21 @@ test("vùng chọn dừng giữa khối bị che vẫn lấy trọn khối, đ�
   assert.deepEqual(selectedRange({ first: 10, last: 14 }, { first: 3, last: 3 }), { first: 3, last: 14 });
   assert.deepEqual(selectedRange({ first: 10, last: 14 }, { first: 10, last: 14 }), { first: 10, last: 14 });
   assert.deepEqual(selectedRange({ first: 2, last: 2 }, { first: 5, last: 5 }), { first: 2, last: 5 });
+});
+
+test("duyệt diff không xoá cảnh báo kiểm tra thất bại trên cùng phiên bản", () => {
+  const revision = worktreeRevision(branch());
+  for (const evidence of ["", "npm test"]) {
+    const failed = { revision, checks: "failed" as const, evidence, approved: true };
+    const reasons = (record: ReviewProgress, version = 1) =>
+      reviewItems([session(3, "stopped"), session(4, "exited")], [branch(version)], { "/repo/a": record }).map(({ reason }) => reason);
+    const reset = recordReview(failed, { ...failed, checks: "unknown" });
+    assert.deepEqual(reasons(reset), ["Kiểm tra thất bại"]);
+    assert.deepEqual(reasons(recordReview(reset, { ...reset, checks: "passed" })), []);
+    assert.deepEqual(reasons(recordReview(failed, { ...failed, revision: worktreeRevision(branch(2)), checks: "unknown" }), 2), ["Chưa ghi nhận kiểm tra"]);
+    assert.deepEqual(reasons(failed), ["Kiểm tra thất bại"]);
+    assert.deepEqual(reasons({ ...failed, approved: false }), ["Kiểm tra thất bại\nChưa duyệt diff"]);
+    assert.deepEqual(reasons({ ...failed, checks: "passed" }), []);
+    assert.deepEqual(reasons({ ...failed, checks: "passed" }, 2), ["Chưa ghi nhận kiểm tra\nChưa duyệt diff"]);
+  }
 });

@@ -30,10 +30,10 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Menu ngữ cảnh | `ContextMenu` | Menu mở bằng chuột phải trên tab, nhóm tab, worktree hoặc phiên agent |
 | Phạm vi đóng tab | `CloseScope` | Tab khác, tab bên phải hoặc tab cùng worktree trong nhóm hiện tại |
 | Hoạt động | `ActivityList` | Danh sách phiên agent ở thanh bên, xếp theo trạng thái, kèm tệp đã đổi |
-| Cần review | `ReviewItem` | Phiên đã xong hoặc dừng mà thay đổi của cây chưa ghi nhận kiểm tra hoặc chưa duyệt diff, kèm lý do |
+| Cần review | `ReviewItem` | Phiên đã xong hoặc dừng mà thay đổi của cây chưa ghi nhận kiểm tra đạt hoặc chưa duyệt diff, kèm lý do |
 | Yêu cầu cho agent | `AgentRequest` | Bản nháp nhiệm vụ và ngữ cảnh, người dùng xem trước rồi gửi vào một phiên Desk đang chạy |
 | Ngữ cảnh được chọn | `ContextAttachment` | Các dòng người dùng chủ động chọn kèm vào yêu cầu, có nguồn và phạm vi dòng |
-| Trạng thái nghiệm thu diff | `ReviewProgress` | Kết quả kiểm tra người dùng ghi nhận, bằng chứng và việc duyệt diff; tách khỏi trạng thái tiến trình, chỉ giữ trong bộ nhớ |
+| Trạng thái nghiệm thu diff | `ReviewProgress` | Kết quả kiểm tra người dùng ghi nhận, bằng chứng và việc duyệt diff. Giữ cảnh báo thất bại tới khi ghi nhận đạt trên cùng phiên bản. Trạng thái tách khỏi trạng thái tiến trình, chỉ giữ trong bộ nhớ |
 | Khoảng agent chạy | `AgentRun` | Lúc bắt đầu, lúc kết thúc và các đoạn có đầu ra của một phiên, dùng để gán tệp |
 | Hộp tin | `Inbox` | Các lần agent chuyển sang chờ, xong hoặc lỗi và thông báo bản mới của Desk |
 | Thông báo nổi | `Toast` | Thẻ báo mục mới của hộp tin, chỉ hiện trong cửa sổ Desk |

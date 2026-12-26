@@ -1,10 +1,10 @@
-import { receivers, verifyHandoff } from "../handoff";
+import { receivers, supportsHandoff, verifyHandoff } from "../handoff";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { copyText } from "../clipboard";
 import { sessionMenu, tabMenu, treeMenu } from "../contextMenus";
 import type { MenuSpec } from "../contextMenus";
-import { createRequestSender, reviewItems, reviewProgress, worktreeRevision } from "../agentWorkflow";
+import { createRequestSender, recordReview, reviewItems, reviewProgress, worktreeRevision } from "../agentWorkflow";
 import type { AgentRequest as Request, ReviewProgress } from "../agentWorkflow";
 import { hasMoved, listedBranches, trailText, versionOf } from "../branchTrail";
 import type { BranchGroups } from "../branchTrail";
@@ -191,7 +191,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const reviews = records[root ?? ""] ?? {};
   const record = (path: string, progress: ReviewProgress) => {
     if (root === undefined) return;
-    setRecords((all) => ({ ...all, [root]: { ...all[root], [path]: progress } }));
+    setRecords((all) => ({ ...all, [root]: { ...all[root], [path]: recordReview(all[root]?.[path], progress) } }));
   };
   const compose = (draft: Request) => {
     if (root === undefined) return;
@@ -478,7 +478,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
       list.reload();
     };
     const tree = choices.find((item) => item.kind === "git" && item.path === session.worktree);
-    const handoff = tree?.id != null && session.family ? { treeId: tree.id, choices, refreshTrees: list.reload, onOpen: pickWorktree, onCompose: compose } : undefined;
+    const handoff = tree?.id != null && supportsHandoff(session) ? { treeId: tree.id, choices, refreshTrees: list.reload, onOpen: pickWorktree, onCompose: compose } : undefined;
     return <AgentTab handoff={handoff} key={session.id} session={session} trail={ownTrail(session, sessions, agents.branches)} branch={branchHere(session)} terminal={session.has_started ? agents.terminal(session) : undefined} setup={!session.has_started && session.setup ? agents.commandTerminal(session.setup.terminal, session.worktree) : undefined} isCurrent={isCurrent && isShown} onCommand={(terminal) => show({ kind: "command", terminal, worktree: tab.worktree })} onChanged={agents.refresh} onRemoved={removed} onRequest={(text) => compose({ worktree: session.worktree, instruction: "", attachments: text ? [{ worktree: session.worktree, label: `Terminal ${session.name}`, first: 1, lines: text.split("\n") }] : [] })} onReview={() => openReview(session.worktree)} />;
   };
 

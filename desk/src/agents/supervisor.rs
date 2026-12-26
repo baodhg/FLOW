@@ -239,10 +239,13 @@ impl AgentSupervisor {
     pub(super) fn start_at(&self, start: Start<'_>) -> Result<u64> {
         let (config, temporary) = start.confined(&self.hook_state, &self.sandbox_program)?;
         let from = SystemTime::now();
+        let check = start.launch.permission_check();
         self.register_hook(&start.hook_session);
-        let terminal = self.open_agent(config).inspect_err(|_| {
-            self.unregister_hook(&start.hook_session);
-        })?;
+        let terminal = check()
+            .and_then(|()| self.open_agent(config))
+            .inspect_err(|_| {
+                self.unregister_hook(&start.hook_session);
+            })?;
         let id = terminal.id();
         let mut session = start.session(temporary);
         session.terminal = Some(terminal);

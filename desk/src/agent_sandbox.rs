@@ -303,7 +303,7 @@ fn text(path: &Path) -> Result<&str> {
         .ok_or_else(|| unavailable(format!("the path {} is not UTF-8", path.display())))
 }
 
-fn home(environment: &BTreeMap<String, String>) -> Result<PathBuf> {
+pub(crate) fn home(environment: &BTreeMap<String, String>) -> Result<PathBuf> {
     environment
         .get("HOME")
         .map(PathBuf::from)

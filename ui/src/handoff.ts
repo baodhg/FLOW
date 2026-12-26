@@ -1,6 +1,6 @@
 import { takesInput } from "./activity.ts";
 import type { AgentRequest } from "./agentWorkflow";
-import type { AgentSession, ConfiguredAgent } from "./core";
+import type { AgentFamily, AgentSession, ConfiguredAgent } from "./core";
 
 export interface Handoff {
   version: 1;
@@ -33,8 +33,18 @@ export interface HandoffContext {
 
 type Installed = Pick<ConfiguredAgent, "name" | "family" | "provider" | "enabled" | "program_found">;
 
+const checkpointSupport: Record<AgentFamily, boolean> = {
+  claude: true,
+  codex: true,
+  opencode: false,
+};
+
+export function supportsHandoff({ family }: Pick<AgentSession, "family">) {
+  return family != null && checkpointSupport[family] === true;
+}
+
 export function acceptsHandoff(origin: AgentSession, snapshot: HandoffRead) {
-  return snapshot.target === origin.worktree && snapshot.document.source.branch === origin.branch && !!origin.branch;
+  return supportsHandoff(origin) && snapshot.target === origin.worktree && snapshot.document.source.branch === origin.branch && !!origin.branch;
 }
 
 export function reportedChecks(record: Handoff) {
@@ -42,6 +52,7 @@ export function reportedChecks(record: Handoff) {
 }
 
 export function handoffDraft(origin: AgentSession, treeId: string, snapshot: HandoffRead) {
+  if (!supportsHandoff(origin)) throw new Error("This agent does not support checkpoint handoff");
   if (!acceptsHandoff(origin, snapshot)) throw new Error("The handoff belongs to a different branch or worktree");
   const { task, source, completed, in_progress, pending, decisions, constraints, attempts, unknowns, files, omissions, next } = snapshot.document;
   const block = (label: string, lines: string[]) => ({ worktree: origin.worktree, label, lines, first: 1 });
@@ -91,7 +102,7 @@ export function receivers<T extends AgentSession>(request: AgentRequest, session
   const { origin, snapshot } = request.handoff;
   if (!acceptsHandoff(origin, snapshot) || !sessions.some((s) => matches(s, origin))) return [];
   return sessions.filter((s) => s.id !== origin.id && s.worktree === origin.worktree && s.branch === origin.branch &&
-    s.has_started && takesInput(s) && s.family !== null && installed.some((agent) =>
+    s.has_started && takesInput(s) && supportsHandoff(s) && installed.some((agent) =>
       agent.enabled && agent.program_found && agent.name === s.name && agent.provider === s.provider && agent.family === s.family));
 }
 
