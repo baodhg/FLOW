@@ -1,7 +1,7 @@
 import type { AgentSession, WorktreeChoice } from "./core";
 
 type Session = Pick<AgentSession, "id" | "name" | "worktree" | "codex_stdio">;
-type Tree = Pick<WorktreeChoice, "id" | "path" | "repository" | "branch">;
+type Tree = Pick<WorktreeChoice, "id" | "path" | "repository_root" | "branch">;
 
 export interface DiffSource {
   id: number;
@@ -14,7 +14,7 @@ export interface DiffSource {
 export function diffSources(id: number, selected: string, sessions: Session[], trees: Tree[]) {
   const current = trees.find((tree) => tree.id === selected);
   if (!current) return;
-  const allowed = new Map(trees.filter((tree) => tree.repository === current.repository && tree.id !== null).map((tree) => [tree.path, tree]));
+  const allowed = new Map(trees.filter((tree) => (tree === current || (!!current.repository_root && tree.repository_root === current.repository_root)) && tree.id !== null).map((tree) => [tree.path, tree]));
   const sources: DiffSource[] = [];
   for (const session of sessions) {
     const tree = allowed.get(session.worktree);

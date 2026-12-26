@@ -84,10 +84,13 @@ impl SessionImpactRegistry {
             .get(&(root.to_owned(), identity.0, identity.1))
             .and_then(std::sync::Weak::upgrade);
         let Some(group) = group else {
-            return Ok(SessionDiff::default());
+            return Err(Failure::Unverified);
         };
         let (revision, paths) = {
             let state = group.state.lock().map_err(|_| Failure::Unverified)?;
+            if !state.members.contains(&session) {
+                return Err(Failure::Identity);
+            }
             let paths = state
                 .stream
                 .journal()
@@ -127,13 +130,10 @@ impl SessionImpactRegistry {
             }));
         }
         let current = root.symlink_metadata().map_err(|_| Failure::Unverified)?;
+        let state = group.state.lock().map_err(|_| Failure::Unverified)?;
         if (current.dev(), current.ino()) != identity
-            || group
-                .state
-                .lock()
-                .map_err(|_| Failure::Unverified)?
-                .revision
-                != revision
+            || state.revision != revision
+            || !state.members.contains(&session)
         {
             return Err(Failure::Unverified);
         }

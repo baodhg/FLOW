@@ -262,6 +262,7 @@ export interface SearchOptions {
 }
 
 export interface WorktreeChoice {
+  repository_root?: string;
   kind: "git" | "folder";
   id: string | null;
   path: string;

@@ -839,3 +839,5 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 ### Thay đổi theo phiên
 
 `codex_stdio` trên phiên cho biết Desk có dùng cầu nối Codex App Server. Lệnh `read_session_diff` nhận `id` phiên và `worktree` đã chọn. Trong `files`, mỗi `path` có `added` và `removed` là các cặp số dòng và nội dung. Khi `problem` có giá trị, Desk không trả nội dung tệp đó. `omitted` đếm số tệp vượt giới hạn của lượt đọc.
+
+Trường `repository_root` trên mỗi cây là đường dẫn cây chính của kho, dùng phân biệt hai kho trùng tên khi chọn phiên xem cùng.

@@ -93,6 +93,7 @@ const worktrees = (): WorktreeList => ({
     id: index === 0 ? null : `tree-${index}`,
     path,
     repository: "flow",
+    repository_root: TREES[0],
     base_branch: index === 0 ? null : "main",
     branch: branchName(path),
     changed: index * 2,

@@ -19,6 +19,7 @@ pub struct WorktreeChoice {
     pub id: Option<String>,
     pub path: String,
     pub repository: String,
+    pub repository_root: String,
     pub base_branch: Option<String>,
     pub branch: Option<String>,
     pub changed: usize,
@@ -52,6 +53,7 @@ pub fn list_worktrees(folder: &Path, worktree_folder: Option<&Path>) -> Result<W
             kind: WorktreeKind::Folder,
             id: Some(".".to_owned()),
             path: folder.to_string_lossy().into_owned(),
+            repository_root: folder.to_string_lossy().into_owned(),
             repository,
             base_branch: None,
             branch: None,
@@ -68,6 +70,7 @@ pub fn list_worktrees(folder: &Path, worktree_folder: Option<&Path>) -> Result<W
             continue;
         }
         let main = repository.worktrees.first().map_or("", |main| &main.path);
+        let repository_root = main.to_owned();
         let name = Path::new(main).file_name().unwrap_or_default();
         let name = name.to_string_lossy().into_owned();
         for worktree in repository.worktrees {
@@ -76,6 +79,7 @@ pub fn list_worktrees(folder: &Path, worktree_folder: Option<&Path>) -> Result<W
                 id: id_inside(folder, worktree_folder, &worktree),
                 path: worktree.path,
                 repository: name.clone(),
+                repository_root: repository_root.clone(),
                 base_branch: repository.branch.clone(),
                 branch: worktree.branch,
                 changed: worktree.changed,

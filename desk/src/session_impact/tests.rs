@@ -71,7 +71,9 @@ fn cùng_đường_dẫn_nhưng_cây_được_tạo_lại_không_dùng_chung_m�
     edit(&mut a, "a", &root, true, FIRST).unwrap();
     std::fs::rename(&root, root.with_extension("old")).unwrap();
     std::fs::create_dir(&root).unwrap();
+    assert!(registry.diff(1, &root).is_err());
     let mut b = registry.join(2, &root).unwrap();
+    assert!(registry.diff(1, &root).is_err());
     b.track("b", PATH, BASE).unwrap();
     edit(&mut b, "b", &root, true, FIRST).unwrap();
     assert!(a.review(PATH, FIRST).is_err());
@@ -217,7 +219,11 @@ fn bảng_diff_tách_đúng_dòng_xóa_và_thêm_giữa_hai_tab() {
     assert_eq!(left.files[0].removed, [(1, "one".to_owned())]);
     assert_eq!(right.files[0].added, [(2, "TWO".to_owned())]);
     assert_eq!(right.files[0].removed, [(2, "two".to_owned())]);
+    assert!(registry.diff(3, &root).is_err());
+    let other = registry.join(3, &root).unwrap();
     assert!(registry.diff(3, &root).unwrap().files.is_empty());
+    drop(other);
+    assert!(registry.diff(3, &root).is_err());
     std::fs::write(root.join(PATH), "other\n").unwrap();
     let changed = registry.diff(1, &root).unwrap();
     assert!(changed.files[0].problem.is_some());

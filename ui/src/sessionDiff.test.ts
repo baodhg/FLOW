@@ -10,9 +10,9 @@ const sessions = [
   { id: 15, name: "codex", worktree: "/outside", codex_stdio: true },
 ];
 const trees = [
-  {id:".", path:"/x", repository:"repo", branch:"x"},
-  {id:"two", path:"/y", repository:"repo", branch:"y"},
-  {id:null, path:"/outside", repository:"repo", branch:"outside"},
+  {id:".", path:"/x", repository_root:"repo", branch:"x"},
+  {id:"two", path:"/y", repository_root:"repo", branch:"y"},
+  {id:null, path:"/outside", repository_root:"repo", branch:"outside"},
 ];
 
 test("đổi tab cùng cây đổi đúng phiên và không tự ghép với phiên khác", () => {
@@ -27,5 +27,10 @@ test("chỉ liệt kê phiên có cây hợp lệ trong cùng repo và chọn b�
   const sources=diffSources(11,".",sessions,trees)!;
   assert.deepEqual(sources.others.map(s=>s.id),[12,13]);
   assert.deepEqual(toggleSource(toggleSource([],13),13),[]);
-  assert.deepEqual(diffSources(11,".",sessions,trees.map(t=>t.id==="two"?{...t,repository:"other"}:t))?.others.map(s=>s.id),[12]);
+  assert.deepEqual(diffSources(11,".",sessions,trees.map(t=>t.id==="two"?{...t,repository_root:"other"}:t))?.others.map(s=>s.id),[12]);
+});
+
+test("hai kho trùng tên nằm ở hai thư mục khác nhau không được ghép", () => {
+  const choices = trees.map((tree) => ({ ...tree, repository: "api", repository_root: tree.id === "two" ? "/b/api" : "/a/api" }));
+  assert.deepEqual(diffSources(11, ".", sessions, choices)?.others.map((source) => source.id), [12]);
 });

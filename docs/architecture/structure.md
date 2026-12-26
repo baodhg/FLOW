@@ -596,3 +596,5 @@ Giữ `src/` phẳng cho tới khi có một trong các dấu hiệu sau. Chia s
 | Từ ba module trở lên cùng phục vụ một khả năng | Gom vào một thư mục theo khả năng đó |
 | Có sản phẩm thứ hai dùng lõi | Tách crate, viết ADR trước |
 | Một thư mục tài liệu vượt khoảng 10 tệp, trừ ADR | Chia theo người đọc |
+
+Thiếu `repository_root` thì chỉ xem các phiên cùng cây. Desk từ chối trả diff nếu phiên không còn kết nối với nhật ký của đúng thư mục thực.

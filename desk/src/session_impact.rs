@@ -28,6 +28,7 @@ struct Group {
 
 #[derive(Default)]
 struct State {
+    members: std::collections::BTreeSet<u64>,
     revision: u64,
     stream: LiveImpact,
     generation: u64,
@@ -104,6 +105,12 @@ impl SessionImpactRegistry {
             *slot = Arc::downgrade(&group);
             group
         });
+        group
+            .state
+            .lock()
+            .map_err(|_| io::Error::other("impact registry unavailable"))?
+            .members
+            .insert(session);
         Ok(Member {
             session,
             root,
@@ -121,8 +128,11 @@ impl SessionImpactRegistry {
 
 impl Drop for Member {
     fn drop(&mut self) {
-        if let Ok(mut state) = self.group.state.lock()
-            && self.generation == state.generation
+        let Ok(mut state) = self.group.state.lock() else {
+            return;
+        };
+        state.members.remove(&self.session);
+        if self.generation == state.generation
             && self
                 .thread
                 .as_ref()
