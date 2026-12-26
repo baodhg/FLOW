@@ -283,9 +283,13 @@ fn biến_cấu_hình_của_người_dùng_bị_thay_và_được_nêu_tên() ->
     })?;
     let replaced = ["OPENCODE_CONFIG_CONTENT", "OPENCODE_CONFIG_PROJECT_DISABLE"];
     assert_eq!(bench.listed()?["replaced_environment"], json!(replaced));
-    bench.run()?;
-    assert_eq!(bench.config()?["share"], "disabled");
-    assert!(!bench.read("environment")?.contains("hunter2"));
+    let error = bench
+        .start()
+        .err()
+        .ok_or("personal config was replaced")?
+        .to_string();
+    assert!(error.contains("OPENCODE_CONFIG_CONTENT") && !error.contains("hunter2"));
+    assert!(!bench.recorded("environment").exists());
 
     let change = saving(&bench, |change| {
         change["environment"] = json!([{ "name": "OPENCODE_CONFIG_CONTENT", "value": null }]);
@@ -645,5 +649,31 @@ fn tiếp_tục_phiên_cũng_bị_chặn_khi_có_liên_kết_cấu_hình_hỏng(
         "{error}"
     );
     assert!(!bench.recorded("done").exists());
+    Ok(())
+}
+
+#[test]
+fn không_thay_quyền_cấm_trong_biến_cá_nhân_bằng_quyền_cho_phép() -> TestResult {
+    for content in [
+        r#"{"permission":{"edit":"deny"}}"#,
+        r#"{"agent":{"build":{"permission":{"bash":"deny"}}}}"#,
+        "private-invalid",
+    ] {
+        let bench = Bench::new(&closed_address()?, |settings| {
+            chosen(settings);
+            settings["agent_permission"] = json!("auto");
+            settings["agents"][0]["environment"]["OPENCODE_CONFIG_CONTENT"] = json!(content);
+        })?;
+        let error = bench
+            .start()
+            .err()
+            .ok_or("personal permissions were replaced")?
+            .to_string();
+        assert!(
+            error.contains("OPENCODE_CONFIG_CONTENT") && !error.contains(content),
+            "{error}"
+        );
+        assert!(!bench.recorded("done").exists());
+    }
     Ok(())
 }
