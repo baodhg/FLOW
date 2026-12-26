@@ -168,7 +168,7 @@ requirements:
   - id: REQ-016
     title: Agent dùng model tại máy chạy trong Desk, mọi agent nằm trong sandbox
     decision: agreed
-    source: "Người dùng chốt hướng ngày 2026-12-25; ngày 2026-12-26 đổi M4 sang agent tại máy qua adapter và sandbox Seatbelt (ADR-0025)"
+    source: "Người dùng chốt hướng ngày 2026-12-25; ngày 2026-12-26 đổi M4 sang agent tại máy qua adapter và sandbox Seatbelt (ADR-0025), người dùng chốt chặn khi cấu hình cá nhân có thể đổi quyền OpenCode"
     milestone: M4
     delivery: partial
     acceptance:
@@ -176,6 +176,7 @@ requirements:
       - Mọi agent Desk khởi chạy nằm trong sandbox Seatbelt, chỉ ghi trong worktree của phiên và thư mục trạng thái adapter khai báo
       - Agent dùng model tại máy chỉ kết nối loopback; agent trên mây được ra mạng và Desk ghi rõ nhà cung cấp
       - Không dựng được sandbox thì không chạy agent và báo nguyên nhân
+      - Khi cấu hình cá nhân có thể ghi đè quyền của Desk, Desk chặn mở và tiếp tục phiên OpenCode, nêu nguyên nhân và giữ nguyên cấu hình kể cả quyền cấm
       - Người dùng duyệt diff trước khi áp vào nhánh; Desk không tự commit, push hay merge
       - Đạt các điều kiện an toàn ở mục mốc M4 của tài liệu an toàn
     evidence: [desk/src/agent_sandbox.rs, desk/tests/agent_sandbox.rs, desk/src/agent_launch/opencode.rs, desk/tests/local_agent.rs, docs/architecture/security.md, docs/decisions/ADR-0025-local-agents-in-sandbox.md]

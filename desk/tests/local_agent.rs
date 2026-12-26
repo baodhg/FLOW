@@ -18,6 +18,7 @@ use flow_desk::agents::{
 use flow_desk::mcp_servers::McpServers;
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
+use flow_local::past_sessions::PastSession;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -552,5 +553,97 @@ fn opencode_có_sẵn_trong_danh_sách_và_tiếp_tục_phiên_bằng_cờ_sessi
     assert_eq!(launch.arguments, ["--session", "ses_1", "--standalone"]);
     let choices = choices_of(&agent).ok_or("no choices")?;
     assert!(choices.models.is_empty() && choices.efforts.is_empty());
+    Ok(())
+}
+
+#[test]
+fn cấu_hình_cá_nhân_có_thể_đổi_quyền_thì_không_chạy_và_không_sửa_tệp() -> TestResult {
+    for (name, rule) in [
+        ("opencode.json", "allow"),
+        ("opencode.jsonc", "deny"),
+        ("config.json", "deny"),
+        ("agents/build.md", "allow"),
+        ("plugins/custom.ts", "deny"),
+    ] {
+        let bench = Bench::new(&closed_address()?, |settings| {
+            chosen(settings);
+            let env = &mut settings["agents"][0]["environment"];
+            env["XDG_CONFIG_HOME"] = json!(Path::new(env["HOME"].as_str().unwrap()).join("custom"));
+        })?;
+        let file = bench.home.path().join("custom/opencode").join(name);
+        fs::create_dir_all(file.parent().unwrap())?;
+        let content =
+            json!({"agent":{"build":{"permission":{"edit":rule}}},"secret":"private-value"})
+                .to_string();
+        fs::write(&file, &content)?;
+        let error = bench
+            .start()
+            .err()
+            .ok_or("agent started despite personal config")?
+            .to_string();
+        assert!(
+            error.contains("permissions") && !error.contains("private-value"),
+            "{error}"
+        );
+        assert_eq!(fs::read_to_string(file)?, content);
+        assert!(!bench.recorded("done").exists());
+    }
+    Ok(())
+}
+
+#[test]
+fn biến_cấu_hình_ngoài_không_được_đổi_quyền_và_không_lộ_giá_trị() -> TestResult {
+    for name in [
+        "OPENCODE_CONFIG",
+        "OPENCODE_CONFIG_DIR",
+        "OPENCODE_CLI_CONFIG_CONTENT",
+        "OPENCODE_TEST_HOME",
+    ] {
+        let bench = Bench::new(&closed_address()?, |settings| {
+            chosen(settings);
+            settings["agents"][0]["environment"][name] = json!("private-value");
+        })?;
+        let error = bench
+            .start()
+            .err()
+            .ok_or("agent started despite config override")?
+            .to_string();
+        assert!(
+            error.contains(name) && !error.contains("private-value"),
+            "{error}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn tiếp_tục_phiên_cũng_bị_chặn_khi_có_liên_kết_cấu_hình_hỏng() -> TestResult {
+    let bench = Bench::new(&closed_address()?, chosen)?;
+    let folder = bench.home.path().join(".config/opencode");
+    fs::create_dir_all(&folder)?;
+    std::os::unix::fs::symlink("missing", folder.join("opencode.jsonc"))?;
+    let repo = bench.repo.display().to_string();
+    let error = AgentRuntime::new(bench.registry())
+        .resume(&PastSession {
+            id: "ses_1".to_owned(),
+            agent: "opencode".to_owned(),
+            provider: "local".to_owned(),
+            title: "cũ".to_owned(),
+            folder: repo.clone(),
+            folder_exists: true,
+            worktree: Some(repo),
+            branch: None,
+            last_active_at: 0,
+            turns: 1,
+            excerpt: None,
+        })
+        .err()
+        .ok_or("resumed despite broken config link")?
+        .to_string();
+    assert!(
+        error.contains("opencode.jsonc") && error.contains("permissions"),
+        "{error}"
+    );
+    assert!(!bench.recorded("done").exists());
     Ok(())
 }

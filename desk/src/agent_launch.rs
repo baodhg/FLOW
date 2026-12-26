@@ -328,6 +328,17 @@ impl Launch {
         }
     }
 
+    pub(crate) fn permission_check(&self) -> impl FnOnce() -> Result<()> + Send + 'static {
+        let check = self
+            .config
+            .as_ref()
+            .map(|config| (config.source.check_permissions, self.environment.clone()));
+        move || match check {
+            Some((validate, environment)) => validate(&environment),
+            None => Ok(()),
+        }
+    }
+
     pub(crate) fn connect_model(
         &mut self,
         endpoint: impl FnOnce() -> Result<LoopbackEndpoint>,
@@ -335,6 +346,7 @@ impl Launch {
         let Some(config) = &mut self.config else {
             return Ok(());
         };
+        (config.source.check_permissions)(&self.environment)?;
         let endpoint = endpoint()?;
         let model = match &config.model {
             Some(model) => model.clone(),

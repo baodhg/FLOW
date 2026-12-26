@@ -219,12 +219,14 @@ Dòng cuối là cách Desk chạy Codex ở mức tự duyệt và toàn quyề
 
 - `--auto`, `--yolo` và `--dangerously-skip-permissions` đều bị báo là toàn quyền.
 - opencode ghi được `opencode` trong `XDG_DATA_HOME` (`~/.local/share`) và `XDG_STATE_HOME` (`~/.local/state`). Thiếu một trong hai thì nó không khởi động. `~/.config/opencode` và `~/.cache/opencode` chỉ đọc; Desk tạo sẵn thư mục rỗng nếu chưa có, vì opencode dừng khi không tạo được.
+- Theo ADR-0025, khi mở hoặc tiếp tục phiên, Desk chặn nếu môi trường của agent hoặc môi trường kế thừa có giá trị khác rỗng cho `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`, `OPENCODE_CLI_CONFIG_CONTENT` hoặc `OPENCODE_TEST_HOME`. Lỗi nêu tên biến và giữ kín giá trị.
+- Desk kiểm tra `$XDG_CONFIG_HOME/opencode` (mặc định `~/.config/opencode`) và `~/.opencode`. Nếu có `config.json`, `config.jsonc`, `opencode.json`, `opencode.jsonc` hoặc mục `agent`, `mode`, `plugin` ở dạng số ít hay số nhiều, Desk chặn và nêu đường dẫn. Liên kết hỏng hoặc lỗi kiểm tra cũng chặn. Desk chỉ xem thông tin hệ thống tệp, nên một tệp không chứa quyền hoặc một thư mục plugin rỗng cũng có thể khiến phiên bị chặn. Cả quyền cho phép và quyền cấm trong tệp cá nhân đều được giữ nguyên.
 - TUI của opencode không nhận `-m` và thoát ngay khi gặp cờ này, nên model chỉ đi qua cấu hình.
 
 Giới hạn:
 
 - Loopback gồm mọi dịch vụ trên máy. Lệnh shell của agent vẫn gọi được một dịch vụ loopback chạy ngoài sandbox, kể cả tiến trình nền của opencode hay proxy, và dịch vụ đó có thể ra mạng. Ở mức hỏi và tự duyệt, lệnh shell phải được người dùng duyệt.
-- Cấu hình riêng của người dùng ở `~/.config/opencode` vẫn được đọc. Quyền đặt theo từng agent trong đó thắng mức quyền của Desk.
+- Desk kiểm tra nguồn cấu hình trước khi chọn model và kiểm tra lại ngay trước khi mở tiến trình, kể cả sau khi chờ chuẩn bị worktree. Kiểm tra này không theo dõi thay đổi tệp trong lúc OpenCode đang chạy.
 - FLOW không đọc cấu hình MCP riêng của opencode. Server của FLOW trùng tên thì thay server đó trong phiên.
 - Server MCP ở địa chỉ ngoài máy không kết nối được vì sandbox chặn mạng.
 
