@@ -1,6 +1,6 @@
 # Lộ trình
 
-Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; M2.5 cũng đã qua cổng ngày 2026-12-26. M3 chưa đạt ổn định: ngày 2026-12-26, bộ kín sau ADR-0023 đạt 17/20 với chế độ viết lại, nhưng bộ kín thứ hai trên cùng bản chỉ đạt 15/20. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
+Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; M2.5 cũng đã qua cổng ngày 2026-12-26. M3 chưa đạt ổn định: ngày 2026-12-26, bộ kín sau ADR-0023 đạt 17/20 với chế độ viết lại, nhưng bộ kín thứ hai trên cùng bản chỉ đạt 15/20. Cùng ngày, người dùng đổi cách đo cổng M3 sang tối đa 3 lần tìm; chưa có lượt chấm kín nào theo cách mới. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
 
 Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng, không đi tiếp. Các ngưỡng đã duyệt, xem lại sau lần đo đầu tiên.
 
@@ -11,7 +11,7 @@ Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng,
 | M2 Hỏi đáp chỉ đọc | `ask` trả lời kèm `tệp:dòng` | Mọi trích dẫn trỏ tới dòng có thật; 30 câu hỏi có đáp án, đúng từ 80% |
 | W Không gian làm việc, chạy song song M2 ([ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md)) | Desk mở nhiều repo, terminal, nhiều agent trong worktree, soát diff | Xem cổng W bên dưới |
 | M2.5 MCP chỉ đọc | Agent và trình soạn thảo tìm mã, lấy ngữ cảnh và xem trạng thái | Hai client độc lập vượt qua cổng M2.5 bên dưới |
-| M3 Tìm kiếm tốt hơn | Câu tiếng Việt tìm được mã tiếng Anh | hit@5 từ 14/20 lên ít nhất 17/20 và kiểm lại trên bộ câu hỏi chưa dùng để chỉnh |
+| M3 Tìm kiếm tốt hơn | Câu tiếng Việt tìm được mã tiếng Anh | hit@5 qua tối đa 3 lần tìm do model tại máy tự viết truy vấn, ít nhất 17/20 trên bộ câu kín chưa dùng. Xem [cách đo](#cách-đo-cổng-m3-tối-đa-3-lần-tìm-26122026) |
 | M4 Sửa mã có kiểm soát | Agent đề xuất diff, chạy test, chờ duyệt | Không ghi ngoài worktree, không có mạng, hoàn tác được; qua bộ thử tấn công bằng chỉ dẫn giấu trong mã |
 | M5 Tiếp việc từ agent khác | Nhận plan và phần bàn giao để làm tiếp | Tiếp đúng task trên các kịch bản có sẵn |
 
@@ -381,7 +381,88 @@ Thời gian trung vị và lâu nhất: 0,04 và 0,45 giây ở mặc định, 1
 | Bốn cây mã | `349e4c6bb9e1e6c1bdb4a5fa4041e4c1bb8969fe304d6b989044fb047f7ae43d` |
 | CLI | `4bea26d05ef13abec7bcb1b7fb8af53c9c8b8a03ca8dd57bd04fe021d251b4f9` |
 
-Cộng ba lượt chấm kín với chế độ viết lại: 14/20 ở `b6b998c`, rồi 17/20 và 15/20 ở `874f8fa`. Câu tiếng Việt khi viết lại đạt 8/10 ở cả hai bộ sau, phần còn trượt chủ yếu ở câu tiếng Anh và ở beets. Bộ này đã dùng một lần nên không dùng lại cho lần chấm kín sau. Người dùng đang xem lại cách đo cổng M3 cho khớp cách agent dùng tìm kiếm.
+Cộng ba lượt chấm kín với chế độ viết lại: 14/20 ở `b6b998c`, rồi 17/20 và 15/20 ở `874f8fa`. Câu tiếng Việt khi viết lại đạt 8/10 ở cả hai bộ sau, phần còn trượt chủ yếu ở câu tiếng Anh và ở beets. Bộ này đã dùng một lần nên không dùng lại cho lần chấm kín sau. Sau lượt này, người dùng chốt [cách đo mới](#cách-đo-cổng-m3-tối-đa-3-lần-tìm-26122026).
+
+### Cách đo cổng M3: tối đa 3 lần tìm, 26/12/2026
+
+Ngày 2026-12-26, người dùng chốt đổi cách đo cổng M3 cho khớp cách agent dùng tìm kiếm và giữ ngưỡng 17/20. Lý do: ba lượt chấm kín với một lần tìm đạt 14, 17 và 15/20, trong khi agent thật tìm nhiều lần, xem kết quả rồi đổi truy vấn.
+
+> Mỗi câu, model tại máy được tìm tối đa 3 lần. Lần 1 là câu hỏi gốc. Các lần sau model tự viết truy vấn sau khi xem kết quả lần trước. Một câu trúng nếu tệp bằng chứng chính nằm trong năm đoạn đầu của bất kỳ lần tìm nào.
+
+**Cổng M3: hit@5 qua tối đa 3 lần tìm do model tại máy tự viết truy vấn, ít nhất 17/20 trên bộ câu kín chưa dùng.** Lần chấm cổng dùng bộ kín thứ ba đang được soạn riêng. Các số đo một lần tìm ở trên giữ nguyên và không so thẳng với số đo theo cách mới.
+
+[Phép chấm](../../tests/search_eval.rs) làm như sau:
+
+- Cả ba lần đều chạy `flow-local search --limit 5` ở chế độ mặc định, không có `--rewrite`.
+- Sau lần 1 và lần 2, gửi cho `llama-server` ở `127.0.0.1:8080` câu hỏi gốc, các truy vấn đã dùng và năm kết quả của lần vừa rồi, gồm đường dẫn, dòng và tối đa 1.200 ký tự mỗi đoạn. Phần bị cắt được đếm trong `omitted_chars`. Nhiệt độ 0, tắt suy nghĩ, đầu ra theo schema. Model không nhận đáp án hay bằng chứng và không biết câu đã trúng hay chưa.
+- Model trả `done` để dừng hoặc `query` cho lần kế tiếp, tối đa 200 ký tự và không có ký tự điều khiển. Các trường khác bị bỏ qua. Sau lần 3 không hỏi model nữa.
+- Model lỗi, trả sai định dạng hoặc truy vấn khiến lệnh tìm lỗi thì câu đó tính trượt kèm lý do, kể cả khi lần tìm trước đã trúng.
+
+Chạy `llama-server` theo cấu hình lớp 2 rồi đặt `FLOW_EVAL_MULTI_SEARCH=1`, không dùng cùng `FLOW_EVAL_REWRITE=1`:
+
+```sh
+FLOW_EVAL_MULTI_SEARCH=1 cargo test --locked --release --test search_eval -- --ignored --nocapture
+```
+
+#### Số đo trên bộ phát triển
+
+**Bốn bộ dưới đây đều đã lộ hoặc đã dùng để chấm, nên đây là số đo phát triển, không phải kết quả cổng M3.** Đo ngày 26/12/2026 với Qwen3.6 35B-A3B UD-IQ4_XS, llama.cpp b13368, Apple M6 32 GB, CLI release, context 34.000, `--parallel 1`, `--cache-ram 0`, `--reasoning-budget 256` và `--reasoning-format deepseek`. Mỗi câu một lượt, chạy tuần tự. Dùng một phiên bản prompt duy nhất, không chỉnh sau khi xem kết quả. Không câu nào gặp lỗi model.
+
+| Bộ | Một lần tìm | Tối đa 3 lần | Tiếng Việt, một lần → tối đa 3 lần | Tiếng Anh, một lần → tối đa 3 lần | Trúng lần đầu ở lần 1 / 2 / 3 | Số lần tìm | Một lần tìm: trung vị, p95 | Tối đa 3 lần: trung vị, p95 |
+|---|---:|---:|---:|---:|---:|---:|---|---|
+| 60 câu (52 câu có bằng chứng) | 36/52 | 47/52 | 13/26 → 22/26 | 23/26 → 25/26 | 36 / 11 / 0 | 126 | 63 ms, 205 ms | 3,85 giây, 4,91 giây |
+| 20 câu, bộ cổng đầu | 14/20 | 18/20 | 6/10 → 9/10 | 8/10 → 9/10 | 14 / 2 / 2 | 48 | 34 ms, 76 ms | 3,28 giây, 4,30 giây |
+| 20 câu, bộ kín thứ hai | 10/20 | 19/20 | 4/10 → 10/10 | 6/10 → 9/10 | 10 / 7 / 2 | 53 | 41 ms, 124 ms | 3,79 giây, 4,50 giây |
+| `ask.json` (26 câu có `cites`) | 21/26 | 25/26 | 10/12 → 12/12 | 11/14 → 13/14 | 21 / 3 / 1 | 52 | 27 ms, 47 ms | 3,23 giây, 5,23 giây |
+| **Cả bốn bộ** | **81/118** | **109/118** | **33/58 → 53/58** | **48/60 → 56/60** | **81 / 23 / 5** | **279** | | |
+
+Theo repo, thời gian là của cả câu với tối đa 3 lần tìm:
+
+| Bộ | Repo | Ngôn ngữ | Một lần tìm | Tối đa 3 lần | Trúng lần đầu ở lần 1 / 2 / 3 | Số lần tìm | Trung vị, p95 |
+|---|---|---|---:|---:|---:|---:|---|
+| 60 câu | devpost | en | 6/7 | 6/7 | 6 / 0 / 0 | 17 | 4,21 giây, 4,91 giây |
+| 60 câu | devpost | vi | 0/6 | 5/6 | 0 / 5 / 0 | 17 | 4,75 giây, 4,93 giây |
+| 60 câu | rustls | en | 6/6 | 6/6 | 6 / 0 / 0 | 11 | 2,22 giây, 3,97 giây |
+| 60 câu | rustls | vi | 4/7 | 6/7 | 4 / 2 / 0 | 17 | 3,70 giây, 4,75 giây |
+| 60 câu | tower | en | 5/7 | 7/7 | 5 / 2 / 0 | 16 | 3,26 giây, 4,06 giây |
+| 60 câu | tower | vi | 5/6 | 6/6 | 5 / 1 / 0 | 16 | 3,42 giây, 4,14 giây |
+| 60 câu | zod | en | 6/6 | 6/6 | 6 / 0 / 0 | 12 | 4,27 giây, 5,84 giây |
+| 60 câu | zod | vi | 4/7 | 5/7 | 4 / 1 / 0 | 20 | 3,94 giây, 4,74 giây |
+| 20 câu, bộ cổng đầu | openpyxl | en | 2/2 | 2/2 | 2 / 0 / 0 | 4 | 2,59 giây, 3,76 giây |
+| 20 câu, bộ cổng đầu | openpyxl | vi | 1/3 | 3/3 | 1 / 1 / 1 | 8 | 2,96 giây, 3,16 giây |
+| 20 câu, bộ cổng đầu | ratatui | en | 2/3 | 3/3 | 2 / 1 / 0 | 8 | 4,05 giây, 4,30 giây |
+| 20 câu, bộ cổng đầu | ratatui | vi | 1/2 | 2/2 | 1 / 0 / 1 | 6 | 3,50 giây, 3,73 giây |
+| 20 câu, bộ cổng đầu | redux-toolkit | en | 2/3 | 2/3 | 2 / 0 / 0 | 7 | 3,65 giây, 3,85 giây |
+| 20 câu, bộ cổng đầu | redux-toolkit | vi | 1/2 | 1/2 | 1 / 0 / 0 | 5 | 3,88 giây, 4,49 giây |
+| 20 câu, bộ cổng đầu | reqwest | en | 2/2 | 2/2 | 2 / 0 / 0 | 2 | 1,35 giây, 1,56 giây |
+| 20 câu, bộ cổng đầu | reqwest | vi | 3/3 | 3/3 | 3 / 0 / 0 | 8 | 2,95 giây, 3,22 giây |
+| 20 câu, bộ kín thứ hai | beets | en | 0/2 | 1/2 | 0 / 0 / 1 | 6 | 4,13 giây, 4,40 giây |
+| 20 câu, bộ kín thứ hai | beets | vi | 1/3 | 3/3 | 1 / 2 / 0 | 9 | 4,27 giây, 4,67 giây |
+| 20 câu, bộ kín thứ hai | image | en | 3/3 | 3/3 | 3 / 0 / 0 | 9 | 3,48 giây, 4,50 giây |
+| 20 câu, bộ kín thứ hai | image | vi | 0/2 | 2/2 | 0 / 2 / 0 | 6 | 3,29 giây, 3,32 giây |
+| 20 câu, bộ kín thứ hai | lettre | en | 2/2 | 2/2 | 2 / 0 / 0 | 5 | 3,76 giây, 3,77 giây |
+| 20 câu, bộ kín thứ hai | lettre | vi | 1/3 | 3/3 | 1 / 1 / 1 | 9 | 3,88 giây, 3,89 giây |
+| 20 câu, bộ kín thứ hai | trpc-server | en | 1/3 | 3/3 | 1 / 2 / 0 | 5 | 3,60 giây, 4,11 giây |
+| 20 câu, bộ kín thứ hai | trpc-server | vi | 2/2 | 2/2 | 2 / 0 / 0 | 4 | 4,00 giây, 4,19 giây |
+| `ask.json` | flow | en | 3/4 | 4/4 | 3 / 1 / 0 | 8 | 3,25 giây, 5,23 giây |
+| `ask.json` | flow | vi | 3/4 | 4/4 | 3 / 1 / 0 | 6 | 2,75 giây, 3,86 giây |
+| `ask.json` | harness | en | 3/5 | 4/5 | 3 / 1 / 0 | 12 | 4,00 giây, 5,18 giây |
+| `ask.json` | harness | vi | 3/4 | 4/4 | 3 / 0 / 1 | 10 | 4,76 giây, 5,23 giây |
+| `ask.json` | ureq | en | 5/5 | 5/5 | 5 / 0 / 0 | 7 | 1,92 giây, 2,74 giây |
+| `ask.json` | ureq | vi | 4/4 | 4/4 | 4 / 0 / 0 | 9 | 2,87 giây, 3,86 giây |
+
+Tối đa 3 lần tìm cho model xem tới 15 đoạn thay vì 5. Để đối chứng, chạy một lần tìm với câu hỏi gốc nhưng lấy 15 đoạn: đạt 40/52, 16/20, 14/20 và 24/26, tổng 94/118. Vậy trong 28 câu tăng thêm, 13 câu ứng với mức tăng khi chỉ xem nhiều đoạn hơn, 15 câu là phần hơn của việc đổi truy vấn. Phép đối chứng chạy ngoài tệp chấm, cùng binary và cùng cách tính trúng.
+
+Model đôi khi gửi lại đúng truy vấn vừa dùng dù prompt yêu cầu không lặp. Lần tìm lặp vẫn tính vào giới hạn 3 lần. Trong 81 câu trúng ngay lần 1, model vẫn tìm thêm ở 57 câu.
+
+| Thành phần | SHA-256 |
+|---|---|
+| Tệp chấm `tests/search_eval.rs` | `28d5d3c4a102e649d7d8ca71161847e50f1727497ee2670ba799728f82245ebd` |
+| CLI | `4e6a4dc2c9d1f9c764803b7a2623ef9ba97a6e69b9526f3d7ce06b2576f47bea` |
+| Bộ 60 câu | `867c5f68bec02259c58bac4ef564f81c46d645da2b357b399f5c0cdf3a43c67f` |
+| Bộ cổng đầu | `856bbfc844893fec0ebfd6ce7e47f86485e92035cced9072568b48336ad26ac0` |
+| Bộ kín thứ hai | `94350a6141017d573e4ce0096d7b709858c36b7c3740397c11d4f31fc321ce13` |
+| `evals/ask.json` | `3f4f71b49c2c64cbce364634ef7b219eedbf2bce04ee1059149d0389e70e554a` |
 
 ## Cổng M1
 
@@ -454,21 +535,22 @@ Bản Q4 thông thường của 35B-A3B nặng 22 GB nên không để đủ ch�
 
 **Chưa đủ bằng chứng.**
 
-Ngày 26/12/2026, bản `e7e084e` qua 235 test giao diện và 598 test Rust trên macOS. Hai bài đánh giá cần dữ liệu ngoài được bỏ qua trong lượt này. Bản gộp `27ed613` có cùng cây tệp. Đến `61ba116` chỉ có tài liệu thay đổi. Bảng ghi các nhóm test trong lượt `cargo test --locked --workspace`. Để chạy riêng, nối cột Tham số vào `cargo test --locked`. Số lỗi chỉ tính trong nhóm đã chạy.
+Ngày 26/12/2026, bản `5ac4f55` qua 235 test giao diện và 603 test Rust trên macOS. Hai bài đánh giá cần dữ liệu ngoài được bỏ qua trong lượt này. Bảng ghi 137 test thuộc sáu nhóm trong lượt `cargo test --locked --workspace`. Để chạy riêng, nối cột Tham số vào `cargo test --locked`. Số lỗi chỉ tính trong nhóm đã chạy.
 
 | Tiêu chí | SHA | Tham số | Kết quả | Số lỗi | Còn thiếu |
 |---|---|---|---|---:|---|
-| Bàn giao | e7e084e | `-p flow-local --test handoff` | 9/9 | 0 | Kiểm tiếp việc trên 20 nhiệm vụ, gồm nhận diện đúng việc và loại bằng chứng cũ |
-| Kiến trúc | e7e084e | `-p flow-local --test docs --test context` | 17/17 | 0 | Đối chiếu lại các hợp đồng sau khi tích hợp thay đổi về tải |
-| Lõi Rust | e7e084e | `-p flow-local --test ask --test search` | 42/42 | 0 | Chốt cách đo lại cổng M3 và đánh giá độc lập chất lượng câu trả lời |
-| Desk | e7e084e | `-p flow-desk --test terminals` | 14/14 | 0 | Kiểm lại độ trễ dọn tiến trình trên bản tích hợp khi máy bận |
-| Nhiều agent | e7e084e | `-p flow-desk --test workspace` | 34/34 | 0 | Đo đủ hai giờ, xác nhận dọn hết phiên và kiểm lại độ trễ khi tám cây cùng đổi |
-| MCP | e7e084e | `-p flow-local --test mcp` | 19/19 | 0 | Xác minh Claude gọi công cụ và tiếp tục phiên khi chặn mạng |
+| Bàn giao | 5ac4f55 | `-p flow-local --test handoff` | 9/9 | 0 | Kiểm tiếp việc trên 20 nhiệm vụ, gồm nhận diện đúng việc và loại bằng chứng cũ |
+| Kiến trúc | 5ac4f55 | `-p flow-local --test docs --test context` | 19/19 | 0 | Đối chiếu lại các hợp đồng sau khi tích hợp thay đổi về tải |
+| Lõi Rust | 5ac4f55 | `-p flow-local --test ask --test search` | 42/42 | 0 | Chấm bộ kín mới theo quy trình tối đa ba lần tìm và đánh giá độc lập chất lượng câu trả lời |
+| Desk | 5ac4f55 | `-p flow-desk --test terminals` | 14/14 | 0 | Kiểm lại độ trễ dọn tiến trình trên bản tích hợp khi máy bận |
+| Nhiều agent | 5ac4f55 | `-p flow-desk --test workspace` | 34/34 | 0 | Đo đủ hai giờ, xác nhận dọn hết phiên và kiểm lại độ trễ khi tám cây cùng đổi |
+| MCP | 5ac4f55 | `-p flow-local --test mcp` | 19/19 | 0 | Xác minh Claude gọi công cụ và tiếp tục phiên khi chặn mạng |
 
 Các phép đo riêng dưới đây có phạm vi khác nhau, không cộng vào số test trong bảng.
 
 - **Bàn giao.** WebKit trên bản thử `b70b3d7` với cài đặt tạm chuyển đúng 1.040 byte sang Codex và 1.039 byte sang Claude khi chỉ tính nội dung bên trong thẻ dán. Hai phiên đáp đúng mã mẫu. Trên `47c2cd0`, đóng nơi nhận giữ nguyên bản nháp và đổi nhánh chặn gửi. Hai lượt này chỉ kiểm việc chuyển nội dung, chưa đo khả năng tự tiếp tục một nhiệm vụ.
-- **Lõi Rust. M3 chưa đạt ổn định.** Trên cùng bản `874f8fa`, chế độ `--rewrite` đạt 17/20 ở [bộ kín thứ nhất](#chấm-kín-sau-adr-0023-26122026) và 15/20 ở [bộ kín thứ hai](#chấm-kín-bộ-thứ-hai-sau-adr-0023-26122026). Chế độ mặc định lần lượt đạt 16/20 và 10/20. Chỉ lượt viết lại trên bộ thứ nhất chạm ngưỡng 17/20. Không dùng lại hai bộ này để chấm kín. M4 vẫn đóng trong khi chờ người dùng chốt cách đo cổng M3.
+- **Lõi Rust. M3 chưa đạt ổn định.** Trên cùng bản `874f8fa`, chế độ `--rewrite` đạt 17/20 ở [bộ kín thứ nhất](#chấm-kín-sau-adr-0023-26122026) và 15/20 ở [bộ kín thứ hai](#chấm-kín-bộ-thứ-hai-sau-adr-0023-26122026). Chế độ mặc định lần lượt đạt 16/20 và 10/20. Chỉ lượt viết lại trên bộ thứ nhất chạm ngưỡng 17/20. Không dùng lại hai bộ này để chấm kín. [Cách đo mới](#cách-đo-cổng-m3-tối-đa-3-lần-tìm-26122026) cho phép tối đa ba lần tìm mỗi câu. Kết quả 109/118 trên dữ liệu phát triển chưa đủ để mở M4. Cần ít nhất 17/20 trên bộ kín mới.
+- **Nhiều agent.** Lượt thử tám phiên bị ngắt tại phút 72, chưa kiểm được bước dọn cuối. Lượt kiểm tra macOS của `5ac4f55` trùng hai lượt đo Git trong đợt bắt đầu lúc 16:04 ngày 26/12/2026. Loại hai lượt này khi đánh giá hiệu năng trên máy rảnh.
 - **Desk.** Trên `84793d7` có thêm phép đo thời gian, test dọn terminal sau SIGKILL qua 30 lượt riêng và 30 lượt có tải. P95 lần lượt là 355 và 1.621 ms, cao nhất 368 và 1.667 ms. Ở lớp Desk, một lượt khác trên `47c2cd0` còn tiến trình sau hai giây. Ca này qua khi chạy riêng và khi kiểm lại toàn bộ trên `e7e084e`. Chưa xác định nguyên nhân.
 - **MCP.** [Ma trận hai worktree](#kiểm-trên-hai-worktree-26122026) ghi riêng kết nối, gọi công cụ và tiếp tục phiên. Kết nối thành công chỉ chứng minh được bước bắt tay.
 

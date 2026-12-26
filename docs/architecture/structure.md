@@ -146,7 +146,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 |---|---|
 | `tests/definitions.rs` | Hằng số được nhắc phải kèm đúng dòng định nghĩa |
 | `tests/search.rs` | Tìm đúng, không lộ bí mật, không ra ngoài repo |
-| `tests/search_eval.rs` | Đo hit@5, trung vị và p95 của CLI trên bộ phát triển, có hoặc không viết lại truy vấn |
+| `tests/search_eval.rs` | Đo hit@5, trung vị và p95 của CLI với một lần tìm, có hoặc không viết lại truy vấn, hoặc tối đa 3 lần tìm do model tại máy viết truy vấn |
 | `tests/exact_search.rs` | Tìm từng chỗ khớp, tuỳ chọn, giới hạn và phạm vi nhiều repo |
 | `tests/workspace.rs` | Mở một tệp: không ra ngoài repo, không qua liên kết, che bí mật. Liệt kê tên tệp: đếm phần không hiện và phần bị cắt |
 | `tests/context.rs` | Không vượt ngân sách, không mất luật critical |
@@ -159,6 +159,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/handoff.rs` | Kiểm tra chuyển nhiệm vụ, xác nhận trên PTY và từ chối qua pipe |
 | `tests/cli.rs` | Binary thật, gồm phản hồi, lỗi, phân trang, log và viết lại truy vấn với máy chủ giả |
 | `tests/mcp.rs` | Giao thức stdio, quyền và giới hạn công cụ MCP |
+| `tests/support/model_server.rs` | Máy chủ model giả trên loopback, dùng chung cho test CLI và phép chấm tìm kiếm |
 | `tests/support/worktree.rs` | Dữ liệu chung cho CLI, MCP và Desk khi mã trong worktree khác cây chính |
 | `tests/ask.rs` | Trích dẫn bịa bị loại, trích dẫn đúng có số dòng thật |
 | `tests/ask_eval.rs` | Chấm `evals/ask.json` bằng model thật; chỉ chạy khi gọi |
