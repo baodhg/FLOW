@@ -384,7 +384,8 @@ requirements:
       - Mặc định tạo worktree riêng trong thư mục người dùng chọn, không động tới cây đang làm. Chỉ chạy trong cây có sẵn khi người dùng chọn rõ cho lần đó.
       - Ghi nhánh và commit lúc bắt đầu; hiện mọi lần cây đổi nhánh, và các nhánh mới hoặc đã đổi từ lúc đó: nhánh cây đã đi qua hiện sẵn, nhánh khác thu gọn và có đếm số.
       - Cây có hơn một agent đang chạy thì hiện số agent.
-      - Thanh bên đổi được giữa cây Worktree và danh sách Agent. Danh sách gồm mọi worktree, nhóm theo Đang chờ, Lỗi, Đang chạy, Đã dừng, Đã xong; có dấu báo khi có phiên đang chờ hoặc lỗi. Bấm phiên thì mở tab agent, bấm tệp thì diff của cây cuộn tới tệp đó.
+      - Thanh bên đổi được giữa cây Worktree và danh sách Agent. Danh sách gồm mọi worktree, nhóm theo Đang chờ, Lỗi, Đang chạy, Đã dừng, Đã xong; có dấu báo khi có phiên đang chờ, lỗi hoặc cây cần review. Bấm phiên thì mở tab agent, bấm tệp thì diff của cây cuộn tới tệp đó.
+      - Phiên đã xong hoặc dừng mà cây còn thay đổi chưa ghi nhận kiểm tra hoặc chưa duyệt diff thì dòng phiên có ký hiệu cần review, mỗi cây một ký hiệu; tooltip nêu lý do, bấm thì mở diff của cây. Phiên lỗi và đang chờ dùng ký hiệu trạng thái và Hộp tin sẵn có, không có hộp riêng. Người dùng chốt ngày 2026-12-26 theo quy ước ký hiệu.
       - Tệp đã đổi, kể cả đã commit hay bị xoá, gán cho phiên theo giờ sửa. Nhiều agent cùng chạy thì gán cho mọi agent đang có đầu ra, không có thì cho agent đang chờ. Tệp đã bẩn lúc agent bắt đầu và tệp đổi khi không có agent nào chạy thì không gán cho agent.
       - Cây có hơn một phiên thì ghi rõ là ước đoán. Tệp không nêu tên thì có số đếm; không đọc được thì nêu nguyên nhân. Dữ liệu gán chỉ nằm trong bộ nhớ.
       - Agent là chương trình người dùng chỉ định trong cài đặt, không lấy từ repo hay đầu ra của model
@@ -407,8 +408,10 @@ requirements:
     acceptance:
       - Xem diff của từng worktree so với nhánh gốc, theo tệp và theo dòng
       - Ghi nhận xét vào dòng và gửi thành yêu cầu mới cho agent của worktree đó
+      - Người dùng duyệt ngày 2026-12-25: xem trước yêu cầu, chọn rõ phiên nhận khi có nhiều agent cùng cây; kiểm lại phiên còn sống và đúng cây trước khi gửi; lỗi dán hoặc gửi không báo thành công và không tự gửi lại.
+      - Trạng thái agent dừng, kết quả kiểm tra do người dùng ghi nhận cùng bằng chứng và người dùng duyệt diff được giữ riêng trong bộ nhớ; thay đổi commit hoặc metadata tệp làm mất hiệu lực kết quả cũ. Gửi nhận xét không xoá nhận xét; đọc lại diff để so sánh sau lần sửa.
       - Không tự commit, push hay mở PR; người dùng tự làm hoặc bấm từng việc
-    evidence: [src/git.rs, tests/git.rs, desk/src/review.rs, desk/tests/ipc.rs, ui/src/screens/DiffPanel.tsx, ui/src/screens/CommentsPanel.tsx, ui/src/review.ts, ui/src/review.test.ts]
+    evidence: [src/git.rs, tests/git.rs, desk/src/review.rs, desk/tests/ipc.rs, ui/src/screens/DiffPanel.tsx, ui/src/screens/CommentsPanel.tsx, ui/src/review.ts, ui/src/review.test.ts, ui/src/agentWorkflow.ts, ui/src/agentWorkflow.test.ts, ui/src/screens/AgentRequest.tsx, ui/src/screens/agentWorkflowScreens.test.ts]
 
   - id: REQ-034
     title: Theo dõi tài nguyên macOS trên thanh menu
@@ -585,3 +588,17 @@ requirements:
       - Từ chối và nêu lý do khi liên kết Git không khớp hai chiều, repo gốc ở mức Local Only hoặc worktree nằm ngoài thư mục đã chọn
       - Không sửa server MCP khác
     evidence: [src/mcp_worktree.rs, src/mcp_access.rs, src/mcp_tools.rs, desk/src/mcp_servers.rs, tests/mcp.rs, desk/tests/mcp_servers.rs]
+
+  - id: REQ-047
+    title: Giao việc cho phiên agent với ngữ cảnh người dùng chọn và xem trước
+    decision: agreed
+    source: "Người dùng ngày 2026-12-25 giao triển khai ba đề xuất: hộp việc cần xử lý, vòng review gửi nhận xét và giao việc kèm ngữ cảnh; thực hiện trong Desk theo ADR-0014"
+    milestone: later
+    delivery: partial
+    acceptance:
+      - Từ tệp đang mở, các dòng được chọn, một kết quả tìm kiếm hoặc đoạn đầu ra terminal được chọn, mở bảng yêu cầu cho agent của đúng worktree.
+      - Hiện nguồn, phạm vi dòng, nhà cung cấp và toàn bộ nội dung sẽ gửi; người dùng tự viết nhiệm vụ, chọn phiên nhận và bấm gửi. Không tự lấy lịch sử terminal hay nội dung tệp ngoài lựa chọn.
+      - Dòng đã che bị loại và đếm; đoạn quá 80 dòng đọc được nêu số dòng bị cắt; yêu cầu quá 65.536 ký tự bị từ chối thay vì cắt âm thầm.
+      - Nội dung nguồn được bọc thành dữ liệu, ký tự điều khiển được biểu diễn bằng mã. Ngữ cảnh khác cây bị từ chối; không tự đổi chương trình, tham số hay quyền của agent.
+      - Bản nháp, ngữ cảnh và trạng thái nghiệm thu chỉ nằm trong bộ nhớ của cửa sổ, không ghi vào cài đặt hoặc tệp nhiệm vụ; không thêm IPC, đường chạy lệnh hoặc kết nối mạng.
+    evidence: [ui/src/agentWorkflow.ts, ui/src/agentWorkflow.test.ts, ui/src/screens/AgentRequest.tsx, ui/src/screens/Workspace.tsx, ui/src/screens/FileTab.tsx, ui/src/screens/SearchPanel.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/TerminalPanel.tsx]

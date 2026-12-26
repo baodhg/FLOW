@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { forgetAgentSession, removeAgentWorktree, stopAgentSession, toFailure } from "../core";
 import type { BranchStatus } from "../core";
 import { count } from "../format";
-import { AgentBrandIcon, Button, CloseIcon, StatusIcon, StopIcon, TerminalIcon, TrashIcon, UndoIcon } from "../kit";
+import { AgentBrandIcon, Button, CloseIcon, DiffIcon, IconButton, SendIcon, StatusIcon, StopIcon, TerminalIcon, TrashIcon, UndoIcon } from "../kit";
 import { commandName, commandText, commandsOf } from "../worktreeCommands";
 import { AgentState, AgentTime, BranchTrail, ProviderMark, stateName } from "./AgentParts";
+import { AttachSelection } from "./AttachSelection";
 import { CommandState } from "./CommandTab";
 import { OutputMirror } from "./OutputMirror";
 import { TerminalPane } from "./TerminalPane";
@@ -23,11 +24,13 @@ interface AgentTabProps {
   onCommand: (terminal: number) => void;
   onChanged: () => Promise<void>;
   onRemoved: () => Promise<void>;
+  onRequest: (text?: string) => void;
+  onReview: () => void;
 }
 
 const nothing = () => undefined;
 
-export function AgentTab({ session, trail, branch, terminal, setup, isCurrent, onCommand, onChanged, onRemoved }: AgentTabProps) {
+export function AgentTab({ session, trail, branch, terminal, setup, isCurrent, onCommand, onChanged, onRemoved, onRequest, onReview }: AgentTabProps) {
   const [problem, setProblem] = useState<string>();
   const [changedFiles, setChangedFiles] = useState<number>();
   const [archiveFailure, setArchiveFailure] = useState<{ text: string; confirmed: boolean }>();
@@ -81,6 +84,13 @@ export function AgentTab({ session, trail, branch, terminal, setup, isCurrent, o
         ))}
         <i />
         <AgentTime session={session} />
+        <IconButton label="Giao việc" onClick={() => onRequest()}>
+          <SendIcon />
+        </IconButton>
+        <AttachSelection disabled={!terminal} read={() => terminal?.selectedText() || undefined} onAttach={onRequest} />
+        <IconButton label="Soát diff" onClick={onReview}>
+          <DiffIcon />
+        </IconButton>
         {isRunning && (
           <Button icon={<StopIcon />} onClick={() => void attempt(() => stopAgentSession(session.id).then(onChanged))}>
             Dừng

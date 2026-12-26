@@ -20,6 +20,8 @@ Agent ghi `Assisted-by: <tên agent>`. Mỗi chức năng một nhánh và một
 
 CI macOS vẫn chạy nhưng không bắt buộc, vì GitHub có lúc không cấp được máy. Job macOS đỏ thì phải xem nguyên nhân; đỏ vì mã thì sửa ngay.
 
+Ngoại lệ một lần cho nhánh `feat/agent-workflow`, người dùng chốt ngày 2026-12-26: được đẩy từ Windows và tạo PR trước khi kiểm trên máy Mac. PR này chỉ squash vào `main` sau khi cả job Ubuntu và job macOS trên đúng bản mã của PR đều đạt. Ngoại lệ này không thay đổi điều kiện của các nhánh khác.
+
 ## Hệ quả
 
 Khi agent merge thì tự thêm lại dòng `Assisted-by`, vì thân mặc định trống. PR chồng nhau phải đổi đích sang `main` trước khi merge PR đầu.

@@ -1,17 +1,31 @@
 import { useEffect, useState } from "react";
-import { BranchIcon, Button, CheckIcon, CopyIcon, Pane, SendIcon, StatusIcon } from "../kit";
+import type { ReactNode } from "react";
+import type { AgentRequest, ReviewProgress } from "../agentWorkflow";
+import { exactTime, shortAge } from "../format";
+import { BranchIcon, Button, CheckIcon, CopyIcon, Pane, SegmentedControl, SendIcon, StatusIcon, Switch } from "../kit";
 import { isStale, requestText } from "../review";
-import type { SendReviewRequest } from "../review";
 import { removeComment, restoreComment, saveDraft } from "../reviewNotes";
 import { CommentCard, RemovedCard } from "./ReviewComments";
 import { useReview } from "./ReviewContext";
 
 const DELIVERED_MS = 2000;
+const CHECKS: { value: ReviewProgress["checks"]; label: string; icon: ReactNode }[] = [
+  { value: "unknown", label: "Chưa rõ", icon: <StatusIcon state="idle" /> },
+  { value: "passed", label: "Đạt", icon: <StatusIcon state="done" /> },
+  { value: "failed", label: "Không đạt", icon: <StatusIcon state="failed" /> },
+];
 
-export function CommentsPanel({ agent, onSend, onShow }: { agent: string | undefined; onSend: SendReviewRequest | undefined; onShow: () => void }) {
-  const { report, worktree, title, base, notes, update, openFile } = useReview();
+interface CommentsPanelProps {
+  progress: ReviewProgress;
+  onProgress: (progress: ReviewProgress) => void;
+  onCompose: (request: AgentRequest) => void;
+  onShow: () => void;
+}
+
+export function CommentsPanel({ progress, onProgress, onCompose, onShow }: CommentsPanelProps) {
+  const { report, choice, title, base, notes, update, openFile, diff, branch, mode } = useReview();
   const { comments, removed } = notes;
-  const [done, setDone] = useState<"copied" | "sent">();
+  const [done, setDone] = useState<"copied">();
   const [problem, setProblem] = useState<string>();
 
   useEffect(() => {
@@ -20,18 +34,21 @@ export function CommentsPanel({ agent, onSend, onShow }: { agent: string | undef
     return () => clearTimeout(timer);
   }, [done]);
 
-  const deliver = async (kind: "copied" | "sent") => {
-    const request = { worktree: worktree ?? "", text: requestText({ branch: title ?? "", base, comments, files: report?.files ?? [] }) };
+  const text = () => requestText({ branch: title ?? "", base, comments, files: report?.files ?? [] });
+  const deliver = async () => {
     try {
-      await (kind === "copied" ? navigator.clipboard.writeText(request.text) : onSend?.(request));
-      setDone(kind);
+      await navigator.clipboard.writeText(text());
+      setDone("copied");
       setProblem(undefined);
     } catch (reason) {
       const cause = reason instanceof Error ? reason.message : ((reason as { error?: { message?: string } })?.error?.message ?? String(reason));
-      setProblem(`${kind === "copied" ? "Chưa chép được" : "Chưa gửi được"}: ${cause}`);
+      setProblem(`Chưa chép được: ${cause}`);
     }
   };
   const paths = [...new Set(comments.map(({ path }) => path))];
+  const isWhole = branch === undefined && mode === "against_base";
+  const canReview = !!report && !diff.isBusy && !diff.failure && progress.revision !== "null" && isWhole;
+  const checks = isWhole ? progress.checks : "unknown";
 
   return (
     <Pane
@@ -43,6 +60,16 @@ export function CommentsPanel({ agent, onSend, onShow }: { agent: string | undef
         </div>
       }
     >
+      <fieldset className="aw-review" aria-label="Nghiệm thu diff" disabled={!canReview} data-tip={canReview ? undefined : "Cần diff so với nhánh gốc đã đọc xong"} data-tip-side="left">
+        <SegmentedControl label="Kết quả kiểm tra" value={checks} onChange={(value) => onProgress({ ...progress, checks: value, approved: false })} options={CHECKS} />
+        <textarea aria-label="Lệnh và kết quả" rows={2} value={isWhole ? progress.evidence : ""} placeholder="npm test: 120 passed" onChange={(event) => onProgress({ ...progress, evidence: event.target.value, approved: false })} />
+        <div className="aw-approval">
+          <b id="aw-approval">Đã duyệt diff</b>
+          {checks !== "unknown" && !progress.evidence.trim() && <span className="rv-warn" data-tip="Chưa ghi lệnh và kết quả">Thiếu bằng chứng</span>}
+          {progress.sentAt !== undefined && <time className="ws-time" data-tip={`Đã gửi nhận xét ${exactTime(progress.sentAt)}`}><SendIcon />{shortAge(progress.sentAt)}</time>}
+          <Switch labelledBy="aw-approval" checked={isWhole && progress.approved} disabled={!canReview} onChange={(approved) => onProgress({ ...progress, approved })} />
+        </div>
+      </fieldset>
       <div className="ws-comments">
         {removed && <RemovedCard onRestore={() => update(restoreComment)} />}
         {paths.map((path) => (
@@ -80,12 +107,17 @@ export function CommentsPanel({ agent, onSend, onShow }: { agent: string | undef
         </p>
       )}
       <footer className="ws-panel-foot" aria-live="polite">
-        <Button icon={done === "copied" ? <CheckIcon /> : <CopyIcon />} disabled={comments.length === 0} onClick={() => void deliver("copied")}>
+        <Button icon={done === "copied" ? <CheckIcon /> : <CopyIcon />} disabled={comments.length === 0} onClick={() => void deliver()}>
           {done === "copied" ? "Đã chép" : "Chép yêu cầu"}
         </Button>
-        <span data-tip={onSend ? undefined : "Worktree này chưa có agent đang chạy"}>
-          <Button icon={done === "sent" ? <CheckIcon /> : <SendIcon />} variant="primary" disabled={comments.length === 0 || !onSend} onClick={() => void deliver("sent")}>
-            {done === "sent" ? "Đã gửi" : `Gửi cho ${agent ?? "agent"}`}
+        <span>
+          <Button icon={<SendIcon />} variant="primary" disabled={comments.length === 0 || !choice || !report || diff.isBusy || !!diff.failure} onClick={() => choice && onCompose({
+            worktree: choice.path,
+            instruction: text(),
+            attachments: [],
+            onSent: () => onProgress({ ...progress, approved: false, checks: "unknown", evidence: "", sentAt: Date.now() }),
+          })}>
+            Xem trước và gửi
           </Button>
         </span>
       </footer>

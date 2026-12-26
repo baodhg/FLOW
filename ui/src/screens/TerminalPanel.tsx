@@ -8,6 +8,7 @@ import { byteSize, exitText, tabNames } from "../terminalText";
 import { PaneGrid } from "./PaneGrid";
 import { TerminalOmitted } from "./TerminalOmitted";
 import { TerminalPane } from "./TerminalPane";
+import { AttachSelection } from "./AttachSelection";
 import { OutputMirror } from "./OutputMirror";
 import type { SessionState, TerminalSession } from "./terminalSession";
 import type { Terminals } from "./useTerminals";
@@ -31,9 +32,10 @@ interface TerminalPanelProps {
   isFolded?: boolean;
   actions?: ReactNode;
   onUse?: () => void;
+  onContext?: (text: string) => void;
 }
 
-export function TerminalPanel({ terminals, canOpen, outputs, output, onOutput, onRaise, focusTurn, isFolded = false, actions, onUse }: TerminalPanelProps) {
+export function TerminalPanel({ terminals, canOpen, outputs, output, onOutput, onRaise, focusTurn, isFolded = false, actions, onUse, onContext }: TerminalPanelProps) {
   const { tabs, active } = terminals;
   const shown = outputs.find(({ id }) => id === output);
   const tab = shown ? undefined : currentTab(tabs);
@@ -106,6 +108,7 @@ export function TerminalPanel({ terminals, canOpen, outputs, output, onOutput, o
           <PlusIcon />
         </IconButton>
         <div className="terminal-actions">
+          {onContext && <AttachSelection disabled={!shown && !tab} read={() => (shown?.session ?? (active === undefined ? undefined : terminals.session(active)))?.selectedText() || undefined} onAttach={onContext} />}
           {tab && <TerminalOmitted states={panesOf(tab.tree).map(states)} />}
           {shown && shown.session.forgottenBytes() > 0 && <span className="terminal-forgotten" data-tip="Phần đầu của đầu ra không còn được giữ">−{byteSize(shown.session.forgottenBytes())}</span>}
           <IconButton label="Đưa lên giữa" disabled={!tab} onClick={() => tab && onRaise(tab.id)}>

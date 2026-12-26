@@ -106,13 +106,14 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 - Bước git chưa nhận ra hiện thành nhãn "1 chưa rõ". Không đọc được lịch sử thì có nhãn "Chưa đọc được", tooltip nêu nguyên nhân.
 - Worktree Desk không được đọc thì hiện mờ, tooltip nêu lý do và đường dẫn.
 - Nút `+` mở bảng ngay cạnh cây: "Worktree mới" được chọn sẵn, "Chạy tại đây" phải chọn lại mỗi lần. `Enter` là chạy.
+- Phiên đã xong hoặc dừng mà thay đổi của cây chưa được nghiệm thu thì cuối dòng phiên có icon diff màu vàng, ở cả cây và danh sách Agent, mỗi cây một icon. Tooltip nêu phần còn thiếu: "Chưa ghi nhận kiểm tra", "Chưa duyệt diff" hoặc lỗi đọc tệp. Bấm thì mở diff của cây và khung Nhận xét. Đây là ký hiệu trên dòng phiên, không phải hộp riêng; phiên lỗi và đang chờ đã có ký hiệu trạng thái và Hộp tin. Người dùng chốt ngày 2026-12-26 theo quy ước ký hiệu.
 - Thanh bên gập thì còn icon worktree và icon trạng thái phiên.
 
 #### Hoạt động
 
 Người dùng duyệt ngày 2026-12-25. Đi theo REQ-032.
 
-- Thanh bên có nút đổi giữa "Worktree", "Agent" và "Lịch sử", cạnh đó là nút Đọc lại. Mở Desk thì là Worktree. Có phiên đang chờ hoặc lỗi thì icon ở "Agent" có chấm cam.
+- Thanh bên có nút đổi giữa "Worktree", "Agent" và "Lịch sử", cạnh đó là nút Đọc lại. Mở Desk thì là Worktree. Có phiên đang chờ, lỗi hoặc cần review thì icon ở "Agent" có chấm cam.
 - "Lịch sử" xếp phiên cũ theo ngày, có ô tìm không dấu; chân danh sách nêu nguồn đọc và số tệp bị bỏ qua, bấm vào thì hiện tên và lý do. Bấm một phiên thì mở tab chỉ đọc. Nếu phiên còn mở, dòng trong danh sách và đầu tab hiện cùng ký hiệu trạng thái như ở tab agent. Nút chính "Mở phiên" đưa về đúng phiên đó, kể cả khi đã xong lượt. Phiên kết thúc giữ nút "Tiếp tục". Không tiếp tục được thì nút mờ, tooltip nêu lý do. Desk nhận diện phiên theo họ CLI và mã phiên do hook gửi. Khi chưa có mã từ hook, chỉ phiên đã tiếp tục được nhận diện theo mã gốc.
 - "Agent" gồm phiên của mọi worktree, nhóm theo trạng thái: Đang chờ, Lỗi, Đang chạy, Đã dừng, Đã xong. Nhóm rỗng không hiện, nhóm nào cũng gập được và có số phiên.
 - Mỗi phiên có ký hiệu trạng thái, logo hãng, tên, repo, ký hiệu nơi chạy, mốc thời gian, dòng nhánh và số tệp. Nguyên nhân lỗi hoặc mã thoát nằm trong tooltip của dòng.
@@ -146,7 +147,17 @@ Người dùng duyệt ngày 2026-12-25. Đi theo REQ-035.
 - **Tệp:** cây thư mục, chữ cái git ở mép phải, thư mục chứa thay đổi có chấm. Mục không đọc hiện mờ, tooltip nêu lý do; mục không liệt kê được đếm ở nhãn "Không hiện".
 - **Tìm mã:** xem [Tìm mã](#tìm-mã).
 - **Thay đổi:** nhánh và gốc so sánh, tổng `+x −y`, danh sách tệp. Nhóm "Nhánh" ở trên cùng chỉ hiện sẵn nhánh mới hoặc đã đổi mà cây này đã đi qua theo reflog, tính từ lúc agent bắt đầu. Nhánh mới hoặc đã đổi mà cây chưa đi qua nằm trong mục "Khác", thu gọn và có đếm số. Bấm một nhánh thì mở diff của nhánh đó. Bấm một tệp thì diff cuộn tới tệp đó. "Không hiện" gập được, nêu tên từng tệp kèm lý do.
-- **Nhận xét:** nhận xét theo tệp, nút Chép yêu cầu và nút Gửi cho agent của worktree.
+- **Nhận xét:** trên cùng là phần nghiệm thu gồm nút chọn Chưa rõ, Đạt, Không đạt, ô ghi lệnh và kết quả, công tắc Đã duyệt diff; chỉ bật khi đang xem diff so với nhánh gốc. Dưới là nhận xét theo tệp, nút Chép yêu cầu và nút Xem trước và gửi, mở bảng Giao việc.
+
+#### Giao việc
+
+Đi theo REQ-047.
+
+- Mở từ icon ở đầu tab agent, tab tệp, terminal, từ một dòng kết quả tìm hoặc bảng lệnh. Chưa chọn dòng nào thì cạnh icon hiện "Chưa chọn dòng".
+- Đầu bảng có tên nhánh hoặc thư mục, tooltip ghi đường dẫn đầy đủ.
+- Agent nhận là các nút chọn một như ở bảng tạo phiên: logo hãng, tên, ký hiệu nơi chạy; trùng tên thì thêm mã phiên. Có một agent thì chọn sẵn, nhiều agent thì phải chọn. Không có agent nào thì ghi "Chưa có agent đang chạy" và chỉ còn nút Chép yêu cầu.
+- Mỗi ngữ cảnh là một chip ghi nguồn và phạm vi dòng, có nút ✕ để bỏ. Ô "Nội dung sẽ gửi" hiện toàn bộ; số ký tự ở góc chuyển đỏ khi vượt giới hạn và nút Gửi tắt.
+- Trạng thái gửi nằm trên nút: "Đang gửi…", "Đã gửi". Gửi lỗi thì nêu nguyên nhân, không tự gửi lại.
 
 #### Thao tác
 

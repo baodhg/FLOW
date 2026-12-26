@@ -5,8 +5,8 @@ import { planOf } from "../agentPlace";
 import { PATH_PROBLEM, agentName, agentNote } from "../agentText";
 import { createAgentSession, readWorktreeSetup, toFailure } from "../core";
 import type { AgentSession, WorktreeChoice, WorktreeSetupConfig } from "../core";
-import { AgentBrandIcon, AgentIcon, BranchIcon, Button, CheckIcon, FolderIcon, LockIcon, SegmentedControl, SettingsIcon, StatusIcon, Switch, TerminalIcon, WorktreeIcon } from "../kit";
-import { ProviderMark } from "./AgentParts";
+import { AgentIcon, BranchIcon, Button, CheckIcon, FolderIcon, LockIcon, SegmentedControl, SettingsIcon, StatusIcon, Switch, TerminalIcon, WorktreeIcon } from "../kit";
+import { AgentChoice } from "./AgentParts";
 import { branchName } from "./ReviewContext";
 import type { Agents } from "./useAgents";
 import "./worktree-setup.css";
@@ -103,27 +103,19 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
         <div className="ws-new-agents" role="radiogroup" aria-label="Agent">
           {(agents.agents ?? []).map((item) => (
             <div key={item.name} className="ws-new-agent" data-off={!enabled.includes(item) || undefined}>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={item === agent}
+              <AgentChoice
+                family={item.family}
+                name={item.name}
+                provider={item.program_found ? item.provider : undefined}
+                detail={item.program_found ? undefined : agentNote(item)}
+                isPicked={item === agent}
                 disabled={!enabled.includes(item)}
                 data-first={item === agent || undefined}
                 onClick={() => {
                   setWanted(item.name);
                   setTyped(undefined);
                 }}
-              >
-                <AgentBrandIcon family={item.family} />
-                <span>
-                  <b>
-                    {item.name}
-                    {item.program_found && <ProviderMark provider={item.provider} />}
-                  </b>
-                  {!item.program_found && <small>{agentNote(item)}</small>}
-                </span>
-                {item === agent && <CheckIcon />}
-              </button>
+              />
               {item.program_found && !item.enabled && (
                 <Button icon={<CheckIcon />} onClick={() => void agents.toggle(item.name, true)}>
                   Bật
