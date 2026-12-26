@@ -80,3 +80,18 @@ test("cây khác giữ nháp và không thể hỏi đè hay dừng lượt đan
     assert.deepEqual(askActivity(ended, b), { running: undefined, busyElsewhere: undefined });
   }
 });
+
+test("xóa nháp cuối dọn phạm vi rỗng, giữ lượt chạy và nháp cây khác", () => {
+  const active = updateAsk(new Map(), "active", () => ({ entries: [started], draft: "" }));
+  let history = updateAsk(active, "draft", () => ({ entries: [], draft: " " }));
+  for (let i = 0; i < 1000; i++) {
+    const scope = askScope("/repo", String(i));
+    history = updateAsk(history, scope, (state) => ({ ...state, draft: "x" }));
+    history = updateAsk(history, scope, (state) => ({ ...state, draft: "" }));
+    history = updateAsk(history, scope, (state) => ({ ...state, entries: state.entries.slice() }));
+  }
+  assert.equal(history.size, 2);
+  assert.equal(history.get("draft")?.draft, " ");
+  assert.equal(history.get("active")?.entries[0], started);
+  assert.equal(active.size, 1);
+});
