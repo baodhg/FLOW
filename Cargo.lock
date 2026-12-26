@@ -973,7 +973,7 @@ dependencies = [
 
 [[package]]
 name = "flow-desk"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flow-local",
  "flow-quit",
@@ -995,7 +995,7 @@ dependencies = [
 
 [[package]]
 name = "flow-local"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1019,7 +1019,7 @@ dependencies = [
 
 [[package]]
 name = "flow-quit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "objc2",
  "objc2-app-kit",
@@ -1028,7 +1028,7 @@ dependencies = [
 
 [[package]]
 name = "flow-terminal"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "nix 0.31.4",

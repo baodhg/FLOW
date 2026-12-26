@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use flow_local::agent_protocol::{Activity, ActivityUpdate, is_session_id};
 use flow_local::transcripts::Source;
-use flow_local::workspace::{REDACTED, secret_lines};
+use flow_local::workspace::{REDACTED, hide_secret_lines};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -570,14 +570,7 @@ fn question_from_payload(value: &Value) -> Option<String> {
 
 fn safe_question(question: &str) -> String {
     let was_truncated = question.chars().count() > 500;
-    let lines: Vec<&str> = question.lines().collect();
-    let hidden = secret_lines(&lines, true);
-    let safe = lines
-        .into_iter()
-        .zip(hidden)
-        .map(|(line, secret)| if secret { REDACTED } else { line })
-        .collect::<Vec<_>>()
-        .join("\n");
+    let (safe, _) = hide_secret_lines(question);
     if was_truncated {
         let marker = " [truncated]";
         let keep = 500usize.saturating_sub(marker.chars().count());
@@ -589,14 +582,7 @@ fn safe_question(question: &str) -> String {
 
 fn summarize_tool_input(value: &Value) -> String {
     let input = value.to_string();
-    let lines: Vec<&str> = input.lines().collect();
-    let hidden = secret_lines(&lines, true);
-    let safe = lines
-        .into_iter()
-        .zip(hidden)
-        .map(|(line, secret)| if secret { REDACTED } else { line })
-        .collect::<Vec<_>>()
-        .join("\n");
+    let (safe, _) = hide_secret_lines(&input);
     truncate_with_marker(&safe, 300)
 }
 
@@ -618,7 +604,7 @@ mod tests {
 
     use tempfile::tempdir;
 
-    use super::{HookConfiguration, HookEvent, HookStore, question_from_payload};
+    use super::{HookConfiguration, HookEvent, HookStore, question_from_payload, safe_question};
 
     #[test]
     fn ghi_một_dòng_json_quyền_0600() {
@@ -757,6 +743,14 @@ mod tests {
             &serde_json::json!({"tool_name":"Read","tool_input":{"file_path":"/secret","secret":"sk-example-secret"}}),
         );
         assert_eq!(question.as_deref(), Some("Read: [redacted]"));
+        let question = question_from_payload(
+            &serde_json::json!({"tool_name":"Bash","tool_input":{"command":"deploy API_KEY=sample-secret-1234"}}),
+        );
+        assert_eq!(question.as_deref(), Some("Bash: [redacted]"));
+        assert_eq!(
+            safe_question("Run with API_KEY=sample-secret-1234?"),
+            "[redacted]"
+        );
     }
 
     #[test]

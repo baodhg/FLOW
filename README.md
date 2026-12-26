@@ -10,7 +10,7 @@ FLOW is a local-first, agent-agnostic workspace where any coding agent, cloud or
 
 [![CI](https://github.com/baodhg/FLOW/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/baodhg/FLOW/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-3f5cff)](#license)
 
-> Early stage (0.1). There is no packaged release yet, so you build from source. The desktop app targets macOS and its interface is in Vietnamese.
+> Early stage (0.2). Releases are source only until Desk can be signed and notarized, so you build from source. The desktop app targets macOS and its interface is in Vietnamese.
 
 ## Product preview
 
