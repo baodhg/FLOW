@@ -19,6 +19,7 @@ const MODEL_WEIGHT: f64 = 0.85;
 const EXPANSION_WEIGHT: f64 = 0.75;
 const TRANSLATION_WEIGHT: f64 = 0.10;
 const BUILD_WEIGHT: f64 = 0.25;
+const RANK_OFFSET: f64 = 3.0;
 const MAX_HITS_PER_FILE: usize = 2;
 const K1: f64 = 1.2;
 const B: f64 = 0.75;
@@ -45,6 +46,7 @@ struct Chunk<'a> {
     frequencies: Vec<f64>,
     length: f64,
     file_weight: f64,
+    similarity: f64,
 }
 
 #[derive(Debug)]
@@ -54,7 +56,20 @@ pub struct Found {
     pub capped: usize,
 }
 
+#[derive(Debug)]
+pub struct Passage<'a> {
+    pub path: &'a str,
+    pub text: String,
+}
+
+#[derive(Debug)]
+pub struct Similarity {
+    pub model: String,
+    pub scores: Vec<f64>,
+}
+
 pub struct SearchQuery<'a> {
+    similarity: Option<Similarity>,
     original: &'a str,
     wanted: Vec<String>,
     original_count: usize,
@@ -71,6 +86,7 @@ impl<'a> SearchQuery<'a> {
         crate::vietnamese::expand(original, &mut wanted);
         let expanded_count = wanted.len();
         Ok(Self {
+            similarity: None,
             original,
             wanted,
             original_count,
@@ -86,15 +102,21 @@ impl<'a> SearchQuery<'a> {
         }
     }
 
+    pub fn add_similarity(&mut self, similarity: Similarity) {
+        self.similarity = Some(similarity);
+    }
+
     pub fn added_terms(&self) -> &[String] {
         &self.wanted[self.expanded_count..]
     }
 
     pub fn page(&self, files: &[SourceFile], limit: usize, cursor: Option<&str>) -> Result<Found> {
-        let listing = if self.added_terms().is_empty() {
-            Listing::new(self.original, files)
-        } else {
-            Listing::new(&(self.original, self.added_terms()), files)
+        let listing = match &self.similarity {
+            Some(Similarity { model, .. }) => {
+                Listing::new(&(self.original, self.added_terms(), model), files)
+            }
+            None if self.added_terms().is_empty() => Listing::new(self.original, files),
+            None => Listing::new(&(self.original, self.added_terms()), files),
         };
         let offset = listing.offset(cursor)?;
         let (ranked, capped) = rank(files, self);
@@ -114,6 +136,21 @@ impl<'a> SearchQuery<'a> {
             MODEL_WEIGHT
         }
     }
+}
+
+pub fn passages(files: &[SourceFile]) -> Vec<Passage<'_>> {
+    files
+        .iter()
+        .flat_map(|file| {
+            regions(&file.path, &file.lines, CHUNK_LINES)
+                .into_iter()
+                .flat_map(|region| windows(region.lines))
+                .map(|lines| Passage {
+                    path: &file.path,
+                    text: file.lines[lines].join("\n"),
+                })
+        })
+        .collect()
 }
 
 pub fn search_page(
@@ -145,9 +182,21 @@ fn rank<'a>(files: &'a [SourceFile], query: &SearchQuery<'_>) -> (Vec<(f64, Chun
         .map(|(at, term)| (term.as_str(), at))
         .collect();
     let builds = build_stems(files);
+    let similarities = query
+        .similarity
+        .iter()
+        .flat_map(|similarity| similarity.scores.iter().copied())
+        .chain(std::iter::repeat(0.0));
     let chunks: Vec<Chunk> = files
         .iter()
         .flat_map(|file| chunk_file(file, &positions, file_weight(&file.path, &builds)))
+        .zip(similarities)
+        .filter_map(|(chunk, similarity)| {
+            Some(Chunk {
+                similarity,
+                ..chunk?
+            })
+        })
         .collect();
     if chunks.is_empty() {
         return (Vec::new(), 0);
@@ -163,9 +212,16 @@ fn rank<'a>(files: &'a [SourceFile], query: &SearchQuery<'_>) -> (Vec<(f64, Chun
             query.weight(at) * rarity
         })
         .collect();
-    let mut scored: Vec<(f64, Chunk)> = chunks
+    let mut scores: Vec<f64> = chunks
+        .iter()
+        .map(|chunk| score(chunk, &rarity, average))
+        .collect();
+    if query.similarity.is_some() {
+        scores = fuse(&chunks, &scores);
+    }
+    let mut scored: Vec<(f64, Chunk)> = scores
         .into_iter()
-        .map(|chunk| (score(&chunk, &rarity, average), chunk))
+        .zip(chunks)
         .filter(|(score, _)| *score > 0.0)
         .collect();
     scored.sort_by(|(left_score, left), (right_score, right)| {
@@ -176,6 +232,26 @@ fn rank<'a>(files: &'a [SourceFile], query: &SearchQuery<'_>) -> (Vec<(f64, Chun
             .then_with(|| left.start.cmp(&right.start))
     });
     select_distinct(scored)
+}
+
+fn fuse(chunks: &[Chunk], keywords: &[f64]) -> Vec<f64> {
+    let meanings: Vec<f64> = chunks
+        .iter()
+        .map(|chunk| chunk.file_weight * chunk.similarity.max(0.0))
+        .collect();
+    let mut fused = vec![0.0; chunks.len()];
+    for scores in [keywords, &meanings] {
+        for (rank, at) in descending(scores).into_iter().enumerate() {
+            fused[at] += chunks[at].file_weight / (RANK_OFFSET + rank as f64 + 1.0);
+        }
+    }
+    fused
+}
+
+fn descending(scores: &[f64]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..scores.len()).filter(|at| scores[*at] > 0.0).collect();
+    order.sort_by(|left, right| scores[*right].total_cmp(&scores[*left]));
+    order
 }
 
 fn build_stems(files: &[SourceFile]) -> HashSet<String> {
@@ -215,7 +291,7 @@ fn chunk_file<'a>(
     file: &'a SourceFile,
     positions: &HashMap<&str, usize>,
     file_weight: f64,
-) -> Vec<Chunk<'a>> {
+) -> Vec<Option<Chunk<'a>>> {
     let path_terms = terms(&file.path);
     let mut chunks = Vec::new();
     for region in regions(&file.path, &file.lines, CHUNK_LINES) {
@@ -232,6 +308,7 @@ fn chunk_file<'a>(
                 }
             }
             if length == 0.0 {
+                chunks.push(None);
                 continue;
             }
             let weighted = [(&path_terms, PATH_WEIGHT), (&name_terms, NAME_WEIGHT)];
@@ -242,14 +319,15 @@ fn chunk_file<'a>(
                     }
                 }
             }
-            chunks.push(Chunk {
+            chunks.push(Some(Chunk {
                 file,
                 start: lines.start,
                 end: lines.end,
                 frequencies,
                 length,
                 file_weight,
-            });
+                similarity: 0.0,
+            }));
         }
     }
     chunks

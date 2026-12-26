@@ -5,8 +5,8 @@
 ```
 4 Giao diện   handoff_cli · main · commands · mcp_worktree · mcp_access · mcp_protocol · mcp_tools
 3 Đầu ra      output
-2 Khả năng    handoff_store · handoff · ask · retrieval · rewrite · exact_search · search · vietnamese · definitions · context · bench · page · past_sessions · agent_usage
-1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
+2 Khả năng    handoff_store · handoff · ask · retrieval · rewrite · semantic · embedding_cache · exact_search · search · vietnamese · definitions · context · bench · page · past_sessions · agent_usage
+1 Nguồn       private_store · git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
               agent_protocol
 0 Nền         error · process · text
 ```
@@ -21,9 +21,9 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `mcp_tools` | 4 giao diện | Đăng ký công cụ, kiểm quyền và lọc kết quả trước khi trả | `context`, `error`, `harness`, `output`, `search`, `workspace` |
 | `mcp_access` | 4 giao diện | Cấp và kiểm tra quyền MCP theo thư mục của người dùng | `mcp_worktree` |
 | `mcp_worktree` | 4 giao diện | Kiểm tra liên kết Git hai chiều và danh tính thư mục của phiên | không |
-| `commands` | 4 giao diện | Mỗi lệnh gọi lõi và soạn kết quả | `ask`, `bench`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `output`, `page`, `rewrite`, `runtime`, `search`, `workspace` |
+| `commands` | 4 giao diện | Mỗi lệnh gọi lõi và soạn kết quả | `ask`, `bench`, `context`, `embedding_cache`, `error`, `exact_search`, `git`, `harness`, `machine`, `output`, `page`, `rewrite`, `runtime`, `search`, `semantic`, `workspace` |
 | `output` | 3 đầu ra | Lớp bọc JSON, metadata, cảnh báo, schema | `ask`, `bench`, `branch_trail`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `page`, `runtime`, `search`, `workspace` |
-| `handoff_store` | 2 khả năng | Kho bản bàn giao riêng theo repo và nhiệm vụ | `handoff` |
+| `handoff_store` | 2 khả năng | Kho bản bàn giao riêng theo repo và nhiệm vụ | `handoff`, `private_store` |
 | `handoff` | 2 khả năng | Kiểm dữ liệu bàn giao giữa các agent | `workspace` |
 | `ask` | 2 khả năng | Hỏi model và kiểm từng trích dẫn | `context`, `error`, `harness`, `retrieval`, `runtime`, `search`, `workspace` |
 | `bench` | 2 khả năng | Đo tốc độ với prompt lấy từ mã thật | `error`, `machine`, `runtime`, `workspace` |
@@ -31,13 +31,16 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `definitions` | 2 khả năng | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy | `search`, `workspace` |
 | `retrieval` | 2 khả năng | Bốn thao tác chỉ đọc và tập dòng đã hiện | `definitions`, `search`, `text`, `workspace` |
 | `rewrite` | 2 khả năng | Yêu cầu model đề xuất từ khoá tiếng Anh và kiểm danh sách trả về | `error`, `runtime` |
+| `semantic` | 2 khả năng | Tính độ tương đồng của từng đoạn với câu tìm bằng model embedding, chỉ tính đoạn chưa có vector | `embedding_cache`, `error`, `runtime`, `search` |
+| `embedding_cache` | 2 khả năng | Vector theo hash nội dung, một tệp mỗi repo | `error`, `private_store` |
 | `declarations` | 2 khả năng | Chia tệp mã thành vùng theo khai báo, kèm tên | `workspace` |
-| `search` | 2 khả năng | Cắt đoạn theo khai báo, xếp hạng BM25 | `declarations`, `error`, `page`, `text`, `vietnamese`, `workspace` |
+| `search` | 2 khả năng | Cắt đoạn theo khai báo, xếp hạng BM25, kết hợp độ tương đồng nếu được đưa vào | `declarations`, `error`, `page`, `text`, `vietnamese`, `workspace` |
 | `vietnamese` | 2 khả năng | Mở rộng truy vấn theo từ điển Việt–Anh | `text` |
 | `exact_search` | 2 khả năng | Tìm từng chỗ khớp theo dòng và cột ký tự | `error`, `page`, `workspace` |
 | `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
 | `agent_usage` | 2 khả năng | Tổng hợp bộ đếm và hạn mức theo nguồn đã bật | `past_sessions`, `transcripts` |
 | `past_sessions` | 2 khả năng | Phiên agent cũ trong bộ nhớ: lọc theo thư mục, tìm không dấu, phân trang; chỉ Desk dùng | `error`, `text`, `transcripts` |
+| `private_store` | 1 nguồn | Mở và thay tệp riêng trong thư mục nhà, kiểm quyền và vị trí ngoài repo | không |
 | `git` | 1 nguồn | Liệt kê, đọc diff và tạo/xoá worktree qua lệnh Git đã cách ly | `error`, `process`, `workspace` |
 | `changed_paths` | 1 nguồn | Liệt kê tên tệp đã đổi kèm giờ sửa, từ `git status` và từ khoảng commit | `error`, `git`, `process` |
 | `branch_trail` | 1 nguồn | Chụp điểm xuất phát, theo dõi reflog và trạng thái nhánh, tạo diff có nhãn | `changed_paths`, `error`, `git`, `process` |
@@ -138,6 +141,9 @@ Riêng CLI `search --rewrite` gọi `rewrite` với câu gốc qua `LlamaServer`
 
 Từng đoạn trong `locales`, `locale`, `i18n`, `lang` hoặc tệp `messages.*` nhận hệ số 0,1. Tệp `.js`, `.cjs`, `.mjs` ở gốc gói nhận thêm hệ số 0,25 nếu có tệp `.ts`, `.tsx`, `.cts` hoặc `.mts` tương ứng dưới `src` trong cùng gói. So cả đường dẫn tương đối sau khi bỏ đuôi.
 
+Riêng CLI `search --semantic` tính thêm độ tương đồng theo [ADR-0024](../decisions/ADR-0024-local-embeddings.md). `semantic` nhận các đoạn từ `search`, lấy vector đã có trong `embedding_cache` và chỉ gọi model cho đoạn còn thiếu. Câu tìm gửi dạng `task: code retrieval | query: …`, đoạn gửi dạng `title: <đường dẫn> | text: …`. Đoạn quá 500 token được chia đôi, ưu tiên chỗ xuống dòng, tới khi đủ nhỏ cho kích thước lô mặc định 512 của `llama-server`; vector của đoạn là trung bình các phần, nên không phần nào bị bỏ. Vector được ghi xuống đĩa sau mỗi 1.024 đoạn, nên lần dựng bị ngắt không phải làm lại từ đầu.
+
+`search` xếp hạng riêng theo BM25 và theo cosine nhân trọng số tệp, rồi cộng nghịch đảo thứ hạng: mỗi danh sách góp `1 / (RANK_OFFSET + hạng)`, `RANK_OFFSET` = 3, nhân lại với trọng số tệp để bản dịch và bản dựng không lên cao nhờ đứng đầu một danh sách. Giới hạn hai kết quả mỗi tệp và cách lọc trùng giữ nguyên. Lõi tìm kiếm chỉ nhận dãy số độ tương đồng nên vẫn dùng được khi không có model.
 
 ## Truy xuất cho hỏi đáp
 

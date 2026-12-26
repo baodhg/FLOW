@@ -18,6 +18,8 @@ Chỉ dẫn nằm trong mã, README hoặc chú thích của một repo không c
 
 Chỉ khi có `search --rewrite`, CLI gửi câu tìm gốc cùng lời nhắc cố định và schema qua `runtime` tới `llama-server` trên loopback. Không gửi tệp, đường dẫn repo hay kết quả tìm kiếm. CLI chỉ nhận từ 1 đến 8 chuỗi trong `keywords`, mỗi chuỗi dài tối đa 48 ký tự, bắt đầu bằng chữ cái ASCII, sau đó chỉ có chữ cái ASCII, chữ số hoặc dấu gạch dưới. Các trường JSON khác bị bỏ qua. Lời gọi công cụ, JSON sai hoặc từ khoá ngoài giới hạn khiến lệnh báo lỗi. Từ khoá chỉ dùng để tính điểm BM25. Trường `model_terms` có thể tiết lộ chủ đề câu tìm nên cần kiểm tra trước khi chia sẻ kết quả.
 
+Chỉ khi có `search --semantic`, CLI gửi câu tìm, đường dẫn tương đối và nội dung các đoạn mã qua `runtime` tới `llama-server` chạy embedding trên loopback. Nội dung lấy từ bản đã quét, nên tệp nhạy cảm đã bị bỏ và dòng giống bí mật đã thành `[redacted]` trước khi gửi. Bộ lọc vẫn có thể bỏ sót như ghi ở phần giới hạn. Phản hồi phải có đủ một vector hữu hạn, khác 0 cho mỗi đoạn, cùng số chiều; sai thì lệnh báo lỗi. Khi máy chủ từ chối, FLOW chỉ giữ mã trạng thái và bỏ lời lỗi.
+
 Trong `ask`, FLOW chỉ tra nội dung đã lọc trong bộ nhớ. Đường dẫn phải khớp tệp đã quét hoặc phạm vi thư mục khi tìm chuỗi. Loại đường dẫn tuyệt đối, tham chiếu thư mục cha, liên kết và tệp nhạy cảm. Dòng gán trực tiếp API_KEY với giá trị đơn giản dài từ tám ký tự cũng bị che ngoài tệp cấu hình. Tham số sai trả lỗi cho model. Không thực thi nội dung kho hay đầu ra model.
 
 Chỉ nhận các khoảng liên tục đã xem đủ. Khi tìm từ khoá, tìm chuỗi hoặc xem khai báo, mỗi dòng hiện tối đa 300 ký tự. Nhãn rút ngắn hướng dẫn dùng `read`. Khi đọc trực tiếp hoặc bổ sung bằng chứng, mỗi dòng hiện tối đa 2.000 ký tự. FLOW đếm dòng bị rút ngắn và dòng bị bỏ do vượt trần 24.000 ký tự mỗi kết quả. Cả hai đều không đủ điều kiện làm bằng chứng. Khi đối chiếu, dòng được dẫn giữ trọn tối đa 2.000 ký tự, các dòng lân cận vẫn giới hạn ở 300 ký tự. Không dùng dòng chỉ xuất hiện khi đối chiếu làm căn cứ mới. Kiểm số phán quyết và độ dài lý do tối đa 300 ký tự, lý do rỗng loại ý đó. Lý do chỉ dùng làm dữ liệu góp ý nội bộ, không in ra.
@@ -182,6 +184,16 @@ Ngày 26/12/2026 người dùng duyệt thêm một đường ghi cho REQ-018. C
 Bộ lọc kiểm tra mẫu token trên dòng gốc trước khi loại các tham chiếu và biến mô tả của shell. Bộ lọc shell xét từng dòng, kể cả phép nối `+=`, giá trị mặc định trong biến và dòng cấu hình không nháy trong heredoc. Bộ lọc có thể bỏ sót phần tiếp theo của chuỗi nhiều dòng, lệnh nối dòng, tên như `DB_PASS`, `PASSPHRASE` hay `PRIVATE_KEY`. Chưa bảo đảm nhận ra lệnh shell trong Dockerfile, Makefile, Markdown, YAML, fish, tệp không đuôi thiếu shebang hay có BOM đứng trước shebang. Tham chiếu thuần, lệnh thay thế và biến mô tả số lượng, tên hoặc đường dẫn có thể chứa nội dung nhạy cảm bên trong.
 
 Trong câu văn Harness, FLOW thay giá trị giống bí mật bằng `[redacted]` và giữ phần còn lại. Khối khoá riêng vẫn bị che từng dòng. Nhận diện câu mô tả sau dấu hai chấm chỉ là ước lượng. Giá trị giống từ thường ở đầu một câu dài có thể bị nhận nhầm là lời mô tả.
+
+## Cache vector cho tìm theo nghĩa
+
+Người dùng duyệt ngày 26/12/2026 theo [ADR-0024](../decisions/ADR-0024-local-embeddings.md). Chỉ `search --semantic` ghi vào đây.
+
+- Nơi ghi: `~/.flow-local/embeddings`, một tệp mỗi repo, tên là SHA-256 của đường dẫn thật. Thư mục 0700, tệp 0600 thuộc người dùng. Dùng chung cách kiểm với kho bàn giao: nằm ngoài repo, không theo liên kết, từ chối tệp sai quyền hoặc có nhiều liên kết cứng, thay bằng cách đổi tên tệp tạm.
+- Có lưu: vector của từng đoạn và một khoá SHA-256 tính từ nội dung đoạn, đường dẫn tương đối, model và phiên bản cách cắt. Không lưu văn bản mã, đường dẫn dạng đọc được, tên model hay câu tìm.
+- Vector vẫn mang thông tin về nội dung và có thể bị dùng để suy đoán lại một phần. Tệp không mã hoá, chương trình chạy cùng tài khoản đọc được. Không chia sẻ tệp này.
+- Đoạn không còn trong repo bị bỏ ở lần ghi kế tiếp. Tệp hỏng thì được dựng lại và nêu trong log.
+- Xoá toàn bộ: `rm -r ~/.flow-local/embeddings`. Xoá của một repo: xoá tệp `.bin` có tên bằng kết quả của `printf %s "$(cd <repo> && pwd -P)" | shasum -a 256`. Lần tìm sau tính lại từ đầu.
 
 ## Bản bàn giao riêng theo nhiệm vụ
 

@@ -6,6 +6,7 @@ use clap::{Args, Subcommand};
 use flow_local::ask::{AskReport, Question, Status, ask_with_counts};
 use flow_local::bench;
 use flow_local::context::assemble;
+use flow_local::embedding_cache::EmbeddingCache;
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::exact_search::{ExactOptions, exact_search_page};
 use flow_local::git::{self, DiffReport, RepositoryListing};
@@ -18,7 +19,8 @@ use flow_local::output::{
 use flow_local::page::{Listing, Page};
 use flow_local::rewrite;
 use flow_local::runtime::{LlamaServer, LoopbackEndpoint, ServerState};
-use flow_local::search::{SearchQuery, search_with_counts};
+use flow_local::search::{SearchQuery, passages, search_with_counts};
+use flow_local::semantic;
 use flow_local::workspace::Workspace;
 use serde::Serialize;
 
@@ -96,6 +98,13 @@ pub enum Command {
         rewrite: bool,
         #[arg(long, requires = "rewrite", default_value = "127.0.0.1:8080")]
         server: LoopbackEndpoint,
+        #[arg(
+            long,
+            help = "Also rank by meaning with a local embedding model; keeps vectors in ~/.flow-local/embeddings"
+        )]
+        semantic: bool,
+        #[arg(long, requires = "semantic", default_value = "127.0.0.1:8081")]
+        embedding_server: LoopbackEndpoint,
         #[command(flatten)]
         target: Target,
         #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(u8).range(1..=100))]
@@ -244,12 +253,15 @@ impl Command {
                 cursor,
                 rewrite,
                 server,
+                semantic,
+                embedding_server,
             } => find(
                 &target,
                 &query,
                 usize::from(limit),
                 cursor.as_deref(),
                 rewrite.then_some(server),
+                semantic.then_some(embedding_server),
             ),
             Self::Context {
                 task,
@@ -498,6 +510,7 @@ fn find(
     limit: usize,
     cursor: Option<&str>,
     server: Option<LoopbackEndpoint>,
+    embedding_server: Option<LoopbackEndpoint>,
 ) -> Result<Answer> {
     let phase = Instant::now();
     let workspace = Workspace::scan(&target.repo)?;
@@ -509,6 +522,19 @@ fn find(
     let mut search = SearchQuery::new(query)?;
     if let Some(endpoint) = server {
         search.add_keywords(&rewrite::keywords(&LlamaServer::new(endpoint), query)?);
+    }
+    if let Some(endpoint) = embedding_server {
+        let phase = Instant::now();
+        search.add_similarity(semantic::similarity(
+            &LlamaServer::new(endpoint),
+            &EmbeddingCache::for_repo(&target.repo)?,
+            query,
+            &passages(&workspace.files),
+        )?);
+        tracing::info!(
+            elapsed_ms = phase.elapsed().as_millis(),
+            "semantic phase: embeddings"
+        );
     }
     let phase = Instant::now();
     let found = search.page(&workspace.files, limit, cursor)?;

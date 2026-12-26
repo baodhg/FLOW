@@ -44,7 +44,7 @@ impl ErrorCode {
             Self::CursorStale => Some("run the search again without --cursor"),
             Self::BudgetTooSmall => Some("raise --budget"),
             Self::WorkspaceUnreadable => Some("check --repo"),
-            Self::ModelUnreachable => Some("start llama-server, or check --server"),
+            Self::ModelUnreachable => Some("start llama-server, or check the server address"),
             Self::ModelLoading => Some("wait for the model to finish loading, then try again"),
             Self::ModelContextTooSmall => Some("start llama-server with a larger --ctx-size"),
             Self::InvalidArgument | Self::ModelFailed | Self::Internal => None,

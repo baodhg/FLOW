@@ -42,6 +42,9 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Từ mở rộng | `vietnamese::expand` | Từ tiếng Anh thêm vào truy vấn khi khớp một mục trong từ điển Việt–Anh, tính điểm thấp hơn từ gốc |
 | Trọng số tệp | `file_weight` | Hệ số nhân điểm từng đoạn theo đường dẫn bản dịch và bản dựng trùng nguồn |
 | Viết lại truy vấn | `--rewrite` | CLI dùng model tại máy để bổ sung từ tìm kiếm tiếng Anh |
+| Tìm theo nghĩa | `--semantic` | CLI kết hợp thứ hạng BM25 với độ tương đồng do model embedding tại máy tính |
+| Độ tương đồng | `Similarity` | Cosine giữa vector câu tìm và vector từng đoạn, kèm định danh model |
+| Cache vector | `EmbeddingCache` | Vector của các đoạn trong một repo, khoá theo hash của nội dung, đường dẫn, model và phiên bản cách cắt |
 | Truy vấn tìm kiếm | `SearchQuery` | Từ gốc, từ do từ điển thêm và từ mới do model gợi ý, mỗi từ chỉ tính một lần |
 | Tỉ lệ tìm đúng trong năm đoạn đầu | `hit@5` | Số câu có tệp bằng chứng trong năm đoạn đầu chia cho số câu có bằng chứng cần tìm |
 | Kết quả | `Hit` | Một đoạn khớp câu tìm, có đường dẫn và dòng |

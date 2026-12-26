@@ -4,6 +4,7 @@
 - Ngày: 2026-12-23
 - [ADR-0021](ADR-0021-vietnamese-search.md) đổi thứ tự thử ở M3, làm lớp không cần model trước.
 - [ADR-0023](ADR-0023-declaration-chunks.md) thay đoạn 40 dòng cố định bằng đoạn theo khai báo.
+- [ADR-0024](ADR-0024-local-embeddings.md) cho phép cache vector trên đĩa khi dùng `search --semantic`.
 - Yêu cầu: REQ-005
 
 ## Bối cảnh

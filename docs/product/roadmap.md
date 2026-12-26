@@ -284,6 +284,67 @@ Trước khi chạy [phép chấm](../../tests/search_eval.rs), kiểm lại SHA
 | CLI | `9132ea7a369c5591c2e170d68470bd0d25a245b8ea7e0082f449a5fcc6a7cf1f` |
 | Chương trình chấm | `6176d247adaf2b68dea8faa4180c8afe29371879eef4cd7bbabd5445cb9a75a6` |
 
+### Hướng 4: embedding, 2026-12-26
+
+Theo [ADR-0024](../decisions/ADR-0024-local-embeddings.md), `search --semantic` kết hợp BM25 với embedding chạy tại máy. Đo với EmbeddingGemma 2 Q8_0 trên `llama-server --embedding` cấu hình mặc định, llama.cpp b13368, Apple M6 32 GB, CLI release. `--rewrite` dùng model và cấu hình của lớp 2. Bốn chế độ dùng cùng binary, mỗi câu một lượt, lấy năm đoạn đầu. **Cả ba bộ đều là dữ liệu phát triển đã lộ, dùng để chọn tham số, không phải kết quả cổng M3.** Tìm mặc định, MCP, `context` và `ask` không đổi.
+
+| Bộ | Repo | Ngôn ngữ | Mặc định | `--rewrite` | `--semantic` | `--semantic --rewrite` |
+|---|---|---|---:|---:|---:|---:|
+| 60 câu | devpost | en | 6/7 | 5/7 | 6/7 | 6/7 |
+| 60 câu | devpost | vi | 0/6 | 1/6 | 1/6 | 2/6 |
+| 60 câu | rustls | en | 6/6 | 5/6 | 6/6 | 6/6 |
+| 60 câu | rustls | vi | 4/7 | 5/7 | 6/7 | 6/7 |
+| 60 câu | tower | en | 5/7 | 5/7 | 6/7 | 6/7 |
+| 60 câu | tower | vi | 5/6 | 5/6 | 5/6 | 4/6 |
+| 60 câu | zod | en | 6/6 | 5/6 | 6/6 | 6/6 |
+| 60 câu | zod | vi | 4/7 | 4/7 | 3/7 | 2/7 |
+| 20 câu | openpyxl | en | 2/2 | 2/2 | 2/2 | 2/2 |
+| 20 câu | openpyxl | vi | 1/3 | 2/3 | 1/3 | 2/3 |
+| 20 câu | ratatui | en | 2/3 | 2/3 | 2/3 | 2/3 |
+| 20 câu | ratatui | vi | 1/2 | 1/2 | 1/2 | 1/2 |
+| 20 câu | redux-toolkit | en | 2/3 | 2/3 | 2/3 | 2/3 |
+| 20 câu | redux-toolkit | vi | 1/2 | 1/2 | 1/2 | 1/2 |
+| 20 câu | reqwest | en | 2/2 | 2/2 | 2/2 | 2/2 |
+| 20 câu | reqwest | vi | 3/3 | 3/3 | 3/3 | 3/3 |
+| `ask.json` | flow | en | 3/4 | 3/4 | 3/4 | 3/4 |
+| `ask.json` | flow | vi | 3/4 | 3/4 | 3/4 | 3/4 |
+| `ask.json` | harness | en | 3/5 | 4/5 | 4/5 | 4/5 |
+| `ask.json` | harness | vi | 3/4 | 3/4 | 3/4 | 4/4 |
+| `ask.json` | ureq | en | 5/5 | 5/5 | 5/5 | 5/5 |
+| `ask.json` | ureq | vi | 4/4 | 4/4 | 4/4 | 3/4 |
+
+| Tổng | Mặc định | `--rewrite` | `--semantic` | `--semantic --rewrite` |
+|---|---:|---:|---:|---:|
+| 60 câu (52 câu có bằng chứng) | 36/52 | 35/52 | 39/52 | 38/52 |
+| 20 câu | 14/20 | 15/20 | 14/20 | 15/20 |
+| `ask.json` (26 câu có `cites`) | 21/26 | 22/26 | 22/26 | 22/26 |
+| Tiếng Việt | 29/48 | 32/48 | 31/48 | 31/48 |
+| Tiếng Anh | 42/50 | 40/50 | 44/50 | 44/50 |
+| **Cả ba bộ** | **71/98** | **72/98** | **75/98** | **75/98** |
+
+`--semantic` tăng 4 câu so với mặc định và 3 câu so với `--rewrite`. Mức tăng nhỏ, tham số lại được chọn trên chính các câu này, nên chưa đủ để kết luận có cải thiện trên câu mới. Trên bộ 20 câu, không chế độ nào vượt 15/20, vẫn dưới ngưỡng 17/20. Các câu tiếng Việt trên `zod` giảm từ 4/7 xuống 3/7, và còn 2/7 khi dùng cả hai cờ.
+
+Các cách kết hợp đã thử, tính lại ngoài CLI từ điểm BM25 và cosine đã ghi của từng đoạn:
+
+- Chỉ dùng embedding, đã nhân trọng số tệp: 72/98.
+- Phần `title` của đoạn: `none` hoặc đường dẫn tệp. Trên bộ 60 câu, đường dẫn đạt 35 đến 39 câu, `none` đạt 33 đến 37 câu, trên cùng 16 cặp hệ số. Chọn đường dẫn.
+- Cộng nghịch đảo thứ hạng, hệ số 0, 3, 5, 7, 10, 15, 20, 40, 60 và trọng số embedding 0,5, 0,75, 1, 1,25, 1,5, 2, 3: 70 đến 78 câu khi không viết lại, 72 đến 77 câu khi có. Chọn hệ số 3 và hai trọng số bằng nhau, nằm giữa vùng 75 đến 76 câu, thay vì điểm cao nhất ở hệ số 0. Phép tính ngoài cho cặp này là 76 và 75 câu, CLI đo được 75 và 75; chưa tìm nguyên nhân lệch một câu.
+- Tổng có trọng số của điểm BM25 và cosine đã chuẩn hoá, trọng số 0,5, 1, 2, 3, 5: 70 đến 73 câu và 73 đến 76 câu.
+
+Thời gian toàn lệnh khi cache đã có, chạy xen kẽ hai chế độ, lấy lượt nhanh nhất trong ba lượt mỗi câu. Máy có việc biên dịch khác chạy cùng lúc:
+
+| Bộ | Mặc định: trung vị, p95 | `--semantic`: trung vị, p95 |
+|---|---|---|
+| 60 câu | 70,4 ms, 189,9 ms | 98,9 ms, 253,3 ms |
+| 20 câu | 36,8 ms, 75,0 ms | 61,4 ms, 107,3 ms |
+| `ask.json` | 32,3 ms, 53,4 ms | 55,8 ms, 80,1 ms |
+
+Trên bộ 20 câu, mỗi câu một lượt, `--rewrite` mất 1,52 giây, p95 1,66 giây; thêm `--semantic` là 1,44 giây, p95 1,64 giây. Chênh lệch này nằm trong mức nhiễu của lần đo.
+
+Lần tìm đầu, khi cache trống, đo một lượt trên mỗi repo trong 11 repo: trung vị 37,2 giây, p95 và lâu nhất 294,8 giây. Repo lâu nhất là `zod`: 840 tệp, 13.915 vector, tệp cache 43.192.172 byte. Repo nhanh nhất là `tower`: 1.075 vector trong 11,0 giây, 3.336.812 byte. Các lượt này cũng chịu ảnh hưởng của việc khác trên máy.
+
+Để đo lại, chạy `llama-server -m <model> --embedding --host 127.0.0.1 --port 8081`, thêm `FLOW_EVAL_SEMANTIC=1` và `FLOW_EVAL_HOME` trỏ tới một thư mục tạm để cache không vào thư mục nhà. Có thể dùng cùng `FLOW_EVAL_REWRITE=1`.
+
 ## Cổng M1
 
 Đo khi trình soạn thảo và Docker đang mở.

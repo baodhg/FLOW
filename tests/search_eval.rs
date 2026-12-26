@@ -46,6 +46,14 @@ fn latency(times: &[u128]) -> (f64, u128) {
     (median, sorted[(n * 95).div_ceil(100) - 1])
 }
 
+fn enabled(variable: &str) -> bool {
+    match std::env::var(variable).as_deref() {
+        Ok("1") => true,
+        Ok("0") | Err(std::env::VarError::NotPresent) => false,
+        _ => panic!("set {variable} to 0 or 1"),
+    }
+}
+
 #[test]
 #[ignore = "needs the repositories in FLOW_EVAL_ROOT"]
 fn đo_tỉ_lệ_tìm_thấy_tệp_bằng_chứng_trong_năm_đoạn_đầu() {
@@ -57,11 +65,11 @@ fn đo_tỉ_lệ_tìm_thấy_tệp_bằng_chứng_trong_năm_đoạn_đầu() {
     let questions = match suite {
         Suite::Ask { questions } | Suite::Development(questions) => questions,
     };
-    let rewrite = match std::env::var("FLOW_EVAL_REWRITE").as_deref() {
-        Ok("1") => true,
-        Ok("0") | Err(std::env::VarError::NotPresent) => false,
-        _ => panic!("set FLOW_EVAL_REWRITE to 0 or 1"),
-    };
+    let rewrite = enabled("FLOW_EVAL_REWRITE");
+    let semantic = enabled("FLOW_EVAL_SEMANTIC");
+    let home = semantic.then(|| {
+        std::env::var_os("FLOW_EVAL_HOME").expect("set FLOW_EVAL_HOME to a temporary folder")
+    });
     let mut results = BTreeMap::new();
     let mut skipped = 0;
     for q in questions {
@@ -81,6 +89,9 @@ fn đo_tỉ_lệ_tìm_thấy_tệp_bằng_chứng_trong_năm_đoạn_đầu() {
         command.args(["search", "--json", "--limit", "5"]);
         if rewrite {
             command.arg("--rewrite");
+        }
+        if let Some(home) = &home {
+            command.arg("--semantic").env("HOME", home);
         }
         let start = Instant::now();
         let output = command
@@ -111,7 +122,9 @@ fn đo_tỉ_lệ_tìm_thấy_tệp_bằng_chứng_trong_năm_đoạn_đầu() {
         row.times.push(elapsed);
     }
     assert!(!results.is_empty(), "no questions with evidence");
-    println!("Rewrite {rewrite}, skipped {skipped} questions without evidence");
+    println!(
+        "Rewrite {rewrite}, semantic {semantic}, skipped {skipped} questions without evidence"
+    );
     let all: Vec<_> = results
         .values()
         .flat_map(|row| row.times.iter().copied())

@@ -16,6 +16,7 @@ const REASONING_LIMIT: usize = 256;
 const HEALTH_LIMIT: Duration = Duration::from_secs(2);
 const MAX_ERROR_BYTES: u64 = 64 * 1024;
 const MAX_REASON_CHARS: usize = 200;
+const EMBEDDINGS: &str = "v1/embeddings";
 const GENERATION_LIMIT: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -175,6 +176,64 @@ impl LlamaServer {
         }
         let reply: Tokens = self.post("tokenize", request)?;
         Ok(reply.tokens)
+    }
+
+    pub(crate) fn embedding_model(&self) -> Result<String> {
+        #[derive(Deserialize)]
+        struct Models {
+            data: Vec<Listed>,
+        }
+        #[derive(Deserialize)]
+        struct Listed {
+            meta: Option<Weights>,
+        }
+        #[derive(Deserialize)]
+        struct Weights {
+            size: u64,
+            n_params: u64,
+        }
+        let (model, _) = self.properties()?;
+        let path = "v1/models";
+        let reply = self.get(path).map_err(|error| self.unreachable(error))?;
+        let models: Models = decode(path, reply)?;
+        let weights = models
+            .data
+            .into_iter()
+            .next()
+            .and_then(|listed| listed.meta)
+            .ok_or_else(|| {
+                Error::new(
+                    ErrorCode::ModelFailed,
+                    "the embedding server did not describe its model",
+                )
+            })?;
+        Ok(format!(
+            "{}:{}:{}",
+            model.name, weights.size, weights.n_params
+        ))
+    }
+
+    pub(crate) fn embed(&self, inputs: &[String]) -> Result<Vec<Vec<f32>>> {
+        #[derive(Deserialize)]
+        struct Reply {
+            data: Vec<Item>,
+        }
+        #[derive(Deserialize)]
+        struct Item {
+            index: usize,
+            embedding: Vec<f32>,
+        }
+        let request = json!({"input": inputs, "encoding_format": "float"});
+        let mut reply: Reply = self.post(EMBEDDINGS, &request)?;
+        reply.data.sort_by_key(|item| item.index);
+        let indexes = reply.data.iter().map(|item| item.index);
+        require(indexes.eq(0..inputs.len()), ErrorCode::ModelFailed, || {
+            format!(
+                "expected {} embedding vectors, one for each input",
+                inputs.len()
+            )
+        })?;
+        Ok(reply.data.into_iter().map(|item| item.embedding).collect())
     }
 
     pub fn complete(
@@ -364,7 +423,13 @@ fn failure(path: &str, mut response: Response<Body>) -> Error {
             } else {
                 ErrorCode::ModelFailed
             };
-            let detail = if matches!(path, "tokenize" | "apply-template" | "v1/chat/completions") {
+            let detail = if path == EMBEDDINGS && status == 501 {
+                "the server does not create embeddings; start llama-server with --embedding"
+                    .to_owned()
+            } else if matches!(
+                path,
+                "tokenize" | "apply-template" | "v1/chat/completions" | EMBEDDINGS
+            ) {
                 "model request rejected; response details withheld".to_owned()
             } else {
                 excerpt(&error.message)
