@@ -28,6 +28,8 @@
 .hs-place [data-missing], .hs-folder[data-missing] { color: var(--fl-git-modified); }
 .hs-session .ws-session-text b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 17px; overflow-wrap: anywhere; }
 .hs-match { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.hs-when { display: inline-flex; align-items: flex-start; gap: 4px; }
+.hs-when [role="img"], .hs-tab > .ws-bar > [role="img"] { display: flex; align-items: center; }
 .hs-session mark { border-radius: 3px; background: var(--fl-accent-soft); color: var(--fl-accent-ink); }
 
 .hs-sources { flex: none; max-height: 40%; overflow: auto; margin: 0 -8px; padding: 6px 12px 0; border-top: 1px solid var(--fl-line); font-size: 12px; color: var(--fl-muted); }

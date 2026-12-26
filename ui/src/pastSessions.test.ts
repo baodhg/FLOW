@@ -28,10 +28,35 @@ test("không tiếp tục được thì nêu lý do, thư mục mất đứng tr
   assert.equal(resumeBlock(past("x", NOW), undefined), "Chưa đọc được agent");
 });
 
-test("phiên đã tiếp tục và còn chạy thì tìm ra để không chạy hai lần", () => {
-  const session = (id: number, state: AgentSession["state"], resumed_from?: string) => ({ id, state, resumed_from }) as AgentSession;
-  assert.equal(runningCopy("x", [session(1, "exited", "x"), session(2, "waiting", "x"), session(3, "running")])?.id, 2);
-  assert.equal(runningCopy("x", [session(1, "exited", "x")]), undefined);
+const live = (state: AgentSession["state"], change: Partial<AgentSession> = {}) =>
+  ({ state, name: "claude", family: "claude", worktree: "/a", agent_session_id: null, resumed_from: "x", ...change }) as AgentSession;
+
+test("mở đúng phiên đang chạy, chờ hoặc xong lượt, bỏ qua phiên đã kết thúc", () => {
+  const ended = [live("exited"), live("failed"), live("stopped")];
+  assert.equal(runningCopy(past("x", NOW), ended), undefined);
+  for (const state of ["running", "waiting", "done"] as const) {
+    const open = live(state);
+    assert.equal(runningCopy(past("x", NOW), [...ended, open]), open);
+  }
+});
+
+test("phiên mới cùng thư mục chỉ khớp đúng mã và họ CLI, kể cả khi đổi tên hiển thị", () => {
+  const first = live("running", { resumed_from: null, agent_session_id: "a", name: "custom" });
+  const second = live("waiting", { resumed_from: null, agent_session_id: "b" });
+  const other = live("done", { family: "codex", resumed_from: "a" });
+  const unknown = live("running", { resumed_from: null });
+  const sessions = [other, unknown, second, first];
+  assert.equal(runningCopy(past("a", NOW), sessions), first);
+  assert.equal(runningCopy(past("b", NOW), sessions), second);
+  assert.equal(runningCopy(past("a", NOW, { agent: "codex" }), sessions), other);
+  assert.equal(runningCopy(past("c", NOW), sessions), undefined);
+  assert.equal(runningCopy(past("a", NOW), [other, unknown, second]), undefined);
+});
+
+test("mã hook mới thay thế mã đã dùng để tiếp tục", () => {
+  const changed = live("done", { agent_session_id: "y" });
+  assert.equal(runningCopy(past("x", NOW), [changed]), undefined);
+  assert.equal(runningCopy(past("y", NOW), [changed]), changed);
 });
 
 test("tệp bị bỏ qua được đếm theo từng lý do", () => {

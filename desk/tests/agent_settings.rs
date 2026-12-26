@@ -572,3 +572,51 @@ fn định_nghĩa_agent_cũ_không_có_mục_mới_vẫn_đọc_và_ghi_y_nguyê
     };
     Ok(())
 }
+
+#[test]
+fn bí_danh_dùng_đúng_model_cờ_tiếp_tục_và_cách_nhận_mcp_của_chương_trình() {
+    use flow_desk::agent_launch::{Family, Launch, choices_of};
+    use flow_desk::mcp_connection::{McpConnection, Transport};
+    use flow_desk::mcp_delivery::{BlockReason, block_reason};
+
+    let connection = |transport| McpConnection::Url {
+        url: "https://example.invalid".to_owned(),
+        transport,
+    };
+    for (program, resume, model, sse) in [
+        ("/opt/bin/claude", "--resume", "opus", None),
+        (
+            "/opt/bin/codex",
+            "resume",
+            "gpt-5.5",
+            Some(BlockReason::EventStream),
+        ),
+    ] {
+        let mut agent = AgentDefinition::new("review", Path::new(program), "local");
+        agent.arguments.push("--search".to_owned());
+        let family = Family::of(&agent).unwrap();
+        assert_eq!(family.name(), program.rsplit('/').next().unwrap());
+        assert!(agent.default_program().is_none());
+        assert!(
+            choices_of(&agent)
+                .unwrap()
+                .models
+                .iter()
+                .any(|id| id == model)
+        );
+        let launch = Launch::resuming(&agent, Permission::Ask, "session").unwrap();
+        assert_eq!(launch.arguments, [resume, "session", "--search"]);
+        assert_eq!(
+            block_reason(Some(family), &connection(Transport::Http)),
+            None
+        );
+        assert_eq!(block_reason(Some(family), &connection(Transport::Sse)), sse);
+    }
+    let agent = AgentDefinition::new("claude", Path::new("/opt/bin/custom"), "Anthropic");
+    assert!(choices_of(&agent).is_none());
+    assert!(Launch::resuming(&agent, Permission::Ask, "session").is_err());
+    assert_eq!(
+        block_reason(Family::of(&agent), &connection(Transport::Http)),
+        Some(BlockReason::NoServerFlag)
+    );
+}

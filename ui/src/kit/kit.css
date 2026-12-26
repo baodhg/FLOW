@@ -27,7 +27,7 @@
 .fl-count[data-attention]:empty { min-width: 9px; width: 9px; height: 9px; padding: 0; }
 
 .fl-root .fl-button { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; line-height: 20px; padding: 7px 16px; border-radius: 99px; white-space: nowrap; transition: transform var(--fl-close) var(--fl-ease), filter var(--fl-close); }
-.fl-root .fl-button-primary { background: linear-gradient(180deg, var(--fl-solid-top), var(--fl-solid) 58%); color: var(--fl-on-solid); box-shadow: var(--fl-solid-shadow); }
+.fl-root .fl-button-primary { --fl-logo-mono: currentColor; background: linear-gradient(180deg, var(--fl-solid-top), var(--fl-solid) 58%); color: var(--fl-on-solid); box-shadow: var(--fl-solid-shadow); }
 .fl-root .fl-button:not(:disabled):hover { filter: brightness(1.04); }
 .fl-root .fl-button:not(:disabled):active { transform: translateY(1px) scale(0.985); }
 .fl-root .fl-button { padding-left: 12px; }

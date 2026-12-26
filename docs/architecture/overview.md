@@ -3,10 +3,11 @@
 ## Các tầng
 
 ```
-4 Giao diện   main · commands · mcp_access · mcp_protocol · mcp_tools
+4 Giao diện   handoff_cli · main · commands · mcp_access · mcp_protocol · mcp_tools
 3 Đầu ra      output
-2 Khả năng    ask · retrieval · exact_search · search · definitions · context · bench · page · past_sessions · agent_usage
+2 Khả năng    handoff_store · handoff · ask · retrieval · exact_search · search · definitions · context · bench · page · past_sessions · agent_usage
 1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
+              agent_protocol
 0 Nền         error · process · text
 ```
 
@@ -14,12 +15,15 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 
 | Module | Tầng | Việc | Dùng |
 |---|---|---|---|
+| `handoff_cli` | 4 giao diện | Xem, xác nhận và xuất bản bàn giao | `handoff`, `handoff_store` |
 | `main` | 4 giao diện | Đọc tham số, in kết quả, chọn mã thoát | `error`, `output` |
 | `mcp_protocol` | 4 giao diện | Bắt tay và đọc từng dòng JSON-RPC qua stdio | không |
 | `mcp_tools` | 4 giao diện | Đăng ký công cụ, kiểm quyền và lọc kết quả trước khi trả | `context`, `error`, `harness`, `output`, `search`, `workspace` |
 | `mcp_access` | 4 giao diện | Cấp và kiểm tra quyền MCP theo thư mục của người dùng | không |
 | `commands` | 4 giao diện | Mỗi lệnh gọi lõi và soạn kết quả | `ask`, `bench`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `output`, `page`, `runtime`, `search`, `workspace` |
 | `output` | 3 đầu ra | Lớp bọc JSON, metadata, cảnh báo, schema | `ask`, `bench`, `branch_trail`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `page`, `runtime`, `search`, `workspace` |
+| `handoff_store` | 2 khả năng | Kho bản bàn giao riêng theo repo và nhiệm vụ | `handoff` |
+| `handoff` | 2 khả năng | Kiểm dữ liệu bàn giao giữa các agent | `workspace` |
 | `ask` | 2 khả năng | Hỏi model và kiểm từng trích dẫn | `context`, `error`, `harness`, `retrieval`, `runtime`, `search`, `workspace` |
 | `bench` | 2 khả năng | Đo tốc độ với prompt lấy từ mã thật | `error`, `machine`, `runtime`, `workspace` |
 | `context` | 2 khả năng | Ghép luật và mã trong ngân sách token | `error`, `harness`, `search`, `text` |
@@ -39,12 +43,13 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |
 | `runtime` | 1 nguồn | Gọi llama-server trên loopback và kiểm trần 256 token suy nghĩ mỗi lượt đọc và trả lời | `error`, `workspace` |
 | `workspace` | 1 nguồn | Đọc tệp, bỏ tệp bí mật, che dòng bí mật | `error` |
-| `transcripts` | 1 nguồn | Tìm và đọc bản ghi phiên của Claude và Codex, che bí mật | `workspace` |
+| `agent_protocol` | 1 nguồn | Trạng thái hoạt động và ghép lượt hội thoại trong bộ nhớ, che bí mật | `workspace` |
+| `transcripts` | 1 nguồn | Tìm và giải mã bản ghi phiên thành sự kiện nội bộ | `agent_protocol` |
 | `error` | 0 nền | Mã lỗi và gợi ý dùng chung | không |
 | `process` | 0 nền | Chạy chương trình khác có giới hạn thời gian | không |
 | `text` | 0 nền | Tách từ, bỏ dấu, ước lượng token | không |
 
-Lõi và CLI là một crate, một binary. Chỉ `main` được in ra màn hình. Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, cấu hình phần cứng qua `machine`, bộ đếm động qua `monitor`, mức dùng theo ứng dụng qua `app_usage`.
+Lõi và CLI là một crate, một binary. Tầng giao diện chịu trách nhiệm in kết quả. `main` xử lý đầu ra chung, `handoff_cli` quản lý bản xem trước, xác nhận trên terminal và xuất v1 qua stdout. `handoff` kiểm dữ liệu và `handoff_store` quản lý kho riêng theo [ADR-0019](../decisions/ADR-0019-handoff-checkpoints.md). Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, cấu hình phần cứng qua `machine`, bộ đếm động qua `monitor`, mức dùng theo ứng dụng qua `app_usage`.
 
 ## Desk
 
@@ -56,6 +61,10 @@ ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 
 - Trang gọi được 55 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, hộp tin, cập nhật, server MCP, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent, nơi chạy và lựa chọn setup; chương trình, tham số và môi trường lấy từ cài đặt người dùng. `save_agent_launch` đổi các mục này, và chỉ ghi sau khi người dùng bấm Lưu ở hộp xác nhận của hệ điều hành.
 - Lệnh setup và archive của worktree chạy trong PTY riêng do `worktree_command` mở, có mã terminal riêng. Khi `startup` là `wait`, lõi giữ sẵn mã phiên rồi mới mở agent bằng mã đó sau khi setup thoát với mã 0; `create_agent_session` trả lời ngay, không chờ. `attach_agent` mở được cả terminal của agent lẫn của hai lệnh này. `remove_agent_worktree` chờ archive ở luồng nền riêng.
+- `AgentRuntime` điều phối worktree và lệnh setup. `agents::supervisor` giữ các phiên, nối PTY, đọc trạng thái hook và dừng tiến trình. Khi ghép Lịch sử và chặn mở trùng, Desk so họ CLI cùng mã phiên mới nhất từ hook. Nếu chưa có mã từ hook thì chỉ phiên đã tiếp tục có mã gốc để so. Khi một lượt kết thúc, tiến trình có thể vẫn còn sống. Chỉ khi phiên dừng hẳn mới bỏ tệp MCP tạm của phiên.
+- `agents::registry` quản lý cấu hình và danh sách model. `agent_launch::adapter` nhận diện CLI bằng tên tệp chương trình. Tên người dùng đặt và nhà cung cấp hiển thị có thể khác với tên CLI. Khi tiếp tục phiên, Desk kiểm tra họ của chương trình đã lưu có khớp nguồn bản ghi. Nếu đổi sang CLI khác, Desk từ chối trước khi truyền mã phiên. Chương trình chưa được nhận diện vẫn chạy được trong terminal bằng tham số đã lưu, không tự nhận cờ hay server MCP.
+- Mỗi CLI khai báo riêng việc có sẵn trong danh sách mặc định, bộ cờ, lệnh hỏi model, cách tiếp tục phiên, cách nhận server MCP và tệp cấu hình MCP. Chỉ gắn lệnh hỏi model khi có nơi hiển thị danh sách. CLI có thể nhận server mà không cần FLOW đọc hay sửa cấu hình của nó.
+- Khi thêm một CLI, đăng ký họ trong `agent_launch/adapter.rs` và đặt các quy ước riêng ở module cùng thư mục. Kiểm tra cờ người dùng đã nhập, cảnh báo toàn quyền, danh sách model, tiếp tục phiên và MCP bằng test với CLI giả. Hook, đọc lịch sử và thống kê dùng nguồn dữ liệu riêng. Mọi quyền đọc, ghi hay chạy mới phải được duyệt theo [điều kiện cho Desk](security.md).
 - Server MCP dùng chung nằm ở mục `mcp_servers` của tệp cài đặt. Khi khởi chạy hoặc tiếp tục một phiên, `mcp_delivery` thêm cờ cho Claude hoặc Codex theo agent và repo của cây; cấu hình của agent không bị sửa. Codex đã có server cùng tên thì server của FLOW mang tên `<tên>-2`, vì Codex gộp hai mục trùng tên và báo lỗi khi khác kiểu.
 - Người dùng chọn thư mục bằng tham số khi mở Desk hoặc hộp thoại của hệ điều hành. Trang không gửi được thư mục gốc.
 - `read_file` chỉ mở tệp mà `search_stream` đọc được; `workspace` tự kiểm đường dẫn.
@@ -75,6 +84,17 @@ ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 - Tên tệp lấy từ `git status` mà `poll` vốn chạy. Đọc thêm một `git status` khi một agent từ đang chạy sang chờ hoặc kết thúc, và một `git diff --name-status` từ điểm xuất phát khi `HEAD` đổi. Tệp đổi mà không có hai việc đó thì chờ lần đối chiếu 30 giây.
 - Gán theo giờ sửa là ước đoán: người dùng sửa tay lúc agent chạy vẫn tính cho agent, tệp bị sửa nhiều lần chỉ giữ lần cuối, và chuyển nhánh hay kéo commit về làm mới giờ sửa của nhiều tệp cùng lúc.
 - Dòng nhánh thuộc về cây, không thuộc về phiên. Nhiều agent chung một cây dùng điểm xuất phát sớm nhất còn giữ; đóng phiên đó thì chuyển sang điểm kế tiếp. Agent mới vào một cây không còn agent nào chạy thì bắt đầu điểm mới. Riêng danh sách tệp tính từ điểm sớm nhất của các phiên chưa đóng, để phiên đã xong vẫn giữ tệp của nó.
+
+### Dữ liệu agent trong bộ nhớ
+
+Một chương trình có thể hỗ trợ một hoặc cả hai luồng sau. Mỗi luồng có bộ giải mã riêng ở đầu vào. Lõi `agent_protocol` không cần biết tên chương trình, vị trí tệp hoặc định dạng JSON của hãng.
+
+- Khi phiên chạy, `agent_hooks` đổi tín hiệu thành `ActivityUpdate` gồm mã phiên, thời điểm và hoạt động. Chỉ `Waiting` có câu hỏi. Trong cùng phiên, tín hiệu mới nhất thắng, cùng thời điểm thì lấy dòng sau. Desk đếm dòng lạ, quá cũ hoặc mang mốc tương lai. Kết quả dừng hay thoát của tiến trình luôn thắng tín hiệu. `Done` chỉ kết thúc một lượt, tiến trình có thể tiếp tục nhận lệnh.
+- Khi người dùng mở Lịch sử, `transcripts` giải mã từng dòng thành các `ConversationEvent`. Chỉ khối văn bản được nhận diện mới trở thành lời nói. Sự kiện gọi công cụ, kết quả và suy luận không mang nội dung. `Conversation` đếm phần ẩn, ghép câu trả lời liền nhau, che bí mật trong văn bản, tiêu đề và tên nhánh trước khi tìm kiếm và phân trang.
+
+Khi thêm nguồn, kiểm tra quyền theo [ADR-0016](../decisions/ADR-0016-desk-agent-companions.md). Với nguồn trực tiếp, ánh xạ các hoạt động và kiểm tra ưu tiên của tiến trình trong `desk/tests/agents.rs`. Với nguồn lịch sử, khai báo nguồn, bộ đọc thông tin đầu phiên và bộ giải mã sự kiện. Đối chiếu số lượt, số mục ẩn và kết quả tìm kiếm trong `tests/past_sessions.rs`. Không chuyển hội thoại sang MCP hoặc dùng lịch sử để tự phát lại hoạt động trực tiếp.
+
+### Terminal và vòng đời tiến trình
 
 Crate `terminal/` cung cấp lõi PTY cho Desk, tách khỏi các tầng module của `flow-local` và không được CLI sử dụng.
 

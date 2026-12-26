@@ -35,7 +35,7 @@ const success = <T>(data: T): Success<T> => ({
   warnings: [],
 });
 
-const agent = (name: string, family: AgentFamily | null, provider: string, enabled: boolean): ConfiguredAgent => ({
+const agent = (name: string, family: AgentFamily | null, provider: string, enabled: boolean, models?: string[]): ConfiguredAgent => ({
   name,
   provider,
   family,
@@ -52,26 +52,30 @@ const agent = (name: string, family: AgentFamily | null, provider: string, enabl
   permission: null,
   arguments: [],
   environment: [],
-  choices: family && { models: family === "claude" ? ["opus", "sonnet", "haiku"] : ["gpt-6.3-astra", "gpt-6.2"], efforts: ["low", "medium", "high"] },
+  choices: models ? { models, efforts: ["low", "medium", "high"] } : null,
   added: [],
   set_by_arguments: [],
   is_unrestricted: false,
 });
 
 let agents: AgentList = {
-  agents: [agent("claude", "claude", "Anthropic", true), agent("codex", "codex", "OpenAI", true), agent("ollama", null, "local", true)],
+  agents: [
+    agent("claude", "claude", "Anthropic", true, ["opus", "sonnet", "haiku"]),
+    agent("codex", "codex", "OpenAI", true, ["gpt-6.3-astra", "gpt-6.2"]),
+    agent("ollama", null, "local", true),
+  ],
   permission: "ask",
   path_error: null,
 };
 
 let nextSession = 7;
 let sessions: AgentSession[] = [
-  { id: 1, name: "claude", provider: "Anthropic", family: "claude", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, source: "hook", source_reason: null, question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
-  { id: 2, name: "codex", provider: "OpenAI", family: "codex", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, source: "hook", source_reason: null, question: "Cho phép chạy npm test?", resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
-  { id: 3, name: "claude", provider: "Anthropic", family: "claude", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null, source: "guess", source_reason: "no_hook", question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
-  { id: 4, name: "codex", provider: "OpenAI", family: "codex", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, source: "guess", source_reason: "no_hook", question: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
-  { id: 5, name: "claude", provider: "Anthropic", family: "claude", branch: "", worktree: plainFolder, owns_worktree: false, state: "running", exit_code: null, running_seconds: 56, error: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
-  { id: 6, name: "codex", provider: "OpenAI", family: "codex", branch: "", worktree: plainFolder, owns_worktree: false, state: "waiting", exit_code: null, running_seconds: 124, error: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 1, name: "claude", provider: "Anthropic", family: "claude", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, source: "hook", source_reason: null, question: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 2, name: "codex", provider: "OpenAI", family: "codex", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, source: "hook", source_reason: null, question: "Cho phép chạy npm test?", agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 3, name: "claude", provider: "Anthropic", family: "claude", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null, source: "guess", source_reason: "no_hook", question: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 4, name: "codex", provider: "OpenAI", family: "codex", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, source: "guess", source_reason: "no_hook", question: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 5, name: "claude", provider: "Anthropic", family: "claude", branch: "", worktree: plainFolder, owns_worktree: false, state: "running", exit_code: null, running_seconds: 56, error: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 6, name: "codex", provider: "OpenAI", family: "codex", branch: "", worktree: plainFolder, owns_worktree: false, state: "waiting", exit_code: null, running_seconds: 124, error: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
 ];
 
 let hookStatuses: AgentHookStatus[] = fakeAgentHooks;
@@ -231,6 +235,7 @@ const handlers: Record<string, Handler> = {
       has_started: !isAwaited,
       setup: setup === undefined ? null : infoOf(setup),
       archive: null,
+      agent_session_id: null,
       resumed_from: null,
       resumed_title: null,
     };

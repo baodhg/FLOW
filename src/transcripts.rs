@@ -1,19 +1,18 @@
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Take};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::workspace::{REDACTED, secret_lines};
+use crate::agent_protocol::{Conversation, ConversationEvent, is_session_id};
+pub use crate::agent_protocol::{MAX_TURN_CHARACTERS, Speaker, Transcript, Turn};
 
 pub const MAX_TRANSCRIPT_BYTES: u64 = 512 * 1024 * 1024;
 pub const PAGE_TURNS: usize = 20;
-pub const MAX_TURN_CHARACTERS: usize = 64 * 1024;
 const MAX_START_BYTES: u64 = 32 * 1024 * 1024;
-const MAX_TITLE_CHARACTERS: usize = 200;
 const MAX_DEPTH: usize = 8;
 const FOLDER_RECORDS: usize = 64;
 const BUFFER_BYTES: usize = 256 * 1024;
@@ -138,32 +137,6 @@ pub struct Start {
     pub is_subagent: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Speaker {
-    User,
-    Agent,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Turn {
-    pub speaker: Speaker,
-    pub text: String,
-    pub at: u64,
-    pub omitted_characters: usize,
-}
-
-#[derive(Debug)]
-pub struct Transcript {
-    pub title: String,
-    pub branch: Option<String>,
-    pub last_active_at: u64,
-    pub turns: Vec<Turn>,
-    pub redacted_lines: usize,
-    pub hidden_items: usize,
-    pub unread_lines: usize,
-}
-
 pub fn find_files(home: &Path, source: Source) -> FoundFiles {
     discover(home, source, false)
 }
@@ -252,13 +225,7 @@ pub fn read_start(file: &TranscriptFile) -> Reading<Start> {
         Source::Claude => claude_start(file),
         Source::Codex => codex_start(file),
     }?;
-    let is_id = start.id.len() == 36
-        && start
-            .id
-            .chars()
-            .all(|character| character.is_ascii_hexdigit() || character == '-')
-        && !start.id.starts_with('-');
-    if !is_id {
+    if !is_session_id(&start.id) {
         return Err(Refusal::new(
             Problem::UnknownFormat,
             "the session ID is not a UUID",
@@ -284,22 +251,22 @@ pub fn check_size(file: &TranscriptFile) -> Reading<()> {
 
 pub fn read(file: &TranscriptFile) -> Reading<Transcript> {
     check_size(file)?;
-    let mut notes = Notes::new(file.modified);
+    let mut conversation = Conversation::new(file.modified);
+    let decode = match file.source {
+        Source::Claude => claude_line,
+        Source::Codex => codex_line,
+    };
     let mut lines = Lines::open(file, MAX_TRANSCRIPT_BYTES)?;
     while let Some(bytes) = lines.next()? {
-        let read = match file.source {
-            Source::Claude => claude_line(bytes, &mut notes),
-            Source::Codex => codex_line(bytes, &mut notes),
-        };
-        if let Err(error) = read {
+        if let Err(error) = decode(bytes, &mut |event| conversation.accept(event)) {
             if lines.is_unfinished() && !error.is_data() {
-                notes.unread_lines += 1;
+                conversation.accept(ConversationEvent::IncompleteLine);
                 break;
             }
             return Err(Refusal::at_line(&error, lines.number));
         }
     }
-    Ok(notes.finish())
+    Ok(conversation.finish())
 }
 
 pub(crate) struct Lines {
@@ -346,122 +313,6 @@ impl Lines {
     fn is_unfinished(&self) -> bool {
         !self.line.ends_with(b"\n")
     }
-}
-
-struct Notes {
-    given_title: Option<String>,
-    own_title: Option<String>,
-    branch: Option<String>,
-    last_active_at: Option<u64>,
-    modified_at: u64,
-    turns: Vec<Turn>,
-    redacted_lines: usize,
-    hidden_items: usize,
-    unread_lines: usize,
-}
-
-impl Notes {
-    fn new(modified: Option<SystemTime>) -> Self {
-        let modified_at = modified
-            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-            .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())
-            .unwrap_or_default();
-        Self {
-            given_title: None,
-            own_title: None,
-            branch: None,
-            last_active_at: None,
-            modified_at,
-            turns: Vec::new(),
-            redacted_lines: 0,
-            hidden_items: 0,
-            unread_lines: 0,
-        }
-    }
-
-    fn see_time(&mut self, timestamp: Option<&str>) {
-        if let Some(at) = timestamp.and_then(milliseconds) {
-            self.last_active_at = Some(self.last_active_at.map_or(at, |last| last.max(at)));
-        }
-    }
-
-    fn say(&mut self, speaker: Speaker, text: &str) {
-        let (text, redacted) = hide_secrets(text.trim());
-        self.redacted_lines += redacted;
-        let at = self.last_active_at.unwrap_or(self.modified_at);
-        match self.turns.last_mut() {
-            Some(turn) if speaker == Speaker::Agent && turn.speaker == speaker => {
-                turn.text.push_str("\n\n");
-                turn.text.push_str(&text);
-                turn.at = at;
-            }
-            _ => self.turns.push(Turn {
-                speaker,
-                text,
-                at,
-                omitted_characters: 0,
-            }),
-        }
-    }
-
-    fn finish(mut self) -> Transcript {
-        let first_question = || {
-            let mut asked = self
-                .turns
-                .iter()
-                .filter(|turn| turn.speaker == Speaker::User);
-            asked.next().map(|turn| turn.text.clone())
-        };
-        let title = self
-            .own_title
-            .take()
-            .or_else(|| self.given_title.take())
-            .map(|title| hide_secrets(&title).0)
-            .or_else(first_question)
-            .unwrap_or_default();
-        for turn in &mut self.turns {
-            keep_end(turn);
-        }
-        Transcript {
-            title: title
-                .lines()
-                .map(str::trim)
-                .find(|line| !line.is_empty())
-                .unwrap_or_default()
-                .chars()
-                .take(MAX_TITLE_CHARACTERS)
-                .collect(),
-            branch: self.branch,
-            last_active_at: self.last_active_at.unwrap_or(self.modified_at),
-            turns: self.turns,
-            redacted_lines: self.redacted_lines,
-            hidden_items: self.hidden_items,
-            unread_lines: self.unread_lines,
-        }
-    }
-}
-
-fn keep_end(turn: &mut Turn) {
-    if turn.text.len() <= MAX_TURN_CHARACTERS {
-        return;
-    }
-    let total = turn.text.chars().count();
-    turn.omitted_characters = total.saturating_sub(MAX_TURN_CHARACTERS);
-    if turn.omitted_characters > 0 {
-        turn.text = turn.text.chars().skip(turn.omitted_characters).collect();
-    }
-}
-
-fn hide_secrets(text: &str) -> (String, usize) {
-    let lines: Vec<&str> = text.lines().collect();
-    let secret = secret_lines(&lines, true);
-    let hidden = secret.iter().filter(|is_secret| **is_secret).count();
-    let shown: Vec<&str> = lines
-        .into_iter()
-        .zip(secret)
-        .map(|(line, is_secret)| if is_secret { REDACTED } else { line })
-        .collect();
-    (shown.join("\n"), hidden)
 }
 
 #[derive(Deserialize)]
@@ -530,70 +381,97 @@ fn project_name(folder: &Path) -> String {
         .collect()
 }
 
-fn claude_line(bytes: &[u8], notes: &mut Notes) -> serde_json::Result<()> {
+type Emit<'a> = &'a mut dyn FnMut(ConversationEvent);
+
+fn claude_line(bytes: &[u8], emit: Emit<'_>) -> serde_json::Result<()> {
     let line: ClaudeLine = serde_json::from_slice(bytes)?;
     let speaker = match line.kind.as_deref() {
         Some("user") => Speaker::User,
         Some("assistant") => Speaker::Agent,
         kind => {
-            if kind == Some("summary") && line.summary.is_some() {
-                let value: Value = serde_json::from_slice(bytes)?;
-                let summary = value.get("summary").and_then(Value::as_str);
-                notes.given_title = summary.map(str::to_owned);
+            if let Some(title) = line.custom_title {
+                emit(ConversationEvent::CustomTitle(title));
             }
-            notes.given_title = line.ai_title.or(notes.given_title.take());
-            notes.own_title = line.custom_title.or(notes.own_title.take());
+            if let Some(title) = line.ai_title {
+                emit(ConversationEvent::SuggestedTitle(title));
+            } else if kind == Some("summary") && line.summary.is_some() {
+                let value: Value = serde_json::from_slice(bytes)?;
+                if let Some(title) = value["summary"].as_str() {
+                    emit(ConversationEvent::SuggestedTitle(title.to_owned()));
+                }
+            }
             return Ok(());
         }
     };
-    notes.see_time(line.timestamp.as_deref());
-    let branch = line.git_branch.filter(|branch| !branch.is_empty());
-    notes.branch = branch.or(notes.branch.take());
-    if line.tool_use_result.is_some()
-        || line.is_meta
-        || line.is_sidechain
-        || line.is_compact_summary
-    {
-        notes.hidden_items += 1;
-        return Ok(());
+    if let Some(at) = line.timestamp.as_deref().and_then(milliseconds) {
+        emit(ConversationEvent::ActivityAt(at));
     }
-    let value: Value = serde_json::from_slice(bytes)?;
-    say_content(
-        &value["message"]["content"],
-        speaker,
-        &CLAUDE_WRAPPERS,
-        notes,
-    );
+    if let Some(branch) = line.git_branch.filter(|name| !name.is_empty()) {
+        emit(ConversationEvent::Branch(branch));
+    }
+    if line.tool_use_result.is_some() {
+        emit(ConversationEvent::ToolResult);
+    } else if line.is_meta || line.is_sidechain || line.is_compact_summary {
+        emit(ConversationEvent::Hidden);
+    } else {
+        let value: Value = serde_json::from_slice(bytes)?;
+        message(
+            &value["message"]["content"],
+            speaker,
+            &CLAUDE_WRAPPERS,
+            claude_block,
+            emit,
+        );
+    }
     Ok(())
 }
 
-fn say_content(content: &Value, speaker: Speaker, wrappers: &[&str], notes: &mut Notes) {
-    let mut parts = Vec::new();
-    match content {
-        Value::String(text) => parts.push(text.as_str()),
-        Value::Array(blocks) => {
-            for block in blocks {
-                match block["text"].as_str() {
-                    Some(text) => parts.push(text),
-                    None => notes.hidden_items += 1,
-                }
+fn claude_block(block: &Value) -> Result<&str, ConversationEvent> {
+    match block["type"].as_str() {
+        Some("text") => block["text"].as_str().ok_or(ConversationEvent::Hidden),
+        Some("tool_use") => Err(ConversationEvent::ToolCall),
+        Some("tool_result") => Err(ConversationEvent::ToolResult),
+        Some("thinking" | "redacted_thinking") => Err(ConversationEvent::Reasoning),
+        _ => Err(ConversationEvent::Hidden),
+    }
+}
+
+fn message<'a>(
+    content: &'a Value,
+    speaker: Speaker,
+    wrappers: &[&str],
+    decode: fn(&Value) -> Result<&str, ConversationEvent>,
+    emit: Emit<'_>,
+) {
+    let mut spoken = Vec::new();
+    let mut part = |value: Result<&'a str, ConversationEvent>| match value {
+        Ok(text) => {
+            let text = text.trim();
+            if text.is_empty()
+                || (speaker == Speaker::User
+                    && wrappers.iter().any(|wrapper| text.starts_with(wrapper)))
+            {
+                emit(ConversationEvent::Hidden);
+            } else {
+                spoken.push(text);
             }
         }
-        _ => notes.hidden_items += 1,
-    }
-    let mut spoken = Vec::new();
-    for part in parts {
-        let part = part.trim();
-        let is_wrapper =
-            speaker == Speaker::User && wrappers.iter().any(|wrapper| part.starts_with(wrapper));
-        if is_wrapper {
-            notes.hidden_items += 1;
-        } else if !part.is_empty() {
-            spoken.push(part);
+        Err(event) => emit(event),
+    };
+    match content {
+        Value::String(text) => part(Ok(text)),
+        Value::Array(blocks) if !blocks.is_empty() => {
+            for block in blocks {
+                part(decode(block));
+            }
         }
+        _ => part(Err(ConversationEvent::Hidden)),
     }
     if !spoken.is_empty() {
-        notes.say(speaker, &spoken.join("\n\n"));
+        emit(ConversationEvent::Message {
+            speaker,
+            text: spoken.join("\n\n"),
+        });
     }
 }
 
@@ -634,43 +512,71 @@ fn codex_start(file: &TranscriptFile) -> Reading<Start> {
     })
 }
 
-fn codex_line(bytes: &[u8], notes: &mut Notes) -> serde_json::Result<()> {
+fn codex_line(bytes: &[u8], emit: Emit<'_>) -> serde_json::Result<()> {
     let line: CodexLine = serde_json::from_slice(bytes)?;
     if line.kind == "session_meta" {
         let value: Value = serde_json::from_slice(bytes)?;
-        let branch = value["payload"]["git"]["branch"].as_str();
-        notes.branch = branch.map(str::to_owned).or(notes.branch.take());
+        if let Some(branch) = value["payload"]["git"]["branch"].as_str() {
+            emit(ConversationEvent::Branch(branch.to_owned()));
+        }
         return Ok(());
     }
     let Some(payload) = line.payload.filter(|_| line.kind == "response_item") else {
         return Ok(());
     };
-    notes.see_time(line.timestamp.as_deref());
+    if let Some(at) = line.timestamp.as_deref().and_then(milliseconds) {
+        emit(ConversationEvent::ActivityAt(at));
+    }
     let speaker = match (payload.kind.as_deref(), payload.role.as_deref()) {
         (Some("message"), Some("user")) => Speaker::User,
         (Some("message"), Some("assistant")) => Speaker::Agent,
-        _ => {
-            notes.hidden_items += 1;
+        (kind, _) => {
+            emit(codex_hidden(kind));
             return Ok(());
         }
     };
-    let mut value: Value = serde_json::from_slice(bytes)?;
-    let content = &mut value["payload"]["content"];
-    if speaker == Speaker::User
-        && let Some(blocks) = content.as_array_mut()
-    {
-        for block in blocks {
-            if let Some(text) = block["text"].as_str()
-                && text.starts_with(IDE_CONTEXT)
-                && let Some((_, request)) = text.split_once(IDE_REQUEST)
-                && let Some((_, request)) = request.split_once('\n')
-            {
-                block["text"] = Value::from(request);
-            }
-        }
-    }
-    say_content(content, speaker, &CODEX_WRAPPERS, notes);
+    let value: Value = serde_json::from_slice(bytes)?;
+    message(
+        &value["payload"]["content"],
+        speaker,
+        &CODEX_WRAPPERS,
+        if speaker == Speaker::User {
+            codex_user_block
+        } else {
+            codex_block
+        },
+        emit,
+    );
     Ok(())
+}
+
+fn codex_hidden(kind: Option<&str>) -> ConversationEvent {
+    match kind {
+        Some("function_call" | "custom_tool_call") => ConversationEvent::ToolCall,
+        Some("function_call_output" | "custom_tool_call_output") => ConversationEvent::ToolResult,
+        Some("reasoning") => ConversationEvent::Reasoning,
+        _ => ConversationEvent::Hidden,
+    }
+}
+
+fn codex_block(block: &Value) -> Result<&str, ConversationEvent> {
+    match block["type"].as_str() {
+        Some("input_text" | "output_text" | "text") => {
+            block["text"].as_str().ok_or(ConversationEvent::Hidden)
+        }
+        kind => Err(codex_hidden(kind)),
+    }
+}
+
+fn codex_user_block(block: &Value) -> Result<&str, ConversationEvent> {
+    let text = codex_block(block)?;
+    if text.starts_with(IDE_CONTEXT)
+        && let Some((_, request)) = text.split_once(IDE_REQUEST)
+        && let Some((_, request)) = request.split_once('\n')
+    {
+        return Ok(request);
+    }
+    Ok(text)
 }
 
 pub(crate) fn milliseconds(timestamp: &str) -> Option<u64> {
