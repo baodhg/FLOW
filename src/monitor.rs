@@ -644,15 +644,38 @@ mod tests {
         );
     }
 
+    fn check_gpu(tree: &str, sample: Option<Gpu>) {
+        let available = tree.split("+-o ").any(|node| {
+            node.contains(r#""Device Utilization %""#) && node.contains(r#""In use system memory""#)
+        });
+        assert_eq!(sample.is_some(), available);
+        if let Some(gpu) = sample {
+            assert!((0.0..=100.0).contains(&gpu.load));
+        }
+    }
+
+    #[test]
+    fn máy_không_có_bộ_đếm_gpu_để_trống_mẫu() {
+        check_gpu("", parse_gpu(""));
+        check_gpu("+-o GPU", parse_gpu("+-o GPU"));
+    }
+
     #[test]
     fn đọc_được_gpu_ổ_đĩa_và_thông_tin_máy_thật() {
         let mut sampler = Sampler::new().unwrap();
-        let gpu = sampler.read(Some(Counter::Gpu)).gpu.unwrap();
-        assert!((0.0..=100.0).contains(&gpu.load));
+        let gpu = registry("IOAccelerator").expect("cannot query GPU counters");
+        check_gpu(&gpu, sampler.read(Some(Counter::Gpu)).gpu);
+        let disks = registry("IOBlockStorageDriver").expect("cannot query disk counters");
+        let available = disks
+            .split("+-o ")
+            .any(|node| node.contains(r#""Bytes (Read)""#) && node.contains(r#""Bytes (Write)""#));
         assert_eq!(sampler.read(Some(Counter::Disk)).disk, None);
         std::thread::sleep(Duration::from_millis(50));
-        let disk = sampler.read(Some(Counter::Disk)).disk.unwrap();
-        assert!(disk.read >= 0.0 && disk.written >= 0.0);
+        let disk = sampler.read(Some(Counter::Disk)).disk;
+        assert_eq!(disk.is_some(), available);
+        if let Some(disk) = disk {
+            assert!(disk.read >= 0.0 && disk.written >= 0.0);
+        }
         let facts = sampler.facts();
         let volume = facts.volume.unwrap();
         assert!(volume.free > 0 && volume.free < volume.total);
