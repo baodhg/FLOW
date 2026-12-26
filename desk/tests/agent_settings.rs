@@ -5,7 +5,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
 use flow_desk::agent_launch::{
-    AgentChange, Choice, EnvironmentChange, LaunchReview, Permission, readable,
+    AgentChange, Choice, EnvironmentChange, LaunchReview, Permission, Review, readable,
 };
 use flow_desk::agents::{AgentDefinition, AgentRegistry};
 use flow_desk::search_path::SearchPath;
@@ -128,6 +128,33 @@ fn quyền_riêng_của_agent_thắng_quyền_chung_và_agent_lạ_không_nhận
         bench.command("codex"),
         "codex --dangerously-bypass-approvals-and-sandbox"
     );
+}
+
+#[test]
+fn họ_agent_theo_tên_chương_trình_chứ_không_theo_tên_hay_nhà_cung_cấp() {
+    let bench = Bench::new(&json!({
+        "agents": [
+            { "name": "review", "program": "/opt/bin/codex", "arguments": [], "provider": "x", "enabled": true },
+            { "name": "imitation", "program": "/bin/echo", "arguments": [], "provider": "Anthropic", "enabled": true },
+        ],
+    }));
+    let list = serde_json::to_value(bench.registry.list().unwrap()).unwrap();
+    let families: Vec<(&str, &Value)> = list["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|agent| (agent["name"].as_str().unwrap(), &agent["family"]))
+        .collect();
+    assert_eq!(
+        families,
+        [
+            ("review", &json!("codex")),
+            ("imitation", &Value::Null),
+            ("claude", &json!("claude")),
+            ("codex", &json!("codex")),
+        ]
+    );
+    assert!(list["agents"][1].get("family").is_some());
 }
 
 #[test]
@@ -269,9 +296,11 @@ fn không_đổi_gì_thì_không_hỏi_và_không_ghi() -> TestResult {
 #[test]
 fn hộp_xác_nhận_nêu_chương_trình_tham_số_và_chỉ_tên_biến() {
     let bench = Bench::new(&json!({}));
+    let program = bench.home.path().join("claude");
+    symlink("/bin/echo", &program).unwrap();
     let review = bench
         .save(with(agent("claude"), |change| {
-            change["program"] = json!("/bin/echo");
+            change["program"] = json!(program.to_string_lossy());
             change["permission"] = json!("full_access");
             change["arguments"] = json!(["--name", "a b"]);
             change["environment"] = json!([{ "name": "API_KEY", "value": "hunter2" }]);
@@ -279,7 +308,10 @@ fn hộp_xác_nhận_nêu_chương_trình_tham_số_và_chỉ_tên_biến() {
         .unwrap();
     let text = review.to_string();
     assert!(
-        text.contains("/bin/echo --dangerously-skip-permissions --name 'a b'"),
+        text.contains(&format!(
+            "{} --dangerously-skip-permissions --name 'a b'",
+            program.display()
+        )),
         "{text}"
     );
     assert!(text.contains("API_KEY"), "{text}");
@@ -539,4 +571,52 @@ fn định_nghĩa_agent_cũ_không_có_mục_mới_vẫn_đọc_và_ghi_y_nguyê
         value: None,
     };
     Ok(())
+}
+
+#[test]
+fn bí_danh_dùng_đúng_model_cờ_tiếp_tục_và_cách_nhận_mcp_của_chương_trình() {
+    use flow_desk::agent_launch::{Family, Launch, choices_of};
+    use flow_desk::mcp_connection::{McpConnection, Transport};
+    use flow_desk::mcp_delivery::{BlockReason, block_reason};
+
+    let connection = |transport| McpConnection::Url {
+        url: "https://example.invalid".to_owned(),
+        transport,
+    };
+    for (program, resume, model, sse) in [
+        ("/opt/bin/claude", "--resume", "opus", None),
+        (
+            "/opt/bin/codex",
+            "resume",
+            "gpt-5.5",
+            Some(BlockReason::EventStream),
+        ),
+    ] {
+        let mut agent = AgentDefinition::new("review", Path::new(program), "local");
+        agent.arguments.push("--search".to_owned());
+        let family = Family::of(&agent).unwrap();
+        assert_eq!(family.name(), program.rsplit('/').next().unwrap());
+        assert!(agent.default_program().is_none());
+        assert!(
+            choices_of(&agent)
+                .unwrap()
+                .models
+                .iter()
+                .any(|id| id == model)
+        );
+        let launch = Launch::resuming(&agent, Permission::Ask, "session").unwrap();
+        assert_eq!(launch.arguments, [resume, "session", "--search"]);
+        assert_eq!(
+            block_reason(Some(family), &connection(Transport::Http)),
+            None
+        );
+        assert_eq!(block_reason(Some(family), &connection(Transport::Sse)), sse);
+    }
+    let agent = AgentDefinition::new("claude", Path::new("/opt/bin/custom"), "Anthropic");
+    assert!(choices_of(&agent).is_none());
+    assert!(Launch::resuming(&agent, Permission::Ask, "session").is_err());
+    assert_eq!(
+        block_reason(Family::of(&agent), &connection(Transport::Http)),
+        Some(BlockReason::NoServerFlag)
+    );
 }

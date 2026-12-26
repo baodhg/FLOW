@@ -4,7 +4,7 @@ use flow_local::error::Result;
 use flow_local::git::{Worktree, list_repositories};
 use serde::Serialize;
 
-const REPOSITORY_DEPTH: usize = 3;
+pub const REPOSITORY_DEPTH: usize = 3;
 
 #[derive(Debug, Serialize)]
 pub struct WorktreeList {
@@ -15,6 +15,7 @@ pub struct WorktreeList {
 
 #[derive(Debug, Serialize)]
 pub struct WorktreeChoice {
+    pub kind: WorktreeKind,
     pub id: Option<String>,
     pub path: String,
     pub repository: String,
@@ -24,7 +25,14 @@ pub struct WorktreeChoice {
     pub untracked: usize,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorktreeKind {
+    Git,
+    Folder,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct UnreadableRepository {
     pub path: String,
     pub reason: String,
@@ -34,6 +42,23 @@ pub fn list_worktrees(folder: &Path, worktree_folder: Option<&Path>) -> Result<W
     let listing = list_repositories(folder, REPOSITORY_DEPTH)?;
     let mut worktrees = Vec::new();
     let mut unreadable = Vec::new();
+    if !folder.join(".git").exists() {
+        let repository = folder
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        worktrees.push(WorktreeChoice {
+            kind: WorktreeKind::Folder,
+            id: Some(".".to_owned()),
+            path: folder.to_string_lossy().into_owned(),
+            repository,
+            base_branch: None,
+            branch: None,
+            changed: 0,
+            untracked: 0,
+        });
+    }
     for repository in listing.repos {
         if !repository.readable {
             unreadable.push(UnreadableRepository {
@@ -47,6 +72,7 @@ pub fn list_worktrees(folder: &Path, worktree_folder: Option<&Path>) -> Result<W
         let name = name.to_string_lossy().into_owned();
         for worktree in repository.worktrees {
             worktrees.push(WorktreeChoice {
+                kind: WorktreeKind::Git,
                 id: id_inside(folder, worktree_folder, &worktree),
                 path: worktree.path,
                 repository: name.clone(),

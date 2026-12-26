@@ -6,6 +6,18 @@ Lý do lựa chọn ở ADR-0009, yêu cầu ở REQ-020. JSON Schema của từ
 
 Với MCP, [ADR-0012](../decisions/ADR-0012-mcp-stdio.md) giữ lớp bọc dữ liệu hoặc lỗi, metadata và cảnh báo bên trong kết quả công cụ. Lỗi giao thức do MCP xử lý riêng. Chỉ tạo bản văn bản từ kết quả đã lọc theo [quyền của repo](security.md). Không sao chép nguyên JSON của CLI vì báo cáo có thể chứa dữ liệu ngoài quyền được cấp. Các schema CLI hiện tại giữ nguyên.
 
+## MCP stdio
+
+Mỗi dòng đầu vào tối đa 64 KiB tính cả ký tự xuống dòng. Thứ tự là `initialize`, `notifications/initialized`, rồi `tools/list` hoặc `tools/call`. Phiên bản giao thức là [2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle). Khi stdin đóng, tiến trình thoát. Mỗi kết quả công cụ có `structuredContent` và một bản JSON tương ứng trong `content[0].text`. Lỗi thực thi có `isError` bằng true.
+
+| Công cụ | Đầu vào | Dữ liệu |
+|---|---|---|
+| `flow_status` | Đối tượng rỗng | Theo từng tên công cụ có `ready`, kèm `reason` khi thiếu nguồn luật hoặc nguồn lỗi. Quyền không hợp lệ trả lỗi chung trước khi truy cập repo |
+| `flow_search` | `query` tối đa 4.096 byte, có thể thêm `limit` và `cursor` | Danh sách đoạn trích cùng vị trí, thông tin trang trong `meta.page` |
+| `flow_context` | `task` một dòng tối đa 4.096 byte, có thể thêm `limit` và `budget` từ 1 đến 32.000 token, mặc định 8.000 | Gói ngữ cảnh có số token, phần đã dùng, phần không vừa và văn bản. Phần ngoài quyền chỉ báo số lượng |
+
+Giới hạn đoạn trích mặc định là 8, từ 1 đến 20. Từ chối tham số lạ. Trong phạm vi một repo, thư mục repo lồng bị loại và được đếm trong `meta.workspace.skipped.hidden`. FLOW không tự đính kèm đường dẫn tuyệt đối của repo hay lỗi gốc của chương trình lấy luật. Đoạn mã và luật dự án có thể chứa đường dẫn do người viết đưa vào.
+
 ## Thành công
 
 ```json
@@ -77,6 +89,7 @@ Tham số: `--limit`, từ 1 đến 100, và `--cursor` lấy từ `next_cursor`
 | Lệnh | Phân trang |
 |---|---|
 | `search` | Có |
+| `ask` | Không, tối đa năm ý mỗi câu trả lời |
 | `repos` | Có |
 | `context` | Không; giới hạn bằng ngân sách token, phần bị loại nằm trong `omitted` |
 | `doctor`, `bench` | Không; mỗi lần chạy là một báo cáo |
@@ -110,4 +123,10 @@ Harness hỏng không làm lệnh thất bại vì nó là phần tuỳ chọn, 
 - Với `--json`, lỗi và cảnh báo nằm trong kết quả, không lặp lại ở log.
 - Mỗi dòng có `request_id`.
 - Không ghi mã nguồn, prompt, câu tìm hay thân phản hồi của model. Lỗi từ máy chủ model chỉ giữ mã trạng thái và một đoạn ngắn đã che bí mật.
+- `reasoning_missing` đếm lượt thiếu phần suy nghĩ riêng sau khi máy chủ đã trả phần này ở lượt đầu. Chỉ tiếp tục khi có đúng một lời gọi công cụ. Thiếu ngay lượt đầu vẫn báo lỗi. Trần 256 token vẫn được gửi ở mọi lượt đọc và trả lời.
+- `incomplete_statement` đánh dấu ý có dấu mở chưa đóng sau khi cho viết lại. Khoảng nửa mở như `[0, 1)` và ký hiệu ngoặc đứng riêng được phép. Khi máy chủ có ngữ cảnh nhỏ hơn ngân sách yêu cầu, `context_omitted` nêu cả hai mức token.
+- `citations_rejected` đếm vị trí bị loại trước đối chiếu. `context_omitted` nêu số kết quả bỏ qua, dòng rút ngắn, lỗi công cụ và trần đã chạm. `missing` nêu phần câu hỏi còn thiếu.
+- Bản chữ hiện đường dẫn, dòng đầu và cuối cùng dòng đầu tiên có chữ hoặc số. Khi thiếu bằng chứng, FLOW thông báo trước danh sách ý chưa kiểm.
+- Lệnh `ask` hiện riêng các ý chưa kiểm chứng cùng mã lý do. JSON giữ `unverified` và kèm `unverified_reasons` theo cùng thứ tự. Các ý trùng nguyên văn gộp mã không lặp. Ý đã được chứng minh không nằm trong nhóm chưa kiểm. `not_answered` nghĩa là model tự từ chối dù đưa ra ý, `missing_evidence` là không kèm nguồn.
+- Khi chạy `ask -vv`, mỗi trích dẫn bị loại ghi mã lý do. `unknown_source` là nguồn chưa hiển thị, `line_out_of_range` là dòng ngoài đoạn, `reversed_range` là khoảng đảo ngược, `range_too_long` là quá 24 dòng (kèm độ dài trong `line_count`) và `empty_evidence` là đoạn không có chữ hay số. Khi quá ngân sách đối chiếu, FLOW chuyển các ý của lượt đó vào nhóm chưa kiểm với mã `check_budget`. `empty_reason` là lý do đối chiếu rỗng. `unsupported_claim` là ý không đủ căn cứ. Không ghi nội dung bị loại.
 - Không ghi ra tệp.

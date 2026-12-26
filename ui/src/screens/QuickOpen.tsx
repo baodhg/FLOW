@@ -21,7 +21,7 @@ const LIMIT = 50;
 const PREVIEW = 6;
 const LABEL = "Đi tới";
 const FILES = "Tệp";
-const TAB_KINDS = { diff: "Diff", agent: "Agent", terminal: "Terminal" };
+const TAB_KINDS = { diff: "Diff", agent: "Agent", terminal: "Terminal", command: "Lệnh worktree", history: "Phiên cũ" };
 const CLOSED_ANCHOR = { left: 8, top: 8, width: 48, height: 48 };
 
 type Scope = "here" | "all";

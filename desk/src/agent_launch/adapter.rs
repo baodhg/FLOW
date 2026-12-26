@@ -1,0 +1,233 @@
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use super::{AgentChoices, Choice, CliOption, Permission, claude, codex};
+use crate::agents::AgentDefinition;
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Family {
+    Claude,
+    Codex,
+    #[cfg(test)]
+    Sample,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) enum McpDelivery {
+    JsonFile { flag: &'static str },
+    TomlOverrides,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum McpConfig {
+    Json(&'static str),
+    Toml(&'static str),
+}
+
+impl McpConfig {
+    pub(crate) fn path(self) -> &'static str {
+        match self {
+            Self::Json(path) | Self::Toml(path) => path,
+        }
+    }
+}
+
+type ModelProbe = fn(&Path) -> Result<Vec<String>, String>;
+
+pub(crate) struct Adapter {
+    pub program: &'static str,
+    pub default_provider: Option<&'static str>,
+    pub(super) options: Option<LaunchOptions>,
+    pub probe: Option<ModelProbe>,
+    pub(super) resume: Option<fn(&str) -> Vec<String>>,
+    pub mcp: Option<McpDelivery>,
+    pub config: Option<McpConfig>,
+}
+
+pub(super) struct LaunchOptions {
+    pub models: &'static [&'static str],
+    pub efforts: &'static [&'static str],
+    pub auto: &'static [&'static str],
+    pub full_access: &'static [&'static str],
+    pub model_flag: &'static str,
+    pub effort: fn(&str) -> Vec<String>,
+    pub sets: fn(Choice, &CliOption<'_>) -> bool,
+    pub is_unrestricted: fn(&CliOption<'_>) -> bool,
+}
+
+impl LaunchOptions {
+    pub(super) fn choices(&self) -> AgentChoices {
+        AgentChoices {
+            models: self.models.iter().copied().map(str::to_owned).collect(),
+            efforts: self.efforts,
+        }
+    }
+
+    pub(super) fn permission_arguments(&self, permission: Permission) -> &'static [&'static str] {
+        match permission {
+            Permission::Ask => &[],
+            Permission::Auto => self.auto,
+            Permission::FullAccess => self.full_access,
+        }
+    }
+}
+
+impl Family {
+    pub(crate) const ALL: &'static [Self] = &[
+        Self::Claude,
+        Self::Codex,
+        #[cfg(test)]
+        Self::Sample,
+    ];
+
+    pub(crate) fn adapter(self) -> &'static Adapter {
+        match self {
+            Self::Claude => &claude::ADAPTER,
+            Self::Codex => &codex::ADAPTER,
+            #[cfg(test)]
+            Self::Sample => &tests::SAMPLE,
+        }
+    }
+
+    pub fn of(definition: &AgentDefinition) -> Option<Self> {
+        let program = definition.program.file_name()?;
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|family| program == family.name())
+    }
+
+    pub fn name(self) -> &'static str {
+        self.adapter().program
+    }
+
+    pub(crate) fn defaults() -> impl Iterator<Item = (&'static str, &'static str)> {
+        Self::ALL.iter().filter_map(|family| {
+            let adapter = family.adapter();
+            Some((adapter.program, adapter.default_provider?))
+        })
+    }
+
+    pub(crate) fn mcp_delivery(self) -> Option<McpDelivery> {
+        self.adapter().mcp
+    }
+
+    pub(super) fn options(self) -> Option<&'static LaunchOptions> {
+        self.adapter().options.as_ref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::fs;
+    use std::path::Path;
+
+    use flow_local::error::ErrorCode;
+
+    use super::{Adapter, Family, McpDelivery};
+    use crate::agent_launch::{Launch, Permission, choices_of};
+    use crate::agent_mcp_config::{OwnServers, plan_removal, read_family};
+    use crate::agents::{AgentDefinition, AgentSettings};
+    use crate::mcp_connection::McpConnection;
+    use crate::mcp_delivery::{block_reason, deliver};
+    use crate::mcp_paste::ServerDraft;
+
+    pub(super) const SAMPLE: Adapter = Adapter {
+        program: "sample-mcp",
+        default_provider: None,
+        options: None,
+        probe: None,
+        resume: None,
+        mcp: Some(McpDelivery::JsonFile { flag: "--tools" }),
+        config: None,
+    };
+
+    #[test]
+    fn mỗi_cli_nhận_diện_được_theo_tên_chương_trình_và_không_trùng_nhau() {
+        let mut programs = BTreeSet::new();
+        for &family in Family::ALL {
+            let program = family.name();
+            assert!(programs.insert(program), "{program}");
+            let agent = AgentDefinition::new("alias", Path::new(program), "local");
+            assert_eq!(Family::of(&agent), Some(family));
+            let adapter = family.adapter();
+            assert!(
+                adapter.probe.is_none() || adapter.options.is_some(),
+                "{program}"
+            );
+            assert_eq!(
+                Launch::resuming(&agent, Permission::Ask, "session").is_ok(),
+                adapter.resume.is_some()
+            );
+        }
+    }
+
+    #[test]
+    fn agent_chỉ_nhận_mcp_không_tự_có_cờ_quyền_model_lịch_sử_hay_tệp_cấu_hình() {
+        let mut agent = AgentDefinition::new("review", Path::new("sample-mcp"), "local");
+        agent.arguments.push("review".to_owned());
+        let family = Family::of(&agent).expect("the test adapter should be registered");
+        assert!(
+            AgentSettings::default()
+                .definitions()
+                .iter()
+                .all(|item| item.name != family.name())
+        );
+        assert!(family.adapter().probe.is_none());
+        assert!(family.adapter().config.is_none());
+        assert!(choices_of(&agent).is_none());
+        assert!(Launch::resuming(&agent, Permission::Ask, "session").is_err());
+        let mut launch = Launch::of(&agent, Permission::FullAccess);
+        assert_eq!(launch.arguments, ["review"]);
+        assert!(!launch.is_unrestricted);
+        let server = ServerDraft {
+            name: "docs".to_owned(),
+            connection: McpConnection::Command {
+                program: "fixture".to_owned(),
+                arguments: vec![],
+            },
+            environment: Default::default(),
+            headers: Default::default(),
+        };
+        assert_eq!(block_reason(Some(family), &server.connection), None);
+        let home = tempfile::tempdir().unwrap();
+        fs::write(
+            home.path().join(".claude.json"),
+            r#"{"mcpServers":{"docs":{"command":"fixture"}}}"#,
+        )
+        .unwrap();
+        fs::create_dir(home.path().join(".codex")).unwrap();
+        fs::write(
+            home.path().join(".codex/config.toml"),
+            r#"[mcp_servers.docs]
+command = "fixture"
+"#,
+        )
+        .unwrap();
+        let mut own = OwnServers::default();
+        read_family(home.path(), family, &mut own);
+        assert!(own.servers.is_empty() && own.unread.is_empty());
+        let refused = plan_removal(home.path(), family, "docs").err().unwrap();
+        assert_eq!(refused.code, ErrorCode::InvalidArgument);
+        let file = deliver(
+            &mut launch,
+            family,
+            &[server],
+            &BTreeSet::new(),
+            home.path(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            launch.arguments,
+            [
+                format!("--tools={}", file.path().display()),
+                "review".to_owned()
+            ]
+        );
+        assert!(file.path().exists());
+    }
+}

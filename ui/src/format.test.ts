@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { joined, memorySize, percent, transferRate } from "./format.ts";
+import { joined, memorySize, percent, transferRate, shortAge } from "./format.ts";
 
 test("bộ nhớ đổi sang GB từ 1024 MB và dùng dấu phẩy", () => {
   assert.equal(joined(memorySize(890 * 1024 ** 2)), "890 MB");
@@ -16,4 +16,15 @@ test("tốc độ mạng tính theo 1000 byte", () => {
 
 test("phần trăm viết liền số", () => {
   assert.equal(joined(percent(62.84, 1)), "62,8%");
+});
+
+test("tuổi ngắn theo kiểu Orca: vừa, phút, giờ, ngày", () => {
+  const now = 10 * 86_400_000;
+  assert.equal(shortAge(now - 59_000, now), "vừa");
+  assert.equal(shortAge(now - 3 * 60_000, now), "3m");
+  assert.equal(shortAge(now - 59 * 60_000, now), "59m");
+  assert.equal(shortAge(now - 2 * 3_600_000, now), "2h");
+  assert.equal(shortAge(now - 23 * 3_600_000 - 59 * 60_000, now), "23h");
+  assert.equal(shortAge(now - 3 * 86_400_000, now), "3d");
+  assert.equal(shortAge(now + 5_000, now), "vừa");
 });

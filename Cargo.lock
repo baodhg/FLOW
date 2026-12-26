@@ -986,9 +986,11 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tempfile",
+ "toml_edit",
 ]
 
 [[package]]
@@ -997,11 +999,15 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "getrandom 0.4.4",
  "ignore",
+ "portable-pty",
  "regex",
+ "rustix",
  "schemars 1.2.3",
  "serde",
  "serde_json",
+ "sha2",
  "sysinfo",
  "systemstat",
  "tempfile",
@@ -3890,6 +3896,7 @@ dependencies = [
  "indexmap 2.15.0",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 

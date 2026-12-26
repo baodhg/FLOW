@@ -63,8 +63,14 @@ export function settled(state: WorkspaceState): WorkspaceState {
   return { ...state, centre, terminals: { sets, folders: Object.fromEntries(Object.entries(state.terminals.folders).filter(([pane]) => panes.has(pane))) } };
 }
 
-export function withAgents(state: WorkspaceState, places: Map<number, string[]>): WorkspaceState {
-  const centre = keepTabs(state.centre, (tab) => tab.kind !== "agent" || (places.get(tab.session)?.includes(tab.worktree) ?? false));
+export function withAgents(state: WorkspaceState, places: Map<number, string[]>, commands: Map<number, string[]>): WorkspaceState {
+  const isIn = (known: Map<number, string[]>, id: number, worktree: string) => known.get(id)?.includes(worktree) ?? false;
+  const centre = keepTabs(state.centre, (tab) => (tab.kind === "agent" ? isIn(places, tab.session, tab.worktree) : tab.kind !== "command" || isIn(commands, tab.terminal, tab.worktree)));
+  return centre === state.centre ? state : { ...state, centre };
+}
+
+export function withPast(state: WorkspaceState, opened: ReadonlySet<string>): WorkspaceState {
+  const centre = keepTabs(state.centre, (tab) => tab.kind !== "history" || opened.has(tab.session));
   return centre === state.centre ? state : { ...state, centre };
 }
 

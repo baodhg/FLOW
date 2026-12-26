@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "FLOW",
-  "version": "0.1.0",
   "identifier": "io.github.baodhg.flow",
   "build": {
     "beforeBuildCommand": { "script": "npm run build", "cwd": "../ui" },

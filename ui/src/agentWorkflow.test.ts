@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { contextText, createRequestSender, inboxItems, requestPreview, reviewProgress, worktreeRevision } from "./agentWorkflow.ts";
 import type { AgentSession, BranchStatus } from "./core.ts";
 
-const session = (id: number, state: AgentSession["state"] = "waiting", worktree = "/repo/a"): AgentSession => ({ id, name: `agent-${id}`, provider: "Example", branch: "feat/a", worktree, owns_worktree: true, state, exit_code: null, running_seconds: 2, error: null });
+const session = (id: number, state: AgentSession["state"] = "waiting", worktree = "/repo/a"): AgentSession => ({ id, name: `agent-${id}`, provider: "Example", family: null, branch: "feat/a", worktree, owns_worktree: true, state, exit_code: null, running_seconds: 2, error: null, has_started: true, setup: null, archive: null, agent_session_id: null, resumed_from: null, resumed_title: null });
 const branch = (changed_at = 1): BranchStatus => ({ worktree: "/repo/a", start: null, current: { branch: "feat/a", head: "abc" }, changed_files: 1, files: [{ path: "a.ts", status: "modified", changed_at, sessions: [3] }], files_omitted: 0, files_error: null, trail: null, error: null });
 
 test("hộp cần xử lý ưu tiên lỗi và đang chờ, gom review cùng cây và bỏ phiên đang chạy", () => {
@@ -116,4 +116,19 @@ test("không tái dùng nghiệm thu khi chưa có dữ liệu theo dõi phiên 
 test("lỗi theo dõi tệp hoặc thiếu commit hiện tại không tạo phiên bản để duyệt", () => {
   assert.equal(worktreeRevision({ ...branch(), current: null }), "null");
   assert.equal(worktreeRevision({ ...branch(), files_error: { code: "internal", message: "cannot read", hint: null, causes: [] } }), "null");
+});
+
+test("agent xong lượt qua hook vẫn hiện việc cần review và nhận được yêu cầu tiếp theo", async () => {
+  const agent = session(3, "done");
+  assert.equal(inboxItems([agent], [branch()], {})[0]?.kind, "review");
+  const writes: string[] = [];
+  await createRequestSender(async () => [agent], async (_, input) => { writes.push(input); })(agent, "continue");
+  assert.deepEqual(writes, ["\u001b[200~continue\u001b[201~", "\r"]);
+});
+
+test("agent còn setup chưa được gửi yêu cầu vào terminal", async () => {
+  const agent = session(1, "setup");
+  let writes = 0;
+  await assert.rejects(createRequestSender(async () => [agent], async () => { writes++; })(agent, "fix"), /no longer matches/);
+  assert.equal(writes, 0);
 });

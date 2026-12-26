@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NO_TABS, addTab, panesOf, splitPane } from "./terminalLayout.ts";
 import { openTab, tabKey, tabsOf } from "./workspaceLayout.ts";
-import { EMPTY_WORKSPACE, centreSet, isWorkspaceState, panelSet, setOf, settled, terminalToCentre, terminalToPanel, withPane, withAgents, withSet, withoutWorktree } from "./workspaceState.ts";
+import { EMPTY_WORKSPACE, centreSet, isWorkspaceState, panelSet, setOf, settled, terminalToCentre, terminalToPanel, withPane, withAgents, withPast, withSet, withoutWorktree } from "./workspaceState.ts";
 import type { WorkspaceState } from "./workspaceState.ts";
 
 const panel = panelSet(".");
@@ -59,9 +59,19 @@ test("tab agent chỉ giữ khi phiên còn và đúng cây, số phiên dùng l
     { kind: "agent", session: 2, worktree: "/w/two" },
     { kind: "agent", session: 3, worktree: "/w/three" },
     { kind: "diff", worktree: "." },
+    { kind: "command", terminal: 7, worktree: "/w/two" },
+    { kind: "command", terminal: 8, worktree: "/w/two" },
   ];
   const state = { ...EMPTY_WORKSPACE, centre: tabs.reduce((all, tab) => openTab(all, tab as Parameters<typeof openTab>[1]), EMPTY_WORKSPACE.centre) };
-  const kept = withAgents(state, new Map([[1, ["/w/other"]], [2, ["/w/link", "/w/two"]]]));
-  assert.deepEqual(keys(kept), ["agent:2", "diff:."]);
-  assert.equal(withAgents(kept, new Map([[2, ["/w/two"]]])), kept);
+  const kept = withAgents(state, new Map([[1, ["/w/other"]], [2, ["/w/link", "/w/two"]]]), new Map([[7, ["/w/two"]]]));
+  assert.ok(isWorkspaceState(JSON.parse(JSON.stringify(kept))));
+  assert.deepEqual(keys(kept), ["diff:.", "agent:2", "command:7"]);
+  assert.equal(withAgents(kept, new Map([[2, ["/w/two"]]]), new Map([[7, ["/w/two"]]])), kept);
+});
+
+test("tab phiên cũ của lần chạy trước bị đóng, tab mở trong lần này được giữ", () => {
+  const centre = openTab(openTab(EMPTY_WORKSPACE.centre, { kind: "history", session: "cũ", worktree: "." }), { kind: "history", session: "mới", worktree: "." });
+  const state = { ...EMPTY_WORKSPACE, centre };
+  assert.deepEqual(keys(withPast(state, new Set(["mới"]))), ["history:mới"]);
+  assert.equal(withPast(state, new Set(["cũ", "mới"])), state);
 });

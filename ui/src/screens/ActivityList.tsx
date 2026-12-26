@@ -6,9 +6,11 @@ import type { TreeActivity } from "../activity";
 import { providerLabel } from "../agentText";
 import type { BranchStatus, ChangedFile, Failure, WorktreeList } from "../core";
 import { count } from "../format";
-import { AgentIcon, Button, ChevronDownIcon, IconButton, RefreshIcon, SegmentedControl, StatusIcon, WorktreeIcon } from "../kit";
-import { AgentState, AgentTime, BranchTrail, stateName } from "./AgentParts";
+import { AgentBrandIcon, AgentIcon, Button, ChevronDownIcon, ClockIcon, IconButton, RefreshIcon, SegmentedControl, StatusIcon, WorktreeIcon } from "../kit";
+import { AgentAge, AgentState, BranchTrail, ProviderMark, agentTip, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
+import { HistoryList } from "./HistoryList";
+import type { HistoryListProps } from "./HistoryList";
 import { PathName, StatusLetter } from "./ReviewFiles";
 import { WorktreeTree } from "./WorktreeTree";
 import type { WorktreeTreeProps } from "./WorktreeTree";
@@ -141,19 +143,20 @@ export function ActivityList({ list, failure, sessions, branches, shownSession, 
           className="ws-session"
           aria-current={isShown || undefined}
           aria-label={[session.name, item?.repository, stateName(session), providerLabel(session.provider)].filter(Boolean).join(", ")}
+          data-tip={agentTip(session)}
           data-tip-side="right"
           onClick={() => onSession(session)}
         >
           <AgentState session={session} />
           <span className="ws-session-text">
             <span className="ac-name">
+              <AgentBrandIcon family={session.family} size={14} />
               <b>{session.name}</b>
               <small data-tip-overflow="">{item?.repository ?? session.worktree}</small>
+              <ProviderMark provider={session.provider} />
             </span>
-            <AgentTime session={session} />
-            <small>{providerLabel(session.provider)}</small>
+            <AgentAge session={session} />
             <BranchTrail status={ownTrail(session, sessions, branches)} branch={item?.branch ?? session.branch} />
-            {session.state === "failed" && <span className="ac-problem">{session.error ?? `Mã thoát ${session.exit_code}`}</span>}
           </span>
         </button>
         {error ? (
@@ -208,10 +211,11 @@ export function ActivityList({ list, failure, sessions, branches, shownSession, 
   );
 }
 
-export function SidebarLists({ onChange, onReview, reviews, attentionTurn, ...tree }: WorktreeTreeProps & Pick<ActivityListProps, "onChange"> & { onReview: (worktree: string) => void; reviews: Record<string, ReviewProgress>; attentionTurn: number }) {
-  const [shown, setShown] = useState<"worktrees" | "agents" | "inbox">("worktrees");
+export function SidebarLists({ onChange, onReview, reviews, attentionTurn, root, shownPast, onPast, ...tree }: WorktreeTreeProps & Pick<ActivityListProps, "onChange"> & Omit<HistoryListProps, "turn" | "active"> & { onReview: (worktree: string) => void; reviews: Record<string, ReviewProgress>; attentionTurn: number }) {
+  const [shown, setShown] = useState<"worktrees" | "agents" | "inbox" | "history">("worktrees");
   const inbox = inboxItems(tree.sessions, tree.branches, reviews);
   useEffect(() => { if (attentionTurn > 0) setShown("inbox"); }, [attentionTurn]);
+  const [historyTurn, setHistoryTurn] = useState(0);
   const isWanted = needsAttention(tree.sessions);
   return (
     <>
@@ -235,9 +239,10 @@ export function SidebarLists({ onChange, onReview, reviews, attentionTurn, ...tr
                 </span>
               ),
             },
+            { value: "history", label: "Lịch sử", icon: <ClockIcon /> },
           ]}
         />
-        <IconButton label="Đọc lại" disabled={tree.list.isBusy} onClick={tree.list.reload}>
+        <IconButton label="Đọc lại" disabled={shown !== "history" && tree.list.isBusy} onClick={() => (shown === "history" ? setHistoryTurn((turn) => turn + 1) : tree.list.reload())}>
           <RefreshIcon />
         </IconButton>
       </header>
@@ -252,7 +257,7 @@ export function SidebarLists({ onChange, onReview, reviews, attentionTurn, ...tr
               <small>{session.worktree}</small>
               <small>{providerLabel(session.provider)}</small>
               {kind === "failed" && <p>{session.error ?? `Mã thoát ${session.exit_code ?? "không rõ"}`}</p>}
-              {kind === "review" && <small>Phiên đã dừng; chưa xác nhận kiểm tra đạt hoặc bạn đã duyệt diff.</small>}
+              {kind === "review" && <small>Agent đã xong lượt hoặc dừng; chưa xác nhận kiểm tra đạt hoặc bạn đã duyệt diff.</small>}
               <div><Button icon={null} onClick={() => tree.onSession(session as ShownAgent)}>Mở phiên</Button><Button icon={null} onClick={() => {
                 const worktree = tree.list.data?.worktrees.find(({ path }) => path === session.worktree);
                 if (worktree?.id) onReview(worktree.id);
@@ -260,7 +265,17 @@ export function SidebarLists({ onChange, onReview, reviews, attentionTurn, ...tr
             </section>
           ))}
         </div>
-      ) : shown === "worktrees" ? <WorktreeTree {...tree} /> : <ActivityList {...tree} onChange={onChange} />}
+      ) : null}
+      {shown === "worktrees" && <WorktreeTree {...tree} />}
+      {shown === "agents" && <ActivityList {...tree} onChange={onChange} />}
+      {shown === "history" && (
+        <>
+          <HistoryList key={root} active={tree.sessions} root={root} turn={historyTurn} shownPast={shownPast} onPast={onPast} />
+          <div className="hs-collapsed">
+            <WorktreeTree {...tree} />
+          </div>
+        </>
+      )}
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { providerLabel } from "../agentText";
+import { takesInput } from "../activity";
 import { requestPreview } from "../agentWorkflow";
 import type { AgentRequest as Request } from "../agentWorkflow";
 import type { AgentSession } from "../core";
@@ -18,7 +19,7 @@ export function AgentRequest({ request, sessions, onSend, onClose }: AgentReques
   const busy = useRef(false);
   const [instruction, setInstruction] = useState(request.instruction);
   const [attachments, setAttachments] = useState(request.attachments);
-  const available = sessions.filter((session) => session.worktree === request.worktree && (session.state === "running" || session.state === "waiting"));
+  const available = sessions.filter((session) => session.worktree === request.worktree && takesInput(session));
   const [recipient, setRecipient] = useState<AgentSession | undefined>(() => available.length === 1 ? available[0] : undefined);
   const selected = available.find((session) => session.id === recipient?.id && session.name === recipient.name && session.provider === recipient.provider && session.branch === recipient.branch);
   const [status, setStatus] = useState<"ready" | "sending" | "sent">("ready");

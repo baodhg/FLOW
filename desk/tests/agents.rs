@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
+use flow_desk::agent_hooks::{HookEvent, HookStore};
 use flow_desk::agents::{AgentDefinition, AgentRegistry, AgentSupervisor, WorktreeManager};
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
@@ -205,6 +206,154 @@ fn agent_giả_chạy_trong_worktree_và_dừng_được() -> TestResult {
 }
 
 #[test]
+fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> TestResult {
+    let root = TempDir::new()?;
+    let hook_state = root.path().join("agent-hooks.jsonl");
+    let session_file = root.path().join("session");
+    let definition = AgentDefinition {
+        arguments: vec![
+            "-c".to_owned(),
+            format!(
+                "printf %s \"$FLOW_AGENT_HOOK_SESSION\" > {}; sleep 20",
+                session_file.display()
+            ),
+        ],
+        enabled: true,
+        ..AgentDefinition::new("fake", Path::new("/bin/sh"), "local")
+    };
+    let pty = Arc::new(Supervisor::new(16 * 1024));
+    let supervisor = AgentSupervisor::with_hook_state(Arc::clone(&pty), hook_state.clone());
+    let id = supervisor.start(&definition, "main".to_owned(), root.path())?;
+    for _ in 0..40 {
+        if session_file.is_file() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let session = fs::read_to_string(session_file)?;
+    assert!(!session.is_empty());
+    HookStore::new(hook_state).record(HookEvent {
+        session_id: None,
+        session,
+        event: "waiting".to_owned(),
+        question: Some("Allow command?".to_owned()),
+        at_ms: 1,
+    })?;
+    use std::io::Write;
+    let mut state = fs::OpenOptions::new()
+        .append(true)
+        .open(root.path().join("agent-hooks.jsonl"))?;
+    state.write_all(b"{broken}\n")?;
+    let listed = supervisor.session(id).unwrap();
+    assert_eq!(listed.source, "hook");
+    assert_eq!(listed.state, "waiting");
+    assert_eq!(listed.question.as_deref(), Some("Allow command?"));
+    assert_eq!(listed.invalid_hook_lines, 1);
+    supervisor.stop(id)?;
+    Ok(())
+}
+
+#[test]
+fn hook_báo_xong_khi_tiến_trình_còn_sống_thì_phiên_vẫn_đang_hoạt_động() -> TestResult {
+    let root = TempDir::new()?;
+    let hook_state = root.path().join("agent-hooks.jsonl");
+    let session_file = root.path().join("session");
+    let definition = AgentDefinition {
+        arguments: vec![
+            "-c".to_owned(),
+            format!(
+                "printf %s \"$FLOW_AGENT_HOOK_SESSION\" > {}; sleep 20",
+                session_file.display()
+            ),
+        ],
+        enabled: true,
+        ..AgentDefinition::new("fake", Path::new("/bin/sh"), "local")
+    };
+    let pty = Arc::new(Supervisor::new(16 * 1024));
+    let supervisor = AgentSupervisor::with_hook_state(Arc::clone(&pty), hook_state.clone());
+    let id = supervisor.start(&definition, "main".to_owned(), root.path())?;
+    for _ in 0..40 {
+        if session_file.is_file() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let session = fs::read_to_string(session_file)?;
+    HookStore::new(hook_state).record(HookEvent {
+        session_id: None,
+        session,
+        event: "done".to_owned(),
+        question: None,
+        at_ms: 1,
+    })?;
+    let listed = supervisor.session(id).unwrap();
+    assert_eq!(listed.state, "done");
+    assert!(listed.is_active());
+    supervisor.stop(id)?;
+    Ok(())
+}
+
+#[test]
+fn trạng_thái_hook_working_không_ghi_đè_tiến_trình_đã_thoát() -> TestResult {
+    let root = TempDir::new()?;
+    let hook_state = root.path().join("agent-hooks.jsonl");
+    let session_file = root.path().join("session");
+    let definition = AgentDefinition {
+        arguments: vec![
+            "-c".to_owned(),
+            format!(
+                "printf %s \"$FLOW_AGENT_HOOK_SESSION\" > {}; exit 0",
+                session_file.display()
+            ),
+        ],
+        enabled: true,
+        ..AgentDefinition::new("fake", Path::new("/bin/sh"), "local")
+    };
+    let pty = Arc::new(Supervisor::new(16 * 1024));
+    let supervisor = AgentSupervisor::with_hook_state(Arc::clone(&pty), hook_state.clone());
+    let id = supervisor.start(&definition, "main".to_owned(), root.path())?;
+    for _ in 0..40 {
+        if session_file.is_file() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let session = fs::read_to_string(session_file)?;
+    HookStore::new(hook_state).record(HookEvent {
+        session_id: None,
+        session,
+        event: "working".to_owned(),
+        question: None,
+        at_ms: 1,
+    })?;
+    for _ in 0..40 {
+        if supervisor
+            .session(id)
+            .is_some_and(|listed| listed.state == "exited")
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert_eq!(supervisor.session(id).unwrap().state, "exited");
+    Ok(())
+}
+
+#[test]
+fn khởi_động_supervisor_xoá_sự_kiện_hook_cũ() -> TestResult {
+    let root = TempDir::new()?;
+    let hook_state = root.path().join("agent-hooks.jsonl");
+    fs::write(
+        &hook_state,
+        "{\"session\":\"old-pid-1\",\"event\":\"waiting\",\"question\":null,\"at_ms\":1}\n",
+    )?;
+    let _supervisor =
+        AgentSupervisor::with_hook_state(Arc::new(Supervisor::new(16 * 1024)), hook_state.clone());
+    assert_eq!(fs::read(hook_state)?, b"");
+    Ok(())
+}
+
+#[test]
 fn dừng_tất_cả_agent_cùng_lúc_dù_agent_bỏ_qua_tín_hiệu() -> TestResult {
     let root = TempDir::new()?;
     let definition = AgentDefinition {
@@ -330,5 +479,63 @@ fn trình_canh_agent_thử_nghiệm() -> TestResult {
     if std::env::var_os("FLOW_AGENT_IS_GUARD").is_some() {
         guard_sessions(BufReader::new(std::io::stdin()))?;
     }
+    Ok(())
+}
+
+#[test]
+fn chỉ_hook_hợp_lệ_mới_nhất_của_chính_phiên_được_đổi_trạng_thái() -> TestResult {
+    let root = TempDir::new()?;
+    let path = root.path().join("agent-hooks.jsonl");
+    let pty = Arc::new(Supervisor::new(16 * 1024));
+    let supervisor = AgentSupervisor::with_hook_state(Arc::clone(&pty), path.clone());
+    let definition = AgentDefinition {
+        arguments: vec![
+            "-c".to_owned(),
+            "printf %s \"$FLOW_AGENT_HOOK_SESSION\" > session; echo READY; sleep 20".to_owned(),
+        ],
+        enabled: true,
+        ..AgentDefinition::new("third", Path::new("/bin/sh"), "local")
+    };
+    let id = supervisor.start(&definition, "main".to_owned(), root.path())?;
+    pty.terminal(id)?
+        .read_until(b"READY", std::time::Duration::from_secs(10))?;
+    let session = fs::read_to_string(root.path().join("session"))?;
+    let store = HookStore::new(path);
+    let emit = |session: &str, event: &str, at_ms: u64, question: &str| {
+        store.record(HookEvent {
+            session_id: None,
+            session: session.to_owned(),
+            event: event.to_owned(),
+            at_ms,
+            question: Some(question.to_owned()),
+        })
+    };
+    emit(&session, "paused", 30, "unknown")?;
+    emit(" ", "waiting", 30, "no session")?;
+    let first = supervisor.session(id).unwrap();
+    assert_eq!(first.source, "guess");
+    assert_eq!(first.invalid_hook_lines, 2);
+    assert_eq!(first.question, None);
+    emit(&session, "waiting", 20, "Allow?")?;
+    assert_eq!(supervisor.session(id).unwrap().state, "waiting");
+    emit("other", "done", 40, "unrelated")?;
+    emit(&session, "working", 10, "late")?;
+    let current = supervisor.session(id).unwrap();
+    assert_eq!(current.state, "waiting");
+    assert_eq!(current.question.as_deref(), Some("Allow?"));
+    assert_eq!(current.invalid_hook_lines, 3);
+    emit(&session, "waiting", u64::MAX, "far future")?;
+    emit(&session, "working", 20, "old prompt")?;
+    let resumed = supervisor.session(id).unwrap();
+    assert_eq!(resumed.state, "running");
+    assert_eq!(resumed.question, None);
+    assert_eq!(resumed.invalid_hook_lines, 4);
+    emit(&session, "waiting", 21, &format!("ghp_{}", "x".repeat(20)))?;
+    assert_eq!(
+        supervisor.session(id).unwrap().question.as_deref(),
+        Some("[redacted]")
+    );
+    supervisor.stop(id)?;
+    assert!(supervisor.session(id).unwrap().question.is_none());
     Ok(())
 }

@@ -60,14 +60,88 @@ static SECRET_PATH: LazyLock<Option<Regex>> = LazyLock::new(|| {
     )
     .ok()
 });
+const TOKEN_PATTERN: &str =
+    r"(?i)floc_[0-9a-f]{32}|\b(ghp_|gho_|github_pat_|sk-|xox[abp]-|AKIA)[A-Za-z0-9_-]{16,}";
+static TOKEN: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(TOKEN_PATTERN).ok());
 static SECRET_VALUE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r#"(?ix)
+        (api[_-]?key|passw(or)?d|secret|(access|auth|refresh)[_-]?token)["']?\s*[:=]\s*["'][^"'\s]{{8,}}["']
+        | ^\s*api[_-]?key\s*=\s*[A-Za-z0-9_./+=-]{{8,}}
+        | {TOKEN_PATTERN}
+        | ://[^/\s:@]+:[^/\s:@]+@"#,
+    ))
+    .ok()
+});
+static HARNESS_SECRET: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(
         r#"(?ix)
-        (api[_-]?key|passw(or)?d|secret|(access|auth|refresh)[_-]?token)["']?\s*[:=]\s*["'][^"'\s]{8,}["']
-        | \b(ghp_|gho_|github_pat_|sk-|xox[abp]-|AKIA)[A-Za-z0-9_-]{16,}
-        | ://[^/\s:@]+:[^/\s:@]+@"#,
+        (?P<label>\b(?:[\w.-]*(?:api[_-]?key|passw(?:or)?d|secret|token)[\w.-]*|mật\s+khẩu)
+        (?:\*\*|["'])?\s*(?:\+?=|:)\s*)
+        (?P<value>"(?:\\.|[^"\\])*"|'[^']*'|[^\s`;,)&|]+)"#,
     )
     .ok()
+});
+
+pub(crate) fn redact_harness(text: &str) -> (String, usize) {
+    let mut inside_key = false;
+    let mut count = 0;
+    let lines = text
+        .lines()
+        .map(|line| {
+            let private =
+                inside_key || (line.contains("-----BEGIN") && line.contains("PRIVATE KEY"));
+            inside_key = private && !line.contains("-----END");
+            let cleaned = match (private, HARNESS_SECRET.as_ref(), SECRET_VALUE.as_ref()) {
+                (false, Some(fields), Some(tokens)) => {
+                    let masked = fields.replace_all(line, |capture: &regex::Captures<'_>| {
+                        let label = &capture["label"];
+                        let value = &capture["value"];
+                        let prose = label.trim_end().ends_with(':')
+                            && value.starts_with(char::is_lowercase)
+                            && value
+                                .chars()
+                                .all(|c| c.is_alphabetic() || ".()".contains(c))
+                            && capture.get(0).is_some_and(|matched| {
+                                matched.start() == 0
+                                    && line[matched.end()..].split_whitespace().count() >= 2
+                            });
+                        if prose
+                            || (label.trim().eq_ignore_ascii_case("max_tokens=")
+                                && value.parse::<u64>().is_ok())
+                        {
+                            capture[0].to_owned()
+                        } else {
+                            format!("{label}{REDACTED}")
+                        }
+                    });
+                    tokens.replace_all(&masked, REDACTED).into_owned()
+                }
+                _ => REDACTED.to_owned(),
+            };
+            count += usize::from(cleaned != line);
+            cleaned
+        })
+        .collect::<Vec<_>>();
+    (lines.join("\n"), count)
+}
+
+static SHELL_REFERENCE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?ix)
+    \b\w+\+?=(?:
+        "\$(?:\w+|\{\w+\}|\([\w./\x20-]+\))"
+        | \$(?:\w+|\{\w+\}|\([\w./\x20-]+\))
+        | `[\w./\x20-]+`
+    ) (?:$|[\s;|&)])"#,
+    )
+    .ok()
+});
+static SHELL_METADATA: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:(?:max_tokens|token_count)=\d+|token_file=/[\w./-]+|secret_name=[\w.-]+)(?:$|[\s;|&)])").ok()
+});
+static SHELL_SECRET: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(r#"(?i)(?:^|\W)\w*(?:api[_-]?key|passw(?:or)?d|secret|token)\w*\+?=[^\s;]"#).ok()
 });
 static UNQUOTED_SECRET: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(
@@ -154,7 +228,16 @@ impl Default for Workspace {
 
 impl Workspace {
     pub fn scan(root: &Path) -> Result<Self> {
-        Self::walk(root, false, true, || false, |_| {})
+        let workspace = Self::walk(root, false, true, || false, |_| {})?;
+        require(
+            !workspace
+                .files
+                .iter()
+                .any(|file| file.path.chars().any(is_display_control)),
+            ErrorCode::WorkspaceUnreadable,
+            || "source path contains a control character or Unicode separator".to_owned(),
+        )?;
+        Ok(workspace)
     }
 
     pub fn scan_with(
@@ -207,10 +290,19 @@ impl Workspace {
     ) -> Result<Self> {
         let root = open_root(root)?;
         let workspace = std::sync::Arc::new(std::sync::Mutex::new(Self::default()));
+        let invalid_path = std::sync::atomic::AtomicBool::new(false);
+        let excluded = workspace.clone();
         let entries = walker(&root)
             .filter_entry(move |entry| {
-                if stops_at_repositories && entry.depth() > 0 && entry.path().join(GIT_DIR).exists()
+                if stops_at_repositories
+                    && entry.depth() > 0
+                    && entry.file_type().is_some_and(|kind| kind.is_dir())
+                    && entry.path().join(GIT_DIR).try_exists().unwrap_or(true)
                 {
+                    excluded
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .skip(SkipReason::Hidden);
                     return false;
                 }
                 let parent = entry.path().parent().and_then(Path::file_name);
@@ -223,6 +315,7 @@ impl Workspace {
         entries.run(|| {
             let root = root.clone();
             let workspace = workspace.clone();
+            let invalid_path = &invalid_path;
             let cancelled = &cancelled;
             let on_file = &on_file;
             Box::new(move |entry| {
@@ -264,6 +357,10 @@ impl Workspace {
                     .unwrap_or(entry.path())
                     .to_string_lossy()
                     .replace('\\', "/");
+                if root.join(&relative) != entry.path() {
+                    invalid_path.store(true, std::sync::atomic::Ordering::Relaxed);
+                    return WalkState::Quit;
+                }
                 let outcome = read_source(entry.path(), &relative, redact_lines);
                 let mut workspace = workspace
                     .lock()
@@ -279,6 +376,11 @@ impl Workspace {
                 WalkState::Continue
             })
         });
+        require(
+            !invalid_path.load(std::sync::atomic::Ordering::Relaxed),
+            ErrorCode::WorkspaceUnreadable,
+            || "a source path cannot be represented exactly".to_owned(),
+        )?;
         let mut workspace = std::sync::Arc::try_unwrap(workspace)
             .unwrap_or_else(|_| unreachable!())
             .into_inner()
@@ -299,6 +401,18 @@ impl Workspace {
     }
 }
 
+pub fn safe_source_label(label: &str) -> bool {
+    !label.chars().any(is_display_control) && redact_harness(label).1 == 0
+}
+
+pub(crate) fn is_display_control(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+        )
+}
+
 fn open_root(root: &Path) -> Result<PathBuf> {
     let root = root.canonicalize().map_err(|error| {
         let message = format!("cannot open workspace {}", root.display());
@@ -310,6 +424,10 @@ fn open_root(root: &Path) -> Result<PathBuf> {
     require(
         SECRET_PATH.is_some()
             && SECRET_VALUE.is_some()
+            && TOKEN.is_some()
+            && SHELL_REFERENCE.is_some()
+            && SHELL_METADATA.is_some()
+            && SHELL_SECRET.is_some()
             && UNQUOTED_SECRET.is_some()
             && KEY_BODY.is_some(),
         ErrorCode::Internal,
@@ -661,7 +779,7 @@ fn read_source(
     };
     let text = read_text(path, limit)?;
     let (lines, redacted) = if redact_lines {
-        redact(&text, is_config_path(relative))
+        redact_with_shell(&text, is_config_path(relative), is_shell(extension, &text))
     } else {
         (text.lines().map(str::to_owned).collect(), 0)
     };
@@ -743,21 +861,53 @@ pub fn matching_line_is_secret(relative: &str, line: &str) -> bool {
 }
 
 pub fn redact(text: &str, is_config: bool) -> (Vec<String>, usize) {
+    redact_with_shell(text, is_config, false)
+}
+
+fn is_shell(extension: &str, text: &str) -> bool {
+    const SHELLS: [&str; 5] = ["sh", "bash", "zsh", "ksh", "dash"];
+    SHELLS.contains(&extension)
+        || text.lines().next().is_some_and(|line| {
+            line.starts_with("#!")
+                && line.split_whitespace().any(|word| {
+                    word.rsplit('/')
+                        .next()
+                        .is_some_and(|name| SHELLS.contains(&name))
+                })
+        })
+}
+
+fn redact_with_shell(text: &str, is_config: bool, shell: bool) -> (Vec<String>, usize) {
     let mut inside_key = false;
     let mut redacted = 0;
     let lines = text
         .lines()
         .map(|line| {
             let key_starts = line.contains("-----BEGIN") && line.contains("PRIVATE KEY");
+            let filtered: Option<String> = if shell
+                && let (Some(reference), Some(metadata)) =
+                    (SHELL_REFERENCE.as_ref(), SHELL_METADATA.as_ref())
+            {
+                let cleaned = reference.replace_all(line, " ");
+                Some(metadata.replace_all(&cleaned, " ").into_owned())
+            } else {
+                None
+            };
+            let candidate = filtered.as_deref().unwrap_or(line);
             let secret = inside_key
                 || key_starts
+                || (shell && TOKEN.as_ref().is_none_or(|pattern| pattern.is_match(line)))
                 || SECRET_VALUE
                     .as_ref()
-                    .is_none_or(|pattern| pattern.is_match(line))
-                || (is_config
+                    .is_none_or(|pattern| pattern.is_match(candidate))
+                || (shell
+                    && SHELL_SECRET
+                        .as_ref()
+                        .is_none_or(|pattern| pattern.is_match(candidate)))
+                || ((is_config || shell)
                     && UNQUOTED_SECRET
                         .as_ref()
-                        .is_none_or(|pattern| pattern.is_match(line)));
+                        .is_none_or(|pattern| pattern.is_match(candidate)));
             if key_starts {
                 inside_key = true;
             }

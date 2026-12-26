@@ -150,3 +150,150 @@ fn tệp_ẩn_và_thư_mục_build_không_được_đọc_nhưng_được_đếm
     assert_eq!(workspace.skipped[&SkipReason::Hidden], 2);
     assert_eq!(workspace.skipped[&SkipReason::BuildDirectory], 1);
 }
+
+#[test]
+fn che_giá_trị_trực_tiếp_trong_shell_nhưng_giữ_tham_chiếu() {
+    let root = TempDir::new().unwrap();
+    let fake = "x".repeat(12);
+    for name in ["deploy.sh", "local.bash", "run"] {
+        write(
+            root.path(),
+            name,
+            &format!(
+                "#!/usr/bin/env bash\nexport DB_PASSWORD={fake}\nAPI_KEY={fake}\nTOKEN=$1\nPASSWORD=$(cmd)\nexport TOKEN=${{TOKEN}}\nexport TOKEN=abc\n"
+            ),
+        );
+    }
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(workspace.redacted_lines, 9);
+    for f in &workspace.files {
+        assert_eq!(
+            f.lines[1..],
+            [
+                "[redacted]",
+                "[redacted]",
+                "TOKEN=$1",
+                "PASSWORD=$(cmd)",
+                "export TOKEN=${TOKEN}",
+                "[redacted]"
+            ]
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn từ_chối_đường_dẫn_có_ký_tự_điều_khiển_mà_không_in_tên_tệp() {
+    for path in [
+        "private\x1b[2J.rs",
+        "private\n## Source.rs",
+        "private\u{202e}/code.rs",
+        "private\u{2066}.rs",
+        "private\u{2028}.rs",
+    ] {
+        let root = TempDir::new().unwrap();
+        write(root.path(), path, "fn example() {}");
+        let error = Workspace::scan(root.path()).unwrap_err();
+        assert_eq!(
+            error.code,
+            flow_local::error::ErrorCode::WorkspaceUnreadable
+        );
+        assert!(error.to_string().contains("control"));
+        assert!(!error.to_string().contains("private"));
+        assert!(error.causes().is_empty());
+    }
+}
+
+#[test]
+fn context_cảnh_báo_khi_tệp_có_hơn_hai_đoạn_khớp() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "loan.rs", &"fn loan() {}\n".repeat(168));
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .args(["context", "loan", "--json", "--repo"])
+        .arg(root.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let reply: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(
+        reply["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|warning| warning["code"] == "results_capped")
+    );
+}
+
+#[test]
+fn che_biến_thể_shell_và_giữ_tham_chiếu_thuần() {
+    let root = TempDir::new().unwrap();
+    let sample = "x".repeat(16);
+    let sensitive = format!(
+        r#"cd /app&&DB_PASSWORD={sample} ./run
+(DB_PASSWORD={sample} ./run)
+docker run -e "DB_PASSWORD={sample}" img
+export "DB_PASSWORD={sample}"
+sh -c 'DB_PASSWORD={sample} ./run'
+mysql --password={sample}
+DB_PASSWORD=${{DB_PASSWORD:-{sample}}}
+TOKEN="${{TOKEN:-{sample}}}"
+export DB_TOKEN='${sample}'
+DB_PASSWORD=$'{sample}'
+DB_PASSWORD+={sample}
+DB_PASSWORD=$PREFIX-{sample}
+cat <<END
+password: {sample}
+password = {sample}
+END"#
+    );
+    let safe = r#"MAX_TOKENS=1024
+TOKEN_COUNT=0
+TOKEN_FILE=/run/secrets/token
+SECRET_NAME=app-config
+PASSWORD=`pass show db`
+PASSWORD="${DB_PASSWORD}"
+ACCESS_TOKEN="$(get-token)""#;
+    write(root.path(), "deploy.sh", &format!("{sensitive}\n{safe}"));
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let lines = &workspace.files[0].lines;
+    assert!(!lines.join("\n").contains(&sample));
+    assert_eq!(
+        &lines[sensitive.lines().count()..],
+        safe.lines().collect::<Vec<_>>()
+    );
+    assert_eq!(workspace.redacted_lines, 14);
+}
+
+#[test]
+fn che_token_có_mẫu_rõ_trong_tên_và_tham_chiếu_shell() {
+    let root = TempDir::new().unwrap();
+    let value = format!("ghp_{}", "x".repeat(20));
+    write(
+        root.path(),
+        "deploy.sh",
+        &format!("SECRET_NAME={value}\nTOKEN=${value}\nSECRET_NAME=app-config"),
+    );
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(
+        workspace.files[0].lines,
+        ["[redacted]", "[redacted]", "SECRET_NAME=app-config"]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn từ_chối_đường_dẫn_không_thể_biểu_diễn_chính_xác_kể_cả_khi_không_trùng() {
+    use std::os::unix::ffi::OsStrExt;
+    let check = |name: &[u8]| {
+        let root = TempDir::new().unwrap();
+        fs::write(
+            root.path().join(std::ffi::OsStr::from_bytes(name)),
+            "fn test() {}",
+        )
+        .unwrap();
+        assert!(Workspace::scan(root.path()).is_err());
+    };
+    check(br"a\b.rs");
+    #[cfg(target_os = "linux")]
+    check(b"a\xff.rs");
+}

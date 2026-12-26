@@ -81,3 +81,42 @@ fn định_dạng_lạ_và_phiên_bản_lạ_không_bị_coi_là_rỗng() {
     let state = Harness::read(&newer, root.path(), "t", &[]);
     assert!(matches!(state, Harness::Unsupported { .. }), "{state:?}");
 }
+
+#[test]
+fn đếm_mỗi_dòng_nhạy_cảm_của_luật_kế_hoạch_và_ghi_nhớ_một_lần() {
+    let root = TempDir::new().unwrap();
+    let tools = TempDir::new().unwrap();
+    initialise(root.path());
+    let fake = "x".repeat(20);
+    fs::write(
+        root.path().join("sample.sh"),
+        format!("export DB_PASSWORD={fake}\n"),
+    )
+    .unwrap();
+    let brief = serde_json::json!({
+        "rules":[{"id":"r","severity":"critical","title":"safe","gist":format!("first\nAPI_KEY={fake}"),"file":"r.md"}],
+        "plans":[{"slug":"plan","next":format!("SECRET={fake}"),"file":"p.md","status":"active"}],
+        "memory":[{"name":"memory","description":format!("export DB_PASSWORD={fake}"),"file":"m.md"}]
+    });
+    let program = program(tools.path(), "1.7.1", &brief.to_string());
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .args(["context", "task", "--json", "--repo"])
+        .arg(root.path())
+        .arg("--harness")
+        .arg(program)
+        .output()
+        .unwrap();
+    let reply: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert!(result.status.success());
+    assert_eq!(reply["meta"]["workspace"]["redacted_lines"], 4);
+    assert!(!reply.to_string().contains(&fake));
+    assert_eq!(
+        reply["data"]["context"]["text"]
+            .as_str()
+            .unwrap()
+            .matches("[redacted]")
+            .count(),
+        3
+    );
+    assert!(reply["warnings"].to_string().contains("lines_redacted"));
+}

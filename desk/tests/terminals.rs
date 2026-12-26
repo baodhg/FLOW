@@ -82,6 +82,7 @@ impl Desk {
             terminals,
             settings,
             SearchPath::inherited(),
+            home.path().to_path_buf(),
             Confirmation::by(|_, _| false),
         )
         .build(flow_desk::context())

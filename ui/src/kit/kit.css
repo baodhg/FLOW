@@ -10,6 +10,7 @@
 .fl-number { font-variant-numeric: tabular-nums; font-size: 13px; text-align: right; }
 .fl-card { background: linear-gradient(180deg, var(--fl-surface-top), var(--fl-surface)); border-radius: var(--fl-radius); box-shadow: var(--fl-card-shadow); min-width: 0; min-height: 0; }
 .fl-icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.fl-root .fl-logo { fill: currentColor; stroke: none; opacity: 1; filter: none; }
 .fl-attention { width: 7px; height: 7px; border-radius: 9px; background: var(--fl-brand-orange); flex: none; }
 
 
@@ -26,7 +27,7 @@
 .fl-count[data-attention]:empty { min-width: 9px; width: 9px; height: 9px; padding: 0; }
 
 .fl-root .fl-button { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; line-height: 20px; padding: 7px 16px; border-radius: 99px; white-space: nowrap; transition: transform var(--fl-close) var(--fl-ease), filter var(--fl-close); }
-.fl-root .fl-button-primary { background: linear-gradient(180deg, var(--fl-solid-top), var(--fl-solid) 58%); color: var(--fl-on-solid); box-shadow: var(--fl-solid-shadow); }
+.fl-root .fl-button-primary { --fl-logo-mono: currentColor; background: linear-gradient(180deg, var(--fl-solid-top), var(--fl-solid) 58%); color: var(--fl-on-solid); box-shadow: var(--fl-solid-shadow); }
 .fl-root .fl-button:not(:disabled):hover { filter: brightness(1.04); }
 .fl-root .fl-button:not(:disabled):active { transform: translateY(1px) scale(0.985); }
 .fl-root .fl-button { padding-left: 12px; }
@@ -340,5 +341,15 @@
 .fl-menu li[data-danger] :is(span, .fl-icon) { color: var(--fl-fail); }
 .fl-menu li[aria-disabled] { cursor: not-allowed; }
 .fl-menu li[aria-disabled] > * { opacity: 0.5; }
+.fl-menu li[data-group] { position: relative; margin-top: 9px; }
+.fl-menu li[data-group]::before { content: ""; position: absolute; top: -5px; left: 8px; right: 8px; height: 1px; background: var(--fl-line); pointer-events: none; }
+.fl-menu[data-context] { min-width: 220px; max-width: 320px; }
 .fl-tip > span { white-space: pre-line; }
 .fl-tip[data-tone="attention"] { color: var(--fl-tip-attention); font-weight: 600; }
+
+.fl-setting-group { margin: 14px 0 4px; padding-top: 12px; border-top: 1px solid var(--fl-line); }
+.fl-setting-group > h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 0 12px; font-size: 13px; font-weight: 600; }
+.fl-setting-group > h3 small { color: var(--fl-muted); font-size: 11px; font-weight: 400; }
+.fl-setting-group > h4 { margin: 12px 0 4px; padding: 0 12px; color: var(--fl-muted); font-size: 11px; font-weight: 600; }
+.fl-setting-value { color: var(--fl-ink); font-size: 12px; text-align: right; overflow-wrap: anywhere; }
+.fl-setting-value[data-code] { font-family: var(--fl-font-code); }

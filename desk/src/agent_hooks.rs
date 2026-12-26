@@ -1,0 +1,864 @@
+use std::fs::{self, OpenOptions};
+use std::io::{BufRead, BufReader, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+
+use flow_local::agent_protocol::{Activity, ActivityUpdate, is_session_id};
+use flow_local::transcripts::Source;
+use flow_local::workspace::{REDACTED, secret_lines};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+const HOOK_FLAG: &str = "--flow-agent-hook";
+const MAX_HOOK_LINE_BYTES: usize = 16 * 1024;
+const MAX_HOOK_FILE_BYTES: u64 = 1024 * 1024;
+
+#[derive(Clone, Debug, Serialize)]
+pub struct HookStatus {
+    pub agent: String,
+    pub status: String,
+    pub error: Option<String>,
+}
+
+pub struct HookConfiguration {
+    home: PathBuf,
+    executable: PathBuf,
+}
+
+impl HookConfiguration {
+    pub fn new(home: PathBuf, executable: PathBuf) -> Self {
+        Self { home, executable }
+    }
+
+    pub fn user(executable: PathBuf) -> Self {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        Self::new(home, executable)
+    }
+
+    pub fn list(&self) -> Vec<HookStatus> {
+        ["claude", "codex"]
+            .into_iter()
+            .map(|agent| self.status(agent))
+            .collect()
+    }
+
+    pub fn status(&self, agent: &str) -> HookStatus {
+        let path = match self.path(agent) {
+            Ok(path) => path,
+            Err(error) => {
+                return HookStatus {
+                    agent: agent.to_owned(),
+                    status: "error".to_owned(),
+                    error: Some(error.to_string()),
+                };
+            }
+        };
+        match fs::read(&path) {
+            Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
+                Ok(value) if valid_shape(&value).is_err() => HookStatus {
+                    agent: agent.to_owned(),
+                    status: "error".to_owned(),
+                    error: valid_shape(&value).err(),
+                },
+                Ok(value) if has_flow_hook(&value, &self.executable) => HookStatus {
+                    agent: agent.to_owned(),
+                    status: "installed".to_owned(),
+                    error: None,
+                },
+                Ok(_) => HookStatus {
+                    agent: agent.to_owned(),
+                    status: "missing".to_owned(),
+                    error: None,
+                },
+                Err(error) => HookStatus {
+                    agent: agent.to_owned(),
+                    status: "error".to_owned(),
+                    error: Some(format!("{} is invalid JSON: {error}", path.display())),
+                },
+            },
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => HookStatus {
+                agent: agent.to_owned(),
+                status: "missing".to_owned(),
+                error: None,
+            },
+            Err(error) => HookStatus {
+                agent: agent.to_owned(),
+                status: "error".to_owned(),
+                error: Some(format!("cannot read {}: {error}", path.display())),
+            },
+        }
+    }
+
+    pub fn set(&self, agent: &str, installed: bool) -> std::io::Result<HookStatus> {
+        let path = self.path(agent)?;
+        let before = match fs::read(&path) {
+            Ok(bytes) => Some(bytes),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => {
+                return Err(std::io::Error::other(format!(
+                    "cannot read {}: {error}",
+                    path.display()
+                )));
+            }
+        };
+        let mut value = match &before {
+            Some(bytes) => serde_json::from_slice::<Value>(bytes).map_err(|error| {
+                std::io::Error::other(format!("cannot parse {}: {error}", path.display()))
+            })?,
+            None => serde_json::json!({}),
+        };
+        if !value.is_object() {
+            return Err(std::io::Error::other(format!(
+                "{} must contain a JSON object",
+                path.display()
+            )));
+        }
+        if installed {
+            add_flow_hooks(&mut value, &self.executable).map_err(|error| {
+                std::io::Error::other(format!("cannot update {}: {error}", path.display()))
+            })?;
+        } else if has_flow_hook(&value, &self.executable) {
+            remove_flow_hooks(&mut value, &self.executable);
+        } else {
+            return Ok(self.status(agent));
+        }
+        if !installed
+            && let Some(saved) = matching_backup(&path, &value).map_err(|error| {
+                std::io::Error::other(format!(
+                    "cannot read backup for {}: {error}",
+                    path.display()
+                ))
+            })?
+        {
+            backup_and_replace(&path, before.as_deref(), &saved).map_err(|error| {
+                std::io::Error::other(format!("cannot restore {}: {error}", path.display()))
+            })?;
+            return Ok(self.status(agent));
+        }
+        let mut after = serde_json::to_vec_pretty(&value).map_err(|error| {
+            std::io::Error::other(format!("cannot encode {}: {error}", path.display()))
+        })?;
+        after.push(b'\n');
+        if before.as_deref() != Some(after.as_slice()) {
+            backup_and_replace(&path, before.as_deref(), &after).map_err(|error| {
+                std::io::Error::other(format!("cannot update {}: {error}", path.display()))
+            })?;
+        }
+        Ok(self.status(agent))
+    }
+
+    fn path(&self, agent: &str) -> std::io::Result<PathBuf> {
+        match agent {
+            "claude" => Ok(self.home.join(".claude/settings.json")),
+            "codex" => Ok(self.home.join(".codex/hooks.json")),
+            _ => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "unsupported agent hook configuration",
+            )),
+        }
+    }
+}
+
+fn has_flow_hook(value: &Value, executable: &Path) -> bool {
+    value
+        .get("hooks")
+        .is_some_and(|hooks| hook_entries(hooks).any(|entry| is_flow_hook(entry, executable)))
+}
+
+fn hook_entries(value: &Value) -> impl Iterator<Item = &Value> {
+    value
+        .as_object()
+        .into_iter()
+        .flat_map(|hooks| hooks.values())
+        .flat_map(|entries| entries.as_array().into_iter().flatten())
+}
+
+fn is_flow_hook(entry: &Value, executable: &Path) -> bool {
+    let marker = format!("{} {HOOK_FLAG}", shell_quote(&executable.to_string_lossy()));
+    entry.to_string().contains(&marker)
+}
+
+fn valid_shape(value: &Value) -> Result<(), String> {
+    let Some(object) = value.as_object() else {
+        return Err("agent hook configuration must be a JSON object".to_owned());
+    };
+    let Some(hooks) = object.get("hooks") else {
+        return Ok(());
+    };
+    let Some(hooks) = hooks.as_object() else {
+        return Err("the hooks field must be an object".to_owned());
+    };
+    for (name, entries) in hooks {
+        if !entries.is_array() {
+            return Err(format!("the {name} hooks entry must be an array"));
+        }
+    }
+    Ok(())
+}
+
+fn add_flow_hooks(value: &mut Value, executable: &Path) -> std::io::Result<()> {
+    let Some(root) = value.as_object_mut() else {
+        return Err(std::io::Error::other(
+            "agent hook configuration must be a JSON object",
+        ));
+    };
+    let hooks = root.entry("hooks").or_insert_with(|| serde_json::json!({}));
+    if !hooks.is_object() {
+        return Err(std::io::Error::other("the hooks field must be an object"));
+    }
+    let events = [
+        ("UserPromptSubmit", "working"),
+        ("PermissionRequest", "waiting"),
+        ("Stop", "done"),
+    ];
+    for (name, event) in events {
+        let command = format!(
+            "{} {HOOK_FLAG} {event}",
+            shell_quote(&executable.to_string_lossy())
+        );
+        let group =
+            serde_json::json!({"matcher":"", "hooks":[{"type":"command", "command": command}]});
+        let Some(hook_map) = hooks.as_object_mut() else {
+            return Err(std::io::Error::other("the hooks field must be an object"));
+        };
+        let list = hook_map
+            .entry(name)
+            .or_insert_with(|| serde_json::json!([]));
+        if let Some(entries) = list.as_array_mut() {
+            if !entries.iter().any(|entry| is_flow_hook(entry, executable)) {
+                entries.push(group);
+            }
+        } else {
+            return Err(std::io::Error::other(format!(
+                "the {name} hooks entry must be an array"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn matching_backup(path: &Path, current_without_flow: &Value) -> std::io::Result<Option<Vec<u8>>> {
+    let parent = path.parent().unwrap_or(Path::new("."));
+    let prefix = format!(
+        "{}.bak-",
+        path.file_name().unwrap_or_default().to_string_lossy()
+    );
+    let mut backups = fs::read_dir(parent)?
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
+        .collect::<Vec<_>>();
+    backups.sort_by_key(|entry| entry.file_name());
+    for entry in backups.into_iter().rev() {
+        let bytes = fs::read(entry.path())?;
+        if serde_json::from_slice::<Value>(&bytes).ok().as_ref() == Some(current_without_flow) {
+            return Ok(Some(bytes));
+        }
+    }
+    Ok(None)
+}
+
+fn remove_flow_hooks(value: &mut Value, executable: &Path) {
+    let Some(hooks) = value.get_mut("hooks").and_then(Value::as_object_mut) else {
+        return;
+    };
+    hooks.retain(|_, list| {
+        if let Some(entries) = list.as_array_mut() {
+            entries.retain(|entry| !is_flow_hook(entry, executable));
+            !entries.is_empty()
+        } else {
+            true
+        }
+    });
+    if hooks.is_empty()
+        && let Some(root) = value.as_object_mut()
+    {
+        root.remove("hooks");
+    }
+}
+
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+fn backup_and_replace(path: &Path, before: Option<&[u8]>, after: &[u8]) -> std::io::Result<()> {
+    let parent = path.parent().unwrap_or(Path::new("."));
+    fs::create_dir_all(parent)?;
+    if let Some(before) = before {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let backup = parent.join(format!("{name}.bak-{stamp}"));
+        write_private(&backup, before)?;
+    }
+    let temporary = path.with_extension(format!("flow-{}.tmp", std::process::id()));
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let result = (|| {
+        let mut file = options.open(&temporary)?;
+        file.write_all(after)?;
+        fs::rename(&temporary, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
+fn write_private(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(contents)
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct HookEvent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    pub session: String,
+    pub event: String,
+    pub question: Option<String>,
+    pub at_ms: u64,
+}
+
+fn activity_from_hook(event: &str, question: impl FnOnce() -> Option<String>) -> Option<Activity> {
+    match event {
+        "working" => Some(Activity::Working),
+        "waiting" => Some(Activity::Waiting {
+            question: question(),
+        }),
+        "done" => Some(Activity::Done),
+        _ => None,
+    }
+}
+
+impl HookEvent {
+    fn into_update(self) -> Option<ActivityUpdate> {
+        if self.session.trim().is_empty() {
+            return None;
+        }
+        let activity =
+            activity_from_hook(&self.event, || self.question.as_deref().map(safe_question))?;
+        Some(ActivityUpdate {
+            agent_session_id: self.session_id,
+            session: self.session,
+            activity,
+            at_ms: self.at_ms,
+        })
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct HookReport {
+    pub events: Vec<ActivityUpdate>,
+    pub invalid_lines: usize,
+}
+
+pub struct HookStore {
+    path: PathBuf,
+}
+
+impl HookStore {
+    pub fn new(path: PathBuf) -> Self {
+        Self { path }
+    }
+
+    pub fn record(&self, event: HookEvent) -> std::io::Result<()> {
+        self.append(serde_json::to_vec(&event)?)
+    }
+
+    fn append(&self, mut line: Vec<u8>) -> std::io::Result<()> {
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut options = OpenOptions::new();
+        options.create(true).append(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&self.path)?;
+        if file.metadata()?.len() > MAX_HOOK_FILE_BYTES {
+            file.set_len(0)?;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        }
+        line.push(b'\n');
+        file.write_all(&line)
+    }
+
+    pub fn read(&self) -> std::io::Result<HookReport> {
+        let mut report = HookReport::default();
+        let mut offset = 0;
+        self.read_new(&mut offset, &mut report)?;
+        Ok(report)
+    }
+
+    pub fn reset(&self) -> std::io::Result<()> {
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut options = OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let file = options.open(&self.path)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        }
+        Ok(())
+    }
+
+    pub fn read_new(&self, offset: &mut u64, report: &mut HookReport) -> std::io::Result<()> {
+        let file = match fs::File::open(&self.path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        let length = file.metadata()?.len();
+        if length < *offset {
+            *offset = 0;
+        }
+        let mut reader = BufReader::new(file);
+        reader.seek(SeekFrom::Start(*offset))?;
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            let read = reader.read_until(b'\n', &mut line)?;
+            if read == 0 {
+                break;
+            }
+            *offset += read as u64;
+            if line.last() == Some(&b'\n') {
+                line.pop();
+            } else {
+                *offset -= read as u64;
+                break;
+            }
+            if line.is_empty() {
+                continue;
+            }
+            if line.len() > MAX_HOOK_LINE_BYTES {
+                report.invalid_lines += 1;
+                continue;
+            }
+            match serde_json::from_slice::<HookEvent>(&line)
+                .ok()
+                .and_then(HookEvent::into_update)
+            {
+                Some(mut event) => {
+                    if event
+                        .agent_session_id
+                        .as_deref()
+                        .is_some_and(|id| !is_session_id(id))
+                    {
+                        report.invalid_lines += 1;
+                        event.agent_session_id = None;
+                    }
+                    report.events.push(event);
+                }
+                None => report.invalid_lines += 1,
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn hook_time_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+fn hook_source(payload: &Value) -> Option<Source> {
+    let path = Path::new(payload.get("transcript_path")?.as_str()?);
+    path.ancestors().find_map(|folder| {
+        Source::ALL
+            .into_iter()
+            .find(|source| folder.ends_with(source.folder()))
+    })
+}
+
+pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()> {
+    let (Some(path), Some(session)) = (
+        std::env::var_os("FLOW_AGENT_HOOK_STATE"),
+        std::env::var("FLOW_AGENT_HOOK_SESSION").ok(),
+    ) else {
+        return Ok(());
+    };
+    let store = HookStore::new(PathBuf::from(path));
+    let Some(payload) = serde_json::from_str::<Value>(payload)
+        .ok()
+        .filter(Value::is_object)
+    else {
+        return store.append(b"{}".to_vec());
+    };
+    let source = hook_source(&payload);
+    let family = session.split_once(':').map(|(name, _)| name);
+    if source.is_some_and(|source| family != Some(source.agent())) {
+        return store.append(b"{}".to_vec());
+    }
+    let session_id = match payload.get("session_id") {
+        None => None,
+        Some(Value::String(id)) if is_session_id(id) => source.map(|_| id.clone()),
+        _ => Some(REDACTED.to_owned()),
+    };
+    let question = || question_from_payload(&payload);
+    let activity = activity_from_hook(event, question).ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "unknown hook event")
+    })?;
+    store.record(HookEvent {
+        session_id,
+        session,
+        event: event.to_owned(),
+        question: activity.question().map(str::to_owned),
+        at_ms: hook_time_ms(),
+    })
+}
+
+fn question_from_payload(value: &Value) -> Option<String> {
+    let question = value
+        .get("message")
+        .or_else(|| value.get("prompt"))
+        .or_else(|| value.get("reason"))
+        .map(|value| {
+            value
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| value.to_string())
+        })
+        .or_else(|| {
+            value
+                .get("tool_name")
+                .and_then(serde_json::Value::as_str)
+                .map(|name| {
+                    let input = value
+                        .get("tool_input")
+                        .map_or_else(String::new, summarize_tool_input);
+                    if input.is_empty() {
+                        name.to_owned()
+                    } else {
+                        format!("{name}: {input}")
+                    }
+                })
+        })?;
+    Some(safe_question(&question))
+}
+
+fn safe_question(question: &str) -> String {
+    let was_truncated = question.chars().count() > 500;
+    let lines: Vec<&str> = question.lines().collect();
+    let hidden = secret_lines(&lines, true);
+    let safe = lines
+        .into_iter()
+        .zip(hidden)
+        .map(|(line, secret)| if secret { REDACTED } else { line })
+        .collect::<Vec<_>>()
+        .join("\n");
+    if was_truncated {
+        let marker = " [truncated]";
+        let keep = 500usize.saturating_sub(marker.chars().count());
+        format!("{}{}", safe.chars().take(keep).collect::<String>(), marker)
+    } else {
+        truncate_with_marker(&safe, 500)
+    }
+}
+
+fn summarize_tool_input(value: &Value) -> String {
+    let input = value.to_string();
+    let lines: Vec<&str> = input.lines().collect();
+    let hidden = secret_lines(&lines, true);
+    let safe = lines
+        .into_iter()
+        .zip(hidden)
+        .map(|(line, secret)| if secret { REDACTED } else { line })
+        .collect::<Vec<_>>()
+        .join("\n");
+    truncate_with_marker(&safe, 300)
+}
+
+fn truncate_with_marker(value: &str, limit: usize) -> String {
+    let count = value.chars().count();
+    if count <= limit {
+        return value.to_owned();
+    }
+    let marker = " [truncated]";
+    let keep = limit.saturating_sub(marker.chars().count());
+    format!("{}{}", value.chars().take(keep).collect::<String>(), marker)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+
+    use tempfile::tempdir;
+
+    use super::{HookConfiguration, HookEvent, HookStore, question_from_payload};
+
+    #[test]
+    fn ghi_một_dòng_json_quyền_0600() {
+        let directory = tempdir().unwrap();
+        let store = HookStore::new(directory.path().join("hooks.jsonl"));
+        store
+            .record(HookEvent {
+                session_id: None,
+                session: "session 1".to_owned(),
+                event: "waiting".to_owned(),
+                question: Some("Run tests?".to_owned()),
+                at_ms: 12,
+            })
+            .unwrap();
+        let path = directory.path().join("hooks.jsonl");
+        let contents = fs::read_to_string(&path).unwrap();
+        assert_eq!(contents.lines().count(), 1);
+        assert_eq!(
+            serde_json::from_str::<HookEvent>(contents.trim())
+                .unwrap()
+                .question
+                .as_deref(),
+            Some("Run tests?")
+        );
+        assert_eq!(
+            fs::metadata(path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+
+    #[test]
+    fn dòng_json_hỏng_được_đếm_mà_không_làm_sập() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("hooks.jsonl");
+        fs::write(
+            &path,
+            "{broken}\n{\"session\":\"s\",\"event\":\"working\",\"question\":null,\"at_ms\":1}\n",
+        )
+        .unwrap();
+        let report = HookStore::new(path).read().unwrap();
+        assert_eq!(report.events.len(), 1);
+        assert_eq!(report.invalid_lines, 1);
+    }
+
+    #[test]
+    fn cài_và_gỡ_đúng_hook_flow_giữ_mục_khác_và_sao_lưu() {
+        let directory = tempdir().unwrap();
+        let home = directory.path().join("home with space");
+        let config = HookConfiguration::new(home.clone(), PathBuf::from("/Applications/FLOW Desk"));
+        let path = home.join(".claude/settings.json");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            "{\n  \"theme\": \"dark\",\n  \"hooks\": {\"Other\": [{\"matcher\": \"keep\"}]}\n}\n",
+        )
+        .unwrap();
+        let original = fs::read(&path).unwrap();
+        assert_eq!(config.set("claude", true).unwrap().status, "installed");
+        assert!(fs::read_dir(path.parent().unwrap()).unwrap().any(|entry| {
+            entry
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .contains(".bak-")
+        }));
+        assert_eq!(config.set("claude", false).unwrap().status, "missing");
+        let restored_bytes = fs::read(&path).unwrap();
+        assert_eq!(restored_bytes, original);
+        let restored: serde_json::Value = serde_json::from_slice(&restored_bytes).unwrap();
+        assert_eq!(restored["theme"], "dark");
+        assert_eq!(restored["hooks"]["Other"][0]["matcher"], "keep");
+        assert!(restored["hooks"].get("UserPromptSubmit").is_none());
+    }
+
+    #[test]
+    fn cấu_hình_lỗi_không_bị_ghi_đè() {
+        let directory = tempdir().unwrap();
+        let home = directory.path().join("home");
+        let config = HookConfiguration::new(home.clone(), PathBuf::from("/flow"));
+        let path = home.join(".codex/hooks.json");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "broken").unwrap();
+        assert_eq!(
+            config.set("codex", true).unwrap_err().kind(),
+            std::io::ErrorKind::Other
+        );
+        assert_eq!(fs::read(path).unwrap(), b"broken");
+        assert_eq!(config.status("codex").status, "error");
+    }
+
+    #[test]
+    fn agent_lạ_không_được_trả_đường_dẫn_giả() {
+        let directory = tempdir().unwrap();
+        let config = HookConfiguration::new(directory.path().to_path_buf(), PathBuf::from("/flow"));
+        assert_eq!(
+            config.set("stranger", true).unwrap_err().kind(),
+            std::io::ErrorKind::InvalidInput
+        );
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn cấu_hình_giữ_nguyên_thứ_tự_khoá_sau_khi_tắt_hook() {
+        let directory = tempdir().unwrap();
+        let home = directory.path().join("home");
+        let config = HookConfiguration::new(home.clone(), PathBuf::from("/flow"));
+        let path = home.join(".claude/settings.json");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let original = b"{\n  \"last\": 1,\n  \"first\": 2\n}\n";
+        fs::write(&path, original).unwrap();
+        config.set("claude", true).unwrap();
+        config.set("claude", false).unwrap();
+        assert_eq!(fs::read(path).unwrap(), original);
+    }
+
+    #[test]
+    fn đổi_cấu_hình_lỗi_thì_nêu_rõ_đường_dẫn() {
+        let directory = tempdir().unwrap();
+        let home = directory.path().join("home");
+        let config = HookConfiguration::new(home.clone(), PathBuf::from("/flow"));
+        let path = home.join(".claude/settings.json");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "broken").unwrap();
+        assert!(
+            config
+                .set("claude", true)
+                .unwrap_err()
+                .to_string()
+                .contains(&path.display().to_string())
+        );
+    }
+
+    #[test]
+    fn câu_hỏi_hook_chỉ_giữ_tên_công_cụ_và_input_đã_che_bí_mật() {
+        let question = question_from_payload(
+            &serde_json::json!({"tool_name":"Read","tool_input":{"file_path":"/secret","secret":"sk-example-secret"}}),
+        );
+        assert_eq!(question.as_deref(), Some("Read: [redacted]"));
+    }
+
+    #[test]
+    fn câu_hỏi_hook_bị_cắt_ở_500_ký_tự_và_báo_rõ() {
+        let question =
+            question_from_payload(&serde_json::json!({"message": "a".repeat(700)})).unwrap();
+        assert!(question.chars().count() <= 500);
+        assert!(question.ends_with(" [truncated]"));
+    }
+
+    #[test]
+    fn dòng_hook_quá_16_kb_bị_bỏ_và_đếm() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("hooks.jsonl");
+        fs::write(
+            &path,
+            format!(
+                "{}\n{{\"session\":\"s\",\"event\":\"done\",\"question\":null,\"at_ms\":1}}\n",
+                "x".repeat(16 * 1024)
+            ),
+        )
+        .unwrap();
+        let report = HookStore::new(path).read().unwrap();
+        assert_eq!(report.events.len(), 1);
+        assert_eq!(report.invalid_lines, 1);
+    }
+
+    #[test]
+    fn chỉ_đọc_phần_mới_từ_vị_trí_đã_lưu() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("hooks.jsonl");
+        let store = HookStore::new(path.clone());
+        store
+            .record(HookEvent {
+                session_id: None,
+                session: "s".to_owned(),
+                event: "working".to_owned(),
+                question: None,
+                at_ms: 1,
+            })
+            .unwrap();
+        let mut offset = 0;
+        let mut first = super::HookReport::default();
+        store.read_new(&mut offset, &mut first).unwrap();
+        assert_eq!(first.events.len(), 1);
+        let mut second = super::HookReport::default();
+        store.read_new(&mut offset, &mut second).unwrap();
+        assert!(second.events.is_empty());
+        store
+            .record(HookEvent {
+                session_id: None,
+                session: "s".to_owned(),
+                event: "waiting".to_owned(),
+                question: None,
+                at_ms: 2,
+            })
+            .unwrap();
+        store.read_new(&mut offset, &mut second).unwrap();
+        assert_eq!(second.events.len(), 1);
+        assert_eq!(
+            second.events[0].activity,
+            super::Activity::Waiting { question: None }
+        );
+    }
+
+    #[test]
+    fn tệp_hook_được_giới_hạn_khi_nhiều_sự_kiện() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("hooks.jsonl");
+        let store = HookStore::new(path.clone());
+        for at_ms in 0..100 {
+            store
+                .record(HookEvent {
+                    session_id: None,
+                    session: "s".to_owned(),
+                    event: "working".to_owned(),
+                    question: Some("x".repeat(16 * 1024)),
+                    at_ms,
+                })
+                .unwrap();
+        }
+        assert!(fs::metadata(path).unwrap().len() <= 1024 * 1024 + 17 * 1024);
+    }
+
+    #[test]
+    fn cài_codex_dùng_hooks_json_và_ghi_lệnh_đã_quote() {
+        let directory = tempdir().unwrap();
+        let home = directory.path().join("home");
+        let config = HookConfiguration::new(home.clone(), PathBuf::from("/flow app/flow-desk"));
+        let status = config.set("codex", true).unwrap();
+        assert_eq!(status.status, "installed");
+        let path = home.join(".codex/hooks.json");
+        let value: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert!(
+            value["hooks"]["PermissionRequest"]
+                .to_string()
+                .contains("'/flow app/flow-desk'")
+        );
+        assert!(
+            value["hooks"]["Stop"]
+                .to_string()
+                .contains("--flow-agent-hook done")
+        );
+    }
+}

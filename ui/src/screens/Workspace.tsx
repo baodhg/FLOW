@@ -1,21 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import { copyText } from "../clipboard";
+import { sessionMenu, tabMenu, treeMenu } from "../contextMenus";
+import type { MenuSpec } from "../contextMenus";
 import { createRequestSender, reviewProgress, worktreeRevision } from "../agentWorkflow";
 import type { AgentRequest as Request, ReviewProgress } from "../agentWorkflow";
 import { hasMoved, listedBranches, trailText, versionOf } from "../branchTrail";
 import type { BranchGroups } from "../branchTrail";
-import { listAgentSessions, writeTerminal } from "../core";
-import type { AgentSession, CompareMode, Failure, Meta, OpenedFolder, WorktreeChoice } from "../core";
+import { failureReason, forgetAgentSession, listAgentSessions, openRelease, stopAgentSession, stopWorktreeCommand, writeTerminal } from "../core";
+import type { AgentSession, CompareMode, Failure, InboxItem, Meta, OpenedFolder, PastSession, WorktreeChoice } from "../core";
 import type { InterfaceStore } from "../interfaceStore";
 import {
+  AgentBrandIcon,
   AgentIcon,
+  ClockIcon,
+  CloseIcon,
+  ContextMenu,
+  CopyIcon,
   AppShell,
+  BranchIcon,
   Button,
   CodeSearchIcon,
   DEFAULT_SHELL_LAYOUT,
   DiffIcon,
   FileIcon,
   FlowMark,
+  FoldIcon,
   FolderIcon,
   PlusIcon,
   RefreshIcon,
@@ -27,28 +37,37 @@ import {
   SplitDownIcon,
   SplitRightIcon,
   TerminalIcon,
+  StopIcon,
   ToCentreIcon,
   ToPanelIcon,
+  UnfoldIcon,
+  useContextMenu,
   clamp,
 } from "../kit";
 import type { Command, DiffMode, ShellLayout } from "../kit";
 import { nameIn, pathIn } from "../searchHits";
 import type { SplitDirection } from "../terminalLayout";
-import { activeTab, closeGroup, closeTab, moveTab, moveToSide, openTab, resizeGroups, selectGroup, splitGroup, tabKey, tabsOf } from "../workspaceLayout";
-import type { Centre, WorkTab } from "../workspaceLayout";
-import { EMPTY_WORKSPACE, centreSet, isWorkspaceState, panelSet, terminalToCentre, terminalToPanel, withAgents, withoutWorktree } from "../workspaceState";
+import { activeTab, closeGroup, closeTab, groupOf, isPassing, moveTab, moveToSide, openTab, resizeGroups, selectGroup, selectTab, splitGroup, tabKey, tabsOf, tabsToClose } from "../workspaceLayout";
+import type { Centre, CloseScope, WorkTab } from "../workspaceLayout";
+import type { MenuItem } from "../kit/MenuList";
+import { commandName, commandPlaces, commandText, commandsOf } from "../worktreeCommands";
+import { EMPTY_WORKSPACE, centreSet, isWorkspaceState, panelSet, terminalToCentre, terminalToPanel, withAgents, withPast, withoutWorktree } from "../workspaceState";
 import type { WorkspaceState } from "../workspaceState";
 import { SidebarLists } from "./ActivityList";
-import { AgentState } from "./AgentParts";
+import { AgentFace } from "./AgentParts";
 import { AgentTab } from "./AgentTab";
 import { AgentRequest } from "./AgentRequest";
 import { CentreTerminal } from "./CentreTerminal";
+import { CommandState, CommandTab } from "./CommandTab";
 import { CommentsPanel } from "./CommentsPanel";
 import { DiffTab } from "./DiffTab";
 import { FailureNotice } from "./FailureNotice";
 import { FileTab } from "./FileTab";
+import { FolderChanges } from "./FolderChanges";
 import type { LineGoal } from "./FileTab";
 import { FilesPanel } from "./FilesPanel";
+import { InboxBell, InboxToasts } from "./Inbox";
+import { HistoryTab } from "./HistoryTab";
 import { NewAgent } from "./NewAgent";
 import { QuickOpen } from "./QuickOpen";
 import { ReviewKeeper, ReviewShelf, ReviewView, branchName, firstChoice, notesKey, reviewKey, usableMode } from "./ReviewContext";
@@ -60,10 +79,13 @@ import type { RightPanel } from "./SideBars";
 import { TabGroups } from "./TabGroups";
 import type { TabFace } from "./TabGroups";
 import { START_DOCK, TerminalDock, isDockLayout, unfolded } from "./TerminalDock";
+import { isActive } from "./useAgents";
 import type { Agents, ShownAgent } from "./useAgents";
 import { useCodeSearch } from "./useCodeSearch";
 import type { SearchToggle } from "./useCodeSearch";
+import { useInbox } from "./useInbox";
 import { useInterface } from "./useInterface";
+import { colorOf } from "../worktreeColors";
 import { useNarrow } from "./useNarrow";
 import { useWorktrees } from "./useReview";
 import { useReviewSession } from "./useReviewNotes";
@@ -155,6 +177,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const [fileTurn, setFileTurn] = useState(0);
   const [lines, setLines] = useState<Record<string, LineGoal>>({});
   const [goals, setGoals] = useState<Record<string, FileGoal>>({});
+  const [pastTitles, setPastTitles] = useState<ReadonlyMap<string, string>>(new Map());
   const [creating, setCreating] = useState<{ worktree: WorktreeChoice & { id: string }; anchor?: DOMRect }>();
   const [request, setRequest] = useState<{ root: string; draft: Request }>();
   const [sendRequest] = useState(() => createRequestSender(listAgentSessions, writeTerminal));
@@ -170,6 +193,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     onShow();
     setRequest({ root, draft });
   };
+  const [contextFailure, setContextFailure] = useState<string>();
   const frame = useRef<HTMLDivElement>(null);
   const middle = useRef<HTMLDivElement>(null);
   const shown = activeTab(centre);
@@ -177,12 +201,32 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
 
   const show = useStable((tab: WorkTab) => {
     onShow();
-    update((current) => ({ ...current, worktree: tab.worktree, centre: openTab(current.centre, tab) }));
+    update((current) => ({ ...current, worktree: tab.kind === "history" && !choices.some(({ id }) => id === tab.worktree) ? current.worktree : tab.worktree, centre: openTab(current.centre, tab) }));
   });
   const pickWorktree = useStable((id: string) => show({ kind: "diff", worktree: id }));
   const idAt = (worktree: string) => choices.find(({ path, id }) => id !== null && path === worktree)?.id ?? worktreeId(root ?? "", worktree);
   const idOf = (session: AgentSession) => idAt(session.worktree);
   const pickSession = (session: AgentSession) => show({ kind: "agent", session: session.id, worktree: idOf(session) });
+  const inbox = useInbox((item) => document.hasFocus() && isShown && shown?.kind === "agent" && shown.session === item.session);
+  const openInboxItem = (item: InboxItem) => {
+    if (item.kind === "release") {
+      setContextFailure(undefined);
+      void openRelease().then(
+        () => inbox.markRead([item.id]),
+        (reason: unknown) => setContextFailure(failureReason(reason)),
+      );
+      return;
+    }
+    void inbox.markRead(item.read ? [] : [item.id]);
+    const session = sessions.find(({ id }) => id === item.session);
+    if (session) return pickSession(session);
+    const tree = choices.find(({ path }) => path === item.worktree)?.id;
+    if (tree) pickWorktree(tree);
+  };
+  const openPast = (session: PastSession, isPinned: boolean) => {
+    setPastTitles((titles) => new Map([...titles, [session.id, session.title]]));
+    show({ kind: "history", session: session.id, worktree: idAt(session.worktree ?? session.folder), isPreview: !isPinned });
+  };
   const openChange = useStable((path: string, file: string) => {
     const worktree = idAt(path);
     setGoals((all) => ({ ...all, [worktree]: { path: file } }));
@@ -216,6 +260,14 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     const path = choices.find(({ id }) => id !== null && id === worktree)?.path;
     return agents.branches.find((status) => status.worktree === path);
   };
+  const isFolderAt = (worktree: string | undefined) => choices.some(({ id, kind }) => id !== null && id === worktree && kind === "folder");
+  const folderChanges = (worktree: string) => {
+    const item = choices.find(({ id }) => id === worktree);
+    if (!item) return null;
+    const inside = sessions.filter((session) => session.worktree === item.path);
+    const since = inside.length === 0 ? undefined : Math.min(...inside.map(({ started_at }) => started_at));
+    return <FolderChanges name={branchOf(worktree)} worktree={worktree} sessions={inside} since={since} onOpen={(file) => openFile(worktree, file)} />;
+  };
   const viewed = shown?.kind === "diff" && shown.worktree === selected ? shown.branch : undefined;
   const showDiff = () => show({ kind: "diff", worktree: place, ...(viewed === undefined ? {} : { branch: viewed }) });
   const pickBranch = (branch: string) => (statusOf(place)?.current?.branch === branch ? pickWorktree(place) : show({ kind: "diff", worktree: place, branch }));
@@ -245,10 +297,12 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     window.addEventListener("focus", refreshAll);
     return () => window.removeEventListener("focus", refreshAll);
   }, []);
+  useEffect(() => update((current) => withPast(current, new Set(pastTitles.keys()))), [root]);
   useEffect(() => {
     if (!agents.sessions || !list.data || root === undefined) return;
-    const places = new Map(agents.sessions.map((session) => [session.id, [idOf(session), worktreeId(root, session.worktree)]]));
-    update((current) => withAgents(current, places));
+    const placesOf = (session: AgentSession) => [idOf(session), worktreeId(root, session.worktree)];
+    const places = new Map(agents.sessions.map((session) => [session.id, placesOf(session)]));
+    update((current) => withAgents(current, places, commandPlaces(agents.sessions!, placesOf)));
   }, [agents.sessions, list.data, root]);
 
   const askAgent = (worktree = choice, anchor?: HTMLElement) => {
@@ -346,26 +400,45 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     const status = ownTrail(session, sessions, agents.branches);
     return status && hasMoved(status) ? trailText(status) : branchHere(session);
   };
-  const face = (tab: WorkTab): TabFace => {
+  const commandAt = (terminal: number) => sessions.flatMap((session) => commandsOf(session).map((command) => ({ session, command }))).find(({ command }) => command.terminal === terminal);
+  const treeOrder = choices.flatMap(({ id }) => (id === null ? [] : [id]));
+  const face = (tab: WorkTab): TabFace => ({ ...faceOf(tab), group: { key: tab.worktree, label: branchOf(tab.worktree).split("/").at(-1)!, tip: branchOf(tab.worktree), color: colorOf(tab.worktree, treeOrder) } });
+  const faceOf = (tab: WorkTab): TabFace => {
     if (tab.kind === "diff" && tab.branch !== undefined) return { icon: <DiffIcon />, name: tab.branch, tip: `Diff ${tab.branch}` };
-    if (tab.kind === "diff") return { icon: <DiffIcon />, name: branchOf(tab.worktree), tip: `Diff ${branchOf(tab.worktree)}` };
+    if (tab.kind === "diff" && isFolderAt(tab.worktree)) return { icon: <FolderIcon />, name: branchOf(tab.worktree), groupedName: "Tệp đổi", tip: `Tệp đổi trong ${branchOf(tab.worktree)}` };
+    if (tab.kind === "diff") return { icon: <DiffIcon />, name: branchOf(tab.worktree), groupedName: "Diff", tip: `Diff ${branchOf(tab.worktree)}` };
     if (tab.kind === "file") {
       const { name, folder: inside } = placeLabel(tab.worktree, tab.path);
       return { icon: <FileIcon />, name, tip: [branchOf(tab.worktree), [inside, name].filter(Boolean).join("/")].join("\n") };
     }
+    if (tab.kind === "history") {
+      const title = pastTitles.get(tab.session) || "Phiên cũ";
+      return { icon: <ClockIcon />, name: title, tip: title };
+    }
     if (tab.kind === "agent") {
       const session = sessions.find(({ id }) => id === tab.session);
-      return session ? { icon: <AgentState session={session} />, name: session.name, detail: branchOf(tab.worktree).split("/").at(-1), tip: tipOf(session) } : { icon: <AgentIcon />, name: "agent" };
+      if (session?.resumed_title) return { icon: <AgentFace session={session} />, name: `${session.name}: ${session.resumed_title}`, tip: `Tiếp tục: ${session.resumed_title}\n${tipOf(session)}` };
+      return session ? { icon: <AgentFace session={session} />, name: session.name, detail: branchOf(tab.worktree).split("/").at(-1), tip: tipOf(session) } : { icon: <AgentBrandIcon family={null} />, name: "agent" };
+    }
+    if (tab.kind === "command") {
+      const command = commandAt(tab.terminal)?.command;
+      return { icon: command ? <CommandState command={command} /> : <TerminalIcon />, name: command ? commandName(command.kind) : "lệnh", detail: branchOf(tab.worktree).split("/").at(-1), tip: command && `${commandName(command.kind)} ${commandText(command)}` };
     }
     const pane = terminals.at(centreSet(tab.id), tab.worktree).active;
     return { icon: <TerminalIcon />, name: (pane && terminals.session(pane)?.snapshot().process) || "terminal", detail: branchOf(tab.worktree).split("/").at(-1) };
   };
   const body = (tab: WorkTab, isCurrent: boolean): ReactNode => {
+    if (tab.kind === "diff" && isFolderAt(tab.worktree)) return folderChanges(tab.worktree);
     if (tab.kind === "diff") return <DiffTab key={tabKey(tab)} shelf={shelf} worktree={tab.worktree} branch={tab.branch} mode={diffMode} onMode={setDiffMode} onComments={showComments} onOpenFile={openFile} />;
     if (tab.kind === "file") {
       return <FileTab key={tab.path} path={tab.path} worktree={tab.worktree} goal={lines[tab.path]} version={`${search.meta?.request_id}:${fileTurn}`} hits={search.hits} current={search.current} step={search.step} onContext={(first, lines) => attach(tab.worktree, nameIn(tab.worktree, tab.path), first, lines)} />;
     }
     if (tab.kind === "terminal") return <CentreTerminal key={tab.id} terminals={terminals.at(centreSet(tab.id), tab.worktree)} isCurrent={isCurrent && isShown} onLower={() => lower(tab.id)} onContext={terminalContext(tab.worktree)} />;
+    if (tab.kind === "history") return pastTitles.has(tab.session) ? <HistoryTab key={tab.session} id={tab.session} agents={agents} onResumed={created} onOpen={pickSession} /> : null;
+    if (tab.kind === "command") {
+      const found = commandAt(tab.terminal);
+      return found ? <CommandTab key={tab.terminal} command={found.command} terminal={agents.commandTerminal(tab.terminal, found.session.worktree)} isCurrent={isCurrent && isShown} onChanged={agents.refresh} /> : null;
+    }
     const session = sessions.find(({ id }) => id === tab.session);
     if (!session) return null;
     const removed = async () => {
@@ -373,7 +446,88 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
       update((current) => withoutWorktree(current, tab.worktree));
       list.reload();
     };
-    return <AgentTab key={session.id} session={session} trail={ownTrail(session, sessions, agents.branches)} branch={branchHere(session)} terminal={agents.terminal(session)} isCurrent={isCurrent && isShown} onChanged={agents.refresh} onRemoved={removed} onRequest={(text) => compose({ worktree: session.worktree, instruction: "", attachments: text ? [{ worktree: session.worktree, label: `Terminal ${session.name}`, first: 1, lines: text.split("\n") }] : [] })} onReview={() => { pickWorktree(tab.worktree); compare(reviewKey(tab.worktree), "against_base"); showComments(); }} />;
+    return <AgentTab key={session.id} session={session} trail={ownTrail(session, sessions, agents.branches)} branch={branchHere(session)} terminal={session.has_started ? agents.terminal(session) : undefined} setup={!session.has_started && session.setup ? agents.commandTerminal(session.setup.terminal, session.worktree) : undefined} isCurrent={isCurrent && isShown} onCommand={(terminal) => show({ kind: "command", terminal, worktree: tab.worktree })} onChanged={agents.refresh} onRemoved={removed} onRequest={(text) => compose({ worktree: session.worktree, instruction: "", attachments: text ? [{ worktree: session.worktree, label: `Terminal ${session.name}`, first: 1, lines: text.split("\n") }] : [] })} onReview={() => { pickWorktree(tab.worktree); compare(reviewKey(tab.worktree), "against_base"); showComments(); }} />;
+  };
+
+  const contextMenu = useContextMenu();
+  const menuIcons: Record<string, ReactNode> = {
+    close: <CloseIcon />,
+    "close-others": <CloseIcon />,
+    "close-right": <CloseIcon />,
+    "close-tree": <CloseIcon />,
+    "split-row": <SplitRightIcon />,
+    "split-column": <SplitDownIcon />,
+    keep: <FileIcon />,
+    "copy-path": <CopyIcon />,
+    "copy-relative": <CopyIcon />,
+    "copy-branch": <BranchIcon />,
+    stop: <StopIcon />,
+    lower: <ToPanelIcon />,
+    agent: <AgentIcon />,
+    diff: <DiffIcon />,
+    open: <AgentIcon />,
+    forget: <CloseIcon />,
+    fold: <FoldIcon />,
+    unfold: <UnfoldIcon />,
+  };
+  const itemsOf = (specs: MenuSpec[]): MenuItem[] => specs.map((spec) => ({ ...spec, icon: menuIcons[spec.id] }));
+  const reportContextFailure = (error: unknown) => setContextFailure(error instanceof Error ? error.message : String(error));
+  const copy = (text: string) => void copyText(text).catch(reportContextFailure);
+  const closeAll = (tab: WorkTab, scope: CloseScope) => tabsToClose(centre, tabKey(tab), scope).forEach(closeTerminal);
+  const openTabMenu = (event: MouseEvent, tab: WorkTab) => {
+    const key = tabKey(tab);
+    const owned = centre.groups[groupOf(centre, key) ?? centre.active]!.tabs;
+    const at = owned.findIndex((item) => tabKey(item) === key);
+    const session = tab.kind === "agent" ? sessions.find(({ id }) => id === tab.session) : undefined;
+    const command = tab.kind === "command" ? commandAt(tab.terminal)?.command : undefined;
+    const specs = tabMenu({ kind: tab.kind, isPreview: tab.kind === "file" && tab.isPreview === true, hasOthers: owned.length > 1, hasRight: at < owned.length - 1, isRunning: command ? command.state === "running" : session !== undefined && isActive(session) });
+    const treePath = choices.find(({ id }) => id === tab.worktree)?.path ?? root ?? tab.worktree;
+    contextMenu.open(event, `Tab ${face(tab).name}`, itemsOf(specs), (id) => {
+      if (id === "close") closeTerminal(tab);
+      else if (id === "close-others") closeAll(tab, "others");
+      else if (id === "close-right") closeAll(tab, "right");
+      else if (id === "close-tree") closeAll(tab, "tree");
+      else if (id === "split-row" || id === "split-column") arrange((current) => splitGroup(selectTab(current, key), id === "split-row" ? "row" : "column", crypto.randomUUID()));
+      else if (id === "keep" && tab.kind === "file") show({ ...tab, isPreview: false });
+      else if (id === "copy-path") copy(tab.kind === "file" ? tab.path : treePath);
+      else if (id === "copy-relative" && tab.kind === "file") {
+        const { folder: inside, name } = placeLabel(tab.worktree, tab.path);
+        copy([inside, name].filter(Boolean).join("/"));
+      } else if (id === "copy-branch") copy(session?.branch ?? branchOf(tab.worktree));
+      else if (id === "stop" && command) void stopWorktreeCommand(command.terminal).then(() => agents.refresh()).catch(reportContextFailure);
+      else if (id === "stop" && session) void stopAgentSession(session.id).then(() => agents.refresh()).catch(reportContextFailure);
+      else if (id === "lower" && tab.kind === "terminal") lower(tab.id);
+    });
+  };
+  const openRunMenu = (event: MouseEvent, tab: WorkTab, fold: { isFolded: boolean; toggle: () => void }) => {
+    const choice = choices.find(({ id }) => id === tab.worktree);
+    const specs: MenuSpec[] = [{ id: fold.isFolded ? "unfold" : "fold", label: fold.isFolded ? "Mở nhóm" : "Gập nhóm" }, { id: "agent", label: "Phiên agent mới trong cây", badge: "⌘N", disabled: !choice, tip: choice ? undefined : "Worktree không còn khả dụng" }, { id: "close-tree", label: "Đóng tab cùng cây", startsGroup: true }];
+    contextMenu.open(event, `Nhóm ${branchOf(tab.worktree)}`, itemsOf(specs), (id) => {
+      if (id === "fold" || id === "unfold") fold.toggle();
+      else if (id === "agent" && choice) askAgent(choice);
+      else if (id === "close-tree") closeAll(tab, "tree");
+    });
+  };
+  const openTreeMenu = (event: MouseEvent, worktree: WorktreeChoice) => {
+    if (worktree.id === null) return;
+    const id = worktree.id;
+    const anchor = event.currentTarget as HTMLElement;
+    contextMenu.open(event, branchName(worktree), itemsOf(treeMenu({ hasTabs: tabs.some((tab) => tab.worktree === id), hasBranch: worktree.branch !== null })), (picked) => {
+      if (picked === "agent") askAgent(worktree, anchor);
+      else if (picked === "diff") pickWorktree(id);
+      else if (picked === "copy-path") copy(worktree.path);
+      else if (picked === "copy-branch" && worktree.branch) copy(worktree.branch);
+      else if (picked === "close-tree") tabs.filter((tab) => tab.worktree === id).forEach(closeTerminal);
+    });
+  };
+  const openSessionMenu = (event: MouseEvent, session: ShownAgent) => {
+    contextMenu.open(event, session.name, itemsOf(sessionMenu({ isRunning: isActive(session) })), (picked) => {
+      if (picked === "open") pickSession(session);
+      else if (picked === "stop") void stopAgentSession(session.id).then(() => agents.refresh()).catch(reportContextFailure);
+      else if (picked === "forget") void forgetAgentSession(session.id).then(() => agents.refresh()).catch(reportContextFailure);
+      else if (picked === "copy-branch") copy(session.branch);
+      else if (picked === "copy-path") copy(session.worktree);
+    });
   };
 
   const welcome = (
@@ -449,7 +603,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
               onWorktree={pickWorktree}
               onFile={openFile}
             />
-            {folder && <SidebarLists reviews={reviews} attentionTurn={attentionTurn} onChange={openChange} list={list} failure={agents.failure} sessions={sessions} branches={agents.branches} selected={selected} shownSession={shown?.kind === "agent" ? shown.session : undefined} onWorktree={pickWorktree} onReview={(worktree) => { pickWorktree(worktree); compare(reviewKey(worktree), "against_base"); showComments(); }} onSession={(session: ShownAgent) => pickSession(session)} onNewAgent={askAgent} />}
+            {folder && <SidebarLists reviews={reviews} attentionTurn={attentionTurn} root={root} shownPast={shown?.kind === "history" ? shown.session : undefined} onPast={openPast} onChange={openChange} list={list} failure={agents.failure} sessions={sessions} branches={agents.branches} selected={selected} shownSession={shown?.kind === "agent" ? shown.session : undefined} onWorktree={pickWorktree} onReview={(worktree) => { pickWorktree(worktree); compare(reviewKey(worktree), "against_base"); showComments(); }} onSession={(session: ShownAgent) => pickSession(session)} onNewAgent={askAgent} onTreeMenu={openTreeMenu} onSessionMenu={openSessionMenu} />}
           </Sidebar>
         }
       >
@@ -462,20 +616,22 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
               empty={welcome}
               onFocusGroup={(group) => arrange((current) => selectGroup(current, group))}
               onSelect={show}
-              onPin={(tab) => tab.kind === "file" && show({ ...tab, isPreview: false })}
+              onPin={(tab) => isPassing(tab) && show({ ...tab, isPreview: false })}
               onClose={closeTerminal}
               onCloseGroup={(group) => arrange((current) => closeGroup(current, group))}
               onSplit={split}
               onMove={(key, group, index) => arrange((current) => moveTab(current, key, group, index))}
               onMoveToSide={(key, group, side) => arrange((current) => moveToSide(current, key, group, side, crypto.randomUUID()))}
               onResize={(path, ratio) => arrange((current) => resizeGroups(current, path, ratio))}
+              onTabMenu={openTabMenu}
+              onRunMenu={openRunMenu}
             />
             {folder && dock.view !== "hidden" && (
               <TerminalDock
                 key={place}
                 terminals={panel}
                 canOpen
-                outputs={here.map((session) => ({ id: session.id, name: session.name, session: agents.terminal(session) }))}
+                outputs={here.filter(({ has_started }) => has_started).map((session) => ({ id: session.id, name: session.name, family: session.family, session: agents.terminal(session) }))}
                 output={here.some(({ id }) => id === output) ? output : undefined}
                 onOutput={setOutput}
                 onContext={terminalContext(place)}
@@ -505,7 +661,8 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
                   <ReviewView shelf={shelf} worktree={selected} branch={viewed}>
                     {right.panel === "files" && <FilesPanel worktree={place} title={branchOf(place)} current={shown?.kind === "file" ? shown.path : undefined} onOpen={(path, isPinned) => show({ kind: "file", path, worktree: place, isPreview: !isPinned })} />}
                     {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} onContext={(hit) => attach(hit.repository, nameIn(hit.repository, hit.path), hit.start_line, hit.text.split("\n"))} />}
-                    {right.panel === "changes" && <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} />}
+                    {right.panel === "changes" && isFolderAt(selected) && folderChanges(selected!)}
+                    {right.panel === "changes" && !isFolderAt(selected) && <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} />}
                     {right.panel === "comments" && <CommentsPanel key={reviewKey(place, viewed)} progress={reviewProgress(reviews[choice?.path ?? ""], worktreeRevision(statusOf(place)))} onProgress={(progress) => choice && record(choice.path, progress)} onCompose={compose} onShow={showDiff} />}
                   </ReviewView>
                 ) : (
@@ -514,10 +671,13 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
               </aside>
             </>
           )}
-          <RightIcons shown={right.isOpen ? right.panel : undefined} comments={comments} onPick={toggleRight} />
+          <RightIcons shown={right.isOpen ? right.panel : undefined} comments={comments} onPick={toggleRight} lead={<InboxBell feed={inbox} trees={choices} onOpen={openInboxItem} />} />
         </div>
       </AppShell>
       {request && request.root === root && <AgentRequest key={root} request={request.draft} sessions={sessions} onSend={async (session, text) => { await sendRequest(session, text); pickSession(session); }} onClose={() => setRequest(undefined)} />}
+      <InboxToasts feed={inbox} trees={choices} onOpen={openInboxItem} host={frame.current?.closest(".fl-root")} />
+      {contextMenu.menu && <ContextMenu menu={contextMenu.menu} onClose={contextMenu.close} />}
+      {contextFailure && <div className="ws-context-error" role="alert">{contextFailure}</div>}
       {creating && frame.current && (
         <NewAgent
           worktree={creating.worktree}
@@ -525,6 +685,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
           root={frame.current.closest<HTMLElement>(".fl-root")!}
           agents={agents}
           taken={[...choices.flatMap(({ branch, path }) => [branch ?? "", path]), ...sessions.map(({ branch }) => branch)]}
+          sharing={sessions.filter((session) => session.worktree === creating.worktree.path && isActive(session)).map(({ name }) => name)}
           onSettings={() => {
             setCreating(undefined);
             onAgentSettings();

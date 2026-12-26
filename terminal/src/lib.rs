@@ -65,6 +65,13 @@ pub struct TerminalConfig {
     environment: Vec<(String, String)>,
     rows: u16,
     columns: u16,
+    id: Option<u64>,
+    copy_limit: usize,
+    heading: Vec<u8>,
+}
+
+pub fn reserve_id() -> u64 {
+    NEXT_ID.fetch_add(1, Ordering::Relaxed)
 }
 
 impl TerminalConfig {
@@ -76,7 +83,25 @@ impl TerminalConfig {
             environment: Vec::new(),
             rows: 24,
             columns: 80,
+            id: None,
+            copy_limit: 0,
+            heading: Vec::new(),
         }
+    }
+
+    pub fn reserved(mut self, id: u64) -> Self {
+        self.id = Some(id);
+        self
+    }
+
+    pub fn copying_last(mut self, bytes: usize) -> Self {
+        self.copy_limit = bytes;
+        self
+    }
+
+    pub fn heading(mut self, text: &str) -> Self {
+        self.heading = text.as_bytes().to_vec();
+        self
     }
 
     pub fn shell(mut self, shell: impl Into<PathBuf>) -> Self {
@@ -175,6 +200,10 @@ impl Terminal {
         self.session.discarded_bytes()
     }
 
+    pub fn output_copy(&self) -> OutputCopy {
+        self.session.output_copy()
+    }
+
     pub fn quiet_for(&self) -> Duration {
         self.session.quiet_for()
     }
@@ -259,7 +288,7 @@ impl Supervisor {
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("/bin/zsh"))
         });
-        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        let id = config.id.unwrap_or_else(reserve_id);
         let token = format!("{}-{id}", std::process::id());
         let system = native_pty_system();
         let pair = system.openpty(PtySize {
@@ -288,6 +317,7 @@ impl Supervisor {
             pair.master,
             child,
             writer,
+            OutputBuffer::new(config.heading, config.copy_limit),
             self.capacity,
             process_group,
             token.clone(),
@@ -310,11 +340,48 @@ impl Drop for Supervisor {
     }
 }
 
-struct OutputBuffer {
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct OutputCopy {
+    pub bytes: Vec<u8>,
+    pub discarded: u64,
+}
+
+#[derive(Default)]
+struct Tail {
     bytes: VecDeque<u8>,
     discarded: u64,
+}
+
+impl Tail {
+    fn push(&mut self, bytes: &[u8], limit: usize) {
+        let kept = &bytes[bytes.len().saturating_sub(limit)..];
+        let overflow = (self.bytes.len() + kept.len()).saturating_sub(limit);
+        self.bytes.drain(..overflow);
+        self.bytes.extend(kept);
+        self.discarded += (overflow + bytes.len() - kept.len()) as u64;
+    }
+}
+
+struct OutputBuffer {
+    heading: Vec<u8>,
+    unread: Tail,
+    copy: Tail,
+    copy_limit: usize,
     closed: bool,
     changed: Instant,
+}
+
+impl OutputBuffer {
+    fn new(heading: Vec<u8>, copy_limit: usize) -> Self {
+        Self {
+            heading,
+            unread: Tail::default(),
+            copy: Tail::default(),
+            copy_limit,
+            closed: false,
+            changed: Instant::now(),
+        }
+    }
 }
 
 struct Session {
@@ -330,10 +397,12 @@ struct Session {
 }
 
 impl Session {
+    #[expect(clippy::too_many_arguments)]
     fn new(
         master: Box<dyn MasterPty + Send>,
         child: Box<dyn Child + Send + Sync>,
         writer: Box<dyn Write + Send>,
+        output: OutputBuffer,
         capacity: usize,
         process_group: u32,
         token: String,
@@ -351,12 +420,7 @@ impl Session {
             output_state: None,
         };
         let output = Arc::new(OutputState {
-            output: Mutex::new(OutputBuffer {
-                bytes: VecDeque::new(),
-                discarded: 0,
-                closed: false,
-                changed: Instant::now(),
-            }),
+            output: Mutex::new(output),
             ready: Condvar::new(),
             capacity,
         });
@@ -428,24 +492,44 @@ impl Session {
             .as_ref()
             .ok_or_else(|| TerminalError("terminal output is unavailable".into()))?;
         let mut state = output.output.lock().map_err(lock_error)?;
-        if state.bytes.is_empty() && !state.closed {
+        if !state.heading.is_empty() {
+            return Ok(Some(std::mem::take(&mut state.heading)));
+        }
+        if state.unread.bytes.is_empty() && !state.closed {
             let (next, _) = output
                 .ready
                 .wait_timeout(state, timeout)
                 .map_err(lock_error)?;
             state = next;
         }
-        if state.bytes.is_empty() && state.closed {
+        if state.unread.bytes.is_empty() && state.closed {
             return Ok(None);
         }
-        Ok(Some(state.bytes.drain(..).collect()))
+        Ok(Some(state.unread.bytes.drain(..).collect()))
     }
 
     fn discarded_bytes(&self) -> u64 {
         self.output_state
             .as_ref()
-            .and_then(|state| state.output.lock().ok().map(|buffer| buffer.discarded))
+            .and_then(|state| {
+                state
+                    .output
+                    .lock()
+                    .ok()
+                    .map(|buffer| buffer.unread.discarded)
+            })
             .unwrap_or(0)
+    }
+
+    fn output_copy(&self) -> OutputCopy {
+        self.output_state
+            .as_ref()
+            .and_then(|state| state.output.lock().ok())
+            .map(|buffer| OutputCopy {
+                bytes: buffer.copy.bytes.iter().copied().collect(),
+                discarded: buffer.copy.discarded,
+            })
+            .unwrap_or_default()
     }
 
     fn quiet_for(&self) -> Duration {
@@ -502,19 +586,10 @@ impl OutputState {
     fn push(&self, bytes: &[u8]) {
         if let Ok(mut output) = self.output.lock() {
             output.changed = Instant::now();
-            if bytes.len() >= self.capacity {
-                output.discarded += (output.bytes.len() + bytes.len() - self.capacity) as u64;
-                output.bytes.clear();
-                output.bytes.extend(&bytes[bytes.len() - self.capacity..]);
-            } else {
-                let overflow = output
-                    .bytes
-                    .len()
-                    .saturating_add(bytes.len())
-                    .saturating_sub(self.capacity);
-                output.bytes.drain(..overflow);
-                output.discarded += overflow as u64;
-                output.bytes.extend(bytes);
+            output.unread.push(bytes, self.capacity);
+            let copy_limit = output.copy_limit;
+            if copy_limit > 0 {
+                output.copy.push(bytes, copy_limit);
             }
             self.ready.notify_all();
         }
@@ -543,7 +618,6 @@ fn lock_error<T>(_: T) -> TerminalError {
 #[cfg(test)]
 mod tests {
     use super::OutputState;
-    use std::collections::VecDeque;
     use std::sync::{Condvar, Mutex};
 
     #[test]
@@ -551,20 +625,18 @@ mod tests {
         let capacity = 2 * 1024 * 1024;
         let input = vec![b'x'; 8 * 1024 * 1024];
         let state = OutputState {
-            output: Mutex::new(super::OutputBuffer {
-                bytes: VecDeque::new(),
-                discarded: 0,
-                closed: false,
-                changed: super::Instant::now(),
-            }),
+            output: Mutex::new(super::OutputBuffer::new(Vec::new(), 0)),
             ready: Condvar::new(),
             capacity,
         };
         state.push(&input);
         match state.output.lock() {
             Ok(output) => {
-                assert_eq!(output.bytes.len(), capacity);
-                assert_eq!(output.discarded, input.len() as u64 - capacity as u64);
+                assert_eq!(output.unread.bytes.len(), capacity);
+                assert_eq!(
+                    output.unread.discarded,
+                    input.len() as u64 - capacity as u64
+                );
             }
             Err(_) => panic!("scrollback state lock was poisoned"),
         }

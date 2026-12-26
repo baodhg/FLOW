@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { AgentIcon, Button, CloseIcon, IconButton, PlusIcon, SplitDownIcon, SplitRightIcon, StatusIcon, ToCentreIcon, classes } from "../kit";
+import type { AgentFamily } from "../core";
+import { AgentBrandIcon, Button, CloseIcon, IconButton, PlusIcon, SplitDownIcon, SplitRightIcon, StatusIcon, ToCentreIcon, classes } from "../kit";
 import { currentTab, panesOf } from "../terminalLayout";
 import type { TerminalTab } from "../terminalLayout";
 import { byteSize, exitText, tabNames } from "../terminalText";
@@ -15,6 +16,7 @@ import "./terminal.css";
 export interface AgentOutput {
   id: number;
   name: string;
+  family: AgentFamily | null;
   session: TerminalSession;
 }
 
@@ -84,7 +86,7 @@ export function TerminalPanel({ terminals, canOpen, outputs, output, onOutput, o
               onClose={() => terminals.closeTab(item.id)}
             />
           ))}
-          {outputs.map(({ id, name }) => (
+          {outputs.map(({ id, name, family }) => (
             <div key={id} className={classes("terminal-tab", "terminal-output-tab", id === output && "terminal-tab-current")}>
               <button
                 type="button"
@@ -96,7 +98,7 @@ export function TerminalPanel({ terminals, canOpen, outputs, output, onOutput, o
                   onUse?.();
                 }}
               >
-                <AgentIcon />
+                <AgentBrandIcon family={family} />
                 <span>{name}</span>
               </button>
             </div>

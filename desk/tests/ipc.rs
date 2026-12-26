@@ -43,6 +43,7 @@ impl Desk {
             terminals,
             settings,
             SearchPath::inherited(),
+            home.path().to_path_buf(),
             confirmation,
         )
         .build(flow_desk::context())
@@ -100,6 +101,22 @@ fn mở_cả_tệp_và_che_dòng_giống_bí_mật() {
         json!(["const a = 1", "[redacted]"])
     );
     assert_eq!(answer["data"]["redacted_lines"], 1);
+}
+
+#[test]
+fn ipc_trả_trạng_thái_hook_từ_cấu_hình_agent() {
+    let statuses = Desk::open(None)
+        .call("list_agent_hooks", json!({}))
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(statuses.len(), 2);
+    assert!(statuses.iter().any(|status| status["agent"] == "claude"));
+    assert!(statuses.iter().any(|status| status["agent"] == "codex"));
+    assert!(statuses.iter().all(|status| {
+        ["installed", "missing", "error"].contains(&status["status"].as_str().unwrap())
+    }));
 }
 
 #[test]
@@ -176,12 +193,43 @@ fn trang_không_chọn_được_chương_trình_hoặc_tham_số_agent() {
     assert_eq!(saved, before);
 }
 
+#[test]
+fn agent_trong_thư_mục_thường_chạy_tại_chỗ_dù_nhận_lựa_chọn_worktree_mới() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(Some(root.path()));
+    let marker = root.path().join("ran");
+    let settings = desk.home.path().join("settings.json");
+    fs::write(&settings, json!({ "agents": [{ "name": "fake", "program": "/usr/bin/touch", "arguments": [marker], "provider": "local", "enabled": true }] }).to_string()).unwrap();
+    let session = desk.call("create_agent_session", json!({ "worktree": ".", "agent": "fake", "place": { "kind": "new_worktree", "name": "agent/test", "base": "main" } })).unwrap();
+    assert_eq!(
+        session["worktree"],
+        root.path()
+            .canonicalize()
+            .unwrap()
+            .to_string_lossy()
+            .as_ref()
+    );
+    assert_eq!(session["owns_worktree"], false);
+    let ended = Instant::now();
+    while ended.elapsed() < Duration::from_secs(10) && !marker.exists() {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(marker.exists());
+}
+
 #[cfg(test)]
-fn launch_change() -> Value {
+fn claude_program(desk: &Desk) -> String {
+    let program = desk.home.path().join("claude");
+    symlink("/bin/echo", &program).unwrap();
+    program.to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+fn launch_change(program: &str) -> Value {
     json!({ "change": {
         "kind": "agent",
         "name": "claude",
-        "program": "/bin/echo",
+        "program": program,
         "model": null,
         "effort": null,
         "permission": "full_access",
@@ -202,17 +250,22 @@ fn lệnh_lưu_cách_chạy_agent_chỉ_ghi_sau_khi_người_dùng_xác_nhận()
             answer.load(Ordering::Relaxed)
         }),
     );
+    let program = claude_program(&desk);
     let settings = desk.home.path().join("settings.json");
-    let failure = desk.call("save_agent_launch", launch_change()).unwrap_err();
+    let failure = desk
+        .call("save_agent_launch", launch_change(&program))
+        .unwrap_err();
     let message = failure["error"]["message"].as_str().unwrap();
     assert!(message.contains("not confirmed"), "{message}");
     assert!(!settings.exists());
 
     agrees.store(true, Ordering::Relaxed);
-    let list = desk.call("save_agent_launch", launch_change()).unwrap();
+    let list = desk
+        .call("save_agent_launch", launch_change(&program))
+        .unwrap();
     assert_eq!(
         list["agents"][0]["command_line"],
-        "/bin/echo --dangerously-skip-permissions --verbose"
+        format!("{program} --dangerously-skip-permissions --verbose")
     );
     assert_eq!(list["agents"][0]["environment"], json!(["TOKEN"]));
     assert!(!list.to_string().contains("hunter2"));
@@ -220,7 +273,9 @@ fn lệnh_lưu_cách_chạy_agent_chỉ_ghi_sau_khi_người_dùng_xác_nhận()
     assert!(saved.contains("hunter2"));
     let shown = shown.lock().unwrap();
     assert_eq!(shown.len(), 2);
-    assert!(shown[0].contains("/bin/echo --dangerously-skip-permissions --verbose"));
+    assert!(shown[0].contains(&format!(
+        "{program} --dangerously-skip-permissions --verbose"
+    )));
     assert!(shown[0].contains("TOKEN") && !shown[0].contains("hunter2"));
 }
 
@@ -235,7 +290,11 @@ fn hộp_xác_nhận_gắn_vào_cửa_sổ_và_phím_enter_không_lưu() {
             false
         }),
     );
-    assert!(desk.call("save_agent_launch", launch_change()).is_err());
+    let program = claude_program(&desk);
+    assert!(
+        desk.call("save_agent_launch", launch_change(&program))
+            .is_err()
+    );
     let question = shown.lock().unwrap();
     assert!(
         question.contains(r#"OkCancelCustom("Huỷ", "Lưu")"#),
@@ -375,7 +434,12 @@ fn soát_diff_của_worktree_che_tệp_và_dòng_bí_mật() {
     write(&feature, ".env", &format!("KEY={value}"));
     let desk = Desk::open(Some(root.path()));
     let list = desk.call("list_worktrees", json!({})).unwrap();
-    let choice = &list["data"]["worktrees"][1];
+    let choice = list["data"]["worktrees"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|choice| choice["id"] == "feature")
+        .unwrap();
     assert_eq!(choice["id"], "feature");
     assert_eq!(choice["repository"], "repo");
     assert_eq!(choice["branch"], "feat/x");
@@ -402,6 +466,19 @@ fn soát_diff_của_worktree_che_tệp_và_dòng_bí_mật() {
 }
 
 #[test]
+fn thư_mục_thường_được_liệt_kê_như_một_mục_folder_và_nâng_cấp_sau_git_init() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(Some(root.path()));
+    let list = desk.call("list_worktrees", json!({})).unwrap();
+    assert_eq!(list["data"]["worktrees"][0]["id"], ".");
+    assert_eq!(list["data"]["worktrees"][0]["kind"], "folder");
+    assert_eq!(list["data"]["worktrees"][0]["branch"], Value::Null);
+    git(root.path(), &["init", "-q", "-b", "main"]);
+    let list = desk.call("list_worktrees", json!({})).unwrap();
+    assert_eq!(list["data"]["worktrees"][0]["kind"], "git");
+}
+
+#[test]
 fn không_soát_được_worktree_ngoài_thư_mục_đã_chọn() {
     let root = TempDir::new().unwrap();
     let folder = root.path().join("folder");
@@ -414,9 +491,13 @@ fn không_soát_được_worktree_ngoài_thư_mục_đã_chọn() {
     symlink(root.path().join("far"), folder.join("link")).unwrap();
     let desk = Desk::open(Some(&folder));
     let list = desk.call("list_worktrees", json!({})).unwrap();
-    assert_eq!(list["data"]["worktrees"][0]["id"], "repo");
-    assert_eq!(list["data"]["worktrees"][1]["id"], Value::Null);
-    assert_eq!(list["data"]["worktrees"][1]["branch"], "far");
+    let worktrees = list["data"]["worktrees"].as_array().unwrap();
+    assert!(worktrees.iter().any(|item| item["id"] == "repo"));
+    assert!(
+        worktrees
+            .iter()
+            .any(|item| item["id"].is_null() && item["branch"] == "far")
+    );
     let far = root.path().join("far");
     for worktree in [
         "../far",
@@ -441,5 +522,80 @@ fn không_soát_được_worktree_ngoài_thư_mục_đã_chọn() {
             json!({ "worktree": 1, "mode": "against_base" })
         )
         .is_err()
+    );
+}
+
+#[test]
+fn lệnh_thêm_server_mcp_hỏi_trước_khi_ghi_và_không_trả_giá_trị_bí_mật() {
+    let agrees = Arc::new(AtomicBool::new(false));
+    let shown = Arc::new(Mutex::new(String::new()));
+    let (answer, seen) = (Arc::clone(&agrees), Arc::clone(&shown));
+    let desk = Desk::asking(
+        None,
+        Confirmation::by(move |_, review| {
+            *seen.lock().unwrap() = format!("{}\n{review}", review.title());
+            answer.load(Ordering::Relaxed)
+        }),
+    );
+    let text = ["PASS=hunter2 flow-no-such-program", "--token", "hunter3"].join(" ");
+    let paste = desk
+        .call("read_mcp_paste", json!({ "text": text }))
+        .unwrap();
+    assert_eq!(paste["found"][0]["name"], "flow-no-such-program");
+    let request = json!({ "text": text, "names": ["flow-no-such-program"] });
+    let failure = desk.call("add_mcp_servers", request.clone()).unwrap_err();
+    let message = failure["error"]["message"].as_str().unwrap();
+    assert!(message.contains("not confirmed"), "{message}");
+    assert!(!desk.home.path().join("settings.json").exists());
+
+    agrees.store(true, Ordering::Relaxed);
+    let list = desk.call("add_mcp_servers", request).unwrap();
+    assert_eq!(list["servers"][0]["last_check"]["state"], "command_missing");
+    let shown = shown.lock().unwrap();
+    assert!(
+        shown.contains("flow-no-such-program --token •••"),
+        "{shown}"
+    );
+    for text in [paste.to_string(), list.to_string(), shown.clone()] {
+        assert!(!text.contains("hunter"), "{text}");
+    }
+}
+
+#[test]
+fn mở_bản_phát_hành_không_nhận_tham_số_và_cần_bản_mới_đã_kiểm() {
+    let desk = Desk::open(None);
+    let missing = desk.call("open_release", json!({})).unwrap_err();
+    assert_eq!(
+        missing["error"]["message"],
+        "no verified update is available"
+    );
+    for input in [
+        json!({"url": "https://example.com"}),
+        json!({"version": "9.9.9"}),
+    ] {
+        let error = desk.call("open_release", input).unwrap_err();
+        assert_eq!(error["error"]["message"], "open_release takes no arguments");
+    }
+}
+
+#[test]
+fn tắt_kiểm_tra_bản_mới_trong_cài_đặt_cá_nhân() {
+    let desk = Desk::open(None);
+    assert_eq!(
+        desk.call("read_update_settings", json!({})).unwrap()["enabled"],
+        true
+    );
+    assert_eq!(
+        desk.call("set_update_checks", json!({"enabled":false}))
+            .unwrap()["enabled"],
+        false
+    );
+    let state = desk.call("check_for_updates", json!({})).unwrap();
+    assert_eq!(state["enabled"], false);
+    assert_eq!(state["checked_at_ms"], Value::Null);
+    assert_eq!(
+        desk.call("set_update_checks", json!({"enabled":true}))
+            .unwrap()["enabled"],
+        true
     );
 }

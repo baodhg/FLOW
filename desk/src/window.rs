@@ -10,7 +10,7 @@ use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, Runtime, Url, WebviewWindowBuilder, WindowEvent};
 
-use crate::agent_launch::LaunchReview;
+use crate::agent_launch::Review;
 use crate::agents::AgentRuntime;
 use crate::terminals::Terminals;
 
@@ -220,7 +220,7 @@ pub fn stop_question<R: Runtime>(app: &AppHandle<R>, leaving: Leaving) -> Messag
     over_main(app, question)
 }
 
-type Ask<R> = dyn Fn(&AppHandle<R>, &LaunchReview) -> bool + Send + Sync;
+type Ask<R> = dyn Fn(&AppHandle<R>, &dyn Review) -> bool + Send + Sync;
 
 pub struct Confirmation<R: Runtime> {
     ask: Box<Ask<R>>,
@@ -228,7 +228,7 @@ pub struct Confirmation<R: Runtime> {
 }
 
 impl<R: Runtime> Confirmation<R> {
-    pub fn by(ask: impl Fn(&AppHandle<R>, &LaunchReview) -> bool + Send + Sync + 'static) -> Self {
+    pub fn by(ask: impl Fn(&AppHandle<R>, &dyn Review) -> bool + Send + Sync + 'static) -> Self {
         Self {
             ask: Box::new(ask),
             turn: Mutex::new(()),
@@ -244,16 +244,16 @@ impl<R: Runtime> Confirmation<R> {
         })
     }
 
-    pub fn ask(&self, app: &AppHandle<R>, review: &LaunchReview) -> bool {
+    pub fn ask(&self, app: &AppHandle<R>, review: &dyn Review) -> bool {
         (self.ask)(app, review)
     }
 }
 
-pub fn ask_to_save<R: Runtime>(app: &AppHandle<R>, review: &LaunchReview) -> bool {
+pub fn ask_to_save<R: Runtime>(app: &AppHandle<R>, review: &dyn Review) -> bool {
     save_question(app, review).show() == MessageDialogResult::Custom(SAVE.into())
 }
 
-pub fn save_question<R: Runtime>(app: &AppHandle<R>, review: &LaunchReview) -> MessageDialog {
+pub fn save_question<R: Runtime>(app: &AppHandle<R>, review: &dyn Review) -> MessageDialog {
     let level = if review.is_unrestricted() {
         MessageLevel::Warning
     } else {

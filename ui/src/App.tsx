@@ -3,8 +3,9 @@ import type { CSSProperties } from "react";
 import { chooseFolder, currentFolder, readInterface, saveInterface, toFailure } from "./core";
 import type { Failure, Meta, OpenedFolder } from "./core";
 import { InterfaceStore } from "./interfaceStore";
-import { Button, FolderIcon, PageHeader, RefreshIcon, StatusIcon, Tag, ThemeIcon, TooltipLayer } from "./kit";
+import { Button, CodeSearchIcon, FolderIcon, PageHeader, RefreshIcon, StatusIcon, Tag, ThemeIcon, TooltipLayer } from "./kit";
 import type { Command } from "./kit";
+import { AgentUsage } from "./screens/AgentUsage";
 import { AppStatus } from "./screens/AppStatus";
 import { Overview } from "./screens/Overview";
 import { MODULE_ICONS, SettingsPage } from "./screens/SettingsPage";
@@ -14,6 +15,7 @@ import { START_DOCK, isDockLayout } from "./screens/TerminalDock";
 import { START_RIGHT, START_SHELL, Workspace, isRightLayout, isShellLayout } from "./screens/Workspace";
 import { MODULES, isOverrides, valueOf, withValue } from "./screens/settingsCatalog";
 import type { ModuleId } from "./screens/settingsCatalog";
+import { useUpdates } from "./screens/UpdateSettings";
 import { useAgents } from "./screens/useAgents";
 import { useInterface } from "./screens/useInterface";
 import { useStable } from "./screens/useStable";
@@ -45,6 +47,7 @@ function Desk() {
 
   const theme = useTheme(valueOf(overrides, "appearance.theme"));
   const codeSize = valueOf(overrides, "appearance.code_size") as number;
+  const updates = useUpdates();
   const agents = useAgents(theme, codeSize);
 
   const openSettings = (id: ModuleId) => {
@@ -156,6 +159,7 @@ function Desk() {
               />
               {view === "settings" ? (
                 <SettingsPage
+                  updates={updates}
                   module={module}
                   onModule={setModule}
                   overrides={overrides}
@@ -165,10 +169,20 @@ function Desk() {
                   agents={agents}
                 />
               ) : (
-                <Overview lastRead={lastRead} onSearch={() => {
-                    setRight((layout) => ({ ...layout, panel: "search", isOpen: true }));
-                    setView("workspace");
-                  }} />
+                <div className="au-page">
+                  <AgentUsage>
+                    <Button
+                      icon={<CodeSearchIcon />}
+                      onClick={() => {
+                        setRight((layout) => ({ ...layout, panel: "search", isOpen: true }));
+                        setView("workspace");
+                      }}
+                    >
+                      Tìm mã
+                    </Button>
+                  </AgentUsage>
+                  <Overview lastRead={lastRead} />
+                </div>
               )}
             </div>
           )}

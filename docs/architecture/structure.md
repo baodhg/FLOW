@@ -6,6 +6,7 @@ Mỗi thư mục một trách nhiệm, mỗi tệp một việc. Thêm, đổi t
 FLOW/
 ├── src/                  lõi và CLI
 ├── tests/                hành vi nhìn từ bên ngoài
+├── evals/                câu hỏi có đáp án để chấm model
 ├── desk/                 vỏ ứng dụng Desk bằng Tauri
 ├── quit/                 crate duy nhất dùng `unsafe`: hỏi trước khi macOS thoát Desk
 ├── ui/                   giao diện React dùng chung
@@ -29,12 +30,17 @@ FLOW/
 | `quit/src/` | Trả lời `applicationShouldTerminate` của macOS, nơi duy nhất có `unsafe` | Hộp hỏi, agent, Tauri | `snake_case.rs` |
 | `quit/tests/` | Test gắn vào delegate thật của AppKit | Test của Desk | Theo phần được kiểm |
 | `tests/` | Test hành vi qua API công khai hoặc binary thật | Test hàm nội bộ, dữ liệu từ dự án riêng tư | Theo module hoặc phần được kiểm |
+| `evals/` | Câu hỏi, đáp án, commit của repo công khai được hỏi | Mã chấm, kết quả chạy, dữ liệu riêng tư | Tên lệnh được chấm, `.json` |
 | `desk/` | Crate `flow-desk`: cấu hình Tauri và build | Logic của lõi, plugin Tauri | Tên do Cargo và Tauri quy định |
 | `desk/src/` | Cửa sổ, thư mục đã chọn, lệnh IPC gọi lõi | Đọc tệp hoặc chạy lệnh trực tiếp | `snake_case.rs` |
+| `desk/src/agent_launch/` | Quy ước của từng CLI agent | Khởi chạy tiến trình và đọc cấu hình | `snake_case.rs` |
+| `desk/src/agents/` | Cấu hình, danh mục và vòng đời phiên agent của Desk | Lệnh IPC và cú pháp CLI | `snake_case.rs` |
 | `desk/tests/` | Test lệnh IPC và cấu hình an toàn | Test của lõi | Theo phần được kiểm |
 | `desk/capabilities/` | Lệnh mà mỗi cửa sổ được gọi | Quyền của Tauri mà app không dùng | Tên cửa sổ, `.json` |
 | `desk/icons/` | Icon của ứng dụng | Icon trong giao diện | `icon` |
 | `ui/` | Cấu hình npm, TypeScript và build | Kết quả build, thư viện đã tải | Tên do công cụ quy định |
+| `ui/preview/` | Desk giả trả dữ liệu mẫu để xem giao diện trên trình duyệt | Gọi lõi thật, đọc tệp, gọi mạng | `camelCase.ts` |
+| `ui/preview/fake/` | Dữ liệu mẫu và lệnh IPC giả của từng tính năng | Gọi lõi thật, dữ liệu từ dự án riêng tư | `kebab-case.ts` theo tính năng |
 | `ui/src/` | Khung ứng dụng, cửa gọi lõi, hàm thuần | Gọi mạng, dữ liệu từ dự án riêng tư | Component `PascalCase.tsx`, còn lại `camelCase.ts` |
 | `ui/src/kit/` | Thành phần dùng lại, màu, chữ, không biết gì về lõi | Gọi lõi, chữ riêng của một màn | Component `PascalCase.tsx`, còn lại `camelCase.ts` |
 | `ui/src/kit/fonts/` | Font và giấy phép OFL | Font tải từ mạng lúc chạy | Tên font và nhóm ký tự |
@@ -59,7 +65,7 @@ FLOW/
 | `README.md` | Trang đầu cho người dùng: FLOW là gì, chạy thử |
 | `CONTRIBUTING.md` | Hướng dẫn đóng góp, tiếng Anh |
 | `SECURITY.md` | Cách báo lỗ hổng, tiếng Anh |
-| `Cargo.toml` | Crate lõi, workspace, luật lint dùng chung |
+| `Cargo.toml` | Crate lõi, workspace, phiên bản duy nhất cho bốn crate, luật lint dùng chung |
 | `Cargo.lock` | Khoá phiên bản thư viện; mọi kiểm tra chạy với `--locked` |
 | `clippy.toml` | Ngoại lệ lint cho test |
 | `LICENSE-MIT` | Giấy phép MIT |
@@ -72,17 +78,32 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 
 | Tệp | Việc |
 |---|---|
-| `src/main.rs` | Đọc tham số, gọi lõi, in kết quả |
+| `src/handoff_store.rs` | Tách bản bàn giao theo repo, khóa và thay tệp riêng |
+| `src/handoff_cli.rs` | Lệnh bàn giao và xác nhận trên terminal |
+| `src/handoff.rs` | Đọc và kiểm bản bàn giao v1 |
+| `src/main.rs` | Đọc tham số, in kết quả, chọn mã thoát |
+| `src/mcp_protocol.rs` | Vòng đời giao thức MCP stdio |
+| `src/mcp_tools.rs` | Khai báo và thực thi công cụ MCP |
+| `src/mcp_access.rs` | Kiểm tra danh tính repo, đọc và lưu quyền MCP |
+| `src/commands.rs` | Tham số và phần soạn kết quả của từng lệnh |
+
+| `src/ask.rs` | Hỏi model, khai báo các mã lý do loại ý, kiểm khoảng dòng và lấy nguyên văn từ đoạn mã đã đưa |
 | `src/lib.rs` | Khai báo các module của lõi |
 | `src/error.rs` | Mã lỗi, mã thoát, gợi ý |
-| `src/output.rs` | Lớp bọc JSON, metadata, cảnh báo, sinh schema |
+| `src/output.rs` | Lớp bọc JSON, metadata, cảnh báo cả khi trích dẫn bị loại, sinh schema |
 | `src/page.rs` | Con trỏ và thông tin trang |
+| `src/agent_usage.rs` | Đọc bộ đếm Claude và Codex, gộp phản hồi và ảnh hạn mức trong bộ nhớ |
+| `src/agent_protocol.rs` | Kiểm định dạng UUID phiên, trạng thái hoạt động, sự kiện hội thoại, che bí mật và ghép lượt độc lập với chương trình agent |
+| `src/past_sessions.rs` | Danh sách phiên agent cũ giữ trong bộ nhớ: lọc theo thư mục được phép, tìm không dấu, phân trang |
 | `src/workspace.rs` | Quét repo, bỏ tệp nhạy cảm, che dòng giống bí mật |
 | `src/text.rs` | Bỏ dấu, tách tên định danh, ước lượng số token |
+| `src/definitions.rs` | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy |
+| `src/transcripts.rs` | Tìm và đọc bản ghi phiên của Claude và Codex: lượt, tiêu đề, che bí mật, lý do không đọc được |
 | `src/search.rs` | Cắt đoạn và xếp hạng BM25 |
 | `src/exact_search.rs` | Tìm chính xác từng chỗ khớp theo vị trí ký tự |
 | `src/harness.rs` | Đọc luật, plan, ghi nhớ từ FLOW Harness |
 | `src/context.rs` | Ghép luật và mã trong ngân sách token |
+| `src/retrieval.rs` | Tìm BM25, tìm chuỗi, liệt kê khai báo, đọc dòng và theo dõi bằng chứng đã xem |
 | `src/runtime.rs` | Gọi máy chủ model trên loopback |
 | `src/bench.rs` | Đo tốc độ model bằng mã thật |
 | `src/monitor.rs` | Lấy mẫu CPU, RAM, swap, áp lực bộ nhớ và mạng trên macOS |
@@ -104,16 +125,24 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 
 | Tệp | Giữ điều gì |
 |---|---|
+| `tests/definitions.rs` | Hằng số được nhắc phải kèm đúng dòng định nghĩa |
 | `tests/search.rs` | Tìm đúng, không lộ bí mật, không ra ngoài repo |
 | `tests/exact_search.rs` | Tìm từng chỗ khớp, tuỳ chọn, giới hạn và phạm vi nhiều repo |
 | `tests/workspace.rs` | Mở một tệp: không ra ngoài repo, không qua liên kết, che bí mật. Liệt kê tên tệp: đếm phần không hiện và phần bị cắt |
 | `tests/context.rs` | Không vượt ngân sách, không mất luật critical |
 | `tests/harness.rs` | Phân biệt đúng các trạng thái của Harness |
+| `tests/agent_usage.rs` | Home giả kiểm quyền đọc, bản sao, phiên con, fork, bộ đếm và hạn mức |
+| `tests/past_sessions.rs` | Lịch sử phiên trên home giả: tệp hỏng, tệp rất lớn, thư mục đã xoá, tìm không dấu, che bí mật |
 | `tests/bench.rs` | Số đo đúng, chỉ gọi loopback |
 | `tests/process.rs` | Chương trình treo bị dừng đúng hạn |
 | `tests/git.rs` | Repo, worktree, diff, bỏ tệp nhạy cảm và cách ly cấu hình git |
+| `tests/handoff.rs` | Kiểm tra chuyển nhiệm vụ, xác nhận trên PTY và từ chối qua pipe |
 | `tests/cli.rs` | Binary thật: response, lỗi, phân trang, log |
+| `tests/mcp.rs` | Giao thức stdio, quyền và giới hạn công cụ MCP |
+| `tests/ask.rs` | Trích dẫn bịa bị loại, trích dẫn đúng có số dòng thật |
+| `tests/ask_eval.rs` | Chấm `evals/ask.json` bằng model thật; chỉ chạy khi gọi |
 | `tests/schemas.rs` | JSON Schema trong tài liệu khớp với mã |
+| `tests/version.rs` | Kiểm tra các crate kế thừa phiên bản, Desk và giao diện không khai số riêng |
 | `tests/docs.rs` | Tài liệu khớp với nhau và với mã |
 | `terminal/tests/terminal.rs` | Hành vi của lõi PTY trong crate Desk |
 | `quit/tests/delegate.rs` | Từng câu trả lời tới được AppKit, từng lỗi gắn có nguyên nhân; chạy trên luồng chính |
@@ -124,7 +153,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 |---|---|
 | `desk/Cargo.toml` | Thư viện của Desk; phụ thuộc lõi `flow-local` |
 | `desk/build.rs` | Khai báo lệnh IPC để Tauri sinh quyền cho từng lệnh |
-| `desk/tauri.conf.json` | Cửa sổ, chính sách nội dung, đóng gói |
+| `desk/tauri.conf.json` | Cửa sổ, chính sách nội dung, đóng gói theo phiên bản Cargo |
 | `desk/capabilities/main.json` | Lệnh cửa sổ chính được gọi |
 | `desk/capabilities/resources.json` | Lệnh bảng tài nguyên được gọi |
 | `desk/icons/icon.png` | Icon cửa sổ |
@@ -136,23 +165,51 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/lib.rs` | Ghép cấu hình, lệnh và cửa sổ |
 | `desk/src/window.rs` | Mở cửa sổ, menu thoát, câu hỏi trước khi đóng hoặc khi macOS thoát Desk, chặn điều hướng, cửa sổ mới và tải tệp |
 | `desk/src/folder.rs` | Giữ thư mục người dùng đã chọn |
-| `desk/src/places.rs` | Đổi mã worktree thành thư mục được phép |
+| `desk/src/updates.rs` | Kiểm tra bản phát hành, so phiên bản và mở đúng trang tag đã kiểm |
+| `desk/src/inbox.rs` | Hộp tin: sinh mục khi phiên agent đổi trạng thái, lưu 200 mục, đọc và ghi phần `inbox` của cài đặt |
+| `desk/src/places.rs` | Hai vùng thư mục được phép, đổi mã worktree thành thư mục trong đó |
+| `desk/src/private_file.rs` | Thay một tệp JSON trong thư mục dữ liệu bằng tệp tạm quyền `0600` rồi đổi tên |
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
-| `desk/src/agents.rs` | Agent settings, worktree an toàn và phiên agent dưới Supervisor chung |
+| `desk/src/agents.rs` | Điều phối worktree, setup, mở phiên, tiếp tục và archive |
+| `desk/src/agents/supervisor.rs` | Vòng đời phiên, PTY, mã phiên từ hook, trạng thái và dừng tiến trình của agent |
+| `desk/src/agents/registry.rs` | Định nghĩa, cài đặt và danh sách agent, giữ danh sách model theo tên agent và chương trình |
+| `desk/src/agent_launch/adapter.rs` | Nhận diện họ agent và khai báo các khả năng độc lập của từng CLI |
+| `desk/src/agent_launch/claude.rs` | Model, cờ, cách tiếp tục phiên và cấu hình MCP của Claude |
+| `desk/src/agent_launch/codex.rs` | Model, cờ, cách tiếp tục phiên và cấu hình MCP của Codex |
 | `desk/src/agent_launch.rs` | Ghép dòng lệnh agent từ quyền, model, effort và tham số; kiểm thay đổi và soạn nội dung hộp xác nhận |
+| `desk/src/agent_hooks.rs` | Cài và gỡ hook agent, sao lưu cấu hình, ghi và đọc trạng thái trong thư mục dữ liệu Desk |
+| `desk/src/model_catalog.rs` | Chạy probe model cố định cho Claude và Codex theo yêu cầu trong Cài đặt Agents |
+| `desk/src/probe.rs` | Chạy một chương trình có hạn giờ và giới hạn đầu ra, trao đổi từng dòng rồi dừng cả nhóm tiến trình |
+| `desk/src/mcp_servers.rs` | Danh sách server MCP dùng chung trong tệp cài đặt; bật theo agent và repo, chuyển từ agent về FLOW |
+| `desk/src/mcp_connection.rs` | Lệnh hoặc URL của server MCP, che bí mật và nơi nhận dữ liệu |
+| `desk/src/mcp_paste.rs` | Đọc lệnh, URL hoặc khối `mcpServers` được dán vào |
+| `desk/src/mcp_check.rs` | Gửi `initialize` tới server MCP khi người dùng thêm hoặc bấm kiểm lại |
+| `desk/src/mcp_delivery.rs` | Truyền server MCP cho Claude và Codex bằng cờ; giữ và xoá tệp tạm của phiên |
+| `desk/src/agent_mcp_config.rs` | Đọc server MCP trong cấu hình của Claude và Codex, gỡ đúng một mục kèm bản sao lưu |
 | `desk/src/search_path.rs` | Hỏi shell đăng nhập một lần để lấy `PATH`, tìm chương trình agent trong đó |
 | `desk/src/branches.rs` | Giữ điểm xuất phát của từng cây trong bộ nhớ, đọc nhánh mỗi giây khi cây có agent chạy, đẩy thay đổi cho trang |
 | `desk/src/file_changes.rs` | Gán tệp đã đổi cho phiên agent theo giờ sửa và khoảng agent chạy |
+| `desk/src/folder_changes.rs` | Đọc tệp đổi trong thư mục thường, theo giờ sửa và luật bỏ qua của lõi |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
+| `desk/src/worktree_setup.rs` | Cấu hình worktree, duyệt lệnh repo, kiểm tra đường dẫn, chép tệp và liên kết dùng chung |
+| `desk/src/worktree_command.rs` | Chạy lệnh setup và archive trong PTY riêng: trạng thái, mã thoát, dừng, giới hạn thời gian và bản sao đầu ra |
+| `desk/tests/worktree_setup.rs` | Setup chờ hoặc song song với agent, dừng, đầu ra, duyệt lệnh và archive trước khi xoá |
 | `desk/src/review.rs` | Danh sách worktree để soát, mã worktree tính từ thư mục đang mở |
 | `desk/src/terminals.rs` | Mở terminal, gửi đầu ra theo nhịp đọc của trang, dừng khi thoát |
 | `desk/tests/config.rs` | Chính sách nội dung, capability và cửa sổ đúng như khai báo |
 | `desk/tests/menu.rs` | Mục thoát trên menu macOS đi qua câu hỏi trước khi đóng; chạy trên luồng chính |
 | `desk/tests/terminals.rs` | Terminal qua IPC: phạm vi thư mục, đầu ra, mã thoát, không còn tiến trình khi Desk đóng hoặc bị buộc thoát |
-| `desk/tests/ipc.rs` | Lệnh IPC từ chối đường dẫn ngoài thư mục, trang lạ và cửa sổ khác |
+| `desk/tests/ipc.rs` | Lệnh IPC, phạm vi thư mục, folder thường, worktree và agent |
+| `desk/tests/updates.rs` | Dùng curl và trình mở giả để kiểm giới hạn, lỗi, công tắc, phiên bản và thông báo |
+| `desk/tests/inbox.rs` | Chuỗi trạng thái sinh đúng mục, giới hạn 200, tắt theo loại và worktree, tệp hỏng hoặc không ghi được |
 | `desk/tests/workspace.rs` | Agent chạy trong worktree mới hoặc cây có sẵn, xoá an toàn, cây thư mục, phạm vi tìm và bố cục đã lưu |
+| `desk/tests/ipc.rs` | IPC của Desk, gồm liệt kê folder, chạy agent tại chỗ và chuyển folder thành repo |
 | `desk/tests/agents.rs` | Worktree an toàn, agent giả, dừng phiên và dọn sau SIGKILL |
 | `desk/tests/agent_launch.rs` | `PATH` của shell đăng nhập: tìm và chạy agent, quá hạn, shell hỏng, chỉ chạy một lần |
+| `desk/tests/past_sessions.rs` | Công tắc nguồn thống kê và lệnh tiếp tục phiên cũ qua IPC, ghép phiên theo mã hook và chặn mở trùng, từ chối thư mục mất hoặc nằm ngoài vùng, không ghi vào home |
+| `desk/tests/model_catalog.rs` | Lệnh probe cố định và phân tích danh sách model từ Claude/Codex |
+| `desk/tests/mcp_paste.rs` | Đọc lệnh, URL và khối `mcpServers` được dán, mục hỏng nêu lý do, che bí mật |
+| `desk/tests/mcp_servers.rs` | Server MCP dùng chung: bật theo agent và repo, kiểm bằng server giả, cờ khởi chạy, chuyển mục từ agent |
 | `desk/tests/agent_settings.rs` | Cờ của từng mức quyền, xác nhận trước khi ghi, che giá trị biến môi trường, giữ khoá lạ |
 | `desk/tests/agent_schema.rs` | Schema settings Desk khớp kiểu Rust |
 
@@ -165,6 +222,15 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/package-lock.json` | Khoá phiên bản thư viện |
 | `ui/tsconfig.json` | Luật kiểm kiểu |
 | `ui/build.mjs` | Gộp giao diện vào `ui/dist/` bằng esbuild |
+| `ui/preview.mjs` | Chạy bản xem trên trình duyệt ở `127.0.0.1` từ `target/ui-preview/`, tự tải lại khi sửa mã |
+| `ui/preview/main.ts` | Gắn Desk giả rồi nạp giao diện thật |
+| `ui/preview/install.ts` | Đặt Desk giả vào trang và nghe sự kiện tải lại |
+| `ui/preview/fakeDesk.ts` | Trả lời các lệnh IPC bằng dữ liệu mẫu |
+| `ui/preview/fake/agent-usage.ts` | Số liệu token và hạn mức mẫu cho bản xem |
+| `ui/preview/fake/agent-hooks.ts` | Dữ liệu mẫu về cấu hình và phiên hook trong bản xem trước |
+| `ui/preview/fake/inbox.ts` | Hộp tin mẫu và một mục mới đến sau vài giây |
+| `ui/preview/fake/session-history.ts` | Phiên cũ mẫu cho bản xem |
+| `ui/preview/fake/mcp-gateway.ts` | Server MCP mẫu cho bản xem |
 | `ui/frozenPrototype.mjs` | Sửa xterm lúc build để chạy được khi `Object.prototype` bị khoá |
 | `ui/index.html` | Trang của cửa sổ chính |
 | `ui/resources.html` | Trang của bảng tài nguyên |
@@ -179,15 +245,25 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/format.test.ts` | Test đơn vị bộ nhớ, tốc độ, phần trăm |
 | `ui/src/agentArguments.ts` | Tách tham số và `KEY=VALUE` gõ vào, gộp chip, tên các mức quyền |
 | `ui/src/agentArguments.test.ts` | Test tách tham số, chip và biến môi trường |
-| `ui/src/agentText.ts` | Tên phiên, nhãn nhà cung cấp, thời gian chạy, văn bản dán vào agent |
+| `ui/src/agentText.ts` | Tên phiên, nhãn và loại nhà cung cấp (mây hay tại máy), thời gian chạy, văn bản dán vào agent |
 | `ui/src/agentText.test.ts` | Test tên, thời gian và văn bản dán |
+| `ui/src/mcpServers.ts` | Kiểu dữ liệu và chữ của server MCP dùng chung |
+| `ui/src/mcpServers.test.ts` | Test chữ của trạng thái, lý do và nơi nhận dữ liệu |
 | `ui/src/branchTrail.ts` | Dòng nhánh, danh sách nhánh đã đổi, chế độ và tên gốc của diff |
 | `ui/src/branchTrail.test.ts` | Test dòng nhánh, danh sách nhánh và chế độ diff |
-| `ui/src/activity.ts` | Nhóm phiên theo trạng thái, chia tệp cho từng phiên và phần không gán |
+| `ui/src/agentUsage.ts` | Gộp token theo giờ, ngày, agent, model, worktree và phiên; tình trạng ảnh chụp hạn mức |
+| `ui/src/agentUsage.test.ts` | Test tổng các cột, so với khoảng trước, phần gộp và hạn mức cũ |
+| `ui/src/pastSessions.ts` | Ghép phiên đang mở theo họ CLI và mã, nhóm phiên cũ theo ngày, lý do không tiếp tục được, tô chỗ khớp, ghép trang |
+| `ui/src/pastSessions.test.ts` | Test ghép phiên đang mở, nhóm ngày, lý do khoá, đếm tệp bỏ qua, tô chỗ khớp, ghép trang |
+| `ui/src/activity.ts` | Nhận biết phiên còn hoạt động, nhóm phiên theo trạng thái, chia tệp cho từng phiên và phần không gán |
 | `ui/src/agentWorkflow.ts` | Hộp cần xử lý, trạng thái nghiệm thu trong bộ nhớ, ghép ngữ cảnh và gửi yêu cầu vào đúng agent |
 | `ui/src/agentWorkflow.test.ts` | Test phân loại việc cần xử lý, mất hiệu lực nghiệm thu, giới hạn ngữ cảnh và lỗi gửi terminal |
 | `ui/src/screens/AgentRequest.tsx` | Bảng xem trước yêu cầu, chọn phiên nhận, nhà cung cấp và gửi vào terminal agent |
 | `ui/src/activity.test.ts` | Test nhóm phiên, nhãn ước đoán và số tệp không hiện |
+| `ui/src/updates.ts` | Lịch kiểm khi mở và sau mỗi 24 giờ |
+| `ui/src/updates.test.ts` | Đồng hồ giả kiểm lịch và huỷ lịch |
+| `ui/src/inbox.ts` | Lọc và xếp mục hộp tin, tìm mục mới, tên worktree để hiện |
+| `ui/src/inbox.test.ts` | Test lọc, mục mới, tên cây và cây đã tắt tiếng |
 | `ui/src/interfaceStore.ts` | Đọc và lưu bố cục vào tệp cài đặt |
 | `ui/src/interfaceStore.test.ts` | Test gộp lần lưu, bỏ giá trị mặc định và không ghi khi đọc hỏng |
 | `ui/src/searchHits.ts` | Gom chỗ khớp theo worktree và tệp, cắt đoạn hiện |
@@ -196,8 +272,13 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/quickOpen.test.ts` | Test số dòng, thứ tự khớp, số đếm và tệp đã có tab |
 | `ui/src/fileLists.ts` | Danh sách tệp của các worktree đang cần, giữ trong bộ nhớ |
 | `ui/src/fileLists.test.ts` | Test đọc lần lượt, bỏ kết quả cây cũ và giữ lỗi |
-| `ui/src/workspaceLayout.ts` | Nhóm tab ở giữa: mở, đóng, chia, chuyển tab |
-| `ui/src/workspaceLayout.test.ts` | Test nhóm tab |
+| `ui/src/workspaceLayout.ts` | Nhóm tab ở giữa: mở, đóng, chia, chuyển tab, tìm các tab theo phạm vi đóng |
+| `ui/src/workspaceLayout.test.ts` | Test nhóm tab và phạm vi đóng |
+| `ui/src/contextMenus.ts` | Mục menu tab, nhóm tab, worktree và phiên agent |
+| `ui/src/contextMenus.test.ts` | Test mục menu và lý do mục bị vô hiệu |
+| `ui/src/clipboard.ts` | Chép văn bản vào clipboard, báo lỗi nếu không chép được |
+| `ui/src/worktreeColors.ts` | Màu của từng worktree cho nhóm tab và cây |
+| `ui/src/worktreeColors.test.ts` | Test màu worktree |
 | `ui/src/workspaceState.ts` | Trạng thái Workspace của một thư mục, chuyển terminal giữa hai vùng |
 | `ui/src/workspaceState.test.ts` | Test trạng thái Workspace |
 | `ui/src/review.ts` | Cụm thay đổi, vị trí nhận xét, văn bản yêu cầu gửi agent |
@@ -219,18 +300,44 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/terminalSession.ts` | Nối một xterm với một phiên trong lõi |
 | `ui/src/screens/useTerminals.ts` | Các phiên đang mở và thao tác trên chúng |
 | `ui/src/screens/terminal.css` | Kiểu của khung Terminal |
-| `ui/src/screens/Overview.tsx` | Màn Tổng quan |
+| `ui/src/screens/Overview.tsx` | Số đếm của lần đọc repo gần nhất trong Tổng quan |
+| `ui/src/screens/AgentUsage.tsx` | Thống kê agent trong Tổng quan |
+| `ui/src/screens/agent-usage.css` | Kiểu của thống kê agent, biểu đồ token và số lăn |
 | `ui/src/screens/Workspace.tsx` | Màn Workspace: ghép bốn vùng, phím tắt và lệnh |
+| `ui/src/screens/TabGroups.tsx` | Nhóm tab giữa, kéo thả, menu tab và menu nhóm |
 | `ui/src/screens/QuickOpen.tsx` | Bảng Đi tới: tab, worktree, repo, tệp và chức năng |
 | `ui/src/screens/useFileLists.ts` | Nối danh sách tệp với bảng Đi tới đang mở |
 | `ui/src/screens/quick-open.css` | Kiểu của bảng Đi tới |
 | `ui/src/screens/SideBars.tsx` | Thanh icon bên trái để đổi màn và thanh icon của khung phải |
 | `ui/src/screens/WorktreeTree.tsx` | Cây repo, worktree và phiên agent |
-| `ui/src/screens/ActivityList.tsx` | Nút đổi Worktree và Agent ở thanh bên, danh sách Hoạt động |
+| `ui/preview/fake/plain-folder.ts` | Dữ liệu giả cho thư mục thường trong bản xem trước |
+| `ui/src/agentPlace.ts` | Chọn kế hoạch chạy agent theo loại cây |
+| `ui/src/agentPlace.test.ts` | Test kế hoạch chạy agent theo loại cây |
+| `ui/src/folderChanges.ts` | Ghép tên agent với danh sách tệp đổi của thư mục |
+| `ui/src/folderChanges.test.ts` | Test danh sách tệp đổi của thư mục |
+| `ui/src/screens/FolderChanges.tsx` | Danh sách tệp đổi trong thư mục thường |
+| `ui/src/screens/ActivityList.tsx` | Nút đổi Worktree, Agent và Lịch sử ở thanh bên, danh sách Hoạt động |
 | `ui/src/screens/activity.css` | Kiểu của danh sách Hoạt động |
+| `ui/src/screens/Inbox.tsx` | Chuông, bảng Hộp tin và thông báo nổi trong cửa sổ |
+| `ui/src/screens/UpdateSettings.tsx` | Công tắc, kiểm ngay, kết quả và tuổi lần kiểm bản mới |
+| `ui/src/screens/InboxSettings.tsx` | Nhóm Thông báo trong Cài đặt |
+| `ui/src/screens/useInbox.ts` | Nhận hộp tin qua kênh, giữ thông báo nổi, đánh dấu đã đọc |
+| `ui/src/screens/inbox.css` | Kiểu của hộp tin và thông báo nổi |
+| `ui/src/screens/HistoryList.tsx` | Danh sách Lịch sử: tìm phiên cũ, hiện trạng thái phiên còn mở, nhóm theo ngày, nguồn và tệp bị bỏ qua |
+| `ui/src/screens/HistoryTab.tsx` | Tab phiên cũ chỉ đọc, xem lượt trước, Mở phiên hoặc Tiếp tục |
+| `ui/src/screens/history.css` | Kiểu của Lịch sử và tab phiên cũ |
 | `ui/src/screens/worktrees.ts` | Tên, mã và nhánh của worktree để hiện |
 | `ui/src/screens/NewAgent.tsx` | Bảng tạo phiên: worktree mới hoặc chạy tại đây |
 | `ui/src/screens/AgentSettings.tsx` | Dòng agent và quyền chung trong Cài đặt |
+| `ui/src/screens/AgentHookSettings.tsx` | Bật tắt hook trạng thái cho từng agent |
+| `ui/src/screens/agent-hooks.css` | Kiểu biểu tượng câu hỏi và viền trạng thái đoán |
+| `ui/src/agentHookState.ts` | Gắn nguồn, lý do và câu hỏi vào trạng thái phiên agent |
+| `ui/src/agentHookState.test.ts` | Kiểm tra cách gắn nguồn và câu hỏi hook vào phiên |
+| `ui/src/screens/worktree-setup.css` | Kiểu cho công tắc setup, chip lệnh worktree và hộp archive lỗi |
+| `ui/src/screens/CommandTab.tsx` | Tab terminal của lệnh setup hoặc archive, có nút dừng |
+| `ui/src/worktreeCommands.ts` | Tên, trạng thái và nơi hiện của lệnh worktree trong một phiên |
+| `ui/src/worktreeCommands.test.ts` | Kiểm tra trạng thái lệnh worktree và so sánh phiên |
+| `ui/preview/fake/worktree-setup.ts` | Lệnh worktree giả cho bản xem thử |
 | `ui/src/screens/AgentTab.tsx` | Tab phiên agent: đầu ra, dừng, đóng, xoá worktree |
 | `ui/src/screens/AgentParts.tsx` | Trạng thái, thời gian chạy và dòng nhánh của phiên |
 | `ui/src/screens/useAgents.ts` | Đọc agent, phiên và thư mục worktree |
@@ -268,6 +375,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/SettingsPage.tsx` | Màn Cài đặt |
 | `ui/src/screens/settingsCatalog.ts` | Danh sách module và mục cài đặt |
 | `ui/src/screens/settings.css` | Kiểu của Cài đặt |
+| `ui/src/screens/McpSettings.tsx` | Mục MCP trong Cài đặt: danh sách, thêm, chi tiết server và server trong agent |
+| `ui/src/screens/mcp-settings.css` | Kiểu của mục MCP |
 | `ui/src/screens/AppStatus.tsx` | Nội dung thanh trạng thái |
 | `ui/src/screens/status-bar.css` | Kiểu của thanh trạng thái |
 | `ui/src/kit/index.ts` | Các thành phần được dùng từ ngoài |
@@ -278,6 +387,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/kit.css` | Kiểu của các thành phần |
 | `ui/src/kit/fonts.css` | Khai báo font |
 | `ui/src/kit/icons.tsx` | Icon |
+| `ui/src/kit/brands.ts` | Kho logo thương hiệu: hình, màu, nguồn, giấy phép |
+| `ui/src/kit/brands.test.ts` | Test nguồn, hình trung tính, màu và cỡ của logo |
+| `ui/src/kit/BrandIcon.tsx` | Logo của một hãng hoặc một agent, agent chưa rõ thì hình trung tính |
 | `ui/src/kit/AppShell.tsx` | Khung có thanh bên |
 | `ui/src/kit/AttentionCard.tsx` | Việc cần quyết |
 | `ui/src/kit/Button.tsx` | Nút |
@@ -287,6 +399,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/diffRows.ts` | Ghép dòng hai bên, tìm phần chữ đổi trong dòng |
 | `ui/src/kit/diffRows.test.ts` | Test ghép dòng và phần chữ đổi |
 | `ui/src/kit/MenuButton.tsx` | Nút mở menu |
+| `ui/src/kit/MenuList.tsx` | Danh sách menu nổi có điều khiển bàn phím |
+| `ui/src/kit/ContextMenu.tsx` | Menu chuột phải, định vị trong cửa sổ và đóng theo vòng đời |
 | `ui/src/kit/CommandLine.tsx` | Lệnh để chép |
 | `ui/src/kit/ContextStrip.tsx` | Dải ngữ cảnh |
 | `ui/src/kit/DataRow.tsx` | Hàng nhãn và giá trị |
@@ -310,6 +424,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/Tag.tsx` | Nhãn trạng thái |
 | `ui/src/kit/Tooltip.tsx` | Chú giải khi rê chuột |
 | `ui/src/kit/TrendChart.tsx` | Biểu đồ miền theo thời gian, rê để xem từng mẫu |
+| `ui/src/kit/UsageChart.tsx` | Biểu đồ theo cột thời gian, ba kiểu chấm, cột khối và đường |
+| `ui/src/kit/RollingNumber.tsx` | Số lăn từng chữ số khi đổi giá trị |
 | `ui/src/kit/trend.ts` | Toạ độ và đường vẽ của biểu đồ |
 | `ui/src/kit/trend.test.ts` | Test chỗ thiếu số đo và vị trí rê chuột |
 | `ui/src/kit/notices.tsx` | Báo việc, trạng thái trống, lỗi |
@@ -323,6 +439,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/fonts/jetbrains-mono-latin-ext-wght-normal.woff2` | Chữ mã, Latin mở rộng |
 | `ui/src/kit/fonts/jetbrains-mono-vietnamese-wght-normal.woff2` | Chữ mã, tiếng Việt |
 | `ui/src/kit/fonts/jetbrains-mono-OFL.txt` | Giấy phép JetBrains Mono |
+
+## Bộ đo
+
+| Tệp | Nội dung |
+|---|---|
+| `evals/ask.json` | 30 câu hỏi cho `ask`, gồm cả câu không có đáp án |
 
 ## Tài liệu
 
@@ -339,6 +461,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `docs/architecture/structure.md` | Tệp này |
 | `docs/architecture/output-contract.md` | Chuẩn response, phân trang, metadata, lỗi, log |
 | `docs/architecture/security.md` | Ranh giới tin cậy và giới hạn an toàn |
+| `docs/schemas/ask.json` | Schema của `ask --json` |
 | `docs/schemas/bench.json` | Schema của `bench --json` |
 | `docs/schemas/branch-diff.json` | Schema diff lõi có nhãn `since_start`, `against_base` hoặc `uncommitted` |
 | `docs/schemas/branch-poll.json` | Schema trạng thái poll của worktree |
@@ -372,7 +495,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 
 | Cần thêm | Đặt ở |
 |---|---|
-| Cách in hoặc tham số dòng lệnh | `src/main.rs` |
+| Lệnh mới, tham số, câu chữ hiện ra | `src/commands.rs` |
 | Trường, cảnh báo hoặc metadata trong JSON | `src/output.rs`, rồi sinh lại schema |
 | Mã lỗi | `src/error.rs` |
 | Khả năng của lõi | Module có sẵn cùng trách nhiệm; không có thì module mới trong `src/` |

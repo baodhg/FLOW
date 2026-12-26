@@ -2,13 +2,14 @@ requirements:
   - id: REQ-001
     title: Chạy được hoàn toàn offline
     decision: agreed
-    source: "Người dùng: ưu tiên chạy hoàn toàn offline"
+    source: "Người dùng: ưu tiên chạy hoàn toàn offline. Người dùng ngày 2026-12-26 cho phép Desk kiểm tra bản mới, bật sẵn, tắt được"
     milestone: M2
     delivery: partial
     acceptance:
       - Ngắt mạng sau khi đã tải model thì mọi lệnh vẫn chạy
       - Địa chỉ model ngoài loopback bị từ chối
-    evidence: [src/runtime.rs, tests/bench.rs]
+      - Kiểm tra bản mới lỗi mạng thì không ảnh hưởng việc khác
+    evidence: [src/runtime.rs, tests/bench.rs, desk/src/updates.rs, desk/tests/updates.rs]
 
   - id: REQ-002
     title: Dùng được trên MacBook Pro M6 32 GB cho việc lập trình hằng ngày
@@ -141,25 +142,28 @@ requirements:
 
   - id: REQ-014
     title: Bí mật trong repo không vào ngữ cảnh của model
-    decision: proposed
-    source: "Đề xuất của agent, suy từ REQ-001"
+    decision: agreed
+    source: "Người dùng duyệt ngày 2026-12-24 theo đề xuất của agent, suy từ REQ-001"
     milestone: M0
-    delivery: partial
+    delivery: done
     acceptance:
       - Tệp khoá và tệp môi trường bị bỏ qua và được đếm
       - Dòng giống bí mật bị che, phần còn lại của tệp vẫn tìm được
-    evidence: [src/workspace.rs, tests/search.rs]
+      - Che giá trị bí mật không có dấu nháy trong script shell
+      - Che nội dung nhạy cảm từ Harness và đếm số dòng đã che
+    evidence: [src/workspace.rs, src/harness.rs, src/context.rs, tests/search.rs, tests/harness.rs, tests/context.rs]
 
   - id: REQ-015
     title: Hỏi đáp có trích dẫn kiểm chứng được
-    decision: proposed
-    source: "Đề xuất trong trao đổi gốc và lộ trình"
+    decision: agreed
+    source: "Người dùng duyệt ngày 2026-12-24, gồm kết hợp truy vấn, xếp hạng theo nghĩa, kiểm chứng bằng chứng và đo trên kho mã lớn; ngày 2026-12-26 duyệt ghi nhận M2 qua cổng và dùng Qwen3.6 35B-A3B làm model chính cho máy từ 32 GB"
     milestone: M2
-    delivery: planned
+    delivery: done
     acceptance:
+      - Đúng ít nhất 24 trong 30 câu độc lập, báo riêng kết quả trên kho mã lớn
       - Mọi trích dẫn trỏ tới tệp và dòng có thật
       - Thiếu bằng chứng thì nói là thiếu
-    evidence: []
+    evidence: [src/ask.rs, src/retrieval.rs, tests/ask.rs, tests/ask_eval.rs, evals/ask.json, docs/product/roadmap.md]
 
   - id: REQ-016
     title: Một worker thực hiện nhiệm vụ và chờ người dùng duyệt diff
@@ -178,31 +182,32 @@ requirements:
 
   - id: REQ-017
     title: Lưu và tiếp tục từ bản bàn giao nhiệm vụ trên máy
-    decision: proposed
-    source: "Người dùng chốt hướng ngày 2026-12-25"
+    decision: agreed
+    source: "Người dùng duyệt ngày 2026-12-26 cho mở sớm riêng P3 theo ADR-0019, các phần còn lại chờ cổng M5"
     milestone: M5
-    delivery: planned
+    delivery: partial
     acceptance:
-      - FLOW lưu bản bàn giao bền trên máy; nơi lưu, quyền tệp (0600), thời gian giữ và cách xem, xuất, xoá phải được chốt trước khi triển khai
-      - Không mặc định chọn SQLite hay JSON làm định dạng lưu
+      - CLI giữ một bản JSON v1 mới nhất cho từng nhiệm vụ theo repo ở ~/.flow-local/handoffs ngoài repo, thư mục 0700 và tệp 0600
+      - Cho xem và xuất qua stdout, xác nhận trước khi ghi mới, thay hoặc xóa, giữ đến khi thay hoặc xóa
       - Chỉ đọc bản bàn giao và nguồn người dùng cho phép; không tự nạp lịch sử trò chuyện
       - Bằng chứng chỉ lưu hash kèm tham chiếu tới worktree hoặc commit, không lưu nội dung diff
       - Nếu worktree bị xoá thì không thể xem lại diff từ tham chiếu đó
-    evidence: []
+    evidence: [docs/decisions/ADR-0019-handoff-checkpoints.md, src/handoff_store.rs, src/handoff_cli.rs, tests/handoff.rs, src/handoff.rs]
 
   - id: REQ-018
     title: Agent và trình soạn thảo dùng chung các công cụ chỉ đọc qua MCP
     decision: agreed
-    source: "Người dùng duyệt ngày 2026-12-24 về vai trò của FLOW, ba mức quyền theo repo, stdio và mốc M2.5"
+    source: "Người dùng duyệt ngày 2026-12-24 về vai trò của FLOW, ba mức quyền theo repo, stdio và mốc M2.5. Ngày 2026-12-26 duyệt CLI cấp và thu hồi quyền, xác nhận trước khi ghi tệp riêng ngoài repo"
     milestone: later
-    delivery: planned
+    delivery: done
     acceptance:
       - Bắt đầu M2.5 ngay sau khi M2 qua cổng đo
       - Ít nhất hai client độc lập tìm mã, ghép ngữ cảnh và xem trạng thái tối thiểu
       - Mỗi client mở tiến trình stdio riêng cho một repo cố định, đóng đầu vào thì tiến trình thoát
       - Mặc định Local Only, người dùng cấp và thu hồi quyền tiêu chuẩn hoặc mở rộng theo repo
       - Lọc cả dữ liệu, lỗi và cảnh báo theo quyền, báo phần bị lược bỏ và chặn bí mật đã nhận diện
-    evidence: []
+      - CLI yêu cầu xác nhận trước khi ghi hoặc xoá tệp quyền riêng ngoài repo
+    evidence: [src/mcp_access.rs, src/mcp_protocol.rs, src/mcp_tools.rs, tests/mcp.rs, docs/product/roadmap.md]
 
   - id: REQ-019
     title: Nhiều người ngoài muốn và có thể đóng góp cho FLOW
@@ -372,7 +377,7 @@ requirements:
   - id: REQ-032
     title: Chạy nhiều agent song song, mặc định mỗi agent một worktree
     decision: agreed
-    source: "Người dùng ngày 2026-12-24: muốn điều phối nhiều phiên Claude và Codex cùng lúc như Orca. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất; riêng nơi chạy, nhánh và số agent trong một cây do người dùng chốt ngày 2026-12-24; PATH của shell đăng nhập và mục Khác của nhóm Nhánh, trang Cài đặt → Agent theo Orca và hộp xác nhận do người dùng chốt ngày 2026-12-25; cách hỏi khi thoát từ Dock, đăng xuất và tắt máy do người dùng chốt ngày 2026-12-25 (ADR-0015); danh sách Hoạt động ở thanh bên và cách gán tệp cho agent do người dùng chốt ngày 2026-12-25"
+    source: "Người dùng ngày 2026-12-24: muốn điều phối nhiều phiên Claude và Codex cùng lúc như Orca. Ngày 2026-12-24 người dùng duyệt ADR-0014 và giao làm trong mốc W. Điều kiện nhận do agent đề xuất; riêng nơi chạy, nhánh và số agent trong một cây do người dùng chốt ngày 2026-12-24; PATH của shell đăng nhập và mục Khác của nhóm Nhánh, trang Cài đặt → Agent theo Orca và hộp xác nhận do người dùng chốt ngày 2026-12-25; cách hỏi khi thoát từ Dock, đăng xuất và tắt máy do người dùng chốt ngày 2026-12-25 (ADR-0015); danh sách Hoạt động ở thanh bên và cách gán tệp cho agent do người dùng chốt ngày 2026-12-25; chỉ làm mới model khi bấm nút bằng chương trình đã lưu do người dùng chốt ngày 2026-12-25"
     milestone: later
     delivery: partial
     acceptance:
@@ -389,8 +394,10 @@ requirements:
       - Hiện trạng thái từng agent, dừng được từng agent; đóng Desk thì hỏi trước khi dừng agent đang chạy, kể cả khi thoát từ Dock
       - Đăng xuất, khởi động lại hoặc tắt máy khi còn agent chạy thì máy chờ câu trả lời, đồng ý thì đi tiếp, quay lại thì huỷ; không còn agent thì thoát ngay. Mới thử bằng Apple event giả lập, chưa thử đăng xuất và tắt máy thật
       - Ghi rõ trên giao diện agent nào gửi mã tới nhà cung cấp trên mây
+      - Chỉ nút Làm mới trong Cài đặt Agents chạy lệnh model cố định cho Claude hoặc Codex bằng chương trình đã lưu; lỗi nêu nguyên nhân và giữ danh sách cũ, còn danh sách cho biết nguồn và thời điểm
+      - Agent Khác báo không hỗ trợ; probe có giới hạn thời gian, dừng cả nhóm tiến trình, không ghi tệp và không nhận chương trình hay tham số từ trang
       - Đạt mọi điều kiện cho Desk ở tài liệu an toàn
-    evidence: [desk/src/agents.rs, desk/src/agent_launch.rs, desk/src/branches.rs, desk/src/file_changes.rs, src/changed_paths.rs, ui/src/screens/ActivityList.tsx, ui/src/activity.test.ts, desk/src/commands.rs, desk/src/search_path.rs, desk/src/window.rs, desk/tests/agents.rs, desk/tests/agent_launch.rs, desk/tests/agent_settings.rs, desk/tests/agent_schema.rs, desk/tests/ipc.rs, desk/tests/menu.rs, desk/tests/workspace.rs, quit/src/lib.rs, quit/tests/delegate.rs, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/AgentSettings.tsx, ui/src/agentArguments.test.ts, ui/src/agentText.test.ts, ui/src/branchTrail.test.ts]
+    evidence: [desk/src/agents.rs, desk/src/agent_launch.rs, desk/src/branches.rs, desk/src/file_changes.rs, src/changed_paths.rs, ui/src/screens/ActivityList.tsx, ui/src/activity.test.ts, desk/src/commands.rs, desk/src/search_path.rs, desk/src/window.rs, desk/tests/agents.rs, desk/tests/agent_launch.rs, desk/tests/agent_settings.rs, desk/tests/agent_schema.rs, desk/tests/ipc.rs, desk/tests/menu.rs, desk/tests/workspace.rs, quit/src/lib.rs, quit/tests/delegate.rs, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/AgentSettings.tsx, ui/src/agentArguments.test.ts, ui/src/agentText.test.ts, ui/src/branchTrail.test.ts, desk/src/model_catalog.rs, desk/tests/model_catalog.rs, desk/tests/config.rs]
 
   - id: REQ-033
     title: Soát diff của worktree trước khi gộp
@@ -421,6 +428,155 @@ requirements:
     evidence: [src/monitor.rs, src/app_usage.rs, desk/src/monitor.rs, desk/src/menu_bar.rs, desk/src/panel.rs]
 
   - id: REQ-035
+    title: Hộp tin báo agent chờ, xong hoặc lỗi
+    decision: agreed
+    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
+    milestone: later
+    delivery: done
+    acceptance:
+      - Gom việc cần người dùng từ mọi worktree, lọc theo loại, đánh dấu đã đọc
+      - Bấm một mục thì mở đúng tab agent
+      - Tắt được theo loại sự kiện và theo worktree
+      - Lưu tối đa 200 mục trên máy, quyền 0600; chưa dùng thông báo hệ thống
+    evidence: [desk/src/inbox.rs, desk/tests/inbox.rs, desk/tests/workspace.rs, ui/src/screens/Inbox.tsx, ui/src/screens/InboxSettings.tsx, ui/src/inbox.test.ts]
+
+  - id: REQ-036
+    title: Agent báo trạng thái qua hook
+    decision: agreed
+    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
+    milestone: later
+    delivery: done
+    acceptance:
+      - Bật hoặc tắt hook riêng cho từng agent; tắt thì gỡ đúng mục đã thêm
+      - Sao lưu tệp cấu hình agent trước khi sửa
+      - Hook không gọi mạng, không mở cổng; agent ngoài Desk không bị ảnh hưởng
+      - Phiên chưa có hook vẫn hiện trạng thái đoán và ghi rõ là đoán
+      - Trạng thái cài đặt đọc từ cấu hình thật và phân biệt installed, missing, error
+      - Phiên có hook hiện trạng thái working, waiting hoặc done cùng câu hỏi nếu có
+      - Dòng trạng thái sai định dạng được đếm mà không làm sập Desk
+    evidence: [desk/src/agent_hooks.rs, desk/src/agents.rs, desk/src/commands.rs, desk/tests/agents.rs, desk/tests/ipc.rs, ui/src/agentHookState.ts, ui/src/agentHookState.test.ts, ui/src/screens/AgentHookSettings.tsx]
+
+  - id: REQ-037
+    title: Xem lại và tiếp tục phiên agent cũ
+    decision: agreed
+    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
+    milestone: later
+    delivery: done
+    acceptance:
+      - Chỉ đọc bản ghi phiên của Claude và Codex trên máy khi người dùng mở Lịch sử
+      - Không dựng chỉ mục trên đĩa, không gửi đi, không đưa vào MCP
+      - Tệp hỏng hoặc quá lớn được đếm kèm lý do; bí mật bị che
+      - Tiếp tục phiên mở agent mới bằng lệnh tiếp tục của agent đó; worktree đã xoá thì không cho tiếp tục
+    evidence: [src/transcripts.rs, src/past_sessions.rs, tests/past_sessions.rs, desk/src/agents.rs, desk/tests/past_sessions.rs, ui/src/screens/HistoryList.tsx, ui/src/screens/HistoryTab.tsx, ui/src/pastSessions.test.ts]
+
+  - id: REQ-038
+    title: Lệnh cài đặt khi tạo worktree
+    decision: agreed
+    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
+    milestone: later
+    delivery: done
+    acceptance:
+      - Cấu hình từ cài đặt cá nhân hoặc `flow.worktree.toml` của repo
+      - Lệnh từ repo phải được duyệt lần đầu và mỗi khi lệnh đổi
+      - Lệnh chạy trong terminal riêng, người dùng thấy đầu ra và mã thoát
+      - Chép tệp không ghi đè; thư mục dùng chung là liên kết; lệnh archive chạy trước khi xoá worktree
+    evidence: [desk/src/worktree_setup.rs, desk/src/worktree_command.rs, desk/src/commands.rs, desk/src/agents.rs, desk/src/terminals.rs, desk/src/lib.rs, desk/tests/worktree_setup.rs, terminal/tests/terminal.rs, docs/architecture/security.md, ui/src/worktreeCommands.ts, ui/src/worktreeCommands.test.ts, ui/src/screens/CommandTab.tsx, ui/src/core.ts, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/SettingsPage.tsx, ui/src/screens/settingsCatalog.ts, ui/src/screens/worktree-setup.css, ui/src/activity.test.ts, ui/preview/fakeDesk.ts, docs/product/design.md, docs/product/dictionary.md, docs/architecture/overview.md, docs/architecture/structure.md]
+
+  - id: REQ-039
+    title: Server MCP dùng chung cho mọi agent
+    decision: agreed
+    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
+    milestone: later
+    delivery: done
+    acceptance:
+      - Thêm bằng lệnh, URL hoặc khối `mcpServers`; giá trị bí mật luôn bị che
+      - Mỗi server ghi rõ gửi dữ liệu tới đâu và trạng thái kiểm gần nhất
+      - Bật theo agent và theo repo; truyền cho agent bằng cờ khi khởi chạy, không sửa cấu hình agent
+      - Chỉ chạy hoặc kết nối server khi người dùng thêm hoặc bấm kiểm lại; OAuth để đợt sau
+    evidence: [desk/src/mcp_servers.rs, desk/src/mcp_paste.rs, desk/src/mcp_check.rs, desk/src/mcp_delivery.rs, desk/src/agent_mcp_config.rs, desk/tests/mcp_paste.rs, desk/tests/mcp_servers.rs, desk/tests/ipc.rs, ui/src/screens/McpSettings.tsx, ui/src/mcpServers.test.ts]
+
+  - id: REQ-040
+    title: Mở thư mục không có git
+    decision: agreed
+    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
+    milestone: later
+    delivery: done
+    acceptance:
+      - Thư mục không git là một mục riêng trong cây, agent chạy tại chỗ
+      - Liệt kê tệp đổi theo thời gian sửa kể từ khi phiên bắt đầu, đếm phần bị bỏ
+      - Nhiều agent cùng thư mục thì báo dùng chung tệp
+      - Chạy `git init` thì tự thành repo
+    evidence: [desk/src/review.rs, desk/src/agents.rs, desk/src/folder_changes.rs, desk/tests/ipc.rs, ui/src/screens/FolderChanges.tsx]
+
+  - id: REQ-041
+    title: Menu chuột phải trên tab, worktree và phiên
+    decision: agreed
+    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; điều kiện nhận do agent đề xuất theo ADR-0016"
+    milestone: later
+    delivery: done
+    acceptance:
+      - Có menu ở tab, nhóm tab, worktree và phiên agent
+      - Chỉ gọi thao tác đã có; thao tác không dùng được thì mờ kèm lý do
+      - Dùng được bằng bàn phím: mũi tên, Home, End, Enter, Esc
+      - Menu tự đóng khi cửa sổ đổi kích thước hoặc mất focus, và nằm trọn trong cửa sổ
+    evidence: [ui/src/contextMenus.ts, ui/src/contextMenus.test.ts, ui/src/kit/ContextMenu.tsx, ui/src/kit/MenuList.tsx, ui/src/screens/Workspace.tsx, ui/src/screens/TabGroups.tsx, ui/src/screens/WorktreeTree.tsx]
+
+  - id: REQ-042
+    title: Thống kê token và hạn mức của agent trong Tổng quan
+    decision: agreed
+    source: "Người dùng ngày 2026-12-25: Codex và Claude đều xem được thống kê bằng lệnh, Desk là nơi tổng hợp. Cùng ngày duyệt bốn điểm: cho phép riêng từng thư mục nhật ký, chỉ giữ số liệu trong bộ nhớ, hạn mức lấy từ ảnh chụp có sẵn, đặt trong Tổng quan với Claude và Codex trước; xem bản thử rồi chọn phương án A mở sẵn cột khối. Điều kiện nhận chi tiết do agent đề xuất"
+    milestone: later
+    delivery: partial
+    acceptance:
+      - Mỗi agent có công tắc nguồn riêng, mặc định tắt; tắt nguồn thì không đọc thư mục đó và số liệu của nó biến khỏi trang
+      - Chỉ lấy bộ đếm, thời điểm, model, mã phiên, thư mục và nhánh; không lấy nội dung trò chuyện
+      - Cùng một phản hồi chỉ được cộng một lần, kể cả khi nhật ký có bản sao, liên kết cứng hoặc phiên chép từ phiên khác
+      - Đầu vào mới, ghi cache, đọc cache và đầu ra tách riêng; trường nguồn không ghi thì để trống, không coi là 0
+      - Xem được theo hôm nay, 7 ngày, 30 ngày; chia theo agent, loại token, model; có danh sách worktree và phiên
+      - Phiên không thuộc worktree đang được phép thì ghi Chưa gán kèm riêng tên thư mục, không kèm đường dẫn hay nhánh, vẫn tính vào tổng (người dùng chốt ngày 2026-12-26)
+      - Hạn mức ghi giờ của ảnh chụp, có nhãn khi đã cũ, bỏ số khi qua giờ đặt lại; không gọi mạng để làm mới
+      - Tệp trùng, tệp quá cũ, tệp bỏ qua và dòng không đọc được đều được đếm
+      - Số liệu chỉ ở bộ nhớ của Desk
+    evidence: [src/agent_usage.rs, src/transcripts.rs, tests/agent_usage.rs, desk/src/commands.rs, desk/src/settings.rs, desk/tests/past_sessions.rs, desk/tests/config.rs, ui/src/agentUsage.ts, ui/src/agentUsage.test.ts, ui/src/screens/AgentUsage.tsx]
+
+  - id: REQ-043
+    title: Desk kiểm tra và báo có bản mới
+    decision: agreed
+    source: "Người dùng ngày 2026-12-26 duyệt kiểm tra bật sẵn, chỉ báo trong Desk và cho mở trang Release bằng open_release theo ADR-0018"
+    milestone: later
+    delivery: done
+    acceptance:
+      - Bật sẵn, kiểm khi mở Desk và mỗi 24 giờ, bấm kiểm ngay được
+      - Tắt trong Cài đặt thì không có kết nối kiểm cập nhật nào
+      - Chỉ gọi github.com, không theo chuyển hướng, không gửi phiên bản, hệ điều hành hay mã máy
+      - Lỗi nêu rõ lý do và không ảnh hưởng việc khác
+      - Hộp tin báo bản ổn định mới hơn, chỉ mở trang phát hành khi bấm, không tự tải hay cài
+    evidence: [desk/src/updates.rs, desk/tests/updates.rs, desk/tests/ipc.rs, desk/tests/config.rs, desk/src/inbox.rs, ui/src/screens/UpdateSettings.tsx, ui/src/updates.test.ts, ui/src/inbox.test.ts, docs/decisions/ADR-0018-desk-update-check.md]
+
+  - id: REQ-044
+    title: Cài bản mới ngay trong Desk bằng tauri-plugin-updater
+    decision: proposed
+    source: "Đề xuất dùng gói cập nhật có chữ ký, người dùng ngày 2026-12-26 để bước cài trong ứng dụng sang đợt sau"
+    milestone: later
+    delivery: planned
+    acceptance:
+      - Kiểm chữ ký và phiên bản trước khi cài, từ chối hạ cấp
+      - Hỏi trước khi dừng agent và giữ bản cũ nếu cài lỗi
+    evidence: []
+
+  - id: REQ-045
+    title: Một nguồn số phiên bản cho lõi, CLI và Desk
+    decision: agreed
+    source: "Người dùng ngày 2026-12-26 chốt SemVer, số chung và quy trình phát hành theo ADR-0017"
+    milestone: later
+    delivery: done
+    acceptance:
+      - Chỉ khai số phiên bản SemVer ở workspace.package.version trong Cargo.toml gốc
+      - Tag ổn định vX.Y.Z và bản thử vX.Y.Z-rc.N, không có kênh beta
+      - "Người phát hành chọn số và mở PR `chore: release vX.Y.Z` trước khi tạo tag từ main"
+    evidence: [Cargo.toml, tests/version.rs, desk/src/model_catalog.rs, docs/decisions/ADR-0017-versioning-and-releases.md]
+
+  - id: REQ-046
     title: Giao việc cho phiên agent với ngữ cảnh người dùng chọn và xem trước
     decision: agreed
     source: "Người dùng ngày 2026-12-25 giao triển khai ba đề xuất: hộp việc cần xử lý, vòng review gửi nhận xét và giao việc kèm ngữ cảnh; thực hiện trong Desk theo ADR-0014"

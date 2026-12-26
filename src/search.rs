@@ -25,6 +25,12 @@ pub struct Hit {
     pub text: String,
 }
 
+impl Hit {
+    pub fn location(&self) -> String {
+        format!("{}:{}-{}", self.path, self.start_line, self.end_line)
+    }
+}
+
 struct Chunk<'a> {
     file: &'a SourceFile,
     start: usize,
@@ -62,10 +68,18 @@ pub fn search_page(
 }
 
 pub fn search(files: &[SourceFile], query: &str, limit: usize) -> Vec<Hit> {
-    rank(files, query).0.iter().take(limit).map(hit).collect()
+    search_with_counts(files, query, limit).0
 }
 
-fn rank<'a>(files: &'a [SourceFile], query: &str) -> (Vec<(f64, Chunk<'a>)>, usize) {
+pub fn search_with_counts(files: &[SourceFile], query: &str, limit: usize) -> (Vec<Hit>, usize) {
+    let (ranked, capped) = rank(files, query);
+    (ranked.iter().take(limit).map(hit).collect(), capped)
+}
+
+fn rank<'a>(
+    files: impl IntoIterator<Item = &'a SourceFile>,
+    query: &str,
+) -> (Vec<(f64, Chunk<'a>)>, usize) {
     let wanted = query_terms(query);
     if wanted.is_empty() {
         return (Vec::new(), 0);
@@ -76,7 +90,7 @@ fn rank<'a>(files: &'a [SourceFile], query: &str) -> (Vec<(f64, Chunk<'a>)>, usi
         .map(|(at, term)| (term.as_str(), at))
         .collect();
     let chunks: Vec<Chunk> = files
-        .iter()
+        .into_iter()
         .flat_map(|file| chunk_file(file, &positions))
         .collect();
     if chunks.is_empty() {

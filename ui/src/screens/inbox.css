@@ -1,0 +1,121 @@
+.ib-anchor { position: relative; z-index: 45; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ib-anchor::after { content: ""; width: 18px; height: 1px; background: var(--fl-line); }
+.ws-rail .ib-bell .fl-status { position: absolute; top: 2px; right: 2px; width: 10px; height: 10px; }
+
+.ib-popover {
+  position: fixed;
+  width: 352px;
+  max-height: min(520px, 75vh);
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--fl-line);
+  border-radius: 14px;
+  background: var(--fl-card, var(--fl-surface));
+  box-shadow: 0 16px 44px #0003;
+}
+
+.ib-head,
+.ib-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 3px 8px;
+}
+
+.fl-root .ib-head > button,
+.fl-root .ib-foot > button {
+  border: 0;
+  color: var(--fl-accent);
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ib-filters {
+  display: flex;
+  gap: 4px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--fl-line);
+}
+
+.fl-root .ib-filters button {
+  min-height: 24px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--fl-muted);
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.fl-root .ib-filters button[aria-pressed="true"] {
+  border-color: var(--fl-line);
+  color: var(--fl-ink);
+  background: var(--fl-surface);
+}
+
+.ib-list { display: grid; gap: 3px; padding: 6px 0; }
+
+.fl-root .ib-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  grid-template-areas: "kind agent time" ". tree time";
+  align-items: center;
+  gap: 3px 8px;
+  width: 100%;
+  padding: 7px 8px 7px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--fl-ink);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fl-root .ib-item:hover { border-color: var(--fl-line); background: var(--fl-surface); }
+.ib-item[data-read] { color: var(--fl-muted); }
+.ib-item > i { position: absolute; left: 5px; top: 13px; width: 5px; height: 5px; border-radius: 50%; background: var(--fl-brand-orange); }
+.ib-kind { grid-area: kind; display: inline-grid; place-items: center; width: 16px; height: 16px; }
+.ib-kind > svg { width: 15px; height: 15px; }
+.ib-kind[data-kind="waiting"] { color: var(--fl-brand-orange); }
+.ib-kind[data-kind="done"] { color: var(--fl-pass); }
+.ib-kind[data-kind="failed"] { color: var(--fl-fail); }
+.ib-item strong { grid-area: agent; font-size: 12px; }
+.ib-item code { grid-area: tree; color: var(--fl-muted); font-size: 10px; }
+.ib-item time { grid-area: time; color: var(--fl-muted); font-size: 10px; }
+.ib-foot { padding-top: 7px; border-top: 1px solid var(--fl-line); color: var(--fl-muted); font-size: 10px; }
+
+.fl-root .ib-head > button:disabled { color: var(--fl-muted); cursor: default; }
+.ib-none { margin: 10px 4px; color: var(--fl-muted); font-size: 11px; text-align: center; }
+
+.ib-toasts { position: fixed; right: 18px; bottom: 36px; z-index: 55; display: grid; gap: 8px; width: 300px; pointer-events: none; }
+
+.ib-toast {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--fl-line);
+  border-radius: 14px;
+  background: var(--fl-card, var(--fl-surface));
+  box-shadow: 0 12px 40px #0004;
+  pointer-events: auto;
+}
+
+.fl-root .ib-toast-open { display: grid; flex: 1; grid-template-columns: 16px 1fr; grid-template-areas: "kind agent" ". tree"; align-items: center; gap: 3px 10px; min-width: 0; padding: 12px 4px 12px 14px; color: var(--fl-ink); text-align: left; cursor: pointer; }
+.ib-toast strong { grid-area: agent; font-size: 12px; }
+.ib-toast code { grid-area: tree; color: var(--fl-muted); font-size: 10px; }
+.ib-toast strong, .ib-item strong { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.ib-toast :is(strong > span, code), .ib-item :is(strong > span, code) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-root .ib-toast-close { display: grid; flex: none; place-items: center; width: 28px; height: 28px; margin-right: 8px; border-radius: 8px; color: var(--fl-muted); cursor: pointer; }
+.fl-root .ib-toast-close:hover { color: var(--fl-ink); }
+.ib-toast-close svg { width: 14px; height: 14px; }
+
+
+.ib-error { margin: 8px 4px; color: var(--fl-fail); font-size: 11px; overflow-wrap: anywhere; }
+
+.ib-settings.fl-setting-group { margin-top: 0; border-top: 0; }
+.fl-root .ws-rail .ib-bell > b { top: 3px; right: 3px; bottom: auto; background: #e5484d; color: #fff; box-shadow: 0 0 0 2px var(--fl-canvas); }

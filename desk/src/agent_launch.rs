@@ -9,37 +9,15 @@ use serde::{Deserialize, Serialize};
 use crate::agents::AgentDefinition;
 use crate::search_path::SearchPath;
 
+mod adapter;
+mod claude;
+mod codex;
+
+pub use adapter::Family;
+pub(crate) use adapter::{McpConfig, McpDelivery};
+
 const MAX_REVIEW_CHARACTERS: usize = 2000;
 const MAX_ENVIRONMENT_BYTES: usize = 8 * 1024;
-const DANGER_SANDBOX: &str = "danger-full-access";
-const CLAUDE_PERMISSION_OPTIONS: [&str; 9] = [
-    "--permission-mode",
-    "--dangerously-skip-permissions",
-    "--allow-dangerously-skip-permissions",
-    "--permission-prompt-tool",
-    "--permission-prompts",
-    "--allowedTools",
-    "--allowed-tools",
-    "--disallowedTools",
-    "--disallowed-tools",
-];
-const CODEX_PERMISSION_OPTIONS: [&str; 9] = [
-    "-a",
-    "--ask-for-approval",
-    "-s",
-    "--sandbox",
-    "--approve-for-me",
-    "--dangerously-bypass-approvals-and-sandbox",
-    "--yolo",
-    "--not-so-yolo",
-    "--full-auto",
-];
-const CODEX_PERMISSION_KEYS: [&str; 4] = [
-    "approval_policy",
-    "sandbox_mode",
-    "approvals_reviewer",
-    "sandbox_workspace_write",
-];
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -64,9 +42,9 @@ pub struct AddedArguments {
     pub text: String,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct AgentChoices {
-    pub models: &'static [&'static str],
+    pub models: Vec<String>,
     pub efforts: &'static [&'static str],
 }
 
@@ -103,112 +81,9 @@ impl fmt::Debug for EnvironmentChange {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Family {
-    Claude,
-    Codex,
-}
-
-impl Family {
-    fn of(definition: &AgentDefinition) -> Option<Self> {
-        let named = |name: &str| match name {
-            "claude" => Some(Self::Claude),
-            "codex" => Some(Self::Codex),
-            _ => None,
-        };
-        named(&definition.name).or_else(|| named(definition.program.file_name()?.to_str()?))
-    }
-
-    fn choices(self) -> AgentChoices {
-        match self {
-            Self::Claude => AgentChoices {
-                models: &["fable", "opus", "sonnet", "haiku"],
-                efforts: &["low", "medium", "high", "xhigh", "max"],
-            },
-            Self::Codex => AgentChoices {
-                models: &[
-                    "gpt-6.3-astra",
-                    "gpt-6.2-sol",
-                    "gpt-6.2-astra",
-                    "gpt-6-astra",
-                    "gpt-6.1-sol",
-                    "gpt-6.1-terra",
-                    "gpt-6-sol",
-                    "gpt-6-luna",
-                    "gpt-5.6-sol",
-                    "gpt-5.6-terra",
-                    "gpt-5.6-luna",
-                    "gpt-5.5",
-                ],
-                efforts: &["low", "medium", "high", "xhigh", "max", "ultra"],
-            },
-        }
-    }
-
-    fn permission_arguments(self, permission: Permission) -> &'static [&'static str] {
-        match (self, permission) {
-            (_, Permission::Ask) => &[],
-            (Self::Claude, Permission::Auto) => &["--permission-mode", "auto"],
-            (Self::Claude, Permission::FullAccess) => &["--dangerously-skip-permissions"],
-            (Self::Codex, Permission::Auto) => &["--approve-for-me"],
-            (Self::Codex, Permission::FullAccess) => {
-                &["--dangerously-bypass-approvals-and-sandbox"]
-            }
-        }
-    }
-
-    fn sets(self, choice: Choice, option: &CliOption<'_>) -> bool {
-        let key = (self == Self::Codex).then(|| option.config()).flatten();
-        let key = key.map(|(key, _)| key);
-        match (self, choice) {
-            (Self::Claude, Choice::Permission) => CLAUDE_PERMISSION_OPTIONS.contains(&option.name),
-            (Self::Claude, Choice::Model) => option.name == "--model",
-            (Self::Claude, Choice::Effort) => option.name == "--effort",
-            (Self::Codex, Choice::Permission) => {
-                CODEX_PERMISSION_OPTIONS.contains(&option.name)
-                    || key.is_some_and(|key| CODEX_PERMISSION_KEYS.contains(&key))
-            }
-            (Self::Codex, Choice::Model) => {
-                ["-m", "--model"].contains(&option.name) || key == Some("model")
-            }
-            (Self::Codex, Choice::Effort) => key == Some("model_reasoning_effort"),
-        }
-    }
-
-    fn is_unrestricted(self, option: &CliOption<'_>) -> bool {
-        match self {
-            Self::Claude => {
-                option.name == "--dangerously-skip-permissions"
-                    || (option.name == "--permission-mode"
-                        && option.value == Some("bypassPermissions"))
-            }
-            Self::Codex => {
-                ["--dangerously-bypass-approvals-and-sandbox", "--yolo"].contains(&option.name)
-                    || (["-s", "--sandbox"].contains(&option.name)
-                        && option.value == Some(DANGER_SANDBOX))
-                    || option.config() == Some(("sandbox_mode", DANGER_SANDBOX))
-            }
-        }
-    }
-}
-
 struct CliOption<'a> {
     name: &'a str,
     value: Option<&'a str>,
-}
-
-impl<'a> CliOption<'a> {
-    fn config(&self) -> Option<(&'a str, &'a str)> {
-        if !["-c", "--config"].contains(&self.name) {
-            return None;
-        }
-        let (key, value) = self.value?.split_once('=')?;
-        let quotes = |character: char| character.is_whitespace() || "'\"".contains(character);
-        Some((
-            key.split('.').next()?.trim_matches(quotes),
-            value.trim_matches(quotes),
-        ))
-    }
 }
 
 fn options(arguments: &[String]) -> Vec<CliOption<'_>> {
@@ -262,17 +137,17 @@ pub struct Launch {
 
 impl Launch {
     pub fn of(definition: &AgentDefinition, all_agents: Permission) -> Self {
-        let family = Family::of(definition);
+        let flags = Family::of(definition).and_then(Family::options);
         let mut arguments = Vec::new();
         let mut added = Vec::new();
         let mut set_by_arguments = Vec::new();
-        if let Some(family) = family {
+        if let Some(flags) = flags {
             let typed = options(&definition.arguments);
             let permission = definition.permission.unwrap_or(all_agents);
             for (choice, words) in [
                 (
                     Choice::Permission,
-                    family
+                    flags
                         .permission_arguments(permission)
                         .iter()
                         .map(|word| (*word).to_owned())
@@ -280,14 +155,22 @@ impl Launch {
                 ),
                 (
                     Choice::Model,
-                    option_words(family, Choice::Model, definition.model.as_deref()),
+                    definition
+                        .model
+                        .as_ref()
+                        .map(|value| vec![flags.model_flag.to_owned(), value.clone()])
+                        .unwrap_or_default(),
                 ),
                 (
                     Choice::Effort,
-                    option_words(family, Choice::Effort, definition.effort.as_deref()),
+                    definition
+                        .effort
+                        .as_deref()
+                        .map(flags.effort)
+                        .unwrap_or_default(),
                 ),
             ] {
-                if typed.iter().any(|option| family.sets(choice, option)) {
+                if typed.iter().any(|option| (flags.sets)(choice, option)) {
                     set_by_arguments.push(choice);
                 } else if !words.is_empty() {
                     added.push(AddedArguments {
@@ -299,11 +182,8 @@ impl Launch {
             }
         }
         arguments.extend(definition.arguments.iter().cloned());
-        let is_unrestricted = family.is_some_and(|family| {
-            options(&arguments)
-                .iter()
-                .any(|option| family.is_unrestricted(option))
-        });
+        let is_unrestricted =
+            flags.is_some_and(|flags| options(&arguments).iter().any(flags.is_unrestricted));
         Self {
             program: definition.program.clone(),
             arguments,
@@ -314,6 +194,27 @@ impl Launch {
         }
     }
 
+    pub fn resuming(
+        definition: &AgentDefinition,
+        all_agents: Permission,
+        id: &str,
+    ) -> Result<Self> {
+        let resume = Family::of(definition)
+            .and_then(|family| family.adapter().resume)
+            .ok_or_else(|| {
+                Error::new(
+                    ErrorCode::InvalidArgument,
+                    format!(
+                        "FLOW does not know how {} resumes a session",
+                        definition.program.display()
+                    ),
+                )
+            })?;
+        let mut launch = Self::of(definition, all_agents);
+        launch.arguments.splice(0..0, resume(id));
+        Ok(launch)
+    }
+
     pub fn command_line(&self) -> String {
         let mut words = vec![self.program.to_string_lossy().into_owned()];
         words.extend(self.arguments.iter().cloned());
@@ -321,22 +222,10 @@ impl Launch {
     }
 }
 
-fn option_words(family: Family, choice: Choice, value: Option<&str>) -> Vec<String> {
-    let Some(value) = value else {
-        return Vec::new();
-    };
-    match (family, choice) {
-        (Family::Claude, Choice::Effort) => vec!["--effort".to_owned(), value.to_owned()],
-        (Family::Claude, _) => vec!["--model".to_owned(), value.to_owned()],
-        (Family::Codex, Choice::Effort) => {
-            vec!["-c".to_owned(), format!("model_reasoning_effort={value}")]
-        }
-        (Family::Codex, _) => vec!["-m".to_owned(), value.to_owned()],
-    }
-}
-
 pub fn choices_of(definition: &AgentDefinition) -> Option<AgentChoices> {
-    Family::of(definition).map(Family::choices)
+    Family::of(definition)
+        .and_then(Family::options)
+        .map(|options| options.choices())
 }
 
 pub fn readable(words: &[String]) -> String {
@@ -390,6 +279,23 @@ fn is_hidden(character: char) -> bool {
         )
 }
 
+pub trait Review: fmt::Display {
+    fn title(&self) -> String;
+    fn is_unrestricted(&self) -> bool;
+
+    fn check_length(&self) -> Result<()> {
+        require(
+            self.to_string().chars().count() <= MAX_REVIEW_CHARACTERS,
+            ErrorCode::InvalidArgument,
+            || {
+                format!(
+                    "the change is longer than the {MAX_REVIEW_CHARACTERS} characters a confirmation can show"
+                )
+            },
+        )
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ReviewedAgent {
     name: String,
@@ -430,24 +336,14 @@ impl LaunchReview {
             .collect();
         Self { agents }
     }
+}
 
-    pub fn check_length(&self) -> Result<()> {
-        require(
-            self.to_string().chars().count() <= MAX_REVIEW_CHARACTERS,
-            ErrorCode::InvalidArgument,
-            || {
-                format!(
-                    "the change is longer than the {MAX_REVIEW_CHARACTERS} characters a confirmation can show"
-                )
-            },
-        )
-    }
-
-    pub fn is_unrestricted(&self) -> bool {
+impl Review for LaunchReview {
+    fn is_unrestricted(&self) -> bool {
         self.agents.iter().any(|agent| agent.is_unrestricted)
     }
 
-    pub fn title(&self) -> String {
+    fn title(&self) -> String {
         match self.agents.as_slice() {
             [agent] => format!(
                 "Lưu cách chạy {}?",

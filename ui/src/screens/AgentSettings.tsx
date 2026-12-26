@@ -4,8 +4,9 @@ import { PERMISSIONS, agentChange, argumentGroups, permissionLabel, splitArgumen
 import type { AgentEdit } from "../agentArguments";
 import { agentNote } from "../agentText";
 import type { AgentChange, AgentChoice, ConfiguredAgent, Permission } from "../core";
-import { AgentIcon, AskIcon, CheckIcon, ChevronDownIcon, CloseIcon, GaugeIcon, IconButton, LayersIcon, MachineIcon, MenuButton, SettingRow, Switch, UndoIcon, UnlinkIcon } from "../kit";
+import { AgentBrandIcon, AskIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, GaugeIcon, IconButton, LayersIcon, MachineIcon, MenuButton, SettingRow, Switch, UndoIcon, UnlinkIcon } from "../kit";
 import type { MenuItem } from "../kit";
+import { ProviderMark } from "./AgentParts";
 
 type SaveLaunch = (change: AgentChange) => Promise<string | undefined>;
 
@@ -156,7 +157,7 @@ function Chips({ label, placeholder, chips, onAdd }: { label: string; placeholde
 
 const DEFAULT_CHOICE: Record<AgentChoice, AgentEdit> = { permission: { permission: "ask" }, model: { model: null }, effort: { effort: null } };
 
-function AgentFields({ agent, allAgents, onEdit }: { agent: ConfiguredAgent; allAgents: Permission; onEdit: (edit: AgentEdit) => Promise<void> }) {
+function AgentFields({ agent, allAgents, onEdit, onRefresh, refreshing }: { agent: ConfiguredAgent; allAgents: Permission; onEdit: (edit: AgentEdit) => Promise<void>; onRefresh: () => Promise<void>; refreshing: boolean }) {
   const { choices, default_program: initial } = agent;
   const command = useDraft(agent.program, (program) => onEdit({ program: program || (initial ?? agent.program) }));
   const isSet = (choice: AgentChoice) => agent.set_by_arguments.includes(choice);
@@ -184,7 +185,12 @@ function AgentFields({ agent, allAgents, onEdit }: { agent: ConfiguredAgent; all
       {choices && (
         <>
           <Field label="Model" notes={isSet("model") ? [NOTES.model] : undefined}>
-            <ValueMenu label="Model" icon={<MachineIcon />} value={agent.model} values={choices.models} disabled={isSet("model")} onPick={(model) => edit({ model })} />
+            <div className="st-model-choice">
+              <ValueMenu label="Model" icon={<MachineIcon />} value={agent.model} values={choices.models} disabled={isSet("model")} onPick={(model) => edit({ model })} />
+              <Button icon={<UndoIcon />} disabled={refreshing} onClick={() => void onRefresh()}>{refreshing ? "Đang lấy" : "Làm mới"}</Button>
+            </div>
+            <small>Nguồn: {agent.model_catalog_source}{agent.model_catalog_refreshed_at_ms === null ? "" : ` · ${new Date(agent.model_catalog_refreshed_at_ms).toLocaleString()}`}</small>
+            {agent.model_catalog_error && <small className="fl-setting-error" role="status">Không cập nhật được: {agent.model_catalog_error}</small>}
           </Field>
           <Field label="Effort" notes={isSet("effort") ? [NOTES.effort] : undefined}>
             <ValueMenu label="Effort" icon={<GaugeIcon />} value={agent.effort} values={choices.efforts} disabled={isSet("effort")} onPick={(effort) => edit({ effort })} />
@@ -200,6 +206,13 @@ function AgentFields({ agent, allAgents, onEdit }: { agent: ConfiguredAgent; all
             />
           </Field>
         </>
+      )}
+      {!choices && (
+        <Field label="Model">
+          <Button icon={<UndoIcon />} disabled={refreshing} onClick={() => void onRefresh()}>{refreshing ? "Đang lấy" : "Làm mới"}</Button>
+          <small>Nguồn: {agent.model_catalog_source}</small>
+          {agent.model_catalog_error && <small className="fl-setting-error" role="status">Không cập nhật được: {agent.model_catalog_error}</small>}
+        </Field>
       )}
       <Field label="Tham số" resetLabel="Đặt lại tham số" onReset={agent.arguments.length > 0 ? () => edit({ arguments: [] }) : undefined}>
         <Chips label={`Thêm tham số cho ${agent.name}`} placeholder="Không có tham số" chips={chips} onAdd={addArguments} />
@@ -221,22 +234,24 @@ interface AgentRowProps {
   allAgents: Permission;
   onToggle: (name: string, enabled: boolean) => void;
   onSave: SaveLaunch;
+  onRefresh: (name: string) => Promise<void>;
 }
 
-export function AgentRow({ agent, allAgents, onToggle, onSave }: AgentRowProps) {
+export function AgentRow({ agent, allAgents, onToggle, onSave, onRefresh }: AgentRowProps) {
   const id = useId();
   const [isOpen, setOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const { problem, save } = useSaving(onSave);
   return (
     <>
       <div className="fl-setting">
         <span className="fl-setting-icon">
-          <AgentIcon />
+          <AgentBrandIcon family={agent.family} />
         </span>
         <div className="fl-setting-text">
           <div className="st-agent-name">
             <b id={`${id}-name`}>{agent.name}</b>
-            <small className={agent.program_found ? undefined : "fl-setting-error"}>{agentNote(agent)}</small>
+            {agent.program_found ? <ProviderMark provider={agent.provider} /> : <small className="fl-setting-error">{agentNote(agent)}</small>}
             {agent.is_unrestricted && <small className="fl-setting-error">{permissionLabel("full_access")}</small>}
           </div>
           <code className="st-command" data-tip-overflow="">
@@ -256,7 +271,12 @@ export function AgentRow({ agent, allAgents, onToggle, onSave }: AgentRowProps) 
         </div>
       </div>
       <div id={`${id}-fields`} hidden={!isOpen}>
-        {isOpen && <AgentFields agent={agent} allAgents={allAgents} onEdit={(edit) => save(agentChange(agent, edit))} />}
+        {isOpen && <AgentFields agent={agent} allAgents={allAgents} onEdit={(edit) => save(agentChange(agent, edit))} onRefresh={async () => {
+          if (refreshing) return;
+          setRefreshing(true);
+          await onRefresh(agent.name);
+          setRefreshing(false);
+        }} refreshing={refreshing} />}
       </div>
     </>
   );

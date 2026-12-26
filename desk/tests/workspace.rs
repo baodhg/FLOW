@@ -23,6 +23,7 @@ use tauri::{App, Manager};
 use tempfile::TempDir;
 
 const BRANCHES: u32 = 5;
+const INBOX: u32 = 6;
 static SEARCH_CHANNEL: AtomicU32 = AtomicU32::new(100);
 
 type Pages = Arc<Mutex<HashMap<u32, (String, Vec<Value>)>>>;
@@ -56,6 +57,7 @@ impl Desk {
             Terminals::new(Some("/bin/sh".into()), None),
             SettingsFile::new(settings.to_owned()),
             SearchPath::inherited(),
+            settings.with_file_name("home"),
             Confirmation::by(|_, _| false),
         )
         .build(flow_desk::context())
@@ -856,7 +858,15 @@ fn chạy_tại_đây_chụp_điểm_xuất_phát_rồi_đẩy_dòng_nhánh_khi_
         assert_eq!(failure["error"]["code"], "invalid_argument", "{mode}");
     }
     assert_eq!(bench.saved(), saved);
-    assert_eq!(fs::read_dir(bench.at("home")).unwrap().count(), 1);
+    let names = fs::read_dir(bench.at("home")).unwrap();
+    let names = names.map(|entry| entry.unwrap().file_name());
+    let mut others: Vec<_> = names.filter(|name| name != "inbox.json").collect();
+    others.sort();
+    assert_eq!(others, ["agent-hooks.jsonl", "settings.json"]);
+    let inbox = fs::read_to_string(bench.at("home/inbox.json")).unwrap_or_default();
+    for moved in ["feat/x", "one.ts", "old.ts"] {
+        assert!(!inbox.contains(moved), "{moved}");
+    }
 }
 
 #[test]
@@ -1087,4 +1097,62 @@ fn không_đọc_được_tệp_đã_đổi_thì_nêu_nguyên_nhân() {
     let tree = desk.tree(&repo, |tree| tree["files_error"].is_object());
     assert_eq!(tree["files"], json!([]));
     assert!(!tree["files_error"]["causes"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn agent_lỗi_vào_hộp_tin_mở_được_phiên_và_đánh_dấu_đã_đọc() {
+    let bench = Bench::new();
+    bench.repository("repo");
+    bench.settings("exit 3");
+    let desk = bench.desk();
+    let latest = |desk: &Desk| {
+        let pages = desk.pages.lock().unwrap();
+        pages.get(&INBOX).and_then(|page| page.1.last().cloned())
+    };
+    desk.call("watch_inbox", json!({ "output": "__CHANNEL__:6" }))
+        .unwrap();
+    assert_eq!(
+        desk.wait(latest),
+        json!({ "items": [], "dropped": 0, "problems": [] })
+    );
+
+    let session = desk.start_agent(".", json!({ "kind": "here" }));
+    let item = desk.wait(|desk| latest(desk)?["items"].get(0).cloned());
+    assert_eq!(item["kind"], "failed");
+    assert_eq!(item["session"], session["id"]);
+    assert_eq!(item["worktree"], json!(bench.at("repo")));
+    assert_eq!(item["read"], false);
+    desk.wait(|desk| {
+        let inbox = &desk.app.state::<AgentRuntime>().inbox;
+        (!inbox.is_following()).then_some(())
+    });
+
+    desk.call("mark_inbox_read", json!({ "ids": [item["id"]] }))
+        .unwrap();
+    desk.wait(|desk| (latest(desk)?["items"][0]["read"] == true).then_some(()));
+    let kept = fs::read_to_string(bench.at("home/inbox.json")).unwrap();
+    let kept: Value = serde_json::from_str(&kept).unwrap();
+    assert_eq!(kept["items"].as_array().unwrap().len(), 1);
+    assert_eq!(kept["items"][0]["read"], true);
+}
+
+#[test]
+fn cài_đặt_hộp_tin_lưu_qua_ipc_và_giữ_cài_đặt_agent() {
+    let bench = Bench::new();
+    bench.repository("repo");
+    bench.settings("read line");
+    let before = bench.saved();
+    let desk = bench.desk();
+    let mut wanted = desk.call("inbox_settings", json!({})).unwrap();
+    assert_eq!(
+        wanted,
+        json!({ "waiting": true, "done": true, "failed": true, "muted_worktrees": [] })
+    );
+    wanted["waiting"] = json!(false);
+    let saved = desk
+        .call("save_inbox_settings", json!({ "settings": wanted }))
+        .unwrap();
+    assert_eq!(saved, wanted);
+    assert_eq!(bench.saved()["inbox"], json!({ "waiting": false }));
+    assert_eq!(bench.saved()["agents"], before["agents"]);
 }

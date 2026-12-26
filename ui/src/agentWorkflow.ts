@@ -1,4 +1,5 @@
 import { pastedText } from "./agentText.ts";
+import { takesInput } from "./activity.ts";
 import type { AgentSession, BranchStatus } from "./core";
 
 export interface ReviewProgress {
@@ -28,20 +29,20 @@ export const worktreeRevision = (status: BranchStatus | undefined): string => JS
 export const reviewProgress = (record: ReviewProgress | undefined, revision: string): ReviewProgress =>
   record?.revision === revision && revision !== "null" ? record : { revision, checks: "unknown", evidence: "", approved: false };
 
-export interface InboxItem {
+export interface AttentionItem {
   session: AgentSession;
   kind: "failed" | "waiting" | "review";
 }
 
-export function inboxItems(sessions: AgentSession[], branches: BranchStatus[], reviews: Record<string, ReviewProgress>): InboxItem[] {
+export function inboxItems(sessions: AgentSession[], branches: BranchStatus[], reviews: Record<string, ReviewProgress>): AttentionItem[] {
   const seen = new Set<string>();
-  const items: InboxItem[] = [];
+  const items: AttentionItem[] = [];
   for (const session of sessions) {
     if (session.state === "failed" || session.state === "waiting") {
       items.push({ session, kind: session.state });
       continue;
     }
-    if (session.state !== "exited" && session.state !== "stopped") continue;
+    if (session.state !== "done" && session.state !== "exited" && session.state !== "stopped") continue;
     const status = branches.find(({ worktree }) => worktree === session.worktree);
     const progress = reviewProgress(reviews[session.worktree], worktreeRevision(status));
     const hasChanges = status && (status.changed_files > 0 || status.files.length > 0 || status.files_omitted > 0 || status.files_error !== null);
@@ -88,7 +89,7 @@ export function createRequestSender(read: () => Promise<AgentSession[]>, write: 
     sending.add(expected.id);
     try {
       const actual = (await read()).find(({ id }) => id === expected.id);
-      if (!actual || actual.worktree !== expected.worktree || actual.name !== expected.name || actual.provider !== expected.provider || actual.branch !== expected.branch || (actual.state !== "running" && actual.state !== "waiting")) {
+      if (!actual || actual.worktree !== expected.worktree || actual.name !== expected.name || actual.provider !== expected.provider || actual.branch !== expected.branch || !takesInput(actual)) {
         throw new Error("Agent no longer matches the selected live session; choose the recipient again");
       }
       await write(actual.id, pastedText(text));

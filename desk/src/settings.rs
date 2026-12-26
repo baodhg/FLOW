@@ -1,13 +1,14 @@
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
+use flow_local::transcripts::Source;
 use serde_json::{Map, Value};
 
-const OWNER_ONLY: u32 = 0o600;
+use crate::private_file::replace_json;
+
 const INTERFACE: &str = "interface";
 const MAX_NAME_BYTES: usize = 64;
 const MAX_VALUE_BYTES: usize = 256 * 1024;
@@ -28,6 +29,14 @@ impl SettingsFile {
 
     pub fn from_user() -> Self {
         Self::new(user_path())
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn beside(&self, name: &str) -> PathBuf {
+        self.path.with_file_name(name)
     }
 
     pub fn read(&self) -> Result<Map<String, Value>> {
@@ -64,7 +73,47 @@ impl SettingsFile {
         if after == before {
             return Ok(());
         }
-        self.replace(&after)
+        replace_json(&self.path, "settings", &after)
+    }
+
+    pub fn update_checks(&self) -> Result<bool> {
+        update_checks(&self.read()?)
+    }
+
+    pub fn set_update_checks(&self, enabled: bool) -> Result<()> {
+        self.change(|settings| {
+            update_checks(settings)?;
+            if enabled {
+                settings.remove("update_checks");
+            } else {
+                settings.insert("update_checks".into(), Value::Bool(false));
+            }
+            Ok(())
+        })
+    }
+
+    pub fn usage_sources(&self) -> Result<Vec<Source>> {
+        let values = usage_values(&self.read()?)?;
+        Ok(Source::ALL
+            .into_iter()
+            .filter(|s| values.get(s.agent()).and_then(Value::as_bool) == Some(true))
+            .collect())
+    }
+    pub fn set_usage_source(&self, source: Source, enabled: bool) -> Result<()> {
+        self.change(|settings| {
+            let mut values = usage_values(settings)?;
+            if enabled {
+                values.insert(source.agent().into(), Value::Bool(true));
+            } else {
+                values.remove(source.agent());
+            }
+            if values.is_empty() {
+                settings.remove("usage_sources");
+            } else {
+                settings.insert("usage_sources".into(), Value::Object(values));
+            }
+            Ok(())
+        })
     }
 
     pub fn interface(&self) -> Result<Map<String, Value>> {
@@ -107,45 +156,37 @@ impl SettingsFile {
             Ok(())
         })
     }
+}
 
-    fn replace(&self, settings: &Map<String, Value>) -> Result<()> {
-        let folder = self.path.parent().unwrap_or(Path::new("."));
-        let failed = |what: &str| format!("cannot {what} in {}", folder.display());
-        let internal = |what: &str, error: io::Error| {
-            Error::new(ErrorCode::Internal, failed(what)).caused_by(error)
-        };
-        fs::create_dir_all(folder).map_err(|error| internal("create the folder", error))?;
-        let mut contents = serde_json::to_vec_pretty(settings).map_err(|error| {
-            Error::new(ErrorCode::Internal, "cannot encode the settings").caused_by(error)
-        })?;
-        contents.push(b'\n');
-        let temporary = self
-            .path
-            .with_extension(format!("json.{}.tmp", std::process::id()));
-        let written = write_private(&temporary, &contents)
-            .map_err(|error| internal("write the settings", error))
-            .and_then(|()| {
-                fs::rename(&temporary, &self.path)
-                    .map_err(|error| internal("replace the settings", error))
-            });
-        if written.is_err() {
-            let _ = fs::remove_file(&temporary);
-        }
-        written
+fn update_checks(settings: &Map<String, Value>) -> Result<bool> {
+    match settings.get("update_checks") {
+        None => Ok(true),
+        Some(Value::Bool(enabled)) => Ok(*enabled),
+        Some(_) => Err(Error::new(
+            ErrorCode::InvalidArgument,
+            "update_checks must be a boolean",
+        )),
     }
 }
 
-fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
+fn usage_values(settings: &Map<String, Value>) -> Result<Map<String, Value>> {
+    match settings.get("usage_sources") {
+        None => Ok(Map::new()),
+        Some(Value::Object(values)) => {
+            for source in Source::ALL {
+                require(
+                    values.get(source.agent()).is_none_or(Value::is_boolean),
+                    ErrorCode::InvalidArgument,
+                    || format!("usage_sources.{} must be a boolean", source.agent()),
+                )?;
+            }
+            Ok(values.clone())
+        }
+        _ => Err(Error::new(
+            ErrorCode::InvalidArgument,
+            "usage_sources must be an object",
+        )),
     }
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(OWNER_ONLY)
-        .open(path)?;
-    file.write_all(contents)
 }
 
 fn not_an_object() -> Error {
