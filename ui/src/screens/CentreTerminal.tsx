@@ -2,11 +2,12 @@ import { useEffect } from "react";
 import type { KeyboardEvent } from "react";
 import { IconButton, SplitDownIcon, SplitRightIcon, ToPanelIcon } from "../kit";
 import { currentTab, panesOf } from "../terminalLayout";
+import { AttachSelection } from "./AttachSelection";
 import { TerminalOmitted } from "./TerminalOmitted";
 import { TerminalPanes, useSessionStates } from "./TerminalPanel";
 import type { Terminals } from "./useTerminals";
 
-export function CentreTerminal({ terminals, isCurrent, onLower }: { terminals: Terminals; isCurrent: boolean; onLower: () => void }) {
+export function CentreTerminal({ terminals, isCurrent, onLower, onContext }: { terminals: Terminals; isCurrent: boolean; onLower: () => void; onContext: (text: string) => void }) {
   const tab = currentTab(terminals.tabs);
   const states = useSessionStates(terminals);
   const { active } = terminals;
@@ -27,6 +28,7 @@ export function CentreTerminal({ terminals, isCurrent, onLower }: { terminals: T
     <div className="ws-terminal" onKeyDownCapture={onKeyDown}>
       <header className="ws-bar">
         <i />
+        <AttachSelection read={() => (active === undefined ? undefined : terminals.session(active)?.selectedText()) || undefined} onAttach={onContext} />
         <TerminalOmitted states={panesOf(tab.tree).map(states)} />
         <IconButton label="Chia ô sang phải" shortcut="⌘D" onClick={() => terminals.split("row")}>
           <SplitRightIcon />

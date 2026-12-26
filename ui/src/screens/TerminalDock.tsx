@@ -35,6 +35,7 @@ interface TerminalDockProps {
   focusTurn: number;
   layout: DockLayout;
   onLayout: (layout: DockLayout) => void;
+  onContext?: (text: string) => void;
 }
 
 export function TerminalDock({ terminals, layout, onLayout, output, ...panel }: TerminalDockProps) {

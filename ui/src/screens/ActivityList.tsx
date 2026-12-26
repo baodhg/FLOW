@@ -1,11 +1,12 @@
 import { useState } from "react";
+import type { ReviewItem } from "../agentWorkflow";
 import { groupByState, needsAttention, problemOf, treeActivity, unassigned } from "../activity";
 import type { TreeActivity } from "../activity";
 import { providerLabel } from "../agentText";
 import type { BranchStatus, ChangedFile, Failure, WorktreeList } from "../core";
 import { count } from "../format";
 import { AgentBrandIcon, AgentIcon, ChevronDownIcon, ClockIcon, IconButton, RefreshIcon, SegmentedControl, StatusIcon, WorktreeIcon } from "../kit";
-import { AgentAge, AgentState, BranchTrail, ProviderMark, agentTip, stateName } from "./AgentParts";
+import { AgentAge, AgentState, BranchTrail, ProviderMark, ReviewMark, agentTip, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
 import { HistoryList } from "./HistoryList";
 import type { HistoryListProps } from "./HistoryList";
@@ -26,8 +27,10 @@ interface ActivityListProps {
   failure: Failure | undefined;
   sessions: ShownAgent[];
   branches: BranchStatus[];
+  reviews: ReviewItem[];
   shownSession: number | undefined;
   onSession: (session: ShownAgent) => void;
+  onReview: (worktree: string) => void;
   onChange: (worktree: string, path: string) => void;
 }
 
@@ -118,7 +121,7 @@ function FilesProblem({ error }: { error: NonNullable<TreeActivity["error"]> }) 
   );
 }
 
-export function ActivityList({ list, failure, sessions, branches, shownSession, onSession, onChange }: ActivityListProps) {
+export function ActivityList({ list, failure, sessions, branches, reviews, shownSession, onSession, onReview, onChange }: ActivityListProps) {
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const placeOf = (path: string) => list.data?.worktrees.find((item) => item.path === path);
   const nameOf = (id: number) => sessions.find((session) => session.id === id)?.name ?? `#${id}`;
@@ -134,8 +137,9 @@ export function ActivityList({ list, failure, sessions, branches, shownSession, 
     const item = placeOf(session.worktree);
     const { files, omitted, isShared, error } = treeActivity(session, sessions, branches);
     const isShown = session.id === shownSession;
+    const review = reviews.find((item) => item.session.id === session.id);
     return (
-      <li key={session.id} className="ac-agent">
+      <li key={session.id} className="ac-agent aw-row">
         <button
           type="button"
           className="ws-session"
@@ -157,6 +161,7 @@ export function ActivityList({ list, failure, sessions, branches, shownSession, 
             <BranchTrail status={ownTrail(session, sessions, branches)} branch={item?.branch ?? session.branch} />
           </span>
         </button>
+        {review && <ReviewMark reason={review.reason} onOpen={() => onReview(session.worktree)} />}
         {error ? (
           <FilesProblem error={error} />
         ) : (
@@ -212,7 +217,7 @@ export function ActivityList({ list, failure, sessions, branches, shownSession, 
 export function SidebarLists({ onChange, root, shownPast, onPast, ...tree }: WorktreeTreeProps & Pick<ActivityListProps, "onChange"> & Omit<HistoryListProps, "turn" | "active">) {
   const [shown, setShown] = useState<"worktrees" | "agents" | "history">("worktrees");
   const [historyTurn, setHistoryTurn] = useState(0);
-  const isWanted = needsAttention(tree.sessions);
+  const isWanted = needsAttention(tree.sessions) || tree.reviews.length > 0;
   return (
     <>
       <header className="ac-head">
@@ -226,7 +231,7 @@ export function SidebarLists({ onChange, root, shownPast, onPast, ...tree }: Wor
               value: "agents",
               label: "Agent",
               icon: (
-                <span className="ac-mark" data-wanted={isWanted || undefined} role={isWanted ? "img" : undefined} aria-label={isWanted ? "Có phiên đang chờ hoặc lỗi" : undefined}>
+                <span className="ac-mark" data-wanted={isWanted || undefined} role={isWanted ? "img" : undefined} aria-label={isWanted ? "Có phiên đang chờ, lỗi hoặc cần review" : undefined}>
                   <AgentIcon />
                 </span>
               ),

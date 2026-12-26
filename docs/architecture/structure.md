@@ -270,6 +270,11 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/pastSessions.ts` | Ghép phiên đang mở theo họ CLI và mã, nhóm phiên cũ theo ngày, lý do không tiếp tục được, tô chỗ khớp, ghép trang |
 | `ui/src/pastSessions.test.ts` | Test ghép phiên đang mở, nhóm ngày, lý do khoá, đếm tệp bỏ qua, tô chỗ khớp, ghép trang |
 | `ui/src/activity.ts` | Nhận biết phiên còn hoạt động, nhóm phiên theo trạng thái, chia tệp cho từng phiên và phần không gán |
+| `ui/src/agentWorkflow.ts` | Phiên cần review, trạng thái nghiệm thu trong bộ nhớ, ghép ngữ cảnh và gửi yêu cầu vào đúng agent |
+| `ui/src/agentWorkflow.test.ts` | Test phiên cần review và lý do, mất hiệu lực nghiệm thu, giới hạn ngữ cảnh và lỗi gửi terminal |
+| `ui/src/screens/AttachSelection.tsx` | Nút giao việc kèm phần đang chọn trong terminal hoặc tệp |
+| `ui/src/screens/agentWorkflowScreens.test.ts` | Test ký hiệu cần review ở thanh bên, chọn agent nhận và trạng thái của bảng giao việc |
+| `ui/src/screens/AgentRequest.tsx` | Bảng xem trước yêu cầu, chọn phiên nhận, nhà cung cấp và gửi vào terminal agent |
 | `ui/src/activity.test.ts` | Test nhóm phiên, nhãn ước đoán và số tệp không hiện |
 | `ui/src/updates.ts` | Lịch kiểm khi mở và sau mỗi 24 giờ |
 | `ui/src/updates.test.ts` | Đồng hồ giả kiểm lịch và huỷ lịch |

@@ -3,10 +3,11 @@ import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { copyText } from "../clipboard";
 import { sessionMenu, tabMenu, treeMenu } from "../contextMenus";
 import type { MenuSpec } from "../contextMenus";
-import { pastedText } from "../agentText";
+import { createRequestSender, reviewItems, reviewProgress, worktreeRevision } from "../agentWorkflow";
+import type { AgentRequest as Request, ReviewProgress } from "../agentWorkflow";
 import { hasMoved, listedBranches, trailText, versionOf } from "../branchTrail";
 import type { BranchGroups } from "../branchTrail";
-import { failureReason, forgetAgentSession, openRelease, stopAgentSession, stopWorktreeCommand, writeTerminal } from "../core";
+import { failureReason, forgetAgentSession, listAgentSessions, openRelease, stopAgentSession, stopWorktreeCommand, writeTerminal } from "../core";
 import type { AgentSession, CompareMode, Failure, InboxItem, Meta, OpenedFolder, PastSession, WorktreeChoice } from "../core";
 import type { InterfaceStore } from "../interfaceStore";
 import {
@@ -44,7 +45,7 @@ import {
   clamp,
 } from "../kit";
 import type { Command, DiffMode, ShellLayout } from "../kit";
-import { pathIn } from "../searchHits";
+import { nameIn, pathIn } from "../searchHits";
 import type { SplitDirection } from "../terminalLayout";
 import { activeTab, closeGroup, closeTab, groupOf, isPassing, moveTab, moveToSide, openTab, resizeGroups, selectGroup, selectTab, splitGroup, tabKey, tabsOf, tabsToClose } from "../workspaceLayout";
 import type { Centre, CloseScope, WorkTab } from "../workspaceLayout";
@@ -55,6 +56,7 @@ import type { WorkspaceState } from "../workspaceState";
 import { SidebarLists } from "./ActivityList";
 import { AgentFace } from "./AgentParts";
 import { AgentTab } from "./AgentTab";
+import { AgentRequest } from "./AgentRequest";
 import { CentreTerminal } from "./CentreTerminal";
 import { CommandState, CommandTab } from "./CommandTab";
 import { CommentsPanel } from "./CommentsPanel";
@@ -77,7 +79,7 @@ import type { RightPanel } from "./SideBars";
 import { TabGroups } from "./TabGroups";
 import type { TabFace } from "./TabGroups";
 import { START_DOCK, TerminalDock, isDockLayout, unfolded } from "./TerminalDock";
-import { isActive, takesInput } from "./useAgents";
+import { isActive } from "./useAgents";
 import type { Agents, ShownAgent } from "./useAgents";
 import { useCodeSearch } from "./useCodeSearch";
 import type { SearchToggle } from "./useCodeSearch";
@@ -177,6 +179,20 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const [goals, setGoals] = useState<Record<string, FileGoal>>({});
   const [pastTitles, setPastTitles] = useState<ReadonlyMap<string, string>>(new Map());
   const [creating, setCreating] = useState<{ worktree: WorktreeChoice & { id: string }; anchor?: DOMRect }>();
+  const [request, setRequest] = useState<{ root: string; draft: Request }>();
+  const [sendRequest] = useState(() => createRequestSender(listAgentSessions, writeTerminal));
+  const [records, setRecords] = useState<Record<string, Record<string, ReviewProgress>>>({});
+  const reviews = records[root ?? ""] ?? {};
+  const record = (path: string, progress: ReviewProgress) => {
+    if (root === undefined) return;
+    setRecords((all) => ({ ...all, [root]: { ...all[root], [path]: progress } }));
+  };
+  const compose = (draft: Request) => {
+    if (root === undefined) return;
+    onShow();
+    setContextFailure(undefined);
+    setRequest({ root, draft });
+  };
   const [contextFailure, setContextFailure] = useState<string>();
   const frame = useRef<HTMLDivElement>(null);
   const middle = useRef<HTMLDivElement>(null);
@@ -234,6 +250,12 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   });
   const showComments = useStable(() => showRight("comments"));
   const search = useCodeSearch(list.data, searchToggles, onRead, openHit);
+  const attach = (worktree: string, label: string, first: number, lines: string[]) => {
+    const source = choices.find(({ id }) => id === worktree)?.path ?? (worktree === ROOT ? root : undefined);
+    if (source === undefined) return setContextFailure(`Không còn worktree ${worktree}`);
+    compose({ worktree: source, instruction: "", attachments: [{ worktree: source, label, first, lines }] });
+  };
+  const terminalContext = (worktree: string) => (text: string) => attach(worktree, "Terminal selection", 1, text.split("\n"));
 
   const statusOf = (worktree: string | undefined) => {
     const path = choices.find(({ id }) => id !== null && id === worktree)?.path;
@@ -254,6 +276,14 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const compare = useStable((key: string, mode: CompareMode) => setModes((all) => ({ ...all, [key]: mode })));
   const modeOf = (worktree: string | undefined, branch?: string) => usableMode(modes[reviewKey(worktree ?? "", branch)], (statusOf(worktree)?.start ?? null) !== null, branch);
 
+  const openReview = (path: string) => {
+    const worktree = idAt(path);
+    pickWorktree(worktree);
+    compare(reviewKey(worktree), "against_base");
+    showComments();
+  };
+  const awaitingReview = reviewItems(sessions.filter((session) => choices.some(({ id, path }) => id !== null && path === session.worktree)), agents.branches, reviews);
+
   const refreshAll = useStable(() => {
     list.reload();
     setFileTurn((turn) => turn + 1);
@@ -265,7 +295,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     lastSessionSignature.current = sessionSignature;
     refreshAll();
   }, [sessionSignature]);
-  const branchSignature = agents.branches.map((status) => `${status.worktree}:${status.current?.branch}:${versionOf(status)}`).join();
+  const branchSignature = agents.branches.map((status) => worktreeRevision(status)).join();
   const lastBranchSignature = useRef(branchSignature);
   useEffect(() => {
     if (lastBranchSignature.current === branchSignature) return;
@@ -297,15 +327,6 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     pickSession(session);
   };
 
-  const target = here.filter(takesInput).find((session) => shown?.kind === "agent" && shown.session === session.id) ?? here.find(takesInput);
-  const send = target
-    ? async ({ text }: { text: string }) => {
-        await writeTerminal(target.id, pastedText(text));
-        await writeTerminal(target.id, "\r");
-        pickSession(target);
-      }
-    : undefined;
-
   const newTerminal = () => {
     onShow();
     setOutput(undefined);
@@ -327,6 +348,8 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const closeTerminal = (tab: WorkTab) => (tab.kind === "terminal" ? terminals.at(centreSet(tab.id), tab.worktree).closeTab(tab.id) : close(tab));
 
   const own: (Command & { run: () => void; isOff?: boolean })[] = [
+    { id: "ws:review", label: "Diff cần review", group: "Workspace", icon: <DiffIcon />, run: () => openReview(awaitingReview[0]!.session.worktree), isOff: awaitingReview.length === 0 },
+    { id: "ws:request", label: "Giao việc kèm ngữ cảnh", group: "Workspace", icon: <AgentIcon />, run: () => choice && compose({ worktree: choice.path, instruction: "", attachments: [] }), isOff: !choice },
     { id: "ws:agent", label: "Phiên agent mới", group: "Workspace", icon: <PlusIcon />, shortcut: "⌘N", run: () => askAgent(), isOff: !choice },
     { id: "ws:terminal", label: "Terminal mới", group: "Workspace", icon: <TerminalIcon />, shortcut: "⌃⇧`", run: newTerminal, isOff: !folder },
     { id: "ws:diff", label: "Diff của worktree", group: "Workspace", icon: <DiffIcon />, run: () => pickWorktree(place), isOff: !choice },
@@ -417,9 +440,9 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     if (tab.kind === "diff" && isFolderAt(tab.worktree)) return folderChanges(tab.worktree);
     if (tab.kind === "diff") return <DiffTab key={tabKey(tab)} shelf={shelf} worktree={tab.worktree} branch={tab.branch} mode={diffMode} onMode={setDiffMode} onComments={showComments} onOpenFile={openFile} />;
     if (tab.kind === "file") {
-      return <FileTab key={tab.path} path={tab.path} worktree={tab.worktree} goal={lines[tab.path]} version={`${search.meta?.request_id}:${fileTurn}`} hits={search.hits} current={search.current} step={search.step} />;
+      return <FileTab key={tab.path} path={tab.path} worktree={tab.worktree} goal={lines[tab.path]} version={`${search.meta?.request_id}:${fileTurn}`} hits={search.hits} current={search.current} step={search.step} onContext={(first, lines) => attach(tab.worktree, nameIn(tab.worktree, tab.path), first, lines)} />;
     }
-    if (tab.kind === "terminal") return <CentreTerminal key={tab.id} terminals={terminals.at(centreSet(tab.id), tab.worktree)} isCurrent={isCurrent && isShown} onLower={() => lower(tab.id)} />;
+    if (tab.kind === "terminal") return <CentreTerminal key={tab.id} terminals={terminals.at(centreSet(tab.id), tab.worktree)} isCurrent={isCurrent && isShown} onLower={() => lower(tab.id)} onContext={terminalContext(tab.worktree)} />;
     if (tab.kind === "history") return pastTitles.has(tab.session) ? <HistoryTab key={tab.session} id={tab.session} agents={agents} onResumed={created} onOpen={pickSession} /> : null;
     if (tab.kind === "command") {
       const found = commandAt(tab.terminal);
@@ -432,7 +455,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
       update((current) => withoutWorktree(current, tab.worktree));
       list.reload();
     };
-    return <AgentTab key={session.id} session={session} trail={ownTrail(session, sessions, agents.branches)} branch={branchHere(session)} terminal={session.has_started ? agents.terminal(session) : undefined} setup={!session.has_started && session.setup ? agents.commandTerminal(session.setup.terminal, session.worktree) : undefined} isCurrent={isCurrent && isShown} onCommand={(terminal) => show({ kind: "command", terminal, worktree: tab.worktree })} onChanged={agents.refresh} onRemoved={removed} />;
+    return <AgentTab key={session.id} session={session} trail={ownTrail(session, sessions, agents.branches)} branch={branchHere(session)} terminal={session.has_started ? agents.terminal(session) : undefined} setup={!session.has_started && session.setup ? agents.commandTerminal(session.setup.terminal, session.worktree) : undefined} isCurrent={isCurrent && isShown} onCommand={(terminal) => show({ kind: "command", terminal, worktree: tab.worktree })} onChanged={agents.refresh} onRemoved={removed} onRequest={(text) => compose({ worktree: session.worktree, instruction: "", attachments: text ? [{ worktree: session.worktree, label: `Terminal ${session.name}`, first: 1, lines: text.split("\n") }] : [] })} onReview={() => openReview(session.worktree)} />;
   };
 
   const contextMenu = useContextMenu();
@@ -560,7 +583,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
             branch={branch}
             mode={modeOf(worktree, branch)}
             hasStart={(statusOf(worktree)?.start ?? null) !== null}
-            version={versionOf(statusOf(worktree), branch)}
+            version={branch === undefined ? worktreeRevision(statusOf(worktree)) : versionOf(statusOf(worktree), branch)}
             onMode={compare}
             goal={branch === undefined ? goals[worktree ?? ""] : undefined}
             onGoal={dropGoal}
@@ -589,7 +612,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
               onWorktree={pickWorktree}
               onFile={openFile}
             />
-            {folder && <SidebarLists root={root} shownPast={shown?.kind === "history" ? shown.session : undefined} onPast={openPast} onChange={openChange} list={list} failure={agents.failure} sessions={sessions} branches={agents.branches} selected={selected} shownSession={shown?.kind === "agent" ? shown.session : undefined} onWorktree={pickWorktree} onSession={(session: ShownAgent) => pickSession(session)} onNewAgent={askAgent} onTreeMenu={openTreeMenu} onSessionMenu={openSessionMenu} />}
+            {folder && <SidebarLists reviews={awaitingReview} root={root} shownPast={shown?.kind === "history" ? shown.session : undefined} onPast={openPast} onChange={openChange} list={list} failure={agents.failure} sessions={sessions} branches={agents.branches} selected={selected} shownSession={shown?.kind === "agent" ? shown.session : undefined} onWorktree={pickWorktree} onReview={openReview} onSession={(session: ShownAgent) => pickSession(session)} onNewAgent={askAgent} onTreeMenu={openTreeMenu} onSessionMenu={openSessionMenu} />}
           </Sidebar>
         }
       >
@@ -620,6 +643,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
                 outputs={here.filter(({ has_started }) => has_started).map((session) => ({ id: session.id, name: session.name, family: session.family, session: agents.terminal(session) }))}
                 output={here.some(({ id }) => id === output) ? output : undefined}
                 onOutput={setOutput}
+                onContext={terminalContext(place)}
                 onRaise={(tab) => update((current) => terminalToCentre(current, place, tab))}
                 focusTurn={focusTurn}
                 layout={dock}
@@ -645,10 +669,10 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
                 {folder ? (
                   <ReviewView shelf={shelf} worktree={selected} branch={viewed}>
                     {right.panel === "files" && <FilesPanel worktree={place} title={branchOf(place)} current={shown?.kind === "file" ? shown.path : undefined} onOpen={(path, isPinned) => show({ kind: "file", path, worktree: place, isPreview: !isPinned })} />}
-                    {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} />}
+                    {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} onContext={(hit) => attach(hit.repository, nameIn(hit.repository, hit.path), hit.start_line, hit.text.split("\n"))} />}
                     {right.panel === "changes" && isFolderAt(selected) && folderChanges(selected!)}
                     {right.panel === "changes" && !isFolderAt(selected) && <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} />}
-                    {right.panel === "comments" && <CommentsPanel agent={target?.name} onSend={send} onShow={showDiff} />}
+                    {right.panel === "comments" && <CommentsPanel key={reviewKey(place, viewed)} progress={reviewProgress(reviews[choice?.path ?? ""], worktreeRevision(statusOf(place)))} onProgress={(progress) => choice && record(choice.path, progress)} onCompose={compose} onShow={showDiff} />}
                   </ReviewView>
                 ) : (
                   <div className="fl-card" />
@@ -659,6 +683,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
           <RightIcons shown={right.isOpen ? right.panel : undefined} comments={comments} onPick={toggleRight} lead={<InboxBell feed={inbox} trees={choices} onOpen={openInboxItem} />} />
         </div>
       </AppShell>
+      {request && request.root === root && <AgentRequest key={root} request={request.draft} tree={choices.find(({ path }) => path === request.draft.worktree)} sessions={sessions} onSend={async (session, text) => { await sendRequest(session, text); pickSession(session); }} onClose={() => setRequest(undefined)} />}
       <InboxToasts feed={inbox} trees={choices} onOpen={openInboxItem} host={frame.current?.closest(".fl-root")} />
       {contextMenu.menu && <ContextMenu menu={contextMenu.menu} onClose={contextMenu.close} />}
       {contextFailure && <div className="ws-context-error" role="alert">{contextFailure}</div>}

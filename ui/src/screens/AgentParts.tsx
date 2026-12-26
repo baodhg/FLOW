@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
+import type { ButtonHTMLAttributes } from "react";
 import { isCloudProvider, providerLabel, runningTime } from "../agentText";
 import { hasMoved, trailText } from "../branchTrail";
-import type { BranchStatus } from "../core";
+import type { AgentFamily, BranchStatus } from "../core";
 import { count, exactTime, shortAge } from "../format";
-import { AgentBrandIcon, BranchIcon, CloudIcon, MachineIcon, QuestionIcon, StatusIcon } from "../kit";
+import { AgentBrandIcon, BranchIcon, CheckIcon, CloudIcon, DiffIcon, IconButton, MachineIcon, QuestionIcon, StatusIcon } from "../kit";
 import type { StatusIconState } from "../kit";
 import { isActive } from "./useAgents";
 import type { ShownAgent } from "./useAgents";
@@ -42,6 +43,36 @@ export function ProviderMark({ provider }: { provider: string }) {
     </span>
   );
 }
+
+interface AgentChoiceProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  family: AgentFamily | null;
+  name: string;
+  provider: string | undefined;
+  detail?: string;
+  isPicked: boolean;
+}
+
+export function AgentChoice({ family, name, provider, detail, isPicked, ...rest }: AgentChoiceProps) {
+  return (
+    <button type="button" role="radio" aria-checked={isPicked} {...rest}>
+      <AgentBrandIcon family={family} />
+      <span>
+        <b>
+          {name}
+          {provider !== undefined && <ProviderMark provider={provider} />}
+        </b>
+        {detail && <small>{detail}</small>}
+      </span>
+      {isPicked && <CheckIcon />}
+    </button>
+  );
+}
+
+export const ReviewMark = ({ reason, onOpen }: { reason: string; onOpen: () => void }) => (
+  <IconButton className="aw-review-mark" label="Cần review thay đổi" data-tip={`Cần review thay đổi\n${reason}`} onClick={onOpen}>
+    <DiffIcon />
+  </IconButton>
+);
 
 export function AgentAge({ session }: { session: ShownAgent }) {
   const [now, setNow] = useState(Date.now);
