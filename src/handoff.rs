@@ -179,6 +179,10 @@ impl Handoff {
         &self.0.task.id
     }
 
+    pub fn branch(&self) -> &str {
+        &self.0.source.branch
+    }
+
     pub fn status(&self) -> &str {
         &self.0.task.status
     }

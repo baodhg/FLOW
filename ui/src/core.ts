@@ -1,3 +1,4 @@
+import type { HandoffRead } from "./handoff";
 import type { AskEvent } from "./ask";
 import type { ModelState } from "./modelState";
 import type { UsageCommands } from "./agentUsage.ts";
@@ -444,6 +445,8 @@ interface Commands extends McpCommands, UsageCommands {
   stop_agent_session: { input: { id: number }; output: null };
   stop_worktree_command: { input: { terminal: number }; output: null };
   remove_agent_worktree: { input: { id: number; confirmed: boolean; archive_failed_confirmed?: boolean }; output: null };
+  list_handoffs: { input: { worktree: string }; output: [string, string][] };
+  read_handoff: { input: { worktree: string; task: string }; output: HandoffRead };
   list_worktrees: { input: undefined; output: Success<WorktreeList> };
   folder_changes: { input: { worktree: string }; output: FolderChanges };
   read_interface: { input: undefined; output: Record<string, unknown> };
@@ -502,6 +505,8 @@ export const listFiles = (worktree: string) => call("list_files", { worktree });
 export const readInterface = () => call("read_interface");
 export const saveInterface = (name: string, value: unknown) => call("save_interface", { name, value });
 export const readFile = (path: string) => call("read_file", { path });
+export const listHandoffs = (worktree: string) => call("list_handoffs", { worktree });
+export const readHandoff = (worktree: string, task: string) => call("read_handoff", { worktree, task });
 export const listWorktrees = () => call("list_worktrees");
 export const readFolderChanges = (worktree: string) => call("folder_changes", { worktree });
 export const readDiff = (worktree: string, mode: CompareMode, branch?: string) => call("read_diff", { worktree, mode, branch: branch ?? null });

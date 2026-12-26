@@ -18,6 +18,7 @@ pub mod mcp_access;
 pub mod mcp_protocol;
 mod mcp_tools;
 mod mcp_worktree;
+pub use mcp_worktree::Worktree as WorktreeBinding;
 pub mod output;
 pub mod page;
 pub mod past_sessions;

@@ -739,6 +739,13 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 
 ## Bản bàn giao Handoff v1
 
+`list_handoffs` nhận mã `worktree` của Desk và trả danh sách cặp mã nhiệm vụ, trạng thái. `read_handoff` nhận cùng mã cây và mã `task`, trả `HandoffRead`. Chỉ đọc từ kho của repo gốc.
+
+| Trường | Kiểu | Ý nghĩa |
+|---|---|---|
+| `HandoffRead.document` | `Handoff` | Bản v1 đã qua kiểm tra |
+| `HandoffRead.target` | đường dẫn hoặc null | Worktree duy nhất của repo có nhánh đã lưu và còn trong phạm vi Desk. Null thì chặn gửi |
+
 `HandoffStore` quản lý bản mới nhất theo thư mục repo và mã nhiệm vụ.
 
 `Handoff` mô tả một nhiệm vụ giữa các phiên. `version` là 1. `task` mang mã `id`, mục tiêu `goal` và trạng thái `status`. `source` nêu agent, dự án, nhãn worktree, nhánh, commit và trạng thái qua `agent`, `project`, `worktree`, `branch`, `commit`, `state`.

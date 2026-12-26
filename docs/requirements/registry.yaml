@@ -183,7 +183,7 @@ requirements:
   - id: REQ-017
     title: Lưu và tiếp tục từ bản bàn giao nhiệm vụ trên máy
     decision: agreed
-    source: "Người dùng duyệt ngày 2026-12-26 cho mở sớm riêng P3 theo ADR-0019, các phần còn lại chờ cổng M5"
+    source: "Người dùng duyệt ngày 2026-12-26 mở sớm P3 theo ADR-0019 và riêng phần giao việc thủ công P4 v3 trong Desk kèm Motion mini theo ADR-0022. Các phần còn lại chờ cổng M5"
     milestone: M5
     delivery: partial
     acceptance:
@@ -192,7 +192,11 @@ requirements:
       - Chỉ đọc bản bàn giao và nguồn người dùng cho phép; không tự nạp lịch sử trò chuyện
       - Bằng chứng chỉ lưu hash kèm tham chiếu tới worktree hoặc commit, không lưu nội dung diff
       - Nếu worktree bị xoá thì không thể xem lại diff từ tham chiếu đó
-    evidence: [docs/decisions/ADR-0019-handoff-checkpoints.md, src/handoff_store.rs, src/handoff_cli.rs, tests/handoff.rs, src/handoff.rs]
+      - Desk chỉ đọc bản v1 của repo gốc, chặn sai cây hoặc nhánh, chỉ cho mở đúng worktree nếu còn trong phạm vi
+      - Người dùng chọn phiên Claude hoặc Codex khác cùng worktree, xem nhà cung cấp, bản gửi nguyên văn, kết quả do agent báo và tên hoặc số mục không gửi
+      - Dùng hộp Giao việc của REQ-047, kiểm lại trước khi gửi, chỉ hiện biên nhận sau khi terminal xác nhận và nêu nguyên nhân khi lỗi
+      - Không tự tiếp quản hoặc mở rộng quyền lưu, chạy lệnh hay kết nối
+    evidence: [docs/decisions/ADR-0022-desk-handoff.md, desk/src/handoffs.rs, desk/tests/ipc.rs, ui/src/handoff.test.ts, ui/src/screens/agentWorkflowScreens.test.ts, docs/decisions/ADR-0019-handoff-checkpoints.md, src/handoff_store.rs, src/handoff_cli.rs, tests/handoff.rs, src/handoff.rs]
 
   - id: REQ-018
     title: Agent và trình soạn thảo dùng chung các công cụ chỉ đọc qua MCP

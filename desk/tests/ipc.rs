@@ -599,3 +599,176 @@ fn tắt_kiểm_tra_bản_mới_trong_cài_đặt_cá_nhân() {
         true
     );
 }
+
+#[test]
+fn danh_sách_bàn_giao_chỉ_đọc_repo_git_trong_phạm_vi_đang_mở() {
+    let root = TempDir::new().unwrap();
+    let project = root.path().join("project");
+    let repo = project.join("repo");
+    repository(&repo);
+    repository(&root.path().join("other"));
+    let desk = Desk::open(Some(&project));
+    assert_eq!(
+        desk.call("list_handoffs", json!({"worktree":"repo"}))
+            .unwrap(),
+        json!([])
+    );
+    assert!(!desk.home.path().join(".flow-local").exists());
+    for worktree in [".", "../other", "repo/src"] {
+        let failure = desk
+            .call("list_handoffs", json!({"worktree":worktree}))
+            .unwrap_err();
+        assert!(failure["error"]["message"].is_string());
+    }
+    let missing = desk
+        .call("read_handoff", json!({"worktree":"repo","task":"loan"}))
+        .unwrap_err();
+    assert_eq!(missing["error"]["code"], "invalid_argument");
+}
+
+#[cfg(test)]
+fn save_handoff(desk: &Desk, repo: &Path, branch: &str) -> Value {
+    use flow_local::handoff::Handoff;
+    use flow_local::handoff_store::HandoffStore;
+
+    let document = json!({
+        "version":1, "task":{"id":"fix","goal":"Review","status":"blocked"},
+        "source":{"agent":"codex","project":"project","worktree":"label","branch":branch,"commit":"unknown","state":"dirty"},
+        "decisions":[],"constraints":[],"completed":[],"in_progress":["tests"],
+        "pending":[],"files":["src/a.ts"],"attempts":[],"verification":[],
+        "unknowns":[],"omissions":[],"next":"Review the failure"
+    });
+    let record = Handoff::read(document.to_string().as_bytes()).unwrap();
+    HandoffStore::open(repo, desk.home.path())
+        .unwrap()
+        .change(None, Some(&record))
+        .unwrap();
+    document
+}
+
+#[test]
+fn bàn_giao_dùng_kho_gốc_và_chỉ_mở_đúng_nhánh_trong_cùng_repo() {
+    let root = TempDir::new().unwrap();
+    let repo = root.path().join("one/repo");
+    let other = root.path().join("two/repo");
+    repository(&repo);
+    repository(&other);
+    git(&repo, &["worktree", "add", "-b", "feat/x", "../tree"]);
+    git(&other, &["worktree", "add", "-b", "feat/x", "../tree"]);
+    let desk = Desk::open(Some(root.path()));
+    let document = save_handoff(&desk, &repo, "feat/x");
+    let tree = root.path().join("one/tree").canonicalize().unwrap();
+    for worktree in ["one/repo", "one/tree"] {
+        assert_eq!(
+            desk.call("list_handoffs", json!({"worktree":worktree}))
+                .unwrap(),
+            json!([["fix", "blocked"]])
+        );
+        assert_eq!(
+            desk.call("read_handoff", json!({"worktree":worktree,"task":"fix"}))
+                .unwrap(),
+            json!({"document":document,"target":tree})
+        );
+    }
+    assert!(
+        desk.call("read_handoff", json!({"worktree":"two/tree","task":"fix"}))
+            .is_err()
+    );
+    let permission = desk.home.path().join(".flow-local/handoffs");
+    let file = fs::read_dir(permission)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let before = fs::read(&file).unwrap();
+    git(&tree, &["switch", "-c", "different"]);
+    let read = || desk.call("read_handoff", json!({"worktree":"one/repo","task":"fix"}));
+    assert_eq!(read().unwrap(), json!({"document":document,"target":null}));
+    assert_eq!(before, fs::read(&file).unwrap());
+    fs::write(&file, "{").unwrap();
+    assert!(read().is_err());
+    assert!(
+        desk.call("list_handoffs", json!({"worktree":"one/tree"}))
+            .is_err()
+    );
+}
+
+#[test]
+fn bàn_giao_từ_cây_ngoài_chỉ_mở_cây_gốc_đã_chọn_và_kiểm_lại_liên_kết() {
+    let root = TempDir::new().unwrap();
+    let repo = root.path().join("repo");
+    repository(&repo);
+    git(
+        &repo,
+        &["worktree", "add", "-b", "feat/x", "../trees/topic"],
+    );
+    let tree = root.path().join("trees/topic").canonicalize().unwrap();
+    let desk = Desk::open(Some(&repo));
+    let document = save_handoff(&desk, &repo, "main");
+    let read = || desk.call("read_handoff", json!({"worktree":tree,"task":"fix"}));
+    assert!(read().is_err());
+    desk.app
+        .state::<flow_desk::agents::AgentRuntime>()
+        .registry
+        .set_worktree_directory(tree.parent().unwrap())
+        .unwrap();
+    assert_eq!(
+        read().unwrap(),
+        json!({"document":document,"target":repo.canonicalize().unwrap()})
+    );
+    fs::write(repo.join(".git/worktrees/topic/gitdir"), "broken").unwrap();
+    assert!(read().is_err());
+}
+
+#[test]
+fn bàn_giao_không_trả_đích_ngoài_phạm_vi_hoặc_có_nhiều_cây_trùng_nhánh() {
+    let root = TempDir::new().unwrap();
+    let repo = root.path().join("repo");
+    repository(&repo);
+    git(
+        &repo,
+        &["worktree", "add", "-b", "feat/x", "../trees/topic"],
+    );
+    let desk = Desk::open(Some(&repo));
+    let document = save_handoff(&desk, &repo, "feat/x");
+    let read = || {
+        desk.call("read_handoff", json!({"worktree":".","task":"fix"}))
+            .unwrap()
+    };
+    assert_eq!(read(), json!({"document":document,"target":null}));
+    let trees = root.path().join("trees").canonicalize().unwrap();
+    desk.app
+        .state::<flow_desk::agents::AgentRuntime>()
+        .registry
+        .set_worktree_directory(&trees)
+        .unwrap();
+    assert_eq!(read()["target"], json!(trees.join("topic")));
+    git(
+        &repo,
+        &["worktree", "add", "--force", "../trees/copy", "feat/x"],
+    );
+    assert_eq!(read(), json!({"document":document,"target":null}));
+}
+
+#[test]
+fn bàn_giao_không_dùng_git_tượng_trưng_hoặc_gốc_nằm_ngoài_dự_án() {
+    let root = TempDir::new().unwrap();
+    let repo = root.path().join("repo");
+    repository(&repo);
+    git(
+        &repo,
+        &["worktree", "add", "-b", "feat/x", "../trees/topic"],
+    );
+    let desk = Desk::open(Some(&root.path().join("trees")));
+    save_handoff(&desk, &repo, "main");
+    assert!(
+        desk.call("list_handoffs", json!({"worktree":"topic"}))
+            .is_err()
+    );
+    desk.app.state::<Selection>().choose(&repo).unwrap();
+    let metadata = repo.join("metadata");
+    fs::rename(repo.join(".git"), &metadata).unwrap();
+    symlink(metadata, repo.join(".git")).unwrap();
+    assert!(desk.call("list_handoffs", json!({"worktree":"."})).is_err());
+}

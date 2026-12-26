@@ -11,6 +11,7 @@ interface Screens {
   renderToStaticMarkup: (element: unknown) => string;
   ActivityList: Component;
   AgentRequest: Component;
+  HandoffRelay: Component;
   ReviewMark: Component;
   SidebarLists: Component;
   WorktreeTree: Component;
@@ -23,6 +24,7 @@ const { outputFiles } = buildSync({
   export { renderToStaticMarkup } from "react-dom/server.edge";
   export { ActivityList, SidebarLists } from "./ActivityList";
   export { AgentRequest } from "./AgentRequest";
+  export { HandoffRelay } from "./HandoffRelay";
   export { ReviewMark } from "./AgentParts";
   export { WorktreeTree } from "./WorktreeTree";
 `,
@@ -125,4 +127,49 @@ test("vượt 65.536 ký tự thì số đếm báo lỗi và không gửi đư�
 
 test("worktree hiện bằng tên nhánh, đường dẫn đầy đủ nằm trong tooltip", () => {
   assert.match(request([done]), new RegExp(`data-tip="${TREE}"[^>]*>.*?feat/fix-login`));
+});
+
+const handoff = (sessions: unknown[]) => draw(screens.AgentRequest, {
+  request: {
+    worktree: TREE,
+    instruction: "kiểm tra đăng nhập",
+    handoff: { origin: running, omissions: ["2 bản ghi chẩn đoán"] },
+    attachments: [{ label: "Tên tệp", worktree: TREE, first: 1, lines: ["login.ts", "login.test.ts"] }],
+  },
+  tree, sessions, onSend: nothing, onClose: nothing,
+});
+
+test("bàn giao luôn đợi người dùng chọn kể cả khi chỉ có một phiên nhận", () => {
+  for (const available of [[done], [done, session(8, "codex", "running", "codex", "OpenAI")]]) {
+    const markup = handoff(available);
+    assert.match(markup, /Đang giữ việc.*OpenAI.*#4.*Nơi nhận.*Anthropic.*#3/s);
+    assert.equal(radios(markup).length, available.length);
+    assert.doesNotMatch(markup, /aria-checked="true"|·/);
+    assert.match(sendButton(markup)!, /disabled/);
+  }
+});
+
+test("phần không gửi nêu các mục loại ra và không lẫn vào bản xem trước", () => {
+  const markup = handoff([done]);
+  assert.match(markup, /Không gửi.*lịch sử chat.*diff.*nội dung tệp.*quyền agent.*2 bản ghi chẩn đoán/s);
+  const preview = /class="aw-preview"[^>]*>(.*?)<\/textarea>/s.exec(markup)![1]!;
+  assert.match(preview, /login\.test\.ts/);
+  assert.doesNotMatch(preview, /bản ghi chẩn đoán/);
+});
+
+test("bàn giao không có nơi nhận vẫn giữ thông tin loại trừ", () => {
+  const markup = handoff([]);
+  assert.match(markup, /Chưa có phiên nhận phù hợp/);
+  assert.match(markup, /Không gửi/);
+  assert.equal(sendButton(markup), undefined);
+});
+
+test("thẻ phiên đã đóng vẫn có tên và số phiên, không chọn thay nơi nhận", () => {
+  const markup = draw(screens.HandoffRelay, {
+    origin: running, options: [session(8, "claude", "running")], unavailable: { agent: done, reason: "đã đóng" },
+    locked: false, transferring: false, onSelect: nothing, onFinish: nothing,
+  });
+  assert.match(markup, /role="status".*claude #3.*đã đóng/s);
+  assert.doesNotMatch(markup, /aria-checked="true"|Đã gửi/);
+  assert.equal(radios(markup).length, 1);
 });

@@ -1,0 +1,32 @@
+.ws-agent > .ho-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; font-size: 13px; line-height: 1.48; container-type: inline-size; }
+.ho-head, .ho-panel footer, .ho-files, .ho-meta, .ho-files code { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ho-head, .ho-panel footer { padding: 7px 16px; border-bottom: 1px solid var(--fl-line); }
+.ho-panel h2 { font-size: 14px; margin: 0; flex: 1; outline: none; }
+.ho-panel h3 { font-size: 17px; margin: 0 0 6px; }
+.ho-panel .fl-icon { width: 16px; height: 16px; }
+.ho-body, .ho-block, .ho-panel > p { padding: 16px 20px; overflow: auto; min-height: 0; flex: 1; }
+.ho-body { animation: ho-reveal var(--fl-open) var(--fl-ease); }
+@keyframes ho-reveal { from { opacity: 0; transform: translateY(4px); } }
+@media(prefers-reduced-motion: reduce) { .ho-body { animation: none; } }
+.ho-meta, .ho-panel dt, .ho-files, .ho-panel footer span { color: var(--fl-muted); font-size: 12px; }
+.ho-panel dl { display: grid; row-gap: 10px; margin: 16px 0; padding: 14px 0; border-block: 1px solid var(--fl-line); }
+.ho-panel dd { margin: 0; overflow-wrap: anywhere; }
+.ho-panel summary { cursor: pointer; font-weight: 600; }
+.ho-files { margin-top: 12px; gap: 16px; }
+.ho-files code { font-size: 12px; }
+.ho-panel footer { border-top: 1px solid var(--fl-line); justify-content: space-between; }
+.ho-block { display: grid; place-items: start; align-content: start; gap: 12px; }
+.ho-block code { overflow-wrap: anywhere; }
+.ho-panel [role=alert] { color: var(--fl-fail); }
+@container (max-width: 430px) { .ho-panel dl { row-gap: 8px; }.ho-body { padding: 12px; }.ho-panel h3 { font-size: 15px; } }
+
+.ho-panel dl > div { display: grid; grid-template-columns: min(88px, 30%) minmax(0, 1fr); }
+.ho-panel dd, .ho-panel p { white-space: pre-wrap; }
+.ho-panel footer button { margin-left: auto; }
+.ho-panel footer [role=status] { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ho-panel .ho-head select { max-width: 45%; height: 28px; }
+.ho-panel { overflow-wrap: anywhere; }
+[data-motion="reduce"] .ho-body { animation: none; }
+.ho-body { min-width: 0; }
+.ho-files code { min-width: 0; white-space: pre-wrap; }
+.ho-head { flex-wrap: nowrap; }

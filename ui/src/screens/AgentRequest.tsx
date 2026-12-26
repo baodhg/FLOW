@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { recipientState } from "../handoff";
 import { takesInput } from "../activity";
 import { REQUEST_LIMIT, requestPreview } from "../agentWorkflow";
 import type { AgentRequest as Request, ContextAttachment } from "../agentWorkflow";
 import type { AgentSession, WorktreeChoice } from "../core";
-import { toFailure } from "../core";
+import { failureReason, toFailure } from "../core";
 import { count } from "../format";
 import { BranchIcon, Button, CheckIcon, CloseIcon, CopyIcon, FolderIcon, IconButton, SendIcon, StatusIcon, TooltipLayer } from "../kit";
+import { HandoffRelay } from "./HandoffRelay";
 import { AgentChoice } from "./AgentParts";
 import { branchName } from "./ReviewContext";
 import type { ShownAgent } from "./useAgents";
@@ -14,24 +16,28 @@ interface AgentRequestProps {
   request: Request;
   tree: WorktreeChoice | undefined;
   sessions: ShownAgent[];
+  liveSessions?: AgentSession[];
   onSend: (session: AgentSession, text: string) => Promise<void>;
   onClose: () => void;
 }
 
-const SEND_LABEL = { ready: "Gửi yêu cầu", sending: "Đang gửi…", sent: "Đã gửi" };
+const SEND_LABEL = { ready: "Gửi yêu cầu", sending: "Đang gửi…", transferring: "Đang chuyển", sent: "Đã gửi" };
 
 const sourceOf = ({ label, first, lines }: ContextAttachment) => `${label}:${lines.length > 1 ? `${first}-${first + lines.length - 1}` : first}`;
 
-export function AgentRequest({ request, tree, sessions, onSend, onClose }: AgentRequestProps) {
+export function AgentRequest({ request, tree, sessions, liveSessions = sessions, onSend, onClose }: AgentRequestProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const task = useRef<HTMLTextAreaElement>(null);
   const busy = useRef(false);
+  const delivered = useRef(false);
   const [instruction, setInstruction] = useState(request.instruction);
   const [attachments, setAttachments] = useState(request.attachments);
-  const available = sessions.filter((session) => session.worktree === request.worktree && takesInput(session));
-  const [recipient, setRecipient] = useState<AgentSession | undefined>(() => available.length === 1 ? available[0] : undefined);
-  const selected = available.find((session) => session.id === recipient?.id && session.name === recipient.name && session.provider === recipient.provider && session.branch === recipient.branch);
-  const [status, setStatus] = useState<"ready" | "sending" | "sent">("ready");
+  const [snapshot, setSnapshot] = useState<AgentSession[]>();
+  const available = snapshot ?? sessions.filter((session) => session.worktree === request.worktree && takesInput(session));
+  const [recipient, setRecipient] = useState<AgentSession | undefined>(() => !request.handoff && available.length === 1 ? available[0] : undefined);
+  const { selected, unavailable } = recipientState(recipient, available, liveSessions);
+  const retained = request.handoff ? unavailable : undefined;
+  const [status, setStatus] = useState<keyof typeof SEND_LABEL>("ready");
   const [problem, setProblem] = useState<string>();
   const [copied, setCopied] = useState(false);
   const preview = useMemo(() => {
@@ -42,6 +48,11 @@ export function AgentRequest({ request, tree, sessions, onSend, onClose }: Agent
   const isOver = text.length > REQUEST_LIMIT;
   const isLocked = status !== "ready";
   const alert = problem ?? preview.error;
+  const transferring = status === "transferring";
+  const pending = transferring || status === "sending";
+  const removed = request.attachments
+    .filter((item) => !attachments.includes(item))
+    .map((item) => item.label === "Tên tệp" ? `${count(item.lines.length)} tên tệp` : item.label);
 
   useEffect(() => {
     const previous = document.activeElement;
@@ -54,25 +65,37 @@ export function AgentRequest({ request, tree, sessions, onSend, onClose }: Agent
     };
   }, []);
 
-  const report = (reason: unknown) => {
-    const { message, causes } = toFailure(reason).error;
-    setProblem([message, ...causes].join(": "));
+  const report = (reason: unknown) => setProblem(failureReason(reason));
+  const finish = () => {
+    if (!selected || delivered.current) return;
+    delivered.current = true;
+    setStatus("sent");
+    request.onSent?.(selected);
+    if (request.handoff) onClose();
   };
   const send = async () => {
-    if (busy.current || !selected || !instruction.trim() || preview.error || isOver || status === "sent") return;
+    if (busy.current || !selected || !instruction.trim() || preview.error || isOver || isLocked) return;
     busy.current = true;
+    setSnapshot(available);
     setStatus("sending");
     setProblem(undefined);
     try {
       await onSend(selected, text);
-      setStatus("sent");
-      request.onSent?.(selected);
     } catch (reason) {
+      setSnapshot(undefined);
       setStatus("ready");
       report(reason);
+      return;
     } finally {
       busy.current = false;
     }
+    if (request.handoff) setStatus("transferring");
+    else finish();
+  };
+  const close = () => {
+    if (busy.current) return;
+    if (transferring) finish();
+    else onClose();
   };
   const copy = () =>
     void navigator.clipboard.writeText(text).then(() => {
@@ -81,7 +104,7 @@ export function AgentRequest({ request, tree, sessions, onSend, onClose }: Agent
     }, report);
 
   return (
-    <dialog ref={dialog} className="aw-request" aria-labelledby="aw-request-title" onCancel={(event) => { event.preventDefault(); if (!busy.current) onClose(); }} onKeyDown={(event) => event.stopPropagation()}>
+    <dialog ref={dialog} className="aw-request" aria-labelledby="aw-request-title" onCancel={(event) => { event.preventDefault(); close(); }} onKeyDown={(event) => event.stopPropagation()}>
       <header className="ws-bar">
         <h2 id="aw-request-title">Giao việc</h2>
         <span className="aw-place" data-tip={request.worktree}>
@@ -89,13 +112,15 @@ export function AgentRequest({ request, tree, sessions, onSend, onClose }: Agent
           <b>{tree ? branchName(tree) : request.worktree.split("/").at(-1)}</b>
         </span>
         <i />
-        <IconButton label="Đóng" disabled={status === "sending"} onClick={onClose}>
+        <IconButton label="Đóng" disabled={status === "sending"} onClick={close}>
           <CloseIcon />
         </IconButton>
       </header>
       <div className="aw-request-body">
-        {available.length === 0 ? (
-          <p className="aw-nobody" role="status">Chưa có agent đang chạy</p>
+        {available.length === 0 && !retained ? (
+          <p className="aw-nobody" role="status">{request.handoff ? "Chưa có phiên nhận phù hợp" : "Chưa có agent đang chạy"}</p>
+        ) : request.handoff ? (
+          <HandoffRelay origin={request.handoff.origin} options={available} unavailable={retained} selected={selected} locked={isLocked} transferring={transferring} onSelect={setRecipient} onFinish={finish} />
         ) : (
           <div className="aw-recipients" role="radiogroup" aria-label="Agent nhận việc">
             {available.map((session) => (
@@ -129,6 +154,12 @@ export function AgentRequest({ request, tree, sessions, onSend, onClose }: Agent
             ))}
           </ul>
         )}
+        {request.handoff && (
+          <p className="aw-omissions">
+            <b>Không gửi</b>
+            {["lịch sử chat", "diff", "nội dung tệp", "quyền agent", ...request.handoff.omissions, ...removed].join(", ")}
+          </p>
+        )}
         <label>
           <span className="aw-preview-head">
             Nội dung sẽ gửi
@@ -144,9 +175,9 @@ export function AgentRequest({ request, tree, sessions, onSend, onClose }: Agent
         )}
       </div>
       <footer className="ws-panel-foot" aria-live="polite">
-        <Button icon={copied ? <CheckIcon /> : <CopyIcon />} disabled={!text || status === "sending"} onClick={copy}>{copied ? "Đã chép" : "Chép yêu cầu"}</Button>
-        {(available.length > 0 || isLocked) && (
-          <Button variant="primary" icon={status === "sent" ? <CheckIcon /> : <SendIcon />} disabled={!selected || !instruction.trim() || !!preview.error || isOver || isLocked} onClick={() => void send()}>{SEND_LABEL[status]}</Button>
+        <Button icon={copied ? <CheckIcon /> : <CopyIcon />} disabled={!text || pending} onClick={copy}>{copied ? "Đã chép" : "Chép yêu cầu"}</Button>
+        {(available.length > 0 || retained || isLocked) && (
+          <Button variant="primary" icon={pending ? <StatusIcon state="current" /> : status === "sent" ? <CheckIcon /> : <SendIcon />} disabled={!selected || !instruction.trim() || !!preview.error || isOver || isLocked} onClick={() => void send()}>{SEND_LABEL[status]}</Button>
         )}
       </footer>
       <TooltipLayer />

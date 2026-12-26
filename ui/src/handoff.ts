@@ -1,0 +1,114 @@
+import { takesInput } from "./activity.ts";
+import type { AgentRequest } from "./agentWorkflow";
+import type { AgentSession, ConfiguredAgent } from "./core";
+
+export interface Handoff {
+  version: 1;
+  task: { id: string; goal: string; status: "in_progress" | "blocked" | "done" };
+  source: { agent: string; project: string; worktree: string; branch: string; commit: string; state: string };
+  decisions: string[];
+  constraints: string[];
+  completed: string[];
+  in_progress: string[];
+  pending: string[];
+  files: string[];
+  attempts: string[];
+  verification: { check: string; result: string; reference: string }[];
+  unknowns: string[];
+  omissions: string[];
+  next: string;
+}
+
+export interface HandoffRead {
+  document: Handoff;
+  target: string | null;
+}
+
+export interface HandoffContext {
+  origin: AgentSession;
+  treeId: string;
+  snapshot: HandoffRead;
+  omissions: string[];
+}
+
+type Installed = Pick<ConfiguredAgent, "name" | "family" | "provider" | "enabled" | "program_found">;
+
+export function acceptsHandoff(origin: AgentSession, snapshot: HandoffRead) {
+  return snapshot.target === origin.worktree && snapshot.document.source.branch === origin.branch && !!origin.branch;
+}
+
+export function reportedChecks(record: Handoff) {
+  return record.verification.map(({ check, result, reference }) => [check, result, reference].join(" — "));
+}
+
+export function handoffDraft(origin: AgentSession, treeId: string, snapshot: HandoffRead) {
+  if (!acceptsHandoff(origin, snapshot)) throw new Error("The handoff belongs to a different branch or worktree");
+  const { task, source, completed, in_progress, pending, decisions, constraints, attempts, unknowns, files, omissions, next } = snapshot.document;
+  const block = (label: string, lines: string[]) => ({ worktree: origin.worktree, label, lines, first: 1 });
+  const entries = (name: string, lines: string[]) => lines.map((line) => name + ": " + line);
+  const details = [
+    "Nhiệm vụ: " + task.id + " (" + task.status + ")",
+    "Mục tiêu: " + task.goal,
+    "Nguồn: " + [source.agent, source.project, source.worktree, source.branch, source.commit, source.state].join(" / "),
+    ...entries("Đã xong", completed),
+    ...entries("Đang dở", in_progress),
+    ...entries("Còn lại", pending),
+    "Bước tiếp theo: " + next,
+    ...entries("Quyết định", decisions),
+    ...entries("Ràng buộc", constraints),
+    ...entries("Đã thử", attempts),
+    ...entries("Agent báo", reportedChecks(snapshot.document)),
+    ...entries("Chưa rõ", unknowns),
+  ];
+  const attachments = [];
+  for (let start = 0; start < details.length; start += 80) {
+    attachments.push(block(start === 0 ? "Bàn giao" : "Bàn giao " + (1 + start / 80), details.slice(start, start + 80)));
+  }
+  if (files.length) attachments.push(block("Tên tệp", files));
+  return {
+    worktree: origin.worktree,
+    instruction: "Kiểm tra lại trạng thái hiện tại và tiếp tục nhiệm vụ trong bản bàn giao.",
+    attachments,
+    handoff: { origin, treeId, snapshot, omissions },
+  } satisfies AgentRequest;
+}
+
+function matches(session: AgentSession, expected: AgentSession) {
+  return session.id === expected.id && session.worktree === expected.worktree && session.branch === expected.branch &&
+    session.name === expected.name && session.provider === expected.provider && session.family === expected.family;
+}
+
+export function recipientState(recipient: AgentSession | undefined, available: AgentSession[], sessions: AgentSession[]) {
+  const selected = recipient && available.find((session) => matches(session, recipient));
+  if (!recipient || selected) return { selected, unavailable: undefined };
+  const current = sessions.find((session) => session.id === recipient.id);
+  const closed = !current || ["exited", "stopped", "failed"].includes(current.state);
+  return { selected, unavailable: { agent: recipient, reason: closed ? "đã đóng" : "không còn phù hợp" } };
+}
+
+export function receivers<T extends AgentSession>(request: AgentRequest, sessions: T[], installed: Installed[]) {
+  if (!request.handoff) return sessions;
+  const { origin, snapshot } = request.handoff;
+  if (!acceptsHandoff(origin, snapshot) || !sessions.some((s) => matches(s, origin))) return [];
+  return sessions.filter((s) => s.id !== origin.id && s.worktree === origin.worktree && s.branch === origin.branch &&
+    s.has_started && takesInput(s) && s.family !== null && installed.some((agent) =>
+      agent.enabled && agent.program_found && agent.name === s.name && agent.provider === s.provider && agent.family === s.family));
+}
+
+export function verifyHandoff(request: AgentRequest, target: AgentSession, current: HandoffRead, sessions: AgentSession[], installed: Installed[]) {
+  if (JSON.stringify(current) !== JSON.stringify(request.handoff?.snapshot)) {
+    throw new Error("Handoff or worktree changed. Reopen the handoff before sending");
+  }
+  if (!receivers(request, sessions, installed).some((s) => matches(s, target))) {
+    throw new Error("Source or destination no longer matches the chosen sessions");
+  }
+}
+
+export function handoffRoute(origin: AgentSession, snapshot: HandoffRead, choices: { id: string | null; kind: string; path: string; branch: string | null }[]) {
+  const tree = choices.find((item) => item.kind === "git" && item.path === snapshot.target && item.branch === snapshot.document.source.branch);
+  return {
+    currentBranch: choices.find((item) => item.kind === "git" && item.path === origin.worktree)?.branch || undefined,
+    allowed: tree?.id != null && acceptsHandoff(origin, snapshot),
+    open: tree && tree.path !== origin.worktree ? tree.id ?? undefined : undefined,
+  };
+}

@@ -81,7 +81,7 @@ impl HandoffStore {
         Self::open(path, Path::new(&home))
     }
 
-    fn open(path: &Path, home: &Path) -> Result<Self> {
+    pub fn open(path: &Path, home: &Path) -> Result<Self> {
         ensure!(home.is_absolute(), "HOME must be absolute");
         let root = path.canonicalize().context("cannot locate repository")?;
         let home = home

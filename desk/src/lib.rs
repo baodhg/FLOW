@@ -8,6 +8,7 @@ pub mod commands;
 pub mod file_changes;
 pub mod folder;
 pub mod folder_changes;
+mod handoffs;
 pub mod inbox;
 pub mod mcp_check;
 pub mod mcp_connection;
@@ -85,6 +86,7 @@ pub fn configure<R: Runtime>(
         .manage(std::sync::Mutex::new(
             flow_local::agent_usage::AgentUsage::new(home.clone()),
         ))
+        .manage(handoffs::Home(home.clone()))
         .manage(PastSessions::new(home))
         .invoke_handler(tauri::generate_handler![
             commands::current_folder,
@@ -132,6 +134,8 @@ pub fn configure<R: Runtime>(
             commands::read_interface,
             commands::save_interface,
             commands::list_worktrees,
+            handoffs::list_handoffs,
+            handoffs::read_handoff,
             commands::folder_changes,
             commands::read_diff,
             commands::read_agent_usage,
