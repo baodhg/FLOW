@@ -1,6 +1,6 @@
 # Lộ trình
 
-Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; M2.5 cũng đã qua cổng ngày 2026-12-26. M3 chưa đạt ổn định: ngày 2026-12-26, bộ kín sau ADR-0023 đạt 17/20 với chế độ viết lại, nhưng bộ kín thứ hai trên cùng bản chỉ đạt 15/20. Cùng ngày, người dùng đổi cách đo cổng M3 sang tối đa 3 lần tìm; chưa có lượt chấm kín nào theo cách mới. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
+Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; M2.5 cũng đã qua cổng ngày 2026-12-26. M3 chưa đạt ổn định: ngày 2026-12-26, bộ kín sau ADR-0023 đạt 17/20 với chế độ viết lại, nhưng bộ kín thứ hai trên cùng bản chỉ đạt 15/20. Cùng ngày, người dùng đổi cách đo cổng M3 sang tối đa 3 lần tìm. Theo cách đo này, M3 đạt 17/20 trên bộ kín thứ ba ngày 2026-12-26, đúng ngưỡng. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
 
 Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng, không đi tiếp. Các ngưỡng đã duyệt, xem lại sau lần đo đầu tiên.
 
@@ -463,6 +463,33 @@ Model đôi khi gửi lại đúng truy vấn vừa dùng dù prompt yêu cầu 
 | Bộ cổng đầu | `856bbfc844893fec0ebfd6ce7e47f86485e92035cced9072568b48336ad26ac0` |
 | Bộ kín thứ hai | `94350a6141017d573e4ce0096d7b709858c36b7c3740397c11d4f31fc321ce13` |
 | `evals/ask.json` | `3f4f71b49c2c64cbce364634ef7b219eedbf2bce04ee1059149d0389e70e554a` |
+
+### Kết quả cổng M3 theo cách đo tối đa 3 lần tìm, 26/12/2026: đạt
+
+**Đạt 17/20, đúng ngưỡng.** Tìm một lần đầu tiên đạt 10/20. Tiếng Việt 10/10, tiếng Anh 7/10.
+
+Bộ kín thứ ba có 20 câu, 10 câu tiếng Việt và 10 câu tiếng Anh, trên quinn-proto 0.11.19 (Rust), @xterm/xterm 6.0.0 (TypeScript), httpie 3.2.4 (Python) và hashicorp/raft 1.8.0 (Go). Chưa repo nào trong số này từng được dùng. Hai phiên agent soạn độc lập, mỗi phiên 10 câu, không chạy công cụ tìm kiếm của FLOW. Bộ được khoá lúc 16:12, trước khi công cụ chấm mới được merge. Phiên viết công cụ chấm không được đọc bộ này.
+
+Lúc 16:28, trước khi chấm, đã ghi lại cách chấm: bản `2074c28`, tệp chấm `tests/search_eval.rs` có SHA-256 phải khớp, cấu hình model, ngưỡng 17/20, chấm một lượt, model lỗi tính trượt. Ngay trước khi chạy, kiểm lại SHA-256 của đề và cây mã. Chạy một lượt lúc 17:01, trên macOS arm64 với Qwen3.6 35B-A3B UD-IQ4_XS, llama.cpp b13368, context 34.048, `--parallel 1`, `--cache-ram 0`. Không có lỗi model.
+
+| Repo | Việt, lần đầu | Việt, tối đa 3 lần | Anh, lần đầu | Anh, tối đa 3 lần |
+|---|---:|---:|---:|---:|
+| quinn-proto 0.11.19 | 2/2 | 2/2 | 2/3 | 2/3 |
+| @xterm/xterm 6.0.0 | 1/3 | 3/3 | 0/2 | 0/2 |
+| httpie 3.2.4 | 2/3 | 3/3 | 1/2 | 2/2 |
+| hashicorp/raft 1.8.0 | 0/2 | 2/2 | 2/3 | 3/3 |
+| **Tổng** | **5/10** | **10/10** | **5/10** | **7/10** |
+
+Câu trúng lần đầu ở lần tìm thứ nhất, thứ hai và thứ ba lần lượt là 10, 5 và 2 câu. Dùng 53 lần tìm cho 20 câu. Mỗi câu mất trung vị 3,75 giây, p95 4,46 giây. Lần tìm đầu mất trung vị 42 ms.
+
+| Thành phần | SHA-256 |
+|---|---|
+| Đề | `9d1756c7bfb3c3be116dcfcab289ed70b8f4528d77b095543c32f3cdbf512ed3` |
+| Bốn cây mã | `ee8882769f141cb801fcebd803315e9d088e84db170474ea5fdd93bfef696c77` |
+| Tệp chấm | `28d5d3c4a102e649d7d8ca71161847e50f1727497ee2670ba799728f82245ebd` |
+| CLI | `9eb4058bdb6195d114f5627d95ee0dc5e5d8da5c22e589df45d2bd9c7bd361f8` |
+
+Kết quả vừa đúng ngưỡng sau một lượt chấm, nên chưa đủ để nói kết quả ổn định. Một câu trượt nữa là không qua. Cả ba câu trượt đều là câu tiếng Anh, hai trong số đó ở xterm. Cách đo này cần model tại máy chạy. Kết quả không áp dụng cho một lần `flow_search` qua MCP. Bộ này đã dùng một lần nên không dùng lại cho lần chấm kín sau.
 
 ## Cổng M1
 
