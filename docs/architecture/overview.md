@@ -54,6 +54,17 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 
 Lõi và CLI là một crate, một binary. Tầng giao diện chịu trách nhiệm in kết quả. `main` xử lý đầu ra chung, `handoff_cli` quản lý bản xem trước, xác nhận trên terminal và xuất v1 qua stdout. `handoff` kiểm dữ liệu và `handoff_store` quản lý kho riêng theo [ADR-0019](../decisions/ADR-0019-handoff-checkpoints.md). Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, cấu hình phần cứng qua `machine`, bộ đếm động qua `monitor`, mức dùng theo ứng dụng qua `app_usage`.
 
+## Phụ thuộc trực tiếp giữa các crate
+
+| Crate | Trách nhiệm | Phụ thuộc trong workspace |
+|---|---|---|
+| `flow-local` | Đọc mã, Git, truy xuất, kiểm quyền MCP, CLI | Không có |
+| `flow-terminal` | PTY, nhóm tiến trình và trình canh | Không có |
+| `flow-desk` | IPC Tauri và điều phối vòng đời phiên | `flow-local`, `flow-terminal`, `flow-quit` trên macOS |
+| `flow-quit` | Xử lý yêu cầu thoát của macOS | Không có |
+
+Bài kiểm tra trong `tests/docs.rs` đọc tên gói qua Cargo để nhận ra cả phụ thuộc đổi bí danh. Lõi và Terminal không phụ thuộc trực tiếp vào nhau, Desk hay Tauri.
+
 ## Desk
 
 Theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), `desk/` là crate riêng `flow-desk` trong cùng Cargo workspace, gọi thẳng thư viện `flow_local`. Lõi không biết tới Desk hay Tauri.
