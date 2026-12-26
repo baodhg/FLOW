@@ -244,6 +244,11 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentInfo.model_catalog_refreshed_at_ms` | số nguyên hoặc null | Thời điểm Unix mili giây lấy danh sách từ CLI hoặc máy chủ model; null nếu đang dùng danh sách tích hợp |
 | `AgentInfo.model_catalog_error` | chuỗi hoặc null | Lý do lần làm mới gần nhất thất bại. Chỉ giữ danh sách, nguồn, thời điểm và lỗi của cùng tên agent và đường dẫn chương trình đã lưu |
 | `AgentChoices.models` | danh sách chuỗi | Model chọn được |
+| `AgentChoices.model_options` | danh sách ModelOption | Năng lực do CLI hoặc server công bố. Danh sách rỗng khi chỉ có gợi ý tích hợp |
+| `ModelOption.id`, `display_name`, `resolved_id` | chuỗi | Mã gửi, tên hiển thị và model mà alias trỏ tới lúc dò. Hai trường sau có thể null |
+| `ModelOption.efforts`, `service_tiers` | danh sách chuỗi hoặc null | Mức suy luận và hạng dịch vụ theo model. Null khi chưa biết, rỗng khi không hỗ trợ |
+| `ModelOption.default_effort`, `default_service_tier` | chuỗi hoặc null | Mặc định do CLI khai báo |
+| `ModelOption.fast_mode`, `auto_mode` | boolean hoặc null | CLI công bố hỗ trợ, không hỗ trợ hoặc chưa rõ. Không xác nhận phiên đã dùng |
 | `AgentChoices.efforts` | danh sách chuỗi | Mức suy luận chọn được |
 | `AgentInfo.added` | danh sách `AddedArguments` | Cờ hoặc cấu hình FLOW thêm khi chạy |
 | `AddedArguments.choice` | `permission`, `model` hoặc `effort` | Mục sinh ra cờ |

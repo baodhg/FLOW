@@ -80,7 +80,7 @@ impl StateFolder {
 
 #[derive(Clone, Copy)]
 pub(crate) enum ModelProbe {
-    Program(fn(&Path) -> Result<Vec<String>, String>),
+    Program(fn(&Path) -> Result<Vec<crate::model_catalog::ModelOption>, String>),
     ModelServer,
 }
 
@@ -132,6 +132,7 @@ pub(super) struct FittedArguments {
 impl LaunchOptions {
     pub(super) fn choices(&self) -> AgentChoices {
         AgentChoices {
+            model_options: Vec::new(),
             models: self.models.iter().copied().map(str::to_owned).collect(),
             efforts: self.efforts,
         }

@@ -40,7 +40,64 @@ pub fn codex_arguments() -> [&'static str; 5] {
     ]
 }
 
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct ModelOption {
+    pub id: String,
+    pub display_name: Option<String>,
+    pub resolved_id: Option<String>,
+    pub efforts: Option<Vec<String>>,
+    pub default_effort: Option<String>,
+    pub service_tiers: Option<Vec<String>>,
+    pub default_service_tier: Option<String>,
+    pub fast_mode: Option<bool>,
+    pub auto_mode: Option<bool>,
+}
+
+impl ModelOption {
+    pub(crate) fn named(id: String) -> Self {
+        Self {
+            id,
+            ..Self::default()
+        }
+    }
+}
+
+fn identifier(value: &Value) -> Option<String> {
+    value
+        .as_str()
+        .filter(|id| valid_model_id(id))
+        .map(str::to_owned)
+}
+
+fn labels(value: &Value, field: Option<&str>) -> Option<Vec<String>> {
+    value
+        .as_array()?
+        .iter()
+        .map(|entry| {
+            identifier(match field {
+                Some(key) => entry.get(key)?,
+                None => entry,
+            })
+        })
+        .collect()
+}
+
+fn display_name(model: &Value) -> Option<String> {
+    model["displayName"]
+        .as_str()
+        .filter(|s| s.len() <= 256 && !s.contains(char::is_control))
+        .map(str::to_owned)
+}
+
+fn ids(models: Vec<ModelOption>) -> Vec<String> {
+    models.into_iter().map(|model| model.id).collect()
+}
+
 pub fn parse_claude_models(output: &str) -> Vec<String> {
+    ids(claude_options(output))
+}
+
+pub fn claude_options(output: &str) -> Vec<ModelOption> {
     output
         .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
@@ -56,16 +113,29 @@ pub fn parse_claude_models(output: &str) -> Vec<String> {
         })
         .flat_map(|models| models.into_iter())
         .filter_map(|model| {
-            model
-                .get("value")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
+            Some(ModelOption {
+                id: identifier(&model["value"])?,
+                resolved_id: identifier(&model["resolvedModel"]),
+                display_name: display_name(&model),
+                efforts: if model["supportsEffort"] == false {
+                    Some(vec![])
+                } else {
+                    labels(&model["supportedEffortLevels"], None)
+                },
+                default_effort: identifier(&model["defaultEffort"]),
+                fast_mode: model["supportsFastMode"].as_bool(),
+                auto_mode: model["supportsAutoMode"].as_bool(),
+                ..ModelOption::default()
+            })
         })
-        .filter(|model| valid_model_id(model))
         .collect()
 }
 
 pub fn parse_codex_models(output: &str) -> Vec<String> {
+    ids(codex_options(output))
+}
+
+pub fn codex_options(output: &str) -> Vec<ModelOption> {
     output
         .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
@@ -80,8 +150,17 @@ pub fn parse_codex_models(output: &str) -> Vec<String> {
         })
         .unwrap_or_default()
         .into_iter()
-        .filter_map(|model| model.get("id").and_then(Value::as_str).map(str::to_owned))
-        .filter(|model| valid_model_id(model))
+        .filter_map(|model| {
+            Some(ModelOption {
+                id: identifier(&model["id"])?,
+                display_name: display_name(&model),
+                efforts: labels(&model["supportedReasoningEfforts"], Some("reasoningEffort")),
+                default_effort: identifier(&model["defaultReasoningEffort"]),
+                service_tiers: labels(&model["serviceTiers"], Some("id")),
+                default_service_tier: identifier(&model["defaultServiceTier"]),
+                ..ModelOption::default()
+            })
+        })
         .collect()
 }
 
@@ -125,6 +204,10 @@ fn valid_model_id(value: &str) -> bool {
 }
 
 pub fn run_claude(command: &std::path::Path) -> Result<Vec<String>, String> {
+    probe_claude(command).map(ids)
+}
+
+pub(crate) fn probe_claude(command: &std::path::Path) -> Result<Vec<ModelOption>, String> {
     let args = claude_arguments().map(str::to_owned);
     let output = run_probe(command, &args, |exchange| {
         exchange.send(CLAUDE_REQUEST)?;
@@ -133,7 +216,7 @@ pub fn run_claude(command: &std::path::Path) -> Result<Vec<String>, String> {
         })
     })
     .map_err(|error| format!("Claude model listing failed: {error}"))?;
-    let models = parse_claude_models(&output);
+    let models = claude_options(&output);
     if models.is_empty() {
         return Err(claude_error(&output)
             .map(|error| format!("Claude model listing failed: {error}"))
@@ -143,6 +226,10 @@ pub fn run_claude(command: &std::path::Path) -> Result<Vec<String>, String> {
 }
 
 pub fn run_codex(command: &std::path::Path) -> Result<Vec<String>, String> {
+    probe_codex(command).map(ids)
+}
+
+pub(crate) fn probe_codex(command: &std::path::Path) -> Result<Vec<ModelOption>, String> {
     let args = codex_arguments().map(str::to_owned);
     let output = run_probe(command, &args, |exchange| {
         exchange.send(CODEX_INITIALIZE)?;
@@ -158,7 +245,14 @@ pub fn run_codex(command: &std::path::Path) -> Result<Vec<String>, String> {
         })
     })
     .map_err(|error| format!("Codex model listing failed: {error}"))?;
-    let models = parse_codex_models(&output);
+    if output
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .any(|value| value["id"] == 2 && !value["result"]["nextCursor"].is_null())
+    {
+        return Err("Codex returned an incomplete model list (more pages available)".to_owned());
+    }
+    let models = codex_options(&output);
     if models.is_empty() {
         return Err(codex_error(&output)
             .map(|error| format!("Codex model listing failed: {error}"))

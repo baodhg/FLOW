@@ -32,7 +32,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
         desk_sandbox: None,
         inline_config: None,
     }),
-    probe: Some(ModelProbe::Program(model_catalog::run_claude)),
+    probe: Some(ModelProbe::Program(model_catalog::probe_claude)),
     resume: Some(|id| vec!["--resume".to_owned(), id.to_owned()]),
     mcp: Some(McpDelivery::JsonFile {
         flag: "--mcp-config",

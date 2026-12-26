@@ -18,6 +18,18 @@ export interface OpenedFile {
 
 export type AgentFamily = "claude" | "codex" | "opencode";
 
+export type ModelOption = {
+  id: string;
+  display_name: string | null;
+  resolved_id: string | null;
+  efforts: string[] | null;
+  default_effort: string | null;
+  service_tiers: string[] | null;
+  default_service_tier: string | null;
+  fast_mode: boolean | null;
+  auto_mode: boolean | null;
+};
+
 export interface ConfiguredAgent {
   name: string;
   provider: string;
@@ -32,7 +44,7 @@ export interface ConfiguredAgent {
   permission: Permission | null;
   arguments: string[];
   environment: string[];
-  choices: { models: string[]; efforts: string[] } | null;
+  choices: { models: string[]; model_options?: ModelOption[]; efforts: string[] } | null;
   model_catalog_source: string;
   model_catalog_refreshed_at_ms: number | null;
   model_catalog_error: string | null;

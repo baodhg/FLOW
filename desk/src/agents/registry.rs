@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::model_catalog::ModelOption;
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::output::ErrorBody;
 use flow_local::runtime::LlamaServer;
@@ -128,7 +129,7 @@ pub struct AgentRegistry {
 struct ModelCatalog {
     revision: u64,
     program: PathBuf,
-    models: Option<Vec<String>>,
+    models: Option<Vec<ModelOption>>,
     source: String,
     refreshed_at_ms: Option<u64>,
     error: Option<String>,
@@ -150,7 +151,7 @@ impl ModelCatalog {
     fn finish_refresh(
         &mut self,
         revision: u64,
-        result: std::result::Result<(String, Vec<String>), String>,
+        result: std::result::Result<(String, Vec<ModelOption>), String>,
     ) {
         if self.revision != revision {
             return;
@@ -202,7 +203,8 @@ impl AgentRegistry {
                 continue;
             };
             if let (Some(choices), Some(models)) = (&mut agent.choices, &catalog.models) {
-                choices.models.clone_from(models);
+                choices.models = models.iter().map(|model| model.id.clone()).collect();
+                choices.model_options.clone_from(models);
                 agent.model_catalog_source.clone_from(&catalog.source);
                 agent.model_catalog_refreshed_at_ms = catalog.refreshed_at_ms;
             }
@@ -254,12 +256,15 @@ impl AgentRegistry {
         self.list()
     }
 
-    fn served_models(&self) -> std::result::Result<(String, Vec<String>), String> {
+    fn served_models(&self) -> std::result::Result<(String, Vec<ModelOption>), String> {
         self.file
             .model_endpoint()
             .and_then(|endpoint| {
                 let models = LlamaServer::new(endpoint).models()?;
-                Ok((format!("model server {endpoint}"), models))
+                Ok((
+                    format!("model server {endpoint}"),
+                    models.into_iter().map(ModelOption::named).collect(),
+                ))
             })
             .map_err(|error| {
                 std::iter::once(error.to_string())

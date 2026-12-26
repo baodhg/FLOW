@@ -60,7 +60,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
         }),
         inline_config: None,
     }),
-    probe: Some(ModelProbe::Program(model_catalog::run_codex)),
+    probe: Some(ModelProbe::Program(model_catalog::probe_codex)),
     resume: Some(|id| vec!["resume".to_owned(), id.to_owned()]),
     mcp: Some(McpDelivery::TomlOverrides),
     config: Some(McpConfig::Toml("~/.codex/config.toml")),

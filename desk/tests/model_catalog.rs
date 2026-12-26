@@ -212,6 +212,10 @@ fn danh_sách_model_và_lỗi_làm_mới_chỉ_thuộc_chương_trình_đã_hỏ
             .remove(0)
     };
     let first = refresh();
+    assert_eq!(
+        first.choices.as_ref().unwrap().model_options[0].id,
+        "test-model"
+    );
     assert_eq!(first.choices.unwrap().models, ["test-model"]);
     assert_eq!(first.model_catalog_source, "claude CLI");
     assert!(first.model_catalog_refreshed_at_ms.is_some());
@@ -292,4 +296,25 @@ exit 1
         current.model_catalog_refreshed_at_ms
     );
     assert!(late.model_catalog_error.is_none());
+}
+
+#[test]
+fn giữ_năng_lực_riêng_của_từng_model_và_phân_biệt_thiếu_với_tắt() {
+    let codex = flow_desk::model_catalog::codex_options(&json!({"id":2,"result":{"data":[
+        {"id":"luna","supportedReasoningEfforts":[{"reasoningEffort":"max"}],"defaultReasoningEffort":"max","serviceTiers":[{"id":"priority","name":"Fast"}]},
+        {"id":"custom"}
+    ]}}).to_string());
+    assert_eq!(codex[0].efforts.as_deref().unwrap(), ["max"]);
+    assert_eq!(codex[0].default_effort.as_deref(), Some("max"));
+    assert_eq!(codex[0].service_tiers.as_deref().unwrap(), ["priority"]);
+    assert_eq!(codex[1].efforts, None);
+    let claude = flow_desk::model_catalog::claude_options(&json!({"type":"control_response","response":{"subtype":"success","response":{"models":[
+        {"value":"opus","resolvedModel":"claude-opus-5-6","supportsFastMode":false,"supportsEffort":false},
+        {"value":"sonnet","supportedEffortLevels":["medium"]}
+    ]}}}).to_string());
+    assert_eq!(claude[0].resolved_id.as_deref(), Some("claude-opus-5-6"));
+    assert_eq!(claude[0].fast_mode, Some(false));
+    assert_eq!(claude[0].efforts, Some(vec![]));
+    assert_eq!(claude[1].fast_mode, None);
+    assert_eq!(claude[1].efforts.as_deref().unwrap(), ["medium"]);
 }

@@ -50,6 +50,7 @@ pub struct AddedArguments {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AgentChoices {
+    pub model_options: Vec<crate::model_catalog::ModelOption>,
     pub models: Vec<String>,
     pub efforts: &'static [&'static str],
 }
