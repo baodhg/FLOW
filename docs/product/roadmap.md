@@ -57,6 +57,31 @@ Chạy [phép chấm hỏi đáp](../../tests/ask_eval.rs) trên [bộ 30 câu](
 
 Kiểm lại cùng đầu ra bằng mẫu cũ và mẫu có thêm điều kiện loại câu đảo nghĩa về giới hạn kích thước, cả hai đều đạt 30/30. Bộ chấm cũng đã loại được trích dẫn có dòng kết thúc vượt cuối tệp. Việc khớp biểu thức chính quy chưa xác minh mọi suy luận. Bộ câu đã lộ nên không thay thế lượt chấm độc lập 51/60.
 
+### Quét đồng thời và huỷ giữa chừng, 26/12/2026
+
+Đo riêng [Workspace](../../tests/workspace.rs) trên macOS arm64 debug từ `874f8fa`. Mỗi worker quét cùng cây tạm. Mỗi tệp Rust có một hàm rỗng đánh số, 1.000 tệp mỗi thư mục. Chạy riêng hai tiến trình cho quét và huỷ. Độ trễ huỷ tính từ lúc nhận tệp đầu tiên và đặt cờ tới khi hàm quét trả về, kiểm số tệp nhỏ hơn toàn bộ cây.
+
+Cột đầu tiên của mỗi phép đo là giá trị lớn nhất ở vòng đầu của tiến trình mới, không xóa cache hệ điều hành. Hai cột sau lấy hạng làm tròn lên trên các vòng tiếp theo. Cột RSS ghi đỉnh bộ nhớ của cả tiến trình theo `/usr/bin/time -l`. Tất cả thời gian tính bằng ms. Số mẫu mỗi chế độ là 100 khi có một hoặc bốn worker, 104 khi có tám worker.
+
+| Tệp | Worker | Quét đầu | p95 | p99 | RSS quét (MiB) | Huỷ đầu | p95 | p99 | RSS huỷ (MiB) |
+|---|---|---|---|---|---|---|---|---|---|
+| 1000 | 1 | 42,07 | 12,99 | 13,16 | 11,6 | 0,10 | 0,44 | 0,44 | 10,6 |
+| 1000 | 4 | 53,87 | 25,33 | 26,45 | 16,3 | 1,10 | 1,57 | 1,62 | 14,4 |
+| 1000 | 8 | 74,29 | 45,87 | 46,48 | 21,5 | 1,93 | 1,80 | 1,91 | 18,9 |
+| 10000 | 1 | 89,85 | 62,68 | 64,04 | 18,4 | 0,12 | 1,59 | 1,61 | 11,3 |
+| 10000 | 4 | 240,64 | 214,22 | 216,19 | 42,9 | 4,69 | 5,48 | 6,47 | 20,4 |
+| 10000 | 8 | 449,61 | 422,11 | 424,14 | 74,0 | 10,57 | 14,11 | 15,38 | 28,3 |
+| 50000 | 1 | 339,61 | 302,57 | 306,01 | 35,1 | 1,64 | 0,81 | 1,52 | 11,1 |
+| 50000 | 4 | 1112,95 | 1105,66 | 1108,10 | 97,6 | 5,89 | 6,95 | 8,62 | 27,0 |
+| 50000 | 8 | 2167,45 | 2160,84 | 2170,87 | 178,2 | 14,79 | 18,64 | 21,94 | 37,2 |
+| 100000 | 1 | 652,97 | 611,80 | 619,70 | 233,3 | 1,61 | 1,87 | 2,42 | 11,7 |
+| 100000 | 4 | 2229,05 | 2232,28 | 2270,29 | 326,2 | 8,95 | 7,12 | 9,23 | 24,8 |
+| 100000 | 8 | 4390,10 | 4408,77 | 4443,99 | 436,3 | 18,57 | 15,24 | 20,87 | 37,7 |
+
+Để chạy lại, đặt `FLOW_SCAN_ROOT` trỏ tới cây tạm, `FLOW_SCAN_FILES` bằng số tệp, `FLOW_SCAN_WORKERS` bằng số worker, `FLOW_SCAN_MODE` bằng `scan` hoặc `cancel`, `FLOW_SCAN_ROUNDS` lần lượt 101, 26, 14 cho 1, 4, 8 worker. Chạy `cargo test --locked -p flow-local --test workspace -- --ignored --exact đo_quét_song_song_và_huỷ_giữa_chừng --nocapture`.
+
+Đây là đường cơ sở của Core. Thay đổi Desk chỉ giữ đúng quyền huỷ khi trùng mã truy vấn và bỏ qua bước kế tiếp sau khi huỷ. Không thay thuật toán quét, không thêm cache và chưa có phép so trước sau cho toàn bộ thao tác hỏi đáp.
+
 ## Cổng W
 
 Người dùng mở mốc ngày 2026-12-24. Ngưỡng do agent đề xuất, xem lại sau lần đo đầu tiên. Đo trên máy thật khi Docker và trình soạn thảo đang mở.
