@@ -138,10 +138,8 @@ fn build_stems(files: &[SourceFile]) -> HashSet<String> {
         };
         if let Some(relative) = stem.strip_prefix("src/") {
             builds.insert(relative.to_owned());
-            builds.insert(format!("dist/{relative}"));
         } else if let Some((package, relative)) = stem.rsplit_once("/src/") {
             builds.insert(format!("{package}/{relative}"));
-            builds.insert(format!("{package}/dist/{relative}"));
         }
     }
     builds

@@ -355,80 +355,38 @@ fn bản_dịch_vẫn_hiện_khi_chỉ_nó_khớp() {
 }
 
 #[test]
-fn bản_dựng_trùng_đường_dẫn_xếp_sau_nguồn_kể_cả_trong_dist() {
+fn bản_dựng_trùng_đường_dẫn_xếp_sau_nguồn() {
     let root = TempDir::new().unwrap();
-    for path in [
-        "dist/api/view.js",
-        "api/view.cjs",
-        "src/api/view.ts",
-        "other/view.js",
-    ] {
+    for path in ["api/view.cjs", "src/api/view.ts", "other/view.js"] {
         write(root.path(), path, "function renderView() {}");
     }
-    write(root.path(), "dist/private.min.js", "renderView");
-    write(root.path(), "dist/report.txt", "renderView");
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_flow-local"))
-        .args(["search", "renderView", "--json", "--repo"])
-        .arg(root.path())
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    let reply: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    let hits = reply["data"].as_array().unwrap();
-    let paths: Vec<_> = hits
-        .iter()
-        .map(|hit| hit["path"].as_str().unwrap())
-        .collect();
-    assert_eq!(
-        paths,
-        [
-            "other/view.js",
-            "src/api/view.ts",
-            "api/view.cjs",
-            "dist/api/view.js"
-        ]
-    );
-    assert_eq!(hits[0]["score"], hits[1]["score"]);
-    assert!(hits[1]["score"].as_f64().unwrap() > hits[2]["score"].as_f64().unwrap());
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "renderView", 5);
+    let paths: Vec<_> = hits.iter().map(|hit| hit.path.as_str()).collect();
+    assert_eq!(paths, ["other/view.js", "src/api/view.ts", "api/view.cjs"]);
+    assert_eq!(hits[0].score, hits[1].score);
+    assert!(hits[1].score > hits[2].score);
 }
 
 #[test]
 fn bản_dựng_của_bản_dịch_vẫn_xếp_sau_nguồn_trong_cùng_gói() {
     let root = TempDir::new().unwrap();
-    for path in [
-        "pkg/src/lang/vi.ts",
-        "pkg/dist/lang/vi.js",
-        "pkg/lang/vi.cjs",
-    ] {
+    for path in ["pkg/src/lang/vi.ts", "pkg/lang/vi.cjs"] {
         write(root.path(), path, "Gửi lại");
     }
-    let workspace = Workspace::scan_for_search(root.path()).unwrap();
+    let workspace = Workspace::scan(root.path()).unwrap();
     let hits = search(&workspace.files, "Gửi lại", 5);
-    assert_eq!(hits.len(), 3);
+    assert_eq!(hits.len(), 2);
     assert_eq!(hits[0].path, "pkg/src/lang/vi.ts");
     assert!(hits[0].score > hits[1].score);
 }
 
 #[test]
-fn tìm_trong_dist_vẫn_che_bí_mật_và_đếm_tệp_bị_bỏ() {
+fn tìm_kiếm_không_mở_thư_mục_dist() {
     let root = TempDir::new().unwrap();
-    let secret = "z".repeat(20);
-    write(root.path(), ".gitignore", "dist/ignored.js\n");
-    write(root.path(), "dist/ignored.js", "ignoredSymbol");
-    write(
-        root.path(),
-        "dist/loader.mjs",
-        &format!("function load() {{}}\nAPI_KEY={secret}"),
-    );
-    write(root.path(), "dist/loader.min.js", "minifiedSymbol");
-    write(root.path(), "dist/loader.map", "sourceMap");
-    write(root.path(), "dist/node_modules/lib.js", "vendorSymbol");
-    let workspace = Workspace::scan_for_search(root.path()).unwrap();
-    assert_eq!(paths(&workspace), ["dist/loader.mjs"]);
-    assert_eq!(workspace.redacted_lines, 1);
-    assert!(!workspace.files[0].lines.join("").contains(&secret));
-    assert_eq!(workspace.skipped[&SkipReason::LockOrMinified], 1);
-    assert_eq!(workspace.skipped[&SkipReason::BuildDirectory], 2);
-    assert!(Workspace::scan(root.path()).unwrap().files.is_empty());
-    assert!(Workspace::scan_exact(root.path()).unwrap().files.is_empty());
+    write(root.path(), "dist/loader.mjs", "function load() {}");
+    write(root.path(), "src/loader.ts", "function load() {}");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(paths(&workspace), ["src/loader.ts"]);
+    assert_eq!(workspace.skipped[&SkipReason::BuildDirectory], 1);
 }

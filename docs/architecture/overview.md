@@ -117,9 +117,8 @@ Agent dùng cùng `Supervisor` có trình canh với terminal; `attach_agent` n�
 
 Theo [ADR-0021](../decisions/ADR-0021-vietnamese-search.md), trước khi tính BM25, lõi tra cụm dài nhất từ trái sang phải trên câu gốc, tối đa bốn từ. Ưu tiên cụm khớp dấu, thử lại không dấu cho cụm nhiều từ. Từ tiếng Anh được tách và rút gọn giống từ trong mã. Mỗi từ chỉ tính một lần với trọng số 1 nếu đã có trong truy vấn, 0,75 nếu thêm từ từ điển.
 
-Từng đoạn trong `locales`, `locale`, `i18n`, `lang` hoặc tệp `messages.*` nhận hệ số 0,1. Tệp `.js`, `.cjs`, `.mjs` ở gốc gói hoặc trong `dist` nhận thêm hệ số 0,25 nếu có tệp `.ts`, `.tsx`, `.cts` hoặc `.mts` tương ứng dưới `src` trong cùng gói. So cả đường dẫn tương đối sau khi bỏ đuôi.
+Từng đoạn trong `locales`, `locale`, `i18n`, `lang` hoặc tệp `messages.*` nhận hệ số 0,1. Tệp `.js`, `.cjs`, `.mjs` ở gốc gói nhận thêm hệ số 0,25 nếu có tệp `.ts`, `.tsx`, `.cts` hoặc `.mts` tương ứng dưới `src` trong cùng gói. So cả đường dẫn tương đối sau khi bỏ đuôi.
 
-Riêng `search` và `flow_search` quét thêm ba loại tệp JavaScript này trong `dist`. Bộ lọc Git, kích thước, tên tệp, bí mật và quyền MCP vẫn áp dụng. Tệp khác trong `dist` được đếm vào `build_directory`. Các lệnh khác giữ nguyên phạm vi quét.
 
 ## Truy xuất cho hỏi đáp
 

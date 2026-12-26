@@ -613,12 +613,11 @@ fn tìm_mã_tiếng_anh_qua_mcp_không_cần_model() {
     let home = TempDir::new().unwrap();
     let repo = TempDir::new().unwrap();
     grant(&home, &repo, "standard", None);
-    fs::create_dir(repo.path().join("dist")).unwrap();
-    fs::write(repo.path().join("dist/load.js"), "function retryFile() {}").unwrap();
+    fs::write(repo.path().join("load.js"), "function retryFile() {}").unwrap();
     fs::write(repo.path().join("messages.ts"), "Thử lại").unwrap();
     let mut client = Client::start(&home, &repo);
     let reply = client.call("flow_search", json!({"query":"thử lại"}));
-    assert_eq!(reply["data"][0]["path"], "dist/load.js");
+    assert_eq!(reply["data"][0]["path"], "load.js");
     assert_eq!(reply["data"][1]["path"], "messages.ts");
     client.close();
 }
