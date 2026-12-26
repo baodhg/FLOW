@@ -240,6 +240,15 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentInfo.permission` | như `agent_permission`, hoặc null | Quyền riêng đang lưu; null thì như mọi agent |
 | `AgentInfo.arguments` | danh sách chuỗi | Tham số người dùng thêm |
 | `AgentInfo.environment` | danh sách chuỗi | Tên biến môi trường, không có giá trị |
+| `AgentInfo.capabilities` | ProviderCapabilities | Năng lực của cấu hình đang xét, chỉ đọc |
+| `ProviderCapabilities.model` | chuỗi hoặc null | Mã model từ lựa chọn sau khi tính tham số nhập tay, null nếu chưa biết |
+| `ProviderCapabilities.verified` | boolean | Tìm thấy mã đã chọn trong danh mục còn hiệu lực. Không xác nhận quyền tài khoản |
+| `ProviderCapabilities.efforts` | danh sách chuỗi | Mức suy luận của model, dùng mức của adapter nếu model không công bố. Danh sách công bố rỗng vẫn là rỗng |
+| `ProviderCapabilities.speeds` | danh sách chuỗi | Các lựa chọn tốc độ được phép, luôn gồm `inherit`. Chỉ có `fast` khi đã xác minh và không xung đột |
+| `ProviderCapabilities.permissions` | danh sách chuỗi | Mức quyền Desk có thể truyền, rỗng khi CLI không có bộ cờ hoặc quyền do tham số tay quyết định |
+| `ProviderCapabilities.discovery` | chuỗi | `program` hỏi CLI, `model_server` hỏi máy chủ tại máy, `none` không có đường dò |
+| `ProviderCapabilities.discovery_recovery` | chuỗi | `manual` dò lại theo yêu cầu, `manual_backoff` có giới hạn theo địa chỉ, `none` không hỗ trợ dò. Không biểu thị thời gian còn lại |
+| `ProviderCapabilities.resume` | boolean | Adapter có lệnh tiếp tục phiên, chưa kiểm tra phiên cụ thể |
 | `AgentInfo.choices` | `AgentChoices` hoặc null | Danh sách chọn được. Giá trị null khi CLI không có bộ cờ cho model, mức suy luận và quyền, kể cả khi có hỗ trợ MCP |
 | `AgentInfo.model_catalog_source` | chuỗi | Nguồn danh sách model đang hiện, như FLOW built-in, CLI hoặc máy chủ model |
 | `AgentInfo.model_catalog_refreshed_at_ms` | số nguyên hoặc null | Thời điểm Unix mili giây lấy danh sách từ CLI hoặc máy chủ model; null nếu đang dùng danh sách tích hợp |

@@ -398,6 +398,11 @@ fn danh_sách_model_lấy_từ_máy_chủ_tại_máy() -> TestResult {
         format!("model server {address}")
     );
     assert_eq!(agent.model_catalog_error, None);
+    let caps = &serde_json::to_value(agent)?["capabilities"];
+    assert_eq!(caps["discovery"], "model_server");
+    assert_eq!(caps["discovery_recovery"], "manual_backoff");
+    assert_eq!(caps["speeds"], json!(["inherit"]));
+    assert_eq!(caps["efforts"], json!([]));
     let change = saving(&bench, |change| {
         change["model"] = json!("/models/Tiny-Q4.gguf");
     })?;

@@ -32,7 +32,19 @@ export type ModelOption = {
   auto_mode: boolean | null;
 };
 
+export interface ProviderCapabilities {
+  model: string | null;
+  verified: boolean;
+  efforts: string[];
+  speeds: AgentSpeed[];
+  permissions: Permission[];
+  discovery: "none" | "program" | "model_server";
+  discovery_recovery: "none" | "manual" | "manual_backoff";
+  resume: boolean;
+}
+
 export interface ConfiguredAgent {
+  capabilities?: ProviderCapabilities;
   name: string;
   provider: string;
   family: AgentFamily | null;
