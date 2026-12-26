@@ -247,6 +247,21 @@ mod tests {
     }
 
     #[test]
+    fn giữ_chỗ_trước_khi_tra_lịch_sử_và_nhả_khi_hủy_hoặc_hoàn_tất() {
+        let queue = Arc::new(LaunchQueue::default());
+        let request = || queue.prepare_resume("session");
+        let lookup = request().unwrap();
+        assert!(request().is_err());
+        drop(lookup);
+        let opening = queue
+            .admit(false, Origin::Resume, request().unwrap())
+            .unwrap();
+        assert!(request().is_err());
+        drop(opening);
+        assert!(request().is_ok());
+    }
+
+    #[test]
     fn đủ_suất_model_vẫn_mở_được_cli_khác_và_hủy_đúng_phiên() {
         let queue = LaunchQueue::default();
         let slots: Vec<_> = (0..2)
@@ -368,20 +383,5 @@ mod tests {
         drop(slot);
         drop(pending);
         assert!(!queue.busy());
-    }
-
-    #[test]
-    fn giữ_chỗ_trước_khi_tra_lịch_sử_và_nhả_khi_hủy_hoặc_hoàn_tất() {
-        let queue = Arc::new(LaunchQueue::default());
-        let request = || queue.prepare_resume("session");
-        let lookup = request().unwrap();
-        assert!(request().is_err());
-        drop(lookup);
-        let opening = queue
-            .admit(false, Origin::Resume, request().unwrap())
-            .unwrap();
-        assert!(request().is_err());
-        drop(opening);
-        assert!(request().is_ok());
     }
 }
