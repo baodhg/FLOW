@@ -23,5 +23,6 @@
 | [ADR-0017](ADR-0017-versioning-and-releases.md) | Đánh số phiên bản và phát hành | Đã chốt |
 | [ADR-0018](ADR-0018-desk-update-check.md) | Desk kiểm tra bản mới | Đã chốt |
 | [ADR-0019](ADR-0019-handoff-checkpoints.md) | Giữ một bản bàn giao riêng cho mỗi nhiệm vụ | Đã chốt |
+| [ADR-0020](ADR-0020-mcp-follows-session-worktree.md) | FLOW MCP đọc đúng worktree của phiên | Đã chốt |
 
 Thêm ADR: lấy số kế tiếp, giữ các mục Bối cảnh, Quyết định, Hệ quả, thêm một dòng vào bảng này. Thay một quyết định thì viết ADR mới và đổi trạng thái bản cũ thành `Đã thay thế`.
