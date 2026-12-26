@@ -217,7 +217,7 @@ fn keep(samples: &mut VecDeque<Sample>, sample: Sample, limit: usize) {
 
 fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
     let (sum, count) = values.fold((0.0, 0.0), |(sum, count), value| (sum + value, count + 1.0));
-    (count > 0.0).then(|| sum / count)
+    (count > 0.0).then_some(sum / count)
 }
 
 fn average(samples: &[Sample]) -> Option<Sample> {
