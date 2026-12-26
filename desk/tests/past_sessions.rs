@@ -555,3 +555,31 @@ fn chưa_rõ_họ_hook_vẫn_cập_nhật_trạng_thái_nhưng_không_gán_mã()
     assert_eq!(live["state"], "waiting");
     assert_eq!(live["question"], "Allow?");
 }
+
+#[test]
+fn phiên_giữ_lựa_chọn_riêng_và_tiếp_tục_kiểm_lại_fast() {
+    let desk = Desk::open();
+    desk.claude(CLAUDE_ID, &desk.base.join("open/repo"));
+    desk.list();
+    let path = desk.base.join("settings.json");
+    let mut saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let mut set = |model: &str, speed: &str| {
+        saved["agents"][0]["model"] = json!(model);
+        saved["agents"][0]["speed"] = json!(speed);
+        fs::write(&path, saved.to_string()).unwrap();
+    };
+    set("sonnet", "inherit");
+    let first = desk.start_in_repo("claude");
+    desk.hook_key("claude");
+    set("opus", "standard");
+    let second = desk.start_in_repo("claude");
+    desk.hook_key("claude");
+    assert_eq!(desk.live(&first)["selection"]["model"], "sonnet");
+    let selection = &desk.live(&second)["selection"];
+    assert_eq!(selection["model"], "opus");
+    assert_eq!(selection["speed"], "standard");
+    assert_eq!(selection["confirmed"], false);
+    assert!(desk.recorded("claude").contains(r#"{"fastMode":false}"#));
+    set("opus", "fast");
+    assert!(message(&desk.resume(CLAUDE_ID).unwrap_err()).contains("fast mode"));
+}

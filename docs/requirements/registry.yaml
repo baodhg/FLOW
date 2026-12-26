@@ -168,7 +168,7 @@ requirements:
   - id: REQ-016
     title: Agent dùng model tại máy chạy trong Desk, mọi agent nằm trong sandbox
     decision: agreed
-    source: "Người dùng chốt hướng ngày 2026-12-25; ngày 2026-12-26 đổi M4 sang agent tại máy qua adapter và sandbox Seatbelt (ADR-0025)"
+    source: "Người dùng chốt hướng ngày 2026-12-25; ngày 2026-12-26 đổi M4 sang agent tại máy qua adapter và sandbox Seatbelt (ADR-0025), người dùng chốt chặn khi cấu hình cá nhân có thể đổi quyền OpenCode"
     milestone: M4
     delivery: partial
     acceptance:
@@ -176,6 +176,7 @@ requirements:
       - Mọi agent Desk khởi chạy nằm trong sandbox Seatbelt, chỉ ghi trong worktree của phiên và thư mục trạng thái adapter khai báo
       - Agent dùng model tại máy chỉ kết nối loopback; agent trên mây được ra mạng và Desk ghi rõ nhà cung cấp
       - Không dựng được sandbox thì không chạy agent và báo nguyên nhân
+      - Khi cấu hình cá nhân có thể ghi đè quyền của Desk, Desk chặn mở và tiếp tục phiên OpenCode, nêu nguyên nhân và giữ nguyên cấu hình kể cả quyền cấm
       - Người dùng duyệt diff trước khi áp vào nhánh; Desk không tự commit, push hay merge
       - Đạt các điều kiện an toàn ở mục mốc M4 của tài liệu an toàn
     evidence: [desk/src/agent_sandbox.rs, desk/tests/agent_sandbox.rs, desk/src/agent_launch/opencode.rs, desk/tests/local_agent.rs, docs/architecture/security.md, docs/decisions/ADR-0025-local-agents-in-sandbox.md]
@@ -389,7 +390,7 @@ requirements:
       - Ghi nhánh và commit lúc bắt đầu; hiện mọi lần cây đổi nhánh, và các nhánh mới hoặc đã đổi từ lúc đó: nhánh cây đã đi qua hiện sẵn, nhánh khác thu gọn và có đếm số.
       - Cây có hơn một agent đang chạy thì hiện số agent.
       - Thanh bên đổi được giữa cây Worktree và danh sách Agent. Danh sách gồm mọi worktree, nhóm theo Đang chờ, Lỗi, Đang chạy, Đã dừng, Đã xong; có dấu báo khi có phiên đang chờ, lỗi hoặc cây cần review. Bấm phiên thì mở tab agent, bấm tệp thì diff của cây cuộn tới tệp đó.
-      - Phiên đã xong hoặc dừng mà cây còn thay đổi chưa ghi nhận kiểm tra hoặc chưa duyệt diff thì dòng phiên có ký hiệu cần review, mỗi cây một ký hiệu; tooltip nêu lý do, bấm thì mở diff của cây. Phiên lỗi và đang chờ dùng ký hiệu trạng thái và Hộp tin sẵn có, không có hộp riêng. Người dùng chốt ngày 2026-12-26 theo quy ước ký hiệu.
+      - Phiên đã xong hoặc dừng mà cây còn thay đổi chưa ghi nhận kiểm tra đạt hoặc chưa duyệt diff thì dòng phiên có ký hiệu cần review, mỗi cây một ký hiệu. Tooltip nêu lý do, bấm thì mở diff của cây. Theo quyết định ngày 2026-12-26, giữ cảnh báo “Kiểm tra thất bại” dù đã duyệt diff hoặc đặt lại kết quả về chưa kiểm tra, tới khi ghi nhận đạt trên cùng phiên bản. Khi phiên bản thay đổi, cần kiểm tra và duyệt lại. Phiên lỗi và đang chờ dùng ký hiệu trạng thái và Hộp tin sẵn có, không có hộp riêng. Người dùng chốt ngày 2026-12-26 theo quy ước ký hiệu.
       - Tệp đã đổi, kể cả đã commit hay bị xoá, gán cho phiên theo giờ sửa. Nhiều agent cùng chạy thì gán cho mọi agent đang có đầu ra, không có thì cho agent đang chờ. Tệp đã bẩn lúc agent bắt đầu và tệp đổi khi không có agent nào chạy thì không gán cho agent.
       - Cây có hơn một phiên thì ghi rõ là ước đoán. Tệp không nêu tên thì có số đếm; không đọc được thì nêu nguyên nhân. Dữ liệu gán chỉ nằm trong bộ nhớ.
       - Agent là chương trình người dùng chỉ định trong cài đặt, không lấy từ repo hay đầu ra của model

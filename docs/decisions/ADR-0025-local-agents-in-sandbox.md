@@ -17,6 +17,12 @@ Ngày 26/12/2026, người dùng chốt đổi M4 thành hai phần:
 
 Người dùng duyệt diff trước khi áp vào nhánh. Desk không tự commit, push hay merge.
 
+### Quyền OpenCode khi có cấu hình cá nhân
+
+Người dùng chốt chặn khởi chạy khi cấu hình cá nhân có thể ghi đè quyền của Desk. Thử với OpenCode 2.5.1 cho thấy quyền sửa của agent build trong tệp cá nhân có thể thắng mức Hỏi từng lần. Ép quyền theo chiều ngược lại cũng có thể làm mất một lệnh cấm của người dùng.
+
+Desk giữ Seatbelt, báo nguồn có thể gây xung đột và dừng cả khi mở mới lẫn tiếp tục phiên. Desk không sửa tệp cá nhân, không tự đổi hồ sơ và không ghi đè quyền cấm để chạy tiếp. Cách kiểm tra và giới hạn nằm trong [tài liệu an toàn](../architecture/security.md).
+
 ## Hệ quả
 
 `sandbox-exec` đã bị Apple đánh dấu lỗi thời nhưng cơ chế Seatbelt vẫn được Codex, Claude Code và các trình bọc khác dùng. Nếu Apple gỡ công cụ này thì phải tìm lại cách khác. Cần thử xem sandbox riêng của từng CLI có chạy được bên trong sandbox của Desk không. Nếu không chạy được, ghi rõ lớp nào còn hiệu lực. Trên macOS, Seatbelt chỉ chặn hoặc mở mạng, không lọc được theo tên miền, nên agent trên mây vẫn ra được mọi địa chỉ. Cổng M4 đo trên bộ việc nhỏ có test và bộ thử chỉ dẫn độc trong mã, xem [lộ trình](../product/roadmap.md). Ngưỡng 6/10 do agent đề xuất và sẽ xem lại sau lần đo đầu tiên.

@@ -1,11 +1,15 @@
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use flow_local::error::{Error, ErrorCode, Result};
 use flow_local::runtime::LoopbackEndpoint;
 use serde_json::{Value, json};
 
 use super::adapter::{
     Adapter, DeskSandbox, FittedArguments, InlineConfig, LaunchOptions, McpDelivery, ModelProbe,
-    Network, StateFolder,
+    Network, Override, StateFolder,
 };
-use super::{Choice, CliOption, Permission, readable};
+use super::{CliOption, Permission, readable};
 
 const PROVIDER: &str = "flowlocal";
 const STANDALONE: &str = "--standalone";
@@ -23,13 +27,15 @@ pub(super) const ADAPTER: Adapter = Adapter {
         full_access: &["--auto"],
         model: |_| Vec::new(),
         effort: |_| Vec::new(),
-        sets,
+        classify,
+        speed: None,
         is_unrestricted,
         desk_sandbox: Some(DeskSandbox {
             arguments: |_| &[STANDALONE],
             fit,
         }),
         inline_config: Some(InlineConfig {
+            check_permissions,
             variable: "OPENCODE_CONFIG_CONTENT",
             environment: &[
                 ("OPENCODE_CONFIG_PROJECT_DISABLE", "1"),
@@ -79,6 +85,70 @@ pub(super) const ADAPTER: Adapter = Adapter {
     ],
 };
 
+fn check_permissions(environment: &BTreeMap<String, String>) -> Result<()> {
+    let variable = |name: &str| {
+        environment
+            .get(name)
+            .map(std::ffi::OsString::from)
+            .or_else(|| std::env::var_os(name))
+            .filter(|value| !value.is_empty())
+    };
+    let conflict = |source: &str| {
+        Error::new(
+            ErrorCode::InvalidArgument,
+            format!("cannot start OpenCode: {source} can override Desk permissions"),
+        )
+    };
+    for name in [
+        "OPENCODE_CONFIG",
+        "OPENCODE_CONFIG_DIR",
+        "OPENCODE_CLI_CONFIG_CONTENT",
+        "OPENCODE_TEST_HOME",
+    ] {
+        if variable(name).is_some() {
+            return Err(conflict(name));
+        }
+    }
+    let home = crate::agent_sandbox::home(environment)?;
+    let config = variable("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".config"));
+    if !config.is_absolute() {
+        return Err(Error::new(
+            ErrorCode::InvalidArgument,
+            "cannot verify OpenCode permissions: XDG_CONFIG_HOME is not a full path",
+        ));
+    }
+    for folder in [config.join("opencode"), home.join(".opencode")] {
+        for name in [
+            "config.json",
+            "config.jsonc",
+            "opencode.json",
+            "opencode.jsonc",
+            "agent",
+            "agents",
+            "mode",
+            "modes",
+            "plugin",
+            "plugins",
+        ] {
+            let path = folder.join(name);
+            match std::fs::symlink_metadata(&path) {
+                Ok(_) => return Err(conflict(&path.display().to_string())),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    return Err(Error::new(
+                        ErrorCode::InvalidArgument,
+                        format!("cannot verify OpenCode permissions at {}", path.display()),
+                    )
+                    .caused_by(error));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn permission(permission: Permission) -> Value {
     match permission {
         Permission::Ask => json!({ "edit": "ask", "bash": "ask", "webfetch": "deny" }),
@@ -104,11 +174,11 @@ fn settings(permission: Value, endpoint: LoopbackEndpoint, model: &str) -> Value
     })
 }
 
-fn sets(choice: Choice, option: &CliOption<'_>) -> bool {
-    match choice {
-        Choice::Permission => is_unrestricted(option),
-        Choice::Model => ["-m", "--model"].contains(&option.name),
-        Choice::Effort => false,
+fn classify(option: CliOption<'_>) -> Override<'_> {
+    match option.name {
+        "-m" | "--model" => Override::Model(option.value),
+        _ if is_unrestricted(&option) => Override::Permission,
+        _ => Override::Other,
     }
 }
 

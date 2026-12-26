@@ -407,6 +407,7 @@ impl Desk {
                 name: "codex".to_owned(),
                 program: agent.to_string_lossy().into_owned(),
                 model: None,
+                speed: None,
                 effort: None,
                 permission: None,
                 arguments: Vec::new(),

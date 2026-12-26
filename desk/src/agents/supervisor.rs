@@ -23,6 +23,7 @@ const SETTING_UP: &str = "setup";
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AgentSessionInfo {
+    pub selection: crate::agent_launch::Selection,
     pub id: u64,
     pub name: String,
     pub provider: String,
@@ -96,6 +97,7 @@ enum ArchiveState {
 }
 
 struct RunningAgent {
+    selection: crate::agent_launch::Selection,
     terminal: Option<Terminal>,
     name: String,
     provider: String,
@@ -159,6 +161,7 @@ impl Start<'_> {
 
     fn session(self, temporary: TemporaryFolder) -> RunningAgent {
         RunningAgent {
+            selection: self.launch.selection,
             terminal: None,
             name: self.definition.name.clone(),
             provider: self.definition.provider.clone(),
@@ -222,9 +225,11 @@ impl AgentSupervisor {
         branch: String,
         worktree: &Path,
     ) -> Result<u64> {
+        let launch = Launch::of(definition, Permission::default());
+        launch.selection.check(definition, None)?;
         self.start_at(Start {
             definition,
-            launch: Launch::of(definition, Permission::default()),
+            launch,
             place: Workplace {
                 repository: None,
                 folder: worktree.to_path_buf(),
@@ -241,6 +246,8 @@ impl AgentSupervisor {
     pub(super) fn start_at(&self, start: Start<'_>) -> Result<u64> {
         let (config, temporary) = start.confined(&self.hook_state, &self.sandbox_program)?;
         let from = SystemTime::now();
+        let check = start.launch.permission_check();
+        check()?;
         let terminal = self.open_agent(config)?;
         let id = terminal.id();
         let mut session = start.session(temporary);
@@ -618,6 +625,7 @@ impl RunningAgent {
             "no_hook"
         };
         AgentSessionInfo {
+            selection: self.selection.clone(),
             id,
             name: self.name.clone(),
             provider: self.provider.clone(),
