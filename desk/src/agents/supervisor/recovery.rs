@@ -1,4 +1,5 @@
-use flow_local::error::{Error, ErrorCode};
+use crate::agents::circuit::retry_delays;
+use flow_local::error::Error;
 use flow_local::output::{ErrorBody, Meta, Request};
 use serde::Serialize;
 
@@ -22,13 +23,9 @@ pub struct RecoveryAdvice {
 
 impl RecoveryAdvice {
     fn new(action: RecoveryAction) -> Self {
-        let retry_delays_seconds: &[u64] = match action {
-            RecoveryAction::RetryLaunch => &[5, 15, 45],
-            _ => &[],
-        };
         Self {
             action,
-            retry_delays_seconds,
+            retry_delays_seconds: &[],
             requires_confirmation: true,
         }
     }
@@ -54,14 +51,19 @@ pub struct AgentLaunchFailure {
 
 impl AgentLaunchFailure {
     pub(crate) fn new(request: &Request, error: Error) -> Self {
-        let action = match error.code {
-            ErrorCode::ModelLoading | ErrorCode::ModelUnreachable => RecoveryAction::RetryLaunch,
-            _ => RecoveryAction::ReviewLaunch,
+        let retry_delays_seconds = retry_delays(&error);
+        let action = if retry_delays_seconds.is_empty() {
+            RecoveryAction::ReviewLaunch
+        } else {
+            RecoveryAction::RetryLaunch
         };
         Self {
             error: (&error).into(),
             meta: request.meta(None, None),
-            recovery: RecoveryAdvice::new(action),
+            recovery: RecoveryAdvice {
+                retry_delays_seconds,
+                ..RecoveryAdvice::new(action)
+            },
         }
     }
 }
@@ -69,6 +71,7 @@ impl AgentLaunchFailure {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use flow_local::error::ErrorCode;
 
     #[test]
     fn chỉ_lỗi_model_tạm_thời_khi_mở_mới_được_gợi_ý_thử_lại() {

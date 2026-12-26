@@ -292,7 +292,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentLaunchFailure.meta` | `Meta` | Thông tin lần gọi lệnh |
 | `AgentLaunchFailure.recovery` | `RecoveryAdvice` | Khuyến nghị sau khi lệnh mở hoặc tiếp tục trả lỗi |
 | `RecoveryAdvice.action` | chuỗi | `retry_launch` cân nhắc thử lại lệnh mở, `review_launch` kiểm tra lỗi mở, `inspect_session` kiểm tra phiên còn sống, `review_failure` xem lỗi của phiên |
-| `RecoveryAdvice.retry_delays_seconds` | mảng số nguyên | Thời gian chờ đề xuất trước từng lần thử lại, mảng rỗng khi không đề xuất thử lại |
+| `RecoveryAdvice.retry_delays_seconds` | mảng số nguyên | Các khoảng chờ còn lại tính bằng giây trước mỗi lần thử thủ công khi dò model, dùng chung theo địa chỉ trong cùng bộ quản lý agent, mảng rỗng khi không đề xuất thử lại |
 | `RecoveryAdvice.requires_confirmation` | boolean | Luôn true. Mỗi lần chạy lại cần người dùng quyết định |
 | `AgentHealth.status` | chuỗi | `active`, `quiet` theo PTY, `working`, `long_running`, `stall_suspected` theo hook làm việc và PTY, `waiting_for_input`, `turn_done` theo hook, `output_closed` khi luồng đọc kết thúc, `unknown` khi thiếu dữ liệu |
 | `AgentHealth.sample_count` | số nguyên | Số mẫu làm việc đã hoàn tất đang giữ cho cấu hình này, từ 0 đến 16 |

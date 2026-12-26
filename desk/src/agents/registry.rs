@@ -123,7 +123,7 @@ pub struct AgentList {
 pub struct AgentRegistry {
     file: SettingsFile,
     pub(crate) path: SearchPath,
-    model_catalogs: Catalogs,
+    pub(super) model_catalogs: Catalogs,
 }
 
 impl AgentRegistry {

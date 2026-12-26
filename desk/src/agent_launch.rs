@@ -4,7 +4,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
-use flow_local::runtime::{LlamaServer, LoopbackEndpoint};
+use flow_local::runtime::LoopbackEndpoint;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -362,6 +362,7 @@ impl Launch {
     pub(crate) fn connect_model(
         &mut self,
         endpoint: impl FnOnce() -> Result<LoopbackEndpoint>,
+        models: impl FnOnce(LoopbackEndpoint) -> Result<Vec<String>>,
     ) -> Result<()> {
         if let Some(variable) = self.personal_config() {
             return Err(personal_config_error(variable));
@@ -373,7 +374,7 @@ impl Launch {
         let endpoint = endpoint()?;
         let model = match &config.model {
             Some(model) => model.clone(),
-            None => LlamaServer::new(endpoint).models()?.swap_remove(0),
+            None => models(endpoint)?.swap_remove(0),
         };
         check_served_model(&model)?;
         config.settings = Some((config.source.settings)(
