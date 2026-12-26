@@ -361,3 +361,93 @@ fn lõi_và_terminal_độc_lập_với_desk_và_tauri() {
         }
     }
 }
+
+const FOUNDATIONS: [&str; 6] = [
+    "Bàn giao",
+    "Kiến trúc",
+    "Lõi Rust",
+    "Desk",
+    "Nhiều agent",
+    "MCP",
+];
+
+fn valid_evidence(text: &str) -> bool {
+    let mut lines = text.trim().lines();
+    let complete = match lines.next() {
+        Some("**Đủ bằng chứng.**") => true,
+        Some("**Chưa đủ bằng chứng.**") => false,
+        _ => return false,
+    };
+    let mut remaining = BTreeSet::from(FOUNDATIONS);
+    let mut revisions = BTreeSet::new();
+    let mut ready = true;
+    for row in lines.filter(|line| line.starts_with("| ")).skip(1) {
+        let cells = row
+            .trim_matches('|')
+            .split('|')
+            .map(str::trim)
+            .collect::<Vec<_>>();
+        let [name, sha, command, result, errors, missing] = cells[..] else {
+            return false;
+        };
+        let Some((passed, total)) = result.split_once('/') else {
+            return false;
+        };
+        let (Ok(passed), Ok(total), Ok(errors)) = (
+            passed.parse::<u32>(),
+            total.parse::<u32>(),
+            errors.parse::<u32>(),
+        ) else {
+            return false;
+        };
+        if !remaining.remove(name)
+            || !(7..=40).contains(&sha.len())
+            || !sha.bytes().all(|byte| byte.is_ascii_hexdigit())
+            || !command.contains("--test ")
+            || total == 0
+            || passed.checked_add(errors) != Some(total)
+            || missing.is_empty()
+        {
+            return false;
+        }
+        revisions.insert(sha);
+        ready &= errors == 0 && missing == "Không";
+    }
+    remaining.is_empty() && complete == (ready && revisions.len() == 1)
+}
+
+#[test]
+fn bảng_kiểm_sáu_nền_tảng_ghi_đủ_bằng_chứng_và_đúng_kết_luận() {
+    let roadmap = read("docs/product/roadmap.md");
+    let table = roadmap
+        .split_once("## Kiểm chứng sáu nền tảng\n")
+        .expect("missing foundation evidence")
+        .1
+        .split("\n## ")
+        .next()
+        .unwrap();
+    assert!(valid_evidence(table));
+}
+
+#[test]
+fn không_báo_đủ_khi_thiếu_bằng_chứng_khác_bản_hoặc_còn_test_lỗi() {
+    let rows = FOUNDATIONS
+        .map(|name| format!("| {name} | abc1234 | `--test docs` | 2/2 | 0 | Không |"))
+        .join("\n");
+    let report = format!("**Đủ bằng chứng.**\n| Tiêu chí |\n{rows}");
+    assert!(valid_evidence(&report));
+    for (before, after) in [
+        ("2/2 | 0", "1/2 | 1"),
+        ("Không", "Chưa đo"),
+        ("abc1234", "def5678"),
+        ("2/2", ""),
+        ("--test docs", ""),
+        ("Desk", "MCP"),
+    ] {
+        assert!(
+            !valid_evidence(&report.replacen(before, after, 1)),
+            "{before}"
+        );
+    }
+    assert!(!valid_evidence(report.rsplit_once('\n').unwrap().0));
+}

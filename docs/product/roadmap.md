@@ -351,6 +351,28 @@ Bản Q4 thông thường của 35B-A3B nặng 22 GB nên không để đủ ch�
 
 Điều kiện an toàn của M4 nằm ở [tài liệu an toàn](../architecture/security.md).
 
+## Kiểm chứng sáu nền tảng
+
+**Chưa đủ bằng chứng.**
+
+Ngày 26/12/2026, bản `e7e084e` qua 235 test giao diện và 598 test Rust trên macOS. Hai bài đánh giá cần dữ liệu ngoài được bỏ qua trong lượt này. Bản gộp `27ed613` có cùng cây tệp. Đến `61ba116` chỉ có tài liệu thay đổi. Bảng ghi các nhóm test trong lượt `cargo test --locked --workspace`. Để chạy riêng, nối cột Tham số vào `cargo test --locked`. Số lỗi chỉ tính trong nhóm đã chạy.
+
+| Tiêu chí | SHA | Tham số | Kết quả | Số lỗi | Còn thiếu |
+|---|---|---|---|---:|---|
+| Bàn giao | e7e084e | `-p flow-local --test handoff` | 9/9 | 0 | Kiểm tiếp việc trên 20 nhiệm vụ, gồm nhận diện đúng việc và loại bằng chứng cũ |
+| Kiến trúc | e7e084e | `-p flow-local --test docs --test context` | 17/17 | 0 | Đối chiếu lại các hợp đồng sau khi tích hợp thay đổi về tải |
+| Lõi Rust | e7e084e | `-p flow-local --test ask --test search` | 42/42 | 0 | Đánh giá độc lập câu trả lời và độ phủ tìm kiếm ngoài bộ phát triển |
+| Desk | e7e084e | `-p flow-desk --test terminals` | 14/14 | 0 | Kiểm lại độ trễ dọn tiến trình trên bản tích hợp khi máy bận |
+| Nhiều agent | e7e084e | `-p flow-desk --test workspace` | 34/34 | 0 | Đo đủ hai giờ, xác nhận dọn hết phiên và kiểm lại độ trễ khi tám cây cùng đổi |
+| MCP | e7e084e | `-p flow-local --test mcp` | 19/19 | 0 | Xác minh Claude gọi công cụ và tiếp tục phiên khi chặn mạng |
+
+Các phép đo riêng dưới đây có phạm vi khác nhau, không cộng vào số test trong bảng.
+
+- **Bàn giao.** WebKit trên bản thử `b70b3d7` với cài đặt tạm chuyển đúng 1.040 byte sang Codex và 1.039 byte sang Claude khi chỉ tính nội dung bên trong thẻ dán. Hai phiên đáp đúng mã mẫu. Trên `47c2cd0`, đóng nơi nhận giữ nguyên bản nháp và đổi nhánh chặn gửi. Hai lượt này chỉ kiểm việc chuyển nội dung, chưa đo khả năng tự tiếp tục một nhiệm vụ.
+- **Lõi Rust.** [Lượt chấm kín](#chấm-kín-sau-adr-0023-26122026) đạt 17/20 khi viết lại truy vấn, 16/20 theo mặc định. Không dùng lại bộ này làm đề kín. Kiểm thử mã hỏi đáp không thay thế đánh giá kết luận của model.
+- **Desk.** Trên `84793d7` có thêm phép đo thời gian, test dọn terminal sau SIGKILL qua 30 lượt riêng và 30 lượt có tải. P95 lần lượt là 355 và 1.621 ms, cao nhất 368 và 1.667 ms. Ở lớp Desk, một lượt khác trên `47c2cd0` còn tiến trình sau hai giây. Ca này qua khi chạy riêng và khi kiểm lại toàn bộ trên `e7e084e`. Chưa xác định nguyên nhân.
+- **MCP.** [Ma trận hai worktree](#kiểm-trên-hai-worktree-26122026) ghi riêng kết nối, gọi công cụ và tiếp tục phiên. Kết nối thành công chỉ chứng minh được bước bắt tay.
+
 ## Giao diện
 
 [Thiết kế](design.md) đã duyệt. Desk bằng Tauri làm ngay trong mốc W (REQ-023, ADR-0014). `flow-local ui` trên localhost (REQ-022) chờ M2 qua cổng, nay đã đủ điều kiện bắt đầu. Trang giới thiệu (REQ-024) đi cùng lần giới thiệu rộng sau M2.
