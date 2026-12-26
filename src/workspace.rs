@@ -150,6 +150,15 @@ static UNQUOTED_SECRET: LazyLock<Option<Regex>> = LazyLock::new(|| {
     )
     .ok()
 });
+static SENTENCE_SECRET: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?ix)
+        (?P<label>[\w.-]*(?:api[_-]?key|passw(?:or)?d|secret|token)[\w.-]*|mật\s+khẩu)
+        (?P<mark>\s*[:=]\s*)
+        (?P<value>[^\s"'`$<{\#][^\s"'`]{7,})"#,
+    )
+    .ok()
+});
 static KEY_BODY: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"^\W*[A-Za-z0-9+/]{60,}={0,2}(\\n)?\W*$").ok());
 
@@ -847,6 +856,39 @@ pub fn secret_lines(fragment: &[&str], is_config: bool) -> Vec<bool> {
         secret[..=end].fill(true);
     }
     secret
+}
+
+pub fn hide_secret_lines(text: &str) -> (String, usize) {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut hidden = 0;
+    let shown: Vec<&str> = lines
+        .iter()
+        .zip(secret_lines(&lines, true))
+        .map(|(line, is_secret)| {
+            if is_secret || names_secret(line) {
+                hidden += 1;
+                REDACTED
+            } else {
+                line
+            }
+        })
+        .collect();
+    (shown.join("\n"), hidden)
+}
+
+fn names_secret(line: &str) -> bool {
+    SENTENCE_SECRET.as_ref().is_none_or(|pattern| {
+        pattern.captures_iter(line).any(|found| {
+            let value = &found["value"];
+            let is_amount = found["label"].to_lowercase().contains("tokens")
+                && value
+                    .trim_end_matches([',', '.', ';'])
+                    .parse::<u64>()
+                    .is_ok();
+            let is_assigned = &found["mark"] == "=" || value.contains(|c: char| c.is_ascii_digit());
+            is_assigned && !is_amount && !value.contains('(')
+        })
+    })
 }
 
 pub fn matching_line_is_secret(relative: &str, line: &str) -> bool {

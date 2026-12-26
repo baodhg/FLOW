@@ -11,6 +11,7 @@ interface Screens {
   renderToStaticMarkup: (element: unknown) => string;
   ActivityList: Component;
   AgentRequest: Component;
+  FailureNotice: Component;
   HandoffRelay: Component;
   ReviewMark: Component;
   SidebarLists: Component;
@@ -24,6 +25,7 @@ const { outputFiles } = buildSync({
   export { renderToStaticMarkup } from "react-dom/server.edge";
   export { ActivityList, SidebarLists } from "./ActivityList";
   export { AgentRequest } from "./AgentRequest";
+  export { FailureNotice } from "./FailureNotice";
   export { HandoffRelay } from "./HandoffRelay";
   export { ReviewMark } from "./AgentParts";
   export { WorktreeTree } from "./WorktreeTree";
@@ -172,4 +174,11 @@ test("thẻ phiên đã đóng vẫn có tên và số phiên, không chọn tha
   assert.match(markup, /role="status".*claude #3.*đã đóng/s);
   assert.doesNotMatch(markup, /aria-checked="true"|Đã gửi/);
   assert.equal(radios(markup).length, 1);
+});
+
+test("yêu cầu bị từ chối thì nêu ngay nguyên nhân của lõi", () => {
+  const message = "invalid regular expression at position 3: unclosed group";
+  const markup = draw(screens.FailureNotice, { title: "Chưa tìm được", failure: { error: { code: "invalid_argument", message, hint: null, causes: [] }, meta: { request_id: "1" } } });
+  const beforeDetails = markup.split("<details")[0]!;
+  assert.ok(beforeDetails.includes(message));
 });

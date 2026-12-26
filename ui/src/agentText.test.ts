@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentName, agentNote, isCloudProvider, pastedText, providerLabel, runningTime } from "./agentText.ts";
+import { agentName, takenBranch, agentNote, isCloudProvider, pastedText, providerLabel, runningTime } from "./agentText.ts";
 
 test("thời gian chạy gọn và luôn thấy hai đơn vị lớn nhất", () => {
   assert.equal(runningTime(8), "0:08");
@@ -35,4 +35,10 @@ test("chữ gửi cho agent nằm trọn trong một lần dán, không mang ph�
 test("chỉ agent không tìm thấy chương trình mới có dòng chữ, còn lại là ký hiệu nhà cung cấp", () => {
   assert.equal(agentNote({ program_found: true }), undefined);
   assert.equal(agentNote({ program_found: false }), "Không tìm thấy chương trình trong PATH");
+});
+
+test("lỗi trùng nhánh cho biết tên nhánh để gợi ý tên kế tiếp", () => {
+  assert.equal(takenBranch("branch agent/claude-1 already exists"), "agent/claude-1");
+  assert.equal(takenBranch("cannot create worktree"), undefined);
+  assert.equal(agentName("claude", [takenBranch("branch agent/claude-1 already exists")!]), "claude-2");
 });

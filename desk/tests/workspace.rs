@@ -827,6 +827,23 @@ fn trang_bật_lệnh_setup_thì_lệnh_chạy_và_đồng_ý_xoá_dù_archive_l
 }
 
 #[test]
+fn nhánh_còn_lại_sau_khi_xoá_worktree_thì_lỗi_nêu_tên_nhánh() {
+    let bench = Bench::new();
+    bench.repository("repo");
+    bench.git("repo", &["branch", "agent/one"]);
+    bench.settings("read line");
+    let desk = bench.desk();
+    let new = json!({ "worktree": ".", "agent": "fake", "place": { "kind": "new_worktree", "name": "one", "base": "main" } });
+    let refused = desk.call("create_agent_session", new).unwrap_err();
+    assert_eq!(refused["error"]["code"], "invalid_argument");
+    assert_eq!(
+        refused["error"]["message"],
+        "branch agent/one already exists"
+    );
+    assert!(!bench.at("worktrees/one").exists());
+}
+
+#[test]
 fn trang_dừng_được_lượt_tìm_và_câu_hỏi_theo_mã_đã_gửi() {
     let bench = Bench::new();
     bench.repository("repo");

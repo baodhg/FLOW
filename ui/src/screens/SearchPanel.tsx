@@ -91,8 +91,7 @@ export function SearchPanel({ root, search, focusTurn, onContext }: { root: stri
           <div className="ws-found" role="status" aria-busy={isBusy}>
             {isAnswered && !failure && (
               <span>
-                {total} trong {count(new Set(hits.map(({ path }) => path)).size)}
-                {more ? "+" : ""} tệp
+                {hits.length === 0 ? "Không có kết quả" : `${total} trong ${count(new Set(hits.map(({ path }) => path)).size)}${more ? "+" : ""} tệp`}
               </span>
             )}
             {isAnswered && capped && (
