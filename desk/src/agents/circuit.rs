@@ -64,7 +64,7 @@ impl ModelCircuit {
         now: impl Fn() -> Instant,
         load: impl FnOnce() -> Result<Vec<String>>,
     ) -> Result<Vec<String>> {
-        let flight = self.begin(address, now())?;
+        let flight = self.begin(address, &now)?;
         let outcome = flight.get_or_init(|| {
             let result = load();
             self.finish(address, now(), result)
@@ -82,10 +82,14 @@ impl ModelCircuit {
         })
     }
 
-    fn begin(&self, address: LoopbackEndpoint, start: Instant) -> Result<Flight> {
+    fn begin(&self, address: LoopbackEndpoint, now: impl FnOnce() -> Instant) -> Result<Flight> {
         let mut states = self.0.lock().unwrap_or_else(PoisonError::into_inner);
 
+        let start = now();
         if let Some(state) = states.iter_mut().find(|s| s.address == address) {
+            if let Some(flight) = &state.flight {
+                return Ok(flight.clone());
+            }
             if start < state.resume {
                 let seconds = (state.resume - start).as_secs_f64().ceil();
                 return Err(Error::new(
@@ -157,6 +161,18 @@ mod tests {
     }
 
     #[test]
+    fn lượt_đến_trước_nhưng_lấy_khóa_sau_vẫn_dùng_chung_kết_quả() {
+        let circuit = ModelCircuit::default();
+        let address = "127.0.0.1:8080".parse().unwrap();
+        let now = Instant::now();
+        let first = circuit
+            .begin(address, || now + Duration::from_millis(1))
+            .unwrap();
+        let late = circuit.begin(address, || now).unwrap();
+        assert!(Arc::ptr_eq(&first, &late));
+    }
+
+    #[test]
     fn hết_ba_lượt_thì_chờ_năm_phút_và_thành_công_đặt_lại_lịch() {
         let circuit = ModelCircuit::default();
         let address = "127.0.0.1:8080".parse().unwrap();
@@ -198,8 +214,8 @@ mod tests {
         let now = Instant::now();
         circuit.discover(address, || now, loading).unwrap_err();
         let next = now + Duration::from_secs(5);
-        let first = circuit.begin(address, next).unwrap();
-        let second = circuit.clone().begin(address, next).unwrap();
+        let first = circuit.begin(address, || next).unwrap();
+        let second = circuit.clone().begin(address, || next).unwrap();
         assert!(Arc::ptr_eq(&first, &second));
         circuit
             .discover(
