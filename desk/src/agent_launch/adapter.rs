@@ -340,6 +340,11 @@ mod compatibility {
         assert_eq!(resumed.is_unrestricted, fresh.is_unrestricted, "{context}");
         assert_eq!(resumed.environment, fresh.environment, "{context}");
         assert_eq!(
+            resumed.config.as_ref().map(|config| config.summary()),
+            fresh.config.as_ref().map(|config| config.summary()),
+            "{context}"
+        );
+        assert_eq!(
             serde_json::to_value(&resumed.selection).unwrap(),
             serde_json::to_value(&fresh.selection).unwrap(),
             "{context}"

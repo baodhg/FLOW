@@ -739,6 +739,27 @@ mod tests {
 
     #[test]
     fn mọi_adapter_báo_đúng_vòng_đời_tiến_độ_và_lỗi_thoát() {
+        let overrides: Vec<_> = std::env::vars_os()
+            .map(|(key, _)| key)
+            .filter(|key| key.as_encoded_bytes().starts_with(b"OPENCODE_"))
+            .collect();
+        if !overrides.is_empty() {
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            for key in overrides {
+                child.env_remove(key);
+            }
+            let output = child
+                .args(["--exact", thread::current().name().unwrap()])
+                .output()
+                .unwrap();
+            let report = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && report.contains("1 passed"),
+                "{report} {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
         for &family in Family::ALL {
             check_session(family);
         }
