@@ -1,6 +1,8 @@
+use launch_queue::Origin;
+pub(crate) use launch_queue::Pending;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -19,6 +21,8 @@ use crate::mcp_servers::McpServers;
 use crate::worktree_command::{CommandState, WorktreeCommand};
 use crate::worktree_setup::{self, ResolvedWorktreeSetup};
 
+mod catalog;
+mod launch_queue;
 mod registry;
 mod supervisor;
 
@@ -170,7 +174,6 @@ pub struct AgentRuntime {
     archive_limit: Duration,
     pub hooks: HookConfiguration,
     mcp: Option<McpServers>,
-    resume_lock: Mutex<()>,
 }
 
 pub struct AgentRequest<'a> {
@@ -237,7 +240,6 @@ impl AgentRuntime {
             archive_limit: ARCHIVE_LIMIT,
             hooks,
             mcp: None,
-            resume_lock: Mutex::new(()),
         }
     }
 
@@ -251,15 +253,60 @@ impl AgentRuntime {
         self
     }
 
-    pub fn create_and_start(&self, request: &AgentRequest<'_>) -> Result<AgentSessionInfo> {
+    pub(crate) fn prepare_launch(&self) -> Result<Pending> {
+        self.supervisor.launches.prepare()
+    }
+
+    fn recheck_settings(
+        registry: &AgentRegistry,
+        definition: &AgentDefinition,
+        permission: crate::agent_launch::Permission,
+    ) -> Result<AgentSettings> {
+        let current = registry.settings()?;
+        require(
+            current.definition(&definition.name)? == *definition
+                && current.agent_permission == permission,
+            ErrorCode::InvalidArgument,
+            || "agent settings changed while waiting, retry startup".into(),
+        )?;
+        Ok(current)
+    }
+
+    fn admit(
+        &self,
+        agent: &str,
+        origin: Origin,
+        pending: Pending,
+    ) -> Result<(launch_queue::Slot<'_>, AgentSettings, AgentDefinition)> {
         let settings = self.registry.settings()?;
-        let definition = settings.definition(request.agent)?;
+        let definition = settings.definition(agent)?;
+        let server = crate::agent_launch::uses_model_server(&definition);
+        let slot = self.supervisor.launches.admit(server, origin, pending)?;
+        if slot.waited {
+            let current =
+                Self::recheck_settings(&self.registry, &definition, settings.agent_permission)?;
+            return Ok((slot, current, definition));
+        }
+        Ok((slot, settings, definition))
+    }
+
+    pub fn create_and_start(&self, request: &AgentRequest<'_>) -> Result<AgentSessionInfo> {
+        self.create_prepared(request, self.prepare_launch()?)
+    }
+
+    pub(crate) fn create_prepared(
+        &self,
+        request: &AgentRequest<'_>,
+        pending: Pending,
+    ) -> Result<AgentSessionInfo> {
+        let (_slot, settings, definition) = self.admit(request.agent, Origin::New, pending)?;
         require(definition.enabled, ErrorCode::InvalidArgument, || {
             "agent is disabled in settings".to_owned()
         })?;
+        let launch = Launch::of(&definition, settings.agent_permission);
+        self.registry.check_selection(&definition, &launch)?;
         let setup = self.setup_for(request)?;
-        let launch =
-            self.connected(self.located(Launch::of(&definition, settings.agent_permission))?)?;
+        let launch = self.connected(self.located(launch)?)?;
         let workplace = self.workplace(request, &settings)?;
         let opened = match (&setup, &workplace.repository) {
             (Some(setup), Some(repository)) => Some(
@@ -268,14 +315,7 @@ impl AgentRuntime {
             ),
             _ => None,
         };
-        self.start(
-            &definition,
-            launch,
-            workplace,
-            None,
-            opened,
-            settings.worktree_directory.as_deref(),
-        )
+        self.start(&definition, launch, workplace, None, opened, &settings)
     }
 
     fn setup_for(&self, request: &AgentRequest<'_>) -> Result<Option<ResolvedWorktreeSetup>> {
@@ -329,6 +369,14 @@ impl AgentRuntime {
     }
 
     pub fn resume(&self, past: &PastSession) -> Result<AgentSessionInfo> {
+        self.resume_prepared(past, self.prepare_launch()?)
+    }
+
+    pub(crate) fn resume_prepared(
+        &self,
+        past: &PastSession,
+        pending: Pending,
+    ) -> Result<AgentSessionInfo> {
         require(past.folder_exists, ErrorCode::InvalidArgument, || {
             format!("the folder of this session is gone: {}", past.folder)
         })?;
@@ -338,10 +386,7 @@ impl AgentRuntime {
                 format!("{} is not inside a git worktree", past.folder),
             )
         })?;
-        let _guard = self
-            .resume_lock
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let (_slot, settings, definition) = self.admit(&past.agent, Origin::Resume, pending)?;
         let is_running = self.supervisor.list().iter().any(|session| {
             session.is_active()
                 && session
@@ -356,8 +401,6 @@ impl AgentRuntime {
         require(!is_running, ErrorCode::InvalidArgument, || {
             "this session is already running in Desk".to_owned()
         })?;
-        let settings = self.registry.settings()?;
-        let definition = settings.definition(&past.agent)?;
         require(
             Family::of(&definition).is_some_and(|family| family.name() == past.agent),
             ErrorCode::InvalidArgument,
@@ -368,11 +411,9 @@ impl AgentRuntime {
                 )
             },
         )?;
-        let launch = self.connected(Launch::resuming(
-            &definition,
-            settings.agent_permission,
-            &past.id,
-        )?)?;
+        let launch = Launch::resuming(&definition, settings.agent_permission, &past.id)?;
+        self.registry.check_selection(&definition, &launch)?;
+        let launch = self.connected(launch)?;
         let workplace = Workplace {
             run_in: PathBuf::from(&past.folder),
             ..existing_worktree(Path::new(worktree))?
@@ -387,7 +428,7 @@ impl AgentRuntime {
             workplace,
             Some(resumed),
             None,
-            settings.worktree_directory.as_deref(),
+            &settings,
         )
     }
 
@@ -398,14 +439,18 @@ impl AgentRuntime {
         workplace: Workplace,
         resumed: Option<Resumed>,
         setup: Option<OpenedSetup>,
-        worktree_directory: Option<&Path>,
+        settings: &AgentSettings,
     ) -> Result<AgentSessionInfo> {
         let command = setup.as_ref().map(|setup| setup.command.clone());
         let is_awaited = setup.is_some_and(|setup| setup.is_awaited);
         let started = self.located(launch).and_then(|mut launch| {
             launch.load_rules(&workplace.folder)?;
-            let mcp_file =
-                self.deliver_mcp(&mut launch, definition, &workplace, worktree_directory)?;
+            let mcp_file = self.deliver_mcp(
+                &mut launch,
+                definition,
+                &workplace,
+                settings.worktree_directory.as_deref(),
+            )?;
             let start = Start {
                 definition,
                 launch,
@@ -417,8 +462,24 @@ impl AgentRuntime {
             };
             match &command {
                 Some(command) if is_awaited => {
+                    let server = start.launch.config.is_some();
+                    let check_personal = start.launch.permission_check();
+                    let registry = self.registry.clone();
+                    let original = definition.clone();
+                    let permission = settings.agent_permission;
+                    let check = move || {
+                        Self::recheck_settings(&registry, &original, permission)?;
+                        check_personal()
+                    };
                     let (id, config) = self.supervisor.hold(start)?;
-                    self.start_after(command.clone(), id, config, &workplace.folder);
+                    self.start_after(
+                        command.clone(),
+                        id,
+                        config,
+                        &workplace.folder,
+                        server,
+                        check,
+                    );
                     Ok(id)
                 }
                 _ => {
@@ -456,6 +517,8 @@ impl AgentRuntime {
         id: u64,
         config: TerminalConfig,
         worktree: &Path,
+        server: bool,
+        check: impl FnOnce() -> Result<()> + Send + 'static,
     ) {
         let supervisor = Arc::clone(&self.supervisor);
         let branches = self.branches.clone();
@@ -464,8 +527,22 @@ impl AgentRuntime {
             let ended = setup.finish(None);
             match ended.state {
                 CommandState::Done => {
+                    let slot = supervisor
+                        .launches
+                        .acquire(server, Origin::Setup(id), None, || {
+                            supervisor.awaiting_launch(id)
+                        });
+                    let _slot = match slot {
+                        Ok(slot) => slot,
+                        Err(error) => {
+                            if supervisor.awaiting_launch(id) {
+                                supervisor.give_up(id, Some(error.to_string()));
+                            }
+                            return;
+                        }
+                    };
                     let captured = StartPoint::capture(&worktree);
-                    match supervisor.release(id, config) {
+                    match check().and_then(|()| supervisor.release(id, config)) {
                         Ok(true) => branches.begin(id, &worktree, captured),
                         Ok(false) => {}
                         Err(error) => supervisor.give_up(id, Some(error.to_string())),
@@ -622,9 +699,11 @@ impl AgentRuntime {
 
     pub fn forget(&self, id: u64) -> Result<()> {
         self.inbox.refresh();
-        self.supervisor.forget(id)?;
-        self.branches.forget(id);
-        Ok(())
+        let result = self.supervisor.forget(id);
+        if result.is_ok() || !self.supervisor.has_session(id) {
+            self.branches.forget(id);
+        }
+        result
     }
 }
 

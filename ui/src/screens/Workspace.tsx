@@ -1,10 +1,11 @@
+import type { AskCitation } from "../ask";
 import { receivers, supportsHandoff, verifyHandoff } from "../handoff";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { copyText } from "../clipboard";
 import { sessionMenu, tabMenu, treeMenu } from "../contextMenus";
 import type { MenuSpec } from "../contextMenus";
-import { createRequestSender, reviewItems, reviewProgress, worktreeRevision } from "../agentWorkflow";
+import { createRequestSender, recordReview, reviewItems, reviewProgress, worktreeRevision } from "../agentWorkflow";
 import type { AgentRequest as Request, ReviewProgress } from "../agentWorkflow";
 import { hasMoved, listedBranches, trailText, versionOf } from "../branchTrail";
 import type { BranchGroups } from "../branchTrail";
@@ -191,7 +192,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const reviews = records[root ?? ""] ?? {};
   const record = (path: string, progress: ReviewProgress) => {
     if (root === undefined) return;
-    setRecords((all) => ({ ...all, [root]: { ...all[root], [path]: progress } }));
+    setRecords((all) => ({ ...all, [root]: { ...all[root], [path]: recordReview(all[root]?.[path], progress) } }));
   };
   const compose = (draft: Request) => {
     if (root === undefined) return;
@@ -258,9 +259,9 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     if (id === "ask") setAskTurn((turn) => turn + 1);
   });
   const toggleRight = (id: RightPanel) => (right.isOpen && right.panel === id && isShown ? setRight({ ...right, isOpen: false }) : showRight(id));
-  const openFile = useStable((worktree: string, path: string, line?: number) => {
+  const openFile = useStable((worktree: string, path: string, line?: number, citation?: AskCitation) => {
     const full = pathIn(worktree, path);
-    setLines((all) => ({ ...all, [full]: { line: line ?? 1 } }));
+    setLines((all) => ({ ...all, [full]: { line: line ?? 1, citation } }));
     show({ kind: "file", path: full, worktree });
   });
   const openHit = useStable((path: string, owner: string) => {
@@ -269,7 +270,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   });
   const showComments = useStable(() => showRight("comments"));
   const [askTurn, setAskTurn] = useState(0);
-  const asking = useAsk(modelServer, usesHarness);
+  const asking = useAsk(root, place, modelServer, usesHarness);
   const search = useCodeSearch(list.data, searchToggles, onRead, openHit);
   const attach = (worktree: string, label: string, first: number, lines: string[]) => {
     const source = choices.find(({ id }) => id === worktree)?.path ?? (worktree === ROOT ? root : undefined);
@@ -694,7 +695,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
                   <ReviewView shelf={shelf} worktree={selected} branch={viewed}>
                     {right.panel === "files" && <FilesPanel worktree={place} title={branchOf(place)} current={shown?.kind === "file" ? shown.path : undefined} onOpen={(path, isPinned) => show({ kind: "file", path, worktree: place, isPreview: !isPinned })} />}
                     {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} onContext={(hit) => attach(hit.repository, nameIn(hit.repository, hit.path), hit.start_line, hit.text.split("\n"))} />}
-                    {right.panel === "ask" && <AskPanel state={asking} worktree={place} place={branchOf(place)} focusTurn={askTurn} onOpen={(worktree, { path, start_line }) => openFile(worktree, path, start_line)} onModelSettings={onModelSettings} />}
+                    {right.panel === "ask" && <AskPanel key={asking.scope} state={asking} place={branchOf(place)} focusTurn={askTurn} onOpen={(worktree, citation) => openFile(worktree, citation.path, citation.start_line, citation)} onModelSettings={onModelSettings} />}
                     {right.panel === "changes" && isFolderAt(selected) && folderChanges(selected!)}
                     {right.panel === "changes" && !isFolderAt(selected) && <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} />}
                     {right.panel === "comments" && <CommentsPanel key={reviewKey(place, viewed)} progress={reviewProgress(reviews[choice?.path ?? ""], worktreeRevision(statusOf(place)))} onProgress={(progress) => choice && record(choice.path, progress)} onCompose={compose} onShow={showDiff} />}

@@ -137,6 +137,7 @@ type Identity = (u64, u64);
 type Cache = HashMap<Identity, Cached>;
 
 pub struct AgentUsage {
+    sources: Vec<Source>,
     home: PathBuf,
     cache: HashMap<&'static str, Cache>,
 }
@@ -148,7 +149,12 @@ fn now() -> u64 {
 }
 impl AgentUsage {
     pub fn new(home: PathBuf) -> Self {
+        Self::with_sources(home, Source::ALL)
+    }
+
+    pub fn with_sources(home: PathBuf, sources: impl IntoIterator<Item = Source>) -> Self {
         Self {
+            sources: Source::unique(sources),
             home,
             cache: HashMap::new(),
         }
@@ -171,7 +177,7 @@ impl AgentUsage {
         };
         self.cache
             .retain(|agent, _| enabled.iter().any(|s| s.agent() == *agent));
-        for source in Source::ALL {
+        for &source in &self.sources {
             let mut info = UsageSource {
                 agent: source.agent().into(),
                 provider: source.provider().into(),

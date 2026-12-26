@@ -89,6 +89,7 @@ pub struct PastSessionPage {
 }
 
 pub struct PastSessions {
+    sources: Vec<Source>,
     home: PathBuf,
     limits: Limits,
     known: Mutex<Option<Known>>,
@@ -133,13 +134,21 @@ struct Searched {
 
 impl PastSessions {
     pub fn new(home: PathBuf) -> Self {
-        Self::with_limits(home, Limits::default())
+        Self::with_sources(home, Source::ALL)
     }
 
     pub fn with_limits(home: PathBuf, limits: Limits) -> Self {
         Self {
-            home,
             limits,
+            ..Self::new(home)
+        }
+    }
+
+    pub fn with_sources(home: PathBuf, sources: impl IntoIterator<Item = Source>) -> Self {
+        Self {
+            sources: Source::unique(sources),
+            home,
+            limits: Limits::default(),
             known: Mutex::default(),
         }
     }
@@ -262,7 +271,7 @@ impl PastSessions {
         let mut subagents = 0;
         let mut sources = Vec::new();
         let mut refused = Vec::new();
-        for source in Source::ALL {
+        for &source in &self.sources {
             let found = find_files(&self.home, source);
             sources.push(TranscriptSource {
                 agent: source.agent().to_owned(),

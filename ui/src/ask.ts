@@ -8,6 +8,13 @@ export interface AskCitation {
   quote: string;
 }
 
+export function citationLine(citation: AskCitation, lines: string[]) {
+  const { start_line: start, end_line: end, quote } = citation;
+  if (start < 1 || end < start || end > lines.length) return undefined;
+  const text = lines.slice(start - 1, end).map((line) => line.replaceAll("\t", " ").replace(/[\p{Cc}\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/gu, "")).join("\n");
+  return text === quote ? start : undefined;
+}
+
 export interface AskReport {
   status: "answered" | "insufficient";
   statements: { text: string; citations: AskCitation[] }[];
@@ -118,3 +125,28 @@ export const toSteps = ({ steps, state, startedAt, endedAt }: AskEntry): Step[] 
           state: index === steps.length - 1 ? LAST_STEP[state] : "done",
         };
       });
+
+export interface AskHistory {
+  entries: AskEntry[];
+  draft: string;
+}
+
+export const askScope = (root: string | undefined, worktree: string) => JSON.stringify([root, worktree]);
+
+export function updateAsk(all: ReadonlyMap<string, AskHistory>, scope: string, change: (state: AskHistory) => AskHistory) {
+  const next = change(all.get(scope) ?? { entries: [], draft: "" });
+  const history = new Map(all);
+  if (next.entries.length || next.draft) history.set(scope, next);
+  else history.delete(scope);
+  return history;
+}
+
+export function askActivity(all: ReadonlyMap<string, AskHistory>, scope: string) {
+  for (const [key, { entries }] of all) {
+    const active = entries.findLast((entry) => entry.state === "running");
+    if (active) return key === scope
+      ? { running: active, busyElsewhere: undefined }
+      : { running: undefined, busyElsewhere: active.place };
+  }
+  return { running: undefined, busyElsewhere: undefined };
+}

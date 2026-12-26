@@ -12,7 +12,6 @@ use flow_local::git;
 use flow_local::output::{Failure, Request, Success, Warning};
 use flow_local::past_sessions::{PastSessionList, PastSessionPage, PastSessions};
 use flow_local::runtime::ServerState;
-use flow_local::transcripts::Source;
 use flow_local::workspace::{self, FileList, FolderListing, Workspace};
 use rfd::FileDialog;
 use serde::{Deserialize, Serialize};
@@ -20,7 +19,7 @@ use serde_json::{Map, Value};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, Runtime, State};
 
-use crate::agent_launch::AgentChange;
+use crate::agent_launch::{AgentChange, Family};
 use crate::agents::{AgentList, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo};
 use crate::ask::{AskEvent, AskRequest, AskSessions};
 use crate::branches::BranchStatus;
@@ -241,6 +240,7 @@ pub fn cancel_search(query_id: String, sessions: State<'_, SearchSessions>) {
 
 #[tauri::command(async)]
 pub fn ask_stream(
+    root: PathBuf,
     request: AskRequest,
     output: Channel<AskEvent>,
     selection: State<'_, Selection>,
@@ -248,7 +248,11 @@ pub fn ask_stream(
     sessions: State<'_, AskSessions>,
 ) -> Answer<()> {
     answer("ask", |meta| {
-        let folder = Place::find(&selection, &agents.registry, &request.worktree)?.folder()?;
+        let selected = selection.root()?;
+        require(selected == root, ErrorCode::WorkspaceUnreadable, || {
+            "the open folder changed before the question started".to_owned()
+        })?;
+        let folder = Place::from_root(selected, &agents.registry, &request.worktree)?.folder()?;
         sessions.run(&request, &folder, &agents.registry.path, meta, &output)
     })
 }
@@ -706,24 +710,53 @@ fn setup_repository(
         .map_or(selected, |worktree| Path::new(&worktree.path).to_path_buf()))
 }
 
+async fn launch_agent<R: Runtime>(
+    command: &'static str,
+    app: AppHandle<R>,
+    run: impl FnOnce(AppHandle<R>, crate::agents::Pending) -> Result<AgentSessionInfo> + Send + 'static,
+) -> Answer<AgentSessionInfo> {
+    let request = Request::start(command);
+    let failure = |error: Error| {
+        Box::new(Failure {
+            error: (&error).into(),
+            meta: request.meta(None, None),
+        })
+    };
+    let pending = app
+        .state::<AgentRuntime>()
+        .prepare_launch()
+        .map_err(failure)?;
+    tauri::async_runtime::spawn_blocking(move || run(app, pending))
+        .await
+        .map_err(|error| {
+            failure(Error::new(ErrorCode::Internal, "agent startup stopped early").caused_by(error))
+        })?
+        .map_err(failure)
+}
+
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn create_agent_session(
+pub async fn create_agent_session<R: Runtime>(
     worktree: String,
     agent: String,
     place: AgentPlace,
     run_setup: Option<bool>,
-    selection: State<'_, Selection>,
-    agents: State<'_, AgentRuntime>,
+    app: AppHandle<R>,
 ) -> Answer<AgentSessionInfo> {
-    answer("create_agent_session", |_| {
+    launch_agent("create_agent_session", app, move |app, pending| {
+        let agents = app.state::<AgentRuntime>();
+        let selection = app.state::<Selection>();
         let from = Place::find(&selection, &agents.registry, &worktree)?.folder()?;
-        agents.create_and_start(&AgentRequest {
-            agent: &agent,
-            from: &from,
-            place: &place,
-            run_setup: run_setup.unwrap_or(false),
-        })
+        agents.create_prepared(
+            &AgentRequest {
+                agent: &agent,
+                from: &from,
+                place: &place,
+                run_setup: run_setup.unwrap_or(false),
+            },
+            pending,
+        )
     })
+    .await
 }
 
 #[tauri::command(async)]
@@ -895,15 +928,9 @@ async fn usage<R: Runtime>(
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let settings = app.state::<SettingsFile>();
         if let Some((name, enabled)) = change {
-            let source = Source::ALL
-                .into_iter()
+            let source = Family::usage_sources()
                 .find(|s| s.agent() == name)
-                .ok_or_else(|| {
-                    Error::new(
-                        ErrorCode::InvalidArgument,
-                        "unknown usage source; expected claude or codex",
-                    )
-                })?;
+                .ok_or_else(|| Error::new(ErrorCode::InvalidArgument, "unknown usage source"))?;
             settings.set_usage_source(source, enabled)?;
             if !enabled {
                 reader.clear(source)
@@ -1055,16 +1082,18 @@ pub fn read_past_session(
 }
 
 #[tauri::command(async)]
-pub fn resume_past_session(
+pub async fn resume_past_session<R: Runtime>(
     id: String,
-    selection: State<'_, Selection>,
-    agents: State<'_, AgentRuntime>,
-    past: State<'_, PastSessions>,
+    app: AppHandle<R>,
 ) -> Answer<AgentSessionInfo> {
-    answer("resume_past_session", |_| {
+    launch_agent("resume_past_session", app, move |app, pending| {
+        let agents = app.state::<AgentRuntime>();
+        let selection = app.state::<Selection>();
+        let past = app.state::<PastSessions>();
         let folders = allowed_folders(&selection, &agents.registry)?;
-        agents.resume(&past.find(&folders, &id)?)
+        agents.resume_prepared(&past.find(&folders, &id)?, pending)
     })
+    .await
 }
 
 fn pick_folder<R: Runtime>(app: &AppHandle<R>) -> Result<Option<PathBuf>> {

@@ -1143,3 +1143,44 @@ fn reflog_thiếu_thông_điệp_nhưng_đúng_head_vẫn_đếm_dòng_chưa_nh�
     assert_eq!(expected.unrecognized_entries, 1);
     assert_eq!(snapshot.trail(&start).unwrap(), expected);
 }
+
+#[test]
+fn lấy_mốc_mỗi_phiên_chỉ_hỏi_đường_dẫn_git_một_lần() {
+    const ROOT: &str = "FLOW_TEST_CAPTURE_ROOT";
+    if let Some(root) = std::env::var_os(ROOT) {
+        capture(Path::new(&root)).unwrap();
+        return;
+    }
+    let root = TempDir::new().unwrap();
+    let repo = root.path().join("repo with spaces");
+    repository(&repo);
+    let trace = root.path().join("trace");
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "lấy_mốc_mỗi_phiên_chỉ_hỏi_đường_dẫn_git_một_lần"])
+        .env(ROOT, &repo)
+        .env("GIT_TRACE", &trace)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let log = fs::read_to_string(trace).unwrap();
+    assert_eq!(
+        log.lines()
+            .filter(|line| line.contains("rev-parse") && line.contains("--git-path"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn hai_phiên_chung_worktree_lấy_mốc_riêng_qua_hai_lần_commit() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    let first = capture(root.path()).unwrap();
+    commit_file(root.path(), "first.rs");
+    let second = capture(root.path()).unwrap();
+    commit_file(root.path(), "second.rs");
+
+    let (_, snapshot) = poll(&second, None).unwrap();
+    assert_eq!(snapshot.trail(&first).unwrap().current_branch_commits, 2);
+    assert_eq!(snapshot.trail(&second).unwrap().current_branch_commits, 1);
+}

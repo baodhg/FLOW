@@ -355,6 +355,10 @@ struct Tail {
 }
 
 impl Tail {
+    fn take_bytes(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.bytes).into()
+    }
+
     fn push(&mut self, bytes: &[u8], limit: usize) {
         let kept = &bytes[bytes.len().saturating_sub(limit)..];
         let overflow = (self.bytes.len() + kept.len()).saturating_sub(limit);
@@ -507,7 +511,7 @@ impl Session {
         if state.unread.bytes.is_empty() && state.closed {
             return Ok(None);
         }
-        Ok(Some(state.unread.bytes.drain(..).collect()))
+        Ok(Some(state.unread.take_bytes()))
     }
 
     fn discarded_bytes(&self) -> u64 {
@@ -642,5 +646,17 @@ mod tests {
             }
             Err(_) => panic!("scrollback state lock was poisoned"),
         }
+    }
+
+    #[test]
+    fn chuyển_bộ_đệm_cho_bên_đọc_và_giữ_số_byte_đã_bỏ() {
+        let mut tail = super::Tail::default();
+        tail.push(b"abcdef", 6);
+        tail.push(b"ghij", 6);
+        assert_eq!(tail.take_bytes(), b"efghij");
+        assert_eq!(tail.bytes.capacity(), 0);
+        tail.push(b"kl", 6);
+        assert_eq!(tail.take_bytes(), b"kl");
+        assert_eq!(tail.discarded, 4);
     }
 }

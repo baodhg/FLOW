@@ -8,6 +8,7 @@ use flow_local::runtime::LoopbackEndpoint;
 use flow_local::transcripts::Source;
 use serde_json::{Map, Value};
 
+use crate::agent_launch::Family;
 use crate::private_file::replace_json;
 
 const INTERFACE: &str = "interface";
@@ -97,8 +98,7 @@ impl SettingsFile {
 
     pub fn usage_sources(&self) -> Result<Vec<Source>> {
         let values = usage_values(&self.read()?)?;
-        Ok(Source::ALL
-            .into_iter()
+        Ok(Family::usage_sources()
             .filter(|s| values.get(s.agent()).and_then(Value::as_bool) == Some(true))
             .collect())
     }
@@ -120,7 +120,16 @@ impl SettingsFile {
     }
 
     pub fn model_endpoint(&self) -> Result<LoopbackEndpoint> {
-        match self.interface()?.get(MODEL_ENDPOINT) {
+        Self::endpoint_from(self.read()?.get(INTERFACE))
+    }
+
+    pub(crate) fn endpoint_from(interface: Option<&Value>) -> Result<LoopbackEndpoint> {
+        let address = match interface {
+            None => None,
+            Some(Value::Object(values)) => values.get(MODEL_ENDPOINT),
+            Some(_) => return Err(not_an_object()),
+        };
+        match address {
             None => DEFAULT_MODEL_ENDPOINT.parse(),
             Some(Value::String(address)) => address.parse(),
             Some(_) => Err(Error::new(
@@ -187,7 +196,7 @@ fn usage_values(settings: &Map<String, Value>) -> Result<Map<String, Value>> {
     match settings.get("usage_sources") {
         None => Ok(Map::new()),
         Some(Value::Object(values)) => {
-            for source in Source::ALL {
+            for source in Family::usage_sources() {
                 require(
                     values.get(source.agent()).is_none_or(Value::is_boolean),
                     ErrorCode::InvalidArgument,

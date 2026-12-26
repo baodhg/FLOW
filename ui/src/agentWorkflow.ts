@@ -8,6 +8,7 @@ export interface ReviewProgress {
   checks: "unknown" | "passed" | "failed";
   evidence: string;
   approved: boolean;
+  unresolvedFailure?: boolean;
   sentAt?: number;
 }
 
@@ -33,6 +34,12 @@ export const reviewProgress = (record: ReviewProgress | undefined, revision: str
   return { revision, checks: "unknown", evidence: "", approved: false, ...(record?.sentAt !== undefined && { sentAt: record.sentAt }) };
 };
 
+export function recordReview(previous: ReviewProgress | undefined, next: ReviewProgress): ReviewProgress {
+  const current = reviewProgress(previous, next.revision);
+  const unresolvedFailure = next.checks === "unknown" && (current.checks === "failed" || current.unresolvedFailure === true);
+  return { ...next, unresolvedFailure };
+}
+
 export interface ReviewItem {
   session: AgentSession;
   reason: string;
@@ -43,7 +50,9 @@ const RESTED: AgentSession["state"][] = ["done", "exited", "stopped"];
 function reviewReason(status: BranchStatus, progress: ReviewProgress): string {
   if (status.files_error) return `Chưa đọc được tệp đã đổi: ${problemOf(status.files_error)}`;
   if (status.changed_files + status.files.length + status.files_omitted === 0) return "";
-  return [progress.checks === "unknown" && "Chưa ghi nhận kiểm tra", !progress.approved && "Chưa duyệt diff"].filter(Boolean).join("\n");
+  const failed = progress.checks === "failed" || progress.unresolvedFailure;
+  const check = failed ? "Kiểm tra thất bại" : progress.checks === "unknown" && "Chưa ghi nhận kiểm tra";
+  return [check, !progress.approved && "Chưa duyệt diff"].filter(Boolean).join("\n");
 }
 
 export function reviewItems(sessions: AgentSession[], branches: BranchStatus[], reviews: Record<string, ReviewProgress>): ReviewItem[] {

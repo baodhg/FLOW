@@ -12,6 +12,7 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Trạng thái terminal | `TerminalExitStatus` | Mã thoát hoặc tín hiệu kết thúc shell để giao diện hiển thị |
 | Giám sát viên | `Supervisor` | Chủ sở hữu các phiên terminal và dừng chúng khi đóng |
 | Tiến trình canh | `Guard` | Tiến trình đi kèm Desk, dừng các phiên terminal còn sót khi Desk không còn |
+| Hàng đợi khởi tạo agent | `LaunchQueue` | Giới hạn số lượt đang chuẩn bị mở agent và số yêu cầu chờ trong Desk |
 | Sandbox của agent | `AgentSandbox` | Giới hạn Seatbelt Desk đặt quanh một phiên agent và mọi tiến trình con của nó |
 | Cấu hình khởi chạy | `LaunchConfig` | Cấu hình Desk sinh cho một phiên opencode: quyền, địa chỉ model, model và server MCP |
 | Thư mục trạng thái | `StateFolder` | Nơi một CLI giữ cấu hình và phiên của nó, do adapter khai báo để agent ghi được |
@@ -30,10 +31,10 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Menu ngữ cảnh | `ContextMenu` | Menu mở bằng chuột phải trên tab, nhóm tab, worktree hoặc phiên agent |
 | Phạm vi đóng tab | `CloseScope` | Tab khác, tab bên phải hoặc tab cùng worktree trong nhóm hiện tại |
 | Hoạt động | `ActivityList` | Danh sách phiên agent ở thanh bên, xếp theo trạng thái, kèm tệp đã đổi |
-| Cần review | `ReviewItem` | Phiên đã xong hoặc dừng mà thay đổi của cây chưa ghi nhận kiểm tra hoặc chưa duyệt diff, kèm lý do |
+| Cần review | `ReviewItem` | Phiên đã xong hoặc dừng mà thay đổi của cây chưa ghi nhận kiểm tra đạt hoặc chưa duyệt diff, kèm lý do |
 | Yêu cầu cho agent | `AgentRequest` | Bản nháp nhiệm vụ và ngữ cảnh, người dùng xem trước rồi gửi vào một phiên Desk đang chạy |
 | Ngữ cảnh được chọn | `ContextAttachment` | Các dòng người dùng chủ động chọn kèm vào yêu cầu, có nguồn và phạm vi dòng |
-| Trạng thái nghiệm thu diff | `ReviewProgress` | Kết quả kiểm tra người dùng ghi nhận, bằng chứng và việc duyệt diff; tách khỏi trạng thái tiến trình, chỉ giữ trong bộ nhớ |
+| Trạng thái nghiệm thu diff | `ReviewProgress` | Kết quả kiểm tra người dùng ghi nhận, bằng chứng và việc duyệt diff. Giữ cảnh báo thất bại tới khi ghi nhận đạt trên cùng phiên bản. Trạng thái tách khỏi trạng thái tiến trình, chỉ giữ trong bộ nhớ |
 | Khoảng agent chạy | `AgentRun` | Lúc bắt đầu, lúc kết thúc và các đoạn có đầu ra của một phiên, dùng để gán tệp |
 | Hộp tin | `Inbox` | Các lần agent chuyển sang chờ, xong hoặc lỗi và thông báo bản mới của Desk |
 | Thông báo nổi | `Toast` | Thẻ báo mục mới của hộp tin, chỉ hiện trong cửa sổ Desk |
@@ -59,6 +60,7 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Che | `redacted` | Một dòng bị thay bằng `[redacted]` vì giống bí mật |
 | Bị loại | `omitted` | Một phần không vừa ngân sách, được nêu tên |
 | Gói ngữ cảnh | `ContextPack` | Văn bản đưa cho model: việc cần làm, luật, mã |
+| Tệp chỉ định | `context --path` | Đường dẫn tương đối trong tập đã quét. Sau luật bắt buộc, ưu tiên một đoạn mỗi tệp theo thứ tự yêu cầu trong giới hạn chung. Lấy đoạn khớp tốt nhất hoặc đoạn đầu có nội dung theo ADR-0023 khi không khớp. Đếm tệp không có dữ liệu và tệp quá giới hạn riêng. |
 | Ngân sách | `budget` | Mặc định 8.000 token ước lượng cho `context`. Riêng `ask` dùng tối đa 32.000 token mỗi yêu cầu theo mặc định, gồm dự phòng sinh và giới hạn bởi ngữ cảnh máy chủ. Mỗi lần tìm BM25 trong `ask` mặc định lấy tám đoạn |
 | Token | `token` | Đơn vị model đọc; FLOW ước lượng theo byte, trừ `bench` đếm thật |
 | Vị trí bằng chứng | `Evidence.source`, `Evidence.start_line`, `Evidence.end_line` | Nguồn đã hiển thị và khoảng dòng do model chọn, tính cả hai đầu |
@@ -247,6 +249,16 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentInfo.model_catalog_refreshed_at_ms` | số nguyên hoặc null | Thời điểm Unix mili giây lấy danh sách từ CLI hoặc máy chủ model; null nếu đang dùng danh sách tích hợp |
 | `AgentInfo.model_catalog_error` | chuỗi hoặc null | Lý do lần làm mới gần nhất thất bại. Chỉ giữ danh sách, nguồn, thời điểm và lỗi của cùng tên agent và đường dẫn chương trình đã lưu |
 | `AgentChoices.models` | danh sách chuỗi | Model chọn được |
+| `AgentChoices.model_options` | danh sách ModelOption | Năng lực do CLI hoặc server công bố. Danh sách rỗng khi chỉ có gợi ý tích hợp |
+| `ModelOption.id` | chuỗi | Mã model CLI chấp nhận |
+| `ModelOption.display_name` | chuỗi hoặc null | Tên hiển thị |
+| `ModelOption.resolved_id` | chuỗi hoặc null | Model mà alias trỏ tới khi dò |
+| `ModelOption.efforts` | danh sách chuỗi hoặc null | Mức suy luận hỗ trợ, rỗng khi không hỗ trợ, null khi chưa rõ |
+| `ModelOption.service_tiers` | danh sách chuỗi hoặc null | Hạng dịch vụ theo model, null khi chưa rõ |
+| `ModelOption.default_effort` | chuỗi hoặc null | Mức suy luận mặc định |
+| `ModelOption.default_service_tier` | chuỗi hoặc null | Hạng dịch vụ mặc định |
+| `ModelOption.fast_mode` | boolean hoặc null | Hỗ trợ Fast theo Claude, null khi chưa rõ |
+| `ModelOption.auto_mode` | boolean hoặc null | Hỗ trợ tự duyệt theo Claude, null khi chưa rõ |
 | `AgentChoices.efforts` | danh sách chuỗi | Mức suy luận chọn được |
 | `AgentInfo.added` | danh sách `AddedArguments` | Cờ hoặc cấu hình FLOW thêm khi chạy |
 | `AddedArguments.choice` | `permission`, `model` hoặc `effort` | Mục sinh ra cờ |
@@ -260,6 +272,15 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentList.agents` | danh sách `AgentInfo` | Agent đã cấu hình và ba agent mặc định, kể cả khi không tìm thấy chương trình |
 | `AgentList.permission` | như `agent_permission` | Quyền chung của mọi agent |
 | `AgentList.path_error` | `ErrorBody` hoặc null | Lý do không lấy được `PATH` của shell đăng nhập; khác null thì đang dùng `PATH` hiện có |
+| `AgentInfo.speed` | chuỗi | Tốc độ đang lưu, mặc định inherit |
+| `Selection.model` | chuỗi hoặc null | Model yêu cầu sau khi lọc cờ |
+| `Selection.effort` | chuỗi hoặc null | Mức suy luận yêu cầu |
+| `Selection.speed` | chuỗi | Lựa chọn tốc độ của Desk khi dựng lệnh |
+| `Selection.permission` | chuỗi hoặc null | Mức quyền do Desk đặt, null khi dùng cờ riêng hoặc thiếu adapter |
+| `Selection.confirmed` | boolean | Đã có xác nhận từ agent hay chưa |
+| `AgentDefinition.speed` | `inherit`, `standard`, `fast` | Theo mặc định CLI, yêu cầu tốc độ thường hoặc yêu cầu Fast có thể tốn thêm phí. Khi lưu thiếu speed, giữ lựa chọn cũ trừ Fast khi đổi đích hoặc tham số |
+| `AgentInfo.selection_error` | chuỗi hoặc null | Lý do lựa chọn lưu không dùng được với danh mục hiện tại |
+| `AgentSessionInfo.selection` | đối tượng | Lựa chọn lúc dựng lệnh gồm model, effort, speed, permission và confirmed. Quyền null khi cờ riêng quyết định. PTY không xác nhận nên confirmed là false, kể cả phiên đang chờ setup |
 | `AgentSessionInfo.id` | số nguyên | Mã phiên do bộ giám sát agent của Desk cấp, độc lập với mã phiên gốc của CLI |
 | `AgentSessionInfo.name` | chuỗi | Tên phiên |
 | `AgentSessionInfo.provider` | chuỗi | Nhà cung cấp hiện trên giao diện |
@@ -275,7 +296,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.source_reason` | `no_hook`, `hook_unreadable` hoặc null | Mã lý do trạng thái được đoán; null khi hook báo |
 | `AgentSessionInfo.source_error` | chuỗi tiếng Anh hoặc null | Nguyên nhân không đọc được tệp trạng thái |
 | `AgentSessionInfo.question` | chuỗi hoặc null | Câu hỏi cần người dùng trả lời |
-| `AgentSessionInfo.invalid_hook_lines` | số nguyên | Số dòng hook sai định dạng, thiếu mã Desk, sai định dạng mã CLI, đến từ CLI khác họ, có trạng thái lạ hoặc có thời điểm trong tương lai hay cũ hơn trạng thái đã nhận của cùng phiên |
+| `AgentSessionInfo.invalid_hook_lines` | số nguyên | Số dòng hook sai định dạng, thiếu mã Desk, không khớp phiên Desk đang quản lý, sai định dạng mã CLI, đến từ CLI khác họ, có trạng thái lạ hoặc có thời điểm trong tương lai hay cũ hơn trạng thái đã nhận của cùng phiên |
 | `AgentSessionInfo.has_started` | đúng hoặc sai | Tiến trình agent đã được mở; sai khi đang chờ setup hoặc setup không thành công |
 | `AgentSessionInfo.setup` | `WorktreeCommandInfo` hoặc null | Lệnh setup của phiên |
 | `AgentSessionInfo.archive` | `WorktreeCommandInfo` hoặc null | Lần chạy archive gần nhất của phiên |
@@ -523,7 +544,7 @@ Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `
 
 ### Kênh hỏi mã
 
-Kênh IPC `ask_stream` nhận `request` gồm `query_id`, `question`, `worktree`, `server` và `harness`. `harness` là công tắc dùng luật và ghi nhớ của FLOW Harness. `server` phải là địa chỉ loopback. Sự kiện `step` mang một `Step`, `complete` mang lớp bọc `Success` của `AskReport` trong `answer`, kèm `project` là số luật, kế hoạch và ghi nhớ đã đưa vào lời nhắc (`rules`, `plans`, `memory`), còn `cancelled` báo câu hỏi đã dừng. `cancel_ask` nhận `query_id` và ngắt kết nối đang chờ model. Mỗi lúc chỉ có một câu chạy.
+Kênh IPC `ask_stream` nhận `root` là đường dẫn thư mục đã mở lúc soạn câu hỏi, `output` là kênh sự kiện và `request` gồm `query_id`, `question`, `worktree`, `server` và `harness`. Desk đối chiếu `root` với thư mục đang mở trước khi tìm cây và từ chối nếu đã đổi thư mục. Trang không được dùng trường này để mở đường dẫn. Lịch sử và bản nháp trong bộ nhớ tách theo cặp `root` và `worktree`. `harness` là công tắc dùng luật và ghi nhớ của FLOW Harness. `server` phải là địa chỉ loopback. Sự kiện `step` mang một `Step`, `complete` mang lớp bọc `Success` của `AskReport` trong `answer`, kèm `project` là số luật, kế hoạch và ghi nhớ đã đưa vào lời nhắc (`rules`, `plans`, `memory`), còn `cancelled` báo câu hỏi đã dừng. `cancel_ask` nhận `query_id` và ngắt kết nối đang chờ model. Mỗi lúc chỉ có một câu chạy.
 
 Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback, và trả `state` là `ready`, `loading`, `unreachable` hoặc `failed`. Hai trạng thái sau kèm `reason`.
 
@@ -783,3 +804,7 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 `Handoff` mô tả một nhiệm vụ giữa các phiên. `version` là 1. `task` mang mã `id`, mục tiêu `goal` và trạng thái `status`. `source` nêu agent, dự án, nhãn worktree, nhánh, commit và trạng thái qua `agent`, `project`, `worktree`, `branch`, `commit`, `state`.
 
 `decisions` và `constraints` là quyết định và ràng buộc. `completed`, `in_progress`, `pending` phân biệt việc đã xong, phần đang dở và việc chưa bắt đầu. `files` là tên tệp tương đối. `attempts` ghi cách đã thử. Mỗi mục `verification` có phép kiểm `check`, kết quả `result` và tham chiếu `reference`. `unknowns` là thông tin chưa rõ, `omissions` là phần lược bỏ, `next` gợi ý bước tiếp.
+
+## Vòng đời phiên agent
+
+`agents::supervisor::lifecycle` xác định trạng thái phiên từ tiến trình và hook. Một lượt hoàn tất vẫn có thể nhận lượt tiếp theo.

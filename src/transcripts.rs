@@ -52,6 +52,16 @@ pub enum Source {
 impl Source {
     pub const ALL: [Self; 2] = [Self::Claude, Self::Codex];
 
+    pub(crate) fn unique(sources: impl IntoIterator<Item = Self>) -> Vec<Self> {
+        let mut registered = Vec::new();
+        for source in sources {
+            if !registered.contains(&source) {
+                registered.push(source);
+            }
+        }
+        registered
+    }
+
     pub fn agent(self) -> &'static str {
         match self {
             Self::Claude => "claude",

@@ -1455,3 +1455,26 @@ fn tám_phiên_hai_giờ_giữ_đúng_cây_và_dọn_hết_khi_dừng() {
     );
     assert_eq!(desk.trees().last(), Some(&json!([])));
 }
+
+#[test]
+fn hỏi_lại_sau_khi_đổi_repo_bị_chặn_trước_khi_dùng_model() {
+    let bench = Bench::new();
+    let desk = bench.desk();
+    let other = bench.at("other");
+    fs::create_dir(&other).unwrap();
+    desk.app.state::<Selection>().choose(&other).unwrap();
+    let request = json!({
+        "root": bench.at("repo"),
+        "request": {"query_id": "retry", "question": "old", "worktree": ".", "server": "invalid", "harness": false},
+        "output": "__CHANNEL__:12"
+    });
+    let refusal = desk.call("ask_stream", request.clone()).unwrap_err();
+    assert!(
+        refusal.to_string().contains("open folder changed"),
+        "{refusal}"
+    );
+    let mut current = request;
+    current["root"] = json!(other);
+    let invalid = desk.call("ask_stream", current).unwrap_err();
+    assert_eq!(invalid["error"]["code"], "invalid_argument");
+}

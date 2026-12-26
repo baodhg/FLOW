@@ -1,5 +1,5 @@
 use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Seek, SeekFrom, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use flow_local::agent_protocol::{Activity, ActivityUpdate, is_session_id};
@@ -8,7 +8,10 @@ use flow_local::workspace::{REDACTED, hide_secret_lines};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::agent_launch::Family;
+
 const HOOK_FLAG: &str = "--flow-agent-hook";
+const CHECKPOINT_BYTES: usize = 128;
 const MAX_HOOK_LINE_BYTES: usize = 16 * 1024;
 const MAX_HOOK_FILE_BYTES: u64 = 1024 * 1024;
 
@@ -37,9 +40,8 @@ impl HookConfiguration {
     }
 
     pub fn list(&self) -> Vec<HookStatus> {
-        ["claude", "codex"]
-            .into_iter()
-            .map(|agent| self.status(agent))
+        Family::hook_configs()
+            .map(|(agent, path)| self.status_at(agent, &self.home.join(path)))
             .collect()
     }
 
@@ -54,14 +56,18 @@ impl HookConfiguration {
                 };
             }
         };
-        match fs::read(&path) {
+        self.status_at(agent, &path)
+    }
+
+    fn status_at(&self, agent: &str, path: &Path) -> HookStatus {
+        match fs::read(path) {
             Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
                 Ok(value) if valid_shape(&value).is_err() => HookStatus {
                     agent: agent.to_owned(),
                     status: "error".to_owned(),
                     error: valid_shape(&value).err(),
                 },
-                Ok(value) if has_flow_hook(&value, &self.executable) => HookStatus {
+                Ok(value) if has_all_flow_hooks(&value, &self.executable) => HookStatus {
                     agent: agent.to_owned(),
                     status: "installed".to_owned(),
                     error: None,
@@ -118,9 +124,7 @@ impl HookConfiguration {
             add_flow_hooks(&mut value, &self.executable).map_err(|error| {
                 std::io::Error::other(format!("cannot update {}: {error}", path.display()))
             })?;
-        } else if has_flow_hook(&value, &self.executable) {
-            remove_flow_hooks(&mut value, &self.executable);
-        } else {
+        } else if !remove_flow_hooks(&mut value, &self.executable) {
             return Ok(self.status(agent));
         }
         if !installed
@@ -149,34 +153,40 @@ impl HookConfiguration {
     }
 
     fn path(&self, agent: &str) -> std::io::Result<PathBuf> {
-        match agent {
-            "claude" => Ok(self.home.join(".claude/settings.json")),
-            "codex" => Ok(self.home.join(".codex/hooks.json")),
-            _ => Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "unsupported agent hook configuration",
-            )),
-        }
+        Family::hook_configs()
+            .find(|(name, _)| *name == agent)
+            .map(|(_, path)| self.home.join(path))
+            .ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "unsupported agent hook configuration",
+                )
+            })
     }
 }
 
-fn has_flow_hook(value: &Value, executable: &Path) -> bool {
-    value
-        .get("hooks")
-        .is_some_and(|hooks| hook_entries(hooks).any(|entry| is_flow_hook(entry, executable)))
+fn flow_hooks(executable: &Path) -> impl Iterator<Item = (&'static str, Value)> {
+    let program = shell_quote(&executable.to_string_lossy());
+    [
+        ("UserPromptSubmit", "working"),
+        ("PermissionRequest", "waiting"),
+        ("Stop", "done"),
+    ]
+    .into_iter()
+    .map(move |(name, event)| {
+        let command = format!("{program} {HOOK_FLAG} {event}");
+        let group =
+            serde_json::json!({"matcher":"", "hooks":[{"type":"command", "command": command}]});
+        (name, group)
+    })
 }
 
-fn hook_entries(value: &Value) -> impl Iterator<Item = &Value> {
-    value
-        .as_object()
-        .into_iter()
-        .flat_map(|hooks| hooks.values())
-        .flat_map(|entries| entries.as_array().into_iter().flatten())
-}
-
-fn is_flow_hook(entry: &Value, executable: &Path) -> bool {
-    let marker = format!("{} {HOOK_FLAG}", shell_quote(&executable.to_string_lossy()));
-    entry.to_string().contains(&marker)
+fn has_all_flow_hooks(value: &Value, executable: &Path) -> bool {
+    flow_hooks(executable).all(|(name, group)| {
+        value["hooks"][name]
+            .as_array()
+            .is_some_and(|entries| entries.contains(&group))
+    })
 }
 
 fn valid_shape(value: &Value) -> Result<(), String> {
@@ -204,29 +214,15 @@ fn add_flow_hooks(value: &mut Value, executable: &Path) -> std::io::Result<()> {
         ));
     };
     let hooks = root.entry("hooks").or_insert_with(|| serde_json::json!({}));
-    if !hooks.is_object() {
+    let Some(hook_map) = hooks.as_object_mut() else {
         return Err(std::io::Error::other("the hooks field must be an object"));
-    }
-    let events = [
-        ("UserPromptSubmit", "working"),
-        ("PermissionRequest", "waiting"),
-        ("Stop", "done"),
-    ];
-    for (name, event) in events {
-        let command = format!(
-            "{} {HOOK_FLAG} {event}",
-            shell_quote(&executable.to_string_lossy())
-        );
-        let group =
-            serde_json::json!({"matcher":"", "hooks":[{"type":"command", "command": command}]});
-        let Some(hook_map) = hooks.as_object_mut() else {
-            return Err(std::io::Error::other("the hooks field must be an object"));
-        };
+    };
+    for (name, group) in flow_hooks(executable) {
         let list = hook_map
             .entry(name)
             .or_insert_with(|| serde_json::json!([]));
         if let Some(entries) = list.as_array_mut() {
-            if !entries.iter().any(|entry| is_flow_hook(entry, executable)) {
+            if !entries.contains(&group) {
                 entries.push(group);
             }
         } else {
@@ -258,23 +254,31 @@ fn matching_backup(path: &Path, current_without_flow: &Value) -> std::io::Result
     Ok(None)
 }
 
-fn remove_flow_hooks(value: &mut Value, executable: &Path) {
+fn remove_flow_hooks(value: &mut Value, executable: &Path) -> bool {
     let Some(hooks) = value.get_mut("hooks").and_then(Value::as_object_mut) else {
-        return;
+        return false;
     };
-    hooks.retain(|_, list| {
-        if let Some(entries) = list.as_array_mut() {
-            entries.retain(|entry| !is_flow_hook(entry, executable));
-            !entries.is_empty()
-        } else {
-            true
+    let mut removed = false;
+    for (name, group) in flow_hooks(executable) {
+        let Some(entries) = hooks.get_mut(name).and_then(Value::as_array_mut) else {
+            continue;
+        };
+        let before = entries.len();
+        entries.retain(|entry| entry != &group);
+        if entries.len() != before {
+            removed = true;
+            if entries.is_empty() {
+                hooks.remove(name);
+            }
         }
-    });
-    if hooks.is_empty()
+    }
+    if removed
+        && hooks.is_empty()
         && let Some(root) = value.as_object_mut()
     {
         root.remove("hooks");
     }
+    removed
 }
 
 fn shell_quote(value: &str) -> String {
@@ -367,6 +371,79 @@ pub struct HookReport {
     pub invalid_lines: usize,
 }
 
+#[derive(Clone, Default)]
+pub(crate) struct HookCursor {
+    pending: u64,
+    partial: Vec<u8>,
+    offset: u64,
+    anchor: Vec<u8>,
+    modified: Option<std::time::SystemTime>,
+}
+
+impl HookCursor {
+    fn accept(
+        &mut self,
+        chunk: &[u8],
+        accept_event: &mut impl FnMut(ActivityUpdate) -> bool,
+    ) -> usize {
+        let mut invalid = 0;
+        let tail = &chunk[chunk.len().saturating_sub(CHECKPOINT_BYTES)..];
+        let discard = (self.anchor.len() + tail.len()).saturating_sub(CHECKPOINT_BYTES);
+        self.anchor.drain(..discard);
+        self.anchor.extend_from_slice(tail);
+        self.offset += chunk.len() as u64;
+
+        for bytes in chunk.split_inclusive(|&b| b == b'\n') {
+            let complete = bytes.last() == Some(&b'\n');
+            let content = &bytes[..bytes.len() - usize::from(complete)];
+            self.pending += content.len() as u64;
+            let oversized = self.pending > MAX_HOOK_LINE_BYTES as u64;
+            if !oversized {
+                self.partial.extend_from_slice(content);
+            }
+            if complete {
+                if oversized
+                    || (!self.partial.is_empty() && !accept_line(&self.partial, accept_event))
+                {
+                    invalid += 1;
+                }
+                self.pending = 0;
+                self.partial.clear();
+            }
+        }
+        invalid
+    }
+
+    fn resume(&self, file: &mut fs::File, length: u64) -> std::io::Result<u64> {
+        if length < self.offset {
+            return Ok(0);
+        }
+        let mut previous = [0; CHECKPOINT_BYTES];
+        let bytes = &mut previous[..self.anchor.len()];
+        file.seek(SeekFrom::Start(self.offset - bytes.len() as u64))?;
+        file.read_exact(bytes)?;
+        if bytes != self.anchor {
+            file.rewind()?;
+            return Ok(0);
+        }
+        Ok(self.offset)
+    }
+}
+
+fn accept_line(line: &[u8], accept_event: &mut impl FnMut(ActivityUpdate) -> bool) -> bool {
+    let Some(mut event) = serde_json::from_slice::<HookEvent>(line)
+        .ok()
+        .and_then(HookEvent::into_update)
+    else {
+        return false;
+    };
+    let valid = event.agent_session_id.as_deref().is_none_or(is_session_id);
+    if !valid {
+        event.agent_session_id = None;
+    }
+    accept_event(event) && valid
+}
+
 pub struct HookStore {
     path: PathBuf,
 }
@@ -432,57 +509,62 @@ impl HookStore {
     }
 
     pub fn read_new(&self, offset: &mut u64, report: &mut HookReport) -> std::io::Result<()> {
-        let file = match fs::File::open(&self.path) {
+        let mut cursor = HookCursor {
+            offset: *offset,
+            ..Default::default()
+        };
+        self.read_since(&mut cursor, report)?;
+        *offset = cursor.offset - cursor.pending;
+        Ok(())
+    }
+
+    fn read_since(&self, cursor: &mut HookCursor, report: &mut HookReport) -> std::io::Result<()> {
+        report.invalid_lines += self.visit_since(cursor, |event| {
+            report.events.push(event);
+            true
+        })?;
+        Ok(())
+    }
+
+    pub(crate) fn visit_since(
+        &self,
+        cursor: &mut HookCursor,
+        mut accept_event: impl FnMut(ActivityUpdate) -> bool,
+    ) -> std::io::Result<usize> {
+        let mut invalid = 0;
+        let mut file = match fs::File::open(&self.path) {
             Ok(file) => file,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                *cursor = HookCursor::default();
+                return Ok(invalid);
+            }
             Err(error) => return Err(error),
         };
-        let length = file.metadata()?.len();
-        if length < *offset {
-            *offset = 0;
+        let metadata = file.metadata()?;
+        let length = metadata.len();
+        let modified = metadata.modified().ok();
+        if length == cursor.offset && modified.is_some() && modified == cursor.modified {
+            return Ok(invalid);
         }
-        let mut reader = BufReader::new(file);
-        reader.seek(SeekFrom::Start(*offset))?;
-        let mut line = Vec::new();
+        let offset = cursor.resume(&mut file, length)?;
+        let mut next = if offset == 0 {
+            HookCursor::default()
+        } else {
+            cursor.clone()
+        };
+        let mut reader = BufReader::new(file.take(length - offset));
         loop {
-            line.clear();
-            let read = reader.read_until(b'\n', &mut line)?;
-            if read == 0 {
+            let chunk = reader.fill_buf()?;
+            if chunk.is_empty() {
                 break;
             }
-            *offset += read as u64;
-            if line.last() == Some(&b'\n') {
-                line.pop();
-            } else {
-                *offset -= read as u64;
-                break;
-            }
-            if line.is_empty() {
-                continue;
-            }
-            if line.len() > MAX_HOOK_LINE_BYTES {
-                report.invalid_lines += 1;
-                continue;
-            }
-            match serde_json::from_slice::<HookEvent>(&line)
-                .ok()
-                .and_then(HookEvent::into_update)
-            {
-                Some(mut event) => {
-                    if event
-                        .agent_session_id
-                        .as_deref()
-                        .is_some_and(|id| !is_session_id(id))
-                    {
-                        report.invalid_lines += 1;
-                        event.agent_session_id = None;
-                    }
-                    report.events.push(event);
-                }
-                None => report.invalid_lines += 1,
-            }
+            let count = chunk.len();
+            invalid += next.accept(chunk, &mut accept_event);
+            reader.consume(count);
         }
-        Ok(())
+        next.modified = modified;
+        *cursor = next;
+        Ok(invalid)
     }
 }
 
@@ -696,14 +778,32 @@ mod tests {
     }
 
     #[test]
-    fn agent_lạ_không_được_trả_đường_dẫn_giả() {
-        let directory = tempdir().unwrap();
-        let config = HookConfiguration::new(directory.path().to_path_buf(), PathBuf::from("/flow"));
-        assert_eq!(
-            config.set("stranger", true).unwrap_err().kind(),
-            std::io::ErrorKind::InvalidInput
-        );
-        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 0);
+    fn chỉ_cli_có_hook_mới_được_liệt_kê_và_ghi_đúng_tệp() {
+        let home = tempdir().unwrap();
+        let config = HookConfiguration::new(home.path().into(), "/flow".into());
+        let listed = config
+            .list()
+            .into_iter()
+            .map(|item| item.agent)
+            .collect::<Vec<_>>();
+        assert_eq!(listed, ["claude", "codex"]);
+        for agent in ["opencode", "sample-mcp", "stranger", "/bin/claude"] {
+            assert_eq!(config.status(agent).status, "error");
+            for enabled in [true, false] {
+                assert_eq!(
+                    config.set(agent, enabled).unwrap_err().kind(),
+                    std::io::ErrorKind::InvalidInput
+                );
+            }
+        }
+        assert_eq!(fs::read_dir(home.path()).unwrap().count(), 0);
+        for (agent, file) in [
+            ("claude", ".claude/settings.json"),
+            ("codex", ".codex/hooks.json"),
+        ] {
+            assert_eq!(config.set(agent, true).unwrap().status, "installed");
+            assert!(home.path().join(file).is_file());
+        }
     }
 
     #[test]
@@ -779,6 +879,53 @@ mod tests {
     }
 
     #[test]
+    fn dòng_dở_dang_chỉ_tính_một_lần_khi_đã_nhận_dấu_xuống_dòng() {
+        use std::io::Write;
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("hooks.jsonl");
+        let store = HookStore::new(path.clone());
+        let mut cursor = super::HookCursor::default();
+        let mut report = super::HookReport::default();
+        let mut file = std::fs::File::create(path).unwrap();
+        file.write_all(&vec![b'x'; super::MAX_HOOK_LINE_BYTES * 3])
+            .unwrap();
+        store.read_since(&mut cursor, &mut report).unwrap();
+        assert_eq!(report.invalid_lines, 0);
+        file.write_all(b"\n{\"session\":\"s\",\"event\":\"working\",\"at_ms\":1}")
+            .unwrap();
+        store.read_since(&mut cursor, &mut report).unwrap();
+        assert_eq!(report.invalid_lines, 1);
+        assert!(report.events.is_empty());
+        file.write_all(b"\n").unwrap();
+        store.read_since(&mut cursor, &mut report).unwrap();
+        store.read_since(&mut cursor, &mut report).unwrap();
+        assert_eq!(report.events.len(), 1);
+        assert_eq!(report.invalid_lines, 1);
+    }
+
+    #[test]
+    fn giữ_mốc_đọc_xuyên_dòng_trống_và_đọc_tiếp_dòng_dở() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("hooks.jsonl");
+        let store = HookStore::new(path.clone());
+        let mut cursor = super::HookCursor::default();
+        let mut report = super::HookReport::default();
+        let first = b"{\"session\":\"s\",\"event\":\"working\",\"at_ms\":1}\n\n";
+        std::fs::write(&path, first).unwrap();
+        store.read_since(&mut cursor, &mut report).unwrap();
+        assert_eq!(cursor.anchor, first);
+        std::fs::write(
+            &path,
+            b"{\"session\":\"s\",\"event\":\"waiting\",\"at_ms\":2}\n\n{\"session\":",
+        )
+        .unwrap();
+        store.read_since(&mut cursor, &mut report).unwrap();
+        assert_eq!(cursor.offset, std::fs::metadata(&path).unwrap().len());
+        assert_eq!(report.events.len(), 2);
+        assert_eq!(report.events[1].at_ms, 2);
+    }
+
+    #[test]
     fn chỉ_đọc_phần_mới_từ_vị_trí_đã_lưu() {
         let directory = tempdir().unwrap();
         let path = directory.path().join("hooks.jsonl");
@@ -833,6 +980,57 @@ mod tests {
                 .unwrap();
         }
         assert!(fs::metadata(path).unwrap().len() <= 1024 * 1024 + 17 * 1024);
+    }
+
+    #[test]
+    fn thiếu_một_sự_kiện_thì_báo_thiếu_và_chỉ_bổ_sung_mục_đó() {
+        for agent in ["claude", "codex"] {
+            let home = tempdir().unwrap();
+            let config = HookConfiguration::new(home.path().into(), "/flow app/desk".into());
+            let path = config.path(agent).unwrap();
+            config.set(agent, true).unwrap();
+            let original: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            for name in ["UserPromptSubmit", "PermissionRequest", "Stop"] {
+                let mut partial = original.clone();
+                partial["hooks"].as_object_mut().unwrap().remove(name);
+                fs::write(&path, partial.to_string()).unwrap();
+                assert_eq!(config.status(agent).status, "missing");
+                assert_eq!(config.set(agent, true).unwrap().status, "installed");
+                assert_eq!(
+                    serde_json::from_slice::<serde_json::Value>(&fs::read(&path).unwrap()).unwrap(),
+                    original
+                );
+                fs::write(&path, partial.to_string()).unwrap();
+                config.set(agent, false).unwrap();
+                let empty: serde_json::Value =
+                    serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+                assert!(empty.get("hooks").is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn giữ_mục_của_người_dùng_có_chuỗi_giống_lệnh_hook() {
+        let home = tempdir().unwrap();
+        let config = HookConfiguration::new(home.path().into(), "/flow".into());
+        let path = config.path("claude").unwrap();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let original = serde_json::json!({"hooks":{"Stop":[{"matcher":"","hooks":[{"type":"command","command":"echo '/flow' --flow-agent-hook done"}]}],"Other":[]}});
+        fs::write(&path, original.to_string()).unwrap();
+        assert_eq!(config.set("claude", true).unwrap().status, "installed");
+        let installed: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let groups = installed["hooks"]["Stop"].as_array().unwrap();
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0], original["hooks"]["Stop"][0]);
+        assert_eq!(
+            groups[1]["hooks"][0]["command"],
+            "'/flow' --flow-agent-hook done"
+        );
+        config.set("claude", false).unwrap();
+        let restored: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert_eq!(restored, original);
     }
 
     #[test]

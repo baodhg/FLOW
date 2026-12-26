@@ -1,3 +1,4 @@
+use std::fs::Metadata;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::thread;
@@ -63,15 +64,23 @@ impl SearchPath {
     }
 
     pub fn locate(&self, program: &Path) -> Option<PathBuf> {
+        self.locate_file(program).map(|(path, _)| path)
+    }
+
+    pub(crate) fn locate_file(&self, program: &Path) -> Option<(PathBuf, Metadata)> {
         if program.is_absolute() {
-            return program.is_file().then(|| program.to_path_buf());
+            return file_metadata(program).map(|metadata| (program.to_owned(), metadata));
         }
         is_bare_name(program)
-            .then(|| self.find(program.to_str()?))
+            .then(|| self.find_file(program.to_str()?))
             .flatten()
     }
 
     pub fn find(&self, name: &str) -> Option<PathBuf> {
+        self.find_file(name).map(|(path, _)| path)
+    }
+
+    fn find_file(&self, name: &str) -> Option<(PathBuf, Metadata)> {
         let path = match self.login() {
             Some(path) => path.into(),
             None => std::env::var_os("PATH")?,
@@ -79,8 +88,12 @@ impl SearchPath {
         std::env::split_paths(&path)
             .filter(|folder| folder.is_absolute())
             .map(|folder| folder.join(name))
-            .find(|file| file.is_file())
+            .find_map(|file| file_metadata(&file).map(|metadata| (file, metadata)))
     }
+}
+
+fn file_metadata(path: &Path) -> Option<Metadata> {
+    path.metadata().ok().filter(Metadata::is_file)
 }
 
 fn read_login_path(shell: &Path, limit: Duration) -> Result<String> {
