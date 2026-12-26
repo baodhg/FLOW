@@ -994,7 +994,16 @@ mod tests {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         let original = serde_json::json!({"hooks":{"Stop":[{"matcher":"","hooks":[{"type":"command","command":"echo '/flow' --flow-agent-hook done"}]}],"Other":[]}});
         fs::write(&path, original.to_string()).unwrap();
-        config.set("claude", true).unwrap();
+        assert_eq!(config.set("claude", true).unwrap().status, "installed");
+        let installed: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let groups = installed["hooks"]["Stop"].as_array().unwrap();
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0], original["hooks"]["Stop"][0]);
+        assert_eq!(
+            groups[1]["hooks"][0]["command"],
+            "'/flow' --flow-agent-hook done"
+        );
         config.set("claude", false).unwrap();
         let restored: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
         assert_eq!(restored, original);
