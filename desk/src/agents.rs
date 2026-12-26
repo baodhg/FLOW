@@ -559,13 +559,10 @@ impl AgentRuntime {
         self.check_unshared(worktree)?;
         self.worktrees
             .check_removal(&repository, worktree, confirmed)?;
-        if archive_failed_confirmed {
-            self.supervisor.settle_archive(id);
-        }
-        if !self.supervisor.is_archive_settled(id) {
-            self.archive(id, &repository, worktree)?;
-            self.supervisor.settle_archive(id);
-        }
+        self.supervisor
+            .ensure_archived(id, archive_failed_confirmed, || {
+                self.archive(id, &repository, worktree)
+            })?;
         self.check_unshared(worktree)?;
         self.worktrees.remove(&repository, worktree, confirmed)?;
         self.forget(id)

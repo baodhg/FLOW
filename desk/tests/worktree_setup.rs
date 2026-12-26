@@ -167,6 +167,8 @@ fn dừng_khi_đang_chờ_setup_thì_agent_không_bao_giờ_chạy() -> TestResu
             supervisor.stop_command(setup)?;
         }
         let stopped = desk.wait_for(started.id, |session| session.state == "stopped")?;
+        supervisor.stop(started.id)?;
+        assert_eq!(desk.session(started.id)?.state, "stopped");
         assert_eq!(
             stopped.setup.map(|setup| setup.state),
             Some(CommandState::Stopped)
@@ -280,6 +282,21 @@ fn archive_lỗi_hoặc_quá_hạn_thì_giữ_worktree_tới_khi_người_dùng_
         desk.runtime.remove_worktree(id, false, true)?;
         assert!(!desk.worktree("one").exists());
     }
+    Ok(())
+}
+
+#[test]
+fn xác_nhận_lỗi_khi_chưa_archive_không_được_bỏ_qua_lệnh() -> TestResult {
+    let desk = Desk::new("true", Some("printf x >> ../attempts; exit 4"), "wait")?;
+    let id = desk.ended_agent("one")?;
+    let result = desk.runtime.remove_worktree(id, false, true);
+    assert!(result.is_err());
+    assert!(desk.worktree("one").is_dir());
+    let marker = desk.home.path().join("worktrees/attempts");
+    assert_eq!(fs::read_to_string(&marker)?, "x");
+    desk.runtime.remove_worktree(id, false, true)?;
+    assert_eq!(fs::read_to_string(marker)?, "x");
+    assert!(!desk.worktree("one").exists());
     Ok(())
 }
 
