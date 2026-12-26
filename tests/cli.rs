@@ -176,8 +176,40 @@ fn repos_và_diff_dùng_lớp_bọc_json_và_phân_trang() {
 }
 
 #[test]
+fn diff_so_với_base_không_có_thì_nêu_tên_base() {
+    let repo = repository();
+    let git = |args: &[&str]| {
+        let done = Command::new("git")
+            .args(args)
+            .current_dir(repo.path())
+            .output();
+        assert!(done.unwrap().status.success());
+    };
+    git(&["init", "-q"]);
+    let output = Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .args([
+            "diff",
+            repo.path().to_str().unwrap(),
+            "--json",
+            "--base",
+            "no-such-branch",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let error = &json(&output)["error"];
+    assert_eq!(error["code"], "invalid_argument");
+    assert_eq!(
+        error["message"],
+        "base \"no-such-branch\" is not a commit in this repository"
+    );
+    assert!(error["hint"].is_null());
+}
+
+#[test]
 fn lỗi_ở_chế_độ_chữ_ra_stderr_kèm_mã_lỗi() {
     let output = run(Path::new("/no/such/repo"), &["search", "loan"]);
+    assert!(!stderr(&output).contains("--repo"));
     assert_eq!(output.status.code(), Some(3));
     assert!(output.stdout.is_empty());
     assert!(stderr(&output).contains("workspace_unreadable"));

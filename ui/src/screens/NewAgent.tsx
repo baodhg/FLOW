@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { planOf } from "../agentPlace";
-import { PATH_PROBLEM, agentName, agentNote } from "../agentText";
+import { PATH_PROBLEM, agentName, agentNote, takenBranch } from "../agentText";
 import { createAgentSession, readWorktreeSetup, toFailure } from "../core";
 import type { AgentSession, WorktreeChoice, WorktreeSetupConfig } from "../core";
 import { AgentIcon, BranchIcon, Button, CheckIcon, FolderIcon, LockIcon, SegmentedControl, SettingsIcon, StatusIcon, Switch, TerminalIcon, WorktreeIcon } from "../kit";
@@ -35,12 +35,13 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
   const [typed, setTyped] = useState<string>();
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
+  const [refused, setRefused] = useState<string[]>([]);
   const [setup, setSetup] = useState<WorktreeSetupConfig | null>();
   const [runSetup, setRunSetup] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const [top, setTop] = useState(anchor?.top ?? 96);
   const agent = enabled.find(({ name }) => name === wanted) ?? enabled[0];
-  const name = typed ?? agentName(agent?.name ?? "", taken);
+  const name = typed ?? agentName(agent?.name ?? "", [...taken, ...refused]);
   const plan = planOf({ worktree, kind, name, directory: agents.directory ?? undefined, sharing });
   const needsFolder = plan.kind === "new_worktree" && !agents.directory;
   const canCreate = agent !== undefined && !needsFolder && !isBusy && (plan.kind === "here" || name !== "");
@@ -67,7 +68,9 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
       onClose();
     } catch (reason) {
       const { message, causes } = toFailure(reason).error;
-      setProblem([message, ...causes].join(": "));
+      const branch = takenBranch(message);
+      if (branch) setRefused((names) => [...names, branch]);
+      setProblem(branch ? `Nhánh ${branch} đã có` : [message, ...causes].join(": "));
       setBusy(false);
     }
   };

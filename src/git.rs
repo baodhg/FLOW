@@ -188,6 +188,22 @@ pub fn add_worktree(repository: &Path, path: &Path, branch: &str, base: &str) ->
             "base branch does not exist locally",
         ));
     }
+    let taken = run_git(
+        &[
+            "show-ref",
+            "--verify",
+            "--quiet",
+            &format!("refs/heads/{branch}"),
+        ],
+        &repository,
+        GIT_TIMEOUT,
+    )
+    .map_err(|error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot inspect new branch").caused_by(error)
+    })?;
+    require(!taken.success, ErrorCode::InvalidArgument, || {
+        format!("branch {branch} already exists")
+    })?;
     let result = run_git(
         &["worktree", "add", "-b", branch, path, base],
         &repository,
@@ -581,7 +597,18 @@ fn resolve_diff_base(path: &Path, requested_base: Option<&str>) -> Result<(Strin
             || "base must be a non-empty git ref".to_owned(),
         )?;
         let reference = format!("{base}^{{commit}}");
-        let commit = read(path, &["rev-parse", "--verify", "--quiet", &reference])?;
+        let found = run_git(
+            &["rev-parse", "--verify", "--quiet", &reference],
+            path,
+            GIT_TIMEOUT,
+        )
+        .map_err(|error| {
+            Error::new(ErrorCode::WorkspaceUnreadable, "cannot inspect the base").caused_by(error)
+        })?;
+        require(found.success, ErrorCode::InvalidArgument, || {
+            format!("base {base:?} is not a commit in this repository")
+        })?;
+        let commit = found.stdout;
         return Ok((base.to_owned(), commit.trim().to_owned()));
     }
 

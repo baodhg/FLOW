@@ -2,7 +2,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
-use crate::workspace::{REDACTED, secret_lines};
+use crate::workspace::hide_secret_lines;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Activity {
@@ -142,7 +142,7 @@ impl Conversation {
     }
 
     fn say(&mut self, speaker: Speaker, text: &str) {
-        let (text, redacted) = hide_secrets(text.trim());
+        let (text, redacted) = hide_secret_lines(text.trim());
         self.redacted_lines += redacted;
         let at = self.last_active_at.unwrap_or(self.modified_at);
         match self.turns.last_mut() {
@@ -161,7 +161,7 @@ impl Conversation {
     }
 
     fn filtered_label(&mut self, text: String) -> String {
-        let (visible, count) = hide_secrets(&text);
+        let (visible, count) = hide_secret_lines(&text);
         self.redacted_lines += count;
         visible
     }
@@ -214,18 +214,6 @@ fn keep_end(turn: &mut Turn) {
     }
 }
 
-fn hide_secrets(text: &str) -> (String, usize) {
-    let lines: Vec<&str> = text.lines().collect();
-    let secret = secret_lines(&lines, true);
-    let hidden = secret.iter().filter(|is_secret| **is_secret).count();
-    let shown: Vec<&str> = lines
-        .into_iter()
-        .zip(secret)
-        .map(|(line, is_secret)| if is_secret { REDACTED } else { line })
-        .collect();
-    (shown.join("\n"), hidden)
-}
-
 #[cfg(test)]
 mod tests {
     use super::{Conversation, ConversationEvent as Event, Speaker};
@@ -268,5 +256,35 @@ mod tests {
         assert_eq!(result.turns[0].at, 10);
         assert_eq!(result.turns[1].at, 20);
         assert_eq!(result.turns[1].text, "[redacted]\n\nDone");
+    }
+
+    #[test]
+    fn bí_mật_nằm_giữa_câu_bị_che_còn_câu_nói_về_token_thì_giữ() {
+        let shown = |text: &str| {
+            let mut conversation = Conversation::new(None);
+            conversation.accept(Event::Message {
+                speaker: Speaker::User,
+                text: text.to_owned(),
+            });
+            conversation.finish().turns[0].text.clone()
+        };
+        for text in [
+            "Sửa giới hạn đăng nhập, API_KEY=sample-secret-abcdef123456",
+            "Chạy `DB_PASSWORD=sample-value-only npm test`",
+            "Đăng nhập bằng mật khẩu: sample12345",
+            "curl -H 'x-api-key: sample12345678'",
+            "Mở https://example.invalid/?access_token=sample12345678",
+        ] {
+            assert_eq!(shown(text), "[redacted]", "{text}");
+        }
+        for text in [
+            "Gọi hàm với token = readToken(session)",
+            "Lỗi ở phần token: người dùng đăng nhập lại",
+            "Đặt max_tokens=128000000 rồi đo",
+            "Dùng API_KEY=$SAMPLE_KEY trong script",
+            "Đọc token=${SAMPLE_TOKEN} từ môi trường",
+        ] {
+            assert_eq!(shown(text), text);
+        }
     }
 }
