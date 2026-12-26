@@ -64,6 +64,10 @@ fn ten_agent_claude_khong_duoc_doi_chieu_khi_ten_tep_chuong_trinh_khac() {
     );
     assert_eq!(listed.agents[0].model_catalog_source, "FLOW built-in");
     assert!(listed.agents[0].choices.is_none());
+    let caps = &serde_json::to_value(&listed.agents[0]).unwrap()["capabilities"];
+    assert_eq!(caps["permissions"], json!([]));
+    assert_eq!(caps["discovery"], "none");
+    assert_eq!(caps["resume"], false);
 }
 
 #[test]
@@ -359,6 +363,31 @@ echo '{"id":2,"result":{"data":[{"id":"luna","supportedReasoningEfforts":[{"reas
         .unwrap();
     let listed = registry.list().unwrap().agents.remove(0);
     assert!(listed.command_line.contains("service_tier=priority"));
+    let caps = &serde_json::to_value(&listed).unwrap()["capabilities"];
+    assert_eq!(caps["model"], "astra");
+    assert_eq!(caps["verified"], true);
+    assert_eq!(caps["efforts"], json!(["ultra"]));
+    assert_eq!(caps["speeds"], json!(["inherit", "standard", "fast"]));
+    assert_eq!(caps["permissions"], json!(["ask", "auto", "full_access"]));
+    assert_eq!(caps["discovery"], "program");
+    assert_eq!(caps["resume"], true);
+    assert_eq!(caps["discovery_recovery"], "manual");
+    let mut overridden = serde_json::to_value(change(vec!["--model=luna"], "inherit")).unwrap();
+    overridden["effort"] = json!("max");
+    registry
+        .save_launch(&serde_json::from_value(overridden).unwrap(), |_| true)
+        .unwrap();
+    let overridden = serde_json::to_value(&registry.list().unwrap().agents[0]).unwrap();
+    assert_eq!(overridden["model"], "astra");
+    assert_eq!(overridden["capabilities"]["model"], "luna");
+    assert_eq!(overridden["capabilities"]["efforts"], json!(["max"]));
+    assert_eq!(
+        overridden["capabilities"]["speeds"],
+        json!(["inherit", "standard"])
+    );
+    registry
+        .save_launch(&change(vec![], "fast"), |_| true)
+        .unwrap();
     for profile in [vec!["--profile=other"], vec!["-p", "other"]] {
         assert!(
             registry
@@ -436,6 +465,8 @@ fn claude_chỉ_bật_nhanh_khi_model_công_bố_hỗ_trợ() {
             .command_line
             .contains("fastMode")
     );
+    let caps = &serde_json::to_value(&registry.list().unwrap().agents[0]).unwrap()["capabilities"];
+    assert_eq!(caps["speeds"], json!(["inherit", "standard", "fast"]));
     let mut print = serde_json::to_value(&change).unwrap();
     print["arguments"] = json!(["-p"]);
     registry
@@ -444,6 +475,9 @@ fn claude_chỉ_bật_nhanh_khi_model_công_bố_hỗ_trợ() {
     fs::write(&program, "#!/bin/sh\nexit 1\n").unwrap();
     let listed = registry.list().unwrap().agents.remove(0);
     assert!(listed.selection_error.is_some());
+    let caps = &serde_json::to_value(&listed).unwrap()["capabilities"];
+    assert_eq!(caps["verified"], false);
+    assert_eq!(caps["speeds"], json!(["inherit", "standard"]));
     assert!(listed.choices.unwrap().model_options.is_empty());
 }
 

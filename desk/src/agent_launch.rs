@@ -13,6 +13,8 @@ use crate::agents::AgentDefinition;
 use crate::search_path::SearchPath;
 
 mod adapter;
+mod capabilities;
+pub use capabilities::{Discovery, DiscoveryRecovery, ProviderCapabilities};
 mod claude;
 mod codex;
 mod opencode;
@@ -699,7 +701,7 @@ pub(crate) fn uses_model_server(definition: &AgentDefinition) -> bool {
 }
 
 fn check_choices(definition: &AgentDefinition) -> Result<()> {
-    let choices = choices_of(definition);
+    let choices = Family::of(definition).and_then(Family::options);
     require(
         choices.is_some()
             || (definition.model.is_none()

@@ -222,6 +222,11 @@ fn tham_số_đã_có_cờ_thì_không_thêm_cờ_nữa() {
         let list = bench.registry.list().unwrap();
         let shown = list.agents.iter().find(|agent| agent.name == name).unwrap();
         assert_eq!(
+            serde_json::to_value(&shown.capabilities).unwrap()["permissions"],
+            json!([]),
+            "{arguments:?}"
+        );
+        assert_eq!(
             shown.set_by_arguments,
             [Choice::Permission],
             "{arguments:?}"
