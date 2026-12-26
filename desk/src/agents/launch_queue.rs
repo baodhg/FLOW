@@ -4,6 +4,65 @@ use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
 use flow_local::error::{Error, ErrorCode, Result};
 
+#[cfg(target_os = "macos")]
+use flow_local::monitor::Pressure;
+use std::time::{Duration, Instant};
+
+const SAMPLE_LIFETIME: Duration = Duration::from_secs(15);
+
+#[derive(Default)]
+struct Budget {
+    level: u8,
+    recovery: u8,
+    updated: Option<Instant>,
+}
+
+impl Budget {
+    fn remaining(&self) -> Option<Duration> {
+        SAMPLE_LIFETIME.checked_sub(self.updated?.elapsed())
+    }
+
+    fn limits(&self) -> (usize, usize) {
+        match (self.remaining(), self.level) {
+            (Some(_), 2) => (1, 1),
+            (Some(_), 1) => (MAX_STARTING / 2, 1),
+            _ => (MAX_STARTING, MAX_SERVER_STARTS),
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn update(&mut self, cpu: Option<f32>, pressure: Option<Pressure>) {
+        if self.remaining().is_none() {
+            *self = Self::default();
+        }
+        let cpu = cpu.filter(|v| v.is_finite());
+        if cpu.is_none() && pressure.is_none() {
+            self.recovery = 0;
+            return;
+        }
+        let target = if pressure == Some(Pressure::Critical) || cpu.is_some_and(|v| v >= 95.0) {
+            2
+        } else if pressure == Some(Pressure::Warning) || cpu.is_some_and(|v| v >= 85.0) {
+            1
+        } else if cpu.is_some_and(|v| v >= 70.0) {
+            self.level
+        } else {
+            0
+        };
+        self.updated = Some(Instant::now());
+        if target >= self.level {
+            self.level = target;
+            self.recovery = 0;
+        } else {
+            self.recovery += 1;
+            if self.recovery == 3 {
+                self.level -= 1;
+                self.recovery = 0;
+            }
+        }
+    }
+}
+
 const MAX_STARTING: usize = 8;
 const MAX_SERVER_STARTS: usize = 2;
 const MAX_WAITING: usize = 64;
@@ -16,6 +75,7 @@ pub(super) struct LaunchQueue {
 
 #[derive(Default)]
 struct State {
+    budget: Budget,
     active: usize,
     resuming: bool,
     server: usize,
@@ -81,6 +141,16 @@ impl LaunchQueue {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    #[cfg(target_os = "macos")]
+    pub(super) fn observe(&self, cpu: Option<f32>, pressure: Option<Pressure>) {
+        let mut state = self.lock();
+        let before = state.budget.limits();
+        state.budget.update(cpu, pressure);
+        if before != state.budget.limits() {
+            self.changed.notify_all();
+        }
+    }
+
     pub(super) fn busy(&self) -> bool {
         let state = self.lock();
         state.active != 0 || !state.waiting.is_empty() || !state.preparing.is_empty()
@@ -137,9 +207,10 @@ impl LaunchQueue {
             if !state.waiting.iter().any(|r| r.ticket == ticket) {
                 return Err(cancelled());
             }
-            if state.active < MAX_STARTING
+            let (starting, server_limit) = state.budget.limits();
+            if state.active < starting
                 && let Some(index) = state.waiting.iter().position(|r| {
-                    (!r.server || state.server < MAX_SERVER_STARTS)
+                    (!r.server || state.server < server_limit)
                         && (r.origin != Origin::Resume || !state.resuming)
                 })
                 && state.waiting[index].ticket == ticket
@@ -157,10 +228,17 @@ impl LaunchQueue {
                 });
             }
             waited = true;
-            state = self
-                .changed
-                .wait(state)
-                .unwrap_or_else(PoisonError::into_inner);
+            state = if starting < MAX_STARTING {
+                let timeout = state.budget.remaining().unwrap_or_default();
+                self.changed
+                    .wait_timeout(state, timeout)
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .0
+            } else {
+                self.changed
+                    .wait(state)
+                    .unwrap_or_else(PoisonError::into_inner)
+            };
         }
     }
 
@@ -341,5 +419,133 @@ mod tests {
         drop(slot);
         drop(pending);
         assert!(!queue.busy());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn giảm_ngay_khi_quá_tải_và_chỉ_tăng_sau_ba_mẫu_nhẹ_liên_tiếp() {
+        use flow_local::monitor::Pressure::*;
+        let queue = LaunchQueue::default();
+        let limits = || queue.lock().budget.limits();
+        queue.observe(Some(85.0), Some(Normal));
+        assert_eq!(limits(), (4, 1));
+        queue.observe(Some(96.0), Some(Normal));
+        assert_eq!(limits(), (1, 1));
+        for cpu in [20.0, 10.0, 78.0, 30.0, 40.0] {
+            queue.observe(Some(cpu), Some(Normal));
+            assert_eq!(limits(), (1, 1));
+        }
+        queue.observe(Some(30.0), Some(Normal));
+        assert_eq!(limits(), (4, 1));
+        for _ in 0..3 {
+            queue.observe(Some(40.0), Some(Normal));
+        }
+        assert_eq!(limits(), (8, 2));
+        queue.observe(None, Some(Warning));
+        assert_eq!(limits(), (4, 1));
+        queue.observe(Some(10.0), Some(Critical));
+        assert_eq!(limits(), (1, 1));
+        queue.observe(None, None);
+        assert_eq!(limits(), (1, 1));
+        queue.lock().budget.updated = Some(Instant::now() - Duration::from_secs(20));
+        assert_eq!(limits(), (8, 2));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn tăng_suất_đánh_thức_lượt_chờ_mà_không_dừng_phiên_cũ() {
+        use flow_local::monitor::Pressure::*;
+        let queue = LaunchQueue::default();
+        let active = queue.enter(true, Origin::New).unwrap();
+        queue.observe(Some(15.0), Some(Critical));
+        thread::scope(|scope| {
+            let worker = scope.spawn(|| queue.enter(false, Origin::New).unwrap());
+            wait_for(|| queue.lock().waiting.len() == 1);
+            for _ in 0..3 {
+                queue.observe(Some(10.0), Some(Normal));
+            }
+            wait_for(|| worker.is_finished());
+            assert!(worker.join().unwrap().waited);
+        });
+        assert!(queue.busy());
+        drop(active);
+        assert!(!queue.busy());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "samples macOS load and rotates sandboxed CLI sessions for five minutes"]
+    fn năm_phút_mở_lại_sau_lỗi_khi_theo_dõi_tải_máy() {
+        use crate::agents::{AgentDefinition, AgentSupervisor};
+        use flow_local::monitor::{Sampler, pressure};
+        use std::path::Path;
+
+        let root = tempfile::tempdir().unwrap();
+        let pty = Arc::new(flow_terminal::Supervisor::new(16384));
+        let supervisor =
+            AgentSupervisor::with_hook_state(pty.clone(), root.path().join("events.jsonl"));
+        let mut broken = AgentDefinition::new("broken", &root.path().join("missing-cli"), "local");
+        broken.enabled = true;
+        let mut agent = AgentDefinition::new("fixture", Path::new("/bin/sh"), "local");
+        agent.enabled = true;
+        agent.arguments = vec!["-c".into(), "printf READY; read -r done".into()];
+        let mut sampler = Sampler::new().unwrap();
+        let start = Instant::now();
+        let mut cpu_samples = 0;
+        let mut pressure_samples = 0;
+        for round in 0..30 {
+            let level = pressure();
+            pressure_samples += usize::from(level.is_some());
+            assert!(
+                supervisor
+                    .start(&broken, "main".into(), root.path())
+                    .is_err()
+            );
+            assert!(!supervisor.has_running());
+            let ids = thread::scope(|scope| {
+                let workers = (0..8)
+                    .map(|_| {
+                        scope.spawn(|| {
+                            let id = supervisor
+                                .start(&agent, "main".into(), root.path())
+                                .unwrap();
+                            pty.terminal(id)
+                                .unwrap()
+                                .read_until(b"READY", Duration::from_secs(10))
+                                .unwrap();
+                            id
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                workers
+                    .into_iter()
+                    .map(|worker| worker.join().unwrap())
+                    .collect::<Vec<_>>()
+            });
+            for tick in 0..5 {
+                let cpu = sampler.read(None).cpu.map(|cpu| cpu.user + cpu.system);
+                cpu_samples += usize::from(cpu.is_some());
+                supervisor.observe_load(cpu, level);
+                let sessions = supervisor.list();
+                assert_eq!(sessions.len(), 8);
+                assert!(sessions.iter().all(|session| session.is_active()));
+                let deadline = Duration::from_secs(round * 10 + tick * 2 + 2);
+                thread::sleep(deadline.saturating_sub(start.elapsed()));
+            }
+            supervisor.stop_all();
+            for id in ids {
+                supervisor.forget(id).unwrap();
+                pty.close(id).unwrap();
+                assert!(pty.terminal(id).is_err());
+            }
+            assert!(supervisor.list().is_empty());
+            assert!(!supervisor.has_running());
+            eprintln!(
+                "round={} elapsed={:?} cpu_samples={cpu_samples} pressure_samples={pressure_samples}",
+                round + 1,
+                start.elapsed()
+            );
+        }
+        assert!(cpu_samples > 0 && pressure_samples > 0);
     }
 }

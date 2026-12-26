@@ -127,6 +127,7 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<mpsc::Sender<()>, Box<dyn
         .name("resource-monitor".into())
         .spawn(move || {
             let monitor = app.state::<Monitor>();
+            let agents = app.state::<crate::agents::AgentRuntime>();
             held(&monitor.latest).core_groups = core_groups();
             let mut tick = 0;
             while next_sample(&waits, INTERVAL) {
@@ -140,7 +141,8 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<mpsc::Sender<()>, Box<dyn
                 let is_open = panel::is_open(&app);
                 let level = (is_open || tick % TICKS_PER_PRESSURE == 0).then(pressure);
                 tick += 1;
-                let faces = {
+                let cpu = sample.cpu.as_ref().map(|cpu| cpu.user + cpu.system);
+                let (faces, pressure) = {
                     let mut latest = held(&monitor.latest);
                     if let Some(level) = level {
                         latest.pressure = level;
@@ -150,8 +152,9 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<mpsc::Sender<()>, Box<dyn
                     }
                     let faces = menu_bar::read(&sample, latest.pressure);
                     latest.history.push(sample);
-                    faces
+                    (faces, latest.pressure)
                 };
+                agents.supervisor.observe_load(cpu, pressure);
                 if let Err(error) = bar.show(faces) {
                     eprintln!("Resource menu update failed: {error}");
                     break;
