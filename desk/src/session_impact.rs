@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
 mod channel;
+mod diff;
 pub(crate) use channel::Listener;
+pub use diff::SessionDiff;
 #[cfg(test)]
 mod tests;
 
@@ -26,6 +28,7 @@ struct Group {
 
 #[derive(Default)]
 struct State {
+    revision: u64,
     stream: LiveImpact,
     generation: u64,
 }
@@ -33,6 +36,7 @@ struct State {
 impl State {
     fn reset(&mut self) {
         self.generation += 1;
+        self.revision += 1;
         self.stream = LiveImpact::default();
     }
 }
@@ -166,6 +170,7 @@ impl Member {
                     return Err(Failure::Identity);
                 }
                 let bytes = serde_json::to_vec(&frame).map_err(|_| Failure::Patch)?;
+                state.revision += 1;
                 let result = state.stream.receive(&bytes, |_, path| {
                     after.remove(path).ok_or(Failure::Incomplete)
                 });

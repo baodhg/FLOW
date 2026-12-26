@@ -112,7 +112,13 @@ export interface AgentHealth {
   hook_age_seconds: number | null;
 }
 
+export interface SessionDiff {
+  files: { path: string; added: [number, string][]; removed: [number, string][]; problem: string | null }[];
+  omitted: number;
+}
+
 export interface AgentSession {
+  codex_stdio?: boolean;
   recovery?: RecoveryAdvice | null;
   health?: AgentHealth | null;
   id: number;
@@ -500,6 +506,7 @@ interface Commands extends McpCommands, UsageCommands {
   save_personal_worktree_setup: { input: { worktree: string; config: Omit<WorktreeSetupConfig, "source" | "approved"> }; output: WorktreeSetupConfig | null };
   attach_agent: { input: { id: number; output: OutputChannel }; output: null };
   forget_agent_session: { input: { id: number }; output: null };
+  read_session_diff: { input: { id: number; worktree: string }; output: SessionDiff };
   list_agent_sessions: { input: undefined; output: AgentSession[] };
   stop_agent_session: { input: { id: number }; output: null };
   stop_worktree_command: { input: { terminal: number }; output: null };
@@ -589,6 +596,7 @@ export const createAgentSession = (worktree: string, agent: string, place: Agent
 export const readWorktreeSetup = (worktree: string) => call("read_worktree_setup", { worktree });
 export const approveWorktreeSetup = (worktree: string, { setup, archive }: Pick<WorktreeSetupConfig, "setup" | "archive">) => call("approve_worktree_setup", { worktree, shown: { setup, archive } });
 export const savePersonalWorktreeSetup = (worktree: string, config: Omit<WorktreeSetupConfig, "source" | "approved">) => call("save_personal_worktree_setup", { worktree, config });
+export const readSessionDiff = (id: number, worktree: string) => call("read_session_diff", { id, worktree });
 export const listAgentSessions = () => call("list_agent_sessions");
 export const stopAgentSession = (id: number) => call("stop_agent_session", { id });
 export const stopWorktreeCommand = (terminal: number) => call("stop_worktree_command", { terminal });

@@ -295,3 +295,7 @@ Một khối dán có dấu phân cách của terminal được gửi trong mộ
 Cầu nối stdio của mỗi phiên kết nối một lần tới socket Unix trong thư mục tạm riêng do sandbox cấp. Desk và cầu nối đối chiếu PID hai chiều trước khi truyền dữ liệu. Sau khi nhận đúng cầu nối, Desk gỡ tên socket. Không mở cổng TCP, không lưu nhật ký trên đĩa và không chuyển kênh cho Codex. Desk cấp mã phiên theo terminal và nhóm theo đường dẫn thực, thiết bị và inode thư mục. Thay thư mục làm mất hiệu lực liên kết cũ.
 
 Cầu nối đọc bản tệp trong sandbox. Kênh chỉ chuyển mốc đã chọn, thông báo sửa, mã lượt và dữ liệu phục vụ xem lại. Không lấy danh tính phiên từ thông báo. Kết quả chỉ gồm dòng và lịch sử của phiên yêu cầu. Mỗi thông điệp nội bộ tối đa 24 MiB kể cả phần mã hóa JSON. Mỗi nhóm áp dụng hạn mức LiveImpact độc lập.
+
+### Xem thay đổi theo phiên
+
+Desk đối chiếu cây được phép đọc với thư mục của phiên stdio và định danh thư mục trên đĩa. Chỉ các đường dẫn trong nhật ký của phiên được đọc lại bằng `read_snapshot`. Nếu bản trên đĩa không khớp, Desk báo lỗi cho tệp và giữ kín nội dung. Nếu nhật ký đổi trong khi đọc, Desk từ chối kết quả. Mỗi lần đọc một phiên trả tối đa 16 tệp, 2.048 dòng và 256 KiB nội dung dòng. Xem chung các phiên không mở rộng sandbox và không đọc lịch sử hội thoại.

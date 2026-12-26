@@ -1,0 +1,15 @@
+.ws-session-changes { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; gap: 6px; }
+.ws-session-diffs { display: flex; flex-direction: column; overflow: hidden; }
+.ws-session-tools, .ws-session-source header { display: flex; align-items: center; gap: 6px; padding: 9px; border-bottom: 1px solid var(--fl-line); }
+.ws-session-tools .fl-scope { min-width: 0; }
+.ws-session-scroll { overflow: auto; min-height: 0; }
+.ws-session-source { font-size: 12px; color: var(--fl-ink); }
+.ws-session-source header { flex-wrap: wrap; }
+.ws-session-source header span { color: var(--fl-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ws-session-source article { border-bottom: 1px solid var(--fl-line); }
+.ws-session-source article > b { display: block; padding: 10px; overflow-wrap: anywhere; font-weight: 600; }
+.ws-session-source p { margin: 10px; color: var(--fl-muted); line-height: 1.5; overflow-wrap: anywhere; }
+.ws-session-code { overflow-x: auto; font: 12px/1.65 var(--fl-font-code); }
+.ws-session-code > div { display: flex; width: max-content; min-width: 100%; white-space: pre; }
+.ws-session-code span { min-width: 5ch; padding: 0 8px; color: var(--fl-muted); user-select: none; }
+.ws-session-code code { padding-right: 8px; unicode-bidi: isolate; }

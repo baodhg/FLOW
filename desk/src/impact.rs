@@ -337,6 +337,10 @@ impl Journal {
         Ok(track)
     }
 
+    pub(crate) fn original(&self, target: Target<'_>, current: &str) -> Result<&str, Failure> {
+        Ok(&self.checked(target, current)?.base)
+    }
+
     pub fn owner(
         &self,
         target: Target<'_>,

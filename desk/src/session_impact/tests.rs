@@ -198,3 +198,28 @@ fn đăng_ký_lại_báo_mất_lịch_sử_và_quên_tệp_cũ() {
     assert!(!a.registered("other.txt"));
     assert!(!a.track("a", "other.txt", BASE).unwrap());
 }
+
+#[test]
+fn bảng_diff_tách_đúng_dòng_xóa_và_thêm_giữa_hai_tab() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let registry = SessionImpactRegistry::default();
+    let mut a = registry.join(1, &root).unwrap();
+    let mut b = registry.join(2, &root).unwrap();
+    a.track("a", PATH, BASE).unwrap();
+    b.track("b", PATH, BASE).unwrap();
+    edit(&mut a, "a", &root, true, FIRST).unwrap();
+    edit(&mut b, "b", &root, false, BOTH).unwrap();
+    std::fs::write(root.join(PATH), BOTH).unwrap();
+    let left = registry.diff(1, &root).unwrap();
+    let right = registry.diff(2, &root).unwrap();
+    assert_eq!(left.files[0].added, [(1, "ONE".to_owned())]);
+    assert_eq!(left.files[0].removed, [(1, "one".to_owned())]);
+    assert_eq!(right.files[0].added, [(2, "TWO".to_owned())]);
+    assert_eq!(right.files[0].removed, [(2, "two".to_owned())]);
+    assert!(registry.diff(3, &root).unwrap().files.is_empty());
+    std::fs::write(root.join(PATH), "other\n").unwrap();
+    let changed = registry.diff(1, &root).unwrap();
+    assert!(changed.files[0].problem.is_some());
+    assert!(changed.files[0].added.is_empty() && changed.files[0].removed.is_empty());
+}
