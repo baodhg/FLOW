@@ -17,3 +17,9 @@ Bản ghi chỉ mang tóm tắt, trạng thái và tham chiếu. Bằng chứng 
 ## Hệ quả
 
 Người dùng cần xuất trước nếu muốn giữ bản cũ. Mất worktree có thể làm mất phần chưa commit. Trạng thái test do agent báo phải được kiểm lại. Việc tự tiếp quản, tích hợp Desk và quyền chạy worker vẫn theo các cổng riêng.
+
+### Kiểm chứng bản v1 ngày 26/12/2026
+
+Trong [ca hai repo trùng mã task](../../tests/handoff.rs), CLI lưu qua terminal và xuất lại hai bản ghi riêng. Khi bỏ cây phụ, nhánh còn trỏ đúng mã commit gốc nhưng commit đó không có tệp chưa được lưu. Trường `passed` vẫn xuất hiện nguyên văn vì đây là lời khai của phiên trước.
+
+Khi nhận việc, đối chiếu repo, mã task, nhánh và toàn bộ mã commit trước khi dùng kết quả. Nếu tham chiếu là worktree đã mất, ghi nhận chưa xác minh và chạy lại kiểm tra trên cây đã phục hồi. Bài thử không chứng minh có thể phục hồi mã chưa commit hay một agent khác tiếp tục đúng nhiệm vụ.

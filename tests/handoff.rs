@@ -222,3 +222,80 @@ fn dấu_bom_không_được_coi_là_nội_dung() {
     let input = sample().replace("check the failed test", "\u{feff}");
     assert!(flow_local::handoff::Handoff::read(input.as_bytes()).is_err());
 }
+
+#[test]
+fn hai_repo_trùng_mã_task_giữ_riêng_bằng_chứng_khi_cây_đã_mất() {
+    let home = tempdir().unwrap();
+    let first = tempdir().unwrap();
+    let second = tempdir().unwrap();
+    let parent = tempdir().unwrap();
+    let tree = parent.path().join("loan");
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .current_dir(first.path())
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .args([
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["commit", "--allow-empty", "-qm", "base"]);
+    let base = git(&["rev-parse", "HEAD"]);
+    git(&[
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "feat/loan",
+        tree.to_str().unwrap(),
+    ]);
+    fs::write(tree.join("loan.rs"), "uncommitted local contents").unwrap();
+    let mut record: serde_json::Value = serde_json::from_str(&sample()).unwrap();
+    record["source"]["commit"] = json!(base);
+    record["verification"] = json!([{
+        "check":"unit", "result":"passed", "reference":"worktree:loan"
+    }]);
+    let original = record.to_string();
+    assert!(interactive(
+        home.path(),
+        first.path(),
+        &["save"],
+        &original,
+        "yes"
+    ));
+    let export = |repo: &Path| handoff(home.path(), repo, &["export", "loan"], "");
+    let absent = export(second.path());
+    assert!(!absent.status.success());
+    assert!(absent.stdout.is_empty());
+    assert!(interactive(
+        home.path(),
+        second.path(),
+        &["save"],
+        &sample(),
+        "yes"
+    ));
+    fs::remove_file(tree.join("loan.rs")).unwrap();
+    git(&["worktree", "remove", tree.to_str().unwrap()]);
+    assert!(!tree.exists());
+    assert_eq!(git(&["rev-parse", "feat/loan"]), base);
+    assert!(!git(&["ls-tree", "--name-only", &base]).contains("loan.rs"));
+    for (repo, expected) in [(first.path(), original), (second.path(), sample())] {
+        let result = export(repo);
+        assert!(result.status.success());
+        let saved: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(saved.to_string(), expected);
+    }
+}
