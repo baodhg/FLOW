@@ -232,9 +232,10 @@ fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> Test
     }
     let session = fs::read_to_string(session_file)?;
     assert!(!session.is_empty());
-    HookStore::new(hook_state).record(HookEvent {
+    let store = HookStore::new(hook_state);
+    store.record(HookEvent {
         session_id: None,
-        session,
+        session: session.clone(),
         event: "waiting".to_owned(),
         question: Some("Allow command?".to_owned()),
         at_ms: 1,
@@ -249,6 +250,20 @@ fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> Test
     assert_eq!(listed.state, "waiting");
     assert_eq!(listed.question.as_deref(), Some("Allow command?"));
     assert_eq!(listed.invalid_hook_lines, 1);
+    store.reset()?;
+    store.record(HookEvent {
+        session_id: None,
+        session,
+        event: "waiting".to_owned(),
+        question: Some("Allow a different and much longer command?".to_owned()),
+        at_ms: 2,
+    })?;
+    let latest = supervisor.session(id).unwrap();
+    assert_eq!(
+        latest.question.as_deref(),
+        Some("Allow a different and much longer command?")
+    );
+    assert_eq!(latest.invalid_hook_lines, 1);
     supervisor.stop(id)?;
     Ok(())
 }

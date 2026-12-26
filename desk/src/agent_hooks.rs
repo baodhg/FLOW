@@ -1,5 +1,5 @@
 use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Seek, SeekFrom, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use flow_local::agent_protocol::{Activity, ActivityUpdate, is_session_id};
@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const HOOK_FLAG: &str = "--flow-agent-hook";
+const CHECKPOINT_BYTES: usize = 128;
 const MAX_HOOK_LINE_BYTES: usize = 16 * 1024;
 const MAX_HOOK_FILE_BYTES: u64 = 1024 * 1024;
 
@@ -367,6 +368,81 @@ pub struct HookReport {
     pub invalid_lines: usize,
 }
 
+#[derive(Clone, Default)]
+pub(crate) struct HookCursor {
+    pending: u64,
+    partial: Vec<u8>,
+    offset: u64,
+    anchor: Vec<u8>,
+    modified: Option<std::time::SystemTime>,
+}
+
+impl HookCursor {
+    fn accept(&mut self, chunk: &[u8], report: &mut HookReport) {
+        let tail = &chunk[chunk.len().saturating_sub(CHECKPOINT_BYTES)..];
+        let discard = (self.anchor.len() + tail.len()).saturating_sub(CHECKPOINT_BYTES);
+        self.anchor.drain(..discard);
+        self.anchor.extend_from_slice(tail);
+        self.offset += chunk.len() as u64;
+
+        for bytes in chunk.split_inclusive(|&b| b == b'\n') {
+            let complete = bytes.last() == Some(&b'\n');
+            let content = &bytes[..bytes.len() - usize::from(complete)];
+            self.pending += content.len() as u64;
+            let oversized = self.pending > MAX_HOOK_LINE_BYTES as u64;
+            if !oversized {
+                self.partial.extend_from_slice(content);
+            }
+            if complete {
+                if oversized {
+                    report.invalid_lines += 1;
+                } else if !self.partial.is_empty() {
+                    report.accept_line(&self.partial);
+                }
+                self.pending = 0;
+                self.partial.clear();
+            }
+        }
+    }
+
+    fn resume(&self, file: &mut fs::File, length: u64) -> std::io::Result<u64> {
+        if length < self.offset {
+            return Ok(0);
+        }
+        let mut previous = [0; CHECKPOINT_BYTES];
+        let bytes = &mut previous[..self.anchor.len()];
+        file.seek(SeekFrom::Start(self.offset - bytes.len() as u64))?;
+        file.read_exact(bytes)?;
+        if bytes != self.anchor {
+            file.rewind()?;
+            return Ok(0);
+        }
+        Ok(self.offset)
+    }
+}
+
+impl HookReport {
+    fn accept_line(&mut self, line: &[u8]) {
+        match serde_json::from_slice::<HookEvent>(line)
+            .ok()
+            .and_then(HookEvent::into_update)
+        {
+            Some(mut event) => {
+                if event
+                    .agent_session_id
+                    .as_deref()
+                    .is_some_and(|id| !is_session_id(id))
+                {
+                    self.invalid_lines += 1;
+                    event.agent_session_id = None;
+                }
+                self.events.push(event);
+            }
+            None => self.invalid_lines += 1,
+        }
+    }
+}
+
 pub struct HookStore {
     path: PathBuf,
 }
@@ -432,56 +508,52 @@ impl HookStore {
     }
 
     pub fn read_new(&self, offset: &mut u64, report: &mut HookReport) -> std::io::Result<()> {
-        let file = match fs::File::open(&self.path) {
+        let mut cursor = HookCursor {
+            offset: *offset,
+            ..Default::default()
+        };
+        self.read_since(&mut cursor, report)?;
+        *offset = cursor.offset - cursor.pending;
+        Ok(())
+    }
+
+    pub(crate) fn read_since(
+        &self,
+        cursor: &mut HookCursor,
+        report: &mut HookReport,
+    ) -> std::io::Result<()> {
+        let mut file = match fs::File::open(&self.path) {
             Ok(file) => file,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                *cursor = HookCursor::default();
+                return Ok(());
+            }
             Err(error) => return Err(error),
         };
-        let length = file.metadata()?.len();
-        if length < *offset {
-            *offset = 0;
+        let metadata = file.metadata()?;
+        let length = metadata.len();
+        let modified = metadata.modified().ok();
+        if length == cursor.offset && modified.is_some() && modified == cursor.modified {
+            return Ok(());
         }
-        let mut reader = BufReader::new(file);
-        reader.seek(SeekFrom::Start(*offset))?;
-        let mut line = Vec::new();
+        let offset = cursor.resume(&mut file, length)?;
+        let mut next = if offset == 0 {
+            HookCursor::default()
+        } else {
+            cursor.clone()
+        };
+        let mut reader = BufReader::new(file.take(length - offset));
         loop {
-            line.clear();
-            let read = reader.read_until(b'\n', &mut line)?;
-            if read == 0 {
+            let chunk = reader.fill_buf()?;
+            if chunk.is_empty() {
                 break;
             }
-            *offset += read as u64;
-            if line.last() == Some(&b'\n') {
-                line.pop();
-            } else {
-                *offset -= read as u64;
-                break;
-            }
-            if line.is_empty() {
-                continue;
-            }
-            if line.len() > MAX_HOOK_LINE_BYTES {
-                report.invalid_lines += 1;
-                continue;
-            }
-            match serde_json::from_slice::<HookEvent>(&line)
-                .ok()
-                .and_then(HookEvent::into_update)
-            {
-                Some(mut event) => {
-                    if event
-                        .agent_session_id
-                        .as_deref()
-                        .is_some_and(|id| !is_session_id(id))
-                    {
-                        report.invalid_lines += 1;
-                        event.agent_session_id = None;
-                    }
-                    report.events.push(event);
-                }
-                None => report.invalid_lines += 1,
-            }
+            let count = chunk.len();
+            next.accept(chunk, report);
+            reader.consume(count);
         }
+        next.modified = modified;
+        *cursor = next;
         Ok(())
     }
 }
@@ -776,6 +848,53 @@ mod tests {
         let report = HookStore::new(path).read().unwrap();
         assert_eq!(report.events.len(), 1);
         assert_eq!(report.invalid_lines, 1);
+    }
+
+    #[test]
+    fn dòng_dở_dang_chỉ_tính_một_lần_khi_đã_nhận_dấu_xuống_dòng() {
+        use std::io::Write;
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("hooks.jsonl");
+        let store = HookStore::new(path.clone());
+        let mut cursor = super::HookCursor::default();
+        let mut report = super::HookReport::default();
+        let mut file = std::fs::File::create(path).unwrap();
+        file.write_all(&vec![b'x'; super::MAX_HOOK_LINE_BYTES * 3])
+            .unwrap();
+        store.read_since(&mut cursor, &mut report).unwrap();
+        assert_eq!(report.invalid_lines, 0);
+        file.write_all(b"\n{\"session\":\"s\",\"event\":\"working\",\"at_ms\":1}")
+            .unwrap();
+        store.read_since(&mut cursor, &mut report).unwrap();
+        assert_eq!(report.invalid_lines, 1);
+        assert!(report.events.is_empty());
+        file.write_all(b"\n").unwrap();
+        store.read_since(&mut cursor, &mut report).unwrap();
+        store.read_since(&mut cursor, &mut report).unwrap();
+        assert_eq!(report.events.len(), 1);
+        assert_eq!(report.invalid_lines, 1);
+    }
+
+    #[test]
+    fn giữ_mốc_đọc_xuyên_dòng_trống_và_đọc_tiếp_dòng_dở() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("hooks.jsonl");
+        let store = HookStore::new(path.clone());
+        let mut cursor = super::HookCursor::default();
+        let mut report = super::HookReport::default();
+        let first = b"{\"session\":\"s\",\"event\":\"working\",\"at_ms\":1}\n\n";
+        std::fs::write(&path, first).unwrap();
+        store.read_since(&mut cursor, &mut report).unwrap();
+        assert_eq!(cursor.anchor, first);
+        std::fs::write(
+            &path,
+            b"{\"session\":\"s\",\"event\":\"waiting\",\"at_ms\":2}\n\n{\"session\":",
+        )
+        .unwrap();
+        store.read_since(&mut cursor, &mut report).unwrap();
+        assert_eq!(cursor.offset, std::fs::metadata(&path).unwrap().len());
+        assert_eq!(report.events.len(), 2);
+        assert_eq!(report.events[1].at_ms, 2);
     }
 
     #[test]
