@@ -603,16 +603,16 @@ Bản Q4 thông thường của 35B-A3B nặng 22 GB nên không để đủ ch�
 
 **Chưa đủ bằng chứng.**
 
-Ngày 26/12/2026, bản `c22463c` qua 237 test giao diện và 622 test Rust trên macOS. Có 6 bài được đánh dấu chạy riêng, không tính vào số đã qua. Bảng ghi 141 test thuộc sáu nhóm trong lượt `cargo test --locked --workspace`. Để chạy riêng, nối cột Tham số vào `cargo test --locked`. Số lỗi chỉ tính trong nhóm đã chạy.
+Ngày 26/12/2026, bản `392f7a1` qua 238 test giao diện và 640 test Rust trên macOS. Có 6 bài được đánh dấu chạy riêng, không tính vào số đã qua. Bảng ghi 141 test thuộc sáu nhóm trong lượt `cargo test --locked --workspace`. Để chạy riêng, nối cột Tham số vào `cargo test --locked`. Số lỗi chỉ tính trong nhóm đã chạy.
 
 | Tiêu chí | SHA | Tham số | Kết quả | Số lỗi | Còn thiếu |
 |---|---|---|---|---:|---|
-| Bàn giao | c22463c | `-p flow-local --test handoff` | 9/9 | 0 | Kiểm tiếp việc trên 20 nhiệm vụ, gồm nhận diện đúng việc và loại bằng chứng cũ |
-| Kiến trúc | c22463c | `-p flow-local --test docs --test context` | 19/19 | 0 | Không |
-| Lõi Rust | c22463c | `-p flow-local --test ask --test search` | 42/42 | 0 | Kiểm độ ổn định của cách tìm mới và đánh giá độc lập chất lượng câu trả lời |
-| Desk | c22463c | `-p flow-desk --test terminals` | 14/14 | 0 | Không |
-| Nhiều agent | c22463c | `-p flow-desk --test workspace` | 38/38 | 0 | Xác nhận dọn hết tám phiên sau hai giờ liên tục |
-| MCP | c22463c | `-p flow-local --test mcp` | 19/19 | 0 | Xác minh Claude gọi công cụ và tiếp tục phiên khi chặn mạng |
+| Bàn giao | 392f7a1 | `-p flow-local --test handoff` | 9/9 | 0 | Kiểm tiếp việc trên 20 nhiệm vụ, gồm nhận diện đúng việc và loại bằng chứng cũ |
+| Kiến trúc | 392f7a1 | `-p flow-local --test docs --test context` | 19/19 | 0 | Không |
+| Lõi Rust | 392f7a1 | `-p flow-local --test ask --test search` | 42/42 | 0 | Kiểm độ ổn định của cách tìm mới và đánh giá độc lập chất lượng câu trả lời |
+| Desk | 392f7a1 | `-p flow-desk --test terminals` | 14/14 | 0 | Không |
+| Nhiều agent | 392f7a1 | `-p flow-desk --test workspace` | 38/38 | 0 | Xác nhận dọn hết tám phiên sau hai giờ liên tục |
+| MCP | 392f7a1 | `-p flow-local --test mcp` | 19/19 | 0 | Xác minh Claude gọi công cụ và tiếp tục phiên khi chặn mạng |
 
 Sáu bài chạy riêng gồm đánh giá hỏi đáp, tìm kiếm, đo Git, đóng mở 100 lần, giữ tám phiên trong hai giờ và đo quét cùng huỷ. Các phép đo dưới đây không cộng vào số test trong bảng.
 
