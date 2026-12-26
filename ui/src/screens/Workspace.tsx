@@ -269,7 +269,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   });
   const showComments = useStable(() => showRight("comments"));
   const [askTurn, setAskTurn] = useState(0);
-  const asking = useAsk(modelServer, usesHarness);
+  const asking = useAsk(root, place, modelServer, usesHarness);
   const search = useCodeSearch(list.data, searchToggles, onRead, openHit);
   const attach = (worktree: string, label: string, first: number, lines: string[]) => {
     const source = choices.find(({ id }) => id === worktree)?.path ?? (worktree === ROOT ? root : undefined);
@@ -694,7 +694,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
                   <ReviewView shelf={shelf} worktree={selected} branch={viewed}>
                     {right.panel === "files" && <FilesPanel worktree={place} title={branchOf(place)} current={shown?.kind === "file" ? shown.path : undefined} onOpen={(path, isPinned) => show({ kind: "file", path, worktree: place, isPreview: !isPinned })} />}
                     {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} onContext={(hit) => attach(hit.repository, nameIn(hit.repository, hit.path), hit.start_line, hit.text.split("\n"))} />}
-                    {right.panel === "ask" && <AskPanel state={asking} worktree={place} place={branchOf(place)} focusTurn={askTurn} onOpen={(worktree, { path, start_line }) => openFile(worktree, path, start_line)} onModelSettings={onModelSettings} />}
+                    {right.panel === "ask" && <AskPanel key={asking.scope} state={asking} place={branchOf(place)} focusTurn={askTurn} onOpen={(worktree, { path, start_line }) => openFile(worktree, path, start_line)} onModelSettings={onModelSettings} />}
                     {right.panel === "changes" && isFolderAt(selected) && folderChanges(selected!)}
                     {right.panel === "changes" && !isFolderAt(selected) && <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} />}
                     {right.panel === "comments" && <CommentsPanel key={reviewKey(place, viewed)} progress={reviewProgress(reviews[choice?.path ?? ""], worktreeRevision(statusOf(place)))} onProgress={(progress) => choice && record(choice.path, progress)} onCompose={compose} onShow={showDiff} />}

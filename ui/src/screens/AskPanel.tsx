@@ -18,7 +18,6 @@ const STEP_STATES: Record<StepState, string> = { done: "xong", current: "đang l
 
 interface AskPanelProps {
   state: AskState;
-  worktree: string;
   place: string;
   focusTurn: number;
   onOpen: (worktree: string, citation: AskCitation) => void;
@@ -105,7 +104,7 @@ function Answer({ report, isPicked, onPick }: { report: AskReport; isPicked: (ke
   );
 }
 
-export function AskPanel({ state, worktree, place, focusTurn, onOpen, onModelSettings }: AskPanelProps) {
+export function AskPanel({ state, place, focusTurn, onOpen, onModelSettings }: AskPanelProps) {
   const { entries, running, draft, setDraft, ask, stop, clear } = state;
   const now = useNow(running !== undefined);
   const [picked, setPicked] = useState<string>();
@@ -129,7 +128,7 @@ export function AskPanel({ state, worktree, place, focusTurn, onOpen, onModelSet
 
   const submit = () => {
     const question = draft.trim();
-    if (question && !running) ask(question, worktree, place);
+    if (question && !running) ask(question, place);
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -183,7 +182,7 @@ export function AskPanel({ state, worktree, place, focusTurn, onOpen, onModelSet
                         <b>{entry.failure.error.code === "model_unreachable" ? "Model chưa chạy" : entry.failure.error.code === "model_loading" ? "Model đang nạp" : "Chưa trả lời được"}</b>
                         <p lang="en">{[entry.failure.error.message, ...entry.failure.error.causes].join(": ")}</p>
                         <span>
-                          <Button icon={<RefreshIcon />} disabled={running !== undefined} onClick={() => ask(entry.question, entry.worktree, entry.place)}>Hỏi lại</Button>
+                          <Button icon={<RefreshIcon />} disabled={running !== undefined} onClick={() => ask(entry.question, entry.place)}>Hỏi lại</Button>
                           <Button icon={<SettingsIcon />} onClick={onModelSettings}>Cài đặt model</Button>
                         </span>
                       </div>
