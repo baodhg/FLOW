@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { applyEvent, askScope, updateAsk } from "../ask";
+import { applyEvent, askActivity, askScope, updateAsk } from "../ask";
 import type { AskEntry, AskEvent, AskHistory } from "../ask";
 import { askStream, cancelAsk, toFailure } from "../core";
 
@@ -7,14 +7,14 @@ export function useAsk(root: string | undefined, worktree: string, server: strin
   const [history, setHistory] = useState(() => new Map<string, AskHistory>());
   const scope = askScope(root, worktree);
   const { entries, draft } = history.get(scope) ?? { entries: [], draft: "" };
-  const running = entries.find(({ state }) => state === "running");
+  const { running, busyElsewhere } = askActivity(history, scope);
   const update = (change: (state: AskHistory) => AskHistory) => setHistory((all) => updateAsk(all, scope, change));
   const setDraft = (draft: string) => update((state) => ({ ...state, draft }));
   const change = (id: string, next: (entry: AskEntry) => AskEntry) =>
     update((state) => ({ ...state, entries: state.entries.map((entry) => (entry.id === id ? next(entry) : entry)) }));
 
   const ask = (question: string, place: string) => {
-    if (!root || running) return;
+    if (!root || running || busyElsewhere !== undefined) return;
     const id = crypto.randomUUID();
     const entry: AskEntry = { id, question, worktree, place, startedAt: Date.now(), steps: [], state: "running" };
     update((state) => ({ entries: [...state.entries, entry], draft: "" }));
@@ -26,7 +26,7 @@ export function useAsk(root: string | undefined, worktree: string, server: strin
     if (running) void cancelAsk(running.id);
   };
   const clear = () => update((state) => ({ ...state, entries: state.entries.filter(({ state }) => state === "running") }));
-  return { scope, entries, running, draft, setDraft, ask, stop, clear };
+  return { scope, entries, running, busyElsewhere, draft, setDraft, ask, stop, clear };
 }
 
 export type AskState = ReturnType<typeof useAsk>;

@@ -397,7 +397,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/CommentsPanel.tsx` | Khung Nhận xét: chép hoặc gửi cho agent |
 | `ui/src/screens/skipLabels.ts` | Tên tiếng Việt của lý do bỏ qua |
 | `ui/src/screens/useCodeSearch.ts` | Câu tìm, phạm vi và chỗ khớp đang đứng |
-| `ui/src/screens/useAsk.ts` | Các câu đã hỏi, bản nháp, hỏi và dừng theo từng thư mục và worktree |
+| `ui/src/screens/useAsk.ts` | Câu hỏi và bản nháp theo thư mục và worktree. Chỉ một lượt chạy trong Desk, chỉ cây đang hỏi được dừng lượt đó |
 | `ui/src/screens/useInterface.ts` | Nối một phần bố cục với tệp cài đặt |
 | `ui/src/screens/useNarrow.ts` | Nhận biết cửa sổ hẹp |
 | `ui/src/screens/useStable.ts` | Giữ một hàm không đổi giữa các lần vẽ |

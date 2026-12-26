@@ -105,7 +105,8 @@ function Answer({ report, isPicked, onPick }: { report: AskReport; isPicked: (ke
 }
 
 export function AskPanel({ state, place, focusTurn, onOpen, onModelSettings }: AskPanelProps) {
-  const { entries, running, draft, setDraft, ask, stop, clear } = state;
+  const { entries, running, busyElsewhere, draft, setDraft, ask, stop, clear } = state;
+  const busy = running !== undefined || busyElsewhere !== undefined;
   const now = useNow(running !== undefined);
   const [picked, setPicked] = useState<string>();
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
@@ -128,7 +129,7 @@ export function AskPanel({ state, place, focusTurn, onOpen, onModelSettings }: A
 
   const submit = () => {
     const question = draft.trim();
-    if (question && !running) ask(question, place);
+    if (question && !busy) ask(question, place);
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -182,7 +183,7 @@ export function AskPanel({ state, place, focusTurn, onOpen, onModelSettings }: A
                         <b>{entry.failure.error.code === "model_unreachable" ? "Model chưa chạy" : entry.failure.error.code === "model_loading" ? "Model đang nạp" : "Chưa trả lời được"}</b>
                         <p lang="en">{[entry.failure.error.message, ...entry.failure.error.causes].join(": ")}</p>
                         <span>
-                          <Button icon={<RefreshIcon />} disabled={running !== undefined} onClick={() => ask(entry.question, entry.place)}>Hỏi lại</Button>
+                          <Button icon={<RefreshIcon />} disabled={busy} onClick={() => ask(entry.question, entry.place)}>Hỏi lại</Button>
                           <Button icon={<SettingsIcon />} onClick={onModelSettings}>Cài đặt model</Button>
                         </span>
                       </div>
@@ -203,13 +204,13 @@ export function AskPanel({ state, place, focusTurn, onOpen, onModelSettings }: A
         >
           <textarea ref={field} rows={1} aria-label="Câu hỏi về mã" placeholder="Hỏi về mã" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} />
           <footer>
-            <span data-tip-overflow=""><BranchIcon />{place}</span>
+            <span data-tip-overflow=""><BranchIcon />{busyElsewhere === undefined ? place : `Đang hỏi ở ${busyElsewhere}`}</span>
             {running ? (
               <IconButton key="stop" className="ask-send" label="Dừng" onClick={stop}>
                 <StopIcon />
               </IconButton>
             ) : (
-              <IconButton key="send" className="ask-send" type="submit" label="Hỏi" shortcut="⏎" disabled={!draft.trim()}>
+              <IconButton key="send" className="ask-send" type="submit" label="Hỏi" shortcut="⏎" disabled={busy || !draft.trim()}>
                 <SendIcon />
               </IconButton>
             )}
