@@ -200,8 +200,12 @@ fn agent_giả_chạy_trong_worktree_và_dừng_được() -> TestResult {
         root.path().to_string_lossy().as_bytes(),
         std::time::Duration::from_secs(10),
     )?;
+    assert!(supervisor.forget(id).is_err());
     supervisor.stop(id)?;
     assert!(!supervisor.has_running());
+    assert!(pty.terminal(id).is_ok());
+    supervisor.forget(id)?;
+    assert!(pty.terminal(id).is_err());
     Ok(())
 }
 
@@ -552,5 +556,129 @@ fn chỉ_hook_hợp_lệ_mới_nhất_của_chính_phiên_được_đổi_trạn
     );
     supervisor.stop(id)?;
     assert!(supervisor.session(id).unwrap().question.is_none());
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "measures concurrent sandboxed agent startup and resident memory"]
+fn đo_mở_đồng_thời_nhiều_agent_qua_pty() -> TestResult {
+    use std::sync::Barrier;
+    use std::time::{Duration, Instant};
+
+    fn resident_kib(pids: &[u32]) -> u64 {
+        let ids = pids
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        let output = Command::new("/bin/ps")
+            .args(["-o", "rss=", "-p", &ids])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let values = std::str::from_utf8(&output.stdout)
+            .unwrap()
+            .split_whitespace()
+            .map(|rss| rss.parse::<u64>().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(values.len(), pids.len());
+        values.iter().sum()
+    }
+
+    let count: usize = std::env::var("FLOW_BENCH_AGENTS")?.parse()?;
+    assert!(matches!(count, 1 | 4 | 8 | 16));
+    let root = TempDir::new()?;
+    let pty = Arc::new(Supervisor::new(2 * 1024 * 1024));
+    let supervisor =
+        AgentSupervisor::with_hook_state(pty.clone(), root.path().join("events.jsonl"));
+    let agent = AgentDefinition {
+        arguments: vec!["-c".into(), "printf '%65536sREADY' ''; read -r done".into()],
+        enabled: true,
+        ..AgentDefinition::new("local-fixture", Path::new("/bin/sh"), "local")
+    };
+    let folders = (0..count)
+        .map(|index| root.path().join(index.to_string()))
+        .collect::<Vec<_>>();
+    for folder in &folders {
+        fs::create_dir(folder)?;
+    }
+    let barrier = Barrier::new(count + 1);
+    let mut expected = vec![b' '; 65536];
+    expected.extend_from_slice(b"READY");
+    let host = [std::process::id()];
+    let before = resident_kib(&host);
+    let (elapsed, sessions) = std::thread::scope(|scope| {
+        let workers = folders
+            .into_iter()
+            .enumerate()
+            .map(|(index, folder)| {
+                let (barrier, supervisor, agent, pty) = (&barrier, &supervisor, &agent, &pty);
+                let expected = &expected;
+                scope.spawn(move || {
+                    barrier.wait();
+                    barrier.wait();
+                    let id = supervisor
+                        .start(agent, format!("agent/{index}"), &folder)
+                        .unwrap();
+                    let terminal = pty.terminal(id).unwrap();
+                    let deadline = Instant::now() + Duration::from_secs(15);
+                    let mut received = 0;
+                    while received < expected.len() {
+                        let remaining = deadline.checked_duration_since(Instant::now()).unwrap();
+                        let chunk = terminal.next_output(remaining).unwrap().unwrap();
+                        let end = received + chunk.len();
+                        assert_eq!(chunk, expected[received..end]);
+                        received = end;
+                    }
+                    assert_eq!(terminal.discarded_bytes(), 0);
+                    (id, terminal.process_id().unwrap(), Instant::now())
+                })
+            })
+            .collect::<Vec<_>>();
+        barrier.wait();
+        let start = Instant::now();
+        barrier.wait();
+        let sessions = workers
+            .into_iter()
+            .map(|w| w.join().unwrap())
+            .collect::<Vec<_>>();
+        let ready = sessions.iter().map(|s| s.2).max().unwrap();
+        (ready.duration_since(start), sessions)
+    });
+    let after = resident_kib(&host);
+    let children = resident_kib(&sessions.iter().map(|s| s.1).collect::<Vec<_>>());
+    std::thread::scope(|scope| {
+        for (id, _, _) in &sessions {
+            scope.spawn(|| supervisor.stop(*id).unwrap());
+        }
+    });
+    for (id, _, _) in sessions {
+        supervisor.forget(id)?;
+        assert!(pty.terminal(id).is_err());
+    }
+    assert!(supervisor.list().is_empty());
+    println!(
+        "agents={count} ready_us={} host_before_kib={before} host_kib={after} children_kib={children}",
+        elapsed.as_micros()
+    );
+    Ok(())
+}
+
+#[test]
+fn dọn_theo_dõi_kể_cả_khi_phiên_đã_bị_gỡ_trước_đó() -> TestResult {
+    let (parent, root) = repository()?;
+    let runtime = flow_desk::agents::AgentRuntime::new(AgentRegistry::over(
+        SettingsFile::new(parent.path().join("settings.json")),
+        SearchPath::inherited(),
+    ));
+    runtime.branches.begin(
+        1,
+        &root,
+        flow_local::branch_trail::StartPoint::capture(&root),
+    );
+    assert!(runtime.branches.start_of(&root).is_ok());
+    assert!(runtime.forget(1).is_err());
+    assert!(runtime.branches.start_of(&root).is_err());
     Ok(())
 }

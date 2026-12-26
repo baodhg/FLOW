@@ -385,20 +385,20 @@ impl AgentSupervisor {
     pub fn forget(&self, id: u64) -> Result<()> {
         self.ended(id, "stop the agent before closing its session")?;
         let closed = self.sessions().remove(&id);
-        if let Some(session) = &closed {
-            self.unregister_hook(&session.hook_session);
+        let Some(session) = closed else {
+            return Ok(());
+        };
+        self.unregister_hook(&session.hook_session);
+        let commands = session.commands().map(|command| command.terminal().id());
+        let mut failures = Vec::new();
+        for terminal in session.terminal.iter().map(Terminal::id).chain(commands) {
+            if let Err(error) = self.pty.close(terminal) {
+                failures.push(format!("terminal {terminal}: {error}"));
+            }
         }
-        for command in closed.iter().flat_map(RunningAgent::commands) {
-            let terminal = command.terminal().id();
-            self.pty.close(terminal).map_err(|error| {
-                Error::new(
-                    ErrorCode::Internal,
-                    format!("cannot close worktree command terminal {terminal}"),
-                )
-                .caused_by(error)
-            })?;
-        }
-        Ok(())
+        require(failures.is_empty(), ErrorCode::Internal, || {
+            format!("cannot close agent session {id}: {}", failures.join(", "))
+        })
     }
 
     pub(super) fn ended(&self, id: u64, refusal: &str) -> Result<AgentSessionInfo> {
@@ -583,6 +583,10 @@ impl AgentSupervisor {
                 }
             }
         });
+    }
+
+    pub(super) fn has_session(&self, id: u64) -> bool {
+        self.sessions().contains_key(&id)
     }
 
     pub fn session(&self, id: u64) -> Option<AgentSessionInfo> {

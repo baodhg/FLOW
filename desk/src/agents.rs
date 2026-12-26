@@ -685,9 +685,11 @@ impl AgentRuntime {
 
     pub fn forget(&self, id: u64) -> Result<()> {
         self.inbox.refresh();
-        self.supervisor.forget(id)?;
-        self.branches.forget(id);
-        Ok(())
+        let result = self.supervisor.forget(id);
+        if result.is_ok() || !self.supervisor.has_session(id) {
+            self.branches.forget(id);
+        }
+        result
     }
 }
 
