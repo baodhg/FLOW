@@ -1,3 +1,4 @@
+import { citationLine, type AskCitation } from "../ask";
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { selectedRange } from "../agentWorkflow";
 import type { ExactHit } from "../core";
@@ -23,6 +24,7 @@ export function Marked({ parts }: { parts: LinePart[] }) {
 }
 
 export interface LineGoal {
+  citation?: AskCitation;
   line: number;
 }
 
@@ -38,7 +40,7 @@ interface FileTabProps {
 }
 
 export const FileTab = memo(function FileTab({ path, worktree, goal, version, hits, current, step, onContext }: FileTabProps) {
-  const { file, failure } = useFile(path, version);
+  const { file, failure } = useFile(path, version, goal?.citation ? goal : undefined);
   const root = useRef<HTMLDivElement>(null);
   const selectedContext = () => {
     const selection = window.getSelection();
@@ -70,7 +72,8 @@ export const FileTab = memo(function FileTab({ path, worktree, goal, version, hi
     return byLine;
   }, [hits, indexes, current]);
   const rows = useMemo(() => (file ? codeRows(file.lines.join("\n"), 1) : []), [file]);
-  const wanted = goal && file ? Math.min(goal.line, file.lines.length) : shown?.start_line;
+  const wanted = goal && file ? goal.citation ? citationLine(goal.citation, file.lines) : Math.min(goal.line, file.lines.length) : shown?.start_line;
+  const staleCitation = file && goal?.citation && wanted === undefined;
   const hasMoved = file !== undefined && indexes.some((index) => file.lines[hits[index]!.start_line - 1] !== hits[index]!.text);
 
   useLayoutEffect(() => {
@@ -86,6 +89,7 @@ export const FileTab = memo(function FileTab({ path, worktree, goal, version, hi
         <code data-tip-overflow="">{nameIn(worktree, path)}</code>
         <i />
         {file && file.redacted_lines > 0 && <small>{count(file.redacted_lines)} dòng đã che</small>}
+        {staleCitation && <span role="status" className="rv-warn" data-tip="Nội dung ở dòng đã dẫn không còn khớp. Hãy hỏi lại để lấy bằng chứng mới.">Trích dẫn đã đổi</span>}
         {hasMoved && (
           <span className="rv-warn" data-tip="Tệp đã đổi sau lần tìm, chỗ đánh dấu có thể lệch">
             Đã đổi

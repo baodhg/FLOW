@@ -1141,3 +1141,90 @@ fn viết_lại_từ_chối_lời_gọi_công_cụ_và_json_bị_cắt() {
         assert!(reply.get("data").is_none());
     }
 }
+
+#[test]
+fn ngữ_cảnh_ưu_tiên_tệp_chỉ_định_không_khớp_và_đếm_tệp_bị_loại() {
+    let repo = repository();
+    fs::write(repo.path().join("chosen.rs"), "fn selected() {}\n").unwrap();
+    let out = json(&run(
+        repo.path(),
+        &[
+            "context",
+            "loan",
+            "--json",
+            "--path",
+            "./chosen.rs",
+            "--path",
+            "chosen.rs",
+            "--path",
+            ".env",
+            "--path",
+            "../outside.rs",
+            "--limit",
+            "1",
+        ],
+    ));
+    let pack = &out["data"]["context"];
+    assert_eq!(pack["included"], serde_json::json!(["code chosen.rs:1-1"]));
+    assert!(!out.to_string().contains("abcdefghijkl"));
+    assert!(
+        out.to_string()
+            .contains("Requested files unavailable in scanned sources: 2")
+    );
+}
+
+#[test]
+fn ngữ_cảnh_ưu_tiên_đoạn_khớp_bên_trong_tệp_dài_và_không_lặp() {
+    let repo = repository();
+    let content = format!("{}fn renew_loan() {{}}\n", "let x = 1;\n".repeat(90));
+    fs::write(repo.path().join("chosen.rs"), content).unwrap();
+    let out = json(&run(
+        repo.path(),
+        &[
+            "context",
+            "loan",
+            "--json",
+            "--path",
+            "chosen.rs",
+            "--path",
+            "loan0.rs",
+            "--limit",
+            "1",
+        ],
+    ));
+    let pack = &out["data"]["context"];
+    assert!(
+        pack["text"]
+            .as_str()
+            .unwrap()
+            .contains("91 | fn renew_loan")
+    );
+    assert_eq!(pack["included"].as_array().unwrap().len(), 1);
+    assert!(
+        out.to_string()
+            .contains("Requested files beyond the result limit: 1")
+    );
+}
+
+#[test]
+fn ngữ_cảnh_tệp_không_khớp_không_cắt_ngang_khai_báo_kế_tiếp() {
+    let repo = repository();
+    let content = format!(
+        "fn first() {{}}\nfn second() {{\n{}}}\n",
+        "    call();\n".repeat(50)
+    );
+    fs::write(repo.path().join("chosen.rs"), content).unwrap();
+    let out = json(&run(
+        repo.path(),
+        &[
+            "context",
+            "loan",
+            "--json",
+            "--path",
+            "chosen.rs",
+            "--limit",
+            "1",
+        ],
+    ));
+    assert_eq!(out["data"]["context"]["included"][0], "code chosen.rs:1-1");
+}
