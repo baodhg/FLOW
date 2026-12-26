@@ -571,6 +571,10 @@ impl AgentSupervisor {
         });
     }
 
+    pub(super) fn has_session(&self, id: u64) -> bool {
+        self.sessions().contains_key(&id)
+    }
+
     pub fn session(&self, id: u64) -> Option<AgentSessionInfo> {
         let hooks = self.read_hooks();
         self.sessions()

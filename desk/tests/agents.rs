@@ -597,16 +597,22 @@ fn đo_mở_đồng_thời_nhiều_agent_qua_pty() -> TestResult {
         enabled: true,
         ..AgentDefinition::new("local-fixture", Path::new("/bin/sh"), "local")
     };
+    let folders = (0..count)
+        .map(|index| root.path().join(index.to_string()))
+        .collect::<Vec<_>>();
+    for folder in &folders {
+        fs::create_dir(folder)?;
+    }
     let barrier = Barrier::new(count + 1);
     let mut expected = vec![b' '; 65536];
     expected.extend_from_slice(b"READY");
     let host = [std::process::id()];
     let before = resident_kib(&host);
     let (elapsed, sessions) = std::thread::scope(|scope| {
-        let workers = (0..count)
-            .map(|index| {
-                let folder = root.path().join(index.to_string());
-                fs::create_dir(&folder).unwrap();
+        let workers = folders
+            .into_iter()
+            .enumerate()
+            .map(|(index, folder)| {
                 let (barrier, supervisor, agent, pty) = (&barrier, &supervisor, &agent, &pty);
                 let expected = &expected;
                 scope.spawn(move || {
@@ -656,5 +662,23 @@ fn đo_mở_đồng_thời_nhiều_agent_qua_pty() -> TestResult {
         "agents={count} ready_us={} host_before_kib={before} host_kib={after} children_kib={children}",
         elapsed.as_micros()
     );
+    Ok(())
+}
+
+#[test]
+fn dọn_theo_dõi_kể_cả_khi_phiên_đã_bị_gỡ_trước_đó() -> TestResult {
+    let (parent, root) = repository()?;
+    let runtime = flow_desk::agents::AgentRuntime::new(AgentRegistry::over(
+        SettingsFile::new(parent.path().join("settings.json")),
+        SearchPath::inherited(),
+    ));
+    runtime.branches.begin(
+        1,
+        &root,
+        flow_local::branch_trail::StartPoint::capture(&root),
+    );
+    assert!(runtime.branches.start_of(&root).is_ok());
+    assert!(runtime.forget(1).is_err());
+    assert!(runtime.branches.start_of(&root).is_err());
     Ok(())
 }
