@@ -215,6 +215,15 @@ impl AgentSupervisor {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn observe_load(
+        &self,
+        cpu: Option<f32>,
+        pressure: Option<flow_local::monitor::Pressure>,
+    ) {
+        self.launches.observe(cpu, pressure);
+    }
+
     pub fn sandboxed_by(mut self, program: PathBuf) -> Self {
         self.sandbox_program = program;
         self
