@@ -36,6 +36,7 @@ Mọi thay đổi giữ ranh giới này: phần riêng của từng agent nằm
 | Mỗi CLI khai báo riêng tuỳ chọn khởi chạy, cách hỏi model, tiếp tục phiên, nhận server MCP, tệp cấu hình MCP và hook trạng thái | `Adapter` trong cùng tệp |
 | Hoạt động và hội thoại được chuẩn hoá, không phụ thuộc định dạng của hãng | `src/agent_protocol.rs` |
 | Cấu hình agent tách khỏi vòng đời phiên | `desk/src/agents/registry.rs`, `desk/src/agents/supervisor.rs` |
+| Adapter khai báo độc lập nguồn lịch sử phiên và nguồn thống kê token. Thống kê chỉ đọc nguồn đã bật | `desk/src/agent_launch/adapter.rs`, `src/past_sessions.rs`, `src/agent_usage.rs` |
 | CLI, MCP và Desk dùng chung một lõi | `src/lib.rs` |
 
 Còn là hướng đi:

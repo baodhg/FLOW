@@ -649,3 +649,29 @@ fn mã_đủ_độ_dài_nhưng_sai_vị_trí_gạch_nối_bị_báo_định_dạ
     assert_eq!(list.skipped[0].reason, Problem::UnknownFormat);
     Ok(())
 }
+
+#[test]
+fn chỉ_đọc_lịch_sử_nguồn_đã_khai_báo_kể_cả_khi_tải_lại() -> TestResult {
+    use flow_local::transcripts::Source;
+    let home = Home::new()?;
+    home.claude(CLAUDE_ID, &[asked(&home.repo, 1, "hello")])?;
+    home.codex(
+        CODEX_ID,
+        &[
+            codex_meta(CODEX_ID, &home.repo, json!("cli")),
+            codex_said("user", 2, &["hi"]),
+        ],
+    )?;
+    assert_eq!(home.list("")?.total, 2);
+    let reader = PastSessions::with_sources(home.home.clone(), [Source::Claude, Source::Claude]);
+    for reload in [false, true] {
+        let list = reader.list(&home.areas(), "", reload)?;
+        assert_eq!(list.sources.len(), 1);
+        assert_eq!(list.sources[0].agent, "claude");
+        assert_eq!(list.total, 1);
+        assert!(reader.find(&home.areas(), CODEX_ID).is_err());
+    }
+    let empty = PastSessions::with_sources(home.home.clone(), []);
+    assert!(empty.list(&home.areas(), "", true)?.sources.is_empty());
+    Ok(())
+}

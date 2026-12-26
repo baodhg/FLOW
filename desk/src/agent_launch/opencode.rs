@@ -55,6 +55,8 @@ pub(super) const ADAPTER: Adapter = Adapter {
     resume: Some(|id| vec!["--session".to_owned(), id.to_owned()]),
     mcp: Some(McpDelivery::InlineConfig),
     config: None,
+    history: None,
+    usage: None,
     network: Network::Local,
     state: &[
         StateFolder {

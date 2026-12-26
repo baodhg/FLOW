@@ -44,6 +44,8 @@ pub(super) const ADAPTER: Adapter = Adapter {
         flag: "--mcp-config",
     }),
     config: Some(McpConfig::Json("~/.claude.json")),
+    history: Some(flow_local::transcripts::Source::Claude),
+    usage: Some(flow_local::transcripts::Source::Claude),
     network: Network::Cloud,
     state: &[StateFolder {
         variable: "CLAUDE_CONFIG_DIR",
