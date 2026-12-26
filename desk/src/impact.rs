@@ -435,6 +435,8 @@ impl Line {
 
 impl Track {
     fn apply(&mut self, latest: usize, edits: &[Edit], new: &[&str]) {
+        let baseline = self.base.clone();
+        let base: Vec<_> = baseline.lines().collect();
         let mut lines = Vec::with_capacity(new.len());
         let mut start = 0;
         for edit in edits {
@@ -445,9 +447,30 @@ impl Track {
                     self.removed[origin] = Some(latest)
                 }
             }
+            let prefix = old
+                .first()
+                .and_then(|line| line.origin)
+                .map_or(0, |origin| {
+                    let excess = edit.new.len().saturating_sub(old.len());
+                    if excess > 0
+                        && origin >= excess
+                        && self.removed[origin - excess..origin]
+                            .iter()
+                            .all(Option::is_some)
+                        && base[origin - excess..origin]
+                            == new[edit.new.start..edit.new.start + excess]
+                    {
+                        excess
+                    } else {
+                        0
+                    }
+                });
             for offset in 0..edit.new.len() {
                 lines.push(Line {
-                    origin: old.get(offset).and_then(|line| line.origin),
+                    origin: offset
+                        .checked_sub(prefix)
+                        .and_then(|n| old.get(n))
+                        .and_then(|line| line.origin),
                     owner: Some(latest),
                 });
             }
@@ -456,11 +479,10 @@ impl Track {
         lines.extend_from_slice(&self.lines[start..]);
         self.lines = lines;
         self.latest = latest;
-        self.restore(new);
+        self.restore(&base, new);
     }
 
-    fn restore(&mut self, new: &[&str]) {
-        let base: Vec<_> = self.base.lines().collect();
+    fn restore(&mut self, base: &[&str], new: &[&str]) {
         if base == new {
             self.lines = (0..new.len()).map(Line::original).collect();
             self.removed.fill(None);

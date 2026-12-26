@@ -489,3 +489,31 @@ fn đo_chi_phí_hai_phiên_trên_một_tệp() {
         writes[949], reads[949]
     );
 }
+
+#[test]
+fn chèn_lại_dòng_đầu_trong_cùng_khối_thay_thế_không_chiếm_dòng_gốc() {
+    let mut journal = Journal::default();
+    journal
+        .record(change(A, 1, "a\nb\n", "b\n"), "@@ -1 +0,0 @@\n-a\n")
+        .unwrap();
+    journal
+        .record(change(B, 2, "b\n", "a\nc\n"), "@@ -1 +1,2 @@\n-b\n+a\n+c\n")
+        .unwrap();
+    assert_eq!(
+        journal.current(Scope::Worktree(1), X, "a\nc\n").unwrap(),
+        Impact {
+            added: vec![(2, B)],
+            removed: vec![(2, B)]
+        }
+    );
+    journal
+        .record(change(C, 3, "a\nc\n", "a\nd\n"), "@@ -2 +2 @@\n-c\n+d\n")
+        .unwrap();
+    assert_eq!(
+        journal.current(Scope::Worktree(1), X, "a\nd\n").unwrap(),
+        Impact {
+            added: vec![(2, C)],
+            removed: vec![(2, C)]
+        }
+    );
+}
