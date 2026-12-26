@@ -54,9 +54,27 @@ export function detailStatus(listed: ChangedFile["status"], compared?: ChangedFi
   return { status, changed: status !== listed };
 }
 
-export function fileTotals(rows: SessionRow[]) {
-  const counts = new Map<SessionRow["status"], number>();
-  for (const { status } of rows) counts.set(status, (counts.get(status) ?? 0) + 1);
-  const order = ["added", "modified", "deleted", "renamed", "untracked"] as const;
-  return order.filter((status) => counts.has(status)).map((status) => [status, counts.get(status)!] as const);
+type FileLines = { path: string; hunks: { lines: { kind: string }[] }[] };
+
+export function fileTotals(rows: SessionRow[], files: FileLines[]) {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  let added = 0;
+  let removed = 0;
+  for (const row of rows) {
+    if (row.verified) {
+      if (row.verified.problem) return;
+      added += row.verified.added.length;
+      removed += row.verified.removed.length;
+      continue;
+    }
+    const file = byPath.get(row.path);
+    if (!file) return;
+    for (const hunk of file.hunks) {
+      for (const line of hunk.lines) {
+        if (line.kind === "+") added++;
+        if (line.kind === "-") removed++;
+      }
+    }
+  }
+  return { added, removed };
 }

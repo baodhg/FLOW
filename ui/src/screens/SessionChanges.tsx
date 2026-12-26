@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { failureReason, readDiff, readSessionDiff } from "../core";
 import type { BranchStatus, DiffFile, SessionDiff } from "../core";
+import { worktreeRevision } from "../agentWorkflow";
 import { detailStatus, fileTotals, sessionRows, type DiffSource, type SessionRow } from "../sessionDiff";
 import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
-import { CloseIcon, FileIcon, BranchIcon, ChevronDownIcon, IconButton, MenuButton, RefreshIcon, SegmentedControl } from "../kit";
+import { ClockIcon, CloseIcon, FileIcon, BranchIcon, ChevronDownIcon, IconButton, MenuButton, RefreshIcon, SegmentedControl } from "../kit";
 import "./sessionChanges.css";
 
 interface Props {
@@ -69,16 +70,17 @@ function SessionFiles({ source, refresh, branch }: { source: DiffSource; refresh
     <header><strong>{source.name} #{id}</strong><span title={source.path}>{source.branch}</span></header>
     {rows.length > 0 && <div className="ws-file-totals">
       <strong>{rows.length} tệp</strong>
-      {fileTotals(rows).map(([status, count]) => <span key={status}>
-        <StatusLetter file={{ status, old_path: null }} />{count}
-      </span>)}
+      {verified && !issue && <LineSummary key={JSON.stringify([worktree, worktreeRevision(branch), refresh, groups[1]!.length > 0])} rows={rows} worktree={worktree} />}
     </div>}
     {result === undefined && <p>Đang kiểm tra…</p>}
     {typeof result === "string" && <p role="alert">{result}</p>}
     {issue && <p role="alert">{issue.message}</p>}
     {verified && !rows.length && <p>Chưa có thay đổi. Gõ <code>:track đường-dẫn</code> trước khi sửa.</p>}
     {groups.map((group, i) => group.length > 0 && <div className="rv-files" key={i}>
-      <h4>{i === 0 ? "Nhật ký phiên" : "Git · Chưa xác minh tác giả"} <span>{group.length}</span></h4>
+      <h4>
+        {i === 0 ? <><ClockIcon />Nhật ký phiên</> : <><BranchIcon />Git <small>· Chưa xác minh tác giả</small></>}
+        <span>{group.length}</span>
+      </h4>
       <ul>{group.map((row) => <li key={row.path}>
         <button type="button" className="rv-file" data-change={row.status} title={row.path} aria-haspopup="dialog" aria-current={opened === row.path || undefined} onClick={() => setOpened(row.path)}>
           <FileIcon /><PathName path={row.path} />
@@ -144,4 +146,27 @@ function FileDetail({ row, source, close }: { row?: SessionRow; source: DiffSour
         </div>)}
       </section>)}</div>}
   </dialog>;
+}
+
+function LineSummary({ rows, worktree }: { rows: SessionRow[]; worktree: string }) {
+  const needsGit = rows.some((row) => !row.verified);
+  const [files, setFiles] = useState<DiffFile[] | string>();
+  useEffect(() => {
+    if (!needsGit) return;
+    let cancelled = false;
+    readDiff(worktree, "since_start").then(({ data }) => {
+      if (cancelled) return;
+      const complete = data.mode === "since_start" && !data.fallback_reason && !data.report.truncated && !data.report.redacted_lines;
+      setFiles(complete ? data.report.files : "Không đủ dữ liệu so với mốc đầu");
+    }).catch((error) => { if (!cancelled) setFiles(failureReason(error)); });
+    return () => { cancelled = true; };
+  }, [worktree, needsGit]);
+  if (needsGit && files === undefined) return <span>…</span>;
+  if (typeof files === "string") return <span title={files}>Chưa có tổng</span>;
+  const totals = fileTotals(rows, files ?? []);
+  if (!totals) return <span>Chưa đủ dữ liệu</span>;
+  return <span className="rv-counts" title="Tổng số dòng trong các tệp đang hiển thị">
+    <i className="rv-added">+{totals.added}</i>
+    <i className="rv-deleted">−{totals.removed}</i>
+  </span>;
 }
