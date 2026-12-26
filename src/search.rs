@@ -130,11 +130,97 @@ pub fn search(files: &[SourceFile], query: &str, limit: usize) -> Vec<Hit> {
 }
 
 pub fn search_with_counts(files: &[SourceFile], query: &str, limit: usize) -> (Vec<Hit>, usize) {
-    let Ok(query) = SearchQuery::new(query) else {
-        return (Vec::new(), 0);
-    };
-    let (ranked, capped) = rank(files, &query);
-    (ranked.iter().take(limit).map(hit).collect(), capped)
+    let found = context_hits(files, query, &[], limit);
+    (found.hits, found.capped)
+}
+
+pub struct ContextHits {
+    pub hits: Vec<Hit>,
+    pub priority: usize,
+    pub unavailable: usize,
+    pub over_limit: usize,
+    pub capped: usize,
+}
+
+pub fn context_hits(
+    files: &[SourceFile],
+    task: &str,
+    paths: &[String],
+    limit: usize,
+) -> ContextHits {
+    let (ranked, capped) = SearchQuery::new(task)
+        .map(|query| rank(files, &query))
+        .unwrap_or_default();
+    let mut hits = Vec::new();
+    let mut unavailable = 0;
+    let mut over_limit = 0;
+    let mut selected = HashSet::new();
+    if !paths.is_empty() {
+        let sources: HashMap<_, _> = files
+            .iter()
+            .filter(|f| !f.lines.is_empty())
+            .map(|f| (f.path.as_str(), f))
+            .collect();
+        let mut best = HashMap::new();
+        for (index, (_, chunk)) in ranked.iter().enumerate() {
+            best.entry(chunk.file.path.as_str()).or_insert(index);
+        }
+        let mut seen = HashSet::new();
+        for raw in paths {
+            let path = raw.trim_start_matches("./");
+            if !seen.insert(path) {
+                continue;
+            }
+            let Some(file) = sources.get(path) else {
+                unavailable += 1;
+                continue;
+            };
+            if hits.len() == limit {
+                over_limit += 1;
+                continue;
+            }
+            if let Some(&index) = best.get(path) {
+                selected.insert(index);
+                hits.push(hit(&ranked[index]));
+            } else {
+                let Some(range) = regions(&file.path, &file.lines, CHUNK_LINES)
+                    .into_iter()
+                    .flat_map(|region| windows(region.lines))
+                    .find(|lines| {
+                        file.lines[lines.clone()]
+                            .iter()
+                            .any(|line| !line.trim().is_empty())
+                    })
+                else {
+                    unavailable += 1;
+                    continue;
+                };
+                hits.push(Hit {
+                    path: file.path.clone(),
+                    start_line: range.start + 1,
+                    end_line: range.end,
+                    score: 0.0,
+                    text: file.lines[range].join("\n"),
+                });
+            }
+        }
+    }
+    let priority = hits.len();
+    hits.extend(
+        ranked
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !selected.contains(i))
+            .take(limit - priority)
+            .map(|(_, item)| hit(item)),
+    );
+    ContextHits {
+        hits,
+        priority,
+        unavailable,
+        over_limit,
+        capped,
+    }
 }
 
 fn rank<'a>(files: &'a [SourceFile], query: &SearchQuery<'_>) -> (Vec<(f64, Chunk<'a>)>, usize) {
