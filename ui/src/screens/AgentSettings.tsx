@@ -127,7 +127,7 @@ interface Chip {
   key: string;
   text: string;
   isDanger?: boolean;
-  onRemove: () => void;
+  onRemove?: () => void;
 }
 
 function Chips({ label, placeholder, chips, onAdd }: { label: string; placeholder: string; chips: Chip[]; onAdd: (text: string) => string | undefined | Promise<void> }) {
@@ -139,9 +139,11 @@ function Chips({ label, placeholder, chips, onAdd }: { label: string; placeholde
         {chips.map((chip) => (
           <span key={chip.key} className="st-chip" data-danger={chip.isDanger || undefined}>
             <code>{chip.text}</code>
-            <button type="button" aria-label={`Xoá ${chip.text}`} onClick={chip.onRemove}>
-              <CloseIcon />
-            </button>
+            {chip.onRemove && (
+              <button type="button" aria-label={`Xoá ${chip.text}`} onClick={chip.onRemove}>
+                <CloseIcon />
+              </button>
+            )}
           </span>
         ))}
         <input ref={field} aria-label={label} placeholder={chips.length === 0 ? placeholder : undefined} {...input} />
@@ -174,7 +176,7 @@ function AgentFields({ agent, allAgents, onEdit, onRefresh, refreshing }: { agen
     return onEdit({ environment: [...new Map([...environment, ...variables].map((variable) => [variable.name, variable])).values()] });
   };
   const chips: Chip[] = [
-    ...agent.added.map(({ choice, text }) => ({ key: choice, text, isDanger: choice === "permission" && agent.is_unrestricted, onRemove: () => edit(DEFAULT_CHOICE[choice]) })),
+    ...agent.added.map(({ choice, text }) => ({ key: choice, text, isDanger: choice === "permission" && agent.is_unrestricted, onRemove: choice === "permission" && shown === "ask" ? undefined : () => edit(DEFAULT_CHOICE[choice]) })),
     ...argumentGroups(agent.arguments).map((group) => ({ key: `${group.from}:${group.text}`, text: group.text, onRemove: () => edit({ arguments: withoutGroup(agent.arguments, group) }) })),
   ];
   return (
