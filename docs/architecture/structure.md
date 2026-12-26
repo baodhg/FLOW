@@ -223,6 +223,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/search_path.rs` | Hỏi shell đăng nhập một lần để lấy `PATH`, tìm chương trình agent trong đó |
 | `desk/src/branches.rs` | Giữ điểm xuất phát của từng cây trong bộ nhớ, đọc nhánh mỗi giây khi cây có agent chạy, đẩy thay đổi cho trang |
 | `desk/src/ask.rs` | Chạy một câu hỏi kèm luật của repo gốc, đẩy từng bước cho trang, ngắt kết nối tới model khi dừng và hỏi trạng thái máy chủ model |
+| `desk/src/impact.rs` | Đối chiếu thao tác sửa có định danh với hai phiên bản tệp trong RAM |
+| `desk/src/impact_patch.rs` | Kiểm từng khối thay đổi, phần ngữ cảnh và phần nằm ngoài patch |
 | `desk/src/file_changes.rs` | Gán tệp đã đổi cho phiên agent theo giờ sửa và khoảng agent chạy |
 | `desk/src/folder_changes.rs` | Đọc tệp đổi trong thư mục thường, theo giờ sửa và luật bỏ qua của lõi |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
@@ -242,6 +244,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/tests/agents.rs` | Worktree an toàn, agent giả, dừng phiên và dọn sau SIGKILL |
 | `desk/tests/ask.rs` | Bước và câu trả lời qua kênh, dừng thật với model giả, câu mới thay câu cũ, nguyên nhân lỗi |
 | `desk/tests/agent_sandbox.rs` | Vùng ghi, mạng, đường dẫn có ký tự đặc biệt và lỗi dựng sandbox với agent giả |
+| `desk/tests/impact.rs` | Đối chứng hai phiên cùng sửa tệp, sự kiện Codex và phần còn hiệu lực |
 | `desk/tests/local_agent.rs` | opencode giả: cấu hình theo mức quyền, địa chỉ loopback, tham số và biến bị thay, danh sách model, MCP, mạng và vùng ghi |
 | `desk/tests/agent_launch.rs` | `PATH` của shell đăng nhập: tìm và chạy agent, quá hạn, shell hỏng, chỉ chạy một lần |
 | `desk/tests/past_sessions.rs` | Công tắc nguồn thống kê và lệnh tiếp tục phiên cũ qua IPC, ghép phiên theo mã hook và chặn mở trùng, từ chối thư mục mất hoặc nằm ngoài vùng, không ghi vào home |

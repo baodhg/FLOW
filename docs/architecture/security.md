@@ -279,3 +279,9 @@ Theo [ADR-0019](../decisions/ADR-0019-handoff-checkpoints.md), CLI chỉ nhận 
 CLI đọc xác nhận từ terminal điều khiển sau khi hiện bản hiện có và bản thay thế nếu có. Dữ liệu trên stdin không xác nhận được. Thư mục `~/.flow-local/handoffs` nằm ngoài repo, quyền 0700, tệp 0600 thuộc người dùng, không theo liên kết và từ chối tệp có nhiều liên kết cứng. Tên tệp gồm SHA-256 của đường dẫn đã chuẩn hóa cùng thiết bị, inode và SHA-256 riêng của mã nhiệm vụ. Dùng cùng thư mục gốc ổn định cho mọi lần truy cập. Di chuyển hay tạo lại thư mục có thể làm bản cũ không còn được liệt kê. CLI không tự xóa các bản đó.
 
 Kho dùng `rustix` để mở tương đối với thư mục đã kiểm tra, khóa thư mục khi ghi, đối chiếu lại nội dung với bản vừa xem rồi thay qua đổi tên tệp tạm. Tệp JSON không mã hóa, các chương trình chạy cùng tài khoản vẫn có thể đọc. Khi sự cố dừng tiến trình giữa lúc ghi, tệp tạm riêng có thể còn lại. Bản đã xuất và lịch sử terminal nằm ngoài phạm vi xóa. Không đưa dữ liệu bàn giao vào log.
+
+## Nhật ký đối chứng trong bộ nhớ
+
+Thư viện `impact` không truy cập đĩa hoặc mạng. Không biến nội dung do agent gửi thành lệnh hay đường dẫn để mở tệp. Bên cung cấp bằng chứng phải kiểm tra quyền và liên kết Git trước khi đọc tệp, tách mã phiên khỏi nội dung agent tự kể và không tin đường dẫn trong patch. Thư viện chỉ đối chiếu chuỗi đường dẫn với gốc đã chọn. Không dùng phép so này thay cho kiểm tra symlink hoặc quyền truy cập.
+
+Nhật ký từ chối đường dẫn nhạy cảm theo bộ lọc diff và cả bản nội dung khi phát hiện dòng nghi bí mật. Bộ lọc không bảo đảm phát hiện mọi bí mật. Không xuất các bản đầy đủ qua IPC. Mỗi bản hoặc patch tối đa 256 KiB, mỗi bản tối đa 8.192 dòng. Mỗi nhật ký giữ tối đa 2.048 bản ghi, ngân sách tính cho nội dung và các chỉ mục dòng là 16 MiB, chưa gồm mọi chi phí cấp phát và vùng tạm. Hết dung lượng thì trả lỗi. Hủy nhật ký khi đóng phạm vi làm việc.

@@ -827,3 +827,9 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 ## Vòng đời phiên agent
 
 `agents::supervisor::lifecycle` xác định trạng thái phiên từ tiến trình và hook. Một lượt hoàn tất vẫn có thể nhận lượt tiếp theo.
+
+## Bằng chứng chỉnh sửa theo phiên
+
+- **Thao tác sửa** (`Operation`) gồm mã phiên, lượt và thao tác do bộ điều phối ánh xạ. Mã công cụ có thể trùng giữa hai phiên.
+- **Đích** (`Target`) gồm mã duy nhất cho một vòng đời worktree trong bộ nhớ và đường dẫn tương đối. Cây tạo lại phải cấp mã khác.
+- **Phiên bản** (`revision`) là số thứ tự tăng từng đơn vị theo đích, bắt đầu từ 1. Khoảng dòng trong `Edit` tính từ 0, không gồm điểm kết thúc. Truy vấn người sửa dùng số dòng tính từ 1.

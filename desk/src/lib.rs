@@ -10,6 +10,8 @@ pub mod file_changes;
 pub mod folder;
 pub mod folder_changes;
 mod handoffs;
+pub mod impact;
+mod impact_patch;
 pub mod inbox;
 pub mod mcp_check;
 pub mod mcp_connection;
