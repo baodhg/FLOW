@@ -454,6 +454,18 @@ fn walker(root: &Path) -> WalkBuilder {
 const OUTSIDE: &str = "is outside the workspace";
 
 pub fn read_file(root: &Path, path: &str) -> Result<(SourceFile, usize)> {
+    checked_source(root, path).map(|(file, count, _)| (file, count))
+}
+
+pub fn read_snapshot(root: &Path, path: &str) -> Result<String> {
+    let (_, count, text) = checked_source(root, path)?;
+    if count != 0 {
+        return Err(refuse(path, "contains redacted lines"));
+    }
+    Ok(text)
+}
+
+fn checked_source(root: &Path, path: &str) -> Result<(SourceFile, usize, String)> {
     let root = open_root(root)?;
     let (target, names) = resolve_inside(&root, path, OUTSIDE)?;
     let refuse = |why: &str| refuse(path, why);
@@ -473,7 +485,7 @@ pub fn read_file(root: &Path, path: &str) -> Result<(SourceFile, usize)> {
     if !is_listed(&root, &target) {
         return Err(refuse("is ignored by the repository"));
     }
-    read_source(&target, &names.join("/"), true).map_err(skipped)
+    source_text(&target, &names.join("/"), true).map_err(skipped)
 }
 
 pub fn open_folder(root: &Path, path: &str) -> Result<PathBuf> {
@@ -775,6 +787,14 @@ fn read_source(
     relative: &str,
     redact_lines: bool,
 ) -> std::result::Result<(SourceFile, usize), SkipReason> {
+    source_text(path, relative, redact_lines).map(|(file, count, _)| (file, count))
+}
+
+fn source_text(
+    path: &Path,
+    relative: &str,
+    redact_lines: bool,
+) -> std::result::Result<(SourceFile, usize, String), SkipReason> {
     let lower = relative.to_lowercase();
     if let Some(reason) = name_skip_reason(relative) {
         return Err(reason);
@@ -798,6 +818,7 @@ fn read_source(
             lines,
         },
         redacted,
+        text,
     ))
 }
 

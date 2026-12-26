@@ -739,12 +739,18 @@ pub async fn create_agent_session<R: Runtime>(
     agent: String,
     place: AgentPlace,
     run_setup: Option<bool>,
+    codex_stdio: Option<bool>,
     app: AppHandle<R>,
 ) -> LaunchAnswer {
     launch_agent("create_agent_session", app, move |app, pending| {
         let agents = app.state::<AgentRuntime>();
         let selection = app.state::<Selection>();
         let from = Place::find(&selection, &agents.registry, &worktree)?.folder()?;
+        let confirm = |review: &dyn crate::agent_launch::Review| {
+            let confirmation = app.state::<Confirmation<R>>();
+            let _turn = confirmation.turn()?;
+            Ok(confirmation.ask(&app, review))
+        };
         agents.create_prepared(
             &AgentRequest {
                 agent: &agent,
@@ -753,6 +759,11 @@ pub async fn create_agent_session<R: Runtime>(
                 run_setup: run_setup.unwrap_or(false),
             },
             pending,
+            if codex_stdio.unwrap_or(false) {
+                Some(&confirm)
+            } else {
+                None
+            },
         )
     })
     .await

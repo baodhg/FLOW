@@ -169,6 +169,8 @@ struct Resumed {
     title: String,
 }
 
+type ConfirmStdio<'a> = dyn Fn(&dyn crate::agent_launch::Review) -> Result<bool> + 'a;
+
 pub struct AgentRuntime {
     pub registry: AgentRegistry,
     pub supervisor: Arc<AgentSupervisor>,
@@ -295,13 +297,14 @@ impl AgentRuntime {
     }
 
     pub fn create_and_start(&self, request: &AgentRequest<'_>) -> Result<AgentSessionInfo> {
-        self.create_prepared(request, self.prepare_launch()?)
+        self.create_prepared(request, self.prepare_launch()?, None)
     }
 
     pub(crate) fn create_prepared(
         &self,
         request: &AgentRequest<'_>,
         pending: Pending,
+        confirm_stdio: Option<&ConfirmStdio<'_>>,
     ) -> Result<AgentSessionInfo> {
         let (_slot, settings, definition) = self.admit(request.agent, Origin::New, pending)?;
         require(definition.enabled, ErrorCode::InvalidArgument, || {
@@ -310,7 +313,19 @@ impl AgentRuntime {
         let launch = Launch::of(&definition, settings.agent_permission);
         self.registry.check_selection(&definition, &launch)?;
         let setup = self.setup_for(request)?;
-        let launch = self.connected(self.located(launch)?)?;
+        let mut launch = self.connected(self.located(launch)?)?;
+        if let Some(confirm) = confirm_stdio {
+            require(
+                Family::of(&definition) == Some(Family::Codex) && definition.arguments.is_empty(),
+                ErrorCode::InvalidArgument,
+                || "App Server requires Codex without custom arguments".into(),
+            )?;
+            let review = crate::codex_stdio::ReviewLaunch::new(&launch)?;
+            require(confirm(&review)?, ErrorCode::InvalidArgument, || {
+                "Codex App Server launch cancelled".into()
+            })?;
+            launch.codex_stdio = true;
+        }
         let workplace = self.workplace(request, &settings)?;
         let opened = match (&setup, &workplace.repository) {
             (Some(setup), Some(repository)) => Some(
