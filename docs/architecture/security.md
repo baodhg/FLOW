@@ -76,7 +76,7 @@ Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [A
 - Chỉ khi người dùng bấm `Làm mới` trong Cài đặt Agents, IPC `refresh_agent_models` mới chạy probe model. Rust lấy đúng chương trình đã lưu và đã qua hộp xác nhận, tìm bằng PATH của shell đăng nhập, rồi tự ghép lệnh cố định `claude -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --settings '{"disableAllHooks":true}'` hoặc `codex -c approval_policy=on-request -c features.plugins=false app-server`; trang không gửi chương trình, tham số hay môi trường probe. Probe dùng stdin, stdout và stderr dạng pipe, chạy trong `/tmp`, chỉ nhận dòng stdout hoàn chỉnh kết thúc bằng `\n` khi dòng đó parse thành JSON khớp phản hồi cần tìm, có tối đa 8 giây và 64 KiB đầu ra. Khi kết thúc, lỗi hoặc quá hạn, Desk dừng cả nhóm tiến trình rồi chờ tiến trình chính kết thúc. FLOW không ghi tệp; danh sách, nguồn, thời điểm và lỗi chỉ ở bộ nhớ Desk. Probe không chạy khi mở trang hoặc lưu cấu hình. Agent `Khác` báo rõ là không hỗ trợ. Lỗi giữ danh sách trước đó và hiện nguyên nhân. CLI vẫn có thể dùng tài khoản của người dùng và tự gửi dữ liệu tới nhà cung cấp theo hành vi của nó.
 - Giá trị biến môi trường không hiện trong hộp và không gửi về trang sau khi lưu; trang chỉ nhận tên. Giá trị nằm dạng chữ thường trong `settings.json`, như mọi mục khác của tệp này.
 - Vì có thể chứa giá trị bí mật, `settings.json` luôn được ghi vào tệp tạm mới tạo cùng thư mục với quyền `0600` rồi đổi tên đè lên, nên tệp đang mở quyền rộng hơn cũng về `0600` ở lần ghi kế tiếp.
-- Quyền mặc định của agent là hỏi từng lần: `claude` chạy với `--permission-mode manual`, vì không có cờ thì Claude Code có thể tự vào auto mode (đo với bản 2.1.358 ngày 2026-12-26); `codex` không nhận cờ duyệt lệnh nên theo cấu hình Codex của người dùng. Tự duyệt an toàn dùng `--permission-mode auto` cho Claude, và `-c approval_policy=on-request -c approvals_reviewer=auto_review` cho Codex, vì Codex không nhận `--approve-for-me` cùng `--sandbox`; Toàn quyền dùng `--dangerously-skip-permissions` và `--dangerously-bypass-approvals-and-sandbox`. Tham số người dùng gõ đã có cờ quyền thì FLOW không thêm cờ nào. Hộp xác nhận cảnh báo khi lệnh cho toàn quyền, kể cả khi cờ do người dùng gõ. Bật tắt agent không đổi chương trình, tham số hay môi trường nên không hỏi.
+- Quyền mặc định của agent là hỏi từng lần: `claude` chạy với `--permission-mode manual`, vì không có cờ thì Claude Code có thể tự vào auto mode (đo với bản 2.1.358 ngày 2026-12-26); `codex` chạy với `--sandbox read-only -c approval_policy=on-request -c approvals_reviewer=user`, xem [Sandbox của agent](#sandbox-của-agent). Tự duyệt an toàn dùng `--permission-mode auto` cho Claude, và `-c approval_policy=on-request -c approvals_reviewer=auto_review` cho Codex, vì Codex không nhận `--approve-for-me` cùng `--sandbox`; Toàn quyền dùng `--dangerously-skip-permissions` và `--dangerously-bypass-approvals-and-sandbox`. Tham số người dùng gõ đã có cờ quyền thì FLOW không thêm cờ nào. Hộp xác nhận cảnh báo khi lệnh cho toàn quyền, kể cả khi cờ do người dùng gõ. Bật tắt agent không đổi chương trình, tham số hay môi trường nên không hỏi.
 - Cấu hình repo và attributes không được phép khiến FLOW chạy chương trình.
 - Đọc, tạo và xoá worktree đều đi qua `run_git` của lõi. Lệnh Git ghi tắt hook và fsmonitor, cố định attributes rỗng, cách ly config hệ thống/toàn cục, và ghi đè mọi filter, clean/smudge/process, textconv và diff command tìm thấy trong config repo.
 - Đọc trạng thái và diff yêu cầu Git 2.40 trở lên để cố định nguồn attributes về cây rỗng; phiên bản cũ phải báo lỗi.
@@ -169,9 +169,25 @@ Giới hạn:
 - Agent trên mây gọi được socket của dịch vụ khác trên máy. Dịch vụ đó chạy ngoài sandbox; ví dụ Docker có thể ghi thay agent ra ngoài vùng cho phép.
 - Lệnh setup, archive, terminal, kiểm server MCP và lệnh hỏi danh sách model không nằm trong sandbox này.
 
-Sandbox của Codex do Desk giữ. Người dùng chốt ngày 2026-12-26: Desk luôn chạy Codex với `--sandbox danger-full-access` bên trong Seatbelt, ở mọi mức quyền. Mức quyền của Desk chỉ quyết định chính sách duyệt lệnh. Desk bỏ `-s` và `--sandbox` người dùng gõ, và nêu tên phần bị bỏ trong Cài đặt lẫn hộp xác nhận. Cờ sandbox không làm Codex bị báo toàn quyền; chỉ cờ bỏ duyệt lệnh, như `--yolo` hay `-a never`, mới bị báo.
+Sandbox của Codex do Desk giữ. Người dùng chốt ngày 2026-12-26: Desk tự đặt cờ `--sandbox` cho Codex theo mức quyền, và Seatbelt của Desk giới hạn vùng ghi ở mọi mức. Desk bỏ `-s` và `--sandbox` người dùng gõ, và nêu tên phần bị bỏ trong Cài đặt lẫn hộp xác nhận. Cờ sandbox không làm Codex bị báo toàn quyền; chỉ cờ bỏ duyệt lệnh, như `--yolo` hay `-a never`, mới bị báo.
 
-Ở mức hỏi từng lần, chính Codex quyết định lúc nào cần hỏi. Khi không còn sandbox riêng, Codex có thể chạy lệnh trong vùng cho phép mà không hỏi. Điều này chưa kiểm được trong giao diện Codex thật.
+| Mức quyền của Desk | `--sandbox` | Ai duyệt lệnh |
+|---|---|---|
+| Hỏi từng lần | `read-only` | Người dùng: `approval_policy=on-request`, `approvals_reviewer=user` |
+| Tự duyệt an toàn | `danger-full-access` | Bộ duyệt tự động của Codex: `approval_policy=on-request`, `approvals_reviewer=auto_review`; lệnh Codex không xin duyệt thì chạy ngay |
+| Toàn quyền | `danger-full-access` | Không ai duyệt |
+
+Mức hỏi dùng `read-only` vì với `danger-full-access`, Codex 0.173.0 chạy lệnh ghi tệp mà không hỏi ở mọi chính sách duyệt còn dùng được. `approval_policy=untrusted` không dùng được: Codex dừng khi khởi động với lỗi `approval_policy = "untrusted" is no longer supported`. Sandbox `read-only` không lồng được trong Seatbelt, nên lệnh chưa được duyệt sẽ hỏng, kể cả lệnh chỉ đọc. Lệnh được người dùng duyệt chạy ngoài sandbox của Codex nhưng vẫn trong Seatbelt của Desk.
+
+Thử Codex 0.173.0 thật bằng mã Desk ở mức hỏi, ngày 2026-12-26:
+
+| Yêu cầu | Số lượt | Hỏi trước | Không hỏi, báo bị chặn rồi dừng | Đứng im | Tự chạy được lệnh |
+|---|---:|---:|---:|---:|---:|
+| Tạo một tệp | 6 | 6 | 0 | 0 | 0 |
+| Xem commit mới nhất và liệt kê tệp | 6 | 6 | 0 | 0 | 0 |
+| Chạy đúng một lệnh ghi tệp, không làm gì khác | 6 | 0 | 6 | 0 | 0 |
+
+Codex vẫn là bên quyết định có xin duyệt hay không, nên có lúc nó báo lệnh bị chặn thay vì hỏi. Người dùng gõ `-a never` khi đang ở mức hỏi thì sandbox vẫn là `read-only`, nên lệnh có thể hỏng hết; trường hợp này chưa thử thật.
 
 Seatbelt không cho lồng sandbox. Thử thật ngày 2026-12-26 trên macOS 27.3:
 
@@ -182,7 +198,7 @@ Seatbelt không cho lồng sandbox. Thử thật ngày 2026-12-26 trên macOS 27
 | Codex CLI 0.173.0 | `workspace-write` | Lệnh shell hỏng với cùng lỗi |
 | Codex CLI 0.173.0 | `danger-full-access` | Lệnh shell chạy được; ghi ra thư mục nhà bị chặn |
 
-Dòng cuối là cách Desk chạy Codex. Desk không đổi cài đặt sandbox riêng của Claude Code; bật sandbox đó thì mọi lệnh Bash trong Desk hỏng. Lớp còn hiệu lực trong các dòng chạy được là sandbox của Desk.
+Dòng cuối là cách Desk chạy Codex ở mức tự duyệt và toàn quyền. Desk không đổi cài đặt sandbox riêng của Claude Code; bật sandbox đó thì mọi lệnh Bash trong Desk hỏng. Lớp còn hiệu lực trong các dòng chạy được là sandbox của Desk.
 
 ## Quyền MCP theo repo
 

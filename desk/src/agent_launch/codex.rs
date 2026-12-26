@@ -2,10 +2,15 @@ use super::adapter::{
     Adapter, DeskSandbox, FittedArguments, LaunchOptions, McpConfig, McpDelivery, Network,
     StateFolder,
 };
-use super::{Choice, CliOption, readable};
+use super::{Choice, CliOption, Permission, readable};
 use crate::model_catalog;
 
-const DESK_SANDBOX: &[&str] = &["--sandbox", "danger-full-access"];
+const ASK_USER: &[&str] = &[
+    "-c",
+    "approval_policy=on-request",
+    "-c",
+    "approvals_reviewer=user",
+];
 const SANDBOX_OPTIONS: [&str; 2] = ["-s", "--sandbox"];
 const AUTO_REVIEW: &[&str] = &[
     "-c",
@@ -42,7 +47,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
             "gpt-5.5",
         ],
         efforts: &["low", "medium", "high", "xhigh", "max", "ultra"],
-        ask: &[],
+        ask: ASK_USER,
         auto: AUTO_REVIEW,
         full_access: &["--dangerously-bypass-approvals-and-sandbox"],
         model_flag: "-m",
@@ -50,7 +55,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
         sets,
         is_unrestricted,
         desk_sandbox: Some(DeskSandbox {
-            arguments: DESK_SANDBOX,
+            arguments: sandbox,
             fit,
         }),
     }),
@@ -98,6 +103,13 @@ fn is_unrestricted(option: &CliOption<'_>) -> bool {
     ["--dangerously-bypass-approvals-and-sandbox", "--yolo"].contains(&option.name)
         || (["-a", "--ask-for-approval"].contains(&option.name) && option.value == Some("never"))
         || option.config() == Some(("approval_policy", "never"))
+}
+
+fn sandbox(permission: Permission) -> &'static [&'static str] {
+    match permission {
+        Permission::Ask => &["--sandbox", "read-only"],
+        Permission::Auto | Permission::FullAccess => &["--sandbox", "danger-full-access"],
+    }
 }
 
 fn fit(typed: &[String]) -> FittedArguments {

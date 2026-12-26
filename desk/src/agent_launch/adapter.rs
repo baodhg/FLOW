@@ -88,7 +88,7 @@ pub(super) struct LaunchOptions {
 }
 
 pub(super) struct DeskSandbox {
-    pub arguments: &'static [&'static str],
+    pub arguments: fn(Permission) -> &'static [&'static str],
     pub fit: fn(&[String]) -> FittedArguments,
 }
 

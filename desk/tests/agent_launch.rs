@@ -326,12 +326,19 @@ fn path_hiện_có_được_giữ_khi_không_hỏi_shell() {
 }
 
 #[test]
-fn codex_giả_nhận_cờ_sandbox_của_desk_ở_cả_mức_hỏi_và_tự_động() -> TestResult {
-    for (permission, approval) in [
-        (Permission::Ask, ""),
+fn codex_giả_ở_mức_hỏi_chỉ_được_đọc_và_ở_mức_khác_dùng_sandbox_của_desk() -> TestResult {
+    for (permission, expected) in [
+        (
+            Permission::Ask,
+            "--sandbox|read-only|-c|approval_policy=on-request|-c|approvals_reviewer=user|",
+        ),
         (
             Permission::Auto,
-            "-c|approval_policy=on-request|-c|approvals_reviewer=auto_review|",
+            "--sandbox|danger-full-access|-c|approval_policy=on-request|-c|approvals_reviewer=auto_review|",
+        ),
+        (
+            Permission::FullAccess,
+            "--sandbox|danger-full-access|--dangerously-bypass-approvals-and-sandbox|",
         ),
     ] {
         let home = TempDir::new()?;
@@ -347,18 +354,17 @@ fn codex_giả_nhận_cờ_sandbox_của_desk_ở_cả_mức_hỏi_và_tự_đ�
                 model: None,
                 effort: None,
                 permission: Some(permission),
-                arguments: vec!["-s".to_owned(), "read-only".to_owned()],
+                arguments: vec!["-s".to_owned(), "workspace-write".to_owned()],
                 environment: vec![state_in(home.path(), "CODEX_HOME")],
             },
-            |review| !review.to_string().contains("Toàn quyền"),
+            |review| {
+                review.to_string().contains("Toàn quyền") == (permission == Permission::FullAccess)
+            },
         )?;
         registry.set_agent_enabled("codex", true)?;
         let repo = repository(home.path())?;
         run(registry, "codex", &repo)?;
-        assert_eq!(
-            fs::read_to_string(repo.join("seen"))?,
-            format!("--sandbox|danger-full-access|{approval}")
-        );
+        assert_eq!(fs::read_to_string(repo.join("seen"))?, expected);
     }
     Ok(())
 }

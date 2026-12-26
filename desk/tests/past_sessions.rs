@@ -256,7 +256,7 @@ fn tiếp_tục_phiên_chạy_lệnh_của_agent_trong_đúng_thư_mục_cũ() {
     assert_eq!(
         desk.recorded("codex"),
         format!(
-            "{}\nresume\n{CODEX_ID}\n--sandbox\ndanger-full-access\n--search\nend\n",
+            "{}\nresume\n{CODEX_ID}\n--sandbox\nread-only\n-c\napproval_policy=on-request\n-c\napprovals_reviewer=user\n--search\nend\n",
             repo.display()
         )
     );

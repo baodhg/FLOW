@@ -141,6 +141,7 @@ pub struct Launch {
 impl Launch {
     pub fn of(definition: &AgentDefinition, all_agents: Permission) -> Self {
         let flags = Family::of(definition).and_then(Family::options);
+        let permission = definition.permission.unwrap_or(all_agents);
         let mut arguments = Vec::new();
         let mut added = Vec::new();
         let mut set_by_arguments = Vec::new();
@@ -153,8 +154,7 @@ impl Launch {
             },
         };
         let desk_sandbox = desk_sandbox.map(|sandbox| {
-            let words: Vec<String> = sandbox
-                .arguments
+            let words: Vec<String> = (sandbox.arguments)(permission)
                 .iter()
                 .map(|word| (*word).to_owned())
                 .collect();
@@ -164,7 +164,6 @@ impl Launch {
         });
         if let Some(flags) = flags {
             let typed = options(&fitted.kept);
-            let permission = definition.permission.unwrap_or(all_agents);
             for (choice, words) in [
                 (
                     Choice::Permission,
