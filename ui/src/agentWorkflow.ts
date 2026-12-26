@@ -58,6 +58,13 @@ export function reviewItems(sessions: AgentSession[], branches: BranchStatus[], 
 
 export const visibleControls = (text: string): string => text.replace(/\r\n?/g, "\n").replace(/[^\P{Cc}\n\t]/gu, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
+export interface LineSpan {
+  first: number;
+  last: number;
+}
+
+export const selectedRange = (anchor: LineSpan, focus: LineSpan): LineSpan => ({ first: Math.min(anchor.first, focus.first), last: Math.max(anchor.last, focus.last) });
+
 export function contextText(attachment: ContextAttachment): string {
   const lines = attachment.lines.map((text, index) => ({ text, number: attachment.first + index }));
   const readable = lines.filter(({ text }) => text.trim() !== "[redacted]");
