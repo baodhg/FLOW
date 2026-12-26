@@ -4,7 +4,7 @@ import type { AskEntry, AskEvent } from "../ask";
 import { askStream, cancelAsk, toFailure } from "../core";
 import { useStable } from "./useStable";
 
-export function useAsk(server: string) {
+export function useAsk(server: string, harness: boolean) {
   const [entries, setEntries] = useState<AskEntry[]>([]);
   const [draft, setDraft] = useState("");
   const running = entries.find(({ state }) => state === "running");
@@ -15,7 +15,7 @@ export function useAsk(server: string) {
     const id = crypto.randomUUID();
     setEntries((all) => [...all, { id, question, worktree, place, startedAt: Date.now(), steps: [], state: "running" }]);
     setDraft("");
-    askStream(id, question, worktree, server, (event: AskEvent) => change(id, (entry) => applyEvent(entry, event, Date.now()))).catch((reason: unknown) =>
+    askStream(id, question, worktree, server, harness, (event: AskEvent) => change(id, (entry) => applyEvent(entry, event, Date.now()))).catch((reason: unknown) =>
       change(id, (entry) => (entry.state === "running" ? { ...entry, state: "failed", failure: toFailure(reason), endedAt: Date.now() } : entry)),
     );
   });

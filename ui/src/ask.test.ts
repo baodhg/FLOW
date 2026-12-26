@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyEvent, elapsed, toSteps } from "./ask.ts";
+import { applyEvent, elapsed, projectFacts, toSteps } from "./ask.ts";
 import type { AskEntry, AskEvent, AskReport } from "./ask.ts";
 
 const started: AskEntry = { id: "1", question: "?", worktree: ".", place: "main", startedAt: 1000, steps: [], state: "running" };
 const read: AskEvent = { kind: "step", step: { tool: "read", target: "src/deep/loan.rs:3-9" } };
 const check: AskEvent = { kind: "step", step: { tool: "check", target: "" } };
-const complete = (status: AskReport["status"]) => ({ kind: "complete", answer: { data: { status } } }) as AskEvent;
+const complete = (status: AskReport["status"]) => ({ kind: "complete", answer: { data: { status } }, project: { rules: 2, plans: 0, memory: 5 } }) as AskEvent;
 
 test("mỗi bước xong có thời gian riêng và chỉ bước cuối đang chạy", () => {
   const entry = applyEvent(applyEvent(started, read, 4000), check, 9000);
@@ -41,4 +41,13 @@ test("sự kiện đến sau khi đã dừng không đổi kết quả", () => {
 test("thời gian dài hơn một phút hiện cả phút và giây", () => {
   assert.equal(elapsed(0, 59_000), "59s");
   assert.equal(elapsed(0, 146_000), "2m 26s");
+});
+
+test("câu trả lời giữ số luật và ghi nhớ đã đưa vào, bỏ loại không có", () => {
+  const entry = applyEvent(started, complete("answered"), 3000);
+  assert.deepEqual(projectFacts(entry.project), [
+    ["luật dự án", 2],
+    ["ghi nhớ", 5],
+  ]);
+  assert.deepEqual(projectFacts(undefined), []);
 });

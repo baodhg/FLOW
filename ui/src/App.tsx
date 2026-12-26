@@ -137,7 +137,7 @@ function Desk() {
               onCommand={(id) => actions[id]?.()}
               onShow={() => setView("workspace")}
               onOpenFolder={openFolder}
-              onAgentSettings={() => openSettings("agent")} onModelSettings={() => openSettings("model")} modelServer={valueOf(overrides, "model.endpoint") as string}
+              onAgentSettings={() => openSettings("agent")} onModelSettings={() => openSettings("model")} modelServer={valueOf(overrides, "model.endpoint") as string} usesHarness={valueOf(overrides, "harness.enabled") as boolean}
               onRead={setLastRead}
             />
           </div>

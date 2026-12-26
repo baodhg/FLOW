@@ -647,7 +647,7 @@ fn existing_worktree(place: &Path) -> Result<Workplace> {
     })
 }
 
-fn main_worktree(place: &Path) -> Result<PathBuf> {
+pub(crate) fn main_worktree(place: &Path) -> Result<PathBuf> {
     worktrees_of(place)?
         .into_iter()
         .next()

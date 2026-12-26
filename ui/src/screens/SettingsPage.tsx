@@ -94,7 +94,6 @@ const SETTING_ICONS: Record<SettingId, ReactNode> = {
   "context.chunk_limit": <ListIcon />,
   "model.endpoint": <ServerIcon />,
   "harness.enabled": <RulesIcon />,
-  "harness.program": <TerminalIcon />,
 };
 
 const OPTION_ICONS: Partial<Record<SettingId, Record<string, ReactNode>>> = {
@@ -493,7 +492,7 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
         ))}
       </nav>
       <div className="fl-card st-panel" ref={panel}>
-        {(isSearching || module !== "mcp") && <p className="st-note st-sample">Ngữ cảnh, FLOW Harness và Chia sẻ qua MCP còn là dữ liệu mẫu, chưa nối với lõi.</p>}
+        {(isSearching || module !== "mcp") && <p className="st-note st-sample">Ngữ cảnh và Chia sẻ qua MCP còn là dữ liệu mẫu, chưa nối với lõi.</p>}
         {isSearching && shown.length === 0 && <p className="st-note st-none">Không có cài đặt nào khớp “{query.trim()}”.</p>}
         {shown.map(({ item, rows }) => (
           <section key={item.id} className="st-section" aria-labelledby={`st-${item.id}`}>

@@ -12,6 +12,8 @@ Harness đã có luật, plan và ghi nhớ của dự án. Đầu ra JSON của
 
 Gọi CLI của Harness, chỉ nhận phiên bản chính 1, kiểm tra khởi tạo trước khi gọi. Mỗi trạng thái không sẵn sàng có tên riêng.
 
+Người dùng duyệt ngày 2026-12-26: Desk cũng gọi CLI này khi hỏi mã, theo điều kiện trong [security.md](../architecture/security.md).
+
 ## Hệ quả
 
 Hai dự án phát hành độc lập. Harness đổi định dạng thì FLOW báo lỗi thay vì mất luật lặng lẽ.

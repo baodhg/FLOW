@@ -55,7 +55,7 @@ const active = new Map<string, () => void>();
 
 export const handlers: Record<string, Handler> = {
   ask_stream: ({ request, output }) => {
-    const { query_id, question } = request as { query_id: string; question: string };
+    const { query_id, question, harness } = request as { query_id: string; question: string; harness: boolean };
     const channel = output as { onmessage: (event: AskEvent) => void };
     const text = question.toLowerCase();
     if (text.includes("model tắt")) throw { error: { code: "model_unreachable", message: "cannot reach the model server at http://127.0.0.1:8080", hint: null, causes: ["connection refused"] }, meta: { request_id: "preview" } };
@@ -66,7 +66,7 @@ export const handlers: Record<string, Handler> = {
       timers.push(
         setTimeout(() => {
           active.delete(query_id);
-          channel.onmessage({ kind: "complete", answer: { data: report, meta: { request_id: query_id, generated_at: new Date().toISOString(), duration_ms: STEPS.length * pace }, warnings: [] } });
+          channel.onmessage({ kind: "complete", answer: { data: report, meta: { request_id: query_id, generated_at: new Date().toISOString(), duration_ms: STEPS.length * pace }, warnings: harness ? [] : [{ code: "harness_failed", message: "project rules are not included, turned off in settings" }] }, project: harness ? { rules: 2, plans: 0, memory: 5 } : { rules: 0, plans: 0, memory: 0 } });
           resolve(null);
         }, STEPS.length * pace),
       );

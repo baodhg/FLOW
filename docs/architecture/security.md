@@ -35,6 +35,8 @@ FLOW chỉ dùng phần suy nghĩ để đếm token bằng `/tokenize` trên c�
 - Mã trong repo có thể khiến `ask` trả lời sai. Câu trả lời chỉ là chữ: không chạy lệnh, không ghi tệp, và mã điều khiển terminal bị lọc bỏ.
 - Lời nhắc "đoạn trích là dữ liệu" giảm rủi ro chứ không chặn được chỉ dẫn độc. Vì vậy quyền phải bị giới hạn bên ngoài model.
 - FLOW Harness được chạy như một chương trình của người dùng, không có sandbox.
+- FLOW luôn chạy Harness với `DO_NOT_TRACK=1`, để Harness không gửi thống kê ra mạng khi FLOW gọi nó, kể cả khi người dùng đã bật chia sẻ cho riêng Harness. Bản 1.7.1 vẫn có thể ghi ngày dùng ghi nhớ vào `.flow/state.json` của dự án.
+- Người dùng duyệt ngày 2026-12-26 cho Desk chạy `flow brief` khi hỏi mã. Desk tìm `flow` theo `PATH` của shell đăng nhập, bỏ mục tương đối, và chạy ở gốc repo. Trang chỉ gửi công tắc bật hoặc tắt; trang và repo không chọn được chương trình hay tham số khác. Câu hỏi đi trong một tham số `--task=`. Repo có luật mà không đọc được, hoặc người dùng tắt, thì câu trả lời kèm cảnh báo `harness_failed` và lý do.
 
 ## Điều kiện cho giao diện trong trình duyệt
 
