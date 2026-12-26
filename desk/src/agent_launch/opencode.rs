@@ -3,9 +3,9 @@ use serde_json::{Value, json};
 
 use super::adapter::{
     Adapter, DeskSandbox, FittedArguments, InlineConfig, LaunchOptions, McpDelivery, ModelProbe,
-    Network, StateFolder,
+    Network, Override, StateFolder,
 };
-use super::{Choice, CliOption, Permission, readable};
+use super::{CliOption, Permission, readable};
 
 const PROVIDER: &str = "flowlocal";
 const STANDALONE: &str = "--standalone";
@@ -23,7 +23,8 @@ pub(super) const ADAPTER: Adapter = Adapter {
         full_access: &["--auto"],
         model: |_| Vec::new(),
         effort: |_| Vec::new(),
-        sets,
+        classify,
+        speed: None,
         is_unrestricted,
         desk_sandbox: Some(DeskSandbox {
             arguments: |_| &[STANDALONE],
@@ -104,11 +105,11 @@ fn settings(permission: Value, endpoint: LoopbackEndpoint, model: &str) -> Value
     })
 }
 
-fn sets(choice: Choice, option: &CliOption<'_>) -> bool {
-    match choice {
-        Choice::Permission => is_unrestricted(option),
-        Choice::Model => ["-m", "--model"].contains(&option.name),
-        Choice::Effort => false,
+fn classify(option: CliOption<'_>) -> Override<'_> {
+    match option.name {
+        "-m" | "--model" => Override::Model(option.value),
+        _ if is_unrestricted(&option) => Override::Permission,
+        _ => Override::Other,
     }
 }
 

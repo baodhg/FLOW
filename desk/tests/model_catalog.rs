@@ -434,6 +434,11 @@ fn claude_chỉ_bật_nhanh_khi_model_công_bố_hỗ_trợ() {
             .command_line
             .contains("fastMode")
     );
+    let mut print = serde_json::to_value(&change).unwrap();
+    print["arguments"] = json!(["-p"]);
+    registry
+        .save_launch(&serde_json::from_value(print).unwrap(), |_| true)
+        .unwrap();
     fs::write(&program, "#!/bin/sh\nexit 1\n").unwrap();
     let listed = registry.list().unwrap().agents.remove(0);
     assert!(listed.selection_error.is_some());

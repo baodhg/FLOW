@@ -4,7 +4,7 @@ use flow_local::runtime::LoopbackEndpoint;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{AgentChoices, Choice, CliOption, Permission, claude, codex, opencode};
+use super::{AgentChoices, CliOption, Permission, claude, codex, opencode};
 use crate::agents::AgentDefinition;
 
 const LOCAL_PROVIDERS: [&str; 2] = ["local", "tại máy"];
@@ -96,6 +96,21 @@ pub(crate) struct Adapter {
     pub state: &'static [StateFolder],
 }
 
+pub(super) struct SpeedOptions {
+    pub supports_fast: fn(&crate::model_catalog::ModelOption) -> bool,
+    pub arguments: fn(bool) -> Vec<String>,
+}
+
+pub(super) enum Override<'a> {
+    Permission,
+    Model(Option<&'a str>),
+    Effort(Option<&'a str>),
+    Speed,
+    Settings,
+    Profile,
+    Other,
+}
+
 pub(super) struct LaunchOptions {
     pub models: &'static [&'static str],
     pub efforts: &'static [&'static str],
@@ -104,7 +119,8 @@ pub(super) struct LaunchOptions {
     pub full_access: &'static [&'static str],
     pub model: fn(&str) -> Vec<String>,
     pub effort: fn(&str) -> Vec<String>,
-    pub sets: fn(Choice, &CliOption<'_>) -> bool,
+    pub classify: for<'a> fn(CliOption<'a>) -> Override<'a>,
+    pub speed: Option<SpeedOptions>,
     pub is_unrestricted: fn(&CliOption<'_>) -> bool,
     pub desk_sandbox: Option<DeskSandbox>,
     pub inline_config: Option<InlineConfig>,

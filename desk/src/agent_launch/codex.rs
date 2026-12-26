@@ -1,8 +1,8 @@
 use super::adapter::{
     Adapter, DeskSandbox, FittedArguments, LaunchOptions, McpConfig, McpDelivery, ModelProbe,
-    Network, StateFolder,
+    Network, Override, SpeedOptions, StateFolder,
 };
-use super::{Choice, CliOption, Permission, readable};
+use super::{CliOption, Permission, readable};
 use crate::model_catalog;
 
 const ASK_USER: &[&str] = &[
@@ -52,7 +52,19 @@ pub(super) const ADAPTER: Adapter = Adapter {
         full_access: &["--dangerously-bypass-approvals-and-sandbox"],
         model: |value| vec!["-m".to_owned(), value.to_owned()],
         effort: |value| vec!["-c".to_owned(), format!("model_reasoning_effort={value}")],
-        sets,
+        classify,
+        speed: Some(SpeedOptions {
+            supports_fast: |model| {
+                model
+                    .service_tiers
+                    .as_ref()
+                    .is_some_and(|tiers| tiers.iter().any(|t| t == "priority"))
+            },
+            arguments: |fast| {
+                let tier = if fast { "priority" } else { "default" };
+                vec!["-c".into(), format!("service_tier={tier}")]
+            },
+        }),
         is_unrestricted,
         desk_sandbox: Some(DeskSandbox {
             arguments: sandbox,
@@ -74,7 +86,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
 };
 
 impl<'a> CliOption<'a> {
-    pub(super) fn config(&self) -> Option<(&'a str, &'a str)> {
+    fn config(&self) -> Option<(&'a str, &'a str)> {
         if !["-c", "--config"].contains(&self.name) {
             return None;
         }
@@ -87,15 +99,19 @@ impl<'a> CliOption<'a> {
     }
 }
 
-fn sets(choice: Choice, option: &CliOption<'_>) -> bool {
-    let key = option.config().map(|(key, _)| key);
-    match choice {
-        Choice::Permission => {
-            CODEX_PERMISSION_OPTIONS.contains(&option.name)
-                || key.is_some_and(|key| CODEX_PERMISSION_KEYS.contains(&key))
-        }
-        Choice::Model => ["-m", "--model"].contains(&option.name) || key == Some("model"),
-        Choice::Effort => key == Some("model_reasoning_effort"),
+fn classify(option: CliOption<'_>) -> Override<'_> {
+    match option.name {
+        "-m" | "--model" => Override::Model(option.value),
+        "-p" | "--profile" | "--oss" | "--local-provider" => Override::Profile,
+        name if CODEX_PERMISSION_OPTIONS.contains(&name) => Override::Permission,
+        _ => match option.config() {
+            Some(("model", v)) => Override::Model(Some(v)),
+            Some(("model_reasoning_effort", v)) => Override::Effort(Some(v)),
+            Some(("service_tier", _)) => Override::Speed,
+            Some(("model_provider" | "profile" | "model_providers", _)) => Override::Profile,
+            Some((key, _)) if CODEX_PERMISSION_KEYS.contains(&key) => Override::Permission,
+            _ => Override::Other,
+        },
     }
 }
 

@@ -96,7 +96,7 @@ struct CliOption<'a> {
     value: Option<&'a str>,
 }
 
-fn options(arguments: &[String]) -> Vec<CliOption<'_>> {
+fn options(arguments: &[String]) -> impl Iterator<Item = CliOption<'_>> {
     let end = arguments
         .iter()
         .position(|argument| argument == "--")
@@ -133,7 +133,6 @@ fn options(arguments: &[String]) -> Vec<CliOption<'_>> {
                 },
             }
         })
-        .collect()
 }
 
 pub(crate) struct LaunchConfig {
@@ -241,38 +240,30 @@ impl Launch {
             arguments.extend(words);
             text
         });
+        let typed = selection::Overrides::parse(flags, &fitted.kept);
         if let Some(flags) = flags {
-            let typed = options(&fitted.kept);
-            for (choice, words) in [
-                (
-                    Choice::Permission,
-                    flags
+            for choice in [Choice::Permission, Choice::Model, Choice::Effort] {
+                if typed.sets(choice) {
+                    set_by_arguments.push(choice);
+                    continue;
+                }
+                let words = match choice {
+                    Choice::Permission => flags
                         .permission_arguments(permission)
                         .iter()
                         .map(|word| (*word).to_owned())
                         .collect(),
-                ),
-                (
-                    Choice::Model,
-                    definition
+                    Choice::Model => definition
                         .model
-                        .as_ref()
-                        .map(|value| (flags.model)(value))
+                        .as_deref()
+                        .map(flags.model)
                         .unwrap_or_default(),
-                ),
-                (
-                    Choice::Effort,
-                    definition
+                    Choice::Effort => definition
                         .effort
                         .as_deref()
                         .map(flags.effort)
                         .unwrap_or_default(),
-                ),
-            ] {
-                if typed.iter().any(|option| (flags.sets)(choice, option)) {
-                    set_by_arguments.push(choice);
-                    continue;
-                }
+                };
                 let in_config = config.as_ref().and_then(|config| config.shown(choice));
                 let text: Vec<String> = (!words.is_empty())
                     .then(|| readable(&words))
@@ -288,11 +279,16 @@ impl Launch {
                 arguments.extend(words);
             }
         }
-        arguments.extend(definition.speed.arguments(Family::of(definition)));
-        let selection = Selection::from_definition(definition, permission, &fitted.kept);
+        if !definition.speed.inherited()
+            && let Some(speed) = flags.and_then(|f| f.speed.as_ref())
+        {
+            arguments.extend((speed.arguments)(definition.speed == Speed::Fast));
+        }
+        let selection = Selection::from_definition(definition, permission, typed, flags.is_some());
         arguments.extend(fitted.kept);
-        let is_unrestricted =
-            flags.is_some_and(|flags| options(&arguments).iter().any(flags.is_unrestricted));
+        let is_unrestricted = flags.is_some_and(|flags| {
+            options(&arguments).any(|option| (flags.is_unrestricted)(&option))
+        });
         let mut environment = definition.environment.clone();
         let mut replaced_environment = Vec::new();
         if let Some(inline) = inline {

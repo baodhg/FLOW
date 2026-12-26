@@ -359,14 +359,13 @@ impl AgentRegistry {
     pub(super) fn check_selection(
         &self,
         definition: &AgentDefinition,
-        permission: Permission,
+        launch: &Launch,
     ) -> Result<()> {
-        let launch = Launch::of(definition, permission);
         let catalogs = self.catalogs();
         let models = verified_models(
             catalogs.get(&definition.name),
             definition,
-            &launch,
+            launch,
             &self.path,
         );
         launch.selection.check(definition, models)
@@ -383,7 +382,7 @@ impl AgentRegistry {
             AgentChange::Agent { name, .. } => {
                 let current = before.definition(name)?;
                 let changed = changed_definition(&current, change, &self.path)?;
-                self.check_selection(&changed, before.agent_permission)?;
+                self.check_selection(&changed, &Launch::of(&changed, before.agent_permission))?;
                 if changed == current {
                     return Ok(());
                 }
@@ -480,7 +479,10 @@ fn list_with_catalogs(
                 && let Some(listed) = &catalog.models
             {
                 choices.models = listed.iter().map(|m| m.id.clone()).collect();
-                choices.model_options = if Family::of(&agent) == Some(Family::Opencode) {
+                choices.model_options = if matches!(
+                    Family::of(&agent).and_then(|f| f.adapter().probe),
+                    Some(ModelProbe::ModelServer)
+                ) {
                     listed.clone()
                 } else {
                     models.to_vec()

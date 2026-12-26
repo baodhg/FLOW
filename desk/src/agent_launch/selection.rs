@@ -2,6 +2,7 @@ use flow_local::error::{ErrorCode, Result, require};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::adapter::{LaunchOptions, Override};
 use super::{Choice, Family, Permission, options};
 use crate::agents::AgentDefinition;
 use crate::model_catalog::ModelOption;
@@ -19,17 +20,44 @@ impl Speed {
     pub(crate) fn inherited(&self) -> bool {
         *self == Self::Inherit
     }
+}
 
-    pub(super) fn arguments(self, family: Option<Family>) -> Vec<String> {
-        let fast = self == Self::Fast;
-        match family {
-            _ if self.inherited() => vec![],
-            Some(Family::Codex) => {
-                let tier = if fast { "priority" } else { "default" };
-                vec!["-c".into(), format!("service_tier={tier}")]
+#[derive(Default)]
+pub(super) struct Overrides<'a> {
+    permission: bool,
+    model: Option<Option<&'a str>>,
+    effort: Option<Option<&'a str>>,
+    conflict: bool,
+    profile: bool,
+}
+
+impl<'a> Overrides<'a> {
+    pub fn parse(flags: Option<&LaunchOptions>, arguments: &'a [String]) -> Self {
+        let mut result = Self::default();
+        if let Some(flags) = flags {
+            for option in options(arguments) {
+                match (flags.classify)(option) {
+                    Override::Permission => result.permission = true,
+                    Override::Model(v) => result.conflict |= result.model.replace(v).is_some(),
+                    Override::Effort(v) => result.conflict |= result.effort.replace(v).is_some(),
+                    Override::Speed => result.conflict = true,
+                    Override::Settings => {
+                        result.conflict = true;
+                        result.profile = true;
+                    }
+                    Override::Profile => result.profile = true,
+                    Override::Other => {}
+                }
             }
-            Some(Family::Claude) => vec!["--settings".into(), format!(r#"{{"fastMode":{fast}}}"#)],
-            _ => vec![],
+        }
+        result
+    }
+
+    pub fn sets(&self, choice: Choice) -> bool {
+        match choice {
+            Choice::Permission => self.permission,
+            Choice::Model => self.model.is_some(),
+            Choice::Effort => self.effort.is_some(),
         }
     }
 }
@@ -51,47 +79,23 @@ impl Selection {
     pub(super) fn from_definition(
         agent: &AgentDefinition,
         permission: Permission,
-        arguments: &[String],
+        typed: Overrides<'_>,
+        supported: bool,
     ) -> Self {
-        let flags = Family::of(agent).and_then(Family::options);
-        let typed = options(arguments);
-        let value = |choice, saved: &Option<String>| {
-            let flags = flags?;
-            match typed.iter().rev().find(|o| (flags.sets)(choice, o)) {
-                Some(o) => o.config().map(|(_, v)| v).or(o.value).map(str::to_owned),
-                None => saved.clone(),
-            }
-        };
         Self {
-            model: value(Choice::Model, &agent.model),
-            effort: value(Choice::Effort, &agent.effort),
+            model: typed
+                .model
+                .unwrap_or(agent.model.as_deref())
+                .map(str::to_owned),
+            effort: typed
+                .effort
+                .unwrap_or(agent.effort.as_deref())
+                .map(str::to_owned),
             speed: agent.speed,
-            permission: flags
-                .filter(|f| !typed.iter().any(|o| (f.sets)(Choice::Permission, o)))
-                .map(|_| permission),
+            permission: (supported && !typed.permission).then_some(permission),
             confirmed: false,
-            conflict: typed
-                .iter()
-                .any(|o| o.name == "--settings" || matches!(o.config(), Some(("service_tier", _))))
-                || flags.is_some_and(|f| {
-                    [Choice::Model, Choice::Effort]
-                        .iter()
-                        .any(|choice| typed.iter().filter(|o| (f.sets)(*choice, o)).count() > 1)
-                }),
-            custom_profile: !agent.environment.is_empty()
-                || typed.iter().any(|o| {
-                    matches!(
-                        o.name,
-                        "-p" | "--profile"
-                            | "--settings"
-                            | "--setting-sources"
-                            | "--oss"
-                            | "--local-provider"
-                    ) || matches!(
-                        o.config(),
-                        Some(("model_provider" | "profile" | "model_providers", _))
-                    )
-                }),
+            conflict: typed.conflict,
+            custom_profile: !agent.environment.is_empty() || typed.profile,
         }
     }
 
@@ -119,19 +123,16 @@ impl Selection {
         if self.speed.inherited() {
             return Ok(());
         }
+        let speed = family
+            .and_then(Family::options)
+            .and_then(|f| f.speed.as_ref());
         require(
-            !self.conflict && matches!(family, Some(Family::Claude | Family::Codex)),
+            !self.conflict && speed.is_some(),
             ErrorCode::InvalidArgument,
             || "speed is unsupported or conflicts with agent arguments".into(),
         )?;
         if self.speed == Speed::Fast {
-            let supported = match family {
-                Some(Family::Claude) => model.and_then(|m| m.fast_mode) == Some(true),
-                Some(Family::Codex) => model
-                    .and_then(|m| m.service_tiers.as_ref())
-                    .is_some_and(|tiers| tiers.iter().any(|t| t == "priority")),
-                _ => false,
-            };
+            let supported = speed.is_some_and(|speed| model.is_some_and(speed.supports_fast));
             require(
                 supported && !self.custom_profile,
                 ErrorCode::InvalidArgument,
