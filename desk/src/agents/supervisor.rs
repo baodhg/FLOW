@@ -103,6 +103,8 @@ enum ArchiveState {
 }
 
 struct RunningAgent {
+    #[cfg(test)]
+    simulated_output: Option<flow_terminal::OutputActivity>,
     selection: crate::agent_launch::Selection,
     terminal: Option<Terminal>,
     name: String,
@@ -168,6 +170,8 @@ impl Start<'_> {
 
     fn session(self, temporary: TemporaryFolder) -> RunningAgent {
         RunningAgent {
+            #[cfg(test)]
+            simulated_output: None,
             selection: self.launch.selection,
             terminal: None,
             name: self.definition.name.clone(),
@@ -649,7 +653,12 @@ impl RunningAgent {
             Some(code) => code,
             None => match terminal.try_exit_status() {
                 Ok(Some(status)) => status.exit_code(),
-                Ok(None) => return ProcessState::Live(terminal.output_activity()),
+                Ok(None) => {
+                    let output = terminal.output_activity();
+                    #[cfg(test)]
+                    let output = self.simulated_output.or(output);
+                    return ProcessState::Live(output);
+                }
                 Err(error) => {
                     self.error = Some(error.to_string());
                     return ProcessState::Failed;
@@ -938,8 +947,8 @@ esac
         let (id, key) = fixture.start(None);
         let now = hook_time_ms();
         if family.adapter().hook_path.is_some() {
-            fixture.emit(&key, "working", now - 1, None);
-            fixture.emit(&key, "waiting", now - 2, None);
+            fixture.emit(&key, "working", now - 180000, None);
+            fixture.emit(&key, "waiting", now - 180001, None);
             let current = desk.session(id).unwrap();
             assert_eq!(current.state, "running", "{family:?}");
             assert_eq!(current.invalid_hook_lines, 1, "{family:?}");
@@ -948,16 +957,13 @@ esac
         wait_until(|| fixture.root.path().join("disconnected").is_file());
         let terminal = desk.pty.terminal(id).unwrap();
         assert!(terminal.try_exit_status().unwrap().is_none(), "{family:?}");
-        let hooks = desk.read_hooks();
-        let event = hooks.events[&key].as_ref();
         let observe = |closed| {
-            ProcessState::Live(Some(flow_terminal::OutputActivity {
-                quiet_for: Duration::from_secs(180),
-                closed,
-            }))
-            .health(false, event, || now + 180000, history::Policy::default())
-            .unwrap()
-            .status
+            desk.sessions().get_mut(&id).unwrap().simulated_output =
+                Some(flow_terminal::OutputActivity {
+                    quiet_for: Duration::from_secs(180),
+                    closed,
+                });
+            desk.session(id).unwrap().health.unwrap().status
         };
         assert_eq!(
             observe(false),
