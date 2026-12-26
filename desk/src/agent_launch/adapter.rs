@@ -344,6 +344,7 @@ command = "fixture"
         );
         assert!(file.path().exists());
     }
+
     #[test]
     fn nguồn_thống_kê_và_lịch_sử_được_khai_báo_độc_lập() {
         use flow_local::agent_usage::AgentUsage;
@@ -362,13 +363,31 @@ command = "fixture"
         assert_eq!(report.sources[0].agent, "codex");
         assert!(!report.sources[0].enabled);
         assert!(sample.resume.is_none());
-        for source in Source::ALL {
-            assert_eq!(
-                Family::history_sources().filter(|s| *s == source).count(),
-                1
-            );
-            assert_eq!(Family::usage_sources().filter(|s| *s == source).count(), 1);
-        }
+
+        let archive = Adapter {
+            history: Some(Source::Claude),
+            ..SAMPLE
+        };
+        let history = PastSessions::with_sources(home.path().into(), archive.history);
+        let list = history.list(&[], "", true).unwrap();
+        assert_eq!(list.sources.len(), 1);
+        assert_eq!(list.sources[0].agent, "claude");
+        let mut usage = AgentUsage::with_sources(home.path().into(), archive.usage);
+        assert!(usage.read(&Source::ALL, &[]).sources.is_empty());
+    }
+
+    #[test]
+    fn nguồn_của_từng_năng_lực_khớp_với_cli_đăng_ký() {
+        use flow_local::transcripts::Source;
+
+        assert_eq!(
+            Family::history_sources().collect::<Vec<_>>(),
+            [Source::Claude, Source::Codex]
+        );
+        assert_eq!(
+            Family::usage_sources().collect::<Vec<_>>(),
+            [Source::Claude, Source::Codex]
+        );
         for &family in Family::ALL {
             let adapter = family.adapter();
             for source in adapter.history.into_iter().chain(adapter.usage) {
