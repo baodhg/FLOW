@@ -75,7 +75,7 @@ pub struct Model {
 }
 
 #[derive(Debug)]
-pub(crate) struct Reply {
+pub struct Reply {
     pub missing_reasoning: bool,
     pub calls: Vec<serde_json::Value>,
     pub content: String,
@@ -138,7 +138,7 @@ impl LlamaServer {
         self.properties().map(|(model, _)| model)
     }
 
-    pub(crate) fn properties(&self) -> Result<(Model, usize)> {
+    pub fn properties(&self) -> Result<(Model, usize)> {
         #[derive(Deserialize)]
         struct Props {
             #[serde(default)]
@@ -196,7 +196,7 @@ impl LlamaServer {
         )
     }
 
-    pub(crate) fn generate(
+    pub fn generate(
         &self,
         mut request: serde_json::Value,
         budget: usize,
