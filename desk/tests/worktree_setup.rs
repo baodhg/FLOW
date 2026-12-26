@@ -22,6 +22,65 @@ type TestResult = Result<(), Box<dyn Error>>;
 const PATIENT: Duration = Duration::from_secs(20);
 
 #[test]
+fn giữ_cây_khi_lỗi_sau_khi_chép_tệp_kể_cả_tệp_git_bỏ_qua() -> TestResult {
+    for ignored in [false, true] {
+        let desk = Desk::with(
+            WorktreeSetup::new(
+                None,
+                None,
+                vec!["local.data".to_owned()],
+                vec!["missing".to_owned()],
+                "wait".to_owned(),
+            ),
+            |_| Ok(SearchPath::inherited()),
+        )?;
+        if ignored {
+            fs::write(desk.repo.join(".git/info/exclude"), "local.data")?;
+        }
+        fs::write(desk.repo.join("local.data"), "keep")?;
+        let error = desk.start("partial").err().ok_or("expected setup error")?;
+        let tree = desk.worktree("partial");
+        assert!(tree.exists(), "{error}");
+        assert_eq!(fs::read_to_string(tree.join("local.data"))?, "keep");
+        assert!(error.to_string().contains("missing"), "{error}");
+        assert!(
+            error
+                .to_string()
+                .contains(&tree.canonicalize()?.display().to_string()),
+            "{error}"
+        );
+        assert!(!desk.agent_has_started());
+    }
+    Ok(())
+}
+
+#[test]
+fn giữ_cây_mới_và_báo_đường_dẫn_khi_giao_mcp_lỗi() -> TestResult {
+    let mut desk = Desk::new("true", None, "now")?;
+    let home = desk.home.path();
+    let file = home.join("broken.json");
+    fs::write(&file, "{")?;
+    desk.runtime = desk
+        .runtime
+        .sharing(flow_desk::mcp_servers::McpServers::new(
+            SettingsFile::new(file),
+            SearchPath::inherited(),
+            home.to_owned(),
+        ));
+    let error = desk.start("failed").err().ok_or("expected launch error")?;
+    let tree = desk.worktree("failed");
+    assert!(tree.exists(), "{error}");
+    assert!(
+        error
+            .to_string()
+            .contains(&tree.canonicalize()?.display().to_string()),
+        "{error}"
+    );
+    assert!(!desk.agent_has_started());
+    Ok(())
+}
+
+#[test]
 fn chờ_setup_xong_thì_agent_mới_chạy_và_lệnh_tạo_phiên_không_bị_chặn() -> TestResult {
     let desk = Desk::new(
         "while [ ! -f go ]; do sleep 0.05; done; pwd -P > where",
@@ -316,7 +375,7 @@ impl Desk {
         let worktrees = home.path().join("worktrees");
         fs::create_dir(&worktrees)?;
         let settings = SettingsFile::new(home.path().join("settings.json"));
-        let agent = home.path().join("agent");
+        let agent = home.path().join("codex");
         script(
             &agent,
             &format!(
