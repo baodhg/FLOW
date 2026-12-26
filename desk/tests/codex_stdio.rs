@@ -192,8 +192,14 @@ read -r end"#,
     ))?;
     let wait = Duration::from_secs(5);
     terminal.read_until(b"\x1b[?2004h", wait)?;
-    terminal
-        .write_all(format!("BEGIX\x7fN\x1b[200~{}END\x1b[201~\r", "z".repeat(2048)).as_bytes())?;
+    terminal.write_all(b"\x1b[A\x1b[B\x1b[C\x1b[D\x1b[H\x1b[F\r\x1b\r")?;
+    terminal.write_all(
+        format!(
+            "BEGI\x1b[1;5D\x1bOFX\x7fN\x1b[200~{}END\x1b[201~\r",
+            "z".repeat(2048)
+        )
+        .as_bytes(),
+    )?;
     let output = terminal.read_until(b"received-full-paste", wait)?;
     assert!(String::from_utf8_lossy(&output).contains("received-full-paste"));
     assert!(!String::from_utf8_lossy(&output).contains("[200~"));
