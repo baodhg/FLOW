@@ -1,3 +1,4 @@
+import type { AskEvent } from "./ask";
 import type { UsageCommands } from "./agentUsage.ts";
 import type { ErrorBody, Hit } from "./kit";
 import type { McpChange, McpCommands } from "./mcpServers";
@@ -413,6 +414,8 @@ interface Commands extends McpCommands, UsageCommands {
   choose_folder: { input: undefined; output: OpenedFolder | null };
   search_stream: { input: { request: { query_id: string; query: string; limit: number; cursor: string | null; options: SearchOptions }; output: Channel<SearchStreamEvent> }; output: null };
   cancel_search: { input: { query_id: string }; output: null };
+  ask_stream: { input: { request: { query_id: string; question: string; worktree: string; server: string }; output: Channel<AskEvent> }; output: null };
+  cancel_ask: { input: { query_id: string }; output: null };
   read_file: { input: { path: string }; output: Success<OpenedFile> };
   list_folder: { input: { path: string }; output: Success<FolderListing> };
   list_files: { input: { worktree: string }; output: Success<FileList> };
@@ -488,6 +491,9 @@ export const chooseFolder = () => call("choose_folder");
 export const searchStream = (queryId: string, query: string, limit: number, cursor: string | null, options: SearchOptions, onMessage: (message: SearchStreamEvent) => void) =>
   call("search_stream", { request: { query_id: queryId, query, limit, cursor, options }, output: channel(onMessage) });
 export const cancelSearch = (queryId: string) => call("cancel_search", { query_id: queryId });
+export const askStream = (queryId: string, question: string, worktree: string, server: string, onMessage: (event: AskEvent) => void) =>
+  call("ask_stream", { request: { query_id: queryId, question, worktree, server }, output: channel(onMessage) });
+export const cancelAsk = (queryId: string) => call("cancel_ask", { query_id: queryId });
 export const listFolder = (path: string) => call("list_folder", { path });
 export const listFiles = (worktree: string) => call("list_files", { worktree });
 export const readInterface = () => call("read_interface");

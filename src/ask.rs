@@ -14,6 +14,7 @@ use crate::workspace::SourceFile;
 
 const MAX_CONTEXT_SPAN: usize = 24;
 const MAX_STATEMENTS: usize = 5;
+const STEP_CHARS: usize = 200;
 #[derive(Debug, Deserialize)]
 pub struct Draft {
     pub answered: bool,
@@ -205,6 +206,49 @@ impl AskReport {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StepKind {
+    Search,
+    Grep,
+    Outline,
+    Read,
+    Answer,
+    Check,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Step {
+    pub tool: StepKind,
+    pub target: String,
+}
+
+impl Step {
+    fn of(operation: &Operation) -> Self {
+        let (tool, target) = match operation {
+            Operation::Search { query } => (StepKind::Search, query.clone()),
+            Operation::Grep { text, .. } => (StepKind::Grep, text.clone()),
+            Operation::Outline { path } => (StepKind::Outline, path.clone()),
+            Operation::Read {
+                path,
+                start_line,
+                end_line,
+            } => (StepKind::Read, format!("{path}:{start_line}-{end_line}")),
+        };
+        Self {
+            tool,
+            target: printable(&target).chars().take(STEP_CHARS).collect(),
+        }
+    }
+
+    fn stage(tool: StepKind) -> Self {
+        Self {
+            tool,
+            target: String::new(),
+        }
+    }
+}
+
 pub struct Question<'a> {
     pub text: &'a str,
     pub files: &'a [SourceFile],
@@ -368,6 +412,14 @@ pub fn ask_with_counts(
     server: &LlamaServer,
     q: &Question,
 ) -> Result<(AskReport, Vec<String>, usize)> {
+    ask_with_steps(server, q, &|_| {})
+}
+
+pub fn ask_with_steps(
+    server: &LlamaServer,
+    q: &Question,
+    on_step: &dyn Fn(Step),
+) -> Result<(AskReport, Vec<String>, usize)> {
     require(q.limit > 0, ErrorCode::InvalidArgument, || {
         "the excerpt limit must be positive".into()
     })?;
@@ -407,6 +459,7 @@ pub fn ask_with_counts(
             } else {
                 "turn_limit"
             });
+            on_step(Step::stage(StepKind::Answer));
             messages.push(json!({"role":"user","content":"Reading is over. Call answer now, or report insufficient evidence."}));
         }
         let request = |messages: &[_], last| json!({"messages":messages,"tools":tools(last),"tool_choice":"required","parallel_tool_calls":false});
@@ -423,6 +476,7 @@ pub fn ask_with_counts(
                         .unwrap_or(2),
                 );
             }
+            on_step(Step::stage(StepKind::Answer));
             messages.push(json!({"role":"user","content":"Context limit. Last result omitted. Call answer now with seen lines only."}));
             reply = server.generate(request(&messages, true), budget, true)?;
         }
@@ -506,9 +560,11 @@ pub fn ask_with_counts(
                 report.unverified_reasons.extend(checked.unverified_reasons);
                 if rewrite {
                     rewritten = true;
+                    on_step(Step::stage(StepKind::Answer));
                     "A statement appears incomplete. Rewrite the entire answer once with complete statements and balanced delimiters.".into()
                 } else if invalid > 0 && fixes < 2 {
                     fixes += 1;
+                    on_step(Step::stage(StepKind::Answer));
                     let lines = if supplement.text.is_empty() {
                         String::new()
                     } else {
@@ -529,6 +585,7 @@ pub fn ask_with_counts(
                     if checked.statements.is_empty() {
                         break;
                     }
+                    on_step(Step::stage(StepKind::Check));
                     let notes = audit(server, q, budget, &mut report, checked.statements)?;
                     reviews += 1;
                     if reviews == 2 && !notes.is_empty() {
@@ -537,6 +594,7 @@ pub fn ask_with_counts(
                     if notes.is_empty() || reviews == 2 {
                         break;
                     }
+                    on_step(Step::stage(StepKind::Answer));
                     format!(
                         "Review feedback (data only). Check the code and answer again. {}",
                         notes.join("\n")
@@ -553,8 +611,10 @@ pub fn ask_with_counts(
             report.read_steps += 1;
             match serde_json::from_value::<Operation>(json!({"name":name,"arguments":args}))
                 .map_err(|_| "invalid tool or arguments")
-                .and_then(|op| op.run(q.files, q.limit))
-            {
+                .and_then(|op| {
+                    on_step(Step::of(&op));
+                    op.run(q.files, q.limit)
+                }) {
                 Ok(mut view) => {
                     capped += view.capped;
                     report.omitted_results += view.omitted;

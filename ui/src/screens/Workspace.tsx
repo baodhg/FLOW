@@ -59,6 +59,7 @@ import { AgentTab } from "./AgentTab";
 import { AgentRequest } from "./AgentRequest";
 import { CentreTerminal } from "./CentreTerminal";
 import { CommandState, CommandTab } from "./CommandTab";
+import { AskPanel } from "./AskPanel";
 import { CommentsPanel } from "./CommentsPanel";
 import { DiffTab } from "./DiffTab";
 import { FailureNotice } from "./FailureNotice";
@@ -84,6 +85,7 @@ import type { Agents, ShownAgent } from "./useAgents";
 import { useCodeSearch } from "./useCodeSearch";
 import type { SearchToggle } from "./useCodeSearch";
 import { useInbox } from "./useInbox";
+import { useAsk } from "./useAsk";
 import { useInterface } from "./useInterface";
 import { colorOf } from "../worktreeColors";
 import { useNarrow } from "./useNarrow";
@@ -133,10 +135,12 @@ interface WorkspaceProps {
   onShow: () => void;
   onOpenFolder: () => void;
   onAgentSettings: () => void;
+  onModelSettings: () => void;
+  modelServer: string;
   onRead: (meta: Meta) => void;
 }
 
-export function Workspace({ store, folder, failure, agents, theme, codeSize, searchToggles, isShown, commands, onCommand, onShow, onOpenFolder, onAgentSettings, onRead }: WorkspaceProps) {
+export function Workspace({ store, folder, failure, agents, theme, codeSize, searchToggles, isShown, commands, onCommand, onShow, onOpenFolder, onAgentSettings, onModelSettings, modelServer, onRead }: WorkspaceProps) {
   const root = folder?.path;
   const [saved, setSaved] = useInterface(store, "workspaces", {}, isRecord);
   const isNarrow = useNarrow();
@@ -237,6 +241,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     onShow();
     setRight((layout) => ({ ...layout, panel: id, isOpen: true }));
     if (id === "search") setSearchTurn((turn) => turn + 1);
+    if (id === "ask") setAskTurn((turn) => turn + 1);
   });
   const toggleRight = (id: RightPanel) => (right.isOpen && right.panel === id && isShown ? setRight({ ...right, isOpen: false }) : showRight(id));
   const openFile = useStable((worktree: string, path: string, line?: number) => {
@@ -249,6 +254,8 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     show({ kind: "file", path, worktree: owner, isPreview: true });
   });
   const showComments = useStable(() => showRight("comments"));
+  const [askTurn, setAskTurn] = useState(0);
+  const asking = useAsk(modelServer);
   const search = useCodeSearch(list.data, searchToggles, onRead, openHit);
   const attach = (worktree: string, label: string, first: number, lines: string[]) => {
     const source = choices.find(({ id }) => id === worktree)?.path ?? (worktree === ROOT ? root : undefined);
@@ -381,6 +388,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     const byCode: Record<string, string> = { KeyE: "ws:files", KeyF: "ws:search", KeyR: "ws:changes", KeyM: "ws:comments" };
     let id: string | undefined;
     if (event.ctrlKey && !event.metaKey && !event.altKey && event.code === "Backquote") id = event.shiftKey ? "ws:terminal" : "ws:dock";
+    else if (event.metaKey && event.ctrlKey && event.code === "KeyI") id = "ws:ask";
     else if (isCommand && event.altKey && event.code === "KeyB") id = "ws:right";
     else if (isCommand && event.shiftKey && !event.altKey && byCode[event.code]) id = byCode[event.code];
     else if (isCommand && !event.altKey && event.code === "Backslash") id = event.shiftKey ? "ws:split-column" : "ws:split-row";
@@ -670,6 +678,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
                   <ReviewView shelf={shelf} worktree={selected} branch={viewed}>
                     {right.panel === "files" && <FilesPanel worktree={place} title={branchOf(place)} current={shown?.kind === "file" ? shown.path : undefined} onOpen={(path, isPinned) => show({ kind: "file", path, worktree: place, isPreview: !isPinned })} />}
                     {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} onContext={(hit) => attach(hit.repository, nameIn(hit.repository, hit.path), hit.start_line, hit.text.split("\n"))} />}
+                    {right.panel === "ask" && <AskPanel state={asking} worktree={place} place={branchOf(place)} focusTurn={askTurn} onOpen={(worktree, { path, start_line }) => openFile(worktree, path, start_line)} onModelSettings={onModelSettings} />}
                     {right.panel === "changes" && isFolderAt(selected) && folderChanges(selected!)}
                     {right.panel === "changes" && !isFolderAt(selected) && <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} />}
                     {right.panel === "comments" && <CommentsPanel key={reviewKey(place, viewed)} progress={reviewProgress(reviews[choice?.path ?? ""], worktreeRevision(statusOf(place)))} onProgress={(progress) => choice && record(choice.path, progress)} onCompose={compose} onShow={showDiff} />}

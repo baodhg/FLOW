@@ -308,7 +308,7 @@ Measured on one machine, not across platforms: an Apple M6 with 32 GB of memory.
 
 | Measurement | Result | Conditions |
 |---|---|---|
-| Desk size | 15.5 MiB | Release build of `4767e82`, 2026-12-25 |
+| Desk size | 14.4 MiB | Release app bundle of `8aafb84` with symbols stripped, 2026-12-26 |
 | Time until Desk is usable | 366 ms median of nine launches | Same build, macOS 27.3, on power, Docker Desktop and Orca open, a four-file test repository. The first launch after building was slower |
 | Correct answers from `ask` | 51/60 | Build `7ec47e2`, Qwen3.6 35B-A3B UD-IQ4_XS, default settings, 2026-12-26 |
 | Citations matching the source text | 116/116 | Same run as above |

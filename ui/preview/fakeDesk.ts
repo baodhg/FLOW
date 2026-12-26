@@ -5,6 +5,7 @@ import { changes as plainFolderChanges, plainFolder } from "./fake/plain-folder"
 import { handlers as inboxHandlers } from "./fake/inbox";
 import { handlers as mcpGatewayHandlers } from "./fake/mcp-gateway";
 import { handlers as sessionHistoryHandlers } from "./fake/session-history";
+import { askSource, handlers as askHandlers } from "./fake/ask";
 import { handlers as agentUsageHandlers } from "./fake/agent-usage";
 
 interface Channel<Message> {
@@ -125,9 +126,10 @@ const banner = (title: string) =>
   encoder.encode(`\x1b[1m${title}\x1b[0m\r\n\x1b[2mPreview: fake terminal, no command runs.\x1b[0m\r\n$ `).buffer;
 
 const sourceOf = (path: string) =>
-  path.endsWith(".md")
+  askSource(path) ??
+  (  path.endsWith(".md")
     ? ["# " + path, "", "Sample content for the preview."]
-    : [`// ${path}`, "", "fn preview() {", "    let answer = 42;", "    println!(\"{answer}\");", "}"];
+    : [`// ${path}`, "", "fn preview() {", "    let answer = 42;", "    println!(\"{answer}\");", "}"]);
 
 const hits = (query: string): ExactHit[] =>
   FILES.filter((path) => !path.endsWith(".md"))
@@ -321,6 +323,7 @@ const handlers: Record<string, Handler> = {
   ...mcpGatewayHandlers,
   ...sessionHistoryHandlers,
   ...agentUsageHandlers,
+  ...askHandlers,
 };
 
 class FakeChannel<Message> implements Channel<Message> {

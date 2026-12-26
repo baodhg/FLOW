@@ -48,6 +48,7 @@ expect_used = "deny"
 
 [profile.release]
 lto = "thin"
+strip = true
 
 [features]
 monitor = ["dep:sysinfo", "dep:systemstat"]

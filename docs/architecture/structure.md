@@ -203,6 +203,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/agent_mcp_config.rs` | Đọc server MCP trong cấu hình của Claude và Codex, gỡ đúng một mục kèm bản sao lưu |
 | `desk/src/search_path.rs` | Hỏi shell đăng nhập một lần để lấy `PATH`, tìm chương trình agent trong đó |
 | `desk/src/branches.rs` | Giữ điểm xuất phát của từng cây trong bộ nhớ, đọc nhánh mỗi giây khi cây có agent chạy, đẩy thay đổi cho trang |
+| `desk/src/ask.rs` | Chạy một câu hỏi, đẩy từng bước cho trang và ngắt kết nối tới model khi dừng |
 | `desk/src/file_changes.rs` | Gán tệp đã đổi cho phiên agent theo giờ sửa và khoảng agent chạy |
 | `desk/src/folder_changes.rs` | Đọc tệp đổi trong thư mục thường, theo giờ sửa và luật bỏ qua của lõi |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
@@ -220,6 +221,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/tests/workspace.rs` | Agent chạy trong worktree mới hoặc cây có sẵn, xoá an toàn, cây thư mục, phạm vi tìm và bố cục đã lưu |
 | `desk/tests/ipc.rs` | IPC của Desk, gồm liệt kê folder, chạy agent tại chỗ và chuyển folder thành repo |
 | `desk/tests/agents.rs` | Worktree an toàn, agent giả, dừng phiên và dọn sau SIGKILL |
+| `desk/tests/ask.rs` | Bước và câu trả lời qua kênh, dừng thật với model giả, câu mới thay câu cũ, nguyên nhân lỗi |
 | `desk/tests/agent_launch.rs` | `PATH` của shell đăng nhập: tìm và chạy agent, quá hạn, shell hỏng, chỉ chạy một lần |
 | `desk/tests/past_sessions.rs` | Công tắc nguồn thống kê và lệnh tiếp tục phiên cũ qua IPC, ghép phiên theo mã hook và chặn mở trùng, từ chối thư mục mất hoặc nằm ngoài vùng, không ghi vào home |
 | `desk/tests/model_catalog.rs` | Lệnh probe cố định và phân tích danh sách model từ Claude/Codex |
@@ -242,6 +244,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/preview/install.ts` | Đặt Desk giả vào trang và nghe sự kiện tải lại |
 | `ui/preview/fakeDesk.ts` | Trả lời các lệnh IPC bằng dữ liệu mẫu |
 | `ui/preview/fake/agent-usage.ts` | Số liệu token và hạn mức mẫu cho bản xem |
+| `ui/preview/fake/ask.ts` | Câu trả lời mẫu cho khung Hỏi mã, dẫn tới dòng có thật của repo |
 | `ui/preview/fake/agent-hooks.ts` | Dữ liệu mẫu về cấu hình và phiên hook trong bản xem trước |
 | `ui/preview/fake/inbox.ts` | Hộp tin mẫu và một mục mới đến sau vài giây |
 | `ui/preview/fake/session-history.ts` | Phiên cũ mẫu cho bản xem |
@@ -268,6 +271,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/branchTrail.test.ts` | Test dòng nhánh, danh sách nhánh và chế độ diff |
 | `ui/src/agentUsage.ts` | Gộp token theo giờ, ngày, agent, model, worktree và phiên; tình trạng ảnh chụp hạn mức |
 | `ui/src/agentUsage.test.ts` | Test tổng các cột, so với khoảng trước, phần gộp và hạn mức cũ |
+| `ui/src/ask.ts` | Trạng thái một câu hỏi, tên bước, lý do loại ý và trần đã chạm |
+| `ui/src/ask.test.ts` | Test bước, thời gian từng bước, dừng và sự kiện tới muộn |
 | `ui/src/pastSessions.ts` | Ghép phiên đang mở theo họ CLI và mã, nhóm phiên cũ theo ngày, lý do không tiếp tục được, tô chỗ khớp, ghép trang |
 | `ui/src/pastSessions.test.ts` | Test ghép phiên đang mở, nhóm ngày, lý do khoá, đếm tệp bỏ qua, tô chỗ khớp, ghép trang |
 | `ui/src/activity.ts` | Nhận biết phiên còn hoạt động, nhóm phiên theo trạng thái, chia tệp cho từng phiên và phần không gán |
@@ -366,9 +371,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/OutputMirror.tsx` | Xem đầu ra agent ở khung dưới, chỉ đọc |
 | `ui/src/screens/FilesPanel.tsx` | Khung Tệp: cây thư mục kèm chữ trạng thái git |
 | `ui/src/screens/SearchPanel.tsx` | Khung Tìm mã |
+| `ui/src/screens/AskPanel.tsx` | Khung Hỏi mã |
+| `ui/src/screens/ask.css` | Kiểu của khung Hỏi mã |
 | `ui/src/screens/CommentsPanel.tsx` | Khung Nhận xét: chép hoặc gửi cho agent |
 | `ui/src/screens/skipLabels.ts` | Tên tiếng Việt của lý do bỏ qua |
 | `ui/src/screens/useCodeSearch.ts` | Câu tìm, phạm vi và chỗ khớp đang đứng |
+| `ui/src/screens/useAsk.ts` | Các câu đã hỏi, câu đang chạy, hỏi và dừng |
 | `ui/src/screens/useInterface.ts` | Nối một phần bố cục với tệp cài đặt |
 | `ui/src/screens/useNarrow.ts` | Nhận biết cửa sổ hẹp |
 | `ui/src/screens/useStable.ts` | Giữ một hàm không đổi giữa các lần vẽ |

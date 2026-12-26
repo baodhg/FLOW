@@ -221,6 +221,7 @@ export const SHORTCUTS = [
   { label: "Mở thư mục", keys: ["⌘O"] },
   { label: "Phiên agent mới", keys: ["⌘N"] },
   { label: "Tệp, Tìm mã, Thay đổi, Nhận xét", keys: ["⇧⌘E", "⇧⌘F", "⇧⌘R", "⇧⌘M"] },
+  { label: "Hỏi mã", keys: ["⌃⌘I"] },
   { label: "Gập hoặc mở khung bên phải", keys: ["⌥⌘B"] },
   { label: "Hiện hoặc gập khung dưới", keys: ["⌃`"] },
   { label: "Terminal mới", keys: ["⌃⇧`"] },

@@ -163,7 +163,7 @@ requirements:
       - Đúng ít nhất 24 trong 30 câu độc lập, báo riêng kết quả trên kho mã lớn
       - Mọi trích dẫn trỏ tới tệp và dòng có thật
       - Thiếu bằng chứng thì nói là thiếu
-    evidence: [src/ask.rs, src/retrieval.rs, tests/ask.rs, tests/ask_eval.rs, evals/ask.json, docs/product/roadmap.md]
+    evidence: [src/ask.rs, src/retrieval.rs, tests/ask.rs, tests/ask_eval.rs, evals/ask.json, docs/product/roadmap.md, desk/src/ask.rs, desk/tests/ask.rs, ui/src/screens/AskPanel.tsx, ui/src/ask.test.ts]
 
   - id: REQ-016
     title: Một worker thực hiện nhiệm vụ và chờ người dùng duyệt diff

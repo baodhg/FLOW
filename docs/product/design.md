@@ -170,11 +170,23 @@ Người dùng duyệt ngày 2026-12-25. Đi theo REQ-035.
 | Mở thư mục | Bảng Đi tới, nút ở tab chào | `⌘O` |
 | Phiên agent mới | Nút `+` ở worktree | `⌘N` |
 | Mở khung Tệp, Tìm mã, Thay đổi, Nhận xét | Thanh icon phải | `⇧⌘E`, `⇧⌘F`, `⇧⌘R`, `⇧⌘M` |
+| Mở khung Hỏi mã | Thanh icon phải | `⌃⌘I` |
 | Gập thanh bên, khung bên phải | Nút gập, hoặc kéo thật hẹp | `⌘B`, `⌥⌘B` |
 | Chia nhóm tab sang phải, xuống dưới | Nút ở góc nhóm | `⌘\`, `⇧⌘\` |
 | Đóng tab | Nút đóng trên tab | `⌘W` |
 | Chỗ khớp hoặc thay đổi sau, trước | Nút lên, xuống ở đầu tab | `⌘G`, `⇧⌘G`, hoặc `F4`, `⇧F4` |
 | Đổi cỡ một vùng | Kéo vạch, bấm đúp để về mặc định | Mũi tên khi đang chọn vạch |
+
+### Hỏi mã
+
+Duyệt ngày 2026-12-26; đi theo REQ-015. Khung bên phải, cạnh Tìm mã, để câu trả lời còn trên màn hình khi mở tệp từ dẫn chứng.
+
+- Mỗi câu hỏi độc lập, model không nhớ câu trước. Mỗi lúc chạy một câu; nút gửi đổi thành nút Dừng. Dừng thì ngắt luôn kết nối tới model.
+- Đang chạy thì các bước nối nhau bằng một đường. Bước xong thành dấu ✓, đường chạy xuống rồi hàng kế mới hiện. Bước xong có thời gian riêng. Tên tệp rút gọn, tooltip có đường dẫn đủ. Vòng xoay chỉ ở bước đang chạy.
+- Mỗi ý có dẫn chứng ngay dưới; bấm thì mở tệp đúng dòng ở vùng giữa. Phần còn thiếu và trần đã chạm hiện ngay sau các ý. Ý bị loại nằm trong nhóm gập kèm lý do.
+- Các bước đã làm, số đoạn đã đọc, phần bị bỏ và tên model nằm trong nhóm gập cuối câu. Repo có luật dự án thì nhóm này ghi "Chưa kèm luật dự án", vì Desk chưa chạy harness.
+- Thiếu bằng chứng và Đã dừng dùng gạch ngang, không phải lỗi. Lỗi nêu nguyên nhân, có Hỏi lại và Cài đặt model.
+- Thông báo nổi nằm trên ô nhập để không che nút Dừng.
 
 ### Trang quản lý
 
@@ -427,7 +439,7 @@ Logo là thương hiệu của từng hãng. FLOW dùng logo để cho biết ag
 
 ## Chưa có
 
-- Chỗ của hỏi đáp, minh chứng và dải ngữ cảnh trong Workspace. Bản hai cột cũ không còn dùng; phần duyệt sửa chỉ có sau M4.
+- Chỗ của dải ngữ cảnh trong Workspace. Bản hai cột cũ không còn dùng; phần duyệt sửa chỉ có sau M4.
 - Bản duyệt cho trang máy và model, trang thống kê, đang tải và lỗi.
 - Số đo vòng xoay mượt có làm model sinh chữ chậm đi không, đo khi model đang chạy trên máy thật.
 - Số đo thật về độ mượt và mức dùng GPU, kiểm trong ứng dụng Safari, bằng VoiceOver và trên màn hình cảm ứng thật.
