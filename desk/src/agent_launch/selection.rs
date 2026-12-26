@@ -109,7 +109,7 @@ impl Selection {
                         self.model.as_deref().unwrap_or_default()
                     )
                 })?;
-            } else if agent.effort.as_ref() == Some(effort) {
+            } else {
                 require(
                     family
                         .and_then(Family::options)
