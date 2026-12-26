@@ -116,9 +116,12 @@ impl AskSessions {
         }
     }
 
-    fn finish(&self, id: &str) {
+    fn finish(&self, cancellation: &Arc<AtomicBool>) {
         let mut active = self.active();
-        if active.as_ref().is_some_and(|run| run.id == id) {
+        if active
+            .as_ref()
+            .is_some_and(|run| Arc::ptr_eq(&run.is_cancelled, cancellation))
+        {
             *active = None;
         }
     }
@@ -139,15 +142,16 @@ impl AskSessions {
         let server = LlamaServer::new(asked.server.parse()?);
         let is_cancelled = self.begin(&asked.query_id, &server);
         let found = answer(asked, folder, path, request, &server, &is_cancelled, output);
-        self.finish(&asked.query_id);
+        self.finish(&is_cancelled);
         let event = if is_cancelled.load(Ordering::SeqCst) {
             AskEvent::Cancelled
-        } else {
-            let (answer, project) = found?;
+        } else if let Some((answer, project)) = found? {
             AskEvent::Complete {
                 answer: Box::new(answer),
                 project,
             }
+        } else {
+            AskEvent::Cancelled
         };
         output.send(event).map_err(|error| {
             Error::new(ErrorCode::Internal, "cannot send the answer to the window").caused_by(error)
@@ -190,10 +194,16 @@ fn answer(
     server: &LlamaServer,
     is_cancelled: &AtomicBool,
     output: &Channel<AskEvent>,
-) -> Result<(Success<AskReport>, ProjectContext)> {
+) -> Result<Option<(Success<AskReport>, ProjectContext)>> {
     let mut workspace =
         Workspace::scan_with(folder, || is_cancelled.load(Ordering::SeqCst), |_| {})?;
+    if is_cancelled.load(Ordering::SeqCst) {
+        return Ok(None);
+    }
     let (mut harness, missing_rules) = project_rules(asked, folder, path);
+    if is_cancelled.load(Ordering::SeqCst) {
+        return Ok(None);
+    }
     workspace.redacted_lines += harness.redact();
     let (report, omitted, capped) = ask_with_steps(
         server,
@@ -219,10 +229,73 @@ fn answer(
         meta: request.meta(Some((&workspace).into()), None),
         warnings,
     };
-    Ok((answer, project))
+    Ok(Some((answer, project)))
 }
 
 fn stop(server: &LlamaServer, is_cancelled: &AtomicBool) {
     is_cancelled.store(true, Ordering::SeqCst);
     server.stop_handle().stop();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truy_vấn_cũ_kết_thúc_không_làm_mất_quyền_huỷ_truy_vấn_mới_trùng_mã() {
+        let sessions = AskSessions::default();
+        let server = || LlamaServer::new("127.0.0.1:8080".parse().unwrap());
+        let first = sessions.begin("same", &server());
+        let second = sessions.begin("same", &server());
+        assert!(first.load(Ordering::SeqCst));
+        sessions.finish(&first);
+        assert!(!second.load(Ordering::SeqCst));
+        sessions.cancel("same");
+        assert!(second.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn đã_huỷ_khi_quét_thì_không_gọi_harness_hay_gửi_bước_tới_cửa_sổ() {
+        use std::fs;
+        use std::os::unix::fs::PermissionsExt;
+        let bin = tempfile::tempdir().unwrap();
+        let entry = |name: &str, script: &str| {
+            let file = bin.path().join(name);
+            fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
+            file
+        };
+        let login = entry(
+            "login",
+            &format!(
+                "echo flow-path-begin; echo '{}:/usr/bin:/bin'; echo flow-path-end",
+                bin.path().display()
+            ),
+        );
+        let path = SearchPath::of_login_shell(login, std::time::Duration::from_secs(5));
+        let program = entry("flow", r#"touch "$0.called"; echo 1.2"#);
+        assert!(path.find("flow").is_some());
+        let root = tempfile::tempdir().unwrap();
+        let server = LlamaServer::new("127.0.0.1:1".parse().unwrap());
+        let asked = AskRequest {
+            query_id: "cancelled".into(),
+            question: "needle".into(),
+            worktree: ".".into(),
+            server: "127.0.0.1:1".into(),
+            harness: true,
+        };
+        let cancelled = AtomicBool::new(true);
+        let output = Channel::new(|_| panic!("unexpected step after cancellation"));
+        let result = answer(
+            &asked,
+            root.path(),
+            &path,
+            &Request::start("ask"),
+            &server,
+            &cancelled,
+            &output,
+        );
+        assert!(!program.with_extension("called").exists());
+        assert!(matches!(result, Ok(None)));
+    }
 }

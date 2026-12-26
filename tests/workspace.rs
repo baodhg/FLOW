@@ -201,3 +201,55 @@ fn danh_sách_tệp_nêu_lỗi_và_đếm_thư_mục_không_đọc_được() {
         assert!(list_files(root.path(), path).is_err(), "{path}");
     }
 }
+
+#[test]
+#[ignore = "requires a generated workspace and an explicit sample count"]
+fn đo_quét_song_song_và_huỷ_giữa_chừng() {
+    use flow_local::workspace::Workspace;
+    use std::sync::Barrier;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Instant;
+
+    let root = std::env::var_os("FLOW_SCAN_ROOT").unwrap();
+    let root = Path::new(&root);
+    let number = |name| std::env::var(name).unwrap().parse::<usize>().unwrap();
+    let mode = std::env::var("FLOW_SCAN_MODE").unwrap();
+    assert!(matches!(mode.as_str(), "scan" | "cancel"));
+    let count = number("FLOW_SCAN_FILES");
+    let workers = number("FLOW_SCAN_WORKERS");
+    let rounds = number("FLOW_SCAN_ROUNDS");
+    assert!(matches!(workers, 1 | 4 | 8));
+    assert!(count >= 1000 && rounds > 0);
+    for round in 0..rounds {
+        let ready = Barrier::new(workers);
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                scope.spawn(|| {
+                    ready.wait();
+                    if mode == "scan" {
+                        let started = Instant::now();
+                        let found = Workspace::scan_with(root, || false, |_| {}).unwrap();
+                        let elapsed = started.elapsed();
+                        assert_eq!(found.files.len(), count);
+                        eprintln!("scan round={round} us={}", elapsed.as_micros());
+                        return;
+                    }
+                    let stop = AtomicBool::new(false);
+                    let cancelled_at = std::sync::OnceLock::new();
+                    let partial = Workspace::scan_with(
+                        root,
+                        || stop.load(Ordering::SeqCst),
+                        |_| {
+                            cancelled_at.get_or_init(Instant::now);
+                            stop.store(true, Ordering::SeqCst);
+                        },
+                    )
+                    .unwrap();
+                    let delay = cancelled_at.get().unwrap().elapsed();
+                    assert!(partial.files.len() < count);
+                    eprintln!("cancel round={round} us={}", delay.as_micros());
+                });
+            }
+        });
+    }
+}
