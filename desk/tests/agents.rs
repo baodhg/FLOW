@@ -289,6 +289,14 @@ fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> Test
         assert_eq!(info["health"]["stall_after_seconds"], 200);
         assert_eq!(info["health"]["status"], "turn_done");
     }
+    let mut next = definition;
+    for (model, expected) in [(None, 5), (Some("other"), 0)] {
+        next.model = model.map(str::to_owned);
+        let peer = supervisor.start(&next, "main".to_owned(), root.path())?;
+        let health = supervisor.session(peer).unwrap().health.unwrap();
+        assert_eq!(health.sample_count, expected);
+        supervisor.stop(peer)?;
+    }
     supervisor.stop(id)?;
     Ok(())
 }
