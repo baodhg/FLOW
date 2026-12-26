@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -366,19 +366,24 @@ fn run_command(
         .stderr(Stdio::piped())
         .spawn()
         .with_context(|| format!("cannot start {label} in {}", directory.display()))?;
-    let stdout = collect_capped(child.stdout.take(), MAX_OUTPUT_BYTES);
+    let (closed, output_closed) = mpsc::channel();
+    let stdout = collect_capped(child.stdout.take(), MAX_OUTPUT_BYTES, closed);
     let stderr = collect(child.stderr.take());
     let deadline = Instant::now() + limit;
+    let _ = output_closed.recv_timeout(limit);
+    let mut delay = Duration::from_micros(250);
     let status = loop {
         if let Some(status) = child.try_wait()? {
             break status;
         }
-        if Instant::now() >= deadline {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
             child.kill()?;
             child.wait()?;
             bail!("{label} did not finish within {limit:?}");
         }
-        thread::sleep(POLL_INTERVAL);
+        thread::sleep(delay.min(remaining));
+        delay = (delay * 2).min(POLL_INTERVAL);
     };
     let (stdout, stdout_truncated) = join_capped(stdout)?;
     Ok(Finished {
@@ -392,6 +397,7 @@ fn run_command(
 fn collect_capped(
     stream: Option<impl Read + Send + 'static>,
     limit: usize,
+    closed: mpsc::Sender<()>,
 ) -> thread::JoinHandle<std::io::Result<(String, bool)>> {
     thread::spawn(move || {
         let mut bytes = Vec::new();
@@ -409,6 +415,7 @@ fn collect_capped(
                 truncated |= kept < count;
             }
         }
+        let _ = closed.send(());
         Ok((String::from_utf8_lossy(&bytes).into_owned(), truncated))
     })
 }
@@ -444,6 +451,42 @@ mod tests {
     use std::fs;
 
     use super::*;
+
+    #[test]
+    fn đóng_đầu_ra_sớm_vẫn_chờ_mã_thoát_và_đọc_lỗi() {
+        let mut command = Command::new("/bin/sh");
+        command.args([
+            "-c",
+            "printf ready; exec >&-; sleep 0.05; printf failed >&2; exit 7",
+        ]);
+        let result = run_command(command, "test", Path::new("."), Duration::from_secs(3)).unwrap();
+        assert!(!result.success);
+        assert_eq!(result.stdout, "ready");
+        assert_eq!(result.stderr, "failed");
+    }
+
+    #[test]
+    fn dừng_khi_quá_hạn_dù_đầu_ra_mở_hay_đóng_sớm() {
+        for script in ["exec sleep 3", "exec >&-; exec sleep 3"] {
+            let mut command = Command::new("/bin/sh");
+            command.args(["-c", script]);
+            let result = run_command(command, "test", Path::new("."), Duration::from_millis(100));
+            assert!(
+                result.unwrap_err().to_string().contains("did not finish"),
+                "{script}"
+            );
+        }
+    }
+
+    #[test]
+    fn đọc_hết_ống_khi_đầu_ra_vượt_giới_hạn() {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", "head -c 1200000 /dev/zero; printf done >&2"]);
+        let result = run_command(command, "test", Path::new("."), Duration::from_secs(5)).unwrap();
+        assert!(result.success && result.stdout_truncated);
+        assert_eq!(result.stdout.len(), MAX_OUTPUT_BYTES);
+        assert_eq!(result.stderr, "done");
+    }
 
     #[test]
     fn yêu_cầu_git_từ_phiên_bản_2_40() {
