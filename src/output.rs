@@ -113,6 +113,71 @@ impl Warning {
         }
     }
 
+    pub fn from_ask(
+        report: &AskReport,
+        budget: usize,
+        omitted: &[String],
+        capped: usize,
+    ) -> Vec<Self> {
+        let mut warnings = Vec::new();
+        let mut warn = |code, message: String| warnings.push(Self::new(code, message));
+        if let Some(size) = report.reduced_budget() {
+            warn(
+                WarningCode::ContextOmitted,
+                format!(
+                    "requested budget of {budget} tokens exceeds the server context; using {size} tokens"
+                ),
+            );
+        }
+        if report.omitted_results + report.shortened_lines + report.tool_errors > 0
+            || !report.limits.is_empty()
+        {
+            warn(
+                WarningCode::ContextOmitted,
+                format!(
+                    "{} results omitted, {} lines shortened, {} tool errors, limits: {:?}",
+                    report.omitted_results,
+                    report.shortened_lines,
+                    report.tool_errors,
+                    report.limits
+                ),
+            );
+        }
+        if report.missing_reasoning() > 0 {
+            warn(
+                WarningCode::ReasoningMissing,
+                format!(
+                    "{} subsequent tool calls returned no separate reasoning despite thinking being enabled",
+                    report.missing_reasoning()
+                ),
+            );
+        }
+        if report.citations_rejected() > 0 {
+            warn(
+                WarningCode::CitationsRejected,
+                format!(
+                    "{} invalid citations removed before evidence review",
+                    report.citations_rejected()
+                ),
+            );
+        }
+        if !report.unverified.is_empty() {
+            warn(
+                WarningCode::StatementsUnverified,
+                format!(
+                    "{} statements could not be verified",
+                    report.unverified.len()
+                ),
+            );
+        }
+        if report.sources.is_empty() {
+            warnings.push(no_code_found());
+        }
+        warnings.extend(omitted_warning(omitted));
+        warnings.extend(capped_warning(capped));
+        warnings
+    }
+
     pub fn from_scan(workspace: &Workspace) -> Vec<Self> {
         let mut warnings = Vec::new();
         let skipped: usize = workspace.skipped.values().sum();
@@ -241,6 +306,28 @@ fn rfc3339(seconds: u64) -> String {
 fn days_in_year(year: u64) -> u64 {
     let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
     if leap { 366 } else { 365 }
+}
+
+pub fn no_code_found() -> Warning {
+    Warning::new(WarningCode::NoCodeFound, "no code matched the words used")
+}
+
+pub fn omitted_warning(omitted: &[String]) -> Option<Warning> {
+    (!omitted.is_empty()).then(|| {
+        let message = format!("left out of the budget: {}", omitted.join(", "));
+        Warning::new(WarningCode::ContextOmitted, message)
+    })
+}
+
+pub fn capped_warning(capped: usize) -> Option<Warning> {
+    (capped > 0).then(|| {
+        Warning::new(
+            WarningCode::ResultsCapped,
+            format!(
+                "Matches excluded by the two-excerpt limit per file across all queries: {capped}"
+            ),
+        )
+    })
 }
 
 #[cfg(test)]

@@ -11,7 +11,10 @@ use flow_local::exact_search::{ExactOptions, exact_search_page};
 use flow_local::git::{self, DiffReport, RepositoryListing};
 use flow_local::harness::Harness;
 use flow_local::machine::{Machine, runtimes};
-use flow_local::output::{ContextReport, DoctorReport, Warning, WarningCode, WorkspaceSummary};
+use flow_local::output::{
+    ContextReport, DoctorReport, Warning, WarningCode, WorkspaceSummary, capped_warning,
+    no_code_found, omitted_warning,
+};
 use flow_local::page::{Listing, Page};
 use flow_local::runtime::{LlamaServer, LoopbackEndpoint, ServerState};
 use flow_local::search::{search_page, search_with_counts};
@@ -424,46 +427,10 @@ fn answer(
         },
     )?;
     let mut answer = Answer::new(&workspace, &report, answer_text(&report))?;
-    if let Some(size) = report.reduced_budget() {
-        answer.warnings.push(Warning::new(WarningCode::ContextOmitted,format!("requested budget of {budget} tokens exceeds the server context; using {size} tokens")));
-    }
-    if report.sources.is_empty() {
-        answer.warnings.push(no_code_found());
-    }
     answer.warnings.extend(harness_warning(&harness));
-    answer.warnings.extend(omitted_warning(&omitted));
-    answer.warnings.extend(capped_warning(capped));
-    if report.omitted_results + report.shortened_lines + report.tool_errors > 0
-        || !report.limits.is_empty()
-    {
-        answer.warnings.push(Warning::new(
-            WarningCode::ContextOmitted,
-            format!(
-                "{} results omitted, {} lines shortened, {} tool errors, limits: {:?}",
-                report.omitted_results, report.shortened_lines, report.tool_errors, report.limits
-            ),
-        ));
-    }
-    if report.missing_reasoning() > 0 {
-        answer.warnings.push(Warning::new(WarningCode::ReasoningMissing,format!("{} subsequent tool calls returned no separate reasoning despite thinking being enabled",report.missing_reasoning())));
-    }
-    if report.citations_rejected() > 0 {
-        answer.warnings.push(Warning::new(
-            WarningCode::CitationsRejected,
-            format!(
-                "{} invalid citations removed before evidence review",
-                report.citations_rejected()
-            ),
-        ));
-    }
-    if !report.unverified.is_empty() {
-        let message = format!(
-            "{} statements could not be verified",
-            report.unverified.len()
-        );
-        let code = WarningCode::StatementsUnverified;
-        answer.warnings.push(Warning::new(code, message));
-    }
+    answer
+        .warnings
+        .extend(Warning::from_ask(&report, budget, &omitted, capped));
     Ok(answer)
 }
 
@@ -503,17 +470,6 @@ fn answer_text(report: &AskReport) -> String {
 fn require_text(value: &str, name: &str) -> Result<()> {
     require(!value.trim().is_empty(), ErrorCode::InvalidArgument, || {
         format!("the {name} is empty")
-    })
-}
-
-fn no_code_found() -> Warning {
-    Warning::new(WarningCode::NoCodeFound, "no code matched the words used")
-}
-
-fn omitted_warning(omitted: &[String]) -> Option<Warning> {
-    (!omitted.is_empty()).then(|| {
-        let message = format!("left out of the budget: {}", omitted.join(", "));
-        Warning::new(WarningCode::ContextOmitted, message)
     })
 }
 
@@ -685,17 +641,6 @@ fn find_exact(
     }
     answer.page = found.page;
     Ok(answer)
-}
-
-fn capped_warning(capped: usize) -> Option<Warning> {
-    (capped > 0).then(|| {
-        Warning::new(
-            WarningCode::ResultsCapped,
-            format!(
-                "Matches excluded by the two-excerpt limit per file across all queries: {capped}"
-            ),
-        )
-    })
 }
 
 fn context(

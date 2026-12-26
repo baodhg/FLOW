@@ -21,6 +21,7 @@ use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::agent_launch::AgentChange;
 use crate::agents::{AgentList, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo};
+use crate::ask::{AskEvent, AskRequest, AskSessions};
 use crate::branches::BranchStatus;
 use crate::folder::{OpenedFolder, Selection};
 use crate::folder_changes::{self, FolderChanges};
@@ -234,6 +235,25 @@ fn failed_answer(error: Error) -> Box<Failure> {
 
 #[tauri::command]
 pub fn cancel_search(query_id: String, sessions: State<'_, SearchSessions>) {
+    sessions.cancel(&query_id);
+}
+
+#[tauri::command(async)]
+pub fn ask_stream(
+    request: AskRequest,
+    output: Channel<AskEvent>,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    sessions: State<'_, AskSessions>,
+) -> Answer<()> {
+    answer("ask", |meta| {
+        let folder = Place::find(&selection, &agents.registry, &request.worktree)?.folder()?;
+        sessions.run(&request, &folder, meta, &output)
+    })
+}
+
+#[tauri::command]
+pub fn cancel_ask(query_id: String, sessions: State<'_, AskSessions>) {
     sessions.cancel(&query_id);
 }
 

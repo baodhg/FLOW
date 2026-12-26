@@ -1,0 +1,110 @@
+import type { Failure, Success } from "./core.ts";
+import type { Step, StepState } from "./kit/StepList.tsx";
+
+export interface AskCitation {
+  path: string;
+  start_line: number;
+  end_line: number;
+  quote: string;
+}
+
+export interface AskReport {
+  status: "answered" | "insufficient";
+  statements: { text: string; citations: AskCitation[] }[];
+  missing: string[];
+  limits: string[];
+  read_steps: number;
+  tool_errors: number;
+  omitted_results: number;
+  shortened_lines: number;
+  unverified: string[];
+  unverified_reasons: string[][];
+  sources: string[];
+  searched: string[];
+  model: { name: string; runtime: string } | null;
+}
+
+export interface AskStep {
+  tool: "search" | "grep" | "outline" | "read" | "answer" | "check";
+  target: string;
+}
+
+export type AskEvent = { kind: "step"; step: AskStep } | { kind: "complete"; answer: Success<AskReport> } | { kind: "cancelled" };
+
+export interface AskEntry {
+  id: string;
+  question: string;
+  worktree: string;
+  place: string;
+  startedAt: number;
+  endedAt?: number;
+  steps: (AskStep & { at: number })[];
+  state: "running" | "answered" | "insufficient" | "failed" | "cancelled";
+  answer?: Success<AskReport>;
+  failure?: Failure;
+}
+
+const STEPS: Record<AskStep["tool"], string> = {
+  search: "Tìm",
+  grep: "Tìm chuỗi",
+  outline: "Xem khai báo",
+  read: "Đọc",
+  answer: "Soạn câu trả lời",
+  check: "Đối chiếu trích dẫn",
+};
+
+const REASONS: Record<string, string> = {
+  unknown_source: "Tệp không có trong phần đã đọc",
+  reversed_range: "Khoảng dòng ngược",
+  line_out_of_range: "Dòng nằm ngoài phần đã đọc",
+  range_too_long: "Trích dẫn quá dài",
+  empty_evidence: "Dòng dẫn bị trống",
+  missing_evidence: "Không có trích dẫn",
+  not_answered: "Model báo chưa trả lời được",
+  check_budget: "Không đủ chỗ để đối chiếu",
+  empty_reason: "Đối chiếu không nêu lý do",
+  incomplete_statement: "Câu bị cụt",
+  unsupported_claim: "Dòng dẫn không chứng minh ý này",
+};
+
+const LIMITS: Record<string, string> = {
+  read_limit: "Hết lượt đọc",
+  turn_limit: "Hết lượt gọi model",
+  context_budget: "Hết chỗ trong ngữ cảnh",
+  citation_repairs: "Hết lượt sửa trích dẫn",
+  review_repair: "Hết lượt sửa sau đối chiếu",
+  audit_budget: "Không đủ chỗ để đối chiếu",
+};
+
+export const reasonNames = (codes: string[]): string => codes.map((code) => REASONS[code] ?? code).join(", ");
+export const limitName = (code: string): string => LIMITS[code] ?? code;
+
+export function elapsed(from: number, to: number): string {
+  const seconds = Math.max(0, Math.round((to - from) / 1000));
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
+}
+
+export function applyEvent(entry: AskEntry, event: AskEvent, now: number): AskEntry {
+  if (entry.state !== "running") return entry;
+  if (event.kind === "step") return { ...entry, steps: [...entry.steps, { ...event.step, at: now }] };
+  if (event.kind === "cancelled") return { ...entry, state: "cancelled", endedAt: now };
+  return { ...entry, state: event.answer.data.status, answer: event.answer, endedAt: now };
+}
+
+const LAST_STEP: Record<AskEntry["state"], StepState> = { running: "current", answered: "done", insufficient: "done", failed: "failed", cancelled: "waiting" };
+
+export const toSteps = ({ steps, state, startedAt, endedAt }: AskEntry): Step[] =>
+  steps.length === 0
+    ? [{ id: "0", label: "Đọc repo", state: LAST_STEP[state] }]
+    : steps.map((step, index) => {
+        const isFile = step.tool === "read" || step.tool === "outline";
+        const end = steps[index + 1]?.at ?? endedAt;
+        return {
+          id: String(index),
+          label: STEPS[step.tool],
+          target: isFile ? step.target.split("/").at(-1) : step.target,
+          targetTip: isFile ? step.target : undefined,
+          detail: end === undefined ? undefined : elapsed(index === 0 ? startedAt : step.at, end),
+          state: index === steps.length - 1 ? LAST_STEP[state] : "done",
+        };
+      });

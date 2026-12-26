@@ -493,6 +493,15 @@ startup = "wait"
 
 Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `cursor` và `options`. Sự kiện `batch` mang các hit đầu tiên, `complete` mang lớp bọc `Success` cùng metadata và cảnh báo, còn `cancelled` báo truy vấn đã dừng.
 
+### Kênh hỏi mã
+
+Kênh IPC `ask_stream` nhận `request` gồm `query_id`, `question`, `worktree` và `server`. `server` phải là địa chỉ loopback. Sự kiện `step` mang một `Step`, `complete` mang lớp bọc `Success` của `AskReport`, còn `cancelled` báo câu hỏi đã dừng. `cancel_ask` nhận `query_id` và ngắt kết nối đang chờ model. Mỗi lúc chỉ có một câu chạy.
+
+| Trường | Kiểu | Ý nghĩa |
+|---|---|---|
+| `Step.tool` | chuỗi | `search`, `grep`, `outline`, `read`, `answer` khi phải soạn lại hoặc hết lượt đọc, `check` khi đối chiếu trích dẫn |
+| `Step.target` | chuỗi | Từ cần tìm hoặc đường dẫn, tối đa 200 ký tự; rỗng với `answer` và `check` |
+
 ### Tham số trang gửi lên
 
 | Tham số | Nghĩa |
