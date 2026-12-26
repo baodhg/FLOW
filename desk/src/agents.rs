@@ -1,4 +1,5 @@
 use launch_queue::Origin;
+pub(crate) use launch_queue::Pending;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -252,15 +253,20 @@ impl AgentRuntime {
         self
     }
 
+    pub(crate) fn prepare_launch(&self) -> Result<Pending> {
+        self.supervisor.launches.prepare()
+    }
+
     fn admit(
         &self,
         agent: &str,
         origin: Origin,
+        pending: Pending,
     ) -> Result<(launch_queue::Slot<'_>, AgentSettings, AgentDefinition)> {
         let settings = self.registry.settings()?;
         let definition = settings.definition(agent)?;
         let server = crate::agent_launch::uses_model_server(&definition);
-        let slot = self.supervisor.launches.enter(server, origin)?;
+        let slot = self.supervisor.launches.admit(server, origin, pending)?;
         if slot.waited {
             let current = self.registry.settings()?;
             require(
@@ -275,7 +281,15 @@ impl AgentRuntime {
     }
 
     pub fn create_and_start(&self, request: &AgentRequest<'_>) -> Result<AgentSessionInfo> {
-        let (_slot, settings, definition) = self.admit(request.agent, Origin::New)?;
+        self.create_prepared(request, self.prepare_launch()?)
+    }
+
+    pub(crate) fn create_prepared(
+        &self,
+        request: &AgentRequest<'_>,
+        pending: Pending,
+    ) -> Result<AgentSessionInfo> {
+        let (_slot, settings, definition) = self.admit(request.agent, Origin::New, pending)?;
         require(definition.enabled, ErrorCode::InvalidArgument, || {
             "agent is disabled in settings".to_owned()
         })?;
@@ -352,6 +366,14 @@ impl AgentRuntime {
     }
 
     pub fn resume(&self, past: &PastSession) -> Result<AgentSessionInfo> {
+        self.resume_prepared(past, self.prepare_launch()?)
+    }
+
+    pub(crate) fn resume_prepared(
+        &self,
+        past: &PastSession,
+        pending: Pending,
+    ) -> Result<AgentSessionInfo> {
         require(past.folder_exists, ErrorCode::InvalidArgument, || {
             format!("the folder of this session is gone: {}", past.folder)
         })?;
@@ -361,7 +383,7 @@ impl AgentRuntime {
                 format!("{} is not inside a git worktree", past.folder),
             )
         })?;
-        let (_slot, settings, definition) = self.admit(&past.agent, Origin::Resume)?;
+        let (_slot, settings, definition) = self.admit(&past.agent, Origin::Resume, pending)?;
         let is_running = self.supervisor.list().iter().any(|session| {
             session.is_active()
                 && session
@@ -493,7 +515,9 @@ impl AgentRuntime {
                 CommandState::Done => {
                     let slot = supervisor
                         .launches
-                        .enter_if(server, Origin::Setup(id), || supervisor.awaiting_launch(id));
+                        .acquire(server, Origin::Setup(id), None, || {
+                            supervisor.awaiting_launch(id)
+                        });
                     let _slot = match slot {
                         Ok(slot) => slot,
                         Err(error) => {

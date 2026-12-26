@@ -1,4 +1,5 @@
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
+use std::sync::Arc;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
 use flow_local::error::{Error, ErrorCode, Result};
@@ -20,6 +21,7 @@ struct State {
     server: usize,
     paused: usize,
     next: u64,
+    preparing: HashSet<u64>,
     waiting: VecDeque<Request>,
 }
 
@@ -28,6 +30,17 @@ pub(super) enum Origin {
     New,
     Resume,
     Setup(u64),
+}
+
+pub(crate) struct Pending {
+    queue: Arc<LaunchQueue>,
+    ticket: u64,
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        self.queue.lock().preparing.remove(&self.ticket);
+    }
 }
 
 struct Request {
@@ -45,6 +58,24 @@ pub(super) struct Slot<'a> {
 
 pub(super) struct Pause<'a>(&'a LaunchQueue);
 
+impl State {
+    fn check_capacity(&self) -> Result<()> {
+        if self.paused != 0 {
+            return Err(Error::new(
+                ErrorCode::InvalidArgument,
+                "agent startup was cancelled",
+            ));
+        }
+        if self.waiting.len() + self.preparing.len() >= MAX_WAITING {
+            return Err(Error::new(
+                ErrorCode::InvalidArgument,
+                "agent startup queue is full, retry after a launch finishes",
+            ));
+        }
+        Ok(())
+    }
+}
+
 impl LaunchQueue {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
@@ -52,17 +83,34 @@ impl LaunchQueue {
 
     pub(super) fn busy(&self) -> bool {
         let state = self.lock();
-        state.active != 0 || !state.waiting.is_empty()
+        state.active != 0 || !state.waiting.is_empty() || !state.preparing.is_empty()
+    }
+
+    pub(super) fn prepare(self: &Arc<Self>) -> Result<Pending> {
+        let mut state = self.lock();
+        state.check_capacity()?;
+        let ticket = state.next;
+        state.next += 1;
+        state.preparing.insert(ticket);
+        Ok(Pending {
+            queue: Arc::clone(self),
+            ticket,
+        })
+    }
+
+    pub(super) fn admit(&self, server: bool, origin: Origin, pending: Pending) -> Result<Slot<'_>> {
+        self.acquire(server, origin, Some(&pending), || true)
     }
 
     pub(super) fn enter(&self, server: bool, origin: Origin) -> Result<Slot<'_>> {
-        self.enter_if(server, origin, || true)
+        self.acquire(server, origin, None, || true)
     }
 
-    pub(super) fn enter_if(
+    pub(super) fn acquire(
         &self,
         server: bool,
         origin: Origin,
+        pending: Option<&Pending>,
         ready: impl FnOnce() -> bool,
     ) -> Result<Slot<'_>> {
         let mut state = self.lock();
@@ -70,12 +118,13 @@ impl LaunchQueue {
         if state.paused != 0 || !ready() {
             return Err(cancelled());
         }
-        if state.waiting.len() >= MAX_WAITING {
-            return Err(Error::new(
-                ErrorCode::InvalidArgument,
-                "agent startup queue is full, retry after a launch finishes",
-            ));
+        if let Some(pending) = pending
+            && (!std::ptr::eq(self, pending.queue.as_ref())
+                || !state.preparing.remove(&pending.ticket))
+        {
+            return Err(cancelled());
         }
+        state.check_capacity()?;
         let ticket = state.next;
         state.next += 1;
         state.waiting.push_back(Request {
@@ -125,6 +174,7 @@ impl LaunchQueue {
     pub(super) fn pause(&self) -> Pause<'_> {
         let mut state = self.lock();
         state.paused += 1;
+        state.preparing.clear();
         state.waiting.clear();
         self.changed.notify_all();
         while state.active != 0 {
@@ -265,5 +315,31 @@ mod tests {
         });
         assert!(supervisor.list().is_empty());
         assert!(!supervisor.has_running());
+    }
+
+    #[test]
+    fn dừng_khi_đang_tra_lịch_sử_không_thể_mở_muộn() {
+        let queue = std::sync::Arc::new(LaunchQueue::default());
+        let pending = queue.prepare().unwrap();
+        assert!(queue.busy());
+        drop(queue.pause());
+        assert!(!queue.busy());
+        assert!(queue.admit(false, Origin::Resume, pending).is_err());
+        let fresh = queue.prepare().unwrap();
+        assert!(queue.admit(false, Origin::Resume, fresh).is_ok());
+    }
+
+    #[test]
+    fn yêu_cầu_đang_chuẩn_bị_tính_vào_hạn_mức_và_trả_chỗ_khi_lỗi() {
+        let queue = Arc::new(LaunchQueue::default());
+        let mut pending: Vec<_> = (0..MAX_WAITING).map(|_| queue.prepare().unwrap()).collect();
+        assert!(queue.prepare().is_err());
+        drop(pending.pop());
+        let replacement = queue.prepare().unwrap();
+        let slot = queue.admit(false, Origin::New, replacement).unwrap();
+        assert!(queue.prepare().is_ok());
+        drop(slot);
+        drop(pending);
+        assert!(!queue.busy());
     }
 }

@@ -72,7 +72,7 @@ impl AgentSessionInfo {
 }
 
 pub struct AgentSupervisor {
-    pub(super) launches: LaunchQueue,
+    pub(super) launches: Arc<LaunchQueue>,
     pub(super) pty: Arc<Supervisor>,
     hook_state: PathBuf,
     sandbox_program: PathBuf,
@@ -209,7 +209,7 @@ impl AgentSupervisor {
             pty,
             hook_state,
             sandbox_program: PathBuf::from(SANDBOX_PROGRAM),
-            launches: LaunchQueue::default(),
+            launches: Arc::default(),
             hook_cache: Mutex::new(hook_cache),
             sessions: Mutex::new(HashMap::new()),
         }

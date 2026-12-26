@@ -710,6 +710,30 @@ fn setup_repository(
         .map_or(selected, |worktree| Path::new(&worktree.path).to_path_buf()))
 }
 
+async fn launch_agent<R: Runtime>(
+    command: &'static str,
+    app: AppHandle<R>,
+    run: impl FnOnce(AppHandle<R>, crate::agents::Pending) -> Result<AgentSessionInfo> + Send + 'static,
+) -> Answer<AgentSessionInfo> {
+    let request = Request::start(command);
+    let failure = |error: Error| {
+        Box::new(Failure {
+            error: (&error).into(),
+            meta: request.meta(None, None),
+        })
+    };
+    let pending = app
+        .state::<AgentRuntime>()
+        .prepare_launch()
+        .map_err(failure)?;
+    tauri::async_runtime::spawn_blocking(move || run(app, pending))
+        .await
+        .map_err(|error| {
+            failure(Error::new(ErrorCode::Internal, "agent startup stopped early").caused_by(error))
+        })?
+        .map_err(failure)
+}
+
 #[tauri::command(async, rename_all = "snake_case")]
 pub async fn create_agent_session<R: Runtime>(
     worktree: String,
@@ -718,23 +742,21 @@ pub async fn create_agent_session<R: Runtime>(
     run_setup: Option<bool>,
     app: AppHandle<R>,
 ) -> Answer<AgentSessionInfo> {
-    let result = tauri::async_runtime::spawn_blocking(move || {
+    launch_agent("create_agent_session", app, move |app, pending| {
         let agents = app.state::<AgentRuntime>();
         let selection = app.state::<Selection>();
         let from = Place::find(&selection, &agents.registry, &worktree)?.folder()?;
-        agents.create_and_start(&AgentRequest {
-            agent: &agent,
-            from: &from,
-            place: &place,
-            run_setup: run_setup.unwrap_or(false),
-        })
+        agents.create_prepared(
+            &AgentRequest {
+                agent: &agent,
+                from: &from,
+                place: &place,
+                run_setup: run_setup.unwrap_or(false),
+            },
+            pending,
+        )
     })
-    .await;
-    answer("create_agent_session", |_| {
-        result.map_err(|error| {
-            Error::new(ErrorCode::Internal, "agent startup stopped early").caused_by(error)
-        })?
-    })
+    .await
 }
 
 #[tauri::command(async)]
@@ -1064,19 +1086,14 @@ pub async fn resume_past_session<R: Runtime>(
     id: String,
     app: AppHandle<R>,
 ) -> Answer<AgentSessionInfo> {
-    let result = tauri::async_runtime::spawn_blocking(move || {
+    launch_agent("resume_past_session", app, move |app, pending| {
         let agents = app.state::<AgentRuntime>();
         let selection = app.state::<Selection>();
         let past = app.state::<PastSessions>();
         let folders = allowed_folders(&selection, &agents.registry)?;
-        agents.resume(&past.find(&folders, &id)?)
+        agents.resume_prepared(&past.find(&folders, &id)?, pending)
     })
-    .await;
-    answer("resume_past_session", |_| {
-        result.map_err(|error| {
-            Error::new(ErrorCode::Internal, "agent startup stopped early").caused_by(error)
-        })?
-    })
+    .await
 }
 
 fn pick_folder<R: Runtime>(app: &AppHandle<R>) -> Result<Option<PathBuf>> {
