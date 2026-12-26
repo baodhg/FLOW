@@ -60,6 +60,12 @@ impl Desk {
         let settings = base.join("settings.json");
         let saved = json!({ "agents": agents, "worktree_directory": base.join("trees") });
         fs::write(&settings, saved.to_string()).unwrap();
+        Self::restore(parent)
+    }
+
+    fn restore(parent: TempDir) -> Self {
+        let base = parent.path().canonicalize().unwrap();
+        let settings = base.join("settings.json");
         let selection = Selection::default();
         selection.choose(&base.join("open")).unwrap();
         let app = flow_desk::configure(
@@ -582,4 +588,94 @@ fn phiên_giữ_lựa_chọn_riêng_và_tiếp_tục_kiểm_lại_fast() {
     assert!(desk.recorded("claude").contains(r#"{"fastMode":false}"#));
     set("opus", "fast");
     assert!(message(&desk.resume(CLAUDE_ID).unwrap_err()).contains("fast mode"));
+}
+
+#[test]
+fn cli_mất_kết_nối_giữ_mã_cuối_và_chỉ_tiếp_tục_khi_được_yêu_cầu() {
+    let desk = Desk::open();
+    let repo = desk.base.join("open/repo");
+    desk.claude(CLAUDE_ID, &repo);
+    let program = desk.base.join("bin/claude");
+    let script = fs::read_to_string(&program).unwrap();
+    fs::write(
+        &program,
+        script.replace(
+            "sleep 60",
+            "while [ ! -f disconnect ]; do sleep 0.05; done; exit 75",
+        ),
+    )
+    .unwrap();
+    let first = desk.start_in_repo("claude");
+    let key = desk.hook_key("claude");
+    desk.emit(&key, "waiting", &claude_hook(CLAUDE_ID));
+    assert_eq!(desk.live(&first)["agent_session_id"], CLAUDE_ID);
+    fs::write(repo.join("disconnect"), "").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let ended = desk.live(&first);
+        if ended["state"] == "failed" {
+            assert_eq!(ended["exit_code"], 75);
+            assert_eq!(ended["agent_session_id"], CLAUDE_ID);
+            assert!(ended["question"].is_null());
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    desk.emit(&key, "working", &claude_hook(PLAIN_ID));
+    assert_eq!(desk.live(&first)["agent_session_id"], CLAUDE_ID);
+    assert!(!desk.base.join("bin/claude.seen.hook").exists());
+    fs::write(&program, script).unwrap();
+    desk.list();
+    let next = desk.resume(CLAUDE_ID).unwrap();
+    assert_ne!(first["id"], next["id"]);
+    assert_eq!(next["resumed_from"], CLAUDE_ID);
+    assert!(message(&desk.resume(CLAUDE_ID).unwrap_err()).contains("already running"));
+}
+
+#[test]
+fn cli_im_lặng_phải_dừng_trước_khi_nối_lại_và_không_nhận_hook_muộn() {
+    let desk = Desk::open();
+    desk.codex(CODEX_ID, &desk.base.join("open/repo"));
+    desk.list();
+    let first = desk.start_in_repo("codex");
+    let key = desk.hook_key("codex");
+    desk.emit(&key, "waiting", &codex_hook(CODEX_ID));
+    assert!(message(&desk.resume(CODEX_ID).unwrap_err()).contains("already running"));
+    desk.call("stop_agent_session", json!({"id":first["id"]}))
+        .unwrap();
+    desk.emit(&key, "done", &codex_hook(PLAIN_ID));
+    let stopped = desk.live(&first);
+    assert_eq!(stopped["agent_session_id"], CODEX_ID);
+    assert_eq!(stopped["state"], "stopped");
+    assert!(stopped["question"].is_null());
+    assert_eq!(desk.resume(CODEX_ID).unwrap()["resumed_from"], CODEX_ID);
+}
+
+#[test]
+fn mở_lại_desk_chỉ_nối_lại_khi_chọn_lịch_sử_và_không_chạy_lặp() {
+    let desk = Desk::open();
+    desk.claude(CLAUDE_ID, &desk.base.join("open/repo"));
+    desk.list();
+    let first = desk.resume(CLAUDE_ID).unwrap();
+    desk.hook_key("claude");
+    desk.call("stop_agent_session", json!({"id":first["id"]}))
+        .unwrap();
+    let Desk {
+        app,
+        _parent: parent,
+        ..
+    } = desk;
+    drop(app);
+    let desk = Desk::restore(parent);
+    assert_eq!(
+        desk.call("list_agent_sessions", json!({})).unwrap(),
+        json!([])
+    );
+    assert_eq!(desk.list()["total"], 1);
+    assert!(!desk.base.join("bin/claude.seen.hook").exists());
+    let restored = desk.resume(CLAUDE_ID).unwrap();
+    assert_eq!(restored["resumed_from"], CLAUDE_ID);
+    desk.hook_key("claude");
+    assert!(message(&desk.resume(CLAUDE_ID).unwrap_err()).contains("already running"));
 }

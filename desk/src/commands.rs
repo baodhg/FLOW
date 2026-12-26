@@ -717,13 +717,14 @@ type LaunchAnswer = std::result::Result<AgentSessionInfo, Box<AgentLaunchFailure
 async fn launch_agent<R: Runtime>(
     command: &'static str,
     app: AppHandle<R>,
+    resume_id: Option<String>,
     run: impl FnOnce(AppHandle<R>, crate::agents::Pending) -> Result<AgentSessionInfo> + Send + 'static,
 ) -> LaunchAnswer {
     let request = Request::start(command);
     let failure = |error| Box::new(AgentLaunchFailure::new(&request, error));
     let pending = app
         .state::<AgentRuntime>()
-        .prepare_launch()
+        .prepare_launch(resume_id.as_deref())
         .map_err(failure)?;
     tauri::async_runtime::spawn_blocking(move || run(app, pending))
         .await
@@ -742,7 +743,7 @@ pub async fn create_agent_session<R: Runtime>(
     codex_stdio: Option<bool>,
     app: AppHandle<R>,
 ) -> LaunchAnswer {
-    launch_agent("create_agent_session", app, move |app, pending| {
+    launch_agent("create_agent_session", app, None, move |app, pending| {
         let agents = app.state::<AgentRuntime>();
         let selection = app.state::<Selection>();
         let from = Place::find(&selection, &agents.registry, &worktree)?.folder()?;
@@ -1106,13 +1107,18 @@ pub fn read_past_session(
 
 #[tauri::command(async)]
 pub async fn resume_past_session<R: Runtime>(id: String, app: AppHandle<R>) -> LaunchAnswer {
-    launch_agent("resume_past_session", app, move |app, pending| {
-        let agents = app.state::<AgentRuntime>();
-        let selection = app.state::<Selection>();
-        let past = app.state::<PastSessions>();
-        let folders = allowed_folders(&selection, &agents.registry)?;
-        agents.resume_prepared(&past.find(&folders, &id)?, pending)
-    })
+    launch_agent(
+        "resume_past_session",
+        app,
+        Some(id.clone()),
+        move |app, pending| {
+            let agents = app.state::<AgentRuntime>();
+            let selection = app.state::<Selection>();
+            let past = app.state::<PastSessions>();
+            let folders = allowed_folders(&selection, &agents.registry)?;
+            agents.resume_prepared(&past.find(&folders, &id)?, pending)
+        },
+    )
     .await
 }
 
@@ -1176,6 +1182,7 @@ mod tests {
             let failed = tauri::async_runtime::block_on(super::launch_agent(
                 command,
                 app.handle().clone(),
+                (command == "resume_past_session").then(|| "past".to_owned()),
                 move |_, _| {
                     count.fetch_add(1, Ordering::Relaxed);
                     Err(Error::new(ErrorCode::ModelLoading, "model is loading"))
