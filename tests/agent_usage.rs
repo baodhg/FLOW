@@ -234,3 +234,20 @@ fn phiên_ngoài_vùng_chỉ_nêu_tên_thư_mục_và_giấu_tên_home() {
         assert!(!text.contains(hidden))
     }
 }
+
+#[test]
+fn nguồn_token_cần_cả_khai_báo_và_sự_cho_phép() {
+    let home = TempDir::new().unwrap();
+    write(home.path(), ".claude/projects/a/main.jsonl", &[json!({})]);
+    let mut reader = AgentUsage::with_sources(home.path().into(), [Source::Claude, Source::Claude]);
+    let off = reader.read_at(&[Source::Codex], &[], NOW);
+    assert_eq!(off.sources.len(), 1);
+    assert!(!off.sources[0].enabled);
+    assert_eq!(off.sources[0].files, 0);
+    let on = reader.read_at(&Source::ALL, &[], NOW);
+    assert_eq!(on.sources.len(), 1);
+    assert_eq!(on.sources[0].files, 1);
+    assert_eq!(on.sources[0].agent, "claude");
+    let none = AgentUsage::with_sources(home.path().into(), []).read_at(&Source::ALL, &[], NOW);
+    assert!(none.sources.is_empty());
+}
