@@ -308,7 +308,7 @@ FLOW Harness là phần tuỳ chọn. Có nó thì ngữ cảnh kèm luật, pla
 
 | Phép đo | Kết quả | Điều kiện |
 |---|---|---|
-| Dung lượng Desk | 15,5 MiB | Bản release dựng từ `4767e82`, ngày 2026-12-25 |
+| Dung lượng Desk | 14,4 MiB | Gói ứng dụng release dựng từ `8aafb84`, đã bỏ bảng ký hiệu, ngày 2026-12-26 |
 | Từ lúc mở tới khi Desk dùng được | Trung vị 366 ms trong chín lần mở | Cùng bản dựng, macOS 27.3, cắm điện, Docker Desktop và Orca đang mở, repo thử gồm bốn tệp. Lần mở đầu ngay sau khi dựng chậm hơn |
 | Câu `ask` trả lời đúng | 51/60 | Bản `7ec47e2`, Qwen3.6 35B-A3B UD-IQ4_XS, cấu hình mặc định, ngày 2026-12-26 |
 | Trích dẫn khớp nguyên văn | 116/116 | Cùng lượt đo trên |
