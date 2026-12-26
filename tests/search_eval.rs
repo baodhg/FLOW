@@ -112,6 +112,11 @@ fn search(repo: &Path, query: &str, rewrite: bool) -> Result<Search, String> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_flow-local"));
     command.args(["search", "--json", "--limit"]);
     command.arg(RESULTS_PER_SEARCH.to_string());
+    if enabled("FLOW_EVAL_SEMANTIC") {
+        let home =
+            std::env::var_os("FLOW_EVAL_HOME").expect("set FLOW_EVAL_HOME to a temporary folder");
+        command.arg("--semantic").env("HOME", home);
+    }
     if rewrite {
         command.arg("--rewrite");
     }
@@ -300,11 +305,12 @@ fn đo_tỉ_lệ_tìm_thấy_tệp_bằng_chứng_trong_năm_đoạn_đầu() {
         Suite::Ask { questions } | Suite::Development(questions) => questions,
     };
     let rewrite = enabled("FLOW_EVAL_REWRITE");
+    let semantic = enabled("FLOW_EVAL_SEMANTIC");
     let model =
         enabled("FLOW_EVAL_MULTI_SEARCH").then(|| LlamaServer::new(MODEL_ADDRESS.parse().unwrap()));
     assert!(
-        !(rewrite && model.is_some()),
-        "FLOW_EVAL_MULTI_SEARCH uses the default search; unset FLOW_EVAL_REWRITE"
+        !((rewrite || semantic) && model.is_some()),
+        "FLOW_EVAL_MULTI_SEARCH uses the default search; unset FLOW_EVAL_REWRITE and FLOW_EVAL_SEMANTIC"
     );
     let limit = if model.is_some() { MAX_SEARCHES } else { 1 };
     println!(
@@ -354,7 +360,7 @@ fn đo_tỉ_lệ_tìm_thấy_tệp_bằng_chứng_trong_năm_đoạn_đầu() {
     }
     assert!(!results.is_empty(), "no questions with evidence");
     println!(
-        "Rewrite {rewrite}, up to {limit} searches, skipped {skipped} questions without evidence"
+        "Rewrite {rewrite}, semantic {semantic}, up to {limit} searches, skipped {skipped} questions without evidence"
     );
     print_row("All", &all);
     for ((repo, language), row) in results {

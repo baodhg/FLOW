@@ -41,6 +41,10 @@ Giới hạn đoạn trích mặc định là 8, từ 1 đến 20. Từ chối t
 
 Khi `search --rewrite --json` thành công, trường `model_terms` cùng cấp với `data` liệt kê các từ mới thực sự dùng để tính điểm, theo thứ tự thêm. Ví dụ, `refreshToken` có thể thêm `["refreshtoken", "refresh", "token"]`. Định danh được tách và rút gọn như mã nguồn, nên số từ có thể vượt số định danh. Nếu mọi từ đã có sau lớp 1, mảng rỗng. Trường này vắng khi tìm thường và trong MCP. Lỗi máy chủ hoặc đầu ra model sai định dạng trả lỗi của nhóm model, mã thoát 4.
 
+### Điểm khi tìm theo nghĩa
+
+`search --semantic` giữ nguyên cấu trúc đầu ra. `score` là điểm kết hợp thứ hạng, chỉ so được giữa các kết quả của cùng một lần tìm. `total` tính mọi đoạn có thể hiện, kể cả đoạn không chứa từ nào của câu tìm, và `results_capped` đếm cả đoạn bị ẩn trong số đó. Máy chủ embedding không chạy, chưa bật `--embedding` hoặc trả vector sai thì lệnh báo lỗi của nhóm model, mã thoát 4. Không đọc hoặc ghi được cache thì lệnh báo lỗi `internal` kèm nguyên nhân, mã thoát 1. Lệnh không tự quay về tìm thường.
+
 ## Lỗi
 
 ```json
@@ -48,7 +52,7 @@ Khi `search --rewrite --json` thành công, trường `model_terms` cùng cấp 
   "error": {
     "code": "model_unreachable",
     "message": "cannot reach the model server at 127.0.0.1:8080",
-    "hint": "start llama-server, or check --server",
+    "hint": "start llama-server, or check the server address",
     "causes": ["Connection refused"]
   },
   "meta": { "schema_version": 1, "tool_version": "0.1.0", "command": "bench", "request_id": "0f8c2a71d4e6b093", "generated_at": "2026-12-24T03:00:00Z", "duration_ms": 3 }
@@ -86,6 +90,7 @@ Tham số: `--limit`, từ 1 đến 100, và `--cursor` lấy từ `next_cursor`
 
 - Con trỏ là chuỗi mờ, gồm vị trí, dấu vân tay của câu tìm và của các tệp đã đọc.
 - Với `search --rewrite`, truyền lại cờ ở mỗi trang. CLI gọi lại model và tính cả danh sách từ mới vào dấu vân tay. Nếu danh sách thay đổi, CLI trả `cursor_invalid`. Hãy tìm lại từ trang đầu.
+- Với `search --semantic`, cũng truyền lại cờ ở mỗi trang. Dấu vân tay gồm định danh model, nên bỏ cờ hoặc đổi model giữa chừng trả `cursor_invalid`.
 - Repo thay đổi giữa hai trang thì trả lỗi `cursor_stale`, không trả trang có thể trùng hoặc thiếu mục.
 - Con trỏ chỉ dùng trong lúc lật trang; bản FLOW khác có thể từ chối.
 - Thứ tự cố định: điểm giảm dần, rồi đường dẫn, rồi dòng.

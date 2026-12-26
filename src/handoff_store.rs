@@ -1,151 +1,42 @@
 use std::fs::File;
-use std::io::Write;
-use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
-use rustix::fs::{AtFlags, Dir, Mode, OFlags, mkdirat, openat, renameat, statat, unlinkat};
-use rustix::io::Errno;
+use rustix::fs::{AtFlags, Dir, unlinkat};
 use sha2::{Digest, Sha256};
 
 use crate::handoff::Handoff;
+use crate::private_store::{PrivateStore, hex, open_file, replace};
+
+const FOLDER: &str = "handoffs";
 
 pub struct HandoffStore {
-    root: PathBuf,
-    home: PathBuf,
-    home_dir: File,
-    scope: String,
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-fn scope(path: &Path) -> Result<String> {
-    let meta = path
-        .symlink_metadata()
-        .context("cannot inspect repository")?;
-    ensure!(meta.is_dir(), "expected a repository directory");
-    let hash = Sha256::new()
-        .chain_update(path.as_os_str().as_encoded_bytes())
-        .chain_update(meta.dev().to_le_bytes())
-        .chain_update(meta.ino().to_le_bytes())
-        .finalize();
-    Ok(format!("{}-", hex(&hash)))
-}
-
-fn check_private(file: &File, directory: bool) -> Result<()> {
-    let info = file.metadata()?;
-    let expected = if directory { 0o700 } else { 0o600 };
-    ensure!(
-        info.uid() == rustix::process::geteuid().as_raw()
-            && info.mode() & 0o7777 == expected
-            && (if directory {
-                info.is_dir()
-            } else {
-                info.is_file() && info.nlink() == 1
-            }),
-        "expected an owner-only handoff {} with mode {expected:o}",
-        if directory { "directory" } else { "file" }
-    );
-    Ok(())
-}
-
-fn child(parent: &File, name: &str, create: bool) -> Result<Option<File>> {
-    if create {
-        match mkdirat(parent, name, Mode::RWXU) {
-            Ok(()) | Err(Errno::EXIST) => (),
-            Err(error) => return Err(error).context("cannot create private directory"),
-        }
-    }
-    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::DIRECTORY | OFlags::NOFOLLOW;
-    let file = match openat(parent, name, flags, Mode::empty()) {
-        Ok(fd) => File::from(fd),
-        Err(Errno::NOENT) if !create => return Ok(None),
-        Err(error) => return Err(error).context("cannot open private directory"),
-    };
-    check_private(&file, true)?;
-    ensure!(
-        matches!(
-            statat(&file, ".git", AtFlags::SYMLINK_NOFOLLOW),
-            Err(Errno::NOENT)
-        ),
-        "cannot store handoffs inside a repository"
-    );
-    Ok(Some(file))
+    files: PrivateStore,
 }
 
 impl HandoffStore {
     pub fn for_repo(path: &Path) -> Result<Self> {
-        let home = std::env::var_os("HOME").context("missing HOME")?;
-        Self::open(path, Path::new(&home))
+        let files = PrivateStore::for_repo(path, FOLDER)?;
+        Ok(Self { files })
     }
 
     pub fn open(path: &Path, home: &Path) -> Result<Self> {
-        ensure!(home.is_absolute(), "HOME must be absolute");
-        let root = path.canonicalize().context("cannot locate repository")?;
-        let home = home
-            .canonicalize()
-            .context("cannot locate home directory")?;
-        let directory = home.join(".flow-local");
-        ensure!(
-            !directory.starts_with(&root) && !root.starts_with(&directory),
-            "handoffs must be outside the repository"
-        );
-        let scope = scope(&root)?;
-        let home_dir = File::open(&home)?;
-        ensure!(
-            home_dir.metadata()?.is_dir()
-                && home_dir.metadata()?.uid() == rustix::process::geteuid().as_raw(),
-            "home must belong to the current user"
-        );
-        Ok(Self {
-            root,
-            home,
-            home_dir,
-            scope,
-        })
+        let files = PrivateStore::open(path, home, FOLDER)?;
+        Ok(Self { files })
     }
 
     pub fn root(&self) -> &Path {
-        &self.root
-    }
-
-    fn directory(&self, create: bool) -> Result<Option<File>> {
-        ensure!(scope(&self.root)? == self.scope, "repository changed");
-        for ancestor in self.home.ancestors() {
-            ensure!(
-                matches!(ancestor.join(".git").symlink_metadata(),Err(e) if e.kind()==std::io::ErrorKind::NotFound),
-                "cannot guarantee handoffs are outside a repository"
-            );
-        }
-        let original = self.home_dir.metadata()?;
-        let current = self.home.symlink_metadata()?;
-        ensure!(
-            current.is_dir()
-                && current.dev() == original.dev()
-                && current.ino() == original.ino()
-                && self.home.canonicalize()? == self.home,
-            "home directory changed"
-        );
-        let Some(parent) = child(&self.home_dir, ".flow-local", create)? else {
-            return Ok(None);
-        };
-        child(&parent, "handoffs", create)
+        self.files.root()
     }
 
     fn filename(&self, id: &str) -> String {
-        format!("{}{}.json", self.scope, hex(&Sha256::digest(id)))
+        format!("{}{}.json", self.files.scope(), hex(&Sha256::digest(id)))
     }
 
     fn read_entry(&self, directory: &File, name: &str) -> Result<Option<Handoff>> {
-        let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
-        let file = match openat(directory, name, flags, Mode::empty()) {
-            Ok(fd) => File::from(fd),
-            Err(Errno::NOENT) => return Ok(None),
-            Err(error) => return Err(error).context("cannot open handoff file"),
+        let Some(file) = open_file(directory, name)? else {
+            return Ok(None);
         };
-        check_private(&file, false)?;
         let record = Handoff::read(file)?;
         ensure!(
             self.filename(record.task_id()) == name,
@@ -155,7 +46,7 @@ impl HandoffStore {
     }
 
     pub fn load(&self, id: &str) -> Result<Option<Handoff>> {
-        let Some(directory) = self.directory(false)? else {
+        let Some(directory) = self.files.directory(false)? else {
             return Ok(None);
         };
         self.read_entry(&directory, &self.filename(id))
@@ -163,13 +54,13 @@ impl HandoffStore {
 
     pub fn list(&self) -> Result<Vec<(String, String)>> {
         let mut entries = Vec::new();
-        if let Some(directory) = self.directory(false)? {
+        if let Some(directory) = self.files.directory(false)? {
             for item in Dir::read_from(&directory)? {
                 let item = item?;
                 let Ok(name) = item.file_name().to_str() else {
                     continue;
                 };
-                if name.starts_with(&self.scope) && name.ends_with(".json") {
+                if name.starts_with(self.files.scope()) && name.ends_with(".json") {
                     let record = self
                         .read_entry(&directory, name)?
                         .context("handoff disappeared while listing")?;
@@ -188,6 +79,7 @@ impl HandoffStore {
             "cannot change the task ID"
         );
         let directory = self
+            .files
             .directory(previous.is_none())?
             .context("handoff directory disappeared")?;
         directory.lock().context("cannot lock handoff directory")?;
@@ -209,30 +101,6 @@ impl HandoffStore {
     }
 }
 
-fn replace(directory: &File, name: &str, content: &[u8]) -> Result<()> {
-    let nonce = getrandom::u64().map_err(|_| anyhow::anyhow!("cannot generate temporary name"))?;
-    let temp = format!(".{nonce:016x}.tmp");
-    let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC | OFlags::NOFOLLOW;
-    let mut file = File::from(openat(
-        directory,
-        temp.as_str(),
-        flags,
-        Mode::RUSR | Mode::WUSR,
-    )?);
-    let mut write = || -> Result<()> {
-        check_private(&file, false)?;
-        file.write_all(content)?;
-        file.sync_all()?;
-        renameat(directory, temp.as_str(), directory, name)?;
-        Ok(())
-    };
-    if let Err(error) = write() {
-        unlinkat(directory, temp.as_str(), AtFlags::empty())
-            .context("save failed and could not remove temporary handoff")?;
-        return Err(error).context("cannot save handoff");
-    }
-    Ok(())
-}
 #[cfg(test)]
 mod tests {
     use super::*;

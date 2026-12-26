@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
-use model_server::{chat_body, respond_with};
+use model_server::{chat_body, respond_each, respond_with};
 use serde_json::Value;
 use tempfile::TempDir;
 
@@ -1140,4 +1140,328 @@ fn viết_lại_từ_chối_lời_gọi_công_cụ_và_json_bị_cắt() {
         assert!(!reply.to_string().contains("forged"));
         assert!(reply.get("data").is_none());
     }
+}
+
+struct Embedder {
+    server: String,
+    inputs: std::sync::mpsc::Receiver<String>,
+}
+
+impl Embedder {
+    fn start() -> Self {
+        Self::with_weight(1.0)
+    }
+
+    fn with_weight(weight: f64) -> Self {
+        let (sender, inputs) = std::sync::mpsc::channel();
+        let server = respond_with("200 OK", move |body| {
+            if body.is_empty() {
+                return serde_json::json!({
+                    "model_path": "/models/fake.gguf",
+                    "build_info": "b1",
+                    "data": [{"meta": {"size": 10, "n_params": 20}}]
+                })
+                .to_string();
+            }
+            let request: Value = serde_json::from_slice(body).unwrap();
+            if let Some(content) = request["content"].as_str() {
+                let count = content.split_whitespace().count();
+                return serde_json::json!({ "tokens": vec![1; count] }).to_string();
+            }
+            let texts = request["input"].as_array().unwrap();
+            let data: Vec<Value> = texts
+                .iter()
+                .enumerate()
+                .rev()
+                .map(|(index, text)| {
+                    let text = text.as_str().unwrap();
+                    sender.send(text.to_owned()).unwrap();
+                    let has = |word: &str| f64::from(u8::from(text.contains(word)));
+                    let renewal = has("chuông") * 2.0 + has("bell");
+                    serde_json::json!({"index": index, "embedding": [renewal, 1.0, has("tail") + weight - 1.0]})
+                })
+                .collect();
+            serde_json::json!({ "data": data }).to_string()
+        });
+        Self { server, inputs }
+    }
+
+    fn search(&self, repo: &Path, home: &Path, extra: &[&str]) -> Output {
+        semantic(repo, home, &self.server, extra)
+    }
+
+    fn passages(&self) -> Vec<String> {
+        self.inputs
+            .try_iter()
+            .filter(|text| text.starts_with("title: "))
+            .collect()
+    }
+}
+
+fn semantic(repo: &Path, home: &Path, server: &str, extra: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .args(["search", "rung chuông", "--json", "--semantic"])
+        .args(["--embedding-server", server, "--repo"])
+        .arg(repo)
+        .args(extra)
+        .env("HOME", home)
+        .output()
+        .unwrap()
+}
+
+fn bell_repository() -> TempDir {
+    let repo = TempDir::new().unwrap();
+    fs::create_dir(repo.path().join("locales")).unwrap();
+    for (path, text) in [
+        ("locales/vi.ts", "export const label = 'rung chuông';\n"),
+        ("alarm.rs", "fn bell() {}\n"),
+        ("other.rs", "fn unrelated() {}\n"),
+    ] {
+        fs::write(repo.path().join(path), text).unwrap();
+    }
+    repo
+}
+
+fn cache_files(home: &Path) -> Vec<std::path::PathBuf> {
+    fs::read_dir(home.join(".flow-local/embeddings"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect()
+}
+
+#[test]
+fn tìm_theo_nghĩa_đưa_mã_tiếng_anh_lên_trên_bản_dịch_tiếng_việt() {
+    let (repo, home) = (bell_repository(), TempDir::new().unwrap());
+    let plain = json(&run(repo.path(), &["search", "rung chuông", "--json"]));
+    assert_eq!(plain["data"][0]["path"], "locales/vi.ts");
+    let embedder = Embedder::start();
+    let output = embedder.search(repo.path(), home.path(), &[]);
+    let reply = json(&output);
+    assert!(output.status.success(), "{reply}");
+    assert_eq!(reply["data"][0]["path"], "alarm.rs", "{reply}");
+    assert_eq!(reply["meta"]["page"]["total"], 3);
+    let inputs: Vec<String> = embedder.inputs.try_iter().collect();
+    assert!(inputs.contains(&"task: code retrieval | query: rung chuông".to_owned()));
+    assert!(inputs.contains(&"title: alarm.rs | text: fn bell() {}".to_owned()));
+}
+
+#[test]
+fn tìm_theo_nghĩa_dùng_lại_vector_và_chỉ_tính_lại_đoạn_đổi_nội_dung() {
+    let (repo, home) = (bell_repository(), TempDir::new().unwrap());
+    let embedder = Embedder::start();
+    let first = json(&embedder.search(repo.path(), home.path(), &[]));
+    assert_eq!(embedder.passages().len(), 3);
+    let size = fs::metadata(&cache_files(home.path())[0]).unwrap().len();
+    let second = json(&embedder.search(repo.path(), home.path(), &[]));
+    assert!(embedder.passages().is_empty());
+    assert_eq!(first["data"], second["data"]);
+    fs::write(repo.path().join("other.rs"), "fn changed() {}\n").unwrap();
+    embedder.search(repo.path(), home.path(), &[]);
+    let passages = embedder.passages();
+    assert_eq!(passages.len(), 1, "{passages:?}");
+    assert!(passages[0].contains("changed"));
+    let files = cache_files(home.path());
+    assert_eq!(files.len(), 1);
+    assert_eq!(fs::metadata(&files[0]).unwrap().len(), size);
+}
+
+#[cfg(unix)]
+#[test]
+fn cache_vector_chỉ_chủ_máy_đọc_được_và_không_chứa_văn_bản_mã() {
+    use std::os::unix::fs::PermissionsExt;
+    let (repo, home) = (bell_repository(), TempDir::new().unwrap());
+    let embedder = Embedder::start();
+    embedder.search(repo.path(), home.path(), &[]);
+    let file = cache_files(home.path()).remove(0);
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&file), 0o600);
+    assert_eq!(mode(file.parent().unwrap()), 0o700);
+    assert_eq!(mode(&home.path().join(".flow-local")), 0o700);
+    let bytes = fs::read(&file).unwrap();
+    for text in ["bell", "alarm", "unrelated", "locales", "fake.gguf"] {
+        assert!(
+            !bytes
+                .windows(text.len())
+                .any(|part| part == text.as_bytes())
+        );
+    }
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+    let output = embedder.search(repo.path(), home.path(), &[]);
+    assert_eq!(output.status.code(), Some(1));
+    let causes = json(&output)["error"]["causes"].to_string();
+    assert!(causes.contains("mode 600"), "{causes}");
+}
+
+#[test]
+fn cache_vector_hỏng_thì_dựng_lại_và_báo_trong_log() {
+    let (repo, home) = (bell_repository(), TempDir::new().unwrap());
+    let embedder = Embedder::start();
+    let first = json(&embedder.search(repo.path(), home.path(), &[]));
+    embedder.passages();
+    let file = cache_files(home.path()).remove(0);
+    let intact = fs::read(&file).unwrap();
+    fs::write(&file, &intact[..intact.len() - 1]).unwrap();
+    let output = embedder.search(repo.path(), home.path(), &[]);
+    assert_eq!(json(&output)["data"], first["data"]);
+    assert!(stderr(&output).contains("embedding cache is damaged"));
+    assert_eq!(embedder.passages().len(), 3);
+    assert_eq!(fs::read(&file).unwrap(), intact);
+}
+
+#[test]
+fn tìm_theo_nghĩa_che_dòng_bí_mật_trước_khi_gửi_cho_model() {
+    let (repo, home) = (bell_repository(), TempDir::new().unwrap());
+    fs::write(
+        repo.path().join("login.rs"),
+        "fn login() {\n    let password = \"hunter2-forged\";\n}\n",
+    )
+    .unwrap();
+    let embedder = Embedder::start();
+    let output = embedder.search(repo.path(), home.path(), &[]);
+    assert!(output.status.success());
+    let passages = embedder.passages();
+    assert!(!passages.concat().contains("forged"));
+    let login = passages.iter().find(|text| text.contains("fn login"));
+    assert!(login.unwrap().contains("[redacted]"));
+}
+
+#[test]
+fn đoạn_dài_được_chia_nhỏ_khi_gửi_mà_không_mất_phần_nào() {
+    let (repo, home) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let words: Vec<String> = (0..1100).map(|number| format!("w{number}")).collect();
+    let text = format!("{}\ntail", words.join(" "));
+    fs::write(repo.path().join("long.md"), &text).unwrap();
+    let embedder = Embedder::start();
+    let output = embedder.search(repo.path(), home.path(), &[]);
+    assert!(output.status.success(), "{}", json(&output));
+    let passages = embedder.passages();
+    assert!(passages.len() > 1);
+    assert!(
+        passages
+            .iter()
+            .all(|part| part.split_whitespace().count() <= 500)
+    );
+    let sent: std::collections::HashSet<&str> = passages
+        .iter()
+        .flat_map(|part| part.split_whitespace())
+        .collect();
+    assert!(text.split_whitespace().all(|word| sent.contains(word)));
+}
+
+#[test]
+fn tìm_theo_nghĩa_báo_lỗi_rõ_và_không_quay_về_tìm_thường() {
+    let (repo, home) = (bell_repository(), TempDir::new().unwrap());
+    let described = r#"{"model_path":"/m/fake.gguf","build_info":"b1","data":[{"meta":{"size":1,"n_params":1}}]}"#;
+    let vectors = |data: &'static str| {
+        respond_each(move |body| {
+            let reply = if body.is_empty() {
+                described.to_owned()
+            } else {
+                format!("{{\"data\":{data}}}")
+            };
+            ("200 OK", reply)
+        })
+    };
+    let refuse = |status: &'static str| {
+        respond_each(move |body| {
+            if body.is_empty() {
+                ("200 OK", described.to_owned())
+            } else {
+                (status, r#"{"error":{"message":"private-echo"}}"#.to_owned())
+            }
+        })
+    };
+    for (server, code, reason) in [
+        ("127.0.0.1:1".to_owned(), "model_unreachable", "127.0.0.1:1"),
+        ("10.0.0.1:80".to_owned(), "invalid_argument", "loopback"),
+        (
+            refuse("501 Not Implemented"),
+            "model_failed",
+            "start llama-server with --embedding",
+        ),
+        (refuse("500 Error"), "model_failed", "500"),
+        (respond("200 OK", "{}".to_owned()), "model_failed", "props"),
+        (vectors("[]"), "model_failed", "embedding"),
+        (
+            vectors(r#"[{"index":0,"embedding":[]}]"#),
+            "model_failed",
+            "embedding",
+        ),
+        (
+            vectors(r#"[{"index":0,"embedding":[0.0,0.0]}]"#),
+            "model_failed",
+            "embedding",
+        ),
+        (
+            vectors(r#"[{"index":7,"embedding":[1.0]}]"#),
+            "model_failed",
+            "embedding",
+        ),
+    ] {
+        let output = semantic(repo.path(), home.path(), &server, &[]);
+        let reply = json(&output);
+        assert_eq!(reply["error"]["code"], code, "{reply}");
+        assert!(reply["error"].to_string().contains(reason), "{reply}");
+        assert!(!reply.to_string().contains("private-echo"));
+        assert!(reply.get("data").is_none());
+    }
+}
+
+#[test]
+fn tìm_theo_nghĩa_phân_trang_không_lặp_và_gắn_con_trỏ_với_chế_độ() {
+    let (repo, home) = (repository(), TempDir::new().unwrap());
+    let embedder = Embedder::start();
+    let mut seen = std::collections::BTreeSet::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let mut extra = vec!["--limit", "3"];
+        if let Some(cursor) = &cursor {
+            extra.extend(["--cursor", cursor]);
+        }
+        let page = json(&embedder.search(repo.path(), home.path(), &extra));
+        for hit in page["data"].as_array().unwrap() {
+            assert!(seen.insert(hit["path"].to_string()));
+        }
+        let next = page["meta"]["page"]["next_cursor"].as_str();
+        if let Some(next) = next {
+            let args = ["search", "rung chuông", "--json", "--cursor", next];
+            let plain = json(&run(repo.path(), &args));
+            assert_eq!(plain["error"]["code"], "cursor_invalid");
+        }
+        cursor = next.map(str::to_owned);
+        if cursor.is_none() {
+            break;
+        }
+    }
+    assert_eq!(seen.len(), 7);
+}
+
+#[test]
+fn tìm_theo_nghĩa_dùng_cùng_lúc_với_viết_lại_truy_vấn() {
+    let (repo, home) = (bell_repository(), TempDir::new().unwrap());
+    let embedder = Embedder::start();
+    let (server, _rx) = steps(vec![(
+        "rewrite",
+        serde_json::json!({"keywords": ["unrelated"]}),
+    )]);
+    let output = embedder.search(
+        repo.path(),
+        home.path(),
+        &["--rewrite", "--server", &server],
+    );
+    let reply = json(&output);
+    assert!(output.status.success(), "{reply}");
+    assert_eq!(reply["model_terms"], serde_json::json!(["unrelat"]));
+    assert_eq!(reply["data"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn đổi_trọng_số_cùng_tên_và_kích_thước_không_dùng_lại_vector_cũ() {
+    let (repo, home) = (bell_repository(), TempDir::new().unwrap());
+    let first = Embedder::start();
+    assert!(first.search(repo.path(), home.path(), &[]).status.success());
+    assert_eq!(first.passages().len(), 3);
+    let other = Embedder::with_weight(2.0);
+    assert!(other.search(repo.path(), home.path(), &[]).status.success());
+    assert_eq!(other.passages().len(), 3);
 }

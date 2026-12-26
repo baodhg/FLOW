@@ -25,13 +25,19 @@ pub fn respond_with(
     status: &'static str,
     mut reply: impl FnMut(&[u8]) -> String + Send + 'static,
 ) -> String {
+    respond_each(move |body| (status, reply(body)))
+}
+
+pub fn respond_each(
+    mut reply: impl FnMut(&[u8]) -> (&'static str, String) + Send + 'static,
+) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
     thread::spawn(move || {
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
             let request = read_request(&stream);
-            let body = if let Ok(data) = serde_json::from_slice::<Value>(&request)
+            let (status, body) = if let Ok(data) = serde_json::from_slice::<Value>(&request)
                 && data.get("add_special").is_some()
             {
                 let count = if data["content"] == "overflow-test" {
@@ -41,7 +47,8 @@ pub fn respond_with(
                 } else {
                     1
                 };
-                serde_json::json!({"tokens":vec![1;count]}).to_string()
+                let tokens = serde_json::json!({"tokens":vec![1;count]});
+                ("200 OK", tokens.to_string())
             } else {
                 reply(&request)
             };
