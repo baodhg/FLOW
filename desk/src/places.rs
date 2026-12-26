@@ -14,7 +14,10 @@ pub struct Place {
 
 impl Place {
     pub fn find(selection: &Selection, registry: &AgentRegistry, wanted: &str) -> Result<Self> {
-        let root = selection.root()?;
+        Self::from_root(selection.root()?, registry, wanted)
+    }
+
+    pub(crate) fn from_root(root: PathBuf, registry: &AgentRegistry, wanted: &str) -> Result<Self> {
         if Path::new(wanted).is_absolute()
             && let Some(worktrees) = worktree_folder(registry)?
             && let Some(path) = path_under(&worktrees, wanted)

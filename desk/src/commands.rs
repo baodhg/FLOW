@@ -241,6 +241,7 @@ pub fn cancel_search(query_id: String, sessions: State<'_, SearchSessions>) {
 
 #[tauri::command(async)]
 pub fn ask_stream(
+    root: PathBuf,
     request: AskRequest,
     output: Channel<AskEvent>,
     selection: State<'_, Selection>,
@@ -248,7 +249,11 @@ pub fn ask_stream(
     sessions: State<'_, AskSessions>,
 ) -> Answer<()> {
     answer("ask", |meta| {
-        let folder = Place::find(&selection, &agents.registry, &request.worktree)?.folder()?;
+        let selected = selection.root()?;
+        require(selected == root, ErrorCode::WorkspaceUnreadable, || {
+            "the open folder changed before the question started".to_owned()
+        })?;
+        let folder = Place::from_root(selected, &agents.registry, &request.worktree)?.folder()?;
         sessions.run(&request, &folder, &agents.registry.path, meta, &output)
     })
 }

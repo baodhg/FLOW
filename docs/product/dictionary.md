@@ -244,6 +244,16 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentInfo.model_catalog_refreshed_at_ms` | số nguyên hoặc null | Thời điểm Unix mili giây lấy danh sách từ CLI hoặc máy chủ model; null nếu đang dùng danh sách tích hợp |
 | `AgentInfo.model_catalog_error` | chuỗi hoặc null | Lý do lần làm mới gần nhất thất bại. Chỉ giữ danh sách, nguồn, thời điểm và lỗi của cùng tên agent và đường dẫn chương trình đã lưu |
 | `AgentChoices.models` | danh sách chuỗi | Model chọn được |
+| `AgentChoices.model_options` | danh sách ModelOption | Năng lực do CLI hoặc server công bố. Danh sách rỗng khi chỉ có gợi ý tích hợp |
+| `ModelOption.id` | chuỗi | Mã model CLI chấp nhận |
+| `ModelOption.display_name` | chuỗi hoặc null | Tên hiển thị |
+| `ModelOption.resolved_id` | chuỗi hoặc null | Model mà alias trỏ tới khi dò |
+| `ModelOption.efforts` | danh sách chuỗi hoặc null | Mức suy luận hỗ trợ, rỗng khi không hỗ trợ, null khi chưa rõ |
+| `ModelOption.service_tiers` | danh sách chuỗi hoặc null | Hạng dịch vụ theo model, null khi chưa rõ |
+| `ModelOption.default_effort` | chuỗi hoặc null | Mức suy luận mặc định |
+| `ModelOption.default_service_tier` | chuỗi hoặc null | Hạng dịch vụ mặc định |
+| `ModelOption.fast_mode` | boolean hoặc null | Hỗ trợ Fast theo Claude, null khi chưa rõ |
+| `ModelOption.auto_mode` | boolean hoặc null | Hỗ trợ tự duyệt theo Claude, null khi chưa rõ |
 | `AgentChoices.efforts` | danh sách chuỗi | Mức suy luận chọn được |
 | `AgentInfo.added` | danh sách `AddedArguments` | Cờ hoặc cấu hình FLOW thêm khi chạy |
 | `AddedArguments.choice` | `permission`, `model` hoặc `effort` | Mục sinh ra cờ |
@@ -257,6 +267,15 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentList.agents` | danh sách `AgentInfo` | Agent đã cấu hình và ba agent mặc định, kể cả khi không tìm thấy chương trình |
 | `AgentList.permission` | như `agent_permission` | Quyền chung của mọi agent |
 | `AgentList.path_error` | `ErrorBody` hoặc null | Lý do không lấy được `PATH` của shell đăng nhập; khác null thì đang dùng `PATH` hiện có |
+| `AgentInfo.speed` | chuỗi | Tốc độ đang lưu, mặc định inherit |
+| `Selection.model` | chuỗi hoặc null | Model yêu cầu sau khi lọc cờ |
+| `Selection.effort` | chuỗi hoặc null | Mức suy luận yêu cầu |
+| `Selection.speed` | chuỗi | Lựa chọn tốc độ của Desk khi dựng lệnh |
+| `Selection.permission` | chuỗi hoặc null | Mức quyền do Desk đặt, null khi dùng cờ riêng hoặc thiếu adapter |
+| `Selection.confirmed` | boolean | Đã có xác nhận từ agent hay chưa |
+| `AgentDefinition.speed` | `inherit`, `standard`, `fast` | Theo mặc định CLI, yêu cầu tốc độ thường hoặc yêu cầu Fast có thể tốn thêm phí. Khi lưu thiếu speed, giữ lựa chọn cũ trừ Fast khi đổi đích hoặc tham số |
+| `AgentInfo.selection_error` | chuỗi hoặc null | Lý do lựa chọn lưu không dùng được với danh mục hiện tại |
+| `AgentSessionInfo.selection` | đối tượng | Lựa chọn lúc dựng lệnh gồm model, effort, speed, permission và confirmed. Quyền null khi cờ riêng quyết định. PTY không xác nhận nên confirmed là false, kể cả phiên đang chờ setup |
 | `AgentSessionInfo.id` | số nguyên | Mã phiên do bộ giám sát agent của Desk cấp, độc lập với mã phiên gốc của CLI |
 | `AgentSessionInfo.name` | chuỗi | Tên phiên |
 | `AgentSessionInfo.provider` | chuỗi | Nhà cung cấp hiện trên giao diện |
@@ -520,7 +539,7 @@ Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `
 
 ### Kênh hỏi mã
 
-Kênh IPC `ask_stream` nhận `request` gồm `query_id`, `question`, `worktree`, `server` và `harness`. `harness` là công tắc dùng luật và ghi nhớ của FLOW Harness. `server` phải là địa chỉ loopback. Sự kiện `step` mang một `Step`, `complete` mang lớp bọc `Success` của `AskReport` trong `answer`, kèm `project` là số luật, kế hoạch và ghi nhớ đã đưa vào lời nhắc (`rules`, `plans`, `memory`), còn `cancelled` báo câu hỏi đã dừng. `cancel_ask` nhận `query_id` và ngắt kết nối đang chờ model. Mỗi lúc chỉ có một câu chạy.
+Kênh IPC `ask_stream` nhận `root` là đường dẫn thư mục đã mở lúc soạn câu hỏi, `output` là kênh sự kiện và `request` gồm `query_id`, `question`, `worktree`, `server` và `harness`. Desk đối chiếu `root` với thư mục đang mở trước khi tìm cây và từ chối nếu đã đổi thư mục. Trang không được dùng trường này để mở đường dẫn. Lịch sử và bản nháp trong bộ nhớ tách theo cặp `root` và `worktree`. `harness` là công tắc dùng luật và ghi nhớ của FLOW Harness. `server` phải là địa chỉ loopback. Sự kiện `step` mang một `Step`, `complete` mang lớp bọc `Success` của `AskReport` trong `answer`, kèm `project` là số luật, kế hoạch và ghi nhớ đã đưa vào lời nhắc (`rules`, `plans`, `memory`), còn `cancelled` báo câu hỏi đã dừng. `cancel_ask` nhận `query_id` và ngắt kết nối đang chờ model. Mỗi lúc chỉ có một câu chạy.
 
 Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback, và trả `state` là `ready`, `loading`, `unreachable` hoặc `failed`. Hai trạng thái sau kèm `reason`.
 

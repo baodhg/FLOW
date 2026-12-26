@@ -59,6 +59,7 @@ fn agent(name: &str) -> AgentChange {
         name: name.to_owned(),
         program: name.to_owned(),
         model: None,
+        speed: None,
         effort: None,
         permission: None,
         arguments: Vec::new(),
@@ -434,6 +435,12 @@ fn cấu_hình_sai_bị_từ_chối_trước_khi_hỏi() {
         refused("claude", "model", json!(model));
     }
     refused("claude", "effort", json!("ultra"));
+    refused("claude", "arguments", json!(["--effort", "invalid"]));
+    refused(
+        "codex",
+        "arguments",
+        json!(["-c", "model_reasoning_effort=invalid"]),
+    );
     refused("codex", "effort", json!("high\" -c x"));
     refused("claude", "arguments", json!(["a\0b"]));
     refused("claude", "arguments", json!(["x".repeat(3000)]));

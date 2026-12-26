@@ -16,6 +16,8 @@ mod adapter;
 mod claude;
 mod codex;
 mod opencode;
+mod selection;
+pub use selection::{Selection, Speed};
 
 pub use adapter::Family;
 use adapter::{FittedArguments, InlineConfig};
@@ -50,6 +52,7 @@ pub struct AddedArguments {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AgentChoices {
+    pub model_options: Vec<crate::model_catalog::ModelOption>,
     pub models: Vec<String>,
     pub efforts: &'static [&'static str],
 }
@@ -62,6 +65,7 @@ pub enum AgentChange {
         program: String,
         model: Option<String>,
         effort: Option<String>,
+        speed: Option<Speed>,
         permission: Option<Permission>,
         arguments: Vec<String>,
         environment: Vec<EnvironmentChange>,
@@ -92,7 +96,7 @@ struct CliOption<'a> {
     value: Option<&'a str>,
 }
 
-fn options(arguments: &[String]) -> Vec<CliOption<'_>> {
+fn options(arguments: &[String]) -> impl Iterator<Item = CliOption<'_>> {
     let end = arguments
         .iter()
         .position(|argument| argument == "--")
@@ -129,7 +133,6 @@ fn options(arguments: &[String]) -> Vec<CliOption<'_>> {
                 },
             }
         })
-        .collect()
 }
 
 pub(crate) struct LaunchConfig {
@@ -199,6 +202,7 @@ fn no_model_server() -> Error {
 }
 
 pub struct Launch {
+    pub selection: Selection,
     pub program: PathBuf,
     pub arguments: Vec<String>,
     pub environment: BTreeMap<String, String>,
@@ -243,38 +247,30 @@ impl Launch {
             arguments.extend(words);
             text
         });
+        let typed = selection::Overrides::parse(flags, &fitted.kept);
         if let Some(flags) = flags {
-            let typed = options(&fitted.kept);
-            for (choice, words) in [
-                (
-                    Choice::Permission,
-                    flags
+            for choice in [Choice::Permission, Choice::Model, Choice::Effort] {
+                if typed.sets(choice) {
+                    set_by_arguments.push(choice);
+                    continue;
+                }
+                let words = match choice {
+                    Choice::Permission => flags
                         .permission_arguments(permission)
                         .iter()
                         .map(|word| (*word).to_owned())
                         .collect(),
-                ),
-                (
-                    Choice::Model,
-                    definition
+                    Choice::Model => definition
                         .model
-                        .as_ref()
-                        .map(|value| (flags.model)(value))
+                        .as_deref()
+                        .map(flags.model)
                         .unwrap_or_default(),
-                ),
-                (
-                    Choice::Effort,
-                    definition
+                    Choice::Effort => definition
                         .effort
                         .as_deref()
                         .map(flags.effort)
                         .unwrap_or_default(),
-                ),
-            ] {
-                if typed.iter().any(|option| (flags.sets)(choice, option)) {
-                    set_by_arguments.push(choice);
-                    continue;
-                }
+                };
                 let in_config = config.as_ref().and_then(|config| config.shown(choice));
                 let text: Vec<String> = (!words.is_empty())
                     .then(|| readable(&words))
@@ -290,9 +286,16 @@ impl Launch {
                 arguments.extend(words);
             }
         }
+        if !definition.speed.inherited()
+            && let Some(speed) = flags.and_then(|f| f.speed.as_ref())
+        {
+            arguments.extend((speed.arguments)(definition.speed == Speed::Fast));
+        }
+        let selection = Selection::from_definition(definition, permission, typed, flags.is_some());
         arguments.extend(fitted.kept);
-        let is_unrestricted =
-            flags.is_some_and(|flags| options(&arguments).iter().any(flags.is_unrestricted));
+        let is_unrestricted = flags.is_some_and(|flags| {
+            options(&arguments).any(|option| (flags.is_unrestricted)(&option))
+        });
         let mut environment = definition.environment.clone();
         let mut replaced_environment = Vec::new();
         if let Some(inline) = inline {
@@ -321,6 +324,7 @@ impl Launch {
             );
         }
         Self {
+            selection,
             program: definition.program.clone(),
             arguments,
             environment,
@@ -629,6 +633,7 @@ pub fn changed_definition(
         program,
         model,
         effort,
+        speed,
         permission,
         arguments,
         environment,
@@ -641,6 +646,18 @@ pub fn changed_definition(
         program: PathBuf::from(program),
         model: model.clone(),
         effort: effort.clone(),
+        speed: speed.unwrap_or_else(|| {
+            if current.speed == Speed::Fast
+                && (current.program != Path::new(program)
+                    || current.model != *model
+                    || current.arguments != *arguments
+                    || !environment.is_empty())
+            {
+                Speed::Inherit
+            } else {
+                current.speed
+            }
+        }),
         permission: *permission,
         arguments: arguments.clone(),
         environment: changed_environment(&current.environment, environment)?,
@@ -707,7 +724,7 @@ fn check_choices(definition: &AgentDefinition) -> Result<()> {
     }
     if let (Some(effort), Some(choices)) = (&definition.effort, choices) {
         require(
-            choices.efforts.contains(&effort.as_str()),
+            !choices.efforts.is_empty() && crate::model_catalog::valid_model_id(effort),
             ErrorCode::InvalidArgument,
             || format!("{} does not have this effort level", definition.name),
         )?;

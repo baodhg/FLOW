@@ -19,6 +19,7 @@ use crate::mcp_servers::McpServers;
 use crate::worktree_command::{CommandState, WorktreeCommand};
 use crate::worktree_setup::{self, ResolvedWorktreeSetup};
 
+mod catalog;
 mod registry;
 mod supervisor;
 
@@ -257,9 +258,10 @@ impl AgentRuntime {
         require(definition.enabled, ErrorCode::InvalidArgument, || {
             "agent is disabled in settings".to_owned()
         })?;
+        let launch = Launch::of(&definition, settings.agent_permission);
+        self.registry.check_selection(&definition, &launch)?;
         let setup = self.setup_for(request)?;
-        let launch =
-            self.connected(self.located(Launch::of(&definition, settings.agent_permission))?)?;
+        let launch = self.connected(self.located(launch)?)?;
         let workplace = self.workplace(request, &settings)?;
         let opened = match (&setup, &workplace.repository) {
             (Some(setup), Some(repository)) => Some(
@@ -368,11 +370,9 @@ impl AgentRuntime {
                 )
             },
         )?;
-        let launch = self.connected(Launch::resuming(
-            &definition,
-            settings.agent_permission,
-            &past.id,
-        )?)?;
+        let launch = Launch::resuming(&definition, settings.agent_permission, &past.id)?;
+        self.registry.check_selection(&definition, &launch)?;
+        let launch = self.connected(launch)?;
         let workplace = Workplace {
             run_in: PathBuf::from(&past.folder),
             ..existing_worktree(Path::new(worktree))?

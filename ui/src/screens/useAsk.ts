@@ -1,29 +1,32 @@
 import { useState } from "react";
-import { applyEvent } from "../ask";
-import type { AskEntry, AskEvent } from "../ask";
+import { applyEvent, askActivity, askScope, updateAsk } from "../ask";
+import type { AskEntry, AskEvent, AskHistory } from "../ask";
 import { askStream, cancelAsk, toFailure } from "../core";
-import { useStable } from "./useStable";
 
-export function useAsk(server: string, harness: boolean) {
-  const [entries, setEntries] = useState<AskEntry[]>([]);
-  const [draft, setDraft] = useState("");
-  const running = entries.find(({ state }) => state === "running");
-  const change = (id: string, next: (entry: AskEntry) => AskEntry) => setEntries((all) => all.map((entry) => (entry.id === id ? next(entry) : entry)));
+export function useAsk(root: string | undefined, worktree: string, server: string, harness: boolean) {
+  const [history, setHistory] = useState(() => new Map<string, AskHistory>());
+  const scope = askScope(root, worktree);
+  const { entries, draft } = history.get(scope) ?? { entries: [], draft: "" };
+  const { running, busyElsewhere } = askActivity(history, scope);
+  const update = (change: (state: AskHistory) => AskHistory) => setHistory((all) => updateAsk(all, scope, change));
+  const setDraft = (draft: string) => update((state) => ({ ...state, draft }));
+  const change = (id: string, next: (entry: AskEntry) => AskEntry) =>
+    update((state) => ({ ...state, entries: state.entries.map((entry) => (entry.id === id ? next(entry) : entry)) }));
 
-  const ask = useStable((question: string, worktree: string, place: string) => {
-    if (running) return;
+  const ask = (question: string, place: string) => {
+    if (!root || running || busyElsewhere !== undefined) return;
     const id = crypto.randomUUID();
-    setEntries((all) => [...all, { id, question, worktree, place, startedAt: Date.now(), steps: [], state: "running" }]);
-    setDraft("");
-    askStream(id, question, worktree, server, harness, (event: AskEvent) => change(id, (entry) => applyEvent(entry, event, Date.now()))).catch((reason: unknown) =>
+    const entry: AskEntry = { id, question, worktree, place, startedAt: Date.now(), steps: [], state: "running" };
+    update((state) => ({ entries: [...state.entries, entry], draft: "" }));
+    askStream(root, id, question, worktree, server, harness, (event: AskEvent) => change(id, (entry) => applyEvent(entry, event, Date.now()))).catch((reason: unknown) =>
       change(id, (entry) => (entry.state === "running" ? { ...entry, state: "failed", failure: toFailure(reason), endedAt: Date.now() } : entry)),
     );
-  });
-  const stop = useStable(() => {
+  };
+  const stop = () => {
     if (running) void cancelAsk(running.id);
-  });
-  const clear = useStable(() => setEntries((all) => all.filter(({ state }) => state === "running")));
-  return { entries, running, draft, setDraft, ask, stop, clear };
+  };
+  const clear = () => update((state) => ({ ...state, entries: state.entries.filter(({ state }) => state === "running") }));
+  return { scope, entries, running, busyElsewhere, draft, setDraft, ask, stop, clear };
 }
 
 export type AskState = ReturnType<typeof useAsk>;

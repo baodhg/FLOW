@@ -18,6 +18,20 @@ export interface OpenedFile {
 
 export type AgentFamily = "claude" | "codex" | "opencode";
 
+export type AgentSpeed = "inherit" | "standard" | "fast";
+
+export type ModelOption = {
+  id: string;
+  display_name: string | null;
+  resolved_id: string | null;
+  efforts: string[] | null;
+  default_effort: string | null;
+  service_tiers: string[] | null;
+  default_service_tier: string | null;
+  fast_mode: boolean | null;
+  auto_mode: boolean | null;
+};
+
 export interface ConfiguredAgent {
   name: string;
   provider: string;
@@ -32,7 +46,9 @@ export interface ConfiguredAgent {
   permission: Permission | null;
   arguments: string[];
   environment: string[];
-  choices: { models: string[]; efforts: string[] } | null;
+  choices: { models: string[]; model_options?: ModelOption[]; efforts: string[] } | null;
+  speed?: AgentSpeed;
+  selection_error?: string | null;
   model_catalog_source: string;
   model_catalog_refreshed_at_ms: number | null;
   model_catalog_error: string | null;
@@ -54,7 +70,7 @@ export interface EnvironmentChange {
 }
 
 export type AgentChange =
-  | { kind: "agent"; name: string; program: string; model: string | null; effort: string | null; permission: Permission | null; arguments: string[]; environment: EnvironmentChange[] }
+  | { kind: "agent"; speed?: AgentSpeed; name: string; program: string; model: string | null; effort: string | null; permission: Permission | null; arguments: string[]; environment: EnvironmentChange[] }
   | { kind: "all_agents"; permission: Permission };
 
 export interface AgentList {
@@ -90,6 +106,7 @@ export interface AgentSession {
   setup: WorktreeCommand | null;
   archive: WorktreeCommand | null;
   agent_session_id: string | null;
+  selection?: { model: string | null; effort: string | null; speed: AgentSpeed; permission: Permission | null; confirmed: boolean };
   resumed_from: string | null;
   resumed_title: string | null;
 }
@@ -428,7 +445,7 @@ interface Commands extends McpCommands, UsageCommands {
   choose_folder: { input: undefined; output: OpenedFolder | null };
   search_stream: { input: { request: { query_id: string; query: string; limit: number; cursor: string | null; options: SearchOptions }; output: Channel<SearchStreamEvent> }; output: null };
   cancel_search: { input: { query_id: string }; output: null };
-  ask_stream: { input: { request: { query_id: string; question: string; worktree: string; server: string; harness: boolean }; output: Channel<AskEvent> }; output: null };
+  ask_stream: { input: { root: string; request: { query_id: string; question: string; worktree: string; server: string; harness: boolean }; output: Channel<AskEvent> }; output: null };
   cancel_ask: { input: { query_id: string }; output: null };
   model_state: { input: { server: string }; output: ModelState };
   read_file: { input: { path: string }; output: Success<OpenedFile> };
@@ -508,8 +525,8 @@ export const chooseFolder = () => call("choose_folder");
 export const searchStream = (queryId: string, query: string, limit: number, cursor: string | null, options: SearchOptions, onMessage: (message: SearchStreamEvent) => void) =>
   call("search_stream", { request: { query_id: queryId, query, limit, cursor, options }, output: channel(onMessage) });
 export const cancelSearch = (queryId: string) => call("cancel_search", { query_id: queryId });
-export const askStream = (queryId: string, question: string, worktree: string, server: string, harness: boolean, onMessage: (event: AskEvent) => void) =>
-  call("ask_stream", { request: { query_id: queryId, question, worktree, server, harness }, output: channel(onMessage) });
+export const askStream = (root: string, queryId: string, question: string, worktree: string, server: string, harness: boolean, onMessage: (event: AskEvent) => void) =>
+  call("ask_stream", { root, request: { query_id: queryId, question, worktree, server, harness }, output: channel(onMessage) });
 export const cancelAsk = (queryId: string) => call("cancel_ask", { query_id: queryId });
 export const readModelState = (server: string) => call("model_state", { server });
 export const listFolder = (path: string) => call("list_folder", { path });
