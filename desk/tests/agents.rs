@@ -273,7 +273,12 @@ fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> Test
     );
     assert_eq!(latest.invalid_hook_lines, 1);
     for turn in 0..5 {
-        for (event, offset) in [("working", 0), ("done", 100000)] {
+        for (event, offset) in [
+            ("working", 0),
+            ("tool_progress", 98000),
+            ("tool_progress", 99000),
+            ("done", 100000),
+        ] {
             store.record(HookEvent {
                 session_id: None,
                 session: session.clone(),
@@ -289,8 +294,36 @@ fn phiên_agent_nhận_biến_hook_và_đọc_trạng_thái_từ_tệp() -> Test
         assert_eq!(info["health"]["stall_after_seconds"], 200);
         assert_eq!(info["health"]["status"], "turn_done");
     }
+    let tick = |event: &str, at_ms| {
+        store.record(HookEvent {
+            session_id: None,
+            session: session.clone(),
+            event: event.to_owned(),
+            question: None,
+            at_ms,
+        })
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_millis() as u64;
+    tick("working", now - 300000)?;
+    tick("tool_progress", now - 10)?;
+    let fresh = supervisor.session(id).unwrap();
+    assert_eq!(
+        fresh.health.unwrap().status,
+        flow_desk::agents::HealthStatus::Working
+    );
+    assert_eq!(fresh.invalid_hook_lines, 1);
+    tick("done", now)?;
+    let ended = supervisor.session(id).unwrap();
+    assert_eq!(ended.health.unwrap().sample_count, 6);
+    tick("tool_progress", now)?;
+    assert_eq!(supervisor.session(id).unwrap().state, "done");
+    tick("waiting", now)?;
+    tick("tool_progress", now)?;
+    assert_eq!(supervisor.session(id).unwrap().state, "waiting");
     let mut next = definition;
-    for (model, expected) in [(None, 5), (Some("other"), 0)] {
+    for (model, expected) in [(None, 6), (Some("other"), 0)] {
         next.model = model.map(str::to_owned);
         let peer = supervisor.start(&next, "main".to_owned(), root.path())?;
         let health = supervisor.session(peer).unwrap().health.unwrap();

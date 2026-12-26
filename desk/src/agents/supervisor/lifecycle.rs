@@ -44,17 +44,21 @@ impl AgentHealth {
             _ if output.is_some_and(|o| o.closed) => HealthStatus::OutputClosed,
             Some(Activity::Waiting { .. }) => HealthStatus::WaitingForInput,
             Some(Activity::Done) => HealthStatus::TurnDone,
-            Some(Activity::Working) if age.is_some_and(|time| time >= LONG_AFTER) => match quiet {
-                Some(time)
-                    if time >= policy.stall_after
-                        && age.is_some_and(|a| a >= policy.stall_after) =>
-                {
-                    HealthStatus::StallSuspected
+            Some(Activity::Working | Activity::ToolProgress { .. })
+                if age.is_some_and(|time| time >= LONG_AFTER) =>
+            {
+                match quiet {
+                    Some(time)
+                        if time >= policy.stall_after
+                            && age.is_some_and(|a| a >= policy.stall_after) =>
+                    {
+                        HealthStatus::StallSuspected
+                    }
+                    Some(_) => HealthStatus::LongRunning,
+                    None => HealthStatus::Unknown,
                 }
-                Some(_) => HealthStatus::LongRunning,
-                None => HealthStatus::Unknown,
-            },
-            Some(Activity::Working) => HealthStatus::Working,
+            }
+            Some(Activity::Working | Activity::ToolProgress { .. }) => HealthStatus::Working,
             None => match quiet {
                 Some(time) if time >= IDLE_AFTER => HealthStatus::Quiet,
                 Some(_) => HealthStatus::Active,
@@ -146,7 +150,7 @@ impl ProcessState {
             Self::Exited(0) => Phase::Exited,
             Self::Exited(_) => Phase::Failed,
             Self::Live(output) => match update.map(|event| &event.activity) {
-                Some(Activity::Working) => Phase::Running,
+                Some(Activity::Working | Activity::ToolProgress { .. }) => Phase::Running,
                 Some(Activity::Waiting { .. }) => Phase::Waiting,
                 Some(Activity::Done) => Phase::Done,
                 None if output.is_some_and(|o| o.quiet_for >= IDLE_AFTER) => Phase::Waiting,

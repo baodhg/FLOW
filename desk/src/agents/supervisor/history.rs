@@ -52,6 +52,29 @@ impl Default for Policy {
     }
 }
 
+#[derive(Default)]
+pub(super) struct CachedPolicy {
+    snapshot: std::sync::Weak<History>,
+    policy: Policy,
+}
+
+impl CachedPolicy {
+    pub fn resolve<'a>(
+        &mut self,
+        history: &Arc<History>,
+        lookup: impl FnOnce() -> Option<&'a Arc<Profile>>,
+    ) -> Policy {
+        if self.snapshot.as_ptr() != Arc::as_ptr(history) {
+            let Some(profile) = lookup() else {
+                return Policy::default();
+            };
+            self.policy = history.policy(profile);
+            self.snapshot = Arc::downgrade(history);
+        }
+        self.policy
+    }
+}
+
 #[derive(Clone, Default)]
 struct Samples {
     times: VecDeque<u64>,
@@ -98,9 +121,12 @@ impl History {
         event: &ActivityUpdate,
     ) {
         let Some(last) = previous else { return };
-        if !matches!(last.activity, Activity::Working)
-            || !matches!(event.activity, Activity::Done)
-            || event.at_ms <= last.at_ms
+        let Some(start) = last.turn_start() else {
+            return;
+        };
+        if !matches!(event.activity, Activity::Done)
+            || event.at_ms <= start
+            || event.at_ms < last.at_ms
             || last
                 .agent_session_id
                 .as_ref()
@@ -116,7 +142,7 @@ impl History {
             .and_then(|index| entries.remove(index))
             .map(|(_, samples)| samples)
             .unwrap_or_default();
-        Arc::make_mut(&mut samples).push(event.at_ms - last.at_ms);
+        Arc::make_mut(&mut samples).push(event.at_ms - start);
         entries.push_front((profile.clone(), samples));
         entries.truncate(MAX_PROFILES);
     }
@@ -210,5 +236,24 @@ mod tests {
         }
         assert_eq!(history.0.len(), MAX_PROFILES);
         assert_eq!(history.policy(&key).sample_count, 0);
+    }
+
+    #[test]
+    fn chỉ_tra_lại_khi_lịch_sử_đổi_và_không_nhớ_lần_thiếu_cấu_hình() {
+        let key = profile("a", "m", "high", Speed::Fast);
+        let mut cache = CachedPolicy::default();
+        let mut history = Arc::new(History::default());
+        assert_eq!(cache.resolve(&history, || None).sample_count, 0);
+        assert_eq!(cache.resolve(&history, || Some(&key)).sample_count, 0);
+        assert_eq!(cache.resolve(&history, || unreachable!()).sample_count, 0);
+        let previous = history.clone();
+        History::observe(
+            &mut history,
+            &key,
+            Some(&event(Activity::Working, 5)),
+            &event(Activity::Done, 100005),
+        );
+        assert_eq!(cache.resolve(&history, || Some(&key)).sample_count, 1);
+        assert_eq!(cache.resolve(&previous, || Some(&key)).sample_count, 0);
     }
 }
