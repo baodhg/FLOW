@@ -272,7 +272,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.source_reason` | `no_hook`, `hook_unreadable` hoặc null | Mã lý do trạng thái được đoán; null khi hook báo |
 | `AgentSessionInfo.source_error` | chuỗi tiếng Anh hoặc null | Nguyên nhân không đọc được tệp trạng thái |
 | `AgentSessionInfo.question` | chuỗi hoặc null | Câu hỏi cần người dùng trả lời |
-| `AgentSessionInfo.invalid_hook_lines` | số nguyên | Số dòng hook sai định dạng, thiếu mã Desk, sai định dạng mã CLI, đến từ CLI khác họ, có trạng thái lạ hoặc có thời điểm trong tương lai hay cũ hơn trạng thái đã nhận của cùng phiên |
+| `AgentSessionInfo.invalid_hook_lines` | số nguyên | Số dòng hook sai định dạng, thiếu mã Desk, không khớp phiên Desk đang quản lý, sai định dạng mã CLI, đến từ CLI khác họ, có trạng thái lạ hoặc có thời điểm trong tương lai hay cũ hơn trạng thái đã nhận của cùng phiên |
 | `AgentSessionInfo.has_started` | đúng hoặc sai | Tiến trình agent đã được mở; sai khi đang chờ setup hoặc setup không thành công |
 | `AgentSessionInfo.setup` | `WorktreeCommandInfo` hoặc null | Lệnh setup của phiên |
 | `AgentSessionInfo.archive` | `WorktreeCommandInfo` hoặc null | Lần chạy archive gần nhất của phiên |
@@ -780,3 +780,7 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 `Handoff` mô tả một nhiệm vụ giữa các phiên. `version` là 1. `task` mang mã `id`, mục tiêu `goal` và trạng thái `status`. `source` nêu agent, dự án, nhãn worktree, nhánh, commit và trạng thái qua `agent`, `project`, `worktree`, `branch`, `commit`, `state`.
 
 `decisions` và `constraints` là quyết định và ràng buộc. `completed`, `in_progress`, `pending` phân biệt việc đã xong, phần đang dở và việc chưa bắt đầu. `files` là tên tệp tương đối. `attempts` ghi cách đã thử. Mỗi mục `verification` có phép kiểm `check`, kết quả `result` và tham chiếu `reference`. `unknowns` là thông tin chưa rõ, `omissions` là phần lược bỏ, `next` gợi ý bước tiếp.
+
+## Vòng đời phiên agent
+
+`agents::supervisor::lifecycle` xác định trạng thái phiên từ tiến trình và hook. Một lượt hoàn tất vẫn có thể nhận lượt tiếp theo.

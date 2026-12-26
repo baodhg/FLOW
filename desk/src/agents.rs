@@ -19,7 +19,6 @@ use crate::mcp_servers::McpServers;
 use crate::worktree_command::{CommandState, WorktreeCommand};
 use crate::worktree_setup::{self, ResolvedWorktreeSetup};
 
-mod lifecycle;
 mod registry;
 mod supervisor;
 

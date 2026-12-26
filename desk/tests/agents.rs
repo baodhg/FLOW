@@ -538,13 +538,13 @@ fn chỉ_hook_hợp_lệ_mới_nhất_của_chính_phiên_được_đổi_trạn
     let current = supervisor.session(id).unwrap();
     assert_eq!(current.state, "waiting");
     assert_eq!(current.question.as_deref(), Some("Allow?"));
-    assert_eq!(current.invalid_hook_lines, 3);
+    assert_eq!(current.invalid_hook_lines, 4);
     emit(&session, "waiting", u64::MAX, "far future")?;
     emit(&session, "working", 20, "old prompt")?;
     let resumed = supervisor.session(id).unwrap();
     assert_eq!(resumed.state, "running");
     assert_eq!(resumed.question, None);
-    assert_eq!(resumed.invalid_hook_lines, 4);
+    assert_eq!(resumed.invalid_hook_lines, 5);
     emit(&session, "waiting", 21, &format!("ghp_{}", "x".repeat(20)))?;
     assert_eq!(
         supervisor.session(id).unwrap().question.as_deref(),

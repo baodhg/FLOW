@@ -378,7 +378,12 @@ pub(crate) struct HookCursor {
 }
 
 impl HookCursor {
-    fn accept(&mut self, chunk: &[u8], report: &mut HookReport) {
+    fn accept(
+        &mut self,
+        chunk: &[u8],
+        accept_event: &mut impl FnMut(ActivityUpdate) -> bool,
+    ) -> usize {
+        let mut invalid = 0;
         let tail = &chunk[chunk.len().saturating_sub(CHECKPOINT_BYTES)..];
         let discard = (self.anchor.len() + tail.len()).saturating_sub(CHECKPOINT_BYTES);
         self.anchor.drain(..discard);
@@ -394,15 +399,16 @@ impl HookCursor {
                 self.partial.extend_from_slice(content);
             }
             if complete {
-                if oversized {
-                    report.invalid_lines += 1;
-                } else if !self.partial.is_empty() {
-                    report.accept_line(&self.partial);
+                if oversized
+                    || (!self.partial.is_empty() && !accept_line(&self.partial, accept_event))
+                {
+                    invalid += 1;
                 }
                 self.pending = 0;
                 self.partial.clear();
             }
         }
+        invalid
     }
 
     fn resume(&self, file: &mut fs::File, length: u64) -> std::io::Result<u64> {
@@ -421,26 +427,18 @@ impl HookCursor {
     }
 }
 
-impl HookReport {
-    fn accept_line(&mut self, line: &[u8]) {
-        match serde_json::from_slice::<HookEvent>(line)
-            .ok()
-            .and_then(HookEvent::into_update)
-        {
-            Some(mut event) => {
-                if event
-                    .agent_session_id
-                    .as_deref()
-                    .is_some_and(|id| !is_session_id(id))
-                {
-                    self.invalid_lines += 1;
-                    event.agent_session_id = None;
-                }
-                self.events.push(event);
-            }
-            None => self.invalid_lines += 1,
-        }
+fn accept_line(line: &[u8], accept_event: &mut impl FnMut(ActivityUpdate) -> bool) -> bool {
+    let Some(mut event) = serde_json::from_slice::<HookEvent>(line)
+        .ok()
+        .and_then(HookEvent::into_update)
+    else {
+        return false;
+    };
+    let valid = event.agent_session_id.as_deref().is_none_or(is_session_id);
+    if !valid {
+        event.agent_session_id = None;
     }
+    accept_event(event) && valid
 }
 
 pub struct HookStore {
@@ -517,16 +515,25 @@ impl HookStore {
         Ok(())
     }
 
-    pub(crate) fn read_since(
+    fn read_since(&self, cursor: &mut HookCursor, report: &mut HookReport) -> std::io::Result<()> {
+        report.invalid_lines += self.visit_since(cursor, |event| {
+            report.events.push(event);
+            true
+        })?;
+        Ok(())
+    }
+
+    pub(crate) fn visit_since(
         &self,
         cursor: &mut HookCursor,
-        report: &mut HookReport,
-    ) -> std::io::Result<()> {
+        mut accept_event: impl FnMut(ActivityUpdate) -> bool,
+    ) -> std::io::Result<usize> {
+        let mut invalid = 0;
         let mut file = match fs::File::open(&self.path) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 *cursor = HookCursor::default();
-                return Ok(());
+                return Ok(invalid);
             }
             Err(error) => return Err(error),
         };
@@ -534,7 +541,7 @@ impl HookStore {
         let length = metadata.len();
         let modified = metadata.modified().ok();
         if length == cursor.offset && modified.is_some() && modified == cursor.modified {
-            return Ok(());
+            return Ok(invalid);
         }
         let offset = cursor.resume(&mut file, length)?;
         let mut next = if offset == 0 {
@@ -549,12 +556,12 @@ impl HookStore {
                 break;
             }
             let count = chunk.len();
-            next.accept(chunk, report);
+            invalid += next.accept(chunk, &mut accept_event);
             reader.consume(count);
         }
         next.modified = modified;
         *cursor = next;
-        Ok(())
+        Ok(invalid)
     }
 }
 
