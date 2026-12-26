@@ -1,6 +1,6 @@
 # Lộ trình
 
-Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; M2.5 cũng đã qua cổng ngày 2026-12-26. Lượt chấm cổng M3 đầu tiên ngày 2026-12-26 chưa đạt. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
+Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; M2.5 cũng đã qua cổng ngày 2026-12-26. M3 đạt 17/20 với chế độ viết lại trên bộ kín sau ADR-0023 ngày 2026-12-26, mặc định đạt 16/20. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
 
 Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng, không đi tiếp. Các ngưỡng đã duyệt, xem lại sau lần đo đầu tiên.
 
@@ -246,6 +246,29 @@ Trên bản `874f8fa`, chạy lại ba bộ phát triển ở trên bằng CLI r
 - Sau khi chọn đoạn không chồng lấn, nhân điểm đoạn thứ hai cùng tệp với 0,5 hoặc nhân điểm bản sao nguyên văn sau lần xuất hiện đầu với 0,25. Thử cả hai riêng và kết hợp rồi xếp lại theo điểm giảm dần, giữ thứ tự khi bằng điểm.
 
 Đối chứng dương dùng năm tệp Rust giống nhau chứa `fn renew_session() { refresh(); }` và một tệp chứa `fn store() { if expired() { renew_session(); } }`. Với truy vấn `renew session`, giảm điểm bản sao đưa tệp thứ sáu lên hạng hai. Chưa có lợi ích trên 98 câu thực tế nên giữ cách tính cũ. Phép thử này chưa đo đoạn chỉ giống một phần, độ đúng câu trả lời hoặc chế độ viết lại truy vấn.
+
+### Chấm kín sau ADR-0023, 26/12/2026
+
+**Đạt 17/20 với `--rewrite`, đúng ngưỡng đã duyệt. Mặc định đạt 16/20.** Hai phiên độc lập soạn mỗi phiên 10 câu, mỗi repo 5 câu. Khoá đề và cây mã trước thử nghiệm xếp hạng. Chọn trước `--rewrite` làm kết quả chính và khoá binary cùng cấu hình trước khi chấm. Mỗi chế độ chạy một lượt tuần tự, tính trúng theo đường dẫn bằng chứng chính trong năm đoạn đầu. Không dùng lại đề này cho lần kiểm kín sau.
+
+| Repo | Mặc định Việt | Mặc định Anh | Viết lại Việt | Viết lại Anh |
+|---|---:|---:|---:|---:|
+| indexmap 2.15.0 | 1/2 | 2/3 | 2/2 | 2/3 |
+| regex 1.13.2 | 1/2 | 3/3 | 1/2 | 3/3 |
+| serde_json 1.0.157 | 3/3 | 2/2 | 3/3 | 2/2 |
+| syn 2.0.119 | 2/3 | 2/2 | 2/3 | 2/2 |
+| **Tổng** | **7/10** | **9/10** | **8/10** | **9/10** |
+
+Trên macOS arm64, CLI release `874f8fa`, Qwen3.6 35B-A3B UD-IQ4_XS, context 34.000, một luồng yêu cầu, `--cache-ram 0`. Trung vị và p95 toàn lệnh lần lượt là 65,8 và 203,2 ms ở mặc định, 3,16 và 4,33 giây khi viết lại. Máy có tải khác. Cả bốn gói lấy từ cache Cargo đều là Rust. Không suy rộng sang ngôn ngữ khác hay quy toàn bộ chênh lệch so với bộ cũ cho thuật toán.
+
+Trước khi chạy [phép chấm](../../tests/search_eval.rs), kiểm lại SHA-256, số câu, ngôn ngữ và tệp bằng chứng. Đối chứng âm từ chối bộ cũ và từng nửa đề riêng. Băm cây theo thứ tự tên gói rồi đường dẫn, mỗi tệp góp đường dẫn tương đối gồm tên gói, byte 0 và SHA-256 nhị phân của nội dung.
+
+| Thành phần | SHA-256 |
+|---|---|
+| Đề | `7b8b9cc3212961f33077fc4dd68d46d85b338d794df22f313387c08f0cf6e9b2` |
+| Bốn cây mã | `b5c60fd70f7ce055a8540bb5bc52597bfe3d0f134d8e31aa892ed9fcba773a54` |
+| CLI | `9132ea7a369c5591c2e170d68470bd0d25a245b8ea7e0082f449a5fcc6a7cf1f` |
+| Chương trình chấm | `6176d247adaf2b68dea8faa4180c8afe29371879eef4cd7bbabd5445cb9a75a6` |
 
 ## Cổng M1
 
