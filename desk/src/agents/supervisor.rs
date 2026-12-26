@@ -20,8 +20,10 @@ use crate::worktree_command::{WorktreeCommand, WorktreeCommandInfo};
 
 mod history;
 mod lifecycle;
+mod recovery;
 use super::launch_queue::LaunchQueue;
 use history::{History, Profile};
+pub use recovery::{AgentLaunchFailure, RecoveryAction, RecoveryAdvice};
 
 pub use lifecycle::{AgentHealth, HealthStatus};
 use lifecycle::{IDLE_AFTER, Phase, ProcessState};
@@ -38,6 +40,7 @@ pub struct AgentSessionInfo {
     pub owns_worktree: bool,
     pub state: String,
     pub health: Option<AgentHealth>,
+    pub recovery: Option<RecoveryAdvice>,
     pub exit_code: Option<u32>,
     pub running_seconds: u64,
     pub error: Option<String>,
@@ -705,6 +708,7 @@ impl RunningAgent {
         let update = observed.update;
         let hook = update.map(|update| &update.activity);
         let state = observed.phase.name();
+        let health = process.health(self.was_stopped, update, hook_time_ms, policy);
         let guess_reason = if hooks.error.is_some() {
             "hook_unreadable"
         } else {
@@ -720,7 +724,11 @@ impl RunningAgent {
             worktree: self.worktree.to_string_lossy().into_owned(),
             owns_worktree: self.owned_by.is_some(),
             state: state.to_owned(),
-            health: process.health(self.was_stopped, update, hook_time_ms, policy),
+            recovery: RecoveryAdvice::for_session(
+                &observed.phase,
+                health.as_ref().map(|h| h.status),
+            ),
+            health,
             exit_code: self.exit_code,
             running_seconds: self.ran_for.unwrap_or(ran_for).as_secs(),
             error: self.error.clone(),
@@ -975,6 +983,12 @@ esac
             "{family:?}"
         );
         assert_eq!(observe(true), HealthStatus::OutputClosed, "{family:?}");
+        let live = serde_json::to_value(desk.session(id).unwrap()).unwrap();
+        assert_eq!(live["recovery"]["action"], "inspect_session", "{family:?}");
+        assert_eq!(
+            live["recovery"]["retry_delays_seconds"],
+            serde_json::json!([])
+        );
         assert!(desk.session(id).unwrap().is_active(), "{family:?}");
         assert!(desk.forget(id).is_err(), "{family:?}");
         let stopping = Instant::now();
@@ -1010,6 +1024,11 @@ esac
         let info = desk.session(failed).unwrap();
         assert_eq!(info.state, "failed", "{family:?}");
         assert_eq!(info.exit_code, Some(71), "{family:?}");
+        assert_eq!(
+            serde_json::to_value(&info).unwrap()["recovery"]["action"],
+            "review_failure",
+            "{family:?}"
+        );
         wait_until(|| {
             terminal
                 .output_activity()

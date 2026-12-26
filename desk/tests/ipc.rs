@@ -153,6 +153,26 @@ fn từ_chối_đường_dẫn_đi_qua_liên_kết_tượng_trưng() {
 }
 
 #[test]
+fn lỗi_cấu_hình_khi_mở_agent_không_đề_nghị_chạy_lại() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(Some(root.path()));
+    let failed = desk
+        .call(
+            "create_agent_session",
+            json!({"worktree":".","agent":"missing","place":{"kind":"here"}}),
+        )
+        .unwrap_err();
+    assert_eq!(failed["error"]["code"], "invalid_argument");
+    assert_eq!(failed["meta"]["command"], "create_agent_session");
+    assert_eq!(failed["recovery"]["action"], "review_launch");
+    assert_eq!(failed["recovery"]["retry_delays_seconds"], json!([]));
+    assert_eq!(
+        desk.call("list_agent_sessions", json!({})).unwrap(),
+        json!([])
+    );
+}
+
+#[test]
 fn trang_không_chọn_được_chương_trình_hoặc_tham_số_agent() {
     let root = TempDir::new().unwrap();
     let desk = Desk::open(Some(root.path()));
