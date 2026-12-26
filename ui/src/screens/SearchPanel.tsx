@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { count } from "../format";
 import type { ExactHit } from "../core";
-import { BranchIcon, Button, ChevronDownIcon, LOOSE, Pane, RefreshIcon, ScopePicker, SearchIcon, SelectAllIcon } from "../kit";
+import { AttachIcon, BranchIcon, Button, ChevronDownIcon, IconButton, LOOSE, Pane, RefreshIcon, ScopePicker, SearchIcon, SelectAllIcon } from "../kit";
 import type { ScopeLabels } from "../kit";
 import { byOwner, nameIn, snippetParts } from "../searchHits";
 import { FailureNotice } from "./FailureNotice";
@@ -147,7 +147,9 @@ export function SearchPanel({ root, search, focusTurn, onContext }: { root: stri
                           <code>
                             <Marked parts={snippetParts(hits[index]!)} />
                           </code>
-                          <button type="button" className="aw-hit-attach" aria-label={`Kèm ngữ cảnh ${nameIn(owner, path)}:${hits[index]!.start_line}`} onClick={(event) => { event.stopPropagation(); onContext(hits[index]!); }}>Kèm</button>
+                          <IconButton className="aw-hit-attach" label={`Giao việc kèm ${nameIn(owner, path)}:${hits[index]!.start_line}`} onClick={(event) => { event.stopPropagation(); onContext(hits[index]!); }}>
+                            <AttachIcon />
+                          </IconButton>
                         </div>
                       ))}
                   </section>

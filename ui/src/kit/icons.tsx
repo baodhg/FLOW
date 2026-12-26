@@ -399,6 +399,18 @@ export const RestoreIcon = () => (
   </Icon>
 );
 
+export const AttachIcon = () => (
+  <Icon>
+    <path d="M15.5 9.2l-5.6 5.6a3.4 3.4 0 0 1-4.8-4.8l6-6a2.3 2.3 0 0 1 3.2 3.2l-5.9 5.9a1.1 1.1 0 0 1-1.6-1.6l5.2-5.2" />
+  </Icon>
+);
+
+export const AttachLinesIcon = () => (
+  <Icon>
+    <path d="M3.5 5h13M3.5 10h7M3.5 15h5M14 10.5v6M11 13.5h6" />
+  </Icon>
+);
+
 export const DiffIcon = () => (
   <Icon>
     <rect x="3" y="3" width="14" height="14" rx="3" />

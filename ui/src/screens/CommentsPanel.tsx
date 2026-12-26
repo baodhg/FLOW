@@ -1,12 +1,19 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import type { AgentRequest, ReviewProgress } from "../agentWorkflow";
-import { BranchIcon, Button, CheckIcon, CopyIcon, Pane, SendIcon, StatusIcon } from "../kit";
+import { exactTime, shortAge } from "../format";
+import { BranchIcon, Button, CheckIcon, CopyIcon, Pane, SegmentedControl, SendIcon, StatusIcon, Switch } from "../kit";
 import { isStale, requestText } from "../review";
 import { removeComment, restoreComment, saveDraft } from "../reviewNotes";
 import { CommentCard, RemovedCard } from "./ReviewComments";
 import { useReview } from "./ReviewContext";
 
 const DELIVERED_MS = 2000;
+const CHECKS: { value: ReviewProgress["checks"]; label: string; icon: ReactNode }[] = [
+  { value: "unknown", label: "Chưa rõ", icon: <StatusIcon state="idle" /> },
+  { value: "passed", label: "Đạt", icon: <StatusIcon state="done" /> },
+  { value: "failed", label: "Không đạt", icon: <StatusIcon state="failed" /> },
+];
 
 interface CommentsPanelProps {
   progress: ReviewProgress;
@@ -41,6 +48,7 @@ export function CommentsPanel({ progress, onProgress, onCompose, onShow }: Comme
   const paths = [...new Set(comments.map(({ path }) => path))];
   const isWhole = branch === undefined && mode === "against_base";
   const canReview = !!report && !diff.isBusy && !diff.failure && progress.revision !== "null" && isWhole;
+  const checks = isWhole ? progress.checks : "unknown";
 
   return (
     <Pane
@@ -52,20 +60,16 @@ export function CommentsPanel({ progress, onProgress, onCompose, onShow }: Comme
         </div>
       }
     >
-      <section className="aw-review" aria-label="Trạng thái review">
-        <b>Nghiệm thu diff</b>
-        <label>Kết quả kiểm tra do bạn ghi nhận
-          <select disabled={!canReview} value={isWhole ? progress.checks : "unknown"} onChange={(event) => onProgress({ ...progress, checks: event.target.value as ReviewProgress["checks"], approved: false })}>
-            <option value="unknown">Chưa xác nhận</option><option value="passed">Đạt</option><option value="failed">Không đạt</option>
-          </select>
-        </label>
-        <label>Lệnh và kết quả thực tế<textarea disabled={!canReview} rows={2} value={isWhole ? progress.evidence : ""} placeholder="Ví dụ: npm test — 120 ca đạt" onChange={(event) => onProgress({ ...progress, evidence: event.target.value, approved: false })} /></label>
-        {progress.checks !== "unknown" && !progress.evidence.trim() && <small>Chưa ghi bằng chứng cho kết quả kiểm tra.</small>}
-        <label className="aw-approval"><input type="checkbox" checked={isWhole && progress.approved} disabled={!canReview} onChange={(event) => onProgress({ ...progress, approved: event.target.checked })} />Tôi đã duyệt diff hiện tại</label>
-        {!canReview && <small>Mở diff so với nhánh gốc và chờ đọc xong để duyệt.</small>}
-        {progress.sentAt && <small>Đã gửi nhận xét lúc {new Date(progress.sentAt).toLocaleTimeString("vi-VN")}. Đọc lại diff sau khi agent sửa.</small>}
-        <small>Agent hoàn tất không xác nhận test đạt. Trạng thái này chỉ giữ trong bộ nhớ, mất hiệu lực khi cây đổi.</small>
-      </section>
+      <fieldset className="aw-review" aria-label="Nghiệm thu diff" disabled={!canReview} data-tip={canReview ? undefined : "Cần diff so với nhánh gốc đã đọc xong"} data-tip-side="left">
+        <SegmentedControl label="Kết quả kiểm tra" value={checks} onChange={(value) => onProgress({ ...progress, checks: value, approved: false })} options={CHECKS} />
+        <textarea aria-label="Lệnh và kết quả" rows={2} value={isWhole ? progress.evidence : ""} placeholder="npm test: 120 passed" onChange={(event) => onProgress({ ...progress, evidence: event.target.value, approved: false })} />
+        <div className="aw-approval">
+          <b id="aw-approval">Đã duyệt diff</b>
+          {checks !== "unknown" && !progress.evidence.trim() && <span className="rv-warn" data-tip="Chưa ghi lệnh và kết quả">Thiếu bằng chứng</span>}
+          {progress.sentAt !== undefined && <time className="ws-time" data-tip={`Đã gửi nhận xét ${exactTime(progress.sentAt)}`}><SendIcon />{shortAge(progress.sentAt)}</time>}
+          <Switch labelledBy="aw-approval" checked={isWhole && progress.approved} disabled={!canReview} onChange={(approved) => onProgress({ ...progress, approved })} />
+        </div>
+      </fieldset>
       <div className="ws-comments">
         {removed && <RemovedCard onRestore={() => update(restoreComment)} />}
         {paths.map((path) => (

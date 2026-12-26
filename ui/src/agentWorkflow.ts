@@ -1,5 +1,5 @@
 import { pastedText } from "./agentText.ts";
-import { takesInput } from "./activity.ts";
+import { problemOf, takesInput } from "./activity.ts";
 import type { AgentSession, BranchStatus } from "./core";
 
 export interface ReviewProgress {
@@ -26,32 +26,34 @@ export interface AgentRequest {
 
 export const worktreeRevision = (status: BranchStatus | undefined): string => JSON.stringify(status?.current && !status.files_error && !status.error ? [status.start, status.current, status.changed_files, status.files, status.files_omitted] : null);
 
-export const reviewProgress = (record: ReviewProgress | undefined, revision: string): ReviewProgress =>
-  record?.revision === revision && revision !== "null" ? record : { revision, checks: "unknown", evidence: "", approved: false };
+export const reviewProgress = (record: ReviewProgress | undefined, revision: string): ReviewProgress => {
+  if (record?.revision === revision && revision !== "null") return record;
+  return { revision, checks: "unknown", evidence: "", approved: false, ...(record?.sentAt !== undefined && { sentAt: record.sentAt }) };
+};
 
-export interface AttentionItem {
+export interface ReviewItem {
   session: AgentSession;
-  kind: "failed" | "waiting" | "review";
+  reason: string;
 }
 
-export function inboxItems(sessions: AgentSession[], branches: BranchStatus[], reviews: Record<string, ReviewProgress>): AttentionItem[] {
+const RESTED: AgentSession["state"][] = ["done", "exited", "stopped"];
+
+function reviewReason(status: BranchStatus, progress: ReviewProgress): string {
+  if (status.files_error) return `Chưa đọc được tệp đã đổi: ${problemOf(status.files_error)}`;
+  if (status.changed_files + status.files.length + status.files_omitted === 0) return "";
+  return [progress.checks === "unknown" && "Chưa ghi nhận kiểm tra", !progress.approved && "Chưa duyệt diff"].filter(Boolean).join("\n");
+}
+
+export function reviewItems(sessions: AgentSession[], branches: BranchStatus[], reviews: Record<string, ReviewProgress>): ReviewItem[] {
   const seen = new Set<string>();
-  const items: AttentionItem[] = [];
-  for (const session of sessions) {
-    if (session.state === "failed" || session.state === "waiting") {
-      items.push({ session, kind: session.state });
-      continue;
-    }
-    if (session.state !== "done" && session.state !== "exited" && session.state !== "stopped") continue;
+  return sessions.flatMap((session) => {
     const status = branches.find(({ worktree }) => worktree === session.worktree);
-    const progress = reviewProgress(reviews[session.worktree], worktreeRevision(status));
-    const hasChanges = status && (status.changed_files > 0 || status.files.length > 0 || status.files_omitted > 0 || status.files_error !== null);
-    if (!hasChanges || progress.approved || seen.has(session.worktree)) continue;
+    if (!status || !RESTED.includes(session.state) || seen.has(session.worktree)) return [];
+    const reason = reviewReason(status, reviewProgress(reviews[session.worktree], worktreeRevision(status)));
+    if (reason === "") return [];
     seen.add(session.worktree);
-    items.push({ session, kind: "review" });
-  }
-  const priority = { failed: 0, waiting: 1, review: 2 };
-  return items.sort((one, other) => priority[one.kind] - priority[other.kind]);
+    return [{ session, reason }];
+  });
 }
 
 export const visibleControls = (text: string): string => text.replace(/\r\n?/g, "\n").replace(/[^\P{Cc}\n\t]/gu, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
@@ -78,13 +80,15 @@ export function requestPreview(instruction: string, attachments: ContextAttachme
   return [visibleControls(instruction.trim()), ...attachments.map(contextText)].filter(Boolean).join("\n\n");
 }
 
+export const REQUEST_LIMIT = 65_536;
+
 type Write = (id: number, input: string) => Promise<unknown>;
 
 export function createRequestSender(read: () => Promise<AgentSession[]>, write: Write) {
   const sending = new Set<number>();
   return async (expected: AgentSession, text: string): Promise<void> => {
     if (!text.trim()) throw new Error("Request is empty");
-    if (text.length > 64 * 1024) throw new Error("Request exceeds 65536 characters; remove context before sending");
+    if (text.length > REQUEST_LIMIT) throw new Error("Request exceeds 65536 characters; remove context before sending");
     if (sending.has(expected.id)) throw new Error("A request is already being sent to this agent");
     sending.add(expected.id);
     try {

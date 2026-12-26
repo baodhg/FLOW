@@ -1,12 +1,13 @@
 import { useState } from "react";
 import type { MouseEvent } from "react";
+import type { ReviewItem } from "../agentWorkflow";
 import type { BranchStatus, Failure, WorktreeChoice, WorktreeList } from "../core";
 import { providerLabel } from "../agentText";
 import { needsTrail } from "../branchTrail";
 import { count } from "../format";
 import { colorOf } from "../worktreeColors";
 import { AgentBrandIcon, AgentIcon, BranchIcon, ChevronDownIcon, FolderIcon, IconButton, PlusIcon, classes } from "../kit";
-import { AgentAge, AgentState, BranchTrail, ProviderMark, agentTip, stateName } from "./AgentParts";
+import { AgentAge, AgentState, BranchTrail, ProviderMark, ReviewMark, agentTip, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
 import { branchName } from "./ReviewContext";
 import type { ShownAgent } from "./useAgents";
@@ -22,16 +23,18 @@ export interface WorktreeTreeProps {
   failure: Failure | undefined;
   sessions: ShownAgent[];
   branches: BranchStatus[];
+  reviews: ReviewItem[];
   selected: string | undefined;
   shownSession: number | undefined;
   onWorktree: (id: string) => void;
   onSession: (session: ShownAgent) => void;
+  onReview: (worktree: string) => void;
   onNewAgent: (worktree: WorktreeChoice, anchor: HTMLElement) => void;
   onTreeMenu: (event: MouseEvent, worktree: WorktreeChoice) => void;
   onSessionMenu: (event: MouseEvent, session: ShownAgent) => void;
 }
 
-export function WorktreeTree({ list, failure, sessions, branches, selected, shownSession, onWorktree, onSession, onNewAgent, onTreeMenu, onSessionMenu }: WorktreeTreeProps) {
+export function WorktreeTree({ list, failure, sessions, branches, reviews, selected, shownSession, onWorktree, onSession, onReview, onNewAgent, onTreeMenu, onSessionMenu }: WorktreeTreeProps) {
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const worktrees = list.data?.worktrees ?? [];
   const order = worktrees.flatMap(({ id }) => (id === null ? [] : [id]));
@@ -44,31 +47,35 @@ export function WorktreeTree({ list, failure, sessions, branches, selected, show
     });
 
   const trailOf = (status: BranchStatus | undefined) => status && needsTrail(status) && <BranchTrail status={status} branch={withoutPrefix(status.start?.branch ?? "HEAD")} shorten={withoutPrefix} />;
-  const row = (session: ShownAgent) => (
-    <li key={session.id}>
-      <button
-        type="button"
-        className="ws-session"
-        aria-current={session.id === shownSession || undefined}
-        aria-label={[session.name, stateName(session), providerLabel(session.provider)].join(", ")}
-        data-tip={agentTip(session)}
-        data-tip-side="right"
-        onClick={() => onSession(session)}
-        onContextMenu={(event) => onSessionMenu(event, session)}
-      >
-        <AgentState session={session} />
-        <span className="ws-session-text">
-          <span className="ws-session-name">
-            <AgentBrandIcon family={session.family} size={14} />
-            <b>{session.name}</b>
-            <ProviderMark provider={session.provider} />
+  const row = (session: ShownAgent) => {
+    const review = reviews.find((item) => item.session.id === session.id);
+    return (
+      <li key={session.id} className="aw-row">
+        <button
+          type="button"
+          className="ws-session"
+          aria-current={session.id === shownSession || undefined}
+          aria-label={[session.name, stateName(session), providerLabel(session.provider)].join(", ")}
+          data-tip={agentTip(session)}
+          data-tip-side="right"
+          onClick={() => onSession(session)}
+          onContextMenu={(event) => onSessionMenu(event, session)}
+        >
+          <AgentState session={session} />
+          <span className="ws-session-text">
+            <span className="ws-session-name">
+              <AgentBrandIcon family={session.family} size={14} />
+              <b>{session.name}</b>
+              <ProviderMark provider={session.provider} />
+            </span>
+            <AgentAge session={session} />
+            {trailOf(ownTrail(session, sessions, branches))}
           </span>
-          <AgentAge session={session} />
-          {trailOf(ownTrail(session, sessions, branches))}
-        </span>
-      </button>
-    </li>
-  );
+        </button>
+        {review && <ReviewMark reason={review.reason} onOpen={() => onReview(session.worktree)} />}
+      </li>
+    );
+  };
 
   return (
     <div className="ws-tree">

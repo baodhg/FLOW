@@ -1,21 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { providerLabel } from "../agentText";
 import { takesInput } from "../activity";
-import { requestPreview } from "../agentWorkflow";
-import type { AgentRequest as Request } from "../agentWorkflow";
-import type { AgentSession } from "../core";
+import { REQUEST_LIMIT, requestPreview } from "../agentWorkflow";
+import type { AgentRequest as Request, ContextAttachment } from "../agentWorkflow";
+import type { AgentSession, WorktreeChoice } from "../core";
 import { toFailure } from "../core";
-import { Button, CheckIcon, CopyIcon, SendIcon } from "../kit";
+import { count } from "../format";
+import { BranchIcon, Button, CheckIcon, CloseIcon, CopyIcon, FolderIcon, IconButton, SendIcon, StatusIcon, TooltipLayer } from "../kit";
+import { AgentChoice } from "./AgentParts";
+import { branchName } from "./ReviewContext";
+import type { ShownAgent } from "./useAgents";
 
 interface AgentRequestProps {
   request: Request;
-  sessions: AgentSession[];
+  tree: WorktreeChoice | undefined;
+  sessions: ShownAgent[];
   onSend: (session: AgentSession, text: string) => Promise<void>;
   onClose: () => void;
 }
 
-export function AgentRequest({ request, sessions, onSend, onClose }: AgentRequestProps) {
+const SEND_LABEL = { ready: "Gửi yêu cầu", sending: "Đang gửi…", sent: "Đã gửi" };
+
+const sourceOf = ({ label, first, lines }: ContextAttachment) => `${label}:${lines.length > 1 ? `${first}-${first + lines.length - 1}` : first}`;
+
+export function AgentRequest({ request, tree, sessions, onSend, onClose }: AgentRequestProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const task = useRef<HTMLTextAreaElement>(null);
   const busy = useRef(false);
   const [instruction, setInstruction] = useState(request.instruction);
   const [attachments, setAttachments] = useState(request.attachments);
@@ -30,11 +39,15 @@ export function AgentRequest({ request, sessions, onSend, onClose }: AgentReques
     catch (reason) { return { text: "", error: toFailure(reason).error.message }; }
   }, [instruction, attachments, request.worktree]);
   const { text } = preview;
+  const isOver = text.length > REQUEST_LIMIT;
+  const isLocked = status !== "ready";
+  const alert = problem ?? preview.error;
 
   useEffect(() => {
     const previous = document.activeElement;
     const element = dialog.current!;
     element.showModal();
+    task.current?.focus();
     return () => {
       element.close();
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
@@ -46,7 +59,7 @@ export function AgentRequest({ request, sessions, onSend, onClose }: AgentReques
     setProblem([message, ...causes].join(": "));
   };
   const send = async () => {
-    if (busy.current || !selected || !instruction.trim() || preview.error || status === "sent") return;
+    if (busy.current || !selected || !instruction.trim() || preview.error || isOver || status === "sent") return;
     busy.current = true;
     setStatus("sending");
     setProblem(undefined);
@@ -61,33 +74,82 @@ export function AgentRequest({ request, sessions, onSend, onClose }: AgentReques
       busy.current = false;
     }
   };
+  const copy = () =>
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopied(true);
+      setProblem(undefined);
+    }, report);
 
   return (
     <dialog ref={dialog} className="aw-request" aria-labelledby="aw-request-title" onCancel={(event) => { event.preventDefault(); if (!busy.current) onClose(); }} onKeyDown={(event) => event.stopPropagation()}>
-      <header className="ws-bar"><h2 id="aw-request-title">Giao việc cho agent</h2><i /><Button icon={null} disabled={status === "sending"} onClick={onClose}>{status === "sent" ? "Đóng" : "Huỷ"}</Button></header>
+      <header className="ws-bar">
+        <h2 id="aw-request-title">Giao việc</h2>
+        <span className="aw-place" data-tip={request.worktree}>
+          {tree?.kind === "folder" ? <FolderIcon /> : <BranchIcon />}
+          <b>{tree ? branchName(tree) : request.worktree.split("/").at(-1)}</b>
+        </span>
+        <i />
+        <IconButton label="Đóng" disabled={status === "sending"} onClick={onClose}>
+          <CloseIcon />
+        </IconButton>
+      </header>
       <div className="aw-request-body">
-        <p className="aw-source">Worktree: <code>{request.worktree}</code></p>
-        <label>Agent nhận việc
-          <select value={selected?.id ?? ""} disabled={status !== "ready"} onChange={(event) => setRecipient(available.find(({ id }) => id === Number(event.target.value)))}>
-            <option value="">Chọn agent</option>
-            {available.map((session) => <option key={session.id} value={session.id}>{session.name} · #{session.id} · {session.branch}</option>)}
-          </select>
+        {available.length === 0 ? (
+          <p className="aw-nobody" role="status">Chưa có agent đang chạy</p>
+        ) : (
+          <div className="aw-recipients" role="radiogroup" aria-label="Agent nhận việc">
+            {available.map((session) => (
+              <div key={session.id} className="ws-new-agent">
+                <AgentChoice
+                  family={session.family}
+                  name={session.name}
+                  provider={session.provider}
+                  detail={available.some((other) => other !== session && other.name === session.name) ? `#${session.id}` : undefined}
+                  isPicked={session === selected}
+                  disabled={isLocked}
+                  onClick={() => setRecipient(session)}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+        <label>
+          Việc cần làm
+          <textarea ref={task} rows={4} value={instruction} disabled={isLocked} onChange={(event) => { setInstruction(event.target.value); setCopied(false); }} />
         </label>
-        {selected && <p className="aw-provider">{providerLabel(selected.provider)}. Agent có thể đọc các tệp khác theo quyền của phiên.</p>}
-        {available.length === 0 && <p role="status">Worktree này chưa có agent đang chạy. Có thể giữ nội dung bằng nút Chép yêu cầu rồi tạo phiên agent.</p>}
-        <label>Việc cần làm<textarea autoFocus rows={4} value={instruction} disabled={status !== "ready"} onChange={(event) => { setInstruction(event.target.value); setCopied(false); }} /></label>
-        {attachments.length > 0 && <section aria-label="Ngữ cảnh đã chọn"><b>Ngữ cảnh đã chọn · {attachments.length}</b><ul>{attachments.map((attachment, index) => <li key={index}><code>{attachment.label}:{attachment.first}</code><Button icon={null} disabled={status !== "ready"} onClick={() => { setAttachments((all) => all.filter((_, at) => at !== index)); setCopied(false); }}>Bỏ</Button></li>)}</ul></section>}
-        <label>Nội dung sẽ gửi · {text.length.toLocaleString("vi-VN")} ký tự<textarea className="aw-preview" readOnly rows={10} value={text} /></label>
-        {text.length > 65536 && <p role="alert">Yêu cầu vượt 65.536 ký tự. Hãy bớt nội dung trước khi gửi.</p>}
-        <p className="aw-source">Chỉ ngữ cảnh bạn chọn được kèm vào yêu cầu. Nội dung này chỉ giữ trong bộ nhớ của cửa sổ.</p>
-        {problem && <p className="ws-problem" role="alert">{problem}</p>}
-        {preview.error && <p className="ws-problem" role="alert">{preview.error}</p>}
-        {status === "sent" && <p role="status">Đã gửi vào terminal của {selected?.name ?? recipient?.name}. Chưa có xác nhận agent hoàn thành hoặc kiểm tra đạt.</p>}
+        {attachments.length > 0 && (
+          <ul className="aw-chips" aria-label="Ngữ cảnh đã chọn">
+            {attachments.map((attachment, index) => (
+              <li key={index}>
+                <code data-tip-overflow="">{sourceOf(attachment)}</code>
+                <IconButton label={`Bỏ ${sourceOf(attachment)}`} disabled={isLocked} onClick={() => { setAttachments((all) => all.filter((_, at) => at !== index)); setCopied(false); }}>
+                  <CloseIcon />
+                </IconButton>
+              </li>
+            ))}
+          </ul>
+        )}
+        <label>
+          <span className="aw-preview-head">
+            Nội dung sẽ gửi
+            <small className="aw-size" role={isOver ? "alert" : undefined} data-over={isOver || undefined} data-tip={`Tối đa ${count(REQUEST_LIMIT)} ký tự`}>{`${count(text.length)}/${count(REQUEST_LIMIT)}`}</small>
+          </span>
+          <textarea className="aw-preview" readOnly rows={9} value={text} />
+        </label>
+        {alert && (
+          <p className="ws-problem" role="alert">
+            <StatusIcon state="failed" />
+            <span>{alert}</span>
+          </p>
+        )}
       </div>
-      <footer className="ws-panel-foot">
-        <Button icon={copied ? <CheckIcon /> : <CopyIcon />} disabled={!text || status === "sending"} onClick={() => void navigator.clipboard.writeText(text).then(() => { setCopied(true); setProblem(undefined); }, report)}>{copied ? "Đã chép" : "Chép yêu cầu"}</Button>
-        <Button variant="primary" icon={<SendIcon />} disabled={!selected || !instruction.trim() || !!preview.error || text.length > 65536 || status !== "ready"} onClick={() => void send()}>{status === "sending" ? "Đang gửi…" : status === "sent" ? "Đã gửi" : "Gửi yêu cầu"}</Button>
+      <footer className="ws-panel-foot" aria-live="polite">
+        <Button icon={copied ? <CheckIcon /> : <CopyIcon />} disabled={!text || status === "sending"} onClick={copy}>{copied ? "Đã chép" : "Chép yêu cầu"}</Button>
+        {(available.length > 0 || isLocked) && (
+          <Button variant="primary" icon={status === "sent" ? <CheckIcon /> : <SendIcon />} disabled={!selected || !instruction.trim() || !!preview.error || isOver || isLocked} onClick={() => void send()}>{SEND_LABEL[status]}</Button>
+        )}
       </footer>
+      <TooltipLayer />
     </dialog>
   );
 }

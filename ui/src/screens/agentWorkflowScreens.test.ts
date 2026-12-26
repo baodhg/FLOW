@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { buildSync } from "esbuild";
+import { brandOf } from "../kit/brands.ts";
+
+type Props = Record<string, unknown>;
+type Component = (props: Props) => { props: Props };
+interface Screens {
+  createElement: (component: Component, props: Props) => unknown;
+  renderToStaticMarkup: (element: unknown) => string;
+  ActivityList: Component;
+  AgentRequest: Component;
+  ReviewMark: Component;
+  SidebarLists: Component;
+  WorktreeTree: Component;
+}
+
+const { outputFiles } = buildSync({
+  stdin: {
+    contents: `
+  export { createElement } from "react";
+  export { renderToStaticMarkup } from "react-dom/server.edge";
+  export { ActivityList, SidebarLists } from "./ActivityList";
+  export { AgentRequest } from "./AgentRequest";
+  export { ReviewMark } from "./AgentParts";
+  export { WorktreeTree } from "./WorktreeTree";
+`,
+    resolveDir: fileURLToPath(new URL(".", import.meta.url)),
+  },
+  bundle: true,
+  write: false,
+  format: "esm",
+  jsx: "automatic",
+  loader: { ".css": "empty" },
+  define: { "process.env.NODE_ENV": '"production"' },
+});
+const screens = (await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0]!.contents).toString("base64")}`)) as Screens;
+const draw = (component: Component, props: Props) => screens.renderToStaticMarkup(screens.createElement(component, props));
+const nothing = () => undefined;
+
+const TREE = "/repo/trees/fix-login";
+const session = (id: number, name: string, state: string, family: string | null = name, provider = "Anthropic") => ({ id, name, provider, family, branch: "feat/fix-login", worktree: TREE, owns_worktree: true, state, exit_code: null, running_seconds: 2, started_at: 1, error: null, has_started: true, setup: null, archive: null, agent_session_id: null, resumed_from: null, resumed_title: null, source: "hook", source_reason: null, question: null });
+const tree = { kind: "git", id: "tree-1", path: TREE, repository: "flow", base_branch: "main", branch: "feat/fix-login", changed: 1, untracked: 0 };
+const list = { data: { worktrees: [tree], unreadable: [], skipped: 0 }, failure: undefined, isBusy: false, reload: nothing };
+const sidebar = (sessions: unknown[], reviews: unknown[]) => ({ list, failure: undefined, sessions, branches: [], reviews, selected: undefined, shownSession: undefined, onWorktree: nothing, onSession: nothing, onNewAgent: nothing, onTreeMenu: nothing, onSessionMenu: nothing, onReview: nothing, onChange: nothing, root: "/repo", shownPast: undefined, onPast: nothing });
+const marks = (markup: string) => markup.match(/<button[^>]*aw-review-mark[^>]*>/g) ?? [];
+
+const done = session(3, "claude", "done");
+const running = session(4, "codex", "running", "codex", "OpenAI");
+const reviews = [{ session: done, reason: "Chưa ghi nhận kiểm tra\nChưa duyệt diff" }];
+
+test("cây và danh sách Agent đặt một ký hiệu diff ở đúng phiên cần review, lý do nằm trong tooltip", () => {
+  for (const component of [screens.WorktreeTree, screens.ActivityList]) {
+    const markup = draw(component, sidebar([done, running], reviews));
+    assert.equal(marks(markup).length, 1);
+    assert.match(marks(markup)[0]!, /aria-label="Cần review thay đổi"/);
+    assert.match(marks(markup)[0]!, /data-tip="Cần review thay đổi\nChưa ghi nhận kiểm tra\nChưa duyệt diff"/);
+    assert.equal(marks(draw(component, sidebar([done, running], []))).length, 0);
+  }
+});
+
+test("bấm ký hiệu cần review thì mở diff", () => {
+  let opened = 0;
+  const mark = screens.ReviewMark({ reason: "Chưa duyệt diff", onOpen: () => opened++ });
+  (mark.props.onClick as () => void)();
+  assert.equal(opened, 1);
+});
+
+test("tab Agent có chấm báo khi chỉ còn cây cần review, và thanh bên không còn ô Cần xử lý", () => {
+  assert.match(draw(screens.SidebarLists, sidebar([done], reviews)), /data-wanted/);
+  const quiet = draw(screens.SidebarLists, sidebar([done], []));
+  assert.doesNotMatch(quiet, /data-wanted/);
+  assert.doesNotMatch(quiet, /Cần xử lý/);
+});
+
+const request = (sessions: unknown[], attachments: unknown[] = [], instruction = "sửa lỗi") => draw(screens.AgentRequest, { request: { worktree: TREE, instruction, attachments }, tree, sessions, onSend: nothing, onClose: nothing });
+const radios = (markup: string) => markup.match(/<button[^>]*role="radio".*?<\/button>/gs) ?? [];
+const sendButton = (markup: string) => /<button[^>]*fl-button-primary[^>]*>/.exec(markup)?.[0];
+
+test("chỉ có một agent nhận được thì chọn sẵn và gửi được", () => {
+  const markup = request([done, session(9, "codex", "exited", "codex", "OpenAI")]);
+  assert.equal(radios(markup).length, 1);
+  assert.match(radios(markup)[0]!, /aria-checked="true"/);
+  assert.doesNotMatch(sendButton(markup)!, /disabled/);
+});
+
+test("nhiều agent thì mỗi nút có logo, tên, ký hiệu nơi chạy và chưa nút nào được chọn", () => {
+  const markup = request([done, running]);
+  const [claude, codex] = radios(markup);
+  assert.equal(radios(markup).length, 2);
+  assert.doesNotMatch(markup, /aria-checked="true"|<select/);
+  assert.ok(claude!.includes(brandOf("claude")!.path) && claude!.includes("claude"));
+  assert.ok(codex!.includes(brandOf("codex")!.path));
+  assert.match(codex!, /class="ag-provider"[^>]*aria-label="Gửi mã tới OpenAI"/);
+  assert.match(sendButton(markup)!, /disabled/);
+});
+
+test("hai phiên trùng tên phân biệt được bằng mã phiên", () => {
+  const [first, second] = radios(request([done, session(8, "claude", "running")]));
+  assert.match(first!, /#3/);
+  assert.match(second!, /#8/);
+});
+
+test("không có agent nào thì còn trạng thái ngắn và nút chép, không có nút gửi", () => {
+  const markup = request([session(9, "codex", "exited")]);
+  assert.match(markup, /role="status"[^>]*>Chưa có agent đang chạy</);
+  assert.match(markup, /Chép yêu cầu/);
+  assert.equal(sendButton(markup), undefined);
+});
+
+test("ngữ cảnh là chip có phạm vi dòng và nút bỏ, bản xem trước vẫn đủ nội dung", () => {
+  const markup = request([done], [{ worktree: TREE, label: "src/a.ts", first: 10, lines: ["one", "two"] }]);
+  assert.match(markup, /src\/a\.ts:10-11/);
+  assert.match(markup, /aria-label="Bỏ src\/a\.ts:10-11"/);
+  assert.match(markup, /10: one\n11: two/);
+});
+
+test("vượt 65.536 ký tự thì số đếm báo lỗi và không gửi được", () => {
+  const over = request([done], [], "a".repeat(65_537));
+  assert.match(over, /data-over="true"[^>]*>65\.537\/65\.536</);
+  assert.match(sendButton(over)!, /disabled/);
+  assert.doesNotMatch(request([done]), /data-over/);
+});
+
+test("worktree hiện bằng tên nhánh, đường dẫn đầy đủ nằm trong tooltip", () => {
+  assert.match(request([done]), new RegExp(`data-tip="${TREE}"[^>]*>.*?feat/fix-login`));
+});

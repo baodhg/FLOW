@@ -1,29 +1,45 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contextText, createRequestSender, inboxItems, requestPreview, reviewProgress, worktreeRevision } from "./agentWorkflow.ts";
+import { contextText, createRequestSender, reviewItems, requestPreview, reviewProgress, worktreeRevision } from "./agentWorkflow.ts";
 import type { AgentSession, BranchStatus } from "./core.ts";
 
 const session = (id: number, state: AgentSession["state"] = "waiting", worktree = "/repo/a"): AgentSession => ({ id, name: `agent-${id}`, provider: "Example", family: null, branch: "feat/a", worktree, owns_worktree: true, state, exit_code: null, running_seconds: 2, error: null, has_started: true, setup: null, archive: null, agent_session_id: null, resumed_from: null, resumed_title: null });
 const branch = (changed_at = 1): BranchStatus => ({ worktree: "/repo/a", start: null, current: { branch: "feat/a", head: "abc" }, changed_files: 1, files: [{ path: "a.ts", status: "modified", changed_at, sessions: [3] }], files_omitted: 0, files_error: null, trail: null, error: null });
 
-test("hộp cần xử lý ưu tiên lỗi và đang chờ, gom review cùng cây và bỏ phiên đang chạy", () => {
-  const items = inboxItems([session(1, "running"), session(2, "waiting"), session(3, "exited"), session(4, "failed"), session(5, "exited")], [branch()], {});
-  assert.deepEqual(items.map(({ session, kind }) => [session.id, kind]), [[4, "failed"], [2, "waiting"], [3, "review"]]);
+test("chỉ phiên xong hoặc dừng mới cần review, mỗi cây một ký hiệu; phiên lỗi và đang chờ đã có ký hiệu trạng thái", () => {
+  const items = reviewItems([session(1, "running"), session(2, "waiting"), session(3, "exited"), session(4, "failed"), session(5, "exited")], [branch()], {});
+  assert.deepEqual(items.map(({ session }) => session.id), [3]);
+});
+
+test("lý do cần review nêu phần còn thiếu, hết khi đã ghi nhận kiểm tra và duyệt diff", () => {
+  const record = { revision: worktreeRevision(branch()), checks: "unknown" as const, evidence: "", approved: false };
+  const reasonOf = (change: object) => reviewItems([session(3, "stopped")], [branch()], { "/repo/a": { ...record, ...change } })[0]?.reason;
+  assert.equal(reasonOf({}), "Chưa ghi nhận kiểm tra\nChưa duyệt diff");
+  assert.equal(reasonOf({ checks: "passed" }), "Chưa duyệt diff");
+  assert.equal(reasonOf({ approved: true }), "Chưa ghi nhận kiểm tra");
+  assert.equal(reasonOf({ checks: "passed", approved: true }), undefined);
+  const unreadable = { ...branch(), files_error: { code: "internal" as const, message: "cannot read", hint: null, causes: ["permission denied"] } };
+  assert.equal(reviewItems([session(3, "stopped")], [unreadable], {})[0]?.reason, "Chưa đọc được tệp đã đổi: permission denied");
+});
+
+test("giờ gửi nhận xét còn lại sau khi cây đổi, kết quả nghiệm thu thì không", () => {
+  const record = { revision: "v1", checks: "passed" as const, evidence: "ok", approved: true, sentAt: 5 };
+  assert.deepEqual(reviewProgress(record, "v2"), { revision: "v2", checks: "unknown", evidence: "", approved: false, sentAt: 5 });
 });
 
 test("duyệt và kết quả kiểm tra cũ mất hiệu lực khi nội dung cây đổi dù số tệp không đổi", () => {
   const before = worktreeRevision(branch());
   const record = { revision: before, checks: "passed" as const, evidence: "npm test: 12 passed", approved: true };
-  assert.equal(inboxItems([session(3, "exited")], [branch()], { "/repo/a": record }).length, 0);
+  assert.equal(reviewItems([session(3, "exited")], [branch()], { "/repo/a": record }).length, 0);
   assert.notEqual(worktreeRevision(branch(2)), before);
   assert.deepEqual(reviewProgress(record, worktreeRevision(branch(2))), { revision: worktreeRevision(branch(2)), checks: "unknown", evidence: "", approved: false });
-  assert.equal(inboxItems([session(3, "exited")], [branch(2)], { "/repo/a": record })[0]?.kind, "review");
+  assert.equal(reviewItems([session(3, "exited")], [branch(2)], { "/repo/a": record })[0]?.session.id, 3);
 });
 
 test("phiên thoát không tự được coi là test đạt hoặc người dùng đã duyệt", () => {
   assert.deepEqual(reviewProgress(undefined, "v1"), { revision: "v1", checks: "unknown", evidence: "", approved: false });
-  assert.equal(inboxItems([session(3, "exited")], [branch()], {})[0]?.kind, "review");
-  assert.equal(inboxItems([session(3, "exited")], [{ ...branch(), files: [], changed_files: 0 }], {}).length, 0);
+  assert.equal(reviewItems([session(3, "exited")], [branch()], {})[0]?.session.id, 3);
+  assert.equal(reviewItems([session(3, "exited")], [{ ...branch(), files: [], changed_files: 0 }], {}).length, 0);
 });
 
 test("ngữ cảnh có nguồn, số dòng, hàng rào lớn hơn mã, đếm phần che và cắt", () => {
@@ -105,7 +121,7 @@ test("yêu cầu trống hoặc quá giới hạn bị từ chối trước khi 
 });
 
 test("agent đã commit sạch rồi thoát vẫn cần review các tệp đã đổi từ lúc bắt đầu", () => {
-  assert.equal(inboxItems([session(3, "exited")], [{ ...branch(), changed_files: 0 }], {})[0]?.kind, "review");
+  assert.equal(reviewItems([session(3, "exited")], [{ ...branch(), changed_files: 0 }], {})[0]?.session.id, 3);
 });
 
 test("không tái dùng nghiệm thu khi chưa có dữ liệu theo dõi phiên bản cây", () => {
@@ -120,7 +136,7 @@ test("lỗi theo dõi tệp hoặc thiếu commit hiện tại không tạo phi�
 
 test("agent xong lượt qua hook vẫn hiện việc cần review và nhận được yêu cầu tiếp theo", async () => {
   const agent = session(3, "done");
-  assert.equal(inboxItems([agent], [branch()], {})[0]?.kind, "review");
+  assert.equal(reviewItems([agent], [branch()], {})[0]?.session.id, 3);
   const writes: string[] = [];
   await createRequestSender(async () => [agent], async (_, input) => { writes.push(input); })(agent, "continue");
   assert.deepEqual(writes, ["\u001b[200~continue\u001b[201~", "\r"]);

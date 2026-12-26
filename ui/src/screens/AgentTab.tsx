@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { forgetAgentSession, removeAgentWorktree, stopAgentSession, toFailure } from "../core";
 import type { BranchStatus } from "../core";
 import { count } from "../format";
-import { AgentBrandIcon, Button, CloseIcon, StatusIcon, StopIcon, TerminalIcon, TrashIcon, UndoIcon } from "../kit";
+import { AgentBrandIcon, Button, CloseIcon, DiffIcon, IconButton, SendIcon, StatusIcon, StopIcon, TerminalIcon, TrashIcon, UndoIcon } from "../kit";
 import { commandName, commandText, commandsOf } from "../worktreeCommands";
 import { AgentState, AgentTime, BranchTrail, ProviderMark, stateName } from "./AgentParts";
+import { AttachSelection } from "./AttachSelection";
 import { CommandState } from "./CommandTab";
 import { OutputMirror } from "./OutputMirror";
 import { TerminalPane } from "./TerminalPane";
@@ -83,13 +84,13 @@ export function AgentTab({ session, trail, branch, terminal, setup, isCurrent, o
         ))}
         <i />
         <AgentTime session={session} />
-        <Button icon={null} onClick={() => onRequest()}>Giao việc</Button>
-        <Button icon={null} disabled={!terminal} onMouseDown={(event) => event.preventDefault()} onClick={() => {
-          const text = terminal?.selectedText();
-          if (text) onRequest(text);
-          else setProblem("Hãy chọn đoạn đầu ra trong terminal trước khi kèm ngữ cảnh.");
-        }}>Kèm đoạn terminal</Button>
-        <Button icon={null} onClick={onReview}>Soát diff</Button>
+        <IconButton label="Giao việc" onClick={() => onRequest()}>
+          <SendIcon />
+        </IconButton>
+        <AttachSelection disabled={!terminal} read={() => terminal?.selectedText() || undefined} onAttach={onRequest} />
+        <IconButton label="Soát diff" onClick={onReview}>
+          <DiffIcon />
+        </IconButton>
         {isRunning && (
           <Button icon={<StopIcon />} onClick={() => void attempt(() => stopAgentSession(session.id).then(onChanged))}>
             Dừng

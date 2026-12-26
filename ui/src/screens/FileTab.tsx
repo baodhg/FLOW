@@ -1,9 +1,10 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import type { ExactHit } from "../core";
 import { count } from "../format";
-import { Button, ChevronDownIcon, IconButton, codeRows } from "../kit";
+import { AttachIcon, ChevronDownIcon, IconButton, codeRows } from "../kit";
 import { lineParts, nameIn } from "../searchHits";
 import type { LineMark, LinePart } from "../searchHits";
+import { AttachSelection } from "./AttachSelection";
 import { FailureNotice } from "./FailureNotice";
 import { useFile } from "./useFile";
 import { useStepKeys } from "./useStepKeys";
@@ -38,7 +39,6 @@ interface FileTabProps {
 export const FileTab = memo(function FileTab({ path, worktree, goal, version, hits, current, step, onContext }: FileTabProps) {
   const { file, failure } = useFile(path, version);
   const root = useRef<HTMLDivElement>(null);
-  const [problem, setProblem] = useState<string>();
   const selectedContext = () => {
     const selection = window.getSelection();
     const at = (node: Node | null | undefined) => {
@@ -48,10 +48,9 @@ export const FileTab = memo(function FileTab({ path, worktree, goal, version, hi
     };
     const anchor = at(selection?.anchorNode);
     const focus = at(selection?.focusNode);
-    if (!file || !selection || selection.isCollapsed || anchor === undefined || focus === undefined) return setProblem("Hãy chọn các dòng trong tệp trước khi kèm ngữ cảnh.");
+    if (!file || !selection || selection.isCollapsed || anchor === undefined || focus === undefined) return undefined;
     const first = Math.min(anchor, focus);
-    onContext(first, file.lines.slice(first - 1, Math.max(anchor, focus)));
-    setProblem(undefined);
+    return { first, lines: file.lines.slice(first - 1, Math.max(anchor, focus)) };
   };
   const revealed = useRef<{ goal: LineGoal | undefined; line: number; current: number }>(undefined);
   const indexes = useMemo(() => hits.flatMap((hit, index) => (hit.path === path ? [index] : [])), [hits, path]);
@@ -83,8 +82,6 @@ export const FileTab = memo(function FileTab({ path, worktree, goal, version, hi
       <header className="ws-bar">
         <code data-tip-overflow="">{nameIn(worktree, path)}</code>
         <i />
-        <Button icon={null} disabled={!file || !!failure} onClick={() => file && onContext(1, file.lines)}>Kèm tệp</Button>
-        <Button icon={null} disabled={!file || !!failure} onMouseDown={(event) => event.preventDefault()} onClick={selectedContext}>Kèm dòng đã chọn</Button>
         {file && file.redacted_lines > 0 && <small>{count(file.redacted_lines)} dòng đã che</small>}
         {hasMoved && (
           <span className="rv-warn" data-tip="Tệp đã đổi sau lần tìm, chỗ đánh dấu có thể lệch">
@@ -104,9 +101,12 @@ export const FileTab = memo(function FileTab({ path, worktree, goal, version, hi
             </IconButton>
           </>
         )}
+        <IconButton label="Giao việc kèm tệp" disabled={!file || !!failure} onClick={() => file && onContext(1, file.lines)}>
+          <AttachIcon />
+        </IconButton>
+        <AttachSelection disabled={!file || !!failure} read={selectedContext} onAttach={({ first, lines }) => onContext(first, lines)} />
       </header>
       {failure && <FailureNotice title="Chưa mở được tệp" failure={failure} />}
-      {problem && <p className="ws-problem" role="alert">{problem}</p>}
       {file && (
         <div className="fl-code cs-file-view" role="region" tabIndex={0} aria-label={file.path}>
           {rows.map((row) => {
