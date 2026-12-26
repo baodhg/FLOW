@@ -603,25 +603,25 @@ Bản Q4 thông thường của 35B-A3B nặng 22 GB nên không để đủ ch�
 
 **Chưa đủ bằng chứng.**
 
-Ngày 26/12/2026, bản `392f7a1` qua 238 test giao diện và 640 test Rust trên macOS. Có 6 bài được đánh dấu chạy riêng, không tính vào số đã qua. Bảng ghi 141 test thuộc sáu nhóm trong lượt `cargo test --locked --workspace`. Để chạy riêng, nối cột Tham số vào `cargo test --locked`. Số lỗi chỉ tính trong nhóm đã chạy.
+Ngày 26/12/2026, bản `90290cb` qua 250 test giao diện và 643 test Rust trên macOS. Có 6 bài được đánh dấu chạy riêng, không tính vào số đã qua. Bảng ghi 141 test thuộc sáu nhóm trong lượt `cargo test --locked --workspace`. Để chạy riêng, nối cột Tham số vào `cargo test --locked`. Số lỗi chỉ tính trong nhóm đã chạy.
 
 | Tiêu chí | SHA | Tham số | Kết quả | Số lỗi | Còn thiếu |
 |---|---|---|---|---:|---|
-| Bàn giao | 392f7a1 | `-p flow-local --test handoff` | 9/9 | 0 | Kiểm tiếp việc trên 20 nhiệm vụ, gồm nhận diện đúng việc và loại bằng chứng cũ |
-| Kiến trúc | 392f7a1 | `-p flow-local --test docs --test context` | 19/19 | 0 | Không |
-| Lõi Rust | 392f7a1 | `-p flow-local --test ask --test search` | 42/42 | 0 | Kiểm độ ổn định của cách tìm mới và đánh giá độc lập chất lượng câu trả lời |
-| Desk | 392f7a1 | `-p flow-desk --test terminals` | 14/14 | 0 | Không |
-| Nhiều agent | 392f7a1 | `-p flow-desk --test workspace` | 38/38 | 0 | Xác nhận dọn hết tám phiên sau hai giờ liên tục |
-| MCP | 392f7a1 | `-p flow-local --test mcp` | 19/19 | 0 | Xác minh Claude gọi công cụ và tiếp tục phiên khi chặn mạng |
+| Bàn giao | 90290cb | `-p flow-local --test handoff` | 9/9 | 0 | Kiểm tiếp việc trên 20 nhiệm vụ, gồm nhận diện đúng việc và loại bằng chứng cũ |
+| Kiến trúc | 90290cb | `-p flow-local --test docs --test context` | 19/19 | 0 | Không |
+| Lõi Rust | 90290cb | `-p flow-local --test ask --test search` | 42/42 | 0 | Kiểm độ ổn định của cách tìm mới và đánh giá độc lập chất lượng câu trả lời |
+| Desk | 90290cb | `-p flow-desk --test terminals` | 14/14 | 0 | Không |
+| Nhiều agent | 90290cb | `-p flow-desk --test workspace` | 38/38 | 0 | Xác nhận dọn hết tám phiên sau hai giờ liên tục |
+| MCP | 90290cb | `-p flow-local --test mcp` | 19/19 | 0 | Xác minh Claude gọi công cụ và tiếp tục phiên khi chặn mạng |
 
 Sáu bài chạy riêng gồm đánh giá hỏi đáp, tìm kiếm, đo Git, đóng mở 100 lần, giữ tám phiên trong hai giờ và đo quét cùng huỷ. Các phép đo dưới đây không cộng vào số test trong bảng.
 
-- **Kiến trúc.** Trên `39c6314`, kiểm tra chiều phụ thuộc của lõi và terminal đã qua. Hai ca trong `desk/tests/ask.rs` và `tests/mcp.rs` xác nhận Desk vẫn lấy luật của repo gốc, CLI và MCP cùng trả mã chưa commit của cây con và báo tệp bị bỏ.
+- **Kiến trúc.** Trên `90290cb`, kiểm tra chiều phụ thuộc của lõi và terminal đã qua. Hai ca trong `desk/tests/ask.rs` và `tests/mcp.rs` xác nhận Desk vẫn lấy luật của repo gốc, CLI và MCP cùng trả mã chưa commit của cây con và báo tệp bị bỏ.
 
 - **Bàn giao.** WebKit trên bản thử `b70b3d7` với cài đặt tạm chuyển đúng 1.040 byte sang Codex và 1.039 byte sang Claude khi chỉ tính nội dung bên trong thẻ dán. Hai phiên đáp đúng mã mẫu. Trên `47c2cd0`, đóng nơi nhận giữ nguyên bản nháp và đổi nhánh chặn gửi. Hai lượt này chỉ kiểm việc chuyển nội dung, chưa đo khả năng tự tiếp tục một nhiệm vụ.
 - **Lõi Rust. M3 chưa đạt ổn định.** Trên cùng bản `874f8fa`, chế độ `--rewrite` đạt 17/20 ở [bộ kín thứ nhất](#chấm-kín-sau-adr-0023-26122026) và 15/20 ở [bộ kín thứ hai](#chấm-kín-bộ-thứ-hai-sau-adr-0023-26122026). Chế độ mặc định lần lượt đạt 16/20 và 10/20. Chỉ lượt viết lại trên bộ thứ nhất chạm ngưỡng 17/20. Không dùng lại hai bộ này để chấm kín. [Cách đo mới](#cách-đo-cổng-m3-tối-đa-3-lần-tìm-26122026) cho phép tối đa ba lần tìm mỗi câu. Trên bộ kín thứ ba, bản `2074c28` đạt 10/20 ở lần tìm đầu và 17/20 sau tối đa ba lần tìm (10/10 tiếng Việt, 7/10 tiếng Anh). Một lượt vừa đủ ngưỡng chưa chứng minh được độ ổn định.
-- **Nhiều agent.** Loại đợt đo Git lúc 16:04 vì trùng kiểm tra macOS. Đợt đo riêng ngày 26/12/2026 có 468 cập nhật ở bản gốc `874f8fa` với 1, 4 và 8 cây, thêm 288 cập nhật ở bản thử `0c850f9` với 8 cây. Cả hai dùng cùng phép đo IPC. So riêng 288 cập nhật mỗi bản khi tám cây cùng có commit, số lệnh Git giảm từ 29,59 xuống 20,00 mỗi giây (32,4%). P95 gộp giảm từ 1.224 xuống 1.129 ms (7,8%). Đã kiểm riêng 100 vòng đóng mở với agent giả. Hai lượt chạy bền dừng ở phút 72 và phút 10. Không cộng dồn hai lượt này để xác nhận dọn tài nguyên sau hai giờ.
-- **Quét và huỷ.** Đo riêng trên bản `874f8fa` có thêm phép đo quét. Đủ 24 tổ hợp gồm bốn mức từ 1.000 đến 100.000 tệp, 1, 4 hoặc 8 phiên và hai thao tác. Với 100.000 tệp và 8 phiên, sau khi tách vòng đầu, mỗi thao tác có 104 mẫu. P95 quét là 4.409 ms, p95 từ lúc yêu cầu huỷ tới lúc dừng là 15,24 ms. Đây là số đo gốc của lõi. Trên `39c6314`, hai test Desk xác nhận truy vấn cũ kết thúc vẫn giữ quyền huỷ truy vấn mới trùng mã và huỷ khi quét sẽ chặn bước gọi harness.
+- **Nhiều agent.** Loại đợt đo Git lúc 16:04 vì trùng kiểm tra macOS. Đợt đo riêng ngày 26/12/2026 có 468 cập nhật ở bản gốc `874f8fa` với 1, 4 và 8 cây, thêm 288 cập nhật ở bản thử `0c850f9` với 8 cây. Cả hai dùng cùng phép đo IPC. So riêng 288 cập nhật mỗi bản khi tám cây cùng có commit, số lệnh Git giảm từ 29,59 xuống 20,00 mỗi giây (32,4%). P95 gộp giảm từ 1.224 xuống 1.129 ms (7,8%). Trên `3c72a8b` có sandbox, 100 vòng đóng mở với agent giả đã qua trong 189,76 giây. Hai lượt chạy bền dừng ở phút 72 và phút 10. Không cộng dồn hai lượt này để xác nhận dọn tài nguyên sau hai giờ.
+- **Quét và huỷ.** Đo riêng trên bản `874f8fa` có thêm phép đo quét. Đủ 24 tổ hợp gồm bốn mức từ 1.000 đến 100.000 tệp, 1, 4 hoặc 8 phiên và hai thao tác. Với 100.000 tệp và 8 phiên, sau khi tách vòng đầu, mỗi thao tác có 104 mẫu. P95 quét là 4.409 ms, p95 từ lúc yêu cầu huỷ tới lúc dừng là 15,24 ms. Đây là số đo gốc của lõi. Trên `90290cb`, hai test Desk xác nhận truy vấn cũ kết thúc vẫn giữ quyền huỷ truy vấn mới trùng mã và huỷ khi quét sẽ chặn bước gọi harness.
 - **Desk.** Trên bản tích hợp `4cb635f`, chạy ca SIGKILL của Terminal 30 lượt riêng và 30 lượt cùng 20 test khác. Tính từ lúc gửi tín hiệu, p95 và tối đa lần lượt là 394,153 và 403,351 ms khi chạy riêng, 1.458,123 và 1.477,202 ms khi có tải. Cả 60 lượt đều dưới hai giây. Ở lớp Desk, trên cùng bản, 30 lượt riêng và 30 lượt cùng 13 test khác đều không còn tiến trình con khi kiểm hai giây sau `wait`. Phép kiểm này từng thấy tiến trình còn sống trên `47c2cd0`. Chưa xác định nguyên nhân lần đó.
 - **MCP.** [Ma trận hai worktree](#kiểm-trên-hai-worktree-26122026) ghi riêng kết nối, gọi công cụ và tiếp tục phiên. Kết nối thành công chỉ chứng minh được bước bắt tay.
 
