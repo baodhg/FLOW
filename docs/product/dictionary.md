@@ -37,6 +37,9 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Lý do không hiện | `OmitReason` | Vì sao một mục không có tên trong danh sách tệp: `ignored`, `not_regular`, `nested_repository` hoặc một lý do bỏ qua |
 | Thư mục đang mở | `OpenedFolder` | Thư mục Desk đang mở; trang không tự đổi được |
 | Đoạn | `Chunk` | Tối đa 40 dòng liền nhau, là đơn vị được xếp hạng |
+| Từ mở rộng | `vietnamese::expand` | Từ tiếng Anh thêm vào truy vấn khi khớp một mục trong từ điển Việt–Anh, tính điểm thấp hơn từ gốc |
+| Trọng số tệp | `file_weight` | Hệ số nhân điểm từng đoạn theo đường dẫn bản dịch và bản dựng trùng nguồn |
+| Tỉ lệ tìm đúng trong năm đoạn đầu | `hit@5` | Số câu có tệp bằng chứng trong năm đoạn đầu chia cho số câu có bằng chứng cần tìm |
 | Kết quả | `Hit` | Một đoạn khớp câu tìm, có đường dẫn và dòng |
 | Bỏ qua | `skipped` | Cả tệp hoặc thư mục không được đọc, luôn có lý do |
 | Che | `redacted` | Một dòng bị thay bằng `[redacted]` vì giống bí mật |

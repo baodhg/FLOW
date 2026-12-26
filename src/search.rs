@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -12,6 +12,9 @@ use crate::workspace::SourceFile;
 const CHUNK_LINES: usize = 40;
 const CHUNK_STRIDE: usize = 32;
 const PATH_WEIGHT: f64 = 3.0;
+const EXPANSION_WEIGHT: f64 = 0.75;
+const TRANSLATION_WEIGHT: f64 = 0.10;
+const BUILD_WEIGHT: f64 = 0.25;
 const MAX_HITS_PER_FILE: usize = 2;
 const K1: f64 = 1.2;
 const B: f64 = 0.75;
@@ -37,6 +40,7 @@ struct Chunk<'a> {
     end: usize,
     frequencies: Vec<f64>,
     length: f64,
+    file_weight: f64,
 }
 
 #[derive(Debug)]
@@ -76,22 +80,22 @@ pub fn search_with_counts(files: &[SourceFile], query: &str, limit: usize) -> (V
     (ranked.iter().take(limit).map(hit).collect(), capped)
 }
 
-fn rank<'a>(
-    files: impl IntoIterator<Item = &'a SourceFile>,
-    query: &str,
-) -> (Vec<(f64, Chunk<'a>)>, usize) {
-    let wanted = query_terms(query);
+fn rank<'a>(files: &'a [SourceFile], query: &str) -> (Vec<(f64, Chunk<'a>)>, usize) {
+    let mut wanted = query_terms(query);
     if wanted.is_empty() {
         return (Vec::new(), 0);
     }
+    let original_count = wanted.len();
+    crate::vietnamese::expand(query, &mut wanted);
     let positions: HashMap<&str, usize> = wanted
         .iter()
         .enumerate()
         .map(|(at, term)| (term.as_str(), at))
         .collect();
+    let builds = build_stems(files);
     let chunks: Vec<Chunk> = files
-        .into_iter()
-        .flat_map(|file| chunk_file(file, &positions))
+        .iter()
+        .flat_map(|file| chunk_file(file, &positions, file_weight(&file.path, &builds)))
         .collect();
     if chunks.is_empty() {
         return (Vec::new(), 0);
@@ -103,7 +107,12 @@ fn rank<'a>(
                 .iter()
                 .filter(|chunk| chunk.frequencies[at] > 0.0)
                 .count() as f64;
-            (1.0 + (chunks.len() as f64 - containing + 0.5) / (containing + 0.5)).ln()
+            let weight = if at < original_count {
+                1.0
+            } else {
+                EXPANSION_WEIGHT
+            };
+            weight * (1.0 + (chunks.len() as f64 - containing + 0.5) / (containing + 0.5)).ln()
         })
         .collect();
     let mut scored: Vec<(f64, Chunk)> = chunks
@@ -121,7 +130,44 @@ fn rank<'a>(
     select_distinct(scored)
 }
 
-fn chunk_file<'a>(file: &'a SourceFile, positions: &HashMap<&str, usize>) -> Vec<Chunk<'a>> {
+fn build_stems(files: &[SourceFile]) -> HashSet<String> {
+    let mut builds = HashSet::new();
+    for file in files {
+        let Some((stem, "ts" | "tsx" | "cts" | "mts")) = file.path.rsplit_once('.') else {
+            continue;
+        };
+        if let Some(relative) = stem.strip_prefix("src/") {
+            builds.insert(relative.to_owned());
+        } else if let Some((package, relative)) = stem.rsplit_once("/src/") {
+            builds.insert(format!("{package}/{relative}"));
+        }
+    }
+    builds
+}
+
+fn file_weight(path: &str, builds: &HashSet<String>) -> f64 {
+    let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let mut weight = 1.0;
+    if name.starts_with("messages.")
+        || dir
+            .split('/')
+            .any(|part| matches!(part, "locales" | "locale" | "i18n" | "lang"))
+    {
+        weight *= TRANSLATION_WEIGHT;
+    }
+    if let Some((stem, "js" | "cjs" | "mjs")) = path.rsplit_once('.')
+        && builds.contains(stem)
+    {
+        weight *= BUILD_WEIGHT;
+    }
+    weight
+}
+
+fn chunk_file<'a>(
+    file: &'a SourceFile,
+    positions: &HashMap<&str, usize>,
+    file_weight: f64,
+) -> Vec<Chunk<'a>> {
     let path_terms = terms(&file.path);
     let mut chunks = Vec::new();
     let mut start = 0;
@@ -149,6 +195,7 @@ fn chunk_file<'a>(file: &'a SourceFile, positions: &HashMap<&str, usize>) -> Vec
                 end,
                 frequencies,
                 length,
+                file_weight,
             });
         }
         if end == file.lines.len() {
@@ -173,7 +220,7 @@ fn score(chunk: &Chunk, rarity: &[f64], average: f64) -> f64 {
             rarity * count * (K1 + 1.0) / (count + K1 * (1.0 - B + B * chunk.length / average))
         })
         .sum();
-    relevance * (1.0 + matched as f64 / rarity.len() as f64)
+    chunk.file_weight * relevance * (1.0 + matched as f64 / rarity.len() as f64)
 }
 
 fn select_distinct(scored: Vec<(f64, Chunk<'_>)>) -> (Vec<(f64, Chunk<'_>)>, usize) {

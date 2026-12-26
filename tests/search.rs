@@ -297,3 +297,96 @@ fn từ_chối_đường_dẫn_không_thể_biểu_diễn_chính_xác_kể_cả_
     #[cfg(target_os = "linux")]
     check(b"a\xff.rs");
 }
+
+#[test]
+fn câu_tiếng_việt_ưu_tiên_mã_tiếng_anh_hơn_bản_dịch() {
+    let root = TempDir::new().unwrap();
+    let question = "Giới hạn thử lại khi hết hạn";
+    write(
+        root.path(),
+        "src/request.ts",
+        "function retryLimit(expired: boolean) {}",
+    );
+    for path in [
+        "locales/vi.ts",
+        "lib/locale/vi.js",
+        "i18n/vi.json",
+        "lang/vi.rs",
+        "ui/messages.ts",
+    ] {
+        write(root.path(), path, question);
+    }
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, question, 10);
+    assert_eq!(hits[0].path, "src/request.ts");
+    assert_eq!(hits.len(), 6);
+}
+
+#[test]
+fn cụm_dài_và_các_cách_đặt_dấu_đều_tìm_được_định_danh() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "src/storage.ts", "function encryptCache() {}");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    for query in ["bộ nhớ đệm", "bo nho dem", "MÃ HOÁ", "mã hóa"] {
+        assert_eq!(search(&workspace.files, query, 5).len(), 1, "{query}");
+    }
+}
+
+#[test]
+fn từ_gốc_có_trọng_số_cao_hơn_từ_mở_rộng() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "a.rs", "file");
+    write(root.path(), "b.rs", "tệp");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "tệp", 5);
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].path, "b.rs");
+    assert!(hits[0].score > hits[1].score);
+    assert_eq!(search(&workspace.files, "file", 5).len(), 1);
+}
+
+#[test]
+fn bản_dịch_vẫn_hiện_khi_chỉ_nó_khớp() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "locales/vi.ts", "Đã hết hạn");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "hết hạn", 5);
+    assert_eq!(hits[0].path, "locales/vi.ts");
+}
+
+#[test]
+fn bản_dựng_trùng_đường_dẫn_xếp_sau_nguồn() {
+    let root = TempDir::new().unwrap();
+    for path in ["api/view.cjs", "src/api/view.ts", "other/view.js"] {
+        write(root.path(), path, "function renderView() {}");
+    }
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "renderView", 5);
+    let paths: Vec<_> = hits.iter().map(|hit| hit.path.as_str()).collect();
+    assert_eq!(paths, ["other/view.js", "src/api/view.ts", "api/view.cjs"]);
+    assert_eq!(hits[0].score, hits[1].score);
+    assert!(hits[1].score > hits[2].score);
+}
+
+#[test]
+fn bản_dựng_của_bản_dịch_vẫn_xếp_sau_nguồn_trong_cùng_gói() {
+    let root = TempDir::new().unwrap();
+    for path in ["pkg/src/lang/vi.ts", "pkg/lang/vi.cjs"] {
+        write(root.path(), path, "Gửi lại");
+    }
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "Gửi lại", 5);
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].path, "pkg/src/lang/vi.ts");
+    assert!(hits[0].score > hits[1].score);
+}
+
+#[test]
+fn tìm_kiếm_không_mở_thư_mục_dist() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "dist/loader.mjs", "function load() {}");
+    write(root.path(), "src/loader.ts", "function load() {}");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(paths(&workspace), ["src/loader.ts"]);
+    assert_eq!(workspace.skipped[&SkipReason::BuildDirectory], 1);
+}
