@@ -1478,3 +1478,16 @@ fn hỏi_lại_sau_khi_đổi_repo_bị_chặn_trước_khi_dùng_model() {
     let invalid = desk.call("ask_stream", current).unwrap_err();
     assert_eq!(invalid["error"]["code"], "invalid_argument");
 }
+
+#[test]
+fn không_cho_chương_trình_khác_mượn_chế_độ_codex_stdio() {
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let input = json!({"worktree":".","agent":"fake","place":{"kind":"here"},"codex_stdio":true});
+    let result = desk.call("create_agent_session", input);
+    assert!(result.is_err());
+    assert_eq!(
+        desk.call("list_agent_sessions", json!({})).unwrap(),
+        json!([])
+    );
+}

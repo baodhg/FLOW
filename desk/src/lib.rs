@@ -5,6 +5,7 @@ pub mod agent_sandbox;
 pub mod agents;
 pub mod ask;
 pub mod branches;
+pub mod codex_stdio;
 pub mod commands;
 pub mod file_changes;
 pub mod folder;

@@ -37,10 +37,13 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
   const [problem, setProblem] = useState<string>();
   const [refused, setRefused] = useState<string[]>([]);
   const [setup, setSetup] = useState<WorktreeSetupConfig | null>();
+  const [stdioAgent, setStdioAgent] = useState<string>();
   const [runSetup, setRunSetup] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const [top, setTop] = useState(anchor?.top ?? 96);
   const agent = enabled.find(({ name }) => name === wanted) ?? enabled[0];
+  const supportsStdio = agent?.family === "codex" && agent.arguments.length === 0;
+  const useStdio = supportsStdio && stdioAgent === agent.name;
   const name = typed ?? agentName(agent?.name ?? "", [...taken, ...refused]);
   const plan = planOf({ worktree, kind, name, directory: agents.directory ?? undefined, sharing });
   const needsFolder = plan.kind === "new_worktree" && !agents.directory;
@@ -64,7 +67,7 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
     if (!agent || !canCreate) return;
     setBusy(true);
     try {
-      await onCreated(await createAgentSession(worktree.id, agent.name, plan.kind === "here" ? { kind: "here" } : { kind: "new_worktree", name, base: worktree.branch ?? worktree.base_branch ?? "HEAD" }, kind === "new_worktree" && runSetup));
+      await onCreated(await createAgentSession(worktree.id, agent.name, plan.kind === "here" ? { kind: "here" } : { kind: "new_worktree", name, base: worktree.branch ?? worktree.base_branch ?? "HEAD" }, kind === "new_worktree" && runSetup, useStdio));
       onClose();
     } catch (reason) {
       const { message, causes } = toFailure(reason).error;
@@ -115,6 +118,7 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
                 disabled={!enabled.includes(item)}
                 data-first={item === agent || undefined}
                 onClick={() => {
+                  if (item !== agent) setStdioAgent(undefined);
                   setWanted(item.name);
                   setTyped(undefined);
                 }}
@@ -146,6 +150,12 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
           <BranchIcon />
           <b data-tip-overflow="">{branchName(worktree)}</b>
         </p>
+        {supportsStdio && (
+          <div className="ws-new-setup">
+            <code id="ws-codex-stdio">Codex App Server · stdio</code>
+            <Switch labelledBy="ws-codex-stdio" checked={useStdio} onChange={(value) => setStdioAgent(value ? agent.name : undefined)} />
+          </div>
+        )}
         {kind === "new_worktree" && setup && (
           <div className="ws-new-setup" data-tip={`Chép ${setup.copy.join(", ") || "—"}\nDùng chung ${setup.shared.join(", ") || "—"}`}>
             <TerminalIcon />

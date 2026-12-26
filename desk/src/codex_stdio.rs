@@ -1,0 +1,375 @@
+use crate::agent_launch::{Launch, Review};
+use crate::impact::{Failure, MAX_BYTES, Scope, Target, validate_target};
+use crate::live_impact::LiveImpact;
+use flow_local::error::{Error, ErrorCode, Result};
+use serde_json::{Value, json};
+use std::ffi::OsString;
+use std::fmt;
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{ChildStdin, Command, Stdio};
+use std::sync::mpsc::{Receiver, sync_channel};
+use std::time::{Duration, Instant};
+
+pub(crate) struct ReviewLaunch(String, bool);
+
+impl ReviewLaunch {
+    pub(crate) fn new(launch: &Launch) -> Result<Self> {
+        let words = arguments(launch)?;
+        let decision = Self(
+            crate::agent_launch::readable(&words[1..]),
+            launch.is_unrestricted,
+        );
+        decision.check_length()?;
+        Ok(decision)
+    }
+}
+
+impl fmt::Display for ReviewLaunch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "Start Codex App Server for this session only? Codex may send code to OpenAI. Interactive approval requests are declined.\n{}",
+            self.0
+        )
+    }
+}
+
+impl Review for ReviewLaunch {
+    fn confirmation_label(&self) -> Option<&'static str> {
+        Some("Start")
+    }
+    fn title(&self) -> String {
+        "Start Codex over stdio".into()
+    }
+    fn is_unrestricted(&self) -> bool {
+        self.1
+    }
+}
+
+pub(crate) fn arguments(launch: &Launch) -> Result<Vec<String>> {
+    let invalid = || {
+        Error::new(
+            ErrorCode::InvalidArgument,
+            "unsupported Codex App Server arguments",
+        )
+    };
+    let mut words = vec![
+        "--flow-codex-stdio".to_owned(),
+        launch.program.to_str().ok_or_else(invalid)?.to_owned(),
+        "app-server".to_owned(),
+    ];
+    let mut source = launch.arguments.iter();
+    while let Some(word) = source.next() {
+        let value = match word.as_str() {
+            "-c" => source.next().ok_or_else(invalid)?.clone(),
+            "-m" => format!(
+                "model={}",
+                Value::String(source.next().ok_or_else(invalid)?.clone())
+            ),
+            "--sandbox" => format!("sandbox_mode={}", source.next().ok_or_else(invalid)?),
+            "--dangerously-bypass-approvals-and-sandbox" => "approval_policy=never".into(),
+            _ => return Err(invalid()),
+        };
+        words.extend(["-c".to_owned(), value]);
+    }
+    Ok(words)
+}
+
+fn invalid(reason: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, reason)
+}
+
+fn line(reader: &mut impl BufRead) -> io::Result<Option<String>> {
+    let mut text = String::new();
+    if reader.take(MAX_BYTES as u64 + 1).read_line(&mut text)? == 0 {
+        return Ok(None);
+    }
+    if !text.ends_with('\n') {
+        return Err(invalid("incomplete or oversized input line"));
+    }
+    Ok(Some(text))
+}
+
+pub fn run(program: &OsString, options: &[OsString]) -> io::Result<()> {
+    if !Path::new(program).is_absolute() || options.first().is_none_or(|s| s != "app-server") {
+        return Err(invalid("expected an absolute Codex path and app-server"));
+    }
+    let mut child = Command::new(program)
+        .args(options)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let result = (|| {
+        let input = child
+            .stdin
+            .take()
+            .ok_or_else(|| invalid("missing Codex input"))?;
+        let output = child
+            .stdout
+            .take()
+            .ok_or_else(|| invalid("missing Codex output"))?;
+        let (sender, events) = sync_channel(8);
+        std::thread::Builder::new().spawn(move || {
+            let mut reader = BufReader::new(output);
+            loop {
+                let next = line(&mut reader);
+                let stop = !matches!(next, Ok(Some(_)));
+                if sender.send(next).is_err() || stop {
+                    break;
+                }
+            }
+        })?;
+        Client {
+            input,
+            events,
+            root: std::env::current_dir()?,
+            thread: String::new(),
+            impact: None,
+        }
+        .chat(&mut child)
+    })();
+    let _ = child.kill();
+    child.wait()?;
+    result
+}
+
+struct Client {
+    input: ChildStdin,
+    events: Receiver<io::Result<Option<String>>>,
+    root: PathBuf,
+    thread: String,
+    impact: Option<LiveImpact>,
+}
+
+fn snapshot(root: &Path, path: &str) -> std::result::Result<String, Failure> {
+    validate_target(Target { tree: 1, path })?;
+    flow_local::workspace::read_snapshot(root, path).map_err(|_| Failure::Unverified)
+}
+
+fn display(text: &str) {
+    let safe: String = text
+        .chars()
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .collect();
+    println!("{safe}");
+}
+
+impl Client {
+    fn send(&mut self, value: Value) -> io::Result<()> {
+        writeln!(self.input, "{value}")
+    }
+
+    fn track(&mut self, path: &str) -> std::result::Result<(), Failure> {
+        let text = snapshot(&self.root, path)?;
+        self.impact
+            .get_or_insert_default()
+            .bind(1, &self.thread, 1, &self.root, &[(path, &text)])
+    }
+
+    fn diff(&self, path: &str) -> std::result::Result<(), Failure> {
+        let journal = self.impact.as_ref().ok_or(Failure::Unverified)?.journal();
+        let target = Target { tree: 1, path };
+        if !journal.history(Scope::Session(1)).any(|e| e.path == path) {
+            return Err(Failure::Unverified);
+        }
+        let now = snapshot(&self.root, path)?;
+        let current = journal.current(Scope::Session(1), target, &now)?;
+        println!(
+            "Verified current lines: {:?}",
+            current.added.iter().map(|row| row.0).collect::<Vec<_>>()
+        );
+        println!("Verified edit history:");
+        for entry in journal
+            .history(Scope::Session(1))
+            .filter(|e| e.path == path)
+        {
+            for (removed, added) in entry.changes() {
+                for row in removed {
+                    display(&format!("- {row}"))
+                }
+                for row in added {
+                    display(&format!("+ {row}"))
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn chat(&mut self, child: &mut std::process::Child) -> io::Result<()> {
+        self.send(json!({"id":1,"method":"initialize","params":{"clientInfo":{"name":"flow","version":env!("CARGO_PKG_VERSION")},"capabilities":{}}}))?;
+        self.wait(1)?;
+        self.send(json!({"method":"initialized","params":{}}))?;
+        self.send(json!({"id":2,"method":"thread/start","params":{"cwd":self.root}}))?;
+        let reply = self.wait(2)?;
+        if reply["cwd"].as_str().map(Path::new) != Some(self.root.as_path()) {
+            return Err(invalid("Codex opened another directory"));
+        }
+        self.thread = reply["thread"]["id"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| invalid("missing Codex thread"))?
+            .to_owned();
+        println!(
+            "Codex App Server ready. One prompt per line. :track PATH before edits, :diff PATH to review, :quit to close. Interactive approvals are declined."
+        );
+        let (sender, prompts) = sync_channel(0);
+        std::thread::Builder::new().spawn(move || {
+            let mut reader = io::stdin().lock();
+            loop {
+                let next = line(&mut reader);
+                let stop = !matches!(next, Ok(Some(_)));
+                if sender.send(next).is_err() || stop {
+                    break;
+                }
+            }
+        })?;
+        let mut id = 2u64;
+        loop {
+            let text = match prompts.recv_timeout(Duration::from_millis(500)) {
+                Ok(input) => match input? {
+                    Some(text) => text,
+                    None => break,
+                },
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    if let Some(status) = child.try_wait()? {
+                        return Err(io::Error::other(format!(
+                            "Codex exited while idle: {status}"
+                        )));
+                    }
+                    continue;
+                }
+                Err(_) => return Err(invalid("prompt reader stopped")),
+            };
+            let text = text.trim();
+            if text.is_empty() {
+                continue;
+            }
+            if text == ":quit" {
+                break;
+            }
+            if text.starts_with(':') {
+                let result = if let Some(path) = text.strip_prefix(":track ") {
+                    self.track(path).map(|()| println!("Tracking file"))
+                } else if let Some(path) = text.strip_prefix(":diff ") {
+                    self.diff(path)
+                } else {
+                    println!("Unknown local command");
+                    continue;
+                };
+                if let Err(error) = result {
+                    println!("Cannot verify file: {error:?}")
+                }
+                continue;
+            }
+            id += 1;
+            self.send(json!({"id":id,"method":"turn/start","params":{"threadId":self.thread,"input":[{"type":"text","text":text,"text_elements":[]}]}}))?;
+            self.wait(id)?;
+        }
+        Ok(())
+    }
+    fn wait(&mut self, id: u64) -> io::Result<Value> {
+        let deadline = Instant::now() + Duration::from_secs(if id <= 2 { 30 } else { 3600 });
+        let mut turn = None;
+        loop {
+            let remaining = deadline
+                .checked_duration_since(Instant::now())
+                .ok_or_else(|| invalid("Codex request timed out"))?;
+            let raw = self
+                .events
+                .recv_timeout(remaining)
+                .map_err(|_| invalid("Codex stopped or request timed out"))??
+                .ok_or_else(|| invalid("Codex disconnected"))?;
+            let message: Value = serde_json::from_str(&raw)?;
+            if message.get("id").is_some() {
+                if message.get("method").is_some() {
+                    self.send(json!({"id":message["id"],"error":{"code":-32601,"message":"interactive requests are disabled"}}))?;
+                    println!("Declined unsupported Codex request");
+                    continue;
+                }
+                if message["id"] != id || turn.is_some() {
+                    return Err(invalid("unexpected Codex response ID"));
+                }
+                if let Some(error) = message.get("error") {
+                    display(
+                        error["message"]
+                            .as_str()
+                            .unwrap_or("Codex rejected the request"),
+                    );
+                    return Err(invalid("Codex request failed"));
+                }
+                let reply = &message["result"];
+                if !reply.is_object() {
+                    return Err(invalid("missing Codex response"));
+                }
+                if id <= 2 {
+                    return Ok(reply.clone());
+                }
+                turn = Some(
+                    reply["turn"]["id"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .ok_or_else(|| invalid("missing Codex turn"))?
+                        .to_owned(),
+                );
+                continue;
+            }
+            let method = message["method"]
+                .as_str()
+                .ok_or_else(|| invalid("missing Codex method"))?;
+            if !matches!(
+                method,
+                "item/started" | "item/completed" | "turn/started" | "turn/completed"
+            ) {
+                continue;
+            }
+            let params = &message["params"];
+            let event_turn = if method.starts_with("turn/") {
+                &params["turn"]["id"]
+            } else {
+                &params["turnId"]
+            };
+            if turn.is_none()
+                || params["threadId"] != self.thread
+                || event_turn.as_str() != turn.as_deref()
+            {
+                return Err(invalid("unexpected Codex thread or turn"));
+            }
+            if let Some(stream) = self.impact.as_mut() {
+                match stream.receive(raw.as_bytes(), |_, path| snapshot(&self.root, path)) {
+                    Ok(0) => {}
+                    Ok(count) => println!("Verified edits in {count} file(s)"),
+                    Err(error) => {
+                        println!("Tracking stopped: {error:?}. Register files again.");
+                        self.impact = None;
+                    }
+                }
+            } else if method == "item/completed" && params["item"]["type"] == "fileChange" {
+                println!("File edit unverified. Use :track PATH before edits.");
+            }
+            if method == "item/completed" {
+                let item = &params["item"];
+                if item["type"] == "agentMessage" {
+                    display(
+                        item["text"]
+                            .as_str()
+                            .ok_or_else(|| invalid("missing Codex message"))?,
+                    );
+                } else if item["type"] == "commandExecution" {
+                    println!("Command completed. Shell writes are not attributed.")
+                }
+            }
+            if method == "turn/completed" {
+                if params["turn"]["status"] != "completed" {
+                    display(
+                        params["turn"]["error"]["message"]
+                            .as_str()
+                            .unwrap_or("Codex turn did not complete"),
+                    );
+                }
+                return Ok(Value::Null);
+            }
+        }
+    }
+}

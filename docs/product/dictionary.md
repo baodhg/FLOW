@@ -833,3 +833,4 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 - **Đích** (`Target`) gồm mã duy nhất cho một vòng đời worktree trong bộ nhớ và đường dẫn tương đối. Cây tạo lại phải cấp mã khác.
 - **Phiên bản** (`revision`) là số thứ tự tăng từng đơn vị theo đích, bắt đầu từ 1. Khoảng dòng trong `Edit` tính từ 0, không gồm điểm kết thúc. Truy vấn người sửa dùng số dòng tính từ 1.
 - **Luồng thay đổi trực tiếp** (`LiveImpact`) ghép phiên Desk với hội thoại Codex và các đích được phép theo dõi. Hai phiên cùng theo dõi một đích dùng chung mốc nội dung đã xác minh gần nhất.
+- **Phiên Codex qua stdio** (`codex_stdio`) là tùy chọn cho một lần gọi `create_agent_session`. Mặc định là `false`. Khi bật, Desk chạy Codex App Server qua hai đường ống riêng. Terminal hiển thị hội thoại và nhận lệnh cục bộ.

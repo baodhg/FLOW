@@ -168,6 +168,12 @@ impl Start<'_> {
             Some(inline) => config.environment(inline.variable(), inline.text()?),
             None => config,
         };
+        if self.launch.codex_stdio {
+            let bridge = std::env::current_exe()
+                .map_err(|e| Error::new(ErrorCode::Internal, "cannot locate Desk").caused_by(e))?;
+            let words = crate::codex_stdio::arguments(&self.launch)?;
+            return sandbox.confine(config, &bridge, &words);
+        }
         sandbox.confine(config, &self.launch.program, &self.launch.arguments)
     }
 

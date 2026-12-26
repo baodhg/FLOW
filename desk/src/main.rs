@@ -10,6 +10,11 @@ use flow_terminal::guard_sessions;
 
 fn main() -> ExitCode {
     let arguments = std::env::args_os().skip(1).collect::<Vec<_>>();
+    if let [flag, program, options @ ..] = arguments.as_slice()
+        && flag == "--flow-codex-stdio"
+    {
+        return finish(flow_desk::codex_stdio::run(program, options));
+    }
     if let [flag, reason] = arguments.as_slice()
         && flag == "--flow-mcp-denied"
     {

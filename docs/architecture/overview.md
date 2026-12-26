@@ -267,3 +267,9 @@ Kiểm tra bằng `cargo test --locked -p flow-desk --test impact`. Chạy riên
 `live_impact::LiveImpact` nhận từng thông báo đã tách khỏi phản hồi RPC theo thứ tự trên một kết nối. Bộ điều phối đăng ký trước mã phiên, mã hội thoại, cây và nội dung từng tệp. Một phiên có thể theo dõi nhiều cây. Hai phiên sửa lần lượt cùng một tệp dùng chung chuỗi phiên bản. Khi nhận `turn/started`, thư viện mở lượt cho đúng hội thoại. Giữa `item/started` và `item/completed`, mã thao tác, tập đích và patch của `fileChange` phải khớp. Khi hoàn tất, bên gọi cung cấp nội dung thực tế qua hàm đọc. Nhật ký chỉ nhận cả lô sau khi kiểm tra từng tệp.
 
 Nếu hai thao tác cùng mở trên một đích hoặc có lỗi xác minh, toàn bộ luồng dừng xác nhận hiện trạng. Lịch sử đã ghi vẫn tra được. Gọi `interrupt` khi mất kết nối và tạo luồng mới với mốc mới để tiếp tục. Chỉ hỗ trợ cập nhật tệp đã đăng ký. Lệnh shell không phát `fileChange` không cung cấp bằng chứng tác giả. Desk vẫn chạy phiên tương tác qua PTY. Thử bằng `cargo test --locked -p flow-desk --test live_impact`.
+
+### Phiên Codex có cấu trúc
+
+Khi tạo phiên, chọn Codex không có đối số tùy chỉnh rồi bật Codex App Server. Sau xác nhận, terminal của Desk chạy cầu nối trong sandbox. Cầu nối mở chương trình Codex đã chọn qua stdin và stdout, tạo hội thoại trong thư mục phiên, gửi mỗi dòng yêu cầu thành một lượt. Dùng `:quit` để thoát. Khi tắt công tắc hoặc tiếp tục lịch sử, Desk dùng đường PTY cũ.
+
+Gõ `:track src/lib.rs` trước khi yêu cầu sửa. Sau lượt sửa, gõ `:diff src/lib.rs` để xem số dòng hiện còn hiệu lực và lịch sử các lần sửa đã xác minh. Mỗi phiên có nhật ký riêng trong RAM, phạm vi là thư mục khởi chạy. Thao tác ghi bằng shell không có patch được xác minh. Khi nội dung thực tế lệch mốc, truy vấn từ chối kết quả. Nếu nhận sửa đổi ngoài danh sách, luồng dừng và cần đăng ký lại. Cách ước đoán ở bảng thay đổi của worktree theo REQ-032 giữ nguyên.

@@ -45,3 +45,7 @@ Phần lớn bộ nhớ của Orca không do Electron. Electron chiếm khoảng
 - FLOW không tự gửi dữ liệu ra ngoài máy, trừ kiểm tra bản mới của Desk theo [ADR-0018](ADR-0018-desk-update-check.md). Người dùng duyệt ngoại lệ này và quyền mở trang phát hành khi bấm thông báo ngày 2026-12-26.
 - Bản phát hành Desk cần ký và notarize. Chưa có trong quy trình.
 - Mỗi thay đổi giao diện phải chạy được trên WebKit. Lỗi riêng của WebKit tìm bằng Web Inspector ở bản debug.
+
+## Bổ sung ngày 2026-12-27
+
+Người dùng duyệt chế độ Codex App Server qua stdio cho từng phiên mới khi chủ động chọn. Giữ PTY mặc định. Chế độ này không đọc nền lịch sử ở ADR-0016 và không cấp phép thêm lượt thử trên mây. Desk xác nhận bằng hộp thoại hệ điều hành trước khi tạo cây và dùng cùng sandbox, thư mục làm việc và cơ chế dừng tiến trình. Nếu không tương thích, báo lỗi để người dùng chọn lại.

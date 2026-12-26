@@ -494,7 +494,7 @@ interface Commands extends McpCommands, UsageCommands {
   save_agent_launch: { input: { change: AgentChange }; output: AgentList };
   worktree_directory: { input: undefined; output: string | null };
   choose_worktree_directory: { input: undefined; output: string | null };
-  create_agent_session: { input: { worktree: string; agent: string; place: AgentPlace; run_setup?: boolean }; output: AgentSession };
+  create_agent_session: { input: { worktree: string; agent: string; place: AgentPlace; run_setup?: boolean; codex_stdio?: boolean }; output: AgentSession };
   read_worktree_setup: { input: { worktree: string }; output: WorktreeSetupConfig | null };
   approve_worktree_setup: { input: { worktree: string; shown: Pick<WorktreeSetupConfig, "setup" | "archive"> }; output: WorktreeSetupConfig | null };
   save_personal_worktree_setup: { input: { worktree: string; config: Omit<WorktreeSetupConfig, "source" | "approved"> }; output: WorktreeSetupConfig | null };
@@ -585,7 +585,7 @@ export const setAgentEnabled = (name: string, enabled: boolean) => call("set_age
 export const saveAgentLaunch = (change: AgentChange) => call("save_agent_launch", { change });
 export const worktreeDirectory = () => call("worktree_directory");
 export const chooseWorktreeDirectory = () => call("choose_worktree_directory");
-export const createAgentSession = (worktree: string, agent: string, place: AgentPlace, runSetup = false) => call("create_agent_session", { worktree, agent, place, run_setup: runSetup });
+export const createAgentSession = (worktree: string, agent: string, place: AgentPlace, runSetup = false, codexStdio = false) => call("create_agent_session", { worktree, agent, place, run_setup: runSetup, codex_stdio: codexStdio });
 export const readWorktreeSetup = (worktree: string) => call("read_worktree_setup", { worktree });
 export const approveWorktreeSetup = (worktree: string, { setup, archive }: Pick<WorktreeSetupConfig, "setup" | "archive">) => call("approve_worktree_setup", { worktree, shown: { setup, archive } });
 export const savePersonalWorktreeSetup = (worktree: string, config: Omit<WorktreeSetupConfig, "source" | "approved">) => call("save_personal_worktree_setup", { worktree, config });

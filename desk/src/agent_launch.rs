@@ -204,6 +204,7 @@ fn no_model_server() -> Error {
 }
 
 pub struct Launch {
+    pub(crate) codex_stdio: bool,
     pub selection: Selection,
     pub program: PathBuf,
     pub arguments: Vec<String>,
@@ -327,6 +328,7 @@ impl Launch {
         }
         Self {
             selection,
+            codex_stdio: false,
             program: definition.program.clone(),
             arguments,
             environment,
@@ -488,6 +490,9 @@ fn is_hidden(character: char) -> bool {
 }
 
 pub trait Review: fmt::Display {
+    fn confirmation_label(&self) -> Option<&'static str> {
+        None
+    }
     fn title(&self) -> String;
     fn is_unrestricted(&self) -> bool;
 
