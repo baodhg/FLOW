@@ -2,6 +2,7 @@ use crate::agent_launch::{Launch, Review};
 use crate::impact::{Failure, MAX_BYTES, Scope, Target, validate_target};
 use crate::live_impact::LiveImpact;
 use flow_local::error::{Error, ErrorCode, Result};
+use nix::sys::termios::{self, LocalFlags, SetArg, SpecialCharacterIndices, Termios};
 use serde_json::{Value, json};
 use std::ffi::OsString;
 use std::fmt;
@@ -91,14 +92,19 @@ fn line(reader: &mut impl BufRead) -> io::Result<Option<String>> {
     Ok(Some(text))
 }
 
-fn prompt(reader: &mut impl BufRead) -> io::Result<Option<(String, bool)>> {
+fn prompt(reader: &mut impl BufRead, terminal: bool) -> io::Result<Option<(String, bool)>> {
     const START: &str = "\x1b[200~";
     const END: &str = "\x1b[201~";
     let mut text = String::new();
     let mut pasted = false;
     let mut inside = false;
     loop {
-        let Some(part) = line(reader)? else {
+        let Some(part) = (if terminal {
+            terminal_line(reader)
+        } else {
+            line(reader)
+        })?
+        else {
             return if inside {
                 Err(invalid("incomplete paste"))
             } else {
@@ -124,10 +130,89 @@ fn prompt(reader: &mut impl BufRead) -> io::Result<Option<(String, bool)>> {
     }
 }
 
-struct PasteMode;
+fn terminal_line(reader: &mut impl BufRead) -> io::Result<Option<String>> {
+    let mut bytes = Vec::new();
+    let mut marker_left = 0;
+    loop {
+        let input = reader.fill_buf()?;
+        if input.is_empty() {
+            return if bytes.is_empty() {
+                Ok(None)
+            } else {
+                Err(invalid("incomplete terminal input"))
+            };
+        }
+        let n = input
+            .iter()
+            .position(|b| *b == b'\n')
+            .map_or(input.len(), |i| i + 1);
+        let mut echo = Vec::new();
+        for &b in &input[..n] {
+            match b {
+                4 if bytes.is_empty() => return Ok(None),
+                8 | 127 if bytes.is_empty() => {}
+                8 | 127 => {
+                    while let Some(last) = bytes.pop() {
+                        if last & 0xc0 != 0x80 {
+                            break;
+                        }
+                    }
+                    echo.extend_from_slice(b"\x08 \x08");
+                }
+                21 => {
+                    bytes.clear();
+                    echo.extend_from_slice(b"\r\x1b[2K");
+                }
+                _ => {
+                    if bytes.len() >= MAX_BYTES {
+                        return Err(invalid("terminal input too long"));
+                    }
+                    bytes.push(b);
+                    if b == 0x1b {
+                        marker_left = 5;
+                    } else if marker_left > 0 {
+                        marker_left -= 1;
+                    } else if !b.is_ascii_control() || matches!(b, b'\n' | b'\t') {
+                        echo.push(b)
+                    }
+                }
+            }
+        }
+        reader.consume(n);
+        let mut out = io::stdout().lock();
+        out.write_all(&echo)?;
+        out.flush()?;
+        if bytes.last() == Some(&b'\n') {
+            return String::from_utf8(bytes)
+                .map(Some)
+                .map_err(|_| invalid("invalid terminal text"));
+        }
+    }
+}
+
+struct PasteMode(Option<Termios>);
+impl PasteMode {
+    fn enter() -> io::Result<Self> {
+        if !io::stdin().is_terminal() {
+            return Ok(Self(None));
+        }
+        let original = termios::tcgetattr(io::stdin())?;
+        let mut input = original.clone();
+        input
+            .local_flags
+            .remove(LocalFlags::ICANON | LocalFlags::ECHO);
+        input.control_chars[SpecialCharacterIndices::VMIN as usize] = 1;
+        input.control_chars[SpecialCharacterIndices::VTIME as usize] = 0;
+        termios::tcsetattr(io::stdin(), SetArg::TCSANOW, &input)?;
+        Ok(Self(Some(original)))
+    }
+}
 
 impl Drop for PasteMode {
     fn drop(&mut self) {
+        if let Some(original) = &self.0 {
+            let _ = termios::tcsetattr(io::stdin(), SetArg::TCSANOW, original);
+        }
         if io::stdout().is_terminal() {
             let _ = io::stdout().write_all(b"\x1b[?2004l");
         }
@@ -180,15 +265,17 @@ pub fn run(program: &OsString, options: &[OsString]) -> io::Result<()> {
         let bytes = diagnostics
             .and_then(|rx| rx.recv_timeout(Duration::from_millis(200)).ok())
             .unwrap_or_default();
+        let truncated=bytes.len()>=crate::probe::DIAGNOSTICS_LIMIT;
+        let complete=if truncated{bytes.iter().position(|b|*b==b'\n').map_or(&[][..],|n|&bytes[n+1..])}else{&bytes[..]};
         let (text, count) =
-            flow_local::workspace::hide_secret_lines(&String::from_utf8_lossy(&bytes));
+            flow_local::workspace::hide_secret_lines(&String::from_utf8_lossy(complete));
         let clean: String = text
             .chars()
             .filter(|c| !c.is_control() || *c == '\n')
             .collect();
         io::Error::new(
             error.kind(),
-            format!("{error} ({status}). Diagnostic tail ({count} hidden lines): {clean}"),
+            format!("{error} ({status}). Diagnostic tail (possibly truncated={truncated}, {count} hidden lines): {clean}"),
         )
     })
 }
@@ -273,7 +360,8 @@ impl Client {
         println!(
             "Codex App Server ready. One prompt per line or bracketed paste. Type local commands directly: :track PATH before edits, :diff PATH to review, :quit to close. Interactive approvals are declined."
         );
-        let _paste = PasteMode;
+        let _paste = PasteMode::enter()?;
+        let terminal = _paste.0.is_some();
         if io::stdout().is_terminal() {
             io::stdout().write_all(b"\x1b[?2004h")?;
         }
@@ -282,7 +370,7 @@ impl Client {
         std::thread::Builder::new().spawn(move || {
             let mut reader = io::stdin().lock();
             loop {
-                let next = prompt(&mut reader);
+                let next = prompt(&mut reader, terminal);
                 let stop = !matches!(next, Ok(Some(_)));
                 if sender.send(next).is_err() || stop {
                     break;

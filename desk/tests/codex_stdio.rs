@@ -143,3 +143,61 @@ fn lỗi_khởi_động_có_mã_thoát_và_không_lộ_dòng_bí_mật() {
         "{error}"
     );
 }
+
+#[test]
+fn đuôi_lỗi_bị_cắt_giữa_dòng_không_lộ_phần_giá_trị() {
+    let out = exchange(
+        "printf 'API_KEY=%04100dPRIVATE_VALUE\\n' 1 >&2; exit 2",
+        "hi\n",
+    );
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(!error.contains("PRIVATE_VALUE"));
+    assert!(error.contains("truncated"));
+}
+
+#[test]
+fn pty_thật_nhận_nguyên_khối_dán_dài_và_sửa_dòng() -> Result<(), Box<dyn std::error::Error>> {
+    use flow_terminal::{Supervisor, TerminalConfig};
+    use std::time::Duration;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().canonicalize()?;
+    let program = root.join("codex");
+    fs::write(
+        &program,
+        r#"#!/bin/sh
+set -eu
+read -r init
+echo '{"id":1,"result":{}}'
+read -r ready
+read -r start
+printf '{"id":2,"result":{"thread":{"id":"abc"},"cwd":"%s"}}\n' "$PWD"
+read -r prompt
+case "$prompt" in *BEGIN*END*) ;; *) exit 3;; esac
+test "${#prompt}" -gt 2048
+echo '{"id":3,"result":{"turn":{"id":"t"}}}'
+echo '{"method":"turn/started","params":{"threadId":"abc","turn":{"id":"t"}}}'
+echo '{"method":"item/completed","params":{"threadId":"abc","turnId":"t","item":{"type":"agentMessage","text":"received-full-paste"}}}'
+echo '{"method":"turn/completed","params":{"threadId":"abc","turn":{"id":"t","status":"completed"}}}'
+read -r end"#,
+    )?;
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700))?;
+    let supervisor = Supervisor::new(32768);
+    let terminal = supervisor.open(TerminalConfig::new(&root).program(
+        env!("CARGO_BIN_EXE_flow-desk"),
+        &[
+            "--flow-codex-stdio".into(),
+            program.to_string_lossy().into_owned(),
+            "app-server".into(),
+        ],
+    ))?;
+    let wait = Duration::from_secs(5);
+    terminal.read_until(b"\x1b[?2004h", wait)?;
+    terminal
+        .write_all(format!("BEGIX\x7fN\x1b[200~{}END\x1b[201~\r", "z".repeat(2048)).as_bytes())?;
+    let output = terminal.read_until(b"received-full-paste", wait)?;
+    assert!(String::from_utf8_lossy(&output).contains("received-full-paste"));
+    assert!(!String::from_utf8_lossy(&output).contains("[200~"));
+    terminal.write_all(b":quit\r")?;
+    supervisor.close_all()?;
+    Ok(())
+}

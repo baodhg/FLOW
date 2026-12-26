@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use nix::sys::signal::{Signal, killpg};
 use nix::unistd::Pid;
 
-const DIAGNOSTICS_LIMIT: usize = 4096;
+pub(crate) const DIAGNOSTICS_LIMIT: usize = 4096;
 const DIAGNOSTICS_WAIT: Duration = Duration::from_millis(300);
 const EXIT_POLL: Duration = Duration::from_millis(20);
 
