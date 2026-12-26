@@ -189,6 +189,55 @@ Chấm một lượt, tuần tự, trên cùng máy và cùng cấu hình `llama
 
 Ngưỡng cổng là 17/20 nên M3 chưa qua. Hai lớp cùng tăng 5 câu so với trước M3. Lớp 1 làm một câu tiếng Việt ở ratatui trượt, lớp 2 lấy lại câu đó. Theo quy tắc của lộ trình, dừng lại để chọn hướng khác trước khi đi tiếp. Bộ 20 câu đã dùng một lần để chấm nên lần chấm cổng sau cần bộ mới soạn theo cùng cách.
 
+### Hướng 3: cắt đoạn theo khai báo, 2026-12-26
+
+Sau lượt chấm cổng, người dùng chốt thử cắt đoạn theo khai báo và cộng điểm tên định danh theo [ADR-0022](../decisions/ADR-0022-declaration-chunks.md). So `84793d7` với bản có cách cắt mới, cùng máy, model và cấu hình `llama-server` như lớp 2, mỗi câu lấy năm đoạn đầu. **Cả ba bộ dưới đây là dữ liệu phát triển đã lộ, dùng để chọn tham số, không phải kết quả cổng M3.** Bộ 20 câu là bộ cổng cũ đã dùng một lần.
+
+| Bộ | Repo | Ngôn ngữ | Mặc định trước | Mặc định sau | `--rewrite` trước | `--rewrite` sau |
+|---|---|---|---:|---:|---:|---:|
+| 60 câu | devpost | vi | 0/6 | 0/6 | 1/6 | 1/6 |
+| 60 câu | devpost | en | 5/7 | 6/7 | 6/7 | 5/7 |
+| 60 câu | rustls | vi | 4/7 | 4/7 | 5/7 | 5/7 |
+| 60 câu | rustls | en | 6/6 | 6/6 | 6/6 | 5/6 |
+| 60 câu | tower | vi | 5/6 | 5/6 | 5/6 | 5/6 |
+| 60 câu | tower | en | 5/7 | 5/7 | 5/7 | 5/7 |
+| 60 câu | zod | vi | 3/7 | 4/7 | 4/7 | 4/7 |
+| 60 câu | zod | en | 5/6 | 6/6 | 5/6 | 5/6 |
+| 20 câu | openpyxl | vi | 1/3 | 1/3 | 1/3 | 2/3 |
+| 20 câu | openpyxl | en | 2/2 | 2/2 | 2/2 | 2/2 |
+| 20 câu | ratatui | vi | 0/2 | 1/2 | 2/2 | 1/2 |
+| 20 câu | ratatui | en | 0/3 | 2/3 | 1/3 | 2/3 |
+| 20 câu | redux-toolkit | vi | 1/2 | 1/2 | 1/2 | 1/2 |
+| 20 câu | redux-toolkit | en | 2/3 | 2/3 | 2/3 | 2/3 |
+| 20 câu | reqwest | vi | 3/3 | 3/3 | 3/3 | 3/3 |
+| 20 câu | reqwest | en | 2/2 | 2/2 | 2/2 | 2/2 |
+| `ask.json` | flow | vi | 4/4 | 3/4 | 4/4 | 3/4 |
+| `ask.json` | flow | en | 3/4 | 3/4 | 3/4 | 3/4 |
+| `ask.json` | harness | vi | 3/4 | 3/4 | 3/4 | 3/4 |
+| `ask.json` | harness | en | 3/5 | 3/5 | 3/5 | 4/5 |
+| `ask.json` | ureq | vi | 4/4 | 4/4 | 4/4 | 4/4 |
+| `ask.json` | ureq | en | 5/5 | 5/5 | 5/5 | 5/5 |
+
+| Tổng | Mặc định trước | Mặc định sau | `--rewrite` trước | `--rewrite` sau |
+|---|---:|---:|---:|---:|
+| 60 câu (52 câu có bằng chứng) | 33/52 | 36/52 | 37/52 | 35/52 |
+| 20 câu | 11/20 | 14/20 | 14/20 | 15/20 |
+| `ask.json` (26 câu có `cites`) | 22/26 | 21/26 | 22/26 | 22/26 |
+| Tiếng Việt | 28/48 | 29/48 | 33/48 | 32/48 |
+| Tiếng Anh | 38/50 | 42/50 | 40/50 | 40/50 |
+| **Cả ba bộ** | **66/98** | **71/98** | **73/98** | **72/98** |
+
+Tìm mặc định tăng 5 câu, gần hết ở tiếng Anh. `--rewrite` giảm 1 câu, nên hướng này không cải thiện chế độ đạt điểm cao nhất ở lượt chấm cổng. Trên bộ 20 câu, cả hai chế độ vẫn dưới 17/20. Riêng cách cắt mới, chưa cộng điểm tên, đạt 69/98 và 70/98; cộng điểm tên thêm 2 câu ở mỗi chế độ. Các mức cộng 3, 6, 10 và 20, thử khi còn tính cả tên lớp chứa phương thức, chỉ lệch nhau tối đa 3 câu khi tìm mặc định, 1 câu với `--rewrite`, nên chênh lệch nhỏ chưa đủ để kết luận. Mức 10 và việc chỉ dùng tên của chính khai báo được chọn trên ba bộ này.
+
+Thời gian toàn lệnh, chạy xen kẽ hai bản trên cùng câu hỏi trong lúc máy còn việc biên dịch khác. Tìm mặc định lấy lượt nhanh nhất trong ba lượt của mỗi câu. `--rewrite` đo một lượt trên bộ 20 câu.
+
+| Bộ | Trước: trung vị, p95 | Sau: trung vị, p95 |
+|---|---|---|
+| 60 câu, mặc định | 58,9 ms, 154,9 ms | 62,0 ms, 169,6 ms |
+| 20 câu, mặc định | 29,2 ms, 64,8 ms | 32,4 ms, 66,5 ms |
+| `ask.json`, mặc định | 26,8 ms, 43,7 ms | 27,9 ms, 44,7 ms |
+| 20 câu, `--rewrite` | 1,25 giây, 1,58 giây | 1,22 giây, 1,40 giây |
+
 ## Cổng M1
 
 Đo khi trình soạn thảo và Docker đang mở.

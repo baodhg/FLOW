@@ -36,7 +36,9 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Danh sách tệp | `FileList` | Tên các tệp mở được của một worktree, không kèm nội dung |
 | Lý do không hiện | `OmitReason` | Vì sao một mục không có tên trong danh sách tệp: `ignored`, `not_regular`, `nested_repository` hoặc một lý do bỏ qua |
 | Thư mục đang mở | `OpenedFolder` | Thư mục Desk đang mở; trang không tự đổi được |
-| Đoạn | `Chunk` | Tối đa 40 dòng liền nhau, là đơn vị được xếp hạng |
+| Đoạn | `Chunk` | Một khai báo hoặc một phần của nó, tối đa 40 dòng liền nhau, là đơn vị được xếp hạng |
+| Vùng | `Region` | Khoảng dòng của một khai báo hoặc phần mã giữa các khai báo, chưa chia theo giới hạn 40 dòng |
+| Tên khai báo | `Region.names` | Tên hàm, kiểu, hằng mà vùng khai báo, được cộng điểm khi khớp truy vấn |
 | Từ mở rộng | `vietnamese::expand` | Từ tiếng Anh thêm vào truy vấn khi khớp một mục trong từ điển Việt–Anh, tính điểm thấp hơn từ gốc |
 | Trọng số tệp | `file_weight` | Hệ số nhân điểm từng đoạn theo đường dẫn bản dịch và bản dựng trùng nguồn |
 | Viết lại truy vấn | `--rewrite` | CLI dùng model tại máy để bổ sung từ tìm kiếm tiếng Anh |

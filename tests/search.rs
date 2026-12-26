@@ -390,3 +390,183 @@ fn tìm_kiếm_không_mở_thư_mục_dist() {
     assert_eq!(paths(&workspace), ["src/loader.ts"]);
     assert_eq!(workspace.skipped[&SkipReason::BuildDirectory], 1);
 }
+
+fn body(prefix: &str, count: usize) -> String {
+    (0..count)
+        .map(|n| format!("    let {prefix}_{n} = {n};\n"))
+        .collect()
+}
+
+fn spans(workspace: &Workspace, query: &str) -> Vec<(usize, usize)> {
+    search(&workspace.files, query, 10)
+        .iter()
+        .map(|hit| (hit.start_line, hit.end_line))
+        .collect()
+}
+
+#[test]
+fn đoạn_bám_đúng_hàm_kèm_chú_thích_và_thuộc_tính() {
+    let root = TempDir::new().unwrap();
+    let text = format!(
+        "use std::fmt;\n\nfn first() {{\n{}}}\n\n/// Drops every session.\n#[inline]\npub fn revoke(\n    id: u32,\n) -> bool {{\n{}}}\n\nfn last() {{\n{}}}\n",
+        body("alpha", 12),
+        body("beta", 5),
+        body("gamma", 12),
+    );
+    write(root.path(), "src/session.rs", &text);
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(spans(&workspace, "revoke"), [(18, 28)]);
+    let hits = search(&workspace.files, "revoke", 1);
+    assert!(hits[0].text.starts_with("/// Drops every session."));
+    assert!(hits[0].text.ends_with('}'));
+}
+
+#[test]
+fn phương_thức_là_một_đoạn_trong_từng_ngôn_ngữ() {
+    let filler = |line: &str| format!("{line}\n").repeat(20);
+    let cases = [
+        (
+            "a.rs",
+            format!(
+                "impl Store {{\n    fn open(&self) {{\n{0}    }}\n\n    fn evict(&self) {{\n{0}    }}\n}}\n",
+                filler("        step();")
+            ),
+            (25, 46),
+        ),
+        (
+            "a.ts",
+            format!(
+                "export class Store {{\n  open() {{\n{0}  }}\n\n  private async evict<T>(id: T): Promise<void> {{\n{0}  }}\n}}\n",
+                filler("    step();")
+            ),
+            (25, 46),
+        ),
+        (
+            "a.py",
+            format!(
+                "class Store:\n    def open(self):\n{0}\n    @cached\n    def evict(self):\n{0}",
+                filler("        step()")
+            ),
+            (24, 45),
+        ),
+        (
+            "a.go",
+            format!(
+                "package store\n\nfunc (s *Store) Open() {{\n{0}}}\n\nfunc (s *Store) Evict() {{\n{0}}}\n",
+                filler("\tstep()")
+            ),
+            (26, 47),
+        ),
+    ];
+    for (path, text, expected) in cases {
+        let root = TempDir::new().unwrap();
+        write(root.path(), path, &text);
+        let workspace = Workspace::scan(root.path()).unwrap();
+        assert_eq!(spans(&workspace, "evict"), [expected], "{path}");
+    }
+}
+
+#[test]
+fn hàm_dài_bị_chia_thành_các_đoạn_có_chồng_lấp() {
+    let root = TempDir::new().unwrap();
+    let mut lines = vec!["    step();".to_owned(); 98];
+    lines[4] = "    early_marker();".to_owned();
+    lines[54] = "    late_marker();".to_owned();
+    write(
+        root.path(),
+        "src/long.rs",
+        &format!(
+            "const LIMIT: u32 = 1;\n\nfn before() {{}}\n\nfn long() {{\n{}\n}}\n\nfn after() {{}}\n",
+            lines.join("\n")
+        ),
+    );
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(spans(&workspace, "earlyMarker")[0], (5, 44));
+    assert_eq!(spans(&workspace, "lateMarker")[0], (37, 76));
+    let long = spans(&workspace, "long step");
+    assert!(
+        long.iter()
+            .all(|(start, end)| *start >= 5 && *end <= 104 && end - start < 40),
+        "{long:?}"
+    );
+}
+
+#[test]
+fn tệp_không_nhận_diện_được_quay_về_cửa_sổ_bốn_mươi_dòng() {
+    let root = TempDir::new().unwrap();
+    let mut lines = vec!["plain words"; 100];
+    lines[70] = "lonely marker";
+    for path in ["notes.md", "plain.rs"] {
+        write(root.path(), path, &lines.join("\n"));
+    }
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(spans(&workspace, "lonely"), [(65, 100), (65, 100)]);
+}
+
+#[test]
+fn đoạn_có_tên_khai_báo_khớp_truy_vấn_được_cộng_điểm() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "a.rs", "fn apply() { retry }");
+    write(root.path(), "b.rs", "fn retry() { apply }");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "retry", 5);
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].path, "b.rs");
+    assert!(hits[0].score > hits[1].score);
+}
+
+#[test]
+fn tên_khai_báo_khớp_từ_gốc_xếp_trên_tên_khớp_từ_mở_rộng() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "a.rs", "fn file() {}");
+    write(root.path(), "b.rs", "fn tệp() {}");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "tệp", 5);
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].path, "b.rs");
+    assert!(hits[0].score > hits[1].score);
+}
+
+#[test]
+fn dòng_bị_che_không_cắt_đôi_hàm() {
+    let root = TempDir::new().unwrap();
+    let value = "z".repeat(20);
+    let text = format!(
+        "fn first() {{\n{0}}}\n\nfn connect() {{\n    let password = \"{value}\";\n{0}}}\n",
+        body("alpha", 20)
+    );
+    write(root.path(), "src/db.rs", &text);
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(workspace.redacted_lines, 1);
+    assert_eq!(spans(&workspace, "connect"), [(24, 46)]);
+}
+
+#[test]
+fn hằng_liền_nhau_chung_một_đoạn_và_tên_nào_cũng_được_cộng_điểm() {
+    let root = TempDir::new().unwrap();
+    let text = format!(
+        "const MAX_RETRY: u32 = 3;\nconst MAX_WAIT: u32 = 9;\n\nfn run() {{\n{}}}\n",
+        body("MAX_WAIT", 40)
+    );
+    write(root.path(), "src/limits.rs", &text);
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(spans(&workspace, "MAX_RETRY")[0], (1, 2));
+    assert_eq!(spans(&workspace, "MAX_WAIT")[0], (1, 2));
+}
+
+#[test]
+fn hàm_trong_module_và_namespace_dài_vẫn_là_đoạn_riêng() {
+    for (path, opening, keyword) in [
+        ("a.rs", "mod store {", "pub fn"),
+        ("a.ts", "export namespace Store {", "export function"),
+    ] {
+        let root = TempDir::new().unwrap();
+        let filler = "        step();\n".repeat(20);
+        let text = format!(
+            "{opening}\n    {keyword} open() {{\n{filler}    }}\n\n    {keyword} evict() {{\n{filler}    }}\n}}\n"
+        );
+        write(root.path(), path, &text);
+        let workspace = Workspace::scan(root.path()).unwrap();
+        assert_eq!(spans(&workspace, "evict"), [(25, 46)], "{path}");
+    }
+}
