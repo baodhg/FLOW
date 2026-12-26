@@ -298,11 +298,22 @@ fn trình_canh_dừng_phần_còn_sót_trong_hai_giây_khi_tiến_trình_cha_b�
     thread::sleep(Duration::from_millis(1500));
     parent.kill()?;
     let killed = Instant::now();
-    let _ = parent.wait();
+    parent.wait()?;
+    let parent_exit = killed.elapsed();
+    let mut observations = Vec::new();
     for pid in survivors {
         assert_process_stopped(pid)?;
+        observations.push((pid, killed.elapsed()));
     }
-    assert!(killed.elapsed() < Duration::from_secs(2));
+    let elapsed = killed.elapsed();
+    eprintln!(
+        "guard shutdown: parent={parent_exit:?} observed={observations:?} total_us={}",
+        elapsed.as_micros()
+    );
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "shutdown took {elapsed:?}"
+    );
     Ok(())
 }
 
