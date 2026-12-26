@@ -142,7 +142,7 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<mpsc::Sender<()>, Box<dyn
                 let level = (is_open || tick % TICKS_PER_PRESSURE == 0).then(pressure);
                 tick += 1;
                 let cpu = sample.cpu.as_ref().map(|cpu| cpu.user + cpu.system);
-                let (faces, pressure) = {
+                let faces = {
                     let mut latest = held(&monitor.latest);
                     if let Some(level) = level {
                         latest.pressure = level;
@@ -152,9 +152,9 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<mpsc::Sender<()>, Box<dyn
                     }
                     let faces = menu_bar::read(&sample, latest.pressure);
                     latest.history.push(sample);
-                    (faces, latest.pressure)
+                    faces
                 };
-                agents.supervisor.observe_load(cpu, pressure);
+                agents.supervisor.observe_load(cpu, level.flatten());
                 if let Err(error) = bar.show(faces) {
                     eprintln!("Resource menu update failed: {error}");
                     break;

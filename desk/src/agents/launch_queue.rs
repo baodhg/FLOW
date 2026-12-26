@@ -1,54 +1,43 @@
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use flow_local::error::{Error, ErrorCode, Result};
 
 #[cfg(target_os = "macos")]
 use flow_local::monitor::Pressure;
-use std::time::{Duration, Instant};
 
 const SAMPLE_LIFETIME: Duration = Duration::from_secs(15);
 
 #[derive(Default)]
 struct Budget {
+    cpu: Signal,
+    memory: Signal,
+}
+
+#[derive(Default)]
+struct Signal {
     level: u8,
+    #[cfg(target_os = "macos")]
     recovery: u8,
     updated: Option<Instant>,
 }
 
-impl Budget {
+impl Signal {
     fn remaining(&self) -> Option<Duration> {
         SAMPLE_LIFETIME.checked_sub(self.updated?.elapsed())
     }
 
-    fn limits(&self) -> (usize, usize) {
-        match (self.remaining(), self.level) {
-            (Some(_), 2) => (1, 1),
-            (Some(_), 1) => (MAX_STARTING / 2, 1),
-            _ => (MAX_STARTING, MAX_SERVER_STARTS),
-        }
+    fn current(&self) -> u8 {
+        self.remaining().map_or(0, |_| self.level)
     }
 
     #[cfg(target_os = "macos")]
-    fn update(&mut self, cpu: Option<f32>, pressure: Option<Pressure>) {
+    fn record(&mut self, target: u8) {
         if self.remaining().is_none() {
             *self = Self::default();
         }
-        let cpu = cpu.filter(|v| v.is_finite());
-        if cpu.is_none() && pressure.is_none() {
-            self.recovery = 0;
-            return;
-        }
-        let target = if pressure == Some(Pressure::Critical) || cpu.is_some_and(|v| v >= 95.0) {
-            2
-        } else if pressure == Some(Pressure::Warning) || cpu.is_some_and(|v| v >= 85.0) {
-            1
-        } else if cpu.is_some_and(|v| v >= 70.0) {
-            self.level
-        } else {
-            0
-        };
         self.updated = Some(Instant::now());
         if target >= self.level {
             self.level = target;
@@ -59,6 +48,47 @@ impl Budget {
                 self.level -= 1;
                 self.recovery = 0;
             }
+        }
+    }
+}
+
+impl Budget {
+    fn remaining(&self) -> Option<Duration> {
+        [&self.cpu, &self.memory]
+            .into_iter()
+            .filter(|s| s.level > 0)
+            .filter_map(Signal::remaining)
+            .min()
+    }
+
+    fn limits(&self) -> (usize, usize) {
+        match self.cpu.current().max(self.memory.current()) {
+            2 => (1, 1),
+            1 => (MAX_STARTING / 2, 1),
+            _ => (MAX_STARTING, MAX_SERVER_STARTS),
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn update(&mut self, cpu: Option<f32>, pressure: Option<Pressure>) {
+        if let Some(cpu) = cpu.filter(|v| v.is_finite()) {
+            let level = if cpu >= 95.0 {
+                2
+            } else if cpu >= 85.0 {
+                1
+            } else if cpu >= 70.0 {
+                self.cpu.current()
+            } else {
+                0
+            };
+            self.cpu.record(level);
+        }
+        if let Some(pressure) = pressure {
+            self.memory.record(match pressure {
+                Pressure::Critical => 2,
+                Pressure::Warning => 1,
+                Pressure::Normal => 0,
+            });
         }
     }
 }
@@ -77,6 +107,8 @@ pub(super) struct LaunchQueue {
 struct State {
     budget: Budget,
     active: usize,
+    #[cfg(all(test, target_os = "macos"))]
+    peak: usize,
     resuming: bool,
     server: usize,
     paused: usize,
@@ -217,6 +249,10 @@ impl LaunchQueue {
             {
                 state.waiting.remove(index);
                 state.active += 1;
+                #[cfg(all(test, target_os = "macos"))]
+                {
+                    state.peak = state.peak.max(state.active);
+                }
                 state.resuming |= origin == Origin::Resume;
                 state.server += usize::from(server);
                 self.changed.notify_all();
@@ -447,7 +483,7 @@ mod tests {
         assert_eq!(limits(), (1, 1));
         queue.observe(None, None);
         assert_eq!(limits(), (1, 1));
-        queue.lock().budget.updated = Some(Instant::now() - Duration::from_secs(20));
+        queue.lock().budget.memory.updated = Some(Instant::now() - Duration::from_secs(20));
         assert_eq!(limits(), (8, 2));
     }
 
@@ -495,6 +531,14 @@ mod tests {
         let mut pressure_samples = 0;
         for round in 0..30 {
             let level = pressure();
+            let cpu = sampler.read(None).cpu.map(|cpu| cpu.user + cpu.system);
+            cpu_samples += usize::from(cpu.is_some());
+            supervisor.observe_load(cpu, level);
+            let limit = {
+                let mut state = supervisor.launches.lock();
+                state.peak = 0;
+                state.budget.limits().0
+            };
             pressure_samples += usize::from(level.is_some());
             assert!(
                 supervisor
@@ -522,10 +566,14 @@ mod tests {
                     .map(|worker| worker.join().unwrap())
                     .collect::<Vec<_>>()
             });
+            let peak = supervisor.launches.lock().peak;
+            assert!((1..=limit).contains(&peak));
             for tick in 0..5 {
-                let cpu = sampler.read(None).cpu.map(|cpu| cpu.user + cpu.system);
-                cpu_samples += usize::from(cpu.is_some());
-                supervisor.observe_load(cpu, level);
+                if tick > 0 {
+                    let cpu = sampler.read(None).cpu.map(|cpu| cpu.user + cpu.system);
+                    cpu_samples += usize::from(cpu.is_some());
+                    supervisor.observe_load(cpu, None);
+                }
                 let sessions = supervisor.list();
                 assert_eq!(sessions.len(), 8);
                 assert!(sessions.iter().all(|session| session.is_active()));
@@ -541,11 +589,53 @@ mod tests {
             assert!(supervisor.list().is_empty());
             assert!(!supervisor.has_running());
             eprintln!(
-                "round={} elapsed={:?} cpu_samples={cpu_samples} pressure_samples={pressure_samples}",
+                "round={} limit={limit} peak={peak} elapsed={:?} cpu_samples={cpu_samples} pressure_samples={pressure_samples}",
                 round + 1,
                 start.elapsed()
             );
         }
         assert!(cpu_samples > 0 && pressure_samples > 0);
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mẫu_của_nguồn_khác_không_xác_nhận_phục_hồi() {
+        use flow_local::monitor::Pressure::*;
+        let queue = LaunchQueue::default();
+        queue.observe(Some(96.0), Some(Normal));
+        for _ in 0..6 {
+            queue.observe(None, Some(Normal));
+        }
+        assert_eq!(queue.lock().budget.limits(), (1, 1));
+        let queue = LaunchQueue::default();
+        queue.observe(Some(10.0), Some(Critical));
+        for _ in 0..6 {
+            queue.observe(Some(10.0), None);
+        }
+        assert_eq!(queue.lock().budget.limits(), (1, 1));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn hạ_suất_không_thu_hồi_lượt_đã_cấp_và_giữ_giới_hạn_model() {
+        use flow_local::monitor::Pressure::*;
+        let queue = LaunchQueue::default();
+        let first = queue.enter(true, Origin::New).unwrap();
+        let second = queue.enter(true, Origin::New).unwrap();
+        queue.observe(Some(88.0), Some(Normal));
+        thread::scope(|scope| {
+            let waiting = scope.spawn(|| queue.enter(true, Origin::Setup(9)));
+            wait_for(|| queue.lock().waiting.len() == 1);
+            let other = queue.enter(false, Origin::New).unwrap();
+            drop(first);
+            assert_eq!(queue.lock().server, 1);
+            assert!(!waiting.is_finished());
+            queue.observe(None, Some(Critical));
+            drop(second);
+            assert_eq!(queue.lock().active, 1);
+            assert!(!waiting.is_finished());
+            drop(other);
+            assert!(waiting.join().unwrap().unwrap().waited);
+        });
+        assert!(!queue.busy());
     }
 }
