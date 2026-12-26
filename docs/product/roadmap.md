@@ -1,6 +1,6 @@
 # Lộ trình
 
-Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; M2.5 cũng đã qua cổng ngày 2026-12-26. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
+Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; M2.5 cũng đã qua cổng ngày 2026-12-26. Lượt chấm cổng M3 đầu tiên ngày 2026-12-26 chưa đạt. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
 
 Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng, không đi tiếp. Các ngưỡng đã duyệt, xem lại sau lần đo đầu tiên.
 
@@ -174,6 +174,20 @@ Thời gian toàn lệnh mỗi truy vấn, gồm quét repo và gọi model:
 | `evals/ask.json` | 27 ms, 47 ms | 1,14 giây, 1,26 giây |
 
 Để đo lớp 2, chạy `llama-server` ở `127.0.0.1:8080` rồi thêm `FLOW_EVAL_REWRITE=1` vào lệnh đo ở trên.
+
+### Kết quả cổng M3, 2026-12-26: chưa đạt
+
+Bộ cổng có 20 câu, 10 câu tiếng Việt và 10 câu tiếng Anh, trên reqwest 0.13.5, @reduxjs/toolkit 2.17.0, openpyxl 3.1.5 và ratatui 0.29.0. Chưa repo nào trong số này được dùng để tinh chỉnh. Hai phiên agent soạn câu độc lập, mỗi phiên 10 câu, không chạy công cụ tìm kiếm của FLOW trên câu của mình. Người tinh chỉnh hai lớp không được đọc bộ này. Bộ được khoá lúc 13:26 trước khi chấm. SHA-256 của tệp câu hỏi là `856bbfc844893fec0ebfd6ce7e47f86485e92035cced9072568b48336ad26ac0`, của cây mã bốn repo là `4daaa0462ddc381f771e4c9778ca95d405c060d0db982cb8271a544d20fe96ce`. Khoá được kiểm lại ngay trước khi chấm.
+
+Chấm một lượt, tuần tự, trên cùng máy và cùng cấu hình `llama-server` như lớp 2. Bản trước M3 là `ded07cb`, binary `43ef1aa3…f9d8ab`. Bản có hai lớp là `b6b998c`, binary `f9123cf0…c77248`. Một câu trúng khi tệp bằng chứng chính nằm trong năm đoạn đầu.
+
+| Bản | Tổng | Tiếng Việt | Tiếng Anh | reqwest | redux-toolkit | openpyxl | ratatui | Thời gian trung vị, lâu nhất |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Trước M3 | 9/20 | 3/10 | 6/10 | 4/5 | 2/5 | 2/5 | 1/5 | 0,03 giây, 0,43 giây |
+| Lớp 1 | 11/20 | 5/10 | 6/10 | 5/5 | 3/5 | 3/5 | 0/5 | 0,03 giây, 0,42 giây |
+| Lớp 1 + 2 | **14/20** | 7/10 | 7/10 | 5/5 | 3/5 | 3/5 | 3/5 | 1,61 giây, 2,36 giây |
+
+Ngưỡng cổng là 17/20 nên M3 chưa qua. Hai lớp cùng tăng 5 câu so với trước M3. Lớp 1 làm một câu tiếng Việt ở ratatui trượt, lớp 2 lấy lại câu đó. Theo quy tắc của lộ trình, dừng lại để chọn hướng khác trước khi đi tiếp. Bộ 20 câu đã dùng một lần để chấm nên lần chấm cổng sau cần bộ mới soạn theo cùng cách.
 
 ## Cổng M1
 
