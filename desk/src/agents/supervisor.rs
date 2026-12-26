@@ -120,6 +120,7 @@ struct RunningAgent {
     setup: Option<WorktreeCommand>,
     archive: Option<WorktreeCommand>,
     archive_state: ArchiveState,
+    cached_policy: history::CachedPolicy,
     hook_session: String,
     mcp_file: Option<SessionFile>,
     temporary: Option<TemporaryFolder>,
@@ -184,6 +185,7 @@ impl Start<'_> {
             setup: self.setup,
             archive: None,
             archive_state: ArchiveState::Pending,
+            cached_policy: Default::default(),
             hook_session: self.hook_session,
             mcp_file: self.mcp_file,
             temporary: Some(temporary),
@@ -350,7 +352,7 @@ impl AgentSupervisor {
                 return false;
             };
             let previous = pending.get(&event.session).or(slot.as_ref());
-            if !event.is_current(previous, hook_time_ms()) {
+            if !event.is_current(previous, hook_time_ms()) || !event.link_progress(previous) {
                 return false;
             }
             if event.agent_session_id.is_none() {
@@ -663,6 +665,9 @@ impl RunningAgent {
 
     fn info(&mut self, id: u64, hooks: &HookReading) -> AgentSessionInfo {
         let process = self.process_state();
+        let policy = self
+            .cached_policy
+            .resolve(&hooks.history, || hooks.profiles.get(&self.hook_session));
         let observed = process.observe(
             self.was_stopped,
             hooks
@@ -706,16 +711,7 @@ impl RunningAgent {
             worktree: self.worktree.to_string_lossy().into_owned(),
             owns_worktree: self.owned_by.is_some(),
             state: state.to_owned(),
-            health: process.health(
-                self.was_stopped,
-                update,
-                hook_time_ms,
-                hooks
-                    .profiles
-                    .get(&self.hook_session)
-                    .map(|key| hooks.history.policy(key))
-                    .unwrap_or_default(),
-            ),
+            health: process.health(self.was_stopped, update, hook_time_ms, policy),
             exit_code: self.exit_code,
             running_seconds: self.ran_for.unwrap_or(ran_for).as_secs(),
             error: self.error.clone(),
