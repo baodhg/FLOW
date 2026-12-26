@@ -791,6 +791,52 @@ fn không_gắn_được_câu_hỏi_thì_cảnh_báo_nêu_hậu_quả_và_nguyê
 }
 
 #[test]
+fn trang_bật_lệnh_setup_thì_lệnh_chạy_và_đồng_ý_xoá_dù_archive_lỗi_thì_xoá_được() {
+    let bench = Bench::new();
+    bench.repository("repo");
+    bench.settings("read line");
+    let desk = bench.desk();
+    let config = json!({
+        "copy": [], "shared": [], "setup": "echo ready > .git-setup", "archive": "exit 7", "startup": "wait"
+    });
+    desk.call(
+        "save_personal_worktree_setup",
+        json!({ "worktree": ".", "config": config }),
+    )
+    .unwrap();
+    let new = json!({
+        "worktree": ".", "agent": "fake", "run_setup": true,
+        "place": { "kind": "new_worktree", "name": "one", "base": "main" }
+    });
+    let session = desk.call("create_agent_session", new).unwrap();
+    desk.wait(|desk| {
+        let listed = desk.call("list_agent_sessions", json!({})).unwrap();
+        (listed[0]["has_started"] == true).then_some(())
+    });
+    assert!(bench.at("worktrees/one/.git-setup").exists());
+    desk.stop_agent(&session);
+    let mut remove = json!({ "id": session["id"], "confirmed": true });
+    let refused = desk
+        .call("remove_agent_worktree", remove.clone())
+        .unwrap_err();
+    let message = refused["error"]["message"].as_str().unwrap();
+    assert!(message.starts_with("worktree archive failed"), "{message}");
+    remove["archive_failed_confirmed"] = json!(true);
+    desk.call("remove_agent_worktree", remove).unwrap();
+    assert!(!bench.at("worktrees/one").exists());
+}
+
+#[test]
+fn trang_dừng_được_lượt_tìm_và_câu_hỏi_theo_mã_đã_gửi() {
+    let bench = Bench::new();
+    bench.repository("repo");
+    let desk = bench.desk();
+    for command in ["cancel_search", "cancel_ask"] {
+        desk.call(command, json!({ "query_id": "one" })).unwrap();
+    }
+}
+
+#[test]
 fn không_xoá_worktree_khi_agent_khác_còn_chạy_trong_đó() {
     let bench = Bench::new();
     bench.repository("repo");
