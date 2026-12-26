@@ -76,6 +76,8 @@ Mọi trường FLOW đang xuất ra JSON. `tests/docs.rs` báo lỗi khi bảng
 
 ### Tìm kiếm và ngữ cảnh
 
+Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây chính và worktree với nội dung khác nhau để đối chiếu trích dẫn, kết quả tìm kiếm và cảnh báo bỏ tệp.
+
 | Trường | Kiểu | Nghĩa |
 |---|---|---|
 | `Hit.path` | chuỗi | Đường dẫn tính từ gốc repo, dùng dấu `/` |

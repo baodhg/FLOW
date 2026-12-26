@@ -1,3 +1,6 @@
+#[path = "../../tests/support/worktree.rs"]
+mod contract;
+
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -137,6 +140,16 @@ fn listener() -> (Channel<AskEvent>, Events) {
 #[test]
 fn gửi_từng_bước_rồi_câu_trả_lời_kèm_dẫn_chứng_và_phần_bị_bỏ() {
     let repo = repository();
+    git(repo.path(), &["init", "-q", "-b", "main"]);
+    git(repo.path(), &["add", "loan.rs"]);
+    git(repo.path(), &["commit", "-q", "-m", "base"]);
+    let parent = TempDir::new().unwrap();
+    let tree = parent.path().join("tree");
+    git(
+        repo.path(),
+        &["worktree", "add", "-q", tree.to_str().unwrap()],
+    );
+    contract::populate(repo.path(), &tree).unwrap();
     fs::create_dir(repo.path().join(".flow")).unwrap();
     fs::write(repo.path().join(".flow/profile.json"), "{}").unwrap();
     let model = model(vec![
@@ -155,7 +168,7 @@ fn gửi_từng_bước_rồi_câu_trả_lời_kèm_dẫn_chứng_và_phần_b�
     AskSessions::default()
         .run(
             &asked("one", &model.address),
-            repo.path(),
+            &tree,
             &SearchPath::inherited(),
             &Request::start("ask"),
             &output,
@@ -185,7 +198,7 @@ fn gửi_từng_bước_rồi_câu_trả_lời_kèm_dẫn_chứng_và_phần_b�
     let answer = &last["answer"];
     assert_eq!(
         answer["data"]["statements"][0]["citations"][0]["quote"],
-        "fn renew() {}"
+        contract::QUOTE
     );
     assert_eq!(answer["data"]["model"]["name"], "tiny.gguf");
     let codes: Vec<_> = answer["warnings"]
