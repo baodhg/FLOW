@@ -479,7 +479,7 @@ pub fn internal(error: serde_json::Error) -> Error {
 
 fn find(target: &Target, query: &str, limit: usize, cursor: Option<&str>) -> Result<Answer> {
     let phase = Instant::now();
-    let workspace = Workspace::scan(&target.repo)?;
+    let workspace = Workspace::scan_for_search(&target.repo)?;
     tracing::info!(
         elapsed_ms = phase.elapsed().as_millis(),
         files = workspace.files.len(),

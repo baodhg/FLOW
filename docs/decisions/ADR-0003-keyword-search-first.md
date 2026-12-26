@@ -2,6 +2,7 @@
 
 - Trạng thái: Đã chốt
 - Ngày: 2026-12-23
+- [ADR-0021](ADR-0021-vietnamese-search.md) đổi thứ tự thử ở M3, làm lớp không cần model trước.
 - Yêu cầu: REQ-005
 
 ## Bối cảnh

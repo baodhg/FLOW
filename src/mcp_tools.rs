@@ -88,8 +88,8 @@ struct Search {
     cursor: Option<String>,
 }
 
-fn scan(grant: &Grant) -> Result<Workspace> {
-    let mut workspace = Workspace::scan_repository(&grant.root).map_err(|_| {
+fn filter_workspace(scanned: Result<Workspace>) -> Result<Workspace> {
+    let mut workspace = scanned.map_err(|_| {
         Error::new(
             ErrorCode::WorkspaceUnreadable,
             "cannot scan the approved repository",
@@ -122,7 +122,7 @@ fn search(grant: &Grant, request: &Request, args: Value) -> Result<Success<Value
         ErrorCode::InvalidArgument,
         || "expected a nonempty query up to 4096 bytes".to_owned(),
     )?;
-    let workspace = scan(grant)?;
+    let workspace = filter_workspace(Workspace::scan_repository_for_search(&grant.root))?;
     let found = search_page(
         &workspace.files,
         &input.query,
@@ -213,7 +213,7 @@ fn context(grant: &Grant, request: &Request, args: Value) -> Result<Success<Valu
         ErrorCode::InvalidArgument,
         || "budget must be between 1 and 32000".to_owned(),
     )?;
-    let mut workspace = scan(grant)?;
+    let mut workspace = filter_workspace(Workspace::scan_repository(&grant.root))?;
     let (source, restricted) = scoped_harness(grant, task, &mut workspace)?;
     let (hits, capped) = search_with_counts(&workspace.files, task, limit);
     let pack = assemble(task, &source, &hits, budget).map_err(|error| {

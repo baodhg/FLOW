@@ -226,9 +226,30 @@ impl Default for Workspace {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ScanMode {
+    Redacted,
+    Exact,
+    Ranked,
+}
+
+impl ScanMode {
+    fn skips_directory(self, name: &str) -> bool {
+        is_closed_dir(name) && !(self == Self::Ranked && name == "dist")
+    }
+}
+
 impl Workspace {
     pub fn scan(root: &Path) -> Result<Self> {
-        let workspace = Self::walk(root, false, true, || false, |_| {})?;
+        Self::checked_scan(root, ScanMode::Redacted)
+    }
+
+    pub fn scan_for_search(root: &Path) -> Result<Self> {
+        Self::checked_scan(root, ScanMode::Ranked)
+    }
+
+    fn checked_scan(root: &Path, mode: ScanMode) -> Result<Self> {
+        let workspace = Self::walk(root, false, mode, || false, |_| {})?;
         require(
             !workspace
                 .files
@@ -245,11 +266,11 @@ impl Workspace {
         cancelled: impl Fn() -> bool + Send + Sync,
         on_file: impl Fn(&SourceFile) + Send + Sync,
     ) -> Result<Self> {
-        Self::walk(root, false, true, cancelled, on_file)
+        Self::walk(root, false, ScanMode::Redacted, cancelled, on_file)
     }
 
     pub fn scan_exact(root: &Path) -> Result<Self> {
-        Self::walk(root, false, false, || false, |_| {})
+        Self::walk(root, false, ScanMode::Exact, || false, |_| {})
     }
 
     pub fn scan_exact_with(
@@ -257,11 +278,15 @@ impl Workspace {
         cancelled: impl Fn() -> bool + Send + Sync,
         on_file: impl Fn(&SourceFile) + Send + Sync,
     ) -> Result<Self> {
-        Self::walk(root, false, false, cancelled, on_file)
+        Self::walk(root, false, ScanMode::Exact, cancelled, on_file)
     }
 
     pub fn scan_repository(root: &Path) -> Result<Self> {
-        Self::walk(root, true, true, || false, |_| {})
+        Self::walk(root, true, ScanMode::Redacted, || false, |_| {})
+    }
+
+    pub(crate) fn scan_repository_for_search(root: &Path) -> Result<Self> {
+        Self::walk(root, true, ScanMode::Ranked, || false, |_| {})
     }
 
     pub fn scan_repository_with(
@@ -269,7 +294,7 @@ impl Workspace {
         cancelled: impl Fn() -> bool + Send + Sync,
         on_file: impl Fn(&SourceFile) + Send + Sync,
     ) -> Result<Self> {
-        Self::walk(root, true, true, cancelled, on_file)
+        Self::walk(root, true, ScanMode::Redacted, cancelled, on_file)
     }
 
     pub fn join(&mut self, other: Self) {
@@ -284,13 +309,14 @@ impl Workspace {
     fn walk(
         root: &Path,
         stops_at_repositories: bool,
-        redact_lines: bool,
+        mode: ScanMode,
         cancelled: impl Fn() -> bool + Send + Sync,
         on_file: impl Fn(&SourceFile) + Send + Sync,
     ) -> Result<Self> {
         let root = open_root(root)?;
         let workspace = std::sync::Arc::new(std::sync::Mutex::new(Self::default()));
         let invalid_path = std::sync::atomic::AtomicBool::new(false);
+        let redact_lines = mode != ScanMode::Exact;
         let excluded = workspace.clone();
         let entries = walker(&root)
             .filter_entry(move |entry| {
@@ -309,7 +335,8 @@ impl Workspace {
                 let name = entry.file_name().to_string_lossy();
                 name != GIT_DIR
                     && (entry.depth() < 2
-                        || !parent.is_some_and(|name| is_closed_dir(&name.to_string_lossy())))
+                        || !parent
+                            .is_some_and(|name| mode.skips_directory(&name.to_string_lossy())))
             })
             .build_parallel();
         entries.run(|| {
@@ -340,7 +367,7 @@ impl Workspace {
                             .lock()
                             .unwrap_or_else(std::sync::PoisonError::into_inner)
                             .skip(SkipReason::Hidden);
-                    } else if is_closed_dir(&name) {
+                    } else if mode.skips_directory(&name) {
                         workspace
                             .lock()
                             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -361,7 +388,14 @@ impl Workspace {
                     invalid_path.store(true, std::sync::atomic::Ordering::Relaxed);
                     return WalkState::Quit;
                 }
-                let outcome = read_source(entry.path(), &relative, redact_lines);
+                let outcome = if mode == ScanMode::Ranked
+                    && relative.split('/').any(|part| part == "dist")
+                    && !matches!(relative.rsplit_once('.'), Some((_, "js" | "cjs" | "mjs")))
+                {
+                    Err(SkipReason::BuildDirectory)
+                } else {
+                    read_source(entry.path(), &relative, redact_lines)
+                };
                 let mut workspace = workspace
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);

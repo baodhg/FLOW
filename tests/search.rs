@@ -297,3 +297,138 @@ fn từ_chối_đường_dẫn_không_thể_biểu_diễn_chính_xác_kể_cả_
     #[cfg(target_os = "linux")]
     check(b"a\xff.rs");
 }
+
+#[test]
+fn câu_tiếng_việt_ưu_tiên_mã_tiếng_anh_hơn_bản_dịch() {
+    let root = TempDir::new().unwrap();
+    let question = "Giới hạn thử lại khi hết hạn";
+    write(
+        root.path(),
+        "src/request.ts",
+        "function retryLimit(expired: boolean) {}",
+    );
+    for path in [
+        "locales/vi.ts",
+        "lib/locale/vi.js",
+        "i18n/vi.json",
+        "lang/vi.rs",
+        "ui/messages.ts",
+    ] {
+        write(root.path(), path, question);
+    }
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, question, 10);
+    assert_eq!(hits[0].path, "src/request.ts");
+    assert_eq!(hits.len(), 6);
+}
+
+#[test]
+fn cụm_dài_và_các_cách_đặt_dấu_đều_tìm_được_định_danh() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "src/storage.ts", "function encryptCache() {}");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    for query in ["bộ nhớ đệm", "bo nho dem", "MÃ HOÁ", "mã hóa"] {
+        assert_eq!(search(&workspace.files, query, 5).len(), 1, "{query}");
+    }
+}
+
+#[test]
+fn từ_gốc_có_trọng_số_cao_hơn_từ_mở_rộng() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "a.rs", "file");
+    write(root.path(), "b.rs", "tệp");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "tệp", 5);
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].path, "b.rs");
+    assert!(hits[0].score > hits[1].score);
+    assert_eq!(search(&workspace.files, "file", 5).len(), 1);
+}
+
+#[test]
+fn bản_dịch_vẫn_hiện_khi_chỉ_nó_khớp() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "locales/vi.ts", "Đã hết hạn");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "hết hạn", 5);
+    assert_eq!(hits[0].path, "locales/vi.ts");
+}
+
+#[test]
+fn bản_dựng_trùng_đường_dẫn_xếp_sau_nguồn_kể_cả_trong_dist() {
+    let root = TempDir::new().unwrap();
+    for path in [
+        "dist/api/view.js",
+        "api/view.cjs",
+        "src/api/view.ts",
+        "other/view.js",
+    ] {
+        write(root.path(), path, "function renderView() {}");
+    }
+    write(root.path(), "dist/private.min.js", "renderView");
+    write(root.path(), "dist/report.txt", "renderView");
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .args(["search", "renderView", "--json", "--repo"])
+        .arg(root.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let reply: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let hits = reply["data"].as_array().unwrap();
+    let paths: Vec<_> = hits
+        .iter()
+        .map(|hit| hit["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "other/view.js",
+            "src/api/view.ts",
+            "api/view.cjs",
+            "dist/api/view.js"
+        ]
+    );
+    assert_eq!(hits[0]["score"], hits[1]["score"]);
+    assert!(hits[1]["score"].as_f64().unwrap() > hits[2]["score"].as_f64().unwrap());
+}
+
+#[test]
+fn bản_dựng_của_bản_dịch_vẫn_xếp_sau_nguồn_trong_cùng_gói() {
+    let root = TempDir::new().unwrap();
+    for path in [
+        "pkg/src/lang/vi.ts",
+        "pkg/dist/lang/vi.js",
+        "pkg/lang/vi.cjs",
+    ] {
+        write(root.path(), path, "Gửi lại");
+    }
+    let workspace = Workspace::scan_for_search(root.path()).unwrap();
+    let hits = search(&workspace.files, "Gửi lại", 5);
+    assert_eq!(hits.len(), 3);
+    assert_eq!(hits[0].path, "pkg/src/lang/vi.ts");
+    assert!(hits[0].score > hits[1].score);
+}
+
+#[test]
+fn tìm_trong_dist_vẫn_che_bí_mật_và_đếm_tệp_bị_bỏ() {
+    let root = TempDir::new().unwrap();
+    let secret = "z".repeat(20);
+    write(root.path(), ".gitignore", "dist/ignored.js\n");
+    write(root.path(), "dist/ignored.js", "ignoredSymbol");
+    write(
+        root.path(),
+        "dist/loader.mjs",
+        &format!("function load() {{}}\nAPI_KEY={secret}"),
+    );
+    write(root.path(), "dist/loader.min.js", "minifiedSymbol");
+    write(root.path(), "dist/loader.map", "sourceMap");
+    write(root.path(), "dist/node_modules/lib.js", "vendorSymbol");
+    let workspace = Workspace::scan_for_search(root.path()).unwrap();
+    assert_eq!(paths(&workspace), ["dist/loader.mjs"]);
+    assert_eq!(workspace.redacted_lines, 1);
+    assert!(!workspace.files[0].lines.join("").contains(&secret));
+    assert_eq!(workspace.skipped[&SkipReason::LockOrMinified], 1);
+    assert_eq!(workspace.skipped[&SkipReason::BuildDirectory], 2);
+    assert!(Workspace::scan(root.path()).unwrap().files.is_empty());
+    assert!(Workspace::scan_exact(root.path()).unwrap().files.is_empty());
+}
