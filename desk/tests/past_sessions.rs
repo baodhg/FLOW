@@ -241,7 +241,7 @@ fn tiếp_tục_phiên_chạy_lệnh_của_agent_trong_đúng_thư_mục_cũ() {
     assert_eq!(
         desk.recorded("claude"),
         format!(
-            "{}\n--resume\n{CLAUDE_ID}\n--search\nend\n",
+            "{}\n--resume\n{CLAUDE_ID}\n--permission-mode\nmanual\n--search\nend\n",
             repo.join("ui").display()
         )
     );

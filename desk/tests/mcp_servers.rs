@@ -493,7 +493,7 @@ fn sharing_bench() -> (Bench, String, String) {
 fn config_file(bench: &Bench) -> PathBuf {
     let arguments = fs::read_to_string(bench.at("bin/claude.arguments")).unwrap();
     let (first, rest) = arguments.split_once('\n').unwrap();
-    assert_eq!(rest, "--typed\n");
+    assert_eq!(rest, "--permission-mode\nmanual\n--typed\n");
     first.strip_prefix("--mcp-config=").unwrap().into()
 }
 

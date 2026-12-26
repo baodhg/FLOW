@@ -40,6 +40,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
             "gpt-5.5",
         ],
         efforts: &["low", "medium", "high", "xhigh", "max", "ultra"],
+        ask: &[],
         auto: &["--approve-for-me"],
         full_access: &["--dangerously-bypass-approvals-and-sandbox"],
         model_flag: "-m",

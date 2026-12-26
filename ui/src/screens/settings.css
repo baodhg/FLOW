@@ -85,6 +85,7 @@
 .st-chips input::placeholder { color: var(--fl-muted); opacity: 1; }
 .st-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-height: 26px; box-sizing: border-box; padding-left: 8px; border-radius: 8px; background: linear-gradient(180deg, var(--fl-surface-top), var(--fl-surface)); box-shadow: var(--fl-raised); cursor: default; }
 .st-chip code { min-width: 0; padding: 3px 0; font: 12px/1.5 var(--fl-font-code); overflow-wrap: anywhere; }
+.st-chip code:last-child { padding-right: 8px; }
 .st-chip[data-danger] code { color: var(--fl-fail); }
 .fl-root .st-chip button { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 7px; color: var(--fl-muted); }
 .fl-root .st-chip button:hover { color: var(--fl-ink); }
