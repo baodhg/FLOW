@@ -691,6 +691,12 @@ fn check_program(definition: &AgentDefinition, path: &SearchPath) -> Result<()> 
     )
 }
 
+pub(crate) fn uses_model_server(definition: &AgentDefinition) -> bool {
+    Family::of(definition)
+        .and_then(Family::options)
+        .is_some_and(|options| options.inline_config.is_some())
+}
+
 fn check_choices(definition: &AgentDefinition) -> Result<()> {
     let choices = choices_of(definition);
     require(
@@ -706,9 +712,7 @@ fn check_choices(definition: &AgentDefinition) -> Result<()> {
             )
         },
     )?;
-    let is_served = Family::of(definition)
-        .and_then(Family::options)
-        .is_some_and(|options| options.inline_config.is_some());
+    let is_served = uses_model_server(definition);
     if let Some(model) = &definition.model {
         if is_served {
             return check_served_model(model);

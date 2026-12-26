@@ -81,6 +81,39 @@ fn giữ_cây_mới_và_báo_đường_dẫn_khi_giao_mcp_lỗi() -> TestResult 
 }
 
 #[test]
+fn hạ_quyền_hoặc_tắt_agent_khi_chờ_setup_thì_không_chạy_với_cấu_hình_cũ() -> TestResult {
+    use flow_desk::agent_launch::Permission;
+
+    for disable in [false, true] {
+        let desk = Desk::new("while [ ! -f go ]; do sleep 0.05; done", None, "wait")?;
+        let registry = &desk.runtime.registry;
+        let change =
+            |permission| registry.save_launch(&AgentChange::AllAgents { permission }, |_| true);
+        if !disable {
+            change(Permission::Auto)?;
+        }
+        let started = desk.start("waiting")?;
+        if disable {
+            registry.set_agent_enabled("codex", false)?;
+        } else {
+            change(Permission::Ask)?;
+        }
+        fs::write(Path::new(&started.worktree).join("go"), "")?;
+        let result = desk.wait_for(started.id, |s| s.has_started || s.state == "failed")?;
+        assert!(!result.has_started);
+        assert!(
+            result
+                .error
+                .as_deref()
+                .unwrap_or_default()
+                .contains("agent settings changed")
+        );
+        assert!(!desk.agent_has_started());
+    }
+    Ok(())
+}
+
+#[test]
 fn chờ_setup_xong_thì_agent_mới_chạy_và_lệnh_tạo_phiên_không_bị_chặn() -> TestResult {
     let desk = Desk::new(
         "while [ ! -f go ]; do sleep 0.05; done; pwd -P > where",
