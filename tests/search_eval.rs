@@ -38,6 +38,14 @@ struct Results {
     times: Vec<u128>,
 }
 
+fn latency(times: &[u128]) -> (f64, u128) {
+    let mut sorted = times.to_vec();
+    sorted.sort_unstable();
+    let n = sorted.len();
+    let median = (sorted[(n - 1) / 2] + sorted[n / 2]) as f64 / 2.0;
+    (median, sorted[(n * 95).div_ceil(100) - 1])
+}
+
 #[test]
 #[ignore = "needs the repositories in FLOW_EVAL_ROOT"]
 fn đo_tỉ_lệ_tìm_thấy_tệp_bằng_chứng_trong_năm_đoạn_đầu() {
@@ -48,6 +56,11 @@ fn đo_tỉ_lệ_tìm_thấy_tệp_bằng_chứng_trong_năm_đoạn_đầu() {
     let suite: Suite = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     let questions = match suite {
         Suite::Ask { questions } | Suite::Development(questions) => questions,
+    };
+    let rewrite = match std::env::var("FLOW_EVAL_REWRITE").as_deref() {
+        Ok("1") => true,
+        Ok("0") | Err(std::env::VarError::NotPresent) => false,
+        _ => panic!("set FLOW_EVAL_REWRITE to 0 or 1"),
     };
     let mut results = BTreeMap::new();
     let mut skipped = 0;
@@ -64,9 +77,14 @@ fn đo_tỉ_lệ_tìm_thấy_tệp_bằng_chứng_trong_năm_đoạn_đầu() {
             skipped += 1;
             continue;
         }
+        let mut command = Command::new(env!("CARGO_BIN_EXE_flow-local"));
+        command.args(["search", "--json", "--limit", "5"]);
+        if rewrite {
+            command.arg("--rewrite");
+        }
         let start = Instant::now();
-        let output = Command::new(env!("CARGO_BIN_EXE_flow-local"))
-            .args(["search", "--json", "--limit", "5", "--repo"])
+        let output = command
+            .arg("--repo")
             .arg(root.join(&q.repo))
             .arg("--")
             .arg(q.question)
@@ -80,6 +98,7 @@ fn đo_tỉ_lệ_tìm_thấy_tệp_bằng_chứng_trong_năm_đoạn_đầu() {
             output
         );
         let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(reply["model_terms"].is_array(), rewrite);
         let hit = reply["data"].as_array().unwrap().iter().any(|item| {
             let path = item["path"].as_str().unwrap();
             cites.as_ref().is_some_and(|pattern| pattern.is_match(path))
@@ -92,13 +111,29 @@ fn đo_tỉ_lệ_tìm_thấy_tệp_bằng_chứng_trong_năm_đoạn_đầu() {
         row.times.push(elapsed);
     }
     assert!(!results.is_empty(), "no questions with evidence");
-    println!("Skipped {skipped} questions without evidence");
+    println!("Rewrite {rewrite}, skipped {skipped} questions without evidence");
+    let all: Vec<_> = results
+        .values()
+        .flat_map(|row| row.times.iter().copied())
+        .collect();
+    let (median, p95) = latency(&all);
+    println!(
+        "All {} queries: median {median} µs, p95 {p95} µs",
+        all.len()
+    );
     for ((repo, language), row) in results {
+        let (median, p95) = latency(&row.times);
         println!(
-            "{repo} {language}: {}/{} hit@5, times (µs): {:?}",
+            "{repo} {language}: {}/{} hit@5, median {median} µs, p95 {p95} µs, times (µs): {:?}",
             row.hits,
             row.times.len(),
             row.times
         );
     }
+}
+
+#[test]
+fn trung_vị_lấy_trung_bình_cặp_giữa_và_p95_lấy_hạng_làm_tròn_lên() {
+    assert_eq!(latency(&[18, 9, 5]), (9.0, 18));
+    assert_eq!(latency(&(1..=20).rev().collect::<Vec<_>>()), (10.5, 19));
 }

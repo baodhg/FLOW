@@ -115,7 +115,7 @@ pub struct AgentList {
 #[derive(Clone)]
 pub struct AgentRegistry {
     file: SettingsFile,
-    pub(super) path: SearchPath,
+    pub(crate) path: SearchPath,
     model_catalogs: Arc<Mutex<HashMap<String, ModelCatalog>>>,
 }
 

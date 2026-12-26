@@ -12,6 +12,7 @@ use crate::workspace::SourceFile;
 const CHUNK_LINES: usize = 40;
 const CHUNK_STRIDE: usize = 32;
 const PATH_WEIGHT: f64 = 3.0;
+const MODEL_WEIGHT: f64 = 0.85;
 const EXPANSION_WEIGHT: f64 = 0.75;
 const TRANSLATION_WEIGHT: f64 = 0.10;
 const BUILD_WEIGHT: f64 = 0.25;
@@ -50,25 +51,75 @@ pub struct Found {
     pub capped: usize,
 }
 
+pub struct SearchQuery<'a> {
+    original: &'a str,
+    wanted: Vec<String>,
+    original_count: usize,
+    expanded_count: usize,
+}
+
+impl<'a> SearchQuery<'a> {
+    pub fn new(original: &'a str) -> Result<Self> {
+        let mut wanted = query_terms(original);
+        require(!wanted.is_empty(), ErrorCode::InvalidArgument, || {
+            "the query has no letters or digits to search for".to_owned()
+        })?;
+        let original_count = wanted.len();
+        crate::vietnamese::expand(original, &mut wanted);
+        let expanded_count = wanted.len();
+        Ok(Self {
+            original,
+            wanted,
+            original_count,
+            expanded_count,
+        })
+    }
+
+    pub fn add_keywords(&mut self, keywords: &[String]) {
+        for term in query_terms(&keywords.join(" ")) {
+            if !self.wanted.contains(&term) {
+                self.wanted.push(term);
+            }
+        }
+    }
+
+    pub fn added_terms(&self) -> &[String] {
+        &self.wanted[self.expanded_count..]
+    }
+
+    pub fn page(&self, files: &[SourceFile], limit: usize, cursor: Option<&str>) -> Result<Found> {
+        let listing = if self.added_terms().is_empty() {
+            Listing::new(self.original, files)
+        } else {
+            Listing::new(&(self.original, self.added_terms()), files)
+        };
+        let offset = listing.offset(cursor)?;
+        let (ranked, capped) = rank(files, self);
+        Ok(Found {
+            page: listing.page(offset, limit, ranked.len()),
+            hits: ranked.iter().skip(offset).take(limit).map(hit).collect(),
+            capped,
+        })
+    }
+
+    fn weight(&self, at: usize) -> f64 {
+        if at < self.original_count {
+            1.0
+        } else if at < self.expanded_count {
+            EXPANSION_WEIGHT
+        } else {
+            MODEL_WEIGHT
+        }
+    }
+}
+
 pub fn search_page(
     files: &[SourceFile],
     query: &str,
     limit: usize,
     cursor: Option<&str>,
 ) -> Result<Found> {
-    require(
-        !query_terms(query).is_empty(),
-        ErrorCode::InvalidArgument,
-        || "the query has no letters or digits to search for".to_owned(),
-    )?;
-    let listing = Listing::new(query, files);
-    let offset = listing.offset(cursor)?;
-    let (ranked, capped) = rank(files, query);
-    Ok(Found {
-        page: listing.page(offset, limit, ranked.len()),
-        hits: ranked.iter().skip(offset).take(limit).map(hit).collect(),
-        capped,
-    })
+    SearchQuery::new(query)?.page(files, limit, cursor)
 }
 
 pub fn search(files: &[SourceFile], query: &str, limit: usize) -> Vec<Hit> {
@@ -76,17 +127,15 @@ pub fn search(files: &[SourceFile], query: &str, limit: usize) -> Vec<Hit> {
 }
 
 pub fn search_with_counts(files: &[SourceFile], query: &str, limit: usize) -> (Vec<Hit>, usize) {
-    let (ranked, capped) = rank(files, query);
+    let Ok(query) = SearchQuery::new(query) else {
+        return (Vec::new(), 0);
+    };
+    let (ranked, capped) = rank(files, &query);
     (ranked.iter().take(limit).map(hit).collect(), capped)
 }
 
-fn rank<'a>(files: &'a [SourceFile], query: &str) -> (Vec<(f64, Chunk<'a>)>, usize) {
-    let mut wanted = query_terms(query);
-    if wanted.is_empty() {
-        return (Vec::new(), 0);
-    }
-    let original_count = wanted.len();
-    crate::vietnamese::expand(query, &mut wanted);
+fn rank<'a>(files: &'a [SourceFile], query: &SearchQuery<'_>) -> (Vec<(f64, Chunk<'a>)>, usize) {
+    let wanted = &query.wanted;
     let positions: HashMap<&str, usize> = wanted
         .iter()
         .enumerate()
@@ -107,12 +156,8 @@ fn rank<'a>(files: &'a [SourceFile], query: &str) -> (Vec<(f64, Chunk<'a>)>, usi
                 .iter()
                 .filter(|chunk| chunk.frequencies[at] > 0.0)
                 .count() as f64;
-            let weight = if at < original_count {
-                1.0
-            } else {
-                EXPANSION_WEIGHT
-            };
-            weight * (1.0 + (chunks.len() as f64 - containing + 0.5) / (containing + 0.5)).ln()
+            let rarity = (1.0 + (chunks.len() as f64 - containing + 0.5) / (containing + 0.5)).ln();
+            query.weight(at) * rarity
         })
         .collect();
     let mut scored: Vec<(f64, Chunk)> = chunks

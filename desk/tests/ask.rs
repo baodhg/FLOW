@@ -1,12 +1,16 @@
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::process::Command;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
 use flow_desk::ask::{AskEvent, AskRequest, AskSessions, model_state};
+use flow_desk::search_path::SearchPath;
 use flow_local::error::ErrorCode;
 use flow_local::output::Request;
 use serde_json::{Value, json};
@@ -113,6 +117,7 @@ fn asked(id: &str, server: &str) -> AskRequest {
         question: "renew loan".to_owned(),
         worktree: ".".to_owned(),
         server: server.to_owned(),
+        harness: false,
     }
 }
 
@@ -151,6 +156,7 @@ fn gửi_từng_bước_rồi_câu_trả_lời_kèm_dẫn_chứng_và_phần_b�
         .run(
             &asked("one", &model.address),
             repo.path(),
+            &SearchPath::inherited(),
             &Request::start("ask"),
             &output,
         )
@@ -202,6 +208,7 @@ fn dừng_thì_ngắt_ngay_kết_nối_đang_chờ_model() {
             sessions.run(
                 &asked("one", &model.address),
                 repo.path(),
+                &SearchPath::inherited(),
                 &Request::start("ask"),
                 &output,
             )
@@ -237,6 +244,7 @@ fn câu_mới_dừng_câu_đang_chạy() {
             sessions.run(
                 &asked("one", &first.address),
                 repo.path(),
+                &SearchPath::inherited(),
                 &Request::start("ask"),
                 &old,
             )
@@ -246,6 +254,7 @@ fn câu_mới_dừng_câu_đang_chạy() {
             .run(
                 &asked("two", &second.address),
                 repo.path(),
+                &SearchPath::inherited(),
                 &Request::start("ask"),
                 &new,
             )
@@ -269,6 +278,7 @@ fn lỗi_nêu_nguyên_nhân_khi_địa_chỉ_ngoài_máy_hoặc_model_chưa_ch�
             .run(
                 &asked("one", server),
                 repo.path(),
+                &SearchPath::inherited(),
                 &Request::start("ask"),
                 &output,
             )
@@ -324,4 +334,117 @@ fn trạng_thái_model_phân_biệt_sẵn_sàng_đang_nạp_lỗi_và_không_k�
 fn không_hỏi_trạng_thái_ở_địa_chỉ_ngoài_máy() {
     let error = model_state("192.0.2.1:8080").unwrap_err();
     assert_eq!(error.code, ErrorCode::InvalidArgument);
+}
+
+#[cfg(test)]
+fn executable(path: &Path, text: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(test)]
+fn search_path(root: &Path) -> SearchPath {
+    let shell = root.join("shell");
+    let folder = root.join("bin");
+    executable(
+        &shell,
+        &format!(
+            "#!/bin/sh\necho flow-path-begin; echo '{}:/usr/bin:/bin'; echo flow-path-end\n",
+            folder.display()
+        ),
+    );
+    SearchPath::of_login_shell(shell, LIMIT)
+}
+
+#[cfg(test)]
+fn git(folder: &Path, args: &[&str]) {
+    let done = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{done:?}");
+}
+
+#[cfg(test)]
+fn answered_with(path: &SearchPath, folder: &Path, harness: bool) -> Value {
+    let model = model(vec![call(
+        "answer",
+        json!({"answered":false,"statements":[]}),
+    )]);
+    let (output, events) = listener();
+    let asked = AskRequest {
+        harness,
+        ..asked("one", &model.address)
+    };
+    AskSessions::default()
+        .run(&asked, folder, path, &Request::start("ask"), &output)
+        .unwrap();
+    events.lock().unwrap().last().unwrap().clone()
+}
+
+#[cfg(test)]
+fn warned(event: &Value) -> bool {
+    event["answer"]["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|warning| warning["code"] == "harness_failed")
+}
+
+#[test]
+fn hỏi_trong_worktree_vẫn_kèm_luật_của_repo_gốc() {
+    let tools = TempDir::new().unwrap();
+    let path = search_path(tools.path());
+    let repo = repository();
+    git(repo.path(), &["init", "-q", "-b", "main"]);
+    git(repo.path(), &["add", "loan.rs"]);
+    git(repo.path(), &["commit", "-q", "-m", "one"]);
+    fs::create_dir(repo.path().join(".flow")).unwrap();
+    fs::write(repo.path().join(".flow/profile.json"), "{}").unwrap();
+    let tree = tools.path().join("tree");
+    git(
+        repo.path(),
+        &["worktree", "add", "-q", tree.to_str().unwrap()],
+    );
+
+    let missing = answered_with(&path, &tree, true);
+    assert!(warned(&missing), "{missing}");
+    assert_eq!(missing["project"], json!({"rules":0,"plans":0,"memory":0}));
+
+    let brief = json!({
+        "rules":[{"id":"a","severity":"critical","title":"t","gist":"password=hunter2secret","file":"a.md"}],
+        "memory":[{"name":"m","file":"m.md"}],
+        "plans":[]
+    });
+    executable(
+        &tools.path().join("bin/flow"),
+        &format!(
+            "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 1.7.1; else pwd > '{}'; echo '{brief}'; fi\n",
+            tools.path().join("folder").display()
+        ),
+    );
+    let ready = answered_with(&path, &tree, true);
+    assert!(!warned(&ready), "{ready}");
+    assert_eq!(ready["project"], json!({"rules":1,"plans":0,"memory":1}));
+    assert_eq!(ready["answer"]["meta"]["workspace"]["redacted_lines"], 1);
+    let ran_in = fs::read_to_string(tools.path().join("folder")).unwrap();
+    assert_eq!(
+        Path::new(ran_in.trim()).canonicalize().unwrap(),
+        repo.path().canonicalize().unwrap()
+    );
+
+    let off = answered_with(&path, &tree, false);
+    assert!(warned(&off), "{off}");
+    assert_eq!(off["project"], json!({"rules":0,"plans":0,"memory":0}));
+}
+
+#[test]
+fn repo_không_có_luật_thì_không_báo_thiếu() {
+    let tools = TempDir::new().unwrap();
+    let path = search_path(tools.path());
+    let repo = repository();
+    assert!(!warned(&answered_with(&path, repo.path(), true)));
 }

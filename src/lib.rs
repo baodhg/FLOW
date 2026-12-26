@@ -23,6 +23,7 @@ pub mod page;
 pub mod past_sessions;
 pub mod process;
 mod retrieval;
+pub mod rewrite;
 pub mod runtime;
 pub mod search;
 pub mod text;

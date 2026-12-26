@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { elapsed, limitName, reasonNames, toSteps } from "../ask";
+import { elapsed, limitName, projectFacts, reasonNames, toSteps } from "../ask";
 import type { AskCitation, AskEntry, AskReport } from "../ask";
 import { count, exactTime } from "../format";
 import { BranchIcon, Button, ChevronDownIcon, Citation, IconButton, MachineIcon, Pane, RefreshIcon, SendIcon, SettingsIcon, StatusIcon, StepList, StopIcon, TrashIcon } from "../kit";
@@ -45,6 +45,7 @@ function Trace({ entry, report }: { entry: AskEntry; report: AskReport | undefin
         ["lần gọi công cụ lỗi", report.tool_errors],
       ]
     : [];
+  const noRules = entry.answer?.warnings.find(({ code }) => code === "harness_failed");
   return (
     <details className="ask-trace">
       <summary>
@@ -54,8 +55,8 @@ function Trace({ entry, report }: { entry: AskEntry; report: AskReport | undefin
       </summary>
       <StepList label="Các bước đã làm" stateLabels={STEP_STATES} steps={toSteps(entry)} />
       <ul>
-        {entry.answer?.warnings.some(({ code }) => code === "harness_failed") && <li>Chưa kèm luật dự án</li>}
-        {facts.filter(([, amount]) => amount > 0).map(([label, amount]) => (
+        {noRules && <li data-tip={noRules.message}>Chưa kèm luật dự án</li>}
+        {[...projectFacts(entry.project), ...facts.filter(([, amount]) => amount > 0)].map(([label, amount]) => (
           <li key={label}>
             <b>{count(amount)}</b> {label}
           </li>

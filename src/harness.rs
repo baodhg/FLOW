@@ -62,7 +62,21 @@ pub enum Harness {
 
 impl Harness {
     pub fn read(program: &Path, workspace: &Path, task: &str, paths: &[String]) -> Self {
-        let version = match process::run(program, &["--version"], workspace, TIME_LIMIT) {
+        Self::read_with(program, None, workspace, task, paths)
+    }
+
+    pub fn read_with(
+        program: &Path,
+        search_path: Option<&str>,
+        workspace: &Path,
+        task: &str,
+        paths: &[String],
+    ) -> Self {
+        let mut environment = vec![("DO_NOT_TRACK", "1")];
+        environment.extend(search_path.map(|path| ("PATH", path)));
+        let run =
+            |args: &[&str]| process::run_with(program, args, workspace, TIME_LIMIT, &environment);
+        let version = match run(&["--version"]) {
             Ok(finished) if finished.success => finished.stdout.trim().to_owned(),
             Ok(finished) => return Self::failed(&finished.stderr),
             Err(error) if is_missing(&error) => return Self::Missing,
@@ -75,11 +89,12 @@ impl Harness {
         if !is_initialised(workspace) {
             return Self::NotInitialised { version };
         }
-        let mut args = vec!["brief", "--json", "--task", task];
+        let task = format!("--task={task}");
+        let mut args = vec!["brief", "--json", task.as_str()];
         for path in paths {
             args.extend(["--path", path]);
         }
-        match process::run(program, &args, workspace, TIME_LIMIT) {
+        match run(&args) {
             Ok(finished) if finished.success => match serde_json::from_str(&finished.stdout) {
                 Ok(brief) => Self::Ready { version, brief },
                 Err(error) => Self::failed(&format!("unexpected brief format: {error}")),
@@ -170,7 +185,7 @@ pub fn has_project_profile(workspace: &Path) -> std::io::Result<bool> {
     }
 }
 
-fn is_initialised(workspace: &Path) -> bool {
+pub fn is_initialised(workspace: &Path) -> bool {
     workspace
         .ancestors()
         .any(|directory| profile_path(directory).is_file())

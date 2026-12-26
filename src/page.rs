@@ -23,7 +23,7 @@ pub struct Listing {
 }
 
 impl Listing {
-    pub fn new(query: &str, files: &[SourceFile]) -> Self {
+    pub fn new(query: &(impl Hash + ?Sized), files: &[SourceFile]) -> Self {
         Self {
             query: fingerprint(query),
             files: fingerprint(files),

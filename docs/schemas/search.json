@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Success",
+  "title": "SearchSuccess",
   "type": "object",
   "properties": {
     "data": {
@@ -11,6 +11,15 @@
     },
     "meta": {
       "$ref": "#/$defs/Meta"
+    },
+    "model_terms": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      }
     },
     "warnings": {
       "type": "array",

@@ -24,7 +24,7 @@ fn program(root: &Path, version: &str, reply: &str) -> PathBuf {
     fs::write(
         &path,
         format!(
-            "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '{version}'; else printf '%s\\n' \"$@\" > args; cat '{}'; fi\n",
+            "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '{version}'; else printf '%s\\n' \"$@\" > args; printf '%s' \"$DO_NOT_TRACK:$PATH\" > environment; cat '{}'; fi\n",
             root.join("reply").display()
         ),
     )
@@ -66,7 +66,7 @@ fn đọc_luật_và_truyền_tệp_cùng_việc() {
     let brief = state.brief().unwrap_or_else(|| panic!("{state:?}"));
     assert_eq!(brief.rules[0].id, "a");
     let args = fs::read_to_string(root.path().join("args")).unwrap();
-    assert_eq!(args, "brief\n--json\n--task\nfix; rm x\n--path\nsrc/a.rs\n");
+    assert_eq!(args, "brief\n--json\n--task=fix; rm x\n--path\nsrc/a.rs\n");
 }
 
 #[test]
@@ -119,4 +119,24 @@ fn đếm_mỗi_dòng_nhạy_cảm_của_luật_kế_hoạch_và_ghi_nhớ_một
         3
     );
     assert!(reply["warnings"].to_string().contains("lines_redacted"));
+}
+
+#[test]
+fn chạy_harness_với_path_được_chọn_và_không_để_nó_gửi_thống_kê() {
+    let _spawning = spawning();
+    let root = TempDir::new().unwrap();
+    initialise(root.path());
+    let program = program(root.path(), "1.7.1", BRIEF);
+    let state = Harness::read_with(
+        &program,
+        Some("/usr/bin:/bin:/chosen"),
+        root.path(),
+        "--help",
+        &[],
+    );
+    assert!(matches!(state, Harness::Ready { .. }), "{state:?}");
+    let environment = fs::read_to_string(root.path().join("environment")).unwrap();
+    assert_eq!(environment, "1:/usr/bin:/bin:/chosen");
+    let args = fs::read_to_string(root.path().join("args")).unwrap();
+    assert_eq!(args, "brief\n--json\n--task=--help\n");
 }

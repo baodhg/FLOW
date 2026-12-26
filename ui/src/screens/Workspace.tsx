@@ -138,10 +138,11 @@ interface WorkspaceProps {
   onAgentSettings: () => void;
   onModelSettings: () => void;
   modelServer: string;
+  usesHarness: boolean;
   onRead: (meta: Meta) => void;
 }
 
-export function Workspace({ store, folder, failure, agents, theme, codeSize, searchToggles, isShown, commands, onCommand, onShow, onOpenFolder, onAgentSettings, onModelSettings, modelServer, onRead }: WorkspaceProps) {
+export function Workspace({ store, folder, failure, agents, theme, codeSize, searchToggles, isShown, commands, onCommand, onShow, onOpenFolder, onAgentSettings, onModelSettings, modelServer, usesHarness, onRead }: WorkspaceProps) {
   const root = folder?.path;
   const [saved, setSaved] = useInterface(store, "workspaces", {}, isRecord);
   const isNarrow = useNarrow();
@@ -268,7 +269,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   });
   const showComments = useStable(() => showRight("comments"));
   const [askTurn, setAskTurn] = useState(0);
-  const asking = useAsk(modelServer);
+  const asking = useAsk(modelServer, usesHarness);
   const search = useCodeSearch(list.data, searchToggles, onRead, openHit);
   const attach = (worktree: string, label: string, first: number, lines: string[]) => {
     const source = choices.find(({ id }) => id === worktree)?.path ?? (worktree === ROOT ? root : undefined);

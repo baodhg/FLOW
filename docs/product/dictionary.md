@@ -39,6 +39,8 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Đoạn | `Chunk` | Tối đa 40 dòng liền nhau, là đơn vị được xếp hạng |
 | Từ mở rộng | `vietnamese::expand` | Từ tiếng Anh thêm vào truy vấn khi khớp một mục trong từ điển Việt–Anh, tính điểm thấp hơn từ gốc |
 | Trọng số tệp | `file_weight` | Hệ số nhân điểm từng đoạn theo đường dẫn bản dịch và bản dựng trùng nguồn |
+| Viết lại truy vấn | `--rewrite` | CLI dùng model tại máy để bổ sung từ tìm kiếm tiếng Anh |
+| Truy vấn tìm kiếm | `SearchQuery` | Từ gốc, từ do từ điển thêm và từ mới do model gợi ý, mỗi từ chỉ tính một lần |
 | Tỉ lệ tìm đúng trong năm đoạn đầu | `hit@5` | Số câu có tệp bằng chứng trong năm đoạn đầu chia cho số câu có bằng chứng cần tìm |
 | Kết quả | `Hit` | Một đoạn khớp câu tìm, có đường dẫn và dòng |
 | Bỏ qua | `skipped` | Cả tệp hoặc thư mục không được đọc, luôn có lý do |
@@ -503,7 +505,7 @@ Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `
 
 ### Kênh hỏi mã
 
-Kênh IPC `ask_stream` nhận `request` gồm `query_id`, `question`, `worktree` và `server`. `server` phải là địa chỉ loopback. Sự kiện `step` mang một `Step`, `complete` mang lớp bọc `Success` của `AskReport`, còn `cancelled` báo câu hỏi đã dừng. `cancel_ask` nhận `query_id` và ngắt kết nối đang chờ model. Mỗi lúc chỉ có một câu chạy.
+Kênh IPC `ask_stream` nhận `request` gồm `query_id`, `question`, `worktree`, `server` và `harness`. `harness` là công tắc dùng luật và ghi nhớ của FLOW Harness. `server` phải là địa chỉ loopback. Sự kiện `step` mang một `Step`, `complete` mang lớp bọc `Success` của `AskReport` trong `answer`, kèm `project` là số luật, kế hoạch và ghi nhớ đã đưa vào lời nhắc (`rules`, `plans`, `memory`), còn `cancelled` báo câu hỏi đã dừng. `cancel_ask` nhận `query_id` và ngắt kết nối đang chờ model. Mỗi lúc chỉ có một câu chạy.
 
 Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback, và trả `state` là `ready`, `loading`, `unreachable` hoặc `failed`. Hai trạng thái sau kèm `reason`.
 
@@ -511,6 +513,9 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 |---|---|---|
 | `Step.tool` | chuỗi | `search`, `grep`, `outline`, `read`, `answer` khi phải soạn lại hoặc hết lượt đọc, `check` khi đối chiếu trích dẫn |
 | `Step.target` | chuỗi | Từ cần tìm hoặc đường dẫn, tối đa 200 ký tự; rỗng với `answer` và `check` |
+| `ProjectContext.rules` | số | Luật dự án đã đưa vào lời nhắc, không tính phần bị bỏ vì hết chỗ |
+| `ProjectContext.plans` | số | Kế hoạch đã đưa vào lời nhắc |
+| `ProjectContext.memory` | số | Ghi nhớ đã đưa vào lời nhắc |
 
 ### Tham số trang gửi lên
 
@@ -536,6 +541,8 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 
 | Trường | Kiểu | Nghĩa |
 |---|---|---|
+| `SearchSuccess.result` | `Success` | Các trường kết quả của `search` được xuất thẳng ở cấp ngoài cùng |
+| `SearchSuccess.model_terms` | danh sách chuỗi, có thể không có | Những từ mới sau khi tách và rút gọn định danh của model, chỉ có với `search --rewrite` |
 | `Success.data` | theo lệnh | Dữ liệu của lệnh |
 | `Success.meta` | `Meta` | Thông tin về lần chạy |
 | `Success.warnings` | danh sách `Warning` | Điều cần biết dù lệnh thành công |

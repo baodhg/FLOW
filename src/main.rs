@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use clap::{ArgAction, CommandFactory, Parser};
 use commands::{Answer, Command, internal};
 use flow_local::error::{Error, ErrorCode, Result};
-use flow_local::output::{Failure, Request, Success};
+use flow_local::output::{Failure, Request, SearchSuccess, Success};
 use serde::Serialize;
 use tracing::level_filters::LevelFilter;
 
@@ -209,11 +209,19 @@ fn start_log(verbose: u8) {
 
 fn succeed(request: &Request, answer: Answer, json: bool) -> Result<()> {
     if json {
-        return print_json(&Success {
+        let result = Success {
             data: answer.data,
             meta: request.meta(Some(answer.workspace), answer.page),
             warnings: answer.warnings,
-        });
+        };
+        return if answer.model_terms.is_some() {
+            print_json(&SearchSuccess {
+                result,
+                model_terms: answer.model_terms,
+            })
+        } else {
+            print_json(&result)
+        };
     }
     print(&answer.text)?;
     for warning in answer.warnings {
