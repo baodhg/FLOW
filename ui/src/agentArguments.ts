@@ -87,10 +87,15 @@ export function agentChange(agent: ConfiguredAgent, edit: AgentEdit): AgentChang
 
 export const DESK_SANDBOX_NOTE = "Sandbox do Desk giữ";
 
-export const argumentNotes = ({ desk_sandbox, dropped_arguments }: Pick<ConfiguredAgent, "desk_sandbox" | "dropped_arguments">): string[] => [
+export const argumentNotes = ({ desk_sandbox, dropped_arguments, ignored_project_files }: Pick<ConfiguredAgent, "desk_sandbox" | "dropped_arguments" | "ignored_project_files">): string[] => [
   ...(desk_sandbox === null ? [] : [DESK_SANDBOX_NOTE]),
   ...(dropped_arguments.length === 0 ? [] : [`Bỏ qua ${dropped_arguments.join(", ")}`]),
+  ...(ignored_project_files.length === 0 ? [] : [`Không đọc ${ignored_project_files.join(", ")} của repo`]),
 ];
+
+export const environmentNotes = ({ replaced_environment }: Pick<ConfiguredAgent, "replaced_environment">): string[] => (replaced_environment.length === 0 ? [] : [`Desk thay ${replaced_environment.join(", ")}`]);
+
+export const modelNotes = ({ family }: Pick<ConfiguredAgent, "family">): string[] => (family === "opencode" ? ["Model chạy tại máy, không gửi mã ra ngoài"] : []);
 
 export const PERMISSIONS: { value: Permission; label: string }[] = [
   { value: "ask", label: "Hỏi từng lần" },

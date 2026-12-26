@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ConfiguredAgent } from "./core.ts";
-import { agentChange, argumentGroups, argumentNotes, readableArgument, splitArguments, splitVariables, withoutGroup } from "./agentArguments.ts";
+import { agentChange, argumentGroups, argumentNotes, environmentNotes, modelNotes, readableArgument, splitArguments, splitVariables, withoutGroup } from "./agentArguments.ts";
 
 test("tham số gõ vào tách theo cách của shell nhưng không thay biến hay chạy lệnh", () => {
   assert.deepEqual(splitArguments(`--add-dir "/a b" 'c d' e\\ f "" --x="1 2"`), { words: ["--add-dir", "/a b", "c d", "e f", "", "--x=1 2"] });
@@ -64,7 +64,20 @@ test("sửa một mục thì gửi cả cấu hình hiện có, biến môi trư
 });
 
 test("Codex ghi rõ sandbox do Desk giữ và nêu tham số bị bỏ qua", () => {
-  assert.deepEqual(argumentNotes({ desk_sandbox: null, dropped_arguments: [] }), []);
-  assert.deepEqual(argumentNotes({ desk_sandbox: "--sandbox danger-full-access", dropped_arguments: [] }), ["Sandbox do Desk giữ"]);
-  assert.deepEqual(argumentNotes({ desk_sandbox: "--sandbox danger-full-access", dropped_arguments: ["-s read-only"] }), ["Sandbox do Desk giữ", "Bỏ qua -s read-only"]);
+  const none = { ignored_project_files: [] };
+  assert.deepEqual(argumentNotes({ ...none, desk_sandbox: null, dropped_arguments: [] }), []);
+  assert.deepEqual(argumentNotes({ ...none, desk_sandbox: "--sandbox danger-full-access", dropped_arguments: [] }), ["Sandbox do Desk giữ"]);
+  assert.deepEqual(argumentNotes({ ...none, desk_sandbox: "--sandbox danger-full-access", dropped_arguments: ["-s read-only"] }), ["Sandbox do Desk giữ", "Bỏ qua -s read-only"]);
+});
+
+test("opencode nêu tên server bị loại, cấu hình repo không đọc và biến bị Desk thay", () => {
+  const agent = { desk_sandbox: "--standalone", dropped_arguments: ["--server http://127.0.0.1:1"], ignored_project_files: ["opencode.json", ".opencode"] };
+  assert.deepEqual(argumentNotes(agent), ["Sandbox do Desk giữ", "Bỏ qua --server http://127.0.0.1:1", "Không đọc opencode.json, .opencode của repo"]);
+  assert.deepEqual(environmentNotes({ replaced_environment: [] }), []);
+  assert.deepEqual(environmentNotes({ replaced_environment: ["OPENCODE_CONFIG_CONTENT"] }), ["Desk thay OPENCODE_CONFIG_CONTENT"]);
+});
+
+test("chỉ agent dùng model tại máy ghi rõ không gửi mã ra ngoài", () => {
+  assert.deepEqual(modelNotes({ family: "opencode" }), ["Model chạy tại máy, không gửi mã ra ngoài"]);
+  for (const family of ["claude", "codex", null] as const) assert.deepEqual(modelNotes({ family }), []);
 });

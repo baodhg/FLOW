@@ -6,13 +6,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::output::ErrorBody;
+use flow_local::runtime::LlamaServer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::agent_launch::{
-    AddedArguments, AgentChange, AgentChoices, Choice, Family, Launch, LaunchReview, Permission,
-    Review, changed_definition, choices_of,
+    AddedArguments, AgentChange, AgentChoices, Choice, Family, Launch, LaunchReview, ModelProbe,
+    Permission, Review, changed_definition, choices_of,
 };
 use crate::search_path::SearchPath;
 use crate::settings::SettingsFile;
@@ -105,6 +106,8 @@ pub struct AgentInfo {
     pub is_unrestricted: bool,
     pub desk_sandbox: Option<String>,
     pub dropped_arguments: Vec<String>,
+    pub replaced_environment: Vec<&'static str>,
+    pub ignored_project_files: &'static [&'static str],
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -147,20 +150,20 @@ impl ModelCatalog {
     fn finish_refresh(
         &mut self,
         revision: u64,
-        result: std::result::Result<(Family, Vec<String>), String>,
+        result: std::result::Result<(String, Vec<String>), String>,
     ) {
         if self.revision != revision {
             return;
         }
         match result {
-            Ok((family, models)) => {
+            Ok((source, models)) => {
                 let refreshed_at_ms = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .map_or(0, |duration| {
                         duration.as_millis().min(u128::from(u64::MAX)) as u64
                     });
                 self.models = Some(models);
-                self.source = format!("{} CLI", family.name());
+                self.source = source;
                 self.refreshed_at_ms = Some(refreshed_at_ms);
                 self.error = None;
             }
@@ -232,6 +235,10 @@ impl AgentRegistry {
             .and_then(|family| Some((family, family.adapter().probe?)))
             .ok_or_else(|| "model discovery is not supported for this agent".to_owned())
             .and_then(|(family, probe)| {
+                let probe = match probe {
+                    ModelProbe::Program(probe) => probe,
+                    ModelProbe::ModelServer => return self.served_models(),
+                };
                 let program = self.path.locate(&definition.program).ok_or_else(|| {
                     format!(
                         "the saved agent program {} was not found in PATH",
@@ -239,12 +246,27 @@ impl AgentRegistry {
                     )
                 })?;
                 let models = probe(&program)?;
-                Ok((family, models))
+                Ok((format!("{} CLI", family.name()), models))
             });
         if let Some(catalog) = self.catalogs().get_mut(name) {
             catalog.finish_refresh(revision, result);
         }
         self.list()
+    }
+
+    fn served_models(&self) -> std::result::Result<(String, Vec<String>), String> {
+        self.file
+            .model_endpoint()
+            .and_then(|endpoint| {
+                let models = LlamaServer::new(endpoint).models()?;
+                Ok((format!("model server {endpoint}"), models))
+            })
+            .map_err(|error| {
+                std::iter::once(error.to_string())
+                    .chain(error.causes())
+                    .collect::<Vec<_>>()
+                    .join(": ")
+            })
     }
 
     pub fn settings(&self) -> Result<AgentSettings> {
@@ -330,8 +352,8 @@ impl AgentRegistry {
                 after.agent_permission = *permission;
                 let definitions = after.definitions();
                 let moved = definitions.iter().filter(|definition| {
-                    Launch::of(definition, before.agent_permission).command_line()
-                        != Launch::of(definition, *permission).command_line()
+                    !Launch::of(definition, before.agent_permission)
+                        .is_same_as(&Launch::of(definition, *permission))
                 });
                 LaunchReview::new(moved, *permission, &self.path)
             }
@@ -404,6 +426,8 @@ pub fn configured_agents(settings: &AgentSettings, path: &SearchPath) -> AgentLi
                 is_unrestricted: launch.is_unrestricted,
                 desk_sandbox: launch.desk_sandbox,
                 dropped_arguments: launch.dropped_arguments,
+                replaced_environment: launch.replaced_environment,
+                ignored_project_files: launch.ignored_project_files,
             }
         })
         .collect();

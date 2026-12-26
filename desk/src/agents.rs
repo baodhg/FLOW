@@ -258,7 +258,8 @@ impl AgentRuntime {
             "agent is disabled in settings".to_owned()
         })?;
         let setup = self.setup_for(request)?;
-        let launch = self.located(Launch::of(&definition, settings.agent_permission))?;
+        let launch =
+            self.connected(self.located(Launch::of(&definition, settings.agent_permission))?)?;
         let workplace = self.workplace(request, &settings)?;
         let opened = match (&setup, &workplace.repository) {
             (Some(setup), Some(repository)) => Some(
@@ -367,7 +368,11 @@ impl AgentRuntime {
                 )
             },
         )?;
-        let launch = Launch::resuming(&definition, settings.agent_permission, &past.id)?;
+        let launch = self.connected(Launch::resuming(
+            &definition,
+            settings.agent_permission,
+            &past.id,
+        )?)?;
         let workplace = Workplace {
             run_in: PathBuf::from(&past.folder),
             ..existing_worktree(Path::new(worktree))?
@@ -398,6 +403,7 @@ impl AgentRuntime {
         let command = setup.as_ref().map(|setup| setup.command.clone());
         let is_awaited = setup.is_some_and(|setup| setup.is_awaited);
         let started = self.located(launch).and_then(|mut launch| {
+            launch.load_rules(&workplace.folder)?;
             let mcp_file =
                 self.deliver_mcp(&mut launch, definition, &workplace, worktree_directory)?;
             let start = Start {
@@ -469,6 +475,11 @@ impl AgentRuntime {
                 _ => supervisor.give_up(id, Some(format!("worktree setup {}", ended.outcome()))),
             }
         });
+    }
+
+    fn connected(&self, mut launch: Launch) -> Result<Launch> {
+        launch.connect_model(|| self.registry.settings_file().model_endpoint())?;
+        Ok(launch)
     }
 
     fn located(&self, mut launch: Launch) -> Result<Launch> {

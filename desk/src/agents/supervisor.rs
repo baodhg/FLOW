@@ -150,6 +150,10 @@ impl Start<'_> {
             )
             .environment("FLOW_AGENT_HOOK_STATE", hook_state.to_string_lossy())
             .environment("FLOW_AGENT_HOOK_SESSION", &self.hook_session);
+        let config = match &self.launch.config {
+            Some(inline) => config.environment(inline.variable(), inline.text()?),
+            None => config,
+        };
         sandbox.confine(config, &self.launch.program, &self.launch.arguments)
     }
 
