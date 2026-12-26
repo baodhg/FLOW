@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { DESK_SANDBOX_NOTE, PERMISSIONS, agentChange, argumentGroups, argumentNotes, environmentNotes, modelNotes, permissionLabel, splitArguments, splitVariables, withoutGroup } from "../agentArguments";
+import { DESK_SANDBOX_NOTE, PERMISSIONS, agentChange, argumentGroups, argumentNotes, environmentNotes, modelChoices, modelNotes, permissionLabel, splitArguments, splitVariables, withoutGroup } from "../agentArguments";
 import type { AgentEdit } from "../agentArguments";
 import { agentNote } from "../agentText";
 import type { AgentChange, AgentChoice, ConfiguredAgent, Permission } from "../core";
@@ -52,7 +52,7 @@ function PermissionMenu({ label, text, shown, items, disabled, onPick }: { label
 }
 
 function ValueMenu({ label, icon, value, values, disabled, onPick }: { label: string; icon: ReactNode; value: string | null; values: string[]; disabled: boolean; onPick: (value: string | null) => void }) {
-  const known = value === null || values.includes(value) ? values : [value, ...values];
+  const known = values;
   const text = value ?? "Mặc định của agent";
   const items = [{ id: AGENT_DEFAULT, label: "Mặc định của agent", icon, checked: value === null }, ...known.map((item) => ({ id: `value:${item}`, label: item, icon, checked: item === value }))];
   return (
@@ -162,6 +162,8 @@ const DEFAULT_CHOICE: Record<AgentChoice, AgentEdit> = { permission: { permissio
 
 function AgentFields({ agent, allAgents, onEdit, onRefresh, refreshing }: { agent: ConfiguredAgent; allAgents: Permission; onEdit: (edit: AgentEdit) => Promise<void>; onRefresh: () => Promise<void>; refreshing: boolean }) {
   const { choices, default_program: initial } = agent;
+  const { efforts, fast } = modelChoices(agent);
+  const speed = agent.speed ?? "inherit";
   const command = useDraft(agent.program, (program) => onEdit({ program: program || (initial ?? agent.program) }));
   const isSet = (choice: AgentChoice) => agent.set_by_arguments.includes(choice);
   const shown = agent.permission ?? allAgents;
@@ -188,7 +190,7 @@ function AgentFields({ agent, allAgents, onEdit, onRefresh, refreshing }: { agen
       </Field>
       {choices && (
         <>
-          <Field label="Model" notes={[...modelNotes(agent), ...(isSet("model") ? [NOTES.model] : [])]}>
+          <Field label="Model" notes={[...modelNotes(agent), ...(agent.effort || speed === "fast" ? ["Đổi model sẽ đặt lại Effort không tương thích và tắt lựa chọn Nhanh."] : []), ...(isSet("model") ? [NOTES.model] : [])]}>
             <div className="st-model-choice">
               <ValueMenu label="Model" icon={<MachineIcon />} value={agent.model} values={choices.models} disabled={isSet("model")} onPick={(model) => edit({ model })} />
               <Button icon={<UndoIcon />} disabled={refreshing} onClick={() => void onRefresh()}>{refreshing ? "Đang lấy" : "Làm mới"}</Button>
@@ -196,9 +198,17 @@ function AgentFields({ agent, allAgents, onEdit, onRefresh, refreshing }: { agen
             <small>Nguồn: {agent.model_catalog_source}{agent.model_catalog_refreshed_at_ms === null ? "" : ` · ${new Date(agent.model_catalog_refreshed_at_ms).toLocaleString()}`}</small>
             {agent.model_catalog_error && <small className="fl-setting-error" role="status">Không cập nhật được: {agent.model_catalog_error}</small>}
           </Field>
-          {choices.efforts.length > 0 && (
+          {agent.selection_error && <small className="fl-setting-error" role="alert">{agent.selection_error}</small>}
+          {(efforts.length > 0 || agent.effort !== null) && (
             <Field label="Effort" notes={isSet("effort") ? [NOTES.effort] : undefined}>
-              <ValueMenu label="Effort" icon={<GaugeIcon />} value={agent.effort} values={choices.efforts} disabled={isSet("effort")} onPick={(effort) => edit({ effort })} />
+              <ValueMenu label="Effort" icon={<GaugeIcon />} value={agent.effort} values={efforts} disabled={isSet("effort")} onPick={(effort) => edit({ effort })} />
+            </Field>
+          )}
+          {(agent.family === "codex" || agent.family === "claude") && (
+            <Field label="Tốc độ" notes={!fast ? ["Chỉ bật Nhanh khi model đã xác nhận hỗ trợ."] : undefined}>
+              <ValueMenu label="Tốc độ" icon={<GaugeIcon />} value={speed === "inherit" ? null : speed === "fast" ? "Nhanh" : "Tiêu chuẩn"}
+                values={fast ? ["Tiêu chuẩn", "Nhanh"] : ["Tiêu chuẩn"]} disabled={false}
+                onPick={(value) => edit({ speed: value === null ? "inherit" : value === "Nhanh" ? "fast" : "standard" })} />
             </Field>
           )}
           <Field label="Quyền" notes={isSet("permission") ? [NOTES.permission] : undefined}>

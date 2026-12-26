@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ConfiguredAgent } from "./core.ts";
-import { agentChange, argumentGroups, argumentNotes, environmentNotes, modelNotes, readableArgument, splitArguments, splitVariables, withoutGroup } from "./agentArguments.ts";
+import { agentChange, argumentGroups, argumentNotes, environmentNotes, modelChoices, modelNotes, readableArgument, splitArguments, splitVariables, withoutGroup } from "./agentArguments.ts";
 
 test("tham số gõ vào tách theo cách của shell nhưng không thay biến hay chạy lệnh", () => {
   assert.deepEqual(splitArguments(`--add-dir "/a b" 'c d' e\\ f "" --x="1 2"`), { words: ["--add-dir", "/a b", "c d", "e f", "", "--x=1 2"] });
@@ -80,4 +80,23 @@ test("opencode nêu tên server bị loại, cấu hình repo không đọc và 
 test("chỉ agent dùng model tại máy ghi rõ không gửi mã ra ngoài", () => {
   assert.deepEqual(modelNotes({ family: "opencode" }), ["Model chạy tại máy, không gửi mã ra ngoài"]);
   for (const family of ["claude", "codex", null] as const) assert.deepEqual(modelNotes({ family }), []);
+});
+
+test("đổi model bỏ effort không hỗ trợ và trả tốc độ nhanh về mặc định", () => {
+  const agent = { family: "codex", arguments: [], environment: [], model: "a", effort: "high", speed: "fast",
+    choices: { efforts: ["low", "high"], model_options: [{ id: "b", efforts: ["low"] }] } } as unknown as ConfiguredAgent;
+  assert.deepEqual(agentChange(agent, { model: "b" }), { ...agentChange(agent, {}), model: "b", effort: null, speed: "inherit" });
+  assert.deepEqual(agentChange({ ...agent, effort: "low" }, { model: "b" }), { ...agentChange(agent, {}), model: "b", effort: "low", speed: "inherit" });
+});
+
+test("chỉ cho chọn Nhanh theo bằng chứng của đúng hãng và đúng model", () => {
+  const agent = { family: "codex", model: "a", choices: { efforts: ["low"], model_options: [
+    { id: "a", service_tiers: ["priority"], efforts: [] }, { id: "b", fast_mode: true, efforts: null },
+  ] } } as unknown as ConfiguredAgent;
+  assert.deepEqual(modelChoices(agent), { efforts: [], fast: true });
+  assert.deepEqual(modelChoices(agent, "b"), { efforts: ["low"], fast: false });
+  assert.equal(modelChoices({ ...agent, family: "claude" }, "b").fast, true);
+  assert.equal(modelChoices({ ...agent, family: "claude" }).fast, false);
+  assert.equal(modelChoices(agent, "unknown").fast, false);
+  assert.deepEqual(modelChoices({ ...agent, set_by_arguments: ["model"] }), { efforts: ["low"], fast: false });
 });
