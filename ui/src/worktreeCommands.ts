@@ -28,7 +28,11 @@ export function commandPlaces(sessions: AgentSession[], placesOf: (session: Agen
 }
 
 export function isSameSession(one: AgentSession, other: AgentSession): boolean {
-  const steady = ({ running_seconds: _, ...rest }: AgentSession) => rest;
+  const steady = ({ running_seconds: _, health, ...rest }: AgentSession) => {
+    if (!health) return { ...rest, health };
+    const { quiet_seconds: _quiet, hook_age_seconds: _age, ...state } = health;
+    return { ...rest, health: state };
+  };
   const before = steady(one);
   return Object.entries(steady(other)).every(([key, value]) => JSON.stringify(before[key as keyof typeof before]) === JSON.stringify(value));
 }
