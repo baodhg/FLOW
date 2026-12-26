@@ -37,6 +37,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
         desk_sandbox: None,
         inline_config: None,
     }),
+    hook_path: Some(".claude/settings.json"),
     probe: Some(ModelProbe::Program(model_catalog::probe_claude)),
     resume: Some(|id| vec!["--resume".to_owned(), id.to_owned()]),
     mcp: Some(McpDelivery::JsonFile {

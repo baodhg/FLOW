@@ -89,6 +89,7 @@ pub(crate) struct Adapter {
     pub program: &'static str,
     pub default_provider: Option<&'static str>,
     pub(super) options: Option<LaunchOptions>,
+    pub hook_path: Option<&'static str>,
     pub probe: Option<ModelProbe>,
     pub(super) resume: Option<fn(&str) -> Vec<String>>,
     pub mcp: Option<McpDelivery>,
@@ -206,6 +207,13 @@ impl Family {
         })
     }
 
+    pub(crate) fn hook_configs() -> impl Iterator<Item = (&'static str, &'static str)> {
+        Self::ALL.iter().filter_map(|family| {
+            let adapter = family.adapter();
+            Some((adapter.program, adapter.hook_path?))
+        })
+    }
+
     pub(crate) fn mcp_delivery(self) -> Option<McpDelivery> {
         self.adapter().mcp
     }
@@ -249,6 +257,7 @@ mod tests {
         program: "sample-mcp",
         default_provider: None,
         options: None,
+        hook_path: None,
         probe: None,
         resume: None,
         mcp: Some(McpDelivery::JsonFile { flag: "--tools" }),
@@ -280,6 +289,28 @@ mod tests {
     }
 
     #[test]
+    fn năng_lực_của_cli_độc_lập_với_tên_hiển_thị_và_nhà_cung_cấp() {
+        for (family, expected) in [
+            (Family::Claude, (true, true, true)),
+            (Family::Codex, (true, true, true)),
+            (Family::Opencode, (false, false, false)),
+        ] {
+            let agent = AgentDefinition::new("alias", Path::new(family.name()), "custom");
+            let adapter = Family::of(&agent).unwrap().adapter();
+            let options = adapter.options.as_ref().unwrap();
+            assert!(adapter.probe.is_some());
+            assert!(adapter.resume.is_some());
+            assert!(adapter.mcp.is_some());
+            let has_effort = !options.efforts.is_empty();
+            let has_speed = options.speed.is_some();
+            let has_hooks = adapter.hook_path.is_some();
+            assert_eq!((has_effort, has_speed, has_hooks), expected, "{family:?}");
+        }
+        let custom = AgentDefinition::new("claude", Path::new("custom"), "Anthropic");
+        assert!(Family::of(&custom).is_none());
+    }
+
+    #[test]
     fn agent_chỉ_nhận_mcp_không_tự_có_cờ_quyền_model_lịch_sử_hay_tệp_cấu_hình() {
         let mut agent = AgentDefinition::new("review", Path::new("sample-mcp"), "local");
         agent.arguments.push("review".to_owned());
@@ -291,6 +322,7 @@ mod tests {
                 .all(|item| item.name != family.name())
         );
         assert!(family.adapter().probe.is_none());
+        assert!(family.adapter().hook_path.is_none());
         assert!(family.adapter().config.is_none());
         assert!(choices_of(&agent).is_none());
         assert!(Launch::resuming(&agent, Permission::Ask, "session").is_err());
