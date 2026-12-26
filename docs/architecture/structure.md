@@ -17,6 +17,7 @@ FLOW/
 │   ├── decisions/        vì sao chọn như vậy
 │   ├── schemas/          JSON Schema sinh từ mã
 │   └── sources/          tài liệu gốc đã đọc
+├── assets/               ảnh cho README và trang GitHub
 └── .github/              kiểm tra tự động, mẫu issue và PR
 ```
 
@@ -52,6 +53,7 @@ FLOW/
 | `docs/decisions/` | Mỗi quyết định một tệp | Hướng dẫn sử dụng | `ADR-<bốn số>-<tên tiếng Anh>.md` |
 | `docs/schemas/` | Schema sinh từ mã | Tệp sửa tay | Tên lệnh, `.json` |
 | `docs/sources/` | Tóm tắt tài liệu gốc, kèm ngày đọc | Yêu cầu hiện hành, bản chép nguyên văn | `<ngày>-<tên tiếng Anh>.md` |
+| `assets/` | Ảnh cho README và ảnh chia sẻ trên GitHub, mỗi ảnh dưới 400 KB | Ảnh chứa dữ liệu dự án riêng tư, ảnh dùng trong ứng dụng | `kebab-case.png` |
 | `.github/` | Mẫu PR | Tài liệu dài | Tên do GitHub quy định |
 | `.github/ISSUE_TEMPLATE/` | Mẫu issue, tiếng Anh | Câu hỏi buộc lộ mã riêng tư | `snake_case.yml` |
 | `.github/workflows/` | Quy trình CI | Bí mật, logic không chạy được trên máy | Tên việc, `.yml` |
@@ -62,8 +64,10 @@ FLOW/
 
 | Tệp | Việc |
 |---|---|
-| `README.md` | Trang đầu cho người dùng: FLOW là gì, chạy thử |
+| `README.md` | Trang giới thiệu cho người ngoài: FLOW là gì, chạy thử, tiếng Anh |
+| `README.vi.md` | Bản tiếng Việt của `README.md`, nội dung tương đương |
 | `CONTRIBUTING.md` | Hướng dẫn đóng góp, tiếng Anh |
+| `CODE_OF_CONDUCT.md` | Quy tắc ứng xử theo Contributor Covenant 2.1, tiếng Anh |
 | `SECURITY.md` | Cách báo lỗ hổng, tiếng Anh |
 | `Cargo.toml` | Crate lõi, workspace, phiên bản duy nhất cho bốn crate, luật lint dùng chung |
 | `Cargo.lock` | Khoá phiên bản thư viện; mọi kiểm tra chạy với `--locked` |
@@ -73,6 +77,16 @@ FLOW/
 | `.gitignore` | Tệp không đưa vào git |
 
 Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhất ghi quy tắc làm việc trong repo.
+
+## Ảnh
+
+Ảnh giao diện chụp từ `npm run preview` với dữ liệu mẫu, nơi dùng phải ghi rõ điều đó.
+
+| Tệp | Việc |
+|---|---|
+| `assets/desk-review.png` | Cây worktree, phiên agent và diff của một nhánh |
+| `assets/desk-mcp.png` | Trang cài đặt server MCP dùng chung |
+| `assets/social-preview.png` | Ảnh 1280×640 cho phần Social preview của GitHub |
 
 ## Mã nguồn
 

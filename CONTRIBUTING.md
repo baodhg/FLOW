@@ -1,6 +1,8 @@
 # Contributing to FLOW
 
-FLOW is a coding assistant that runs entirely on your own machine. Today it answers questions about code with verified citations, finds code, assembles context for a model and benchmarks local models. It does not edit code yet.
+FLOW is a local-first workspace for AI coding agents. Its desktop app runs coding agents in separate Git worktrees. Its command line, `flow-local`, finds code, answers questions with verified citations, serves read-only context over MCP and stores task handoffs. `flow-local` does not edit code.
+
+Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 Most internal documents are in Vietnamese. You do not need them for a first contribution, and issues and pull requests in English or Vietnamese are equally welcome.
 
@@ -68,6 +70,17 @@ cargo test --locked -p flow-local -p flow-terminal
 Build the release app with the Tauri CLI, version 2.13.0: `cd desk && cargo tauri build -- --locked`. The shell is untested on Linux, where Tauri also needs the WebKitGTK development packages.
 
 A new page command goes in `desk/src/commands.rs`, `desk/build.rs`, `desk/capabilities/main.json` and `ui/src/core.ts`, with a test in `desk/tests/`. Do not add Tauri plugins.
+
+### Add an agent adapter
+
+An adapter teaches Desk how to launch one command-line agent. Open an issue first, because new permissions to read, write or run something need agreement.
+
+1. Add the agent to `Family` in [`adapter.rs`](desk/src/agent_launch/adapter.rs): the enum, `Family::ALL` and `Family::adapter`.
+2. Write its module beside the existing ones in `desk/src/agent_launch/`, exporting one `Adapter`. Declare only what the agent supports: launch options, model discovery, resume, MCP delivery and its MCP configuration file. Use `None` for the rest.
+3. Add the name to `AgentFamily` in `ui/src/core.ts` and, if you have a logo, an entry in `ui/src/kit/brands.ts`. Without one, Desk shows a neutral icon.
+4. Test with a fake CLI, not the real agent. Cover flags the user already set, the full-access warning, the model list, resume and MCP, for whichever of these the agent supports. The tests in `adapter.rs` and `desk/tests/agent_launch.rs` show how.
+
+Status hooks, session history and token usage are separate from the adapter and can come in later pull requests. The [architecture notes](docs/architecture/overview.md) cover them in Vietnamese.
 
 ### Tests that guard the documents
 

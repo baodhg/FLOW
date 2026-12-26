@@ -143,7 +143,9 @@ fn sổ_quyết_định_liệt_kê_đủ_và_đúng_trạng_thái() {
     }
 }
 
-const DOCUMENTED: [&str; 7] = ["src", "tests", "docs", ".github", "desk", "quit", "ui"];
+const DOCUMENTED: [&str; 8] = [
+    "src", "tests", "docs", "assets", ".github", "desk", "quit", "ui",
+];
 const GENERATED: [&str; 4] = [
     "ui/node_modules",
     "ui/dist",
