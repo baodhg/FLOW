@@ -178,7 +178,7 @@ requirements:
       - Không dựng được sandbox thì không chạy agent và báo nguyên nhân
       - Người dùng duyệt diff trước khi áp vào nhánh; Desk không tự commit, push hay merge
       - Đạt các điều kiện an toàn ở mục mốc M4 của tài liệu an toàn
-    evidence: [desk/src/agent_sandbox.rs, desk/tests/agent_sandbox.rs, docs/architecture/security.md, docs/decisions/ADR-0025-local-agents-in-sandbox.md]
+    evidence: [desk/src/agent_sandbox.rs, desk/tests/agent_sandbox.rs, desk/src/agent_launch/opencode.rs, desk/tests/local_agent.rs, docs/architecture/security.md, docs/decisions/ADR-0025-local-agents-in-sandbox.md]
 
   - id: REQ-017
     title: Lưu và tiếp tục từ bản bàn giao nhiệm vụ trên máy

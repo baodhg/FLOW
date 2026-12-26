@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
-function Icon({ children }: { children: ReactNode }) {
+function Icon({ children, size }: { children: ReactNode; size?: number }) {
   return (
-    <svg className="fl-icon" viewBox="0 0 20 20" aria-hidden="true">
+    <svg className="fl-icon" viewBox="0 0 20 20" style={size === undefined ? undefined : { width: size, height: size }} aria-hidden="true">
       {children}
     </svg>
   );
@@ -34,8 +34,8 @@ export const SearchIcon = () => (
   </Icon>
 );
 
-export const MachineIcon = () => (
-  <Icon>
+export const MachineIcon = ({ size }: { size?: number }) => (
+  <Icon size={size}>
     <rect x="5" y="5" width="10" height="10" rx="2" />
     <path d="M8 2.5V5M12 2.5V5M8 15v2.5M12 15v2.5M2.5 8H5M2.5 12H5M15 8h2.5M15 12h2.5" />
   </Icon>

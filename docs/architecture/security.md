@@ -59,6 +59,7 @@ Cần người dùng duyệt riêng trước khi viết mã.
 
 - Theo [ADR-0025](../decisions/ADR-0025-local-agents-in-sandbox.md), FLOW không tự viết vòng lặp sửa mã. Agent dùng model tại máy chạy trong Desk qua adapter như các agent khác, trong git worktree riêng, không động tới cây của người dùng.
 - Desk đặt mọi agent nó khởi chạy vào sandbox Seatbelt. Agent chỉ ghi được trong worktree của phiên và các thư mục trạng thái mà adapter khai báo. Agent dùng model tại máy chỉ được kết nối loopback. Agent trên mây được ra mạng tới nhà cung cấp, và Seatbelt không lọc được theo tên miền. Nếu không dựng được sandbox, Desk không chạy agent. Phần này đã có trong mã, chi tiết ở [Sandbox của agent](#sandbox-của-agent).
+- Adapter đầu tiên cho model tại máy là opencode. Nó chỉ kết nối được loopback, và ngoài worktree chỉ ghi được `~/.local/share/opencode` cùng `~/.local/state/opencode`. Chi tiết ở [opencode với model tại máy](#opencode-với-model-tại-máy).
 - Danh sách lệnh được phép lấy từ cấu hình người dùng đã duyệt, không lấy từ đầu ra của model hay từ repo lạ.
 - Quyền ghi trạng thái task/bản bàn giao, quyền chạy agent và quyền chạy lệnh là ba quyền riêng; cấp một quyền không tự cấp hai quyền còn lại.
 - Người dùng duyệt diff trước khi áp vào nhánh.
@@ -73,7 +74,7 @@ Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [A
 - Terminal và agent là chương trình người dùng chỉ định. Terminal có quyền như người dùng; agent chạy trong [sandbox](#sandbox-của-agent). Repo, đầu ra của model và đầu ra của agent không được chọn chương trình, tham số hay thư mục chạy.
 - Lúc mở, Desk chạy đúng một lần shell của người dùng, `$SHELL -ilc`, chỉ để in `PATH`, rồi dùng `PATH` đó khi tìm và chạy agent. Người dùng chốt ngày 2026-12-25, vì Desk mở từ Finder chỉ có `PATH` mặc định của hệ thống. Cần cả `-i` vì nhiều công cụ thêm `PATH` trong `.zshrc`, mà zsh chỉ đọc tệp đó khi chạy tương tác; đo cùng ngày, `claude` trên máy người dùng chỉ thấy được khi có `-i`. Desk đặt `FLOW_SHELL_PATH_PROBE=1` cho riêng lần chạy này để tệp rc nhận ra và bỏ qua phần nặng như tmux hay dấu nhắc. Lần chạy này nằm trong một PTY riêng, không chờ trước khi mở cửa sổ và tối đa 3 giây; xong hoặc quá hạn thì dừng cả nhóm tiến trình. Chỉ đọc phần nằm giữa hai dấu mốc, phần còn lại của đầu ra bị bỏ, không ghi log và không lưu. Quá hạn hoặc lỗi thì dùng `PATH` hiện có và giao diện nêu lý do. Mục tương đối trong `PATH` không được dùng để tìm agent, nên repo đang mở không chen được chương trình vào.
 - Mọi thay đổi chương trình, tham số hay môi trường của agent phải qua hộp xác nhận của hệ điều hành do lõi tạo. Người dùng chốt ngày 2026-12-25. Trang chỉ gửi cấu hình có kiểu qua `save_agent_launch`; lõi kiểm, ghép dòng lệnh đầy đủ rồi hiện chương trình, tham số và tên biến môi trường. Bấm Lưu mới ghi `settings.json`; Huỷ, hoặc cài đặt agent đổi trong lúc chờ, thì không ghi gì và trả lỗi có nguyên nhân. Mỗi lúc chỉ một hộp. Huỷ là nút mặc định, nên phím Enter gõ quá tay hay đang gõ dở trong terminal không xác nhận hộ người dùng. Nội dung hộp dài quá 2000 ký tự thì thay đổi bị từ chối, cảnh báo toàn quyền đứng đầu, ký tự ẩn hiện thành mã, để không giấu được tham số trong hộp.
-- Chỉ khi người dùng bấm `Làm mới` trong Cài đặt Agents, IPC `refresh_agent_models` mới chạy probe model. Rust lấy đúng chương trình đã lưu và đã qua hộp xác nhận, tìm bằng PATH của shell đăng nhập, rồi tự ghép lệnh cố định `claude -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --settings '{"disableAllHooks":true}'` hoặc `codex -c approval_policy=on-request -c features.plugins=false app-server`; trang không gửi chương trình, tham số hay môi trường probe. Probe dùng stdin, stdout và stderr dạng pipe, chạy trong `/tmp`, chỉ nhận dòng stdout hoàn chỉnh kết thúc bằng `\n` khi dòng đó parse thành JSON khớp phản hồi cần tìm, có tối đa 8 giây và 64 KiB đầu ra. Khi kết thúc, lỗi hoặc quá hạn, Desk dừng cả nhóm tiến trình rồi chờ tiến trình chính kết thúc. FLOW không ghi tệp; danh sách, nguồn, thời điểm và lỗi chỉ ở bộ nhớ Desk. Probe không chạy khi mở trang hoặc lưu cấu hình. Agent `Khác` báo rõ là không hỗ trợ. Lỗi giữ danh sách trước đó và hiện nguyên nhân. CLI vẫn có thể dùng tài khoản của người dùng và tự gửi dữ liệu tới nhà cung cấp theo hành vi của nó.
+- Chỉ khi người dùng bấm `Làm mới` trong Cài đặt Agents, IPC `refresh_agent_models` mới chạy probe model. Với opencode, probe không chạy chương trình nào mà gọi `GET /v1/models` tới địa chỉ model loopback, tối đa 2 giây; phần còn lại của mục này nói về Claude và Codex. Rust lấy đúng chương trình đã lưu và đã qua hộp xác nhận, tìm bằng PATH của shell đăng nhập, rồi tự ghép lệnh cố định `claude -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --settings '{"disableAllHooks":true}'` hoặc `codex -c approval_policy=on-request -c features.plugins=false app-server`; trang không gửi chương trình, tham số hay môi trường probe. Probe dùng stdin, stdout và stderr dạng pipe, chạy trong `/tmp`, chỉ nhận dòng stdout hoàn chỉnh kết thúc bằng `\n` khi dòng đó parse thành JSON khớp phản hồi cần tìm, có tối đa 8 giây và 64 KiB đầu ra. Khi kết thúc, lỗi hoặc quá hạn, Desk dừng cả nhóm tiến trình rồi chờ tiến trình chính kết thúc. FLOW không ghi tệp; danh sách, nguồn, thời điểm và lỗi chỉ ở bộ nhớ Desk. Probe không chạy khi mở trang hoặc lưu cấu hình. Agent `Khác` báo rõ là không hỗ trợ. Lỗi giữ danh sách trước đó và hiện nguyên nhân. CLI vẫn có thể dùng tài khoản của người dùng và tự gửi dữ liệu tới nhà cung cấp theo hành vi của nó.
 - Giá trị biến môi trường không hiện trong hộp và không gửi về trang sau khi lưu; trang chỉ nhận tên. Giá trị nằm dạng chữ thường trong `settings.json`, như mọi mục khác của tệp này.
 - Vì có thể chứa giá trị bí mật, `settings.json` luôn được ghi vào tệp tạm mới tạo cùng thư mục với quyền `0600` rồi đổi tên đè lên, nên tệp đang mở quyền rộng hơn cũng về `0600` ở lần ghi kế tiếp.
 - Quyền mặc định của agent là hỏi từng lần: `claude` chạy với `--permission-mode manual`, vì không có cờ thì Claude Code có thể tự vào auto mode (đo với bản 2.1.358 ngày 2026-12-26); `codex` chạy với `--sandbox read-only -c approval_policy=on-request -c approvals_reviewer=user`, xem [Sandbox của agent](#sandbox-của-agent). Tự duyệt an toàn dùng `--permission-mode auto` cho Claude, và `-c approval_policy=on-request -c approvals_reviewer=auto_review` cho Codex, vì Codex không nhận `--approve-for-me` cùng `--sandbox`; Toàn quyền dùng `--dangerously-skip-permissions` và `--dangerously-bypass-approvals-and-sandbox`. Tham số người dùng gõ đã có cờ quyền thì FLOW không thêm cờ nào. Hộp xác nhận cảnh báo khi lệnh cho toàn quyền, kể cả khi cờ do người dùng gõ. Bật tắt agent không đổi chương trình, tham số hay môi trường nên không hỏi.
@@ -140,6 +141,7 @@ Server MCP dùng chung, theo REQ-039 và [ADR-0016](../decisions/ADR-0016-desk-a
 - Claude nhận server qua `--mcp-config=<tệp>`. Tệp quyền `0600` trong thư mục quyền `0700` cạnh tệp cài đặt, bị xoá khi phiên kết thúc; tệp còn sót của Desk đã chết bị xoá ở lần mở sau.
 - Codex nhận server qua `-c mcp_servers.<tên>`. Giá trị biến môi trường và header đi qua môi trường của tiến trình Codex, không nằm trong tham số.
 - Desk chỉ đọc `~/.claude.json` và `~/.codex/config.toml` khi mở mục MCP hoặc khởi chạy agent. Chỉ `Chuyển về FLOW` mới ghi: gỡ đúng một mục, giữ nguyên phần còn lại từng ký tự, ghi bản sao lưu quyền `0600` trước, và dừng nếu tệp đổi trong lúc đó. Mục có phần FLOW không giữ được thì không chuyển.
+- opencode nhận server qua khoá `mcp` trong `OPENCODE_CONFIG_CONTENT`. Giá trị biến môi trường và header nằm trong biến đó, không nằm trong tham số hay tệp. Lệnh shell do opencode chạy kế thừa môi trường nên có thể đọc được. Desk thoát `{env:` và `{file:` để opencode không thay chúng bằng biến hay nội dung tệp. opencode không có client SSE nên server loại này bị chặn kèm lý do.
 - Giới hạn: tham số và URL của server truyền cho Codex nằm trong tham số tiến trình, nên bí mật viết thẳng trong đó thì chương trình khác của cùng người dùng đọc được. Chưa có đăng nhập OAuth.
 
 ### Sandbox của agent
@@ -199,6 +201,32 @@ Seatbelt không cho lồng sandbox. Thử thật ngày 2026-12-26 trên macOS 27
 | Codex CLI 0.173.0 | `danger-full-access` | Lệnh shell chạy được; ghi ra thư mục nhà bị chặn |
 
 Dòng cuối là cách Desk chạy Codex ở mức tự duyệt và toàn quyền. Desk không đổi cài đặt sandbox riêng của Claude Code; bật sandbox đó thì mọi lệnh Bash trong Desk hỏng. Lớp còn hiệu lực trong các dòng chạy được là sandbox của Desk.
+
+### opencode với model tại máy
+
+Đo với opencode 2.5.1 trên macOS 27.3 ngày 2026-12-26.
+
+- Địa chỉ model lấy từ mục `model.endpoint` trong cài đặt, mặc định `127.0.0.1:8080`. Địa chỉ không phải loopback thì Desk không mở phiên và báo nguyên nhân. Chưa chọn model thì Desk dùng model đầu tiên máy chủ liệt kê; không hỏi được máy chủ thì không mở phiên.
+- Desk luôn thêm `--standalone`. Thiếu cờ này, opencode nối tới tiến trình nền dùng chung, có thể đang chạy ngoài sandbox. Vì cùng lý do, `--server`, `--no-standalone` và `--standalone=…` người dùng gõ bị bỏ và được nêu tên.
+- Desk sinh `OPENCODE_CONFIG_CONTENT` với `autoupdate` tắt, `share` tắt và `webfetch` bị cấm ở mọi mức, và đặt `OPENCODE_DISABLE_MODELS_FETCH`, `OPENCODE_DISABLE_AUTOUPDATE`, `OPENCODE_DISABLE_CLAUDE_CODE`, `OPENCODE_DISABLE_FREE_MODELS`. Biến người dùng đã đặt mà bị thay thì được nêu tên trong Cài đặt và hộp xác nhận, không kèm giá trị.
+- Desk đặt `OPENCODE_DISABLE_PROJECT_CONFIG` và `OPENCODE_CONFIG_PROJECT_DISABLE`, nên `opencode.json`, `opencode.jsonc` và `.opencode` của repo không được đọc. Thử thật cho thấy `agent.build.permission.edit: allow` trong repo thắng `edit: ask` của Desk, và plugin của repo là mã chạy được. Hai biến này cũng làm opencode bỏ `AGENTS.md`, nên Desk nạp lại `AGENTS.md` ở gốc worktree qua `instructions`. Cài đặt và hộp xác nhận nêu tên các tệp không đọc.
+
+| Mức quyền của Desk | Cấu hình `permission` | Cờ thêm |
+|---|---|---|
+| Hỏi từng lần | `edit: ask`, `bash: ask`, `webfetch: deny` | Không |
+| Tự duyệt an toàn | `edit: allow`, `bash: ask`, `webfetch: deny` | Không |
+| Toàn quyền | `webfetch: deny` | `--auto` |
+
+- `--auto`, `--yolo` và `--dangerously-skip-permissions` đều bị báo là toàn quyền.
+- opencode ghi được `opencode` trong `XDG_DATA_HOME` (`~/.local/share`) và `XDG_STATE_HOME` (`~/.local/state`). Thiếu một trong hai thì nó không khởi động. `~/.config/opencode` và `~/.cache/opencode` chỉ đọc; Desk tạo sẵn thư mục rỗng nếu chưa có, vì opencode dừng khi không tạo được.
+- TUI của opencode không nhận `-m` và thoát ngay khi gặp cờ này, nên model chỉ đi qua cấu hình.
+
+Giới hạn:
+
+- Loopback gồm mọi dịch vụ trên máy. Lệnh shell của agent vẫn gọi được một dịch vụ loopback chạy ngoài sandbox, kể cả tiến trình nền của opencode hay proxy, và dịch vụ đó có thể ra mạng. Ở mức hỏi và tự duyệt, lệnh shell phải được người dùng duyệt.
+- Cấu hình riêng của người dùng ở `~/.config/opencode` vẫn được đọc. Quyền đặt theo từng agent trong đó thắng mức quyền của Desk.
+- FLOW không đọc cấu hình MCP riêng của opencode. Server của FLOW trùng tên thì thay server đó trong phiên.
+- Server MCP ở địa chỉ ngoài máy không kết nối được vì sandbox chặn mạng.
 
 ## Quyền MCP theo repo
 

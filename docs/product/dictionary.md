@@ -13,6 +13,7 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Giám sát viên | `Supervisor` | Chủ sở hữu các phiên terminal và dừng chúng khi đóng |
 | Tiến trình canh | `Guard` | Tiến trình đi kèm Desk, dừng các phiên terminal còn sót khi Desk không còn |
 | Sandbox của agent | `AgentSandbox` | Giới hạn Seatbelt Desk đặt quanh một phiên agent và mọi tiến trình con của nó |
+| Cấu hình khởi chạy | `LaunchConfig` | Cấu hình Desk sinh cho một phiên opencode: quyền, địa chỉ model, model và server MCP |
 | Thư mục trạng thái | `StateFolder` | Nơi một CLI giữ cấu hình và phiên của nó, do adapter khai báo để agent ghi được |
 | Nơi chạy mạng | `Network` | `Cloud` ra được mạng, `Local` chỉ kết nối loopback |
 | Thư mục tạm của phiên | `TemporaryFolder` | Thư mục tạm riêng của một phiên agent, bị xoá khi phiên kết thúc |
@@ -227,7 +228,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentDefinition.other` | bảng JSON | Mục khác của agent, giữ nguyên khi lưu |
 | `AgentInfo.name` | chuỗi | Tên agent |
 | `AgentInfo.provider` | chuỗi | Nhà cung cấp agent |
-| `AgentInfo.family` | `claude`, `codex` hoặc null | Họ agent theo tên tệp chương trình. Desk dùng họ để chọn cờ, cách làm mới model, tiếp tục phiên, truyền MCP và hiện logo. Giá trị null khi FLOW không nhận ra |
+| `AgentInfo.family` | `claude`, `codex`, `opencode` hoặc null | Họ agent theo tên tệp chương trình. Desk dùng họ để chọn cờ, cách làm mới model, tiếp tục phiên, truyền MCP và hiện logo. Giá trị null khi FLOW không nhận ra |
 | `AgentInfo.enabled` | đúng hoặc sai | Trạng thái bật trong cài đặt |
 | `AgentInfo.program_found` | đúng hoặc sai | Chương trình có ở đường dẫn cài đặt, hoặc có trong `PATH` khi chỉ ghi tên |
 | `AgentInfo.program` | chuỗi | Chương trình trong cài đặt |
@@ -239,25 +240,27 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentInfo.arguments` | danh sách chuỗi | Tham số người dùng thêm |
 | `AgentInfo.environment` | danh sách chuỗi | Tên biến môi trường, không có giá trị |
 | `AgentInfo.choices` | `AgentChoices` hoặc null | Danh sách chọn được. Giá trị null khi CLI không có bộ cờ cho model, mức suy luận và quyền, kể cả khi có hỗ trợ MCP |
-| `AgentInfo.model_catalog_source` | chuỗi | Nguồn danh sách model đang hiện, như FLOW built-in hoặc CLI |
-| `AgentInfo.model_catalog_refreshed_at_ms` | số nguyên hoặc null | Thời điểm Unix mili giây lấy danh sách từ CLI; null nếu đang dùng danh sách tích hợp |
+| `AgentInfo.model_catalog_source` | chuỗi | Nguồn danh sách model đang hiện, như FLOW built-in, CLI hoặc máy chủ model |
+| `AgentInfo.model_catalog_refreshed_at_ms` | số nguyên hoặc null | Thời điểm Unix mili giây lấy danh sách từ CLI hoặc máy chủ model; null nếu đang dùng danh sách tích hợp |
 | `AgentInfo.model_catalog_error` | chuỗi hoặc null | Lý do lần làm mới gần nhất thất bại. Chỉ giữ danh sách, nguồn, thời điểm và lỗi của cùng tên agent và đường dẫn chương trình đã lưu |
 | `AgentChoices.models` | danh sách chuỗi | Model chọn được |
 | `AgentChoices.efforts` | danh sách chuỗi | Mức suy luận chọn được |
-| `AgentInfo.added` | danh sách `AddedArguments` | Cờ FLOW thêm vào lệnh |
+| `AgentInfo.added` | danh sách `AddedArguments` | Cờ hoặc cấu hình FLOW thêm khi chạy |
 | `AddedArguments.choice` | `permission`, `model` hoặc `effort` | Mục sinh ra cờ |
-| `AddedArguments.text` | chuỗi | Cờ và giá trị, đã đặt dấu nháy |
+| `AddedArguments.text` | chuỗi | Cờ và giá trị đã đặt dấu nháy, hoặc phần cấu hình tương ứng |
 | `AgentInfo.set_by_arguments` | danh sách `permission`, `model`, `effort` | Mục đã đặt trong tham số nên FLOW không thêm cờ |
 | `AgentInfo.is_unrestricted` | đúng hoặc sai | Lệnh cho agent toàn quyền |
 | `AgentInfo.desk_sandbox` | chuỗi hoặc null | Tham số Desk thêm khi giữ sandbox thay CLI |
-| `AgentInfo.dropped_arguments` | danh sách chuỗi | Tham số sandbox người dùng gõ mà Desk bỏ qua |
-| `AgentList.agents` | danh sách `AgentInfo` | Agent đã cấu hình và hai agent mặc định, kể cả khi không tìm thấy chương trình |
+| `AgentInfo.dropped_arguments` | danh sách chuỗi | Tham số sandbox hoặc server người dùng gõ mà Desk bỏ qua |
+| `AgentInfo.replaced_environment` | danh sách chuỗi | Tên biến môi trường người dùng đã đặt mà Desk thay, không có giá trị |
+| `AgentInfo.ignored_project_files` | danh sách chuỗi | Tệp cấu hình agent của repo mà Desk không cho đọc |
+| `AgentList.agents` | danh sách `AgentInfo` | Agent đã cấu hình và ba agent mặc định, kể cả khi không tìm thấy chương trình |
 | `AgentList.permission` | như `agent_permission` | Quyền chung của mọi agent |
 | `AgentList.path_error` | `ErrorBody` hoặc null | Lý do không lấy được `PATH` của shell đăng nhập; khác null thì đang dùng `PATH` hiện có |
 | `AgentSessionInfo.id` | số nguyên | Mã phiên do bộ giám sát agent của Desk cấp, độc lập với mã phiên gốc của CLI |
 | `AgentSessionInfo.name` | chuỗi | Tên phiên |
 | `AgentSessionInfo.provider` | chuỗi | Nhà cung cấp hiện trên giao diện |
-| `AgentSessionInfo.family` | `claude`, `codex` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
+| `AgentSessionInfo.family` | `claude`, `codex`, `opencode` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
 | `AgentSessionInfo.branch` | chuỗi | Nhánh của cây lúc phiên bắt đầu |
 | `AgentSessionInfo.worktree` | đường dẫn | Cây agent đang chạy |
 | `AgentSessionInfo.owns_worktree` | đúng hoặc sai | Đúng khi FLOW tạo worktree cho phiên này; chỉ khi đó mới xoá được từ phiên |
@@ -300,7 +303,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `InboxState.problems` | danh sách `ErrorBody` | Lỗi đang còn: tệp hộp tin hỏng hoặc không đọc, không ghi được; cài đặt hộp tin không dùng được |
 | `InboxItem.id` | số nguyên | Mã mục agent tăng dần, 0 dành cho bản mới |
 | `InboxItem.agent` | chuỗi | Tên agent. Mục bản mới để trống tên, cây và nhánh |
-| `InboxItem.family` | `claude`, `codex` hoặc null | Hãng của agent để vẽ logo; mục bản mới và mục lưu trước khi có trường này là null |
+| `InboxItem.family` | `claude`, `codex`, `opencode` hoặc null | Hãng của agent để vẽ logo; mục bản mới và mục lưu trước khi có trường này là null |
 | `InboxItem.worktree` | đường dẫn | Cây của phiên |
 | `InboxItem.branch` | chuỗi | Nhánh của cây lúc phiên bắt đầu |
 | `InboxItem.version` | chuỗi tuỳ chọn | Số bản mới, chỉ có ở thông báo phát hành |
@@ -417,7 +420,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `BrokenServer.reason` | chuỗi | Lý do không đọc được |
 | `McpAgent.name` | chuỗi | Tên agent |
 | `McpAgent.provider` | chuỗi | Nhà cung cấp agent |
-| `McpAgent.family` | `claude`, `codex` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
+| `McpAgent.family` | `claude`, `codex`, `opencode` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
 | `AgentOwnServer.name` | chuỗi | Tên server trong cấu hình agent |
 | `AgentOwnServer.connection` | `ShownConnection` | Lệnh hoặc URL đã che bí mật |
 | `AgentOwnServer.environment` | danh sách chuỗi | Tên biến môi trường, không có giá trị |
