@@ -275,7 +275,7 @@ fn speed(bytes: f64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
+    use std::time::SystemTime;
 
     use flow_local::monitor::{Cpu, MemoryUse};
 
@@ -303,10 +303,12 @@ mod tests {
     #[test]
     fn hiện_gạch_ngang_khi_không_đọc_được_số_đo() {
         let sample = Sample {
-            at: Instant::now(),
+            at: SystemTime::now(),
             cpu: None,
             memory: None,
             network: None,
+            gpu: None,
+            disk: None,
         };
         let faces = read(&sample, None);
         assert_eq!(usage(&faces, Tab::Cpu), ("—", false));
@@ -317,7 +319,7 @@ mod tests {
     #[test]
     fn mỗi_mục_ghi_số_đo_của_riêng_nó_và_chỉ_ram_báo_căng() {
         let sample = Sample {
-            at: Instant::now(),
+            at: SystemTime::now(),
             cpu: Some(Cpu {
                 user: 22.4,
                 system: 15.6,
@@ -335,6 +337,8 @@ mod tests {
                 received: 1_540_000.0,
                 sent: 24_310.0,
             }),
+            gpu: None,
+            disk: None,
         };
         let faces = read(&sample, Some(Pressure::Warning));
         assert_eq!(usage(&faces, Tab::Cpu), ("38%", false));

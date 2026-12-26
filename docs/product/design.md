@@ -278,7 +278,7 @@ Duyệt ngày 2026-12-25; đi theo REQ-030. Một bảng, hai phím: `⌘P` đ�
 
 ### Thanh trạng thái
 
-Năm mục dưới đây tạm chốt ngày 2026-12-24. Mỗi mục có icon, nhãn và giá trị; bấm vào thì mở bảng chi tiết ngay phía trên, kèm nút tới đúng module cài đặt.
+Các mục dưới đây tạm chốt ngày 2026-12-24. Mỗi mục có icon, nhãn và giá trị; bấm vào thì mở bảng chi tiết ngay phía trên, kèm nút tới đúng module cài đặt.
 
 | Mục | Giá trị | Ẩn được |
 |---|---|---|
@@ -286,20 +286,31 @@ Năm mục dưới đây tạm chốt ngày 2026-12-24. Mỗi mục có icon, nh
 | Bỏ qua | Số tệp và thư mục không đọc; bảng ghi từng lý do và số dòng bị che | Không |
 | Chia sẻ | Mức quyền MCP của repo đang mở | Không |
 | Harness | Phiên bản, hoặc đang tắt | Có |
-| Máy | Swap đang dùng; bảng ghi chip và bộ nhớ | Có |
+| Dải đo | CPU, RAM, Swap, GPU, Ổ đĩa, Mạng, mỗi chỉ số có biểu đồ một phút chạy liên tục | Có |
 
 - Model không trả lời thì nói rõ địa chỉ đã gọi, việc nên làm và phần nào vẫn dùng được.
 - Đáy thanh bên và đáy các khung thẳng hàng. Khung trong Workspace chỉ có viền mảnh, không đổ bóng xuống thanh trạng thái.
 - Thanh cao 24 px, bằng vùng bấm nhỏ nhất, để dành chỗ cho phần đọc mã.
 - `Esc` hoặc bấm ra ngoài thì đóng bảng.
 
+### Dải đo
+
+Đi theo REQ-034, chỉ có trên macOS; người dùng yêu cầu ngày 2026-12-26 theo ý tưởng của ứng dụng Stats.
+
+- Mỗi chỉ số ở thanh trạng thái có nhãn, biểu đồ nhỏ và số đang đo. RAM căng thì biểu đồ của RAM và Swap đổi sang cam, nguy cấp thì đỏ. Không đọc được thì hiện dấu gạch, không hiện 0.
+- Mỗi chỉ số có một thẻ riêng, mở ngay trên chỗ vừa bấm và chỉ nói về chỉ số đó; người dùng chốt ngày 2026-12-26. Không có hàng chuyển sang chỉ số khác trong thẻ. Đầu thẻ là tên và cụm chọn 2 phút, 15 phút, 1 giờ, 24 giờ; chiều cao theo nội dung.
+- Biểu đồ trôi đều sang trái theo thời gian thật, thang cố định 0–100% cho CPU và GPU. Chỗ không có mẫu, như lúc máy ngủ, thì để đứt. Khoảng dài ghi "Trung bình 10 giây", "30 giây" hoặc "5 phút".
+- Số lớn lăn khi đổi, thanh nhân CPU chạy tới mức mới, hàng ứng dụng trượt khi đổi hạng. Chọn giảm chuyển động thì tất cả đứng yên.
+- Cửa sổ hẹp hơn 1460 px thì ẩn biểu đồ nhỏ của Ổ đĩa và Mạng, hẹp hơn 1280 px thì ẩn mọi biểu đồ nhỏ, hẹp hơn 1180 px thì các mục bên trái chỉ còn icon và giá trị. Sáu chỉ số luôn bấm được.
+- Khi thẻ mở, thông báo nổi dời lên góc trên để không che số.
+
 ### Bảng tài nguyên
 
-Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Đợt đầu có CPU, RAM và Mạng.
+Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Bảng ở thanh menu có CPU, RAM và Mạng.
 
 - CPU, RAM và mạng là ba mục riêng trên thanh menu: mục đang mở có nền sáng riêng, bảng hiện ngay dưới nó và kéo được bằng `⌘`. Mỗi mục có hai dòng: nhãn nhỏ trên, số đậm dưới; mạng ghi tải lên trên, tải xuống dưới. Chữ một màu theo thanh menu; RAM căng thì có thêm tam giác cạnh nhãn.
 - Bấm chỉ số nào thì bảng mở đúng mục đó, ngay dưới thanh menu. Bấm lại, bấm ra ngoài hoặc `Esc` thì đóng. Bấm chuột phải có "Mở FLOW" và "Thoát FLOW".
-- Bảng giữ một cỡ 356 × 532 ở mọi mục. Trên cùng là cụm chuyển có số đo ngay trong từng ô, nên luôn thấy đủ các chỉ số.
+- Bảng giữ một cỡ 356 × 488 ở mọi mục. Trên cùng là tên chỉ số; muốn xem chỉ số khác thì bấm mục của nó trên thanh menu.
 - Mỗi mục đi từ số lớn, biểu đồ hai phút gần nhất, phần cấu tạo, tới danh sách ứng dụng. Rê chuột trên biểu đồ thì các số phía trên và phần cấu tạo đổi theo lúc đó; danh sách ứng dụng luôn là hiện tại.
 - Mỗi loại nhân có màu riêng theo năng lực: ngọc cho Tiết kiệm, tím cho Hiệu năng, hồng đậm cho Siêu. Ba màu này chỉ dùng cho nhân CPU, luôn kèm nhãn.
 - Các phần của một tổng dùng một màu xanh với độ đậm khác nhau, luôn có nhãn. Tải lên và tải xuống dùng chung một thang.
@@ -322,7 +333,7 @@ Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Đợt đầu
 - Không lấy được `PATH` của shell đăng nhập thì hàng "PATH" đứng trên các agent, nêu lý do và nói đang dùng `PATH` hiện có. Bảng tạo phiên agent cũng báo. Agent mặc định không tìm thấy vẫn có tên ở cả hai nơi, ghi "Không tìm thấy chương trình trong PATH" và không bật được.
 - Module Agent làm theo Orca, người dùng chốt ngày 2026-12-25. Hàng đầu là "Quyền của mọi agent". Mỗi agent một dòng: logo hãng, tên, ký hiệu nơi chạy, dòng lệnh sẽ chạy bằng font mono, công tắc và nút mở rộng. Cuối trang là thư mục worktree.
 - Module Worktree có một nhóm cho mỗi repo. Cấu hình cá nhân ghi ở tệp cài đặt Desk và thắng `flow.worktree.toml` tại gốc repo. Lệnh từ repo cần duyệt; đổi setup hoặc archive thì duyệt lại. Bảng cho xem setup, archive, tệp chép, thư mục dùng chung và chế độ khởi động agent. Ở bảng tạo agent, công tắc setup bị khoá khi lệnh repo chưa duyệt. Tab agent có chip Setup và Archive kèm trạng thái; bấm chip thì mở tab terminal của lệnh đó, có mã thoát và nút Dừng. Trong lúc chờ setup, tab agent hiện luôn đầu ra setup. Archive lỗi thì hỏi Giữ lại hay Xoá tiếp.
-- Mở dòng agent ra có Lệnh, Model, Effort, Quyền, Tham số và Môi trường. Agent ngoài Claude và Codex chỉ có Lệnh, Tham số và Môi trường. Tham số là các chip, xoá được từng chip; cờ do Model, Effort và Quyền sinh ra cũng là chip, xoá thì mục đó về mặc định; chip của quyền Hỏi từng lần không có nút xoá vì đã là mặc định. Môi trường thêm bằng `KEY=VALUE`, lưu rồi chỉ hiện tên. Lệnh, Tham số và Môi trường có nút đặt lại.
+- Mở dòng agent ra có Lệnh, Model, Effort, Quyền, Tham số và Môi trường. Agent chưa có adapter chỉ có Lệnh, Tham số và Môi trường; opencode không có Effort và ghi rõ model chạy tại máy. Tham số là các chip, xoá được từng chip; cờ do Model, Effort và Quyền sinh ra cũng là chip, xoá thì mục đó về mặc định; chip của quyền Hỏi từng lần không có nút xoá vì đã là mặc định. Môi trường thêm bằng `KEY=VALUE`, lưu rồi chỉ hiện tên. Lệnh, Tham số và Môi trường có nút đặt lại.
 - Quyền có ba mức: Hỏi từng lần là mặc định, Tự duyệt an toàn, Toàn quyền. Từng agent chọn được "Như mọi agent". Toàn quyền dùng màu cảnh báo ở menu, ở chip và cạnh tên agent. Tham số đã có cờ quyền, model hay effort thì mục đó khoá lại và ghi "Quyền đã đặt trong Tham số".
 - Đổi cách chạy agent phải qua hộp xác nhận của hệ điều hành gắn vào cửa sổ, nút "Lưu" và "Huỷ". Huỷ thì trang giữ giá trị cũ và ghi "Chưa lưu" kèm lý do. Bật tắt agent không hỏi.
 - Module MCP có hai nhóm: Server dùng chung và "Trong agent của bạn". Trạng thái là dấu, lý do và lần kiểm nằm trong tooltip; chạy được thì không hiện dấu. "Đăng nhập" bị khoá, tooltip ghi "Chưa hỗ trợ đăng nhập". Thêm server hỏi xác nhận như cách chạy agent.
@@ -415,6 +426,7 @@ Chỗ nào hiện một agent cụ thể thì vẽ logo của hãng làm ra nó:
 - Kho nằm ở `ui/src/kit/brands.ts`. Thêm hãng là thêm một mục gồm mã, tên, hình, màu, nguồn, giấy phép và chủ thương hiệu; nơi dùng không phải sửa.
 - Logo chọn theo trường `family`, không theo tên hay nhãn nhà cung cấp. Phiên cũ, số liệu token và hook dùng mã agent `claude` hoặc `codex`.
 - Agent chưa rõ hoặc mã lạ thì hiện ô vuông có dấu hỏi, không mượn logo của hãng khác.
+- opencode chạy model tại máy nên dùng hình máy có sẵn của bộ giao diện, không có logo hãng.
 - Logo Claude luôn giữ màu cam `#D97757`. Logo OpenAI mặc định dùng màu đen `#000000` trên nền sáng và trắng `#ffffff` trên nền tối (biến `--fl-logo-mono`). Riêng trong nút chính, nền đảo sáng tối nên logo đơn sắc dùng màu chữ của nút. Giữ nguyên tỉ lệ và không thêm hiệu ứng. Màu logo là màu nhận diện của hãng, không mang nghĩa trạng thái. Nút bị tắt vẫn mờ theo nút như mọi nội dung khác.
 - Logo luôn đi cùng tên agent nên trình đọc màn hình bỏ qua nó. Cỡ nhỏ nhất là 12 px.
 - Hình nằm sẵn trong bản build, không tải từ mạng.

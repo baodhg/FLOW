@@ -35,7 +35,7 @@ pub fn block_reason(family: Option<Family>, connection: &McpConnection) -> Optio
     match (family.and_then(Family::mcp_delivery), connection) {
         (None, _) => Some(BlockReason::NoServerFlag),
         (
-            Some(McpDelivery::TomlOverrides),
+            Some(McpDelivery::TomlOverrides | McpDelivery::InlineConfig),
             McpConnection::Url {
                 transport: Transport::Sse,
                 ..
@@ -141,7 +141,42 @@ pub fn deliver(
             launch.arguments.splice(0..0, words);
             Ok(None)
         }
+        Some(McpDelivery::InlineConfig) => {
+            let config = launch.config.as_mut().ok_or_else(|| {
+                Error::new(
+                    ErrorCode::Internal,
+                    "the agent has no configuration to hold the MCP servers",
+                )
+            })?;
+            config.set("mcp", inline_servers(servers))?;
+            Ok(None)
+        }
     }
+}
+
+fn inline_servers(servers: &[ServerDraft]) -> Value {
+    servers
+        .iter()
+        .map(|server| {
+            let entry = match &server.connection {
+                McpConnection::Command { program, arguments } => {
+                    let command: Vec<&String> = std::iter::once(program).chain(arguments).collect();
+                    json!({
+                        "type": "local",
+                        "command": command,
+                        "environment": server.environment,
+                    })
+                }
+                McpConnection::Url { url, .. } => json!({
+                    "type": "remote",
+                    "url": url,
+                    "headers": server.headers,
+                }),
+            };
+            (server.name.clone(), entry)
+        })
+        .collect::<Map<_, _>>()
+        .into()
 }
 
 fn json_config(servers: &[ServerDraft]) -> Value {

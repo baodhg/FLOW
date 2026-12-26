@@ -68,14 +68,6 @@
 .fl-usage-tip p b { margin-left: auto; color: var(--fl-ink); font-variant-numeric: tabular-nums; }
 .fl-usage-tip p i { width: 10px; height: 3px; border-radius: 3px; background: var(--tone); }
 
-.fl-roll { position: relative; display: inline-block; }
-.fl-roll > span:last-child { display: inline-flex; perspective: 420px; }
-.fl-roll i { position: relative; font-style: normal; transform-style: preserve-3d; }
-.fl-roll :is(s, b) { display: inline-block; font-weight: inherit; text-decoration: none; backface-visibility: hidden; }
-.fl-roll s { position: absolute; inset: 0 auto auto 0; opacity: 0; animation: fl-roll-out 200ms ease-in backwards; }
-.fl-roll b { animation: fl-roll-in 460ms cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
-@keyframes fl-roll-out { from { transform: none; opacity: 1; } to { transform: translateY(-58%) rotateX(82deg); opacity: 0; } }
-@keyframes fl-roll-in { from { transform: translateY(62%) rotateX(-84deg); opacity: 0; } 45% { opacity: 1; } }
 
 .au-pair { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(280px, 1fr); gap: var(--fl-gap); align-items: stretch; }
 .au-list { padding: 16px 20px 12px; }

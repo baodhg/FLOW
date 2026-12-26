@@ -168,7 +168,7 @@ fn thêm_server_thì_bật_cho_mọi_agent_và_repo_đang_mở_còn_repo_thêm_s
     let two = bench.repo("code/two");
     let list = bench.list(Some(folder));
     let added = &list.servers[0];
-    assert_eq!(added.agents, ["claude", "codex"]);
+    assert_eq!(added.agents, ["claude", "codex", "opencode"]);
     assert_eq!(added.repos, std::slice::from_ref(&repo));
     assert_eq!(list.repos, [repo, two]);
     assert!(!added.includes_new_repos);
@@ -212,7 +212,7 @@ fn mục_hỏng_trong_cài_đặt_được_nêu_tên_và_giữ_nguyên_khi_ghi()
         enabled: false,
     };
     bench.mcp.change("ok", &change, &bench.scene(None)).unwrap();
-    assert_eq!(bench.list(None).servers[0].agents, ["claude"]);
+    assert_eq!(bench.list(None).servers[0].agents, ["claude", "opencode"]);
     let saved = bench.saved();
     assert_eq!(saved["mcp_servers"][0]["secret"], "hunter2");
     assert_eq!(saved["mcp_servers"][1]["later"], 1);
@@ -464,9 +464,11 @@ fn sharing_bench() -> (Bench, String, String) {
     let on = json!({ one.clone(): true });
     let agents: Vec<Value> = ["claude", "codex"]
         .map(|name| {
+            let state = ["CLAUDE_CONFIG_DIR", "CODEX_HOME"].map(|key| (key, bench.at("bin")));
             json!({
                 "name": name,
                 "program": bench.program(&format!("bin/{name}"), FAKE_AGENT),
+                "environment": BTreeMap::from(state),
                 "arguments": ["--typed"],
                 "provider": "x",
                 "enabled": true,
@@ -569,8 +571,9 @@ fn codex_nhận_server_qua_cờ_c_và_bí_mật_chỉ_nằm_trong_môi_trường
     let (runtime, id) = launched(&bench, &one, "codex");
     let arguments = fs::read_to_string(bench.at("bin/codex.arguments")).unwrap();
     let words: Vec<&str> = arguments.lines().collect();
-    assert_eq!(words.len(), 5, "{arguments}");
-    assert_eq!((words[0], words[2], words[4]), ("-c", "-c", "--typed"));
+    assert_eq!(words.len(), 11, "{arguments}");
+    assert_eq!((words[0], words[2], words[10]), ("-c", "-c", "--typed"));
+    assert_eq!(words[4..6], ["--sandbox", "read-only"]);
     assert!(!arguments.contains("hunter"));
     let entry = |word: &str| -> toml_edit::DocumentMut { word.parse().unwrap() };
     let db = entry(words[1]);
@@ -636,7 +639,10 @@ fn agent_không_nhận_được_server_thì_nêu_lý_do_ở_từng_server() {
     assert_eq!(stream.agents, ["claude"]);
     assert_eq!(
         serde_json::to_value(&stream.blocked_agents).unwrap(),
-        json!([{ "agent": "codex", "reason": "event_stream" }])
+        json!([
+            { "agent": "codex", "reason": "event_stream" },
+            { "agent": "opencode", "reason": "event_stream" },
+        ])
     );
 }
 
@@ -649,6 +655,7 @@ fn phiên_và_danh_sách_mcp_nêu_họ_của_agent() {
         json!([
             { "name": "claude", "provider": "x", "family": "claude" },
             { "name": "codex", "provider": "x", "family": "codex" },
+            { "name": "opencode", "provider": "local", "family": "opencode" },
         ])
     );
     for agent in ["claude", "codex"] {

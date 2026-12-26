@@ -1,10 +1,11 @@
+#[path = "support/model_server.rs"]
+mod model_server;
+
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
-use std::thread;
 
+use model_server::{chat_body, respond_each, respond_with};
 use serde_json::Value;
 use tempfile::TempDir;
 
@@ -36,64 +37,8 @@ fn repository() -> TempDir {
     repo
 }
 
-fn read_request(stream: &TcpStream) -> Vec<u8> {
-    let mut reader = BufReader::new(stream);
-    let mut length = 0;
-    loop {
-        let mut line = String::new();
-        if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
-            break;
-        }
-        if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
-            length = value.trim().parse().unwrap();
-        }
-    }
-    let mut body = vec![0; length];
-    reader.read_exact(&mut body).unwrap();
-    body
-}
-
 fn respond(status: &'static str, body: String) -> String {
     respond_with(status, move |_| body.clone())
-}
-
-fn respond_with(
-    status: &'static str,
-    mut reply: impl FnMut(&[u8]) -> String + Send + 'static,
-) -> String {
-    respond_each(move |body| (status, reply(body)))
-}
-
-fn respond_each(mut reply: impl FnMut(&[u8]) -> (&'static str, String) + Send + 'static) -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap().to_string();
-    thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut stream = stream.unwrap();
-            let request = read_request(&stream);
-            let (status, body) = if let Ok(data) = serde_json::from_slice::<Value>(&request)
-                && data.get("add_special").is_some()
-            {
-                let count = if data["content"] == "overflow-test" {
-                    34001
-                } else if data["content"] == "too-long" {
-                    257
-                } else {
-                    1
-                };
-                let tokens = serde_json::json!({"tokens":vec![1;count]});
-                ("200 OK", tokens.to_string())
-            } else {
-                reply(&request)
-            };
-            let _ = write!(
-                stream,
-                "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
-                body.len()
-            );
-        }
-    });
-    address
 }
 
 #[test]
@@ -231,8 +176,40 @@ fn repos_và_diff_dùng_lớp_bọc_json_và_phân_trang() {
 }
 
 #[test]
+fn diff_so_với_base_không_có_thì_nêu_tên_base() {
+    let repo = repository();
+    let git = |args: &[&str]| {
+        let done = Command::new("git")
+            .args(args)
+            .current_dir(repo.path())
+            .output();
+        assert!(done.unwrap().status.success());
+    };
+    git(&["init", "-q"]);
+    let output = Command::new(env!("CARGO_BIN_EXE_flow-local"))
+        .args([
+            "diff",
+            repo.path().to_str().unwrap(),
+            "--json",
+            "--base",
+            "no-such-branch",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let error = &json(&output)["error"];
+    assert_eq!(error["code"], "invalid_argument");
+    assert_eq!(
+        error["message"],
+        "base \"no-such-branch\" is not a commit in this repository"
+    );
+    assert!(error["hint"].is_null());
+}
+
+#[test]
 fn lỗi_ở_chế_độ_chữ_ra_stderr_kèm_mã_lỗi() {
     let output = run(Path::new("/no/such/repo"), &["search", "loan"]);
+    assert!(!stderr(&output).contains("--repo"));
     assert_eq!(output.status.code(), Some(3));
     assert!(output.stdout.is_empty());
     assert!(stderr(&output).contains("workspace_unreadable"));
@@ -416,16 +393,6 @@ fn ngân_sách_mặc_định_theo_số_đo_của_model_đã_chọn() {
     let repo = repository();
     let reply = json(&run(repo.path(), &["context", "loan", "--json"]));
     assert_eq!(reply["data"]["context"]["budget_tokens"], 8000);
-}
-
-fn chat_body(answer: &Value) -> String {
-    let body = serde_json::json!({
-        "model_path": "/models/tiny.gguf", "build_info": "b1",
-        "choices": [{ "finish_reason": "stop", "message": { "content": answer.to_string(),"reasoning_content":"private-thought" } }],
-        "timings": { "cache_n": 0, "prompt_n": 9, "prompt_ms": 5.0, "prompt_per_second": 1.0,
-            "predicted_n": 3, "predicted_ms": 5.0, "predicted_per_second": 1.0 }
-    });
-    body.to_string()
 }
 
 #[test]

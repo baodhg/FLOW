@@ -1,4 +1,6 @@
-use super::adapter::{Adapter, LaunchOptions, McpConfig, McpDelivery};
+use super::adapter::{
+    Adapter, LaunchOptions, McpConfig, McpDelivery, ModelProbe, Network, StateFolder,
+};
 use super::{Choice, CliOption};
 use crate::model_catalog;
 
@@ -23,17 +25,32 @@ pub(super) const ADAPTER: Adapter = Adapter {
         ask: &["--permission-mode", "manual"],
         auto: &["--permission-mode", "auto"],
         full_access: &["--dangerously-skip-permissions"],
-        model_flag: "--model",
+        model: |value| vec!["--model".to_owned(), value.to_owned()],
         effort: |value| vec!["--effort".to_owned(), value.to_owned()],
         sets,
         is_unrestricted,
+        desk_sandbox: None,
+        inline_config: None,
     }),
-    probe: Some(model_catalog::run_claude),
+    probe: Some(ModelProbe::Program(model_catalog::run_claude)),
     resume: Some(|id| vec!["--resume".to_owned(), id.to_owned()]),
     mcp: Some(McpDelivery::JsonFile {
         flag: "--mcp-config",
     }),
     config: Some(McpConfig::Json("~/.claude.json")),
+    network: Network::Cloud,
+    state: &[StateFolder {
+        variable: "CLAUDE_CONFIG_DIR",
+        folder: ".claude",
+        home_prefixes: &[
+            ".claude.json",
+            "Library/Keychains/login.keychain-db",
+            "Library/Keychains/.fl",
+        ],
+        read_only: &["settings.json"],
+        temporary_variable: Some("CLAUDE_CODE_TMPDIR"),
+        ..StateFolder::WRITABLE
+    }],
 };
 
 fn sets(choice: Choice, option: &CliOption<'_>) -> bool {

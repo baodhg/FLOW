@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { readModelState, readResourceApps, readResources, toFailure } from "../core";
-import type { AppList, Failure, Metric, Resources } from "../core";
+import type { AppList, Failure, Metric, Resources, Span } from "../core";
 import { nextCheck } from "../modelState";
 import type { ModelState } from "../modelState";
 
@@ -36,7 +36,12 @@ function usePolling<T>(read: () => Promise<T>, nextDelay: (data?: T) => number, 
   return state.key === key ? state : {};
 }
 
-export const useResources = () => usePolling<Resources>(readResources, (data) => (data?.samples.length ? data.interval_seconds : 0.5) * 1000, "resources");
+export function useResources(span: Span): Answer<Resources> {
+  const answer = usePolling<Resources>(() => readResources(span), (data) => (data?.samples.length ? data.interval_seconds : 0.5) * 1000, span);
+  const shown = useRef<Answer<Resources>>({});
+  if (answer.data || answer.failure) shown.current = answer;
+  return shown.current;
+}
 
 export const useResourceApps = (metric: Metric) =>
   usePolling<AppList>(() => readResourceApps(metric), (data) => (data?.measuring ? FIRST_RATE_INTERVAL : APPS_INTERVAL), metric);

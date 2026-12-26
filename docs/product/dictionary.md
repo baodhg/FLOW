@@ -12,6 +12,11 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Trạng thái terminal | `TerminalExitStatus` | Mã thoát hoặc tín hiệu kết thúc shell để giao diện hiển thị |
 | Giám sát viên | `Supervisor` | Chủ sở hữu các phiên terminal và dừng chúng khi đóng |
 | Tiến trình canh | `Guard` | Tiến trình đi kèm Desk, dừng các phiên terminal còn sót khi Desk không còn |
+| Sandbox của agent | `AgentSandbox` | Giới hạn Seatbelt Desk đặt quanh một phiên agent và mọi tiến trình con của nó |
+| Cấu hình khởi chạy | `LaunchConfig` | Cấu hình Desk sinh cho một phiên opencode: quyền, địa chỉ model, model và server MCP |
+| Thư mục trạng thái | `StateFolder` | Nơi một CLI giữ cấu hình và phiên của nó, do adapter khai báo để agent ghi được |
+| Nơi chạy mạng | `Network` | `Cloud` ra được mạng, `Local` chỉ kết nối loopback |
+| Thư mục tạm của phiên | `TemporaryFolder` | Thư mục tạm riêng của một phiên agent, bị xoá khi phiên kết thúc |
 | Server MCP dùng chung | `SharedServer` | Server MCP người dùng thêm một lần trong Desk để truyền cho các agent |
 | Kiểm server MCP | `McpCheck` | Một lần gửi `initialize`, chỉ khi người dùng thêm hoặc bấm kiểm lại |
 | Chuyển về FLOW | `McpMove` | Thêm server của agent vào FLOW rồi gỡ mục đó khỏi cấu hình agent, có bản sao lưu |
@@ -47,6 +52,8 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Cache vector | `EmbeddingCache` | Vector của các đoạn trong một repo, khoá theo hash của nội dung, đường dẫn, model và phiên bản cách cắt |
 | Truy vấn tìm kiếm | `SearchQuery` | Từ gốc, từ do từ điển thêm và từ mới do model gợi ý, mỗi từ chỉ tính một lần |
 | Tỉ lệ tìm đúng trong năm đoạn đầu | `hit@5` | Số câu có tệp bằng chứng trong năm đoạn đầu chia cho số câu có bằng chứng cần tìm |
+| Tối đa 3 lần tìm | `MAX_SEARCHES` | Cách đo cổng M3: lần 1 là câu hỏi gốc, các lần sau model tại máy tự viết truy vấn. Câu trúng nếu tệp bằng chứng chính vào năm đoạn đầu của bất kỳ lần nào |
+| Chuỗi lần tìm | `Trail` | Các lần tìm của một câu khi chấm, kèm thời gian và lỗi model nếu có |
 | Kết quả | `Hit` | Một đoạn khớp câu tìm, có đường dẫn và dòng |
 | Bỏ qua | `skipped` | Cả tệp hoặc thư mục không được đọc, luôn có lý do |
 | Che | `redacted` | Một dòng bị thay bằng `[redacted]` vì giống bí mật |
@@ -224,7 +231,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentDefinition.other` | bảng JSON | Mục khác của agent, giữ nguyên khi lưu |
 | `AgentInfo.name` | chuỗi | Tên agent |
 | `AgentInfo.provider` | chuỗi | Nhà cung cấp agent |
-| `AgentInfo.family` | `claude`, `codex` hoặc null | Họ agent theo tên tệp chương trình. Desk dùng họ để chọn cờ, cách làm mới model, tiếp tục phiên, truyền MCP và hiện logo. Giá trị null khi FLOW không nhận ra |
+| `AgentInfo.family` | `claude`, `codex`, `opencode` hoặc null | Họ agent theo tên tệp chương trình. Desk dùng họ để chọn cờ, cách làm mới model, tiếp tục phiên, truyền MCP và hiện logo. Giá trị null khi FLOW không nhận ra |
 | `AgentInfo.enabled` | đúng hoặc sai | Trạng thái bật trong cài đặt |
 | `AgentInfo.program_found` | đúng hoặc sai | Chương trình có ở đường dẫn cài đặt, hoặc có trong `PATH` khi chỉ ghi tên |
 | `AgentInfo.program` | chuỗi | Chương trình trong cài đặt |
@@ -236,23 +243,27 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentInfo.arguments` | danh sách chuỗi | Tham số người dùng thêm |
 | `AgentInfo.environment` | danh sách chuỗi | Tên biến môi trường, không có giá trị |
 | `AgentInfo.choices` | `AgentChoices` hoặc null | Danh sách chọn được. Giá trị null khi CLI không có bộ cờ cho model, mức suy luận và quyền, kể cả khi có hỗ trợ MCP |
-| `AgentInfo.model_catalog_source` | chuỗi | Nguồn danh sách model đang hiện, như FLOW built-in hoặc CLI |
-| `AgentInfo.model_catalog_refreshed_at_ms` | số nguyên hoặc null | Thời điểm Unix mili giây lấy danh sách từ CLI; null nếu đang dùng danh sách tích hợp |
+| `AgentInfo.model_catalog_source` | chuỗi | Nguồn danh sách model đang hiện, như FLOW built-in, CLI hoặc máy chủ model |
+| `AgentInfo.model_catalog_refreshed_at_ms` | số nguyên hoặc null | Thời điểm Unix mili giây lấy danh sách từ CLI hoặc máy chủ model; null nếu đang dùng danh sách tích hợp |
 | `AgentInfo.model_catalog_error` | chuỗi hoặc null | Lý do lần làm mới gần nhất thất bại. Chỉ giữ danh sách, nguồn, thời điểm và lỗi của cùng tên agent và đường dẫn chương trình đã lưu |
 | `AgentChoices.models` | danh sách chuỗi | Model chọn được |
 | `AgentChoices.efforts` | danh sách chuỗi | Mức suy luận chọn được |
-| `AgentInfo.added` | danh sách `AddedArguments` | Cờ FLOW thêm vào lệnh |
+| `AgentInfo.added` | danh sách `AddedArguments` | Cờ hoặc cấu hình FLOW thêm khi chạy |
 | `AddedArguments.choice` | `permission`, `model` hoặc `effort` | Mục sinh ra cờ |
-| `AddedArguments.text` | chuỗi | Cờ và giá trị, đã đặt dấu nháy |
+| `AddedArguments.text` | chuỗi | Cờ và giá trị đã đặt dấu nháy, hoặc phần cấu hình tương ứng |
 | `AgentInfo.set_by_arguments` | danh sách `permission`, `model`, `effort` | Mục đã đặt trong tham số nên FLOW không thêm cờ |
 | `AgentInfo.is_unrestricted` | đúng hoặc sai | Lệnh cho agent toàn quyền |
-| `AgentList.agents` | danh sách `AgentInfo` | Agent đã cấu hình và hai agent mặc định, kể cả khi không tìm thấy chương trình |
+| `AgentInfo.desk_sandbox` | chuỗi hoặc null | Tham số Desk thêm khi giữ sandbox thay CLI |
+| `AgentInfo.dropped_arguments` | danh sách chuỗi | Tham số sandbox hoặc server người dùng gõ mà Desk bỏ qua |
+| `AgentInfo.replaced_environment` | danh sách chuỗi | Tên biến môi trường người dùng đã đặt mà Desk thay, không có giá trị |
+| `AgentInfo.ignored_project_files` | danh sách chuỗi | Tệp cấu hình agent của repo mà Desk không cho đọc |
+| `AgentList.agents` | danh sách `AgentInfo` | Agent đã cấu hình và ba agent mặc định, kể cả khi không tìm thấy chương trình |
 | `AgentList.permission` | như `agent_permission` | Quyền chung của mọi agent |
 | `AgentList.path_error` | `ErrorBody` hoặc null | Lý do không lấy được `PATH` của shell đăng nhập; khác null thì đang dùng `PATH` hiện có |
 | `AgentSessionInfo.id` | số nguyên | Mã phiên do bộ giám sát agent của Desk cấp, độc lập với mã phiên gốc của CLI |
 | `AgentSessionInfo.name` | chuỗi | Tên phiên |
 | `AgentSessionInfo.provider` | chuỗi | Nhà cung cấp hiện trên giao diện |
-| `AgentSessionInfo.family` | `claude`, `codex` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
+| `AgentSessionInfo.family` | `claude`, `codex`, `opencode` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
 | `AgentSessionInfo.branch` | chuỗi | Nhánh của cây lúc phiên bắt đầu |
 | `AgentSessionInfo.worktree` | đường dẫn | Cây agent đang chạy |
 | `AgentSessionInfo.owns_worktree` | đúng hoặc sai | Đúng khi FLOW tạo worktree cho phiên này; chỉ khi đó mới xoá được từ phiên |
@@ -295,7 +306,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `InboxState.problems` | danh sách `ErrorBody` | Lỗi đang còn: tệp hộp tin hỏng hoặc không đọc, không ghi được; cài đặt hộp tin không dùng được |
 | `InboxItem.id` | số nguyên | Mã mục agent tăng dần, 0 dành cho bản mới |
 | `InboxItem.agent` | chuỗi | Tên agent. Mục bản mới để trống tên, cây và nhánh |
-| `InboxItem.family` | `claude`, `codex` hoặc null | Hãng của agent để vẽ logo; mục bản mới và mục lưu trước khi có trường này là null |
+| `InboxItem.family` | `claude`, `codex`, `opencode` hoặc null | Hãng của agent để vẽ logo; mục bản mới và mục lưu trước khi có trường này là null |
 | `InboxItem.worktree` | đường dẫn | Cây của phiên |
 | `InboxItem.branch` | chuỗi | Nhánh của cây lúc phiên bắt đầu |
 | `InboxItem.version` | chuỗi tuỳ chọn | Số bản mới, chỉ có ở thông báo phát hành |
@@ -412,7 +423,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `BrokenServer.reason` | chuỗi | Lý do không đọc được |
 | `McpAgent.name` | chuỗi | Tên agent |
 | `McpAgent.provider` | chuỗi | Nhà cung cấp agent |
-| `McpAgent.family` | `claude`, `codex` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
+| `McpAgent.family` | `claude`, `codex`, `opencode` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
 | `AgentOwnServer.name` | chuỗi | Tên server trong cấu hình agent |
 | `AgentOwnServer.connection` | `ShownConnection` | Lệnh hoặc URL đã che bí mật |
 | `AgentOwnServer.environment` | danh sách chuỗi | Tên biến môi trường, không có giá trị |
@@ -669,13 +680,28 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 | Trường | Kiểu | Nghĩa |
 |---|---|---|
 | `Resources.interval_seconds` | số nguyên | Khoảng cách giữa hai mẫu, giây |
-| `Resources.samples` | danh sách `TimedSample` | Lịch sử mẫu, cũ trước mới sau, tối đa 60 |
+| `Resources.span_seconds` | số nguyên | Độ dài khoảng đang xem, giây |
+| `Resources.step_seconds` | số nguyên | Mỗi mẫu đại diện cho bao nhiêu giây; lớn hơn `interval_seconds` thì là trung bình |
+| `Resources.newest_at` | số nguyên hoặc null | Lúc lấy mẫu mới nhất, mili giây từ 1970 |
+| `Resources.facts` | `Facts` | Thông tin máy đổi chậm |
+| `Resources.samples` | danh sách `TimedSample` | Lịch sử mẫu của khoảng đang xem, cũ trước mới sau; dài hơn khoảng đó tối đa hai bước |
 | `Resources.pressure` | chuỗi hoặc null | Áp lực bộ nhớ; null khi không đọc được |
 | `Resources.core_groups` | danh sách `CoreGroup` | Nhóm nhân của chip; rỗng khi không nhận ra |
 | `TimedSample.age_seconds` | số thực | Tuổi của mẫu lúc trả lời, giây |
 | `TimedSample.cpu` | `Cpu` hoặc null | Tải CPU; null khi không đọc được |
 | `TimedSample.memory` | `MemoryUse` hoặc null | Bộ nhớ; null khi không đọc được |
 | `TimedSample.network` | `Rates` hoặc null | Tốc độ mạng; null khi chưa đủ hai lần đọc |
+| `TimedSample.gpu` | `Gpu` hoặc null | GPU; đọc xen kẽ với ổ đĩa nên cứ hai mẫu có một null |
+| `TimedSample.disk` | `DiskRates` hoặc null | Tốc độ ổ đĩa; đọc xen kẽ với GPU |
+| `Gpu.load` | số thực | Phần trăm tải của GPU bận nhất |
+| `Gpu.memory` | số nguyên | Bộ nhớ GPU đang dùng, byte |
+| `DiskRates.read` | số thực | Byte đọc mỗi giây, cộng mọi ổ |
+| `DiskRates.written` | số thực | Byte ghi mỗi giây, cộng mọi ổ |
+| `Facts.load` | ba số thực hoặc null | Tải trung bình 1, 5 và 15 phút |
+| `Facts.booted_at` | số nguyên hoặc null | Lúc bật máy, giây từ 1970 |
+| `Facts.volume` | `Volume` hoặc null | Ổ chứa dữ liệu người dùng |
+| `Volume.total` | số nguyên | Dung lượng ổ, byte |
+| `Volume.free` | số nguyên | Phần còn trống, byte |
 | `Cpu.user` | số thực | Phần trăm cho chương trình, trung bình mọi nhân |
 | `Cpu.system` | số thực | Phần trăm cho nhân hệ điều hành |
 | `Cpu.cores` | danh sách số thực | Phần trăm tải của từng nhân |
@@ -686,7 +712,9 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 | `MemoryUse.app` | số nguyên | Phần của ứng dụng, không tính tệp đệm, byte |
 | `MemoryUse.wired` | số nguyên | Phần hệ thống giữ, không nén được, byte |
 | `MemoryUse.compressed` | số nguyên | Phần đã nén, byte |
-| `MemoryUse.swap` | số nguyên hoặc null | Swap đang dùng, byte |
+| `MemoryUse.swap` | `SwapUse` hoặc null | Swap; null khi không đọc được |
+| `SwapUse.total` | số nguyên | Swap macOS đã cấp, byte |
+| `SwapUse.used` | số nguyên | Swap đang dùng, byte |
 | `Rates.received` | số thực | Byte nhận mỗi giây |
 | `Rates.sent` | số thực | Byte gửi mỗi giây |
 | `AppList.apps` | danh sách `AppUsage` | Tối đa 20 ứng dụng dùng nhiều nhất |
@@ -723,12 +751,13 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 | Áp lực bộ nhớ | `normal`, `warning`, `critical` |
 | Loại nhân | `efficiency`, `performance`, `super` |
 | Chỉ số tài nguyên | `cpu`, `memory`, `network` |
+| Khoảng xem tài nguyên | `two_minutes`, `quarter_hour`, `hour`, `day` |
 | Trạng thái Harness | `missing`, `not_initialised`, `unsupported`, `failed`, `ready` |
 | Trạng thái server MCP | `ready`, `needs_sign_in`, `command_missing`, `unreachable`, `failed` |
 | Lý do agent không nhận server MCP | `no_server_flag`, `event_stream` |
 | Lý do server MCP không đọc được | `not_json`, `not_a_block`, `empty_block`, `not_an_object`, `needs_connection`, `invalid_url`, `arguments_not_text`, `environment_not_text`, `headers_not_text`, `invalid_variable_name`, `invalid_header_name`, `control_character`, `unknown_transport`, `unclosed_quote`, `trailing_backslash`, `curly_quote`, `long_dash`, `missing_command`, `agent_command`, `unreadable` |
 
-**Bộ đo tài nguyên** là phần của Desk hiển thị CPU, RAM và lưu lượng mạng trên thanh menu macOS. Tốc độ mạng tính theo byte mỗi giây trên các giao diện có tên bắt đầu bằng `en`. **Bảng tài nguyên** mở ra từ thanh menu, có ba mục CPU, RAM, Mạng, dùng chung lịch sử mẫu của bộ đo. **Áp lực bộ nhớ** là mức macOS tự báo: `normal`, `warning`, `critical`. **Ứng dụng** trong bảng là các tiến trình cùng một gói `.app` ngoài cùng; tiến trình của FLOW và `llama-server` do FLOW mở gộp thành FLOW.
+**Bộ đo tài nguyên** là phần của Desk hiển thị CPU, RAM và lưu lượng mạng trên thanh menu macOS. Tốc độ mạng tính theo byte mỗi giây trên các giao diện có tên bắt đầu bằng `en`. **Bảng tài nguyên** mở ra từ thanh menu, mỗi lần hiện một trong ba chỉ số CPU, RAM, Mạng, dùng chung lịch sử mẫu của bộ đo. **Dải đo** là cụm CPU, RAM, Swap, GPU, Ổ đĩa, Mạng ở thanh trạng thái của Desk. **Thẻ chỉ số** mở ra khi bấm một mục trong dải đo và chỉ nói về mục đó. **Áp lực bộ nhớ** là mức macOS tự báo: `normal`, `warning`, `critical`. **Ứng dụng** trong bảng là các tiến trình cùng một gói `.app` ngoài cùng; tiến trình của FLOW và `llama-server` do FLOW mở gộp thành FLOW.
 
 ## Quyền công cụ MCP
 

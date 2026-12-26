@@ -166,10 +166,15 @@ impl BranchStatus {
         }
     }
 
-    fn read(start: &StartPoint, poll: BranchPoll, known: Option<Self>) -> Self {
+    fn read(
+        start: &StartPoint,
+        poll: BranchPoll,
+        snapshot: &PollSnapshot,
+        known: Option<Self>,
+    ) -> Self {
         let (trail, error) = match known {
             Some(known) => (known.trail, known.error),
-            None => match branch_trail::trail(start) {
+            None => match snapshot.trail(start) {
                 Ok(trail) => (Some(trail), None),
                 Err(error) => (None, Some((&error).into())),
             },
@@ -333,7 +338,7 @@ impl Watch {
             (Ok(poll), Some(snapshot)) => {
                 let head = poll.current.head.clone();
                 let known = reading.status.filter(|_| !snapshot.refs_changed);
-                let mut status = BranchStatus::read(start, poll, known);
+                let mut status = BranchStatus::read(start, poll, snapshot, known);
                 match changed_since(worktree, &reading.origin.head, &head, committed.take()) {
                     Ok(found) => match &snapshot.paths {
                         Ok(paths) => {

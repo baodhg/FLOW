@@ -79,11 +79,13 @@ ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 
 - Trang gọi được 55 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, hộp tin, cập nhật, server MCP, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent, nơi chạy và lựa chọn setup; chương trình, tham số và môi trường lấy từ cài đặt người dùng. `save_agent_launch` đổi các mục này, và chỉ ghi sau khi người dùng bấm Lưu ở hộp xác nhận của hệ điều hành.
 - Lệnh setup và archive của worktree chạy trong PTY riêng do `worktree_command` mở, có mã terminal riêng. Khi `startup` là `wait`, lõi giữ sẵn mã phiên rồi mới mở agent bằng mã đó sau khi setup thoát với mã 0; `create_agent_session` trả lời ngay, không chờ. `attach_agent` mở được cả terminal của agent lẫn của hai lệnh này. `remove_agent_worktree` chờ archive ở luồng nền riêng.
-- `AgentRuntime` điều phối worktree và lệnh setup. `agents::supervisor` giữ các phiên, nối PTY, đọc trạng thái hook và dừng tiến trình. Khi ghép Lịch sử và chặn mở trùng, Desk so họ CLI cùng mã phiên mới nhất từ hook. Nếu chưa có mã từ hook thì chỉ phiên đã tiếp tục có mã gốc để so. Khi một lượt kết thúc, tiến trình có thể vẫn còn sống. Chỉ khi phiên dừng hẳn mới bỏ tệp MCP tạm của phiên.
+- `AgentRuntime` điều phối worktree và lệnh setup. `agents::supervisor` giữ các phiên, nối PTY, đọc trạng thái hook và dừng tiến trình. Khi ghép Lịch sử và chặn mở trùng, Desk so họ CLI cùng mã phiên mới nhất từ hook. Nếu chưa có mã từ hook thì chỉ phiên đã tiếp tục có mã gốc để so. Khi một lượt kết thúc, tiến trình có thể vẫn còn sống. Chỉ khi phiên dừng hẳn mới bỏ tệp MCP tạm và thư mục tạm của phiên.
+- `agent_sandbox` sinh profile Seatbelt từ worktree, khai báo của adapter và thư mục tạm, rồi bọc lệnh agent bằng `/usr/bin/sandbox-exec`. Phiên mới, phiên tiếp tục và phiên chờ setup đều đi qua chỗ này. Không dựng được sandbox thì agent không chạy. Xem [Sandbox của agent](security.md#sandbox-của-agent).
 - `agents::registry` quản lý cấu hình và danh sách model. `agent_launch::adapter` nhận diện CLI bằng tên tệp chương trình. Tên người dùng đặt và nhà cung cấp hiển thị có thể khác với tên CLI. Khi tiếp tục phiên, Desk kiểm tra họ của chương trình đã lưu có khớp nguồn bản ghi. Nếu đổi sang CLI khác, Desk từ chối trước khi truyền mã phiên. Chương trình chưa được nhận diện vẫn chạy được trong terminal bằng tham số đã lưu, không tự nhận cờ hay server MCP.
-- Mỗi CLI khai báo riêng việc có sẵn trong danh sách mặc định, bộ cờ, lệnh hỏi model, cách tiếp tục phiên, cách nhận server MCP và tệp cấu hình MCP. Chỉ gắn lệnh hỏi model khi có nơi hiển thị danh sách. CLI có thể nhận server mà không cần FLOW đọc hay sửa cấu hình của nó.
+- Mỗi CLI khai báo riêng việc có sẵn trong danh sách mặc định, bộ cờ, lệnh hỏi model hoặc máy chủ model, cách tiếp tục phiên, cách nhận server MCP, tệp cấu hình MCP, thư mục trạng thái được ghi và nơi chạy mạng (`Cloud` hoặc `Local`). Chỉ gắn lệnh hỏi model khi có nơi hiển thị danh sách. CLI có thể nhận server mà không cần FLOW đọc hay sửa cấu hình của nó.
+- opencode chạy model tại máy. `agent_launch` ghép quyền, địa chỉ model và model vào `LaunchConfig`, `mcp_delivery` thêm server MCP, rồi `agents::supervisor` truyền kết quả qua `OPENCODE_CONFIG_CONTENT`. Địa chỉ model là mục `model.endpoint` mà khung Hỏi mã cũng dùng, và phải là loopback. Danh sách model lấy từ `/v1/models` của máy chủ đó. Xem [opencode với model tại máy](security.md#opencode-với-model-tại-máy).
 - Khi thêm một CLI, đăng ký họ trong `agent_launch/adapter.rs` và đặt các quy ước riêng ở module cùng thư mục. Kiểm tra cờ người dùng đã nhập, cảnh báo toàn quyền, danh sách model, tiếp tục phiên và MCP bằng test với CLI giả. Hook, đọc lịch sử và thống kê dùng nguồn dữ liệu riêng. Mọi quyền đọc, ghi hay chạy mới phải được duyệt theo [điều kiện cho Desk](security.md).
-- Server MCP dùng chung nằm ở mục `mcp_servers` của tệp cài đặt. Khi khởi chạy hoặc tiếp tục một phiên, `mcp_delivery` thêm cờ cho Claude hoặc Codex theo agent và repo của cây; cấu hình của agent không bị sửa. Codex đã có server cùng tên thì server của FLOW mang tên `<tên>-2`, vì Codex gộp hai mục trùng tên và báo lỗi khi khác kiểu.
+- Server MCP dùng chung nằm ở mục `mcp_servers` của tệp cài đặt. Khi khởi chạy hoặc tiếp tục một phiên, `mcp_delivery` thêm cờ cho Claude hoặc Codex, hoặc thêm khoá `mcp` vào cấu hình của opencode, theo agent và repo của cây; cấu hình của agent không bị sửa. Codex đã có server cùng tên thì server của FLOW mang tên `<tên>-2`, vì Codex gộp hai mục trùng tên và báo lỗi khi khác kiểu.
 - Người dùng chọn thư mục bằng tham số khi mở Desk hoặc hộp thoại của hệ điều hành. Trang không gửi được thư mục gốc.
 - `read_file` chỉ mở tệp mà `search_stream` đọc được; `workspace` tự kiểm đường dẫn.
 - `list_files` chỉ đọc tên tệp của một worktree, đi qua `Place::find`, dừng ở 20.000 tệp và đếm phần không hiện theo lý do. Tệp nhị phân hoặc quá lớn vẫn có tên vì nội dung chưa được đọc; mở ra mới báo lý do. Repo lồng bên trong không được đi vào. Trang đọc lại mỗi lần mở bảng Đi tới, giữ trong bộ nhớ và bỏ danh sách của worktree không còn cần; việc tìm khớp chạy ở trang.
@@ -93,7 +95,7 @@ ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 - Bố cục được nhớ theo từng thư mục trong phần `interface` của tệp cài đặt ([ADR-0013](../decisions/ADR-0013-personal-settings-file.md)), tối đa 20 thư mục gần nhất. `settings` là nơi duy nhất ghi tệp này và giữ nguyên mục nó không biết.
 - `search_stream` nhận danh sách worktree cần tìm; vắng thì tìm cả thư mục đang mở. Desk che bí mật trên cả tệp trước khi tìm.
 - `search_stream` gửi các lô hit trong lúc quét trang đầu qua kênh Tauri; `cancel_search` dừng truy vấn cũ khi câu tìm đổi. Trang kế chỉ gửi kết quả sau khi tính đúng con trỏ.
-- Workspace, Tổng quan, terminal và agent dùng dữ liệu thật. Các mục Model, Chia sẻ, Harness và Swap còn là dữ liệu mẫu, có ghi rõ trên màn hình.
+- Workspace, Tổng quan, terminal và agent dùng dữ liệu thật. Hai mục Chia sẻ và Harness ở thanh trạng thái còn là dữ liệu mẫu, có ghi rõ trên màn hình.
 - Mã worktree là đường dẫn tính từ thư mục đang mở, hoặc đường dẫn đầy đủ khi cây nằm trong thư mục worktree đã chọn; `places` đổi mã thành thư mục. `git` từ chối đường dẫn ra ngoài, liên kết tượng trưng và thư mục không phải worktree của chính repo đó.
 - Nhận xét soát diff giữ trong bộ nhớ của trang, đóng Desk là mất. Trang gộp thành văn bản yêu cầu rồi dán vào phiên agent của worktree đó khi người dùng bấm gửi.
 - `branches` chụp điểm xuất phát của cây trước khi agent chạy và chỉ giữ trong bộ nhớ. Cây có agent đang chạy thì một luồng đọc nhánh mỗi giây, bằng `poll` của `branch_trail`; tệp ref không đổi và không có tệp nhánh mới hay mất thì không chạy git, 30 giây đối chiếu đầy đủ một lần. Có thay đổi thì đẩy cả danh sách cây qua kênh của `watch_branches`; trang không hỏi lặp. Agent cuối cùng của cây dừng thì đọc thêm một lần rồi nghỉ; đóng Desk thì dừng mọi luồng.
@@ -128,6 +130,14 @@ Crate `quit/` trả lời macOS khi Dock, đăng xuất hoặc tắt máy muốn
 `search_path` hỏi shell đăng nhập của người dùng một lần lúc mở để lấy `PATH`; việc tìm agent chờ câu trả lời, còn cửa sổ, terminal và theo dõi nhánh thì không. Agent chạy với `PATH` này.
 
 Agent dùng cùng `Supervisor` có trình canh với terminal; `attach_agent` nối đầu ra của phiên vào trang theo cùng cách. Phiên agent sống tới khi người dùng dừng hoặc đóng Desk. Khi hook được bật, Desk thêm lệnh hook vào cấu hình Claude hoặc Codex sau khi sao lưu, rồi truyền mã phiên và đường dẫn tệp trạng thái bằng biến môi trường lúc chạy. Hook ghi JSONL cục bộ; IPC ghép trạng thái và câu hỏi gần nhất vào phiên. Tạo/xoá worktree dùng Git với hook, fsmonitor, attributes, filter và diff driver bị vô hiệu hoá. Thư mục được phép lấy từ repo đang mở và thư mục worktree trong `settings.json`; không lấy từ git metadata.
+
+### Lịch sử nhánh trong một lần làm mới
+
+Desk dùng HEAD, danh sách nhánh và chiều dài reflog của cùng lần thăm dò. Khi dựng lịch sử, chỉ xét phần reflog đến mốc này. Nếu tệp bị rút ngắn, HEAD cuối không trùng hoặc cây khác, trả lỗi. Dòng có đúng HEAD nhưng thiếu thông điệp vẫn tính vào số dòng chưa nhận diện. Điểm xuất phát và thao tác đọc lịch sử độc lập của CLI giữ nguyên.
+
+Đo trên macOS arm64 với bài [đo IPC](../product/roadmap.md) ở tám cây, ba lượt mỗi bản, 96 commit mỗi lượt. Bản gốc `874f8fa` chạy 1.776 lệnh Git trong mỗi pha có commit dài 60 giây. Khi Desk dùng lại trạng thái nhánh và gộp hai lần gọi rev-parse, cả ba lượt đều chạy 1.200 lệnh. Giảm từ 29,59 xuống 20,00 lệnh/giây, giảm 32,4%.
+
+Đủ 288 cập nhật mỗi bản. P95 gộp giảm từ 1.224 xuống 1.129 ms. P95 từng lượt trước là 1.272, 1.237, 1.192 ms và sau là 1.099, 1.142, 1.146 ms. Giá trị lớn nhất giảm từ 1.334 xuống 1.208 ms. Kết quả này dùng lượt xác nhận tách tải, cùng mã nền và cùng bài đo. Ở lượt thăm dò có tải khác, p95 gộp giảm từ 1.218 xuống 1.204 ms nhưng lượt đầu tăng 15,7%. Chưa kết luận độ trễ luôn giảm hay cần giới hạn thêm số tác vụ đồng thời.
 
 ## Tìm kiếm theo từ khoá
 
@@ -205,9 +215,11 @@ Bản thử 0.1 (Rust và Python) và bản thử TypeScript là nguồn ý tư�
 
 ### Bộ đo tài nguyên macOS
 
-REQ-034 chạy trong tiến trình Desk, một bộ lấy mẫu dùng chung cho thanh menu và bảng.
+REQ-034 chạy trong tiến trình Desk, một bộ lấy mẫu dùng chung cho thanh menu, bảng và dải đo trong cửa sổ chính.
 
-- `monitor` lấy mẫu mỗi hai giây, giữ 60 mẫu trong RAM. `systemstat` đọc CPU và bộ nhớ, `sysinfo` đọc mạng; cả hai là API Rust an toàn nên phần này không cần `unsafe`. Áp lực bộ nhớ đọc bằng `sysctl`, mỗi hai giây khi bảng mở và mỗi mười giây khi đóng.
+- `monitor` lấy mẫu mỗi hai giây, giữ đủ hai phút trong RAM. Ba khoảng dài giữ trung bình 10 giây, 30 giây và 5 phút, cũng chỉ trong RAM, không ghi ra tệp. `systemstat` đọc CPU và bộ nhớ, `sysinfo` đọc mạng; cả hai là API Rust an toàn nên phần này không cần `unsafe`. Áp lực bộ nhớ đọc bằng `sysctl`, mỗi hai giây khi bảng mở và mỗi mười giây khi đóng.
+- GPU và ổ đĩa đọc bằng `ioreg`, xen kẽ nhau nên mỗi loại bốn giây một lần; không cần quyền quản trị. Nhiệt độ và xung nhịp chưa có vì cần API riêng của Apple.
+- Biểu đồ tự vẽ bằng SVG và trôi bằng `motion/mini` có sẵn. Không dùng thư viện biểu đồ vì phải giữ thang cố định và để đứt chỗ thiếu mẫu.
 - Phép đo mạng cộng các giao diện `en*`. Tập giao diện đổi hoặc bộ đếm giảm thì đợi mẫu kế tiếp.
 - `agent_usage` phục vụ Tổng quan qua `read_agent_usage` và `set_usage_source`. Desk tuần tự hoá hai lệnh ngoài luồng giao diện. Mỗi lần đọc kiểm tra lại danh sách tệp và vùng được phép. Bộ nhớ đệm theo thiết bị, inode, kích thước và thời điểm sửa chỉ chứa sự kiện đã tách. Tệp không đổi trong 60 ngày không được mở. Khi tệp thay đổi, đọc lại toàn tệp trong trần 512 MB.
 - Với Claude, gộp giá trị lớn nhất từng bộ đếm theo mã phản hồi và yêu cầu, dùng UUID khi thiếu mã phản hồi. Với Codex, tính từ `last_token_usage`, dùng mã lượt và mốc tổng để đối chiếu bản lặp cùng bộ đếm, dự phòng theo thời điểm và bộ đếm. Không cộng tổng tích luỹ hay cộng suy nghĩ lần nữa. Tổng hợp theo ô 15 phút, phiên, model và worktree. Ảnh hạn mức mới nhất của mỗi cửa sổ giữ thời gian ghi để giao diện nhận ra ảnh cũ hoặc hết hạn.
@@ -222,5 +234,7 @@ REQ-034 chạy trong tiến trình Desk, một bộ lấy mẫu dùng chung cho 
 | Cửa sổ chính mở, bảng đóng | 4 | 189–192 | 0,6–1,6% |
 | Cửa sổ chính mở, bảng mở ở CPU | 5 | 220 | 2,2% |
 | Chỉ còn thanh menu | 2 | 93 | 1,0% |
+
+Đo lại ngày 2026-12-26 khi thêm GPU, ổ đĩa và dải đo, cùng máy, trong 40 giây lúc màn hình khoá: tiến trình Desk 0,7% CPU, webview 0,3%, cộng `ioreg` khoảng 12 ms mỗi hai giây. Chưa đo lúc màn hình sáng và khi thẻ chỉ số đang mở.
 
 Từ lúc bấm tới lúc bảng hiện: 0,17–0,56 giây, riêng lần mở đầu tiên 0,69 giây. Chưa đo lúc máy rảnh và chưa đo pin.

@@ -1,15 +1,20 @@
 use std::path::Path;
 
+use flow_local::runtime::LoopbackEndpoint;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
-use super::{AgentChoices, Choice, CliOption, Permission, claude, codex};
+use super::{AgentChoices, Choice, CliOption, Permission, claude, codex, opencode};
 use crate::agents::AgentDefinition;
+
+const LOCAL_PROVIDERS: [&str; 2] = ["local", "tại máy"];
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Family {
     Claude,
     Codex,
+    Opencode,
     #[cfg(test)]
     Sample,
 }
@@ -18,6 +23,7 @@ pub enum Family {
 pub(crate) enum McpDelivery {
     JsonFile { flag: &'static str },
     TomlOverrides,
+    InlineConfig,
 }
 
 #[derive(Clone, Copy)]
@@ -34,7 +40,49 @@ impl McpConfig {
     }
 }
 
-type ModelProbe = fn(&Path) -> Result<Vec<String>, String>;
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Network {
+    Cloud,
+    Local,
+}
+
+impl Network {
+    pub(crate) fn of(definition: &AgentDefinition) -> Self {
+        let provider = definition.provider.trim().to_lowercase();
+        if LOCAL_PROVIDERS.contains(&provider.as_str()) {
+            return Self::Local;
+        }
+        Family::of(definition).map_or(Self::Cloud, |family| family.adapter().network)
+    }
+}
+
+pub(crate) struct StateFolder {
+    pub variable: &'static str,
+    pub inside: &'static str,
+    pub folder: &'static str,
+    pub is_writable: bool,
+    pub home_prefixes: &'static [&'static str],
+    pub read_only: &'static [&'static str],
+    pub temporary_variable: Option<&'static str>,
+}
+
+impl StateFolder {
+    pub(super) const WRITABLE: Self = Self {
+        variable: "",
+        inside: "",
+        folder: "",
+        is_writable: true,
+        home_prefixes: &[],
+        read_only: &[],
+        temporary_variable: None,
+    };
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum ModelProbe {
+    Program(fn(&Path) -> Result<Vec<String>, String>),
+    ModelServer,
+}
 
 pub(crate) struct Adapter {
     pub program: &'static str,
@@ -44,6 +92,8 @@ pub(crate) struct Adapter {
     pub(super) resume: Option<fn(&str) -> Vec<String>>,
     pub mcp: Option<McpDelivery>,
     pub config: Option<McpConfig>,
+    pub network: Network,
+    pub state: &'static [StateFolder],
 }
 
 pub(super) struct LaunchOptions {
@@ -52,10 +102,31 @@ pub(super) struct LaunchOptions {
     pub ask: &'static [&'static str],
     pub auto: &'static [&'static str],
     pub full_access: &'static [&'static str],
-    pub model_flag: &'static str,
+    pub model: fn(&str) -> Vec<String>,
     pub effort: fn(&str) -> Vec<String>,
     pub sets: fn(Choice, &CliOption<'_>) -> bool,
     pub is_unrestricted: fn(&CliOption<'_>) -> bool,
+    pub desk_sandbox: Option<DeskSandbox>,
+    pub inline_config: Option<InlineConfig>,
+}
+
+pub(super) struct InlineConfig {
+    pub variable: &'static str,
+    pub environment: &'static [(&'static str, &'static str)],
+    pub ignored_project_files: &'static [&'static str],
+    pub permission: fn(Permission) -> Value,
+    pub settings: fn(Value, LoopbackEndpoint, &str) -> Value,
+}
+
+pub(super) struct DeskSandbox {
+    pub arguments: fn(Permission) -> &'static [&'static str],
+    pub fit: fn(&[String]) -> FittedArguments,
+}
+
+#[derive(Default)]
+pub(super) struct FittedArguments {
+    pub kept: Vec<String>,
+    pub dropped: Vec<String>,
 }
 
 impl LaunchOptions {
@@ -79,6 +150,7 @@ impl Family {
     pub(crate) const ALL: &'static [Self] = &[
         Self::Claude,
         Self::Codex,
+        Self::Opencode,
         #[cfg(test)]
         Self::Sample,
     ];
@@ -87,6 +159,7 @@ impl Family {
         match self {
             Self::Claude => &claude::ADAPTER,
             Self::Codex => &codex::ADAPTER,
+            Self::Opencode => &opencode::ADAPTER,
             #[cfg(test)]
             Self::Sample => &tests::SAMPLE,
         }
@@ -115,6 +188,10 @@ impl Family {
         self.adapter().mcp
     }
 
+    pub(crate) fn state(self) -> &'static [StateFolder] {
+        self.adapter().state
+    }
+
     pub(super) fn options(self) -> Option<&'static LaunchOptions> {
         self.adapter().options.as_ref()
     }
@@ -128,7 +205,7 @@ mod tests {
 
     use flow_local::error::ErrorCode;
 
-    use super::{Adapter, Family, McpDelivery};
+    use super::{Adapter, Family, McpDelivery, Network};
     use crate::agent_launch::{Launch, Permission, choices_of};
     use crate::agent_mcp_config::{OwnServers, plan_removal, read_family};
     use crate::agents::{AgentDefinition, AgentSettings};
@@ -144,6 +221,8 @@ mod tests {
         resume: None,
         mcp: Some(McpDelivery::JsonFile { flag: "--tools" }),
         config: None,
+        network: Network::Local,
+        state: &[],
     };
 
     #[test]

@@ -1,10 +1,13 @@
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
+use flow_local::runtime::{LlamaServer, LoopbackEndpoint};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::agents::AgentDefinition;
 use crate::search_path::SearchPath;
@@ -12,11 +15,14 @@ use crate::search_path::SearchPath;
 mod adapter;
 mod claude;
 mod codex;
+mod opencode;
 
 pub use adapter::Family;
-pub(crate) use adapter::{McpConfig, McpDelivery};
+use adapter::{FittedArguments, InlineConfig};
+pub(crate) use adapter::{McpConfig, McpDelivery, ModelProbe, Network, StateFolder};
 
 const MAX_REVIEW_CHARACTERS: usize = 2000;
+const PROJECT_RULES: &str = "AGENTS.md";
 const MAX_ENVIRONMENT_BYTES: usize = 8 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
@@ -126,6 +132,65 @@ fn options(arguments: &[String]) -> Vec<CliOption<'_>> {
         .collect()
 }
 
+pub(crate) struct LaunchConfig {
+    source: &'static InlineConfig,
+    permission: Value,
+    model: Option<String>,
+    settings: Option<Value>,
+}
+
+impl LaunchConfig {
+    pub(crate) fn variable(&self) -> &'static str {
+        self.source.variable
+    }
+
+    pub(crate) fn set(&mut self, name: &str, value: Value) -> Result<()> {
+        self.settings
+            .as_mut()
+            .and_then(Value::as_object_mut)
+            .ok_or_else(no_model_server)?
+            .insert(name.to_owned(), value);
+        Ok(())
+    }
+
+    pub(crate) fn text(&self) -> Result<String> {
+        let text = self
+            .settings
+            .as_ref()
+            .ok_or_else(no_model_server)?
+            .to_string();
+        Ok(text
+            .replace("{env:", "\\u007benv:")
+            .replace("{file:", "\\u007bfile:"))
+    }
+
+    fn shown(&self, choice: Choice) -> Option<String> {
+        match choice {
+            Choice::Permission => Some(format!("permission {}", self.permission)),
+            Choice::Model => {
+                let model = std::slice::from_ref(self.model.as_ref()?);
+                Some(format!("model {}", readable(model)))
+            }
+            Choice::Effort => None,
+        }
+    }
+
+    fn summary(&self) -> String {
+        [Choice::Permission, Choice::Model]
+            .into_iter()
+            .filter_map(|choice| self.shown(choice))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+}
+
+fn no_model_server() -> Error {
+    Error::new(
+        ErrorCode::Internal,
+        "the agent has no model server, so it was not started",
+    )
+}
+
 pub struct Launch {
     pub program: PathBuf,
     pub arguments: Vec<String>,
@@ -133,17 +198,46 @@ pub struct Launch {
     pub added: Vec<AddedArguments>,
     pub set_by_arguments: Vec<Choice>,
     pub is_unrestricted: bool,
+    pub desk_sandbox: Option<String>,
+    pub dropped_arguments: Vec<String>,
+    pub replaced_environment: Vec<&'static str>,
+    pub ignored_project_files: &'static [&'static str],
+    pub(crate) config: Option<LaunchConfig>,
 }
 
 impl Launch {
     pub fn of(definition: &AgentDefinition, all_agents: Permission) -> Self {
         let flags = Family::of(definition).and_then(Family::options);
+        let permission = definition.permission.unwrap_or(all_agents);
         let mut arguments = Vec::new();
         let mut added = Vec::new();
         let mut set_by_arguments = Vec::new();
+        let inline = flags.and_then(|flags| flags.inline_config.as_ref());
+        let config = inline.map(|source| LaunchConfig {
+            source,
+            permission: (source.permission)(permission),
+            model: definition.model.clone(),
+            settings: None,
+        });
+        let desk_sandbox = flags.and_then(|flags| flags.desk_sandbox.as_ref());
+        let fitted = match desk_sandbox {
+            Some(sandbox) => (sandbox.fit)(&definition.arguments),
+            None => FittedArguments {
+                kept: definition.arguments.clone(),
+                dropped: Vec::new(),
+            },
+        };
+        let desk_sandbox = desk_sandbox.map(|sandbox| {
+            let words: Vec<String> = (sandbox.arguments)(permission)
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect();
+            let text = readable(&words);
+            arguments.extend(words);
+            text
+        });
         if let Some(flags) = flags {
-            let typed = options(&definition.arguments);
-            let permission = definition.permission.unwrap_or(all_agents);
+            let typed = options(&fitted.kept);
             for (choice, words) in [
                 (
                     Choice::Permission,
@@ -158,7 +252,7 @@ impl Launch {
                     definition
                         .model
                         .as_ref()
-                        .map(|value| vec![flags.model_flag.to_owned(), value.clone()])
+                        .map(|value| (flags.model)(value))
                         .unwrap_or_default(),
                 ),
                 (
@@ -172,26 +266,102 @@ impl Launch {
             ] {
                 if typed.iter().any(|option| (flags.sets)(choice, option)) {
                     set_by_arguments.push(choice);
-                } else if !words.is_empty() {
+                    continue;
+                }
+                let in_config = config.as_ref().and_then(|config| config.shown(choice));
+                let text: Vec<String> = (!words.is_empty())
+                    .then(|| readable(&words))
+                    .into_iter()
+                    .chain(in_config)
+                    .collect();
+                if !text.is_empty() {
                     added.push(AddedArguments {
                         choice,
-                        text: readable(&words),
+                        text: text.join(" "),
                     });
-                    arguments.extend(words);
                 }
+                arguments.extend(words);
             }
         }
-        arguments.extend(definition.arguments.iter().cloned());
+        arguments.extend(fitted.kept);
         let is_unrestricted =
             flags.is_some_and(|flags| options(&arguments).iter().any(flags.is_unrestricted));
+        let mut environment = definition.environment.clone();
+        let mut replaced_environment = Vec::new();
+        if let Some(inline) = inline {
+            let typed = |name: &str| {
+                environment
+                    .get(name)
+                    .map(OsString::from)
+                    .or_else(|| std::env::var_os(name))
+            };
+            if typed(inline.variable).is_some() {
+                replaced_environment.push(inline.variable);
+            }
+            replaced_environment.extend(
+                inline
+                    .environment
+                    .iter()
+                    .filter(|(name, value)| typed(name).is_some_and(|typed| typed != *value))
+                    .map(|(name, _)| *name),
+            );
+            environment.remove(inline.variable);
+            environment.extend(
+                inline
+                    .environment
+                    .iter()
+                    .map(|(name, value)| ((*name).to_owned(), (*value).to_owned())),
+            );
+        }
         Self {
             program: definition.program.clone(),
             arguments,
-            environment: definition.environment.clone(),
+            environment,
             added,
             set_by_arguments,
             is_unrestricted,
+            desk_sandbox,
+            dropped_arguments: fitted.dropped,
+            replaced_environment,
+            ignored_project_files: inline.map_or(&[], |inline| inline.ignored_project_files),
+            config,
         }
+    }
+
+    pub(crate) fn connect_model(
+        &mut self,
+        endpoint: impl FnOnce() -> Result<LoopbackEndpoint>,
+    ) -> Result<()> {
+        let Some(config) = &mut self.config else {
+            return Ok(());
+        };
+        let endpoint = endpoint()?;
+        let model = match &config.model {
+            Some(model) => model.clone(),
+            None => LlamaServer::new(endpoint).models()?.swap_remove(0),
+        };
+        check_served_model(&model)?;
+        config.settings = Some((config.source.settings)(
+            config.permission.clone(),
+            endpoint,
+            &model,
+        ));
+        Ok(())
+    }
+
+    pub(crate) fn load_rules(&mut self, worktree: &Path) -> Result<()> {
+        let rules = worktree.join(PROJECT_RULES);
+        match &mut self.config {
+            Some(config) if rules.is_file() => {
+                config.set("instructions", serde_json::json!([rules]))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    pub(crate) fn is_same_as(&self, other: &Self) -> bool {
+        let summary = |launch: &Self| launch.config.as_ref().map(LaunchConfig::summary);
+        self.command_line() == other.command_line() && summary(self) == summary(other)
     }
 
     pub fn resuming(
@@ -303,6 +473,11 @@ pub struct ReviewedAgent {
     is_found: bool,
     variables: Vec<String>,
     is_unrestricted: bool,
+    is_sandboxed_by_desk: bool,
+    dropped_arguments: Vec<String>,
+    config: Option<String>,
+    replaced_environment: Vec<&'static str>,
+    ignored_project_files: &'static [&'static str],
 }
 
 #[derive(Clone, Debug)]
@@ -331,6 +506,11 @@ impl LaunchReview {
                     is_found,
                     variables: launch.environment.keys().cloned().collect(),
                     is_unrestricted: launch.is_unrestricted,
+                    is_sandboxed_by_desk: launch.desk_sandbox.is_some(),
+                    dropped_arguments: launch.dropped_arguments,
+                    config: launch.config.as_ref().map(LaunchConfig::summary),
+                    replaced_environment: launch.replaced_environment,
+                    ignored_project_files: launch.ignored_project_files,
                 }
             })
             .collect();
@@ -367,6 +547,19 @@ impl fmt::Display for LaunchReview {
                 formatter.write_str("Toàn quyền: chạy lệnh và sửa tệp mà không hỏi.\n")?;
             }
             write!(formatter, "Lệnh: {}", agent.command_line)?;
+            if let Some(config) = &agent.config {
+                write!(formatter, "\nCấu hình: {config}")?;
+            }
+            if agent.is_sandboxed_by_desk {
+                formatter.write_str("\nSandbox do Desk giữ.")?;
+            }
+            if !agent.dropped_arguments.is_empty() {
+                write!(
+                    formatter,
+                    "\nBỏ qua tham số sandbox: {}",
+                    agent.dropped_arguments.join(", ")
+                )?;
+            }
             if !agent.is_found {
                 formatter.write_str("\nKhông tìm thấy chương trình trong PATH.")?;
             }
@@ -375,6 +568,20 @@ impl fmt::Display for LaunchReview {
                     formatter,
                     "\nBiến môi trường: {}",
                     agent.variables.join(", ")
+                )?;
+            }
+            if !agent.replaced_environment.is_empty() {
+                write!(
+                    formatter,
+                    "\nDesk thay biến: {}",
+                    agent.replaced_environment.join(", ")
+                )?;
+            }
+            if !agent.ignored_project_files.is_empty() {
+                write!(
+                    formatter,
+                    "\nKhông đọc từ repo: {}",
+                    agent.ignored_project_files.join(", ")
                 )?;
             }
         }
@@ -451,7 +658,13 @@ fn check_choices(definition: &AgentDefinition) -> Result<()> {
             )
         },
     )?;
+    let is_served = Family::of(definition)
+        .and_then(Family::options)
+        .is_some_and(|options| options.inline_config.is_some());
     if let Some(model) = &definition.model {
+        if is_served {
+            return check_served_model(model);
+        }
         require(
             model.starts_with(|first: char| first.is_ascii_alphanumeric())
                 && model.chars().all(|character| {
@@ -469,6 +682,19 @@ fn check_choices(definition: &AgentDefinition) -> Result<()> {
         )?;
     }
     Ok(())
+}
+
+fn check_served_model(model: &str) -> Result<()> {
+    require(
+        !model.is_empty() && !model.contains('#') && !model.chars().any(is_hidden),
+        ErrorCode::InvalidArgument,
+        || {
+            format!(
+                "the model name {} is invalid",
+                readable(&[model.to_owned()])
+            )
+        },
+    )
 }
 
 fn changed_environment(

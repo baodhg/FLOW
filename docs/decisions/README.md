@@ -28,5 +28,6 @@
 | [ADR-0022](ADR-0022-desk-handoff.md) | Giao việc thủ công từ bản bàn giao trong Desk | Đã chốt |
 | [ADR-0023](ADR-0023-declaration-chunks.md) | Cắt đoạn theo khai báo và cộng điểm tên định danh | Đã chốt |
 | [ADR-0024](ADR-0024-local-embeddings.md) | Tìm theo nghĩa bằng embedding chạy tại máy | Đã chốt |
+| [ADR-0025](ADR-0025-local-agents-in-sandbox.md) | M4 là agent dùng model tại máy chạy trong Desk, có sandbox | Đã chốt |
 
 Thêm ADR: lấy số kế tiếp, giữ các mục Bối cảnh, Quyết định, Hệ quả, thêm một dòng vào bảng này. Thay một quyết định thì viết ADR mới và đổi trạng thái bản cũ thành `Đã thay thế`.

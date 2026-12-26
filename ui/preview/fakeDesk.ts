@@ -6,6 +6,7 @@ import { handlers as inboxHandlers } from "./fake/inbox";
 import { handlers as mcpGatewayHandlers } from "./fake/mcp-gateway";
 import { handlers as sessionHistoryHandlers } from "./fake/session-history";
 import { askSource, handlers as askHandlers } from "./fake/ask";
+import { handlers as resourceHandlers } from "./fake/resources";
 import { handlers as agentUsageHandlers } from "./fake/agent-usage";
 
 interface Channel<Message> {
@@ -57,13 +58,14 @@ const agent = (name: string, family: AgentFamily | null, provider: string, enabl
   choices: models ? { models, efforts: ["low", "medium", "high"] } : null,
   added: [],
   set_by_arguments: [],
-  is_unrestricted: false,
+  is_unrestricted: false, desk_sandbox: family === "codex" ? "--sandbox read-only" : null, dropped_arguments: [], replaced_environment: [], ignored_project_files: [],
 });
 
 let agents: AgentList = {
   agents: [
     agent("claude", "claude", "Anthropic", true, ["opus", "sonnet", "haiku"]),
     agent("codex", "codex", "OpenAI", true, ["gpt-6.3-astra", "gpt-6.2"]),
+    { ...agent("opencode", "opencode", "local", true), choices: { models: ["Qwen3.5-9B-Q4_K_M.gguf"], efforts: [] }, desk_sandbox: "--standalone", ignored_project_files: ["opencode.json", "opencode.jsonc", ".opencode"] },
     agent("ollama", null, "local", true),
   ],
   permission: "ask",
@@ -328,9 +330,7 @@ const handlers: Record<string, Handler> = {
     localStorage.setItem("flow-preview-interface", JSON.stringify(interfaceState));
     return null;
   },
-  resources: () => ({ interval_seconds: 1, samples: [], pressure: "normal", core_groups: [] }),
-  resource_apps: () => ({ apps: [], total: 0, measuring: false }),
-  close_resources: () => null,
+  ...resourceHandlers,
   ...worktreeSetupHandlers,
   ...inboxHandlers,
   ...mcpGatewayHandlers,

@@ -1,3 +1,4 @@
+use std::fmt;
 use std::net::SocketAddr;
 use std::str::FromStr;
 use std::time::Duration;
@@ -39,6 +40,12 @@ impl FromStr for LoopbackEndpoint {
     }
 }
 
+impl fmt::Display for LoopbackEndpoint {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize, JsonSchema)]
 pub struct Timings {
     pub cache_n: usize,
@@ -76,7 +83,7 @@ pub struct Model {
 }
 
 #[derive(Debug)]
-pub(crate) struct Reply {
+pub struct Reply {
     pub missing_reasoning: bool,
     pub calls: Vec<serde_json::Value>,
     pub content: String,
@@ -139,7 +146,26 @@ impl LlamaServer {
         self.properties().map(|(model, _)| model)
     }
 
-    pub(crate) fn properties(&self) -> Result<(Model, usize)> {
+    pub fn models(&self) -> Result<Vec<String>> {
+        #[derive(Deserialize)]
+        struct Listing {
+            data: Vec<Entry>,
+        }
+        #[derive(Deserialize)]
+        struct Entry {
+            id: String,
+        }
+        let reply = self
+            .get("v1/models")
+            .map_err(|error| self.unreachable(error))?;
+        let listing: Listing = decode("v1/models", reply)?;
+        require(!listing.data.is_empty(), ErrorCode::ModelFailed, || {
+            "the model server lists no models".to_owned()
+        })?;
+        Ok(listing.data.into_iter().map(|entry| entry.id).collect())
+    }
+
+    pub fn properties(&self) -> Result<(Model, usize)> {
         #[derive(Deserialize)]
         struct Props {
             #[serde(default)]
@@ -255,7 +281,7 @@ impl LlamaServer {
         )
     }
 
-    pub(crate) fn generate(
+    pub fn generate(
         &self,
         mut request: serde_json::Value,
         budget: usize,

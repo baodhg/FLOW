@@ -43,11 +43,13 @@ impl ErrorCode {
             Self::CursorInvalid => Some("use next_cursor from the previous page of the same query"),
             Self::CursorStale => Some("run the search again without --cursor"),
             Self::BudgetTooSmall => Some("raise --budget"),
-            Self::WorkspaceUnreadable => Some("check --repo"),
             Self::ModelUnreachable => Some("start llama-server, or check the server address"),
             Self::ModelLoading => Some("wait for the model to finish loading, then try again"),
             Self::ModelContextTooSmall => Some("start llama-server with a larger --ctx-size"),
-            Self::InvalidArgument | Self::ModelFailed | Self::Internal => None,
+            Self::InvalidArgument
+            | Self::WorkspaceUnreadable
+            | Self::ModelFailed
+            | Self::Internal => None,
         }
     }
 }

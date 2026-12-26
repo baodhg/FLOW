@@ -24,6 +24,8 @@ export function agentName(agent: string, taken: string[]): string {
   return `${stem}-${number}`;
 }
 
+export const takenBranch = (message: string): string | undefined => /^branch (\S+) already exists$/.exec(message)?.[1];
+
 export function pastedText(text: string): string {
   const plain = text.replace(/\r\n?/g, "\n").replace(/[^\P{Cc}\n\t]/gu, "");
   return `${PASTE_START}${plain}${PASTE_END}`;
