@@ -5,6 +5,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
+use std::{sync::Arc, sync::PoisonError};
 
 use anyhow::{Context, Result, anyhow, bail};
 
@@ -12,12 +13,14 @@ const POLL_INTERVAL: Duration = Duration::from_millis(10);
 const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 static GIT_VERSION_CHECK: OnceLock<std::result::Result<(), String>> = OnceLock::new();
-static CONFIG_CACHE: OnceLock<Mutex<BTreeMap<std::path::PathBuf, CachedDriverOverrides>>> =
-    OnceLock::new();
+type DriverSlot = Arc<Mutex<Option<CachedDriverOverrides>>>;
+static CONFIG_CACHE: OnceLock<Mutex<BTreeMap<std::path::PathBuf, DriverSlot>>> = OnceLock::new();
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ConfigFileStamp {
     path: std::path::PathBuf,
+    #[cfg(unix)]
+    identity: Option<(u64, u64, i64, i64)>,
     length: Option<u64>,
     modified: Option<std::time::SystemTime>,
 }
@@ -32,6 +35,11 @@ impl ConfigFileStamp {
         let metadata = std::fs::metadata(&path).ok();
         Self {
             path,
+            #[cfg(unix)]
+            identity: metadata.as_ref().map(|meta| {
+                use std::os::unix::fs::MetadataExt;
+                (meta.dev(), meta.ino(), meta.ctime(), meta.ctime_nsec())
+            }),
             length: metadata.as_ref().map(std::fs::Metadata::len),
             modified: metadata.and_then(|metadata| metadata.modified().ok()),
         }
@@ -45,7 +53,7 @@ impl ConfigFileStamp {
 #[derive(Clone)]
 struct CachedDriverOverrides {
     origins: Vec<ConfigFileStamp>,
-    overrides: Vec<String>,
+    overrides: Arc<[String]>,
 }
 
 #[derive(Debug)]
@@ -124,7 +132,7 @@ pub fn run_git(args: &[&str], directory: &Path, limit: Duration) -> Result<Finis
         "-c",
         "color.ui=false",
     ]);
-    for setting in overrides {
+    for setting in overrides.iter() {
         command.arg("-c").arg(setting);
     }
     command
@@ -141,26 +149,56 @@ pub fn run_git(args: &[&str], directory: &Path, limit: Duration) -> Result<Finis
     run_command(command, "git", directory, limit)
 }
 
-fn cached_driver_overrides(directory: &Path, limit: Duration) -> Result<Vec<String>> {
+fn cached_driver_overrides(directory: &Path, limit: Duration) -> Result<Arc<[String]>> {
     let cache = CONFIG_CACHE.get_or_init(|| Mutex::new(BTreeMap::new()));
-    let mut cache = cache
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(cached) = cache.get(directory)
+    let slot = {
+        let mut entries = cache.lock().unwrap_or_else(PoisonError::into_inner);
+        entries.entry(directory.to_path_buf()).or_default().clone()
+    };
+    let mut entry = slot.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(cached) = entry.as_ref()
         && cached
             .origins
             .iter()
             .all(|origin| origin.current() == *origin)
     {
-        return Ok(cached.overrides.clone());
+        return Ok(Arc::clone(&cached.overrides));
     }
-    cache.remove(directory);
+    *entry = None;
+    let result = load_driver_overrides(directory, limit, &mut entry);
+    if entry.is_none() {
+        let mut entries = cache.lock().unwrap_or_else(PoisonError::into_inner);
+        if Arc::strong_count(&slot) == 2 {
+            entries.remove(directory);
+        }
+    }
+    result
+}
+
+fn load_driver_overrides(
+    directory: &Path,
+    limit: Duration,
+    entry: &mut Option<CachedDriverOverrides>,
+) -> Result<Arc<[String]>> {
+    let marker = ConfigFileStamp::from_path(directory.join(".git"));
     let paths = git_config_paths(directory, limit)?;
     let before = config_file_stamps_for_paths(&paths);
     let (output, overrides) = configured_driver_overrides(directory, limit)?;
     let after = config_file_stamps_for_paths(&paths);
-    if let Some(entry) = config_cache_entry(&paths, before, &output, after, overrides.clone()) {
-        cache.insert(directory.to_path_buf(), entry);
+    let overrides = Arc::from(overrides);
+    if marker.length.is_some()
+        && marker.current() == marker
+        && let Some(mut cached) = config_cache_entry(
+            directory,
+            &paths,
+            before,
+            &output,
+            after,
+            Arc::clone(&overrides),
+        )
+    {
+        cached.origins.push(marker);
+        *entry = Some(cached);
     }
     Ok(overrides)
 }
@@ -254,11 +292,6 @@ fn config_keys(output: &str) -> Vec<String> {
         .collect()
 }
 
-fn config_file_stamps(output: &str) -> Option<Vec<ConfigFileStamp>> {
-    config_source_paths(output)
-        .map(|paths| paths.into_iter().map(ConfigFileStamp::from_path).collect())
-}
-
 fn config_source_paths(output: &str) -> Option<BTreeSet<std::path::PathBuf>> {
     let values = output.split('\0').collect::<Vec<_>>();
     if values.len() % 2 != 1 {
@@ -290,26 +323,24 @@ fn config_file_stamps_for_paths(paths: &[std::path::PathBuf]) -> Vec<ConfigFileS
 }
 
 fn config_cache_entry(
+    directory: &Path,
     paths: &[std::path::PathBuf],
     before: Vec<ConfigFileStamp>,
     output: &str,
     after: Vec<ConfigFileStamp>,
-    overrides: Vec<String>,
+    overrides: Arc<[String]>,
 ) -> Option<CachedDriverOverrides> {
     if before != after {
         return None;
     }
-    let reported = config_file_stamps(output)?
-        .into_iter()
-        .map(|origin| origin.path)
-        .collect::<BTreeSet<_>>();
-    let mut watched = paths.iter().cloned().collect::<BTreeSet<_>>();
-    if !reported.is_subset(&watched) {
+    let reported = config_source_paths(output)?;
+    if !reported
+        .iter()
+        .all(|origin| paths.contains(&directory.join(origin)))
+    {
         return None;
     }
-    watched.extend(reported);
-    let watched = watched.into_iter().collect::<Vec<_>>();
-    if config_file_stamps_for_paths(&watched) != after {
+    if config_file_stamps_for_paths(paths) != after {
         return None;
     }
     Some(CachedDriverOverrides {
@@ -505,18 +536,18 @@ mod tests {
             vec!["filter.sample.clean", "core.hooksPath"]
         );
         assert_eq!(
-            config_file_stamps(output),
-            Some(vec![
-                ConfigFileStamp::from_path("/repo/.git/config"),
-                ConfigFileStamp::from_path("/tmp/extra")
-            ])
+            config_source_paths(output),
+            Some(BTreeSet::from([
+                "/repo/.git/config".into(),
+                "/tmp/extra".into()
+            ]))
         );
     }
 
     #[test]
     fn include_configs_remain_uncached() {
         let output = "file:/repo/.git/config\0includeif.gitdir:/repo/.git.path\0";
-        assert!(config_file_stamps(output).is_none());
+        assert!(config_source_paths(output).is_none());
     }
 
     #[test]
@@ -551,7 +582,15 @@ mod tests {
         assert!(status.success());
         let paths = git_config_paths(directory.path(), Duration::from_secs(5)).unwrap();
         let before = config_file_stamps_for_paths(&paths);
-        let entry = config_cache_entry(&paths, before.clone(), "", before, Vec::new()).unwrap();
+        let entry = config_cache_entry(
+            directory.path(),
+            &paths,
+            before.clone(),
+            "",
+            before,
+            Arc::from([]),
+        )
+        .unwrap();
         assert!(
             entry
                 .origins
@@ -570,6 +609,100 @@ mod tests {
                 .iter()
                 .any(|origin| origin.path.ends_with("config.worktree") && origin.length.is_none())
         );
+    }
+
+    #[test]
+    fn đổi_đích_git_thì_không_dùng_lại_cấu_hình_cũ() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().canonicalize().unwrap();
+        for name in ["first", "second"] {
+            let repo = directory.join(name);
+            assert!(
+                Command::new("git")
+                    .args(["init", "-q"])
+                    .arg(&repo)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+            let git = repo.join(".git");
+            fs::write(
+                git.join("config"),
+                format!("[filter \"{name}\"]\n clean = disabled\n"),
+            )
+            .unwrap();
+            fs::write(
+                directory.join(".git"),
+                format!("gitdir: {}\n", git.display()),
+            )
+            .unwrap();
+            let settings = cached_driver_overrides(&directory, Duration::from_secs(5)).unwrap();
+            assert_eq!(settings[0], format!("filter.{name}.clean="));
+        }
+    }
+
+    #[test]
+    fn giữ_khóa_một_cây_không_chặn_cây_khác() {
+        let root = tempfile::tempdir().unwrap();
+        let first = root.path().canonicalize().unwrap().join("one");
+        let second = root.path().canonicalize().unwrap().join("two");
+        for path in [&first, &second] {
+            assert!(
+                Command::new("git")
+                    .args(["init", "-q"])
+                    .arg(path)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        }
+        cached_driver_overrides(&first, Duration::from_secs(5)).unwrap();
+        let slot = CONFIG_CACHE.get().unwrap().lock().unwrap()[&first].clone();
+        let guard = slot.lock().unwrap();
+        let (send, receive) = std::sync::mpsc::channel();
+        let worker = thread::spawn(move || {
+            let _ = send.send(cached_driver_overrides(&second, Duration::from_secs(5)));
+        });
+        let result = receive.recv_timeout(Duration::from_secs(5));
+        drop(guard);
+        worker.join().unwrap();
+        result.unwrap().unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hai_agent_dùng_chung_cấu_hình_đến_khi_tệp_đổi() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().canonicalize().unwrap();
+        assert!(
+            Command::new("git")
+                .args(["init", "-q"])
+                .current_dir(&directory)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let config = directory.join(".git/config");
+        fs::write(&config, "[filter \"test\"]\n clean = disabled\n").unwrap();
+        let load = || cached_driver_overrides(&directory, Duration::from_secs(5)).unwrap();
+        let first = load();
+        let second = load();
+        assert_eq!(first.len(), 1);
+        assert!(Arc::ptr_eq(&first, &second));
+        let replacement = directory.join("next");
+        fs::write(&replacement, "[filter \"next\"]\n clean = disabled\n").unwrap();
+        let modified = fs::metadata(&config).unwrap().modified().unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&replacement)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        fs::rename(replacement, &config).unwrap();
+        assert_eq!(load()[0], "filter.next.clean=");
+        fs::write(&config, "").unwrap();
+        assert!(load().is_empty());
+        assert_eq!(first[0], "filter.test.clean=");
     }
 
     #[test]
@@ -593,7 +726,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            cached_driver_overrides(directory.path(), Duration::from_secs(5)).unwrap(),
+            cached_driver_overrides(directory.path(), Duration::from_secs(5))
+                .unwrap()
+                .as_ref(),
             ["filter.x.clean="]
         );
     }
@@ -610,11 +745,12 @@ mod tests {
         let output = format!("file:{}\0filter.x.clean\0", path.display());
         assert!(
             config_cache_entry(
+                directory.path(),
                 &paths,
                 before,
                 &output,
                 after,
-                vec!["filter.x.clean=".to_owned()]
+                Arc::from(["filter.x.clean=".to_owned()])
             )
             .is_none()
         );
