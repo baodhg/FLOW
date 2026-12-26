@@ -89,11 +89,18 @@ pub fn remove_stale_files(folder: &Path) {
     };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        let owner = name
-            .to_str()
-            .and_then(|name| name.strip_prefix(FILE_START)?.split('-').next())
-            .and_then(|owner| owner.parse::<i32>().ok());
+        let owner = name.to_str().and_then(|name| {
+            let (owner, number) = name
+                .strip_prefix(FILE_START)?
+                .strip_suffix(".json")?
+                .split_once('-')?;
+            let pid = owner.parse::<i32>().ok()?;
+            let index = number.parse::<u64>().ok()?;
+            (pid > 0 && index > 0 && name == format!("{FILE_START}{pid}-{index}.json"))
+                .then_some(pid)
+        });
         if let Some(owner) = owner
+            && entry.file_type().is_ok_and(|kind| kind.is_file())
             && kill(Pid::from_raw(owner), None) == Err(Errno::ESRCH)
         {
             drop(SessionFile(entry.path()));
