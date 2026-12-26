@@ -37,6 +37,7 @@ FLOW/
 | `desk/src/` | Cửa sổ, thư mục đã chọn, lệnh IPC gọi lõi | Đọc tệp hoặc chạy lệnh trực tiếp | `snake_case.rs` |
 | `desk/src/agent_launch/` | Quy ước của từng CLI agent | Khởi chạy tiến trình và đọc cấu hình | `snake_case.rs` |
 | `desk/src/agents/` | Cấu hình, danh mục và vòng đời phiên agent của Desk | Lệnh IPC và cú pháp CLI | `snake_case.rs` |
+| `desk/src/agents/supervisor/` | Trạng thái tiến trình và hoạt động của phiên agent | Cấu hình và cờ riêng của CLI | `snake_case.rs` |
 | `desk/tests/` | Test lệnh IPC và cấu hình an toàn | Test của lõi | Theo phần được kiểm |
 | `desk/capabilities/` | Lệnh mà mỗi cửa sổ được gọi | Quyền của Tauri mà app không dùng | Tên cửa sổ, `.json` |
 | `desk/icons/` | Icon của ứng dụng | Icon trong giao diện | `icon` |
@@ -189,19 +190,22 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/folder.rs` | Giữ thư mục người dùng đã chọn |
 | `desk/src/updates.rs` | Kiểm tra bản phát hành, so phiên bản và mở đúng trang tag đã kiểm |
 | `desk/src/inbox.rs` | Hộp tin: sinh mục khi phiên agent đổi trạng thái, lưu 200 mục, đọc và ghi phần `inbox` của cài đặt |
-| `desk/src/places.rs` | Hai vùng thư mục được phép, đổi mã worktree thành thư mục trong đó |
+| `desk/src/places.rs` | Hai vùng thư mục được phép, đổi mã worktree thành thư mục từ cùng lần đọc thư mục đã chọn |
 | `desk/src/private_file.rs` | Thay một tệp JSON trong thư mục dữ liệu bằng tệp tạm quyền `0600` rồi đổi tên |
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
 | `desk/src/agents.rs` | Điều phối worktree, setup, mở phiên, tiếp tục và archive |
+| `desk/src/agents/supervisor/lifecycle.rs` | Hợp nhất trạng thái tiến trình và hoạt động từ hook để xác định vòng đời phiên |
 | `desk/src/agents/supervisor.rs` | Vòng đời phiên, PTY, mã phiên từ hook, trạng thái và dừng tiến trình của agent |
-| `desk/src/agents/registry.rs` | Định nghĩa, cài đặt và danh sách agent, giữ danh sách model theo tên agent và chương trình |
+| `desk/src/agents/registry.rs` | Định nghĩa, cài đặt và danh sách agent |
+| `desk/src/agents/catalog.rs` | Dùng chung lượt dò đang chạy, giữ danh mục trong bộ nhớ và tra năng lực theo mã model |
+| `desk/src/agent_launch/selection.rs` | Chọn tốc độ, suy luận và quyền theo model và tham số còn lại sau lọc, giữ lựa chọn theo phiên |
 | `desk/src/agent_launch/adapter.rs` | Nhận diện họ agent và khai báo các khả năng độc lập của từng CLI |
 | `desk/src/agent_launch/claude.rs` | Model, cờ, cách tiếp tục phiên, cấu hình MCP, vùng ghi và mạng của Claude |
 | `desk/src/agent_launch/codex.rs` | Model, cờ, cách tiếp tục phiên, cấu hình MCP, vùng ghi và mạng của Codex |
 | `desk/src/agent_launch/opencode.rs` | Cấu hình sinh sẵn, cờ, cách tiếp tục phiên, vùng ghi và mạng của opencode với model tại máy |
 | `desk/src/agent_launch.rs` | Ghép dòng lệnh agent từ quyền, model, effort và tham số; kiểm thay đổi và soạn nội dung hộp xác nhận |
 | `desk/src/agent_hooks.rs` | Cài và gỡ hook agent, sao lưu cấu hình, ghi và đọc trạng thái trong thư mục dữ liệu Desk |
-| `desk/src/model_catalog.rs` | Chạy probe model cố định cho Claude và Codex theo yêu cầu trong Cài đặt Agents |
+| `desk/src/model_catalog.rs` | Đọc danh mục, alias, mức suy luận và hạng dịch vụ theo model bằng probe cố định cho Claude và Codex theo yêu cầu trong Cài đặt Agents |
 | `desk/src/probe.rs` | Chạy một chương trình có hạn giờ và giới hạn đầu ra, trao đổi từng dòng rồi dừng cả nhóm tiến trình |
 | `desk/src/handoffs.rs` | Đọc kho bàn giao của repo gốc và xác định worktree đúng nhánh |
 | `desk/src/mcp_servers.rs` | Mục FLOW theo worktree, trạng thái quyền từng repo và danh sách server MCP dùng chung trong tệp cài đặt; bật theo agent và repo, chuyển từ agent về FLOW |
@@ -284,7 +288,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/branchTrail.test.ts` | Test dòng nhánh, danh sách nhánh và chế độ diff |
 | `ui/src/agentUsage.ts` | Gộp token theo giờ, ngày, agent, model, worktree và phiên; tình trạng ảnh chụp hạn mức |
 | `ui/src/agentUsage.test.ts` | Test tổng các cột, so với khoảng trước, phần gộp và hạn mức cũ |
-| `ui/src/ask.ts` | Trạng thái một câu hỏi, tên bước, lý do loại ý và trần đã chạm |
+| `ui/src/ask.ts` | Khoá lịch sử theo thư mục và worktree, trạng thái một câu hỏi, tên bước, lý do loại ý và trần đã chạm |
 | `ui/src/ask.test.ts` | Test bước, thời gian từng bước, dừng và sự kiện tới muộn |
 | `ui/src/modelState.ts` | Chữ, dấu và nhịp hỏi lại của trạng thái model |
 | `ui/src/modelState.test.ts` | Test bốn trạng thái, lúc chưa hỏi xong và nhịp hỏi lại |
@@ -397,7 +401,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/CommentsPanel.tsx` | Khung Nhận xét: chép hoặc gửi cho agent |
 | `ui/src/screens/skipLabels.ts` | Tên tiếng Việt của lý do bỏ qua |
 | `ui/src/screens/useCodeSearch.ts` | Câu tìm, phạm vi và chỗ khớp đang đứng |
-| `ui/src/screens/useAsk.ts` | Các câu đã hỏi, câu đang chạy, hỏi và dừng |
+| `ui/src/screens/useAsk.ts` | Câu hỏi và bản nháp theo thư mục và worktree. Chỉ một lượt chạy trong Desk, chỉ cây đang hỏi được dừng lượt đó |
 | `ui/src/screens/useInterface.ts` | Nối một phần bố cục với tệp cài đặt |
 | `ui/src/screens/useNarrow.ts` | Nhận biết cửa sổ hẹp |
 | `ui/src/screens/useStable.ts` | Giữ một hàm không đổi giữa các lần vẽ |

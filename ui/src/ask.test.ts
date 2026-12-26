@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyEvent, elapsed, projectFacts, toSteps } from "./ask.ts";
+import { askActivity, askScope, updateAsk, applyEvent, elapsed, projectFacts, toSteps } from "./ask.ts";
 import type { AskEntry, AskEvent, AskReport } from "./ask.ts";
 
 const started: AskEntry = { id: "1", question: "?", worktree: ".", place: "main", startedAt: 1000, steps: [], state: "running" };
@@ -50,4 +50,33 @@ test("câu trả lời giữ số luật và ghi nhớ đã đưa vào, bỏ lo�
     ["ghi nhớ", 5],
   ]);
   assert.deepEqual(projectFacts(undefined), []);
+});
+
+test("cùng mã cây ở hai repo không dùng chung bản nháp, bước đến muộn hay câu hỏi lại", () => {
+  const a = askScope("/a", ".");
+  const b = askScope("/b", ".");
+  const other = askScope("/a", "other");
+  let history = updateAsk(new Map(), a, () => ({ entries: [started], draft: "A" }));
+  history = updateAsk(history, b, () => ({ entries: [{ ...started, id: "2" }], draft: "B" }));
+  history = updateAsk(history, a, (state) => ({ ...state, entries: state.entries.map((item) => applyEvent(item, read, 3000)) }));
+  assert.equal(history.get(a)?.entries[0]?.steps.length, 1);
+  assert.equal(history.get(b)?.entries[0]?.steps.length, 0);
+  assert.equal(history.get(b)?.draft, "B");
+  assert.equal(history.get(a)?.draft, "A");
+  assert.equal(history.has(other), false);
+  assert.notEqual(askScope("/a/b", "c"), askScope("/a", "b/c"));
+});
+
+test("cây khác giữ nháp và không thể hỏi đè hay dừng lượt đang chạy", () => {
+  const a = askScope("/a", ".");
+  const b = askScope("/b", ".");
+  const active = updateAsk(new Map(), a, () => ({ entries: [started], draft: "" }));
+  const history = updateAsk(active, b, () => ({ entries: [], draft: "B" }));
+  assert.deepEqual(askActivity(history, a), { running: started, busyElsewhere: undefined });
+  assert.deepEqual(askActivity(history, b), { running: undefined, busyElsewhere: "main" });
+  assert.equal(history.get(b)?.draft, "B");
+  for (const state of ["answered", "failed", "cancelled", "insufficient"] as const) {
+    const ended = updateAsk(history, a, () => ({ entries: [{ ...started, state }], draft: "" }));
+    assert.deepEqual(askActivity(ended, b), { running: undefined, busyElsewhere: undefined });
+  }
 });

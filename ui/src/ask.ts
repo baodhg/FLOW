@@ -118,3 +118,24 @@ export const toSteps = ({ steps, state, startedAt, endedAt }: AskEntry): Step[] 
           state: index === steps.length - 1 ? LAST_STEP[state] : "done",
         };
       });
+
+export interface AskHistory {
+  entries: AskEntry[];
+  draft: string;
+}
+
+export const askScope = (root: string | undefined, worktree: string) => JSON.stringify([root, worktree]);
+
+export function updateAsk(all: ReadonlyMap<string, AskHistory>, scope: string, change: (state: AskHistory) => AskHistory) {
+  return new Map(all).set(scope, change(all.get(scope) ?? { entries: [], draft: "" }));
+}
+
+export function askActivity(all: ReadonlyMap<string, AskHistory>, scope: string) {
+  for (const [key, { entries }] of all) {
+    const active = entries.findLast((entry) => entry.state === "running");
+    if (active) return key === scope
+      ? { running: active, busyElsewhere: undefined }
+      : { running: undefined, busyElsewhere: active.place };
+  }
+  return { running: undefined, busyElsewhere: undefined };
+}

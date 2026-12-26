@@ -72,6 +72,9 @@
         },
         "provider": {
           "type": "string"
+        },
+        "speed": {
+          "$ref": "#/$defs/Speed"
         }
       },
       "additionalProperties": true,
@@ -89,6 +92,14 @@
         "ask",
         "auto",
         "full_access"
+      ]
+    },
+    "Speed": {
+      "type": "string",
+      "enum": [
+        "inherit",
+        "standard",
+        "fast"
       ]
     }
   }

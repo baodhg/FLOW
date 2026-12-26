@@ -167,8 +167,12 @@ impl AgentSandbox {
     }
 }
 
-pub(crate) fn failure(exit_code: u32, output: &OutputCopy) -> Option<String> {
-    if !FAILED_EXIT_CODES.contains(&exit_code) || output.discarded > 0 {
+pub(crate) fn failure(exit_code: u32, output: impl FnOnce() -> OutputCopy) -> Option<String> {
+    if !FAILED_EXIT_CODES.contains(&exit_code) {
+        return None;
+    }
+    let output = output();
+    if output.discarded > 0 {
         return None;
     }
     let printed = String::from_utf8_lossy(&output.bytes);

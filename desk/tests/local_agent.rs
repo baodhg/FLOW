@@ -677,3 +677,19 @@ fn opencode_có_sẵn_trong_danh_sách_và_tiếp_tục_phiên_bằng_cờ_sessi
     assert!(choices.models.is_empty() && choices.efforts.is_empty());
     Ok(())
 }
+
+#[test]
+fn đổi_địa_chỉ_máy_chủ_loại_danh_mục_cũ_ngay_khi_liệt_kê() -> TestResult {
+    let address = model_server("200 OK", SERVED)?;
+    let bench = Bench::new(&address, |_| {})?;
+    let registry = bench.registry();
+    let listed = registry.refresh_model_catalog("opencode")?;
+    assert!(listed.agents[0].model_catalog_refreshed_at_ms.is_some());
+    registry
+        .settings_file()
+        .set_interface("model.endpoint", json!("127.0.0.1:1"))?;
+    let agent = registry.list()?.agents.remove(0);
+    assert!(agent.choices.unwrap().models.is_empty());
+    assert!(agent.model_catalog_refreshed_at_ms.is_none());
+    Ok(())
+}
