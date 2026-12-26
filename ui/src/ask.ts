@@ -8,6 +8,13 @@ export interface AskCitation {
   quote: string;
 }
 
+export function citationLine(citation: AskCitation, lines: string[]) {
+  const { start_line: start, end_line: end, quote } = citation;
+  if (start < 1 || end < start || end > lines.length) return undefined;
+  const text = lines.slice(start - 1, end).map((line) => line.replaceAll("\t", " ").replace(/[\p{Cc}\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/gu, "")).join("\n");
+  return text === quote ? start : undefined;
+}
+
 export interface AskReport {
   status: "answered" | "insufficient";
   statements: { text: string; citations: AskCitation[] }[];

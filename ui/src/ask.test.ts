@@ -1,12 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askActivity, askScope, updateAsk, applyEvent, elapsed, projectFacts, toSteps } from "./ask.ts";
+import { citationLine, askActivity, askScope, updateAsk, applyEvent, elapsed, projectFacts, toSteps } from "./ask.ts";
 import type { AskEntry, AskEvent, AskReport } from "./ask.ts";
 
 const started: AskEntry = { id: "1", question: "?", worktree: ".", place: "main", startedAt: 1000, steps: [], state: "running" };
 const read: AskEvent = { kind: "step", step: { tool: "read", target: "src/deep/loan.rs:3-9" } };
 const check: AskEvent = { kind: "step", step: { tool: "check", target: "" } };
 const complete = (status: AskReport["status"]) => ({ kind: "complete", answer: { data: { status } }, project: { rules: 2, plans: 0, memory: 5 } }) as AskEvent;
+
+test("chỉ đánh dấu khi nguyên văn cả khoảng trích dẫn còn đúng tại vị trí cũ", () => {
+  const citation = { path: "a", start_line: 2, end_line: 3, quote: " a\nb" };
+  assert.equal(citationLine(citation, ["", "\ta", "b", "new"]), 2);
+  assert.equal(citationLine(citation, ["", " a", "changed"]), undefined);
+  assert.equal(citationLine(citation, ["", " a"]), undefined);
+  assert.equal(citationLine(citation, [" a", "b"]), undefined);
+  assert.equal(citationLine({ ...citation, start_line: 0 }, []), undefined);
+});
 
 test("mỗi bước xong có thời gian riêng và chỉ bước cuối đang chạy", () => {
   const entry = applyEvent(applyEvent(started, read, 4000), check, 9000);
