@@ -685,27 +685,8 @@ fn flow_server(
     directory: Option<&Path>,
 ) -> Result<ServerDraft> {
     let invalid = |message| Error::new(ErrorCode::InvalidArgument, message);
-    let canonical = |folder: &Path| {
-        folder
-            .canonicalize()
-            .map_err(|error| invalid("cannot resolve FLOW MCP folder").caused_by(error))
-    };
-    let root = canonical(root)?;
-    let tree = canonical(worktree)?;
-    if tree != root {
-        let parent = directory
-            .ok_or_else(|| invalid("choose a worktree directory before using FLOW MCP"))?;
-        require(
-            canonical(parent)? == parent && tree != parent && tree.starts_with(parent),
-            ErrorCode::InvalidArgument,
-            || "FLOW MCP session is outside the chosen worktree directory".to_owned(),
-        )?;
-    }
-    require(
-        tree == worktree && canonical(run_in)?.starts_with(&tree),
-        ErrorCode::InvalidArgument,
-        || "FLOW MCP session folder does not match the worktree".to_owned(),
-    )?;
+    let arguments = flow_arguments(root, worktree, run_in, directory)
+        .unwrap_or_else(|reason| vec!["--flow-mcp-denied".to_owned(), reason.to_owned()]);
     let executable = std::env::current_exe()
         .map_err(|error| invalid("cannot locate Desk for FLOW MCP").caused_by(error))?;
     let path = |p: &Path| {
@@ -717,11 +698,36 @@ fn flow_server(
         name,
         connection: McpConnection::Command {
             program: path(&executable)?,
-            arguments: vec!["--flow-mcp".to_owned(), path(&root)?, path(&tree)?],
+            arguments,
         },
         environment: BTreeMap::new(),
         headers: BTreeMap::new(),
     })
+}
+
+fn flow_arguments(
+    root: &Path,
+    worktree: &Path,
+    run_in: &Path,
+    directory: Option<&Path>,
+) -> std::result::Result<Vec<String>, &'static str> {
+    let canonical = |folder: &Path| folder.canonicalize().map_err(|_| "invalid");
+    let root = canonical(root)?;
+    let tree = canonical(worktree)?;
+    if tree != root {
+        let parent = directory.ok_or("unset")?;
+        if canonical(parent)? != parent || tree == parent || !tree.starts_with(parent) {
+            return Err("outside");
+        }
+    }
+    if tree != worktree || !canonical(run_in)?.starts_with(&tree) {
+        return Err("invalid");
+    }
+    Ok(vec![
+        "--flow-mcp".to_owned(),
+        root.to_str().ok_or("invalid")?.to_owned(),
+        tree.to_str().ok_or("invalid")?.to_owned(),
+    ])
 }
 
 fn no_server(name: &str) -> String {

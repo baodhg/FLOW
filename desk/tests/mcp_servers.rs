@@ -907,7 +907,7 @@ fn worktree_bench() -> (Bench, String, String) {
 }
 
 #[cfg(test)]
-fn assert_flow_delivery(bench: &Bench, agent: &str, root: &str, tree: &str) {
+fn assert_flow_delivery(bench: &Bench, agent: &str, expected: &[&str]) {
     let executable = std::env::current_exe().unwrap();
     if agent == "claude" {
         let bytes = fs::read(bench.at("bin/claude.config")).unwrap();
@@ -915,7 +915,7 @@ fn assert_flow_delivery(bench: &Bench, agent: &str, root: &str, tree: &str) {
         let entries = &config["mcpServers"];
         assert_eq!(entries["flow"]["command"], "npx");
         assert_eq!(entries["flow-2"]["command"], json!(executable));
-        assert_eq!(entries["flow-2"]["args"], json!(["--flow-mcp", root, tree]));
+        assert_eq!(entries["flow-2"]["args"], json!(expected));
     } else {
         let words = fs::read_to_string(bench.at("bin/codex.arguments")).unwrap();
         assert!(words.contains("mcp_servers.flow="));
@@ -931,7 +931,7 @@ fn assert_flow_delivery(bench: &Bench, agent: &str, root: &str, tree: &str) {
             args.iter()
                 .map(|arg| arg.as_str().unwrap())
                 .collect::<Vec<_>>(),
-            ["--flow-mcp", root, tree]
+            expected
         );
     }
 }
@@ -939,10 +939,15 @@ fn assert_flow_delivery(bench: &Bench, agent: &str, root: &str, tree: &str) {
 #[test]
 fn flow_mcp_đi_theo_worktree_khi_mở_và_tiếp_tục_cả_hai_agent() {
     let (bench, root, tree) = worktree_bench();
+    check_start_and_resume(&bench, &tree, &["--flow-mcp", &root, &tree]);
+}
+
+#[cfg(test)]
+fn check_start_and_resume(bench: &Bench, tree: &str, expected: &[&str]) {
     let original = bench.saved();
     for agent in ["claude", "codex"] {
-        let (runtime, id) = launched(&bench, &tree, agent);
-        assert_flow_delivery(&bench, agent, &root, &tree);
+        let (runtime, id) = launched(bench, tree, agent);
+        assert_flow_delivery(bench, agent, expected);
         runtime.supervisor.stop(id).unwrap();
         let done = bench.at(&format!("bin/{agent}.done"));
         fs::remove_file(&done).unwrap();
@@ -956,7 +961,7 @@ fn flow_mcp_đi_theo_worktree_khi_mở_và_tiếp_tục_cả_hai_agent() {
                 title: "test".to_owned(),
                 folder: sub.to_str().unwrap().to_owned(),
                 folder_exists: true,
-                worktree: Some(tree.clone()),
+                worktree: Some(tree.to_owned()),
                 branch: None,
                 last_active_at: 0,
                 turns: 1,
@@ -964,31 +969,81 @@ fn flow_mcp_đi_theo_worktree_khi_mở_và_tiếp_tục_cả_hai_agent() {
             })
             .unwrap();
         wait_for("agent did not resume", || done.exists());
-        assert_flow_delivery(&bench, agent, &root, &tree);
+        assert_flow_delivery(bench, agent, expected);
         runtime.supervisor.stop(session.id).unwrap();
     }
     assert_eq!(bench.saved(), original);
 }
 
 #[test]
-fn flow_mcp_từ_chối_worktree_ngoài_thư_mục_được_chọn_dù_có_liên_kết_tượng_trưng() {
+fn ngoài_phạm_vi_vẫn_mở_và_tiếp_tục_hai_agent_cùng_server_đã_dán() {
     let (bench, _, tree) = worktree_bench();
-    let file = SettingsFile::new(bench.at("settings.json"));
-    let registry = AgentRegistry::over(file, SearchPath::inherited());
     let allowed = bench.at("allowed");
     fs::create_dir_all(&allowed).unwrap();
-    registry.set_worktree_directory(&allowed).unwrap();
     let link = allowed.join("link");
     std::os::unix::fs::symlink(&tree, &link).unwrap();
-    let runtime = AgentRuntime::new(registry).sharing(bench.mcp.clone());
-    for from in [Path::new(&tree), &link] {
-        let result = runtime.create_and_start(&AgentRequest {
-            agent: "codex",
-            from,
-            place: &AgentPlace::Here,
-            run_setup: false,
-        });
-        assert!(result.is_err_and(|error| error.to_string().contains("worktree directory")));
+    let mut settings = bench.saved();
+    settings["worktree_directory"] = json!(allowed.canonicalize().unwrap());
+    fs::write(bench.at("settings.json"), settings.to_string()).unwrap();
+    for from in [tree.as_str(), link.to_str().unwrap()] {
+        check_start_and_resume(&bench, from, &["--flow-mcp-denied", "outside"]);
+    }
+    settings
+        .as_object_mut()
+        .unwrap()
+        .remove("worktree_directory");
+    fs::write(bench.at("settings.json"), settings.to_string()).unwrap();
+    check_start_and_resume(&bench, &tree, &["--flow-mcp-denied", "unset"]);
+}
+
+#[test]
+fn từ_chối_mọi_công_cụ_kèm_lý_do_không_trả_mã() {
+    use std::process::Stdio;
+    for (reason, expected) in [
+        ("outside", "outside"),
+        ("unset", "choose"),
+        ("invalid", "resolve"),
+    ] {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_flow-desk"))
+            .args(["--flow-mcp-denied", reason])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}});
+        let ready = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
+        writeln!(input, "{init}\n{ready}").unwrap();
+        for (i, name) in ["flow_status", "flow_search", "flow_context"]
+            .iter()
+            .enumerate()
+        {
+            let req = json!({"jsonrpc":"2.0","id":i+2,"method":"tools/call","params":{"name":name,"arguments":{}}});
+            writeln!(input, "{req}").unwrap();
+        }
+        drop(input);
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success());
+        let lines = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(lines.lines().count(), 4);
+        for line in lines.lines().skip(1) {
+            let reply: Value = serde_json::from_str(line).unwrap();
+            let result = &reply["result"];
+            assert_eq!(result["isError"], true);
+            let payload = &result["structuredContent"];
+            assert!(payload.get("data").is_none());
+            assert!(
+                payload["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains(expected)
+            );
+            assert_eq!(
+                serde_json::from_str::<Value>(result["content"][0]["text"].as_str().unwrap())
+                    .unwrap(),
+                *payload
+            );
+        }
     }
 }
 

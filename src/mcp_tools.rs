@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::mcp_access::{Grant, Level, Repository};
 
 pub struct Tools {
-    repo: Repository,
+    repo: std::result::Result<Repository, &'static str>,
     initial: Option<Grant>,
 }
 
@@ -245,7 +245,17 @@ fn context(grant: &Grant, request: &Request, args: Value) -> Result<Success<Valu
 impl Tools {
     pub fn new(repo: Repository) -> Self {
         let initial = repo.authorized().ok();
-        Self { repo, initial }
+        Self {
+            repo: Ok(repo),
+            initial,
+        }
+    }
+
+    pub fn denied(reason: &'static str) -> Self {
+        Self {
+            repo: Err(reason),
+            initial: None,
+        }
     }
 
     pub fn list(&self) -> Value {
@@ -262,10 +272,14 @@ impl Tools {
     }
 
     fn current(&self) -> Result<Grant> {
+        let repo = self
+            .repo
+            .as_ref()
+            .map_err(|reason| Error::new(ErrorCode::WorkspaceUnreadable, *reason))?;
         let denied = || {
             Error::new(
                 ErrorCode::WorkspaceUnreadable,
-                if self.repo.is_desk() {
+                if repo.is_desk() {
                     "Desk worktree or access changed. Check both Git links and confirm standard or extended access with --desk-worktrees."
                 } else {
                     "MCP access missing, invalid or changed. Check mcp-access and restart the client."
@@ -273,8 +287,8 @@ impl Tools {
             )
         };
         let initial = self.initial.as_ref().ok_or_else(denied)?;
-        let mut grant = self.repo.authorized().map_err(|_| denied())?;
-        if self.repo.is_desk() && initial.root == grant.root && initial.harness == grant.harness {
+        let mut grant = repo.authorized().map_err(|_| denied())?;
+        if repo.is_desk() && initial.root == grant.root && initial.harness == grant.harness {
             if initial.level == Level::Standard {
                 grant.level = Level::Standard;
             }

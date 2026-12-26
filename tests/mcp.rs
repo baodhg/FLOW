@@ -600,3 +600,10 @@ fn ngữ_cảnh_phiên_giảm_theo_quyền_gốc_và_không_tự_nâng_mức() {
     full.close();
     limited.close();
 }
+
+#[test]
+fn quyền_thường_giữ_nguyên_định_dạng_cũ() {
+    let old = json!({"root":"/repo","harness":null,"level":"standard","local_key":null});
+    let grant: flow_local::mcp_access::Grant = serde_json::from_value(old.clone()).unwrap();
+    assert_eq!(serde_json::to_value(grant).unwrap(), old);
+}

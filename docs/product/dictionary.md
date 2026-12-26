@@ -697,7 +697,7 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
-| `Grant.desk_worktrees` | boolean | Cho phép mục FLOW của Desk dùng quyền repo gốc với worktree hợp lệ. Thiếu trường tương đương false. Chỉ bật bằng `--desk-worktrees` khi xác nhận mức standard hoặc extended |
+| `Grant.desk_worktrees` | boolean | Cho phép mục FLOW của Desk dùng quyền repo gốc với worktree hợp lệ. Chỉ ghi khi true. Thiếu trường tương đương false. Chỉ bật bằng `--desk-worktrees` khi xác nhận mức standard hoặc extended |
 | `Grant.root` | đường dẫn | Thư mục repo đã chuẩn hóa khi người dùng xác nhận |
 | `Grant.local_key` | chuỗi hoặc null | Khoá ngẫu nhiên mới mỗi lần cấp quyền local, chỉ đặt riêng cho client chạy tại máy |
 | `Grant.level` | chuỗi | `local`, `standard` hoặc `extended`. Thu hồi xoá tệp quyền |

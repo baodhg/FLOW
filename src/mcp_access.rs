@@ -20,7 +20,7 @@ pub enum Level {
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Grant {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub desk_worktrees: bool,
     pub root: PathBuf,
     pub level: Level,
