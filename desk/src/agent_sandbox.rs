@@ -109,8 +109,8 @@ impl AgentSandbox {
             },
         )?;
         let mut area = WritableArea::default();
-        let state = Family::of(definition).and_then(Family::state);
-        if let Some(state) = state {
+        let states = Family::of(definition).map_or(&[][..], Family::state);
+        for state in states {
             area.add_state(state, environment, &home)?;
         }
         area.add_linked_git(&worktree);
@@ -135,8 +135,9 @@ impl AgentSandbox {
             (ZSH_TEMPORARY_PREFIX, format!("{shown}/zsh")),
         ];
         variables.extend(
-            state
-                .and_then(|state| state.temporary_variable)
+            states
+                .iter()
+                .filter_map(|state| state.temporary_variable)
                 .map(|name| (name, shown.to_owned())),
         );
         area.folders.push(temporary.0.clone());
@@ -213,6 +214,7 @@ impl WritableArea {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os(state.variable).map(PathBuf::from))
             .filter(|folder| !folder.as_os_str().is_empty())
+            .map(|folder| folder.join(state.inside))
             .unwrap_or_else(|| default.clone());
         require(chosen.is_absolute(), ErrorCode::InvalidArgument, || {
             format!(
@@ -223,19 +225,23 @@ impl WritableArea {
         fs::create_dir_all(&chosen).map_err(|error| {
             unavailable(format!("cannot create {}", chosen.display())).caused_by(error)
         })?;
-        self.folders.push(resolved(&chosen)?);
+        if !state.is_writable {
+            return Ok(());
+        }
+        let mut folders = vec![resolved(&chosen)?];
         if default.is_dir() {
             let default = resolved(&default)?;
-            if !self.folders.contains(&default) {
-                self.folders.push(default);
+            if !folders.contains(&default) {
+                folders.push(default);
             }
         }
-        for folder in &self.folders {
+        for folder in &folders {
             self.read_only
                 .extend(state.read_only.iter().map(|name| folder.join(name)));
         }
         self.prefixes
             .extend(state.home_prefixes.iter().map(|name| home.join(name)));
+        self.folders.extend(folders);
         Ok(())
     }
 }

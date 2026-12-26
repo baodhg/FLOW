@@ -73,15 +73,15 @@ Các phần này chạy trong `flow-local`, không sửa mã của bạn. Agent 
 
 "Any agent" là hướng đi, và danh sách này đang mở rộng. Adapter cho FLOW biết cách làm việc với một agent dòng lệnh. Muốn thêm adapter, làm theo [hướng dẫn](CONTRIBUTING.md#add-an-agent-adapter) (tiếng Anh).
 
-| | Claude Code | Codex | Agent chưa có adapter |
-|---|---|---|---|
-| Mã được gửi tới | Anthropic | OpenAI | Nhà cung cấp bạn khai báo |
-| Chạy trong worktree, có terminal và diff | Có | Có | Có, sau khi bạn khai báo chương trình |
-| Trạng thái qua hook | Có | Có | Không, trạng thái đoán từ đầu ra |
-| Chọn model, mức suy nghĩ và quyền | Có | Có | Không, bạn tự truyền tham số |
-| Server MCP dùng chung từ Desk | Có | Có, trừ server SSE | Không |
-| Lịch sử phiên và tiếp tục phiên | Có | Có | Không |
-| Logo | Có | Có | Biểu tượng trung tính |
+| | Claude Code | Codex | opencode | Agent chưa có adapter |
+|---|---|---|---|---|
+| Mã được gửi tới | Anthropic | OpenAI | Không đâu cả, model chạy tại máy | Nhà cung cấp bạn khai báo |
+| Chạy trong worktree, có terminal và diff | Có | Có | Có | Có, sau khi bạn khai báo chương trình |
+| Trạng thái qua hook | Có | Có | Không, trạng thái đoán từ đầu ra | Không, trạng thái đoán từ đầu ra |
+| Chọn model, mức suy nghĩ và quyền | Có | Có | Model và quyền | Không, bạn tự truyền tham số |
+| Server MCP dùng chung từ Desk | Có | Có, trừ server SSE | Có, trừ server SSE | Không |
+| Lịch sử phiên và tiếp tục phiên | Có | Có | Không | Không |
+| Logo | Có | Có | Biểu tượng model tại máy | Biểu tượng trung tính |
 
 Agent chưa có adapter vẫn chạy được. Hiện chưa có biểu mẫu cho việc này, nên hãy khai báo trong `~/Library/Application Support/FLOW/settings.json`, giữ nguyên các mục đã có trong tệp, rồi mở lại Desk:
 

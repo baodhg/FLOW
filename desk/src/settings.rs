@@ -4,12 +4,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
+use flow_local::runtime::LoopbackEndpoint;
 use flow_local::transcripts::Source;
 use serde_json::{Map, Value};
 
 use crate::private_file::replace_json;
 
 const INTERFACE: &str = "interface";
+const MODEL_ENDPOINT: &str = "model.endpoint";
+const DEFAULT_MODEL_ENDPOINT: &str = "127.0.0.1:8080";
 const MAX_NAME_BYTES: usize = 64;
 const MAX_VALUE_BYTES: usize = 256 * 1024;
 
@@ -114,6 +117,17 @@ impl SettingsFile {
             }
             Ok(())
         })
+    }
+
+    pub fn model_endpoint(&self) -> Result<LoopbackEndpoint> {
+        match self.interface()?.get(MODEL_ENDPOINT) {
+            None => DEFAULT_MODEL_ENDPOINT.parse(),
+            Some(Value::String(address)) => address.parse(),
+            Some(_) => Err(Error::new(
+                ErrorCode::InvalidArgument,
+                format!("{MODEL_ENDPOINT} must be an ip:port address"),
+            )),
+        }
     }
 
     pub fn interface(&self) -> Result<Map<String, Value>> {

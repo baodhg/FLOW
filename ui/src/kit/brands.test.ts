@@ -61,6 +61,13 @@ test("agent chưa rõ hoặc mã lạ thì vẽ cùng một hình trung tính, k
   for (const { path } of BRANDS) assert.ok(!neutral.includes(path));
 });
 
+test("agent chạy model tại máy dùng hình máy, không phải logo hãng hay hình trung tính", () => {
+  const machine = draw({ family: "opencode", size: 12 });
+  assert.match(machine, /<rect x="5" y="5" width="10" height="10"/);
+  assert.match(machine, /width:12px;height:12px/);
+  assert.equal(brandOf("opencode"), undefined);
+});
+
 test("logo mặc định giữ màu hãng với Claude cam và OpenAI đen hoặc trắng", () => {
   assert.match(draw({ family: "claude" }), /color:#D97757/i);
   assert.match(draw({ family: "codex" }), /color:var\(--fl-logo-mono\)/);

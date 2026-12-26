@@ -1,6 +1,6 @@
 use super::adapter::{
-    Adapter, DeskSandbox, FittedArguments, LaunchOptions, McpConfig, McpDelivery, Network,
-    StateFolder,
+    Adapter, DeskSandbox, FittedArguments, LaunchOptions, McpConfig, McpDelivery, ModelProbe,
+    Network, StateFolder,
 };
 use super::{Choice, CliOption, Permission, readable};
 use crate::model_catalog;
@@ -50,7 +50,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
         ask: ASK_USER,
         auto: AUTO_REVIEW,
         full_access: &["--dangerously-bypass-approvals-and-sandbox"],
-        model_flag: "-m",
+        model: |value| vec!["-m".to_owned(), value.to_owned()],
         effort: |value| vec!["-c".to_owned(), format!("model_reasoning_effort={value}")],
         sets,
         is_unrestricted,
@@ -58,19 +58,19 @@ pub(super) const ADAPTER: Adapter = Adapter {
             arguments: sandbox,
             fit,
         }),
+        inline_config: None,
     }),
-    probe: Some(model_catalog::run_codex),
+    probe: Some(ModelProbe::Program(model_catalog::run_codex)),
     resume: Some(|id| vec!["resume".to_owned(), id.to_owned()]),
     mcp: Some(McpDelivery::TomlOverrides),
     config: Some(McpConfig::Toml("~/.codex/config.toml")),
     network: Network::Cloud,
-    state: Some(StateFolder {
+    state: &[StateFolder {
         variable: "CODEX_HOME",
         folder: ".codex",
-        home_prefixes: &[],
         read_only: &["hooks.json", "packages"],
-        temporary_variable: None,
-    }),
+        ..StateFolder::WRITABLE
+    }],
 };
 
 impl<'a> CliOption<'a> {

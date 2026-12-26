@@ -1,3 +1,4 @@
+use std::fmt;
 use std::net::SocketAddr;
 use std::str::FromStr;
 use std::time::Duration;
@@ -35,6 +36,12 @@ impl FromStr for LoopbackEndpoint {
             || format!("{address} is not a loopback address; models only run on this machine"),
         )?;
         Ok(Self(address))
+    }
+}
+
+impl fmt::Display for LoopbackEndpoint {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
     }
 }
 
@@ -136,6 +143,25 @@ impl LlamaServer {
 
     pub fn model(&self) -> Result<Model> {
         self.properties().map(|(model, _)| model)
+    }
+
+    pub fn models(&self) -> Result<Vec<String>> {
+        #[derive(Deserialize)]
+        struct Listing {
+            data: Vec<Entry>,
+        }
+        #[derive(Deserialize)]
+        struct Entry {
+            id: String,
+        }
+        let reply = self
+            .get("v1/models")
+            .map_err(|error| self.unreachable(error))?;
+        let listing: Listing = decode("v1/models", reply)?;
+        require(!listing.data.is_empty(), ErrorCode::ModelFailed, || {
+            "the model server lists no models".to_owned()
+        })?;
+        Ok(listing.data.into_iter().map(|entry| entry.id).collect())
     }
 
     pub fn properties(&self) -> Result<(Model, usize)> {

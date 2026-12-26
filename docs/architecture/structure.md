@@ -198,6 +198,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/agent_launch/adapter.rs` | Nhận diện họ agent và khai báo các khả năng độc lập của từng CLI |
 | `desk/src/agent_launch/claude.rs` | Model, cờ, cách tiếp tục phiên, cấu hình MCP, vùng ghi và mạng của Claude |
 | `desk/src/agent_launch/codex.rs` | Model, cờ, cách tiếp tục phiên, cấu hình MCP, vùng ghi và mạng của Codex |
+| `desk/src/agent_launch/opencode.rs` | Cấu hình sinh sẵn, cờ, cách tiếp tục phiên, vùng ghi và mạng của opencode với model tại máy |
 | `desk/src/agent_launch.rs` | Ghép dòng lệnh agent từ quyền, model, effort và tham số; kiểm thay đổi và soạn nội dung hộp xác nhận |
 | `desk/src/agent_hooks.rs` | Cài và gỡ hook agent, sao lưu cấu hình, ghi và đọc trạng thái trong thư mục dữ liệu Desk |
 | `desk/src/model_catalog.rs` | Chạy probe model cố định cho Claude và Codex theo yêu cầu trong Cài đặt Agents |
@@ -207,7 +208,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/mcp_connection.rs` | Lệnh hoặc URL của server MCP, che bí mật và nơi nhận dữ liệu |
 | `desk/src/mcp_paste.rs` | Đọc lệnh, URL hoặc khối `mcpServers` được dán vào |
 | `desk/src/mcp_check.rs` | Gửi `initialize` tới server MCP khi người dùng thêm hoặc bấm kiểm lại |
-| `desk/src/mcp_delivery.rs` | Truyền server MCP cho Claude và Codex bằng cờ; giữ và xoá tệp tạm của phiên |
+| `desk/src/mcp_delivery.rs` | Truyền server MCP cho Claude và Codex bằng cờ, cho opencode qua cấu hình sinh sẵn; giữ và xoá tệp tạm của phiên |
 | `desk/src/agent_sandbox.rs` | Sinh profile Seatbelt, thư mục tạm của phiên, bọc lệnh agent và đọc lý do sandbox từ chối |
 | `desk/src/agent_mcp_config.rs` | Đọc server MCP trong cấu hình của Claude và Codex, gỡ đúng một mục kèm bản sao lưu |
 | `desk/src/search_path.rs` | Hỏi shell đăng nhập một lần để lấy `PATH`, tìm chương trình agent trong đó |
@@ -232,6 +233,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/tests/agents.rs` | Worktree an toàn, agent giả, dừng phiên và dọn sau SIGKILL |
 | `desk/tests/ask.rs` | Bước và câu trả lời qua kênh, dừng thật với model giả, câu mới thay câu cũ, nguyên nhân lỗi |
 | `desk/tests/agent_sandbox.rs` | Vùng ghi, mạng, đường dẫn có ký tự đặc biệt và lỗi dựng sandbox với agent giả |
+| `desk/tests/local_agent.rs` | opencode giả: cấu hình theo mức quyền, địa chỉ loopback, tham số và biến bị thay, danh sách model, MCP, mạng và vùng ghi |
 | `desk/tests/agent_launch.rs` | `PATH` của shell đăng nhập: tìm và chạy agent, quá hạn, shell hỏng, chỉ chạy một lần |
 | `desk/tests/past_sessions.rs` | Công tắc nguồn thống kê và lệnh tiếp tục phiên cũ qua IPC, ghép phiên theo mã hook và chặn mở trùng, từ chối thư mục mất hoặc nằm ngoài vùng, không ghi vào home |
 | `desk/tests/model_catalog.rs` | Lệnh probe cố định và phân tích danh sách model từ Claude/Codex |

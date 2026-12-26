@@ -73,15 +73,15 @@ These run in `flow-local`, which does not edit your code. Agents you run in Desk
 
 "Any agent" is the direction, and this list is growing. An adapter tells FLOW how to work with one command-line agent. To add one, follow the [adapter guide](CONTRIBUTING.md#add-an-agent-adapter).
 
-| | Claude Code | Codex | Agents without an adapter |
-|---|---|---|---|
-| Code is sent to | Anthropic | OpenAI | The provider you declare |
-| Run in a worktree, with terminal and diff | Yes | Yes | Yes, once you declare the program |
-| Status from hooks | Yes | Yes | No, status is estimated from output |
-| Model, effort and permission choices | Yes | Yes | No, pass your own arguments |
-| Shared MCP servers from Desk | Yes | Yes, except SSE servers | No |
-| Session history and resume | Yes | Yes | No |
-| Logo | Yes | Yes | Neutral icon |
+| | Claude Code | Codex | opencode | Agents without an adapter |
+|---|---|---|---|---|
+| Code is sent to | Anthropic | OpenAI | Nowhere, the model runs on this machine | The provider you declare |
+| Run in a worktree, with terminal and diff | Yes | Yes | Yes | Yes, once you declare the program |
+| Status from hooks | Yes | Yes | No, status is estimated from output | No, status is estimated from output |
+| Model, effort and permission choices | Yes | Yes | Model and permission | No, pass your own arguments |
+| Shared MCP servers from Desk | Yes | Yes, except SSE servers | Yes, except SSE servers | No |
+| Session history and resume | Yes | Yes | No | No |
+| Logo | Yes | Yes | Local model icon | Neutral icon |
 
 You can run an agent that has no adapter. There is no form for this yet, so declare it in `~/Library/Application Support/FLOW/settings.json`, keeping any settings already in the file, then restart Desk:
 

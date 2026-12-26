@@ -16,7 +16,7 @@ export interface OpenedFile {
   redacted_lines: number;
 }
 
-export type AgentFamily = "claude" | "codex";
+export type AgentFamily = "claude" | "codex" | "opencode";
 
 export interface ConfiguredAgent {
   name: string;
@@ -41,6 +41,8 @@ export interface ConfiguredAgent {
   is_unrestricted: boolean;
   desk_sandbox: string | null;
   dropped_arguments: string[];
+  replaced_environment: string[];
+  ignored_project_files: string[];
 }
 
 export type Permission = "ask" | "auto" | "full_access";

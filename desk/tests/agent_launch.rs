@@ -271,7 +271,8 @@ fn agent_mặc_định_không_tìm_thấy_vẫn_được_nêu_tên() -> TestResu
         listed,
         [
             ("claude".to_owned(), false, false),
-            ("codex".to_owned(), true, false)
+            ("codex".to_owned(), true, false),
+            ("opencode".to_owned(), false, false)
         ]
     );
     let refusal = registry.set_agent_enabled("claude", true).err();

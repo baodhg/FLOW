@@ -1,5 +1,6 @@
 import { brandOf } from "./brands";
 import type { Brand } from "./brands";
+import { MachineIcon } from "./icons";
 
 interface LogoProps {
   size?: number;
@@ -19,6 +20,7 @@ export function BrandIcon({ brand, size }: LogoProps & { brand: Brand }) {
 export function AgentBrandIcon({ family, size }: LogoProps & { family: string | null | undefined }) {
   const brand = brandOf(family);
   if (brand) return <BrandIcon brand={brand} size={size} />;
+  if (family === "opencode") return <MachineIcon size={size} />;
   return (
     <svg className="fl-icon" viewBox="0 0 20 20" style={sized(size)} aria-hidden="true">
       <rect x="2.5" y="2.5" width="15" height="15" rx="4" />

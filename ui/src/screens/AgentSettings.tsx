@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { DESK_SANDBOX_NOTE, PERMISSIONS, agentChange, argumentGroups, argumentNotes, permissionLabel, splitArguments, splitVariables, withoutGroup } from "../agentArguments";
+import { DESK_SANDBOX_NOTE, PERMISSIONS, agentChange, argumentGroups, argumentNotes, environmentNotes, modelNotes, permissionLabel, splitArguments, splitVariables, withoutGroup } from "../agentArguments";
 import type { AgentEdit } from "../agentArguments";
 import { agentNote } from "../agentText";
 import type { AgentChange, AgentChoice, ConfiguredAgent, Permission } from "../core";
@@ -188,7 +188,7 @@ function AgentFields({ agent, allAgents, onEdit, onRefresh, refreshing }: { agen
       </Field>
       {choices && (
         <>
-          <Field label="Model" notes={isSet("model") ? [NOTES.model] : undefined}>
+          <Field label="Model" notes={[...modelNotes(agent), ...(isSet("model") ? [NOTES.model] : [])]}>
             <div className="st-model-choice">
               <ValueMenu label="Model" icon={<MachineIcon />} value={agent.model} values={choices.models} disabled={isSet("model")} onPick={(model) => edit({ model })} />
               <Button icon={<UndoIcon />} disabled={refreshing} onClick={() => void onRefresh()}>{refreshing ? "Đang lấy" : "Làm mới"}</Button>
@@ -196,9 +196,11 @@ function AgentFields({ agent, allAgents, onEdit, onRefresh, refreshing }: { agen
             <small>Nguồn: {agent.model_catalog_source}{agent.model_catalog_refreshed_at_ms === null ? "" : ` · ${new Date(agent.model_catalog_refreshed_at_ms).toLocaleString()}`}</small>
             {agent.model_catalog_error && <small className="fl-setting-error" role="status">Không cập nhật được: {agent.model_catalog_error}</small>}
           </Field>
-          <Field label="Effort" notes={isSet("effort") ? [NOTES.effort] : undefined}>
-            <ValueMenu label="Effort" icon={<GaugeIcon />} value={agent.effort} values={choices.efforts} disabled={isSet("effort")} onPick={(effort) => edit({ effort })} />
-          </Field>
+          {choices.efforts.length > 0 && (
+            <Field label="Effort" notes={isSet("effort") ? [NOTES.effort] : undefined}>
+              <ValueMenu label="Effort" icon={<GaugeIcon />} value={agent.effort} values={choices.efforts} disabled={isSet("effort")} onPick={(effort) => edit({ effort })} />
+            </Field>
+          )}
           <Field label="Quyền" notes={isSet("permission") ? [NOTES.permission] : undefined}>
             <PermissionMenu
               label="Quyền"
@@ -221,7 +223,7 @@ function AgentFields({ agent, allAgents, onEdit, onRefresh, refreshing }: { agen
       <Field label="Tham số" notes={argumentNotes(agent)} resetLabel="Đặt lại tham số" onReset={agent.arguments.length > 0 ? () => edit({ arguments: [] }) : undefined}>
         <Chips label={`Thêm tham số cho ${agent.name}`} placeholder="Không có tham số" chips={chips} onAdd={addArguments} />
       </Field>
-      <Field label="Môi trường" resetLabel="Đặt lại môi trường" onReset={environment.length > 0 ? () => edit({ environment: [] }) : undefined}>
+      <Field label="Môi trường" notes={environmentNotes(agent)} resetLabel="Đặt lại môi trường" onReset={environment.length > 0 ? () => edit({ environment: [] }) : undefined}>
         <Chips
           label={`Thêm biến môi trường cho ${agent.name}`}
           placeholder="KEY=VALUE"
