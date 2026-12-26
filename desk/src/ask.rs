@@ -6,13 +6,17 @@ use flow_local::ask::{AskReport, Question, Step, ask_with_steps};
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::harness::{Harness, has_project_profile};
 use flow_local::output::{Request, Success, Warning, WarningCode};
-use flow_local::runtime::{LlamaServer, StopHandle};
+use flow_local::runtime::{LlamaServer, ServerState, StopHandle};
 use flow_local::workspace::Workspace;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 
 const TOKEN_BUDGET: usize = 32_000;
 const EXCERPTS_PER_SEARCH: usize = 8;
+
+pub fn model_state(server: &str) -> Result<ServerState> {
+    Ok(LlamaServer::new(server.parse()?).state())
+}
 
 #[derive(Debug, Deserialize)]
 pub struct AskRequest {

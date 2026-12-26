@@ -114,6 +114,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-cancel-search",
                 "allow-ask-stream",
                 "allow-cancel-ask",
+                "allow-model-state",
                 "allow-set-agent-enabled",
                 "allow-set-agent-hook",
                 "allow-stop-agent-session",

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use flow_desk::ask::{AskEvent, AskRequest, AskSessions};
+use flow_desk::ask::{AskEvent, AskRequest, AskSessions, model_state};
 use flow_local::error::ErrorCode;
 use flow_local::output::Request;
 use serde_json::{Value, json};
@@ -276,4 +276,52 @@ fn lỗi_nêu_nguyên_nhân_khi_địa_chỉ_ngoài_máy_hoặc_model_chưa_ch�
         assert_eq!(error.code, code);
         assert!(events.lock().unwrap().is_empty());
     }
+}
+
+#[cfg(test)]
+fn health(reply: &'static str) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let (first, _) = read_request(&stream);
+        assert!(first.starts_with("GET /health "), "{first}");
+        stream.write_all(reply.as_bytes()).unwrap();
+    });
+    address
+}
+
+#[test]
+fn trạng_thái_model_phân_biệt_sẵn_sàng_đang_nạp_lỗi_và_không_kết_nối_được() {
+    for (reply, expected) in [
+        (
+            "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 2\r\n\r\n{}",
+            "ready",
+        ),
+        (
+            "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 2\r\n\r\n{}",
+            "loading",
+        ),
+        (
+            "HTTP/1.1 500 Internal Server Error\r\nConnection: close\r\nContent-Length: 2\r\n\r\n{}",
+            "failed",
+        ),
+    ] {
+        let state = serde_json::to_value(model_state(&health(reply)).unwrap()).unwrap();
+        assert_eq!(state["state"], expected);
+    }
+    let closed = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .to_string();
+    let state = serde_json::to_value(model_state(&closed).unwrap()).unwrap();
+    assert_eq!(state["state"], "unreachable");
+    assert!(!state["reason"].as_str().unwrap().is_empty());
+}
+
+#[test]
+fn không_hỏi_trạng_thái_ở_địa_chỉ_ngoài_máy() {
+    let error = model_state("192.0.2.1:8080").unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidArgument);
 }

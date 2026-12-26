@@ -77,6 +77,13 @@ export const handlers: Record<string, Handler> = {
       });
     });
   },
+  model_state: ({ server }) => {
+    const port = String(server).split(":").at(-1);
+    if (port === "8081") return { state: "loading" };
+    if (port === "8082") return { state: "unreachable", reason: "io: Connection refused" };
+    if (port === "8083") return { state: "failed", reason: "model server answered 500 for health" };
+    return { state: "ready" };
+  },
   cancel_ask: ({ query_id }) => {
     active.get(String(query_id))?.();
     active.delete(String(query_id));

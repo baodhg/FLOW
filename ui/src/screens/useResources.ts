@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { readResourceApps, readResources, toFailure } from "../core";
+import { readModelState, readResourceApps, readResources, toFailure } from "../core";
 import type { AppList, Failure, Metric, Resources } from "../core";
+import { nextCheck } from "../modelState";
+import type { ModelState } from "../modelState";
 
 const APPS_INTERVAL = 5000;
 const FIRST_RATE_INTERVAL = 1500;
@@ -38,3 +40,5 @@ export const useResources = () => usePolling<Resources>(readResources, (data) =>
 
 export const useResourceApps = (metric: Metric) =>
   usePolling<AppList>(() => readResourceApps(metric), (data) => (data?.measuring ? FIRST_RATE_INTERVAL : APPS_INTERVAL), metric);
+
+export const useModelState = (server: string) => usePolling<ModelState>(() => readModelState(server), nextCheck, server);

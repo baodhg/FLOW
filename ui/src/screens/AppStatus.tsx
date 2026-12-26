@@ -1,19 +1,20 @@
-import { Button, FileIcon, LockIcon, MachineIcon, RulesIcon, SettingsIcon, ShareIcon, StatusBar, StatusFacts, StatusIcon } from "../kit";
+import { Button, FileIcon, LockIcon, MachineIcon, RulesIcon, SettingsIcon, ShareIcon, StatusBar, StatusFacts } from "../kit";
 import type { StatusSegment } from "../kit";
 import type { Meta, OpenedFolder } from "../core";
 import { count } from "../format";
+import { modelStatus } from "../modelState";
 import { LEVELS, SHARED_DATA, isLevel, sharingKey, valueOf } from "./settingsCatalog";
 import type { ModuleId, Overrides } from "./settingsCatalog";
+import { ModelMark } from "./ModelMark";
 import { SKIP_LABELS } from "./skipLabels";
+import { useModelState } from "./useResources";
 
 const SAMPLE = {
   chip: "Apple M6",
   memory: "32 GB",
   swap: "656 MB",
   harness: "1.7.1",
-  program: "llama-server",
 };
-
 
 function Sample() {
   return <p>Dữ liệu mẫu, chưa nối với lõi.</p>;
@@ -28,6 +29,7 @@ interface AppStatusProps {
 
 export function AppStatus({ folder, lastRead, overrides, onSettings }: AppStatusProps) {
   const endpoint = valueOf(overrides, "model.endpoint") as string;
+  const model = modelStatus(useModelState(endpoint));
   const stored = folder && overrides[sharingKey(folder.path)];
   const rank = isLevel(stored) ? LEVELS.findIndex((level) => level.value === stored) : 0;
   const level = LEVELS[rank]!;
@@ -44,14 +46,14 @@ export function AppStatus({ folder, lastRead, overrides, onSettings }: AppStatus
   const segments: StatusSegment[] = [
     {
       id: "model",
-      icon: <StatusIcon state="done" />,
+      icon: <ModelMark state={model.mark} />,
       label: "Model",
-      value: "Sẵn sàng",
+      value: model.text,
       details: (
         <>
-          <h3>Sẵn sàng</h3>
-          <Sample />
-          <StatusFacts rows={[["Địa chỉ", endpoint], ["Chương trình", SAMPLE.program]]} />
+          <h3 className="model-title"><ModelMark state={model.mark} />{model.text}</h3>
+          {model.reason && <p>{model.mark === "unreachable" ? "Mở llama-server ở địa chỉ này." : "Kiểm tra llama-server và địa chỉ này."} Tìm mã vẫn dùng được.</p>}
+          <StatusFacts rows={model.reason ? [["Địa chỉ", endpoint], ["Lý do", model.reason]] : [["Địa chỉ", endpoint]]} />
           {link("model", "Cài đặt model")}
         </>
       ),
@@ -132,7 +134,7 @@ export function AppStatus({ folder, lastRead, overrides, onSettings }: AppStatus
   }
   return (
     <StatusBar label="Trạng thái" segments={segments}>
-      <span className="fl-status-note">Trừ Bỏ qua, các mục là dữ liệu mẫu</span>
+      <span className="fl-status-note">Trừ Model và Bỏ qua, các mục là dữ liệu mẫu</span>
     </StatusBar>
   );
 }

@@ -9,6 +9,7 @@
     "allow-cancel-search",
     "allow-ask-stream",
     "allow-cancel-ask",
+    "allow-model-state",
     "allow-read-file",
     "allow-open-terminal",
     "allow-write-terminal",
