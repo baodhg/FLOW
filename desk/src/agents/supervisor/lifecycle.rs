@@ -4,11 +4,13 @@ use flow_local::agent_protocol::{Activity, ActivityUpdate};
 use flow_terminal::OutputActivity;
 use serde::Serialize;
 
-const LONG_AFTER: Duration = Duration::from_secs(120);
+use super::history::{LONG_AFTER, Policy};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AgentHealth {
     pub status: HealthStatus,
+    pub sample_count: usize,
+    pub stall_after_seconds: u64,
     pub quiet_seconds: Option<u64>,
     pub hook_age_seconds: Option<u64>,
 }
@@ -32,6 +34,7 @@ impl AgentHealth {
         output: Option<OutputActivity>,
         update: Option<&ActivityUpdate>,
         now_ms: impl FnOnce() -> u64,
+        policy: Policy,
     ) -> Self {
         let quiet = output.map(|o| o.quiet_for);
         let age = update
@@ -42,7 +45,12 @@ impl AgentHealth {
             Some(Activity::Waiting { .. }) => HealthStatus::WaitingForInput,
             Some(Activity::Done) => HealthStatus::TurnDone,
             Some(Activity::Working) if age.is_some_and(|time| time >= LONG_AFTER) => match quiet {
-                Some(time) if time >= LONG_AFTER => HealthStatus::StallSuspected,
+                Some(time)
+                    if time >= policy.stall_after
+                        && age.is_some_and(|a| a >= policy.stall_after) =>
+                {
+                    HealthStatus::StallSuspected
+                }
                 Some(_) => HealthStatus::LongRunning,
                 None => HealthStatus::Unknown,
             },
@@ -55,6 +63,8 @@ impl AgentHealth {
         };
         Self {
             status,
+            sample_count: policy.sample_count,
+            stall_after_seconds: policy.stall_after.as_secs(),
             quiet_seconds: quiet.map(|time| time.as_secs()),
             hook_age_seconds: age.map(|time| time.as_secs()),
         }
@@ -117,10 +127,11 @@ impl ProcessState {
         stop_requested: bool,
         update: Option<&ActivityUpdate>,
         now_ms: impl FnOnce() -> u64,
+        policy: Policy,
     ) -> Option<AgentHealth> {
         match self {
             Self::Live(output) if !stop_requested => {
-                Some(AgentHealth::measure(output, update, now_ms))
+                Some(AgentHealth::measure(output, update, now_ms, policy))
             }
             _ => None,
         }
@@ -171,7 +182,11 @@ mod tests {
             (ProcessState::Failed, false, Phase::Failed),
         ] {
             let observed = process.observe(stop, Some(&event));
-            assert!(process.health(stop, Some(&event), || 1).is_none());
+            assert!(
+                process
+                    .health(stop, Some(&event), || 1, Policy::default())
+                    .is_none()
+            );
             assert_eq!(observed.phase, phase);
             assert!(observed.update.is_none());
             assert_ne!(phase.ended(), Phase::active(phase.name()));
@@ -214,6 +229,7 @@ mod tests {
                 }),
                 update,
                 || now,
+                Policy::default(),
             )
         };
         assert_eq!(measure(7, None, 121000).status, Active);
@@ -227,7 +243,9 @@ mod tests {
             }));
             let observed = live.observe(false, Some(&event));
             assert_eq!(observed.phase, Phase::Running);
-            let health = live.health(false, observed.update, || 121000).unwrap();
+            let health = live
+                .health(false, observed.update, || 121000, Policy::default())
+                .unwrap();
             assert_eq!(health.status, expected);
             assert_eq!(health.hook_age_seconds, Some(120));
         }
@@ -243,12 +261,39 @@ mod tests {
             closed: true,
         };
         assert_eq!(
-            AgentHealth::measure(Some(closed), Some(&event), || 421000).status,
+            AgentHealth::measure(Some(closed), Some(&event), || 421000, Policy::default()).status,
             OutputClosed
         );
         assert_eq!(
-            AgentHealth::measure(None, None, || unreachable!()).status,
+            AgentHealth::measure(None, None, || unreachable!(), Policy::default()).status,
             Unknown
         );
+    }
+
+    #[test]
+    fn ngưỡng_học_áp_dụng_cho_cả_hook_và_pty() {
+        let event = ActivityUpdate {
+            activity: Activity::Working,
+            session: "s".into(),
+            agent_session_id: None,
+            at_ms: 1,
+        };
+        let policy = Policy {
+            stall_after: Duration::from_secs(200),
+            sample_count: 5,
+        };
+        for (quiet, age, expected) in [
+            (199, 200, HealthStatus::LongRunning),
+            (200, 199, HealthStatus::LongRunning),
+            (200, 200, HealthStatus::StallSuspected),
+        ] {
+            let output = OutputActivity {
+                quiet_for: Duration::from_secs(quiet),
+                closed: false,
+            };
+            let health =
+                AgentHealth::measure(Some(output), Some(&event), || age * 1000 + 1, policy);
+            assert_eq!(health.status, expected);
+        }
     }
 }

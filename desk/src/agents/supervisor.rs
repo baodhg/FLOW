@@ -18,8 +18,10 @@ use crate::mcp_delivery::SessionFile;
 use crate::terminals::described;
 use crate::worktree_command::{WorktreeCommand, WorktreeCommandInfo};
 
+mod history;
 mod lifecycle;
 use super::launch_queue::LaunchQueue;
+use history::{History, Profile};
 
 pub use lifecycle::{AgentHealth, HealthStatus};
 use lifecycle::{IDLE_AFTER, Phase, ProcessState};
@@ -86,6 +88,8 @@ pub struct AgentSupervisor {
 struct HookCache {
     cursor: HookCursor,
     events: Arc<HashMap<String, Option<ActivityUpdate>>>,
+    profiles: Arc<HashMap<String, Arc<Profile>>>,
+    history: Arc<History>,
     invalid_lines: usize,
     error: Option<String>,
 }
@@ -253,7 +257,7 @@ impl AgentSupervisor {
         let (config, temporary) = start.confined(&self.hook_state, &self.sandbox_program)?;
         let from = SystemTime::now();
         let check = start.launch.permission_check();
-        self.register_hook(&start.hook_session);
+        self.register_hook(&start);
         let terminal = check()
             .and_then(|()| self.open_agent(config))
             .inspect_err(|_| {
@@ -270,7 +274,7 @@ impl AgentSupervisor {
     pub(super) fn hold(&self, start: Start<'_>) -> Result<(u64, TerminalConfig)> {
         let id = reserve_id();
         let (config, temporary) = start.confined(&self.hook_state, &self.sandbox_program)?;
-        self.register_hook(&start.hook_session);
+        self.register_hook(&start);
         self.sessions().insert(id, start.session(temporary));
         Ok((id, config.reserved(id)))
     }
@@ -318,20 +322,29 @@ impl AgentSupervisor {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn register_hook(&self, key: &str) {
+    fn register_hook(&self, start: &Start<'_>) {
+        let key = &start.hook_session;
         let mut cache = self.hooks();
+        Arc::make_mut(&mut cache.profiles).insert(key.clone(), Arc::new(Profile::new(start)));
         Arc::make_mut(&mut cache.events).insert(key.to_owned(), None);
     }
 
     fn unregister_hook(&self, key: &str) {
         let mut cache = self.hooks();
+        Arc::make_mut(&mut cache.profiles).remove(key);
         Arc::make_mut(&mut cache.events).remove(key);
     }
 
     fn read_hooks(&self) -> HookReading {
         let mut cache = self.hooks();
         let mut pending = HashMap::<String, ActivityUpdate>::new();
-        let HookCache { cursor, events, .. } = &mut *cache;
+        let mut history = cache.history.clone();
+        let HookCache {
+            cursor,
+            events,
+            profiles,
+            ..
+        } = &mut *cache;
         let result = HookStore::new(self.hook_state.clone()).visit_since(cursor, |mut event| {
             let Some(slot) = events.get(&event.session) else {
                 return false;
@@ -343,6 +356,9 @@ impl AgentSupervisor {
             if event.agent_session_id.is_none() {
                 event.agent_session_id = previous.and_then(|last| last.agent_session_id.clone());
             }
+            if let Some(profile) = profiles.get(&event.session) {
+                History::observe(&mut history, profile, previous, &event);
+            }
             pending.insert(event.session.clone(), event);
             true
         });
@@ -351,6 +367,7 @@ impl AgentSupervisor {
                 for (key, event) in pending {
                     Arc::make_mut(events).insert(key, Some(event));
                 }
+                cache.history = history;
                 cache.invalid_lines += invalid;
                 cache.error = None;
             }
@@ -363,6 +380,8 @@ impl AgentSupervisor {
         }
         HookReading {
             events: cache.events.clone(),
+            profiles: cache.profiles.clone(),
+            history: cache.history.clone(),
             invalid_lines: cache.invalid_lines,
             error: cache.error.clone(),
         }
@@ -601,6 +620,8 @@ impl AgentSupervisor {
 
 struct HookReading {
     events: Arc<HashMap<String, Option<ActivityUpdate>>>,
+    profiles: Arc<HashMap<String, Arc<Profile>>>,
+    history: Arc<History>,
     invalid_lines: usize,
     error: Option<String>,
 }
@@ -685,7 +706,16 @@ impl RunningAgent {
             worktree: self.worktree.to_string_lossy().into_owned(),
             owns_worktree: self.owned_by.is_some(),
             state: state.to_owned(),
-            health: process.health(self.was_stopped, update, hook_time_ms),
+            health: process.health(
+                self.was_stopped,
+                update,
+                hook_time_ms,
+                hooks
+                    .profiles
+                    .get(&self.hook_session)
+                    .map(|key| hooks.history.policy(key))
+                    .unwrap_or_default(),
+            ),
             exit_code: self.exit_code,
             running_seconds: self.ran_for.unwrap_or(ran_for).as_secs(),
             error: self.error.clone(),
