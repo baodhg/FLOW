@@ -71,6 +71,7 @@ pub(crate) struct Review {
 
 #[derive(Serialize, Deserialize)]
 enum Reply {
+    Tracked { reset: bool },
     Count(usize),
     View(Review),
 }
@@ -150,9 +151,10 @@ impl Member {
             state
                 .stream
                 .bind(self.session, &thread, 1, &self.root, &[(&path, &text)])?;
+            let reset = self.thread.is_some() && self.generation != state.generation;
             self.generation = state.generation;
             self.thread = Some(thread);
-            return Ok(Reply::Count(0));
+            return Ok(Reply::Tracked { reset });
         }
         let thread = self.thread.as_deref().ok_or(Failure::Identity)?;
         if self.generation != state.generation {
@@ -250,14 +252,20 @@ impl Link {
         !self.allowed.is_empty()
     }
 
-    pub(crate) fn track(&mut self, thread: &str, path: &str, text: &str) -> Result<(), Failure> {
-        self.call(Request::Track {
+    pub(crate) fn track(&mut self, thread: &str, path: &str, text: &str) -> Result<bool, Failure> {
+        let Reply::Tracked { reset } = self.call(Request::Track {
             thread: thread.into(),
             path: path.into(),
             text: text.into(),
-        })?;
+        })?
+        else {
+            return Err(Failure::Incomplete);
+        };
+        if reset {
+            self.allowed.clear()
+        }
         self.allowed.insert(self.root.join(path), path.into());
-        Ok(())
+        Ok(reset)
     }
 
     pub(crate) fn review(&mut self, path: &str, text: &str) -> Result<Review, Failure> {

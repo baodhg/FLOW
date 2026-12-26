@@ -321,7 +321,12 @@ impl Client {
 
     fn track(&mut self, path: &str) -> std::result::Result<(), Failure> {
         let text = snapshot(&self.root, path)?;
-        self.impact.track(&self.thread, path, &text)
+        if self.impact.track(&self.thread, path, &text)? {
+            println!(
+                "Shared history was reset. Only this file is tracked. Register other files again."
+            );
+        }
+        Ok(())
     }
 
     fn diff(&mut self, path: &str) -> std::result::Result<(), Failure> {

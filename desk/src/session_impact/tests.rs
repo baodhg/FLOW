@@ -181,3 +181,20 @@ fn ghi_đè_cùng_dòng_chỉ_còn_phiên_sau_nhưng_giữ_lịch_sử() {
     next.track("a", PATH, BASE).unwrap();
     assert!(next.review(PATH, BASE).is_err());
 }
+
+#[test]
+fn đăng_ký_lại_báo_mất_lịch_sử_và_quên_tệp_cũ() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let registry = SessionImpactRegistry::default();
+    let mut a = registry.join(1, &root).unwrap();
+    let mut b = registry.join(2, &root).unwrap();
+    a.track("a", PATH, BASE).unwrap();
+    a.track("a", "other.txt", BASE).unwrap();
+    b.track("b", PATH, BASE).unwrap();
+    edit(&mut a, "a", &root, true, FIRST).unwrap();
+    assert!(edit(&mut b, "b", &root, false, "unexpected\n").is_err());
+    assert!(a.track("a", PATH, FIRST).unwrap());
+    assert!(!a.registered("other.txt"));
+    assert!(!a.track("a", "other.txt", BASE).unwrap());
+}
