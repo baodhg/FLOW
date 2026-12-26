@@ -9,6 +9,7 @@ fn exchange(messages: &str, input: &str) -> std::process::Output {
         .path()
         .canonicalize()
         .unwrap_or_else(|e| panic!("{e}"));
+    fs::write(root.join("sample.txt"), "one\n").unwrap_or_else(|e| panic!("{e}"));
     let program = root.join("codex");
     let script = format!(
         r#"#!/bin/sh
@@ -92,4 +93,53 @@ fn mốc_giữ_nguyên_byte_và_từ_chối_tệp_bị_che_hoặc_liên_kết() 
     fs::write(root.join(".env"), "sample").unwrap();
     assert!(read_snapshot(root, ".env").is_err());
     assert!(read_snapshot(root, "../sample.txt").is_err());
+}
+
+#[test]
+fn theo_dõi_từ_trước_lượt_và_xem_lại_patch_đúng_tệp() {
+    let out = exchange(
+        r#"case "$prompt" in *turn/start*) ;; *) exit 2;; esac
+notify() {
+printf '{"method":"item/%s","params":{"threadId":"abc","turnId":"t","item":{"id":"op","type":"fileChange","status":"%s","changes":[{"kind":{"type":"update"},"path":"%s/sample.txt","diff":"@@ -1 +1 @@\\n-one\\n+two\\n"}]}}}\n' "$1" "$2" "$PWD"
+}
+notify started inProgress
+echo two >sample.txt
+notify completed completed
+echo '{"method":"turn/completed","params":{"threadId":"abc","turn":{"id":"t","status":"completed"}}}'
+read -r end"#,
+        ":track sample.txt\nedit\n:diff sample.txt\n:quit\n",
+    );
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        out.status.success()
+            && text.contains("Verified current lines: [1]")
+            && text.contains("- one\n+ two"),
+        "{text}"
+    );
+}
+
+#[test]
+fn một_khối_giao_việc_nhiều_dòng_chỉ_gửi_một_lượt_không_thực_thi_lệnh_cục_bộ() {
+    let out = exchange(
+        r#"case "$prompt" in *':quit\n:track sample.txt\nhello'*) ;; *) exit 3;; esac
+echo '{"method":"turn/completed","params":{"threadId":"abc","turn":{"id":"t","status":"completed"}}}'
+read -r end"#,
+        "\x1b[200~:quit\n:track sample.txt\nhello\x1b[201~\n:quit\n",
+    );
+    assert!(out.status.success(), "{out:?}");
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("Tracking file"));
+}
+
+#[test]
+fn lỗi_khởi_động_có_mã_thoát_và_không_lộ_dòng_bí_mật() {
+    let out = exchange(
+        "echo 'API_KEY=bad-secret-sample' >&2; echo 'unknown option' >&2; exit 23",
+        "hello\n",
+    );
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(!error.contains("bad-secret-sample"));
+    assert!(
+        error.contains("23") && error.contains("unknown option"),
+        "{error}"
+    );
 }

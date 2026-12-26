@@ -1491,3 +1491,21 @@ fn không_cho_chương_trình_khác_mượn_chế_độ_codex_stdio() {
         json!([])
     );
 }
+
+#[test]
+fn hủy_xác_nhận_stdio_trước_khi_tạo_cây() {
+    let bench = Bench::new();
+    bench.repository("repo");
+    let program = bench.at("codex");
+    std::os::unix::fs::symlink("/bin/sh", &program).unwrap();
+    let settings = json!({"worktree_directory":bench.at("worktrees"),"agents":[{"name":"codex","program":program,"arguments":[],"provider":"OpenAI","enabled":true}]});
+    bench.write("home/settings.json", &settings.to_string());
+    let desk = bench.desk();
+    let input = json!({"worktree":".","agent":"codex","place":{"kind":"new_worktree","name":"cancelled","base":"main"},"codex_stdio":true});
+    let failure = desk.call("create_agent_session", input).unwrap_err();
+    assert!(
+        failure.to_string().contains("launch cancelled"),
+        "{failure}"
+    );
+    assert!(!bench.at("worktrees/cancelled").exists());
+}

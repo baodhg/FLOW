@@ -5,7 +5,7 @@ use flow_local::error::{Error, ErrorCode, Result};
 use serde_json::{Value, json};
 use std::ffi::OsString;
 use std::fmt;
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, sync_channel};
@@ -91,6 +91,49 @@ fn line(reader: &mut impl BufRead) -> io::Result<Option<String>> {
     Ok(Some(text))
 }
 
+fn prompt(reader: &mut impl BufRead) -> io::Result<Option<(String, bool)>> {
+    const START: &str = "\x1b[200~";
+    const END: &str = "\x1b[201~";
+    let mut text = String::new();
+    let mut pasted = false;
+    let mut inside = false;
+    loop {
+        let Some(part) = line(reader)? else {
+            return if inside {
+                Err(invalid("incomplete paste"))
+            } else {
+                Ok(None)
+            };
+        };
+        if text.len() + part.len() > MAX_BYTES {
+            return Err(invalid("prompt too long"));
+        }
+        let mut rest = part.as_str();
+        while let Some((prefix, marker)) = rest.split_once('\x1b') {
+            text.push_str(prefix);
+            rest = marker
+                .strip_prefix(if inside { &END[1..] } else { &START[1..] })
+                .ok_or_else(|| invalid("invalid terminal input"))?;
+            pasted = true;
+            inside = !inside;
+        }
+        text.push_str(rest);
+        if !inside {
+            return Ok(Some((text, pasted)));
+        }
+    }
+}
+
+struct PasteMode;
+
+impl Drop for PasteMode {
+    fn drop(&mut self) {
+        if io::stdout().is_terminal() {
+            let _ = io::stdout().write_all(b"\x1b[?2004l");
+        }
+    }
+}
+
 pub fn run(program: &OsString, options: &[OsString]) -> io::Result<()> {
     if !Path::new(program).is_absolute() || options.first().is_none_or(|s| s != "app-server") {
         return Err(invalid("expected an absolute Codex path and app-server"));
@@ -99,8 +142,9 @@ pub fn run(program: &OsString, options: &[OsString]) -> io::Result<()> {
         .args(options)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()?;
+    let diagnostics = child.stderr.take().map(crate::probe::read_tail);
     let result = (|| {
         let input = child
             .stdin
@@ -131,8 +175,22 @@ pub fn run(program: &OsString, options: &[OsString]) -> io::Result<()> {
         .chat(&mut child)
     })();
     let _ = child.kill();
-    child.wait()?;
-    result
+    let status = child.wait()?;
+    result.map_err(|error| {
+        let bytes = diagnostics
+            .and_then(|rx| rx.recv_timeout(Duration::from_millis(200)).ok())
+            .unwrap_or_default();
+        let (text, count) =
+            flow_local::workspace::hide_secret_lines(&String::from_utf8_lossy(&bytes));
+        let clean: String = text
+            .chars()
+            .filter(|c| !c.is_control() || *c == '\n')
+            .collect();
+        io::Error::new(
+            error.kind(),
+            format!("{error} ({status}). Diagnostic tail ({count} hidden lines): {clean}"),
+        )
+    })
 }
 
 struct Client {
@@ -149,7 +207,8 @@ fn snapshot(root: &Path, path: &str) -> std::result::Result<String, Failure> {
 }
 
 fn display(text: &str) {
-    let safe: String = text
+    let (redacted, _) = flow_local::workspace::hide_secret_lines(text);
+    let safe: String = redacted
         .chars()
         .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
         .collect();
@@ -212,13 +271,18 @@ impl Client {
             .ok_or_else(|| invalid("missing Codex thread"))?
             .to_owned();
         println!(
-            "Codex App Server ready. One prompt per line. :track PATH before edits, :diff PATH to review, :quit to close. Interactive approvals are declined."
+            "Codex App Server ready. One prompt per line or bracketed paste. Type local commands directly: :track PATH before edits, :diff PATH to review, :quit to close. Interactive approvals are declined."
         );
+        let _paste = PasteMode;
+        if io::stdout().is_terminal() {
+            io::stdout().write_all(b"\x1b[?2004h")?;
+        }
+        io::stdout().flush()?;
         let (sender, prompts) = sync_channel(0);
         std::thread::Builder::new().spawn(move || {
             let mut reader = io::stdin().lock();
             loop {
-                let next = line(&mut reader);
+                let next = prompt(&mut reader);
                 let stop = !matches!(next, Ok(Some(_)));
                 if sender.send(next).is_err() || stop {
                     break;
@@ -227,7 +291,7 @@ impl Client {
         })?;
         let mut id = 2u64;
         loop {
-            let text = match prompts.recv_timeout(Duration::from_millis(500)) {
+            let (text, pasted) = match prompts.recv_timeout(Duration::from_millis(500)) {
                 Ok(input) => match input? {
                     Some(text) => text,
                     None => break,
@@ -246,10 +310,14 @@ impl Client {
             if text.is_empty() {
                 continue;
             }
-            if text == ":quit" {
+            if pasted && text.starts_with(':') && !text.contains('\n') {
+                println!("Type local commands directly. Pasted command not sent.");
+                continue;
+            }
+            if !pasted && text == ":quit" {
                 break;
             }
-            if text.starts_with(':') {
+            if !pasted && text.starts_with(':') {
                 let result = if let Some(path) = text.strip_prefix(":track ") {
                     self.track(path).map(|()| println!("Tracking file"))
                 } else if let Some(path) = text.strip_prefix(":diff ") {

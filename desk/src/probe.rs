@@ -189,7 +189,7 @@ fn read_chunks(mut stdout: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
     receiver
 }
 
-fn read_tail(mut stderr: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
+pub(crate) fn read_tail(mut stderr: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
         let mut tail = Vec::new();
