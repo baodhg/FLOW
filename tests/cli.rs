@@ -1552,3 +1552,14 @@ fn ngữ_cảnh_tệp_không_khớp_không_cắt_ngang_khai_báo_kế_tiếp() {
     ));
     assert_eq!(out["data"]["context"]["included"][0], "code chosen.rs:1-1");
 }
+
+#[test]
+fn con_trỏ_tìm_theo_nghĩa_hết_hiệu_lực_khi_đổi_trọng_số_cùng_tên() {
+    let (repo, home) = (repository(), TempDir::new().unwrap());
+    let first = Embedder::start();
+    let page = json(&first.search(repo.path(), home.path(), &["--limit", "3"]));
+    let cursor = page["meta"]["page"]["next_cursor"].as_str().unwrap();
+    let other = Embedder::with_weight(2.0);
+    let reply = json(&other.search(repo.path(), home.path(), &["--cursor", cursor]));
+    assert_eq!(reply["error"]["code"], "cursor_invalid");
+}

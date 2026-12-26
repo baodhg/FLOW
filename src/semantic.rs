@@ -57,7 +57,10 @@ pub fn similarity(
                 .map_or(0.0, |vector| dot(&query, vector))
         })
         .collect();
-    Ok(Similarity { model, scores })
+    Ok(Similarity {
+        model: crate::private_store::hex(&identity),
+        scores,
+    })
 }
 
 fn refresh(
