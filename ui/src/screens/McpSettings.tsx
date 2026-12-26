@@ -4,9 +4,9 @@ import { ProviderMark } from "./AgentParts";
 import { addMcpServers, changeMcpServer, checkMcpServers, listMcpServers, moveAgentMcpServer, readMcpPaste, removeMcpServer, toFailure } from "../core";
 import type { Failure } from "../core";
 import { shortAge } from "../format";
-import { AgentBrandIcon, AgentIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, FolderIcon, IconButton, LockIcon, PlusIcon, RefreshIcon, ServerIcon, SettingRow, ShareIcon, StatusIcon, Switch, TerminalIcon, ToPanelIcon, TrashIcon } from "../kit";
-import { blockText, destinationText, problemText, stateIcon, stateText } from "../mcpServers";
-import type { AgentOwnServer, McpChange, McpCheck, McpConnection, McpList, McpPaste, McpServer } from "../mcpServers";
+import { AgentBrandIcon, AgentIcon, Button, CommandLine, FlowMark, MachineIcon, WorktreeIcon, CheckIcon, ChevronDownIcon, CloseIcon, FolderIcon, IconButton, LockIcon, PlusIcon, RefreshIcon, ServerIcon, SettingRow, ShareIcon, StatusIcon, Switch, TerminalIcon, ToPanelIcon, TrashIcon } from "../kit";
+import { flowCommand, flowLevels, flowScopes, blockText, destinationText, problemText, stateIcon, stateText } from "../mcpServers";
+import type { FlowAccess, AgentOwnServer, McpChange, McpCheck, McpConnection, McpList, McpPaste, McpServer } from "../mcpServers";
 import { FailureNotice } from "./FailureNotice";
 
 const PASTE_DELAY = 150;
@@ -340,13 +340,115 @@ function ServerDetail({ server, list, isBusy, run, onBack }: { server: McpServer
   );
 }
 
-export function McpSettings() {
+function FlowRow({ list, onOpen }: { list: McpList; onOpen: () => void }) {
+  const { access, worktree_repos } = list.flow_mcp;
+  const hint = access.length > 1
+    ? worktree_repos.length + "/" + access.length + " repo"
+    : access[0] ? flowScopes[access[0].worktrees] : "Chưa có repo";
+  const families = [...new Set(list.agents.map((agent) => agent.family).filter((family) => family !== null))];
+  return (
+    <li className="mc-row">
+      <button type="button" className="mc-open" id="mc-flow" onClick={onOpen}>
+        <span className="fl-setting-icon"><FlowMark /></span>
+        <span className="mc-text">
+          <span className="mc-line"><b>FLOW MCP</b><span className="mc-mark" data-tip="Chạy tại máy"><MachineIcon /></span><small>Có sẵn</small></span>
+          <span className="mc-scope"><WorktreeIcon />Worktree của Desk<span>{hint}</span></span>
+        </span>
+        <span className="mc-agents" data-tip={families.join(", ")}>{families.map((family) => <AgentBrandIcon key={family} family={family} />)}</span>
+        <span className="mc-chevron"><ChevronDownIcon /></span>
+      </button>
+    </li>
+  );
+}
+
+function AccessRows({ access, directory }: { access: FlowAccess; directory: string | null }) {
+  const [show, setShow] = useState(false);
+  const command = flowCommand(access);
+  const state = { enabled: "done", confirm: "waiting", inactive: "idle", unknown: "failed" } as const;
+  return (
+    <>
+      <SettingRow icon={<FolderIcon />} label="Repo gốc" detail={access.root} error={access.level === "unreadable" ? "Không đọc được tệp quyền MCP" : undefined}>
+        <span className="mc-access" role="status"><LockIcon />{flowLevels[access.level]}</span>
+      </SettingRow>
+      <SettingRow icon={<WorktreeIcon />} label="Worktree của Desk" detail={directory ?? "Chưa chọn thư mục"}>
+        <span className="mc-access" role="status"><StatusIcon state={state[access.worktrees]} />{flowScopes[access.worktrees]}</span>
+      </SettingRow>
+      {command && (
+        <div className="mc-cli">
+          <button type="button" aria-expanded={show} onClick={() => setShow(!show)}><TerminalIcon />Lệnh CLI<ChevronDownIcon /></button>
+          {show && <CommandLine command={command} labels={{ idle: "Sao chép", copied: "Đã sao chép", failed: "Đã chọn lệnh" }} />}
+        </div>
+      )}
+      {!command && (access.worktrees === "inactive" || access.worktrees === "confirm") && <small role="alert">Đường dẫn chứa ký tự điều khiển</small>}
+    </>
+  );
+}
+
+interface FlowDetailProps {
+  list: McpList;
+  directory: string | null;
+  onBack: () => void;
+  onRefresh: () => void;
+  busy: boolean;
+  failure?: Failure;
+}
+
+function FlowDetail({ list, directory, onBack, onRefresh, busy, failure }: FlowDetailProps) {
+  const title = useRef<HTMLHeadingElement>(null);
+  const [root, setRoot] = useState<string>();
+  const { access } = list.flow_mcp;
+  const selected = access.find((repo) => repo.root === root) ?? access[0];
+  useEffect(() => title.current?.focus(), []);
+  return (
+    <div className="mc-detail" onKeyDown={(event) => {
+      if (event.key === "Escape" && !(event.target instanceof HTMLSelectElement)) {
+        event.stopPropagation();
+        onBack();
+      }
+    }}>
+      <header className="mc-head">
+        <IconButton label="Về danh sách MCP" className="mc-back" onClick={onBack}><ChevronDownIcon /></IconButton>
+        <h3 ref={title} tabIndex={-1}>FLOW MCP</h3>
+        <span className="mc-mark" data-tip="Chạy tại máy"><MachineIcon /></span><small>Có sẵn</small>
+        <div className="st-actions"><small>stdio</small><IconButton label="Đọc lại quyền" disabled={busy} onClick={onRefresh}><RefreshIcon /></IconButton></div>
+      </header>
+      <Group title="Quyền truy cập" actions={!failure && access.length > 1 && (
+        <select className="fl-field mc-repo" aria-label="Repo gốc" value={selected?.root} onChange={(event) => setRoot(event.target.value)}>
+          {access.map(({ root }) => <option key={root} value={root}>{root}</option>)}
+        </select>
+      )}>
+        {busy ? <p role="status" className="st-note">Đang đọc</p> : failure ? <FailureNotice title="Chưa đọc được quyền MCP" failure={failure} /> : selected ? (
+          <AccessRows key={selected.root} access={selected} directory={directory} />
+        ) : <p className="st-note st-none">Chưa có repo</p>}
+        {!failure && list.unread_repos.map(({ path, reason }) => <SettingRow key={path} icon={<FolderIcon />} label={path} error={reason || "Không đọc được repo"} />)}
+      </Group>
+    </div>
+  );
+}
+
+export function McpSettings({ directory }: { directory: string | null }) {
+  const [builtIn, setBuiltIn] = useState(false);
   const { list, failure, isBusy, run } = useMcpList();
   const [openName, setOpenName] = useState<string>();
   const [isAdding, setAdding] = useState(false);
   const [done, setDone] = useState<{ text: string; detail?: string }>();
   const problem = failure && <FailureNotice title={list ? "Chưa đổi được MCP" : "Chưa đọc được MCP"} failure={failure} />;
   if (!list) return <div className="mc-page">{problem ?? <p className="st-note">Đang đọc</p>}</div>;
+  if (builtIn) {
+    const back = () => {
+      setBuiltIn(false);
+      requestAnimationFrame(() => document.getElementById("mc-flow")?.focus());
+    };
+    return (
+      <div className="mc-page">
+        <FlowDetail failure={failure} list={list} directory={directory} onBack={back} onRefresh={() => void run(listMcpServers)} busy={isBusy} />
+      </div>
+    );
+  }
+  const openFlow = () => {
+    setBuiltIn(true);
+    if (!isBusy) void run(listMcpServers);
+  };
   const opened = list.servers.find(({ name }) => name === openName);
   if (opened) {
     return (
@@ -375,7 +477,7 @@ export function McpSettings() {
       {problem}
       <Group
         title="Server"
-        note={String(list.servers.length)}
+        note={String(list.servers.length + 1)}
         actions={
           <>
             {list.servers.length > 0 && <CheckButton isBusy={isBusy} onCheck={() => void run(() => checkMcpServers([]))} />}
@@ -408,23 +510,20 @@ export function McpSettings() {
             </>
           )}
         </p>
-        {list.servers.length + list.broken.length === 0 ? (
-          <p className="st-note st-none">Chưa có server</p>
-        ) : (
-          <ul className="mc-list" aria-label="Server dùng chung">
-            {list.servers.map((server) => (
-              <ServerRow key={server.name} server={server} onOpen={() => open(server.name)} />
-            ))}
-            {list.broken.map(({ name, reason }, index) => (
-              <li key={`broken:${index}`} className="mc-row mc-unread">
-                <StatusIcon state="failed" />
-                <b>{name ?? `Mục ${index + 1}`}</b>
-                <small>Không đọc được</small>
-                <code className="mc-reason">{reason}</code>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ul className="mc-list" aria-label="Server dùng chung">
+          <FlowRow list={list} onOpen={openFlow} />
+          {list.servers.map((server) => (
+            <ServerRow key={server.name} server={server} onOpen={() => open(server.name)} />
+          ))}
+          {list.broken.map(({ name, reason }, index) => (
+            <li key={`broken:${index}`} className="mc-row mc-unread">
+              <StatusIcon state="failed" />
+              <b>{name ?? `Mục ${index + 1}`}</b>
+              <small>Không đọc được</small>
+              <code className="mc-reason">{reason}</code>
+            </li>
+          ))}
+        </ul>
       </Group>
       <Group
         title="Trong agent của bạn"

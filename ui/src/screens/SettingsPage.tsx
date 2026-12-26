@@ -386,7 +386,7 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
       }));
     }
     if (item.id === "updates") return [{ key: "updates", text: ["Kiểm tra ngay", "github.com", "bản mới"], node: <UpdateSettings {...updates} /> }];
-    if (item.id === "mcp") return [{ key: "mcp", text: [item.title], node: <McpSettings /> }];
+    if (item.id === "mcp") return [{ key: "mcp", text: [item.title], node: <McpSettings directory={agents.directory} /> }];
     if (item.id === "data") return [{ key: "data", text: [item.title], node: <DataPanel overrides={overrides} onReplace={onOverrides} /> }];
     if (item.id === "worktree") return repos.map((repo) => ({
       key: `worktree:${repo}`,
@@ -493,7 +493,7 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
         ))}
       </nav>
       <div className="fl-card st-panel" ref={panel}>
-        <p className="st-note st-sample">Ngữ cảnh, Model, FLOW Harness và Chia sẻ qua MCP còn là dữ liệu mẫu, chưa nối với lõi.</p>
+        {(isSearching || module !== "mcp") && <p className="st-note st-sample">Ngữ cảnh, Model, FLOW Harness và Chia sẻ qua MCP còn là dữ liệu mẫu, chưa nối với lõi.</p>}
         {isSearching && shown.length === 0 && <p className="st-note st-none">Không có cài đặt nào khớp “{query.trim()}”.</p>}
         {shown.map(({ item, rows }) => (
           <section key={item.id} className="st-section" aria-labelledby={`st-${item.id}`}>
@@ -501,7 +501,7 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
               <span className="st-module-icon">{MODULE_ICONS[item.id]}</span>
               <div>
                 <h2 id={`st-${item.id}`}>{item.title}</h2>
-                <p>{item.detail}</p>
+                {item.id !== "mcp" && <p>{item.detail}</p>}
               </div>
             </header>
             <div className="st-rows">

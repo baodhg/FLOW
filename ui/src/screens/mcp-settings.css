@@ -60,3 +60,14 @@
 .mc-mark .fl-icon { width: 14px; height: 14px; }
 .mc-line .mc-state { line-height: 1; }
 .mc-line { gap: 2px 8px; }
+.mc-scope, .mc-access, .mc-cli > button { display: flex; align-items: center; gap: 8px; }
+.mc-scope { gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--fl-muted); }
+.mc-scope span { padding-left: 9px; margin-left: 3px; border-left: 1px solid var(--fl-line); font-weight: 600; }
+.mc-scope .fl-icon, .mc-access .fl-icon, .mc-cli .fl-icon { width: 15px; height: 15px; }
+.mc-access, .mc-cli > button { font-size: 13px; font-weight: 600; }
+.mc-cli { padding: 0 12px; }
+.mc-cli > button { min-height: 30px; }
+.mc-cli [aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.mc-cli .fl-command { margin-top: 6px; }
+.mc-cli .fl-command code { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fl-root .mc-repo { max-width: min(320px, 75cqi); }

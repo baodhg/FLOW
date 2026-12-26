@@ -1111,3 +1111,80 @@ fn flow_dựng_sẵn_giữ_nguyên_tên_đã_đổi_của_server_trùng_tên_v�
     assert!(builtin.starts_with("mcp_servers.flow-3=") && builtin.contains("--flow-mcp"));
     runtime.supervisor.stop(id).unwrap();
 }
+
+#[test]
+fn quyền_flow_mcp_theo_từng_repo_không_lộ_khoá_và_cập_nhật_khi_đọc_lại() {
+    use std::os::unix::fs::MetadataExt;
+    let bench = Bench::new(&json!({}));
+    let root = bench.repo("projects/a");
+    let other = bench.repo("projects/b");
+    let folder = bench.at("projects");
+    let read = || serde_json::to_value(bench.list(folder.to_str()).flow_mcp).unwrap();
+    let verify = |level: &str, worktrees: &str| {
+        let enabled = if worktrees == "enabled" {
+            vec![&root]
+        } else {
+            vec![]
+        };
+        assert_eq!(
+            read(),
+            json!({
+                "access": [
+                    {"root":root,"level":level,"worktrees":worktrees},
+                    {"root":other,"level":"none","worktrees":"inactive"}
+                ],
+                "worktree_repos":enabled
+            })
+        );
+    };
+    verify("none", "inactive");
+    let info = fs::metadata(&root).unwrap();
+    let file = bench.write(
+        &format!(".flow-local-mcp/{}-{}.json", info.dev(), info.ino()),
+        "{",
+    );
+    fs::set_permissions(file.parent().unwrap(), fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    verify("unreadable", "unknown");
+    let key = format!("floc_{}", "a".repeat(32));
+    let local = json!({"root":root,"level":"local","local_key":key});
+    fs::write(&file, local.to_string()).unwrap();
+    verify("local", "inactive");
+    for level in ["standard", "extended"] {
+        let mut grant = json!({"root":root,"level":level});
+        fs::write(&file, grant.to_string()).unwrap();
+        verify(level, "confirm");
+        grant["desk_worktrees"] = json!(true);
+        fs::write(&file, grant.to_string()).unwrap();
+        verify(level, "enabled");
+    }
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+    verify("unreadable", "unknown");
+    fs::remove_file(&file).unwrap();
+    verify("none", "inactive");
+}
+
+#[test]
+fn chỉ_trả_đường_dẫn_harness_hợp_lệ_để_giữ_lại_khi_cấp_quyền() {
+    use std::os::unix::fs::MetadataExt;
+    let bench = Bench::new(&json!({}));
+    let root = bench.repo("project");
+    let program = bench.write("bin/flow harness", "").canonicalize().unwrap();
+    let info = fs::metadata(&root).unwrap();
+    let file = bench.write(
+        &format!(".flow-local-mcp/{}-{}.json", info.dev(), info.ino()),
+        &json!({"root":root, "level":"extended", "harness":program}).to_string(),
+    );
+    fs::set_permissions(file.parent().unwrap(), fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    let read = || serde_json::to_value(bench.list(Some(&root)).flow_mcp).unwrap();
+    assert_eq!(
+        read()["access"][0],
+        json!({"root":root,"level":"extended","worktrees":"confirm","harness":program})
+    );
+    fs::remove_file(program).unwrap();
+    assert_eq!(
+        read()["access"][0],
+        json!({"root":root,"level":"unreadable","worktrees":"unknown"})
+    );
+}
