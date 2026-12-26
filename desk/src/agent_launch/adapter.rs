@@ -276,6 +276,89 @@ mod compatibility {
     };
 
     #[test]
+    fn mọi_adapter_giữ_lựa_chọn_và_quyền_khi_tiếp_tục_hoặc_báo_rõ_lỗi() {
+        let id = "11111111-2222-4333-8444-555555555555";
+        for &family in Family::ALL {
+            let adapter = family.adapter();
+            let mut agent = AgentDefinition::new("alias", Path::new(family.name()), "local");
+            assert_eq!(Family::of(&agent), Some(family));
+            let flags = adapter.options.as_ref();
+            let models = flags.map_or(&[][..], |options| options.models);
+            let efforts = flags.map_or(&[][..], |options| options.efforts);
+            for model in std::iter::once(None).chain(models.iter().copied().map(Some)) {
+                agent.model = model.map(str::to_owned);
+                for effort in std::iter::once(None).chain(efforts.iter().copied().map(Some)) {
+                    agent.effort = effort.map(str::to_owned);
+                    for permission in [Permission::Ask, Permission::Auto, Permission::FullAccess] {
+                        check_resume(family, &agent, permission, id);
+                    }
+                }
+            }
+        }
+    }
+
+    fn check_resume(family: Family, agent: &AgentDefinition, permission: Permission, id: &str) {
+        use flow_local::error::ErrorCode;
+        let adapter = family.adapter();
+        let flags = adapter.options.as_ref();
+        let model = agent.model.as_deref();
+        let effort = agent.effort.as_deref();
+        let fresh = Launch::of(agent, permission);
+        let context = format!("{family:?} {model:?} {effort:?} {permission:?}");
+        assert_eq!(fresh.selection.model, agent.model, "{context}");
+        assert_eq!(fresh.selection.effort, agent.effort, "{context}");
+        assert_eq!(
+            fresh.selection.permission,
+            flags.map(|_| permission),
+            "{context}"
+        );
+        assert_eq!(
+            fresh.is_unrestricted,
+            flags.is_some() && permission == Permission::FullAccess,
+            "{context}"
+        );
+        for (choice, value) in [(Choice::Model, model), (Choice::Effort, effort)] {
+            if let Some(value) = value {
+                assert!(
+                    fresh
+                        .added
+                        .iter()
+                        .any(|entry| entry.choice == choice && entry.text.contains(value)),
+                    "{context} {choice:?}"
+                );
+            }
+        }
+        let result = Launch::resuming(agent, permission, id);
+        if adapter.resume.is_none() {
+            let err = result.err().expect("unsupported resume must fail");
+            assert_eq!(err.code, ErrorCode::InvalidArgument, "{context}");
+            assert!(err.to_string().contains(family.name()), "{context}");
+            return;
+        }
+        let resumed = result.unwrap();
+        assert_eq!(resumed.program, fresh.program, "{context}");
+        assert_eq!(resumed.is_unrestricted, fresh.is_unrestricted, "{context}");
+        assert_eq!(resumed.environment, fresh.environment, "{context}");
+        assert_eq!(
+            serde_json::to_value(&resumed.selection).unwrap(),
+            serde_json::to_value(&fresh.selection).unwrap(),
+            "{context}"
+        );
+        let prefix = resumed
+            .arguments
+            .strip_suffix(fresh.arguments.as_slice())
+            .expect("resume must preserve launch arguments");
+        assert_eq!(
+            prefix
+                .iter()
+                .map(|arg| arg.matches(id).count())
+                .sum::<usize>(),
+            1,
+            "{context}"
+        );
+    }
+
+    #[test]
     fn mọi_cli_chỉ_cung_cấp_lựa_chọn_và_mcp_theo_khai_báo() {
         let command = crate::mcp_connection::McpConnection::Command {
             program: "fixture".into(),
