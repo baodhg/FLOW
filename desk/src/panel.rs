@@ -19,7 +19,7 @@ use crate::window::confine;
 const LABEL: &str = "resources";
 const TITLE: &str = "FLOW · Tài nguyên";
 const WIDTH: f64 = 356.0;
-const HEIGHT: f64 = 532.0;
+const HEIGHT: f64 = 488.0;
 const GAP: f64 = 6.0;
 const SAME_CLICK: Duration = Duration::from_millis(400);
 

@@ -16,6 +16,11 @@ export function memorySize(bytes: number): Quantity {
   return { value: decimal(mebibytes / 1024, 1), unit: "GB" };
 }
 
+export function diskSize(bytes: number): Quantity {
+  if (bytes < 1e12) return { value: decimal(bytes / 1e9, 0), unit: "GB" };
+  return { value: decimal(bytes / 1e12, 2), unit: "TB" };
+}
+
 export function transferRate(bytesPerSecond: number): Quantity {
   if (bytesPerSecond < 999_500) return { value: decimal(bytesPerSecond / 1e3, 0), unit: "KB/s" };
   return { value: decimal(bytesPerSecond / 1e6, bytesPerSecond < 9_950_000 ? 1 : 0), unit: "MB/s" };

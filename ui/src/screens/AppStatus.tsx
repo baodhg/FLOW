@@ -1,4 +1,4 @@
-import { Button, FileIcon, LockIcon, MachineIcon, RulesIcon, SettingsIcon, ShareIcon, StatusBar, StatusFacts } from "../kit";
+import { Button, FileIcon, LockIcon, RulesIcon, SettingsIcon, ShareIcon, StatusBar, StatusFacts } from "../kit";
 import type { StatusSegment } from "../kit";
 import type { Meta, OpenedFolder } from "../core";
 import { count } from "../format";
@@ -6,15 +6,11 @@ import { modelStatus } from "../modelState";
 import { LEVELS, SHARED_DATA, isLevel, sharingKey, valueOf } from "./settingsCatalog";
 import type { ModuleId, Overrides } from "./settingsCatalog";
 import { ModelMark } from "./ModelMark";
+import { ResourceStrip } from "./ResourceStrip";
 import { SKIP_LABELS } from "./skipLabels";
 import { useModelState } from "./useResources";
 
-const SAMPLE = {
-  chip: "Apple M6",
-  memory: "32 GB",
-  swap: "656 MB",
-  harness: "1.7.1",
-};
+const SAMPLE_HARNESS = "1.7.1";
 
 function Sample() {
   return <p>Dữ liệu mẫu, chưa nối với lõi.</p>;
@@ -86,7 +82,7 @@ export function AppStatus({ folder, lastRead, overrides, onSettings }: AppStatus
       id: "sharing",
       icon: rank === 0 ? <LockIcon /> : <ShareIcon />,
       label: "Chia sẻ",
-      value: level.label,
+      value: `${level.label} (mẫu)`,
       details: (
         <>
           <h3>{rank === 0 ? "Repo này không chia sẻ cho agent khác" : `Agent khác đọc được repo này ở mức ${level.label}`}</h3>
@@ -102,7 +98,7 @@ export function AppStatus({ folder, lastRead, overrides, onSettings }: AppStatus
       id: "harness",
       icon: <RulesIcon />,
       label: "Harness",
-      value: usesHarness ? SAMPLE.harness : "Đang tắt",
+      value: usesHarness ? `${SAMPLE_HARNESS} (mẫu)` : "Đang tắt",
       align: "end",
       details: (
         <>
@@ -114,27 +110,9 @@ export function AppStatus({ folder, lastRead, overrides, onSettings }: AppStatus
       ),
     });
   }
-  if (valueOf(overrides, "layout.status_machine")) {
-    segments.push({
-      id: "machine",
-      icon: <MachineIcon />,
-      label: "Swap",
-      value: SAMPLE.swap,
-      align: "end",
-      details: (
-        <>
-          <h3>Máy này</h3>
-          <Sample />
-          <p>Swap tăng nhanh nghĩa là model đang thiếu bộ nhớ.</p>
-          <StatusFacts rows={[["Chip", SAMPLE.chip], ["Bộ nhớ", SAMPLE.memory], ["Swap đang dùng", SAMPLE.swap]]} />
-          {link("context", "Giảm ngân sách ngữ cảnh")}
-        </>
-      ),
-    });
-  }
   return (
     <StatusBar label="Trạng thái" segments={segments}>
-      <span className="fl-status-note">Trừ Model và Bỏ qua, các mục là dữ liệu mẫu</span>
+      {(valueOf(overrides, "layout.status_machine") as boolean) && <ResourceStrip />}
     </StatusBar>
   );
 }

@@ -62,6 +62,8 @@
     "allow-set-usage-source",
     "allow-list-past-sessions",
     "allow-read-past-session",
-    "allow-resume-past-session"
+    "allow-resume-past-session",
+    "allow-resources",
+    "allow-resource-apps"
   ]
 }
