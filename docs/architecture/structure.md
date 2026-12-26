@@ -405,6 +405,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/McpSettings.tsx` | Mục MCP trong Cài đặt, quyền chỉ đọc của FLOW MCP, sao chép lệnh CLI, danh sách và chi tiết server |
 | `ui/src/screens/mcp-settings.css` | Kiểu của mục MCP |
 | `ui/src/screens/AppStatus.tsx` | Nội dung thanh trạng thái |
+| `ui/src/screens/ModelMark.tsx` | Icon và màu của từng trạng thái model |
 | `ui/src/screens/status-bar.css` | Kiểu của thanh trạng thái |
 | `ui/src/kit/index.ts` | Các thành phần được dùng từ ngoài |
 | `ui/src/kit/types.ts` | Kiểu dữ liệu dùng chung |

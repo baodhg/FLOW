@@ -8,21 +8,21 @@ test("mỗi trạng thái model có chữ và dấu riêng", () => {
   assert.deepEqual(
     states.map((data) => modelStatus({ data })),
     [
-      { text: "Sẵn sàng", icon: "done" },
-      { text: "Đang nạp", icon: "current" },
-      { text: "Không kết nối được", icon: "failed", reason: "connection refused" },
-      { text: "Lỗi", icon: "failed", reason: "status 500" },
+      { text: "Sẵn sàng", mark: "ready" },
+      { text: "Đang nạp", mark: "loading" },
+      { text: "Không kết nối được", mark: "unreachable", reason: "connection refused" },
+      { text: "Lỗi", mark: "failed", reason: "status 500" },
     ],
   );
 });
 
 test("chưa hỏi xong thì không báo sẵn sàng", () => {
-  assert.deepEqual(modelStatus({}), { text: "Đang kiểm tra", icon: "idle" });
+  assert.deepEqual(modelStatus({}), { text: "Đang kiểm tra", mark: "checking" });
 });
 
 test("không hỏi được trạng thái thì hiện lỗi và nguyên nhân", () => {
   const failure = { error: { code: "invalid_argument", message: "not a loopback address", hint: null, causes: [] }, meta: { request_id: "1" } };
-  assert.deepEqual(modelStatus({ failure }), { text: "Lỗi", icon: "failed", reason: "not a loopback address" });
+  assert.deepEqual(modelStatus({ failure }), { text: "Lỗi", mark: "failed", reason: "not a loopback address" });
 });
 
 test("đang nạp thì hỏi lại nhanh hơn lúc sẵn sàng", () => {

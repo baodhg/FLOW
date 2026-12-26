@@ -1,10 +1,11 @@
-import { Button, FileIcon, LockIcon, MachineIcon, RulesIcon, SettingsIcon, ShareIcon, StatusBar, StatusFacts, StatusIcon } from "../kit";
+import { Button, FileIcon, LockIcon, MachineIcon, RulesIcon, SettingsIcon, ShareIcon, StatusBar, StatusFacts } from "../kit";
 import type { StatusSegment } from "../kit";
 import type { Meta, OpenedFolder } from "../core";
 import { count } from "../format";
 import { modelStatus } from "../modelState";
 import { LEVELS, SHARED_DATA, isLevel, sharingKey, valueOf } from "./settingsCatalog";
 import type { ModuleId, Overrides } from "./settingsCatalog";
+import { ModelMark } from "./ModelMark";
 import { SKIP_LABELS } from "./skipLabels";
 import { useModelState } from "./useResources";
 
@@ -45,13 +46,13 @@ export function AppStatus({ folder, lastRead, overrides, onSettings }: AppStatus
   const segments: StatusSegment[] = [
     {
       id: "model",
-      icon: <StatusIcon state={model.icon} />,
+      icon: <ModelMark state={model.mark} />,
       label: "Model",
       value: model.text,
       details: (
         <>
-          <h3>{model.text}</h3>
-          {model.icon === "failed" && <p>Mở llama-server ở địa chỉ này. Tìm mã vẫn dùng được.</p>}
+          <h3 className="model-title"><ModelMark state={model.mark} />{model.text}</h3>
+          {model.reason && <p>{model.mark === "unreachable" ? "Mở llama-server ở địa chỉ này." : "Kiểm tra llama-server và địa chỉ này."} Tìm mã vẫn dùng được.</p>}
           <StatusFacts rows={model.reason ? [["Địa chỉ", endpoint], ["Lý do", model.reason]] : [["Địa chỉ", endpoint]]} />
           {link("model", "Cài đặt model")}
         </>
