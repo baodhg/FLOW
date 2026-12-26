@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contextText, createRequestSender, reviewItems, requestPreview, reviewProgress, worktreeRevision } from "./agentWorkflow.ts";
+import { contextText, createRequestSender, selectedRange, reviewItems, requestPreview, reviewProgress, worktreeRevision } from "./agentWorkflow.ts";
 import type { AgentSession, BranchStatus } from "./core.ts";
 
 const session = (id: number, state: AgentSession["state"] = "waiting", worktree = "/repo/a"): AgentSession => ({ id, name: `agent-${id}`, provider: "Example", family: null, branch: "feat/a", worktree, owns_worktree: true, state, exit_code: null, running_seconds: 2, error: null, has_started: true, setup: null, archive: null, agent_session_id: null, resumed_from: null, resumed_title: null });
@@ -147,4 +147,11 @@ test("agent còn setup chưa được gửi yêu cầu vào terminal", async () 
   let writes = 0;
   await assert.rejects(createRequestSender(async () => [agent], async () => { writes++; })(agent, "fix"), /no longer matches/);
   assert.equal(writes, 0);
+});
+
+test("vùng chọn dừng giữa khối bị che vẫn lấy trọn khối, để đếm đủ số dòng đã che", () => {
+  assert.deepEqual(selectedRange({ first: 3, last: 3 }, { first: 10, last: 14 }), { first: 3, last: 14 });
+  assert.deepEqual(selectedRange({ first: 10, last: 14 }, { first: 3, last: 3 }), { first: 3, last: 14 });
+  assert.deepEqual(selectedRange({ first: 10, last: 14 }, { first: 10, last: 14 }), { first: 10, last: 14 });
+  assert.deepEqual(selectedRange({ first: 2, last: 2 }, { first: 5, last: 5 }), { first: 2, last: 5 });
 });

@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { selectedRange } from "../agentWorkflow";
 import type { ExactHit } from "../core";
 import { count } from "../format";
 import { AttachIcon, ChevronDownIcon, IconButton, codeRows } from "../kit";
@@ -44,13 +45,15 @@ export const FileTab = memo(function FileTab({ path, worktree, goal, version, hi
     const at = (node: Node | null | undefined) => {
       const element = node instanceof Element ? node : node?.parentElement;
       const row = element?.closest<HTMLElement>("[data-line]");
-      return row && root.current?.contains(row) ? Number(row.dataset.line) : undefined;
+      if (!row || !root.current?.contains(row)) return undefined;
+      const first = Number(row.dataset.line);
+      return { first, last: Number(row.dataset.lastLine ?? first) };
     };
     const anchor = at(selection?.anchorNode);
     const focus = at(selection?.focusNode);
     if (!file || !selection || selection.isCollapsed || anchor === undefined || focus === undefined) return undefined;
-    const first = Math.min(anchor, focus);
-    return { first, lines: file.lines.slice(first - 1, Math.max(anchor, focus)) };
+    const { first, last } = selectedRange(anchor, focus);
+    return { first, lines: file.lines.slice(first - 1, last) };
   };
   const revealed = useRef<{ goal: LineGoal | undefined; line: number; current: number }>(undefined);
   const indexes = useMemo(() => hits.flatMap((hit, index) => (hit.path === path ? [index] : [])), [hits, path]);
@@ -112,7 +115,7 @@ export const FileTab = memo(function FileTab({ path, worktree, goal, version, hi
           {rows.map((row) => {
             if (row.kind === "redacted") {
               return (
-                <p key={row.first} className="fl-code-redacted" data-line={row.first}>
+                <p key={row.first} className="fl-code-redacted" data-line={row.first} data-last-line={row.last}>
                   {row.first === row.last ? `Dòng ${row.first} đã che` : `Dòng ${row.first}-${row.last} đã che`}
                 </p>
               );

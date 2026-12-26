@@ -12,11 +12,12 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+static OPENING_PTY: Mutex<()> = Mutex::new(());
 
 #[derive(Debug)]
 pub struct TerminalError(String);
@@ -291,12 +292,15 @@ impl Supervisor {
         let id = config.id.unwrap_or_else(reserve_id);
         let token = format!("{}-{id}", std::process::id());
         let system = native_pty_system();
-        let pair = system.openpty(PtySize {
-            rows: config.rows,
-            cols: config.columns,
-            pixel_width: 0,
-            pixel_height: 0,
-        })?;
+        let pair = {
+            let _opening = OPENING_PTY.lock().unwrap_or_else(PoisonError::into_inner);
+            system.openpty(PtySize {
+                rows: config.rows,
+                cols: config.columns,
+                pixel_width: 0,
+                pixel_height: 0,
+            })?
+        };
         let mut command = CommandBuilder::new(shell);
         command.args(&config.arguments);
         for (name, value) in &config.environment {
