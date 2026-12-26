@@ -166,19 +166,19 @@ requirements:
     evidence: [src/ask.rs, src/retrieval.rs, tests/ask.rs, tests/ask_eval.rs, evals/ask.json, docs/product/roadmap.md, desk/src/ask.rs, desk/tests/ask.rs, ui/src/screens/AskPanel.tsx, ui/src/ask.test.ts]
 
   - id: REQ-016
-    title: Một worker thực hiện nhiệm vụ và chờ người dùng duyệt diff
-    decision: proposed
-    source: "Người dùng chốt hướng ngày 2026-12-25"
+    title: Agent dùng model tại máy chạy trong Desk, mọi agent nằm trong sandbox
+    decision: agreed
+    source: "Người dùng chốt hướng ngày 2026-12-25; ngày 2026-12-26 đổi M4 sang agent tại máy qua adapter và sandbox Seatbelt (ADR-0025)"
     milestone: M4
     delivery: planned
     acceptance:
-      - Người dùng chọn một worker agent và một nhiệm vụ; worker chạy trong sandbox M4 và chỉ ghi trong worktree riêng
-      - Worker nộp diff cùng kết quả kiểm tra thực tế, nêu rõ lệnh chưa chạy và phần bị giới hạn
-      - Trạng thái worker hoàn tất, kiểm tra đạt và người dùng duyệt diff được thể hiện riêng
-      - Người dùng duyệt diff trước khi áp dụng vào nhánh
-      - Không tự chia task cho nhiều worker, tự chạy lại, tự commit hoặc tự push
+      - Desk chạy được ít nhất một agent CLI dùng model tại máy qua adapter, model ở địa chỉ loopback, ngữ cảnh qua FLOW MCP
+      - Mọi agent Desk khởi chạy nằm trong sandbox Seatbelt, chỉ ghi trong worktree của phiên và thư mục trạng thái adapter khai báo
+      - Agent dùng model tại máy chỉ kết nối loopback; agent trên mây được ra mạng và Desk ghi rõ nhà cung cấp
+      - Không dựng được sandbox thì không chạy agent và báo nguyên nhân
+      - Người dùng duyệt diff trước khi áp vào nhánh; Desk không tự commit, push hay merge
       - Đạt các điều kiện an toàn ở mục mốc M4 của tài liệu an toàn
-    evidence: [docs/architecture/security.md]
+    evidence: [docs/architecture/security.md, docs/decisions/ADR-0025-local-agents-in-sandbox.md]
 
   - id: REQ-017
     title: Lưu và tiếp tục từ bản bàn giao nhiệm vụ trên máy
