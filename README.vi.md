@@ -10,7 +10,7 @@ FLOW là không gian làm việc ưu tiên chạy tại máy, không phụ thu�
 
 [![CI](https://github.com/baodhg/FLOW/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/baodhg/FLOW/actions/workflows/ci.yml) [![Giấy phép: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-3f5cff)](#giấy-phép)
 
-> Giai đoạn đầu (0.1). Chưa có bản đóng gói nên cần tự dựng từ mã nguồn. Ứng dụng Desk dành cho macOS, giao diện tiếng Việt.
+> Giai đoạn đầu (0.2). Bản phát hành chỉ có mã nguồn cho tới khi Desk được ký và notarize, nên cần tự dựng từ mã nguồn. Ứng dụng Desk dành cho macOS, giao diện tiếng Việt.
 
 ## Xem trước
 
