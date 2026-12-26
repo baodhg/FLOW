@@ -57,8 +57,8 @@ FLOW chỉ dùng phần suy nghĩ để đếm token bằng `/tokenize` trên c�
 
 Cần người dùng duyệt riêng trước khi viết mã.
 
-- Vòng lặp sửa mã của chính FLOW làm việc trong git worktree riêng, không động tới cây của người dùng. Agent người dùng tự chạy trong Desk theo điều kiện ở phần Desk.
-- Lệnh chạy trong sandbox của hệ điều hành: chỉ ghi trong worktree, chặn mạng.
+- Theo [ADR-0025](../decisions/ADR-0025-local-agents-in-sandbox.md), FLOW không tự viết vòng lặp sửa mã. Agent dùng model tại máy chạy trong Desk qua adapter như các agent khác, trong git worktree riêng, không động tới cây của người dùng.
+- Desk đặt mọi agent nó khởi chạy vào sandbox Seatbelt. Agent chỉ ghi được trong worktree của phiên và các thư mục trạng thái mà adapter khai báo. Agent dùng model tại máy chỉ được kết nối loopback. Agent trên mây được ra mạng tới nhà cung cấp, và Seatbelt không lọc được theo tên miền. Nếu không dựng được sandbox, Desk không chạy agent.
 - Danh sách lệnh được phép lấy từ cấu hình người dùng đã duyệt, không lấy từ đầu ra của model hay từ repo lạ.
 - Quyền ghi trạng thái task/bản bàn giao, quyền chạy agent và quyền chạy lệnh là ba quyền riêng; cấp một quyền không tự cấp hai quyền còn lại.
 - Người dùng duyệt diff trước khi áp vào nhánh.
