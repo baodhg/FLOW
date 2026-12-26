@@ -228,4 +228,6 @@ REQ-034 chạy trong tiến trình Desk, một bộ lấy mẫu dùng chung cho 
 | Cửa sổ chính mở, bảng mở ở CPU | 5 | 220 | 2,2% |
 | Chỉ còn thanh menu | 2 | 93 | 1,0% |
 
+Đo lại ngày 2026-12-26 khi thêm GPU, ổ đĩa và dải đo, cùng máy, trong 40 giây lúc màn hình khoá: tiến trình Desk 0,7% CPU, webview 0,3%, cộng `ioreg` khoảng 12 ms mỗi hai giây. Chưa đo lúc màn hình sáng và khi thẻ chỉ số đang mở.
+
 Từ lúc bấm tới lúc bảng hiện: 0,17–0,56 giây, riêng lần mở đầu tiên 0,69 giây. Chưa đo lúc máy rảnh và chưa đo pin.
