@@ -44,6 +44,8 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Viết lại truy vấn | `--rewrite` | CLI dùng model tại máy để bổ sung từ tìm kiếm tiếng Anh |
 | Truy vấn tìm kiếm | `SearchQuery` | Từ gốc, từ do từ điển thêm và từ mới do model gợi ý, mỗi từ chỉ tính một lần |
 | Tỉ lệ tìm đúng trong năm đoạn đầu | `hit@5` | Số câu có tệp bằng chứng trong năm đoạn đầu chia cho số câu có bằng chứng cần tìm |
+| Tối đa 3 lần tìm | `MAX_SEARCHES` | Cách đo cổng M3: lần 1 là câu hỏi gốc, các lần sau model tại máy tự viết truy vấn. Câu trúng nếu tệp bằng chứng chính vào năm đoạn đầu của bất kỳ lần nào |
+| Chuỗi lần tìm | `Trail` | Các lần tìm của một câu khi chấm, kèm thời gian và lỗi model nếu có |
 | Kết quả | `Hit` | Một đoạn khớp câu tìm, có đường dẫn và dòng |
 | Bỏ qua | `skipped` | Cả tệp hoặc thư mục không được đọc, luôn có lý do |
 | Che | `redacted` | Một dòng bị thay bằng `[redacted]` vì giống bí mật |
