@@ -30,7 +30,7 @@ Hỏi kèm REQ hoặc ADR liên quan, các lựa chọn và hệ quả. Người
 
 ## Quy ước
 
-- Tên định danh, thông điệp lỗi và chuỗi trong mã: tiếng Anh. Tài liệu, mô tả PR và tên ca test: tiếng Việt có dấu; riêng tài liệu cho người đóng góp bên ngoài: tiếng Anh.
+- Tên định danh, thông điệp lỗi và chuỗi trong mã: tiếng Anh. Tài liệu, mô tả PR và tên ca test: tiếng Việt có dấu; riêng `README.md` và tài liệu cho người đóng góp bên ngoài: tiếng Anh. `README.vi.md` là bản tiếng Việt của `README.md`; sửa một bản thì sửa bản kia trong cùng PR.
 - Không viết chú thích trong mã. Kiến thức để trong tên, test, tài liệu và ADR.
 - Đặt tên theo `docs/product/dictionary.md`, đặt tệp theo `docs/architecture/structure.md`; đổi tệp hay trường JSON thì sửa hai tài liệu này trong cùng PR.
 - Tìm mã có sẵn trước khi viết mới. Thêm thư viện phải có lý do.

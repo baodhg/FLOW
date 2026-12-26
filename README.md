@@ -1,118 +1,329 @@
+*English · [Tiếng Việt](README.vi.md)*
+
 # FLOW
 
-*English: [contributing guide](CONTRIBUTING.md) · [security policy](SECURITY.md)*
+**One workspace. Any agent. Stay in FLOW.**
 
-Trợ lý lập trình chạy trên chính máy của bạn: hiểu codebase, tôn trọng luật của dự án, không gửi mã nguồn ra ngoài.
+Agents are interchangeable. Your project context isn't.
 
-> Giai đoạn đầu (0.1). Hiện chỉ đọc: hỏi đáp về mã, tìm mã, ghép ngữ cảnh và đo model. Chưa tự sửa mã.
+FLOW is a local-first, agent-agnostic workspace where any coding agent, cloud or local AI, works in its own Git worktree, shares one project context over MCP, and hands off tasks without losing the thread.
 
-## Chạy thử
+[![CI](https://github.com/baodhg/FLOW/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/baodhg/FLOW/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-3f5cff)](#license)
 
-Cần Rust 1.100 trở lên.
+> Early stage (0.1). There is no packaged release yet, so you build from source. The desktop app targets macOS and its interface is in Vietnamese.
 
-```sh
-cargo build --release
-./target/release/flow-local doctor
-./target/release/flow-local search "refresh token" --repo ~/du-an
-./target/release/flow-local context "sửa lỗi gia hạn phiên" --repo ~/du-an
-```
+## Product preview
 
-| Lệnh | Việc |
+![Several agents running in separate worktrees, with the diff of one branch open](assets/desk-review.png)
+
+*UI preview with sample data: agents grouped by worktree, and the diff of one branch.*
+
+![Settings page listing MCP servers shared between agents](assets/desk-mcp.png)
+
+*UI preview with sample data: MCP servers configured once and shared with each agent.*
+
+## Why FLOW?
+
+- **Project context should outlive the agent.** Code search, project rules and handoffs live on your machine, outside any one agent. Change the agent or the model and they stay.
+- **Agents get in each other's way.** FLOW gives each agent its own Git worktree by default, so your working tree stays as you left it.
+- **Several agents are hard to follow.** One window shows which agent is running, waiting for you, finished or failed, and which files changed.
+- **Cloud and local AI both belong here.** Run a cloud agent when you choose to, or ask a model that runs entirely on your machine.
+
+## Key features
+
+### Desk, the desktop app
+
+Desk is usable today and still in progress. This is what works now:
+
+| Feature | What you can do |
 |---|---|
-| `ask` | Trả lời câu hỏi về mã, kèm `tệp:dòng` đã kiểm; cần `llama-server` đang chạy |
-| `doctor` | Phần cứng, runtime model, FLOW Harness và số tệp đọc được |
-| `search` | Tìm mã theo từ khoá, tên định danh hay câu hỏi, trả `tệp:dòng` |
-| `context` | Ghép luật dự án với mã liên quan trong một ngân sách token |
-| `bench` | Đo `llama-server` đang chạy bằng prompt lấy từ mã thật |
-| `repos <dir>` | Liệt kê repo và worktree theo độ sâu giới hạn, kèm trạng thái git |
-| `diff <worktree>` | Đọc diff so với nhánh worktree gốc, che dòng giống bí mật |
+| Worktrees | Open several repositories and worktrees in one window, and run setup commands when a worktree is created |
+| Agents | Run several agents side by side, see their status, stop each one, and see which branch and files they touched |
+| Terminal | Open your own shell in any worktree, in tabs and split panes |
+| Diff review | Read the diff by file and line, write comments on lines and send them to that worktree's agent. Comments are lost when Desk closes |
+| Inbox | See which agents are waiting, finished or failed, and jump to the right tab |
+| Session history | Read past sessions stored on your machine by agents with history support, and resume them |
+| Shared MCP servers | Add a server once and enable it per agent and per repository. OAuth is not supported yet |
+| Token usage | See token counts from the local logs of supported agents, after you turn each source on |
+| Update check | Get a notice when a new version is out. FLOW never downloads or installs it for you |
 
-Thêm `--json` để công cụ khác đọc, theo [một chuẩn chung](docs/architecture/output-contract.md) cho dữ liệu, lỗi và phân trang. Thêm `-v` để xem log.
+The Model, Sharing, Harness and Swap items in Desk's status bar still show sample data and are labelled that way.
 
-## Giữ việc dở để bàn giao
+### Local AI
 
-Chọn thư mục dự án ổn định cho `--repo` và dùng cùng thư mục khi chuyển agent. Bản JSON v1 do người dùng chọn chứa tóm tắt, quyết định, phần dở, kết quả kiểm tra và việc tiếp. Nếu đã cài phiên bản hỗ trợ bàn giao của FLOW Harness, gọi `$flow-handoff checkpoint` trong chat để soạn bản thật hoặc thử với dữ liệu hư cấu như bên dưới.
+`flow-local ask` answers questions about your code with a model that runs on your own machine. FLOW sends your question and code only to a loopback address, never to a cloud service.
 
-```sh
-flow handoff example | ./target/release/flow-local handoff check
-flow handoff example | ./target/release/flow-local handoff save --repo ~/du-an
-./target/release/flow-local handoff list --repo ~/du-an
-./target/release/flow-local handoff show renew-loan --repo ~/du-an
-./target/release/flow-local handoff export renew-loan --repo ~/du-an | flow handoff check
-./target/release/flow-local handoff delete renew-loan --repo ~/du-an
+- The model searches and reads your repository step by step, then answers with `file:line` citations.
+- FLOW checks every citation against the source text and reports the parts it could not answer.
+- In the recorded run, 51 of 60 answers were correct and 116 of 116 citations matched the source. That run used build `7ec47e2` with Qwen3.6 35B-A3B UD-IQ4_XS and default settings on one Apple M6 with 32 GB, on 2026-12-26. See [Benchmarks](#benchmarks).
+- You choose the model, and `bench` measures how it performs on your machine.
+
+`ask` is a command-line feature today. It is not in Desk or MCP yet, and it does not edit code.
+
+### Shared project context
+
+- Search code by keyword, identifier, question or exact match.
+- Assemble project rules and relevant code within a token budget.
+- Serve read-only tools to MCP clients over stdio, with access you grant per repository.
+- Save, review and export task handoffs. Continuing a task automatically is not available yet.
+
+These run in `flow-local`, which does not edit your code. Agents you run in Desk can, within the permissions you give them.
+
+## Agent adapters available today
+
+"Any agent" is the direction, and this list is growing. An adapter tells FLOW how to work with one command-line agent. To add one, follow the [adapter guide](CONTRIBUTING.md#add-an-agent-adapter).
+
+| | Claude Code | Codex | Agents without an adapter |
+|---|---|---|---|
+| Code is sent to | Anthropic | OpenAI | The provider you declare |
+| Run in a worktree, with terminal and diff | Yes | Yes | Yes, once you declare the program |
+| Status from hooks | Yes | Yes | No, status is estimated from output |
+| Model, effort and permission choices | Yes | Yes | No, pass your own arguments |
+| Shared MCP servers from Desk | Yes | Yes, except SSE servers | No |
+| Session history and resume | Yes | Yes | No |
+| Logo | Yes | Yes | Neutral icon |
+
+You can run an agent that has no adapter. There is no form for this yet, so declare it in `~/Library/Application Support/FLOW/settings.json`, keeping any settings already in the file, then restart Desk:
+
+```json
+{
+  "agents": [
+    {
+      "name": "my-agent",
+      "program": "my-agent",
+      "arguments": [],
+      "provider": "Name of the provider that receives your code, or local",
+      "enabled": true
+    }
+  ]
+}
 ```
 
-Không cần cài Harness nếu đã có bản v1. Đưa dữ liệu vào stdin, ví dụ `flow-local handoff save --repo ~/du-an < ban-giao.json`. Khi tạo, thay hoặc xóa, hãy đọc nội dung trên terminal rồi gõ `yes` để xác nhận. Mỗi nhiệm vụ chỉ giữ bản mới nhất trong `~/.flow-local/handoffs` cho đến khi thay hoặc xóa. Muốn giữ bản cũ, xuất trước bằng `export`. Lệnh này ghi JSON v1 ra stdout, có thể chứa nội dung riêng tư.
+FLOW shows the provider you write here and cannot verify it. Agent logos belong to their owners and do not imply endorsement.
 
-Để tiếp tục, xem lại bản xuất trước khi chia sẻ với agent nhận kèm `$flow-handoff continue`. Hãy kiểm tra mã thực tế và dừng các phiên còn ghi vào worktree. Bản bàn giao không chứa bản sao mã chưa commit. Xóa worktree có thể làm mất phần đó. Xem [giới hạn và quyền](docs/architecture/security.md).
+## Quick start
 
-## Dùng chung mã và luật qua MCP
+You need Git and Rust 1.100 or later. FLOW is developed on macOS and the command line is also tested on Ubuntu. Windows is untested.
 
-Mỗi client mở một tiến trình cho một repo. Chọn client bạn tin cậy trước khi cấp quyền. Client dùng model trên mây có thể chuyển tiếp kết quả. Bộ lọc bí mật có thể bỏ sót dữ liệu.
+```sh
+git clone https://github.com/baodhg/FLOW.git
+cd FLOW
+```
 
-1. Chạy lệnh sau từ terminal cá nhân. Thay đường dẫn bằng repo của bạn. Đọc lại repo và quyền rồi nhập `yes` để xác nhận.
+### Open Desk
+
+Desk needs macOS and Node.js 24 or later. Install and sign in to your agents separately.
+
+```sh
+cd ui && npm ci && npm run build && cd ..
+cargo run --locked -p flow-desk -- ~/my-project
+```
+
+To build the app bundle, install the Tauri CLI first:
+
+```sh
+cargo install tauri-cli --version 2.13.0 --locked
+cd desk && cargo tauri build -- --locked
+```
+
+The bundle is written to `target/release/bundle/macos/FLOW.app`.
+
+### Use the command line
+
+No model is needed to build, search or assemble context.
+
+```sh
+cargo build --release --locked
+./target/release/flow-local doctor
+./target/release/flow-local search "refresh token" --repo ~/my-project
+./target/release/flow-local context "fix session renewal" --repo ~/my-project
+```
+
+| Command | What it does |
+|---|---|
+| `ask` | Answers a question about the code with checked `file:line` citations; needs a running `llama-server` |
+| `doctor` | Shows hardware, model runtimes, FLOW Harness and the number of readable files |
+| `search` | Finds code by keyword, identifier or question and returns `file:line` |
+| `find` | Finds every exact match in a folder, with case, whole-word and regular expression options |
+| `context` | Combines project rules and relevant code within a token budget |
+| `bench` | Measures a running `llama-server` with a prompt taken from real code |
+| `repos <dir>` | Lists repositories and worktrees to a limited depth, with their Git status |
+| `diff <worktree>` | Shows the diff against the base branch and hides lines that look like secrets |
+| `handoff` | Checks, saves, lists, shows, exports and deletes task handoffs |
+| `mcp-access` | Grants or revokes MCP access for one repository |
+| `mcp` | Serves read-only tools over stdio for one approved repository |
+
+Commands with a `--json` option follow [one output contract](docs/architecture/output-contract.md) for data, errors and paging. Add `-v` to see logs.
+
+### Ask about your code
+
+```sh
+llama-server -m <model.gguf> --host 127.0.0.1 --ctx-size 34000 --port 8080 --parallel 1 --reasoning-budget 256 --reasoning-format deepseek --cache-ram 0
+./target/release/flow-local ask "when does a login session expire?" --repo ~/my-project
+```
+
+On a machine with 32 GB or more, use Qwen3.6 35B-A3B UD-IQ4_XS (17.7 GB). With less memory, Qwen3.5 9B Q4_K_M (5.68 GB) works but is less accurate.
+
+Other models need tool calling and reasoning. The server must support `reasoning_budget_tokens`, return `reasoning_content` separately, and provide `/props`, `/apply-template` and `/tokenize`. `--cache-ram 0` helps large models avoid extra swap. In a test with the 35B model, swap grew from 2.2 to 9.8 GB with that cache on.
+
+The model can search by keyword or exact string, list declarations and read up to 120 lines at a time from the scanned files. After at most 16 steps it must answer from the evidence it has seen or say that evidence is missing. Each reading or answering turn has at most 256 reasoning tokens.
+
+`ask` defaults to `--budget 32000 --limit 8`. The budget includes room for the answer, and the limit is the number of excerpts per keyword search. Start the server with `--ctx-size 34000` to use the full budget. If the server's context is smaller, FLOW uses that size and warns you with both numbers. Reading more can take longer. `context` still defaults to 8,000 tokens.
+
+FLOW checks each claim, and reports unanswered parts, skipped results and shortened lines. A citation can point to a real line and still be about something else, so read the cited lines before relying on an answer.
+
+### Benchmark a model
+
+```sh
+llama-server -m <model.gguf> --ctx-size 34000 --port 8080
+./target/release/flow-local bench --repo ~/my-project --prompt-tokens 32768
+```
+
+### Share code and rules over MCP
+
+Each client starts one process for one repository. Only grant access to clients you trust. A client that uses a cloud model can forward what it receives, and secret filtering can miss data.
+
+1. Run this in your own terminal with the path to your repository. Check the repository and access level, then type `yes`.
 
    ```sh
-   ./target/release/flow-local mcp-access local --repo ~/du-an
+   ./target/release/flow-local mcp-access local --repo ~/my-project
    ```
 
-   Với repo có luật FLOW Harness, thêm `--harness /duong/dan/tuyet/doi/flow` ngay lúc cấp quyền. Chỉ dùng chương trình đã kiểm tra, nằm ngoài repo. Thiếu nguồn luật bắt buộc thì `flow_context` từ chối trả dữ liệu.
+   If the repository has FLOW Harness rules, add `--harness /absolute/path/to/flow` when you grant access. Use only a program you have checked, stored outside the repository. If a required rule source is missing, `flow_context` refuses to return data.
 
-2. Cấu hình server stdio trong client. Thay cả hai đường dẫn bằng đường dẫn tuyệt đối. Với `local`, đặt riêng biến `FLOW_MCP_LOCAL_KEY` mà terminal vừa hiện trong môi trường của server này. Không ghi khóa vào repo hoặc cấu hình shell dùng chung.
+2. Configure a stdio server in your client, using absolute paths for both values. For `local` access, set `FLOW_MCP_LOCAL_KEY` to the key shown in your terminal, in this server's environment only. Do not put the key in the repository or a shared shell profile.
 
    ```json
    {
      "mcpServers": {
        "flow": {
-         "command": "/duong/dan/flow-local",
-         "args": ["mcp", "--repo", "/duong/dan/du-an"]
+         "command": "/absolute/path/to/flow-local",
+         "args": ["mcp", "--repo", "/absolute/path/to/my-project"]
        }
      }
    }
    ```
 
-3. Gọi `flow_status` để kiểm tra. Thử `flow_search` với `{"query":"refresh token","limit":2}` rồi `flow_context` với `{"task":"gia hạn phiên"}`. Nếu có trang tiếp theo, truyền `meta.page.next_cursor` vào `cursor` cùng truy vấn.
+3. Call `flow_status` to check the connection. Try `flow_search` with `{"query":"refresh token","limit":2}`, then `flow_context` with `{"task":"renew session"}`. For the next page, pass `meta.page.next_cursor` as `cursor` with the same query.
 
-4. Để dừng chia sẻ với tất cả client của repo, chạy lệnh sau rồi xác nhận.
+4. To stop sharing with every client of the repository, run this and confirm:
 
    ```sh
-   ./target/release/flow-local mcp-access revoke --repo ~/du-an
+   ./target/release/flow-local mcp-access revoke --repo ~/my-project
    ```
 
-Chỉ chọn `local` cho client xử lý hoàn toàn tại máy. Nếu cho phép chuyển tiếp lên mây, thay `local` bằng `standard` để chia sẻ mã và luật, hoặc `extended` để chia sẻ thêm ghi nhớ và kế hoạch. Hai mức này áp dụng cho mọi client có thể khởi chạy FLOW dưới cùng tài khoản cho repo đó. Khi đổi quyền, khởi động lại server trong client. Thu hồi chặn lần trả tiếp theo, không xoá bản sao đã nhận. Xem [giới hạn quyền](docs/architecture/security.md) và [hợp đồng công cụ](docs/architecture/output-contract.md).
+Use `local` only for clients that process everything on your machine. If you accept forwarding to the cloud, use `standard` to share code and rules, or `extended` to add memory and plans. Both levels apply to every client that can start FLOW under your account for that repository. Restart the server in your client after changing access. Revoking blocks the next response but cannot remove copies already received. See the [access limits](docs/architecture/security.md) and [tool contract](docs/architecture/output-contract.md).
 
-## Hỏi đáp
+### Hand off unfinished work
 
-```sh
-llama-server -m <model.gguf> --host 127.0.0.1 --ctx-size 34000 --port 8080 --parallel 1 --reasoning-budget 256 --reasoning-format deepseek --cache-ram 0
-./target/release/flow-local ask "phiên đăng nhập hết hạn khi nào?" --repo ~/du-an
-```
+A handoff is a JSON v1 file with the summary, decisions, unfinished work, test results and next step that you choose to keep. Use the same stable project folder for `--repo` when you switch agents.
 
-Máy từ 32 GB nên dùng Qwen3.6 35B-A3B UD-IQ4_XS, 17,7 GB. Bản này đúng 51 trong 60 câu của [lượt đo chính thức](docs/product/roadmap.md). Máy ít bộ nhớ hơn dùng được Qwen3.5 9B Q4_K_M, 5,68 GB, nhưng kém chính xác hơn.
-
-Model khác cần hỗ trợ gọi công cụ và suy nghĩ. Máy chủ cần hỗ trợ `reasoning_budget_tokens`, tách `reasoning_content`, cung cấp `/props`, `/apply-template` và `/tokenize`. Cờ `--cache-ram 0` giúp tránh tăng swap với model lớn. Trong thử nghiệm 35B, khi bật bộ đệm, swap tăng từ 2,2 lên 9,8 GB.
-
-FLOW tìm theo từ khoá hoặc chuỗi chính xác, liệt kê khai báo và đọc tối đa 120 dòng mỗi lần trong các tệp đã quét. Sau tối đa 16 thao tác, model phải trả lời từ bằng chứng đã xem hoặc nói thiếu bằng chứng. Mỗi lượt đọc và trả lời có tối đa 256 token suy nghĩ. Riêng `ask` mặc định dùng `--budget 32000 --limit 8`, gồm cả phần dành cho câu trả lời và tối đa tám đoạn mỗi lần tìm BM25. Để dùng trọn ngân sách, khởi động máy chủ với `--ctx-size 34000`. Đọc nhiều hơn có thể chậm hơn. Nếu ngữ cảnh máy chủ nhỏ hơn ngân sách, FLOW dùng mức của máy chủ và cảnh báo cả hai con số. `context` vẫn mặc định 8.000 token.
-
-FLOW đối chiếu từng ý, báo phần chưa trả lời, số kết quả bỏ qua và số dòng rút ngắn. Trích dẫn đúng vị trí vẫn có thể nói về tính năng khác. Hãy đọc các dòng được dẫn trước khi dùng kết quả.
-
-## Đo model
+If your version of FLOW Harness supports handoffs, call `$flow-handoff checkpoint` in chat to write a real one, or try made-up data:
 
 ```sh
-llama-server -m <model.gguf> --ctx-size 34000 --port 8080
-./target/release/flow-local bench --repo ~/du-an --prompt-tokens 32768
+flow handoff example | ./target/release/flow-local handoff check
+flow handoff example | ./target/release/flow-local handoff save --repo ~/my-project
+./target/release/flow-local handoff list --repo ~/my-project
+./target/release/flow-local handoff show renew-loan --repo ~/my-project
+./target/release/flow-local handoff export renew-loan --repo ~/my-project | flow handoff check
+./target/release/flow-local handoff delete renew-loan --repo ~/my-project
 ```
 
-## Dữ liệu của bạn
+You do not need Harness if you already have a v1 file: `flow-local handoff save --repo ~/my-project < handoff.json`. Saving, replacing and deleting show the content and ask you to type `yes`. Only the latest handoff per task is kept in `~/.flow-local/handoffs`, until you replace or delete it. Use `export` first to keep an older one. It writes JSON v1 to stdout and may contain private content.
 
-- Chỉ kết nối tới địa chỉ loopback, không qua proxy và không đi theo chuyển hướng.
-- Bỏ qua tệp khoá và tệp môi trường; dòng giống bí mật bị che. Bộ lọc giảm rủi ro chứ không bắt được mọi trường hợp.
-- Không lưu index hay lịch sử xuống đĩa.
+To continue, review the exported handoff before sharing it with the next agent along with `$flow-handoff continue`. Check the actual code and stop any session still writing to the worktree. A handoff does not contain uncommitted code, so deleting the worktree can lose it. See [limits and access](docs/architecture/security.md).
 
-FLOW Harness là phần bổ sung tuỳ chọn. Có nó thì ngữ cảnh kèm luật, plan và ghi nhớ của dự án.
+## Architecture & extensibility
 
-Đọc thêm: [tài liệu dự án](docs/README.md)
+Agents are the part you can replace. Project context is the part FLOW keeps. The code is split along that line so that adding an agent does not mean rewriting the workspace.
 
-## Giấy phép
+```mermaid
+flowchart TD
+    Desk["Desk<br/>Tauri + React"] --> Core["Core: flow-local<br/>Rust"]
+    Desk --> Adapters["Agent adapters"]
+    Adapters --> Agents["Cloud and local agents<br/>one worktree each by default"]
+    Clients["MCP clients"] --> MCP["MCP over stdio<br/>read-only"]
+    MCP --> Core
+    Core --> Handoff["Handoff store<br/>on your disk"]
+    Core --> Model["llama-server<br/>loopback only"]
+    Core -. optional .-> Harness["FLOW Harness<br/>separate repository"]
+```
 
-[MIT](LICENSE-MIT) hoặc [Apache-2.0](LICENSE-APACHE), tuỳ bạn chọn.
+| Part | Role | Status |
+|---|---|---|
+| Desk | Worktrees, agents, terminal and diff review | Partial: usable, still in progress |
+| Core (`flow-local`) | Code search, context and cited answers | Main features done; exact search across repositories is partial |
+| MCP | Read-only search, context and status for approved clients | Done |
+| Handoff | Saves the latest state of a task on your machine | Partial: save, review and export |
+| [FLOW Harness](https://github.com/baodhg/FLOW-Harness) | Rules, plans and memory for agents, in its own repository | Integration done, optional |
+
+### Built to extend
+
+What the code does today:
+
+- **One adapter contract.** [`adapter.rs`](desk/src/agent_launch/adapter.rs) defines what an adapter can declare. Adding a command-line agent means registering it there, writing one module beside it, and testing it with a fake CLI.
+- **Capabilities are opt-in.** Each adapter declares only what its agent has: launch options, model discovery, session resume, MCP delivery and its MCP configuration file. FLOW does not guess the rest.
+- **Normalized activity and conversations.** [`agent_protocol.rs`](src/agent_protocol.rs) defines shared activity and conversation events that do not depend on any agent's own format.
+- **Configuration is separate from running sessions.** [`registry.rs`](desk/src/agents/registry.rs) holds agent settings and models. [`supervisor.rs`](desk/src/agents/supervisor.rs) runs and stops sessions.
+- **One core.** The command line, the MCP server and Desk all use the `flow-local` library in [`src/`](src/lib.rs), so filtering and search rules live in one place.
+
+What is still a direction:
+
+- Hooks, session history and token usage are not part of the adapter contract. Each has its own reader and needs separate work for a new agent.
+- Adapters are compiled into FLOW. You cannot install one as a plugin.
+- Agents in Desk do not yet get FLOW's MCP context for their own worktree automatically. You set up FLOW's MCP server for one repository at a time.
+- Handoffs are saved and reviewed by you. No agent picks one up on its own.
+
+Read the [architecture](docs/architecture/overview.md) and [security model](docs/architecture/security.md) (in Vietnamese).
+
+### Your data
+
+For `flow-local`:
+
+- It only connects to loopback addresses, without a proxy and without following redirects.
+- It skips key and environment files, and hides lines that look like secrets. The filter lowers the risk but cannot catch everything.
+- It does not store an index or history on disk. It saves MCP access and handoffs only after you confirm.
+
+For Desk:
+
+- Cloud agents you run send code to their providers. Desk names the provider for each agent, and the [adapter table](#agent-adapters-available-today) lists them. MCP servers you add can also receive data.
+- Desk checks github.com for a new version by default. It does not send your version, operating system or a machine ID, and you can turn the check off.
+- Settings and up to 200 inbox items are stored on your machine. Terminal content stays in memory.
+
+FLOW Harness is optional. With it, context includes your project's rules, plans and memory.
+
+## Benchmarks
+
+Measured on one machine, not across platforms: an Apple M6 with 32 GB of memory.
+
+| Measurement | Result | Conditions |
+|---|---|---|
+| Desk size | 15.5 MiB | Release build of `4767e82`, 2026-12-25 |
+| Time until Desk is usable | 366 ms median of nine launches | Same build, macOS 27.3, on power, Docker Desktop and Orca open, a four-file test repository. The first launch after building was slower |
+| Correct answers from `ask` | 51/60 | Build `7ec47e2`, Qwen3.6 35B-A3B UD-IQ4_XS, default settings, 2026-12-26 |
+| Citations matching the source text | 116/116 | Same run as above |
+
+These numbers belong to those builds, and current builds can differ. A matching citation does not mean the conclusion is right: some wrong answers cited real lines. The [roadmap](docs/product/roadmap.md) has the full method and the failures.
+
+## Roadmap
+
+None of these are available yet:
+
+- Desk's FLOW MCP connection follows the worktree of each agent session.
+- Adapters for more agents.
+- Better search, so a question in Vietnamese finds code written in English.
+- FLOW's own agent proposes changes and runs tests, then waits for your approval.
+- Continue a task from another agent's plan and handoff.
+- The same interface in your browser, served from localhost.
+
+Each milestone has a measured gate. See the [full roadmap](docs/product/roadmap.md) (in Vietnamese).
+
+## Contributing
+
+Issues and pull requests are welcome in English or Vietnamese. Start with the [contributing guide](CONTRIBUTING.md) and follow the [code of conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately, as described in the [security policy](SECURITY.md).
+
+Most internal documents are in Vietnamese. The [documentation index](docs/README.md) lists them all.
+
+## License
+
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
