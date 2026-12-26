@@ -96,7 +96,7 @@ Khi thêm nguồn, kiểm tra quyền theo [ADR-0016](../decisions/ADR-0016-desk
 
 ### Terminal và vòng đời tiến trình
 
-Crate `terminal/` cung cấp lõi PTY cho Desk, tách khỏi các tầng module của `flow-local` và không được CLI sử dụng.
+Crate `terminal/` cung cấp lõi PTY cho Desk, tách khỏi các tầng module của `flow-local` và không được CLI sử dụng. Mỗi lần mở PTY đi lần lượt trong tiến trình, vì `openpty` của macOS lỗi khi nhiều luồng cùng gọi. Đo ngày 2026-12-26 với test 12 luồng mở 192 terminal: không khoá lỗi 4/30 lần chạy, có khoá 0/60.
 
 Crate `quit/` trả lời macOS khi Dock, đăng xuất hoặc tắt máy muốn thoát Desk. Đây là crate duy nhất được dùng `unsafe` ([ADR-0015](../decisions/ADR-0015-unsafe-only-in-quit-crate.md)); việc hỏi người dùng nằm ở `desk/src/window.rs`.
 
