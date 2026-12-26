@@ -15,6 +15,11 @@ fn main() -> ExitCode {
     {
         return finish(flow_desk::codex_stdio::run(program, options));
     }
+    if let [flag, program, options @ ..] = arguments.as_slice()
+        && flag == "--flow-codex-shared"
+    {
+        return finish(flow_desk::codex_stdio::shared(program, options));
+    }
     if let [flag, reason] = arguments.as_slice()
         && flag == "--flow-mcp-denied"
     {

@@ -47,6 +47,18 @@ fn valid_id(value: &str) -> bool {
 }
 
 impl LiveImpact {
+    pub(crate) fn pending(&self, thread: &str) -> bool {
+        self.sessions
+            .get(thread)
+            .is_some_and(|s| !s.pending.is_empty())
+    }
+
+    pub(crate) fn writing(&self, path: &str) -> bool {
+        self.sessions
+            .values()
+            .any(|s| s.pending.values().any(|set| set.contains_key(path)))
+    }
+
     pub fn journal(&self) -> &Journal {
         &self.journal
     }

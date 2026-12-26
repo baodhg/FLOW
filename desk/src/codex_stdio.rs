@@ -1,6 +1,6 @@
 use crate::agent_launch::{Launch, Review};
-use crate::impact::{Failure, MAX_BYTES, Scope, Target, validate_target};
-use crate::live_impact::LiveImpact;
+use crate::impact::{Failure, MAX_BYTES, Target, validate_target};
+use crate::session_impact::{Link, SessionImpactRegistry};
 use flow_local::error::{Error, ErrorCode, Result};
 use nix::sys::termios::{self, LocalFlags, SetArg, SpecialCharacterIndices, Termios};
 use serde_json::{Value, json};
@@ -56,7 +56,7 @@ pub(crate) fn arguments(launch: &Launch) -> Result<Vec<String>> {
         )
     };
     let mut words = vec![
-        "--flow-codex-stdio".to_owned(),
+        "--flow-codex-shared".to_owned(),
         launch.program.to_str().ok_or_else(invalid)?.to_owned(),
         "app-server".to_owned(),
     ];
@@ -220,6 +220,18 @@ impl Drop for PasteMode {
 }
 
 pub fn run(program: &OsString, options: &[OsString]) -> io::Result<()> {
+    let root = std::env::current_dir()?;
+    let impact = SessionImpactRegistry::default().join(1, &root)?;
+    start(program, options, root, impact)
+}
+
+pub fn shared(program: &OsString, options: &[OsString]) -> io::Result<()> {
+    let root = std::env::current_dir()?;
+    let impact = Link::connect(&root, &std::env::temp_dir())?;
+    start(program, options, root, impact)
+}
+
+fn start(program: &OsString, options: &[OsString], root: PathBuf, impact: Link) -> io::Result<()> {
     if !Path::new(program).is_absolute() || options.first().is_none_or(|s| s != "app-server") {
         return Err(invalid("expected an absolute Codex path and app-server"));
     }
@@ -253,9 +265,9 @@ pub fn run(program: &OsString, options: &[OsString]) -> io::Result<()> {
         Client {
             input,
             events,
-            root: std::env::current_dir()?,
+            root,
             thread: String::new(),
-            impact: None,
+            impact,
         }
         .chat(&mut child)
     })();
@@ -285,7 +297,7 @@ struct Client {
     events: Receiver<io::Result<Option<String>>>,
     root: PathBuf,
     thread: String,
-    impact: Option<LiveImpact>,
+    impact: Link,
 }
 
 fn snapshot(root: &Path, path: &str) -> std::result::Result<String, Failure> {
@@ -309,36 +321,18 @@ impl Client {
 
     fn track(&mut self, path: &str) -> std::result::Result<(), Failure> {
         let text = snapshot(&self.root, path)?;
-        self.impact
-            .get_or_insert_default()
-            .bind(1, &self.thread, 1, &self.root, &[(path, &text)])
+        self.impact.track(&self.thread, path, &text)
     }
 
-    fn diff(&self, path: &str) -> std::result::Result<(), Failure> {
-        let journal = self.impact.as_ref().ok_or(Failure::Unverified)?.journal();
-        let target = Target { tree: 1, path };
-        if !journal.history(Scope::Session(1)).any(|e| e.path == path) {
-            return Err(Failure::Unverified);
+    fn diff(&mut self, path: &str) -> std::result::Result<(), Failure> {
+        if !self.impact.registered(path) {
+            return Err(Failure::Path);
         }
-        let now = snapshot(&self.root, path)?;
-        let current = journal.current(Scope::Session(1), target, &now)?;
-        println!(
-            "Verified current lines: {:?}",
-            current.added.iter().map(|row| row.0).collect::<Vec<_>>()
-        );
+        let review = self.impact.review(path, &snapshot(&self.root, path)?)?;
+        println!("Verified current lines: {:?}", review.lines);
         println!("Verified edit history:");
-        for entry in journal
-            .history(Scope::Session(1))
-            .filter(|e| e.path == path)
-        {
-            for (removed, added) in entry.changes() {
-                for row in removed {
-                    display(&format!("- {row}"))
-                }
-                for row in added {
-                    display(&format!("+ {row}"))
-                }
-            }
+        for row in review.history {
+            display(&row)
         }
         Ok(())
     }
@@ -492,13 +486,15 @@ impl Client {
             {
                 return Err(invalid("unexpected Codex thread or turn"));
             }
-            if let Some(stream) = self.impact.as_mut() {
-                match stream.receive(raw.as_bytes(), |_, path| snapshot(&self.root, path)) {
+            if self.impact.tracking() {
+                match self
+                    .impact
+                    .event(&message, |path| snapshot(&self.root, path))
+                {
                     Ok(0) => {}
                     Ok(count) => println!("Verified edits in {count} file(s)"),
                     Err(error) => {
                         println!("Tracking stopped: {error:?}. Register files again.");
-                        self.impact = None;
                     }
                 }
             } else if method == "item/completed" && params["item"]["type"] == "fileChange" {

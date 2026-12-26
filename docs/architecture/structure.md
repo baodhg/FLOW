@@ -225,6 +225,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/ask.rs` | Chạy một câu hỏi kèm luật của repo gốc, đẩy từng bước cho trang, ngắt kết nối tới model khi dừng và hỏi trạng thái máy chủ model |
 | `desk/src/impact.rs` | Đối chiếu thao tác sửa có định danh với hai phiên bản tệp trong RAM |
 | `desk/src/live_impact.rs` | Ghép thông báo Codex App Server với phiên và mốc tệp đã đăng ký |
+| `desk/src/session_impact.rs` | Quản lý nhật ký theo thư mục, lọc kết quả theo phiên |
+| `desk/src/session_impact/channel.rs` | Kênh Unix giữa Desk và cầu nối, xác thực PID hai chiều |
+| `desk/src/session_impact/tests.rs` | Thử hai phiên, thay cây, ngắt kết nối và xác thực tiến trình |
 | `desk/src/impact_patch.rs` | Kiểm từng khối thay đổi, phần ngữ cảnh và phần nằm ngoài patch |
 | `desk/src/file_changes.rs` | Gán tệp đã đổi cho phiên agent theo giờ sửa và khoảng agent chạy |
 | `desk/src/folder_changes.rs` | Đọc tệp đổi trong thư mục thường, theo giờ sửa và luật bỏ qua của lõi |
