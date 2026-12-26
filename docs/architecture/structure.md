@@ -195,7 +195,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/agent_hooks.rs` | Cài và gỡ hook agent, sao lưu cấu hình, ghi và đọc trạng thái trong thư mục dữ liệu Desk |
 | `desk/src/model_catalog.rs` | Chạy probe model cố định cho Claude và Codex theo yêu cầu trong Cài đặt Agents |
 | `desk/src/probe.rs` | Chạy một chương trình có hạn giờ và giới hạn đầu ra, trao đổi từng dòng rồi dừng cả nhóm tiến trình |
-| `desk/src/mcp_servers.rs` | Mục FLOW theo worktree và danh sách server MCP dùng chung trong tệp cài đặt; bật theo agent và repo, chuyển từ agent về FLOW |
+| `desk/src/mcp_servers.rs` | Mục FLOW theo worktree, trạng thái quyền từng repo và danh sách server MCP dùng chung trong tệp cài đặt; bật theo agent và repo, chuyển từ agent về FLOW |
 | `desk/src/mcp_connection.rs` | Lệnh hoặc URL của server MCP, che bí mật và nơi nhận dữ liệu |
 | `desk/src/mcp_paste.rs` | Đọc lệnh, URL hoặc khối `mcpServers` được dán vào |
 | `desk/src/mcp_check.rs` | Gửi `initialize` tới server MCP khi người dùng thêm hoặc bấm kiểm lại |
@@ -265,8 +265,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/agentArguments.test.ts` | Test tách tham số, chip và biến môi trường |
 | `ui/src/agentText.ts` | Tên phiên, nhãn và loại nhà cung cấp (mây hay tại máy), thời gian chạy, văn bản dán vào agent |
 | `ui/src/agentText.test.ts` | Test tên, thời gian và văn bản dán |
-| `ui/src/mcpServers.ts` | Kiểu dữ liệu và chữ của server MCP dùng chung |
-| `ui/src/mcpServers.test.ts` | Test chữ của trạng thái, lý do và nơi nhận dữ liệu |
+| `ui/src/mcpServers.ts` | Kiểu, nhãn quyền và cách trích dẫn đường dẫn cho lệnh CLI của FLOW MCP, trạng thái server dùng chung |
+| `ui/src/mcpServers.test.ts` | Kiểm lệnh cấp lại quyền, trạng thái, lý do và nơi nhận dữ liệu |
 | `ui/src/branchTrail.ts` | Dòng nhánh, danh sách nhánh đã đổi, chế độ và tên gốc của diff |
 | `ui/src/branchTrail.test.ts` | Test dòng nhánh, danh sách nhánh và chế độ diff |
 | `ui/src/agentUsage.ts` | Gộp token theo giờ, ngày, agent, model, worktree và phiên; tình trạng ảnh chụp hạn mức |
@@ -402,7 +402,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/SettingsPage.tsx` | Màn Cài đặt |
 | `ui/src/screens/settingsCatalog.ts` | Danh sách module và mục cài đặt |
 | `ui/src/screens/settings.css` | Kiểu của Cài đặt |
-| `ui/src/screens/McpSettings.tsx` | Mục MCP trong Cài đặt: danh sách, thêm, chi tiết server và server trong agent |
+| `ui/src/screens/McpSettings.tsx` | Mục MCP trong Cài đặt, quyền chỉ đọc của FLOW MCP, sao chép lệnh CLI, danh sách và chi tiết server |
 | `ui/src/screens/mcp-settings.css` | Kiểu của mục MCP |
 | `ui/src/screens/AppStatus.tsx` | Nội dung thanh trạng thái |
 | `ui/src/screens/status-bar.css` | Kiểu của thanh trạng thái |

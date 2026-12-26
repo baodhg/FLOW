@@ -5,7 +5,7 @@ use std::thread;
 
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::git::list_repositories;
-use flow_local::mcp_access::desk_access;
+use flow_local::mcp_access::{DeskAccess, desk_access};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -49,6 +49,7 @@ pub struct SharedServer {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct FlowMcp {
+    pub access: Vec<DeskAccess>,
     pub worktree_repos: Vec<String>,
 }
 
@@ -361,14 +362,19 @@ impl McpServers {
             unread,
             in_projects,
         } = read_own_servers(&self.home);
+        let access: Vec<_> = scene
+            .repos
+            .iter()
+            .map(|root| DeskAccess::read(Path::new(root), &self.home))
+            .collect();
         Ok(McpList {
             flow_mcp: FlowMcp {
-                worktree_repos: scene
-                    .repos
+                worktree_repos: access
                     .iter()
-                    .filter(|root| desk_access(Path::new(root), &self.home))
-                    .cloned()
+                    .filter(|entry| entry.enabled())
+                    .map(|entry| entry.root.clone())
                     .collect(),
+                access,
             },
             agent_own: grouped(own)
                 .iter()

@@ -1,4 +1,5 @@
 use std::fs::{self, DirBuilder, File};
+use std::io::ErrorKind;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
@@ -90,18 +91,26 @@ impl Repository {
     }
 
     fn file(&self) -> Result<PathBuf> {
+        self.permission_path()?
+            .context("missing MCP permission directory")
+    }
+
+    fn permission_path(&self) -> Result<Option<PathBuf>> {
         ensure!(
             self.root.canonicalize()? == self.root && identity(&self.root)? == self.id,
             "repository changed"
         );
-        let info = self.directory.symlink_metadata()?;
+        let info = match self.directory.symlink_metadata() {
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            result => result?,
+        };
         ensure!(
             info.is_dir()
                 && info.mode() & 0o077 == 0
                 && self.directory.canonicalize()? == self.directory,
             "expected a private MCP directory"
         );
-        Ok(self.directory.join(&self.id))
+        Ok(Some(self.directory.join(&self.id)))
     }
 
     pub fn authorized(&self) -> Result<Grant> {
@@ -120,11 +129,8 @@ impl Repository {
         if grant.level == Level::Local {
             ensure!(
                 grant
-                    .local_key
-                    .as_ref()
-                    .is_some_and(|key| key.starts_with("floc_")
-                        && key.len() == 37
-                        && std::env::var("FLOW_MCP_LOCAL_KEY").as_ref() == Ok(key)),
+                    .valid_local_key()
+                    .is_some_and(|key| std::env::var("FLOW_MCP_LOCAL_KEY").as_deref() == Ok(key)),
                 "missing local MCP key"
             );
         } else {
@@ -134,8 +140,18 @@ impl Repository {
     }
 
     fn grant(&self) -> Result<Grant> {
-        let path = self.file()?;
-        let info = path.symlink_metadata()?;
+        self.grant_if_present()?
+            .context("missing MCP permission file")
+    }
+
+    fn grant_if_present(&self) -> Result<Option<Grant>> {
+        let Some(path) = self.permission_path()? else {
+            return Ok(None);
+        };
+        let info = match path.symlink_metadata() {
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            result => result?,
+        };
         ensure!(
             info.is_file() && info.mode() & 0o077 == 0 && info.len() <= 16384,
             "invalid MCP permission file"
@@ -157,7 +173,7 @@ impl Repository {
                 "Harness path changed"
             );
         }
-        Ok(grant)
+        Ok(Some(grant))
     }
 
     pub fn save(&self, grant: &Grant) -> Result<()> {
@@ -179,6 +195,12 @@ impl Repository {
 }
 
 impl Grant {
+    fn valid_local_key(&self) -> Option<&str> {
+        self.local_key
+            .as_deref()
+            .filter(|key| key.starts_with("floc_") && key.len() == 37)
+    }
+
     fn includes_desk(&self) -> bool {
         self.desk_worktrees
             && matches!(self.level, Level::Standard | Level::Extended)
@@ -186,8 +208,79 @@ impl Grant {
     }
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeskLevel {
+    None,
+    Local,
+    Standard,
+    Extended,
+    Unreadable,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorktreeAccess {
+    Inactive,
+    Confirm,
+    Enabled,
+    Unknown,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DeskAccess {
+    pub root: String,
+    pub level: DeskLevel,
+    pub worktrees: WorktreeAccess,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub harness: Option<PathBuf>,
+}
+
+impl DeskAccess {
+    pub fn enabled(&self) -> bool {
+        matches!(self.worktrees, WorktreeAccess::Enabled)
+    }
+
+    pub fn read(root: &Path, home: &Path) -> Self {
+        let grant = Repository::with_home(root, home).and_then(|repository| {
+            ensure!(
+                repository.root.to_str().is_some(),
+                "repository path is not valid UTF-8"
+            );
+            repository.grant_if_present()
+        });
+        let (level, worktrees, harness) = match grant {
+            Ok(None) => (DeskLevel::None, WorktreeAccess::Inactive, None),
+            Ok(Some(grant)) if grant.level == Level::Local && grant.valid_local_key().is_some() => {
+                (DeskLevel::Local, WorktreeAccess::Inactive, grant.harness)
+            }
+            Ok(Some(grant))
+                if matches!(grant.level, Level::Standard | Level::Extended)
+                    && grant.local_key.is_none() =>
+            {
+                let level = if grant.level == Level::Standard {
+                    DeskLevel::Standard
+                } else {
+                    DeskLevel::Extended
+                };
+                let worktrees = if grant.includes_desk() {
+                    WorktreeAccess::Enabled
+                } else {
+                    WorktreeAccess::Confirm
+                };
+                (level, worktrees, grant.harness)
+            }
+            _ => (DeskLevel::Unreadable, WorktreeAccess::Unknown, None),
+        };
+        Self {
+            root: root.to_string_lossy().into_owned(),
+            level,
+            worktrees,
+            harness,
+        }
+    }
+}
+
 pub fn desk_access(root: &Path, home: &Path) -> bool {
-    Repository::with_home(root, home)
-        .and_then(|repository| repository.grant())
-        .is_ok_and(|grant| grant.includes_desk())
+    DeskAccess::read(root, home).enabled()
 }
