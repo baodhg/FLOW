@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use flow_local::runtime::LoopbackEndpoint;
+use flow_local::transcripts::Source;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -92,6 +93,8 @@ pub(crate) struct Adapter {
     pub(super) resume: Option<fn(&str) -> Vec<String>>,
     pub mcp: Option<McpDelivery>,
     pub config: Option<McpConfig>,
+    pub history: Option<Source>,
+    pub usage: Option<Source>,
     pub network: Network,
     pub state: &'static [StateFolder],
 }
@@ -211,6 +214,16 @@ impl Family {
         self.adapter().state
     }
 
+    pub(crate) fn history_sources() -> impl Iterator<Item = Source> {
+        Self::ALL
+            .iter()
+            .filter_map(|family| family.adapter().history)
+    }
+
+    pub(crate) fn usage_sources() -> impl Iterator<Item = Source> {
+        Self::ALL.iter().filter_map(|family| family.adapter().usage)
+    }
+
     pub(super) fn options(self) -> Option<&'static LaunchOptions> {
         self.adapter().options.as_ref()
     }
@@ -240,6 +253,8 @@ mod tests {
         resume: None,
         mcp: Some(McpDelivery::JsonFile { flag: "--tools" }),
         config: None,
+        history: None,
+        usage: None,
         network: Network::Local,
         state: &[],
     };
@@ -328,5 +343,37 @@ command = "fixture"
             ]
         );
         assert!(file.path().exists());
+    }
+    #[test]
+    fn nguồn_thống_kê_và_lịch_sử_được_khai_báo_độc_lập() {
+        use flow_local::agent_usage::AgentUsage;
+        use flow_local::past_sessions::PastSessions;
+        use flow_local::transcripts::Source;
+        let home = tempfile::tempdir().unwrap();
+        let sample = Adapter {
+            usage: Some(Source::Codex),
+            ..SAMPLE
+        };
+        let history = PastSessions::with_sources(home.path().into(), sample.history);
+        assert!(history.list(&[], "", true).unwrap().sources.is_empty());
+        let mut usage = AgentUsage::with_sources(home.path().into(), sample.usage);
+        let report = usage.read(&[], &[]);
+        assert_eq!(report.sources.len(), 1);
+        assert_eq!(report.sources[0].agent, "codex");
+        assert!(!report.sources[0].enabled);
+        assert!(sample.resume.is_none());
+        for source in Source::ALL {
+            assert_eq!(
+                Family::history_sources().filter(|s| *s == source).count(),
+                1
+            );
+            assert_eq!(Family::usage_sources().filter(|s| *s == source).count(), 1);
+        }
+        for &family in Family::ALL {
+            let adapter = family.adapter();
+            for source in adapter.history.into_iter().chain(adapter.usage) {
+                assert_eq!(source.agent(), family.name());
+            }
+        }
     }
 }

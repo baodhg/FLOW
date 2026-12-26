@@ -110,6 +110,10 @@ ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 
 ### Dữ liệu agent trong bộ nhớ
 
+Khi khởi tạo Desk, mỗi adapter có thể khai báo riêng `history` và `usage`. Cả hai chỉ nhận nguồn bản ghi mà lõi đã có bộ đọc. Claude và Codex khai báo cả hai. OpenCode có thể tiếp tục phiên theo mã nhưng chưa khai báo nguồn bản ghi. Tên hiển thị và tên nhà cung cấp không quyết định thư mục được đọc.
+
+Desk truyền hai danh sách riêng vào `PastSessions` và `AgentUsage`. Mỗi bộ đọc loại nguồn trùng trước khi quét. Danh sách rỗng thì không quét thư mục nào. Lịch sử vẫn giới hạn theo vùng người dùng đã chọn (REQ-037). Thống kê còn yêu cầu bật riêng từng nguồn, mặc định tắt (REQ-042).
+
 Một chương trình có thể hỗ trợ một hoặc cả hai luồng sau. Mỗi luồng có bộ giải mã riêng ở đầu vào. Lõi `agent_protocol` không cần biết tên chương trình, vị trí tệp hoặc định dạng JSON của hãng.
 
 - Khi phiên chạy, `agent_hooks` đổi tín hiệu thành `ActivityUpdate` gồm mã phiên, thời điểm và hoạt động. Chỉ `Waiting` có câu hỏi. Trong cùng phiên, tín hiệu mới nhất thắng, cùng thời điểm thì lấy dòng sau. Desk đếm dòng lạ, quá cũ hoặc mang mốc tương lai. Kết quả dừng hay thoát của tiến trình luôn thắng tín hiệu. `Done` chỉ kết thúc một lượt, tiến trình có thể tiếp tục nhận lệnh.

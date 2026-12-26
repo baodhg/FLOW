@@ -36,12 +36,13 @@ Mọi thay đổi giữ ranh giới này: phần riêng của từng agent nằm
 | Mỗi CLI chỉ khai báo khả năng nó có: tuỳ chọn khởi chạy, hỏi model, tiếp tục phiên, nhận server MCP, tệp cấu hình MCP | `Adapter` trong cùng tệp |
 | Hoạt động và hội thoại được chuẩn hoá, không phụ thuộc định dạng của hãng | `src/agent_protocol.rs` |
 | Cấu hình agent tách khỏi vòng đời phiên | `desk/src/agents/registry.rs`, `desk/src/agents/supervisor.rs` |
+| Adapter khai báo độc lập nguồn lịch sử phiên và nguồn thống kê token. Thống kê chỉ đọc nguồn đã bật | `desk/src/agent_launch/adapter.rs`, `src/past_sessions.rs`, `src/agent_usage.rs` |
 | CLI, MCP và Desk dùng chung một lõi | `src/lib.rs` |
 
 Còn là hướng đi:
 
 - Mọi agent đều có adapter. Hiện mới có một số; chương trình chưa có adapter chạy được khi người dùng tự khai báo, nhưng thiếu hook, lựa chọn model, MCP dùng chung, lịch sử phiên và logo. Danh sách ở [README](../../README.vi.md).
-- Hook, lịch sử phiên và thống kê token chưa nằm trong hợp đồng adapter, mỗi phần có bộ đọc riêng.
+- Lịch sử phiên và thống kê token vẫn có bộ đọc riêng.
 - FLOW MCP trong Desk đi theo worktree của từng phiên (REQ-046).
 - Agent tự nhận việc từ bản bàn giao (M5).
 

@@ -76,6 +76,8 @@ pub(super) const ADAPTER: Adapter = Adapter {
     resume: Some(|id| vec!["resume".to_owned(), id.to_owned()]),
     mcp: Some(McpDelivery::TomlOverrides),
     config: Some(McpConfig::Toml("~/.codex/config.toml")),
+    history: Some(flow_local::transcripts::Source::Codex),
+    usage: Some(flow_local::transcripts::Source::Codex),
     network: Network::Cloud,
     state: &[StateFolder {
         variable: "CODEX_HOME",
