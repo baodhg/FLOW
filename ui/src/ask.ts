@@ -127,7 +127,11 @@ export interface AskHistory {
 export const askScope = (root: string | undefined, worktree: string) => JSON.stringify([root, worktree]);
 
 export function updateAsk(all: ReadonlyMap<string, AskHistory>, scope: string, change: (state: AskHistory) => AskHistory) {
-  return new Map(all).set(scope, change(all.get(scope) ?? { entries: [], draft: "" }));
+  const next = change(all.get(scope) ?? { entries: [], draft: "" });
+  const history = new Map(all);
+  if (next.entries.length || next.draft) history.set(scope, next);
+  else history.delete(scope);
+  return history;
 }
 
 export function askActivity(all: ReadonlyMap<string, AskHistory>, scope: string) {
