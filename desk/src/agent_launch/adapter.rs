@@ -294,6 +294,18 @@ mod compatibility {
                 assert!(!launch.selection.confirmed, "{family:?}");
                 assert!(launch.selection.check(&agent, None).is_ok(), "{family:?}");
             }
+            agent.speed = Speed::Standard;
+            assert_eq!(
+                Launch::of(&agent, Permission::Ask)
+                    .selection
+                    .check(&agent, None)
+                    .is_ok(),
+                adapter
+                    .options
+                    .as_ref()
+                    .is_some_and(|flags| flags.speed.is_some()),
+                "{family:?}"
+            );
             agent.speed = Speed::Fast;
             assert!(
                 Launch::of(&agent, Permission::Ask)
