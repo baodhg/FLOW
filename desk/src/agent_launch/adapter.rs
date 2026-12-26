@@ -49,6 +49,7 @@ pub(crate) struct Adapter {
 pub(super) struct LaunchOptions {
     pub models: &'static [&'static str],
     pub efforts: &'static [&'static str],
+    pub ask: &'static [&'static str],
     pub auto: &'static [&'static str],
     pub full_access: &'static [&'static str],
     pub model_flag: &'static str,
@@ -67,7 +68,7 @@ impl LaunchOptions {
 
     pub(super) fn permission_arguments(&self, permission: Permission) -> &'static [&'static str] {
         match permission {
-            Permission::Ask => &[],
+            Permission::Ask => self.ask,
             Permission::Auto => self.auto,
             Permission::FullAccess => self.full_access,
         }

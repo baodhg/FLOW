@@ -74,9 +74,9 @@ fn with(change: AgentChange, edit: impl FnOnce(&mut Value)) -> AgentChange {
 }
 
 #[test]
-fn mặc_định_chạy_claude_và_codex_trơn() {
+fn mặc_định_claude_nhận_cờ_hỏi_từng_lần_và_codex_chạy_trơn() {
     let bench = Bench::new(&json!({}));
-    assert_eq!(bench.command("claude"), "claude");
+    assert_eq!(bench.command("claude"), "claude --permission-mode manual");
     assert_eq!(bench.command("codex"), "codex");
     assert_eq!(bench.registry.list().unwrap().permission, Permission::Ask);
 }
@@ -84,7 +84,7 @@ fn mặc_định_chạy_claude_và_codex_trơn() {
 #[test]
 fn ba_mức_quyền_ra_đúng_cờ_của_từng_agent() {
     for (permission, claude, codex) in [
-        ("ask", "claude", "codex"),
+        ("ask", "claude --permission-mode manual", "codex"),
         (
             "auto",
             "claude --permission-mode auto",
@@ -122,7 +122,7 @@ fn quyền_riêng_của_agent_thắng_quyền_chung_và_agent_lạ_không_nhận
             { "name": "mine", "program": "/bin/echo", "arguments": ["hi there"], "provider": "local", "enabled": true },
         ],
     }));
-    assert_eq!(bench.command("claude"), "claude");
+    assert_eq!(bench.command("claude"), "claude --permission-mode manual");
     assert_eq!(bench.command("mine"), "/bin/echo 'hi there'");
     assert_eq!(
         bench.command("codex"),
@@ -169,7 +169,7 @@ fn model_và_mức_suy_luận_thành_cờ_đứng_trước_tham_số_người_d�
         .unwrap();
     assert_eq!(
         bench.command("claude"),
-        "claude --model opus --effort high --add-dir '/a b'"
+        "claude --permission-mode manual --model opus --effort high --add-dir '/a b'"
     );
     bench
         .save(with(agent("codex"), |change| {
@@ -583,11 +583,22 @@ fn bí_danh_dùng_đúng_model_cờ_tiếp_tục_và_cách_nhận_mcp_của_chư
         url: "https://example.invalid".to_owned(),
         transport,
     };
-    for (program, resume, model, sse) in [
-        ("/opt/bin/claude", "--resume", "opus", None),
+    for (program, resumed, model, sse) in [
+        (
+            "/opt/bin/claude",
+            &[
+                "--resume",
+                "session",
+                "--permission-mode",
+                "manual",
+                "--search",
+            ][..],
+            "opus",
+            None,
+        ),
         (
             "/opt/bin/codex",
-            "resume",
+            &["resume", "session", "--search"][..],
             "gpt-5.5",
             Some(BlockReason::EventStream),
         ),
@@ -605,7 +616,7 @@ fn bí_danh_dùng_đúng_model_cờ_tiếp_tục_và_cách_nhận_mcp_của_chư
                 .any(|id| id == model)
         );
         let launch = Launch::resuming(&agent, Permission::Ask, "session").unwrap();
-        assert_eq!(launch.arguments, [resume, "session", "--search"]);
+        assert_eq!(launch.arguments, resumed);
         assert_eq!(
             block_reason(Some(family), &connection(Transport::Http)),
             None

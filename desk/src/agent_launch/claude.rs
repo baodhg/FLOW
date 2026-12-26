@@ -20,6 +20,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
     options: Some(LaunchOptions {
         models: &["fable", "opus", "sonnet", "haiku"],
         efforts: &["low", "medium", "high", "xhigh", "max"],
+        ask: &["--permission-mode", "manual"],
         auto: &["--permission-mode", "auto"],
         full_access: &["--dangerously-skip-permissions"],
         model_flag: "--model",
