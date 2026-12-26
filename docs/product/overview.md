@@ -41,7 +41,7 @@ Mọi thay đổi giữ ranh giới này: phần riêng của từng agent nằm
 Còn là hướng đi:
 
 - Mọi agent đều có adapter. Hiện mới có một số; chương trình chưa có adapter chạy được khi người dùng tự khai báo, nhưng thiếu hook, lựa chọn model, MCP dùng chung, lịch sử phiên và logo. Danh sách ở [README](../../README.vi.md).
-- Hook, lịch sử phiên và thống kê token chưa nằm trong hợp đồng adapter, mỗi phần có bộ đọc riêng.
+- Adapter khai báo tệp cấu hình hook cho Claude và Codex. Lịch sử phiên và thống kê token vẫn có bộ đọc riêng.
 - FLOW MCP trong Desk đi theo worktree của từng phiên (REQ-046).
 - Agent tự nhận việc từ bản bàn giao (M5).
 

@@ -8,6 +8,8 @@ use flow_local::workspace::{REDACTED, hide_secret_lines};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::agent_launch::Family;
+
 const HOOK_FLAG: &str = "--flow-agent-hook";
 const CHECKPOINT_BYTES: usize = 128;
 const MAX_HOOK_LINE_BYTES: usize = 16 * 1024;
@@ -38,9 +40,8 @@ impl HookConfiguration {
     }
 
     pub fn list(&self) -> Vec<HookStatus> {
-        ["claude", "codex"]
-            .into_iter()
-            .map(|agent| self.status(agent))
+        Family::hook_configs()
+            .map(|(agent, path)| self.status_at(agent, &self.home.join(path)))
             .collect()
     }
 
@@ -55,7 +56,11 @@ impl HookConfiguration {
                 };
             }
         };
-        match fs::read(&path) {
+        self.status_at(agent, &path)
+    }
+
+    fn status_at(&self, agent: &str, path: &Path) -> HookStatus {
+        match fs::read(path) {
             Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
                 Ok(value) if valid_shape(&value).is_err() => HookStatus {
                     agent: agent.to_owned(),
@@ -150,14 +155,15 @@ impl HookConfiguration {
     }
 
     fn path(&self, agent: &str) -> std::io::Result<PathBuf> {
-        match agent {
-            "claude" => Ok(self.home.join(".claude/settings.json")),
-            "codex" => Ok(self.home.join(".codex/hooks.json")),
-            _ => Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "unsupported agent hook configuration",
-            )),
-        }
+        Family::hook_configs()
+            .find(|(name, _)| *name == agent)
+            .map(|(_, path)| self.home.join(path))
+            .ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "unsupported agent hook configuration",
+                )
+            })
     }
 }
 
@@ -775,14 +781,32 @@ mod tests {
     }
 
     #[test]
-    fn agent_lạ_không_được_trả_đường_dẫn_giả() {
-        let directory = tempdir().unwrap();
-        let config = HookConfiguration::new(directory.path().to_path_buf(), PathBuf::from("/flow"));
-        assert_eq!(
-            config.set("stranger", true).unwrap_err().kind(),
-            std::io::ErrorKind::InvalidInput
-        );
-        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 0);
+    fn chỉ_cli_có_hook_mới_được_liệt_kê_và_ghi_đúng_tệp() {
+        let home = tempdir().unwrap();
+        let config = HookConfiguration::new(home.path().into(), "/flow".into());
+        let listed = config
+            .list()
+            .into_iter()
+            .map(|item| item.agent)
+            .collect::<Vec<_>>();
+        assert_eq!(listed, ["claude", "codex"]);
+        for agent in ["opencode", "sample-mcp", "stranger", "/bin/claude"] {
+            assert_eq!(config.status(agent).status, "error");
+            for enabled in [true, false] {
+                assert_eq!(
+                    config.set(agent, enabled).unwrap_err().kind(),
+                    std::io::ErrorKind::InvalidInput
+                );
+            }
+        }
+        assert_eq!(fs::read_dir(home.path()).unwrap().count(), 0);
+        for (agent, file) in [
+            ("claude", ".claude/settings.json"),
+            ("codex", ".codex/hooks.json"),
+        ] {
+            assert_eq!(config.set(agent, true).unwrap().status, "installed");
+            assert!(home.path().join(file).is_file());
+        }
     }
 
     #[test]
