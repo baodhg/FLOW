@@ -1,6 +1,6 @@
 # Lộ trình
 
-Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; M2.5 cũng đã qua cổng ngày 2026-12-26. M3 đạt 17/20 với chế độ viết lại trên bộ kín sau ADR-0023 ngày 2026-12-26, mặc định đạt 16/20. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
+Trạng thái: người dùng đã duyệt ngày 2026-12-23. M1 đã qua cổng ngày 2026-12-24, M2 ngày 2026-12-26; M2.5 cũng đã qua cổng ngày 2026-12-26. M3 chưa đạt ổn định: ngày 2026-12-26, bộ kín sau ADR-0023 đạt 17/20 với chế độ viết lại, nhưng bộ kín thứ hai trên cùng bản chỉ đạt 15/20. Ngày 2026-12-24, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
 
 Mỗi mốc có cổng đo. Không qua cổng thì dừng lại đổi hướng, không đi tiếp. Các ngưỡng đã duyệt, xem lại sau lần đo đầu tiên.
 
@@ -42,6 +42,20 @@ Trong chín câu trượt có năm câu kết luận sai dù trích dẫn có th
 Trước khi khoá đề, tám câu được làm rõ và bảy câu bỏ bớt ý chấm không được hỏi. Chấm bảy câu này theo ý gốc thì thấp nhất là 50/60. Tám câu làm rõ chưa được trả lời độc lập lại. Lượt này không đo riêng tỉ lệ tìm đúng tệp trong năm kết quả đầu.
 
 Lượt chính thức trước đó, ngày 2026-12-25, dùng bản `4d3afe3` với Qwen3.5 9B và đạt 37/60, không qua cổng. Hai lượt khác nhau cả cách đọc mã, model và bộ câu hỏi nên không tách được phần đóng góp của từng thứ. Cả hai bộ câu đã lộ, chỉ còn dùng để phát triển.
+
+### Kiểm lại 30 câu đã dùng khi phát triển, 26/12/2026
+
+Chạy [phép chấm hỏi đáp](../../tests/ask_eval.rs) trên [bộ 30 câu](../../evals/ask.json) với mã CLI debug từ `874f8fa`, Qwen3.6 35B-A3B UD-IQ4_XS, llama.cpp b13368, context 34.000, một luồng yêu cầu và `--cache-ram 0`. Đặt `FLOW_EVAL_ROOT` tới thư mục chứa ba bản sao repo rồi chạy `cargo test --locked -p flow-local --test ask_eval -- --ignored --nocapture`.
+
+| Chỉ số | Kết quả |
+|---|---|
+| Trả lời khớp mẫu nội dung | 26/26 |
+| Có trích dẫn từ tệp mong đợi | 26/26 |
+| Trích dẫn khớp nội dung và phạm vi dòng | 50/50 |
+| Từ chối đúng khi thiếu bằng chứng | 4/4 |
+| Đạt cả điều kiện của từng câu | 30/30 |
+
+Kiểm lại cùng đầu ra bằng mẫu cũ và mẫu có thêm điều kiện loại câu đảo nghĩa về giới hạn kích thước, cả hai đều đạt 30/30. Bộ chấm cũng đã loại được trích dẫn có dòng kết thúc vượt cuối tệp. Việc khớp biểu thức chính quy chưa xác minh mọi suy luận. Bộ câu đã lộ nên không thay thế lượt chấm độc lập 51/60.
 
 ## Cổng W
 
@@ -252,6 +266,67 @@ Thời gian toàn lệnh, chạy xen kẽ hai bản trên cùng câu hỏi trong
 | `ask.json`, mặc định | 26,8 ms, 43,7 ms | 27,9 ms, 44,7 ms |
 | 20 câu, `--rewrite` | 1,25 giây, 1,58 giây | 1,22 giây, 1,40 giây |
 
+### Hướng 4: embedding, 2026-12-26
+
+Thử `search --semantic` kết hợp BM25 với embedding chạy tại máy, ở nhánh của [PR #96](https://github.com/baodhg/FLOW/pull/96). Ngày 26/12/2026, người dùng chốt để PR ở dạng draft, không merge: mức tăng nằm trong vùng nhiễu của bộ đã dùng để chọn tham số, lần tìm đầu chậm và cache lớn. Tìm kiếm trên main không có chế độ này. Đo với EmbeddingGemma 2 Q8_0 trên `llama-server --embedding` cấu hình mặc định, llama.cpp b13368, Apple M6 32 GB, CLI release. `--rewrite` dùng model và cấu hình của lớp 2. Bốn chế độ dùng cùng binary, mỗi câu một lượt, lấy năm đoạn đầu. **Cả ba bộ đều là dữ liệu phát triển đã lộ, dùng để chọn tham số, không phải kết quả cổng M3.** Tìm mặc định, MCP, `context` và `ask` không đổi.
+
+| Bộ | Repo | Ngôn ngữ | Mặc định | `--rewrite` | `--semantic` | `--semantic --rewrite` |
+|---|---|---|---:|---:|---:|---:|
+| 60 câu | devpost | en | 6/7 | 5/7 | 6/7 | 6/7 |
+| 60 câu | devpost | vi | 0/6 | 1/6 | 1/6 | 2/6 |
+| 60 câu | rustls | en | 6/6 | 5/6 | 6/6 | 6/6 |
+| 60 câu | rustls | vi | 4/7 | 5/7 | 6/7 | 6/7 |
+| 60 câu | tower | en | 5/7 | 5/7 | 6/7 | 6/7 |
+| 60 câu | tower | vi | 5/6 | 5/6 | 5/6 | 4/6 |
+| 60 câu | zod | en | 6/6 | 5/6 | 6/6 | 6/6 |
+| 60 câu | zod | vi | 4/7 | 4/7 | 3/7 | 2/7 |
+| 20 câu | openpyxl | en | 2/2 | 2/2 | 2/2 | 2/2 |
+| 20 câu | openpyxl | vi | 1/3 | 2/3 | 1/3 | 2/3 |
+| 20 câu | ratatui | en | 2/3 | 2/3 | 2/3 | 2/3 |
+| 20 câu | ratatui | vi | 1/2 | 1/2 | 1/2 | 1/2 |
+| 20 câu | redux-toolkit | en | 2/3 | 2/3 | 2/3 | 2/3 |
+| 20 câu | redux-toolkit | vi | 1/2 | 1/2 | 1/2 | 1/2 |
+| 20 câu | reqwest | en | 2/2 | 2/2 | 2/2 | 2/2 |
+| 20 câu | reqwest | vi | 3/3 | 3/3 | 3/3 | 3/3 |
+| `ask.json` | flow | en | 3/4 | 3/4 | 3/4 | 3/4 |
+| `ask.json` | flow | vi | 3/4 | 3/4 | 3/4 | 3/4 |
+| `ask.json` | harness | en | 3/5 | 4/5 | 4/5 | 4/5 |
+| `ask.json` | harness | vi | 3/4 | 3/4 | 3/4 | 4/4 |
+| `ask.json` | ureq | en | 5/5 | 5/5 | 5/5 | 5/5 |
+| `ask.json` | ureq | vi | 4/4 | 4/4 | 4/4 | 3/4 |
+
+| Tổng | Mặc định | `--rewrite` | `--semantic` | `--semantic --rewrite` |
+|---|---:|---:|---:|---:|
+| 60 câu (52 câu có bằng chứng) | 36/52 | 35/52 | 39/52 | 38/52 |
+| 20 câu | 14/20 | 15/20 | 14/20 | 15/20 |
+| `ask.json` (26 câu có `cites`) | 21/26 | 22/26 | 22/26 | 22/26 |
+| Tiếng Việt | 29/48 | 32/48 | 31/48 | 31/48 |
+| Tiếng Anh | 42/50 | 40/50 | 44/50 | 44/50 |
+| **Cả ba bộ** | **71/98** | **72/98** | **75/98** | **75/98** |
+
+`--semantic` tăng 4 câu so với mặc định và 3 câu so với `--rewrite`. Mức tăng nhỏ, tham số lại được chọn trên chính các câu này, nên chưa đủ để kết luận có cải thiện trên câu mới. Trên bộ 20 câu, không chế độ nào vượt 15/20, vẫn dưới ngưỡng 17/20. Các câu tiếng Việt trên `zod` giảm từ 4/7 xuống 3/7, và còn 2/7 khi dùng cả hai cờ.
+
+Các cách kết hợp đã thử, tính lại ngoài CLI từ điểm BM25 và cosine đã ghi của từng đoạn:
+
+- Chỉ dùng embedding, đã nhân trọng số tệp: 72/98.
+- Phần `title` của đoạn: `none` hoặc đường dẫn tệp. Trên bộ 60 câu, đường dẫn đạt 35 đến 39 câu, `none` đạt 33 đến 37 câu, trên cùng 16 cặp hệ số. Chọn đường dẫn.
+- Cộng nghịch đảo thứ hạng, hệ số 0, 3, 5, 7, 10, 15, 20, 40, 60 và trọng số embedding 0,5, 0,75, 1, 1,25, 1,5, 2, 3: 70 đến 78 câu khi không viết lại, 72 đến 77 câu khi có. Chọn hệ số 3 và hai trọng số bằng nhau, nằm giữa vùng 75 đến 76 câu, thay vì điểm cao nhất ở hệ số 0. Phép tính ngoài cho cặp này là 76 và 75 câu, CLI đo được 75 và 75; chưa tìm nguyên nhân lệch một câu.
+- Tổng có trọng số của điểm BM25 và cosine đã chuẩn hoá, trọng số 0,5, 1, 2, 3, 5: 70 đến 73 câu và 73 đến 76 câu.
+
+Thời gian toàn lệnh khi cache đã có, chạy xen kẽ hai chế độ, lấy lượt nhanh nhất trong ba lượt mỗi câu. Máy có việc biên dịch khác chạy cùng lúc:
+
+| Bộ | Mặc định: trung vị, p95 | `--semantic`: trung vị, p95 |
+|---|---|---|
+| 60 câu | 70,4 ms, 189,9 ms | 98,9 ms, 253,3 ms |
+| 20 câu | 36,8 ms, 75,0 ms | 61,4 ms, 107,3 ms |
+| `ask.json` | 32,3 ms, 53,4 ms | 55,8 ms, 80,1 ms |
+
+Trên bộ 20 câu, mỗi câu một lượt, `--rewrite` mất 1,52 giây, p95 1,66 giây; thêm `--semantic` là 1,44 giây, p95 1,64 giây. Chênh lệch này nằm trong mức nhiễu của lần đo.
+
+Lần tìm đầu, khi cache trống, đo một lượt trên mỗi repo trong 11 repo: trung vị 37,2 giây, p95 và lâu nhất 294,8 giây. Repo lâu nhất là `zod`: 840 tệp, 13.915 vector, tệp cache 43.192.172 byte. Repo nhanh nhất là `tower`: 1.075 vector trong 11,0 giây, 3.336.812 byte. Các lượt này cũng chịu ảnh hưởng của việc khác trên máy.
+
+Để đo lại, chạy `llama-server -m <model> --embedding --host 127.0.0.1 --port 8081`, thêm `FLOW_EVAL_SEMANTIC=1` và `FLOW_EVAL_HOME` trỏ tới một thư mục tạm để cache không vào thư mục nhà. Có thể dùng cùng `FLOW_EVAL_REWRITE=1`.
+
 ### Đối chứng xếp hạng sau ADR-0023, 26/12/2026
 
 Trên bản `874f8fa`, chạy lại ba bộ phát triển ở trên bằng CLI release mặc định, năm đoạn đầu. Giữ nguyên cách cắt, từng lượt chỉ thay yếu tố đang thử. Cả bản gốc và năm biến thể đều trúng **36/52, 14/20 và 21/26**. Đối chiếu từng câu không có câu nào đổi từ trúng sang trượt hoặc ngược lại.
@@ -283,6 +358,30 @@ Trước khi chạy [phép chấm](../../tests/search_eval.rs), kiểm lại SHA
 | Bốn cây mã | `b5c60fd70f7ce055a8540bb5bc52597bfe3d0f134d8e31aa892ed9fcba773a54` |
 | CLI | `9132ea7a369c5591c2e170d68470bd0d25a245b8ea7e0082f449a5fcc6a7cf1f` |
 | Chương trình chấm | `6176d247adaf2b68dea8faa4180c8afe29371879eef4cd7bbabd5445cb9a75a6` |
+
+### Chấm kín bộ thứ hai sau ADR-0023, 26/12/2026
+
+**Chưa đạt: 15/20 với `--rewrite`, dưới ngưỡng 17/20. Mặc định đạt 10/20.** Người dùng chốt chấm thêm bộ này để kiểm lại kết quả 17/20 ở trên trước khi công nhận M3. Bộ gồm 20 câu, 10 câu tiếng Việt và 10 câu tiếng Anh, trên lettre 0.11.26 (Rust), @trpc/server 11.37.2 (TypeScript), beets 2.15.0 (Python) và image 0.25.10 (Rust). Hai phiên agent soạn độc lập, mỗi phiên 10 câu, không chạy công cụ tìm kiếm của FLOW. Bộ được khoá lúc 14:07, trước khi các phiên tinh chỉnh tìm kiếm chạy xong, và chưa phiên nào được đọc.
+
+Trước khi chấm đã kiểm lại SHA-256 của đề và cây mã, rồi ghi lúc 16:05 chế độ chính là `--rewrite`, bản `874f8fa`, binary `4bea26d0…51b4f9` và ngưỡng 17/20. Binary dựng lại khác mã băm với lần chấm ở trên vì đường dẫn dựng khác nhau. Cấu hình `llama-server` giống lần chấm ở trên. Mỗi chế độ chạy một lượt tuần tự, một câu trúng khi tệp bằng chứng chính nằm trong năm đoạn đầu.
+
+| Repo | Mặc định Việt | Mặc định Anh | Viết lại Việt | Viết lại Anh |
+|---|---:|---:|---:|---:|
+| lettre 0.11.26 | 1/3 | 2/2 | 2/3 | 2/2 |
+| @trpc/server 11.37.2 | 2/2 | 1/3 | 2/2 | 2/3 |
+| beets 2.15.0 | 1/3 | 0/2 | 3/3 | 0/2 |
+| image 0.25.10 | 0/2 | 3/3 | 1/2 | 3/3 |
+| **Tổng** | **4/10** | **6/10** | **8/10** | **7/10** |
+
+Thời gian trung vị và lâu nhất: 0,04 và 0,45 giây ở mặc định, 1,22 và 1,47 giây khi viết lại.
+
+| Thành phần | SHA-256 |
+|---|---|
+| Đề | `94350a6141017d573e4ce0096d7b709858c36b7c3740397c11d4f31fc321ce13` |
+| Bốn cây mã | `349e4c6bb9e1e6c1bdb4a5fa4041e4c1bb8969fe304d6b989044fb047f7ae43d` |
+| CLI | `4bea26d05ef13abec7bcb1b7fb8af53c9c8b8a03ca8dd57bd04fe021d251b4f9` |
+
+Cộng ba lượt chấm kín với chế độ viết lại: 14/20 ở `b6b998c`, rồi 17/20 và 15/20 ở `874f8fa`. Câu tiếng Việt khi viết lại đạt 8/10 ở cả hai bộ sau, phần còn trượt chủ yếu ở câu tiếng Anh và ở beets. Bộ này đã dùng một lần nên không dùng lại cho lần chấm kín sau. Người dùng đang xem lại cách đo cổng M3 cho khớp cách agent dùng tìm kiếm.
 
 ## Cổng M1
 
@@ -361,7 +460,7 @@ Ngày 26/12/2026, bản `e7e084e` qua 235 test giao diện và 598 test Rust tr�
 |---|---|---|---|---:|---|
 | Bàn giao | e7e084e | `-p flow-local --test handoff` | 9/9 | 0 | Kiểm tiếp việc trên 20 nhiệm vụ, gồm nhận diện đúng việc và loại bằng chứng cũ |
 | Kiến trúc | e7e084e | `-p flow-local --test docs --test context` | 17/17 | 0 | Đối chiếu lại các hợp đồng sau khi tích hợp thay đổi về tải |
-| Lõi Rust | e7e084e | `-p flow-local --test ask --test search` | 42/42 | 0 | Đánh giá độc lập câu trả lời và độ phủ tìm kiếm ngoài bộ phát triển |
+| Lõi Rust | e7e084e | `-p flow-local --test ask --test search` | 42/42 | 0 | Chốt cách đo lại cổng M3 và đánh giá độc lập chất lượng câu trả lời |
 | Desk | e7e084e | `-p flow-desk --test terminals` | 14/14 | 0 | Kiểm lại độ trễ dọn tiến trình trên bản tích hợp khi máy bận |
 | Nhiều agent | e7e084e | `-p flow-desk --test workspace` | 34/34 | 0 | Đo đủ hai giờ, xác nhận dọn hết phiên và kiểm lại độ trễ khi tám cây cùng đổi |
 | MCP | e7e084e | `-p flow-local --test mcp` | 19/19 | 0 | Xác minh Claude gọi công cụ và tiếp tục phiên khi chặn mạng |
@@ -369,7 +468,7 @@ Ngày 26/12/2026, bản `e7e084e` qua 235 test giao diện và 598 test Rust tr�
 Các phép đo riêng dưới đây có phạm vi khác nhau, không cộng vào số test trong bảng.
 
 - **Bàn giao.** WebKit trên bản thử `b70b3d7` với cài đặt tạm chuyển đúng 1.040 byte sang Codex và 1.039 byte sang Claude khi chỉ tính nội dung bên trong thẻ dán. Hai phiên đáp đúng mã mẫu. Trên `47c2cd0`, đóng nơi nhận giữ nguyên bản nháp và đổi nhánh chặn gửi. Hai lượt này chỉ kiểm việc chuyển nội dung, chưa đo khả năng tự tiếp tục một nhiệm vụ.
-- **Lõi Rust.** [Lượt chấm kín](#chấm-kín-sau-adr-0023-26122026) đạt 17/20 khi viết lại truy vấn, 16/20 theo mặc định. Không dùng lại bộ này làm đề kín. Kiểm thử mã hỏi đáp không thay thế đánh giá kết luận của model.
+- **Lõi Rust. M3 chưa đạt ổn định.** Trên cùng bản `874f8fa`, chế độ `--rewrite` đạt 17/20 ở [bộ kín thứ nhất](#chấm-kín-sau-adr-0023-26122026) và 15/20 ở [bộ kín thứ hai](#chấm-kín-bộ-thứ-hai-sau-adr-0023-26122026). Chế độ mặc định lần lượt đạt 16/20 và 10/20. Chỉ lượt viết lại trên bộ thứ nhất chạm ngưỡng 17/20. Không dùng lại hai bộ này để chấm kín. M4 vẫn đóng trong khi chờ người dùng chốt cách đo cổng M3.
 - **Desk.** Trên `84793d7` có thêm phép đo thời gian, test dọn terminal sau SIGKILL qua 30 lượt riêng và 30 lượt có tải. P95 lần lượt là 355 và 1.621 ms, cao nhất 368 và 1.667 ms. Ở lớp Desk, một lượt khác trên `47c2cd0` còn tiến trình sau hai giây. Ca này qua khi chạy riêng và khi kiểm lại toàn bộ trên `e7e084e`. Chưa xác định nguyên nhân.
 - **MCP.** [Ma trận hai worktree](#kiểm-trên-hai-worktree-26122026) ghi riêng kết nối, gọi công cụ và tiếp tục phiên. Kết nối thành công chỉ chứng minh được bước bắt tay.
 
