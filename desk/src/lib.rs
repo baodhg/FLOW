@@ -13,6 +13,7 @@ mod handoffs;
 pub mod impact;
 mod impact_patch;
 pub mod inbox;
+pub mod live_impact;
 pub mod mcp_check;
 pub mod mcp_connection;
 pub mod mcp_delivery;

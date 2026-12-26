@@ -261,3 +261,9 @@ Thư viện Rust `flow_desk::impact` nhận sự kiện do bộ điều phối c
 - Gặp sai phiên bản hoặc nội dung phải đối chiếu lại đầu vào. Nếu mất sự kiện, mất nguồn hoặc cây bị xóa, bên gọi phải dùng `interrupt` ngay. Khi đó chỉ đọc được lịch sử, kể cả cây mới cùng đường dẫn phải có định danh mới và mốc riêng. Nếu đã ngắt 2.048 cây, cần tạo nhật ký mới. Không suy ra rằng không có thay đổi từ danh sách trống hoặc từ lỗi thiếu bằng chứng.
 
 Kiểm tra bằng `cargo test --locked -p flow-desk --test impact`. Chạy riêng `cargo test --locked -p flow-desk --test impact -- --ignored --nocapture` để đo P95 ghi và truy vấn trên tệp hai dòng với 1.000 thay đổi lần lượt từ hai phiên. Phép đo chỉ bao gồm xử lý Rust trong bộ nhớ.
+
+### Nhận thông báo Codex App Server
+
+`live_impact::LiveImpact` nhận từng thông báo đã tách khỏi phản hồi RPC theo thứ tự trên một kết nối. Bộ điều phối đăng ký trước mã phiên, mã hội thoại, cây và nội dung từng tệp. Một phiên có thể theo dõi nhiều cây. Hai phiên sửa lần lượt cùng một tệp dùng chung chuỗi phiên bản. Khi nhận `turn/started`, thư viện mở lượt cho đúng hội thoại. Giữa `item/started` và `item/completed`, mã thao tác, tập đích và patch của `fileChange` phải khớp. Khi hoàn tất, bên gọi cung cấp nội dung thực tế qua hàm đọc. Nhật ký chỉ nhận cả lô sau khi kiểm tra từng tệp.
+
+Nếu hai thao tác cùng mở trên một đích hoặc có lỗi xác minh, toàn bộ luồng dừng xác nhận hiện trạng. Lịch sử đã ghi vẫn tra được. Gọi `interrupt` khi mất kết nối và tạo luồng mới với mốc mới để tiếp tục. Chỉ hỗ trợ cập nhật tệp đã đăng ký. Lệnh shell không phát `fileChange` không cung cấp bằng chứng tác giả. Desk vẫn chạy phiên tương tác qua PTY. Thử bằng `cargo test --locked -p flow-desk --test live_impact`.
