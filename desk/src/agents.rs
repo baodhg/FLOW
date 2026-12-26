@@ -253,8 +253,11 @@ impl AgentRuntime {
         self
     }
 
-    pub(crate) fn prepare_launch(&self) -> Result<Pending> {
-        self.supervisor.launches.prepare()
+    pub(crate) fn prepare_launch(&self, resume_id: Option<&str>) -> Result<Pending> {
+        match resume_id {
+            Some(id) => self.supervisor.launches.prepare_resume(id),
+            None => self.supervisor.launches.prepare(),
+        }
     }
 
     fn recheck_settings(
@@ -291,7 +294,7 @@ impl AgentRuntime {
     }
 
     pub fn create_and_start(&self, request: &AgentRequest<'_>) -> Result<AgentSessionInfo> {
-        self.create_prepared(request, self.prepare_launch()?)
+        self.create_prepared(request, self.prepare_launch(None)?)
     }
 
     pub(crate) fn create_prepared(
@@ -369,7 +372,7 @@ impl AgentRuntime {
     }
 
     pub fn resume(&self, past: &PastSession) -> Result<AgentSessionInfo> {
-        self.resume_prepared(past, self.prepare_launch()?)
+        self.resume_prepared(past, self.prepare_launch(Some(&past.id))?)
     }
 
     pub(crate) fn resume_prepared(
@@ -386,10 +389,6 @@ impl AgentRuntime {
                 format!("{} is not inside a git worktree", past.folder),
             )
         })?;
-        let _claim = self
-            .supervisor
-            .launches
-            .claim_resume(&past.agent, &past.id)?;
         let (_slot, settings, definition) = self.admit(&past.agent, Origin::Resume, pending)?;
         let is_running = self.supervisor.list().iter().any(|session| {
             session.is_active()

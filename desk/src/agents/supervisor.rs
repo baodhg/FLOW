@@ -82,6 +82,7 @@ pub struct AgentSupervisor {
 
 #[derive(Default)]
 struct HookCache {
+    sequence: u64,
     cursor: HookCursor,
     events: Arc<HashMap<String, Option<ActivityUpdate>>>,
     invalid_lines: usize,
@@ -116,6 +117,7 @@ struct RunningAgent {
     archive_state: ArchiveState,
     hook_session: String,
     last_live_id: Option<String>,
+    last_hook_read: u64,
     mcp_file: Option<SessionFile>,
     temporary: Option<TemporaryFolder>,
     resumed: Option<Resumed>,
@@ -181,6 +183,7 @@ impl Start<'_> {
             archive_state: ArchiveState::Pending,
             hook_session: self.hook_session,
             last_live_id: None,
+            last_hook_read: 0,
             mcp_file: self.mcp_file,
             temporary: Some(temporary),
             resumed: self.resumed,
@@ -361,7 +364,9 @@ impl AgentSupervisor {
                 ));
             }
         }
+        cache.sequence += 1;
         HookReading {
+            sequence: cache.sequence,
             events: cache.events.clone(),
             invalid_lines: cache.invalid_lines,
             error: cache.error.clone(),
@@ -600,6 +605,7 @@ impl AgentSupervisor {
 }
 
 struct HookReading {
+    sequence: u64,
     events: Arc<HashMap<String, Option<ActivityUpdate>>>,
     invalid_lines: usize,
     error: Option<String>,
@@ -668,10 +674,13 @@ impl RunningAgent {
             }
         }
         let update = observed.update;
-        if let Some(id) = update.and_then(|event| event.agent_session_id.as_deref())
-            && self.last_live_id.as_deref() != Some(id)
-        {
-            self.last_live_id = Some(id.to_owned());
+        if hooks.sequence > self.last_hook_read {
+            self.last_hook_read = hooks.sequence;
+            if let Some(id) = update.and_then(|event| event.agent_session_id.as_deref())
+                && self.last_live_id.as_deref() != Some(id)
+            {
+                self.last_live_id = Some(id.to_owned());
+            }
         }
         let hook = update.map(|update| &update.activity);
         let state = observed.phase.name();
@@ -758,5 +767,43 @@ mod tests {
         assert!(snapshot.events.is_empty());
         assert_eq!(snapshot.invalid_lines, 257);
         assert_eq!(supervisor.read_hooks().invalid_lines, 257);
+    }
+
+    #[test]
+    fn ảnh_chụp_hook_cũ_không_ghi_đè_mã_mới() {
+        let root = tempfile::tempdir().unwrap();
+        let supervisor = AgentSupervisor::with_hook_state(
+            Arc::new(Supervisor::new(1024)),
+            root.path().join("events"),
+        );
+        let mut agent = AgentDefinition::new("test", Path::new("/bin/sleep"), "local");
+        agent.enabled = true;
+        agent.arguments = vec!["30".into()];
+        let id = supervisor
+            .start(&agent, "main".into(), root.path())
+            .unwrap();
+        let key = supervisor.sessions()[&id].hook_session.clone();
+        let snapshot = |session: &str| {
+            let mut reading = supervisor.read_hooks();
+            Arc::make_mut(&mut reading.events).insert(
+                key.clone(),
+                Some(ActivityUpdate {
+                    activity: flow_local::agent_protocol::Activity::Working,
+                    session: key.clone(),
+                    agent_session_id: Some(session.to_owned()),
+                    at_ms: 1,
+                }),
+            );
+            reading
+        };
+        let old = snapshot("old");
+        let new = snapshot("new");
+        let mut sessions = supervisor.sessions();
+        let session = sessions.get_mut(&id).unwrap();
+        session.info(id, &new);
+        assert_eq!(
+            session.info(id, &old).agent_session_id.as_deref(),
+            Some("new")
+        );
     }
 }

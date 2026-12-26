@@ -18,7 +18,7 @@ pub(super) struct LaunchQueue {
 struct State {
     active: usize,
     resuming: bool,
-    resume_keys: HashSet<(String, String)>,
+    resume_keys: HashSet<String>,
     server: usize,
     paused: usize,
     next: u64,
@@ -35,12 +35,17 @@ pub(super) enum Origin {
 
 pub(crate) struct Pending {
     queue: Arc<LaunchQueue>,
+    resume_id: Option<String>,
     ticket: u64,
 }
 
 impl Drop for Pending {
     fn drop(&mut self) {
-        self.queue.lock().preparing.remove(&self.ticket);
+        let mut state = self.queue.lock();
+        state.preparing.remove(&self.ticket);
+        if let Some(id) = &self.resume_id {
+            state.resume_keys.remove(id);
+        }
     }
 }
 
@@ -55,17 +60,7 @@ pub(super) struct Slot<'a> {
     server: bool,
     origin: Origin,
     pub(super) waited: bool,
-}
-
-pub(super) struct ResumeClaim<'a> {
-    queue: &'a LaunchQueue,
-    key: (String, String),
-}
-
-impl Drop for ResumeClaim<'_> {
-    fn drop(&mut self) {
-        self.queue.lock().resume_keys.remove(&self.key);
-    }
+    pending: Option<Pending>,
 }
 
 pub(super) struct Pause<'a>(&'a LaunchQueue);
@@ -93,36 +88,44 @@ impl LaunchQueue {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(super) fn claim_resume(&self, family: &str, id: &str) -> Result<ResumeClaim<'_>> {
-        let key = (family.to_owned(), id.to_owned());
-        if !self.lock().resume_keys.insert(key.clone()) {
-            return Err(Error::new(
-                ErrorCode::InvalidArgument,
-                "a resume request for this session is already running in Desk",
-            ));
-        }
-        Ok(ResumeClaim { queue: self, key })
-    }
-
     pub(super) fn busy(&self) -> bool {
         let state = self.lock();
         state.active != 0 || !state.waiting.is_empty() || !state.preparing.is_empty()
     }
 
     pub(super) fn prepare(self: &Arc<Self>) -> Result<Pending> {
+        self.register(None)
+    }
+
+    pub(super) fn prepare_resume(self: &Arc<Self>, id: &str) -> Result<Pending> {
+        self.register(Some(id))
+    }
+
+    fn register(self: &Arc<Self>, resume_id: Option<&str>) -> Result<Pending> {
         let mut state = self.lock();
         state.check_capacity()?;
+        if let Some(id) = resume_id
+            && !state.resume_keys.insert(id.to_owned())
+        {
+            return Err(Error::new(
+                ErrorCode::InvalidArgument,
+                "a resume request for this session is already running in Desk",
+            ));
+        }
         let ticket = state.next;
         state.next += 1;
         state.preparing.insert(ticket);
         Ok(Pending {
             queue: Arc::clone(self),
+            resume_id: resume_id.map(str::to_owned),
             ticket,
         })
     }
 
     pub(super) fn admit(&self, server: bool, origin: Origin, pending: Pending) -> Result<Slot<'_>> {
-        self.acquire(server, origin, Some(&pending), || true)
+        let mut slot = self.acquire(server, origin, Some(&pending), || true)?;
+        slot.pending = Some(pending);
+        Ok(slot)
     }
 
     pub(super) fn enter(&self, server: bool, origin: Origin) -> Result<Slot<'_>> {
@@ -174,6 +177,7 @@ impl LaunchQueue {
                 self.changed.notify_all();
                 return Ok(Slot {
                     queue: self,
+                    pending: None,
                     server,
                     origin,
                     waited,
@@ -364,5 +368,20 @@ mod tests {
         drop(slot);
         drop(pending);
         assert!(!queue.busy());
+    }
+
+    #[test]
+    fn giữ_chỗ_trước_khi_tra_lịch_sử_và_nhả_khi_hủy_hoặc_hoàn_tất() {
+        let queue = Arc::new(LaunchQueue::default());
+        let request = || queue.prepare_resume("session");
+        let lookup = request().unwrap();
+        assert!(request().is_err());
+        drop(lookup);
+        let opening = queue
+            .admit(false, Origin::Resume, request().unwrap())
+            .unwrap();
+        assert!(request().is_err());
+        drop(opening);
+        assert!(request().is_ok());
     }
 }

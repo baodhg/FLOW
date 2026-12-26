@@ -713,6 +713,7 @@ fn setup_repository(
 async fn launch_agent<R: Runtime>(
     command: &'static str,
     app: AppHandle<R>,
+    resume_id: Option<String>,
     run: impl FnOnce(AppHandle<R>, crate::agents::Pending) -> Result<AgentSessionInfo> + Send + 'static,
 ) -> Answer<AgentSessionInfo> {
     let request = Request::start(command);
@@ -724,7 +725,7 @@ async fn launch_agent<R: Runtime>(
     };
     let pending = app
         .state::<AgentRuntime>()
-        .prepare_launch()
+        .prepare_launch(resume_id.as_deref())
         .map_err(failure)?;
     tauri::async_runtime::spawn_blocking(move || run(app, pending))
         .await
@@ -742,7 +743,7 @@ pub async fn create_agent_session<R: Runtime>(
     run_setup: Option<bool>,
     app: AppHandle<R>,
 ) -> Answer<AgentSessionInfo> {
-    launch_agent("create_agent_session", app, move |app, pending| {
+    launch_agent("create_agent_session", app, None, move |app, pending| {
         let agents = app.state::<AgentRuntime>();
         let selection = app.state::<Selection>();
         let from = Place::find(&selection, &agents.registry, &worktree)?.folder()?;
@@ -1086,13 +1087,18 @@ pub async fn resume_past_session<R: Runtime>(
     id: String,
     app: AppHandle<R>,
 ) -> Answer<AgentSessionInfo> {
-    launch_agent("resume_past_session", app, move |app, pending| {
-        let agents = app.state::<AgentRuntime>();
-        let selection = app.state::<Selection>();
-        let past = app.state::<PastSessions>();
-        let folders = allowed_folders(&selection, &agents.registry)?;
-        agents.resume_prepared(&past.find(&folders, &id)?, pending)
-    })
+    launch_agent(
+        "resume_past_session",
+        app,
+        Some(id.clone()),
+        move |app, pending| {
+            let agents = app.state::<AgentRuntime>();
+            let selection = app.state::<Selection>();
+            let past = app.state::<PastSessions>();
+            let folders = allowed_folders(&selection, &agents.registry)?;
+            agents.resume_prepared(&past.find(&folders, &id)?, pending)
+        },
+    )
     .await
 }
 
