@@ -19,6 +19,7 @@ use crate::terminals::described;
 use crate::worktree_command::{WorktreeCommand, WorktreeCommandInfo};
 
 mod lifecycle;
+use super::launch_queue::LaunchQueue;
 
 use lifecycle::{IDLE_AFTER, Phase, ProcessState};
 
@@ -71,6 +72,7 @@ impl AgentSessionInfo {
 }
 
 pub struct AgentSupervisor {
+    pub(super) launches: LaunchQueue,
     pub(super) pty: Arc<Supervisor>,
     hook_state: PathBuf,
     sandbox_program: PathBuf,
@@ -207,6 +209,7 @@ impl AgentSupervisor {
             pty,
             hook_state,
             sandbox_program: PathBuf::from(SANDBOX_PROGRAM),
+            launches: LaunchQueue::default(),
             hook_cache: Mutex::new(hook_cache),
             sessions: Mutex::new(HashMap::new()),
         }
@@ -225,6 +228,9 @@ impl AgentSupervisor {
     ) -> Result<u64> {
         let launch = Launch::of(definition, Permission::default());
         launch.selection.check(definition, None)?;
+        let _slot = self
+            .launches
+            .enter(launch.config.is_some(), super::Origin::New)?;
         self.start_at(Start {
             definition,
             launch,
@@ -265,6 +271,12 @@ impl AgentSupervisor {
         self.register_hook(&start.hook_session);
         self.sessions().insert(id, start.session(temporary));
         Ok((id, config.reserved(id)))
+    }
+
+    pub(super) fn awaiting_launch(&self, id: u64) -> bool {
+        self.sessions()
+            .get(&id)
+            .is_some_and(|s| !s.was_stopped && s.error.is_none() && s.terminal.is_none())
     }
 
     pub(super) fn release(&self, id: u64, config: TerminalConfig) -> Result<bool> {
@@ -423,6 +435,7 @@ impl AgentSupervisor {
             session.was_stopped |= is_running;
             (session.terminal.clone(), session.setup.clone())
         };
+        self.launches.cancel(id);
         match (terminal, setup) {
             (Some(terminal), _) => terminal.close().map_err(|error| {
                 Error::new(ErrorCode::Internal, "cannot stop agent session").caused_by(error)
@@ -521,7 +534,7 @@ impl AgentSupervisor {
     }
 
     pub fn has_running(&self) -> bool {
-        self.list().iter().any(AgentSessionInfo::is_busy)
+        self.launches.busy() || self.list().iter().any(AgentSessionInfo::is_busy)
     }
 
     pub fn is_active_in(&self, worktree: &Path, except: Option<u64>) -> bool {
@@ -545,6 +558,7 @@ impl AgentSupervisor {
     }
 
     pub fn stop_all(&self) {
+        let _pause = self.launches.pause();
         let sessions = self.list();
         thread::scope(|scope| {
             for session in &sessions {

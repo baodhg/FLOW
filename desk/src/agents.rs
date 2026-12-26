@@ -1,6 +1,7 @@
+use launch_queue::Origin;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -20,6 +21,7 @@ use crate::worktree_command::{CommandState, WorktreeCommand};
 use crate::worktree_setup::{self, ResolvedWorktreeSetup};
 
 mod catalog;
+mod launch_queue;
 mod registry;
 mod supervisor;
 
@@ -171,7 +173,6 @@ pub struct AgentRuntime {
     archive_limit: Duration,
     pub hooks: HookConfiguration,
     mcp: Option<McpServers>,
-    resume_lock: Mutex<()>,
 }
 
 pub struct AgentRequest<'a> {
@@ -238,7 +239,6 @@ impl AgentRuntime {
             archive_limit: ARCHIVE_LIMIT,
             hooks,
             mcp: None,
-            resume_lock: Mutex::new(()),
         }
     }
 
@@ -252,9 +252,30 @@ impl AgentRuntime {
         self
     }
 
-    pub fn create_and_start(&self, request: &AgentRequest<'_>) -> Result<AgentSessionInfo> {
+    fn admit(
+        &self,
+        agent: &str,
+        origin: Origin,
+    ) -> Result<(launch_queue::Slot<'_>, AgentSettings, AgentDefinition)> {
         let settings = self.registry.settings()?;
-        let definition = settings.definition(request.agent)?;
+        let definition = settings.definition(agent)?;
+        let server = crate::agent_launch::uses_model_server(&definition);
+        let slot = self.supervisor.launches.enter(server, origin)?;
+        if slot.waited {
+            let current = self.registry.settings()?;
+            require(
+                current.definition(agent)? == definition
+                    && current.agent_permission == settings.agent_permission,
+                ErrorCode::InvalidArgument,
+                || "agent settings changed while waiting, retry startup".into(),
+            )?;
+            return Ok((slot, current, definition));
+        }
+        Ok((slot, settings, definition))
+    }
+
+    pub fn create_and_start(&self, request: &AgentRequest<'_>) -> Result<AgentSessionInfo> {
+        let (_slot, settings, definition) = self.admit(request.agent, Origin::New)?;
         require(definition.enabled, ErrorCode::InvalidArgument, || {
             "agent is disabled in settings".to_owned()
         })?;
@@ -340,10 +361,7 @@ impl AgentRuntime {
                 format!("{} is not inside a git worktree", past.folder),
             )
         })?;
-        let _guard = self
-            .resume_lock
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let (_slot, settings, definition) = self.admit(&past.agent, Origin::Resume)?;
         let is_running = self.supervisor.list().iter().any(|session| {
             session.is_active()
                 && session
@@ -358,8 +376,6 @@ impl AgentRuntime {
         require(!is_running, ErrorCode::InvalidArgument, || {
             "this session is already running in Desk".to_owned()
         })?;
-        let settings = self.registry.settings()?;
-        let definition = settings.definition(&past.agent)?;
         require(
             Family::of(&definition).is_some_and(|family| family.name() == past.agent),
             ErrorCode::InvalidArgument,
@@ -417,9 +433,17 @@ impl AgentRuntime {
             };
             match &command {
                 Some(command) if is_awaited => {
+                    let server = start.launch.config.is_some();
                     let check = start.launch.permission_check();
                     let (id, config) = self.supervisor.hold(start)?;
-                    self.start_after(command.clone(), id, config, &workplace.folder, check);
+                    self.start_after(
+                        command.clone(),
+                        id,
+                        config,
+                        &workplace.folder,
+                        server,
+                        check,
+                    );
                     Ok(id)
                 }
                 _ => {
@@ -457,6 +481,7 @@ impl AgentRuntime {
         id: u64,
         config: TerminalConfig,
         worktree: &Path,
+        server: bool,
         check: impl FnOnce() -> Result<()> + Send + 'static,
     ) {
         let supervisor = Arc::clone(&self.supervisor);
@@ -466,6 +491,18 @@ impl AgentRuntime {
             let ended = setup.finish(None);
             match ended.state {
                 CommandState::Done => {
+                    let slot = supervisor
+                        .launches
+                        .enter_if(server, Origin::Setup(id), || supervisor.awaiting_launch(id));
+                    let _slot = match slot {
+                        Ok(slot) => slot,
+                        Err(error) => {
+                            if supervisor.awaiting_launch(id) {
+                                supervisor.give_up(id, Some(error.to_string()));
+                            }
+                            return;
+                        }
+                    };
                     let captured = StartPoint::capture(&worktree);
                     match check().and_then(|()| supervisor.release(id, config)) {
                         Ok(true) => branches.begin(id, &worktree, captured),

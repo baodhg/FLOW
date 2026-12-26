@@ -711,15 +711,16 @@ fn setup_repository(
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn create_agent_session(
+pub async fn create_agent_session<R: Runtime>(
     worktree: String,
     agent: String,
     place: AgentPlace,
     run_setup: Option<bool>,
-    selection: State<'_, Selection>,
-    agents: State<'_, AgentRuntime>,
+    app: AppHandle<R>,
 ) -> Answer<AgentSessionInfo> {
-    answer("create_agent_session", |_| {
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let agents = app.state::<AgentRuntime>();
+        let selection = app.state::<Selection>();
         let from = Place::find(&selection, &agents.registry, &worktree)?.folder()?;
         agents.create_and_start(&AgentRequest {
             agent: &agent,
@@ -727,6 +728,12 @@ pub fn create_agent_session(
             place: &place,
             run_setup: run_setup.unwrap_or(false),
         })
+    })
+    .await;
+    answer("create_agent_session", |_| {
+        result.map_err(|error| {
+            Error::new(ErrorCode::Internal, "agent startup stopped early").caused_by(error)
+        })?
     })
 }
 
@@ -1053,15 +1060,22 @@ pub fn read_past_session(
 }
 
 #[tauri::command(async)]
-pub fn resume_past_session(
+pub async fn resume_past_session<R: Runtime>(
     id: String,
-    selection: State<'_, Selection>,
-    agents: State<'_, AgentRuntime>,
-    past: State<'_, PastSessions>,
+    app: AppHandle<R>,
 ) -> Answer<AgentSessionInfo> {
-    answer("resume_past_session", |_| {
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let agents = app.state::<AgentRuntime>();
+        let selection = app.state::<Selection>();
+        let past = app.state::<PastSessions>();
         let folders = allowed_folders(&selection, &agents.registry)?;
         agents.resume(&past.find(&folders, &id)?)
+    })
+    .await;
+    answer("resume_past_session", |_| {
+        result.map_err(|error| {
+            Error::new(ErrorCode::Internal, "agent startup stopped early").caused_by(error)
+        })?
     })
 }
 

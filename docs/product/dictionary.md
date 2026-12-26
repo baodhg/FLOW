@@ -12,6 +12,7 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Trạng thái terminal | `TerminalExitStatus` | Mã thoát hoặc tín hiệu kết thúc shell để giao diện hiển thị |
 | Giám sát viên | `Supervisor` | Chủ sở hữu các phiên terminal và dừng chúng khi đóng |
 | Tiến trình canh | `Guard` | Tiến trình đi kèm Desk, dừng các phiên terminal còn sót khi Desk không còn |
+| Hàng đợi khởi tạo agent | `LaunchQueue` | Giới hạn số lượt đang chuẩn bị mở agent và số yêu cầu chờ trong Desk |
 | Sandbox của agent | `AgentSandbox` | Giới hạn Seatbelt Desk đặt quanh một phiên agent và mọi tiến trình con của nó |
 | Cấu hình khởi chạy | `LaunchConfig` | Cấu hình Desk sinh cho một phiên opencode: quyền, địa chỉ model, model và server MCP |
 | Thư mục trạng thái | `StateFolder` | Nơi một CLI giữ cấu hình và phiên của nó, do adapter khai báo để agent ghi được |
