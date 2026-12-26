@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { failureReason, readDiff, readSessionDiff } from "../core";
 import type { BranchStatus, DiffFile, SessionDiff } from "../core";
 import { worktreeRevision } from "../agentWorkflow";
-import { detailStatus, fileTotals, sessionRows, type DiffSource, type SessionRow } from "../sessionDiff";
+import { detailStatus, fileTotals, sessionRows, watchVisibleDiff, type DiffSource, type SessionRow } from "../sessionDiff";
 import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
 import { ClockIcon, CloseIcon, FileIcon, BranchIcon, ChevronDownIcon, IconButton, MenuButton, RefreshIcon, SegmentedControl } from "../kit";
 import "./sessionChanges.css";
@@ -43,23 +43,12 @@ export function SessionChanges({ branches, active, others, included, toggle, chi
 function SessionFiles({ source, refresh, branch }: { source: DiffSource; refresh: number; branch?: BranchStatus }) {
   const [result, setResult] = useState<SessionDiff | string>();
   const { id, worktree } = source;
-  useEffect(() => {
-    let cancelled = false;
-    let timer: number;
-    const read = async () => {
-      if (!document.hidden) {
-        try {
-          const reply = await readSessionDiff(id, worktree);
-          if (!cancelled) setResult(reply);
-        } catch (error) {
-          if (!cancelled) setResult(failureReason(error));
-        }
-      }
-      if (!cancelled) timer = window.setTimeout(read, 3000);
-    };
-    void read();
-    return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [id, worktree, refresh]);
+  useEffect(() => watchVisibleDiff(
+    () => !document.hidden,
+    () => readSessionDiff(id, worktree),
+    setResult,
+    (error) => setResult(failureReason(error)),
+  ), [id, worktree, refresh]);
   const [opened, setOpened] = useState<string>();
   const verified = typeof result === "object" ? result : undefined;
   const issue = branch?.files_error ?? branch?.error;
@@ -108,16 +97,18 @@ function FileDetail({ row, source, close }: { row?: SessionRow; source: DiffSour
   }, []);
   useEffect(() => {
     if (!fromGit || !path) return;
-    let cancelled = false;
-    readDiff(source.worktree, "since_start").then(({ data }) => {
-      if (cancelled) return;
-      const file = data.report.files.find((entry) => entry.path === path);
-      const omitted = data.report.omitted.find((entry) => entry.path === path);
-      if (data.mode !== "since_start" || data.fallback_reason) setGit("Mốc so sánh đã đổi. Hãy xem Cả cây.");
-      else if (data.report.redacted_lines || data.report.truncated) setGit("Git có dòng bị che hoặc cắt. Hãy xem Cả cây.");
-      else setGit(file ?? (omitted ? "Git bỏ qua tệp này: " + omitted.reason : "Tệp đã thay đổi hoặc không còn trong diff."));
-    }).catch((error) => { if (!cancelled) setGit(failureReason(error)); });
-    return () => { cancelled = true; };
+    return watchVisibleDiff(
+      () => !document.hidden,
+      () => readDiff(source.worktree, "since_start"),
+      ({ data }) => {
+        const file = data.report.files.find((entry) => entry.path === path);
+        const omitted = data.report.omitted.find((entry) => entry.path === path);
+        if (data.mode !== "since_start" || data.fallback_reason) setGit("Mốc so sánh đã đổi. Hãy xem Cả cây.");
+        else if (data.report.redacted_lines || data.report.truncated) setGit("Git có dòng bị che hoặc cắt. Hãy xem Cả cây.");
+        else setGit(file ?? (omitted ? "Git bỏ qua tệp này: " + omitted.reason : "Tệp đã thay đổi hoặc không còn trong diff."));
+      },
+      (error) => setGit(failureReason(error)),
+    );
   }, [fromGit, path, source.worktree]);
   const file = row?.verified;
   const status = row && detailStatus(row.status, typeof git === "object" ? git.status : undefined);

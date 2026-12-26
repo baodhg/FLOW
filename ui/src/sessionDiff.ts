@@ -78,3 +78,21 @@ export function fileTotals(rows: SessionRow[], files: FileLines[]) {
   }
   return { added, removed };
 }
+
+export function watchVisibleDiff<T>(visible: () => boolean, read: () => Promise<T>, receive: (value: T) => void, fail: (error: unknown) => void) {
+  let cancelled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const poll = async () => {
+    if (visible()) {
+      try {
+        const value = await read();
+        if (!cancelled) receive(value);
+      } catch (error) {
+        if (!cancelled) fail(error);
+      }
+    }
+    if (!cancelled) timer = setTimeout(poll, 3000);
+  };
+  void poll();
+  return () => { cancelled = true; clearTimeout(timer); };
+}

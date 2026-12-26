@@ -59,3 +59,26 @@ test("tổng số dòng chỉ tính các tệp hiển thị, ưu tiên dòng đ�
   assert.deepEqual(fileTotals(rows, git), { added: 2, removed: 1 });
   assert.equal(fileTotals(rows, []), undefined);
 });
+
+import { watchVisibleDiff } from "./sessionDiff.ts";
+
+test("đọc lại cùng tệp khi đang xem, dừng khi ẩn hoặc đóng và bỏ kết quả muộn", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let visible = true;
+  let reads = 0;
+  const values: number[] = [];
+  const stop = watchVisibleDiff(() => visible, async () => ++reads, (value) => values.push(value), assert.fail);
+  await Promise.resolve();
+  visible = false;
+  t.mock.timers.tick(3000);
+  assert.equal(reads, 1);
+  visible = true;
+  t.mock.timers.tick(3000);
+  await Promise.resolve();
+  t.mock.timers.tick(3000);
+  stop();
+  await Promise.resolve();
+  t.mock.timers.tick(3000);
+  assert.deepEqual(values, [1, 2]);
+  assert.equal(reads, 3);
+});
