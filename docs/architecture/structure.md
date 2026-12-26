@@ -257,6 +257,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/preview/fake/ask.ts` | Câu trả lời mẫu cho khung Hỏi mã, dẫn tới dòng có thật của repo |
 | `ui/preview/fake/agent-hooks.ts` | Dữ liệu mẫu về cấu hình và phiên hook trong bản xem trước |
 | `ui/preview/fake/inbox.ts` | Hộp tin mẫu và một mục mới đến sau vài giây |
+| `ui/preview/fake/resources.ts` | Số đo tài nguyên mẫu thay đổi theo thời gian cho bản xem |
 | `ui/preview/fake/session-history.ts` | Phiên cũ mẫu cho bản xem |
 | `ui/preview/fake/mcp-gateway.ts` | Server MCP mẫu cho bản xem |
 | `ui/frozenPrototype.mjs` | Sửa xterm lúc build để chạy được khi `Object.prototype` bị khoá |
@@ -411,9 +412,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/useReview.ts` | Đọc danh sách worktree và diff |
 | `ui/src/screens/useReviewNotes.ts` | Giữ nhận xét trong bộ nhớ của phiên Desk |
 | `ui/src/screens/review.css` | Kiểu của Soát diff |
-| `ui/src/screens/ResourcePanel.tsx` | Bảng tài nguyên: CPU, RAM, Mạng |
+| `ui/src/screens/ResourcePanel.tsx` | Bảng tài nguyên của thanh menu: CPU, RAM, Mạng |
+| `ui/src/screens/ResourceDetails.tsx` | Nội dung từng chỉ số, dùng chung cho hai bảng |
+| `ui/src/screens/ResourceStrip.tsx` | Dải đo ở thanh trạng thái và thẻ của từng chỉ số |
+| `ui/src/screens/resourceScreens.test.ts` | Test dải đo và chi tiết chỉ số |
 | `ui/src/screens/useResources.ts` | Hỏi lại số đo, danh sách ứng dụng và trạng thái model theo nhịp |
-| `ui/src/screens/resource-panel.css` | Kiểu của bảng tài nguyên |
+| `ui/src/screens/resource-panel.css` | Kiểu của bảng tài nguyên và dải đo |
 | `ui/src/screens/FailureNotice.tsx` | Lỗi của lõi bằng tiếng Việt |
 | `ui/src/screens/SettingsPage.tsx` | Màn Cài đặt |
 | `ui/src/screens/settingsCatalog.ts` | Danh sách module và mục cài đặt |
@@ -453,7 +457,6 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/InputBar.tsx` | Ô hỏi |
 | `ui/src/kit/Kbd.tsx` | Phím |
 | `ui/src/kit/MeasureRow.tsx` | Số đo so với ngưỡng |
-| `ui/src/kit/MetricTabs.tsx` | Cụm chuyển có số đo trong từng ô |
 | `ui/src/kit/PageHeader.tsx` | Đường dẫn và tiêu đề màn |
 | `ui/src/kit/ScopePicker.tsx` | Phạm vi tìm |
 | `ui/src/kit/SearchField.tsx` | Ô tìm |
@@ -468,6 +471,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/Tag.tsx` | Nhãn trạng thái |
 | `ui/src/kit/Tooltip.tsx` | Chú giải khi rê chuột |
 | `ui/src/kit/TrendChart.tsx` | Biểu đồ miền theo thời gian, rê để xem từng mẫu |
+| `ui/src/kit/LiveChart.tsx` | Biểu đồ trôi theo thời gian thật và biểu đồ nhỏ |
+| `ui/src/kit/live.ts` | Đường vẽ, chỗ đứt và quãng trôi của biểu đồ sống |
+| `ui/src/kit/live.test.ts` | Test biểu đồ sống |
+| `ui/src/kit/motion.ts` | Nhận biết giảm chuyển động và trượt hàng khi đổi thứ tự |
 | `ui/src/kit/UsageChart.tsx` | Biểu đồ theo cột thời gian, ba kiểu chấm, cột khối và đường |
 | `ui/src/kit/RollingNumber.tsx` | Số lăn từng chữ số khi đổi giá trị |
 | `ui/src/kit/trend.ts` | Toạ độ và đường vẽ của biểu đồ |

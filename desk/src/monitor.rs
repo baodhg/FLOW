@@ -1,12 +1,13 @@
 use std::error::Error as StdError;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use flow_local::app_usage::{AppList, AppReader, Metric};
 use flow_local::error::{Error, ErrorCode};
 use flow_local::monitor::{
-    CoreGroup, Cpu, History, MemoryUse, Pressure, Rates, Sampler, core_groups, pressure,
+    CoreGroup, Counter, Cpu, DiskRates, Facts, Gpu, History, MemoryUse, Pressure, Rates, Sampler,
+    Span, core_groups, pressure,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, State};
@@ -17,6 +18,7 @@ use crate::panel;
 
 const INTERVAL: Duration = Duration::from_secs(2);
 const TICKS_PER_PRESSURE: usize = 5;
+const TICKS_PER_FACTS: usize = 5;
 
 #[derive(Default)]
 pub struct Monitor {
@@ -30,11 +32,16 @@ struct Latest {
     history: History,
     pressure: Option<Pressure>,
     core_groups: Vec<CoreGroup>,
+    facts: Facts,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Resources {
     pub interval_seconds: u64,
+    pub span_seconds: u64,
+    pub step_seconds: u64,
+    pub newest_at: Option<u64>,
+    pub facts: Facts,
     pub samples: Vec<TimedSample>,
     pub pressure: Option<Pressure>,
     pub core_groups: Vec<CoreGroup>,
@@ -46,6 +53,8 @@ pub struct TimedSample {
     pub cpu: Option<Cpu>,
     pub memory: Option<MemoryUse>,
     pub network: Option<Rates>,
+    pub gpu: Option<Gpu>,
+    pub disk: Option<DiskRates>,
 }
 
 impl Monitor {
@@ -59,18 +68,32 @@ impl Monitor {
 }
 
 #[tauri::command]
-pub fn resources(monitor: State<'_, Monitor>) -> Resources {
+pub fn resources(span: Option<Span>, monitor: State<'_, Monitor>) -> Resources {
+    let span = span.unwrap_or_default();
+    let now = SystemTime::now();
     let latest = held(&monitor.latest);
+    let samples = latest.history.samples(span);
     Resources {
+        newest_at: samples
+            .last()
+            .and_then(|sample| sample.at.duration_since(UNIX_EPOCH).ok())
+            .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok()),
         interval_seconds: INTERVAL.as_secs(),
-        samples: latest
-            .history
-            .samples()
+        span_seconds: span.length().as_secs(),
+        step_seconds: span.step().as_secs(),
+        facts: latest.facts.clone(),
+        samples: samples
+            .into_iter()
             .map(|sample| TimedSample {
-                age_seconds: sample.at.elapsed().as_secs_f64(),
-                cpu: sample.cpu.clone(),
-                memory: sample.memory.clone(),
+                age_seconds: now
+                    .duration_since(sample.at)
+                    .unwrap_or_default()
+                    .as_secs_f64(),
+                cpu: sample.cpu,
+                memory: sample.memory,
                 network: sample.network,
+                gpu: sample.gpu,
+                disk: sample.disk,
             })
             .collect(),
         pressure: latest.pressure,
@@ -107,7 +130,13 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<mpsc::Sender<()>, Box<dyn
             held(&monitor.latest).core_groups = core_groups();
             let mut tick = 0;
             while next_sample(&waits, INTERVAL) {
-                let sample = sampler.read();
+                let counter = if tick % 2 == 0 {
+                    Counter::Gpu
+                } else {
+                    Counter::Disk
+                };
+                let sample = sampler.read(Some(counter));
+                let facts = (tick % TICKS_PER_FACTS == 0).then(|| sampler.facts());
                 let is_open = panel::is_open(&app);
                 let level = (is_open || tick % TICKS_PER_PRESSURE == 0).then(pressure);
                 tick += 1;
@@ -115,6 +144,9 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<mpsc::Sender<()>, Box<dyn
                     let mut latest = held(&monitor.latest);
                     if let Some(level) = level {
                         latest.pressure = level;
+                    }
+                    if let Some(facts) = facts {
+                        latest.facts = facts;
                     }
                     let faces = menu_bar::read(&sample, latest.pressure);
                     latest.history.push(sample);

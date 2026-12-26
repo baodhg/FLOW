@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { buildSync } from "esbuild";
+
+type Props = Record<string, unknown>;
+interface Screens {
+  createElement: (component: unknown, props: Props) => unknown;
+  renderToStaticMarkup: (element: unknown) => string;
+  ResourceCard: unknown;
+  ResourceChips: unknown;
+  ResourceDetails: unknown;
+}
+
+const { outputFiles } = buildSync({
+  stdin: {
+    contents: `
+  export { createElement } from "react";
+  export { renderToStaticMarkup } from "react-dom/server.edge";
+  export { ResourceCard, ResourceChips } from "./ResourceStrip";
+  export { ResourceDetails } from "./ResourceDetails";
+`,
+    resolveDir: fileURLToPath(new URL(".", import.meta.url)),
+  },
+  bundle: true,
+  write: false,
+  format: "esm",
+  jsx: "automatic",
+  define: { "process.env.NODE_ENV": '"production"' },
+});
+const screens = (await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0]!.contents).toString("base64")}`)) as Screens;
+const draw = (component: unknown, props: Props) => screens.renderToStaticMarkup(screens.createElement(component, props));
+const nothing = () => undefined;
+
+const GIB = 1024 ** 3;
+const sample = (age: number, load: number | null, gpu: number | null) => ({
+  age_seconds: age,
+  cpu: load === null ? null : { user: load, system: 0, cores: [load] },
+  memory: { total: 32 * GIB, used: 16 * GIB, app: 8 * GIB, wired: 4 * GIB, compressed: 4 * GIB, swap: { total: 2 * GIB, used: GIB } },
+  network: null,
+  gpu: gpu === null ? null : { load: gpu, memory: GIB },
+  disk: null,
+});
+const measured = (samples: unknown[], pressure = "normal", step = 2) => ({
+  interval_seconds: 2, span_seconds: 120, step_seconds: step, newest_at: 1_000_000,
+  facts: { load: null, booted_at: null, volume: null }, samples, pressure, core_groups: [],
+});
+const chips = (answer: unknown) => draw(screens.ResourceChips, { answer, opened: null, onPick: nothing });
+const chip = (markup: string, id: string) => new RegExp(`<button[^>]*data-metric="${id}".*?</button>`, "s").exec(markup)![0];
+
+test("dải đo có đủ sáu chỉ số, mỗi chỉ số một nút", () => {
+  const markup = chips({ data: measured([sample(4, 10, null), sample(2, 20, 30), sample(0, 40, null)]) });
+  assert.match(chip(markup, "cpu"), /<b>40%<\/b>/);
+  assert.match(chip(markup, "memory"), /<b>50%<\/b>/);
+  assert.match(chip(markup, "swap"), /<b>1,0 GB<\/b>/);
+  assert.match(chip(markup, "gpu"), /<b>30%<\/b>/);
+  assert.match(chip(markup, "cpu"), /<path/);
+  assert.equal(markup.match(/data-metric=/g)?.length, 6);
+});
+
+test("bấm RAM thì thẻ chỉ có RAM, không kèm nút sang chỉ số khác", () => {
+  const recent = { data: measured([sample(2, 10, 10), sample(0, 10, 10)]) };
+  const card = draw(screens.ResourceCard, { metric: "memory", recent });
+  assert.match(card, /role="dialog" aria-label="RAM"/);
+  assert.doesNotMatch(card, /role="tab"|CPU|GPU|Swap|Mạng|Ổ đĩa/);
+});
+
+test("thiếu mẫu thì đường biểu đồ đứt, không nối qua khoảng trống", () => {
+  const ages = [20, 18, 16, 4, 2, 0];
+  const edges = (list: number[]) => chip(chips({ data: measured(list.map((age) => sample(age, 10, null))) }), "cpu").match(/data-edge/g)?.length;
+  assert.equal(edges(ages), 2);
+  assert.equal(edges([4, 2, 0]), 1);
+});
+
+test("không đọc được số đo thì hiện dấu gạch chứ không hiện 0%", () => {
+  const markup = chips({ failure: { error: { code: "monitor", message: "x", hint: null, causes: [] }, meta: { request_id: "" } } });
+  assert.equal(markup.match(/<b>—<\/b>/g)?.length, 6);
+  assert.doesNotMatch(markup, /0%/);
+});
+
+test("áp lực bộ nhớ chỉ đổi màu RAM và swap", () => {
+  const markup = chips({ data: measured([sample(0, 10, 10)], "critical") });
+  assert.match(chip(markup, "memory"), /data-pressure="critical"/);
+  assert.match(chip(markup, "swap"), /data-pressure="critical"/);
+  assert.doesNotMatch(chip(markup, "cpu"), /data-pressure/);
+});
+
+test("khoảng dài ghi rõ mỗi điểm là trung bình bao lâu", () => {
+  const details = (step: number) => draw(screens.ResourceDetails, { metric: "gpu", data: measured([sample(step, 10, 10), sample(0, 10, 10)], "normal", step), isLive: true });
+  assert.match(details(300), /Trung bình 5 phút/);
+  assert.doesNotMatch(details(2), /Trung bình/);
+});

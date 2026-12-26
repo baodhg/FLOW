@@ -362,12 +362,20 @@ export interface Rates {
 export interface ResourceSample {
   age_seconds: number;
   cpu: { user: number; system: number; cores: number[] } | null;
-  memory: { total: number; used: number; app: number; wired: number; compressed: number; swap: number | null } | null;
+  memory: { total: number; used: number; app: number; wired: number; compressed: number; swap: { total: number; used: number } | null } | null;
   network: Rates | null;
+  gpu: { load: number; memory: number } | null;
+  disk: { read: number; written: number } | null;
 }
+
+export type Span = "two_minutes" | "quarter_hour" | "hour" | "day";
 
 export interface Resources {
   interval_seconds: number;
+  span_seconds: number;
+  step_seconds: number;
+  newest_at: number | null;
+  facts: { load: [number, number, number] | null; booted_at: number | null; volume: { total: number; free: number } | null };
   samples: ResourceSample[];
   pressure: "normal" | "warning" | "critical" | null;
   core_groups: { kind: "efficiency" | "performance" | "super"; cores: number[] }[];
@@ -463,7 +471,7 @@ interface Commands extends McpCommands, UsageCommands {
   mark_inbox_read: { input: { ids: number[] }; output: null };
   inbox_settings: { input: undefined; output: InboxSettings };
   save_inbox_settings: { input: { settings: InboxSettings }; output: InboxSettings };
-  resources: { input: undefined; output: Resources };
+  resources: { input: { span: Span }; output: Resources };
   resource_apps: { input: { metric: Metric }; output: AppList };
   close_resources: { input: undefined; output: null };
   list_past_sessions: { input: { query: string; reload: boolean }; output: Success<PastSessionList> };
@@ -512,7 +520,7 @@ export const readHandoff = (worktree: string, task: string) => call("read_handof
 export const listWorktrees = () => call("list_worktrees");
 export const readFolderChanges = (worktree: string) => call("folder_changes", { worktree });
 export const readDiff = (worktree: string, mode: CompareMode, branch?: string) => call("read_diff", { worktree, mode, branch: branch ?? null });
-export const readResources = () => call("resources");
+export const readResources = (span: Span) => call("resources", { span });
 export const readResourceApps = (metric: Metric) => call("resource_apps", { metric });
 export const closeResources = () => call("close_resources");
 

@@ -366,7 +366,7 @@ fn lệnh_ngoài_capability_cửa_sổ_khác_và_trang_lạ_bị_từ_chối() {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn bảng_tài_nguyên_và_cửa_sổ_chính_không_gọi_được_lệnh_của_nhau() {
+fn bảng_tài_nguyên_không_đọc_được_mã_còn_cửa_sổ_chính_chỉ_đọc_thêm_số_đo() {
     let root = TempDir::new().unwrap();
     write(root.path(), "a.ts", "inside");
     let desk = Desk::open(Some(root.path()));
@@ -382,12 +382,17 @@ fn bảng_tài_nguyên_và_cửa_sổ_chính_không_gọi_được_lệnh_của_
     assert!(apps["total"].as_u64().unwrap() > 0);
     assert!(from_panel("read_file", json!({ "path": "a.ts" })).is_err());
     assert!(from_panel("current_folder", json!({})).is_err());
-    for command in ["resources", "resource_apps", "close_resources"] {
-        assert!(
-            desk.call(command, json!({ "metric": "cpu" })).is_err(),
-            "{command}"
-        );
-    }
+    let day = desk.call("resources", json!({ "span": "day" })).unwrap();
+    assert_eq!(
+        (&day["span_seconds"], &day["step_seconds"]),
+        (&json!(86_400), &json!(300))
+    );
+    assert!(desk.call("resources", json!({ "span": "year" })).is_err());
+    assert!(
+        desk.call("resource_apps", json!({ "metric": "cpu" }))
+            .is_ok()
+    );
+    assert!(desk.call("close_resources", json!({})).is_err());
 }
 
 #[cfg(test)]

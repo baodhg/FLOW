@@ -6,6 +6,7 @@ import { handlers as inboxHandlers } from "./fake/inbox";
 import { handlers as mcpGatewayHandlers } from "./fake/mcp-gateway";
 import { handlers as sessionHistoryHandlers } from "./fake/session-history";
 import { askSource, handlers as askHandlers } from "./fake/ask";
+import { handlers as resourceHandlers } from "./fake/resources";
 import { handlers as agentUsageHandlers } from "./fake/agent-usage";
 
 interface Channel<Message> {
@@ -328,9 +329,7 @@ const handlers: Record<string, Handler> = {
     localStorage.setItem("flow-preview-interface", JSON.stringify(interfaceState));
     return null;
   },
-  resources: () => ({ interval_seconds: 1, samples: [], pressure: "normal", core_groups: [] }),
-  resource_apps: () => ({ apps: [], total: 0, measuring: false }),
-  close_resources: () => null,
+  ...resourceHandlers,
   ...worktreeSetupHandlers,
   ...inboxHandlers,
   ...mcpGatewayHandlers,
