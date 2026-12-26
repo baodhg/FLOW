@@ -172,6 +172,11 @@ impl LaunchOptions {
 }
 
 impl Family {
+    #[cfg(test)]
+    pub(crate) fn supports_resume(self) -> bool {
+        self.adapter().resume.is_some()
+    }
+
     pub(crate) const ALL: &'static [Self] = &[
         Self::Claude,
         Self::Codex,
