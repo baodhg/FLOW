@@ -102,6 +102,22 @@ Tính từ lúc bấm đồng ý đóng, bản này mất 2,55 giây vì dừng 
 | 4 | 2,1 và 1,9% | 41 và 26% |
 | 8 | 5,1 và 3,6% | 98 và 56% |
 
+### Đo Git và độ trễ nhận commit qua IPC, 2026-12-26
+
+Đo trên macOS arm64, bản debug từ `874f8fa` có thêm phép đo trong `desk/tests/workspace.rs`. Mỗi phiên chạy shell giả chờ nhập trong worktree riêng của cùng một repo tạm. Mỗi lượt nghỉ 60 giây rồi thêm một commit mỗi cây mỗi 5 giây trong 60 giây. Ba vòng theo thứ tự 1, 4, 8 cây. Mỗi ô ghi ba lượt theo thứ tự chạy.
+
+| Cây | Git/giây khi nghỉ | Git/giây khi commit | p95 mỗi lượt (ms) | CPU cả lượt (giây) |
+|---|---|---|---|---|
+| 1 | 0,10 / 0,10 / 0,10 | 3,70 / 3,70 / 3,70 | 1326 / 1294 / 1296 | 3,35 / 3,35 / 3,35 |
+| 4 | 0,77 / 0,77 / 0,95 | 14,80 / 14,80 / 14,80 | 1260 / 1200 / 1243 | 10,64 / 10,15 / 10,43 |
+| 8 | 1,72 / 1,80 / 1,75 | 29,59 / 29,59 / 29,59 | 1272 / 1237 / 1192 | 18,85 / 18,66 / 18,70 |
+
+Dựng bằng `cargo test --locked -p flow-desk --test workspace --no-run`. Đặt `FLOW_BENCH_AGENTS` bằng số cây, `GIT_TRACE2_EVENT` là đường dẫn tuyệt đối tới tệp tạm trống, chạy binary test vừa dựng với `--ignored --exact đo_độ_trễ_nhận_commit_trên_nhiều_worktree --nocapture`. Chỉ đếm sự kiện `start` có tham số `--attr-source=…`, `--git-common-dir` hoặc `config` giữa các mốc `idle`, `active`, `finished`. Cách lọc này loại lệnh tạo commit và kiểm HEAD của phép đo, không so trực tiếp với bảng cũ. Không dùng Trace2 trên repo cá nhân vì nhật ký chứa tham số Git.
+
+Độ trễ tính từ lúc lệnh commit trả về đến lần đầu kênh theo dõi nhánh nhận đúng đường dẫn và HEAD. Mỗi lượt có 12 mẫu mỗi cây, p95 lấy hạng làm tròn lên. Phép đo thất bại khi thiếu commit hoặc không giữ được chu kỳ 5 giây. Kiểm ID, trạng thái sống và mã thoát trước hai pha và cuối lượt. Kiểm cặp sự kiện version và start theo ID Git, cùng số lệnh diff có đối số `--name-status` bằng số commit. Đủ 468 mẫu. CPU là tổng thời gian người dùng và hệ thống của tiến trình con theo `getrusage(RUSAGE_CHILDREN)` sau khi chờ test thoát, gồm cả dựng và dọn dữ liệu. Đo xác nhận từ 16:27 sau khi tách tải. Cứ hai giây kiểm tra tiến trình biên dịch, chấm model và tải của máy chủ model. Không ghi nhận lượt nào trùng các tải này. Việc lấy mẫu có thể bỏ sót tiến trình ngắn.
+
+Chạy riêng `đóng_mở_một_trăm_lần_không_sót_phiên_và_bộ_theo_dõi` với `--ignored --exact` trên cùng binary mất 247,87 giây. Cả 100 ID khác nhau, mỗi vòng đều hết phiên và ngừng theo dõi sau khi dừng và đóng.
+
 ## Cổng M2.5
 
 Chỉ bắt đầu triển khai khi M2 có ít nhất 24 câu đúng trong 30 câu và mọi trích dẫn đều hợp lệ. Lịch bắt đầu giao diện sau M2 giữ nguyên (ADR-0010).

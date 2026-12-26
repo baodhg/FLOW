@@ -28,9 +28,12 @@ static SEARCH_CHANNEL: AtomicU32 = AtomicU32::new(100);
 
 type Pages = Arc<Mutex<HashMap<u32, (String, Vec<Value>)>>>;
 
+type Observations = Arc<Mutex<HashMap<(String, String), Instant>>>;
+
 struct Desk {
     app: App<MockRuntime>,
     pages: Pages,
+    first_seen: Observations,
 }
 
 #[cfg(test)]
@@ -40,13 +43,27 @@ impl Desk {
         selection.choose(root).unwrap();
         let pages = Pages::default();
         let received = Arc::clone(&pages);
+        let first_seen = Arc::new(Mutex::new(HashMap::new()));
+        let observed = Arc::clone(&first_seen);
         let builder = mock_builder().channel_interceptor(move |_, channel, _, body| {
             let mut pages = received.lock().unwrap();
             let page = pages.entry(channel.0).or_default();
             match body {
                 InvokeResponseBody::Raw(bytes) => page.0.push_str(&String::from_utf8_lossy(bytes)),
                 InvokeResponseBody::Json(event) => {
-                    page.1.push(serde_json::from_str(event).unwrap())
+                    let value: Value = serde_json::from_str(event).unwrap();
+                    if channel.0 == BRANCHES {
+                        let mut seen = observed.lock().unwrap();
+                        for tree in value.as_array().unwrap() {
+                            if let (Some(path), Some(head)) =
+                                (tree["worktree"].as_str(), tree["current"]["head"].as_str())
+                            {
+                                seen.entry((path.to_owned(), head.to_owned()))
+                                    .or_insert_with(Instant::now);
+                            }
+                        }
+                    }
+                    page.1.push(value)
                 }
             }
             true
@@ -63,7 +80,11 @@ impl Desk {
         .build(flow_desk::context())
         .unwrap();
         flow_desk::window::open(app.handle()).unwrap();
-        Self { app, pages }
+        Self {
+            app,
+            pages,
+            first_seen,
+        }
     }
 
     fn call(&self, command: &str, input: Value) -> Result<Value, Value> {
@@ -1159,4 +1180,215 @@ fn cài_đặt_hộp_tin_lưu_qua_ipc_và_giữ_cài_đặt_agent() {
     assert_eq!(saved, wanted);
     assert_eq!(bench.saved()["inbox"], json!({ "waiting": false }));
     assert_eq!(bench.saved()["agents"], before["agents"]);
+}
+
+#[test]
+fn mẫu_đo_thiếu_lệnh_git_phải_bị_từ_chối() {
+    let complete = r#"{"event":"version","sid":"a"}
+{"event":"start","sid":"a","argv":["git","--attr-source=tree","diff","--name-status"]}"#;
+    assert_eq!(measured_calls(complete, 1), Some(1));
+    assert_eq!(measured_calls(complete, 2), None);
+    assert_eq!(measured_calls(complete.lines().next().unwrap(), 0), None);
+}
+
+#[cfg(test)]
+fn measured_calls(trace: &str, expected: usize) -> Option<usize> {
+    let mut started = std::collections::BTreeSet::new();
+    let mut versions = std::collections::BTreeSet::new();
+    let mut calls = 0;
+    let mut diffs = 0;
+    for line in trace.lines() {
+        let record: Value = serde_json::from_str(line).ok()?;
+        let sid = record["sid"].as_str()?;
+        match record["event"].as_str()? {
+            "version" => {
+                versions.insert(sid.to_owned());
+            }
+            "start" => {
+                if !started.insert(sid.to_owned()) {
+                    return None;
+                }
+                let args = record["argv"].as_array()?;
+                if args.iter().any(|arg| {
+                    arg.as_str().is_some_and(|arg| {
+                        arg.starts_with("--attr-source=")
+                            || matches!(arg, "--git-common-dir" | "config")
+                    })
+                }) {
+                    calls += 1;
+                    if args.iter().any(|arg| arg == "--name-status") {
+                        diffs += 1;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    (started == versions && diffs == expected).then_some(calls)
+}
+
+#[test]
+#[ignore = "measures idle and active worktrees for two minutes"]
+fn đo_độ_trễ_nhận_commit_trên_nhiều_worktree() {
+    let count: usize = std::env::var("FLOW_BENCH_AGENTS").unwrap().parse().unwrap();
+    assert!(matches!(count, 1 | 4 | 8));
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let mut sessions = Vec::new();
+    for index in 0..count {
+        let name = format!("bench-{index}");
+        let session = desk.start_agent(
+            ".",
+            json!({"kind":"new_worktree", "name":name,"base":"main"}),
+        );
+        let path = format!("worktrees/{name}");
+        let tree = desk.tree(&bench.at(&path), |tree| tree["trail"].is_object());
+        assert_eq!(tree["start"]["branch"], format!("agent/{name}"));
+        sessions.push((path, session));
+    }
+    let check_sessions = || {
+        let listed = desk.call("list_agent_sessions", json!({})).unwrap();
+        let listed = listed.as_array().unwrap();
+        assert_eq!(listed.len(), count);
+        for (_, expected) in &sessions {
+            let actual = listed.iter().find(|s| s["id"] == expected["id"]).unwrap();
+            assert!(actual["exit_code"].is_null());
+            assert!(matches!(
+                actual["state"].as_str(),
+                Some("running" | "waiting")
+            ));
+        }
+    };
+    let trace = PathBuf::from(std::env::var_os("GIT_TRACE2_EVENT").unwrap());
+    assert!(trace.is_absolute());
+    check_sessions();
+    let idle = fs::metadata(&trace).unwrap().len() as usize;
+    eprintln!("idle agents={count} pid={}", std::process::id());
+    thread::sleep(Duration::from_secs(60));
+    check_sessions();
+    let active = fs::metadata(&trace).unwrap().len() as usize;
+    eprintln!("active agents={count}");
+    let started = Instant::now();
+    let mut times = Vec::new();
+    for round in 1..=12 {
+        let mut commits = Vec::new();
+        for (path, _) in &sessions {
+            bench.commit(path, &format!("file-{round}"));
+            let committed = Instant::now();
+            let output = Command::new("git")
+                .args(["rev-parse", "HEAD"])
+                .current_dir(bench.at(path))
+                .output()
+                .unwrap();
+            assert!(output.status.success());
+            commits.push((path, committed, String::from_utf8(output.stdout).unwrap()));
+        }
+        for (path, committed, head) in commits {
+            let tree = desk.tree(&bench.at(path), |tree| {
+                tree["current"]["head"] == head.trim()
+            });
+            assert!(tree["error"].is_null() && tree["files_error"].is_null());
+            let key = (
+                tree["worktree"].as_str().unwrap().to_owned(),
+                head.trim().to_owned(),
+            );
+            let observed = desk.first_seen.lock().unwrap()[&key];
+            times.push(observed.saturating_duration_since(committed).as_millis());
+        }
+        let deadline = Duration::from_secs(round * 5);
+        assert!(
+            started.elapsed() < deadline,
+            "missed commit interval {round}"
+        );
+        thread::sleep(deadline.saturating_sub(started.elapsed()));
+    }
+    check_sessions();
+    let end = fs::metadata(&trace).unwrap().len() as usize;
+    times.sort_unstable();
+    assert_eq!(times.len(), count * 12);
+    eprintln!(
+        "finished agents={count} p95_ms={} samples_ms={times:?}",
+        times[(times.len() * 95).div_ceil(100) - 1]
+    );
+    for (_, session) in sessions {
+        desk.stop_agent(&session);
+    }
+    let trace = fs::read_to_string(trace).unwrap();
+    let idle_calls = measured_calls(&trace[idle..active], 0).unwrap();
+    let active_calls = measured_calls(&trace[active..end], count * 12).unwrap();
+    eprintln!("idle_calls={idle_calls} active_calls={active_calls}");
+}
+
+#[cfg(test)]
+fn stop_and_forget(desk: &Desk, session: &Value, root: &Path) {
+    desk.stop_agent(session);
+    desk.wait(|desk| (!desk.is_polling(root)).then_some(()));
+    desk.call("forget_agent_session", json!({ "id": session["id"] }))
+        .unwrap();
+}
+
+#[test]
+#[ignore = "opens and stops one hundred PTY sessions"]
+fn đóng_mở_một_trăm_lần_không_sót_phiên_và_bộ_theo_dõi() {
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let root = bench.at("repo");
+    let mut ids = std::collections::BTreeSet::new();
+    for _ in 0..100 {
+        let session = desk.start_agent(".", json!({"kind":"here"}));
+        assert!(ids.insert(session["id"].as_u64().unwrap()));
+        desk.tree(&root, |tree| tree["trail"].is_object());
+        stop_and_forget(&desk, &session, &root);
+        assert_eq!(
+            desk.call("list_agent_sessions", json!({})).unwrap(),
+            json!([])
+        );
+        assert_eq!(desk.trees().last(), Some(&json!([])));
+    }
+}
+
+#[test]
+#[ignore = "holds eight PTY sessions for two hours"]
+fn tám_phiên_hai_giờ_giữ_đúng_cây_và_dọn_hết_khi_dừng() {
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let mut sessions = Vec::new();
+    for index in 0..8 {
+        let name = format!("long-{index}");
+        let session = desk.start_agent(
+            ".",
+            json!({"kind":"new_worktree","name":name,"base":"main"}),
+        );
+        let root = bench.at(&format!("worktrees/{name}"));
+        desk.tree(&root, |tree| tree["trail"].is_object());
+        sessions.push((session, root));
+    }
+    let started = Instant::now();
+    for minute in 0..=120 {
+        thread::sleep(Duration::from_secs(minute * 60).saturating_sub(started.elapsed()));
+        let listed = desk.call("list_agent_sessions", json!({})).unwrap();
+        let listed = listed.as_array().unwrap();
+        assert_eq!(listed.len(), 8);
+        for (session, root) in &sessions {
+            let current = listed
+                .iter()
+                .find(|entry| entry["id"] == session["id"])
+                .unwrap();
+            assert_eq!(current["worktree"], root.to_str().unwrap());
+            assert!(matches!(
+                current["state"].as_str(),
+                Some("waiting" | "running")
+            ));
+            assert!(desk.is_polling(root));
+        }
+        eprintln!("minute={minute} pid={}", std::process::id());
+    }
+    for (session, root) in sessions {
+        stop_and_forget(&desk, &session, &root);
+    }
+    assert_eq!(
+        desk.call("list_agent_sessions", json!({})).unwrap(),
+        json!([])
+    );
+    assert_eq!(desk.trees().last(), Some(&json!([])));
 }
