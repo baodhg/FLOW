@@ -5,7 +5,7 @@ use std::time::Instant;
 use clap::{Args, Subcommand};
 use flow_local::ask::{AskReport, Question, Status, ask_with_counts};
 use flow_local::bench;
-use flow_local::context::assemble;
+use flow_local::context::assemble_prioritized;
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::exact_search::{ExactOptions, exact_search_page};
 use flow_local::git::{self, DiffReport, RepositoryListing};
@@ -18,7 +18,7 @@ use flow_local::output::{
 use flow_local::page::{Listing, Page};
 use flow_local::rewrite;
 use flow_local::runtime::{LlamaServer, LoopbackEndpoint, ServerState};
-use flow_local::search::{SearchQuery, search_with_counts};
+use flow_local::search::{SearchQuery, context_hits};
 use flow_local::workspace::Workspace;
 use serde::Serialize;
 
@@ -683,8 +683,8 @@ fn context(
     require_text(task, "task")?;
     let mut workspace = Workspace::scan(&target.repo)?;
     let harness = read_harness(&mut workspace, program, &target.repo, task, paths);
-    let (hits, capped) = search_with_counts(&workspace.files, task, limit);
-    let context = assemble(task, &harness, &hits, budget)?;
+    let found = context_hits(&workspace.files, task, paths, limit);
+    let context = assemble_prioritized(task, &harness, &found.hits, found.priority, budget)?;
     tracing::info!(
         used_tokens = context.used_tokens,
         budget_tokens = budget,
@@ -692,11 +692,29 @@ fn context(
     );
     let text = format!("{}\n", context.text);
     let mut warnings = harness_warning(&harness);
-    if hits.is_empty() {
+    if found.unavailable > 0 {
+        warnings.push(Warning::new(
+            WarningCode::ContextOmitted,
+            format!(
+                "Requested files unavailable in scanned sources: {}",
+                found.unavailable
+            ),
+        ));
+    }
+    if found.over_limit > 0 {
+        warnings.push(Warning::new(
+            WarningCode::ResultsCapped,
+            format!(
+                "Requested files beyond the result limit: {}",
+                found.over_limit
+            ),
+        ));
+    }
+    if found.hits.is_empty() {
         warnings.push(no_code_found());
     }
     warnings.extend(omitted_warning(&context.omitted));
-    warnings.extend(capped_warning(capped));
+    warnings.extend(capped_warning(found.capped));
     let mut answer = Answer::new(&workspace, &ContextReport { harness, context }, text)?;
     answer.warnings.extend(warnings);
     Ok(answer)
