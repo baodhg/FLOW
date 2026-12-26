@@ -5,7 +5,7 @@
 ```
 4 Giao diện   handoff_cli · main · commands · mcp_worktree · mcp_access · mcp_protocol · mcp_tools
 3 Đầu ra      output
-2 Khả năng    handoff_store · handoff · ask · retrieval · exact_search · search · definitions · context · bench · page · past_sessions · agent_usage
+2 Khả năng    handoff_store · handoff · ask · retrieval · exact_search · search · vietnamese · definitions · context · bench · page · past_sessions · agent_usage
 1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
               agent_protocol
 0 Nền         error · process · text
@@ -30,7 +30,8 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `context` | 2 khả năng | Ghép luật và mã trong ngân sách token | `error`, `harness`, `search`, `text` |
 | `definitions` | 2 khả năng | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy | `search`, `workspace` |
 | `retrieval` | 2 khả năng | Bốn thao tác chỉ đọc và tập dòng đã hiện | `definitions`, `search`, `text`, `workspace` |
-| `search` | 2 khả năng | Cắt đoạn theo dòng, xếp hạng BM25 | `error`, `page`, `text`, `workspace` |
+| `search` | 2 khả năng | Cắt đoạn theo dòng, xếp hạng BM25 | `error`, `page`, `text`, `vietnamese`, `workspace` |
+| `vietnamese` | 2 khả năng | Mở rộng truy vấn theo từ điển Việt–Anh | `text` |
 | `exact_search` | 2 khả năng | Tìm từng chỗ khớp theo dòng và cột ký tự | `error`, `page`, `workspace` |
 | `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
 | `agent_usage` | 2 khả năng | Tổng hợp bộ đếm và hạn mức theo nguồn đã bật | `past_sessions`, `transcripts` |
@@ -111,6 +112,13 @@ Crate `quit/` trả lời macOS khi Dock, đăng xuất hoặc tắt máy muốn
 `search_path` hỏi shell đăng nhập của người dùng một lần lúc mở để lấy `PATH`; việc tìm agent chờ câu trả lời, còn cửa sổ, terminal và theo dõi nhánh thì không. Agent chạy với `PATH` này.
 
 Agent dùng cùng `Supervisor` có trình canh với terminal; `attach_agent` nối đầu ra của phiên vào trang theo cùng cách. Phiên agent sống tới khi người dùng dừng hoặc đóng Desk. Khi hook được bật, Desk thêm lệnh hook vào cấu hình Claude hoặc Codex sau khi sao lưu, rồi truyền mã phiên và đường dẫn tệp trạng thái bằng biến môi trường lúc chạy. Hook ghi JSONL cục bộ; IPC ghép trạng thái và câu hỏi gần nhất vào phiên. Tạo/xoá worktree dùng Git với hook, fsmonitor, attributes, filter và diff driver bị vô hiệu hoá. Thư mục được phép lấy từ repo đang mở và thư mục worktree trong `settings.json`; không lấy từ git metadata.
+
+## Tìm kiếm theo từ khoá
+
+Theo [ADR-0021](../decisions/ADR-0021-vietnamese-search.md), trước khi tính BM25, lõi tra cụm dài nhất từ trái sang phải trên câu gốc, tối đa bốn từ. Ưu tiên cụm khớp dấu, thử lại không dấu cho cụm nhiều từ. Từ tiếng Anh được tách và rút gọn giống từ trong mã. Mỗi từ chỉ tính một lần với trọng số 1 nếu đã có trong truy vấn, 0,75 nếu thêm từ từ điển.
+
+Từng đoạn trong `locales`, `locale`, `i18n`, `lang` hoặc tệp `messages.*` nhận hệ số 0,1. Tệp `.js`, `.cjs`, `.mjs` ở gốc gói nhận thêm hệ số 0,25 nếu có tệp `.ts`, `.tsx`, `.cts` hoặc `.mts` tương ứng dưới `src` trong cùng gói. So cả đường dẫn tương đối sau khi bỏ đuôi.
+
 
 ## Truy xuất cho hỏi đáp
 

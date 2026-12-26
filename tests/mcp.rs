@@ -607,3 +607,17 @@ fn quyền_thường_giữ_nguyên_định_dạng_cũ() {
     let grant: flow_local::mcp_access::Grant = serde_json::from_value(old.clone()).unwrap();
     assert_eq!(serde_json::to_value(grant).unwrap(), old);
 }
+
+#[test]
+fn tìm_mã_tiếng_anh_qua_mcp_không_cần_model() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    grant(&home, &repo, "standard", None);
+    fs::write(repo.path().join("load.js"), "function retryFile() {}").unwrap();
+    fs::write(repo.path().join("messages.ts"), "Thử lại").unwrap();
+    let mut client = Client::start(&home, &repo);
+    let reply = client.call("flow_search", json!({"query":"thử lại"}));
+    assert_eq!(reply["data"][0]["path"], "load.js");
+    assert_eq!(reply["data"][1]["path"], "messages.ts");
+    client.close();
+}

@@ -26,6 +26,7 @@ pub mod runtime;
 pub mod search;
 pub mod text;
 pub mod transcripts;
+mod vietnamese;
 pub mod workspace;
 
 #[cfg(all(target_os = "macos", feature = "monitor"))]

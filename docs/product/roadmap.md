@@ -112,6 +112,36 @@ Ghi lại tên và phiên bản client cùng kết quả từng phép thử. H�
 
 Đã thử huỷ cấp quyền qua terminal và dùng sai khoá local. Client Python bị từ chối ở cả hai trường hợp. Thu hồi repo thứ nhất không ảnh hưởng tới client TypeScript ở repo thứ hai. Test tiến trình kiểm thêm việc đóng stdin, nguồn luật lỗi, con trỏ cũ, số mục bị loại, trường hợp đổi từ tiêu chuẩn sang local và bỏ repo lồng. Đây là phép đo giao thức bằng hai SDK, chưa đo trong ứng dụng agent thương mại.
 
+## M3 — Tìm mã tiếng Anh từ câu tiếng Việt
+
+Ngày 26/12/2026, đo lớp 1 theo [ADR-0021](../decisions/ADR-0021-vietnamese-search.md) trên macOS arm64, CLI release, không chạy model. **Cả hai bộ dưới đây là dữ liệu phát triển đã lộ. Chưa đo cổng M3.** So cùng câu hỏi và bản sao repo giữa `ded07cb` và lớp 1. Mỗi câu trúng khi một trong năm **đoạn** đầu có đường dẫn khớp bằng chứng. Hai đoạn cùng tệp vẫn chiếm hai vị trí.
+
+Bộ phát triển 60 câu dùng đường dẫn chính xác của bằng chứng có `primary` bật. Loại 8 câu không có bằng chứng. SHA-256 của tệp câu hỏi kèm đáp án là `867c5f68bec02259c58bac4ef564f81c46d645da2b357b399f5c0cdf3a43c67f`.
+
+| Repo | Tiếng Việt trước | Tiếng Việt lớp 1 | Tiếng Anh trước | Tiếng Anh lớp 1 |
+|---|---:|---:|---:|---:|
+| devpost | 0/6 | 0/6 | 5/7 | 5/7 |
+| rustls | 3/7 | 4/7 | 6/6 | 6/6 |
+| tower | 5/6 | 5/6 | 5/7 | 5/7 |
+| zod | 0/7 | 3/7 | 3/6 | 5/6 |
+| **Tổng** | **8/26** | **12/26** | **19/26** | **21/26** |
+
+Trên `zod`, repo lớn nhất với 840 tệp đã quét, trung vị thời gian toàn lệnh là 152,4 ms trước và 153,3 ms sau. Khởi động thử một lượt mỗi bản rồi chạy xen kẽ từng cặp trên 13 câu, sáu vòng đổi thứ tự, 78 lượt mỗi bản. Trên `devpost`, cả sáu câu tiếng Việt vẫn trượt. Nhiều đoạn trong kịch bản thử và dữ liệu mẫu chứa văn bản tiếng Việt ngoài thư mục bản dịch.
+
+Bộ [ask.json](../../evals/ask.json) dùng biểu thức chính quy `cites` như khi chấm hỏi đáp, bỏ 4 câu thiếu trường này. Chỉ đo tìm tệp, không chấm lời trả lời.
+
+| Repo | Tiếng Việt trước | Tiếng Việt lớp 1 | Tiếng Anh trước | Tiếng Anh lớp 1 |
+|---|---:|---:|---:|---:|
+| flow | 4/4 | 4/4 | 3/4 | 3/4 |
+| harness | 3/4 | 3/4 | 3/5 | 3/5 |
+| ureq | 3/4 | 4/4 | 5/5 | 5/5 |
+| **Tổng** | **10/12** | **11/12** | **11/14** | **11/14** |
+
+Để đo lại hit@5, đặt `FLOW_EVAL_ROOT` trỏ tới thư mục chứa các repo con theo tên trong bộ câu. Mặc định dùng các phiên bản trong `evals/ask.json`. Khi có bộ phát triển ngoài repo, đặt thêm `FLOW_EVAL_SUITE` trỏ tới tệp JSON chứa danh sách câu và `evidence`. Chạy cùng [test đo](../../tests/search_eval.rs) ở hai bản, chép riêng tệp test vào bản cũ nếu chưa có.
+
+```sh
+cargo test --locked --release --test search_eval -- --ignored --nocapture
+```
 
 ## Cổng M1
 
