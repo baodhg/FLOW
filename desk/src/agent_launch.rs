@@ -14,7 +14,7 @@ use crate::search_path::SearchPath;
 
 mod adapter;
 mod capabilities;
-pub use capabilities::ProviderCapabilities;
+pub use capabilities::{Discovery, DiscoveryRecovery, ProviderCapabilities};
 mod claude;
 mod codex;
 mod opencode;

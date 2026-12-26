@@ -6,7 +6,7 @@ use crate::model_catalog::ModelOption;
 
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Discovery {
+pub enum Discovery {
     None,
     Program,
     ModelServer,
@@ -14,7 +14,7 @@ enum Discovery {
 
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum DiscoveryRecovery {
+pub enum DiscoveryRecovery {
     None,
     Manual,
     ManualBackoff,
@@ -22,14 +22,14 @@ enum DiscoveryRecovery {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct ProviderCapabilities {
-    model: Option<String>,
-    verified: bool,
-    efforts: Vec<String>,
-    speeds: &'static [Speed],
-    permissions: &'static [Permission],
-    discovery: Discovery,
-    discovery_recovery: DiscoveryRecovery,
-    resume: bool,
+    pub model: Option<String>,
+    pub verified: bool,
+    pub efforts: Vec<String>,
+    pub speeds: &'static [Speed],
+    pub permissions: &'static [Permission],
+    pub discovery: Discovery,
+    pub discovery_recovery: DiscoveryRecovery,
+    pub resume: bool,
 }
 
 pub(crate) struct Resolved<'a> {
