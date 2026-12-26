@@ -85,10 +85,16 @@ pub fn configure<R: Runtime>(
         .manage(updates::Updates::default())
         .manage(settings)
         .manage(std::sync::Mutex::new(
-            flow_local::agent_usage::AgentUsage::new(home.clone()),
+            flow_local::agent_usage::AgentUsage::with_sources(
+                home.clone(),
+                agent_launch::Family::usage_sources(),
+            ),
         ))
         .manage(handoffs::Home(home.clone()))
-        .manage(PastSessions::new(home))
+        .manage(PastSessions::with_sources(
+            home,
+            agent_launch::Family::history_sources(),
+        ))
         .invoke_handler(tauri::generate_handler![
             commands::current_folder,
             commands::choose_folder,

@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use flow_local::runtime::LoopbackEndpoint;
+use flow_local::transcripts::Source;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -17,6 +18,8 @@ pub enum Family {
     Opencode,
     #[cfg(test)]
     Sample,
+    #[cfg(test)]
+    Trial,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -93,6 +96,8 @@ pub(crate) struct Adapter {
     pub(super) resume: Option<fn(&str) -> Vec<String>>,
     pub mcp: Option<McpDelivery>,
     pub config: Option<McpConfig>,
+    pub history: Option<Source>,
+    pub usage: Option<Source>,
     pub network: Network,
     pub state: &'static [StateFolder],
 }
@@ -173,6 +178,8 @@ impl Family {
         Self::Opencode,
         #[cfg(test)]
         Self::Sample,
+        #[cfg(test)]
+        Self::Trial,
     ];
 
     pub(crate) fn adapter(self) -> &'static Adapter {
@@ -182,6 +189,8 @@ impl Family {
             Self::Opencode => &opencode::ADAPTER,
             #[cfg(test)]
             Self::Sample => &tests::SAMPLE,
+            #[cfg(test)]
+            Self::Trial => &compatibility::TRIAL,
         }
     }
 
@@ -219,8 +228,177 @@ impl Family {
         self.adapter().state
     }
 
+    pub(crate) fn history_sources() -> impl Iterator<Item = Source> {
+        Self::ALL
+            .iter()
+            .filter_map(|family| family.adapter().history)
+    }
+
+    pub(crate) fn usage_sources() -> impl Iterator<Item = Source> {
+        Self::ALL.iter().filter_map(|family| family.adapter().usage)
+    }
+
     pub(super) fn options(self) -> Option<&'static LaunchOptions> {
         self.adapter().options.as_ref()
+    }
+}
+
+#[cfg(test)]
+mod compatibility {
+    use super::{Adapter, Family, LaunchOptions, Override};
+    use crate::agent_launch::{Choice, Launch, Permission, Speed, choices_of};
+    use crate::agents::{AgentDefinition, AgentSettings};
+    use std::path::Path;
+
+    pub(super) const TRIAL: Adapter = Adapter {
+        program: "trial-cli",
+        options: Some(LaunchOptions {
+            models: &["unit", "unit-pro"],
+            efforts: &[],
+            ask: &["--guard", "ask"],
+            auto: &["--guard", "auto"],
+            full_access: &["--guard", "full"],
+            model: |id| vec![format!("--engine={id}")],
+            effort: |_| Vec::new(),
+            classify: |option| match option.name {
+                "--engine" => Override::Model(option.value),
+                "--guard" => Override::Permission,
+                _ => Override::Other,
+            },
+            speed: None,
+            is_unrestricted: |option| option.name == "--guard" && option.value == Some("full"),
+            desk_sandbox: None,
+            inline_config: None,
+        }),
+        resume: Some(|id| vec![format!("--continue={id}")]),
+        mcp: None,
+        ..super::tests::SAMPLE
+    };
+
+    #[test]
+    fn mọi_cli_chỉ_cung_cấp_lựa_chọn_và_mcp_theo_khai_báo() {
+        let command = crate::mcp_connection::McpConnection::Command {
+            program: "fixture".into(),
+            arguments: vec![],
+        };
+        for &family in Family::ALL {
+            let mut agent = AgentDefinition::new("alias", Path::new(family.name()), "local");
+            let adapter = family.adapter();
+            let choices = choices_of(&agent);
+            assert_eq!(choices.is_some(), adapter.options.is_some(), "{family:?}");
+            if let (Some(choices), Some(options)) = (choices, &adapter.options) {
+                assert_eq!(choices.models, options.models, "{family:?}");
+                assert_eq!(choices.efforts, options.efforts, "{family:?}");
+                agent.model = choices.models.first().cloned();
+            }
+            assert_eq!(
+                crate::mcp_delivery::block_reason(Some(family), &command).is_none(),
+                adapter.mcp.is_some(),
+                "{family:?}"
+            );
+            for permission in [Permission::Ask, Permission::Auto, Permission::FullAccess] {
+                let launch = Launch::of(&agent, permission);
+                assert_eq!(
+                    launch.selection.permission,
+                    adapter.options.as_ref().map(|_| permission),
+                    "{family:?}"
+                );
+                assert_eq!(launch.selection.model, agent.model, "{family:?}");
+                assert!(!launch.selection.confirmed, "{family:?}");
+                assert!(launch.selection.check(&agent, None).is_ok(), "{family:?}");
+            }
+            agent.speed = Speed::Standard;
+            assert_eq!(
+                Launch::of(&agent, Permission::Ask)
+                    .selection
+                    .check(&agent, None)
+                    .is_ok(),
+                adapter
+                    .options
+                    .as_ref()
+                    .is_some_and(|flags| flags.speed.is_some()),
+                "{family:?}"
+            );
+            agent.speed = Speed::Fast;
+            assert!(
+                Launch::of(&agent, Permission::Ask)
+                    .selection
+                    .check(&agent, None)
+                    .is_err(),
+                "{family:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn cli_thử_nghiệm_tôn_trọng_cờ_nhập_tay_khi_tiếp_tục_phiên() {
+        assert!(
+            AgentSettings::default()
+                .definitions()
+                .iter()
+                .all(|item| Family::of(item) != Some(Family::Trial))
+        );
+        let mut agent = AgentDefinition::new("alias", Path::new(TRIAL.program), "local");
+        agent.model = Some("unit".into());
+        agent.arguments = vec!["--engine=unit-pro".into(), "--guard=full".into()];
+        let launch = Launch::resuming(&agent, Permission::Ask, "abc").unwrap();
+        assert_eq!(
+            launch.arguments,
+            ["--continue=abc", "--engine=unit-pro", "--guard=full"]
+        );
+        assert_eq!(launch.selection.model.as_deref(), Some("unit-pro"));
+        assert_eq!(launch.selection.permission, None);
+        assert_eq!(launch.set_by_arguments, [Choice::Permission, Choice::Model]);
+        assert!(launch.is_unrestricted);
+        agent.effort = Some("medium".into());
+        assert!(
+            Launch::of(&agent, Permission::Ask)
+                .selection
+                .check(&agent, None)
+                .is_err()
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn cli_thử_nghiệm_nhận_đúng_từng_đối_số_qua_pty() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::agents::AgentSupervisor;
+        use std::{fs, os::unix::fs::PermissionsExt, sync::Arc, time::Duration};
+
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().canonicalize()?;
+        let program = root.join(TRIAL.program);
+        fs::write(
+            &program,
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > received\nprintf READY\nexec /bin/sleep 15\n",
+        )?;
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755))?;
+        let mut agent = AgentDefinition::new("alias", &program, "local");
+        agent.enabled = true;
+        agent.model = Some("unit".into());
+        agent.arguments = vec!["--".into(), "--guard=full".into(), "two words".into()];
+        let pty = Arc::new(flow_terminal::Supervisor::new(16384));
+        let supervisor =
+            AgentSupervisor::with_hook_state(Arc::clone(&pty), root.join("events.jsonl"));
+        agent.speed = Speed::Fast;
+        assert!(supervisor.start(&agent, "main".into(), &root).is_err());
+        assert!(supervisor.list().is_empty());
+        agent.speed = Speed::Inherit;
+        let id = supervisor.start(&agent, "main".into(), &root)?;
+        pty.terminal(id)?
+            .read_until(b"READY", Duration::from_secs(10))?;
+        let info = supervisor.session(id).unwrap();
+        supervisor.stop(id)?;
+        supervisor.forget(id)?;
+        assert!(supervisor.list().is_empty());
+        assert_eq!(info.family, Some(Family::Trial));
+        assert_eq!(info.selection.model, agent.model);
+        assert_eq!(info.selection.permission, Some(Permission::Ask));
+        assert_eq!(
+            fs::read_to_string(root.join("received"))?,
+            "--guard\nask\n--engine=unit\n--\n--guard=full\ntwo words\n"
+        );
+        Ok(())
     }
 }
 
@@ -249,6 +427,8 @@ mod tests {
         resume: None,
         mcp: Some(McpDelivery::JsonFile { flag: "--tools" }),
         config: None,
+        history: None,
+        usage: None,
         network: Network::Local,
         state: &[],
     };
@@ -360,5 +540,56 @@ command = "fixture"
             ]
         );
         assert!(file.path().exists());
+    }
+
+    #[test]
+    fn nguồn_thống_kê_và_lịch_sử_được_khai_báo_độc_lập() {
+        use flow_local::agent_usage::AgentUsage;
+        use flow_local::past_sessions::PastSessions;
+        use flow_local::transcripts::Source;
+        let home = tempfile::tempdir().unwrap();
+        let sample = Adapter {
+            usage: Some(Source::Codex),
+            ..SAMPLE
+        };
+        let history = PastSessions::with_sources(home.path().into(), sample.history);
+        assert!(history.list(&[], "", true).unwrap().sources.is_empty());
+        let mut usage = AgentUsage::with_sources(home.path().into(), sample.usage);
+        let report = usage.read(&[], &[]);
+        assert_eq!(report.sources.len(), 1);
+        assert_eq!(report.sources[0].agent, "codex");
+        assert!(!report.sources[0].enabled);
+        assert!(sample.resume.is_none());
+
+        let archive = Adapter {
+            history: Some(Source::Claude),
+            ..SAMPLE
+        };
+        let history = PastSessions::with_sources(home.path().into(), archive.history);
+        let list = history.list(&[], "", true).unwrap();
+        assert_eq!(list.sources.len(), 1);
+        assert_eq!(list.sources[0].agent, "claude");
+        let mut usage = AgentUsage::with_sources(home.path().into(), archive.usage);
+        assert!(usage.read(&Source::ALL, &[]).sources.is_empty());
+    }
+
+    #[test]
+    fn nguồn_của_từng_năng_lực_khớp_với_cli_đăng_ký() {
+        use flow_local::transcripts::Source;
+
+        assert_eq!(
+            Family::history_sources().collect::<Vec<_>>(),
+            [Source::Claude, Source::Codex]
+        );
+        assert_eq!(
+            Family::usage_sources().collect::<Vec<_>>(),
+            [Source::Claude, Source::Codex]
+        );
+        for &family in Family::ALL {
+            let adapter = family.adapter();
+            for source in adapter.history.into_iter().chain(adapter.usage) {
+                assert_eq!(source.agent(), family.name());
+            }
+        }
     }
 }

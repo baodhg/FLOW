@@ -12,7 +12,6 @@ use flow_local::git;
 use flow_local::output::{Failure, Request, Success, Warning};
 use flow_local::past_sessions::{PastSessionList, PastSessionPage, PastSessions};
 use flow_local::runtime::ServerState;
-use flow_local::transcripts::Source;
 use flow_local::workspace::{self, FileList, FolderListing, Workspace};
 use rfd::FileDialog;
 use serde::{Deserialize, Serialize};
@@ -20,7 +19,7 @@ use serde_json::{Map, Value};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, Runtime, State};
 
-use crate::agent_launch::AgentChange;
+use crate::agent_launch::{AgentChange, Family};
 use crate::agents::{AgentList, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo};
 use crate::ask::{AskEvent, AskRequest, AskSessions};
 use crate::branches::BranchStatus;
@@ -900,15 +899,9 @@ async fn usage<R: Runtime>(
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let settings = app.state::<SettingsFile>();
         if let Some((name, enabled)) = change {
-            let source = Source::ALL
-                .into_iter()
+            let source = Family::usage_sources()
                 .find(|s| s.agent() == name)
-                .ok_or_else(|| {
-                    Error::new(
-                        ErrorCode::InvalidArgument,
-                        "unknown usage source; expected claude or codex",
-                    )
-                })?;
+                .ok_or_else(|| Error::new(ErrorCode::InvalidArgument, "unknown usage source"))?;
             settings.set_usage_source(source, enabled)?;
             if !enabled {
                 reader.clear(source)
