@@ -24,10 +24,14 @@ fn send(stream: &mut LiveImpact, event: Value, after: &str) -> Result<usize, Fai
 fn setup() -> LiveImpact {
     let mut stream = LiveImpact::default();
     for (session, thread) in [(1, "a"), (2, "b")] {
-        stream
-            .bind(session, thread, 7, Path::new("/repo"), &[(PATH, BASE)])
-            .unwrap();
-        send(&mut stream, frame(thread, "turn/started", ""), BASE).unwrap();
+        assert_eq!(
+            stream.bind(session, thread, 7, Path::new("/repo"), &[(PATH, BASE)]),
+            Ok(())
+        );
+        assert_eq!(
+            send(&mut stream, frame(thread, "turn/started", ""), BASE),
+            Ok(0)
+        );
     }
     stream
 }
@@ -214,4 +218,58 @@ fn tệp_thứ_hai_sai_thì_hủy_cả_lô() {
         }
     }
     assert_eq!(stream.journal().history(Scope::Session(1)).count(), 0);
+}
+
+#[test]
+fn thiếu_loại_sự_kiện_thì_không_thể_bỏ_qua() {
+    for method in ["item/started", "item/completed"] {
+        for kind in [Value::Null, json!(1), json!("")] {
+            let mut event = frame("a", method, ONE);
+            event["params"]["item"]["type"] = kind;
+            let mut stream = setup();
+            assert_eq!(send(&mut stream, event, BASE), Err(Failure::Incomplete));
+            assert_eq!(
+                send(&mut stream, frame("a", "turn/completed", ""), BASE),
+                Err(Failure::Unverified)
+            );
+        }
+    }
+}
+
+#[test]
+fn đổi_kích_thước_hai_tệp_khi_đã_đầy_ngân_sách() {
+    let mut stream = LiveImpact::default();
+    let root = Path::new("/repo");
+    let block = format!("{}\n", " ".repeat(256 * 1024 - 1));
+    for i in 0..63 {
+        stream
+            .bind(1, "a", 7, root, &[(&format!("{i}.txt"), &block)])
+            .unwrap();
+    }
+    stream
+        .bind(
+            1,
+            "a",
+            7,
+            root,
+            &[
+                (PATH, "a\n"),
+                ("z.txt", "bb\n"),
+                ("padding.txt", &block[5..]),
+            ],
+        )
+        .unwrap();
+    send(&mut stream, frame("a", "turn/started", ""), BASE).unwrap();
+    for method in ["item/started", "item/completed"] {
+        let mut event = frame("a", method, "@@ -1 +1 @@\n-a\n+bb\n");
+        let changes = event["params"]["item"]["changes"].as_array_mut().unwrap();
+        let mut second = changes[0].clone();
+        second["path"] = json!("/repo/z.txt");
+        second["diff"] = json!("@@ -1 +1 @@\n-bb\n+a\n");
+        changes.push(second);
+        let result = stream.receive(event.to_string().as_bytes(), |_, path| {
+            Ok(if path == PATH { "bb\n" } else { "a\n" }.to_owned())
+        });
+        assert_eq!(result, Ok(if method == "item/started" { 0 } else { 2 }));
+    }
 }

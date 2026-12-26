@@ -174,7 +174,15 @@ impl LiveImpact {
         let item = &params["item"];
         match method {
             "turn/started" | "turn/completed" => {}
-            "item/started" | "item/completed" if item["type"] == "fileChange" => {}
+            "item/started" | "item/completed" => {
+                let kind = item["type"]
+                    .as_str()
+                    .filter(|kind| valid_id(kind))
+                    .ok_or(Failure::Incomplete)?;
+                if kind != "fileChange" {
+                    return Ok(0);
+                }
+            }
             _ => return Ok(0),
         }
         let thread = identifier(&params["threadId"])?;
@@ -261,12 +269,12 @@ impl LiveImpact {
             turn: state.turns.len() as u64,
             item: self.order + 1,
         };
-        let mut cost = self.retained;
+        let replaced: usize = patches.keys().map(|path| self.files[path].text.len()).sum();
+        let mut cost = self.retained - replaced;
         let mut snapshots = Vec::new();
         for path in patches.keys() {
             let file = &self.files[path];
             let text = read(tree, &file.path)?;
-            cost -= file.text.len();
             if text.len() > MAX_BYTES || text.len() + cost > MAX_RETAINED {
                 return Err(Failure::Limit);
             }
