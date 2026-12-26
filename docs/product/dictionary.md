@@ -286,6 +286,10 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.worktree` | đường dẫn | Cây agent đang chạy |
 | `AgentSessionInfo.owns_worktree` | đúng hoặc sai | Đúng khi FLOW tạo worktree cho phiên này; chỉ khi đó mới xoá được từ phiên |
 | `AgentSessionInfo.state` | chuỗi | `setup` khi agent đang chờ lệnh setup, `running`, `waiting`, `done` khi hook báo agent xong lượt mà tiến trình còn chạy, `exited`, `stopped` khi người dùng bấm Dừng, hoặc `failed` |
+| `AgentSessionInfo.health` | đối tượng hoặc null | Quan sát khi tiến trình còn sống và chưa yêu cầu dừng |
+| `AgentHealth.status` | chuỗi | `active`, `quiet` theo PTY, `working`, `long_running`, `stall_suspected` theo hook làm việc và PTY, `waiting_for_input`, `turn_done` theo hook, `output_closed` khi luồng đọc kết thúc, `unknown` khi thiếu dữ liệu |
+| `AgentHealth.quiet_seconds` | số nguyên hoặc null | Số giây tròn từ lần nhận đầu ra PTY gần nhất hoặc khi mở luồng. Null khi thiếu dữ liệu PTY |
+| `AgentHealth.hook_age_seconds` | số nguyên hoặc null | Tuổi sự kiện hook theo đồng hồ hệ thống, tính bằng giây tròn. Null khi thiếu hook hoặc đồng hồ lùi trước mốc sự kiện |
 | `AgentSessionInfo.exit_code` | số nguyên hoặc null | Mã thoát agent |
 | `AgentSessionInfo.running_seconds` | số nguyên | Số giây đã chạy, kể cả lúc chờ setup; dừng đếm khi tiến trình kết thúc |
 | `AgentSessionInfo.error` | chuỗi hoặc null | Lỗi tiến trình hoặc đọc đầu ra |

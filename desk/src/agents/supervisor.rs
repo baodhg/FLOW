@@ -21,6 +21,7 @@ use crate::worktree_command::{WorktreeCommand, WorktreeCommandInfo};
 mod lifecycle;
 use super::launch_queue::LaunchQueue;
 
+pub use lifecycle::{AgentHealth, HealthStatus};
 use lifecycle::{IDLE_AFTER, Phase, ProcessState};
 
 #[derive(Clone, Debug, Serialize)]
@@ -34,6 +35,7 @@ pub struct AgentSessionInfo {
     pub worktree: String,
     pub owns_worktree: bool,
     pub state: String,
+    pub health: Option<AgentHealth>,
     pub exit_code: Option<u32>,
     pub running_seconds: u64,
     pub error: Option<String>,
@@ -624,7 +626,7 @@ impl RunningAgent {
             Some(code) => code,
             None => match terminal.try_exit_status() {
                 Ok(Some(status)) => status.exit_code(),
-                Ok(None) => return ProcessState::Live(terminal.quiet_for()),
+                Ok(None) => return ProcessState::Live(terminal.output_activity()),
                 Err(error) => {
                     self.error = Some(error.to_string());
                     return ProcessState::Failed;
@@ -652,7 +654,7 @@ impl RunningAgent {
             let now = SystemTime::now();
             if let (Some(terminal), Some(run)) = (&self.terminal, &mut self.run) {
                 let quiet = match process {
-                    ProcessState::Live(quiet) => quiet,
+                    ProcessState::Live(output) => output.map(|o| o.quiet_for).unwrap_or_default(),
                     _ => terminal.quiet_for(),
                 };
                 run.hear(now, quiet, IDLE_AFTER);
@@ -683,6 +685,7 @@ impl RunningAgent {
             worktree: self.worktree.to_string_lossy().into_owned(),
             owns_worktree: self.owned_by.is_some(),
             state: state.to_owned(),
+            health: process.health(self.was_stopped, update, hook_time_ms),
             exit_code: self.exit_code,
             running_seconds: self.ran_for.unwrap_or(ran_for).as_secs(),
             error: self.error.clone(),

@@ -194,7 +194,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/private_file.rs` | Thay một tệp JSON trong thư mục dữ liệu bằng tệp tạm quyền `0600` rồi đổi tên |
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
 | `desk/src/agents.rs` | Điều phối worktree, setup, mở phiên, tiếp tục và archive |
-| `desk/src/agents/supervisor/lifecycle.rs` | Hợp nhất trạng thái tiến trình và hoạt động từ hook để xác định vòng đời phiên |
+| `desk/src/agents/supervisor/lifecycle.rs` | Hợp nhất trạng thái tiến trình và hoạt động từ hook để xác định vòng đời phiên và tính `AgentSessionInfo.health` từ hook và PTY |
 | `desk/src/agents/supervisor.rs` | Vòng đời phiên, PTY, mã phiên từ hook, trạng thái và dừng tiến trình của agent |
 | `desk/src/agents/registry.rs` | Định nghĩa, cài đặt và danh sách agent |
 | `desk/src/agents/launch_queue.rs` | Điều phối lượt mở và tiếp tục phiên, hủy yêu cầu đang chờ |

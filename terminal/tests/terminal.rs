@@ -363,6 +363,11 @@ fn đóng_theo_mã_rồi_thì_không_còn_terminal_đó() -> TestResult {
     assert_process_stopped(pid)?;
     assert!(supervisor.terminal(terminal.id()).is_err());
     while terminal.next_output(Duration::from_secs(1))?.is_some() {}
+    assert!(
+        terminal
+            .output_activity()
+            .is_some_and(|output| output.closed)
+    );
     Ok(())
 }
 
