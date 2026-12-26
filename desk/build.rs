@@ -7,6 +7,7 @@ const COMMANDS: &[&str] = &[
     "cancel_search",
     "ask_stream",
     "cancel_ask",
+    "model_state",
     "read_file",
     "open_terminal",
     "write_terminal",

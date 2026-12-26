@@ -11,6 +11,7 @@ use flow_local::exact_search::{ExactHit, ExactMatcher, ExactOptions, exact_searc
 use flow_local::git;
 use flow_local::output::{Failure, Request, Success, Warning};
 use flow_local::past_sessions::{PastSessionList, PastSessionPage, PastSessions};
+use flow_local::runtime::ServerState;
 use flow_local::transcripts::Source;
 use flow_local::workspace::{self, FileList, FolderListing, Workspace};
 use rfd::FileDialog;
@@ -255,6 +256,11 @@ pub fn ask_stream(
 #[tauri::command]
 pub fn cancel_ask(query_id: String, sessions: State<'_, AskSessions>) {
     sessions.cancel(&query_id);
+}
+
+#[tauri::command(async)]
+pub fn model_state(server: &str) -> Answer<ServerState> {
+    answer("model_state", |_| crate::ask::model_state(server))
 }
 
 fn emit_search_hits(

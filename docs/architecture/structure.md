@@ -203,7 +203,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/agent_mcp_config.rs` | Đọc server MCP trong cấu hình của Claude và Codex, gỡ đúng một mục kèm bản sao lưu |
 | `desk/src/search_path.rs` | Hỏi shell đăng nhập một lần để lấy `PATH`, tìm chương trình agent trong đó |
 | `desk/src/branches.rs` | Giữ điểm xuất phát của từng cây trong bộ nhớ, đọc nhánh mỗi giây khi cây có agent chạy, đẩy thay đổi cho trang |
-| `desk/src/ask.rs` | Chạy một câu hỏi, đẩy từng bước cho trang và ngắt kết nối tới model khi dừng |
+| `desk/src/ask.rs` | Chạy một câu hỏi, đẩy từng bước cho trang, ngắt kết nối tới model khi dừng và hỏi trạng thái máy chủ model |
 | `desk/src/file_changes.rs` | Gán tệp đã đổi cho phiên agent theo giờ sửa và khoảng agent chạy |
 | `desk/src/folder_changes.rs` | Đọc tệp đổi trong thư mục thường, theo giờ sửa và luật bỏ qua của lõi |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
@@ -273,6 +273,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/agentUsage.test.ts` | Test tổng các cột, so với khoảng trước, phần gộp và hạn mức cũ |
 | `ui/src/ask.ts` | Trạng thái một câu hỏi, tên bước, lý do loại ý và trần đã chạm |
 | `ui/src/ask.test.ts` | Test bước, thời gian từng bước, dừng và sự kiện tới muộn |
+| `ui/src/modelState.ts` | Chữ, dấu và nhịp hỏi lại của trạng thái model |
+| `ui/src/modelState.test.ts` | Test bốn trạng thái, lúc chưa hỏi xong và nhịp hỏi lại |
 | `ui/src/pastSessions.ts` | Ghép phiên đang mở theo họ CLI và mã, nhóm phiên cũ theo ngày, lý do không tiếp tục được, tô chỗ khớp, ghép trang |
 | `ui/src/pastSessions.test.ts` | Test ghép phiên đang mở, nhóm ngày, lý do khoá, đếm tệp bỏ qua, tô chỗ khớp, ghép trang |
 | `ui/src/activity.ts` | Nhận biết phiên còn hoạt động, nhóm phiên theo trạng thái, chia tệp cho từng phiên và phần không gán |
@@ -394,7 +396,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/useReviewNotes.ts` | Giữ nhận xét trong bộ nhớ của phiên Desk |
 | `ui/src/screens/review.css` | Kiểu của Soát diff |
 | `ui/src/screens/ResourcePanel.tsx` | Bảng tài nguyên: CPU, RAM, Mạng |
-| `ui/src/screens/useResources.ts` | Hỏi lại số đo và danh sách ứng dụng theo nhịp |
+| `ui/src/screens/useResources.ts` | Hỏi lại số đo, danh sách ứng dụng và trạng thái model theo nhịp |
 | `ui/src/screens/resource-panel.css` | Kiểu của bảng tài nguyên |
 | `ui/src/screens/FailureNotice.tsx` | Lỗi của lõi bằng tiếng Việt |
 | `ui/src/screens/SettingsPage.tsx` | Màn Cài đặt |

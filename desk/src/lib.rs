@@ -93,6 +93,7 @@ pub fn configure<R: Runtime>(
             commands::cancel_search,
             commands::ask_stream,
             commands::cancel_ask,
+            commands::model_state,
             commands::read_file,
             commands::open_terminal,
             commands::write_terminal,
