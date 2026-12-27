@@ -49,7 +49,7 @@ import {
   clamp,
 } from "../kit";
 import type { Command, DiffMode, ShellLayout } from "../kit";
-import { nameIn, pathIn } from "../searchHits";
+import { fileSourceKey, nameIn, pathIn } from "../searchHits";
 import type { SplitDirection } from "../terminalLayout";
 import { activeTab, closeGroup, closeTab, groupOf, isPassing, moveTab, moveToSide, openTab, resizeGroups, selectGroup, selectTab, splitGroup, tabKey, tabsOf, tabsToClose } from "../workspaceLayout";
 import type { Centre, CloseScope, WorkTab } from "../workspaceLayout";
@@ -266,11 +266,11 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const toggleRight = (id: RightPanel) => (right.isOpen && right.panel === id && isShown ? setRight({ ...right, isOpen: false }) : showRight(id));
   const openFile = useStable((worktree: string, path: string, line?: number, citation?: AskCitation) => {
     const full = pathIn(worktree, path);
-    setLines((all) => ({ ...all, [full]: { line: line ?? 1, citation } }));
+    setLines((all) => ({ ...all, [fileSourceKey(root, worktree, full)]: { line: line ?? 1, citation } }));
     show({ kind: "file", path: full, worktree });
   });
   const openHit = useStable((path: string, owner: string) => {
-    setLines(({ [path]: _, ...all }) => all);
+    setLines(({ [fileSourceKey(root, owner, path)]: _, ...all }) => all);
     show({ kind: "file", path, worktree: owner, isPreview: true });
   });
   const showComments = useStable(() => showRight("comments"));
@@ -468,7 +468,8 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     if (tab.kind === "diff" && isFolderAt(tab.worktree)) return folderChanges(tab.worktree);
     if (tab.kind === "diff") return <DiffTab key={tabKey(tab)} shelf={shelf} worktree={tab.worktree} branch={tab.branch} mode={diffMode} onMode={setDiffMode} onComments={showComments} onOpenFile={openFile} />;
     if (tab.kind === "file") {
-      return <FileTab key={tab.path} path={tab.path} worktree={tab.worktree} goal={lines[tab.path]} version={`${search.meta?.request_id}:${fileTurn}`} hits={search.hits} current={search.current} step={search.step} onContext={(first, lines) => attach(tab.worktree, nameIn(tab.worktree, tab.path), first, lines)} />;
+      const source = fileSourceKey(root, tab.worktree, tab.path);
+      return <FileTab key={source} path={tab.path} worktree={tab.worktree} goal={lines[source]} version={`${search.meta?.request_id}:${fileTurn}`} hits={search.hits} current={search.current} step={search.step} onContext={(first, lines) => attach(tab.worktree, nameIn(tab.worktree, tab.path), first, lines)} />;
     }
     if (tab.kind === "terminal") return <CentreTerminal key={tab.id} terminals={terminals.at(centreSet(tab.id), tab.worktree)} isCurrent={isCurrent && isShown} onLower={() => lower(tab.id)} onContext={terminalContext(tab.worktree)} />;
     if (tab.kind === "history") return pastTitles.has(tab.session) ? <HistoryTab key={tab.session} id={tab.session} agents={agents} onResumed={created} onOpen={pickSession} onSettings={onAgentSettings} /> : null;
