@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { recipientState } from "../handoff";
 import { takesInput } from "../activity";
-import { REQUEST_LIMIT, requestPreview } from "../agentWorkflow";
+import { isRequestShortcut, REQUEST_LIMIT, requestPreview } from "../agentWorkflow";
 import type { AgentRequest as Request, ContextAttachment } from "../agentWorkflow";
 import type { AgentSession, WorktreeChoice } from "../core";
 import { failureReason, toFailure } from "../core";
 import { count } from "../format";
-import { BranchIcon, Button, CheckIcon, CloseIcon, CopyIcon, FolderIcon, IconButton, SendIcon, StatusIcon, TooltipLayer } from "../kit";
+import { AttachIcon, BranchIcon, Button, CheckIcon, CloseIcon, CopyIcon, FolderIcon, IconButton, SendIcon, StatusIcon, TooltipLayer } from "../kit";
 import { HandoffRelay } from "./HandoffRelay";
 import { AgentChoice } from "./AgentParts";
 import { branchName } from "./ReviewContext";
@@ -104,7 +104,12 @@ export function AgentRequest({ request, tree, sessions, liveSessions = sessions,
     }, report);
 
   return (
-    <dialog ref={dialog} className="aw-request" aria-labelledby="aw-request-title" onCancel={(event) => { event.preventDefault(); close(); }} onKeyDown={(event) => event.stopPropagation()}>
+    <dialog ref={dialog} className="aw-request" aria-labelledby="aw-request-title" onCancel={(event) => { event.preventDefault(); close(); }} onKeyDown={(event) => {
+      event.stopPropagation();
+      if (!isRequestShortcut(event.nativeEvent)) return;
+      event.preventDefault();
+      void send();
+    }}>
       <header className="ws-bar">
         <h2 id="aw-request-title">Giao việc</h2>
         <span className="aw-place" data-tip={request.worktree}>
@@ -138,35 +143,42 @@ export function AgentRequest({ request, tree, sessions, liveSessions = sessions,
             ))}
           </div>
         )}
-        <label>
-          Việc cần làm
-          <textarea ref={task} rows={4} value={instruction} disabled={isLocked} onChange={(event) => { setInstruction(event.target.value); setCopied(false); }} />
-        </label>
-        {attachments.length > 0 && (
-          <ul className="aw-chips" aria-label="Ngữ cảnh đã chọn">
-            {attachments.map((attachment, index) => (
-              <li key={index}>
-                <code data-tip-overflow="">{sourceOf(attachment)}</code>
-                <IconButton label={`Bỏ ${sourceOf(attachment)}`} disabled={isLocked} onClick={() => { setAttachments((all) => all.filter((_, at) => at !== index)); setCopied(false); }}>
-                  <CloseIcon />
-                </IconButton>
-              </li>
-            ))}
-          </ul>
-        )}
-        {request.handoff && (
-          <p className="aw-omissions">
-            <b>Không gửi</b>
-            {["lịch sử chat", "diff", "nội dung tệp", "quyền agent", ...request.handoff.omissions, ...removed].join(", ")}
-          </p>
-        )}
-        <label>
-          <span className="aw-preview-head">
-            Nội dung sẽ gửi
-            <small className="aw-size" role={isOver ? "alert" : undefined} data-over={isOver || undefined} data-tip={`Tối đa ${count(REQUEST_LIMIT)} ký tự`}>{`${count(text.length)}/${count(REQUEST_LIMIT)}`}</small>
-          </span>
-          <textarea className="aw-preview" readOnly rows={9} value={text} />
-        </label>
+        <div className="aw-workbench">
+          <section className="aw-compose" aria-label="Nhiệm vụ và ngữ cảnh">
+            <label>
+              Việc cần làm
+              <textarea ref={task} className="aw-instruction" rows={6} value={instruction} disabled={isLocked} onChange={(event) => { setInstruction(event.target.value); setCopied(false); }} />
+            </label>
+            <div className="aw-context-head"><AttachIcon /><b>Ngữ cảnh</b><small>{count(attachments.length)}</small></div>
+            {attachments.length === 0 ? (
+              <p className="aw-context-empty">Chưa kèm ngữ cảnh</p>
+            ) : (
+              <ul className="aw-chips" aria-label="Ngữ cảnh đã chọn">
+                {attachments.map((attachment, index) => (
+                  <li key={index}>
+                    <code data-tip-overflow="">{sourceOf(attachment)}</code>
+                    <IconButton label={`Bỏ ${sourceOf(attachment)}`} disabled={isLocked} onClick={() => { setAttachments((all) => all.filter((_, at) => at !== index)); setCopied(false); }}>
+                      <CloseIcon />
+                    </IconButton>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {request.handoff && (
+              <p className="aw-omissions">
+                <b>Không gửi</b>
+                {["lịch sử chat", "diff", "nội dung tệp", "quyền agent", ...request.handoff.omissions, ...removed].join(", ")}
+              </p>
+            )}
+          </section>
+          <label className="aw-preview-pane">
+            <span className="aw-preview-head">
+              Nội dung sẽ gửi
+              <small className="aw-size" role={isOver ? "alert" : undefined} data-over={isOver || undefined} data-tip={`Tối đa ${count(REQUEST_LIMIT)} ký tự`}>{`${count(text.length)}/${count(REQUEST_LIMIT)}`}</small>
+            </span>
+            <textarea className="aw-preview" readOnly rows={12} value={text} />
+          </label>
+        </div>
         {alert && (
           <p className="ws-problem" role="alert">
             <StatusIcon state="failed" />
@@ -177,7 +189,7 @@ export function AgentRequest({ request, tree, sessions, liveSessions = sessions,
       <footer className="ws-panel-foot" aria-live="polite">
         <Button icon={copied ? <CheckIcon /> : <CopyIcon />} disabled={!text || pending} onClick={copy}>{copied ? "Đã chép" : "Chép yêu cầu"}</Button>
         {(available.length > 0 || retained || isLocked) && (
-          <Button variant="primary" icon={pending ? <StatusIcon state="current" /> : status === "sent" ? <CheckIcon /> : <SendIcon />} disabled={!selected || !instruction.trim() || !!preview.error || isOver || isLocked} onClick={() => void send()}>{SEND_LABEL[status]}</Button>
+          <Button variant="primary" aria-keyshortcuts="Control+Enter Meta+Enter" aria-busy={pending} shortcutLabel={pending || status === "sent" ? undefined : "Ctrl/⌘ ↵"} icon={pending ? <StatusIcon state="current" /> : status === "sent" ? <CheckIcon /> : <SendIcon />} disabled={!selected || !instruction.trim() || !!preview.error || isOver || isLocked} onClick={() => void send()}>{SEND_LABEL[status]}</Button>
         )}
       </footer>
       <TooltipLayer />

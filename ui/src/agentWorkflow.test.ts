@@ -1,11 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contextText, createRequestSender, selectedRange, reviewItems, requestPreview, recordReview, reviewProgress, worktreeRevision } from "./agentWorkflow.ts";
+import { contextText, createRequestSender, isRequestShortcut, selectedRange, reviewItems, requestPreview, recordReview, reviewProgress, worktreeRevision } from "./agentWorkflow.ts";
 import type { ReviewProgress } from "./agentWorkflow.ts";
 import type { AgentSession, BranchStatus } from "./core.ts";
 
 const session = (id: number, state: AgentSession["state"] = "waiting", worktree = "/repo/a"): AgentSession => ({ id, name: `agent-${id}`, provider: "Example", family: null, branch: "feat/a", worktree, owns_worktree: true, state, exit_code: null, running_seconds: 2, error: null, has_started: true, setup: null, archive: null, agent_session_id: null, resumed_from: null, resumed_title: null });
 const branch = (changed_at = 1): BranchStatus => ({ worktree: "/repo/a", start: null, current: { branch: "feat/a", head: "abc" }, changed_files: 1, files: [{ path: "a.ts", status: "modified", changed_at, sessions: [3] }], files_omitted: 0, files_error: null, trail: null, error: null });
+
+test("chỉ Ctrl hoặc Cmd Enter chủ động mới gửi yêu cầu; nhập tiếng Việt, xuống dòng và giữ phím không gửi", () => {
+  const enter = { key: "Enter", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, isComposing: false, repeat: false, keyCode: 13 };
+  assert.equal(isRequestShortcut({ ...enter, ctrlKey: true }), true);
+  assert.equal(isRequestShortcut({ ...enter, metaKey: true }), true);
+  assert.equal(isRequestShortcut(enter), false);
+  for (const guard of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }, { altKey: true }, { shiftKey: true }, { key: "a" }]) {
+    assert.equal(isRequestShortcut({ ...enter, ctrlKey: true, ...guard }), false, JSON.stringify(guard));
+    assert.equal(isRequestShortcut({ ...enter, metaKey: true, ...guard }), false, JSON.stringify(guard));
+  }
+});
 
 test("chỉ phiên xong hoặc dừng mới cần review, mỗi cây một ký hiệu; phiên lỗi và đang chờ đã có ký hiệu trạng thái", () => {
   const items = reviewItems([session(1, "running"), session(2, "waiting"), session(3, "exited"), session(4, "failed"), session(5, "exited")], [branch()], {});

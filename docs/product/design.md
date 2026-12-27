@@ -159,6 +159,8 @@ Người dùng duyệt ngày 2026-12-25. Đi theo REQ-035.
 - Mỗi ngữ cảnh là một chip ghi nguồn và phạm vi dòng, có nút ✕ để bỏ. Ô "Nội dung sẽ gửi" hiện toàn bộ; số ký tự ở góc chuyển đỏ khi vượt giới hạn và nút Gửi tắt.
 - Trạng thái gửi nằm trên nút: "Đang gửi…", "Đã gửi". Gửi lỗi thì nêu nguyên nhân, không tự gửi lại.
 
+Bản thử `agent-workbench-2026-12-27-r1` bổ sung hai vùng soạn/ngữ cảnh và bản xem trước, thu về một cột dưới 761 px; Ctrl/Cmd+Enter gửi chủ động và chặn IME hoặc giữ phím. Bảng tạo phiên có đầu bảng, nút đóng, cuộn trong cửa sổ thấp và trả focus khi đóng. Nguồn tham khảo, ảnh theo bước, phép đo và trạng thái chờ người dùng nghiệm thu nằm trong [bản nghiệm thu tạo phiên và giao việc](agent-workbench-acceptance.md). Phần thử này chưa thay cho xác nhận giao diện đã duyệt ở trên.
+
 #### Thao tác
 
 | Thao tác | Chuột | Bàn phím |
