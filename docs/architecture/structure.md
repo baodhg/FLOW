@@ -586,6 +586,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `.github/review/agent-workbench-11-request-620-dark.png` | Ảnh nghiệm thu bước 11 của bảng tạo phiên và giao việc |
 | `.github/review/agent-workbench-12-request-no-agent-1024-dark.png` | Ảnh nghiệm thu bước 12 của bảng tạo phiên và giao việc |
 | `.github/review/agent-workbench-13-launcher-codex-1024-dark.png` | Ảnh nghiệm thu bước 13 của bảng tạo phiên và giao việc |
+| `.github/review/agent-workbench-14-launcher-setup.png` | Ảnh chú thích tệp chép và dùng chung trên bảng tạo phiên r3.1 |
 | `.github/ISSUE_TEMPLATE/bug_report.yml` | Mẫu báo lỗi |
 | `.github/ISSUE_TEMPLATE/feature_request.yml` | Mẫu đề xuất tính năng |
 | `.github/ISSUE_TEMPLATE/config.yml` | Dẫn báo lỗ hổng sang kênh riêng |

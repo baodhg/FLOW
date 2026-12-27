@@ -5,7 +5,7 @@ import { planOf } from "../agentPlace";
 import { PATH_PROBLEM, agentName, agentNote, takenBranch } from "../agentText";
 import { createAgentSession, readWorktreeSetup, toFailure } from "../core";
 import type { AgentSession, WorktreeChoice, WorktreeSetupConfig } from "../core";
-import { AgentIcon, BranchIcon, Button, CheckIcon, CloseIcon, FolderIcon, IconButton, LockIcon, SegmentedControl, SettingsIcon, StatusIcon, Switch, TerminalIcon, WorktreeIcon } from "../kit";
+import { AgentIcon, BranchIcon, Button, CheckIcon, CloseIcon, FolderIcon, IconButton, LockIcon, SegmentedControl, SettingsIcon, StatusIcon, Switch, TerminalIcon, TooltipLayer, WorktreeIcon } from "../kit";
 import { LaunchNotice, type LaunchIssue } from "./FailureNotice";
 import { AgentChoice } from "./AgentParts";
 import { branchName } from "./ReviewContext";
@@ -41,6 +41,7 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
   const [setup, setSetup] = useState<WorktreeSetupConfig | null>();
   const [stdioAgent, setStdioAgent] = useState<string>();
   const [runSetup, setRunSetup] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const [top, setTop] = useState(anchor?.top ?? 96);
   const agent = enabled.find(({ name }) => name === wanted) ?? enabled[0];
@@ -60,8 +61,22 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
 
   useEffect(() => {
     const previous = document.activeElement;
-    return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
+    const element = dialog.current!;
+    element.showModal();
+    return () => {
+      element.close();
+      requestAnimationFrame(() => {
+        if (document.activeElement !== document.body || !(previous instanceof HTMLElement) || !previous.isConnected) return;
+        previous.focus();
+        if (document.activeElement === document.body && previous.hasAttribute("data-new-agent")) {
+          previous.parentElement?.querySelector("button")?.focus();
+        }
+      });
+    };
   }, []);
+  useLayoutEffect(() => {
+    if (isBusy) dialog.current?.focus();
+  }, [isBusy]);
   useEffect(() => {
     if (!issue && !isBusy) form.current?.querySelector<HTMLElement>("[data-first]")?.focus();
   }, [issue, isBusy]);
@@ -100,12 +115,18 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
   };
 
   return createPortal(
-    <div className="fl-palette-layer" onMouseDown={(event) => !isBusy && event.target === event.currentTarget && onClose()}>
+    <dialog ref={dialog} className="fl-palette-layer ws-launch-layer" aria-label="Phiên agent mới"
+      onCancel={(event) => { event.preventDefault(); if (!isBusy) onClose(); }}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        if (!isBusy) onClose();
+      }}
+      onMouseDown={(event) => !isBusy && event.target === event.currentTarget && onClose()}>
       <form
         ref={form}
         className="ws-new"
-        role="dialog"
-        aria-label="Phiên agent mới"
         style={{ top, width: WIDTH, left: `clamp(${EDGE}px, ${anchor ? `${anchor.right + EDGE}px` : `calc((100vw - ${WIDTH}px) / 2)`}, calc(100vw - ${WIDTH + EDGE}px))` }}
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
@@ -120,9 +141,6 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
             event.preventDefault();
             form.current?.requestSubmit();
           }
-          if (event.key !== "Escape") return;
-          event.stopPropagation();
-          if (!isBusy) onClose();
         }}
       >
         <header className="ws-new-head">
@@ -230,7 +248,8 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
           </Button>
         )}
       </form>
-    </div>,
+      <TooltipLayer />
+    </dialog>,
     root,
   );
 }
