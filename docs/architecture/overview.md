@@ -148,6 +148,7 @@ Crate `quit/` trả lời macOS khi Dock, đăng xuất hoặc tắt máy muốn
 - Desk giữ một `Supervisor` và lấy shell từ `$SHELL`. Trang chỉ gửi đường dẫn tương đối; `workspace::locate_folder` tự ghép và kiểm.
 - Đầu ra đi theo kênh riêng của từng terminal, mỗi lần chỉ gửi phần mới. Trang báo số byte đã hiện; quá 512 KiB chưa hiện thì Desk ngừng gửi, giữ tối đa 2 MiB mới nhất và đếm phần bị bỏ. Kênh này cũng báo tên tiến trình tiền cảnh khi tên đổi, đọc từ PTY và `ps`.
 - Trang tải lại hoặc Desk thoát thì mọi terminal dừng. Tab terminal được nhớ và mở lại bằng shell mới khi người dùng xem tới. Tiến trình canh, chạy từ cùng binary với tham số `--guard-terminals`, dọn phần còn sót khi Desk bị buộc thoát.
+- Khi nhiều terminal cùng dừng trong một tiến trình, các yêu cầu đang chờ cùng loại phép quét dùng chung kết quả của lượt kế tiếp. Yêu cầu đến sau khi lượt quét bắt đầu phải đợi lượt mới. Mỗi phiên tự xác định cây cần dừng. Trên macOS, kết quả dùng chung của phép dò môi trường chỉ chứa thẻ phiên và PID. Không lưu kết quả hay lỗi để dùng lại ở lượt sau.
 - `ui/` dùng xterm.js để vẽ. `freezePrototype` khoá `Object.prototype`, nên `ui/frozenPrototype.mjs` đổi một phép gán của xterm lúc build; xterm đổi cách viết thì build dừng.
 
 `search_path` hỏi shell đăng nhập của người dùng một lần lúc mở để lấy `PATH`; việc tìm agent chờ câu trả lời, còn cửa sổ, terminal và theo dõi nhánh thì không. Agent chạy với `PATH` này.

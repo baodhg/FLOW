@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static OPENING_PTY: Mutex<()> = Mutex::new(());
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct TerminalError(String);
 
 impl Display for TerminalError {
