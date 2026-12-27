@@ -1798,3 +1798,65 @@ fn sửa_khoảng_dài_chỉ_nhắc_lỗi_mới_nhất_và_dừng_sau_hai_lần(
     );
     assert_eq!(out["data"]["status"], "insufficient");
 }
+#[test]
+fn grep_nhiều_tệp_giữ_ngữ_cảnh_cho_kết_quả_bị_che_và_đếm_đúng_dòng_khớp() {
+    let repo = repository();
+    fs::write(repo.path().join("loan0.rs"), "findme\n".repeat(32)).unwrap();
+    fs::write(
+        repo.path().join("loan1.rs"),
+        "a\nb\nc\nd\nfindme in this text for more details\nf\nfindme\nh\ni\nj\n",
+    )
+    .unwrap();
+    let grep = ("grep", serde_json::json!({"text":"FindMe"}));
+    let mut draft = answer(4);
+    draft["statements"][0]["evidence"][0]["path"] = "loan1.rs".into();
+    let (out, req) = question(
+        &repo,
+        vec![grep.clone(), grep, ("answer", draft), review(true)],
+    );
+    let feedback = req[1]["messages"].as_array().unwrap().last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(feedback.contains("loan1.rs:4|d"));
+    assert!(feedback.contains("loan1.rs:9|i"));
+    assert!(!feedback.contains("loan1.rs:10|"));
+    assert!(feedback.contains("loan0.rs:21|"));
+    assert!(!feedback.contains("loan0.rs:22|"));
+    assert_eq!(feedback.matches('|').count(), 30);
+    assert_eq!(
+        feedback,
+        req[2]["messages"].as_array().unwrap().last().unwrap()["content"]
+            .as_str()
+            .unwrap()
+    );
+    assert_eq!(out["data"]["omitted_results"], 22);
+    assert_eq!(out["data"]["read_steps"], 2);
+    assert_eq!(out["data"]["status"], "answered");
+}
+
+#[test]
+fn grep_nhiều_tệp_giữ_nguyên_khi_ba_mươi_dòng_đầu_đã_gồm_hai_tệp() {
+    let repo = repository();
+    fs::write(repo.path().join("loan0.rs"), "findme\n".repeat(29)).unwrap();
+    fs::write(repo.path().join("loan1.rs"), "findme last\n").unwrap();
+    fs::write(
+        repo.path().join("loan2.rs"),
+        "findme in this text for more details\n",
+    )
+    .unwrap();
+    let (out, req) = question(
+        &repo,
+        vec![
+            ("grep", serde_json::json!({"text":"findme"})),
+            ("answer", answer(1)),
+            review(true),
+        ],
+    );
+    let feedback = req[1]["messages"].as_array().unwrap().last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert_eq!(feedback.matches("loan0.rs:").count(), 29);
+    assert!(feedback.contains("loan1.rs:1|findme last"));
+    assert!(!feedback.contains("loan2.rs:"));
+    assert_eq!(out["data"]["omitted_results"], 1);
+}
