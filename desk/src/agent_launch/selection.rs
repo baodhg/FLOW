@@ -3,7 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::adapter::{LaunchOptions, Override};
-use super::{Choice, Family, Permission, options};
+use super::{AgentProfile, Choice, Family, Permission, options};
 use crate::agents::AgentDefinition;
 use crate::model_catalog::ModelOption;
 
@@ -28,7 +28,7 @@ pub(super) struct Overrides<'a> {
     model: Option<Option<&'a str>>,
     effort: Option<Option<&'a str>>,
     conflict: bool,
-    profile: bool,
+    pub(super) profile: bool,
 }
 
 impl<'a> Overrides<'a> {
@@ -95,7 +95,7 @@ impl Selection {
             permission: (supported && !typed.permission).then_some(permission),
             confirmed: false,
             conflict: typed.conflict,
-            custom_profile: !agent.environment.is_empty() || typed.profile,
+            custom_profile: typed.profile || !AgentProfile::covers(agent),
         }
     }
 
@@ -104,6 +104,7 @@ impl Selection {
     }
 
     pub(crate) fn check(&self, agent: &AgentDefinition, model: Option<&ModelOption>) -> Result<()> {
+        AgentProfile::validate(AgentProfile::configured(agent))?;
         self.resolve(Family::of(agent), model).check(&agent.name)
     }
 }

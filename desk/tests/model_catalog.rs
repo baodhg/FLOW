@@ -543,3 +543,164 @@ fn từ_chối_danh_mục_trùng_mã_model_để_không_chọn_nhầm_năng_lự
     assert!(agent.model_catalog_error.unwrap().contains("duplicate"));
     assert!(agent.choices.unwrap().model_options.is_empty());
 }
+
+#[test]
+fn hồ_sơ_cách_ly_danh_mục_và_kết_quả_đến_muộn() {
+    let dir = TempDir::new().unwrap();
+    let settings = dir.path().join("settings.json");
+    let cli = dir.path().join("claude");
+    fs::write(&cli,r#"#!/bin/sh
+read -r request
+if [ -n "$FLOW_PRIVATE_TEST" ]; then exit 1; fi
+model=${CLAUDE_CONFIG_DIR##*/}
+if [ "$model" = slow ]; then
+ touch "$0.ready"
+ while [ ! -f "$0.finish" ]; do sleep 0.02; done
+fi
+printf '{"type":"control_response","response":{"subtype":"success","response":{"models":[{"value":"%s","supportsFastMode":true}]}}}\n' "${model:-default}"
+"#).unwrap();
+    fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
+    let registry =
+        AgentRegistry::over(SettingsFile::new(settings.clone()), SearchPath::inherited());
+    let select = |name: &str, extra: bool| {
+        let path = dir.path().join(name);
+        fs::create_dir_all(&path).unwrap();
+        let mut env = json!({"CLAUDE_CONFIG_DIR":path});
+        if extra {
+            env["FLOW_PRIVATE_TEST"] = json!("private");
+        }
+        let agent = json!({"name":"work","program":cli,"arguments":[],"environment":env,"provider":"Anthropic","enabled":false});
+        fs::write(&settings, json!({"agents":[agent]}).to_string()).unwrap();
+    };
+    select("pro", false);
+    let first = registry
+        .refresh_model_catalog("work")
+        .unwrap()
+        .agents
+        .remove(0);
+    let choices = first.choices.unwrap();
+    assert_eq!(choices.models, ["pro"]);
+    assert_eq!(choices.model_options[0].fast_mode, Some(true));
+    select("slow", false);
+    assert!(
+        registry.list().unwrap().agents[0]
+            .model_catalog_refreshed_at_ms
+            .is_none()
+    );
+    let other = registry.clone();
+    let pending = std::thread::spawn(move || other.refresh_model_catalog("work").unwrap());
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(4);
+    while !cli.with_extension("ready").exists() {
+        assert!(std::time::Instant::now() < until);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    select("team", true);
+    let current = registry
+        .refresh_model_catalog("work")
+        .unwrap()
+        .agents
+        .remove(0);
+    fs::write(cli.with_extension("finish"), "").unwrap();
+    pending.join().unwrap();
+    let choices = current.choices.unwrap();
+    assert_eq!(choices.models, ["team"]);
+    assert!(choices.model_options.is_empty());
+    assert_eq!(
+        registry
+            .list()
+            .unwrap()
+            .agents
+            .remove(0)
+            .choices
+            .unwrap()
+            .models,
+        ["team"]
+    );
+}
+
+#[test]
+fn hồ_sơ_codex_dùng_đúng_thư_mục_và_từ_chối_đường_dẫn_tương_đối() {
+    let dir = TempDir::new().unwrap();
+    let program = dir.path().join("codex");
+    let settings = dir.path().join("settings.json");
+    fs::write(
+        &program,
+        r#"#!/bin/sh
+touch "$0.invoked"
+read -r init
+echo '{"id":1,"result":{}}'
+read -r initialized
+read -r list
+printf '{"id":2,"result":{"data":[{"id":"%s"}]}}\n' "${CODEX_HOME##*/}"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    let registry =
+        AgentRegistry::over(SettingsFile::new(settings.clone()), SearchPath::inherited());
+    let refresh = |path: &std::path::Path, provider: &str| {
+        fs::write(&settings,json!({"agents":[{"name":"work","program":program,"provider":provider,"enabled":false,"arguments":[],"environment":{"CODEX_HOME":path}}]}).to_string()).unwrap();
+        registry
+            .refresh_model_catalog("work")
+            .unwrap()
+            .agents
+            .remove(0)
+    };
+    let invalid = refresh(std::path::Path::new("private-profile"), "OpenAI");
+    assert!(!program.with_extension("invoked").exists());
+    let error = invalid.model_catalog_error.unwrap();
+    assert!(error.contains("CODEX_HOME") && !error.contains("private-profile"));
+    let path = dir.path().join("personal");
+    fs::create_dir(&path).unwrap();
+    let valid = refresh(&path, "OpenAI");
+    assert_eq!(valid.choices.unwrap().models, ["personal"]);
+    let text = fs::read_to_string(&settings)
+        .unwrap()
+        .replace("OpenAI", "other");
+    fs::write(&settings, text).unwrap();
+    assert!(
+        registry.list().unwrap().agents[0]
+            .model_catalog_refreshed_at_ms
+            .is_none()
+    );
+}
+
+#[test]
+fn cờ_hồ_sơ_riêng_không_được_dò_bằng_tài_khoản_mặc_định() {
+    let dir = TempDir::new().unwrap();
+    for (name, flag) in [
+        ("codex", "--profile=other"),
+        ("claude", "--setting-sources=user"),
+    ] {
+        let program = dir.path().join(name);
+        let settings = dir.path().join("settings.json");
+        fs::write(&program, "#!/bin/sh\ntouch \"$0.called\"\n").unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::write(&settings,json!({"agents":[{"name":"work","program":program,"provider":"cloud","enabled":false,"arguments":[flag]}]}).to_string()).unwrap();
+        let registry = AgentRegistry::over(SettingsFile::new(settings), SearchPath::inherited());
+        let entry = registry
+            .refresh_model_catalog("work")
+            .unwrap()
+            .agents
+            .remove(0);
+        assert!(!program.with_extension("called").exists());
+        assert!(entry.model_catalog_error.unwrap().contains("profile"));
+    }
+}
+
+#[test]
+fn mở_và_tiếp_tục_phiên_giữ_thư_mục_hồ_sơ_của_đúng_cli() {
+    use flow_desk::agent_launch::{Launch, Permission};
+    use flow_desk::agents::AgentDefinition;
+    for (name, key) in [("claude", "CLAUDE_CONFIG_DIR"), ("codex", "CODEX_HOME")] {
+        let mut agent = AgentDefinition::new("personal", std::path::Path::new(name), "cloud");
+        let directory = "/tmp/Private profile";
+        agent.environment.insert(key.into(), directory.into());
+        let fresh = Launch::of(&agent, Permission::Ask);
+        let resumed = Launch::resuming(&agent, Permission::Ask, "session").unwrap();
+        for launch in [fresh, resumed] {
+            assert_eq!(launch.environment[key], directory);
+            assert!(!launch.command_line().contains(directory));
+        }
+    }
+}

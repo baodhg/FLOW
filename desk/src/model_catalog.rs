@@ -204,10 +204,10 @@ pub(crate) fn valid_model_id(value: &str) -> bool {
 }
 
 pub fn run_claude(command: &std::path::Path) -> Result<Vec<String>, String> {
-    probe_claude(command).map(ids)
+    probe_claude(&mut Command::new(command)).map(ids)
 }
 
-pub(crate) fn probe_claude(command: &std::path::Path) -> Result<Vec<ModelOption>, String> {
+pub(crate) fn probe_claude(command: &mut Command) -> Result<Vec<ModelOption>, String> {
     let args = claude_arguments().map(str::to_owned);
     let output = run_probe(command, &args, |exchange| {
         exchange.send(CLAUDE_REQUEST)?;
@@ -226,10 +226,10 @@ pub(crate) fn probe_claude(command: &std::path::Path) -> Result<Vec<ModelOption>
 }
 
 pub fn run_codex(command: &std::path::Path) -> Result<Vec<String>, String> {
-    probe_codex(command).map(ids)
+    probe_codex(&mut Command::new(command)).map(ids)
 }
 
-pub(crate) fn probe_codex(command: &std::path::Path) -> Result<Vec<ModelOption>, String> {
+pub(crate) fn probe_codex(command: &mut Command) -> Result<Vec<ModelOption>, String> {
     let args = codex_arguments().map(str::to_owned);
     let output = run_probe(command, &args, |exchange| {
         exchange.send(CODEX_INITIALIZE)?;
@@ -262,7 +262,7 @@ pub(crate) fn probe_codex(command: &std::path::Path) -> Result<Vec<ModelOption>,
 }
 
 fn run_probe(
-    command: &std::path::Path,
+    command: &mut Command,
     args: &[String],
     exchange: impl FnOnce(&mut Exchange) -> Result<String, ProbeError>,
 ) -> Result<String, ProbeError> {
@@ -272,9 +272,7 @@ fn run_probe(
         grace: Duration::ZERO,
     };
     probe::run(
-        Command::new(command)
-            .args(args)
-            .current_dir(std::env::temp_dir()),
+        command.args(args).current_dir(std::env::temp_dir()),
         limits,
         exchange,
     )

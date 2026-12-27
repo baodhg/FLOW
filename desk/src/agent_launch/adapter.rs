@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::process::Command;
 
 use flow_local::runtime::LoopbackEndpoint;
 use flow_local::transcripts::Source;
@@ -83,7 +83,10 @@ impl StateFolder {
 
 #[derive(Clone, Copy)]
 pub(crate) enum ModelProbe {
-    Program(fn(&Path) -> Result<Vec<crate::model_catalog::ModelOption>, String>),
+    Program {
+        variable: &'static str,
+        run: fn(&mut Command) -> Result<Vec<crate::model_catalog::ModelOption>, String>,
+    },
     ModelServer,
 }
 
