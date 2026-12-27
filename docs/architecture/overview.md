@@ -176,6 +176,8 @@ Riêng CLI `search --rewrite` gọi `rewrite` với câu gốc qua `LlamaServer`
 Từng đoạn trong `locales`, `locale`, `i18n`, `lang` hoặc tệp `messages.*` nhận hệ số 0,1. Tệp `.js`, `.cjs`, `.mjs` ở gốc gói nhận thêm hệ số 0,25 nếu có tệp `.ts`, `.tsx`, `.cts` hoặc `.mts` tương ứng dưới `src` trong cùng gói. So cả đường dẫn tương đối sau khi bỏ đuôi.
 
 
+Khi truy vấn không nhắc đến bài thử, ví dụ hoặc benchmark, các tệp nhận diện theo tên và thư mục của các nhóm này có hệ số 0,6. Ví dụ, `tests/rules.rs` và `rules.spec.ts` vẫn có thể xuất hiện khi tìm một hàm, nhưng ít lấn át phần triển khai. Truy vấn có từ tương ứng như “kiểm thử” hoặc “ví dụ” bỏ hệ số này. Tên đường dẫn chỉ là dấu hiệu, có thể nhận nhầm mã sản phẩm đặt trong thư mục bài thử.
+
 ## Truy xuất cho hỏi đáp
 
 `ask` ghép nhiệm vụ và luật Harness, rồi cho model gọi từng thao tác. `retrieval` tìm BM25 kèm định nghĩa, tìm chuỗi không phân biệt hoa thường, nhận diện khai báo bằng biểu thức chính quy hoặc mở khoảng dòng. Danh sách khai báo có thể thiếu hàm nhiều dòng. Khi trùng đường dẫn chuẩn hoá, lệnh dừng trước khi gửi dữ liệu.

@@ -617,3 +617,58 @@ fn con_trỏ_tìm_được_cả_vị_trí_nhập_và_địa_chỉ_bộ_nhớ() {
     let hits = search(&workspace.files, "con trỏ", 5);
     assert_eq!(hits.len(), 2);
 }
+
+fn title_search(auxiliary: &str, query: &str) -> Vec<String> {
+    let root = TempDir::new().unwrap();
+    write(
+        root.path(),
+        "src/production.rs",
+        "fn normalize_title(raw: &str) -> String { raw.trim().to_lowercase() }",
+    );
+    write(
+        root.path(),
+        auxiliary,
+        r#"fn check_normalize_title() { normalize_title("A"); }"#,
+    );
+    let workspace = Workspace::scan(root.path()).unwrap();
+    search(&workspace.files, query, 5)
+        .into_iter()
+        .map(|hit| hit.path)
+        .collect()
+}
+
+#[test]
+fn tìm_hành_vi_ưu_tiên_mã_nguồn_nhưng_vẫn_giữ_ca_thử_và_ví_dụ() {
+    for auxiliary in [
+        "tests/rules.rs",
+        "src/rules/tests.rs",
+        "src/rules_test.go",
+        "src/rules.spec.ts",
+        "src/test_rules.py",
+        "examples/rules.rs",
+        "benches/rules.rs",
+    ] {
+        assert_eq!(
+            title_search(auxiliary, "normalize title"),
+            ["src/production.rs", auxiliary]
+        );
+    }
+}
+
+#[test]
+fn tìm_đích_danh_ca_thử_hoặc_ví_dụ_thì_không_hạ_điểm() {
+    for (path, query) in [
+        ("tests/rules.rs", "kiểm thử normalize title"),
+        ("tests/rules.rs", "test normalize title"),
+        ("examples/rules.rs", "ví dụ normalize title"),
+        ("examples/rules.rs", "example normalize title"),
+        ("benches/rules.rs", "benchmark normalize title"),
+        ("src/contest.rs", "normalize title"),
+    ] {
+        assert_eq!(
+            title_search(path, query),
+            [path, "src/production.rs"],
+            "{query}"
+        );
+    }
+}

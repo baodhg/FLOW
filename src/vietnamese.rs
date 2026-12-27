@@ -372,6 +372,7 @@ const VOCABULARY: &[(&str, &str)] = &[
     ("tuỳ chọn", "option optional"),
     ("tuyến đường", "route"),
     ("tuyệt đối", "absolute"),
+    ("ví dụ", "example"),
     ("vị trí", "position"),
     ("vô hiệu hoá", "disable"),
     ("vòng lặp", "loop"),
