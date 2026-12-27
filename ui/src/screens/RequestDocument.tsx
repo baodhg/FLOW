@@ -9,6 +9,11 @@ function renderTokens(tokens: Token[]): ReactNode {
   return tokens.map((token, index) => <Fragment key={index}>{renderToken(token as MarkedToken)}</Fragment>);
 }
 
+function tableWidth(line: string) {
+  const cells = line.trim().replace(/\\[\\|]/g, "_").replace(/^\||\|$/g, "");
+  return cells.split("|").length;
+}
+
 function renderToken(token: MarkedToken): ReactNode {
   switch (token.type) {
     case "space": return null;
@@ -27,7 +32,7 @@ function renderToken(token: MarkedToken): ReactNode {
     case "list": return token.ordered ? <ol start={Number(token.start)}>{renderTokens(token.items)}</ol> : <ul>{renderTokens(token.items)}</ul>;
     case "list_item": return <li>{renderTokens(token.tokens)}</li>;
     case "table":
-      if (token.raw.split("\n").some((line) => line.trim().replace(/^\||\|$/g, "").split("|").length > token.header.length)) {
+      if (token.raw.split("\n").some((line) => tableWidth(line) > token.header.length)) {
         return <pre>{token.raw}</pre>;
       }
       return (

@@ -115,6 +115,11 @@ test("Markdown giữ nhãn khối mã và phần thừa ở dòng bảng có l�
   assert.match(request([], [], "|A|B|\n|---|---|\n|1|2|"), /<table>.*<td>2<\/td>/s);
 });
 
+test("dấu ống dẫn đã thoát nằm trong ô, kể cả ở cuối bảng Markdown", () => {
+  const markup = request([], [], "Tệp | Lệnh\n--- | ---\nLog | cat abc \\| grep lỗi\nMẫu | a \\|");
+  assert.match(markup, /<table>.*<td>cat abc \| grep lỗi<\/td>.*<td>a \|<\/td>/s);
+});
+
 test("chỉ có một agent nhận được thì chọn sẵn và gửi được", () => {
   const markup = request([done, session(9, "codex", "exited", "codex", "OpenAI")]);
   assert.equal(radios(markup).length, 1);
