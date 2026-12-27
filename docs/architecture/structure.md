@@ -38,6 +38,7 @@ FLOW/
 | `desk/src/agent_launch/` | Quy ước của từng CLI agent | Khởi chạy tiến trình và đọc cấu hình | `snake_case.rs` |
 | `desk/src/session_impact/` | Kênh Unix và kiểm thử nhật ký phiên | Giao diện và lệnh Git | `snake_case.rs` |
 | `desk/src/agents/` | Cấu hình, danh mục và vòng đời phiên agent của Desk | Lệnh IPC và cú pháp CLI | `snake_case.rs` |
+| `desk/src/agents/launch_queue/` | Số đo và thống kê hàng chờ khởi động agent | Lệnh IPC và ghi nhật ký | `snake_case.rs` |
 | `desk/src/agents/supervisor/` | Trạng thái tiến trình và hoạt động của phiên agent | Cấu hình và cờ riêng của CLI | `snake_case.rs` |
 | `desk/tests/` | Test lệnh IPC và cấu hình an toàn | Test của lõi | Theo phần được kiểm |
 | `desk/capabilities/` | Lệnh mà mỗi cửa sổ được gọi | Quyền của Tauri mà app không dùng | Tên cửa sổ, `.json` |
@@ -200,6 +201,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/agents/supervisor/recovery.rs` | Phân loại lỗi mở agent và khuyến nghị kiểm tra phiên từ trạng thái tiến trình, hook và PTY |
 | `desk/src/agents/supervisor.rs` | Vòng đời phiên, PTY, mã phiên từ hook, trạng thái và dừng tiến trình của agent |
 | `desk/src/agents/registry.rs` | Định nghĩa, cài đặt và danh sách agent |
+| `desk/src/agents/launch_queue/metrics.rs` | Số đo cấp suất theo nhóm, phân vị chờ và tỷ lệ hết hạn trong bộ nhớ |
 | `desk/src/agents/launch_queue.rs` | Điều phối lượt mở và tiếp tục phiên, hủy yêu cầu đang chờ |
 | `desk/src/agents/circuit.rs` | Gộp lượt đọc và giới hạn số lần thử lại theo địa chỉ máy chủ model của agent |
 | `desk/src/agents/catalog.rs` | Dùng chung lượt dò đang chạy, giữ danh mục trong bộ nhớ và tra năng lực theo mã model |

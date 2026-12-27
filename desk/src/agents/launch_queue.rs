@@ -1,3 +1,4 @@
+pub(super) mod metrics;
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
@@ -110,6 +111,7 @@ pub(super) struct LaunchQueue {
 #[derive(Default)]
 struct State {
     budget: Budget,
+    history: metrics::History,
     active: Vec<Request>,
     grants: u64,
     #[cfg(all(test, target_os = "macos"))]
@@ -144,11 +146,11 @@ impl Drop for Pending {
     }
 }
 
-#[derive(PartialEq, Eq)]
-pub(super) enum Resource {
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Resource {
     Local,
     Server,
-    Cloud(String),
+    Cloud(Arc<str>),
 }
 
 impl Resource {
@@ -158,7 +160,7 @@ impl Resource {
         } else if Network::of(agent) == Network::Local {
             Self::Local
         } else {
-            Self::Cloud(agent.provider.trim().to_lowercase())
+            Self::Cloud(agent.provider.trim().to_lowercase().into())
         }
     }
 }
@@ -217,6 +219,8 @@ impl State {
     }
 
     fn grant(&mut self, mut request: Request, now: Instant) {
+        self.history
+            .record(&request.resource, now.duration_since(request.since), false);
         self.grants += 1;
         request.since = now;
         request.last_grant = self.grants;
@@ -380,6 +384,8 @@ impl LaunchQueue {
             let age = now.duration_since(request.since);
             if age >= MAX_WAIT {
                 let error = state.timeout(request);
+                let group = request.resource.clone();
+                state.history.record(&group, age, true);
                 state.waiting.retain(|r| r.ticket != ticket);
                 self.changed.notify_all();
                 return Err(error);
@@ -421,9 +427,10 @@ impl LaunchQueue {
     }
 
     pub(super) fn cancel(&self, id: u64) {
-        self.lock()
-            .waiting
-            .retain(|r| r.origin != Origin::Setup(id));
+        let mut state = self.lock();
+        let before = state.waiting.len();
+        state.waiting.retain(|r| r.origin != Origin::Setup(id));
+        state.history.cancelled += (before - state.waiting.len()) as u64;
         self.changed.notify_all();
     }
 
@@ -431,6 +438,7 @@ impl LaunchQueue {
         let mut state = self.lock();
         state.paused += 1;
         state.preparing.clear();
+        state.history.cancelled += state.waiting.len() as u64;
         state.waiting.clear();
         self.changed.notify_all();
         while !state.active.is_empty() {
@@ -477,6 +485,36 @@ mod tests {
             std::path::Path::new("codex"),
             provider,
         ))
+    }
+
+    #[test]
+    fn đo_đúng_suất_theo_nhóm_và_loại_lượt_hủy_khỏi_mẫu_chờ() {
+        let queue = Arc::new(LaunchQueue::default());
+        let pending = queue.prepare().unwrap();
+        let slots: Vec<_> = (0..4)
+            .map(|_| queue.enter(cloud("A"), Origin::New).unwrap())
+            .collect();
+        let other = queue.enter(cloud("B"), Origin::New).unwrap();
+        thread::scope(|scope| {
+            let job = scope.spawn(|| queue.enter(cloud(" a "), Origin::Setup(77)).is_err());
+            wait_for(|| queue.lock().waiting.len() == 1);
+            let snapshot = queue.metrics();
+            queue.cancel(77);
+            assert!(job.join().unwrap());
+            assert_eq!(snapshot.preparing, 1);
+            assert_eq!(snapshot.total.waiting, 1);
+            assert_eq!(snapshot.total.active, 5);
+            assert_eq!(snapshot.groups[&cloud("A")].waiting, 1);
+            assert_eq!(snapshot.groups[&cloud("B")].active, 1);
+            assert_eq!(snapshot.groups[&cloud("A")].active, 4);
+        });
+        drop((slots, other, pending));
+        let snapshot = queue.metrics();
+        assert_eq!(snapshot.total.active, 0);
+        assert_eq!(snapshot.total.waiting, 0);
+        assert_eq!(snapshot.total.granted, 5);
+        assert_eq!(snapshot.total.timeout_rate(), Some(0.0));
+        assert_eq!(snapshot.cancelled, 1);
     }
 
     #[test]
@@ -548,6 +586,9 @@ mod tests {
             assert!(!error.contains("private-label"));
             assert!(queue.lock().waiting.is_empty());
             assert!(queue.prepare_resume("past").is_ok());
+            let metrics = queue.metrics();
+            assert_eq!(metrics.total.timeout_rate(), Some(0.5));
+            assert_eq!(metrics.groups[&cloud("private-label")].timed_out, 1);
             assert!(queue.busy());
         });
         drop(first);

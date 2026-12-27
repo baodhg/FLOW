@@ -754,6 +754,19 @@ fn đo_mở_đồng_thời_nhiều_agent_qua_pty() -> TestResult {
         assert!(pty.terminal(id).is_err());
     }
     assert!(supervisor.list().is_empty());
+    let metrics = supervisor.scheduler_metrics();
+    assert_eq!(metrics.total.granted, count);
+    assert_eq!(metrics.total.timeout_rate(), Some(0.0));
+    assert_eq!(metrics.groups.len(), providers.max(1));
+    assert_eq!(
+        metrics.total.active + metrics.total.waiting + metrics.preparing,
+        0
+    );
+    println!(
+        "queue_p50_us={} queue_p95_us={}",
+        metrics.total.p50.unwrap().as_micros(),
+        metrics.total.p95.unwrap().as_micros()
+    );
     println!(
         "agents={count} ready_us={} host_before_kib={before} host_kib={after} children_kib={children} providers={providers}",
         elapsed.as_micros()
