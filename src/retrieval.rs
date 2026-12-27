@@ -31,6 +31,9 @@ pub(crate) enum Operation {
     },
 }
 
+const GREP_LIMIT: usize = 30;
+const GREP_CONTEXT_RADIUS: usize = 4;
+const MIN_CONTEXT_WORDS: usize = 5;
 const RESULT_CHARS: usize = 24_000;
 const COUNTER_SPACE: usize =
     "\nOmitted: ; capped: ; shortened lines: ".len() + 3 * (usize::MAX.ilog10() as usize + 1);
@@ -67,6 +70,70 @@ pub(crate) struct View {
 }
 
 impl View {
+    fn grep(
+        &mut self,
+        files: &[SourceFile],
+        key: &str,
+        needle: &str,
+    ) -> Result<usize, &'static str> {
+        let prefix = format!("{key}/");
+        let mut scope = files
+            .iter()
+            .filter(|f| key.is_empty() || f.path == key || f.path.starts_with(&prefix))
+            .peekable();
+        scope.peek().ok_or("path not in scanned workspace")?;
+        let mut first = Vec::new();
+        let mut matches = 0;
+        let mut saturated = false;
+        let mut alternative = None;
+        let mut best = MIN_CONTEXT_WORDS - 1;
+        for file in scope {
+            let before = matches;
+            for (i, line) in file.lines.iter().enumerate() {
+                if !line.to_lowercase().contains(needle) {
+                    continue;
+                }
+                matches += 1;
+                if matches <= GREP_LIMIT {
+                    first.push((file, i));
+                } else if saturated && matches - before <= GREP_LIMIT {
+                    let visible = LineMode::Preview.prefix(line).to_lowercase();
+                    let words = visible
+                        .split_whitespace()
+                        .filter(|word| word.chars().all(char::is_alphabetic))
+                        .collect::<BTreeSet<_>>();
+                    if words.len() > best && visible.contains(needle) {
+                        best = words.len();
+                        alternative = Some((
+                            file,
+                            i.saturating_sub(GREP_CONTEXT_RADIUS)
+                                ..(i + GREP_CONTEXT_RADIUS + 1).min(file.lines.len()),
+                        ));
+                    }
+                }
+            }
+            if before == 0 && matches >= GREP_LIMIT {
+                saturated = true;
+            }
+        }
+        if let Some((_, range)) = &alternative {
+            first.truncate(GREP_LIMIT - range.len());
+        }
+        self.omitted = matches - first.len();
+        for (file, i) in first {
+            self.line(file, i + 1, LineMode::Preview);
+        }
+        if let Some((file, range)) = alternative {
+            for i in range {
+                if file.lines[i].to_lowercase().contains(needle) {
+                    self.omitted -= 1;
+                }
+                self.line(file, i + 1, LineMode::Preview);
+            }
+        }
+        Ok(matches)
+    }
+
     fn hint(&mut self, hint: &str) {
         if self.text.chars().count()
             + self.read_hints.chars().count()
@@ -241,28 +308,7 @@ impl Operation {
                     repeated.query = Some(text);
                     return Ok(repeated);
                 }
-                let prefix = format!("{key}/");
-                let mut matches = 0;
-                let mut exists = false;
-                for f in files
-                    .iter()
-                    .filter(|f| key.is_empty() || f.path == key || f.path.starts_with(&prefix))
-                {
-                    exists = true;
-                    for (i, line) in f.lines.iter().enumerate() {
-                        if line.to_lowercase().contains(&query.1) {
-                            matches += 1;
-                            if matches <= 30 {
-                                view.line(f, i + 1, LineMode::Preview)
-                            } else {
-                                view.omitted += 1
-                            }
-                        }
-                    }
-                }
-                if !exists {
-                    return Err("path not in scanned workspace");
-                }
+                let matches = view.grep(files, key, &query.1)?;
                 if view.text.is_empty() {
                     view.text = "no matches".into();
                 }
