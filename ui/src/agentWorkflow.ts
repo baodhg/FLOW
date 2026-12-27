@@ -100,6 +100,9 @@ export function requestPreview(instruction: string, attachments: ContextAttachme
 
 export const REQUEST_LIMIT = 65_536;
 
+export const isRequestShortcut = (event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "isComposing" | "repeat" | "keyCode">): boolean =>
+  event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && !event.isComposing && event.keyCode !== 229 && !event.repeat;
+
 type Write = (id: number, input: string) => Promise<unknown>;
 
 export function createRequestSender(read: () => Promise<AgentSession[]>, write: Write) {
