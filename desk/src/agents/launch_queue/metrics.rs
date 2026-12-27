@@ -4,11 +4,18 @@ use std::time::Duration;
 
 const WINDOW: usize = 256;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Outcome {
+    Granted,
+    Borrowed,
+    TimedOut,
+}
+
 #[derive(Clone)]
 struct Sample {
     resource: Resource,
     wait: Duration,
-    timed_out: bool,
+    outcome: Outcome,
 }
 
 #[derive(Default)]
@@ -19,7 +26,7 @@ pub(super) struct History {
 }
 
 impl History {
-    pub(super) fn record(&mut self, resource: &Resource, wait: Duration, timed_out: bool) {
+    pub(super) fn record(&mut self, resource: &Resource, wait: Duration, outcome: Outcome) {
         if self.samples.len() == WINDOW {
             self.samples.pop_front();
             self.replaced = self.replaced.saturating_add(1);
@@ -27,7 +34,7 @@ impl History {
         self.samples.push_back(Sample {
             resource: resource.clone(),
             wait,
-            timed_out,
+            outcome,
         });
     }
 }
@@ -37,6 +44,7 @@ pub struct StartupMetrics {
     pub active: usize,
     pub waiting: usize,
     pub granted: usize,
+    pub borrowed: usize,
     pub timed_out: usize,
     pub p50: Option<Duration>,
     pub p95: Option<Duration>,
@@ -58,10 +66,11 @@ struct Counts {
 impl Counts {
     fn add(&mut self, sample: &Sample) {
         self.waits.push(sample.wait);
-        if sample.timed_out {
+        if sample.outcome == Outcome::TimedOut {
             self.metrics.timed_out += 1;
         } else {
             self.metrics.granted += 1;
+            self.metrics.borrowed += usize::from(sample.outcome == Outcome::Borrowed);
         }
     }
 
@@ -139,11 +148,17 @@ mod tests {
         let mut state = queue.lock();
         state
             .history
-            .record(&Resource::Server, Duration::ZERO, true);
+            .record(&Resource::Server, Duration::ZERO, Outcome::TimedOut);
         for ms in (1..=256).rev() {
-            state
-                .history
-                .record(&Resource::Local, Duration::from_millis(ms), ms == 256);
+            state.history.record(
+                &Resource::Local,
+                Duration::from_millis(ms),
+                if ms == 256 {
+                    Outcome::TimedOut
+                } else {
+                    Outcome::Granted
+                },
+            );
         }
         drop(state);
         let result = queue.metrics();
