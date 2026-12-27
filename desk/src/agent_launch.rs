@@ -25,6 +25,73 @@ pub use adapter::Family;
 use adapter::{FittedArguments, InlineConfig};
 pub(crate) use adapter::{McpConfig, McpDelivery, ModelProbe, Network, StateFolder};
 
+#[derive(Clone, PartialEq)]
+pub(crate) struct AgentProfile {
+    provider: String,
+    profile_arguments: bool,
+    directory: Option<(&'static str, String)>,
+}
+
+impl AgentProfile {
+    fn configured(agent: &AgentDefinition) -> Option<(&'static str, &str)> {
+        if agent.environment.is_empty() {
+            return None;
+        }
+        let ModelProbe::Program { variable, .. } = Family::of(agent)?.adapter().probe? else {
+            return None;
+        };
+        Some((variable, agent.environment.get(variable)?.as_str()))
+    }
+
+    pub(crate) fn of(agent: &AgentDefinition) -> Self {
+        Self {
+            provider: agent.provider.clone(),
+            profile_arguments: !agent.arguments.is_empty()
+                && selection::Overrides::parse(
+                    Family::of(agent).and_then(Family::options),
+                    &agent.arguments,
+                )
+                .profile,
+            directory: Self::configured(agent).map(|(key, value)| (key, value.to_owned())),
+        }
+    }
+
+    fn covers(agent: &AgentDefinition) -> bool {
+        agent.environment.is_empty()
+            || (agent.environment.len() == 1 && Self::configured(agent).is_some())
+    }
+
+    fn validate(directory: Option<(&str, &str)>) -> Result<()> {
+        if let Some((key, value)) = directory {
+            require(
+                Path::new(value).is_absolute() && !value.contains('\0'),
+                ErrorCode::InvalidArgument,
+                || format!("{key} requires an absolute profile directory"),
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn command(
+        &self,
+        program: &Path,
+    ) -> std::result::Result<std::process::Command, String> {
+        if self.profile_arguments {
+            return Err("model discovery cannot reproduce custom profile arguments".into());
+        }
+
+        let mut command = std::process::Command::new(program);
+        if let Some((key, value)) = &self.directory {
+            Self::validate(Some((key, value))).map_err(|e| e.to_string())?;
+            if !Path::new(value).is_dir() {
+                return Err(format!("{key} profile directory is unavailable"));
+            }
+            command.env(key, value);
+        }
+        Ok(command)
+    }
+}
+
 const MAX_REVIEW_CHARACTERS: usize = 2000;
 const PROJECT_RULES: &str = "AGENTS.md";
 const MAX_ENVIRONMENT_BYTES: usize = 8 * 1024;

@@ -17,6 +17,8 @@ const CLAUDE_PERMISSION_OPTIONS: [&str; 9] = [
     "--disallowed-tools",
 ];
 
+const PROFILE_DIRECTORY: &str = "CLAUDE_CONFIG_DIR";
+
 pub(super) const ADAPTER: Adapter = Adapter {
     program: "claude",
     default_provider: Some("Anthropic"),
@@ -38,7 +40,10 @@ pub(super) const ADAPTER: Adapter = Adapter {
         inline_config: None,
     }),
     hook_path: Some(".claude/settings.json"),
-    probe: Some(ModelProbe::Program(model_catalog::probe_claude)),
+    probe: Some(ModelProbe::Program {
+        variable: PROFILE_DIRECTORY,
+        run: model_catalog::probe_claude,
+    }),
     resume: Some(|id| vec!["--resume".to_owned(), id.to_owned()]),
     mcp: Some(McpDelivery::JsonFile {
         flag: "--mcp-config",
@@ -48,7 +53,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
     usage: Some(flow_local::transcripts::Source::Claude),
     network: Network::Cloud,
     state: &[StateFolder {
-        variable: "CLAUDE_CONFIG_DIR",
+        variable: PROFILE_DIRECTORY,
         folder: ".claude",
         home_prefixes: &[
             ".claude.json",

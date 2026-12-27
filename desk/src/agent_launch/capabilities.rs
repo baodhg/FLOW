@@ -88,7 +88,7 @@ impl Resolved<'_> {
     pub(crate) fn report(&self) -> ProviderCapabilities {
         let adapter = self.family.map(Family::adapter);
         let (discovery, discovery_recovery) = match adapter.and_then(|a| a.probe) {
-            Some(ModelProbe::Program(_)) => (Discovery::Program, DiscoveryRecovery::Manual),
+            Some(ModelProbe::Program { .. }) => (Discovery::Program, DiscoveryRecovery::Manual),
             Some(ModelProbe::ModelServer) => {
                 (Discovery::ModelServer, DiscoveryRecovery::ManualBackoff)
             }
