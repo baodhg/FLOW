@@ -56,7 +56,7 @@ impl AgentProfile {
         }
     }
 
-    fn covers(agent: &AgentDefinition) -> bool {
+    pub(crate) fn covers(agent: &AgentDefinition) -> bool {
         agent.environment.is_empty()
             || (agent.environment.len() == 1 && Self::configured(agent).is_some())
     }

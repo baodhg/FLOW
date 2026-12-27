@@ -61,6 +61,8 @@ export interface ConfiguredAgent {
   choices: { models: string[]; model_options?: ModelOption[]; efforts: string[] } | null;
   speed?: AgentSpeed;
   selection_error?: string | null;
+  account?: { state: "signed_in" | "signed_out" | "timeout" | "unavailable" | "invalid_response"; plan: string | null } | null;
+  model_listing?: "listed" | "not_listed" | null;
   model_catalog_source: string;
   model_catalog_refreshed_at_ms: number | null;
   model_catalog_error: string | null;

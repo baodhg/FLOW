@@ -251,6 +251,10 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `ProviderCapabilities.discovery_recovery` | chuỗi | `manual` dò lại theo yêu cầu, `manual_backoff` có giới hạn theo địa chỉ, `none` không hỗ trợ dò. Không biểu thị thời gian còn lại |
 | `ProviderCapabilities.resume` | boolean | Adapter có lệnh tiếp tục phiên, chưa kiểm tra phiên cụ thể |
 | `AgentInfo.choices` | `AgentChoices` hoặc null | Danh sách chọn được. Giá trị null khi CLI không có bộ cờ cho model, mức suy luận và quyền, kể cả khi có hỗ trợ MCP |
+| `AgentInfo.account` | AccountStatus hoặc null | Kết quả của lần làm mới còn hiệu lực và đúng hồ sơ, null khi không có bằng chứng |
+| `AccountStatus.state` | chuỗi | signed_in, signed_out, unavailable, timeout hoặc invalid_response |
+| `AccountStatus.plan` | chuỗi hoặc null | Tên gói đã chuẩn hóa nếu CLI xác nhận đăng nhập và trả gói nhận diện được |
+| `AgentInfo.model_listing` | listed, not_listed hoặc null | Model đang chọn có tên trong danh mục hợp lệ hay không, null nếu chưa đối chiếu được |
 | `AgentInfo.model_catalog_source` | chuỗi | Nguồn danh sách model đang hiện, như FLOW built-in, CLI hoặc máy chủ model |
 | `AgentInfo.model_catalog_refreshed_at_ms` | số nguyên hoặc null | Thời điểm Unix mili giây lấy danh sách từ CLI hoặc máy chủ model; null nếu đang dùng danh sách tích hợp |
 | `AgentInfo.model_catalog_error` | chuỗi hoặc null | Lý do lần làm mới gần nhất thất bại. Chỉ giữ danh sách, nguồn, thời điểm và lỗi của cùng tên agent và đường dẫn chương trình đã lưu |
@@ -397,7 +401,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `UsageReport.read_at` | số nguyên | Lúc đọc xong, mili giây từ mốc Unix |
 | `UsageReport.rows` | danh sách `UsageRow` | Token đã gộp theo 15 phút, model, worktree và phiên; 60 ngày gần nhất |
 | `UsageReport.sources` | danh sách `UsageSource` | Mọi nguồn, kể cả nguồn đang tắt |
-| `UsageReport.quotas` | danh sách `UsageQuota` | Ảnh chụp hạn mức mới nhất của từng cửa sổ |
+| `UsageReport.quotas` | danh sách `UsageQuota` | Ảnh chụp hạn mức mới nhất theo nguồn, phạm vi, loại gói và độ dài cửa sổ |
 | `UsageRow.at` | số nguyên | Lần ghi cuối trong khoảng 15 phút, mili giây từ mốc Unix |
 | `UsageRow.agent` | `claude` hoặc `codex` | Agent đã chạy |
 | `UsageRow.model` | chuỗi | Tên model trong nhật ký, `unknown` khi không có |
@@ -419,6 +423,8 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `UsageSource.older_files` | số nguyên | Số tệp không đổi trong 60 ngày nên không đọc |
 | `UsageSource.unread_lines` | số nguyên | Số dòng không đọc được |
 | `UsageSource.skipped` | danh sách `SkippedTranscript` | Tệp hoặc thư mục không đọc được |
+| `UsageQuota.scope` | chuỗi | Phạm vi của ảnh chụp Codex, default nếu thiếu mã |
+| `UsageQuota.plan` | chuỗi hoặc null | Gói ghi trong ảnh chụp nếu nhận diện được, độc lập với tài khoản đang đăng nhập |
 | `UsageQuota.agent` | chuỗi | Agent có hạn mức |
 | `UsageQuota.window_minutes` | số nguyên | Độ dài cửa sổ, phút |
 | `UsageQuota.used_percent` | số từ 0 tới 100 | Phần đã dùng tại lúc chụp |
