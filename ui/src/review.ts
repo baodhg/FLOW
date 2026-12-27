@@ -1,3 +1,4 @@
+import { codeFence } from "./agentText.ts";
 import type { DiffFile, DiffLine } from "./core";
 
 export const REDACTED = "[redacted]";
@@ -97,10 +98,10 @@ export function requestText({ branch, base, comments, files }: RequestInput): st
 function quoteBlock(quote: DiffLine[]): string {
   const readable = quote.filter((line) => line.text !== REDACTED);
   const shown = readable.slice(0, QUOTE_LIMIT).map((line) => `${line.kind}${line.text}`);
-  const longest = Math.max(2, ...shown.flatMap((line) => line.match(/`+/g) ?? []).map((run) => run.length));
-  const fence = "`".repeat(longest + 1);
+  const content = shown.join("\n");
+  const fence = codeFence(content);
   const notes = [];
-  if (shown.length > 0) notes.push(`${fence}diff\n${shown.join("\n")}\n${fence}`);
+  if (shown.length > 0) notes.push(`${fence}diff\n${content}\n${fence}`);
   if (readable.length > shown.length) notes.push(`(Đoạn trích còn ${readable.length - shown.length} dòng.)`);
   if (quote.length > readable.length) notes.push(`(${quote.length - readable.length} dòng bị che vì giống bí mật, không kèm theo.)`);
   return notes.join("\n");

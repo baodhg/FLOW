@@ -46,3 +46,13 @@ export function launchAdvice(code: string, recovery: RecoveryAdvice | undefined,
     : code === "model_loading" ? "Model đang tải" : "Không kết nối được model";
   return { title, seconds, confirm: recovery.requires_confirmation, changeModel: temporary && !inspect };
 }
+
+export function codeFence(content: string): string {
+  let longest = 2;
+  let run = 0;
+  for (const char of content) {
+    run = char === "`" ? run + 1 : 0;
+    if (run > longest) longest = run;
+  }
+  return "`".repeat(longest + 1);
+}
