@@ -83,6 +83,38 @@ const request = (sessions: unknown[], attachments: unknown[] = [], instruction =
 const radios = (markup: string) => markup.match(/<button[^>]*role="radio".*?<\/button>/gs) ?? [];
 const sendButton = (markup: string) => /<button[^>]*fl-button-primary[^>]*>/.exec(markup)?.[0];
 
+test("xem yêu cầu dưới dạng tài liệu Markdown và có nút xem nguyên văn", () => {
+  const markup = request([], [], "# Sửa lỗi\n\n- **Kiểm tra** `login`\n- Chạy test");
+  assert.match(markup, /aria-pressed="true">Markdown</);
+  assert.match(markup, /aria-pressed="false">Nguyên văn</);
+  assert.match(markup, /<h1>Sửa lỗi<\/h1>.*<ul>.*<strong>Kiểm tra<\/strong> <code>login<\/code>/s);
+});
+
+test("tài liệu giữ riêng nguồn và số dòng bị loại khi nhiệm vụ có khối mã chưa đóng", () => {
+  const markup = request([], [{ worktree: TREE, label: "**a**.md", first: 8, lines: ["# Tệp", "[redacted]", "```", "<img src=x>"] }], "Kiểm tra\n\n```ts\nconst a = 1");
+  assert.match(markup, /<pre><code>const a = 1<\/code><\/pre>/);
+  assert.match(markup, /Source: \/repo\/trees\/fix-login \/ \*\*a\*\*\.md:8-11/);
+  assert.match(markup, /<pre><code>8: # Tệp\n10: ```\n11: &lt;img src=x&gt;<\/code><\/pre>/);
+  assert.match(markup, /1 redacted lines excluded; 0 omitted lines/);
+  assert.doesNotMatch(markup, /<img|<h1>|\[redacted\]/);
+});
+
+test("liên kết, hình và HTML trong nhiệm vụ chỉ hiện chữ, không tạo tài nguyên", () => {
+  const markup = request([], [], "[Xem](https://example.org) ![Ảnh](https://example.org/a) <img src=x>");
+  const doc = markup.split('class="aw-document"')[1]!;
+  assert.match(doc, /https:\/\/example.org\/a/);
+  assert.match(doc, /&lt;img src=x&gt;/);
+  assert.doesNotMatch(doc, /<(a |img|iframe|script|link )/);
+});
+
+test("Markdown giữ nhãn khối mã và phần thừa ở dòng bảng có lệnh dùng ống dẫn", () => {
+  const markup = request([], [], "```sh Kiểm thử\necho a\n```\n\nTệp | Lệnh\n--- | ---\nLog | cat abc | grep lỗi");
+  const doc = markup.split('class="aw-document"')[1]!;
+  assert.match(doc, /sh Kiểm thử/);
+  assert.match(doc, /cat abc \| grep lỗi/);
+  assert.match(request([], [], "|A|B|\n|---|---|\n|1|2|"), /<table>.*<td>2<\/td>/s);
+});
+
 test("chỉ có một agent nhận được thì chọn sẵn và gửi được", () => {
   const markup = request([done, session(9, "codex", "exited", "codex", "OpenAI")]);
   assert.equal(radios(markup).length, 1);

@@ -322,6 +322,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/agentWorkflow.test.ts` | Test phiên cần review và lý do, mất hiệu lực nghiệm thu, giới hạn ngữ cảnh và lỗi gửi terminal |
 | `ui/src/screens/AttachSelection.tsx` | Nút giao việc kèm phần đang chọn trong terminal hoặc tệp |
 | `ui/src/screens/agentWorkflowScreens.test.ts` | Test ký hiệu cần review ở thanh bên, chọn agent nhận và trạng thái của bảng giao việc |
+| `ui/src/screens/RequestDocument.tsx` | Dùng bộ phân tích Markdown của marked cho nhiệm vụ, dựng bằng React và giữ riêng mã nguồn, số dòng và phần loại ra |
 | `ui/src/screens/AgentRequest.tsx` | Hai vùng soạn/ngữ cảnh và bản gửi, chọn phiên nhận, nhà cung cấp và gửi vào terminal agent |
 | `ui/src/activity.test.ts` | Test nhóm phiên, nhãn ước đoán và số tệp không hiện |
 | `ui/src/updates.ts` | Lịch kiểm khi mở và sau mỗi 24 giờ |

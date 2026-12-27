@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { recipientState } from "../handoff";
 import { takesInput } from "../activity";
-import { isRequestShortcut, REQUEST_LIMIT, requestPreview } from "../agentWorkflow";
+import { isRequestShortcut, REQUEST_LIMIT, buildRequestDocument } from "../agentWorkflow";
 import type { AgentRequest as Request, ContextAttachment } from "../agentWorkflow";
 import type { AgentSession, WorktreeChoice } from "../core";
 import { failureReason, toFailure } from "../core";
 import { count } from "../format";
-import { AttachIcon, BranchIcon, Button, CheckIcon, CloseIcon, CopyIcon, FolderIcon, IconButton, SendIcon, StatusIcon, TooltipLayer } from "../kit";
+import { AttachIcon, BranchIcon, Button, CheckIcon, CloseIcon, CopyIcon, FolderIcon, IconButton, SegmentedControl, SendIcon, StatusIcon, TooltipLayer } from "../kit";
+import { RequestDocument } from "./RequestDocument";
 import { HandoffRelay } from "./HandoffRelay";
 import { AgentChoice } from "./AgentParts";
 import { branchName } from "./ReviewContext";
@@ -40,9 +41,10 @@ export function AgentRequest({ request, tree, sessions, liveSessions = sessions,
   const [status, setStatus] = useState<keyof typeof SEND_LABEL>("ready");
   const [problem, setProblem] = useState<string>();
   const [copied, setCopied] = useState(false);
+  const [view, setView] = useState<"markdown" | "plain">(request.handoff ? "plain" : "markdown");
   const preview = useMemo(() => {
-    try { return { text: requestPreview(instruction, attachments, request.worktree), error: undefined }; }
-    catch (reason) { return { text: "", error: toFailure(reason).error.message }; }
+    try { return { ...buildRequestDocument(instruction, attachments, request.worktree), error: undefined }; }
+    catch (reason) { return { text: "", task: "", excerpts: [], error: toFailure(reason).error.message }; }
   }, [instruction, attachments, request.worktree]);
   const { text } = preview;
   const isOver = text.length > REQUEST_LIMIT;
@@ -171,13 +173,18 @@ export function AgentRequest({ request, tree, sessions, liveSessions = sessions,
               </p>
             )}
           </section>
-          <label className="aw-preview-pane">
-            <span className="aw-preview-head">
-              Nội dung sẽ gửi
+          <section className="aw-preview-pane" aria-labelledby="aw-preview-title">
+            <div className="aw-preview-head">
+              <b id="aw-preview-title">Nội dung sẽ gửi</b>
               <small className="aw-size" role={isOver ? "alert" : undefined} data-over={isOver || undefined} data-tip={`Tối đa ${count(REQUEST_LIMIT)} ký tự`}>{`${count(text.length)}/${count(REQUEST_LIMIT)}`}</small>
-            </span>
-            <textarea className="aw-preview" readOnly rows={12} value={text} />
-          </label>
+              <SegmentedControl<"markdown" | "plain"> label="Chế độ xem" options={[{ value: "markdown", label: "Markdown" }, { value: "plain", label: "Nguyên văn" }]} value={view} onChange={setView} />
+            </div>
+            {view === "plain" ? (
+              <textarea className="aw-preview" aria-labelledby="aw-preview-title" readOnly rows={12} value={text} />
+            ) : (
+              <RequestDocument task={preview.task} excerpts={preview.excerpts} />
+            )}
+          </section>
         </div>
         {alert && (
           <p className="ws-problem" role="alert">
