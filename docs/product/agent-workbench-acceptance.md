@@ -1,6 +1,6 @@
 # Nghiệm thu giao diện tạo phiên và giao việc
 
-Bản này ghi nguồn thiết kế, ảnh và cách thử giao diện agent của bản `agent-workbench-2026-12-27-r2`, theo [quy trình nghiệm thu UI/UX](design.md#người-dùng-trực-tiếp-nghiệm-thu).
+Bản này ghi nguồn thiết kế, ảnh và cách thử giao diện agent của bản r2 và bản sửa tiêu điểm `agent-workbench-2026-12-27-r3`, theo [quy trình nghiệm thu UI/UX](design.md#người-dùng-trực-tiếp-nghiệm-thu).
 
 ## Phiên bản và nguồn tham khảo
 
@@ -59,6 +59,14 @@ Trong thư mục `ui`, chạy `npm ci` rồi `node preview.mjs --port 5184`; m�
 | Rust trên Windows, bản r1 | Chưa chạy được fmt, Clippy và test vì máy thiếu Cargo. |
 | Desk/macOS, agent thật, PTY/WebKit, VoiceOver và bộ gõ IME thật | Chưa kiểm; sự kiện bàn phím tự động không thay cho bộ gõ thật |
 
+## R3 · Giữ tiêu điểm trong bảng tạo phiên
+
+Bốn ảnh tại bước 1, 2 và 13 được chụp lại trên Chrome macOS ngày 27/12/2026 cho r3. Mười ba ảnh giao việc và phần giao việc giữ nguyên. Giao diện vẫn dùng dữ liệu mô phỏng.
+
+Trước sửa, Shift+Tab qua nút Đóng có thể chọn nút Ổ đĩa ở nền. Bản r3 dùng hộp thoại gốc của trình duyệt. Mở bảng từ nút cộng, thử Tab và Shift+Tab qua hai đầu bảng. Không được chọn nút ở nền. Nhấn Escape để quay lại nút mở. Nếu thu cửa sổ làm ẩn nút cộng, tiêu điểm trở về nút worktree cùng hàng.
+
+Đã thử 16 lần Tab và 16 lần Shift+Tab ở từng cấu hình của bốn ảnh. Với khung 400 × 300 sau khi thu nhỏ, bảng cao 284 px, đáy tại 292 px. Khi trì hoãn phản hồi tạo phiên giả, Escape và bấm ngoài vẫn giữ bảng, chỉ có một yêu cầu tạo phiên. Chưa kiểm tra bằng VoiceOver hoặc WebKit thật.
+
 ## Xác nhận của người dùng
 
 | Phần | Trạng thái |
@@ -67,3 +75,19 @@ Trong thư mục `ui`, chạy `npm ci` rồi `node preview.mjs --port 5184`; m�
 | Tự thao tác r2 trên bảng tạo phiên và bảng giao việc | Người dùng baodhg đã thử cả hai bảng và duyệt tích hợp #170 ngày 27/12/2026. |
 
 Xác nhận áp dụng cho bản thử r2 tại `8706615` với dữ liệu mẫu. Các giới hạn kiểm thử trên Desk nêu trên vẫn còn hiệu lực.
+
+Người dùng baodhg xác nhận ngày 27/12/2026 cho bảng tạo phiên r3 trên dữ liệu mô phỏng.
+
+| Phần | Kết quả |
+|---|---|
+| Bốn ảnh r3 ở bước 1, 2 và 13 | Đã xem và duyệt |
+| Tự thao tác r3, gồm Tab, Shift+Tab và Escape | Đã thử và duyệt |
+
+## R3.1 · Chú thích thiết lập worktree
+
+Trong bản r3, chú thích của hàng thiết lập nằm dưới hộp thoại. Bản r3.1 đặt lớp chú thích trong hộp thoại như bảng Giao việc. Bấm dấu cộng tại worktree, rồi rê chuột lên hàng npm ci. Trên Chrome với dữ liệu mô phỏng, [ảnh bước 14](../../.github/review/agent-workbench-14-launcher-setup.png) cho thấy cả tên tệp chép và thư mục dùng chung.
+
+| Phần | Kết quả ngày 27/12/2026 |
+|---|---|
+| Ảnh bước 14 của bảng tạo phiên r3.1 | Người dùng baodhg đã xem và duyệt |
+| Tự thao tác với chú thích hàng npm ci trên bản mô phỏng r3.1 | Người dùng baodhg đã thử và duyệt |

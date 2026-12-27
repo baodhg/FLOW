@@ -231,6 +231,8 @@
 .fl-root .fl-shell[data-collapsed] :is(.ws-session, .ws-worktree > button:first-child) { justify-content: center; align-items: center; height: 34px; padding: 0; }
 .fl-shell[data-collapsed] .ws-tree section + section { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--fl-line); }
 
+.ws-launch-layer { margin: 0; padding: 0; border: 0; width: 100%; height: 100%; max-width: none; max-height: none; color: inherit; background: transparent; }
+.ws-launch-layer::backdrop { background: transparent; }
 .ws-new { position: fixed; display: grid; gap: 10px; box-sizing: border-box; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); padding: 12px; overflow: auto; overscroll-behavior: contain; border-radius: var(--fl-radius); background: linear-gradient(180deg, var(--fl-surface-top), var(--fl-surface)); box-shadow: var(--fl-float); font-size: 13px; animation: aw-enter var(--fl-open) var(--fl-ease); }
 .ws-new-head { display: flex; align-items: center; gap: 8px; min-width: 0; padding-bottom: 8px; border-bottom: 1px solid var(--fl-line); }
 .ws-new-head > .fl-icon { color: var(--fl-muted); }
