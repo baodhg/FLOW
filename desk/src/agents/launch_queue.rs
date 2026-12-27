@@ -98,6 +98,8 @@ impl Budget {
 const MAX_STARTING: usize = 8;
 const MAX_SERVER_STARTS: usize = 2;
 const MAX_WAITING: usize = 64;
+const PRIORITY_AGE: Duration = Duration::from_secs(5);
+const MAX_WAIT: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
 pub(super) struct LaunchQueue {
@@ -109,6 +111,7 @@ pub(super) struct LaunchQueue {
 struct State {
     budget: Budget,
     active: Vec<Request>,
+    grants: u64,
     #[cfg(all(test, target_os = "macos"))]
     peak: usize,
     resume_keys: HashSet<String>,
@@ -161,6 +164,8 @@ impl Resource {
 }
 
 struct Request {
+    since: Instant,
+    last_grant: u64,
     ticket: u64,
     resource: Resource,
     origin: Origin,
@@ -192,6 +197,61 @@ impl State {
             .filter(|r| r.resource == request.resource)
             .count()
             < limit
+    }
+
+    fn select(&self, now: Instant, starting: usize, server_limit: usize) -> Option<usize> {
+        self.waiting
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| {
+                now.duration_since(r.since) < MAX_WAIT && self.can_start(r, starting, server_limit)
+            })
+            .min_by_key(|(_, r)| {
+                if now.duration_since(r.since) >= PRIORITY_AGE {
+                    0
+                } else {
+                    r.last_grant
+                }
+            })
+            .map(|(index, _)| index)
+    }
+
+    fn grant(&mut self, mut request: Request, now: Instant) {
+        self.grants += 1;
+        request.since = now;
+        request.last_grant = self.grants;
+        for peer in &mut self.waiting {
+            if peer.resource == request.resource {
+                peer.last_grant = self.grants;
+            }
+        }
+        self.active.push(request);
+    }
+
+    fn timeout(&self, request: &Request) -> Error {
+        let held = self
+            .active
+            .iter()
+            .any(|active| active.resource == request.resource && active.since <= request.since);
+        let reason = if held && matches!(request.resource, Resource::Cloud(_)) {
+            "another startup for this provider has held a slot throughout the wait"
+        } else if request.origin == Origin::Resume
+            && self
+                .active
+                .iter()
+                .any(|active| active.origin == Origin::Resume)
+        {
+            "another session is still resuming"
+        } else {
+            "no eligible startup slot became available"
+        };
+        Error::new(
+            ErrorCode::InvalidArgument,
+            format!(
+                "agent startup queue timed out after {} seconds: {reason}, retry manually",
+                MAX_WAIT.as_secs()
+            ),
+        )
     }
 
     fn check_capacity(&self) -> Result<()> {
@@ -296,26 +356,41 @@ impl LaunchQueue {
         state.check_capacity()?;
         let ticket = state.next;
         state.next += 1;
+        let last_grant = state
+            .waiting
+            .iter()
+            .chain(&state.active)
+            .filter(|r| r.resource == resource)
+            .map(|r| r.last_grant)
+            .max()
+            .unwrap_or_default();
         state.waiting.push_back(Request {
+            since: Instant::now(),
+            last_grant,
             ticket,
             resource,
             origin,
         });
         let mut waited = false;
         loop {
-            if !state.waiting.iter().any(|r| r.ticket == ticket) {
+            let Some(request) = state.waiting.iter().find(|r| r.ticket == ticket) else {
                 return Err(cancelled());
+            };
+            let now = Instant::now();
+            let age = now.duration_since(request.since);
+            if age >= MAX_WAIT {
+                let error = state.timeout(request);
+                state.waiting.retain(|r| r.ticket != ticket);
+                self.changed.notify_all();
+                return Err(error);
             }
             let (starting, server_limit) = state.budget.limits();
             if state.active.len() < starting
-                && let Some(index) = state
-                    .waiting
-                    .iter()
-                    .position(|r| state.can_start(r, starting, server_limit))
+                && let Some(index) = state.select(now, starting, server_limit)
                 && state.waiting[index].ticket == ticket
                 && let Some(request) = state.waiting.remove(index)
             {
-                state.active.push(request);
+                state.grant(request, now);
                 #[cfg(all(test, target_os = "macos"))]
                 {
                     state.peak = state.peak.max(state.active.len());
@@ -329,17 +404,19 @@ impl LaunchQueue {
                 });
             }
             waited = true;
-            state = if starting < MAX_STARTING {
-                let timeout = state.budget.remaining().unwrap_or_default();
-                self.changed
-                    .wait_timeout(state, timeout)
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .0
+            let mut timeout = if age < PRIORITY_AGE {
+                PRIORITY_AGE - age
             } else {
-                self.changed
-                    .wait(state)
-                    .unwrap_or_else(PoisonError::into_inner)
+                MAX_WAIT - age
             };
+            if starting < MAX_STARTING {
+                timeout = timeout.min(state.budget.remaining().unwrap_or_default());
+            }
+            state = self
+                .changed
+                .wait_timeout(state, timeout)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
         }
     }
 
@@ -400,6 +477,111 @@ mod tests {
             std::path::Path::new("codex"),
             provider,
         ))
+    }
+
+    #[test]
+    fn luân_phiên_nhà_cung_cấp_và_giữ_thứ_tự_trong_từng_nhóm() {
+        let queue = LaunchQueue::default();
+        let first = queue.enter(cloud("A"), Origin::Resume).unwrap();
+        let order = Mutex::new(Vec::new());
+        thread::scope(|scope| {
+            for (index, provider) in ["A", "A", "B", "B", "C"].into_iter().enumerate() {
+                let (queue, order) = (&queue, &order);
+                scope.spawn(move || {
+                    let _slot = queue.enter(cloud(provider), Origin::Resume).unwrap();
+                    order.lock().unwrap().push(index);
+                });
+                wait_for(|| queue.lock().waiting.len() == index + 1);
+            }
+            drop(first);
+        });
+        assert_eq!(*order.lock().unwrap(), [2, 4, 0, 3, 1]);
+    }
+
+    #[test]
+    fn ưu_tiên_lượt_chờ_lâu_nhưng_không_vượt_giới_hạn() {
+        let queue = LaunchQueue::default();
+        let head = queue.enter(cloud("A"), Origin::Resume).unwrap();
+        let order = Mutex::new(Vec::new());
+        thread::scope(|scope| {
+            for (index, provider) in ["A", "B"].into_iter().enumerate() {
+                let (queue, order) = (&queue, &order);
+                scope.spawn(move || {
+                    let _slot = queue.enter(cloud(provider), Origin::Resume).unwrap();
+                    order.lock().unwrap().push(index);
+                });
+                wait_for(|| queue.lock().waiting.len() == index + 1);
+            }
+            {
+                let mut state = queue.lock();
+                state.waiting[0].since -= PRIORITY_AGE;
+                assert_eq!(
+                    state.select(Instant::now(), MAX_STARTING, MAX_SERVER_STARTS),
+                    None
+                );
+            }
+            drop(head);
+        });
+        assert_eq!(*order.lock().unwrap(), [0, 1]);
+    }
+
+    #[test]
+    fn hết_hạn_tự_thức_báo_suất_bị_giữ_và_trả_khóa_tiếp_tục() {
+        let queue = Arc::new(LaunchQueue::default());
+        let first = queue.enter(cloud("private-label"), Origin::Resume).unwrap();
+        let pending = queue.prepare_resume("past").unwrap();
+        thread::scope(|scope| {
+            let worker = scope.spawn(|| {
+                queue
+                    .admit(cloud("private-label"), Origin::Resume, pending)
+                    .err()
+            });
+            wait_for(|| queue.lock().waiting.len() == 1);
+            {
+                let mut state = queue.lock();
+                state.active[0].since -= MAX_WAIT;
+                state.waiting[0].since -= MAX_WAIT - Duration::from_millis(50);
+                queue.changed.notify_all();
+            }
+            let error = worker.join().unwrap().unwrap().to_string();
+            assert!(error.contains("timed out") && error.contains("provider"));
+            assert!(!error.contains("private-label"));
+            assert!(queue.lock().waiting.is_empty());
+            assert!(queue.prepare_resume("past").is_ok());
+            assert!(queue.busy());
+        });
+        drop(first);
+        assert!(!queue.busy());
+    }
+
+    #[test]
+    fn không_đổ_lỗi_cho_lượt_bắt_đầu_sau_khi_đã_xếp_hàng() {
+        let queue = LaunchQueue::default();
+        let _slot = queue.enter(cloud("A"), Origin::New).unwrap();
+        let mut state = queue.lock();
+        state.active[0].since -= MAX_WAIT;
+        let waiting = Request {
+            ticket: 10,
+            resource: cloud("A"),
+            origin: Origin::New,
+            since: state.active[0].since - Duration::from_secs(1),
+            last_grant: 0,
+        };
+        assert!(!state.timeout(&waiting).to_string().contains("provider"));
+    }
+
+    #[test]
+    #[ignore = "waits for the full startup queue deadline"]
+    fn đo_thời_hạn_khi_không_có_tín_hiệu_đánh_thức() {
+        let queue = LaunchQueue::default();
+        let _first = queue.enter(cloud("A"), Origin::Resume).unwrap();
+        let start = Instant::now();
+        let error = queue.enter(cloud("A"), Origin::Resume).err().unwrap();
+        let elapsed = start.elapsed();
+        assert!(error.to_string().contains("provider"));
+        assert!(elapsed >= MAX_WAIT);
+        assert!(queue.lock().waiting.is_empty());
+        println!("queue timeout: {elapsed:?}");
     }
 
     #[test]
