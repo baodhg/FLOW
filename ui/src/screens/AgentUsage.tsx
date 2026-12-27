@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { REST, amountOf, bucketsOf, cacheShare, changeFromBefore, compact, dotCounts, groupBy, niceStep, partsOf, placeOf, quotaKey, quotaRemaining, quotaState, rowsIn, tokenAmount } from "../agentUsage";
+import { REST, amountOf, bucketsOf, cacheShare, changeFromBefore, compact, dotCounts, groupBy, niceStep, partsOf, placeOf, quotaKey, quotaScopeLabel, quotaRemaining, quotaState, rowsIn, tokenAmount } from "../agentUsage";
 import type { Bucket, Group, Measure, Part, Period, Split, UsageQuota, UsageReport, UsageRow } from "../agentUsage";
 import { readAgentUsage, setUsageSource, toFailure } from "../core";
 import type { Failure } from "../core";
@@ -337,14 +337,15 @@ function Quotas({ report }: { report: UsageReport }) {
 
 function QuotaList({ quotas, agent, now }: { quotas: UsageQuota[]; agent: string; now: number }) {
   if (quotas.length === 0) return <p className="fl-note" data-tip={`Nhật ký của ${agent} không ghi hạn mức`}>Không có hạn mức trong nhật ký</p>;
+  const keys = new Set(quotas.map(quotaKey));
   return (
     <div className="au-quota-list">
       {quotas.map((quota) => {
         const state = quotaState(quota, now);
         const duration = WINDOWS[quota.window_minutes] ?? untilText(now + quota.window_minutes * MINUTE, now);
-        const scope = quota.scope === "codex_spark" || quota.scope === "codex-spark" ? "Spark" : quota.scope;
+        const scope = quotaScopeLabel(quota, keys);
         const plan = quota.plan && quota.plan.charAt(0).toUpperCase() + quota.plan.slice(1);
-        const label = [duration, scope === "default" ? null : scope === "codex" ? "Codex" : scope, plan].filter(Boolean).join(" · ");
+        const label = [duration, scope, plan].filter(Boolean).join(" · ");
         const remaining = quotaRemaining(quota, now);
         return (
           <div key={quotaKey(quota)} className="au-quota" data-state={state}>
