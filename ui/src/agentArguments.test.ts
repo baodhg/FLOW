@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ConfiguredAgent } from "./core.ts";
-import { agentChange, argumentGroups, argumentNotes, environmentNotes, modelChoices, modelNotes, readableArgument, splitArguments, splitVariables, withoutGroup } from "./agentArguments.ts";
+import { agentChange, argumentGroups, argumentNotes, environmentNotes, expireAccount, modelChoices, modelNotes, readableArgument, splitArguments, splitVariables, withoutGroup } from "./agentArguments.ts";
 
 test("tham số gõ vào tách theo cách của shell nhưng không thay biến hay chạy lệnh", () => {
   assert.deepEqual(splitArguments(`--add-dir "/a b" 'c d' e\\ f "" --x="1 2"`), { words: ["--add-dir", "/a b", "c d", "e f", "", "--x=1 2"] });
@@ -99,4 +99,22 @@ test("chỉ cho chọn Nhanh theo bằng chứng của đúng hãng và đúng m
   assert.equal(modelChoices({ ...agent, family: "claude" }).fast, false);
   assert.equal(modelChoices(agent, "unknown").fast, false);
   assert.deepEqual(modelChoices({ ...agent, set_by_arguments: ["model"] }), { efforts: ["low"], fast: false });
+});
+
+test("tách trạng thái đăng nhập khỏi danh mục và quyền dùng model", () => {
+  const agent = { family: "claude", account: { state: "signed_in", plan: "pro" }, model_listing: "listed" } as const;
+  assert.deepEqual(modelNotes(agent), ["Đã đăng nhập · Pro · Có trong danh mục"]);
+  assert.deepEqual(modelNotes({ ...agent, account: { state: "signed_out", plan: null }, model_listing: null }), ["Chưa đăng nhập"]);
+  assert.deepEqual(modelNotes({ family: "codex", account: { state: "unavailable", plan: null }, model_listing: "not_listed" }), ["Chưa xác định tài khoản · Không có trong danh mục"]);
+});
+
+test("hết 15 phút bỏ tài khoản và trạng thái model, giữ lần làm mới sau", () => {
+  const agent = { model_catalog_refreshed_at_ms: 1000, account: { state: "signed_in", plan: "pro" }, model_listing: "listed" } as ConfiguredAgent;
+  assert.equal(expireAccount(agent, 900999), agent);
+  const expired = expireAccount(agent, 901000);
+  assert.equal(expired.account, null);
+  assert.equal(expired.model_listing, null);
+  assert.equal(expireAccount(expired, 902000), expired);
+  const fresh = { ...agent, model_catalog_refreshed_at_ms: 901000 };
+  assert.equal(expireAccount(fresh, 902000), fresh);
 });

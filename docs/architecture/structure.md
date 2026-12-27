@@ -38,6 +38,7 @@ FLOW/
 | `desk/src/agent_launch/` | Quy ước của từng CLI agent | Khởi chạy tiến trình và đọc cấu hình | `snake_case.rs` |
 | `desk/src/session_impact/` | Kênh Unix và kiểm thử nhật ký phiên | Giao diện và lệnh Git | `snake_case.rs` |
 | `desk/src/agents/` | Cấu hình, danh mục và vòng đời phiên agent của Desk | Lệnh IPC và cú pháp CLI | `snake_case.rs` |
+| `desk/src/agents/launch_queue/` | Số đo và thống kê hàng chờ khởi động agent | Lệnh IPC và ghi nhật ký | `snake_case.rs` |
 | `desk/src/agents/supervisor/` | Trạng thái tiến trình và hoạt động của phiên agent | Cấu hình và cờ riêng của CLI | `snake_case.rs` |
 | `desk/tests/` | Test lệnh IPC và cấu hình an toàn | Test của lõi | Theo phần được kiểm |
 | `desk/capabilities/` | Lệnh mà mỗi cửa sổ được gọi | Quyền của Tauri mà app không dùng | Tên cửa sổ, `.json` |
@@ -196,10 +197,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
 | `desk/src/agents.rs` | Điều phối worktree, setup, mở phiên, tiếp tục và archive |
 | `desk/src/agents/supervisor/lifecycle.rs` | Hợp nhất trạng thái tiến trình và hoạt động từ hook để xác định vòng đời phiên và tính `AgentSessionInfo.health` từ hook và PTY |
+| `desk/src/agents/supervisor/resources.rs` | Đo CPU và bộ nhớ cây tiến trình của phiên agent trên macOS, phát hiện tải cao kéo dài và kết hợp với tín hiệu hoạt động trong `health.runtime` |
 | `desk/src/agents/supervisor/history.rs` | Giữ mẫu thời gian, tính ngưỡng theo cấu hình agent và lưu kết quả tra cứu theo phiên bản lịch sử |
 | `desk/src/agents/supervisor/recovery.rs` | Phân loại lỗi mở agent và khuyến nghị kiểm tra phiên từ trạng thái tiến trình, hook và PTY |
 | `desk/src/agents/supervisor.rs` | Vòng đời phiên, PTY, mã phiên từ hook, trạng thái và dừng tiến trình của agent |
 | `desk/src/agents/registry.rs` | Định nghĩa, cài đặt và danh sách agent |
+| `desk/src/agents/launch_queue/metrics.rs` | Số đo cấp suất theo nhóm, phân vị chờ và tỷ lệ hết hạn trong bộ nhớ |
 | `desk/src/agents/launch_queue.rs` | Điều phối lượt mở và tiếp tục phiên, hủy yêu cầu đang chờ |
 | `desk/src/agents/circuit.rs` | Gộp lượt đọc và giới hạn số lần thử lại theo địa chỉ máy chủ model của agent |
 | `desk/src/agents/catalog.rs` | Dùng chung lượt dò đang chạy, giữ danh mục trong bộ nhớ và tra năng lực theo mã model |
@@ -211,7 +214,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/agent_launch/opencode.rs` | Cấu hình sinh sẵn, cờ, cách tiếp tục phiên, vùng ghi và mạng của opencode với model tại máy |
 | `desk/src/agent_launch.rs` | Ghép dòng lệnh agent từ quyền, model, effort và tham số; kiểm thay đổi và soạn nội dung hộp xác nhận |
 | `desk/src/agent_hooks.rs` | Cài và gỡ hook agent, sao lưu cấu hình, ghi và đọc trạng thái trong thư mục dữ liệu Desk |
-| `desk/src/model_catalog.rs` | Đọc danh mục, alias, mức suy luận và hạng dịch vụ theo model bằng probe cố định cho Claude và Codex theo yêu cầu trong Cài đặt Agents |
+| `desk/src/model_catalog.rs` | Đọc trạng thái đăng nhập, gói, danh mục, alias, mức suy luận và hạng dịch vụ theo model bằng probe cố định cho Claude và Codex theo yêu cầu trong Cài đặt Agents |
 | `desk/src/probe.rs` | Chạy một chương trình có hạn giờ và giới hạn đầu ra, trao đổi từng dòng rồi dừng cả nhóm tiến trình |
 | `desk/src/handoffs.rs` | Đọc kho bàn giao của repo gốc và xác định worktree đúng nhánh |
 | `desk/src/mcp_servers.rs` | Mục FLOW theo worktree, trạng thái quyền từng repo và danh sách server MCP dùng chung trong tệp cài đặt; bật theo agent và repo, chuyển từ agent về FLOW |

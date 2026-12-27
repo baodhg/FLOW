@@ -1,4 +1,4 @@
-use flow_local::context::assemble;
+use flow_local::context::{assemble, assemble_prioritized};
 use flow_local::harness::{Brief, Harness, Rule};
 use flow_local::search::Hit;
 
@@ -93,9 +93,40 @@ fn tệp_chỉ_định_sau_luật_bắt_buộc_và_trước_luật_tùy_chọn()
         .unwrap()
         .used_tokens;
     let harness = ready(vec![rule("low", "low", "optional"), required]);
-    let pack =
-        flow_local::context::assemble_prioritized("task", &harness, &hits, 1, budget).unwrap();
+    let pack = assemble_prioritized("task", &harness, &hits, 1, budget).unwrap();
     assert_eq!(pack.included, ["rule must", "code chosen.rs:33-33"]);
     assert_eq!(pack.omitted, ["rule low", "code other.rs:33-33"]);
     assert_eq!(pack.used_tokens, budget);
+}
+
+#[test]
+fn hai_tệp_chỉ_định_sát_ngân_sách_sau_luật_bắt_buộc() {
+    let harness = ready(vec![rule(
+        "must",
+        "critical",
+        &"keep this rule ".repeat(60),
+    )]);
+    let hits = [hit("first.rs", 40), hit("second.rs", 40)];
+    let cost = |count| {
+        assemble("task", &harness, &hits[..count], 4000)
+            .unwrap()
+            .used_tokens
+    };
+    let budget = cost(2);
+    let pack = assemble_prioritized("task", &harness, &hits, 2, budget).unwrap();
+    assert_eq!(
+        pack.included,
+        ["rule must", "code first.rs:33-72", "code second.rs:33-72"]
+    );
+    assert!(pack.omitted.is_empty());
+    assert_eq!(pack.used_tokens, budget);
+
+    let short = assemble_prioritized("task", &harness, &hits, 2, budget - 1).unwrap();
+    assert_eq!(short.included, ["rule must", "code first.rs:33-72"]);
+    assert_eq!(short.omitted, ["code second.rs:33-72"]);
+    assert_eq!(short.used_tokens, cost(1));
+    assert!(!short.text.contains("second.rs"));
+
+    let error = assemble_prioritized("task", &harness, &hits, 2, cost(0) - 1).unwrap_err();
+    assert!(error.to_string().contains("rule must"));
 }

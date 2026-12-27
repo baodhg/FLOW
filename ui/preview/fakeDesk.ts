@@ -229,7 +229,15 @@ const handlers: Record<string, Handler> = {
     return agents;
   },
   save_agent_launch: () => agents,
-  refresh_agent_models: () => agents,
+  refresh_agent_models: ({ name }) => {
+    agents = { ...agents, agents: agents.agents.map((entry) => {
+      if (entry.name !== name || (entry.family !== "claude" && entry.family !== "codex")) return entry;
+      return { ...entry, model_catalog_source: entry.family + " CLI", model_catalog_refreshed_at_ms: Date.now(),
+        account: { state: "signed_in", plan: entry.family === "claude" ? "pro" : "team" },
+        model_listing: entry.model ? "listed" : null };
+    }) };
+    return agents;
+  },
   worktree_directory: () => "/preview/worktrees",
   choose_worktree_directory: () => "/preview/worktrees",
   read_session_diff: ({ id }) => ({

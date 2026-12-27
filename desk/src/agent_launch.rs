@@ -28,6 +28,7 @@ pub(crate) use adapter::{McpConfig, McpDelivery, ModelProbe, Network, StateFolde
 #[derive(Clone, PartialEq)]
 pub(crate) struct AgentProfile {
     provider: String,
+    pub(crate) covered: bool,
     profile_arguments: bool,
     directory: Option<(&'static str, String)>,
 }
@@ -46,6 +47,7 @@ impl AgentProfile {
     pub(crate) fn of(agent: &AgentDefinition) -> Self {
         Self {
             provider: agent.provider.clone(),
+            covered: Self::covers(agent),
             profile_arguments: !agent.arguments.is_empty()
                 && selection::Overrides::parse(
                     Family::of(agent).and_then(Family::options),
@@ -56,7 +58,7 @@ impl AgentProfile {
         }
     }
 
-    fn covers(agent: &AgentDefinition) -> bool {
+    pub(crate) fn covers(agent: &AgentDefinition) -> bool {
         agent.environment.is_empty()
             || (agent.environment.len() == 1 && Self::configured(agent).is_some())
     }

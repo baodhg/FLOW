@@ -191,6 +191,7 @@ fn claude_listing(program: &std::path::Path) {
     fs::write(
         program,
         r#"#!/bin/sh
+if [ "$1" = auth ]; then echo '{"loggedIn":false}'; exit 0; fi
 read -r request
 echo '{"type":"control_response","response":{"subtype":"success","response":{"models":[{"value":"test-model"}]}}}'
 "#,
@@ -483,6 +484,16 @@ fn claude_chỉ_bật_nhanh_khi_model_công_bố_hỗ_trợ() {
 
 #[test]
 fn tám_lượt_làm_mới_đồng_thời_dùng_chung_một_lần_dò_và_lượt_sau_dò_lại() {
+    kiểm_tra_gộp_lượt_dò(&["test-model"], 1);
+}
+
+#[test]
+fn nhiều_tên_agent_chỉ_dùng_chung_lượt_dò_khi_trùng_hồ_sơ() {
+    kiểm_tra_gộp_lượt_dò(&["personal", "personal", "team", "team"], 2);
+}
+
+#[cfg(test)]
+fn kiểm_tra_gộp_lượt_dò(profiles: &[&str], expected: usize) {
     use std::sync::{Arc, Barrier};
     let home = TempDir::new().unwrap();
     let program = home.path().join("claude");
@@ -491,22 +502,45 @@ fn tám_lượt_làm_mới_đồng_thời_dùng_chung_một_lần_dò_và_lượ
         "read -r request",
         "read -r request\necho run >> \"$0.count\"\nsleep 0.5",
     );
+    let script = if profiles.len() > 1 {
+        script.replace("test-model", r#"'"${CLAUDE_CONFIG_DIR##*/}"'"#)
+    } else {
+        script
+    };
     fs::write(&program, script).unwrap();
     let settings = home.path().join("settings.json");
-    configure_agent(&settings, &program);
+    let agents: Vec<_> = profiles
+        .iter()
+        .enumerate()
+        .map(|(index, profile)| {
+            let mut agent = json!({
+                "name": format!("work{index}"), "program": program, "arguments": [],
+                "provider": "local", "enabled": false
+            });
+            if profiles.len() == 1 {
+                return agent;
+            }
+            let directory = home.path().join(profile);
+            fs::create_dir_all(&directory).unwrap();
+            agent["environment"] = json!({"CLAUDE_CONFIG_DIR": directory});
+            agent
+        })
+        .collect();
+    fs::write(&settings, json!({"agents": agents}).to_string()).unwrap();
     let registry = AgentRegistry::over(SettingsFile::new(settings), SearchPath::inherited());
     let barrier = Arc::new(Barrier::new(8));
     let jobs: Vec<_> = (0..8)
-        .map(|_| {
+        .map(|index| {
+            let slot = index % profiles.len();
             let registry = registry.clone();
             let barrier = barrier.clone();
             std::thread::spawn(move || {
                 barrier.wait();
                 registry
-                    .refresh_model_catalog("work")
+                    .refresh_model_catalog(&format!("work{slot}"))
                     .unwrap()
                     .agents
-                    .remove(0)
+                    .remove(slot)
             })
         })
         .collect();
@@ -517,12 +551,15 @@ fn tám_lượt_làm_mới_đồng_thời_dùng_chung_một_lần_dò_và_lượ
             .lines()
             .count()
     };
-    assert_eq!(count(), 1);
-    for agent in results {
-        assert_eq!(agent.choices.unwrap().models, ["test-model"]);
+    assert_eq!(count(), expected);
+    for (index, agent) in results.into_iter().enumerate() {
+        assert_eq!(
+            agent.choices.unwrap().models,
+            [profiles[index % profiles.len()]]
+        );
     }
-    registry.refresh_model_catalog("work").unwrap();
-    assert_eq!(count(), 2);
+    registry.refresh_model_catalog("work0").unwrap();
+    assert_eq!(count(), expected + 1);
 }
 
 #[test]
@@ -702,5 +739,107 @@ fn mở_và_tiếp_tục_phiên_giữ_thư_mục_hồ_sơ_của_đúng_cli() {
             assert_eq!(launch.environment[key], directory);
             assert!(!launch.command_line().contains(directory));
         }
+    }
+}
+
+#[test]
+fn chỉ_khi_làm_mới_mới_đọc_tài_khoản_đúng_hồ_sơ_và_không_lộ_email() {
+    for (name, key, script, plan) in [
+        (
+            "claude",
+            "CLAUDE_CONFIG_DIR",
+            r#"#!/bin/sh
+if [ "$*" = "auth status --json" ]; then
+    echo check >> "$0.auth"
+    [ "${CLAUDE_CONFIG_DIR##*/}" = personal ] || exit 1
+    printf '{\n "loggedIn": true, "subscriptionType": "pro", "email":"private@example.org", "token":"never-return"\n}\n'
+    exit 0
+fi
+read -r req
+echo '{"type":"control_response","response":{"subtype":"success","response":{"models":[{"value":"test-model"}]}}}'
+"#,
+            "pro",
+        ),
+        (
+            "codex",
+            "CODEX_HOME",
+            r#"#!/bin/sh
+read -r init
+echo '{"id":1,"result":{}}'
+read -r initialized
+read -r list
+echo '{"id":2,"result":{"data":[{"id":"test-model"}]}}'
+read -r req
+[ "${CODEX_HOME##*/}" = personal ] || exit 1
+echo "$req" >> "$0.auth"
+echo '{"id":3,"result":{"account":{"type":"chatgpt","planType":"team","email":"private@example.org","token":"never-return"}}}'
+"#,
+            "team",
+        ),
+    ] {
+        let d = TempDir::new().unwrap();
+        let cli = d.path().join(name);
+        let cfg = d.path().join("settings.json");
+        let personal = d.path().join("personal");
+        fs::create_dir(&personal).unwrap();
+        fs::write(&cli, script).unwrap();
+        fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
+        let settings = json!({"agents":[{"name":"work","program":cli,"arguments":[],"environment":{(key):personal},"provider":"cloud","model":"test-model","enabled":true}]});
+        fs::write(&cfg, settings.to_string()).unwrap();
+        let reg = AgentRegistry::over(SettingsFile::new(cfg.clone()), SearchPath::inherited());
+        let before = serde_json::to_value(reg.list().unwrap()).unwrap();
+        assert!(before["agents"][0]["account"].is_null());
+        assert!(!cli.with_extension("auth").exists());
+        reg.refresh_model_catalog("work").unwrap();
+        let report = serde_json::to_value(reg.list().unwrap()).unwrap();
+        let agent = &report["agents"][0];
+        assert_eq!(agent["account"]["state"], "signed_in");
+        assert_eq!(agent["account"]["plan"], plan);
+        assert_eq!(agent["model_listing"], "listed");
+        assert!(
+            !report.to_string().contains("private@")
+                && !report.to_string().contains("never-return")
+        );
+        let calls = fs::read_to_string(cli.with_extension("auth")).unwrap();
+        assert_eq!(calls.lines().count(), 1);
+        if name == "codex" {
+            let req: serde_json::Value = serde_json::from_str(&calls).unwrap();
+            assert_eq!(req["method"], "account/read");
+            assert_eq!(req["params"]["refreshToken"], false);
+        }
+        assert_eq!(fs::read_to_string(&cfg).unwrap(), settings.to_string());
+        fs::write(&cfg, settings.to_string().replace("personal", "changed")).unwrap();
+        let changed = serde_json::to_value(reg.list().unwrap()).unwrap();
+        assert!(changed["agents"][0]["account"].is_null());
+    }
+}
+
+#[test]
+fn lỗi_tài_khoản_không_làm_mất_model_hay_giữ_gói_cũ() {
+    let d = TempDir::new().unwrap();
+    let cli = d.path().join("claude");
+    let cfg = d.path().join("settings.json");
+    configure_agent(&cfg, &cli);
+    claude_listing(&cli);
+    let base = fs::read_to_string(&cli).unwrap();
+    let reg = AgentRegistry::over(SettingsFile::new(cfg), SearchPath::inherited());
+    for (answer, state) in [
+        (
+            r#"{"loggedIn":true,"subscriptionType":"untrusted@example.com"}"#,
+            "signed_in",
+        ),
+        (
+            r#"{"loggedIn":false,"subscriptionType":"team"}"#,
+            "signed_out",
+        ),
+        ("not-json", "invalid_response"),
+    ] {
+        fs::write(&cli, base.replace(r#"{"loggedIn":false}"#, answer)).unwrap();
+        let list = serde_json::to_value(reg.refresh_model_catalog("work").unwrap()).unwrap();
+        let a = &list["agents"][0];
+        assert_eq!(a["account"]["state"], state);
+        assert!(a["account"]["plan"].is_null());
+        assert_eq!(a["choices"]["models"][0], "test-model");
+        assert!(!a.to_string().contains("untrusted"));
     }
 }

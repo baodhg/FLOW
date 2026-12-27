@@ -101,6 +101,8 @@ pub struct AgentInfo {
     pub environment: Vec<String>,
     pub choices: Option<AgentChoices>,
     pub capabilities: crate::agent_launch::ProviderCapabilities,
+    pub account: Option<crate::model_catalog::AccountStatus>,
+    pub model_listing: Option<&'static str>,
     pub model_catalog_source: String,
     pub model_catalog_refreshed_at_ms: Option<u64>,
     pub model_catalog_error: Option<String>,
@@ -330,6 +332,16 @@ fn list_with_catalogs(
                 selection_error: resolved.check(&agent.name).err().map(|e| e.to_string()),
                 family,
                 choices,
+                account: verified.and_then(|s| s.account),
+                model_listing: verified.and_then(|s| {
+                    launch.selection.model.as_ref().map(|_| {
+                        if s.selected(&launch).is_some() {
+                            "listed"
+                        } else {
+                            "not_listed"
+                        }
+                    })
+                }),
                 model_catalog_source: snapshot
                     .map_or_else(|| "FLOW built-in".to_owned(), |s| s.source.clone()),
                 model_catalog_refreshed_at_ms: snapshot.map(|s| s.refreshed_at_ms),

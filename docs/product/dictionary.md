@@ -8,6 +8,10 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 
 | Tiếng Việt | Trong mã | Nghĩa |
 |---|---|---|
+| Tài nguyên phiên agent | `AgentResources` | Mẫu CPU, bộ nhớ, số tiến trình đọc được, số lần đọc thiếu và dấu hiệu tải cao kéo dài trong phiên PTY |
+| Số đo hàng chờ khởi động | `SchedulerMetrics` | Ảnh chụp hàng chờ và kết quả cấp suất của một bộ quản lý agent |
+| Nhóm cấp suất | `StartupResource` | CLI nội bộ, máy chủ model hoặc một nhà cung cấp đám mây |
+| Số đo cấp suất | `StartupMetrics` | Số lượt chờ, đang giữ suất, đã cấp (gồm lượt mượn), hết hạn và phân vị thời gian chờ |
 | Terminal | `Terminal` | Phiên PTY chạy shell do người dùng chọn, có đầu ra chỉ giữ trong bộ nhớ |
 | Trạng thái terminal | `TerminalExitStatus` | Mã thoát hoặc tín hiệu kết thúc shell để giao diện hiển thị |
 | Giám sát viên | `Supervisor` | Chủ sở hữu các phiên terminal và dừng chúng khi đóng |
@@ -251,6 +255,10 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `ProviderCapabilities.discovery_recovery` | chuỗi | `manual` dò lại theo yêu cầu, `manual_backoff` có giới hạn theo địa chỉ, `none` không hỗ trợ dò. Không biểu thị thời gian còn lại |
 | `ProviderCapabilities.resume` | boolean | Adapter có lệnh tiếp tục phiên, chưa kiểm tra phiên cụ thể |
 | `AgentInfo.choices` | `AgentChoices` hoặc null | Danh sách chọn được. Giá trị null khi CLI không có bộ cờ cho model, mức suy luận và quyền, kể cả khi có hỗ trợ MCP |
+| `AgentInfo.account` | AccountStatus hoặc null | Kết quả của lần làm mới còn hiệu lực và đúng hồ sơ, null khi không có bằng chứng |
+| `AccountStatus.state` | chuỗi | signed_in, signed_out, unavailable, timeout hoặc invalid_response |
+| `AccountStatus.plan` | chuỗi hoặc null | Tên gói đã chuẩn hóa nếu CLI xác nhận đăng nhập và trả gói nhận diện được |
+| `AgentInfo.model_listing` | listed, not_listed hoặc null | Model đang chọn có tên trong danh mục hợp lệ hay không, null nếu chưa đối chiếu được |
 | `AgentInfo.model_catalog_source` | chuỗi | Nguồn danh sách model đang hiện, như FLOW built-in, CLI hoặc máy chủ model |
 | `AgentInfo.model_catalog_refreshed_at_ms` | số nguyên hoặc null | Thời điểm Unix mili giây lấy danh sách từ CLI hoặc máy chủ model; null nếu đang dùng danh sách tích hợp |
 | `AgentInfo.model_catalog_error` | chuỗi hoặc null | Lý do lần làm mới gần nhất thất bại. Chỉ giữ danh sách, nguồn, thời điểm và lỗi của cùng tên agent và đường dẫn chương trình đã lưu |
@@ -303,6 +311,10 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `RecoveryAdvice.action` | chuỗi | `retry_launch` cân nhắc thử lại lệnh mở, `review_launch` kiểm tra lỗi mở, `inspect_session` kiểm tra phiên còn sống, `review_failure` xem lỗi của phiên |
 | `RecoveryAdvice.retry_delays_seconds` | mảng số nguyên | Các khoảng chờ còn lại tính bằng giây trước mỗi lần thử thủ công khi dò model, dùng chung theo địa chỉ trong cùng bộ quản lý agent, mảng rỗng khi không đề xuất thử lại |
 | `RecoveryAdvice.requires_confirmation` | boolean | Luôn true. Mỗi lần chạy lại cần người dùng quyết định |
+| `AgentHealth.runtime` | `RuntimeDiagnosis`, có thể thiếu | Chẩn đoán khi có mẫu tài nguyên macOS còn hiệu lực và đầy đủ |
+| `RuntimeDiagnosis.activity` | chuỗi | `computing` khi CPU cao kèm tín hiệu mới, `busy_without_progress` khi CPU cao mà thiếu tín hiệu mới, `recent_activity`, `quiet`, `waiting_for_input`, `turn_done`, `stall_suspected`, `output_closed`, `unknown` |
+| `RuntimeDiagnosis.sustained_cpu` | boolean hoặc null | CPU cao liên tiếp, null nếu chưa đo được CPU |
+| `RuntimeDiagnosis.sustained_memory` | boolean | Bộ nhớ cao liên tiếp, độc lập với tiến độ |
 | `AgentHealth.status` | chuỗi | `active`, `quiet` theo PTY, `working`, `long_running`, `stall_suspected` theo hook làm việc và PTY, `waiting_for_input`, `turn_done` theo hook, `output_closed` khi luồng đọc kết thúc, `unknown` khi thiếu dữ liệu |
 | `AgentHealth.sample_count` | số nguyên | Số mẫu làm việc đã hoàn tất đang giữ cho cấu hình này, từ 0 đến 16 |
 | `AgentHealth.stall_after_seconds` | số nguyên | Ngưỡng nghi treo hiện tại tính bằng giây, từ 120 đến 600 |
@@ -397,7 +409,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `UsageReport.read_at` | số nguyên | Lúc đọc xong, mili giây từ mốc Unix |
 | `UsageReport.rows` | danh sách `UsageRow` | Token đã gộp theo 15 phút, model, worktree và phiên; 60 ngày gần nhất |
 | `UsageReport.sources` | danh sách `UsageSource` | Mọi nguồn, kể cả nguồn đang tắt |
-| `UsageReport.quotas` | danh sách `UsageQuota` | Ảnh chụp hạn mức mới nhất của từng cửa sổ |
+| `UsageReport.quotas` | danh sách `UsageQuota` | Ảnh chụp hạn mức mới nhất theo nguồn, phạm vi, loại gói và độ dài cửa sổ |
 | `UsageRow.at` | số nguyên | Lần ghi cuối trong khoảng 15 phút, mili giây từ mốc Unix |
 | `UsageRow.agent` | `claude` hoặc `codex` | Agent đã chạy |
 | `UsageRow.model` | chuỗi | Tên model trong nhật ký, `unknown` khi không có |
@@ -419,6 +431,8 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `UsageSource.older_files` | số nguyên | Số tệp không đổi trong 60 ngày nên không đọc |
 | `UsageSource.unread_lines` | số nguyên | Số dòng không đọc được |
 | `UsageSource.skipped` | danh sách `SkippedTranscript` | Tệp hoặc thư mục không đọc được |
+| `UsageQuota.scope` | chuỗi | Phạm vi của ảnh chụp Codex, default nếu thiếu mã |
+| `UsageQuota.plan` | chuỗi hoặc null | Gói ghi trong ảnh chụp nếu nhận diện được, độc lập với tài khoản đang đăng nhập |
 | `UsageQuota.agent` | chuỗi | Agent có hạn mức |
 | `UsageQuota.window_minutes` | số nguyên | Độ dài cửa sổ, phút |
 | `UsageQuota.used_percent` | số từ 0 tới 100 | Phần đã dùng tại lúc chụp |

@@ -1,5 +1,5 @@
-use launch_queue::Origin;
 pub(crate) use launch_queue::Pending;
+use launch_queue::{Origin, Resource};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -27,13 +27,19 @@ mod launch_queue;
 mod registry;
 mod supervisor;
 
+pub use launch_queue::Resource as StartupResource;
+pub use launch_queue::metrics::{SchedulerMetrics, StartupMetrics};
 pub use registry::{
     AgentDefinition, AgentInfo, AgentList, AgentRegistry, AgentSettings, configured_agents,
 };
+#[cfg(target_os = "macos")]
+pub(crate) use supervisor::ResourceSampler;
 pub use supervisor::{
     AgentHealth, AgentLaunchFailure, AgentSessionInfo, AgentSupervisor, HealthStatus,
     RecoveryAction, RecoveryAdvice,
 };
+#[cfg(target_os = "macos")]
+pub use supervisor::{AgentResources, RuntimeActivity, RuntimeDiagnosis};
 
 const OUTPUT_LIMIT: usize = 16 * 1024;
 const ARCHIVE_LIMIT: Duration = Duration::from_secs(5 * 60);
@@ -289,8 +295,8 @@ impl AgentRuntime {
     ) -> Result<(launch_queue::Slot<'_>, AgentSettings, AgentDefinition)> {
         let settings = self.registry.settings()?;
         let definition = settings.definition(agent)?;
-        let server = crate::agent_launch::uses_model_server(&definition);
-        let slot = self.supervisor.launches.admit(server, origin, pending)?;
+        let resource = Resource::of(&definition);
+        let slot = self.supervisor.launches.admit(resource, origin, pending)?;
         if slot.waited {
             let current =
                 Self::recheck_settings(&self.registry, &definition, settings.agent_permission)?;
@@ -484,7 +490,7 @@ impl AgentRuntime {
             };
             match &command {
                 Some(command) if is_awaited => {
-                    let server = start.launch.config.is_some();
+                    let resource = Resource::of(definition);
                     let check_personal = start.launch.permission_check();
                     let registry = self.registry.clone();
                     let original = definition.clone();
@@ -499,7 +505,7 @@ impl AgentRuntime {
                         id,
                         config,
                         &workplace.folder,
-                        server,
+                        resource,
                         check,
                     );
                     Ok(id)
@@ -539,7 +545,7 @@ impl AgentRuntime {
         id: u64,
         config: TerminalConfig,
         worktree: &Path,
-        server: bool,
+        resource: Resource,
         check: impl FnOnce() -> Result<()> + Send + 'static,
     ) {
         let supervisor = Arc::clone(&self.supervisor);
@@ -549,11 +555,12 @@ impl AgentRuntime {
             let ended = setup.finish(None);
             match ended.state {
                 CommandState::Done => {
-                    let slot = supervisor
-                        .launches
-                        .acquire(server, Origin::Setup(id), None, || {
-                            supervisor.awaiting_launch(id)
-                        });
+                    let slot =
+                        supervisor
+                            .launches
+                            .acquire(resource, Origin::Setup(id), None, || {
+                                supervisor.awaiting_launch(id)
+                            });
                     let _slot = match slot {
                         Ok(slot) => slot,
                         Err(error) => {

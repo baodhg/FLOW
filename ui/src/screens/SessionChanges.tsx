@@ -59,7 +59,7 @@ function SessionFiles({ source, refresh, branch }: { source: DiffSource; refresh
     <header><strong>{source.name} #{id}</strong><span title={source.path}>{source.branch}</span></header>
     {rows.length > 0 && <div className="ws-file-totals">
       <strong>{rows.length} tệp</strong>
-      {verified && !issue && <LineSummary key={JSON.stringify([worktree, worktreeRevision(branch), refresh, groups[1]!.length > 0])} rows={rows} worktree={worktree} />}
+      <LineSummary key={JSON.stringify([worktree, worktreeRevision(branch), refresh, groups[1]!.map(row => row.path)])} rows={rows} worktree={worktree} />
     </div>}
     {result === undefined && <p>Đang kiểm tra…</p>}
     {typeof result === "string" && <p role="alert">{result}</p>}
@@ -152,12 +152,20 @@ function LineSummary({ rows, worktree }: { rows: SessionRow[]; worktree: string 
     }).catch((error) => { if (!cancelled) setFiles(failureReason(error)); });
     return () => { cancelled = true; };
   }, [worktree, needsGit]);
-  if (needsGit && files === undefined) return <span>…</span>;
-  if (typeof files === "string") return <span title={files}>Chưa có tổng</span>;
-  const totals = fileTotals(rows, files ?? []);
-  if (!totals) return <span>Chưa đủ dữ liệu</span>;
-  return <span className="rv-counts" title="Tổng số dòng trong các tệp đang hiển thị">
-    <i className="rv-added">+{totals.added}</i>
-    <i className="rv-deleted">−{totals.removed}</i>
-  </span>;
+  const totals = fileTotals(rows, Array.isArray(files) ? files : []);
+  return <div className="ws-source-totals" role="group" aria-label="Số dòng trong các tệp đang hiển thị">
+    {rows.some(row => row.verified) && <SourceTotal label="Đã xác minh" counts={totals.verified} reason="Có tệp chưa xác minh được" />}
+    {needsGit && <SourceTotal label="Git · chưa rõ tác giả" counts={totals.git}
+      reason={files === undefined ? "Đang đọc Git…" : typeof files === "string" ? files : "Thiếu tệp trong bản so sánh Git"} />}
+  </div>;
+}
+
+function SourceTotal({ label, counts, reason }: { label: string; counts?: { added: number; removed: number }; reason?: string }) {
+  return <div>
+    <span>{label}</span>
+    {counts ? <span className="rv-counts">
+      <i className="rv-added">+{counts.added}</i>
+      <i className="rv-deleted">−{counts.removed}</i>
+    </span> : <span>{reason ?? "Chưa đủ dữ liệu"}</span>}
+  </div>;
 }

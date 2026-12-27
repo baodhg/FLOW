@@ -1,5 +1,3 @@
-use std::process::Command;
-
 use flow_local::runtime::LoopbackEndpoint;
 use flow_local::transcripts::Source;
 use serde::{Deserialize, Serialize};
@@ -85,7 +83,7 @@ impl StateFolder {
 pub(crate) enum ModelProbe {
     Program {
         variable: &'static str,
-        run: fn(&mut Command) -> Result<Vec<crate::model_catalog::ModelOption>, String>,
+        run: crate::model_catalog::ProgramProbe,
     },
     ModelServer,
 }

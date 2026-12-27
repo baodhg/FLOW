@@ -1,9 +1,112 @@
 use std::process::Command;
 use std::time::Duration;
 
+use flow_local::agent_usage::subscription_plan;
 use serde_json::Value;
 
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+pub struct AccountStatus {
+    pub state: &'static str,
+    pub plan: Option<&'static str>,
+}
+
+impl AccountStatus {
+    pub(crate) fn unknown(reason: &'static str) -> Self {
+        Self {
+            state: reason,
+            plan: None,
+        }
+    }
+
+    fn known(signed_in: bool, plan: &Value) -> Self {
+        if signed_in {
+            Self {
+                state: "signed_in",
+                plan: subscription_plan(plan),
+            }
+        } else {
+            Self {
+                state: "signed_out",
+                plan: None,
+            }
+        }
+    }
+}
+
+fn claude_account(command: &Command) -> AccountStatus {
+    let mut auth = Command::new(command.get_program());
+    for (key, value) in command.get_envs() {
+        if let Some(value) = value {
+            auth.env(key, value);
+        }
+    }
+    auth.args(["auth", "status", "--json"])
+        .current_dir(std::env::temp_dir());
+    let response = probe::run(
+        &mut auth,
+        ProbeLimits {
+            time: Duration::from_secs(3),
+            bytes: 16 * 1024,
+            grace: Duration::from_millis(100),
+        },
+        |exchange| exchange.read_to_end(|| false),
+    );
+    let bytes = match response.result {
+        Ok(bytes) => bytes,
+        Err(ProbeError::Timeout(_)) => return AccountStatus::unknown("timeout"),
+        Err(_) => return AccountStatus::unknown("unavailable"),
+    };
+    let Ok(data) = serde_json::from_slice::<Value>(&bytes) else {
+        return AccountStatus::unknown("invalid_response");
+    };
+    match data["loggedIn"].as_bool() {
+        Some(false) => AccountStatus::known(false, &Value::Null),
+        Some(true) if response.status.is_some_and(|status| status.success()) => {
+            AccountStatus::known(true, &data["subscriptionType"])
+        }
+        Some(true) => AccountStatus::unknown("unavailable"),
+        None => AccountStatus::unknown("invalid_response"),
+    }
+}
+
+fn codex_account(exchange: &mut Exchange) -> Result<AccountStatus, ProbeError> {
+    exchange.send(concat!(
+        r#"{"id":3,"method":"account/read","params":{"refreshToken":false}}"#,
+        "\n"
+    ))?;
+    loop {
+        let line = exchange.next_line()?;
+        let Ok(reply) = serde_json::from_slice::<Value>(&line) else {
+            continue;
+        };
+        if reply["id"] != 3 {
+            continue;
+        }
+        if reply.get("error").is_some_and(|e| !e.is_null()) {
+            return Ok(AccountStatus::unknown("unavailable"));
+        }
+        return Ok(match reply.pointer("/result/account") {
+            Some(Value::Null) => AccountStatus::known(false, &Value::Null),
+            Some(account)
+                if matches!(
+                    account["type"].as_str(),
+                    Some("chatgpt" | "chatgptAuthTokens")
+                ) =>
+            {
+                AccountStatus::known(true, &account["planType"])
+            }
+            Some(account) if account["type"] == "apiKey" => {
+                AccountStatus::known(true, &Value::Null)
+            }
+            _ => AccountStatus::unknown("invalid_response"),
+        });
+    }
+}
+
 use crate::probe::{self, Exchange, ProbeError, ProbeLimits};
+
+pub(crate) type ProgramProbe =
+    fn(&mut Command, Option<&mut AccountStatus>) -> Result<Vec<ModelOption>, String>;
 
 pub const PROBE_LIMIT: Duration = Duration::from_secs(8);
 const OUTPUT_LIMIT: usize = 64 * 1024;
@@ -204,10 +307,13 @@ pub(crate) fn valid_model_id(value: &str) -> bool {
 }
 
 pub fn run_claude(command: &std::path::Path) -> Result<Vec<String>, String> {
-    probe_claude(&mut Command::new(command)).map(ids)
+    probe_claude(&mut Command::new(command), None).map(ids)
 }
 
-pub(crate) fn probe_claude(command: &mut Command) -> Result<Vec<ModelOption>, String> {
+pub(crate) fn probe_claude(
+    command: &mut Command,
+    account: Option<&mut AccountStatus>,
+) -> Result<Vec<ModelOption>, String> {
     let args = claude_arguments().map(str::to_owned);
     let output = run_probe(command, &args, |exchange| {
         exchange.send(CLAUDE_REQUEST)?;
@@ -222,14 +328,20 @@ pub(crate) fn probe_claude(command: &mut Command) -> Result<Vec<ModelOption>, St
             .map(|error| format!("Claude model listing failed: {error}"))
             .unwrap_or_else(|| "Claude returned no usable models".to_owned()));
     }
+    if let Some(status) = account {
+        *status = claude_account(command);
+    }
     Ok(models)
 }
 
 pub fn run_codex(command: &std::path::Path) -> Result<Vec<String>, String> {
-    probe_codex(&mut Command::new(command)).map(ids)
+    probe_codex(&mut Command::new(command), None).map(ids)
 }
 
-pub(crate) fn probe_codex(command: &mut Command) -> Result<Vec<ModelOption>, String> {
+pub(crate) fn probe_codex(
+    command: &mut Command,
+    account: Option<&mut AccountStatus>,
+) -> Result<Vec<ModelOption>, String> {
     let args = codex_arguments().map(str::to_owned);
     let output = run_probe(command, &args, |exchange| {
         exchange.send(CODEX_INITIALIZE)?;
@@ -239,10 +351,17 @@ pub(crate) fn probe_codex(command: &mut Command) -> Result<Vec<ModelOption>, Str
         })?;
         exchange.send(CODEX_INITIALIZED)?;
         exchange.send(CODEX_MODEL_LIST)?;
-        collect_until(exchange, |value| {
+        let listing = collect_until(exchange, |value| {
             value.get("id").and_then(Value::as_u64) == Some(2)
                 && (value.get("result").is_some() || value.get("error").is_some())
-        })
+        })?;
+        if let Some(status) = account {
+            *status = codex_account(exchange).unwrap_or_else(|e| match e {
+                ProbeError::Timeout(_) => AccountStatus::unknown("timeout"),
+                _ => AccountStatus::unknown("unavailable"),
+            });
+        }
+        Ok(listing)
     })
     .map_err(|error| format!("Codex model listing failed: {error}"))?;
     if output

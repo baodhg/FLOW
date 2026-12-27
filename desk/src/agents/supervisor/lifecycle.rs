@@ -8,6 +8,9 @@ use super::history::{LONG_AFTER, Policy};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AgentHealth {
+    #[cfg(target_os = "macos")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<super::RuntimeDiagnosis>,
     pub status: HealthStatus,
     pub sample_count: usize,
     pub stall_after_seconds: u64,
@@ -66,6 +69,8 @@ impl AgentHealth {
             },
         };
         Self {
+            #[cfg(target_os = "macos")]
+            runtime: None,
             status,
             sample_count: policy.sample_count,
             stall_after_seconds: policy.stall_after.as_secs(),

@@ -18,6 +18,20 @@ export function StatusBar({ label, segments, children }: { label: string; segmen
   const isShown = segments.some((segment) => segment.id === open);
 
   useEffect(() => {
+    const bar = root.current;
+    const host = bar?.closest<HTMLElement>(".fl-root");
+    if (!bar || !host) return;
+    const observer = new ResizeObserver(() => {
+      host.style.setProperty("--fl-status-height", `${bar.offsetHeight}px`);
+    });
+    observer.observe(bar, { box: "border-box" });
+    return () => {
+      observer.disconnect();
+      host.style.removeProperty("--fl-status-height");
+    };
+  }, []);
+
+  useEffect(() => {
     if (!isShown) return;
     panel.current?.focus();
     const onPointerDown = (event: PointerEvent) => {

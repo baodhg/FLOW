@@ -67,8 +67,8 @@ function report(): UsageReport {
   sample ??= sampleRows(now);
   const enabled = new Set(sources.filter((source) => source.enabled).map(({ agent }) => agent));
   const quotas: UsageQuota[] = [
-    { agent: "codex", window_minutes: 300, used_percent: 62, resets_at: now + 1.4 * HOUR, seen_at: now - 3 * MINUTE },
-    { agent: "codex", window_minutes: 10_080, used_percent: 38, resets_at: now + 76 * HOUR, seen_at: now - 3 * MINUTE },
+    { agent: "codex", scope: "codex", plan: "team", window_minutes: 300, used_percent: 62, resets_at: now + 1.4 * HOUR, seen_at: now - 3 * MINUTE },
+    { agent: "codex", scope: "codex", plan: "team", window_minutes: 10_080, used_percent: 38, resets_at: now + 76 * HOUR, seen_at: now - 3 * MINUTE },
   ];
   return { read_at: now, rows: sample.filter(({ agent }) => enabled.has(agent)), sources, quotas: quotas.filter(({ agent }) => enabled.has(agent)) };
 }

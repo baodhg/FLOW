@@ -9,7 +9,7 @@ use flow_local::runtime::LoopbackEndpoint;
 
 use super::registry::{AgentDefinition, AgentSettings};
 use crate::agent_launch::{AgentProfile, Family, Launch, ModelProbe};
-use crate::model_catalog::ModelOption;
+use crate::model_catalog::{AccountStatus, ModelOption};
 use crate::search_path::SearchPath;
 use crate::settings::SettingsFile;
 
@@ -70,6 +70,7 @@ impl CatalogTarget {
         agent: &AgentDefinition,
         circuit: &ModelCircuit,
     ) -> std::result::Result<Snapshot, String> {
+        let mut account = None;
         let (source, models) = match self {
             Self::Server(endpoint) => {
                 let endpoint = endpoint.clone()?;
@@ -91,14 +92,19 @@ impl CatalogTarget {
                         agent.program.display()
                     )
                 })?;
-                let models = probe(&mut profile.command(&stamp.executable)?)?;
+                if profile.covered {
+                    account = Some(AccountStatus::unknown("unavailable"));
+                }
+                let models = probe(&mut profile.command(&stamp.executable)?, account.as_mut())?;
                 if ProgramStamp::read(&stamp.executable).as_ref() != Some(stamp) {
                     return Err("the agent program changed during model discovery".into());
                 }
                 (format!("{} CLI", family.name()), models)
             }
         };
-        Snapshot::new(source, models)
+        let mut snapshot = Snapshot::new(source, models)?;
+        snapshot.account = account;
+        Ok(snapshot)
     }
 }
 
@@ -110,6 +116,7 @@ fn reason(error: Error) -> String {
 }
 
 pub(super) struct Snapshot {
+    pub(super) account: Option<AccountStatus>,
     pub(super) source: String,
     pub(super) models: Vec<ModelOption>,
     index: HashMap<String, usize>,
@@ -131,6 +138,7 @@ impl Snapshot {
                 duration.as_millis().min(u128::from(u64::MAX)) as u64
             });
         Ok(Self {
+            account: None,
             source,
             models,
             index,
@@ -160,10 +168,11 @@ pub(super) struct ModelCatalog {
 }
 
 impl ModelCatalog {
-    fn begin_refresh(&mut self, program: &Path, target: CatalogTarget) -> Arc<Refresh> {
-        let same_source = match (&self.target, &target) {
+    fn begin_refresh(&mut self, program: &Path, refresh: Arc<Refresh>) {
+        let target = &refresh.target;
+        let same_source = match (&self.target, target) {
             (Some(CatalogTarget::Program(_, old)), CatalogTarget::Program(_, new)) => old == new,
-            (Some(previous), _) => previous == &target,
+            (Some(previous), _) => previous == target,
             _ => false,
         };
         if self.program != program || !same_source {
@@ -173,17 +182,7 @@ impl ModelCatalog {
                 ..Self::default()
             };
         }
-        if let Some(refresh) = &self.pending
-            && refresh.target == target
-        {
-            return refresh.clone();
-        }
-        let refresh = Arc::new(Refresh {
-            target,
-            result: OnceLock::new(),
-        });
-        self.pending = Some(refresh.clone());
-        refresh
+        self.pending = Some(refresh);
     }
 
     fn finish_refresh(
@@ -276,10 +275,26 @@ impl Catalogs {
                     )
                 })?;
             let target = CatalogTarget::of(&definition, &settings, path);
+            let shareable =
+                matches!(&target, CatalogTarget::Program(Some(_), profile) if profile.covered);
             let refresh = catalogs
+                .iter()
+                .filter(|(key, catalog)| {
+                    (shareable || key.as_str() == name) && catalog.program == definition.program
+                })
+                .filter_map(|(_, catalog)| catalog.pending.as_ref())
+                .find(|pending| pending.target == target && pending.result.get().is_none())
+                .cloned()
+                .unwrap_or_else(|| {
+                    Arc::new(Refresh {
+                        target,
+                        result: OnceLock::new(),
+                    })
+                });
+            catalogs
                 .entry(name.to_owned())
                 .or_default()
-                .begin_refresh(&definition.program, target);
+                .begin_refresh(&definition.program, refresh.clone());
             (definition, refresh)
         };
         let result = refresh.result.get_or_init(|| {

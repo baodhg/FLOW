@@ -61,6 +61,8 @@ export interface ConfiguredAgent {
   choices: { models: string[]; model_options?: ModelOption[]; efforts: string[] } | null;
   speed?: AgentSpeed;
   selection_error?: string | null;
+  account?: { state: "signed_in" | "signed_out" | "timeout" | "unavailable" | "invalid_response"; plan: string | null } | null;
+  model_listing?: "listed" | "not_listed" | null;
   model_catalog_source: string;
   model_catalog_refreshed_at_ms: number | null;
   model_catalog_error: string | null;
@@ -103,7 +105,15 @@ export interface RecoveryAdvice {
   requires_confirmation: boolean;
 }
 
+export interface RuntimeDiagnosis {
+  activity: "computing" | "busy_without_progress" | "recent_activity" | "quiet"
+    | "waiting_for_input" | "turn_done" | "stall_suspected" | "output_closed" | "unknown";
+  sustained_cpu: boolean | null;
+  sustained_memory: boolean;
+}
+
 export interface AgentHealth {
+  runtime?: RuntimeDiagnosis;
   sample_count: number;
   stall_after_seconds: number;
   status: "active" | "quiet" | "working" | "long_running" | "waiting_for_input"

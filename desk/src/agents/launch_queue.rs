@@ -1,8 +1,11 @@
+pub(super) mod metrics;
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use super::AgentDefinition;
+use crate::agent_launch::{Network, uses_model_server};
 use flow_local::error::{Error, ErrorCode, Result};
 
 #[cfg(target_os = "macos")]
@@ -96,6 +99,11 @@ impl Budget {
 const MAX_STARTING: usize = 8;
 const MAX_SERVER_STARTS: usize = 2;
 const MAX_WAITING: usize = 64;
+const BORROW_AFTER: Duration = Duration::from_secs(1);
+const REPEAT_AFTER: Duration = Duration::from_millis(250);
+const RECOVERY: Duration = Duration::from_secs(5);
+const PRIORITY_AGE: Duration = Duration::from_secs(5);
+const MAX_WAIT: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
 pub(super) struct LaunchQueue {
@@ -106,12 +114,13 @@ pub(super) struct LaunchQueue {
 #[derive(Default)]
 struct State {
     budget: Budget,
-    active: usize,
+    history: metrics::History,
+    active: Vec<Request>,
+    grants: u64,
+    last_borrow: Option<(Resource, Instant)>,
     #[cfg(all(test, target_os = "macos"))]
     peak: usize,
-    resuming: bool,
     resume_keys: HashSet<String>,
-    server: usize,
     paused: usize,
     next: u64,
     preparing: HashSet<u64>,
@@ -141,16 +150,36 @@ impl Drop for Pending {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Resource {
+    Local,
+    Server,
+    Cloud(Arc<str>),
+}
+
+impl Resource {
+    pub(super) fn of(agent: &AgentDefinition) -> Self {
+        if uses_model_server(agent) {
+            Self::Server
+        } else if Network::of(agent) == Network::Local {
+            Self::Local
+        } else {
+            Self::Cloud(agent.provider.trim().to_lowercase().into())
+        }
+    }
+}
+
 struct Request {
+    since: Instant,
+    last_grant: u64,
     ticket: u64,
-    server: bool,
+    resource: Resource,
     origin: Origin,
 }
 
 pub(super) struct Slot<'a> {
     queue: &'a LaunchQueue,
-    server: bool,
-    origin: Origin,
+    ticket: u64,
     pub(super) waited: bool,
     pending: Option<Pending>,
 }
@@ -158,6 +187,133 @@ pub(super) struct Slot<'a> {
 pub(super) struct Pause<'a>(&'a LaunchQueue);
 
 impl State {
+    fn borrow_delay(&self, resource: &Resource, now: Instant) -> Duration {
+        match &self.last_borrow {
+            Some((group, at)) if group == resource && now.duration_since(*at) < RECOVERY => {
+                REPEAT_AFTER
+            }
+            _ => BORROW_AFTER,
+        }
+    }
+
+    fn spare_delay(&self, now: Instant, starting: usize) -> Option<Duration> {
+        if starting != MAX_STARTING || self.active.len() != MAX_STARTING / 2 {
+            return None;
+        }
+        let resource = &self.waiting.front()?.resource;
+        if !matches!(resource, Resource::Cloud(_))
+            || self
+                .active
+                .iter()
+                .chain(&self.waiting)
+                .any(|r| r.resource != *resource)
+        {
+            return None;
+        }
+        Some(self.borrow_delay(resource, now))
+    }
+
+    fn can_start(
+        &self,
+        request: &Request,
+        starting: usize,
+        server_limit: usize,
+        extra: bool,
+    ) -> bool {
+        if request.origin == Origin::Resume
+            && self.active.iter().any(|r| r.origin == Origin::Resume)
+        {
+            return false;
+        }
+        let limit = match request.resource {
+            Resource::Local => return true,
+            Resource::Cloud(_) => starting.div_ceil(2) + usize::from(extra),
+            Resource::Server => server_limit,
+        };
+        self.active
+            .iter()
+            .filter(|r| r.resource == request.resource)
+            .count()
+            < limit
+    }
+
+    fn select(&self, now: Instant, starting: usize, server_limit: usize) -> Option<usize> {
+        let spare = self.spare_delay(now, starting);
+        self.waiting
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| {
+                let age = now.duration_since(r.since);
+                age < MAX_WAIT
+                    && self.can_start(
+                        r,
+                        starting,
+                        server_limit,
+                        spare.is_some_and(|delay| age >= delay),
+                    )
+            })
+            .min_by_key(|(_, r)| {
+                if now.duration_since(r.since) >= PRIORITY_AGE {
+                    0
+                } else {
+                    r.last_grant
+                }
+            })
+            .map(|(index, _)| index)
+    }
+
+    fn grant(&mut self, mut request: Request, now: Instant) {
+        let outcome = if matches!(request.resource, Resource::Cloud(_))
+            && self.active.len() == MAX_STARTING / 2
+            && self.active.iter().all(|r| r.resource == request.resource)
+        {
+            self.last_borrow = Some((request.resource.clone(), now));
+            metrics::Outcome::Borrowed
+        } else {
+            metrics::Outcome::Granted
+        };
+        self.history.record(
+            &request.resource,
+            now.duration_since(request.since),
+            outcome,
+        );
+        self.grants += 1;
+        request.since = now;
+        request.last_grant = self.grants;
+        for peer in &mut self.waiting {
+            if peer.resource == request.resource {
+                peer.last_grant = self.grants;
+            }
+        }
+        self.active.push(request);
+    }
+
+    fn timeout(&self, request: &Request) -> Error {
+        let held = self
+            .active
+            .iter()
+            .any(|active| active.resource == request.resource && active.since <= request.since);
+        let reason = if held && matches!(request.resource, Resource::Cloud(_)) {
+            "another startup for this provider has held a slot throughout the wait"
+        } else if request.origin == Origin::Resume
+            && self
+                .active
+                .iter()
+                .any(|active| active.origin == Origin::Resume)
+        {
+            "another session is still resuming"
+        } else {
+            "no eligible startup slot became available"
+        };
+        Error::new(
+            ErrorCode::InvalidArgument,
+            format!(
+                "agent startup queue timed out after {} seconds: {reason}, retry manually",
+                MAX_WAIT.as_secs()
+            ),
+        )
+    }
+
     fn check_capacity(&self) -> Result<()> {
         if self.paused != 0 {
             return Err(Error::new(
@@ -192,7 +348,7 @@ impl LaunchQueue {
 
     pub(super) fn busy(&self) -> bool {
         let state = self.lock();
-        state.active != 0 || !state.waiting.is_empty() || !state.preparing.is_empty()
+        !state.active.is_empty() || !state.waiting.is_empty() || !state.preparing.is_empty()
     }
 
     pub(super) fn prepare(self: &Arc<Self>) -> Result<Pending> {
@@ -224,19 +380,24 @@ impl LaunchQueue {
         })
     }
 
-    pub(super) fn admit(&self, server: bool, origin: Origin, pending: Pending) -> Result<Slot<'_>> {
-        let mut slot = self.acquire(server, origin, Some(&pending), || true)?;
+    pub(super) fn admit(
+        &self,
+        resource: Resource,
+        origin: Origin,
+        pending: Pending,
+    ) -> Result<Slot<'_>> {
+        let mut slot = self.acquire(resource, origin, Some(&pending), || true)?;
         slot.pending = Some(pending);
         Ok(slot)
     }
 
-    pub(super) fn enter(&self, server: bool, origin: Origin) -> Result<Slot<'_>> {
-        self.acquire(server, origin, None, || true)
+    pub(super) fn enter(&self, resource: Resource, origin: Origin) -> Result<Slot<'_>> {
+        self.acquire(resource, origin, None, || true)
     }
 
     pub(super) fn acquire(
         &self,
-        server: bool,
+        resource: Resource,
         origin: Origin,
         pending: Option<&Pending>,
         ready: impl FnOnce() -> bool,
@@ -255,60 +416,84 @@ impl LaunchQueue {
         state.check_capacity()?;
         let ticket = state.next;
         state.next += 1;
+        let last_grant = state
+            .waiting
+            .iter()
+            .chain(&state.active)
+            .filter(|r| r.resource == resource)
+            .map(|r| r.last_grant)
+            .max()
+            .unwrap_or_default();
         state.waiting.push_back(Request {
+            since: Instant::now(),
+            last_grant,
             ticket,
-            server,
+            resource,
             origin,
         });
         let mut waited = false;
         loop {
-            if !state.waiting.iter().any(|r| r.ticket == ticket) {
+            let Some(request) = state.waiting.iter().find(|r| r.ticket == ticket) else {
                 return Err(cancelled());
+            };
+            let now = Instant::now();
+            let age = now.duration_since(request.since);
+            if age >= MAX_WAIT {
+                let error = state.timeout(request);
+                let group = request.resource.clone();
+                state
+                    .history
+                    .record(&group, age, metrics::Outcome::TimedOut);
+                state.waiting.retain(|r| r.ticket != ticket);
+                self.changed.notify_all();
+                return Err(error);
             }
             let (starting, server_limit) = state.budget.limits();
-            if state.active < starting
-                && let Some(index) = state.waiting.iter().position(|r| {
-                    (!r.server || state.server < server_limit)
-                        && (r.origin != Origin::Resume || !state.resuming)
-                })
+            if state.active.len() < starting
+                && let Some(index) = state.select(now, starting, server_limit)
                 && state.waiting[index].ticket == ticket
+                && let Some(request) = state.waiting.remove(index)
             {
-                state.waiting.remove(index);
-                state.active += 1;
+                state.grant(request, now);
                 #[cfg(all(test, target_os = "macos"))]
                 {
-                    state.peak = state.peak.max(state.active);
+                    state.peak = state.peak.max(state.active.len());
                 }
-                state.resuming |= origin == Origin::Resume;
-                state.server += usize::from(server);
                 self.changed.notify_all();
                 return Ok(Slot {
                     queue: self,
                     pending: None,
-                    server,
-                    origin,
+                    ticket,
                     waited,
                 });
             }
             waited = true;
-            state = if starting < MAX_STARTING {
-                let timeout = state.budget.remaining().unwrap_or_default();
-                self.changed
-                    .wait_timeout(state, timeout)
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .0
+            let mut timeout = if age < PRIORITY_AGE {
+                PRIORITY_AGE - age
             } else {
-                self.changed
-                    .wait(state)
-                    .unwrap_or_else(PoisonError::into_inner)
+                MAX_WAIT - age
             };
+            if let Some(delay) = state.spare_delay(now, starting)
+                && age < delay
+            {
+                timeout = timeout.min(delay - age);
+            }
+            if starting < MAX_STARTING {
+                timeout = timeout.min(state.budget.remaining().unwrap_or_default());
+            }
+            state = self
+                .changed
+                .wait_timeout(state, timeout)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
         }
     }
 
     pub(super) fn cancel(&self, id: u64) {
-        self.lock()
-            .waiting
-            .retain(|r| r.origin != Origin::Setup(id));
+        let mut state = self.lock();
+        let before = state.waiting.len();
+        state.waiting.retain(|r| r.origin != Origin::Setup(id));
+        state.history.cancelled += (before - state.waiting.len()) as u64;
         self.changed.notify_all();
     }
 
@@ -316,9 +501,10 @@ impl LaunchQueue {
         let mut state = self.lock();
         state.paused += 1;
         state.preparing.clear();
+        state.history.cancelled += state.waiting.len() as u64;
         state.waiting.clear();
         self.changed.notify_all();
-        while state.active != 0 {
+        while !state.active.is_empty() {
             state = self
                 .changed
                 .wait(state)
@@ -337,11 +523,7 @@ impl Drop for Pause<'_> {
 impl Drop for Slot<'_> {
     fn drop(&mut self) {
         let mut state = self.queue.lock();
-        state.active -= 1;
-        if self.origin == Origin::Resume {
-            state.resuming = false;
-        }
-        state.server -= usize::from(self.server);
+        state.active.retain(|request| request.ticket != self.ticket);
         self.queue.changed.notify_all();
     }
 }
@@ -360,6 +542,268 @@ mod tests {
         }
     }
 
+    fn cloud(provider: &str) -> Resource {
+        Resource::of(&AgentDefinition::new(
+            "alias",
+            std::path::Path::new("codex"),
+            provider,
+        ))
+    }
+
+    #[test]
+    fn tự_thức_để_mượn_một_suất_và_chừa_chỗ_cho_nhóm_khác() {
+        let queue = LaunchQueue::default();
+        let slots: Vec<_> = (0..4)
+            .map(|_| queue.enter(cloud("A"), Origin::New).unwrap())
+            .collect();
+        thread::scope(|scope| {
+            let start = Instant::now();
+            let worker = scope.spawn(|| queue.enter(cloud("A"), Origin::Setup(99)));
+            wait_for(|| !queue.lock().waiting.is_empty());
+            let deadline = start + Duration::from_secs(3);
+            while !worker.is_finished() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(5));
+            }
+            queue.cancel(99);
+            let fifth = worker.join().unwrap().expect("expected spare slot");
+            assert!(start.elapsed() >= Duration::from_secs(1));
+            assert!(fifth.waited);
+            let other = queue.enter(cloud("B"), Origin::New).unwrap();
+            assert!(!other.waited);
+            assert_eq!(queue.metrics().groups[&cloud("A")].active, 5);
+            let snapshot = queue.metrics();
+            assert_eq!(snapshot.total.borrowed, 1);
+            assert_eq!(snapshot.total.granted, 6);
+            assert_eq!(snapshot.groups[&cloud("B")].borrowed, 0);
+            assert_eq!(snapshot.total.timeout_rate(), Some(0.0));
+            eprintln!(
+                "provider A p95: {:?}",
+                queue.metrics().groups[&cloud("A")].p95
+            );
+        });
+        drop(slots);
+    }
+
+    #[test]
+    fn mượn_suất_có_ngưỡng_phục_hồi_và_tôn_trọng_tải_máy() {
+        let queue = LaunchQueue::default();
+        let _slots: Vec<_> = (0..4)
+            .map(|_| queue.enter(cloud("A"), Origin::New).unwrap())
+            .collect();
+        let mut state = queue.lock();
+        let now = Instant::now();
+        let request = |provider: &str, ticket| Request {
+            resource: cloud(provider),
+            ticket,
+            origin: Origin::New,
+            since: now,
+            last_grant: 0,
+        };
+        state.waiting.push_back(request("A", 50));
+        assert_eq!(state.select(now + Duration::from_millis(999), 8, 2), None);
+        let later = now + Duration::from_secs(1);
+        state.waiting.push_back(request("B", 51));
+        assert_eq!(state.select(later, 8, 2), Some(1));
+        state.waiting.pop_back();
+        assert_eq!(state.select(later, 8, 2), Some(0));
+        let first = state.waiting.pop_front().unwrap();
+        state.grant(first, later);
+        let mut next = request("A", 52);
+        next.since = later;
+        state.waiting.push_back(next);
+        let warm = later + Duration::from_millis(250);
+        assert_eq!(state.select(warm, 8, 2), None);
+        state.active.pop();
+        assert_eq!(state.select(warm, 8, 2), Some(0));
+        state.waiting[0].since = later + Duration::from_secs(6);
+        assert_eq!(state.select(warm + Duration::from_secs(6), 8, 2), None);
+        state.active.truncate(2);
+        assert_eq!(state.select(later + Duration::from_secs(8), 4, 1), None);
+    }
+
+    #[test]
+    fn đo_đúng_suất_theo_nhóm_và_loại_lượt_hủy_khỏi_mẫu_chờ() {
+        let queue = Arc::new(LaunchQueue::default());
+        let pending = queue.prepare().unwrap();
+        let slots: Vec<_> = (0..4)
+            .map(|_| queue.enter(cloud("A"), Origin::New).unwrap())
+            .collect();
+        let other = queue.enter(cloud("B"), Origin::New).unwrap();
+        thread::scope(|scope| {
+            let job = scope.spawn(|| queue.enter(cloud(" a "), Origin::Setup(77)).is_err());
+            wait_for(|| queue.lock().waiting.len() == 1);
+            let snapshot = queue.metrics();
+            queue.cancel(77);
+            assert!(job.join().unwrap());
+            assert_eq!(snapshot.preparing, 1);
+            assert_eq!(snapshot.total.waiting, 1);
+            assert_eq!(snapshot.total.active, 5);
+            assert_eq!(snapshot.groups[&cloud("A")].waiting, 1);
+            assert_eq!(snapshot.groups[&cloud("B")].active, 1);
+            assert_eq!(snapshot.groups[&cloud("A")].active, 4);
+        });
+        drop((slots, other, pending));
+        let snapshot = queue.metrics();
+        assert_eq!(snapshot.total.active, 0);
+        assert_eq!(snapshot.total.waiting, 0);
+        assert_eq!(snapshot.total.granted, 5);
+        assert_eq!(snapshot.total.timeout_rate(), Some(0.0));
+        assert_eq!(snapshot.cancelled, 1);
+    }
+
+    #[test]
+    fn luân_phiên_nhà_cung_cấp_và_giữ_thứ_tự_trong_từng_nhóm() {
+        let queue = LaunchQueue::default();
+        let first = queue.enter(cloud("A"), Origin::Resume).unwrap();
+        let order = Mutex::new(Vec::new());
+        thread::scope(|scope| {
+            for (index, provider) in ["A", "A", "B", "B", "C"].into_iter().enumerate() {
+                let (queue, order) = (&queue, &order);
+                scope.spawn(move || {
+                    let _slot = queue.enter(cloud(provider), Origin::Resume).unwrap();
+                    order.lock().unwrap().push(index);
+                });
+                wait_for(|| queue.lock().waiting.len() == index + 1);
+            }
+            drop(first);
+        });
+        assert_eq!(*order.lock().unwrap(), [2, 4, 0, 3, 1]);
+    }
+
+    #[test]
+    fn ưu_tiên_lượt_chờ_lâu_nhưng_không_vượt_giới_hạn() {
+        let queue = LaunchQueue::default();
+        let head = queue.enter(cloud("A"), Origin::Resume).unwrap();
+        let order = Mutex::new(Vec::new());
+        thread::scope(|scope| {
+            for (index, provider) in ["A", "B"].into_iter().enumerate() {
+                let (queue, order) = (&queue, &order);
+                scope.spawn(move || {
+                    let _slot = queue.enter(cloud(provider), Origin::Resume).unwrap();
+                    order.lock().unwrap().push(index);
+                });
+                wait_for(|| queue.lock().waiting.len() == index + 1);
+            }
+            {
+                let mut state = queue.lock();
+                state.waiting[0].since -= PRIORITY_AGE;
+                assert_eq!(
+                    state.select(Instant::now(), MAX_STARTING, MAX_SERVER_STARTS),
+                    None
+                );
+            }
+            drop(head);
+        });
+        assert_eq!(*order.lock().unwrap(), [0, 1]);
+    }
+
+    #[test]
+    fn hết_hạn_tự_thức_báo_suất_bị_giữ_và_trả_khóa_tiếp_tục() {
+        let queue = Arc::new(LaunchQueue::default());
+        let first = queue.enter(cloud("private-label"), Origin::Resume).unwrap();
+        let pending = queue.prepare_resume("past").unwrap();
+        thread::scope(|scope| {
+            let worker = scope.spawn(|| {
+                queue
+                    .admit(cloud("private-label"), Origin::Resume, pending)
+                    .err()
+            });
+            wait_for(|| queue.lock().waiting.len() == 1);
+            {
+                let mut state = queue.lock();
+                state.active[0].since -= MAX_WAIT;
+                state.waiting[0].since -= MAX_WAIT - Duration::from_millis(50);
+                queue.changed.notify_all();
+            }
+            let error = worker.join().unwrap().unwrap().to_string();
+            assert!(error.contains("timed out") && error.contains("provider"));
+            assert!(!error.contains("private-label"));
+            assert!(queue.lock().waiting.is_empty());
+            assert!(queue.prepare_resume("past").is_ok());
+            let metrics = queue.metrics();
+            assert_eq!(metrics.total.timeout_rate(), Some(0.5));
+            assert_eq!(metrics.groups[&cloud("private-label")].timed_out, 1);
+            assert!(queue.busy());
+        });
+        drop(first);
+        assert!(!queue.busy());
+    }
+
+    #[test]
+    fn không_đổ_lỗi_cho_lượt_bắt_đầu_sau_khi_đã_xếp_hàng() {
+        let queue = LaunchQueue::default();
+        let _slot = queue.enter(cloud("A"), Origin::New).unwrap();
+        let mut state = queue.lock();
+        state.active[0].since -= MAX_WAIT;
+        let waiting = Request {
+            ticket: 10,
+            resource: cloud("A"),
+            origin: Origin::New,
+            since: state.active[0].since - Duration::from_secs(1),
+            last_grant: 0,
+        };
+        assert!(!state.timeout(&waiting).to_string().contains("provider"));
+    }
+
+    #[test]
+    #[ignore = "waits for the full startup queue deadline"]
+    fn đo_thời_hạn_khi_không_có_tín_hiệu_đánh_thức() {
+        let queue = LaunchQueue::default();
+        let _first = queue.enter(cloud("A"), Origin::Resume).unwrap();
+        let start = Instant::now();
+        let error = queue.enter(cloud("A"), Origin::Resume).err().unwrap();
+        let elapsed = start.elapsed();
+        assert!(error.to_string().contains("provider"));
+        assert!(elapsed >= MAX_WAIT);
+        assert!(queue.lock().waiting.is_empty());
+        println!("queue timeout: {elapsed:?}");
+    }
+
+    #[test]
+    fn giới_hạn_theo_nhà_cung_cấp_khi_mở_nhiều_phiên() {
+        let queue = LaunchQueue::default();
+        let slots: Vec<_> = (0..4)
+            .map(|_| queue.enter(cloud("OpenAI"), Origin::New).unwrap())
+            .collect();
+        thread::scope(|scope| {
+            let resume = scope.spawn(|| {
+                queue
+                    .enter(cloud(" openai "), Origin::Resume)
+                    .unwrap()
+                    .waited
+            });
+            let setup = scope.spawn(|| queue.enter(cloud("OPENAI"), Origin::Setup(17)).is_err());
+            wait_for(|| queue.lock().waiting.len() == 2);
+            let other = queue.enter(cloud("Anthropic"), Origin::New).unwrap();
+            assert!(!other.waited);
+            queue.cancel(17);
+            assert!(setup.join().unwrap());
+            drop(slots);
+            assert!(resume.join().unwrap());
+        });
+        assert!(!queue.busy());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn giảm_suất_theo_tải_máy_vẫn_chừa_chỗ_cho_nhà_cung_cấp_khác() {
+        let queue = LaunchQueue::default();
+        queue.observe(Some(88.0), None);
+        let first = queue.enter(cloud("OpenAI"), Origin::New).unwrap();
+        let second = queue.enter(cloud("OpenAI"), Origin::New).unwrap();
+        thread::scope(|scope| {
+            let waiting = scope.spawn(|| queue.enter(cloud("OpenAI"), Origin::New).unwrap().waited);
+            wait_for(|| !queue.lock().waiting.is_empty() || waiting.is_finished());
+            let other = queue.enter(cloud("Anthropic"), Origin::New).unwrap();
+            drop(first);
+            assert!(waiting.join().unwrap());
+            assert!(!other.waited);
+        });
+        drop(second);
+        queue.observe(Some(98.0), None);
+        assert!(queue.enter(cloud("OpenAI"), Origin::New).is_ok());
+    }
+
     #[test]
     fn giữ_chỗ_trước_khi_tra_lịch_sử_và_nhả_khi_hủy_hoặc_hoàn_tất() {
         let queue = Arc::new(LaunchQueue::default());
@@ -368,7 +812,7 @@ mod tests {
         assert!(request().is_err());
         drop(lookup);
         let opening = queue
-            .admit(false, Origin::Resume, request().unwrap())
+            .admit(Resource::Local, Origin::Resume, request().unwrap())
             .unwrap();
         assert!(request().is_err());
         drop(opening);
@@ -379,54 +823,54 @@ mod tests {
     fn đủ_suất_model_vẫn_mở_được_cli_khác_và_hủy_đúng_phiên() {
         let queue = LaunchQueue::default();
         let slots: Vec<_> = (0..2)
-            .map(|_| queue.enter(true, Origin::New).unwrap())
+            .map(|_| queue.enter(Resource::Server, Origin::New).unwrap())
             .collect();
         thread::scope(|scope| {
-            let waiting = scope.spawn(|| queue.enter(true, Origin::Setup(42)).is_err());
+            let waiting = scope.spawn(|| queue.enter(Resource::Server, Origin::Setup(42)).is_err());
             wait_for(|| queue.lock().waiting.len() == 1);
-            let other = queue.enter(false, Origin::New).unwrap();
+            let other = queue.enter(Resource::Local, Origin::New).unwrap();
             queue.cancel(42);
             assert!(waiting.join().unwrap());
             drop(other);
         });
         drop(slots);
-        assert!(queue.enter(true, Origin::New).is_ok());
+        assert!(queue.enter(Resource::Server, Origin::New).is_ok());
     }
 
     #[test]
     fn từ_chối_lượt_thứ_65_đang_chờ_và_dừng_hết_không_mở_lại_lượt_cũ() {
         let queue = LaunchQueue::default();
         let slots: Vec<_> = (0..8)
-            .map(|_| queue.enter(false, Origin::New).unwrap())
+            .map(|_| queue.enter(Resource::Local, Origin::New).unwrap())
             .collect();
         thread::scope(|scope| {
             let waiting: Vec<_> = (0..64)
-                .map(|_| scope.spawn(|| queue.enter(false, Origin::New).is_err()))
+                .map(|_| scope.spawn(|| queue.enter(Resource::Local, Origin::New).is_err()))
                 .collect();
             wait_for(|| queue.lock().waiting.len() == 64);
-            assert!(queue.enter(false, Origin::New).is_err());
+            assert!(queue.enter(Resource::Local, Origin::New).is_err());
             let stopping = scope.spawn(|| queue.pause());
             wait_for(|| queue.lock().paused > 0);
-            assert!(queue.enter(false, Origin::New).is_err());
+            assert!(queue.enter(Resource::Local, Origin::New).is_err());
             drop(slots);
             drop(stopping.join().unwrap());
             for worker in waiting {
                 assert!(worker.join().unwrap());
             }
         });
-        assert!(queue.enter(false, Origin::New).is_ok());
+        assert!(queue.enter(Resource::Local, Origin::New).is_ok());
     }
 
     #[test]
     fn tiếp_tục_từng_phiên_theo_thứ_tự_mà_không_chặn_lượt_mới() {
         let queue = LaunchQueue::default();
-        let first = queue.enter(false, Origin::Resume).unwrap();
+        let first = queue.enter(Resource::Local, Origin::Resume).unwrap();
         thread::scope(|scope| {
-            let second = scope.spawn(|| queue.enter(false, Origin::Resume).unwrap());
+            let second = scope.spawn(|| queue.enter(Resource::Local, Origin::Resume).unwrap());
             wait_for(|| queue.lock().waiting.len() == 1);
-            let third = scope.spawn(|| queue.enter(false, Origin::Resume).unwrap());
+            let third = scope.spawn(|| queue.enter(Resource::Local, Origin::Resume).unwrap());
             wait_for(|| queue.lock().waiting.len() == 2);
-            assert!(!queue.enter(false, Origin::New).unwrap().waited);
+            assert!(!queue.enter(Resource::Local, Origin::New).unwrap().waited);
             drop(first);
             let next = second.join().unwrap();
             assert!(next.waited);
@@ -450,7 +894,7 @@ mod tests {
         agent.enabled = true;
         let queue = &supervisor.launches;
         let slots: Vec<_> = (0..MAX_STARTING)
-            .map(|_| queue.enter(false, Origin::New).unwrap())
+            .map(|_| queue.enter(Resource::Local, Origin::New).unwrap())
             .collect();
         thread::scope(|scope| {
             let waiting = scope.spawn(|| supervisor.start(&agent, "main".into(), root.path()));
@@ -480,9 +924,13 @@ mod tests {
         assert!(queue.busy());
         drop(queue.pause());
         assert!(!queue.busy());
-        assert!(queue.admit(false, Origin::Resume, pending).is_err());
+        assert!(
+            queue
+                .admit(Resource::Local, Origin::Resume, pending)
+                .is_err()
+        );
         let fresh = queue.prepare().unwrap();
-        assert!(queue.admit(false, Origin::Resume, fresh).is_ok());
+        assert!(queue.admit(Resource::Local, Origin::Resume, fresh).is_ok());
     }
 
     #[test]
@@ -492,7 +940,9 @@ mod tests {
         assert!(queue.prepare().is_err());
         drop(pending.pop());
         let replacement = queue.prepare().unwrap();
-        let slot = queue.admit(false, Origin::New, replacement).unwrap();
+        let slot = queue
+            .admit(Resource::Local, Origin::New, replacement)
+            .unwrap();
         assert!(queue.prepare().is_ok());
         drop(slot);
         drop(pending);
@@ -534,10 +984,10 @@ mod tests {
     fn tăng_suất_đánh_thức_lượt_chờ_mà_không_dừng_phiên_cũ() {
         use flow_local::monitor::Pressure::*;
         let queue = LaunchQueue::default();
-        let active = queue.enter(true, Origin::New).unwrap();
+        let active = queue.enter(Resource::Server, Origin::New).unwrap();
         queue.observe(Some(15.0), Some(Critical));
         thread::scope(|scope| {
-            let worker = scope.spawn(|| queue.enter(false, Origin::New).unwrap());
+            let worker = scope.spawn(|| queue.enter(Resource::Local, Origin::New).unwrap());
             wait_for(|| queue.lock().waiting.len() == 1);
             for _ in 0..3 {
                 queue.observe(Some(10.0), Some(Normal));
@@ -661,19 +1111,27 @@ mod tests {
     fn hạ_suất_không_thu_hồi_lượt_đã_cấp_và_giữ_giới_hạn_model() {
         use flow_local::monitor::Pressure::*;
         let queue = LaunchQueue::default();
-        let first = queue.enter(true, Origin::New).unwrap();
-        let second = queue.enter(true, Origin::New).unwrap();
+        let first = queue.enter(Resource::Server, Origin::New).unwrap();
+        let second = queue.enter(Resource::Server, Origin::New).unwrap();
         queue.observe(Some(88.0), Some(Normal));
         thread::scope(|scope| {
-            let waiting = scope.spawn(|| queue.enter(true, Origin::Setup(9)));
+            let waiting = scope.spawn(|| queue.enter(Resource::Server, Origin::Setup(9)));
             wait_for(|| queue.lock().waiting.len() == 1);
-            let other = queue.enter(false, Origin::New).unwrap();
+            let other = queue.enter(Resource::Local, Origin::New).unwrap();
             drop(first);
-            assert_eq!(queue.lock().server, 1);
+            assert_eq!(
+                queue
+                    .lock()
+                    .active
+                    .iter()
+                    .filter(|r| r.resource == Resource::Server)
+                    .count(),
+                1
+            );
             assert!(!waiting.is_finished());
             queue.observe(None, Some(Critical));
             drop(second);
-            assert_eq!(queue.lock().active, 1);
+            assert_eq!(queue.lock().active.len(), 1);
             assert!(!waiting.is_finished());
             drop(other);
             assert!(waiting.join().unwrap().unwrap().waited);
@@ -696,12 +1154,12 @@ mod tests {
     #[test]
     fn tự_mở_lượt_chờ_khi_mẫu_hết_hạn_dù_không_có_tín_hiệu_mới() {
         let queue = LaunchQueue::default();
-        let first = queue.enter(false, Origin::New).unwrap();
+        let first = queue.enter(Resource::Local, Origin::New).unwrap();
         queue.observe(Some(96.0), None);
         let (sent, received) = std::sync::mpsc::channel();
         thread::scope(|scope| {
             scope.spawn(|| {
-                let slot = queue.enter(false, Origin::New).unwrap();
+                let slot = queue.enter(Resource::Local, Origin::New).unwrap();
                 sent.send(slot.waited).unwrap();
             });
             wait_for(|| queue.lock().waiting.len() == 1);
