@@ -98,13 +98,23 @@ impl<'a> SearchQuery<'a> {
     }
 
     pub fn page(&self, files: &[SourceFile], limit: usize, cursor: Option<&str>) -> Result<Found> {
+        self.page_with_capped(files, limit, cursor, |_, _| {})
+    }
+
+    pub(crate) fn page_with_capped(
+        &self,
+        files: &[SourceFile],
+        limit: usize,
+        cursor: Option<&str>,
+        on_capped: impl FnMut(&str, Range<usize>),
+    ) -> Result<Found> {
         let listing = if self.added_terms().is_empty() {
             Listing::new(self.original, files)
         } else {
             Listing::new(&(self.original, self.added_terms()), files)
         };
         let offset = listing.offset(cursor)?;
-        let (ranked, capped) = rank(files, self);
+        let (ranked, capped) = rank(files, self, limit, on_capped);
         Ok(Found {
             page: listing.page(offset, limit, ranked.len()),
             hits: ranked.iter().skip(offset).take(limit).map(hit).collect(),
@@ -163,7 +173,7 @@ pub fn context_hits(
     limit: usize,
 ) -> ContextHits {
     let (ranked, capped) = SearchQuery::new(task)
-        .map(|query| rank(files, &query))
+        .map(|query| rank(files, &query, 0, |_, _| {}))
         .unwrap_or_default();
     let mut hits = Vec::new();
     let mut unavailable = 0;
@@ -236,7 +246,12 @@ pub fn context_hits(
     }
 }
 
-fn rank<'a>(files: &'a [SourceFile], query: &SearchQuery<'_>) -> (Vec<(f64, Chunk<'a>)>, usize) {
+fn rank<'a>(
+    files: &'a [SourceFile],
+    query: &SearchQuery<'_>,
+    limit: usize,
+    on_capped: impl FnMut(&str, Range<usize>),
+) -> (Vec<(f64, Chunk<'a>)>, usize) {
     let wanted = &query.wanted;
     let positions: HashMap<&str, usize> = wanted
         .iter()
@@ -297,7 +312,7 @@ fn rank<'a>(files: &'a [SourceFile], query: &SearchQuery<'_>) -> (Vec<(f64, Chun
             .then_with(|| left.file.path.cmp(&right.file.path))
             .then_with(|| left.start.cmp(&right.start))
     });
-    select_distinct(scored)
+    select_distinct(scored, limit, on_capped)
 }
 
 fn build_stems(files: &[SourceFile]) -> HashSet<String> {
@@ -433,7 +448,11 @@ fn score(chunk: &Chunk, rarity: &[f64], average: f64) -> f64 {
     chunk.file_weight * relevance * (1.0 + matched as f64 / rarity.len() as f64)
 }
 
-fn select_distinct(scored: Vec<(f64, Chunk<'_>)>) -> (Vec<(f64, Chunk<'_>)>, usize) {
+fn select_distinct(
+    scored: Vec<(f64, Chunk<'_>)>,
+    limit: usize,
+    mut on_capped: impl FnMut(&str, Range<usize>),
+) -> (Vec<(f64, Chunk<'_>)>, usize) {
     let mut taken: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
     let mut kept = Vec::new();
     let mut capped = 0;
@@ -446,6 +465,9 @@ fn select_distinct(scored: Vec<(f64, Chunk<'_>)>) -> (Vec<(f64, Chunk<'_>)>, usi
             continue;
         }
         if ranges.len() == MAX_HITS_PER_FILE {
+            if kept.len() < limit {
+                on_capped(&chunk.file.path, chunk.start..chunk.end);
+            }
             capped += 1;
             continue;
         }

@@ -61,6 +61,7 @@ pub(crate) struct View {
     pub shortened: usize,
     pub capped: usize,
     pub query: Option<String>,
+    pub read_hints: String,
     supplement_lines: usize,
     lines: BTreeMap<String, BTreeSet<usize>>,
 }
@@ -170,8 +171,17 @@ impl Operation {
         match self {
             Self::Search { query } => {
                 let search = SearchQuery::new(&query).map_err(|_| "invalid keyword query")?;
+                let mut hints: Vec<(String, std::ops::Range<usize>)> = Vec::new();
                 let found = search
-                    .page(files, limit.min(32), None)
+                    .page_with_capped(files, limit.min(32), None, |path, lines| {
+                        if hints.len() < 2
+                            && !hints.iter().any(|(prior, range)| {
+                                prior == path && range.start < lines.end && lines.start < range.end
+                            })
+                        {
+                            hints.push((path.to_owned(), lines));
+                        }
+                    })
                     .map_err(|_| "invalid keyword query")?;
                 view.capped = found.capped;
                 view.omitted = found.page.total - found.hits.len();
@@ -186,6 +196,27 @@ impl Operation {
                     lines.sort_unstable();
                     for n in lines {
                         view.line(file, n, LineMode::Preview)
+                    }
+                }
+                for (path, lines) in hints {
+                    let Some(shown) = view.lines.get(&path) else {
+                        continue;
+                    };
+                    if (lines.start + 1..=lines.end).all(|n| shown.contains(&n)) {
+                        continue;
+                    }
+                    let hint = format!(
+                        "\nMore matches (read before citing): {path}:{}-{}",
+                        lines.start + 1,
+                        lines.end
+                    );
+                    if view.text.chars().count()
+                        + view.read_hints.chars().count()
+                        + hint.chars().count()
+                        + COUNTER_SPACE
+                        <= RESULT_CHARS
+                    {
+                        view.read_hints.push_str(&hint);
                     }
                 }
                 view.query = Some(query);
@@ -332,5 +363,48 @@ mod tests {
         assert_eq!(view.shortened, 1);
         assert_eq!(view.omitted, 3);
         assert_eq!(view.lines["worker.rs"], BTreeSet::from([3, 4, 5, 7]));
+    }
+
+    #[test]
+    fn chỉ_gợi_ý_hai_khoảng_không_chồng_lấp_trước_khi_đủ_kết_quả() {
+        let file = SourceFile {
+            path: "events.rs".into(),
+            lines: vec!["event".into(); 296],
+        };
+        for (limit, expected) in [(1, 0), (2, 0), (3, 2)] {
+            let view = Operation::Search {
+                query: "event".into(),
+            }
+            .run(std::slice::from_ref(&file), limit)
+            .unwrap();
+            assert_eq!(view.read_hints.matches("More matches").count(), expected);
+            if limit == 3 {
+                assert!(view.read_hints.contains("events.rs:129-168"));
+                assert!(
+                    view.read_hints.contains("events.rs:193-232"),
+                    "{}",
+                    view.read_hints
+                );
+                assert!(!view.lines["events.rs"].contains(&129));
+            }
+        }
+    }
+
+    #[test]
+    fn không_gợi_ý_lại_hằng_đã_hiện_đủ_trong_phần_định_nghĩa() {
+        let function = format!("fn run() {{\n{}}}\n", "    renew(PLAN_CODE);\n".repeat(19));
+        let text = format!("{function}{function}const PLAN_CODE: &str = \"renew\";");
+        let file = SourceFile {
+            path: "worker.rs".into(),
+            lines: text.lines().map(str::to_owned).collect(),
+        };
+        let view = Operation::Search {
+            query: "renew".into(),
+        }
+        .run(&[file], 8)
+        .unwrap();
+        assert!(view.lines["worker.rs"].contains(&43));
+        assert_eq!(view.capped, 1);
+        assert!(view.read_hints.is_empty(), "{}", view.read_hints);
     }
 }
