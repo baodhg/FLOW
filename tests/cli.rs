@@ -896,6 +896,46 @@ fn không_ghi_nhận_bổ_sung_vượt_ngân_sách() {
 }
 
 #[test]
+fn đối_chiếu_gộp_vùng_gần_nhau_và_chỉ_đánh_dấu_dòng_được_dẫn_của_từng_ý() {
+    let repo = repository();
+    let guard = format!("{}condition", "a".repeat(310));
+    fs::write(
+        repo.path().join("loan0.rs"),
+        format!("{guard}\nreturn early\nother branch\nreturn late\n"),
+    )
+    .unwrap();
+    let draft = serde_json::json!({"answered":true,"statements":[
+        {"text":"Two outcomes","evidence":[
+            {"path":"loan0.rs","start_line":4,"end_line":4},
+            {"path":"loan0.rs","start_line":2,"end_line":2}
+        ]},
+        {"text":"Guard","evidence":[{"path":"loan0.rs","start_line":1,"end_line":1}]}
+    ]});
+    let verdict = serde_json::json!({"verdicts":[
+        {"supported":true,"reason":"two returns"},
+        {"supported":true,"reason":"guard"}
+    ],"missing":[]});
+    let (out, req) = question(
+        &repo,
+        vec![read_lines(4), ("answer", draft), ("audit", verdict)],
+    );
+    let audit = req[2]["messages"][1]["content"].as_str().unwrap();
+    let (outcomes, condition) = audit.split_once("Statement 2:").unwrap();
+    assert_eq!(outcomes.matches("loan0.rs").count(), 1);
+    assert!(outcomes.contains(">2|return early\n 3|other branch\n>4|return late"));
+    assert!(!outcomes.contains("condition"));
+    assert!(condition.contains(&format!(">1|{guard}\n 2|return early")));
+    assert_eq!(out["data"]["shortened_lines"], 1);
+    assert_eq!(
+        out["data"]["statements"][0]["citations"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[test]
 fn đọc_dẫn_và_đối_chiếu_trọn_dòng_365_ký_tự() {
     let repo = repository();
     let line = format!("{}proof", "đ".repeat(360));
