@@ -479,6 +479,7 @@ fn steps_with_context(
         if r.get("temperature").is_none() {
             let text = r.to_string();
             let prompt = if text.contains("overflow-test")
+                || (text.contains("audit-budget") && text.contains("counterexample"))
                 || (text.contains("hint-budget")
                     && text.contains("More matches (read before citing)"))
             {
@@ -626,10 +627,17 @@ fn từ_chối_suy_nghĩ_thiếu_vượt_trần_hoặc_lẫn_vào_đáp_án() {
 }
 
 fn question(repo: &TempDir, calls: Vec<(&'static str, Value)>) -> (Value, Vec<Value>) {
+    ask_question(repo, "renew loan", calls)
+}
+fn ask_question(
+    repo: &TempDir,
+    text: &str,
+    calls: Vec<(&'static str, Value)>,
+) -> (Value, Vec<Value>) {
     let (server, rx) = steps(calls);
     let output = run(
         repo.path(),
-        &["ask", "renew loan", "--server", &server, "--json", "-vv"],
+        &["ask", text, "--server", &server, "--json", "-vv"],
     );
     let value = json(&output);
     assert!(!format!("{value}{}", stderr(&output)).contains("private-thought"));
@@ -897,6 +905,120 @@ fn không_ghi_nhận_bổ_sung_vượt_ngân_sách() {
     assert_eq!(out["data"]["sources"], serde_json::json!([]));
     assert_eq!(out["data"]["status"], "insufficient");
     assert!(!format!("{req:?}").contains("overflow-test"));
+}
+
+#[test]
+fn đối_chiếu_theo_điều_kiện_khi_hỏi_về_nhánh() {
+    let repo = repository();
+    for (text, source, expected) in [
+        ("Which branch allows renewal?", "return renew();", true),
+        ("Check both branches", "if active { return true; }", true),
+        ("Nhánh nào cho phép gia hạn?", "return active;", true),
+        ("What is branch_id?", "return active;", false),
+        ("Which branch?", "active || reopened", false),
+        ("Which branch?", "return_value = 1;\nreturn true;", false),
+    ] {
+        fs::write(repo.path().join("loan0.rs"), source).unwrap();
+        let (_, requests) = ask_question(
+            &repo,
+            text,
+            vec![read_lines(1), ("answer", answer(1)), review(true)],
+        );
+        let input = requests[2]["messages"][1]["content"].as_str().unwrap();
+        assert_eq!(
+            input.contains("Apply the actual conditions to the inputs"),
+            expected,
+            "{input}"
+        );
+        assert!(input.contains(text));
+    }
+}
+
+#[test]
+fn đối_chiếu_tìm_phản_ví_dụ_và_giữ_ý_đã_thu_hẹp_phạm_vi() {
+    let repo = repository();
+    fs::write(
+        repo.path().join("loan0.rs"),
+        "if version == 1.2 || version == 1.3 { return renew(); }\nif version == 1.4 { return renew(); }\n",
+    )
+    .unwrap();
+    let mut exclusive = answer(1);
+    exclusive["statements"][0]["text"] = "Only version 1.2 or 1.3 can renew.".into();
+    let mut corrected = answer(1);
+    corrected["statements"][0]["text"] = "Version 1.2 or 1.3 can renew.".into();
+    let rejection = serde_json::json!({"verdicts":[
+        {"supported":false,"reason":"Version 1.4 can also renew."}
+    ],"missing":[]});
+    let (out, req) = question(
+        &repo,
+        vec![
+            read_lines(1),
+            ("answer", exclusive),
+            ("audit", rejection),
+            ("answer", corrected),
+            review(true),
+        ],
+    );
+    let comparison = req[2]["messages"][1]["content"].as_str().unwrap();
+    assert!(comparison.contains("counterexample"), "{comparison}");
+    assert!(comparison.contains(">1|if version == 1.2"));
+    assert!(comparison.contains("\n 2|if version == 1.4"));
+    assert!(req[3].to_string().contains("Version 1.4 can also renew."));
+    let data = &out["data"];
+    assert_eq!(
+        data["statements"][0]["text"],
+        "Version 1.2 or 1.3 can renew."
+    );
+    assert_eq!(data["statements"][0]["citations"][0]["end_line"], 1);
+    assert_eq!(data["sources"], serde_json::json!(["loan0.rs:1-1"]));
+}
+
+#[test]
+fn đối_chiếu_chỉ_nhắc_phạm_vi_của_từng_ý_khi_có_từ_riêng() {
+    let mut draft = answer(1);
+    let mut plain = draft["statements"][0].clone();
+    plain["text"] = "The read_only and onlyActive fields are optional.".into();
+    draft["statements"][0]["text"] = "CHI\u{309} cho phép gia hạn hoặc mở lại.".into();
+    draft["statements"].as_array_mut().unwrap().push(plain);
+    let mut limited = answer(1)["statements"][0].clone();
+    limited["text"] = "Với hồ sơ mở, chỉ một ngày được phép. A hoặc B.".into();
+    draft["statements"].as_array_mut().unwrap().push(limited);
+    let verdict = serde_json::json!({"verdicts":[
+        {"supported":true,"reason":"guard"},
+        {"supported":true,"reason":"optional fields"},
+        {"supported":true,"reason":"limited scope"}
+    ],"missing":[]});
+    let (_, req) = question(
+        &repository(),
+        vec![read_lines(1), ("answer", draft), ("audit", verdict)],
+    );
+    let audit = req[2]["messages"][1]["content"].as_str().unwrap();
+    let (first, second) = audit.split_once("Statement 2:").unwrap();
+    assert!(first.contains("CHI\u{309} cho phép"));
+    assert_eq!(first.matches("counterexample").count(), 1);
+    assert!(!second.contains("counterexample"));
+}
+
+#[test]
+fn đối_chiếu_bỏ_lời_nhắc_phụ_trước_khi_báo_hết_ngân_sách() {
+    let mut draft = answer(1);
+    draft["statements"][0]["text"] = "Only renew or reopen within audit-budget.".into();
+    let repo = repository();
+    fs::write(repo.path().join("loan0.rs"), "return renew();").unwrap();
+    let (out, req) = ask_question(
+        &repo,
+        "Which branch allows renewal?",
+        vec![read_lines(1), ("answer", draft), review(true)],
+    );
+    assert_eq!(req.len(), 3);
+    let comparison = req[2]["messages"][1]["content"].as_str().unwrap();
+    assert!(comparison.contains("Only renew or reopen within audit-budget."));
+    assert!(comparison.contains(">1|"));
+    assert!(!comparison.contains("counterexample"));
+    assert!(!comparison.contains("Apply the actual conditions to the inputs"));
+    assert!(comparison.contains("Which branch allows renewal?"));
+    assert_eq!(out["data"]["status"], "answered");
+    assert_eq!(out["data"]["limits"], serde_json::json!([]));
 }
 
 #[test]
