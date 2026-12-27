@@ -9,7 +9,7 @@ use flow_local::runtime::LoopbackEndpoint;
 
 use super::registry::{AgentDefinition, AgentSettings};
 use crate::agent_launch::{AgentProfile, Family, Launch, ModelProbe};
-use crate::model_catalog::ModelOption;
+use crate::model_catalog::{AccountStatus, ModelOption};
 use crate::search_path::SearchPath;
 use crate::settings::SettingsFile;
 
@@ -70,6 +70,7 @@ impl CatalogTarget {
         agent: &AgentDefinition,
         circuit: &ModelCircuit,
     ) -> std::result::Result<Snapshot, String> {
+        let mut account = None;
         let (source, models) = match self {
             Self::Server(endpoint) => {
                 let endpoint = endpoint.clone()?;
@@ -91,14 +92,19 @@ impl CatalogTarget {
                         agent.program.display()
                     )
                 })?;
-                let models = probe(&mut profile.command(&stamp.executable)?)?;
+                if AgentProfile::covers(agent) {
+                    account = Some(AccountStatus::unknown("unavailable"));
+                }
+                let models = probe(&mut profile.command(&stamp.executable)?, account.as_mut())?;
                 if ProgramStamp::read(&stamp.executable).as_ref() != Some(stamp) {
                     return Err("the agent program changed during model discovery".into());
                 }
                 (format!("{} CLI", family.name()), models)
             }
         };
-        Snapshot::new(source, models)
+        let mut snapshot = Snapshot::new(source, models)?;
+        snapshot.account = account;
+        Ok(snapshot)
     }
 }
 
@@ -110,6 +116,7 @@ fn reason(error: Error) -> String {
 }
 
 pub(super) struct Snapshot {
+    pub(super) account: Option<AccountStatus>,
     pub(super) source: String,
     pub(super) models: Vec<ModelOption>,
     index: HashMap<String, usize>,
@@ -131,6 +138,7 @@ impl Snapshot {
                 duration.as_millis().min(u128::from(u64::MAX)) as u64
             });
         Ok(Self {
+            account: None,
             source,
             models,
             index,

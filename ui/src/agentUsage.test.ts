@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bucketsOf, cacheShare, changeFromBefore, compact, dotCounts, groupBy, niceStep, partsOf, placeOf, quotaState, rowsIn, workOf } from "./agentUsage.ts";
+import { bucketsOf, cacheShare, changeFromBefore, compact, dotCounts, groupBy, niceStep, partsOf, placeOf, quotaKey, quotaRemaining, quotaState, rowsIn, workOf } from "./agentUsage.ts";
 import type { UsageRow } from "./agentUsage.ts";
 
 const NOW = new Date(2026, 11, 25, 11, 20).getTime();
@@ -90,4 +90,15 @@ test("số chấm làm tròn theo tổng, cột có số luôn có ít nhất m�
   assert.deepEqual(dotCounts([0, 0], 1), [0, 0]);
   assert.equal(niceStep(1_300, 13), 100);
   assert.equal(niceStep(1_301, 13), 200);
+});
+
+test("hạn mức chỉ tính phần còn lại khi ảnh đúng thời điểm và tách đúng gói", () => {
+  const q = { agent: "codex", scope: "codex", plan: "pro", window_minutes: 300, used_percent: 80, resets_at: NOW + 60000, seen_at: NOW };
+  assert.equal(quotaRemaining(q, NOW), 20);
+  assert.equal(quotaRemaining({ ...q, used_percent: 100 }, NOW), 0);
+  assert.equal(quotaRemaining(q, NOW - 1), null);
+  assert.equal(quotaRemaining(q, q.resets_at), null);
+  assert.equal(quotaRemaining({ ...q, seen_at: NOW - 660000 }, NOW), null);
+  assert.notEqual(quotaKey(q), quotaKey({ ...q, plan: "team" }));
+  assert.notEqual(quotaKey(q), quotaKey({ ...q, scope: "codex_spark" }));
 });

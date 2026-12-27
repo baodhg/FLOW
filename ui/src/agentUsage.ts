@@ -35,6 +35,8 @@ export interface UsageSource {
 }
 
 export interface UsageQuota {
+  scope?: string;
+  plan?: string | null;
   agent: string;
   window_minutes: number;
   used_percent: number;
@@ -183,7 +185,7 @@ export function cacheShare(rows: UsageTokens[]): number | null {
 
 export type QuotaState = "fresh" | "old" | "reset";
 
-export const quotaState = ({ resets_at, seen_at }: UsageQuota, now: number): QuotaState => (resets_at <= now ? "reset" : now - seen_at > 10 * 60_000 ? "old" : "fresh");
+export const quotaState = ({ resets_at, seen_at }: UsageQuota, now: number): QuotaState => (resets_at <= now ? "reset" : seen_at > now || now - seen_at > 10 * 60_000 ? "old" : "fresh");
 
 export function compact(value: number): string {
   const steps: [number, string][] = [[1e9, "B"], [1e6, "M"], [1e3, "K"]];
@@ -214,4 +216,11 @@ export function dotCounts(values: number[], unit: number): number[] {
     drawn = upTo;
     return own;
   });
+}
+
+export const quotaKey = (q: UsageQuota) => JSON.stringify([q.agent, q.scope ?? "default", q.plan ?? null, q.window_minutes]);
+
+export function quotaRemaining(q: UsageQuota, now: number): number | null {
+  if (quotaState(q, now) !== "fresh" || !(q.used_percent >= 0 && q.used_percent <= 100)) return null;
+  return 100 - q.used_percent;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { REST, amountOf, bucketsOf, cacheShare, changeFromBefore, compact, dotCounts, groupBy, niceStep, partsOf, placeOf, quotaState, rowsIn, tokenAmount } from "../agentUsage";
+import { REST, amountOf, bucketsOf, cacheShare, changeFromBefore, compact, dotCounts, groupBy, niceStep, partsOf, placeOf, quotaKey, quotaRemaining, quotaState, rowsIn, tokenAmount } from "../agentUsage";
 import type { Bucket, Group, Measure, Part, Period, Split, UsageQuota, UsageReport, UsageRow } from "../agentUsage";
 import { readAgentUsage, setUsageSource, toFailure } from "../core";
 import type { Failure } from "../core";
@@ -310,6 +310,12 @@ function Places({ view }: { view: View }) {
 }
 
 function Quotas({ report }: { report: UsageReport }) {
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    if (!report.quotas.length) return;
+    const timer = window.setInterval(() => setClock(Date.now()), 15000);
+    return () => window.clearInterval(timer);
+  }, [report.quotas]);
   const agents = report.sources.filter((source) => source.enabled);
   return (
     <article className="fl-card au-list au-quotas">
@@ -322,7 +328,7 @@ function Quotas({ report }: { report: UsageReport }) {
             <AgentBrandIcon family={source.agent} />
             {source.agent}
           </h3>
-          <QuotaList quotas={report.quotas.filter((quota) => quota.agent === source.agent)} agent={source.agent} now={report.read_at} />
+          <QuotaList quotas={report.quotas.filter((quota) => quota.agent === source.agent)} agent={source.agent} now={Math.max(report.read_at, clock)} />
         </section>
       ))}
     </article>
@@ -335,12 +341,16 @@ function QuotaList({ quotas, agent, now }: { quotas: UsageQuota[]; agent: string
     <div className="au-quota-list">
       {quotas.map((quota) => {
         const state = quotaState(quota, now);
-        const label = WINDOWS[quota.window_minutes] ?? untilText(now + quota.window_minutes * MINUTE, now);
+        const duration = WINDOWS[quota.window_minutes] ?? untilText(now + quota.window_minutes * MINUTE, now);
+        const scope = quota.scope === "codex_spark" || quota.scope === "codex-spark" ? "Spark" : quota.scope;
+        const plan = quota.plan && quota.plan.charAt(0).toUpperCase() + quota.plan.slice(1);
+        const label = [duration, scope === "default" ? null : scope === "codex" ? "Codex" : scope, plan].filter(Boolean).join(" · ");
+        const remaining = quotaRemaining(quota, now);
         return (
-          <div key={quota.window_minutes} className="au-quota" data-state={state}>
+          <div key={quotaKey(quota)} className="au-quota" data-state={state}>
             <span>{label}</span>
-            <b>{state === "reset" ? "–" : `${quota.used_percent}%`}</b>
-            <span className="au-gauge" role="meter" aria-label={`${agent} ${label}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={state === "reset" ? 0 : quota.used_percent}>
+            <b data-tip={remaining === null ? undefined : `Còn ${Number(remaining.toFixed(2))}% khi chụp`}>{state === "reset" ? "–" : `${quota.used_percent}%`}</b>
+            <span className="au-gauge" role={state === "reset" ? undefined : "meter"} aria-label={`${agent} ${label}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={state === "reset" ? undefined : quota.used_percent}>
               {Array.from({ length: 40 }, (_, index) => (
                 <i key={index} data-on={(state !== "reset" && index < Math.round(quota.used_percent * 0.4)) || undefined} />
               ))}
