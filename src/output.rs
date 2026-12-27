@@ -121,6 +121,15 @@ impl Warning {
         }
     }
 
+    pub fn context_limit(count: usize) -> Option<Self> {
+        (count > 0).then(|| {
+            Self::new(
+                WarningCode::ResultsCapped,
+                format!("Ranked excerpts beyond the context limit: {count}"),
+            )
+        })
+    }
+
     pub fn from_ask(
         report: &AskReport,
         budget: usize,

@@ -2,7 +2,7 @@ use crate::context::assemble;
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::harness::{Harness, has_project_profile};
 use crate::output::{Failure, Request, Success, Warning, WarningCode, WorkspaceSummary};
-use crate::search::{search_page, search_with_counts};
+use crate::search::{context_hits, search_page};
 use crate::workspace::{SkipReason, Workspace, safe_source_label};
 use schemars::{JsonSchema, schema_for};
 use serde::Deserialize;
@@ -215,14 +215,15 @@ fn context(grant: &Grant, request: &Request, args: Value) -> Result<Success<Valu
     )?;
     let mut workspace = scan(grant)?;
     let (source, restricted) = scoped_harness(grant, task, &mut workspace)?;
-    let (hits, capped) = search_with_counts(&workspace.files, task, limit);
-    let pack = assemble(task, &source, &hits, budget).map_err(|error| {
+    let found = context_hits(&workspace.files, task, &[], limit);
+    let pack = assemble(task, &source, &found.hits, budget).map_err(|error| {
         Error::new(
             error.code,
             "the task or required rules exceed the context budget",
         )
     })?;
-    let mut warnings = search_warnings(&workspace, capped, hits.is_empty());
+    let mut warnings = search_warnings(&workspace, found.capped, found.hits.is_empty());
+    warnings.extend(Warning::context_limit(found.ranked_over_limit));
     if restricted > 0 {
         warnings.push(Warning::new(
             WarningCode::ContextOmitted,

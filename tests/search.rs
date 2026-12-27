@@ -805,3 +805,48 @@ fn phân_biệt_chu_kỳ_và_chữ_ký_khi_có_dấu() {
     assert_eq!(paths("chu kỳ"), ["a.rs"]);
     assert_eq!(paths("chu ky"), ["a.rs", "b.rs"]);
 }
+
+#[test]
+fn ngữ_cảnh_đếm_đoạn_vượt_giới_hạn_sau_khi_ưu_tiên_tệp() {
+    let root = TempDir::new().unwrap();
+    for path in ["a.rs", "b.rs", "c.rs"] {
+        write(root.path(), path, "fn needle() {}");
+    }
+    write(root.path(), "other.rs", "fn other() {}");
+    for (limit, paths, count) in [
+        ("1", &[][..], 2),
+        ("3", &[], 0),
+        ("1", &["b.rs", "./b.rs"], 2),
+        ("1", &["other.rs"], 3),
+        ("2", &["other.rs", "b.rs"], 2),
+    ] {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_flow-local"));
+        command
+            .args(["context", "needle", "--json", "--limit", limit, "--repo"])
+            .arg(root.path())
+            .arg("--harness")
+            .arg(root.path().join("missing"));
+        for path in paths {
+            command.args(["--path", path]);
+        }
+        let output = command.output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(result["data"]["context"]["omitted"], serde_json::json!([]));
+        let warnings: Vec<_> = result["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|warning| warning["code"] == "results_capped")
+            .collect();
+        if count == 0 {
+            assert!(warnings.is_empty());
+        } else {
+            assert_eq!(warnings.len(), 1, "{limit} {paths:?}");
+            assert_eq!(
+                warnings[0]["message"],
+                format!("Ranked excerpts beyond the context limit: {count}")
+            );
+        }
+    }
+}

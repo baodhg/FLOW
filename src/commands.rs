@@ -715,6 +715,7 @@ fn context(
     }
     warnings.extend(omitted_warning(&context.omitted));
     warnings.extend(capped_warning(found.capped));
+    warnings.extend(Warning::context_limit(found.ranked_over_limit));
     let mut answer = Answer::new(&workspace, &ContextReport { harness, context }, text)?;
     answer.warnings.extend(warnings);
     Ok(answer)
