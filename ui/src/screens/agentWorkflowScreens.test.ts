@@ -12,6 +12,7 @@ interface Screens {
   ActivityList: Component;
   AgentRequest: Component;
   FailureNotice: Component;
+  LaunchNotice: Component;
   HandoffRelay: Component;
   ReviewMark: Component;
   SidebarLists: Component;
@@ -25,7 +26,7 @@ const { outputFiles } = buildSync({
   export { renderToStaticMarkup } from "react-dom/server.edge";
   export { ActivityList, SidebarLists } from "./ActivityList";
   export { AgentRequest } from "./AgentRequest";
-  export { FailureNotice } from "./FailureNotice";
+  export { FailureNotice, LaunchNotice } from "./FailureNotice";
   export { HandoffRelay } from "./HandoffRelay";
   export { ReviewMark } from "./AgentParts";
   export { WorktreeTree } from "./WorktreeTree";
@@ -181,4 +182,26 @@ test("yêu cầu bị từ chối thì nêu ngay nguyên nhân của lõi", () =
   const markup = draw(screens.FailureNotice, { title: "Chưa tìm được", failure: { error: { code: "invalid_argument", message, hint: null, causes: [] }, meta: { request_id: "1" } } });
   const beforeDetails = markup.split("<details")[0]!;
   assert.ok(beforeDetails.includes(message));
+});
+
+test("Escape ở cảnh báo mở phiên chỉ lùi một bước và không đóng hộp tạo phiên", () => {
+  let dismissed = 0;
+  let stopped = 0;
+  let prevented = 0;
+  const notice = {
+    issue: { failure: { error: { code: "model_loading", message: "Loading", causes: [] }, meta: {} }, failedAt: 0 },
+    action: "Tạo phiên", detail: "Thử lại", disabled: false, retry: nothing, settings: nothing,
+    dismiss: () => dismissed++,
+  };
+  let keyDown: (event: Props) => void = () => assert.fail("Thiếu xử lý bàn phím");
+  draw(() => {
+    const element = screens.LaunchNotice(notice);
+    keyDown = element.props.onKeyDown as (event: Props) => void;
+    return element;
+  }, {});
+  const press = (key: string) => keyDown({ key, stopPropagation: () => stopped++, preventDefault: () => prevented++ });
+  press("Tab");
+  assert.deepEqual([dismissed, stopped, prevented], [0, 0, 0]);
+  press("Escape");
+  assert.deepEqual([dismissed, stopped, prevented], [1, 1, 1]);
 });
