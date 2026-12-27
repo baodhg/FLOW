@@ -462,6 +462,7 @@ pub fn ask_with_steps(
         json!({"role":"user","content":context.text}),
     ];
     let mut seen = std::collections::BTreeMap::new();
+    let mut greps = BTreeMap::new();
     let mut pending: Option<View> = None;
     let (mut fixes, mut reviews, mut capped) = (0, 0, 0);
     let mut final_turn = false;
@@ -640,7 +641,7 @@ pub fn ask_with_steps(
                 .map_err(|_| "invalid tool or arguments")
                 .and_then(|op| {
                     on_step(Step::of(&op));
-                    op.run(q.files, q.limit)
+                    op.run(q.files, q.limit, &mut greps)
                 }) {
                 Ok(mut view) => {
                     capped += view.capped;
