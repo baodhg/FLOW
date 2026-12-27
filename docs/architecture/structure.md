@@ -197,6 +197,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
 | `desk/src/agents.rs` | Điều phối worktree, setup, mở phiên, tiếp tục và archive |
 | `desk/src/agents/supervisor/lifecycle.rs` | Hợp nhất trạng thái tiến trình và hoạt động từ hook để xác định vòng đời phiên và tính `AgentSessionInfo.health` từ hook và PTY |
+| `desk/src/agents/supervisor/resources.rs` | Đo CPU và bộ nhớ cây tiến trình của phiên agent trên macOS, phát hiện tải cao kéo dài |
 | `desk/src/agents/supervisor/history.rs` | Giữ mẫu thời gian, tính ngưỡng theo cấu hình agent và lưu kết quả tra cứu theo phiên bản lịch sử |
 | `desk/src/agents/supervisor/recovery.rs` | Phân loại lỗi mở agent và khuyến nghị kiểm tra phiên từ trạng thái tiến trình, hook và PTY |
 | `desk/src/agents/supervisor.rs` | Vòng đời phiên, PTY, mã phiên từ hook, trạng thái và dừng tiến trình của agent |

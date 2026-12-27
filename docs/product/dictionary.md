@@ -8,6 +8,7 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 
 | Tiếng Việt | Trong mã | Nghĩa |
 |---|---|---|
+| Tài nguyên phiên agent | `AgentResources` | Mẫu CPU, bộ nhớ, số tiến trình đọc được, số lần đọc thiếu và dấu hiệu tải cao kéo dài trong phiên PTY |
 | Số đo hàng chờ khởi động | `SchedulerMetrics` | Ảnh chụp hàng chờ và kết quả cấp suất của một bộ quản lý agent |
 | Nhóm cấp suất | `StartupResource` | CLI nội bộ, máy chủ model hoặc một nhà cung cấp đám mây |
 | Số đo cấp suất | `StartupMetrics` | Số lượt chờ, đang giữ suất, đã cấp (gồm lượt mượn), hết hạn và phân vị thời gian chờ |

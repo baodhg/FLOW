@@ -32,6 +32,10 @@ pub use launch_queue::metrics::{SchedulerMetrics, StartupMetrics};
 pub use registry::{
     AgentDefinition, AgentInfo, AgentList, AgentRegistry, AgentSettings, configured_agents,
 };
+#[cfg(target_os = "macos")]
+pub use supervisor::AgentResources;
+#[cfg(target_os = "macos")]
+pub(crate) use supervisor::ResourceSampler;
 pub use supervisor::{
     AgentHealth, AgentLaunchFailure, AgentSessionInfo, AgentSupervisor, HealthStatus,
     RecoveryAction, RecoveryAdvice,
