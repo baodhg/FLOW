@@ -36,7 +36,7 @@ export function HandoffEvidence({ snapshot, status }: { snapshot: HandoffRead; s
         <span>Nguồn <code data-tip={source.commit}>{source.commit === "unknown" ? "Chưa rõ commit" : source.commit.slice(0, 8)}</code></span>
         <b data-match={evidence.source}>{comparison[evidence.source]}</b>
       </div>
-      {issue && <span role="alert">{issue.message}</span>}
+      {issue && <span role="alert">{[issue.message, ...issue.causes].join(": ")}</span>}
       {source.state === "dirty" && <strong>Nguồn có thay đổi chưa commit</strong>}
       {source.state === "unknown" && <span>Chưa rõ trạng thái nguồn</span>}
       {evidence.dirty && <strong>Worktree có thay đổi chưa commit</strong>}
