@@ -53,7 +53,10 @@ pub struct StartupMetrics {
 impl StartupMetrics {
     pub fn timeout_rate(&self) -> Option<f64> {
         let count = self.granted + self.timed_out;
-        (count != 0).then(|| self.timed_out as f64 / count as f64)
+        if count == 0 {
+            return None;
+        }
+        Some(self.timed_out as f64 / count as f64)
     }
 }
 
