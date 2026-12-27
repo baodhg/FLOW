@@ -317,11 +317,11 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/activity.ts` | Nhận biết phiên còn hoạt động, nhóm phiên theo trạng thái, chia tệp cho từng phiên và phần không gán |
 | `ui/src/handoff.ts` | Chọn phiên nhận, ghép dữ liệu bàn giao và kiểm lại trước khi gửi |
 | `ui/src/handoff.test.ts` | Kiểm nhánh, nơi nhận, nội dung và thay đổi khi đang xem trước |
-| `ui/src/agentWorkflow.ts` | Phiên cần review, trạng thái nghiệm thu trong bộ nhớ, ghép ngữ cảnh và gửi yêu cầu vào đúng agent |
+| `ui/src/agentWorkflow.ts` | Phiên cần review, trạng thái nghiệm thu trong bộ nhớ, ghép ngữ cảnh, kiểm phím gửi và gửi yêu cầu vào đúng agent |
 | `ui/src/agentWorkflow.test.ts` | Test phiên cần review và lý do, mất hiệu lực nghiệm thu, giới hạn ngữ cảnh và lỗi gửi terminal |
 | `ui/src/screens/AttachSelection.tsx` | Nút giao việc kèm phần đang chọn trong terminal hoặc tệp |
 | `ui/src/screens/agentWorkflowScreens.test.ts` | Test ký hiệu cần review ở thanh bên, chọn agent nhận và trạng thái của bảng giao việc |
-| `ui/src/screens/AgentRequest.tsx` | Bảng xem trước yêu cầu, chọn phiên nhận, nhà cung cấp và gửi vào terminal agent |
+| `ui/src/screens/AgentRequest.tsx` | Hai vùng soạn/ngữ cảnh và bản gửi, chọn phiên nhận, nhà cung cấp và gửi vào terminal agent |
 | `ui/src/activity.test.ts` | Test nhóm phiên, nhãn ước đoán và số tệp không hiện |
 | `ui/src/updates.ts` | Lịch kiểm khi mở và sau mỗi 24 giờ |
 | `ui/src/updates.test.ts` | Đồng hồ giả kiểm lịch và huỷ lịch |
@@ -394,7 +394,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/HistoryTab.tsx` | Tab phiên cũ chỉ đọc, xem lượt trước, Mở phiên hoặc Tiếp tục |
 | `ui/src/screens/history.css` | Kiểu của Lịch sử và tab phiên cũ |
 | `ui/src/screens/worktrees.ts` | Tên, mã và nhánh của worktree để hiện |
-| `ui/src/screens/NewAgent.tsx` | Bảng tạo phiên: worktree mới hoặc chạy tại đây |
+| `ui/src/screens/NewAgent.tsx` | Bảng tạo phiên: worktree mới hoặc chạy tại đây; giữ trong viewport, cuộn và trả focus khi đóng |
 | `ui/src/screens/AgentSettings.tsx` | Dòng agent và quyền chung trong Cài đặt |
 | `ui/src/screens/AgentHookSettings.tsx` | Bật tắt hook trạng thái cho từng agent |
 | `ui/src/screens/agent-hooks.css` | Kiểu biểu tượng câu hỏi và viền trạng thái đoán |
@@ -536,6 +536,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `docs/product/roadmap.md` | Các mốc và cổng đo |
 | `docs/product/contributors.md` | Kế hoạch thu hút người đóng góp |
 | `docs/product/design.md` | Bố cục, thao tác, màu, chữ, chuyển động |
+| `docs/product/agent-workbench-acceptance.md` | Nguồn tham khảo, ảnh và cách nghiệm thu bản thử tạo phiên/giao việc |
 | `docs/product/dictionary.md` | Thuật ngữ và các trường dữ liệu |
 | `docs/requirements/registry.yaml` | Sổ yêu cầu |
 | `docs/architecture/overview.md` | Các phần và bất biến |
@@ -566,6 +567,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 |---|---|
 | `.github/workflows/ci.yml` | Kiểm lõi trên macOS và Ubuntu, kiểm Desk và giao diện trên macOS |
 | `.github/pull_request_template.md` | Mẫu PR |
+| `.github/review/agent-workbench-*.png` | Ảnh giao diện agent bằng dữ liệu mẫu; phiên bản và điều kiện chụp nằm trong tài liệu nghiệm thu |
 | `.github/ISSUE_TEMPLATE/bug_report.yml` | Mẫu báo lỗi |
 | `.github/ISSUE_TEMPLATE/feature_request.yml` | Mẫu đề xuất tính năng |
 | `.github/ISSUE_TEMPLATE/config.yml` | Dẫn báo lỗ hổng sang kênh riêng |
