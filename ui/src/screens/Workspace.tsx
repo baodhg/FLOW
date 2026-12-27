@@ -276,7 +276,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const showComments = useStable(() => showRight("comments"));
   const [askTurn, setAskTurn] = useState(0);
   const asking = useAsk(root, place, modelServer, usesHarness);
-  const search = useCodeSearch(list.data, searchToggles, onRead, openHit);
+  const search = useCodeSearch(root, list, searchToggles, onRead, openHit);
   const attach = (worktree: string, label: string, first: number, lines: string[]) => {
     const source = choices.find(({ id }) => id === worktree)?.path ?? (worktree === ROOT ? root : undefined);
     if (source === undefined) return setContextFailure(`Không còn worktree ${worktree}`);

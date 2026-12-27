@@ -1,4 +1,4 @@
-import type { ExactHit } from "./core";
+import type { ExactHit, SearchOptions } from "./core";
 
 const LEAD = 20;
 
@@ -77,3 +77,8 @@ export const nameIn = (worktree: string, path: string): string => (path.startsWi
 export const pathIn = (worktree: string, name: string): string => (worktree === "." ? name : `${worktree}/${name}`);
 
 export const fileSourceKey = (root: string | undefined, worktree: string, path: string): string => JSON.stringify([root, worktree, path]);
+
+export function searchRequest(root: string | undefined, query: string, options: SearchOptions) {
+  const wanted = query.trim();
+  return root && wanted && options.scope?.length ? { root, query: wanted, options } : undefined;
+}
