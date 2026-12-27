@@ -481,6 +481,7 @@ fn steps_with_context(
             let prompt = if text.contains("overflow-test")
                 || (text.contains("hint-budget")
                     && text.contains("More matches (read before citing)"))
+                || (text.contains("repair-budget") && text.contains("lines 1-25 (25 lines)"))
             {
                 "overflow-test"
             } else {
@@ -1429,4 +1430,164 @@ fn ask_chỉ_nhận_dòng_gợi_ý_sau_khi_hiện_đủ_nội_dung() {
         out["data"]["statements"][0]["citations"][0]["start_line"],
         129
     );
+}
+
+#[test]
+fn sửa_khoảng_dài_chỉ_đúng_ý_và_vị_trí_kể_cả_khi_còn_nguồn_hợp_lệ() {
+    let repo = repository();
+    fs::write(repo.path().join("loan0.rs"), "renew\n".repeat(52)).unwrap();
+    let mut draft = answer(1);
+    let second = serde_json::json!({"text":"Reason","evidence":[
+        {"path":"loan0.rs","start_line":2,"end_line":25},
+        {"path":"loan0.rs","start_line":26,"end_line":50}
+    ]});
+    draft["statements"].as_array_mut().unwrap().push(second);
+    let mut corrected = draft.clone();
+    corrected["statements"][1]["evidence"][1]["end_line"] = 27.into();
+    let verdict = serde_json::json!({"verdicts":[
+        {"supported":true,"reason":"renew"},
+        {"supported":true,"reason":"condition"}
+    ],"missing":[]});
+    let (out, req) = question(
+        &repo,
+        vec![
+            read_lines(52),
+            ("answer", draft),
+            ("answer", corrected),
+            ("audit", verdict),
+        ],
+    );
+    let feedback = req[2]["messages"].as_array().unwrap().last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(
+        feedback.contains("Statement 2, evidence 2: lines 26-50 (25 lines)"),
+        "{feedback}"
+    );
+    assert!(!feedback.contains("lines 2-25"));
+    assert!(feedback.contains("Recheck the claim itself before fixing its citation"));
+    assert!(feedback.contains("State its assumptions and explain why it covers the entire case asked about, not just one example"));
+    assert_eq!(out["data"]["read_steps"], 1);
+    assert_eq!(out["data"]["statements"].as_array().unwrap().len(), 2);
+    assert_eq!(out["data"]["statements"][1]["citations"][1]["end_line"], 27);
+}
+
+#[test]
+fn sửa_khoảng_dài_khi_hết_lượt_đọc_vẫn_giữ_lệnh_trả_lời() {
+    let repo = repository();
+    fs::write(repo.path().join("loan0.rs"), "renew\n".repeat(25)).unwrap();
+    let mut long = answer(1);
+    long["statements"][0]["evidence"][0]["end_line"] = 25.into();
+    let mut calls = vec![read_lines(25); 16];
+    calls.extend([("answer", long), ("answer", answer(1)), review(true)]);
+    let (out, req) = question(&repo, calls);
+    assert!(req[17].to_string().contains("lines 1-25 (25 lines)"));
+    assert_eq!(req[17]["tools"].as_array().unwrap().len(), 1);
+    assert_eq!(out["data"]["read_steps"], 16);
+    assert_eq!(out["data"]["limits"], serde_json::json!(["read_limit"]));
+    assert_eq!(out["data"]["status"], "answered");
+}
+
+#[test]
+fn sửa_khoảng_dài_không_làm_mất_dòng_bổ_sung_khi_thiếu_ngân_sách() {
+    let repo = repository();
+    fs::write(repo.path().join("loan0.rs"), "repair-budget\n".repeat(27)).unwrap();
+    let mut draft = answer(1);
+    draft["statements"][0]["evidence"] = serde_json::json!([
+        {"path":"loan0.rs","start_line":1,"end_line":25},
+        {"path":"loan0.rs","start_line":27,"end_line":27}
+    ]);
+    let mut calls = vec![read_lines(25); 15];
+    calls.extend([("answer", draft), ("answer", answer(27)), review(true)]);
+    let (out, req) = question(&repo, calls);
+    assert_eq!(req.len(), 18);
+    let retry = req[16].to_string();
+    assert!(!retry.contains("lines 1-25 (25 lines)"));
+    assert!(retry.contains("loan0.rs:27|repair-budget"));
+    assert!(retry.contains("range_too_long"));
+    assert_eq!(
+        out["data"]["statements"][0]["citations"][0]["start_line"],
+        27
+    );
+    assert_eq!(out["data"]["limits"], serde_json::json!(["read_limit"]));
+}
+
+#[test]
+fn sửa_khoảng_dài_giữ_phản_hồi_có_lý_do_khi_còn_lượt_đọc() {
+    let repo = repository();
+    fs::write(repo.path().join("loan0.rs"), "renew\n".repeat(25)).unwrap();
+    let mut draft = answer(1);
+    draft["statements"][0]["evidence"][0]["end_line"] = 25.into();
+    let (out, req) = question(
+        &repo,
+        vec![
+            read_lines(25),
+            ("answer", draft),
+            ("answer", answer(1)),
+            review(true),
+        ],
+    );
+    let feedback = req[2].to_string();
+    assert!(feedback.contains("range_too_long"));
+    assert!(!feedback.contains("lines 1-25 (25 lines)"));
+    assert_eq!(out["data"]["read_steps"], 1);
+    assert_eq!(out["data"]["status"], "answered");
+}
+
+#[test]
+fn sửa_khoảng_dài_đúng_lúc_bổ_sung_chạm_giới_hạn_đọc() {
+    let repo = repository();
+    fs::write(repo.path().join("loan0.rs"), "renew\n".repeat(27)).unwrap();
+    let mut draft = answer(1);
+    draft["statements"][0]["evidence"] = serde_json::json!([
+        {"path":"loan0.rs","start_line":1,"end_line":25},
+        {"path":"loan0.rs","start_line":27,"end_line":27}
+    ]);
+    let mut calls = vec![read_lines(25); 15];
+    calls.extend([("answer", draft), ("answer", answer(27)), review(true)]);
+    let (out, req) = question(&repo, calls);
+    let messages = req[16]["messages"].as_array().unwrap();
+    let result = &messages[messages.len() - 2];
+    assert_eq!(result["role"], "tool");
+    assert!(result.to_string().contains("lines 1-25 (25 lines)"));
+    assert!(result.to_string().contains("loan0.rs:27|renew"));
+    assert_eq!(messages.last().unwrap()["role"], "user");
+    assert!(
+        messages
+            .last()
+            .unwrap()
+            .to_string()
+            .contains("Reading is over")
+    );
+    assert_eq!(out["data"]["read_steps"], 16);
+    assert_eq!(
+        out["data"]["statements"][0]["citations"][0]["start_line"],
+        27
+    );
+}
+
+#[test]
+fn sửa_khoảng_dài_chỉ_nhắc_lỗi_mới_nhất_và_dừng_sau_hai_lần() {
+    let repo = repository();
+    fs::write(repo.path().join("loan0.rs"), "renew\n".repeat(52)).unwrap();
+    let mut first = answer(1);
+    first["statements"][0]["evidence"][0]["end_line"] = 25.into();
+    let mut second = answer(26);
+    second["statements"][0]["evidence"][0]["end_line"] = 52.into();
+    let mut calls = vec![read_lines(52); 16];
+    calls.extend([
+        ("answer", first),
+        ("answer", second.clone()),
+        ("answer", second),
+    ]);
+    let (out, req) = question(&repo, calls);
+    assert_eq!(req.len(), 19);
+    assert!(req[17].to_string().contains("lines 1-25 (25 lines)"));
+    assert!(!req[18].to_string().contains("lines 1-25 (25 lines)"));
+    assert!(req[18].to_string().contains("lines 26-52 (27 lines)"));
+    assert_eq!(
+        out["data"]["limits"],
+        serde_json::json!(["read_limit", "citation_repairs"])
+    );
+    assert_eq!(out["data"]["status"], "insufficient");
 }

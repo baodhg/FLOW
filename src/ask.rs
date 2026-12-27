@@ -115,6 +115,28 @@ impl Draft {
         fragments
     }
 
+    fn long_range_hint(&self) -> String {
+        let mut hint = String::new();
+        for (i, statement) in self.statements.iter().enumerate() {
+            for (j, evidence) in statement.evidence.iter().enumerate() {
+                let start = evidence.start_line;
+                let end = evidence.end_line;
+                if start > 0 && end.saturating_sub(start) >= MAX_CONTEXT_SPAN {
+                    hint.push_str(&format!(
+                        "\nStatement {}, evidence {}: lines {start}-{end} ({} lines).",
+                        i + 1,
+                        j + 1,
+                        end - start + 1
+                    ));
+                }
+            }
+        }
+        if !hint.is_empty() {
+            hint.push_str("\nRecheck the claim itself before fixing its citation. Prefer a directly stated rule over implementation details. State its assumptions and explain why it covers the entire case asked about, not just one example. Cite the shortest proving lines. Keep every supported part.");
+        }
+        hint
+    }
+
     fn unseen_lines(&self, files: &[SourceFile], hits: &[Hit]) -> View {
         let mut supplement = View::default();
         for e in self.statements.iter().flat_map(|s| &s.evidence) {
@@ -463,11 +485,13 @@ pub fn ask_with_steps(
     ];
     let mut seen = std::collections::BTreeMap::new();
     let mut pending: Option<View> = None;
+    let mut repair_hint: Option<(String, bool)> = None;
     let (mut fixes, mut reviews, mut capped) = (0, 0, 0);
     let mut final_turn = false;
     let mut rewritten = false;
     let mut pending_fragments = Vec::new();
     for turn in 0..READ_LIMIT + 5 {
+        let last_result = messages.len() - 1;
         if !final_turn && (report.read_steps == READ_LIMIT || turn == READ_LIMIT + 4) {
             final_turn = true;
             report.limits.push(if report.read_steps == READ_LIMIT {
@@ -480,15 +504,22 @@ pub fn ask_with_steps(
         }
         let request = |messages: &[_], last| json!({"messages":messages,"tools":tools(last),"tool_choice":"required","parallel_tool_calls":false});
         let mut input = request(&messages, final_turn);
-        let hints = pending
-            .as_ref()
-            .filter(|view| !final_turn && !view.read_hints.is_empty());
-        if let Some(view) = hints {
-            input["messages"][messages.len() - 1]["content"] =
-                format!("{}{}", view.display(), view.read_hints).into();
+        let repair = repair_hint.take();
+        let hint = match &repair {
+            Some((hint, missing_reason)) if final_turn || *missing_reason => hint.as_str(),
+            _ => pending
+                .as_ref()
+                .filter(|_| !final_turn)
+                .map_or("", |view| view.read_hints.as_str()),
+        };
+        if !hint.is_empty()
+            && let serde_json::Value::String(content) =
+                &mut input["messages"][last_result]["content"]
+        {
+            content.push_str(hint);
         }
         let mut reply = server.generate(input, budget, true)?;
-        if reply.is_none() && hints.is_some() {
+        if reply.is_none() && !hint.is_empty() {
             reply = server.generate(request(&messages, final_turn), budget, true)?;
         }
         if reply.is_none() && messages.len() > 2 {
@@ -565,6 +596,7 @@ pub fn ask_with_steps(
                         .extend(rejected.unverified_reasons);
                     break;
                 }
+                let long_ranges = draft.long_range_hint();
                 let fragments = draft.remove_fragments();
                 let rewrite = !fragments.is_empty() && !rewritten;
                 if rewrite {
@@ -591,6 +623,7 @@ pub fn ask_with_steps(
                     "A statement appears incomplete. Rewrite the entire answer once with complete statements and balanced delimiters.".into()
                 } else if invalid > 0 && fixes < 2 {
                     fixes += 1;
+                    repair_hint = Some((long_ranges, rejected.is_empty()));
                     on_step(Step::stage(StepKind::Answer));
                     let lines = if supplement.text.is_empty() {
                         String::new()
