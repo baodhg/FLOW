@@ -479,7 +479,18 @@ pub fn ask_with_steps(
             messages.push(json!({"role":"user","content":"Reading is over. Call answer now, or report insufficient evidence."}));
         }
         let request = |messages: &[_], last| json!({"messages":messages,"tools":tools(last),"tool_choice":"required","parallel_tool_calls":false});
-        let mut reply = server.generate(request(&messages, final_turn), budget, true)?;
+        let mut input = request(&messages, final_turn);
+        let hints = pending
+            .as_ref()
+            .filter(|view| !final_turn && !view.read_hints.is_empty());
+        if let Some(view) = hints {
+            input["messages"][messages.len() - 1]["content"] =
+                format!("{}{}", view.display(), view.read_hints).into();
+        }
+        let mut reply = server.generate(input, budget, true)?;
+        if reply.is_none() && hints.is_some() {
+            reply = server.generate(request(&messages, final_turn), budget, true)?;
+        }
         if reply.is_none() && messages.len() > 2 {
             final_turn = true;
             report.limits.push("context_budget");

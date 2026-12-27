@@ -477,7 +477,11 @@ fn steps_with_context(
         }
         let r: Value = serde_json::from_slice(body).unwrap();
         if r.get("temperature").is_none() {
-            let prompt = if r.to_string().contains("overflow-test") {
+            let text = r.to_string();
+            let prompt = if text.contains("overflow-test")
+                || (text.contains("hint-budget")
+                    && text.contains("More matches (read before citing)"))
+            {
                 "overflow-test"
             } else {
                 "template"
@@ -1330,4 +1334,99 @@ fn ngữ_cảnh_tách_tệp_thiếu_dữ_liệu_quá_giới_hạn_và_quá_ngân
             "{warnings:?}"
         );
     }
+}
+
+#[test]
+fn ask_gợi_ý_khoảng_bị_giới_hạn_nhưng_chưa_cho_dẫn_nguồn() {
+    let repo = TempDir::new().unwrap();
+    let body = "renew\n".repeat(168);
+    fs::write(repo.path().join("loan0.rs"), body).unwrap();
+    let (out, requests) = question(
+        &repo,
+        vec![("search", serde_json::json!({"query":"renew"}))],
+    );
+    let first = requests[1]["messages"].as_array().unwrap().last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(
+        first.contains("More matches (read before citing)"),
+        "{first}"
+    );
+    assert!(first.contains("loan0.rs:129-168"), "{first}");
+    assert!(first.contains("capped: 1"), "{first}");
+    assert_eq!(first.lines().filter(|line| line.contains('|')).count(), 10);
+    assert_eq!(out["data"]["sources"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn ask_bỏ_gợi_ý_trước_khi_bỏ_kết_quả_vượt_ngân_sách() {
+    let repo = TempDir::new().unwrap();
+    fs::write(repo.path().join("hint-budget.rs"), "renew\n".repeat(168)).unwrap();
+    let (out, requests) = question(
+        &repo,
+        vec![("search", serde_json::json!({"query":"renew"}))],
+    );
+    assert_eq!(requests.len(), 2);
+    assert!(requests[1].to_string().contains("hint-budget.rs:1|renew"));
+    assert!(!requests[1].to_string().contains("More matches"));
+    assert_eq!(out["data"]["limits"], serde_json::json!([]));
+    assert_eq!(out["data"]["sources"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn ask_không_ghi_đè_yêu_cầu_trả_lời_khi_lượt_đọc_cuối_có_gợi_ý() {
+    let repo = TempDir::new().unwrap();
+    fs::write(repo.path().join("loan0.rs"), "renew\n".repeat(168)).unwrap();
+    let (out, requests) = question(
+        &repo,
+        vec![("search", serde_json::json!({"query":"renew"})); 16],
+    );
+    assert!(requests[1].to_string().contains("More matches"));
+    assert!(
+        !requests.last().unwrap()["messages"]
+            .to_string()
+            .contains("More matches")
+    );
+    let last = requests.last().unwrap()["messages"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap();
+    assert!(
+        last["content"]
+            .as_str()
+            .unwrap()
+            .contains("Reading is over"),
+        "{last}"
+    );
+    assert_eq!(out["data"]["limits"], serde_json::json!(["read_limit"]));
+}
+
+#[test]
+fn ask_chỉ_nhận_dòng_gợi_ý_sau_khi_hiện_đủ_nội_dung() {
+    let repo = TempDir::new().unwrap();
+    fs::write(repo.path().join("loan0.rs"), "renew\n".repeat(168)).unwrap();
+    let (out, requests) = question(
+        &repo,
+        vec![
+            ("search", serde_json::json!({"query":"renew"})),
+            ("answer", answer(129)),
+            ("answer", answer(129)),
+            review(true),
+        ],
+    );
+    assert!(requests[1].to_string().contains("loan0.rs:129-168"));
+    assert!(!requests[1].to_string().contains("loan0.rs:129|renew"));
+    assert!(requests[2].to_string().contains("loan0.rs:129|renew"));
+    assert!(
+        out["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|warning| warning["code"] == "citations_rejected")
+    );
+    assert_eq!(
+        out["data"]["statements"][0]["citations"][0]["start_line"],
+        129
+    );
 }
