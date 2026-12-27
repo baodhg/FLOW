@@ -21,9 +21,15 @@ use crate::worktree_command::{WorktreeCommand, WorktreeCommandInfo};
 mod history;
 mod lifecycle;
 mod recovery;
+#[cfg(target_os = "macos")]
+mod resources;
 use super::launch_queue::LaunchQueue;
 use history::{History, Profile};
 pub use recovery::{AgentLaunchFailure, RecoveryAction, RecoveryAdvice};
+#[cfg(target_os = "macos")]
+pub use resources::AgentResources;
+#[cfg(target_os = "macos")]
+pub(crate) use resources::ResourceSampler;
 
 pub use lifecycle::{AgentHealth, HealthStatus};
 use lifecycle::{IDLE_AFTER, Phase, ProcessState};
@@ -131,6 +137,8 @@ struct RunningAgent {
     setup: Option<WorktreeCommand>,
     archive: Option<WorktreeCommand>,
     archive_state: ArchiveState,
+    #[cfg(target_os = "macos")]
+    resources: Option<AgentResources>,
     cached_policy: history::CachedPolicy,
     hook_session: String,
     last_live_id: Option<String>,
@@ -207,6 +215,8 @@ impl Start<'_> {
             setup: self.setup,
             archive: None,
             archive_state: ArchiveState::Pending,
+            #[cfg(target_os = "macos")]
+            resources: None,
             cached_policy: Default::default(),
             hook_session: self.hook_session,
             last_live_id: None,
