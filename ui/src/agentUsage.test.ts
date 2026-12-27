@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bucketsOf, cacheShare, changeFromBefore, compact, dotCounts, groupBy, niceStep, partsOf, placeOf, quotaKey, quotaRemaining, quotaState, rowsIn, workOf } from "./agentUsage.ts";
+import { bucketsOf, cacheShare, changeFromBefore, compact, dotCounts, groupBy, niceStep, partsOf, placeOf, quotaKey, quotaScopeLabel, quotaRemaining, quotaState, rowsIn, workOf } from "./agentUsage.ts";
 import type { UsageRow } from "./agentUsage.ts";
 
 const NOW = new Date(2026, 11, 25, 11, 20).getTime();
@@ -101,4 +101,18 @@ test("hạn mức chỉ tính phần còn lại khi ảnh đúng thời điểm 
   assert.equal(quotaRemaining({ ...q, seen_at: NOW - 660000 }, NOW), null);
   assert.notEqual(quotaKey(q), quotaKey({ ...q, plan: "team" }));
   assert.notEqual(quotaKey(q), quotaKey({ ...q, scope: "codex_spark" }));
+});
+
+test("phân biệt hai mã Spark cùng gói và cửa sổ, giữ nhãn ngắn khi chỉ có một mã", () => {
+  const a = { agent: "codex", scope: "codex_spark", plan: "pro", window_minutes: 300, used_percent: 5, resets_at: NOW + 60000, seen_at: NOW };
+  const b = { ...a, scope: "codex-spark", used_percent: 21 };
+  const keys = new Set([quotaKey(a), quotaKey(b)]);
+  assert.equal(quotaScopeLabel(a, keys), "codex_spark");
+  assert.equal(quotaScopeLabel(b, keys), "codex-spark");
+  assert.equal(quotaScopeLabel(b, new Set([quotaKey(b)])), "Spark");
+  for (const other of [{ ...b, plan: "team" }, { ...b, window_minutes: 60 }, { ...b, agent: "other" }]) {
+    assert.equal(quotaScopeLabel(a, new Set([quotaKey(a), quotaKey(other)])), "Spark");
+  }
+  assert.equal(quotaScopeLabel({ ...a, scope: "codex" }, keys), "Codex");
+  assert.equal(quotaScopeLabel({ ...a, scope: "default" }, keys), undefined);
 });

@@ -220,6 +220,16 @@ export function dotCounts(values: number[], unit: number): number[] {
 
 export const quotaKey = (q: UsageQuota) => JSON.stringify([q.agent, q.scope ?? "default", q.plan ?? null, q.window_minutes]);
 
+export function quotaScopeLabel(quota: UsageQuota, keys: ReadonlySet<string>) {
+  const { scope } = quota;
+  if (scope === "default") return undefined;
+  if (scope === "codex") return "Codex";
+  if (scope !== "codex_spark" && scope !== "codex-spark") return scope;
+  const alternate = scope === "codex_spark" ? "codex-spark" : "codex_spark";
+  const otherKey = quotaKey({ ...quota, scope: alternate });
+  return keys.has(otherKey) ? scope : "Spark";
+}
+
 export function quotaRemaining(q: UsageQuota, now: number): number | null {
   if (quotaState(q, now) !== "fresh" || !(q.used_percent >= 0 && q.used_percent <= 100)) return null;
   return 100 - q.used_percent;
