@@ -479,6 +479,7 @@ fn steps_with_context(
         if r.get("temperature").is_none() {
             let text = r.to_string();
             let prompt = if text.contains("overflow-test")
+                || (text.contains("read-budget") && text.contains("Repeated read"))
                 || (text.contains("audit-budget") && text.contains("counterexample"))
                 || (text.contains("hint-budget")
                     && text.contains("More matches (read before citing)"))
@@ -656,6 +657,133 @@ fn review(ok: bool) -> (&'static str, Value) {
         serde_json::json!({"verdicts":[{"reason":"checked","supported":ok}],"missing":[]}),
     )
 }
+fn grep_renew() -> (&'static str, Value) {
+    (
+        "grep",
+        serde_json::json!({"text":"renew","path":"loan0.rs"}),
+    )
+}
+
+#[test]
+fn đọc_lặp_chỉ_nhắc_ngay_sau_grep_lặp_khớp_một_dòng_trong_khoảng_đã_đọc() {
+    let repo = repository();
+    fs::write(repo.path().join("loan0.rs"), "renew\nreview\nreopen\n").unwrap();
+    let second = (
+        "read",
+        serde_json::json!({"path":"./loan0.rs","start_line":2,"end_line":2}),
+    );
+    let (out, req) = question(
+        &repo,
+        vec![
+            read_lines(1),
+            second.clone(),
+            grep_renew(),
+            read_lines(1),
+            grep_renew(),
+            second,
+            read_lines(2),
+            grep_renew(),
+            read_lines(2),
+            grep_renew(),
+            read_lines(3),
+            ("answer", answer(1)),
+            review(true),
+        ],
+    );
+    for (i, request) in req.iter().enumerate() {
+        assert_eq!(request.to_string().contains("Repeated read"), i == 9, "{i}");
+    }
+    let messages = req[9]["messages"].as_array().unwrap();
+    let last = messages.last().unwrap()["content"].as_str().unwrap();
+    assert!(last.contains("loan0.rs:1|renew"));
+    assert!(last.contains("loan0.rs:2|review"));
+    assert!(last.contains("Omitted: 0"));
+    assert!(last.contains("Repeated read"));
+    assert_eq!(out["data"]["read_steps"], 11);
+    assert_eq!(out["data"]["status"], "answered");
+    assert_eq!(out["data"]["omitted_results"], 0);
+}
+
+#[test]
+fn đọc_lặp_không_tính_xem_trước_tệp_khác_hoặc_nhiều_kết_quả() {
+    let repo = repository();
+    fs::write(repo.path().join("loan0.rs"), "renew\nrenew\n").unwrap();
+    let other = (
+        "read",
+        serde_json::json!({"path":"loan1.rs","start_line":1,"end_line":1}),
+    );
+    let grep = (
+        "grep",
+        serde_json::json!({"text":"renew","path":"loan1.rs"}),
+    );
+    let (_, req) = question(
+        &repo,
+        vec![
+            grep.clone(),
+            grep.clone(),
+            other,
+            read_lines(2),
+            grep,
+            read_lines(1),
+            grep_renew(),
+            grep_renew(),
+            read_lines(2),
+            ("answer", answer(1)),
+            review(true),
+        ],
+    );
+    assert_eq!(req.len(), 11);
+    assert!(req.iter().all(|r| !r.to_string().contains("Repeated read")));
+}
+
+#[test]
+fn đọc_lặp_bỏ_nhắc_trước_khi_bỏ_kết_quả_nếu_thiếu_ngân_sách() {
+    let (out, req) = ask_question(
+        &repository(),
+        "read-budget",
+        vec![
+            read_lines(1),
+            grep_renew(),
+            grep_renew(),
+            read_lines(1),
+            ("answer", answer(1)),
+            review(true),
+        ],
+    );
+    assert!(!req[4].to_string().contains("Repeated read"));
+    let messages = req[4]["messages"].as_array().unwrap();
+    assert_eq!(messages[3]["content"], messages.last().unwrap()["content"]);
+    assert_eq!(out["data"]["limits"], serde_json::json!([]));
+    assert_eq!(out["data"]["status"], "answered");
+}
+
+#[test]
+fn đọc_lặp_không_tính_kết_quả_bị_lược_hoặc_rút_ngắn() {
+    for (text, end, omitted, shortened) in [
+        (format!("renew\n{}", "other\n".repeat(120)), 121, 2, 0),
+        (format!("renew\n{}\n", "x".repeat(2001)), 2, 0, 3),
+    ] {
+        let repo = repository();
+        fs::write(repo.path().join("loan0.rs"), text).unwrap();
+        let (out, req) = question(
+            &repo,
+            vec![
+                read_lines(end),
+                grep_renew(),
+                grep_renew(),
+                read_lines(end),
+                grep_renew(),
+                read_lines(1),
+                ("answer", answer(1)),
+                review(true),
+            ],
+        );
+        assert!(req.iter().all(|r| !r.to_string().contains("Repeated read")));
+        assert_eq!(out["data"]["omitted_results"], omitted);
+        assert_eq!(out["data"]["shortened_lines"], shortened);
+    }
+}
+
 #[test]
 fn grep_lặp_nhắc_một_lượt_khi_có_một_dòng_khớp_đầy_đủ() {
     let repo = repository();
@@ -743,8 +871,11 @@ fn grep_lặp_đếm_cả_dòng_vượt_trần_và_không_cho_dẫn_dòng_đó()
 
 #[test]
 fn hết_mười_sáu_lượt_chỉ_cho_trả_lời() {
-    let (out, req) = question(&repository(), vec![read_lines(1); 16]);
+    let mut calls = vec![read_lines(1); 13];
+    calls.extend([grep_renew(), grep_renew(), read_lines(1)]);
+    let (out, req) = question(&repository(), calls);
     assert_eq!(req.len(), 17);
+    assert!(!req[16].to_string().contains("Repeated read"));
     assert_eq!(out["data"]["read_steps"], 16);
     assert_eq!(out["data"]["limits"][0], "read_limit");
     assert_eq!(req[16]["tools"].as_array().unwrap().len(), 1);

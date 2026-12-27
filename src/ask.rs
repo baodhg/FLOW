@@ -537,6 +537,7 @@ pub fn ask_with_steps(
     ];
     let mut seen = std::collections::BTreeMap::new();
     let mut greps = BTreeMap::new();
+    let mut reads = BTreeMap::new();
     let mut pending: Option<View> = None;
     let mut repair_hint: Option<(String, bool)> = None;
     let (mut fixes, mut reviews, mut capped) = (0, 0, 0);
@@ -608,6 +609,7 @@ pub fn ask_with_steps(
             )?;
             report.missing_reasoning += 1;
         }
+        let repeated_match = pending.as_mut().and_then(|view| view.repeated_match.take());
         if let Some(view) = pending.take() {
             view.show(&mut seen);
         }
@@ -729,6 +731,9 @@ pub fn ask_with_steps(
                     op.run(q.files, q.limit, &mut greps)
                 }) {
                 Ok(mut view) => {
+                    if name == "read" {
+                        view.track_read(&mut reads, repeated_match);
+                    }
                     capped += view.capped;
                     report.omitted_results += view.omitted;
                     report.shortened_lines += view.shortened;

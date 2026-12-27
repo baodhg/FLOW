@@ -65,6 +65,7 @@ pub(crate) struct View {
     pub capped: usize,
     pub query: Option<String>,
     pub read_hints: String,
+    pub repeated_match: Option<(String, usize)>,
     supplement_lines: usize,
     lines: BTreeMap<String, BTreeSet<usize>>,
 }
@@ -132,6 +133,28 @@ impl View {
             }
         }
         Ok(matches)
+    }
+
+    pub fn track_read(
+        &mut self,
+        reads: &mut BTreeMap<String, BTreeSet<usize>>,
+        repeated_match: Option<(String, usize)>,
+    ) {
+        if self.omitted != 0 || self.shortened != 0 {
+            return;
+        }
+        if let Some((path, lines)) = self.lines.first_key_value() {
+            let previous = reads.entry(path.clone()).or_default();
+            if let Some((file, line)) = repeated_match
+                && file == *path
+                && lines.contains(&line)
+                && lines.is_subset(previous)
+            {
+                self.hint("\nRepeated read. All these lines are already in context. If the evidence is sufficient, answer now. Otherwise look for the missing fact in a different range or file.");
+            } else {
+                previous.extend(lines);
+            }
+        }
     }
 
     fn hint(&mut self, hint: &str) {
@@ -313,7 +336,13 @@ impl Operation {
                     view.text = "no matches".into();
                 }
                 let mut cached = view.clone();
-                if matches == 1 && view.shortened == 0 && view.omitted == 0 {
+                if matches == 1
+                    && view.shortened == 0
+                    && view.omitted == 0
+                    && let Some((path, lines)) = view.lines.first_key_value()
+                    && let Some(&line) = lines.first()
+                {
+                    cached.repeated_match = Some((path.clone(), line));
                     cached.hint("\nRepeated grep. These results are already in context. Check a different file or search term, read around a relevant match, or answer if the evidence is sufficient.");
                 }
                 greps.insert(query, cached);
