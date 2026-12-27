@@ -105,6 +105,13 @@ impl<'a> SearchQuery<'a> {
         })
     }
 
+    pub(crate) fn preview_matches(&self, line: &str) -> (usize, usize) {
+        let words: HashSet<_> = terms(line).into_iter().collect();
+        let (original, expanded) = self.wanted[..self.expanded_count].split_at(self.original_count);
+        let count = |group: &[String]| group.iter().filter(|word| words.contains(*word)).count();
+        (count(original), count(expanded))
+    }
+
     fn weight(&self, at: usize) -> f64 {
         if at < self.original_count {
             1.0
