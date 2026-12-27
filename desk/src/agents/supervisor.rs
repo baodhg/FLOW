@@ -631,6 +631,10 @@ impl AgentSupervisor {
         result
     }
 
+    pub fn scheduler_metrics(&self) -> super::SchedulerMetrics {
+        self.launches.metrics()
+    }
+
     pub fn has_running(&self) -> bool {
         self.launches.busy() || self.list().iter().any(AgentSessionInfo::is_busy)
     }

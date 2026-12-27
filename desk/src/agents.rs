@@ -27,6 +27,8 @@ mod launch_queue;
 mod registry;
 mod supervisor;
 
+pub use launch_queue::Resource as StartupResource;
+pub use launch_queue::metrics::{SchedulerMetrics, StartupMetrics};
 pub use registry::{
     AgentDefinition, AgentInfo, AgentList, AgentRegistry, AgentSettings, configured_agents,
 };
