@@ -63,7 +63,7 @@ Trong thư mục `ui`, chạy `npm ci` rồi `node preview.mjs --port 5184`; m�
 
 | Phần | Trạng thái |
 |---|---|
-| Xem ảnh r2: bảng tạo phiên và bảng giao việc, sáng/tối, các kích thước trên | Chờ người dùng xác nhận |
-| Tự thao tác cùng bản r2: chuột, bàn phím, ngữ cảnh, bàn giao, gửi và hủy | Chờ người dùng xác nhận riêng |
+| Ảnh r2 của bảng tạo phiên và bảng giao việc | Người dùng baodhg đã xem và duyệt cả hai bảng ngày 27/12/2026. |
+| Tự thao tác r2 trên bảng tạo phiên và bảng giao việc | Người dùng baodhg đã thử cả hai bảng và duyệt tích hợp #170 ngày 27/12/2026. |
 
-Khi duyệt, ghi người duyệt, ngày, phiên bản, màn hình và phạm vi được chấp nhận vào từng dòng. Mọi phần UI thay đổi còn chờ cả hai bước này trước khi đưa vào sản phẩm; không suy ra nghiệm thu từ yêu cầu triển khai hoặc kết quả kiểm tra tự động.
+Xác nhận áp dụng cho bản thử r2 tại `8706615` với dữ liệu mẫu. Các giới hạn kiểm thử trên Desk nêu trên vẫn còn hiệu lực.
