@@ -163,6 +163,7 @@ pub struct ContextHits {
     pub priority: usize,
     pub unavailable: usize,
     pub over_limit: usize,
+    pub ranked_over_limit: usize,
     pub capped: usize,
 }
 
@@ -242,6 +243,7 @@ pub fn context_hits(
         priority,
         unavailable,
         over_limit,
+        ranked_over_limit: (ranked.len() - selected.len()).saturating_sub(limit - priority),
         capped,
     }
 }

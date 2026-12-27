@@ -96,7 +96,7 @@ Tham số: `--limit`, từ 1 đến 100, và `--cursor` lấy từ `next_cursor`
 | `search` | Có |
 | `ask` | Không, tối đa năm ý mỗi câu trả lời |
 | `repos` | Có |
-| `context` | Không; giới hạn bằng ngân sách token, phần bị loại nằm trong `omitted` |
+| `context` | Không. `context` và `flow_context` dùng `results_capped` để báo riêng số đoạn vượt giới hạn mỗi tệp và số đoạn đã xếp hạng vượt `limit`. `omitted` liệt kê phần không vừa ngân sách token |
 | `doctor`, `bench` | Không; mỗi lần chạy là một báo cáo |
 
 Danh sách mới thêm về sau phải phân trang theo cùng cách.

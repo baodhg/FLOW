@@ -707,3 +707,30 @@ echo '{"rules":[],"plans":[],"memory":[{"name":"private_memory","file":"memory.m
     assert!(client.call("flow_status", json!({}))["error"].is_object());
     client.close();
 }
+
+#[test]
+fn ngữ_cảnh_đếm_đoạn_vượt_giới_hạn_mà_không_lộ_đường_dẫn() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    for name in ["a.rs", "b.rs", "c.rs"] {
+        fs::write(repo.path().join(name), "fn needle() {}").unwrap();
+    }
+    grant(&home, &repo, "standard", None);
+    let mut client = Client::start(&home, &repo);
+    let result = client.call("flow_context", json!({"task":"needle","limit":1}));
+    assert_eq!(result["data"]["included"].as_array().unwrap().len(), 1);
+    assert_eq!(result["data"]["omitted"], json!([]));
+    assert!(result["warnings"].as_array().unwrap().contains(&json!({
+        "code":"results_capped","message":"Ranked excerpts beyond the context limit: 2"
+    })));
+    let full = client.call("flow_context", json!({"task":"needle","limit":3}));
+    assert_eq!(full["data"]["included"].as_array().unwrap().len(), 3);
+    assert!(
+        full["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|w| w["code"] != "results_capped")
+    );
+    client.close();
+}
