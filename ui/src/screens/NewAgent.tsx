@@ -89,7 +89,7 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
   };
 
   return createPortal(
-    <div className="fl-palette-layer" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="fl-palette-layer" onMouseDown={(event) => !isBusy && event.target === event.currentTarget && onClose()}>
       <form
         ref={form}
         className="ws-new"
@@ -101,13 +101,17 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
           if (!issue) void create();
         }}
         onKeyDown={(event) => {
+          if (event.key === "Enter" && event.repeat) {
+            event.preventDefault();
+            return;
+          }
           if (event.key === "Enter" && (event.target as HTMLElement).role === "radio") {
             event.preventDefault();
             form.current?.requestSubmit();
           }
           if (event.key !== "Escape") return;
           event.stopPropagation();
-          onClose();
+          if (!isBusy) onClose();
         }}
       >
         <div className="ws-launch-options" inert={!!issue || isBusy}>
