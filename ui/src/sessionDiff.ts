@@ -58,25 +58,37 @@ type FileLines = { path: string; hunks: { lines: { kind: string }[] }[] };
 
 export function fileTotals(rows: SessionRow[], files: FileLines[]) {
   const byPath = new Map(files.map((file) => [file.path, file]));
-  let added = 0;
-  let removed = 0;
+  const verified = { added: 0, removed: 0 };
+  const git = { added: 0, removed: 0 };
+  let hasVerified = false;
+  let hasGit = false;
+  let missingVerified = false;
+  let missingGit = false;
   for (const row of rows) {
     if (row.verified) {
-      if (row.verified.problem) return;
-      added += row.verified.added.length;
-      removed += row.verified.removed.length;
+      hasVerified = true;
+      if (row.verified.problem) missingVerified = true;
+      verified.added += row.verified.added.length;
+      verified.removed += row.verified.removed.length;
       continue;
     }
+    hasGit = true;
     const file = byPath.get(row.path);
-    if (!file) return;
+    if (!file) {
+      missingGit = true;
+      continue;
+    }
     for (const hunk of file.hunks) {
       for (const line of hunk.lines) {
-        if (line.kind === "+") added++;
-        if (line.kind === "-") removed++;
+        if (line.kind === "+") git.added++;
+        if (line.kind === "-") git.removed++;
       }
     }
   }
-  return { added, removed };
+  return {
+    verified: hasVerified && !missingVerified ? verified : undefined,
+    git: hasGit && !missingGit ? git : undefined,
+  };
 }
 
 export function watchVisibleDiff<T>(visible: () => boolean, read: () => Promise<T>, receive: (value: T) => void, fail: (error: unknown) => void) {

@@ -53,11 +53,28 @@ test("danh sách ghi đổi tên nhưng bản so sánh ghi thêm thì chi tiết
 
 test("tổng số dòng chỉ tính các tệp hiển thị, ưu tiên dòng đã xác minh và bỏ dòng ngữ cảnh", async () => {
   const { fileTotals, sessionRows } = await import("./sessionDiff.ts");
-  const files = [{ path: "a", added: [[1, "mới"]] as [number, string][], removed: [], problem: null }];
+  const files = [{ path: "a", added: [[1, "mới"]] as [number, string][], removed: [], problem: null as string | null }];
   const rows = sessionRows(1, files, [{path:"b", status:"modified", changed_at:0, sessions:[1,2]}]);
   const git = ["a","b","c"].map(path => ({ path, hunks:[{lines:[{kind:"+"},{kind:"-"},{kind:" "}]}] }));
-  assert.deepEqual(fileTotals(rows, git), { added: 2, removed: 1 });
-  assert.equal(fileTotals(rows, []), undefined);
+  assert.deepEqual(fileTotals(rows, git), { verified: { added: 1, removed: 0 }, git: { added: 1, removed: 1 } });
+  assert.deepEqual(fileTotals(rows, []), { verified: { added: 1, removed: 0 }, git: undefined });
+  rows.push(...sessionRows(1, [{ ...files[0]!, path: "d" }], []));
+  files[0]!.problem = "unavailable";
+  assert.deepEqual(fileTotals(rows, git), { verified: undefined, git: { added: 1, removed: 1 } });
+});
+
+test("một dòng đã xác minh không cộng với mười dòng Git của hai phiên", async () => {
+  const { fileTotals, sessionRows } = await import("./sessionDiff.ts");
+  const rows = sessionRows(1, [{ path: "a", added: [[1, "mới"]], removed: [], problem: null }], [
+    { path: "a", status: "modified", changed_at: 1, sessions: [1] },
+    { path: "b", status: "renamed", changed_at: 1, sessions: [1, 2] },
+  ]);
+  const git = ["a", "b"].map(path => ({ path, hunks: [{ lines: Array(10).fill({ kind: "+" }) }] }));
+  assert.deepEqual(fileTotals(rows, git), { verified: { added: 1, removed: 0 }, git: { added: 10, removed: 0 } });
+  const deleted = sessionRows(1, [], [{ path: "b", status: "deleted", changed_at: 2, sessions: [1, 2] }]);
+  assert.deepEqual(fileTotals(deleted, [{ path: "b", hunks: [{ lines: [{ kind: "-" }] }] }]), {
+    verified: undefined, git: { added: 0, removed: 1 },
+  });
 });
 
 import { watchVisibleDiff } from "./sessionDiff.ts";
