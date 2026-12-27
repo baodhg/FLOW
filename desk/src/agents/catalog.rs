@@ -3,12 +3,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use super::circuit::ModelCircuit;
 use flow_local::error::{Error, ErrorCode, Result};
-use flow_local::runtime::{LlamaServer, LoopbackEndpoint};
+use flow_local::runtime::LoopbackEndpoint;
 
 use super::registry::{AgentDefinition, AgentSettings};
-use crate::agent_launch::{Family, Launch, ModelProbe};
-use crate::model_catalog::ModelOption;
+use crate::agent_launch::{AgentProfile, Family, Launch, ModelProbe};
+use crate::model_catalog::{AccountStatus, ModelOption};
 use crate::search_path::SearchPath;
 use crate::settings::SettingsFile;
 
@@ -43,7 +44,7 @@ impl ProgramStamp {
 
 #[derive(Clone, PartialEq)]
 enum CatalogTarget {
-    Program(Option<ProgramStamp>),
+    Program(Option<ProgramStamp>, AgentProfile),
     Server(std::result::Result<LoopbackEndpoint, String>),
 }
 
@@ -53,22 +54,34 @@ impl CatalogTarget {
             Some(ModelProbe::ModelServer) => Self::Server(
                 SettingsFile::endpoint_from(settings.other.get("interface")).map_err(reason),
             ),
-            _ => Self::Program(ProgramStamp::locate(path, &agent.program)),
+            _ => Self::Program(
+                ProgramStamp::locate(path, &agent.program),
+                AgentProfile::of(agent),
+            ),
         }
     }
 
-    fn discover(&self, agent: &AgentDefinition) -> std::result::Result<Snapshot, String> {
+    fn matches_profile(&self, agent: &AgentDefinition) -> bool {
+        matches!(self, Self::Program(_, profile) if *profile == AgentProfile::of(agent))
+    }
+
+    fn discover(
+        &self,
+        agent: &AgentDefinition,
+        circuit: &ModelCircuit,
+    ) -> std::result::Result<Snapshot, String> {
+        let mut account = None;
         let (source, models) = match self {
             Self::Server(endpoint) => {
                 let endpoint = endpoint.clone()?;
-                let models = LlamaServer::new(endpoint).models().map_err(reason)?;
+                let models = circuit.models(endpoint).map_err(reason)?;
                 (
                     format!("model server {endpoint}"),
                     models.into_iter().map(ModelOption::named).collect(),
                 )
             }
-            Self::Program(stamp) => {
-                let Some((family, ModelProbe::Program(probe))) =
+            Self::Program(stamp, profile) => {
+                let Some((family, ModelProbe::Program { run: probe, .. })) =
                     Family::of(agent).and_then(|f| Some((f, f.adapter().probe?)))
                 else {
                     return Err("model discovery is not supported for this agent".into());
@@ -79,14 +92,19 @@ impl CatalogTarget {
                         agent.program.display()
                     )
                 })?;
-                let models = probe(&stamp.executable)?;
+                if profile.covered {
+                    account = Some(AccountStatus::unknown("unavailable"));
+                }
+                let models = probe(&mut profile.command(&stamp.executable)?, account.as_mut())?;
                 if ProgramStamp::read(&stamp.executable).as_ref() != Some(stamp) {
                     return Err("the agent program changed during model discovery".into());
                 }
                 (format!("{} CLI", family.name()), models)
             }
         };
-        Snapshot::new(source, models)
+        let mut snapshot = Snapshot::new(source, models)?;
+        snapshot.account = account;
+        Ok(snapshot)
     }
 }
 
@@ -98,6 +116,7 @@ fn reason(error: Error) -> String {
 }
 
 pub(super) struct Snapshot {
+    pub(super) account: Option<AccountStatus>,
     pub(super) source: String,
     pub(super) models: Vec<ModelOption>,
     index: HashMap<String, usize>,
@@ -119,6 +138,7 @@ impl Snapshot {
                 duration.as_millis().min(u128::from(u64::MAX)) as u64
             });
         Ok(Self {
+            account: None,
             source,
             models,
             index,
@@ -148,27 +168,21 @@ pub(super) struct ModelCatalog {
 }
 
 impl ModelCatalog {
-    fn begin_refresh(&mut self, program: &Path, target: CatalogTarget) -> Arc<Refresh> {
-        if self.program != program
-            || (matches!(target, CatalogTarget::Server(_)) && self.target.as_ref() != Some(&target))
-        {
+    fn begin_refresh(&mut self, program: &Path, refresh: Arc<Refresh>) {
+        let target = &refresh.target;
+        let same_source = match (&self.target, target) {
+            (Some(CatalogTarget::Program(_, old)), CatalogTarget::Program(_, new)) => old == new,
+            (Some(previous), _) => previous == target,
+            _ => false,
+        };
+        if self.program != program || !same_source {
             *self = Self {
                 program: program.to_owned(),
                 target: Some(target.clone()),
                 ..Self::default()
             };
         }
-        if let Some(refresh) = &self.pending
-            && refresh.target == target
-        {
-            return refresh.clone();
-        }
-        let refresh = Arc::new(Refresh {
-            target,
-            result: OnceLock::new(),
-        });
-        self.pending = Some(refresh.clone());
-        refresh
+        self.pending = Some(refresh);
     }
 
     fn finish_refresh(
@@ -200,7 +214,7 @@ impl ModelCatalog {
             return None;
         }
         match self.target.as_ref()? {
-            CatalogTarget::Program(Some(stamp))
+            CatalogTarget::Program(Some(stamp), _)
                 if !launch.selection.custom_profile
                     && ProgramStamp::locate(path, &self.program).as_ref() == Some(stamp) =>
             {
@@ -213,11 +227,14 @@ impl ModelCatalog {
 }
 
 #[derive(Clone, Default)]
-pub(super) struct Catalogs(Arc<Mutex<HashMap<String, ModelCatalog>>>);
+pub(super) struct Catalogs {
+    entries: Arc<Mutex<HashMap<String, ModelCatalog>>>,
+    pub(super) circuit: ModelCircuit,
+}
 
 impl Catalogs {
     fn lock(&self) -> MutexGuard<'_, HashMap<String, ModelCatalog>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.entries.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(super) fn get(
@@ -230,12 +247,12 @@ impl Catalogs {
         if catalog.program != agent.program {
             return None;
         }
-        if let Some(target @ CatalogTarget::Server(_)) = &catalog.target
-            && *target != CatalogTarget::of(agent, settings, path)
-        {
-            return None;
-        }
-        Some(catalog)
+        let target = catalog.target.as_ref()?;
+        let matches = match target {
+            CatalogTarget::Program(..) => target.matches_profile(agent),
+            CatalogTarget::Server(_) => *target == CatalogTarget::of(agent, settings, path),
+        };
+        matches.then_some(catalog)
     }
 
     pub(super) fn refresh(
@@ -258,15 +275,34 @@ impl Catalogs {
                     )
                 })?;
             let target = CatalogTarget::of(&definition, &settings, path);
+            let shareable =
+                matches!(&target, CatalogTarget::Program(Some(_), profile) if profile.covered);
             let refresh = catalogs
+                .iter()
+                .filter(|(key, catalog)| {
+                    (shareable || key.as_str() == name) && catalog.program == definition.program
+                })
+                .filter_map(|(_, catalog)| catalog.pending.as_ref())
+                .find(|pending| pending.target == target && pending.result.get().is_none())
+                .cloned()
+                .unwrap_or_else(|| {
+                    Arc::new(Refresh {
+                        target,
+                        result: OnceLock::new(),
+                    })
+                });
+            catalogs
                 .entry(name.to_owned())
                 .or_default()
-                .begin_refresh(&definition.program, target);
+                .begin_refresh(&definition.program, refresh.clone());
             (definition, refresh)
         };
-        let result = refresh
-            .result
-            .get_or_init(|| refresh.target.discover(&definition).map(Arc::new));
+        let result = refresh.result.get_or_init(|| {
+            refresh
+                .target
+                .discover(&definition, &self.circuit)
+                .map(Arc::new)
+        });
         if let Some(catalog) = self.lock().get_mut(name) {
             catalog.finish_refresh(&refresh, result);
         }
@@ -287,7 +323,9 @@ impl Catalogs {
             .as_ref()
             .filter(|c| {
                 c.program == definition.program
-                    && matches!(c.target, Some(CatalogTarget::Program(_)))
+                    && c.target
+                        .as_ref()
+                        .is_some_and(|target| target.matches_profile(definition))
             })
             .and_then(|c| c.verified(launch, path))
             .and_then(|s| s.selected(launch));
@@ -321,7 +359,10 @@ mod tests {
         .unwrap();
         let mut catalog = ModelCatalog {
             program,
-            target: Some(CatalogTarget::Program(Some(stamp))),
+            target: Some(CatalogTarget::Program(
+                Some(stamp),
+                AgentProfile::of(&agent),
+            )),
             ..Default::default()
         };
         let path = SearchPath::inherited();
@@ -353,7 +394,10 @@ mod tests {
             ..ModelOption::named("unit".into())
         };
         let catalog = ModelCatalog {
-            target: Some(CatalogTarget::Program(ProgramStamp::read(&program))),
+            target: Some(CatalogTarget::Program(
+                ProgramStamp::read(&program),
+                AgentProfile::of(&agent),
+            )),
             program,
             snapshot: Some(Arc::new(
                 Snapshot::new("fixture".into(), vec![model]).unwrap(),

@@ -251,3 +251,85 @@ fn nguồn_token_cần_cả_khai_báo_và_sự_cho_phép() {
     let none = AgentUsage::with_sources(home.path().into(), []).read_at(&Source::ALL, &[], NOW);
     assert!(none.sources.is_empty());
 }
+
+#[test]
+fn cùng_cửa_sổ_khác_gói_và_phạm_vi_không_ghi_đè_nhau() {
+    let dir = TempDir::new().unwrap();
+    let sample = |id: &str, plan: &str, used: u64| json!({"type":"event_msg","timestamp":"2026-12-25T00:00:00Z","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":id,"plan_type":plan,"email":"private@example.org","primary":{"used_percent":used,"window_minutes":300,"resets_at":1798157800}}}});
+    write(
+        dir.path(),
+        ".codex/sessions/rollout-a.jsonl",
+        &[
+            sample("codex", "pro", 90),
+            sample("codex", "team", 100),
+            sample("codex_spark", "pro", 5),
+            sample("codex", "private@example.org", 25),
+        ],
+    );
+    let mut usage = AgentUsage::new(dir.path().into());
+    let report = usage.read_at(&[Source::Codex], &[], NOW);
+    assert_eq!(report.quotas.len(), 4);
+    let data = serde_json::to_value(&report).unwrap();
+    assert!(!data.to_string().contains("private"));
+    let quotas = data["quotas"].as_array().unwrap();
+    assert!(
+        quotas
+            .iter()
+            .any(|v| v["scope"] == "codex_spark" && v["plan"] == "pro" && v["used_percent"] == 5.0)
+    );
+    assert!(
+        quotas
+            .iter()
+            .any(|v| v["scope"] == "codex" && v["plan"] == "team" && v["used_percent"] == 100.0)
+    );
+    assert!(
+        quotas
+            .iter()
+            .any(|v| v["plan"].is_null() && v["used_percent"] == 25.0)
+    );
+    assert!(usage.read_at(&[], &[], NOW).quotas.is_empty());
+}
+
+#[test]
+fn ảnh_tương_lai_và_phạm_vi_không_biết_không_thay_ảnh_hợp_lệ() {
+    let dir = TempDir::new().unwrap();
+    let entry = |id: &str, time: &str, used: u64| json!({"type":"event_msg","timestamp":time,"payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":id,"primary":{"used_percent":used,"window_minutes":300,"resets_at":1798157800}}}});
+    write(
+        dir.path(),
+        ".codex/sessions/x.jsonl",
+        &[
+            entry("codex", "2026-12-24T23:59:00Z", 40),
+            entry("codex", "2027-12-25T00:00:00Z", 90),
+            entry("unknown@example.org", "2026-12-25T00:00:00Z", 100),
+        ],
+    );
+    let mut usage = AgentUsage::new(dir.path().into());
+    let r = usage.read_at(&[Source::Codex], &[], NOW);
+    assert_eq!(r.quotas.len(), 1);
+    assert_eq!(r.quotas[0].used_percent, 40.0);
+    assert_eq!(
+        r.sources
+            .iter()
+            .find(|s| s.agent == "codex")
+            .unwrap()
+            .unread_lines,
+        2
+    );
+}
+
+#[test]
+fn đọc_lại_ảnh_khi_đồng_hồ_bắt_kịp_dù_tệp_không_đổi() {
+    let dir = TempDir::new().unwrap();
+    write(
+        dir.path(),
+        ".codex/sessions/x.jsonl",
+        &[
+            json!({"type":"event_msg","timestamp":"2026-12-25T00:00:01Z","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":"codex","primary":{"used_percent":55,"window_minutes":300,"resets_at":1798157800}}}}),
+        ],
+    );
+    let mut usage = AgentUsage::new(dir.path().into());
+    assert!(usage.read_at(&[Source::Codex], &[], NOW).quotas.is_empty());
+    let report = usage.read_at(&[Source::Codex], &[], NOW + 1000);
+    assert_eq!(report.quotas.len(), 1);
+    assert_eq!(report.quotas[0].used_percent, 55.0);
+}

@@ -38,6 +38,14 @@ Phần lớn bộ nhớ của Orca không do Electron. Electron chiếm khoảng
 
 Đã cân nhắc Electron: giao diện hiện đồng nhất với Chrome, hệ sinh thái lớn và Orca đã chứng minh làm được. Đổi lại, app nặng gấp khoảng 25 lần trên đĩa, RSS gần gấp đôi, và phải chạy Node cạnh lõi Rust, trái hướng một binary của ADR-0002.
 
+### Bổ sung ngày 2026-12-27
+
+Người dùng duyệt chế độ Codex App Server qua stdio cho từng phiên mới khi chủ động chọn. Giữ PTY mặc định. Chế độ này không đọc nền lịch sử ở ADR-0016 và không cấp phép thêm lượt thử trên mây. Desk xác nhận bằng hộp thoại hệ điều hành trước khi tạo cây và dùng cùng sandbox, thư mục làm việc và cơ chế dừng tiến trình. Nếu không tương thích, báo lỗi để người dùng chọn lại.
+
+### Tài khoản khi làm mới danh mục
+
+Ngày 2026-12-27 người dùng duyệt cho Desk kiểm tra tài khoản khi bấm Làm mới của agent. Claude chạy thêm `claude auth status --json`. Codex dùng `account/read` với `refreshToken: false` trên cùng App Server. CLI có thể tự liên hệ nhà cung cấp. Desk chỉ giữ trạng thái và loại gói trong RAM cùng danh mục đúng hồ sơ. Không lưu email, mã tài khoản hay token đăng nhập. Không gọi API hạn mức. Quyền đọc ảnh chụp hạn mức trong nhật ký vẫn do từng công tắc của REQ-042 quyết định.
+
 ## Hệ quả
 
 - ADR-0010 chuyển sang `Đã thay thế một phần`: phần localhost trước và giới hạn sau M2 không còn áp dụng cho Desk.

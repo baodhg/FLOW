@@ -83,6 +83,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-current-folder",
                 "allow-forget-agent-session",
                 "allow-list-agent-sessions",
+                "allow-read-session-diff",
                 "allow-list-agent-hooks",
                 "allow-list-configured-agents",
                 "allow-list-files",

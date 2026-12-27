@@ -75,11 +75,11 @@ let agents: AgentList = {
 let nextSession = 8;
 let sessions: AgentSession[] = [
   { id: 1, name: "claude", provider: "Anthropic", family: "claude", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, source: "hook", source_reason: null, question: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
-  { id: 2, name: "codex", provider: "OpenAI", family: "codex", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, source: "hook", source_reason: null, question: "Cho phép chạy npm test?", agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 2, name: "codex", provider: "OpenAI", family: "codex", codex_stdio: true, branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, source: "hook", source_reason: null, question: "Cho phép chạy npm test?", agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
   { id: 3, name: "claude", provider: "Anthropic", family: "claude", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null, source: "guess", source_reason: "no_hook", question: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
-  { id: 4, name: "codex", provider: "OpenAI", family: "codex", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, source: "guess", source_reason: "no_hook", question: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 4, name: "codex", provider: "OpenAI", family: "codex", codex_stdio: true, branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, source: "guess", source_reason: "no_hook", question: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
   { id: 5, name: "claude", provider: "Anthropic", family: "claude", branch: "", worktree: plainFolder, owns_worktree: false, state: "running", exit_code: null, running_seconds: 56, error: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
-  { id: 6, name: "codex", provider: "OpenAI", family: "codex", branch: "", worktree: plainFolder, owns_worktree: false, state: "waiting", exit_code: null, running_seconds: 124, error: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 6, name: "codex", provider: "OpenAI", family: "codex", codex_stdio: true, branch: "", worktree: plainFolder, owns_worktree: false, state: "waiting", exit_code: null, running_seconds: 124, error: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
   { id: 7, name: "claude", provider: "Anthropic", family: "claude", branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: false, state: "done", exit_code: null, running_seconds: 610, error: null, source: "hook", source_reason: null, question: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
 ];
 
@@ -93,6 +93,7 @@ const worktrees = (): WorktreeList => ({
     id: index === 0 ? null : `tree-${index}`,
     path,
     repository: "flow",
+    repository_root: TREES[0],
     base_branch: index === 0 ? null : "main",
     branch: branchName(path),
     changed: index * 2,
@@ -102,13 +103,27 @@ const worktrees = (): WorktreeList => ({
   skipped: 0,
 });
 
+const sampleFiles = [
+  {path: "src/settings.ts", status: "modified", before: "timeout: 30,", after: "timeout: 60,"},
+  {path: "desk/src/activity.rs", status: "added", after: "pub struct Activity;"},
+  {path: "desk/src/legacy.rs", status: "deleted", before: "pub struct Legacy;"},
+  {path: "ui/src/Activity.tsx", status: "modified", before: "const live = false;", after: "const live = true;"},
+] as const;
+
+const modelFiles = [
+  {path: "src/settings.ts", status: "modified", before: 'permission: "ask",', after: 'permission: "auto",'},
+  {path: "desk/src/catalog.rs", status: "added", after: "pub struct Catalog;"},
+  {path: "src/model.rs", status: "modified", before: "let retries = 1;", after: "let retries = 3;"},
+] as const;
+
 const statuses = (): BranchStatus[] =>
   TREES.map((worktree, index) => {
-    const files = FILES.slice(index * 2, index * 2 + index * 2).map((path, order) => ({
+    const samples = index === 1 ? sampleFiles : index === 2 ? modelFiles : [];
+    const files = samples.map(({ path, status }, i) => ({
       path,
-      status: order === 0 ? ("modified" as const) : ("added" as const),
-      changed_at: OPENED_AT - order * 45_000,
-      sessions: sessions.filter((session) => session.worktree === worktree).map(({ id }) => id),
+      status,
+      changed_at: OPENED_AT,
+      sessions: index === 2 ? [2] : i === 3 ? [1, 4] : [4],
     }));
     return {
       worktree,
@@ -214,12 +229,25 @@ const handlers: Record<string, Handler> = {
     return agents;
   },
   save_agent_launch: () => agents,
-  refresh_agent_models: () => agents,
+  refresh_agent_models: ({ name }) => {
+    agents = { ...agents, agents: agents.agents.map((entry) => {
+      if (entry.name !== name || (entry.family !== "claude" && entry.family !== "codex")) return entry;
+      return { ...entry, model_catalog_source: entry.family + " CLI", model_catalog_refreshed_at_ms: Date.now(),
+        account: { state: "signed_in", plan: entry.family === "claude" ? "pro" : "team" },
+        model_listing: entry.model ? "listed" : null };
+    }) };
+    return agents;
+  },
   worktree_directory: () => "/preview/worktrees",
   choose_worktree_directory: () => "/preview/worktrees",
+  read_session_diff: ({ id }) => ({
+    files: id === 4 ? [{ path: "src/settings.ts", removed: [[12, "timeout: 30,"]], added: [[12, "timeout: 60,"]], problem: null }]
+      : id === 2 ? [{ path: "src/settings.ts", removed: [[24, 'permission: "ask",']], added: [[24, 'permission: "auto",']], problem: null }] : [],
+    omitted: 0,
+  }),
   list_agent_sessions: () => sessions.map(withCommands),
   folder_changes: () => plainFolderChanges(),
-  create_agent_session: ({ worktree, agent: name, place, run_setup }) => {
+  create_agent_session: ({ worktree, agent: name, place, run_setup, codex_stdio }) => {
     const here = (place as { kind: string }).kind === "here";
     const branchOf = here ? branchName(String(worktree)) : `feat/${(place as { name: string }).name}`;
     const id = nextSession++;
@@ -237,6 +265,7 @@ const handlers: Record<string, Handler> = {
         })
       : undefined;
     const session: AgentSession = {
+      codex_stdio: Boolean(codex_stdio),
       id,
       name: String(name),
       provider: agents.agents.find((item) => item.name === name)?.provider ?? "local",
@@ -295,7 +324,13 @@ const handlers: Record<string, Handler> = {
         worktree: String(worktree),
         base_branch: "main",
         merge_base: "eb19188",
-        files: [
+        files: mode === "since_start" ? (worktree === "tree-1" ? sampleFiles : modelFiles).map((file) => ({
+          path: file.path, status: file.status, old_path: null,
+          hunks: [{header: file.status === "added" ? "@@ -0,0 +1 @@" : file.status === "deleted" ? "@@ -1 +0,0 @@" : "@@ -1 +1 @@", lines: [
+            ...("before" in file ? [{kind: "-",old_line:1,new_line:null,text:file.before}] : []),
+            ...("after" in file ? [{kind: "+",old_line:null,new_line:1,text:file.after}] : []),
+          ]}],
+        })) : [
           {
             path: "ui/src/screens/Workspace.tsx",
             status: "modified",

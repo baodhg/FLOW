@@ -2,7 +2,9 @@ use crate::{TerminalError, retain_first_error};
 use nix::errno::Errno;
 use nix::sys::signal::{Signal, kill, killpg};
 use nix::unistd::{Pid, getsid};
+use std::collections::HashMap;
 use std::process::Command;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -129,7 +131,49 @@ impl ProcessTree {
     }
 }
 
-pub(crate) fn process_snapshot() -> Result<Vec<ProcessIdentity>, TerminalError> {
+type Scan<T> = Arc<OnceLock<Result<Arc<T>, TerminalError>>>;
+
+struct Scans<T> {
+    pending: Mutex<Option<Scan<T>>>,
+    running: Mutex<()>,
+}
+
+impl<T> Scans<T> {
+    const fn new() -> Self {
+        Self {
+            pending: Mutex::new(None),
+            running: Mutex::new(()),
+        }
+    }
+
+    fn read(
+        &self,
+        scan: impl FnOnce() -> Result<T, TerminalError>,
+    ) -> Result<Arc<T>, TerminalError> {
+        let slot = self
+            .pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_with(Scan::default)
+            .clone();
+        slot.get_or_init(|| {
+            let _running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
+            self.pending
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take();
+            scan().map(Arc::new)
+        })
+        .clone()
+    }
+}
+
+pub(crate) fn process_snapshot() -> Result<Arc<Vec<ProcessIdentity>>, TerminalError> {
+    static SNAPSHOTS: Scans<Vec<ProcessIdentity>> = Scans::new();
+    SNAPSHOTS.read(read_processes)
+}
+
+fn read_processes() -> Result<Vec<ProcessIdentity>, TerminalError> {
     let output = Command::new("/bin/ps")
         .args(["-axo", "pid=,ppid=,pgid=,lstart="])
         .output()?;
@@ -183,6 +227,16 @@ fn tagged_processes(token: &str) -> Result<Vec<u32>, TerminalError> {
     if !cfg!(target_os = "macos") {
         return Ok(Vec::new());
     }
+    static TAGS: Scans<SessionTags> = Scans::new();
+    TAGS.read(read_tags)?
+        .get(token)
+        .cloned()
+        .unwrap_or_else(|| Ok(Vec::new()))
+}
+
+type SessionTags = HashMap<String, Result<Vec<u32>, TerminalError>>;
+
+fn read_tags() -> Result<SessionTags, TerminalError> {
     let output = Command::new("/bin/ps")
         .args(["-axEww", "-o", "pid=,command="])
         .output()?;
@@ -191,12 +245,27 @@ fn tagged_processes(token: &str) -> Result<Vec<u32>, TerminalError> {
             "could not inspect the environment of terminal processes".into(),
         ));
     }
-    let tag = format!("{SESSION_VARIABLE}={token}");
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .filter(|line| line.split_whitespace().any(|word| word == tag))
-        .map(|line| parse_process_field(line.split_whitespace().next(), "pid"))
-        .collect()
+    Ok(parse_tags(&String::from_utf8_lossy(&output.stdout)))
+}
+
+fn parse_tags(output: &str) -> SessionTags {
+    let prefix = format!("{SESSION_VARIABLE}=");
+    let mut tags = SessionTags::new();
+    for line in output.lines() {
+        let mut words = line.split_whitespace();
+        let field = words.next();
+        for token in words.filter_map(|word| word.strip_prefix(&prefix)) {
+            let entry = tags
+                .entry(token.to_owned())
+                .or_insert_with(|| Ok(Vec::new()));
+            match (entry.as_mut(), parse_process_field(field, "pid")) {
+                (Ok(pids), Ok(pid)) if pids.last() != Some(&pid) => pids.push(pid),
+                (Ok(_), Err(error)) => *entry = Err(error),
+                _ => {}
+            }
+        }
+    }
+    tags
 }
 
 pub(crate) fn parse_process_field(value: Option<&str>, name: &str) -> Result<u32, TerminalError> {
@@ -231,7 +300,63 @@ fn accept_missing(result: Result<(), Errno>) -> Result<(), TerminalError> {
 
 #[cfg(test)]
 mod tests {
-    use super::program_of;
+    use super::*;
+    use std::time::Instant;
+
+    #[test]
+    fn các_yêu_cầu_chờ_dùng_chung_lượt_sau_khi_lượt_đang_chạy_kết_thúc() {
+        let scans = Scans::new();
+        let (started, wait) = std::sync::mpsc::channel();
+        let (release, finish) = std::sync::mpsc::channel();
+        thread::scope(|scope| {
+            let first = scope.spawn(|| {
+                scans.read(move || {
+                    started.send(()).unwrap();
+                    finish.recv_timeout(Duration::from_secs(5)).unwrap();
+                    Ok(1)
+                })
+            });
+            wait.recv_timeout(Duration::from_secs(5)).unwrap();
+            let a = scope.spawn(|| scans.read(|| Ok(2)));
+            let b = scope.spawn(|| scans.read(|| Ok(2)));
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while !scans
+                .pending
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|slot| Arc::strong_count(slot) == 3)
+            {
+                assert!(Instant::now() < deadline);
+                thread::yield_now();
+            }
+            release.send(()).unwrap();
+            assert_eq!(*first.join().unwrap().unwrap(), 1);
+            let next = a.join().unwrap().unwrap();
+            assert_eq!(*next, 2);
+            assert!(Arc::ptr_eq(&next, &b.join().unwrap().unwrap()));
+        });
+        assert!(scans.read(|| Err(TerminalError("failed".into()))).is_err());
+        assert_eq!(*scans.read(|| Ok(3)).unwrap(), 3);
+    }
+
+    #[test]
+    fn pid_hỏng_không_làm_mất_kết_quả_của_phiên_khác() {
+        let tags =
+            parse_tags("bad cmd FLOW_TERMINAL_SESSION=7-1\n13 cmd FLOW_TERMINAL_SESSION=7-10");
+        assert!(tags["7-1"].is_err());
+        assert_eq!(tags["7-10"].as_deref().unwrap(), [13]);
+    }
+
+    #[test]
+    fn chỉ_lấy_pid_của_đúng_thẻ_phiên_và_không_lặp() {
+        let tags = parse_tags(
+            "12 cmd FLOW_TERMINAL_SESSION=7-1 FLOW_TERMINAL_SESSION=7-1\n13 cmd FLOW_TERMINAL_SESSION=7-10\n14 cmd OTHER_FLOW_TERMINAL_SESSION=7-1\n15 cmd FLOW_TERMINAL_SESSION=7-1",
+        );
+        assert_eq!(tags.len(), 2);
+        assert_eq!(tags["7-1"].as_deref().unwrap(), [12, 15]);
+        assert_eq!(tags["7-10"].as_deref().unwrap(), [13]);
+    }
 
     #[test]
     fn tên_chương_trình_bỏ_đường_dẫn_dấu_shell_đăng_nhập_và_tham_số() {

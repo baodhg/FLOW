@@ -11,7 +11,7 @@ publish = false
 [dependencies]
 flow-local = { path = ".." }
 flow-terminal = { path = "../terminal" }
-nix = { version = "0.31", features = ["process", "signal"] }
+nix = { version = "0.31", features = ["process", "signal", "term", "socket"] }
 rfd = { version = "0.18.0", default-features = false, features = ["gtk3"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["raw_value"] }
@@ -37,6 +37,8 @@ workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 flow-local = { path = "..", features = ["monitor"] }
 flow-quit = { path = "../quit" }
+libproc = "0.15.0"
+sysctl = "0.7.1"
 objc2 = { version = "0.6", default-features = false, features = ["std"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSBox", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl", "NSFont", "NSFontDescriptor", "NSImage", "NSResponder", "NSStatusBarButton", "NSStatusItem", "NSText", "NSTextField", "NSView", "NSWindow", "objc2-core-foundation"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSGeometry", "NSString"] }

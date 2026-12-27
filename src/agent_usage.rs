@@ -48,6 +48,8 @@ pub struct UsageRow {
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct UsageQuota {
+    pub scope: &'static str,
+    pub plan: Option<&'static str>,
     pub agent: String,
     pub window_minutes: u64,
     pub used_percent: f64,
@@ -124,8 +126,9 @@ struct Event {
 }
 #[derive(Default)]
 struct Parsed {
+    next_quota_at: Option<u64>,
     events: Vec<Event>,
-    quotas: BTreeMap<u64, UsageQuota>,
+    quotas: BTreeMap<QuotaKey, UsageQuota>,
     unread: usize,
 }
 struct Cached {
@@ -191,7 +194,7 @@ impl AgentUsage {
             };
             if info.enabled {
                 let cache = self.cache.entry(source.agent()).or_default();
-                let keys = scan(&self.home, source, cutoff, cache, &mut info);
+                let keys = scan(&self.home, source, at, cache, &mut info);
                 let mut unique = HashMap::new();
                 let mut quotas = BTreeMap::new();
                 for key in keys {
@@ -223,10 +226,11 @@ impl AgentUsage {
 fn scan(
     home: &Path,
     source: Source,
-    cutoff: u64,
+    now: u64,
     cache: &mut Cache,
     info: &mut UsageSource,
 ) -> Vec<Identity> {
+    let cutoff = now.saturating_sub(HISTORY);
     let mut found = transcripts::discover(home, source, true);
     let mut seen = HashSet::new();
     let mut keys = Vec::new();
@@ -268,11 +272,12 @@ fn scan(
             info.skip(error);
             continue;
         }
-        if !cache
-            .get(&key)
-            .is_some_and(|c| c.modified == modified && c.bytes == meta.len())
-        {
-            match parse(&file, key, cutoff) {
+        if !cache.get(&key).is_some_and(|c| {
+            c.modified == modified
+                && c.bytes == meta.len()
+                && c.parsed.next_quota_at.is_none_or(|at| now < at)
+        }) {
+            match parse(&file, key, now) {
                 Ok(parsed) => {
                     cache.insert(
                         key,
@@ -395,12 +400,30 @@ fn group<'a>(
     rows.into_values().collect()
 }
 
-fn keep_latest(quotas: &mut BTreeMap<u64, UsageQuota>, q: UsageQuota) {
-    if quotas
-        .get(&q.window_minutes)
-        .is_none_or(|old| old.seen_at < q.seen_at)
-    {
-        quotas.insert(q.window_minutes, q);
+type QuotaKey = (u64, &'static str, Option<&'static str>);
+
+pub fn subscription_plan(value: &Value) -> Option<&'static str> {
+    let name = value.as_str()?;
+    [
+        "free",
+        "go",
+        "plus",
+        "pro",
+        "prolite",
+        "max",
+        "team",
+        "business",
+        "enterprise",
+        "edu",
+    ]
+    .into_iter()
+    .find(|known| name.eq_ignore_ascii_case(known))
+}
+
+fn keep_latest(quotas: &mut BTreeMap<QuotaKey, UsageQuota>, q: UsageQuota) {
+    let key = (q.window_minutes, q.scope, q.plan);
+    if quotas.get(&key).is_none_or(|old| old.seen_at < q.seen_at) {
+        quotas.insert(key, q);
     }
 }
 
@@ -474,7 +497,7 @@ struct Total {
     total_tokens: Option<u64>,
 }
 
-fn parse(file: &TranscriptFile, key: Identity, cutoff: u64) -> Result<Parsed, Refusal> {
+fn parse(file: &TranscriptFile, key: Identity, now: u64) -> Result<Parsed, Refusal> {
     let mut lines = Lines::open(file, MAX_TRANSCRIPT_BYTES)?;
     let meta = lines.metadata()?;
     if (meta.dev(), meta.ino()) != key
@@ -507,7 +530,7 @@ fn parse(file: &TranscriptFile, key: Identity, cutoff: u64) -> Result<Parsed, Re
         }
         let ok = serde_json::from_slice(bytes)
             .ok()
-            .and_then(|line| parsed.record(line, file.source, &mut context, cutoff));
+            .and_then(|line| parsed.record(line, file.source, &mut context, now));
         if ok.is_none() {
             parsed.unread += 1
         }
@@ -520,8 +543,9 @@ impl Parsed {
         line: Record,
         source: Source,
         context: &mut Context,
-        cutoff: u64,
+        now: u64,
     ) -> Option<()> {
+        let cutoff = now.saturating_sub(HISTORY);
         match (source, line) {
             (
                 Source::Claude,
@@ -600,7 +624,11 @@ impl Parsed {
                         .into_iter()
                         .filter(|v| !v.is_null())
                     {
-                        if let Some(q) = quota(window, at) {
+                        if at > now {
+                            self.next_quota_at =
+                                Some(self.next_quota_at.map_or(at, |next| next.min(at)));
+                            valid = false;
+                        } else if let Some(q) = quota(&limits, window, at) {
                             keep_latest(&mut self.quotas, q)
                         } else {
                             valid = false
@@ -634,13 +662,22 @@ impl Parsed {
         Some(())
     }
 }
-fn quota(window: &Value, seen_at: u64) -> Option<UsageQuota> {
+fn quota(limits: &Value, window: &Value, seen_at: u64) -> Option<UsageQuota> {
     let used_percent = window["used_percent"].as_f64()?;
     let window_minutes = window["window_minutes"].as_u64()?;
     if !(0.0..=100.0).contains(&used_percent) || window_minutes == 0 {
         return None;
     }
+    let scope = match &limits["limit_id"] {
+        Value::Null => "default",
+        Value::String(id) => ["codex", "codex_spark", "codex-spark"]
+            .into_iter()
+            .find(|v| id == v)?,
+        _ => return None,
+    };
     Some(UsageQuota {
+        scope,
+        plan: subscription_plan(&limits["plan_type"]),
         agent: "codex".into(),
         window_minutes,
         used_percent,

@@ -3,6 +3,7 @@ import { chooseWorktreeDirectory, listAgentSessions, listConfiguredAgents, refre
 import type { AgentChange, AgentList, AgentSession, BranchStatus, Failure } from "../core";
 import { commandsOf, isSameSession } from "../worktreeCommands";
 import { TerminalSession, agentConnection } from "./terminalSession";
+import { accountExpiry, expireAccount } from "../agentArguments";
 import { sourceForSession } from "../agentHookState";
 
 const POLL_MS = 1000;
@@ -24,6 +25,17 @@ export function useAgents(theme: string, fontSize: number) {
   const [failure, setFailure] = useState<Failure>();
   const [listFailure, setListFailure] = useState<Failure>();
   const terminals = useRef(new Map<number, TerminalSession>());
+
+  useEffect(() => {
+    if (!agents) return;
+    const expires = Math.min(...agents.agents.map(accountExpiry));
+    if (!Number.isFinite(expires)) return;
+    const timer = window.setTimeout(() => {
+      const now = Date.now();
+      setAgents((current) => current === agents ? { ...agents, agents: agents.agents.map((agent) => expireAccount(agent, now)) } : current);
+    }, Math.max(0, expires - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [agents]);
 
   const refresh = useCallback(async () => {
     try {

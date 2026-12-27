@@ -250,7 +250,8 @@ impl<R: Runtime> Confirmation<R> {
 }
 
 pub fn ask_to_save<R: Runtime>(app: &AppHandle<R>, review: &dyn Review) -> bool {
-    save_question(app, review).show() == MessageDialogResult::Custom(SAVE.into())
+    save_question(app, review).show()
+        == MessageDialogResult::Custom(review.confirmation_label().unwrap_or(SAVE).into())
 }
 
 pub fn save_question<R: Runtime>(app: &AppHandle<R>, review: &dyn Review) -> MessageDialog {
@@ -263,7 +264,10 @@ pub fn save_question<R: Runtime>(app: &AppHandle<R>, review: &dyn Review) -> Mes
         .set_level(level)
         .set_title(review.title())
         .set_description(review.to_string())
-        .set_buttons(MessageButtons::OkCancelCustom(CANCEL.into(), SAVE.into()));
+        .set_buttons(MessageButtons::OkCancelCustom(
+            CANCEL.into(),
+            review.confirmation_label().unwrap_or(SAVE).into(),
+        ));
     over_main(app, question)
 }
 

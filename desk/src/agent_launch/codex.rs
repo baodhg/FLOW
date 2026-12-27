@@ -28,6 +28,8 @@ const CODEX_PERMISSION_OPTIONS: [&str; 5] = [
 ];
 const CODEX_PERMISSION_KEYS: [&str; 2] = ["approval_policy", "approvals_reviewer"];
 
+const PROFILE_DIRECTORY: &str = "CODEX_HOME";
+
 pub(super) const ADAPTER: Adapter = Adapter {
     program: "codex",
     default_provider: Some("OpenAI"),
@@ -73,7 +75,10 @@ pub(super) const ADAPTER: Adapter = Adapter {
         inline_config: None,
     }),
     hook_path: Some(".codex/hooks.json"),
-    probe: Some(ModelProbe::Program(model_catalog::probe_codex)),
+    probe: Some(ModelProbe::Program {
+        variable: PROFILE_DIRECTORY,
+        run: model_catalog::probe_codex,
+    }),
     resume: Some(|id| vec!["resume".to_owned(), id.to_owned()]),
     mcp: Some(McpDelivery::TomlOverrides),
     config: Some(McpConfig::Toml("~/.codex/config.toml")),
@@ -81,7 +86,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
     usage: Some(flow_local::transcripts::Source::Codex),
     network: Network::Cloud,
     state: &[StateFolder {
-        variable: "CODEX_HOME",
+        variable: PROFILE_DIRECTORY,
         folder: ".codex",
         read_only: &["hooks.json", "packages"],
         ..StateFolder::WRITABLE

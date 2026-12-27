@@ -27,3 +27,22 @@ test("danh sách phiên không đổi khi chỉ số giây tăng, có đổi khi
   assert.equal(isSameSession(before, session({ setup: { ...running }, running_seconds: 9 })), true);
   assert.equal(isSameSession(before, session({ setup: { ...running, state: "done", exit_code: 0 } })), false);
 });
+
+test("bỏ qua hai đồng hồ sức khỏe nhưng nhận ra đổi trạng thái hoặc mất dữ liệu", () => {
+  const health = { status: "quiet" as const, quiet_seconds: 2, hook_age_seconds: 1 };
+  const before = session({ health });
+  assert.equal(isSameSession(before, session({ health: { ...health, quiet_seconds: 3, hook_age_seconds: 2 } })), true);
+  assert.equal(isSameSession(before, session({ health: { ...health, status: "active" } })), false);
+  assert.equal(isSameSession(before, session()), false);
+  assert.equal(isSameSession(session(), before), false);
+});
+
+test("phiên nhận chẩn đoán mới và xóa mẫu cũ dù trạng thái hook giữ nguyên", () => {
+  const health = { status: "working", quiet_seconds: 8, hook_age_seconds: 9, sample_count: 0, stall_after_seconds: 120 } as const;
+  const runtime = { activity: "busy_without_progress", sustained_cpu: true, sustained_memory: false } as const;
+  const before = session({ health: { ...health, runtime } });
+  assert.equal(isSameSession(before, session({ health: { ...health, quiet_seconds: 10, runtime } })), true);
+  assert.equal(isSameSession(before, session({ health: { ...health, runtime: { ...runtime, activity: "computing" } } })), false);
+  assert.equal(isSameSession(before, session({ health: { ...health, runtime: { ...runtime, sustained_memory: true } } })), false);
+  assert.equal(isSameSession(before, session({ health })), false);
+});

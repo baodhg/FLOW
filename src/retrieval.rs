@@ -1,5 +1,5 @@
 use crate::definitions::with_definitions;
-use crate::search::{Hit, search_page};
+use crate::search::{Hit, SearchQuery};
 use crate::workspace::SourceFile;
 use regex::Regex;
 use serde::Deserialize;
@@ -169,22 +169,17 @@ impl Operation {
         };
         match self {
             Self::Search { query } => {
-                let found = search_page(files, &query, limit.min(32), None)
+                let search = SearchQuery::new(&query).map_err(|_| "invalid keyword query")?;
+                let found = search
+                    .page(files, limit.min(32), None)
                     .map_err(|_| "invalid keyword query")?;
                 view.capped = found.capped;
                 view.omitted = found.page.total - found.hits.len();
-                let terms = crate::text::query_terms(&query);
                 for hit in with_definitions(files, found.hits) {
                     let file = get(&hit.path)?;
                     let mut lines: Vec<_> = (hit.start_line..=hit.end_line).collect();
                     lines.sort_by_cached_key(|n| {
-                        let line = file.lines[n - 1].to_lowercase();
-                        std::cmp::Reverse(
-                            terms
-                                .iter()
-                                .filter(|word| line.contains(word.as_str()))
-                                .count(),
-                        )
+                        std::cmp::Reverse(search.preview_matches(&file.lines[n - 1]))
                     });
                     view.omitted += lines.len().saturating_sub(5);
                     lines.truncate(5);
@@ -272,5 +267,70 @@ impl Operation {
             view.text = "no matches".into()
         }
         Ok(view)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn preview(query: &str, body: &[&str]) -> View {
+        let file = SourceFile {
+            path: "worker.rs".into(),
+            lines: body.iter().map(|line| (*line).to_owned()).collect(),
+        };
+        Operation::Search {
+            query: query.into(),
+        }
+        .run(&[file], 1)
+        .unwrap()
+    }
+
+    #[test]
+    fn xem_trước_giữ_dòng_khớp_từ_mở_rộng_và_đếm_dòng_bị_bỏ() {
+        let body = [
+            "fn work() {",
+            "    init();",
+            "    check();",
+            "    prepare();",
+            "    load();",
+            "    wait();",
+            "    [redacted]",
+            "    taskQueue.pop();",
+            "}",
+        ];
+        for query in ["hàng đợi", "queue", "taskQueue"] {
+            let view = preview(query, &body);
+            assert!(
+                view.text.contains("worker.rs:8|    taskQueue.pop();"),
+                "{query}: {}",
+                view.text
+            );
+            assert_eq!(view.omitted, 4);
+            assert_eq!(view.text.lines().count(), 5);
+            assert_eq!(view.lines["worker.rs"], BTreeSet::from([1, 2, 3, 4, 8]));
+        }
+    }
+
+    #[test]
+    fn xem_trước_ưu_tiên_từ_gốc_và_không_cho_dẫn_dòng_bị_cắt() {
+        let long = format!("    queue.push(\"{}\");", "x".repeat(310));
+        let view = preview(
+            "hàng đợi",
+            &[
+                "fn work() {",
+                &long,
+                "    queue.pop();",
+                "    queue.clear();",
+                "    queue.len();",
+                "    queue.wait();",
+                "    log(\"hàng đợi\");",
+                "}",
+            ],
+        );
+        assert!(view.text.contains("worker.rs:7|"));
+        assert_eq!(view.shortened, 1);
+        assert_eq!(view.omitted, 3);
+        assert_eq!(view.lines["worker.rs"], BTreeSet::from([3, 4, 5, 7]));
     }
 }

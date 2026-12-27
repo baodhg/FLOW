@@ -4,7 +4,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
-use flow_local::runtime::{LlamaServer, LoopbackEndpoint};
+use flow_local::runtime::LoopbackEndpoint;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -13,6 +13,8 @@ use crate::agents::AgentDefinition;
 use crate::search_path::SearchPath;
 
 mod adapter;
+mod capabilities;
+pub use capabilities::{Discovery, DiscoveryRecovery, ProviderCapabilities};
 mod claude;
 mod codex;
 mod opencode;
@@ -22,6 +24,75 @@ pub use selection::{Selection, Speed};
 pub use adapter::Family;
 use adapter::{FittedArguments, InlineConfig};
 pub(crate) use adapter::{McpConfig, McpDelivery, ModelProbe, Network, StateFolder};
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct AgentProfile {
+    provider: String,
+    pub(crate) covered: bool,
+    profile_arguments: bool,
+    directory: Option<(&'static str, String)>,
+}
+
+impl AgentProfile {
+    fn configured(agent: &AgentDefinition) -> Option<(&'static str, &str)> {
+        if agent.environment.is_empty() {
+            return None;
+        }
+        let ModelProbe::Program { variable, .. } = Family::of(agent)?.adapter().probe? else {
+            return None;
+        };
+        Some((variable, agent.environment.get(variable)?.as_str()))
+    }
+
+    pub(crate) fn of(agent: &AgentDefinition) -> Self {
+        Self {
+            provider: agent.provider.clone(),
+            covered: Self::covers(agent),
+            profile_arguments: !agent.arguments.is_empty()
+                && selection::Overrides::parse(
+                    Family::of(agent).and_then(Family::options),
+                    &agent.arguments,
+                )
+                .profile,
+            directory: Self::configured(agent).map(|(key, value)| (key, value.to_owned())),
+        }
+    }
+
+    pub(crate) fn covers(agent: &AgentDefinition) -> bool {
+        agent.environment.is_empty()
+            || (agent.environment.len() == 1 && Self::configured(agent).is_some())
+    }
+
+    fn validate(directory: Option<(&str, &str)>) -> Result<()> {
+        if let Some((key, value)) = directory {
+            require(
+                Path::new(value).is_absolute() && !value.contains('\0'),
+                ErrorCode::InvalidArgument,
+                || format!("{key} requires an absolute profile directory"),
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn command(
+        &self,
+        program: &Path,
+    ) -> std::result::Result<std::process::Command, String> {
+        if self.profile_arguments {
+            return Err("model discovery cannot reproduce custom profile arguments".into());
+        }
+
+        let mut command = std::process::Command::new(program);
+        if let Some((key, value)) = &self.directory {
+            Self::validate(Some((key, value))).map_err(|e| e.to_string())?;
+            if !Path::new(value).is_dir() {
+                return Err(format!("{key} profile directory is unavailable"));
+            }
+            command.env(key, value);
+        }
+        Ok(command)
+    }
+}
 
 const MAX_REVIEW_CHARACTERS: usize = 2000;
 const PROJECT_RULES: &str = "AGENTS.md";
@@ -202,6 +273,7 @@ fn no_model_server() -> Error {
 }
 
 pub struct Launch {
+    pub(crate) codex_stdio: bool,
     pub selection: Selection,
     pub program: PathBuf,
     pub arguments: Vec<String>,
@@ -325,6 +397,7 @@ impl Launch {
         }
         Self {
             selection,
+            codex_stdio: false,
             program: definition.program.clone(),
             arguments,
             environment,
@@ -362,6 +435,7 @@ impl Launch {
     pub(crate) fn connect_model(
         &mut self,
         endpoint: impl FnOnce() -> Result<LoopbackEndpoint>,
+        models: impl FnOnce(LoopbackEndpoint) -> Result<Vec<String>>,
     ) -> Result<()> {
         if let Some(variable) = self.personal_config() {
             return Err(personal_config_error(variable));
@@ -373,7 +447,7 @@ impl Launch {
         let endpoint = endpoint()?;
         let model = match &config.model {
             Some(model) => model.clone(),
-            None => LlamaServer::new(endpoint).models()?.swap_remove(0),
+            None => models(endpoint)?.swap_remove(0),
         };
         check_served_model(&model)?;
         config.settings = Some((config.source.settings)(
@@ -485,6 +559,9 @@ fn is_hidden(character: char) -> bool {
 }
 
 pub trait Review: fmt::Display {
+    fn confirmation_label(&self) -> Option<&'static str> {
+        None
+    }
     fn title(&self) -> String;
     fn is_unrestricted(&self) -> bool;
 
@@ -698,7 +775,7 @@ pub(crate) fn uses_model_server(definition: &AgentDefinition) -> bool {
 }
 
 fn check_choices(definition: &AgentDefinition) -> Result<()> {
-    let choices = choices_of(definition);
+    let choices = Family::of(definition).and_then(Family::options);
     require(
         choices.is_some()
             || (definition.model.is_none()

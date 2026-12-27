@@ -1,5 +1,5 @@
-use launch_queue::Origin;
 pub(crate) use launch_queue::Pending;
+use launch_queue::{Origin, Resource};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -22,14 +22,24 @@ use crate::worktree_command::{CommandState, WorktreeCommand};
 use crate::worktree_setup::{self, ResolvedWorktreeSetup};
 
 mod catalog;
+mod circuit;
 mod launch_queue;
 mod registry;
 mod supervisor;
 
+pub use launch_queue::Resource as StartupResource;
+pub use launch_queue::metrics::{SchedulerMetrics, StartupMetrics};
 pub use registry::{
     AgentDefinition, AgentInfo, AgentList, AgentRegistry, AgentSettings, configured_agents,
 };
-pub use supervisor::{AgentSessionInfo, AgentSupervisor};
+#[cfg(target_os = "macos")]
+pub(crate) use supervisor::ResourceSampler;
+pub use supervisor::{
+    AgentHealth, AgentLaunchFailure, AgentSessionInfo, AgentSupervisor, HealthStatus,
+    RecoveryAction, RecoveryAdvice,
+};
+#[cfg(target_os = "macos")]
+pub use supervisor::{AgentResources, RuntimeActivity, RuntimeDiagnosis};
 
 const OUTPUT_LIMIT: usize = 16 * 1024;
 const ARCHIVE_LIMIT: Duration = Duration::from_secs(5 * 60);
@@ -165,6 +175,8 @@ struct Resumed {
     title: String,
 }
 
+type ConfirmStdio<'a> = dyn Fn(&dyn crate::agent_launch::Review) -> Result<bool> + 'a;
+
 pub struct AgentRuntime {
     pub registry: AgentRegistry,
     pub supervisor: Arc<AgentSupervisor>,
@@ -253,8 +265,11 @@ impl AgentRuntime {
         self
     }
 
-    pub(crate) fn prepare_launch(&self) -> Result<Pending> {
-        self.supervisor.launches.prepare()
+    pub(crate) fn prepare_launch(&self, resume_id: Option<&str>) -> Result<Pending> {
+        match resume_id {
+            Some(id) => self.supervisor.launches.prepare_resume(id),
+            None => self.supervisor.launches.prepare(),
+        }
     }
 
     fn recheck_settings(
@@ -280,8 +295,8 @@ impl AgentRuntime {
     ) -> Result<(launch_queue::Slot<'_>, AgentSettings, AgentDefinition)> {
         let settings = self.registry.settings()?;
         let definition = settings.definition(agent)?;
-        let server = crate::agent_launch::uses_model_server(&definition);
-        let slot = self.supervisor.launches.admit(server, origin, pending)?;
+        let resource = Resource::of(&definition);
+        let slot = self.supervisor.launches.admit(resource, origin, pending)?;
         if slot.waited {
             let current =
                 Self::recheck_settings(&self.registry, &definition, settings.agent_permission)?;
@@ -291,13 +306,14 @@ impl AgentRuntime {
     }
 
     pub fn create_and_start(&self, request: &AgentRequest<'_>) -> Result<AgentSessionInfo> {
-        self.create_prepared(request, self.prepare_launch()?)
+        self.create_prepared(request, self.prepare_launch(None)?, None)
     }
 
     pub(crate) fn create_prepared(
         &self,
         request: &AgentRequest<'_>,
         pending: Pending,
+        confirm_stdio: Option<&ConfirmStdio<'_>>,
     ) -> Result<AgentSessionInfo> {
         let (_slot, settings, definition) = self.admit(request.agent, Origin::New, pending)?;
         require(definition.enabled, ErrorCode::InvalidArgument, || {
@@ -306,7 +322,19 @@ impl AgentRuntime {
         let launch = Launch::of(&definition, settings.agent_permission);
         self.registry.check_selection(&definition, &launch)?;
         let setup = self.setup_for(request)?;
-        let launch = self.connected(self.located(launch)?)?;
+        let mut launch = self.connected(self.located(launch)?)?;
+        if let Some(confirm) = confirm_stdio {
+            require(
+                Family::of(&definition) == Some(Family::Codex) && definition.arguments.is_empty(),
+                ErrorCode::InvalidArgument,
+                || "App Server requires Codex without custom arguments".into(),
+            )?;
+            let review = crate::codex_stdio::ReviewLaunch::new(&launch)?;
+            require(confirm(&review)?, ErrorCode::InvalidArgument, || {
+                "Codex App Server launch cancelled".into()
+            })?;
+            launch.codex_stdio = true;
+        }
         let workplace = self.workplace(request, &settings)?;
         let opened = match (&setup, &workplace.repository) {
             (Some(setup), Some(repository)) => Some(
@@ -369,7 +397,7 @@ impl AgentRuntime {
     }
 
     pub fn resume(&self, past: &PastSession) -> Result<AgentSessionInfo> {
-        self.resume_prepared(past, self.prepare_launch()?)
+        self.resume_prepared(past, self.prepare_launch(Some(&past.id))?)
     }
 
     pub(crate) fn resume_prepared(
@@ -462,7 +490,7 @@ impl AgentRuntime {
             };
             match &command {
                 Some(command) if is_awaited => {
-                    let server = start.launch.config.is_some();
+                    let resource = Resource::of(definition);
                     let check_personal = start.launch.permission_check();
                     let registry = self.registry.clone();
                     let original = definition.clone();
@@ -477,7 +505,7 @@ impl AgentRuntime {
                         id,
                         config,
                         &workplace.folder,
-                        server,
+                        resource,
                         check,
                     );
                     Ok(id)
@@ -517,7 +545,7 @@ impl AgentRuntime {
         id: u64,
         config: TerminalConfig,
         worktree: &Path,
-        server: bool,
+        resource: Resource,
         check: impl FnOnce() -> Result<()> + Send + 'static,
     ) {
         let supervisor = Arc::clone(&self.supervisor);
@@ -527,11 +555,12 @@ impl AgentRuntime {
             let ended = setup.finish(None);
             match ended.state {
                 CommandState::Done => {
-                    let slot = supervisor
-                        .launches
-                        .acquire(server, Origin::Setup(id), None, || {
-                            supervisor.awaiting_launch(id)
-                        });
+                    let slot =
+                        supervisor
+                            .launches
+                            .acquire(resource, Origin::Setup(id), None, || {
+                                supervisor.awaiting_launch(id)
+                            });
                     let _slot = match slot {
                         Ok(slot) => slot,
                         Err(error) => {
@@ -555,7 +584,10 @@ impl AgentRuntime {
     }
 
     fn connected(&self, mut launch: Launch) -> Result<Launch> {
-        launch.connect_model(|| self.registry.settings_file().model_endpoint())?;
+        launch.connect_model(
+            || self.registry.settings_file().model_endpoint(),
+            |endpoint| self.registry.model_catalogs.circuit.models(endpoint),
+        )?;
         Ok(launch)
     }
 

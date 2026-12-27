@@ -100,6 +100,9 @@ pub struct AgentInfo {
     pub arguments: Vec<String>,
     pub environment: Vec<String>,
     pub choices: Option<AgentChoices>,
+    pub capabilities: crate::agent_launch::ProviderCapabilities,
+    pub account: Option<crate::model_catalog::AccountStatus>,
+    pub model_listing: Option<&'static str>,
     pub model_catalog_source: String,
     pub model_catalog_refreshed_at_ms: Option<u64>,
     pub model_catalog_error: Option<String>,
@@ -123,7 +126,7 @@ pub struct AgentList {
 pub struct AgentRegistry {
     file: SettingsFile,
     pub(crate) path: SearchPath,
-    model_catalogs: Catalogs,
+    pub(super) model_catalogs: Catalogs,
 }
 
 impl AgentRegistry {
@@ -313,6 +316,10 @@ fn list_with_catalogs(
                     choices.model_options.clone_from(&verified.models);
                 }
             }
+            let family = Family::of(&agent);
+            let resolved = launch
+                .selection
+                .resolve(family, verified.and_then(|s| s.selected(&launch)));
             AgentInfo {
                 program_found: path.locate(&agent.program).is_some(),
                 program: agent.program.to_string_lossy().into_owned(),
@@ -321,13 +328,20 @@ fn list_with_catalogs(
                     .map(|program| program.to_string_lossy().into_owned()),
                 command_line: launch.command_line(),
                 speed: agent.speed,
-                selection_error: launch
-                    .selection
-                    .check(&agent, verified.and_then(|s| s.selected(&launch)))
-                    .err()
-                    .map(|e| e.to_string()),
-                family: Family::of(&agent),
+                capabilities: resolved.report(),
+                selection_error: resolved.check(&agent.name).err().map(|e| e.to_string()),
+                family,
                 choices,
+                account: verified.and_then(|s| s.account),
+                model_listing: verified.and_then(|s| {
+                    launch.selection.model.as_ref().map(|_| {
+                        if s.selected(&launch).is_some() {
+                            "listed"
+                        } else {
+                            "not_listed"
+                        }
+                    })
+                }),
                 model_catalog_source: snapshot
                     .map_or_else(|| "FLOW built-in".to_owned(), |s| s.source.clone()),
                 model_catalog_refreshed_at_ms: snapshot.map(|s| s.refreshed_at_ms),

@@ -1,9 +1,9 @@
-use flow_local::error::{ErrorCode, Result, require};
+use flow_local::error::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::adapter::{LaunchOptions, Override};
-use super::{Choice, Family, Permission, options};
+use super::{AgentProfile, Choice, Family, Permission, options};
 use crate::agents::AgentDefinition;
 use crate::model_catalog::ModelOption;
 
@@ -28,7 +28,7 @@ pub(super) struct Overrides<'a> {
     model: Option<Option<&'a str>>,
     effort: Option<Option<&'a str>>,
     conflict: bool,
-    profile: bool,
+    pub(super) profile: bool,
 }
 
 impl<'a> Overrides<'a> {
@@ -70,7 +70,7 @@ pub struct Selection {
     pub permission: Option<Permission>,
     pub confirmed: bool,
     #[serde(skip)]
-    conflict: bool,
+    pub(super) conflict: bool,
     #[serde(skip)]
     pub(crate) custom_profile: bool,
 }
@@ -95,7 +95,7 @@ impl Selection {
             permission: (supported && !typed.permission).then_some(permission),
             confirmed: false,
             conflict: typed.conflict,
-            custom_profile: !agent.environment.is_empty() || typed.profile,
+            custom_profile: typed.profile || !AgentProfile::covers(agent),
         }
     }
 
@@ -104,46 +104,7 @@ impl Selection {
     }
 
     pub(crate) fn check(&self, agent: &AgentDefinition, model: Option<&ModelOption>) -> Result<()> {
-        let family = Family::of(agent);
-        if let Some(effort) = &self.effort {
-            if let Some(levels) = model.and_then(|m| m.efforts.as_ref()) {
-                require(levels.contains(effort), ErrorCode::InvalidArgument, || {
-                    format!(
-                        "model {} does not support this effort level",
-                        self.model.as_deref().unwrap_or_default()
-                    )
-                })?;
-            } else {
-                require(
-                    family
-                        .and_then(Family::options)
-                        .is_some_and(|f| f.efforts.contains(&effort.as_str())),
-                    ErrorCode::InvalidArgument,
-                    || format!("{} does not have this effort level", agent.name),
-                )?;
-            }
-        }
-        if self.speed.inherited() {
-            return Ok(());
-        }
-        let speed = family
-            .and_then(Family::options)
-            .and_then(|f| f.speed.as_ref());
-        require(
-            !self.conflict && speed.is_some(),
-            ErrorCode::InvalidArgument,
-            || "speed is unsupported or conflicts with agent arguments".into(),
-        )?;
-        if self.speed == Speed::Fast {
-            let supported = speed.is_some_and(|speed| model.is_some_and(speed.supports_fast));
-            require(
-                supported && !self.custom_profile,
-                ErrorCode::InvalidArgument,
-                || {
-                    "fast mode requires a selected model with verified support. Refresh the model list or change speed".into()
-                },
-            )?;
-        }
-        Ok(())
+        AgentProfile::validate(AgentProfile::configured(agent))?;
+        self.resolve(Family::of(agent), model).check(&agent.name)
     }
 }

@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static OPENING_PTY: Mutex<()> = Mutex::new(());
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct TerminalError(String);
 
 impl Display for TerminalError {
@@ -206,7 +206,13 @@ impl Terminal {
     }
 
     pub fn quiet_for(&self) -> Duration {
-        self.session.quiet_for()
+        self.output_activity()
+            .map(|activity| activity.quiet_for)
+            .unwrap_or_default()
+    }
+
+    pub fn output_activity(&self) -> Option<OutputActivity> {
+        self.session.output_activity()
     }
 
     pub fn try_exit_status(&self) -> Result<Option<TerminalExitStatus>, TerminalError> {
@@ -366,6 +372,12 @@ impl Tail {
         self.bytes.extend(kept);
         self.discarded += (overflow + bytes.len() - kept.len()) as u64;
     }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct OutputActivity {
+    pub quiet_for: Duration,
+    pub closed: bool,
 }
 
 struct OutputBuffer {
@@ -538,17 +550,12 @@ impl Session {
             .unwrap_or_default()
     }
 
-    fn quiet_for(&self) -> Duration {
-        self.output_state
-            .as_ref()
-            .and_then(|state| {
-                state
-                    .output
-                    .lock()
-                    .ok()
-                    .map(|buffer| buffer.changed.elapsed())
-            })
-            .unwrap_or_default()
+    fn output_activity(&self) -> Option<OutputActivity> {
+        let buffer = self.output_state.as_ref()?.output.lock().ok()?;
+        Some(OutputActivity {
+            quiet_for: buffer.changed.elapsed(),
+            closed: buffer.closed,
+        })
     }
 
     fn stop(&self) -> Result<(), TerminalError> {

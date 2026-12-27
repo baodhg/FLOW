@@ -84,6 +84,23 @@ impl Bench {
         Ok(Self { home, repo })
     }
 
+    fn past(&self) -> PastSession {
+        let repo = self.repo.display().to_string();
+        PastSession {
+            id: "ses_1".to_owned(),
+            agent: "opencode".to_owned(),
+            provider: "local".to_owned(),
+            title: "cũ".to_owned(),
+            folder: repo.clone(),
+            folder_exists: true,
+            worktree: Some(repo),
+            branch: None,
+            last_active_at: 0,
+            turns: 1,
+            excerpt: None,
+        }
+    }
+
     fn registry(&self) -> AgentRegistry {
         AgentRegistry::over(self.settings(), SearchPath::inherited())
     }
@@ -398,6 +415,11 @@ fn danh_sách_model_lấy_từ_máy_chủ_tại_máy() -> TestResult {
         format!("model server {address}")
     );
     assert_eq!(agent.model_catalog_error, None);
+    let caps = &serde_json::to_value(agent)?["capabilities"];
+    assert_eq!(caps["discovery"], "model_server");
+    assert_eq!(caps["discovery_recovery"], "manual_backoff");
+    assert_eq!(caps["speeds"], json!(["inherit"]));
+    assert_eq!(caps["efforts"], json!([]));
     let change = saving(&bench, |change| {
         change["model"] = json!("/models/Tiny-Q4.gguf");
     })?;
@@ -604,21 +626,8 @@ fn tiếp_tục_phiên_cũng_bị_chặn_khi_có_liên_kết_cấu_hình_hỏng(
     let folder = bench.home.path().join(".config/opencode");
     fs::create_dir_all(&folder)?;
     std::os::unix::fs::symlink("missing", folder.join("opencode.jsonc"))?;
-    let repo = bench.repo.display().to_string();
     let error = AgentRuntime::new(bench.registry())
-        .resume(&PastSession {
-            id: "ses_1".to_owned(),
-            agent: "opencode".to_owned(),
-            provider: "local".to_owned(),
-            title: "cũ".to_owned(),
-            folder: repo.clone(),
-            folder_exists: true,
-            worktree: Some(repo),
-            branch: None,
-            last_active_at: 0,
-            turns: 1,
-            excerpt: None,
-        })
+        .resume(&bench.past())
         .err()
         .ok_or("resumed despite broken config link")?
         .to_string();
@@ -691,5 +700,112 @@ fn đổi_địa_chỉ_máy_chủ_loại_danh_mục_cũ_ngay_khi_liệt_kê() ->
     let agent = registry.list()?.agents.remove(0);
     assert!(agent.choices.unwrap().models.is_empty());
     assert!(agent.model_catalog_refreshed_at_ms.is_none());
+    Ok(())
+}
+
+#[test]
+fn tải_danh_mục_và_mở_phiên_dùng_chung_thời_gian_chờ() -> TestResult {
+    let bench = Bench::new(&closed_address()?, |_| {})?;
+    let registry = bench.registry();
+    let runtime = AgentRuntime::new(registry.clone());
+    let listed = registry.refresh_model_catalog("opencode")?;
+    assert!(
+        listed.agents[0]
+            .model_catalog_error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("cannot reach")
+    );
+    let refused = runtime
+        .create_and_start(&AgentRequest {
+            agent: "opencode",
+            from: &bench.repo,
+            place: &AgentPlace::Here,
+            run_setup: false,
+        })
+        .err()
+        .ok_or("the agent was started")?;
+    assert!(
+        refused.to_string().contains("model discovery paused"),
+        "{refused}"
+    );
+    assert!(!bench.recorded("arguments").exists());
+    Ok(())
+}
+
+#[test]
+fn mất_máy_chủ_model_không_tạo_phiên_và_thử_lại_được_sau_khi_kết_nối_lại() -> TestResult {
+    let bench = Bench::new(&closed_address()?, |_| {})?;
+    let runtime = AgentRuntime::new(bench.registry());
+    let request = AgentRequest {
+        agent: "opencode",
+        from: &bench.repo,
+        place: &AgentPlace::Here,
+        run_setup: false,
+    };
+    let error = runtime.create_and_start(&request).unwrap_err();
+    assert_eq!(error.code, flow_local::error::ErrorCode::ModelUnreachable);
+    assert!(runtime.supervisor.list().is_empty());
+    assert!(!runtime.supervisor.has_running());
+    assert!(!bench.recorded("arguments").exists());
+    let settings = bench.settings();
+    let mut saved: Value = serde_json::from_slice(&fs::read(settings.path())?)?;
+    saved["interface"]["model.endpoint"] = json!(model_server("200 OK", SERVED)?);
+    fs::write(settings.path(), saved.to_string())?;
+    let session = runtime.create_and_start(&request)?;
+    let deadline = Instant::now() + PATIENT;
+    while !bench.recorded("done").exists() {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(runtime.supervisor.list().len(), 1);
+    assert_eq!(bench.config()?["model"], "flowlocal//models/Tiny-Q4.gguf");
+    runtime.supervisor.stop(session.id)?;
+    runtime.supervisor.forget(session.id)?;
+    Ok(())
+}
+
+#[test]
+fn không_xếp_lại_cùng_phiên_khi_máy_chủ_chưa_trả_lời_rồi_ngắt_kết_nối() -> TestResult {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    listener.set_nonblocking(true)?;
+    let retry_address = closed_address()?;
+    let bench = Bench::new(&listener.local_addr()?.to_string(), |_| {})?;
+    let runtime = AgentRuntime::new(bench.registry());
+    let past = bench.past();
+    thread::scope(|scope| {
+        let first = scope.spawn(|| runtime.resume(&past));
+        let deadline = Instant::now() + PATIENT;
+        let connection = loop {
+            if let Ok((connection, _)) = listener.accept() {
+                break connection;
+            }
+            assert!(Instant::now() < deadline && !first.is_finished());
+            thread::sleep(Duration::from_millis(10));
+        };
+        drop(listener);
+        let (sent, received) = std::sync::mpsc::channel();
+        let resume = || runtime.resume(&past);
+        scope.spawn(move || sent.send(resume()).unwrap());
+        let duplicate = received.recv_timeout(Duration::from_secs(2));
+        drop(connection);
+        assert!(first.join().unwrap().is_err());
+        let error = duplicate
+            .expect("duplicate waited for the first attempt")
+            .unwrap_err();
+        assert!(error.to_string().contains("already running"), "{error}");
+    });
+    assert!(runtime.supervisor.list().is_empty());
+    let paused = runtime.resume(&past).unwrap_err();
+    assert_eq!(paused.code, flow_local::error::ErrorCode::ModelFailed);
+    assert!(
+        paused.to_string().contains("model discovery paused"),
+        "{paused}"
+    );
+    bench
+        .settings()
+        .set_interface("model.endpoint", json!(retry_address))?;
+    let retry = runtime.resume(&past).unwrap_err();
+    assert_eq!(retry.code, flow_local::error::ErrorCode::ModelUnreachable);
     Ok(())
 }

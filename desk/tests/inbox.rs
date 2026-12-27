@@ -53,6 +53,7 @@ impl Home {
 #[cfg(test)]
 fn session(id: u64, worktree: &str, state: &str) -> AgentSessionInfo {
     AgentSessionInfo {
+        codex_stdio: false,
         selection: Default::default(),
         id,
         name: "claude".to_owned(),
@@ -67,6 +68,8 @@ fn session(id: u64, worktree: &str, state: &str) -> AgentSessionInfo {
         error: None,
         source: "guess".to_owned(),
         source_reason: None,
+        health: None,
+        recovery: None,
         source_error: None,
         question: None,
         invalid_hook_lines: 0,

@@ -106,7 +106,29 @@ export const argumentNotes = ({ desk_sandbox, dropped_arguments, ignored_project
 
 export const environmentNotes = ({ replaced_environment }: Pick<ConfiguredAgent, "replaced_environment">): string[] => (replaced_environment.length === 0 ? [] : [`Desk thay ${replaced_environment.join(", ")}`]);
 
-export const modelNotes = ({ family }: Pick<ConfiguredAgent, "family">): string[] => (family === "opencode" ? ["Model chạy tại máy, không gửi mã ra ngoài"] : []);
+export function accountExpiry(agent: ConfiguredAgent): number {
+  if (!agent.account && !agent.model_listing) return Infinity;
+  return (agent.model_catalog_refreshed_at_ms ?? 0) + 15 * 60_000;
+}
+
+export function expireAccount(agent: ConfiguredAgent, now: number): ConfiguredAgent {
+  return now < accountExpiry(agent) ? agent : { ...agent, account: null, model_listing: null };
+}
+
+export function modelNotes({ family, account, model_listing }: Pick<ConfiguredAgent, "family" | "account" | "model_listing">): string[] {
+  if (family === "opencode") return ["Model chạy tại máy, không gửi mã ra ngoài"];
+  const state = account && {
+    signed_in: "Đã đăng nhập",
+    signed_out: "Chưa đăng nhập",
+    timeout: "Quá hạn kiểm tra tài khoản",
+    invalid_response: "Phản hồi tài khoản không hợp lệ",
+    unavailable: "Chưa xác định tài khoản",
+  }[account.state];
+  const plan = account?.state === "signed_in" && account.plan ? account.plan.charAt(0).toUpperCase() + account.plan.slice(1) : null;
+  const listing = model_listing && (model_listing === "listed" ? "Có trong danh mục" : "Không có trong danh mục");
+  const note = [state, plan, listing].filter(Boolean).join(" · ");
+  return note ? [note] : [];
+}
 
 export const PERMISSIONS: { value: Permission; label: string }[] = [
   { value: "ask", label: "Hỏi từng lần" },
