@@ -179,6 +179,8 @@
 .ws-welcome > .fl-button .fl-kbd { margin-left: auto; }
 
 .ws-tree { flex: 1; min-height: 0; margin: 4px -8px -12px; padding: 0 8px 12px; overflow: auto; }
+.fl-shell:not([data-collapsed]) .ws-list-failure > button, .fl-shell[data-collapsed] .ws-list-failure > .fl-error { display: none; }
+.fl-shell[data-collapsed] .ws-list-failure > button { color: var(--fl-fail); }
 .ws-tree ul { list-style: none; margin: 0; padding: 0; }
 .ws-tree h3 { margin: 0; font-size: 12px; font-weight: 600; color: var(--fl-muted); }
 .ws-tree h3 { padding: 12px 6px 4px; }

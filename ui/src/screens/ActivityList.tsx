@@ -11,7 +11,7 @@ import { FailureNotice } from "./FailureNotice";
 import { HistoryList } from "./HistoryList";
 import type { HistoryListProps } from "./HistoryList";
 import { PathName, StatusLetter } from "./ReviewFiles";
-import { WorktreeTree } from "./WorktreeTree";
+import { WorktreeListFailure, WorktreeTree } from "./WorktreeTree";
 import type { WorktreeTreeProps } from "./WorktreeTree";
 import type { ShownAgent } from "./useAgents";
 import type { Answer } from "./useReview";
@@ -180,7 +180,7 @@ export function ActivityList({ list, failure, sessions, branches, reviews, shown
 
   return (
     <div className="ws-tree ac-list">
-      {list.failure && <FailureNotice title="Chưa liệt kê được worktree" failure={list.failure} />}
+      <WorktreeListFailure list={list} />
       {failure && <FailureNotice title="Chưa đọc được agent" failure={failure} />}
       {!failure && sessions.length === 0 && <p className="ws-none">Chưa có agent</p>}
       {groupByState(sessions).map(({ state, title, sessions: inside }) => (

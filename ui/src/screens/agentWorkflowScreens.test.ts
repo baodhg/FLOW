@@ -205,3 +205,12 @@ test("Escape ở cảnh báo mở phiên chỉ lùi một bước và không đ�
   press("Escape");
   assert.deepEqual([dismissed, stopped, prevented], [1, 1, 1]);
 });
+
+test("lỗi tải danh sách có nút đọc lại kèm lý do cho thanh bên thu gọn ở cả hai cách xếp", () => {
+  const failure = { error: { code: "invalid_argument", message: "Folder unavailable", causes: [] }, meta: { request_id: "1" } };
+  for (const component of [screens.WorktreeTree, screens.ActivityList]) {
+    const markup = draw(component, { ...sidebar([], []), list: { ...list, data: undefined, failure } });
+    assert.match(markup, /aria-label="Đọc lại danh sách worktree[^"]*Folder unavailable"/);
+    assert.match(markup, /Chưa liệt kê được worktree/);
+  }
+});
