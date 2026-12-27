@@ -99,6 +99,9 @@ impl Budget {
 const MAX_STARTING: usize = 8;
 const MAX_SERVER_STARTS: usize = 2;
 const MAX_WAITING: usize = 64;
+const BORROW_AFTER: Duration = Duration::from_secs(1);
+const REPEAT_AFTER: Duration = Duration::from_millis(250);
+const RECOVERY: Duration = Duration::from_secs(5);
 const PRIORITY_AGE: Duration = Duration::from_secs(5);
 const MAX_WAIT: Duration = Duration::from_secs(30);
 
@@ -114,6 +117,7 @@ struct State {
     history: metrics::History,
     active: Vec<Request>,
     grants: u64,
+    last_borrow: Option<(Resource, Instant)>,
     #[cfg(all(test, target_os = "macos"))]
     peak: usize,
     resume_keys: HashSet<String>,
@@ -183,7 +187,39 @@ pub(super) struct Slot<'a> {
 pub(super) struct Pause<'a>(&'a LaunchQueue);
 
 impl State {
-    fn can_start(&self, request: &Request, starting: usize, server_limit: usize) -> bool {
+    fn borrow_delay(&self, resource: &Resource, now: Instant) -> Duration {
+        match &self.last_borrow {
+            Some((group, at)) if group == resource && now.duration_since(*at) < RECOVERY => {
+                REPEAT_AFTER
+            }
+            _ => BORROW_AFTER,
+        }
+    }
+
+    fn spare_delay(&self, now: Instant, starting: usize) -> Option<Duration> {
+        if starting != MAX_STARTING || self.active.len() != MAX_STARTING / 2 {
+            return None;
+        }
+        let resource = &self.waiting.front()?.resource;
+        if !matches!(resource, Resource::Cloud(_))
+            || self
+                .active
+                .iter()
+                .chain(&self.waiting)
+                .any(|r| r.resource != *resource)
+        {
+            return None;
+        }
+        Some(self.borrow_delay(resource, now))
+    }
+
+    fn can_start(
+        &self,
+        request: &Request,
+        starting: usize,
+        server_limit: usize,
+        extra: bool,
+    ) -> bool {
         if request.origin == Origin::Resume
             && self.active.iter().any(|r| r.origin == Origin::Resume)
         {
@@ -191,7 +227,7 @@ impl State {
         }
         let limit = match request.resource {
             Resource::Local => return true,
-            Resource::Cloud(_) => starting.div_ceil(2),
+            Resource::Cloud(_) => starting.div_ceil(2) + usize::from(extra),
             Resource::Server => server_limit,
         };
         self.active
@@ -202,11 +238,19 @@ impl State {
     }
 
     fn select(&self, now: Instant, starting: usize, server_limit: usize) -> Option<usize> {
+        let spare = self.spare_delay(now, starting);
         self.waiting
             .iter()
             .enumerate()
             .filter(|(_, r)| {
-                now.duration_since(r.since) < MAX_WAIT && self.can_start(r, starting, server_limit)
+                let age = now.duration_since(r.since);
+                age < MAX_WAIT
+                    && self.can_start(
+                        r,
+                        starting,
+                        server_limit,
+                        spare.is_some_and(|delay| age >= delay),
+                    )
             })
             .min_by_key(|(_, r)| {
                 if now.duration_since(r.since) >= PRIORITY_AGE {
@@ -219,8 +263,20 @@ impl State {
     }
 
     fn grant(&mut self, mut request: Request, now: Instant) {
-        self.history
-            .record(&request.resource, now.duration_since(request.since), false);
+        let outcome = if matches!(request.resource, Resource::Cloud(_))
+            && self.active.len() == MAX_STARTING / 2
+            && self.active.iter().all(|r| r.resource == request.resource)
+        {
+            self.last_borrow = Some((request.resource.clone(), now));
+            metrics::Outcome::Borrowed
+        } else {
+            metrics::Outcome::Granted
+        };
+        self.history.record(
+            &request.resource,
+            now.duration_since(request.since),
+            outcome,
+        );
         self.grants += 1;
         request.since = now;
         request.last_grant = self.grants;
@@ -385,7 +441,9 @@ impl LaunchQueue {
             if age >= MAX_WAIT {
                 let error = state.timeout(request);
                 let group = request.resource.clone();
-                state.history.record(&group, age, true);
+                state
+                    .history
+                    .record(&group, age, metrics::Outcome::TimedOut);
                 state.waiting.retain(|r| r.ticket != ticket);
                 self.changed.notify_all();
                 return Err(error);
@@ -415,6 +473,11 @@ impl LaunchQueue {
             } else {
                 MAX_WAIT - age
             };
+            if let Some(delay) = state.spare_delay(now, starting)
+                && age < delay
+            {
+                timeout = timeout.min(delay - age);
+            }
             if starting < MAX_STARTING {
                 timeout = timeout.min(state.budget.remaining().unwrap_or_default());
             }
@@ -485,6 +548,77 @@ mod tests {
             std::path::Path::new("codex"),
             provider,
         ))
+    }
+
+    #[test]
+    fn tự_thức_để_mượn_một_suất_và_chừa_chỗ_cho_nhóm_khác() {
+        let queue = LaunchQueue::default();
+        let slots: Vec<_> = (0..4)
+            .map(|_| queue.enter(cloud("A"), Origin::New).unwrap())
+            .collect();
+        thread::scope(|scope| {
+            let start = Instant::now();
+            let worker = scope.spawn(|| queue.enter(cloud("A"), Origin::Setup(99)));
+            wait_for(|| !queue.lock().waiting.is_empty());
+            let deadline = start + Duration::from_secs(3);
+            while !worker.is_finished() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(5));
+            }
+            queue.cancel(99);
+            let fifth = worker.join().unwrap().expect("expected spare slot");
+            assert!(start.elapsed() >= Duration::from_secs(1));
+            assert!(fifth.waited);
+            let other = queue.enter(cloud("B"), Origin::New).unwrap();
+            assert!(!other.waited);
+            assert_eq!(queue.metrics().groups[&cloud("A")].active, 5);
+            let snapshot = queue.metrics();
+            assert_eq!(snapshot.total.borrowed, 1);
+            assert_eq!(snapshot.total.granted, 6);
+            assert_eq!(snapshot.groups[&cloud("B")].borrowed, 0);
+            assert_eq!(snapshot.total.timeout_rate(), Some(0.0));
+            eprintln!(
+                "provider A p95: {:?}",
+                queue.metrics().groups[&cloud("A")].p95
+            );
+        });
+        drop(slots);
+    }
+
+    #[test]
+    fn mượn_suất_có_ngưỡng_phục_hồi_và_tôn_trọng_tải_máy() {
+        let queue = LaunchQueue::default();
+        let _slots: Vec<_> = (0..4)
+            .map(|_| queue.enter(cloud("A"), Origin::New).unwrap())
+            .collect();
+        let mut state = queue.lock();
+        let now = Instant::now();
+        let request = |provider: &str, ticket| Request {
+            resource: cloud(provider),
+            ticket,
+            origin: Origin::New,
+            since: now,
+            last_grant: 0,
+        };
+        state.waiting.push_back(request("A", 50));
+        assert_eq!(state.select(now + Duration::from_millis(999), 8, 2), None);
+        let later = now + Duration::from_secs(1);
+        state.waiting.push_back(request("B", 51));
+        assert_eq!(state.select(later, 8, 2), Some(1));
+        state.waiting.pop_back();
+        assert_eq!(state.select(later, 8, 2), Some(0));
+        let first = state.waiting.pop_front().unwrap();
+        state.grant(first, later);
+        let mut next = request("A", 52);
+        next.since = later;
+        state.waiting.push_back(next);
+        let warm = later + Duration::from_millis(250);
+        assert_eq!(state.select(warm, 8, 2), None);
+        state.active.pop();
+        assert_eq!(state.select(warm, 8, 2), Some(0));
+        state.waiting[0].since = later + Duration::from_secs(6);
+        assert_eq!(state.select(warm + Duration::from_secs(6), 8, 2), None);
+        state.active.truncate(2);
+        assert_eq!(state.select(later + Duration::from_secs(8), 4, 1), None);
     }
 
     #[test]
