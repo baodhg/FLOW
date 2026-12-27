@@ -184,3 +184,12 @@ test("duyệt diff không xoá cảnh báo kiểm tra thất bại trên cùng p
     assert.deepEqual(reasons({ ...failed, checks: "passed" }, 2), ["Chưa ghi nhận kiểm tra\nChưa duyệt diff"]);
   }
 });
+
+test("xem trước được rất nhiều cụm dấu backtick và chặn yêu cầu quá dài trước khi gửi", async () => {
+  const content = "`a".repeat(160_000) + "`````";
+  const preview = requestPreview("fix", [{ worktree: "/repo/a", label: "a.ts", first: 1, lines: [content] }]);
+  const fence = "`".repeat(6);
+  assert.ok(preview.includes(`${fence}text\n1: ${content}\n${fence}\n`));
+  const send = createRequestSender(async () => assert.fail("đã đọc phiên"), async () => assert.fail("đã gửi"));
+  await assert.rejects(send(session(1), preview), /exceeds 65536/);
+});

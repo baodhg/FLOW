@@ -1,5 +1,5 @@
 import type { HandoffContext } from "./handoff";
-import { pastedText } from "./agentText.ts";
+import { codeFence, pastedText } from "./agentText.ts";
 import { problemOf, takesInput } from "./activity.ts";
 import type { AgentSession, BranchStatus } from "./core";
 
@@ -81,8 +81,7 @@ export function contextText(attachment: ContextAttachment): string {
   const readable = lines.filter(({ text }) => text.trim() !== "[redacted]");
   const shown = readable.slice(0, 80);
   const content = visibleControls(shown.map(({ text, number }) => `${number}: ${text}`).join("\n"));
-  const longest = Math.max(2, ...(content.match(/`+/g) ?? []).map((run) => run.length));
-  const fence = "`".repeat(longest + 1);
+  const fence = codeFence(content);
   const label = visibleControls(attachment.label);
   const source = visibleControls(attachment.worktree);
   return [

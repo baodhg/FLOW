@@ -102,3 +102,10 @@ test("chưa tới thay đổi nào thì vị trí là -1, không có thay đổi
   assert.equal(changePosition(changes, { at: 1, first: 0 }), 1);
   assert.equal(stepChange([], { at: 0, first: 0 }, 1), undefined);
 });
+
+test("đoạn trích diff giữ nguyên nhiều cụm dấu backtick và bọc theo cụm dài nhất", () => {
+  const content = "`a".repeat(80_000);
+  const quote = [line("-", 11, null, content), line("+", null, 11, content + "`````")];
+  const fence = "`".repeat(6);
+  assert.ok(request({ ...comment(2, 2), quote }).includes(`${fence}diff\n-${content}\n+${content}${"`".repeat(5)}\n${fence}`));
+});
