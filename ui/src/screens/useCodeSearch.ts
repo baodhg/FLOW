@@ -24,8 +24,11 @@ export function useCodeSearch(root: string | undefined, trees: Answer<WorktreeLi
   const list = trees.data;
   const [query, setQuery] = useState("");
   const [toggles, setToggles] = useState(initial);
-  const [selection, setSelection] = useState<{ root: string; ids: Set<string> }>();
-  const chosen = selection && selection.root === root ? selection.ids : undefined;
+  const [selections, setSelections] = useState(() => new Map<string, Set<string>>());
+  const chosen = root ? selections.get(root) : undefined;
+  const setScope = (ids: Set<string>) => {
+    if (root) setSelections((all) => new Map(all).set(root, ids));
+  };
   const [current, setCurrent] = useState(-1);
   const repos = useMemo(() => (list ? scopeRepos(list) : []), [list]);
   const hasLoose = list !== undefined && !list.worktrees.some(({ id }) => id === ROOT);
@@ -68,7 +71,7 @@ export function useCodeSearch(root: string | undefined, trees: Answer<WorktreeLi
       repos,
       hasLoose,
       scope,
-      setScope: (ids: Set<string>) => root && setSelection({ root, ids }),
+      setScope,
       current,
       select,
       step,
