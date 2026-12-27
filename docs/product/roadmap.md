@@ -181,6 +181,20 @@ Hai SDK và Codex đọc hai trang khác nhau, nội dung tìm được đúng c
 
 Đo riêng hai SDK với `flow-local mcp` trên hai repo độc lập đã qua cả ba mức quyền, gồm từ chối sai khoá Local Only. Kết quả này không mở quyền Local Only cho cây phụ của Desk. Các ca [chuyển cấu hình và tiếp tục phiên](../../desk/tests/mcp_servers.rs) dùng agent giả để kiểm đối số và bảo toàn server khác.
 
+### Gọi công cụ và tiếp tục phiên MCP trên hai worktree, 27/12/2026
+
+Đo lại trên macOS với binary debug của `f0be9ca`. Cấp quyền ở repo gốc trong thư mục tạm và bật áp dụng cho các worktree của Desk. Kiểm tra hai worktree cùng gốc. Mỗi cây có hai tệp chưa commit chứa hàm `needle` với dấu riêng. Mỗi client chạy `flow-desk --flow-mcp` với đường dẫn gốc và cây. Nguồn luật là dữ liệu thử. Không dùng tài khoản hoặc mã dự án thật.
+
+| Client | Kết quả | Cách tiếp tục |
+|---|---|---|
+| Python MCP 1.30.0 và TypeScript SDK 1.32.3 | Mỗi SDK một cây, đủ ba công cụ và hai trang | Ngắt rồi kết nối lại cùng cây |
+| Codex CLI 0.180.0 | Cả hai cây, đủ ba công cụ và hai trang | Qua app-server, thêm một tin nhắn thử, huỷ đăng ký rồi tiếp tục đúng ID và gọi lại công cụ |
+| Claude Code 2.1.358 | Cả hai cây, đủ ba công cụ và hai trang | Chạy lại CLI với `--resume`, đối chiếu ID và kết quả công cụ được gửi về máy chủ thử |
+
+Cả bốn client đọc đúng cây. Hai trang có đường dẫn khác nhau. Khi hạ từ extended xuống standard, `flow_context` vẫn trả dữ liệu và không còn mục memory. Khi thay cây bằng thư mục thường tại cùng đường dẫn, `flow_search` báo lỗi. Sau thu hồi, cả đọc ngữ cảnh và dùng lại con trỏ cũ đều bị từ chối.
+
+Sandbox chặn mạng của hai SDK và Codex. Riêng Claude chỉ được kết nối tới một cổng loopback, nơi máy chủ giả lập trả các yêu cầu gọi công cụ định trước. Đây là phép thử CLI và giao thức MCP. Chưa đo khả năng model tự chọn công cụ, suy luận trên mây hay thao tác mở tab trong Desk.
+
 ## M3 — Tìm mã tiếng Anh từ câu tiếng Việt
 
 Ngày 26/12/2026, đo lớp 1 theo [ADR-0021](../decisions/ADR-0021-vietnamese-search.md) trên macOS arm64, CLI release, không chạy model. **Cả hai bộ dưới đây là dữ liệu phát triển đã lộ. Chưa đo cổng M3.** So cùng câu hỏi và bản sao repo giữa `ded07cb` và lớp 1. Mỗi câu trúng khi một trong năm **đoạn** đầu có đường dẫn khớp bằng chứng. Hai đoạn cùng tệp vẫn chiếm hai vị trí.
