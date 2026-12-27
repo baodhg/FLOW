@@ -57,6 +57,7 @@ export function LaunchNotice({ issue, action, detail, disabled, retry, dismiss, 
   return <div ref={notice} tabIndex={-1} role="alert" className="ws-launch-notice" onKeyDown={event => {
     if (event.repeat && event.key === "Enter") event.preventDefault();
     if (event.key === "Escape") {
+      event.preventDefault();
       event.stopPropagation();
       cancel();
     }
