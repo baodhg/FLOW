@@ -156,11 +156,7 @@ pub fn context_hits(
     let mut over_limit = 0;
     let mut selected = HashSet::new();
     if !paths.is_empty() {
-        let sources: HashMap<_, _> = files
-            .iter()
-            .filter(|f| !f.lines.is_empty())
-            .map(|f| (f.path.as_str(), f))
-            .collect();
+        let sources: HashMap<_, _> = files.iter().map(|f| (f.path.as_str(), f)).collect();
         let mut best = HashMap::new();
         for (index, (_, chunk)) in ranked.iter().enumerate() {
             best.entry(chunk.file.path.as_str()).or_insert(index);
@@ -171,7 +167,10 @@ pub fn context_hits(
             if !seen.insert(path) {
                 continue;
             }
-            let Some(file) = sources.get(path) else {
+            let Some(file) = sources
+                .get(path)
+                .filter(|file| file.lines.iter().any(|line| !line.trim().is_empty()))
+            else {
                 unavailable += 1;
                 continue;
             };
