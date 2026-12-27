@@ -29,27 +29,51 @@ struct Tree {
 }
 
 fn tree(root: u32) -> Tree {
+    sample_tree(
+        root,
+        |pid| {
+            let info = pidrusage::<RUsageInfoV0>(pid as i32).ok()?;
+            Some((
+                info.ri_proc_start_abstime,
+                info.ri_user_time.saturating_add(info.ri_system_time),
+                info.ri_phys_footprint,
+            ))
+        },
+        |pid| pidinfo::<BSDInfo>(pid as i32, 0).ok().map(|b| b.pbi_ppid),
+        |pid| {
+            nix::errno::Errno::clear();
+            pids_by_type(ProcFilter::ByParentProcess { ppid: pid }).ok()
+        },
+    )
+}
+
+fn sample_tree(
+    root: u32,
+    mut usage: impl FnMut(u32) -> Option<(u64, u64, u64)>,
+    parent_pid: impl Fn(u32) -> Option<u32>,
+    children_of: impl Fn(u32) -> Option<Vec<u32>>,
+) -> Tree {
     let mut tree = Tree::default();
     let mut seen = HashSet::from([root]);
     let mut pending = vec![(root, None)];
     while let Some((pid, parent)) = pending.pop() {
-        let Ok(info) = pidrusage::<RUsageInfoV0>(pid as i32) else {
+        let Some((started, ticks, bytes)) = usage(pid) else {
             tree.incomplete += 1;
             continue;
         };
         if let Some((ppid, start)) = parent
-            && (info.ri_proc_start_abstime < start
-                || !pidinfo::<BSDInfo>(pid as i32, 0).is_ok_and(|b| b.pbi_ppid == ppid))
+            && (started < start
+                || parent_pid(pid) != Some(ppid)
+                || usage(pid).map(|reading| reading.0) != Some(started)
+                || usage(ppid).map(|reading| reading.0) != Some(start))
         {
             tree.incomplete += 1;
             continue;
         }
-        let key = (pid, info.ri_proc_start_abstime);
-        tree.ticks
-            .insert(key, info.ri_user_time.saturating_add(info.ri_system_time));
-        tree.bytes = tree.bytes.saturating_add(info.ri_phys_footprint);
-        nix::errno::Errno::clear();
-        let Ok(children) = pids_by_type(ProcFilter::ByParentProcess { ppid: pid }) else {
+        let key = (pid, started);
+        tree.ticks.insert(key, ticks);
+        tree.bytes = tree.bytes.saturating_add(bytes);
+        let Some(children) = children_of(pid) else {
             tree.incomplete += 1;
             continue;
         };
@@ -185,6 +209,35 @@ mod tests {
             ticks: HashMap::from([((10, start), ticks)]),
             bytes: 1 << 30,
             incomplete: 0,
+        }
+    }
+
+    #[test]
+    fn bỏ_nhánh_khi_pid_cha_hoặc_con_đổi_trong_lúc_đo() {
+        use std::cell::Cell;
+        for changed in [2, 3] {
+            let replaced = Cell::new(false);
+            let tree = sample_tree(
+                1,
+                |pid| {
+                    let start = if pid == changed && replaced.get() {
+                        9
+                    } else {
+                        pid as u64
+                    };
+                    Some((start, 10, 100))
+                },
+                |pid| {
+                    if pid == 3 {
+                        replaced.set(true);
+                    }
+                    Some(pid - 1)
+                },
+                |pid| Some(if pid < 3 { vec![pid + 1] } else { vec![] }),
+            );
+            assert_eq!(tree.incomplete, 1);
+            assert_eq!(tree.bytes, 200);
+            assert_eq!(tree.ticks.len(), 2);
         }
     }
 
