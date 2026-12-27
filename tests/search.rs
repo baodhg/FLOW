@@ -786,3 +786,22 @@ fn tìm_cụm_từ_tiếng_việt_trong_tên_định_danh() {
     }
     assert!(search(&workspace.files, "chu, kỳ", 5).is_empty());
 }
+
+#[test]
+fn phân_biệt_chu_kỳ_và_chữ_ký_khi_có_dấu() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "a.rs", "fn polling_interval() {}");
+    write(root.path(), "b.rs", "fn verify_signature() {}");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let paths = |query| {
+        let mut paths = search(&workspace.files, query, 5)
+            .into_iter()
+            .map(|hit| hit.path)
+            .collect::<Vec<_>>();
+        paths.sort();
+        paths
+    };
+    assert_eq!(paths("chữ ký"), ["b.rs"]);
+    assert_eq!(paths("chu kỳ"), ["a.rs"]);
+    assert_eq!(paths("chu ky"), ["a.rs", "b.rs"]);
+}
