@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { handoffDraft, handoffRoute, recipientState, receivers, verifyHandoff } from "./handoff.ts";
+import { handoffDraft, handoffEvidence, handoffRoute, recipientState, receivers, verifyHandoff } from "./handoff.ts";
 import { requestPreview } from "./agentWorkflow.ts";
 import type { HandoffRead } from "./handoff.ts";
 import type { AgentSession } from "./core.ts";
@@ -99,4 +99,38 @@ test("bản bàn giao chỉ cho phép Claude và Codex ở cả hai đầu", () 
   assert.deepEqual(receivers(reverse, sessions, agents), [origin]);
   verifyHandoff(reverse, origin, record, sessions, agents);
   assert.deepEqual(receivers({ ...draft(), handoff: undefined }, sessions, agents), sessions);
+});
+
+const head = "a".repeat(40);
+const observed = { worktree: origin.worktree, current: { branch: origin.branch, head }, changed_files: 0, error: null, files_error: null };
+const evidenceAt = (commit: string, ...references: string[]): HandoffRead => ({
+  ...record, document: {
+    ...record.document, source: { ...record.document.source, commit },
+    verification: references.map((reference) => ({ check: "cargo test", result: "passed", reference })),
+  },
+});
+
+test("so từng tham chiếu độc lập với nguồn bằng mã commit đầy đủ, kể cả khi trùng tiền tố", () => {
+  const other = head.slice(0, -1) + "b";
+  const input = evidenceAt(head, "commit:" + other, "commit:" + head, "worktree:label", "unknown", "commit:aaaaaaaa", head, "commit:" + "a".repeat(64));
+  const result = handoffEvidence(input, observed);
+  assert.equal(result.source, "same");
+  assert.deepEqual(result.checks, ["different", "same", "unknown", "unknown", "unknown", "unknown", "unknown"]);
+  const long = "b".repeat(64);
+  const extended = handoffEvidence(evidenceAt("unknown", "commit:" + long), { ...observed, current: { branch: origin.branch, head: long } });
+  assert.equal(extended.source, "unknown");
+  assert.deepEqual(extended.checks, ["same"]);
+});
+
+test("không đối chiếu khi thiếu HEAD, lỗi Git, khác cây hoặc khác nhánh", () => {
+  const problem = { code: "git", message: "Failed", hint: null, causes: [] };
+  const input = evidenceAt(head, "commit:" + head);
+  for (const status of [undefined, { ...observed, error: problem }, { ...observed, files_error: problem },
+    { ...observed, worktree: "/else" }, { ...observed, current: null }, { ...observed, current: { branch: "main", head } },
+    { ...observed, current: { branch: origin.branch, head: "a".repeat(8) } }]) {
+    const result = handoffEvidence(input, status);
+    assert.equal(result.head, undefined);
+    assert.equal(result.source, "unknown");
+    assert.deepEqual(result.checks, ["unknown"]);
+  }
 });

@@ -11,7 +11,7 @@ export interface BranchGroups {
 }
 
 const DETACHED = "HEAD";
-const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+export const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 export const COMPARE_LABELS: Record<CompareMode, string> = { since_start: "Từ lúc bắt đầu", against_base: "So với nhánh gốc", uncommitted: "Chưa commit" };
 

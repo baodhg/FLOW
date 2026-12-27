@@ -169,14 +169,42 @@ test("worktree hiện bằng tên nhánh, đường dẫn đầy đủ nằm tro
   assert.match(request([done]), new RegExp(`data-tip="${TREE}"[^>]*>.*?feat/fix-login`));
 });
 
-const handoff = (sessions: unknown[]) => draw(screens.AgentRequest, {
+const handoff = (sessions: unknown[], status?: unknown, state = "clean") => draw(screens.AgentRequest, {
   request: {
     worktree: TREE,
     instruction: "kiểm tra đăng nhập",
-    handoff: { origin: running, omissions: ["2 bản ghi chẩn đoán"] },
+    handoff: {
+      origin: running, omissions: ["2 bản ghi chẩn đoán"],
+      snapshot: { target: TREE, document: {
+        source: { branch: tree.branch, commit: "b".repeat(40), state },
+        verification: [{ check: "cargo test", result: "passed", reference: "commit:" + "a".repeat(40) }],
+      } },
+    },
     attachments: [{ label: "Tên tệp", worktree: TREE, first: 1, lines: ["login.ts", "login.test.ts"] }],
   },
-  tree, sessions, onSend: nothing, onClose: nothing,
+  tree, sessions, status, onSend: nothing, onClose: nothing,
+});
+
+test("đối chiếu từng kiểm tra với HEAD đã ghi nhận mà không đổi bản gửi", () => {
+  const at = (id: string) => handoff([done], { worktree: TREE, current: { branch: tree.branch, head: id.repeat(40) }, changed_files: 0 });
+  const first = at("a");
+  const moved = at("b");
+  assert.match(first, /Khác commit.*cargo test.*Cùng commit/s);
+  assert.match(moved, /Cùng commit.*cargo test.*Khác commit/s);
+  assert.match(handoff([]), /Chưa đối chiếu/);
+  const preview = (markup: string) => /class="aw-preview"[^>]*>(.*?)<\/textarea>/s.exec(markup)![1]!;
+  assert.equal(preview(first), preview(moved));
+  assert.doesNotMatch(preview(first), /commit|HEAD|đối chiếu/);
+  assert.doesNotMatch(request([done]), /Chưa đối chiếu/);
+});
+
+test("nêu riêng thay đổi chưa commit ở nguồn và worktree kể cả khi trùng HEAD", () => {
+  const observed = { worktree: TREE, current: { branch: tree.branch, head: "b".repeat(40) }, changed_files: 1 };
+  const dirty = handoff([done], observed, "dirty");
+  assert.match(dirty, /Cùng commit.*Nguồn có thay đổi chưa commit.*Worktree có thay đổi chưa commit/s);
+  const unknown = handoff([done], { ...observed, changed_files: 0 }, "unknown");
+  assert.match(unknown, /Chưa rõ trạng thái nguồn/);
+  assert.doesNotMatch(unknown, /có thay đổi chưa commit/);
 });
 
 test("bàn giao luôn đợi người dùng chọn kể cả khi chỉ có một phiên nhận", () => {

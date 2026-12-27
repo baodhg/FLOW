@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentRequest } from "../agentWorkflow";
 import { failureReason, listHandoffs, readHandoff } from "../core";
-import type { AgentSession, WorktreeChoice } from "../core";
-import { handoffDraft, handoffRoute, reportedChecks } from "../handoff";
+import type { AgentSession, BranchStatus, WorktreeChoice } from "../core";
+import { handoffDraft, handoffRoute, handoffEvidence } from "../handoff";
 import type { HandoffRead } from "../handoff";
 import { AgentBrandIcon, BranchIcon, Button, CloseIcon, FileIcon, IconButton, RefreshIcon, SendIcon, SwapIcon, WorktreeIcon } from "../kit";
 import "./handoff-panel.css";
 
 export interface HandoffActions {
   treeId: string;
+  status?: BranchStatus;
   choices: WorktreeChoice[];
   refreshTrees: () => void;
   onOpen: (tree: string) => void;
@@ -22,7 +23,37 @@ interface Props extends HandoffActions {
 
 const status = { in_progress: "Đang làm", done: "Đã xong", blocked: "Đang vướng" };
 
-function Checkpoint({ origin, treeId, choices, onOpen, onCompose, snapshot }: HandoffActions & { origin: AgentSession; snapshot: HandoffRead }) {
+const comparison = { same: "Cùng commit", different: "Khác commit", unknown: "Chưa đối chiếu" };
+
+export function HandoffEvidence({ snapshot, status }: { snapshot: HandoffRead; status?: BranchStatus }) {
+  const { source, verification } = snapshot.document;
+  const evidence = handoffEvidence(snapshot, status);
+  return (
+    <section className="ho-evidence" aria-label="Đối chiếu commit">
+      <div><b>HEAD đã ghi nhận</b><code data-tip={evidence.head}>{evidence.head?.slice(0, 8) ?? "Chưa xác định"}</code></div>
+      <div>
+        <span>Nguồn <code data-tip={source.commit}>{source.commit === "unknown" ? "Chưa rõ commit" : source.commit.slice(0, 8)}</code></span>
+        <b data-match={evidence.source}>{comparison[evidence.source]}</b>
+      </div>
+      {source.state === "dirty" && <strong>Nguồn có thay đổi chưa commit</strong>}
+      {source.state === "unknown" && <span>Chưa rõ trạng thái nguồn</span>}
+      {evidence.dirty && <strong>Worktree có thay đổi chưa commit</strong>}
+      {verification.length > 0 && (
+        <>
+          <span>Agent báo, Desk chưa chạy lại</span>
+          {verification.map(({ check, result, reference }, index) => (
+            <details key={index}>
+              <summary><span>{check} — {result}</span> <b data-match={evidence.checks[index]}>{comparison[evidence.checks[index]!]}</b></summary>
+              <code>{reference}</code>
+            </details>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
+function Checkpoint({ origin, treeId, choices, status: branchStatus, onOpen, onCompose, snapshot }: HandoffActions & { origin: AgentSession; snapshot: HandoffRead }) {
   const [receipt, setReceipt] = useState<AgentSession>();
   const record = snapshot.document;
   const { task, source } = record;
@@ -43,7 +74,7 @@ function Checkpoint({ origin, treeId, choices, onOpen, onCompose, snapshot }: Ha
   const rows: [string, string[]][] = [
     ["Mục tiêu", [task.goal]], ["Đã xong", record.completed], ["Đang dở", record.in_progress], ["Còn lại", record.pending],
     ["Tiếp theo", [record.next]], ["Đã chốt", record.decisions], ["Ràng buộc", record.constraints],
-    ["Agent báo", reportedChecks(record)], ["Chưa rõ", record.unknowns], ["Đã bỏ qua", record.omissions],
+    ["Chưa rõ", record.unknowns], ["Đã bỏ qua", record.omissions],
   ];
   const compose = () => {
     setReceipt(undefined);
@@ -54,9 +85,10 @@ function Checkpoint({ origin, treeId, choices, onOpen, onCompose, snapshot }: Ha
       <div className="ho-body">
         <h3>{task.id}</h3>
         <div className="ho-meta">
-          <BranchIcon />{source.branch}<code data-tip={source.commit}>{source.commit === "unknown" ? "Chưa rõ commit" : source.commit.slice(0, 8)}</code>
+          <BranchIcon />{source.branch}
           <span>{source.agent}</span><span>{status[task.status]}</span>
         </div>
+        <HandoffEvidence snapshot={snapshot} status={branchStatus} />
         <dl>
           {rows.filter(([, lines]) => lines.length > 0).map(([label, lines]) => (
             <div key={label}><dt>{label}</dt><dd>{lines.join("\n")}</dd></div>
