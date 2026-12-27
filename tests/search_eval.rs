@@ -42,6 +42,8 @@ struct Question {
 struct Evidence {
     path: String,
     primary: bool,
+    start_line: Option<usize>,
+    end_line: Option<usize>,
 }
 
 struct Target {
@@ -66,13 +68,24 @@ impl Target {
         (cites.is_some() || !primary.is_empty()).then_some(Self { cites, primary })
     }
 
+    fn matches(&self, result: &SearchResult) -> bool {
+        self.cites
+            .as_ref()
+            .is_some_and(|pattern| pattern.is_match(&result.path))
+            || self.primary.contains(&result.path)
+    }
+
     fn found_in(&self, search: &Search) -> bool {
-        search.results.iter().any(|result| {
-            self.cites
-                .as_ref()
-                .is_some_and(|pattern| pattern.is_match(&result.path))
-                || self.primary.contains(&result.path)
-        })
+        search.results.iter().any(|result| self.matches(result))
+    }
+
+    fn rank(&self, search: &Search) -> Option<usize> {
+        search
+            .results
+            .iter()
+            .take(RANK_LIMIT)
+            .position(|result| self.matches(result))
+            .map(|i| i + 1)
     }
 }
 
@@ -109,9 +122,18 @@ impl Trail {
 }
 
 fn search(repo: &Path, query: &str, rewrite: bool) -> Result<Search, String> {
+    search_with_limit(repo, query, rewrite, RESULTS_PER_SEARCH)
+}
+
+fn search_with_limit(
+    repo: &Path,
+    query: &str,
+    rewrite: bool,
+    limit: usize,
+) -> Result<Search, String> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_flow-local"));
     command.args(["search", "--json", "--limit"]);
-    command.arg(RESULTS_PER_SEARCH.to_string());
+    command.arg(limit.to_string());
     if rewrite {
         command.arg("--rewrite");
     }
@@ -264,6 +286,83 @@ impl Results {
     }
 }
 
+const RANK_LIMIT: usize = 10;
+
+fn coverage(q: &Question, trail: &Trail) -> (Option<bool>, Option<bool>) {
+    let primary: Vec<_> = q.evidence.iter().filter(|e| e.primary).collect();
+    let Some(first) = primary.first() else {
+        return (None, None);
+    };
+    let hits = || trail.searches.iter().flat_map(|s| &s.results);
+    let multiple = primary.iter().any(|e| e.path != first.path);
+    let files = multiple
+        .then(|| trail.error.is_none() && primary.iter().all(|e| hits().any(|r| r.path == e.path)));
+    let mut lines = true;
+    for e in primary {
+        let (Some(start), Some(end)) = (e.start_line, e.end_line) else {
+            return (None, files);
+        };
+        assert!(start > 0 && end >= start, "invalid primary line range");
+        lines &= hits().any(|r| r.path == e.path && r.start_line <= start && end <= r.end_line);
+    }
+    (Some(lines && trail.error.is_none()), files)
+}
+
+fn print_coverage(label: &str, values: &[Option<bool>]) {
+    let count = values.iter().flatten().count();
+    let skipped = values.len() - count;
+    let hits = values.iter().filter(|v| **v == Some(true)).count();
+    if count == 0 {
+        println!("{label}: N/A, excluded {skipped}");
+    } else {
+        println!("{label}: {hits}/{count}, excluded {skipped}");
+    }
+}
+
+struct Measurement {
+    index: usize,
+    target: Target,
+    ranges: Option<bool>,
+    files: Option<bool>,
+}
+
+fn diagnostics(root: &Path, questions: &[Question], coverage_by_question: &[Measurement]) {
+    let mut reciprocal_sum = 0.0;
+    let mut lines = Vec::new();
+    let mut files = Vec::new();
+    let mut times = Vec::new();
+    for Measurement {
+        index,
+        target,
+        ranges: line_hit,
+        files: file_hit,
+    } in coverage_by_question
+    {
+        let q = &questions[*index];
+        let search =
+            search_with_limit(&root.join(&q.repo), &q.question, false, RANK_LIMIT).unwrap();
+        let rank = target.rank(&search);
+        reciprocal_sum += rank.map_or(0.0, |n| 1.0 / n as f64);
+        times.push(search.micros);
+        lines.push(*line_hit);
+        files.push(*file_hit);
+        println!(
+            "Question {} {} {}: first file rank {rank:?}, all ranges {line_hit:?}, all files {file_hit:?}",
+            index + 1,
+            q.repo,
+            q.language
+        );
+    }
+    let (median, p95) = latency(&times);
+    println!(
+        "MRR@{RANK_LIMIT} {:.4}, {} independent searches, median {median} µs, p95 {p95} µs",
+        reciprocal_sum / times.len() as f64,
+        times.len()
+    );
+    print_coverage("All primary ranges in trail", &lines);
+    print_coverage("All primary files in multi-file trail", &files);
+}
+
 fn latency(times: &[u128]) -> (f64, u128) {
     let mut sorted = times.to_vec();
     sorted.sort_unstable();
@@ -326,8 +425,14 @@ fn đo_tỉ_lệ_tìm_thấy_tệp_bằng_chứng_trong_năm_đoạn_đầu() {
     let mut results = BTreeMap::new();
     let mut all = Results::default();
     let mut skipped = 0;
-    for (index, q) in questions.into_iter().enumerate() {
-        let Some(target) = Target::new(&q) else {
+    let measure_rank = enabled("FLOW_EVAL_RANK");
+    assert!(
+        !(measure_rank && rewrite),
+        "unset FLOW_EVAL_REWRITE to measure original queries"
+    );
+    let mut measured = Vec::new();
+    for (index, q) in questions.iter().enumerate() {
+        let Some(target) = Target::new(q) else {
             assert_ne!(q.answerable, Some(true), "missing primary evidence");
             skipped += 1;
             continue;
@@ -348,9 +453,18 @@ fn đo_tỉ_lệ_tìm_thấy_tệp_bằng_chứng_trong_năm_đoạn_đầu() {
         }
         all.add(&trail, &target);
         results
-            .entry((q.repo, q.language))
+            .entry((&q.repo, &q.language))
             .or_insert_with(Results::default)
             .add(&trail, &target);
+        if measure_rank {
+            let (ranges, files) = coverage(q, &trail);
+            measured.push(Measurement {
+                index,
+                target,
+                ranges,
+                files,
+            });
+        }
     }
     assert!(!results.is_empty(), "no questions with evidence");
     println!(
@@ -359,6 +473,9 @@ fn đo_tỉ_lệ_tìm_thấy_tệp_bằng_chứng_trong_năm_đoạn_đầu() {
     print_row("All", &all);
     for ((repo, language), row) in results {
         print_row(&format!("{repo} {language}"), &row);
+    }
+    if measure_rank {
+        diagnostics(&root, &questions, &measured);
     }
 }
 
@@ -535,4 +652,73 @@ fn model_chỉ_nhận_câu_hỏi_truy_vấn_đã_dùng_và_kết_quả_vừa_r�
     let text = results[0]["text"].as_str().unwrap();
     assert_eq!(text.chars().count(), MAX_EXCERPT_CHARS);
     assert!(results[0]["omitted_chars"].as_u64().unwrap() > 0);
+}
+
+#[test]
+fn đúng_tệp_chưa_chắc_đúng_dòng_hay_đủ_mọi_tệp_chính() {
+    let q: Question = serde_json::from_value(json!({
+        "repo":"demo", "language":"vi", "question":"needle",
+        "evidence":[
+            {"primary":true,"path":"a","start_line":2,"end_line":3},
+            {"primary":true,"path":"b","start_line":8,"end_line":9},
+            {"primary":false,"path":"c"}
+        ]
+    }))
+    .unwrap();
+    let target = Target::new(&q).unwrap();
+    let mut trail = Trail {
+        searches: vec![sample_search(&[("a", 1, 2), ("a", 1, 2)])],
+        error: None,
+        micros: 0,
+    };
+    assert!(target.found_in(&trail.searches[0]));
+    assert_eq!(coverage(&q, &trail), (Some(false), Some(false)));
+    trail.searches.push(sample_search(&[("b", 8, 9)]));
+    assert_eq!(coverage(&q, &trail), (Some(false), Some(true)));
+    trail.searches.push(sample_search(&[("a", 1, 3)]));
+    assert_eq!(coverage(&q, &trail), (Some(true), Some(true)));
+    trail.error = Some("model failed".into());
+    assert_eq!(coverage(&q, &trail), (Some(false), Some(false)));
+}
+
+fn sample_search(rows: &[(&str, usize, usize)]) -> Search {
+    Search {
+        query: String::new(),
+        micros: 0,
+        results: rows
+            .iter()
+            .map(|&(path, start_line, end_line)| SearchResult {
+                path: path.into(),
+                start_line,
+                end_line,
+                text: String::new(),
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn hạng_tính_theo_đoạn_và_chỉ_xét_mười_kết_quả_đầu() {
+    let mut hits = vec![("other", 1, 2); 10];
+    hits.push(("a", 1, 2));
+    assert_eq!(target("a").rank(&sample_search(&hits)), None);
+    hits[9] = ("a", 1, 2);
+    assert_eq!(target("a").rank(&sample_search(&hits)), Some(10));
+    hits[5] = ("a", 1, 2);
+    assert_eq!(target("a").rank(&sample_search(&hits)), Some(6));
+}
+
+#[test]
+fn thiếu_khoảng_dòng_và_lặp_cùng_tệp_không_tăng_mẫu_số() {
+    let q: Question = serde_json::from_value(json!({
+        "repo":"demo", "language":"vi", "question":"needle",
+        "evidence":[{"primary":true,"path":"a"},{"primary":true,"path":"a"}]
+    }))
+    .unwrap();
+    let trail = Trail {
+        searches: vec![sample_search(&[("a", 1, 2)])],
+        error: None,
+        micros: 0,
+    };
+    assert_eq!(coverage(&q, &trail), (None, None));
 }

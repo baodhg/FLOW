@@ -445,6 +445,10 @@ Chạy `llama-server` theo cấu hình lớp 2 rồi đặt `FLOW_EVAL_MULTI_SEA
 FLOW_EVAL_MULTI_SEARCH=1 cargo test --locked --release --test search_eval -- --ignored --nocapture
 ```
 
+Có thể thêm `FLOW_EVAL_RANK=1` khi phân tích bộ phát triển. Sau khi chấm xong, mỗi câu có bằng chứng được tìm lại đúng một lần bằng câu gốc với `--limit 10`. MRR@10 là trung bình nghịch đảo hạng đoạn đầu đúng tệp theo cùng tiêu chí trên, trượt tính 0. Mười đoạn này không đưa cho model và thời gian đo riêng. Không bật cùng chế độ viết lại.
+
+Hai chỉ số bổ sung dùng các lượt tìm năm đoạn ban đầu. Một câu đủ dòng khi mỗi khoảng dòng chính nằm trọn trong một đoạn đúng tệp. Chỉ tính câu có đủ khoảng dòng chính. Một câu nhiều tệp đạt khi hợp các lượt có đủ mọi đường dẫn chính khác nhau, chỉ tính câu có ít nhất hai đường dẫn chính. Lỗi model tính trượt. Số câu bị loại khỏi từng chỉ số được ghi riêng trong nhóm có bằng chứng, mẫu số bằng 0 hiện `N/A`.
+
 #### Số đo trên bộ phát triển
 
 **Bốn bộ dưới đây đều đã lộ hoặc đã dùng để chấm, nên đây là số đo phát triển, không phải kết quả cổng M3.** Đo ngày 26/12/2026 với Qwen3.6 35B-A3B UD-IQ4_XS, llama.cpp b13368, Apple M6 32 GB, CLI release, context 34.000, `--parallel 1`, `--cache-ram 0`, `--reasoning-budget 256` và `--reasoning-format deepseek`. Mỗi câu một lượt, chạy tuần tự. Dùng một phiên bản prompt duy nhất, không chỉnh sau khi xem kết quả. Không câu nào gặp lỗi model.
