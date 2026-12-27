@@ -996,6 +996,46 @@ fn agent_dừng_thì_đọc_lần_cuối_rồi_thôi_theo_dõi_và_đóng_phiên
 }
 
 #[test]
+fn đọc_lại_diff_sau_khi_dừng_cập_nhật_phiên_bản_mà_không_bật_lại_theo_dõi() {
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let repo = bench.at("repo");
+    let session = desk.start_agent(".", json!({ "kind": "here" }));
+    bench.write("repo/src/a.ts", "const shared = 2;\n");
+    desk.stop_agent(&session);
+    desk.wait(|desk| (!desk.is_polling(&repo)).then_some(()));
+    let before = desk.tree(&repo, |tree| has_file(tree, "src/a.ts"));
+    let read = || {
+        desk.call(
+            "read_diff",
+            json!({ "worktree": ".", "mode": "against_base" }),
+        )
+        .unwrap()
+    };
+    let latest = || desk.trees().pop().unwrap()[0].clone();
+    let count = desk.trees().len();
+    read();
+    assert_eq!(desk.trees().len(), count);
+    bench.write("repo/src/a.ts", "const shared = 3;\n");
+    assert!(
+        read()["data"]["report"]["files"]
+            .to_string()
+            .contains("shared = 3")
+    );
+    let changed = latest();
+    assert_ne!(
+        listed(&before, "src/a.ts").unwrap()["changed_at"],
+        listed(&changed, "src/a.ts").unwrap()["changed_at"]
+    );
+    assert_eq!(listed(&changed, "src/a.ts").unwrap()["sessions"], json!([]));
+    assert_eq!(before["changed_files"], changed["changed_files"]);
+    bench.git("repo", &["commit", "-qam", "manual"]);
+    read();
+    assert_ne!(latest()["current"]["head"], before["current"]["head"]);
+    assert!(!desk.is_polling(&repo));
+}
+
+#[test]
 fn đóng_desk_thì_thôi_theo_dõi_nhánh() {
     let bench = Bench::new();
     let desk = bench.watched();

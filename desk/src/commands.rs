@@ -414,7 +414,11 @@ pub fn read_diff(
             (DiffMode::SinceStart, Some(branch)) => {
                 branch_trail::diff_branch_since_start(&*agents.branches.start_of(&folder)?, branch)?
             }
-            (DiffMode::AgainstBase, None) => branch_trail::diff_against_base(&folder, None)?,
+            (DiffMode::AgainstBase, None) => {
+                let diff = branch_trail::diff_against_base(&folder, None)?;
+                agents.branches.refresh_for_review(&folder);
+                diff
+            }
             (DiffMode::AgainstBase, Some(branch)) => {
                 branch_trail::diff_branch_against_base(&folder, branch, None)?
             }

@@ -67,6 +67,7 @@ struct Tree {
     status: Option<BranchStatus>,
     snapshot: Option<PollSnapshot>,
     polling: Option<Sender<()>>,
+    review: Arc<Mutex<()>>,
 }
 
 impl Tree {
@@ -281,6 +282,22 @@ impl BranchWatch {
                 "no agent start point is known for this worktree",
             )
         })
+    }
+
+    pub(crate) fn refresh_for_review(&self, worktree: &Path) {
+        let review = self
+            .0
+            .state()
+            .trees
+            .get(worktree)
+            .filter(|tree| tree.polling.is_none())
+            .map(|tree| tree.review.clone());
+        if let Some(review) = review {
+            let _guard = review.lock().unwrap_or_else(PoisonError::into_inner);
+            if !self.is_polling(worktree) {
+                self.0.refresh(worktree, true);
+            }
+        }
     }
 
     pub fn is_polling(&self, worktree: &Path) -> bool {
