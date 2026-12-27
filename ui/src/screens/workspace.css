@@ -214,7 +214,7 @@
 .fl-root .fl-shell[data-collapsed] :is(.ws-session, .ws-worktree > button:first-child) { justify-content: center; align-items: center; height: 34px; padding: 0; }
 .fl-shell[data-collapsed] .ws-tree section + section { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--fl-line); }
 
-.ws-new { position: fixed; display: grid; gap: 10px; padding: 12px; border-radius: var(--fl-radius); background: linear-gradient(180deg, var(--fl-surface-top), var(--fl-surface)); box-shadow: var(--fl-float); font-size: 13px; }
+.ws-new { position: fixed; max-height: calc(100vh - 16px); overflow-y: auto; display: grid; gap: 10px; padding: 12px; border-radius: var(--fl-radius); background: linear-gradient(180deg, var(--fl-surface-top), var(--fl-surface)); box-shadow: var(--fl-float); font-size: 13px; }
 .ws-new .fl-segments { display: grid; grid-template-columns: 1fr 1fr; }
 .fl-root .ws-new .fl-segments button { justify-content: center; padding: 5px 8px; }
 .ws-new-agents { display: grid; gap: 2px; }
@@ -300,3 +300,6 @@
 .ag-provider svg { width: 14px; height: 14px; }
 .ws-bar .ag-provider svg { width: 16px; height: 16px; }
 .ws-context-error { position: fixed; z-index: 1000; left: 16px; bottom: 16px; max-width: min(520px, calc(100vw - 32px)); padding: 10px 14px; border: 1px solid var(--fl-fail); border-radius: 10px; color: var(--fl-fail); background: var(--fl-surface); box-shadow: var(--fl-raised); overflow-wrap: anywhere; }
+.ws-launch-options { display: contents; }
+.ws-launch-notice { min-width: 0; overflow-wrap: anywhere; }
+.hs-tab > .ws-launch-notice { margin: 10px; max-height: 45%; overflow-y: auto; }
