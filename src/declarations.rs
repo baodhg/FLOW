@@ -65,6 +65,7 @@ enum Kind {
 pub(crate) struct Region {
     pub lines: Range<usize>,
     pub names: Vec<String>,
+    pub declaration_line: Option<usize>,
 }
 
 struct Declaration {
@@ -86,6 +87,7 @@ pub(crate) fn regions(path: &str, lines: &[String], longest: usize) -> Vec<Regio
         return vec![Region {
             lines: whole,
             names: Vec::new(),
+            declaration_line: None,
         }];
     };
     let mut outline = Outline::new(language, lines, longest);
@@ -96,6 +98,7 @@ pub(crate) fn regions(path: &str, lines: &[String], longest: usize) -> Vec<Regio
     vec![Region {
         lines: whole,
         names: outline.names(),
+        declaration_line: None,
     }]
 }
 
@@ -198,7 +201,7 @@ impl<'a> Outline<'a> {
             let indent = indentation(&self.lines[first]);
             let in_type = found.kind == Kind::Type;
             if end - start > self.longest {
-                self.push(start..first, names);
+                self.push(start..first, names, Some(at));
                 self.split(first..end, indent, in_type);
                 self.joins_values = false;
                 return;
@@ -216,7 +219,7 @@ impl<'a> Outline<'a> {
             last.lines.end = end;
             last.names.extend(names);
         } else {
-            self.push(start..end, names);
+            self.push(start..end, names, Some(at));
         }
         self.joins_values = is_value;
     }
@@ -226,13 +229,17 @@ impl<'a> Outline<'a> {
             .clone()
             .find(|at| self.lines[*at].contains(char::is_alphanumeric));
         if let Some(first) = first {
-            self.push(first..range.end, Vec::new());
+            self.push(first..range.end, Vec::new(), None);
         }
     }
 
-    fn push(&mut self, lines: Range<usize>, names: Vec<String>) {
+    fn push(&mut self, lines: Range<usize>, names: Vec<String>, declaration_line: Option<usize>) {
         self.joins_values = false;
-        self.regions.push(Region { lines, names });
+        self.regions.push(Region {
+            lines,
+            names,
+            declaration_line,
+        });
     }
 
     fn first_member(&self, at: usize, end: usize) -> Option<usize> {

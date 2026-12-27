@@ -672,3 +672,84 @@ fn tìm_đích_danh_ca_thử_hoặc_ví_dụ_thì_không_hạ_điểm() {
         );
     }
 }
+
+#[test]
+fn tìm_tên_hàm_dài_ưu_tiên_đoạn_có_khai_báo_hơn_đuôi_ngắn() {
+    let root = TempDir::new().unwrap();
+    let text = format!(
+        "fn load_manifest() {{\n{}    flush();\n}}\n",
+        body("chunk", 41)
+    );
+    write(root.path(), "src/parser.rs", &text);
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(spans(&workspace, "load_manifest")[0], (1, 40));
+    assert_eq!(spans(&workspace, "flush")[0], (33, 44));
+    assert_eq!(spans(&workspace, "load_manifest flush")[0], (33, 44));
+    assert_eq!(spans(&workspace, "parser")[0], (33, 44));
+
+    let short: String = (0..100).map(|n| format!("fn f{n}() {{}}\n")).collect();
+    write(root.path(), "other.rs", &short);
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(spans(&workspace, "load_manifest")[0], (1, 40));
+}
+
+#[test]
+fn tìm_tên_hàm_sau_chú_thích_dài_giữ_cửa_sổ_chứa_khai_báo() {
+    let root = TempDir::new().unwrap();
+    let text = format!(
+        "{}fn load_manifest() {{\n{}}}\n",
+        "/// note note\n".repeat(40),
+        body("chunk", 36)
+    );
+    write(root.path(), "src/parser.rs", &text);
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(spans(&workspace, "load_manifest")[0], (33, 72));
+}
+
+#[test]
+fn hàm_phụ_trợ_trong_test_không_lấn_kiểu_dữ_liệu_khi_trùng_tên() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "src/lib.rs", "pub struct Version;");
+    write(
+        root.path(),
+        "tests/util.rs",
+        "fn version() -> Version { Version }",
+    );
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "version", 5);
+    assert_eq!(hits[0].path, "src/lib.rs");
+    assert_eq!(hits[1].path, "tests/util.rs");
+}
+
+#[test]
+fn truy_vấn_nhiều_từ_trùng_tiêu_đề_impl_không_được_tính_là_một_tên() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "a.rs", "trait Read {}\nstruct Store;");
+    write(root.path(), "b.rs", "impl Read for Store {}");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "Read for Store", 5);
+    assert_eq!(hits[0].score, hits[1].score);
+    assert_eq!(hits[0].path, "a.rs");
+}
+
+#[test]
+fn tìm_đúng_tên_hàm_chứa_dấu_tổ_hợp() {
+    let root = TempDir::new().unwrap();
+    let name = "cafe\u{301}";
+    let text = format!("fn {name}() {{\n{}}}\n", body("chunk", 41));
+    write(root.path(), "src/parser.rs", &text);
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(spans(&workspace, name)[0], (1, 40));
+}
+
+#[test]
+fn tìm_tên_hàm_tiếng_việt_khi_đuôi_chứa_từ_mở_rộng() {
+    let root = TempDir::new().unwrap();
+    let text = format!(
+        "fn tệp() {{\n{}    file();\n}}\n",
+        "    chunk();\n".repeat(41)
+    );
+    write(root.path(), "src/parser.rs", &text);
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(spans(&workspace, "tệp")[0], (1, 40));
+}
