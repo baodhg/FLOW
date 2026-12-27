@@ -39,7 +39,7 @@ Mọi thay đổi giữ ranh giới này: phần riêng của từng agent nằm
 | Adapter khai báo độc lập nguồn lịch sử phiên và nguồn thống kê token. Thống kê chỉ đọc nguồn đã bật | `desk/src/agent_launch/adapter.rs`, `src/past_sessions.rs`, `src/agent_usage.rs` |
 | CLI, MCP và Desk dùng chung một lõi | `src/lib.rs` |
 
-FLOW MCP trong Desk đã đọc được thay đổi chưa commit của từng worktree theo quyền của repo gốc (REQ-046). [Phép thử trên hai worktree](roadmap.md#kiểm-trên-hai-worktree-26122026) đã xác minh hai SDK và Codex gọi được cả ba công cụ. Với Claude Code, mới xác nhận kết nối khi chặn mạng. Còn cần kiểm tra việc gọi công cụ và tiếp tục phiên.
+FLOW MCP trong Desk đã đọc được thay đổi chưa commit của từng worktree theo quyền của repo gốc (REQ-046). [Phép thử trên hai worktree](roadmap.md#gọi-công-cụ-và-tiếp-tục-phiên-mcp-trên-hai-worktree-27122026) xác minh hai SDK, Codex và Claude Code gọi được cả ba công cụ. Hai CLI tiếp tục đúng ID phiên. Claude Code dùng máy chủ model giả lập trên máy. Phép thử chưa đánh giá khả năng model tự chọn công cụ.
 
 Còn là hướng đi:
 

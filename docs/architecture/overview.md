@@ -182,6 +182,8 @@ Riêng CLI `search --semantic` tính thêm độ tương đồng theo [ADR-0024]
 
 `search` xếp hạng riêng theo BM25 và theo cosine nhân trọng số tệp, rồi cộng nghịch đảo thứ hạng: mỗi danh sách góp `1 / (RANK_OFFSET + hạng)`, `RANK_OFFSET` = 3, nhân lại với trọng số tệp để bản dịch và bản dựng không lên cao nhờ đứng đầu một danh sách. Giới hạn hai kết quả mỗi tệp và cách lọc trùng giữ nguyên. Lõi tìm kiếm chỉ nhận dãy số độ tương đồng nên vẫn dùng được khi không có model.
 
+Khi truy vấn không nhắc đến bài thử, ví dụ hoặc benchmark, các tệp nhận diện theo tên và thư mục của các nhóm này có hệ số 0,6. Ví dụ, `tests/rules.rs` và `rules.spec.ts` vẫn có thể xuất hiện khi tìm một hàm, nhưng ít lấn át phần triển khai. Truy vấn có từ tương ứng như “kiểm thử” hoặc “ví dụ” bỏ hệ số này. Tên đường dẫn chỉ là dấu hiệu, có thể nhận nhầm mã sản phẩm đặt trong thư mục bài thử.
+
 ## Truy xuất cho hỏi đáp
 
 `ask` ghép nhiệm vụ và luật Harness, rồi cho model gọi từng thao tác. `retrieval` tìm BM25 kèm định nghĩa, tìm chuỗi không phân biệt hoa thường, nhận diện khai báo bằng biểu thức chính quy hoặc mở khoảng dòng. Danh sách khai báo có thể thiếu hàm nhiều dòng. Khi trùng đường dẫn chuẩn hoá, lệnh dừng trước khi gửi dữ liệu.

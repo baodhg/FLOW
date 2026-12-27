@@ -1,6 +1,7 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+use std::sync::LazyLock;
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -20,6 +21,9 @@ const EXPANSION_WEIGHT: f64 = 0.75;
 const TRANSLATION_WEIGHT: f64 = 0.10;
 const BUILD_WEIGHT: f64 = 0.25;
 const RANK_OFFSET: f64 = 3.0;
+const SUPPORTING_CODE_WEIGHT: f64 = 0.6;
+static SUPPORTING_CODE_TERMS: LazyLock<Vec<String>> =
+    LazyLock::new(|| query_terms("test spec example bench benchmark"));
 const MAX_HITS_PER_FILE: usize = 2;
 const K1: f64 = 1.2;
 const B: f64 = 0.75;
@@ -279,9 +283,18 @@ fn rank<'a>(files: &'a [SourceFile], query: &SearchQuery<'_>) -> (Vec<(f64, Chun
         .iter()
         .flat_map(|similarity| similarity.scores.iter().copied())
         .chain(std::iter::repeat(0.0));
+    let prefer_implementation = !SUPPORTING_CODE_TERMS
+        .iter()
+        .any(|term| positions.contains_key(term.as_str()));
     let chunks: Vec<Chunk> = files
         .iter()
-        .flat_map(|file| chunk_file(file, &positions, file_weight(&file.path, &builds)))
+        .flat_map(|file| {
+            chunk_file(
+                file,
+                &positions,
+                file_weight(&file.path, &builds, prefer_implementation),
+            )
+        })
         .zip(similarities)
         .filter_map(|(chunk, similarity)| {
             Some(Chunk {
@@ -361,9 +374,33 @@ fn build_stems(files: &[SourceFile]) -> HashSet<String> {
     builds
 }
 
-fn file_weight(path: &str, builds: &HashSet<String>) -> f64 {
+fn is_supporting_code(dir: &str, name: &str) -> bool {
+    if dir.split('/').any(|part| {
+        matches!(
+            part,
+            "tests" | "test" | "__tests__" | "examples" | "benches" | "benchmarks"
+        )
+    }) {
+        return true;
+    }
+    let Some((stem, ext)) = name.rsplit_once('.') else {
+        return false;
+    };
+    match ext {
+        "go" => stem.ends_with("_test"),
+        "rs" => stem == "tests",
+        "py" => stem.starts_with("test_") || stem.ends_with("_test"),
+        "js" | "jsx" | "ts" | "tsx" => stem.ends_with(".test") || stem.ends_with(".spec"),
+        _ => false,
+    }
+}
+
+fn file_weight(path: &str, builds: &HashSet<String>, prefer_implementation: bool) -> f64 {
     let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
     let mut weight = 1.0;
+    if prefer_implementation && is_supporting_code(dir, name) {
+        weight *= SUPPORTING_CODE_WEIGHT;
+    }
     if name.starts_with("messages.")
         || dir
             .split('/')
