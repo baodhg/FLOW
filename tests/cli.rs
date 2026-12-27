@@ -1228,3 +1228,66 @@ fn ngữ_cảnh_tệp_không_khớp_không_cắt_ngang_khai_báo_kế_tiếp() {
     ));
     assert_eq!(out["data"]["context"]["included"][0], "code chosen.rs:1-1");
 }
+
+#[test]
+fn ngữ_cảnh_tách_tệp_thiếu_dữ_liệu_quá_giới_hạn_và_quá_ngân_sách() {
+    let repo = repository();
+    fs::write(
+        repo.path().join("large.rs"),
+        format!("fn work() {{\n{}}}\n", "    process();\n".repeat(35)),
+    )
+    .unwrap();
+    fs::write(repo.path().join("blank.rs"), "  \n\t\n").unwrap();
+    let output = run(
+        repo.path(),
+        &[
+            "context",
+            "loan",
+            "--json",
+            "--budget",
+            "100",
+            "--limit",
+            "2",
+            "--path",
+            "large.rs",
+            "--path",
+            "./large.rs",
+            "--path",
+            "loan0.rs",
+            "--path",
+            "missing.rs",
+            "--path",
+            "blank.rs",
+            "--path",
+            "loan1.rs",
+        ],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = json(&output);
+    let pack = &out["data"]["context"];
+    assert_eq!(pack["included"], serde_json::json!(["code loan0.rs:1-1"]));
+    assert_eq!(pack["omitted"], serde_json::json!(["code large.rs:1-37"]));
+    assert!(pack["used_tokens"].as_u64().unwrap() <= 100);
+    let warnings = out["warnings"].as_array().unwrap();
+    for (code, message) in [
+        (
+            "context_omitted",
+            "left out of the budget: code large.rs:1-37",
+        ),
+        (
+            "context_omitted",
+            "Requested files unavailable in scanned sources: 2",
+        ),
+        (
+            "results_capped",
+            "Requested files beyond the result limit: 1",
+        ),
+    ] {
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w["code"] == code && w["message"] == message),
+            "{warnings:?}"
+        );
+    }
+}
