@@ -27,9 +27,9 @@ use super::launch_queue::LaunchQueue;
 use history::{History, Profile};
 pub use recovery::{AgentLaunchFailure, RecoveryAction, RecoveryAdvice};
 #[cfg(target_os = "macos")]
-pub use resources::AgentResources;
-#[cfg(target_os = "macos")]
 pub(crate) use resources::ResourceSampler;
+#[cfg(target_os = "macos")]
+pub use resources::{AgentResources, RuntimeActivity, RuntimeDiagnosis};
 
 pub use lifecycle::{AgentHealth, HealthStatus};
 use lifecycle::{IDLE_AFTER, Phase, ProcessState};
@@ -825,6 +825,11 @@ impl RunningAgent {
         let hook = update.map(|update| &update.activity);
         let state = observed.phase.name();
         let health = process.health(self.was_stopped, update, hook_time_ms, policy);
+        #[cfg(target_os = "macos")]
+        let health = health.map(|mut health| {
+            health.runtime = self.resources.and_then(|sample| sample.diagnose(&health));
+            health
+        });
         let guess_reason = if hooks.error.is_some() {
             "hook_unreadable"
         } else {
@@ -1067,6 +1072,78 @@ esac
         let source = "11111111-2222-4333-8444-555555555555";
         let old_key = check_memory_failure(&fixture, family, source);
         check_recovery(&fixture, family, source, &old_key);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn tải_cao_không_che_việc_chờ_người_dùng_mất_luồng_hay_nghi_treo() {
+        for family in [Family::Claude, Family::Codex] {
+            let fixture = Fixture::new(family);
+            let desk = &fixture.desk;
+            let (id, key) = fixture.start(None);
+            let now = hook_time_ms();
+            let inspect = |quiet, closed, age, incomplete, busy| {
+                {
+                    let mut sessions = desk.sessions();
+                    let agent = sessions.get_mut(&id).unwrap();
+                    agent.simulated_output = Some(flow_terminal::OutputActivity {
+                        quiet_for: Duration::from_secs(quiet),
+                        closed,
+                    });
+                    agent.resources = Some(AgentResources {
+                        sampled_at: Instant::now() - Duration::from_secs(age),
+                        processes: 2,
+                        incomplete,
+                        footprint_bytes: 1 << 30,
+                        cpu_percent: Some(if busy { 99.0 } else { 1.0 }),
+                        sustained_cpu: busy,
+                        sustained_memory: true,
+                    });
+                }
+                serde_json::to_value(desk.session(id).unwrap()).unwrap()
+            };
+            let live = inspect(1, false, 0, 0, true);
+            assert_eq!(live["health"]["runtime"]["activity"], "computing");
+            assert_eq!(live["health"]["runtime"]["sustained_memory"], true);
+            assert_eq!(
+                inspect(12, false, 0, 0, true)["health"]["runtime"]["activity"],
+                "busy_without_progress"
+            );
+            assert_eq!(
+                inspect(12, false, 0, 0, false)["health"]["runtime"]["activity"],
+                "quiet"
+            );
+            assert!(inspect(1, false, 7, 0, true)["health"]["runtime"].is_null());
+            assert!(inspect(1, false, 0, 1, true)["health"]["runtime"].is_null());
+            fixture.emit(&key, "working", now - 180000, None);
+            let stalled = inspect(180, false, 0, 0, true);
+            assert_eq!(stalled["health"]["status"], "stall_suspected");
+            assert_eq!(stalled["health"]["runtime"]["activity"], "stall_suspected");
+            assert_eq!(stalled["health"]["runtime"]["sustained_cpu"], true);
+            assert_eq!(stalled["recovery"]["action"], "inspect_session");
+            fixture.emit(&key, "working", now - 1000, None);
+            assert_eq!(
+                inspect(180, false, 0, 0, true)["health"]["runtime"]["activity"],
+                "computing"
+            );
+            fixture.emit(&key, "waiting", now - 500, None);
+            assert_eq!(
+                inspect(1, false, 0, 0, true)["health"]["runtime"]["activity"],
+                "waiting_for_input"
+            );
+            fixture.emit(&key, "done", now, None);
+            assert_eq!(
+                inspect(1, false, 0, 0, true)["health"]["runtime"]["activity"],
+                "turn_done"
+            );
+            assert_eq!(
+                inspect(1, true, 0, 0, true)["health"]["runtime"]["activity"],
+                "output_closed"
+            );
+            desk.stop(id).unwrap();
+            assert!(desk.session(id).unwrap().health.is_none());
+            desk.forget(id).unwrap();
+        }
     }
 
     fn check_disconnect(fixture: &Fixture, family: Family) {

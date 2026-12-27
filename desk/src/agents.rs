@@ -33,13 +33,13 @@ pub use registry::{
     AgentDefinition, AgentInfo, AgentList, AgentRegistry, AgentSettings, configured_agents,
 };
 #[cfg(target_os = "macos")]
-pub use supervisor::AgentResources;
-#[cfg(target_os = "macos")]
 pub(crate) use supervisor::ResourceSampler;
 pub use supervisor::{
     AgentHealth, AgentLaunchFailure, AgentSessionInfo, AgentSupervisor, HealthStatus,
     RecoveryAction, RecoveryAdvice,
 };
+#[cfg(target_os = "macos")]
+pub use supervisor::{AgentResources, RuntimeActivity, RuntimeDiagnosis};
 
 const OUTPUT_LIMIT: usize = 16 * 1024;
 const ARCHIVE_LIMIT: Duration = Duration::from_secs(5 * 60);
