@@ -1031,7 +1031,9 @@ fn đọc_lại_diff_sau_khi_dừng_cập_nhật_phiên_bản_mà_không_bật_l
     assert_eq!(before["changed_files"], changed["changed_files"]);
     bench.git("repo", &["commit", "-qam", "manual"]);
     read();
-    assert_ne!(latest()["current"]["head"], before["current"]["head"]);
+    let expected = flow_local::branch_trail::StartPoint::capture(&repo).unwrap();
+    assert_ne!(before["current"]["head"], expected.head);
+    assert_eq!(latest()["current"]["head"], expected.head);
     assert!(!desk.is_polling(&repo));
 }
 
