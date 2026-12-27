@@ -180,6 +180,8 @@ Khi truy vấn không nhắc đến bài thử, ví dụ hoặc benchmark, các 
 
 ## Truy xuất cho hỏi đáp
 
+Trong một câu hỏi, `grep` dùng lại bản xem trước của cùng chuỗi và phạm vi sau khi chuẩn hóa như lúc tìm. Chỉ giữ kết quả hợp lệ, kể cả khi không có dòng khớp. Lượt lặp vẫn tính vào giới hạn đọc và giữ nguyên các dòng cùng số đếm. Khi có đúng một dòng khớp đầy đủ, lượt kế tiếp nhận thêm lời nhắc đổi cách tìm hoặc trả lời nếu đã đủ căn cứ. Nếu hết lượt đọc hoặc thiếu ngân sách, bỏ lời nhắc. Bộ nhớ đệm chỉ tồn tại trong câu hỏi này. Lời nhắc không cấp quyền trích dẫn.
+
 `ask` ghép nhiệm vụ và luật Harness, rồi cho model gọi từng thao tác. `retrieval` tìm BM25 kèm định nghĩa, tìm chuỗi không phân biệt hoa thường, nhận diện khai báo bằng biểu thức chính quy hoặc mở khoảng dòng. Danh sách khai báo có thể thiếu hàm nhiều dòng. Khi trùng đường dẫn chuẩn hoá, lệnh dừng trước khi gửi dữ liệu.
 
 Khi tìm cho `ask`, nếu đã lấy hai đoạn của cùng tệp mà vẫn gặp kết quả của tệp đó trước khi đủ số đoạn yêu cầu, `retrieval` giữ tối đa hai khoảng dòng không chồng lấp từ các kết quả bị giới hạn. Nếu tệp có dòng đã hiện và khoảng đó chưa hiện đầy đủ, lượt kế tiếp có thể nhận đường dẫn và số dòng để đọc tiếp. Các đoạn bị giới hạn vẫn được đếm. Gợi ý không thay nội dung xem trước và không cấp quyền trích dẫn. Khi thiếu ngân sách, `ask` thử lại yêu cầu gốc bỏ phần gợi ý trước khi xử lý trường hợp hết chỗ. Lượt bắt buộc trả lời không có gợi ý.

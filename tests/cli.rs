@@ -657,6 +657,91 @@ fn review(ok: bool) -> (&'static str, Value) {
     )
 }
 #[test]
+fn grep_lặp_nhắc_một_lượt_khi_có_một_dòng_khớp_đầy_đủ() {
+    let repo = repository();
+    let grep = |text: &str, path: &str| ("grep", serde_json::json!({"text":text,"path":path}));
+    let (out, req) = question(
+        &repo,
+        vec![
+            grep("renew", "loan0.rs"),
+            grep("renew", "loan1.rs"),
+            grep("loan", "loan1.rs"),
+            grep("RENEW", "./loan0.rs"),
+            grep("unknown", "loan1.rs"),
+            ("answer", answer(1)),
+            review(true),
+        ],
+    );
+    for request in &req[1..=3] {
+        assert!(!request.to_string().contains("Repeated grep"));
+    }
+    assert!(req[4].to_string().contains("loan0.rs:1|fn renew_loan_0"));
+    let last = req[4]["messages"].as_array().unwrap().last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(last.contains("Repeated grep"));
+    assert!(last.contains("loan0.rs:1|fn renew_loan_0"));
+    assert!(last.contains("Omitted: 0"));
+    assert!(!req[5].to_string().contains("Repeated grep"));
+    assert_eq!(out["data"]["read_steps"], 5);
+    assert_eq!(out["data"]["status"], "answered");
+}
+
+#[test]
+fn grep_lặp_giữ_lượt_không_khớp_và_tách_lỗi_đường_dẫn() {
+    let repo = repository();
+    let missing = ("grep", serde_json::json!({"text":"absent"}));
+    let (out, req) = question(
+        &repo,
+        vec![
+            ("grep", serde_json::json!({"text":"absent","path":"bad.rs"})),
+            missing.clone(),
+            missing,
+            read_lines(1),
+            ("answer", answer(1)),
+            review(true),
+        ],
+    );
+    assert!(!req[2].to_string().contains("Repeated grep"));
+    let last = req[3]["messages"].as_array().unwrap().last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(last.contains("no matches"));
+    assert!(!last.contains("Repeated grep"));
+    assert_eq!(out["data"]["tool_errors"], 1);
+    assert_eq!(out["data"]["read_steps"], 4);
+}
+
+#[test]
+fn grep_lặp_đếm_cả_dòng_vượt_trần_và_không_cho_dẫn_dòng_đó() {
+    let repo = repository();
+    fs::write(repo.path().join("loan0.rs"), "renew\n".repeat(32)).unwrap();
+    let grep = (
+        "grep",
+        serde_json::json!({"text":"renew","path":"loan0.rs"}),
+    );
+    let (out, req) = question(
+        &repo,
+        vec![
+            grep.clone(),
+            grep,
+            ("answer", answer(31)),
+            ("answer", answer(31)),
+            review(true),
+        ],
+    );
+    assert!(req[1].to_string().contains("Omitted: 2"));
+    assert!(!req[2].to_string().contains("Repeated grep"));
+    let messages = req[2]["messages"].as_array().unwrap();
+    assert_eq!(messages[3]["content"], messages.last().unwrap()["content"]);
+    assert!(!req[2].to_string().contains("loan0.rs:31|"));
+    assert!(req[3].to_string().contains("loan0.rs:31|renew"));
+    assert_eq!(out["data"]["read_steps"], 3);
+    assert_eq!(out["data"]["omitted_results"], 4);
+    assert_eq!(out["data"]["status"], "answered");
+}
+
+#[test]
 fn hết_mười_sáu_lượt_chỉ_cho_trả_lời() {
     let (out, req) = question(&repository(), vec![read_lines(1); 16]);
     assert_eq!(req.len(), 17);

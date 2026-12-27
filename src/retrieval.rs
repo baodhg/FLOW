@@ -54,7 +54,7 @@ impl LineMode {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct View {
     pub text: String,
     pub omitted: usize,
@@ -67,6 +67,17 @@ pub(crate) struct View {
 }
 
 impl View {
+    fn hint(&mut self, hint: &str) {
+        if self.text.chars().count()
+            + self.read_hints.chars().count()
+            + hint.chars().count()
+            + COUNTER_SPACE
+            <= RESULT_CHARS
+        {
+            self.read_hints.push_str(hint);
+        }
+    }
+
     pub fn include_range(&mut self, files: &[SourceFile], path: &str, start: usize, end: usize) {
         let Some(file) = files.iter().find(|f| f.path == path) else {
             return;
@@ -159,7 +170,12 @@ fn path_key(path: &str) -> Result<&str, &'static str> {
 }
 
 impl Operation {
-    pub fn run(self, files: &[SourceFile], limit: usize) -> Result<View, &'static str> {
+    pub fn run(
+        self,
+        files: &[SourceFile],
+        limit: usize,
+        greps: &mut BTreeMap<(String, String), View>,
+    ) -> Result<View, &'static str> {
         let mut view = View::default();
         let get = |path: &str| {
             let key = path_key(path)?;
@@ -210,14 +226,7 @@ impl Operation {
                         lines.start + 1,
                         lines.end
                     );
-                    if view.text.chars().count()
-                        + view.read_hints.chars().count()
-                        + hint.chars().count()
-                        + COUNTER_SPACE
-                        <= RESULT_CHARS
-                    {
-                        view.read_hints.push_str(&hint);
-                    }
+                    view.hint(&hint);
                 }
                 view.query = Some(query);
             }
@@ -226,17 +235,22 @@ impl Operation {
                     return Err("empty literal");
                 }
                 let key = path_key(&path)?.trim_end_matches('/');
+                let query = (key.to_owned(), text.to_lowercase());
+                if let Some(previous) = greps.get(&query) {
+                    let mut repeated = previous.clone();
+                    repeated.query = Some(text);
+                    return Ok(repeated);
+                }
                 let prefix = format!("{key}/");
                 let mut matches = 0;
                 let mut exists = false;
-                let needle = text.to_lowercase();
                 for f in files
                     .iter()
                     .filter(|f| key.is_empty() || f.path == key || f.path.starts_with(&prefix))
                 {
                     exists = true;
                     for (i, line) in f.lines.iter().enumerate() {
-                        if line.to_lowercase().contains(&needle) {
+                        if line.to_lowercase().contains(&query.1) {
                             matches += 1;
                             if matches <= 30 {
                                 view.line(f, i + 1, LineMode::Preview)
@@ -249,6 +263,14 @@ impl Operation {
                 if !exists {
                     return Err("path not in scanned workspace");
                 }
+                if view.text.is_empty() {
+                    view.text = "no matches".into();
+                }
+                let mut cached = view.clone();
+                if matches == 1 && view.shortened == 0 && view.omitted == 0 {
+                    cached.hint("\nRepeated grep. These results are already in context. Check a different file or search term, read around a relevant match, or answer if the evidence is sufficient.");
+                }
+                greps.insert(query, cached);
                 view.query = Some(text);
             }
             Self::Outline { path } => {
@@ -305,6 +327,54 @@ impl Operation {
 mod tests {
     use super::*;
 
+    #[test]
+    fn grep_lặp_dùng_lại_bản_xem_trước_theo_phạm_vi_và_chuỗi_đã_chuẩn_hóa() {
+        let files = [SourceFile {
+            path: "src/worker.rs".into(),
+            lines: vec!["task".repeat(100)],
+        }];
+        let mut greps = BTreeMap::new();
+        let grep = |path: &str, text: &str| Operation::Grep {
+            path: path.into(),
+            text: text.into(),
+        };
+        let first = grep("./src/", "Task").run(&files, 1, &mut greps).unwrap();
+        let again = grep("src", "task").run(&[], 1, &mut greps).unwrap();
+        assert_eq!(again.display(), first.display());
+        assert_eq!(again.shortened, 1);
+        assert!(again.lines.is_empty());
+        assert!(again.read_hints.is_empty());
+        assert_eq!(again.query.as_deref(), Some("task"));
+        assert!(
+            grep("src", "task")
+                .run(&[], 1, &mut BTreeMap::new())
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn grep_lặp_không_nhắc_khi_nhiều_dòng_hoặc_vượt_ngân_sách_hiển_thị() {
+        for (path, count) in [
+            ("worker.rs".to_owned(), 2),
+            ("x".repeat(RESULT_CHARS - COUNTER_SPACE - 12), 1),
+        ] {
+            let files = [SourceFile {
+                path,
+                lines: vec!["hit".into(); count],
+            }];
+            let mut greps = BTreeMap::new();
+            let grep = || Operation::Grep {
+                path: String::new(),
+                text: "hit".into(),
+            };
+            let first = grep().run(&files, 1, &mut greps).unwrap();
+            let again = grep().run(&files, 1, &mut greps).unwrap();
+            assert_eq!(first.omitted, 0);
+            assert_eq!(again.display(), first.display());
+            assert!(again.read_hints.is_empty(), "{count}");
+        }
+    }
+
     fn preview(query: &str, body: &[&str]) -> View {
         let file = SourceFile {
             path: "worker.rs".into(),
@@ -313,7 +383,7 @@ mod tests {
         Operation::Search {
             query: query.into(),
         }
-        .run(&[file], 1)
+        .run(&[file], 1, &mut BTreeMap::new())
         .unwrap()
     }
 
@@ -375,7 +445,7 @@ mod tests {
             let view = Operation::Search {
                 query: "event".into(),
             }
-            .run(std::slice::from_ref(&file), limit)
+            .run(std::slice::from_ref(&file), limit, &mut BTreeMap::new())
             .unwrap();
             assert_eq!(view.read_hints.matches("More matches").count(), expected);
             if limit == 3 {
@@ -401,7 +471,7 @@ mod tests {
         let view = Operation::Search {
             query: "renew".into(),
         }
-        .run(&[file], 8)
+        .run(&[file], 8, &mut BTreeMap::new())
         .unwrap();
         assert!(view.lines["worker.rs"].contains(&43));
         assert_eq!(view.capped, 1);
