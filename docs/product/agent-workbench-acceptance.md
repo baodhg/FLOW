@@ -1,10 +1,10 @@
 # Nghiệm thu giao diện tạo phiên và giao việc
 
-Bản này ghi nguồn thiết kế, ảnh và cách thử giao diện agent của bản `agent-workbench-2026-12-27-r1`, theo [quy trình nghiệm thu UI/UX](design.md#người-dùng-trực-tiếp-nghiệm-thu).
+Bản này ghi nguồn thiết kế, ảnh và cách thử giao diện agent của bản `agent-workbench-2026-12-27-r2`, theo [quy trình nghiệm thu UI/UX](design.md#người-dùng-trực-tiếp-nghiệm-thu).
 
 ## Phiên bản và nguồn tham khảo
 
-Mã UI: `9c8e311`, trên nhánh `feat/agent-workbench-ui`, dựa trên `bbe5524`. Các thay đổi tiếp theo trong lượt này chỉ thêm tài liệu và ảnh. Chụp ngày 2026-12-27 bằng Chrome headless trên Windows, qua `ui/preview.mjs`. Toàn bộ agent, worktree, mã, diff, số đo tài nguyên, tạo phiên và gửi terminal trong ảnh là dữ liệu mẫu. Lỗi gửi và độ trễ được tiêm vào IPC giả. Không gọi agent thật.
+Bản r2 ghép giao diện `9c8e311` với xử lý tạo phiên của `d23f3e7`. Ngày 27/12/2026, bốn ảnh bảng tạo phiên ở các bước 1, 2 và 13 được chụp lại bằng Chrome headless trên macOS. Mười ba ảnh bảng giao việc giữ từ r1 trên Windows vì phần này không đổi. Cả hai lần dùng `ui/preview.mjs`. Toàn bộ agent, worktree, mã, diff, số đo tài nguyên, tạo phiên và gửi terminal trong ảnh là dữ liệu mẫu. Lỗi gửi và độ trễ được tiêm vào IPC giả. Không gọi agent thật.
 
 | Mẫu | Hành vi tham khảo | Áp dụng và điều chỉnh |
 |---|---|---|
@@ -18,7 +18,7 @@ Tự dựng bằng kit, font và màu FLOW; không sao chép mã Pro, không th�
 | Bước | Thao tác và kết quả | Ảnh |
 |---|---|---|
 | 1 | Bấm dấu cộng ở worktree: thấy tên bảng, các agent, nơi chạy, nhánh và kế hoạch; có nút đóng | [1340 × 836 tối](../../.github/review/agent-workbench-01-launcher-1340-dark.png), [1024 × 768 sáng](../../.github/review/agent-workbench-01-launcher-1024-light.png) |
-| 2 | Thu xuống 400 × 300: bảng nằm trọn trong cửa sổ, cuộn tới nút chính được; Escape hủy mà không tạo phiên | [Cửa sổ thấp, sáng](../../.github/review/agent-workbench-02-launcher-400-light.png) |
+| 2 | Thu xuống 400 × 300: bảng nằm trọn trong cửa sổ, cuộn tới nút chính được; Escape hủy khi chưa gửi yêu cầu | [Cửa sổ thấp, sáng](../../.github/review/agent-workbench-02-launcher-400-light.png) |
 | 3 | Mở Giao việc: focus ở nhiệm vụ, chưa chọn khi có nhiều phiên; bản xem trước và ngữ cảnh rỗng rõ ràng | [1340 × 836 tối](../../.github/review/agent-workbench-03-request-empty-1340-dark.png) |
 | 4 | Chọn một agent, nhập nhiệm vụ; bản xem trước khớp văn bản gửi và có bộ đếm | [1340 tối](../../.github/review/agent-workbench-04-request-ready-1340-dark.png), [1340 sáng](../../.github/review/agent-workbench-04-request-ready-1340-light.png), [1024 tối](../../.github/review/agent-workbench-04-request-ready-1024-dark.png), [1024 sáng](../../.github/review/agent-workbench-04-request-ready-1024-light.png) |
 | 5 | Giả lập lỗi ghi terminal: giữ nhiệm vụ, hiện nguyên nhân, không tự thử lại | [1024 × 768 tối](../../.github/review/agent-workbench-05-request-error-1024-dark.png) |
@@ -42,6 +42,8 @@ Trong thư mục `ui`, chạy `npm ci` rồi `node preview.mjs --port 5184`; m�
 5. Lặp ở 1340 × 836 và 1024 × 768, sáng/tối; thu xuống 620 × 760 và 400 × 300. Kiểm các phần dài cuộn được, không mất nút chính. Bật giảm chuyển động trong hệ điều hành hoặc DevTools, mở lại hai bảng và kiểm tra không có hiệu ứng mở.
 6. Sau nghiệm thu preview, chạy bộ lệnh của repo và thử trên Desk/macOS với một nhiệm vụ vô hại, agent do người thử chọn. Kiểm PTY, WebKit, bộ gõ tiếng Việt, VoiceOver và tên nhà cung cấp trước khi gửi.
 
+7. Khi phản hồi tạo phiên đang chờ, nhấn Escape và bấm ngoài bảng. Bảng phải giữ nguyên. Khi có lỗi cho phép thử lại, giữ Enter trên nút Huỷ. Không được phát sinh yêu cầu tạo phiên thứ hai.
+
 ## Bằng chứng và giới hạn
 
 | Kiểm tra ngày 2026-12-27 | Kết quả |
@@ -60,7 +62,7 @@ Trong thư mục `ui`, chạy `npm ci` rồi `node preview.mjs --port 5184`; m�
 
 | Phần | Trạng thái |
 |---|---|
-| Xem ảnh r1: bảng tạo phiên và bảng giao việc, sáng/tối, các kích thước trên | Chờ người dùng xác nhận |
-| Tự thao tác cùng bản r1: chuột, bàn phím, ngữ cảnh, bàn giao, gửi và hủy | Chờ người dùng xác nhận riêng |
+| Xem ảnh r2: bảng tạo phiên và bảng giao việc, sáng/tối, các kích thước trên | Chờ người dùng xác nhận |
+| Tự thao tác cùng bản r2: chuột, bàn phím, ngữ cảnh, bàn giao, gửi và hủy | Chờ người dùng xác nhận riêng |
 
 Khi duyệt, ghi người duyệt, ngày, phiên bản, màn hình và phạm vi được chấp nhận vào từng dòng. Mọi phần UI thay đổi còn chờ cả hai bước này trước khi đưa vào sản phẩm; không suy ra nghiệm thu từ yêu cầu triển khai hoặc kết quả kiểm tra tự động.

@@ -322,3 +322,6 @@
 .ag-provider svg { width: 14px; height: 14px; }
 .ws-bar .ag-provider svg { width: 16px; height: 16px; }
 .ws-context-error { position: fixed; z-index: 1000; left: 16px; bottom: 16px; max-width: min(520px, calc(100vw - 32px)); padding: 10px 14px; border: 1px solid var(--fl-fail); border-radius: 10px; color: var(--fl-fail); background: var(--fl-surface); box-shadow: var(--fl-raised); overflow-wrap: anywhere; }
+.ws-launch-options { display: contents; }
+.ws-launch-notice { min-width: 0; overflow-wrap: anywhere; }
+.hs-tab > .ws-launch-notice { margin: 10px; max-height: 45%; overflow-y: auto; }

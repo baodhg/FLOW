@@ -5,7 +5,7 @@ import { count, exactTime, shortAge } from "../format";
 import { AgentBrandIcon, Button, FolderIcon, StatusIcon, UndoIcon, UnlinkIcon } from "../kit";
 import { folderName, resumeBlock, runningCopy, withEarlier } from "../pastSessions";
 import { AgentState, ProviderMark, stateName } from "./AgentParts";
-import { FailureNotice } from "./FailureNotice";
+import { FailureNotice, LaunchNotice, type LaunchIssue } from "./FailureNotice";
 import type { Agents } from "./useAgents";
 import { useAnswer } from "./useReview";
 
@@ -13,15 +13,17 @@ interface HistoryTabProps {
   id: string;
   agents: Agents;
   onResumed: (session: AgentSession) => Promise<void>;
+  onSettings: () => void;
   onOpen: (session: AgentSession) => void;
 }
 
-export function HistoryTab({ id, agents, onResumed, onOpen }: HistoryTabProps) {
+export function HistoryTab({ id, agents, onResumed, onOpen, onSettings }: HistoryTabProps) {
   const ask = useCallback(() => readPastSession(id, null), [id]);
   const { data: last, failure } = useAnswer(ask);
   const [extended, setExtended] = useState<PastSessionPage>();
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
+  const [issue, setIssue] = useState<LaunchIssue>();
   const list = useRef<HTMLDivElement>(null);
   const fromEnd = useRef(0);
   const data = extended ?? last;
@@ -46,7 +48,20 @@ export function HistoryTab({ id, agents, onResumed, onOpen }: HistoryTabProps) {
       setBusy(false);
     }
   };
-  const resume = () => attempt(async () => onResumed(await resumePastSession(id)));
+  const resume = () => attempt(async () => {
+    if (isBusy || running || block !== undefined) return;
+    setIssue(undefined);
+    let resumed: AgentSession;
+    try {
+      resumed = await resumePastSession(id);
+    } catch (reason) {
+      const failure = toFailure(reason);
+      if (!failure.recovery) throw reason;
+      setIssue({ failure, failedAt: Date.now() });
+      return;
+    }
+    await onResumed(resumed);
+  });
   const showEarlier = () =>
     attempt(async () => {
       const earlier = await readPastSession(id, earlier_turns);
@@ -71,11 +86,15 @@ export function HistoryTab({ id, agents, onResumed, onOpen }: HistoryTabProps) {
             Mở phiên
           </Button>
         ) : (
-          <Button icon={<UndoIcon />} variant="primary" aria-disabled={block !== undefined || isBusy || undefined} aria-description={block} data-tip={block} data-tip-side="bottom" onClick={() => block === undefined && !isBusy && void resume()}>
+          <Button icon={<UndoIcon />} disabled={!!issue} variant="primary" aria-disabled={block !== undefined || isBusy || undefined} aria-description={block} data-tip={block} data-tip-side="bottom" onClick={() => block === undefined && !isBusy && void resume()}>
             Tiếp tục
           </Button>
         )}
       </header>
+      {issue && !running && <LaunchNotice issue={issue} action="Tiếp tục phiên"
+        detail={`Mở lại phiên ${session.agent} trong ${session.folder}. Không gửi lại tin nhắn.`}
+        disabled={isBusy || block !== undefined} retry={() => void resume()} dismiss={() => setIssue(undefined)}
+        settings={() => { setIssue(undefined); onSettings(); }} />}
       {problem && (
         <p className="ws-problem" role="alert">
           <StatusIcon state="failed" />
