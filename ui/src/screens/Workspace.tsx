@@ -342,7 +342,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   }, [agents.sessions, list.data, root]);
 
   const askAgent = (worktree = choice, anchor?: HTMLElement) => {
-    if (!worktree || worktree.id === null) return;
+    if (creating || !worktree || worktree.id === null) return;
     onShow();
     const target = anchor ?? frame.current?.querySelector<HTMLElement>(`[data-new-agent="${CSS.escape(worktree.id)}"]`);
     const rect = target?.getBoundingClientRect();
@@ -471,7 +471,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
       return <FileTab key={tab.path} path={tab.path} worktree={tab.worktree} goal={lines[tab.path]} version={`${search.meta?.request_id}:${fileTurn}`} hits={search.hits} current={search.current} step={search.step} onContext={(first, lines) => attach(tab.worktree, nameIn(tab.worktree, tab.path), first, lines)} />;
     }
     if (tab.kind === "terminal") return <CentreTerminal key={tab.id} terminals={terminals.at(centreSet(tab.id), tab.worktree)} isCurrent={isCurrent && isShown} onLower={() => lower(tab.id)} onContext={terminalContext(tab.worktree)} />;
-    if (tab.kind === "history") return pastTitles.has(tab.session) ? <HistoryTab key={tab.session} id={tab.session} agents={agents} onResumed={created} onOpen={pickSession} /> : null;
+    if (tab.kind === "history") return pastTitles.has(tab.session) ? <HistoryTab key={tab.session} id={tab.session} agents={agents} onResumed={created} onOpen={pickSession} onSettings={onAgentSettings} /> : null;
     if (tab.kind === "command") {
       const found = commandAt(tab.terminal);
       return found ? <CommandTab key={tab.terminal} command={found.command} terminal={agents.commandTerminal(tab.terminal, found.session.worktree)} isCurrent={isCurrent && isShown} onChanged={agents.refresh} /> : null;

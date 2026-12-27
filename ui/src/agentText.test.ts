@@ -42,3 +42,23 @@ test("lỗi trùng nhánh cho biết tên nhánh để gợi ý tên kế tiếp
   assert.equal(takenBranch("cannot create worktree"), undefined);
   assert.equal(agentName("claude", [takenBranch("branch agent/claude-1 already exists")!]), "claude-2");
 });
+
+test("model đang tải dùng lượt chờ còn lại của máy chủ và chỉ cho thử lại khi hết giờ", async () => {
+  const { launchAdvice } = await import("./agentText.ts");
+  const recovery = { action: "retry_launch", retry_delays_seconds: [15, 45], requires_confirmation: true } as const;
+  const advice = launchAdvice("model_loading", recovery, 1000, 10501);
+  assert.equal(advice?.seconds, 6);
+  assert.equal(advice?.confirm, true);
+  assert.equal(launchAdvice("model_unreachable", recovery, 1000, 16000)?.seconds, 0);
+  assert.equal(launchAdvice("model_loading", { ...recovery, requires_confirmation: false }, 1000, 17000)?.confirm, false);
+});
+
+test("không đề nghị thử lại khi thiếu chỉ dẫn, hết lượt hoặc phải kiểm tra phiên", async () => {
+  const { launchAdvice } = await import("./agentText.ts");
+  const recovery = { action: "review_launch", retry_delays_seconds: [], requires_confirmation: true } as const;
+  assert.equal(launchAdvice("model_loading", undefined, 0, 0), undefined);
+  assert.equal(launchAdvice("model_loading", recovery, 0, 0)?.seconds, undefined);
+  assert.equal(launchAdvice("model_loading", { ...recovery, action: "retry_launch" }, 0, 0)?.seconds, undefined);
+  assert.equal(launchAdvice("model_unreachable", { ...recovery, action: "inspect_session", retry_delays_seconds: [5] }, 0, 0)?.seconds, undefined);
+  assert.equal(launchAdvice("internal", { ...recovery, action: "retry_launch", retry_delays_seconds: [5] }, 0, 0)?.seconds, undefined);
+});
