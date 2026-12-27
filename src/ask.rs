@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -324,27 +326,41 @@ fn audit(
     let mut content = format!("Question: {}\n", q.text);
     for (index, s) in statements.iter().enumerate() {
         content.push_str(&format!("Statement {}: {}\n", index + 1, s.text));
-        for c in &s.citations {
-            if let Some(file) = q.files.iter().find(|f| f.path == c.path) {
-                content.push_str(&format!("{}\n", file.path));
+        let mut sources = BTreeMap::new();
+        for citation in &s.citations {
+            sources
+                .entry(citation.path.as_str())
+                .or_insert_with(Vec::new)
+                .push(citation);
+        }
+        for (path, citations) in sources {
+            let Some(file) = q.files.iter().find(|f| f.path == path) else {
+                continue;
+            };
+            content.push_str(&format!("{path}\n"));
+            let mut lines = BTreeMap::new();
+            for c in citations {
                 for k in
                     c.start_line.saturating_sub(15).max(1)..=(c.end_line + 15).min(file.lines.len())
                 {
-                    let (mark, mode) = if (c.start_line..=c.end_line).contains(&k) {
-                        ('>', LineMode::Evidence)
-                    } else {
-                        (' ', LineMode::Preview)
-                    };
-                    let line = &file.lines[k - 1];
-                    let short = mode.prefix(line);
-                    let tail = if short.len() < line.len() {
-                        report.shortened_lines += 1;
-                        " [truncated]"
-                    } else {
-                        ""
-                    };
-                    content.push_str(&format!("{mark}{k}|{short}{tail}\n"));
+                    *lines.entry(k).or_insert(false) |= (c.start_line..=c.end_line).contains(&k);
                 }
+            }
+            for (k, cited) in lines {
+                let (mark, mode) = if cited {
+                    ('>', LineMode::Evidence)
+                } else {
+                    (' ', LineMode::Preview)
+                };
+                let line = &file.lines[k - 1];
+                let short = mode.prefix(line);
+                let tail = if short.len() < line.len() {
+                    report.shortened_lines += 1;
+                    " [truncated]"
+                } else {
+                    ""
+                };
+                content.push_str(&format!("{mark}{k}|{short}{tail}\n"));
             }
         }
     }
