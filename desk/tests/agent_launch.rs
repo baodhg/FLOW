@@ -40,9 +40,63 @@ fn registry(home: &Path, path: SearchPath) -> AgentRegistry {
     AgentRegistry::over(SettingsFile::new(home.join("settings.json")), path)
 }
 
+fn child_pid(marker: &Path, deadline: Instant) -> Result<String, Box<dyn Error>> {
+    loop {
+        match fs::read_to_string(marker) {
+            Ok(value) if value.ends_with('\n') => {
+                let pid = value.trim_end_matches('\n').parse::<i32>()?;
+                if pid <= 0 || value != format!("{pid}\n") {
+                    return Err("invalid login shell child PID".into());
+                }
+                return Ok(pid.to_string());
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        if Instant::now() >= deadline {
+            return Err(
+                "login shell did not publish a complete child PID before cleanup deadline".into(),
+            );
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn không_coi_pid_thiếu_hoặc_ghi_dở_là_đã_dọn_xong() -> TestResult {
+    let home = TempDir::new()?;
+    let marker = home.path().join("pid");
+    assert!(child_pid(&marker, Instant::now()).is_err());
+    for invalid in ["", "12", "0\n", "-1\n", "bad\n", "12\n13\n"] {
+        fs::write(&marker, invalid)?;
+        assert!(child_pid(&marker, Instant::now()).is_err(), "{invalid:?}");
+    }
+    fs::write(&marker, "123\n")?;
+    assert_eq!(child_pid(&marker, Instant::now())?, "123");
+    Ok(())
+}
+
+#[test]
+fn chờ_shell_ghi_xong_pid_trước_khi_kiểm_tra_tiến_trình() -> TestResult {
+    let home = TempDir::new()?;
+    let marker = home.path().join("pid");
+    fs::write(&marker, "12")?;
+    std::thread::scope(|scope| -> TestResult {
+        let writer = scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(30));
+            fs::write(&marker, "123\n")
+        });
+        let pid = child_pid(&marker, Instant::now() + PATIENT)?;
+        writer.join().unwrap()?;
+        assert_eq!(pid, "123");
+        Ok(())
+    })
+}
+
 fn is_alive(pid: &str) -> Result<bool, Box<dyn Error>> {
     Ok(Command::new("/bin/kill")
-        .args(["-0", pid.trim()])
+        .args(["-0", pid])
         .output()?
         .status
         .success())
@@ -204,7 +258,7 @@ fn shell_đăng_nhập_quá_hạn_thì_dùng_path_hiện_có_báo_lý_do_và_kh�
     assert!(problem.message.contains("700ms"), "{}", problem.message);
     assert!(path.login().is_none());
     assert!(path.find("sh").is_some());
-    let child = fs::read_to_string(&marker)?;
+    let child = child_pid(&marker, started + PATIENT)?;
     while is_alive(&child)? {
         assert!(started.elapsed() < PATIENT, "the login shell was left over");
         std::thread::sleep(Duration::from_millis(50));
