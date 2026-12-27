@@ -753,3 +753,55 @@ fn tìm_tên_hàm_tiếng_việt_khi_đuôi_chứa_từ_mở_rộng() {
     let workspace = Workspace::scan(root.path()).unwrap();
     assert_eq!(spans(&workspace, "tệp")[0], (1, 40));
 }
+
+#[test]
+fn tìm_cụm_từ_tiếng_việt_trong_tên_định_danh() {
+    let root = TempDir::new().unwrap();
+    for (path, name) in [
+        ("a.rs", "polling_interval"),
+        ("b.rs", "freeze_panes"),
+        ("c.rs", "parse_formula"),
+        ("d.rs", "config_override"),
+        ("e.rs", "round_value"),
+        ("f.rs", "draw_gauge"),
+    ] {
+        write(root.path(), path, &format!("fn {name}() {{}}"));
+    }
+    let workspace = Workspace::scan(root.path()).unwrap();
+    for (query, path) in [
+        ("chu kỳ", "a.rs"),
+        ("cố định", "b.rs"),
+        ("co dinh", "b.rs"),
+        ("công thức", "c.rs"),
+        ("ghi đè", "d.rs"),
+        ("làm tròn", "e.rs"),
+        ("thanh tiến độ", "f.rs"),
+    ] {
+        let hits = search(&workspace.files, query, 5);
+        assert_eq!(
+            hits.first().map(|hit| hit.path.as_str()),
+            Some(path),
+            "{query}"
+        );
+    }
+    assert!(search(&workspace.files, "chu, kỳ", 5).is_empty());
+}
+
+#[test]
+fn phân_biệt_chu_kỳ_và_chữ_ký_khi_có_dấu() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "a.rs", "fn polling_interval() {}");
+    write(root.path(), "b.rs", "fn verify_signature() {}");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let paths = |query| {
+        let mut paths = search(&workspace.files, query, 5)
+            .into_iter()
+            .map(|hit| hit.path)
+            .collect::<Vec<_>>();
+        paths.sort();
+        paths
+    };
+    assert_eq!(paths("chữ ký"), ["b.rs"]);
+    assert_eq!(paths("chu kỳ"), ["a.rs"]);
+    assert_eq!(paths("chu ky"), ["a.rs", "b.rs"]);
+}
