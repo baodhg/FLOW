@@ -28,6 +28,7 @@ const comparison = { same: "Cùng commit", different: "Khác commit", unknown: "
 export function HandoffEvidence({ snapshot, status }: { snapshot: HandoffRead; status?: BranchStatus }) {
   const { source, verification } = snapshot.document;
   const evidence = handoffEvidence(snapshot, status);
+  const issue = status && status.worktree === snapshot.target ? status.files_error ?? status.error : undefined;
   return (
     <section className="ho-evidence" aria-label="Đối chiếu commit">
       <div><b>HEAD đã ghi nhận</b><code data-tip={evidence.head}>{evidence.head?.slice(0, 8) ?? "Chưa xác định"}</code></div>
@@ -35,6 +36,7 @@ export function HandoffEvidence({ snapshot, status }: { snapshot: HandoffRead; s
         <span>Nguồn <code data-tip={source.commit}>{source.commit === "unknown" ? "Chưa rõ commit" : source.commit.slice(0, 8)}</code></span>
         <b data-match={evidence.source}>{comparison[evidence.source]}</b>
       </div>
+      {issue && <span role="alert">{issue.message}</span>}
       {source.state === "dirty" && <strong>Nguồn có thay đổi chưa commit</strong>}
       {source.state === "unknown" && <span>Chưa rõ trạng thái nguồn</span>}
       {evidence.dirty && <strong>Worktree có thay đổi chưa commit</strong>}

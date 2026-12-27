@@ -279,3 +279,16 @@ test("lỗi tải danh sách có nút đọc lại kèm lý do cho thanh bên th
     assert.match(markup, /Chưa liệt kê được worktree/);
   }
 });
+
+test("nêu lỗi Git đúng cây khi chưa đối chiếu và giữ nguyên văn bản gửi", () => {
+  const problem = { message: "Git status unavailable" };
+  const preview = (markup: string) => /class="aw-preview"[^>]*>(.*?)<\/textarea>/s.exec(markup)![1]!;
+  for (const issue of [{ error: problem, current: null }, { files_error: problem, current: { branch: tree.branch, head: "a".repeat(40) } }]) {
+    const markup = handoff([done], { worktree: TREE, ...issue });
+    assert.match(markup, /role="alert"[^>]*>Git status unavailable/);
+    assert.match(markup, /Chưa đối chiếu/);
+    assert.doesNotMatch(markup, /Cùng commit|Khác commit/);
+    assert.equal(preview(markup), preview(handoff([done])));
+    assert.doesNotMatch(handoff([done], { worktree: "/other", ...issue }), /Git status unavailable/);
+  }
+});
