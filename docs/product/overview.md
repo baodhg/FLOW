@@ -14,7 +14,7 @@ Ba giá trị giữ nguyên: chạy tại máy, model có thể thay, kiến th�
 
 Người dùng đầu tiên là chủ dự án: một lập trình viên fullstack dùng MacBook Pro M6 32 GB, làm nhiều repo cùng lúc và thường chạy Docker cùng trình soạn thảo.
 
-Người dùng có thể làm việc trực tiếp với FLOW. Từ mốc M2.5, agent và trình soạn thảo dùng chung khả năng tìm mã và ghép ngữ cảnh qua MCP (REQ-018). Các công cụ này dùng cùng lõi với CLI. Khả năng hỏi model tại máy qua MCP sẽ được bổ sung sau khi kiểm chứng chất lượng hỏi đáp.
+Người dùng có thể làm việc trực tiếp với FLOW. Từ mốc M2.5, agent và trình soạn thảo dùng chung khả năng tìm mã và ghép ngữ cảnh qua MCP (REQ-018). Các công cụ này dùng cùng lõi với CLI. Để hỏi model tại máy, dùng `flow-local ask` hoặc khung Hỏi mã trong Desk.
 
 ## Vấn đề cần giải
 
@@ -39,11 +39,12 @@ Mọi thay đổi giữ ranh giới này: phần riêng của từng agent nằm
 | Adapter khai báo độc lập nguồn lịch sử phiên và nguồn thống kê token. Thống kê chỉ đọc nguồn đã bật | `desk/src/agent_launch/adapter.rs`, `src/past_sessions.rs`, `src/agent_usage.rs` |
 | CLI, MCP và Desk dùng chung một lõi | `src/lib.rs` |
 
+FLOW MCP trong Desk đã đọc được thay đổi chưa commit của từng worktree theo quyền của repo gốc (REQ-046). [Phép thử trên hai worktree](roadmap.md#kiểm-trên-hai-worktree-26122026) đã xác minh hai SDK và Codex gọi được cả ba công cụ. Với Claude Code, mới xác nhận kết nối khi chặn mạng. Còn cần kiểm tra việc gọi công cụ và tiếp tục phiên.
+
 Còn là hướng đi:
 
 - Mọi agent đều có adapter. Hiện mới có một số; chương trình chưa có adapter chạy được khi người dùng tự khai báo, nhưng thiếu hook, lựa chọn model, MCP dùng chung, lịch sử phiên và logo. Danh sách ở [README](../../README.vi.md).
 - Lịch sử phiên và thống kê token vẫn có bộ đọc riêng.
-- FLOW MCP trong Desk đi theo worktree của từng phiên (REQ-046).
 - Agent tự nhận việc từ bản bàn giao (M5).
 
 ## Hai dự án
