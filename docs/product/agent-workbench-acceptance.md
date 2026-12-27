@@ -49,13 +49,14 @@ Trong thư mục `ui`, chạy `npm ci` rồi `node preview.mjs --port 5184`; m�
 | Kiểm tra ngày 2026-12-27 | Kết quả |
 |---|---|
 | `npm ci` | Đạt; không thêm phụ thuộc |
-| Typecheck, test, build UI | Đạt; 274 test, so với 273 trước sửa |
+| Typecheck, test, build UI | Bản r1 qua 274 test trên Windows. Bản r2 qua 277 test trên macOS. |
 | Test shortcut trước khi triển khai | Đỏ vì thiếu export; sau sửa đạt cho Ctrl/Cmd Enter và các trường hợp IME, 229, repeat, Alt, Shift, Enter thường |
 | Bảng tạo phiên trước/sau khi sửa tại 400 × 300 | Trước: cao 455 px, đáy 463 px, vượt cửa sổ. Sau: cao 284 px, đáy 292 px; cuộn tới nút tạo được |
-| Chrome với IPC giả | Đạt các bước ở trên, khôi phục focus bảng tạo phiên, không tạo khi hủy, bàn giao có biên nhận, tạo đúng một phiên giả; không ghi nhận lỗi JavaScript |
+| Chrome với IPC giả trên macOS, bản r2 | Khi IPC chậm, Escape và bấm ngoài giữ bảng mở. Giữ Enter trên Huỷ vẫn chỉ có một yêu cầu tạo phiên. |
+| Chrome với IPC giả, bản r1 | Đạt các bước ở trên, khôi phục focus bảng tạo phiên, không tạo khi hủy, bàn giao có biên nhận, tạo đúng một phiên giả; không ghi nhận lỗi JavaScript |
 | Giảm chuyển động | Hai bảng có animation-name: none khi bật prefers-reduced-motion |
 | Review độc lập mã T1–T2 | Không phát hiện mục chặn trong diff tới `9c8e311` |
-| Rust fmt/clippy/test trên máy Windows thực hiện lượt này | Chưa chạy được vì không có Cargo; `flow verify --full` ghi ba bước này không đạt do thiếu công cụ |
+| Rust trên Windows, bản r1 | Chưa chạy được fmt, Clippy và test vì máy thiếu Cargo. |
 | Desk/macOS, agent thật, PTY/WebKit, VoiceOver và bộ gõ IME thật | Chưa kiểm; sự kiện bàn phím tự động không thay cho bộ gõ thật |
 
 ## Xác nhận của người dùng
