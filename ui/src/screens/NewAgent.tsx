@@ -5,7 +5,7 @@ import { planOf } from "../agentPlace";
 import { PATH_PROBLEM, agentName, agentNote, takenBranch } from "../agentText";
 import { createAgentSession, readWorktreeSetup, toFailure } from "../core";
 import type { AgentSession, WorktreeChoice, WorktreeSetupConfig } from "../core";
-import { AgentIcon, BranchIcon, Button, CheckIcon, FolderIcon, LockIcon, SegmentedControl, SettingsIcon, StatusIcon, Switch, TerminalIcon, WorktreeIcon } from "../kit";
+import { AgentIcon, BranchIcon, Button, CheckIcon, CloseIcon, FolderIcon, IconButton, LockIcon, SegmentedControl, SettingsIcon, StatusIcon, Switch, TerminalIcon, WorktreeIcon } from "../kit";
 import { AgentChoice } from "./AgentParts";
 import { branchName } from "./ReviewContext";
 import type { Agents } from "./useAgents";
@@ -25,7 +25,7 @@ interface NewAgentProps {
 
 type PlaceKind = "new_worktree" | "here";
 const EDGE = 8;
-const WIDTH = 320;
+const WIDTH = 360;
 
 export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSettings, onCreated, onClose }: NewAgentProps) {
   const usable = (agents.agents ?? []).filter((agent) => agent.program_found);
@@ -56,11 +56,22 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
     return () => { current = false; };
   }, [kind, worktree.id]);
 
-  useEffect(() => form.current?.querySelector<HTMLElement>("[data-first]")?.focus(), []);
+  useEffect(() => {
+    const previous = document.activeElement;
+    form.current?.querySelector<HTMLElement>("[data-first]")?.focus();
+    return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
+  }, []);
   useLayoutEffect(() => {
-    const height = form.current?.offsetHeight ?? 0;
-    setTop(Math.max(EDGE, Math.min(anchor?.top ?? 96, innerHeight - height - EDGE)));
-  });
+    const place = () => {
+      const height = form.current?.offsetHeight ?? 0;
+      setTop(Math.max(EDGE, Math.min(anchor?.top ?? 96, innerHeight - height - EDGE)));
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    if (form.current) observer.observe(form.current);
+    window.addEventListener("resize", place);
+    return () => { observer.disconnect(); window.removeEventListener("resize", place); };
+  }, [anchor?.top]);
 
   const create = async (event: FormEvent) => {
     event.preventDefault();
@@ -85,7 +96,7 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
         className="ws-new"
         role="dialog"
         aria-label="Phiên agent mới"
-        style={{ top, width: WIDTH, left: anchor ? Math.min(anchor.right + EDGE, innerWidth - WIDTH - EDGE) : (innerWidth - WIDTH) / 2 }}
+        style={{ top, width: WIDTH, left: `clamp(${EDGE}px, ${anchor ? `${anchor.right + EDGE}px` : `calc((100vw - ${WIDTH}px) / 2)`}, calc(100vw - ${WIDTH + EDGE}px))` }}
         onSubmit={(event) => void create(event)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.target as HTMLElement).role === "radio") {
@@ -97,6 +108,11 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
           onClose();
         }}
       >
+        <header className="ws-new-head">
+          <AgentIcon />
+          <h2>Phiên agent mới</h2>
+          <IconButton label="Đóng" disabled={isBusy} onClick={onClose}><CloseIcon /></IconButton>
+        </header>
         {worktree.kind === "git" && <SegmentedControl
           label="Nơi chạy"
           value={kind}

@@ -178,21 +178,21 @@ export function AgentRequest({ request, tree, sessions, liveSessions = sessions,
             </span>
             <textarea className="aw-preview" readOnly rows={12} value={text} />
           </label>
-          </div>
-          {alert && (
-            <p className="ws-problem" role="alert">
-              <StatusIcon state="failed" />
-              <span>{alert}</span>
-            </p>
-          )}
         </div>
-        <footer className="ws-panel-foot" aria-live="polite">
-          <Button icon={copied ? <CheckIcon /> : <CopyIcon />} disabled={!text || pending} onClick={copy}>{copied ? "Đã chép" : "Chép yêu cầu"}</Button>
-          {(available.length > 0 || retained || isLocked) && (
-            <Button variant="primary" aria-keyshortcuts="Control+Enter Meta+Enter" aria-busy={pending} shortcutLabel={pending || status === "sent" ? undefined : "Ctrl/⌘ ↵"} icon={pending ? <StatusIcon state="current" /> : status === "sent" ? <CheckIcon /> : <SendIcon />} disabled={!selected || !instruction.trim() || !!preview.error || isOver || isLocked} onClick={() => void send()}>{SEND_LABEL[status]}</Button>
-          )}
-        </footer>
-        <TooltipLayer />
-      </dialog>
-    );
-  }
+        {alert && (
+          <p className="ws-problem" role="alert">
+            <StatusIcon state="failed" />
+            <span>{alert}</span>
+          </p>
+        )}
+      </div>
+      <footer className="ws-panel-foot" aria-live="polite">
+        <Button icon={copied ? <CheckIcon /> : <CopyIcon />} disabled={!text || pending} onClick={copy}>{copied ? "Đã chép" : "Chép yêu cầu"}</Button>
+        {(available.length > 0 || retained || isLocked) && (
+          <Button variant="primary" aria-keyshortcuts="Control+Enter Meta+Enter" aria-busy={pending} shortcutLabel={pending || status === "sent" ? undefined : "Ctrl/⌘ ↵"} icon={pending ? <StatusIcon state="current" /> : status === "sent" ? <CheckIcon /> : <SendIcon />} disabled={!selected || !instruction.trim() || !!preview.error || isOver || isLocked} onClick={() => void send()}>{SEND_LABEL[status]}</Button>
+        )}
+      </footer>
+      <TooltipLayer />
+    </dialog>
+  );
+}
