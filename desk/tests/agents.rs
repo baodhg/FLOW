@@ -675,6 +675,11 @@ fn đo_mở_đồng_thời_nhiều_agent_qua_pty() -> TestResult {
 
     let count: usize = std::env::var("FLOW_BENCH_AGENTS")?.parse()?;
     assert!(matches!(count, 1 | 4 | 8 | 16));
+    let providers = match std::env::var("FLOW_BENCH_PROVIDERS") {
+        Err(std::env::VarError::NotPresent) => 0,
+        value => value?.parse::<usize>()?,
+    };
+    assert!(providers <= count);
     let root = TempDir::new()?;
     let pty = Arc::new(Supervisor::new(2 * 1024 * 1024));
     let supervisor =
@@ -700,13 +705,17 @@ fn đo_mở_đồng_thời_nhiều_agent_qua_pty() -> TestResult {
             .into_iter()
             .enumerate()
             .map(|(index, folder)| {
-                let (barrier, supervisor, agent, pty) = (&barrier, &supervisor, &agent, &pty);
+                let (barrier, supervisor, pty) = (&barrier, &supervisor, &pty);
+                let mut agent = agent.clone();
+                if providers > 0 {
+                    agent.provider = format!("fixture-{}", index % providers);
+                }
                 let expected = &expected;
                 scope.spawn(move || {
                     barrier.wait();
                     barrier.wait();
                     let id = supervisor
-                        .start(agent, format!("agent/{index}"), &folder)
+                        .start(&agent, format!("agent/{index}"), &folder)
                         .unwrap();
                     let terminal = pty.terminal(id).unwrap();
                     let deadline = Instant::now() + Duration::from_secs(15);
@@ -746,7 +755,7 @@ fn đo_mở_đồng_thời_nhiều_agent_qua_pty() -> TestResult {
     }
     assert!(supervisor.list().is_empty());
     println!(
-        "agents={count} ready_us={} host_before_kib={before} host_kib={after} children_kib={children}",
+        "agents={count} ready_us={} host_before_kib={before} host_kib={after} children_kib={children} providers={providers}",
         elapsed.as_micros()
     );
     Ok(())

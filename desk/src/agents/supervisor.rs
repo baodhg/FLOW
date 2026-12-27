@@ -272,7 +272,7 @@ impl AgentSupervisor {
         launch.selection.check(definition, None)?;
         let _slot = self
             .launches
-            .enter(launch.config.is_some(), super::Origin::New)?;
+            .enter(super::Resource::of(definition), super::Origin::New)?;
         self.start_at(Start {
             definition,
             launch,
