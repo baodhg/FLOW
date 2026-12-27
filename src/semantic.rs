@@ -34,6 +34,9 @@ pub fn similarity(
     let probe = vectors
         .next()
         .ok_or_else(|| Error::new(ErrorCode::ModelFailed, "missing reference embedding"))?;
+    require(probe.len() == query.len(), ErrorCode::ModelFailed, || {
+        "the embedding vectors differ in dimension".to_owned()
+    })?;
     let mut signature = Sha256::new();
     signature.update(model.as_bytes());
     for value in probe {

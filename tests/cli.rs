@@ -1626,3 +1626,34 @@ fn ngữ_cảnh_tách_tệp_thiếu_dữ_liệu_quá_giới_hạn_và_quá_ngân
         );
     }
 }
+
+#[test]
+fn từ_chối_vector_tham_chiếu_khác_số_chiều_với_truy_vấn() {
+    let (repo, home) = (bell_repository(), TempDir::new().unwrap());
+    let server = respond_with("200 OK", |body| {
+        if body.is_empty() {
+            return r#"{"model_path":"/m/fake.gguf","build_info":"b1","data":[{"meta":{"size":1,"n_params":1}}]}"#.to_owned();
+        }
+        let request: Value = serde_json::from_slice(body).unwrap();
+        let data: Vec<_> = request["input"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .map(|(index, text)| {
+                let embedding = if text == "flow embedding cache identity" {
+                    vec![1.0]
+                } else {
+                    vec![1.0, 0.0]
+                };
+                serde_json::json!({"index":index,"embedding":embedding})
+            })
+            .collect();
+        serde_json::json!({"data":data}).to_string()
+    });
+    let output = semantic(repo.path(), home.path(), &server, &[]);
+    assert_eq!(output.status.code(), Some(4));
+    let reply = json(&output);
+    assert_eq!(reply["error"]["code"], "model_failed");
+    assert!(reply["error"].to_string().contains("dimension"));
+}
