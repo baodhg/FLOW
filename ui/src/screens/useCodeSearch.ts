@@ -3,6 +3,7 @@ import type { Meta, WorktreeList } from "../core";
 import { LOOSE } from "../kit";
 import type { ScopeRepo } from "../kit";
 import { branchName } from "./ReviewContext";
+import type { Answer } from "./useReview";
 import { useSearch } from "./useSearch";
 import { useStable } from "./useStable";
 
@@ -19,10 +20,15 @@ export function scopeRepos({ worktrees, unreadable }: WorktreeList): ScopeRepo[]
   return [...known, ...unreadable.map(({ path, reason }) => ({ id: path, name: path.split("/").at(-1)!, files: 0, error: reason }))];
 }
 
-export function useCodeSearch(list: WorktreeList | undefined, initial: Record<SearchToggle, boolean>, onRead: (meta: Meta) => void, onOpen: (path: string, owner: string) => void) {
+export function useCodeSearch(root: string | undefined, trees: Answer<WorktreeList>, initial: Record<SearchToggle, boolean>, onRead: (meta: Meta) => void, onOpen: (path: string, owner: string) => void) {
+  const list = trees.data;
   const [query, setQuery] = useState("");
   const [toggles, setToggles] = useState(initial);
-  const [chosen, setChosen] = useState<Set<string>>();
+  const [selections, setSelections] = useState(() => new Map<string, Set<string>>());
+  const chosen = root ? selections.get(root) : undefined;
+  const setScope = (ids: Set<string>) => {
+    if (root) setSelections((all) => new Map(all).set(root, ids));
+  };
   const [current, setCurrent] = useState(-1);
   const repos = useMemo(() => (list ? scopeRepos(list) : []), [list]);
   const hasLoose = list !== undefined && !list.worktrees.some(({ id }) => id === ROOT);
@@ -30,15 +36,15 @@ export function useCodeSearch(list: WorktreeList | undefined, initial: Record<Se
   const scope = useMemo(() => {
     const readable = repos.filter((repo) => !repo.error).map(({ id }) => id);
     const usual = [...readable.filter((id) => list?.worktrees.find((item) => item.repository === list.worktrees.find((other) => other.id === id)!.repository)?.id === id), ...(hasLoose ? [LOOSE] : [])];
-    return chosen ? new Set([...chosen].filter((id) => id === LOOSE || readable.includes(id))) : new Set(usual);
+    return chosen ? new Set([...chosen].filter((id) => id === LOOSE ? hasLoose : readable.includes(id))) : new Set(usual);
   }, [list, repos, chosen, hasLoose]);
 
   const names = JSON.stringify([...scope].map((id) => (id === LOOSE ? ROOT : id)).sort());
   const options = useMemo(() => ({ ...toggles, scope: list ? (JSON.parse(names) as string[]) : null }), [toggles, names, list === undefined]);
-  const found = useSearch(query, onRead, options);
+  const found = useSearch(root, query, onRead, options);
   const { hits, answered, more } = found;
 
-  useEffect(() => setCurrent(-1), [answered, options]);
+  useEffect(() => setCurrent(-1), [root, answered, options]);
 
   const select = useStable((index: number) => {
     const hit = hits[index];
@@ -55,6 +61,9 @@ export function useCodeSearch(list: WorktreeList | undefined, initial: Record<Se
   return useMemo(
     () => ({
       ...found,
+      scopeReady: !!list,
+      failure: trees.failure ?? found.failure,
+      retry: trees.failure ? trees.reload : found.retry,
       query,
       setQuery,
       toggles,
@@ -62,12 +71,12 @@ export function useCodeSearch(list: WorktreeList | undefined, initial: Record<Se
       repos,
       hasLoose,
       scope,
-      setScope: setChosen,
+      setScope,
       current,
       select,
       step,
     }),
-    [found.hits, found.answered, found.isBusy, found.failure, found.meta, found.warnings, query, toggles, repos, hasLoose, scope, current],
+    [root, trees.failure, trees.reload, found.hits, found.answered, found.isBusy, found.failure, found.meta, found.warnings, query, toggles, repos, hasLoose, scope, current],
   );
 }
 

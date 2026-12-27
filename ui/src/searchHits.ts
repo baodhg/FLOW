@@ -1,4 +1,4 @@
-import type { ExactHit } from "./core";
+import type { ExactHit, SearchOptions } from "./core";
 
 const LEAD = 20;
 
@@ -75,3 +75,10 @@ export function byOwner(hits: ExactHit[]): OwnerHits[] {
 
 export const nameIn = (worktree: string, path: string): string => (path.startsWith(`${worktree}/`) ? path.slice(worktree.length + 1) : path);
 export const pathIn = (worktree: string, name: string): string => (worktree === "." ? name : `${worktree}/${name}`);
+
+export const fileSourceKey = (root: string | undefined, worktree: string, path: string): string => JSON.stringify([root, worktree, path]);
+
+export function searchRequest(root: string | undefined, query: string, options: SearchOptions) {
+  const wanted = query.trim();
+  return root && wanted && options.scope?.length ? { root, query: wanted, options } : undefined;
+}

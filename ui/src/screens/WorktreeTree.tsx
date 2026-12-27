@@ -2,11 +2,12 @@ import { useState } from "react";
 import type { MouseEvent } from "react";
 import type { ReviewItem } from "../agentWorkflow";
 import type { BranchStatus, Failure, WorktreeChoice, WorktreeList } from "../core";
+import { failureReason } from "../core";
 import { providerLabel } from "../agentText";
 import { needsTrail } from "../branchTrail";
 import { count } from "../format";
 import { colorOf } from "../worktreeColors";
-import { AgentBrandIcon, AgentIcon, BranchIcon, ChevronDownIcon, FolderIcon, IconButton, PlusIcon, classes } from "../kit";
+import { AgentBrandIcon, AgentIcon, BranchIcon, ChevronDownIcon, FolderIcon, IconButton, PlusIcon, RefreshIcon, classes } from "../kit";
 import { AgentAge, AgentState, BranchTrail, ProviderMark, ReviewMark, agentTip, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
 import { branchName } from "./ReviewContext";
@@ -32,6 +33,19 @@ export interface WorktreeTreeProps {
   onNewAgent: (worktree: WorktreeChoice, anchor: HTMLElement) => void;
   onTreeMenu: (event: MouseEvent, worktree: WorktreeChoice) => void;
   onSessionMenu: (event: MouseEvent, session: ShownAgent) => void;
+}
+
+export function WorktreeListFailure({ list }: { list: Answer<WorktreeList> }) {
+  if (!list.failure) return null;
+  const label = "Đọc lại danh sách worktree — " + failureReason(list.failure);
+  return (
+    <div className="ws-list-failure">
+      <FailureNotice title="Chưa liệt kê được worktree" failure={list.failure} />
+      <IconButton label={label} data-tip={label} data-tip-side="right" onClick={list.reload} disabled={list.isBusy}>
+        <RefreshIcon />
+      </IconButton>
+    </div>
+  );
 }
 
 export function WorktreeTree({ list, failure, sessions, branches, reviews, selected, shownSession, onWorktree, onSession, onReview, onNewAgent, onTreeMenu, onSessionMenu }: WorktreeTreeProps) {
@@ -79,7 +93,7 @@ export function WorktreeTree({ list, failure, sessions, branches, reviews, selec
 
   return (
     <div className="ws-tree">
-      {list.failure && <FailureNotice title="Chưa liệt kê được worktree" failure={list.failure} />}
+      <WorktreeListFailure list={list} />
       {failure && <FailureNotice title="Chưa đọc được agent" failure={failure} />}
       {byRepository(worktrees).map((group) => {
         const isFolder = group.worktrees.every(({ kind }) => kind === "folder");
