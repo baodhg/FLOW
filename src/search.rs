@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::LazyLock;
 
+use regex::Regex;
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -21,6 +22,7 @@ const EXPANSION_WEIGHT: f64 = 0.75;
 const TRANSLATION_WEIGHT: f64 = 0.10;
 const BUILD_WEIGHT: f64 = 0.25;
 const SUPPORTING_CODE_WEIGHT: f64 = 0.6;
+static IDENTIFIER: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"^[\w$]+$").ok());
 static SUPPORTING_CODE_TERMS: LazyLock<Vec<String>> =
     LazyLock::new(|| query_terms("test spec example bench benchmark"));
 const MAX_HITS_PER_FILE: usize = 2;
@@ -48,6 +50,7 @@ struct Chunk<'a> {
     end: usize,
     frequencies: Vec<f64>,
     length: f64,
+    exact_declaration: bool,
     file_weight: f64,
 }
 
@@ -244,12 +247,18 @@ fn rank<'a>(files: &'a [SourceFile], query: &SearchQuery<'_>) -> (Vec<(f64, Chun
     let prefer_implementation = !SUPPORTING_CODE_TERMS
         .iter()
         .any(|term| positions.contains_key(term.as_str()));
+    let original = query.original.trim();
+    let identifier = IDENTIFIER
+        .as_ref()
+        .filter(|pattern| pattern.is_match(original))
+        .map(|_| original);
     let chunks: Vec<Chunk> = files
         .iter()
         .flat_map(|file| {
             chunk_file(
                 file,
                 &positions,
+                identifier,
                 file_weight(&file.path, &builds, prefer_implementation),
             )
         })
@@ -273,6 +282,14 @@ fn rank<'a>(files: &'a [SourceFile], query: &SearchQuery<'_>) -> (Vec<(f64, Chun
         .map(|chunk| (score(&chunk, &rarity, average), chunk))
         .filter(|(score, _)| *score > 0.0)
         .collect();
+    if identifier.is_some() {
+        let highest = scored.iter().map(|(score, _)| *score).fold(0.0, f64::max);
+        for (score, chunk) in &mut scored {
+            if chunk.exact_declaration {
+                *score += highest;
+            }
+        }
+    }
     scored.sort_by(|(left_score, left), (right_score, right)| {
         right_score
             .partial_cmp(left_score)
@@ -343,12 +360,15 @@ fn file_weight(path: &str, builds: &HashSet<String>, prefer_implementation: bool
 fn chunk_file<'a>(
     file: &'a SourceFile,
     positions: &HashMap<&str, usize>,
+    identifier: Option<&str>,
     file_weight: f64,
 ) -> Vec<Chunk<'a>> {
     let path_terms = terms(&file.path);
     let mut chunks = Vec::new();
     for region in regions(&file.path, &file.lines, CHUNK_LINES) {
         let name_terms = query_terms(&region.names.join(" "));
+        let exact_name = file_weight == 1.0
+            && identifier.is_some_and(|id| region.names.iter().any(|name| name == id));
         for lines in windows(region.lines) {
             let mut frequencies = vec![0.0; positions.len()];
             let mut length = 0.0;
@@ -377,6 +397,8 @@ fn chunk_file<'a>(
                 end: lines.end,
                 frequencies,
                 length,
+                exact_declaration: exact_name
+                    && region.declaration_line.is_none_or(|at| lines.contains(&at)),
                 file_weight,
             });
         }
