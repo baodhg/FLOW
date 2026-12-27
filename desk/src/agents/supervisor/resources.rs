@@ -21,6 +21,67 @@ pub struct AgentResources {
     pub sustained_memory: bool,
 }
 
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuntimeActivity {
+    Computing,
+    BusyWithoutProgress,
+    RecentActivity,
+    Quiet,
+    WaitingForInput,
+    TurnDone,
+    StallSuspected,
+    OutputClosed,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+pub struct RuntimeDiagnosis {
+    pub activity: RuntimeActivity,
+    pub sustained_cpu: Option<bool>,
+    pub sustained_memory: bool,
+}
+
+impl AgentResources {
+    fn fresh(self) -> bool {
+        self.sampled_at.elapsed() <= FRESH
+    }
+
+    pub(super) fn diagnose(self, health: &super::AgentHealth) -> Option<RuntimeDiagnosis> {
+        use super::{HealthStatus, IDLE_AFTER};
+        if !self.fresh() || self.incomplete != 0 || self.processes == 0 {
+            return None;
+        }
+        let cpu = self.cpu_percent.map(|_| self.sustained_cpu);
+        let recent = [health.quiet_seconds, health.hook_age_seconds]
+            .into_iter()
+            .flatten()
+            .any(|age| age < IDLE_AFTER.as_secs());
+        let activity = match health.status {
+            HealthStatus::WaitingForInput => RuntimeActivity::WaitingForInput,
+            HealthStatus::TurnDone => RuntimeActivity::TurnDone,
+            HealthStatus::StallSuspected => RuntimeActivity::StallSuspected,
+            HealthStatus::OutputClosed => RuntimeActivity::OutputClosed,
+            HealthStatus::Unknown => RuntimeActivity::Unknown,
+            _ if recent && cpu == Some(true) => RuntimeActivity::Computing,
+            _ if recent => RuntimeActivity::RecentActivity,
+            _ if health.quiet_seconds.is_none()
+                || (health.status == HealthStatus::Working
+                    && health.hook_age_seconds.is_none()) =>
+            {
+                RuntimeActivity::Unknown
+            }
+            _ if cpu == Some(true) => RuntimeActivity::BusyWithoutProgress,
+            _ => RuntimeActivity::Quiet,
+        };
+        Some(RuntimeDiagnosis {
+            activity,
+            sustained_cpu: cpu,
+            sustained_memory: self.sustained_memory,
+        })
+    }
+}
+
 #[derive(Default)]
 struct Tree {
     ticks: HashMap<(u32, u64), u64>,
@@ -194,8 +255,7 @@ impl AgentSupervisor {
             let session = sessions.get(&id)?;
             (session.resources?, session.terminal.clone()?)
         };
-        (sample.sampled_at.elapsed() <= FRESH && matches!(terminal.try_exit_status(), Ok(None)))
-            .then_some(sample)
+        (sample.fresh() && matches!(terminal.try_exit_status(), Ok(None))).then_some(sample)
     }
 }
 #[cfg(test)]
@@ -239,6 +299,43 @@ mod tests {
             assert_eq!(tree.bytes, 200);
             assert_eq!(tree.ticks.len(), 2);
         }
+    }
+
+    #[test]
+    fn chưa_đủ_mẫu_cpu_và_mốc_tám_giây_không_suy_diễn_tiến_độ() {
+        let mut health = super::super::AgentHealth {
+            runtime: None,
+            status: super::super::HealthStatus::Working,
+            sample_count: 0,
+            stall_after_seconds: 120,
+            quiet_seconds: Some(8),
+            hook_age_seconds: Some(7),
+        };
+        let mut sample = AgentResources {
+            sampled_at: Instant::now(),
+            processes: 1,
+            incomplete: 0,
+            cpu_percent: None,
+            footprint_bytes: 1 << 30,
+            sustained_memory: true,
+            sustained_cpu: false,
+        };
+        let result = sample.diagnose(&health).unwrap();
+        assert_eq!(result.sustained_cpu, None);
+        assert!(result.sustained_memory);
+        assert!(matches!(result.activity, RuntimeActivity::RecentActivity));
+        sample.sustained_cpu = true;
+        sample.cpu_percent = Some(100.0);
+        health.hook_age_seconds = Some(8);
+        assert!(matches!(
+            sample.diagnose(&health).unwrap().activity,
+            RuntimeActivity::BusyWithoutProgress
+        ));
+        health.hook_age_seconds = None;
+        assert!(matches!(
+            sample.diagnose(&health).unwrap().activity,
+            RuntimeActivity::Unknown
+        ));
     }
 
     #[test]

@@ -105,7 +105,15 @@ export interface RecoveryAdvice {
   requires_confirmation: boolean;
 }
 
+export interface RuntimeDiagnosis {
+  activity: "computing" | "busy_without_progress" | "recent_activity" | "quiet"
+    | "waiting_for_input" | "turn_done" | "stall_suspected" | "output_closed" | "unknown";
+  sustained_cpu: boolean | null;
+  sustained_memory: boolean;
+}
+
 export interface AgentHealth {
+  runtime?: RuntimeDiagnosis;
   sample_count: number;
   stall_after_seconds: number;
   status: "active" | "quiet" | "working" | "long_running" | "waiting_for_input"
