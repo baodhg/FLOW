@@ -186,6 +186,10 @@ Khi tìm cho `ask`, nếu đã lấy hai đoạn của cùng tệp mà vẫn g�
 
 Chỉ ghi nhận những dòng hiển thị đầy đủ trong yêu cầu đã gửi. Gộp các dòng liền nhau theo tệp. Trước mỗi lần sinh, `runtime` đếm token sau khi áp mẫu chat, dành 1.536 token đầu ra, thêm 256 khi bật suy nghĩ và 64 dự phòng. Ngân sách không vượt ngữ cảnh máy chủ. Khi thiếu chỗ, bỏ kết quả cuối và báo để model trả lời ngay. Nếu vẫn thiếu, giữ các ý đã xác nhận. Xem [ADR-0011](../decisions/ADR-0011-citations-from-quotes.md).
 
+Khi đối chiếu từng ý, `ask` đánh dấu các dòng được dẫn và cho model xem tối đa 15 dòng lân cận mỗi phía. Nếu sau từ riêng “chỉ” hoặc “only” trong cùng câu có từ nối “và”, “hoặc”, “and” hoặc “or”, `ask` nhắc model tìm trường hợp khác có thể bác bỏ kết luận loại trừ. Khi nhận diện danh sách, dấu chấm kèm khoảng trắng, dấu hỏi, dấu chấm than và xuống dòng kết thúc câu. Dấu chấm trong số phiên bản vẫn thuộc câu. Lời nhắc áp dụng riêng cho phát biểu đó.
+
+Nếu câu hỏi chứa từ riêng “nhánh”, “branch” hoặc “branches” và ít nhất một trích dẫn có từ riêng `return`, `ask` còn nhắc model áp dụng các điều kiện trong mã cho đầu vào và so sánh giá trị trả về với phát biểu trong một câu ngắn. Cách nhận diện dựa trên từ nên có thể khớp cả `return` trong chuỗi hoặc chú thích. Model vẫn quyết định ý có căn cứ hay không. Dòng lân cận không tự trở thành trích dẫn. Khi lời nhắc làm vượt ngân sách, `ask` bỏ các lời nhắc này và đếm lại yêu cầu gốc trước khi báo thiếu chỗ.
+
 ## MCP chỉ đọc
 
 Theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md), mỗi client gọi cùng lõi Rust qua stdio. FLOW kiểm tra repo và quyền, lấy dữ liệu qua các nguồn hiện có, lọc trước khi ghép ngữ cảnh rồi kiểm tra kết quả trước khi trả. Giao diện MCP không chuyển nguyên tham số thành lệnh CLI. Công cụ trạng thái chỉ cho biết khả năng sẵn sàng, không trả toàn bộ báo cáo máy.
