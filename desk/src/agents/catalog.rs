@@ -92,7 +92,7 @@ impl CatalogTarget {
                         agent.program.display()
                     )
                 })?;
-                if AgentProfile::covers(agent) {
+                if profile.covered {
                     account = Some(AccountStatus::unknown("unavailable"));
                 }
                 let models = probe(&mut profile.command(&stamp.executable)?, account.as_mut())?;
@@ -168,10 +168,11 @@ pub(super) struct ModelCatalog {
 }
 
 impl ModelCatalog {
-    fn begin_refresh(&mut self, program: &Path, target: CatalogTarget) -> Arc<Refresh> {
-        let same_source = match (&self.target, &target) {
+    fn begin_refresh(&mut self, program: &Path, refresh: Arc<Refresh>) {
+        let target = &refresh.target;
+        let same_source = match (&self.target, target) {
             (Some(CatalogTarget::Program(_, old)), CatalogTarget::Program(_, new)) => old == new,
-            (Some(previous), _) => previous == &target,
+            (Some(previous), _) => previous == target,
             _ => false,
         };
         if self.program != program || !same_source {
@@ -181,17 +182,7 @@ impl ModelCatalog {
                 ..Self::default()
             };
         }
-        if let Some(refresh) = &self.pending
-            && refresh.target == target
-        {
-            return refresh.clone();
-        }
-        let refresh = Arc::new(Refresh {
-            target,
-            result: OnceLock::new(),
-        });
-        self.pending = Some(refresh.clone());
-        refresh
+        self.pending = Some(refresh);
     }
 
     fn finish_refresh(
@@ -284,10 +275,26 @@ impl Catalogs {
                     )
                 })?;
             let target = CatalogTarget::of(&definition, &settings, path);
+            let shareable =
+                matches!(&target, CatalogTarget::Program(Some(_), profile) if profile.covered);
             let refresh = catalogs
+                .iter()
+                .filter(|(key, catalog)| {
+                    (shareable || key.as_str() == name) && catalog.program == definition.program
+                })
+                .filter_map(|(_, catalog)| catalog.pending.as_ref())
+                .find(|pending| pending.target == target && pending.result.get().is_none())
+                .cloned()
+                .unwrap_or_else(|| {
+                    Arc::new(Refresh {
+                        target,
+                        result: OnceLock::new(),
+                    })
+                });
+            catalogs
                 .entry(name.to_owned())
                 .or_default()
-                .begin_refresh(&definition.program, target);
+                .begin_refresh(&definition.program, refresh.clone());
             (definition, refresh)
         };
         let result = refresh.result.get_or_init(|| {

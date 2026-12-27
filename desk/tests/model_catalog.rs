@@ -484,6 +484,16 @@ fn claude_chỉ_bật_nhanh_khi_model_công_bố_hỗ_trợ() {
 
 #[test]
 fn tám_lượt_làm_mới_đồng_thời_dùng_chung_một_lần_dò_và_lượt_sau_dò_lại() {
+    kiểm_tra_gộp_lượt_dò(&["test-model"], 1);
+}
+
+#[test]
+fn nhiều_tên_agent_chỉ_dùng_chung_lượt_dò_khi_trùng_hồ_sơ() {
+    kiểm_tra_gộp_lượt_dò(&["personal", "personal", "team", "team"], 2);
+}
+
+#[cfg(test)]
+fn kiểm_tra_gộp_lượt_dò(profiles: &[&str], expected: usize) {
     use std::sync::{Arc, Barrier};
     let home = TempDir::new().unwrap();
     let program = home.path().join("claude");
@@ -492,22 +502,45 @@ fn tám_lượt_làm_mới_đồng_thời_dùng_chung_một_lần_dò_và_lượ
         "read -r request",
         "read -r request\necho run >> \"$0.count\"\nsleep 0.5",
     );
+    let script = if profiles.len() > 1 {
+        script.replace("test-model", r#"'"${CLAUDE_CONFIG_DIR##*/}"'"#)
+    } else {
+        script
+    };
     fs::write(&program, script).unwrap();
     let settings = home.path().join("settings.json");
-    configure_agent(&settings, &program);
+    let agents: Vec<_> = profiles
+        .iter()
+        .enumerate()
+        .map(|(index, profile)| {
+            let mut agent = json!({
+                "name": format!("work{index}"), "program": program, "arguments": [],
+                "provider": "local", "enabled": false
+            });
+            if profiles.len() == 1 {
+                return agent;
+            }
+            let directory = home.path().join(profile);
+            fs::create_dir_all(&directory).unwrap();
+            agent["environment"] = json!({"CLAUDE_CONFIG_DIR": directory});
+            agent
+        })
+        .collect();
+    fs::write(&settings, json!({"agents": agents}).to_string()).unwrap();
     let registry = AgentRegistry::over(SettingsFile::new(settings), SearchPath::inherited());
     let barrier = Arc::new(Barrier::new(8));
     let jobs: Vec<_> = (0..8)
-        .map(|_| {
+        .map(|index| {
+            let slot = index % profiles.len();
             let registry = registry.clone();
             let barrier = barrier.clone();
             std::thread::spawn(move || {
                 barrier.wait();
                 registry
-                    .refresh_model_catalog("work")
+                    .refresh_model_catalog(&format!("work{slot}"))
                     .unwrap()
                     .agents
-                    .remove(0)
+                    .remove(slot)
             })
         })
         .collect();
@@ -518,12 +551,15 @@ fn tám_lượt_làm_mới_đồng_thời_dùng_chung_một_lần_dò_và_lượ
             .lines()
             .count()
     };
-    assert_eq!(count(), 1);
-    for agent in results {
-        assert_eq!(agent.choices.unwrap().models, ["test-model"]);
+    assert_eq!(count(), expected);
+    for (index, agent) in results.into_iter().enumerate() {
+        assert_eq!(
+            agent.choices.unwrap().models,
+            [profiles[index % profiles.len()]]
+        );
     }
-    registry.refresh_model_catalog("work").unwrap();
-    assert_eq!(count(), 2);
+    registry.refresh_model_catalog("work0").unwrap();
+    assert_eq!(count(), expected + 1);
 }
 
 #[test]
