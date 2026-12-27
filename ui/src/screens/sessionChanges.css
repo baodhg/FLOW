@@ -35,7 +35,7 @@
 .ws-session-detail .ws-session-code { padding: 0 0 16px; }
 .ws-session-detail .ws-session-code span { min-width: 8ch; text-align: right; }
 .ws-session-detail .ws-session-code p { font-family: var(--fl-font-code); }
-.ws-file-totals { display: flex; align-items: center; gap: 10px; padding: 2px 12px 10px; border-bottom: 1px solid var(--fl-line); font-variant-numeric: tabular-nums; }
+.ws-file-totals { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 2px 12px 10px; border-bottom: 1px solid var(--fl-line); font-variant-numeric: tabular-nums; }
 .ws-file-totals strong { margin-right: auto; font-weight: 500; color: var(--fl-muted); }
 .ws-file-totals .rv-counts { gap: 9px; font-size: 13px; }
 .ws-session-source .rv-file > .rv-letter { width: 16px; }
@@ -45,3 +45,5 @@
 .ws-session-source .rv-file[data-change="deleted"] > b { text-decoration: line-through; text-decoration-color: var(--fl-muted); }
 .ws-session-source .rv-file > b { font-weight: 500; }
 .ws-session-source .rv-file .rv-folder { font-size: 11px; }
+.ws-source-totals { display: flex; flex-wrap: wrap; flex: 1 1 230px; gap: 8px 16px; justify-content: space-between; min-width: 0; }
+.ws-source-totals > div { display: grid; align-content: start; gap: 4px; overflow-wrap: anywhere; }
