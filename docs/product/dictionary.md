@@ -8,6 +8,10 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 
 | Tiếng Việt | Trong mã | Nghĩa |
 |---|---|---|
+| Tài nguyên phiên agent | `AgentResources` | Mẫu CPU, bộ nhớ, số tiến trình đọc được, số lần đọc thiếu và dấu hiệu tải cao kéo dài trong phiên PTY |
+| Số đo hàng chờ khởi động | `SchedulerMetrics` | Ảnh chụp hàng chờ và kết quả cấp suất của một bộ quản lý agent |
+| Nhóm cấp suất | `StartupResource` | CLI nội bộ, máy chủ model hoặc một nhà cung cấp đám mây |
+| Số đo cấp suất | `StartupMetrics` | Số lượt chờ, đang giữ suất, đã cấp (gồm lượt mượn), hết hạn và phân vị thời gian chờ |
 | Terminal | `Terminal` | Phiên PTY chạy shell do người dùng chọn, có đầu ra chỉ giữ trong bộ nhớ |
 | Trạng thái terminal | `TerminalExitStatus` | Mã thoát hoặc tín hiệu kết thúc shell để giao diện hiển thị |
 | Giám sát viên | `Supervisor` | Chủ sở hữu các phiên terminal và dừng chúng khi đóng |
@@ -307,6 +311,10 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `RecoveryAdvice.action` | chuỗi | `retry_launch` cân nhắc thử lại lệnh mở, `review_launch` kiểm tra lỗi mở, `inspect_session` kiểm tra phiên còn sống, `review_failure` xem lỗi của phiên |
 | `RecoveryAdvice.retry_delays_seconds` | mảng số nguyên | Các khoảng chờ còn lại tính bằng giây trước mỗi lần thử thủ công khi dò model, dùng chung theo địa chỉ trong cùng bộ quản lý agent, mảng rỗng khi không đề xuất thử lại |
 | `RecoveryAdvice.requires_confirmation` | boolean | Luôn true. Mỗi lần chạy lại cần người dùng quyết định |
+| `AgentHealth.runtime` | `RuntimeDiagnosis`, có thể thiếu | Chẩn đoán khi có mẫu tài nguyên macOS còn hiệu lực và đầy đủ |
+| `RuntimeDiagnosis.activity` | chuỗi | `computing` khi CPU cao kèm tín hiệu mới, `busy_without_progress` khi CPU cao mà thiếu tín hiệu mới, `recent_activity`, `quiet`, `waiting_for_input`, `turn_done`, `stall_suspected`, `output_closed`, `unknown` |
+| `RuntimeDiagnosis.sustained_cpu` | boolean hoặc null | CPU cao liên tiếp, null nếu chưa đo được CPU |
+| `RuntimeDiagnosis.sustained_memory` | boolean | Bộ nhớ cao liên tiếp, độc lập với tiến độ |
 | `AgentHealth.status` | chuỗi | `active`, `quiet` theo PTY, `working`, `long_running`, `stall_suspected` theo hook làm việc và PTY, `waiting_for_input`, `turn_done` theo hook, `output_closed` khi luồng đọc kết thúc, `unknown` khi thiếu dữ liệu |
 | `AgentHealth.sample_count` | số nguyên | Số mẫu làm việc đã hoàn tất đang giữ cho cấu hình này, từ 0 đến 16 |
 | `AgentHealth.stall_after_seconds` | số nguyên | Ngưỡng nghi treo hiện tại tính bằng giây, từ 120 đến 600 |

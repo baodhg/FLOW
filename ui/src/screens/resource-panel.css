@@ -90,7 +90,7 @@
 .fl-live figcaption { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; line-height: 15px; color: var(--fl-muted); font-variant-numeric: tabular-nums; }
 
 
-.resource-strip { display: flex; align-items: center; flex: none; }
+.resource-strip { display: flex; flex-wrap: wrap; align-items: center; flex: none; max-width: 100%; margin-left: auto; }
 .fl-root .resource-chip { min-width: 0; }
 .resource-chip b { min-width: 4ch; text-align: right; }
 .resource-chip:is([data-metric="swap"], [data-metric="disk"], [data-metric="network"]) b { min-width: 7.5ch; }
@@ -108,13 +108,16 @@
 .resource-card section { flex: none; padding: 10px 0 0; }
 .resource-card .fl-live-plot { height: 130px; }
 .resource-card .resource-list { flex: none; height: 168px; }
-:root:has(.resource-card) .ib-toasts { top: 56px; bottom: auto; align-content: start; }
+:root:has(.resource-card, .fl-status-panel) .ib-toasts { top: 56px; bottom: auto; align-content: start; }
 
-@media (max-width: 1460px) { .resource-chip .fl-spark { width: 28px; } .resource-chip:is([data-metric="disk"], [data-metric="network"]) .fl-spark { display: none; } }
-@media (max-width: 1280px) { .resource-chip .fl-spark { display: none; } }
-@media (max-width: 1180px) { .fl-status-bar:has(.resource-strip) .fl-status-segment:not(.resource-chip) > span:not(.model-mark) { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 1480px) { .resource-chip .fl-spark { width: 28px; } .resource-chip:is([data-metric="disk"], [data-metric="network"]) .fl-spark { display: none; } }
+@media (max-width: 1330px) { .resource-chip .fl-spark { display: none; } }
+@media (max-width: 1200px) { .fl-status-bar:has(.resource-strip) .fl-status-segment:not(.resource-chip) > span:not(.model-mark) { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 1050px) {
+  .resource-strip .fl-status-slot { position: static; }
+  .resource-card { right: 8px; }
+}
 @media (max-width: 780px) {
-  .resource-strip { flex-wrap: wrap; }
   .resource-card { left: 8px; right: 8px; width: auto; }
 }
 

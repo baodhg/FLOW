@@ -58,7 +58,7 @@ The Model, Sharing, Harness and Swap items in Desk's status bar still show sampl
 - In the recorded run, 51 of 60 answers were correct and 116 of 116 citations matched the source. That run used build `7ec47e2` with Qwen3.6 35B-A3B UD-IQ4_XS and default settings on one Apple M6 with 32 GB, on 2026-12-26. See [Benchmarks](#benchmarks).
 - You choose the model, and `bench` measures how it performs on your machine.
 
-`ask` is a command-line feature today. It is not in Desk or MCP yet, and it does not edit code.
+Run `flow-local ask` in a terminal or open **Hỏi mã** in Desk. In Desk, select a citation to open the source in the worktree you asked about. Ask is read-only and is not exposed through MCP.
 
 ### Shared project context
 

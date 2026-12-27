@@ -570,3 +570,50 @@ fn hàm_trong_module_và_namespace_dài_vẫn_là_đoạn_riêng() {
         assert_eq!(spans(&workspace, "evict"), [(25, 46)], "{path}");
     }
 }
+
+#[test]
+fn tìm_thao_tác_nhập_liệu_và_kích_thước_ảnh_bằng_tiếng_việt() {
+    let root = TempDir::new().unwrap();
+    for (path, body) in [
+        ("a.rs", "fn paste_from_clipboard() {}"),
+        ("b.rs", "fn scroll_mouse_wheel() {}"),
+        (
+            "c.rs",
+            "fn resize_image(width: u32, height: u32, aspect_ratio: f32) {}",
+        ),
+    ] {
+        write(root.path(), path, body);
+    }
+    let workspace = Workspace::scan(root.path()).unwrap();
+    for (query, path) in [
+        ("dán", "a.rs"),
+        ("cuộn chuột", "b.rs"),
+        ("chuột", "b.rs"),
+        ("cuộn", "b.rs"),
+        ("chieu rong", "c.rs"),
+        ("chieu cao", "c.rs"),
+        ("ảnh", "c.rs"),
+        ("thu phóng", "c.rs"),
+        ("tỷ lệ", "c.rs"),
+        ("thu phóng ảnh", "c.rs"),
+        ("chieu rong va chieu cao", "c.rs"),
+        ("tỉ lệ khung hình", "c.rs"),
+    ] {
+        let hits = search(&workspace.files, query, 5);
+        assert_eq!(
+            hits.first().map(|hit| hit.path.as_str()),
+            Some(path),
+            "{query}"
+        );
+    }
+}
+
+#[test]
+fn con_trỏ_tìm_được_cả_vị_trí_nhập_và_địa_chỉ_bộ_nhớ() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "a.rs", "fn hide_cursor() {}");
+    write(root.path(), "b.rs", "fn raw_pointer() {}");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "con trỏ", 5);
+    assert_eq!(hits.len(), 2);
+}

@@ -129,6 +129,7 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<mpsc::Sender<()>, Box<dyn
             let monitor = app.state::<Monitor>();
             let agents = app.state::<crate::agents::AgentRuntime>();
             held(&monitor.latest).core_groups = core_groups();
+            let mut resources = crate::agents::ResourceSampler::default();
             let mut tick = 0;
             while next_sample(&waits, INTERVAL) {
                 let counter = if tick % 2 == 0 {
@@ -155,6 +156,7 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<mpsc::Sender<()>, Box<dyn
                     faces
                 };
                 agents.supervisor.observe_load(cpu, level.flatten());
+                resources.update(&agents.supervisor);
                 if let Err(error) = bar.show(faces) {
                     eprintln!("Resource menu update failed: {error}");
                     break;

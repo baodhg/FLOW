@@ -58,7 +58,7 @@ Các mục Model, Chia sẻ, Harness và Swap trên thanh trạng thái của De
 - Ở lượt đo đã ghi lại, 51 trên 60 câu đúng và 116 trên 116 trích dẫn khớp mã nguồn. Lượt đó dùng bản `7ec47e2` với Qwen3.6 35B-A3B UD-IQ4_XS, cấu hình mặc định, trên một máy Apple M6 32 GB, ngày 2026-12-26. Xem [Số đo](#số-đo).
 - Bạn chọn model, và `bench` đo model đó trên chính máy bạn.
 
-Hiện `ask` chỉ có ở dòng lệnh. Desk và MCP chưa có phần này, và `ask` không sửa mã.
+Chạy `flow-local ask` trong terminal hoặc mở **Hỏi mã** trong Desk. Trong Desk, bấm vào trích dẫn để mở mã nguồn ở đúng worktree đã hỏi. Tính năng này chỉ đọc mã và chưa có qua MCP.
 
 ### Ngữ cảnh dự án dùng chung
 
