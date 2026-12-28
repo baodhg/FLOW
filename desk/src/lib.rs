@@ -7,6 +7,7 @@ pub mod ask;
 pub mod branches;
 pub mod codex_stdio;
 pub mod commands;
+mod edit_event;
 pub mod file_changes;
 pub mod folder;
 pub mod folder_changes;

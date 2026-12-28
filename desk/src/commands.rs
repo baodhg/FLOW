@@ -583,6 +583,9 @@ pub fn set_agent_hook(
             )
             .caused_by(error)
         })?;
+        if agent == "claude" && !installed {
+            agents.supervisor.disable_claude_channel();
+        }
         Ok(agents.hooks.list())
     })
 }

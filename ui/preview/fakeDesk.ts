@@ -74,7 +74,7 @@ let agents: AgentList = {
 
 let nextSession = 8;
 let sessions: AgentSession[] = [
-  { id: 1, name: "claude", provider: "Anthropic", family: "claude", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, source: "hook", source_reason: null, question: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 1, name: "claude", provider: "Anthropic", family: "claude", session_diff: true, branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, source: "hook", source_reason: null, question: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
   { id: 2, name: "codex", provider: "OpenAI", family: "codex", codex_stdio: true, branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, source: "hook", source_reason: null, question: "Cho phép chạy npm test?", agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
   { id: 3, name: "claude", provider: "Anthropic", family: "claude", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null, source: "guess", source_reason: "no_hook", question: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
   { id: 4, name: "codex", provider: "OpenAI", family: "codex", codex_stdio: true, branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, source: "guess", source_reason: "no_hook", question: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
@@ -104,10 +104,18 @@ const worktrees = (): WorktreeList => ({
 });
 
 const sampleFiles = [
+  {path: "src/login.ts", status: "modified", before: "return retry(3);", after: "return retry(5);"},
+  {path: "src/session/store.ts", status: "modified", before: "export const store = {};", after: "export const store = new Map();"},
+  {path: "src/session/token.ts", status: "added", after: "export const TOKEN_TTL = 900;"},
   {path: "src/settings.ts", status: "modified", before: "timeout: 30,", after: "timeout: 60,"},
   {path: "desk/src/activity.rs", status: "added", after: "pub struct Activity;"},
   {path: "desk/src/legacy.rs", status: "deleted", before: "pub struct Legacy;"},
   {path: "ui/src/Activity.tsx", status: "modified", before: "const live = false;", after: "const live = true;"},
+] as const;
+
+const branchFiles = [
+  {path: "src/login.ts", status: "modified", before: "await send();", after: "await send(user);"},
+  {path: "src/retry.ts", status: "added", after: "export const RETRIES = 5;"},
 ] as const;
 
 const modelFiles = [
@@ -123,7 +131,7 @@ const statuses = (): BranchStatus[] =>
       path,
       status,
       changed_at: OPENED_AT,
-      sessions: index === 2 ? [2] : i === 3 ? [1, 4] : [4],
+      sessions: index === 2 ? [2] : i < 3 ? [1] : i === 6 ? [1, 4] : [4],
     }));
     return {
       worktree,
@@ -133,7 +141,16 @@ const statuses = (): BranchStatus[] =>
       files,
       files_omitted: 0,
       files_error: null,
-      trail: null,
+      trail: index !== 1 ? null : {
+        steps: [
+          { operation: "checkout", from_branch: "main", to_branch: "feat/login-retry", onto: null, commits_on_from: 0 },
+          { operation: "checkout", from_branch: "feat/login-retry", to_branch: branchName(worktree), onto: null, commits_on_from: 1 },
+        ],
+        current_branch_commits: 0,
+        new_branches: [{ name: "feat/login-retry", head: "c0ffee1" }],
+        changed_branches: [],
+        unrecognized_entries: 0,
+      },
       error: null,
     };
   });
@@ -241,9 +258,23 @@ const handlers: Record<string, Handler> = {
   worktree_directory: () => "/preview/worktrees",
   choose_worktree_directory: () => "/preview/worktrees",
   read_session_diff: ({ id }) => ({
-    files: id === 4 ? [{ path: "src/settings.ts", removed: [[12, "timeout: 30,"]], added: [[12, "timeout: 60,"]], problem: null }]
-      : id === 2 ? [{ path: "src/settings.ts", removed: [[24, 'permission: "ask",']], added: [[24, 'permission: "auto",']], problem: null }] : [],
+    files: (id === 1 ? [
+      { path: "src/login.ts", status: "modified", others: [4], removed: [[8, "return retry(3);"]], added: [[8, "return retry(5);"], [9, "log.info(\"retry\");"]], problem: null },
+      { path: "src/session/token.ts", status: "added", removed: [], added: [[1, "export const TOKEN_TTL = 900;"]], problem: null },
+      { path: "src/session/store.ts", status: "renamed", outside: 3, removed: [], added: [[3, "export const store = new Map();"]], problem: null },
+    ] : id === 4 ? [{ path: "src/login.ts", status: "modified", others: [1], removed: [], added: [[14, "audit(user);"]], problem: null }, { path: "src/settings.ts", removed: [[12, "timeout: 30,"]], added: [[12, "timeout: 60,"]], problem: null }]
+      : id === 2 ? [{ path: "src/settings.ts", removed: [[24, 'permission: "ask",']], added: [[24, 'permission: "auto",']], problem: null }]       : []).map((file) => ({ outside: 0, others: [], ...file, added_total: file.added.length, removed_total: file.removed.length })),
+    elsewhere: id === 1 ? [
+      { branch: "feat/login-retry", deleted: false, files: [
+        { path: "src/login.ts", status: "modified" as const, others: [4], outside: 0, removed: [[21, "await send();"]], added: [[21, "await send(user);"], [22, "await flush();"]], added_total: 2, removed_total: 1, problem: null },
+        { path: "src/retry.ts", status: "added" as const, others: [], outside: 0, removed: [], added: [[1, "export const RETRIES = 5;"]], added_total: 1, removed_total: 0, problem: null },
+      ] },
+      { branch: "fix/old-session", deleted: true, files: [] },
+    ] : [],
+    branches_omitted: 0,
     omitted: 0,
+    missed: id === 1 ? [{ path: "src/legacy.txt", reason: "Unsupported" }] : [],
+    missed_total: id === 1 ? 1 : 0,
   }),
   list_agent_sessions: () => sessions.map(withCommands),
   folder_changes: () => plainFolderChanges(),
@@ -315,7 +346,7 @@ const handlers: Record<string, Handler> = {
     if (removed > 0) TREES.splice(removed, 1);
     return null;
   },
-  read_diff: ({ worktree, mode }) =>
+  read_diff: ({ worktree, mode, branch }) =>
     success({
       mode,
       start_point_is_ancestor: true,
@@ -324,30 +355,13 @@ const handlers: Record<string, Handler> = {
         worktree: String(worktree),
         base_branch: "main",
         merge_base: "eb19188",
-        files: mode === "since_start" ? (worktree === "tree-1" ? sampleFiles : modelFiles).map((file) => ({
+        files: (branch ? branchFiles : worktree === "tree-1" ? sampleFiles : modelFiles).map((file) => ({
           path: file.path, status: file.status, old_path: null,
           hunks: [{header: file.status === "added" ? "@@ -0,0 +1 @@" : file.status === "deleted" ? "@@ -1 +0,0 @@" : "@@ -1 +1 @@", lines: [
             ...("before" in file ? [{kind: "-",old_line:1,new_line:null,text:file.before}] : []),
             ...("after" in file ? [{kind: "+",old_line:null,new_line:1,text:file.after}] : []),
           ]}],
-        })) : [
-          {
-            path: "ui/src/screens/Workspace.tsx",
-            status: "modified",
-            old_path: null,
-            hunks: [
-              {
-                header: "@@ -10,3 +10,4 @@",
-                lines: [
-                  { kind: " ", old_line: 10, new_line: 10, text: "export function Workspace() {" },
-                  { kind: "-", old_line: 11, new_line: null, text: "  const layout = useLayout();" },
-                  { kind: "+", old_line: null, new_line: 11, text: "  const layout = useLayout(saved);" },
-                  { kind: "+", old_line: null, new_line: 12, text: "  const activity = useActivity();" },
-                ],
-              },
-            ],
-          },
-        ],
+        })),
         omitted: [],
         redacted_lines: 0,
         truncated: false,

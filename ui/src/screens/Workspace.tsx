@@ -704,7 +704,8 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
                     {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} onContext={(hit) => attach(hit.repository, nameIn(hit.repository, hit.path), hit.start_line, hit.text.split("\n"))} />}
                     {right.panel === "ask" && <AskPanel key={asking.scope} state={asking} place={branchOf(place)} focusTurn={askTurn} onOpen={(worktree, citation) => openFile(worktree, citation.path, citation.start_line, citation)} onModelSettings={onModelSettings} />}
                     {right.panel === "changes" && (diffGroup && isShown ?
-                      <SessionChanges branches={agents.branches} key={groupKey} active={diffGroup.active} others={diffGroup.others} included={includedByTab[groupKey] ?? []}
+                      <SessionChanges branches={agents.branches} key={groupKey} active={diffGroup.active} others={diffGroup.others} included={includedByTab[groupKey] ?? []} view={{ mode: diffMode, onMode: setDiffMode, onOpenFile: openFile }}
+                        onSession={(id) => { const session = sessions.find((item) => item.id === id); if (session) pickSession(session); }}
                         toggle={(id) => setIncludedByTab((all) => ({ ...all, [groupKey]: toggleSource(all[groupKey] ?? [], id) }))}>
                         {treeChanges()}
                       </SessionChanges> : treeChanges())}

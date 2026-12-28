@@ -153,6 +153,23 @@ impl StartPoint {
         &self.paths
     }
 
+    pub fn known_head(&self, branch: Option<&str>) -> Option<&str> {
+        if branch == self.branch.as_deref() {
+            return Some(&self.head);
+        }
+        let mut branches = self.branches.iter();
+        let found = branches.find(|entry| Some(entry.name.as_str()) == branch)?;
+        Some(&found.head)
+    }
+
+    pub fn commit_for(&self, branch: Option<&str>, head: &str) -> Result<String> {
+        if let Some(known) = self.known_head(branch) {
+            return Ok(known.to_owned());
+        }
+        let common = git_read(Path::new(&self.worktree), &["merge-base", &self.head, head])?;
+        Ok(common.trim().to_owned())
+    }
+
     pub fn captured_at(&self) -> SystemTime {
         self.captured_at
     }
@@ -462,18 +479,40 @@ fn poll_worktree(
 pub fn diff_since_start(start: &StartPoint) -> Result<LabeledDiff> {
     let path = PathBuf::from(&start.worktree);
     let current_head = git_read(&path, &["rev-parse", "HEAD"])?;
-    since(&path, &start.head, current_head.trim(), None)
+    let head = current_head.trim();
+    let branch = git::checked_out_branch(&path);
+    since_start(start, branch.as_deref(), head, None)
 }
 
 pub fn diff_branch_since_start(start: &StartPoint, branch: &str) -> Result<LabeledDiff> {
     let path = PathBuf::from(&start.worktree);
     let head = branch_head(&path, branch)?;
-    let from = start
-        .branches
-        .iter()
-        .find(|entry| entry.name == branch)
-        .map_or(&start.head, |entry| &entry.head);
-    since(&path, from, &head, Some(&head))
+    since_start(start, Some(branch), &head, Some(&head))
+}
+
+fn since_start(
+    start: &StartPoint,
+    branch: Option<&str>,
+    head: &str,
+    commit: Option<&str>,
+) -> Result<LabeledDiff> {
+    let path = Path::new(&start.worktree);
+    if let Some(known) = start.known_head(branch) {
+        return since(path, known, head, commit);
+    }
+    let base = start.commit_for(branch, head)?;
+    let holds_start = base == start.head;
+    let label = if holds_start {
+        "start_point"
+    } else {
+        "merge-base"
+    };
+    Ok(LabeledDiff {
+        mode: DiffMode::SinceStart,
+        start_point_is_ancestor: Some(holds_start),
+        fallback_reason: None,
+        report: git::diff_from_commit(path, label, &base, commit)?,
+    })
 }
 
 fn since(path: &Path, start: &str, head: &str, commit: Option<&str>) -> Result<LabeledDiff> {

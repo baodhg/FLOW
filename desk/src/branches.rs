@@ -8,12 +8,13 @@ use std::time::Duration;
 use flow_local::branch_trail::{self, BranchPoll, BranchTrail, PollSnapshot, StartPoint};
 use flow_local::changed_paths::{self, ChangedPath, PathsReading};
 use flow_local::error::{Error, ErrorCode, Result};
+use flow_local::git::committed_text;
 use flow_local::output::ErrorBody;
 use serde::Serialize;
 use tauri::ipc::Channel;
 
 use crate::agents::{AgentSessionInfo, AgentSupervisor};
-use crate::file_changes::{AgentRun, ChangeTrack, ChangedFile, since_start};
+use crate::file_changes::{AgentRun, ChangeTrack, ChangedFile, Verified, since_start};
 
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -53,6 +54,8 @@ struct State {
 type Captured = std::result::Result<Arc<StartPoint>, ErrorBody>;
 
 struct Committed {
+    origin: String,
+    branch: Option<String>,
     from: String,
     to: String,
     paths: Vec<ChangedPath>,
@@ -97,9 +100,12 @@ impl Tree {
         let Ok(uncommitted) = start.paths() else {
             return;
         };
+        self.changes.arrive(start.branch.as_deref());
         let from = self.origin().map(|origin| origin.head.clone());
         let known = self.committed.as_ref().filter(|committed| {
-            committed.to == start.head && Some(&committed.from) == from.as_ref()
+            committed.to == start.head
+                && committed.branch == start.branch
+                && Some(&committed.origin) == from.as_ref()
         });
         let committed: &[ChangedPath] = match known {
             Some(committed) => &committed.paths,
@@ -330,6 +336,7 @@ impl Watch {
                 previous: tree.snapshot.clone(),
                 committed: tree.committed.clone(),
                 status: tree.status.clone(),
+                verified: tree.changes.verified.clone(),
             })
         });
         let Some(reading) = found else {
@@ -356,7 +363,8 @@ impl Watch {
                 let head = poll.current.head.clone();
                 let known = reading.status.filter(|_| !snapshot.refs_changed);
                 let mut status = BranchStatus::read(start, poll, snapshot, known);
-                match changed_since(worktree, &reading.origin.head, &head, committed.take()) {
+                let branch = status.current.as_ref().and_then(|now| now.branch.clone());
+                match changed_since(worktree, &reading.origin, branch, &head, committed.take()) {
                     Ok(found) => match &snapshot.paths {
                         Ok(paths) => {
                             files = since_start(worktree, &found.paths, paths);
@@ -371,6 +379,9 @@ impl Watch {
             (Err(error), _) => BranchStatus::failed(start, &error),
             (Ok(_), None) => return,
         };
+        let start_commit = committed.as_ref().map(|committed| committed.from.as_str());
+        let verified =
+            start_commit.map(|from| self.verify(worktree, from, &files, reading.verified));
         let runs = self.supervisor.runs_in(worktree);
         let mut state = self.state();
         let Some(tree) = state.trees.get_mut(worktree) else {
@@ -385,7 +396,13 @@ impl Watch {
         if let Some(snapshot) = &snapshot
             && status.files_error.is_none()
         {
+            let branch = status
+                .current
+                .as_ref()
+                .and_then(|now| now.branch.as_deref());
+            tree.changes.arrive(branch);
             tree.changes.observe(files, snapshot.read_at, &runs);
+            tree.changes.verified = verified.unwrap_or_default();
             (status.files, status.files_omitted) = tree.changes.listed(&runs);
         }
         tree.snapshot = snapshot;
@@ -394,6 +411,36 @@ impl Watch {
             tree.status = Some(status);
             state.publish();
         }
+    }
+
+    fn verify(
+        &self,
+        worktree: &Path,
+        start: &str,
+        files: &[ChangedPath],
+        mut known: BTreeMap<String, Verified>,
+    ) -> BTreeMap<String, Verified> {
+        let impacts = self.supervisor.impacts();
+        let revision = impacts.revision(worktree);
+        let mut verified = BTreeMap::new();
+        for file in files {
+            let known = known.remove(&file.path).filter(|known| {
+                known.start == start
+                    && known.modified == file.modified
+                    && (known.authors.is_some() || Some(known.revision) == revision)
+            });
+            let found = known.or_else(|| {
+                let started = || committed_text(worktree, start, &file.path).ok();
+                Some(Verified {
+                    modified: file.modified,
+                    start: start.to_owned(),
+                    revision: revision?,
+                    authors: impacts.authors(worktree, &file.path, started),
+                })
+            });
+            verified.extend(found.map(|found| (file.path.clone(), found)));
+        }
+        verified
     }
 
     fn rest(&self, worktree: &Path) -> bool {
@@ -414,24 +461,31 @@ struct Reading {
     previous: Option<PollSnapshot>,
     committed: Option<Arc<Committed>>,
     status: Option<BranchStatus>,
+    verified: BTreeMap<String, Verified>,
 }
 
 fn changed_since(
     worktree: &Path,
-    from: &str,
+    origin: &StartPoint,
+    branch: Option<String>,
     to: &str,
     known: Option<Arc<Committed>>,
 ) -> Result<Arc<Committed>> {
-    if let Some(known) = known.filter(|known| known.from == from && known.to == to) {
+    if let Some(known) = known
+        .filter(|known| known.origin == origin.head && known.branch == branch && known.to == to)
+    {
         return Ok(known);
     }
+    let from = origin.commit_for(branch.as_deref(), to)?;
     let paths = if from == to {
         Vec::new()
     } else {
-        changed_paths::committed(worktree, from, to)?
+        changed_paths::committed(worktree, &from, to)?
     };
     Ok(Arc::new(Committed {
-        from: from.to_owned(),
+        origin: origin.head.clone(),
+        branch,
+        from,
         to: to.to_owned(),
         paths,
     }))

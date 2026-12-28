@@ -9,13 +9,17 @@ use std::time::{Duration, Instant};
 const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_FRAME: usize = 24 * 1024 * 1024;
 
-fn authenticate(socket: &UnixStream, expected: u32) -> io::Result<()> {
+pub(super) fn peer(socket: &UnixStream) -> io::Result<u32> {
     use nix::sys::socket::{getsockopt, sockopt};
     #[cfg(target_os = "macos")]
     let pid = getsockopt(socket, sockopt::LocalPeerPid)?;
     #[cfg(target_os = "linux")]
     let pid = getsockopt(socket, sockopt::PeerCredentials)?.pid();
-    if expected == 0 || u32::try_from(pid) != Ok(expected) {
+    u32::try_from(pid).map_err(io::Error::other)
+}
+
+pub(super) fn authenticate(socket: &UnixStream, expected: u32) -> io::Result<()> {
+    if expected == 0 || peer(socket)? != expected {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "unexpected impact peer",
@@ -24,9 +28,17 @@ fn authenticate(socket: &UnixStream, expected: u32) -> io::Result<()> {
     socket.set_write_timeout(Some(TIMEOUT))
 }
 
-fn send(socket: &mut UnixStream, message: &impl Serialize) -> io::Result<()> {
+pub(super) fn send(socket: &mut UnixStream, message: &impl Serialize) -> io::Result<()> {
+    send_limit(socket, message, MAX_FRAME)
+}
+
+pub(super) fn send_limit(
+    socket: &mut UnixStream,
+    message: &impl Serialize,
+    limit: usize,
+) -> io::Result<()> {
     let bytes = serde_json::to_vec(message)?;
-    if bytes.len() > MAX_FRAME {
+    if bytes.len() > limit {
         return Err(io::Error::other("impact message too large"));
     }
     socket.write_all(&(bytes.len() as u32).to_be_bytes())?;
@@ -34,10 +46,17 @@ fn send(socket: &mut UnixStream, message: &impl Serialize) -> io::Result<()> {
 }
 
 fn read<T: DeserializeOwned>(socket: &mut UnixStream) -> io::Result<T> {
+    read_limit(socket, MAX_FRAME)
+}
+
+pub(super) fn read_limit<T: DeserializeOwned>(
+    socket: &mut UnixStream,
+    limit: usize,
+) -> io::Result<T> {
     let mut header = [0; 4];
     socket.read_exact(&mut header)?;
     let size = u32::from_be_bytes(header) as usize;
-    if size > MAX_FRAME {
+    if size > limit {
         return Err(io::Error::other("impact message too large"));
     }
     let mut bytes = vec![0; size];
@@ -46,7 +65,7 @@ fn read<T: DeserializeOwned>(socket: &mut UnixStream) -> io::Result<T> {
 }
 
 pub(crate) struct Listener {
-    socket: UnixListener,
+    pub(super) socket: UnixListener,
     path: PathBuf,
 }
 

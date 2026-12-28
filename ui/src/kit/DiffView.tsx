@@ -20,6 +20,12 @@ export interface DiffLabels {
   redactedReason: string;
 }
 
+export interface DiffOwner {
+  tone: string;
+  isMuted: boolean;
+  badge?: ReactNode;
+}
+
 const CHUNK_ROWS = 100;
 const SIGN = { added: "+", removed: "-", context: " " } as const;
 const lineOf = (target: EventTarget) => {
@@ -34,11 +40,12 @@ interface DiffViewProps {
   labels: DiffLabels;
   span: DiffSpan | undefined;
   cards: Map<number, ReactNode>;
+  owners?: Map<number, DiffOwner>;
   onPick: (index: number, keepAnchor: boolean) => void;
-  onComment: (index: number) => void;
+  onComment?: (index: number) => void;
 }
 
-export function DiffView({ rows, headers, mode, labels, span, cards, onPick, onComment }: DiffViewProps) {
+export function DiffView({ rows, headers, mode, labels, span, cards, owners, onPick, onComment }: DiffViewProps) {
   const [hovered, setHovered] = useState<{ index: number; side: Side }>();
   const isDragging = useRef(false);
   const chunks = useMemo(() => chunksOf(rows, headers, mode), [rows, headers, mode]);
@@ -47,7 +54,7 @@ export function DiffView({ rows, headers, mode, labels, span, cards, onPick, onC
   const scroller = useRef<HTMLDivElement>(null);
   const comment = useRef(onComment);
   comment.current = onComment;
-  const startComment = useCallback((index: number) => comment.current(index), []);
+  const startComment = useCallback((index: number) => comment.current?.(index), []);
 
   const onPointerDown = (event: PointerEvent) => {
     const target = event.target as Element;
@@ -101,7 +108,8 @@ export function DiffView({ rows, headers, mode, labels, span, cards, onPick, onC
             head={touches ? span.head : undefined}
             hovered={has(hovered?.index) ? hovered : undefined}
             cards={[...cards.keys()].some(has) ? cards : undefined}
-            onComment={startComment}
+            owners={owners}
+            onComment={onComment && startComment}
           />
         );
       })}
@@ -121,7 +129,8 @@ interface CellContext {
   last: number | undefined;
   head: number | undefined;
   hovered: { index: number; side: Side } | undefined;
-  onComment: (index: number) => void;
+  owners: Map<number, DiffOwner> | undefined;
+  onComment: ((index: number) => void) | undefined;
 }
 
 interface ChunkProps extends CellContext {
@@ -155,22 +164,25 @@ const Chunk = memo(function Chunk({ pairs, header, mode, cards, ...context }: Ch
   );
 });
 
-function Cell({ index, side, rows, labels, first, last, head, hovered, onComment }: CellContext & { index: number | undefined; side: Side }) {
+function Cell({ index, side, rows, labels, first, last, head, hovered, owners, onComment }: CellContext & { index: number | undefined; side: Side }) {
   if (index === undefined) return <div className="fl-code-line fl-diff-blank" />;
   const row = rows[index]!;
+  const owner = owners?.get(index);
   const isHovered = hovered?.index === index && hovered.side === side;
   return (
     <div
       className={classes("fl-code-line", `fl-code-${row.kind}`)}
       data-line={index}
       data-side={side}
+      data-owned={owner ? (owner.isMuted ? "muted" : "") : undefined}
+      style={owner && ({ "--owner": owner.tone } as CSSProperties)}
       data-selected={(first !== undefined && last !== undefined && index >= first && index <= last) || undefined}
       data-head={index === head || undefined}
     >
       <span className="fl-diff-gutter">
         {side !== "right" && <i>{row.oldNumber}</i>}
         {side !== "left" && <i>{row.newNumber}</i>}
-        {isHovered && (
+        {isHovered && onComment && (
           <button type="button" className="fl-diff-plus" tabIndex={-1} aria-label={labels.comment} data-tip-key="↵" onClick={() => onComment(index)}>
             <PlusIcon />
           </button>
@@ -182,6 +194,7 @@ function Cell({ index, side, rows, labels, first, last, head, hovered, onComment
       ) : (
         <span className="fl-diff-text">{row.marks?.length ? withMarks(row.text, row.marks) : row.text || " "}</span>
       )}
+      {owner?.badge}
     </div>
   );
 }

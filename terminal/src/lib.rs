@@ -2,6 +2,7 @@ mod guard;
 mod process_tree;
 
 pub use guard::guard_sessions;
+pub use process_tree::belongs_to_terminal;
 
 use guard::Guard;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};

@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -888,6 +888,51 @@ fn hunk_starts(header: &str) -> (usize, usize) {
         .parse()
         .unwrap_or_default();
     (old, new)
+}
+
+pub fn checked_out_branch(root: &Path) -> Option<String> {
+    let marker = root
+        .ancestors()
+        .map(|folder| folder.join(".git"))
+        .find(|path| path.symlink_metadata().is_ok())?;
+    let folder = if marker.is_dir() {
+        marker
+    } else {
+        let text = std::fs::read_to_string(&marker).ok()?;
+        marker
+            .parent()?
+            .join(text.strip_prefix("gitdir: ")?.trim_end())
+    };
+    let head = std::fs::read_to_string(folder.join("HEAD")).ok()?;
+    let name = head.strip_prefix("ref: refs/heads/")?.trim_end();
+    (!name.is_empty() && name != ".invalid").then(|| name.to_owned())
+}
+
+pub fn branch_tips(root: &Path, branches: &[&str]) -> Result<BTreeMap<String, String>> {
+    if branches.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let references: Vec<_> = branches
+        .iter()
+        .map(|name| format!("refs/heads/{name}"))
+        .collect();
+    let mut args = vec!["for-each-ref", "--format=%(objectname) %(refname)", "--"];
+    args.extend(references.iter().map(String::as_str));
+    Ok(read(root, &args)?
+        .lines()
+        .filter_map(|line| line.split_once(" refs/heads/"))
+        .filter(|(_, name)| branches.contains(name))
+        .map(|(commit, name)| (name.to_owned(), commit.to_owned()))
+        .collect())
+}
+
+pub fn committed_text(root: &Path, commit: &str, path: &str) -> Result<Option<String>> {
+    let object = format!("{commit}:./{path}");
+    let content = read(root, &["cat-file", "blob", &object]);
+    if content.is_err() && read(root, &["ls-tree", "-z", commit, "--", path])?.is_empty() {
+        return Ok(None);
+    }
+    content.map(Some)
 }
 
 fn read(directory: &Path, args: &[&str]) -> Result<String> {

@@ -1,6 +1,6 @@
 use crate::agent_launch::{Launch, Review};
-use crate::impact::{Failure, MAX_BYTES, Target, validate_target};
-use crate::session_impact::{Link, SessionImpactRegistry};
+use crate::impact::{Failure, MAX_BYTES};
+use crate::session_impact::{Link, SessionImpactRegistry, snapshot};
 use flow_local::error::{Error, ErrorCode, Result};
 use nix::sys::termios::{self, LocalFlags, SetArg, SpecialCharacterIndices, Termios};
 use serde_json::{Value, json};
@@ -267,6 +267,7 @@ fn start(program: &OsString, options: &[OsString], root: PathBuf, impact: Link) 
     if !Path::new(program).is_absolute() || options.first().is_none_or(|s| s != "app-server") {
         return Err(invalid("expected an absolute Codex path and app-server"));
     }
+    let root = flow_local::workspace::open_folder(&root, ".").map_err(io::Error::other)?;
     let mut child = Command::new(program)
         .args(options)
         .stdin(Stdio::piped())
@@ -332,11 +333,6 @@ struct Client {
     impact: Link,
 }
 
-fn snapshot(root: &Path, path: &str) -> std::result::Result<String, Failure> {
-    validate_target(Target { tree: 1, path })?;
-    flow_local::workspace::read_snapshot(root, path).map_err(|_| Failure::Unverified)
-}
-
 fn display(text: &str) {
     let (redacted, _) = flow_local::workspace::hide_secret_lines(text);
     let safe: String = redacted
@@ -353,7 +349,7 @@ impl Client {
 
     fn track(&mut self, path: &str) -> std::result::Result<(), Failure> {
         let text = snapshot(&self.root, path)?;
-        if self.impact.track(&self.thread, path, &text)? {
+        if self.impact.track(&self.thread, path, text.as_deref())? {
             println!(
                 "Shared history was reset. Only this file is tracked. Register other files again."
             );
@@ -362,10 +358,10 @@ impl Client {
     }
 
     fn diff(&mut self, path: &str) -> std::result::Result<(), Failure> {
-        if !self.impact.registered(path) {
-            return Err(Failure::Path);
-        }
-        let review = self.impact.review(path, &snapshot(&self.root, path)?)?;
+        self.impact.follow(path, false)?;
+        let review = self
+            .impact
+            .review(path, snapshot(&self.root, path)?.as_deref())?;
         println!("Verified current lines: {:?}", review.lines);
         println!("Verified edit history:");
         for row in review.history {
@@ -389,7 +385,7 @@ impl Client {
             .ok_or_else(|| invalid("missing Codex thread"))?
             .to_owned();
         println!(
-            "Codex App Server ready. One prompt per line or bracketed paste. Type local commands directly: :track PATH before edits, :diff PATH to review, :quit to close. Interactive approvals are declined."
+            "Codex App Server ready. One prompt per line or bracketed paste. Verified file changes are tracked automatically. Use :track PATH for an early baseline, :diff PATH to review, :quit to close. Interactive approvals are declined."
         );
         let _paste = PasteMode::enter()?;
         let terminal = _paste.0.is_some();
@@ -459,6 +455,7 @@ impl Client {
     fn wait(&mut self, id: u64) -> io::Result<Value> {
         let deadline = Instant::now() + Duration::from_secs(if id <= 2 { 30 } else { 3600 });
         let mut turn = None;
+        let mut stopped = false;
         loop {
             let remaining = deadline
                 .checked_duration_since(Instant::now())
@@ -523,7 +520,7 @@ impl Client {
             {
                 return Err(invalid("unexpected Codex thread or turn"));
             }
-            if self.impact.tracking() {
+            if !stopped {
                 match self
                     .impact
                     .event(&message, |path| snapshot(&self.root, path))
@@ -531,11 +528,14 @@ impl Client {
                     Ok(0) => {}
                     Ok(count) => println!("Verified edits in {count} file(s)"),
                     Err(error) => {
-                        println!("Tracking stopped: {error:?}. Register files again.");
+                        stopped = true;
+                        println!(
+                            "Tracking stopped: {error:?}. Use :track PATH before the next edit for an early baseline."
+                        );
                     }
                 }
             } else if method == "item/completed" && params["item"]["type"] == "fileChange" {
-                println!("File edit unverified. Use :track PATH before edits.");
+                println!("File edit unverified. Tracking stopped for this turn.");
             }
             if method == "item/completed" {
                 let item = &params["item"];

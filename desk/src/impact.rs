@@ -1,5 +1,6 @@
+use crate::edit_event::Action;
 pub use crate::impact_patch::Edit;
-use crate::impact_patch::verify;
+use crate::impact_patch::{between, verify};
 use flow_local::workspace::{diff_skip_reason, is_config_path, secret_lines};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -9,6 +10,7 @@ pub(crate) const MAX_BYTES: usize = 256 * 1024;
 const MAX_LINES: usize = 8192;
 pub(crate) const MAX_RETAINED: usize = 16 * 1024 * 1024;
 pub(crate) const MAX_EVENTS: usize = 2048;
+pub(crate) const OUTSIDE: u64 = u64::MAX;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Operation {
@@ -47,7 +49,9 @@ pub enum Failure {
     Incomplete,
 }
 
+#[derive(Clone)]
 pub struct Entry {
+    pub(crate) action: Action,
     pub operation: Operation,
     pub tree: u64,
     pub path: String,
@@ -57,20 +61,23 @@ pub struct Entry {
     pub edits: Vec<Edit>,
 }
 
+#[derive(Clone)]
 struct Track {
     base: Arc<str>,
+    first: usize,
     latest: usize,
     lines: Vec<Line>,
     removed: Vec<Option<usize>>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Journal {
     files: BTreeMap<(u64, String), Track>,
     history: Vec<Entry>,
     retained: usize,
     interrupted: BTreeSet<u64>,
     receipts: BTreeMap<(String, String, String), Operation>,
+    landed: usize,
 }
 
 pub(crate) fn validate_target(target: Target<'_>) -> Result<(), Failure> {
@@ -106,7 +113,9 @@ pub(crate) fn safe_lines<'a>(path: &str, text: &'a str) -> Result<Vec<&'a str>, 
     Ok(lines)
 }
 
-pub struct CodexReceipt<'a> {
+pub type CodexReceipt<'a> = EditReceipt<'a>;
+
+pub struct EditReceipt<'a> {
     pub thread: &'a str,
     pub turn: &'a str,
     pub item: &'a str,
@@ -129,32 +138,42 @@ impl Journal {
         changes: &[Change<'_>],
         message: &[u8],
     ) -> Result<(), Failure> {
-        let first = changes.first().ok_or(Failure::Incomplete)?;
-        if message.len() > MAX_BYTES || self.history.len() + changes.len() > MAX_EVENTS {
-            return Err(Failure::Limit);
-        }
-        let event: serde_json::Value =
-            serde_json::from_slice(message).map_err(|_| Failure::Patch)?;
-        let params = &event["params"];
-        let item = &params["item"];
-        if event["method"] != "item/completed"
-            || item["type"] != "fileChange"
-            || item["status"] != "completed"
-        {
+        use crate::edit_event::{self, EditEvent, Phase};
+        let raw = edit_event::parse(message)?;
+        let Some(EditEvent::Files {
+            thread,
+            turn,
+            item,
+            phase: Phase::Finish,
+            files,
+        }) = edit_event::codex(&raw)?
+        else {
             return Err(Failure::Incomplete);
-        }
-        if [receipt.thread, receipt.turn, receipt.item].contains(&"")
-            || params["threadId"] != receipt.thread
-            || params["turnId"] != receipt.turn
-            || item["id"] != receipt.item
-        {
+        };
+        if (thread, turn, item) != (receipt.thread, receipt.turn, receipt.item) {
             return Err(Failure::Identity);
         }
-        if [receipt.thread, receipt.turn, receipt.item]
-            .iter()
-            .any(|v| v.len() > 256)
-        {
+        self.record_batch(receipt, changes, &files, BTreeMap::new())
+    }
+
+    pub(crate) fn record_batch(
+        &mut self,
+        receipt: EditReceipt<'_>,
+        changes: &[Change<'_>],
+        files: &[crate::edit_event::FilePatch<'_>],
+        mut lifecycle: BTreeMap<&str, (Action, Vec<Edit>)>,
+    ) -> Result<(), Failure> {
+        let first = changes.first().ok_or(Failure::Incomplete)?;
+        if self.history.len() + changes.len() > MAX_EVENTS {
             return Err(Failure::Limit);
+        }
+        for id in [receipt.thread, receipt.turn, receipt.item] {
+            if id.len() > 256 {
+                return Err(Failure::Limit);
+            }
+            if !crate::edit_event::valid_id(id) {
+                return Err(Failure::Identity);
+            }
         }
         let id = (
             receipt.thread.to_owned(),
@@ -173,7 +192,6 @@ impl Journal {
                 return Err(Failure::Identity);
             }
         }
-        let files = item["changes"].as_array().ok_or(Failure::Patch)?;
         if files.len() != changes.len() {
             return Err(Failure::Incomplete);
         }
@@ -204,35 +222,64 @@ impl Journal {
         let mut pending = Vec::new();
         let mut bytes = self.retained;
         for file in files {
-            let path = file["path"].as_str().ok_or(Failure::Path)?;
             let change = targets
-                .remove(std::ffi::OsStr::new(path))
+                .remove(std::ffi::OsStr::new(file.path))
                 .ok_or(Failure::Path)?;
-            if file["kind"]["type"] != "update" || !file["kind"]["move_path"].is_null() {
-                return Err(Failure::Unsupported);
-            }
-            let (entry, cost) =
-                self.prepare(change, file["diff"].as_str().ok_or(Failure::Patch)?)?;
+            let (entry, cost) = self.prepare(change, file.diff, lifecycle.remove(file.path))?;
             bytes += cost;
             if bytes > MAX_RETAINED {
                 return Err(Failure::Limit);
             }
             pending.push((entry, cost));
         }
+        let mut survivors = BTreeMap::new();
+        for (entry, _) in &pending {
+            if let Action::MoveFrom(dest) = &entry.action
+                && let Some(track) = self.files.get(&(entry.tree, entry.path.clone()))
+            {
+                let mut owners = Vec::with_capacity(track.lines.len());
+                let mut start = 0;
+                for edit in &entry.edits {
+                    owners.extend(
+                        track.lines[start..edit.old.start]
+                            .iter()
+                            .map(|line| line.owner),
+                    );
+                    start = edit.old.end;
+                }
+                owners.extend(track.lines[start..].iter().map(|line| line.owner));
+                survivors.insert(dest.clone(), owners);
+            }
+        }
+        for (entry, _) in &pending {
+            if let Some(owners) = survivors.get(&entry.path)
+                && (!matches!(entry.action, Action::MoveTo(_))
+                    || owners.len() + entry.edits.iter().map(|edit| edit.new.len()).sum::<usize>()
+                        != entry.after.lines().count())
+            {
+                return Err(Failure::Patch);
+            }
+        }
         for (entry, cost) in pending {
-            self.commit(entry, cost)
+            let owners = survivors.remove(&entry.path).unwrap_or_default();
+            self.commit(entry, cost, owners)
         }
         self.receipts.insert(id, first.operation);
         Ok(())
     }
 
     pub fn record(&mut self, change: Change<'_>, patch: &str) -> Result<(), Failure> {
-        let (entry, cost) = self.prepare(change, patch)?;
-        self.commit(entry, cost);
+        let (entry, cost) = self.prepare(change, patch, None)?;
+        self.commit(entry, cost, Vec::new());
         Ok(())
     }
 
-    fn prepare(&self, change: Change<'_>, patch: &str) -> Result<(Entry, usize), Failure> {
+    fn prepare(
+        &self,
+        change: Change<'_>,
+        patch: &str,
+        lifecycle: Option<(Action, Vec<Edit>)>,
+    ) -> Result<(Entry, usize), Failure> {
         let Change {
             operation,
             target,
@@ -264,11 +311,20 @@ impl Journal {
         }
         let old = safe_lines(target.path, before)?;
         let new = safe_lines(target.path, after)?;
-        if before == after {
-            return Err(Failure::Patch);
-        }
-        let edits = verify(&old, &new, patch)?;
+        let (action, edits) = match lifecycle {
+            Some((action, edits))
+                if (old.is_empty() || new.is_empty())
+                    && edits
+                        .iter()
+                        .all(|edit| edit.old.end <= old.len() && edit.new.end <= new.len()) =>
+            {
+                (action, edits)
+            }
+            None if before != after => (Action::Update, verify(&old, &new, patch)?),
+            _ => return Err(Failure::Patch),
+        };
         let cost = target.path.len()
+            + action.peer_bytes()
             + before.len()
             + after.len()
             + edits.len() * size_of::<Edit>()
@@ -279,6 +335,7 @@ impl Journal {
         }
         Ok((
             Entry {
+                action,
                 operation,
                 tree: target.tree,
                 path: target.path.to_owned(),
@@ -291,7 +348,7 @@ impl Journal {
         ))
     }
 
-    fn commit(&mut self, entry: Entry, cost: usize) {
+    fn commit(&mut self, entry: Entry, cost: usize, survivors: Vec<Option<usize>>) {
         let latest = self.history.len();
         let track = self
             .files
@@ -300,15 +357,215 @@ impl Journal {
                 let count = entry.before.lines().count();
                 Track {
                     base: entry.before.clone(),
+                    first: latest,
                     latest,
                     lines: (0..count).map(Line::original).collect(),
                     removed: vec![None; count],
                 }
             });
         let new: Vec<_> = entry.after.lines().collect();
-        track.apply(latest, &entry.edits, &new);
+        match entry.action {
+            Action::MoveFrom(_) => {
+                for edit in &entry.edits {
+                    for row in &track.lines[edit.old.clone()] {
+                        if let Some(origin) = row.origin {
+                            track.removed[origin] = Some(latest);
+                        }
+                    }
+                }
+                track.lines.clear();
+                track.latest = latest;
+            }
+            Action::MoveTo(_) => {
+                track.lines = vec![
+                    Line {
+                        origin: None,
+                        owner: None
+                    };
+                    new.len()
+                ];
+                for edit in &entry.edits {
+                    for row in &mut track.lines[edit.new.clone()] {
+                        row.owner = Some(latest);
+                    }
+                }
+                for (line, owner) in track
+                    .lines
+                    .iter_mut()
+                    .filter(|line| line.owner.is_none())
+                    .zip(survivors)
+                {
+                    line.owner = owner;
+                }
+                track.latest = latest;
+            }
+            _ => track.apply(latest, &entry.edits, &new),
+        }
         self.history.push(entry);
         self.retained += cost;
+    }
+
+    pub(crate) fn absorb(
+        &mut self,
+        target: Target<'_>,
+        item: u64,
+        after: &str,
+    ) -> Result<(), Failure> {
+        let key = (target.tree, target.path.to_owned());
+        let track = self.files.get(&key).ok_or(Failure::Unverified)?;
+        if self.interrupted.contains(&target.tree) {
+            return Err(Failure::Unverified);
+        }
+        if self.history.len() >= MAX_EVENTS {
+            return Err(Failure::Limit);
+        }
+        let previous = &self.history[track.latest];
+        let old: Vec<_> = previous.after.lines().collect();
+        let new = safe_lines(target.path, after)?;
+        let edits = between(&old, &new);
+        let cost = target.path.len()
+            + previous.after.len()
+            + after.len()
+            + edits.len() * size_of::<Edit>()
+            + new.len() * size_of::<Line>();
+        if self.retained + cost > MAX_RETAINED {
+            return Err(Failure::Limit);
+        }
+        let entry = Entry {
+            action: Action::Update,
+            operation: Operation {
+                session: OUTSIDE,
+                turn: 0,
+                item,
+            },
+            tree: target.tree,
+            path: target.path.to_owned(),
+            revision: previous.revision + 1,
+            before: previous.after.clone(),
+            after: Arc::from(after),
+            edits,
+        };
+        self.commit(entry, cost, Vec::new());
+        Ok(())
+    }
+
+    pub(crate) fn settled(
+        &self,
+        session: u64,
+        target: Target<'_>,
+        current: &str,
+    ) -> Result<Settled<'_>, Failure> {
+        validate_target(target)?;
+        let track = self
+            .files
+            .get(&(target.tree, target.path.to_owned()))
+            .ok_or(Failure::Unverified)?;
+        if self.interrupted.len() >= MAX_EVENTS || self.interrupted.contains(&target.tree) {
+            return Err(Failure::Unverified);
+        }
+        let latest = &self.history[track.latest].after;
+        let unseen = self.history.len();
+        let moved = (latest.as_ref() != current)
+            .then(|| {
+                let old: Vec<_> = latest.lines().collect();
+                let new = safe_lines(target.path, current)?;
+                let mut track = track.clone();
+                track.apply(unseen, &between(&old, &new), &new);
+                Ok(track)
+            })
+            .transpose()?;
+        let now = moved.as_ref().unwrap_or(track);
+        let author = |id: usize| {
+            self.history
+                .get(id)
+                .map_or(OUTSIDE, |entry| entry.operation.session)
+        };
+        let rows = |owners: &mut dyn Iterator<Item = Option<usize>>, wanted: u64| {
+            owners
+                .enumerate()
+                .filter(|(_, id)| id.is_some_and(|id| author(id) == wanted))
+                .map(|(index, _)| index + 1)
+                .collect::<Vec<_>>()
+        };
+        let added = |wanted| rows(&mut now.lines.iter().map(|line| line.owner), wanted);
+        let removed = |wanted| rows(&mut now.removed.iter().copied(), wanted);
+        Ok(Settled {
+            base: &track.base,
+            added: added(session),
+            removed: removed(session),
+            outside: added(OUTSIDE).len() + removed(OUTSIDE).len(),
+        })
+    }
+
+    pub(crate) fn editors(&self, target: Target<'_>) -> BTreeSet<u64> {
+        self.live()
+            .map(|(_, entry)| entry)
+            .filter(|entry| entry.tree == target.tree && entry.path == target.path)
+            .map(|entry| entry.operation.session)
+            .filter(|session| *session != OUTSIDE)
+            .collect()
+    }
+
+    pub(crate) fn authors(
+        &self,
+        target: Target<'_>,
+        current: &str,
+    ) -> Result<Option<(&str, BTreeSet<u64>)>, Failure> {
+        let mut authors = BTreeSet::new();
+        let mut base = None;
+        for session in self.editors(target) {
+            let settled = self.settled(session, target, current)?;
+            if settled.outside > 0 {
+                return Ok(None);
+            }
+            if settled.added.len() + settled.removed.len() > 0 {
+                authors.insert(session);
+            }
+            base = Some(settled.base);
+        }
+        if authors.is_empty() {
+            return Ok(None);
+        }
+        let entries = self.live().map(|(_, entry)| entry);
+        let same = entries.filter(|e| e.tree == target.tree && e.path == target.path);
+        authors.extend(
+            same.filter(|entry| entry.action != Action::Update)
+                .map(|entry| entry.operation.session),
+        );
+        Ok(base.map(|base| (base, authors)))
+    }
+
+    fn live(&self) -> impl Iterator<Item = (usize, &Entry)> {
+        self.history.iter().enumerate().filter(|(index, entry)| {
+            self.files
+                .get(&(entry.tree, entry.path.clone()))
+                .is_some_and(|track| track.first <= *index)
+        })
+    }
+
+    pub(crate) fn touched(&self, session: u64) -> impl Iterator<Item = (&Entry, bool)> {
+        self.live()
+            .filter(move |(_, entry)| entry.operation.session == session)
+            .map(|(index, entry)| (entry, index >= self.landed))
+    }
+
+    pub(crate) fn land(&mut self) {
+        self.landed = self.history.len();
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.history.is_empty()
+    }
+
+    pub(crate) fn drop_unowned(&mut self, target: Target<'_>) -> bool {
+        let key = (target.tree, target.path.to_owned());
+        let owned = self.files.get(&key).is_some_and(|track| {
+            let lines = track.lines.iter().filter_map(|line| line.owner);
+            lines
+                .chain(track.removed.iter().copied().flatten())
+                .any(|id| self.history[id].operation.session != OUTSIDE)
+        });
+        !owned && self.files.remove(&key).is_some()
     }
 
     pub fn history(&self, scope: Scope<'_>) -> impl Iterator<Item = &Entry> {
@@ -338,8 +595,23 @@ impl Journal {
         Ok(track)
     }
 
-    pub(crate) fn original(&self, target: Target<'_>, current: &str) -> Result<&str, Failure> {
-        Ok(&self.checked(target, current)?.base)
+    pub(crate) fn move_destinations(&self) -> BTreeMap<&str, bool> {
+        self.live()
+            .filter(|(_, entry)| matches!(entry.action, Action::MoveTo(_)))
+            .map(|(index, entry)| (entry.path.as_str(), index >= self.landed))
+            .collect()
+    }
+
+    pub(crate) fn owns_lines(&self, session: u64, target: Target<'_>) -> bool {
+        self.files
+            .get(&(target.tree, target.path.to_owned()))
+            .is_some_and(|track| {
+                track
+                    .lines
+                    .iter()
+                    .filter_map(|line| line.owner)
+                    .any(|id| self.history[id].operation.session == session)
+            })
     }
 
     pub fn owner(
@@ -384,6 +656,13 @@ impl Journal {
                 .collect(),
         })
     }
+}
+
+pub(crate) struct Settled<'a> {
+    pub base: &'a str,
+    pub added: Vec<usize>,
+    pub removed: Vec<usize>,
+    pub outside: usize,
 }
 
 #[derive(Clone, Copy)]
