@@ -412,7 +412,7 @@ requirements:
     delivery: partial
     acceptance:
       - Xem diff của từng worktree so với nhánh gốc, theo tệp và theo dòng
-      - Ghi nhận xét vào dòng và gửi thành yêu cầu mới cho agent của worktree đó
+      - Ghi nhận xét vào dòng và gửi thành yêu cầu mới cho agent của worktree đó, cả từ hộp xem diff của một phiên
       - Người dùng duyệt ngày 2026-12-25: xem trước yêu cầu, chọn rõ phiên nhận khi có nhiều agent cùng cây; kiểm lại phiên còn sống và đúng cây trước khi gửi; lỗi dán hoặc gửi không báo thành công và không tự gửi lại.
       - Trạng thái agent dừng, kết quả kiểm tra do người dùng ghi nhận cùng bằng chứng và người dùng duyệt diff được giữ riêng trong bộ nhớ; thay đổi commit hoặc metadata tệp làm mất hiệu lực kết quả cũ. Gửi nhận xét không xoá nhận xét; đọc lại diff để so sánh sau lần sửa.
       - Không tự commit, push hay mở PR; người dùng tự làm hoặc bấm từng việc

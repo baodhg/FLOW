@@ -34,6 +34,8 @@
 .ws-no-counts { flex: none; color: var(--fl-muted); }
 .ws-guess { flex: none; width: 10px; height: 10px; border: 1.5px dashed var(--fl-muted); border-radius: 50%; }
 .ws-row { cursor: pointer; }
+.ws-seen { flex: none; display: grid; color: var(--fl-pass); }
+.ws-seen svg { width: 13px; height: 13px; }
 .fl-root .ws-row > button { flex: 1; display: flex; align-items: center; gap: 5px; min-width: 0; min-height: 26px; text-align: left; }
 .fl-root .ws-coedit button { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px; border-radius: 6px; font: 600 11px/14px var(--fl-font); color: var(--fl-muted); }
 .fl-root .ws-coedit button:hover { background: var(--fl-sunken); color: var(--fl-ink); }
