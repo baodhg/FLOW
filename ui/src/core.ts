@@ -428,6 +428,11 @@ export interface NewPullRequest {
   is_draft: boolean;
 }
 
+export interface CommitDraft {
+  message: string;
+  unread: string[];
+}
+
 export interface ShownImage {
   media_type: string;
   bytes: number;
@@ -667,6 +672,8 @@ interface Commands extends McpCommands, UsageCommands {
   unstage_changes: { input: { worktree: string; picks: ChangePick[] }; output: null };
   discard_changes: { input: { worktree: string; picks: ChangePick[] }; output: number };
   undo_discard: { input: { worktree: string; id: number }; output: null };
+  draft_commit_message: { input: { worktree: string; server: string; staged_revision: string }; output: CommitDraft };
+  stop_commit_draft: { input: Record<string, never>; output: null };
   commit_changes: { input: { worktree: string; message: string; branch: string | null; staged_revision: string }; output: string };
   read_branches: { input: { worktree: string }; output: Success<Branches> };
   run_git_action: { input: { worktree: string; action: GitAction; branch: string | null; confirmed: boolean }; output: ActionAnswer };
@@ -742,6 +749,8 @@ export const stageChanges = (worktree: string, picks: ChangePick[]) => call("sta
 export const unstageChanges = (worktree: string, picks: ChangePick[]) => call("unstage_changes", { worktree, picks });
 export const discardChanges = (worktree: string, picks: ChangePick[]) => call("discard_changes", { worktree, picks });
 export const undoDiscard = (worktree: string, id: number) => call("undo_discard", { worktree, id });
+export const draftCommitMessage = (worktree: string, server: string, stagedRevision: string) => call("draft_commit_message", { worktree, server, staged_revision: stagedRevision });
+export const stopCommitDraft = () => call("stop_commit_draft", {});
 export const commitChanges = (worktree: string, message: string, branch: string | null, stagedRevision: string) =>
   call("commit_changes", { worktree, message, branch, staged_revision: stagedRevision });
 export const readBranches = (worktree: string) => call("read_branches", { worktree });

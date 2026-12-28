@@ -43,6 +43,7 @@ interface Reading {
 }
 
 export interface DialogView {
+  modelServer: string;
   mode: DiffMode;
   onMode: (mode: DiffMode) => void;
   onOpenFile: (worktree: string, path: string, line?: number) => void;
@@ -52,7 +53,7 @@ export interface DialogView {
   onSeen: (key: string, mark: string | undefined) => void;
 }
 
-interface Props extends Omit<DialogView, "seen" | "onSeen"> {
+interface Props extends Omit<DialogView, "seen" | "onSeen" | "modelServer"> {
   commitLabel: string;
   onCommit: () => void;
   isSeen: (key: string, row: SessionRow) => boolean;

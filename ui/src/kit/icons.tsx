@@ -113,6 +113,12 @@ export const FoldAllIcon = () => (
   </Icon>
 );
 
+export const SparkIcon = () => (
+  <Icon>
+    <path d="M8.5 4.5l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5zM15 2.8v3.4M13.3 4.5h3.4M15.5 14v2.8M14.1 15.4h2.8" />
+  </Icon>
+);
+
 export const StopIcon = () => (
   <Icon>
     <rect x="5" y="5" width="10" height="10" rx="2.5" />

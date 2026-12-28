@@ -41,6 +41,8 @@
     "allow-discard-changes",
     "allow-undo-discard",
     "allow-commit-changes",
+    "allow-draft-commit-message",
+    "allow-stop-commit-draft",
     "allow-read-branches",
     "allow-run-git-action",
     "allow-read-history",

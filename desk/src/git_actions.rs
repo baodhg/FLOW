@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use flow_local::commit_draft::{self, CommitDraft};
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::git;
 use flow_local::git_branches::{self, Branches, GitAction, GitOutcome};
@@ -14,6 +15,7 @@ use flow_local::git_write::{self, Changes, Discarded, Pick, Writer};
 use flow_local::output::Success;
 use flow_local::process;
 use flow_local::pull_requests::{Forge, MergeMethod, NewPullRequest, PullRequests};
+use flow_local::runtime::{LlamaServer, StopHandle};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, State};
 
@@ -370,6 +372,44 @@ pub fn read_version(
             warnings: Vec::new(),
         })
     })
+}
+
+#[derive(Default)]
+pub struct Drafting(Mutex<Option<StopHandle>>);
+
+impl Drafting {
+    fn replace(&self, next: Option<StopHandle>) {
+        let mut active = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(previous) = std::mem::replace(&mut *active, next) {
+            previous.stop();
+        }
+    }
+
+    pub fn stop(&self) {
+        self.replace(None);
+    }
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn draft_commit_message(
+    worktree: String,
+    server: String,
+    staged_revision: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    drafting: State<'_, Drafting>,
+) -> Answer<CommitDraft> {
+    answer("draft_commit_message", |_| {
+        let folder = folder_of(&selection, &agents, &worktree)?;
+        let server = LlamaServer::new(server.parse()?);
+        drafting.replace(Some(server.stop_handle()));
+        commit_draft::draft(&server, &folder, &staged_revision)
+    })
+}
+
+#[tauri::command]
+pub fn stop_commit_draft(drafting: State<'_, Drafting>) {
+    drafting.stop();
 }
 
 #[derive(Serialize)]

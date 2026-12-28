@@ -79,6 +79,7 @@ pub fn configure<R: Runtime>(
         .manage(commands::SearchSessions::default())
         .manage(ask::AskSessions::default())
         .manage(git_actions::Discards::default())
+        .manage(git_actions::Drafting::default())
         .manage(selection)
         .manage(Arc::clone(&pty))
         .manage(
@@ -160,6 +161,8 @@ pub fn configure<R: Runtime>(
             git_actions::discard_changes,
             git_actions::undo_discard,
             git_actions::commit_changes,
+            git_actions::draft_commit_message,
+            git_actions::stop_commit_draft,
             git_actions::read_branches,
             git_actions::run_git_action,
             git_actions::read_history,
@@ -286,6 +289,7 @@ pub fn on_window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
 
 fn stop_sessions<R: Runtime>(app: &AppHandle<R>) {
     app.state::<ask::AskSessions>().cancel_all();
+    app.state::<git_actions::Drafting>().stop();
     let agents = app.state::<agents::AgentRuntime>();
     agents.branches.stop();
     agents.inbox.stop();

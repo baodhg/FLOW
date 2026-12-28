@@ -1,8 +1,12 @@
 .lc-root { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; font-size: 13px; }
 .lc-commit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px; border-bottom: 1px solid var(--fl-line); background: var(--fl-surface-top); }
 .fl-root .lc-commit textarea { width: 100%; min-height: 54px; max-height: 40vh; padding: 8px 10px; border: 0; border-radius: 10px; resize: vertical; background: var(--fl-sunken); box-shadow: var(--fl-well); color: var(--fl-ink); font: 13px/1.5 var(--fl-font); field-sizing: content; }
+.lc-message { position: relative; }
+.fl-root .lc-message:has(.fl-icon-button) textarea { padding-right: 38px; }
+.fl-root .lc-message .fl-icon-button { position: absolute; top: 5px; right: 6px; width: 28px; height: 28px; }
+.lc-unread { color: var(--fl-git-modified); font-size: 12px; }
 .lc-commit textarea::placeholder { color: var(--fl-muted); opacity: 1; }
-.lc-commit > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lc-commit > div:not(.lc-message) { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .fl-root .lc-commit .fl-button { flex: none; height: 30px; padding: 0 12px; }
 .lc-branch { flex: 1; display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--fl-muted); font-size: 12.5px; }
 .lc-branch svg { flex: none; width: 14px; height: 14px; }

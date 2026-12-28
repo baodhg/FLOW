@@ -19,8 +19,8 @@ async function authoredBy(id: number, worktree: string): Promise<AuthoredPath[]>
   return files.map(({ path, added, removed, added_total, removed_total, problem }) => ({ id, path, added, removed, isPartial: problem !== null || added.length < added_total || removed.length < removed_total }));
 }
 
-export function SessionCommit({ source, guessed, onClose, ...view }: Props) {
-  const state = useLocalChanges(source.worktree, source.path, undefined);
+export function SessionCommit({ source, guessed, onClose, modelServer, ...view }: Props) {
+  const state = useLocalChanges(source.worktree, source.path, undefined, undefined, modelServer);
   const [opened, setOpened] = useState<string>();
   const [notice, setNotice] = useState<{ text: string; tip?: string }>();
   const started = useRef(false);

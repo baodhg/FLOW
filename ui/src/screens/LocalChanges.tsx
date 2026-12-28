@@ -5,7 +5,7 @@ import type { BranchPurpose } from "../gitBranches";
 import { remotePlace, stashName } from "../gitBranches";
 import { isSubmodule } from "../diffKinds";
 import { count, exactTime } from "../format";
-import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, FileIcon, IconButton, LayersIcon, MenuButton, MinusIcon, MoreIcon, PlusIcon, PullRequestIcon, RefreshIcon, SendIcon, TrashIcon, UndoIcon } from "../kit";
+import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, FileIcon, IconButton, LayersIcon, MenuButton, MinusIcon, MoreIcon, PlusIcon, PullRequestIcon, RefreshIcon, SendIcon, SparkIcon, StopIcon, TrashIcon, UndoIcon } from "../kit";
 import { commitBlocker, isSecret, wholePick } from "../localChanges";
 import type { ChangeEntry, ChangeSide } from "../localChanges";
 import type { DiffMode } from "../kit";
@@ -144,7 +144,12 @@ function CommitBox({ state, staged, tool, onTool }: { state: LocalChangesState; 
   };
   return (
     <form className="lc-commit" onSubmit={(event) => { event.preventDefault(); commit(); }}>
-      <textarea aria-label="Nội dung commit" placeholder="Nội dung commit" rows={2} value={message} onChange={(event) => state.onMessage(event.target.value)} onKeyDown={onKeyDown} />
+      <div className="lc-message">
+        <textarea aria-label="Nội dung commit" placeholder={state.isDrafting ? "Đang soạn" : "Nội dung commit"} aria-busy={state.isDrafting} rows={2} value={message} onChange={(event) => state.onMessage(event.target.value)} onKeyDown={onKeyDown} />
+        {state.isDrafting ? <IconButton label="Dừng soạn" onClick={state.stopDraft}><StopIcon /></IconButton> :
+          !message && <IconButton label={state.draft ? "Soạn bằng model tại máy" : "Stage tệp để soạn nội dung"} disabled={!state.draft || isBusy} onClick={state.draft}><SparkIcon /></IconButton>}
+      </div>
+      {state.unread.length > 0 && <small className="lc-unread" role="status" data-tip={state.unread.join("\n")}>Model chưa đọc hết {count(state.unread.length)} tệp</small>}
       <div>
         <button type="button" className="lc-branch" aria-label="Đổi nhánh" aria-expanded={tool === "switch"} disabled={isStuck || isBusy} data-tip={data?.upstream ? `Theo ${data.upstream}` : "Chưa có nhánh trên remote"} onClick={() => onTool(tool === "switch" ? undefined : "switch")}>
           <BranchIcon /><b>{data ? data.branch ?? "HEAD tách rời" : ""}</b>

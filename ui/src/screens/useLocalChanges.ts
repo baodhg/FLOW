@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
-import { commitChanges, discardChanges, failureReason, readBranches, readChanges, runGitAction, stageChanges, undoDiscard, unstageChanges } from "../core";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { commitChanges, discardChanges, draftCommitMessage, failureReason, readBranches, readChanges, runGitAction, stageChanges, stopCommitDraft, undoDiscard, unstageChanges } from "../core";
 import type { Branches, ChangePick, GitAction, LocalChanges } from "../core";
 import { doingLabel, restoreOf } from "../gitBranches";
 import { entriesOf } from "../localChanges";
@@ -11,11 +11,12 @@ export type Undoable = { id: number; paths: string[] } | Restore;
 
 interface Remembered {
   message: string;
+  unread: string[];
   undoables: Undoable[];
 }
 
 const remembered = new Map<string, Remembered>();
-const NOTHING: Remembered = { message: "", undoables: [] };
+const NOTHING: Remembered = { message: "", unread: [], undoables: [] };
 
 export interface LocalChangesState {
   worktree: string;
@@ -25,6 +26,10 @@ export interface LocalChangesState {
   isBusy: boolean;
   message: string;
   onMessage: (message: string) => void;
+  isDrafting: boolean;
+  unread: string[];
+  draft?: () => void;
+  stopDraft: () => void;
   undoable?: Undoable;
   reload: () => void;
   stage: (picks: ChangePick[]) => Promise<boolean>;
@@ -39,7 +44,7 @@ export interface LocalChangesState {
   dismiss: () => void;
 }
 
-export function useLocalChanges(worktree: string, place: string, version: unknown, onWritten?: () => void): LocalChangesState {
+export function useLocalChanges(worktree: string, place: string, version: unknown, onWritten?: () => void, modelServer?: string): LocalChangesState {
   const ask = useCallback(() => readChanges(worktree), [worktree, version]);
   const { data, failure, reload } = useAnswer(ask);
   const askBranches = useCallback(() => readBranches(worktree), [worktree, version]);
@@ -59,6 +64,30 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
   const remember = (change: Partial<Remembered>) => {
     remembered.set(place, { ...(remembered.get(place) ?? NOTHING), ...change });
     setTurn((turn) => turn + 1);
+  };
+  const drafting = useRef<object>(undefined);
+  const [isDrafting, setDrafting] = useState(false);
+  const stopDraft = useCallback(() => {
+    if (!drafting.current) return;
+    drafting.current = undefined;
+    setDrafting(false);
+    void stopCommitDraft();
+  }, []);
+  useEffect(() => stopDraft, [place, stopDraft]);
+  const draft = async (server: string, revision: string) => {
+    const turn = {};
+    drafting.current = turn;
+    setDrafting(true);
+    setRefused(undefined);
+    try {
+      const { message, unread } = await draftCommitMessage(worktree, server, revision);
+      if (drafting.current === turn && !remembered.get(place)?.message.trim()) remember({ message, unread });
+    } catch (error) {
+      if (drafting.current === turn) setRefused(failureReason(error));
+    }
+    if (drafting.current !== turn) return;
+    drafting.current = undefined;
+    setDrafting(false);
   };
   const known = branches.data ?? (shownBranches?.worktree === worktree ? shownBranches.data : undefined);
   const write = async (action: () => Promise<unknown>) => {
@@ -86,7 +115,11 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     problem: refused ?? (failure && failureReason(failure)) ?? (branches.failure && failureReason(branches.failure)),
     isBusy: isWriting,
     message: memory.message,
-    onMessage: (message) => remember({ message }),
+    onMessage: (message) => remember({ message, unread: message ? memory.unread : [] }),
+    isDrafting,
+    unread: memory.unread,
+    draft: modelServer && latest?.staged_revision && entries.some(({ side }) => side === "staged") ? () => void draft(modelServer, latest.staged_revision!) : undefined,
+    stopDraft,
     undoable: memory.undoables.at(-1),
     reload: () => {
       reload();
@@ -121,7 +154,7 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     commit: () => write(async () => {
       if (!latest?.staged_revision) return;
       await commitChanges(worktree, memory.message, latest.branch, latest.staged_revision);
-      remember({ message: "" });
+      remember({ message: "", unread: [] });
     }),
   };
 }

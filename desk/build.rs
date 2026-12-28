@@ -39,6 +39,8 @@ const COMMANDS: &[&str] = &[
     "discard_changes",
     "undo_discard",
     "commit_changes",
+    "draft_commit_message",
+    "stop_commit_draft",
     "read_branches",
     "run_git_action",
     "read_history",

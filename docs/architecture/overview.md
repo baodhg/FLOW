@@ -31,6 +31,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `definitions` | 2 khả năng | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy | `search`, `workspace` |
 | `retrieval` | 2 khả năng | Bốn thao tác chỉ đọc và tập dòng đã hiện | `definitions`, `search`, `workspace` |
 | `rewrite` | 2 khả năng | Yêu cầu model đề xuất từ khoá tiếng Anh và kiểm danh sách trả về | `error`, `runtime` |
+| `commit_draft` | 2 khả năng | Soạn nội dung commit từ phần đã stage bằng model tại máy, theo văn phong commit gần đây; chỉ Desk dùng | `error`, `git`, `git_write`, `runtime` |
 | `declarations` | 2 khả năng | Chia tệp mã thành vùng theo khai báo, kèm tên | `workspace` |
 | `search` | 2 khả năng | Cắt đoạn theo khai báo, xếp hạng BM25 | `declarations`, `error`, `page`, `text`, `vietnamese`, `workspace` |
 | `vietnamese` | 2 khả năng | Mở rộng truy vấn theo từ điển Việt–Anh | `text` |

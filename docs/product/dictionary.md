@@ -246,6 +246,8 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `ShownImage.media_type` | chuỗi | Kiểu ảnh nhận theo byte đầu tệp: PNG, JPEG, GIF, WebP, ICO hoặc AVIF |
 | `ShownImage.bytes` | số nguyên | Cỡ tệp ảnh, tối đa 8 MB |
 | `ShownImage.base64` | chuỗi | Nội dung ảnh gửi sang trang |
+| `CommitDraft.message` | chuỗi | Nội dung commit model soạn: tiêu đề, và thân khi commit trước của nhánh có thân |
+| `CommitDraft.unread` | danh sách chuỗi | Tệp đã stage mà model chưa đọc hết: bị ẩn, bị cắt hoặc vượt giới hạn diff |
 | `BlamedCommit.id` | chuỗi | Mã commit đầy đủ |
 | `BlamedCommit.author` | chuỗi | Tên tác giả |
 | `BlamedCommit.authored_at` | số nguyên | Giây Unix lúc viết commit |
@@ -698,6 +700,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `path` của `read_blame` | Đường dẫn trong repo |
 | `path`, `version` của `read_version` | Đường dẫn trong repo và bản cần đọc: `kind` là `worktree`, `staged`, `branch` kèm `branch`, hoặc `commit` kèm `commit` |
 | `path`, `version` của `read_image` | Như `read_version`; trả `ShownImage`, hoặc null khi bản đó không có tệp |
+| `server`, `staged_revision` của `draft_commit_message` | Địa chỉ model loopback và mã phần đã stage người dùng vừa xem; `stop_commit_draft` dừng lần soạn đang chạy |
 | `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |
 | `enabled` của `set_update_checks` | Lưu `update_checks` bằng false khi tắt, bỏ khoá khi bật. `read_update_settings`, `check_for_updates` và `open_release` không nhận tham số |
 | `output` của `watch_inbox` | Kênh nhận `InboxState` ngay khi gọi và mỗi khi có thay đổi |

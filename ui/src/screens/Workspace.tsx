@@ -605,7 +605,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const resizeRight = (width: number) => setRight(width < RIGHT_CLOSE ? { ...right, isOpen: false } : { ...right, isOpen: true, width: clamp(width, RIGHT_MIN, RIGHT_MAX) });
   const comments = review.notesOf(notesKey(reviewKey(selected ?? "", viewed), modeOf(selected, viewed))).comments.length;
 
-  const treeChanges = () => isFolderAt(selected) ? folderChanges(selected!) : <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} view={{ mode: diffMode, onMode: setDiffMode, onOpenFile: openFile }} />;
+  const treeChanges = () => isFolderAt(selected) ? folderChanges(selected!) : <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} view={{ modelServer, mode: diffMode, onMode: setDiffMode, onOpenFile: openFile }} />;
   return (
     <div ref={frame} className="ws-view">
       {folder &&
@@ -706,7 +706,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
                     {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} onContext={(hit) => attach(hit.repository, nameIn(hit.repository, hit.path), hit.start_line, hit.text.split("\n"))} />}
                     {right.panel === "ask" && <AskPanel key={asking.scope} state={asking} place={branchOf(place)} focusTurn={askTurn} onOpen={(worktree, citation) => openFile(worktree, citation.path, citation.start_line, citation)} onModelSettings={onModelSettings} />}
                     {right.panel === "changes" && (diffGroup && isShown ?
-                      <SessionChanges branches={agents.branches} key={groupKey} active={diffGroup.active} others={diffGroup.others} included={includedByTab[groupKey] ?? []} view={{ mode: diffMode, onMode: setDiffMode, onOpenFile: openFile, notes: review, onCompose: compose, seen, onSeen: (key, mark) => setSeen((all) => ({ ...all, [key]: mark })) }}
+                      <SessionChanges branches={agents.branches} key={groupKey} active={diffGroup.active} others={diffGroup.others} included={includedByTab[groupKey] ?? []} view={{ modelServer, mode: diffMode, onMode: setDiffMode, onOpenFile: openFile, notes: review, onCompose: compose, seen, onSeen: (key, mark) => setSeen((all) => ({ ...all, [key]: mark })) }}
                         onSession={(id) => { const session = sessions.find((item) => item.id === id); if (session) pickSession(session); }}
                         toggle={(id) => setIncludedByTab((all) => ({ ...all, [groupKey]: toggleSource(all[groupKey] ?? [], id) }))}>
                         {treeChanges()}

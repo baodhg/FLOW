@@ -72,7 +72,7 @@ export function ReviewFilesPanel({ branches, onBranch, view }: { branches: Branc
 }
 
 function WorkingChanges({ worktree, path, version, view, onWritten }: { worktree: string; path: string; version: unknown; view: ChangeView; onWritten: () => void }) {
-  const state = useLocalChanges(worktree, path, version, onWritten);
+  const state = useLocalChanges(worktree, path, version, onWritten, view.modelServer);
   const [opened, setOpened] = useState<string>();
   return <>
     <LocalChanges state={state} mode={view.mode} onMode={view.onMode} opened={opened} onOpen={setOpened} onOpenFile={(file) => view.onOpenFile(worktree, file)} />

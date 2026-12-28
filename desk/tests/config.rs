@@ -111,6 +111,8 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-discard-changes",
                 "allow-undo-discard",
                 "allow-commit-changes",
+                "allow-draft-commit-message",
+                "allow-stop-commit-draft",
                 "allow-read-branches",
                 "allow-run-git-action",
                 "allow-read-history",
