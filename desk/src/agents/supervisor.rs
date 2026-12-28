@@ -86,7 +86,7 @@ impl AgentSessionInfo {
     }
 }
 
-use crate::session_impact::{ClaudeChannel, Listener, SessionImpactRegistry};
+use crate::session_impact::{ClaudeChannel, Listener, Seat, SessionImpactRegistry};
 
 pub struct AgentSupervisor {
     impacts: SessionImpactRegistry,
@@ -120,6 +120,7 @@ enum ArchiveState {
 struct RunningAgent {
     impact_root: Option<PathBuf>,
     claude_channel: Option<ClaudeChannel>,
+    seat: Option<Seat>,
     #[cfg(test)]
     simulated_output: Option<flow_terminal::OutputActivity>,
     selection: crate::agent_launch::Selection,
@@ -198,6 +199,7 @@ impl Start<'_> {
     fn session(self, temporary: TemporaryFolder) -> RunningAgent {
         RunningAgent {
             claude_channel: None,
+            seat: None,
             impact_root: self.launch.codex_stdio.then_some(self.place.run_in),
             #[cfg(test)]
             simulated_output: None,
@@ -385,6 +387,8 @@ impl AgentSupervisor {
                     Error::new(ErrorCode::Internal, "cannot identify impact peer").caused_by(e)
                 })
                 .and_then(|pid| {
+                    let root = session.impact_root.as_ref().unwrap_or(&session.worktree);
+                    session.seat = Some(self.impacts.seat(id, root).map_err(failed)?);
                     if let Some(root) = &session.impact_root {
                         socket.serve(&self.impacts, id, root, pid).map_err(failed)
                     } else {
@@ -682,7 +686,9 @@ impl AgentSupervisor {
 
     pub(crate) fn disable_claude_channel(&self) {
         for session in self.sessions().values_mut() {
-            session.claude_channel = None;
+            if session.claude_channel.take().is_some() {
+                session.seat = None;
+            }
         }
     }
 
@@ -720,12 +726,8 @@ impl AgentSupervisor {
 
     pub fn session_diff(&self, id: u64, root: &Path) -> Result<crate::session_impact::SessionDiff> {
         let allowed = self.sessions().get(&id).is_some_and(|session| {
-            session.impact_root.as_deref() == Some(root)
-                || (session.worktree == root
-                    && session
-                        .claude_channel
-                        .as_ref()
-                        .is_some_and(ClaudeChannel::active))
+            session.keeps_diff()
+                && session.impact_root.as_ref().unwrap_or(&session.worktree) == root
         });
         require(allowed, ErrorCode::InvalidArgument, || {
             "session does not belong to this worktree".to_owned()
@@ -765,8 +767,19 @@ impl RunningAgent {
         self.setup.iter().chain(&self.archive)
     }
 
+    fn keeps_diff(&self) -> bool {
+        self.seat.is_some()
+            && self
+                .claude_channel
+                .as_ref()
+                .is_none_or(ClaudeChannel::active)
+    }
+
     fn discard_files(&mut self) {
         self.mcp_file = None;
+        if !self.keeps_diff() {
+            self.seat = None;
+        }
         self.claude_channel = None;
         self.temporary = None;
     }
@@ -855,11 +868,7 @@ impl RunningAgent {
         };
         AgentSessionInfo {
             codex_stdio: self.impact_root.is_some(),
-            session_diff: self.impact_root.is_some()
-                || self
-                    .claude_channel
-                    .as_ref()
-                    .is_some_and(ClaudeChannel::active),
+            session_diff: self.keeps_diff(),
             selection: self.selection.clone(),
             id,
             name: self.name.clone(),

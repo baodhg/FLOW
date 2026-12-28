@@ -611,7 +611,7 @@ pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()
         Some(Value::String(id)) if is_session_id(id) => source.map(|_| id.clone()),
         _ => Some(REDACTED.to_owned()),
     };
-    if event == "tool_progress"
+    if matches!(event, "tool_progress" | "working" | "done")
         && family == Some("claude")
         && let Err(error) = crate::session_impact::forward_claude(&session, &payload)
     {

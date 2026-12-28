@@ -48,19 +48,45 @@ pub struct LiveImpact {
 impl LiveImpact {
     pub(crate) fn abandon_tool(&mut self, thread: &str, item: &str) -> Result<(), Failure> {
         let session = self.sessions.get_mut(thread).ok_or(Failure::Identity)?;
-        if session.active.as_deref() != Some(item) || session.pending.len() != 1 {
-            return Err(Failure::Incomplete);
-        }
-        let pending = session.pending.get(item).ok_or(Failure::Incomplete)?;
-        let input = pending.input.as_ref().ok_or(Failure::Incomplete)?;
-        self.pending_bytes -= input.bytes()
+        let pending = session.pending.remove(item).ok_or(Failure::Incomplete)?;
+        self.pending_bytes -= pending.input.as_ref().map_or(0, TextChange::bytes)
             + pending
                 .patches
                 .iter()
                 .map(|(path, (action, diff))| path.len() + action.peer_bytes() + diff.len())
                 .sum::<usize>();
-        session.pending.remove(item);
-        session.active = None;
+        if session.pending.is_empty() {
+            session.active = None;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn absorb(&mut self, key: &str, text: Option<&str>) -> Result<(), Failure> {
+        if self.interrupted || self.writing(key) {
+            return Err(Failure::Unverified);
+        }
+        let file = self.files.get_mut(key).ok_or(Failure::Path)?;
+        if file.present.then_some(file.text.as_str()) == text {
+            return Ok(());
+        }
+        let after = text.unwrap_or_default();
+        safe_lines(&file.path, after)?;
+        let cost = self.retained - file.text.len() + after.len();
+        if cost > MAX_RETAINED {
+            return Err(Failure::Limit);
+        }
+        if file.version > 0 {
+            let target = Target {
+                tree: file.tree,
+                path: &file.path,
+            };
+            self.journal.absorb(target, self.item_count + 1, after)?;
+            self.item_count += 1;
+            file.version += 1;
+        }
+        file.present = text.is_some();
+        file.text = after.to_owned();
+        self.retained = cost;
         Ok(())
     }
 
@@ -114,6 +140,16 @@ impl LiveImpact {
         self.files
             .get(key)
             .is_some_and(|file| file.present.then_some(file.text.as_str()) == text)
+    }
+
+    pub(crate) fn expected(&self, thread: &str, item: &str, key: &str) -> Result<String, Failure> {
+        let file = self.files.get(key).ok_or(Failure::Path)?;
+        self.sessions
+            .get(thread)
+            .and_then(|session| session.pending.get(item))
+            .and_then(|pending| pending.input.as_ref())
+            .ok_or(Failure::Incomplete)?
+            .apply(file.present.then_some(file.text.as_str()))
     }
 
     pub(crate) fn present(&self, path: &str) -> Option<bool> {

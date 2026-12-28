@@ -105,3 +105,102 @@ pub(crate) fn verify(old: &[&str], new: &[&str], patch: &str) -> Result<Vec<Edit
     }
     Ok(edits)
 }
+
+const MAX_CELLS: usize = 4_000_000;
+
+pub(crate) fn between(old: &[&str], new: &[&str]) -> Vec<Edit> {
+    let head = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+    let tail = old[head..]
+        .iter()
+        .rev()
+        .zip(new[head..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let (a, b) = (&old[head..old.len() - tail], &new[head..new.len() - tail]);
+    if a.is_empty() && b.is_empty() {
+        return Vec::new();
+    }
+    let width = b.len() + 1;
+    if (a.len() + 1).saturating_mul(width) > MAX_CELLS {
+        return vec![Edit {
+            old: head..head + a.len(),
+            new: head..head + b.len(),
+        }];
+    }
+    let mut common = vec![0u16; (a.len() + 1) * width];
+    for i in (0..a.len()).rev() {
+        for j in (0..b.len()).rev() {
+            common[i * width + j] = if a[i] == b[j] {
+                common[(i + 1) * width + j + 1] + 1
+            } else {
+                common[(i + 1) * width + j].max(common[i * width + j + 1])
+            };
+        }
+    }
+    let mut edits = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() || j < b.len() {
+        let (from, to) = (i, j);
+        while i < a.len() || j < b.len() {
+            if i < a.len() && j < b.len() && a[i] == b[j] {
+                break;
+            }
+            if j == b.len()
+                || (i < a.len() && common[(i + 1) * width + j] >= common[i * width + j + 1])
+            {
+                i += 1;
+            } else {
+                j += 1;
+            }
+        }
+        if (from, to) != (i, j) {
+            edits.push(Edit {
+                old: head + from..head + i,
+                new: head + to..head + j,
+            });
+        }
+        while i < a.len() && j < b.len() && a[i] == b[j] {
+            i += 1;
+            j += 1;
+        }
+    }
+    edits
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn so_hai_bản_giữ_nguyên_các_dòng_chung_và_dựng_lại_đúng_bản_mới() {
+        let texts = [
+            "",
+            "a",
+            "a b c d",
+            "b c",
+            "a x c y d",
+            "d c b a",
+            "a a b a",
+            "x a b c d y",
+        ];
+        for old in texts {
+            for new in texts {
+                let old: Vec<_> = old.split_whitespace().collect();
+                let new: Vec<_> = new.split_whitespace().collect();
+                let mut built = Vec::new();
+                let mut start = 0;
+                for edit in between(&old, &new) {
+                    built.extend_from_slice(&old[start..edit.old.start]);
+                    assert_eq!(built.len(), edit.new.start);
+                    built.extend_from_slice(&new[edit.new.clone()]);
+                    start = edit.old.end;
+                }
+                built.extend_from_slice(&old[start..]);
+                assert_eq!(built, new);
+            }
+        }
+        let kept = between(&["a", "b", "c", "d"], &["a", "x", "c", "y", "d"]);
+        assert_eq!(kept.len(), 2);
+        assert_eq!((kept[0].old.clone(), kept[1].old.clone()), (1..2, 3..3));
+    }
+}

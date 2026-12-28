@@ -232,8 +232,9 @@ fn bảng_diff_tách_đúng_dòng_xóa_và_thêm_giữa_hai_tab() {
     assert!(registry.diff(3, &root).is_err());
     std::fs::write(root.join(PATH), "other\n").unwrap();
     let changed = registry.diff(1, &root).unwrap();
-    assert!(changed.files[0].problem.is_some());
+    assert_eq!(changed.files[0].problem, None);
     assert!(changed.files[0].added.is_empty() && changed.files[0].removed.is_empty());
+    assert!(changed.files[0].outside > 0);
 }
 
 fn file_event(
@@ -303,7 +304,8 @@ fn xóa_phải_mất_tệp_và_không_nhầm_với_tệp_trống() {
             assert_eq!(result, Ok(1));
             assert_eq!(registry.diff(1, &root).unwrap().files[0].removed.len(), 2);
             std::fs::write(root.join(PATH), "").unwrap();
-            assert!(registry.diff(1, &root).unwrap().files[0].problem.is_some());
+            let file = &registry.diff(1, &root).unwrap().files[0];
+            assert_eq!((file.status, file.outside), (None, 1));
         }
     }
 }
@@ -323,12 +325,13 @@ fn không_chấp_nhận_đích_chưa_đăng_ký_hoặc_đi_qua_liên_kết() {
     std::os::unix::fs::symlink(&root, root.join("alias")).unwrap();
     for path in [
         "alias/missing.txt",
-        "unknown/missing.txt",
+        "alias/unknown/missing.txt",
         ".env",
         "../outside",
     ] {
         assert!(snapshot(&root, path).is_err());
     }
+    assert_eq!(snapshot(&root, "unknown/missing.txt"), Ok(None));
 }
 
 #[test]
@@ -430,14 +433,9 @@ fn chuyển_tệp_tự_theo_dòng_còn_thuộc_phiên_và_từ_chối_phiên_kh�
         assert_eq!(file.status, Some("modified"));
         assert_eq!(file.added, [(2, "ONE".into())]);
         std::fs::write(&dest, BASE).unwrap();
-        assert!(
-            registry
-                .diff(1, &root)
-                .unwrap()
-                .files
-                .iter()
-                .any(|file| file.path == path && file.problem.is_some())
-        );
+        let report = registry.diff(1, &root).unwrap();
+        let file = report.files.iter().find(|file| file.path == path).unwrap();
+        assert!(file.added.is_empty() && file.outside > 0);
     }
 }
 

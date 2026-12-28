@@ -28,7 +28,7 @@ impl TextChange {
         }
     }
 
-    fn apply(&self, before: Option<&str>) -> Result<String, Failure> {
+    pub(super) fn apply(&self, before: Option<&str>) -> Result<String, Failure> {
         match self {
             Self::Write(text) => Ok(text.clone()),
             Self::Replace { old, new, all } => {
@@ -64,24 +64,32 @@ impl LiveImpact {
     pub(crate) fn begin_claude(
         &mut self,
         thread: &str,
-        item: &str,
+        turn: &str,
         hook: &serde_json::Value,
     ) -> Result<(), Failure> {
-        if self.interrupted
-            || hook["hook_event_name"] != "PreToolUse"
-            || hook["tool_use_id"] != item
-        {
+        if self.interrupted || hook["hook_event_name"] != "PreToolUse" {
             return Err(Failure::Unverified);
         }
-        let turn = |phase| EditEvent::Turn {
+        let boundary = |phase| EditEvent::Turn {
             thread,
-            turn: item,
+            turn,
             phase,
         };
         let unavailable = |_: u64, _: &str| Err(Failure::Incomplete);
-        self.handle(turn(Phase::Start), Actions::new(), None, unavailable)?;
-        if let Err(error) = self.claude_hook(thread, item, hook, unavailable) {
-            self.handle(turn(Phase::Finish), Actions::new(), None, unavailable)?;
+        let active = self
+            .sessions
+            .get(thread)
+            .ok_or(Failure::Identity)?
+            .active
+            .as_deref();
+        let opens = active != Some(turn);
+        if opens {
+            self.handle(boundary(Phase::Start), Actions::new(), None, unavailable)?;
+        }
+        if let Err(error) = self.claude_hook(thread, turn, hook, unavailable) {
+            if opens {
+                self.handle(boundary(Phase::Finish), Actions::new(), None, unavailable)?;
+            }
             return Err(error);
         }
         Ok(())

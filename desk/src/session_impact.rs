@@ -2,7 +2,7 @@ use crate::impact::{Failure, MAX_RETAINED, Scope, Target};
 use crate::live_impact::LiveImpact;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io;
 use std::os::unix::fs::MetadataExt;
@@ -14,9 +14,11 @@ mod claude;
 pub(crate) use claude::{ClaudeChannel, forward_claude};
 mod diff;
 pub(crate) use channel::Listener;
-pub use diff::SessionDiff;
+pub use diff::{MissedEdit, SessionDiff};
 #[cfg(test)]
 mod tests;
+
+const MAX_MISSED: usize = 16;
 
 #[derive(Default)]
 pub(crate) struct SessionImpactRegistry {
@@ -31,12 +33,43 @@ struct Group {
 #[derive(Default)]
 struct State {
     members: BTreeMap<u64, Option<u64>>,
+    seated: BTreeSet<u64>,
+    missed: BTreeMap<u64, Missed>,
     revision: u64,
     stream: LiveImpact,
     generation: u64,
 }
 
+#[derive(Default)]
+struct Missed {
+    total: usize,
+    edits: Vec<MissedEdit>,
+}
+
+pub(crate) struct Seat {
+    session: u64,
+    group: Arc<Group>,
+}
+
+impl Drop for Seat {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.group.state.lock() {
+            state.seated.remove(&self.session);
+            state.members.remove(&self.session);
+            state.missed.remove(&self.session);
+        }
+    }
+}
+
 impl State {
+    fn miss(&mut self, session: u64, path: String, reason: Failure) {
+        let missed = self.missed.entry(session).or_default();
+        missed.total += 1;
+        if missed.edits.len() < MAX_MISSED {
+            missed.edits.push(MissedEdit { path, reason });
+        }
+    }
+
     fn reset(&mut self) {
         self.generation += 1;
         self.revision += 1;
@@ -126,6 +159,18 @@ impl SessionImpactRegistry {
         })
     }
 
+    pub(crate) fn seat(&self, session: u64, root: &Path) -> io::Result<Seat> {
+        let group = self.member(session, root)?.group.clone();
+        let mut state = group
+            .state
+            .lock()
+            .map_err(|_| io::Error::other("impact registry unavailable"))?;
+        state.seated.insert(session);
+        state.members.insert(session, None);
+        drop(state);
+        Ok(Seat { session, group })
+    }
+
     pub(crate) fn join(&self, session: u64, root: &Path) -> io::Result<Link> {
         let member = self.member(session, root)?;
         Ok(Link::new(member.root.clone(), Route::Local(member)))
@@ -137,7 +182,9 @@ impl Drop for Member {
         let Ok(mut state) = self.group.state.lock() else {
             return;
         };
-        state.members.remove(&self.session);
+        if !state.seated.contains(&self.session) {
+            state.members.remove(&self.session);
+        }
         if self.generation == state.generation
             && self
                 .thread
@@ -172,6 +219,11 @@ impl Member {
         if let Request::Track { thread, path, text } = request {
             if self.thread.as_ref().is_some_and(|id| id != &thread) {
                 return Err(Failure::Identity);
+            }
+            let key = self.root.join(&path);
+            let key = key.to_str().ok_or(Failure::Path)?;
+            if state.stream.present(key).is_some() && !state.stream.writing(key) {
+                state.stream.absorb(key, text.as_deref())?;
             }
             state.stream.bind_snapshot(
                 self.session,
@@ -545,8 +597,12 @@ fn present(root: &Path, path: &str) -> Result<bool, Failure> {
     let mut target = root.to_owned();
     let mut parts = path.split('/').peekable();
     while let Some(part) = parts.next() {
-        if !target.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
-            return Err(Failure::Path);
+        match target.symlink_metadata() {
+            Ok(meta) if meta.is_dir() => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound && target != root => {
+                return Ok(false);
+            }
+            _ => return Err(Failure::Path),
         }
         target.push(part);
         if parts.peek().is_none() {
