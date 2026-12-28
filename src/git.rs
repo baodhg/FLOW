@@ -326,7 +326,7 @@ fn inspect_repository(path: &Path) -> std::result::Result<Repository, String> {
             Path::new(&worktree_path),
             &[
                 "status",
-                "--ignore-submodules=all",
+                "--ignore-submodules=dirty",
                 "--porcelain=v2",
                 "--branch",
             ],
@@ -508,7 +508,7 @@ pub(crate) fn diff_between(
         "--no-ext-diff",
         "--find-renames",
         "--no-relative",
-        "--ignore-submodules=all",
+        "--ignore-submodules=dirty",
         "--diff-filter=u",
         "--name-status",
         "-z",
@@ -537,7 +537,8 @@ pub(crate) fn diff_between(
         "--no-relative",
         "--src-prefix=a/",
         "--dst-prefix=b/",
-        "--ignore-submodules=all",
+        "--ignore-submodules=dirty",
+        "--submodule=short",
         "--diff-filter=u",
         "--unified=3",
     ];

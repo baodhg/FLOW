@@ -6,6 +6,7 @@ import type { AgentRequest } from "../agentWorkflow";
 import { baseName } from "../branchTrail";
 import { authorsOf, blocksOf, journalRows } from "../diffAuthors";
 import type { AuthoredFile } from "../diffAuthors";
+import { isImage, isSubmodule } from "../diffKinds";
 import { count } from "../format";
 import { AgentBrandIcon, BranchIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, CommitIcon, DiffView, IconButton, InlineIcon, OpenFileIcon, SendIcon, SplitIcon } from "../kit";
 import type { DiffMode, DiffOwner } from "../kit";
@@ -14,6 +15,7 @@ import type { DiffSource, Peer, SessionRow } from "../sessionDiff";
 import type { ReviewComment } from "../review";
 import { anchorOf, placeOf, quoteOf, requestText } from "../review";
 import { removeComment, restoreComment, saveDraft } from "../reviewNotes";
+import { ImageDiff } from "./ImageDiff";
 import { CommentCard, DraftCard, RemovedCard } from "./ReviewComments";
 import { notesKey, reviewKey } from "./ReviewContext";
 import type { ReviewSession } from "./useReviewNotes";
@@ -36,6 +38,7 @@ interface Reading {
   file?: DiffFile;
   authors: AuthoredFile[];
   notice?: string;
+  image?: { base: string };
   isFallback: boolean;
 }
 
@@ -82,8 +85,9 @@ async function readFile(source: DiffSource, { row, branch }: DiffEntry, loadGit:
   const { report, mode, fallback_reason } = git.data;
   const file = report.files.find((entry) => entry.path === path);
   const reason = report.omitted.find((entry) => entry.path === path)?.reason;
-  const notice = file ? undefined : reason ? "Git bỏ qua: " + (OMITTED_LABELS[reason] ?? reason) : report.truncated ? "Diff quá giới hạn" : "Git không có thay đổi ở tệp này";
-  return { value: { file, authors, notice, isFallback: mode !== "since_start" || fallback_reason !== null }, diff: git.data };
+  const image = isImage({ path, reason }) ? { base: report.merge_base } : undefined;
+  const notice = file || image ? undefined : reason ? "Git bỏ qua: " + (OMITTED_LABELS[reason] ?? reason) : report.truncated ? "Diff quá giới hạn" : "Git không có thay đổi ở tệp này";
+  return { value: { file, authors, notice, image, isFallback: mode !== "since_start" || fallback_reason !== null }, diff: git.data };
 }
 
 export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, loadGit, mode, onMode, onOpenFile, notes: session, onCompose, commitLabel, onCommit, isSeen, onSeen, children }: Props) {
@@ -231,7 +235,7 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
   const status = row && detailStatus(row.status, current?.file?.status);
   const guess = row && guessOf(row, source);
   const problem = row?.verified?.problem;
-  const canOpen = row && entry.branch === undefined && status?.status !== "deleted";
+  const canOpen = row && entry.branch === undefined && status?.status !== "deleted" && !isSubmodule(current?.file);
   const lineAt = block && shown?.rows.slice(block.first).find(({ newNumber }) => newNumber !== undefined)?.newNumber;
   const total = authors.reduce((sum, id) => ({ added: sum.added + shown!.counts.get(id)!.added, removed: sum.removed + shown!.counts.get(id)!.removed }), { added: 0, removed: 0 });
   return (
@@ -272,6 +276,7 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
           <div ref={stage} className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={!!entry && !current}>
             {loose.length > 0 && <div className="rv-inline">{loose}</div>}
             {!entry && <p className="sd-empty">Tệp không còn trong danh sách</p>}
+            {row && current?.image && <ImageDiff worktree={source.worktree} path={row.path} before={{ kind: "commit", commit: current.image.base }} after={entry.branch === undefined ? { kind: "worktree" } : { kind: "branch", branch: entry.branch }} isSplit={mode === "split"} version={row.changed_at} />}
             {shown && shown.rows.length > 0 && <div className="sd-body"><DiffView rows={shown.rows} headers={shown.headers} mode={mode} labels={LABELS} owners={owners} folds={shown.review && foldsOf(shown.review, entry?.branch === undefined ? { kind: "worktree" } : { kind: "branch", branch: entry.branch }, expansions)} cards={cards.size ? new Map([...cards].map(([at, nodes]): [number, ReactNode] => [at, <div className="rv-inline">{nodes}</div>])) : NO_CARDS} onComment={canComment ? (index) => comment(index) : undefined}
               span={range ? { ...range, head: selection!.head } : block && { ...block, head: block.first }} onPick={pick} /></div>}
           </div>

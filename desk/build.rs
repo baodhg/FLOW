@@ -44,6 +44,7 @@ const COMMANDS: &[&str] = &[
     "read_history",
     "read_commit",
     "read_version",
+    "read_image",
     "read_blame",
     "read_pull_request",
     "create_pull_request",

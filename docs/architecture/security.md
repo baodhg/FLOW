@@ -300,7 +300,7 @@ Cầu nối đọc bản tệp trong sandbox. Kênh chỉ chuyển mốc đã ch
 
 ### Ghi Git khi người dùng bấm
 
-Người dùng duyệt ngày 2026-12-28 theo [ADR-0026](../decisions/ADR-0026-git-actions-on-click.md). Hiện có `read_changes`, `stage_changes`, `unstage_changes`, `discard_changes`, `undo_discard`, `commit_changes`, `read_branches`, `read_history`, `read_commit`, `read_version`, `read_blame`, `read_pull_request`, `create_pull_request`, `merge_pull_request`, `open_pull_request` và `run_git_action`, chỉ cửa sổ `main` gọi được.
+Người dùng duyệt ngày 2026-12-28 theo [ADR-0026](../decisions/ADR-0026-git-actions-on-click.md). Hiện có `read_changes`, `stage_changes`, `unstage_changes`, `discard_changes`, `undo_discard`, `commit_changes`, `read_branches`, `read_history`, `read_commit`, `read_version`, `read_image`, `read_blame`, `read_pull_request`, `create_pull_request`, `merge_pull_request`, `open_pull_request` và `run_git_action`, chỉ cửa sổ `main` gọi được.
 
 - Trang chỉ gửi mã worktree, đường dẫn tương đối, số dòng cùng nội dung dòng, và nội dung commit. Trang không gửi tham số Git hay patch. Worktree phải nằm trong thư mục đang mở hoặc thư mục worktree đã chọn. Đường dẫn có `..`, tuyệt đối, thuộc `.git` hoặc đi qua liên kết tượng trưng bị từ chối. Git nhận đường dẫn ở chế độ nguyên văn, sau `--`.
 - Lõi đọc lại diff rồi tự dựng patch. Dòng được chọn phải còn đúng số và nội dung, không thì từ chối. Vì vậy dòng đã che không chọn được.
@@ -312,6 +312,7 @@ Người dùng duyệt ngày 2026-12-28 theo [ADR-0026](../decisions/ADR-0026-gi
 - `read_history` và `read_commit` chỉ đọc, dùng cách chạy Git của phần đọc diff. Mã commit phải là mã hex đầy đủ, đường dẫn lọc phải là đường dẫn tương đối trong repo. Diff của commit qua cùng bộ lọc tệp nhạy cảm và che bí mật như diff khác; lời nhắn commit hiện nguyên văn. Mỗi lần đọc tối đa 2.000 commit, diff bị cắt thì ghi rõ.
 - `read_blame` chỉ nhận tệp mà tab tệp đọc được, chạy tối đa 30 giây và chỉ trả mã commit, tác giả, thời điểm, tiêu đề; không trả email.
 - `read_version` trả nội dung một tệp ở đĩa, index, đầu một nhánh cục bộ hoặc một commit. Tệp nhạy cảm, tệp nhị phân, đường dẫn ra ngoài repo bị từ chối; dòng giống bí mật bị che và được đếm. Giới hạn 1 MB.
+- `read_image` theo cùng luật đường dẫn, từ chối liên kết và chỉ trả tệp có byte đầu của ảnh PNG, JPEG, GIF, WebP, ICO hoặc AVIF, tối đa 8 MB. Trang vẽ ảnh lên canvas nên chính sách nội dung không mở thêm nguồn ảnh.
 - Bốn lệnh về PR gọi `gh api` của người dùng, chỉ khi mở hộp PR hoặc bấm nút trong hộp; Desk không tự đọc lại theo giờ. Máy chủ, chủ sở hữu và tên repo lấy từ địa chỉ push, chỉ nhận chữ, số, `.`, `_`, `-`, và hiện trên menu cùng đầu hộp. Dữ liệu gửi đi là tên nhánh, tiêu đề, mô tả, nhánh nhận, mã commit và cách merge, truyền qua stdin. `gh` giữ thông tin đăng nhập; Desk không đọc.
 - Tạo PR đòi nhánh đã push đúng commit đang đứng. Merge gửi mã commit người dùng vừa xem, GitHub từ chối nếu nhánh đã có commit khác. Desk không bật auto-merge, không dùng quyền quản trị để vượt điều kiện và không xoá nhánh. `open_pull_request` chỉ mở trang PR của repo đó trong trình duyệt.
 - Nội dung PR và nhận xét từ GitHub hiện dạng chữ thuần, không dựng HTML hay Markdown.

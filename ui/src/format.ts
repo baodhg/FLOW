@@ -10,6 +10,12 @@ export interface Quantity {
 
 export const percent = (value: number, digits = 0): Quantity => ({ value: decimal(value, digits), unit: "%" });
 
+export function fileSize(bytes: number): Quantity {
+  if (bytes < 1000) return { value: count(bytes), unit: "B" };
+  if (bytes < 999_500) return { value: decimal(bytes / 1e3, 0), unit: "KB" };
+  return { value: decimal(bytes / 1e6, 1), unit: "MB" };
+}
+
 export function memorySize(bytes: number): Quantity {
   const mebibytes = bytes / 1024 ** 2;
   if (Math.round(mebibytes) < 1024) return { value: decimal(mebibytes, 0), unit: "MB" };

@@ -3,6 +3,7 @@ import type { ReactNode, KeyboardEvent } from "react";
 import type { Branches, GitAction, PendingOperation } from "../core";
 import type { BranchPurpose } from "../gitBranches";
 import { remotePlace, stashName } from "../gitBranches";
+import { isSubmodule } from "../diffKinds";
 import { count, exactTime } from "../format";
 import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, FileIcon, IconButton, LayersIcon, MenuButton, MinusIcon, MoreIcon, PlusIcon, PullRequestIcon, RefreshIcon, SendIcon, TrashIcon, UndoIcon } from "../kit";
 import { commitBlocker, isSecret, wholePick } from "../localChanges";
@@ -11,7 +12,7 @@ import type { DiffMode } from "../kit";
 import { HistoryDialog } from "./HistoryDialog";
 import { PullDialog } from "./PullDialog";
 import { BranchPicker, StashForm } from "./BranchPicker";
-import { LineCounts, OMITTED_LABELS, PathName, StatusLetter } from "./ReviewFiles";
+import { LineCounts, PathName, StatusLetter, omittedLabel } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 import type { LocalChangesState } from "./useLocalChanges";
 import "./localChanges.css";
@@ -176,6 +177,7 @@ function Section({ side, entries, state, opened, onOpen }: { side: ChangeSide; e
   const usual = isStaged ? entries : entries.filter((entry) => !isSecret(entry));
   const secret = entries.length - usual.length;
   const move = isStaged ? state.unstage : state.stage;
+  const droppable = usual.filter(({ file }) => !isSubmodule(file));
   const discard = (chosen: ChangeEntry[]) => {
     setAsked(undefined);
     void state.discardPicks(chosen.map(wholePick));
@@ -185,8 +187,8 @@ function Section({ side, entries, state, opened, onOpen }: { side: ChangeSide; e
     <section aria-label={TITLES[side]}>
       <div className="lc-title">
         <button type="button" className="rv-group" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><b>{TITLES[side]}</b></button>
-        {asked === ALL ? <Question onYes={() => discard(usual)} onNo={() => setAsked(undefined)} /> : <>
-          {!isStaged && <IconButton label="Bỏ mọi thay đổi" disabled={state.isBusy || usual.length === 0} onClick={() => setAsked(ALL)}><TrashIcon /></IconButton>}
+        {asked === ALL ? <Question onYes={() => discard(droppable)} onNo={() => setAsked(undefined)} /> : <>
+          {!isStaged && <IconButton label={droppable.length < usual.length ? `Bỏ mọi thay đổi, trừ ${usual.length - droppable.length} submodule` : "Bỏ mọi thay đổi"} disabled={state.isBusy || droppable.length === 0} onClick={() => setAsked(ALL)}><TrashIcon /></IconButton>}
           <IconButton label={isStaged ? "Bỏ stage tất cả" : secret > 0 ? `Stage tất cả, trừ ${secret} tệp giống bí mật` : "Stage tất cả"} disabled={state.isBusy || usual.length === 0} onClick={() => void move(usual.map(wholePick))}>{isStaged ? <MinusIcon /> : <PlusIcon />}</IconButton>
           <em>{count(entries.length)}</em>
         </>}
@@ -198,7 +200,7 @@ function Section({ side, entries, state, opened, onOpen }: { side: ChangeSide; e
               <button type="button" aria-haspopup="dialog" data-tip={entry.path}><FileIcon /><PathName path={entry.path} /></button>
               {asked === entry.path ? <Question onYes={() => discard([entry])} onNo={() => setAsked(undefined)} /> : <>
                 <span className="lc-actions" onClick={(event) => event.stopPropagation()}>
-                  {!isStaged && !entry.file?.old_path && <IconButton label={`Bỏ thay đổi ${entry.path}`} disabled={state.isBusy} onClick={() => setAsked(entry.path)}><TrashIcon /></IconButton>}
+                  {!isStaged && !entry.file?.old_path && !isSubmodule(entry.file) && <IconButton label={`Bỏ thay đổi ${entry.path}`} disabled={state.isBusy} onClick={() => setAsked(entry.path)}><TrashIcon /></IconButton>}
                   <IconButton label={`${isStaged ? "Bỏ stage" : "Stage"} ${entry.path}`} disabled={state.isBusy} onClick={() => void move([wholePick(entry)])}>{isStaged ? <MinusIcon /> : <PlusIcon />}</IconButton>
                 </span>
                 <EntryMark entry={entry} />
@@ -212,7 +214,7 @@ function Section({ side, entries, state, opened, onOpen }: { side: ChangeSide; e
 }
 
 function EntryMark({ entry }: { entry: ChangeEntry }) {
-  if (!entry.file) return <small className={isSecret(entry) ? "rv-warn" : undefined}>{OMITTED_LABELS[entry.reason!] ?? entry.reason}</small>;
+  if (!entry.file) return <small className={isSecret(entry) ? "rv-warn" : undefined}>{omittedLabel({ path: entry.path, reason: entry.reason! })}</small>;
   const { added, removed } = toReviewFile(entry.file);
   return <><LineCounts added={added} removed={removed} /><StatusLetter file={entry.file} /></>;
 }

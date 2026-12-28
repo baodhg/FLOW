@@ -4,6 +4,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::git;
 use flow_local::git_branches::{self, Branches, GitAction, GitOutcome};
@@ -364,6 +366,36 @@ pub fn read_version(
         let folder = folder_of(&selection, &agents, &worktree)?;
         Ok(Success {
             data: git_history::file_version(&folder, &path, &version)?,
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
+}
+
+#[derive(Serialize)]
+pub struct ShownImage {
+    pub media_type: &'static str,
+    pub bytes: usize,
+    pub base64: String,
+}
+
+#[tauri::command(async)]
+pub fn read_image(
+    worktree: String,
+    path: String,
+    version: FileVersion,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Success<Option<ShownImage>>> {
+    answer("read_image", |request| {
+        let folder = folder_of(&selection, &agents, &worktree)?;
+        let image = git_history::image_version(&folder, &path, &version)?;
+        Ok(Success {
+            data: image.map(|image| ShownImage {
+                media_type: image.media_type,
+                bytes: image.bytes.len(),
+                base64: STANDARD.encode(&image.bytes),
+            }),
             meta: request.meta(None, None),
             warnings: Vec::new(),
         })

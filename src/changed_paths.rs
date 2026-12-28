@@ -59,7 +59,7 @@ pub fn committed(worktree: &Path, from: &str, to: &str) -> Result<Vec<ChangedPat
             "--no-ext-diff",
             "--find-renames",
             "--no-relative",
-            "--ignore-submodules=all",
+            "--ignore-submodules=dirty",
             "--name-status",
             "-z",
             from,

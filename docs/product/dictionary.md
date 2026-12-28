@@ -243,6 +243,9 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `PullNote.is_resolved` | đúng hoặc sai | Chuỗi nhận xét đã đánh dấu giải quyết |
 | `Blame.commits` | danh sách `BlamedCommit` | Các commit đã viết những dòng của tệp |
 | `Blame.lines` | danh sách số nguyên hoặc null | Vị trí trong `commits` của từng dòng; null là dòng chưa commit |
+| `ShownImage.media_type` | chuỗi | Kiểu ảnh nhận theo byte đầu tệp: PNG, JPEG, GIF, WebP, ICO hoặc AVIF |
+| `ShownImage.bytes` | số nguyên | Cỡ tệp ảnh, tối đa 8 MB |
+| `ShownImage.base64` | chuỗi | Nội dung ảnh gửi sang trang |
 | `BlamedCommit.id` | chuỗi | Mã commit đầy đủ |
 | `BlamedCommit.author` | chuỗi | Tên tác giả |
 | `BlamedCommit.authored_at` | số nguyên | Giây Unix lúc viết commit |
@@ -254,7 +257,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `DiffReport.worktree` | chuỗi | Worktree được đọc |
 | `DiffReport.base_branch` | chuỗi | Gốc diff: `--base`, rồi `origin/HEAD`, `main`, `master`; diff theo điểm xuất phát dùng `start_point` hoặc `merge-base`, diff chưa commit dùng `HEAD` |
 | `DiffReport.merge_base` | chuỗi | Mã commit của merge-base giữa gốc và HEAD |
-| `DiffReport.files` | danh sách `DiffFile` | Tệp có diff đã lọc, gồm tệp văn bản mới chưa theo dõi |
+| `DiffReport.files` | danh sách `DiffFile` | Tệp có diff đã lọc, gồm tệp văn bản mới chưa theo dõi. Submodule đổi commit là một tệp có hai dòng `Subproject commit`; thay đổi chưa commit bên trong submodule không tính |
 | `DiffReport.omitted` | danh sách `OmittedFile` | Tệp đã đổi nhưng không hiện nội dung, kèm lý do |
 | `DiffReport.redacted_lines` | số nguyên | Số dòng diff bị che |
 | `DiffReport.truncated` | đúng hoặc sai | Diff đã chạm giới hạn kích thước |
@@ -694,6 +697,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `number` của `open_pull_request` | Số PR cần mở trong trình duyệt |
 | `path` của `read_blame` | Đường dẫn trong repo |
 | `path`, `version` của `read_version` | Đường dẫn trong repo và bản cần đọc: `kind` là `worktree`, `staged`, `branch` kèm `branch`, hoặc `commit` kèm `commit` |
+| `path`, `version` của `read_image` | Như `read_version`; trả `ShownImage`, hoặc null khi bản đó không có tệp |
 | `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |
 | `enabled` của `set_update_checks` | Lưu `update_checks` bằng false khi tắt, bỏ khoá khi bật. `read_update_settings`, `check_for_updates` và `open_release` không nhận tham số |
 | `output` của `watch_inbox` | Kênh nhận `InboxState` ngay khi gọi và mỗi khi có thay đổi |

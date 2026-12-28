@@ -1,0 +1,13 @@
+.im-diff { position: sticky; left: 0; display: grid; gap: 12px; width: 100cqw; padding: 12px 16px 16px; font: 13px var(--fl-font); }
+.im-diff[data-split] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.im-diff figure { display: flex; flex-direction: column; min-width: 0; margin: 0; }
+.im-diff figcaption { display: flex; align-items: baseline; gap: 10px; min-height: 24px; color: var(--fl-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.im-diff b { color: var(--fl-ink); font-size: 13px; font-weight: 600; }
+.im-diff figure > :is(div, p) { flex: 1; display: grid; place-items: center; min-height: 120px; margin: 0; padding: 16px; border-radius: 10px; background: var(--fl-sunken); box-shadow: var(--fl-well); color: var(--fl-muted); text-align: center; overflow-wrap: anywhere; }
+.im-diff canvas { max-width: 100%; max-height: 60vh; background: repeating-conic-gradient(color-mix(in srgb, var(--fl-muted) 22%, transparent) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
+.im-diff canvas[hidden] { display: none; }
+@container (max-width: 560px) {
+  .im-diff[data-split] { grid-template-columns: minmax(0, 1fr); }
+}
+:is(.rv-section, .hd-dialog) .im-diff figure > :is(div, p) { min-height: 240px; }
+:is(.rv-section, .hd-dialog) .im-diff canvas { max-height: 208px; }

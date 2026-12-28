@@ -116,6 +116,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-read-history",
                 "allow-read-commit",
                 "allow-read-version",
+                "allow-read-image",
                 "allow-read-blame",
                 "allow-read-pull-request",
                 "allow-create-pull-request",

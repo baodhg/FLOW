@@ -1,4 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io::{ErrorKind, Read};
 use std::path::{Component, Path};
 use std::time::Duration;
 
@@ -6,12 +8,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::git::{DiffReport, OmittedFile, diff_between, read};
-use crate::process::{EMPTY_TREE, run_git};
+use crate::process::{EMPTY_TREE, run_git, run_git_as_user};
 use crate::workspace::{REDACTED, diff_skip_reason, is_config_path, read_file, secret_lines};
 
 const FIELD: char = '\u{1f}';
 pub const MAX_COMMITS: usize = 2000;
+const IMAGE_LIMIT: Duration = Duration::from_secs(10);
+const MAX_IMAGE_BYTES: u64 = 8 * 1024 * 1024;
 const BLAME_LIMIT: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Image {
+    pub media_type: &'static str,
+    pub bytes: Vec<u8>,
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Commit {
@@ -177,28 +187,15 @@ pub fn file_version(worktree: &Path, path: &str, version: &FileVersion) -> Resul
     if let Some(reason) = diff_skip_reason(path) {
         return Err(refuse(reason));
     }
-    let revision = match version {
-        FileVersion::Worktree => {
-            let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
-            let (file, redacted_lines) = read_file(Path::new(top.trim_end_matches('\n')), path)?;
-            return Ok(FileText {
-                lines: file.lines,
-                redacted_lines,
-            });
-        }
-        FileVersion::Staged => ":0".to_owned(),
-        FileVersion::Commit { commit } => commit_id(worktree, commit)?,
-        FileVersion::Branch { branch } => {
-            let name = format!("refs/heads/{branch}");
-            let tip = read(worktree, &["show-ref", "--verify", "--hash", &name]);
-            let tip = tip.map_err(|_| refuse("the branch was not found"))?;
-            tip.trim_end().to_owned()
-        }
+    let Some(object) = object_of(worktree, path, version)? else {
+        let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
+        let (file, redacted_lines) = read_file(Path::new(top.trim_end_matches('\n')), path)?;
+        return Ok(FileText {
+            lines: file.lines,
+            redacted_lines,
+        });
     };
-    let text = read(
-        worktree,
-        &["cat-file", "blob", &format!("{revision}:{path}")],
-    )?;
+    let text = read(worktree, &["cat-file", "blob", &object])?;
     if text.contains('\0') {
         return Err(refuse("not_text"));
     }
@@ -218,6 +215,100 @@ pub fn file_version(worktree: &Path, path: &str, version: &FileVersion) -> Resul
         lines,
         redacted_lines,
     })
+}
+
+fn object_of(worktree: &Path, path: &str, version: &FileVersion) -> Result<Option<String>> {
+    let revision = match version {
+        FileVersion::Worktree => return Ok(None),
+        FileVersion::Staged => ":0".to_owned(),
+        FileVersion::Commit { commit } => commit_id(worktree, commit)?,
+        FileVersion::Branch { branch } => {
+            let name = format!("refs/heads/{branch}");
+            let tip = read(worktree, &["show-ref", "--verify", "--hash", &name]);
+            let tip = tip.map_err(|_| {
+                Error::new(
+                    ErrorCode::InvalidArgument,
+                    format!("branch {branch:?} was not found"),
+                )
+            })?;
+            tip.trim_end().to_owned()
+        }
+    };
+    Ok(Some(format!("{revision}:{path}")))
+}
+
+pub fn image_version(worktree: &Path, path: &str, version: &FileVersion) -> Result<Option<Image>> {
+    plain_path(path)?;
+    let refuse = |reason: &str| {
+        Error::new(
+            ErrorCode::InvalidArgument,
+            format!("{path:?} is not shown: {reason}"),
+        )
+    };
+    if let Some(reason) = diff_skip_reason(path) {
+        return Err(refuse(reason));
+    }
+    let unreadable = |error: anyhow::Error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot read the image").caused_by(error)
+    };
+    let bytes = if let Some(object) = object_of(worktree, path, version)? {
+        let named = ["rev-parse", "--verify", "--quiet", &object];
+        let Ok(blob) = read(worktree, &named) else {
+            return Ok(None);
+        };
+        let blob = blob.trim_end();
+        let size = read(worktree, &["cat-file", "-s", blob])?;
+        if size.trim_end().parse().unwrap_or(u64::MAX) > MAX_IMAGE_BYTES {
+            return Err(refuse("too_large"));
+        }
+        let args = ["cat-file", "blob", blob];
+        let done = run_git_as_user(&args, worktree, IMAGE_LIMIT, &[], &[]).map_err(unreadable)?;
+        require(done.success, ErrorCode::WorkspaceUnreadable, || {
+            done.stderr.trim().to_owned()
+        })?;
+        done.stdout
+    } else {
+        let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
+        let top = Path::new(top.trim_end_matches('\n')).canonicalize();
+        let file = top.map_err(|error| unreadable(error.into()))?.join(path);
+        let real = match file.canonicalize() {
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            real => real.map_err(|error| unreadable(error.into()))?,
+        };
+        if real != file || !file.is_file() {
+            return Err(refuse("not_a_file"));
+        }
+        let mut bytes = Vec::new();
+        fs::File::open(&file)
+            .and_then(|source| source.take(MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes))
+            .map_err(|error| unreadable(error.into()))?;
+        if bytes.len() as u64 > MAX_IMAGE_BYTES {
+            return Err(refuse("too_large"));
+        }
+        bytes
+    };
+    let media_type = media_type(&bytes).ok_or_else(|| refuse("not an image"))?;
+    Ok(Some(Image { media_type, bytes }))
+}
+
+fn media_type(bytes: &[u8]) -> Option<&'static str> {
+    let starts = |mark: &[u8]| bytes.starts_with(mark);
+    let boxed = |mark: &[u8]| bytes.get(8..12) == Some(mark);
+    if starts(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if starts(b"\xff\xd8\xff") {
+        Some("image/jpeg")
+    } else if starts(b"GIF87a") || starts(b"GIF89a") {
+        Some("image/gif")
+    } else if starts(b"RIFF") && boxed(b"WEBP") {
+        Some("image/webp")
+    } else if starts(b"\0\0\x01\0") {
+        Some("image/x-icon")
+    } else if bytes.get(4..8) == Some(b"ftyp") && boxed(b"avif") {
+        Some("image/avif")
+    } else {
+        None
+    }
 }
 
 pub fn blame(worktree: &Path, path: &str) -> Result<Blame> {

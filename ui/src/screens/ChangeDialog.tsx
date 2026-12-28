@@ -5,7 +5,9 @@ import { blocksOf } from "../diffAuthors";
 import { count } from "../format";
 import { BranchIcon, Button, ChevronDownIcon, CloseIcon, DiffView, IconButton, InlineIcon, MinusIcon, OpenFileIcon, PlusIcon, SplitIcon, TrashIcon } from "../kit";
 import type { DiffMode } from "../kit";
+import { isImage, isSubmodule } from "../diffKinds";
 import { linesPick, nearestKey, wholePick } from "../localChanges";
+import { ImageDiff } from "./ImageDiff";
 import { LocalChanges, Question } from "./LocalChanges";
 import { LineCounts, OMITTED_LABELS, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
@@ -112,7 +114,7 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, mode, onM
       if (move(event.key === "ArrowDown" ? 1 : -1)) requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>(".rv-file[aria-current] > button")?.focus());
     }
   };
-  const canOpen = entry && entry.file?.status !== "deleted";
+  const canOpen = entry && entry.file?.status !== "deleted" && !isSubmodule(entry.file);
   const lineAt = block && rows.slice(block.first).find(({ newNumber }) => newNumber !== undefined)?.newNumber;
   return createPortal(
     <dialog ref={dialog} className="sd-dialog" aria-label="Thay đổi chưa commit" onCancel={(event) => { event.preventDefault(); onClose(); }} onKeyDown={onKeyDown}
@@ -136,14 +138,15 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, mode, onM
             <i />
             {file && <LineCounts added={file.added} removed={file.removed} />}
             {isAsking && target ? <Question onYes={() => { setAsking(false); void state.discardPicks([target]); }} onNo={() => setAsking(false)} /> : <>
-              {!isStaged && !entry.file?.old_path && <IconButton label={`Bỏ ${what}`} disabled={isBlocked} onClick={() => setAsking(true)}><TrashIcon /></IconButton>}
+              {!isStaged && !entry.file?.old_path && !isSubmodule(entry.file) && <IconButton label={`Bỏ ${what}`} disabled={isBlocked} onClick={() => setAsking(true)}><TrashIcon /></IconButton>}
               <Button icon={isStaged ? <MinusIcon /> : <PlusIcon />} disabled={isBlocked} onClick={apply}>{isStaged ? "Bỏ stage" : "Stage"} {what}</Button>
             </>}
             {canOpen && <IconButton label="Mở tệp" onClick={() => { onClose(); onOpenFile(state.worktree, entry.path, lineAt); }}><OpenFileIcon /></IconButton>}
           </header>}
-          {entry?.reason && <p className="sd-notice" role="status">{OMITTED_LABELS[entry.reason] ?? entry.reason}</p>}
+          {entry?.reason && !isImage(entry) && <p className="sd-notice" role="status">{OMITTED_LABELS[entry.reason] ?? entry.reason}</p>}
           {expansions.problem && <p className="sd-notice" role="alert">{expansions.problem}</p>}
           <div ref={stage} className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={isBusy}>
+            {entry && isImage(entry) && <ImageDiff worktree={state.worktree} path={entry.path} before={isStaged ? (data?.head ? { kind: "commit", commit: data.head } : null) : { kind: "staged" }} after={{ kind: isStaged ? "staged" : "worktree" }} isSplit={mode === "split"} version={data} />}
             {file && rows.length > 0 && <div className="sd-body"><DiffView rows={rows} headers={file.headers} mode={mode} labels={LABELS} cards={NO_CARDS} folds={foldsOf(file, { kind: isStaged ? "staged" : "worktree" }, expansions)}
               span={chosen && { ...chosen, head: selection?.head ?? chosen.first }}
               onPick={(index, keepAnchor) => setSelection((before) => ({ anchor: keepAnchor && before && rows[before.anchor]?.hunk === rows[index]?.hunk ? before.anchor : index, head: index }))} /></div>}

@@ -395,6 +395,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/gitBranches.test.ts` | Test lọc nhánh, tạo nhánh mới và tên nơi nhận |
 | `ui/src/expandDiff.ts` | Chèn dòng đang ẩn vào diff, gộp khối và đối chiếu với bản tệp |
 | `ui/src/expandDiff.test.ts` | Test mở lên, mở xuống, gộp khối, cuối tệp và tệp đã đổi |
+| `ui/src/diffKinds.ts` | Nhận ra ảnh và con trỏ submodule trong diff |
+| `ui/src/diffKinds.test.ts` | Test nhận ảnh theo đuôi và lý do, con trỏ submodule |
+| `ui/src/screens/ImageDiff.tsx` | Vẽ ảnh trước và sau lên canvas, nêu kích thước hoặc lý do không vẽ được |
+| `ui/src/screens/imageDiff.css` | Trình bày ảnh trước và sau |
 | `ui/src/screens/useExpansions.ts` | Đọc bản tệp và nhớ phần đã mở của từng diff |
 | `ui/src/pullRequest.ts` | Điều kiện tạo và merge PR, thứ tự check, nội dung nháp |
 | `ui/src/pullRequest.test.ts` | Test điều kiện chặn, cảnh báo trước khi merge và nội dung nháp |
