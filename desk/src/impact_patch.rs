@@ -106,6 +106,58 @@ pub(crate) fn verify(old: &[&str], new: &[&str], patch: &str) -> Result<Vec<Edit
     Ok(edits)
 }
 
+pub(crate) enum Side {
+    Before,
+    After(String),
+}
+
+pub(crate) fn rewind(text: &str, patch: &str) -> Option<Side> {
+    let lines: Vec<_> = text.lines().collect();
+    let mut earlier = Vec::with_capacity(lines.len());
+    let (mut is_before, mut is_after) = (true, true);
+    let (mut start, mut before_end) = (0, 0);
+    let mut rows = patch.lines();
+    while let Some(row) = rows.next() {
+        let hunk = header(row)?;
+        let (mut old, mut new) = (Vec::new(), Vec::new());
+        while old.len() < hunk.old.len() || new.len() < hunk.new.len() {
+            let row = rows.next()?;
+            match row.split_at_checked(1)? {
+                (" ", line) => {
+                    old.push(line);
+                    new.push(line);
+                }
+                ("-", line) => old.push(line),
+                ("+", line) => new.push(line),
+                _ => return None,
+            }
+        }
+        before_end = hunk.old.end;
+        is_before &= lines.get(hunk.old.clone()) == Some(&old[..]);
+        is_after &= lines.get(hunk.new.clone()) == Some(&new[..]);
+        if is_after {
+            earlier.extend_from_slice(lines.get(start..hunk.new.start)?);
+            is_after = earlier.len() == hunk.old.start;
+            earlier.extend_from_slice(&old);
+            start = hunk.new.end;
+        }
+    }
+    let reaches_end = patch
+        .lines()
+        .next_back()
+        .is_some_and(|row| !row.starts_with(' '));
+    if is_before && is_after && reaches_end && before_end == lines.len() {
+        return Some(Side::Before);
+    }
+    if is_after && !patch.is_empty() {
+        earlier.extend_from_slice(&lines[start..]);
+        return Some(Side::After(
+            earlier.iter().flat_map(|line| [*line, "\n"]).collect(),
+        ));
+    }
+    is_before.then_some(Side::Before)
+}
+
 const MAX_CELLS: usize = 4_000_000;
 
 pub(crate) fn between(old: &[&str], new: &[&str]) -> Vec<Edit> {
@@ -170,6 +222,38 @@ pub(crate) fn between(old: &[&str], new: &[&str]) -> Vec<Edit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nhận_ra_tệp_đang_ở_bản_trước_hay_bản_sau_của_bản_vá() {
+        for (before, after, patch) in [
+            (
+                "a\nb\nc\n",
+                "a\nB\nc\n",
+                "@@ -1,3 +1,3 @@\n a\n-b\n+B\n c\n",
+            ),
+            ("a\nb\n", "a\n", "@@ -1,2 +1 @@\n a\n-b\n"),
+            ("a\n", "a\nb\n", "@@ -1 +1,2 @@\n a\n+b\n"),
+            ("a\nb\n", "b\n", "@@ -1,2 +1 @@\n-a\n b\n"),
+            ("a\n", "", "@@ -1 +0,0 @@\n-a\n"),
+            ("", "a\n", "@@ -0,0 +1 @@\n+a\n"),
+            (
+                "a\nb\nc\nd\ne\nf\n",
+                "A\nb\nc\nd\ne\nf\ng\n",
+                "@@ -1,2 +1,2 @@\n-a\n+A\n b\n@@ -6 +6,2 @@\n f\n+g\n",
+            ),
+        ] {
+            assert!(
+                matches!(rewind(before, patch), Some(Side::Before)),
+                "{patch}"
+            );
+            assert!(
+                matches!(rewind(after, patch), Some(Side::After(text)) if text == before),
+                "{patch}"
+            );
+        }
+        assert!(rewind("x\n", "@@ -1 +1 @@\n-a\n+b\n").is_none());
+        assert!(rewind("b\n", "@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n").is_none());
+    }
 
     #[test]
     fn so_hai_bản_giữ_nguyên_các_dòng_chung_và_dựng_lại_đúng_bản_mới() {

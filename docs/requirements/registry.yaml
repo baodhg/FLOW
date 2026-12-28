@@ -631,7 +631,7 @@ requirements:
       - Lần sửa không ghi nhận được phải được đếm và nêu tệp cùng lý do.
       - Phiên kết thúc vẫn xem được diff tới khi đóng phiên. Dữ liệu chỉ nằm trong bộ nhớ.
       - "Chưa có: gán thay đổi của lệnh shell cho phiên, biết phiên nào đã commit hoặc đổi nhánh, tách riêng agent con trong một phiên. Các phần này cần mở rộng REQ-036 và ADR-0016 trước khi làm."
-    evidence: [desk/src/session_impact.rs, desk/src/session_impact/claude.rs, desk/src/session_impact/diff.rs, desk/src/impact.rs, desk/src/live_impact.rs, src/git.rs, tests/git.rs, ui/src/sessionDiff.ts, ui/src/sessionDiff.test.ts, ui/src/screens/SessionChanges.tsx]
+    evidence: [desk/src/session_impact.rs, desk/src/session_impact/baseline.rs, desk/src/session_impact/claude.rs, desk/src/session_impact/diff.rs, desk/src/impact.rs, desk/src/live_impact.rs, src/git.rs, tests/git.rs, ui/src/sessionDiff.ts, ui/src/sessionDiff.test.ts, ui/src/screens/SessionChanges.tsx]
 
   - id: REQ-049
     title: Làm các việc Git và PR ngay trong Desk

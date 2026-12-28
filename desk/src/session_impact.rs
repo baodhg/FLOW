@@ -10,6 +10,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
+mod baseline;
 mod channel;
 mod claude;
 pub(crate) use claude::{ClaudeChannel, forward_claude};
@@ -301,7 +302,7 @@ impl Member {
                 }
                 state.revision += 1;
                 if frame["method"] == "item/started" {
-                    refresh_stale(&mut state.stream, &self.root, &frame)?;
+                    refresh_changed(&mut state.stream, &self.root, &frame)?;
                 }
                 let result = state.stream.receive_value(&frame, |_, path| {
                     after.remove(path).ok_or(Failure::Incomplete)
@@ -391,20 +392,34 @@ impl Member {
     }
 }
 
-fn refresh_stale(stream: &mut LiveImpact, root: &Path, frame: &Value) -> Result<(), Failure> {
-    let changes = frame["params"]["item"]["changes"].as_array();
-    for file in changes.into_iter().flatten() {
-        for name in [&file["path"], &file["kind"]["move_path"]] {
-            if let Some(key) = name.as_str()
-                && stream.is_stale(key)
-                && !stream.writing(key)
-                && let Some(path) = Path::new(key)
-                    .strip_prefix(root)
-                    .ok()
-                    .and_then(Path::to_str)
-            {
-                stream.refresh(key, snapshot(root, path)?.as_deref())?;
-            }
+fn refresh_changed(stream: &mut LiveImpact, root: &Path, frame: &Value) -> Result<(), Failure> {
+    use crate::edit_event::{Action, Actions, EditEvent, decode};
+    let mut actions = Actions::new();
+    let Some(EditEvent::Files { files, .. }) = decode(frame, Some(&mut actions))? else {
+        return Ok(());
+    };
+    let started = frame["params"]["item"]["startedAtMs"].as_u64();
+    for file in files {
+        let key = file.path;
+        let Some(path) = Path::new(key)
+            .strip_prefix(root)
+            .ok()
+            .and_then(Path::to_str)
+            .filter(|_| stream.present(key).is_some() && !stream.writing(key))
+        else {
+            continue;
+        };
+        let action = actions.get(key).unwrap_or(&Action::Update);
+        if stream.is_stale(key) {
+            let mut read = |path: &str| snapshot(root, path);
+            let before = baseline::baseline(root, &file, action, started, &mut read)?;
+            stream.refresh(key, before.as_deref())?;
+        } else if matches!(action, Action::Update)
+            && let Ok(Some(text)) = snapshot(root, path)
+            && !stream.matches_snapshot(key, Some(&text))
+            && let Some(before) = baseline::settled(text, file.diff)
+        {
+            stream.absorb(key, Some(&before))?;
         }
     }
     Ok(())
@@ -547,6 +562,7 @@ impl Link {
         } else if !self.tracking() {
             return Err(Failure::Incomplete);
         }
+        let started = frame["params"]["item"]["startedAtMs"].as_u64();
         for file in &files {
             if let Some(Action::MoveFrom(dest)) = actions.get(file.path)
                 && !file.diff.ends_with(&format!("\n\nMoved to: {dest}"))
@@ -560,21 +576,17 @@ impl Link {
             }
             let path = self.relative(file.path)?;
             let action = actions.get(file.path).unwrap_or(&Action::Update);
-            let before = if action.before() {
-                if self.tracking() {
-                    match self.follow(&path, true) {
-                        Ok(()) => continue,
-                        Err(Failure::Path) => {}
-                        Err(error) => return Err(error),
-                    }
+            if action.before() && self.tracking() {
+                match self.follow(&path, true) {
+                    Ok(()) => continue,
+                    Err(Failure::Path) => {}
+                    Err(error) => return Err(error),
                 }
-                Some(read(&path)?.ok_or(Failure::Revision)?)
-            } else {
-                if present(&self.root, &path)? {
-                    return Err(Failure::Path);
-                }
-                None
-            };
+            }
+            let before = baseline::baseline(&self.root, &file, action, started, &mut read)?;
+            if before.is_some() != action.before() {
+                return Err(Failure::Revision);
+            }
             if self.track(thread, &path, before.as_deref())? && self.start.is_none() {
                 return Err(Failure::Unverified);
             }
