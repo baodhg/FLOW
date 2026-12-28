@@ -298,6 +298,7 @@ For Desk:
 
 - Cloud agents you run send code to their providers. Desk names the provider for each agent, and the [adapter table](#agent-adapters-available-today) lists them. MCP servers you add can also receive data.
 - Desk checks github.com for a new version by default. It does not send your version, operating system or a machine ID, and you can turn the check off.
+- While its window is visible, Desk reads the pull request and CI state of the branch you are viewing from github.com through your `gh` login. GitHub sees the repository, the branch name and the pushed commit IDs. You can turn this off.
 - Settings and up to 200 inbox items are stored on your machine. Terminal content stays in memory.
 
 FLOW Harness is optional. With it, context includes your project's rules, plans and memory.

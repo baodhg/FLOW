@@ -29,5 +29,6 @@
 | [ADR-0023](ADR-0023-declaration-chunks.md) | Cắt đoạn theo khai báo và cộng điểm tên định danh | Đã chốt |
 | [ADR-0025](ADR-0025-local-agents-in-sandbox.md) | M4 là agent dùng model tại máy chạy trong Desk, có sandbox | Đã chốt |
 | [ADR-0026](ADR-0026-git-actions-on-click.md) | Desk ghi Git và nối remote khi người dùng bấm | Đã chốt |
+| [ADR-0027](ADR-0027-watch-pull-requests.md) | Desk tự đọc PR và CI của nhánh đang xem | Đã chốt |
 
 Thêm ADR: lấy số kế tiếp, giữ các mục Bối cảnh, Quyết định, Hệ quả, thêm một dòng vào bảng này. Thay một quyết định thì viết ADR mới và đổi trạng thái bản cũ thành `Đã thay thế`.

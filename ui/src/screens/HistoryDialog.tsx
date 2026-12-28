@@ -17,7 +17,9 @@ import { toReviewFile } from "./reviewFile";
 import { useAnswer } from "./useReview";
 import { foldsOf, useExpansions } from "./useExpansions";
 import type { Expansions } from "./useExpansions";
+import { CheckMark } from "./PullParts";
 import type { LocalChangesState } from "./useLocalChanges";
+import { useCommitChecks } from "./usePullWatch";
 import "./sessionDiffDialog.css";
 import "./historyDialog.css";
 
@@ -50,6 +52,7 @@ export function HistoryDialog({ state, mode, onMode, onAct, onClose, start }: Pr
   const [kept, setKept] = useState<{ commits: Commit[]; has_more: boolean }>();
   if (found.data && found.data !== kept) setKept(found.data);
   const commits = kept?.commits ?? [];
+  const { value: states, failure } = useCommitChecks(state, commits);
   const graph = useMemo(() => (path ? undefined : commitGraph(commits)), [commits, path]);
   const width = Math.max(0, ...(graph ?? []).map((row) => row.width));
   const listed = commits.findIndex(({ id }) => id === picked);
@@ -80,6 +83,7 @@ export function HistoryDialog({ state, mode, onMode, onAct, onClose, start }: Pr
           <span className="sd-branch"><BranchIcon /><b>{data?.branch ?? "HEAD tách rời"}</b></span>
           {path && <span className="hd-path"><PathName path={path} /><IconButton label="Bỏ lọc theo tệp" onClick={() => setPath(undefined)}><CloseIcon /></IconButton></span>}
           <i />
+          {failure !== undefined && <small className="hd-ci" role="img" aria-label={failureReason(failure)} data-tip={failureReason(failure)}>CI —</small>}
           <SegmentedControl label="Phạm vi" value={scope} onChange={(next) => { setScope(next); setLimit(PAGE); }} options={[{ value: "here", label: "Nhánh này" }, { value: "all", label: "Mọi nhánh" }]} />
           <IconButton label={mode === "inline" ? "Xem hai bên" : "Xem một cột"} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>{mode === "inline" ? <SplitIcon /> : <InlineIcon />}</IconButton>
           <IconButton label="Đóng" shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
@@ -93,6 +97,7 @@ export function HistoryDialog({ state, mode, onMode, onAct, onClose, start }: Pr
                 <b data-tip-overflow="">{item.subject}</b>
                 <small>{item.refs.map((name) => <em key={name}>{name}</em>)}<span>{item.author}</span><time data-tip={exactTime(item.authored_at * 1000)}>{shortAge(item.authored_at * 1000)}</time></small>
               </span>
+              {states?.has(item.id) && <CheckMark state={states.get(item.id)!} />}
             </button>
           ))}
           {kept && commits.length === 0 && <p className="lc-empty">Chưa có commit</p>}

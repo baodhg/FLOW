@@ -1,4 +1,4 @@
-import type { AgentFamily, AgentHookStatus, AgentList, AgentSession, BranchStatus, CheckState, ConfiguredAgent, ExactHit, FileList, LocalChanges, Success, WorktreeList } from "../src/core";
+import type { AgentFamily, AgentHookStatus, AgentList, AgentSession, BranchStatus, CheckState, ConfiguredAgent, ExactHit, FileList, LocalChanges, PullRequests, Success, WorktreeList } from "../src/core";
 import { fakeAgentHooks } from "./fake/agent-hooks";
 import { attachCommand, handlers as worktreeSetupHandlers, infoOf, setupConfig, startCommand, withCommands } from "./fake/worktree-setup";
 import { changes as plainFolderChanges, plainFolder } from "./fake/plain-folder";
@@ -19,6 +19,19 @@ const fakeSteps = (names: string[], last: CheckState) => ({
 const fakeCommits = [["d", ["c", "b"], "Merge branch 'feat/login'"], ["c", ["a"], "fix: timeout"], ["b", ["a"], "feat: retry login"], ["a", [], "chore: start"]].map(([id, parents, subject], at) => ({
   id: String(id).repeat(40), parents: (parents as string[]).map((parent) => parent.repeat(40)), author: "Preview", authored_at: 1766900000 - at * 3600, refs: at === 0 ? ["main"] : [], subject: String(subject),
 }));
+let watchesPulls = true;
+const pullRequests = (worktree: string): PullRequests => ({
+  place: "github.com/baodhg/FLOW", branch: branchName(worktree), default_base: "main", methods: ["squash" as const, "rebase" as const], subjects: ["feat(login): thử lại ba lần"],
+  latest: {
+    number: 42, title: "feat(login): thử lại ba lần", body: "Thử lại khi máy chủ bận.", state: "open" as const, is_draft: false, base: "main", head: "eb19188", merge_state: "unstable", review: "changes_requested", added: 12, removed: 3, changed_files: 2,
+    checks: [
+      { name: "check (ubuntu-latest)", workflow: "ci", state: "passed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:01:23Z", ...fakeSteps(["Set up job", "Run cargo fmt", "Run cargo test"], "passed") },
+      { name: "desk", workflow: "ci", state: "running" as const, started_at: "2026-12-28T10:00:00Z", completed_at: null, ...fakeSteps(["Set up job", "Run npm test"], "running") },
+      { name: "lint", workflow: "ci", state: "failed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:00:08Z", ...fakeSteps(["Set up job", "Run clippy"], "failed") },
+    ],
+    notes: [{ author: "an", written_at: "2026-12-28T10:30:00Z", text: "Nên giới hạn tổng thời gian chờ.", verdict: null, path: "src/login.ts", line: 12, is_resolved: false }], omitted: 0,
+  },
+});
 const localChanges = (worktree: string): LocalChanges => ({
   branch: branchName(worktree), head: "eb19188", upstream: "origin/main", ahead: 2, behind: 1, pending: null, conflicts: [], staged_revision: "preview",
   staged: localReport(worktree, [oneLine("src/login.ts", "return retry(3);", "return retry(5);")]),
@@ -402,18 +415,11 @@ const handlers: Record<string, Handler> = {
     const found = fakeCommits.find(({ id }) => id === commit) ?? fakeCommits[0]!;
     return success({ commit: found, message: found.subject, diff: localReport(String(worktree), [oneLine("src/login.ts", "return retry(3);", "return retry(5);")]) });
   },
-  read_pull_request: ({ worktree }) => ({
-    place: "github.com/baodhg/FLOW", branch: branchName(String(worktree)), default_base: "main", methods: ["squash" as const, "rebase" as const], subjects: ["feat(login): thử lại ba lần"],
-    latest: {
-      number: 42, title: "feat(login): thử lại ba lần", body: "Thử lại khi máy chủ bận.", state: "open" as const, is_draft: false, base: "main", head: "eb19188", merge_state: "unstable", review: "changes_requested", added: 12, removed: 3, changed_files: 2,
-      checks: [
-        { name: "check (ubuntu-latest)", workflow: "ci", state: "passed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:01:23Z", ...fakeSteps(["Set up job", "Run cargo fmt", "Run cargo test"], "passed") },
-        { name: "desk", workflow: "ci", state: "running" as const, started_at: "2026-12-28T10:00:00Z", completed_at: null, ...fakeSteps(["Set up job", "Run npm test"], "running") },
-        { name: "lint", workflow: "ci", state: "failed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:00:08Z", ...fakeSteps(["Set up job", "Run clippy"], "failed") },
-      ],
-      notes: [{ author: "an", written_at: "2026-12-28T10:30:00Z", text: "Nên giới hạn tổng thời gian chờ.", verdict: null, path: "src/login.ts", line: 12, is_resolved: false }], omitted: 0,
-    },
-  }),
+  read_pull_request: ({ worktree }) => pullRequests(String(worktree)),
+  read_pull_watch: () => watchesPulls,
+  set_pull_watch: ({ enabled }) => (watchesPulls = Boolean(enabled)),
+  poll_pull_request: ({ worktree }) => (watchesPulls ? pullRequests(String(worktree)) : null),
+  read_commit_checks: ({ commits }) => (watchesPulls ? (commits as string[]).map((commit, index) => ({ commit, state: (["running", "passed", "failed", "passed"] as const)[index % 4]! })) : []),
   create_pull_request: () => 43,
   merge_pull_request: () => null,
   open_pull_request: () => null,

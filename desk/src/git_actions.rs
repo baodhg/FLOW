@@ -14,7 +14,7 @@ use flow_local::git_history::{self, Blame, CommitDetail, FileText, FileVersion, 
 use flow_local::git_write::{self, Changes, Discarded, Pick, Writer};
 use flow_local::output::Success;
 use flow_local::process;
-use flow_local::pull_requests::{Forge, MergeMethod, NewPullRequest, PullRequests};
+use flow_local::pull_requests::{CommitCheck, Forge, MergeMethod, NewPullRequest, PullRequests};
 use flow_local::runtime::{LlamaServer, StopHandle};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime, State};
@@ -23,6 +23,7 @@ use crate::agents::AgentRuntime;
 use crate::commands::{Answer, answer};
 use crate::folder::Selection;
 use crate::places::Place;
+use crate::settings::SettingsFile;
 
 const MAX_DISCARDS: usize = 20;
 
@@ -209,18 +210,17 @@ pub fn read_branches(
     })
 }
 
-async fn forge<R: Runtime, T: Send + 'static>(
+async fn with_folder<R: Runtime, T: Send + 'static>(
     command: &'static str,
     app: AppHandle<R>,
     worktree: String,
-    run: impl FnOnce(&Forge<'_>) -> Result<T> + Send + 'static,
+    run: impl FnOnce(&Path, &[(&str, &str)]) -> Result<T> + Send + 'static,
 ) -> Answer<T> {
     let done = tauri::async_runtime::spawn_blocking(move || {
         let agents = app.state::<AgentRuntime>();
         let folder = folder_of(&app.state::<Selection>(), &agents, &worktree)?;
         let path = agents.registry.path.login().map(|path| ("PATH", path));
-        let environment = path.into_iter().collect::<Vec<_>>();
-        run(&Forge::open(&folder, &environment)?)
+        run(&folder, &path.into_iter().collect::<Vec<_>>())
     })
     .await;
     answer(command, |_| {
@@ -230,12 +230,78 @@ async fn forge<R: Runtime, T: Send + 'static>(
     })
 }
 
+async fn forge<R: Runtime, T: Send + 'static>(
+    command: &'static str,
+    app: AppHandle<R>,
+    worktree: String,
+    run: impl FnOnce(&Forge<'_>) -> Result<T> + Send + 'static,
+) -> Answer<T> {
+    with_folder(command, app, worktree, |folder, environment| {
+        run(&Forge::open(folder, environment)?)
+    })
+    .await
+}
+
+async fn watched<R: Runtime, T: Default + Send + 'static>(
+    command: &'static str,
+    app: AppHandle<R>,
+    worktree: String,
+    run: impl FnOnce(&Forge<'_>) -> Result<T> + Send + 'static,
+) -> Answer<T> {
+    match app.state::<SettingsFile>().pull_watch() {
+        Ok(true) => {}
+        off => return answer(command, |_| off.map(|_| T::default())),
+    }
+    with_folder(
+        command,
+        app,
+        worktree,
+        |folder, environment| match Forge::watched(folder, environment)? {
+            Some(forge) => run(&forge),
+            None => Ok(T::default()),
+        },
+    )
+    .await
+}
+
 #[tauri::command]
 pub async fn read_pull_request<R: Runtime>(
     worktree: String,
     app: AppHandle<R>,
 ) -> Answer<PullRequests> {
     forge("read_pull_request", app, worktree, |forge| forge.read()).await
+}
+
+#[tauri::command(async)]
+pub fn read_pull_watch(settings: State<'_, SettingsFile>) -> Answer<bool> {
+    answer("read_pull_watch", |_| settings.pull_watch())
+}
+
+#[tauri::command(async)]
+pub fn set_pull_watch(enabled: bool, settings: State<'_, SettingsFile>) -> Answer<bool> {
+    answer("set_pull_watch", |_| {
+        settings.set_pull_watch(enabled).map(|()| enabled)
+    })
+}
+
+#[tauri::command]
+pub async fn poll_pull_request<R: Runtime>(
+    worktree: String,
+    app: AppHandle<R>,
+) -> Answer<Option<PullRequests>> {
+    watched("poll_pull_request", app, worktree, |forge| forge.poll()).await
+}
+
+#[tauri::command]
+pub async fn read_commit_checks<R: Runtime>(
+    worktree: String,
+    commits: Vec<String>,
+    app: AppHandle<R>,
+) -> Answer<Vec<CommitCheck>> {
+    watched("read_commit_checks", app, worktree, move |forge| {
+        forge.commit_checks(&commits)
+    })
+    .await
 }
 
 #[tauri::command]

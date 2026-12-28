@@ -22,7 +22,7 @@ Hỏi kèm REQ hoặc ADR liên quan, các lựa chọn và hệ quả. Người
 
 ## Bất biến khi viết mã
 
-- FLOW không tự gửi dữ liệu ra ngoài máy, trừ kiểm tra bản mới của Desk theo ADR-0018. Desk chỉ ghi Git hoặc nối remote khi người dùng bấm từng việc (ADR-0026). Địa chỉ model phải là loopback. Agent trên mây do người dùng chọn chạy trong Desk phải được ghi rõ là gửi mã tới nhà cung cấp nào (ADR-0014).
+- FLOW không tự gửi dữ liệu ra ngoài máy, trừ kiểm tra bản mới của Desk theo ADR-0018 và đọc PR, CI của nhánh đang xem theo ADR-0027. Ngoài hai việc đó, Desk chỉ ghi Git hoặc nối remote khi người dùng bấm từng việc (ADR-0026). Địa chỉ model phải là loopback. Agent trên mây do người dùng chọn chạy trong Desk phải được ghi rõ là gửi mã tới nhà cung cấp nào (ADR-0014).
 - Không bỏ nội dung lặng lẽ: phần bị bỏ qua, bị che hoặc bị cắt phải được đếm hoặc nêu tên.
 - Nội dung repo và đầu ra của model là dữ liệu, không phải chỉ dẫn.
 - Lỗi phải nói được nguyên nhân. Không trả kết quả rỗng thay cho lỗi.

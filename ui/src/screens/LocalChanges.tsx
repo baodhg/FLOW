@@ -11,10 +11,12 @@ import type { ChangeEntry, ChangeSide } from "../localChanges";
 import type { DiffMode } from "../kit";
 import { HistoryDialog } from "./HistoryDialog";
 import { PullDialog } from "./PullDialog";
+import { PullRow } from "./PullParts";
 import { BranchPicker, StashForm } from "./BranchPicker";
 import { LineCounts, PathName, StatusLetter, omittedLabel } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 import type { LocalChangesState } from "./useLocalChanges";
+import { usePullWatch } from "./usePullWatch";
 import "./localChanges.css";
 
 const PENDING: Record<PendingOperation, string> = { merge: "Đang merge", rebase: "Đang rebase", cherry_pick: "Đang cherry-pick", revert: "Đang revert" };
@@ -136,6 +138,7 @@ function CommitBox({ state, staged, tool, onTool }: { state: LocalChangesState; 
   const isStuck = !data || !!data.pending || data.conflicts.length > 0;
   const branch = data?.branch ?? "HEAD";
   const target = branches?.push_target;
+  const watched = usePullWatch(state);
   const pick = (id: string) => (id === "fetch" || id === "pull" || id === "push" ? void state.act({ kind: id }) : onTool(id as Tool));
   const blocker = data ? commitBlocker(data, message) : "Đang đọc";
   const commit = () => !blocker && !isBusy && void state.commit();
@@ -172,6 +175,7 @@ function CommitBox({ state, staged, tool, onTool }: { state: LocalChangesState; 
         ]}><MoreIcon /></MenuButton>
         <Button type="submit" variant="primary" icon={<CheckIcon />} disabled={!!blocker || isBusy} data-tip={blocker} data-tip-key="⌘↵">Commit{staged > 0 && ` ${count(staged)} tệp`}</Button>
       </div>
+      <PullRow watched={watched} onOpen={() => onTool("pull_request")} />
     </form>
   );
 }

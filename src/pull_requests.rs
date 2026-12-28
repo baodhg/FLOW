@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -6,12 +7,13 @@ use serde_json::{Value, json};
 
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::git::{checked_out_branch, read};
-use crate::git_branches::push_target;
+use crate::git_branches::{PushTarget, push_target};
 use crate::git_write::tail;
 use crate::process::run_gh;
 
 const LIMIT: Duration = Duration::from_secs(60);
 const MAX_SUBJECTS: usize = 50;
+const MAX_COMMITS: usize = 100;
 const LISTED: &str = r"query ($owner: String!, $name: String!, $branch: String!) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef { name }
@@ -154,6 +156,12 @@ pub struct CheckStep {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct CommitCheck {
+    pub commit: String,
+    pub state: CheckState,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PullNote {
     pub author: Option<String>,
     pub written_at: Option<String>,
@@ -190,9 +198,22 @@ impl<'a> Forge<'a> {
         let refuse = |reason: &str| Error::new(ErrorCode::InvalidArgument, reason);
         let target =
             push_target(&top)?.ok_or_else(|| refuse("the repository has no remote to push to"))?;
-        let [host, owner, name] = address_parts(&target.address)
-            .ok_or_else(|| refuse("the remote is not a GitHub repository address"))?;
-        Ok(Self {
+        Self::at(top, target, environment)
+            .ok_or_else(|| refuse("the remote is not a GitHub repository address"))
+    }
+
+    pub fn watched(worktree: &Path, environment: &'a [(&'a str, &'a str)]) -> Result<Option<Self>> {
+        let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
+        let top = PathBuf::from(top.trim_end_matches('\n'));
+        let target = push_target(&top)?;
+        Ok(target
+            .and_then(|target| Self::at(top, target, environment))
+            .filter(|forge| forge.host.eq_ignore_ascii_case("github.com")))
+    }
+
+    fn at(top: PathBuf, target: PushTarget, environment: &'a [(&'a str, &'a str)]) -> Option<Self> {
+        let [host, owner, name] = address_parts(&target.address)?;
+        Some(Self {
             top,
             host,
             owner,
@@ -238,6 +259,65 @@ impl<'a> Forge<'a> {
                 .collect(),
             latest: latest.transpose()?,
         })
+    }
+
+    pub fn poll(&self) -> Result<Option<PullRequests>> {
+        let tracked = format!("refs/remotes/{}/{}", self.remote, self.branch()?);
+        let is_pushed = read(&self.top, &["rev-parse", "--verify", "--quiet", &tracked]).is_ok();
+        is_pushed.then(|| self.read()).transpose()
+    }
+
+    pub fn commit_checks(&self, commits: &[String]) -> Result<Vec<CommitCheck>> {
+        let is_id = |id: &String| {
+            matches!(id.len(), 40 | 64) && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+        };
+        require(
+            commits.len() <= MAX_COMMITS && commits.iter().all(is_id),
+            ErrorCode::InvalidArgument,
+            || format!("send at most {MAX_COMMITS} full commit ids"),
+        )?;
+        let remotes = format!("--remotes={}", self.remote);
+        let ids = commits.iter().map(String::as_str);
+        let args = ["rev-list"].into_iter().chain(ids);
+        let args = args.chain(["--not", &remotes, "--"]).collect::<Vec<_>>();
+        let local = if commits.is_empty() {
+            String::new()
+        } else {
+            read(&self.top, &args)?
+        };
+        let local = local.lines().collect::<HashSet<_>>();
+        let pushed = commits.iter().filter(|id| !local.contains(id.as_str()));
+        let wanted = pushed
+            .enumerate()
+            .map(|(at, id)| {
+                format!(
+                    "c{at}: object(oid: \"{id}\") {{ ... on Commit {{ oid statusCheckRollup {{ state }} }} }}"
+                )
+            })
+            .collect::<Vec<_>>();
+        if wanted.is_empty() {
+            return Ok(Vec::new());
+        }
+        let query = format!(
+            "query ($owner: String!, $name: String!) {{ repository(owner: $owner, name: $name) {{ {} }} }}",
+            wanted.join("\n")
+        );
+        let variables = json!({ "owner": self.owner, "name": self.name });
+        let answer = self.call(
+            &["graphql", "--input", "-"],
+            &json!({ "query": query, "variables": variables }),
+        )?;
+        let found = answer["data"]["repository"].as_object();
+        let found = found.into_iter().flat_map(|found| found.values());
+        Ok(found
+            .filter_map(|commit| {
+                let state = commit["statusCheckRollup"]["state"].as_str()?;
+                Some(CommitCheck {
+                    commit: text(&commit["oid"])?,
+                    state: rolled_up(state),
+                })
+            })
+            .collect())
     }
 
     pub fn create(&self, wanted: &NewPullRequest) -> Result<u64> {
@@ -498,11 +578,7 @@ fn check(context: &Value) -> Check {
         return Check {
             name: text(&context["context"]).unwrap_or_default(),
             workflow: None,
-            state: match context["state"].as_str() {
-                Some("SUCCESS") => CheckState::Passed,
-                Some("ERROR" | "FAILURE") => CheckState::Failed,
-                _ => CheckState::Running,
-            },
+            state: rolled_up(context["state"].as_str().unwrap_or_default()),
             started_at: text(&context["createdAt"]),
             completed_at: None,
             page: None,
@@ -519,6 +595,14 @@ fn check(context: &Value) -> Check {
         page: text(&context["detailsUrl"]),
         steps: nodes(&context["steps"]).map(step).collect(),
         steps_omitted: left_out(&context["steps"]),
+    }
+}
+
+fn rolled_up(state: &str) -> CheckState {
+    match state {
+        "SUCCESS" => CheckState::Passed,
+        "ERROR" | "FAILURE" => CheckState::Failed,
+        _ => CheckState::Running,
     }
 }
 
