@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Branches } from "./core.ts";
-import { branchOptions, remotePlace } from "./gitBranches.ts";
+import { branchOptions, remotePlace, restoreOf } from "./gitBranches.ts";
 
 const branches: Branches = {
-  local: ["main", "feat/login", "agent/one"].map((name) => ({ name, upstream: null, worktree: name === "agent/one" ? "/w/one" : null, committed_at: 0 })),
+  local: ["main", "feat/login", "agent/one"].map((name) => ({ name, commit: `tip-${name}`, upstream: null, worktree: name === "agent/one" ? "/w/one" : null, committed_at: 0 })),
   remote: ["origin/main", "origin/fix/a"],
   stashes: [],
   push_target: null,
@@ -30,6 +30,19 @@ test("merge và rebase chọn được cả nhánh remote và nhánh ở cây kh
   assert.equal(branchOptions(branches, "main", "merge", "one")[0]!.heldBy, undefined);
   assert.deepEqual(branchOptions(branches, "main", "rebase", "origin/main")[0]!.action, { kind: "rebase", onto: "origin/main" });
   assert.deepEqual(labels("merge", "không có"), []);
+});
+
+test("xoá nhánh chỉ chọn nhánh cục bộ khác nhánh đang đứng, nhánh cây khác giữ thì khoá", () => {
+  const options = branchOptions(branches, "main", "delete", "");
+  assert.deepEqual(options.map(({ label, heldBy }) => [label, heldBy]), [["feat/login", undefined], ["agent/one", "/w/one"]]);
+  assert.deepEqual(options[0]!.action, { kind: "delete_branch", branch: "feat/login", commit: "tip-feat/login", loses_commits: false });
+});
+
+test("xoá nhánh và xoá stash có việc khôi phục kèm tên, việc khác thì không", () => {
+  const all: Branches = { ...branches, local: [{ ...branches.local[1]!, upstream: "origin/x" }], stashes: [{ commit: "s1", message: "On main: để dành", created_at: 0 }] };
+  assert.deepEqual(restoreOf({ kind: "delete_branch", branch: "feat/login", commit: "tip-feat/login", loses_commits: true }, all), { label: "nhánh feat/login", action: { kind: "restore_branch", branch: "feat/login", commit: "tip-feat/login", upstream: "origin/x" } });
+  assert.deepEqual(restoreOf({ kind: "drop_stash", commit: "s1" }, all), { label: "stash để dành", action: { kind: "restore_stash", commit: "s1", message: "On main: để dành" } });
+  assert.equal(restoreOf({ kind: "push" }, all), undefined);
 });
 
 test("nơi nhận hiện máy chủ và repo", () => {

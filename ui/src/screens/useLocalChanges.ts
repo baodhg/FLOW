@@ -1,23 +1,21 @@
 import { useCallback, useMemo, useState } from "react";
 import { commitChanges, discardChanges, failureReason, readBranches, readChanges, runGitAction, stageChanges, undoDiscard, unstageChanges } from "../core";
 import type { Branches, ChangePick, GitAction, LocalChanges } from "../core";
-import { doingLabel } from "../gitBranches";
+import { doingLabel, restoreOf } from "../gitBranches";
 import { entriesOf } from "../localChanges";
+import type { Restore } from "../gitBranches";
 import type { ChangeEntry } from "../localChanges";
 import { useAnswer } from "./useReview";
 
-export interface Discard {
-  id: number;
-  paths: string[];
-}
+export type Undoable = { id: number; paths: string[] } | Restore;
 
 interface Remembered {
   message: string;
-  discards: Discard[];
+  undoables: Undoable[];
 }
 
 const remembered = new Map<string, Remembered>();
-const NOTHING: Remembered = { message: "", discards: [] };
+const NOTHING: Remembered = { message: "", undoables: [] };
 
 export interface LocalChangesState {
   worktree: string;
@@ -27,7 +25,7 @@ export interface LocalChangesState {
   isBusy: boolean;
   message: string;
   onMessage: (message: string) => void;
-  discard?: Discard;
+  undoable?: Undoable;
   reload: () => void;
   stage: (picks: ChangePick[]) => Promise<boolean>;
   unstage: (picks: ChangePick[]) => Promise<boolean>;
@@ -36,7 +34,7 @@ export interface LocalChangesState {
   commit: () => Promise<boolean>;
   branches?: Branches;
   doing?: string;
-  waiting?: { action: GitAction; agents: { id: number; name: string }[] };
+  waiting?: { action: GitAction; agents: { id: number; name: string }[]; lost: number };
   act: (action: GitAction, isConfirmed?: boolean) => Promise<boolean>;
   dismiss: () => void;
 }
@@ -62,6 +60,7 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     remembered.set(place, { ...(remembered.get(place) ?? NOTHING), ...change });
     setTurn((turn) => turn + 1);
   };
+  const known = branches.data ?? (shownBranches?.worktree === worktree ? shownBranches.data : undefined);
   const write = async (action: () => Promise<unknown>) => {
     if (isWriting) return false;
     setWriting(true);
@@ -88,12 +87,12 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     isBusy: isWriting,
     message: memory.message,
     onMessage: (message) => remember({ message }),
-    discard: memory.discards.at(-1),
+    undoable: memory.undoables.at(-1),
     reload: () => {
       reload();
       branches.reload();
     },
-    branches: branches.data ?? (shownBranches?.worktree === worktree ? shownBranches.data : undefined),
+    branches: known,
     doing,
     waiting,
     dismiss: () => setWaiting(undefined),
@@ -102,19 +101,22 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
       setWaiting(undefined);
       setDoing(doingLabel(action));
       const answer = await runGitAction(worktree, action, latest.branch, isConfirmed);
-      if (answer.state === "agents_running") setWaiting({ action, agents: answer.agents });
+      if (answer.state === "agents_running") setWaiting({ action, agents: answer.agents, lost: 0 });
+      if (answer.state === "loses_commits" && action.kind === "delete_branch") setWaiting({ action: { ...action, loses_commits: true }, agents: [], lost: answer.commits });
+      const restore = answer.state === "done" && known && restoreOf(action, known);
+      if (restore) remember({ undoables: [...memory.undoables, restore] });
     }),
     stage: (picks) => write(() => stageChanges(worktree, picks)),
     unstage: (picks) => write(() => unstageChanges(worktree, picks)),
     discardPicks: (picks) => write(async () => {
       const id = await discardChanges(worktree, picks);
-      remember({ discards: [...memory.discards, { id, paths: picks.map(({ path }) => path) }] });
+      remember({ undoables: [...memory.undoables, { id, paths: picks.map(({ path }) => path) }] });
     }),
     undo: () => write(async () => {
-      const last = memory.discards.at(-1);
-      if (!last) return;
-      await undoDiscard(worktree, last.id);
-      remember({ discards: memory.discards.slice(0, -1) });
+      const last = memory.undoables.at(-1);
+      if (!last || !latest) return;
+      await ("id" in last ? undoDiscard(worktree, last.id) : runGitAction(worktree, last.action, latest.branch, false));
+      remember({ undoables: memory.undoables.slice(0, -1) });
     }),
     commit: () => write(async () => {
       if (!latest?.staged_revision) return;

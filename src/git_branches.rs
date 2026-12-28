@@ -22,6 +22,7 @@ pub struct Branches {
 #[derive(Clone, Debug, Serialize)]
 pub struct LocalBranch {
     pub name: String,
+    pub commit: String,
     pub upstream: Option<String>,
     pub worktree: Option<String>,
     pub committed_at: u64,
@@ -50,17 +51,54 @@ pub enum ConflictSide {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum GitAction {
-    Switch { branch: String },
-    CreateBranch { name: String, from: Option<String> },
-    Merge { branch: String },
-    Rebase { onto: String },
-    CherryPick { commit: String },
-    Revert { commit: String },
+    Switch {
+        branch: String,
+    },
+    CreateBranch {
+        name: String,
+        from: Option<String>,
+    },
+    Merge {
+        branch: String,
+    },
+    Rebase {
+        onto: String,
+    },
+    CherryPick {
+        commit: String,
+    },
+    Revert {
+        commit: String,
+    },
     Continue,
     Abort,
-    Resolve { path: String, side: ConflictSide },
-    Stash { message: String },
-    Unstash { commit: String },
+    Resolve {
+        path: String,
+        side: ConflictSide,
+    },
+    Stash {
+        message: String,
+    },
+    Unstash {
+        commit: String,
+    },
+    DropStash {
+        commit: String,
+    },
+    RestoreStash {
+        commit: String,
+        message: String,
+    },
+    DeleteBranch {
+        branch: String,
+        commit: String,
+        loses_commits: bool,
+    },
+    RestoreBranch {
+        branch: String,
+        commit: String,
+        upstream: Option<String>,
+    },
     Fetch,
     Pull,
     Push,
@@ -71,13 +109,21 @@ pub enum GitAction {
 pub enum GitOutcome {
     Done,
     Conflicted,
+    LosesCommits(usize),
 }
 
 impl GitAction {
     pub fn disturbs_agents(&self) -> bool {
         !matches!(
             self,
-            Self::Fetch | Self::Push | Self::Continue | Self::Resolve { .. }
+            Self::Fetch
+                | Self::Push
+                | Self::Continue
+                | Self::Resolve { .. }
+                | Self::DropStash { .. }
+                | Self::RestoreStash { .. }
+                | Self::DeleteBranch { .. }
+                | Self::RestoreBranch { .. }
         )
     }
 }
@@ -90,7 +136,7 @@ pub fn branches(worktree: &Path) -> Result<Branches> {
         &[
             "for-each-ref",
             "--sort=-committerdate",
-            "--format=%(refname)%1f%(upstream:short)%1f%(worktreepath)%1f%(committerdate:unix)%1f%(symref)",
+            "--format=%(refname)%1f%(upstream:short)%1f%(worktreepath)%1f%(committerdate:unix)%1f%(symref)%1f%(objectname)",
             "refs/heads",
             "refs/remotes",
         ],
@@ -103,7 +149,7 @@ pub fn branches(worktree: &Path) -> Result<Branches> {
     };
     for line in refs.lines() {
         let fields = line.split(FIELD).collect::<Vec<_>>();
-        let [name, upstream, tree, time, symref] = fields[..] else {
+        let [name, upstream, tree, time, symref, commit] = fields[..] else {
             return Err(Error::new(
                 ErrorCode::WorkspaceUnreadable,
                 "cannot read the branch list",
@@ -113,6 +159,7 @@ pub fn branches(worktree: &Path) -> Result<Branches> {
         if let Some(name) = name.strip_prefix("refs/heads/") {
             found.local.push(LocalBranch {
                 name: name.to_owned(),
+                commit: commit.to_owned(),
                 upstream: filled(upstream),
                 worktree: filled(tree).filter(|tree| tree != top),
                 committed_at: time.parse().unwrap_or(0),
@@ -171,6 +218,17 @@ impl Writer<'_> {
             ErrorCode::InvalidArgument,
             || "the worktree switched branches; read the changes again".to_owned(),
         )?;
+        if let GitAction::DeleteBranch {
+            branch,
+            commit,
+            loses_commits: false,
+        } = action
+        {
+            let lost = self.commits_only_on(branch, commit)?;
+            if lost > 0 {
+                return Ok(GitOutcome::LosesCommits(lost));
+            }
+        }
         let done = self.start(action);
         let Err(error) = done else {
             return Ok(GitOutcome::Done);
@@ -199,12 +257,7 @@ impl Writer<'_> {
                 run(&["switch", "--no-guess", branch], HOOK_LIMIT)
             }
             GitAction::CreateBranch { name, from } => {
-                require(
-                    !name.starts_with('-')
-                        && self.quiet(&["check-ref-format", "--branch", name]).is_ok(),
-                    ErrorCode::InvalidArgument,
-                    || format!("{name:?} is not a valid branch name"),
-                )?;
+                self.new_name(name)?;
                 let mut args = vec!["switch", "--create", name];
                 if let Some(from) = from {
                     self.branch(from, &["refs/heads", "refs/remotes"])?;
@@ -247,17 +300,80 @@ impl Writer<'_> {
                 )
             }
             GitAction::Unstash { commit } => {
-                let listed = stashes(&self.top)?;
-                let at = listed.iter().position(|stash| stash.commit == *commit);
-                let at = at.ok_or_else(|| {
-                    Error::new(ErrorCode::InvalidArgument, "the stash is no longer there")
-                })?;
-                run(&["stash", "pop", &format!("stash@{{{at}}}")], LOCAL_LIMIT)
+                run(&["stash", "pop", &self.stash(commit)?], LOCAL_LIMIT)
+            }
+            GitAction::DropStash { commit } => {
+                run(&["stash", "drop", &self.stash(commit)?], LOCAL_LIMIT)
+            }
+            GitAction::RestoreStash { commit, message } => {
+                require(
+                    self.stash(commit).is_err(),
+                    ErrorCode::InvalidArgument,
+                    || "the stash is already there".to_owned(),
+                )?;
+                let id = commit_id(&self.top, commit)?;
+                run(&["stash", "store", "--message", message, &id], LOCAL_LIMIT)
+            }
+            GitAction::DeleteBranch { branch, commit, .. } => {
+                self.at_tip(branch, commit)?;
+                run(&["branch", "-D", branch], LOCAL_LIMIT)
+            }
+            GitAction::RestoreBranch {
+                branch,
+                commit,
+                upstream,
+            } => {
+                self.new_name(branch)?;
+                let id = commit_id(&self.top, commit)?;
+                run(&["branch", "--no-track", branch, &id], LOCAL_LIMIT)?;
+                match upstream {
+                    Some(from) if self.branch(from, &["refs/heads", "refs/remotes"]).is_ok() => {
+                        let place = format!("--set-upstream-to={from}");
+                        run(&["branch", &place, branch], LOCAL_LIMIT)
+                    }
+                    _ => Ok(()),
+                }
             }
             GitAction::Fetch => run(&["fetch"], REMOTE_LIMIT),
             GitAction::Pull => run(&["pull", "--no-edit"], HOOK_LIMIT),
             GitAction::Push => self.push(),
         }
+    }
+
+    fn new_name(&self, name: &str) -> Result<()> {
+        require(
+            !name.starts_with('-') && self.quiet(&["check-ref-format", "--branch", name]).is_ok(),
+            ErrorCode::InvalidArgument,
+            || format!("{name:?} is not a valid branch name"),
+        )
+    }
+
+    fn at_tip(&self, branch: &str, commit: &str) -> Result<()> {
+        self.branch(branch, &["refs/heads"])?;
+        let tip = self.text(&["rev-parse", &format!("refs/heads/{branch}")])?;
+        require(tip == commit, ErrorCode::InvalidArgument, || {
+            format!("branch {branch:?} moved; read the branches again")
+        })
+    }
+
+    fn commits_only_on(&self, branch: &str, commit: &str) -> Result<usize> {
+        self.at_tip(branch, commit)?;
+        let others = format!("--exclude={branch}");
+        let args = ["rev-list", "--count", commit, "--not", &others];
+        let count = self.text(&[&args[..], &["--branches", "--remotes", "--tags"]].concat())?;
+        count.parse().map_err(|_| {
+            Error::new(
+                ErrorCode::WorkspaceUnreadable,
+                "cannot count the commits of the branch",
+            )
+        })
+    }
+
+    fn stash(&self, commit: &str) -> Result<String> {
+        let listed = stashes(&self.top)?;
+        let at = listed.iter().position(|stash| stash.commit == commit);
+        at.map(|at| format!("stash@{{{at}}}"))
+            .ok_or_else(|| Error::new(ErrorCode::InvalidArgument, "the stash is no longer there"))
     }
 
     fn replay(&self, command: &[&str], commit: &str) -> Result<()> {

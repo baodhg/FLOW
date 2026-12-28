@@ -353,7 +353,7 @@ export interface LocalChanges {
 }
 
 export interface Branches {
-  local: { name: string; upstream: string | null; worktree: string | null; committed_at: number }[];
+  local: { name: string; commit: string; upstream: string | null; worktree: string | null; committed_at: number }[];
   remote: string[];
   stashes: { commit: string; message: string; created_at: number }[];
   push_target: { remote: string; address: string } | null;
@@ -382,9 +382,12 @@ export type GitAction =
   | { kind: "continue" | "abort" | "fetch" | "pull" | "push" }
   | { kind: "resolve"; path: string; side: "current" | "incoming" }
   | { kind: "stash"; message: string }
-  | { kind: "unstash"; commit: string };
+  | { kind: "unstash" | "drop_stash"; commit: string }
+  | { kind: "restore_stash"; commit: string; message: string }
+  | { kind: "delete_branch"; branch: string; commit: string; loses_commits: boolean }
+  | { kind: "restore_branch"; branch: string; commit: string; upstream: string | null };
 
-export type ActionAnswer = { state: "done" | "conflicted" } | { state: "agents_running"; agents: { id: number; name: string }[] };
+export type ActionAnswer = { state: "done" | "conflicted" } | { state: "loses_commits"; commits: number } | { state: "agents_running"; agents: { id: number; name: string }[] };
 
 export interface ChangePick {
   path: string;

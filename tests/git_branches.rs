@@ -236,6 +236,94 @@ fn cherry_pick_và_revert_kể_cả_commit_merge_và_dừng_khi_xung_đột() {
 }
 
 #[test]
+fn xoá_nhánh_nêu_commit_sẽ_mất_và_khôi_phục_được() {
+    let repo = Repo::new();
+    let home = repo.dir.path().canonicalize().unwrap();
+    let bare = home.join("remote.git");
+    repo.git(&["init", "-q", "--bare", bare.to_str().unwrap()]);
+    repo.git(&["remote", "add", "origin", bare.to_str().unwrap()]);
+    repo.diverged();
+    let tip = |name: &str| {
+        let found = branches(&repo.root).unwrap().local;
+        let found = found.into_iter().find(|item| item.name == name);
+        found.map(|item| (item.commit, item.upstream))
+    };
+    let delete = |branch: &str, commit: &str, loses_commits| GitAction::DeleteBranch {
+        branch: branch.to_owned(),
+        commit: commit.to_owned(),
+        loses_commits,
+    };
+    let (commit, _) = tip("bên").unwrap();
+    assert_eq!(
+        repo.act(delete("bên", &commit, false)),
+        Ok(GitOutcome::LosesCommits(1))
+    );
+    assert!(tip("bên").is_some());
+    repo.git(&["push", "-qu", "origin", "bên"]);
+    let stale = repo.git(&["rev-parse", "main"]);
+    assert!(repo.act(delete("bên", &stale, true)).is_err());
+    assert_eq!(
+        repo.act(delete("bên", &commit, false)),
+        Ok(GitOutcome::Done)
+    );
+    assert_eq!(tip("bên"), None);
+    let restore = GitAction::RestoreBranch {
+        branch: "bên".to_owned(),
+        commit: commit.clone(),
+        upstream: Some("origin/bên".to_owned()),
+    };
+    assert_eq!(repo.act(restore.clone()), Ok(GitOutcome::Done));
+    assert_eq!(
+        tip("bên"),
+        Some((commit.clone(), Some("origin/bên".to_owned())))
+    );
+    assert!(repo.act(restore).is_err());
+
+    assert!(repo.act(delete("main", &stale, true)).is_err());
+    let tree = home.join("cây");
+    repo.git(&["worktree", "add", "-q", tree.to_str().unwrap(), "bên"]);
+    assert!(repo.act(delete("bên", &commit, true)).is_err());
+    assert!(tip("bên").is_some());
+}
+
+#[test]
+fn xoá_stash_rồi_khôi_phục_đúng_tên_và_nội_dung() {
+    let repo = Repo::new();
+    for text in ["đầu", "sau"] {
+        fs::write(repo.root.join("a.txt"), text).unwrap();
+        let message = text.to_owned();
+        repo.act(GitAction::Stash { message }).unwrap();
+    }
+    let first = branches(&repo.root).unwrap().stashes.remove(1);
+    let commit = || first.commit.clone();
+    let drop = GitAction::DropStash { commit: commit() };
+    assert_eq!(repo.act(drop.clone()), Ok(GitOutcome::Done));
+    let left = branches(&repo.root).unwrap().stashes;
+    assert_eq!(left.len(), 1);
+    assert!(left[0].message.contains("sau"));
+    assert!(repo.act(drop).is_err());
+    let restore = GitAction::RestoreStash {
+        commit: commit(),
+        message: first.message.clone(),
+    };
+    assert_eq!(repo.act(restore.clone()), Ok(GitOutcome::Done));
+    assert!(repo.act(restore).is_err());
+    let back = branches(&repo.root).unwrap().stashes.remove(0);
+    assert_eq!(
+        (&back.commit, &back.message),
+        (&first.commit, &first.message)
+    );
+    repo.act(GitAction::Unstash { commit: commit() }).unwrap();
+    assert_eq!(repo.text("a.txt"), "đầu");
+    let head = repo.git(&["rev-parse", "HEAD"]);
+    let fake = GitAction::RestoreStash {
+        commit: head,
+        message: "giả".to_owned(),
+    };
+    assert!(repo.act(fake).is_err());
+}
+
+#[test]
 fn push_fetch_pull_qua_remote_và_không_bao_giờ_ghi_đè_lịch_sử() {
     let repo = Repo::new();
     assert!(repo.act(GitAction::Push).unwrap_err().contains("no remote"));

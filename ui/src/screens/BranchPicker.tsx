@@ -5,7 +5,7 @@ import { BranchIcon, Button, CloseIcon, CloudIcon, IconButton, LayersIcon, PlusI
 import { branchOptions } from "../gitBranches";
 import type { BranchPurpose } from "../gitBranches";
 
-const HINTS: Record<BranchPurpose, string> = { switch: "Tìm hoặc đặt tên nhánh mới", merge: "Merge nhánh nào vào đây", rebase: "Rebase lên nhánh nào" };
+const HINTS: Record<BranchPurpose, string> = { switch: "Tìm hoặc đặt tên nhánh mới", merge: "Merge nhánh nào vào đây", rebase: "Rebase lên nhánh nào", delete: "Xoá nhánh nào" };
 
 interface Props {
   branches: Branches;

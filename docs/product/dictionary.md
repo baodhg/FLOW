@@ -188,6 +188,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `Branches.stashes` | danh sách `Stash` | Các stash của repo, dùng chung cho mọi worktree |
 | `Branches.push_target` | `PushTarget` hoặc null | Remote nhận khi push; null khi repo chưa có remote hoặc không rõ dùng remote nào |
 | `LocalBranch.name` | chuỗi | Tên nhánh |
+| `LocalBranch.commit` | chuỗi | Mã commit nhánh đang trỏ tới, gửi lại khi xoá nhánh |
 | `LocalBranch.upstream` | chuỗi hoặc null | Nhánh remote đang theo |
 | `LocalBranch.worktree` | chuỗi hoặc null | Cây khác đang mở nhánh này |
 | `LocalBranch.committed_at` | số nguyên | Giây Unix của commit mới nhất |
@@ -644,7 +645,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `picks` của `stage_changes`, `unstage_changes`, `discard_changes` | Mỗi mục có `path`, `old_path` và `lines`; `lines` null là cả tệp, ngược lại `removed` và `added` là các cặp số dòng và nội dung |
 | `id` của `undo_discard` | Mã lần bỏ do `discard_changes` trả về |
 | `message`, `branch`, `staged_revision` của `commit_changes` | Nội dung commit, nhánh và mã nội dung đã stage người dùng vừa xem |
-| `action`, `branch`, `confirmed` của `run_git_action` | Việc cần làm theo `kind`, nhánh người dùng vừa xem, và đã xác nhận khi có agent đang chạy hay chưa. Trả `state` là `done`, `conflicted` hoặc `agents_running` |
+| `action`, `branch`, `confirmed` của `run_git_action` | Việc cần làm theo `kind`, nhánh người dùng vừa xem, và đã xác nhận khi có agent đang chạy hay chưa. Trả `state` là `done`, `conflicted`, `agents_running` kèm `agents`, hoặc `loses_commits` kèm `commits` là số commit chỉ có ở nhánh sắp xoá |
 | `path`, `limit`, `all_branches` của `read_history` | Đường dẫn cần lọc hoặc null, số commit tối đa cần đọc (trần 2.000), và có đọc mọi nhánh cục bộ và remote hay chỉ nhánh đang đứng |
 | `commit`, `ignores_whitespace` của `read_commit` | Mã commit đầy đủ và có bỏ qua khoảng trắng khi so hay không |
 | `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |
