@@ -46,6 +46,7 @@
     "allow-read-history",
     "allow-read-commit",
     "allow-read-version",
+    "allow-read-blame",
     "allow-list-mcp-servers",
     "allow-read-mcp-paste",
     "allow-add-mcp-servers",

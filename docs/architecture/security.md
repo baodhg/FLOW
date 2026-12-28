@@ -300,7 +300,7 @@ Cầu nối đọc bản tệp trong sandbox. Kênh chỉ chuyển mốc đã ch
 
 ### Ghi Git khi người dùng bấm
 
-Người dùng duyệt ngày 2026-12-28 theo [ADR-0026](../decisions/ADR-0026-git-actions-on-click.md). Hiện có `read_changes`, `stage_changes`, `unstage_changes`, `discard_changes`, `undo_discard`, `commit_changes`, `read_branches`, `read_history`, `read_commit`, `read_version` và `run_git_action`, chỉ cửa sổ `main` gọi được.
+Người dùng duyệt ngày 2026-12-28 theo [ADR-0026](../decisions/ADR-0026-git-actions-on-click.md). Hiện có `read_changes`, `stage_changes`, `unstage_changes`, `discard_changes`, `undo_discard`, `commit_changes`, `read_branches`, `read_history`, `read_commit`, `read_version`, `read_blame` và `run_git_action`, chỉ cửa sổ `main` gọi được.
 
 - Trang chỉ gửi mã worktree, đường dẫn tương đối, số dòng cùng nội dung dòng, và nội dung commit. Trang không gửi tham số Git hay patch. Worktree phải nằm trong thư mục đang mở hoặc thư mục worktree đã chọn. Đường dẫn có `..`, tuyệt đối, thuộc `.git` hoặc đi qua liên kết tượng trưng bị từ chối. Git nhận đường dẫn ở chế độ nguyên văn, sau `--`.
 - Lõi đọc lại diff rồi tự dựng patch. Dòng được chọn phải còn đúng số và nội dung, không thì từ chối. Vì vậy dòng đã che không chọn được.
@@ -310,6 +310,7 @@ Người dùng duyệt ngày 2026-12-28 theo [ADR-0026](../decisions/ADR-0026-gi
 - Xoá nhánh chỉ nhận nhánh cục bộ không cây nào đang mở và còn đúng commit người dùng vừa xem; không xoá nhánh trên remote. Nhánh có commit không nằm ở nhánh, remote hay tag nào khác thì lõi trả số commit và chờ xác nhận. Hoàn tác xoá nhánh và xoá stash dựng lại từ mã commit, dùng được tới khi Git dọn commit đó; upstream không còn thì không đặt lại.
 - Fetch, pull và push nối tới remote đã khai báo trong repo, chỉ khi người dùng bấm; nút nêu máy chủ và repo nhận. Push gửi đúng một nhánh bằng refspec do lõi dựng, có `--no-force`, nên `remote.*.push` có dấu `+` cũng không ghi đè lịch sử. Xác thực do Git và trình giữ mật khẩu của người dùng làm; Desk không đọc hay lưu mật khẩu. Kết nối SSH hoặc trình giữ mật khẩu có thể mở hộp hỏi của hệ thống. Hook như `pre-push` cũng chạy.
 - `read_history` và `read_commit` chỉ đọc, dùng cách chạy Git của phần đọc diff. Mã commit phải là mã hex đầy đủ, đường dẫn lọc phải là đường dẫn tương đối trong repo. Diff của commit qua cùng bộ lọc tệp nhạy cảm và che bí mật như diff khác; lời nhắn commit hiện nguyên văn. Mỗi lần đọc tối đa 2.000 commit, diff bị cắt thì ghi rõ.
+- `read_blame` chỉ nhận tệp mà tab tệp đọc được, chạy tối đa 30 giây và chỉ trả mã commit, tác giả, thời điểm, tiêu đề; không trả email.
 - `read_version` trả nội dung một tệp ở đĩa, index, đầu một nhánh cục bộ hoặc một commit. Tệp nhạy cảm, tệp nhị phân, đường dẫn ra ngoài repo bị từ chối; dòng giống bí mật bị che và được đếm. Giới hạn 1 MB.
 - Tệp còn dấu xung đột thì không stage được.
 - Đầu ra lỗi của Git và hook hiện nguyên văn cho người dùng, trừ tên và mật khẩu trong URL; quá 8 KiB thì giữ phần cuối và nêu số byte đã bỏ.

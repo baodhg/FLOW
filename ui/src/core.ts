@@ -368,6 +368,11 @@ export interface Commit {
   subject: string;
 }
 
+export interface Blame {
+  commits: { id: string; author: string; authored_at: number; subject: string }[];
+  lines: (number | null)[];
+}
+
 export type FileVersion = { kind: "worktree" | "staged" } | { kind: "branch"; branch: string } | { kind: "commit"; commit: string };
 
 export interface CommitDetail {
@@ -606,6 +611,7 @@ interface Commands extends McpCommands, UsageCommands {
   run_git_action: { input: { worktree: string; action: GitAction; branch: string | null; confirmed: boolean }; output: ActionAnswer };
   read_history: { input: { worktree: string; path: string | null; limit: number; all_branches: boolean }; output: Success<{ commits: Commit[]; has_more: boolean }> };
   read_commit: { input: { worktree: string; commit: string; ignores_whitespace: boolean }; output: Success<CommitDetail> };
+  read_blame: { input: { worktree: string; path: string }; output: Success<Blame> };
   read_version: { input: { worktree: string; path: string; version: FileVersion }; output: Success<{ lines: string[]; redacted_lines: number }> };
   watch_branches: { input: { output: Channel<BranchStatus[]> }; output: null };
   read_update_settings: { input: undefined; output: UpdateStatus };
@@ -679,6 +685,7 @@ export const readHistory = (worktree: string, path: string | null, limit: number
   call("read_history", { worktree, path, limit, all_branches: allBranches });
 export const readCommit = (worktree: string, commit: string, ignoresWhitespace: boolean) =>
   call("read_commit", { worktree, commit, ignores_whitespace: ignoresWhitespace });
+export const readBlame = (worktree: string, path: string) => call("read_blame", { worktree, path });
 export const readVersion = (worktree: string, path: string, version: FileVersion) => call("read_version", { worktree, path, version });
 export const readResources = (span: Span) => call("resources", { span });
 export const readResourceApps = (metric: Metric) => call("resource_apps", { metric });

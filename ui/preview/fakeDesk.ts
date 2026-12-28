@@ -395,6 +395,7 @@ const handlers: Record<string, Handler> = {
     const found = fakeCommits.find(({ id }) => id === commit) ?? fakeCommits[0]!;
     return success({ commit: found, message: found.subject, diff: localReport(String(worktree), [oneLine("src/login.ts", "return retry(3);", "return retry(5);")]) });
   },
+  read_blame: ({ path }) => success({ commits: fakeCommits.slice(0, 2).map(({ id, author, authored_at, subject }) => ({ id, author, authored_at, subject })), lines: sourceOf(String(path)).map((_, index) => (index % 9 === 4 ? null : index % 9 < 4 ? 0 : 1)) }),
   read_version: ({ path }) => success({ lines: sourceOf(String(path)), redacted_lines: 0 }),
   run_git_action: () => ({ state: "done" as const }),
   watch_branches: ({ output }) => {

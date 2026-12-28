@@ -1,14 +1,18 @@
 import { citationLine, type AskCitation } from "../ask";
-import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { selectedRange } from "../agentWorkflow";
-import type { ExactHit } from "../core";
+import { readBlame } from "../core";
+import type { Commit, ExactHit } from "../core";
 import { count } from "../format";
-import { AttachIcon, ChevronDownIcon, IconButton, codeRows } from "../kit";
+import { AttachIcon, ChevronDownIcon, CommitIcon, IconButton, codeRows } from "../kit";
+import type { DiffMode } from "../kit";
 import { lineParts, nameIn } from "../searchHits";
 import type { LineMark, LinePart } from "../searchHits";
 import { AttachSelection } from "./AttachSelection";
+import { BlameMark, BlamedHistory } from "./BlameColumn";
 import { FailureNotice } from "./FailureNotice";
 import { useFile } from "./useFile";
+import { useAnswer } from "./useReview";
 import { useStepKeys } from "./useStepKeys";
 
 export function Marked({ parts }: { parts: LinePart[] }) {
@@ -36,12 +40,21 @@ interface FileTabProps {
   hits: ExactHit[];
   current: number;
   step: (delta: number) => void;
+  mode: DiffMode;
+  onMode: (mode: DiffMode) => void;
   onContext: (first: number, lines: string[]) => void;
 }
 
-export const FileTab = memo(function FileTab({ path, worktree, goal, version, hits, current, step, onContext }: FileTabProps) {
+export const FileTab = memo(function FileTab({ path, worktree, goal, version, hits, current, step, mode, onMode, onContext }: FileTabProps) {
   const { file, failure } = useFile(path, version, goal?.citation ? goal : undefined);
   const root = useRef<HTMLDivElement>(null);
+  const name = nameIn(worktree, path);
+  const [isBlamed, setBlamed] = useState(false);
+  const [opened, setOpened] = useState<Commit>();
+  const askBlame = useCallback(() => readBlame(worktree, name), [worktree, name, file]);
+  const { data: blame, failure: blameFailure } = useAnswer(isBlamed && file ? askBlame : undefined);
+  const isMismatched = blame !== undefined && file !== undefined && blame.lines.length !== file.lines.length;
+  const shownBlame = isBlamed && !isMismatched ? blame : undefined;
   const selectedContext = () => {
     const selection = window.getSelection();
     const at = (node: Node | null | undefined) => {
@@ -86,7 +99,7 @@ export const FileTab = memo(function FileTab({ path, worktree, goal, version, hi
   return (
     <div ref={root} className="ws-file">
       <header className="ws-bar">
-        <code data-tip-overflow="">{nameIn(worktree, path)}</code>
+        <code data-tip-overflow="">{name}</code>
         <i />
         {file && file.redacted_lines > 0 && <small>{count(file.redacted_lines)} dòng đã che</small>}
         {staleCitation && <span role="status" className="rv-warn" data-tip="Nội dung ở dòng đã dẫn không còn khớp. Hãy hỏi lại để lấy bằng chứng mới.">Trích dẫn đã đổi</span>}
@@ -108,12 +121,18 @@ export const FileTab = memo(function FileTab({ path, worktree, goal, version, hi
             </IconButton>
           </>
         )}
+        {isBlamed && isMismatched && <span className="rv-warn" role="status">Tệp vừa đổi, chưa có blame</span>}
+        <IconButton label="Blame" aria-pressed={isBlamed} className="ws-blame-toggle" disabled={!file || !!failure} onClick={() => setBlamed(!isBlamed)}>
+          <CommitIcon />
+        </IconButton>
         <IconButton label="Giao việc kèm tệp" disabled={!file || !!failure} onClick={() => file && onContext(1, file.lines)}>
           <AttachIcon />
         </IconButton>
         <AttachSelection disabled={!file || !!failure} read={selectedContext} onAttach={({ first, lines }) => onContext(first, lines)} />
       </header>
       {failure && <FailureNotice title="Chưa mở được tệp" failure={failure} />}
+      {isBlamed && blameFailure && <FailureNotice title="Chưa đọc được blame" failure={blameFailure} />}
+      {opened && <BlamedHistory worktree={worktree} path={name} commit={opened} mode={mode} onMode={onMode} onClose={() => setOpened(undefined)} />}
       {file && (
         <div className="fl-code cs-file-view" role="region" tabIndex={0} aria-label={file.path}>
           {rows.map((row) => {
@@ -127,6 +146,7 @@ export const FileTab = memo(function FileTab({ path, worktree, goal, version, hi
             const onLine = marks.get(row.number);
             return (
               <div key={row.number} className="fl-code-line" data-line={row.number} data-current-line={row.number === wanted || undefined}>
+                {shownBlame && <BlameMark blame={shownBlame} line={row.number} onOpen={setOpened} />}
                 <i>{row.number}</i>
                 <span>{onLine ? <Marked parts={lineParts(row.text, onLine)} /> : row.text || " "}</span>
               </div>

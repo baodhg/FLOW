@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-use flow_local::git_history::{FileVersion, commit_detail, file_version, history};
+use flow_local::git_history::{FileVersion, blame, commit_detail, file_version, history};
 use tempfile::TempDir;
 
 struct Repo {
@@ -157,5 +157,35 @@ fn đọc_đúng_phiên_bản_tệp_và_che_bí_mật() {
         let commit = wrong.to_owned();
         let version = FileVersion::Commit { commit };
         assert!(file_version(&repo.root, "src/a.ts", &version).is_err());
+    }
+}
+
+#[test]
+fn blame_nêu_commit_từng_dòng_và_để_trống_dòng_chưa_commit() {
+    let repo = Repo::new();
+    let write = |path: &str, text: &str| fs::write(repo.root.join(path), text).unwrap();
+    let first = repo.commit("src/a.ts", "một\nhai\nba\n", "đầu tiên");
+    let second = repo.commit("src/a.ts", "một\nHAI\nba\n", "sửa dòng hai");
+    repo.git(&["mv", "src/a.ts", "src/b.ts"]);
+    repo.git(&["commit", "-qm", "đổi tên"]);
+    write("src/b.ts", "mới\nmột\nHAI\nba\n");
+    let found = blame(&repo.root, "src/b.ts").unwrap();
+    let ids = found
+        .lines
+        .iter()
+        .map(|at| at.map(|at| &*found.commits[at].id));
+    let ids = ids.collect::<Vec<_>>();
+    assert_eq!(ids, [None, Some(&*first), Some(&*second), Some(&*first)]);
+    let newer = found.commits.iter().find(|item| item.id == second).unwrap();
+    assert_eq!(newer.subject, "sửa dòng hai");
+    assert_eq!(newer.author, "Nguyễn A");
+    assert!(newer.authored_at > 0);
+
+    write("mới.ts", "a\nb\n");
+    let fresh = blame(&repo.root, "mới.ts").unwrap();
+    assert_eq!((fresh.commits.len(), fresh.lines), (0, vec![None, None]));
+    write(".env", "A=1\n");
+    for path in [".env", "../a.ts", "không-có.ts", "--all"] {
+        assert!(blame(&repo.root, path).is_err(), "{path}");
     }
 }
