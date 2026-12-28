@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Branches } from "./core.ts";
+import { branchOptions, remotePlace } from "./gitBranches.ts";
+
+const branches: Branches = {
+  local: ["main", "feat/login", "agent/one"].map((name) => ({ name, upstream: null, worktree: name === "agent/one" ? "/w/one" : null, committed_at: 0 })),
+  remote: ["origin/main", "origin/fix/a"],
+  stashes: [],
+  push_target: null,
+};
+const labels = (purpose: "switch" | "merge" | "rebase", query = "") => branchOptions(branches, "main", purpose, query).map(({ label }) => label);
+
+test("đổi nhánh: bỏ nhánh đang đứng, nêu cây đang giữ nhánh và tạo nhánh theo dõi từ remote", () => {
+  assert.deepEqual(labels("switch"), ["feat/login", "agent/one", "origin/fix/a"]);
+  const options = branchOptions(branches, "main", "switch", "");
+  assert.equal(options[1]!.heldBy, "/w/one");
+  assert.deepEqual(options[2]!.action, { kind: "create_branch", name: "fix/a", from: "origin/fix/a" });
+});
+
+test("gõ tên chưa có thì tạo được nhánh mới, tên đã có thì không", () => {
+  assert.deepEqual(branchOptions(branches, "main", "switch", "feat/x"), [{ key: "new:", label: "feat/x", isNew: true, action: { kind: "create_branch", name: "feat/x", from: null } }]);
+  assert.deepEqual(labels("switch", "feat/login"), ["feat/login"]);
+  assert.deepEqual(labels("switch", "feat log"), ["feat/login"]);
+  assert.deepEqual(labels("switch", "main"), []);
+});
+
+test("merge và rebase chọn được cả nhánh remote và nhánh ở cây khác", () => {
+  assert.deepEqual(labels("merge"), ["feat/login", "agent/one", "origin/main", "origin/fix/a"]);
+  assert.equal(branchOptions(branches, "main", "merge", "one")[0]!.heldBy, undefined);
+  assert.deepEqual(branchOptions(branches, "main", "rebase", "origin/main")[0]!.action, { kind: "rebase", onto: "origin/main" });
+  assert.deepEqual(labels("merge", "không có"), []);
+});
+
+test("nơi nhận hiện máy chủ và repo", () => {
+  assert.equal(remotePlace("https://github.com/baodhg/FLOW.git"), "github.com/baodhg/FLOW");
+  assert.equal(remotePlace("git@github.com:baodhg/FLOW.git"), "github.com/baodhg/FLOW");
+  assert.equal(remotePlace("ssh://git@host:22/a/b.git"), "host:22/a/b");
+  assert.equal(remotePlace("/tmp/remote.git"), "/tmp/remote");
+});

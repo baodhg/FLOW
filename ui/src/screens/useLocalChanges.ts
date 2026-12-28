@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
-import { commitChanges, discardChanges, failureReason, readChanges, stageChanges, undoDiscard, unstageChanges } from "../core";
-import type { ChangePick, LocalChanges } from "../core";
+import { commitChanges, discardChanges, failureReason, readBranches, readChanges, runGitAction, stageChanges, undoDiscard, unstageChanges } from "../core";
+import type { Branches, ChangePick, GitAction, LocalChanges } from "../core";
+import { doingLabel } from "../gitBranches";
 import { entriesOf } from "../localChanges";
 import type { ChangeEntry } from "../localChanges";
 import { useAnswer } from "./useReview";
@@ -33,11 +34,22 @@ export interface LocalChangesState {
   discardPicks: (picks: ChangePick[]) => Promise<boolean>;
   undo: () => Promise<boolean>;
   commit: () => Promise<boolean>;
+  branches?: Branches;
+  doing?: string;
+  waiting?: { action: GitAction; agents: { id: number; name: string }[] };
+  act: (action: GitAction, isConfirmed?: boolean) => Promise<boolean>;
+  dismiss: () => void;
 }
 
 export function useLocalChanges(worktree: string, place: string, version: unknown, onWritten?: () => void): LocalChangesState {
   const ask = useCallback(() => readChanges(worktree), [worktree, version]);
-  const { data, failure, isBusy: isReading, reload } = useAnswer(ask);
+  const { data, failure, reload } = useAnswer(ask);
+  const askBranches = useCallback(() => readBranches(worktree), [worktree, version]);
+  const branches = useAnswer(askBranches);
+  const [shownBranches, setShownBranches] = useState<{ worktree: string; data: Branches }>();
+  const [doing, setDoing] = useState<string>();
+  const [waiting, setWaiting] = useState<LocalChangesState["waiting"]>();
+  if (branches.data && shownBranches?.data !== branches.data) setShownBranches({ worktree, data: branches.data });
   const [shown, setShown] = useState<{ worktree: string; data: LocalChanges }>();
   const [refused, setRefused] = useState<string>();
   const [isWriting, setWriting] = useState(false);
@@ -62,7 +74,9 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
       return false;
     } finally {
       setWriting(false);
+      setDoing(undefined);
       reload();
+      branches.reload();
       onWritten?.();
     }
   };
@@ -70,12 +84,26 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     worktree,
     data: latest,
     entries,
-    problem: refused ?? (failure && failureReason(failure)),
-    isBusy: isReading || isWriting,
+    problem: refused ?? (failure && failureReason(failure)) ?? (branches.failure && failureReason(branches.failure)),
+    isBusy: isWriting,
     message: memory.message,
     onMessage: (message) => remember({ message }),
     discard: memory.discards.at(-1),
-    reload,
+    reload: () => {
+      reload();
+      branches.reload();
+    },
+    branches: branches.data ?? (shownBranches?.worktree === worktree ? shownBranches.data : undefined),
+    doing,
+    waiting,
+    dismiss: () => setWaiting(undefined),
+    act: (action, isConfirmed = false) => write(async () => {
+      if (!latest) return;
+      setWaiting(undefined);
+      setDoing(doingLabel(action));
+      const answer = await runGitAction(worktree, action, latest.branch, isConfirmed);
+      if (answer.state === "agents_running") setWaiting({ action, agents: answer.agents });
+    }),
     stage: (picks) => write(() => stageChanges(worktree, picks)),
     unstage: (picks) => write(() => unstageChanges(worktree, picks)),
     discardPicks: (picks) => write(async () => {

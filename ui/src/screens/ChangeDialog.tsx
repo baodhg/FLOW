@@ -124,7 +124,7 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, mode, onM
           <IconButton label={mode === "inline" ? "Xem hai bên" : "Xem một cột"} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>{mode === "inline" ? <SplitIcon /> : <InlineIcon />}</IconButton>
           <IconButton label="Đóng" shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
         </header>
-        <nav className="sd-list" aria-label="Thay đổi chưa commit"><LocalChanges state={state} opened={opened} onOpen={onOpen} notice={notice} /></nav>
+        <nav className="sd-list" aria-label="Thay đổi chưa commit"><LocalChanges state={state} opened={opened} onOpen={onOpen} onOpenFile={(path) => { onClose(); onOpenFile(state.worktree, path); }} notice={notice} /></nav>
         <section className="sd-file" aria-label={entry?.path ?? "Tệp"}>
           {entry && <header>
             {entry.file && <StatusLetter file={entry.file} />}

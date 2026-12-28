@@ -105,7 +105,7 @@ Người dùng duyệt ngày 2026-12-24 cho REQ-031, REQ-032 và REQ-033 theo [A
 
 **Kiểm tra bản mới của Desk**
 
-Người dùng duyệt ngày 2026-12-26 cho REQ-043 theo [ADR-0018](../decisions/ADR-0018-desk-update-check.md). Đây là ngoại lệ duy nhất cho việc FLOW tự gửi dữ liệu ra ngoài máy. Chỉ cửa sổ `main` có quyền gọi bốn lệnh sau.
+Người dùng duyệt ngày 2026-12-26 cho REQ-043 theo [ADR-0018](../decisions/ADR-0018-desk-update-check.md). Đây là ngoại lệ duy nhất cho việc FLOW tự gửi dữ liệu ra ngoài máy. Fetch, pull và push do người dùng bấm từng lần, xem [Ghi Git khi người dùng bấm](#ghi-git-khi-người-dùng-bấm). Chỉ cửa sổ `main` có quyền gọi bốn lệnh sau.
 
 - `read_update_settings` và `set_update_checks` dùng tệp cá nhân quyền `0600`. Mặc định bật, chỉ ghi `update_checks: false` khi tắt. Tắt thì không có kết nối kiểm tra nào, kể cả khi gọi IPC trực tiếp. Cài đặt không đọc được hoặc sai kiểu cũng không cho chạy.
 - `check_for_updates` chạy `/usr/bin/curl` trong `/tmp` với môi trường rỗng và bỏ cấu hình cá nhân. Chỉ HEAD tới `https://github.com/baodhg/FLOW/releases/latest`, `--proto =https`, `--max-redirs 0`, không theo chuyển hướng, không proxy. Giới hạn 10 giây và 64 KiB stdout. Ngoài thông tin định tuyến bắt buộc chỉ có User-Agent `FLOW-Desk`. Không cookie, phiên bản, hệ điều hành, mã máy hay mã nguồn. GitHub thấy IP và thời điểm. Kiểm ngay khi mở rồi mỗi 24 giờ khi cửa sổ còn mở. Tắt hoặc đóng thì huỷ lần đang chạy. Lỗi hiện trong Cài đặt và không chặn việc khác.
@@ -300,13 +300,16 @@ Cầu nối đọc bản tệp trong sandbox. Kênh chỉ chuyển mốc đã ch
 
 ### Ghi Git khi người dùng bấm
 
-Người dùng duyệt ngày 2026-12-28 theo [ADR-0026](../decisions/ADR-0026-git-actions-on-click.md). Hiện có `read_changes`, `stage_changes`, `unstage_changes`, `discard_changes`, `undo_discard` và `commit_changes`, chỉ cửa sổ `main` gọi được.
+Người dùng duyệt ngày 2026-12-28 theo [ADR-0026](../decisions/ADR-0026-git-actions-on-click.md). Hiện có `read_changes`, `stage_changes`, `unstage_changes`, `discard_changes`, `undo_discard`, `commit_changes`, `read_branches` và `run_git_action`, chỉ cửa sổ `main` gọi được.
 
 - Trang chỉ gửi mã worktree, đường dẫn tương đối, số dòng cùng nội dung dòng, và nội dung commit. Trang không gửi tham số Git hay patch. Worktree phải nằm trong thư mục đang mở hoặc thư mục worktree đã chọn. Đường dẫn có `..`, tuyệt đối, thuộc `.git` hoặc đi qua liên kết tượng trưng bị từ chối. Git nhận đường dẫn ở chế độ nguyên văn, sau `--`.
 - Lõi đọc lại diff rồi tự dựng patch. Dòng được chọn phải còn đúng số và nội dung, không thì từ chối. Vì vậy dòng đã che không chọn được.
 - Lệnh ghi dùng cấu hình, bộ lọc, chữ ký và hook của người dùng, với `PATH` của shell đăng nhập. Git không được hỏi mật khẩu qua terminal và không mở trình soạn thảo. Lệnh thường giới hạn 30 giây, commit 10 phút; quá hạn thì dừng cả nhóm tiến trình.
 - Trước khi bỏ thay đổi, nội dung hiện tại được ghi thành blob trong `.git/objects`. Desk nhớ 20 lần bỏ gần nhất trong bộ nhớ để hoàn tác, và từ chối nếu tệp đã đổi tiếp. Đóng Desk thì mất nút hoàn tác, blob còn lại cho tới khi Git dọn. Liên kết tượng trưng không bỏ được từ Desk.
-- Đầu ra lỗi của Git và hook hiện nguyên văn cho người dùng; quá 8 KiB thì giữ phần cuối và nêu số byte đã bỏ.
+- `run_git_action` chỉ nhận các việc có tên sẵn. Tên nhánh phải là nhánh cục bộ hoặc remote có thật, tên nhánh mới qua `git check-ref-format`. Nhánh đang đứng khác bản vừa xem thì từ chối. Cây có agent đang chạy thì lõi trả tên agent và chờ trang gửi lại `confirmed`, trừ fetch, push, tiếp tục và chọn bản cho tệp xung đột.
+- Fetch, pull và push nối tới remote đã khai báo trong repo, chỉ khi người dùng bấm; nút nêu máy chủ và repo nhận. Push gửi đúng một nhánh bằng refspec do lõi dựng, có `--no-force`, nên `remote.*.push` có dấu `+` cũng không ghi đè lịch sử. Xác thực do Git và trình giữ mật khẩu của người dùng làm; Desk không đọc hay lưu mật khẩu. Kết nối SSH hoặc trình giữ mật khẩu có thể mở hộp hỏi của hệ thống. Hook như `pre-push` cũng chạy.
+- Tệp còn dấu xung đột thì không stage được.
+- Đầu ra lỗi của Git và hook hiện nguyên văn cho người dùng, trừ tên và mật khẩu trong URL; quá 8 KiB thì giữ phần cuối và nêu số byte đã bỏ.
 - Giới hạn: hook chạy ngoài sandbox của agent với toàn quyền của người dùng. Agent sửa được script hook nằm trong cây, ví dụ `.husky/pre-commit`. Bấm Commit trong Desk có rủi ro như gõ `git commit` trong terminal.
 
 ### Xem thay đổi theo phiên

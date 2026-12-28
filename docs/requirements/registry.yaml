@@ -646,5 +646,7 @@ requirements:
       - Bỏ thay đổi phải hỏi lại và hoàn tác được. Tệp đã đổi tiếp sau khi bỏ thì từ chối hoàn tác để không ghi đè.
       - Tệp giống bí mật không nằm trong Stage tất cả. Dòng đã che, dòng chưa rõ tác giả và tệp đoán theo giờ sửa không stage theo agent và được đếm.
       - Mỗi việc chỉ chạy khi người dùng bấm. Không force push, không reset hard.
-      - "Chưa có: tạo và đổi nhánh, stash, merge, rebase, cherry-pick, revert, lịch sử commit, blame, xem thêm mã quanh khối, fetch, pull, push, tạo và merge PR, CI, nhận xét PR."
-    evidence: [src/git_write.rs, tests/git_write.rs, desk/src/git_actions.rs, desk/tests/ipc.rs, ui/src/localChanges.ts, ui/src/localChanges.test.ts, ui/src/diffAuthors.ts, ui/src/screens/LocalChanges.tsx, ui/src/screens/ChangeDialog.tsx, ui/src/screens/SessionCommit.tsx]
+      - Tạo và đổi nhánh, stash, merge, rebase, chọn bản cho tệp xung đột, tiếp tục và huỷ. Nhánh đang mở ở cây khác thì nêu cây đó. Việc thay tệp trong cây đang có agent chạy phải nêu tên agent và chờ xác nhận.
+      - Fetch, pull, push nêu máy chủ và repo ngay trên nút. Push chỉ gửi nhánh đang đứng, không ghi đè lịch sử kể cả khi cấu hình remote cho phép. Địa chỉ và lỗi không hiện mật khẩu trong URL.
+      - "Chưa có: cherry-pick, revert, lịch sử commit, blame, xem thêm mã quanh khối, xoá nhánh, xoá stash, tạo và merge PR, CI, nhận xét PR."
+    evidence: [src/git_write.rs, tests/git_write.rs, src/git_branches.rs, tests/git_branches.rs, ui/src/gitBranches.ts, ui/src/gitBranches.test.ts, ui/src/screens/BranchPicker.tsx, desk/tests/workspace.rs, desk/src/git_actions.rs, desk/tests/ipc.rs, ui/src/localChanges.ts, ui/src/localChanges.test.ts, ui/src/diffAuthors.ts, ui/src/screens/LocalChanges.tsx, ui/src/screens/ChangeDialog.tsx, ui/src/screens/SessionCommit.tsx]

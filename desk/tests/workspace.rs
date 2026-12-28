@@ -958,6 +958,47 @@ fn chạy_tại_đây_chụp_điểm_xuất_phát_rồi_đẩy_dòng_nhánh_khi_
 }
 
 #[test]
+fn đổi_nhánh_khi_agent_đang_chạy_trong_cây_phải_xác_nhận_còn_fetch_thì_không() {
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let repo = bench.at("repo");
+    let session = desk.start_agent(".", json!({ "kind": "here" }));
+    let act = |action: Value, confirmed: bool| {
+        let input =
+            json!({ "worktree": ".", "action": action, "branch": "main", "confirmed": confirmed });
+        desk.call("run_git_action", input)
+    };
+    let create = json!({ "kind": "create_branch", "name": "feat/new", "from": null });
+    let asked = act(create.clone(), false).unwrap();
+    assert_eq!(asked["state"], "agents_running");
+    assert_eq!(asked["agents"][0]["id"], session["id"]);
+    assert_eq!(git_branch(&repo), "main");
+    assert_eq!(
+        act(json!({ "kind": "fetch" }), false).unwrap()["state"],
+        "done"
+    );
+    assert_eq!(act(create, true).unwrap()["state"], "done");
+    assert_eq!(git_branch(&repo), "feat/new");
+    let listed = desk
+        .call("read_branches", json!({ "worktree": "." }))
+        .unwrap();
+    let local = listed["data"]["local"].as_array().unwrap();
+    assert!(
+        local
+            .iter()
+            .any(|item| item["name"] == "feat/new" && item["worktree"].is_null())
+    );
+    assert!(act(json!({ "kind": "fetch", "remote": "x" }), true).is_err());
+    assert!(act(json!({ "kind": "fetch" }), true).is_err());
+    desk.stop_agent(&session);
+}
+
+#[cfg(test)]
+fn git_branch(repo: &Path) -> String {
+    flow_local::git::checked_out_branch(repo).unwrap()
+}
+
+#[test]
 fn worktree_mới_có_điểm_xuất_phát_và_im_lặng_khi_không_có_gì_đổi() {
     let bench = Bench::new();
     let desk = bench.watched();

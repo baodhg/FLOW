@@ -381,6 +381,13 @@ const handlers: Record<string, Handler> = {
   discard_changes: () => 1,
   undo_discard: () => null,
   commit_changes: () => "eb19188",
+  read_branches: ({ worktree }) => success({
+    local: [branchName(String(worktree)), "main", "fix/login"].filter((name, at, all) => all.indexOf(name) === at).map((name) => ({ name, upstream: null, worktree: null, committed_at: 1766900000 })),
+    remote: ["origin/main", "origin/feat/remote-only"],
+    stashes: [{ commit: "eb19188", message: "On main: để dành", created_at: 1766900000 }],
+    push_target: { remote: "origin", address: "https://github.com/baodhg/FLOW.git" },
+  }),
+  run_git_action: () => ({ state: "done" as const }),
   watch_branches: ({ output }) => {
     const channel = output as Channel<BranchStatus[]>;
     channel.onmessage(statuses());

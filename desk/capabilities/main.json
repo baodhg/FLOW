@@ -41,6 +41,8 @@
     "allow-discard-changes",
     "allow-undo-discard",
     "allow-commit-changes",
+    "allow-read-branches",
+    "allow-run-git-action",
     "allow-list-mcp-servers",
     "allow-read-mcp-paste",
     "allow-add-mcp-servers",

@@ -5,8 +5,10 @@ use std::sync::{Mutex, PoisonError};
 
 use flow_local::error::{Error, ErrorCode, Result};
 use flow_local::git;
+use flow_local::git_branches::{self, Branches, GitAction, GitOutcome};
 use flow_local::git_write::{self, Changes, Discarded, Pick, Writer};
 use flow_local::output::Success;
+use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::agents::AgentRuntime;
@@ -54,6 +56,20 @@ impl Discards {
         kept.remove(at);
         Ok(())
     }
+}
+
+#[derive(Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum ActionAnswer {
+    Done,
+    Conflicted,
+    AgentsRunning { agents: Vec<RunningAgent> },
+}
+
+#[derive(Serialize)]
+pub struct RunningAgent {
+    pub id: u64,
+    pub name: String,
 }
 
 fn folder_of(selection: &Selection, agents: &AgentRuntime, worktree: &str) -> Result<PathBuf> {
@@ -164,6 +180,55 @@ pub async fn commit_changes<R: Runtime>(
 ) -> Answer<String> {
     write("commit_changes", app, worktree, move |writer, _, _| {
         writer.commit(&message, branch.as_deref(), &staged_revision)
+    })
+    .await
+}
+
+#[tauri::command(async)]
+pub fn read_branches(
+    worktree: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Success<Branches>> {
+    answer("read_branches", |request| {
+        let folder = folder_of(&selection, &agents, &worktree)?;
+        Ok(Success {
+            data: git_branches::branches(&folder)?,
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
+}
+
+#[tauri::command]
+pub async fn run_git_action<R: Runtime>(
+    worktree: String,
+    action: GitAction,
+    branch: Option<String>,
+    confirmed: bool,
+    app: AppHandle<R>,
+) -> Answer<ActionAnswer> {
+    let runtime = app.clone();
+    write("run_git_action", app, worktree, move |writer, folder, _| {
+        let sessions = runtime
+            .state::<AgentRuntime>()
+            .supervisor
+            .sessions_in(folder);
+        let agents = sessions
+            .into_iter()
+            .filter(|session| session.is_active())
+            .map(|session| RunningAgent {
+                id: session.id,
+                name: session.name,
+            })
+            .collect::<Vec<_>>();
+        if action.disturbs_agents() && !confirmed && !agents.is_empty() {
+            return Ok(ActionAnswer::AgentsRunning { agents });
+        }
+        Ok(match writer.act(&action, branch.as_deref())? {
+            GitOutcome::Done => ActionAnswer::Done,
+            GitOutcome::Conflicted => ActionAnswer::Conflicted,
+        })
     })
     .await
 }
