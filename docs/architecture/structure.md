@@ -340,7 +340,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/agentWorkflow.test.ts` | Test phiên cần review và lý do, mất hiệu lực nghiệm thu, giới hạn ngữ cảnh và lỗi gửi terminal |
 | `ui/src/screens/AttachSelection.tsx` | Nút giao việc kèm phần đang chọn trong terminal hoặc tệp |
 | `ui/src/screens/agentWorkflowScreens.test.ts` | Test ký hiệu cần review ở thanh bên, chọn agent nhận và trạng thái của bảng giao việc |
-| `ui/src/screens/RequestDocument.tsx` | Dùng bộ phân tích Markdown của marked cho nhiệm vụ, dựng bằng React và giữ riêng mã nguồn, số dòng và phần loại ra |
+| `ui/src/screens/RequestDocument.tsx` | Dựng nhiệm vụ bằng `Markdown.tsx` và giữ riêng mã nguồn, số dòng và phần loại ra |
 | `ui/src/screens/AgentRequest.tsx` | Hai vùng soạn/ngữ cảnh và bản gửi, chọn phiên nhận, nhà cung cấp và gửi vào terminal agent |
 | `ui/src/activity.test.ts` | Test nhóm phiên, nhãn ước đoán và số tệp không hiện |
 | `ui/src/updates.ts` | Lịch kiểm khi mở và sau mỗi 24 giờ |
@@ -409,8 +409,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/pullRequest.test.ts` | Test điều kiện chặn, cảnh báo trước khi merge và nội dung nháp |
 | `ui/src/pullWatch.ts` | Lịch tự đọc PR và CI dùng chung: giãn nhịp, chờ khi cửa sổ ẩn, bỏ câu trả lời cũ |
 | `ui/src/pullWatch.test.ts` | Đồng hồ giả kiểm nhịp đọc, cửa sổ ẩn, lỗi, công tắc và lô commit |
-| `ui/src/screens/PullDialog.tsx` | Hộp PR: tạo, check, nhận xét, merge |
+| `ui/src/screens/PullDialog.tsx` | Hộp PR: tạo, check, merge |
 | `ui/src/screens/pullDialog.css` | Trình bày hộp PR |
+| `ui/src/screens/PullTalk.tsx` | Dòng thời gian của PR: mô tả, bình luận, review và nhận xét trên mã |
+| `ui/src/screens/pullTalk.css` | Trình bày dòng thời gian của PR |
+| `ui/src/screens/pullTalk.test.ts` | Dựng tĩnh từng loại mục, chuỗi nhận xét, mã bị che và Markdown không thành HTML |
+| `ui/src/screens/Markdown.tsx` | Dựng token Markdown của marked bằng React, không chèn HTML |
 | `ui/src/screens/PullParts.tsx` | Biểu tượng PR, ký hiệu check, số đã đạt và dòng PR dưới tên nhánh |
 | `ui/src/screens/usePullWatch.ts` | Nối lịch tự đọc với cây và lịch sử đang xem |
 | `ui/src/commitGraph.ts` | Xếp làn cho sơ đồ nhánh từ danh sách commit |

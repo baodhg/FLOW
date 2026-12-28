@@ -116,27 +116,39 @@ fn listed(pulls: &Value) -> String {
 }
 
 fn pull(number: u64, state: &str) -> Value {
+    let hunk = "@@ -1,6 +1,8 @@ fn a\n một\n hai\n ba\n-bốn\n+password = \"hunter2hunter2\"\n+năm\n sáu\n+bảy";
     let steps = json!({ "totalCount": 3, "nodes": [{ "name": "Run a", "status": "COMPLETED", "conclusion": "SUCCESS", "startedAt": "2026-12-28T10:00:00Z", "completedAt": "2026-12-28T10:00:09Z" }, { "name": "Run b", "status": "IN_PROGRESS", "conclusion": null }] });
-    json!({
-        "number": number, "title": "Tiêu đề", "body": "Mô tả", "state": state, "isDraft": false,
-        "isCrossRepository": false, "baseRefName": "main", "headRefOid": "a".repeat(40),
-        "mergeStateStatus": "BLOCKED", "reviewDecision": "CHANGES_REQUESTED",
-        "additions": 3, "deletions": 1, "changedFiles": 2,
-        "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "contexts": { "totalCount": 7, "nodes": [
+    let commits = json!({ "nodes": [{ "commit": { "statusCheckRollup": { "contexts": { "totalCount": 7, "nodes": [
             { "__typename": "CheckRun", "name": "test", "status": "COMPLETED", "conclusion": "SUCCESS", "startedAt": "2026-12-28T10:00:00Z", "completedAt": "2026-12-28T10:01:00Z", "detailsUrl": "https://github.com/chu/kho/actions/runs/5/job/6", "steps": steps, "checkSuite": { "workflowRun": { "workflow": { "name": "ci" } } } },
             { "__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "TIMED_OUT", "checkSuite": { "workflowRun": null } },
             { "__typename": "CheckRun", "name": "desk", "status": "QUEUED", "conclusion": null, "checkSuite": null },
             { "__typename": "CheckRun", "name": "bỏ", "status": "COMPLETED", "conclusion": "SKIPPED", "checkSuite": null },
             { "__typename": "CheckRun", "name": "huỷ", "status": "COMPLETED", "conclusion": "CANCELLED", "checkSuite": null },
             { "__typename": "StatusContext", "context": "cũ", "state": "ERROR" },
-        ] } } } }] },
-        "comments": { "totalCount": 1, "nodes": [{ "author": { "login": "an" }, "createdAt": "2026-12-28T12:00:00Z", "body": "sau cùng" }] },
-        "reviews": { "totalCount": 2, "nodes": [
-            { "author": null, "submittedAt": "2026-12-28T11:00:00Z", "body": "", "state": "CHANGES_REQUESTED" },
-            { "author": { "login": "an" }, "submittedAt": "2026-12-28T11:00:00Z", "body": "", "state": "COMMENTED" },
-        ] },
-        "reviewThreads": { "totalCount": 3, "nodes": [{ "isResolved": true, "path": "a.ts", "line": 7,
-            "comments": { "totalCount": 1, "nodes": [{ "author": { "login": "bình" }, "createdAt": "2026-12-28T10:30:00Z", "body": "sửa dòng này" }] } }] },
+        ] } } } }] });
+    let reviews = json!({ "totalCount": 4, "nodes": [
+            { "id": "R1", "author": null, "submittedAt": "2026-12-28T11:00:00Z", "body": "", "state": "CHANGES_REQUESTED" },
+            { "id": "R2", "author": { "__typename": "User", "login": "an" }, "submittedAt": "2026-12-28T11:30:00Z", "body": "", "state": "COMMENTED" },
+            { "id": "R3", "author": { "__typename": "User", "login": "an" }, "submittedAt": "2026-12-28T10:40:00Z", "body": "", "state": "COMMENTED" },
+        ] });
+    let threads = json!({ "totalCount": 5, "nodes": [
+            { "isResolved": true, "isOutdated": false, "path": "a.ts", "line": 7, "originalLine": 7, "comments": { "totalCount": 3, "nodes": [
+                { "author": { "__typename": "User", "login": "an" }, "createdAt": "2026-12-28T10:30:00Z", "body": "sửa dòng này", "diffHunk": hunk, "pullRequestReview": { "id": "R3" } },
+                { "author": { "__typename": "User", "login": "chủ" }, "createdAt": "2026-12-28T11:30:00Z", "body": "đã sửa", "diffHunk": hunk, "pullRequestReview": { "id": "R2" } },
+            ] } },
+            { "isResolved": false, "isOutdated": true, "path": ".env", "line": null, "originalLine": 3, "comments": { "totalCount": 1, "nodes": [
+                { "author": { "__typename": "User", "login": "bình" }, "createdAt": "2026-12-28T10:00:00Z", "body": "cũ", "diffHunk": "@@ -1 +1 @@\n+A=1", "pullRequestReview": { "id": "R0" } },
+            ] } },
+        ] });
+    json!({
+        "number": number, "title": "Tiêu đề", "body": "Mô tả", "author": { "__typename": "User", "login": "chủ" }, "createdAt": "2026-12-28T09:00:00Z", "state": state, "isDraft": false,
+        "isCrossRepository": false, "baseRefName": "main", "headRefOid": "a".repeat(40),
+        "mergeStateStatus": "BLOCKED", "reviewDecision": "CHANGES_REQUESTED",
+        "additions": 3, "deletions": 1, "changedFiles": 2,
+        "commits": commits,
+        "comments": { "totalCount": 1, "nodes": [{ "author": { "__typename": "Bot", "login": "máy" }, "createdAt": "2026-12-28T12:00:00Z", "body": "sau cùng" }] },
+        "reviews": reviews,
+        "reviewThreads": threads,
     })
 }
 
@@ -185,23 +197,53 @@ fn đọc_pr_của_nhánh_kèm_ci_nhận_xét_và_nêu_phần_chưa_lấy() {
         latest.checks[0].page.as_deref(),
         Some("https://github.com/chu/kho/actions/runs/5/job/6")
     );
-    let notes = latest.notes.iter().map(|note| {
+    assert_eq!(latest.description.author.as_deref(), Some("chủ"));
+    assert_eq!(latest.description.text, "Mô tả");
+    let talk = latest.talk.iter().map(|entry| {
         (
-            note.author.as_deref(),
-            note.path.as_deref(),
-            note.verdict.as_deref(),
+            entry.note.author.as_deref(),
+            entry.note.is_bot,
+            entry.verdict.as_deref(),
+            entry.threads.len(),
         )
     });
     assert_eq!(
-        notes.collect::<Vec<_>>(),
+        talk.collect::<Vec<_>>(),
         [
-            (Some("bình"), Some("a.ts"), None),
-            (None, None, Some("changes_requested")),
-            (Some("an"), None, None)
+            (Some("bình"), false, Some("commented"), 1),
+            (Some("an"), false, Some("commented"), 1),
+            (None, false, Some("changes_requested"), 0),
+            (Some("máy"), true, None, 0),
         ]
     );
-    assert!(latest.notes[0].is_resolved);
-    assert_eq!(latest.omitted, 3);
+    assert_eq!(latest.omitted, 6);
+    let hidden = &latest.talk[0].threads[0];
+    assert!(hidden.is_outdated && hidden.code.is_empty());
+    assert_eq!(
+        (hidden.line, hidden.code_hidden.as_deref()),
+        (Some(3), Some("sensitive_path"))
+    );
+    let thread = &latest.talk[1].threads[0];
+    assert!(thread.is_resolved && !thread.is_outdated);
+    assert_eq!((thread.path.as_str(), thread.line), ("a.ts", Some(7)));
+    let texts = thread.notes.iter().map(|note| note.text.as_str());
+    assert_eq!(texts.collect::<Vec<_>>(), ["sửa dòng này", "đã sửa"]);
+    let code = thread
+        .code
+        .iter()
+        .map(|line| (line.kind.as_str(), line.new_line));
+    assert_eq!(
+        code.collect::<Vec<_>>(),
+        [
+            ("-", None),
+            ("+", Some(4)),
+            ("+", Some(5)),
+            (" ", Some(6)),
+            ("+", Some(7))
+        ]
+    );
+    assert!(!thread.code[1].text.contains("hunter2"));
+    assert_eq!(thread.code_omitted, 3);
     let (args, input) = repo.sent();
     assert_eq!(
         args,

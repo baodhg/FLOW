@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::error::{Error, ErrorCode, Result, require};
-use crate::git::{checked_out_branch, read};
+use crate::git::{DiffLine, checked_out_branch, hunk_lines, read};
 use crate::git_branches::{PushTarget, push_target};
 use crate::git_write::tail;
 use crate::process::run_gh;
@@ -14,6 +14,7 @@ use crate::process::run_gh;
 const LIMIT: Duration = Duration::from_secs(60);
 const MAX_SUBJECTS: usize = 50;
 const MAX_COMMITS: usize = 100;
+const CODE_LINES: usize = 5;
 const LISTED: &str = r"query ($owner: String!, $name: String!, $branch: String!) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef { name }
@@ -25,6 +26,8 @@ const LISTED: &str = r"query ($owner: String!, $name: String!, $branch: String!)
         number
         title
         body
+        author { __typename login }
+        createdAt
         state
         isDraft
         isCrossRepository
@@ -63,15 +66,20 @@ const LISTED: &str = r"query ($owner: String!, $name: String!, $branch: String!)
             }
           }
         }
-        comments(last: 50) { totalCount nodes { author { login } createdAt body } }
-        reviews(last: 50) { totalCount nodes { author { login } submittedAt body state } }
+        comments(last: 50) { totalCount nodes { author { __typename login } createdAt body } }
+        reviews(last: 50) { totalCount nodes { id author { __typename login } submittedAt body state } }
         reviewThreads(last: 50) {
           totalCount
           nodes {
             isResolved
+            isOutdated
             path
             line
-            comments(first: 50) { totalCount nodes { author { login } createdAt body } }
+            originalLine
+            comments(first: 50) {
+              totalCount
+              nodes { author { __typename login } createdAt body diffHunk pullRequestReview { id } }
+            }
           }
         }
       }
@@ -121,7 +129,7 @@ pub enum CheckState {
 pub struct PullRequest {
     pub number: u64,
     pub title: String,
-    pub body: String,
+    pub description: PullNote,
     pub state: PullState,
     pub is_draft: bool,
     pub base: String,
@@ -132,7 +140,7 @@ pub struct PullRequest {
     pub removed: u64,
     pub changed_files: u64,
     pub checks: Vec<Check>,
-    pub notes: Vec<PullNote>,
+    pub talk: Vec<PullEntry>,
     pub omitted: u64,
 }
 
@@ -165,12 +173,28 @@ pub struct CommitCheck {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PullNote {
     pub author: Option<String>,
+    pub is_bot: bool,
     pub written_at: Option<String>,
     pub text: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PullEntry {
+    pub note: PullNote,
     pub verdict: Option<String>,
-    pub path: Option<String>,
+    pub threads: Vec<CodeThread>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct CodeThread {
+    pub path: String,
     pub line: Option<u64>,
     pub is_resolved: bool,
+    pub is_outdated: bool,
+    pub code: Vec<DiffLine>,
+    pub code_omitted: usize,
+    pub code_hidden: Option<String>,
+    pub notes: Vec<PullNote>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -503,40 +527,17 @@ fn pull_request(pull: &Value) -> Result<PullRequest> {
     let commit = nodes(&pull["commits"]).next();
     let contexts = commit.map(|node| &node["commit"]["statusCheckRollup"]["contexts"]);
     let checks = contexts.into_iter().flat_map(nodes).map(check).collect();
-    let mut notes = Vec::new();
     let mut omitted = contexts.map_or(0, left_out);
-    for comment in nodes(&pull["comments"]) {
-        notes.push(note(comment, "createdAt"));
-    }
-    for review in nodes(&pull["reviews"]) {
-        let verdict = lowercase(&review["state"]).filter(|state| state != "commented");
-        let is_empty = review["body"].as_str().unwrap_or_default().is_empty();
-        if verdict.is_some() || !is_empty {
-            notes.push(PullNote {
-                verdict,
-                ..note(review, "submittedAt")
-            });
-        }
-    }
-    for thread in nodes(&pull["reviewThreads"]) {
-        omitted += left_out(&thread["comments"]);
-        for comment in nodes(&thread["comments"]) {
-            notes.push(PullNote {
-                path: text(&thread["path"]),
-                line: thread["line"].as_u64(),
-                is_resolved: thread["isResolved"] == true,
-                ..note(comment, "createdAt")
-            });
-        }
-    }
     for list in ["comments", "reviews", "reviewThreads"] {
         omitted += left_out(&pull[list]);
     }
-    notes.sort_by(|a, b| a.written_at.cmp(&b.written_at));
+    for thread in nodes(&pull["reviewThreads"]) {
+        omitted += left_out(&thread["comments"]);
+    }
     Ok(PullRequest {
         number: pull["number"].as_u64().ok_or_else(unreadable)?,
         title: text(&pull["title"]).unwrap_or_default(),
-        body: text(&pull["body"]).unwrap_or_default(),
+        description: note(pull, "createdAt"),
         state: match pull["state"].as_str() {
             Some("OPEN") => PullState::Open,
             Some("MERGED") => PullState::Merged,
@@ -552,7 +553,7 @@ fn pull_request(pull: &Value) -> Result<PullRequest> {
         removed: count("deletions"),
         changed_files: count("changedFiles"),
         checks,
-        notes,
+        talk: talk(pull),
         omitted,
     })
 }
@@ -562,15 +563,94 @@ fn left_out(list: &Value) -> u64 {
     total.saturating_sub(nodes(list).map(|_| 1).sum())
 }
 
-fn note(comment: &Value, time: &str) -> PullNote {
+fn talk(pull: &Value) -> Vec<PullEntry> {
+    let mut entries: Vec<PullEntry> = nodes(&pull["comments"])
+        .map(|comment| PullEntry {
+            note: note(comment, "createdAt"),
+            verdict: None,
+            threads: Vec::new(),
+        })
+        .collect();
+    let mut threads: Vec<(Option<String>, CodeThread)> = nodes(&pull["reviewThreads"])
+        .map(|thread| (review_of(thread), code_thread(thread)))
+        .collect();
+    for review in nodes(&pull["reviews"]) {
+        let id = text(&review["id"]);
+        let (own, others) = threads
+            .into_iter()
+            .partition(|(review, _)| review.is_some() && *review == id);
+        threads = others;
+        let entry = PullEntry {
+            note: note(review, "submittedAt"),
+            verdict: lowercase(&review["state"]),
+            threads: only_threads(own),
+        };
+        let only_replies = entry.verdict.as_deref() == Some("commented")
+            && entry.note.text.is_empty()
+            && entry.threads.is_empty();
+        if !only_replies {
+            entries.push(entry);
+        }
+    }
+    for thread in only_threads(threads) {
+        let Some(root) = thread.notes.first() else {
+            continue;
+        };
+        entries.push(PullEntry {
+            note: PullNote {
+                text: String::new(),
+                ..root.clone()
+            },
+            verdict: Some("commented".to_owned()),
+            threads: vec![thread],
+        });
+    }
+    entries.sort_by_key(|entry| {
+        let written_at = entry.note.written_at.clone();
+        (written_at.is_none(), written_at)
+    });
+    entries
+}
+
+fn only_threads(found: Vec<(Option<String>, CodeThread)>) -> Vec<CodeThread> {
+    found.into_iter().map(|(_, thread)| thread).collect()
+}
+
+fn review_of(thread: &Value) -> Option<String> {
+    text(&nodes(&thread["comments"]).next()?["pullRequestReview"]["id"])
+}
+
+fn code_thread(thread: &Value) -> CodeThread {
+    let path = text(&thread["path"]).unwrap_or_default();
+    let hunk = nodes(&thread["comments"])
+        .next()
+        .and_then(|root| root["diffHunk"].as_str())
+        .unwrap_or_default();
+    let (mut code, code_hidden) = hunk_lines(&path, hunk);
+    let code_omitted = code.len().saturating_sub(CODE_LINES);
+    code.drain(..code_omitted);
+    CodeThread {
+        line: thread["line"]
+            .as_u64()
+            .or_else(|| thread["originalLine"].as_u64()),
+        is_resolved: thread["isResolved"] == true,
+        is_outdated: thread["isOutdated"] == true,
+        notes: nodes(&thread["comments"])
+            .map(|comment| note(comment, "createdAt"))
+            .collect(),
+        path,
+        code,
+        code_omitted,
+        code_hidden,
+    }
+}
+
+fn note(written: &Value, time: &str) -> PullNote {
     PullNote {
-        author: text(&comment["author"]["login"]),
-        written_at: text(&comment[time]),
-        text: text(&comment["body"]).unwrap_or_default(),
-        verdict: None,
-        path: None,
-        line: None,
-        is_resolved: false,
+        author: text(&written["author"]["login"]),
+        is_bot: written["author"]["__typename"] == "Bot",
+        written_at: text(&written[time]),
+        text: text(&written["body"]).unwrap_or_default(),
     }
 }
 

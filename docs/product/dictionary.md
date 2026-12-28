@@ -216,7 +216,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `PullRequests.latest` | `PullRequest` hoặc null | PR đang mở của nhánh, không có thì PR mới nhất; bỏ qua PR từ fork |
 | `PullRequest.number` | số nguyên | Số PR |
 | `PullRequest.title` | chuỗi | Tiêu đề |
-| `PullRequest.body` | chuỗi | Mô tả |
+| `PullRequest.description` | `PullNote` | Mô tả, người mở và lúc mở PR |
 | `PullRequest.state` | chuỗi | `open`, `merged` hoặc `closed` |
 | `PullRequest.is_draft` | đúng hoặc sai | PR còn là bản nháp |
 | `PullRequest.base` | chuỗi | Nhánh nhận |
@@ -227,7 +227,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `PullRequest.removed` | số nguyên | Số dòng xoá |
 | `PullRequest.changed_files` | số nguyên | Số tệp đổi |
 | `PullRequest.checks` | danh sách `Check` | Check của commit mới nhất |
-| `PullRequest.notes` | danh sách `PullNote` | Nhận xét và review, cũ trước |
+| `PullRequest.talk` | danh sách `PullEntry` | Bình luận và review, cũ trước |
 | `PullRequest.omitted` | số nguyên | Số check, nhận xét và review chưa lấy vì vượt giới hạn mỗi lần đọc |
 | `Check.name` | chuỗi | Tên check |
 | `Check.workflow` | chuỗi hoặc null | Tên workflow |
@@ -244,12 +244,20 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `CommitCheck.commit` | chuỗi | Mã commit đầy đủ, đã push |
 | `CommitCheck.state` | chuỗi | Kết quả CI gộp của commit: `passed`, `failed` hoặc `running`; commit không có CI thì không có trong danh sách |
 | `PullNote.author` | chuỗi hoặc null | Tài khoản GitHub; null khi tài khoản đã xoá |
+| `PullNote.is_bot` | đúng hoặc sai | GitHub ghi tài khoản là bot |
 | `PullNote.written_at` | chuỗi hoặc null | Lúc viết, ISO 8601 |
-| `PullNote.text` | chuỗi | Nội dung |
-| `PullNote.verdict` | chuỗi hoặc null | Kết quả review: `approved`, `changes_requested`, `dismissed` hoặc `pending` |
-| `PullNote.path` | chuỗi hoặc null | Tệp được nhận xét |
-| `PullNote.line` | số nguyên hoặc null | Dòng được nhận xét; null khi dòng không còn trong diff |
-| `PullNote.is_resolved` | đúng hoặc sai | Chuỗi nhận xét đã đánh dấu giải quyết |
+| `PullNote.text` | chuỗi | Nội dung Markdown gốc |
+| `PullEntry.note` | `PullNote` | Người viết, lúc viết và lời của bình luận hoặc review |
+| `PullEntry.verdict` | chuỗi hoặc null | null là bình luận chung; review là `commented`, `approved`, `changes_requested`, `dismissed` hoặc `pending` |
+| `PullEntry.threads` | danh sách `CodeThread` | Nhận xét trên mã gửi cùng review |
+| `CodeThread.path` | chuỗi | Tệp được nhận xét |
+| `CodeThread.line` | số nguyên hoặc null | Dòng được nhận xét; dòng không còn trong diff thì là số dòng lúc viết |
+| `CodeThread.is_resolved` | đúng hoặc sai | Đã đánh dấu giải quyết |
+| `CodeThread.is_outdated` | đúng hoặc sai | Mã ở chỗ nhận xét đã đổi |
+| `CodeThread.code` | danh sách `DiffLine` | Tối đa 5 dòng diff ngay trên nhận xét, dòng giống bí mật đã che |
+| `CodeThread.code_omitted` | số nguyên | Số dòng của khối diff nằm phía trên không gửi |
+| `CodeThread.code_hidden` | chuỗi hoặc null | Lý do ẩn đoạn mã, như `omitted[].reason` của diff |
+| `CodeThread.notes` | danh sách `PullNote` | Nhận xét gốc rồi các trả lời |
 | `Blame.commits` | danh sách `BlamedCommit` | Các commit đã viết những dòng của tệp |
 | `Blame.lines` | danh sách số nguyên hoặc null | Vị trí trong `commits` của từng dòng; null là dòng chưa commit |
 | `ShownImage.media_type` | chuỗi | Kiểu ảnh nhận theo byte đầu tệp: PNG, JPEG, GIF, WebP, ICO hoặc AVIF |

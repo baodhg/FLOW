@@ -20,16 +20,32 @@ const fakeCommits = [["d", ["c", "b"], "Merge branch 'feat/login'"], ["c", ["a"]
   id: String(id).repeat(40), parents: (parents as string[]).map((parent) => parent.repeat(40)), author: "Preview", authored_at: 1766900000 - at * 3600, refs: at === 0 ? ["main"] : [], subject: String(subject),
 }));
 let watchesPulls = true;
+const said = (author: string, written_at: string, text: string, is_bot = false) => ({ author, is_bot, written_at, text });
 const pullRequests = (worktree: string): PullRequests => ({
   place: "github.com/baodhg/FLOW", branch: branchName(worktree), default_base: "main", methods: ["squash" as const, "rebase" as const], subjects: ["feat(login): thử lại ba lần"],
   latest: {
-    number: 42, title: "feat(login): thử lại ba lần", body: "Thử lại khi máy chủ bận.", state: "open" as const, is_draft: false, base: "main", head: "eb19188", merge_state: "unstable", review: "changes_requested", added: 12, removed: 3, changed_files: 2,
+    number: 42, title: "feat(login): thử lại ba lần", description: said("baodhg", "2026-12-28T10:05:00Z", "Thử lại khi máy chủ bận.\n\n- [x] Giới hạn **ba lần**\n- [ ] Đo thời gian chờ"), state: "open" as const, is_draft: false, base: "main", head: "eb19188", merge_state: "unstable", review: "changes_requested", added: 12, removed: 3, changed_files: 2,
     checks: [
       { name: "check (ubuntu-latest)", workflow: "ci", state: "passed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:01:23Z", ...fakeSteps(["Set up job", "Run cargo fmt", "Run cargo test"], "passed") },
       { name: "desk", workflow: "ci", state: "running" as const, started_at: "2026-12-28T10:00:00Z", completed_at: null, ...fakeSteps(["Set up job", "Run npm test"], "running") },
       { name: "lint", workflow: "ci", state: "failed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:00:08Z", ...fakeSteps(["Set up job", "Run clippy"], "failed") },
     ],
-    notes: [{ author: "an", written_at: "2026-12-28T10:30:00Z", text: "Nên giới hạn tổng thời gian chờ.", verdict: null, path: "src/login.ts", line: 12, is_resolved: false }], omitted: 0,
+    talk: [
+      { note: said("flow-ci", "2026-12-28T10:12:00Z", "Bản xem thử: [pr-42](https://example.com/pr-42)\n\n| Gói | Cỡ |\n|---|---|\n| app.js | `+1,2 KB` |", true), verdict: null, threads: [] },
+      { note: said("an", "2026-12-28T10:30:00Z", ""), verdict: "commented", threads: [
+        { path: "src/settings.ts", line: 8, is_resolved: true, is_outdated: true, code: [], code_omitted: 0, code_hidden: null, notes: [said("an", "2026-12-28T10:29:00Z", "Đặt tên hằng số.")] },
+      ] },
+      { note: said("minh", "2026-12-28T10:41:00Z", "Có cần thử lại khi mất mạng không?"), verdict: null, threads: [] },
+      { note: said("an", "2026-12-28T11:00:00Z", "Chưa có giới hạn tổng thời gian."), verdict: "changes_requested", threads: [
+        { path: "src/login.ts", line: 12, is_resolved: false, is_outdated: false, code_omitted: 7, code_hidden: null, code: [
+          { kind: " ", old_line: 10, new_line: 10, text: "export async function login(user: User) {" },
+          { kind: "-", old_line: 11, new_line: null, text: "  return retry(3);" },
+          { kind: "+", old_line: null, new_line: 11, text: "  const wait = 200;" },
+          { kind: "+", old_line: null, new_line: 12, text: "  return retry(5, wait);" },
+        ], notes: [said("an", "2026-12-28T10:58:00Z", "Nên giới hạn tổng thời gian chờ, ví dụ `timeout: 10_000`."), said("baodhg", "2026-12-28T11:20:00Z", "Đồng ý, sẽ thêm.")] },
+      ] },
+      { note: said("binh", "2026-12-28T11:40:00Z", ""), verdict: "approved", threads: [] },
+    ], omitted: 0,
   },
 });
 const localChanges = (worktree: string): LocalChanges => ({

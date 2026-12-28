@@ -397,6 +397,13 @@ export const FileLockIcon = () => (
   </Icon>
 );
 
+export const EyeIcon = () => (
+  <Icon>
+    <path d="M2.5 10a8.2 8.2 0 0 1 15 0 8.2 8.2 0 0 1-15 0z" />
+    <circle cx="10" cy="10" r="2.3" />
+  </Icon>
+);
+
 export const EyeOffIcon = () => (
   <Icon>
     <path d="M3.5 3.5l13 13M8 5.2A8 8 0 0 1 17.5 10a10 10 0 0 1-2 2.6M5.5 6.7A9.5 9.5 0 0 0 2.5 10a8 8 0 0 0 10 4.5M8.5 8.5a2.2 2.2 0 0 0 3 3" />

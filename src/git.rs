@@ -815,6 +815,16 @@ fn parse_diff(text: &str) -> (Vec<DiffFile>, Vec<OmittedFile>, usize) {
     (files, omitted, redacted)
 }
 
+pub(crate) fn hunk_lines(path: &str, hunk: &str) -> (Vec<DiffLine>, Option<String>) {
+    let (files, omitted, _) = parse_diff(&format!("diff --git a/{path} b/{path}\n{hunk}"));
+    let lines = files
+        .into_iter()
+        .flat_map(|file| file.hunks)
+        .flat_map(|hunk| hunk.lines)
+        .collect();
+    (lines, omitted.into_iter().next().map(|file| file.reason))
+}
+
 fn keep_file(file: Option<DiffFile>, files: &mut Vec<DiffFile>, omitted: &mut Vec<OmittedFile>) {
     let Some(file) = file else { return };
     let is_unnamed = file.status == FileStatus::Renamed && file.old_path.is_none();

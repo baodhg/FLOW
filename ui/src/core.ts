@@ -402,18 +402,32 @@ export interface CommitCheck {
 
 export interface PullNote {
   author: string | null;
+  is_bot: boolean;
   written_at: string | null;
   text: string;
-  verdict: string | null;
-  path: string | null;
+}
+
+export interface CodeThread {
+  path: string;
   line: number | null;
   is_resolved: boolean;
+  is_outdated: boolean;
+  code: DiffLine[];
+  code_omitted: number;
+  code_hidden: string | null;
+  notes: PullNote[];
+}
+
+export interface PullEntry {
+  note: PullNote;
+  verdict: string | null;
+  threads: CodeThread[];
 }
 
 export interface PullRequest {
   number: number;
   title: string;
-  body: string;
+  description: PullNote;
   state: "open" | "merged" | "closed";
   is_draft: boolean;
   base: string;
@@ -424,7 +438,7 @@ export interface PullRequest {
   removed: number;
   changed_files: number;
   checks: Check[];
-  notes: PullNote[];
+  talk: PullEntry[];
   omitted: number;
 }
 
