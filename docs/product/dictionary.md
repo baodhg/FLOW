@@ -329,7 +329,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentDefinition.other` | bảng JSON | Mục khác của agent, giữ nguyên khi lưu |
 | `AgentInfo.name` | chuỗi | Tên agent |
 | `AgentInfo.provider` | chuỗi | Nhà cung cấp agent |
-| `AgentInfo.family` | `claude`, `codex`, `opencode` hoặc null | Họ agent theo tên tệp chương trình. Desk dùng họ để chọn cờ, cách làm mới model, tiếp tục phiên, truyền MCP và hiện logo. Giá trị null khi FLOW không nhận ra |
+| `AgentInfo.family` | `claude`, `codex`, `opencode`, `agy` hoặc null | Họ agent theo tên tệp chương trình. Desk dùng họ để chọn cờ, cách làm mới model, tiếp tục phiên, truyền MCP và hiện logo. Giá trị null khi FLOW không nhận ra |
 | `AgentInfo.enabled` | đúng hoặc sai | Trạng thái bật trong cài đặt |
 | `AgentInfo.program_found` | đúng hoặc sai | Chương trình có ở đường dẫn cài đặt, hoặc có trong `PATH` khi chỉ ghi tên |
 | `AgentInfo.program` | chuỗi | Chương trình trong cài đặt |
@@ -393,7 +393,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.id` | số nguyên | Mã phiên do bộ giám sát agent của Desk cấp, độc lập với mã phiên gốc của CLI |
 | `AgentSessionInfo.name` | chuỗi | Tên phiên |
 | `AgentSessionInfo.provider` | chuỗi | Nhà cung cấp hiện trên giao diện |
-| `AgentSessionInfo.family` | `claude`, `codex`, `opencode` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
+| `AgentSessionInfo.family` | `claude`, `codex`, `opencode`, `agy` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
 | `AgentSessionInfo.branch` | chuỗi | Nhánh của cây lúc phiên bắt đầu |
 | `AgentSessionInfo.worktree` | đường dẫn | Cây agent đang chạy |
 | `AgentSessionInfo.owns_worktree` | đúng hoặc sai | Đúng khi FLOW tạo worktree cho phiên này; chỉ khi đó mới xoá được từ phiên |
@@ -453,7 +453,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `InboxState.problems` | danh sách `ErrorBody` | Lỗi đang còn: tệp hộp tin hỏng hoặc không đọc, không ghi được; cài đặt hộp tin không dùng được |
 | `InboxItem.id` | số nguyên | Mã mục agent tăng dần, 0 dành cho bản mới |
 | `InboxItem.agent` | chuỗi | Tên agent. Mục bản mới để trống tên, cây và nhánh |
-| `InboxItem.family` | `claude`, `codex`, `opencode` hoặc null | Hãng của agent để vẽ logo; mục bản mới và mục lưu trước khi có trường này là null |
+| `InboxItem.family` | `claude`, `codex`, `opencode`, `agy` hoặc null | Hãng của agent để vẽ logo; mục bản mới và mục lưu trước khi có trường này là null |
 | `InboxItem.worktree` | đường dẫn | Cây của phiên |
 | `InboxItem.branch` | chuỗi | Nhánh của cây lúc phiên bắt đầu |
 | `InboxItem.version` | chuỗi tuỳ chọn | Số bản mới, chỉ có ở thông báo phát hành |
@@ -572,7 +572,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `BrokenServer.reason` | chuỗi | Lý do không đọc được |
 | `McpAgent.name` | chuỗi | Tên agent |
 | `McpAgent.provider` | chuỗi | Nhà cung cấp agent |
-| `McpAgent.family` | `claude`, `codex`, `opencode` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
+| `McpAgent.family` | `claude`, `codex`, `opencode`, `agy` hoặc null | Họ agent theo tên tệp chương trình, dùng để chọn logo; null khi FLOW không nhận ra |
 | `AgentOwnServer.name` | chuỗi | Tên server trong cấu hình agent |
 | `AgentOwnServer.connection` | `ShownConnection` | Lệnh hoặc URL đã che bí mật |
 | `AgentOwnServer.environment` | danh sách chuỗi | Tên biến môi trường, không có giá trị |

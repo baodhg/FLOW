@@ -95,6 +95,7 @@ let agents: AgentList = {
     agent("claude", "claude", "Anthropic", true, ["opus", "sonnet", "haiku"]),
     agent("codex", "codex", "OpenAI", true, ["gpt-6.3-astra", "gpt-6.2"]),
     { ...agent("opencode", "opencode", "local", true), choices: { models: ["Qwen3.5-9B-Q4_K_M.gguf"], efforts: [] }, desk_sandbox: "--standalone", ignored_project_files: ["opencode.json", "opencode.jsonc", ".opencode"] },
+    { ...agent("agy", "agy", "Google", true, ["gemini-helium-high", "gemini-helium-low"]), choices: { models: ["gemini-helium-high", "gemini-helium-low"], efforts: [] }, desk_sandbox: "--no-server" },
     agent("ollama", null, "local", true),
   ],
   permission: "ask",

@@ -232,6 +232,26 @@ Giới hạn:
 - FLOW không đọc cấu hình MCP riêng của opencode. Server của FLOW trùng tên thì thay server đó trong phiên.
 - Server MCP ở địa chỉ ngoài máy không kết nối được vì sandbox chặn mạng.
 
+### Antigravity CLI
+
+Đo với agy 1.6.4 trên macOS 27.3 ngày 2026-12-29. Người dùng duyệt adapter và vùng ghi cùng ngày.
+
+- Desk luôn thêm `--no-server`. Thiếu cờ này, agy có thể nối tới tiến trình nền dùng chung chạy ngoài sandbox. `--server` và `--no-server=…` người dùng gõ bị bỏ và được nêu tên.
+- agy có sandbox riêng dùng `sandbox-exec`, tự bật ở chế độ `auto`, là chế độ mặc định của agy. Sandbox lồng nhau không chạy được, nên Desk tắt nó cho riêng phiên qua `--settings`. `--sandbox` và `--mode auto` người dùng gõ bị bỏ và được nêu tên. Lớp còn hiệu lực là sandbox của Desk.
+
+| Cách chạy trong sandbox của Desk | Lệnh shell |
+|---|---|
+| Mặc định, `--mode auto` hoặc `--sandbox` | Hỏng với `failed to create sandbox profiles directory` |
+| Hỏi từng lần: `agentMode` rỗng, `toolPermission: request-review` | Phải hỏi; sửa tệp cũng phải hỏi |
+| Tự duyệt an toàn: `agentMode: accept-edits` | Phải hỏi; sửa tệp trong worktree thì không hỏi |
+| Toàn quyền: `--dangerously-skip-permissions` | Chạy được |
+
+- agy chỉ ghi được `~/.gemini/antigravity-cli`. Trong đó `settings.json`, `updater`, `builtin`, `bin` và `plugin_cli_shims` chỉ đọc. Phần còn lại của `~/.gemini`, gồm hook, `GEMINI.md` và cấu hình MCP, không ghi được. Vì vậy `/config` và "luôn cho phép" trong phiên Desk không lưu lại được; đổi cài đặt trong terminal thường.
+- Quy tắc `permissions.allow` trong `settings.json` của người dùng vẫn có hiệu lực ở mọi mức. `--settings` người dùng gõ gộp sau cài đặt của Desk nên có thể đổi quyền; giá trị `always-proceed` gõ trực tiếp bị báo là toàn quyền, còn giá trị nằm trong tệp thì Desk không đọc.
+- Danh sách model lấy bằng `agy --no-server models` khi người dùng bấm `Làm mới`, cùng giới hạn 8 giây và 64 KiB. Mức suy luận nằm trong tên model nên không có mục Effort.
+- Chưa có: trạng thái từ hook, lịch sử, số liệu token và server MCP dùng chung.
+- Chưa đo: giao diện tương tác của agy trong Desk. Lần đầu dùng agy, hoàn tất màn hình chào và điều khoản trong terminal thường.
+
 ## Quyền MCP theo repo
 
 M2.5 theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md). Mặc định là Local Only. Bảng dưới ghi mức tối đa được phép chia sẻ. Mỗi công cụ chỉ trả những gì cần cho tác vụ.

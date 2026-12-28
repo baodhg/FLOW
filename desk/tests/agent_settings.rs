@@ -161,6 +161,7 @@ fn họ_agent_theo_tên_chương_trình_chứ_không_theo_tên_hay_nhà_cung_c�
             ("claude", &json!("claude")),
             ("codex", &json!("codex")),
             ("opencode", &json!("opencode")),
+            ("agy", &json!("agy")),
         ]
     );
     assert!(list["agents"][1].get("family").is_some());

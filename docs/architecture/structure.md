@@ -224,6 +224,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/agent_launch/claude.rs` | Model, cờ, cách tiếp tục phiên, cấu hình MCP, vùng ghi và mạng của Claude |
 | `desk/src/agent_launch/codex.rs` | Model, cờ, cách tiếp tục phiên, cấu hình MCP, vùng ghi và mạng của Codex |
 | `desk/src/agent_launch/opencode.rs` | Cấu hình sinh sẵn, cờ, cách tiếp tục phiên, vùng ghi và mạng của opencode với model tại máy |
+| `desk/src/agent_launch/agy.rs` | Cờ, mức quyền, danh sách model, cách tiếp tục phiên và vùng ghi của Antigravity CLI |
 | `desk/src/agent_launch.rs` | Ghép dòng lệnh agent từ quyền, model, effort và tham số; kiểm thay đổi và soạn nội dung hộp xác nhận |
 | `desk/src/agent_hooks.rs` | Cài và gỡ hook agent, sao lưu cấu hình, ghi và đọc trạng thái trong thư mục dữ liệu Desk |
 | `desk/src/model_catalog.rs` | Đọc trạng thái đăng nhập, gói, danh mục, alias, mức suy luận và hạng dịch vụ theo model bằng probe cố định cho Claude và Codex theo yêu cầu trong Cài đặt Agents |
@@ -275,6 +276,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/tests/impact.rs` | Đối chứng hai phiên cùng sửa tệp, sự kiện Codex và phần còn hiệu lực |
 | `desk/tests/live_impact.rs` | Kiểm tra xen kẽ phiên, chuyển cây và mất bằng chứng khi ghi |
 | `desk/tests/local_agent.rs` | opencode giả: cấu hình theo mức quyền, địa chỉ loopback, tham số và biến bị thay, danh sách model, MCP, mạng và vùng ghi |
+| `desk/tests/agy_agent.rs` | agy giả: cờ theo mức quyền, cờ bị bỏ, cảnh báo toàn quyền, danh sách model và vùng ghi |
 | `desk/tests/agent_launch.rs` | `PATH` của shell đăng nhập: tìm và chạy agent, quá hạn, shell hỏng, chỉ chạy một lần |
 | `desk/tests/past_sessions.rs` | Công tắc nguồn thống kê và lệnh tiếp tục phiên cũ qua IPC, ghép phiên theo mã hook và chặn mở trùng, từ chối thư mục mất hoặc nằm ngoài vùng, không ghi vào home |
 | `desk/tests/model_catalog.rs` | Lệnh probe cố định và phân tích danh sách model từ Claude/Codex |

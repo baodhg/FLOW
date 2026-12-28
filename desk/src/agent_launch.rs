@@ -13,6 +13,7 @@ use crate::agents::AgentDefinition;
 use crate::search_path::SearchPath;
 
 mod adapter;
+mod agy;
 mod capabilities;
 pub use capabilities::{Discovery, DiscoveryRecovery, ProviderCapabilities};
 mod claude;

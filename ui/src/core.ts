@@ -16,7 +16,7 @@ export interface OpenedFile {
   redacted_lines: number;
 }
 
-export type AgentFamily = "claude" | "codex" | "opencode";
+export type AgentFamily = "claude" | "codex" | "opencode" | "agy";
 
 export type AgentSpeed = "inherit" | "standard" | "fast";
 
