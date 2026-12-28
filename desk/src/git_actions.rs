@@ -16,7 +16,7 @@ use flow_local::output::Success;
 use flow_local::process;
 use flow_local::pull_requests::{Forge, MergeMethod, NewPullRequest, PullRequests};
 use flow_local::runtime::{LlamaServer, StopHandle};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::agents::AgentRuntime;
@@ -264,17 +264,28 @@ pub async fn merge_pull_request<R: Runtime>(
     .await
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CheckPage {
+    page: Option<String>,
+}
+
 #[tauri::command]
 pub async fn open_pull_request<R: Runtime>(
     worktree: String,
     number: u64,
+    checks: Option<CheckPage>,
     app: AppHandle<R>,
 ) -> Answer<()> {
     forge("open_pull_request", app, worktree, move |forge| {
+        let page = match &checks {
+            Some(CheckPage { page }) => forge.check_page(number, page.as_deref()),
+            None => forge.page(number),
+        };
         let failed = |reason: String| Error::new(ErrorCode::Internal, reason);
         let done = process::run(
             Path::new("/usr/bin/open"),
-            &[&forge.page(number)],
+            &[&page],
             Path::new("/tmp"),
             Duration::from_secs(10),
         );

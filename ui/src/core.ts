@@ -375,12 +375,24 @@ export interface Blame {
 
 export type MergeMethod = "squash" | "merge" | "rebase";
 
+export type CheckState = "passed" | "failed" | "running" | "cancelled" | "skipped";
+
+export interface CheckStep {
+  name: string;
+  state: CheckState;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
 export interface Check {
   name: string;
   workflow: string | null;
-  state: "passed" | "failed" | "running" | "skipped";
+  state: CheckState;
   started_at: string | null;
   completed_at: string | null;
+  page: string | null;
+  steps: CheckStep[];
+  steps_omitted: number;
 }
 
 export interface PullNote {
@@ -682,7 +694,7 @@ interface Commands extends McpCommands, UsageCommands {
   read_pull_request: { input: { worktree: string }; output: PullRequests };
   create_pull_request: { input: { worktree: string; wanted: NewPullRequest }; output: number };
   merge_pull_request: { input: { worktree: string; number: number; head: string; method: MergeMethod }; output: null };
-  open_pull_request: { input: { worktree: string; number: number }; output: null };
+  open_pull_request: { input: { worktree: string; number: number; checks: { page: string | null } | null }; output: null };
   read_blame: { input: { worktree: string; path: string }; output: Success<Blame> };
   read_image: { input: { worktree: string; path: string; version: FileVersion }; output: Success<ShownImage | null> };
   read_version: { input: { worktree: string; path: string; version: FileVersion }; output: Success<{ lines: string[]; redacted_lines: number }> };
@@ -763,7 +775,7 @@ export const readCommit = (worktree: string, commit: string, ignoresWhitespace: 
 export const readPullRequest = (worktree: string) => call("read_pull_request", { worktree });
 export const createPullRequest = (worktree: string, wanted: NewPullRequest) => call("create_pull_request", { worktree, wanted });
 export const mergePullRequest = (worktree: string, number: number, head: string, method: MergeMethod) => call("merge_pull_request", { worktree, number, head, method });
-export const openPullRequest = (worktree: string, number: number) => call("open_pull_request", { worktree, number });
+export const openPullRequest = (worktree: string, number: number, checks: { page: string | null } | null = null) => call("open_pull_request", { worktree, number, checks });
 export const readBlame = (worktree: string, path: string) => call("read_blame", { worktree, path });
 export const readImage = (worktree: string, path: string, version: FileVersion) => call("read_image", { worktree, path, version });
 export const readVersion = (worktree: string, path: string, version: FileVersion) => call("read_version", { worktree, path, version });

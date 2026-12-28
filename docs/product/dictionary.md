@@ -231,9 +231,16 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `PullRequest.omitted` | số nguyên | Số check, nhận xét và review chưa lấy vì vượt giới hạn mỗi lần đọc |
 | `Check.name` | chuỗi | Tên check |
 | `Check.workflow` | chuỗi hoặc null | Tên workflow |
-| `Check.state` | chuỗi | `passed`, `failed`, `running` hoặc `skipped` |
+| `Check.state` | chuỗi | `passed`, `failed`, `running`, `cancelled` hoặc `skipped` |
 | `Check.started_at` | chuỗi hoặc null | Lúc bắt đầu, ISO 8601 |
 | `Check.completed_at` | chuỗi hoặc null | Lúc xong, ISO 8601 |
+| `Check.page` | chuỗi hoặc null | Trang chi tiết GitHub trả về; Desk chỉ mở khi là trang job của đúng repo |
+| `Check.steps` | danh sách `CheckStep` | Tối đa 50 bước của job, theo thứ tự chạy; trống khi check không phải GitHub Actions |
+| `Check.steps_omitted` | số nguyên | Số bước chưa lấy |
+| `CheckStep.name` | chuỗi | Tên bước |
+| `CheckStep.state` | chuỗi | Như `Check.state` |
+| `CheckStep.started_at` | chuỗi hoặc null | Lúc bắt đầu, ISO 8601 |
+| `CheckStep.completed_at` | chuỗi hoặc null | Lúc xong, ISO 8601 |
 | `PullNote.author` | chuỗi hoặc null | Tài khoản GitHub; null khi tài khoản đã xoá |
 | `PullNote.written_at` | chuỗi hoặc null | Lúc viết, ISO 8601 |
 | `PullNote.text` | chuỗi | Nội dung |
@@ -696,7 +703,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `commit`, `ignores_whitespace` của `read_commit` | Mã commit đầy đủ và có bỏ qua khoảng trắng khi so hay không |
 | `wanted` của `create_pull_request` | `branch` người dùng vừa xem, `base`, `title`, `body` và `is_draft`; trả số PR |
 | `number`, `head`, `method` của `merge_pull_request` | Số PR, mã commit người dùng vừa xem và cách merge |
-| `number` của `open_pull_request` | Số PR cần mở trong trình duyệt |
+| `number`, `checks` của `open_pull_request` | Số PR cần mở trong trình duyệt; `checks` kèm `page` thì mở trang job, không phải trang job của repo thì mở danh sách check của PR |
 | `path` của `read_blame` | Đường dẫn trong repo |
 | `path`, `version` của `read_version` | Đường dẫn trong repo và bản cần đọc: `kind` là `worktree`, `staged`, `branch` kèm `branch`, hoặc `commit` kèm `commit` |
 | `path`, `version` của `read_image` | Như `read_version`; trả `ShownImage`, hoặc null khi bản đó không có tệp |

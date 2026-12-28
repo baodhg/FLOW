@@ -1,4 +1,4 @@
-import type { AgentFamily, AgentHookStatus, AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, LocalChanges, Success, WorktreeList } from "../src/core";
+import type { AgentFamily, AgentHookStatus, AgentList, AgentSession, BranchStatus, CheckState, ConfiguredAgent, ExactHit, FileList, LocalChanges, Success, WorktreeList } from "../src/core";
 import { fakeAgentHooks } from "./fake/agent-hooks";
 import { attachCommand, handlers as worktreeSetupHandlers, infoOf, setupConfig, startCommand, withCommands } from "./fake/worktree-setup";
 import { changes as plainFolderChanges, plainFolder } from "./fake/plain-folder";
@@ -11,6 +11,11 @@ import { handlers as agentUsageHandlers } from "./fake/agent-usage";
 
 const localReport = (worktree: string, files: LocalChanges["staged"]["files"], omitted: LocalChanges["staged"]["omitted"] = []) => ({ worktree, base_branch: "", merge_base: "", files, omitted, redacted_lines: 0, truncated: false });
 const oneLine = (path: string, before: string, after: string): LocalChanges["staged"]["files"][number] => ({ path, status: "modified", old_path: null, hunks: [{ header: "@@ -1 +1 @@", lines: [{ kind: "-", old_line: 1, new_line: null, text: before }, { kind: "+", old_line: null, new_line: 1, text: after }] }] });
+const fakeSteps = (names: string[], last: CheckState) => ({
+  page: "https://github.com/baodhg/FLOW/actions/runs/1/job/2", steps_omitted: 0,
+  steps: names.map((name, index) => ({ name, state: index === names.length - 1 ? last : "passed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: index === names.length - 1 && last === "running" ? null : "2026-12-28T10:00:04Z" })),
+});
+
 const fakeCommits = [["d", ["c", "b"], "Merge branch 'feat/login'"], ["c", ["a"], "fix: timeout"], ["b", ["a"], "feat: retry login"], ["a", [], "chore: start"]].map(([id, parents, subject], at) => ({
   id: String(id).repeat(40), parents: (parents as string[]).map((parent) => parent.repeat(40)), author: "Preview", authored_at: 1766900000 - at * 3600, refs: at === 0 ? ["main"] : [], subject: String(subject),
 }));
@@ -402,9 +407,9 @@ const handlers: Record<string, Handler> = {
     latest: {
       number: 42, title: "feat(login): thử lại ba lần", body: "Thử lại khi máy chủ bận.", state: "open" as const, is_draft: false, base: "main", head: "eb19188", merge_state: "unstable", review: "changes_requested", added: 12, removed: 3, changed_files: 2,
       checks: [
-        { name: "check (ubuntu-latest)", workflow: "ci", state: "passed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:01:23Z" },
-        { name: "desk", workflow: "ci", state: "running" as const, started_at: "2026-12-28T10:00:00Z", completed_at: null },
-        { name: "lint", workflow: "ci", state: "failed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:00:08Z" },
+        { name: "check (ubuntu-latest)", workflow: "ci", state: "passed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:01:23Z", ...fakeSteps(["Set up job", "Run cargo fmt", "Run cargo test"], "passed") },
+        { name: "desk", workflow: "ci", state: "running" as const, started_at: "2026-12-28T10:00:00Z", completed_at: null, ...fakeSteps(["Set up job", "Run npm test"], "running") },
+        { name: "lint", workflow: "ci", state: "failed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:00:08Z", ...fakeSteps(["Set up job", "Run clippy"], "failed") },
       ],
       notes: [{ author: "an", written_at: "2026-12-28T10:30:00Z", text: "Nên giới hạn tổng thời gian chờ.", verdict: null, path: "src/login.ts", line: 12, is_resolved: false }], omitted: 0,
     },

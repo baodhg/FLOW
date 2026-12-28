@@ -1,7 +1,7 @@
-import type { Check, LocalChanges, MergeMethod, PullRequest, PullRequests } from "./core";
+import type { Check, CheckState, LocalChanges, MergeMethod, PullRequest, PullRequests } from "./core";
 
 export const METHOD_LABELS: Record<MergeMethod, string> = { squash: "Squash và merge", merge: "Tạo commit merge", rebase: "Rebase và merge" };
-export const CHECK_LABELS: Record<Check["state"], string> = { failed: "Hỏng", running: "Đang chạy", passed: "Đạt", skipped: "Bỏ qua" };
+export const CHECK_LABELS: Record<Check["state"], string> = { failed: "Hỏng", running: "Đang chạy", cancelled: "Đã huỷ", passed: "Đạt", skipped: "Bỏ qua" };
 export const VERDICT_LABELS: Record<string, string> = { approved: "Đã duyệt", changes_requested: "Yêu cầu sửa", dismissed: "Đã gỡ duyệt", pending: "Chưa gửi" };
 export type PullPhase = PullRequest["state"] | "draft";
 export const STATE_LABELS: Record<PullPhase, string> = { draft: "Nháp", open: "Đang mở", merged: "Đã merge", closed: "Đã đóng" };
@@ -17,7 +17,7 @@ export const sortChecks = (checks: Check[]) => [...checks].sort((a, b) => ORDER.
 
 export function checkProgress(checks: Check[]): { state: Check["state"]; text: string } | undefined {
   const states = new Set(checks.map(({ state }) => state));
-  const state = (["failed", "running", "passed", "skipped"] as const).find((state) => states.has(state));
+  const state = (Object.keys(CHECK_LABELS) as CheckState[]).find((state) => states.has(state));
   const done = checks.filter(({ state }) => state === "passed" || state === "skipped").length;
   return state && { state, text: `${done}/${checks.length}` };
 }
@@ -51,7 +51,13 @@ export function createBlocker(data: Pick<LocalChanges, "branch" | "upstream" | "
   return title.trim() ? undefined : "Chưa có tiêu đề";
 }
 
-export const secondsOf = ({ started_at, completed_at }: Check): number | undefined => {
+export function byWorkflow(checks: Check[]): { workflow: string | null; checks: Check[] }[] {
+  const groups = new Map<string | null, Check[]>();
+  for (const check of sortChecks(checks)) groups.set(check.workflow, [...(groups.get(check.workflow) ?? []), check]);
+  return [...groups].map(([workflow, checks]) => ({ workflow, checks }));
+}
+
+export const secondsOf = ({ started_at, completed_at }: Pick<Check, "started_at" | "completed_at">): number | undefined => {
   const taken = Date.parse(completed_at ?? "") - Date.parse(started_at ?? "");
   return taken >= 0 ? Math.round(taken / 1000) : undefined;
 };

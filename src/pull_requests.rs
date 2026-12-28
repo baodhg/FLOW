@@ -47,6 +47,11 @@ const LISTED: &str = r"query ($owner: String!, $name: String!, $branch: String!)
                       conclusion
                       startedAt
                       completedAt
+                      detailsUrl
+                      steps(first: 50) {
+                        totalCount
+                        nodes { name status conclusion startedAt completedAt }
+                      }
                       checkSuite { workflowRun { workflow { name } } }
                     }
                     ... on StatusContext { context state createdAt }
@@ -105,6 +110,7 @@ pub enum CheckState {
     Passed,
     Failed,
     Running,
+    Cancelled,
     Skipped,
 }
 
@@ -131,6 +137,17 @@ pub struct PullRequest {
 pub struct Check {
     pub name: String,
     pub workflow: Option<String>,
+    pub state: CheckState,
+    pub started_at: Option<String>,
+    pub completed_at: Option<String>,
+    pub page: Option<String>,
+    pub steps: Vec<CheckStep>,
+    pub steps_omitted: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct CheckStep {
+    pub name: String,
     pub state: CheckState,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
@@ -284,6 +301,19 @@ impl<'a> Forge<'a> {
 
     pub fn page(&self, number: u64) -> String {
         format!("https://{}/pull/{number}", self.place())
+    }
+
+    pub fn check_page(&self, number: u64, check: Option<&str>) -> String {
+        let runs = format!("https://{}/actions/runs/", self.place());
+        let is_number = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+        let is_job = |url: &&str| {
+            url.strip_prefix(&runs)
+                .and_then(|rest| rest.split_once("/job/"))
+                .is_some_and(|(run, job)| is_number(run) && is_number(job))
+        };
+        check
+            .filter(is_job)
+            .map_or_else(|| format!("{}/checks", self.page(number)), str::to_owned)
     }
 
     fn subjects(&self, base: Option<&str>) -> Vec<String> {
@@ -475,18 +505,38 @@ fn check(context: &Value) -> Check {
             },
             started_at: text(&context["createdAt"]),
             completed_at: None,
+            page: None,
+            steps: Vec::new(),
+            steps_omitted: 0,
         };
     }
     Check {
         name: text(&context["name"]).unwrap_or_default(),
         workflow: text(&context["checkSuite"]["workflowRun"]["workflow"]["name"]),
-        state: match (context["status"].as_str(), context["conclusion"].as_str()) {
-            (Some("COMPLETED"), Some("SUCCESS")) => CheckState::Passed,
-            (Some("COMPLETED"), Some("NEUTRAL" | "SKIPPED" | "STALE")) => CheckState::Skipped,
-            (Some("COMPLETED"), _) => CheckState::Failed,
-            _ => CheckState::Running,
-        },
+        state: run_state(context),
         started_at: text(&context["startedAt"]),
         completed_at: text(&context["completedAt"]),
+        page: text(&context["detailsUrl"]),
+        steps: nodes(&context["steps"]).map(step).collect(),
+        steps_omitted: left_out(&context["steps"]),
+    }
+}
+
+fn step(step: &Value) -> CheckStep {
+    CheckStep {
+        name: text(&step["name"]).unwrap_or_default(),
+        state: run_state(step),
+        started_at: text(&step["startedAt"]),
+        completed_at: text(&step["completedAt"]),
+    }
+}
+
+fn run_state(run: &Value) -> CheckState {
+    match (run["status"].as_str(), run["conclusion"].as_str()) {
+        (Some("COMPLETED"), Some("SUCCESS")) => CheckState::Passed,
+        (Some("COMPLETED"), Some("NEUTRAL" | "SKIPPED" | "STALE")) => CheckState::Skipped,
+        (Some("COMPLETED"), Some("CANCELLED")) => CheckState::Cancelled,
+        (Some("COMPLETED"), _) => CheckState::Failed,
+        _ => CheckState::Running,
     }
 }
