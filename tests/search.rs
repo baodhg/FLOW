@@ -492,6 +492,38 @@ fn hàm_dài_bị_chia_thành_các_đoạn_có_chồng_lấp() {
 }
 
 #[test]
+fn căn_đoạn_trong_hàm_sau_dòng_trống_gần_nhất_không_dồn_độ_lùi() {
+    let root = TempDir::new().unwrap();
+    let mut lines = vec!["    work();"; 100];
+    lines[0] = "fn other() {}";
+    lines[1] = "#[inline]";
+    lines[2] = "fn handle() {";
+    lines[28] = "  ";
+    lines[50] = "    middle();";
+    lines[60] = "";
+    lines[62] = "\t";
+    lines[90] = "    ending();";
+    lines[99] = "}";
+    write(root.path(), "src/lib.rs", &lines.join("\n"));
+    let workspace = Workspace::scan(root.path()).unwrap();
+    assert_eq!(spans(&workspace, "middle"), [(30, 69)]);
+    assert_eq!(spans(&workspace, "ending"), [(64, 100)]);
+}
+
+#[test]
+fn căn_đoạn_văn_bản_trong_bốn_dòng_mà_không_mất_đuôi() {
+    let root = TempDir::new().unwrap();
+    for (blank, count, start) in [(28, 68, 29), (27, 68, 33), (28, 69, 33), (32, 72, 33)] {
+        let mut lines = vec!["content"; count];
+        lines[blank - 1] = "";
+        lines[count - 1] = "sentinel";
+        write(root.path(), "notes.md", &lines.join("\n"));
+        let workspace = Workspace::scan(root.path()).unwrap();
+        assert_eq!(spans(&workspace, "sentinel"), [(start, count)]);
+    }
+}
+
+#[test]
 fn tệp_không_nhận_diện_được_quay_về_cửa_sổ_bốn_mươi_dòng() {
     let root = TempDir::new().unwrap();
     let mut lines = vec!["plain words"; 100];
@@ -848,37 +880,5 @@ fn ngữ_cảnh_đếm_đoạn_vượt_giới_hạn_sau_khi_ưu_tiên_tệp() {
                 format!("Ranked excerpts beyond the context limit: {count}")
             );
         }
-    }
-}
-
-#[test]
-fn căn_đoạn_trong_hàm_sau_dòng_trống_gần_nhất_không_dồn_độ_lùi() {
-    let root = TempDir::new().unwrap();
-    let mut lines = vec!["    work();"; 100];
-    lines[0] = "fn other() {}";
-    lines[1] = "#[inline]";
-    lines[2] = "fn handle() {";
-    lines[28] = "  ";
-    lines[50] = "    middle();";
-    lines[60] = "";
-    lines[62] = "\t";
-    lines[90] = "    ending();";
-    lines[99] = "}";
-    write(root.path(), "src/lib.rs", &lines.join("\n"));
-    let workspace = Workspace::scan(root.path()).unwrap();
-    assert_eq!(spans(&workspace, "middle"), [(30, 69)]);
-    assert_eq!(spans(&workspace, "ending"), [(64, 100)]);
-}
-
-#[test]
-fn căn_đoạn_văn_bản_trong_bốn_dòng_mà_không_mất_đuôi() {
-    let root = TempDir::new().unwrap();
-    for (blank, count, start) in [(28, 68, 29), (27, 68, 33), (28, 69, 33), (32, 72, 33)] {
-        let mut lines = vec!["content"; count];
-        lines[blank - 1] = "";
-        lines[count - 1] = "sentinel";
-        write(root.path(), "notes.md", &lines.join("\n"));
-        let workspace = Workspace::scan(root.path()).unwrap();
-        assert_eq!(spans(&workspace, "sentinel"), [(start, count)]);
     }
 }
