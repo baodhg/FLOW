@@ -30,6 +30,16 @@ export const BRANDS: readonly Brand[] = [
     license: "CC0-1.0",
     trademark: "OpenAI",
   },
+  {
+    id: "agy",
+    name: "Antigravity",
+    viewBox: "-1 -1 26 26",
+    path: "M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z",
+    color: "#4285F4",
+    source: "Lobe Icons 1.107.0, icons/antigravity.svg",
+    license: "MIT",
+    trademark: "Google",
+  },
 ];
 
 export const brandOf = (id: string | null | undefined): Brand | undefined => BRANDS.find((brand) => brand.id === id);

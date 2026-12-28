@@ -52,6 +52,7 @@ test("kho logo không có địa chỉ mạng nào", () => {
 test("mỗi agent vẽ đúng logo của hãng", () => {
   assert.ok(draw({ family: "claude" }).includes(claude.path));
   assert.ok(draw({ family: "codex" }).includes(codex.path));
+  assert.ok(draw({ family: "agy" }).includes(brandOf("agy")!.path));
 });
 
 test("agent chưa rõ hoặc mã lạ thì vẽ cùng một hình trung tính, không phải logo hãng nào", () => {

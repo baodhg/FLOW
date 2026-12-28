@@ -57,6 +57,7 @@ const checkpointSupport: Record<AgentFamily, boolean> = {
   claude: true,
   codex: true,
   opencode: false,
+  agy: false,
 };
 
 export function supportsHandoff({ family }: Pick<AgentSession, "family">) {

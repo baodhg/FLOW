@@ -334,6 +334,43 @@ pub(crate) fn probe_claude(
     Ok(models)
 }
 
+pub fn parse_agy_models(output: &str) -> Vec<String> {
+    ids(agy_options(output))
+}
+
+fn agy_options(output: &str) -> Vec<ModelOption> {
+    output
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .filter(|(id, _)| valid_model_id(id))
+        .map(|(id, name)| ModelOption {
+            display_name: display_name(&serde_json::json!({ "displayName": name })),
+            ..ModelOption::named(id.to_owned())
+        })
+        .collect()
+}
+
+pub fn run_agy(command: &std::path::Path) -> Result<Vec<String>, String> {
+    probe_agy(&mut Command::new(command), None).map(ids)
+}
+
+pub(crate) fn probe_agy(
+    command: &mut Command,
+    _: Option<&mut AccountStatus>,
+) -> Result<Vec<ModelOption>, String> {
+    let args = ["--no-server", "models"].map(str::to_owned);
+    let output = run_probe(command, &args, |exchange| {
+        let bytes = exchange.read_to_end(|| false)?;
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    })
+    .map_err(|error| format!("agy models failed: {error}"))?;
+    let models = agy_options(&output);
+    if models.is_empty() {
+        return Err("agy models listed nothing usable; run it in a terminal to see why".to_owned());
+    }
+    Ok(models)
+}
+
 pub fn run_codex(command: &std::path::Path) -> Result<Vec<String>, String> {
     probe_codex(&mut Command::new(command), None).map(ids)
 }

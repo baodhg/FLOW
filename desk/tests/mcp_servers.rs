@@ -642,6 +642,7 @@ fn agent_không_nhận_được_server_thì_nêu_lý_do_ở_từng_server() {
         json!([
             { "agent": "codex", "reason": "event_stream" },
             { "agent": "opencode", "reason": "event_stream" },
+            { "agent": "agy", "reason": "no_server_flag" },
         ])
     );
 }
@@ -656,6 +657,7 @@ fn phiên_và_danh_sách_mcp_nêu_họ_của_agent() {
             { "name": "claude", "provider": "x", "family": "claude" },
             { "name": "codex", "provider": "x", "family": "codex" },
             { "name": "opencode", "provider": "local", "family": "opencode" },
+            { "name": "agy", "provider": "Google", "family": "agy" },
         ])
     );
     for agent in ["claude", "codex"] {

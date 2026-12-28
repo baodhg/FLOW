@@ -3,7 +3,7 @@ use flow_local::transcripts::Source;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{AgentChoices, CliOption, Permission, claude, codex, opencode};
+use super::{AgentChoices, CliOption, Permission, agy, claude, codex, opencode};
 use crate::agents::AgentDefinition;
 
 const LOCAL_PROVIDERS: [&str; 2] = ["local", "tại máy"];
@@ -14,6 +14,7 @@ pub enum Family {
     Claude,
     Codex,
     Opencode,
+    Agy,
     #[cfg(test)]
     Sample,
     #[cfg(test)]
@@ -182,6 +183,7 @@ impl Family {
         Self::Claude,
         Self::Codex,
         Self::Opencode,
+        Self::Agy,
         #[cfg(test)]
         Self::Sample,
         #[cfg(test)]
@@ -193,6 +195,7 @@ impl Family {
             Self::Claude => &claude::ADAPTER,
             Self::Codex => &codex::ADAPTER,
             Self::Opencode => &opencode::ADAPTER,
+            Self::Agy => &agy::ADAPTER,
             #[cfg(test)]
             Self::Sample => &tests::SAMPLE,
             #[cfg(test)]
@@ -553,13 +556,14 @@ mod tests {
             (Family::Claude, (true, true, true)),
             (Family::Codex, (true, true, true)),
             (Family::Opencode, (false, false, false)),
+            (Family::Agy, (false, false, false)),
         ] {
             let agent = AgentDefinition::new("alias", Path::new(family.name()), "custom");
             let adapter = Family::of(&agent).unwrap().adapter();
             let options = adapter.options.as_ref().unwrap();
             assert!(adapter.probe.is_some());
             assert!(adapter.resume.is_some());
-            assert!(adapter.mcp.is_some());
+            assert_eq!(adapter.mcp.is_some(), family != Family::Agy);
             let has_effort = !options.efforts.is_empty();
             let has_speed = options.speed.is_some();
             let has_hooks = adapter.hook_path.is_some();
