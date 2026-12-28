@@ -727,3 +727,147 @@ fn codex_tự_đổi_nhánh_giữa_lượt_vẫn_giữ_lịch_sử_của_cả_ha
     assert_eq!(report.elsewhere[0].branch, "feat/b");
     assert_eq!(paths(&report.elsewhere[0].files), on_b);
 }
+
+fn now_ms() -> u64 {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    now.unwrap().as_millis() as u64
+}
+
+fn reported_after_write(
+    (link, thread): (&mut Link, &str),
+    root: &Path,
+    turn: &str,
+    changes: Value,
+    started: u64,
+) -> Result<usize, Failure> {
+    let read = |path: &str| snapshot(root, path);
+    let whole =
+        |method: &str| json!({"method":method,"params":{"threadId":thread,"turn":{"id":turn}}});
+    let item = |method: &str, status: &str| json!({"method":method,"params":{"threadId":thread,"turnId":turn,"item":{"type":"fileChange","id":turn,"status":status,"changes":changes,"startedAtMs":started}}});
+    link.event(&whole("turn/started"), read)?;
+    link.event(&item("item/started", "inProgress"), read)?;
+    let count = link.event(&item("item/completed", "completed"), read)?;
+    link.event(&whole("turn/completed"), read)?;
+    Ok(count)
+}
+
+fn update(root: &Path, path: &str, diff: &str) -> Value {
+    json!([{"path":root.join(path),"kind":{"type":"update","move_path":null},"diff":diff}])
+}
+
+#[test]
+fn codex_ghi_xong_trước_khi_desk_kịp_đọc_vẫn_đúng_dòng_của_từng_phiên() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let write = |text: &str| std::fs::write(root.join(PATH), text).unwrap();
+    let registry = SessionImpactRegistry::default();
+    let mut a = registry.join(1, &root).unwrap();
+    let mut b = registry.join(2, &root).unwrap();
+    write("1\nA\n3\n4\n5\n6\n");
+    let first = update(&root, PATH, "@@ -1,3 +1,3 @@\n 1\n-2\n+A\n 3\n");
+    assert_eq!(
+        reported_after_write((&mut a, "a"), &root, "t1", first, now_ms()),
+        Ok(1)
+    );
+    write("1\nA\n3\nB\n5\n6\n");
+    let second = update(&root, PATH, "@@ -3,3 +3,3 @@\n 3\n-4\n+B\n 5\n");
+    assert_eq!(
+        reported_after_write((&mut b, "b"), &root, "t1", second, now_ms()),
+        Ok(1)
+    );
+    let last = "1\nA\n3\nB\n5\n6\nC\n";
+    write(last);
+    let third = update(&root, PATH, "@@ -6 +6,2 @@\n 6\n+C\n");
+    assert_eq!(
+        reported_after_write((&mut a, "a"), &root, "t2", third, now_ms()),
+        Ok(1)
+    );
+    assert_eq!(a.review(PATH, last).unwrap().lines, [2, 7]);
+    assert_eq!(a.review(PATH, last).unwrap().history, ["- 2", "+ A", "+ C"]);
+    assert_eq!(b.review(PATH, last).unwrap().lines, [4]);
+}
+
+#[test]
+fn người_sửa_giữa_hai_lần_codex_ghi_không_làm_mất_dấu_và_không_bị_gán() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let write = |text: &str| std::fs::write(root.join(PATH), text).unwrap();
+    let registry = SessionImpactRegistry::default();
+    let mut a = registry.join(1, &root).unwrap();
+    write("1\nA\n3\n4\n5\n");
+    let first = update(&root, PATH, "@@ -1,3 +1,3 @@\n 1\n-2\n+A\n 3\n");
+    reported_after_write((&mut a, "a"), &root, "t1", first, now_ms()).unwrap();
+    write("1\nA\nME\n4\nB\n");
+    let second = update(&root, PATH, "@@ -4,2 +4,2 @@\n 4\n-5\n+B\n");
+    assert_eq!(
+        reported_after_write((&mut a, "a"), &root, "t2", second, now_ms()),
+        Ok(1)
+    );
+    let view = a.review(PATH, "1\nA\nME\n4\nB\n").unwrap();
+    assert_eq!(view.lines, [2, 5]);
+    assert_eq!(view.history, ["- 2", "+ A", "- 5", "+ B"]);
+}
+
+#[test]
+fn codex_tạo_xóa_chuyển_xong_trước_khi_desk_đọc_vẫn_được_ghi() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let registry = SessionImpactRegistry::default();
+    let mut link = registry.join(1, &root).unwrap();
+    let started = now_ms();
+    std::fs::write(root.join("made.txt"), "new\n").unwrap();
+    std::fs::write(root.join("dest.txt"), FIRST).unwrap();
+    let dest = root.join("dest.txt");
+    let moved = format!(
+        "@@ -1,2 +1,2 @@\n-one\n+ONE\n two\n\n\nMoved to: {}",
+        dest.display()
+    );
+    let changes = json!([
+        {"kind":{"type":"delete"},"path":root.join("gone.txt"),"diff":BASE},
+        {"kind":{"type":"add"},"path":root.join("made.txt"),"diff":"new\n"},
+        {"kind":{"type":"update","move_path":dest},"path":root.join(PATH),"diff":moved}
+    ]);
+    assert_eq!(
+        reported_after_write((&mut link, "a"), &root, "t", changes, started),
+        Ok(4)
+    );
+    let history =
+        |path: &str, text: Option<&str>, link: &mut Link| link.review(path, text).unwrap();
+    assert_eq!(
+        history("gone.txt", None, &mut link).history,
+        ["Deleted file", "- one", "- two"]
+    );
+    assert_eq!(history("made.txt", Some("new\n"), &mut link).lines, [1]);
+    assert_eq!(history("dest.txt", Some(FIRST), &mut link).lines, [1]);
+}
+
+#[test]
+fn tệp_có_từ_trước_bị_ghi_đè_không_được_coi_là_tạo_mới() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let registry = SessionImpactRegistry::default();
+    let mut link = registry.join(1, &root).unwrap();
+    std::fs::write(root.join(PATH), "old\n").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    let started = now_ms();
+    std::fs::write(root.join(PATH), "new\n").unwrap();
+    let changes = json!([{"kind":{"type":"add"},"path":root.join(PATH),"diff":"new\n"}]);
+    assert_eq!(
+        reported_after_write((&mut link, "a"), &root, "t", changes, started),
+        Err(Failure::Path)
+    );
+}
+
+#[test]
+fn bản_vá_không_khớp_tệp_trên_đĩa_thì_vẫn_từ_chối() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let registry = SessionImpactRegistry::default();
+    let mut link = registry.join(1, &root).unwrap();
+    std::fs::write(root.join(PATH), "1\nother\n3\n").unwrap();
+    let changes = update(&root, PATH, "@@ -1,3 +1,3 @@\n 1\n-2\n+A\n 3\n");
+    assert_eq!(
+        reported_after_write((&mut link, "a"), &root, "t", changes, now_ms()),
+        Err(Failure::Patch)
+    );
+}

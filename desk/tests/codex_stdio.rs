@@ -234,8 +234,12 @@ read -r end"#,
 }
 
 #[test]
-fn tự_lấy_mốc_khi_bắt_đầu_sửa_và_từ_chối_mốc_muộn() {
-    for late in [false, true] {
+fn tự_lấy_mốc_kể_cả_khi_codex_đã_ghi_xong_và_từ_chối_khi_bản_vá_không_khớp() {
+    for (before, refused) in [
+        (":", false),
+        ("echo two >sample.txt", false),
+        ("echo other >sample.txt", true),
+    ] {
         let script = r#"notify() {
 printf '{"method":"item/%s","params":{"threadId":"abc","turnId":"t","item":{"id":"op","type":"fileChange","status":"%s","changes":[{"kind":{"type":"update"},"path":"%s/sample.txt","diff":"@@ -1 +1 @@\\n-one\\n+two\\n"}]}}}\n' "$1" "$2" "$PWD"
 }
@@ -247,16 +251,16 @@ case "$denied" in *error*) ;; *) exit 3;; esac
 echo two >sample.txt
 notify completed completed
 echo '{"method":"turn/completed","params":{"threadId":"abc","turn":{"id":"t","status":"completed"}}}'
-read -r end"#.replace("BEFORE",if late {"echo two >sample.txt"} else {":"});
+read -r end"#.replace("BEFORE", before);
         let out = exchange(&script, "edit\n:diff sample.txt\n:quit\n");
         let text = String::from_utf8(out.stdout).unwrap();
         assert!(out.status.success(), "{text}");
         assert_eq!(
             text.contains("Verified current lines: [1]"),
-            !late,
+            !refused,
             "{text}"
         );
-        assert_eq!(text.contains("- one\n+ two"), !late, "{text}");
-        assert_eq!(text.contains("Tracking stopped"), late, "{text}");
+        assert_eq!(text.contains("- one\n+ two"), !refused, "{text}");
+        assert_eq!(text.contains("Tracking stopped"), refused, "{text}");
     }
 }

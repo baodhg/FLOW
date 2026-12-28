@@ -246,6 +246,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/live_impact.rs` | Ghép sự kiện đã chuẩn hóa với phiên, mốc nội dung và trạng thái tồn tại của tệp đã đăng ký |
 | `desk/src/session_impact.rs` | Lấy mốc khi bắt đầu sửa, quản lý nhật ký theo thư mục và nhánh, lọc kết quả theo phiên |
 | `desk/src/session_impact/diff.rs` | Kiểm tra lại bản trên đĩa và commit của nhánh khác, giới hạn và trích dòng theo phiên |
+| `desk/src/session_impact/baseline.rs` | Xác định nội dung trước khi Codex sửa, kể cả khi tệp đã được ghi xong |
 | `desk/src/session_impact/channel.rs` | Kênh Unix giữa Desk và cầu nối, xác thực PID hai chiều |
 | `desk/src/session_impact/claude.rs` | Kênh Unix theo PTY Claude, kiểm tra phiên và ghép cặp thao tác sửa tệp |
 | `desk/src/session_impact/tests.rs` | Thử hai phiên, thay cây, ngắt kết nối và xác thực tiến trình |
