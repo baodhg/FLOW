@@ -145,6 +145,7 @@ export function TooltipLayer() {
 
   useLayoutEffect(() => {
     if (!tip || !box.current) return;
+    box.current.showPopover();
     setSpot(place(tip.target.getBoundingClientRect(), box.current.getBoundingClientRect(), tip.side));
   }, [tip]);
 
@@ -156,6 +157,7 @@ export function TooltipLayer() {
           ref={box}
           className="fl-tip"
           role="tooltip"
+          popover="manual"
           data-tone={tip.tone}
           data-side={spot?.side ?? tip.side}
           data-warm={tip.warm || undefined}
