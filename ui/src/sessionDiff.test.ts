@@ -140,7 +140,7 @@ test("phiên không có nhật ký trong cùng cây vẫn được tính khi xé
     { id: 2, name: "agy", worktree: "/t" },
     { id: 3, name: "codex", worktree: "/khác", codex_stdio: true },
   ], [{ id: "t", path: "/t", repository_root: "/r", branch: "x" }]);
-  assert.deepEqual(found?.active.peers, [{ id: 1, name: "claude" }, { id: 2, name: "agy" }]);
+  assert.deepEqual(found?.active.peers, [{ id: 1, name: "claude", family: undefined, isTracked: true }, { id: 2, name: "agy", family: undefined, isTracked: false }]);
 });
 
 import { watchVisibleDiff } from "./sessionDiff.ts";

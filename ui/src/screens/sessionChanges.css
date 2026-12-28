@@ -17,21 +17,10 @@
 .ws-session-source > header > strong { flex: none; }
 .ws-session-source > header > span { flex: 1; color: var(--fl-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ws-session-source p { margin: 10px; color: var(--fl-muted); line-height: 1.5; overflow-wrap: anywhere; }
-.ws-session-code { overflow: auto; font: 13px/1.65 var(--fl-font-code); }
-.ws-session-code div { display: flex; width: max-content; min-width: 100%; white-space: pre; }
-.ws-session-code span { min-width: 5ch; padding: 0 8px; color: var(--fl-muted); user-select: none; }
-.ws-session-code code { padding-right: 8px; unicode-bidi: isolate; }
 .ws-session-source .rv-files { padding: 0 4px 8px; }
 .ws-session-source .rv-file { min-height: 32px; gap: 5px; }
 .ws-row > button > svg { flex: none; width: 15px; height: 15px; color: var(--fl-muted); }
 .ws-session-source + .ws-session-source { border-top: 1px solid var(--fl-line); }
-.ws-session-detail { margin: auto; padding: 0; color: var(--fl-ink); background: var(--fl-surface); border: 1px solid var(--fl-line); border-radius: 14px; width: min(880px, 90vw); max-height: 80vh; box-shadow: 0 16px 64px #0003; }
-.ws-session-detail[open] { display: flex; flex-direction: column; }
-.ws-session-detail::backdrop { background: #080b1366; }
-.ws-session-detail strong { flex: 1; font-size: 14px; overflow-wrap: anywhere; }
-.ws-session-detail .ws-session-code { padding: 0 0 16px; }
-.ws-session-detail .ws-session-code span { min-width: 8ch; text-align: right; }
-.ws-session-detail .ws-session-code p { font-family: var(--fl-font-code); }
 .ws-file-totals { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 2px 16px 10px 12px; border-bottom: 1px solid var(--fl-line); color: var(--fl-muted); font-variant-numeric: tabular-nums; }
 .ws-session-source > .ws-file-totals { background: var(--fl-surface-top); }
 .ws-file-totals .rv-counts { gap: 9px; font-size: 13px; }

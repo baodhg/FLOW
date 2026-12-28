@@ -376,6 +376,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/sessionDiff.test.ts` | Thử đổi tab, cách ly kho và phiên PTY |
 | `ui/src/screens/SessionChanges.tsx` | Xem dòng theo phiên hoặc chuyển về toàn cây |
 | `ui/src/screens/sessionChanges.css` | Trình bày từng nguồn và dòng thay đổi |
+| `ui/src/screens/SessionDiffDialog.tsx` | Hộp xem diff của một phiên: tệp theo nhánh, diff có ngữ cảnh và tác giả từng dòng |
+| `ui/src/screens/sessionDiffDialog.css` | Bố cục hộp xem diff và dấu tác giả |
+| `ui/src/diffAuthors.ts` | Ghép dòng trong nhật ký của các phiên vào diff Git và chia bước nhảy |
+| `ui/src/diffAuthors.test.ts` | Test ghép tác giả, dòng chưa rõ nguồn và bước nhảy |
 | `ui/src/screens/Workspace.tsx` | Màn Workspace: ghép bốn vùng, phím tắt và lệnh |
 | `ui/src/screens/TabGroups.tsx` | Nhóm tab giữa, kéo thả, menu tab và menu nhóm |
 | `ui/src/screens/QuickOpen.tsx` | Bảng Đi tới: tab, worktree, repo, tệp và chức năng |

@@ -1,6 +1,6 @@
 import type { AgentSession, ChangedFile, SessionDiff, WorktreeChoice } from "./core";
 
-type Session = Pick<AgentSession, "id" | "name" | "worktree" | "codex_stdio" | "session_diff">;
+type Session = Pick<AgentSession, "id" | "name" | "worktree" | "codex_stdio" | "session_diff"> & Partial<Pick<AgentSession, "family">>;
 type Tree = Pick<WorktreeChoice, "id" | "path" | "repository_root" | "branch"> & Partial<Pick<WorktreeChoice, "kind">>;
 
 export interface DiffSource {
@@ -13,7 +13,9 @@ export interface DiffSource {
   isTracked: boolean;
 }
 
-type Peer = Pick<AgentSession, "id" | "name">;
+export type Peer = Pick<AgentSession, "id" | "name"> & Partial<Pick<AgentSession, "family">> & { isTracked?: boolean };
+
+const isTracked = (session: Session) => session.session_diff ?? session.codex_stdio ?? false;
 
 export function diffSources(id: number, selected: string, sessions: Session[], trees: Tree[]) {
   const current = trees.find((tree) => tree.id === selected);
@@ -24,8 +26,8 @@ export function diffSources(id: number, selected: string, sessions: Session[], t
     const tree = allowed.get(session.worktree);
     if (!tree || tree.id === null) continue;
     sources.push({ id: session.id, name: session.name, worktree: tree.id, path: tree.path, branch: tree.branch ?? tree.path,
-      isTracked: session.session_diff ?? session.codex_stdio ?? false,
-      peers: sessions.filter(({ worktree }) => worktree === tree.path).map(({ id, name }) => ({ id, name })) });
+      isTracked: isTracked(session),
+      peers: sessions.filter(({ worktree }) => worktree === tree.path).map((peer) => ({ id: peer.id, name: peer.name, family: peer.family, isTracked: isTracked(peer) })) });
   }
   const active = sources.find((source) => source.id === id && source.worktree === selected);
   if (active) return { active, others: sources.filter((source) => source.id !== id) };
