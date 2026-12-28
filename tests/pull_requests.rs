@@ -1,0 +1,289 @@
+use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::PathBuf;
+use std::process::Command;
+
+use flow_local::pull_requests::{CheckState, Forge, MergeMethod, NewPullRequest, PullState};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+struct Repo {
+    root: PathBuf,
+    home: PathBuf,
+    path: String,
+    _dir: TempDir,
+}
+
+impl Repo {
+    fn new(address: &str) -> Self {
+        let dir = TempDir::new().unwrap();
+        let home = dir.path().canonicalize().unwrap();
+        let root = home.join("repo");
+        fs::create_dir_all(home.join("bin")).unwrap();
+        fs::create_dir(&root).unwrap();
+        let path = format!("{}:/usr/bin:/bin", home.join("bin").display());
+        let repo = Self {
+            root,
+            home,
+            path,
+            _dir: dir,
+        };
+        repo.git(&["init", "-qb", "main"]);
+        repo.git(&["remote", "add", "origin", address]);
+        repo.commit("đầu");
+        repo.git(&["switch", "-qc", "feat/x"]);
+        repo.commit("sửa");
+        repo
+    }
+
+    fn git(&self, args: &[&str]) -> String {
+        let done = Command::new("git")
+            .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(&self.root)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{args:?} {done:?}");
+        String::from_utf8(done.stdout)
+            .unwrap()
+            .trim_end()
+            .to_owned()
+    }
+
+    fn commit(&self, message: &str) {
+        self.git(&["commit", "-q", "--allow-empty", "-m", message]);
+    }
+
+    fn gh(&self, answer: &str, exit: i32, said: &str) {
+        fs::write(self.home.join("answer"), answer).unwrap();
+        let home = self.home.display();
+        let script = format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{home}/args'\ncat > '{home}/input'\ncat '{home}/answer'\necho '{said}' >&2\nexit {exit}\n"
+        );
+        let program = self.home.join("bin/gh");
+        fs::write(&program, script).unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    fn with<T>(
+        &self,
+        run: impl FnOnce(&Forge<'_>) -> flow_local::error::Result<T>,
+    ) -> Result<T, String> {
+        self.with_path(&self.path, run)
+    }
+
+    fn with_path<T>(
+        &self,
+        path: &str,
+        run: impl FnOnce(&Forge<'_>) -> flow_local::error::Result<T>,
+    ) -> Result<T, String> {
+        let environment = [("PATH", path)];
+        Forge::open(&self.root, &environment)
+            .and_then(|forge| run(&forge))
+            .map_err(|error| error.to_string())
+    }
+
+    fn sent(&self) -> (Vec<String>, Value) {
+        let args = fs::read_to_string(self.home.join("args")).unwrap();
+        let input = fs::read(self.home.join("input")).unwrap();
+        let args = args.lines().map(str::to_owned).collect();
+        (args, serde_json::from_slice(&input).unwrap())
+    }
+}
+
+const ADDRESS: &str = "git@github.com:chu/kho.git";
+
+fn wanted(title: &str) -> NewPullRequest {
+    NewPullRequest {
+        branch: "feat/x".to_owned(),
+        base: "main".to_owned(),
+        title: title.to_owned(),
+        body: "Thân bài".to_owned(),
+        is_draft: true,
+    }
+}
+
+fn listed(pulls: &Value) -> String {
+    json!({ "data": { "repository": {
+        "defaultBranchRef": { "name": "main" },
+        "squashMergeAllowed": true,
+        "mergeCommitAllowed": false,
+        "rebaseMergeAllowed": true,
+        "pullRequests": { "nodes": pulls },
+    } } })
+    .to_string()
+}
+
+fn pull(number: u64, state: &str) -> Value {
+    json!({
+        "number": number, "title": "Tiêu đề", "body": "Mô tả", "state": state, "isDraft": false,
+        "isCrossRepository": false, "baseRefName": "main", "headRefOid": "a".repeat(40),
+        "mergeStateStatus": "BLOCKED", "reviewDecision": "CHANGES_REQUESTED",
+        "additions": 3, "deletions": 1, "changedFiles": 2,
+        "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "contexts": { "totalCount": 6, "nodes": [
+            { "__typename": "CheckRun", "name": "test", "status": "COMPLETED", "conclusion": "SUCCESS", "startedAt": "2026-12-28T10:00:00Z", "completedAt": "2026-12-28T10:01:00Z", "checkSuite": { "workflowRun": { "workflow": { "name": "ci" } } } },
+            { "__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "TIMED_OUT", "checkSuite": { "workflowRun": null } },
+            { "__typename": "CheckRun", "name": "desk", "status": "QUEUED", "conclusion": null, "checkSuite": null },
+            { "__typename": "CheckRun", "name": "bỏ", "status": "COMPLETED", "conclusion": "SKIPPED", "checkSuite": null },
+            { "__typename": "StatusContext", "context": "cũ", "state": "ERROR" },
+        ] } } } }] },
+        "comments": { "totalCount": 1, "nodes": [{ "author": { "login": "an" }, "createdAt": "2026-12-28T12:00:00Z", "body": "sau cùng" }] },
+        "reviews": { "totalCount": 2, "nodes": [
+            { "author": null, "submittedAt": "2026-12-28T11:00:00Z", "body": "", "state": "CHANGES_REQUESTED" },
+            { "author": { "login": "an" }, "submittedAt": "2026-12-28T11:00:00Z", "body": "", "state": "COMMENTED" },
+        ] },
+        "reviewThreads": { "totalCount": 3, "nodes": [{ "isResolved": true, "path": "a.ts", "line": 7,
+            "comments": { "totalCount": 1, "nodes": [{ "author": { "login": "bình" }, "createdAt": "2026-12-28T10:30:00Z", "body": "sửa dòng này" }] } }] },
+    })
+}
+
+#[test]
+fn đọc_pr_của_nhánh_kèm_ci_nhận_xét_và_nêu_phần_chưa_lấy() {
+    let repo = Repo::new(ADDRESS);
+    repo.git(&["update-ref", "refs/remotes/origin/main", "main"]);
+    let mut fork = pull(9, "OPEN");
+    fork["isCrossRepository"] = json!(true);
+    repo.gh(
+        &listed(&json!([fork, pull(8, "CLOSED"), pull(7, "OPEN")])),
+        0,
+        "",
+    );
+    let found = repo.with(|forge| forge.read()).unwrap();
+    assert_eq!(found.place, "github.com/chu/kho");
+    assert_eq!(found.subjects, ["sửa"]);
+    assert_eq!(found.default_base.as_deref(), Some("main"));
+    assert_eq!(found.methods, [MergeMethod::Squash, MergeMethod::Rebase]);
+    let latest = found.latest.unwrap();
+    assert_eq!((latest.number, latest.state), (7, PullState::Open));
+    let states = latest.checks.iter().map(|check| check.state);
+    assert_eq!(
+        states.collect::<Vec<_>>(),
+        [
+            CheckState::Passed,
+            CheckState::Failed,
+            CheckState::Running,
+            CheckState::Skipped,
+            CheckState::Failed
+        ]
+    );
+    let notes = latest.notes.iter().map(|note| {
+        (
+            note.author.as_deref(),
+            note.path.as_deref(),
+            note.verdict.as_deref(),
+        )
+    });
+    assert_eq!(
+        notes.collect::<Vec<_>>(),
+        [
+            (Some("bình"), Some("a.ts"), None),
+            (None, None, Some("changes_requested")),
+            (Some("an"), None, None)
+        ]
+    );
+    assert!(latest.notes[0].is_resolved);
+    assert_eq!(latest.omitted, 3);
+    let (args, input) = repo.sent();
+    assert_eq!(
+        args,
+        ["api", "--hostname", "github.com", "graphql", "--input", "-"]
+    );
+    assert_eq!(
+        input["variables"],
+        json!({ "owner": "chu", "name": "kho", "branch": "feat/x" })
+    );
+
+    repo.gh(&listed(&json!([])), 0, "");
+    assert!(repo.with(|forge| forge.read()).unwrap().latest.is_none());
+}
+
+#[test]
+fn chỉ_tạo_pr_khi_nhánh_đã_push_đúng_commit_và_gửi_đúng_nội_dung() {
+    let repo = Repo::new(ADDRESS);
+    repo.gh(r#"{"number": 12}"#, 0, "");
+    let refused = repo.with(|forge| forge.create(&wanted("Tên"))).unwrap_err();
+    assert!(refused.contains("push the branch"), "{refused}");
+    repo.git(&["update-ref", "refs/remotes/origin/feat/x", "main"]);
+    assert!(repo.with(|forge| forge.create(&wanted("Tên"))).is_err());
+    repo.git(&["update-ref", "refs/remotes/origin/feat/x", "HEAD"]);
+    assert!(repo.with(|forge| forge.create(&wanted("  "))).is_err());
+    let mut wrong = wanted("Tên");
+    wrong.base = "feat/x".to_owned();
+    assert!(repo.with(|forge| forge.create(&wrong)).is_err());
+    wrong = wanted("Tên");
+    wrong.branch = "main".to_owned();
+    assert!(repo.with(|forge| forge.create(&wrong)).is_err());
+    assert!(!repo.home.join("args").exists());
+
+    assert_eq!(
+        repo.with(|forge| forge.create(&wanted("--web `x`"))),
+        Ok(12)
+    );
+    let (args, input) = repo.sent();
+    assert_eq!(
+        args[3..],
+        ["--method", "POST", "repos/chu/kho/pulls", "--input", "-"]
+    );
+    assert_eq!(
+        input,
+        json!({ "title": "--web `x`", "head": "feat/x", "base": "main", "body": "Thân bài", "draft": true })
+    );
+}
+
+#[test]
+fn merge_khoá_theo_commit_đã_xem_và_giữ_nguyên_lý_do_github_từ_chối() {
+    let repo = Repo::new("https://github.com/chu/kho");
+    let head = "a".repeat(40);
+    repo.gh(r#"{"merged": true}"#, 0, "");
+    let merge = |forge: &Forge<'_>| forge.merge(7, &head, MergeMethod::Squash);
+    assert_eq!(repo.with(merge), Ok(()));
+    let (args, input) = repo.sent();
+    assert_eq!(
+        args[3..6],
+        ["--method", "PUT", "repos/chu/kho/pulls/7/merge"]
+    );
+    assert_eq!(input, json!({ "sha": head, "merge_method": "squash" }));
+
+    repo.gh(
+        r#"{"message": "Head branch was modified"}"#,
+        1,
+        "gh: Head branch was modified (HTTP 409)",
+    );
+    let refused = repo.with(merge).unwrap_err();
+    assert!(refused.contains("Head branch was modified"), "{refused}");
+    repo.gh(
+        "",
+        4,
+        "To get started with GitHub CLI, please run:  gh auth login",
+    );
+    assert!(repo.with(merge).unwrap_err().contains("gh auth login"));
+
+    let only_git = repo.home.join("only-git");
+    fs::create_dir(&only_git).unwrap();
+    symlink("/usr/bin/git", only_git.join("git")).unwrap();
+    let missing = repo.with_path(only_git.to_str().unwrap(), merge);
+    assert!(missing.unwrap_err().contains("cannot start gh"));
+}
+
+#[test]
+fn nhận_ra_địa_chỉ_github_và_từ_chối_địa_chỉ_khác() {
+    for address in [
+        "https://github.com/chu/kho.git",
+        "https://ai:khoa@github.com/chu/kho",
+        "ssh://git@ssh.github.com:443/chu/kho.git",
+        "git@github.com:chu/kho.git",
+    ] {
+        let repo = Repo::new(address);
+        let page = repo.with(|forge| Ok(forge.page(3)));
+        assert_eq!(page.as_deref(), Ok("https://github.com/chu/kho/pull/3"));
+    }
+    for address in [
+        "/tmp/kho.git",
+        "https://github.com/a/b/c",
+        "git@github.com:../kho",
+        "https://-x/a/b",
+    ] {
+        assert!(Repo::new(address).with(|_| Ok(())).is_err(), "{address}");
+    }
+}

@@ -373,6 +373,61 @@ export interface Blame {
   lines: (number | null)[];
 }
 
+export type MergeMethod = "squash" | "merge" | "rebase";
+
+export interface Check {
+  name: string;
+  workflow: string | null;
+  state: "passed" | "failed" | "running" | "skipped";
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+export interface PullNote {
+  author: string | null;
+  written_at: string | null;
+  text: string;
+  verdict: string | null;
+  path: string | null;
+  line: number | null;
+  is_resolved: boolean;
+}
+
+export interface PullRequest {
+  number: number;
+  title: string;
+  body: string;
+  state: "open" | "merged" | "closed";
+  is_draft: boolean;
+  base: string;
+  head: string;
+  merge_state: string;
+  review: string | null;
+  added: number;
+  removed: number;
+  changed_files: number;
+  checks: Check[];
+  notes: PullNote[];
+  omitted: number;
+}
+
+export interface PullRequests {
+  place: string;
+  branch: string;
+  default_base: string | null;
+  methods: MergeMethod[];
+  subjects: string[];
+  latest: PullRequest | null;
+}
+
+export interface NewPullRequest {
+  branch: string;
+  base: string;
+  title: string;
+  body: string;
+  is_draft: boolean;
+}
+
 export type FileVersion = { kind: "worktree" | "staged" } | { kind: "branch"; branch: string } | { kind: "commit"; commit: string };
 
 export interface CommitDetail {
@@ -611,6 +666,10 @@ interface Commands extends McpCommands, UsageCommands {
   run_git_action: { input: { worktree: string; action: GitAction; branch: string | null; confirmed: boolean }; output: ActionAnswer };
   read_history: { input: { worktree: string; path: string | null; limit: number; all_branches: boolean }; output: Success<{ commits: Commit[]; has_more: boolean }> };
   read_commit: { input: { worktree: string; commit: string; ignores_whitespace: boolean }; output: Success<CommitDetail> };
+  read_pull_request: { input: { worktree: string }; output: PullRequests };
+  create_pull_request: { input: { worktree: string; wanted: NewPullRequest }; output: number };
+  merge_pull_request: { input: { worktree: string; number: number; head: string; method: MergeMethod }; output: null };
+  open_pull_request: { input: { worktree: string; number: number }; output: null };
   read_blame: { input: { worktree: string; path: string }; output: Success<Blame> };
   read_version: { input: { worktree: string; path: string; version: FileVersion }; output: Success<{ lines: string[]; redacted_lines: number }> };
   watch_branches: { input: { output: Channel<BranchStatus[]> }; output: null };
@@ -685,6 +744,10 @@ export const readHistory = (worktree: string, path: string | null, limit: number
   call("read_history", { worktree, path, limit, all_branches: allBranches });
 export const readCommit = (worktree: string, commit: string, ignoresWhitespace: boolean) =>
   call("read_commit", { worktree, commit, ignores_whitespace: ignoresWhitespace });
+export const readPullRequest = (worktree: string) => call("read_pull_request", { worktree });
+export const createPullRequest = (worktree: string, wanted: NewPullRequest) => call("create_pull_request", { worktree, wanted });
+export const mergePullRequest = (worktree: string, number: number, head: string, method: MergeMethod) => call("merge_pull_request", { worktree, number, head, method });
+export const openPullRequest = (worktree: string, number: number) => call("open_pull_request", { worktree, number });
 export const readBlame = (worktree: string, path: string) => call("read_blame", { worktree, path });
 export const readVersion = (worktree: string, path: string, version: FileVersion) => call("read_version", { worktree, path, version });
 export const readResources = (span: Span) => call("resources", { span });

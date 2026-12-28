@@ -125,6 +125,15 @@ export const FolderIcon = () => (
   </Icon>
 );
 
+export const PullRequestIcon = () => (
+  <Icon>
+    <circle cx="5.4" cy="4.8" r="1.8" />
+    <circle cx="5.4" cy="15.2" r="1.8" />
+    <circle cx="14.6" cy="15.2" r="1.8" />
+    <path d="M5.4 6.6v6.8M14.6 13.4V8.2c0-1.9-1-2.9-2.9-2.9H9.6M11.8 3.2L9.6 5.3l2.2 2.1" />
+  </Icon>
+);
+
 export const BranchIcon = () => (
   <Icon>
     <circle cx="6" cy="4.8" r="1.8" />

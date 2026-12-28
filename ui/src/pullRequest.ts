@@ -1,0 +1,45 @@
+import type { Check, LocalChanges, MergeMethod, PullRequest, PullRequests } from "./core";
+
+export const METHOD_LABELS: Record<MergeMethod, string> = { squash: "Squash và merge", merge: "Tạo commit merge", rebase: "Rebase và merge" };
+export const CHECK_LABELS: Record<Check["state"], string> = { failed: "Hỏng", running: "Đang chạy", passed: "Đạt", skipped: "Bỏ qua" };
+export const VERDICT_LABELS: Record<string, string> = { approved: "Đã duyệt", changes_requested: "Yêu cầu sửa", dismissed: "Đã gỡ duyệt", pending: "Chưa gửi" };
+export const STATE_LABELS: Record<PullRequest["state"], string> = { open: "Đang mở", merged: "Đã merge", closed: "Đã đóng" };
+
+const ORDER = Object.keys(CHECK_LABELS);
+const BLOCKERS: Record<string, string> = { blocked: "GitHub chưa cho merge: thiếu duyệt hoặc check bắt buộc", unknown: "GitHub đang tính, hãy đọc lại" };
+
+export const sortChecks = (checks: Check[]) => [...checks].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.name.localeCompare(b.name));
+
+export function mergeBlocker({ is_draft, merge_state, base }: PullRequest): string | undefined {
+  if (is_draft || merge_state === "draft") return "PR còn là bản nháp";
+  if (merge_state === "dirty") return `Xung đột với ${base}`;
+  if (merge_state === "behind") return `Nhánh chưa có commit mới của ${base}`;
+  return BLOCKERS[merge_state];
+}
+
+export function mergeWarnings(pull: PullRequest, local: string | null | undefined): string[] {
+  const count = (state: Check["state"]) => pull.checks.filter((check) => check.state === state).length;
+  const [failed, running] = [count("failed"), count("running")];
+  return [
+    ...(failed > 0 ? [`${failed} check hỏng`] : []),
+    ...(running > 0 ? [`${running} check đang chạy`] : []),
+    ...(pull.review === "changes_requested" ? ["có yêu cầu sửa"] : []),
+    ...(local && local !== pull.head ? ["commit tại máy khác PR"] : []),
+  ];
+}
+
+export function draftOf({ branch, subjects }: Pick<PullRequests, "branch" | "subjects">): { title: string; body: string } {
+  return { title: subjects[0] ?? branch, body: subjects.length > 1 ? subjects.map((subject) => `- ${subject}`).join("\n") : "" };
+}
+
+export function createBlocker(data: Pick<LocalChanges, "branch" | "upstream" | "ahead"> | undefined, { default_base, branch }: PullRequests, title: string): string | undefined {
+  if (!data || data.branch !== branch) return "Nhánh vừa đổi, hãy đọc lại";
+  if (branch === default_base) return `Đang đứng ở ${branch}, hãy tạo nhánh trước`;
+  if (!data.upstream || data.ahead > 0) return "Push nhánh trước khi tạo PR";
+  return title.trim() ? undefined : "Chưa có tiêu đề";
+}
+
+export const secondsOf = ({ started_at, completed_at }: Check): number | undefined => {
+  const taken = Date.parse(completed_at ?? "") - Date.parse(started_at ?? "");
+  return taken >= 0 ? Math.round(taken / 1000) : undefined;
+};
