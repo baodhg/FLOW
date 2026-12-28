@@ -4,15 +4,17 @@ import { createPortal } from "react-dom";
 import { createPullRequest, failureReason, mergePullRequest, openPullRequest, readPullRequest } from "../core";
 import type { Check, MergeMethod, PullNote, PullRequest, PullRequests } from "../core";
 import { count, exactTime, shortAge } from "../format";
-import { BranchIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, CommitIcon, IconButton, MenuButton, MinusIcon, OpenFileIcon, PullRequestIcon, RefreshIcon, SendIcon } from "../kit";
-import { CHECK_LABELS, METHOD_LABELS, STATE_LABELS, VERDICT_LABELS, createBlocker, draftOf, mergeBlocker, mergeWarnings, secondsOf, sortChecks } from "../pullRequest";
+import { BranchIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, CommitIcon, IconButton, MenuButton, MergeIcon, MinusIcon, OpenFileIcon, PullClosedIcon, PullDraftIcon, PullRequestIcon, RefreshIcon, SendIcon } from "../kit";
+import { BLOCK_LABELS, CHECK_LABELS, METHOD_LABELS, STATE_LABELS, VERDICT_LABELS, checkProgress, createBlocker, draftOf, mergeBlocker, mergeWarnings, phaseOf, secondsOf, sortChecks } from "../pullRequest";
+import type { PullPhase } from "../pullRequest";
 import { Question } from "./LocalChanges";
 import { LineCounts } from "./ReviewFiles";
 import type { LocalChangesState } from "./useLocalChanges";
 import "./sessionDiffDialog.css";
 import "./pullDialog.css";
 
-const CHECK_ICONS: Record<Check["state"], ReactNode> = { failed: <CloseIcon />, running: <RefreshIcon />, passed: <CheckIcon />, skipped: <MinusIcon /> };
+const CHECK_ICONS: Record<Check["state"], ReactNode> = { failed: <CloseIcon />, running: <i className="pr-dot" />, passed: <CheckIcon />, skipped: <MinusIcon /> };
+const PHASE_ICONS: Record<PullPhase, ReactNode> = { draft: <PullDraftIcon />, open: <PullRequestIcon />, merged: <MergeIcon />, closed: <PullClosedIcon /> };
 const drafts = new Map<string, { title: string; body: string }>();
 
 export function PullDialog({ state, place, onClose }: { state: LocalChangesState; place: string; onClose: () => void }) {
@@ -48,7 +50,7 @@ export function PullDialog({ state, place, onClose }: { state: LocalChangesState
     <dialog ref={dialog} className="sd-dialog pr-dialog" aria-label="Pull request" onCancel={(event) => { event.preventDefault(); onClose(); }} onKeyDown={(event) => event.stopPropagation()} onClick={(event) => event.target === event.currentTarget && onClose()}>
       <div className="sd-frame">
         <header className="sd-head">
-          <PullRequestIcon />
+          {pull ? <span className="pr-icon" role="img" data-state={phaseOf(pull)} aria-label={STATE_LABELS[phaseOf(pull)]} data-tip={STATE_LABELS[phaseOf(pull)]}>{PHASE_ICONS[phaseOf(pull)]}</span> : <PullRequestIcon />}
           <strong>{pull ? `#${pull.number}` : "Pull request"}</strong>
           <span className="sd-branch"><BranchIcon /><b>{found?.branch ?? data?.branch}</b></span>
           <code className="pr-place">{found?.place ?? place}</code>
@@ -88,8 +90,13 @@ function Subjects({ subjects }: { subjects: string[] }) {
 }
 
 function Checks({ pull }: { pull: PullRequest }) {
+  const running = pull.checks.filter(({ state }) => state === "running").length;
+  const settled = checkProgress(pull.checks)?.state;
   return <>
-    <div className="lc-title"><b>Check</b><em>{count(pull.checks.length)}</em></div>
+    <div className="lc-title">
+      {running > 0 ? <span className="pr-ring" role="img" aria-label={`${count(running)} check đang chạy`} data-tip={`${count(running)} check đang chạy`} /> :
+        settled && <span className="pr-check pr-settled" data-state={settled} role="img" aria-label={CHECK_LABELS[settled]} data-tip={CHECK_LABELS[settled]}>{CHECK_ICONS[settled]}</span>}
+      <b>Check</b><em>{count(pull.checks.length)}</em></div>
     {pull.checks.length === 0 && <p className="lc-empty">Chưa có check</p>}
     <ul>{sortChecks(pull.checks).map((check, index) => {
       const seconds = secondsOf(check);
@@ -110,18 +117,25 @@ function Shown({ pull, methods, local, isBusy, onNew, onMerge }: { pull: PullReq
   const method = chosen ?? methods[0];
   const blocker = mergeBlocker(pull) ?? (method ? undefined : "Repo không cho merge cách nào");
   const warnings = mergeWarnings(pull, local);
+  const progress = checkProgress(pull.checks);
+  const isOpen = pull.state === "open";
+  const isStale = isOpen && !!local && local !== pull.head;
   return <>
     <header className="hd-head">
       <div>
         <strong>{pull.title}</strong>
-        <small><span className="pr-state" data-state={pull.is_draft && pull.state === "open" ? "draft" : pull.state}>{pull.is_draft && pull.state === "open" ? "Nháp" : STATE_LABELS[pull.state]}</span><span>→ {pull.base}</span><span>{count(pull.changed_files)} tệp</span><LineCounts added={pull.added} removed={pull.removed} /></small>
+        <small><span className="pr-state" data-state={phaseOf(pull)}>{STATE_LABELS[phaseOf(pull)]}</span>
+          {progress && <span className="pr-progress pr-check" data-state={progress.state} data-tip={sortChecks(pull.checks).map((check) => `${check.name}: ${CHECK_LABELS[check.state]}`).join("\n")}><span role="img" aria-label={CHECK_LABELS[progress.state]}>{CHECK_ICONS[progress.state]}</span>{progress.text}</span>}
+          {isOpen && pull.review && VERDICT_LABELS[pull.review] && <span className="pr-state" data-state={pull.review}>{VERDICT_LABELS[pull.review]}</span>}
+          {isOpen && !pull.is_draft && BLOCK_LABELS[pull.merge_state] && <span className="pr-state" data-state={pull.merge_state} data-tip={blocker}>{BLOCK_LABELS[pull.merge_state]}</span>}
+          {isStale && <span className="pr-state" data-tip="Commit tại máy khác commit của PR">Khác bản tại máy</span>}
+          <span>→ {pull.base}</span><span>{count(pull.changed_files)} tệp</span><LineCounts added={pull.added} removed={pull.removed} /></small>
       </div>
-      {pull.state !== "open" ? <Button icon={<PullRequestIcon />} disabled={isBusy} onClick={onNew}>PR mới</Button> : isAsking ? <Question label={warnings.length > 0 ? "Vẫn merge" : `Merge vào ${pull.base}`} icon={<PullRequestIcon />} onYes={() => { setAsking(false); if (method) onMerge(method); }} onNo={() => setAsking(false)} /> : <>
-        {methods.length > 1 && method && <MenuButton label="Cách merge" className="fl-scope pr-method" align="end" disabled={isBusy} items={methods.map((id) => ({ id, icon: <PullRequestIcon />, label: METHOD_LABELS[id], checked: id === method }))} onPick={(id) => setChosen(id as MergeMethod)}><b>{METHOD_LABELS[method]}</b><ChevronDownIcon /></MenuButton>}
-        <Button variant="primary" icon={<PullRequestIcon />} disabled={isBusy || !!blocker} data-tip={blocker ?? (method && METHOD_LABELS[method])} onClick={() => setAsking(true)}>Merge</Button>
+      {pull.state !== "open" ? <Button icon={<PullRequestIcon />} disabled={isBusy} onClick={onNew}>PR mới</Button> : isAsking ? <Question label={warnings.length > 0 ? "Vẫn merge" : `Merge vào ${pull.base}`} icon={<MergeIcon />} onYes={() => { setAsking(false); if (method) onMerge(method); }} onNo={() => setAsking(false)} /> : <>
+        {methods.length > 1 && method && <MenuButton label="Cách merge" className="fl-scope pr-method" align="end" disabled={isBusy} items={methods.map((id) => ({ id, icon: <MergeIcon />, label: METHOD_LABELS[id], checked: id === method }))} onPick={(id) => setChosen(id as MergeMethod)}><b>{METHOD_LABELS[method]}</b><ChevronDownIcon /></MenuButton>}
+        <Button variant="primary" icon={<MergeIcon />} disabled={isBusy || !!blocker} data-tip={blocker ?? [method && METHOD_LABELS[method], ...warnings].filter(Boolean).join("\n")} onClick={() => setAsking(true)}>Merge</Button>
       </>}
     </header>
-    {pull.state === "open" && (blocker || warnings.length > 0) && <p className="sd-notice pr-notice" role="status">{[blocker, ...warnings].filter(Boolean).join(" · ")}</p>}
     <div className="pr-body" tabIndex={0} role="region" aria-label="Mô tả và nhận xét">
       {pull.body.trim() && <pre>{pull.body.trim()}</pre>}
       {pull.notes.map((note, index) => <Note key={index} note={note} />)}

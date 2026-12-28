@@ -288,7 +288,7 @@
 .fl-scope-foot > span:last-child { display: flex; align-items: center; gap: 4px; }
 .fl-steps li:has(> .fl-status[data-rise]) + li .fl-status-ring { opacity: 0; }
 .fl-tip-layer { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
-.fl-tip { position: fixed; display: flex; align-items: center; gap: 8px; max-width: 280px; padding: 5px 8px; border-radius: 8px; background: linear-gradient(180deg, var(--fl-solid-top), var(--fl-solid)); box-shadow: var(--fl-solid-shadow); color: var(--fl-on-solid); font: 500 12px/16px var(--fl-font); overflow-wrap: anywhere; }
+.fl-tip { position: fixed; right: auto; bottom: auto; display: flex; align-items: center; gap: 8px; max-width: 280px; margin: 0; padding: 5px 8px; border: 0; overflow: visible; border-radius: 8px; background: linear-gradient(180deg, var(--fl-solid-top), var(--fl-solid)); box-shadow: var(--fl-solid-shadow); color: var(--fl-on-solid); font: 500 12px/16px var(--fl-font); overflow-wrap: anywhere; }
 .fl-tip .fl-kbd { height: 18px; min-width: 20px; color: inherit; background: color-mix(in srgb, var(--fl-on-solid) 16%, transparent); box-shadow: none; }
 .fl-tip:not([data-warm]) { animation: fl-tip-in var(--fl-close) var(--fl-ease) both; }
 .fl-tip[data-side="top"] { --fl-tip-y: 3px; }

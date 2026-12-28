@@ -31,9 +31,8 @@
 .lc-file:is(:hover, :focus-within, [aria-current]) .lc-actions { display: flex; }
 .lc-question { flex: none; display: flex; align-items: center; gap: 2px; }
 .fl-root .lc-question .fl-button { height: 26px; padding: 0 9px; font-size: 12px; }
-.lc-problem, .lc-notice, .lc-empty, .lc-undo { margin: 4px 10px; font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.lc-problem, .lc-empty, .lc-undo { margin: 4px 10px; font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .lc-problem { max-height: 30vh; overflow: auto; color: var(--fl-diff-removed-ink); white-space: pre-wrap; }
-.lc-notice { color: var(--fl-git-modified); }
 .lc-empty { color: var(--fl-muted); }
 .lc-undo { display: flex; align-items: center; gap: 8px; }
 .lc-undo > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
