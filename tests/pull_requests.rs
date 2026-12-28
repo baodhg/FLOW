@@ -1,5 +1,5 @@
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -70,7 +70,15 @@ impl Repo {
         &self,
         run: impl FnOnce(&Forge<'_>) -> flow_local::error::Result<T>,
     ) -> Result<T, String> {
-        let environment = [("PATH", &*self.path)];
+        self.with_path(&self.path, run)
+    }
+
+    fn with_path<T>(
+        &self,
+        path: &str,
+        run: impl FnOnce(&Forge<'_>) -> flow_local::error::Result<T>,
+    ) -> Result<T, String> {
+        let environment = [("PATH", path)];
         Forge::open(&self.root, &environment)
             .and_then(|forge| run(&forge))
             .map_err(|error| error.to_string())
@@ -250,8 +258,12 @@ fn merge_khoá_theo_commit_đã_xem_và_giữ_nguyên_lý_do_github_từ_chối(
         "To get started with GitHub CLI, please run:  gh auth login",
     );
     assert!(repo.with(merge).unwrap_err().contains("gh auth login"));
-    fs::remove_file(repo.home.join("bin/gh")).unwrap();
-    assert!(repo.with(merge).unwrap_err().contains("cannot start gh"));
+
+    let only_git = repo.home.join("only-git");
+    fs::create_dir(&only_git).unwrap();
+    symlink("/usr/bin/git", only_git.join("git")).unwrap();
+    let missing = repo.with_path(only_git.to_str().unwrap(), merge);
+    assert!(missing.unwrap_err().contains("cannot start gh"));
 }
 
 #[test]
