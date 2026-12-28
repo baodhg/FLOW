@@ -1,11 +1,12 @@
 use std::collections::BTreeSet;
 use std::path::{Component, Path};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::git::{DiffReport, OmittedFile, diff_between, read};
 use crate::process::EMPTY_TREE;
+use crate::workspace::{REDACTED, diff_skip_reason, is_config_path, read_file, secret_lines};
 
 const FIELD: char = '\u{1f}';
 pub const MAX_COMMITS: usize = 2000;
@@ -33,6 +34,21 @@ pub struct CommitDetail {
     pub diff: DiffReport,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum FileVersion {
+    Worktree,
+    Staged,
+    Branch { branch: String },
+    Commit { commit: String },
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct FileText {
+    pub lines: Vec<String>,
+    pub redacted_lines: usize,
+}
+
 const FORMAT: &str = "--format=%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s";
 
 pub fn history(
@@ -43,12 +59,7 @@ pub fn history(
 ) -> Result<History> {
     let limit = limit.clamp(1, MAX_COMMITS);
     if let Some(path) = path {
-        let mut parts = Path::new(path).components();
-        require(
-            !path.is_empty() && parts.all(|part| matches!(part, Component::Normal(_))),
-            ErrorCode::InvalidArgument,
-            || format!("{path:?} is not a file of this repository"),
-        )?;
+        plain_path(path)?;
     }
     if read(worktree, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_err() && !all_branches {
         return Ok(History {
@@ -137,6 +148,69 @@ pub fn commit_detail(
         message: message.trim_end().to_owned(),
         diff,
     })
+}
+
+pub fn file_version(worktree: &Path, path: &str, version: &FileVersion) -> Result<FileText> {
+    plain_path(path)?;
+    let refuse = |reason: &str| {
+        Error::new(
+            ErrorCode::InvalidArgument,
+            format!("{path:?} is not shown: {reason}"),
+        )
+    };
+    if let Some(reason) = diff_skip_reason(path) {
+        return Err(refuse(reason));
+    }
+    let revision = match version {
+        FileVersion::Worktree => {
+            let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
+            let (file, redacted_lines) = read_file(Path::new(top.trim_end_matches('\n')), path)?;
+            return Ok(FileText {
+                lines: file.lines,
+                redacted_lines,
+            });
+        }
+        FileVersion::Staged => ":0".to_owned(),
+        FileVersion::Commit { commit } => commit_id(worktree, commit)?,
+        FileVersion::Branch { branch } => {
+            let name = format!("refs/heads/{branch}");
+            let tip = read(worktree, &["show-ref", "--verify", "--hash", &name]);
+            let tip = tip.map_err(|_| refuse("the branch was not found"))?;
+            tip.trim_end().to_owned()
+        }
+    };
+    let text = read(
+        worktree,
+        &["cat-file", "blob", &format!("{revision}:{path}")],
+    )?;
+    if text.contains('\0') {
+        return Err(refuse("not_text"));
+    }
+    let mut lines = text.lines().map(str::to_owned).collect::<Vec<_>>();
+    let shown = text.lines().collect::<Vec<_>>();
+    let mut redacted_lines = 0;
+    for (line, is_secret) in lines
+        .iter_mut()
+        .zip(secret_lines(&shown, is_config_path(path)))
+    {
+        if is_secret {
+            REDACTED.clone_into(line);
+            redacted_lines += 1;
+        }
+    }
+    Ok(FileText {
+        lines,
+        redacted_lines,
+    })
+}
+
+fn plain_path(path: &str) -> Result<()> {
+    let mut parts = Path::new(path).components();
+    require(
+        !path.is_empty() && parts.all(|part| matches!(part, Component::Normal(_))),
+        ErrorCode::InvalidArgument,
+        || format!("{path:?} is not a file of this repository"),
+    )
 }
 
 pub(crate) fn commit_id(worktree: &Path, commit: &str) -> Result<String> {

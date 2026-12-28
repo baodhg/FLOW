@@ -208,6 +208,8 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `CommitDetail.commit` | `Commit` | Commit đang xem |
 | `CommitDetail.message` | chuỗi | Lời nhắn đầy đủ |
 | `CommitDetail.diff` | `DiffReport` | Khác biệt so với cha thứ nhất, hoặc so với cây trống khi không có cha |
+| `FileText.lines` | danh sách chuỗi | Các dòng của bản tệp, dòng giống bí mật thay bằng `[redacted]` |
+| `FileText.redacted_lines` | số nguyên | Số dòng đã che |
 | `RunningAgent.id` | số nguyên | Mã phiên đang chạy trong cây |
 | `RunningAgent.name` | chuỗi | Tên agent của phiên |
 | `DiffReport.worktree` | chuỗi | Worktree được đọc |
@@ -648,6 +650,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `action`, `branch`, `confirmed` của `run_git_action` | Việc cần làm theo `kind`, nhánh người dùng vừa xem, và đã xác nhận khi có agent đang chạy hay chưa. Trả `state` là `done`, `conflicted`, `agents_running` kèm `agents`, hoặc `loses_commits` kèm `commits` là số commit chỉ có ở nhánh sắp xoá |
 | `path`, `limit`, `all_branches` của `read_history` | Đường dẫn cần lọc hoặc null, số commit tối đa cần đọc (trần 2.000), và có đọc mọi nhánh cục bộ và remote hay chỉ nhánh đang đứng |
 | `commit`, `ignores_whitespace` của `read_commit` | Mã commit đầy đủ và có bỏ qua khoảng trắng khi so hay không |
+| `path`, `version` của `read_version` | Đường dẫn trong repo và bản cần đọc: `kind` là `worktree`, `staged`, `branch` kèm `branch`, hoặc `commit` kèm `commit` |
 | `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |
 | `enabled` của `set_update_checks` | Lưu `update_checks` bằng false khi tắt, bỏ khoá khi bật. `read_update_settings`, `check_for_updates` và `open_release` không nhận tham số |
 | `output` của `watch_inbox` | Kênh nhận `InboxState` ngay khi gọi và mỗi khi có thay đổi |

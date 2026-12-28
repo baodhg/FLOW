@@ -9,9 +9,20 @@ import { saveDraft } from "../reviewNotes";
 import { FailureNotice } from "./FailureNotice";
 import { toReviewFile } from "./reviewFile";
 import type { ReviewFile } from "./reviewFile";
+import { useExpansions } from "./useExpansions";
 import { useDiff } from "./useReview";
 import type { Answer } from "./useReview";
 import type { ReviewSession } from "./useReviewNotes";
+
+function movedRows({ path, anchor, head }: Selection, before: ReviewFile[], after: ReviewFile[]): Pick<Selection, "anchor" | "head"> {
+  const rowsIn = (files: ReviewFile[]) => files.find((item) => item.file.path === path)?.rows ?? [];
+  const [old, now] = [rowsIn(before), rowsIn(after)];
+  const move = (index: number) => {
+    const row = old[index];
+    return row === undefined ? 0 : Math.max(0, now.findIndex(({ oldNumber, newNumber }) => oldNumber === row.oldNumber && newNumber === row.newNumber));
+  };
+  return { anchor: move(anchor), head: move(head) };
+}
 
 export interface FileGoal {
   path: string;
@@ -60,7 +71,8 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, goa
   const diff = useDiff(worktree, mode, branch, `${choice?.changed}:${choice?.untracked}:${version}`);
   const report = diff.data?.report;
   const key = reviewKey(worktree ?? "", branch);
-  const files = useMemo(() => (report?.files ?? []).map(toReviewFile), [report]);
+  const expansions = useExpansions(worktree);
+  const files = useMemo(() => (report?.files ?? []).map((file) => toReviewFile(file, expansions.of(file))), [report, expansions]);
   const changes = useMemo(() => files.flatMap(({ blocks }, at) => blocks.map((block) => ({ ...block, at }))), [files]);
   const [selection, setSelection] = useState<Selection>();
   const [missing, setMissing] = useState<string>();
@@ -80,9 +92,13 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, goa
     setMissing(undefined);
   }, [worktree, branch, mode]);
 
-  useEffect(() => {
+  const drawn = useRef({ report, files });
+  useLayoutEffect(() => {
+    const before = drawn.current;
+    drawn.current = { report, files };
     if (files.length === 0) return;
     setSelection((previous) => {
+      if (previous && before.report === report) return { ...previous, ...movedRows(previous, before.files, files) };
       const file = files.find((item) => item.file.path === previous?.path) ?? files[0]!;
       const block = file.blocks[0];
       return { path: file.file.path, anchor: block?.last ?? 0, head: block?.first ?? 0, byHand: false };
@@ -167,6 +183,7 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, goa
     base: diff.data ? baseName(diff.data) : (choice?.base_branch ?? "main"),
     onWorktree,
     files,
+    expansions,
     changes,
     position: changePosition(changes, here),
     step,

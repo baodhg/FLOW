@@ -325,7 +325,12 @@
 .fl-code-removed .fl-diff-sign { color: var(--fl-diff-removed-ink); }
 .fl-diff .fl-code-line[data-selected] { box-shadow: inset 3px 0 var(--fl-accent); }
 .fl-diff .fl-code-line[data-selected] i { color: var(--fl-accent-ink); font-weight: 600; }
-.fl-diff-hunk { margin: 0; padding: 2px 16px; background: var(--fl-sunken); color: var(--fl-muted); font-size: 0.92em; }
+.fl-diff-hunk { display: flex; align-items: center; gap: 4px; min-height: 26px; margin: 0; padding: 2px 16px; background: var(--fl-sunken); color: var(--fl-muted); font-size: 0.92em; }
+.fl-diff-hunk > span { margin-right: 6px; }
+.fl-root .fl-diff-fold { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 6px; border-radius: 6px; color: var(--fl-muted); font: 600 11px/1 var(--fl-font); font-variant-numeric: tabular-nums; }
+.fl-root .fl-diff-fold:hover { background: var(--fl-surface-top); color: var(--fl-ink); }
+.fl-root .fl-diff-fold:focus-visible { outline: 2px solid var(--fl-accent); outline-offset: -1px; }
+.fl-diff-fold .fl-icon { width: 13px; height: 13px; }
 .fl-diff .fl-diff-redacted { padding: 0 12px; border-radius: 6px; background: repeating-linear-gradient(135deg, var(--fl-hatch) 0 2px, transparent 2px 6px), var(--fl-sunken); box-shadow: var(--fl-well); color: var(--fl-muted); font-family: var(--fl-font); }
 .fl-diff-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .fl-diff[data-mode="split"] .fl-code-line + .fl-code-line { border-left: 1px solid var(--fl-line); }

@@ -43,6 +43,7 @@ const COMMANDS: &[&str] = &[
     "run_git_action",
     "read_history",
     "read_commit",
+    "read_version",
     "list_mcp_servers",
     "read_mcp_paste",
     "add_mcp_servers",

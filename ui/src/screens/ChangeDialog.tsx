@@ -9,6 +9,7 @@ import { linesPick, nearestKey, wholePick } from "../localChanges";
 import { LocalChanges, Question } from "./LocalChanges";
 import { LineCounts, OMITTED_LABELS, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
+import { foldsOf, useExpansions } from "./useExpansions";
 import type { LocalChangesState } from "./useLocalChanges";
 import "./sessionDiffDialog.css";
 
@@ -40,10 +41,12 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, mode, onM
   const { entries, data, isBusy } = state;
   const at = entries.findIndex(({ key }) => key === opened);
   const entry = entries[at];
-  const file = useMemo(() => entry?.file && toReviewFile(entry.file), [entry?.file]);
+  const expansions = useExpansions(state.worktree);
+  const file = useMemo(() => entry?.file && toReviewFile(entry.file, expansions.of(entry.file)), [entry?.file, expansions]);
   const rows = file?.rows ?? [];
   const blocks = useMemo(() => blocksOf(rows, () => true), [file]);
   const block = blocks[Math.min(position, blocks.length - 1)];
+  const mark = block && `${rows[block.first]!.oldNumber}:${rows[block.first]!.newNumber}`;
 
   useEffect(() => {
     const element = dialog.current!;
@@ -73,7 +76,7 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, mode, onM
   useEffect(() => {
     if (block) stage.current?.querySelector("[data-head]")?.scrollIntoView({ block: "center" });
     else stage.current?.scrollTo({ top: 0 });
-  }, [opened, block?.first, mode]);
+  }, [opened, mark, mode]);
 
   const move = (delta: number) => {
     const next = entries[at + delta];
@@ -139,8 +142,9 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, mode, onM
             {canOpen && <IconButton label="Mở tệp" onClick={() => { onClose(); onOpenFile(state.worktree, entry.path, lineAt); }}><OpenFileIcon /></IconButton>}
           </header>}
           {entry?.reason && <p className="sd-notice" role="status">{OMITTED_LABELS[entry.reason] ?? entry.reason}</p>}
+          {expansions.problem && <p className="sd-notice" role="alert">{expansions.problem}</p>}
           <div ref={stage} className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={isBusy}>
-            {file && rows.length > 0 && <div className="sd-body"><DiffView rows={rows} headers={file.headers} mode={mode} labels={LABELS} cards={NO_CARDS}
+            {file && rows.length > 0 && <div className="sd-body"><DiffView rows={rows} headers={file.headers} mode={mode} labels={LABELS} cards={NO_CARDS} folds={foldsOf(file, { kind: isStaged ? "staged" : "worktree" }, expansions)}
               span={chosen && { ...chosen, head: selection?.head ?? chosen.first }}
               onPick={(index, keepAnchor) => setSelection((before) => ({ anchor: keepAnchor && before && rows[before.anchor]?.hunk === rows[index]?.hunk ? before.anchor : index, head: index }))} /></div>}
           </div>

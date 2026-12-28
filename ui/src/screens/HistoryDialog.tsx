@@ -13,6 +13,8 @@ import { Question } from "./LocalChanges";
 import { LineCounts, OMITTED_LABELS, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 import { useAnswer } from "./useReview";
+import { foldsOf, useExpansions } from "./useExpansions";
+import type { Expansions } from "./useExpansions";
 import type { LocalChangesState } from "./useLocalChanges";
 import "./sessionDiffDialog.css";
 import "./historyDialog.css";
@@ -106,7 +108,8 @@ function CommitPane({ commit, state, mode, onAct, onPath }: { commit: Commit; st
   const { data: shown, failure } = useAnswer(useCallback(() => readCommit(state.worktree, commit.id, ignores), [state.worktree, commit.id, ignores]));
   const [detail, setDetail] = useState(shown);
   if (shown && shown !== detail) setDetail(shown);
-  const files = useMemo(() => (detail?.diff.files ?? []).map(toReviewFile), [detail]);
+  const expansions = useExpansions(state.worktree);
+  const files = useMemo(() => (detail?.diff.files ?? []).map((file) => toReviewFile(file, expansions.of(file))), [detail, expansions]);
   const isShown = (path: string) => path.toLowerCase().includes(query.trim().toLowerCase());
   const visible = files.filter(({ file }) => isShown(file.path));
   const omitted = (detail?.diff.omitted ?? []).filter((item) => isShown(item.path));
@@ -136,16 +139,16 @@ function CommitPane({ commit, state, mode, onAct, onPath }: { commit: Commit; st
         <i />
         <IconButton label="Bỏ qua khoảng trắng" aria-pressed={ignores} onClick={() => setIgnores(!ignores)}><WrapIcon /></IconButton>
       </div>
-      {failure && <p className="lc-problem" role="alert">{failureReason(failure)}</p>}
+      {(failure || expansions.problem) && <p className="lc-problem" role="alert">{failure ? failureReason(failure) : expansions.problem}</p>}
       <div className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={!detail}>
-        {visible.map((file) => <CommitFile key={file.file.path} review={file} mode={mode} onPath={onPath} />)}
+        {visible.map((file) => <CommitFile key={file.file.path} review={file} commit={commit.id} expansions={expansions} mode={mode} onPath={onPath} />)}
         {omitted.map(({ path, reason }) => <div key={path} className="hd-file"><PathName path={path} /><i /><small>{OMITTED_LABELS[reason] ?? reason}</small></div>)}
       </div>
     </section>
   );
 }
 
-function CommitFile({ review, mode, onPath }: { review: ReturnType<typeof toReviewFile>; mode: DiffMode; onPath: (path: string) => void }) {
+function CommitFile({ review, commit, expansions, mode, onPath }: { review: ReturnType<typeof toReviewFile>; commit: string; expansions: Expansions; mode: DiffMode; onPath: (path: string) => void }) {
   const [isOpen, setOpen] = useState(true);
   const { file, rows, headers, added, removed } = review;
   return (
@@ -156,7 +159,7 @@ function CommitFile({ review, mode, onPath }: { review: ReturnType<typeof toRevi
         <LineCounts added={added} removed={removed} />
         <IconButton label={`Lịch sử của ${file.path}`} onClick={() => onPath(file.path)}><ClockIcon /></IconButton>
       </div>
-      {isOpen && rows.length > 0 && <div className="sd-body"><DiffView rows={rows} headers={headers} mode={mode} labels={LABELS} cards={NO_CARDS} span={undefined} onPick={() => undefined} /></div>}
+      {isOpen && rows.length > 0 && <div className="sd-body"><DiffView rows={rows} headers={headers} mode={mode} labels={LABELS} cards={NO_CARDS} folds={foldsOf(review, { kind: "commit", commit }, expansions)} span={undefined} onPick={() => undefined} /></div>}
     </section>
   );
 }

@@ -19,6 +19,7 @@ import { notesKey, reviewKey } from "./ReviewContext";
 import type { ReviewSession } from "./useReviewNotes";
 import { LineCounts, OMITTED_LABELS, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
+import { foldsOf, useExpansions } from "./useExpansions";
 
 const LABELS = { comment: "Thêm nhận xét", redacted: "đã che", redactedReason: "Giống bí mật" };
 const NO_CARDS = new Map<number, ReactNode>();
@@ -120,19 +121,21 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
   }, [opened, loadGit, source.id, source.worktree, verified]);
 
   const current = reading?.key === opened ? reading.value : undefined;
+  const expansions = useExpansions(source.worktree);
   const shown = useMemo(() => {
     if (!current) return;
-    const review = current.file && toReviewFile(current.file);
+    const review = current.file && toReviewFile(current.file, expansions.of(current.file));
     const own = current.authors.find(({ id }) => id === source.id);
     const rows = review?.rows ?? (own ? journalRows(own) : []);
-    return { lines: review?.lines ?? [], rows, headers: review?.headers ?? [], ...authorsOf(rows, current.authors) };
-  }, [current, source.id]);
+    return { review, lines: review?.lines ?? [], rows, headers: review?.headers ?? [], ...authorsOf(rows, current.authors) };
+  }, [current, source.id, expansions]);
   const authors = shown ? [...shown.counts.keys()].sort((a, b) => (a === source.id ? -1 : b === source.id ? 1 : (a ?? Infinity) - (b ?? Infinity))) : [];
   const isShared = authors.length > 1;
   const focus = picked?.key === opened && shown?.counts.has(picked.id) ? picked.id : source.id;
   const isFocused = isShared && !!shown?.counts.has(focus);
   const blocks = useMemo(() => (shown ? blocksOf(shown.rows, (index) => !isFocused || shown.owners.get(index) === focus) : []), [shown, isFocused, focus]);
   const block = blocks[Math.min(position, blocks.length - 1)];
+  const mark = block && `${shown!.rows[block.first]!.oldNumber}:${shown!.rows[block.first]!.newNumber}`;
   const peerOf = (id: number | undefined): Peer | undefined => source.peers.find((peer) => peer.id === id);
   const nameOf = (id: number | undefined) => (id === undefined ? UNKNOWN : `${peerOf(id)?.name ?? ""} #${id}`.trim());
   const toneOf = (id: number | undefined) => (id === undefined ? "var(--fl-muted)" : `var(--fl-tree-${(Math.max(0, source.peers.findIndex((peer) => peer.id === id)) % 6) + 1})`);
@@ -157,7 +160,7 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
   useEffect(() => {
     if (block) stage.current?.querySelector("[data-head]")?.scrollIntoView({ block: "center" });
     else stage.current?.scrollTo({ top: 0 });
-  }, [reading?.key, block?.first, mode]);
+  }, [reading?.key, mark, mode]);
 
   const move = (delta: number) => {
     const next = entries[at + delta];
@@ -265,10 +268,11 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
             {canOpen && <IconButton label="Mở tệp" onClick={() => { onClose(); onOpenFile(source.worktree, row.path, lineAt); }}><OpenFileIcon /></IconButton>}
           </header>}
           {current?.notice && <p className="sd-notice" role="status">{current.notice}</p>}
+          {expansions.problem && <p className="sd-notice" role="alert">{expansions.problem}</p>}
           <div ref={stage} className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={!!entry && !current}>
             {loose.length > 0 && <div className="rv-inline">{loose}</div>}
             {!entry && <p className="sd-empty">Tệp không còn trong danh sách</p>}
-            {shown && shown.rows.length > 0 && <div className="sd-body"><DiffView rows={shown.rows} headers={shown.headers} mode={mode} labels={LABELS} owners={owners} cards={cards.size ? new Map([...cards].map(([at, nodes]): [number, ReactNode] => [at, <div className="rv-inline">{nodes}</div>])) : NO_CARDS} onComment={canComment ? (index) => comment(index) : undefined}
+            {shown && shown.rows.length > 0 && <div className="sd-body"><DiffView rows={shown.rows} headers={shown.headers} mode={mode} labels={LABELS} owners={owners} folds={shown.review && foldsOf(shown.review, entry?.branch === undefined ? { kind: "worktree" } : { kind: "branch", branch: entry.branch }, expansions)} cards={cards.size ? new Map([...cards].map(([at, nodes]): [number, ReactNode] => [at, <div className="rv-inline">{nodes}</div>])) : NO_CARDS} onComment={canComment ? (index) => comment(index) : undefined}
               span={range ? { ...range, head: selection!.head } : block && { ...block, head: block.first }} onPick={pick} /></div>}
           </div>
         </section>

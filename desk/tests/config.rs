@@ -115,6 +115,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-run-git-action",
                 "allow-read-history",
                 "allow-read-commit",
+                "allow-read-version",
                 "allow-read-file",
                 "allow-read-handoff",
                 "allow-read-interface",
