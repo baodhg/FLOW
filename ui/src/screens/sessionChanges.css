@@ -17,13 +17,9 @@
 .ws-session-source > header > strong { flex: none; }
 .ws-session-source > header > span { flex: 1; color: var(--fl-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ws-session-source p { margin: 10px; color: var(--fl-muted); line-height: 1.5; overflow-wrap: anywhere; }
-.ws-session-source .rv-files { padding: 0 4px 8px; }
 .ws-session-source .rv-file { min-height: 32px; gap: 5px; }
 .ws-row > button > svg { flex: none; width: 15px; height: 15px; color: var(--fl-muted); }
 .ws-session-source + .ws-session-source { border-top: 1px solid var(--fl-line); }
-.ws-file-totals { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 2px 16px 10px 12px; border-bottom: 1px solid var(--fl-line); color: var(--fl-muted); font-variant-numeric: tabular-nums; }
-.ws-session-source > .ws-file-totals { background: var(--fl-surface-top); }
-.ws-file-totals .rv-counts { gap: 9px; font-size: 13px; }
 .ws-session-source .rv-file > .rv-letter { width: 16px; }
 .ws-session-source .rv-file[data-change="added"] > button > svg { color: var(--fl-diff-added-ink); }
 .ws-session-source .rv-file[data-change="modified"] > button > svg { color: var(--fl-git-modified); }
@@ -40,9 +36,18 @@
 .fl-root .ws-coedit button { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px; border-radius: 6px; font: 600 11px/14px var(--fl-font); color: var(--fl-muted); }
 .fl-root .ws-coedit button:hover { background: var(--fl-sunken); color: var(--fl-ink); }
 .ws-coedit svg { width: 13px; height: 13px; }
-.ws-session-source p.ws-missed { width: fit-content; margin: 4px 12px 12px; color: var(--fl-git-modified); }
-.ws-elsewhere { border-top: 1px solid var(--fl-line); }
-.ws-branch-head { display: flex; align-items: center; gap: 6px; padding: 8px 16px 4px 12px; color: var(--fl-muted); }
-.ws-branch-head > svg { flex: none; width: 14px; height: 14px; }
-.ws-branch-head > strong { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ws-branch-head > .ws-file-totals { flex: none; padding: 0; border: 0; }
+.ws-session-source p.ws-missed { width: fit-content; margin: 4px 12px 12px; }
+.ws-branch { border-top: 1px solid var(--fl-line); }
+.fl-root .ws-branch-head { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; min-height: 36px; padding: 0 16px 0 8px; background: var(--fl-surface-top); color: var(--fl-ink); font-size: 13px; text-align: left; }
+.fl-root .ws-branch-head:focus-visible { outline: 2px solid var(--fl-accent); outline-offset: -2px; }
+.ws-branch-head > svg, .ws-branch-head > [role="img"] { flex: none; width: 14px; height: 14px; color: var(--fl-muted); }
+.ws-branch-head > [role="img"] > svg { display: block; width: 14px; height: 14px; }
+.ws-branch-head > [data-current] { color: var(--fl-pass); }
+.ws-branch-head > svg:first-child { transition: transform var(--fl-close) var(--fl-ease); }
+.ws-branch-head[aria-expanded="false"] > svg:first-child { transform: rotate(-90deg); }
+.ws-branch-head:disabled > svg:first-child { visibility: hidden; }
+.ws-branch-head > strong { min-width: 0; font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ws-branch-head > i { flex: 1; }
+.ws-file-totals { flex: none; display: flex; align-items: center; gap: 9px; color: var(--fl-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ws-branch > .rv-files { position: relative; padding: 2px 4px 8px 28px; }
+.ws-branch > .rv-files::before { content: ""; position: absolute; left: 15px; top: 0; bottom: 10px; width: 1px; background: var(--fl-metal); }

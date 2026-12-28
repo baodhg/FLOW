@@ -15,6 +15,7 @@ interface Screens {
   LaunchNotice: Component;
   HandoffRelay: Component;
   ReviewMark: Component;
+  SessionChanges: Component;
   SidebarLists: Component;
   WorktreeTree: Component;
 }
@@ -29,6 +30,7 @@ const { outputFiles } = buildSync({
   export { FailureNotice, LaunchNotice } from "./FailureNotice";
   export { HandoffRelay } from "./HandoffRelay";
   export { ReviewMark } from "./AgentParts";
+  export { SessionChanges } from "./SessionChanges";
   export { WorktreeTree } from "./WorktreeTree";
 `,
     resolveDir: fileURLToPath(new URL(".", import.meta.url)),
@@ -291,4 +293,12 @@ test("nêu lỗi Git đúng cây khi chưa đối chiếu và giữ nguyên văn
     assert.equal(preview(markup), preview(handoff([done])));
     assert.doesNotMatch(handoff([done], { worktree: "/other", ...issue }), /cannot list the changed files|git status output/);
   }
+});
+
+test("Theo phiên xếp tệp bên trong nhánh của nó, hàng nhánh thu mở được và nêu tên đầy đủ", () => {
+  const source = { id: 3, name: "claude", branch: "feat/fix-login", path: TREE, worktree: "tree-1", isTracked: false, peers: [] };
+  const branch = { worktree: TREE, files: [{ path: "src/app.ts", status: "modified", sessions: [3], reason: null }], files_error: null, error: null, files_omitted: 0 };
+  const markup = draw(screens.SessionChanges, { branches: [branch], active: source, others: [], included: [], toggle: nothing, onSession: nothing, view: { seen: {} }, children: null });
+  const [, inside] = markup.match(/<section class="ws-branch" aria-label="Nhánh feat\/fix-login">(.*?)<\/section>/)!;
+  assert.match(inside!, /^<button[^>]*aria-expanded="true"[^>]*>.*aria-label="Nhánh đang đứng".*<strong[^>]*>feat\/fix-login<\/strong>.*1 tệp.*<\/button><div class="rv-files"><ul><li[^>]*>.*app\.ts/);
 });
