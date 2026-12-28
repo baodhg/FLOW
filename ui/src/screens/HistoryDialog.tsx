@@ -1,0 +1,179 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
+import { copyText } from "../clipboard";
+import { commitGraph } from "../commitGraph";
+import type { GraphRow } from "../commitGraph";
+import { failureReason, readCommit, readHistory } from "../core";
+import type { Commit, GitAction } from "../core";
+import { count, exactTime, shortAge } from "../format";
+import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CopyIcon, DiffView, IconButton, InlineIcon, PlusIcon, SegmentedControl, SplitIcon, UndoIcon, WrapIcon } from "../kit";
+import type { DiffMode } from "../kit";
+import { Question } from "./LocalChanges";
+import { LineCounts, OMITTED_LABELS, PathName, StatusLetter } from "./ReviewFiles";
+import { toReviewFile } from "./reviewFile";
+import { useAnswer } from "./useReview";
+import type { LocalChangesState } from "./useLocalChanges";
+import "./sessionDiffDialog.css";
+import "./historyDialog.css";
+
+const PAGE = 100;
+const MAX = 2000;
+const LANE = 10;
+const ROW = 46;
+const MAX_LANES = 8;
+const LABELS = { comment: "", redacted: "đã che", redactedReason: "Giống bí mật" };
+const NO_CARDS = new Map();
+
+interface Props {
+  state: LocalChangesState;
+  mode: DiffMode;
+  onMode: (mode: DiffMode) => void;
+  onAct: (action: GitAction) => void;
+  onClose: () => void;
+}
+
+export function HistoryDialog({ state, mode, onMode, onAct, onClose }: Props) {
+  const { worktree, data } = state;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [scope, setScope] = useState<"here" | "all">("here");
+  const [path, setPath] = useState<string>();
+  const [limit, setLimit] = useState(PAGE);
+  const [picked, setPicked] = useState<string>();
+  const ask = useCallback(() => readHistory(worktree, path ?? null, limit, scope === "all"), [worktree, path, limit, scope, data?.head]);
+  const found = useAnswer(ask);
+  const [kept, setKept] = useState<{ commits: Commit[]; has_more: boolean }>();
+  if (found.data && found.data !== kept) setKept(found.data);
+  const commits = kept?.commits ?? [];
+  const graph = useMemo(() => (path ? undefined : commitGraph(commits)), [commits, path]);
+  const width = Math.max(0, ...(graph ?? []).map((row) => row.width));
+  const at = Math.max(0, commits.findIndex(({ id }) => id === picked));
+  const commit = commits[at];
+
+  useEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
+  const onKeyDown = (event: KeyboardEvent) => {
+    event.stopPropagation();
+    const delta = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    const next = delta && commits[at + delta];
+    if (!next || !(event.target as Element).closest(".hd-list")) return;
+    event.preventDefault();
+    setPicked(next.id);
+    requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>(".hd-commit[aria-current]")?.focus());
+  };
+  return createPortal(
+    <dialog ref={dialog} className="sd-dialog hd-dialog" aria-label="Lịch sử commit" onCancel={(event) => { event.preventDefault(); onClose(); }} onKeyDown={onKeyDown} onClick={(event) => event.target === event.currentTarget && onClose()}>
+      <div className="sd-frame">
+        <header className="sd-head">
+          <ClockIcon />
+          <strong>Lịch sử</strong>
+          <span className="sd-branch"><BranchIcon /><b>{data?.branch ?? "HEAD tách rời"}</b></span>
+          {path && <span className="hd-path"><PathName path={path} /><IconButton label="Bỏ lọc theo tệp" onClick={() => setPath(undefined)}><CloseIcon /></IconButton></span>}
+          <i />
+          <SegmentedControl label="Phạm vi" value={scope} onChange={(next) => { setScope(next); setLimit(PAGE); }} options={[{ value: "here", label: "Nhánh này" }, { value: "all", label: "Mọi nhánh" }]} />
+          <IconButton label={mode === "inline" ? "Xem hai bên" : "Xem một cột"} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>{mode === "inline" ? <SplitIcon /> : <InlineIcon />}</IconButton>
+          <IconButton label="Đóng" shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
+        </header>
+        <nav className="sd-list hd-list" aria-label="Commit" aria-busy={found.isBusy}>
+          {found.failure && <p className="lc-problem" role="alert">{failureReason(found.failure)}</p>}
+          {commits.map((item, index) => (
+            <button key={item.id} type="button" className="hd-commit" aria-current={item === commit || undefined} onClick={() => setPicked(item.id)}>
+              {graph && <Lanes row={graph[index]!} width={width} />}
+              <span>
+                <b data-tip-overflow="">{item.subject}</b>
+                <small>{item.refs.map((name) => <em key={name}>{name}</em>)}<span>{item.author}</span><time data-tip={exactTime(item.authored_at * 1000)}>{shortAge(item.authored_at * 1000)}</time></small>
+              </span>
+            </button>
+          ))}
+          {kept && commits.length === 0 && <p className="lc-empty">Chưa có commit</p>}
+          {kept?.has_more && (limit < MAX ? <Button icon={<ChevronDownIcon />} disabled={found.isBusy} onClick={() => setLimit(limit + PAGE)}>Xem thêm</Button> : <p className="lc-empty">Chỉ hiện {count(MAX)} commit gần nhất</p>)}
+        </nav>
+        {commit ? <CommitPane key={commit.id} commit={commit} state={state} mode={mode} onAct={onAct} onPath={(next) => { setPath(next); setPicked(commit.id); setLimit(PAGE); }} /> : <section className="sd-file" />}
+      </div>
+    </dialog>,
+    document.querySelector(".fl-root") ?? document.body,
+  );
+}
+
+function CommitPane({ commit, state, mode, onAct, onPath }: { commit: Commit; state: LocalChangesState; mode: DiffMode; onAct: (action: GitAction) => void; onPath: (path: string) => void }) {
+  const [ignores, setIgnores] = useState(false);
+  const [query, setQuery] = useState("");
+  const [asked, setAsked] = useState<"cherry_pick" | "revert">();
+  const [isCopied, setCopied] = useState(false);
+  const { data: shown, failure } = useAnswer(useCallback(() => readCommit(state.worktree, commit.id, ignores), [state.worktree, commit.id, ignores]));
+  const [detail, setDetail] = useState(shown);
+  if (shown && shown !== detail) setDetail(shown);
+  const files = useMemo(() => (detail?.diff.files ?? []).map(toReviewFile), [detail]);
+  const isShown = (path: string) => path.toLowerCase().includes(query.trim().toLowerCase());
+  const visible = files.filter(({ file }) => isShown(file.path));
+  const omitted = (detail?.diff.omitted ?? []).filter((item) => isShown(item.path));
+  const sum = (key: "added" | "removed") => files.reduce((total, file) => total + file[key], 0);
+  const isStuck = state.isBusy || !state.data || !!state.data.pending || state.data.conflicts.length > 0;
+  const body = detail?.message.split("\n").slice(1).join("\n").trim();
+  const copy = () => void copyText(commit.id).then(() => setCopied(true));
+  return (
+    <section className="sd-file" aria-label={commit.subject}>
+      <header className="hd-head">
+        <div>
+          <strong>{commit.subject}</strong>
+          <small><span>{commit.author}</span><time>{exactTime(commit.authored_at * 1000)}</time><button type="button" aria-label="Chép mã commit" data-tip={commit.id} onClick={copy}><code>{commit.id.slice(0, 7)}</code>{isCopied ? <CheckIcon /> : <CopyIcon />}</button></small>
+        </div>
+        {asked ? <Question label={asked === "revert" ? "Revert" : "Cherry-pick"} icon={asked === "revert" ? <UndoIcon /> : <PlusIcon />} onYes={() => onAct({ kind: asked, commit: commit.id })} onNo={() => setAsked(undefined)} /> : <>
+          <Button icon={<PlusIcon />} disabled={isStuck} data-tip={`Đưa commit này vào ${state.data?.branch ?? "HEAD"}`} onClick={() => setAsked("cherry_pick")}>Cherry-pick</Button>
+          <Button icon={<UndoIcon />} disabled={isStuck} data-tip="Tạo commit đảo lại thay đổi này" onClick={() => setAsked("revert")}>Revert</Button>
+        </>}
+      </header>
+      {body && <pre className="hd-message">{body}</pre>}
+      <div className="hd-tools">
+        <input aria-label="Lọc tệp" placeholder="Lọc tệp" spellCheck={false} value={query} onChange={(event) => setQuery(event.target.value)} />
+        <span role="status">{detail ? `${count(visible.length + omitted.length)}/${count(files.length + detail.diff.omitted.length)} tệp` : "Đang đọc"}</span>
+        <LineCounts added={sum("added")} removed={sum("removed")} />
+        {commit.parents.length > 1 && <span data-tip="Chỉ so với commit cha thứ nhất">Merge</span>}
+        {detail?.diff.truncated && <span className="rv-warn">Đã cắt ở 1 MB</span>}
+        <i />
+        <IconButton label="Bỏ qua khoảng trắng" aria-pressed={ignores} onClick={() => setIgnores(!ignores)}><WrapIcon /></IconButton>
+      </div>
+      {failure && <p className="lc-problem" role="alert">{failureReason(failure)}</p>}
+      <div className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={!detail}>
+        {visible.map((file) => <CommitFile key={file.file.path} review={file} mode={mode} onPath={onPath} />)}
+        {omitted.map(({ path, reason }) => <div key={path} className="hd-file"><PathName path={path} /><i /><small>{OMITTED_LABELS[reason] ?? reason}</small></div>)}
+      </div>
+    </section>
+  );
+}
+
+function CommitFile({ review, mode, onPath }: { review: ReturnType<typeof toReviewFile>; mode: DiffMode; onPath: (path: string) => void }) {
+  const [isOpen, setOpen] = useState(true);
+  const { file, rows, headers, added, removed } = review;
+  return (
+    <section aria-label={file.path}>
+      <div className="hd-file">
+        <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><StatusLetter file={file} /><PathName path={file.path} /></button>
+        <i />
+        <LineCounts added={added} removed={removed} />
+        <IconButton label={`Lịch sử của ${file.path}`} onClick={() => onPath(file.path)}><ClockIcon /></IconButton>
+      </div>
+      {isOpen && rows.length > 0 && <div className="sd-body"><DiffView rows={rows} headers={headers} mode={mode} labels={LABELS} cards={NO_CARDS} span={undefined} onPick={() => undefined} /></div>}
+    </section>
+  );
+}
+
+function Lanes({ row, width }: { row: GraphRow; width: number }) {
+  const x = (lane: number) => LANE / 2 + 2 + Math.min(lane, MAX_LANES - 1) * LANE;
+  const middle = ROW / 2;
+  const tone = (lane: number) => `var(--fl-tree-${(lane % 6) + 1})`;
+  const line = ({ from, to, part }: GraphRow["edges"][number]) => {
+    const [start, end] = part === "through" ? [0, ROW] : part === "top" ? [0, middle] : [middle, ROW];
+    const bend = (start + end) / 2;
+    return `M${x(from)} ${start}C${x(from)} ${bend} ${x(to)} ${bend} ${x(to)} ${end}`;
+  };
+  return (
+    <svg className="hd-lanes" width={Math.min(width, MAX_LANES) * LANE + 4} height={ROW} aria-hidden="true">
+      {row.edges.map((edge, index) => <path key={index} d={line(edge)} stroke={tone(edge.part === "top" ? edge.from : edge.to)} />)}
+      <circle cx={x(row.lane)} cy={middle} r="3.5" fill={tone(row.lane)} />
+    </svg>
+  );
+}

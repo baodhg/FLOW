@@ -300,7 +300,7 @@ Cầu nối đọc bản tệp trong sandbox. Kênh chỉ chuyển mốc đã ch
 
 ### Ghi Git khi người dùng bấm
 
-Người dùng duyệt ngày 2026-12-28 theo [ADR-0026](../decisions/ADR-0026-git-actions-on-click.md). Hiện có `read_changes`, `stage_changes`, `unstage_changes`, `discard_changes`, `undo_discard`, `commit_changes`, `read_branches` và `run_git_action`, chỉ cửa sổ `main` gọi được.
+Người dùng duyệt ngày 2026-12-28 theo [ADR-0026](../decisions/ADR-0026-git-actions-on-click.md). Hiện có `read_changes`, `stage_changes`, `unstage_changes`, `discard_changes`, `undo_discard`, `commit_changes`, `read_branches`, `read_history`, `read_commit` và `run_git_action`, chỉ cửa sổ `main` gọi được.
 
 - Trang chỉ gửi mã worktree, đường dẫn tương đối, số dòng cùng nội dung dòng, và nội dung commit. Trang không gửi tham số Git hay patch. Worktree phải nằm trong thư mục đang mở hoặc thư mục worktree đã chọn. Đường dẫn có `..`, tuyệt đối, thuộc `.git` hoặc đi qua liên kết tượng trưng bị từ chối. Git nhận đường dẫn ở chế độ nguyên văn, sau `--`.
 - Lõi đọc lại diff rồi tự dựng patch. Dòng được chọn phải còn đúng số và nội dung, không thì từ chối. Vì vậy dòng đã che không chọn được.
@@ -308,6 +308,7 @@ Người dùng duyệt ngày 2026-12-28 theo [ADR-0026](../decisions/ADR-0026-gi
 - Trước khi bỏ thay đổi, nội dung hiện tại được ghi thành blob trong `.git/objects`. Desk nhớ 20 lần bỏ gần nhất trong bộ nhớ để hoàn tác, và từ chối nếu tệp đã đổi tiếp. Đóng Desk thì mất nút hoàn tác, blob còn lại cho tới khi Git dọn. Liên kết tượng trưng không bỏ được từ Desk.
 - `run_git_action` chỉ nhận các việc có tên sẵn. Tên nhánh phải là nhánh cục bộ hoặc remote có thật, tên nhánh mới qua `git check-ref-format`. Nhánh đang đứng khác bản vừa xem thì từ chối. Cây có agent đang chạy thì lõi trả tên agent và chờ trang gửi lại `confirmed`, trừ fetch, push, tiếp tục và chọn bản cho tệp xung đột.
 - Fetch, pull và push nối tới remote đã khai báo trong repo, chỉ khi người dùng bấm; nút nêu máy chủ và repo nhận. Push gửi đúng một nhánh bằng refspec do lõi dựng, có `--no-force`, nên `remote.*.push` có dấu `+` cũng không ghi đè lịch sử. Xác thực do Git và trình giữ mật khẩu của người dùng làm; Desk không đọc hay lưu mật khẩu. Kết nối SSH hoặc trình giữ mật khẩu có thể mở hộp hỏi của hệ thống. Hook như `pre-push` cũng chạy.
+- `read_history` và `read_commit` chỉ đọc, dùng cách chạy Git của phần đọc diff. Mã commit phải là mã hex đầy đủ, đường dẫn lọc phải là đường dẫn tương đối trong repo. Diff của commit qua cùng bộ lọc tệp nhạy cảm và che bí mật như diff khác; lời nhắn commit hiện nguyên văn. Mỗi lần đọc tối đa 2.000 commit, diff bị cắt thì ghi rõ.
 - Tệp còn dấu xung đột thì không stage được.
 - Đầu ra lỗi của Git và hook hiện nguyên văn cho người dùng, trừ tên và mật khẩu trong URL; quá 8 KiB thì giữ phần cuối và nêu số byte đã bỏ.
 - Giới hạn: hook chạy ngoài sandbox của agent với toàn quyền của người dùng. Agent sửa được script hook nằm trong cây, ví dụ `.husky/pre-commit`. Bấm Commit trong Desk có rủi ro như gõ `git commit` trong terminal.

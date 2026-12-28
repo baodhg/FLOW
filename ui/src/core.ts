@@ -359,7 +359,23 @@ export interface Branches {
   push_target: { remote: string; address: string } | null;
 }
 
+export interface Commit {
+  id: string;
+  parents: string[];
+  author: string;
+  authored_at: number;
+  refs: string[];
+  subject: string;
+}
+
+export interface CommitDetail {
+  commit: Commit;
+  message: string;
+  diff: DiffReport;
+}
+
 export type GitAction =
+  | { kind: "cherry_pick" | "revert"; commit: string }
   | { kind: "switch" | "merge"; branch: string }
   | { kind: "create_branch"; name: string; from: string | null }
   | { kind: "rebase"; onto: string }
@@ -583,6 +599,8 @@ interface Commands extends McpCommands, UsageCommands {
   commit_changes: { input: { worktree: string; message: string; branch: string | null; staged_revision: string }; output: string };
   read_branches: { input: { worktree: string }; output: Success<Branches> };
   run_git_action: { input: { worktree: string; action: GitAction; branch: string | null; confirmed: boolean }; output: ActionAnswer };
+  read_history: { input: { worktree: string; path: string | null; limit: number; all_branches: boolean }; output: Success<{ commits: Commit[]; has_more: boolean }> };
+  read_commit: { input: { worktree: string; commit: string; ignores_whitespace: boolean }; output: Success<CommitDetail> };
   watch_branches: { input: { output: Channel<BranchStatus[]> }; output: null };
   read_update_settings: { input: undefined; output: UpdateStatus };
   set_update_checks: { input: { enabled: boolean }; output: UpdateStatus };
@@ -651,6 +669,10 @@ export const commitChanges = (worktree: string, message: string, branch: string 
 export const readBranches = (worktree: string) => call("read_branches", { worktree });
 export const runGitAction = (worktree: string, action: GitAction, branch: string | null, confirmed: boolean) =>
   call("run_git_action", { worktree, action, branch, confirmed });
+export const readHistory = (worktree: string, path: string | null, limit: number, allBranches: boolean) =>
+  call("read_history", { worktree, path, limit, all_branches: allBranches });
+export const readCommit = (worktree: string, commit: string, ignoresWhitespace: boolean) =>
+  call("read_commit", { worktree, commit, ignores_whitespace: ignoresWhitespace });
 export const readResources = (span: Span) => call("resources", { span });
 export const readResourceApps = (metric: Metric) => call("resource_apps", { metric });
 export const closeResources = () => call("close_resources");

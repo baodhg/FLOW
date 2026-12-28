@@ -11,6 +11,9 @@ import { handlers as agentUsageHandlers } from "./fake/agent-usage";
 
 const localReport = (worktree: string, files: LocalChanges["staged"]["files"], omitted: LocalChanges["staged"]["omitted"] = []) => ({ worktree, base_branch: "", merge_base: "", files, omitted, redacted_lines: 0, truncated: false });
 const oneLine = (path: string, before: string, after: string): LocalChanges["staged"]["files"][number] => ({ path, status: "modified", old_path: null, hunks: [{ header: "@@ -1 +1 @@", lines: [{ kind: "-", old_line: 1, new_line: null, text: before }, { kind: "+", old_line: null, new_line: 1, text: after }] }] });
+const fakeCommits = [["d", ["c", "b"], "Merge branch 'feat/login'"], ["c", ["a"], "fix: timeout"], ["b", ["a"], "feat: retry login"], ["a", [], "chore: start"]].map(([id, parents, subject], at) => ({
+  id: String(id).repeat(40), parents: (parents as string[]).map((parent) => parent.repeat(40)), author: "Preview", authored_at: 1766900000 - at * 3600, refs: at === 0 ? ["main"] : [], subject: String(subject),
+}));
 const localChanges = (worktree: string): LocalChanges => ({
   branch: branchName(worktree), head: "eb19188", upstream: "origin/main", ahead: 2, behind: 1, pending: null, conflicts: [], staged_revision: "preview",
   staged: localReport(worktree, [oneLine("src/login.ts", "return retry(3);", "return retry(5);")]),
@@ -387,6 +390,11 @@ const handlers: Record<string, Handler> = {
     stashes: [{ commit: "eb19188", message: "On main: để dành", created_at: 1766900000 }],
     push_target: { remote: "origin", address: "https://github.com/baodhg/FLOW.git" },
   }),
+  read_history: () => success({ commits: fakeCommits, has_more: false }),
+  read_commit: ({ worktree, commit }) => {
+    const found = fakeCommits.find(({ id }) => id === commit) ?? fakeCommits[0]!;
+    return success({ commit: found, message: found.subject, diff: localReport(String(worktree), [oneLine("src/login.ts", "return retry(3);", "return retry(5);")]) });
+  },
   run_git_action: () => ({ state: "done" as const }),
   watch_branches: ({ output }) => {
     const channel = output as Channel<BranchStatus[]>;

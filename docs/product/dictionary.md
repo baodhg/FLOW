@@ -196,6 +196,17 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `Stash.created_at` | số nguyên | Giây Unix lúc tạo |
 | `PushTarget.remote` | chuỗi | Tên remote |
 | `PushTarget.address` | chuỗi | Địa chỉ push, đã bỏ tên và mật khẩu trong URL |
+| `Commit.id` | chuỗi | Mã commit đầy đủ |
+| `Commit.parents` | danh sách chuỗi | Mã các commit cha, cha thứ nhất đứng đầu |
+| `Commit.author` | chuỗi | Tên tác giả |
+| `Commit.authored_at` | số nguyên | Giây Unix lúc viết commit |
+| `Commit.refs` | danh sách chuỗi | Nhánh, nhánh remote và tag trỏ vào commit |
+| `Commit.subject` | chuỗi | Dòng đầu của lời nhắn |
+| `History.commits` | danh sách `Commit` | Commit con luôn đứng trước commit cha |
+| `History.has_more` | đúng hoặc sai | Còn commit cũ hơn chưa đọc |
+| `CommitDetail.commit` | `Commit` | Commit đang xem |
+| `CommitDetail.message` | chuỗi | Lời nhắn đầy đủ |
+| `CommitDetail.diff` | `DiffReport` | Khác biệt so với cha thứ nhất, hoặc so với cây trống khi không có cha |
 | `RunningAgent.id` | số nguyên | Mã phiên đang chạy trong cây |
 | `RunningAgent.name` | chuỗi | Tên agent của phiên |
 | `DiffReport.worktree` | chuỗi | Worktree được đọc |
@@ -216,7 +227,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `DiffLine.new_line` | số nguyên hoặc null | Số dòng ở bản mới |
 | `DiffLine.text` | chuỗi | Nội dung đã lọc |
 | `OmittedFile.path` | chuỗi | Tệp bị bỏ qua |
-| `OmittedFile.reason` | chuỗi | `sensitive_path`, `hidden`, `build_directory`, `lock_or_minified`, `binary`, `not_text`, `not_a_file`, `too_large`, `size_limit` hoặc `unreadable` |
+| `OmittedFile.reason` | chuỗi | `sensitive_path`, `hidden`, `build_directory`, `lock_or_minified`, `binary`, `not_text`, `not_a_file`, `too_large`, `size_limit`, `unreadable`, hoặc `whitespace_only` khi xem commit và bỏ qua khoảng trắng |
 | `ContextPack.budget_tokens` | số nguyên | Ngân sách được yêu cầu |
 | `ContextPack.used_tokens` | số nguyên | Số token ước lượng đã dùng |
 | `ContextPack.included` | danh sách chuỗi | Tên các phần đã đưa vào |
@@ -634,6 +645,8 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `id` của `undo_discard` | Mã lần bỏ do `discard_changes` trả về |
 | `message`, `branch`, `staged_revision` của `commit_changes` | Nội dung commit, nhánh và mã nội dung đã stage người dùng vừa xem |
 | `action`, `branch`, `confirmed` của `run_git_action` | Việc cần làm theo `kind`, nhánh người dùng vừa xem, và đã xác nhận khi có agent đang chạy hay chưa. Trả `state` là `done`, `conflicted` hoặc `agents_running` |
+| `path`, `limit`, `all_branches` của `read_history` | Đường dẫn cần lọc hoặc null, số commit tối đa cần đọc (trần 2.000), và có đọc mọi nhánh cục bộ và remote hay chỉ nhánh đang đứng |
+| `commit`, `ignores_whitespace` của `read_commit` | Mã commit đầy đủ và có bỏ qua khoảng trắng khi so hay không |
 | `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |
 | `enabled` của `set_update_checks` | Lưu `update_checks` bằng false khi tắt, bỏ khoá khi bật. `read_update_settings`, `check_for_updates` và `open_release` không nhận tham số |
 | `output` của `watch_inbox` | Kênh nhận `InboxState` ngay khi gọi và mỗi khi có thay đổi |

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::git::{checked_out_branch, read};
+use crate::git_history::commit_id;
 use crate::git_write::{HOOK_LIMIT, LOCAL_LIMIT, Pending, Writer, pending, without_credentials};
 
 const REMOTE_LIMIT: Duration = Duration::from_secs(300);
@@ -53,6 +54,8 @@ pub enum GitAction {
     CreateBranch { name: String, from: Option<String> },
     Merge { branch: String },
     Rebase { onto: String },
+    CherryPick { commit: String },
+    Revert { commit: String },
     Continue,
     Abort,
     Resolve { path: String, side: ConflictSide },
@@ -176,6 +179,8 @@ impl Writer<'_> {
             action,
             GitAction::Merge { .. }
                 | GitAction::Rebase { .. }
+                | GitAction::CherryPick { .. }
+                | GitAction::Revert { .. }
                 | GitAction::Continue
                 | GitAction::Unstash { .. }
                 | GitAction::Pull
@@ -215,6 +220,8 @@ impl Writer<'_> {
                 self.branch(onto, &["refs/heads", "refs/remotes"])?;
                 run(&["rebase", onto], HOOK_LIMIT)
             }
+            GitAction::CherryPick { commit } => self.replay(&["cherry-pick"], commit),
+            GitAction::Revert { commit } => self.replay(&["revert", "--no-edit"], commit),
             GitAction::Continue => run(&[self.operation()?, "--continue"], HOOK_LIMIT),
             GitAction::Abort => run(&[self.operation()?, "--abort"], HOOK_LIMIT),
             GitAction::Resolve { path, side } => {
@@ -251,6 +258,17 @@ impl Writer<'_> {
             GitAction::Pull => run(&["pull", "--no-edit"], HOOK_LIMIT),
             GitAction::Push => self.push(),
         }
+    }
+
+    fn replay(&self, command: &[&str], commit: &str) -> Result<()> {
+        let id = commit_id(&self.top, commit)?;
+        let parents = self.text(&["rev-list", "--parents", "--max-count=1", &id])?;
+        let mut args = command.to_vec();
+        if parents.split(' ').count() > 2 {
+            args.extend(["--mainline", "1"]);
+        }
+        args.push(&id);
+        self.run(&args, &[], HOOK_LIMIT).map(drop)
     }
 
     fn push(&self) -> Result<()> {

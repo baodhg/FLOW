@@ -41,6 +41,8 @@ const COMMANDS: &[&str] = &[
     "commit_changes",
     "read_branches",
     "run_git_action",
+    "read_history",
+    "read_commit",
     "list_mcp_servers",
     "read_mcp_paste",
     "add_mcp_servers",

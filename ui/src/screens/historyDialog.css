@@ -1,0 +1,40 @@
+.hd-dialog .sd-frame { grid-template-columns: 340px minmax(0, 1fr); }
+.hd-path { display: flex; align-items: center; gap: 6px; min-width: 0; margin-left: 6px; padding-left: 10px; border-radius: 8px; background: var(--fl-sunken); font-size: 12.5px; }
+.hd-path b, .hd-path .rv-folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hd-path .rv-folder { color: var(--fl-muted); }
+.fl-root .hd-commit { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; height: 46px; padding: 0 12px 0 6px; text-align: left; }
+.fl-root .hd-commit:not([aria-current]):hover { background: color-mix(in srgb, var(--fl-sunken) 60%, transparent); }
+.fl-root .hd-commit[aria-current] { background: var(--fl-surface-top); box-shadow: inset 2px 0 var(--fl-accent); }
+.fl-root .hd-commit:focus-visible { outline: 2px solid var(--fl-accent); outline-offset: -2px; }
+.hd-commit > span { flex: 1; display: grid; gap: 3px; min-width: 0; }
+.hd-commit b { overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.hd-commit small { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--fl-muted); font-size: 11.5px; }
+.hd-commit small > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hd-commit time { flex: none; margin-left: auto; }
+.hd-commit em { flex: 0 1 auto; min-width: 24px; max-width: 120px; overflow: hidden; padding: 1px 5px; border-radius: 5px; background: var(--fl-sunken); box-shadow: var(--fl-well); color: var(--fl-ink); font: 600 10.5px/14px var(--fl-font); text-overflow: ellipsis; white-space: nowrap; }
+.hd-lanes { flex: none; }
+.hd-lanes path { fill: none; stroke-width: 1.8; }
+.hd-list > .fl-button { margin: 8px auto; }
+.fl-root .hd-list > .fl-button { display: flex; height: 30px; }
+.sd-file > .hd-head { min-height: 56px; }
+.hd-head > div { flex: 1; display: grid; gap: 3px; min-width: 0; }
+.hd-head strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.hd-head small { display: flex; align-items: center; gap: 10px; color: var(--fl-muted); font-size: 12px; }
+.fl-root .hd-head small button { display: inline-flex; align-items: center; gap: 4px; color: var(--fl-muted); }
+.fl-root .hd-head small button:hover { color: var(--fl-ink); }
+.hd-head small svg { width: 13px; height: 13px; }
+.hd-message { flex: none; max-height: 140px; margin: 0; padding: 10px 16px; overflow: auto; border-bottom: 1px solid var(--fl-line); font: 12.5px/1.55 var(--fl-font); white-space: pre-wrap; overflow-wrap: anywhere; }
+.hd-tools { flex: none; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--fl-line); color: var(--fl-muted); font-size: 12.5px; }
+.hd-tools > i, .hd-file > i { flex: 1; }
+.fl-root .hd-tools input { width: 200px; min-width: 80px; height: 28px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--fl-sunken); box-shadow: var(--fl-well); color: var(--fl-ink); font: 12.5px var(--fl-font); }
+.hd-tools input::placeholder { color: var(--fl-muted); opacity: 1; }
+.fl-root .hd-tools [aria-pressed="true"] { background: var(--fl-sunken); box-shadow: var(--fl-well); color: var(--fl-accent-ink); }
+.hd-file { position: sticky; top: 0; left: 0; z-index: 2; display: flex; align-items: center; gap: 8px; width: 100cqw; min-height: 36px; padding: 0 10px 0 8px; border-bottom: 1px solid var(--fl-line); background: var(--fl-surface-top); font: 13px var(--fl-font); }
+.fl-root .hd-file > button:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hd-file button svg { width: 14px; height: 14px; }
+.hd-file [aria-expanded="false"] > svg:first-child { transform: rotate(-90deg); }
+.hd-file b, .hd-file .rv-folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hd-file .rv-folder, .hd-file small { color: var(--fl-muted); font-size: 12px; }
+@media (max-width: 860px) {
+  .hd-dialog .sd-frame { grid-template-columns: minmax(0, 1fr); }
+}

@@ -4,9 +4,11 @@ import type { GitAction, PendingOperation } from "../core";
 import type { BranchPurpose } from "../gitBranches";
 import { remotePlace } from "../gitBranches";
 import { count } from "../format";
-import { BranchIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, CloudIcon, FileIcon, IconButton, LayersIcon, MenuButton, MinusIcon, MoreIcon, PlusIcon, RefreshIcon, SendIcon, TrashIcon, UndoIcon } from "../kit";
+import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, FileIcon, IconButton, LayersIcon, MenuButton, MinusIcon, MoreIcon, PlusIcon, RefreshIcon, SendIcon, TrashIcon, UndoIcon } from "../kit";
 import { commitBlocker, isSecret, wholePick } from "../localChanges";
 import type { ChangeEntry, ChangeSide } from "../localChanges";
+import type { DiffMode } from "../kit";
+import { HistoryDialog } from "./HistoryDialog";
 import { BranchPicker, StashForm } from "./BranchPicker";
 import { LineCounts, OMITTED_LABELS, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
@@ -22,11 +24,13 @@ interface Props {
   onOpen: (key: string) => void;
   onOpenFile: (path: string) => void;
   notice?: ReactNode;
+  mode: DiffMode;
+  onMode: (mode: DiffMode) => void;
 }
 
-type Tool = BranchPurpose | "stash";
+type Tool = BranchPurpose | "stash" | "history";
 
-export function LocalChanges({ state, opened, onOpen, onOpenFile, notice }: Props) {
+export function LocalChanges({ state, opened, onOpen, onOpenFile, notice, mode, onMode }: Props) {
   const { data, entries, problem, branches, waiting } = state;
   const [tool, setTool] = useState<Tool>();
   const act = (action: GitAction) => {
@@ -39,7 +43,8 @@ export function LocalChanges({ state, opened, onOpen, onOpenFile, notice }: Prop
     <div className="lc-root">
       <CommitBox state={state} staged={staged.length} tool={tool} onTool={setTool} />
       {tool === "stash" && <StashForm onStash={(message) => act({ kind: "stash", message })} onClose={() => setTool(undefined)} />}
-      {tool && tool !== "stash" && branches && <BranchPicker key={tool} branches={branches} current={data?.branch ?? null} purpose={tool} onPick={act} onClose={() => setTool(undefined)} />}
+      {tool === "history" && <HistoryDialog state={state} mode={mode} onMode={onMode} onAct={act} onClose={() => setTool(undefined)} />}
+      {tool && tool !== "stash" && tool !== "history" && branches && <BranchPicker key={tool} branches={branches} current={data?.branch ?? null} purpose={tool} onPick={act} onClose={() => setTool(undefined)} />}
       {state.doing && <p className="lc-empty" role="status">{state.doing}</p>}
       {waiting && (
         <div className="lc-wait" role="alertdialog" aria-label="Agent đang chạy">
@@ -137,7 +142,8 @@ function CommitBox({ state, staged, tool, onTool }: { state: LocalChangesState; 
           <ChevronDownIcon />
         </button>
         <MenuButton label="Việc Git khác" className="fl-icon-button" align="end" disabled={!data || isBusy} onPick={pick} items={[
-          { id: "fetch", icon: <RefreshIcon />, label: target ? `Fetch ← ${remotePlace(target.address)}` : "Fetch", disabled: !target, tip: target ? undefined : "Repo chưa có remote" },
+          { id: "history", icon: <ClockIcon />, label: "Lịch sử commit…" },
+          { id: "fetch", startsGroup: true, icon: <RefreshIcon />, label: target ? `Fetch ← ${remotePlace(target.address)}` : "Fetch", disabled: !target, tip: target ? undefined : "Repo chưa có remote" },
           { id: "pull", icon: <CloudIcon />, label: "Pull", badge: data?.behind ? `↓${count(data.behind)}` : undefined, disabled: isStuck || !data?.upstream, tip: data?.upstream ?? "Nhánh chưa theo remote" },
           { id: "push", icon: <SendIcon />, label: target ? `Push → ${remotePlace(target.address)}` : "Push", badge: data?.ahead ? `↑${count(data.ahead)}` : undefined, disabled: isStuck || !target || !data?.branch, tip: target ? undefined : "Repo chưa có remote" },
           { id: "merge", icon: <BranchIcon />, label: `Merge vào ${branch}…`, disabled: isStuck, startsGroup: true },
@@ -199,10 +205,10 @@ function EntryMark({ entry }: { entry: ChangeEntry }) {
   return <><LineCounts added={added} removed={removed} /><StatusLetter file={entry.file} /></>;
 }
 
-export function Question({ label = "Bỏ", onYes, onNo }: { label?: string; onYes: () => void; onNo: () => void }) {
+export function Question({ label = "Bỏ", icon = <TrashIcon />, onYes, onNo }: { label?: string; icon?: ReactNode; onYes: () => void; onNo: () => void }) {
   return (
     <span className="lc-question" role="group" aria-label={`${label}?`} onClick={(event) => event.stopPropagation()}>
-      <Button variant="danger" icon={<TrashIcon />} autoFocus onClick={onYes}>{label}</Button>
+      <Button variant="danger" icon={icon} autoFocus onClick={onYes}>{label}</Button>
       <IconButton label="Giữ lại" onClick={onNo}><CloseIcon /></IconButton>
     </span>
   );
