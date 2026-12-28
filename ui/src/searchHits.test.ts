@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { byOwner, lineParts, mergeSearchHits, nameIn, snippetParts } from "./searchHits.ts";
+import { byOwner, fileSourceKey, lineParts, mergeSearchHits, nameIn, searchRequest, snippetParts } from "./searchHits.ts";
 import type { ExactHit } from "./core.ts";
 
 const hit = (path: string, line: number, start: number, end: number, text = "", repository = "."): ExactHit => ({ path, start_line: line, end_line: line, start_column: start, end_column: end, text, repository, score: 0 });
@@ -49,4 +49,33 @@ test("tên tệp trong cây bỏ phần đường dẫn của cây", () => {
   assert.equal(nameIn(".", "src/a.ts"), "src/a.ts");
   assert.equal(nameIn("/w/one", "/w/one/src/a.ts"), "src/a.ts");
   assert.equal(nameIn("/w/one", "/w/one-two/a.ts"), "/w/one-two/a.ts");
+});
+
+test("cùng đường dẫn chỉ dùng lại vị trí mở khi trùng cả thư mục gốc và worktree", () => {
+  const source = fileSourceKey("/a", ".", "lib.rs");
+  const goals = new Map([[source, 42]]);
+  assert.equal(goals.get(fileSourceKey("/a", ".", "lib.rs")), 42);
+  assert.equal(goals.get(fileSourceKey("/b", ".", "lib.rs")), undefined);
+  assert.equal(goals.get(fileSourceKey("/a", "other", "lib.rs")), undefined);
+  assert.equal(goals.get(fileSourceKey("/a", ".", "other.rs")), undefined);
+});
+
+const options = { case: false, word: false, regex: false, scope: ["."] };
+
+test("không tìm khi thiếu thư mục gốc, chưa có phạm vi, bỏ chọn hết hoặc câu tìm trống", () => {
+  assert.equal(searchRequest("/a", "lib", { ...options, scope: null }), undefined);
+  assert.equal(searchRequest("/a", "lib", { ...options, scope: [] }), undefined);
+  assert.equal(searchRequest(undefined, "lib", options), undefined);
+  assert.equal(searchRequest("/a", "  ", options), undefined);
+});
+
+test("phân biệt nguồn tìm theo thư mục, phạm vi, từ khóa và chế độ khớp", () => {
+  const source = searchRequest("/a", " lib ", options);
+  assert.deepEqual(source, { root: "/a", query: "lib", options });
+  assert.notDeepEqual(searchRequest("/b", "lib", options), source);
+  assert.notDeepEqual(searchRequest("/a", "main", options), source);
+  assert.notDeepEqual(searchRequest("/a", "lib", { ...options, scope: ["other"] }), source);
+  for (const key of ["case", "word", "regex"]) {
+    assert.notDeepEqual(searchRequest("/a", "lib", { ...options, [key]: true }), source);
+  }
 });

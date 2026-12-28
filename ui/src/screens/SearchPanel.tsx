@@ -87,7 +87,7 @@ export function SearchPanel({ root, search, focusTurn, onContext }: { root: stri
               ))}
             </label>
           </form>
-          <ScopePicker root={root} repos={repos} loose={hasLoose ? 1 : 0} selected={scope} onChange={search.setScope} matches={matches} labels={SCOPE_LABELS} />
+          {search.scopeReady && <ScopePicker key={root} root={root} repos={repos} loose={hasLoose ? 1 : 0} selected={scope} onChange={search.setScope} matches={matches} labels={SCOPE_LABELS} />}
           <div className="ws-found" role="status" aria-busy={isBusy}>
             {isAnswered && !failure && (
               <span>
@@ -102,13 +102,13 @@ export function SearchPanel({ root, search, focusTurn, onContext }: { root: stri
           </div>
         </div>
         {failure && (
-          <FailureNotice title="Chưa tìm được" failure={failure}>
+          <FailureNotice title={search.scopeReady ? "Chưa tìm được" : "Chưa đọc được phạm vi tìm"} failure={failure}>
             <Button icon={<RefreshIcon />} onClick={retry}>
-              Tìm lại
+              {search.scopeReady ? "Tìm lại" : "Đọc lại"}
             </Button>
           </FailureNotice>
         )}
-        {scope.size === 0 && (
+        {search.scopeReady && scope.size === 0 && (
           <div className="rv-notice">
             <Button icon={<SelectAllIcon />} onClick={everything}>
               Chọn tất cả

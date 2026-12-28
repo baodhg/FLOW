@@ -20,6 +20,31 @@ fn paths(workspace: &Workspace) -> Vec<&str> {
 }
 
 #[test]
+fn con_trỏ_tìm_kiếm_cũ_thiếu_thứ_tự_kết_quả_phải_tìm_lại() {
+    use flow_local::{error::ErrorCode, page::Listing, search::SearchQuery};
+
+    let root = TempDir::new().unwrap();
+    write(root.path(), "one.md", "loan");
+    write(root.path(), "two.md", "loan renew");
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let files = &workspace.files;
+    let mut query = SearchQuery::new("loan").unwrap();
+    for expanded in [false, true] {
+        let legacy = if expanded {
+            query.add_keywords(&["renew".to_owned()]);
+            Listing::new(&("loan", query.added_terms()), files)
+        } else {
+            Listing::new("loan", files)
+        };
+        let cursor = legacy.page(0, 1, 2).next_cursor.unwrap();
+        assert_eq!(
+            query.page(files, 1, Some(&cursor)).unwrap_err().code,
+            ErrorCode::CursorInvalid
+        );
+    }
+}
+
+#[test]
 fn tìm_thấy_schema_và_cấu_hình_chứ_không_chỉ_mã_nguồn() {
     let root = TempDir::new().unwrap();
     write(

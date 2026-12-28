@@ -114,10 +114,15 @@ impl<'a> SearchQuery<'a> {
         } else {
             Listing::new(&(self.original, self.added_terms()), files)
         };
-        let offset = listing.offset(cursor)?;
+        let (offset, order) = listing.ordered_offset(cursor)?;
         let (ranked, capped) = rank(files, self, limit, on_capped);
         Ok(Found {
-            page: listing.page(offset, limit, ranked.len()),
+            page: listing.page(offset, limit, ranked.len()).bind_order(
+                order,
+                ranked
+                    .iter()
+                    .map(|(_, chunk)| (&chunk.file.path, chunk.start, chunk.end)),
+            )?,
             hits: ranked.iter().skip(offset).take(limit).map(hit).collect(),
             capped,
         })
