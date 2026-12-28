@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Check, PullRequest, PullRequests } from "./core.ts";
-import { checkProgress, createBlocker, draftOf, mergeBlocker, mergeWarnings, secondsOf, sortChecks } from "./pullRequest.ts";
+import { checkProgress, createBlocker, draftOf, mergeBlocker, mergeWarnings, phaseOf, secondsOf, sortChecks } from "./pullRequest.ts";
 
 const check = (name: string, state: Check["state"]): Check => ({ name, workflow: null, state, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:01:05Z" });
 const pull: PullRequest = {
@@ -34,6 +34,13 @@ test("gộp check thành một ký hiệu và số đã đạt trên tổng như
   assert.deepEqual(progress("passed", "running", "failed"), { state: "failed", text: "1/3" });
   assert.deepEqual(progress("passed", "skipped"), { state: "passed", text: "2/2" });
   assert.deepEqual(progress("skipped"), { state: "skipped", text: "1/1" });
+});
+
+test("PR nháp chỉ tính là nháp khi còn mở", () => {
+  assert.equal(phaseOf(pull), "open");
+  assert.equal(phaseOf({ ...pull, is_draft: true }), "draft");
+  assert.equal(phaseOf({ ...pull, is_draft: true, state: "closed" }), "closed");
+  assert.equal(phaseOf({ ...pull, state: "merged" }), "merged");
 });
 
 test("chỉ tạo được PR khi nhánh đã push hết và có tiêu đề", () => {

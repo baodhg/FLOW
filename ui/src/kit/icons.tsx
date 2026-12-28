@@ -140,6 +140,33 @@ export const PullRequestIcon = () => (
   </Icon>
 );
 
+export const PullDraftIcon = () => (
+  <Icon>
+    <circle cx="5.4" cy="4.8" r="1.8" />
+    <circle cx="5.4" cy="15.2" r="1.8" />
+    <circle cx="14.6" cy="15.2" r="1.8" />
+    <path d="M5.4 6.6v6.8M14.6 9.6v.4M14.6 4.8v.4" />
+  </Icon>
+);
+
+export const PullClosedIcon = () => (
+  <Icon>
+    <circle cx="5.4" cy="4.8" r="1.8" />
+    <circle cx="5.4" cy="15.2" r="1.8" />
+    <circle cx="14.6" cy="15.2" r="1.8" />
+    <path d="M5.4 6.6v6.8M14.6 13.4V9.4M12.6 2.8l4 4M16.6 2.8l-4 4" />
+  </Icon>
+);
+
+export const MergeIcon = () => (
+  <Icon>
+    <circle cx="5.4" cy="4.8" r="1.8" />
+    <circle cx="5.4" cy="15.2" r="1.8" />
+    <circle cx="14.6" cy="10.8" r="1.8" />
+    <path d="M5.4 6.6v6.8M5.4 6.6c.4 2.8 3 4.2 7.4 4.2" />
+  </Icon>
+);
+
 export const BranchIcon = () => (
   <Icon>
     <circle cx="6" cy="4.8" r="1.8" />
