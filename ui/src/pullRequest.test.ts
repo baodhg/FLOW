@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Check, PullRequest, PullRequests } from "./core.ts";
-import { createBlocker, draftOf, mergeBlocker, mergeWarnings, secondsOf, sortChecks } from "./pullRequest.ts";
+import { checkProgress, createBlocker, draftOf, mergeBlocker, mergeWarnings, secondsOf, sortChecks } from "./pullRequest.ts";
 
 const check = (name: string, state: Check["state"]): Check => ({ name, workflow: null, state, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:01:05Z" });
 const pull: PullRequest = {
@@ -25,6 +25,15 @@ test("trước khi merge nêu check hỏng, check đang chạy, yêu cầu sửa
   assert.deepEqual(sortChecks(checks.reverse()).map(({ name }) => name), ["a", "b", "c", "d"]);
   assert.equal(secondsOf(check("a", "passed")), 65);
   assert.equal(secondsOf({ ...check("a", "running"), completed_at: null }), undefined);
+});
+
+test("gộp check thành một ký hiệu và số đã đạt trên tổng như GitHub", () => {
+  const progress = (...states: Check["state"][]) => checkProgress(states.map((state, index) => check(`${index}`, state)));
+  assert.equal(progress(), undefined);
+  assert.deepEqual(progress("passed", "running", "passed"), { state: "running", text: "2/3" });
+  assert.deepEqual(progress("passed", "running", "failed"), { state: "failed", text: "1/3" });
+  assert.deepEqual(progress("passed", "skipped"), { state: "passed", text: "2/2" });
+  assert.deepEqual(progress("skipped"), { state: "skipped", text: "1/1" });
 });
 
 test("chỉ tạo được PR khi nhánh đã push hết và có tiêu đề", () => {

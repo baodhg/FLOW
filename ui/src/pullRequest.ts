@@ -5,10 +5,19 @@ export const CHECK_LABELS: Record<Check["state"], string> = { failed: "Hỏng", 
 export const VERDICT_LABELS: Record<string, string> = { approved: "Đã duyệt", changes_requested: "Yêu cầu sửa", dismissed: "Đã gỡ duyệt", pending: "Chưa gửi" };
 export const STATE_LABELS: Record<PullRequest["state"], string> = { open: "Đang mở", merged: "Đã merge", closed: "Đã đóng" };
 
+export const BLOCK_LABELS: Record<string, string> = { dirty: "Xung đột", behind: "Sau nhánh nhận", blocked: "Chưa đủ điều kiện", unknown: "GitHub đang tính" };
+
 const ORDER = Object.keys(CHECK_LABELS);
 const BLOCKERS: Record<string, string> = { blocked: "GitHub chưa cho merge: thiếu duyệt hoặc check bắt buộc", unknown: "GitHub đang tính, hãy đọc lại" };
 
 export const sortChecks = (checks: Check[]) => [...checks].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.name.localeCompare(b.name));
+
+export function checkProgress(checks: Check[]): { state: Check["state"]; text: string } | undefined {
+  const states = new Set(checks.map(({ state }) => state));
+  const state = (["failed", "running", "passed", "skipped"] as const).find((state) => states.has(state));
+  const done = checks.filter(({ state }) => state === "passed" || state === "skipped").length;
+  return state && { state, text: `${done}/${checks.length}` };
+}
 
 export function mergeBlocker({ is_draft, merge_state, base }: PullRequest): string | undefined {
   if (is_draft || merge_state === "draft") return "PR còn là bản nháp";
