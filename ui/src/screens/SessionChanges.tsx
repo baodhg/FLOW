@@ -5,7 +5,7 @@ import type { BranchStatus, DiffFile, SessionDiff } from "../core";
 import { worktreeRevision } from "../agentWorkflow";
 import { guessOf, lineCounts, missedText, rowKey, seenMark, sessionRows, sharedWith, shareDiffReads, sumCounts, watchVisibleDiff, type Counts, type DiffSource, type SessionRow } from "../sessionDiff";
 import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
-import { AgentIcon, BranchIcon, CheckIcon, CommitIcon, FileIcon, PlusIcon, IconButton, MenuButton, RefreshIcon, SegmentedControl } from "../kit";
+import { AgentIcon, BranchIcon, CheckIcon, ChevronDownIcon, CommitIcon, FileIcon, PlusIcon, IconButton, MenuButton, RefreshIcon, SegmentedControl } from "../kit";
 import { SessionCommit } from "./SessionCommit";
 import { SessionDiffDialog } from "./SessionDiffDialog";
 import type { DialogView } from "./SessionDiffDialog";
@@ -79,35 +79,48 @@ function SessionFiles({ source, refresh, branch, readGit, actions, onSession, vi
   const seenKey = (key: string) => JSON.stringify([source.path, id, key]);
   const isSeen = (key: string, row: SessionRow) => view.seen[seenKey(key)] === seenMark(row);
   const list = { isSeen, id, source, opened, setOpened, onSession, reasonOf };
-  const elsewhere = places.slice(1).map(({ branch: name, rows: files }, index) => {
-    const lines = lineCounts(files, []);
-    return <section key={name} className="ws-elsewhere" aria-label={"Nhánh " + name}>
-      <div className="ws-branch-head"><BranchIcon /><strong data-tip={name}>{name}</strong>
-        {verified!.elsewhere[index]!.deleted ? <span>đã xoá</span> : <Totals rows={files} counts={lines} reasonOf={reasonOf} />}</div>
-      {files.length > 0 && <FileRows {...list} branch={name} rows={files} counts={lines} />}
-    </section>;
+  const groups = places.map((place, index) => {
+    const isDeleted = index > 0 && verified!.elsewhere[index - 1]!.deleted;
+    const lines = index > 0 ? lineCounts(place.rows, []) : counts;
+    return <BranchGroup key={place.branch ?? ""} name={place.branch ?? source.branch} isCurrent={index === 0} holdsOpened={place.rows.some((row) => rowKey(row.path, place.branch) === opened)}
+      total={isDeleted ? "đã xoá" : place.rows.length > 0 && <Totals rows={place.rows} counts={lines} reasonOf={reasonOf} />}>
+      {place.rows.length > 0 && <FileRows {...list} branch={place.branch} rows={place.rows} counts={lines} />}
+    </BranchGroup>;
   });
   return <><section className="ws-session-source" aria-label={source.name + " #" + id}>
-    <header><strong>{source.name} #{id}</strong><span data-tip={source.path}>{source.branch}</span>{rows.length > 0 && <IconButton label={commitLabel} aria-haspopup="dialog" onClick={() => setCommitting(true)}><CommitIcon /></IconButton>}{actions}</header>
-    {rows.length > 0 && <Totals rows={rows} counts={counts} reasonOf={reasonOf} />}
+    <header><strong>{source.name} #{id}</strong><span data-tip={source.path}>{baseName(source.path)}</span>{rows.length > 0 && <IconButton label={commitLabel} aria-haspopup="dialog" onClick={() => setCommitting(true)}><CommitIcon /></IconButton>}{actions}</header>
+    {groups[0]}
     {isTracked && result === undefined && <p>Đang kiểm tra…</p>}
     {typeof result === "string" && <p role="alert">{result}</p>}
     {issue && <p role="alert">{issue.message}</p>}
     {(verified || !isTracked) && !issue && !rows.length && <p>Chưa có thay đổi</p>}
-    {rows.length > 0 && <FileRows {...list} rows={rows} counts={counts} />}
     {!!verified?.missed_total && <p className="ws-missed" data-tip={missedText(verified)}>Không ghi nhận {verified.missed_total} lần sửa</p>}
-    {elsewhere}
+    {groups.slice(1)}
     {!!verified?.branches_omitted && <p>Còn {verified.branches_omitted} nhánh cũ ngoài giới hạn.</p>}
     {!!verified?.omitted && <p>Còn {verified.omitted} tệp ngoài giới hạn nhật ký.</p>}
     {!!branch?.files_omitted && <p>Git còn {branch.files_omitted} tệp ngoài giới hạn.</p>}
   </section>
     {isCommitting && <SessionCommit source={source} guessed={rows.filter((row) => !row.verified).map((row) => row.path)} modelServer={view.modelServer} mode={view.mode} onMode={view.onMode} onOpenFile={view.onOpenFile} onClose={() => setCommitting(false)} />}
     {opened && <SessionDiffDialog {...view} commitLabel={commitLabel} onCommit={() => { setOpened(undefined); setCommitting(true); }} isSeen={isSeen} onSeen={(key, row) => view.onSeen(seenKey(key), isSeen(key, row) ? undefined : seenMark(row))} source={source} entries={entries} opened={opened} onOpen={setOpened} onClose={() => setOpened(undefined)} loadGit={loadGit}>
-      {rows.length > 0 && <div className="ws-branch-head"><BranchIcon /><strong data-tip={source.branch}>{source.branch}</strong><Totals rows={rows} counts={counts} reasonOf={reasonOf} /></div>}
-      {rows.length > 0 && <FileRows {...list} rows={rows} counts={counts} />}
-      {elsewhere}
+      {rows.length > 0 ? groups : groups.slice(1)}
     </SessionDiffDialog>}
   </>;
+}
+
+function BranchGroup({ name, isCurrent, holdsOpened, total, children }: { name: string; isCurrent: boolean; holdsOpened: boolean; total: ReactNode; children: ReactNode }) {
+  const [isOpen, setOpen] = useState(true);
+  useEffect(() => {
+    if (holdsOpened) setOpen(true);
+  }, [holdsOpened]);
+  return <section className="ws-branch" aria-label={"Nhánh " + name}>
+    <button type="button" className="ws-branch-head" aria-expanded={isOpen} disabled={!children} onClick={() => setOpen(!isOpen)}>
+      <ChevronDownIcon />
+      <span role="img" aria-label={isCurrent ? "Nhánh đang đứng" : "Nhánh khác"} data-tip={isCurrent ? "Nhánh đang đứng" : "Nhánh khác"} data-current={isCurrent || undefined}><BranchIcon /></span>
+      <strong data-tip-overflow="">{name}</strong>
+      <i />{total}
+    </button>
+    {isOpen && children}
+  </section>;
 }
 
 interface RowsProps {
@@ -118,10 +131,10 @@ interface RowsProps {
 
 function Totals({ rows, counts, reasonOf }: RowsProps) {
   const missing = rows.find((row) => !counts.get(row.path));
-  return <div className="ws-file-totals">
+  return <span className="ws-file-totals">
     <span>{rows.length} tệp</span>
     <RowCounts counts={sumCounts(counts)} reason={missing && missing.path + ": " + reasonOf(missing)} />
-  </div>;
+  </span>;
 }
 
 function FileRows({ isSeen, id, source, branch, rows, counts, opened, setOpened, onSession, reasonOf }: RowsProps & { isSeen: (key: string, row: SessionRow) => boolean; id: number; source: DiffSource; branch?: string; opened?: string; setOpened: (key: string) => void; onSession: (id: number) => void }) {
@@ -149,6 +162,8 @@ function useGitFiles(loadGit: GitRead, paths: string) {
   }, [loadGit, paths]);
   return files;
 }
+
+const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 const problemText = (problem: string | null) => problem === "Limit" ? "Tệp vượt giới hạn hiển thị" : "Không xác minh được bản hiện tại";
 
