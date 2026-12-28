@@ -140,7 +140,7 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
             <i />
             {file && <LineCounts added={file.added} removed={file.removed} />}
             {isAsking && target ? <Question onYes={() => { setAsking(false); void state.discardPicks([target]); }} onNo={() => setAsking(false)} /> : <>
-              {!isStaged && !entry.file?.old_path && !isSubmodule(entry.file) && <IconButton label={`Bỏ ${what}`} disabled={isBlocked} onClick={() => setAsking(true)}><TrashIcon /></IconButton>}
+              {!isStaged && !entry.file?.old_path && !isSubmodule(entry.file) && <IconButton isDanger label={`Bỏ ${what}`} disabled={isBlocked} onClick={() => setAsking(true)}><TrashIcon /></IconButton>}
               <Button icon={isStaged ? <MinusIcon /> : <PlusIcon />} disabled={isBlocked} onClick={apply}>{isStaged ? "Bỏ stage" : "Stage"} {what}</Button>
             </>}
             {canOpen && <IconButton label="Mở tệp" onClick={() => { onClose(); onOpenFile(state.worktree, entry.path, lineAt); }}><OpenFileIcon /></IconButton>}

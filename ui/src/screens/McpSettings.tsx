@@ -303,7 +303,7 @@ function ServerDetail({ server, list, isBusy, run, onBack }: { server: McpServer
               </Button>
             </>
           ) : (
-            <IconButton label={`Xoá ${server.name}`} onClick={() => setRemoving(true)}>
+            <IconButton isDanger label={`Xoá ${server.name}`} onClick={() => setRemoving(true)}>
               <TrashIcon />
             </IconButton>
           )}

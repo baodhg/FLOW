@@ -73,7 +73,7 @@ export function CommentCard({ comment, isStale, onEdit, onRemove }: CommentCardP
         <IconButton label="Sửa nhận xét" onClick={() => onEdit(comment)}>
           <EditIcon />
         </IconButton>
-        <IconButton label="Xoá nhận xét" onClick={() => onRemove(comment)}>
+        <IconButton isDanger label="Xoá nhận xét" onClick={() => onRemove(comment)}>
           <TrashIcon />
         </IconButton>
       </header>

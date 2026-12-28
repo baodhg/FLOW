@@ -147,7 +147,7 @@ export function AskPanel({ state, place, focusTurn, onOpen, onModelSettings }: A
             <span role="img" aria-label="Chạy tại máy" data-tip="Chạy tại máy"><MachineIcon /></span>
             <i />
             {entries.some((entry) => entry.state !== "running") && (
-              <IconButton label="Xoá các câu đã hỏi" onClick={clear}>
+              <IconButton isDanger label="Xoá các câu đã hỏi" onClick={clear}>
                 <TrashIcon />
               </IconButton>
             )}

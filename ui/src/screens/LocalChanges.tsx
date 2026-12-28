@@ -94,7 +94,7 @@ function StashRow({ stash: { commit, message, created_at }, isBusy, onAct }: { s
     <li className="rv-file lc-stash" data-tip={exactTime(created_at * 1000)}>
       <LayersIcon /><b>{stashName(message)}</b>
       {isAsking ? <Question label="Xoá" onYes={() => onAct({ kind: "drop_stash", commit })} onNo={() => setAsking(false)} /> : <>
-        <IconButton label={`Xoá stash: ${message}`} disabled={isBusy} onClick={() => setAsking(true)}><TrashIcon /></IconButton>
+        <IconButton isDanger label={`Xoá stash: ${message}`} disabled={isBusy} onClick={() => setAsking(true)}><TrashIcon /></IconButton>
         <IconButton label={`Lấy ra: ${message}`} disabled={isBusy} onClick={() => onAct({ kind: "unstash", commit })}><UndoIcon /></IconButton>
       </>}
     </li>
@@ -108,7 +108,7 @@ function PendingBar({ pending, state }: { pending: PendingOperation; state: Loca
     <div className="lc-wait">
       <span>{PENDING[pending]}</span>
       {isAsking ? <Question label="Huỷ" onYes={() => { setAsking(false); void state.act({ kind: "abort" }); }} onNo={() => setAsking(false)} /> : <>
-        <IconButton label="Huỷ và quay về trước đó" disabled={state.isBusy} onClick={() => setAsking(true)}><UndoIcon /></IconButton>
+        <IconButton isDanger label="Huỷ và quay về trước đó" disabled={state.isBusy} onClick={() => setAsking(true)}><UndoIcon /></IconButton>
         <Button icon={<CheckIcon />} disabled={isBlocked} data-tip={state.data?.conflicts.length ? "Còn tệp xung đột" : undefined} onClick={() => void state.act({ kind: "continue" })}>Tiếp tục</Button>
       </>}
     </div>
@@ -171,7 +171,7 @@ function CommitBox({ state, staged, tool, onTool }: { state: LocalChangesState; 
           { id: "merge", icon: <BranchIcon />, label: `Merge vào ${branch}…`, disabled: isStuck, startsGroup: true },
           { id: "rebase", icon: <BranchIcon />, label: `Rebase ${branch} lên…`, disabled: isStuck || !data?.branch },
           { id: "stash", icon: <LayersIcon />, label: "Stash…", disabled: isStuck || state.entries.length === 0, startsGroup: true },
-          { id: "delete", icon: <TrashIcon />, label: "Xoá nhánh…", disabled: !branches, startsGroup: true },
+          { id: "delete", icon: <TrashIcon />, label: "Xoá nhánh…", isDanger: true, disabled: !branches, startsGroup: true },
         ]}><MoreIcon /></MenuButton>
         <Button type="submit" variant="primary" icon={<CheckIcon />} disabled={!!blocker || isBusy} data-tip={blocker} data-tip-key="⌘↵">Commit{staged > 0 && ` ${count(staged)} tệp`}</Button>
       </div>
@@ -199,7 +199,7 @@ function Section({ side, entries, left, state, opened, onOpen }: { side: ChangeS
       <div className="lc-title">
         <button type="button" className="rv-group" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><b>{TITLES[side]}</b></button>
         {asked === ALL ? <Question onYes={() => discard(droppable)} onNo={() => setAsked(undefined)} /> : <>
-          {!isStaged && <IconButton label={droppable.length < usual.length ? `Bỏ mọi thay đổi, trừ ${usual.length - droppable.length} submodule` : "Bỏ mọi thay đổi"} disabled={state.isBusy || droppable.length === 0} onClick={() => setAsked(ALL)}><TrashIcon /></IconButton>}
+          {!isStaged && <IconButton isDanger label={droppable.length < usual.length ? `Bỏ mọi thay đổi, trừ ${usual.length - droppable.length} submodule` : "Bỏ mọi thay đổi"} disabled={state.isBusy || droppable.length === 0} onClick={() => setAsked(ALL)}><TrashIcon /></IconButton>}
           <IconButton label={isStaged ? "Bỏ stage tất cả" : secret > 0 ? `Stage tất cả, trừ ${secret} tệp giống bí mật` : "Stage tất cả"} disabled={state.isBusy || usual.length === 0} onClick={() => void move(usual.map(wholePick))}>{isStaged ? <MinusIcon /> : <PlusIcon />}</IconButton>
           <em>{count(entries.length)}</em>
         </>}
@@ -211,7 +211,7 @@ function Section({ side, entries, left, state, opened, onOpen }: { side: ChangeS
               <button type="button" aria-haspopup="dialog" data-tip={entry.path}><FileIcon /><PathName path={entry.path} /></button>
               {asked === entry.path ? <Question onYes={() => discard([entry])} onNo={() => setAsked(undefined)} /> : <>
                 <span className="lc-actions" onClick={(event) => event.stopPropagation()}>
-                  {!isStaged && !entry.file?.old_path && !isSubmodule(entry.file) && <IconButton label={`Bỏ thay đổi ${entry.path}`} disabled={state.isBusy} onClick={() => setAsked(entry.path)}><TrashIcon /></IconButton>}
+                  {!isStaged && !entry.file?.old_path && !isSubmodule(entry.file) && <IconButton isDanger label={`Bỏ thay đổi ${entry.path}`} disabled={state.isBusy} onClick={() => setAsked(entry.path)}><TrashIcon /></IconButton>}
                   <IconButton label={`${isStaged ? "Bỏ stage" : "Stage"} ${entry.path}`} disabled={state.isBusy} onClick={() => void move([wholePick(entry)])}>{isStaged ? <MinusIcon /> : <PlusIcon />}</IconButton>
                 </span>
                 {left?.includes(entry.path) && <span className="ws-guess" role="img" aria-label={LEFT} data-tip={LEFT} />}
