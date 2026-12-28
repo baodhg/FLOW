@@ -156,12 +156,13 @@ pub fn commit_detail(
         let sides = ["--ignore-all-space", parent, &id];
         diff = diff_between(worktree, parent, parent, &sides, false)?;
         let kept: BTreeSet<_> = diff.files.iter().map(|file| file.path.as_str()).collect();
-        let hidden = spaced.files.iter().map(|file| file.path.as_str());
-        let hidden = hidden
-            .filter(|path| !kept.contains(path))
-            .map(|path| OmittedFile {
-                path: path.to_owned(),
-                reason: "whitespace_only".to_owned(),
+        let hidden = spaced
+            .files
+            .iter()
+            .filter(|file| !kept.contains(file.path.as_str()))
+            .map(|file| OmittedFile {
+                status: Some(file.status),
+                ..OmittedFile::new(&file.path, "whitespace_only")
             })
             .collect::<Vec<_>>();
         diff.omitted

@@ -1,4 +1,4 @@
-import type { ChangePick, DiffFile, DiffReport, LocalChanges } from "./core";
+import type { ChangePick, DiffFile, DiffReport, LocalChanges, OmittedFile } from "./core";
 import { authorsOf } from "./diffAuthors.ts";
 import type { AuthoredFile } from "./diffAuthors";
 import type { DiffRow } from "./kit/diffRows";
@@ -10,7 +10,7 @@ export interface ChangeEntry {
   side: ChangeSide;
   path: string;
   file?: DiffFile;
-  reason?: string;
+  omitted?: OmittedFile;
 }
 
 export const entryKey = (side: ChangeSide, path: string) => JSON.stringify([side, path]);
@@ -18,12 +18,12 @@ export const entryKey = (side: ChangeSide, path: string) => JSON.stringify([side
 export function entriesOf(side: ChangeSide, { files, omitted }: DiffReport): ChangeEntry[] {
   const entries: ChangeEntry[] = [
     ...files.map((file) => ({ key: entryKey(side, file.path), side, path: file.path, file })),
-    ...omitted.map(({ path, reason }) => ({ key: entryKey(side, path), side, path, reason })),
+    ...omitted.map((item) => ({ key: entryKey(side, item.path), side, path: item.path, omitted: item })),
   ];
   return entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-export const isSecret = ({ reason }: ChangeEntry) => reason === "sensitive_path";
+export const isSecret = ({ omitted }: ChangeEntry) => omitted?.reason === "sensitive_path";
 export const wholePick = ({ path, file }: ChangeEntry): ChangePick => ({ path, old_path: file?.old_path ?? null, lines: null });
 
 export function linesPick(path: string, rows: DiffRow[], includes: (index: number) => boolean): ChangePick | undefined {

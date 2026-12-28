@@ -292,6 +292,9 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `DiffLine.text` | chuỗi | Nội dung đã lọc |
 | `OmittedFile.path` | chuỗi | Tệp bị bỏ qua |
 | `OmittedFile.reason` | chuỗi | `sensitive_path`, `hidden`, `build_directory`, `lock_or_minified`, `binary`, `not_text`, `not_a_file`, `too_large`, `size_limit`, `unreadable`, hoặc `whitespace_only` khi xem commit và bỏ qua khoảng trắng |
+| `OmittedFile.status` | chuỗi hoặc null | Trạng thái Git như `DiffFile.status`; null khi không xác định được |
+| `OmittedFile.added` | số nguyên hoặc null | Số dòng thêm; null với tệp nhị phân, tệp chưa theo dõi hoặc diff bị cắt |
+| `OmittedFile.removed` | số nguyên hoặc null | Số dòng xoá, như `added` |
 | `ContextPack.budget_tokens` | số nguyên | Ngân sách được yêu cầu |
 | `ContextPack.used_tokens` | số nguyên | Số token ước lượng đã dùng |
 | `ContextPack.included` | danh sách chuỗi | Tên các phần đã đưa vào |

@@ -123,7 +123,7 @@ test("lần sửa không ghi nhận nêu tệp, lý do và phần chưa nêu tê
   const { missedText } = await import("./sessionDiff.ts");
   assert.equal(
     missedText({ missed: [{ path: "a", reason: "Sensitive" }, { path: "b", reason: "Khác" }], missed_total: 5 }),
-    "a: có dòng giống bí mật\nb: không xác minh được\nCòn 3",
+    "a: có dòng có thể chứa secret\nb: không xác minh được\nCòn 3",
   );
 });
 

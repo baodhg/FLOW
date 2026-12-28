@@ -1,26 +1,13 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { DiffFile, DiffReport } from "../core";
+import type { DiffFile, DiffReport, OmittedFile } from "../core";
 import type { BranchGroups, ListedBranch } from "../branchTrail";
-import { imagesOf, isImage } from "../diffKinds";
+import { imagesOf } from "../diffKinds";
 import { count } from "../format";
+import { omittedTag, omittedTip } from "../omitted";
 import { BranchIcon, ChevronDownIcon, CommentIcon, FileIcon } from "../kit";
 import type { ReviewFile } from "./reviewFile";
 
-export const OMITTED_LABELS: Record<string, string> = {
-  sensitive_path: "Giống tệp bí mật",
-  hidden: "Tệp ẩn",
-  build_directory: "Kết quả build",
-  lock_or_minified: "Tệp khoá hoặc đã nén",
-  binary: "Nhị phân",
-  not_text: "Không phải UTF-8",
-  not_a_file: "Liên kết hoặc repo lồng",
-  too_large: "Quá lớn",
-  size_limit: "Diff quá 1 MB",
-  unreadable: "Không đọc được",
-  whitespace_only: "Chỉ đổi khoảng trắng",
-};
-export const omittedLabel = (item: DiffReport["omitted"][number]) => (isImage(item) ? "Ảnh" : (OMITTED_LABELS[item.reason] ?? item.reason));
 export const TRUNCATED_TIP = "Tệp chưa hiện nằm trong Không hiện, tệp cuối có thể thiếu dòng";
 const STATUS = {
   added: { letter: "A", name: "Đã thêm" },
@@ -38,6 +25,14 @@ export function StatusLetter({ file }: { file: Pick<DiffFile, "status" | "old_pa
       {letter}
     </span>
   );
+}
+
+export function OmittedMark({ item }: { item: OmittedFile }) {
+  return <>
+    <small className="rv-tag" data-secret={item.reason === "sensitive_path" || undefined} data-tip={omittedTip(item)}>{omittedTag(item)}</small>
+    <LineCounts added={item.added ?? 0} removed={item.removed ?? 0} />
+    {item.status && <StatusLetter file={{ status: item.status, old_path: null }} />}
+  </>;
 }
 
 export function LineCounts({ added, removed }: { added: number; removed: number }) {
@@ -153,7 +148,7 @@ export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranc
               <button type="button" className="rv-file" onClick={() => onOpen(item.path)}>
                 <FileIcon />
                 <PathName path={item.path} />
-                <small>{omittedLabel(item)}</small>
+                <OmittedMark item={item} />
               </button>
             </li>
           ))}
@@ -171,7 +166,7 @@ export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranc
               {unseen.map((item) => (
                 <li key={item.path} className="rv-omitted">
                   <PathName path={item.path} />
-                  <small>{omittedLabel(item)}</small>
+                  <OmittedMark item={item} />
                 </li>
               ))}
             </ul>

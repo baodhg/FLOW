@@ -6,7 +6,7 @@ import { count, shortAge } from "../format";
 import { FolderIcon } from "../kit";
 import { PathName, StatusLetter } from "./ReviewFiles";
 
-const omissionNames: Record<string, string> = { ignored: "bị gitignore", not_regular: "không phải tệp thường", nested_repository: "repo lồng", secret_path: "giống bí mật", hidden: "ẩn", build_directory: "thư mục build", lock_or_minified: "tệp khoá hoặc minified", too_large: "quá lớn", not_text: "không phải văn bản", unreadable: "không đọc được" };
+const omissionNames: Record<string, string> = { ignored: "bị gitignore", not_regular: "không phải tệp thường", nested_repository: "repo lồng", secret_path: "có thể chứa secret", hidden: "ẩn", build_directory: "thư mục build", lock_or_minified: "lockfile hoặc minified", too_large: "quá lớn", not_text: "không phải văn bản", unreadable: "không đọc được" };
 
 interface FolderChangesProps {
   name: string;

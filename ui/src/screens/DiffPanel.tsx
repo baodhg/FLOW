@@ -25,12 +25,13 @@ import { FailureNotice } from "./FailureNotice";
 import { CommentCard, DraftCard, RemovedCard } from "./ReviewComments";
 import { ReviewNotice, readinessOf, useReview } from "./ReviewContext";
 import { ImageDiff } from "./ImageDiff";
-import { LineCounts, OMITTED_LABELS, StatusLetter } from "./ReviewFiles";
+import { omittedTip } from "../omitted";
+import { LineCounts, StatusLetter } from "./ReviewFiles";
 import type { ReviewFile } from "./reviewFile";
 import { foldsOf } from "./useExpansions";
 import { useStepKeys } from "./useStepKeys";
 
-const DIFF_LABELS = { comment: "Thêm nhận xét", redacted: "đã che", redactedReason: "Giống bí mật" };
+const DIFF_LABELS = { comment: "Thêm nhận xét", redacted: "đã che", redactedReason: "Có thể chứa secret" };
 const NO_CARDS = new Map<number, ReactNode>();
 
 interface DiffPanelProps {
@@ -150,7 +151,7 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
               </span>
             )}
             {review.missing !== undefined && (
-              <span className="rv-warn" role="status" data-tip={[review.missing, OMITTED_LABELS[report?.omitted.find(({ path }) => path === review.missing)?.reason ?? ""]].filter(Boolean).join("\n")}>
+              <span className="rv-warn" role="status" data-tip={[review.missing, ...(report?.omitted ?? []).filter(({ path }) => path === review.missing).map(omittedTip)].join("\n")}>
                 Không có {review.missing.split("/").at(-1)} trong diff
               </span>
             )}

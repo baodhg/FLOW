@@ -13,7 +13,7 @@ import { HistoryDialog } from "./HistoryDialog";
 import { PullDialog } from "./PullDialog";
 import { PullRow } from "./PullParts";
 import { BranchPicker, StashForm } from "./BranchPicker";
-import { LineCounts, PathName, StatusLetter, omittedLabel } from "./ReviewFiles";
+import { LineCounts, PathName, OmittedMark, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 import type { LocalChangesState } from "./useLocalChanges";
 import { usePullWatch } from "./usePullWatch";
@@ -80,7 +80,7 @@ export function LocalChanges({ state, opened, onOpen, onOpenFile, notice, left, 
       {!!branches?.stashes.length && (
         <section aria-label="Stash">
           <div className="lc-title"><b>Stash</b><em>{count(branches.stashes.length)}</em></div>
-          <ul>{branches.stashes.map((stash) => <StashRow key={stash.commit} stash={stash} isBusy={state.isBusy} onAct={act} />)}</ul>
+          <ul>{branches.stashes.map((stash, index) => <StashRow key={stash.commit} name={`stash@{${index}}`} stash={stash} isBusy={state.isBusy} onAct={act} />)}</ul>
         </section>
       )}
       {data && entries.length === 0 && data.conflicts.length === 0 && <p className="lc-empty">Không có thay đổi chưa commit</p>}
@@ -88,18 +88,20 @@ export function LocalChanges({ state, opened, onOpen, onOpenFile, notice, left, 
   );
 }
 
-function StashRow({ stash: { commit, message, created_at }, isBusy, onAct }: { stash: Branches["stashes"][number]; isBusy: boolean; onAct: (action: GitAction) => void }) {
+function StashRow({ name, stash: { commit, message, created_at }, isBusy, onAct }: { name: string; stash: Branches["stashes"][number]; isBusy: boolean; onAct: (action: GitAction) => void }) {
   const [isAsking, setAsking] = useState(false);
   return (
-    <li className="rv-file lc-stash" data-tip={exactTime(created_at * 1000)}>
-      <LayersIcon /><b>{stashName(message)}</b>
-      {isAsking ? <Question label="Xoá" onYes={() => onAct({ kind: "drop_stash", commit })} onNo={() => setAsking(false)} /> : <>
-        <IconButton isDanger label={`Xoá stash: ${message}`} disabled={isBusy} onClick={() => setAsking(true)}><TrashIcon /></IconButton>
-        <IconButton label={`Lấy ra: ${message}`} disabled={isBusy} onClick={() => onAct({ kind: "unstash", commit })}><UndoIcon /></IconButton>
+    <li className="rv-file lc-stash" data-tip={`${name}: ${message}\n${exactTime(created_at * 1000)}`}>
+      <LayersIcon /><code>{name}</code><b>{stashName(message)}</b>
+      {isAsking ? <Question label="Drop" onYes={() => onAct({ kind: "drop_stash", commit })} onNo={() => setAsking(false)} /> : <>
+        <IconButton isDanger label={`Drop ${name}`} disabled={isBusy} onClick={() => setAsking(true)}><TrashIcon /></IconButton>
+        <IconButton label={`Pop ${name}`} disabled={isBusy} onClick={() => onAct({ kind: "unstash", commit })}><UndoIcon /></IconButton>
       </>}
     </li>
   );
 }
+
+const COMMANDS: Record<PendingOperation, string> = { merge: "merge", rebase: "rebase", cherry_pick: "cherry-pick", revert: "revert" };
 
 function PendingBar({ pending, state }: { pending: PendingOperation; state: LocalChangesState }) {
   const [isAsking, setAsking] = useState(false);
@@ -107,9 +109,9 @@ function PendingBar({ pending, state }: { pending: PendingOperation; state: Loca
   return (
     <div className="lc-wait">
       <span>{PENDING[pending]}</span>
-      {isAsking ? <Question label="Huỷ" onYes={() => { setAsking(false); void state.act({ kind: "abort" }); }} onNo={() => setAsking(false)} /> : <>
-        <IconButton isDanger label="Huỷ và quay về trước đó" disabled={state.isBusy} onClick={() => setAsking(true)}><UndoIcon /></IconButton>
-        <Button icon={<CheckIcon />} disabled={isBlocked} data-tip={state.data?.conflicts.length ? "Còn tệp xung đột" : undefined} onClick={() => void state.act({ kind: "continue" })}>Tiếp tục</Button>
+      {isAsking ? <Question label="Abort" onYes={() => { setAsking(false); void state.act({ kind: "abort" }); }} onNo={() => setAsking(false)} /> : <>
+        <IconButton isDanger label={`Abort ${COMMANDS[pending]}`} disabled={state.isBusy} onClick={() => setAsking(true)}><UndoIcon /></IconButton>
+        <Button icon={<CheckIcon />} disabled={isBlocked} data-tip={state.data?.conflicts.length ? "Còn tệp xung đột" : undefined} onClick={() => void state.act({ kind: "continue" })}>Continue</Button>
       </>}
     </div>
   );
@@ -122,11 +124,11 @@ function ConflictRow({ path, state, onOpenFile }: { path: string; state: LocalCh
     <li className="rv-file lc-file" onClick={() => onOpenFile(path)}>
       <button type="button" data-tip={path}><FileIcon /><PathName path={path} /></button>
       <span onClick={(event) => event.stopPropagation()}>
-        {side ? <Question label={side === "current" ? "Dùng bản hiện tại" : "Dùng bản đưa vào"} onYes={() => { setSide(undefined); void state.act({ kind: "resolve", path, side }); }} onNo={() => setSide(undefined)} /> :
-          <MenuButton label={`Giải quyết ${path}`} className="fl-icon-button" align="end" disabled={state.isBusy} onPick={pick} items={[
-            { id: "resolved", icon: <CheckIcon />, label: "Đã giải quyết" },
-            { id: "current", icon: <BranchIcon />, label: "Dùng bản hiện tại", startsGroup: true },
-            { id: "incoming", icon: <BranchIcon />, label: "Dùng bản đưa vào" },
+        {side ? <Question label={side === "current" ? "Lấy current" : "Lấy incoming"} onYes={() => { setSide(undefined); void state.act({ kind: "resolve", path, side }); }} onNo={() => setSide(undefined)} /> :
+          <MenuButton label={`Resolve ${path}`} className="fl-icon-button" align="end" disabled={state.isBusy} onPick={pick} items={[
+            { id: "resolved", icon: <CheckIcon />, label: "Đánh dấu đã resolve" },
+            { id: "current", icon: <BranchIcon />, label: "Lấy current", startsGroup: true },
+            { id: "incoming", icon: <BranchIcon />, label: "Lấy incoming" },
           ]}><MoreIcon /></MenuButton>}
       </span>
     </li>
@@ -156,8 +158,8 @@ function CommitBox({ state, staged, tool, onTool }: { state: LocalChangesState; 
       </div>
       {state.unread.length > 0 && <small className="lc-unread" role="status" data-tip={state.unread.join("\n")}>Model chưa đọc hết {count(state.unread.length)} tệp</small>}
       <div>
-        <button type="button" className="lc-branch" aria-label="Đổi nhánh" aria-expanded={tool === "switch"} disabled={isStuck || isBusy} data-tip={data?.upstream ? `Theo ${data.upstream}` : "Chưa có nhánh trên remote"} onClick={() => onTool(tool === "switch" ? undefined : "switch")}>
-          <BranchIcon /><b>{data ? data.branch ?? "HEAD tách rời" : ""}</b>
+        <button type="button" className="lc-branch" aria-label="Đổi nhánh" aria-expanded={tool === "switch"} disabled={isStuck || isBusy} data-tip={data?.upstream ? `Theo ${data.upstream}` : "Chưa có upstream"} onClick={() => onTool(tool === "switch" ? undefined : "switch")}>
+          <BranchIcon /><b>{data ? data.branch ?? "detached HEAD" : ""}</b>
           {!!data?.ahead && <small aria-label={`Trước ${data.ahead} commit`}>↑{count(data.ahead)}</small>}
           {!!data?.behind && <small aria-label={`Sau ${data.behind} commit`}>↓{count(data.behind)}</small>}
           <ChevronDownIcon />
@@ -165,7 +167,7 @@ function CommitBox({ state, staged, tool, onTool }: { state: LocalChangesState; 
         <MenuButton label="Việc Git khác" className="fl-icon-button" align="end" disabled={!data || isBusy} onPick={pick} items={[
           { id: "history", icon: <ClockIcon />, label: "Lịch sử commit…" },
           { id: "fetch", startsGroup: true, icon: <RefreshIcon />, label: target ? `Fetch ← ${remotePlace(target.address)}` : "Fetch", disabled: !target, tip: target ? undefined : "Repo chưa có remote" },
-          { id: "pull", icon: <CloudIcon />, label: "Pull", badge: data?.behind ? `↓${count(data.behind)}` : undefined, disabled: isStuck || !data?.upstream, tip: data?.upstream ?? "Nhánh chưa theo remote" },
+          { id: "pull", icon: <CloudIcon />, label: "Pull", badge: data?.behind ? `↓${count(data.behind)}` : undefined, disabled: isStuck || !data?.upstream, tip: data?.upstream ?? "Chưa có upstream" },
           { id: "push", icon: <SendIcon />, label: target ? `Push → ${remotePlace(target.address)}` : "Push", badge: data?.ahead ? `↑${count(data.ahead)}` : undefined, disabled: isStuck || !target || !data?.branch, tip: target ? undefined : "Repo chưa có remote" },
           { id: "pull_request", icon: <PullRequestIcon />, label: target ? `Pull request ↔ ${remotePlace(target.address)}` : "Pull request", disabled: !target || !data?.branch, tip: target ? undefined : "Repo chưa có remote" },
           { id: "merge", icon: <BranchIcon />, label: `Merge vào ${branch}…`, disabled: isStuck, startsGroup: true },
@@ -200,7 +202,7 @@ function Section({ side, entries, left, state, opened, onOpen }: { side: ChangeS
         <button type="button" className="rv-group" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><b>{TITLES[side]}</b></button>
         {asked === ALL ? <Question onYes={() => discard(droppable)} onNo={() => setAsked(undefined)} /> : <>
           {!isStaged && <IconButton isDanger label={droppable.length < usual.length ? `Bỏ mọi thay đổi, trừ ${usual.length - droppable.length} submodule` : "Bỏ mọi thay đổi"} disabled={state.isBusy || droppable.length === 0} onClick={() => setAsked(ALL)}><TrashIcon /></IconButton>}
-          <IconButton label={isStaged ? "Bỏ stage tất cả" : secret > 0 ? `Stage tất cả, trừ ${secret} tệp giống bí mật` : "Stage tất cả"} disabled={state.isBusy || usual.length === 0} onClick={() => void move(usual.map(wholePick))}>{isStaged ? <MinusIcon /> : <PlusIcon />}</IconButton>
+          <IconButton label={isStaged ? "Bỏ stage tất cả" : secret > 0 ? `Stage tất cả, trừ ${secret} tệp có thể chứa secret` : "Stage tất cả"} disabled={state.isBusy || usual.length === 0} onClick={() => void move(usual.map(wholePick))}>{isStaged ? <MinusIcon /> : <PlusIcon />}</IconButton>
           <em>{count(entries.length)}</em>
         </>}
       </div>
@@ -226,7 +228,7 @@ function Section({ side, entries, left, state, opened, onOpen }: { side: ChangeS
 }
 
 function EntryMark({ entry }: { entry: ChangeEntry }) {
-  if (!entry.file) return <small className={isSecret(entry) ? "rv-warn" : undefined}>{omittedLabel({ path: entry.path, reason: entry.reason! })}</small>;
+  if (!entry.file) return entry.omitted && <OmittedMark item={entry.omitted} />;
   const { added, removed } = toReviewFile(entry.file);
   return <><LineCounts added={added} removed={removed} /><StatusLetter file={entry.file} /></>;
 }

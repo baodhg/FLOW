@@ -6,16 +6,17 @@ import { count } from "../format";
 import { BranchIcon, Button, ChevronDownIcon, CloseIcon, DiffView, IconButton, InlineIcon, MinusIcon, OpenFileIcon, PlusIcon, SplitIcon, TrashIcon } from "../kit";
 import type { DiffMode } from "../kit";
 import { isImage, isSubmodule } from "../diffKinds";
+import { omittedTip } from "../omitted";
 import { linesPick, nearestKey, wholePick } from "../localChanges";
 import { ImageDiff } from "./ImageDiff";
 import { LocalChanges, Question } from "./LocalChanges";
-import { LineCounts, OMITTED_LABELS, PathName, StatusLetter } from "./ReviewFiles";
+import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 import { foldsOf, useExpansions } from "./useExpansions";
 import type { LocalChangesState } from "./useLocalChanges";
 import "./sessionDiffDialog.css";
 
-const LABELS = { comment: "", redacted: "đã che", redactedReason: "Giống bí mật" };
+const LABELS = { comment: "", redacted: "đã che", redactedReason: "Có thể chứa secret" };
 const NO_CARDS = new Map<number, ReactNode>();
 
 export interface ChangeView {
@@ -145,10 +146,10 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
             </>}
             {canOpen && <IconButton label="Mở tệp" onClick={() => { onClose(); onOpenFile(state.worktree, entry.path, lineAt); }}><OpenFileIcon /></IconButton>}
           </header>}
-          {entry?.reason && !isImage(entry) && <p className="sd-notice" role="status">{OMITTED_LABELS[entry.reason] ?? entry.reason}</p>}
+          {entry?.omitted && !isImage(entry.omitted) && <p className="sd-notice" role="status">{omittedTip(entry.omitted)}</p>}
           {expansions.problem && <p className="sd-notice" role="alert">{expansions.problem}</p>}
           <div ref={stage} className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={isBusy}>
-            {entry && isImage(entry) && <ImageDiff worktree={state.worktree} path={entry.path} before={isStaged ? (data?.head ? { kind: "commit", commit: data.head } : null) : { kind: "staged" }} after={{ kind: isStaged ? "staged" : "worktree" }} isSplit={mode === "split"} version={data} />}
+            {entry?.omitted && isImage(entry.omitted) && <ImageDiff worktree={state.worktree} path={entry.path} before={isStaged ? (data?.head ? { kind: "commit", commit: data.head } : null) : { kind: "staged" }} after={{ kind: isStaged ? "staged" : "worktree" }} isSplit={mode === "split"} version={data} />}
             {file && rows.length > 0 && <div className="sd-body"><DiffView rows={rows} headers={file.headers} mode={mode} labels={LABELS} cards={NO_CARDS} folds={foldsOf(file, { kind: isStaged ? "staged" : "worktree" }, expansions)}
               span={chosen && { ...chosen, head: selection?.head ?? chosen.first }}
               onPick={(index, keepAnchor) => setSelection((before) => ({ anchor: keepAnchor && before && rows[before.anchor]?.hunk === rows[index]?.hunk ? before.anchor : index, head: index }))} /></div>}

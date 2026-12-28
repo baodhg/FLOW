@@ -210,11 +210,37 @@
     "OmittedFile": {
       "type": "object",
       "properties": {
+        "added": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
         "path": {
           "type": "string"
         },
         "reason": {
           "type": "string"
+        },
+        "removed": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

@@ -6,6 +6,7 @@ import type { AgentRequest } from "../agentWorkflow";
 import { baseName } from "../branchTrail";
 import { authorsOf, blocksOf, journalRows } from "../diffAuthors";
 import type { AuthoredFile } from "../diffAuthors";
+import { omittedTip } from "../omitted";
 import { isImage, isSubmodule } from "../diffKinds";
 import { count } from "../format";
 import { AgentBrandIcon, BranchIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, CommitIcon, DiffView, IconButton, InlineIcon, OpenFileIcon, SendIcon, SplitIcon } from "../kit";
@@ -19,11 +20,11 @@ import { ImageDiff } from "./ImageDiff";
 import { CommentCard, DraftCard, RemovedCard } from "./ReviewComments";
 import { notesKey, reviewKey } from "./ReviewContext";
 import type { ReviewSession } from "./useReviewNotes";
-import { LineCounts, OMITTED_LABELS, PathName, StatusLetter } from "./ReviewFiles";
+import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 import { foldsOf, useExpansions } from "./useExpansions";
 
-const LABELS = { comment: "Thêm nhận xét", redacted: "đã che", redactedReason: "Giống bí mật" };
+const LABELS = { comment: "Thêm nhận xét", redacted: "đã che", redactedReason: "Có thể chứa secret" };
 const NO_CARDS = new Map<number, ReactNode>();
 const UNKNOWN = "Chưa rõ tác giả";
 const problemText = (problem: string | null) => problem === "Limit" ? "Tệp vượt giới hạn hiển thị" : "Không xác minh được bản hiện tại";
@@ -87,7 +88,7 @@ async function readFile(source: DiffSource, { row, branch }: DiffEntry, loadGit:
   const file = report.files.find((entry) => entry.path === path);
   const reason = report.omitted.find((entry) => entry.path === path)?.reason;
   const image = isImage({ path, reason }) ? { base: report.merge_base } : undefined;
-  const notice = file || image ? undefined : reason ? "Git bỏ qua: " + (OMITTED_LABELS[reason] ?? reason) : report.truncated ? "Diff quá giới hạn" : "Git không có thay đổi ở tệp này";
+  const notice = file || image ? undefined : reason ? omittedTip({ path, reason }) : report.truncated ? "Diff quá giới hạn" : "Git không có thay đổi ở tệp này";
   return { value: { file, authors, notice, image, isFallback: mode !== "since_start" || fallback_reason !== null }, diff: git.data };
 }
 

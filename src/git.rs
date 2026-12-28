@@ -96,6 +96,9 @@ pub struct DiffLine {
 pub struct OmittedFile {
     pub path: String,
     pub reason: String,
+    pub status: Option<FileStatus>,
+    pub added: Option<usize>,
+    pub removed: Option<usize>,
 }
 
 pub fn list_repositories(directory: &Path, max_depth: usize) -> Result<RepositoryListing> {
@@ -516,7 +519,7 @@ pub(crate) fn diff_between(
     listing.extend(sides);
     let listed = read(&path, &listing)?;
     let changes = parse_changes(&listed);
-    let hides_a_side = changes.iter().any(|(old, new)| {
+    let hides_a_side = changes.iter().any(|(_, old, new)| {
         old.is_some_and(|old| diff_skip_reason(old).is_some() || diff_skip_reason(new).is_some())
     });
     let renames = if hides_a_side {
@@ -556,6 +559,9 @@ pub(crate) fn diff_between(
     };
     let (mut files, mut omitted, mut redacted_lines) = parse_diff(safe_diff);
     if truncated {
+        if let Some(last) = omitted.last_mut() {
+            (last.added, last.removed) = (None, None);
+        }
         let known: BTreeSet<&str> = files
             .iter()
             .map(|file| file.path.as_str())
@@ -563,11 +569,16 @@ pub(crate) fn diff_between(
             .collect();
         let cut: Vec<OmittedFile> = changes
             .iter()
-            .flat_map(|(old, new)| old.filter(|_| hides_a_side).into_iter().chain([*new]))
+            .flat_map(|(_, old, new)| old.filter(|_| hides_a_side).into_iter().chain([*new]))
             .filter(|name| !known.contains(name))
             .map(|name| OmittedFile::new(name, diff_skip_reason(name).unwrap_or(OVER_LIMIT)))
             .collect();
         omitted.extend(cut);
+    }
+    for file in &mut omitted {
+        file.status = changes
+            .iter()
+            .find_map(|change| status_of(change, &file.path));
     }
     let untracked = if has_untracked {
         read(top, &["ls-files", "--others", "--exclude-standard", "-z"])?
@@ -579,7 +590,7 @@ pub(crate) fn diff_between(
         match read_new_file(top, name) {
             Ok(text) if new_bytes + text.len() > MAX_NEW_FILE_BYTES => {
                 truncated = true;
-                omitted.push(OmittedFile::new(name, OVER_LIMIT));
+                omitted.push(untracked_file(name, OVER_LIMIT));
             }
             Ok(text) => {
                 new_bytes += text.len();
@@ -587,7 +598,7 @@ pub(crate) fn diff_between(
                 redacted_lines += redacted;
                 files.push(file);
             }
-            Err(reason) => omitted.push(OmittedFile::new(name, &reason)),
+            Err(reason) => omitted.push(untracked_file(name, &reason)),
         }
     }
     files.sort_by(|a, b| a.path.cmp(&b.path));
@@ -657,10 +668,13 @@ fn resolve_diff_base(path: &Path, requested_base: Option<&str>) -> Result<(Strin
 }
 
 impl OmittedFile {
-    fn new(path: &str, reason: &str) -> Self {
+    pub(crate) fn new(path: &str, reason: &str) -> Self {
         Self {
             path: path.to_owned(),
             reason: reason.to_owned(),
+            status: None,
+            added: None,
+            removed: None,
         }
     }
 }
@@ -734,16 +748,37 @@ fn redact_file(file: &mut DiffFile) -> usize {
     redacted
 }
 
-fn parse_changes(text: &str) -> Vec<(Option<&str>, &str)> {
+type Change<'a> = (&'a str, Option<&'a str>, &'a str);
+
+fn status_of((letter, old, new): &Change, path: &str) -> Option<FileStatus> {
+    if *old == Some(path) {
+        return Some(FileStatus::Deleted);
+    }
+    (*new == path).then_some(match letter.as_bytes().first() {
+        Some(b'A') => FileStatus::Added,
+        Some(b'D') => FileStatus::Deleted,
+        Some(b'R') => FileStatus::Renamed,
+        _ => FileStatus::Modified,
+    })
+}
+
+fn untracked_file(path: &str, reason: &str) -> OmittedFile {
+    OmittedFile {
+        status: Some(FileStatus::Untracked),
+        ..OmittedFile::new(path, reason)
+    }
+}
+
+fn parse_changes(text: &str) -> Vec<Change<'_>> {
     let mut fields = text.split_terminator('\0');
     let mut changes = Vec::new();
     while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
         if status.starts_with('R')
             && let Some(new) = fields.next()
         {
-            changes.push((Some(path), new));
+            changes.push((status, Some(path), new));
         } else {
-            changes.push((None, path));
+            changes.push((status, None, path));
         }
     }
     changes
@@ -755,9 +790,11 @@ fn parse_diff(text: &str) -> (Vec<DiffFile>, Vec<OmittedFile>, usize) {
     let mut current: Option<DiffFile> = None;
     let mut old_line = 0;
     let mut new_line = 0;
+    let mut counts_hidden = false;
     for line in text.lines() {
         if let Some(names) = line.strip_prefix("diff --git ") {
             keep_file(current.take(), &mut files, &mut omitted);
+            counts_hidden = false;
             let path = header_path(names);
             if let Some(reason) = path.as_deref().and_then(diff_skip_reason) {
                 omitted.push(OmittedFile::new(path.as_deref().unwrap_or(names), reason));
@@ -776,6 +813,13 @@ fn parse_diff(text: &str) -> (Vec<DiffFile>, Vec<OmittedFile>, usize) {
             continue;
         }
         let Some(file) = current.as_mut() else {
+            if let Some(hidden) = omitted.last_mut() {
+                counts_hidden |= line.starts_with("@@ ");
+                if counts_hidden {
+                    *hidden.added.get_or_insert(0) += usize::from(line.starts_with('+'));
+                    *hidden.removed.get_or_insert(0) += usize::from(line.starts_with('-'));
+                }
+            }
             continue;
         };
         if line.starts_with("new file mode ") {
