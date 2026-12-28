@@ -434,6 +434,8 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
+    type FileRows = (String, Vec<(usize, String)>, usize);
+
     const FIRST: &str = "12345678-abcd-4321-aaaa-123456789abc";
     const SECOND: &str = "12345678-abcd-4321-aaaa-123456789abd";
 
@@ -488,7 +490,7 @@ mod tests {
             self.registry.diff(session, &self.root).unwrap()
         }
 
-        fn added(&self, session: u64) -> Vec<(String, Vec<(usize, String)>, usize)> {
+        fn added(&self, session: u64) -> Vec<FileRows> {
             let files = self.diff(session).files.into_iter();
             files.map(|f| (f.path, f.added, f.outside)).collect()
         }

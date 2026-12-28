@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { diffSources, toggleSource, sessionRows } from "./sessionDiff.ts";
 
+const evidence = (path: string, added = 0, removed = 0, extra = {}) => ({
+  path, added: Array.from({ length: added }, (_, i): [number, string] => [i + 1, "mới"]), removed: Array.from({ length: removed }, (_, i): [number, string] => [i + 1, "cũ"]),
+  added_total: added, removed_total: removed, outside: 0, others: [] as number[], problem: null as string | null, ...extra,
+});
+
 const sessions = [
   { id: 11, name: "codex", worktree: "/x", codex_stdio: true },
   { id: 12, name: "codex", worktree: "/x", codex_stdio: true },
@@ -19,25 +24,25 @@ test("đổi tab cùng cây đổi đúng phiên và không tự ghép với phi
   assert.equal(diffSources(11,".",sessions,trees)?.active.id,11);
   assert.equal(diffSources(12,".",sessions,trees)?.active.id,12);
   assert.equal(diffSources(13,".",sessions,trees),undefined);
-  assert.equal(diffSources(14,".",sessions,trees),undefined);
+  assert.equal(diffSources(14,".",sessions,trees)?.active.isTracked,false);
   assert.equal(diffSources(15,".",sessions,trees),undefined);
 });
 
 test("chỉ liệt kê phiên có cây hợp lệ trong cùng repo và chọn bỏ được từng phiên", () => {
   const sources=diffSources(11,".",sessions,trees)!;
-  assert.deepEqual(sources.others.map(s=>s.id),[12,13]);
+  assert.deepEqual(sources.others.map(s=>s.id),[12,13,14]);
   assert.deepEqual(toggleSource(toggleSource([],13),13),[]);
-  assert.deepEqual(diffSources(11,".",sessions,trees.map(t=>t.id==="two"?{...t,repository_root:"other"}:t))?.others.map(s=>s.id),[12]);
+  assert.deepEqual(diffSources(11,".",sessions,trees.map(t=>t.id==="two"?{...t,repository_root:"other"}:t))?.others.map(s=>s.id),[12,14]);
 });
 
 test("hai kho trùng tên nằm ở hai thư mục khác nhau không được ghép", () => {
   const choices = trees.map((tree) => ({ ...tree, repository: "api", repository_root: tree.id === "two" ? "/b/api" : "/a/api" }));
-  assert.deepEqual(diffSources(11, ".", sessions, choices)?.others.map((source) => source.id), [12]);
+  assert.deepEqual(diffSources(11, ".", sessions, choices)?.others.map((source) => source.id), [12, 14]);
 });
 
 test("trạng thái theo tệp lấy từ Git, thêm dòng trong tệp cũ vẫn là M", async () => {
   const { sessionRows } = await import("./sessionDiff.ts");
-  const verified = [{path:"a", added:[[1,"new"]] as [number,string][], removed:[], problem:null}];
+  const verified = [evidence("a", 1)];
   const paths = (["modified","added","deleted","untracked"] as const).map((status,i)=>({path:"abcd"[i]!,status,sessions:i===3?[12]:[11,12],changed_at:1}));
   const rows = sessionRows(11,verified,paths);
   assert.deepEqual(rows.map(row=>[row.path,row.status,!!row.verified]),[["a","modified",true],["b","added",false],["c","deleted",false]]);
@@ -53,7 +58,7 @@ test("danh sách ghi đổi tên nhưng bản so sánh ghi thêm thì chi tiết
 
 test("tổng bằng đúng tổng các dòng đang hiện, bỏ dòng ngữ cảnh và tệp ngoài danh sách", async () => {
   const { lineCounts, sessionRows, sumCounts } = await import("./sessionDiff.ts");
-  const rows = sessionRows(1, [{ path: "a", added: [[1, "mới"]], removed: [], problem: null }], [
+  const rows = sessionRows(1, [evidence("a", 1)], [
     { path: "a", status: "modified", changed_at: 0, sessions: [1] },
     { path: "b", status: "modified", changed_at: 0, sessions: [1, 2] },
   ]);
@@ -65,34 +70,67 @@ test("tổng bằng đúng tổng các dòng đang hiện, bỏ dòng ngữ cả
 
 test("thiếu số dòng của một tệp thì không có tổng, tệp còn lại vẫn có số", async () => {
   const { lineCounts, sessionRows, sumCounts } = await import("./sessionDiff.ts");
-  const file = { path: "a", added: [[1, "mới"]] as [number, string][], removed: [], problem: null };
+  const file = evidence("a", 1);
   const rows = sessionRows(1, [file], [{ path: "b", status: "modified", changed_at: 0, sessions: [1] }]);
   const missing = lineCounts(rows, []);
   assert.deepEqual([...missing], [["a", { added: 1, removed: 0 }], ["b", undefined]]);
   assert.equal(sumCounts(missing), undefined);
-  assert.equal(sumCounts(lineCounts(sessionRows(1, [{ ...file, problem: "Limit" }], []), [])), undefined);
+  assert.equal(sumCounts(lineCounts(sessionRows(1, [{ ...file, problem: "Unverified" }], []), [])), undefined);
+  assert.deepEqual(sumCounts(lineCounts(sessionRows(1, [{ ...file, added: [], added_total: 3000, problem: "Limit" }], []), [])), { added: 3000, removed: 0 });
 });
 
 test("một danh sách xếp theo đường dẫn, không đổi chỗ khi tệp được xác minh", async () => {
   const { sessionRows } = await import("./sessionDiff.ts");
   const changes = ["c", "a", "b"].map((path) => ({ path, status: "modified" as const, changed_at: 0, sessions: [1] }));
   const order = (verified: string[]) =>
-    sessionRows(1, verified.map((path) => ({ path, added: [], removed: [], problem: null })), changes).map(({ path }) => path);
+    sessionRows(1, verified.map((path) => evidence(path)), changes).map(({ path }) => path);
   assert.deepEqual(order([]), ["a", "b", "c"]);
   assert.deepEqual(order(["c"]), ["a", "b", "c"]);
 });
 
-test("chỉ tệp chưa xác minh trong cây nhiều phiên là ước đoán và nêu tên các phiên", async () => {
+test("ước đoán được đánh dấu khi cây nhiều phiên hoặc phiên không có nhật ký", async () => {
   const { guessOf, sessionRows } = await import("./sessionDiff.ts");
-  const rows = sessionRows(1, [{ path: "a", added: [], removed: [], problem: null }], [
+  const rows = sessionRows(1, [evidence("a")], [
     { path: "b", status: "modified", changed_at: 0, sessions: [1, 4] },
     { path: "c", status: "modified", changed_at: 0, sessions: [1] },
   ]);
   const peers = [{ id: 1, name: "claude" }, { id: 4, name: "codex" }];
-  assert.deepEqual(rows.map((row) => guessOf(row, peers)), [
-    undefined, "Ước đoán theo giờ sửa · claude #1, codex #4", "Ước đoán theo giờ sửa · claude #1",
+  const marks = [undefined, "Ước đoán theo giờ sửa · claude #1, codex #4", "Ước đoán theo giờ sửa · claude #1"];
+  assert.deepEqual(rows.map((row) => guessOf(row, { peers, isTracked: true })), marks);
+  const alone = peers.slice(0, 1);
+  assert.deepEqual(rows.map((row) => guessOf(row, { peers: alone, isTracked: true })), [undefined, undefined, undefined]);
+  assert.equal(guessOf(rows[2]!, { peers: alone, isTracked: false }), "Ước đoán theo giờ sửa · claude #1");
+});
+
+test("dòng đổi ngoài công cụ sửa trong tệp đã xác minh không bị giấu", async () => {
+  const { guessOf, sessionRows } = await import("./sessionDiff.ts");
+  const [row] = sessionRows(1, [evidence("a", 1, 0, { outside: 3 })], []);
+  assert.equal(guessOf(row!, { peers: [{ id: 1, name: "claude" }], isTracked: true }), "Còn 3 dòng đổi ngoài công cụ sửa của agent");
+});
+
+test("tệp có phiên khác cùng sửa thì nêu đúng phiên còn mở, không nêu chính mình", async () => {
+  const { sessionRows, sharedWith } = await import("./sessionDiff.ts");
+  const peers = [{ id: 1, name: "claude" }, { id: 4, name: "codex" }];
+  const rows = sessionRows(1, [evidence("a", 1, 0, { others: [4, 9] }), evidence("b", 1)], [
+    { path: "b", status: "modified", changed_at: 0, sessions: [1, 4] },
+    { path: "c", status: "modified", changed_at: 0, sessions: [1, 4] },
   ]);
-  assert.deepEqual(rows.map((row) => guessOf(row, peers.slice(0, 1))), [undefined, undefined, undefined]);
+  const codex = [{ id: 4, name: "codex #4" }];
+  assert.deepEqual(rows.map((row) => sharedWith(1, row, peers)), [codex, [], codex]);
+});
+
+test("lần sửa không ghi nhận nêu tệp, lý do và phần chưa nêu tên", async () => {
+  const { missedText } = await import("./sessionDiff.ts");
+  assert.equal(
+    missedText({ missed: [{ path: "a", reason: "Sensitive" }, { path: "b", reason: "Khác" }], missed_total: 5 }),
+    "a: có dòng giống bí mật\nb: không xác minh được\nCòn 3",
+  );
+});
+
+test("thư mục không có Git không dùng bảng theo phiên của Git", async () => {
+  const { diffSources } = await import("./sessionDiff.ts");
+  const session = { id: 1, name: "claude", worktree: "/plain" };
+  assert.equal(diffSources(1, "plain", [session], [{ kind: "folder", id: "plain", path: "/plain", branch: null }]), undefined);
 });
 
 test("phiên không có nhật ký trong cùng cây vẫn được tính khi xét ước đoán", async () => {
@@ -154,7 +192,7 @@ test("không chia sẻ giữa cây, mốc hoặc bảng khác và không giữ l
 
 test("giữ loại thay đổi của phiên khi Git đã sạch hoặc thấy tệp chưa theo dõi", () => {
   const files = (["deleted", "renamed", "added"] as const).map((status) => ({
-    path: status, status, added: [], removed: [], problem: null,
+    ...evidence(status), status,
   }));
   const rows = sessionRows(11, files, [{ path: "added", status: "untracked", changed_at: 0, sessions: [] }]);
   assert.deepEqual(rows.map((row) => [row.path, row.status]), [["added", "added"], ["deleted", "deleted"], ["renamed", "renamed"]]);
@@ -164,6 +202,6 @@ test("Claude có kênh sửa tệp dùng chung bảng theo phiên với Codex", 
   const claude = {id: 19, name: "claude", worktree: "/x", codex_stdio: false, session_diff: true};
   const selected = diffSources(19, ".", [claude, ...sessions], trees);
   assert.equal(selected?.active.id, 19);
-  assert.deepEqual(selected?.others.map(s => s.id), [11,12,13]);
-  assert.equal(diffSources(19, ".", [{...claude,session_diff:false}], trees), undefined);
+  assert.deepEqual(selected?.others.map(s => s.id), [11,12,13,14]);
+  assert.equal(diffSources(19, ".", [{...claude,session_diff:false}], trees)?.active.isTracked, false);
 });

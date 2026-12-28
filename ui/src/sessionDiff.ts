@@ -1,7 +1,7 @@
 import type { AgentSession, ChangedFile, SessionDiff, WorktreeChoice } from "./core";
 
 type Session = Pick<AgentSession, "id" | "name" | "worktree" | "codex_stdio" | "session_diff">;
-type Tree = Pick<WorktreeChoice, "id" | "path" | "repository_root" | "branch">;
+type Tree = Pick<WorktreeChoice, "id" | "path" | "repository_root" | "branch"> & Partial<Pick<WorktreeChoice, "kind">>;
 
 export interface DiffSource {
   id: number;
@@ -10,6 +10,7 @@ export interface DiffSource {
   branch: string;
   path: string;
   peers: Peer[];
+  isTracked: boolean;
 }
 
 type Peer = Pick<AgentSession, "id" | "name">;
@@ -17,12 +18,13 @@ type Peer = Pick<AgentSession, "id" | "name">;
 export function diffSources(id: number, selected: string, sessions: Session[], trees: Tree[]) {
   const current = trees.find((tree) => tree.id === selected);
   if (!current) return;
-  const allowed = new Map(trees.filter((tree) => (tree === current || (!!current.repository_root && tree.repository_root === current.repository_root)) && tree.id !== null).map((tree) => [tree.path, tree]));
+  const allowed = new Map(trees.filter((tree) => tree.kind !== "folder" && (tree === current || (!!current.repository_root && tree.repository_root === current.repository_root)) && tree.id !== null).map((tree) => [tree.path, tree]));
   const sources: DiffSource[] = [];
   for (const session of sessions) {
     const tree = allowed.get(session.worktree);
-    if (!(session.session_diff ?? session.codex_stdio) || !tree || tree.id === null) continue;
+    if (!tree || tree.id === null) continue;
     sources.push({ id: session.id, name: session.name, worktree: tree.id, path: tree.path, branch: tree.branch ?? tree.path,
+      isTracked: session.session_diff ?? session.codex_stdio ?? false,
       peers: sessions.filter(({ worktree }) => worktree === tree.path).map(({ id, name }) => ({ id, name })) });
   }
   const active = sources.find((source) => source.id === id && source.worktree === selected);
@@ -53,11 +55,32 @@ export function sessionRows(id: number, files: SessionDiff["files"], changes: Ch
   return rows.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-export function guessOf(row: SessionRow, peers: Peer[]) {
-  if (row.verified || peers.length < 2) return;
-  const names = row.sessions.map((id) => [peers.find((peer) => peer.id === id)?.name, "#" + id].filter(Boolean).join(" "));
-  return "Ước đoán theo giờ sửa · " + names.join(", ");
+const nameOf = (id: number, peers: Peer[]) => [peers.find((peer) => peer.id === id)?.name, "#" + id].filter(Boolean).join(" ");
+
+export function guessOf(row: SessionRow, { peers, isTracked }: Pick<DiffSource, "peers" | "isTracked">) {
+  if (row.verified) return row.verified.outside > 0 ? "Còn " + row.verified.outside + " dòng đổi ngoài công cụ sửa của agent" : undefined;
+  if (peers.length < 2 && isTracked) return;
+  return "Ước đoán theo giờ sửa · " + row.sessions.map((id) => nameOf(id, peers)).join(", ");
 }
+
+export function sharedWith(id: number, row: SessionRow, peers: Peer[]) {
+  const others = row.verified ? row.verified.others : row.sessions;
+  return others.filter((other) => other !== id && peers.some((peer) => peer.id === other)).map((other) => ({ id: other, name: nameOf(other, peers) }));
+}
+
+const MISSED_REASONS: Record<string, string> = {
+  Unsupported: "không phải văn bản LF có xuống dòng cuối tệp",
+  Sensitive: "có dòng giống bí mật",
+  Path: "nằm ngoài cây hoặc thuộc nhóm bị bỏ qua",
+  Limit: "vượt giới hạn",
+  Unverified: "phiên khác đang sửa cùng tệp",
+  Incomplete: "thiếu mốc trước khi sửa",
+  Patch: "nội dung sửa không khớp tệp",
+};
+
+export const missedText = ({ missed, missed_total }: Pick<SessionDiff, "missed" | "missed_total">) =>
+  [...missed.map(({ path, reason }) => path + ": " + (MISSED_REASONS[reason] ?? "không xác minh được")),
+    ...(missed_total > missed.length ? ["Còn " + (missed_total - missed.length)] : [])].join("\n");
 
 export function detailStatus(listed: ChangedFile["status"], compared?: ChangedFile["status"]) {
   const status = compared ?? listed;
@@ -74,7 +97,7 @@ export interface Counts {
 export function lineCounts(rows: SessionRow[], files: FileLines[]) {
   const byPath = new Map(files.map((file) => [file.path, file.hunks.flatMap((hunk) => hunk.lines)]));
   const countsOf = ({ path, verified }: SessionRow): Counts | undefined => {
-    if (verified) return verified.problem ? undefined : { added: verified.added.length, removed: verified.removed.length };
+    if (verified) return verified.problem && verified.problem !== "Limit" ? undefined : { added: verified.added_total, removed: verified.removed_total };
     const lines = byPath.get(path);
     return lines && { added: lines.filter(({ kind }) => kind === "+").length, removed: lines.filter(({ kind }) => kind === "-").length };
   };

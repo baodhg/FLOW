@@ -123,8 +123,10 @@ export interface AgentHealth {
 }
 
 export interface SessionDiff {
-  files: { path: string; status?: DiffFile["status"] | null; added: [number, string][]; removed: [number, string][]; problem: string | null }[];
+  files: { path: string; status?: DiffFile["status"] | null; added: [number, string][]; removed: [number, string][]; added_total: number; removed_total: number; outside: number; others: number[]; problem: string | null }[];
   omitted: number;
+  missed: { path: string; reason: string }[];
+  missed_total: number;
 }
 
 export interface AgentSession {

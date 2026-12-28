@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 import { failureReason, readDiff, readSessionDiff } from "../core";
 import type { BranchStatus, DiffFile, SessionDiff } from "../core";
 import { worktreeRevision } from "../agentWorkflow";
-import { detailStatus, guessOf, lineCounts, sessionRows, shareDiffReads, sumCounts, watchVisibleDiff, type Counts, type DiffSource, type SessionRow } from "../sessionDiff";
+import { detailStatus, guessOf, lineCounts, missedText, sessionRows, sharedWith, shareDiffReads, sumCounts, watchVisibleDiff, type Counts, type DiffSource, type SessionRow } from "../sessionDiff";
 import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
-import { BranchIcon, CloseIcon, FileIcon, PlusIcon, IconButton, MenuButton, RefreshIcon, SegmentedControl } from "../kit";
+import { AgentIcon, BranchIcon, CloseIcon, FileIcon, PlusIcon, IconButton, MenuButton, RefreshIcon, SegmentedControl } from "../kit";
 import "./sessionChanges.css";
 
 type GitRead = () => ReturnType<typeof readDiff>;
@@ -16,10 +16,11 @@ interface Props {
   others: DiffSource[];
   included: number[];
   toggle: (id: number) => void;
+  onSession: (id: number) => void;
   children: ReactNode;
 }
 
-export function SessionChanges({ branches, active, others, included, toggle, children }: Props) {
+export function SessionChanges({ branches, active, others, included, toggle, onSession, children }: Props) {
   const [mode, setMode] = useState<"session" | "tree">("session");
   const [readGit] = useState(() => shareDiffReads((tree) => readDiff(tree, "since_start")));
   const [refresh, setRefresh] = useState(0);
@@ -37,21 +38,24 @@ export function SessionChanges({ branches, active, others, included, toggle, chi
       options={[{ value: "session", label: "Theo phiên" }, { value: "tree", label: "Cả cây" }]} />
     {mode === "tree" ? children : <div className="fl-card ws-session-diffs">
       <div className="ws-session-scroll">
-        {sources.map((source) => <SessionFiles readGit={readGit} branch={branches.find((item) => item.worktree === source.path)} key={JSON.stringify([source.id,source.path,source.worktree])} source={source} refresh={refresh} actions={source === active && actions} />)}
+        {sources.map((source) => <SessionFiles onSession={onSession} readGit={readGit} branch={branches.find((item) => item.worktree === source.path)} key={JSON.stringify([source.id,source.path,source.worktree])} source={source} refresh={refresh} actions={source === active && actions} />)}
       </div>
     </div>}
   </section>;
 }
 
-function SessionFiles({ source, refresh, branch, readGit, actions }: { actions: ReactNode; readGit: (tree: string, revision: string) => ReturnType<typeof readDiff>; source: DiffSource; refresh: number; branch?: BranchStatus }) {
+function SessionFiles({ source, refresh, branch, readGit, actions, onSession }: { actions: ReactNode; onSession: (id: number) => void; readGit: (tree: string, revision: string) => ReturnType<typeof readDiff>; source: DiffSource; refresh: number; branch?: BranchStatus }) {
   const [result, setResult] = useState<SessionDiff | string>();
-  const { id, worktree } = source;
-  useEffect(() => watchVisibleDiff(
-    () => !document.hidden,
-    () => readSessionDiff(id, worktree),
-    setResult,
-    (error) => setResult(failureReason(error)),
-  ), [id, worktree, refresh]);
+  const { id, worktree, isTracked } = source;
+  useEffect(() => {
+    if (!isTracked) return setResult(undefined);
+    return watchVisibleDiff(
+      () => !document.hidden,
+      () => readSessionDiff(id, worktree),
+      setResult,
+      (error) => setResult(failureReason(error)),
+    );
+  }, [id, worktree, isTracked, refresh]);
   const revision = JSON.stringify([source.path, worktreeRevision(branch), refresh]);
   const loadGit = useCallback(() => readGit(worktree, revision), [readGit, worktree, revision]);
   const [opened, setOpened] = useState<string>();
@@ -72,18 +76,18 @@ function SessionFiles({ source, refresh, branch, readGit, actions }: { actions: 
       <span>{rows.length} tệp</span>
       <RowCounts counts={total} reason={missing && missing.path + ": " + reasonOf(missing)} />
     </div>}
-    {result === undefined && <p>Đang kiểm tra…</p>}
+    {isTracked && result === undefined && <p>Đang kiểm tra…</p>}
     {typeof result === "string" && <p role="alert">{result}</p>}
     {issue && <p role="alert">{issue.message}</p>}
-    {verified && !rows.length && <p>Chưa có thay đổi</p>}
-    {rows.length > 0 && <div className="rv-files"><ul>{rows.map((row) => <li key={row.path}>
-      <button type="button" className="rv-file" data-change={row.status} data-tip={row.path} aria-haspopup="dialog" aria-current={opened === row.path || undefined} onClick={() => setOpened(row.path)}>
-        <FileIcon /><PathName path={row.path} />
-        <GuessMark tip={guessOf(row, source.peers)} />
-        <RowCounts counts={counts.get(row.path)} reason={reasonOf(row)} />
-        <StatusLetter file={{status: row.status, old_path: null}} />
-      </button>
+    {(verified || !isTracked) && !issue && !rows.length && <p>Chưa có thay đổi</p>}
+    {rows.length > 0 && <div className="rv-files"><ul>{rows.map((row) => <li key={row.path} className="rv-file ws-row" data-change={row.status} aria-current={opened === row.path || undefined} onClick={() => setOpened(row.path)}>
+      <button type="button" data-tip={row.path} aria-haspopup="dialog"><FileIcon /><PathName path={row.path} /></button>
+      <SharedMark sessions={sharedWith(id, row, source.peers)} onSession={onSession} />
+      <GuessMark tip={guessOf(row, source)} />
+      <RowCounts counts={counts.get(row.path)} reason={reasonOf(row)} />
+      <StatusLetter file={{status: row.status, old_path: null}} />
     </li>)}</ul></div>}
+    {!!verified?.missed_total && <p className="ws-missed" data-tip={missedText(verified)}>Không ghi nhận {verified.missed_total} lần sửa</p>}
     {!!verified?.omitted && <p>Còn {verified.omitted} tệp ngoài giới hạn nhật ký.</p>}
     {!!branch?.files_omitted && <p>Git còn {branch.files_omitted} tệp ngoài giới hạn.</p>}
     {opened && <FileDetail loadGit={loadGit} key={JSON.stringify([opened, !!selected?.verified, selected?.status])} row={selected} source={source} close={() => setOpened(undefined)} />}
@@ -122,15 +126,15 @@ function FileDetail({ row, source, close, loadGit }: { loadGit: GitRead; row?: S
     <header>
       {status && <StatusLetter file={{status: status.status, old_path: typeof git === "object" ? git.old_path : null}} />}
       <strong>{path}</strong>
-      {file && !file.problem && <LineCounts added={file.added.length} removed={file.removed.length} />}
+      {file && !file.problem && <LineCounts added={file.added_total} removed={file.removed_total} />}
       {lines.length > 0 && <LineCounts added={lines.filter((line) => line.kind === "+").length} removed={lines.filter((line) => line.kind === "-").length} />}
       <IconButton label="Đóng chi tiết" onClick={close}><CloseIcon /></IconButton>
     </header>
-    <p>{source.branch} · {fromGit ? guessOf(row, source.peers) ?? "Git từ lúc bắt đầu, có thể gồm phần sửa tay" : source.name + " #" + source.id}</p>
+    <p>{source.branch} · {fromGit ? guessOf(row, source) ?? "Git từ lúc bắt đầu, có thể gồm phần sửa tay" : [source.name + " #" + source.id, row && guessOf(row, source)].filter(Boolean).join(" · ")}</p>
     {status?.changed && row && <p>Danh sách ghi <StatusLetter file={{status: row.status, old_path: null}} />. Git so với mốc đầu ghi <StatusLetter file={{status: status.status, old_path: null}} />.</p>}
     {!row ? <p>Tệp không còn trong danh sách.</p> : file ?
       file.problem ? <p>{problemText(file.problem)}</p>
-      : !file.added.length && !file.removed.length ? <p>Không còn thay đổi của phiên này.</p>
+      : !file.added_total && !file.removed_total ? <p>Không còn thay đổi của phiên này.</p>
       : <div className="ws-session-code">{(["removed", "added"] as const).map((kind) =>
         file[kind].map(([line, text]) => <div key={kind + line} className={"fl-code-" + kind}><span>{line} {kind === "added" ? "+" : "−"}</span><code>{text}</code></div>))}</div>
       : git === undefined ? <p>Đang đọc Git…</p> : typeof git === "string" ? <p>{git}</p>
@@ -167,4 +171,15 @@ function RowCounts({ counts, reason = "Chưa đủ dữ liệu" }: { counts?: Co
 
 function GuessMark({ tip }: { tip?: string }) {
   return tip ? <span className="ws-guess" role="img" aria-label={tip} data-tip={tip} /> : null;
+}
+
+function SharedMark({ sessions, onSession }: { sessions: { id: number; name: string }[]; onSession: (id: number) => void }) {
+  if (sessions.length === 0) return null;
+  const label = "Cùng sửa: " + sessions.map(({ name }) => name).join(", ");
+  const mark = <><AgentIcon />{sessions.length}</>;
+  return <span className="ws-coedit" onClick={(event) => event.stopPropagation()}>
+    {sessions.length === 1
+      ? <button type="button" aria-label={label} data-tip={label} onClick={() => onSession(sessions[0]!.id)}>{mark}</button>
+      : <MenuButton label={label} tip={label} className="" align="end" items={sessions.map(({ id, name }) => ({ id: String(id), icon: <AgentIcon />, label: name }))} onPick={(id) => onSession(Number(id))}>{mark}</MenuButton>}
+  </span>;
 }

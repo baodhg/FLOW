@@ -241,13 +241,15 @@ const handlers: Record<string, Handler> = {
   worktree_directory: () => "/preview/worktrees",
   choose_worktree_directory: () => "/preview/worktrees",
   read_session_diff: ({ id }) => ({
-    files: id === 1 ? [
-      { path: "src/login.ts", status: "modified", removed: [[8, "return retry(3);"]], added: [[8, "return retry(5);"], [9, "log.info(\"retry\");"]], problem: null },
+    files: (id === 1 ? [
+      { path: "src/login.ts", status: "modified", others: [4], removed: [[8, "return retry(3);"]], added: [[8, "return retry(5);"], [9, "log.info(\"retry\");"]], problem: null },
       { path: "src/session/token.ts", status: "added", removed: [], added: [[1, "export const TOKEN_TTL = 900;"]], problem: null },
-      { path: "src/session/store.ts", status: "renamed", removed: [], added: [[3, "export const store = new Map();"]], problem: null },
-    ] : id === 4 ? [{ path: "src/settings.ts", removed: [[12, "timeout: 30,"]], added: [[12, "timeout: 60,"]], problem: null }]
-      : id === 2 ? [{ path: "src/settings.ts", removed: [[24, 'permission: "ask",']], added: [[24, 'permission: "auto",']], problem: null }] : [],
+      { path: "src/session/store.ts", status: "renamed", outside: 3, removed: [], added: [[3, "export const store = new Map();"]], problem: null },
+    ] : id === 4 ? [{ path: "src/login.ts", status: "modified", others: [1], removed: [], added: [[14, "audit(user);"]], problem: null }, { path: "src/settings.ts", removed: [[12, "timeout: 30,"]], added: [[12, "timeout: 60,"]], problem: null }]
+      : id === 2 ? [{ path: "src/settings.ts", removed: [[24, 'permission: "ask",']], added: [[24, 'permission: "auto",']], problem: null }]       : []).map((file) => ({ outside: 0, others: [], ...file, added_total: file.added.length, removed_total: file.removed.length })),
     omitted: 0,
+    missed: id === 1 ? [{ path: "src/legacy.txt", reason: "Unsupported" }] : [],
+    missed_total: id === 1 ? 1 : 0,
   }),
   list_agent_sessions: () => sessions.map(withCommands),
   folder_changes: () => plainFolderChanges(),

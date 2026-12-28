@@ -862,13 +862,21 @@ Trường `repository_root` trên mỗi cây là đường dẫn cây chính c�
 |---|---|---|
 | `WorktreeChoice.repository_root` | chuỗi | Đường dẫn cây chính hoặc thư mục thường |
 | `AgentSessionInfo.codex_stdio` | boolean | Phiên dùng Codex App Server qua stdio |
-| `AgentSessionInfo.session_diff` | boolean | Phiên hỗ trợ xem thay đổi theo tác giả qua Codex App Server hoặc kênh hook Claude còn hoạt động |
+| `AgentSessionInfo.session_diff` | boolean | Phiên hỗ trợ xem thay đổi theo tác giả qua Codex App Server hoặc kênh hook Claude. Vẫn đúng sau khi tiến trình thoát, tới khi đóng phiên hoặc tắt hook |
 | `SessionDiff.files` | danh sách `FileDiff` | Tệp có thao tác trong nhật ký của phiên hoặc đích chuyển đã xác minh còn dòng của phiên |
 | `SessionDiff.omitted` | số nguyên | Số tệp chưa trả vì vượt giới hạn |
+| `SessionDiff.missed` | danh sách `MissedEdit` | Tối đa 16 lần sửa đã chạy nhưng không ghi nhận được |
+| `MissedEdit.path` | chuỗi | Đường dẫn trong cây, hoặc chỉ tên tệp khi nằm ngoài cây |
+| `MissedEdit.reason` | chuỗi | Mã lý do, giao diện đổi thành câu giải thích |
+| `SessionDiff.missed_total` | số nguyên | Tổng số lần sửa không ghi nhận được |
 | `FileDiff.path` | chuỗi | Đường dẫn tương đối trong cây của phiên |
 | `FileDiff.status` | chuỗi hoặc null | Loại thay đổi theo phiên, `added`, `modified`, `deleted` hoặc `renamed`. Khi không xác minh được thì trả null |
 | `FileDiff.removed` | danh sách cặp | Số dòng từ 1 và nội dung bị xóa trên bản mốc |
 | `FileDiff.added` | danh sách cặp | Số dòng từ 1 và nội dung được thêm còn trên đĩa |
+| `FileDiff.added_total` | số nguyên | Số dòng phiên đã thêm, vẫn đúng khi nội dung bị bỏ vì `problem` là `Limit` |
+| `FileDiff.removed_total` | số nguyên | Số dòng phiên đã bỏ, vẫn đúng khi nội dung bị bỏ vì `problem` là `Limit` |
+| `FileDiff.outside` | số nguyên | Số dòng thêm hoặc bỏ sau mốc đầu mà không qua công cụ sửa của phiên nào |
+| `FileDiff.others` | danh sách số nguyên | Các phiên khác còn mở đã sửa cùng tệp |
 | `FileDiff.problem` | chuỗi hoặc null | Lý do không thể hiển thị dòng, null khi đã xác minh |
 
 ### Sự kiện sửa tệp trong bộ nhớ

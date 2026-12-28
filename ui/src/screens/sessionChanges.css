@@ -20,7 +20,7 @@
 .ws-session-code code { padding-right: 8px; unicode-bidi: isolate; }
 .ws-session-source .rv-files { padding: 0 4px 8px; }
 .ws-session-source .rv-file { min-height: 32px; gap: 5px; }
-.ws-session-source .rv-file > svg { flex: none; width: 15px; height: 15px; color: var(--fl-muted); }
+.ws-row > button > svg { flex: none; width: 15px; height: 15px; color: var(--fl-muted); }
 .ws-session-source + .ws-session-source { border-top: 1px solid var(--fl-line); }
 .ws-session-detail { margin: auto; padding: 0; color: var(--fl-ink); background: var(--fl-surface); border: 1px solid var(--fl-line); border-radius: 14px; width: min(880px, 90vw); max-height: 80vh; box-shadow: 0 16px 64px #0003; }
 .ws-session-detail[open] { display: flex; flex-direction: column; }
@@ -32,11 +32,17 @@
 .ws-file-totals { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 2px 16px 10px 12px; border-bottom: 1px solid var(--fl-line); color: var(--fl-muted); font-variant-numeric: tabular-nums; }
 .ws-file-totals .rv-counts { gap: 9px; font-size: 13px; }
 .ws-session-source .rv-file > .rv-letter { width: 16px; }
-.ws-session-source .rv-file[data-change="added"] > svg { color: var(--fl-diff-added-ink); }
-.ws-session-source .rv-file[data-change="modified"] > svg { color: var(--fl-git-modified); }
-.ws-session-source .rv-file[data-change="deleted"] > svg { color: var(--fl-diff-removed-ink); }
-.ws-session-source .rv-file[data-change="deleted"] > b { text-decoration: line-through; text-decoration-color: var(--fl-muted); }
-.ws-session-source .rv-file > b { font-weight: 500; }
+.ws-session-source .rv-file[data-change="added"] > button > svg { color: var(--fl-diff-added-ink); }
+.ws-session-source .rv-file[data-change="modified"] > button > svg { color: var(--fl-git-modified); }
+.ws-session-source .rv-file[data-change="deleted"] > button > svg { color: var(--fl-diff-removed-ink); }
+.ws-session-source .rv-file[data-change="deleted"] > button > b { text-decoration: line-through; text-decoration-color: var(--fl-muted); }
+.ws-row > button > b { font-weight: 500; }
 .ws-session-source .rv-file .rv-folder { font-size: 11px; }
 .ws-no-counts { flex: none; color: var(--fl-muted); }
 .ws-guess { flex: none; width: 10px; height: 10px; border: 1.5px dashed var(--fl-muted); border-radius: 50%; }
+.ws-row { cursor: pointer; }
+.fl-root .ws-row > button { flex: 1; display: flex; align-items: center; gap: 5px; min-width: 0; min-height: 26px; text-align: left; }
+.fl-root .ws-coedit button { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px; border-radius: 6px; font: 600 11px/14px var(--fl-font); color: var(--fl-muted); }
+.fl-root .ws-coedit button:hover { background: var(--fl-sunken); color: var(--fl-ink); }
+.ws-coedit svg { width: 13px; height: 13px; }
+.ws-session-source p.ws-missed { width: fit-content; margin: 4px 12px 12px; color: var(--fl-git-modified); }

@@ -612,3 +612,19 @@ requirements:
       - Nội dung nguồn được bọc thành dữ liệu, ký tự điều khiển được biểu diễn bằng mã. Ngữ cảnh khác cây bị từ chối; không tự đổi chương trình, tham số hay quyền của agent.
       - Bản nháp, ngữ cảnh và trạng thái nghiệm thu chỉ nằm trong bộ nhớ của cửa sổ, không ghi vào cài đặt hoặc tệp nhiệm vụ; không thêm IPC, đường chạy lệnh hoặc kết nối mạng.
     evidence: [ui/src/agentWorkflow.ts, ui/src/agentWorkflow.test.ts, ui/src/screens/AgentRequest.tsx, ui/src/screens/Workspace.tsx, ui/src/screens/FileTab.tsx, ui/src/screens/SearchPanel.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/TerminalPanel.tsx]
+
+  - id: REQ-048
+    title: Bấm vào một agent luôn thấy nó làm ở đâu và đã gây ra diff gì
+    decision: agreed
+    source: "Người dùng ngày 2026-12-26 nêu hai phiên trên cùng nhánh thì bấm phiên nào phải theo diff của phiên đó, ngày 2026-12-28 nhắc lại là nguyên tắc nghiệp vụ và đồng ý ghi thành yêu cầu cùng các tiêu chí dưới đây"
+    milestone: later
+    delivery: partial
+    acceptance:
+      - Phiên nào trong cây Git cũng có bảng Theo phiên với tên phiên, nhánh hiện tại, tệp và số dòng, kể cả khi agent không có kênh báo sửa tệp.
+      - Nhiều phiên hoặc agent con chạy cùng lúc trên một nhánh thì mỗi phiên chỉ nhận dòng của mình khi sửa bằng công cụ sửa tệp, kể cả sửa song song, sửa từ thư mục con và sau khi mở hội thoại mới.
+      - Lệnh shell, công cụ định dạng hoặc người sửa tệp không làm mất dấu tác giả của các dòng còn nguyên. Các dòng đó được đánh dấu chưa rõ tác giả, không gán cho phiên.
+      - Tệp có phiên khác cùng sửa nêu các phiên đó và bấm được để chuyển sang.
+      - Lần sửa không ghi nhận được phải được đếm và nêu tệp cùng lý do.
+      - Phiên kết thúc vẫn xem được diff tới khi đóng phiên. Dữ liệu chỉ nằm trong bộ nhớ.
+      - "Chưa có: gán thay đổi của lệnh shell cho phiên, gắn commit và lần đổi nhánh với phiên, tách riêng agent con trong một phiên. Các phần này cần mở rộng REQ-036 và ADR-0016 trước khi làm."
+    evidence: [desk/src/session_impact.rs, desk/src/session_impact/claude.rs, desk/src/session_impact/diff.rs, desk/src/impact.rs, desk/src/live_impact.rs, ui/src/sessionDiff.ts, ui/src/sessionDiff.test.ts, ui/src/screens/SessionChanges.tsx]
