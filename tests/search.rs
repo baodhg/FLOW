@@ -907,3 +907,101 @@ fn ngữ_cảnh_đếm_đoạn_vượt_giới_hạn_sau_khi_ưu_tiên_tệp() {
         }
     }
 }
+
+#[test]
+fn tìm_hành_vi_không_để_hai_ca_thử_cùng_tệp_đẩy_hàm_chính_ra_ngoài() {
+    let root = TempDir::new().unwrap();
+    let text = format!(
+        "fn normalize_title(raw: &str) -> String {{\n    let cleaned = raw.trim();\n    cleaned.to_lowercase()\n}}\n\n#[test]\nfn normalize_title_empty() {{ normalize_title(\"\"); }}\n\n#[test]\n#[should_panic]\nfn normalize_title_invalid() {{ normalize_title(\"?\"); }}\n\nfn other() {{\n{}}}\n",
+        body("other", 35)
+    );
+    write(root.path(), "src/rules.rs", &text);
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "normalize title", 5);
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].start_line, 1);
+    assert!(hits[1].text.contains("#[test]"));
+    for query in ["test normalize title", "kiểm thử normalize title"] {
+        let hits = search(&workspace.files, query, 5);
+        assert_eq!(hits.len(), 2);
+        assert!(
+            hits.iter().all(|hit| hit.text.contains("#[test]")),
+            "{query}"
+        );
+    }
+    assert_eq!(spans(&workspace, "normalize_title_invalid")[0], (9, 11));
+}
+
+#[test]
+fn chỉ_ưu_tiên_khi_hai_ca_thử_cùng_gọi_trực_tiếp_một_hàm() {
+    for second in [
+        "",
+        "#[test]\nfn normalize_title_other() { different(); }",
+        "#[test]\nfn normalize_title_other() {\n    // { normalize_title();\n}",
+        "#[test]\nfn normalize_titles() { normalize_title(); }",
+        "fn normalize_title_other() { normalize_title(); }",
+    ] {
+        let root = TempDir::new().unwrap();
+        let text = format!(
+            "fn normalize_title() {{\n{}}}\n#[test]\nfn test_normalize_title() {{ normalize_title(); }}\n{second}\n",
+            body("work", 42)
+        );
+        write(root.path(), "src/rules.rs", &text);
+        let workspace = Workspace::scan(root.path()).unwrap();
+        let hits = search(&workspace.files, "normalize title", 5);
+        assert!(hits[0].start_line >= 45, "{second:?} {hits:?}");
+    }
+}
+
+#[test]
+fn đưa_hàm_đích_lên_vẫn_giữ_ca_thử_khớp_nhất_và_thứ_tự_điểm() {
+    let root = TempDir::new().unwrap();
+    let text = format!(
+        "#[test]\nfn test_parse_record() {{\n    parse_record();\n}}\n#[test]\nfn parse_record_other() {{\n    setup();\n    parse_record();\n}}\nfn parse_record() {{\n{}}}\nfn unused() {{\n{}}}\n",
+        body("work", 12),
+        body("more", 24)
+    );
+    write(root.path(), "src/reader.rs", &text);
+    let workspace = Workspace::scan(root.path()).unwrap();
+    let hits = search(&workspace.files, "parse record", 5);
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].start_line, 10);
+    assert_eq!(hits[1].start_line, 1);
+    assert!(hits[0].score >= hits[1].score);
+    assert_eq!(spans(&workspace, "parse_record_other")[0], (5, 9));
+}
+
+#[test]
+fn đưa_hàm_có_tham_số_kiểu_lên_trước_hai_ca_thử() {
+    for signature in [
+        "fn parse_record<T: Read>(input: T) {",
+        "fn parse_record<'a>(input: &'a str) {",
+    ] {
+        assert_eq!(
+            first_line_for_parse_record(signature, ""),
+            10,
+            "{signature}"
+        );
+    }
+}
+
+#[test]
+fn không_chọn_hàm_đích_khi_hàm_trùng_tên_có_tham_số_kiểu() {
+    let duplicate = format!("fn parse_record<T>(input: T) {{\n{}}}\n", body("copy", 12));
+    assert_eq!(
+        first_line_for_parse_record("fn parse_record() {", &duplicate),
+        1
+    );
+}
+
+fn first_line_for_parse_record(signature: &str, extra: &str) -> usize {
+    let root = TempDir::new().unwrap();
+    let text = format!(
+        "#[test]\nfn test_parse_record() {{\n    parse_record();\n}}\n#[test]\nfn parse_record_other() {{\n    setup();\n    parse_record();\n}}\n{signature}\n{}}}\n{extra}fn unused() {{\n{}}}\n",
+        body("work", 12),
+        body("more", 24)
+    );
+    write(root.path(), "src/reader.rs", &text);
+    let workspace = Workspace::scan(root.path()).unwrap();
+    search(&workspace.files, "parse record", 5)[0].start_line
+}

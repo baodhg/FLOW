@@ -52,6 +52,7 @@ struct Chunk<'a> {
     frequencies: Vec<f64>,
     length: f64,
     exact_declaration: bool,
+    declaration_line: Option<usize>,
     file_weight: f64,
 }
 
@@ -312,15 +313,77 @@ fn rank<'a>(
                 *score += highest;
             }
         }
+    } else if prefer_implementation {
+        for file in scored.chunk_by_mut(|a, b| std::ptr::eq(a.1.file, b.1.file)) {
+            if file.len() > MAX_HITS_PER_FILE
+                && file[0].1.file_weight == 1.0
+                && file[0].1.file.path.ends_with(".rs")
+            {
+                prefer_tested_function(file);
+            }
+        }
     }
-    scored.sort_by(|(left_score, left), (right_score, right)| {
-        right_score
-            .partial_cmp(left_score)
-            .unwrap_or(Ordering::Equal)
-            .then_with(|| left.file.path.cmp(&right.file.path))
-            .then_with(|| left.start.cmp(&right.start))
-    });
+    scored.sort_by(rank_order);
     select_distinct(scored, limit, on_capped)
+}
+
+fn rank_order((left_score, left): &(f64, Chunk), (right_score, right): &(f64, Chunk)) -> Ordering {
+    right_score
+        .partial_cmp(left_score)
+        .unwrap_or(Ordering::Equal)
+        .then_with(|| left.file.path.cmp(&right.file.path))
+        .then_with(|| left.start.cmp(&right.start))
+}
+
+fn prefer_tested_function(chunks: &mut [(f64, Chunk)]) {
+    let (first, second, rest) = chunks.select_nth_unstable_by(1, rank_order);
+    let best = &mut first[0];
+    let Some(called) = test_call(&best.1) else {
+        return;
+    };
+    if best.1.declaration_line == second.1.declaration_line || test_call(&second.1) != Some(called)
+    {
+        return;
+    }
+    let mut targets = rest
+        .iter_mut()
+        .filter(|(_, chunk)| rust_function(chunk) == Some((called, false)));
+    if let Some(target) = targets.next()
+        && targets.next().is_none()
+    {
+        (target.0, best.0, second.0) = (best.0, second.0, target.0);
+    }
+}
+
+fn rust_function<'a>(chunk: &Chunk<'a>) -> Option<(&'a str, bool)> {
+    let at = chunk.declaration_line?;
+    let lines = &chunk.file.lines;
+    let (_, signature) = lines[at].split_once("fn ")?;
+    let name = signature
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .next()?;
+    let test = lines[chunk.start..at]
+        .iter()
+        .any(|line| line.trim() == "#[test]");
+    Some((name, test))
+}
+
+fn test_call<'a>(chunk: &Chunk<'a>) -> Option<&'a str> {
+    let (name, true) = rust_function(chunk)? else {
+        return None;
+    };
+    let case = name.strip_prefix("test_").unwrap_or(name);
+    let at = chunk.declaration_line?;
+    let lines = &chunk.file.lines;
+    let inline = lines[at].split_once('{').map(|(_, body)| body);
+    inline
+        .into_iter()
+        .chain(lines[at + 1..chunk.end].iter().map(String::as_str))
+        .find_map(|line| {
+            let (called, _) = line.trim_start().split_once('(')?;
+            let suffix = case.strip_prefix(called)?;
+            (!called.is_empty() && (suffix.is_empty() || suffix.starts_with('_'))).then_some(called)
+        })
 }
 
 fn build_stems(files: &[SourceFile]) -> HashSet<String> {
@@ -420,6 +483,7 @@ fn chunk_file<'a>(
                 end: lines.end,
                 frequencies,
                 length,
+                declaration_line: region.declaration_line.filter(|at| lines.contains(at)),
                 exact_declaration: exact_name
                     && region.declaration_line.is_none_or(|at| lines.contains(&at)),
                 file_weight,
