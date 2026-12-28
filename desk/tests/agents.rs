@@ -791,3 +791,106 @@ fn dọn_theo_dõi_kể_cả_khi_phiên_đã_bị_gỡ_trước_đó() -> TestRe
     assert!(runtime.branches.start_of(&root).is_err());
     Ok(())
 }
+
+#[test]
+fn kênh_claude_chỉ_nhận_sửa_tệp_khi_hook_được_bật() -> TestResult {
+    use flow_desk::agent_hooks::HookConfiguration;
+    use std::os::unix::fs::PermissionsExt;
+    const FIXTURE: &str = "FLOW_TEST_CLAUDE_IMPACT";
+    if std::env::var_os("FLOW_TEST_DETACH_HOOK").is_some() {
+        use std::os::unix::process::CommandExt;
+        nix::unistd::setsid()?;
+        return Err(Command::new(env!("CARGO_BIN_EXE_flow-desk"))
+            .args(["--flow-agent-hook", "tool_progress"])
+            .exec()
+            .into());
+    }
+    let Some(home) = std::env::var_os(FIXTURE) else {
+        let dir = TempDir::new()?;
+        let home = dir.path().canonicalize()?.join("fixture");
+        let result = Command::new(std::env::current_exe()?)
+            .args([
+                "--exact",
+                "kênh_claude_chỉ_nhận_sửa_tệp_khi_hook_được_bật",
+                "--nocapture",
+            ])
+            .env("HOME", &home)
+            .env(FIXTURE, &home)
+            .status()?;
+        assert!(result.success());
+        return Ok(());
+    };
+    let home = PathBuf::from(home);
+    fs::create_dir(&home)?;
+    let root = home.join("work");
+    fs::create_dir(&root)?;
+    fs::write(root.join("sample.txt"), "before-private\n")?;
+    let state = home.join("hook.jsonl");
+    let supervisor =
+        AgentSupervisor::with_hook_state(Arc::new(Supervisor::new(16384)), state.clone());
+    let config = HookConfiguration::new(home.clone(), std::env::current_exe()?);
+    let binary = home.join("claude");
+    let target = std::env::current_exe()?.display().to_string();
+    fs::write(
+        &binary,
+        format!(
+            r#"#!/bin/sh
+set -eu
+if [ -z "$FLOW_CLAUDE_IMPACT" ]; then exec sleep 20; fi
+notify() {{
+printf '{{"hook_event_name":"%s","session_id":"12345678-abcd-4321-aaaa-123456789abc","tool_use_id":"%s","cwd":"%s","tool_name":"%s","tool_input":%s,"tool_response":{{"private":"never-save"}}}}' "$1" "$2" "$PWD" "$3" "$4" | FLOW_TEST_DETACH_HOOK=1 '{target}' --exact kênh_claude_chỉ_nhận_sửa_tệp_khi_hook_được_bật
+}}
+edit='{{"file_path":"'"$PWD"'/sample.txt","old_string":"before-private","new_string":"after-private"}}'
+write='{{"file_path":"'"$PWD"'/new.txt","content":"created-private\n"}}'
+notify PreToolUse first Edit "$edit"
+echo after-private >sample.txt
+notify PostToolUse first Edit "$edit"
+notify PreToolUse missing Write '{{"file_path":"'"$PWD"'/lost.txt","content":"lost\n"}}'
+notify PreToolUse second Write "$write"
+notify PostToolUse missing Write '{{"file_path":"'"$PWD"'/lost.txt","content":"lost\n"}}'
+echo created-private >new.txt
+notify PostToolUse second Write "$write"
+notify PreToolUse skipped Bash '{{"command":"never-save"}}'
+touch ready
+while [ ! -f again ]; do sleep 0.05; done
+notify PreToolUse third Write "$write"
+touch finished
+exec sleep 20
+"#
+        ),
+    )?;
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))?;
+    let mut definition = AgentDefinition::new("fixture", &binary, "Anthropic");
+    definition.enabled = true;
+    let first = supervisor.start(&definition, "main".into(), &root)?;
+    assert!(!supervisor.session(first).unwrap().session_diff);
+    supervisor.stop(first)?;
+    config.set("claude", true)?;
+    let id = supervisor.start(&definition, "main".into(), &root)?;
+    let info = supervisor.session(id).unwrap();
+    assert!(!info.codex_stdio && info.session_diff);
+    let wait = |name: &str| {
+        for _ in 0..200 {
+            if root.join(name).exists() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+        panic!("missing marker {name}");
+    };
+    wait("ready");
+    let diff = supervisor.session_diff(id, &root)?;
+    assert_eq!(diff.files.len(), 2);
+    assert_eq!(diff.files[0].status, Some("added"));
+    assert_eq!(diff.files[1].added, [(1, "after-private".into())]);
+    assert!(supervisor.session_diff(id, &home).is_err());
+    let log = fs::read_to_string(&state)?;
+    assert!(!log.contains("private") && !log.contains("never-save") && !log.contains("sample.txt"));
+    assert!(log.contains("tool_progress"));
+    config.set("claude", false)?;
+    fs::write(root.join("again"), "")?;
+    wait("finished");
+    assert!(supervisor.session_diff(id, &root).is_err());
+    supervisor.stop(id)?;
+    Ok(())
+}

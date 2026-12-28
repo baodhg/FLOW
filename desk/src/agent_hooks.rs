@@ -611,6 +611,12 @@ pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()
         Some(Value::String(id)) if is_session_id(id) => source.map(|_| id.clone()),
         _ => Some(REDACTED.to_owned()),
     };
+    if event == "tool_progress"
+        && family == Some("claude")
+        && let Err(error) = crate::session_impact::forward_claude(&session, &payload)
+    {
+        eprintln!("Claude file change not verified: {error}");
+    }
     let question = || question_from_payload(&payload);
     let activity = activity_from_hook(event, question).ok_or_else(|| {
         std::io::Error::new(std::io::ErrorKind::InvalidInput, "unknown hook event")

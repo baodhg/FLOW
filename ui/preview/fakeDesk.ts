@@ -74,7 +74,7 @@ let agents: AgentList = {
 
 let nextSession = 8;
 let sessions: AgentSession[] = [
-  { id: 1, name: "claude", provider: "Anthropic", family: "claude", branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, source: "hook", source_reason: null, question: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
+  { id: 1, name: "claude", provider: "Anthropic", family: "claude", session_diff: true, branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: true, state: "running", exit_code: null, running_seconds: 312, error: null, source: "hook", source_reason: null, question: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
   { id: 2, name: "codex", provider: "OpenAI", family: "codex", codex_stdio: true, branch: "feat/agent-model-catalog", worktree: TREES[2]!, owns_worktree: true, state: "waiting", exit_code: null, running_seconds: 95, error: null, source: "hook", source_reason: null, question: "Cho phép chạy npm test?", agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
   { id: 3, name: "claude", provider: "Anthropic", family: "claude", branch: "main", worktree: ROOT, owns_worktree: false, state: "exited", exit_code: 0, running_seconds: 40, error: null, source: "guess", source_reason: "no_hook", question: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
   { id: 4, name: "codex", provider: "OpenAI", family: "codex", codex_stdio: true, branch: "feat/activity-panel", worktree: TREES[1]!, owns_worktree: false, state: "running", exit_code: null, running_seconds: 128, error: null, source: "guess", source_reason: "no_hook", question: null, agent_session_id: null, resumed_from: null, resumed_title: null, has_started: true, setup: null, archive: null },
@@ -241,7 +241,11 @@ const handlers: Record<string, Handler> = {
   worktree_directory: () => "/preview/worktrees",
   choose_worktree_directory: () => "/preview/worktrees",
   read_session_diff: ({ id }) => ({
-    files: id === 4 ? [{ path: "src/settings.ts", removed: [[12, "timeout: 30,"]], added: [[12, "timeout: 60,"]], problem: null }]
+    files: id === 1 ? [
+      { path: "src/login.ts", status: "modified", removed: [[8, "return retry(3);"]], added: [[8, "return retry(5);"], [9, "log.info(\"retry\");"]], problem: null },
+      { path: "src/session/token.ts", status: "added", removed: [], added: [[1, "export const TOKEN_TTL = 900;"]], problem: null },
+      { path: "src/session/store.ts", status: "renamed", removed: [], added: [[3, "export const store = new Map();"]], problem: null },
+    ] : id === 4 ? [{ path: "src/settings.ts", removed: [[12, "timeout: 30,"]], added: [[12, "timeout: 60,"]], problem: null }]
       : id === 2 ? [{ path: "src/settings.ts", removed: [[24, 'permission: "ask",']], added: [[24, 'permission: "auto",']], problem: null }] : [],
     omitted: 0,
   }),

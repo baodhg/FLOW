@@ -1,6 +1,6 @@
 import type { AgentSession, ChangedFile, SessionDiff, WorktreeChoice } from "./core";
 
-type Session = Pick<AgentSession, "id" | "name" | "worktree" | "codex_stdio">;
+type Session = Pick<AgentSession, "id" | "name" | "worktree" | "codex_stdio" | "session_diff">;
 type Tree = Pick<WorktreeChoice, "id" | "path" | "repository_root" | "branch">;
 
 export interface DiffSource {
@@ -18,7 +18,7 @@ export function diffSources(id: number, selected: string, sessions: Session[], t
   const sources: DiffSource[] = [];
   for (const session of sessions) {
     const tree = allowed.get(session.worktree);
-    if (!session.codex_stdio || !tree || tree.id === null) continue;
+    if (!(session.session_diff ?? session.codex_stdio) || !tree || tree.id === null) continue;
     sources.push({ id: session.id, name: session.name, worktree: tree.id, path: tree.path, branch: tree.branch ?? tree.path });
   }
   const active = sources.find((source) => source.id === id && source.worktree === selected);
@@ -41,7 +41,7 @@ export function sessionRows(id: number, files: SessionDiff["files"], changes: Ch
   const rows: SessionRow[] = files.map((file) => {
     const entry = git.get(file.path);
     git.delete(file.path);
-    return { path: file.path, status: entry?.status ?? "modified", sessions: entry?.sessions ?? [], verified: file };
+    return { path: file.path, status: file.status ?? entry?.status ?? "modified", sessions: entry?.sessions ?? [], verified: file };
   });
   for (const file of git.values()) {
     if (file.sessions.includes(id)) rows.push(file);
@@ -107,4 +107,16 @@ export function watchVisibleDiff<T>(visible: () => boolean, read: () => Promise<
   };
   void poll();
   return () => { cancelled = true; clearTimeout(timer); };
+}
+
+export function shareDiffReads<T>(load: (worktree: string) => Promise<T>) {
+  const pending = new Map<string, Promise<T>>();
+  return (worktree: string, revision: string) => {
+    const key = JSON.stringify([worktree, revision]);
+    const existing = pending.get(key);
+    if (existing) return existing;
+    const request = load(worktree).finally(() => pending.delete(key));
+    pending.set(key, request);
+    return request;
+  };
 }

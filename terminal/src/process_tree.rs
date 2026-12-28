@@ -275,6 +275,32 @@ pub(crate) fn parse_process_field(value: Option<&str>, name: &str) -> Result<u32
         .map_err(|_| TerminalError(format!("could not parse process {name}")))
 }
 
+pub fn belongs_to_terminal(leader: u32, peer: u32) -> bool {
+    if leader <= 1 || peer <= 1 || session_of(leader) != Some(leader) {
+        return false;
+    }
+    if session_of(peer) == Some(leader) {
+        return true;
+    }
+    let Ok(processes) = process_snapshot() else {
+        return false;
+    };
+    let mut current = peer;
+    for _ in 0..64 {
+        let Some(process) = processes.iter().find(|p| p.pid == current) else {
+            return false;
+        };
+        current = process.parent_pid;
+        if current == leader {
+            return true;
+        }
+        if current <= 1 {
+            return false;
+        }
+    }
+    false
+}
+
 fn session_of(pid: u32) -> Option<u32> {
     getsid(Some(Pid::from_raw(pid as i32)))
         .ok()

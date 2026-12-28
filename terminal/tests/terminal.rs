@@ -76,6 +76,18 @@ fn đóng_terminal_dừng_tiến_trình_đã_tách_phiên() -> TestResult {
     );
     terminal.write_all(command.as_bytes())?;
     let pids = wait_for_pids(&pid_file, 2)?;
+    let other = supervisor.open(TerminalConfig::new(directory.path()).shell("/bin/sh"))?;
+    for &pid in &pids {
+        assert!(flow_terminal::belongs_to_terminal(
+            terminal.process_id()?,
+            pid
+        ));
+        assert!(!flow_terminal::belongs_to_terminal(
+            other.process_id()?,
+            pid
+        ));
+    }
+    other.close()?;
     terminal.close()?;
     for pid in pids {
         assert_process_stopped(pid)?;

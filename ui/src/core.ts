@@ -123,12 +123,13 @@ export interface AgentHealth {
 }
 
 export interface SessionDiff {
-  files: { path: string; added: [number, string][]; removed: [number, string][]; problem: string | null }[];
+  files: { path: string; status?: DiffFile["status"] | null; added: [number, string][]; removed: [number, string][]; problem: string | null }[];
   omitted: number;
 }
 
 export interface AgentSession {
   codex_stdio?: boolean;
+  session_diff?: boolean;
   recovery?: RecoveryAdvice | null;
   health?: AgentHealth | null;
   id: number;

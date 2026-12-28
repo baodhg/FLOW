@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::fmt::Display;
-use std::io::{BufReader, stdin};
+use std::io::{BufReader, Read, stdin};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -53,9 +53,18 @@ fn main() -> ExitCode {
             .and_then(|value| value.to_str())
             .unwrap_or("working");
         let mut payload = String::new();
-        if let Err(error) = std::io::Read::read_to_string(&mut stdin(), &mut payload) {
+        let limit = if event == "tool_progress" {
+            1024 * 1024
+        } else {
+            u64::MAX - 1
+        };
+        if let Err(error) = stdin().lock().take(limit + 1).read_to_string(&mut payload) {
             eprintln!("cannot read agent hook input: {error}");
             return ExitCode::FAILURE;
+        }
+        if payload.len() as u64 > limit {
+            eprintln!("agent hook input too large");
+            payload.clear();
         }
         return finish(flow_desk::agent_hooks::record_from_environment(
             &payload, event,

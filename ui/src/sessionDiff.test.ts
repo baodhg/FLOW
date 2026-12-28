@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diffSources, toggleSource } from "./sessionDiff.ts";
+import { diffSources, toggleSource, sessionRows } from "./sessionDiff.ts";
 
 const sessions = [
   { id: 11, name: "codex", worktree: "/x", codex_stdio: true },
@@ -98,4 +98,44 @@ test("đọc lại cùng tệp khi đang xem, dừng khi ẩn hoặc đóng và 
   t.mock.timers.tick(3000);
   assert.deepEqual(values, [1, 2]);
   assert.equal(reads, 3);
+});
+
+test("bốn phiên cùng cây và mốc chỉ đọc Git một lần, không giữ kết quả khi đã xong", async () => {
+  const { shareDiffReads } = await import("./sessionDiff.ts");
+  let calls = 0;
+  const read = shareDiffReads(async (tree: string) => tree + ++calls);
+  const all = Array.from({ length: 4 }, () => read("x", "rev1"));
+  assert.deepEqual(await Promise.all(all), ["x1", "x1", "x1", "x1"]);
+  assert.equal(await read("x", "rev1"), "x2");
+});
+
+test("không chia sẻ giữa cây, mốc hoặc bảng khác và không giữ lỗi", async () => {
+  const { shareDiffReads } = await import("./sessionDiff.ts");
+  let calls = 0;
+  const load = async (_tree: string) => {
+    if (++calls === 1) throw new Error("offline");
+    return calls;
+  };
+  const read = shareDiffReads(load);
+  const bad = Promise.allSettled([read("x", "1"), read("x", "1")]);
+  const other = [read("y", "1"), read("x", "2"), shareDiffReads(load)("x", "1")];
+  assert.deepEqual((await bad).map((entry) => entry.status), ["rejected", "rejected"]);
+  assert.deepEqual(await Promise.all(other), [2, 3, 4]);
+  assert.equal(await read("x", "1"), 5);
+});
+
+test("giữ loại thay đổi của phiên khi Git đã sạch hoặc thấy tệp chưa theo dõi", () => {
+  const files = (["deleted", "renamed", "added"] as const).map((status) => ({
+    path: status, status, added: [], removed: [], problem: null,
+  }));
+  const rows = sessionRows(11, files, [{ path: "added", status: "untracked", changed_at: 0, sessions: [] }]);
+  assert.deepEqual(rows.map((row) => row.status), ["deleted", "renamed", "added"]);
+});
+
+test("Claude có kênh sửa tệp dùng chung bảng theo phiên với Codex", () => {
+  const claude = {id: 19, name: "claude", worktree: "/x", codex_stdio: false, session_diff: true};
+  const selected = diffSources(19, ".", [claude, ...sessions], trees);
+  assert.equal(selected?.active.id, 19);
+  assert.deepEqual(selected?.others.map(s => s.id), [11,12,13]);
+  assert.equal(diffSources(19, ".", [{...claude,session_diff:false}], trees), undefined);
 });

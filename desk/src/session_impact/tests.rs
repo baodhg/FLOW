@@ -34,7 +34,7 @@ fn edit(
             params["item"] = json!({"id":"op","type":"fileChange","status":if method=="item/started"{"inProgress"}else{"completed"},"changes":[{"path":root.join(PATH),"kind":{"type":"update"},"diff":diff}]});
         }
         link.event(&json!({"method":method,"params":params}), |_| {
-            Ok(after.to_owned())
+            Ok(Some(after.to_owned()))
         })?;
     }
     Ok(())
@@ -234,4 +234,383 @@ fn bảng_diff_tách_đúng_dòng_xóa_và_thêm_giữa_hai_tab() {
     let changed = registry.diff(1, &root).unwrap();
     assert!(changed.files[0].problem.is_some());
     assert!(changed.files[0].added.is_empty() && changed.files[0].removed.is_empty());
+}
+
+fn file_event(
+    link: &mut Link,
+    changes: Value,
+    read: impl FnMut(&str) -> Result<Option<String>, Failure>,
+) -> Result<usize, Failure> {
+    thread_event(link, "a", changes, read)
+}
+
+fn thread_event(
+    link: &mut Link,
+    thread: &str,
+    changes: Value,
+    read: impl FnMut(&str) -> Result<Option<String>, Failure>,
+) -> Result<usize, Failure> {
+    link.event(
+        &json!({"method":"turn/started","params":{"threadId":thread,"turn":{"id":"t"}}}),
+        |_| panic!(),
+    )?;
+    let event = |method: &str, status: &str| json!({"method":method,"params":{"threadId":thread,"turnId":"t","item":{"type":"fileChange","id":"i","status":status,"changes":changes}}});
+    link.event(&event("item/started", "inProgress"), |_| panic!())?;
+    link.event(&event("item/completed", "completed"), read)
+}
+
+#[test]
+fn chuyển_tệp_kèm_sửa_không_nhận_công_dòng_giữ_nguyên() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let registry = SessionImpactRegistry::default();
+    let mut a = registry.join(1, &root).unwrap();
+    a.track("a", PATH, BASE).unwrap();
+    a.track("a", "new.txt", None).unwrap();
+    let dest = root.join("new.txt");
+    std::fs::write(&dest, FIRST).unwrap();
+    let patch = format!(
+        "@@ -1,2 +1,2 @@\n-one\n+ONE\n two\n\n\nMoved to: {}",
+        dest.display()
+    );
+    let changes =
+        json!([{"path":root.join(PATH),"kind":{"type":"update","move_path":dest},"diff":patch}]);
+    assert_eq!(file_event(&mut a, changes, |p| snapshot(&root, p)), Ok(2));
+    let report = registry.diff(1, &root).unwrap();
+    assert_eq!(report.files[0].status, Some("renamed"));
+    assert_eq!(report.files[1].status, Some("deleted"));
+    assert_eq!(report.files[0].added, [(1, "ONE".to_owned())]);
+    assert_eq!(report.files[1].removed, [(1, "one".to_owned())]);
+    assert_eq!(a.review("new.txt", FIRST).unwrap().lines, [1]);
+}
+
+#[test]
+fn xóa_phải_mất_tệp_và_không_nhầm_với_tệp_trống() {
+    for present in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let registry = SessionImpactRegistry::default();
+        let mut a = registry.join(1, &root).unwrap();
+        a.track("a", PATH, BASE).unwrap();
+        if present {
+            std::fs::write(root.join(PATH), "").unwrap();
+        }
+        let changes = json!([{"path":root.join(PATH),"kind":{"type":"delete"},"diff":BASE}]);
+        let result = file_event(&mut a, changes, |p| snapshot(&root, p));
+        if present {
+            assert_eq!(result, Err(Failure::Revision));
+        } else {
+            assert_eq!(result, Ok(1));
+            assert_eq!(registry.diff(1, &root).unwrap().files[0].removed.len(), 2);
+            std::fs::write(root.join(PATH), "").unwrap();
+            assert!(registry.diff(1, &root).unwrap().files[0].problem.is_some());
+        }
+    }
+}
+
+#[test]
+fn không_chấp_nhận_đích_chưa_đăng_ký_hoặc_đi_qua_liên_kết() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let registry = SessionImpactRegistry::default();
+    let mut a = registry.join(1, &root).unwrap();
+    a.track("a", PATH, BASE).unwrap();
+    let changes = json!([{"path":root.join(PATH),"kind":{"type":"update","move_path":root.join("other.txt")},"diff":"invalid"}]);
+    assert_eq!(
+        file_event(&mut a, changes, |_| panic!()),
+        Err(Failure::Path)
+    );
+    std::os::unix::fs::symlink(&root, root.join("alias")).unwrap();
+    for path in [
+        "alias/missing.txt",
+        "unknown/missing.txt",
+        ".env",
+        "../outside",
+    ] {
+        assert!(snapshot(&root, path).is_err());
+    }
+}
+
+#[test]
+fn chuyển_nguyên_tệp_và_tạo_tệp_trống_vẫn_có_trạng_thái_dù_không_có_dòng() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let registry = SessionImpactRegistry::default();
+    let mut a = registry.join(1, &root).unwrap();
+    a.track("a", PATH, BASE).unwrap();
+    a.track("a", "new.txt", None).unwrap();
+    a.track("a", "empty.txt", None).unwrap();
+    let dest = root.join("new.txt");
+    std::fs::write(&dest, BASE).unwrap();
+    std::fs::write(root.join("empty.txt"), "").unwrap();
+    let changes = json!([
+        {"path":root.join(PATH),"kind":{"type":"update","move_path":dest},"diff":format!("\n\nMoved to: {}",dest.display())},
+        {"path":root.join("empty.txt"),"kind":{"type":"add"},"diff":""}
+    ]);
+    assert_eq!(file_event(&mut a, changes, |p| snapshot(&root, p)), Ok(3));
+    let report = registry.diff(1, &root).unwrap();
+    assert_eq!(
+        report
+            .files
+            .iter()
+            .map(|file| file.status)
+            .collect::<Vec<_>>(),
+        [Some("added"), Some("renamed"), Some("deleted")]
+    );
+    assert!(
+        report
+            .files
+            .iter()
+            .all(|file| file.added.is_empty() && file.removed.is_empty() && file.problem.is_none())
+    );
+}
+
+#[test]
+fn nội_dung_tạo_sai_không_ghi_một_phần_lô() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let registry = SessionImpactRegistry::default();
+    let mut a = registry.join(1, &root).unwrap();
+    a.track("a", "a.txt", None).unwrap();
+    a.track("a", "b.txt", None).unwrap();
+    let changes = json!([
+        {"path":root.join("a.txt"),"kind":{"type":"add"},"diff":BASE},
+        {"path":root.join("b.txt"),"kind":{"type":"add"},"diff":FIRST}
+    ]);
+    assert_eq!(
+        file_event(&mut a, changes, |_| Ok(Some(BASE.into()))),
+        Err(Failure::Patch)
+    );
+    assert_eq!(registry.diff(1, &root).err(), Some(Failure::HistoryReset));
+    a.track("a", "a.txt", None).unwrap();
+    assert!(registry.diff(1, &root).unwrap().files.is_empty());
+}
+
+#[test]
+fn chuyển_tệp_tự_theo_dòng_còn_thuộc_phiên_và_từ_chối_phiên_khác() {
+    for registered in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let registry = SessionImpactRegistry::default();
+        let mut editor = registry.join(1, &root).unwrap();
+        let mut mover = registry.join(2, &root).unwrap();
+        let path = "dest.txt";
+        editor.track("b", PATH, BASE).unwrap();
+        mover.track("a", PATH, BASE).unwrap();
+        mover.track("a", path, None).unwrap();
+        if registered {
+            editor.track("b", path, None).unwrap();
+        }
+        edit(&mut editor, "b", &root, true, FIRST).unwrap();
+        let dest = root.join(path);
+        let moved = "ONE\nONE\nTWO\n";
+        std::fs::write(&dest, moved).unwrap();
+        let patch = format!(
+            "@@ -1,2 +1,3 @@\n+ONE\n ONE\n-two\n+TWO\n\n\nMoved to: {}",
+            dest.display()
+        );
+        let changes = json!([{"path":root.join(PATH),"kind":{"type":"update","move_path":dest},"diff":patch}]);
+        assert_eq!(
+            file_event(&mut mover, changes, |p| snapshot(&root, p)),
+            Ok(2)
+        );
+        assert_eq!(mover.review(path, moved).unwrap().lines, [1, 3]);
+        assert!(editor.review(PATH, None).unwrap().lines.is_empty());
+        let mut outsider = registry.join(3, &root).unwrap();
+        outsider.track("c", PATH, None).unwrap();
+        assert!(outsider.follow(path, false).is_err());
+        assert!(outsider.follow(path, true).is_err());
+        assert!(outsider.review(path, moved).is_err());
+        assert!(registry.diff(3, &root).unwrap().files.is_empty());
+        let report = registry.diff(1, &root).unwrap();
+        let file = report.files.iter().find(|file| file.path == path).unwrap();
+        editor.follow(path, false).unwrap();
+        assert_eq!(editor.review(path, moved).unwrap().lines, [2]);
+        assert_eq!(editor.registered(path), registered);
+        assert_eq!(file.status, Some("modified"));
+        assert_eq!(file.added, [(2, "ONE".into())]);
+        std::fs::write(&dest, BASE).unwrap();
+        assert!(
+            registry
+                .diff(1, &root)
+                .unwrap()
+                .files
+                .iter()
+                .any(|file| file.path == path && file.problem.is_some())
+        );
+    }
+}
+
+#[test]
+fn chuyển_hai_lần_rồi_ghi_đè_thì_chỉ_còn_tác_giả_cuối() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let registry = SessionImpactRegistry::default();
+    let mut editor = registry.join(1, &root).unwrap();
+    editor.track("b", PATH, BASE).unwrap();
+    edit(&mut editor, "b", &root, true, FIRST).unwrap();
+    for (id, thread, source, target) in [
+        (2, "c", PATH, "middle.txt"),
+        (3, "d", "middle.txt", "end.txt"),
+    ] {
+        let mut mover = registry.join(id, &root).unwrap();
+        mover.track(thread, source, FIRST).unwrap();
+        mover.track(thread, target, None).unwrap();
+
+        let dest = root.join(target);
+        let changes = json!([{"path":root.join(source),"kind":{"type":"update","move_path":dest},"diff":format!("\n\nMoved to: {}",dest.display())}]);
+        assert_eq!(
+            thread_event(&mut mover, thread, changes, |path| Ok(
+                (path == target).then(|| FIRST.to_owned())
+            )),
+            Ok(2)
+        );
+        assert_eq!(editor.review(target, FIRST).unwrap().lines, [1]);
+        assert!(mover.review(target, FIRST).unwrap().lines.is_empty());
+    }
+    let mut writer = registry.join(4, &root).unwrap();
+    writer.track("e", "end.txt", FIRST).unwrap();
+    let changes = json!([{"path":root.join("end.txt"),"kind":{"type":"update"},"diff":"@@ -1,2 +1,2 @@\n-ONE\n+new\n two\n"}]);
+    let now = "new\ntwo\n";
+    assert_eq!(
+        thread_event(&mut writer, "e", changes, |_| Ok(Some(now.into()))),
+        Ok(1)
+    );
+    assert_eq!(writer.review("end.txt", now).unwrap().lines, [1]);
+    assert!(editor.follow("end.txt", false).is_err());
+    assert!(editor.review("end.txt", now).is_err());
+    assert_eq!(
+        editor.review(PATH, None).unwrap().history,
+        ["- one", "+ ONE"]
+    );
+    assert_eq!(registry.diff(1, &root).unwrap().files.len(), 1);
+}
+
+#[test]
+fn chỉ_tự_theo_đích_vắng_từ_nguồn_đã_đăng_ký() {
+    for (target, exists, allowed) in [
+        ("dest.txt", false, true),
+        ("taken.txt", true, false),
+        ("../other.txt", false, false),
+        (".env", false, false),
+        ("alias/file.txt", false, false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let registry = SessionImpactRegistry::default();
+        let mut mover = registry.join(1, &root).unwrap();
+        mover.track("a", PATH, BASE).unwrap();
+        std::os::unix::fs::symlink(&root, root.join("alias")).unwrap();
+        let dest = root.join(target);
+        if exists {
+            std::fs::write(&dest, "").unwrap();
+        }
+        let changes = json!([{"path":root.join(PATH),"kind":{"type":"update","move_path":dest},"diff":format!("\n\nMoved to: {}",dest.display())}]);
+        let result = file_event(&mut mover, changes, |path| {
+            assert!(allowed);
+            Ok((path == target).then(|| BASE.to_owned()))
+        });
+        if allowed {
+            assert_eq!(result, Ok(2));
+            assert_eq!(
+                mover.review(target, BASE).unwrap().history,
+                ["Moved from: sample.txt"]
+            );
+        } else {
+            assert!(result.is_err());
+            assert!(!mover.registered(target));
+        }
+    }
+}
+
+#[test]
+fn sửa_tiếp_đích_chưa_xem_diff_không_cần_đăng_ký_lại() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let registry = SessionImpactRegistry::default();
+    let mut editor = registry.join(1, &root).unwrap();
+    let mut mover = registry.join(2, &root).unwrap();
+    editor.track("b", PATH, BASE).unwrap();
+    mover.track("a", PATH, BASE).unwrap();
+    edit(&mut editor, "b", &root, true, FIRST).unwrap();
+    let dest = root.join("new.txt");
+    let changes = json!([{"path":root.join(PATH),"kind":{"type":"update","move_path":dest},"diff":format!("\n\nMoved to: {}",dest.display())}]);
+    file_event(&mut mover, changes, |path| {
+        Ok((path == "new.txt").then(|| FIRST.into()))
+    })
+    .unwrap();
+    let update = json!([{"path":dest,"kind":{"type":"update"},"diff":"@@ -1,2 +1,2 @@\n ONE\n-two\n+TWO\n"}]);
+    assert_eq!(
+        thread_event(&mut editor, "b", update, |_| Ok(Some(BOTH.into()))),
+        Ok(1)
+    );
+    assert_eq!(editor.review("new.txt", BOTH).unwrap().lines, [1, 2]);
+    assert!(mover.review("new.txt", BOTH).unwrap().lines.is_empty());
+}
+
+#[test]
+fn tự_lấy_mốc_cả_lô_tạo_xóa_chuyển_không_cần_đăng_ký() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let registry = SessionImpactRegistry::default();
+    let mut link = registry.join(1, &root).unwrap();
+    std::fs::write(root.join(PATH), BASE).unwrap();
+    std::fs::write(root.join("old.txt"), FIRST).unwrap();
+    let dest = root.join("dest.txt");
+    let changes = json!([
+        {"kind":{"type":"delete"},"path":root.join("old.txt"),"diff":FIRST},
+        {"kind":{"type":"add"},"path":root.join("created.txt"),"diff":"new\n"},
+        {"kind":{"type":"update","move_path":dest},"path":root.join(PATH),"diff":format!("\n\nMoved to: {}",dest.display())}
+    ]);
+    link.event(
+        &json!({"method":"turn/started","params":{"threadId":"a","turn":{"id":"t"}}}),
+        |_| panic!(),
+    )
+    .unwrap();
+    let event = |method: &str, status: &str| json!({"method":method,"params":{"threadId":"a","turnId":"t","item":{"id":"i","type":"fileChange","status":status,"changes":changes}}});
+    link.event(&event("item/started", "inProgress"), |path| {
+        snapshot(&root, path)
+    })
+    .unwrap();
+    assert!(registry.diff(1, &root).unwrap().files.is_empty());
+    std::fs::remove_file(root.join("old.txt")).unwrap();
+    std::fs::write(root.join("created.txt"), "new\n").unwrap();
+    std::fs::rename(root.join(PATH), &dest).unwrap();
+    assert_eq!(
+        link.event(&event("item/completed", "completed"), |path| snapshot(
+            &root, path
+        )),
+        Ok(4)
+    );
+    let diff = registry.diff(1, &root).unwrap();
+    assert_eq!(diff.files.len(), 4);
+    assert!(diff.files.iter().all(|file| file.problem.is_none()));
+    assert_eq!(
+        link.review("old.txt", None).unwrap().history,
+        ["Deleted file", "- ONE", "- two"]
+    );
+    assert_eq!(link.review("created.txt", "new\n").unwrap().lines, [1]);
+}
+
+#[test]
+fn không_tự_đọc_đường_dẫn_cấm_hoặc_sự_kiện_sai_lượt() {
+    for (name, turn) in [
+        ("../out", "t"),
+        (".env", "t"),
+        ("a/../b", "t"),
+        (PATH, "wrong"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let registry = SessionImpactRegistry::default();
+        let mut link = registry.join(1, &root).unwrap();
+        link.event(
+            &json!({"method":"turn/started","params":{"threadId":"a","turn":{"id":"t"}}}),
+            |_| panic!(),
+        )
+        .unwrap();
+        let frame = json!({"method":"item/started","params":{"threadId":"a","turnId":turn,"item":{"type":"fileChange","id":"op","status":"inProgress","changes":[{"kind":{"type":"update"},"path":root.join(name),"diff":"invalid"}]}}});
+        assert!(link.event(&frame, |_| panic!()).is_err());
+        assert!(!link.tracking());
+    }
 }

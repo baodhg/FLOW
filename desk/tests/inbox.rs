@@ -54,6 +54,7 @@ impl Home {
 fn session(id: u64, worktree: &str, state: &str) -> AgentSessionInfo {
     AgentSessionInfo {
         codex_stdio: false,
+        session_diff: false,
         selection: Default::default(),
         id,
         name: "claude".to_owned(),

@@ -848,7 +848,7 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 - **Thao tác sửa** (`Operation`) gồm mã phiên, lượt và thao tác do bộ điều phối ánh xạ. Mã công cụ có thể trùng giữa hai phiên.
 - **Đích** (`Target`) gồm mã duy nhất cho một vòng đời worktree trong bộ nhớ và đường dẫn tương đối. Cây tạo lại phải cấp mã khác.
 - **Phiên bản** (`revision`) là số thứ tự tăng từng đơn vị theo đích, bắt đầu từ 1. Khoảng dòng trong `Edit` tính từ 0, không gồm điểm kết thúc. Truy vấn người sửa dùng số dòng tính từ 1.
-- **Luồng thay đổi trực tiếp** (`LiveImpact`) ghép phiên Desk với hội thoại Codex và các đích được phép theo dõi. Hai phiên cùng theo dõi một đích dùng chung mốc nội dung đã xác minh gần nhất.
+- **Luồng thay đổi trực tiếp** (`LiveImpact`) ghép phiên Desk với hội thoại của agent và các đích được phép theo dõi. Hai phiên cùng theo dõi một đích dùng chung mốc nội dung đã xác minh gần nhất.
 - **Phiên Codex qua stdio** (`codex_stdio`) là tùy chọn cho một lần gọi `create_agent_session`. Mặc định là `false`. Khi bật, Desk chạy Codex App Server qua hai đường ống riêng. Terminal hiển thị hội thoại và nhận lệnh cục bộ.
 - **Nhật ký chung theo thư mục** (`SessionImpactRegistry`) giữ chuỗi phiên bản trong RAM của Desk cho các phiên stdio đang mở cùng thư mục. Mỗi phiên có danh sách tệp đăng ký và kết quả xem lại riêng. Trường `lines` là số dòng hiện còn hiệu lực, `history` là các dòng thêm và bỏ của chính phiên đó.
 
@@ -862,9 +862,19 @@ Trường `repository_root` trên mỗi cây là đường dẫn cây chính c�
 |---|---|---|
 | `WorktreeChoice.repository_root` | chuỗi | Đường dẫn cây chính hoặc thư mục thường |
 | `AgentSessionInfo.codex_stdio` | boolean | Phiên dùng Codex App Server qua stdio |
-| `SessionDiff.files` | danh sách `FileDiff` | Các tệp có thao tác trong nhật ký của phiên |
+| `AgentSessionInfo.session_diff` | boolean | Phiên hỗ trợ xem thay đổi theo tác giả qua Codex App Server hoặc kênh hook Claude còn hoạt động |
+| `SessionDiff.files` | danh sách `FileDiff` | Tệp có thao tác trong nhật ký của phiên hoặc đích chuyển đã xác minh còn dòng của phiên |
 | `SessionDiff.omitted` | số nguyên | Số tệp chưa trả vì vượt giới hạn |
 | `FileDiff.path` | chuỗi | Đường dẫn tương đối trong cây của phiên |
+| `FileDiff.status` | chuỗi hoặc null | Loại thay đổi theo phiên, `added`, `modified`, `deleted` hoặc `renamed`. Khi không xác minh được thì trả null |
 | `FileDiff.removed` | danh sách cặp | Số dòng từ 1 và nội dung bị xóa trên bản mốc |
 | `FileDiff.added` | danh sách cặp | Số dòng từ 1 và nội dung được thêm còn trên đĩa |
 | `FileDiff.problem` | chuỗi hoặc null | Lý do không thể hiển thị dòng, null khi đã xác minh |
+
+### Sự kiện sửa tệp trong bộ nhớ
+
+`ToolEdit` gắn một thao tác với hội thoại, lượt, mã gọi công cụ, giai đoạn, thư mục gốc và đường dẫn tuyệt đối. `TextChange` biểu diễn thay chuỗi (`Replace`) hoặc ghi toàn bộ nội dung (`Write`).
+
+`EditEvent` biểu diễn lúc bắt đầu hoặc kết thúc một lượt hoặc một thao tác sửa. `FilePatch` mang đường dẫn và phần thay đổi của tệp. `EditReceipt` đối chiếu mã luồng, lượt, thao tác và thư mục đã đăng ký. `CodexReceipt` là tên tương thích cho mã gọi cũ. Những kiểu này không bổ sung trường JSON công khai.
+
+Trong giao thức nội bộ của cầu nối stdio, `Track.text` và `Review.text` là nội dung tệp hoặc null nếu đường dẫn đã kiểm tra không tồn tại. `Event.after` ánh xạ mỗi đường dẫn tới cùng kiểu giá trị. Thiếu khóa là thiếu bằng chứng. Chuỗi rỗng chỉ tệp trống. `Follow.path` là đích tương đối trong cây của phiên. `Follow.editing` bằng false khi kiểm tra để xem, bằng true khi cần theo dõi lượt sửa tiếp theo.

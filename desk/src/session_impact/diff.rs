@@ -1,8 +1,9 @@
 use super::{Failure, Scope, SessionImpactRegistry, Target};
+use crate::edit_event::Action;
 use crate::impact::MAX_BYTES;
 use crate::live_impact::LiveImpact;
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 const FILE_LIMIT: usize = 16;
@@ -17,6 +18,7 @@ pub struct SessionDiff {
 #[derive(Serialize, Default)]
 pub struct FileDiff {
     pub path: String,
+    pub status: Option<&'static str>,
     pub added: Vec<(usize, String)>,
     pub removed: Vec<(usize, String)>,
     pub problem: Option<String>,
@@ -66,6 +68,7 @@ fn changes(
         added,
         removed,
         problem: None,
+        status: None,
     })
 }
 
@@ -92,12 +95,26 @@ impl SessionImpactRegistry {
             if generation.is_some_and(|value| value != state.generation) {
                 return Err(Failure::HistoryReset);
             }
-            let paths = state
-                .stream
-                .journal()
-                .history(Scope::Session(session))
-                .map(|e| e.path.clone())
-                .collect::<BTreeSet<_>>();
+            let mut paths = BTreeMap::new();
+            for entry in state.stream.journal().history(Scope::Session(session)) {
+                let status = paths.entry(entry.path.clone()).or_insert("modified");
+                match entry.action {
+                    Action::Update => {}
+                    Action::Create => *status = "added",
+                    Action::Delete | Action::MoveFrom(_) => *status = "deleted",
+                    Action::MoveTo(_) => *status = "renamed",
+                }
+            }
+            for path in state.stream.journal().move_destinations() {
+                if !paths.contains_key(path)
+                    && state
+                        .stream
+                        .journal()
+                        .owns_lines(session, Target { tree: 1, path })
+                {
+                    paths.insert(path.to_owned(), "modified");
+                }
+            }
             (state.revision, paths)
         };
         let mut report = SessionDiff {
@@ -106,29 +123,41 @@ impl SessionImpactRegistry {
         };
         let mut bytes = MAX_BYTES;
         let mut lines = ROW_LIMIT;
-        for path in paths.into_iter().take(FILE_LIMIT) {
-            let result = flow_local::workspace::read_snapshot(root, &path)
-                .map_err(|_| Failure::Unverified)
-                .and_then(|text| {
-                    let state = group.state.lock().map_err(|_| Failure::Unverified)?;
-                    if state.revision != revision {
-                        return Err(Failure::Unverified);
-                    }
-                    changes(
-                        &state.stream,
-                        session,
-                        root,
-                        &path,
-                        &text,
-                        &mut bytes,
-                        &mut lines,
-                    )
-                });
-            report.files.push(result.unwrap_or_else(|reason| FileDiff {
-                path,
-                problem: Some(format!("{reason:?}")),
-                ..Default::default()
-            }));
+        for (path, status) in paths.into_iter().take(FILE_LIMIT) {
+            let result = super::snapshot(root, &path).and_then(|text| {
+                let state = group.state.lock().map_err(|_| Failure::Unverified)?;
+                if state.revision != revision {
+                    return Err(Failure::Unverified);
+                }
+                if state
+                    .stream
+                    .present(root.join(&path).to_str().ok_or(Failure::Path)?)
+                    != Some(text.is_some())
+                {
+                    return Err(Failure::Revision);
+                }
+                changes(
+                    &state.stream,
+                    session,
+                    root,
+                    &path,
+                    text.as_deref().unwrap_or_default(),
+                    &mut bytes,
+                    &mut lines,
+                )
+            });
+            report.files.push(
+                result
+                    .map(|mut file| {
+                        file.status = Some(status);
+                        file
+                    })
+                    .unwrap_or_else(|reason| FileDiff {
+                        path,
+                        problem: Some(format!("{reason:?}")),
+                        ..Default::default()
+                    }),
+            );
         }
         let current = root.symlink_metadata().map_err(|_| Failure::Unverified)?;
         let state = group.state.lock().map_err(|_| Failure::Unverified)?;
