@@ -938,3 +938,38 @@ fn đưa_hàm_đích_lên_vẫn_giữ_ca_thử_khớp_nhất_và_thứ_tự_đi�
     assert!(hits[0].score >= hits[1].score);
     assert_eq!(spans(&workspace, "parse_record_other")[0], (5, 9));
 }
+
+#[test]
+fn đưa_hàm_có_tham_số_kiểu_lên_trước_hai_ca_thử() {
+    for signature in [
+        "fn parse_record<T: Read>(input: T) {",
+        "fn parse_record<'a>(input: &'a str) {",
+    ] {
+        assert_eq!(
+            first_line_for_parse_record(signature, ""),
+            10,
+            "{signature}"
+        );
+    }
+}
+
+#[test]
+fn không_chọn_hàm_đích_khi_hàm_trùng_tên_có_tham_số_kiểu() {
+    let duplicate = format!("fn parse_record<T>(input: T) {{\n{}}}\n", body("copy", 12));
+    assert_eq!(
+        first_line_for_parse_record("fn parse_record() {", &duplicate),
+        1
+    );
+}
+
+fn first_line_for_parse_record(signature: &str, extra: &str) -> usize {
+    let root = TempDir::new().unwrap();
+    let text = format!(
+        "#[test]\nfn test_parse_record() {{\n    parse_record();\n}}\n#[test]\nfn parse_record_other() {{\n    setup();\n    parse_record();\n}}\n{signature}\n{}}}\n{extra}fn unused() {{\n{}}}\n",
+        body("work", 12),
+        body("more", 24)
+    );
+    write(root.path(), "src/reader.rs", &text);
+    let workspace = Workspace::scan(root.path()).unwrap();
+    search(&workspace.files, "parse record", 5)[0].start_line
+}

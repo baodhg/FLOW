@@ -358,7 +358,9 @@ fn rust_function<'a>(chunk: &Chunk<'a>) -> Option<(&'a str, bool)> {
     let at = chunk.declaration_line?;
     let lines = &chunk.file.lines;
     let (_, signature) = lines[at].split_once("fn ")?;
-    let (name, _) = signature.split_once('(')?;
+    let name = signature
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .next()?;
     let test = lines[chunk.start..at]
         .iter()
         .any(|line| line.trim() == "#[test]");
