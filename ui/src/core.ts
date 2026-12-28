@@ -395,6 +395,11 @@ export interface Check {
   steps_omitted: number;
 }
 
+export interface CommitCheck {
+  commit: string;
+  state: CheckState;
+}
+
 export interface PullNote {
   author: string | null;
   written_at: string | null;
@@ -692,6 +697,10 @@ interface Commands extends McpCommands, UsageCommands {
   read_history: { input: { worktree: string; path: string | null; limit: number; all_branches: boolean }; output: Success<{ commits: Commit[]; has_more: boolean }> };
   read_commit: { input: { worktree: string; commit: string; ignores_whitespace: boolean }; output: Success<CommitDetail> };
   read_pull_request: { input: { worktree: string }; output: PullRequests };
+  read_pull_watch: { input: undefined; output: boolean };
+  set_pull_watch: { input: { enabled: boolean }; output: boolean };
+  poll_pull_request: { input: { worktree: string }; output: PullRequests | null };
+  read_commit_checks: { input: { worktree: string; commits: string[] }; output: CommitCheck[] };
   create_pull_request: { input: { worktree: string; wanted: NewPullRequest }; output: number };
   merge_pull_request: { input: { worktree: string; number: number; head: string; method: MergeMethod }; output: null };
   open_pull_request: { input: { worktree: string; number: number; checks: { page: string | null } | null }; output: null };
@@ -773,6 +782,10 @@ export const readHistory = (worktree: string, path: string | null, limit: number
 export const readCommit = (worktree: string, commit: string, ignoresWhitespace: boolean) =>
   call("read_commit", { worktree, commit, ignores_whitespace: ignoresWhitespace });
 export const readPullRequest = (worktree: string) => call("read_pull_request", { worktree });
+export const readPullWatch = () => call("read_pull_watch");
+export const setPullWatch = (enabled: boolean) => call("set_pull_watch", { enabled });
+export const pollPullRequest = (worktree: string) => call("poll_pull_request", { worktree });
+export const readCommitChecks = (worktree: string, commits: string[]) => call("read_commit_checks", { worktree, commits });
 export const createPullRequest = (worktree: string, wanted: NewPullRequest) => call("create_pull_request", { worktree, wanted });
 export const mergePullRequest = (worktree: string, number: number, head: string, method: MergeMethod) => call("merge_pull_request", { worktree, number, head, method });
 export const openPullRequest = (worktree: string, number: number, checks: { page: string | null } | null = null) => call("open_pull_request", { worktree, number, checks });

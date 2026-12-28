@@ -285,6 +285,65 @@ fn merge_khoá_theo_commit_đã_xem_và_giữ_nguyên_lý_do_github_từ_chối(
 }
 
 #[test]
+fn chỉ_tự_đọc_pr_khi_nhánh_đã_có_trên_remote() {
+    let repo = Repo::new(ADDRESS);
+    repo.gh(&listed(&json!([pull(7, "OPEN")])), 0, "");
+    assert!(repo.with(|forge| forge.poll()).unwrap().is_none());
+    assert!(!repo.home.join("args").exists());
+    repo.git(&["update-ref", "refs/remotes/origin/feat/x", "HEAD"]);
+    let found = repo.with(|forge| forge.poll()).unwrap().unwrap();
+    assert_eq!(found.latest.unwrap().number, 7);
+}
+
+#[test]
+fn chỉ_tự_đọc_remote_trên_github_com() {
+    let watched = |repo: &Repo| Forge::watched(&repo.root, &[]).unwrap().is_some();
+    assert!(watched(&Repo::new(ADDRESS)));
+    assert!(watched(&Repo::new("https://GitHub.com/chu/kho")));
+    for address in ["git@gitlab.com:chu/kho.git", "/tmp/kho.git"] {
+        assert!(!watched(&Repo::new(address)), "{address}");
+    }
+    let repo = Repo::new(ADDRESS);
+    repo.git(&["remote", "remove", "origin"]);
+    assert!(!watched(&repo));
+}
+
+#[test]
+fn chỉ_hỏi_ci_của_commit_đã_push() {
+    let repo = Repo::new(ADDRESS);
+    let at = |name: &str| repo.git(&["rev-parse", name]).trim().to_owned();
+    let (pushed, local) = (at("main"), at("HEAD"));
+    let both = [pushed.clone(), local.clone()];
+    let ask = |commits: &[String]| repo.with(|forge| forge.commit_checks(commits));
+    assert_eq!(ask(&both), Ok(vec![]));
+    assert!(!repo.home.join("args").exists());
+
+    repo.git(&["update-ref", "refs/remotes/origin/main", "main"]);
+    let answer = json!({ "data": { "repository": {
+        "c0": { "oid": pushed, "statusCheckRollup": { "state": "PENDING" } },
+        "c1": null,
+        "c2": { "oid": local, "statusCheckRollup": null },
+    } } });
+    repo.gh(&answer.to_string(), 0, "");
+    let found = ask(&both).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        (&found[0].commit, found[0].state),
+        (&pushed, CheckState::Running)
+    );
+    let (_, input) = repo.sent();
+    let query = input["query"].as_str().unwrap();
+    assert!(
+        query.contains(&pushed) && !query.contains(&local),
+        "{query}"
+    );
+    for wrong in ["main", "--all", "\"}{x", ""] {
+        assert!(ask(&[wrong.to_owned()]).is_err(), "{wrong}");
+    }
+    assert!(ask(&vec![pushed; 101]).is_err());
+}
+
+#[test]
 fn chỉ_mở_trang_job_của_đúng_repo_còn_lại_mở_danh_sách_check() {
     let repo = Repo::new(ADDRESS);
     let page = |check: Option<&str>| repo.with(|forge| Ok(forge.check_page(3, check))).unwrap();

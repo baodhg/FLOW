@@ -12,6 +12,11 @@
 .lc-branch svg { flex: none; width: 14px; height: 14px; }
 .lc-branch b { min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .lc-branch small { flex: none; font: 600 11px var(--fl-font-code); }
+.fl-root .lc-pull { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; height: 28px; padding: 0 4px; border-radius: 8px; color: var(--fl-muted); font-size: 12.5px; text-align: left; }
+.fl-root .lc-pull:hover { background: var(--fl-sunken); }
+.lc-pull svg { flex: none; width: 14px; height: 14px; }
+.lc-pull > span { flex: none; }
+.lc-pull b { min-width: 0; overflow: hidden; color: var(--fl-ink); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .lc-root section { padding: 0 6px; }
 .lc-root ul { list-style: none; margin: 0; padding: 0; }
 .lc-title { display: flex; align-items: center; gap: 2px; min-height: 32px; padding-right: 8px; }

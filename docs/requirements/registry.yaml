@@ -2,7 +2,7 @@ requirements:
   - id: REQ-001
     title: Chạy được hoàn toàn offline
     decision: agreed
-    source: "Người dùng: ưu tiên chạy hoàn toàn offline. Người dùng ngày 2026-12-26 cho phép Desk kiểm tra bản mới, bật sẵn, tắt được"
+    source: "Người dùng: ưu tiên chạy hoàn toàn offline. Người dùng ngày 2026-12-26 cho phép Desk kiểm tra bản mới, bật sẵn, tắt được; ngày 2026-12-29 cho phép Desk tự đọc PR và CI theo ADR-0027, bật sẵn, tắt được"
     milestone: M2
     delivery: partial
     acceptance:
@@ -636,7 +636,7 @@ requirements:
   - id: REQ-049
     title: Làm các việc Git và PR ngay trong Desk
     decision: agreed
-    source: "Người dùng ngày 2026-12-28 duyệt toàn bộ danh sách chức năng Git và diff, gồm ghi tại máy và nối remote, và nêu FLOW phải thay thế được các tác vụ đó; ghi ở ADR-0026. Điều kiện nhận do agent đề xuất"
+    source: "Người dùng ngày 2026-12-28 duyệt toàn bộ danh sách chức năng Git và diff, gồm ghi tại máy và nối remote, và nêu FLOW phải thay thế được các tác vụ đó; ghi ở ADR-0026. Ngày 2026-12-29 cho Desk tự đọc PR và CI, ghi ở ADR-0027. Điều kiện nhận do agent đề xuất"
     milestone: later
     delivery: partial
     acceptance:
@@ -645,7 +645,8 @@ requirements:
       - Commit dùng tên tác giả, chữ ký và hook của người dùng. Nhánh hoặc nội dung đã stage khác bản vừa xem thì từ chối.
       - Bỏ thay đổi phải hỏi lại và hoàn tác được. Tệp đã đổi tiếp sau khi bỏ thì từ chối hoàn tác để không ghi đè.
       - Tệp giống bí mật không nằm trong Stage tất cả. Dòng đã che, dòng chưa rõ tác giả và tệp đoán theo giờ sửa không stage theo agent và được đếm.
-      - Mỗi việc chỉ chạy khi người dùng bấm. Không force push, không reset hard.
+      - Mỗi việc chỉ chạy khi người dùng bấm, trừ đọc PR và CI theo ADR-0027. Không force push, không reset hard.
+      - Dưới tên nhánh hiện PR kèm trạng thái và số check đã đạt; mỗi commit đã push trong Lịch sử có dấu CI. Tự đọc lại khi check đang chạy và cửa sổ đang hiện. Tắt được trong Cài đặt; tắt thì lõi không gọi GitHub.
       - Tạo và đổi nhánh, stash, merge, rebase, chọn bản cho tệp xung đột, tiếp tục và huỷ. Nhánh đang mở ở cây khác thì nêu cây đó. Việc thay tệp trong cây đang có agent chạy phải nêu tên agent và chờ xác nhận.
       - Fetch, pull, push nêu máy chủ và repo ngay trên nút. Push chỉ gửi nhánh đang đứng, không ghi đè lịch sử kể cả khi cấu hình remote cho phép. Địa chỉ và lỗi không hiện mật khẩu trong URL.
       - Xem lịch sử commit của nhánh, mọi nhánh hoặc một tệp, có sơ đồ nhánh và diff từng commit. Lọc được tệp và bỏ qua khoảng trắng; tệp chỉ đổi khoảng trắng vẫn được nêu tên. Cherry-pick và revert một commit vào nhánh đang đứng.
@@ -656,4 +657,4 @@ requirements:
       - Ảnh PNG, JPEG, GIF, WebP, ICO và AVIF hiện bản trước và bản sau ở mọi chỗ xem diff. Submodule đổi commit được nêu ở cả phần đã stage và chưa stage.
       - Model tại máy soạn nội dung commit từ phần đã stage, theo văn phong commit gần đây của repo. Người dùng sửa và tự bấm commit; tệp model chưa đọc hết được nêu tên.
       - "Chưa có: log của check hỏng, thứ tự phụ thuộc giữa các job, PR từ fork, máy chủ khác GitHub."
-    evidence: [src/git_write.rs, tests/git_write.rs, src/commit_draft.rs, tests/commit_draft.rs, src/git_branches.rs, tests/git_branches.rs, src/git_history.rs, tests/git_history.rs, src/pull_requests.rs, tests/pull_requests.rs, ui/src/diffKinds.ts, ui/src/diffKinds.test.ts, ui/src/screens/ImageDiff.tsx, ui/src/pullRequest.ts, ui/src/pullRequest.test.ts, ui/src/screens/PullDialog.tsx, ui/src/expandDiff.ts, ui/src/expandDiff.test.ts, ui/src/commitGraph.ts, ui/src/commitGraph.test.ts, ui/src/screens/HistoryDialog.tsx, ui/src/screens/BlameColumn.tsx, ui/src/gitBranches.ts, ui/src/gitBranches.test.ts, ui/src/screens/BranchPicker.tsx, desk/tests/workspace.rs, desk/src/git_actions.rs, desk/tests/ipc.rs, ui/src/localChanges.ts, ui/src/localChanges.test.ts, ui/src/diffAuthors.ts, ui/src/screens/LocalChanges.tsx, ui/src/screens/ChangeDialog.tsx, ui/src/screens/SessionCommit.tsx]
+    evidence: [src/git_write.rs, tests/git_write.rs, src/commit_draft.rs, tests/commit_draft.rs, src/git_branches.rs, tests/git_branches.rs, src/git_history.rs, tests/git_history.rs, src/pull_requests.rs, tests/pull_requests.rs, ui/src/diffKinds.ts, ui/src/diffKinds.test.ts, ui/src/screens/ImageDiff.tsx, ui/src/pullRequest.ts, ui/src/pullRequest.test.ts, ui/src/screens/PullDialog.tsx, ui/src/pullWatch.ts, ui/src/pullWatch.test.ts, ui/src/screens/usePullWatch.ts, ui/src/screens/PullWatchSettings.tsx, ui/src/expandDiff.ts, ui/src/expandDiff.test.ts, ui/src/commitGraph.ts, ui/src/commitGraph.test.ts, ui/src/screens/HistoryDialog.tsx, ui/src/screens/BlameColumn.tsx, ui/src/gitBranches.ts, ui/src/gitBranches.test.ts, ui/src/screens/BranchPicker.tsx, desk/tests/workspace.rs, desk/src/git_actions.rs, desk/tests/ipc.rs, ui/src/localChanges.ts, ui/src/localChanges.test.ts, ui/src/diffAuthors.ts, ui/src/screens/LocalChanges.tsx, ui/src/screens/ChangeDialog.tsx, ui/src/screens/SessionCommit.tsx]

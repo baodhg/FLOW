@@ -7,7 +7,7 @@
 
 ## Bối cảnh
 
-Người dùng duyệt ngày 2026-12-26 cho Desk tự kiểm tra bản mới như Orca, mặc định bật và tắt được. Đây là ngoại lệ duy nhất cho việc FLOW tự kết nối ra ngoài. GitHub thấy địa chỉ IP và giờ kiểm tra. Lỗi mạng không được cản công việc tại máy.
+Người dùng duyệt ngày 2026-12-26 cho Desk tự kiểm tra bản mới như Orca, mặc định bật và tắt được. Đây là ngoại lệ đầu tiên cho việc FLOW tự kết nối ra ngoài; ngoại lệ thứ hai ở [ADR-0027](ADR-0027-watch-pull-requests.md). GitHub thấy địa chỉ IP và giờ kiểm tra. Lỗi mạng không được cản công việc tại máy.
 
 ## Quyết định
 

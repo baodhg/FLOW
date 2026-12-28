@@ -405,8 +405,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/useExpansions.ts` | Đọc bản tệp và nhớ phần đã mở của từng diff |
 | `ui/src/pullRequest.ts` | Điều kiện tạo và merge PR, thứ tự check, nội dung nháp |
 | `ui/src/pullRequest.test.ts` | Test điều kiện chặn, cảnh báo trước khi merge và nội dung nháp |
+| `ui/src/pullWatch.ts` | Lịch tự đọc PR và CI dùng chung: giãn nhịp, chờ khi cửa sổ ẩn, bỏ câu trả lời cũ |
+| `ui/src/pullWatch.test.ts` | Đồng hồ giả kiểm nhịp đọc, cửa sổ ẩn, lỗi, công tắc và lô commit |
 | `ui/src/screens/PullDialog.tsx` | Hộp PR: tạo, check, nhận xét, merge |
 | `ui/src/screens/pullDialog.css` | Trình bày hộp PR |
+| `ui/src/screens/PullParts.tsx` | Biểu tượng PR, ký hiệu check, số đã đạt và dòng PR dưới tên nhánh |
+| `ui/src/screens/usePullWatch.ts` | Nối lịch tự đọc với cây và lịch sử đang xem |
 | `ui/src/commitGraph.ts` | Xếp làn cho sơ đồ nhánh từ danh sách commit |
 | `ui/src/commitGraph.test.ts` | Test làn của lịch sử thẳng, merge và nhánh chưa gộp |
 | `ui/src/screens/BlameColumn.tsx` | Cột blame trong tab tệp và mở lịch sử ở đúng commit |
@@ -435,6 +439,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/activity.css` | Kiểu của danh sách Hoạt động |
 | `ui/src/screens/Inbox.tsx` | Chuông, bảng Hộp tin và thông báo nổi trong cửa sổ |
 | `ui/src/screens/UpdateSettings.tsx` | Công tắc, kiểm ngay, kết quả và tuổi lần kiểm bản mới |
+| `ui/src/screens/PullWatchSettings.tsx` | Công tắc tự đọc PR và CI |
 | `ui/src/screens/InboxSettings.tsx` | Nhóm Thông báo trong Cài đặt |
 | `ui/src/screens/useInbox.ts` | Nhận hộp tin qua kênh, giữ thông báo nổi, đánh dấu đã đọc |
 | `ui/src/screens/inbox.css` | Kiểu của hộp tin và thông báo nổi |

@@ -50,6 +50,6 @@ Ngày 2026-12-27 người dùng duyệt cho Desk kiểm tra tài khoản khi b�
 
 - ADR-0010 chuyển sang `Đã thay thế một phần`: phần localhost trước và giới hạn sau M2 không còn áp dụng cho Desk.
 - Desk ghi tệp và chạy lệnh, nên mỗi phần phải đạt [điều kiện cho Desk](../architecture/security.md).
-- FLOW không tự gửi dữ liệu ra ngoài máy, trừ kiểm tra bản mới của Desk theo [ADR-0018](ADR-0018-desk-update-check.md). Người dùng duyệt ngoại lệ này và quyền mở trang phát hành khi bấm thông báo ngày 2026-12-26.
+- FLOW không tự gửi dữ liệu ra ngoài máy, trừ kiểm tra bản mới của Desk theo [ADR-0018](ADR-0018-desk-update-check.md) và đọc PR, CI theo [ADR-0027](ADR-0027-watch-pull-requests.md). Người dùng duyệt ngoại lệ thứ nhất và quyền mở trang phát hành khi bấm thông báo ngày 2026-12-26.
 - Bản phát hành Desk cần ký và notarize. Chưa có trong quy trình.
 - Mỗi thay đổi giao diện phải chạy được trên WebKit. Lỗi riêng của WebKit tìm bằng Web Inspector ở bản debug.

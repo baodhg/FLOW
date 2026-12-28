@@ -241,6 +241,8 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `CheckStep.state` | chuỗi | Như `Check.state` |
 | `CheckStep.started_at` | chuỗi hoặc null | Lúc bắt đầu, ISO 8601 |
 | `CheckStep.completed_at` | chuỗi hoặc null | Lúc xong, ISO 8601 |
+| `CommitCheck.commit` | chuỗi | Mã commit đầy đủ, đã push |
+| `CommitCheck.state` | chuỗi | Kết quả CI gộp của commit: `passed`, `failed` hoặc `running`; commit không có CI thì không có trong danh sách |
 | `PullNote.author` | chuỗi hoặc null | Tài khoản GitHub; null khi tài khoản đã xoá |
 | `PullNote.written_at` | chuỗi hoặc null | Lúc viết, ISO 8601 |
 | `PullNote.text` | chuỗi | Nội dung |
@@ -710,6 +712,8 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `server`, `staged_revision` của `draft_commit_message` | Địa chỉ model loopback và mã phần đã stage người dùng vừa xem; `stop_commit_draft` dừng lần soạn đang chạy |
 | `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |
 | `enabled` của `set_update_checks` | Lưu `update_checks` bằng false khi tắt, bỏ khoá khi bật. `read_update_settings`, `check_for_updates` và `open_release` không nhận tham số |
+| `enabled` của `set_pull_watch` | Lưu `pull_watch` bằng false khi tắt, bỏ khoá khi bật; trả giá trị vừa lưu như `read_pull_watch` |
+| `commits` của `read_commit_checks` | Tối đa 100 mã commit đầy đủ; mã chưa push bị loại trước khi hỏi GitHub. Công tắc tắt thì trả danh sách rỗng, `poll_pull_request` trả null |
 | `output` của `watch_inbox` | Kênh nhận `InboxState` ngay khi gọi và mỗi khi có thay đổi |
 | `ids` của `mark_inbox_read` | Mã các mục chuyển sang đã đọc; mã không còn thì bỏ qua |
 | `settings` của `save_inbox_settings` | Toàn bộ `InboxSettings`, lưu dưới khoá `inbox` của tệp cài đặt; chỉ ghi mục khác mặc định |

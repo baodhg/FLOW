@@ -298,6 +298,7 @@ Với Desk:
 
 - Agent trên mây bạn chạy gửi mã tới nhà cung cấp của nó. Desk ghi tên nhà cung cấp của từng agent, [bảng adapter](#adapter-agent-hiện-có) cũng liệt kê. Server MCP bạn thêm cũng có thể nhận dữ liệu.
 - Mặc định Desk kiểm tra bản mới trên github.com. Desk không gửi phiên bản, hệ điều hành hay mã máy, và bạn tắt được việc này.
+- Khi cửa sổ đang hiện, Desk đọc PR và trạng thái CI của nhánh bạn đang xem trên github.com bằng đăng nhập `gh` của bạn. GitHub thấy repo, tên nhánh và mã commit đã push. Bạn tắt được việc này.
 - Cài đặt và tối đa 200 mục hộp tin được lưu trên máy. Nội dung terminal chỉ giữ trong bộ nhớ.
 
 FLOW Harness là phần tuỳ chọn. Có nó thì ngữ cảnh kèm luật, plan và ghi nhớ của dự án.

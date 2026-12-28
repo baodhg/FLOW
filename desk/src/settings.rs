@@ -14,6 +14,8 @@ use crate::private_file::replace_json;
 const INTERFACE: &str = "interface";
 const MODEL_ENDPOINT: &str = "model.endpoint";
 const DEFAULT_MODEL_ENDPOINT: &str = "127.0.0.1:8080";
+const UPDATE_CHECKS: &str = "update_checks";
+const PULL_WATCH: &str = "pull_watch";
 const MAX_NAME_BYTES: usize = 64;
 const MAX_VALUE_BYTES: usize = 256 * 1024;
 
@@ -81,16 +83,28 @@ impl SettingsFile {
     }
 
     pub fn update_checks(&self) -> Result<bool> {
-        update_checks(&self.read()?)
+        enabled(&self.read()?, UPDATE_CHECKS)
+    }
+
+    pub fn pull_watch(&self) -> Result<bool> {
+        enabled(&self.read()?, PULL_WATCH)
+    }
+
+    pub fn set_pull_watch(&self, enabled: bool) -> Result<()> {
+        self.set_enabled(PULL_WATCH, enabled)
     }
 
     pub fn set_update_checks(&self, enabled: bool) -> Result<()> {
+        self.set_enabled(UPDATE_CHECKS, enabled)
+    }
+
+    fn set_enabled(&self, key: &str, is_enabled: bool) -> Result<()> {
         self.change(|settings| {
-            update_checks(settings)?;
-            if enabled {
-                settings.remove("update_checks");
+            enabled(settings, key)?;
+            if is_enabled {
+                settings.remove(key);
             } else {
-                settings.insert("update_checks".into(), Value::Bool(false));
+                settings.insert(key.into(), Value::Bool(false));
             }
             Ok(())
         })
@@ -181,13 +195,13 @@ impl SettingsFile {
     }
 }
 
-fn update_checks(settings: &Map<String, Value>) -> Result<bool> {
-    match settings.get("update_checks") {
+fn enabled(settings: &Map<String, Value>, key: &str) -> Result<bool> {
+    match settings.get(key) {
         None => Ok(true),
         Some(Value::Bool(enabled)) => Ok(*enabled),
         Some(_) => Err(Error::new(
             ErrorCode::InvalidArgument,
-            "update_checks must be a boolean",
+            format!("{key} must be a boolean"),
         )),
     }
 }

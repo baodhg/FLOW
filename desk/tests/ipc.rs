@@ -700,6 +700,21 @@ fn tắt_kiểm_tra_bản_mới_trong_cài_đặt_cá_nhân() {
 }
 
 #[test]
+fn tắt_tự_đọc_ci_thì_lõi_không_hỏi_github() {
+    let desk = Desk::open(None);
+    let call = |name: &str, input: Value| desk.call(name, input).unwrap();
+    assert_eq!(call("read_pull_watch", json!({})), true);
+    assert_eq!(call("set_pull_watch", json!({"enabled": false})), false);
+    assert_eq!(call("read_pull_watch", json!({})), false);
+    let nowhere = json!({"worktree": "không-có"});
+    assert_eq!(call("poll_pull_request", nowhere.clone()), Value::Null);
+    let commits = json!({"worktree": "không-có", "commits": ["a".repeat(40)]});
+    assert_eq!(call("read_commit_checks", commits), json!([]));
+    assert_eq!(call("set_pull_watch", json!({"enabled": true})), true);
+    assert!(desk.call("poll_pull_request", nowhere).is_err());
+}
+
+#[test]
 fn danh_sách_bàn_giao_chỉ_đọc_repo_git_trong_phạm_vi_đang_mở() {
     let root = TempDir::new().unwrap();
     let project = root.path().join("project");

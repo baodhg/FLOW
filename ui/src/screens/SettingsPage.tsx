@@ -57,6 +57,7 @@ import type { Level, Module, ModuleId, Overrides, Setting, SettingId, SettingVal
 import { AgentRow, AllAgentsPermission } from "./AgentSettings";
 import { AgentHookSettings } from "./AgentHookSettings";
 import { INBOX_WORDS, InboxSettings } from "./InboxSettings";
+import { PullWatchSettings } from "./PullWatchSettings";
 import { UpdateSettings, type useUpdates } from "./UpdateSettings";
 import { McpSettings } from "./McpSettings";
 import type { Agents } from "./useAgents";
@@ -384,7 +385,7 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
         ),
       }));
     }
-    if (item.id === "updates") return [{ key: "updates", text: ["Kiểm tra ngay", "github.com", "bản mới"], node: <UpdateSettings {...updates} /> }];
+    if (item.id === "updates") return [{ key: "updates", text: ["Kiểm tra ngay", "github.com", "bản mới"], node: <UpdateSettings {...updates} /> }, { key: "pull-watch", text: ["Tự đọc PR và CI", "github.com", "pull request check"], node: <PullWatchSettings /> }];
     if (item.id === "mcp") return [{ key: "mcp", text: [item.title], node: <McpSettings directory={agents.directory} /> }];
     if (item.id === "data") return [{ key: "data", text: [item.title], node: <DataPanel overrides={overrides} onReplace={onOverrides} /> }];
     if (item.id === "worktree") return repos.map((repo) => ({

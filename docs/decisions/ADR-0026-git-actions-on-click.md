@@ -14,7 +14,7 @@ Ngày 28/12/2026, người dùng duyệt danh sách chức năng Git và chốt 
 
 1. Desk ghi vào repo tại máy: stage, bỏ stage, bỏ thay đổi, commit, tạo và đổi nhánh, stash, merge, rebase, cherry-pick, revert. Stage và commit chọn được theo tệp, khối, dòng hoặc phần của một agent.
 2. Desk nối remote: fetch, pull, push, tạo PR, xem CI, đọc nhận xét và merge PR.
-3. Mỗi việc chỉ chạy khi người dùng bấm. Desk không tự chạy theo giờ, theo sự kiện hay theo lời agent. Việc nối remote phải nêu nơi nhận trước khi chạy.
+3. Mỗi việc chỉ chạy khi người dùng bấm. Desk không tự chạy theo giờ, theo sự kiện hay theo lời agent. Ngoại lệ duy nhất là đọc PR và CI theo [ADR-0027](ADR-0027-watch-pull-requests.md). Việc nối remote phải nêu nơi nhận trước khi chạy.
 4. Bỏ thay đổi phải hỏi lại và hoàn tác được. Huỷ merge hoặc rebase, và chọn một bản cho tệp xung đột, phải hỏi lại. Không có force push và `reset --hard`.
 
 Lệnh ghi đi qua `run_git_as_user`, tách khỏi `run_git`. Nó dùng tên tác giả, chữ ký, bộ lọc và hook của người dùng, như khi gõ lệnh trong terminal. Commit bị từ chối nếu nhánh hoặc nội dung đã stage khác với bản người dùng vừa xem.
@@ -23,7 +23,7 @@ Phần của một agent chỉ gồm các dòng Desk đã xác minh. Dòng chưa
 
 ## Hệ quả
 
-Quy tắc "FLOW không tự gửi dữ liệu ra ngoài máy" giữ nguyên nghĩa: Desk không tự làm, người dùng bấm từng việc. CLI và FLOW MCP vẫn chỉ đọc Git.
+Quy tắc "FLOW không tự gửi dữ liệu ra ngoài máy" giữ nguyên nghĩa cho mọi việc ghi: Desk không tự làm, người dùng bấm từng việc. CLI và FLOW MCP vẫn chỉ đọc Git.
 
 Hook chạy với toàn quyền của người dùng, ngoài sandbox của agent. Agent sửa được script hook nằm trong cây, ví dụ `.husky/`, nên người dùng cần xem diff trước khi commit. Giới hạn này ghi ở [tài liệu an toàn](../architecture/security.md).
 
