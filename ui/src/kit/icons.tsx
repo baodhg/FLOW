@@ -95,6 +95,24 @@ export const ChevronDownIcon = () => (
   </Icon>
 );
 
+export const FoldUpIcon = () => (
+  <Icon>
+    <path d="M6 7.4l4-4 4 4M10 3.8v8M4 16h12" />
+  </Icon>
+);
+
+export const FoldDownIcon = () => (
+  <Icon>
+    <path d="M6 12.6l4 4 4-4M10 16.2v-8M4 4h12" />
+  </Icon>
+);
+
+export const FoldAllIcon = () => (
+  <Icon>
+    <path d="M6.6 6.2L10 2.8l3.4 3.4M6.6 13.8l3.4 3.4 3.4-3.4M4 10h12" />
+  </Icon>
+);
+
 export const StopIcon = () => (
   <Icon>
     <rect x="5" y="5" width="10" height="10" rx="2.5" />

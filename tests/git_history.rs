@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-use flow_local::git_history::{commit_detail, history};
+use flow_local::git_history::{FileVersion, commit_detail, file_version, history};
 use tempfile::TempDir;
 
 struct Repo {
@@ -111,5 +111,51 @@ fn diff_của_commit_đầu_commit_merge_và_khi_bỏ_qua_khoảng_trắng() {
 
     for wrong in ["HEAD", "--output=/tmp/x", &first[..12], &"0".repeat(40)] {
         assert!(commit_detail(&repo.root, wrong, false).is_err(), "{wrong}");
+    }
+}
+
+#[test]
+fn đọc_đúng_phiên_bản_tệp_và_che_bí_mật() {
+    let repo = Repo::new();
+    let write = |path: &str, text: &str| fs::write(repo.root.join(path), text).unwrap();
+    let first = repo.commit("src/a.ts", "một\r\nhai\n", "đầu");
+    repo.commit("src/a.ts", "commit\n", "sau");
+    repo.git(&["branch", "bên"]);
+    let secret = ["token = \"ghp_", &"a1B2".repeat(9), "\"\nsau\n"].concat();
+    write("src/a.ts", &secret);
+    repo.git(&["add", "."]);
+    write("src/a.ts", "đĩa\n");
+    let lines = |version: FileVersion| file_version(&repo.root, "src/a.ts", &version).unwrap();
+    assert_eq!(lines(FileVersion::Worktree).lines, ["đĩa"]);
+    let staged = lines(FileVersion::Staged);
+    assert_eq!(staged.lines, ["[redacted]", "sau"]);
+    assert_eq!(staged.redacted_lines, 1);
+    let branch = "bên".to_owned();
+    assert_eq!(lines(FileVersion::Branch { branch }).lines, ["commit"]);
+    let commit = first.clone();
+    assert_eq!(lines(FileVersion::Commit { commit }).lines, ["một", "hai"]);
+
+    write(".env", "A=1\n");
+    write("anh.bin", "a\0b\n");
+    repo.git(&["add", "-f", "."]);
+    for path in [
+        ".env",
+        "../a.ts",
+        "/etc/hosts",
+        "",
+        "không-có.ts",
+        "anh.bin",
+    ] {
+        for version in [FileVersion::Worktree, FileVersion::Staged] {
+            assert!(file_version(&repo.root, path, &version).is_err(), "{path}");
+        }
+    }
+    for wrong in ["--all", "HEAD", "bên~1"] {
+        let branch = wrong.to_owned();
+        let version = FileVersion::Branch { branch };
+        assert!(file_version(&repo.root, "src/a.ts", &version).is_err());
+        let commit = wrong.to_owned();
+        let version = FileVersion::Commit { commit };
+        assert!(file_version(&repo.root, "src/a.ts", &version).is_err());
     }
 }

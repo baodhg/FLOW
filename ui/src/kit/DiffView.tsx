@@ -3,7 +3,7 @@ import type { CSSProperties, PointerEvent, ReactNode, WheelEvent } from "react";
 import { classes } from "./classes";
 import { columnsOf, sideBySide } from "./diffRows";
 import type { DiffPair, DiffRow } from "./diffRows";
-import { PlusIcon } from "./icons";
+import { FoldAllIcon, FoldDownIcon, FoldUpIcon, PlusIcon } from "./icons";
 
 export type DiffMode = "inline" | "split";
 type Side = "both" | "left" | "right";
@@ -18,6 +18,13 @@ export interface DiffLabels {
   comment: string;
   redacted: string;
   redactedReason: string;
+}
+
+export interface DiffFolds {
+  hidden: number[];
+  step: number;
+  label: (lines: number, edge: "up" | "down" | "all") => string;
+  onOpen: (fold: number, edge: "up" | "down" | "all") => void;
 }
 
 export interface DiffOwner {
@@ -43,9 +50,10 @@ interface DiffViewProps {
   owners?: Map<number, DiffOwner>;
   onPick: (index: number, keepAnchor: boolean) => void;
   onComment?: (index: number) => void;
+  folds?: DiffFolds;
 }
 
-export function DiffView({ rows, headers, mode, labels, span, cards, owners, onPick, onComment }: DiffViewProps) {
+export function DiffView({ rows, headers, mode, labels, span, cards, owners, onPick, onComment, folds }: DiffViewProps) {
   const [hovered, setHovered] = useState<{ index: number; side: Side }>();
   const isDragging = useRef(false);
   const chunks = useMemo(() => chunksOf(rows, headers, mode), [rows, headers, mode]);
@@ -54,6 +62,9 @@ export function DiffView({ rows, headers, mode, labels, span, cards, owners, onP
   const scroller = useRef<HTMLDivElement>(null);
   const comment = useRef(onComment);
   comment.current = onComment;
+  const fold = useRef(folds);
+  fold.current = folds;
+  const openFold = useCallback<DiffFolds["onOpen"]>((at, edge) => fold.current?.onOpen(at, edge), []);
   const startComment = useCallback((index: number) => comment.current?.(index), []);
 
   const onPointerDown = (event: PointerEvent) => {
@@ -101,6 +112,11 @@ export function DiffView({ rows, headers, mode, labels, span, cards, owners, onP
             rows={rows}
             pairs={chunk.pairs}
             header={chunk.header}
+            fold={chunk.hunk}
+            hidden={chunk.header === undefined ? undefined : folds?.hidden[chunk.hunk]}
+            foldLabel={folds?.label}
+            foldStep={folds?.step}
+            onFold={openFold}
             mode={mode}
             labels={labels}
             first={touches ? span.first : undefined}
@@ -113,6 +129,7 @@ export function DiffView({ rows, headers, mode, labels, span, cards, owners, onP
           />
         );
       })}
+      {folds && !!folds.hidden[headers.length] && <p className="fl-diff-hunk"><Fold at={headers.length} lines={folds.hidden[headers.length]!} step={folds.step} label={folds.label} edges={["down"]} onFold={openFold} /></p>}
       {mode === "split" && (
         <div ref={scroller} className="fl-diff-scroll" onScroll={(event) => root.current?.style.setProperty("--fl-shift", `${-event.currentTarget.scrollLeft}px`)}>
           <div style={{ "--fl-columns": columns } as CSSProperties} />
@@ -138,12 +155,17 @@ interface ChunkProps extends CellContext {
   header: string | undefined;
   mode: DiffMode;
   cards: Map<number, ReactNode> | undefined;
+  fold: number;
+  hidden: number | undefined;
+  foldStep: number | undefined;
+  foldLabel: DiffFolds["label"] | undefined;
+  onFold: DiffFolds["onOpen"];
 }
 
-const Chunk = memo(function Chunk({ pairs, header, mode, cards, ...context }: ChunkProps) {
+const Chunk = memo(function Chunk({ pairs, header, mode, cards, fold, hidden, foldStep, foldLabel, onFold, ...context }: ChunkProps) {
   return (
     <div className="fl-diff-chunk" style={{ "--fl-rows": pairs.length } as CSSProperties}>
-      {header !== undefined && <p className="fl-diff-hunk">{header}</p>}
+      {header !== undefined && <p className="fl-diff-hunk"><span>{header}</span>{!!hidden && foldLabel && foldStep && <Fold at={fold} lines={hidden} step={foldStep} label={foldLabel} edges={fold === 0 ? ["up"] : ["down", "up"]} onFold={onFold} />}</p>}
       {pairs.map(({ left, right }) => {
         const places = [...new Set([left, right])].filter((index) => index !== undefined);
         return (
@@ -163,6 +185,19 @@ const Chunk = memo(function Chunk({ pairs, header, mode, cards, ...context }: Ch
     </div>
   );
 });
+
+function Fold({ at, lines, step, label, edges, onFold }: { at: number; lines: number; step: number; label: DiffFolds["label"]; edges: ("up" | "down")[]; onFold: DiffFolds["onOpen"] }) {
+  const isShort = lines > 0 && lines <= step;
+  return (isShort ? (["all"] as const) : edges).map((edge) => {
+    const tip = label(isShort ? lines : step, edge);
+    return (
+      <button key={edge} type="button" className="fl-diff-fold" aria-label={tip} data-tip={tip} onClick={() => onFold(at, edge)}>
+        {edge === "all" ? <FoldAllIcon /> : edge === "up" ? <FoldUpIcon /> : <FoldDownIcon />}
+        {isShort ? lines : step}
+      </button>
+    );
+  });
+}
 
 function Cell({ index, side, rows, labels, first, last, head, hovered, owners, onComment }: CellContext & { index: number | undefined; side: Side }) {
   if (index === undefined) return <div className="fl-code-line fl-diff-blank" />;
@@ -215,6 +250,7 @@ interface DiffChunk {
   last: number;
   pairs: DiffPair[];
   header: string | undefined;
+  hunk: number;
 }
 
 function chunksOf(rows: DiffRow[], headers: string[], mode: DiffMode): DiffChunk[] {
@@ -227,7 +263,7 @@ function chunksOf(rows: DiffRow[], headers: string[], mode: DiffMode): DiffChunk
     const current = chunks.at(-1);
     const isNewHunk = rows[lowest]!.hunk !== hunk;
     hunk = rows[lowest]!.hunk;
-    if (!current || isNewHunk || current.pairs.length >= CHUNK_ROWS) chunks.push({ first: lowest, last: highest, pairs: [pair], header: isNewHunk ? headers[hunk] : undefined });
+    if (!current || isNewHunk || current.pairs.length >= CHUNK_ROWS) chunks.push({ first: lowest, last: highest, pairs: [pair], header: isNewHunk ? headers[hunk] : undefined, hunk });
     else {
       current.pairs.push(pair);
       current.first = Math.min(current.first, lowest);

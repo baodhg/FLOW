@@ -1,4 +1,6 @@
 import type { DiffFile } from "../core";
+import { unfold } from "../expandDiff";
+import type { Expansion } from "../expandDiff";
 import { markChanges } from "../kit/diffRows";
 import type { DiffRow } from "../kit/diffRows";
 import { REDACTED, changeBlocks, linesOf } from "../review";
@@ -9,6 +11,8 @@ export interface ReviewFile {
   lines: ReviewLine[];
   rows: DiffRow[];
   headers: string[];
+  hidden: number[];
+  source: DiffFile;
   blocks: LineRange[];
   added: number;
   removed: number;
@@ -25,7 +29,8 @@ const toRow = (line: ReviewLine): DiffRow => ({
   text: line.text === REDACTED ? null : line.text,
 });
 
-export function toReviewFile(file: DiffFile): ReviewFile {
+export function toReviewFile(source: DiffFile, expansion?: Expansion): ReviewFile {
+  const { file, hidden } = unfold(source, expansion);
   const lines = linesOf(file);
   const rows = lines.map(toRow);
   return {
@@ -33,6 +38,8 @@ export function toReviewFile(file: DiffFile): ReviewFile {
     lines,
     rows: markChanges(rows),
     headers: file.hunks.map((hunk) => hunk.header),
+    hidden,
+    source,
     blocks: changeBlocks(lines),
     added: rows.filter((row) => row.kind === "added").length,
     removed: rows.filter((row) => row.kind === "removed").length,

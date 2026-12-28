@@ -33,7 +33,7 @@ export function SessionCommit({ source, guessed, onClose, ...view }: Props) {
     const peers = source.peers.filter((peer) => peer.isTracked && peer.id !== id);
     const prepare = async () => {
       const authored = (await Promise.all([id, ...peers.map((peer) => peer.id)].map((peer) => authoredBy(peer, worktree)))).flat();
-      const { picks, left } = ownPicks(id, data.unstaged.files.map(toReviewFile), authored, guessed);
+      const { picks, left } = ownPicks(id, data.unstaged.files.map((file) => toReviewFile(file)), authored, guessed);
       if (left.length > 0) setNotice({ text: `${left.length} tệp còn dòng chưa rõ tác giả hoặc đã che, không stage`, tip: left.join("\n") });
       else if (picks.length === 0) setNotice({ text: `Không còn dòng chưa stage của ${name} #${id}` });
       if (picks.length > 0) await state.stage(picks);

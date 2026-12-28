@@ -25,6 +25,7 @@ import { CommentCard, DraftCard, RemovedCard } from "./ReviewComments";
 import { ReviewNotice, readinessOf, useReview } from "./ReviewContext";
 import { LineCounts, OMITTED_LABELS, StatusLetter } from "./ReviewFiles";
 import type { ReviewFile } from "./reviewFile";
+import { foldsOf } from "./useExpansions";
 import { useStepKeys } from "./useStepKeys";
 
 const DIFF_LABELS = { comment: "Thêm nhận xét", redacted: "đã che", redactedReason: "Giống bí mật" };
@@ -175,6 +176,7 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
             <ReviewNotice />
           </div>
         )}
+        {review.expansions.problem && <p className="sd-notice" role="alert">{review.expansions.problem}</p>}
         {isReady && !worktree && <EmptyState title="Không có worktree trong thư mục này" />}
         {report && files.length === 0 && loose.length === 0 && <EmptyState title="Không có thay đổi" />}
         {report && (files.length > 0 || loose.length > 0) && (
@@ -211,6 +213,7 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
                         headers={headers}
                         mode={mode}
                         labels={DIFF_LABELS}
+                        folds={foldsOf(item, review.branch === undefined ? { kind: "worktree" } : { kind: "branch", branch: review.branch }, review.expansions)}
                         span={selection?.path === file.path && range ? { ...range, head: selection.head } : undefined}
                         cards={cardsOf(file.path)}
                         onPick={(line, keepAnchor) => pick(item, line, keepAnchor)}

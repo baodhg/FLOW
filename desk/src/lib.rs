@@ -164,6 +164,7 @@ pub fn configure<R: Runtime>(
             git_actions::run_git_action,
             git_actions::read_history,
             git_actions::read_commit,
+            git_actions::read_version,
             commands::read_agent_usage,
             commands::set_usage_source,
             commands::list_mcp_servers,
