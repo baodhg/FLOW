@@ -116,16 +116,18 @@ fn listed(pulls: &Value) -> String {
 }
 
 fn pull(number: u64, state: &str) -> Value {
+    let steps = json!({ "totalCount": 3, "nodes": [{ "name": "Run a", "status": "COMPLETED", "conclusion": "SUCCESS", "startedAt": "2026-12-28T10:00:00Z", "completedAt": "2026-12-28T10:00:09Z" }, { "name": "Run b", "status": "IN_PROGRESS", "conclusion": null }] });
     json!({
         "number": number, "title": "Tiêu đề", "body": "Mô tả", "state": state, "isDraft": false,
         "isCrossRepository": false, "baseRefName": "main", "headRefOid": "a".repeat(40),
         "mergeStateStatus": "BLOCKED", "reviewDecision": "CHANGES_REQUESTED",
         "additions": 3, "deletions": 1, "changedFiles": 2,
-        "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "contexts": { "totalCount": 6, "nodes": [
-            { "__typename": "CheckRun", "name": "test", "status": "COMPLETED", "conclusion": "SUCCESS", "startedAt": "2026-12-28T10:00:00Z", "completedAt": "2026-12-28T10:01:00Z", "checkSuite": { "workflowRun": { "workflow": { "name": "ci" } } } },
+        "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "contexts": { "totalCount": 7, "nodes": [
+            { "__typename": "CheckRun", "name": "test", "status": "COMPLETED", "conclusion": "SUCCESS", "startedAt": "2026-12-28T10:00:00Z", "completedAt": "2026-12-28T10:01:00Z", "detailsUrl": "https://github.com/chu/kho/actions/runs/5/job/6", "steps": steps, "checkSuite": { "workflowRun": { "workflow": { "name": "ci" } } } },
             { "__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "TIMED_OUT", "checkSuite": { "workflowRun": null } },
             { "__typename": "CheckRun", "name": "desk", "status": "QUEUED", "conclusion": null, "checkSuite": null },
             { "__typename": "CheckRun", "name": "bỏ", "status": "COMPLETED", "conclusion": "SKIPPED", "checkSuite": null },
+            { "__typename": "CheckRun", "name": "huỷ", "status": "COMPLETED", "conclusion": "CANCELLED", "checkSuite": null },
             { "__typename": "StatusContext", "context": "cũ", "state": "ERROR" },
         ] } } } }] },
         "comments": { "totalCount": 1, "nodes": [{ "author": { "login": "an" }, "createdAt": "2026-12-28T12:00:00Z", "body": "sau cùng" }] },
@@ -164,8 +166,24 @@ fn đọc_pr_của_nhánh_kèm_ci_nhận_xét_và_nêu_phần_chưa_lấy() {
             CheckState::Failed,
             CheckState::Running,
             CheckState::Skipped,
+            CheckState::Cancelled,
             CheckState::Failed
         ]
+    );
+    let steps = latest.checks[0].steps.iter();
+    assert_eq!(
+        steps
+            .map(|step| (&*step.name, step.state))
+            .collect::<Vec<_>>(),
+        [
+            ("Run a", CheckState::Passed),
+            ("Run b", CheckState::Running)
+        ]
+    );
+    assert_eq!(latest.checks[0].steps_omitted, 1);
+    assert_eq!(
+        latest.checks[0].page.as_deref(),
+        Some("https://github.com/chu/kho/actions/runs/5/job/6")
     );
     let notes = latest.notes.iter().map(|note| {
         (
@@ -264,6 +282,29 @@ fn merge_khoá_theo_commit_đã_xem_và_giữ_nguyên_lý_do_github_từ_chối(
     symlink("/usr/bin/git", only_git.join("git")).unwrap();
     let missing = repo.with_path(only_git.to_str().unwrap(), merge);
     assert!(missing.unwrap_err().contains("cannot start gh"));
+}
+
+#[test]
+fn chỉ_mở_trang_job_của_đúng_repo_còn_lại_mở_danh_sách_check() {
+    let repo = Repo::new(ADDRESS);
+    let page = |check: Option<&str>| repo.with(|forge| Ok(forge.check_page(3, check))).unwrap();
+    let job = "https://github.com/chu/kho/actions/runs/52/job/16";
+    assert_eq!(page(Some(job)), job);
+    for other in [
+        "https://github.com/chu/kho-khac/actions/runs/52/job/16",
+        "https://github.com/chu/kho/actions/runs/52/job/16?x=1",
+        "https://github.com/chu/kho/actions/runs/../../settings",
+        "https://github.com/chu/kho/actions/runs/",
+        "https://dashboard.example.com",
+        "file:///etc/passwd",
+    ] {
+        assert_eq!(
+            page(Some(other)),
+            "https://github.com/chu/kho/pull/3/checks",
+            "{other}"
+        );
+    }
+    assert_eq!(page(None), "https://github.com/chu/kho/pull/3/checks");
 }
 
 #[test]

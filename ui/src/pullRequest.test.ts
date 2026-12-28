@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Check, PullRequest, PullRequests } from "./core.ts";
-import { checkProgress, createBlocker, draftOf, mergeBlocker, mergeWarnings, phaseOf, secondsOf, sortChecks } from "./pullRequest.ts";
+import { byWorkflow, checkProgress, createBlocker, draftOf, mergeBlocker, mergeWarnings, phaseOf, secondsOf, sortChecks } from "./pullRequest.ts";
 
-const check = (name: string, state: Check["state"]): Check => ({ name, workflow: null, state, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:01:05Z" });
+const check = (name: string, state: Check["state"]): Check => ({ name, workflow: null, state, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:01:05Z", page: null, steps: [], steps_omitted: 0 });
 const pull: PullRequest = {
   number: 1, title: "", body: "", state: "open", is_draft: false, base: "main", head: "abc", merge_state: "clean", review: null,
   added: 0, removed: 0, changed_files: 0, checks: [], notes: [], omitted: 0,
@@ -33,7 +33,14 @@ test("gộp check thành một ký hiệu và số đã đạt trên tổng như
   assert.deepEqual(progress("passed", "running", "passed"), { state: "running", text: "2/3" });
   assert.deepEqual(progress("passed", "running", "failed"), { state: "failed", text: "1/3" });
   assert.deepEqual(progress("passed", "skipped"), { state: "passed", text: "2/2" });
+  assert.deepEqual(progress("passed", "cancelled"), { state: "cancelled", text: "1/2" });
   assert.deepEqual(progress("skipped"), { state: "skipped", text: "1/1" });
+});
+
+test("check xếp theo workflow, workflow có job hỏng đứng trước", () => {
+  const of = (name: string, workflow: string | null, state: Check["state"]) => ({ ...check(name, state), workflow });
+  const groups = byWorkflow([of("a", "ci", "passed"), of("b", null, "passed"), of("c", "phát hành", "failed"), of("d", "ci", "running")]);
+  assert.deepEqual(groups.map(({ workflow, checks }) => [workflow, checks.map(({ name }) => name)]), [["phát hành", ["c"]], ["ci", ["d", "a"]], [null, ["b"]]]);
 });
 
 test("PR nháp chỉ tính là nháp khi còn mở", () => {

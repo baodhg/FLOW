@@ -11,15 +11,25 @@
 .pr-list .lc-title > b { padding: 6px 0; }
 .pr-check { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 6px; font-size: 13px; }
 .pr-check b { flex: 1; min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.pr-check svg { display: block; flex: none; width: 14px; height: 14px; color: var(--fl-muted); }
+.pr-check > svg { display: block; flex: none; width: 14px; height: 14px; color: var(--fl-muted); }
 .pr-ring { flex: none; width: 14px; height: 14px; border: 2px solid color-mix(in srgb, var(--fl-git-modified) 28%, transparent); border-top-color: var(--fl-git-modified); border-radius: 50%; animation: fl-spin 1s linear infinite; }
-.pr-settled.pr-check { min-height: 0; padding: 0; }
+.pr-mark { flex: none; display: grid; place-items: center; width: 14px; height: 14px; color: var(--fl-muted); }
+.pr-mark svg { display: block; width: 14px; height: 14px; }
+.pr-mark[data-state="passed"] { color: var(--fl-pass); }
+.pr-mark[data-state="failed"] { color: var(--fl-diff-removed-ink); }
+.pr-workflow { margin: 2px 12px 0; overflow: hidden; color: var(--fl-muted); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.fl-root .pr-check > button:first-of-type { flex: 1; min-width: 0; overflow: hidden; font-weight: 500; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.fl-root .pr-check .fl-icon-button { flex: none; width: 24px; height: 24px; }
+.pr-steps { list-style: none; margin: 0 0 6px; padding: 0 6px; }
+.pr-steps li { position: relative; display: flex; align-items: center; gap: 8px; min-height: 24px; color: var(--fl-muted); font-size: 12.5px; }
+.pr-steps b { flex: 1; min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.pr-steps time { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+.pr-steps li::before { content: ""; position: absolute; left: 6.5px; top: -6px; width: 1px; height: 12px; background: var(--fl-metal); }
+.pr-steps .pr-mark { position: relative; }
+.pr-steps .pr-mark svg { width: 12px; height: 12px; }
 .pr-dot { display: block; width: 8px; height: 8px; margin: 3px; border-radius: 50%; background: var(--fl-git-modified); }
-.pr-progress.pr-check { gap: 4px; min-height: 0; padding: 0; color: var(--fl-ink); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pr-progress { display: inline-flex; align-items: center; gap: 4px; color: var(--fl-ink); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pr-check time { flex: none; color: var(--fl-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.pr-check[data-state="passed"] svg { color: var(--fl-pass); }
-.pr-check[data-state="failed"] svg { color: var(--fl-diff-removed-ink); }
-.pr-check[data-state="running"] svg { color: var(--fl-git-modified); }
 .pr-state { padding: 2px 7px; border-radius: 6px; background: var(--fl-sunken); box-shadow: var(--fl-well); color: var(--fl-ink); font: 600 11px/14px var(--fl-font); }
 .pr-state:is([data-state="open"], [data-state="approved"]) { color: var(--fl-pass); }
 .pr-state[data-state="merged"] { color: var(--fl-merged); }
