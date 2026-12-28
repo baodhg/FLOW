@@ -165,7 +165,7 @@ Desk dùng HEAD, danh sách nhánh và chiều dài reflog của cùng lần th�
 
 ## Tìm kiếm theo từ khoá
 
-Theo [ADR-0023](../decisions/ADR-0023-declaration-chunks.md), `declarations` chia tệp Rust, TypeScript, JavaScript, Python và Go thành vùng theo khai báo, dựa vào biểu thức chính quy và mức thụt dòng. Vùng gồm cả chú thích và thuộc tính đứng ngay trước. Lớp, `impl`, `trait`, module dài hơn 40 dòng được tách thành phần đầu và từng thành viên; ngắn hơn thì để nguyên. Tệp không quá 40 dòng là một đoạn. Các hằng, trường và bí danh kiểu liền nhau gộp chung tới 40 dòng. `search` chia vùng dài hơn 40 dòng thành cửa sổ 40 dòng, bước 32. Tệp ngôn ngữ khác và phần mã nằm ngoài khai báo cũng dùng cửa sổ này.
+Theo [ADR-0023](../decisions/ADR-0023-declaration-chunks.md), `declarations` chia tệp Rust, TypeScript, JavaScript, Python và Go thành vùng theo khai báo, dựa vào biểu thức chính quy và mức thụt dòng. Vùng gồm cả chú thích và thuộc tính đứng ngay trước. Lớp, `impl`, `trait`, module dài hơn 40 dòng được tách thành phần đầu và từng thành viên; ngắn hơn thì để nguyên. Tệp không quá 40 dòng là một đoạn. Các hằng, trường và bí danh kiểu liền nhau gộp chung tới 40 dòng. `search` chia vùng dài hơn 40 dòng thành cửa sổ tối đa 40 dòng. Từ mốc thứ hai, mỗi mốc cách đầu vùng một bội số của 32 dòng và có thể lùi tối đa 4 dòng để bắt đầu ngay sau dòng trống gần nhất. Độ lùi không cộng dồn và cửa sổ cuối phải giữ dòng cuối vùng. Tệp ngôn ngữ khác và phần mã nằm ngoài khai báo cũng dùng cửa sổ này.
 
 Mỗi từ truy vấn có trong tên khai báo của đoạn được cộng `NAME_WEIGHT` = 10 vào tần suất, cùng cách với `PATH_WEIGHT` = 3 cho đường dẫn. Điểm vẫn nhân với trọng số của từ như dưới đây. Mọi cửa sổ của một hàm dài đều mang tên hàm đó.
 

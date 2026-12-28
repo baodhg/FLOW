@@ -14,9 +14,13 @@ Lượt chấm cổng M3 đầu tiên đạt 14/20 với hai lớp của [ADR-00
 Ngày 26/12/2026, người dùng chốt thử cắt đoạn theo khai báo và cộng điểm tên định danh, không cần model. Nếu vẫn chưa đủ mới tính tới embedding.
 
 1. Nhận diện khai báo của Rust, TypeScript, JavaScript, Python và Go bằng biểu thức chính quy và mức thụt dòng. Không thêm thư viện phân tích cú pháp.
-2. Mỗi hàm, phương thức, kiểu là một đoạn, kèm chú thích và thuộc tính đứng ngay trước. Khối dài hơn 40 dòng chia theo cửa sổ 40 dòng, bước 32.
-3. Tệp hoặc vùng không nhận diện được giữ cách cắt 40 dòng, bước 32.
+2. Mỗi hàm, phương thức, kiểu là một đoạn, kèm chú thích và thuộc tính đứng ngay trước. Khối dài hơn 40 dòng chia thành các cửa sổ tối đa 40 dòng theo quy tắc bên dưới.
+3. Tệp hoặc vùng không nhận diện được cũng dùng cùng quy tắc chia cửa sổ.
 4. Từ truy vấn khớp tên khai báo được cộng tần suất trước khi tính BM25. Trọng số theo nguồn của từ giữ nguyên, nên từ gốc vẫn nặng hơn từ mở rộng.
+
+Ngày 28/12/2026, người dùng chốt cách căn đầu cửa sổ ở mục 2 và 3. Cửa sổ đầu bắt đầu tại đầu vùng. Các mốc tiếp theo cách nhau 32 dòng tính từ đầu vùng, không cộng dồn độ lùi. Khi cửa sổ theo mốc đã chạm cuối vùng thì dừng, không thêm cửa sổ.
+
+Từ mốc thứ hai, nếu có dòng trống ngay trước mốc thì giữ mốc. Nếu không, lùi tối đa 4 dòng để bắt đầu ngay sau dòng trống gần nhất trong vùng. Dòng chỉ chứa khoảng trắng cũng là dòng trống. Giữ mốc nếu không tìm được hoặc nếu lùi sẽ làm mất dòng cuối vùng. Lấy tối đa 40 dòng từ đầu đã căn và không vượt cuối vùng.
 
 ## Hệ quả
 

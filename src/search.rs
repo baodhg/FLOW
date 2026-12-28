@@ -15,6 +15,7 @@ use crate::workspace::SourceFile;
 
 const CHUNK_LINES: usize = 40;
 const CHUNK_STRIDE: usize = 32;
+const MAX_START_SHIFT: usize = 4;
 const PATH_WEIGHT: f64 = 3.0;
 const NAME_WEIGHT: f64 = 10.0;
 const MODEL_WEIGHT: f64 = 0.85;
@@ -214,7 +215,7 @@ pub fn context_hits(
             } else {
                 let Some(range) = regions(&file.path, &file.lines, CHUNK_LINES)
                     .into_iter()
-                    .flat_map(|region| windows(region.lines))
+                    .flat_map(|region| windows(&file.lines, region.lines))
                     .find(|lines| {
                         file.lines[lines.clone()]
                             .iter()
@@ -391,7 +392,7 @@ fn chunk_file<'a>(
         let name_terms = query_terms(&region.names.join(" "));
         let exact_name = file_weight == 1.0
             && identifier.is_some_and(|id| region.names.iter().any(|name| name == id));
-        for lines in windows(region.lines) {
+        for lines in windows(&file.lines, region.lines) {
             let mut frequencies = vec![0.0; positions.len()];
             let mut length = 0.0;
             for line in &file.lines[lines.clone()] {
@@ -428,13 +429,21 @@ fn chunk_file<'a>(
     chunks
 }
 
-fn windows(lines: Range<usize>) -> impl Iterator<Item = Range<usize>> {
-    let mut next = Some(lines.start);
+fn windows(lines: &[String], region: Range<usize>) -> impl Iterator<Item = Range<usize>> {
+    let mut next = Some(region.start);
     std::iter::from_fn(move || {
-        let start = next?;
-        let end = (start + CHUNK_LINES).min(lines.end);
-        next = (end < lines.end).then_some(start + CHUNK_STRIDE);
-        Some(start..end)
+        let anchor = next?;
+        let end = (anchor + CHUNK_LINES).min(region.end);
+        next = (end < region.end).then_some(anchor + CHUNK_STRIDE);
+        let mut earliest = region.start.max(anchor.saturating_sub(MAX_START_SHIFT));
+        if end == region.end {
+            earliest = earliest.max(end.saturating_sub(CHUNK_LINES));
+        }
+        let start = (earliest..=anchor)
+            .rev()
+            .find(|&at| at > region.start && lines[at - 1].trim().is_empty())
+            .unwrap_or(anchor);
+        Some(start..(start + CHUNK_LINES).min(region.end))
     })
 }
 
