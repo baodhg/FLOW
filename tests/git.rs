@@ -1255,3 +1255,42 @@ fn diff_từ_lúc_bắt_đầu_theo_đúng_nhánh_đang_đứng_sau_khi_đổi_n
         assert_eq!(paths(), ["tracked.rs"]);
     }
 }
+
+#[test]
+fn tệp_ẩn_diff_vẫn_có_trạng_thái_git_và_số_dòng() {
+    let root = TempDir::new().unwrap();
+    let repo = root.path().join("repo");
+    let linked = root.path().join("linked");
+    repository(&repo);
+    fs::write(repo.join("Cargo.lock"), "một\nhai\n").unwrap();
+    fs::write(repo.join("app.min.js"), "a\n").unwrap();
+    fs::write(repo.join("logo.dat"), [0, 1]).unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-qm", "thêm"]);
+    git(
+        &repo,
+        &["worktree", "add", "-b", "feature", linked.to_str().unwrap()],
+    );
+    fs::write(linked.join("Cargo.lock"), "một\nba\n++ bốn\n").unwrap();
+    fs::remove_file(linked.join("app.min.js")).unwrap();
+    fs::write(linked.join("logo.dat"), [0, 2]).unwrap();
+    fs::write(linked.join(".env"), "A=1\n").unwrap();
+    let report = diff(&linked).unwrap();
+    let seen = report.omitted.iter().map(|file| {
+        (
+            file.path.as_str(),
+            file.status.map(|status| status.to_string()),
+            file.added,
+            file.removed,
+        )
+    });
+    assert_eq!(
+        seen.collect::<Vec<_>>(),
+        [
+            (".env", Some("untracked".to_owned()), None, None),
+            ("Cargo.lock", Some("modified".to_owned()), Some(2), Some(1)),
+            ("app.min.js", Some("deleted".to_owned()), Some(0), Some(1)),
+            ("logo.dat", Some("modified".to_owned()), None, None),
+        ]
+    );
+}

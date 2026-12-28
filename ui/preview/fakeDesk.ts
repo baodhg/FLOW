@@ -51,7 +51,7 @@ const pullRequests = (worktree: string): PullRequests => ({
 const localChanges = (worktree: string): LocalChanges => ({
   branch: branchName(worktree), head: "eb19188", upstream: "origin/main", ahead: 2, behind: 1, pending: null, conflicts: [], staged_revision: "preview",
   staged: localReport(worktree, [oneLine("src/login.ts", "return retry(3);", "return retry(5);")]),
-  unstaged: localReport(worktree, [oneLine("src/settings.ts", "timeout: 30,", "timeout: 60,")], [{ path: "Cargo.lock", reason: "lock_or_minified" }, { path: ".env", reason: "sensitive_path" }]),
+  unstaged: localReport(worktree, [oneLine("src/settings.ts", "timeout: 30,", "timeout: 60,")], [{ path: "Cargo.lock", reason: "lock_or_minified", status: "modified", added: 14, removed: 6 }, { path: ".env", reason: "sensitive_path", status: "untracked", added: null, removed: null }]),
 });
 
 interface Channel<Message> {
@@ -424,7 +424,7 @@ const handlers: Record<string, Handler> = {
   read_branches: ({ worktree }) => success({
     local: [branchName(String(worktree)), "main", "fix/login"].filter((name, at, all) => all.indexOf(name) === at).map((name) => ({ name, commit: "eb19188", upstream: null, worktree: null, committed_at: 1766900000 })),
     remote: ["origin/main", "origin/feat/remote-only"],
-    stashes: [{ commit: "eb19188", message: "On main: để dành", created_at: 1766900000 }],
+    stashes: [{ commit: "eb19188", message: "On main: wip: retry backoff", created_at: 1766900000 }],
     push_target: { remote: "origin", address: "https://github.com/baodhg/FLOW.git" },
   }),
   read_history: () => success({ commits: fakeCommits, has_more: false }),

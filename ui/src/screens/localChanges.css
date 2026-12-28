@@ -33,7 +33,8 @@
 .lc-file .rv-folder { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--fl-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .lc-file > small { flex: none; color: var(--fl-muted); font-size: 12px; }
 .lc-actions { flex: none; display: none; }
-.lc-file:is(:hover, :focus-within, [aria-current]) .lc-actions { display: flex; }
+.lc-file:is(:hover, :focus-within) .lc-actions { display: flex; }
+.lc-file:is(:hover, :focus-within) :is(.rv-tag, .rv-counts) { display: none; }
 .lc-question { flex: none; display: flex; align-items: center; gap: 2px; }
 .fl-root .lc-question .fl-button { height: 26px; padding: 0 9px; font-size: 12px; }
 .lc-problem, .lc-empty, .lc-undo { margin: 4px 10px; font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -67,3 +68,4 @@
 .lc-picker li small { flex: none; color: var(--fl-muted); font-size: 11.5px; }
 .lc-root .lc-title + ul, .rv-files .rv-group + ul { position: relative; padding-left: 20px; }
 .lc-root .lc-title + ul::before, .rv-files .rv-group + ul::before { content: ""; position: absolute; left: 12.5px; top: 0; bottom: 4px; width: 1px; background: var(--fl-metal); }
+.lc-stash > code { flex: none; color: var(--fl-muted); font: 12px var(--fl-font-code); }

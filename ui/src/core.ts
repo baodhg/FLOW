@@ -327,12 +327,20 @@ export interface DiffFile {
   hunks: { header: string; lines: DiffLine[] }[];
 }
 
+export interface OmittedFile {
+  path: string;
+  reason: string;
+  status: DiffFile["status"] | null;
+  added: number | null;
+  removed: number | null;
+}
+
 export interface DiffReport {
   worktree: string;
   base_branch: string;
   merge_base: string;
   files: DiffFile[];
-  omitted: { path: string; reason: string }[];
+  omitted: OmittedFile[];
   redacted_lines: number;
   truncated: boolean;
 }

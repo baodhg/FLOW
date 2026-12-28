@@ -480,7 +480,7 @@ fn soát_diff_của_worktree_che_tệp_và_dòng_bí_mật() {
     assert!(!answer.to_string().contains(&value));
     assert_eq!(
         report["omitted"],
-        json!([{ "path": ".env", "reason": "sensitive_path" }])
+        json!([{ "path": ".env", "reason": "sensitive_path", "status": "untracked", "added": null, "removed": null }])
     );
     assert_eq!(report["redacted_lines"], 1);
     assert_eq!(

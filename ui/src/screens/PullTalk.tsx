@@ -3,14 +3,14 @@ import type { ReactNode } from "react";
 import type { CodeThread, PullEntry, PullNote, PullRequest } from "../core";
 import { count, exactTime, shortAge } from "../format";
 import { AskIcon, CheckIcon, ChevronDownIcon, DiffIcon, DiffView, EyeIcon, FileIcon, MinusIcon, PullRequestIcon } from "../kit";
+import { omittedTip } from "../omitted";
 import { REVIEW_LABELS } from "../pullRequest";
 import { Markdown } from "./Markdown";
 import { toRow } from "./reviewFile";
-import { OMITTED_LABELS } from "./ReviewFiles";
 import "./pullTalk.css";
 
 const REVIEW_ICONS: Record<string, ReactNode> = { approved: <CheckIcon />, changes_requested: <DiffIcon />, dismissed: <MinusIcon /> };
-const CODE_LABELS = { comment: "", redacted: "đã che", redactedReason: "Giống bí mật" };
+const CODE_LABELS = { comment: "", redacted: "đã che", redactedReason: "Có thể chứa secret" };
 const NO_CARDS = new Map<number, ReactNode>();
 const ignore = () => undefined;
 
@@ -83,7 +83,7 @@ function Thread({ thread: { path, line, is_resolved, is_outdated, code, code_omi
         <span className="pr-count"><AskIcon />{count(notes.length)}</span>
       </button>
       {isOpen && <>
-        {code_hidden && <p className="lc-empty">{OMITTED_LABELS[code_hidden] ?? code_hidden}</p>}
+        {code_hidden && <p className="lc-empty">{omittedTip({ path, reason: code_hidden })}</p>}
         {code.length > 0 && <div className="pr-code" data-wrap="">
           <DiffView rows={code.map((item) => toRow({ ...item, hunk: 0 }))} headers={code_omitted > 0 ? [`${count(code_omitted)} dòng phía trên`] : []} mode="inline" labels={CODE_LABELS} span={undefined} cards={NO_CARDS} onPick={ignore} />
         </div>}

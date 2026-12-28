@@ -220,8 +220,8 @@ export const SHORTCUTS = [
 
 export const SAFEGUARDS = [
   { label: "Model chỉ chạy trên máy này", detail: "Địa chỉ ngoài máy bị từ chối, không qua proxy, không theo chuyển hướng." },
-  { label: "Bỏ qua tệp nhạy cảm", detail: "Tệp khoá và tệp môi trường không được đọc, số tệp bỏ qua luôn hiện." },
-  { label: "Che dòng giống bí mật", detail: "Nhận theo mẫu nên có thể sót. Số dòng bị che luôn hiện." },
+  { label: "Bỏ qua tệp nhạy cảm", detail: "Key, credential và .env không được đọc, số tệp bỏ qua luôn hiện." },
+  { label: "Che dòng có thể chứa secret", detail: "Nhận theo mẫu nên có thể sót. Số dòng bị che luôn hiện." },
   { label: "Không đi theo liên kết ra ngoài repo", detail: "Liên kết tượng trưng không được đọc." },
 ];
 
@@ -236,7 +236,7 @@ export const SHARED_DATA = [
   { label: "Đoạn mã và luật dự án", from: 1 },
   { label: "Ghi nhớ cá nhân và kế hoạch nội bộ", from: 2 },
   { label: "Thông tin chi tiết về máy", from: 3 },
-  { label: "Bí mật đã nhận diện", from: 3 },
+  { label: "Secret đã nhận diện", from: 3 },
 ];
 
 export const isLevel = (value: unknown): value is Level => LEVELS.some((level) => level.value === value);

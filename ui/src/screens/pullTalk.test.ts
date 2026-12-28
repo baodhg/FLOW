@@ -49,7 +49,7 @@ test("chuỗi đã giải quyết thu gọn, chuỗi trên mã cũ và mã bị 
   const resolved = show([entry({ is_resolved: true })]);
   assert.match(resolved, /aria-expanded="false"/);
   assert.match(words(resolved), /Tài khoản đã xoá .*Đã giải quyết 2$/);
-  assert.match(words(show([entry({ is_outdated: true, code: [], code_hidden: "sensitive_path" })])), /Mã đã đổi 2 Giống tệp bí mật/);
+  assert.match(words(show([entry({ is_outdated: true, code: [], code_hidden: "sensitive_path" })])), /Mã đã đổi 2 Diff ẩn: có thể chứa secret/);
 });
 
 test("nội dung GitHub dựng Markdown nhưng không thành HTML, ảnh hay liên kết bấm được", () => {

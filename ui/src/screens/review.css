@@ -88,3 +88,5 @@
 
 .rv-panel > .fl-pane > .fl-error { padding: 20px; }
 
+.rv-files .rv-tag, .rv-tag { flex: none; margin-left: auto; padding: 0 6px; border: 1px solid var(--fl-metal); border-radius: 5px; color: var(--fl-muted); font: 500 11px/16px var(--fl-font-code); }
+.rv-tag[data-secret] { border-color: color-mix(in srgb, var(--fl-fail) 45%, transparent); color: var(--fl-fail); }

@@ -12,7 +12,7 @@ import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, C
 import type { DiffMode } from "../kit";
 import { ImageDiff } from "./ImageDiff";
 import { Question } from "./LocalChanges";
-import { LineCounts, OMITTED_LABELS, PathName, StatusLetter } from "./ReviewFiles";
+import { LineCounts, OmittedMark, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 import { useAnswer } from "./useReview";
 import { foldsOf, useExpansions } from "./useExpansions";
@@ -28,7 +28,7 @@ const MAX = 2000;
 const LANE = 10;
 const ROW = 46;
 const MAX_LANES = 8;
-const LABELS = { comment: "", redacted: "đã che", redactedReason: "Giống bí mật" };
+const LABELS = { comment: "", redacted: "đã che", redactedReason: "Có thể chứa secret" };
 const NO_CARDS = new Map();
 
 interface Props {
@@ -154,7 +154,7 @@ function CommitPane({ commit, state, mode, onAct, onPath }: { commit: Commit; st
       <div className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={!detail}>
         {visible.map((file) => <CommitFile key={file.file.path} review={file} commit={commit.id} expansions={expansions} mode={mode} onPath={onPath} />)}
         {omitted.map((item) => isImage(item) ? <CommitImage key={item.path} path={item.path} worktree={state.worktree} commit={commit.id} parent={parents[0]} mode={mode} onPath={onPath} /> :
-          <div key={item.path} className="hd-file"><PathName path={item.path} /><i /><small>{OMITTED_LABELS[item.reason] ?? item.reason}</small></div>)}
+          <div key={item.path} className="hd-file"><PathName path={item.path} /><i /><OmittedMark item={item} /></div>)}
       </div>
     </section>
   );

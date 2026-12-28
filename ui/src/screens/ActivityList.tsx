@@ -19,7 +19,7 @@ import { ownTrail } from "./worktrees";
 
 const SHOWN = 5;
 const LOOSE = "loose";
-const OMITTED = "Tệp giống bí mật, tệp ẩn, kết quả build, tệp khoá, thư mục hoặc quá 500 tệp. Đếm cho cả cây";
+const OMITTED = "Tệp có thể chứa secret, dotfile, thư mục build, lockfile, thư mục hoặc quá 500 tệp. Đếm cho cả cây";
 const clock = (milliseconds: number) => new Date(milliseconds).toLocaleTimeString("vi-VN");
 
 interface ActivityListProps {

@@ -10,7 +10,7 @@ const row = (kind: DiffRow["kind"], line: number, text: string | null): DiffRow 
 
 test("danh sách gồm cả tệp Git bỏ qua khi hiện diff, xếp theo đường dẫn", () => {
   const entries = entriesOf("unstaged", report([file("b.ts"), file("d.ts", "c.ts")], [{ path: "Cargo.lock", reason: "lock_or_minified" }]));
-  assert.deepEqual(entries.map(({ path, reason }) => [path, reason]), [["Cargo.lock", "lock_or_minified"], ["b.ts", undefined], ["d.ts", undefined]]);
+  assert.deepEqual(entries.map(({ path, omitted }) => [path, omitted?.reason]), [["Cargo.lock", "lock_or_minified"], ["b.ts", undefined], ["d.ts", undefined]]);
   assert.deepEqual(wholePick(entries[2]!), { path: "d.ts", old_path: "c.ts", lines: null });
 });
 

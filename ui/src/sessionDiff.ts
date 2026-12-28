@@ -73,7 +73,7 @@ export function sharedWith(id: number, row: SessionRow, peers: Peer[]) {
 
 const MISSED_REASONS: Record<string, string> = {
   Unsupported: "không phải văn bản LF có xuống dòng cuối tệp",
-  Sensitive: "có dòng giống bí mật",
+  Sensitive: "có dòng có thể chứa secret",
   Path: "nằm ngoài cây hoặc thuộc nhóm bị bỏ qua",
   Limit: "vượt giới hạn",
   Unverified: "phiên khác đang sửa cùng tệp",
