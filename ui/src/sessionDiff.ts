@@ -41,6 +41,7 @@ export interface SessionRow {
   path: string;
   status: ChangedFile["status"];
   sessions: number[];
+  changed_at?: number;
   verified?: SessionDiff["files"][number];
 }
 
@@ -83,6 +84,9 @@ const MISSED_REASONS: Record<string, string> = {
 export const missedText = ({ missed, missed_total }: Pick<SessionDiff, "missed" | "missed_total">) =>
   [...missed.map(({ path, reason }) => path + ": " + (MISSED_REASONS[reason] ?? "không xác minh được")),
     ...(missed_total > missed.length ? ["Còn " + (missed_total - missed.length)] : [])].join("\n");
+
+export const seenMark = ({ status, changed_at, verified }: SessionRow) =>
+  JSON.stringify(verified ? [status, verified.added, verified.removed, verified.added_total, verified.removed_total, verified.outside] : [status, changed_at]);
 
 export const rowKey = (path: string, branch?: string) => JSON.stringify([branch ?? null, path]);
 

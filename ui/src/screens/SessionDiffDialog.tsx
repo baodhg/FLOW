@@ -1,18 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { failureReason, readDiff, readSessionDiff } from "../core";
-import type { DiffFile, SessionDiff } from "../core";
+import type { DiffFile, LabeledDiff, SessionDiff } from "../core";
+import type { AgentRequest } from "../agentWorkflow";
+import { baseName } from "../branchTrail";
 import { authorsOf, blocksOf, journalRows } from "../diffAuthors";
 import type { AuthoredFile } from "../diffAuthors";
 import { count } from "../format";
-import { AgentBrandIcon, BranchIcon, ChevronDownIcon, CloseIcon, DiffView, IconButton, InlineIcon, OpenFileIcon, SplitIcon } from "../kit";
+import { AgentBrandIcon, BranchIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, DiffView, IconButton, InlineIcon, OpenFileIcon, SendIcon, SplitIcon } from "../kit";
 import type { DiffMode, DiffOwner } from "../kit";
 import { detailStatus, guessOf, watchVisibleDiff } from "../sessionDiff";
 import type { DiffSource, Peer, SessionRow } from "../sessionDiff";
+import type { ReviewComment } from "../review";
+import { anchorOf, placeOf, quoteOf, requestText } from "../review";
+import { removeComment, restoreComment, saveDraft } from "../reviewNotes";
+import { CommentCard, DraftCard, RemovedCard } from "./ReviewComments";
+import { notesKey, reviewKey } from "./ReviewContext";
+import type { ReviewSession } from "./useReviewNotes";
 import { LineCounts, OMITTED_LABELS, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 
-const LABELS = { comment: "", redacted: "đã che", redactedReason: "Giống bí mật" };
+const LABELS = { comment: "Thêm nhận xét", redacted: "đã che", redactedReason: "Giống bí mật" };
 const NO_CARDS = new Map<number, ReactNode>();
 const UNKNOWN = "Chưa rõ tác giả";
 const problemText = (problem: string | null) => problem === "Limit" ? "Tệp vượt giới hạn hiển thị" : "Không xác minh được bản hiện tại";
@@ -30,16 +38,25 @@ interface Reading {
   isFallback: boolean;
 }
 
-interface Props {
+export interface DialogView {
+  mode: DiffMode;
+  onMode: (mode: DiffMode) => void;
+  onOpenFile: (worktree: string, path: string, line?: number) => void;
+  notes: ReviewSession;
+  onCompose: (request: AgentRequest) => void;
+  seen: Record<string, string | undefined>;
+  onSeen: (key: string, mark: string | undefined) => void;
+}
+
+interface Props extends Omit<DialogView, "seen" | "onSeen"> {
+  isSeen: (key: string, row: SessionRow) => boolean;
+  onSeen: (key: string, row: SessionRow) => void;
   source: DiffSource;
   entries: DiffEntry[];
   opened: string;
   onOpen: (key: string) => void;
   onClose: () => void;
   loadGit: () => ReturnType<typeof readDiff>;
-  mode: DiffMode;
-  onMode: (mode: DiffMode) => void;
-  onOpenFile: (worktree: string, path: string, line?: number) => void;
   children: ReactNode;
 }
 
@@ -49,7 +66,7 @@ const authored = (id: number, diff: SessionDiff, path: string, branch?: string):
   return file ? [{ id, added: file.added, removed: file.removed }] : [];
 };
 
-async function readFile(source: DiffSource, { row, branch }: DiffEntry, loadGit: Props["loadGit"]): Promise<Reading> {
+async function readFile(source: DiffSource, { row, branch }: DiffEntry, loadGit: Props["loadGit"]): Promise<{ value: Reading; diff?: LabeledDiff }> {
   const { path } = row;
   const peers = source.peers.filter(({ id, isTracked }) => isTracked && id !== source.id);
   const own = row.verified ? [{ id: source.id, added: row.verified.added, removed: row.verified.removed }] : [];
@@ -58,21 +75,23 @@ async function readFile(source: DiffSource, { row, branch }: DiffEntry, loadGit:
     ...peers.map(({ id }) => readSessionDiff(id, source.worktree).then((diff) => authored(id, diff, path, branch), () => [])),
   ]);
   const authors = [...own, ...found.flat()];
-  if (typeof git === "string") return { authors, notice: git, isFallback: false };
+  if (typeof git === "string") return { value: { authors, notice: git, isFallback: false } };
   const { report, mode, fallback_reason } = git.data;
   const file = report.files.find((entry) => entry.path === path);
   const reason = report.omitted.find((entry) => entry.path === path)?.reason;
   const notice = file ? undefined : reason ? "Git bỏ qua: " + (OMITTED_LABELS[reason] ?? reason) : report.truncated ? "Diff quá giới hạn" : "Git không có thay đổi ở tệp này";
-  return { file, authors, notice, isFallback: mode !== "since_start" || fallback_reason !== null };
+  return { value: { file, authors, notice, isFallback: mode !== "since_start" || fallback_reason !== null }, diff: git.data };
 }
 
-export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, loadGit, mode, onMode, onOpenFile, children }: Props) {
+export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, loadGit, mode, onMode, onOpenFile, notes: session, onCompose, isSeen, onSeen, children }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const landing = useRef<"first" | "last">("first");
   const [reading, setReading] = useState<{ key: string; value: Reading }>();
   const [picked, setPicked] = useState<{ key: string; id: number | undefined }>();
   const [position, setPosition] = useState(0);
+  const [selection, setSelection] = useState<{ anchor: number; head: number }>();
+  const whole = useRef<{ key: string; diff?: LabeledDiff }>(undefined);
   const at = entries.findIndex(({ key }) => key === opened);
   const entry = entries[at];
   const latest = useRef(entry);
@@ -90,7 +109,10 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
     return watchVisibleDiff(
       () => !document.hidden,
       () => readFile(source, latest.current!, loadGit),
-      (value) => setReading((before) => (before?.key === opened && JSON.stringify(before.value) === JSON.stringify(value) ? before : { key: opened, value })),
+      ({ value, diff }) => {
+        whole.current = { key: opened, diff };
+        setReading((before) => (before?.key === opened && JSON.stringify(before.value) === JSON.stringify(value) ? before : { key: opened, value }));
+      },
       (error) => setReading({ key: opened, value: { authors: [], notice: failureReason(error), isFallback: false } }),
     );
   }, [opened, loadGit, source.id, source.worktree, verified]);
@@ -101,7 +123,7 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
     const review = current.file && toReviewFile(current.file);
     const own = current.authors.find(({ id }) => id === source.id);
     const rows = review?.rows ?? (own ? journalRows(own) : []);
-    return { rows, headers: review?.headers ?? [], ...authorsOf(rows, current.authors) };
+    return { lines: review?.lines ?? [], rows, headers: review?.headers ?? [], ...authorsOf(rows, current.authors) };
   }, [current, source.id]);
   const authors = shown ? [...shown.counts.keys()].sort((a, b) => (a === source.id ? -1 : b === source.id ? 1 : (a ?? Infinity) - (b ?? Infinity))) : [];
   const isShared = authors.length > 1;
@@ -129,6 +151,7 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
     setPosition(landing.current === "last" ? Math.max(0, blocks.length - 1) : 0);
     landing.current = "first";
   }, [reading?.key, focus]);
+  useEffect(() => setSelection(undefined), [shown, position, focus]);
   useEffect(() => {
     if (block) stage.current?.querySelector("[data-head]")?.scrollIntoView({ block: "center" });
     else stage.current?.scrollTo({ top: 0 });
@@ -153,6 +176,11 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
       step(event.shiftKey ? -1 : 1);
       return;
     }
+    if (event.key === "Enter" && event.target === stage.current && block) {
+      event.preventDefault();
+      comment(selection?.head ?? block.first, range ?? block);
+      return;
+    }
     const delta = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (delta === undefined || !(event.target as Element).closest(".sd-list")) return;
     event.preventDefault();
@@ -160,6 +188,41 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
   };
 
   const row = entry?.row;
+  const place = notesKey(reviewKey(source.worktree, entry?.branch), "since_start");
+  const notes = session.notesOf(place);
+  const update = (change: Parameters<ReviewSession["update"]>[1]) => session.update(place, change);
+  const range = selection && { first: Math.min(selection.anchor, selection.head), last: Math.max(selection.anchor, selection.head) };
+  const canComment = !!row && !!shown?.lines.length;
+  const pick = (index: number, keepAnchor: boolean) => {
+    const keeps = keepAnchor && selection && shown?.rows[selection.anchor]?.hunk === shown?.rows[index]?.hunk;
+    setSelection({ anchor: keeps ? selection.anchor : index, head: index });
+  };
+  const comment = (index: number, chosen = range) => {
+    if (!row || !shown?.lines.length) return;
+    const { first, last } = chosen && index >= chosen.first && index <= chosen.last ? chosen : { first: index, last: index };
+    const target = { path: row.path, ...placeOf(shown.lines, first, last), quote: quoteOf(shown.lines, first, last) };
+    update((all) => ({ ...(all.draft?.id === undefined ? all : saveDraft(all)), draft: { ...target, note: all.draft?.id === undefined ? (all.draft?.note ?? "") : "" } }));
+  };
+  const cards = new Map<number, ReactNode[]>();
+  const loose: ReactNode[] = [];
+  const attach = (item: Omit<ReviewComment, "id">, card: (isStale: boolean) => ReactNode) => {
+    if (item.path !== row?.path || !shown) return;
+    const at = anchorOf({ ...item, id: 0 }, shown.lines);
+    if (at === undefined) loose.push(card(true));
+    else cards.set(at, [...(cards.get(at) ?? []), card(false)]);
+  };
+  for (const item of notes.comments) {
+    if (item.id !== notes.draft?.id) attach(item, (isStale) => <CommentCard key={item.id} comment={item} isStale={isStale} onEdit={(draft) => update((all) => ({ ...saveDraft(all), draft }))} onRemove={({ id }) => update((all) => removeComment(all, id))} />);
+  }
+  if (notes.removed) attach(notes.removed, () => <RemovedCard key="removed" onRestore={() => update(restoreComment)} />);
+  if (notes.draft) attach(notes.draft, () => <DraftCard key="draft" draft={notes.draft!} onNote={(note) => update((all) => (all.draft ? { ...all, draft: { ...all.draft, note } } : all))}
+    onSave={() => { update(saveDraft); stage.current?.focus({ preventScroll: true }); }} onDiscard={() => update((all) => ({ ...all, draft: undefined }))} />);
+  const send = () => {
+    const diff = whole.current?.key === opened ? whole.current.diff : undefined;
+    if (!diff) return;
+    onCompose({ worktree: source.path, recipient: source.id, attachments: [], instruction: requestText({ branch: entry?.branch ?? source.branch, base: baseName(diff), comments: notes.comments, files: diff.report.files }) });
+  };
+  const hasSeen = !!row && isSeen(opened, row);
   const status = row && detailStatus(row.status, current?.file?.status);
   const guess = row && guessOf(row, source);
   const problem = row?.verified?.problem;
@@ -175,6 +238,7 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
           <strong>{source.name} #{source.id}</strong>
           <span className="sd-branch" data-tip={source.path}><BranchIcon /><b>{entry?.branch ?? source.branch}</b></span>
           <i />
+          {notes.comments.length > 0 && <Button icon={<SendIcon />} disabled={!current?.file} onClick={send}>Gửi {count(notes.comments.length)} nhận xét</Button>}
           {blocks.length > 0 && <span role="status" className="sd-position" aria-label={`Thay đổi ${Math.min(position, blocks.length - 1) + 1} trong ${blocks.length}`}>{count(Math.min(position, blocks.length - 1) + 1)}/{count(blocks.length)}</span>}
           <IconButton label="Thay đổi trước" shortcut="⇧⌘G" className="rv-prev" onClick={() => step(-1)}><ChevronDownIcon /></IconButton>
           <IconButton label="Thay đổi sau" shortcut="⌘G" onClick={() => step(1)}><ChevronDownIcon /></IconButton>
@@ -194,13 +258,15 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
               <button key={id ?? "unknown"} type="button" aria-pressed={isFocused && id === focus} aria-label={nameOf(id)} data-tip={nameOf(id)} style={{ "--owner": toneOf(id) } as CSSProperties} onClick={() => { setPicked({ key: opened, id }); setPosition(0); }}>
                 {id === undefined ? "?" : <><AgentBrandIcon family={peerOf(id)?.family} size={14} />#{id}</>}<LineCounts {...shown!.counts.get(id)!} />
               </button>)}</span> : <LineCounts {...total} />}
+            <IconButton label={hasSeen ? "Bỏ đánh dấu đã xem" : "Đánh dấu đã xem"} aria-pressed={hasSeen} className="sd-seen" onClick={() => onSeen(opened, row)}><CheckIcon /></IconButton>
             {canOpen && <IconButton label="Mở tệp" onClick={() => { onClose(); onOpenFile(source.worktree, row.path, lineAt); }}><OpenFileIcon /></IconButton>}
           </header>}
           {current?.notice && <p className="sd-notice" role="status">{current.notice}</p>}
-          <div ref={stage} className="fl-code sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={!!entry && !current}>
+          <div ref={stage} className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={!!entry && !current}>
+            {loose.length > 0 && <div className="rv-inline">{loose}</div>}
             {!entry && <p className="sd-empty">Tệp không còn trong danh sách</p>}
-            {shown && shown.rows.length > 0 && <div className="sd-body"><DiffView rows={shown.rows} headers={shown.headers} mode={mode} labels={LABELS} owners={owners} cards={NO_CARDS}
-              span={block && { ...block, head: block.first }} onPick={(index) => { const found = blocks.findIndex(({ first, last }) => index >= first && index <= last); if (found >= 0) setPosition(found); }} /></div>}
+            {shown && shown.rows.length > 0 && <div className="sd-body"><DiffView rows={shown.rows} headers={shown.headers} mode={mode} labels={LABELS} owners={owners} cards={cards.size ? new Map([...cards].map(([at, nodes]): [number, ReactNode] => [at, <div className="rv-inline">{nodes}</div>])) : NO_CARDS} onComment={canComment ? (index) => comment(index) : undefined}
+              span={range ? { ...range, head: selection!.head } : block && { ...block, head: block.first }} onPick={pick} /></div>}
           </div>
         </section>
       </div>

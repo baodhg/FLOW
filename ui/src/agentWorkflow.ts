@@ -24,6 +24,7 @@ export interface AgentRequest {
   instruction: string;
   attachments: ContextAttachment[];
   handoff?: HandoffContext;
+  recipient?: number;
   onSent?: (session: AgentSession) => void;
 }
 

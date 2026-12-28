@@ -37,7 +37,7 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
   const [attachments, setAttachments] = useState(request.attachments);
   const [snapshot, setSnapshot] = useState<AgentSession[]>();
   const available = snapshot ?? sessions.filter((session) => session.worktree === request.worktree && takesInput(session));
-  const [recipient, setRecipient] = useState<AgentSession | undefined>(() => !request.handoff && available.length === 1 ? available[0] : undefined);
+  const [recipient, setRecipient] = useState<AgentSession | undefined>(() => request.handoff ? undefined : available.find(({ id }) => id === request.recipient) ?? (available.length === 1 ? available[0] : undefined));
   const { selected, unavailable } = recipientState(recipient, available, liveSessions);
   const retained = request.handoff ? unavailable : undefined;
   const [status, setStatus] = useState<keyof typeof SEND_LABEL>("ready");

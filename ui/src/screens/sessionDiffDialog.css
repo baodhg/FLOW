@@ -24,8 +24,11 @@
 .fl-root .sd-authors button[aria-pressed="true"] { background: var(--fl-surface-top); box-shadow: var(--fl-raised), inset 0 -2px var(--owner); color: var(--fl-ink); }
 .sd-authors svg { width: 14px; height: 14px; }
 .sd-notice { margin: 0; padding: 7px 16px; border-bottom: 1px solid var(--fl-line); color: var(--fl-muted); font-size: 12.5px; }
-.sd-dialog .sd-code { max-height: none; padding: 0; }
-.sd-code:focus-visible { outline: 2px solid var(--fl-accent); outline-offset: -2px; }
+.sd-dialog .sd-code { container-type: inline-size; max-height: none; padding: 0; }
+.fl-root .sd-seen[aria-pressed="true"] { color: var(--fl-pass); }
+.fl-root .sd-head .fl-button { height: 30px; margin-right: 6px; padding: 0 10px; }
+.sd-body .fl-code-line[data-selected]:not([data-owned]) { box-shadow: inset 3px 0 var(--fl-accent); }
+.fl-root .sd-code:focus-visible { outline: 2px solid var(--fl-accent); outline-offset: -2px; }
 .sd-body { width: max-content; min-width: 100%; }
 .sd-body:has([data-mode="split"]), [data-wrap] .sd-body { width: 100%; }
 .sd-empty { margin: 48px 16px; color: var(--fl-muted); font: 13px var(--fl-font); text-align: center; }

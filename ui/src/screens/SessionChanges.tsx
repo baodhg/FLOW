@@ -3,21 +3,15 @@ import type { ReactNode } from "react";
 import { failureReason, readDiff, readSessionDiff } from "../core";
 import type { BranchStatus, DiffFile, SessionDiff } from "../core";
 import { worktreeRevision } from "../agentWorkflow";
-import { guessOf, lineCounts, missedText, rowKey, sessionRows, sharedWith, shareDiffReads, sumCounts, watchVisibleDiff, type Counts, type DiffSource, type SessionRow } from "../sessionDiff";
+import { guessOf, lineCounts, missedText, rowKey, seenMark, sessionRows, sharedWith, shareDiffReads, sumCounts, watchVisibleDiff, type Counts, type DiffSource, type SessionRow } from "../sessionDiff";
 import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
-import { AgentIcon, BranchIcon, FileIcon, PlusIcon, IconButton, MenuButton, RefreshIcon, SegmentedControl } from "../kit";
-import type { DiffMode } from "../kit";
+import { AgentIcon, BranchIcon, CheckIcon, FileIcon, PlusIcon, IconButton, MenuButton, RefreshIcon, SegmentedControl } from "../kit";
 import { SessionDiffDialog } from "./SessionDiffDialog";
+import type { DialogView } from "./SessionDiffDialog";
 import "./sessionChanges.css";
 import "./sessionDiffDialog.css";
 
 type GitRead = () => ReturnType<typeof readDiff>;
-
-interface DialogView {
-  mode: DiffMode;
-  onMode: (mode: DiffMode) => void;
-  onOpenFile: (worktree: string, path: string, line?: number) => void;
-}
 
 interface Props {
   branches: BranchStatus[];
@@ -79,7 +73,9 @@ function SessionFiles({ source, refresh, branch, readGit, actions, onSession, vi
     : git === undefined ? "Đang đọc Git…" : typeof git === "string" ? git : "Thiếu tệp trong bản so sánh Git";
   const places = [{ branch: undefined as string | undefined, rows }, ...(verified?.elsewhere ?? []).map(({ branch, files }) => ({ branch, rows: sessionRows(id, files, []) }))];
   const entries = places.flatMap((place) => place.rows.map((row) => ({ key: rowKey(row.path, place.branch), row, branch: place.branch })));
-  const list = { id, source, opened, setOpened, onSession, reasonOf };
+  const seenKey = (key: string) => JSON.stringify([source.path, id, key]);
+  const isSeen = (key: string, row: SessionRow) => view.seen[seenKey(key)] === seenMark(row);
+  const list = { isSeen, id, source, opened, setOpened, onSession, reasonOf };
   const elsewhere = places.slice(1).map(({ branch: name, rows: files }, index) => {
     const lines = lineCounts(files, []);
     return <section key={name} className="ws-elsewhere" aria-label={"Nhánh " + name}>
@@ -102,7 +98,7 @@ function SessionFiles({ source, refresh, branch, readGit, actions, onSession, vi
     {!!verified?.omitted && <p>Còn {verified.omitted} tệp ngoài giới hạn nhật ký.</p>}
     {!!branch?.files_omitted && <p>Git còn {branch.files_omitted} tệp ngoài giới hạn.</p>}
   </section>
-    {opened && <SessionDiffDialog {...view} source={source} entries={entries} opened={opened} onOpen={setOpened} onClose={() => setOpened(undefined)} loadGit={loadGit}>
+    {opened && <SessionDiffDialog {...view} isSeen={isSeen} onSeen={(key, row) => view.onSeen(seenKey(key), isSeen(key, row) ? undefined : seenMark(row))} source={source} entries={entries} opened={opened} onOpen={setOpened} onClose={() => setOpened(undefined)} loadGit={loadGit}>
       {rows.length > 0 && <div className="ws-branch-head"><BranchIcon /><strong data-tip={source.branch}>{source.branch}</strong><Totals rows={rows} counts={counts} reasonOf={reasonOf} /></div>}
       {rows.length > 0 && <FileRows {...list} rows={rows} counts={counts} />}
       {elsewhere}
@@ -124,9 +120,10 @@ function Totals({ rows, counts, reasonOf }: RowsProps) {
   </div>;
 }
 
-function FileRows({ id, source, branch, rows, counts, opened, setOpened, onSession, reasonOf }: RowsProps & { id: number; source: DiffSource; branch?: string; opened?: string; setOpened: (key: string) => void; onSession: (id: number) => void }) {
+function FileRows({ isSeen, id, source, branch, rows, counts, opened, setOpened, onSession, reasonOf }: RowsProps & { isSeen: (key: string, row: SessionRow) => boolean; id: number; source: DiffSource; branch?: string; opened?: string; setOpened: (key: string) => void; onSession: (id: number) => void }) {
   return <div className="rv-files"><ul>{rows.map((row) => <li key={row.path} className="rv-file ws-row" data-change={row.status} aria-current={opened === rowKey(row.path, branch) || undefined} onClick={() => setOpened(rowKey(row.path, branch))}>
     <button type="button" data-tip={row.path} aria-haspopup="dialog"><FileIcon /><PathName path={row.path} /></button>
+    {isSeen(rowKey(row.path, branch), row) && <span className="ws-seen" role="img" aria-label="Đã xem" data-tip="Đã xem"><CheckIcon /></span>}
     <SharedMark sessions={sharedWith(id, row, source.peers)} onSession={onSession} />
     <GuessMark tip={guessOf(row, source)} />
     <RowCounts counts={counts.get(row.path)} reason={reasonOf(row)} />

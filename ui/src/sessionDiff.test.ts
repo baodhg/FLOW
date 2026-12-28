@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diffSources, toggleSource, sessionRows } from "./sessionDiff.ts";
+import { diffSources, seenMark, toggleSource, sessionRows } from "./sessionDiff.ts";
 
 const evidence = (path: string, added = 0, removed = 0, extra = {}) => ({
   path, added: Array.from({ length: added }, (_, i): [number, string] => [i + 1, "mới"]), removed: Array.from({ length: removed }, (_, i): [number, string] => [i + 1, "cũ"]),
@@ -210,4 +210,13 @@ test("cùng một tệp ở hai nhánh là hai dòng riêng khi chọn xem", asy
   const { rowKey } = await import("./sessionDiff.ts");
   const keys = [rowKey("a"), rowKey("a", "feat/a"), rowKey("a", "feat/b"), rowKey("b", "feat/a")];
   assert.equal(new Set(keys).size, 4);
+});
+
+test("tệp đã xem hiện lại là chưa xem khi nội dung đổi", () => {
+  const row = (extra = {}) => ({ path: "a.ts", status: "modified" as const, sessions: [1], verified: evidence("a.ts", 1, 1, extra) });
+  assert.equal(seenMark(row()), seenMark(row()));
+  assert.notEqual(seenMark(row()), seenMark(row({ added: [[1, "khác"]] })));
+  assert.notEqual(seenMark(row()), seenMark(row({ outside: 1 })));
+  const guessed = (changed_at: number) => ({ path: "a.ts", status: "modified" as const, sessions: [1], changed_at });
+  assert.notEqual(seenMark(guessed(1)), seenMark(guessed(2)));
 });
