@@ -1,4 +1,5 @@
 import type { CheckState, CommitCheck, PullRequests } from "./core";
+import { isUnfinished } from "./pullRequest.ts";
 
 export interface Clock {
   now: () => number;
@@ -122,7 +123,7 @@ export function createWatches<T>(clock: Clock) {
 export function isUnsettled(found: PullRequests | null, local: string | null, attempt: number): boolean {
   const pull = found?.latest;
   if (pull?.state !== "open") return false;
-  if (pull.checks.some(({ state }) => state === "running")) return true;
+  if (pull.checks.some(isUnfinished)) return true;
   const isSettling = pull.checks.length === 0 || pull.merge_state === "unknown" || (!!local && local !== pull.head);
   return isSettling && attempt < MAX_SETTLING;
 }

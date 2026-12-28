@@ -65,3 +65,10 @@ test("bản nháp nội dung lấy từ các commit của nhánh", () => {
   assert.deepEqual(draftOf({ ...found, subjects: ["chỉ một"] }), { title: "chỉ một", body: "" });
   assert.deepEqual(draftOf({ ...found, subjects: [] }), { title: "feat/x", body: "" });
 });
+
+test("check đang chờ vẫn tính là chưa xong và gộp thành chấm vàng", () => {
+  const checks = [check("a", "passed"), check("b", "queued")];
+  assert.deepEqual(checkProgress(checks), { state: "running", text: "1/2" });
+  assert.deepEqual(checkProgress([...checks, check("c", "failed")]), { state: "failed", text: "1/3" });
+  assert.deepEqual(mergeWarnings({ ...pull, checks }, "abc"), ["1 check đang chạy"]);
+});

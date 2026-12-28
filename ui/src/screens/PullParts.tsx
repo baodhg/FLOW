@@ -7,7 +7,7 @@ import type { PullPhase } from "../pullRequest";
 import type { Watched } from "../pullWatch";
 import "./pullDialog.css";
 
-const CHECK_ICONS: Record<CheckState, ReactNode> = { failed: <CloseIcon />, running: <i className="pr-dot" />, cancelled: <StopIcon />, passed: <CheckIcon />, skipped: <MinusIcon /> };
+const CHECK_ICONS: Record<CheckState, ReactNode> = { failed: <CloseIcon />, running: <i className="pr-dot" />, queued: <i className="pr-dot pr-queued" />, cancelled: <StopIcon />, passed: <CheckIcon />, skipped: <MinusIcon /> };
 const PHASE_ICONS: Record<PullPhase, ReactNode> = { draft: <PullDraftIcon />, open: <PullRequestIcon />, merged: <MergeIcon />, closed: <PullClosedIcon /> };
 
 export function CheckMark({ state }: { state: CheckState }) {
