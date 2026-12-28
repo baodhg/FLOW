@@ -53,7 +53,8 @@ struct State {
 type Captured = std::result::Result<Arc<StartPoint>, ErrorBody>;
 
 struct Committed {
-    from: String,
+    origin: String,
+    branch: Option<String>,
     to: String,
     paths: Vec<ChangedPath>,
 }
@@ -97,9 +98,12 @@ impl Tree {
         let Ok(uncommitted) = start.paths() else {
             return;
         };
+        self.changes.arrive(start.branch.as_deref());
         let from = self.origin().map(|origin| origin.head.clone());
         let known = self.committed.as_ref().filter(|committed| {
-            committed.to == start.head && Some(&committed.from) == from.as_ref()
+            committed.to == start.head
+                && committed.branch == start.branch
+                && Some(&committed.origin) == from.as_ref()
         });
         let committed: &[ChangedPath] = match known {
             Some(committed) => &committed.paths,
@@ -356,7 +360,8 @@ impl Watch {
                 let head = poll.current.head.clone();
                 let known = reading.status.filter(|_| !snapshot.refs_changed);
                 let mut status = BranchStatus::read(start, poll, snapshot, known);
-                match changed_since(worktree, &reading.origin.head, &head, committed.take()) {
+                let branch = status.current.as_ref().and_then(|now| now.branch.clone());
+                match changed_since(worktree, &reading.origin, branch, &head, committed.take()) {
                     Ok(found) => match &snapshot.paths {
                         Ok(paths) => {
                             files = since_start(worktree, &found.paths, paths);
@@ -385,6 +390,11 @@ impl Watch {
         if let Some(snapshot) = &snapshot
             && status.files_error.is_none()
         {
+            let branch = status
+                .current
+                .as_ref()
+                .and_then(|now| now.branch.as_deref());
+            tree.changes.arrive(branch);
             tree.changes.observe(files, snapshot.read_at, &runs);
             (status.files, status.files_omitted) = tree.changes.listed(&runs);
         }
@@ -418,20 +428,25 @@ struct Reading {
 
 fn changed_since(
     worktree: &Path,
-    from: &str,
+    origin: &StartPoint,
+    branch: Option<String>,
     to: &str,
     known: Option<Arc<Committed>>,
 ) -> Result<Arc<Committed>> {
-    if let Some(known) = known.filter(|known| known.from == from && known.to == to) {
+    if let Some(known) = known
+        .filter(|known| known.origin == origin.head && known.branch == branch && known.to == to)
+    {
         return Ok(known);
     }
+    let from = origin.commit_for(branch.as_deref(), to)?;
     let paths = if from == to {
         Vec::new()
     } else {
-        changed_paths::committed(worktree, from, to)?
+        changed_paths::committed(worktree, &from, to)?
     };
     Ok(Arc::new(Committed {
-        from: from.to_owned(),
+        origin: origin.head.clone(),
+        branch,
         to: to.to_owned(),
         paths,
     }))

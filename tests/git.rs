@@ -1229,3 +1229,29 @@ fn đọc_nội_dung_đã_commit_của_nhánh_khác_và_phân_biệt_tệp_vắn
     assert!(committed_text(root, "không có", "a.txt").is_err());
     assert!(branch_tips(root, &[]).unwrap().is_empty());
 }
+
+#[test]
+fn diff_từ_lúc_bắt_đầu_theo_đúng_nhánh_đang_đứng_sau_khi_đổi_nhánh() {
+    let root = TempDir::new().unwrap();
+    let root = root.path();
+    repository(root);
+    git(root, &["switch", "-c", "feat/có-sẵn"]);
+    commit_file(root, "cũ_b.rs");
+    git(root, &["switch", "-c", "feat/a", "main"]);
+    commit_file(root, "cũ_a.rs");
+    let start = capture(root).unwrap();
+    let paths = || -> Vec<_> {
+        let found = diff_since_start(&start).unwrap();
+        assert_eq!(found.fallback_reason, None);
+        let files = found.report.files.into_iter();
+        files.map(|file| file.path).collect()
+    };
+    for branch in [&["feat/có-sẵn"][..], &["-c", "feat/mới", "main"][..]] {
+        git(root, &[&["switch"], branch].concat());
+        assert!(paths().is_empty(), "{branch:?}");
+        fs::write(root.join("tracked.rs"), "fn changed() {}\n").unwrap();
+        assert_eq!(paths(), ["tracked.rs"]);
+        git(root, &["commit", "-am", "work"]);
+        assert_eq!(paths(), ["tracked.rs"]);
+    }
+}

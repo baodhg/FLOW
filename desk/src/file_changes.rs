@@ -104,9 +104,12 @@ fn noticed_at(runs: &[AgentRun], after: SystemTime, now: SystemTime) -> SystemTi
 pub struct ChangeTrack {
     seen: BTreeMap<String, Seen>,
     read_at: Option<SystemTime>,
+    branch: Option<String>,
+    left: BTreeMap<String, BTreeMap<String, Seen>>,
+    returned: BTreeMap<String, Seen>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Seen {
     file: ChangedPath,
     at: SystemTime,
@@ -117,15 +120,27 @@ impl ChangeTrack {
         self.read_at.is_none()
     }
 
+    pub fn arrive(&mut self, branch: Option<&str>) {
+        let Some(branch) = branch.filter(|name| self.branch.as_deref() != Some(name)) else {
+            return;
+        };
+        if let Some(left) = self.branch.replace(branch.to_owned()) {
+            self.left.insert(left, self.seen.clone());
+        }
+        self.returned = self.left.remove(branch).unwrap_or_default();
+    }
+
     pub fn observe(&mut self, files: Vec<ChangedPath>, read_at: SystemTime, runs: &[AgentRun]) {
         if self.read_at.is_some_and(|previous| read_at <= previous) {
             return;
         }
         let mut before = std::mem::take(&mut self.seen);
+        let mut returned = std::mem::take(&mut self.returned);
         for file in files {
             let known = before
                 .remove(&file.path)
-                .filter(|seen| seen.file.modified == file.modified);
+                .filter(|seen| seen.file.modified == file.modified)
+                .or_else(|| returned.remove(&file.path));
             let at = match (known, self.read_at, file.modified) {
                 (Some(seen), _, _) => seen.at,
                 (None, None, modified) => modified.map_or(read_at, |at| at.min(read_at)),
@@ -325,6 +340,22 @@ mod tests {
         track.observe(Vec::new(), at(10), &[]);
         track.observe(vec![changed("moved.rs", Some(3))], at(12), &runs);
         assert_eq!(sessions(&track, &runs, "moved.rs"), [1]);
+    }
+
+    #[test]
+    fn git_ghi_lại_tệp_khi_quay_về_nhánh_cũ_không_đổi_agent_đã_nhận() {
+        let runs = [run(1, 1, &[1], Some(8)), run(2, 20, &[20, 28, 36], None)];
+        let mut track = started();
+        track.arrive(Some("feat/a"));
+        track.observe(vec![changed("a.rs", Some(4))], at(9), &runs);
+        track.arrive(Some("feat/b"));
+        track.observe(vec![changed("b.rs", Some(22))], at(23), &runs);
+        track.arrive(None);
+        track.arrive(Some("feat/a"));
+        track.observe(vec![changed("a.rs", Some(30))], at(31), &runs);
+        assert_eq!(sessions(&track, &runs, "a.rs"), [1]);
+        track.observe(vec![changed("a.rs", Some(33))], at(34), &runs);
+        assert_eq!(sessions(&track, &runs, "a.rs"), [2]);
     }
 
     #[test]

@@ -169,7 +169,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `DiffMode` | chuỗi | `since_start`, `against_base` hoặc `uncommitted` |
 | `LabeledDiff.mode` | `DiffMode` | Kiểu diff được yêu cầu |
 | `LabeledDiff.start_point_is_ancestor` | đúng, sai hoặc null | SHA xuất phát còn là tổ tiên HEAD hay không; null ngoài `since_start` |
-| `LabeledDiff.fallback_reason` | chuỗi hoặc null | Lý do dùng merge-base thay điểm xuất phát |
+| `LabeledDiff.fallback_reason` | chuỗi hoặc null | Lý do dùng merge-base thay điểm xuất phát; null với nhánh tạo sau lúc bắt đầu, vì merge-base là mốc của nhánh đó |
 | `LabeledDiff.report` | `DiffReport` | Nội dung diff đã qua bộ lọc và che bí mật |
 | `DiffReport.worktree` | chuỗi | Worktree được đọc |
 | `DiffReport.base_branch` | chuỗi | Gốc diff: `--base`, rồi `origin/HEAD`, `main`, `master`; diff theo điểm xuất phát dùng `start_point` hoặc `merge-base`, diff chưa commit dùng `HEAD` |

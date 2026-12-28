@@ -1147,6 +1147,29 @@ fn tệp_đã_commit_và_tệp_bị_xoá_vẫn_hiện_dưới_agent() {
 }
 
 #[test]
+fn đổi_nhánh_không_gán_tệp_do_git_thay_cho_agent() {
+    let bench = Bench::new();
+    let desk = bench.watched();
+    let repo = bench.at("repo");
+    bench.git("repo", &["switch", "-qc", "old"]);
+    bench.commit("repo", "old.ts");
+    bench.git("repo", &["switch", "-qc", "feat/a", "main"]);
+    bench.commit("repo", "before.ts");
+    desk.start_agent(".", json!({ "kind": "here" }));
+    desk.tree(&repo, |tree| tree["trail"].is_object());
+    for branch in [&["old"][..], &["-c", "new", "main"][..]] {
+        bench.git("repo", &[&["switch", "-q"], branch].concat());
+        let name = json!(branch.iter().rev().find(|name| **name != "main"));
+        let tree = desk.tree(&repo, |tree| tree["current"]["branch"] == name);
+        assert_eq!(tree["files"], json!([]), "{name}");
+        let made = format!("{}.made.ts", branch.len());
+        bench.commit("repo", &made);
+        let tree = desk.tree(&repo, |tree| has_file(tree, &made));
+        assert_eq!(tree["files"].as_array().unwrap().len(), 1, "{name}");
+    }
+}
+
+#[test]
 fn tệp_sửa_tay_sau_khi_agent_dừng_không_gán_và_agent_cũ_giữ_tệp_của_nó() {
     let bench = Bench::new();
     let desk = bench.watched();
