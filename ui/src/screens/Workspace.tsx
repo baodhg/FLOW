@@ -471,7 +471,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     if (tab.kind === "diff") return <DiffTab key={tabKey(tab)} shelf={shelf} worktree={tab.worktree} branch={tab.branch} mode={diffMode} onMode={setDiffMode} onComments={showComments} onOpenFile={openFile} />;
     if (tab.kind === "file") {
       const source = fileSourceKey(root, tab.worktree, tab.path);
-      return <FileTab key={source} path={tab.path} worktree={tab.worktree} goal={lines[source]} version={`${search.meta?.request_id}:${fileTurn}`} hits={search.hits} current={search.current} step={search.step} onContext={(first, lines) => attach(tab.worktree, nameIn(tab.worktree, tab.path), first, lines)} />;
+      return <FileTab key={source} path={tab.path} worktree={tab.worktree} goal={lines[source]} version={`${search.meta?.request_id}:${fileTurn}`} hits={search.hits} current={search.current} step={search.step} mode={diffMode} onMode={setDiffMode} onContext={(first, lines) => attach(tab.worktree, nameIn(tab.worktree, tab.path), first, lines)} />;
     }
     if (tab.kind === "terminal") return <CentreTerminal key={tab.id} terminals={terminals.at(centreSet(tab.id), tab.worktree)} isCurrent={isCurrent && isShown} onLower={() => lower(tab.id)} onContext={terminalContext(tab.worktree)} />;
     if (tab.kind === "history") return pastTitles.has(tab.session) ? <HistoryTab key={tab.session} id={tab.session} agents={agents} onResumed={created} onOpen={pickSession} onSettings={onAgentSettings} /> : null;

@@ -44,6 +44,7 @@ const COMMANDS: &[&str] = &[
     "read_history",
     "read_commit",
     "read_version",
+    "read_blame",
     "list_mcp_servers",
     "read_mcp_paste",
     "add_mcp_servers",

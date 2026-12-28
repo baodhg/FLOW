@@ -1,15 +1,17 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::git::{DiffReport, OmittedFile, diff_between, read};
-use crate::process::EMPTY_TREE;
+use crate::process::{EMPTY_TREE, run_git};
 use crate::workspace::{REDACTED, diff_skip_reason, is_config_path, read_file, secret_lines};
 
 const FIELD: char = '\u{1f}';
 pub const MAX_COMMITS: usize = 2000;
+const BLAME_LIMIT: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Commit {
@@ -47,6 +49,20 @@ pub enum FileVersion {
 pub struct FileText {
     pub lines: Vec<String>,
     pub redacted_lines: usize,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Blame {
+    pub commits: Vec<BlamedCommit>,
+    pub lines: Vec<Option<usize>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct BlamedCommit {
+    pub id: String,
+    pub author: String,
+    pub authored_at: u64,
+    pub subject: String,
 }
 
 const FORMAT: &str = "--format=%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s";
@@ -202,6 +218,74 @@ pub fn file_version(worktree: &Path, path: &str, version: &FileVersion) -> Resul
         lines,
         redacted_lines,
     })
+}
+
+pub fn blame(worktree: &Path, path: &str) -> Result<Blame> {
+    plain_path(path)?;
+    let unreadable = |reason: &str| Error::new(ErrorCode::WorkspaceUnreadable, reason);
+    let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
+    let top = Path::new(top.trim_end_matches('\n'));
+    let (file, _) = read_file(top, path)?;
+    let mut found = Blame {
+        commits: Vec::new(),
+        lines: vec![None; file.lines.len()],
+    };
+    if read(top, &["ls-tree", "-z", "HEAD", "--", path]).is_ok_and(|listed| listed.is_empty()) {
+        return Ok(found);
+    }
+    let args = ["blame", "--incremental", "--no-textconv", "--", path];
+    let done = run_git(&args, top, BLAME_LIMIT).map_err(|error| unreadable(&error.to_string()))?;
+    require(done.success, ErrorCode::WorkspaceUnreadable, || {
+        done.stderr.trim().to_owned()
+    })?;
+    require(
+        !done.stdout_truncated,
+        ErrorCode::WorkspaceUnreadable,
+        || "the blame of this file exceeded the size limit".to_owned(),
+    )?;
+    let mut known = BTreeMap::<&str, usize>::new();
+    let mut at = None;
+    let mut starts_group = true;
+    for line in done.stdout.lines() {
+        let (key, value) = line.split_once(' ').unwrap_or((line, ""));
+        if starts_group {
+            starts_group = false;
+            let numbers = value.split(' ').map(str::parse).collect::<Vec<_>>();
+            let [Ok(_), Ok(first), Ok(count)] = numbers[..] else {
+                return Err(unreadable("cannot read the blame of this file"));
+            };
+            at = key.bytes().any(|byte| byte != b'0').then(|| {
+                *known.entry(key).or_insert_with(|| {
+                    found.commits.push(BlamedCommit {
+                        id: key.to_owned(),
+                        ..BlamedCommit::default()
+                    });
+                    found.commits.len() - 1
+                })
+            });
+            let first: usize = first;
+            for slot in found
+                .lines
+                .iter_mut()
+                .skip(first.saturating_sub(1))
+                .take(count)
+            {
+                *slot = at;
+            }
+            continue;
+        }
+        starts_group = key == "filename";
+        let Some(commit) = at.and_then(|at| found.commits.get_mut(at)) else {
+            continue;
+        };
+        match key {
+            "author" => value.clone_into(&mut commit.author),
+            "author-time" => commit.authored_at = value.parse().unwrap_or(0),
+            "summary" => value.clone_into(&mut commit.subject),
+            _ => {}
+        }
+    }
+    Ok(found)
 }
 
 fn plain_path(path: &str) -> Result<()> {

@@ -190,6 +190,13 @@
 .ws-confirm b { margin-right: auto; }
 .fl-root .ws-confirm .fl-button { height: 28px; padding: 0 12px 0 10px; }
 .ws-file > .cs-file-view { font-size: var(--app-code-size); }
+.fl-root .ws-blame { flex: none; display: flex; align-items: center; gap: 8px; width: 168px; padding: 0 10px 0 12px; border-right: 1px solid var(--fl-line); color: var(--fl-muted); font: 11.5px var(--fl-font); text-align: left; user-select: none; -webkit-user-select: none; }
+.fl-root button.ws-blame:hover { background: var(--fl-surface-top); color: var(--fl-ink); }
+.fl-root button.ws-blame:focus-visible { outline: 2px solid var(--fl-accent); outline-offset: -2px; }
+.cs-file-view:has(.ws-blame) { padding-block: 0; }
+.ws-blame b { flex: 1; min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.ws-blame time { flex: none; }
+.fl-root .ws-blame-toggle[aria-pressed="true"] { background: var(--fl-sunken); box-shadow: var(--fl-well); color: var(--fl-accent-ink); }
 .cs-file-view [data-current-line] { background: color-mix(in srgb, var(--fl-accent-soft) 55%, transparent); }
 [data-wrap] .cs-file-view .fl-code-line { min-width: 0; }
 [data-wrap] .cs-file-view .fl-code-line span { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -31,17 +31,18 @@ interface Props {
   state: LocalChangesState;
   mode: DiffMode;
   onMode: (mode: DiffMode) => void;
-  onAct: (action: GitAction) => void;
+  onAct?: (action: GitAction) => void;
   onClose: () => void;
+  start?: { path: string; commit: Commit };
 }
 
-export function HistoryDialog({ state, mode, onMode, onAct, onClose }: Props) {
+export function HistoryDialog({ state, mode, onMode, onAct, onClose, start }: Props) {
   const { worktree, data } = state;
   const dialog = useRef<HTMLDialogElement>(null);
   const [scope, setScope] = useState<"here" | "all">("here");
-  const [path, setPath] = useState<string>();
+  const [path, setPath] = useState(start?.path);
   const [limit, setLimit] = useState(PAGE);
-  const [picked, setPicked] = useState<string>();
+  const [picked, setPicked] = useState(start?.commit.id);
   const ask = useCallback(() => readHistory(worktree, path ?? null, limit, scope === "all"), [worktree, path, limit, scope, data?.head]);
   const found = useAnswer(ask);
   const [kept, setKept] = useState<{ commits: Commit[]; has_more: boolean }>();
@@ -49,8 +50,10 @@ export function HistoryDialog({ state, mode, onMode, onAct, onClose }: Props) {
   const commits = kept?.commits ?? [];
   const graph = useMemo(() => (path ? undefined : commitGraph(commits)), [commits, path]);
   const width = Math.max(0, ...(graph ?? []).map((row) => row.width));
-  const at = Math.max(0, commits.findIndex(({ id }) => id === picked));
-  const commit = commits[at];
+  const listed = commits.findIndex(({ id }) => id === picked);
+  const isAway = listed < 0 && picked !== undefined && picked === start?.commit.id;
+  const at = Math.max(isAway ? -1 : 0, listed);
+  const commit = isAway ? start?.commit : commits[at];
 
   useEffect(() => {
     const element = dialog.current!;
@@ -100,7 +103,7 @@ export function HistoryDialog({ state, mode, onMode, onAct, onClose }: Props) {
   );
 }
 
-function CommitPane({ commit, state, mode, onAct, onPath }: { commit: Commit; state: LocalChangesState; mode: DiffMode; onAct: (action: GitAction) => void; onPath: (path: string) => void }) {
+function CommitPane({ commit, state, mode, onAct, onPath }: { commit: Commit; state: LocalChangesState; mode: DiffMode; onAct?: (action: GitAction) => void; onPath: (path: string) => void }) {
   const [ignores, setIgnores] = useState(false);
   const [query, setQuery] = useState("");
   const [asked, setAsked] = useState<"cherry_pick" | "revert">();
@@ -115,6 +118,7 @@ function CommitPane({ commit, state, mode, onAct, onPath }: { commit: Commit; st
   const omitted = (detail?.diff.omitted ?? []).filter((item) => isShown(item.path));
   const sum = (key: "added" | "removed") => files.reduce((total, file) => total + file[key], 0);
   const isStuck = state.isBusy || !state.data || !!state.data.pending || state.data.conflicts.length > 0;
+  const parents = detail?.commit.parents ?? commit.parents;
   const body = detail?.message.split("\n").slice(1).join("\n").trim();
   const copy = () => void copyText(commit.id).then(() => setCopied(true));
   return (
@@ -124,7 +128,7 @@ function CommitPane({ commit, state, mode, onAct, onPath }: { commit: Commit; st
           <strong>{commit.subject}</strong>
           <small><span>{commit.author}</span><time>{exactTime(commit.authored_at * 1000)}</time><button type="button" aria-label="Chép mã commit" data-tip={commit.id} onClick={copy}><code>{commit.id.slice(0, 7)}</code>{isCopied ? <CheckIcon /> : <CopyIcon />}</button></small>
         </div>
-        {asked ? <Question label={asked === "revert" ? "Revert" : "Cherry-pick"} icon={asked === "revert" ? <UndoIcon /> : <PlusIcon />} onYes={() => onAct({ kind: asked, commit: commit.id })} onNo={() => setAsked(undefined)} /> : <>
+        {!onAct ? null : asked ? <Question label={asked === "revert" ? "Revert" : "Cherry-pick"} icon={asked === "revert" ? <UndoIcon /> : <PlusIcon />} onYes={() => onAct({ kind: asked, commit: commit.id })} onNo={() => setAsked(undefined)} /> : <>
           <Button icon={<PlusIcon />} disabled={isStuck} data-tip={`Đưa commit này vào ${state.data?.branch ?? "HEAD"}`} onClick={() => setAsked("cherry_pick")}>Cherry-pick</Button>
           <Button icon={<UndoIcon />} disabled={isStuck} data-tip="Tạo commit đảo lại thay đổi này" onClick={() => setAsked("revert")}>Revert</Button>
         </>}
@@ -134,7 +138,7 @@ function CommitPane({ commit, state, mode, onAct, onPath }: { commit: Commit; st
         <input aria-label="Lọc tệp" placeholder="Lọc tệp" spellCheck={false} value={query} onChange={(event) => setQuery(event.target.value)} />
         <span role="status">{detail ? `${count(visible.length + omitted.length)}/${count(files.length + detail.diff.omitted.length)} tệp` : "Đang đọc"}</span>
         <LineCounts added={sum("added")} removed={sum("removed")} />
-        {commit.parents.length > 1 && <span data-tip="Chỉ so với commit cha thứ nhất">Merge</span>}
+        {parents.length > 1 && <span data-tip="Chỉ so với commit cha thứ nhất">Merge</span>}
         {detail?.diff.truncated && <span className="rv-warn">Đã cắt ở 1 MB</span>}
         <i />
         <IconButton label="Bỏ qua khoảng trắng" aria-pressed={ignores} onClick={() => setIgnores(!ignores)}><WrapIcon /></IconButton>

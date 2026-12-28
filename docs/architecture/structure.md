@@ -136,7 +136,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái/diff, tạo/xoá worktree qua lệnh Git đã cách ly |
 | `src/git_write.rs` | Stage theo tệp hoặc dòng, bỏ thay đổi có hoàn tác và commit bằng Git của người dùng |
 | `src/git_branches.rs` | Nhánh, stash, merge, rebase, cherry-pick, revert và remote bằng Git của người dùng |
-| `src/git_history.rs` | Lịch sử commit, diff từng commit và nội dung một bản của tệp, chỉ đọc |
+| `src/git_history.rs` | Lịch sử commit, diff từng commit, blame và nội dung một bản của tệp, chỉ đọc |
 | `src/changed_paths.rs` | Đọc tên, trạng thái và giờ sửa của tệp chưa commit và tệp đã commit từ một điểm |
 | `src/branch_trail.rs` | Chụp điểm xuất phát, đọc lịch sử nhánh, poll worktree và tạo diff có nhãn |
 | `src/process.rs` | Chạy chương trình khác có giới hạn thời gian |
@@ -166,7 +166,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/git.rs` | Repo, worktree, diff, bỏ tệp nhạy cảm và cách ly cấu hình git |
 | `tests/git_write.rs` | Stage từng dòng khi hai agent sửa xen kẽ, bỏ và hoàn tác, commit qua hook |
 | `tests/git_branches.rs` | Đổi nhánh, xung đột, stash, push qua remote thật trên đĩa, cherry-pick, revert và che mật khẩu trong URL |
-| `tests/git_history.rs` | Lịch sử theo nhánh và theo tệp, diff commit merge, bỏ qua khoảng trắng, đọc đúng bản của tệp và che bí mật |
+| `tests/git_history.rs` | Lịch sử theo nhánh và theo tệp, diff commit merge, bỏ qua khoảng trắng, đọc đúng bản của tệp và che bí mật, blame qua đổi tên |
 | `tests/handoff.rs` | Kiểm tra chuyển nhiệm vụ, xác nhận trên PTY và từ chối qua pipe |
 | `tests/cli.rs` | Binary thật, gồm phản hồi, lỗi, phân trang, log và viết lại truy vấn với máy chủ giả |
 | `tests/mcp.rs` | Giao thức stdio, quyền và giới hạn công cụ MCP |
@@ -396,6 +396,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/useExpansions.ts` | Đọc bản tệp và nhớ phần đã mở của từng diff |
 | `ui/src/commitGraph.ts` | Xếp làn cho sơ đồ nhánh từ danh sách commit |
 | `ui/src/commitGraph.test.ts` | Test làn của lịch sử thẳng, merge và nhánh chưa gộp |
+| `ui/src/screens/BlameColumn.tsx` | Cột blame trong tab tệp và mở lịch sử ở đúng commit |
 | `ui/src/screens/HistoryDialog.tsx` | Hộp lịch sử: sơ đồ nhánh, diff từng commit, cherry-pick, revert |
 | `ui/src/screens/historyDialog.css` | Trình bày hộp lịch sử |
 | `ui/src/screens/BranchPicker.tsx` | Ô tìm nhánh và ô đặt tên stash |

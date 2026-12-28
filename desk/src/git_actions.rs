@@ -6,7 +6,7 @@ use std::sync::{Mutex, PoisonError};
 use flow_local::error::{Error, ErrorCode, Result};
 use flow_local::git;
 use flow_local::git_branches::{self, Branches, GitAction, GitOutcome};
-use flow_local::git_history::{self, CommitDetail, FileText, FileVersion, History};
+use flow_local::git_history::{self, Blame, CommitDetail, FileText, FileVersion, History};
 use flow_local::git_write::{self, Changes, Discarded, Pick, Writer};
 use flow_local::output::Success;
 use serde::Serialize;
@@ -249,6 +249,23 @@ pub fn read_history(
         let folder = folder_of(&selection, &agents, &worktree)?;
         Ok(Success {
             data: git_history::history(&folder, path.as_deref(), limit, all_branches)?,
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn read_blame(
+    worktree: String,
+    path: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Success<Blame>> {
+    answer("read_blame", |request| {
+        let folder = folder_of(&selection, &agents, &worktree)?;
+        Ok(Success {
+            data: git_history::blame(&folder, &path)?,
             meta: request.meta(None, None),
             warnings: Vec::new(),
         })
