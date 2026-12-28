@@ -136,6 +136,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái/diff, tạo/xoá worktree qua lệnh Git đã cách ly |
 | `src/git_write.rs` | Stage theo tệp hoặc dòng, bỏ thay đổi có hoàn tác và commit bằng Git của người dùng |
 | `src/git_branches.rs` | Nhánh, stash, merge, rebase, cherry-pick, revert và remote bằng Git của người dùng |
+| `src/pull_requests.rs` | Đọc, tạo và merge PR qua `gh api` |
 | `src/git_history.rs` | Lịch sử commit, diff từng commit, blame và nội dung một bản của tệp, chỉ đọc |
 | `src/changed_paths.rs` | Đọc tên, trạng thái và giờ sửa của tệp chưa commit và tệp đã commit từ một điểm |
 | `src/branch_trail.rs` | Chụp điểm xuất phát, đọc lịch sử nhánh, poll worktree và tạo diff có nhãn |
@@ -166,6 +167,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/git.rs` | Repo, worktree, diff, bỏ tệp nhạy cảm và cách ly cấu hình git |
 | `tests/git_write.rs` | Stage từng dòng khi hai agent sửa xen kẽ, bỏ và hoàn tác, commit qua hook |
 | `tests/git_branches.rs` | Đổi nhánh, xung đột, stash, push qua remote thật trên đĩa, cherry-pick, revert và che mật khẩu trong URL |
+| `tests/pull_requests.rs` | Nội dung gửi cho `gh`, điều kiện tạo PR, khoá merge theo commit và lỗi GitHub trả về |
 | `tests/git_history.rs` | Lịch sử theo nhánh và theo tệp, diff commit merge, bỏ qua khoảng trắng, đọc đúng bản của tệp và che bí mật, blame qua đổi tên |
 | `tests/handoff.rs` | Kiểm tra chuyển nhiệm vụ, xác nhận trên PTY và từ chối qua pipe |
 | `tests/cli.rs` | Binary thật, gồm phản hồi, lỗi, phân trang, log và viết lại truy vấn với máy chủ giả |
@@ -394,6 +396,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/expandDiff.ts` | Chèn dòng đang ẩn vào diff, gộp khối và đối chiếu với bản tệp |
 | `ui/src/expandDiff.test.ts` | Test mở lên, mở xuống, gộp khối, cuối tệp và tệp đã đổi |
 | `ui/src/screens/useExpansions.ts` | Đọc bản tệp và nhớ phần đã mở của từng diff |
+| `ui/src/pullRequest.ts` | Điều kiện tạo và merge PR, thứ tự check, nội dung nháp |
+| `ui/src/pullRequest.test.ts` | Test điều kiện chặn, cảnh báo trước khi merge và nội dung nháp |
+| `ui/src/screens/PullDialog.tsx` | Hộp PR: tạo, check, nhận xét, merge |
+| `ui/src/screens/pullDialog.css` | Trình bày hộp PR |
 | `ui/src/commitGraph.ts` | Xếp làn cho sơ đồ nhánh từ danh sách commit |
 | `ui/src/commitGraph.test.ts` | Test làn của lịch sử thẳng, merge và nhánh chưa gộp |
 | `ui/src/screens/BlameColumn.tsx` | Cột blame trong tab tệp và mở lịch sử ở đúng commit |

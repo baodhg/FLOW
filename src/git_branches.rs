@@ -189,7 +189,7 @@ fn stashes(worktree: &Path) -> Result<Vec<Stash>> {
     Ok(entries.collect())
 }
 
-fn push_target(worktree: &Path) -> Result<Option<PushTarget>> {
+pub(crate) fn push_target(worktree: &Path) -> Result<Option<PushTarget>> {
     let remotes = read(worktree, &["remote"])?;
     let remotes = remotes.lines().collect::<Vec<_>>();
     let configured = checked_out_branch(worktree).and_then(|branch| {

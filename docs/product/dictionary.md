@@ -208,6 +208,39 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `CommitDetail.commit` | `Commit` | Commit đang xem |
 | `CommitDetail.message` | chuỗi | Lời nhắn đầy đủ |
 | `CommitDetail.diff` | `DiffReport` | Khác biệt so với cha thứ nhất, hoặc so với cây trống khi không có cha |
+| `PullRequests.place` | chuỗi | Máy chủ, chủ sở hữu và tên repo nhận PR |
+| `PullRequests.branch` | chuỗi | Nhánh đang đứng |
+| `PullRequests.default_base` | chuỗi hoặc null | Nhánh mặc định trên GitHub |
+| `PullRequests.methods` | danh sách chuỗi | Các cách merge repo cho phép: `squash`, `merge`, `rebase` |
+| `PullRequests.subjects` | danh sách chuỗi | Tiêu đề tối đa 50 commit chưa có ở nhánh mặc định trên remote, cũ trước |
+| `PullRequests.latest` | `PullRequest` hoặc null | PR đang mở của nhánh, không có thì PR mới nhất; bỏ qua PR từ fork |
+| `PullRequest.number` | số nguyên | Số PR |
+| `PullRequest.title` | chuỗi | Tiêu đề |
+| `PullRequest.body` | chuỗi | Mô tả |
+| `PullRequest.state` | chuỗi | `open`, `merged` hoặc `closed` |
+| `PullRequest.is_draft` | đúng hoặc sai | PR còn là bản nháp |
+| `PullRequest.base` | chuỗi | Nhánh nhận |
+| `PullRequest.head` | chuỗi | Mã commit mới nhất của PR, gửi lại khi merge |
+| `PullRequest.merge_state` | chuỗi | Trạng thái merge GitHub trả về, viết thường: `clean`, `unstable`, `blocked`, `behind`, `dirty`, `draft`, `has_hooks` hoặc `unknown` |
+| `PullRequest.review` | chuỗi hoặc null | `approved`, `changes_requested` hoặc `review_required` |
+| `PullRequest.added` | số nguyên | Số dòng thêm |
+| `PullRequest.removed` | số nguyên | Số dòng xoá |
+| `PullRequest.changed_files` | số nguyên | Số tệp đổi |
+| `PullRequest.checks` | danh sách `Check` | Check của commit mới nhất |
+| `PullRequest.notes` | danh sách `PullNote` | Nhận xét và review, cũ trước |
+| `PullRequest.omitted` | số nguyên | Số check, nhận xét và review chưa lấy vì vượt giới hạn mỗi lần đọc |
+| `Check.name` | chuỗi | Tên check |
+| `Check.workflow` | chuỗi hoặc null | Tên workflow |
+| `Check.state` | chuỗi | `passed`, `failed`, `running` hoặc `skipped` |
+| `Check.started_at` | chuỗi hoặc null | Lúc bắt đầu, ISO 8601 |
+| `Check.completed_at` | chuỗi hoặc null | Lúc xong, ISO 8601 |
+| `PullNote.author` | chuỗi hoặc null | Tài khoản GitHub; null khi tài khoản đã xoá |
+| `PullNote.written_at` | chuỗi hoặc null | Lúc viết, ISO 8601 |
+| `PullNote.text` | chuỗi | Nội dung |
+| `PullNote.verdict` | chuỗi hoặc null | Kết quả review: `approved`, `changes_requested`, `dismissed` hoặc `pending` |
+| `PullNote.path` | chuỗi hoặc null | Tệp được nhận xét |
+| `PullNote.line` | số nguyên hoặc null | Dòng được nhận xét; null khi dòng không còn trong diff |
+| `PullNote.is_resolved` | đúng hoặc sai | Chuỗi nhận xét đã đánh dấu giải quyết |
 | `Blame.commits` | danh sách `BlamedCommit` | Các commit đã viết những dòng của tệp |
 | `Blame.lines` | danh sách số nguyên hoặc null | Vị trí trong `commits` của từng dòng; null là dòng chưa commit |
 | `BlamedCommit.id` | chuỗi | Mã commit đầy đủ |
@@ -656,6 +689,9 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `action`, `branch`, `confirmed` của `run_git_action` | Việc cần làm theo `kind`, nhánh người dùng vừa xem, và đã xác nhận khi có agent đang chạy hay chưa. Trả `state` là `done`, `conflicted`, `agents_running` kèm `agents`, hoặc `loses_commits` kèm `commits` là số commit chỉ có ở nhánh sắp xoá |
 | `path`, `limit`, `all_branches` của `read_history` | Đường dẫn cần lọc hoặc null, số commit tối đa cần đọc (trần 2.000), và có đọc mọi nhánh cục bộ và remote hay chỉ nhánh đang đứng |
 | `commit`, `ignores_whitespace` của `read_commit` | Mã commit đầy đủ và có bỏ qua khoảng trắng khi so hay không |
+| `wanted` của `create_pull_request` | `branch` người dùng vừa xem, `base`, `title`, `body` và `is_draft`; trả số PR |
+| `number`, `head`, `method` của `merge_pull_request` | Số PR, mã commit người dùng vừa xem và cách merge |
+| `number` của `open_pull_request` | Số PR cần mở trong trình duyệt |
 | `path` của `read_blame` | Đường dẫn trong repo |
 | `path`, `version` của `read_version` | Đường dẫn trong repo và bản cần đọc: `kind` là `worktree`, `staged`, `branch` kèm `branch`, hoặc `commit` kèm `commit` |
 | `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |

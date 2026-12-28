@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Check, PullRequest, PullRequests } from "./core.ts";
+import { createBlocker, draftOf, mergeBlocker, mergeWarnings, secondsOf, sortChecks } from "./pullRequest.ts";
+
+const check = (name: string, state: Check["state"]): Check => ({ name, workflow: null, state, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:01:05Z" });
+const pull: PullRequest = {
+  number: 1, title: "", body: "", state: "open", is_draft: false, base: "main", head: "abc", merge_state: "clean", review: null,
+  added: 0, removed: 0, changed_files: 0, checks: [], notes: [], omitted: 0,
+};
+const found: PullRequests = { place: "github.com/a/b", branch: "feat/x", default_base: "main", methods: ["squash"], subjects: ["feat: một", "fix: hai"], latest: null };
+
+test("chặn merge khi nháp, xung đột, tụt sau, thiếu điều kiện hoặc GitHub chưa tính xong", () => {
+  assert.equal(mergeBlocker(pull), undefined);
+  assert.equal(mergeBlocker({ ...pull, merge_state: "unstable" }), undefined);
+  assert.match(mergeBlocker({ ...pull, is_draft: true })!, /nháp/);
+  assert.match(mergeBlocker({ ...pull, merge_state: "dirty" })!, /Xung đột với main/);
+  for (const merge_state of ["behind", "blocked", "unknown"]) assert.ok(mergeBlocker({ ...pull, merge_state }));
+});
+
+test("trước khi merge nêu check hỏng, check đang chạy, yêu cầu sửa và commit lệch", () => {
+  const checks = [check("a", "failed"), check("b", "running"), check("c", "running"), check("d", "passed")];
+  assert.deepEqual(mergeWarnings({ ...pull, checks, review: "changes_requested" }, "khác"), ["1 check hỏng", "2 check đang chạy", "có yêu cầu sửa", "commit tại máy khác PR"]);
+  assert.deepEqual(mergeWarnings(pull, "abc"), []);
+  assert.deepEqual(sortChecks(checks.reverse()).map(({ name }) => name), ["a", "b", "c", "d"]);
+  assert.equal(secondsOf(check("a", "passed")), 65);
+  assert.equal(secondsOf({ ...check("a", "running"), completed_at: null }), undefined);
+});
+
+test("chỉ tạo được PR khi nhánh đã push hết và có tiêu đề", () => {
+  const data = { branch: "feat/x", upstream: "origin/feat/x", ahead: 0 };
+  assert.equal(createBlocker(data, found, "Tên"), undefined);
+  assert.match(createBlocker({ ...data, ahead: 1 }, found, "Tên")!, /Push/);
+  assert.match(createBlocker({ ...data, upstream: null }, found, "Tên")!, /Push/);
+  assert.match(createBlocker({ ...data, branch: "khác" }, found, "Tên")!, /đọc lại/);
+  assert.match(createBlocker({ ...data, branch: "main" }, { ...found, branch: "main" }, "Tên")!, /tạo nhánh/);
+  assert.match(createBlocker(data, found, " ")!, /tiêu đề/);
+});
+
+test("bản nháp nội dung lấy từ các commit của nhánh", () => {
+  assert.deepEqual(draftOf(found), { title: "feat: một", body: "- feat: một\n- fix: hai" });
+  assert.deepEqual(draftOf({ ...found, subjects: ["chỉ một"] }), { title: "chỉ một", body: "" });
+  assert.deepEqual(draftOf({ ...found, subjects: [] }), { title: "feat/x", body: "" });
+});

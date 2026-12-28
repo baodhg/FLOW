@@ -26,6 +26,7 @@ pub mod output;
 pub mod page;
 pub mod past_sessions;
 pub mod process;
+pub mod pull_requests;
 mod retrieval;
 pub mod rewrite;
 pub mod runtime;

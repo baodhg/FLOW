@@ -1,14 +1,17 @@
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
-use flow_local::error::{Error, ErrorCode, Result};
+use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::git;
 use flow_local::git_branches::{self, Branches, GitAction, GitOutcome};
 use flow_local::git_history::{self, Blame, CommitDetail, FileText, FileVersion, History};
 use flow_local::git_write::{self, Changes, Discarded, Pick, Writer};
 use flow_local::output::Success;
+use flow_local::process;
+use flow_local::pull_requests::{Forge, MergeMethod, NewPullRequest, PullRequests};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, State};
 
@@ -200,6 +203,83 @@ pub fn read_branches(
             warnings: Vec::new(),
         })
     })
+}
+
+async fn forge<R: Runtime, T: Send + 'static>(
+    command: &'static str,
+    app: AppHandle<R>,
+    worktree: String,
+    run: impl FnOnce(&Forge<'_>) -> Result<T> + Send + 'static,
+) -> Answer<T> {
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        let agents = app.state::<AgentRuntime>();
+        let folder = folder_of(&app.state::<Selection>(), &agents, &worktree)?;
+        let path = agents.registry.path.login().map(|path| ("PATH", path));
+        let environment = path.into_iter().collect::<Vec<_>>();
+        run(&Forge::open(&folder, &environment)?)
+    })
+    .await;
+    answer(command, |_| {
+        done.map_err(|error| {
+            Error::new(ErrorCode::Internal, "the GitHub command stopped early").caused_by(error)
+        })?
+    })
+}
+
+#[tauri::command]
+pub async fn read_pull_request<R: Runtime>(
+    worktree: String,
+    app: AppHandle<R>,
+) -> Answer<PullRequests> {
+    forge("read_pull_request", app, worktree, |forge| forge.read()).await
+}
+
+#[tauri::command]
+pub async fn create_pull_request<R: Runtime>(
+    worktree: String,
+    wanted: NewPullRequest,
+    app: AppHandle<R>,
+) -> Answer<u64> {
+    forge("create_pull_request", app, worktree, move |forge| {
+        forge.create(&wanted)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn merge_pull_request<R: Runtime>(
+    worktree: String,
+    number: u64,
+    head: String,
+    method: MergeMethod,
+    app: AppHandle<R>,
+) -> Answer<()> {
+    forge("merge_pull_request", app, worktree, move |forge| {
+        forge.merge(number, &head, method)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn open_pull_request<R: Runtime>(
+    worktree: String,
+    number: u64,
+    app: AppHandle<R>,
+) -> Answer<()> {
+    forge("open_pull_request", app, worktree, move |forge| {
+        let failed = |reason: String| Error::new(ErrorCode::Internal, reason);
+        let done = process::run(
+            Path::new("/usr/bin/open"),
+            &[&forge.page(number)],
+            Path::new("/tmp"),
+            Duration::from_secs(10),
+        );
+        let done = done.map_err(|error| failed(error.to_string()))?;
+        require(done.success, ErrorCode::Internal, || {
+            done.stderr.trim().to_owned()
+        })
+    })
+    .await
 }
 
 #[tauri::command]

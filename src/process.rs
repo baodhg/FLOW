@@ -126,8 +126,8 @@ pub fn run_git_as_user(
     input: &[u8],
     environment: &[(&str, &str)],
 ) -> Result<Written> {
-    use std::os::unix::process::CommandExt;
-    let mut child = Command::new("git")
+    let mut command = Command::new("git");
+    command
         .args(["-c", "core.fsmonitor=false", "-c", "color.ui=false"])
         .args(["-c", "core.pager=cat"])
         .args(args.contains(&"--").then_some("--literal-pathspecs"))
@@ -137,13 +137,38 @@ pub fn run_git_as_user(
         .env_remove("FLOW_MCP_LOCAL_KEY")
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_EDITOR", "true")
-        .env("GIT_SEQUENCE_EDITOR", "true")
+        .env("GIT_SEQUENCE_EDITOR", "true");
+    run_fed(command, "git", limit, input)
+}
+
+pub fn run_gh(
+    args: &[&str],
+    directory: &Path,
+    limit: Duration,
+    input: &[u8],
+    environment: &[(&str, &str)],
+) -> Result<Written> {
+    let mut command = Command::new("gh");
+    command
+        .args(args)
+        .current_dir(directory)
+        .envs(environment.iter().copied())
+        .env_remove("FLOW_MCP_LOCAL_KEY")
+        .env("GH_PROMPT_DISABLED", "1")
+        .env("GH_NO_UPDATE_NOTIFIER", "1")
+        .env("NO_COLOR", "1");
+    run_fed(command, "gh", limit, input)
+}
+
+fn run_fed(mut command: Command, label: &str, limit: Duration, input: &[u8]) -> Result<Written> {
+    use std::os::unix::process::CommandExt;
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0)
         .spawn()
-        .context("cannot start git")?;
+        .with_context(|| format!("cannot start {label}"))?;
     let input = input.to_vec();
     let sink = child.stdin.take();
     let feeding = thread::spawn(move || {
@@ -171,16 +196,16 @@ pub fn run_git_as_user(
             thread::sleep(POLL_INTERVAL);
             child.kill()?;
             child.wait()?;
-            bail!("git did not finish within {limit:?}");
+            bail!("{label} did not finish within {limit:?}");
         }
         thread::sleep(POLL_INTERVAL);
     };
     feeding
         .join()
-        .map_err(|_| anyhow!("cannot send input to git"))?;
+        .map_err(|_| anyhow!("cannot send input to {label}"))?;
     let stdout = reading
         .join()
-        .map_err(|_| anyhow!("cannot read git output"))??;
+        .map_err(|_| anyhow!("cannot read {label} output"))??;
     Ok(Written {
         success: status.success(),
         stdout,

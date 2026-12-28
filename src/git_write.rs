@@ -492,7 +492,7 @@ pub(crate) fn without_credentials(text: &str) -> String {
     shown + rest
 }
 
-fn tail(text: &str) -> String {
+pub(crate) fn tail(text: &str) -> String {
     let text = &without_credentials(text);
     let skipped = text.len().saturating_sub(MAX_REASON_BYTES);
     if skipped == 0 {

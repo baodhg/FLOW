@@ -4,11 +4,12 @@ import type { Branches, GitAction, PendingOperation } from "../core";
 import type { BranchPurpose } from "../gitBranches";
 import { remotePlace, stashName } from "../gitBranches";
 import { count, exactTime } from "../format";
-import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, FileIcon, IconButton, LayersIcon, MenuButton, MinusIcon, MoreIcon, PlusIcon, RefreshIcon, SendIcon, TrashIcon, UndoIcon } from "../kit";
+import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, FileIcon, IconButton, LayersIcon, MenuButton, MinusIcon, MoreIcon, PlusIcon, PullRequestIcon, RefreshIcon, SendIcon, TrashIcon, UndoIcon } from "../kit";
 import { commitBlocker, isSecret, wholePick } from "../localChanges";
 import type { ChangeEntry, ChangeSide } from "../localChanges";
 import type { DiffMode } from "../kit";
 import { HistoryDialog } from "./HistoryDialog";
+import { PullDialog } from "./PullDialog";
 import { BranchPicker, StashForm } from "./BranchPicker";
 import { LineCounts, OMITTED_LABELS, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
@@ -28,7 +29,7 @@ interface Props {
   onMode: (mode: DiffMode) => void;
 }
 
-type Tool = BranchPurpose | "stash" | "history";
+type Tool = BranchPurpose | "stash" | "history" | "pull_request";
 
 export function LocalChanges({ state, opened, onOpen, onOpenFile, notice, mode, onMode }: Props) {
   const { data, entries, problem, branches, waiting, undoable } = state;
@@ -44,7 +45,8 @@ export function LocalChanges({ state, opened, onOpen, onOpenFile, notice, mode, 
       <CommitBox state={state} staged={staged.length} tool={tool} onTool={setTool} />
       {tool === "stash" && <StashForm onStash={(message) => act({ kind: "stash", message })} onClose={() => setTool(undefined)} />}
       {tool === "history" && <HistoryDialog state={state} mode={mode} onMode={onMode} onAct={act} onClose={() => setTool(undefined)} />}
-      {tool && tool !== "stash" && tool !== "history" && branches && <BranchPicker key={tool} branches={branches} current={data?.branch ?? null} purpose={tool} onPick={act} onClose={() => setTool(undefined)} />}
+      {tool === "pull_request" && branches?.push_target && <PullDialog state={state} place={remotePlace(branches.push_target.address)} onClose={() => setTool(undefined)} />}
+      {tool && tool !== "stash" && tool !== "history" && tool !== "pull_request" && branches && <BranchPicker key={tool} branches={branches} current={data?.branch ?? null} purpose={tool} onPick={act} onClose={() => setTool(undefined)} />}
       {state.doing && <p className="lc-empty" role="status">{state.doing}</p>}
       {waiting && (
         <div className="lc-wait" role="alertdialog" aria-label={waiting.lost > 0 ? "Xoá nhánh" : "Agent đang chạy"}>
@@ -154,6 +156,7 @@ function CommitBox({ state, staged, tool, onTool }: { state: LocalChangesState; 
           { id: "fetch", startsGroup: true, icon: <RefreshIcon />, label: target ? `Fetch ← ${remotePlace(target.address)}` : "Fetch", disabled: !target, tip: target ? undefined : "Repo chưa có remote" },
           { id: "pull", icon: <CloudIcon />, label: "Pull", badge: data?.behind ? `↓${count(data.behind)}` : undefined, disabled: isStuck || !data?.upstream, tip: data?.upstream ?? "Nhánh chưa theo remote" },
           { id: "push", icon: <SendIcon />, label: target ? `Push → ${remotePlace(target.address)}` : "Push", badge: data?.ahead ? `↑${count(data.ahead)}` : undefined, disabled: isStuck || !target || !data?.branch, tip: target ? undefined : "Repo chưa có remote" },
+          { id: "pull_request", icon: <PullRequestIcon />, label: target ? `Pull request ↔ ${remotePlace(target.address)}` : "Pull request", disabled: !target || !data?.branch, tip: target ? undefined : "Repo chưa có remote" },
           { id: "merge", icon: <BranchIcon />, label: `Merge vào ${branch}…`, disabled: isStuck, startsGroup: true },
           { id: "rebase", icon: <BranchIcon />, label: `Rebase ${branch} lên…`, disabled: isStuck || !data?.branch },
           { id: "stash", icon: <LayersIcon />, label: "Stash…", disabled: isStuck || state.entries.length === 0, startsGroup: true },

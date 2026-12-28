@@ -395,6 +395,21 @@ const handlers: Record<string, Handler> = {
     const found = fakeCommits.find(({ id }) => id === commit) ?? fakeCommits[0]!;
     return success({ commit: found, message: found.subject, diff: localReport(String(worktree), [oneLine("src/login.ts", "return retry(3);", "return retry(5);")]) });
   },
+  read_pull_request: ({ worktree }) => ({
+    place: "github.com/baodhg/FLOW", branch: branchName(String(worktree)), default_base: "main", methods: ["squash" as const, "rebase" as const], subjects: ["feat(login): thử lại ba lần"],
+    latest: {
+      number: 42, title: "feat(login): thử lại ba lần", body: "Thử lại khi máy chủ bận.", state: "open" as const, is_draft: false, base: "main", head: "eb19188", merge_state: "unstable", review: "changes_requested", added: 12, removed: 3, changed_files: 2,
+      checks: [
+        { name: "check (ubuntu-latest)", workflow: "ci", state: "passed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:01:23Z" },
+        { name: "desk", workflow: "ci", state: "running" as const, started_at: "2026-12-28T10:00:00Z", completed_at: null },
+        { name: "lint", workflow: "ci", state: "failed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:00:08Z" },
+      ],
+      notes: [{ author: "an", written_at: "2026-12-28T10:30:00Z", text: "Nên giới hạn tổng thời gian chờ.", verdict: null, path: "src/login.ts", line: 12, is_resolved: false }], omitted: 0,
+    },
+  }),
+  create_pull_request: () => 43,
+  merge_pull_request: () => null,
+  open_pull_request: () => null,
   read_blame: ({ path }) => success({ commits: fakeCommits.slice(0, 2).map(({ id, author, authored_at, subject }) => ({ id, author, authored_at, subject })), lines: sourceOf(String(path)).map((_, index) => (index % 9 === 4 ? null : index % 9 < 4 ? 0 : 1)) }),
   read_version: ({ path }) => success({ lines: sourceOf(String(path)), redacted_lines: 0 }),
   run_git_action: () => ({ state: "done" as const }),
