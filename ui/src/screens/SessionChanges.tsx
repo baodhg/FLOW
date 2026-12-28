@@ -101,7 +101,7 @@ function SessionFiles({ source, refresh, branch, readGit, actions, onSession, vi
     {!!verified?.omitted && <p>Còn {verified.omitted} tệp ngoài giới hạn nhật ký.</p>}
     {!!branch?.files_omitted && <p>Git còn {branch.files_omitted} tệp ngoài giới hạn.</p>}
   </section>
-    {isCommitting && <SessionCommit source={source} guessed={rows.filter((row) => !row.verified).map((row) => row.path)} mode={view.mode} onMode={view.onMode} onOpenFile={view.onOpenFile} onClose={() => setCommitting(false)} />}
+    {isCommitting && <SessionCommit source={source} guessed={rows.filter((row) => !row.verified).map((row) => row.path)} modelServer={view.modelServer} mode={view.mode} onMode={view.onMode} onOpenFile={view.onOpenFile} onClose={() => setCommitting(false)} />}
     {opened && <SessionDiffDialog {...view} commitLabel={commitLabel} onCommit={() => { setOpened(undefined); setCommitting(true); }} isSeen={isSeen} onSeen={(key, row) => view.onSeen(seenKey(key), isSeen(key, row) ? undefined : seenMark(row))} source={source} entries={entries} opened={opened} onOpen={setOpened} onClose={() => setOpened(undefined)} loadGit={loadGit}>
       {rows.length > 0 && <div className="ws-branch-head"><BranchIcon /><strong data-tip={source.branch}>{source.branch}</strong><Totals rows={rows} counts={counts} reasonOf={reasonOf} /></div>}
       {rows.length > 0 && <FileRows {...list} rows={rows} counts={counts} />}

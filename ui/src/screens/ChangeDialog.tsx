@@ -19,12 +19,13 @@ const LABELS = { comment: "", redacted: "đã che", redactedReason: "Giống bí
 const NO_CARDS = new Map<number, ReactNode>();
 
 export interface ChangeView {
+  modelServer: string;
   mode: DiffMode;
   onMode: (mode: DiffMode) => void;
   onOpenFile: (worktree: string, path: string, line?: number) => void;
 }
 
-interface Props extends ChangeView {
+interface Props extends Omit<ChangeView, "modelServer"> {
   state: LocalChangesState;
   opened: string | undefined;
   onOpen: (key: string) => void;

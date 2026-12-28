@@ -122,6 +122,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/definitions.rs` | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy |
 | `src/transcripts.rs` | Tìm và đọc bản ghi phiên của Claude và Codex: lượt, tiêu đề, che bí mật, lý do không đọc được |
 | `src/rewrite.rs` | Xin từ khoá tiếng Anh từ model tại máy và kiểm định dạng, số lượng, độ dài |
+| `src/commit_draft.rs` | Xin nội dung commit từ model tại máy, chia ngân sách diff cho từng tệp và nêu tệp chưa đọc hết |
 | `src/search.rs` | Ghép từ theo nguồn, cắt đoạn và xếp hạng BM25 |
 | `src/vietnamese.rs` | Từ điển lập trình Việt–Anh và cách mở rộng cụm từ khi tìm mã |
 | `src/exact_search.rs` | Tìm chính xác từng chỗ khớp theo vị trí ký tự |
@@ -158,6 +159,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/search_eval.rs` | Đo hit@5, trung vị và p95 của CLI với một lần tìm, có hoặc không viết lại truy vấn, hoặc tối đa 3 lần tìm do model tại máy viết truy vấn |
 | `tests/exact_search.rs` | Tìm từng chỗ khớp, tuỳ chọn, giới hạn và phạm vi nhiều repo |
 | `tests/workspace.rs` | Mở một tệp: không ra ngoài repo, không qua liên kết, che bí mật. Liệt kê tên tệp: đếm phần không hiện và phần bị cắt |
+| `tests/commit_draft.rs` | Văn phong lấy từ commit cũ, che bí mật, cắt diff dài, từ chối khi phần đã stage đổi |
 | `tests/context.rs` | Không vượt ngân sách, không mất luật critical |
 | `tests/harness.rs` | Phân biệt đúng các trạng thái của Harness |
 | `tests/agent_usage.rs` | Home giả kiểm quyền đọc, bản sao, phiên con, fork, bộ đếm và hạn mức |

@@ -383,6 +383,8 @@ const handlers: Record<string, Handler> = {
   unstage_changes: () => null,
   discard_changes: () => 1,
   undo_discard: () => null,
+  draft_commit_message: () => ({ message: "feat(login): thử lại khi máy chủ bận", unread: ["Cargo.lock"] }),
+  stop_commit_draft: () => null,
   commit_changes: () => "eb19188",
   read_branches: ({ worktree }) => success({
     local: [branchName(String(worktree)), "main", "fix/login"].filter((name, at, all) => all.indexOf(name) === at).map((name) => ({ name, commit: "eb19188", upstream: null, worktree: null, committed_at: 1766900000 })),
