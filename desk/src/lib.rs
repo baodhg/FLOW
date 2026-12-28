@@ -165,6 +165,7 @@ pub fn configure<R: Runtime>(
             git_actions::read_history,
             git_actions::read_commit,
             git_actions::read_version,
+            git_actions::read_image,
             git_actions::read_blame,
             git_actions::read_pull_request,
             git_actions::create_pull_request,

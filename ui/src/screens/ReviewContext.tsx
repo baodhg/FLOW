@@ -2,6 +2,7 @@ import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, u
 import type { ReactNode } from "react";
 import { baseName, compareModes } from "../branchTrail";
 import type { CompareMode, WorktreeChoice, WorktreeList } from "../core";
+import { imagesOf } from "../diffKinds";
 import { Button, RefreshIcon } from "../kit";
 import { changePosition, placeOf, quoteOf, stepChange } from "../review";
 import type { LineRange } from "../review";
@@ -73,6 +74,7 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, goa
   const key = reviewKey(worktree ?? "", branch);
   const expansions = useExpansions(worktree);
   const files = useMemo(() => (report?.files ?? []).map((file) => toReviewFile(file, expansions.of(file))), [report, expansions]);
+  const images = useMemo(() => (report ? imagesOf(report) : []), [report]);
   const changes = useMemo(() => files.flatMap(({ blocks }, at) => blocks.map((block) => ({ ...block, at }))), [files]);
   const [selection, setSelection] = useState<Selection>();
   const [missing, setMissing] = useState<string>();
@@ -112,11 +114,13 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, goa
   };
   const openFile = (path: string) => {
     const file = files.find((item) => item.file.path === path);
-    if (!file) return;
-    goTo(file, file.blocks[0]);
+    if (file) goTo(file, file.blocks[0]);
+    else if (images.some((item) => item.path === path)) unfold(path);
+    else return;
     requestAnimationFrame(() => {
       stack.current?.focus({ preventScroll: true });
-      stack.current?.querySelector(`[data-file="${files.indexOf(file)}"]`)?.scrollIntoView({ block: "start" });
+      const place = file ? `[data-file="${files.indexOf(file)}"]` : `[data-image="${images.findIndex((item) => item.path === path)}"]`;
+      stack.current?.querySelector(place)?.scrollIntoView({ block: "start" });
     });
   };
 
@@ -129,7 +133,7 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, goa
     };
     if (diff.failure) return settle();
     if (!report || diff.isBusy) return;
-    if (files.some((item) => item.file.path === goal.path)) {
+    if (files.some((item) => item.file.path === goal.path) || images.some(({ path }) => path === goal.path)) {
       settle();
       return openFile(goal.path);
     }
@@ -183,6 +187,7 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, goa
     base: diff.data ? baseName(diff.data) : (choice?.base_branch ?? "main"),
     onWorktree,
     files,
+    images,
     expansions,
     changes,
     position: changePosition(changes, here),

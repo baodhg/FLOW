@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import type { DiffFile, DiffReport } from "../core";
 import type { BranchGroups, ListedBranch } from "../branchTrail";
+import { imagesOf, isImage } from "../diffKinds";
 import { count } from "../format";
 import { BranchIcon, ChevronDownIcon, CommentIcon, FileIcon } from "../kit";
 import type { ReviewFile } from "./reviewFile";
@@ -19,6 +20,7 @@ export const OMITTED_LABELS: Record<string, string> = {
   unreadable: "Không đọc được",
   whitespace_only: "Chỉ đổi khoảng trắng",
 };
+export const omittedLabel = (item: DiffReport["omitted"][number]) => (isImage(item) ? "Ảnh" : (OMITTED_LABELS[item.reason] ?? item.reason));
 export const TRUNCATED_TIP = "Tệp chưa hiện nằm trong Không hiện, tệp cuối có thể thiếu dòng";
 const STATUS = {
   added: { letter: "A", name: "Đã thêm" },
@@ -93,6 +95,9 @@ export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranc
   const [showsOthers, setShowsOthers] = useState(false);
   const [showsFiles, setShowsFiles] = useState(true);
   const [showsOmitted, setShowsOmitted] = useState(false);
+  const images = imagesOf({ omitted });
+  const unseen = omitted.filter((item) => !images.includes(item));
+  const total = files.length + images.length;
   return (
     <div className="rv-files">
       {lead}
@@ -118,16 +123,16 @@ export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranc
           )}
         </section>
       )}
-      {files.length > 0 && lead && (
+      {total > 0 && lead && (
         <button type="button" className="rv-group" aria-expanded={showsFiles} onClick={() => setShowsFiles(!showsFiles)}>
           <ChevronDownIcon />
           <b>So với {base}</b>
           {isTruncated && <span className="rv-warn" data-tip={TRUNCATED_TIP}>Đã cắt ở 1 MB</span>}
           <LineCounts added={files.reduce((sum, { added }) => sum + added, 0)} removed={files.reduce((sum, { removed }) => sum + removed, 0)} />
-          <em>{count(files.length)}</em>
+          <em>{count(total)}</em>
         </button>
       )}
-      {files.length > 0 && (showsFiles || !lead) && (
+      {total > 0 && (showsFiles || !lead) && (
         <ul aria-label="Tệp thay đổi">
           {files.map(({ file, added, removed }) => {
             const noted = notedCount(file.path);
@@ -143,21 +148,30 @@ export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranc
               </li>
             );
           })}
+          {images.map((item) => (
+            <li key={item.path}>
+              <button type="button" className="rv-file" onClick={() => onOpen(item.path)}>
+                <FileIcon />
+                <PathName path={item.path} />
+                <small>{omittedLabel(item)}</small>
+              </button>
+            </li>
+          ))}
         </ul>
       )}
-      {omitted.length > 0 && (
+      {unseen.length > 0 && (
         <section>
           <button type="button" className="rv-group" aria-expanded={showsOmitted} onClick={() => setShowsOmitted(!showsOmitted)}>
             <ChevronDownIcon />
             <b>Không hiện</b>
-            <em>{count(omitted.length)}</em>
+            <em>{count(unseen.length)}</em>
           </button>
           {showsOmitted && (
             <ul aria-label="Tệp không hiện">
-              {omitted.map((item) => (
+              {unseen.map((item) => (
                 <li key={item.path} className="rv-omitted">
                   <PathName path={item.path} />
-                  <small>{OMITTED_LABELS[item.reason] ?? item.reason}</small>
+                  <small>{omittedLabel(item)}</small>
                 </li>
               ))}
             </ul>

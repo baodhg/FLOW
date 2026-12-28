@@ -411,6 +411,7 @@ const handlers: Record<string, Handler> = {
   merge_pull_request: () => null,
   open_pull_request: () => null,
   read_blame: ({ path }) => success({ commits: fakeCommits.slice(0, 2).map(({ id, author, authored_at, subject }) => ({ id, author, authored_at, subject })), lines: sourceOf(String(path)).map((_, index) => (index % 9 === 4 ? null : index % 9 < 4 ? 0 : 1)) }),
+  read_image: () => success(null),
   read_version: ({ path }) => success({ lines: sourceOf(String(path)), redacted_lines: 0 }),
   run_git_action: () => ({ state: "done" as const }),
   watch_branches: ({ output }) => {

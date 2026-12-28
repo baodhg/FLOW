@@ -46,6 +46,7 @@
     "allow-read-history",
     "allow-read-commit",
     "allow-read-version",
+    "allow-read-image",
     "allow-read-blame",
     "allow-read-pull-request",
     "allow-create-pull-request",

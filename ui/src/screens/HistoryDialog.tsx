@@ -6,9 +6,11 @@ import { commitGraph } from "../commitGraph";
 import type { GraphRow } from "../commitGraph";
 import { failureReason, readCommit, readHistory } from "../core";
 import type { Commit, GitAction } from "../core";
+import { isImage } from "../diffKinds";
 import { count, exactTime, shortAge } from "../format";
 import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CopyIcon, DiffView, IconButton, InlineIcon, PlusIcon, SegmentedControl, SplitIcon, UndoIcon, WrapIcon } from "../kit";
 import type { DiffMode } from "../kit";
+import { ImageDiff } from "./ImageDiff";
 import { Question } from "./LocalChanges";
 import { LineCounts, OMITTED_LABELS, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
@@ -146,8 +148,23 @@ function CommitPane({ commit, state, mode, onAct, onPath }: { commit: Commit; st
       {(failure || expansions.problem) && <p className="lc-problem" role="alert">{failure ? failureReason(failure) : expansions.problem}</p>}
       <div className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={!detail}>
         {visible.map((file) => <CommitFile key={file.file.path} review={file} commit={commit.id} expansions={expansions} mode={mode} onPath={onPath} />)}
-        {omitted.map(({ path, reason }) => <div key={path} className="hd-file"><PathName path={path} /><i /><small>{OMITTED_LABELS[reason] ?? reason}</small></div>)}
+        {omitted.map((item) => isImage(item) ? <CommitImage key={item.path} path={item.path} worktree={state.worktree} commit={commit.id} parent={parents[0]} mode={mode} onPath={onPath} /> :
+          <div key={item.path} className="hd-file"><PathName path={item.path} /><i /><small>{OMITTED_LABELS[item.reason] ?? item.reason}</small></div>)}
       </div>
+    </section>
+  );
+}
+
+function CommitImage({ path, worktree, commit, parent, mode, onPath }: { path: string; worktree: string; commit: string; parent: string | undefined; mode: DiffMode; onPath: (path: string) => void }) {
+  const [isOpen, setOpen] = useState(true);
+  return (
+    <section aria-label={path}>
+      <div className="hd-file">
+        <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><PathName path={path} /></button>
+        <i />
+        <IconButton label={`Lịch sử của ${path}`} onClick={() => onPath(path)}><ClockIcon /></IconButton>
+      </div>
+      {isOpen && <ImageDiff worktree={worktree} path={path} before={parent ? { kind: "commit", commit: parent } : null} after={{ kind: "commit", commit }} isSplit={mode === "split"} />}
     </section>
   );
 }

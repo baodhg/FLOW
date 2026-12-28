@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { COMPARE_LABELS } from "../branchTrail";
+import { isSubmodule } from "../diffKinds";
 import { count } from "../format";
 import {
   Button,
@@ -23,6 +24,7 @@ import { removeComment, restoreComment, saveDraft } from "../reviewNotes";
 import { FailureNotice } from "./FailureNotice";
 import { CommentCard, DraftCard, RemovedCard } from "./ReviewComments";
 import { ReviewNotice, readinessOf, useReview } from "./ReviewContext";
+import { ImageDiff } from "./ImageDiff";
 import { LineCounts, OMITTED_LABELS, StatusLetter } from "./ReviewFiles";
 import type { ReviewFile } from "./reviewFile";
 import { foldsOf } from "./useExpansions";
@@ -40,7 +42,7 @@ interface DiffPanelProps {
 
 export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelProps) {
   const review = useReview();
-  const { diff, report, worktree, files, changes, position, step, selection, range, at, active } = review;
+  const { diff, report, worktree, files, images, changes, position, step, selection, range, at, active } = review;
   const { folded, fold, unfold, pick, comment, commentAt, update, stack, reload } = review;
   const { comments, draft, removed } = review.notes;
   const root = useRef<HTMLDivElement>(null);
@@ -178,8 +180,8 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
         )}
         {review.expansions.problem && <p className="sd-notice" role="alert">{review.expansions.problem}</p>}
         {isReady && !worktree && <EmptyState title="Không có worktree trong thư mục này" />}
-        {report && files.length === 0 && loose.length === 0 && <EmptyState title="Không có thay đổi" />}
-        {report && (files.length > 0 || loose.length > 0) && (
+        {report && files.length + images.length + loose.length === 0 && <EmptyState title="Không có thay đổi" />}
+        {report && files.length + images.length + loose.length > 0 && (
           <div ref={stack} className="fl-code rv-stack" role="region" aria-label="Diff" tabIndex={0} onKeyDown={onKeyDown}>
             <div className="rv-stack-body">
               {loose.length > 0 && <div className="rv-inline">{loose}</div>}
@@ -201,7 +203,7 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
                       </button>
                       {redacted > 0 && <small>{count(redacted)} dòng đã che</small>}
                       <LineCounts added={added} removed={gone} />
-                      {file.status !== "deleted" && review.branch === undefined && (
+                      {file.status !== "deleted" && !isSubmodule(file) && review.branch === undefined && (
                         <IconButton label="Mở tệp" onClick={() => onOpenFile(file.path, file.hunks[0]?.lines.find((line) => line.new_line !== null)?.new_line ?? undefined)}>
                           <OpenFileIcon />
                         </IconButton>
@@ -223,6 +225,17 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
                   </section>
                 );
               })}
+              {worktree && images.map(({ path }, index) => (
+                <section key={path} className="rv-section" data-image={index} aria-label={path}>
+                  <header>
+                    <button type="button" className="rv-fold" aria-expanded={!folded.has(path)} onClick={() => (folded.has(path) ? unfold(path) : fold(path))}>
+                      <ChevronDownIcon />
+                      <span data-tip-overflow=""><bdi dir="ltr">{path}</bdi></span>
+                    </button>
+                  </header>
+                  {!folded.has(path) && <ImageDiff worktree={worktree} path={path} before={{ kind: "commit", commit: report.merge_base }} after={review.branch === undefined ? { kind: "worktree" } : { kind: "branch", branch: review.branch }} isSplit={mode === "split"} version={report} />}
+                </section>
+              ))}
             </div>
           </div>
         )}

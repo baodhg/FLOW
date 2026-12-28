@@ -387,7 +387,12 @@ impl<'a> Writer<'a> {
             return Ok(None);
         };
         require(metadata.is_file(), ErrorCode::InvalidArgument, || {
-            format!("{path:?} is not a regular file")
+            let kind = if metadata.is_dir() {
+                "a submodule"
+            } else {
+                "not a regular file"
+            };
+            format!("{path:?} is {kind}; it cannot be discarded")
         })?;
         Ok(Some(Kept {
             blob: self.text(&["hash-object", "-w", "--no-filters", "--", path])?,
@@ -463,7 +468,7 @@ impl<'a> Writer<'a> {
     }
 }
 
-const PATCH_OPTIONS: [&str; 10] = [
+const PATCH_OPTIONS: [&str; 11] = [
     "--no-ext-diff",
     "--no-textconv",
     "--no-color",
@@ -472,7 +477,8 @@ const PATCH_OPTIONS: [&str; 10] = [
     "--diff-algorithm=default",
     "--src-prefix=a/",
     "--dst-prefix=b/",
-    "--ignore-submodules=all",
+    "--ignore-submodules=dirty",
+    "--submodule=short",
     "--unified=3",
 ];
 
@@ -665,6 +671,14 @@ fn partial_patch(patch: &[u8], lines: &Lines, direction: Direction) -> Result<Ve
             && seen.removed.len() + seen.added.len() > 0,
         ErrorCode::InvalidArgument,
         || "the chosen lines are no longer in the diff; read it again".to_owned(),
+    )?;
+    let is_submodule = String::from_utf8_lossy(&patch[..start])
+        .lines()
+        .any(|line| line.ends_with(" 160000"));
+    require(
+        all_picked || !is_submodule,
+        ErrorCode::InvalidArgument,
+        || "a submodule pointer can only be picked whole".to_owned(),
     )?;
     let mut built = if all_picked {
         patch[..=start].to_vec()

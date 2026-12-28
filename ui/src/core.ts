@@ -428,6 +428,12 @@ export interface NewPullRequest {
   is_draft: boolean;
 }
 
+export interface ShownImage {
+  media_type: string;
+  bytes: number;
+  base64: string;
+}
+
 export type FileVersion = { kind: "worktree" | "staged" } | { kind: "branch"; branch: string } | { kind: "commit"; commit: string };
 
 export interface CommitDetail {
@@ -671,6 +677,7 @@ interface Commands extends McpCommands, UsageCommands {
   merge_pull_request: { input: { worktree: string; number: number; head: string; method: MergeMethod }; output: null };
   open_pull_request: { input: { worktree: string; number: number }; output: null };
   read_blame: { input: { worktree: string; path: string }; output: Success<Blame> };
+  read_image: { input: { worktree: string; path: string; version: FileVersion }; output: Success<ShownImage | null> };
   read_version: { input: { worktree: string; path: string; version: FileVersion }; output: Success<{ lines: string[]; redacted_lines: number }> };
   watch_branches: { input: { output: Channel<BranchStatus[]> }; output: null };
   read_update_settings: { input: undefined; output: UpdateStatus };
@@ -749,6 +756,7 @@ export const createPullRequest = (worktree: string, wanted: NewPullRequest) => c
 export const mergePullRequest = (worktree: string, number: number, head: string, method: MergeMethod) => call("merge_pull_request", { worktree, number, head, method });
 export const openPullRequest = (worktree: string, number: number) => call("open_pull_request", { worktree, number });
 export const readBlame = (worktree: string, path: string) => call("read_blame", { worktree, path });
+export const readImage = (worktree: string, path: string, version: FileVersion) => call("read_image", { worktree, path, version });
 export const readVersion = (worktree: string, path: string, version: FileVersion) => call("read_version", { worktree, path, version });
 export const readResources = (span: Span) => call("resources", { span });
 export const readResourceApps = (metric: Metric) => call("resource_apps", { metric });

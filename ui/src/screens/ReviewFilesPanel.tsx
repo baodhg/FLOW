@@ -55,7 +55,7 @@ export function ReviewFilesPanel({ branches, onBranch, view }: { branches: Branc
         {isReady ? (
           <>
             {!hasLocal && <div className="rv-summary">
-              <span role="status">{report ? `${count(files.length)} tệp` : diff.isBusy ? "Đang đọc" : ""}</span>
+              <span role="status">{report ? `${count(files.length + review.images.length)} tệp` : diff.isBusy ? "Đang đọc" : ""}</span>
               {report && <LineCounts added={total("added")} removed={total("removed")} />}
               {report?.truncated && <span className="rv-warn" data-tip={TRUNCATED_TIP}>Đã cắt ở 1 MB</span>}
             </div>}

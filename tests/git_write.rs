@@ -297,3 +297,52 @@ fn nêu_xung_đột_việc_đang_dở_và_số_commit_lệch_với_remote() {
     assert_eq!(found.conflicts, ["a.txt"]);
     assert!(found.staged_revision.is_none());
 }
+
+#[test]
+fn con_trỏ_submodule_được_nêu_stage_được_và_không_bỏ_được() {
+    let repo = Repo::new();
+    let inner = repo.root.join("lib");
+    fs::create_dir(&inner).unwrap();
+    let inside = |args: &[&str]| {
+        let done = Command::new("git")
+            .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(&inner)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{args:?} {done:?}");
+        String::from_utf8(done.stdout).unwrap().trim().to_owned()
+    };
+    inside(&["init", "-qb", "main"]);
+    inside(&["commit", "-q", "--allow-empty", "-m", "một"]);
+    repo.git(&["add", "lib"]);
+    repo.git(&["commit", "-qm", "submodule"]);
+    let old = inside(&["rev-parse", "HEAD"]);
+    fs::write(inner.join("bẩn.txt"), "chưa commit\n").unwrap();
+    assert!(paths(&changes(&repo.root).unwrap().unstaged).is_empty());
+    inside(&["commit", "-q", "--allow-empty", "-m", "hai"]);
+    let new = inside(&["rev-parse", "HEAD"]);
+
+    let seen = changes(&repo.root).unwrap();
+    assert_eq!(paths(&seen.unstaged), ["lib"]);
+    let refused = repo.writer().discard(&[whole("lib")]).unwrap_err();
+    assert!(refused.to_string().contains("submodule"), "{refused}");
+    assert_eq!(inside(&["rev-parse", "HEAD"]), new);
+
+    let (from, to) = (
+        format!("Subproject commit {old}"),
+        format!("Subproject commit {new}"),
+    );
+    let half = lines("lib", &[], &[(1, &to)]);
+    assert!(repo.writer().stage(&[half]).is_err());
+    let both = lines("lib", &[(1, &from)], &[(1, &to)]);
+    repo.writer().stage(&[both]).unwrap();
+    assert_eq!(paths(&changes(&repo.root).unwrap().staged), ["lib"]);
+    repo.writer().unstage(&[whole("lib")]).unwrap();
+    assert!(changes(&repo.root).unwrap().staged.files.is_empty());
+    repo.writer().stage(&[whole("lib")]).unwrap();
+    let seen = changes(&repo.root).unwrap();
+    assert_eq!(paths(&seen.staged), ["lib"]);
+    assert!(seen.unstaged.files.is_empty());
+}

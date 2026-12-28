@@ -2,7 +2,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-use flow_local::git_history::{FileVersion, blame, commit_detail, file_version, history};
+use flow_local::git_history::{
+    FileVersion, blame, commit_detail, file_version, history, image_version,
+};
 use tempfile::TempDir;
 
 struct Repo {
@@ -188,4 +190,90 @@ fn blame_nêu_commit_từng_dòng_và_để_trống_dòng_chưa_commit() {
     for path in [".env", "../a.ts", "không-có.ts", "--all"] {
         assert!(blame(&repo.root, path).is_err(), "{path}");
     }
+}
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+
+#[test]
+fn đọc_ảnh_ở_từng_bản_và_nêu_bản_không_có() {
+    let repo = Repo::new();
+    let empty = repo.commit("a.ts", "a\n", "chưa có ảnh");
+    let image = |tail: &[u8]| [PNG, tail].concat();
+    fs::write(repo.root.join("logo.png"), image(b"1")).unwrap();
+    repo.git(&["add", "."]);
+    repo.git(&["commit", "-qm", "ảnh"]);
+    let first = repo.git(&["rev-parse", "HEAD"]);
+    fs::write(repo.root.join("logo.png"), image(b"2")).unwrap();
+    repo.git(&["add", "."]);
+    fs::write(repo.root.join("logo.png"), image(b"3")).unwrap();
+    let bytes = |version: &FileVersion| {
+        image_version(&repo.root, "logo.png", version)
+            .unwrap()
+            .map(|image| {
+                assert_eq!(image.media_type, "image/png");
+                image.bytes
+            })
+    };
+    let main = FileVersion::Branch {
+        branch: "main".to_owned(),
+    };
+    assert_eq!(bytes(&FileVersion::Commit { commit: empty }), None);
+    assert_eq!(
+        bytes(&FileVersion::Commit { commit: first }),
+        Some(image(b"1"))
+    );
+    assert_eq!(bytes(&main), Some(image(b"1")));
+    assert_eq!(bytes(&FileVersion::Staged), Some(image(b"2")));
+    assert_eq!(bytes(&FileVersion::Worktree), Some(image(b"3")));
+    fs::remove_file(repo.root.join("logo.png")).unwrap();
+    assert_eq!(bytes(&FileVersion::Worktree), None);
+}
+
+#[test]
+fn chỉ_trả_ảnh_trong_repo_và_nêu_lý_do_từ_chối() {
+    let repo = Repo::new();
+    fs::write(repo.root.join("fake.png"), b"khong phai anh\0").unwrap();
+    fs::write(repo.root.join("big.png"), [PNG, &vec![0; 8 << 20]].concat()).unwrap();
+    fs::create_dir(repo.root.join(".secret")).unwrap();
+    fs::write(repo.root.join(".secret/a.png"), PNG).unwrap();
+    let outside = repo.root.parent().unwrap().join("outside.png");
+    fs::write(&outside, PNG).unwrap();
+    std::os::unix::fs::symlink(&outside, repo.root.join("link.png")).unwrap();
+    std::os::unix::fs::symlink(outside.parent().unwrap(), repo.root.join("up")).unwrap();
+    repo.git(&["add", "fake.png", "big.png", ".secret", "link.png"]);
+    let refused = |path: &str, version: &FileVersion| {
+        image_version(&repo.root, path, version)
+            .unwrap_err()
+            .to_string()
+    };
+    for version in [FileVersion::Worktree, FileVersion::Staged] {
+        assert!(refused("fake.png", &version).contains("not an image"));
+        assert!(refused("big.png", &version).contains("too_large"));
+        assert!(refused(".secret/a.png", &version).contains("hidden"));
+        assert!(refused("../outside.png", &version).contains("not a file"));
+        refused("link.png", &version);
+    }
+    refused("up/outside.png", &FileVersion::Worktree);
+}
+
+#[test]
+fn commit_đổi_con_trỏ_submodule_được_nêu() {
+    let repo = Repo::new();
+    let first = repo.commit("a.ts", "a\n", "đầu");
+    let second = repo.commit("a.ts", "b\n", "hai");
+    let point = |commit: &str| {
+        let entry = format!("160000,{commit},lib");
+        repo.git(&["update-index", "--add", "--cacheinfo", &entry]);
+        repo.git(&["commit", "-qm", "con trỏ"]);
+        repo.git(&["rev-parse", "HEAD"])
+    };
+    point(&first);
+    let moved = point(&second);
+    let detail = commit_detail(&repo.root, &moved, false).unwrap();
+    assert_eq!(detail.diff.files.len(), 1);
+    let lines = detail.diff.files[0].hunks[0].lines.iter();
+    assert_eq!(
+        lines.map(|line| line.text.clone()).collect::<Vec<_>>(),
+        [first, second].map(|id| format!("Subproject commit {id}"))
+    );
 }
