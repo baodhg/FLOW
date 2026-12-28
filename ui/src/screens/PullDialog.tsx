@@ -90,8 +90,13 @@ function Subjects({ subjects }: { subjects: string[] }) {
 }
 
 function Checks({ pull }: { pull: PullRequest }) {
+  const running = pull.checks.filter(({ state }) => state === "running").length;
+  const settled = checkProgress(pull.checks)?.state;
   return <>
-    <div className="lc-title"><b>Check</b><em>{count(pull.checks.length)}</em></div>
+    <div className="lc-title">
+      {running > 0 ? <span className="pr-ring" role="img" aria-label={`${count(running)} check đang chạy`} data-tip={`${count(running)} check đang chạy`} /> :
+        settled && <span className="pr-check pr-settled" data-state={settled} role="img" aria-label={CHECK_LABELS[settled]} data-tip={CHECK_LABELS[settled]}>{CHECK_ICONS[settled]}</span>}
+      <b>Check</b><em>{count(pull.checks.length)}</em></div>
     {pull.checks.length === 0 && <p className="lc-empty">Chưa có check</p>}
     <ul>{sortChecks(pull.checks).map((check, index) => {
       const seconds = secondsOf(check);

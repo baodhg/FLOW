@@ -7,10 +7,13 @@
 .pr-place { min-width: 0; margin-left: 6px; overflow: hidden; color: var(--fl-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .pr-dialog .sd-head small { flex: none; margin-right: 6px; color: var(--fl-muted); font-size: 12.5px; }
 .pr-list ul { list-style: none; margin: 0; padding: 0 6px 6px; }
-.pr-list .lc-title { padding: 0 12px 0 6px; font-size: 13px; }
+.pr-list .lc-title { gap: 8px; padding: 0 12px; font-size: 13px; }
+.pr-list .lc-title > b { padding: 6px 0; }
 .pr-check { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 6px; font-size: 13px; }
 .pr-check b { flex: 1; min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .pr-check svg { display: block; flex: none; width: 14px; height: 14px; color: var(--fl-muted); }
+.pr-ring { flex: none; width: 14px; height: 14px; border: 2px solid color-mix(in srgb, var(--fl-git-modified) 28%, transparent); border-top-color: var(--fl-git-modified); border-radius: 50%; animation: fl-spin 1s linear infinite; }
+.pr-settled.pr-check { min-height: 0; padding: 0; }
 .pr-dot { display: block; width: 8px; height: 8px; margin: 3px; border-radius: 50%; background: var(--fl-git-modified); }
 .pr-progress.pr-check { gap: 4px; min-height: 0; padding: 0; color: var(--fl-ink); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pr-check time { flex: none; color: var(--fl-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
