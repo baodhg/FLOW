@@ -21,7 +21,7 @@ export interface ReviewFile {
 
 const KINDS = { "+": "added", "-": "removed", " ": "context" } as const;
 
-const toRow = (line: ReviewLine): DiffRow => ({
+export const toRow = (line: ReviewLine): DiffRow => ({
   kind: KINDS[line.kind],
   hunk: line.hunk,
   oldNumber: line.old_line ?? undefined,

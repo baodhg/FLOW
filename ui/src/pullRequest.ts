@@ -3,6 +3,7 @@ import type { Check, CheckState, LocalChanges, MergeMethod, PullRequest, PullReq
 export const METHOD_LABELS: Record<MergeMethod, string> = { squash: "Squash và merge", merge: "Tạo commit merge", rebase: "Rebase và merge" };
 export const CHECK_LABELS: Record<Check["state"], string> = { failed: "Hỏng", running: "Đang chạy", queued: "Đang chờ", cancelled: "Đã huỷ", passed: "Đạt", skipped: "Bỏ qua" };
 export const VERDICT_LABELS: Record<string, string> = { approved: "Đã duyệt", changes_requested: "Yêu cầu sửa", dismissed: "Đã gỡ duyệt", pending: "Chưa gửi" };
+export const REVIEW_LABELS: Record<string, string> = { commented: "đã review", approved: "đã duyệt", changes_requested: "yêu cầu sửa", dismissed: "review đã gỡ", pending: "review chưa gửi" };
 export type PullPhase = PullRequest["state"] | "draft";
 export const STATE_LABELS: Record<PullPhase, string> = { draft: "Nháp", open: "Đang mở", merged: "Đã merge", closed: "Đã đóng" };
 

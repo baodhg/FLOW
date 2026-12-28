@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createPullRequest, failureReason, mergePullRequest, openPullRequest, readPullRequest } from "../core";
-import type { Check, CheckStep, MergeMethod, PullNote, PullRequest, PullRequests } from "../core";
-import { count, exactTime, shortAge } from "../format";
+import type { Check, CheckStep, MergeMethod, PullRequest, PullRequests } from "../core";
+import { count } from "../format";
 import { BranchIcon, Button, ChevronDownIcon, CloseIcon, CommitIcon, IconButton, MenuButton, MergeIcon, OpenFileIcon, PullRequestIcon, RefreshIcon, SendIcon } from "../kit";
 import { BLOCK_LABELS, METHOD_LABELS, STATE_LABELS, VERDICT_LABELS, byWorkflow, checkProgress, createBlocker, draftOf, isUnfinished, mergeBlocker, mergeWarnings, phaseOf, secondsOf } from "../pullRequest";
 import { Question } from "./LocalChanges";
 import { LineCounts } from "./ReviewFiles";
 import { CheckMark, PhaseMark, Progress } from "./PullParts";
+import { PullTalk } from "./PullTalk";
 import { keepPull, usePullWatch } from "./usePullWatch";
 import type { LocalChangesState } from "./useLocalChanges";
 import "./sessionDiffDialog.css";
@@ -161,29 +162,8 @@ function Shown({ pull, methods, local, isBusy, onNew, onMerge }: { pull: PullReq
         <Button variant="primary" icon={<MergeIcon />} disabled={isBusy || !!blocker} data-tip={blocker ?? [method && METHOD_LABELS[method], ...warnings].filter(Boolean).join("\n")} onClick={() => setAsking(true)}>Merge</Button>
       </>}
     </header>
-    <div className="pr-body" tabIndex={0} role="region" aria-label="Mô tả và nhận xét">
-      {pull.body.trim() && <pre>{pull.body.trim()}</pre>}
-      {pull.notes.map((note, index) => <Note key={index} note={note} />)}
-      {pull.omitted > 0 && <p className="lc-empty">Còn {count(pull.omitted)} mục cũ chưa hiện</p>}
-    </div>
+    <PullTalk pull={pull} />
   </>;
-}
-
-function Note({ note: { author, written_at, text, verdict, path, line, is_resolved } }: { note: PullNote }) {
-  const at = Date.parse(written_at ?? "");
-  return (
-    <article className="pr-note" data-resolved={is_resolved || undefined}>
-      <header>
-        <b>{author ?? "Tài khoản đã xoá"}</b>
-        {verdict && <span className="pr-state" data-state={verdict}>{VERDICT_LABELS[verdict] ?? verdict}</span>}
-        {path && <code data-tip-overflow="">{path}{line !== null && `:${line}`}</code>}
-        <i />
-        {is_resolved && <small>Đã giải quyết</small>}
-        {!Number.isNaN(at) && <time data-tip={exactTime(at)}>{shortAge(at)}</time>}
-      </header>
-      {text.trim() && <pre>{text.trim()}</pre>}
-    </article>
-  );
 }
 
 function CreateForm({ found, state, isBusy, onCreate }: { found: PullRequests; state: LocalChangesState; isBusy: boolean; onCreate: (wanted: { branch: string; base: string; title: string; body: string; is_draft: boolean }) => void }) {

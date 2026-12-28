@@ -5,8 +5,8 @@ import { byWorkflow, checkProgress, createBlocker, draftOf, mergeBlocker, mergeW
 
 const check = (name: string, state: Check["state"]): Check => ({ name, workflow: null, state, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:01:05Z", page: null, steps: [], steps_omitted: 0 });
 const pull: PullRequest = {
-  number: 1, title: "", body: "", state: "open", is_draft: false, base: "main", head: "abc", merge_state: "clean", review: null,
-  added: 0, removed: 0, changed_files: 0, checks: [], notes: [], omitted: 0,
+  number: 1, title: "", description: { author: "an", is_bot: false, written_at: null, text: "" }, state: "open", is_draft: false, base: "main", head: "abc", merge_state: "clean", review: null,
+  added: 0, removed: 0, changed_files: 0, checks: [], talk: [], omitted: 0,
 };
 const found: PullRequests = { place: "github.com/a/b", branch: "feat/x", default_base: "main", methods: ["squash"], subjects: ["feat: một", "fix: hai"], latest: null };
 

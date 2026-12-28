@@ -21,23 +21,23 @@
 .aw-request .aw-preview-pane { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px; border-radius: 12px; background: var(--fl-sunken); box-shadow: var(--fl-well); }
 .aw-request .aw-preview, .aw-document { flex: 1; min-height: 250px; min-width: 0; height: 0; overflow: auto; }
 .aw-request .aw-preview { padding: 0; background: transparent; box-shadow: none; resize: vertical; }
-.aw-document { font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
-.aw-document :is(h1, h2, h3, h4, h5, h6) { margin: 14px 0 6px; font-size: 14px; line-height: 1.35; }
-.aw-document h1 { font-size: 19px; }
-.aw-document h2 { font-size: 16px; }
-.aw-document :is(p, ul, ol, blockquote, pre, table) { margin: 8px 0; }
-.aw-document :is(ul, ol) { padding-left: 20px; }
-.aw-document blockquote { padding-left: 12px; border-left: 3px solid var(--fl-line); color: var(--fl-muted); }
-.aw-document :is(pre, code) { font: 12px/1.6 var(--fl-font-code); }
-.aw-document pre, .aw-document :not(pre) > code { padding: 1px 4px; border-radius: 4px; background: var(--fl-sunken); }
-.aw-document pre { padding: 9px 10px; border-radius: 8px; white-space: pre-wrap; }
-.aw-document table { border-collapse: collapse; }
-.aw-document :is(th, td) { padding: 4px 8px; border: 1px solid var(--fl-line); text-align: left; }
-.aw-document hr { border: 0; border-top: 1px solid var(--fl-line); }
+:is(.aw-document, .md-text) { font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
+:is(.aw-document, .md-text) :is(h1, h2, h3, h4, h5, h6) { margin: 14px 0 6px; font-size: 14px; line-height: 1.35; }
+:is(.aw-document, .md-text) h1 { font-size: 19px; }
+:is(.aw-document, .md-text) h2 { font-size: 16px; }
+:is(.aw-document, .md-text) :is(p, ul, ol, blockquote, pre, table) { margin: 8px 0; }
+:is(.aw-document, .md-text) :is(ul, ol) { padding-left: 20px; }
+:is(.aw-document, .md-text) blockquote { padding-left: 12px; border-left: 3px solid var(--fl-line); color: var(--fl-muted); }
+:is(.aw-document, .md-text) :is(pre, code) { font: 12px/1.6 var(--fl-font-code); }
+:is(.aw-document, .md-text) pre, :is(.aw-document, .md-text) :not(pre) > code { padding: 1px 4px; border-radius: 4px; background: var(--fl-sunken); }
+:is(.aw-document, .md-text) pre { padding: 9px 10px; border-radius: 8px; white-space: pre-wrap; }
+:is(.aw-document, .md-text) table { border-collapse: collapse; }
+:is(.aw-document, .md-text) :is(th, td) { padding: 4px 8px; border: 1px solid var(--fl-line); text-align: left; }
+:is(.aw-document, .md-text) hr { border: 0; border-top: 1px solid var(--fl-line); }
 .aw-document section { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: var(--fl-surface-top); border: 1px solid var(--fl-line); }
 .aw-document section strong { font: 600 12px/1.5 var(--fl-font-code); white-space: pre-wrap; }
 .aw-document section small { display: block; margin-top: 3px; color: var(--fl-muted); font-size: 12px; }
-.aw-document > :first-child { margin-top: 0; }
+:is(.aw-document, .md-text) > :first-child { margin-top: 0; }
 .aw-request .aw-instruction { min-height: 160px; }
 .aw-request textarea:focus-visible, .aw-review textarea:focus-visible { outline: 2px solid var(--fl-accent-ink); }
 .aw-recipients { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: var(--fl-sunken); }
