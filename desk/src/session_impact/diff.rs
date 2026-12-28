@@ -4,8 +4,10 @@ use crate::impact::MAX_BYTES;
 use crate::live_impact::LiveImpact;
 use flow_local::git::{branch_tips, checked_out_branch, committed_text};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
+use std::sync::{Arc, Weak};
 
 const FILE_LIMIT: usize = 200;
 const ROW_LIMIT: usize = 2048;
@@ -308,22 +310,58 @@ fn elsewhere(
 }
 
 impl SessionImpactRegistry {
-    pub(crate) fn diff(&self, session: u64, root: &Path) -> Result<SessionDiff, Failure> {
+    fn group(&self, root: &Path) -> Result<(Arc<Group>, (u64, u64)), Failure> {
         let metadata = root.symlink_metadata().map_err(|_| Failure::Unverified)?;
         if !metadata.is_dir() {
             return Err(Failure::Path);
         }
-        use std::os::unix::fs::MetadataExt;
         let identity = (metadata.dev(), metadata.ino());
-        let group = self
-            .groups
-            .lock()
-            .map_err(|_| Failure::Unverified)?
-            .get(&(root.to_owned(), identity.0, identity.1))
-            .and_then(std::sync::Weak::upgrade);
-        let Some(group) = group else {
-            return Err(Failure::Unverified);
+        let groups = self.groups.lock().map_err(|_| Failure::Unverified)?;
+        let found = groups.get(&(root.to_owned(), identity.0, identity.1));
+        let group = found.and_then(Weak::upgrade).ok_or(Failure::Unverified)?;
+        Ok((group, identity))
+    }
+
+    pub(crate) fn revision(&self, root: &Path) -> Option<u64> {
+        let (group, _) = self.group(root).ok()?;
+        let state = group.state.lock().ok()?;
+        Some(state.revision)
+    }
+
+    pub(crate) fn authors(
+        &self,
+        root: &Path,
+        path: &str,
+        started: impl FnOnce() -> Option<Option<String>>,
+    ) -> Option<BTreeSet<u64>> {
+        let (group, _) = self.group(root).ok()?;
+        let target = Target { tree: 1, path };
+        {
+            let state = group.state.lock().ok()?;
+            if state.stream.journal().editors(target).is_empty() {
+                return None;
+            }
+        }
+        let branch = checked_out_branch(root);
+        let text = super::snapshot(root, path).ok()?;
+        let (base, authors) = {
+            let mut state = group.state.lock().ok()?;
+            state.arrive(branch.clone());
+            let absolute = root.join(path);
+            if state.stream.present(absolute.to_str()?) != Some(text.is_some()) {
+                return None;
+            }
+            let journal = state.stream.journal();
+            let found = journal.authors(target, text.as_deref().unwrap_or_default());
+            let (base, authors) = found.ok()??;
+            (base.to_owned(), authors)
         };
+        let is_whole = started()?.unwrap_or_default() == base;
+        (is_whole && checked_out_branch(root) == branch).then_some(authors)
+    }
+
+    pub(crate) fn diff(&self, session: u64, root: &Path) -> Result<SessionDiff, Failure> {
+        let (group, identity) = self.group(root)?;
         let head = checked_out_branch(root);
         let (revision, paths, mut branches, branches_omitted) = {
             let mut state = group.state.lock().map_err(|_| Failure::Unverified)?;

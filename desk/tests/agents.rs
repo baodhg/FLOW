@@ -825,9 +825,16 @@ fn kênh_claude_chỉ_nhận_sửa_tệp_khi_hook_được_bật() -> TestResult
     let root = home.join("work");
     fs::create_dir(&root)?;
     fs::write(root.join("sample.txt"), "before-private\n")?;
+    git(&root, &["init", "-qb", "main"])?;
+    git(&root, &["config", "user.name", "Test"])?;
+    git(&root, &["config", "user.email", "test@example.invalid"])?;
+    git(&root, &["add", "."])?;
+    git(&root, &["commit", "-qm", "base"])?;
     let state = home.join("hook.jsonl");
-    let supervisor =
-        AgentSupervisor::with_hook_state(Arc::new(Supervisor::new(16384)), state.clone());
+    let supervisor = Arc::new(AgentSupervisor::with_hook_state(
+        Arc::new(Supervisor::new(16384)),
+        state.clone(),
+    ));
     let config = HookConfiguration::new(home.clone(), std::env::current_exe()?);
     let binary = home.join("claude");
     let target = std::env::current_exe()?.display().to_string();
@@ -866,7 +873,19 @@ exec sleep 20
     assert!(!supervisor.session(first).unwrap().session_diff);
     supervisor.stop(first)?;
     config.set("claude", true)?;
+    let captured = || flow_local::branch_trail::StartPoint::capture(&root);
+    let branches = flow_desk::branches::BranchWatch::new(supervisor.clone());
+    let noisy = AgentDefinition {
+        enabled: true,
+        arguments: vec!["-c".into(), "while :; do echo x; sleep 0.1; done".into()],
+        ..AgentDefinition::new("noisy", Path::new("/bin/sh"), "local")
+    };
+    let noisy_start = captured();
+    let other = supervisor.start(&noisy, "main".into(), &root)?;
+    branches.begin(other, &root, noisy_start);
+    let start = captured();
     let id = supervisor.start(&definition, "main".into(), &root)?;
+    branches.begin(id, &root, start);
     let info = supervisor.session(id).unwrap();
     assert!(!info.codex_stdio && info.session_diff);
     let wait = |name: &str| {
@@ -884,6 +903,33 @@ exec sleep 20
     assert_eq!(diff.files[0].status, Some("added"));
     assert_eq!(diff.files[1].added, [(1, "after-private".into())]);
     assert!(supervisor.session_diff(id, &home).is_err());
+    let shown = Arc::new(std::sync::Mutex::new(serde_json::Value::Null));
+    let page = shown.clone();
+    branches.show(tauri::ipc::Channel::new(move |body| {
+        if let tauri::ipc::InvokeResponseBody::Json(text) = body {
+            *page.lock().unwrap() = serde_json::from_str(&text)?;
+        }
+        Ok(())
+    }));
+    git(&root, &["commit", "--allow-empty", "-qm", "next"])?;
+    let sessions = |path: &str| {
+        let shown = shown.lock().unwrap();
+        let mut files = shown[0]["files"].as_array()?.iter();
+        let file = files.find(|file| file["path"] == path)?;
+        Some(file["sessions"].clone())
+    };
+    for _ in 0..200 {
+        if sessions("ready").is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+    assert_eq!(sessions("sample.txt"), Some(serde_json::json!([id])));
+    assert_eq!(sessions("new.txt"), Some(serde_json::json!([id])));
+    let guessed = sessions("ready").ok_or("ready is not listed")?;
+    assert!(guessed.as_array().unwrap().contains(&other.into()));
+    branches.stop();
+    supervisor.stop(other)?;
     let log = fs::read_to_string(&state)?;
     assert!(!log.contains("private") && !log.contains("never-save") && !log.contains("sample.txt"));
     assert!(log.contains("tool_progress"));

@@ -506,6 +506,35 @@ impl Journal {
             .collect()
     }
 
+    pub(crate) fn authors(
+        &self,
+        target: Target<'_>,
+        current: &str,
+    ) -> Result<Option<(&str, BTreeSet<u64>)>, Failure> {
+        let mut authors = BTreeSet::new();
+        let mut base = None;
+        for session in self.editors(target) {
+            let settled = self.settled(session, target, current)?;
+            if settled.outside > 0 {
+                return Ok(None);
+            }
+            if settled.added.len() + settled.removed.len() > 0 {
+                authors.insert(session);
+            }
+            base = Some(settled.base);
+        }
+        if authors.is_empty() {
+            return Ok(None);
+        }
+        let entries = self.live().map(|(_, entry)| entry);
+        let same = entries.filter(|e| e.tree == target.tree && e.path == target.path);
+        authors.extend(
+            same.filter(|entry| entry.action != Action::Update)
+                .map(|entry| entry.operation.session),
+        );
+        Ok(base.map(|base| (base, authors)))
+    }
+
     fn live(&self) -> impl Iterator<Item = (usize, &Entry)> {
         self.history.iter().enumerate().filter(|(index, entry)| {
             self.files

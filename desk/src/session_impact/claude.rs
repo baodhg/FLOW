@@ -901,4 +901,66 @@ mod tests {
         assert_eq!(desk.added(1), [file("app", &[(2, "A1"), (7, "A1 cuối")])]);
         assert!(desk.elsewhere(1).is_empty());
     }
+
+    fn authors(desk: &Desk, path: &str) -> Option<Vec<u64>> {
+        let started = || flow_local::git::committed_text(&desk.root, "main", path).ok();
+        let found = desk.registry.authors(&desk.root, path, started);
+        found.map(|authors| authors.into_iter().collect())
+    }
+
+    #[test]
+    fn tệp_chỉ_có_dòng_đã_xác_minh_thì_biết_chắc_tác_giả() {
+        let desk = Desk::repo(&[("app", APP), ("api", APP)]);
+        let [mut one, mut two] = [1, 2].map(|id| desk.claude(id));
+        assert_eq!(authors(&desk, "app"), None);
+        desk.change(&mut one, "app", "2", "A1");
+        assert_eq!(authors(&desk, "app"), Some(vec![1]));
+        assert_eq!(authors(&desk, "api"), None);
+        desk.change(&mut two, "app", "5", "A2");
+        assert_eq!(authors(&desk, "app"), Some(vec![1, 2]));
+        desk.commit();
+        assert_eq!(authors(&desk, "app"), Some(vec![1, 2]));
+        desk.git(&["switch", "-qc", "feat/b", "main"]);
+        assert_eq!(authors(&desk, "app"), None);
+        desk.change(&mut two, "app", "7", "B2");
+        assert_eq!(authors(&desk, "app"), Some(vec![2]));
+    }
+
+    #[test]
+    fn tệp_còn_phần_không_rõ_nguồn_thì_không_kết_luận_tác_giả() {
+        let desk = Desk::repo(&[
+            ("before", APP),
+            ("after", APP),
+            ("gone", APP),
+            ("empty", "x\n"),
+        ]);
+        let mut one = desk.claude(1);
+        desk.write("before", &APP.replace('7', "shell"));
+        desk.change(&mut one, "before", "2", "P1");
+        assert_eq!(desk.added(1), [file("before", &[(2, "P1")])]);
+        assert_eq!(authors(&desk, "before"), None);
+        desk.change(&mut one, "after", "2", "A1");
+        assert_eq!(authors(&desk, "after"), Some(vec![1]));
+        desk.write("after", &APP.replace('2', "A1").replace('7', "shell"));
+        assert_eq!(authors(&desk, "after"), None);
+        desk.change(&mut one, "gone", "2", "G1");
+        fs::remove_file(desk.root.join("gone")).unwrap();
+        assert_eq!(authors(&desk, "gone"), None);
+        desk.edit(&mut one, "empty", "empty", ["x\n", ""], "")
+            .unwrap();
+        assert_eq!(authors(&desk, "empty"), Some(vec![1]));
+        fs::remove_file(desk.root.join("empty")).unwrap();
+        assert_eq!(authors(&desk, "empty"), None);
+    }
+
+    #[test]
+    fn tệp_mới_do_phiên_tạo_thuộc_về_phiên_đó() {
+        let desk = Desk::repo(&[("app", APP)]);
+        let mut one = desk.claude(1);
+        let hook = |name: &str| json!({"session_id":FIRST,"tool_use_id":"new","cwd":desk.root,"hook_event_name":name,"tool_name":"Write","tool_input":{"file_path":desk.root.join("new"),"content":"n\n"}});
+        one.event(&hook("PreToolUse")).unwrap();
+        desk.write("new", "n\n");
+        one.event(&hook("PostToolUse")).unwrap();
+        assert_eq!(authors(&desk, "new"), Some(vec![1]));
+    }
 }

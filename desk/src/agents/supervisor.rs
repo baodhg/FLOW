@@ -724,6 +724,10 @@ impl AgentSupervisor {
         self.sessions().contains_key(&id)
     }
 
+    pub(crate) fn impacts(&self) -> &SessionImpactRegistry {
+        &self.impacts
+    }
+
     pub fn session_diff(&self, id: u64, root: &Path) -> Result<crate::session_impact::SessionDiff> {
         let allowed = self.sessions().get(&id).is_some_and(|session| {
             session.keeps_diff()

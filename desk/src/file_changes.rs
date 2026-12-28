@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -107,6 +107,15 @@ pub struct ChangeTrack {
     branch: Option<String>,
     left: BTreeMap<String, BTreeMap<String, Seen>>,
     returned: BTreeMap<String, Seen>,
+    pub(crate) verified: BTreeMap<String, Verified>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Verified {
+    pub modified: Option<SystemTime>,
+    pub start: String,
+    pub revision: u64,
+    pub authors: Option<BTreeSet<u64>>,
 }
 
 #[derive(Clone, Debug)]
@@ -152,6 +161,20 @@ impl ChangeTrack {
         self.read_at = Some(read_at);
     }
 
+    fn sessions_of(&self, seen: &Seen, runs: &[AgentRun]) -> Vec<u64> {
+        let verified = self.verified.get(&seen.file.path);
+        let authors = verified
+            .filter(|verified| verified.modified == seen.file.modified)
+            .and_then(|verified| verified.authors.as_ref());
+        match authors {
+            Some(authors) => {
+                let present = runs.iter().map(|run| run.session);
+                present.filter(|id| authors.contains(id)).collect()
+            }
+            None => sessions_at(runs, seen.at),
+        }
+    }
+
     pub fn listed(&self, runs: &[AgentRun]) -> (Vec<ChangedFile>, usize) {
         let mut shown: Vec<&Seen> = self
             .seen
@@ -167,7 +190,7 @@ impl ChangeTrack {
                 path: seen.file.path.clone(),
                 status: seen.file.status,
                 changed_at: milliseconds(seen.at),
-                sessions: sessions_at(runs, seen.at),
+                sessions: self.sessions_of(seen, runs),
             })
             .collect();
         (files, omitted)
@@ -372,5 +395,27 @@ mod tests {
         track.observe(files, at(2), &[]);
         let (files, omitted) = track.listed(&[]);
         assert_eq!((files.len(), omitted), (MAX_LISTED, 3));
+    }
+
+    #[test]
+    fn tệp_đã_xác_minh_tác_giả_thì_không_đoán_cho_agent_đang_chạy() {
+        let runs = [run(1, 1, &[1, 5, 10], None), run(2, 2, &[2, 9], None)];
+        let mut track = started();
+        track.observe(vec![changed("a.rs", Some(11))], at(12), &runs);
+        let verified = |authors: Option<&[u64]>| Verified {
+            modified: Some(at(11)),
+            start: "start".to_owned(),
+            revision: 1,
+            authors: authors.map(|authors| authors.iter().copied().collect()),
+        };
+        let mut check = |authors: Option<&[u64]>| {
+            track.verified = BTreeMap::from([("a.rs".to_owned(), verified(authors))]);
+            sessions(&track, &runs, "a.rs")
+        };
+        assert_eq!(check(None), [1, 2]);
+        assert!(check(Some(&[7])).is_empty());
+        assert_eq!(check(Some(&[1, 7])), [1]);
+        track.observe(vec![changed("a.rs", Some(13))], at(14), &runs);
+        assert_eq!(sessions(&track, &runs, "a.rs"), [1, 2]);
     }
 }

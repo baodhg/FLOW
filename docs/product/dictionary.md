@@ -527,7 +527,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `ChangedFile.path` | chuỗi | Đường dẫn tính từ worktree |
 | `ChangedFile.status` | chuỗi | Cùng giá trị với `DiffFile.status` |
 | `ChangedFile.changed_at` | số nguyên | Giờ đổi, mili giây từ mốc Unix; tệp bị xoá thì là lúc phát hiện |
-| `ChangedFile.sessions` | danh sách số nguyên | Mã các phiên được gán; rỗng là không gán agent |
+| `ChangedFile.sessions` | danh sách số nguyên | Mã các phiên được gán: đã xác minh khi nhật ký giải thích được mọi thay đổi, còn lại theo giờ sửa; rỗng là không gán agent |
 | `BranchStatus.trail` | `BranchTrail` hoặc null | Lịch sử nhánh từ điểm xuất phát; null khi chưa đọc hoặc không đọc được |
 | `BranchStatus.error` | `ErrorBody` hoặc null | Lý do không chụp hoặc không đọc được |
 | `BranchPoint.branch` | chuỗi hoặc null | Nhánh; null nếu tách rời |
