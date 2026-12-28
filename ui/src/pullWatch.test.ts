@@ -156,6 +156,7 @@ const found = (change: Partial<PullRequest>) => ({ latest: { ...pull, ...change 
 test("chờ check đang chạy không giới hạn, chờ GitHub nhận commit thì có giới hạn", () => {
   const running = found({ checks: [{ state: "running" }] as PullRequest["checks"] });
   assert.equal(isUnsettled(running, "abc", 50), true);
+  assert.equal(isUnsettled(found({ checks: [{ state: "queued" }] as PullRequest["checks"] }), "abc", 50), true);
   assert.equal(isUnsettled(found({}), "abc", 0), false);
   assert.equal(isUnsettled(null, "abc", 0), false);
   assert.equal(isUnsettled({ latest: null } as PullRequests, "abc", 0), false);

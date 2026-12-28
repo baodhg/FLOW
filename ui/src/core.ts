@@ -375,7 +375,7 @@ export interface Blame {
 
 export type MergeMethod = "squash" | "merge" | "rebase";
 
-export type CheckState = "passed" | "failed" | "running" | "cancelled" | "skipped";
+export type CheckState = "passed" | "failed" | "running" | "queued" | "cancelled" | "skipped";
 
 export interface CheckStep {
   name: string;

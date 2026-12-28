@@ -28,6 +28,7 @@
 .pr-steps .pr-mark { position: relative; }
 .pr-steps .pr-mark svg { width: 12px; height: 12px; }
 .pr-dot { display: block; width: 8px; height: 8px; margin: 3px; border-radius: 50%; background: var(--fl-git-modified); }
+.pr-queued { border: 1.5px solid var(--fl-muted); background: none; }
 .pr-progress { display: inline-flex; align-items: center; gap: 4px; color: var(--fl-ink); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pr-check time { flex: none; color: var(--fl-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .pr-state { padding: 2px 7px; border-radius: 6px; background: var(--fl-sunken); box-shadow: var(--fl-well); color: var(--fl-ink); font: 600 11px/14px var(--fl-font); }

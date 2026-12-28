@@ -1,7 +1,7 @@
 import type { Check, CheckState, LocalChanges, MergeMethod, PullRequest, PullRequests } from "./core";
 
 export const METHOD_LABELS: Record<MergeMethod, string> = { squash: "Squash và merge", merge: "Tạo commit merge", rebase: "Rebase và merge" };
-export const CHECK_LABELS: Record<Check["state"], string> = { failed: "Hỏng", running: "Đang chạy", cancelled: "Đã huỷ", passed: "Đạt", skipped: "Bỏ qua" };
+export const CHECK_LABELS: Record<Check["state"], string> = { failed: "Hỏng", running: "Đang chạy", queued: "Đang chờ", cancelled: "Đã huỷ", passed: "Đạt", skipped: "Bỏ qua" };
 export const VERDICT_LABELS: Record<string, string> = { approved: "Đã duyệt", changes_requested: "Yêu cầu sửa", dismissed: "Đã gỡ duyệt", pending: "Chưa gửi" };
 export type PullPhase = PullRequest["state"] | "draft";
 export const STATE_LABELS: Record<PullPhase, string> = { draft: "Nháp", open: "Đang mở", merged: "Đã merge", closed: "Đã đóng" };
@@ -15,11 +15,13 @@ export const phaseOf = ({ state, is_draft }: PullRequest): PullPhase => (state =
 
 export const sortChecks = (checks: Check[]) => [...checks].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.name.localeCompare(b.name));
 
+export const isUnfinished = ({ state }: Pick<Check, "state">) => state === "running" || state === "queued";
+
 export function checkProgress(checks: Check[]): { state: Check["state"]; text: string } | undefined {
   const states = new Set(checks.map(({ state }) => state));
   const state = (Object.keys(CHECK_LABELS) as CheckState[]).find((state) => states.has(state));
   const done = checks.filter(({ state }) => state === "passed" || state === "skipped").length;
-  return state && { state, text: `${done}/${checks.length}` };
+  return state && { state: state === "queued" ? "running" : state, text: `${done}/${checks.length}` };
 }
 
 export function mergeBlocker({ is_draft, merge_state, base }: PullRequest): string | undefined {
@@ -31,7 +33,8 @@ export function mergeBlocker({ is_draft, merge_state, base }: PullRequest): stri
 
 export function mergeWarnings(pull: PullRequest, local: string | null | undefined): string[] {
   const count = (state: Check["state"]) => pull.checks.filter((check) => check.state === state).length;
-  const [failed, running] = [count("failed"), count("running")];
+  const failed = count("failed");
+  const running = pull.checks.filter(isUnfinished).length;
   return [
     ...(failed > 0 ? [`${failed} check hỏng`] : []),
     ...(running > 0 ? [`${running} check đang chạy`] : []),

@@ -112,6 +112,7 @@ pub enum CheckState {
     Passed,
     Failed,
     Running,
+    Queued,
     Cancelled,
     Skipped,
 }
@@ -621,6 +622,7 @@ fn run_state(run: &Value) -> CheckState {
         (Some("COMPLETED"), Some("NEUTRAL" | "SKIPPED" | "STALE")) => CheckState::Skipped,
         (Some("COMPLETED"), Some("CANCELLED")) => CheckState::Cancelled,
         (Some("COMPLETED"), _) => CheckState::Failed,
+        (Some("QUEUED" | "PENDING" | "REQUESTED" | "WAITING"), _) => CheckState::Queued,
         _ => CheckState::Running,
     }
 }

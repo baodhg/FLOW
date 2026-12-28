@@ -231,7 +231,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `PullRequest.omitted` | số nguyên | Số check, nhận xét và review chưa lấy vì vượt giới hạn mỗi lần đọc |
 | `Check.name` | chuỗi | Tên check |
 | `Check.workflow` | chuỗi hoặc null | Tên workflow |
-| `Check.state` | chuỗi | `passed`, `failed`, `running`, `cancelled` hoặc `skipped` |
+| `Check.state` | chuỗi | `passed`, `failed`, `running`, `queued`, `cancelled` hoặc `skipped` |
 | `Check.started_at` | chuỗi hoặc null | Lúc bắt đầu, ISO 8601 |
 | `Check.completed_at` | chuỗi hoặc null | Lúc xong, ISO 8601 |
 | `Check.page` | chuỗi hoặc null | Trang chi tiết GitHub trả về; Desk chỉ mở khi là trang job của đúng repo |

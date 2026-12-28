@@ -4,7 +4,7 @@ import { createPullRequest, failureReason, mergePullRequest, openPullRequest, re
 import type { Check, CheckStep, MergeMethod, PullNote, PullRequest, PullRequests } from "../core";
 import { count, exactTime, shortAge } from "../format";
 import { BranchIcon, Button, ChevronDownIcon, CloseIcon, CommitIcon, IconButton, MenuButton, MergeIcon, OpenFileIcon, PullRequestIcon, RefreshIcon, SendIcon } from "../kit";
-import { BLOCK_LABELS, METHOD_LABELS, STATE_LABELS, VERDICT_LABELS, byWorkflow, checkProgress, createBlocker, draftOf, mergeBlocker, mergeWarnings, phaseOf, secondsOf } from "../pullRequest";
+import { BLOCK_LABELS, METHOD_LABELS, STATE_LABELS, VERDICT_LABELS, byWorkflow, checkProgress, createBlocker, draftOf, isUnfinished, mergeBlocker, mergeWarnings, phaseOf, secondsOf } from "../pullRequest";
 import { Question } from "./LocalChanges";
 import { LineCounts } from "./ReviewFiles";
 import { CheckMark, PhaseMark, Progress } from "./PullParts";
@@ -95,7 +95,7 @@ function Subjects({ subjects }: { subjects: string[] }) {
 }
 
 function Checks({ pull, onOpenPage }: { pull: PullRequest; onOpenPage: (check: Check) => void }) {
-  const running = pull.checks.filter(({ state }) => state === "running").length;
+  const running = pull.checks.filter(isUnfinished).length;
   const settled = checkProgress(pull.checks)?.state;
   return <>
     <div className="lc-title">

@@ -164,7 +164,7 @@ fn đọc_pr_của_nhánh_kèm_ci_nhận_xét_và_nêu_phần_chưa_lấy() {
         [
             CheckState::Passed,
             CheckState::Failed,
-            CheckState::Running,
+            CheckState::Queued,
             CheckState::Skipped,
             CheckState::Cancelled,
             CheckState::Failed
