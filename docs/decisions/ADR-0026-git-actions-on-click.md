@@ -1,0 +1,30 @@
+# ADR-0026: Desk ghi Git và nối remote khi người dùng bấm
+
+- Trạng thái: Đã chốt
+- Ngày: 2026-12-28
+- Yêu cầu: REQ-033, REQ-048, REQ-049
+
+## Bối cảnh
+
+Desk đã cho thấy từng agent sửa dòng nào, kể cả khi nhiều agent cùng làm trên một nhánh. Để commit phần đó, người dùng vẫn phải sang công cụ khác, và các công cụ Git thông thường không biết dòng nào của agent nào. `run_git` hiện có chỉ dùng để đọc: nó tắt hook, bộ lọc và cấu hình cá nhân, nên không dùng để commit thay người dùng được.
+
+## Quyết định
+
+Ngày 28/12/2026, người dùng duyệt danh sách chức năng Git và chốt "FLOW phải thay thế được các tác vụ đó":
+
+1. Desk ghi vào repo tại máy: stage, bỏ stage, bỏ thay đổi, commit, tạo và đổi nhánh, stash, merge, rebase, cherry-pick, revert. Stage và commit chọn được theo tệp, khối, dòng hoặc phần của một agent.
+2. Desk nối remote: fetch, pull, push, tạo PR, xem CI, đọc nhận xét và merge PR.
+3. Mỗi việc chỉ chạy khi người dùng bấm. Desk không tự chạy theo giờ, theo sự kiện hay theo lời agent. Việc nối remote phải nêu nơi nhận trước khi chạy.
+4. Việc có thể làm mất mã phải hỏi lại và hoàn tác được. Không có force push và `reset --hard`.
+
+Lệnh ghi đi qua `run_git_as_user`, tách khỏi `run_git`. Nó dùng tên tác giả, chữ ký, bộ lọc và hook của người dùng, như khi gõ lệnh trong terminal. Commit bị từ chối nếu nhánh hoặc nội dung đã stage khác với bản người dùng vừa xem.
+
+Phần của một agent chỉ gồm các dòng Desk đã xác minh. Dòng chưa rõ tác giả, dòng đã che và tệp gán theo giờ sửa không được stage theo agent, và Desk nêu số tệp còn lại.
+
+## Hệ quả
+
+Quy tắc "FLOW không tự gửi dữ liệu ra ngoài máy" giữ nguyên nghĩa: Desk không tự làm, người dùng bấm từng việc. CLI và FLOW MCP vẫn chỉ đọc Git.
+
+Hook chạy với toàn quyền của người dùng, ngoài sandbox của agent. Agent sửa được script hook nằm trong cây, ví dụ `.husky/`, nên người dùng cần xem diff trước khi commit. Giới hạn này ghi ở [tài liệu an toàn](../architecture/security.md).
+
+Làm theo nhiều PR. PR đầu gồm stage, bỏ stage, bỏ thay đổi và commit. Phần còn lại chưa có trong mã.

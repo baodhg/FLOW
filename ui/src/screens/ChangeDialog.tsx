@@ -1,0 +1,150 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
+import { blocksOf } from "../diffAuthors";
+import { count } from "../format";
+import { BranchIcon, Button, ChevronDownIcon, CloseIcon, DiffView, IconButton, InlineIcon, MinusIcon, OpenFileIcon, PlusIcon, SplitIcon, TrashIcon } from "../kit";
+import type { DiffMode } from "../kit";
+import { linesPick, nearestKey, wholePick } from "../localChanges";
+import { LocalChanges, Question } from "./LocalChanges";
+import { LineCounts, OMITTED_LABELS, PathName, StatusLetter } from "./ReviewFiles";
+import { toReviewFile } from "./reviewFile";
+import type { LocalChangesState } from "./useLocalChanges";
+import "./sessionDiffDialog.css";
+
+const LABELS = { comment: "", redacted: "đã che", redactedReason: "Giống bí mật" };
+const NO_CARDS = new Map<number, ReactNode>();
+
+export interface ChangeView {
+  mode: DiffMode;
+  onMode: (mode: DiffMode) => void;
+  onOpenFile: (worktree: string, path: string, line?: number) => void;
+}
+
+interface Props extends ChangeView {
+  state: LocalChangesState;
+  opened: string | undefined;
+  onOpen: (key: string) => void;
+  onClose: () => void;
+  notice?: ReactNode;
+}
+
+export function ChangeDialog({ state, opened, onOpen, onClose, notice, mode, onMode, onOpenFile }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const landing = useRef<"first" | "last">("first");
+  const seat = useRef<{ side: "staged" | "unstaged"; at: number }>({ side: "unstaged", at: 0 });
+  const [position, setPosition] = useState(0);
+  const [selection, setSelection] = useState<{ anchor: number; head: number }>();
+  const [isAsking, setAsking] = useState(false);
+  const { entries, data, isBusy } = state;
+  const at = entries.findIndex(({ key }) => key === opened);
+  const entry = entries[at];
+  const file = useMemo(() => entry?.file && toReviewFile(entry.file), [entry?.file]);
+  const rows = file?.rows ?? [];
+  const blocks = useMemo(() => blocksOf(rows, () => true), [file]);
+  const block = blocks[Math.min(position, blocks.length - 1)];
+
+  useEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    (element.querySelector<HTMLElement>(".rv-file[aria-current] > button") ?? element.querySelector("textarea"))?.focus();
+    return () => element.close();
+  }, []);
+  useEffect(() => {
+    if (!document.activeElement || document.activeElement === document.body) stage.current?.focus({ preventScroll: true });
+  });
+  useEffect(() => {
+    if (entry) {
+      seat.current = { side: entry.side, at: entries.filter(({ side }) => side === entry.side).indexOf(entry) };
+    } else if (data) {
+      const next = nearestKey(entries, seat.current.side, seat.current.at);
+      if (next) onOpen(next);
+    }
+  }, [entries, entry]);
+  useEffect(() => {
+    setPosition(landing.current === "last" ? Math.max(0, blocks.length - 1) : 0);
+    landing.current = "first";
+  }, [opened]);
+  useEffect(() => {
+    setSelection(undefined);
+    setAsking(false);
+  }, [opened, file, position]);
+  useEffect(() => {
+    if (block) stage.current?.querySelector("[data-head]")?.scrollIntoView({ block: "center" });
+    else stage.current?.scrollTo({ top: 0 });
+  }, [opened, block?.first, mode]);
+
+  const move = (delta: number) => {
+    const next = entries[at + delta];
+    if (next) onOpen(next.key);
+    return !!next;
+  };
+  const step = (delta: number) => {
+    const next = Math.min(position, blocks.length - 1) + delta;
+    if (blocks[next]) return setPosition(next);
+    landing.current = delta < 0 ? "last" : "first";
+    if (!move(delta)) landing.current = "first";
+  };
+  const isStaged = entry?.side === "staged";
+  const chosen = selection ? { first: Math.min(selection.anchor, selection.head), last: Math.max(selection.anchor, selection.head) } : block;
+  const pick = entry?.file && chosen && linesPick(entry.path, rows, (index) => index >= chosen.first && index <= chosen.last);
+  const size = pick?.lines ? pick.lines.added.length + pick.lines.removed.length : 0;
+  const isWhole = blocks.length === 1 && !selection;
+  const target = isWhole || (entry && !entry.file) ? entry && wholePick(entry) : pick;
+  const what = isWhole || !entry?.file ? "tệp" : selection ? `${count(size)} dòng` : "khối";
+  const isBlocked = isBusy || !target || (!!selection && size === 0);
+  const apply = () => target && !isBlocked && void (isStaged ? state.unstage : state.stage)([target]);
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    event.stopPropagation();
+    if ((event.key.toLowerCase() === "g" && (event.metaKey || event.ctrlKey)) || event.key === "F4") {
+      event.preventDefault();
+      step(event.shiftKey ? -1 : 1);
+    } else if (event.key === "Enter" && event.target === stage.current) {
+      event.preventDefault();
+      apply();
+    } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && (event.target as Element).closest(".lc-file")) {
+      event.preventDefault();
+      if (move(event.key === "ArrowDown" ? 1 : -1)) requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>(".rv-file[aria-current] > button")?.focus());
+    }
+  };
+  const canOpen = entry && entry.file?.status !== "deleted";
+  const lineAt = block && rows.slice(block.first).find(({ newNumber }) => newNumber !== undefined)?.newNumber;
+  return (
+    <dialog ref={dialog} className="sd-dialog" aria-label="Thay đổi chưa commit" onCancel={(event) => { event.preventDefault(); onClose(); }} onKeyDown={onKeyDown}
+      onClick={(event) => event.target === event.currentTarget && onClose()}>
+      <div className="sd-frame">
+        <header className="sd-head">
+          <BranchIcon />
+          <strong>{data?.branch ?? "HEAD tách rời"}</strong>
+          <i />
+          {blocks.length > 0 && <span role="status" className="sd-position" aria-label={`Thay đổi ${Math.min(position, blocks.length - 1) + 1} trong ${blocks.length}`}>{count(Math.min(position, blocks.length - 1) + 1)}/{count(blocks.length)}</span>}
+          <IconButton label="Thay đổi trước" shortcut="⇧⌘G" className="rv-prev" onClick={() => step(-1)}><ChevronDownIcon /></IconButton>
+          <IconButton label="Thay đổi sau" shortcut="⌘G" onClick={() => step(1)}><ChevronDownIcon /></IconButton>
+          <IconButton label={mode === "inline" ? "Xem hai bên" : "Xem một cột"} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>{mode === "inline" ? <SplitIcon /> : <InlineIcon />}</IconButton>
+          <IconButton label="Đóng" shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
+        </header>
+        <nav className="sd-list" aria-label="Thay đổi chưa commit"><LocalChanges state={state} opened={opened} onOpen={onOpen} notice={notice} /></nav>
+        <section className="sd-file" aria-label={entry?.path ?? "Tệp"}>
+          {entry && <header>
+            {entry.file && <StatusLetter file={entry.file} />}
+            <span className="sd-path"><PathName path={entry.path} /></span>
+            <i />
+            {file && <LineCounts added={file.added} removed={file.removed} />}
+            {isAsking && target ? <Question onYes={() => { setAsking(false); void state.discardPicks([target]); }} onNo={() => setAsking(false)} /> : <>
+              {!isStaged && !entry.file?.old_path && <IconButton label={`Bỏ ${what}`} disabled={isBlocked} onClick={() => setAsking(true)}><TrashIcon /></IconButton>}
+              <Button icon={isStaged ? <MinusIcon /> : <PlusIcon />} disabled={isBlocked} onClick={apply}>{isStaged ? "Bỏ stage" : "Stage"} {what}</Button>
+            </>}
+            {canOpen && <IconButton label="Mở tệp" onClick={() => { onClose(); onOpenFile(state.worktree, entry.path, lineAt); }}><OpenFileIcon /></IconButton>}
+          </header>}
+          {entry?.reason && <p className="sd-notice" role="status">{OMITTED_LABELS[entry.reason] ?? entry.reason}</p>}
+          <div ref={stage} className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={isBusy}>
+            {file && rows.length > 0 && <div className="sd-body"><DiffView rows={rows} headers={file.headers} mode={mode} labels={LABELS} cards={NO_CARDS}
+              span={chosen && { ...chosen, head: selection?.head ?? chosen.first }}
+              onPick={(index, keepAnchor) => setSelection((before) => ({ anchor: keepAnchor && before && rows[before.anchor]?.hunk === rows[index]?.hunk ? before.anchor : index, head: index }))} /></div>}
+          </div>
+        </section>
+      </div>
+    </dialog>
+  );
+}

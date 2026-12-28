@@ -261,7 +261,7 @@ flowchart TD
 
 | Part | Role | Status |
 |---|---|---|
-| Desk | Worktrees, agents, terminal and diff review | Partial: usable, still in progress |
+| Desk | Worktrees, agents, terminal, diff review and commits | Partial: usable, still in progress |
 | Core (`flow-local`) | Code search, context and cited answers | Main features done; exact search across repositories is partial |
 | MCP | Read-only search, context and status for approved clients | Done |
 | Handoff | Saves the latest state of a task on your machine | Partial: save, review and export |

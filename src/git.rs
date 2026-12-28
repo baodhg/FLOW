@@ -486,6 +486,18 @@ pub(crate) fn diff_from_commit(
     merge: &str,
     commit: Option<&str>,
 ) -> Result<DiffReport> {
+    let mut sides = vec![merge];
+    sides.extend(commit);
+    diff_between(worktree, base_name, merge, &sides, commit.is_none())
+}
+
+pub(crate) fn diff_between(
+    worktree: &Path,
+    base_name: &str,
+    merge: &str,
+    sides: &[&str],
+    has_untracked: bool,
+) -> Result<DiffReport> {
     let path = worktree.canonicalize().map_err(|error| {
         Error::new(ErrorCode::WorkspaceUnreadable, "cannot open worktree").caused_by(error)
     })?;
@@ -497,11 +509,11 @@ pub(crate) fn diff_from_commit(
         "--find-renames",
         "--no-relative",
         "--ignore-submodules=all",
+        "--diff-filter=u",
         "--name-status",
         "-z",
-        merge,
     ];
-    listing.extend(commit);
+    listing.extend(sides);
     let listed = read(&path, &listing)?;
     let changes = parse_changes(&listed);
     let hides_a_side = changes.iter().any(|(old, new)| {
@@ -526,10 +538,10 @@ pub(crate) fn diff_from_commit(
         "--src-prefix=a/",
         "--dst-prefix=b/",
         "--ignore-submodules=all",
+        "--diff-filter=u",
         "--unified=3",
-        merge,
     ];
-    content.extend(commit);
+    content.extend(sides);
     let result = run_git(&content, &path, GIT_TIMEOUT)
         .map_err(|error| Error::new(ErrorCode::WorkspaceUnreadable, error.to_string()))?;
     require(result.success, ErrorCode::WorkspaceUnreadable, || {
@@ -556,9 +568,10 @@ pub(crate) fn diff_from_commit(
             .collect();
         omitted.extend(cut);
     }
-    let untracked = match commit {
-        Some(_) => String::new(),
-        None => read(top, &["ls-files", "--others", "--exclude-standard", "-z"])?,
+    let untracked = if has_untracked {
+        read(top, &["ls-files", "--others", "--exclude-standard", "-z"])?
+    } else {
+        String::new()
     };
     let mut new_bytes = 0;
     for name in untracked.split_terminator('\0') {
@@ -935,7 +948,7 @@ pub fn committed_text(root: &Path, commit: &str, path: &str) -> Result<Option<St
     content.map(Some)
 }
 
-fn read(directory: &Path, args: &[&str]) -> Result<String> {
+pub(crate) fn read(directory: &Path, args: &[&str]) -> Result<String> {
     git(directory, args).map_err(|reason| Error::new(ErrorCode::WorkspaceUnreadable, reason))
 }
 

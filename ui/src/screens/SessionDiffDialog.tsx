@@ -7,7 +7,7 @@ import { baseName } from "../branchTrail";
 import { authorsOf, blocksOf, journalRows } from "../diffAuthors";
 import type { AuthoredFile } from "../diffAuthors";
 import { count } from "../format";
-import { AgentBrandIcon, BranchIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, DiffView, IconButton, InlineIcon, OpenFileIcon, SendIcon, SplitIcon } from "../kit";
+import { AgentBrandIcon, BranchIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, CommitIcon, DiffView, IconButton, InlineIcon, OpenFileIcon, SendIcon, SplitIcon } from "../kit";
 import type { DiffMode, DiffOwner } from "../kit";
 import { detailStatus, guessOf, watchVisibleDiff } from "../sessionDiff";
 import type { DiffSource, Peer, SessionRow } from "../sessionDiff";
@@ -49,6 +49,8 @@ export interface DialogView {
 }
 
 interface Props extends Omit<DialogView, "seen" | "onSeen"> {
+  commitLabel: string;
+  onCommit: () => void;
   isSeen: (key: string, row: SessionRow) => boolean;
   onSeen: (key: string, row: SessionRow) => void;
   source: DiffSource;
@@ -83,7 +85,7 @@ async function readFile(source: DiffSource, { row, branch }: DiffEntry, loadGit:
   return { value: { file, authors, notice, isFallback: mode !== "since_start" || fallback_reason !== null }, diff: git.data };
 }
 
-export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, loadGit, mode, onMode, onOpenFile, notes: session, onCompose, isSeen, onSeen, children }: Props) {
+export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, loadGit, mode, onMode, onOpenFile, notes: session, onCompose, commitLabel, onCommit, isSeen, onSeen, children }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const landing = useRef<"first" | "last">("first");
@@ -239,6 +241,7 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
           <span className="sd-branch" data-tip={source.path}><BranchIcon /><b>{entry?.branch ?? source.branch}</b></span>
           <i />
           {notes.comments.length > 0 && <Button icon={<SendIcon />} disabled={!current?.file} onClick={send}>Gửi {count(notes.comments.length)} nhận xét</Button>}
+          <Button icon={<CommitIcon />} onClick={onCommit}>{commitLabel}</Button>
           {blocks.length > 0 && <span role="status" className="sd-position" aria-label={`Thay đổi ${Math.min(position, blocks.length - 1) + 1} trong ${blocks.length}`}>{count(Math.min(position, blocks.length - 1) + 1)}/{count(blocks.length)}</span>}
           <IconButton label="Thay đổi trước" shortcut="⇧⌘G" className="rv-prev" onClick={() => step(-1)}><ChevronDownIcon /></IconButton>
           <IconButton label="Thay đổi sau" shortcut="⌘G" onClick={() => step(1)}><ChevronDownIcon /></IconButton>

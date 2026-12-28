@@ -1,4 +1,4 @@
-import type { AgentFamily, AgentHookStatus, AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, Success, WorktreeList } from "../src/core";
+import type { AgentFamily, AgentHookStatus, AgentList, AgentSession, BranchStatus, ConfiguredAgent, ExactHit, FileList, LocalChanges, Success, WorktreeList } from "../src/core";
 import { fakeAgentHooks } from "./fake/agent-hooks";
 import { attachCommand, handlers as worktreeSetupHandlers, infoOf, setupConfig, startCommand, withCommands } from "./fake/worktree-setup";
 import { changes as plainFolderChanges, plainFolder } from "./fake/plain-folder";
@@ -8,6 +8,14 @@ import { handlers as sessionHistoryHandlers } from "./fake/session-history";
 import { askSource, handlers as askHandlers } from "./fake/ask";
 import { handlers as resourceHandlers } from "./fake/resources";
 import { handlers as agentUsageHandlers } from "./fake/agent-usage";
+
+const localReport = (worktree: string, files: LocalChanges["staged"]["files"], omitted: LocalChanges["staged"]["omitted"] = []) => ({ worktree, base_branch: "", merge_base: "", files, omitted, redacted_lines: 0, truncated: false });
+const oneLine = (path: string, before: string, after: string): LocalChanges["staged"]["files"][number] => ({ path, status: "modified", old_path: null, hunks: [{ header: "@@ -1 +1 @@", lines: [{ kind: "-", old_line: 1, new_line: null, text: before }, { kind: "+", old_line: null, new_line: 1, text: after }] }] });
+const localChanges = (worktree: string): LocalChanges => ({
+  branch: branchName(worktree), head: "eb19188", upstream: "origin/main", ahead: 2, behind: 1, pending: null, conflicts: [], staged_revision: "preview",
+  staged: localReport(worktree, [oneLine("src/login.ts", "return retry(3);", "return retry(5);")]),
+  unstaged: localReport(worktree, [oneLine("src/settings.ts", "timeout: 30,", "timeout: 60,")], [{ path: "Cargo.lock", reason: "lock_or_minified" }, { path: ".env", reason: "sensitive_path" }]),
+});
 
 interface Channel<Message> {
   onmessage: (message: Message) => void;
@@ -367,6 +375,12 @@ const handlers: Record<string, Handler> = {
         truncated: false,
       },
     }),
+  read_changes: ({ worktree }) => success(localChanges(String(worktree))),
+  stage_changes: () => null,
+  unstage_changes: () => null,
+  discard_changes: () => 1,
+  undo_discard: () => null,
+  commit_changes: () => "eb19188",
   watch_branches: ({ output }) => {
     const channel = output as Channel<BranchStatus[]>;
     channel.onmessage(statuses());

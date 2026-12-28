@@ -48,3 +48,9 @@ test("hai phiên sửa xen kẽ trong một cụm thì vẫn là một bước n
 test("không đọc được Git thì vẫn dựng được các dòng trong nhật ký", () => {
   assert.deepEqual(journalRows(files[0]!).map(({ kind, oldNumber, newNumber }) => [kind, oldNumber ?? newNumber]), [["removed", 2], ["added", 2], ["added", 6]]);
 });
+
+test("dòng xoá lệch số vì đã commit trước đó vẫn về đúng phiên khi cùng khối, còn dòng trùng chữ thì không đoán", () => {
+  const authored = [{ id: 1, removed: [[9, "cũ"], [30, "}"], [40, "xa"]] as [number, string][], added: [[4, "mới"]] as [number, string][] }];
+  const shifted = [row("removed", 4, "cũ"), row("removed", 5, "}"), row("added", 4, "mới"), row("context", 6, ""), row("removed", 7, "}"), row("context", 8, ""), row("removed", 12, "xa")];
+  assert.deepEqual([...authorsOf(shifted, authored).owners].sort(), [[0, 1], [2, 1]]);
+});

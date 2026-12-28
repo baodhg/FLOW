@@ -11,7 +11,7 @@ use anyhow::{Context, Result, anyhow, bail};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
-const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+pub(crate) const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 static GIT_VERSION_CHECK: OnceLock<std::result::Result<(), String>> = OnceLock::new();
 type DriverSlot = Arc<Mutex<Option<CachedDriverOverrides>>>;
 static CONFIG_CACHE: OnceLock<Mutex<BTreeMap<std::path::PathBuf, DriverSlot>>> = OnceLock::new();
@@ -109,6 +109,81 @@ pub fn run_with(
         stdout: join(stdout)?,
         stderr: join(stderr)?,
         stdout_truncated: false,
+    })
+}
+
+#[derive(Debug)]
+pub struct Written {
+    pub success: bool,
+    pub stdout: Vec<u8>,
+    pub stderr: String,
+}
+
+pub fn run_git_as_user(
+    args: &[&str],
+    directory: &Path,
+    limit: Duration,
+    input: &[u8],
+    environment: &[(&str, &str)],
+) -> Result<Written> {
+    use std::os::unix::process::CommandExt;
+    let mut child = Command::new("git")
+        .args(["-c", "core.fsmonitor=false", "-c", "color.ui=false"])
+        .args(["-c", "core.pager=cat", "--literal-pathspecs"])
+        .args(args)
+        .current_dir(directory)
+        .envs(environment.iter().copied())
+        .env_remove("FLOW_MCP_LOCAL_KEY")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_EDITOR", "true")
+        .env("GIT_SEQUENCE_EDITOR", "true")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .context("cannot start git")?;
+    let input = input.to_vec();
+    let sink = child.stdin.take();
+    let feeding = thread::spawn(move || {
+        if let Some(mut sink) = sink {
+            let _ = std::io::Write::write_all(&mut sink, &input);
+        }
+    });
+    let stdout = child.stdout.take();
+    let reading = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        stdout.map_or(Ok(0), |mut stream| stream.read_to_end(&mut bytes))?;
+        std::io::Result::Ok(bytes)
+    });
+    let stderr = collect(child.stderr.take());
+    let deadline = Instant::now() + limit;
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let group = format!("-{}", child.id());
+            let _ = Command::new("/bin/kill")
+                .args(["-TERM", "--", &group])
+                .status();
+            thread::sleep(POLL_INTERVAL);
+            child.kill()?;
+            child.wait()?;
+            bail!("git did not finish within {limit:?}");
+        }
+        thread::sleep(POLL_INTERVAL);
+    };
+    feeding
+        .join()
+        .map_err(|_| anyhow!("cannot send input to git"))?;
+    let stdout = reading
+        .join()
+        .map_err(|_| anyhow!("cannot read git output"))??;
+    Ok(Written {
+        success: status.success(),
+        stdout,
+        stderr: join(stderr)?,
     })
 }
 

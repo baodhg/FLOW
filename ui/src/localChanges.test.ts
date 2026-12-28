@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { DiffFile, DiffReport, LocalChanges } from "./core.ts";
+import type { DiffRow } from "./kit/diffRows.ts";
+import { commitBlocker, entriesOf, linesPick, nearestKey, ownPicks, wholePick } from "./localChanges.ts";
+
+const file = (path: string, old_path: string | null = null): DiffFile => ({ path, old_path, status: old_path ? "renamed" : "modified", hunks: [] });
+const report = (files: DiffFile[], omitted: DiffReport["omitted"] = []): DiffReport => ({ worktree: "/r", base_branch: "", merge_base: "", files, omitted, redacted_lines: 0, truncated: false });
+const row = (kind: DiffRow["kind"], line: number, text: string | null): DiffRow => ({ kind, hunk: 0, text, ...(kind === "removed" ? { oldNumber: line } : { newNumber: line }) });
+
+test("danh sách gồm cả tệp Git bỏ qua khi hiện diff, xếp theo đường dẫn", () => {
+  const entries = entriesOf("unstaged", report([file("b.ts"), file("d.ts", "c.ts")], [{ path: "Cargo.lock", reason: "lock_or_minified" }]));
+  assert.deepEqual(entries.map(({ path, reason }) => [path, reason]), [["Cargo.lock", "lock_or_minified"], ["b.ts", undefined], ["d.ts", undefined]]);
+  assert.deepEqual(wholePick(entries[2]!), { path: "d.ts", old_path: "c.ts", lines: null });
+});
+
+test("chọn dòng bỏ dòng ngữ cảnh và dòng đã che", () => {
+  const rows = [row("context", 1, "a"), row("removed", 2, "b"), row("added", 2, "B"), row("added", 3, null), row("added", 4, "C")];
+  assert.deepEqual(linesPick("a.ts", rows, (index) => index < 4), { path: "a.ts", old_path: null, lines: { removed: [[2, "b"]], added: [[2, "B"]] } });
+  assert.equal(linesPick("a.ts", rows, (index) => index === 3), undefined);
+});
+
+test("phần của một agent chỉ gồm dòng của nó và nêu tệp còn dòng không xác minh được", () => {
+  const files = [
+    { file: file("a.ts"), rows: [row("removed", 2, "b"), row("added", 2, "một"), row("added", 3, "hai")] },
+    { file: file("b.ts"), rows: [row("added", 1, "hai"), row("added", 2, null)] },
+    { file: file("c.ts"), rows: [row("added", 1, "người")] },
+  ];
+  const authored = [
+    { id: 1, path: "a.ts", removed: [[2, "b"]] as [number, string][], added: [[2, "một"]] as [number, string][], isPartial: false },
+    { id: 2, path: "a.ts", removed: [], added: [[3, "hai"]] as [number, string][], isPartial: false },
+    { id: 2, path: "b.ts", removed: [], added: [[1, "hai"]] as [number, string][], isPartial: false },
+  ];
+  assert.deepEqual(ownPicks(1, files, authored), { picks: [{ path: "a.ts", old_path: null, lines: { removed: [[2, "b"]], added: [[2, "một"]] } }], left: [] });
+  assert.deepEqual(ownPicks(2, files, authored), { picks: [
+    { path: "a.ts", old_path: null, lines: { removed: [], added: [[3, "hai"]] } },
+    { path: "b.ts", old_path: null, lines: { removed: [], added: [[1, "hai"]] } },
+  ], left: ["b.ts"] });
+  assert.deepEqual(ownPicks(1, files, authored, ["c.ts", "đã-commit.ts"]).left, ["c.ts"]);
+});
+
+test("nêu lý do chưa commit được", () => {
+  const changes: LocalChanges = { branch: "main", head: "1", upstream: null, ahead: 0, behind: 0, pending: null, conflicts: [], staged_revision: "r", staged: report([file("a.ts")]), unstaged: report([]) };
+  assert.equal(commitBlocker(changes, "feat: a"), undefined);
+  assert.equal(commitBlocker(changes, "  "), "Chưa có nội dung commit");
+  assert.equal(commitBlocker({ ...changes, staged: report([]) }, "a"), "Chưa stage tệp nào");
+  assert.equal(commitBlocker({ ...changes, conflicts: ["a.ts"] }, "a"), "Còn tệp xung đột");
+});
+
+test("tệp đang xem rời danh sách thì chuyển sang tệp kế cùng phía", () => {
+  const entries = [...entriesOf("staged", report([file("s.ts")])), ...entriesOf("unstaged", report([file("a.ts"), file("b.ts")]))];
+  assert.equal(nearestKey(entries, "unstaged", 1), entries[2]!.key);
+  assert.equal(nearestKey(entries, "unstaged", 5), entries[2]!.key);
+  assert.equal(nearestKey(entries.slice(0, 1), "unstaged", 0), entries[0]!.key);
+  assert.equal(nearestKey([], "unstaged", 0), undefined);
+});

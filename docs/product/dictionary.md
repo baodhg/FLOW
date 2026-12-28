@@ -27,6 +27,8 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Chuyển về FLOW | `McpMove` | Thêm server của agent vào FLOW rồi gỡ mục đó khỏi cấu hình agent, có bản sao lưu |
 | Nơi gửi | `Destination` | Máy nhận dữ liệu của server: trên máy này, host bên ngoài hoặc chưa rõ |
 | Yêu cầu thoát | `Termination` | macOS muốn thoát Desk: `Requested` khi thoát từ Dock, `SessionEnding` khi đăng xuất, khởi động lại hoặc tắt máy |
+| Phần được chọn | `Pick` | Một tệp, hoặc các dòng của một tệp, để stage, bỏ stage hoặc bỏ thay đổi |
+| Bỏ thay đổi | `discard` | Đưa phần chưa stage về bản đã stage, có hoàn tác |
 | Khung Terminal | `TerminalDock` | Vùng ở đáy workspace chứa các tab terminal |
 | Ô | `TerminalPane` | Một terminal trong tab; một tab chia được thành nhiều ô |
 | Không gian làm việc | `Workspace` | Các tệp đọc được của một repo, kèm số tệp bị bỏ qua và số dòng bị che |
@@ -171,6 +173,16 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `LabeledDiff.start_point_is_ancestor` | đúng, sai hoặc null | SHA xuất phát còn là tổ tiên HEAD hay không; null ngoài `since_start` |
 | `LabeledDiff.fallback_reason` | chuỗi hoặc null | Lý do dùng merge-base thay điểm xuất phát; null với nhánh tạo sau lúc bắt đầu, vì merge-base là mốc của nhánh đó |
 | `LabeledDiff.report` | `DiffReport` | Nội dung diff đã qua bộ lọc và che bí mật |
+| `Changes.branch` | chuỗi hoặc null | Nhánh đang đứng; null khi `HEAD` tách rời |
+| `Changes.head` | chuỗi hoặc null | Commit hiện tại; null khi nhánh chưa có commit |
+| `Changes.upstream` | chuỗi hoặc null | Nhánh remote đang theo |
+| `Changes.ahead` | số nguyên | Số commit chưa có ở `upstream`, theo lần fetch gần nhất |
+| `Changes.behind` | số nguyên | Số commit của `upstream` chưa có ở đây, theo lần fetch gần nhất |
+| `Changes.pending` | chuỗi hoặc null | Việc đang dở: `merge`, `rebase`, `cherry_pick` hoặc `revert` |
+| `Changes.conflicts` | danh sách chuỗi | Tệp còn xung đột |
+| `Changes.staged_revision` | chuỗi hoặc null | Mã SHA-256 của `HEAD` và nội dung đã stage, gửi lại khi commit; null khi còn xung đột |
+| `Changes.staged` | `DiffReport` | Phần đã stage so với `HEAD` |
+| `Changes.unstaged` | `DiffReport` | Phần chưa stage, gồm tệp chưa theo dõi |
 | `DiffReport.worktree` | chuỗi | Worktree được đọc |
 | `DiffReport.base_branch` | chuỗi | Gốc diff: `--base`, rồi `origin/HEAD`, `main`, `master`; diff theo điểm xuất phát dùng `start_point` hoặc `merge-base`, diff chưa commit dùng `HEAD` |
 | `DiffReport.merge_base` | chuỗi | Mã commit của merge-base giữa gốc và HEAD |
@@ -603,6 +615,9 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `EnvironmentChange.value` | chuỗi hoặc null | Giá trị mới; null thì giữ giá trị đang lưu |
 | `place` của `create_agent_session` | `kind` là `new_worktree`, kèm `name` và `base`, hoặc `here` để chạy trong cây có sẵn |
 | `mode`, `branch` của `read_diff` | `mode` là một giá trị của `DiffMode`; `branch` là tên nhánh cục bộ, vắng thì đọc cây đang có |
+| `picks` của `stage_changes`, `unstage_changes`, `discard_changes` | Mỗi mục có `path`, `old_path` và `lines`; `lines` null là cả tệp, ngược lại `removed` và `added` là các cặp số dòng và nội dung |
+| `id` của `undo_discard` | Mã lần bỏ do `discard_changes` trả về |
+| `message`, `branch`, `staged_revision` của `commit_changes` | Nội dung commit, nhánh và mã nội dung đã stage người dùng vừa xem |
 | `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |
 | `enabled` của `set_update_checks` | Lưu `update_checks` bằng false khi tắt, bỏ khoá khi bật. `read_update_settings`, `check_for_updates` và `open_release` không nhận tham số |
 | `output` của `watch_inbox` | Kênh nhận `InboxState` ngay khi gọi và mỗi khi có thay đổi |

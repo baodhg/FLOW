@@ -5,7 +5,8 @@ import type { BranchStatus, DiffFile, SessionDiff } from "../core";
 import { worktreeRevision } from "../agentWorkflow";
 import { guessOf, lineCounts, missedText, rowKey, seenMark, sessionRows, sharedWith, shareDiffReads, sumCounts, watchVisibleDiff, type Counts, type DiffSource, type SessionRow } from "../sessionDiff";
 import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
-import { AgentIcon, BranchIcon, CheckIcon, FileIcon, PlusIcon, IconButton, MenuButton, RefreshIcon, SegmentedControl } from "../kit";
+import { AgentIcon, BranchIcon, CheckIcon, CommitIcon, FileIcon, PlusIcon, IconButton, MenuButton, RefreshIcon, SegmentedControl } from "../kit";
+import { SessionCommit } from "./SessionCommit";
 import { SessionDiffDialog } from "./SessionDiffDialog";
 import type { DialogView } from "./SessionDiffDialog";
 import "./sessionChanges.css";
@@ -63,6 +64,8 @@ function SessionFiles({ source, refresh, branch, readGit, actions, onSession, vi
   const revision = JSON.stringify([source.path, worktreeRevision(branch), refresh]);
   const loadGit = useCallback(() => readGit(worktree, revision), [readGit, worktree, revision]);
   const [opened, setOpened] = useState<string>();
+  const [isCommitting, setCommitting] = useState(false);
+  const commitLabel = isTracked ? `Commit phần của ${source.name} #${id}` : "Commit…";
   const verified = typeof result === "object" ? result : undefined;
   const issue = branch?.files_error ?? branch?.error;
   const rows = sessionRows(id, verified?.files ?? [], issue ? [] : branch?.files ?? []);
@@ -85,7 +88,7 @@ function SessionFiles({ source, refresh, branch, readGit, actions, onSession, vi
     </section>;
   });
   return <><section className="ws-session-source" aria-label={source.name + " #" + id}>
-    <header><strong>{source.name} #{id}</strong><span data-tip={source.path}>{source.branch}</span>{actions}</header>
+    <header><strong>{source.name} #{id}</strong><span data-tip={source.path}>{source.branch}</span>{rows.length > 0 && <IconButton label={commitLabel} aria-haspopup="dialog" onClick={() => setCommitting(true)}><CommitIcon /></IconButton>}{actions}</header>
     {rows.length > 0 && <Totals rows={rows} counts={counts} reasonOf={reasonOf} />}
     {isTracked && result === undefined && <p>Đang kiểm tra…</p>}
     {typeof result === "string" && <p role="alert">{result}</p>}
@@ -98,7 +101,8 @@ function SessionFiles({ source, refresh, branch, readGit, actions, onSession, vi
     {!!verified?.omitted && <p>Còn {verified.omitted} tệp ngoài giới hạn nhật ký.</p>}
     {!!branch?.files_omitted && <p>Git còn {branch.files_omitted} tệp ngoài giới hạn.</p>}
   </section>
-    {opened && <SessionDiffDialog {...view} isSeen={isSeen} onSeen={(key, row) => view.onSeen(seenKey(key), isSeen(key, row) ? undefined : seenMark(row))} source={source} entries={entries} opened={opened} onOpen={setOpened} onClose={() => setOpened(undefined)} loadGit={loadGit}>
+    {isCommitting && <SessionCommit source={source} guessed={rows.filter((row) => !row.verified).map((row) => row.path)} mode={view.mode} onMode={view.onMode} onOpenFile={view.onOpenFile} onClose={() => setCommitting(false)} />}
+    {opened && <SessionDiffDialog {...view} commitLabel={commitLabel} onCommit={() => { setOpened(undefined); setCommitting(true); }} isSeen={isSeen} onSeen={(key, row) => view.onSeen(seenKey(key), isSeen(key, row) ? undefined : seenMark(row))} source={source} entries={entries} opened={opened} onOpen={setOpened} onClose={() => setOpened(undefined)} loadGit={loadGit}>
       {rows.length > 0 && <div className="ws-branch-head"><BranchIcon /><strong data-tip={source.branch}>{source.branch}</strong><Totals rows={rows} counts={counts} reasonOf={reasonOf} /></div>}
       {rows.length > 0 && <FileRows {...list} rows={rows} counts={counts} />}
       {elsewhere}

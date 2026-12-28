@@ -261,7 +261,7 @@ flowchart TD
 
 | Phần | Vai trò | Mức hoàn thành |
 |---|---|---|
-| Desk | Worktree, agent, terminal và soát diff | Một phần: đã dùng được, vẫn đang làm tiếp |
+| Desk | Worktree, agent, terminal, soát diff và commit | Một phần: đã dùng được, vẫn đang làm tiếp |
 | Lõi (`flow-local`) | Tìm mã, ghép ngữ cảnh, hỏi đáp có trích dẫn | Phần chính đã xong; tìm chính xác trên nhiều repo có một phần |
 | MCP | Tìm mã, ngữ cảnh và trạng thái chỉ đọc cho client được phép | Đã xong |
 | Bàn giao | Lưu trạng thái mới nhất của nhiệm vụ trên máy | Một phần: lưu, xem lại và xuất |

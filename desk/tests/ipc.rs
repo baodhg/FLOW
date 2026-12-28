@@ -504,6 +504,80 @@ fn thư_mục_thường_được_liệt_kê_như_một_mục_folder_và_nâng_c�
 }
 
 #[test]
+fn stage_commit_bỏ_và_hoàn_tác_chỉ_trong_cây_của_thư_mục_đang_mở() {
+    let root = TempDir::new().unwrap();
+    let folder = root.path().join("folder");
+    let repo = folder.join("repo");
+    repository(&repo);
+    repository(&root.path().join("far"));
+    for (name, value) in [
+        ("user.name", "Test"),
+        ("user.email", "test@example.invalid"),
+        ("commit.gpgsign", "false"),
+    ] {
+        git(&repo, &["config", name, value]);
+    }
+    write(&repo, "src/a.ts", "const a = 2\nconst b = 1\n");
+    write(&repo, "src/new.ts", "const n = 1\n");
+    let desk = Desk::open(Some(&folder));
+    let read = || {
+        desk.call("read_changes", json!({ "worktree": "repo" }))
+            .unwrap()["data"]
+            .clone()
+    };
+    let paths = |side: &Value| {
+        let files = side["files"].as_array().unwrap();
+        files
+            .iter()
+            .map(|file| file["path"].clone())
+            .collect::<Vec<_>>()
+    };
+    let line = json!({ "worktree": "repo", "picks": [
+        { "path": "src/a.ts", "old_path": null, "lines": { "removed": [], "added": [[2, "const b = 1"]] } }
+    ] });
+    desk.call("stage_changes", line.clone()).unwrap();
+    let staged = read();
+    assert_eq!(paths(&staged["staged"]), ["src/a.ts"]);
+    assert_eq!(paths(&staged["unstaged"]), ["src/a.ts", "src/new.ts"]);
+    desk.call("unstage_changes", line.clone()).unwrap();
+    assert!(paths(&read()["staged"]).is_empty());
+    desk.call("stage_changes", line).unwrap();
+
+    let commit = json!({ "worktree": "repo", "message": "feat: b", "branch": "main", "staged_revision": read()["staged_revision"] });
+    desk.call("commit_changes", commit.clone()).unwrap();
+    let again = desk.call("commit_changes", commit).unwrap_err();
+    assert!(again.to_string().contains("not the ones shown"), "{again}");
+    let left = read();
+    assert!(paths(&left["staged"]).is_empty());
+    assert_eq!(paths(&left["unstaged"]), ["src/a.ts", "src/new.ts"]);
+
+    let whole = |tree: &str| json!({ "worktree": tree, "picks": [{ "path": "src/new.ts", "old_path": null, "lines": null }] });
+    let id = desk.call("discard_changes", whole("repo")).unwrap();
+    assert!(!repo.join("src/new.ts").exists());
+    let undo = json!({ "worktree": "repo", "id": id });
+    desk.call("undo_discard", undo.clone()).unwrap();
+    assert_eq!(
+        fs::read_to_string(repo.join("src/new.ts")).unwrap(),
+        "const n = 1\n"
+    );
+    assert!(desk.call("undo_discard", undo).is_err());
+
+    for tree in ["../far", "repo/src", ""] {
+        for command in ["stage_changes", "unstage_changes", "discard_changes"] {
+            let failure = desk.call(command, whole(tree)).unwrap_err();
+            assert_eq!(
+                failure["error"]["code"], "invalid_argument",
+                "{command} {tree}"
+            );
+        }
+        assert!(
+            desk.call("read_changes", json!({ "worktree": tree }))
+                .is_err()
+        );
+    }
+}
+
+#[test]
 fn không_soát_được_worktree_ngoài_thư_mục_đã_chọn() {
     let root = TempDir::new().unwrap();
     let folder = root.path().join("folder");

@@ -10,6 +10,7 @@ pub mod definitions;
 pub mod error;
 pub mod exact_search;
 pub mod git;
+pub mod git_write;
 pub mod handoff;
 pub mod handoff_store;
 pub mod harness;

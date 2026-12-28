@@ -1,0 +1,687 @@
+use std::collections::BTreeSet;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::error::{Error, ErrorCode, Result, require};
+use crate::git::{DiffReport, checked_out_branch, diff_between, read};
+use crate::process::{EMPTY_TREE, run_git_as_user};
+
+const LOCAL_LIMIT: Duration = Duration::from_secs(30);
+const HOOK_LIMIT: Duration = Duration::from_secs(600);
+const MAX_REASON_BYTES: usize = 8 * 1024;
+const MAX_PATCH_BYTES: usize = 8 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pending {
+    Merge,
+    Rebase,
+    CherryPick,
+    Revert,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Changes {
+    pub branch: Option<String>,
+    pub head: Option<String>,
+    pub upstream: Option<String>,
+    pub ahead: usize,
+    pub behind: usize,
+    pub pending: Option<Pending>,
+    pub conflicts: Vec<String>,
+    pub staged_revision: Option<String>,
+    pub staged: DiffReport,
+    pub unstaged: DiffReport,
+}
+
+type NumberedLines = BTreeSet<(usize, String)>;
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Lines {
+    pub removed: NumberedLines,
+    pub added: NumberedLines,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Pick {
+    pub path: String,
+    pub old_path: Option<String>,
+    pub lines: Option<Lines>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Discarded {
+    pub path: String,
+    before: Option<Kept>,
+    after: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Kept {
+    blob: String,
+    executable: bool,
+}
+
+pub struct Writer<'a> {
+    top: PathBuf,
+    environment: &'a [(&'a str, &'a str)],
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Direction {
+    Forward,
+    Reverse,
+}
+
+pub fn changes(worktree: &Path) -> Result<Changes> {
+    let status = read(
+        worktree,
+        &[
+            "status",
+            "--porcelain=v2",
+            "--branch",
+            "--untracked-files=no",
+            "-z",
+        ],
+    )?;
+    let mut found = Changes {
+        branch: None,
+        head: None,
+        upstream: None,
+        ahead: 0,
+        behind: 0,
+        pending: pending(worktree)?,
+        conflicts: Vec::new(),
+        staged_revision: None,
+        staged: diff_between(
+            worktree,
+            "HEAD",
+            "HEAD",
+            &["--cached", head_or_empty(worktree)],
+            false,
+        )?,
+        unstaged: diff_between(worktree, "index", "index", &[], true)?,
+    };
+    for entry in status.split_terminator('\0') {
+        if let Some(name) = entry.strip_prefix("# branch.head ") {
+            found.branch = (name != "(detached)").then(|| name.to_owned());
+        } else if let Some(commit) = entry.strip_prefix("# branch.oid ") {
+            found.head = (commit != "(initial)").then(|| commit.to_owned());
+        } else if let Some(name) = entry.strip_prefix("# branch.upstream ") {
+            found.upstream = Some(name.to_owned());
+        } else if let Some(counts) = entry.strip_prefix("# branch.ab ") {
+            let mut counts = counts
+                .split(' ')
+                .map(|count| count[1..].parse().unwrap_or(0));
+            found.ahead = counts.next().unwrap_or(0);
+            found.behind = counts.next().unwrap_or(0);
+        } else if entry.starts_with("u ") {
+            found
+                .conflicts
+                .extend(entry.splitn(11, ' ').nth(10).map(str::to_owned));
+        }
+    }
+    if found.conflicts.is_empty() {
+        found.staged_revision = Some(staged_revision(worktree)?);
+    }
+    Ok(found)
+}
+
+fn staged_revision(worktree: &Path) -> Result<String> {
+    let base = head_or_empty(worktree);
+    let commit = read(worktree, &["rev-parse", "--verify", "--quiet", base]).unwrap_or_default();
+    let raw = read(
+        worktree,
+        &[
+            "diff",
+            "--cached",
+            "--raw",
+            "--no-abbrev",
+            "--no-renames",
+            "-z",
+            base,
+            "--",
+        ],
+    )?;
+    let digest = Sha256::digest(format!("{commit}{raw}"));
+    Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn head_or_empty(worktree: &Path) -> &'static str {
+    match read(worktree, &["rev-parse", "--verify", "--quiet", "HEAD"]) {
+        Ok(_) => "HEAD",
+        Err(_) => EMPTY_TREE,
+    }
+}
+
+fn pending(worktree: &Path) -> Result<Option<Pending>> {
+    let folder = read(worktree, &["rev-parse", "--absolute-git-dir"])?;
+    let folder = Path::new(folder.trim_end());
+    let marks = [
+        ("rebase-merge", Pending::Rebase),
+        ("rebase-apply", Pending::Rebase),
+        ("MERGE_HEAD", Pending::Merge),
+        ("CHERRY_PICK_HEAD", Pending::CherryPick),
+        ("REVERT_HEAD", Pending::Revert),
+    ];
+    let mark = marks.iter().find(|(name, _)| folder.join(name).exists());
+    Ok(mark.map(|(_, pending)| *pending))
+}
+
+impl<'a> Writer<'a> {
+    pub fn open(worktree: &Path, environment: &'a [(&'a str, &'a str)]) -> Result<Self> {
+        let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
+        Ok(Self {
+            top: PathBuf::from(top.trim_end_matches('\n')),
+            environment,
+        })
+    }
+
+    pub fn stage(&self, picks: &[Pick]) -> Result<()> {
+        self.check(picks)?;
+        for pick in picks {
+            match &pick.lines {
+                None => self.quiet(&with_paths(&["add", "--all", "--"], pick))?,
+                Some(lines) => {
+                    let source = self.unstaged_patch(&pick.path)?;
+                    let patch = partial_patch(&source, lines, Direction::Forward)?;
+                    self.apply(&patch, &["--cached"])?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn unstage(&self, picks: &[Pick]) -> Result<()> {
+        self.check(picks)?;
+        for pick in picks {
+            match &pick.lines {
+                None if head_or_empty(&self.top) == "HEAD" => {
+                    self.quiet(&with_paths(&["reset", "-q", "HEAD", "--"], pick))?;
+                }
+                None => self.quiet(&with_paths(&["rm", "-q", "--cached", "--"], pick))?,
+                Some(lines) => {
+                    let base = head_or_empty(&self.top);
+                    let source = self.patch(&["--cached", base], &pick.path)?;
+                    let patch = partial_patch(&source, lines, Direction::Reverse)?;
+                    self.apply(&patch, &["--cached", "--reverse"])?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn discard(&self, picks: &[Pick]) -> Result<Vec<Discarded>> {
+        self.check(picks)?;
+        require(
+            picks.iter().all(|pick| pick.old_path.is_none()),
+            ErrorCode::InvalidArgument,
+            || "a renamed file cannot be discarded; discard each path".to_owned(),
+        )?;
+        let kept = picks
+            .iter()
+            .map(|pick| self.keep(&pick.path))
+            .collect::<Result<Vec<_>>>()?;
+        let mut discarded = Vec::new();
+        for (pick, before) in picks.iter().zip(kept) {
+            let done = self.discard_one(pick);
+            if let Err(error) = done {
+                self.restore(&discarded)?;
+                return Err(error);
+            }
+            discarded.push(Discarded {
+                path: pick.path.clone(),
+                before,
+                after: self.fingerprint(&pick.path)?,
+            });
+        }
+        Ok(discarded)
+    }
+
+    fn discard_one(&self, pick: &Pick) -> Result<()> {
+        if let Some(lines) = &pick.lines {
+            let source = self.unstaged_patch(&pick.path)?;
+            let patch = partial_patch(&source, lines, Direction::Reverse)?;
+            return self.apply(&patch, &["--reverse"]);
+        }
+        if self.is_tracked(&pick.path)? {
+            self.quiet(&["checkout-index", "--force", "--", &pick.path])
+        } else {
+            fs::remove_file(self.top.join(&pick.path)).map_err(|error| {
+                Error::new(ErrorCode::WorkspaceUnreadable, "cannot delete the new file")
+                    .caused_by(error)
+            })
+        }
+    }
+
+    pub fn restore(&self, discarded: &[Discarded]) -> Result<()> {
+        for item in discarded {
+            self.locate(&item.path)?;
+            require(
+                self.fingerprint(&item.path)? == item.after,
+                ErrorCode::InvalidArgument,
+                || format!("{} changed after the discard", item.path),
+            )?;
+        }
+        for item in discarded {
+            let path = self.top.join(&item.path);
+            let written = match &item.before {
+                None => match fs::remove_file(&path) {
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                    done => done,
+                },
+                Some(kept) => {
+                    let text = self.run(&["cat-file", "blob", &kept.blob], &[], LOCAL_LIMIT)?;
+                    let mode = if kept.executable { 0o755 } else { 0o644 };
+                    path.parent()
+                        .map_or(Ok(()), fs::create_dir_all)
+                        .and_then(|()| fs::write(&path, text))
+                        .and_then(|()| fs::set_permissions(&path, fs::Permissions::from_mode(mode)))
+                }
+            };
+            written.map_err(|error| {
+                Error::new(
+                    ErrorCode::WorkspaceUnreadable,
+                    format!("cannot restore {}", item.path),
+                )
+                .caused_by(error)
+            })?;
+        }
+        Ok(())
+    }
+
+    pub fn commit(
+        &self,
+        message: &str,
+        branch: Option<&str>,
+        staged_revision: &str,
+    ) -> Result<String> {
+        require(
+            !message.trim().is_empty(),
+            ErrorCode::InvalidArgument,
+            || "commit message is empty".to_owned(),
+        )?;
+        require(
+            checked_out_branch(&self.top).as_deref() == branch,
+            ErrorCode::InvalidArgument,
+            || "the worktree switched branches; read the changes again".to_owned(),
+        )?;
+        require(
+            self::staged_revision(&self.top)? == staged_revision,
+            ErrorCode::InvalidArgument,
+            || "staged changes are not the ones shown; read them again".to_owned(),
+        )?;
+        self.run(
+            &["commit", "--quiet", "--file=-"],
+            message.as_bytes(),
+            HOOK_LIMIT,
+        )?;
+        self.text(&["rev-parse", "HEAD"])
+    }
+
+    fn check(&self, picks: &[Pick]) -> Result<()> {
+        require(!picks.is_empty(), ErrorCode::InvalidArgument, || {
+            "no change was chosen".to_owned()
+        })?;
+        for pick in picks {
+            self.locate(&pick.path)?;
+            pick.old_path
+                .iter()
+                .try_for_each(|path| self.locate(path).map(drop))?;
+        }
+        Ok(())
+    }
+
+    fn locate(&self, path: &str) -> Result<PathBuf> {
+        let relative = Path::new(path);
+        let is_plain = relative.components().all(|part| match part {
+            Component::Normal(name) => !name.eq_ignore_ascii_case(".git"),
+            _ => false,
+        });
+        let folder = self.top.join(relative.parent().unwrap_or(Path::new("")));
+        let nearest = folder.ancestors().find(|folder| folder.exists());
+        let real_top = self.top.canonicalize().ok();
+        let is_inside = nearest
+            .and_then(|folder| folder.canonicalize().ok())
+            .zip(real_top)
+            .is_some_and(|(folder, top)| {
+                folder.starts_with(&top)
+                    && nearest.is_some_and(|near| {
+                        near.strip_prefix(&self.top) == folder.strip_prefix(&top)
+                    })
+            });
+        require(
+            !path.is_empty() && is_plain && is_inside,
+            ErrorCode::InvalidArgument,
+            || format!("{path:?} is not a file of this worktree"),
+        )?;
+        Ok(self.top.join(relative))
+    }
+
+    fn keep(&self, path: &str) -> Result<Option<Kept>> {
+        let Ok(metadata) = fs::symlink_metadata(self.top.join(path)) else {
+            return Ok(None);
+        };
+        require(metadata.is_file(), ErrorCode::InvalidArgument, || {
+            format!("{path:?} is not a regular file")
+        })?;
+        Ok(Some(Kept {
+            blob: self.text(&["hash-object", "-w", "--no-filters", "--", path])?,
+            executable: metadata.permissions().mode() & 0o100 != 0,
+        }))
+    }
+
+    fn fingerprint(&self, path: &str) -> Result<Option<String>> {
+        if fs::symlink_metadata(self.top.join(path)).is_err() {
+            return Ok(None);
+        }
+        self.text(&["hash-object", "--no-filters", "--", path])
+            .map(Some)
+    }
+
+    fn is_tracked(&self, path: &str) -> Result<bool> {
+        Ok(!self.text(&["ls-files", "--", path])?.is_empty())
+    }
+
+    fn unstaged_patch(&self, path: &str) -> Result<Vec<u8>> {
+        if self.is_tracked(path)? {
+            return self.patch(&[], path);
+        }
+        let mut args = vec!["diff", "--no-index"];
+        args.extend(PATCH_OPTIONS);
+        args.extend(["--", "/dev/null", path]);
+        let found = run_git_as_user(&args, &self.top, LOCAL_LIMIT, &[], self.environment)
+            .map_err(failed)?;
+        Ok(found.stdout)
+    }
+
+    fn patch(&self, sides: &[&str], path: &str) -> Result<Vec<u8>> {
+        let mut args = vec!["diff"];
+        args.extend(PATCH_OPTIONS);
+        args.extend(sides);
+        args.extend(["--", path]);
+        self.run(&args, &[], LOCAL_LIMIT)
+    }
+
+    fn apply(&self, patch: &[u8], options: &[&str]) -> Result<()> {
+        let mut args = vec!["apply", "--whitespace=nowarn"];
+        args.extend(options);
+        args.push("-");
+        self.run(&args, patch, LOCAL_LIMIT).map(drop)
+    }
+
+    fn quiet(&self, args: &[&str]) -> Result<()> {
+        self.run(args, &[], LOCAL_LIMIT).map(drop)
+    }
+
+    fn text(&self, args: &[&str]) -> Result<String> {
+        let output = self.run(args, &[], LOCAL_LIMIT)?;
+        Ok(String::from_utf8_lossy(&output).trim_end().to_owned())
+    }
+
+    fn run(&self, args: &[&str], input: &[u8], limit: Duration) -> Result<Vec<u8>> {
+        let done =
+            run_git_as_user(args, &self.top, limit, input, self.environment).map_err(failed)?;
+        if done.success {
+            return Ok(done.stdout);
+        }
+        let said = [done.stderr, String::from_utf8_lossy(&done.stdout).into()];
+        let reason = said.iter().map(|text| text.trim());
+        let reason = reason.filter(|text| !text.is_empty()).collect::<Vec<_>>();
+        Err(Error::new(
+            ErrorCode::WorkspaceUnreadable,
+            if reason.is_empty() {
+                format!("git {} failed", args[0])
+            } else {
+                tail(&reason.join("\n"))
+            },
+        ))
+    }
+}
+
+const PATCH_OPTIONS: [&str; 10] = [
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-color",
+    "--no-renames",
+    "--no-relative",
+    "--diff-algorithm=default",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+    "--ignore-submodules=all",
+    "--unified=3",
+];
+
+fn tail(text: &str) -> String {
+    let skipped = text.len().saturating_sub(MAX_REASON_BYTES);
+    if skipped == 0 {
+        return text.to_owned();
+    }
+    let start = text.ceil_char_boundary(skipped);
+    format!("[{start} bytes omitted]\n{}", &text[start..])
+}
+
+fn failed(error: anyhow::Error) -> Error {
+    Error::new(ErrorCode::WorkspaceUnreadable, error.to_string())
+}
+
+fn with_paths<'p>(command: &[&'p str], pick: &'p Pick) -> Vec<&'p str> {
+    let mut args = command.to_vec();
+    args.extend(pick.old_path.as_deref());
+    args.push(&pick.path);
+    args
+}
+
+#[derive(Default)]
+struct Run<'p> {
+    removed: Vec<Change<'p>>,
+    added: Vec<Change<'p>>,
+}
+
+struct Change<'p> {
+    text: &'p [u8],
+    is_picked: bool,
+    lacks_newline: bool,
+}
+
+struct Hunk {
+    old: usize,
+    new: usize,
+    counts: [usize; 2],
+    body: Vec<u8>,
+    is_changed: bool,
+}
+
+impl Hunk {
+    fn push(&mut self, sign: u8, change: &Change<'_>) {
+        self.body.push(sign);
+        self.body.extend_from_slice(change.text);
+        if change.lacks_newline {
+            self.body
+                .extend_from_slice(b"\\ No newline at end of file\n");
+        }
+        self.counts[0] += usize::from(sign != b'+');
+        self.counts[1] += usize::from(sign != b'-');
+        self.is_changed |= sign != b' ';
+    }
+
+    fn close(&mut self, run: &mut Run<'_>, direction: Direction) {
+        let Run { removed, added } = std::mem::take(run);
+        for index in 0..removed.len().max(added.len()) {
+            if let Some(change) = removed.get(index) {
+                if change.is_picked {
+                    self.push(b'-', change);
+                } else if direction == Direction::Forward {
+                    self.push(b' ', change);
+                }
+            }
+            if let Some(change) = added.get(index) {
+                if change.is_picked {
+                    self.push(b'+', change);
+                } else if direction == Direction::Reverse {
+                    self.push(b' ', change);
+                }
+            }
+        }
+    }
+}
+
+fn partial_patch(patch: &[u8], lines: &Lines, direction: Direction) -> Result<Vec<u8>> {
+    let refuse = |reason: &str| Error::new(ErrorCode::InvalidArgument, reason);
+    require(
+        patch.len() <= MAX_PATCH_BYTES,
+        ErrorCode::InvalidArgument,
+        || "the file is too large to pick lines".to_owned(),
+    )?;
+    let start = patch
+        .windows(4)
+        .position(|window| window == b"\n@@ ")
+        .ok_or_else(|| refuse("the file has no line changes; read it again"))?;
+    let mut hunks: Vec<Hunk> = Vec::new();
+    let mut run = Run::default();
+    let mut seen = Lines::default();
+    let mut at = [0, 0];
+    let mut last = b' ';
+    let mut all_picked = true;
+    for raw in patch[start + 1..].split_inclusive(|byte| *byte == b'\n') {
+        let (sign, text) = raw.split_first().unwrap_or((&b' ', b""));
+        match sign {
+            b'@' => {
+                if let Some(hunk) = hunks.last_mut() {
+                    hunk.close(&mut run, direction);
+                }
+                at = starts(raw).ok_or_else(|| refuse("cannot read the diff"))?;
+                hunks.push(Hunk {
+                    old: at[0],
+                    new: at[1],
+                    counts: [0, 0],
+                    body: Vec::new(),
+                    is_changed: false,
+                });
+            }
+            b'\\' => {
+                let side = if last == b'-' {
+                    &mut run.removed
+                } else {
+                    &mut run.added
+                };
+                if last == b' ' {
+                    let hunk = hunks
+                        .last_mut()
+                        .ok_or_else(|| refuse("cannot read the diff"))?;
+                    hunk.body.extend_from_slice(raw);
+                } else if let Some(change) = side.last_mut() {
+                    change.lacks_newline = true;
+                }
+            }
+            b'-' | b'+' => {
+                let side = usize::from(*sign == b'+');
+                let shown = String::from_utf8_lossy(text);
+                let shown = shown.strip_suffix('\n').unwrap_or(&shown);
+                let shown = shown.strip_suffix('\r').unwrap_or(shown);
+                let key = (at[side], shown.to_owned());
+                let (wanted, found, changes) = if side == 0 {
+                    (&lines.removed, &mut seen.removed, &mut run.removed)
+                } else {
+                    (&lines.added, &mut seen.added, &mut run.added)
+                };
+                let is_picked = wanted.contains(&key);
+                if is_picked {
+                    found.insert(key);
+                }
+                all_picked &= is_picked;
+                changes.push(Change {
+                    text,
+                    is_picked,
+                    lacks_newline: false,
+                });
+                at[side] += 1;
+            }
+            _ => {
+                let hunk = hunks
+                    .last_mut()
+                    .ok_or_else(|| refuse("cannot read the diff"))?;
+                hunk.close(&mut run, direction);
+                hunk.push(
+                    b' ',
+                    &Change {
+                        text,
+                        is_picked: false,
+                        lacks_newline: false,
+                    },
+                );
+                at = at.map(|line| line + 1);
+            }
+        }
+        last = *sign;
+    }
+    if let Some(hunk) = hunks.last_mut() {
+        hunk.close(&mut run, direction);
+    }
+    require(
+        seen.removed == lines.removed
+            && seen.added == lines.added
+            && seen.removed.len() + seen.added.len() > 0,
+        ErrorCode::InvalidArgument,
+        || "the chosen lines are no longer in the diff; read it again".to_owned(),
+    )?;
+    let mut built = if all_picked {
+        patch[..=start].to_vec()
+    } else {
+        as_modification(&patch[..=start], direction)
+    };
+    let mut drift = 0_isize;
+    for hunk in hunks.iter().filter(|hunk| hunk.is_changed) {
+        let [old, new] = hunk.counts;
+        let (first, second) = match direction {
+            Direction::Forward => (hunk.old, hunk.old.saturating_add_signed(drift)),
+            Direction::Reverse => (hunk.new.saturating_add_signed(-drift), hunk.new),
+        };
+        let first = if old == 0 {
+            first.min(hunk.old)
+        } else {
+            first.max(1)
+        };
+        let second = if new == 0 { second } else { second.max(1) };
+        built.extend_from_slice(format!("@@ -{first},{old} +{second},{new} @@\n").as_bytes());
+        built.extend_from_slice(&hunk.body);
+        drift += new.cast_signed() - old.cast_signed();
+    }
+    Ok(built)
+}
+
+fn as_modification(header: &[u8], direction: Direction) -> Vec<u8> {
+    let text = String::from_utf8_lossy(header);
+    let is_new = text.contains("\nnew file mode ");
+    let is_gone = text.contains("\ndeleted file mode ");
+    let must_change = match direction {
+        Direction::Forward => is_gone,
+        Direction::Reverse => is_new,
+    };
+    if !must_change {
+        return header.to_vec();
+    }
+    let line_of = |prefix: &str| text.lines().find_map(|line| line.strip_prefix(prefix));
+    let name = if is_new {
+        line_of("+++ ").map(|name| (name.replacen("b/", "a/", 1), name.to_owned()))
+    } else {
+        line_of("--- ").map(|name| (name.to_owned(), name.replacen("a/", "b/", 1)))
+    };
+    let (old, new) = name.unwrap_or_default();
+    let first = text.lines().next().unwrap_or_default();
+    format!("{first}\n--- {old}\n+++ {new}\n").into_bytes()
+}
+
+fn starts(header: &[u8]) -> Option<[usize; 2]> {
+    let text = String::from_utf8_lossy(header);
+    let mut sides = text.split(' ').skip(1).map(|side| {
+        let digits = side.trim_start_matches(['-', '+']);
+        digits.split(',').next()?.parse().ok()
+    });
+    Some([sides.next()??, sides.next()??])
+}
