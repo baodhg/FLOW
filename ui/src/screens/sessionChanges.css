@@ -7,26 +7,20 @@
 .ws-session-changes > .ws-session-diffs, .ws-session-changes > .rv-panel .fl-pane { border-radius: 0; box-shadow: none; background: var(--fl-surface-top); }
 .ws-session-changes .ws-session-scroll { flex: 1; background: var(--fl-surface); }
 .ws-session-diffs { display: flex; flex-direction: column; overflow: hidden; }
-.ws-session-tools, .ws-session-source header { display: flex; align-items: center; gap: 6px; padding: 9px; border-bottom: 1px solid var(--fl-line); }
-.ws-session-tools .fl-scope { min-width: 0; }
+.ws-session-source header { display: flex; align-items: center; gap: 6px; padding: 9px; border-bottom: 1px solid var(--fl-line); }
 .ws-session-scroll { overflow: auto; min-height: 0; }
 .ws-session-source { font-size: 12px; color: var(--fl-ink); }
-.ws-session-source header { flex-wrap: wrap; }
+.ws-session-source > header { position: sticky; top: 0; z-index: 1; padding: 6px 8px 2px 12px; border: 0; background: var(--fl-surface); }
+.ws-session-source > header > strong { flex: none; }
 .ws-session-source > header > span { flex: 1; color: var(--fl-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ws-session-source p { margin: 10px; color: var(--fl-muted); line-height: 1.5; overflow-wrap: anywhere; }
 .ws-session-code { overflow: auto; font: 13px/1.65 var(--fl-font-code); }
 .ws-session-code div { display: flex; width: max-content; min-width: 100%; white-space: pre; }
 .ws-session-code span { min-width: 5ch; padding: 0 8px; color: var(--fl-muted); user-select: none; }
 .ws-session-code code { padding-right: 8px; unicode-bidi: isolate; }
-.ws-session-source h4 svg { width: 16px; height: 16px; flex: none; }
-.ws-session-source h4 small { font-size: 11px; font-weight: 400; color: var(--fl-muted); }
-.ws-session-source h4 span { margin-left: auto; color: var(--fl-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
-.ws-session-source > header { padding: 12px 12px 6px; border: 0; }
-.ws-session-source .rv-files { padding-bottom: 10px; }
-.ws-session-source h4 { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--fl-ink); margin: 10px 10px 5px 6px; }
+.ws-session-source .rv-files { padding: 0 4px 8px; }
 .ws-session-source .rv-file { min-height: 32px; gap: 5px; }
 .ws-session-source .rv-file > svg { flex: none; width: 15px; height: 15px; color: var(--fl-muted); }
-.ws-session-source .rv-file em { font-size: 11px; font-weight: 400; }
 .ws-session-source + .ws-session-source { border-top: 1px solid var(--fl-line); }
 .ws-session-detail { margin: auto; padding: 0; color: var(--fl-ink); background: var(--fl-surface); border: 1px solid var(--fl-line); border-radius: 14px; width: min(880px, 90vw); max-height: 80vh; box-shadow: 0 16px 64px #0003; }
 .ws-session-detail[open] { display: flex; flex-direction: column; }
@@ -35,8 +29,7 @@
 .ws-session-detail .ws-session-code { padding: 0 0 16px; }
 .ws-session-detail .ws-session-code span { min-width: 8ch; text-align: right; }
 .ws-session-detail .ws-session-code p { font-family: var(--fl-font-code); }
-.ws-file-totals { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 2px 12px 10px; border-bottom: 1px solid var(--fl-line); font-variant-numeric: tabular-nums; }
-.ws-file-totals strong { margin-right: auto; font-weight: 500; color: var(--fl-muted); }
+.ws-file-totals { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 2px 16px 10px 12px; border-bottom: 1px solid var(--fl-line); color: var(--fl-muted); font-variant-numeric: tabular-nums; }
 .ws-file-totals .rv-counts { gap: 9px; font-size: 13px; }
 .ws-session-source .rv-file > .rv-letter { width: 16px; }
 .ws-session-source .rv-file[data-change="added"] > svg { color: var(--fl-diff-added-ink); }
@@ -45,5 +38,5 @@
 .ws-session-source .rv-file[data-change="deleted"] > b { text-decoration: line-through; text-decoration-color: var(--fl-muted); }
 .ws-session-source .rv-file > b { font-weight: 500; }
 .ws-session-source .rv-file .rv-folder { font-size: 11px; }
-.ws-source-totals { display: flex; flex-wrap: wrap; flex: 1 1 230px; gap: 8px 16px; justify-content: space-between; min-width: 0; }
-.ws-source-totals > div { display: grid; align-content: start; gap: 4px; overflow-wrap: anywhere; }
+.ws-no-counts { flex: none; color: var(--fl-muted); }
+.ws-guess { flex: none; width: 10px; height: 10px; border: 1.5px dashed var(--fl-muted); border-radius: 50%; }

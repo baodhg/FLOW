@@ -9,7 +9,10 @@ export interface DiffSource {
   worktree: string;
   branch: string;
   path: string;
+  peers: Peer[];
 }
+
+type Peer = Pick<AgentSession, "id" | "name">;
 
 export function diffSources(id: number, selected: string, sessions: Session[], trees: Tree[]) {
   const current = trees.find((tree) => tree.id === selected);
@@ -19,7 +22,8 @@ export function diffSources(id: number, selected: string, sessions: Session[], t
   for (const session of sessions) {
     const tree = allowed.get(session.worktree);
     if (!(session.session_diff ?? session.codex_stdio) || !tree || tree.id === null) continue;
-    sources.push({ id: session.id, name: session.name, worktree: tree.id, path: tree.path, branch: tree.branch ?? tree.path });
+    sources.push({ id: session.id, name: session.name, worktree: tree.id, path: tree.path, branch: tree.branch ?? tree.path,
+      peers: sessions.filter(({ worktree }) => worktree === tree.path).map(({ id, name }) => ({ id, name })) });
   }
   const active = sources.find((source) => source.id === id && source.worktree === selected);
   if (active) return { active, others: sources.filter((source) => source.id !== id) };
@@ -46,7 +50,13 @@ export function sessionRows(id: number, files: SessionDiff["files"], changes: Ch
   for (const file of git.values()) {
     if (file.sessions.includes(id)) rows.push(file);
   }
-  return rows;
+  return rows.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+export function guessOf(row: SessionRow, peers: Peer[]) {
+  if (row.verified || peers.length < 2) return;
+  const names = row.sessions.map((id) => [peers.find((peer) => peer.id === id)?.name, "#" + id].filter(Boolean).join(" "));
+  return "Ước đoán theo giờ sửa · " + names.join(", ");
 }
 
 export function detailStatus(listed: ChangedFile["status"], compared?: ChangedFile["status"]) {
@@ -56,39 +66,29 @@ export function detailStatus(listed: ChangedFile["status"], compared?: ChangedFi
 
 type FileLines = { path: string; hunks: { lines: { kind: string }[] }[] };
 
-export function fileTotals(rows: SessionRow[], files: FileLines[]) {
-  const byPath = new Map(files.map((file) => [file.path, file]));
-  const verified = { added: 0, removed: 0 };
-  const git = { added: 0, removed: 0 };
-  let hasVerified = false;
-  let hasGit = false;
-  let missingVerified = false;
-  let missingGit = false;
-  for (const row of rows) {
-    if (row.verified) {
-      hasVerified = true;
-      if (row.verified.problem) missingVerified = true;
-      verified.added += row.verified.added.length;
-      verified.removed += row.verified.removed.length;
-      continue;
-    }
-    hasGit = true;
-    const file = byPath.get(row.path);
-    if (!file) {
-      missingGit = true;
-      continue;
-    }
-    for (const hunk of file.hunks) {
-      for (const line of hunk.lines) {
-        if (line.kind === "+") git.added++;
-        if (line.kind === "-") git.removed++;
-      }
-    }
-  }
-  return {
-    verified: hasVerified && !missingVerified ? verified : undefined,
-    git: hasGit && !missingGit ? git : undefined,
+export interface Counts {
+  added: number;
+  removed: number;
+}
+
+export function lineCounts(rows: SessionRow[], files: FileLines[]) {
+  const byPath = new Map(files.map((file) => [file.path, file.hunks.flatMap((hunk) => hunk.lines)]));
+  const countsOf = ({ path, verified }: SessionRow): Counts | undefined => {
+    if (verified) return verified.problem ? undefined : { added: verified.added.length, removed: verified.removed.length };
+    const lines = byPath.get(path);
+    return lines && { added: lines.filter(({ kind }) => kind === "+").length, removed: lines.filter(({ kind }) => kind === "-").length };
   };
+  return new Map(rows.map((row) => [row.path, countsOf(row)]));
+}
+
+export function sumCounts(counts: Map<string, Counts | undefined>): Counts | undefined {
+  const total = { added: 0, removed: 0 };
+  for (const item of counts.values()) {
+    if (!item) return;
+    total.added += item.added;
+    total.removed += item.removed;
+  }
+  return total;
 }
 
 export function watchVisibleDiff<T>(visible: () => boolean, read: () => Promise<T>, receive: (value: T) => void, fail: (error: unknown) => void) {

@@ -51,30 +51,58 @@ test("danh sách ghi đổi tên nhưng bản so sánh ghi thêm thì chi tiết
   assert.deepEqual(detailStatus("modified", undefined), { status: "modified", changed: false });
 });
 
-test("tổng số dòng chỉ tính các tệp hiển thị, ưu tiên dòng đã xác minh và bỏ dòng ngữ cảnh", async () => {
-  const { fileTotals, sessionRows } = await import("./sessionDiff.ts");
-  const files = [{ path: "a", added: [[1, "mới"]] as [number, string][], removed: [], problem: null as string | null }];
-  const rows = sessionRows(1, files, [{path:"b", status:"modified", changed_at:0, sessions:[1,2]}]);
-  const git = ["a","b","c"].map(path => ({ path, hunks:[{lines:[{kind:"+"},{kind:"-"},{kind:" "}]}] }));
-  assert.deepEqual(fileTotals(rows, git), { verified: { added: 1, removed: 0 }, git: { added: 1, removed: 1 } });
-  assert.deepEqual(fileTotals(rows, []), { verified: { added: 1, removed: 0 }, git: undefined });
-  rows.push(...sessionRows(1, [{ ...files[0]!, path: "d" }], []));
-  files[0]!.problem = "unavailable";
-  assert.deepEqual(fileTotals(rows, git), { verified: undefined, git: { added: 1, removed: 1 } });
+test("tổng bằng đúng tổng các dòng đang hiện, bỏ dòng ngữ cảnh và tệp ngoài danh sách", async () => {
+  const { lineCounts, sessionRows, sumCounts } = await import("./sessionDiff.ts");
+  const rows = sessionRows(1, [{ path: "a", added: [[1, "mới"]], removed: [], problem: null }], [
+    { path: "a", status: "modified", changed_at: 0, sessions: [1] },
+    { path: "b", status: "modified", changed_at: 0, sessions: [1, 2] },
+  ]);
+  const git = ["a", "b", "c"].map((path) => ({ path, hunks: [{ lines: [{ kind: "+" }, { kind: "-" }, { kind: " " }] }] }));
+  const counts = lineCounts(rows, git);
+  assert.deepEqual([...counts], [["a", { added: 1, removed: 0 }], ["b", { added: 1, removed: 1 }]]);
+  assert.deepEqual(sumCounts(counts), { added: 2, removed: 1 });
 });
 
-test("một dòng đã xác minh không cộng với mười dòng Git của hai phiên", async () => {
-  const { fileTotals, sessionRows } = await import("./sessionDiff.ts");
-  const rows = sessionRows(1, [{ path: "a", added: [[1, "mới"]], removed: [], problem: null }], [
-    { path: "a", status: "modified", changed_at: 1, sessions: [1] },
-    { path: "b", status: "renamed", changed_at: 1, sessions: [1, 2] },
+test("thiếu số dòng của một tệp thì không có tổng, tệp còn lại vẫn có số", async () => {
+  const { lineCounts, sessionRows, sumCounts } = await import("./sessionDiff.ts");
+  const file = { path: "a", added: [[1, "mới"]] as [number, string][], removed: [], problem: null };
+  const rows = sessionRows(1, [file], [{ path: "b", status: "modified", changed_at: 0, sessions: [1] }]);
+  const missing = lineCounts(rows, []);
+  assert.deepEqual([...missing], [["a", { added: 1, removed: 0 }], ["b", undefined]]);
+  assert.equal(sumCounts(missing), undefined);
+  assert.equal(sumCounts(lineCounts(sessionRows(1, [{ ...file, problem: "Limit" }], []), [])), undefined);
+});
+
+test("một danh sách xếp theo đường dẫn, không đổi chỗ khi tệp được xác minh", async () => {
+  const { sessionRows } = await import("./sessionDiff.ts");
+  const changes = ["c", "a", "b"].map((path) => ({ path, status: "modified" as const, changed_at: 0, sessions: [1] }));
+  const order = (verified: string[]) =>
+    sessionRows(1, verified.map((path) => ({ path, added: [], removed: [], problem: null })), changes).map(({ path }) => path);
+  assert.deepEqual(order([]), ["a", "b", "c"]);
+  assert.deepEqual(order(["c"]), ["a", "b", "c"]);
+});
+
+test("chỉ tệp chưa xác minh trong cây nhiều phiên là ước đoán và nêu tên các phiên", async () => {
+  const { guessOf, sessionRows } = await import("./sessionDiff.ts");
+  const rows = sessionRows(1, [{ path: "a", added: [], removed: [], problem: null }], [
+    { path: "b", status: "modified", changed_at: 0, sessions: [1, 4] },
+    { path: "c", status: "modified", changed_at: 0, sessions: [1] },
   ]);
-  const git = ["a", "b"].map(path => ({ path, hunks: [{ lines: Array(10).fill({ kind: "+" }) }] }));
-  assert.deepEqual(fileTotals(rows, git), { verified: { added: 1, removed: 0 }, git: { added: 10, removed: 0 } });
-  const deleted = sessionRows(1, [], [{ path: "b", status: "deleted", changed_at: 2, sessions: [1, 2] }]);
-  assert.deepEqual(fileTotals(deleted, [{ path: "b", hunks: [{ lines: [{ kind: "-" }] }] }]), {
-    verified: undefined, git: { added: 0, removed: 1 },
-  });
+  const peers = [{ id: 1, name: "claude" }, { id: 4, name: "codex" }];
+  assert.deepEqual(rows.map((row) => guessOf(row, peers)), [
+    undefined, "Ước đoán theo giờ sửa · claude #1, codex #4", "Ước đoán theo giờ sửa · claude #1",
+  ]);
+  assert.deepEqual(rows.map((row) => guessOf(row, peers.slice(0, 1))), [undefined, undefined, undefined]);
+});
+
+test("phiên không có nhật ký trong cùng cây vẫn được tính khi xét ước đoán", async () => {
+  const { diffSources } = await import("./sessionDiff.ts");
+  const found = diffSources(1, "t", [
+    { id: 1, name: "claude", worktree: "/t", session_diff: true },
+    { id: 2, name: "agy", worktree: "/t" },
+    { id: 3, name: "codex", worktree: "/khác", codex_stdio: true },
+  ], [{ id: "t", path: "/t", repository_root: "/r", branch: "x" }]);
+  assert.deepEqual(found?.active.peers, [{ id: 1, name: "claude" }, { id: 2, name: "agy" }]);
 });
 
 import { watchVisibleDiff } from "./sessionDiff.ts";
@@ -129,7 +157,7 @@ test("giữ loại thay đổi của phiên khi Git đã sạch hoặc thấy t�
     path: status, status, added: [], removed: [], problem: null,
   }));
   const rows = sessionRows(11, files, [{ path: "added", status: "untracked", changed_at: 0, sessions: [] }]);
-  assert.deepEqual(rows.map((row) => row.status), ["deleted", "renamed", "added"]);
+  assert.deepEqual(rows.map((row) => [row.path, row.status]), [["added", "added"], ["deleted", "deleted"], ["renamed", "renamed"]]);
 });
 
 test("Claude có kênh sửa tệp dùng chung bảng theo phiên với Codex", () => {
