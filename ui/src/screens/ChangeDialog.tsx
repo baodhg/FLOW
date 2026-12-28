@@ -31,9 +31,10 @@ interface Props extends Omit<ChangeView, "modelServer"> {
   onOpen: (key: string) => void;
   onClose: () => void;
   notice?: ReactNode;
+  left?: string[];
 }
 
-export function ChangeDialog({ state, opened, onOpen, onClose, notice, mode, onMode, onOpenFile }: Props) {
+export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mode, onMode, onOpenFile }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const landing = useRef<"first" | "last">("first");
@@ -131,7 +132,7 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, mode, onM
           <IconButton label={mode === "inline" ? "Xem hai bên" : "Xem một cột"} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>{mode === "inline" ? <SplitIcon /> : <InlineIcon />}</IconButton>
           <IconButton label="Đóng" shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
         </header>
-        <nav className="sd-list" aria-label="Thay đổi chưa commit"><LocalChanges state={state} mode={mode} onMode={onMode} opened={opened} onOpen={onOpen} onOpenFile={(path) => { onClose(); onOpenFile(state.worktree, path); }} notice={notice} /></nav>
+        <nav className="sd-list" aria-label="Thay đổi chưa commit"><LocalChanges state={state} mode={mode} onMode={onMode} opened={opened} onOpen={onOpen} onOpenFile={(path) => { onClose(); onOpenFile(state.worktree, path); }} notice={notice} left={left} /></nav>
         <section className="sd-file" aria-label={entry?.path ?? "Tệp"}>
           {entry && <header>
             {entry.file && <StatusLetter file={entry.file} />}

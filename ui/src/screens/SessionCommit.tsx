@@ -22,7 +22,8 @@ async function authoredBy(id: number, worktree: string): Promise<AuthoredPath[]>
 export function SessionCommit({ source, guessed, onClose, modelServer, ...view }: Props) {
   const state = useLocalChanges(source.worktree, source.path, undefined, undefined, modelServer);
   const [opened, setOpened] = useState<string>();
-  const [notice, setNotice] = useState<{ text: string; tip?: string }>();
+  const [left, setLeft] = useState<string[]>([]);
+  const [notice, setNotice] = useState<{ text: string; isError?: boolean }>();
   const started = useRef(false);
   const { data } = state;
   useEffect(() => {
@@ -34,13 +35,13 @@ export function SessionCommit({ source, guessed, onClose, modelServer, ...view }
     const prepare = async () => {
       const authored = (await Promise.all([id, ...peers.map((peer) => peer.id)].map((peer) => authoredBy(peer, worktree)))).flat();
       const { picks, left } = ownPicks(id, data.unstaged.files.map((file) => toReviewFile(file)), authored, guessed);
-      if (left.length > 0) setNotice({ text: `${left.length} tệp còn dòng chưa rõ tác giả hoặc đã che, không stage`, tip: left.join("\n") });
-      else if (picks.length === 0) setNotice({ text: `Không còn dòng chưa stage của ${name} #${id}` });
+      setLeft(left);
+      if (picks.length === 0) setNotice({ text: `Không còn dòng chưa stage của ${name} #${id}` });
       if (picks.length > 0) await state.stage(picks);
     };
-    prepare().catch((error) => setNotice({ text: failureReason(error) }));
+    prepare().catch((error) => setNotice({ text: failureReason(error), isError: true }));
   }, [data]);
   const staged = nearestKey(state.entries, "staged", 0);
-  return <ChangeDialog {...view} state={state} opened={opened ?? staged} onOpen={setOpened} onClose={onClose}
-    notice={notice && <p className="lc-notice" role="status" data-tip={notice.tip}>{notice.text}</p>} />;
+  return <ChangeDialog {...view} state={state} opened={opened ?? staged} onOpen={setOpened} onClose={onClose} left={left}
+    notice={notice && <p className={notice.isError ? "lc-problem" : "lc-empty"} role={notice.isError ? "alert" : "status"}>{notice.text}</p>} />;
 }

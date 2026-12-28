@@ -18,6 +18,7 @@ import type { LocalChangesState } from "./useLocalChanges";
 import "./localChanges.css";
 
 const PENDING: Record<PendingOperation, string> = { merge: "Đang merge", rebase: "Đang rebase", cherry_pick: "Đang cherry-pick", revert: "Đang revert" };
+const LEFT = "Còn dòng chưa rõ tác giả hoặc đã che";
 const TITLES: Record<ChangeSide, string> = { staged: "Đã stage", unstaged: "Chưa stage" };
 
 interface Props {
@@ -26,13 +27,14 @@ interface Props {
   onOpen: (key: string) => void;
   onOpenFile: (path: string) => void;
   notice?: ReactNode;
+  left?: string[];
   mode: DiffMode;
   onMode: (mode: DiffMode) => void;
 }
 
 type Tool = BranchPurpose | "stash" | "history" | "pull_request";
 
-export function LocalChanges({ state, opened, onOpen, onOpenFile, notice, mode, onMode }: Props) {
+export function LocalChanges({ state, opened, onOpen, onOpenFile, notice, left, mode, onMode }: Props) {
   const { data, entries, problem, branches, waiting, undoable } = state;
   const [tool, setTool] = useState<Tool>();
   const act = (action: GitAction) => {
@@ -72,7 +74,7 @@ export function LocalChanges({ state, opened, onOpen, onOpenFile, notice, mode, 
         </section>
       )}
       <Section side="staged" entries={staged} state={state} opened={opened} onOpen={onOpen} />
-      <Section side="unstaged" entries={unstaged} state={state} opened={opened} onOpen={onOpen} />
+      <Section side="unstaged" entries={unstaged} left={left} state={state} opened={opened} onOpen={onOpen} />
       {!!branches?.stashes.length && (
         <section aria-label="Stash">
           <div className="lc-title"><b>Stash</b><em>{count(branches.stashes.length)}</em></div>
@@ -174,7 +176,7 @@ function CommitBox({ state, staged, tool, onTool }: { state: LocalChangesState; 
   );
 }
 
-function Section({ side, entries, state, opened, onOpen }: { side: ChangeSide; entries: ChangeEntry[]; state: LocalChangesState; opened?: string; onOpen: (key: string) => void }) {
+function Section({ side, entries, left, state, opened, onOpen }: { side: ChangeSide; entries: ChangeEntry[]; left?: string[]; state: LocalChangesState; opened?: string; onOpen: (key: string) => void }) {
   const [isOpen, setOpen] = useState(true);
   const [asked, setAsked] = useState<string>();
   if (entries.length === 0) return null;
@@ -208,6 +210,7 @@ function Section({ side, entries, state, opened, onOpen }: { side: ChangeSide; e
                   {!isStaged && !entry.file?.old_path && !isSubmodule(entry.file) && <IconButton label={`Bỏ thay đổi ${entry.path}`} disabled={state.isBusy} onClick={() => setAsked(entry.path)}><TrashIcon /></IconButton>}
                   <IconButton label={`${isStaged ? "Bỏ stage" : "Stage"} ${entry.path}`} disabled={state.isBusy} onClick={() => void move([wholePick(entry)])}>{isStaged ? <MinusIcon /> : <PlusIcon />}</IconButton>
                 </span>
+                {left?.includes(entry.path) && <span className="ws-guess" role="img" aria-label={LEFT} data-tip={LEFT} />}
                 <EntryMark entry={entry} />
               </>}
             </li>
