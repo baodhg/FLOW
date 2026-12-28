@@ -1,9 +1,9 @@
 import { useState } from "react";
 import type { ReactNode, KeyboardEvent } from "react";
-import type { GitAction, PendingOperation } from "../core";
+import type { Branches, GitAction, PendingOperation } from "../core";
 import type { BranchPurpose } from "../gitBranches";
-import { remotePlace } from "../gitBranches";
-import { count } from "../format";
+import { remotePlace, stashName } from "../gitBranches";
+import { count, exactTime } from "../format";
 import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, FileIcon, IconButton, LayersIcon, MenuButton, MinusIcon, MoreIcon, PlusIcon, RefreshIcon, SendIcon, TrashIcon, UndoIcon } from "../kit";
 import { commitBlocker, isSecret, wholePick } from "../localChanges";
 import type { ChangeEntry, ChangeSide } from "../localChanges";
@@ -31,7 +31,7 @@ interface Props {
 type Tool = BranchPurpose | "stash" | "history";
 
 export function LocalChanges({ state, opened, onOpen, onOpenFile, notice, mode, onMode }: Props) {
-  const { data, entries, problem, branches, waiting } = state;
+  const { data, entries, problem, branches, waiting, undoable } = state;
   const [tool, setTool] = useState<Tool>();
   const act = (action: GitAction) => {
     setTool(undefined);
@@ -47,18 +47,18 @@ export function LocalChanges({ state, opened, onOpen, onOpenFile, notice, mode, 
       {tool && tool !== "stash" && tool !== "history" && branches && <BranchPicker key={tool} branches={branches} current={data?.branch ?? null} purpose={tool} onPick={act} onClose={() => setTool(undefined)} />}
       {state.doing && <p className="lc-empty" role="status">{state.doing}</p>}
       {waiting && (
-        <div className="lc-wait" role="alertdialog" aria-label="Agent đang chạy">
-          <span>{waiting.agents.map(({ id, name }) => `${name} #${id}`).join(", ")} đang chạy trong cây này</span>
-          <Button variant="danger" icon={<CheckIcon />} autoFocus onClick={() => void state.act(waiting.action, true)}>Vẫn làm</Button>
+        <div className="lc-wait" role="alertdialog" aria-label={waiting.lost > 0 ? "Xoá nhánh" : "Agent đang chạy"}>
+          <span>{waiting.lost > 0 ? `${count(waiting.lost)} commit chỉ có ở ${"branch" in waiting.action ? waiting.action.branch : ""}` : `${waiting.agents.map(({ id, name }) => `${name} #${id}`).join(", ")} đang chạy trong cây này`}</span>
+          <Button variant="danger" icon={waiting.lost > 0 ? <TrashIcon /> : <CheckIcon />} autoFocus onClick={() => void state.act(waiting.action, true)}>{waiting.lost > 0 ? "Vẫn xoá" : "Vẫn làm"}</Button>
           <IconButton label="Thôi" onClick={state.dismiss}><CloseIcon /></IconButton>
         </div>
       )}
       {data?.pending && <PendingBar pending={data.pending} state={state} />}
       {problem && <p className="lc-problem" role="alert">{problem}</p>}
       {notice}
-      {state.discard && (
+      {undoable && (
         <p className="lc-undo" role="status">
-          <span data-tip={state.discard.paths.join("\n")}>Đã bỏ {state.discard.paths.length === 1 ? state.discard.paths[0]!.split("/").at(-1) : `${count(state.discard.paths.length)} tệp`}</span>
+          {"id" in undoable ? <span data-tip={undoable.paths.join("\n")}>Đã bỏ {undoable.paths.length === 1 ? undoable.paths[0]!.split("/").at(-1) : `${count(undoable.paths.length)} tệp`}</span> : <span data-tip-overflow="">Đã xoá {undoable.label}</span>}
           <Button icon={<UndoIcon />} disabled={state.isBusy} onClick={() => void state.undo()}>Hoàn tác</Button>
         </p>
       )}
@@ -73,16 +73,24 @@ export function LocalChanges({ state, opened, onOpen, onOpenFile, notice, mode, 
       {!!branches?.stashes.length && (
         <section aria-label="Stash">
           <div className="lc-title"><b>Stash</b><em>{count(branches.stashes.length)}</em></div>
-          <ul>{branches.stashes.map(({ commit, message, created_at }) => (
-            <li key={commit} className="rv-file lc-stash" data-tip={new Date(created_at * 1000).toLocaleString("vi")}>
-              <LayersIcon /><b>{message.replace(/^(WIP on|On) [^:]+: /, "")}</b>
-              <IconButton label={`Lấy ra: ${message}`} disabled={state.isBusy} onClick={() => act({ kind: "unstash", commit })}><UndoIcon /></IconButton>
-            </li>
-          ))}</ul>
+          <ul>{branches.stashes.map((stash) => <StashRow key={stash.commit} stash={stash} isBusy={state.isBusy} onAct={act} />)}</ul>
         </section>
       )}
       {data && entries.length === 0 && data.conflicts.length === 0 && <p className="lc-empty">Không có thay đổi chưa commit</p>}
     </div>
+  );
+}
+
+function StashRow({ stash: { commit, message, created_at }, isBusy, onAct }: { stash: Branches["stashes"][number]; isBusy: boolean; onAct: (action: GitAction) => void }) {
+  const [isAsking, setAsking] = useState(false);
+  return (
+    <li className="rv-file lc-stash" data-tip={exactTime(created_at * 1000)}>
+      <LayersIcon /><b>{stashName(message)}</b>
+      {isAsking ? <Question label="Xoá" onYes={() => onAct({ kind: "drop_stash", commit })} onNo={() => setAsking(false)} /> : <>
+        <IconButton label={`Xoá stash: ${message}`} disabled={isBusy} onClick={() => setAsking(true)}><TrashIcon /></IconButton>
+        <IconButton label={`Lấy ra: ${message}`} disabled={isBusy} onClick={() => onAct({ kind: "unstash", commit })}><UndoIcon /></IconButton>
+      </>}
+    </li>
   );
 }
 
@@ -149,6 +157,7 @@ function CommitBox({ state, staged, tool, onTool }: { state: LocalChangesState; 
           { id: "merge", icon: <BranchIcon />, label: `Merge vào ${branch}…`, disabled: isStuck, startsGroup: true },
           { id: "rebase", icon: <BranchIcon />, label: `Rebase ${branch} lên…`, disabled: isStuck || !data?.branch },
           { id: "stash", icon: <LayersIcon />, label: "Stash…", disabled: isStuck || state.entries.length === 0, startsGroup: true },
+          { id: "delete", icon: <TrashIcon />, label: "Xoá nhánh…", disabled: !branches, startsGroup: true },
         ]}><MoreIcon /></MenuButton>
         <Button type="submit" variant="primary" icon={<CheckIcon />} disabled={!!blocker || isBusy} data-tip={blocker} data-tip-key="⌘↵">Commit{staged > 0 && ` ${count(staged)} tệp`}</Button>
       </div>

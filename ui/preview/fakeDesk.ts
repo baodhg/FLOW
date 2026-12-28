@@ -385,7 +385,7 @@ const handlers: Record<string, Handler> = {
   undo_discard: () => null,
   commit_changes: () => "eb19188",
   read_branches: ({ worktree }) => success({
-    local: [branchName(String(worktree)), "main", "fix/login"].filter((name, at, all) => all.indexOf(name) === at).map((name) => ({ name, upstream: null, worktree: null, committed_at: 1766900000 })),
+    local: [branchName(String(worktree)), "main", "fix/login"].filter((name, at, all) => all.indexOf(name) === at).map((name) => ({ name, commit: "eb19188", upstream: null, worktree: null, committed_at: 1766900000 })),
     remote: ["origin/main", "origin/feat/remote-only"],
     stashes: [{ commit: "eb19188", message: "On main: để dành", created_at: 1766900000 }],
     push_target: { remote: "origin", address: "https://github.com/baodhg/FLOW.git" },

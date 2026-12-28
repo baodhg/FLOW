@@ -64,6 +64,7 @@ impl Discards {
 pub enum ActionAnswer {
     Done,
     Conflicted,
+    LosesCommits { commits: usize },
     AgentsRunning { agents: Vec<RunningAgent> },
 }
 
@@ -229,6 +230,7 @@ pub async fn run_git_action<R: Runtime>(
         Ok(match writer.act(&action, branch.as_deref())? {
             GitOutcome::Done => ActionAnswer::Done,
             GitOutcome::Conflicted => ActionAnswer::Conflicted,
+            GitOutcome::LosesCommits(commits) => ActionAnswer::LosesCommits { commits },
         })
     })
     .await

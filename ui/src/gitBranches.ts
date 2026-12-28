@@ -1,6 +1,6 @@
 import type { Branches, GitAction } from "./core";
 
-export type BranchPurpose = "switch" | "merge" | "rebase";
+export type BranchPurpose = "switch" | "merge" | "rebase" | "delete";
 
 export interface BranchOption {
   key: string;
@@ -17,10 +17,11 @@ const matches = (name: string, query: string) => query.toLowerCase().split(/\s+/
 export function branchOptions({ local, remote }: Branches, current: string | null, purpose: BranchPurpose, text: string): BranchOption[] {
   const query = text.trim();
   const names = new Set(local.map(({ name }) => name));
-  const actionOf = (branch: string): GitAction => (purpose === "rebase" ? { kind: "rebase", onto: branch } : { kind: purpose, branch });
+  const actionOf = (branch: string, commit = ""): GitAction =>
+    purpose === "rebase" ? { kind: "rebase", onto: branch } : purpose === "delete" ? { kind: "delete_branch", branch, commit, loses_commits: false } : { kind: purpose, branch };
   const here = local.filter(({ name }) => name !== current && matches(name, query))
-    .map(({ name, worktree }): BranchOption => ({ key: name, label: name, heldBy: purpose === "switch" ? worktree ?? undefined : undefined, action: actionOf(name) }));
-  const far = remote.filter((name) => matches(name, query) && (purpose !== "switch" || !names.has(localNameOf(name))))
+    .map(({ name, commit, worktree }): BranchOption => ({ key: name, label: name, heldBy: purpose === "switch" || purpose === "delete" ? worktree ?? undefined : undefined, action: actionOf(name, commit) }));
+  const far = remote.filter((name) => purpose !== "delete" && matches(name, query) && (purpose !== "switch" || !names.has(localNameOf(name))))
     .map((name): BranchOption => ({ key: `remote:${name}`, label: name, isRemote: true, action: purpose === "switch" ? { kind: "create_branch", name: localNameOf(name), from: name } : actionOf(name) }));
   const isNew = purpose === "switch" && query !== "" && !/\s/.test(query) && !names.has(query);
   return [...here, ...far, ...(isNew ? [{ key: "new:", label: query, isNew: true, action: { kind: "create_branch", name: query, from: null } } satisfies BranchOption] : [])];
@@ -29,8 +30,25 @@ export function branchOptions({ local, remote }: Branches, current: string | nul
 export const remotePlace = (address: string) =>
   address.replace(/^[a-z+]+:\/\//, "").replace(/^[^@/\s]+@/, "").replace(/^([^/:]+):(?!\d+\/)/, "$1/").replace(/\.git$/, "");
 
+export interface Restore {
+  label: string;
+  action: GitAction;
+}
+
+export const stashName = (message: string) => message.replace(/^(WIP on|On) [^:]+: /, "");
+
+export function restoreOf(action: GitAction, { local, stashes }: Branches): Restore | undefined {
+  if (action.kind === "delete_branch") {
+    const upstream = local.find(({ name }) => name === action.branch)?.upstream ?? null;
+    return { label: `nhánh ${action.branch}`, action: { kind: "restore_branch", branch: action.branch, commit: action.commit, upstream } };
+  }
+  const stash = action.kind === "drop_stash" && stashes.find(({ commit }) => commit === action.commit);
+  return stash ? { label: `stash ${stashName(stash.message)}`, action: { kind: "restore_stash", commit: stash.commit, message: stash.message } } : undefined;
+}
+
 const DOING: Record<GitAction["kind"], string> = {
   switch: "Đang đổi nhánh", create_branch: "Đang tạo nhánh", merge: "Đang merge", rebase: "Đang rebase", cherry_pick: "Đang cherry-pick", revert: "Đang revert", continue: "Đang tiếp tục", abort: "Đang huỷ",
   resolve: "Đang chọn bản", stash: "Đang stash", unstash: "Đang lấy stash", fetch: "Đang fetch", pull: "Đang pull", push: "Đang push",
+  delete_branch: "Đang xoá nhánh", restore_branch: "Đang khôi phục nhánh", drop_stash: "Đang xoá stash", restore_stash: "Đang khôi phục stash",
 };
 export const doingLabel = ({ kind }: GitAction) => DOING[kind];
