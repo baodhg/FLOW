@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { HandoffEvidence } from "./HandoffPanel";
 import { recipientState } from "../handoff";
 import { takesInput } from "../activity";
 import { isRequestShortcut, REQUEST_LIMIT, buildRequestDocument } from "../agentWorkflow";
 import type { AgentRequest as Request, ContextAttachment } from "../agentWorkflow";
-import type { AgentSession, WorktreeChoice } from "../core";
+import type { AgentSession, BranchStatus, WorktreeChoice } from "../core";
 import { failureReason, toFailure } from "../core";
 import { count } from "../format";
 import { AttachIcon, BranchIcon, Button, CheckIcon, CloseIcon, CopyIcon, FolderIcon, IconButton, SegmentedControl, SendIcon, StatusIcon, TooltipLayer } from "../kit";
@@ -16,6 +17,7 @@ import type { ShownAgent } from "./useAgents";
 interface AgentRequestProps {
   request: Request;
   tree: WorktreeChoice | undefined;
+  status?: BranchStatus;
   sessions: ShownAgent[];
   liveSessions?: AgentSession[];
   onSend: (session: AgentSession, text: string) => Promise<void>;
@@ -26,7 +28,7 @@ const SEND_LABEL = { ready: "Gửi yêu cầu", sending: "Đang gửi…", trans
 
 const sourceOf = ({ label, first, lines }: ContextAttachment) => `${label}:${lines.length > 1 ? `${first}-${first + lines.length - 1}` : first}`;
 
-export function AgentRequest({ request, tree, sessions, liveSessions = sessions, onSend, onClose }: AgentRequestProps) {
+export function AgentRequest({ request, tree, status: branchStatus, sessions, liveSessions = sessions, onSend, onClose }: AgentRequestProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const task = useRef<HTMLTextAreaElement>(null);
   const busy = useRef(false);
@@ -166,6 +168,7 @@ export function AgentRequest({ request, tree, sessions, liveSessions = sessions,
                 ))}
               </ul>
             )}
+            {request.handoff && <HandoffEvidence snapshot={request.handoff.snapshot} status={tree?.branch === request.handoff.snapshot.document.source.branch ? branchStatus : undefined} />}
             {request.handoff && (
               <p className="aw-omissions">
                 <b>Không gửi</b>

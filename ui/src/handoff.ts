@@ -1,6 +1,7 @@
 import { takesInput } from "./activity.ts";
+import { SHA } from "./branchTrail.ts";
 import type { AgentRequest } from "./agentWorkflow";
-import type { AgentFamily, AgentSession, ConfiguredAgent } from "./core";
+import type { AgentFamily, AgentSession, BranchStatus, ConfiguredAgent } from "./core";
 
 export interface Handoff {
   version: 1;
@@ -22,6 +23,25 @@ export interface Handoff {
 export interface HandoffRead {
   document: Handoff;
   target: string | null;
+}
+
+type Observation = Pick<BranchStatus, "worktree" | "current" | "changed_files" | "error" | "files_error">;
+
+export function handoffEvidence({ target, document }: HandoffRead, status?: Observation) {
+  const { source, verification } = document;
+  const current = status?.current;
+  const head = status && !status.error && !status.files_error && status.worktree === target &&
+    current && current.branch === source.branch && SHA.test(current.head) ? current.head : undefined;
+  const compare = (commit: string) => {
+    if (!head || head.length !== commit.length || !SHA.test(commit)) return "unknown";
+    return head === commit ? "same" : "different";
+  };
+  return {
+    head,
+    dirty: !!head && !!status && status.changed_files > 0,
+    source: compare(source.commit),
+    checks: verification.map(({ reference }) => reference.startsWith("commit:") ? compare(reference.slice(7)) : "unknown"),
+  } as const;
 }
 
 export interface HandoffContext {
