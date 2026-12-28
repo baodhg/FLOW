@@ -85,6 +85,7 @@ Tham số: `--limit`, từ 1 đến 100, và `--cursor` lấy từ `next_cursor`
 | `next_cursor` | Con trỏ trang sau; null ở trang cuối |
 
 - Con trỏ là chuỗi mờ, gồm vị trí, dấu vân tay của câu tìm và của các tệp đã đọc.
+- Với `search` và `flow_search`, con trỏ còn gắn với thứ tự đường dẫn và khoảng dòng của toàn bộ kết quả đã xếp hạng. Nếu thứ tự hoặc khoảng dòng đổi giữa các phiên bản, hoặc con trỏ cũ thiếu thông tin này, hãy tìm lại từ trang đầu sau lỗi `cursor_invalid`.
 - Với `search --rewrite`, truyền lại cờ ở mỗi trang. CLI gọi lại model và tính cả danh sách từ mới vào dấu vân tay. Nếu danh sách thay đổi, CLI trả `cursor_invalid`. Hãy tìm lại từ trang đầu.
 - Repo thay đổi giữa hai trang thì trả lỗi `cursor_stale`, không trả trang có thể trùng hoặc thiếu mục.
 - Con trỏ chỉ dùng trong lúc lật trang; bản FLOW khác có thể từ chối.
@@ -106,7 +107,7 @@ Danh sách mới thêm về sau phải phân trang theo cùng cách.
 | Mã | Khi nào | Mã thoát |
 |---|---|---|
 | `invalid_argument` | Tham số sai, câu tìm trống, địa chỉ ngoài loopback | 2 |
-| `cursor_invalid` | Con trỏ hỏng hoặc của câu tìm khác | 2 |
+| `cursor_invalid` | Con trỏ hỏng, khác câu tìm hoặc không khớp danh sách kết quả | 2 |
 | `cursor_stale` | Repo đã đổi từ trang trước | 2 |
 | `budget_too_small` | Ngân sách không chứa nổi việc hoặc luật critical | 2 |
 | `workspace_unreadable` | Không mở được repo | 3 |

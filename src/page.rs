@@ -47,6 +47,26 @@ impl Listing {
         Ok(offset)
     }
 
+    pub(crate) fn ordered_offset(self, cursor: Option<&str>) -> Result<(usize, Option<u64>)> {
+        let Some(cursor) = cursor else {
+            return Ok((0, None));
+        };
+        let (order, rest) = cursor
+            .split_once(':')
+            .and_then(|(order, rest)| {
+                u64::from_str_radix(order, 16)
+                    .ok()
+                    .map(|value| (value, rest))
+            })
+            .ok_or_else(|| {
+                Error::new(
+                    ErrorCode::CursorInvalid,
+                    "missing or invalid search order; restart from the first page",
+                )
+            })?;
+        Ok((self.offset(Some(rest))?, Some(order)))
+    }
+
     pub fn page(self, offset: usize, limit: usize, total: usize) -> Page {
         let returned = total.saturating_sub(offset).min(limit);
         let next = offset + returned;
@@ -78,4 +98,63 @@ fn fingerprint(value: &(impl Hash + ?Sized)) -> u64 {
     let mut hasher = DefaultHasher::new();
     value.hash(&mut hasher);
     hasher.finish()
+}
+
+impl Page {
+    pub(crate) fn bind_order(
+        mut self,
+        expected: Option<u64>,
+        entries: impl Iterator<Item = impl Hash>,
+    ) -> Result<Self> {
+        if expected.is_none() && !self.has_more {
+            return Ok(self);
+        }
+        let mut hasher = DefaultHasher::new();
+        for entry in entries {
+            entry.hash(&mut hasher);
+        }
+        let order = hasher.finish();
+        require(
+            expected.is_none_or(|previous| previous == order),
+            ErrorCode::CursorInvalid,
+            || "the search order changed; restart from the first page".to_owned(),
+        )?;
+        self.next_cursor = self
+            .next_cursor
+            .map(|cursor| format!("{order:016x}:{cursor}"));
+        Ok(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trang_cuối_vẫn_kiểm_thứ_tự_và_khoảng_dòng_của_cả_danh_sách() {
+        let listing = Listing::new("loan", &[]);
+        let entries = [("a", 0, 12), ("b", 5, 20), ("c", 0, 4)];
+        let page = listing
+            .page(0, 2, 3)
+            .bind_order(None, entries.into_iter())
+            .unwrap();
+        let (offset, order) = listing.ordered_offset(page.next_cursor.as_deref()).unwrap();
+        let last = listing.page(offset, 1, 3);
+        assert_eq!(offset, 2);
+        assert!(!last.has_more);
+        last.clone().bind_order(order, entries.into_iter()).unwrap();
+        for changed in [
+            [entries[1], entries[0], entries[2]],
+            [("a", 1, 12), entries[1], entries[2]],
+            [entries[0], entries[1], ("c", 0, 5)],
+        ] {
+            assert_eq!(
+                last.clone()
+                    .bind_order(order, changed.into_iter())
+                    .unwrap_err()
+                    .code,
+                ErrorCode::CursorInvalid
+            );
+        }
+    }
 }
