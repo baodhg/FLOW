@@ -49,6 +49,7 @@ pub enum Failure {
     Incomplete,
 }
 
+#[derive(Clone)]
 pub struct Entry {
     pub(crate) action: Action,
     pub operation: Operation,
@@ -63,18 +64,20 @@ pub struct Entry {
 #[derive(Clone)]
 struct Track {
     base: Arc<str>,
+    first: usize,
     latest: usize,
     lines: Vec<Line>,
     removed: Vec<Option<usize>>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Journal {
     files: BTreeMap<(u64, String), Track>,
     history: Vec<Entry>,
     retained: usize,
     interrupted: BTreeSet<u64>,
     receipts: BTreeMap<(String, String, String), Operation>,
+    landed: usize,
 }
 
 pub(crate) fn validate_target(target: Target<'_>) -> Result<(), Failure> {
@@ -354,6 +357,7 @@ impl Journal {
                 let count = entry.before.lines().count();
                 Track {
                     base: entry.before.clone(),
+                    first: latest,
                     latest,
                     lines: (0..count).map(Line::original).collect(),
                     removed: vec![None; count],
@@ -494,12 +498,45 @@ impl Journal {
     }
 
     pub(crate) fn editors(&self, target: Target<'_>) -> BTreeSet<u64> {
-        self.history
-            .iter()
+        self.live()
+            .map(|(_, entry)| entry)
             .filter(|entry| entry.tree == target.tree && entry.path == target.path)
             .map(|entry| entry.operation.session)
             .filter(|session| *session != OUTSIDE)
             .collect()
+    }
+
+    fn live(&self) -> impl Iterator<Item = (usize, &Entry)> {
+        self.history.iter().enumerate().filter(|(index, entry)| {
+            self.files
+                .get(&(entry.tree, entry.path.clone()))
+                .is_some_and(|track| track.first <= *index)
+        })
+    }
+
+    pub(crate) fn touched(&self, session: u64) -> impl Iterator<Item = (&Entry, bool)> {
+        self.live()
+            .filter(move |(_, entry)| entry.operation.session == session)
+            .map(|(index, entry)| (entry, index >= self.landed))
+    }
+
+    pub(crate) fn land(&mut self) {
+        self.landed = self.history.len();
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.history.is_empty()
+    }
+
+    pub(crate) fn drop_unowned(&mut self, target: Target<'_>) -> bool {
+        let key = (target.tree, target.path.to_owned());
+        let owned = self.files.get(&key).is_some_and(|track| {
+            let lines = track.lines.iter().filter_map(|line| line.owner);
+            lines
+                .chain(track.removed.iter().copied().flatten())
+                .any(|id| self.history[id].operation.session != OUTSIDE)
+        });
+        !owned && self.files.remove(&key).is_some()
     }
 
     pub fn history(&self, scope: Scope<'_>) -> impl Iterator<Item = &Entry> {
@@ -529,13 +566,10 @@ impl Journal {
         Ok(track)
     }
 
-    pub(crate) fn move_destinations(&self) -> BTreeSet<&str> {
-        self.history
-            .iter()
-            .filter_map(|entry| match &entry.action {
-                Action::MoveTo(_) => Some(entry.path.as_str()),
-                _ => None,
-            })
+    pub(crate) fn move_destinations(&self) -> BTreeMap<&str, bool> {
+        self.live()
+            .filter(|(_, entry)| matches!(entry.action, Action::MoveTo(_)))
+            .map(|(index, entry)| (entry.path.as_str(), index >= self.landed))
             .collect()
     }
 

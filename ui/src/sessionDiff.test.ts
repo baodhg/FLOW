@@ -205,3 +205,9 @@ test("Claude có kênh sửa tệp dùng chung bảng theo phiên với Codex", 
   assert.deepEqual(selected?.others.map(s => s.id), [11,12,13,14]);
   assert.equal(diffSources(19, ".", [{...claude,session_diff:false}], trees)?.active.isTracked, false);
 });
+
+test("cùng một tệp ở hai nhánh là hai dòng riêng khi chọn xem", async () => {
+  const { rowKey } = await import("./sessionDiff.ts");
+  const keys = [rowKey("a"), rowKey("a", "feat/a"), rowKey("a", "feat/b"), rowKey("b", "feat/a")];
+  assert.equal(new Set(keys).size, 4);
+});

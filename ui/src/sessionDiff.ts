@@ -82,6 +82,8 @@ export const missedText = ({ missed, missed_total }: Pick<SessionDiff, "missed" 
   [...missed.map(({ path, reason }) => path + ": " + (MISSED_REASONS[reason] ?? "không xác minh được")),
     ...(missed_total > missed.length ? ["Còn " + (missed_total - missed.length)] : [])].join("\n");
 
+export const rowKey = (path: string, branch?: string) => JSON.stringify([branch ?? null, path]);
+
 export function detailStatus(listed: ChangedFile["status"], compared?: ChangedFile["status"]) {
   const status = compared ?? listed;
   return { status, changed: status !== listed };

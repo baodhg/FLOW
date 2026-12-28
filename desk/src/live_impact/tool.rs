@@ -4,7 +4,7 @@ use super::{
 };
 use std::path::Path;
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum TextChange {
     Replace { old: String, new: String, all: bool },
     Write(String),

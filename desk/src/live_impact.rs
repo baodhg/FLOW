@@ -10,11 +10,13 @@ use std::path::{Component, Path, PathBuf};
 mod tool;
 pub use tool::{TextChange, ToolEdit};
 
+#[derive(Clone)]
 struct Pending {
     patches: BTreeMap<String, (Action, String)>,
     input: Option<TextChange>,
 }
 
+#[derive(Clone)]
 struct File {
     present: bool,
     tree: u64,
@@ -23,6 +25,7 @@ struct File {
     text: String,
 }
 
+#[derive(Clone)]
 struct Session {
     id: u64,
     allowed: BTreeSet<String>,
@@ -31,7 +34,7 @@ struct Session {
     pending: BTreeMap<String, Pending>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct LiveImpact {
     journal: Journal,
     files: BTreeMap<String, File>,
@@ -43,18 +46,96 @@ pub struct LiveImpact {
     item_count: u64,
     retained: usize,
     registrations: usize,
+    stale: BTreeSet<String>,
 }
 
-impl LiveImpact {
-    pub(crate) fn abandon_tool(&mut self, thread: &str, item: &str) -> Result<(), Failure> {
-        let session = self.sessions.get_mut(thread).ok_or(Failure::Identity)?;
-        let pending = session.pending.remove(item).ok_or(Failure::Incomplete)?;
-        self.pending_bytes -= pending.input.as_ref().map_or(0, TextChange::bytes)
-            + pending
+impl Pending {
+    fn bytes(&self) -> usize {
+        self.input.as_ref().map_or(0, TextChange::bytes)
+            + self
                 .patches
                 .iter()
                 .map(|(path, (action, diff))| path.len() + action.peer_bytes() + diff.len())
-                .sum::<usize>();
+                .sum::<usize>()
+    }
+}
+
+impl LiveImpact {
+    pub(crate) fn land(&mut self) {
+        self.journal.land();
+        self.stale = self.files.keys().cloned().collect();
+    }
+
+    pub(crate) fn adopt(&mut self, left: &Self) {
+        for session in self.sessions.values_mut() {
+            session.allowed.clear();
+            session.pending.clear();
+            session.active = None;
+        }
+        for (tree, root) in &left.roots {
+            self.roots.entry(*tree).or_insert_with(|| root.clone());
+        }
+        for (key, file) in &left.files {
+            if !self.files.contains_key(key) {
+                self.retained += file.text.len();
+                self.files.insert(
+                    key.clone(),
+                    File {
+                        version: 0,
+                        ..file.clone()
+                    },
+                );
+            }
+        }
+        for (thread, current) in &left.sessions {
+            let mut session = current.clone();
+            session.pending.retain(|_, pending| {
+                pending.patches.keys().all(|key| {
+                    let (here, there) = (&self.files[key], &left.files[key]);
+                    here.present == there.present && here.text == there.text
+                })
+            });
+            if let Some(known) = self.sessions.get(thread) {
+                session.turns.extend(known.turns.iter().cloned());
+            }
+            self.sessions.insert(thread.clone(), session);
+        }
+        let sessions = self.sessions.values();
+        self.pending_bytes = sessions
+            .clone()
+            .flat_map(|session| session.pending.values())
+            .map(Pending::bytes)
+            .sum();
+        self.turn_count = sessions.clone().map(|session| session.turns.len()).sum();
+        self.registrations = sessions.map(|session| session.allowed.len()).sum();
+    }
+
+    pub(crate) fn is_stale(&self, key: &str) -> bool {
+        self.stale.contains(key)
+    }
+
+    pub(crate) fn refresh(&mut self, key: &str, text: Option<&str>) -> Result<(), Failure> {
+        self.absorb(key, text)?;
+        if self.stale.remove(key)
+            && let Some(file) = self.files.get_mut(key)
+            && self.journal.drop_unowned(Target {
+                tree: file.tree,
+                path: &file.path,
+            })
+        {
+            file.version = 0;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn active(&self, thread: &str) -> Option<&str> {
+        self.sessions.get(thread)?.active.as_deref()
+    }
+
+    pub(crate) fn abandon_tool(&mut self, thread: &str, item: &str) -> Result<(), Failure> {
+        let session = self.sessions.get_mut(thread).ok_or(Failure::Identity)?;
+        let pending = session.pending.remove(item).ok_or(Failure::Incomplete)?;
+        self.pending_bytes -= pending.bytes();
         if session.pending.is_empty() {
             session.active = None;
         }

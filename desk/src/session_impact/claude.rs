@@ -4,6 +4,7 @@ use crate::agent_hooks::HookConfiguration;
 use crate::impact::{MAX_BYTES, validate_target};
 use crate::live_impact::{EditEvent, Phase};
 use flow_local::agent_protocol::is_session_id;
+use flow_local::git::checked_out_branch;
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -132,7 +133,6 @@ struct Running {
 struct Recorder {
     member: Member,
     thread: String,
-    turn: Option<String>,
     running: BTreeMap<String, Running>,
     refused: BTreeMap<String, Failure>,
 }
@@ -149,7 +149,6 @@ impl Recorder {
         Self {
             thread: format!("claude-{}", member.session),
             member,
-            turn: None,
             running: BTreeMap::new(),
             refused: BTreeMap::new(),
         }
@@ -251,7 +250,6 @@ impl Recorder {
 
     fn release_all(&mut self) {
         self.refused.clear();
-        self.turn = None;
         let running = std::mem::take(&mut self.running);
         let Ok(mut state) = self.member.group.state.lock() else {
             return;
@@ -293,19 +291,32 @@ impl Recorder {
         frame
     }
 
+    fn read(&self, path: &str) -> Result<(Option<String>, Option<String>), Failure> {
+        let root = &self.member.root;
+        let mut branch = checked_out_branch(root);
+        loop {
+            let text = snapshot(root, path)?;
+            self.member.check_root()?;
+            let current = checked_out_branch(root);
+            if current == branch {
+                return Ok((branch, text));
+            }
+            branch = current;
+        }
+    }
+
     fn begin(&mut self, item: &str, frame: &Value) -> Result<(), Failure> {
         let (absolute, path) = self.target(frame)?;
         if self.running.contains_key(item) {
             return Err(Failure::Duplicate);
         }
-        let text = snapshot(&self.member.root, path)?;
-        self.member.check_root()?;
+        let (branch, text) = self.read(path)?;
         let frame = self.normalized(frame);
         let group = self.member.group.clone();
         let mut state = group.state.lock().map_err(|_| Failure::Unverified)?;
+        state.arrive(branch);
         if self.member.generation != state.generation {
             self.running.clear();
-            self.turn = None;
         }
         let unfinished = self
             .running
@@ -314,11 +325,8 @@ impl Recorder {
             .map(|(id, _)| id.clone());
         if let Some(previous) = unfinished {
             state.revision += 1;
-            state.stream.abandon_tool(&self.thread, &previous)?;
             self.running.remove(&previous);
-            if self.running.is_empty() {
-                self.turn = None;
-            }
+            let _ = state.stream.abandon_tool(&self.thread, &previous);
         }
         if self.running.len() >= MAX_RUNNING {
             return Err(Failure::Limit);
@@ -328,7 +336,7 @@ impl Recorder {
         }
         if state.stream.present(absolute).is_some() {
             state.revision += 1;
-            state.stream.absorb(absolute, text.as_deref())?;
+            state.stream.refresh(absolute, text.as_deref())?;
         }
         let session = self.member.session;
         if !state.stream.registered_paths(session).any(|p| p == path) {
@@ -346,9 +354,8 @@ impl Recorder {
         let generation = state.generation;
         state.members.insert(session, Some(generation));
         state.revision += 1;
-        let turn = self.turn.clone().unwrap_or_else(|| item.to_owned());
+        let turn = state.stream.active(&self.thread).unwrap_or(item).to_owned();
         state.stream.begin_claude(&self.thread, &turn, &frame)?;
-        self.turn = Some(turn);
         self.running.insert(
             item.to_owned(),
             Running {
@@ -364,16 +371,11 @@ impl Recorder {
         let frame = self.normalized(frame);
         let running = self.running.get(item).ok_or(Failure::Incomplete)?;
         let same = running.path == path && running.input == fingerprint(&frame);
-        let text = snapshot(&self.member.root, path)?;
-        self.member.check_root()?;
+        let (branch, text) = self.read(path)?;
         let group = self.member.group.clone();
         let mut state = group.state.lock().map_err(|_| Failure::Unverified)?;
+        state.arrive(branch);
         self.running.remove(item);
-        let turn = self.turn.clone().ok_or(Failure::Incomplete)?;
-        let last = self.running.is_empty();
-        if last {
-            self.turn = None;
-        }
         if self.member.generation != state.generation {
             return Err(Failure::Unverified);
         }
@@ -382,7 +384,15 @@ impl Recorder {
             state.stream.abandon_tool(&self.thread, item)?;
             return Err(Failure::Incomplete);
         }
-        let expected = state.stream.expected(&self.thread, item, absolute)?;
+        let expected = match state.stream.expected(&self.thread, item, absolute) {
+            Ok(expected) => expected,
+            Err(reason) => {
+                let _ = state.stream.abandon_tool(&self.thread, item);
+                return Err(reason);
+            }
+        };
+        let active = state.stream.active(&self.thread);
+        let turn = active.ok_or(Failure::Incomplete)?.to_owned();
         let raw = serde_json::to_vec(&frame).map_err(|_| Failure::Patch)?;
         let mut written = Some(expected);
         let result = state
@@ -394,7 +404,7 @@ impl Recorder {
                 written.take().map(Some).ok_or(Failure::Duplicate)
             })
             .and_then(|_| {
-                if !last {
+                if state.stream.pending(&self.thread) {
                     return Ok(0);
                 }
                 state.stream.receive_event(
@@ -706,5 +716,189 @@ mod tests {
         let file = &desk.diff(1).files[0];
         assert_eq!((file.added_total, file.added.len()), (3000, 0));
         assert_eq!(file.problem.as_deref(), Some("Limit"));
+    }
+
+    impl Desk {
+        fn repo(files: &[(&str, &str)]) -> Self {
+            let desk = Self::new(files);
+            desk.git(&["init", "-q", "-b", "main"]);
+            desk.commit();
+            desk.git(&["switch", "-qc", "feat/a"]);
+            desk
+        }
+
+        fn git(&self, args: &[&str]) {
+            let done = std::process::Command::new("git")
+                .current_dir(&self.root)
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+                .args(args)
+                .status();
+            assert!(done.unwrap().success(), "git {args:?}");
+        }
+
+        fn commit(&self) {
+            self.git(&["add", "."]);
+            self.git(&["commit", "-qm", "work"]);
+        }
+
+        fn change(&self, claude: &mut Recorder, path: &str, old: &str, new: &str) {
+            let [old, new] = [old, new].map(|text| format!("{text}\n"));
+            let disk = fs::read_to_string(self.root.join(path)).unwrap();
+            let item = format!("{}-{new}", claude.member.session).replace('\n', "");
+            let disk = disk.replacen(&old, &new, 1);
+            self.edit(claude, &item, path, [&old, &new], &disk).unwrap();
+        }
+
+        fn elsewhere(&self, session: u64) -> Vec<(String, Vec<FileRows>)> {
+            let branches = self.diff(session).elsewhere.into_iter();
+            branches
+                .map(|item| {
+                    let files = item.files.into_iter();
+                    let files = files.map(|f| (f.path, f.added, f.outside)).collect();
+                    (item.branch, files)
+                })
+                .collect()
+        }
+    }
+
+    const APP: &str = "1\n2\n3\n4\n5\n6\n7\n8\n";
+
+    fn file(path: &str, rows: &[(usize, &str)]) -> FileRows {
+        let rows = rows.iter().map(|(line, text)| row(*line, text)).collect();
+        (path.to_owned(), rows, 0)
+    }
+
+    #[test]
+    fn ba_phiên_một_cây_đổi_nhánh_rồi_quay_lại_vẫn_giữ_tác_giả_theo_nhánh() {
+        let desk = Desk::repo(&[("app", APP), ("api", APP)]);
+        let [mut one, mut two, mut three] = [1, 2, 3].map(|id| desk.claude(id));
+        desk.change(&mut one, "app", "2", "A1");
+        desk.change(&mut two, "app", "5", "A2");
+        desk.change(&mut three, "api", "3", "A3");
+        desk.commit();
+        desk.git(&["switch", "-qc", "feat/b", "main"]);
+        assert!([1, 2, 3].iter().all(|id| desk.added(*id).is_empty()));
+
+        desk.change(&mut one, "app", "7", "B1");
+        desk.change(&mut three, "api", "6", "B3");
+        let one_on_a = ("feat/a".to_owned(), vec![file("app", &[(2, "A1")])]);
+        let two_on_a = ("feat/a".to_owned(), vec![file("app", &[(5, "A2")])]);
+        assert_eq!(desk.added(1), [file("app", &[(7, "B1")])]);
+        assert!(desk.diff(1).files[0].others.is_empty());
+        assert!(desk.added(2).is_empty());
+        assert_eq!(desk.elsewhere(1), [one_on_a]);
+        assert_eq!(desk.elsewhere(2), [two_on_a]);
+        assert_eq!(desk.diff(1).elsewhere[0].files[0].others, [2]);
+
+        desk.commit();
+        desk.git(&["switch", "-q", "feat/a"]);
+        assert_eq!(desk.added(1), [file("app", &[(2, "A1")])]);
+        assert_eq!(desk.added(2), [file("app", &[(5, "A2")])]);
+        assert_eq!(desk.added(3), [file("api", &[(3, "A3")])]);
+        let on_b = ("feat/b".to_owned(), vec![file("app", &[(7, "B1")])]);
+        assert_eq!(desk.elsewhere(1), [on_b]);
+        assert!(desk.elsewhere(2).is_empty());
+
+        desk.change(&mut two, "app", "8", "A2 sau");
+        assert_eq!(desk.added(2), [file("app", &[(5, "A2"), (8, "A2 sau")])]);
+        assert_eq!(desk.diff(2).missed_total, 0);
+    }
+
+    #[test]
+    fn thay_đổi_chưa_commit_đi_theo_sang_nhánh_mới_và_không_tính_cho_nhánh_cũ() {
+        let desk = Desk::repo(&[("app", APP)]);
+        let mut one = desk.claude(1);
+        desk.change(&mut one, "app", "2", "A1");
+        desk.git(&["switch", "-qc", "feat/b"]);
+        assert_eq!(desk.added(1), [file("app", &[(2, "A1")])]);
+        assert!(desk.elsewhere(1).is_empty());
+        desk.commit();
+        desk.git(&["switch", "-q", "feat/a"]);
+        assert!(desk.added(1).is_empty());
+        let on_b = ("feat/b".to_owned(), vec![file("app", &[(2, "A1")])]);
+        assert_eq!(desk.elsewhere(1), [on_b]);
+    }
+
+    #[test]
+    fn nhánh_mới_có_nội_dung_riêng_không_bị_tính_là_thay_đổi_bên_ngoài() {
+        let desk = Desk::repo(&[("app", APP)]);
+        desk.git(&["switch", "-qc", "feat/b"]);
+        desk.write("app", "x\ny\nz\n");
+        desk.commit();
+        desk.git(&["switch", "-q", "feat/a"]);
+        let mut one = desk.claude(1);
+        desk.change(&mut one, "app", "2", "A1");
+        desk.commit();
+        desk.git(&["switch", "-q", "feat/b"]);
+        assert!(desk.added(1).is_empty());
+        desk.change(&mut one, "app", "y", "B1");
+        assert_eq!(desk.added(1), [file("app", &[(2, "B1")])]);
+    }
+
+    #[test]
+    fn sửa_dở_khi_phiên_khác_đổi_nhánh_không_khoá_các_lần_sửa_sau() {
+        let desk = Desk::repo(&[("app", APP), ("api", APP)]);
+        let [mut one, mut two] = [1, 2].map(|id| desk.claude(id));
+        desk.change(&mut one, "app", "2", "A1");
+        desk.commit();
+        desk.git(&["switch", "-qc", "feat/b", "main"]);
+        desk.change(&mut two, "app", "7", "B2");
+        let _ = one.event(&desk.hook("PreToolUse", "dở", "app", "3\n", "B1\n"));
+        desk.commit();
+        desk.git(&["switch", "-q", "feat/a"]);
+        desk.change(&mut two, "api", "3", "A2");
+        desk.write("app", &APP.replace("2\n", "A1\n").replace("3\n", "B1\n"));
+        assert!(
+            one.event(&desk.hook("PostToolUse", "dở", "app", "3\n", "B1\n"))
+                .is_err()
+        );
+        assert_eq!(desk.diff(1).missed_total, 1);
+        desk.change(&mut one, "app", "5", "A1 sau");
+        assert_eq!(
+            desk.added(1),
+            [("app".into(), vec![row(2, "A1"), row(5, "A1 sau")], 2)]
+        );
+        assert_eq!(desk.added(2), [file("api", &[(3, "A2")])]);
+    }
+
+    #[test]
+    fn nhánh_đã_xoá_được_nêu_tên_và_nhánh_khác_theo_đúng_commit_mới_nhất() {
+        let desk = Desk::repo(&[("app", APP)]);
+        let mut one = desk.claude(1);
+        desk.change(&mut one, "app", "2", "A1");
+        desk.change(&mut one, "app", "7", "A1 cuối");
+        desk.commit();
+        desk.git(&["switch", "-qc", "feat/b", "main"]);
+        assert_eq!(
+            desk.elsewhere(1)[0].1,
+            [file("app", &[(2, "A1"), (7, "A1 cuối")])]
+        );
+        let other = tempfile::tempdir().unwrap();
+        let other = other.path().join("wt");
+        desk.git(&["worktree", "add", "-q", other.to_str().unwrap(), "feat/a"]);
+        fs::write(other.join("app"), APP.replace("2\n", "A1\n")).unwrap();
+        desk.git(&["-C", other.to_str().unwrap(), "commit", "-qam", "bớt"]);
+        assert_eq!(desk.elsewhere(1)[0].1, [file("app", &[(2, "A1")])]);
+        desk.git(&["worktree", "remove", other.to_str().unwrap()]);
+        desk.git(&["branch", "-qD", "feat/a"]);
+        let gone = &desk.diff(1).elsewhere[0];
+        assert_eq!(
+            (gone.branch.as_str(), gone.deleted, gone.files.len()),
+            ("feat/a", true, 0)
+        );
+    }
+
+    #[test]
+    fn rebase_gỡ_xung_đột_giữ_tác_giả_khi_head_tách_rời() {
+        let desk = Desk::repo(&[("app", APP)]);
+        let mut one = desk.claude(1);
+        desk.change(&mut one, "app", "2", "A1");
+        desk.commit();
+        desk.git(&["checkout", "-q", "--detach"]);
+        desk.change(&mut one, "app", "7", "A1 cuối");
+        desk.commit();
+        desk.git(&["switch", "-qC", "feat/a"]);
+        assert_eq!(desk.added(1), [file("app", &[(2, "A1"), (7, "A1 cuối")])]);
+        assert!(desk.elsewhere(1).is_empty());
     }
 }

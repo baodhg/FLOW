@@ -866,6 +866,11 @@ Trường `repository_root` trên mỗi cây là đường dẫn cây chính c�
 | `SessionDiff.files` | danh sách `FileDiff` | Tệp có thao tác trong nhật ký của phiên hoặc đích chuyển đã xác minh còn dòng của phiên |
 | `SessionDiff.omitted` | số nguyên | Số tệp chưa trả vì vượt giới hạn |
 | `SessionDiff.missed` | danh sách `MissedEdit` | Tối đa 16 lần sửa đã chạy nhưng không ghi nhận được |
+| `SessionDiff.elsewhere` | danh sách `BranchDiff` | Các nhánh khác phiên đã sửa trong cùng cây, nhánh rời gần nhất đứng trước |
+| `SessionDiff.branches_omitted` | số nguyên | Số nhánh cũ của cây đã bỏ khỏi bộ nhớ vì vượt 16 nhánh |
+| `BranchDiff.branch` | chuỗi | Tên nhánh không được checkout ở cây này |
+| `BranchDiff.deleted` | boolean | Nhánh không còn trong repo, khi đó `files` trống |
+| `BranchDiff.files` | danh sách `FileDiff` | Dòng của phiên còn trong commit mới nhất của nhánh |
 | `MissedEdit.path` | chuỗi | Đường dẫn trong cây, hoặc chỉ tên tệp khi nằm ngoài cây |
 | `MissedEdit.reason` | chuỗi | Mã lý do, giao diện đổi thành câu giải thích |
 | `SessionDiff.missed_total` | số nguyên | Tổng số lần sửa không ghi nhận được |

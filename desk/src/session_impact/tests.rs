@@ -612,3 +612,118 @@ fn không_tự_đọc_đường_dẫn_cấm_hoặc_sự_kiện_sai_lượt() {
         assert!(!link.tracking());
     }
 }
+
+struct Codex {
+    link: Link,
+    root: PathBuf,
+}
+
+impl Codex {
+    fn turn(&mut self, method: &str, turn: &str) {
+        let frame = json!({"method":method,"params":{"threadId":"codex","turn":{"id":turn}}});
+        self.link.event(&frame, |_| Err(Failure::Path)).unwrap();
+    }
+
+    fn change(&mut self, turn: &str, path: &str, kind: &str, diff: &str, after: &str) {
+        let target = self.root.join(path);
+        for method in ["item/started", "item/completed"] {
+            let changes = json!([{"path":target,"kind":{"type":kind},"diff":diff}]);
+            let status = if method == "item/started" {
+                "inProgress"
+            } else {
+                std::fs::write(&target, after).unwrap();
+                "completed"
+            };
+            let item = json!({"id":format!("{turn}-{path}"),"type":"fileChange","status":status,"changes":changes});
+            let params = json!({"threadId":"codex","turnId":turn,"item":item});
+            let root = self.root.clone();
+            self.link
+                .event(&json!({"method":method,"params":params}), |p| {
+                    snapshot(&root, p)
+                })
+                .unwrap();
+        }
+    }
+}
+
+#[test]
+fn codex_tự_đổi_nhánh_giữa_lượt_vẫn_giữ_lịch_sử_của_cả_hai_nhánh() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let git = |args: &[&str]| {
+        let done = std::process::Command::new("git")
+            .current_dir(&root)
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+            .args(args)
+            .status();
+        assert!(done.unwrap().success(), "git {args:?}");
+    };
+    std::fs::write(root.join(PATH), BASE).unwrap();
+    git(&["init", "-q", "-b", "main"]);
+    git(&["add", "."]);
+    git(&["commit", "-qm", "base"]);
+    git(&["switch", "-qc", "feat/a"]);
+    let registry = SessionImpactRegistry::default();
+    let mut codex = Codex {
+        link: registry.join(1, &root).unwrap(),
+        root: root.clone(),
+    };
+    let top = "@@ -1,2 +1,2 @@\n-one\n+ONE\n two\n";
+    let bottom = "@@ -1,2 +1,2 @@\n one\n-two\n+TWO\n";
+    codex.turn("turn/started", "t1");
+    codex.change("t1", PATH, "update", top, FIRST);
+    codex.change("t1", "new.txt", "add", "a\n", "a\n");
+    git(&["add", "."]);
+    git(&["commit", "-qm", "a"]);
+    git(&["switch", "-qc", "feat/b", "main"]);
+    codex.turn("turn/completed", "t1");
+    codex.turn("turn/started", "t2");
+    codex.change("t2", PATH, "update", bottom, "one\nTWO\n");
+    codex.change("t2", "new.txt", "add", "b\n", "b\n");
+
+    let paths = |files: &[diff::FileDiff]| -> Vec<_> {
+        files
+            .iter()
+            .map(|file| (file.path.clone(), file.added.clone(), file.status))
+            .collect()
+    };
+    let on_a = [
+        (
+            "new.txt".to_owned(),
+            vec![(1, "a".to_owned())],
+            Some("added"),
+        ),
+        (
+            PATH.to_owned(),
+            vec![(1, "ONE".to_owned())],
+            Some("modified"),
+        ),
+    ];
+    let on_b = [
+        (
+            "new.txt".to_owned(),
+            vec![(1, "b".to_owned())],
+            Some("added"),
+        ),
+        (
+            PATH.to_owned(),
+            vec![(2, "TWO".to_owned())],
+            Some("modified"),
+        ),
+    ];
+    let report = registry.diff(1, &root).unwrap();
+    assert_eq!(paths(&report.files), on_b);
+    assert_eq!(report.elsewhere[0].branch, "feat/a");
+    assert_eq!(paths(&report.elsewhere[0].files), on_a);
+
+    git(&["add", "."]);
+    git(&["commit", "-qm", "b"]);
+    git(&["switch", "-q", "feat/a"]);
+    codex.change("t2", "late.txt", "add", "c\n", "c\n");
+    codex.turn("turn/completed", "t2");
+    let report = registry.diff(1, &root).unwrap();
+    assert_eq!(paths(&report.files)[1..], on_a);
+    assert_eq!(report.files[0].path, "late.txt");
+    assert_eq!(report.elsewhere[0].branch, "feat/b");
+    assert_eq!(paths(&report.elsewhere[0].files), on_b);
+}

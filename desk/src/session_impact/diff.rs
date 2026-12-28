@@ -1,7 +1,8 @@
-use super::{Failure, Scope, SessionImpactRegistry, Target};
+use super::{Failure, Group, Parked, SessionImpactRegistry, State, Target};
 use crate::edit_event::Action;
 use crate::impact::MAX_BYTES;
 use crate::live_impact::LiveImpact;
+use flow_local::git::{branch_tips, checked_out_branch, committed_text};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -15,6 +16,15 @@ pub struct SessionDiff {
     pub omitted: usize,
     pub missed: Vec<MissedEdit>,
     pub missed_total: usize,
+    pub elsewhere: Vec<BranchDiff>,
+    pub branches_omitted: usize,
+}
+
+#[derive(Serialize)]
+pub struct BranchDiff {
+    pub branch: String,
+    pub deleted: bool,
+    pub files: Vec<FileDiff>,
 }
 
 #[derive(Clone, Serialize)]
@@ -53,6 +63,7 @@ fn rows(
 }
 
 struct Budget {
+    files: usize,
     bytes: usize,
     lines: usize,
 }
@@ -74,24 +85,53 @@ impl Budget {
             rows(now, added, &mut bytes)?,
             rows(base, removed, &mut bytes)?,
         ];
-        *self = Self { bytes, lines };
+        (self.bytes, self.lines) = (bytes, lines);
         Ok(taken)
     }
+}
+
+struct Touched {
+    status: &'static str,
+    recent: bool,
+}
+
+fn touched(stream: &LiveImpact, session: u64) -> BTreeMap<String, Touched> {
+    let journal = stream.journal();
+    let mut paths = BTreeMap::new();
+    for (entry, recent) in journal.touched(session) {
+        let file = paths.entry(entry.path.clone()).or_insert(Touched {
+            status: "modified",
+            recent,
+        });
+        file.recent |= recent;
+        match entry.action {
+            Action::Update => {}
+            Action::Create => file.status = "added",
+            Action::Delete | Action::MoveFrom(_) => file.status = "deleted",
+            Action::MoveTo(_) => file.status = "renamed",
+        }
+    }
+    for (path, recent) in journal.move_destinations() {
+        if !paths.contains_key(path) && journal.owns_lines(session, Target { tree: 1, path }) {
+            paths.insert(
+                path.to_owned(),
+                Touched {
+                    status: "modified",
+                    recent,
+                },
+            );
+        }
+    }
+    paths
 }
 
 fn changes(
     stream: &LiveImpact,
     session: u64,
-    root: &Path,
     path: &str,
     now: Option<&str>,
     budget: &mut Budget,
 ) -> Result<FileDiff, Failure> {
-    let absolute = root.join(path);
-    let absolute = absolute.to_str().ok_or(Failure::Path)?;
-    if stream.writing(absolute) && !stream.matches_snapshot(absolute, now) {
-        return Err(Failure::Unverified);
-    }
     let text = now.unwrap_or_default();
     let settled = stream
         .journal()
@@ -113,6 +153,160 @@ fn changes(
     })
 }
 
+fn others(state: &State, stream: &LiveImpact, session: u64, path: &str) -> Vec<u64> {
+    let editors = stream.journal().editors(Target { tree: 1, path });
+    editors
+        .into_iter()
+        .filter(|other| *other != session && state.members.contains_key(other))
+        .collect()
+}
+
+fn unread(path: String, reason: Failure) -> FileDiff {
+    FileDiff {
+        path,
+        problem: Some(format!("{reason:?}")),
+        ..Default::default()
+    }
+}
+
+fn current(
+    state: &State,
+    session: u64,
+    root: &Path,
+    (path, file): (&str, &Touched),
+    text: Option<&str>,
+    budget: &mut Budget,
+) -> Result<Option<FileDiff>, Failure> {
+    let stream = &state.stream;
+    let absolute = root.join(path);
+    let absolute = absolute.to_str().ok_or(Failure::Path)?;
+    if stream.writing(absolute) && !stream.matches_snapshot(absolute, text) {
+        return Err(Failure::Unverified);
+    }
+    let mut diff = changes(stream, session, path, text, budget)?;
+    if stream.present(absolute) == Some(text.is_some()) {
+        diff.status = Some(file.status);
+    } else {
+        diff.outside = diff.outside.max(1);
+    }
+    diff.others = others(state, stream, session, path);
+    let empty = diff.added_total + diff.removed_total == 0;
+    let vanished = text.is_none() && file.status == "added";
+    Ok((!empty || file.recent && !vanished).then_some(diff))
+}
+
+struct Absent {
+    branch: String,
+    commit: Option<String>,
+    paths: BTreeMap<String, Touched>,
+    texts: BTreeMap<String, Result<Option<String>, Failure>>,
+}
+
+fn absent(state: &State, session: u64) -> Vec<Absent> {
+    let parked = state.parked.iter().rev();
+    parked
+        .map(|parked| Absent {
+            branch: parked.branch.clone(),
+            commit: None,
+            paths: touched(&parked.stream, session),
+            texts: BTreeMap::new(),
+        })
+        .filter(|branch| !branch.paths.is_empty())
+        .collect()
+}
+
+fn read_commits(group: &Group, root: &Path, branches: &mut [Absent]) -> Result<(), Failure> {
+    let names: Vec<_> = branches.iter().map(|item| item.branch.as_str()).collect();
+    let mut tips = branch_tips(root, &names).map_err(|_| Failure::Unverified)?;
+    for branch in branches {
+        let Some(commit) = tips.remove(&branch.branch) else {
+            continue;
+        };
+        let known = {
+            let state = group.state.lock().map_err(|_| Failure::Unverified)?;
+            state
+                .parked
+                .iter()
+                .find(|parked| parked.branch == branch.branch && parked.commit == commit)
+                .map(|parked| parked.texts.clone())
+                .unwrap_or_default()
+        };
+        for path in branch.paths.keys().take(FILE_LIMIT) {
+            let text = match known.get(path) {
+                Some(text) => Ok(text.clone()),
+                None => committed_text(root, &commit, path).map_err(|_| Failure::Unverified),
+            };
+            branch.texts.insert(path.clone(), text);
+        }
+        branch.commit = Some(commit);
+    }
+    Ok(())
+}
+
+fn remember(parked: &mut Parked, branch: &Absent) {
+    let Some(commit) = &branch.commit else {
+        return;
+    };
+    if parked.commit != *commit {
+        parked.commit.clone_from(commit);
+        parked.texts.clear();
+    }
+    for (path, text) in &branch.texts {
+        if let Ok(text) = text {
+            parked.texts.insert(path.clone(), text.clone());
+        }
+    }
+}
+
+fn elsewhere(
+    state: &State,
+    session: u64,
+    branch: Absent,
+    unreadable: bool,
+    budget: &mut Budget,
+    omitted: &mut usize,
+) -> Option<BranchDiff> {
+    let Absent {
+        branch,
+        commit,
+        paths,
+        mut texts,
+    } = branch;
+    let stream = &state.parked.iter().find(|p| p.branch == branch)?.stream;
+    if commit.is_none() && !unreadable {
+        return Some(BranchDiff {
+            branch,
+            deleted: true,
+            files: Vec::new(),
+        });
+    }
+    let mut files = Vec::new();
+    for (path, file) in paths {
+        if budget.files == 0 {
+            *omitted += 1;
+            continue;
+        }
+        let text = texts.remove(&path).unwrap_or(Err(Failure::Unverified));
+        let result = text.and_then(|text| changes(stream, session, &path, text.as_deref(), budget));
+        let diff = match result {
+            Ok(diff) if diff.added_total + diff.removed_total == 0 => continue,
+            Ok(diff) => FileDiff {
+                status: Some(file.status),
+                others: others(state, stream, session, &path),
+                ..diff
+            },
+            Err(reason) => unread(path, reason),
+        };
+        budget.files -= 1;
+        files.push(diff);
+    }
+    (!files.is_empty()).then_some(BranchDiff {
+        branch,
+        deleted: false,
+        files,
+    })
+}
+
 impl SessionImpactRegistry {
     pub(crate) fn diff(&self, session: u64, root: &Path) -> Result<SessionDiff, Failure> {
         let metadata = root.symlink_metadata().map_err(|_| Failure::Unverified)?;
@@ -130,96 +324,68 @@ impl SessionImpactRegistry {
         let Some(group) = group else {
             return Err(Failure::Unverified);
         };
-        let (revision, paths) = {
-            let state = group.state.lock().map_err(|_| Failure::Unverified)?;
-            let generation = state.members.get(&session).ok_or(Failure::Identity)?;
+        let head = checked_out_branch(root);
+        let (revision, paths, mut branches, branches_omitted) = {
+            let mut state = group.state.lock().map_err(|_| Failure::Unverified)?;
+            let generation = *state.members.get(&session).ok_or(Failure::Identity)?;
+            state.arrive(head.clone());
             if generation.is_some_and(|value| value != state.generation) {
                 return Err(Failure::HistoryReset);
             }
-            let mut paths = BTreeMap::new();
-            for entry in state.stream.journal().history(Scope::Session(session)) {
-                let status = paths.entry(entry.path.clone()).or_insert("modified");
-                match entry.action {
-                    Action::Update => {}
-                    Action::Create => *status = "added",
-                    Action::Delete | Action::MoveFrom(_) => *status = "deleted",
-                    Action::MoveTo(_) => *status = "renamed",
-                }
-            }
-            for path in state.stream.journal().move_destinations() {
-                if !paths.contains_key(path)
-                    && state
-                        .stream
-                        .journal()
-                        .owns_lines(session, Target { tree: 1, path })
-                {
-                    paths.insert(path.to_owned(), "modified");
-                }
-            }
-            (state.revision, paths)
+            (
+                state.revision,
+                touched(&state.stream, session),
+                absent(&state, session),
+                state.forgotten,
+            )
         };
         let mut report = SessionDiff {
             omitted: paths.len().saturating_sub(FILE_LIMIT),
+            branches_omitted,
             ..Default::default()
         };
         let mut budget = Budget {
+            files: FILE_LIMIT.saturating_sub(paths.len()),
             bytes: MAX_BYTES,
             lines: ROW_LIMIT,
         };
-        for (path, status) in paths.into_iter().take(FILE_LIMIT) {
+        for (path, file) in paths.into_iter().take(FILE_LIMIT) {
             let result = super::snapshot(root, &path).and_then(|text| {
                 let state = group.state.lock().map_err(|_| Failure::Unverified)?;
                 if state.revision != revision {
                     return Err(Failure::Unverified);
                 }
-                let mut file = changes(
-                    &state.stream,
-                    session,
-                    root,
-                    &path,
-                    text.as_deref(),
-                    &mut budget,
-                )?;
-                if state
-                    .stream
-                    .present(root.join(&path).to_str().ok_or(Failure::Path)?)
-                    == Some(text.is_some())
-                {
-                    file.status = Some(status);
-                } else {
-                    file.outside = file.outside.max(1);
-                }
-                file.others = state
-                    .stream
-                    .journal()
-                    .editors(Target {
-                        tree: 1,
-                        path: &path,
-                    })
-                    .into_iter()
-                    .filter(|other| *other != session && state.members.contains_key(other))
-                    .collect();
-                let vanished = text.is_none()
-                    && status == "added"
-                    && file.added_total + file.removed_total == 0;
-                Ok((!vanished).then_some(file))
+                let entry = (path.as_str(), &file);
+                current(&state, session, root, entry, text.as_deref(), &mut budget)
             });
             match result {
                 Ok(file) => report.files.extend(file),
-                Err(reason) => report.files.push(FileDiff {
-                    path,
-                    problem: Some(format!("{reason:?}")),
-                    ..Default::default()
-                }),
+                Err(reason) => report.files.push(unread(path, reason)),
             }
         }
+        let unreadable = read_commits(&group, root, &mut branches).is_err();
         let current = root.symlink_metadata().map_err(|_| Failure::Unverified)?;
-        let state = group.state.lock().map_err(|_| Failure::Unverified)?;
+        let mut state = group.state.lock().map_err(|_| Failure::Unverified)?;
         if (current.dev(), current.ino()) != identity
             || state.revision != revision
             || !state.members.contains_key(&session)
+            || checked_out_branch(root) != head
         {
             return Err(Failure::Unverified);
+        }
+        for branch in branches {
+            if let Some(parked) = state.parked.iter_mut().find(|p| p.branch == branch.branch) {
+                remember(parked, &branch);
+            }
+            let omitted = &mut report.omitted;
+            report.elsewhere.extend(elsewhere(
+                &state,
+                session,
+                branch,
+                unreadable,
+                &mut budget,
+                omitted,
+            ));
         }
         if let Some(missed) = state.missed.get(&session) {
             report.missed = missed.edits.clone();

@@ -122,8 +122,12 @@ export interface AgentHealth {
   hook_age_seconds: number | null;
 }
 
+export interface SessionFile { path: string; status?: DiffFile["status"] | null; added: [number, string][]; removed: [number, string][]; added_total: number; removed_total: number; outside: number; others: number[]; problem: string | null }
+
 export interface SessionDiff {
-  files: { path: string; status?: DiffFile["status"] | null; added: [number, string][]; removed: [number, string][]; added_total: number; removed_total: number; outside: number; others: number[]; problem: string | null }[];
+  files: SessionFile[];
+  elsewhere: { branch: string; deleted: boolean; files: SessionFile[] }[];
+  branches_omitted: number;
   omitted: number;
   missed: { path: string; reason: string }[];
   missed_total: number;

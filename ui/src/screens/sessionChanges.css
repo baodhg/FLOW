@@ -46,3 +46,8 @@
 .fl-root .ws-coedit button:hover { background: var(--fl-sunken); color: var(--fl-ink); }
 .ws-coedit svg { width: 13px; height: 13px; }
 .ws-session-source p.ws-missed { width: fit-content; margin: 4px 12px 12px; color: var(--fl-git-modified); }
+.ws-elsewhere { border-top: 1px solid var(--fl-line); }
+.ws-branch-head { display: flex; align-items: center; gap: 6px; padding: 8px 16px 4px 12px; color: var(--fl-muted); }
+.ws-branch-head > svg { flex: none; width: 14px; height: 14px; }
+.ws-branch-head > strong { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ws-branch-head > .ws-file-totals { flex: none; padding: 0; border: 0; }

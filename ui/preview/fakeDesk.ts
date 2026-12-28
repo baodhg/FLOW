@@ -247,6 +247,14 @@ const handlers: Record<string, Handler> = {
       { path: "src/session/store.ts", status: "renamed", outside: 3, removed: [], added: [[3, "export const store = new Map();"]], problem: null },
     ] : id === 4 ? [{ path: "src/login.ts", status: "modified", others: [1], removed: [], added: [[14, "audit(user);"]], problem: null }, { path: "src/settings.ts", removed: [[12, "timeout: 30,"]], added: [[12, "timeout: 60,"]], problem: null }]
       : id === 2 ? [{ path: "src/settings.ts", removed: [[24, 'permission: "ask",']], added: [[24, 'permission: "auto",']], problem: null }]       : []).map((file) => ({ outside: 0, others: [], ...file, added_total: file.added.length, removed_total: file.removed.length })),
+    elsewhere: id === 1 ? [
+      { branch: "feat/login-retry", deleted: false, files: [
+        { path: "src/login.ts", status: "modified" as const, others: [4], outside: 0, removed: [[21, "await send();"]], added: [[21, "await send(user);"], [22, "await flush();"]], added_total: 2, removed_total: 1, problem: null },
+        { path: "src/retry.ts", status: "added" as const, others: [], outside: 0, removed: [], added: [[1, "export const RETRIES = 5;"]], added_total: 1, removed_total: 0, problem: null },
+      ] },
+      { branch: "fix/old-session", deleted: true, files: [] },
+    ] : [],
+    branches_omitted: 0,
     omitted: 0,
     missed: id === 1 ? [{ path: "src/legacy.txt", reason: "Unsupported" }] : [],
     missed_total: id === 1 ? 1 : 0,

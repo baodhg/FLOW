@@ -1,5 +1,6 @@
 use crate::impact::{Failure, MAX_RETAINED, Scope, Target};
 use crate::live_impact::LiveImpact;
+use flow_local::git::checked_out_branch;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,6 +20,7 @@ pub use diff::{MissedEdit, SessionDiff};
 mod tests;
 
 const MAX_MISSED: usize = 16;
+const MAX_PARKED: usize = 16;
 
 #[derive(Default)]
 pub(crate) struct SessionImpactRegistry {
@@ -38,6 +40,16 @@ struct State {
     revision: u64,
     stream: LiveImpact,
     generation: u64,
+    branch: Option<String>,
+    parked: Vec<Parked>,
+    forgotten: usize,
+}
+
+struct Parked {
+    branch: String,
+    stream: LiveImpact,
+    commit: String,
+    texts: BTreeMap<String, Option<String>>,
 }
 
 #[derive(Default)]
@@ -67,6 +79,43 @@ impl State {
         missed.total += 1;
         if missed.edits.len() < MAX_MISSED {
             missed.edits.push(MissedEdit { path, reason });
+        }
+    }
+
+    fn arrive(&mut self, branch: Option<String>) {
+        if branch.is_none() || self.branch == branch {
+            return;
+        }
+        let Some(left) = std::mem::replace(&mut self.branch, branch) else {
+            return;
+        };
+        self.revision += 1;
+        let known = self
+            .parked
+            .iter()
+            .position(|parked| Some(&parked.branch) == self.branch.as_ref());
+        let mut next = match known {
+            Some(index) => {
+                let mut stream = self.parked.remove(index).stream;
+                stream.adopt(&self.stream);
+                stream
+            }
+            None => self.stream.clone(),
+        };
+        next.land();
+        let stream = std::mem::replace(&mut self.stream, next);
+        if stream.journal().is_empty() {
+            return;
+        }
+        self.parked.push(Parked {
+            branch: left,
+            stream,
+            commit: String::new(),
+            texts: BTreeMap::new(),
+        });
+        if self.parked.len() > MAX_PARKED {
+            self.parked.remove(0);
+            self.forgotten += 1;
         }
     }
 
@@ -215,7 +264,9 @@ impl Member {
 
     fn handle(&mut self, request: Request) -> Result<Reply, Failure> {
         self.check_root()?;
+        let branch = checked_out_branch(&self.root);
         let mut state = self.group.state.lock().map_err(|_| Failure::Unverified)?;
+        state.arrive(branch);
         if let Request::Track { thread, path, text } = request {
             if self.thread.as_ref().is_some_and(|id| id != &thread) {
                 return Err(Failure::Identity);
@@ -223,7 +274,7 @@ impl Member {
             let key = self.root.join(&path);
             let key = key.to_str().ok_or(Failure::Path)?;
             if state.stream.present(key).is_some() && !state.stream.writing(key) {
-                state.stream.absorb(key, text.as_deref())?;
+                state.stream.refresh(key, text.as_deref())?;
             }
             state.stream.bind_snapshot(
                 self.session,
@@ -249,6 +300,9 @@ impl Member {
                     return Err(Failure::Identity);
                 }
                 state.revision += 1;
+                if frame["method"] == "item/started" {
+                    refresh_stale(&mut state.stream, &self.root, &frame)?;
+                }
                 let result = state.stream.receive_value(&frame, |_, path| {
                     after.remove(path).ok_or(Failure::Incomplete)
                 });
@@ -335,6 +389,25 @@ impl Member {
             Request::Track { .. } => Err(Failure::Duplicate),
         }
     }
+}
+
+fn refresh_stale(stream: &mut LiveImpact, root: &Path, frame: &Value) -> Result<(), Failure> {
+    let changes = frame["params"]["item"]["changes"].as_array();
+    for file in changes.into_iter().flatten() {
+        for name in [&file["path"], &file["kind"]["move_path"]] {
+            if let Some(key) = name.as_str()
+                && stream.is_stale(key)
+                && !stream.writing(key)
+                && let Some(path) = Path::new(key)
+                    .strip_prefix(root)
+                    .ok()
+                    .and_then(Path::to_str)
+            {
+                stream.refresh(key, snapshot(root, path)?.as_deref())?;
+            }
+        }
+    }
+    Ok(())
 }
 
 enum Route {

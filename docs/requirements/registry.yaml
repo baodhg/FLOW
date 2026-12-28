@@ -616,15 +616,17 @@ requirements:
   - id: REQ-048
     title: Bấm vào một agent luôn thấy nó làm ở đâu và đã gây ra diff gì
     decision: agreed
-    source: "Người dùng ngày 2026-12-26 nêu hai phiên trên cùng nhánh thì bấm phiên nào phải theo diff của phiên đó, ngày 2026-12-28 nhắc lại là nguyên tắc nghiệp vụ và đồng ý ghi thành yêu cầu cùng các tiêu chí dưới đây"
+    source: "Người dùng ngày 2026-12-26 nêu hai phiên trên cùng nhánh thì bấm phiên nào phải theo diff của phiên đó, ngày 2026-12-28 nhắc lại là nguyên tắc nghiệp vụ và đồng ý ghi thành yêu cầu cùng các tiêu chí dưới đây, cùng ngày nêu ca ba agent một cây hai nhánh và duyệt nhật ký riêng theo nhánh"
     milestone: later
     delivery: partial
     acceptance:
       - Phiên nào trong cây Git cũng có bảng Theo phiên với tên phiên, nhánh hiện tại, tệp và số dòng, kể cả khi agent không có kênh báo sửa tệp.
       - Nhiều phiên hoặc agent con chạy cùng lúc trên một nhánh thì mỗi phiên chỉ nhận dòng của mình khi sửa bằng công cụ sửa tệp, kể cả sửa song song, sửa từ thư mục con và sau khi mở hội thoại mới.
       - Lệnh shell, công cụ định dạng hoặc người sửa tệp không làm mất dấu tác giả của các dòng còn nguyên. Các dòng đó được đánh dấu chưa rõ tác giả, không gán cho phiên.
+      - Cây đổi nhánh giữa chừng thì mỗi nhánh giữ tác giả riêng. Quay lại nhánh cũ vẫn thấy đúng dòng của từng phiên. Thay đổi chưa commit đi theo sang nhánh mới.
+      - Bảng nêu cả phần phiên đã làm ở nhánh khác, chỉ gồm dòng còn trong commit của nhánh đó. Nhánh đã xoá được nêu tên.
       - Tệp có phiên khác cùng sửa nêu các phiên đó và bấm được để chuyển sang.
       - Lần sửa không ghi nhận được phải được đếm và nêu tệp cùng lý do.
       - Phiên kết thúc vẫn xem được diff tới khi đóng phiên. Dữ liệu chỉ nằm trong bộ nhớ.
-      - "Chưa có: gán thay đổi của lệnh shell cho phiên, gắn commit và lần đổi nhánh với phiên, tách riêng agent con trong một phiên. Các phần này cần mở rộng REQ-036 và ADR-0016 trước khi làm."
-    evidence: [desk/src/session_impact.rs, desk/src/session_impact/claude.rs, desk/src/session_impact/diff.rs, desk/src/impact.rs, desk/src/live_impact.rs, ui/src/sessionDiff.ts, ui/src/sessionDiff.test.ts, ui/src/screens/SessionChanges.tsx]
+      - "Chưa có: gán thay đổi của lệnh shell cho phiên, biết phiên nào đã commit hoặc đổi nhánh, tách riêng agent con trong một phiên. Các phần này cần mở rộng REQ-036 và ADR-0016 trước khi làm."
+    evidence: [desk/src/session_impact.rs, desk/src/session_impact/claude.rs, desk/src/session_impact/diff.rs, desk/src/impact.rs, desk/src/live_impact.rs, src/git.rs, tests/git.rs, ui/src/sessionDiff.ts, ui/src/sessionDiff.test.ts, ui/src/screens/SessionChanges.tsx]
