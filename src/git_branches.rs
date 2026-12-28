@@ -1,0 +1,310 @@
+use std::path::Path;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{Error, ErrorCode, Result, require};
+use crate::git::{checked_out_branch, read};
+use crate::git_write::{HOOK_LIMIT, LOCAL_LIMIT, Pending, Writer, pending, without_credentials};
+
+const REMOTE_LIMIT: Duration = Duration::from_secs(300);
+const FIELD: char = '\u{1f}';
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Branches {
+    pub local: Vec<LocalBranch>,
+    pub remote: Vec<String>,
+    pub stashes: Vec<Stash>,
+    pub push_target: Option<PushTarget>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct LocalBranch {
+    pub name: String,
+    pub upstream: Option<String>,
+    pub worktree: Option<String>,
+    pub committed_at: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Stash {
+    pub commit: String,
+    pub message: String,
+    pub created_at: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PushTarget {
+    pub remote: String,
+    pub address: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConflictSide {
+    Current,
+    Incoming,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum GitAction {
+    Switch { branch: String },
+    CreateBranch { name: String, from: Option<String> },
+    Merge { branch: String },
+    Rebase { onto: String },
+    Continue,
+    Abort,
+    Resolve { path: String, side: ConflictSide },
+    Stash { message: String },
+    Unstash { commit: String },
+    Fetch,
+    Pull,
+    Push,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GitOutcome {
+    Done,
+    Conflicted,
+}
+
+impl GitAction {
+    pub fn disturbs_agents(&self) -> bool {
+        !matches!(
+            self,
+            Self::Fetch | Self::Push | Self::Continue | Self::Resolve { .. }
+        )
+    }
+}
+
+pub fn branches(worktree: &Path) -> Result<Branches> {
+    let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
+    let top = top.trim_end_matches('\n');
+    let refs = read(
+        worktree,
+        &[
+            "for-each-ref",
+            "--sort=-committerdate",
+            "--format=%(refname)%1f%(upstream:short)%1f%(worktreepath)%1f%(committerdate:unix)%1f%(symref)",
+            "refs/heads",
+            "refs/remotes",
+        ],
+    )?;
+    let mut found = Branches {
+        local: Vec::new(),
+        remote: Vec::new(),
+        stashes: stashes(worktree)?,
+        push_target: push_target(worktree)?,
+    };
+    for line in refs.lines() {
+        let fields = line.split(FIELD).collect::<Vec<_>>();
+        let [name, upstream, tree, time, symref] = fields[..] else {
+            return Err(Error::new(
+                ErrorCode::WorkspaceUnreadable,
+                "cannot read the branch list",
+            ));
+        };
+        let filled = |text: &str| (!text.is_empty()).then(|| text.to_owned());
+        if let Some(name) = name.strip_prefix("refs/heads/") {
+            found.local.push(LocalBranch {
+                name: name.to_owned(),
+                upstream: filled(upstream),
+                worktree: filled(tree).filter(|tree| tree != top),
+                committed_at: time.parse().unwrap_or(0),
+            });
+        } else if let Some(name) = name.strip_prefix("refs/remotes/")
+            && symref.is_empty()
+        {
+            found.remote.push(name.to_owned());
+        }
+    }
+    Ok(found)
+}
+
+fn stashes(worktree: &Path) -> Result<Vec<Stash>> {
+    let listed = read(
+        worktree,
+        &["stash", "list", "-z", "--format=%H%x1f%ct%x1f%gs"],
+    )?;
+    let entries = listed.split_terminator('\0').filter_map(|entry| {
+        let mut fields = entry.splitn(3, FIELD);
+        Some(Stash {
+            commit: fields.next()?.to_owned(),
+            created_at: fields.next()?.parse().ok()?,
+            message: fields.next()?.to_owned(),
+        })
+    });
+    Ok(entries.collect())
+}
+
+fn push_target(worktree: &Path) -> Result<Option<PushTarget>> {
+    let remotes = read(worktree, &["remote"])?;
+    let remotes = remotes.lines().collect::<Vec<_>>();
+    let configured = checked_out_branch(worktree).and_then(|branch| {
+        let key = format!("branch.{branch}.remote");
+        read(worktree, &["config", "--get", &key]).ok()
+    });
+    let configured = configured.as_deref().map(str::trim_end);
+    let remote = configured
+        .filter(|remote| remotes.contains(remote))
+        .or_else(|| remotes.iter().copied().find(|remote| *remote == "origin"))
+        .or_else(|| (remotes.len() == 1).then(|| remotes[0]));
+    let Some(remote) = remote else {
+        return Ok(None);
+    };
+    let address = read(worktree, &["remote", "get-url", "--push", remote])?;
+    Ok(Some(PushTarget {
+        remote: remote.to_owned(),
+        address: without_credentials(address.trim_end()),
+    }))
+}
+
+impl Writer<'_> {
+    pub fn act(&self, action: &GitAction, expected: Option<&str>) -> Result<GitOutcome> {
+        require(
+            checked_out_branch(&self.top).as_deref() == expected,
+            ErrorCode::InvalidArgument,
+            || "the worktree switched branches; read the changes again".to_owned(),
+        )?;
+        let done = self.start(action);
+        let Err(error) = done else {
+            return Ok(GitOutcome::Done);
+        };
+        let can_conflict = matches!(
+            action,
+            GitAction::Merge { .. }
+                | GitAction::Rebase { .. }
+                | GitAction::Continue
+                | GitAction::Unstash { .. }
+                | GitAction::Pull
+        );
+        if can_conflict && !self.text(&["ls-files", "--unmerged"])?.is_empty() {
+            return Ok(GitOutcome::Conflicted);
+        }
+        Err(error)
+    }
+
+    fn start(&self, action: &GitAction) -> Result<()> {
+        let run = |args: &[&str], limit| self.run(args, &[], limit).map(drop);
+        match action {
+            GitAction::Switch { branch } => {
+                self.branch(branch, &["refs/heads"])?;
+                run(&["switch", "--no-guess", branch], HOOK_LIMIT)
+            }
+            GitAction::CreateBranch { name, from } => {
+                require(
+                    !name.starts_with('-')
+                        && self.quiet(&["check-ref-format", "--branch", name]).is_ok(),
+                    ErrorCode::InvalidArgument,
+                    || format!("{name:?} is not a valid branch name"),
+                )?;
+                let mut args = vec!["switch", "--create", name];
+                if let Some(from) = from {
+                    self.branch(from, &["refs/heads", "refs/remotes"])?;
+                    args.push(from);
+                }
+                run(&args, HOOK_LIMIT)
+            }
+            GitAction::Merge { branch } => {
+                self.branch(branch, &["refs/heads", "refs/remotes"])?;
+                run(&["merge", "--no-edit", branch], HOOK_LIMIT)
+            }
+            GitAction::Rebase { onto } => {
+                self.branch(onto, &["refs/heads", "refs/remotes"])?;
+                run(&["rebase", onto], HOOK_LIMIT)
+            }
+            GitAction::Continue => run(&[self.operation()?, "--continue"], HOOK_LIMIT),
+            GitAction::Abort => run(&[self.operation()?, "--abort"], HOOK_LIMIT),
+            GitAction::Resolve { path, side } => {
+                self.locate(path)?;
+                let side = match side {
+                    ConflictSide::Current => "--ours",
+                    ConflictSide::Incoming => "--theirs",
+                };
+                self.quiet(&["checkout", side, "--", path])?;
+                self.quiet(&["add", "--", path])
+            }
+            GitAction::Stash { message } => {
+                let before = stashes(&self.top)?.len();
+                let mut args = vec!["stash", "push", "--include-untracked"];
+                if !message.trim().is_empty() {
+                    args.extend(["--message", message]);
+                }
+                run(&args, LOCAL_LIMIT)?;
+                require(
+                    stashes(&self.top)?.len() > before,
+                    ErrorCode::InvalidArgument,
+                    || "there is no change to stash".to_owned(),
+                )
+            }
+            GitAction::Unstash { commit } => {
+                let listed = stashes(&self.top)?;
+                let at = listed.iter().position(|stash| stash.commit == *commit);
+                let at = at.ok_or_else(|| {
+                    Error::new(ErrorCode::InvalidArgument, "the stash is no longer there")
+                })?;
+                run(&["stash", "pop", &format!("stash@{{{at}}}")], LOCAL_LIMIT)
+            }
+            GitAction::Fetch => run(&["fetch"], REMOTE_LIMIT),
+            GitAction::Pull => run(&["pull", "--no-edit"], HOOK_LIMIT),
+            GitAction::Push => self.push(),
+        }
+    }
+
+    fn push(&self) -> Result<()> {
+        let refuse = |reason: &str| Error::new(ErrorCode::InvalidArgument, reason);
+        let branch = checked_out_branch(&self.top)
+            .ok_or_else(|| refuse("check out a branch before pushing"))?;
+        let target = push_target(&self.top)?
+            .ok_or_else(|| refuse("the repository has no remote to push to"))?;
+        let merge = self
+            .text(&["config", "--get", &format!("branch.{branch}.merge")])
+            .unwrap_or_default();
+        let into = if merge.starts_with("refs/heads/") {
+            merge
+        } else {
+            format!("refs/heads/{branch}")
+        };
+        let refspec = format!("refs/heads/{branch}:{into}");
+        self.run(
+            &[
+                "push",
+                "--no-force",
+                "--set-upstream",
+                &target.remote,
+                &refspec,
+            ],
+            &[],
+            HOOK_LIMIT,
+        )
+        .map(drop)
+    }
+
+    fn branch(&self, name: &str, folders: &[&str]) -> Result<()> {
+        let exists = |folder: &&str| {
+            let full = format!("{folder}/{name}");
+            self.quiet(&["show-ref", "--verify", "--quiet", &full])
+                .is_ok()
+        };
+        require(
+            !name.starts_with('-') && folders.iter().any(exists),
+            ErrorCode::InvalidArgument,
+            || format!("branch {name:?} was not found"),
+        )
+    }
+
+    fn operation(&self) -> Result<&'static str> {
+        match pending(&self.top)? {
+            Some(Pending::Merge) => Ok("merge"),
+            Some(Pending::Rebase) => Ok("rebase"),
+            Some(Pending::CherryPick) => Ok("cherry-pick"),
+            Some(Pending::Revert) => Ok("revert"),
+            None => Err(Error::new(
+                ErrorCode::InvalidArgument,
+                "no merge or rebase is in progress",
+            )),
+        }
+    }
+}

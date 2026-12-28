@@ -11,8 +11,8 @@ use crate::error::{Error, ErrorCode, Result, require};
 use crate::git::{DiffReport, checked_out_branch, diff_between, read};
 use crate::process::{EMPTY_TREE, run_git_as_user};
 
-const LOCAL_LIMIT: Duration = Duration::from_secs(30);
-const HOOK_LIMIT: Duration = Duration::from_secs(600);
+pub(crate) const LOCAL_LIMIT: Duration = Duration::from_secs(30);
+pub(crate) const HOOK_LIMIT: Duration = Duration::from_secs(600);
 const MAX_REASON_BYTES: usize = 8 * 1024;
 const MAX_PATCH_BYTES: usize = 8 * 1024 * 1024;
 
@@ -68,7 +68,7 @@ struct Kept {
 }
 
 pub struct Writer<'a> {
-    top: PathBuf,
+    pub(crate) top: PathBuf,
     environment: &'a [(&'a str, &'a str)],
 }
 
@@ -159,7 +159,7 @@ fn head_or_empty(worktree: &Path) -> &'static str {
     }
 }
 
-fn pending(worktree: &Path) -> Result<Option<Pending>> {
+pub(crate) fn pending(worktree: &Path) -> Result<Option<Pending>> {
     let folder = read(worktree, &["rev-parse", "--absolute-git-dir"])?;
     let folder = Path::new(folder.trim_end());
     let marks = [
@@ -186,7 +186,10 @@ impl<'a> Writer<'a> {
         self.check(picks)?;
         for pick in picks {
             match &pick.lines {
-                None => self.quiet(&with_paths(&["add", "--all", "--"], pick))?,
+                None => {
+                    self.check_resolved(&pick.path)?;
+                    self.quiet(&with_paths(&["add", "--all", "--"], pick))?;
+                }
                 Some(lines) => {
                     let source = self.unstaged_patch(&pick.path)?;
                     let patch = partial_patch(&source, lines, Direction::Forward)?;
@@ -195,6 +198,22 @@ impl<'a> Writer<'a> {
             }
         }
         Ok(())
+    }
+
+    fn check_resolved(&self, path: &str) -> Result<()> {
+        if self
+            .text(&["ls-files", "--unmerged", "--", path])?
+            .is_empty()
+        {
+            return Ok(());
+        }
+        let text = fs::read(self.top.join(path)).unwrap_or_default();
+        let mut lines = text.split(|byte| *byte == b'\n');
+        require(
+            !lines.any(|line| line.starts_with(b"<<<<<<< ") || line.starts_with(b">>>>>>> ")),
+            ErrorCode::InvalidArgument,
+            || format!("{path} still has conflict markers"),
+        )
     }
 
     pub fn unstage(&self, picks: &[Pick]) -> Result<()> {
@@ -337,7 +356,7 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
-    fn locate(&self, path: &str) -> Result<PathBuf> {
+    pub(crate) fn locate(&self, path: &str) -> Result<PathBuf> {
         let relative = Path::new(path);
         let is_plain = relative.components().all(|part| match part {
             Component::Normal(name) => !name.eq_ignore_ascii_case(".git"),
@@ -415,16 +434,16 @@ impl<'a> Writer<'a> {
         self.run(&args, patch, LOCAL_LIMIT).map(drop)
     }
 
-    fn quiet(&self, args: &[&str]) -> Result<()> {
+    pub(crate) fn quiet(&self, args: &[&str]) -> Result<()> {
         self.run(args, &[], LOCAL_LIMIT).map(drop)
     }
 
-    fn text(&self, args: &[&str]) -> Result<String> {
+    pub(crate) fn text(&self, args: &[&str]) -> Result<String> {
         let output = self.run(args, &[], LOCAL_LIMIT)?;
         Ok(String::from_utf8_lossy(&output).trim_end().to_owned())
     }
 
-    fn run(&self, args: &[&str], input: &[u8], limit: Duration) -> Result<Vec<u8>> {
+    pub(crate) fn run(&self, args: &[&str], input: &[u8], limit: Duration) -> Result<Vec<u8>> {
         let done =
             run_git_as_user(args, &self.top, limit, input, self.environment).map_err(failed)?;
         if done.success {
@@ -457,7 +476,24 @@ const PATCH_OPTIONS: [&str; 10] = [
     "--unified=3",
 ];
 
+pub(crate) fn without_credentials(text: &str) -> String {
+    let mut shown = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("://") {
+        let (before, after) = rest.split_at(at + 3);
+        shown.push_str(before);
+        let host = after
+            .find(|letter: char| letter.is_whitespace() || "/'\"".contains(letter))
+            .unwrap_or(after.len());
+        rest = after[..host]
+            .rfind('@')
+            .map_or(after, |end| &after[end + 1..]);
+    }
+    shown + rest
+}
+
 fn tail(text: &str) -> String {
+    let text = &without_credentials(text);
     let skipped = text.len().saturating_sub(MAX_REASON_BYTES);
     if skipped == 0 {
         return text.to_owned();

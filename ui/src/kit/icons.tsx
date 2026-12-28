@@ -361,6 +361,7 @@ export const AgentIcon = () => (
 export const FoldIcon = () => <Icon><rect x="3" y="3" width="14" height="14" rx="2" /><path d="M8 3v14M13.5 7.5L11 10l2.5 2.5" /></Icon>;
 export const UnfoldIcon = () => <Icon><rect x="3" y="3" width="14" height="14" rx="2" /><path d="M8 3v14M11 7.5l2.5 2.5-2.5 2.5" /></Icon>;
 
+export const MoreIcon = () => <Icon><circle cx="4.5" cy="10" r=".9" /><circle cx="10" cy="10" r=".9" /><circle cx="15.5" cy="10" r=".9" /></Icon>;
 export const CommitIcon = () => <Icon><circle cx="10" cy="10" r="3.2" /><path d="M2.5 10h4.3M13.2 10h4.3" /></Icon>;
 export const CloseIcon = () => (
   <Icon>

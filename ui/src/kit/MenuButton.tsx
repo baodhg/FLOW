@@ -42,7 +42,7 @@ export function MenuButton({ label, className, items, onPick, tip, disabled, ali
       <button ref={trigger} type="button" className={className} aria-label={label} data-tip={tip} aria-haspopup="menu" aria-expanded={spot !== undefined} disabled={disabled} onClick={show}>
         {children}
       </button>
-      {spot && <MenuList label={label} items={items} spot={spot} host={trigger.current?.closest(".fl-root") ?? document.body} onPick={onPick} onClose={hide} />}
+      {spot && <MenuList label={label} items={items} spot={spot} host={trigger.current?.closest("dialog, .fl-root") ?? document.body} onPick={onPick} onClose={hide} />}
     </>
   );
 }

@@ -39,6 +39,8 @@ const COMMANDS: &[&str] = &[
     "discard_changes",
     "undo_discard",
     "commit_changes",
+    "read_branches",
+    "run_git_action",
     "list_mcp_servers",
     "read_mcp_paste",
     "add_mcp_servers",

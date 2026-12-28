@@ -748,7 +748,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
 
 function ChangesPanel({ branches, onBranch, onOpen, view }: { branches: BranchGroups; onBranch: (name: string) => void; onOpen: () => void; view: ChangeView }) {
   return (
-    <div className="rv-panel" onClickCapture={(event) => (event.target as Element).closest(".rv-file:not(.rv-branch, .lc-file, .sd-dialog *)") && onOpen()}>
+    <div className="rv-panel" onClickCapture={(event) => (event.target as Element).closest(".rv-file:not(.rv-branch, .lc-root *, .sd-dialog *)") && onOpen()}>
       <ReviewFilesPanel branches={branches} onBranch={onBranch} view={view} />
     </div>
   );

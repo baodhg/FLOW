@@ -135,6 +135,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/machine.rs` | Đọc chip, RAM, swap, runtime đã cài |
 | `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái/diff, tạo/xoá worktree qua lệnh Git đã cách ly |
 | `src/git_write.rs` | Stage theo tệp hoặc dòng, bỏ thay đổi có hoàn tác và commit bằng Git của người dùng |
+| `src/git_branches.rs` | Nhánh, stash, merge, rebase và remote bằng Git của người dùng |
 | `src/changed_paths.rs` | Đọc tên, trạng thái và giờ sửa của tệp chưa commit và tệp đã commit từ một điểm |
 | `src/branch_trail.rs` | Chụp điểm xuất phát, đọc lịch sử nhánh, poll worktree và tạo diff có nhãn |
 | `src/process.rs` | Chạy chương trình khác có giới hạn thời gian |
@@ -163,6 +164,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/process.rs` | Chương trình treo bị dừng đúng hạn |
 | `tests/git.rs` | Repo, worktree, diff, bỏ tệp nhạy cảm và cách ly cấu hình git |
 | `tests/git_write.rs` | Stage từng dòng khi hai agent sửa xen kẽ, bỏ và hoàn tác, commit qua hook |
+| `tests/git_branches.rs` | Đổi nhánh, xung đột, stash, push qua remote thật trên đĩa và che mật khẩu trong URL |
 | `tests/handoff.rs` | Kiểm tra chuyển nhiệm vụ, xác nhận trên PTY và từ chối qua pipe |
 | `tests/cli.rs` | Binary thật, gồm phản hồi, lỗi, phân trang, log và viết lại truy vấn với máy chủ giả |
 | `tests/mcp.rs` | Giao thức stdio, quyền và giới hạn công cụ MCP |
@@ -385,6 +387,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/diffAuthors.test.ts` | Test ghép tác giả, dòng chưa rõ nguồn và bước nhảy |
 | `ui/src/localChanges.ts` | Danh sách đã stage và chưa stage, chọn dòng và phần của một agent |
 | `ui/src/localChanges.test.ts` | Test chọn dòng, phần của agent và lý do chưa commit được |
+| `ui/src/gitBranches.ts` | Lọc nhánh cho đổi nhánh, merge, rebase và tên nơi nhận của remote |
+| `ui/src/gitBranches.test.ts` | Test lọc nhánh, tạo nhánh mới và tên nơi nhận |
+| `ui/src/screens/BranchPicker.tsx` | Ô tìm nhánh và ô đặt tên stash |
 | `ui/src/screens/useLocalChanges.ts` | Đọc và ghi thay đổi chưa commit, nhớ nội dung commit và lần bỏ theo cây |
 | `ui/src/screens/LocalChanges.tsx` | Ô commit và hai danh sách đã stage, chưa stage |
 | `ui/src/screens/localChanges.css` | Trình bày ô commit và hai danh sách |

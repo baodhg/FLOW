@@ -183,6 +183,21 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `Changes.staged_revision` | chuỗi hoặc null | Mã SHA-256 của `HEAD` và nội dung đã stage, gửi lại khi commit; null khi còn xung đột |
 | `Changes.staged` | `DiffReport` | Phần đã stage so với `HEAD` |
 | `Changes.unstaged` | `DiffReport` | Phần chưa stage, gồm tệp chưa theo dõi |
+| `Branches.local` | danh sách `LocalBranch` | Nhánh cục bộ, commit mới nhất trước |
+| `Branches.remote` | danh sách chuỗi | Nhánh remote theo lần fetch gần nhất, như `origin/main` |
+| `Branches.stashes` | danh sách `Stash` | Các stash của repo, dùng chung cho mọi worktree |
+| `Branches.push_target` | `PushTarget` hoặc null | Remote nhận khi push; null khi repo chưa có remote hoặc không rõ dùng remote nào |
+| `LocalBranch.name` | chuỗi | Tên nhánh |
+| `LocalBranch.upstream` | chuỗi hoặc null | Nhánh remote đang theo |
+| `LocalBranch.worktree` | chuỗi hoặc null | Cây khác đang mở nhánh này |
+| `LocalBranch.committed_at` | số nguyên | Giây Unix của commit mới nhất |
+| `Stash.commit` | chuỗi | Mã commit của stash |
+| `Stash.message` | chuỗi | Tên stash do Git ghi |
+| `Stash.created_at` | số nguyên | Giây Unix lúc tạo |
+| `PushTarget.remote` | chuỗi | Tên remote |
+| `PushTarget.address` | chuỗi | Địa chỉ push, đã bỏ tên và mật khẩu trong URL |
+| `RunningAgent.id` | số nguyên | Mã phiên đang chạy trong cây |
+| `RunningAgent.name` | chuỗi | Tên agent của phiên |
 | `DiffReport.worktree` | chuỗi | Worktree được đọc |
 | `DiffReport.base_branch` | chuỗi | Gốc diff: `--base`, rồi `origin/HEAD`, `main`, `master`; diff theo điểm xuất phát dùng `start_point` hoặc `merge-base`, diff chưa commit dùng `HEAD` |
 | `DiffReport.merge_base` | chuỗi | Mã commit của merge-base giữa gốc và HEAD |
@@ -618,6 +633,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `picks` của `stage_changes`, `unstage_changes`, `discard_changes` | Mỗi mục có `path`, `old_path` và `lines`; `lines` null là cả tệp, ngược lại `removed` và `added` là các cặp số dòng và nội dung |
 | `id` của `undo_discard` | Mã lần bỏ do `discard_changes` trả về |
 | `message`, `branch`, `staged_revision` của `commit_changes` | Nội dung commit, nhánh và mã nội dung đã stage người dùng vừa xem |
+| `action`, `branch`, `confirmed` của `run_git_action` | Việc cần làm theo `kind`, nhánh người dùng vừa xem, và đã xác nhận khi có agent đang chạy hay chưa. Trả `state` là `done`, `conflicted` hoặc `agents_running` |
 | `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |
 | `enabled` của `set_update_checks` | Lưu `update_checks` bằng false khi tắt, bỏ khoá khi bật. `read_update_settings`, `check_for_updates` và `open_release` không nhận tham số |
 | `output` của `watch_inbox` | Kênh nhận `InboxState` ngay khi gọi và mỗi khi có thay đổi |

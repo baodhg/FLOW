@@ -129,7 +129,8 @@ pub fn run_git_as_user(
     use std::os::unix::process::CommandExt;
     let mut child = Command::new("git")
         .args(["-c", "core.fsmonitor=false", "-c", "color.ui=false"])
-        .args(["-c", "core.pager=cat", "--literal-pathspecs"])
+        .args(["-c", "core.pager=cat"])
+        .args(args.contains(&"--").then_some("--literal-pathspecs"))
         .args(args)
         .current_dir(directory)
         .envs(environment.iter().copied())

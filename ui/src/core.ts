@@ -352,6 +352,24 @@ export interface LocalChanges {
   unstaged: DiffReport;
 }
 
+export interface Branches {
+  local: { name: string; upstream: string | null; worktree: string | null; committed_at: number }[];
+  remote: string[];
+  stashes: { commit: string; message: string; created_at: number }[];
+  push_target: { remote: string; address: string } | null;
+}
+
+export type GitAction =
+  | { kind: "switch" | "merge"; branch: string }
+  | { kind: "create_branch"; name: string; from: string | null }
+  | { kind: "rebase"; onto: string }
+  | { kind: "continue" | "abort" | "fetch" | "pull" | "push" }
+  | { kind: "resolve"; path: string; side: "current" | "incoming" }
+  | { kind: "stash"; message: string }
+  | { kind: "unstash"; commit: string };
+
+export type ActionAnswer = { state: "done" | "conflicted" } | { state: "agents_running"; agents: { id: number; name: string }[] };
+
 export interface ChangePick {
   path: string;
   old_path: string | null;
@@ -563,6 +581,8 @@ interface Commands extends McpCommands, UsageCommands {
   discard_changes: { input: { worktree: string; picks: ChangePick[] }; output: number };
   undo_discard: { input: { worktree: string; id: number }; output: null };
   commit_changes: { input: { worktree: string; message: string; branch: string | null; staged_revision: string }; output: string };
+  read_branches: { input: { worktree: string }; output: Success<Branches> };
+  run_git_action: { input: { worktree: string; action: GitAction; branch: string | null; confirmed: boolean }; output: ActionAnswer };
   watch_branches: { input: { output: Channel<BranchStatus[]> }; output: null };
   read_update_settings: { input: undefined; output: UpdateStatus };
   set_update_checks: { input: { enabled: boolean }; output: UpdateStatus };
@@ -628,6 +648,9 @@ export const discardChanges = (worktree: string, picks: ChangePick[]) => call("d
 export const undoDiscard = (worktree: string, id: number) => call("undo_discard", { worktree, id });
 export const commitChanges = (worktree: string, message: string, branch: string | null, stagedRevision: string) =>
   call("commit_changes", { worktree, message, branch, staged_revision: stagedRevision });
+export const readBranches = (worktree: string) => call("read_branches", { worktree });
+export const runGitAction = (worktree: string, action: GitAction, branch: string | null, confirmed: boolean) =>
+  call("run_git_action", { worktree, action, branch, confirmed });
 export const readResources = (span: Span) => call("resources", { span });
 export const readResourceApps = (metric: Metric) => call("resource_apps", { metric });
 export const closeResources = () => call("close_resources");

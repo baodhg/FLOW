@@ -75,7 +75,7 @@ function WorkingChanges({ worktree, path, version, view, onWritten }: { worktree
   const state = useLocalChanges(worktree, path, version, onWritten);
   const [opened, setOpened] = useState<string>();
   return <>
-    <LocalChanges state={state} opened={opened} onOpen={setOpened} />
+    <LocalChanges state={state} opened={opened} onOpen={setOpened} onOpenFile={(file) => view.onOpenFile(worktree, file)} />
     {opened && <ChangeDialog {...view} state={state} opened={opened} onOpen={setOpened} onClose={() => setOpened(undefined)} />}
   </>;
 }
