@@ -3,14 +3,17 @@
 .ws-session-changes > .fl-segments > .fl-segments-thumb { display: none; }
 .fl-root .ws-session-changes > .fl-segments button { justify-content: center; min-height: 34px; border-radius: 10px 10px 0 0; }
 .fl-root .ws-session-changes > .fl-segments button:hover { color: var(--fl-ink); }
-.fl-root .ws-session-changes > .fl-segments button[aria-pressed="true"] { background: var(--fl-surface-top); }
+.fl-root .ws-session-changes > .fl-segments button[aria-pressed="true"] { position: relative; background: var(--fl-surface-top); }
+.ws-session-changes > .fl-segments button[aria-pressed="true"]::before, .ws-session-changes > .fl-segments button[aria-pressed="true"]::after { content: ""; position: absolute; bottom: 0; width: 6px; height: 6px; pointer-events: none; }
+.ws-session-changes > .fl-segments button[aria-pressed="true"]::before { left: -6px; border-bottom-right-radius: 6px; box-shadow: 3px 3px 0 3px var(--fl-surface-top); clip-path: inset(0); }
+.ws-session-changes > .fl-segments button[aria-pressed="true"]::after { right: -6px; border-bottom-left-radius: 6px; box-shadow: -3px 3px 0 3px var(--fl-surface-top); clip-path: inset(0); }
 .ws-session-changes > .ws-session-diffs, .ws-session-changes > .rv-panel .fl-pane { border-radius: 0; box-shadow: none; background: var(--fl-surface-top); }
 .ws-session-changes .ws-session-scroll { flex: 1; background: var(--fl-surface); }
 .ws-session-diffs { display: flex; flex-direction: column; overflow: hidden; }
 .ws-session-source header { display: flex; align-items: center; gap: 6px; padding: 9px; border-bottom: 1px solid var(--fl-line); }
 .ws-session-scroll { overflow: auto; min-height: 0; }
 .ws-session-source { font-size: 12px; color: var(--fl-ink); }
-.ws-session-source > header { position: sticky; top: 0; z-index: 1; padding: 6px 8px 2px 12px; border: 0; background: var(--fl-surface); }
+.ws-session-source > header { position: sticky; top: 0; z-index: 1; padding: 6px 8px 2px 12px; border: 0; background: var(--fl-surface-top); }
 .ws-session-source > header > strong { flex: none; }
 .ws-session-source > header > span { flex: 1; color: var(--fl-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ws-session-source p { margin: 10px; color: var(--fl-muted); line-height: 1.5; overflow-wrap: anywhere; }
@@ -30,6 +33,7 @@
 .ws-session-detail .ws-session-code span { min-width: 8ch; text-align: right; }
 .ws-session-detail .ws-session-code p { font-family: var(--fl-font-code); }
 .ws-file-totals { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 2px 16px 10px 12px; border-bottom: 1px solid var(--fl-line); color: var(--fl-muted); font-variant-numeric: tabular-nums; }
+.ws-session-source > .ws-file-totals { background: var(--fl-surface-top); }
 .ws-file-totals .rv-counts { gap: 9px; font-size: 13px; }
 .ws-session-source .rv-file > .rv-letter { width: 16px; }
 .ws-session-source .rv-file[data-change="added"] > button > svg { color: var(--fl-diff-added-ink); }
