@@ -30,7 +30,7 @@ export const remotePlace = (address: string) =>
   address.replace(/^[a-z+]+:\/\//, "").replace(/^[^@/\s]+@/, "").replace(/^([^/:]+):(?!\d+\/)/, "$1/").replace(/\.git$/, "");
 
 const DOING: Record<GitAction["kind"], string> = {
-  switch: "Đang đổi nhánh", create_branch: "Đang tạo nhánh", merge: "Đang merge", rebase: "Đang rebase", continue: "Đang tiếp tục", abort: "Đang huỷ",
+  switch: "Đang đổi nhánh", create_branch: "Đang tạo nhánh", merge: "Đang merge", rebase: "Đang rebase", cherry_pick: "Đang cherry-pick", revert: "Đang revert", continue: "Đang tiếp tục", abort: "Đang huỷ",
   resolve: "Đang chọn bản", stash: "Đang stash", unstash: "Đang lấy stash", fetch: "Đang fetch", pull: "Đang pull", push: "Đang push",
 };
 export const doingLabel = ({ kind }: GitAction) => DOING[kind];

@@ -6,6 +6,7 @@ use std::sync::{Mutex, PoisonError};
 use flow_local::error::{Error, ErrorCode, Result};
 use flow_local::git;
 use flow_local::git_branches::{self, Branches, GitAction, GitOutcome};
+use flow_local::git_history::{self, CommitDetail, History};
 use flow_local::git_write::{self, Changes, Discarded, Pick, Writer};
 use flow_local::output::Success;
 use serde::Serialize;
@@ -231,4 +232,41 @@ pub async fn run_git_action<R: Runtime>(
         })
     })
     .await
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn read_history(
+    worktree: String,
+    path: Option<String>,
+    limit: usize,
+    all_branches: bool,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Success<History>> {
+    answer("read_history", |request| {
+        let folder = folder_of(&selection, &agents, &worktree)?;
+        Ok(Success {
+            data: git_history::history(&folder, path.as_deref(), limit, all_branches)?,
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn read_commit(
+    worktree: String,
+    commit: String,
+    ignores_whitespace: bool,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Success<CommitDetail>> {
+    answer("read_commit", |request| {
+        let folder = folder_of(&selection, &agents, &worktree)?;
+        Ok(Success {
+            data: git_history::commit_detail(&folder, &commit, ignores_whitespace)?,
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { blocksOf } from "../diffAuthors";
 import { count } from "../format";
 import { BranchIcon, Button, ChevronDownIcon, CloseIcon, DiffView, IconButton, InlineIcon, MinusIcon, OpenFileIcon, PlusIcon, SplitIcon, TrashIcon } from "../kit";
@@ -110,7 +111,7 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, mode, onM
   };
   const canOpen = entry && entry.file?.status !== "deleted";
   const lineAt = block && rows.slice(block.first).find(({ newNumber }) => newNumber !== undefined)?.newNumber;
-  return (
+  return createPortal(
     <dialog ref={dialog} className="sd-dialog" aria-label="Thay đổi chưa commit" onCancel={(event) => { event.preventDefault(); onClose(); }} onKeyDown={onKeyDown}
       onClick={(event) => event.target === event.currentTarget && onClose()}>
       <div className="sd-frame">
@@ -124,7 +125,7 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, mode, onM
           <IconButton label={mode === "inline" ? "Xem hai bên" : "Xem một cột"} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>{mode === "inline" ? <SplitIcon /> : <InlineIcon />}</IconButton>
           <IconButton label="Đóng" shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
         </header>
-        <nav className="sd-list" aria-label="Thay đổi chưa commit"><LocalChanges state={state} opened={opened} onOpen={onOpen} onOpenFile={(path) => { onClose(); onOpenFile(state.worktree, path); }} notice={notice} /></nav>
+        <nav className="sd-list" aria-label="Thay đổi chưa commit"><LocalChanges state={state} mode={mode} onMode={onMode} opened={opened} onOpen={onOpen} onOpenFile={(path) => { onClose(); onOpenFile(state.worktree, path); }} notice={notice} /></nav>
         <section className="sd-file" aria-label={entry?.path ?? "Tệp"}>
           {entry && <header>
             {entry.file && <StatusLetter file={entry.file} />}
@@ -145,6 +146,7 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, mode, onM
           </div>
         </section>
       </div>
-    </dialog>
+    </dialog>,
+    document.querySelector(".fl-root") ?? document.body,
   );
 }

@@ -1,5 +1,5 @@
-.lc-root { display: grid; gap: 4px; min-width: 0; font-size: 13px; }
-.lc-commit { display: grid; gap: 8px; padding: 10px; border-bottom: 1px solid var(--fl-line); background: var(--fl-surface-top); }
+.lc-root { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; font-size: 13px; }
+.lc-commit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px; border-bottom: 1px solid var(--fl-line); background: var(--fl-surface-top); }
 .fl-root .lc-commit textarea { width: 100%; min-height: 54px; max-height: 40vh; padding: 8px 10px; border: 0; border-radius: 10px; resize: vertical; background: var(--fl-sunken); box-shadow: var(--fl-well); color: var(--fl-ink); font: 13px/1.5 var(--fl-font); field-sizing: content; }
 .lc-commit textarea::placeholder { color: var(--fl-muted); opacity: 1; }
 .lc-commit > div { display: flex; align-items: center; gap: 8px; min-width: 0; }

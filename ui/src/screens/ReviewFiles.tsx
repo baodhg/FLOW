@@ -17,6 +17,7 @@ export const OMITTED_LABELS: Record<string, string> = {
   too_large: "Quá lớn",
   size_limit: "Diff quá 1 MB",
   unreadable: "Không đọc được",
+  whitespace_only: "Chỉ đổi khoảng trắng",
 };
 export const TRUNCATED_TIP = "Tệp chưa hiện nằm trong Không hiện, tệp cuối có thể thiếu dòng";
 const STATUS = {

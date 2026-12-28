@@ -60,6 +60,13 @@ impl Repo {
             .map_err(|error| error.to_string())
     }
 
+    fn diverged_from(&self, path: &str) {
+        self.git(&["switch", "-qc", "xa"]);
+        self.commit(path, "xa\n");
+        self.git(&["switch", "-q", "main"]);
+        self.commit(path, "gần\n");
+    }
+
     fn diverged(&self) {
         self.git(&["switch", "-qc", "bên"]);
         self.commit("a.txt", "bên\n");
@@ -189,6 +196,43 @@ fn rebase_xung_đột_thì_sửa_stage_và_tiếp_tục() {
     assert_eq!(repo.git(&["branch", "--show-current"]), "main");
     assert_eq!(repo.text("a.txt"), "cả hai\n");
     assert_eq!(repo.git(&["rev-list", "--count", "bên..main"]), "1");
+}
+
+#[test]
+fn cherry_pick_và_revert_kể_cả_commit_merge_và_dừng_khi_xung_đột() {
+    let repo = Repo::new();
+    repo.git(&["switch", "-qc", "bên"]);
+    repo.commit("b.txt", "b\n");
+    let picked = repo.git(&["rev-parse", "HEAD"]);
+    repo.git(&["switch", "-q", "main"]);
+    let pick = |commit: &str| GitAction::CherryPick {
+        commit: commit.to_owned(),
+    };
+    let revert = |commit: &str| GitAction::Revert {
+        commit: commit.to_owned(),
+    };
+    assert!(repo.act(pick("bên")).is_err());
+    assert!(repo.act(pick(&"0".repeat(40))).is_err());
+    assert_eq!(repo.act(pick(&picked)), Ok(GitOutcome::Done));
+    assert_eq!(repo.text("b.txt"), "b\n");
+    let head = repo.git(&["rev-parse", "HEAD"]);
+    assert_eq!(repo.act(revert(&head)), Ok(GitOutcome::Done));
+    assert!(!repo.root.join("b.txt").exists());
+
+    repo.git(&["switch", "-qc", "ba", "bên"]);
+    repo.commit("c.txt", "c\n");
+    repo.git(&["switch", "-q", "main"]);
+    repo.git(&["merge", "-q", "--no-edit", "ba"]);
+    let merge = repo.git(&["rev-parse", "HEAD"]);
+    assert_eq!(repo.act(revert(&merge)), Ok(GitOutcome::Done));
+    assert!(!repo.root.join("c.txt").exists());
+
+    repo.diverged_from("a.txt");
+    let other = repo.git(&["rev-parse", "xa"]);
+    assert_eq!(repo.act(pick(&other)), Ok(GitOutcome::Conflicted));
+    let found = changes(&repo.root).unwrap().pending;
+    assert_eq!(found, Some(Pending::CherryPick));
+    assert_eq!(repo.act(GitAction::Abort), Ok(GitOutcome::Done));
 }
 
 #[test]
