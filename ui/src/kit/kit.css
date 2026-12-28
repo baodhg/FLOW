@@ -39,6 +39,7 @@
 .fl-root .fl-button-danger:not(:disabled):hover { background: var(--fl-fail-soft); box-shadow: var(--fl-raised), 0 0 0 1px color-mix(in srgb, var(--fl-fail) 55%, transparent); filter: none; }
 .fl-root .fl-icon-button { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--fl-muted); flex: none; }
 .fl-root .fl-icon-button:hover { background: linear-gradient(180deg, var(--fl-surface-top), var(--fl-surface)); box-shadow: var(--fl-raised); color: var(--fl-ink); }
+.fl-root .fl-icon-button[data-danger]:not(:disabled):is(:hover, :focus-visible) { color: var(--fl-fail); }
 .fl-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; justify-self: end; position: relative; }
 .fl-tag-pass { color: var(--fl-pass); }
 .fl-tag-fail { color: var(--fl-fail); }

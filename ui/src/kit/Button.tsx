@@ -21,8 +21,9 @@ export function Button({ icon, variant = "secondary", shortcutLabel, className, 
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   label: string;
   shortcut?: string;
+  isDanger?: boolean;
 }
 
-export function IconButton({ label, shortcut, className, type = "button", ...rest }: IconButtonProps) {
-  return <button type={type} aria-label={label} data-tip-key={shortcut} className={classes("fl-icon-button", className)} {...rest} />;
+export function IconButton({ label, shortcut, isDanger, className, type = "button", ...rest }: IconButtonProps) {
+  return <button type={type} aria-label={label} data-tip-key={shortcut} data-danger={isDanger || undefined} className={classes("fl-icon-button", className)} {...rest} />;
 }
