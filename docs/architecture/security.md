@@ -298,6 +298,17 @@ Cầu nối stdio của mỗi phiên kết nối một lần tới socket Unix t
 
 Cầu nối đọc bản tệp trong sandbox. Kênh chỉ chuyển mốc đã chọn, thông báo sửa, mã lượt và dữ liệu phục vụ xem lại. Không lấy danh tính phiên từ thông báo. Kết quả chỉ gồm dòng và lịch sử của phiên yêu cầu. Mỗi thông điệp nội bộ tối đa 24 MiB kể cả phần mã hóa JSON. Mỗi nhóm áp dụng hạn mức LiveImpact độc lập.
 
+### Ghi Git khi người dùng bấm
+
+Người dùng duyệt ngày 2026-12-28 theo [ADR-0026](../decisions/ADR-0026-git-actions-on-click.md). Hiện có `read_changes`, `stage_changes`, `unstage_changes`, `discard_changes`, `undo_discard` và `commit_changes`, chỉ cửa sổ `main` gọi được.
+
+- Trang chỉ gửi mã worktree, đường dẫn tương đối, số dòng cùng nội dung dòng, và nội dung commit. Trang không gửi tham số Git hay patch. Worktree phải nằm trong thư mục đang mở hoặc thư mục worktree đã chọn. Đường dẫn có `..`, tuyệt đối, thuộc `.git` hoặc đi qua liên kết tượng trưng bị từ chối. Git nhận đường dẫn ở chế độ nguyên văn, sau `--`.
+- Lõi đọc lại diff rồi tự dựng patch. Dòng được chọn phải còn đúng số và nội dung, không thì từ chối. Vì vậy dòng đã che không chọn được.
+- Lệnh ghi dùng cấu hình, bộ lọc, chữ ký và hook của người dùng, với `PATH` của shell đăng nhập. Git không được hỏi mật khẩu qua terminal và không mở trình soạn thảo. Lệnh thường giới hạn 30 giây, commit 10 phút; quá hạn thì dừng cả nhóm tiến trình.
+- Trước khi bỏ thay đổi, nội dung hiện tại được ghi thành blob trong `.git/objects`. Desk nhớ 20 lần bỏ gần nhất trong bộ nhớ để hoàn tác, và từ chối nếu tệp đã đổi tiếp. Đóng Desk thì mất nút hoàn tác, blob còn lại cho tới khi Git dọn. Liên kết tượng trưng không bỏ được từ Desk.
+- Đầu ra lỗi của Git và hook hiện nguyên văn cho người dùng; quá 8 KiB thì giữ phần cuối và nêu số byte đã bỏ.
+- Giới hạn: hook chạy ngoài sandbox của agent với toàn quyền của người dùng. Agent sửa được script hook nằm trong cây, ví dụ `.husky/pre-commit`. Bấm Commit trong Desk có rủi ro như gõ `git commit` trong terminal.
+
 ### Xem thay đổi theo phiên
 
 Khi phiên có thay đổi ở nhánh khác, Desk đọc bằng Git nội dung đã commit của đúng các đường dẫn phiên đã sửa trên nhánh đó. Bản commit qua cùng bộ lọc dòng nghi bí mật và giới hạn kích thước như bản trên đĩa. Lệnh chỉ đọc, không checkout và không ghi ref.

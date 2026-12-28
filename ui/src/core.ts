@@ -337,6 +337,27 @@ export interface DiffReport {
   truncated: boolean;
 }
 
+export type PendingOperation = "merge" | "rebase" | "cherry_pick" | "revert";
+
+export interface LocalChanges {
+  branch: string | null;
+  head: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  pending: PendingOperation | null;
+  conflicts: string[];
+  staged_revision: string | null;
+  staged: DiffReport;
+  unstaged: DiffReport;
+}
+
+export interface ChangePick {
+  path: string;
+  old_path: string | null;
+  lines: { removed: [number, string][]; added: [number, string][] } | null;
+}
+
 export type CompareMode = "since_start" | "against_base" | "uncommitted";
 
 export interface LabeledDiff {
@@ -536,6 +557,12 @@ interface Commands extends McpCommands, UsageCommands {
   read_interface: { input: undefined; output: Record<string, unknown> };
   save_interface: { input: { name: string; value: unknown }; output: null };
   read_diff: { input: { worktree: string; mode: CompareMode; branch: string | null }; output: Success<LabeledDiff> };
+  read_changes: { input: { worktree: string }; output: Success<LocalChanges> };
+  stage_changes: { input: { worktree: string; picks: ChangePick[] }; output: null };
+  unstage_changes: { input: { worktree: string; picks: ChangePick[] }; output: null };
+  discard_changes: { input: { worktree: string; picks: ChangePick[] }; output: number };
+  undo_discard: { input: { worktree: string; id: number }; output: null };
+  commit_changes: { input: { worktree: string; message: string; branch: string | null; staged_revision: string }; output: string };
   watch_branches: { input: { output: Channel<BranchStatus[]> }; output: null };
   read_update_settings: { input: undefined; output: UpdateStatus };
   set_update_checks: { input: { enabled: boolean }; output: UpdateStatus };
@@ -594,6 +621,13 @@ export const readHandoff = (worktree: string, task: string) => call("read_handof
 export const listWorktrees = () => call("list_worktrees");
 export const readFolderChanges = (worktree: string) => call("folder_changes", { worktree });
 export const readDiff = (worktree: string, mode: CompareMode, branch?: string) => call("read_diff", { worktree, mode, branch: branch ?? null });
+export const readChanges = (worktree: string) => call("read_changes", { worktree });
+export const stageChanges = (worktree: string, picks: ChangePick[]) => call("stage_changes", { worktree, picks });
+export const unstageChanges = (worktree: string, picks: ChangePick[]) => call("unstage_changes", { worktree, picks });
+export const discardChanges = (worktree: string, picks: ChangePick[]) => call("discard_changes", { worktree, picks });
+export const undoDiscard = (worktree: string, id: number) => call("undo_discard", { worktree, id });
+export const commitChanges = (worktree: string, message: string, branch: string | null, stagedRevision: string) =>
+  call("commit_changes", { worktree, message, branch, staged_revision: stagedRevision });
 export const readResources = (span: Span) => call("resources", { span });
 export const readResourceApps = (metric: Metric) => call("resource_apps", { metric });
 export const closeResources = () => call("close_resources");

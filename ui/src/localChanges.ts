@@ -1,0 +1,70 @@
+import type { ChangePick, DiffFile, DiffReport, LocalChanges } from "./core";
+import { authorsOf } from "./diffAuthors.ts";
+import type { AuthoredFile } from "./diffAuthors";
+import type { DiffRow } from "./kit/diffRows";
+
+export type ChangeSide = "staged" | "unstaged";
+
+export interface ChangeEntry {
+  key: string;
+  side: ChangeSide;
+  path: string;
+  file?: DiffFile;
+  reason?: string;
+}
+
+export const entryKey = (side: ChangeSide, path: string) => JSON.stringify([side, path]);
+
+export function entriesOf(side: ChangeSide, { files, omitted }: DiffReport): ChangeEntry[] {
+  const entries: ChangeEntry[] = [
+    ...files.map((file) => ({ key: entryKey(side, file.path), side, path: file.path, file })),
+    ...omitted.map(({ path, reason }) => ({ key: entryKey(side, path), side, path, reason })),
+  ];
+  return entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+export const isSecret = ({ reason }: ChangeEntry) => reason === "sensitive_path";
+export const wholePick = ({ path, file }: ChangeEntry): ChangePick => ({ path, old_path: file?.old_path ?? null, lines: null });
+
+export function linesPick(path: string, rows: DiffRow[], includes: (index: number) => boolean): ChangePick | undefined {
+  const lines: NonNullable<ChangePick["lines"]> = { removed: [], added: [] };
+  rows.forEach(({ kind, oldNumber, newNumber, text }, index) => {
+    if (kind === "context" || text === null || !includes(index)) return;
+    lines[kind].push([(kind === "added" ? newNumber : oldNumber)!, text]);
+  });
+  return lines.removed.length + lines.added.length > 0 ? { path, old_path: null, lines } : undefined;
+}
+
+export interface AuthoredPath extends AuthoredFile {
+  path: string;
+  isPartial: boolean;
+}
+
+export function ownPicks(id: number, files: { file: DiffFile; rows: DiffRow[] }[], authored: AuthoredPath[], guessed: string[] = []) {
+  const picks: ChangePick[] = [];
+  const left: string[] = [];
+  for (const { file, rows } of files) {
+    const known = authored.filter(({ path }) => path === file.path);
+    const own = known.find((entry) => entry.id === id);
+    if (!own) {
+      if (guessed.includes(file.path)) left.push(file.path);
+      continue;
+    }
+    const { owners } = authorsOf(rows, known);
+    const pick = linesPick(file.path, rows, (index) => owners.get(index) === id);
+    if (pick) picks.push(pick);
+    if (own.isPartial || rows.some(({ text }) => text === null)) left.push(file.path);
+  }
+  return { picks, left };
+}
+
+export function commitBlocker({ staged, staged_revision, conflicts }: LocalChanges, message: string): string | undefined {
+  if (conflicts.length > 0) return "Còn tệp xung đột";
+  if (staged_revision === null || staged.files.length + staged.omitted.length === 0) return "Chưa stage tệp nào";
+  if (!message.trim()) return "Chưa có nội dung commit";
+}
+
+export function nearestKey(entries: ChangeEntry[], side: ChangeSide, at: number): string | undefined {
+  const same = entries.filter((entry) => entry.side === side);
+  return (same[Math.min(at, same.length - 1)] ?? entries[0])?.key;
+}

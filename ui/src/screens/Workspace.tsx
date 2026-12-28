@@ -77,6 +77,7 @@ import { NewAgent } from "./NewAgent";
 import { QuickOpen } from "./QuickOpen";
 import { ReviewKeeper, ReviewShelf, ReviewView, branchName, firstChoice, notesKey, reviewKey, usableMode } from "./ReviewContext";
 import type { FileGoal } from "./ReviewContext";
+import type { ChangeView } from "./ChangeDialog";
 import { ReviewFilesPanel } from "./ReviewFilesPanel";
 import { SearchPanel } from "./SearchPanel";
 import { RIGHT_PANELS, RightIcons } from "./SideBars";
@@ -604,7 +605,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const resizeRight = (width: number) => setRight(width < RIGHT_CLOSE ? { ...right, isOpen: false } : { ...right, isOpen: true, width: clamp(width, RIGHT_MIN, RIGHT_MAX) });
   const comments = review.notesOf(notesKey(reviewKey(selected ?? "", viewed), modeOf(selected, viewed))).comments.length;
 
-  const treeChanges = () => isFolderAt(selected) ? folderChanges(selected!) : <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} />;
+  const treeChanges = () => isFolderAt(selected) ? folderChanges(selected!) : <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} view={{ mode: diffMode, onMode: setDiffMode, onOpenFile: openFile }} />;
   return (
     <div ref={frame} className="ws-view">
       {folder &&
@@ -745,10 +746,10 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   );
 }
 
-function ChangesPanel({ branches, onBranch, onOpen }: { branches: BranchGroups; onBranch: (name: string) => void; onOpen: () => void }) {
+function ChangesPanel({ branches, onBranch, onOpen, view }: { branches: BranchGroups; onBranch: (name: string) => void; onOpen: () => void; view: ChangeView }) {
   return (
-    <div className="rv-panel" onClickCapture={(event) => (event.target as Element).closest(".rv-file:not(.rv-branch)") && onOpen()}>
-      <ReviewFilesPanel branches={branches} onBranch={onBranch} />
+    <div className="rv-panel" onClickCapture={(event) => (event.target as Element).closest(".rv-file:not(.rv-branch, .lc-file, .sd-dialog *)") && onOpen()}>
+      <ReviewFilesPanel branches={branches} onBranch={onBranch} view={view} />
     </div>
   );
 }

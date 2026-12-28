@@ -1,0 +1,41 @@
+.lc-root { display: grid; gap: 4px; min-width: 0; font-size: 13px; }
+.lc-commit { display: grid; gap: 8px; padding: 10px; border-bottom: 1px solid var(--fl-line); background: var(--fl-surface-top); }
+.fl-root .lc-commit textarea { width: 100%; min-height: 54px; max-height: 40vh; padding: 8px 10px; border: 0; border-radius: 10px; resize: vertical; background: var(--fl-sunken); box-shadow: var(--fl-well); color: var(--fl-ink); font: 13px/1.5 var(--fl-font); field-sizing: content; }
+.lc-commit textarea::placeholder { color: var(--fl-muted); opacity: 1; }
+.lc-commit > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fl-root .lc-commit .fl-button { flex: none; height: 30px; padding: 0 12px; }
+.lc-branch { flex: 1; display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--fl-muted); font-size: 12.5px; }
+.lc-branch svg { flex: none; width: 14px; height: 14px; }
+.lc-branch b { min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.lc-branch small { flex: none; font: 600 11px var(--fl-font-code); }
+.lc-root section { padding: 0 6px; }
+.lc-root ul { list-style: none; margin: 0; padding: 0; }
+.lc-title { display: flex; align-items: center; gap: 2px; min-height: 32px; padding-right: 8px; }
+.lc-title > b { flex: 1; padding: 6px; font-weight: 600; }
+.lc-title em { min-width: 16px; padding: 3px 5px; border-radius: 6px; background: var(--fl-sunken); box-shadow: var(--fl-well); font: 600 11px/1 var(--fl-font); color: var(--fl-muted); text-align: center; }
+.fl-root .lc-title .rv-group { flex: 1; width: auto; }
+.fl-root .lc-root .fl-icon-button { flex: none; width: 24px; height: 24px; }
+.lc-root .fl-icon-button svg { width: 15px; height: 15px; }
+.lc-file { cursor: pointer; }
+.fl-root .lc-file { gap: 6px; }
+.fl-root .lc-file > button { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 24px; text-align: left; }
+.lc-file > button > svg { flex: none; width: 15px; height: 15px; color: var(--fl-muted); }
+.lc-file b { flex: 0 1 auto; min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.lc-file .rv-folder { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--fl-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.lc-file > small { flex: none; color: var(--fl-muted); font-size: 12px; }
+.lc-actions { flex: none; display: none; }
+.lc-file:is(:hover, :focus-within, [aria-current]) .lc-actions { display: flex; }
+.lc-question { flex: none; display: flex; align-items: center; gap: 2px; }
+.fl-root .lc-question .fl-button { height: 26px; padding: 0 9px; font-size: 12px; }
+.lc-problem, .lc-notice, .lc-empty, .lc-undo { margin: 4px 10px; font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.lc-problem { max-height: 30vh; overflow: auto; color: var(--fl-diff-removed-ink); white-space: pre-wrap; }
+.lc-notice { color: var(--fl-git-modified); }
+.lc-empty { color: var(--fl-muted); }
+.lc-undo { display: flex; align-items: center; gap: 8px; }
+.lc-undo > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-root .lc-undo .fl-button { height: 28px; padding: 0 10px; }
+.fl-root .sd-file > header .fl-button { flex: none; height: 28px; padding: 0 10px; }
+.rv-files > .lc-root:first-child { margin: 0 -6px 6px; }
+.rv-files .lc-root section { margin-top: 0; }
+.rv-files > ul .rv-file > svg { flex: none; width: 15px; height: 15px; color: var(--fl-muted); }
+.rv-group .rv-counts { margin-right: 2px; }

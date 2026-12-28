@@ -11,6 +11,7 @@ mod edit_event;
 pub mod file_changes;
 pub mod folder;
 pub mod folder_changes;
+mod git_actions;
 mod handoffs;
 pub mod impact;
 mod impact_patch;
@@ -77,6 +78,7 @@ pub fn configure<R: Runtime>(
         .manage(confirmation)
         .manage(commands::SearchSessions::default())
         .manage(ask::AskSessions::default())
+        .manage(git_actions::Discards::default())
         .manage(selection)
         .manage(Arc::clone(&pty))
         .manage(
@@ -152,6 +154,12 @@ pub fn configure<R: Runtime>(
             handoffs::read_handoff,
             commands::folder_changes,
             commands::read_diff,
+            git_actions::read_changes,
+            git_actions::stage_changes,
+            git_actions::unstage_changes,
+            git_actions::discard_changes,
+            git_actions::undo_discard,
+            git_actions::commit_changes,
             commands::read_agent_usage,
             commands::set_usage_source,
             commands::list_mcp_servers,

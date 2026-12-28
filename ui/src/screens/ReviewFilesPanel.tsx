@@ -1,18 +1,24 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { BranchGroups } from "../branchTrail";
 import { count } from "../format";
 import { BranchIcon, ChevronDownIcon, IconButton, MenuButton, Pane, RefreshIcon } from "../kit";
 import type { MenuItem } from "../kit";
 import { ReviewNotice, branchName, readinessOf, useReview } from "./ReviewContext";
-import { LineCounts, ReviewFiles } from "./ReviewFiles";
+import { ChangeDialog } from "./ChangeDialog";
+import type { ChangeView } from "./ChangeDialog";
+import { LocalChanges } from "./LocalChanges";
+import { LineCounts, ReviewFiles, TRUNCATED_TIP } from "./ReviewFiles";
+import { useLocalChanges } from "./useLocalChanges";
 import { useStepKeys } from "./useStepKeys";
 
-export function ReviewFilesPanel({ branches, onBranch }: { branches: BranchGroups; onBranch: (name: string) => void }) {
+export function ReviewFilesPanel({ branches, onBranch, view }: { branches: BranchGroups; onBranch: (name: string) => void; view: ChangeView }) {
   const review = useReview();
   const { diff, report, choices, unreadable, choice, base, files, selection, notes, step, reload } = review;
   const root = useRef<HTMLDivElement>(null);
   useStepKeys(step, root);
   const isReady = readinessOf(review) === "ready";
+
+  const hasLocal = review.worktree !== undefined && review.branch === undefined && choice?.kind !== "folder";
 
   const worktreeItems: MenuItem[] = [
     ...choices.map((item) => {
@@ -36,27 +42,24 @@ export function ReviewFilesPanel({ branches, onBranch }: { branches: BranchGroup
     <div ref={root} className="rv-panel">
       <Pane
         title="Thay đổi"
-        bar={
+        bar={<>
           <MenuButton label="So sánh" className="fl-scope rv-compare" tip={choice?.path} items={worktreeItems} onPick={review.onWorktree}>
             <BranchIcon />
             <b>{review.title ?? "Chọn worktree"}</b>
             {choice && <span>← {base}</span>}
             <ChevronDownIcon />
           </MenuButton>
-        }
+          <IconButton label="Đọc lại" onClick={reload} disabled={diff.isBusy}><RefreshIcon /></IconButton>
+        </>}
       >
         {isReady ? (
           <>
-            <div className="rv-summary">
+            {!hasLocal && <div className="rv-summary">
               <span role="status">{report ? `${count(files.length)} tệp` : diff.isBusy ? "Đang đọc" : ""}</span>
               {report && <LineCounts added={total("added")} removed={total("removed")} />}
-              {report?.truncated && <span className="rv-warn" data-tip="Tệp chưa hiện nằm trong Không hiện, tệp cuối có thể thiếu dòng">Đã cắt ở 1 MB</span>}
-              <i />
-              <IconButton label="Đọc lại" onClick={reload} disabled={diff.isBusy}>
-                <RefreshIcon />
-              </IconButton>
-            </div>
-            <ReviewFiles branches={branches} branch={review.branch} onBranch={onBranch} files={files} omitted={report?.omitted ?? []} current={selection?.path} notedCount={(path) => notes.comments.filter((item) => item.path === path).length} onOpen={review.openFile} />
+              {report?.truncated && <span className="rv-warn" data-tip={TRUNCATED_TIP}>Đã cắt ở 1 MB</span>}
+            </div>}
+            <ReviewFiles isTruncated={!!report?.truncated} lead={hasLocal && <WorkingChanges key={choice?.path} worktree={review.worktree!} path={choice?.path ?? review.worktree!} version={diff.data} view={view} onWritten={reload} />} base={base} branches={branches} branch={review.branch} onBranch={onBranch} files={files} omitted={report?.omitted ?? []} current={selection?.path} notedCount={(path) => notes.comments.filter((item) => item.path === path).length} onOpen={review.openFile} />
           </>
         ) : (
           <div className="rv-notice" aria-busy={readinessOf(review) === "loading"}>
@@ -66,4 +69,13 @@ export function ReviewFilesPanel({ branches, onBranch }: { branches: BranchGroup
       </Pane>
     </div>
   );
+}
+
+function WorkingChanges({ worktree, path, version, view, onWritten }: { worktree: string; path: string; version: unknown; view: ChangeView; onWritten: () => void }) {
+  const state = useLocalChanges(worktree, path, version, onWritten);
+  const [opened, setOpened] = useState<string>();
+  return <>
+    <LocalChanges state={state} opened={opened} onOpen={setOpened} />
+    {opened && <ChangeDialog {...view} state={state} opened={opened} onOpen={setOpened} onClose={() => setOpened(undefined)} />}
+  </>;
 }

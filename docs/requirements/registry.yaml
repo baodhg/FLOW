@@ -415,7 +415,7 @@ requirements:
       - Ghi nhận xét vào dòng và gửi thành yêu cầu mới cho agent của worktree đó, cả từ hộp xem diff của một phiên
       - Người dùng duyệt ngày 2026-12-25: xem trước yêu cầu, chọn rõ phiên nhận khi có nhiều agent cùng cây; kiểm lại phiên còn sống và đúng cây trước khi gửi; lỗi dán hoặc gửi không báo thành công và không tự gửi lại.
       - Trạng thái agent dừng, kết quả kiểm tra do người dùng ghi nhận cùng bằng chứng và người dùng duyệt diff được giữ riêng trong bộ nhớ; thay đổi commit hoặc metadata tệp làm mất hiệu lực kết quả cũ. Gửi nhận xét không xoá nhận xét; đọc lại diff để so sánh sau lần sửa.
-      - Không tự commit, push hay mở PR; người dùng tự làm hoặc bấm từng việc
+      - Không tự commit, push hay mở PR; người dùng tự làm hoặc bấm từng việc theo REQ-049
     evidence: [src/git.rs, tests/git.rs, desk/src/review.rs, desk/tests/ipc.rs, ui/src/screens/DiffPanel.tsx, ui/src/screens/CommentsPanel.tsx, ui/src/review.ts, ui/src/review.test.ts, ui/src/agentWorkflow.ts, ui/src/agentWorkflow.test.ts, ui/src/screens/AgentRequest.tsx, ui/src/screens/agentWorkflowScreens.test.ts]
 
   - id: REQ-034
@@ -632,3 +632,19 @@ requirements:
       - Phiên kết thúc vẫn xem được diff tới khi đóng phiên. Dữ liệu chỉ nằm trong bộ nhớ.
       - "Chưa có: gán thay đổi của lệnh shell cho phiên, biết phiên nào đã commit hoặc đổi nhánh, tách riêng agent con trong một phiên. Các phần này cần mở rộng REQ-036 và ADR-0016 trước khi làm."
     evidence: [desk/src/session_impact.rs, desk/src/session_impact/claude.rs, desk/src/session_impact/diff.rs, desk/src/impact.rs, desk/src/live_impact.rs, src/git.rs, tests/git.rs, ui/src/sessionDiff.ts, ui/src/sessionDiff.test.ts, ui/src/screens/SessionChanges.tsx]
+
+  - id: REQ-049
+    title: Làm các việc Git và PR ngay trong Desk
+    decision: agreed
+    source: "Người dùng ngày 2026-12-28 duyệt toàn bộ danh sách chức năng Git và diff, gồm ghi tại máy và nối remote, và nêu FLOW phải thay thế được các tác vụ đó; ghi ở ADR-0026. Điều kiện nhận do agent đề xuất"
+    milestone: later
+    delivery: partial
+    acceptance:
+      - Tách phần đã stage và chưa stage, nêu cả tệp Git đổi mà Desk không hiện nội dung, nhánh, số commit lệch với remote, việc đang dở và tệp xung đột.
+      - Stage và bỏ stage theo tệp, khối, dòng hoặc phần đã xác minh của một agent. Hai agent sửa hai dòng liền nhau thì chỉ dòng của agent được chọn vào stage, không đảo thứ tự dòng.
+      - Commit dùng tên tác giả, chữ ký và hook của người dùng. Nhánh hoặc nội dung đã stage khác bản vừa xem thì từ chối.
+      - Bỏ thay đổi phải hỏi lại và hoàn tác được. Tệp đã đổi tiếp sau khi bỏ thì từ chối hoàn tác để không ghi đè.
+      - Tệp giống bí mật không nằm trong Stage tất cả. Dòng đã che, dòng chưa rõ tác giả và tệp đoán theo giờ sửa không stage theo agent và được đếm.
+      - Mỗi việc chỉ chạy khi người dùng bấm. Không force push, không reset hard.
+      - "Chưa có: tạo và đổi nhánh, stash, merge, rebase, cherry-pick, revert, lịch sử commit, blame, xem thêm mã quanh khối, fetch, pull, push, tạo và merge PR, CI, nhận xét PR."
+    evidence: [src/git_write.rs, tests/git_write.rs, desk/src/git_actions.rs, desk/tests/ipc.rs, ui/src/localChanges.ts, ui/src/localChanges.test.ts, ui/src/diffAuthors.ts, ui/src/screens/LocalChanges.tsx, ui/src/screens/ChangeDialog.tsx, ui/src/screens/SessionCommit.tsx]

@@ -1,8 +1,9 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import type { DiffFile, DiffReport } from "../core";
 import type { BranchGroups, ListedBranch } from "../branchTrail";
 import { count } from "../format";
-import { BranchIcon, ChevronDownIcon, CommentIcon } from "../kit";
+import { BranchIcon, ChevronDownIcon, CommentIcon, FileIcon } from "../kit";
 import type { ReviewFile } from "./reviewFile";
 
 export const OMITTED_LABELS: Record<string, string> = {
@@ -17,6 +18,7 @@ export const OMITTED_LABELS: Record<string, string> = {
   size_limit: "Diff quá 1 MB",
   unreadable: "Không đọc được",
 };
+export const TRUNCATED_TIP = "Tệp chưa hiện nằm trong Không hiện, tệp cuối có thể thiếu dòng";
 const STATUS = {
   added: { letter: "A", name: "Đã thêm" },
   modified: { letter: "M", name: "Đã sửa" },
@@ -72,6 +74,9 @@ function BranchList({ label, branches, branch, onBranch }: { label: string; bran
 }
 
 interface ReviewFilesProps {
+  lead?: ReactNode;
+  isTruncated: boolean;
+  base: string;
   branches: BranchGroups;
   branch: string | undefined;
   onBranch: (name: string) => void;
@@ -82,12 +87,14 @@ interface ReviewFilesProps {
   onOpen: (path: string) => void;
 }
 
-export function ReviewFiles({ branches, branch, onBranch, files, omitted, current, notedCount, onOpen }: ReviewFilesProps) {
+export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranch, files, omitted, current, notedCount, onOpen }: ReviewFilesProps) {
   const [showsBranches, setShowsBranches] = useState(true);
   const [showsOthers, setShowsOthers] = useState(false);
+  const [showsFiles, setShowsFiles] = useState(true);
   const [showsOmitted, setShowsOmitted] = useState(false);
   return (
     <div className="rv-files">
+      {lead}
       {branches.passed.length + branches.others.length > 0 && (
         <section>
           <button type="button" className="rv-group" aria-expanded={showsBranches} onClick={() => setShowsBranches(!showsBranches)}>
@@ -110,17 +117,27 @@ export function ReviewFiles({ branches, branch, onBranch, files, omitted, curren
           )}
         </section>
       )}
-      {files.length > 0 && (
+      {files.length > 0 && lead && (
+        <button type="button" className="rv-group" aria-expanded={showsFiles} onClick={() => setShowsFiles(!showsFiles)}>
+          <ChevronDownIcon />
+          <b>So với {base}</b>
+          {isTruncated && <span className="rv-warn" data-tip={TRUNCATED_TIP}>Đã cắt ở 1 MB</span>}
+          <LineCounts added={files.reduce((sum, { added }) => sum + added, 0)} removed={files.reduce((sum, { removed }) => sum + removed, 0)} />
+          <em>{count(files.length)}</em>
+        </button>
+      )}
+      {files.length > 0 && (showsFiles || !lead) && (
         <ul aria-label="Tệp thay đổi">
           {files.map(({ file, added, removed }) => {
             const noted = notedCount(file.path);
             return (
               <li key={file.path}>
                 <button type="button" className="rv-file" aria-current={file.path === current || undefined} onClick={() => onOpen(file.path)}>
-                  <StatusLetter file={file} />
+                  <FileIcon />
                   <PathName path={file.path} />
                   {noted > 0 && <em data-tip={`${noted} nhận xét`}><CommentIcon />{noted}</em>}
                   <LineCounts added={added} removed={removed} />
+                  <StatusLetter file={file} />
                 </button>
               </li>
             );
