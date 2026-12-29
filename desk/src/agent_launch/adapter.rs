@@ -94,6 +94,7 @@ pub(crate) struct Adapter {
     pub default_provider: Option<&'static str>,
     pub(super) options: Option<LaunchOptions>,
     pub hook_path: Option<&'static str>,
+    pub failure_hook: Option<&'static str>,
     pub probe: Option<ModelProbe>,
     pub(super) resume: Option<fn(&str) -> Vec<String>>,
     pub mcp: Option<McpDelivery>,
@@ -227,6 +228,11 @@ impl Family {
             let adapter = family.adapter();
             Some((adapter.program, adapter.hook_path?))
         })
+    }
+
+    pub(crate) fn failure_hook(program: &str) -> Option<&'static str> {
+        let family = Self::ALL.iter().find(|family| family.name() == program)?;
+        family.adapter().failure_hook
     }
 
     pub(crate) fn mcp_delivery(self) -> Option<McpDelivery> {
@@ -520,6 +526,7 @@ mod tests {
         default_provider: None,
         options: None,
         hook_path: None,
+        failure_hook: None,
         probe: None,
         resume: None,
         mcp: Some(McpDelivery::JsonFile { flag: "--tools" }),

@@ -51,19 +51,22 @@ fn edit_frame(payload: &Value) -> Option<Value> {
     )
 }
 
+fn channel_frame(payload: &Value) -> Option<Value> {
+    let name = match payload["hook_event_name"].as_str()? {
+        "PreToolUse" | "PostToolUse" => return edit_frame(payload),
+        "Stop" | "StopFailure" => "Stop",
+        "UserPromptSubmit" => "UserPromptSubmit",
+        _ => return None,
+    };
+    Some(json!({"hook_event_name":name,"session_id":payload["session_id"]}))
+}
+
 pub(crate) fn forward_claude(session: &str, payload: &Value) -> io::Result<()> {
     let Some(folder) = std::env::var_os("FLOW_CLAUDE_IMPACT").filter(|s| !s.is_empty()) else {
         return Ok(());
     };
-    let frame = match payload["hook_event_name"].as_str() {
-        Some("PreToolUse" | "PostToolUse") => match edit_frame(payload) {
-            Some(frame) => frame,
-            None => return Ok(()),
-        },
-        Some(name @ ("Stop" | "UserPromptSubmit")) => {
-            json!({"hook_event_name":name,"session_id":payload["session_id"]})
-        }
-        _ => return Ok(()),
+    let Some(frame) = channel_frame(payload) else {
+        return Ok(());
     };
     let mut socket = UnixStream::connect(Path::new(&folder).join("impact"))?;
     authenticate(&socket, server())?;
@@ -641,11 +644,14 @@ mod tests {
             desk.edit(&mut b, "1", "a.txt", ["one", "two"], "one\n")
                 .is_err()
         );
-        a.event(&json!({"hook_event_name":"Stop","session_id":FIRST}))
-            .unwrap();
+        let failed =
+            json!({"hook_event_name":"StopFailure","session_id":FIRST,"error":"rate_limit"});
+        a.event(&super::channel_frame(&failed).unwrap()).unwrap();
         desk.edit(&mut b, "2", "a.txt", ["one", "two"], "two\n")
             .unwrap();
         assert_eq!(desk.diff(2).files[0].added, [row(1, "two")]);
+        let asked = json!({"hook_event_name":"PermissionRequest","session_id":FIRST});
+        assert!(super::channel_frame(&asked).is_none());
     }
 
     #[test]

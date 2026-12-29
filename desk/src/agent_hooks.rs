@@ -67,7 +67,7 @@ impl HookConfiguration {
                     status: "error".to_owned(),
                     error: valid_shape(&value).err(),
                 },
-                Ok(value) if has_all_flow_hooks(&value, &self.executable) => HookStatus {
+                Ok(value) if has_all_flow_hooks(&value, agent, &self.executable) => HookStatus {
                     agent: agent.to_owned(),
                     status: "installed".to_owned(),
                     error: None,
@@ -121,10 +121,10 @@ impl HookConfiguration {
             )));
         }
         if installed {
-            add_flow_hooks(&mut value, &self.executable).map_err(|error| {
+            add_flow_hooks(&mut value, agent, &self.executable).map_err(|error| {
                 std::io::Error::other(format!("cannot update {}: {error}", path.display()))
             })?;
-        } else if !remove_flow_hooks(&mut value) {
+        } else if !remove_flow_hooks(&mut value, agent) {
             return Ok(self.status(agent));
         }
         if !installed
@@ -177,9 +177,14 @@ fn hook_group(command: &str) -> Value {
     serde_json::json!({"matcher":"", "hooks":[{"type":"command", "command": command}]})
 }
 
-fn flow_hooks(executable: &Path) -> impl Iterator<Item = (&'static str, Value)> {
+fn hook_events(agent: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
+    let failure = Family::failure_hook(agent).map(|name| (name, "waiting"));
+    HOOK_EVENTS.into_iter().chain(failure)
+}
+
+fn flow_hooks(agent: &str, executable: &Path) -> impl Iterator<Item = (&'static str, Value)> {
     let program = shell_quote(&executable.to_string_lossy());
-    HOOK_EVENTS.into_iter().map(move |(name, event)| {
+    hook_events(agent).map(move |(name, event)| {
         let command = format!("[ ! -x {program} ] || {program} {HOOK_FLAG} {event}");
         (name, hook_group(&command))
     })
@@ -208,8 +213,8 @@ fn is_quoted(word: &str) -> bool {
         .is_some_and(|inner| !inner.replace("'\\''", "").contains('\''))
 }
 
-fn has_all_flow_hooks(value: &Value, executable: &Path) -> bool {
-    flow_hooks(executable).all(|(name, group)| {
+fn has_all_flow_hooks(value: &Value, agent: &str, executable: &Path) -> bool {
+    flow_hooks(agent, executable).all(|(name, group)| {
         value["hooks"][name]
             .as_array()
             .is_some_and(|entries| entries.contains(&group))
@@ -234,7 +239,7 @@ fn valid_shape(value: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn add_flow_hooks(value: &mut Value, executable: &Path) -> std::io::Result<()> {
+fn add_flow_hooks(value: &mut Value, agent: &str, executable: &Path) -> std::io::Result<()> {
     let Some(root) = value.as_object_mut() else {
         return Err(std::io::Error::other(
             "agent hook configuration must be a JSON object",
@@ -244,7 +249,7 @@ fn add_flow_hooks(value: &mut Value, executable: &Path) -> std::io::Result<()> {
     let Some(hook_map) = hooks.as_object_mut() else {
         return Err(std::io::Error::other("the hooks field must be an object"));
     };
-    for (name, group) in flow_hooks(executable) {
+    for (name, group) in flow_hooks(agent, executable) {
         let list = hook_map
             .entry(name)
             .or_insert_with(|| serde_json::json!([]));
@@ -282,12 +287,12 @@ fn matching_backup(path: &Path, current_without_flow: &Value) -> std::io::Result
     Ok(None)
 }
 
-fn remove_flow_hooks(value: &mut Value) -> bool {
+fn remove_flow_hooks(value: &mut Value, agent: &str) -> bool {
     let Some(hooks) = value.get_mut("hooks").and_then(Value::as_object_mut) else {
         return false;
     };
     let mut removed = false;
-    for (name, _) in HOOK_EVENTS {
+    for (name, _) in hook_events(agent) {
         let Some(entries) = hooks.get_mut(name).and_then(Value::as_array_mut) else {
             continue;
         };
@@ -644,8 +649,7 @@ pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()
         Some(Value::String(id)) if is_session_id(id) => source.map(|_| id.clone()),
         _ => Some(REDACTED.to_owned()),
     };
-    if matches!(event, "tool_progress" | "working" | "done")
-        && family == Some("claude")
+    if family == Some("claude")
         && let Err(error) = crate::session_impact::forward_claude(&session, &payload)
     {
         eprintln!("Claude file change not verified: {error}");
@@ -668,6 +672,8 @@ fn question_from_payload(value: &Value) -> Option<String> {
         .get("message")
         .or_else(|| value.get("prompt"))
         .or_else(|| value.get("reason"))
+        .or_else(|| value.get("last_assistant_message"))
+        .or_else(|| value.get("error"))
         .map(|value| {
             value
                 .as_str()
@@ -1141,6 +1147,49 @@ mod tests {
         fs::write(&program, "#!/bin/sh\necho \"$@\"\nexit 3\n").unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(run(), (Some(3), "--flow-agent-hook done\n".to_owned()));
+    }
+
+    #[test]
+    fn lượt_dừng_vì_lỗi_api_thì_claude_báo_chờ_kèm_nguyên_nhân_codex_không_có_sự_kiện_này() {
+        let home = tempdir().unwrap();
+        let config = HookConfiguration::new(home.path().into(), "/flow".into());
+        let hooks = |agent: &str| {
+            config.set(agent, true).unwrap();
+            let value: serde_json::Value =
+                serde_json::from_slice(&fs::read(config.path(agent).unwrap()).unwrap()).unwrap();
+            value["hooks"].clone()
+        };
+        assert_eq!(
+            hooks("claude")["StopFailure"][0]["hooks"][0]["command"],
+            "[ ! -x '/flow' ] || '/flow' --flow-agent-hook waiting"
+        );
+        assert!(hooks("codex").get("StopFailure").is_none());
+        assert_eq!(config.set("claude", false).unwrap().status, "missing");
+        let left = fs::read_to_string(config.path("claude").unwrap()).unwrap();
+        assert!(!left.contains("StopFailure"));
+
+        let failure = |extra: serde_json::Value| {
+            let mut payload = serde_json::json!({"hook_event_name":"StopFailure"});
+            payload
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            question_from_payload(&payload).unwrap()
+        };
+        assert_eq!(
+            failure(
+                serde_json::json!({"error":"billing_error","last_assistant_message":"Plan ended"})
+            ),
+            "Plan ended"
+        );
+        assert_eq!(
+            failure(serde_json::json!({"error":"rate_limit"})),
+            "rate_limit"
+        );
+        let hidden = failure(
+            serde_json::json!({"last_assistant_message":"API_KEY=sk-example-secret-1234567890"}),
+        );
+        assert!(!hidden.contains("sk-example"));
     }
 
     #[test]

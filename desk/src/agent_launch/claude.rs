@@ -40,6 +40,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
         inline_config: None,
     }),
     hook_path: Some(".claude/settings.json"),
+    failure_hook: Some("StopFailure"),
     probe: Some(ModelProbe::Program {
         variable: PROFILE_DIRECTORY,
         run: model_catalog::probe_claude,
