@@ -616,11 +616,12 @@ requirements:
   - id: REQ-048
     title: Bấm vào một agent luôn thấy nó làm ở đâu và đã gây ra diff gì
     decision: agreed
-    source: "Người dùng ngày 2026-12-26 nêu hai phiên trên cùng nhánh thì bấm phiên nào phải theo diff của phiên đó, ngày 2026-12-28 nhắc lại là nguyên tắc nghiệp vụ và đồng ý ghi thành yêu cầu cùng các tiêu chí dưới đây, cùng ngày nêu ca ba agent một cây hai nhánh và duyệt nhật ký riêng theo nhánh, rồi giao sửa việc tệp đã xác minh vẫn bị đoán cho agent khác"
+    source: "Người dùng ngày 2026-12-26 nêu hai phiên trên cùng nhánh thì bấm phiên nào phải theo diff của phiên đó, ngày 2026-12-28 nhắc lại là nguyên tắc nghiệp vụ và đồng ý ghi thành yêu cầu cùng các tiêu chí dưới đây, cùng ngày nêu ca ba agent một cây hai nhánh và duyệt nhật ký riêng theo nhánh, rồi giao sửa việc tệp đã xác minh vẫn bị đoán cho agent khác; ngày 2026-12-29 duyệt tách phần đoán khỏi phần của agent và đặt nút cài hook tại bảng"
     milestone: later
     delivery: partial
     acceptance:
       - Phiên nào trong cây Git cũng có bảng Theo phiên với tên phiên, nhánh hiện tại, tệp và số dòng, kể cả khi agent không có kênh báo sửa tệp.
+      - Tệp chỉ gán theo giờ sửa không trình bày như phần của phiên; nằm nhóm riêng và không cộng vào tổng. Phiên Claude chưa cài hook thì nêu chưa theo dõi và cài được hook ngay tại đó.
       - Nhiều phiên hoặc agent con chạy cùng lúc trên một nhánh thì mỗi phiên chỉ nhận dòng của mình khi sửa bằng công cụ sửa tệp, kể cả sửa song song, sửa từ thư mục con và sau khi mở hội thoại mới.
       - Lệnh shell, công cụ định dạng hoặc người sửa tệp không làm mất dấu tác giả của các dòng còn nguyên. Các dòng đó được đánh dấu chưa rõ tác giả, không gán cho phiên.
       - Cây đổi nhánh giữa chừng thì mỗi nhánh giữ tác giả riêng. Quay lại nhánh cũ vẫn thấy đúng dòng của từng phiên. Thay đổi chưa commit đi theo sang nhánh mới.

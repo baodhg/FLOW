@@ -629,7 +629,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const resizeRight = (width: number) => setRight(width < RIGHT_CLOSE ? { ...right, isOpen: false } : { ...right, isOpen: true, width: clamp(width, RIGHT_MIN, RIGHT_MAX) });
   const comments = review.notesOf(notesKey(reviewKey(selected ?? "", viewed), modeOf(selected, viewed))).comments.length;
 
-  const gitView = { modelServer, mode: diffMode, onMode: setDiffMode, ...places, notes: review, agents: sessions, onCompose: (request: Request) => { setGit(undefined); compose(request); }, seen, onSeen: (key: string, mark: string | undefined) => setSeen((all) => ({ ...all, [key]: mark })) };
+  const gitView = { modelServer, mode: diffMode, onMode: setDiffMode, ...places, notes: review, agents: sessions, onCompose: (request: Request) => { setGit(undefined); compose(request); }, onNewAgent: (worktree: string) => { const tree = choices.find(({ id }) => id === worktree); if (tree) askAgent(tree); }, seen, onSeen: (key: string, mark: string | undefined) => setSeen((all) => ({ ...all, [key]: mark })) };
   const treeChanges = () => isFolderAt(selected) ? folderChanges(selected!) : <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} onGit={setGit} hasGitButton={!diffGroup} view={gitView} />;
   return (
     <div ref={frame} className="ws-view">

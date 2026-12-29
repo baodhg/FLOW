@@ -298,10 +298,22 @@ test("nêu lỗi Git đúng cây khi chưa đối chiếu và giữ nguyên văn
   }
 });
 
-test("Theo phiên xếp tệp bên trong nhánh của nó, hàng nhánh thu mở được và nêu tên đầy đủ", () => {
-  const source = { id: 3, name: "claude", branch: "feat/fix-login", path: TREE, worktree: "tree-1", isTracked: false, peers: [] };
+const sectionOf = (markup: string, label: string) => markup.match(new RegExp(`<section class="ws-branch"[^>]* aria-label="${label}">(.*?)</section>`))?.[1];
+const changesOf = (peers: Props[], isTracked: boolean) => {
+  const source = { id: 3, name: peers[0]!.name, branch: "feat/fix-login", path: TREE, worktree: "tree-1", isTracked, peers };
   const branch = { worktree: TREE, files: [{ path: "src/app.ts", status: "modified", sessions: [3], reason: null }], files_error: null, error: null, files_omitted: 0 };
-  const markup = draw(screens.SessionChanges, { branches: [branch], active: source, others: [], included: [], toggle: nothing, onSession: nothing, onGit: nothing, view: { seen: {} }, children: null });
-  const [, inside] = markup.match(/<section class="ws-branch" aria-label="Nhánh feat\/fix-login">(.*?)<\/section>/)!;
+  return draw(screens.SessionChanges, { branches: [branch], active: source, others: [], included: [], toggle: nothing, onSession: nothing, onGit: nothing, view: { seen: {} }, children: null });
+};
+
+test("Theo phiên xếp tệp bên trong nhánh của nó, hàng nhánh thu mở được và nêu tên đầy đủ", () => {
+  const inside = sectionOf(changesOf([{ id: 3, name: "claude", family: "claude" }], true), "Nhánh feat/fix-login");
   assert.match(inside!, /^<button[^>]*aria-expanded="true"[^>]*>.*aria-label="Nhánh đang đứng".*<strong[^>]*>feat\/fix-login<\/strong>.*1 tệp.*<\/button><div class="rv-files"><ul><li[^>]*>.*app\.ts/);
+});
+
+test("agent không báo lần sửa thì tệp đoán nằm nhóm riêng, không tính là phần của agent", () => {
+  const markup = changesOf([{ id: 3, name: "agy", family: "antigravity" }], false);
+  assert.doesNotMatch(sectionOf(markup, "Nhánh feat/fix-login")!, /app\.ts|1 tệp/);
+  assert.match(sectionOf(markup, "Theo giờ sửa")!, /1 tệp.*app\.ts/);
+  assert.match(markup, /class="ws-tracking".*agy không báo lần sửa tệp/);
+  assert.doesNotMatch(markup, /Cài hook/);
 });

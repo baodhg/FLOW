@@ -42,6 +42,7 @@ export interface GitView extends ChangeView {
   onCompose: (request: AgentRequest) => void;
   seen: Record<string, string | undefined>;
   onSeen: (key: string, mark: string | undefined) => void;
+  onNewAgent: (worktree: string) => void;
 }
 
 interface Props {
@@ -144,7 +145,7 @@ function TreeScope({ state, view, bar, tool, onTool, opened, onOpen, onConflict,
 function SessionScope({ source, status, state, view, bar, tool, onTool, opened, onOpen, onConflict, onClose, onSession }: ScopeProps & { source: DiffSource; status?: BranchStatus; onSession: (id: number) => void }) {
   const [readGit] = useState(() => shareDiffReads((tree) => readDiff(tree, "since_start")));
   const isSeen = (key: string, row: Parameters<typeof seenMark>[0]) => isRowSeen(view.seen, source, key, row);
-  const files = useSessionFiles({ source, branch: status, readGit, local: state, places: view, isSeen, opened, onOpen, onSession, onLeave: onClose });
+  const files = useSessionFiles({ source, branch: status, readGit, local: state, places: view, isSeen, opened, onOpen, onSession, onNewAgent: view.onNewAgent, onLeave: onClose });
   const own = useOwnCommit(state, source, files.guessed);
   useFirst(opened, files.isReady && state.data ? (files.entries.find(({ row }) => row.verified?.added.length || row.verified?.removed.length) ?? files.entries[0])?.key : undefined, onOpen);
   return <SessionDiff bar={bar} isReady={files.isReady} source={source} entries={files.entries} opened={opened} onOpen={onOpen} onClose={onClose} loadGit={files.loadGit} toolsOf={(row, place) => files.rowTools(row, place, "head")}

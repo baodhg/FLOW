@@ -56,7 +56,7 @@ function SessionSection({ source, refresh, branch, readGit, actions, onSession, 
   const { id, name, path, worktree } = source;
   const [tool, setTool] = useState<Tool>();
   const local = useLocalChanges(worktree, path, revisionOf(source, branch, refresh), undefined, view.modelServer);
-  const files = useSessionFiles({ source, refresh, branch, readGit, local, places: view, onSession, isSeen: (key, row) => isRowSeen(view.seen, source, key, row), onOpen: (key) => onGit({ worktree, scope: id, key }) });
+  const files = useSessionFiles({ source, refresh, branch, readGit, local, places: view, onSession, onNewAgent: view.onNewAgent, isSeen: (key, row) => isRowSeen(view.seen, source, key, row), onOpen: (key) => onGit({ worktree, scope: id, key }) });
   const own = useOwnCommit(local, source, files.guessed);
   return <section className="ws-session-source" aria-label={`${name} #${id}`}>
     <header><strong>{name} #{id}</strong><span data-tip={path}>{path.slice(path.lastIndexOf("/") + 1)}</span>{actions}</header>
