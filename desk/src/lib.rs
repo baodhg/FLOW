@@ -170,6 +170,7 @@ pub fn configure<R: Runtime>(
             git_actions::read_version,
             git_actions::read_image,
             git_actions::read_blame,
+            git_actions::read_file_diff,
             git_actions::read_pull_request,
             git_actions::read_pull_watch,
             git_actions::set_pull_watch,

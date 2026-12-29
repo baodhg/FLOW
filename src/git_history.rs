@@ -1,15 +1,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{ErrorKind, Read};
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, ErrorCode, Result, require};
-use crate::git::{DiffReport, OmittedFile, diff_between, read};
+use crate::git::{DiffReport, OmittedFile, diff_between, diff_of, read};
 use crate::process::{EMPTY_TREE, run_git, run_git_as_user};
-use crate::workspace::{REDACTED, diff_skip_reason, is_config_path, read_file, secret_lines};
+use crate::workspace::{
+    REDACTED, diff_skip_reason, is_config_path, read_file, read_new_text, secret_lines,
+    secret_skip_reason,
+};
 
 const FIELD: char = '\u{1f}';
 pub const MAX_COMMITS: usize = 2000;
@@ -177,28 +180,80 @@ pub fn commit_detail(
     })
 }
 
-pub fn file_version(worktree: &Path, path: &str, version: &FileVersion) -> Result<FileText> {
-    plain_path(path)?;
-    let refuse = |reason: &str| {
-        Error::new(
-            ErrorCode::InvalidArgument,
-            format!("{path:?} is not shown: {reason}"),
-        )
+pub fn file_diff(
+    worktree: &Path,
+    path: &str,
+    before: Option<&FileVersion>,
+    after: &FileVersion,
+    ignores_whitespace: bool,
+) -> Result<DiffReport> {
+    open_path(path)?;
+    let old = match before {
+        None => Some(EMPTY_TREE.to_owned()),
+        Some(FileVersion::Staged) if matches!(after, FileVersion::Worktree) => None,
+        Some(FileVersion::Worktree | FileVersion::Staged) => {
+            return Err(Error::new(
+                ErrorCode::InvalidArgument,
+                "these two versions cannot be compared",
+            ));
+        }
+        Some(version) => revision_of(worktree, version)?,
     };
-    if let Some(reason) = diff_skip_reason(path) {
-        return Err(refuse(reason));
+    let new = match after {
+        FileVersion::Worktree => None,
+        FileVersion::Staged => Some("--cached".to_owned()),
+        version => revision_of(worktree, version)?,
+    };
+    let mut sides = Vec::new();
+    if ignores_whitespace {
+        sides.push("--ignore-all-space");
     }
-    let Some(object) = object_of(worktree, path, version)? else {
+    if matches!(after, FileVersion::Staged) {
+        sides.extend(new.as_deref().into_iter().chain(old.as_deref()));
+    } else {
+        sides.extend(old.as_deref().into_iter().chain(new.as_deref()));
+    }
+    let base = old.as_deref().unwrap_or("index");
+    let has_untracked = matches!(after, FileVersion::Worktree);
+    diff_of(worktree, base, base, &sides, has_untracked, Some(path))
+}
+
+fn refused(path: &str, reason: &str) -> Error {
+    Error::new(
+        ErrorCode::InvalidArgument,
+        format!("{path:?} is not shown: {reason}"),
+    )
+}
+
+fn open_path(path: &str) -> Result<()> {
+    plain_path(path)?;
+    secret_skip_reason(path).map_or(Ok(()), |reason| Err(refused(path, reason)))
+}
+
+pub fn file_version(worktree: &Path, path: &str, version: &FileVersion) -> Result<FileText> {
+    open_path(path)?;
+    let text = if let Some(object) = object_of(worktree, path, version)? {
+        read(worktree, &["cat-file", "blob", &object])?
+    } else if diff_skip_reason(path).is_none() {
         let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
         let (file, redacted_lines) = read_file(Path::new(top.trim_end_matches('\n')), path)?;
         return Ok(FileText {
             lines: file.lines,
             redacted_lines,
         });
+    } else {
+        let place = format!(":(top,literal){path}");
+        let mut args = vec!["ls-files", "--cached", "--others", "--exclude-standard"];
+        args.extend(["--", &place]);
+        let known = read(worktree, &args)?;
+        require(!known.is_empty(), ErrorCode::InvalidArgument, || {
+            format!("{path:?} is not shown: ignored by the repository")
+        })?;
+        let file = disk_file(worktree, path)?.ok_or_else(|| refused(path, "not_found"))?;
+        read_new_text(&file).map_err(|reason| refused(path, &reason.to_string()))?
     };
-    let text = read(worktree, &["cat-file", "blob", &object])?;
     if text.contains('\0') {
-        return Err(refuse("not_text"));
+        return Err(refused(path, "not_text"));
     }
     let mut lines = text.lines().map(str::to_owned).collect::<Vec<_>>();
     let shown = text.lines().collect::<Vec<_>>();
@@ -218,8 +273,25 @@ pub fn file_version(worktree: &Path, path: &str, version: &FileVersion) -> Resul
     })
 }
 
-fn object_of(worktree: &Path, path: &str, version: &FileVersion) -> Result<Option<String>> {
-    let revision = match version {
+fn disk_file(worktree: &Path, path: &str) -> Result<Option<PathBuf>> {
+    let unreadable = |error: std::io::Error| {
+        Error::new(ErrorCode::WorkspaceUnreadable, "cannot read the file").caused_by(error)
+    };
+    let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
+    let top = Path::new(top.trim_end_matches('\n')).canonicalize();
+    let file = top.map_err(unreadable)?.join(path);
+    let real = match file.canonicalize() {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        real => real.map_err(unreadable)?,
+    };
+    if real != file || !file.is_file() {
+        return Err(refused(path, "not_a_file"));
+    }
+    Ok(Some(file))
+}
+
+fn revision_of(worktree: &Path, version: &FileVersion) -> Result<Option<String>> {
+    Ok(Some(match version {
         FileVersion::Worktree => return Ok(None),
         FileVersion::Staged => ":0".to_owned(),
         FileVersion::Commit { commit } => commit_id(worktree, commit)?,
@@ -234,21 +306,16 @@ fn object_of(worktree: &Path, path: &str, version: &FileVersion) -> Result<Optio
             })?;
             tip.trim_end().to_owned()
         }
-    };
-    Ok(Some(format!("{revision}:{path}")))
+    }))
+}
+
+fn object_of(worktree: &Path, path: &str, version: &FileVersion) -> Result<Option<String>> {
+    let revision = revision_of(worktree, version)?;
+    Ok(revision.map(|revision| format!("{revision}:{path}")))
 }
 
 pub fn image_version(worktree: &Path, path: &str, version: &FileVersion) -> Result<Option<Image>> {
-    plain_path(path)?;
-    let refuse = |reason: &str| {
-        Error::new(
-            ErrorCode::InvalidArgument,
-            format!("{path:?} is not shown: {reason}"),
-        )
-    };
-    if let Some(reason) = diff_skip_reason(path) {
-        return Err(refuse(reason));
-    }
+    open_path(path)?;
     let unreadable = |error: anyhow::Error| {
         Error::new(ErrorCode::WorkspaceUnreadable, "cannot read the image").caused_by(error)
     };
@@ -260,7 +327,7 @@ pub fn image_version(worktree: &Path, path: &str, version: &FileVersion) -> Resu
         let blob = blob.trim_end();
         let size = read(worktree, &["cat-file", "-s", blob])?;
         if size.trim_end().parse().unwrap_or(u64::MAX) > MAX_IMAGE_BYTES {
-            return Err(refuse("too_large"));
+            return Err(refused(path, "too_large"));
         }
         let args = ["cat-file", "blob", blob];
         let done = run_git_as_user(&args, worktree, IMAGE_LIMIT, &[], &[]).map_err(unreadable)?;
@@ -269,26 +336,19 @@ pub fn image_version(worktree: &Path, path: &str, version: &FileVersion) -> Resu
         })?;
         done.stdout
     } else {
-        let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
-        let top = Path::new(top.trim_end_matches('\n')).canonicalize();
-        let file = top.map_err(|error| unreadable(error.into()))?.join(path);
-        let real = match file.canonicalize() {
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-            real => real.map_err(|error| unreadable(error.into()))?,
+        let Some(file) = disk_file(worktree, path)? else {
+            return Ok(None);
         };
-        if real != file || !file.is_file() {
-            return Err(refuse("not_a_file"));
-        }
         let mut bytes = Vec::new();
         fs::File::open(&file)
             .and_then(|source| source.take(MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes))
             .map_err(|error| unreadable(error.into()))?;
         if bytes.len() as u64 > MAX_IMAGE_BYTES {
-            return Err(refuse("too_large"));
+            return Err(refused(path, "too_large"));
         }
         bytes
     };
-    let media_type = media_type(&bytes).ok_or_else(|| refuse("not an image"))?;
+    let media_type = media_type(&bytes).ok_or_else(|| refused(path, "not an image"))?;
     Ok(Some(Image { media_type, bytes }))
 }
 

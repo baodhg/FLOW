@@ -120,6 +120,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-read-version",
                 "allow-read-image",
                 "allow-read-blame",
+                "allow-read-file-diff",
                 "allow-read-pull-request",
                 "allow-read-pull-watch",
                 "allow-set-pull-watch",

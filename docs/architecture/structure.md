@@ -405,7 +405,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/ImageDiff.tsx` | Vẽ ảnh trước và sau lên canvas, nêu kích thước hoặc lý do không vẽ được |
 | `ui/src/screens/imageDiff.css` | Trình bày ảnh trước và sau |
 | `ui/src/screens/useExpansions.ts` | Đọc bản tệp và nhớ phần đã mở của từng diff |
-| `ui/src/omitted.ts` | Nhãn và lý do của tệp bị ẩn diff |
+| `ui/src/screens/useHiddenFiles.ts` | Tải diff của tệp bị ẩn khi người dùng mở, ghép vào báo cáo |
+| `ui/src/omitted.ts` | Nhãn, lý do và cách mở diff của tệp bị ẩn |
 | `ui/src/omitted.test.ts` | Test nhãn, trạng thái Git và số dòng của tệp bị ẩn diff |
 | `ui/src/pullRequest.ts` | Điều kiện tạo và merge PR, thứ tự check, nội dung nháp |
 | `ui/src/pullRequest.test.ts` | Test điều kiện chặn, cảnh báo trước khi merge và nội dung nháp |

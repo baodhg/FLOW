@@ -11,6 +11,7 @@ import { FailureNotice } from "./FailureNotice";
 import { toReviewFile } from "./reviewFile";
 import type { ReviewFile } from "./reviewFile";
 import { useExpansions } from "./useExpansions";
+import { useHiddenFiles } from "./useHiddenFiles";
 import { useDiff } from "./useReview";
 import type { Answer } from "./useReview";
 import type { ReviewSession } from "./useReviewNotes";
@@ -70,8 +71,10 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, goa
   const unreadable = list.data?.unreadable ?? [];
   const choice = choices.find((item) => item.id !== null && item.id === worktree);
   const diff = useDiff(worktree, mode, branch, `${choice?.changed}:${choice?.untracked}:${version}`);
-  const report = diff.data?.report;
+  const unread = diff.data?.report;
   const key = reviewKey(worktree ?? "", branch);
+  const hidden = useHiddenFiles(worktree, unread, { before: unread ? { kind: "commit", commit: unread.merge_base } : null, after: branch === undefined ? { kind: "worktree" } : { kind: "branch", branch } }, notesKey(key, mode));
+  const report = hidden.report;
   const expansions = useExpansions(worktree);
   const files = useMemo(() => (report?.files ?? []).map((file) => toReviewFile(file, expansions.of(file))), [report, expansions]);
   const images = useMemo(() => (report ? imagesOf(report) : []), [report]);
@@ -94,13 +97,13 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, goa
     setMissing(undefined);
   }, [worktree, branch, mode]);
 
-  const drawn = useRef({ report, files });
+  const drawn = useRef({ unread, files });
   useLayoutEffect(() => {
     const before = drawn.current;
-    drawn.current = { report, files };
+    drawn.current = { unread, files };
     if (files.length === 0) return;
     setSelection((previous) => {
-      if (previous && before.report === report) return { ...previous, ...movedRows(previous, before.files, files) };
+      if (previous && before.unread === unread) return { ...previous, ...movedRows(previous, before.files, files) };
       const file = files.find((item) => item.file.path === previous?.path) ?? files[0]!;
       const block = file.blocks[0];
       return { path: file.file.path, anchor: block?.last ?? 0, head: block?.first ?? 0, byHand: false };
@@ -112,17 +115,26 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, goa
     unfold(file.file.path);
     setSelection({ path: file.file.path, anchor: block?.last ?? 0, head: block?.first ?? 0, byHand: false });
   };
+  const awaited = useRef<string>(undefined);
   const openFile = (path: string) => {
     const file = files.find((item) => item.file.path === path);
+    const waits = hidden.waiting.some((item) => item.path === path);
+    awaited.current = waits ? path : undefined;
     if (file) goTo(file, file.blocks[0]);
+    else if (waits) hidden.load(path);
     else if (images.some((item) => item.path === path)) unfold(path);
     else return;
     requestAnimationFrame(() => {
       stack.current?.focus({ preventScroll: true });
-      const place = file ? `[data-file="${files.indexOf(file)}"]` : `[data-image="${images.findIndex((item) => item.path === path)}"]`;
+      const place = file ? `[data-file="${files.indexOf(file)}"]` : waits ? `[data-hidden="${hidden.waiting.findIndex((item) => item.path === path)}"]` : `[data-image="${images.findIndex((item) => item.path === path)}"]`;
       stack.current?.querySelector(place)?.scrollIntoView({ block: "start" });
     });
   };
+
+  useEffect(() => {
+    const path = awaited.current;
+    if (path !== undefined && !hidden.waiting.some((item) => item.path === path)) openFile(path);
+  }, [hidden.waiting]);
 
   const retried = useRef<FileGoal>(undefined);
   useEffect(() => {
@@ -133,7 +145,7 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, goa
     };
     if (diff.failure) return settle();
     if (!report || diff.isBusy) return;
-    if (files.some((item) => item.file.path === goal.path) || images.some(({ path }) => path === goal.path)) {
+    if (files.some((item) => item.file.path === goal.path) || [...images, ...hidden.waiting].some(({ path }) => path === goal.path)) {
       settle();
       return openFile(goal.path);
     }
@@ -188,6 +200,7 @@ function useReviewState({ worktree, branch, mode, hasStart, version, onMode, goa
     onWorktree,
     files,
     images,
+    hidden,
     expansions,
     changes,
     position: changePosition(changes, here),

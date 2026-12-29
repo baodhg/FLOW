@@ -10,7 +10,8 @@ use serde::Serialize;
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::process::run_git;
 use crate::workspace::{
-    REDACTED, diff_skip_reason, is_config_path, open_folder, read_new_text, secret_lines,
+    REDACTED, diff_skip_reason, is_config_path, open_folder, read_new_text, read_text,
+    secret_lines, secret_skip_reason,
 };
 
 const GIT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -501,6 +502,24 @@ pub(crate) fn diff_between(
     sides: &[&str],
     has_untracked: bool,
 ) -> Result<DiffReport> {
+    diff_of(worktree, base_name, merge, sides, has_untracked, None)
+}
+
+pub(crate) fn diff_of(
+    worktree: &Path,
+    base_name: &str,
+    merge: &str,
+    sides: &[&str],
+    has_untracked: bool,
+    only: Option<&str>,
+) -> Result<DiffReport> {
+    let skip_reason: SkipRule = if only.is_some() {
+        secret_skip_reason
+    } else {
+        diff_skip_reason
+    };
+    let place = only.map(|path| format!(":(top,literal){path}"));
+    let place: Vec<&str> = ["--"].into_iter().chain(place.as_deref()).collect();
     let path = worktree.canonicalize().map_err(|error| {
         Error::new(ErrorCode::WorkspaceUnreadable, "cannot open worktree").caused_by(error)
     })?;
@@ -517,10 +536,11 @@ pub(crate) fn diff_between(
         "-z",
     ];
     listing.extend(sides);
+    listing.extend(&place);
     let listed = read(&path, &listing)?;
     let changes = parse_changes(&listed);
     let hides_a_side = changes.iter().any(|(_, old, new)| {
-        old.is_some_and(|old| diff_skip_reason(old).is_some() || diff_skip_reason(new).is_some())
+        old.is_some_and(|old| skip_reason(old).is_some() || skip_reason(new).is_some())
     });
     let renames = if hides_a_side {
         "--no-renames"
@@ -546,6 +566,7 @@ pub(crate) fn diff_between(
         "--unified=3",
     ];
     content.extend(sides);
+    content.extend(&place);
     let result = run_git(&content, &path, GIT_TIMEOUT)
         .map_err(|error| Error::new(ErrorCode::WorkspaceUnreadable, error.to_string()))?;
     require(result.success, ErrorCode::WorkspaceUnreadable, || {
@@ -557,7 +578,7 @@ pub(crate) fn diff_between(
     } else {
         &result.stdout
     };
-    let (mut files, mut omitted, mut redacted_lines) = parse_diff(safe_diff);
+    let (mut files, mut omitted, mut redacted_lines) = parse_diff(safe_diff, skip_reason);
     if truncated {
         if let Some(last) = omitted.last_mut() {
             (last.added, last.removed) = (None, None);
@@ -571,7 +592,7 @@ pub(crate) fn diff_between(
             .iter()
             .flat_map(|(_, old, new)| old.filter(|_| hides_a_side).into_iter().chain([*new]))
             .filter(|name| !known.contains(name))
-            .map(|name| OmittedFile::new(name, diff_skip_reason(name).unwrap_or(OVER_LIMIT)))
+            .map(|name| OmittedFile::new(name, skip_reason(name).unwrap_or(OVER_LIMIT)))
             .collect();
         omitted.extend(cut);
     }
@@ -581,13 +602,19 @@ pub(crate) fn diff_between(
             .find_map(|change| status_of(change, &file.path));
     }
     let untracked = if has_untracked {
-        read(top, &["ls-files", "--others", "--exclude-standard", "-z"])?
+        let mut args = vec!["ls-files", "--others", "--exclude-standard", "-z"];
+        args.extend(&place);
+        read(top, &args)?
     } else {
         String::new()
     };
     let mut new_bytes = 0;
     for name in untracked.split_terminator('\0') {
-        match read_new_file(top, name) {
+        let found = match skip_reason(name) {
+            Some(reason) => Err(reason.to_owned()),
+            None => read_new_file(top, name, only.is_some()),
+        };
+        match found {
             Ok(text) if new_bytes + text.len() > MAX_NEW_FILE_BYTES => {
                 truncated = true;
                 omitted.push(untracked_file(name, OVER_LIMIT));
@@ -679,16 +706,18 @@ impl OmittedFile {
     }
 }
 
-fn read_new_file(top: &Path, name: &str) -> std::result::Result<String, String> {
-    if let Some(reason) = diff_skip_reason(name) {
-        return Err(reason.to_owned());
-    }
+fn read_new_file(top: &Path, name: &str, is_alone: bool) -> std::result::Result<String, String> {
     let path = top.join(name);
     let metadata = fs::symlink_metadata(&path).map_err(|_| "unreadable".to_owned())?;
     if !metadata.is_file() {
         return Err("not_a_file".to_owned());
     }
-    read_new_text(&path).map_err(|reason| reason.to_string())
+    let text = if is_alone {
+        read_text(&path, MAX_NEW_FILE_BYTES as u64)
+    } else {
+        read_new_text(&path)
+    };
+    text.map_err(|reason| reason.to_string())
 }
 
 fn new_file(name: &str, text: &str) -> (DiffFile, usize) {
@@ -748,6 +777,7 @@ fn redact_file(file: &mut DiffFile) -> usize {
     redacted
 }
 
+type SkipRule = fn(&str) -> Option<&'static str>;
 type Change<'a> = (&'a str, Option<&'a str>, &'a str);
 
 fn status_of((letter, old, new): &Change, path: &str) -> Option<FileStatus> {
@@ -784,7 +814,7 @@ fn parse_changes(text: &str) -> Vec<Change<'_>> {
     changes
 }
 
-fn parse_diff(text: &str) -> (Vec<DiffFile>, Vec<OmittedFile>, usize) {
+fn parse_diff(text: &str, skip_reason: SkipRule) -> (Vec<DiffFile>, Vec<OmittedFile>, usize) {
     let mut files: Vec<DiffFile> = Vec::new();
     let mut omitted = Vec::new();
     let mut current: Option<DiffFile> = None;
@@ -793,10 +823,10 @@ fn parse_diff(text: &str) -> (Vec<DiffFile>, Vec<OmittedFile>, usize) {
     let mut counts_hidden = false;
     for line in text.lines() {
         if let Some(names) = line.strip_prefix("diff --git ") {
-            keep_file(current.take(), &mut files, &mut omitted);
+            keep_file(current.take(), skip_reason, &mut files, &mut omitted);
             counts_hidden = false;
             let path = header_path(names);
-            if let Some(reason) = path.as_deref().and_then(diff_skip_reason) {
+            if let Some(reason) = path.as_deref().and_then(skip_reason) {
                 omitted.push(OmittedFile::new(path.as_deref().unwrap_or(names), reason));
                 continue;
             }
@@ -854,13 +884,16 @@ fn parse_diff(text: &str) -> (Vec<DiffFile>, Vec<OmittedFile>, usize) {
             new_line += usize::from(is_new);
         }
     }
-    keep_file(current, &mut files, &mut omitted);
+    keep_file(current, skip_reason, &mut files, &mut omitted);
     let redacted = files.iter_mut().map(redact_file).sum();
     (files, omitted, redacted)
 }
 
 pub(crate) fn hunk_lines(path: &str, hunk: &str) -> (Vec<DiffLine>, Option<String>) {
-    let (files, omitted, _) = parse_diff(&format!("diff --git a/{path} b/{path}\n{hunk}"));
+    let (files, omitted, _) = parse_diff(
+        &format!("diff --git a/{path} b/{path}\n{hunk}"),
+        diff_skip_reason,
+    );
     let lines = files
         .into_iter()
         .flat_map(|file| file.hunks)
@@ -869,13 +902,18 @@ pub(crate) fn hunk_lines(path: &str, hunk: &str) -> (Vec<DiffLine>, Option<Strin
     (lines, omitted.into_iter().next().map(|file| file.reason))
 }
 
-fn keep_file(file: Option<DiffFile>, files: &mut Vec<DiffFile>, omitted: &mut Vec<OmittedFile>) {
+fn keep_file(
+    file: Option<DiffFile>,
+    skip_reason: SkipRule,
+    files: &mut Vec<DiffFile>,
+    omitted: &mut Vec<OmittedFile>,
+) {
     let Some(file) = file else { return };
     let is_unnamed = file.status == FileStatus::Renamed && file.old_path.is_none();
     let hidden = [Some(&file.path), file.old_path.as_ref()]
         .into_iter()
         .flatten()
-        .find_map(|path| diff_skip_reason(path));
+        .find_map(|path| skip_reason(path));
     if is_unnamed {
         omitted.push(OmittedFile::new(&file.path, "unreadable"));
     } else if let Some(reason) = hidden {

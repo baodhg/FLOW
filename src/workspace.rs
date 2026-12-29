@@ -55,6 +55,8 @@ static SECRET_PATH: LazyLock<Option<Regex>> = LazyLock::new(|| {
         r"(?ix)
         (^|/)[^/]*\.env(\.[^/]*)?(/|$)
         | \.(pem|key|p12|pfx|jks|keystore|tfstate|kdbx)$
+        | (^|/)\.(envrc|npmrc|netrc|pypirc|pgpass|htpasswd|git-credentials|dockercfg)$
+        | (^|/)\.((aws|ssh|gnupg|kube)/|docker/config\.json$)
         | (^|/)id_(rsa|dsa|ecdsa|ed25519)[^/]*$
         | (^|/)(credentials?|secrets?|service[-_]?account[^/]*)\.(json|ya?ml|toml|ini|txt)$",
     )
@@ -764,10 +766,14 @@ pub fn is_sensitive_path(relative: &str) -> bool {
         .is_none_or(|pattern| pattern.is_match(&relative.to_lowercase()))
 }
 
+pub fn secret_skip_reason(relative: &str) -> Option<&'static str> {
+    is_sensitive_path(relative).then_some("sensitive_path")
+}
+
 pub fn diff_skip_reason(relative: &str) -> Option<&'static str> {
     let lower = relative.to_lowercase();
-    if is_sensitive_path(&lower) {
-        return Some("sensitive_path");
+    if let Some(reason) = secret_skip_reason(&lower) {
+        return Some(reason);
     }
     if lower.split('/').any(is_hidden) {
         return Some("hidden");
@@ -826,7 +832,7 @@ pub fn read_new_text(path: &Path) -> std::result::Result<String, SkipReason> {
     read_text(path, MAX_SOURCE_BYTES)
 }
 
-fn read_text(path: &Path, limit: u64) -> std::result::Result<String, SkipReason> {
+pub fn read_text(path: &Path, limit: u64) -> std::result::Result<String, SkipReason> {
     let size = fs::metadata(path)
         .map_err(|_| SkipReason::Unreadable)?
         .len();

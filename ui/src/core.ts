@@ -727,6 +727,7 @@ interface Commands extends McpCommands, UsageCommands {
   merge_pull_request: { input: { worktree: string; number: number; head: string; method: MergeMethod }; output: null };
   open_pull_request: { input: { worktree: string; number: number; checks: { page: string | null } | null }; output: null };
   read_blame: { input: { worktree: string; path: string }; output: Success<Blame> };
+  read_file_diff: { input: { worktree: string; path: string; before: FileVersion | null; after: FileVersion; ignores_whitespace: boolean }; output: Success<DiffReport> };
   read_image: { input: { worktree: string; path: string; version: FileVersion }; output: Success<ShownImage | null> };
   read_version: { input: { worktree: string; path: string; version: FileVersion }; output: Success<{ lines: string[]; redacted_lines: number }> };
   watch_branches: { input: { output: Channel<BranchStatus[]> }; output: null };
@@ -813,6 +814,8 @@ export const mergePullRequest = (worktree: string, number: number, head: string,
 export const openPullRequest = (worktree: string, number: number, checks: { page: string | null } | null = null) => call("open_pull_request", { worktree, number, checks });
 export const readBlame = (worktree: string, path: string) => call("read_blame", { worktree, path });
 export const readImage = (worktree: string, path: string, version: FileVersion) => call("read_image", { worktree, path, version });
+export const readFileDiff = (worktree: string, path: string, before: FileVersion | null, after: FileVersion, ignoresWhitespace = false) =>
+  call("read_file_diff", { worktree, path, before, after, ignores_whitespace: ignoresWhitespace });
 export const readVersion = (worktree: string, path: string, version: FileVersion) => call("read_version", { worktree, path, version });
 export const readResources = (span: Span) => call("resources", { span });
 export const readResourceApps = (metric: Metric) => call("resource_apps", { metric });

@@ -7,6 +7,7 @@ import type { GraphRow } from "../commitGraph";
 import { failureReason, readCommit, readHistory } from "../core";
 import type { Commit, GitAction } from "../core";
 import { isImage } from "../diffKinds";
+import { omittedTip } from "../omitted";
 import { count, exactTime, shortAge } from "../format";
 import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CopyIcon, DiffView, IconButton, InlineIcon, PlusIcon, SegmentedControl, SplitIcon, UndoIcon, WrapIcon } from "../kit";
 import type { DiffMode } from "../kit";
@@ -17,6 +18,7 @@ import { toReviewFile } from "./reviewFile";
 import { useAnswer } from "./useReview";
 import { foldsOf, useExpansions } from "./useExpansions";
 import type { Expansions } from "./useExpansions";
+import { useHiddenFiles } from "./useHiddenFiles";
 import { CheckMark } from "./PullParts";
 import type { LocalChangesState } from "./useLocalChanges";
 import { useCommitChecks } from "./usePullWatch";
@@ -119,13 +121,16 @@ function CommitPane({ commit, state, mode, onAct, onPath }: { commit: Commit; st
   const [detail, setDetail] = useState(shown);
   if (shown && shown !== detail) setDetail(shown);
   const expansions = useExpansions(state.worktree);
-  const files = useMemo(() => (detail?.diff.files ?? []).map((file) => toReviewFile(file, expansions.of(file))), [detail, expansions]);
+  const parents = detail?.commit.parents ?? commit.parents;
+  const base = parents[0];
+  const hidden = useHiddenFiles(state.worktree, detail?.diff, { before: base ? { kind: "commit", commit: base } : null, after: { kind: "commit", commit: commit.id }, ignoresWhitespace: ignores }, `${commit.id}:${ignores}`);
+  const diff = hidden.report;
+  const files = useMemo(() => (diff?.files ?? []).map((file) => toReviewFile(file, expansions.of(file))), [diff, expansions]);
   const isShown = (path: string) => path.toLowerCase().includes(query.trim().toLowerCase());
   const visible = files.filter(({ file }) => isShown(file.path));
-  const omitted = (detail?.diff.omitted ?? []).filter((item) => isShown(item.path));
+  const omitted = (diff?.omitted ?? []).filter((item) => isShown(item.path));
   const sum = (key: "added" | "removed") => files.reduce((total, file) => total + file[key], 0);
   const isStuck = state.isBusy || !state.data || !!state.data.pending || state.data.conflicts.length > 0;
-  const parents = detail?.commit.parents ?? commit.parents;
   const body = detail?.message.split("\n").slice(1).join("\n").trim();
   const copy = () => void copyText(commit.id).then(() => setCopied(true));
   return (
@@ -143,18 +148,21 @@ function CommitPane({ commit, state, mode, onAct, onPath }: { commit: Commit; st
       {body && <pre className="hd-message">{body}</pre>}
       <div className="hd-tools">
         <input aria-label="Lọc tệp" placeholder="Lọc tệp" spellCheck={false} value={query} onChange={(event) => setQuery(event.target.value)} />
-        <span role="status">{detail ? `${count(visible.length + omitted.length)}/${count(files.length + detail.diff.omitted.length)} tệp` : "Đang đọc"}</span>
+        <span role="status">{diff ? `${count(visible.length + omitted.length)}/${count(files.length + diff.omitted.length)} tệp` : "Đang đọc"}</span>
         <LineCounts added={sum("added")} removed={sum("removed")} />
         {parents.length > 1 && <span data-tip="Chỉ so với commit cha thứ nhất">Merge</span>}
-        {detail?.diff.truncated && <span className="rv-warn">Đã cắt ở 1 MB</span>}
+        {diff?.truncated && <span className="rv-warn">Đã cắt ở 1 MB</span>}
         <i />
         <IconButton label="Bỏ qua khoảng trắng" aria-pressed={ignores} onClick={() => setIgnores(!ignores)}><WrapIcon /></IconButton>
       </div>
-      {(failure || expansions.problem) && <p className="lc-problem" role="alert">{failure ? failureReason(failure) : expansions.problem}</p>}
+      {(failure || expansions.problem || hidden.problem) && <p className="lc-problem" role="alert">{failure ? failureReason(failure) : (expansions.problem ?? hidden.problem)}</p>}
       <div className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={!detail}>
         {visible.map((file) => <CommitFile key={file.file.path} review={file} commit={commit.id} expansions={expansions} mode={mode} onPath={onPath} />)}
         {omitted.map((item) => isImage(item) ? <CommitImage key={item.path} path={item.path} worktree={state.worktree} commit={commit.id} parent={parents[0]} mode={mode} onPath={onPath} /> :
-          <div key={item.path} className="hd-file"><PathName path={item.path} /><i /><OmittedMark item={item} /></div>)}
+          <div key={item.path} className="hd-file">
+            {hidden.waiting.includes(item) ? <button type="button" aria-expanded={false} aria-busy={hidden.isLoading(item.path)} data-tip={omittedTip(item)} onClick={() => hidden.load(item.path)}><ChevronDownIcon /><PathName path={item.path} /></button> : <PathName path={item.path} />}
+            <i /><OmittedMark item={item} />
+          </div>)}
       </div>
     </section>
   );

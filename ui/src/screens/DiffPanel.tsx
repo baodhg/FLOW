@@ -26,7 +26,7 @@ import { CommentCard, DraftCard, RemovedCard } from "./ReviewComments";
 import { ReviewNotice, readinessOf, useReview } from "./ReviewContext";
 import { ImageDiff } from "./ImageDiff";
 import { omittedTip } from "../omitted";
-import { LineCounts, StatusLetter } from "./ReviewFiles";
+import { LineCounts, OmittedMark, StatusLetter } from "./ReviewFiles";
 import type { ReviewFile } from "./reviewFile";
 import { foldsOf } from "./useExpansions";
 import { useStepKeys } from "./useStepKeys";
@@ -43,7 +43,7 @@ interface DiffPanelProps {
 
 export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelProps) {
   const review = useReview();
-  const { diff, report, worktree, files, images, changes, position, step, selection, range, at, active } = review;
+  const { diff, report, worktree, files, images, hidden, changes, position, step, selection, range, at, active } = review;
   const { folded, fold, unfold, pick, comment, commentAt, update, stack, reload } = review;
   const { comments, draft, removed } = review.notes;
   const root = useRef<HTMLDivElement>(null);
@@ -179,10 +179,10 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
             <ReviewNotice />
           </div>
         )}
-        {review.expansions.problem && <p className="sd-notice" role="alert">{review.expansions.problem}</p>}
+        {(review.expansions.problem ?? hidden.problem) && <p className="sd-notice" role="alert">{review.expansions.problem ?? hidden.problem}</p>}
         {isReady && !worktree && <EmptyState title="Không có worktree trong thư mục này" />}
-        {report && files.length + images.length + loose.length === 0 && <EmptyState title="Không có thay đổi" />}
-        {report && files.length + images.length + loose.length > 0 && (
+        {report && files.length + images.length + hidden.waiting.length + loose.length === 0 && <EmptyState title="Không có thay đổi" />}
+        {report && files.length + images.length + hidden.waiting.length + loose.length > 0 && (
           <div ref={stack} className="fl-code rv-stack" role="region" aria-label="Diff" tabIndex={0} onKeyDown={onKeyDown}>
             <div className="rv-stack-body">
               {loose.length > 0 && <div className="rv-inline">{loose}</div>}
@@ -204,7 +204,7 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
                       </button>
                       {redacted > 0 && <small>{count(redacted)} dòng đã che</small>}
                       <LineCounts added={added} removed={gone} />
-                      {file.status !== "deleted" && !isSubmodule(file) && review.branch === undefined && (
+                      {file.status !== "deleted" && !isSubmodule(file) && !hidden.has(file.path) && review.branch === undefined && (
                         <IconButton label="Mở tệp" onClick={() => onOpenFile(file.path, file.hunks[0]?.lines.find((line) => line.new_line !== null)?.new_line ?? undefined)}>
                           <OpenFileIcon />
                         </IconButton>
@@ -235,6 +235,17 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
                     </button>
                   </header>
                   {!folded.has(path) && <ImageDiff worktree={worktree} path={path} before={{ kind: "commit", commit: report.merge_base }} after={review.branch === undefined ? { kind: "worktree" } : { kind: "branch", branch: review.branch }} isSplit={mode === "split"} version={report} />}
+                </section>
+              ))}
+              {hidden.waiting.map((item, index) => (
+                <section key={item.path} className="rv-section" data-hidden={index} aria-label={item.path}>
+                  <header>
+                    <button type="button" className="rv-fold" aria-expanded={false} aria-busy={hidden.isLoading(item.path)} data-tip={omittedTip(item)} onClick={() => review.openFile(item.path)}>
+                      <ChevronDownIcon />
+                      <span data-tip-overflow=""><bdi dir="ltr">{item.path}</bdi></span>
+                    </button>
+                    <OmittedMark item={item} />
+                  </header>
                 </section>
               ))}
             </div>

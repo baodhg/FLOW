@@ -1,18 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { failureReason, readFileDiff } from "../core";
+import type { FileVersion } from "../core";
 import { blocksOf } from "../diffAuthors";
 import { count } from "../format";
 import { BranchIcon, Button, ChevronDownIcon, CloseIcon, DiffView, IconButton, InlineIcon, MinusIcon, OpenFileIcon, PlusIcon, SplitIcon, TrashIcon } from "../kit";
 import type { DiffMode } from "../kit";
 import { isImage, isSubmodule } from "../diffKinds";
-import { omittedTip } from "../omitted";
+import { isLoadable, unreadTip } from "../omitted";
 import { linesPick, nearestKey, wholePick } from "../localChanges";
 import { ImageDiff } from "./ImageDiff";
 import { LocalChanges, Question } from "./LocalChanges";
 import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 import { foldsOf, useExpansions } from "./useExpansions";
+import { useAnswer } from "./useReview";
 import type { LocalChangesState } from "./useLocalChanges";
 import "./sessionDiffDialog.css";
 
@@ -47,7 +50,18 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
   const at = entries.findIndex(({ key }) => key === opened);
   const entry = entries[at];
   const expansions = useExpansions(state.worktree);
-  const file = useMemo(() => entry?.file && toReviewFile(entry.file, expansions.of(entry.file)), [entry?.file, expansions]);
+  const isStaged = entry?.side === "staged";
+  const before: FileVersion | null = isStaged ? (data?.head ? { kind: "commit", commit: data.head } : null) : { kind: "staged" };
+  const after: FileVersion = { kind: isStaged ? "staged" : "worktree" };
+  const hiddenPath = entry?.omitted && isLoadable(entry.omitted) ? entry.path : undefined;
+  const ask = useCallback(() => readFileDiff(state.worktree, hiddenPath!, before, after), [state.worktree, hiddenPath, isStaged, data]);
+  const loaded = useAnswer(hiddenPath === undefined ? undefined : ask);
+  const [kept, setKept] = useState<{ key: string | undefined; data: typeof loaded.data }>();
+  if (loaded.data && loaded.data !== kept?.data) setKept({ key: opened, data: loaded.data });
+  const read = hiddenPath !== undefined && kept?.key === opened ? kept?.data : undefined;
+  const source = entry?.file ?? read?.files[0];
+  const omitted = hiddenPath === undefined ? entry?.omitted : read?.omitted[0];
+  const file = useMemo(() => source && toReviewFile(source, expansions.of(source)), [source, expansions]);
   const rows = file?.rows ?? [];
   const blocks = useMemo(() => blocksOf(rows, () => true), [file]);
   const block = blocks[Math.min(position, blocks.length - 1)];
@@ -94,7 +108,6 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
     landing.current = delta < 0 ? "last" : "first";
     if (!move(delta)) landing.current = "first";
   };
-  const isStaged = entry?.side === "staged";
   const chosen = selection ? { first: Math.min(selection.anchor, selection.head), last: Math.max(selection.anchor, selection.head) } : block;
   const pick = entry?.file && chosen && linesPick(entry.path, rows, (index) => index >= chosen.first && index <= chosen.last);
   const size = pick?.lines ? pick.lines.added.length + pick.lines.removed.length : 0;
@@ -117,7 +130,7 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
       if (move(event.key === "ArrowDown" ? 1 : -1)) requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>(".rv-file[aria-current] > button")?.focus());
     }
   };
-  const canOpen = entry && entry.file?.status !== "deleted" && !isSubmodule(entry.file);
+  const canOpen = entry && !hiddenPath && source?.status !== "deleted" && !isSubmodule(source);
   const lineAt = block && rows.slice(block.first).find(({ newNumber }) => newNumber !== undefined)?.newNumber;
   return createPortal(
     <dialog ref={dialog} className="sd-dialog" aria-label="Thay đổi chưa commit" onCancel={(event) => { event.preventDefault(); onClose(); }} onKeyDown={onKeyDown}
@@ -136,7 +149,7 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
         <nav className="sd-list" aria-label="Thay đổi chưa commit"><LocalChanges state={state} mode={mode} onMode={onMode} opened={opened} onOpen={onOpen} onOpenFile={(path) => { onClose(); onOpenFile(state.worktree, path); }} notice={notice} left={left} /></nav>
         <section className="sd-file" aria-label={entry?.path ?? "Tệp"}>
           {entry && <header>
-            {entry.file && <StatusLetter file={entry.file} />}
+            {source ? <StatusLetter file={source} /> : entry.omitted?.status && <StatusLetter file={{ status: entry.omitted.status, old_path: null }} />}
             <span className="sd-path"><PathName path={entry.path} /></span>
             <i />
             {file && <LineCounts added={file.added} removed={file.removed} />}
@@ -146,13 +159,15 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
             </>}
             {canOpen && <IconButton label="Mở tệp" onClick={() => { onClose(); onOpenFile(state.worktree, entry.path, lineAt); }}><OpenFileIcon /></IconButton>}
           </header>}
-          {entry?.omitted && !isImage(entry.omitted) && <p className="sd-notice" role="status">{omittedTip(entry.omitted)}</p>}
+          {omitted && !isImage(omitted) && <p className="sd-notice" role="status">{unreadTip(omitted)}</p>}
+          {loaded.failure && <p className="sd-notice" role="alert">{failureReason(loaded.failure)}</p>}
+          {read?.truncated && <p className="sd-notice" role="status">Đã cắt ở 1 MB</p>}
           {expansions.problem && <p className="sd-notice" role="alert">{expansions.problem}</p>}
-          <div ref={stage} className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={isBusy}>
-            {entry?.omitted && isImage(entry.omitted) && <ImageDiff worktree={state.worktree} path={entry.path} before={isStaged ? (data?.head ? { kind: "commit", commit: data.head } : null) : { kind: "staged" }} after={{ kind: isStaged ? "staged" : "worktree" }} isSplit={mode === "split"} version={data} />}
+          <div ref={stage} className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={isBusy || loaded.isBusy}>
+            {entry && omitted && isImage(omitted) && <ImageDiff worktree={state.worktree} path={entry.path} before={before} after={after} isSplit={mode === "split"} version={data} />}
             {file && rows.length > 0 && <div className="sd-body"><DiffView rows={rows} headers={file.headers} mode={mode} labels={LABELS} cards={NO_CARDS} folds={foldsOf(file, { kind: isStaged ? "staged" : "worktree" }, expansions)}
               span={chosen && { ...chosen, head: selection?.head ?? chosen.first }}
-              onPick={(index, keepAnchor) => setSelection((before) => ({ anchor: keepAnchor && before && rows[before.anchor]?.hunk === rows[index]?.hunk ? before.anchor : index, head: index }))} /></div>}
+              onPick={(index, keepAnchor) => entry?.file && setSelection((before) => ({ anchor: keepAnchor && before && rows[before.anchor]?.hunk === rows[index]?.hunk ? before.anchor : index, head: index }))} /></div>}
           </div>
         </section>
       </div>

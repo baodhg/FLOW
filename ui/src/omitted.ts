@@ -1,4 +1,4 @@
-import type { OmittedFile } from "./core";
+import type { DiffReport, OmittedFile } from "./core";
 import { isImage } from "./diffKinds.ts";
 
 type Hidden = Pick<OmittedFile, "path" | "reason">;
@@ -32,5 +32,25 @@ const TIPS: Record<string, string> = {
 
 const isMinified = ({ path, reason }: Hidden) => reason === "lock_or_minified" && path.toLowerCase().split("/").at(-1)!.includes(".min.");
 
+const LOADABLE = ["hidden", "build_directory", "lock_or_minified", "size_limit", "too_large"];
+const reasonOf = (item: Hidden) => (isMinified(item) ? "minified, sinh tự động" : (TIPS[item.reason] ?? item.reason));
+
+export const isLoadable = (item: Hidden) => LOADABLE.includes(item.reason) && !isImage(item);
+export const unreadTip = (item: Hidden) => `Diff ẩn: ${reasonOf(item)}`;
 export const omittedTag = (item: Hidden) => (isImage(item) ? "ảnh" : isMinified(item) ? "minified" : (TAGS[item.reason] ?? item.reason));
-export const omittedTip = (item: Hidden) => isImage(item) ? "Bấm để xem ảnh trước và sau" : `Diff ẩn: ${isMinified(item) ? "minified, sinh tự động" : (TIPS[item.reason] ?? item.reason)}`;
+export const omittedTip = (item: Hidden) => isImage(item) ? "Bấm để xem ảnh trước và sau" : isLoadable(item) ? `Load diff: ${reasonOf(item)}` : unreadTip(item);
+
+export function withLoaded(report: DiffReport, reads: Map<string, DiffReport>): DiffReport {
+  const loaded = report.omitted.flatMap(({ path }) => reads.get(path) ?? []);
+  return {
+    ...report,
+    files: [...report.files, ...loaded.flatMap(({ files }) => files)],
+    omitted: report.omitted.flatMap((item) => {
+      const read = reads.get(item.path);
+      if (!read || read.files.length + read.omitted.length === 0) return [item];
+      return read.omitted.map(({ reason }) => ({ ...item, reason }));
+    }),
+    redacted_lines: loaded.reduce((sum, read) => sum + read.redacted_lines, report.redacted_lines),
+    truncated: report.truncated || loaded.some(({ truncated }) => truncated),
+  };
+}
