@@ -1,11 +1,14 @@
 #[path = "support/worktree.rs"]
 mod contract;
+#[path = "support/interrupted_git.rs"]
+mod interrupted_git;
 #[path = "support/program.rs"]
 mod program;
 
 use std::fs;
 use std::process::{Command, Stdio};
 
+use interrupted_git::git_interrupted_by;
 use program::install_program;
 use tempfile::TempDir;
 
@@ -827,6 +830,43 @@ fn dấu_nội_dung_chỉ_đổi_khi_đoạn_đó_đổi() {
     assert_eq!(first[0], second[0]);
     assert_ne!(first[1], second[1]);
     client.close();
+}
+
+#[test]
+fn agent_commit_giữa_lúc_đọc_mã_và_đọc_git_thì_không_ghi_đoạn_cũ_là_sạch() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    let root = repo.path().canonicalize().unwrap();
+    git_in(&root, &["init", "-q", "-b", "work"]);
+    fs::write(root.join("a.rs"), "fn needle() { old() }\n").unwrap();
+    fs::write(root.join("b.rs"), "fn needle() { same() }\n").unwrap();
+    git_in(&root, &["add", "."]);
+    git_in(&root, &["commit", "-qm", "base"]);
+    let agent = "echo 'fn needle() { new() }' > a.rs; PATH=${PATH#*:} git commit -qam agent";
+    let path = git_interrupted_by(home.path(), "status", agent);
+    grant(&home, &repo, "standard", None);
+    let mut child = executable(&home)
+        .args(["mcp", "--repo"])
+        .arg(&root)
+        .env("PATH", path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let (input, output) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
+    let mut client = Client::connect(input, output, move || {
+        assert!(child.wait().unwrap().success());
+    });
+    let reply = client.call("flow_search", json!({"query":"needle"}));
+    client.close();
+    let source = &reply["source"];
+    assert_eq!(source["commit"], git_in(&root, &["rev-parse", "HEAD"]));
+    assert_eq!(source["problem"], "some files changed while they were read");
+    assert_eq!(
+        excerpt(&reply, "a.rs")["has_uncommitted_changes"],
+        Value::Null
+    );
+    assert_eq!(excerpt(&reply, "b.rs")["has_uncommitted_changes"], false);
 }
 
 #[test]

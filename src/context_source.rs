@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use crate::context::code_label;
 use crate::process::run_git;
 use crate::search::Hit;
-use crate::workspace::safe_source_label;
+use crate::workspace::{read_file, safe_source_label};
 
 const GIT_LIMIT: Duration = Duration::from_secs(10);
 const DIGEST_BYTES: usize = 8;
@@ -61,7 +61,14 @@ impl ContextSource {
             .filter(|hit| labels.contains(&code_label(hit)))
             .map(|hit| hit.path.as_str())
             .collect();
-        let state = GitState::read(root, &paths);
+        let mut state = GitState::read(root, &paths);
+        let moved: BTreeSet<&str> = paths
+            .into_iter()
+            .filter(|path| state.changed.is_some() && !is_as_read(root, path, hits))
+            .collect();
+        if !moved.is_empty() {
+            state.problem = Some("some files changed while they were read");
+        }
         let excerpts = labels
             .iter()
             .map(|label| {
@@ -70,6 +77,9 @@ impl ContextSource {
                     label: label.clone(),
                     basis: basis_of(label, hit),
                     has_uncommitted_changes: hit.and_then(|hit| {
+                        if moved.contains(hit.path.as_str()) {
+                            return None;
+                        }
                         let changed = state.changed.as_ref()?;
                         Some(changed.contains(&hit.path))
                     }),
@@ -164,6 +174,17 @@ fn answer(root: &Path, args: &[&str]) -> Option<(String, bool)> {
     result
         .success
         .then_some((result.stdout, result.stdout_truncated))
+}
+
+fn is_as_read(root: &Path, path: &str, hits: &[Hit]) -> bool {
+    let Ok((file, _)) = read_file(root, path) else {
+        return false;
+    };
+    hits.iter().filter(|hit| hit.path == path).all(|hit| {
+        file.lines
+            .get(hit.start_line - 1..hit.end_line)
+            .is_some_and(|lines| lines.join("\n") == hit.text)
+    })
 }
 
 fn basis_of(label: &str, hit: Option<&Hit>) -> Basis {

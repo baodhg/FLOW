@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { contextText } from "./agentWorkflow.ts";
 import type { ContextAttachment } from "./agentWorkflow.ts";
-import { keepPicked, recheckContext } from "./contextFreshness.ts";
+import { currentContext, keepPicked, recheckContext } from "./contextFreshness.ts";
+import type { LocalChanges } from "./core.ts";
 
 const numbered = (count: number) => Array.from({ length: count }, (_, index) => `line ${index + 1}`);
 const FILE = numbered(200);
@@ -70,6 +71,47 @@ test("người dùng giữ bản cũ thì không hỏi lại và bản gửi nó
   assert.equal(stale, undefined);
   assert.match(contextText(attachment), /file no longer matches this excerpt/);
   assert.doesNotMatch(contextText(picked(40, 60)), /no longer matches/);
+});
+
+const NO_CHANGES = { worktree: "/repo/a", base_branch: "", merge_base: "", files: [], omitted: [], redacted_lines: 0, truncated: false };
+const tree = (branch: string, head: string): LocalChanges => ({ branch, head: head.repeat(40), upstream: null, ahead: 0, behind: 0, is_pushed: false, pending: null, rebasing: null, conflicts: [], staged_revision: null, staged: NO_CHANGES, unstaged: NO_CHANGES, stamps: {}, secrets: [], is_settled: true });
+const gitLine = (attachment: ContextAttachment) => contextText(attachment).split("\n")[1];
+
+test("giữ bản cũ thì ghi commit lúc đoạn còn khớp, không ghi commit lúc gửi", async () => {
+  const opened = await currentContext([picked(40, 60)], async () => FILE, async () => tree("one", "a"));
+  const edited = FILE.with(49, "edited");
+  const asked = await currentContext(opened.attachments, async () => edited, async () => tree("two", "b"));
+  assert.equal(asked.stale.length, 1);
+  const sent = await currentContext([keepPicked(asked.attachments[0]!)], async () => edited, async () => tree("two", "b"));
+  assert.deepEqual(sent.stale, []);
+  assert.equal(gitLine(sent.attachments[0]!), "Git when this excerpt last matched the file: branch one, commit aaaaaaaaaaaa; this file has no uncommitted changes.");
+});
+
+test("chưa từng khớp lúc đọc Git thì nói không rõ commit", async () => {
+  const edited = FILE.with(49, "edited");
+  const asked = await currentContext([picked(40, 60)], async () => edited, async () => tree("two", "b"));
+  assert.equal(asked.attachments[0]!.origin, undefined);
+  assert.equal(gitLine(keepPicked(asked.attachments[0]!)), "Git: the commit this excerpt came from is not known.");
+});
+
+test("đoạn còn khớp hoặc người dùng chọn bản hiện tại thì ghi commit lúc gửi", async () => {
+  const opened = await currentContext([picked(40, 60)], async () => FILE, async () => tree("one", "a"));
+  const same = await currentContext(opened.attachments, async () => FILE, async () => tree("two", "b"));
+  assert.match(gitLine(same.attachments[0]!)!, /^Git: branch two, commit b{12};/);
+  const edited = FILE.with(49, "edited");
+  const asked = await currentContext(opened.attachments, async () => edited, async () => tree("two", "b"));
+  const used = await currentContext([asked.stale[0]!.current!], async () => edited, async () => tree("two", "b"));
+  assert.match(gitLine(used.attachments[0]!)!, /^Git: branch two, commit b{12};/);
+});
+
+test("agent sửa và commit giữa lúc đọc tệp và đọc Git thì hỏi, không ghép đoạn cũ với commit mới", async () => {
+  let lines = FILE;
+  const { attachments, stale } = await currentContext([picked(40, 60)], async () => lines, async () => {
+    lines = FILE.with(49, "edited");
+    return tree("one", "b");
+  });
+  assert.equal(stale.length, 1);
+  assert.equal(attachments[0]!.origin, undefined);
 });
 
 test("đoạn terminal, log và bản cũ không gắn tệp thì không đọc đĩa", async () => {
