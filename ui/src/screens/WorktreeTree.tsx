@@ -15,6 +15,7 @@ import type { ShownAgent } from "./useAgents";
 import { isActive } from "./useAgents";
 import type { Answer } from "./useReview";
 import { pendingCount } from "../branchTrail";
+import { upstreamMark } from "../upstream";
 import { agentsIn, byRepository, ownTrail } from "./worktrees";
 import { t } from "../language";
 
@@ -99,6 +100,7 @@ export function WorktreeTree({ list, failure, sessions, branches, reviews, selec
       {byRepository(worktrees).map((group) => {
         const isFolder = group.worktrees.every(({ kind }) => kind === "folder");
         const isOpen = isFolder || !folded.has(group.name);
+        const isRemoteUsed = group.worktrees.some(({ upstream }) => upstream !== null);
         return (
           <section key={group.name} aria-label={group.name} data-folder={isFolder || undefined}>
             {!isFolder && <button type="button" className="ws-repository" aria-expanded={isOpen} onClick={() => toggle(group.name)}><ChevronDownIcon /><b data-tip-overflow="">{group.name}</b></button>}
@@ -110,6 +112,7 @@ export function WorktreeTree({ list, failure, sessions, branches, reviews, selec
                   const status = branches.find(({ worktree }) => worktree === item.path);
                   const pending = pendingCount(item, status);
                   const secrets = status?.secrets ?? [];
+                  const remote = upstreamMark(item, isRemoteUsed);
                   return (
                     <li key={item.path}>
                       <div className={classes("ws-worktree", item.id !== null && item.id === selected && "ws-worktree-current")}>
@@ -117,7 +120,7 @@ export function WorktreeTree({ list, failure, sessions, branches, reviews, selec
                           type="button"
                           aria-current={(item.id !== null && item.id === selected) || undefined}
                           aria-disabled={item.id === null || undefined}
-                          aria-label={[branchName(item), pending > 0 && t("countChangedFiles", { count: count(pending) }), active > 1 && t("countAgents", { count: active }), secrets.length > 0 && t("countSecretsNotIgnored", { count: secrets.length })].filter(Boolean).join(", ")}
+                          aria-label={[branchName(item), pending > 0 && t("countChangedFiles", { count: count(pending) }), remote?.tip.replaceAll("\n", ", "), active > 1 && t("countAgents", { count: active }), secrets.length > 0 && t("countSecretsNotIgnored", { count: secrets.length })].filter(Boolean).join(", ")}
                           data-tip={item.id === null ? t("outsideTheOpenFolderOrDeleted", { path: item.path }) : item.path}
                           data-tip-side="right"
                           data-tree-color={item.id === null ? undefined : colorOf(item.id, order)}
@@ -133,6 +136,7 @@ export function WorktreeTree({ list, failure, sessions, branches, reviews, selec
                             </em>
                           )}
                           {secrets.length > 0 && <em className="ws-secret" data-tip={t("secretsNotIgnoredPaths", { paths: secrets.join("\n") })}><FileLockIcon />{count(secrets.length)}</em>}
+                          {remote && <em className="ws-upstream" data-quiet={remote.isQuiet || undefined} data-tip={remote.tip}>{remote.text}</em>}
                           {pending > 0 && <em data-tip={t("countChangedFiles", { count: count(pending) })}>{count(pending)}</em>}
                         </button>
                         {item.id !== null && (

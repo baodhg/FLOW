@@ -291,6 +291,9 @@
         "detached": {
           "type": "boolean"
         },
+        "is_upstream_gone": {
+          "type": "boolean"
+        },
         "path": {
           "type": "string"
         },
@@ -298,6 +301,12 @@
           "type": "integer",
           "format": "uint",
           "minimum": 0
+        },
+        "upstream": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -305,6 +314,7 @@
         "detached",
         "changed",
         "untracked",
+        "is_upstream_gone",
         "ahead",
         "behind"
       ]

@@ -229,6 +229,8 @@
 .ws-worktree em { display: inline-flex; align-items: center; gap: 3px; flex: none; font: 600 11.5px var(--fl-font-code); color: var(--fl-git-modified); }
 .ws-worktree > button:first-child em .fl-icon { width: 13px; height: 13px; }
 .ws-worktree .ws-agents { color: var(--fl-ink); }
+.ws-worktree .ws-upstream { color: var(--fl-ink); }
+.ws-worktree .ws-upstream[data-quiet] { font-weight: 500; color: var(--fl-muted); }
 .ws-worktree .ws-secret { color: var(--fl-diff-removed-ink); }
 .fl-root .ws-worktree .fl-icon-button { width: 26px; height: 26px; margin-right: 2px; }
 .ws-worktree .fl-icon-button .fl-icon { width: 15px; height: 15px; }
