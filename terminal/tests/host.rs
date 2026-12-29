@@ -614,6 +614,55 @@ fn tiến_trình_giữ_phiên_bị_sigkill_thì_báo_rõ_dọn_sạch_và_mở_l
 }
 
 #[test]
+fn desk_hết_descriptor_thử_nghiệm() -> TestResult {
+    if std::env::var("FLOW_TERMINAL_RUNS_OUT_OF_FILES").is_err() {
+        return Ok(());
+    }
+    let folder = tempdir()?;
+    let supervisor = hosted(folder.path())?;
+    let terminal = shell(&supervisor, &folder)?;
+    let host = supervisor.host_process().ok_or("no host")?;
+    let reading = terminal.clone();
+    let reader = thread::spawn(move || {
+        while reading
+            .next_output(Duration::from_secs(1))
+            .is_ok_and(|output| output.is_some_and(|bytes| !bytes.is_empty()))
+        {}
+    });
+    thread::sleep(Duration::from_millis(200));
+    let mut files = Vec::new();
+    while let Ok(file) = std::fs::File::open("/dev/null") {
+        files.push(file);
+    }
+    assert!(!files.is_empty());
+    let freeing = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(300));
+        drop(files);
+    });
+    assert!(terminal.try_exit_status()?.is_none());
+    freeing.join().map_err(|_| "could not free the files")?;
+    let next = shell(&supervisor, &folder)?;
+    assert_eq!(supervisor.host_process(), Some(host));
+    next.write_all(b"echo still-''here\n")?;
+    next.read_until(b"still-here", WAIT)?;
+    reader.join().map_err(|_| "the reader failed")?;
+    Ok(())
+}
+
+#[test]
+fn desk_hết_descriptor_một_lúc_thì_chờ_chứ_không_bỏ_phiên_đang_chạy() -> TestResult {
+    let ended = Command::new("/bin/sh")
+        .args(["-c", "ulimit -n 64; exec \"$0\" \"$@\""])
+        .arg(std::env::current_exe()?)
+        .args(["--exact", "desk_hết_descriptor_thử_nghiệm", "--nocapture"])
+        .env("FLOW_TERMINAL_RUNS_OUT_OF_FILES", "1")
+        .stdin(std::process::Stdio::null())
+        .status()?;
+    assert!(ended.success(), "{ended}");
+    Ok(())
+}
+
+#[test]
 fn không_chạy_được_tiến_trình_giữ_phiên_thì_nêu_nguyên_nhân() -> TestResult {
     let folder = tempdir()?;
     let long = Supervisor::hosted(
