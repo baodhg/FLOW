@@ -583,3 +583,86 @@ fn bỏ_và_hoàn_tác_được_tệp_có_tên_dài_sát_giới_hạn() {
     repo.writer().restore(&kept).unwrap();
     assert_eq!(fs::read_to_string(repo.root.join(&path)).unwrap(), "mới\n");
 }
+
+#[cfg(test)]
+fn hook(repo: &Repo, script: &str) {
+    let hook = repo.root.join(".git/hooks/pre-commit");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    install_program(&hook, &format!("#!/bin/sh\n{script}\n"));
+}
+
+const AS_AGENT: &str = "env -u GIT_INDEX_FILE git";
+
+#[test]
+fn agent_stage_trong_lúc_hook_chạy_thì_không_lọt_vào_commit_của_người_dùng() {
+    let repo = Repo::new();
+    repo.write("a.txt", "người dùng\n");
+    repo.write("agent.txt", "agent\n");
+    repo.writer().stage(&[repo.whole("a.txt")]).unwrap();
+    let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
+    let late = format!("{AS_AGENT} add agent.txt; echo mới > a.txt; {AS_AGENT} add a.txt");
+    hook(&repo, &late);
+    repo.writer()
+        .commit("x", Some("main"), &shown, &[], false)
+        .unwrap();
+    assert_eq!(
+        repo.git(&["show", "--format=", "--name-only", "HEAD"]),
+        "a.txt\n"
+    );
+    assert_eq!(repo.git(&["show", "HEAD:a.txt"]), "người dùng\n");
+    assert_eq!(repo.staged("a.txt"), "mới\n");
+    assert_eq!(repo.staged("agent.txt"), "agent\n");
+}
+
+#[test]
+fn hook_tự_sửa_và_stage_lại_thì_commit_có_bản_sửa_và_index_không_còn_lệch() {
+    let repo = Repo::new();
+    repo.write("a.txt", "chưa gọn\n");
+    let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
+    hook(&repo, "echo gọn > a.txt; git add a.txt");
+    let picks = [repo.whole("a.txt")];
+    repo.writer()
+        .commit("x", Some("main"), &shown, &picks, false)
+        .unwrap();
+    assert_eq!(repo.git(&["show", "HEAD:a.txt"]), "gọn\n");
+    assert_eq!(repo.git(&["status", "--porcelain"]), "");
+}
+
+#[test]
+fn commit_kèm_phần_được_chọn_mà_hook_từ_chối_thì_index_giữ_nguyên() {
+    let repo = Repo::new();
+    repo.write("a.txt", "mới\n");
+    let before = repo.git(&["ls-files", "-s"]);
+    let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
+    hook(&repo, "exit 1");
+    let picks = [repo.whole("a.txt")];
+    let commit = repo
+        .writer()
+        .commit("x", Some("main"), &shown, &picks, false);
+    assert!(commit.is_err());
+    assert_eq!(repo.git(&["ls-files", "-s"]), before);
+    let kept = fs::read_dir(repo.root.join(".git")).unwrap();
+    let kept = kept.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+    assert!(!kept.into_iter().any(|name| name.starts_with("flow-index")));
+}
+
+#[test]
+fn agent_đang_giữ_khoá_index_thì_stage_và_bỏ_stage_chờ_rồi_làm_tiếp() {
+    let repo = Repo::new();
+    repo.write("a.txt", "mới\n");
+    let pick = [repo.whole("a.txt")];
+    let lock = repo.root.join(".git/index.lock");
+    let while_locked = |run: &(dyn Fn() + Sync)| {
+        fs::write(&lock, "").unwrap();
+        std::thread::scope(|scope| {
+            let running = scope.spawn(run);
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            fs::remove_file(&lock).unwrap();
+            running.join().unwrap();
+        });
+    };
+    while_locked(&|| repo.writer().stage(&pick).unwrap());
+    assert_eq!(repo.staged("a.txt"), "mới\n");
+    while_locked(&|| repo.writer().unstage(&pick).unwrap());
+    assert_eq!(repo.staged("a.txt"), BASE);
+}

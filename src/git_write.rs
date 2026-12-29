@@ -3,14 +3,15 @@ use std::fs;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::exposed_secrets::{ExposedSecret, exposed_secrets};
-use crate::git::{DiffReport, checked_out_branch, diff_between, read};
+use crate::git::{DiffReport, checked_out_branch, diff_between, read, read_over};
+use crate::git_index::{PATIENCE, PrivateIndex, RETRY, over};
 use crate::process::{EMPTY_TREE, MAX_ANSWER_BYTES, read_git_as_user, run_git_as_user};
 
 pub(crate) const LOCAL_LIMIT: Duration = Duration::from_secs(30);
@@ -91,7 +92,7 @@ enum Direction {
 pub fn changes(worktree: &Path) -> Result<Changes> {
     thread::scope(|scope| {
         let staged = scope.spawn(|| {
-            let revision = staged_revision(worktree)?;
+            let revision = staged_revision(worktree, None)?;
             let sides = ["--cached", head_or_empty(worktree)];
             Result::Ok((
                 revision,
@@ -278,10 +279,10 @@ fn is_pushed(worktree: &Path) -> Result<bool> {
     Ok(!read(worktree, &args)?.is_empty())
 }
 
-fn staged_revision(worktree: &Path) -> Result<String> {
+fn staged_revision(worktree: &Path, index: Option<&Path>) -> Result<String> {
     let base = head_or_empty(worktree);
     let commit = read(worktree, &["rev-parse", "--verify", "--quiet", base]).unwrap_or_default();
-    let raw = read(
+    let raw = read_over(
         worktree,
         &[
             "diff",
@@ -293,6 +294,7 @@ fn staged_revision(worktree: &Path) -> Result<String> {
             base,
             "--",
         ],
+        index,
     )?;
     let digest = Sha256::digest(format!("{commit}{raw}"));
     Ok(hexadecimal(&digest))
@@ -342,6 +344,25 @@ impl<'a> Writer<'a> {
     }
 
     pub fn stage(&self, picks: &[Pick]) -> Result<()> {
+        let index = PrivateIndex::copy(&self.top, self.environment)?;
+        self.over(&index, |writer| writer.stage_picks(picks))?;
+        index.publish(Some(&changed_since_shown))
+    }
+
+    fn over<T>(
+        &self,
+        index: &PrivateIndex<'_>,
+        run: impl FnOnce(&Writer<'_>) -> Result<T>,
+    ) -> Result<T> {
+        let path = index.path();
+        let path = path.to_string_lossy();
+        run(&Writer {
+            top: self.top.clone(),
+            environment: &over(self.environment, &path),
+        })
+    }
+
+    fn stage_picks(&self, picks: &[Pick]) -> Result<()> {
         self.check(picks)?;
         for pick in picks {
             self.check_seen(pick)?;
@@ -376,24 +397,8 @@ impl<'a> Writer<'a> {
     }
 
     fn add_seen(&self, pick: &Pick) -> Result<()> {
-        let paths = [Some(&pick.path), pick.old_path.as_ref()];
-        let paths = paths.into_iter().flatten().collect::<Vec<_>>();
-        let mut listing = vec!["ls-files", "--stage", "-z", "--"];
-        listing.extend(paths.iter().map(|path| path.as_str()));
-        let before = self.run(&listing, &[], LOCAL_LIMIT)?;
         self.quiet(&with_paths(&["add", "--all", "--"], pick))?;
-        let Err(changed) = self.check_seen(pick) else {
-            return Ok(());
-        };
-        let mut removing = vec!["update-index", "--force-remove", "--"];
-        removing.extend(paths.iter().map(|path| path.as_str()));
-        self.quiet(&removing)?;
-        self.run(
-            &["update-index", "-z", "--index-info"],
-            &before,
-            LOCAL_LIMIT,
-        )?;
-        Err(changed)
+        self.check_seen(pick)
     }
 
     fn check_resolved(&self, path: &str) -> Result<()> {
@@ -637,16 +642,14 @@ impl<'a> Writer<'a> {
             ErrorCode::InvalidArgument,
             || "the worktree switched branches; read the changes again".to_owned(),
         )?;
+        let index = PrivateIndex::copy(&self.top, self.environment)?;
         require(
-            self::staged_revision(&self.top)? == staged_revision,
+            self::staged_revision(&self.top, Some(&index.path()))? == staged_revision,
             ErrorCode::InvalidArgument,
             || "staged changes are not the ones shown; read them again".to_owned(),
         )?;
         if amend {
             self.check_amendable()?;
-        }
-        if !picks.is_empty() {
-            self.stage(picks)?;
         }
         let mut args = vec!["commit", "--quiet"];
         if amend {
@@ -657,8 +660,18 @@ impl<'a> Writer<'a> {
         } else {
             "--file=-"
         });
-        self.run(&args, message.as_bytes(), HOOK_LIMIT)?;
-        self.text(&["rev-parse", "HEAD"])
+        self.over(&index, |writer| {
+            if !picks.is_empty() {
+                writer.stage_picks(picks)?;
+            }
+            writer.run(&args, message.as_bytes(), HOOK_LIMIT).map(drop)
+        })?;
+        let made = self.text(&["rev-parse", "HEAD"])?;
+        index.publish(None).map_err(|error| {
+            let reason = format!("the commit is done, but the staged list is not updated: {error}");
+            Error::new(error.code, reason).caused_by(error)
+        })?;
+        Ok(made)
     }
 
     fn check_amendable(&self) -> Result<()> {
@@ -768,11 +781,26 @@ impl<'a> Writer<'a> {
         let mut args = vec!["apply", "--whitespace=nowarn"];
         args.extend(options);
         args.push("-");
-        self.run(&args, patch, LOCAL_LIMIT).map(drop)
+        self.unlocked(&args, patch)
     }
 
     pub(crate) fn quiet(&self, args: &[&str]) -> Result<()> {
-        self.run(args, &[], LOCAL_LIMIT).map(drop)
+        self.unlocked(args, &[])
+    }
+
+    fn unlocked(&self, args: &[&str], input: &[u8]) -> Result<()> {
+        let started = Instant::now();
+        loop {
+            match self.run(args, input, LOCAL_LIMIT) {
+                Err(error)
+                    if started.elapsed() < PATIENCE
+                        && error.to_string().contains("index.lock': File exists") =>
+                {
+                    thread::sleep(RETRY);
+                }
+                done => return done.map(drop),
+            }
+        }
     }
 
     pub(crate) fn text(&self, args: &[&str]) -> Result<String> {
