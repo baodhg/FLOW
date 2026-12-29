@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -101,17 +101,21 @@ impl InboxKind {
     }
 }
 
-#[derive(Default, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 struct Kept {
     items: Vec<InboxItem>,
     dropped: u64,
 }
 
 impl Kept {
-    fn trim(&mut self) {
+    fn next_id(&self) -> u64 {
+        self.items.last().map_or(1, |item| item.id + 1)
+    }
+
+    fn trim(&mut self) -> Vec<InboxItem> {
         let excess = self.items.len().saturating_sub(MAX_ITEMS);
-        self.items.drain(..excess);
         self.dropped += excess as u64;
+        self.items.drain(..excess).collect()
     }
 }
 
@@ -127,6 +131,10 @@ struct Watch {
 #[derive(Default)]
 struct State {
     kept: Kept,
+    saved: HashSet<u64>,
+    own: HashSet<u64>,
+    ended: HashSet<u64>,
+    dropped_unsaved: u64,
     release: Option<InboxItem>,
     seen: HashMap<u64, String>,
     can_save: bool,
@@ -150,7 +158,10 @@ impl State {
                 .items
                 .iter()
                 .chain(&self.release)
-                .cloned()
+                .map(|item| InboxItem {
+                    session: item.session.filter(|_| self.own.contains(&item.id)),
+                    ..item.clone()
+                })
                 .collect(),
             dropped: self.kept.dropped,
             problems: problems.into_iter().flatten().cloned().collect(),
@@ -163,12 +174,66 @@ impl State {
         }
     }
 
-    fn keep(&mut self, path: &Path) {
+    fn holding(kept: Kept) -> Self {
+        let ids: HashSet<u64> = kept.items.iter().map(|item| item.id).collect();
+        Self {
+            kept,
+            own: ids.clone(),
+            saved: ids,
+            can_save: true,
+            ..Self::default()
+        }
+    }
+
+    fn keep(&mut self, path: &Path, settings: &SettingsFile) {
         if self.can_save {
-            let saved = replace_json(path, "inbox", &self.kept);
+            let saved = self.save(path, settings);
             self.save_problem = saved.err().map(|error| (&error).into());
         }
+        let dropped = self.kept.trim();
+        let unsaved = dropped.iter().filter(|item| !self.saved.contains(&item.id));
+        self.dropped_unsaved += unsaved.count() as u64;
         self.publish();
+    }
+
+    fn save(&mut self, path: &Path, settings: &SettingsFile) -> Result<()> {
+        let _turn = settings.lock()?;
+        let (mut kept, own) = match stored(path)? {
+            Some(stored) => self.joined_to(stored),
+            None => (self.kept.clone(), self.own.clone()),
+        };
+        kept.trim();
+        replace_json(path, "inbox", &kept)?;
+        self.saved = kept.items.iter().map(|item| item.id).collect();
+        self.own = own.intersection(&self.saved).copied().collect();
+        self.kept = kept;
+        self.dropped_unsaved = 0;
+        Ok(())
+    }
+
+    fn joined_to(&self, mut stored: Kept) -> (Kept, HashSet<u64>) {
+        let (known, added): (Vec<_>, Vec<_>) = self
+            .kept
+            .items
+            .iter()
+            .partition(|item| self.saved.contains(&item.id));
+        let read: HashSet<u64> = known
+            .iter()
+            .filter(|item| item.read)
+            .map(|item| item.id)
+            .collect();
+        for item in &mut stored.items {
+            item.read |= read.contains(&item.id);
+            item.session = item.session.filter(|_| !self.ended.contains(&item.id));
+        }
+        let mut own: HashSet<u64> = self.own.intersection(&self.saved).copied().collect();
+        for item in added {
+            let id = stored.next_id();
+            own.insert(id);
+            stored.items.push(InboxItem { id, ..item.clone() });
+        }
+        stored.dropped += self.dropped_unsaved;
+        (stored, own)
     }
 }
 
@@ -205,28 +270,26 @@ impl Inbox {
         thread::spawn(move || keep_reading(&watch, &stop));
     }
 
-    pub(crate) fn restore(&self) {
-        let sessions = self.0.supervisor.list();
-        {
-            let mut state = self.0.state();
-            for item in &mut state.kept.items {
-                item.session = item
-                    .session
-                    .filter(|id| sessions.iter().any(|session| session.id == *id));
-            }
-            for session in &sessions {
-                let last = state
-                    .kept
-                    .items
-                    .iter()
-                    .rfind(|item| item.session == Some(session.id));
-                if last.map(|item| item.kind) == InboxKind::of(&session.state) {
-                    state.seen.insert(session.id, session.state.clone());
-                }
-            }
+    pub fn restore(&self, sessions: &[AgentSessionInfo], is_alone: bool) {
+        let mut state = self.0.state();
+        let belongs = |item: &InboxItem, session: &AgentSessionInfo| {
+            item.session == Some(session.id) && item.worktree == session.worktree
+        };
+        let is_own = |item: &InboxItem| sessions.iter().any(|session| belongs(item, session));
+        let (own, others): (Vec<_>, Vec<_>) =
+            state.kept.items.iter().partition(|item| is_own(item));
+        let own = own.into_iter().map(|item| item.id).collect();
+        let others = others.into_iter().map(|item| item.id).collect();
+        state.own = own;
+        if is_alone {
+            state.ended = others;
         }
-        if !sessions.is_empty() {
-            self.follow();
+        for session in sessions {
+            let mut items = state.kept.items.iter();
+            let last = items.rfind(|item| belongs(item, session));
+            if last.map(|item| item.kind) == InboxKind::of(&session.state) {
+                state.seen.insert(session.id, session.state.clone());
+            }
         }
     }
 
@@ -283,7 +346,7 @@ impl Inbox {
             has_changed = true;
         }
         if has_changed {
-            state.keep(&self.0.path);
+            state.keep(&self.0.path, &self.0.settings);
         }
     }
 
@@ -378,12 +441,13 @@ impl Watch {
         };
         let has_new_problem = state.settings_problem != problem;
         state.settings_problem = problem;
-        let mut next = state.kept.items.last().map_or(1, |item| item.id + 1);
+        let mut next = state.kept.next_id();
         let before = next;
         for (session, kind) in entered {
             if !settings.allows(kind, &session.worktree) {
                 continue;
             }
+            state.own.insert(next);
             state.kept.items.push(InboxItem {
                 id: next,
                 agent: session.name.clone(),
@@ -399,8 +463,7 @@ impl Watch {
             next += 1;
         }
         if next > before {
-            state.kept.trim();
-            state.keep(&self.path);
+            state.keep(&self.path, &self.settings);
         } else if has_new_problem {
             state.publish();
         }
@@ -460,11 +523,7 @@ fn opened(path: &Path) -> State {
     let broken = match serde_json::from_slice::<Kept>(&contents) {
         Ok(mut kept) => {
             kept.trim();
-            return State {
-                kept,
-                can_save: true,
-                ..State::default()
-            };
+            return State::holding(kept);
         }
         Err(error) => error,
     };
@@ -496,6 +555,25 @@ fn opened(path: &Path) -> State {
             ..State::default()
         },
     }
+}
+
+fn stored(path: &Path) -> Result<Option<Kept>> {
+    let failed = |what: String| Error::new(ErrorCode::WorkspaceUnreadable, what);
+    let contents = match fs::read(path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            let what = format!("cannot read the inbox file {}", path.display());
+            return Err(failed(what).caused_by(error));
+        }
+    };
+    serde_json::from_slice(&contents).map(Some).map_err(|error| {
+        failed(format!(
+            "the inbox file {} is broken; new items are not saved until it is fixed or Desk restarts",
+            path.display()
+        ))
+        .caused_by(error)
+    })
 }
 
 fn read_settings(file: &SettingsFile) -> Result<InboxSettings> {

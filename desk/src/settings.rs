@@ -86,7 +86,7 @@ impl SettingsFile {
         replace_json(&self.path, "settings", &after)
     }
 
-    fn lock(&self) -> Result<File> {
+    pub(crate) fn lock(&self) -> Result<File> {
         let folder = self.path.parent().unwrap_or(Path::new("."));
         let failed = |error: io::Error| {
             let reason = format!("cannot lock the settings folder {}", folder.display());
@@ -104,7 +104,7 @@ impl SettingsFile {
                 Err(TryLockError::WouldBlock) => {
                     return Err(Error::new(
                         ErrorCode::Internal,
-                        "another FLOW window is still saving the settings; try again",
+                        "another FLOW window is still saving in the settings folder; try again",
                     ));
                 }
                 Err(TryLockError::Error(error)) => return Err(failed(error)),
