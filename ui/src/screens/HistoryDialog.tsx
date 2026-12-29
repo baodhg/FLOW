@@ -166,7 +166,7 @@ function CommitPane({ commit, agents, credit, state, mode, onAct, onPath }: { co
       {(failure || expansions.problem || hidden.problem) && <p className="lc-problem" role="alert">{failure ? failureReason(failure) : (expansions.problem ?? hidden.problem)}</p>}
       <div className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={!detail}>
         {visible.map((file) => <CommitFile key={file.file.path} review={file} commit={commit.id} expansions={expansions} mode={mode} onPath={onPath} />)}
-        {omitted.map((item) => isImage(item) ? <CommitImage key={item.path} path={item.path} status={item.status} worktree={state.worktree} commit={commit.id} parent={parents[0]} mode={mode} onPath={onPath} /> :
+        {omitted.map((item) => isImage(item) ? <CommitImage key={item.path} item={item} worktree={state.worktree} commit={commit.id} parent={parents[0]} mode={mode} onPath={onPath} /> :
           <div key={item.path} className="hd-file">
             {hidden.waiting.includes(item) ? <button type="button" aria-expanded={false} aria-busy={hidden.isLoading(item.path)} data-tip={omittedTip(item)} onClick={() => hidden.load(item.path)}><ChevronDownIcon /><FileIcon path={item.path} status={item.status} /><PathName path={item.path} /></button> : <><FileIcon path={item.path} status={item.status} /><PathName path={item.path} /></>}
             <i /><OmittedMark item={item} />
@@ -176,13 +176,14 @@ function CommitPane({ commit, agents, credit, state, mode, onAct, onPath }: { co
   );
 }
 
-function CommitImage({ path, status, worktree, commit, parent, mode, onPath }: { path: string; status: OmittedFile["status"]; worktree: string; commit: string; parent: string | undefined; mode: DiffMode; onPath: (path: string) => void }) {
+function CommitImage({ item, worktree, commit, parent, mode, onPath }: { item: OmittedFile; worktree: string; commit: string; parent: string | undefined; mode: DiffMode; onPath: (path: string) => void }) {
+  const { path, status } = item;
   const [isOpen, setOpen] = useState(true);
   return (
     <section aria-label={path}>
       <div className="hd-file">
         <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><FileIcon path={path} status={status} /><PathName path={path} /></button>
-        <i />
+        <i /><OmittedMark item={item} />
         <IconButton label={t("historyOfPath", { path })} onClick={() => onPath(path)}><ClockIcon /></IconButton>
       </div>
       {isOpen && <ImageDiff worktree={worktree} path={path} before={parent ? { kind: "commit", commit: parent } : null} after={{ kind: "commit", commit }} isSplit={mode === "split"} />}

@@ -229,16 +229,17 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
                   </section>
                 );
               })}
-              {worktree && images.map(({ path, status }, index) => (
-                <section key={path} className="rv-section" data-image={index} aria-label={path}>
+              {worktree && images.map((item, index) => (
+                <section key={item.path} className="rv-section" data-image={index} aria-label={item.path}>
                   <header>
-                    <button type="button" className="rv-fold" aria-expanded={!folded.has(path)} onClick={() => (folded.has(path) ? unfold(path) : fold(path))}>
+                    <button type="button" className="rv-fold" aria-expanded={!folded.has(item.path)} onClick={() => (folded.has(item.path) ? unfold(item.path) : fold(item.path))}>
                       <ChevronDownIcon />
-                      <FileIcon path={path} status={status} />
-                      <span data-tip-overflow=""><bdi dir="ltr">{path}</bdi></span>
+                      <FileIcon path={item.path} status={item.status} />
+                      <span data-tip-overflow=""><bdi dir="ltr">{item.path}</bdi></span>
                     </button>
+                    <OmittedMark item={item} />
                   </header>
-                  {!folded.has(path) && <ImageDiff worktree={worktree} path={path} before={{ kind: "commit", commit: report.merge_base }} after={review.branch === undefined ? { kind: "worktree" } : { kind: "branch", branch: review.branch }} isSplit={mode === "split"} version={report} />}
+                  {!folded.has(item.path) && <ImageDiff worktree={worktree} path={item.path} before={{ kind: "commit", commit: report.merge_base }} after={review.branch === undefined ? { kind: "worktree" } : { kind: "branch", branch: review.branch }} isSplit={mode === "split"} version={report} />}
                 </section>
               ))}
               {hidden.waiting.map((item, index) => (

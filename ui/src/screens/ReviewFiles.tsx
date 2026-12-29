@@ -123,7 +123,7 @@ export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranc
       {total > 0 && lead && (
         <button type="button" className="rv-group" aria-expanded={showsFiles} onClick={() => setShowsFiles(!showsFiles)}>
           <ChevronDownIcon />
-          <b>{t("comparedWithBase", { base })}</b>
+          <b data-tip-overflow="">{t("comparedWithBase", { base })}</b>
           {isTruncated && <span className="rv-warn" data-tip={truncatedTip()}>{t("cutAt1Mb")}</span>}
           <LineCounts added={files.reduce((sum, { added }) => sum + added, 0)} removed={files.reduce((sum, { removed }) => sum + removed, 0)} />
           <em>{count(total)}</em>

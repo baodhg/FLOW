@@ -95,7 +95,7 @@ export function ConflictView({ state, bar, opened, onOpen, agents, path, mode, o
   const problem = state.problem ?? (list.failure && failureReason(list.failure));
   const refused = detail.failure && failureReason(detail.failure);
   const assign = (paths: string[]) => onCompose({ worktree: path, attachments: [], instruction: conflictRequest(list.data!, paths) });
-  const row = (item: ConflictFile) => <FileRow key={item.path} file={item} sides={list.data!.agents[item.path]} agents={agents} isOpen={item.path === opened} onOpen={() => onOpen(item.path)} />;
+  const row = (item: ConflictFile) => <ConflictFileRow key={item.path} file={item} sides={list.data!.agents[item.path]} agents={agents} isOpen={item.path === opened} onOpen={() => onOpen(item.path)} />;
   return (
     <div ref={frame} className="sd-frame cf-frame" onKeyDown={onKeyDown}>
       <header className="sd-head">
@@ -122,6 +122,7 @@ export function ConflictView({ state, bar, opened, onOpen, agents, path, mode, o
       <section className="sd-file" aria-label={opened ?? t("files")}>
         {file && list.data && <header>
           {!file.is_resolved && <ConflictMark state={file.state} />}
+          <FileIcon path={file.path} status={file.is_resolved ? null : "conflict"} />
           <span className="sd-path"><PathName path={file.path} /></span>
           {isAnswered && <small className="cf-place">{t("conflictPositionOfTotal", { position: count(position + 1), total: count(conflict.hunks.length) })}</small>}
           <i />
@@ -159,10 +160,10 @@ function FileGroup({ name, files, row }: { name: string; files: ConflictFile[]; 
   );
 }
 
-function FileRow({ file, sides, agents, isOpen, onOpen }: { file: ConflictFile; sides: SideAgents | undefined; agents: Peer[]; isOpen: boolean; onOpen: () => void }) {
+export function ConflictFileRow({ file, sides, agents, isOpen, onOpen }: { file: ConflictFile; sides: SideAgents | undefined; agents: Peer[]; isOpen: boolean; onOpen: () => void }) {
   return (
     <li className="rv-file lc-file" aria-current={isOpen || undefined} onClick={onOpen}>
-      <button type="button" data-tip={file.path}><FileIcon path={file.path} /><PathName path={file.path} /></button>
+      <button type="button" data-tip={file.path}><FileIcon path={file.path} status={file.is_resolved ? null : "conflict"} /><PathName path={file.path} /></button>
       {sides && !file.is_resolved && <span className="cf-sides"><Agents ids={sides.current} agents={agents} isShort />{sides.current.length > 0 && sides.incoming.length > 0 && <i>×</i>}<Agents ids={sides.incoming} agents={agents} isShort /></span>}
       {file.is_resolved ? <span className="cf-done" role="img" aria-label={t("conflictResolved")}><CheckIcon /></span> : <ConflictMark state={file.state} />}
     </li>

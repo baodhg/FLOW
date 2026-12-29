@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listFolder } from "../core";
 import type { FolderListing } from "../core";
 import { count } from "../format";
-import { ChevronDownIcon, FileIcon, FolderIcon, IconButton, LockIcon, Pane, RefreshIcon, StatusIcon } from "../kit";
+import { ChevronDownIcon, FileIcon, FolderIcon, IconButton, Pane, RefreshIcon, StatusIcon } from "../kit";
 import { pathIn } from "../searchHits";
 import { StatusLetter } from "./ReviewFiles";
-import type { ReviewFile } from "./reviewFile";
+import { changedPaths } from "./reviewFile";
+import type { ChangedPath } from "./reviewFile";
 import { useReview } from "./ReviewContext";
 import { SKIP_LABELS } from "./skipLabels";
 import { useAnswer } from "./useReview";
@@ -29,7 +30,8 @@ const foldersOf = (path: string) => path.split("/").slice(0, -1).map((_, index, 
 export function FilesPanel({ worktree, title, current, goal, onOpen }: FilesPanelProps) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [version, setVersion] = useState(0);
-  const { files } = useReview();
+  const { report } = useReview();
+  const changed = useMemo(() => changedPaths(report), [report]);
   const wanted = goal?.worktree === worktree ? goal : undefined;
   useEffect(() => {
     if (wanted) setOpen((paths) => new Set([...paths, ...foldersOf(wanted.path)]));
@@ -54,7 +56,7 @@ export function FilesPanel({ worktree, title, current, goal, onOpen }: FilesPane
       }
     >
       <div className="ws-files" role="tree" aria-label={t("files")}>
-        <Folder key={`${worktree}:${version}`} worktree={worktree} path="" depth={0} open={open} toggle={toggle} changed={files} current={current} goal={wanted} onOpen={onOpen} />
+        <Folder key={`${worktree}:${version}`} worktree={worktree} path="" depth={0} open={open} toggle={toggle} changed={changed} current={current} goal={wanted} onOpen={onOpen} />
       </div>
     </Pane>
   );
@@ -66,7 +68,7 @@ interface FolderProps {
   depth: number;
   open: Set<string>;
   toggle: (path: string) => void;
-  changed: ReviewFile[];
+  changed: ChangedPath[];
   current: string | undefined;
   goal: TreeGoal | undefined;
   onOpen: (path: string, isPinned: boolean) => void;
@@ -95,8 +97,8 @@ function Folder({ worktree, path, depth, ...shared }: FolderProps) {
       {data?.entries.map(({ name, is_folder, skipped }) => {
         const inside = path === "" ? name : `${path}/${name}`;
         const isOpen = open.has(inside);
-        const own = changed.find(({ file }) => file.path === inside);
-        const holdsChange = is_folder && changed.some(({ file }) => file.path.startsWith(`${inside}/`));
+        const own = changed.find((change) => change.path === inside);
+        const holdsChange = is_folder && changed.some((change) => change.path.startsWith(`${inside}/`));
         const isGoal = goal?.path === inside || (skipped !== null && !!goal?.path.startsWith(`${inside}/`));
         const isCurrent = goal ? isGoal : pathIn(worktree, inside) === current;
         return (
@@ -121,9 +123,9 @@ function Folder({ worktree, path, depth, ...shared }: FolderProps) {
               }}
               onDoubleClick={() => !skipped && !is_folder && onOpen(pathIn(worktree, inside), true)}
             >
-              {is_folder ? <ChevronDownIcon /> : skipped ? <LockIcon /> : <FileIcon path={name} status={own?.file.status} />}
+              {is_folder ? <ChevronDownIcon /> : <FileIcon path={name} status={own?.status} />}
               <span data-tip-overflow="">{name}</span>
-              {own && <StatusLetter file={own.file} />}
+              {own && <StatusLetter file={own} />}
               {holdsChange && <i className="ws-dot" />}
             </button>
             {is_folder && isOpen && !skipped && <Folder worktree={worktree} path={inside} depth={depth + 1} {...shared} />}

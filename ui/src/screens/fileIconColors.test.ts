@@ -9,12 +9,15 @@ import type { ChangeEntry } from "../localChanges.ts";
 const { outputFiles } = buildSync({
   stdin: {
     contents: `
+  const nothing = () => {};
   import { createElement } from "react";
   import { renderToStaticMarkup } from "react-dom/server.edge";
   import { LocalChanges } from "./LocalChanges";
   import { ReviewFiles } from "./ReviewFiles";
-  import { toReviewFile } from "./reviewFile";
-  const nothing = () => {};
+  import { changedPaths, toReviewFile } from "./reviewFile";
+  import { ConflictFileRow } from "./ConflictView";
+  export { changedPaths };
+  export const drawConflict = (is_resolved) => renderToStaticMarkup(createElement(ConflictFileRow, { file: { path: "a.ts", state: "both_modified", is_resolved }, agents: [], isOpen: false, onOpen: nothing }));
   export const drawLocal = (entries) => renderToStaticMarkup(createElement(LocalChanges, { state: { entries, worktree: "/w", data: undefined, branches: undefined }, onOpen: nothing, places: {} }));
   export const drawReview = (files, waiting) => renderToStaticMarkup(createElement(ReviewFiles, { isTruncated: false, base: "main", branches: { passed: [], others: [] }, onBranch: nothing, files: files.map((file) => toReviewFile(file)), omitted: [], waiting, notedCount: () => 0, onOpen: nothing }));
 `,
@@ -28,7 +31,7 @@ const { outputFiles } = buildSync({
   define: { "process.env.NODE_ENV": '"production"' },
 });
 type Omitted = NonNullable<ChangeEntry["omitted"]>;
-const { drawLocal, drawReview } = (await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0]!.contents).toString("base64")}`)) as { drawLocal: (entries: ChangeEntry[]) => string; drawReview: (files: DiffFile[], waiting: Omitted[]) => string };
+const { drawLocal, drawReview, drawConflict, changedPaths } = (await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0]!.contents).toString("base64")}`)) as { drawLocal: (entries: ChangeEntry[]) => string; drawReview: (files: DiffFile[], waiting: Omitted[]) => string; drawConflict: (isResolved: boolean) => string; changedPaths: (report: { files: DiffFile[]; omitted: Omitted[] } | undefined) => { path: string; status: string }[] };
 
 const STATUSES = ["added", "modified", "deleted", "renamed", "untracked"] as const;
 const fileOf = (status: DiffFile["status"]): DiffFile => ({ path: `${status}.ts`, status, old_path: null, hunks: [] });
@@ -55,5 +58,17 @@ test("icon tệp ở So với nhánh gốc mang cùng trạng thái với chữ,
 test("mọi trạng thái lấy màu icon và chữ từ cùng một quy tắc", () => {
   const css = readFileSync(new URL("./review.css", import.meta.url), "utf8");
   const shared = css.split("\n").filter((line) => line.startsWith(".fl-root :is(.rv-letter, .fl-icon)"));
-  for (const status of STATUSES) assert.equal(shared.filter((line) => line.includes(`[data-status="${status}"]`) && line.includes("color: var(")).length, 1, status);
+  for (const status of [...STATUSES, "conflict"]) assert.equal(shared.filter((line) => line.includes(`[data-status="${status}"]`) && line.includes("color: var(")).length, 1, status);
+});
+
+test("icon tệp đang xung đột cùng màu với dấu xung đột, giải quyết xong thì thôi", () => {
+  assert.deepEqual(iconsOf(drawConflict(false)), ["conflict"]);
+  assert.deepEqual(iconsOf(drawConflict(true)), []);
+});
+
+test("cây Tệp nhận cả tệp ẩn diff như ảnh và lockfile, bỏ tệp không rõ trạng thái", () => {
+  const unknown = { ...hiddenOf("added"), path: "unknown.bin", status: null };
+  const marks = changedPaths({ files: [fileOf("modified")], omitted: [hiddenOf("added"), unknown] });
+  assert.deepEqual(marks.map(({ path, status }) => [path, status]), [["modified.ts", "modified"], ["added.lock", "added"]]);
+  assert.deepEqual(changedPaths(undefined), []);
 });

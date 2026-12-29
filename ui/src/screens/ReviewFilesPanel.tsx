@@ -54,7 +54,7 @@ export function ReviewFilesPanel({ branches, onBranch, onGit, hasGitButton, view
           <MenuButton label={t("compare")} className="fl-scope rv-compare" tip={choice?.path} items={worktreeItems} onPick={review.onWorktree}>
             <BranchIcon />
             <b>{review.title ?? t("chooseWorktree")}</b>
-            {choice && <span>← {base}</span>}
+            {choice && <span data-tip-overflow="">← {base}</span>}
             <ChevronDownIcon />
           </MenuButton>
           {hasGitButton && hasLocal && <GitButton onOpen={() => onGit({ worktree: review.worktree! })} />}
