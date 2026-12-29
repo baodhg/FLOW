@@ -141,7 +141,7 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     if (answer.state === "agents_running") setWaiting({ action, agents: answer.agents, lost: 0 });
     if (answer.state === "loses_commits" && action.kind === "delete_branch") setWaiting({ action: { ...action, loses_commits: true }, agents: [], lost: answer.commits });
     const restore = answer.state === "done" && known && restoreOf(action, known);
-    if (action.kind === "continue" || action.kind === "abort") remember({ undoables: memory.undoables.filter((item) => !("isResolve" in item)) });
+    if (["continue", "skip", "abort"].includes(action.kind)) remember({ undoables: memory.undoables.filter((item) => !("isResolve" in item)) });
     if (restore) remember({ undoables: [...memory.undoables, restore] });
   });
   const commit = async (picks: ChangePick[] = [], { amend = false, next }: CommitPlan = {}) => {

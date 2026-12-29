@@ -550,7 +550,7 @@ export type GitAction =
   | { kind: "switch" | "merge"; branch: string }
   | { kind: "create_branch"; name: string; from: string | null }
   | { kind: "rebase"; onto: string }
-  | { kind: "continue" | "abort" | "fetch" | "pull" | "push" | "sync" }
+  | { kind: "continue" | "skip" | "abort" | "fetch" | "pull" | "push" | "sync" }
   | { kind: "stash"; message: string }
   | { kind: "unstash" | "drop_stash"; commit: string }
   | { kind: "restore_stash"; commit: string; message: string }

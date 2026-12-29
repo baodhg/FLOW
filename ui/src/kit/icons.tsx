@@ -437,6 +437,12 @@ export const UnfoldIcon = () => <Icon><rect x="3" y="3" width="14" height="14" r
 
 export const MoreIcon = () => <Icon><circle cx="4.5" cy="10" r=".9" /><circle cx="10" cy="10" r=".9" /><circle cx="15.5" cy="10" r=".9" /></Icon>;
 export const CommitIcon = () => <Icon><circle cx="10" cy="10" r="3.2" /><path d="M2.5 10h4.3M13.2 10h4.3" /></Icon>;
+export const SkipIcon = () => (
+  <Icon>
+    <path d="M5 5l8 5-8 5zM15 5v10" />
+  </Icon>
+);
+
 export const CloseIcon = () => (
   <Icon>
     <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" />

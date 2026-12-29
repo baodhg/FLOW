@@ -48,7 +48,7 @@ export function restoreOf(action: GitAction, { local, stashes }: Branches): Rest
 }
 
 const DOING: Record<GitAction["kind"], string> = labels({
-  switch: "switchingBranch", create_branch: "creatingBranch", merge: "merging", rebase: "rebasing", cherry_pick: "cherryPicking", revert: "reverting", continue: "continuing", abort: "aborting",
+  switch: "switchingBranch", create_branch: "creatingBranch", merge: "merging", rebase: "rebasing", cherry_pick: "cherryPicking", revert: "reverting", continue: "continuing", skip: "skipping", abort: "aborting",
   stash: "stashing", unstash: "poppingStash", fetch: "fetching", pull: "pulling", push: "pushing", sync: "syncing",
   delete_branch: "deletingBranch", restore_branch: "restoringBranch", drop_stash: "droppingStash", restore_stash: "restoringStash",
 });

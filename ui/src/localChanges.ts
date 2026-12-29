@@ -125,6 +125,12 @@ export function commitBlocker({ staged, staged_revision, conflicts }: LocalChang
   if (!message.trim()) return t("noCommitMessage");
 }
 
+export function continueBlocker({ staged, conflicts, pending }: Pick<LocalChanges, "staged" | "conflicts" | "pending">): { reason: string; isEmpty: boolean } | undefined {
+  if (conflicts.length > 0) return { reason: t("filesStillInConflict"), isEmpty: false };
+  const isEmpty = (pending === "cherry_pick" || pending === "revert") && !staged.truncated && staged.files.length + staged.omitted.length === 0;
+  return isEmpty ? { reason: t("nothingToCommitUseSkip"), isEmpty } : undefined;
+}
+
 export type CommitNext = "push" | "sync" | "pull_request";
 export interface CommitPlan {
   amend?: boolean;
