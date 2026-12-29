@@ -420,6 +420,13 @@ export type Take = { kind: "current" | "incoming" | "both" } | { kind: "text"; t
 
 export type Solution = { kind: "hunks"; takes: Take[] } | { kind: "side"; side: "current" | "incoming" };
 
+export interface Outgoing {
+  branch: string;
+  commit: string;
+  commits: { id: string; subject: string }[];
+  omitted: number;
+}
+
 export interface PushTarget {
   remote: string;
   addresses: string[];
@@ -431,6 +438,7 @@ export interface Branches {
   remote: string[];
   stashes: { commit: string; message: string; created_at: number }[];
   push_target: PushTarget | null;
+  outgoing: Outgoing | null;
 }
 
 export interface Commit {
@@ -570,14 +578,14 @@ export type GitAction =
   | { kind: "create_branch"; name: string; from: string | null }
   | { kind: "rebase"; onto: string }
   | { kind: "continue" | "skip" | "abort" | "fetch" | "pull" }
-  | { kind: "push" | "sync"; to: string[] }
+  | { kind: "push" | "sync"; branch: string; commit: string; to: string[] }
   | { kind: "stash"; message: string }
   | { kind: "unstash" | "drop_stash"; commit: string }
   | { kind: "restore_stash"; commit: string; message: string }
   | { kind: "delete_branch"; branch: string; commit: string; loses_commits: boolean }
   | { kind: "restore_branch"; branch: string; commit: string; upstream: string | null };
 
-export type ActionAnswer = { state: "done" | "conflicted" } | { state: "loses_commits"; commits: number } | { state: "agents_running"; agents: { id: number; name: string }[] };
+export type ActionAnswer = { state: "done" | "conflicted" } | { state: "loses_commits" | "new_commits"; commits: number } | { state: "agents_running"; agents: { id: number; name: string }[] };
 
 export interface ChangePick {
   path: string;

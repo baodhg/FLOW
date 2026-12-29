@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { GitAction, LocalChanges, PendingOperation } from "../core";
 import type { BranchPurpose } from "../gitBranches";
-import { pushPlace, remotePlace, sendTo } from "../gitBranches";
+import { outgoingCount, pushPlace, remotePlace, sendTo } from "../gitBranches";
 import { count } from "../format";
 import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, CommitIcon, EyeOffIcon, FileIcon, FileLockIcon, IconButton, LayersIcon, MenuButton, MoreIcon, PlusIcon, PullRequestIcon, RefreshIcon, SendIcon, SkipIcon, SparkIcon, StopIcon, TrashIcon, UndoIcon } from "../kit";
 import type { DiffMode } from "../kit";
@@ -20,6 +20,7 @@ import type { OwnCommit } from "./useOwnCommit";
 import { usePullWatch } from "./usePullWatch";
 import "./localChanges.css";
 import { labels, t } from "../language";
+import { Outgoing } from "./Outgoing";
 
 const PENDING: Record<PendingOperation, string> = labels({ merge: "merging", rebase: "rebasing", cherry_pick: "cherryPicking", revert: "reverting" });
 
@@ -53,6 +54,7 @@ export function GitHead({ state, own, agents, mode, onMode, onConflict, tool, on
   return (
     <>
       <CommitBox state={state} own={own} tool={tool} onTool={onTool} />
+      <Outgoing state={state} agents={agents} />
       {tool === "stash" && <StashForm onStash={(message) => act({ kind: "stash", message })} onClose={() => onTool(undefined)} />}
       {tool === "history" && <HistoryDialog state={state} agents={agents} mode={mode} onMode={onMode} onAct={act} onClose={() => onTool(undefined)} />}
       {tool === "pull_request" && branches?.push_target && <PullDialog state={state} place={remotePlace(branches.push_target.addresses[0]!)} onClose={() => onTool(undefined)} />}
@@ -159,7 +161,7 @@ function CommitBox({ state, own, tool, onTool }: { state: LocalChangesState; own
   const branch = data?.branch ?? "HEAD";
   const target = branches?.push_target;
   const watched = usePullWatch(state);
-  const pick = (id: string) => (id === "push" ? void state.act(sendTo("push", target)) : id === "fetch" || id === "pull" ? void state.act({ kind: id }) : onTool(id as Tool));
+  const pick = (id: string) => (id === "push" ? void state.act(sendTo("push", branches)) : id === "fetch" || id === "pull" ? void state.act({ kind: id }) : onTool(id as Tool));
   const blocker = data ? commitBlocker(data, message, !!own) : t("readingHistoryDialog");
   const commit = async (plan?: CommitPlan) => {
     const isDone = await (own ? own.commit(plan) : state.commit([], plan));
@@ -191,7 +193,7 @@ function CommitBox({ state, own, tool, onTool }: { state: LocalChangesState; own
           { id: "history", icon: <ClockIcon />, label: t("commitHistoryLocalChanges") },
           { id: "fetch", startsGroup: true, icon: <RefreshIcon />, label: target ? `Fetch ← ${remotePlace(target.fetch_address)}` : "Fetch", disabled: !target, tip: target ? undefined : t("repoHasNoRemote") },
           { id: "pull", icon: <CloudIcon />, label: "Pull", badge: data?.behind ? `↓${count(data.behind)}` : undefined, disabled: isStuck || !data?.upstream, tip: data?.upstream ?? t("noUpstream") },
-          { id: "push", icon: <SendIcon />, label: target ? `Push ${data?.branch ?? "HEAD"} → ${pushPlace(target)}` : "Push", badge: data?.ahead ? `↑${count(data.ahead)}` : undefined, disabled: isStuck || !target || !data?.branch, tip: target ? undefined : t("repoHasNoRemote") },
+          { id: "push", icon: <SendIcon />, label: target ? `Push ${data?.branch ?? "HEAD"} → ${pushPlace(target)}` : "Push", badge: branches && outgoingCount(branches) ? `↑${count(outgoingCount(branches))}` : undefined, disabled: isStuck || !target || !branches?.outgoing, tip: target ? undefined : t("repoHasNoRemote") },
           { id: "pull_request", icon: <PullRequestIcon />, label: target ? `Pull request ↔ ${remotePlace(target.addresses[0]!)}` : "Pull request", disabled: !target || !data?.branch, tip: target ? undefined : t("repoHasNoRemote") },
           { id: "merge", icon: <BranchIcon />, label: t("mergeIntoBranch", { branch }), disabled: isStuck, startsGroup: true },
           { id: "rebase", icon: <BranchIcon />, label: t("rebaseBranchOnto", { branch }), disabled: isStuck || !data?.branch },

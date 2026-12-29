@@ -32,7 +32,13 @@ export const remotePlace = (address: string) =>
   address.replace(/^[a-z+]+:\/\//, "").replace(/^[^@/\s]+@/, "").replace(/^([^/:]+):(?!\d+\/)/, "$1/").replace(/\.git$/, "");
 
 export const pushPlace = ({ addresses }: PushTarget) => addresses.map(remotePlace).join(", ");
-export const sendTo = (kind: "push" | "sync", target: PushTarget | null | undefined): GitAction => ({ kind, to: target?.addresses ?? [] });
+export const outgoingCount = ({ outgoing }: Pick<Branches, "outgoing">) => (outgoing ? outgoing.commits.length + outgoing.omitted : 0);
+
+export function sendTo(kind: "push" | "sync", known: Pick<Branches, "push_target" | "outgoing"> | undefined, made?: { branch: string; commit: string }): GitAction | undefined {
+  const shown = made ?? known?.outgoing;
+  if (!known?.push_target || !shown) return;
+  return { kind, branch: shown.branch, commit: shown.commit, to: known.push_target.addresses };
+}
 
 export interface Restore {
   label: string;

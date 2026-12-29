@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Branches } from "./core.ts";
-import { branchOptions, pushPlace, remotePlace, restoreOf, sendTo } from "./gitBranches.ts";
+import { branchOptions, outgoingCount, pushPlace, remotePlace, restoreOf, sendTo } from "./gitBranches.ts";
 import { setLanguage } from "./language.ts";
 
 setLanguage("vi");
@@ -11,6 +11,7 @@ const branches: Branches = {
   remote: ["origin/main", "origin/fix/a"],
   stashes: [],
   push_target: null,
+  outgoing: null,
 };
 const labels = (purpose: "switch" | "merge" | "rebase", query = "") => branchOptions(branches, "main", purpose, query).map(({ label }) => label);
 
@@ -45,7 +46,7 @@ test("xoá nhánh và xoá stash có việc khôi phục kèm tên, việc khác
   const all: Branches = { ...branches, local: [{ ...branches.local[1]!, upstream: "origin/x" }], stashes: [{ commit: "s1", message: "On main: để dành", created_at: 0 }] };
   assert.deepEqual(restoreOf({ kind: "delete_branch", branch: "feat/login", commit: "tip-feat/login", loses_commits: true }, all), { label: "nhánh feat/login", action: { kind: "restore_branch", branch: "feat/login", commit: "tip-feat/login", upstream: "origin/x" } });
   assert.deepEqual(restoreOf({ kind: "drop_stash", commit: "s1" }, all), { label: "stash để dành", action: { kind: "restore_stash", commit: "s1", message: "On main: để dành" } });
-  assert.equal(restoreOf({ kind: "push", to: [] }, all), undefined);
+  assert.equal(restoreOf({ kind: "push", branch: "main", commit: "tip", to: [] }, all), undefined);
 });
 
 test("nơi nhận hiện máy chủ và repo", () => {
@@ -58,6 +59,10 @@ test("nơi nhận hiện máy chủ và repo", () => {
 test("push nêu mọi nơi nhận và gửi lại đúng các địa chỉ đã hiện", () => {
   const target = { remote: "origin", addresses: ["git@github.com:o/r.git", "https://gitlab.com/o/r.git"], fetch_address: "https://github.com/o/r.git" };
   assert.equal(pushPlace(target), "github.com/o/r, gitlab.com/o/r");
-  assert.deepEqual(sendTo("push", target), { kind: "push", to: target.addresses });
-  assert.deepEqual(sendTo("sync", null), { kind: "sync", to: [] });
+  const outgoing = { branch: "feat/x", commit: "b2", commits: [{ id: "b2", subject: "hai" }, { id: "a1", subject: "một" }], omitted: 3 };
+  assert.deepEqual(sendTo("push", { push_target: target, outgoing }), { kind: "push", branch: "feat/x", commit: "b2", to: target.addresses });
+  assert.deepEqual(sendTo("sync", { push_target: target, outgoing }, { branch: "feat/x", commit: "c3" }), { kind: "sync", branch: "feat/x", commit: "c3", to: target.addresses });
+  assert.equal(sendTo("sync", { push_target: null, outgoing }), undefined);
+  assert.equal(sendTo("push", { push_target: target, outgoing: null }), undefined);
+  assert.equal(outgoingCount({ outgoing }), 5);
 });

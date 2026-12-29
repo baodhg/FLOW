@@ -1316,6 +1316,8 @@ export const vi: Record<keyof typeof en, string> = {
   commitPartOfName: "Commit phần của {name}",
   moreCommitActions: "Cách commit khác",
   tracksUpstream: "Theo {upstream}",
+  countMoreCommits: "Còn {count} commit",
+  pulledButNotPushed: "Đã pull, chưa push: có {count} commit mới sau khi bạn bấm. Xem Outgoing rồi push.",
   agentUnknown: "Chưa rõ agent",
   diffTooLargeToMatchAgents: "Diff vượt giới hạn, không đối chiếu được agent",
   worktreeGit: "Git của worktree",

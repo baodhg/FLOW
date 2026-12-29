@@ -79,6 +79,7 @@ pub enum ActionAnswer {
     Done,
     Conflicted,
     LosesCommits { commits: usize },
+    NewCommits { commits: usize },
     AgentsRunning { agents: Vec<RunningAgent> },
 }
 
@@ -691,8 +692,8 @@ pub async fn run_git_action<R: Runtime>(
                 .collect::<Vec<_>>();
             let disturbs = !confirmed
                 && !agents.is_empty()
-                && match action {
-                    GitAction::Sync { .. } => writer.sync_changes_files()?,
+                && match &action {
+                    GitAction::Sync { branch, .. } => writer.sync_changes_files(branch)?,
                     _ => action.disturbs_agents(),
                 };
             if disturbs {
@@ -702,6 +703,7 @@ pub async fn run_git_action<R: Runtime>(
                 GitOutcome::Done => ActionAnswer::Done,
                 GitOutcome::Conflicted => ActionAnswer::Conflicted,
                 GitOutcome::LosesCommits(commits) => ActionAnswer::LosesCommits { commits },
+                GitOutcome::NewCommits(commits) => ActionAnswer::NewCommits { commits },
             })
         },
     )

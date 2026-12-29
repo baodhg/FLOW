@@ -654,11 +654,12 @@ requirements:
       - Bỏ thay đổi phải hỏi lại và hoàn tác được. Tệp đã đổi tiếp sau khi bỏ thì từ chối hoàn tác để không ghi đè.
       - Tệp giống bí mật không nằm trong Stage tất cả. Dòng đã che, dòng chưa rõ tác giả và tệp đoán theo giờ sửa không stage theo agent và được đếm.
       - Push vào nhánh cùng tên trên remote, không vào nhánh khác tên mà nhánh đang theo dõi. Remote có nhiều địa chỉ push thì hiện đủ; địa chỉ đổi sau khi hiện thì từ chối.
+      - Push gửi đúng commit đã hiện, kể cả khi agent vừa commit thêm hoặc cây đã đổi nhánh; lịch sử bị viết lại thì từ chối. Outgoing nêu từng commit sắp push và agent của nó, chưa rõ thì ghi chưa rõ. Sync phải pull mà có commit chưa thấy thì dừng trước khi push.
       - Mỗi việc chỉ chạy khi người dùng bấm, trừ đọc PR và CI theo ADR-0027. Không force push, không reset hard.
       - Dưới tên nhánh hiện PR kèm trạng thái và số check đã đạt; mỗi commit đã push trong Lịch sử có dấu CI. Tự đọc lại khi check đang chạy và cửa sổ đang hiện. Tắt được trong Cài đặt; tắt thì lõi không gọi GitHub.
       - Tạo và đổi nhánh, stash, merge, rebase, tiếp tục và huỷ. Rebase, cherry-pick, revert đang dở thì bỏ qua được commit đó; còn phần sẽ mất thì hỏi lại. Nhánh đang mở ở cây khác thì nêu cây đó. Việc thay tệp trong cây đang có agent chạy phải nêu tên agent và chờ xác nhận.
       - Hộp conflict nêu nhánh, commit và agent của Current và Incoming ở từng khối, đúng tên cả khi rebase. Nhận Current, Incoming, cả hai hoặc sửa Result; chỉ ghi khi bấm Đánh dấu resolved và mọi khối đã chọn, hoàn tác được. Tệp đổi sau khi xem thì từ chối ghi. Bên đã xoá tệp thì chọn bên đó là xoá tệp.
-      - Fetch, pull, push nêu máy chủ và repo ngay trên nút. Push chỉ gửi nhánh đang đứng, không ghi đè lịch sử kể cả khi cấu hình remote cho phép. Địa chỉ và lỗi không hiện mật khẩu trong URL.
+      - Fetch, pull, push nêu máy chủ và repo ngay trên nút. Push chỉ gửi nhánh đã hiện, không ghi đè lịch sử kể cả khi cấu hình remote cho phép. Địa chỉ và lỗi không hiện mật khẩu trong URL.
       - Xem lịch sử commit của nhánh, mọi nhánh hoặc một tệp, có sơ đồ nhánh và diff từng commit. Lọc được tệp và bỏ qua khoảng trắng; tệp chỉ đổi khoảng trắng vẫn được nêu tên. Cherry-pick và revert một commit vào nhánh đang đứng. Commit có dòng đã xác minh của phiên nào thì hiện phiên đó; commit chỉ xoá dòng, commit merge và commit của phiên thuộc lần mở Desk trước không gắn.
       - Xoá nhánh cục bộ và xoá stash hoàn tác được. Nhánh có commit không nằm ở nơi nào khác thì nêu số commit và chờ xác nhận.
       - Mở thêm mã quanh khối ở mọi chỗ xem diff, mỗi lần 20 dòng. Bản tệp khác với diff đang xem thì báo và không mở.

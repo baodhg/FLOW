@@ -808,7 +808,9 @@ fn nhiều_cây_push_cùng_lúc_thì_mọi_cây_đều_xong_và_có_upstream() {
             let place = json!({ "worktree": name });
             let read = invoke(page, "tauri://localhost", "read_branches", place)?;
             let to = &read["data"]["push_target"]["addresses"];
-            act(page, name, json!({ "kind": "push", "to": to }))
+            let commit = &read["data"]["outgoing"]["commit"];
+            let push = json!({ "kind": "push", "branch": name, "commit": commit, "to": to });
+            act(page, name, push)
         });
         assert_eq!(failures, Vec::<String>::new());
     }
@@ -818,6 +820,36 @@ fn nhiều_cây_push_cùng_lúc_thì_mọi_cây_đều_xong_và_có_upstream() {
         assert_eq!(read["data"]["upstream"], format!("origin/{name}"));
         assert_eq!(read["data"]["ahead"], 0);
     }
+}
+
+#[test]
+fn sync_gặp_commit_chưa_hiện_thì_trả_số_commit_và_không_push() {
+    let root = TempDir::new().unwrap();
+    trees_with_remote(root.path(), &["t0"]);
+    let (tree, remote) = (root.path().join("t0"), root.path().join("remote.git"));
+    let commit = |folder: &Path, name: &str| {
+        git(folder, &["commit", "--allow-empty", "-m", name]);
+    };
+    let desk = Desk::open(Some(root.path()));
+    let page = desk.app.get_webview_window("main").unwrap();
+    let sending = |kind: &str| {
+        let read = desk
+            .call("read_branches", json!({ "worktree": "t0" }))
+            .unwrap();
+        let to = &read["data"]["push_target"]["addresses"];
+        let commit = &read["data"]["outgoing"]["commit"];
+        json!({ "kind": kind, "branch": "t0", "commit": commit, "to": to })
+    };
+    act(&page, "t0", sending("push")).unwrap();
+    commit(&root.path().join("side"), "far");
+    git(&remote, &["fetch", "../repo", "side:t0"]);
+    commit(&tree, "seen");
+    let sync = sending("sync");
+    commit(&tree, "unseen");
+    let answer = act(&page, "t0", sync).unwrap();
+    assert_eq!(answer, json!({ "state": "new_commits", "commits": 1 }));
+    let answer = act(&page, "t0", sending("sync")).unwrap();
+    assert_eq!(answer, json!({ "state": "done" }));
 }
 
 #[test]

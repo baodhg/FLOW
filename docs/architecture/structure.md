@@ -476,6 +476,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/LocalChanges.tsx` | Danh sách đã stage, chưa stage và stash |
 | `ui/src/screens/Question.tsx` | Nút xác nhận tại chỗ cho việc bỏ, xoá hoặc huỷ |
 | `ui/src/screens/localChanges.css` | Trình bày ô commit và hai danh sách |
+| `ui/src/screens/Credit.tsx` | Agent của một commit, dùng chung cho Lịch sử và Outgoing |
+| `ui/src/screens/Outgoing.tsx` | Danh sách commit sắp push kèm agent |
+| `ui/src/screens/outgoing.css` | Trình bày Outgoing |
 | `ui/src/screens/Agents.tsx` | Biểu tượng và mã phiên của agent cạnh commit hoặc bên conflict |
 | `ui/src/screens/ConflictView.tsx` | Phạm vi Conflict trong hộp Git: Current, Incoming và Result từng khối |
 | `ui/src/screens/conflictView.css` | Trình bày phạm vi Conflict |

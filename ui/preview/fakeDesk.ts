@@ -424,7 +424,7 @@ const handlers: Record<string, Handler> = {
   discard_changes: () => 1,
   ignore_files: () => null,
   undo_discard: () => null,
-  read_commit_agents: () => success([]),
+  read_commit_agents: () => success([{ commit: "eb19188", agents: [1], is_read: true }, { commit: "a41c7d2", agents: [1, 2], is_read: true }]),
   read_conflicts: () => success({ operation: null, current: { branch: "main", commit: null }, incoming: { branch: null, commit: null }, files: [], agents: {} }),
   read_conflict: ({ path }) => success({ path: String(path), revision: "1", hunks: [], change: null, skipped: null, agents: [] }),
   resolve_conflict: () => 1,
@@ -436,6 +436,7 @@ const handlers: Record<string, Handler> = {
     remote: ["origin/main", "origin/feat/remote-only"],
     stashes: [{ commit: "eb19188", message: "On main: wip: retry backoff", created_at: 1766900000 }],
     push_target: { remote: "origin", addresses: ["https://github.com/baodhg/FLOW.git"], fetch_address: "https://github.com/baodhg/FLOW.git" },
+    outgoing: { branch: branchName(String(worktree)), commit: "eb19188", commits: [{ id: "eb19188", subject: "feat(login): retry when the server is busy" }, { id: "a41c7d2", subject: "test(login): cover the retry limit" }, { id: "77f0b31", subject: "chore: bump the client" }], omitted: 0 },
   }),
   read_history: () => success({ commits: fakeCommits, has_more: false }),
   read_commit: ({ worktree, commit }) => {

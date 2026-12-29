@@ -1314,6 +1314,8 @@ export const en = {
   commitPartOfName: "Commit {name}'s part",
   moreCommitActions: "More commit actions",
   tracksUpstream: "Tracks {upstream}",
+  countMoreCommits: "{count} more {count:commit|commits}",
+  pulledButNotPushed: "Pulled, not pushed: {count} new {count:commit|commits} since you clicked. Check Outgoing, then push.",
   agentUnknown: "Agent unknown",
   diffTooLargeToMatchAgents: "Diff exceeds the limit, agents could not be matched",
   worktreeGit: "Worktree Git",

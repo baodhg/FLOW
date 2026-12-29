@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { commitChanges, discardChanges, draftCommitMessage, failureReason, ignoreFiles, readBranches, readChanges, resolveConflict, runGitAction, stageChanges, stopCommitDraft, undoDiscard, unstageChanges } from "../core";
 import type { Branches, ChangePick, GitAction, LocalChanges, Solution } from "../core";
+import { count } from "../format";
 import { doingLabel, restoreOf, sendTo } from "../gitBranches";
 import { entriesOf } from "../localChanges";
 import type { Restore } from "../gitBranches";
@@ -48,7 +49,7 @@ export interface LocalChangesState {
   branches?: Branches;
   doing?: string;
   waiting?: { action: GitAction; agents: { id: number; name: string }[]; lost: number };
-  act: (action: GitAction, isConfirmed?: boolean) => Promise<boolean>;
+  act: (action: GitAction | undefined, isConfirmed?: boolean) => Promise<boolean>;
   dismiss: () => void;
 }
 
@@ -133,24 +134,28 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
       onWritten?.();
     }
   };
-  const act = (action: GitAction, isConfirmed = false) => write(async () => {
-    if (!latest) return;
+  const act = (action: GitAction | undefined, isConfirmed = false) => write(async () => {
+    if (!latest || !action) return;
     setWaiting(undefined);
     setDoing(doingLabel(action));
     const answer = await runGitAction(worktree, action, latest.branch, isConfirmed);
     if (answer.state === "agents_running") setWaiting({ action, agents: answer.agents, lost: 0 });
     if (answer.state === "loses_commits" && action.kind === "delete_branch") setWaiting({ action: { ...action, loses_commits: true }, agents: [], lost: answer.commits });
+    if (answer.state === "new_commits") setRefused(t("pulledButNotPushed", { count: count(answer.commits) }));
     const restore = answer.state === "done" && known && restoreOf(action, known);
     if (["continue", "skip", "abort"].includes(action.kind)) remember({ undoables: memory.undoables.filter((item) => !("isResolve" in item)) });
     if (restore) remember({ undoables: [...memory.undoables, restore] });
   });
   const commit = async (picks: ChangePick[] = [], { amend = false, next }: CommitPlan = {}) => {
+    let made: string | undefined;
     const isDone = await write(async () => {
       if (!latest?.staged_revision) throw new Error(t("filesStillInConflict"));
-      await commitChanges(worktree, memory.message, latest.branch, latest.staged_revision, picks, amend);
+      made = await commitChanges(worktree, memory.message, latest.branch, latest.staged_revision, picks, amend);
       remember({ message: "", unread: [] });
     });
-    return isDone && next ? act(sendTo(next === "sync" ? "sync" : "push", known?.push_target)) : isDone;
+    if (!isDone || !next) return isDone;
+    const own = made && latest?.branch ? { branch: latest.branch, commit: made } : undefined;
+    return act(sendTo(next === "sync" ? "sync" : "push", known, own));
   };
   return {
     worktree,

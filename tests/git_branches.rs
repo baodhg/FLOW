@@ -75,12 +75,21 @@ impl Repo {
         target.map_or_else(Vec::new, |target| target.addresses)
     }
 
+    fn seen(&self) -> (String, String) {
+        let outgoing = branches(&self.root).unwrap().outgoing;
+        outgoing.map_or_else(Default::default, |seen| (seen.branch, seen.commit))
+    }
+
     fn push(&self) -> Result<GitOutcome, String> {
-        self.act(GitAction::Push { to: self.shown() })
+        let (branch, commit) = self.seen();
+        let to = self.shown();
+        self.act(GitAction::Push { branch, commit, to })
     }
 
     fn sync(&self) -> Result<GitOutcome, String> {
-        self.act(GitAction::Sync { to: self.shown() })
+        let (branch, commit) = self.seen();
+        let to = self.shown();
+        self.act(GitAction::Sync { branch, commit, to })
     }
 
     fn bare(&self, name: &str) -> String {
@@ -510,14 +519,14 @@ fn sync_kéo_rồi_đẩy_và_dừng_lại_khi_xung_đột() {
     let writer = Writer::open(&repo.root, &[]).unwrap();
 
     repo.commit("b.txt", "gần\n");
-    assert!(!writer.sync_changes_files().unwrap());
+    assert!(!writer.sync_changes_files("main").unwrap());
     assert_eq!(repo.sync(), Ok(GitOutcome::Done));
     assert_eq!(remote_tip(), head());
 
     repo.git(&["-C", other, "pull", "-q"]);
     from_other("c.txt", "xa\n");
     repo.commit("b.txt", "gần hai\n");
-    assert!(writer.sync_changes_files().unwrap());
+    assert!(writer.sync_changes_files("main").unwrap());
     assert_eq!(repo.sync(), Ok(GitOutcome::Done));
     assert_eq!(repo.text("c.txt"), "xa\n");
     assert_eq!(remote_tip(), head());
@@ -592,12 +601,21 @@ fn nơi_nhận_đổi_sau_khi_hiện_thì_push_và_sync_bị_từ_chối() {
     let [one, two] = ["one.git", "two.git"].map(|name| repo.bare(name));
     repo.git(&["remote", "add", "origin", &one]);
     let shown = repo.shown();
+    let (branch, commit) = repo.seen();
     for place in [&one, &two] {
         repo.git(&["remote", "set-url", "--add", "--push", "origin", place]);
     }
     for action in [
-        GitAction::Push { to: shown.clone() },
-        GitAction::Sync { to: shown.clone() },
+        GitAction::Push {
+            branch: branch.clone(),
+            commit: commit.clone(),
+            to: shown.clone(),
+        },
+        GitAction::Sync {
+            branch,
+            commit,
+            to: shown,
+        },
     ] {
         let refused = repo.act(action).unwrap_err();
         assert!(
@@ -623,7 +641,8 @@ fn nơi_nhận_theo_cấu_hình_git_của_người_dùng() {
     let writer = Writer::open(&repo.root, &environment).unwrap();
     let push = |to: &str| {
         let to = vec![to.to_owned()];
-        writer.act(&GitAction::Push { to }, Some("main"))
+        let (branch, commit) = repo.seen();
+        writer.act(&GitAction::Push { branch, commit, to }, Some("main"))
     };
     assert!(push("https://example.invalid/x.git").is_err());
     assert_eq!(push(&real).unwrap(), GitOutcome::Done);
@@ -681,4 +700,116 @@ fn refuse(bare: &str) {
     fs::create_dir_all(hook.parent().unwrap()).unwrap();
     fs::write(&hook, "#!/bin/sh\necho không nhận >&2\nexit 1\n").unwrap();
     fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+fn on_branch(repo: &Repo) -> String {
+    let bare = repo.bare("remote.git");
+    repo.git(&["remote", "add", "origin", &bare]);
+    repo.git(&["switch", "-qc", "việc"]);
+    bare
+}
+
+fn subjects(repo: &Repo) -> Vec<String> {
+    let outgoing = branches(&repo.root).unwrap().outgoing.unwrap();
+    outgoing
+        .commits
+        .into_iter()
+        .map(|one| one.subject)
+        .collect()
+}
+
+#[test]
+fn agent_commit_thêm_sau_khi_đã_thấy_thì_push_chỉ_gửi_phần_đã_thấy() {
+    let repo = Repo::new();
+    let bare = on_branch(&repo);
+    repo.commit("b.txt", "đã thấy\n");
+    let (branch, commit) = repo.seen();
+    assert_eq!(subjects(&repo), ["đã thấy", "một"]);
+    repo.commit("c.txt", "mới\n");
+    let to = repo.shown();
+    let push = GitAction::Push {
+        branch,
+        commit: commit.clone(),
+        to,
+    };
+    assert_eq!(repo.act(push), Ok(GitOutcome::Done));
+    assert_eq!(repo.tip(&bare, "việc"), commit);
+    assert_eq!(subjects(&repo), ["mới"]);
+    let upstream = changes(&repo.root).unwrap().upstream;
+    assert_eq!(upstream.as_deref(), Some("origin/việc"));
+    assert_eq!(repo.push(), Ok(GitOutcome::Done));
+    assert!(subjects(&repo).is_empty());
+}
+
+#[test]
+fn cây_đổi_sang_nhánh_khác_thì_push_vẫn_gửi_nhánh_đã_chọn() {
+    let repo = Repo::new();
+    let bare = on_branch(&repo);
+    repo.commit("b.txt", "đã thấy\n");
+    let (branch, commit) = repo.seen();
+    let to = repo.shown();
+    repo.git(&["switch", "-qc", "khác"]);
+    repo.commit("c.txt", "khác\n");
+    let push = GitAction::Push {
+        branch,
+        commit: commit.clone(),
+        to,
+    };
+    assert_eq!(repo.act(push), Ok(GitOutcome::Done));
+    assert_eq!(repo.tip(&bare, "việc"), commit);
+    assert_eq!(repo.tip(&bare, "khác"), "");
+}
+
+#[test]
+fn lịch_sử_bị_viết_lại_sau_khi_thấy_thì_push_và_sync_dừng_và_không_gửi_gì() {
+    let repo = Repo::new();
+    let bare = on_branch(&repo);
+    repo.commit("b.txt", "đã thấy\n");
+    let (branch, commit) = repo.seen();
+    let to = repo.shown();
+    repo.git(&["commit", "-q", "--amend", "-m", "viết lại"]);
+    let push = GitAction::Push {
+        branch: branch.clone(),
+        commit: commit.clone(),
+        to: to.clone(),
+    };
+    for action in [push, GitAction::Sync { branch, commit, to }] {
+        let refused = repo.act(action).unwrap_err();
+        assert!(refused.contains("is no longer on việc"), "{refused}");
+    }
+    assert_eq!(repo.tip(&bare, "việc"), "");
+}
+
+#[test]
+fn sync_phải_pull_mà_có_commit_chưa_thấy_thì_dừng_trước_khi_push() {
+    let repo = Repo::new();
+    let bare = on_branch(&repo);
+    repo.push().unwrap();
+    repo.git(&["switch", "-qc", "xa"]);
+    repo.commit("d.txt", "xa\n");
+    repo.git(&["-C", &bare, "fetch", "-q", "../repo", "xa:việc"]);
+    let far = repo.tip(&bare, "việc");
+    repo.git(&["switch", "-q", "việc"]);
+    repo.commit("b.txt", "đã thấy\n");
+    let (branch, commit) = repo.seen();
+    repo.commit("c.txt", "mới\n");
+    let to = repo.shown();
+    let sync = GitAction::Sync { branch, commit, to };
+    assert_eq!(repo.act(sync), Ok(GitOutcome::NewCommits(1)));
+    assert_eq!(repo.text("d.txt"), "xa\n");
+    assert_eq!(repo.tip(&bare, "việc"), far);
+    assert_eq!(repo.sync(), Ok(GitOutcome::Done));
+    assert_eq!(repo.tip(&bare, "việc"), repo.git(&["rev-parse", "HEAD"]));
+}
+
+#[test]
+fn danh_sách_sắp_push_đếm_phần_không_liệt_kê() {
+    let repo = Repo::new();
+    on_branch(&repo);
+    for number in 0..105 {
+        let message = number.to_string();
+        repo.git(&["commit", "-q", "--allow-empty", "-m", &message]);
+    }
+    let outgoing = branches(&repo.root).unwrap().outgoing.unwrap();
+    assert_eq!((outgoing.commits.len(), outgoing.omitted), (100, 6));
 }

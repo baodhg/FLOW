@@ -5,7 +5,7 @@ import type { BranchStatus } from "../core";
 import type { AgentRequest } from "../agentWorkflow";
 import { worktreeRevision } from "../agentWorkflow";
 import { count } from "../format";
-import { pushPlace, sendTo } from "../gitBranches";
+import { outgoingCount, pushPlace, sendTo } from "../gitBranches";
 import { AgentBrandIcon, BranchIcon, Button, ClockIcon, CloudIcon, CommitIcon, IconButton, SegmentedControl, SendIcon } from "../kit";
 import type { DiffMode } from "../kit";
 import { isRowSeen, seenKey, seenMark, shareDiffReads } from "../sessionDiff";
@@ -99,6 +99,7 @@ export function GitDialog({ goal, onGoal, path, sources, status, view, onClose }
 function GitBar({ scope, conflicts, sources, state, onScope, onHistory }: { scope: GitGoal["scope"]; conflicts: number | undefined; sources: DiffSource[]; state: LocalChangesState; onScope: (scope: GitGoal["scope"]) => void; onHistory: () => void }) {
   const { data, branches } = state;
   const target = branches?.push_target;
+  const outgoing = branches ? outgoingCount(branches) : 0;
   const isStuck = !data?.branch || !!data.pending || state.isBusy;
   const familyOf = (source: DiffSource) => source.peers.find(({ id }) => id === source.id)?.family;
   return <>
@@ -110,7 +111,7 @@ function GitBar({ scope, conflicts, sources, state, onScope, onHistory }: { scop
     {scope !== CONFLICTS && <>
     <span className="sd-branch" data-tip={data?.upstream ?? t("noUpstream")}><BranchIcon /><b>{data ? data.branch ?? data.rebasing ?? "detached HEAD" : ""}</b></span>
     {!!data?.behind && <Button icon={<CloudIcon />} disabled={isStuck} data-tip={`← ${data.upstream}`} onClick={() => void state.act({ kind: "pull" })}>Pull ↓{count(data.behind)}</Button>}
-    {!!data?.ahead && target && <Button icon={<SendIcon />} disabled={isStuck} data-tip={`${data.branch} → ${pushPlace(target)}`} onClick={() => void state.act(sendTo("push", target))}>Push ↑{count(data.ahead)}</Button>}
+    {outgoing > 0 && target && <Button icon={<SendIcon />} disabled={isStuck} data-tip={`${branches.outgoing?.branch} → ${pushPlace(target)}`} onClick={() => void state.act(sendTo("push", branches))}>Push ↑{count(outgoing)}</Button>}
     <IconButton label={t("commitHistory")} aria-haspopup="dialog" onClick={onHistory}><ClockIcon /></IconButton>
     </>}
   </>;
