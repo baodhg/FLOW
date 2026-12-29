@@ -49,7 +49,6 @@ export function LocalChanges({ state, opened, onOpen, places, onLeave = () => {}
           <ul>{branches.stashes.map((stash, index) => <StashRow key={stash.commit} name={`stash@{${index}}`} stash={stash} isBusy={state.isBusy} onAct={act} />)}</ul>
         </section>
       )}
-      {data && !data.is_settled && <p className="lc-empty">{t("filesStillChanging")}</p>}
       {data?.is_settled && entries.length === 0 && data.conflicts.length === 0 && <p className="lc-empty">{t("noUncommittedChanges")}</p>}
     </div>
   );

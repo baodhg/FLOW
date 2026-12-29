@@ -486,6 +486,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/partlyDone.test.ts` | Test việc xong một phần không bị coi là chưa làm |
 | `ui/src/screens/useLocalChanges.ts` | Đọc và ghi thay đổi chưa commit, nhớ nội dung commit và lần bỏ theo cây |
 | `ui/src/screens/GitHead.tsx` | Ô commit, đổi nhánh, việc Git khác, merge dở, secret, xung đột và hoàn tác |
+| `ui/src/screens/gitHead.test.ts` | Test phần đầu bảng nêu khi tệp còn đang đổi |
 | `ui/src/screens/LocalChanges.tsx` | Danh sách đã stage, chưa stage và stash |
 | `ui/src/screens/Question.tsx` | Nút xác nhận tại chỗ cho việc bỏ, xoá hoặc huỷ |
 | `ui/src/screens/localChanges.css` | Trình bày ô commit và hai danh sách |
