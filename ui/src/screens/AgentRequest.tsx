@@ -74,6 +74,10 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
     };
   }, []);
 
+  useEffect(() => {
+    if (!isLocked && document.activeElement === document.body) task.current?.focus({ preventScroll: true });
+  }, [isLocked, stale, attachments]);
+
   const treeId = tree?.kind === "folder" ? undefined : tree?.id;
   const readTree = treeId == null ? undefined : async () => (await readChanges(treeId)).data;
   useEffect(() => {
