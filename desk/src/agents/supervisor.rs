@@ -11,7 +11,9 @@ use flow_terminal::{Supervisor, Terminal, TerminalConfig, reserve_id};
 use serde::Serialize;
 
 use super::{OUTPUT_LIMIT, Resumed, Start, Workplace, new_hook_session};
-use crate::agent_hooks::{HookCursor, HookStore, claude_hook_installed, hook_time_ms};
+use crate::agent_hooks::{
+    HookConfiguration, HookCursor, HookStore, claude_hook_installed, hook_time_ms,
+};
 use crate::agent_launch::{AgentDefinition, Family, Launch, Permission};
 use crate::agent_sandbox::{self, AgentSandbox, SANDBOX_PROGRAM, TemporaryFolder};
 use crate::file_changes::AgentRun;
@@ -122,6 +124,7 @@ enum ArchiveState {
 
 struct RunningAgent {
     impact_root: Option<PathBuf>,
+    hook_file: Option<PathBuf>,
     is_recorded: bool,
     #[cfg(test)]
     simulated_output: Option<flow_terminal::OutputActivity>,
@@ -201,7 +204,12 @@ impl Start<'_> {
     }
 
     fn session(self, temporary: TemporaryFolder) -> RunningAgent {
+        let family = Family::of(self.definition);
+        let hook_file = family.and_then(|family| {
+            HookConfiguration::user(PathBuf::new()).path_in(family, &self.launch.environment)
+        });
         RunningAgent {
+            hook_file,
             is_recorded: false,
             impact_root: self.launch.codex_stdio.then_some(self.place.run_in),
             #[cfg(test)]
@@ -210,7 +218,7 @@ impl Start<'_> {
             terminal: None,
             name: self.definition.name.clone(),
             provider: self.definition.provider.clone(),
-            family: Family::of(self.definition),
+            family,
             branch: self.place.branch,
             worktree: self.place.folder,
             owned_by: self.place.repository,
@@ -454,7 +462,8 @@ impl AgentSupervisor {
         let desk = std::env::current_exe().map_err(|error| {
             Error::new(ErrorCode::Internal, "cannot locate Desk").caused_by(error)
         })?;
-        let is_claude = session.family == Some(Family::Claude) && claude_hook_installed(&desk);
+        let is_claude = session.family == Some(Family::Claude)
+            && claude_hook_installed(&desk, session.hook_file.as_deref());
         let is_recorded = is_claude || session.impact_root.is_some();
         let folder = session
             .temporary
@@ -487,6 +496,7 @@ impl AgentSupervisor {
             None => EditSource::Claude {
                 key: session.hook_session.clone(),
                 desk,
+                settings: session.hook_file.clone(),
             },
         };
         let recorded = opened.and_then(|terminal| {
@@ -1306,7 +1316,7 @@ esac
         let desk = &fixture.desk;
         let (id, key) = fixture.start(None);
         let now = hook_time_ms();
-        if family.adapter().hook_path.is_some() {
+        if family.adapter().hook_file.is_some() {
             fixture.emit(&key, "working", now - 180000, None);
             fixture.emit(&key, "waiting", now - 180001, None);
             let current = desk.session(id).unwrap();
@@ -1327,7 +1337,7 @@ esac
         };
         assert_eq!(
             observe(false),
-            if family.adapter().hook_path.is_some() {
+            if family.adapter().hook_file.is_some() {
                 HealthStatus::StallSuspected
             } else {
                 HealthStatus::Quiet
@@ -1362,7 +1372,7 @@ esac
     fn check_memory_failure(fixture: &Fixture, family: Family, source: &str) -> String {
         let desk = &fixture.desk;
         let (failed, old_key) = fixture.start(None);
-        if family.adapter().hook_path.is_some() {
+        if family.adapter().hook_file.is_some() {
             fixture.emit(&old_key, "working", hook_time_ms(), Some(source));
             assert_eq!(
                 desk.session(failed).unwrap().agent_session_id.as_deref(),
@@ -1436,17 +1446,16 @@ esac
         store: HookStore,
         read: impl Fn() -> AgentSessionInfo,
     ) {
-        use crate::agent_hooks::HookConfiguration;
         use std::fs;
         let config = HookConfiguration::new(dir.into(), "/fixture/desk".into());
-        if let Some(relative) = family.adapter().hook_path {
+        if let Some(path) = family.hook_file(None, dir) {
             assert_eq!(
                 config.set(family.name(), true).unwrap().status,
                 "installed",
                 "{family:?}"
             );
             let installed: serde_json::Value =
-                serde_json::from_slice(&fs::read(dir.join(relative)).unwrap()).unwrap();
+                serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
 
             let now = hook_time_ms() - 100;
             for (index, (name, event, state, status)) in [

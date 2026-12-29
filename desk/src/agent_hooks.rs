@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -8,7 +10,7 @@ use flow_local::workspace::{REDACTED, hide_secret_lines};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::agent_launch::Family;
+use crate::agent_launch::{AgentDefinition, Family};
 
 const HOOK_FLAG: &str = "--flow-agent-hook";
 const CHECKPOINT_BYTES: usize = 128;
@@ -20,85 +22,153 @@ pub struct HookStatus {
     pub agent: String,
     pub status: String,
     pub error: Option<String>,
+    pub paths: Vec<String>,
 }
 
+#[derive(Clone)]
 pub struct HookConfiguration {
     home: PathBuf,
+    inherited: BTreeMap<String, OsString>,
+    used: BTreeMap<&'static str, Vec<PathBuf>>,
     executable: PathBuf,
 }
 
 impl HookConfiguration {
     pub fn new(home: PathBuf, executable: PathBuf) -> Self {
-        Self { home, executable }
+        Self {
+            home,
+            inherited: BTreeMap::new(),
+            used: BTreeMap::new(),
+            executable,
+        }
     }
 
     pub fn user(executable: PathBuf) -> Self {
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("."));
-        Self::new(home, executable)
+        let variables = Family::hooked().flat_map(|family| family.state().first());
+        let inherited = variables
+            .filter_map(|state| {
+                Some((state.variable.to_owned(), std::env::var_os(state.variable)?))
+            })
+            .collect();
+        Self {
+            inherited,
+            ..Self::new(home, executable)
+        }
+    }
+
+    pub fn used_by(mut self, agents: &[AgentDefinition]) -> Self {
+        for agent in agents.iter().filter(|agent| agent.enabled) {
+            if let Some(family) = Family::of(agent)
+                && let Some(path) = self.path_in(family, &agent.environment)
+            {
+                let paths = self.used.entry(family.name()).or_default();
+                if !paths.contains(&path) {
+                    paths.push(path);
+                }
+            }
+        }
+        self
+    }
+
+    pub(crate) fn path_in(
+        &self,
+        family: Family,
+        environment: &BTreeMap<String, String>,
+    ) -> Option<PathBuf> {
+        let variable = family.state().first()?.variable;
+        let chosen = environment
+            .get(variable)
+            .map(PathBuf::from)
+            .or_else(|| self.inherited.get(variable).map(PathBuf::from));
+        let home = environment.get("HOME").map(PathBuf::from);
+        family.hook_file(chosen, &home.unwrap_or_else(|| self.home.clone()))
+    }
+
+    fn paths(&self, agent: &str) -> std::io::Result<Vec<PathBuf>> {
+        if let Some(paths) = self.used.get(agent) {
+            return Ok(paths.clone());
+        }
+        Family::hooked()
+            .find(|family| family.name() == agent)
+            .and_then(|family| self.path_in(family, &BTreeMap::new()))
+            .map(|path| vec![path])
+            .ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "unsupported agent hook configuration",
+                )
+            })
     }
 
     pub fn list(&self) -> Vec<HookStatus> {
-        Family::hook_configs()
-            .map(|(agent, path)| self.status_at(agent, &self.home.join(path)))
+        Family::hooked()
+            .map(|family| self.status(family.name()))
             .collect()
     }
 
     pub fn status(&self, agent: &str) -> HookStatus {
-        let path = match self.path(agent) {
-            Ok(path) => path,
-            Err(error) => {
-                return HookStatus {
-                    agent: agent.to_owned(),
-                    status: "error".to_owned(),
-                    error: Some(error.to_string()),
-                };
+        let (paths, states) = match self.paths(agent) {
+            Ok(paths) => {
+                let states: Vec<_> = paths
+                    .iter()
+                    .map(|path| self.state_at(agent, path))
+                    .collect();
+                (paths, states)
             }
+            Err(error) => (Vec::new(), vec![Err(error.to_string())]),
         };
-        self.status_at(agent, &path)
-    }
-
-    fn status_at(&self, agent: &str, path: &Path) -> HookStatus {
-        match fs::read(path) {
-            Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
-                Ok(value) if valid_shape(&value).is_err() => HookStatus {
-                    agent: agent.to_owned(),
-                    status: "error".to_owned(),
-                    error: valid_shape(&value).err(),
-                },
-                Ok(value) if has_all_flow_hooks(&value, agent, &self.executable) => HookStatus {
-                    agent: agent.to_owned(),
-                    status: "installed".to_owned(),
-                    error: None,
-                },
-                Ok(_) => HookStatus {
-                    agent: agent.to_owned(),
-                    status: "missing".to_owned(),
-                    error: None,
-                },
-                Err(error) => HookStatus {
-                    agent: agent.to_owned(),
-                    status: "error".to_owned(),
-                    error: Some(format!("{} is invalid JSON: {error}", path.display())),
-                },
-            },
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => HookStatus {
-                agent: agent.to_owned(),
-                status: "missing".to_owned(),
-                error: None,
-            },
-            Err(error) => HookStatus {
-                agent: agent.to_owned(),
-                status: "error".to_owned(),
-                error: Some(format!("cannot read {}: {error}", path.display())),
-            },
+        let is_installed = states.iter().all(|state| *state == Ok(true));
+        let errors: Vec<_> = states.into_iter().filter_map(Result::err).collect();
+        let status = match (errors.is_empty(), is_installed) {
+            (false, _) => "error",
+            (true, true) => "installed",
+            (true, false) => "missing",
+        };
+        HookStatus {
+            agent: agent.to_owned(),
+            status: status.to_owned(),
+            error: (!errors.is_empty()).then(|| errors.join("\n")),
+            paths: paths.iter().map(|path| self.shown(path)).collect(),
         }
     }
 
+    fn shown(&self, path: &Path) -> String {
+        let path = path
+            .strip_prefix(&self.home)
+            .map_or_else(|_| path.to_owned(), |inside| Path::new("~").join(inside));
+        path.to_string_lossy().into_owned()
+    }
+
+    fn state_at(&self, agent: &str, path: &Path) -> Result<bool, String> {
+        if !path.is_absolute() {
+            return Err(not_full(path));
+        }
+        let bytes = match fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(format!("cannot read {}: {error}", path.display())),
+        };
+        let value = serde_json::from_slice::<Value>(&bytes)
+            .map_err(|error| format!("{} is invalid JSON: {error}", path.display()))?;
+        valid_shape(&value)?;
+        Ok(has_all_flow_hooks(&value, agent, &self.executable))
+    }
+
     pub fn set(&self, agent: &str, installed: bool) -> std::io::Result<HookStatus> {
-        let path = self.path(agent)?;
-        let before = match fs::read(&path) {
+        for path in self.paths(agent)? {
+            self.set_at(agent, &path, installed)?;
+        }
+        Ok(self.status(agent))
+    }
+
+    fn set_at(&self, agent: &str, path: &Path, installed: bool) -> std::io::Result<()> {
+        if !path.is_absolute() {
+            return Err(std::io::Error::other(not_full(path)));
+        }
+        let before = match fs::read(path) {
             Ok(bytes) => Some(bytes),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(error) => {
@@ -125,44 +195,36 @@ impl HookConfiguration {
                 std::io::Error::other(format!("cannot update {}: {error}", path.display()))
             })?;
         } else if !remove_flow_hooks(&mut value, agent) {
-            return Ok(self.status(agent));
+            return Ok(());
         }
         if !installed
-            && let Some(saved) = matching_backup(&path, &value).map_err(|error| {
+            && let Some(saved) = matching_backup(path, &value).map_err(|error| {
                 std::io::Error::other(format!(
                     "cannot read backup for {}: {error}",
                     path.display()
                 ))
             })?
         {
-            backup_and_replace(&path, before.as_deref(), &saved).map_err(|error| {
+            backup_and_replace(path, before.as_deref(), &saved).map_err(|error| {
                 std::io::Error::other(format!("cannot restore {}: {error}", path.display()))
             })?;
-            return Ok(self.status(agent));
+            return Ok(());
         }
         let mut after = serde_json::to_vec_pretty(&value).map_err(|error| {
             std::io::Error::other(format!("cannot encode {}: {error}", path.display()))
         })?;
         after.push(b'\n');
         if before.as_deref() != Some(after.as_slice()) {
-            backup_and_replace(&path, before.as_deref(), &after).map_err(|error| {
+            backup_and_replace(path, before.as_deref(), &after).map_err(|error| {
                 std::io::Error::other(format!("cannot update {}: {error}", path.display()))
             })?;
         }
-        Ok(self.status(agent))
+        Ok(())
     }
+}
 
-    fn path(&self, agent: &str) -> std::io::Result<PathBuf> {
-        Family::hook_configs()
-            .find(|(name, _)| *name == agent)
-            .map(|(_, path)| self.home.join(path))
-            .ok_or_else(|| {
-                std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput,
-                    "unsupported agent hook configuration",
-                )
-            })
-    }
+fn not_full(path: &Path) -> String {
+    format!("{} is not a full path", path.display())
 }
 
 const HOOK_EVENTS: [(&str, &str); 5] = [
@@ -178,7 +240,9 @@ fn hook_group(command: &str) -> Value {
 }
 
 fn hook_events(agent: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
-    let failure = Family::failure_hook(agent).map(|name| (name, "waiting"));
+    let family = Family::hooked().find(|family| family.name() == agent);
+    let failure = family.and_then(|family| family.adapter().failure_hook);
+    let failure = failure.map(|name| (name, "waiting"));
     HOOK_EVENTS.into_iter().chain(failure)
 }
 
@@ -618,11 +682,13 @@ fn hook_source(payload: &Value) -> Option<Source> {
     })
 }
 
-pub(crate) fn claude_hook_installed(desk: &Path) -> bool {
-    HookConfiguration::user(desk.to_owned())
-        .status("claude")
-        .status
-        == "installed"
+pub(crate) fn claude_hook_installed(desk: &Path, settings: Option<&Path>) -> bool {
+    let config = HookConfiguration::user(desk.to_owned());
+    let is_installed = |path: &Path| config.state_at("claude", path) == Ok(true);
+    match settings {
+        Some(path) => is_installed(path),
+        None => config.status("claude").status == "installed",
+    }
 }
 
 pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()> {
@@ -1035,7 +1101,7 @@ mod tests {
         for agent in ["claude", "codex"] {
             let home = tempdir().unwrap();
             let config = HookConfiguration::new(home.path().into(), "/flow app/desk".into());
-            let path = config.path(agent).unwrap();
+            let path = path_of(&config, agent);
             config.set(agent, true).unwrap();
             let original: serde_json::Value =
                 serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -1068,7 +1134,7 @@ mod tests {
     fn giữ_mục_của_người_dùng_có_chuỗi_giống_lệnh_hook() {
         let home = tempdir().unwrap();
         let config = HookConfiguration::new(home.path().into(), "/flow".into());
-        let path = config.path("claude").unwrap();
+        let path = path_of(&config, "claude");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         let original = serde_json::json!({"hooks":{"Stop":[{"matcher":"","hooks":[{"type":"command","command":"echo '/flow' --flow-agent-hook done"}]}],"Other":[]}});
         fs::write(&path, original.to_string()).unwrap();
@@ -1093,7 +1159,7 @@ mod tests {
             let home = tempdir().unwrap();
             let at = |program: &str| HookConfiguration::new(home.path().into(), program.into());
             let old = at("/old place/it's/desk");
-            let path = old.path(agent).unwrap();
+            let path = path_of(&old, agent);
             let read =
                 || serde_json::from_slice::<serde_json::Value>(&fs::read(&path).unwrap()).unwrap();
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1128,7 +1194,7 @@ mod tests {
         let config = HookConfiguration::new(home.path().into(), program.clone());
         config.set("claude", true).unwrap();
         let value: serde_json::Value =
-            serde_json::from_slice(&fs::read(config.path("claude").unwrap()).unwrap()).unwrap();
+            serde_json::from_slice(&fs::read(path_of(&config, "claude")).unwrap()).unwrap();
         let command = value["hooks"]["Stop"][0]["hooks"][0]["command"]
             .as_str()
             .unwrap();
@@ -1156,7 +1222,7 @@ mod tests {
         let hooks = |agent: &str| {
             config.set(agent, true).unwrap();
             let value: serde_json::Value =
-                serde_json::from_slice(&fs::read(config.path(agent).unwrap()).unwrap()).unwrap();
+                serde_json::from_slice(&fs::read(path_of(&config, agent)).unwrap()).unwrap();
             value["hooks"].clone()
         };
         assert_eq!(
@@ -1165,7 +1231,7 @@ mod tests {
         );
         assert!(hooks("codex").get("StopFailure").is_none());
         assert_eq!(config.set("claude", false).unwrap().status, "missing");
-        let left = fs::read_to_string(config.path("claude").unwrap()).unwrap();
+        let left = fs::read_to_string(path_of(&config, "claude")).unwrap();
         assert!(!left.contains("StopFailure"));
 
         let failure = |extra: serde_json::Value| {
@@ -1190,6 +1256,82 @@ mod tests {
             serde_json::json!({"last_assistant_message":"API_KEY=sk-example-secret-1234567890"}),
         );
         assert!(!hidden.contains("sk-example"));
+    }
+
+    fn path_of(config: &HookConfiguration, agent: &str) -> PathBuf {
+        config.paths(agent).unwrap().remove(0)
+    }
+
+    fn claude_with(folder: &str) -> crate::agent_launch::AgentDefinition {
+        let mut agent = crate::agent_launch::AgentDefinition::new(
+            "claude",
+            std::path::Path::new("claude"),
+            "Anthropic",
+        );
+        agent.enabled = true;
+        agent
+            .environment
+            .insert("CLAUDE_CONFIG_DIR".into(), folder.into());
+        agent
+    }
+
+    #[test]
+    fn trạng_thái_và_cài_hook_theo_đúng_thư_mục_cấu_hình_agent_dùng() {
+        let home = tempdir().unwrap();
+        let own = home.path().join("profile");
+        let other = home.path().join("other");
+        let base = HookConfiguration::new(home.path().into(), "/flow".into());
+        base.set("claude", true).unwrap();
+        assert_eq!(base.status("claude").paths, ["~/.claude/settings.json"]);
+        let settings = fs::read(home.path().join(".claude/settings.json")).unwrap();
+
+        let first = claude_with(own.to_str().unwrap());
+        let used = base.clone().used_by(std::slice::from_ref(&first));
+        assert_eq!(used.status("claude").status, "missing");
+        assert_eq!(used.status("claude").paths, ["~/profile/settings.json"]);
+        assert_eq!(used.set("claude", true).unwrap().status, "installed");
+        assert!(own.join("settings.json").is_file());
+
+        let second = claude_with(other.to_str().unwrap());
+        let both = base.clone().used_by(&[first.clone(), second.clone()]);
+        assert_eq!(both.status("claude").status, "missing");
+        assert_eq!(both.set("claude", true).unwrap().status, "installed");
+        assert!(other.join("settings.json").is_file());
+        assert_eq!(both.set("claude", false).unwrap().status, "missing");
+        assert_eq!(used.status("claude").status, "missing");
+        assert_eq!(
+            fs::read(home.path().join(".claude/settings.json")).unwrap(),
+            settings
+        );
+
+        let mut disabled = second;
+        disabled.enabled = false;
+        assert_eq!(
+            base.clone().used_by(&[disabled]).status("claude").status,
+            "installed"
+        );
+    }
+
+    #[test]
+    fn thư_mục_cấu_hình_lấy_từ_môi_trường_desk_khi_agent_không_đặt_riêng() {
+        let home = tempdir().unwrap();
+        let mut base = HookConfiguration::new(home.path().into(), "/flow".into());
+        base.inherited.insert(
+            "CLAUDE_CONFIG_DIR".into(),
+            home.path().join("shell").into_os_string(),
+        );
+        assert_eq!(base.status("claude").paths, ["~/shell/settings.json"]);
+        assert_eq!(base.status("codex").paths, ["~/.codex/hooks.json"]);
+        let chosen = base.clone().used_by(&[claude_with("/set/by/agent")]);
+        assert_eq!(
+            chosen.status("claude").paths,
+            ["/set/by/agent/settings.json"]
+        );
+        let relative = base.used_by(&[claude_with("profile")]);
+        let status = relative.status("claude");
+        assert_eq!(status.status, "error");
+        assert!(status.error.unwrap().contains("not a full path"));
+        assert!(relative.set("claude", true).is_err());
     }
 
     #[test]

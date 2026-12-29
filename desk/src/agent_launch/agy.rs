@@ -62,7 +62,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
         }),
         inline_config: None,
     }),
-    hook_path: None,
+    hook_file: None,
     failure_hook: None,
     probe: Some(ModelProbe::Program {
         variable: "",

@@ -167,6 +167,7 @@ export interface AgentHookStatus {
   agent: "claude" | "codex";
   status: "installed" | "missing" | "error";
   error: string | null;
+  paths: string[];
 }
 
 export interface PastSession {

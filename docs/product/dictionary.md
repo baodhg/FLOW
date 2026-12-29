@@ -504,6 +504,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `HookStatus.agent` | `claude` hoặc `codex` | Agent có cấu hình hook |
 | `HookStatus.status` | `installed`, `missing` hoặc `error` | Trạng thái đọc từ tệp cấu hình agent |
 | `HookStatus.error` | chuỗi hoặc null | Nguyên nhân khi không đọc được cấu hình |
+| `HookStatus.paths` | danh sách chuỗi | Các tệp cấu hình mà agent đang bật dùng, thư mục nhà viết là `~`. `installed` khi mọi tệp đều có đủ hook |
 | `UpdateStatus.enabled` | đúng hoặc sai | Kiểm tra bản mới đang bật, mặc định đúng |
 | `UpdateStatus.current` | chuỗi | Phiên bản ứng dụng lấy từ Cargo |
 | `UpdateStatus.checked_at_ms` | số nguyên hoặc null | Lúc kiểm xong tính bằng mili giây từ mốc Unix, null khi chưa kiểm |

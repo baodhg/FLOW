@@ -16,7 +16,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 #[serde(rename_all = "snake_case")]
 pub(crate) enum EditSource {
     Codex,
-    Claude { key: String, desk: PathBuf },
+    Claude {
+        key: String,
+        desk: PathBuf,
+        #[serde(default)]
+        settings: Option<PathBuf>,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -106,7 +111,7 @@ impl Recording {
     }
 }
 
-pub(crate) type HookCheck = fn(&Path) -> bool;
+pub(crate) type HookCheck = fn(&Path, Option<&Path>) -> bool;
 
 pub(crate) struct ImpactService {
     is_hook_installed: HookCheck,
@@ -226,7 +231,11 @@ impl ImpactService {
         recording.seat = Some(self.registry.seat(session, root)?);
         match source {
             EditSource::Codex => listener.serve(&self.registry, session, root, process),
-            EditSource::Claude { key, desk } => {
+            EditSource::Claude {
+                key,
+                desk,
+                settings,
+            } => {
                 let is_hook_installed = self.is_hook_installed;
                 recording.claude = Some(ClaudeChannel::open(
                     listener,
@@ -235,7 +244,7 @@ impl ImpactService {
                     root,
                     process,
                     key,
-                    move || is_hook_installed(&desk),
+                    move || is_hook_installed(&desk, settings.as_deref()),
                 )?);
                 Ok(())
             }
@@ -450,7 +459,7 @@ mod tests {
         std::fs::create_dir(&root).unwrap();
         std::fs::write(root.join(PATH), "ONE\n").unwrap();
         let terminals = Arc::new(Supervisor::new(64 * 1024));
-        let impacts = SessionImpacts::new(Arc::clone(&terminals), |_| false);
+        let impacts = SessionImpacts::new(Arc::clone(&terminals), |_, _| false);
         let id = reserve_id();
         assert!(impacts.record(id, &root, EditSource::Codex).is_err());
         let server = impacts.listen(id, &home).unwrap();

@@ -51,7 +51,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
             settings,
         }),
     }),
-    hook_path: None,
+    hook_file: None,
     failure_hook: None,
     probe: Some(ModelProbe::ModelServer),
     resume: Some(|id| vec!["--session".to_owned(), id.to_owned()]),

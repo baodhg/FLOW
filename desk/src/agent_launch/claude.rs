@@ -39,7 +39,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
         desk_sandbox: None,
         inline_config: None,
     }),
-    hook_path: Some(".claude/settings.json"),
+    hook_file: Some("settings.json"),
     failure_hook: Some("StopFailure"),
     probe: Some(ModelProbe::Program {
         variable: PROFILE_DIRECTORY,
