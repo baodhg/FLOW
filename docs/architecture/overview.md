@@ -253,7 +253,7 @@ Bản thử 0.1 (Rust và Python) và bản thử TypeScript là nguồn ý tư�
 - Số token là ước lượng theo byte, chưa dùng tokenizer của model. Số thật có thể cao hơn ngân sách khoảng 12%.
 - Ranh giới khai báo dựa vào biểu thức chính quy và mức thụt dòng. Chuỗi nhiều dòng sát lề hoặc mã thụt dòng lệch có thể ngắt sớm một hàm. Tên trong nhóm `const (` của Go và hàm lồng trong hàm chưa được nhận riêng.
 - Bộ lọc bí mật dựa trên mẫu.
-- Tệp ẩn không được đọc, kể cả cấu hình CI trong `.github`. Chúng được đếm là `hidden`.
+- Tìm kiếm, tab tệp và ngữ cảnh cho agent không đọc tệp ẩn, kể cả cấu hình CI trong `.github`. Chúng được đếm là `hidden`. Desk chỉ đọc diff của tệp này khi người dùng mở.
 - Tệp bị `.gitignore` loại và liên kết tượng trưng không được đọc và chưa được đếm.
 - `bench` không nhận ra chương trình khác đang dùng GPU, nên số đo có thể thấp hơn thực tế.
 

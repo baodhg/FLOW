@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
-import { failureReason, readDiff, readSessionDiff } from "../core";
+import { failureReason, readDiff, readFileDiff, readSessionDiff } from "../core";
 import type { DiffFile, LabeledDiff, SessionDiff } from "../core";
 import type { AgentRequest } from "../agentWorkflow";
 import { baseName } from "../branchTrail";
 import { authorsOf, blocksOf, journalRows } from "../diffAuthors";
 import type { AuthoredFile } from "../diffAuthors";
-import { omittedTip } from "../omitted";
+import { isLoadable, unreadTip, withLoaded } from "../omitted";
 import { isImage, isSubmodule } from "../diffKinds";
 import { count } from "../format";
 import { AgentBrandIcon, BranchIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, CommitIcon, DiffView, IconButton, InlineIcon, OpenFileIcon, SendIcon, SplitIcon } from "../kit";
@@ -41,6 +41,7 @@ interface Reading {
   notice?: string;
   image?: { base: string };
   isFallback: boolean;
+  isHidden?: boolean;
 }
 
 export interface DialogView {
@@ -84,12 +85,19 @@ async function readFile(source: DiffSource, { row, branch }: DiffEntry, loadGit:
   ]);
   const authors = [...own, ...found.flat()];
   if (typeof git === "string") return { value: { authors, notice: git, isFallback: false } };
-  const { report, mode, fallback_reason } = git.data;
+  const { mode, fallback_reason } = git.data;
+  let { report } = git.data;
+  const isHidden = report.omitted.some((entry) => entry.path === path && isLoadable(entry));
+  if (isHidden) {
+    const after = branch === undefined ? { kind: "worktree" as const } : { kind: "branch" as const, branch };
+    const read = await readFileDiff(source.worktree, path, { kind: "commit", commit: report.merge_base }, after);
+    report = withLoaded(report, new Map([[path, read.data]]));
+  }
   const file = report.files.find((entry) => entry.path === path);
   const reason = report.omitted.find((entry) => entry.path === path)?.reason;
   const image = isImage({ path, reason }) ? { base: report.merge_base } : undefined;
-  const notice = file || image ? undefined : reason ? omittedTip({ path, reason }) : report.truncated ? "Diff quá giới hạn" : "Git không có thay đổi ở tệp này";
-  return { value: { file, authors, notice, image, isFallback: mode !== "since_start" || fallback_reason !== null }, diff: git.data };
+  const notice = file || image ? undefined : reason ? unreadTip({ path, reason }) : report.truncated ? "Diff quá giới hạn" : "Git không có thay đổi ở tệp này";
+  return { value: { file, authors, notice, image, isHidden, isFallback: mode !== "since_start" || fallback_reason !== null }, diff: { ...git.data, report } };
 }
 
 export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, loadGit, mode, onMode, onOpenFile, notes: session, onCompose, commitLabel, onCommit, isSeen, onSeen, children }: Props) {
@@ -237,7 +245,7 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
   const status = row && detailStatus(row.status, current?.file?.status);
   const guess = row && guessOf(row, source);
   const problem = row?.verified?.problem;
-  const canOpen = row && entry.branch === undefined && status?.status !== "deleted" && !isSubmodule(current?.file);
+  const canOpen = row && !current?.isHidden && entry.branch === undefined && status?.status !== "deleted" && !isSubmodule(current?.file);
   const lineAt = block && shown?.rows.slice(block.first).find(({ newNumber }) => newNumber !== undefined)?.newNumber;
   const total = authors.reduce((sum, id) => ({ added: sum.added + shown!.counts.get(id)!.added, removed: sum.removed + shown!.counts.get(id)!.removed }), { added: 0, removed: 0 });
   return (

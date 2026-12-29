@@ -8,7 +8,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use flow_local::commit_draft::{self, CommitDraft};
 use flow_local::error::{Error, ErrorCode, Result, require};
-use flow_local::git;
+use flow_local::git::{self, DiffReport};
 use flow_local::git_branches::{self, Branches, GitAction, GitOutcome};
 use flow_local::git_history::{self, Blame, CommitDetail, FileText, FileVersion, History};
 use flow_local::git_write::{self, Changes, Discarded, Pick, Writer};
@@ -445,6 +445,27 @@ pub fn read_version(
         let folder = folder_of(&selection, &agents, &worktree)?;
         Ok(Success {
             data: git_history::file_version(&folder, &path, &version)?,
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn read_file_diff(
+    worktree: String,
+    path: String,
+    before: Option<FileVersion>,
+    after: FileVersion,
+    ignores_whitespace: bool,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Success<DiffReport>> {
+    answer("read_file_diff", |request| {
+        let folder = folder_of(&selection, &agents, &worktree)?;
+        let before = before.as_ref();
+        Ok(Success {
+            data: git_history::file_diff(&folder, &path, before, &after, ignores_whitespace)?,
             meta: request.meta(None, None),
             warnings: Vec::new(),
         })

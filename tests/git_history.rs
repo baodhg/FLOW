@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use flow_local::git_history::{
-    FileVersion, blame, commit_detail, file_version, history, image_version,
+    FileVersion, blame, commit_detail, file_diff, file_version, history, image_version,
 };
 use tempfile::TempDir;
 
@@ -249,7 +249,12 @@ fn chỉ_trả_ảnh_trong_repo_và_nêu_lý_do_từ_chối() {
     for version in [FileVersion::Worktree, FileVersion::Staged] {
         assert!(refused("fake.png", &version).contains("not an image"));
         assert!(refused("big.png", &version).contains("too_large"));
-        assert!(refused(".secret/a.png", &version).contains("hidden"));
+        assert!(refused(".aws/a.png", &version).contains("sensitive_path"));
+        assert!(
+            image_version(&repo.root, ".secret/a.png", &version)
+                .unwrap()
+                .is_some()
+        );
         assert!(refused("../outside.png", &version).contains("not a file"));
         refused("link.png", &version);
     }
@@ -276,4 +281,113 @@ fn commit_đổi_con_trỏ_submodule_được_nêu() {
         lines.map(|line| line.text.clone()).collect::<Vec<_>>(),
         [first, second].map(|id| format!("Subproject commit {id}"))
     );
+}
+
+#[test]
+fn mở_diff_của_tệp_mặc_định_ẩn_ở_mọi_cặp_bản_trừ_tệp_giống_bí_mật() {
+    let repo = Repo::new();
+    let write = |path: &str, text: &str| fs::write(repo.root.join(path), text).unwrap();
+    let commit = |commit: &str| FileVersion::Commit {
+        commit: commit.to_owned(),
+    };
+    fs::create_dir_all(repo.root.join(".github/workflows")).unwrap();
+    fs::create_dir_all(repo.root.join("dist")).unwrap();
+    let ci = ".github/workflows/ci.yml";
+    write(ci, "on: push\n");
+    let first = repo.commit("Cargo.lock", "a = 1\n", "đầu");
+    write(ci, "on: pull_request\n");
+    let second = repo.commit("Cargo.lock", "a = 2\n", "sau");
+    write("Cargo.lock", "a = 3\n");
+    repo.git(&["add", "."]);
+    write("Cargo.lock", "a = 4\n");
+    write("dist/app.js", "mới\n");
+    let branch = FileVersion::Branch {
+        branch: "main".to_owned(),
+    };
+    let changed = |path: &str, before: Option<&FileVersion>, after: &FileVersion| {
+        let found = file_diff(&repo.root, path, before, after, false).unwrap();
+        assert!(found.omitted.is_empty(), "{found:?}");
+        let [file] = &found.files[..] else {
+            panic!("{path} {found:?}");
+        };
+        assert_eq!(file.path, path);
+        let lines = file.hunks.iter().flat_map(|hunk| &hunk.lines);
+        lines
+            .map(|line| format!("{}{}", line.kind, line.text))
+            .collect::<Vec<_>>()
+    };
+    let lock = "Cargo.lock";
+    let (disk, staged) = (FileVersion::Worktree, FileVersion::Staged);
+    for (before, after, expected) in [
+        (Some(&staged), &disk, ["-a = 3", "+a = 4"]),
+        (Some(&commit(&second)), &staged, ["-a = 2", "+a = 3"]),
+        (Some(&commit(&first)), &disk, ["-a = 1", "+a = 4"]),
+        (Some(&commit(&first)), &branch, ["-a = 1", "+a = 2"]),
+    ] {
+        assert_eq!(changed(lock, before, after), expected);
+    }
+    assert_eq!(changed(lock, None, &commit(&first)), ["+a = 1"]);
+    let at_second = commit(&second);
+    assert_eq!(
+        changed(ci, Some(&commit(&first)), &at_second),
+        ["-on: push", "+on: pull_request"]
+    );
+    assert_eq!(changed("dist/app.js", Some(&staged), &disk), ["+mới"]);
+    assert_eq!(
+        file_version(&repo.root, ci, &disk).unwrap().lines,
+        ["on: pull_request"]
+    );
+    assert_eq!(
+        file_version(&repo.root, lock, &staged).unwrap().lines,
+        ["a = 3"]
+    );
+
+    write(ci, "token: \"ghp_a1B2a1B2a1B2a1B2a1B2a1B2a1B2a1B2a1B2\"\n");
+    assert_eq!(
+        changed(ci, Some(&staged), &disk),
+        ["-on: pull_request", "+[redacted]"]
+    );
+
+    write(".env", "A=1\n");
+    write(".npmrc", "_authToken=abc\n");
+    for path in [
+        ".env",
+        ".npmrc",
+        ".aws/credentials",
+        "../a",
+        ".git/../a",
+        "",
+    ] {
+        let found = file_diff(&repo.root, path, Some(&staged), &disk, false);
+        assert!(found.is_err(), "{path}");
+        assert!(file_version(&repo.root, path, &disk).is_err(), "{path}");
+    }
+    for (before, after) in [(Some(&disk), &staged), (Some(&staged), &at_second)] {
+        assert!(file_diff(&repo.root, lock, before, after, false).is_err());
+    }
+}
+
+#[test]
+fn diff_mở_riêng_đọc_tới_một_megabyte_và_nêu_phần_không_đọc_được() {
+    let repo = Repo::new();
+    repo.commit("a.ts", "a\n", "đầu");
+    let write = |path: &str, text: &str| fs::write(repo.root.join(path), text).unwrap();
+    let read = |path: &str| {
+        let (before, after) = (FileVersion::Staged, FileVersion::Worktree);
+        file_diff(&repo.root, path, Some(&before), &after, false).unwrap()
+    };
+    write("yarn.lock", &"0123456789\n".repeat(60_000));
+    assert_eq!(read("yarn.lock").files[0].hunks[0].lines.len(), 60_000);
+    write("yarn.lock", &"0123456789\n".repeat(120_000));
+    let large = read("yarn.lock");
+    assert!(large.files.is_empty());
+    assert_eq!(large.omitted[0].reason, "too_large");
+    write("a.min.js", "a\0b");
+    assert_eq!(read("a.min.js").omitted[0].reason, "not_text");
+    std::os::unix::fs::symlink("/etc/hosts", repo.root.join("go.sum")).unwrap();
+    assert_eq!(read("go.sum").omitted[0].reason, "not_a_file");
+    assert!(file_version(&repo.root, "go.sum", &FileVersion::Worktree).is_err());
+    write(".gitignore", "pnpm-lock.yaml\n");
+    write("pnpm-lock.yaml", "a\n");
+    assert!(file_version(&repo.root, "pnpm-lock.yaml", &FileVersion::Worktree).is_err());
 }

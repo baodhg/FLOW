@@ -80,19 +80,20 @@ interface ReviewFilesProps {
   onBranch: (name: string) => void;
   files: ReviewFile[];
   omitted: DiffReport["omitted"];
+  waiting: DiffReport["omitted"];
   current: string | undefined;
   notedCount: (path: string) => number;
   onOpen: (path: string) => void;
 }
 
-export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranch, files, omitted, current, notedCount, onOpen }: ReviewFilesProps) {
+export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranch, files, omitted, waiting, current, notedCount, onOpen }: ReviewFilesProps) {
   const [showsBranches, setShowsBranches] = useState(true);
   const [showsOthers, setShowsOthers] = useState(false);
   const [showsFiles, setShowsFiles] = useState(true);
   const [showsOmitted, setShowsOmitted] = useState(false);
-  const images = imagesOf({ omitted });
-  const unseen = omitted.filter((item) => !images.includes(item));
-  const total = files.length + images.length;
+  const extras = [...imagesOf({ omitted }), ...waiting];
+  const unseen = omitted.filter((item) => !extras.includes(item));
+  const total = files.length + extras.length;
   return (
     <div className="rv-files">
       {lead}
@@ -143,7 +144,7 @@ export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranc
               </li>
             );
           })}
-          {images.map((item) => (
+          {extras.map((item) => (
             <li key={item.path}>
               <button type="button" className="rv-file" onClick={() => onOpen(item.path)}>
                 <FileIcon />

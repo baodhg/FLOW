@@ -50,6 +50,7 @@
     "allow-read-version",
     "allow-read-image",
     "allow-read-blame",
+    "allow-read-file-diff",
     "allow-read-pull-request",
     "allow-read-pull-watch",
     "allow-set-pull-watch",

@@ -55,11 +55,11 @@ export function ReviewFilesPanel({ branches, onBranch, view }: { branches: Branc
         {isReady ? (
           <>
             {!hasLocal && <div className="rv-summary">
-              <span role="status">{report ? `${count(files.length + review.images.length)} tệp` : diff.isBusy ? "Đang đọc" : ""}</span>
+              <span role="status">{report ? `${count(files.length + review.images.length + review.hidden.waiting.length)} tệp` : diff.isBusy ? "Đang đọc" : ""}</span>
               {report && <LineCounts added={total("added")} removed={total("removed")} />}
               {report?.truncated && <span className="rv-warn" data-tip={TRUNCATED_TIP}>Đã cắt ở 1 MB</span>}
             </div>}
-            <ReviewFiles isTruncated={!!report?.truncated} lead={hasLocal && <WorkingChanges key={choice?.path} worktree={review.worktree!} path={choice?.path ?? review.worktree!} version={diff.data} view={view} onWritten={reload} />} base={base} branches={branches} branch={review.branch} onBranch={onBranch} files={files} omitted={report?.omitted ?? []} current={selection?.path} notedCount={(path) => notes.comments.filter((item) => item.path === path).length} onOpen={review.openFile} />
+            <ReviewFiles isTruncated={!!report?.truncated} lead={hasLocal && <WorkingChanges key={choice?.path} worktree={review.worktree!} path={choice?.path ?? review.worktree!} version={diff.data} view={view} onWritten={reload} />} base={base} branches={branches} branch={review.branch} onBranch={onBranch} files={files} omitted={report?.omitted ?? []} waiting={review.hidden.waiting} current={selection?.path} notedCount={(path) => notes.comments.filter((item) => item.path === path).length} onOpen={review.openFile} />
           </>
         ) : (
           <div className="rv-notice" aria-busy={readinessOf(review) === "loading"}>
