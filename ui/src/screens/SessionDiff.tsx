@@ -8,7 +8,7 @@ import { authorsOf, blocksOf, journalRows } from "../diffAuthors";
 import type { AuthoredFile } from "../diffAuthors";
 import { isLoadable, unreadTip, withLoaded } from "../omitted";
 import { isImage, isSubmodule } from "../diffKinds";
-import { count } from "../format";
+import { count, sessionNumber } from "../format";
 import { AgentBrandIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, DiffView, IconButton, InlineIcon, MinusIcon, OpenFileIcon, PlusIcon, SendIcon, SplitIcon, TrashIcon } from "../kit";
 import type { DiffMode, DiffOwner } from "../kit";
 import { detailStatus, guessOf, watchVisibleDiff } from "../sessionDiff";
@@ -25,7 +25,7 @@ import type { ReviewSession } from "./useReviewNotes";
 import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 import { foldsOf, useExpansions } from "./useExpansions";
-import { isGitKey, isStepKey } from "./useStepKeys";
+import { blockStep, isGitKey, isStepKey } from "./useStepKeys";
 import { labels, t } from "../language";
 
 const LABELS = labels({ comment: "addComment", redacted: "redacted", redactedReason: "mayContainSecrets" });
@@ -146,7 +146,7 @@ export function SessionDiff({ source, entries, opened: chosen, onOpen, onClose, 
   const block = blocks[Math.min(position, blocks.length - 1)];
   const mark = block && `${shown!.rows[block.first]!.oldNumber}:${shown!.rows[block.first]!.newNumber}`;
   const peerOf = (id: number | undefined): Peer | undefined => source.peers.find((peer) => peer.id === id);
-  const nameOf = (id: number | undefined) => (id === undefined ? t("authorUnknown") : `${peerOf(id)?.name ?? ""} #${id}`.trim());
+  const nameOf = (id: number | undefined) => (id === undefined ? t("authorUnknown") : `${peerOf(id)?.name ?? ""} ${sessionNumber(id)}`.trim());
   const toneOf = (id: number | undefined) => (id === undefined ? "var(--fl-muted)" : `var(--fl-tree-${(Math.max(0, source.peers.findIndex((peer) => peer.id === id)) % 6) + 1})`);
   const owners = useMemo(() => {
     if (!shown || !isShared) return;
@@ -155,7 +155,7 @@ export function SessionDiff({ source, entries, opened: chosen, onOpen, onClose, 
       if (kind === "context") return;
       const id = shown.owners.get(index);
       const starts = index === 0 || shown.rows[index - 1]!.kind === "context" || shown.owners.get(index - 1) !== id;
-      marks.set(index, { tone: toneOf(id), isMuted: isFocused && id !== focus, badge: starts ? <span className="sd-badge" aria-label={nameOf(id)} data-tip={nameOf(id)}>{id === undefined ? "?" : <><AgentBrandIcon family={peerOf(id)?.family} size={12} />#{id}</>}</span> : undefined });
+      marks.set(index, { tone: toneOf(id), isMuted: isFocused && id !== focus, badge: starts ? <span className="sd-badge" aria-label={nameOf(id)} data-tip={nameOf(id)}>{id === undefined ? "?" : <><AgentBrandIcon family={peerOf(id)?.family} size={12} />{sessionNumber(id)}</>}</span> : undefined });
     });
     return marks;
   }, [shown, isShared, isFocused, focus, source.peers]);
@@ -176,12 +176,7 @@ export function SessionDiff({ source, entries, opened: chosen, onOpen, onClose, 
     if (next) onOpen(next.key);
     return !!next;
   };
-  const step = (delta: number) => {
-    const next = Math.min(position, blocks.length - 1) + delta;
-    if (blocks[next]) return setPosition(next);
-    landing.current = delta < 0 ? "last" : "first";
-    if (!move(delta)) landing.current = "first";
-  };
+  const step = blockStep({ position, blocks: blocks.length, setPosition, landing, move });
   const onKeyDown = (event: KeyboardEvent) => {
     if (isGitKey(event)) return;
     event.stopPropagation();
@@ -268,11 +263,11 @@ export function SessionDiff({ source, entries, opened: chosen, onOpen, onClose, 
             <i />
             {isShared ? <span className="sd-authors" role="group" aria-label={t("author")}>{authors.map((id) =>
               <button key={id ?? "unknown"} type="button" aria-pressed={isFocused && id === focus} aria-label={nameOf(id)} data-tip={nameOf(id)} style={{ "--owner": toneOf(id) } as CSSProperties} onClick={() => { setPicked({ key: opened, id }); setPosition(0); }}>
-                {id === undefined ? "?" : <><AgentBrandIcon family={peerOf(id)?.family} size={14} />#{id}</>}<LineCounts {...shown!.counts.get(id)!} />
+                {id === undefined ? "?" : <><AgentBrandIcon family={peerOf(id)?.family} size={14} />{sessionNumber(id)}</>}<LineCounts {...shown!.counts.get(id)!} />
               </button>)}</span> : <LineCounts {...total} />}
             {tools?.question || <>
               {tools?.input.canDiscard && <IconButton isDanger label={`Discard Changes${whose}`} disabled={tools.isBusy} onClick={tools.own.discard}><TrashIcon /></IconButton>}
-              {tools?.input.canStage ? <Button icon={<PlusIcon />} aria-label={`Stage Changes${whose}`} disabled={tools.isBusy} onClick={tools.own.stage}>Stage{tools.input.owner ? t("thePartById", { id: source.id }) : ""}</Button>
+              {tools?.input.canStage ? <Button icon={<PlusIcon />} aria-label={`Stage Changes${whose}`} disabled={tools.isBusy} onClick={tools.own.stage}>Stage{tools.input.owner ? t("thePartById", { id: sessionNumber(source.id) }) : ""}</Button>
                 : tools?.input.canUnstage && <Button icon={<MinusIcon />} disabled={tools.isBusy} onClick={tools.own.unstage}>Unstage</Button>}
             </>}
             <IconButton label={hasSeen ? t("unmarkAsViewed") : t("markAsViewed")} aria-pressed={hasSeen} className="sd-seen" onClick={() => onSeen(opened, row)}><CheckIcon /></IconButton>

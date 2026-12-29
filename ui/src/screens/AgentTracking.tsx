@@ -3,6 +3,7 @@ import { AgentBrandIcon, Button, PlusIcon } from "../kit";
 import { t } from "../language";
 import { trackingOf } from "../sessionDiff";
 import type { DiffSource } from "../sessionDiff";
+import { sessionNumber } from "../format";
 import { HOOKS } from "./AgentHookSettings";
 
 export function AgentTracking({ source, onNewAgent }: { source: DiffSource; onNewAgent: (worktree: string) => void }) {
@@ -11,7 +12,7 @@ export function AgentTracking({ source, onNewAgent }: { source: DiffSource; onNe
   const tracking = trackingOf(source, items);
   const error = isClaude ? problem ?? items?.find(({ agent }) => agent === "claude")?.error : undefined;
   if (!tracking && !error) return null;
-  const agent = `${source.name} #${source.id}`;
+  const agent = `${source.name} ${sessionNumber(source.id)}`;
   const text = tracking === "unsupported" ? t("agentDoesNotReportEdits", { agent: source.name })
     : tracking === "new_session" ? t("hookAppliesToNewSessions") : t("editsOfAgentAreNotTracked", { agent });
   return (

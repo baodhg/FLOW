@@ -1,6 +1,7 @@
 import type { AgentHookStatus, AgentSession, ChangedFile, OmittedFile, SessionDiff, WorktreeChoice } from "./core";
 import { isLoadable } from "./omitted.ts";
 import { labels, t } from "./language.ts";
+import { sessionNumber } from "./format.ts";
 
 type Session = Pick<AgentSession, "id" | "name" | "worktree" | "codex_stdio" | "session_diff"> & Partial<Pick<AgentSession, "family">>;
 type Tree = Pick<WorktreeChoice, "id" | "path" | "repository_root" | "branch"> & Partial<Pick<WorktreeChoice, "kind">>;
@@ -60,7 +61,7 @@ export function sessionRows(id: number, files: SessionDiff["files"], changes: Ch
   return rows.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-const nameOf = (id: number, peers: Peer[]) => [peers.find((peer) => peer.id === id)?.name, "#" + id].filter(Boolean).join(" ");
+const nameOf = (id: number, peers: Peer[]) => [peers.find((peer) => peer.id === id)?.name, sessionNumber(id)].filter(Boolean).join(" ");
 
 export function guessOf(row: SessionRow, { peers, isTracked }: Pick<DiffSource, "peers" | "isTracked">) {
   if (row.verified) return row.verified.outside > 0 ? t("countMoreChangedLinesOutsideThe", { count: row.verified.outside }) : undefined;

@@ -5,6 +5,7 @@ import type { DiffSource } from "../sessionDiff";
 import { ownChanges } from "./ownChanges";
 import type { LocalChangesState } from "./useLocalChanges";
 import { t } from "../language";
+import { sessionNumber } from "../format";
 
 export interface OwnCommit {
   name: string;
@@ -33,7 +34,7 @@ export function useOwnCommit(state: LocalChangesState, source: DiffSource, guess
   const [outcome, setOutcome] = useState(NOTHING);
   const { data } = state;
   if (!source.isTracked) return;
-  const name = `${source.name} #${source.id}`;
+  const name = `${source.name} ${sessionNumber(source.id)}`;
   const run = async (plan: CommitPlan, withForeign: boolean): Promise<Outcome> => {
     if (!data) return NOTHING;
     const { picks, left, foreign } = await ownChanges(source, data, guessed);

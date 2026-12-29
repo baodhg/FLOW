@@ -14,6 +14,7 @@ import type { TreeRead } from "./SessionFiles";
 import { useLocalChanges } from "./useLocalChanges";
 import { useOwnCommit } from "./useOwnCommit";
 import { t } from "../language";
+import { sessionNumber } from "../format";
 
 interface Props {
   branches: BranchStatus[];
@@ -34,7 +35,7 @@ export function SessionChanges({ branches, active, others, included, toggle, onS
   const sources = [active, ...others.filter((source) => included.includes(source.id))];
   const actions = <>
     <MenuButton label={t("viewWithAnotherSession")} className="fl-icon-button" align="end" disabled={!others.length}
-      items={others.map((source) => ({ id: String(source.id), icon: <BranchIcon />, label: source.branch, badge: source.name + " #" + source.id, tip: source.path, disabled: sources.length >= 4 && !included.includes(source.id), checked: included.includes(source.id) }))}
+      items={others.map((source) => ({ id: String(source.id), icon: <BranchIcon />, label: source.branch, badge: `${source.name} ${sessionNumber(source.id)}`, tip: source.path, disabled: sources.length >= 4 && !included.includes(source.id), checked: included.includes(source.id) }))}
       onPick={(id) => toggle(Number(id))}>
       <PlusIcon />
     </MenuButton>
@@ -58,8 +59,8 @@ function SessionSection({ source, refresh, branch, readGit, actions, onSession, 
   const local = useLocalChanges(worktree, path, revisionOf(source, branch, refresh), undefined, view.modelServer);
   const files = useSessionFiles({ source, refresh, branch, readGit, local, places: view, onSession, onNewAgent: view.onNewAgent, isSeen: (key, row) => isRowSeen(view.seen, source, key, row), onOpen: (key) => onGit({ worktree, scope: id, key }) });
   const own = useOwnCommit(local, source, files.guessed);
-  return <section className="ws-session-source" aria-label={`${name} #${id}`}>
-    <header><strong>{name} #{id}</strong><span data-tip={path}>{path.slice(path.lastIndexOf("/") + 1)}</span>{actions}</header>
+  return <section className="ws-session-source" aria-label={`${name} ${sessionNumber(id)}`}>
+    <header><strong>{name} {sessionNumber(id)}</strong><span data-tip={path}>{path.slice(path.lastIndexOf("/") + 1)}</span>{actions}</header>
     {actions && <div className="lc-root"><GitHead state={local} agents={view.agents} own={own} mode={view.mode} onMode={view.onMode} tool={tool} onTool={setTool} onConflict={(key) => onGit({ worktree, scope: "conflicts", key })} /></div>}
     {files.view}
   </section>;

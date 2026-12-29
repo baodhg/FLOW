@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diskSize, fileSize, joined, memorySize, percent, transferRate, shortAge } from "./format.ts";
+import { diskSize, fileSize, joined, memorySize, percent, sessionNumber, transferRate, shortAge } from "./format.ts";
 import { setLanguage } from "./language.ts";
 
 setLanguage("vi");
@@ -39,4 +39,8 @@ test("dung lượng ổ đĩa đổi sang TB từ 1000 GB", () => {
 
 test("cỡ tệp đổi đơn vị đúng ở ranh giới", () => {
   assert.deepEqual([0, 999, 1000, 999_499, 999_500, 8_388_608].map((bytes) => joined(fileSize(bytes))), ["0 B", "999 B", "1 KB", "999 KB", "1,0 MB", "8,4 MB"]);
+});
+
+test("số phiên ngắn, giữ đủ bốn chữ số và phân biệt hai phiên mở liền nhau", () => {
+  assert.deepEqual([1_798_548_419_574_648, 1_798_548_419_574_650, 1_798_548_419_570_007, 12].map(sessionNumber), ["#4648", "#4650", "#0007", "#12"]);
 });
