@@ -1,4 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -222,7 +224,25 @@ pub fn since_start(
         .iter()
         .map(|file| (file.path.as_str(), file.clone()))
         .collect();
+    let has_renames = uncommitted
+        .iter()
+        .any(|file| file.status == FileStatus::Renamed);
     for file in committed {
+        let now = files.get(file.path.as_str());
+        let was_removed = file.status == FileStatus::Added
+            && now.is_some_and(|now| now.status == FileStatus::Deleted);
+        if was_removed {
+            files.remove(file.path.as_str());
+            continue;
+        }
+        let is_renamed_away = has_renames
+            && now.is_none()
+            && file.status != FileStatus::Deleted
+            && fs::symlink_metadata(worktree.join(&file.path))
+                .is_err_and(|error| error.kind() == ErrorKind::NotFound);
+        if is_renamed_away {
+            continue;
+        }
         files
             .entry(&file.path)
             .and_modify(|now| {
@@ -280,6 +300,63 @@ mod tests {
         let mut track = ChangeTrack::default();
         track.observe(Vec::new(), at(0), &[]);
         track
+    }
+
+    fn merged(
+        worktree: &Path,
+        committed: &[(&str, FileStatus)],
+        uncommitted: &[(&str, FileStatus)],
+    ) -> Vec<(String, FileStatus)> {
+        let read = |files: &[(&str, FileStatus)]| -> Vec<ChangedPath> {
+            let files = files.iter();
+            files
+                .map(|(path, status)| ChangedPath::at(worktree, path, *status))
+                .collect()
+        };
+        since_start(worktree, &read(committed), &read(uncommitted))
+            .into_iter()
+            .map(|file| (file.path, file.status))
+            .collect()
+    }
+
+    #[test]
+    fn tệp_đã_commit_rồi_đổi_tên_thì_chỉ_còn_tên_mới() {
+        let worktree = tempfile::tempdir().unwrap();
+        for name in ["new.md", "kept.md"] {
+            fs::write(worktree.path().join(name), "text").unwrap();
+        }
+        let files = merged(
+            worktree.path(),
+            &[
+                ("old.md", FileStatus::Added),
+                ("kept.md", FileStatus::Modified),
+            ],
+            &[("new.md", FileStatus::Renamed)],
+        );
+        assert_eq!(
+            files,
+            [
+                ("kept.md".to_owned(), FileStatus::Modified),
+                ("new.md".to_owned(), FileStatus::Renamed)
+            ]
+        );
+    }
+
+    #[test]
+    fn tệp_tạo_sau_mốc_rồi_xoá_thì_không_còn_là_thay_đổi() {
+        let worktree = tempfile::tempdir().unwrap();
+        let files = merged(
+            worktree.path(),
+            &[
+                ("made.md", FileStatus::Added),
+                ("old.md", FileStatus::Modified),
+            ],
+            &[
+                ("made.md", FileStatus::Deleted),
+                ("old.md", FileStatus::Deleted),
+            ],
+        );
+        assert_eq!(files, [("old.md".to_owned(), FileStatus::Deleted)]);
     }
 
     #[test]
