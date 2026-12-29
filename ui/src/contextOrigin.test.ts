@@ -11,7 +11,7 @@ const picked = (label = "src/a.ts", extra: Partial<ContextAttachment> = {}): Con
 const lineOf = async (attachment: ContextAttachment, now: Partial<LocalChanges> = {}) => contextText((await withOrigins([attachment], async () => changes(now)))[0]!).split("\n")[1];
 
 test("đoạn lấy từ tệp nêu nhánh, commit và tệp có thay đổi chưa commit hay không", async () => {
-  assert.equal(await lineOf(picked()), "Git: branch work, commit 0123456789ab; this file has no uncommitted changes.");
+  assert.equal(await lineOf(picked()), "Git: branch work, commit 0123456789ab; Git reports no uncommitted changes in this file.");
   assert.equal(await lineOf(picked(), { unstaged: report(["src/a.ts"]) }), "Git: branch work, commit 0123456789ab; this file has uncommitted changes.");
   assert.equal(await lineOf(picked(), { staged: report(["src/a.ts"]) }), "Git: branch work, commit 0123456789ab; this file has uncommitted changes.");
 });
@@ -22,6 +22,11 @@ test("tệp bị bỏ khỏi diff vẫn được tính là chưa commit", async 
 
 test("danh sách thay đổi bị cắt thì không khẳng định tệp sạch", async () => {
   assert.match((await lineOf(picked(), { unstaged: { ...report(["b.ts"]), truncated: true } }))!, /uncommitted changes unknown/);
+});
+
+test("cây còn đang đổi thì không khẳng định tệp sạch, tệp đã thấy đổi vẫn được nêu", async () => {
+  assert.match((await lineOf(picked(), { is_settled: false }))!, /uncommitted changes unknown, files were still changing\.$/);
+  assert.match((await lineOf(picked(), { is_settled: false, unstaged: report(["src/a.ts"]) }))!, /this file has uncommitted changes\.$/);
 });
 
 test("đang tách khỏi nhánh hoặc chưa có commit thì nói rõ", async () => {
