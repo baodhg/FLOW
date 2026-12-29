@@ -8,7 +8,9 @@ use sha2::{Digest, Sha256};
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::git::{DiffReport, checked_out_branch, common_commit, read};
 use crate::git_history::{FileVersion, file_diff};
-use crate::git_write::{Discarded, Pending, Writer, git_file, pending, rebased_branch};
+use crate::git_write::{
+    Discarded, Pending, Replacement, Writer, git_file, pending, rebased_branch,
+};
 use crate::workspace::{REDACTED, is_config_path, read_new_text, secret_lines, secret_skip_reason};
 
 const CONTEXT_LINES: usize = 3;
@@ -538,49 +540,43 @@ fn solved(
 
 impl Writer<'_> {
     pub fn resolve(&self, path: &str, revision: &str, solution: &Solution) -> Result<Discarded> {
-        let file = self.locate(path)?;
-        let shown = conflict(&self.top, path)?;
-        require(
-            shown.revision == revision,
-            ErrorCode::InvalidArgument,
-            || format!("{path} changed since it was shown; read it again"),
-        )?;
-        self.replace_conflicted(path, || match solution {
-            Solution::Side { side } => self.take_side(path, *side),
-            Solution::Hunks { takes } => {
-                require(
-                    shown.skipped.is_none() && shown.change.is_none(),
-                    ErrorCode::InvalidArgument,
-                    || format!("{path} can only be resolved by choosing a side"),
-                )?;
-                let text = read_new_text(&file).map_err(|reason| {
-                    Error::new(ErrorCode::WorkspaceUnreadable, reason.to_string())
-                })?;
-                let size = self.marker_size(path, text.as_bytes())?;
-                let parts = parts(&text, size)?;
-                let text = solved(path, &text, &parts, takes, &shown.hunks)?;
-                fs::write(&file, text).map_err(|error| {
-                    Error::new(
-                        ErrorCode::WorkspaceUnreadable,
-                        format!("cannot write {path}"),
-                    )
-                    .caused_by(error)
-                })?;
-                self.quiet(&["add", "--", path])
-            }
+        self.locate(path)?;
+        self.replace_conflicted(path, |bytes| {
+            let shown = conflict(&self.top, path)?;
+            require(
+                shown.revision == revision,
+                ErrorCode::InvalidArgument,
+                || format!("{path} changed since it was shown; read it again"),
+            )?;
+            let takes = match solution {
+                Solution::Side { side } => return self.taken_side(path, *side),
+                Solution::Hunks { takes } => takes,
+            };
+            require(
+                shown.skipped.is_none() && shown.change.is_none(),
+                ErrorCode::InvalidArgument,
+                || format!("{path} can only be resolved by choosing a side"),
+            )?;
+            let text = std::str::from_utf8(bytes.unwrap_or_default()).map_err(|error| {
+                let reason = format!("{path} is not UTF-8 text");
+                Error::new(ErrorCode::WorkspaceUnreadable, reason).caused_by(error)
+            })?;
+            let size = self.marker_size(path, text.as_bytes())?;
+            let parts = parts(text, size)?;
+            let text = solved(path, text, &parts, takes, &shown.hunks)?;
+            Ok(Replacement::Text(text.into_bytes()))
         })
     }
 
-    fn take_side(&self, path: &str, side: ConflictSide) -> Result<()> {
-        let (flag, stage) = match side {
-            ConflictSide::Current => ("--ours", 2),
-            ConflictSide::Incoming => ("--theirs", 3),
+    fn taken_side(&self, path: &str, side: ConflictSide) -> Result<Replacement> {
+        let stage = match side {
+            ConflictSide::Current => 2,
+            ConflictSide::Incoming => 3,
         };
-        if !unmerged(&self.top, path)?.contains(&stage) {
-            return self.quiet(&["rm", "--quiet", "--force", "--", path]);
-        }
-        self.quiet(&["checkout", flag, "--", path])?;
-        self.quiet(&["add", "--", path])
+        Ok(match unmerged(&self.top, path)?.contains(&stage) {
+            true => Replacement::Stage(stage),
+            false => Replacement::Absent,
+        })
     }
 
     pub(crate) fn reopen(&self, path: &str, head: &str) -> Result<()> {

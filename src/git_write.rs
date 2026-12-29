@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{ErrorKind, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::thread;
@@ -81,6 +82,12 @@ struct Kept {
 pub struct Writer<'a> {
     pub(crate) top: PathBuf,
     environment: &'a [(&'a str, &'a str)],
+}
+
+pub(crate) enum Replacement {
+    Text(Vec<u8>),
+    Stage(u8),
+    Absent,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -508,24 +515,38 @@ impl<'a> Writer<'a> {
             return self.apply(&patch, &["--reverse"]);
         }
         let is_tracked = self.is_tracked(&pick.path)?;
-        let aside = self.set_aside(&pick.path)?;
+        let seen = before.map(|kept| &*kept.blob);
+        self.swap(&pick.path, seen, &changed_since_shown, || {
+            if is_tracked {
+                return self.quiet(&["checkout-index", "--", &pick.path]);
+            }
+            Ok(())
+        })
+    }
+
+    pub(crate) fn swap(
+        &self,
+        path: &str,
+        seen: Option<&str>,
+        changed: &dyn Fn(&str) -> Error,
+        put: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        let aside = self.set_aside(path)?;
         let found = match &aside {
             Some(aside) => self.fingerprint(aside)?,
             None => None,
         };
-        let done = if found.as_deref() != before.map(|kept| &*kept.blob) {
-            Err(changed_since_shown(&pick.path))
-        } else if is_tracked {
-            self.quiet(&["checkout-index", "--", &pick.path])
+        let done = if found.as_deref() == seen {
+            put()
         } else {
-            Ok(())
+            Err(changed(path))
         };
         let Some(aside) = aside else {
             return done;
         };
         let aside = self.top.join(aside);
         if let Err(error) = done {
-            return Err(self.bring_back(&aside, &pick.path, error));
+            return Err(self.bring_back(&aside, path, error));
         }
         fs::remove_file(&aside).map_err(|error| {
             let reason = format!("cannot delete {}", aside.display());
@@ -541,7 +562,7 @@ impl<'a> Writer<'a> {
         let aside = free.next().unwrap_or_default();
         match fs::rename(self.top.join(path), self.top.join(&aside)) {
             Ok(()) => Ok(Some(aside)),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
             Err(error) => {
                 let reason = format!("cannot move {path} aside");
                 Err(Error::new(ErrorCode::WorkspaceUnreadable, reason).caused_by(error))
@@ -564,11 +585,10 @@ impl<'a> Writer<'a> {
     pub fn restore(&self, discarded: &[Discarded]) -> Result<()> {
         let check = |item: &Discarded| {
             self.locate(&item.path)?;
-            require(
-                self.fingerprint(&item.path)? == item.after,
-                ErrorCode::InvalidArgument,
-                || format!("{} changed after the discard", item.path),
-            )
+            if self.fingerprint(&item.path)? == item.after {
+                return Ok(());
+            }
+            Err(changed_after_discard(&item.path))
         };
         discarded.iter().try_for_each(check)?;
         for item in discarded {
@@ -576,50 +596,77 @@ impl<'a> Writer<'a> {
             if let Some(head) = &item.conflicted_at {
                 self.reopen(&item.path, head)?;
             }
-            self.put_back(&item.path, item.before.as_ref())?;
+            self.put_back(&item.path, item.before.as_ref(), item.after.as_deref())?;
         }
         Ok(())
     }
 
-    fn put_back(&self, path: &str, before: Option<&Kept>) -> Result<()> {
-        let file = self.top.join(path);
-        let written = match before {
-            None => match fs::remove_file(&file) {
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                done => done,
-            },
-            Some(kept) => {
-                let text = self.blob(&kept.blob)?;
-                let mode = if kept.executable { 0o755 } else { 0o644 };
-                file.parent()
-                    .map_or(Ok(()), fs::create_dir_all)
-                    .and_then(|()| fs::write(&file, text))
-                    .and_then(|()| fs::set_permissions(&file, fs::Permissions::from_mode(mode)))
-            }
+    fn put_back(&self, path: &str, before: Option<&Kept>, now: Option<&str>) -> Result<()> {
+        let before = match before {
+            Some(kept) => Some((self.blob(&kept.blob)?, kept.executable)),
+            None => None,
         };
+        self.swap(path, now, &changed_after_discard, || match &before {
+            Some((text, executable)) => self.write_new(path, text, *executable),
+            None => Ok(()),
+        })
+    }
+
+    fn write_new(&self, path: &str, text: &[u8], executable: bool) -> Result<()> {
+        let file = self.top.join(path);
+        let folder = file.parent().unwrap_or(&self.top);
+        let mode = if executable { 0o755 } else { 0o644 };
+        let written = fs::create_dir_all(folder).and_then(|()| {
+            let mut new = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&file)?;
+            new.write_all(text)?;
+            fs::set_permissions(&file, fs::Permissions::from_mode(mode))
+        });
         written.map_err(|error| {
-            Error::new(
-                ErrorCode::WorkspaceUnreadable,
-                format!("cannot restore {path}"),
-            )
-            .caused_by(error)
+            let reason = match error.kind() {
+                ErrorKind::AlreadyExists => format!("{path} was written again meanwhile"),
+                _ => format!("cannot write {path}"),
+            };
+            Error::new(ErrorCode::WorkspaceUnreadable, reason).caused_by(error)
         })
     }
 
     pub(crate) fn replace_conflicted(
         &self,
         path: &str,
-        replace: impl FnOnce() -> Result<()>,
+        replace: impl FnOnce(Option<&[u8]>) -> Result<Replacement>,
     ) -> Result<Discarded> {
         let before = self.keep(path)?;
-        if let Err(error) = replace() {
-            self.put_back(path, before.as_ref())?;
+        let text = match &before {
+            Some(kept) => Some(self.blob(&kept.blob)?),
+            None => None,
+        };
+        let replacement = replace(text.as_deref())?;
+        let seen = before.as_ref().map(|kept| &*kept.blob);
+        self.swap(path, seen, &changed_since_shown, || match &replacement {
+            Replacement::Text(text) => {
+                let executable = before.as_ref().is_some_and(|kept| kept.executable);
+                self.write_new(path, text, executable)
+            }
+            Replacement::Stage(stage) => {
+                let stage = format!("--stage={stage}");
+                self.quiet(&["checkout-index", &stage, "--", path])
+            }
+            Replacement::Absent => self.quiet(&["rm", "--quiet", "--force", "--", path]),
+        })?;
+        let after = self.fingerprint(path)?;
+        if !matches!(replacement, Replacement::Absent)
+            && let Err(error) = self.quiet(&["add", "--", path])
+        {
+            self.put_back(path, before.as_ref(), after.as_deref())?;
             return Err(error);
         }
         Ok(Discarded {
             path: path.to_owned(),
             before,
-            after: self.fingerprint(path)?,
+            after,
             conflicted_at: Some(self.text(&["rev-parse", "HEAD"])?),
         })
     }
@@ -893,6 +940,13 @@ fn changed_since_shown(path: &str) -> Error {
     Error::new(
         ErrorCode::InvalidArgument,
         format!("{path} changed since it was shown; read the changes again"),
+    )
+}
+
+fn changed_after_discard(path: &str) -> Error {
+    Error::new(
+        ErrorCode::InvalidArgument,
+        format!("{path} changed after the discard"),
     )
 }
 

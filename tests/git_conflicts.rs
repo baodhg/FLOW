@@ -1,3 +1,9 @@
+#[path = "support/program.rs"]
+mod program;
+
+#[path = "support/interrupted_git.rs"]
+mod interrupted_git;
+
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
@@ -5,6 +11,7 @@ use std::process::Command;
 use flow_local::git_branches::{GitAction, GitOutcome};
 use flow_local::git_conflicts::{ConflictSide, Solution, Take, conflict, conflicts};
 use flow_local::git_write::{Pending, Pick, Writer, changes};
+use interrupted_git::git_interrupted_by;
 use tempfile::TempDir;
 
 struct Repo {
@@ -401,5 +408,25 @@ fn nhánh_nhích_sau_khi_chọn_thì_xung_đột_vẫn_nêu_đúng_tên_nhánh()
         let found = conflicts(&repo.root).unwrap();
         assert_eq!(found.incoming.branch.as_deref(), Some(name));
         assert_eq!(found.incoming.commit, Some(shown));
+    }
+}
+
+#[test]
+fn agent_ghi_tệp_đúng_lúc_giải_xung_đột_thì_giữ_bản_của_agent() {
+    let incoming = Solution::Side {
+        side: ConflictSide::Incoming,
+    };
+    let both = hunks(vec![Take::Both, Take::Both]);
+    for (during, solution) in [("--stage=3", &incoming), ("check-attr", &both)] {
+        let repo = Repo::new();
+        repo.merge();
+        let file = conflict(&repo.root, "a.txt").unwrap();
+        let path = git_interrupted_by(repo._dir.path(), during, "echo agent > a.txt");
+        let environment = [("PATH", &*path)];
+        let writer = Writer::open(&repo.root, &environment).unwrap();
+        let done = writer.resolve("a.txt", &file.revision, solution);
+        assert!(done.is_err(), "{during}");
+        assert_eq!(repo.text(), "agent\n", "{during}");
+        assert_eq!(changes(&repo.root).unwrap().conflicts, ["a.txt"]);
     }
 }

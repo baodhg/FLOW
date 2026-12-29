@@ -1,6 +1,9 @@
 #[path = "support/program.rs"]
 mod program;
 
+#[path = "support/interrupted_git.rs"]
+mod interrupted_git;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -9,6 +12,7 @@ use std::process::Command;
 
 use flow_local::git::DiffReport;
 use flow_local::git_write::{Lines, Pending, Pick, Writer, changes, changes_revision};
+use interrupted_git::git_interrupted_by;
 use program::install_program;
 use tempfile::TempDir;
 
@@ -684,4 +688,18 @@ fn tệp_sửa_cùng_thời_khắc_và_cùng_độ_dài_với_index_vẫn_đư�
     at_moment("a.txt");
     repo.writer().stage(&[repo.whole("a.txt")]).unwrap();
     assert_eq!(repo.staged("a.txt"), edited);
+}
+
+#[test]
+fn agent_ghi_tệp_đúng_lúc_hoàn_tác_thì_giữ_bản_của_agent() {
+    let repo = Repo::new();
+    repo.write("a.txt", "đã bỏ\n");
+    let kept = repo.writer().discard(&[repo.whole("a.txt")]).unwrap();
+    let path = git_interrupted_by(repo._dir.path(), "cat-file blob", "echo agent > a.txt");
+    let environment = [("PATH", &*path)];
+    let writer = Writer::open(&repo.root, &environment).unwrap();
+    let refused = writer.restore(&kept).unwrap_err().to_string();
+    assert!(refused.contains("changed after the discard"), "{refused}");
+    assert_eq!(repo.text("a.txt"), "agent\n");
+    assert_eq!(repo.git(&["status", "--porcelain", "-uall"]), " M a.txt\n");
 }
