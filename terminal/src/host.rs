@@ -2,7 +2,7 @@ use crate::wire::{
     Activity, Claimed, Ending, Listed, Reply, Request, VERSION, check_same_user, read_environment,
     receive, send,
 };
-use crate::{Supervisor, TerminalConfig, TerminalError};
+use crate::{Supervisor, TerminalConfig, TerminalError, TerminalExitStatus};
 use nix::errno::Errno;
 use nix::sys::socket::{MsgFlags, recv};
 use serde::Serialize;
@@ -45,6 +45,7 @@ struct Host {
 struct Kept {
     listed: Listed,
     outlives_its_end: bool,
+    is_end_told: bool,
 }
 
 type Answer = Result<(Value, Vec<u8>), TerminalError>;
@@ -126,8 +127,7 @@ impl Host {
                 break;
             }
         }
-        let ids: Vec<u64> = self.kept().keys().copied().collect();
-        if !ids.into_iter().any(|id| self.is_running(id)) {
+        if !self.has_news() {
             return !self.retire(socket);
         }
         loop {
@@ -146,6 +146,25 @@ impl Host {
                 Err(RecvTimeoutError::Disconnected) => return false,
             }
         }
+    }
+
+    fn has_news(&self) -> bool {
+        let (untold, others): (Vec<_>, Vec<_>) = self
+            .kept()
+            .iter()
+            .map(|(id, kept)| (*id, kept.outlives_its_end && !kept.is_end_told))
+            .partition(|(_, is_untold)| *is_untold);
+        !untold.is_empty() || others.into_iter().any(|(id, _)| self.is_running(id))
+    }
+
+    fn exit_status(&self, id: u64) -> Result<Option<TerminalExitStatus>, TerminalError> {
+        let status = self.supervisor.terminal(id)?.try_exit_status()?;
+        if status.is_some()
+            && let Some(kept) = self.kept().get_mut(&id)
+        {
+            kept.is_end_told = true;
+        }
+        Ok(status)
     }
 
     fn drop_ended(&self) {
@@ -184,6 +203,7 @@ impl Host {
             Kept {
                 listed,
                 outlives_its_end,
+                is_end_told: false,
             },
         );
         Ok(id)
@@ -303,7 +323,7 @@ impl Host {
         let terminal = self.supervisor.terminal(id)?;
         let copy = terminal.output_copy();
         let (ending, _) = value(Ending {
-            status: terminal.try_exit_status()?,
+            status: self.exit_status(id)?,
             left_out_of_copy: copy.discarded,
         })?;
         Ok((ending, copy.bytes))
@@ -343,7 +363,7 @@ impl Host {
             Request::DiscardedBytes { id } => value(terminal(id)?.discarded_bytes()),
             Request::Rewind { id } => value(terminal(id)?.rewind()?),
             Request::AskToRedraw { id } => value(terminal(id)?.ask_to_redraw()?),
-            Request::ExitStatus { id } => value(terminal(id)?.try_exit_status()?),
+            Request::ExitStatus { id } => value(self.exit_status(id)?),
             Request::ProcessId { id } => value(terminal(id)?.process_id()?),
             Request::ForegroundGroup { id } => value(terminal(id)?.foreground_group()?),
             Request::ForegroundProcess { id } => value(terminal(id)?.foreground_process()?),

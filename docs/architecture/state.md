@@ -49,7 +49,7 @@ Phần dưới nằm trong bộ nhớ của tiến trình giữ phiên, không p
 | Tệp | Giữ gì | Mất hoặc đổi khi |
 |---|---|---|
 | `terminal/src/session.rs` | Tiến trình, PTY, đầu ra chưa gửi và bản sao phần cuối của từng terminal | Đóng terminal |
-| `terminal/src/host.rs` | Có Desk đang giữ tiến trình này không; hồ sơ của từng terminal; lượt đọc đầu ra đang chờ | Quyền giữ: Desk đứt kết nối. Hồ sơ: đóng terminal, hoặc shell thoát lúc không có Desk |
+| `terminal/src/host.rs` | Có Desk đang giữ tiến trình này không; hồ sơ của từng terminal và mã thoát của agent đã báo cho Desk chưa; lượt đọc đầu ra đang chờ | Quyền giữ: Desk đứt kết nối. Hồ sơ: đóng terminal, hoặc shell thoát lúc không có Desk |
 | `terminal/src/guard.rs` | Nhóm tiến trình mà trình canh phải dọn | Terminal dừng |
 | `terminal/src/process_tree.rs` | Lượt quét tiến trình đang chạy để các yêu cầu cùng lúc dùng chung | Lượt quét xong |
 
