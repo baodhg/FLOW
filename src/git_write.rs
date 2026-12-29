@@ -15,6 +15,7 @@ use crate::process::{EMPTY_TREE, MAX_ANSWER_BYTES, read_git_as_user, run_git_as_
 
 pub(crate) const LOCAL_LIMIT: Duration = Duration::from_secs(30);
 pub(crate) const HOOK_LIMIT: Duration = Duration::from_secs(600);
+const MAX_ASIDE_NAME: usize = 200;
 const MARKER_SIZE: usize = 7;
 const MAX_REASON_BYTES: usize = 8 * 1024;
 const MAX_PATCH_BYTES: usize = 8 * 1024 * 1024;
@@ -528,7 +529,9 @@ impl<'a> Writer<'a> {
     }
 
     fn set_aside(&self, path: &str) -> Result<Option<String>> {
-        let names = (0..).map(|number| format!("{path}.flow-discard-{number}"));
+        let (folder, name) = path.split_at(path.rfind('/').map_or(0, |at| at + 1));
+        let name = &name[..name.floor_char_boundary(MAX_ASIDE_NAME)];
+        let names = (0..).map(|number| format!("{folder}{name}.flow-discard-{number}"));
         let mut free = names.filter(|name| fs::symlink_metadata(self.top.join(name)).is_err());
         let aside = free.next().unwrap_or_default();
         match fs::rename(self.top.join(path), self.top.join(&aside)) {

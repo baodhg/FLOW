@@ -571,3 +571,15 @@ fn tệp_đổi_trong_lúc_bỏ_tệp_khác_thì_giữ_nguyên_bản_mới_và_k
     let status = repo.git(&["status", "--porcelain", "-uall"]);
     assert_eq!(status, " M a.txt\n M b.txt\n");
 }
+
+#[test]
+fn bỏ_và_hoàn_tác_được_tệp_có_tên_dài_sát_giới_hạn() {
+    let repo = Repo::new();
+    fs::create_dir(repo.root.join("sâu")).unwrap();
+    let path = format!("sâu/{}", "n".repeat(250));
+    fs::write(repo.root.join(&path), "mới\n").unwrap();
+    let kept = repo.writer().discard(&[repo.whole(&path)]).unwrap();
+    assert_eq!(fs::read_dir(repo.root.join("sâu")).unwrap().count(), 0);
+    repo.writer().restore(&kept).unwrap();
+    assert_eq!(fs::read_to_string(repo.root.join(&path)).unwrap(), "mới\n");
+}
