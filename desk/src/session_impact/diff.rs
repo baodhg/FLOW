@@ -1,8 +1,10 @@
-use super::{Failure, Group, Parked, SessionImpactRegistry, State, Target};
+use super::{Failure, Group, Joined, Parked, SessionImpactRegistry, State, Target};
 use crate::edit_event::Action;
-use crate::impact::MAX_BYTES;
+use crate::impact::{MAX_BYTES, Merged};
 use crate::live_impact::LiveImpact;
-use flow_local::git::{branch_tips, checked_out_branch, committed_text};
+use flow_local::git::{
+    branch_tips, checked_out_branch, committed_text, common_commit, incoming_heads,
+};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::MetadataExt;
@@ -132,18 +134,19 @@ fn changes(
     session: u64,
     path: &str,
     now: Option<&str>,
+    merged: &[Merged<'_>],
     budget: &mut Budget,
-) -> Result<FileDiff, Failure> {
+) -> Result<(FileDiff, BTreeSet<u64>), Failure> {
     let text = now.unwrap_or_default();
     let settled = stream
         .journal()
-        .settled(session, Target { tree: 1, path }, text)?;
-    let (rows, problem) = match budget.take(settled.base, text, &settled.added, &settled.removed) {
+        .settled(session, Target { tree: 1, path }, text, merged)?;
+    let (rows, problem) = match budget.take(&settled.base, text, &settled.added, &settled.removed) {
         Err(Failure::Limit) => (Default::default(), Some(format!("{:?}", Failure::Limit))),
         other => (other?, None),
     };
     let [added, removed] = rows;
-    Ok(FileDiff {
+    let diff = FileDiff {
         path: path.into(),
         added,
         removed,
@@ -152,11 +155,19 @@ fn changes(
         outside: settled.outside,
         problem,
         ..Default::default()
-    })
+    };
+    Ok((diff, settled.credited))
 }
 
-fn others(state: &State, stream: &LiveImpact, session: u64, path: &str) -> Vec<u64> {
-    let editors = stream.journal().editors(Target { tree: 1, path });
+fn others(
+    state: &State,
+    stream: &LiveImpact,
+    session: u64,
+    path: &str,
+    credited: BTreeSet<u64>,
+) -> Vec<u64> {
+    let mut editors = stream.journal().editors(Target { tree: 1, path });
+    editors.extend(credited);
     editors
         .into_iter()
         .filter(|other| *other != session && state.members.contains_key(other))
@@ -179,22 +190,133 @@ fn current(
     text: Option<&str>,
     budget: &mut Budget,
 ) -> Result<Option<FileDiff>, Failure> {
-    let stream = &state.stream;
+    let target = Target { tree: 1, path };
     let absolute = root.join(path);
     let absolute = absolute.to_str().ok_or(Failure::Path)?;
-    if stream.writing(absolute) && !stream.matches_snapshot(absolute, text) {
+    if state.stream.writing(absolute) && !state.stream.matches_snapshot(absolute, text) {
         return Err(Failure::Unverified);
     }
-    let mut diff = changes(stream, session, path, text, budget)?;
+    let sources = state.parked.iter().rev().map(|parked| &parked.stream);
+    let stream = std::iter::once(&state.stream)
+        .chain(sources)
+        .find(|stream| stream.journal().tracks(target))
+        .ok_or(Failure::Unverified)?;
+    let merged = merged(state, path);
+    let (mut diff, credited) = changes(stream, session, path, text, &merged, budget)?;
     if stream.present(absolute) == Some(text.is_some()) {
         diff.status = Some(file.status);
     } else {
         diff.outside = diff.outside.max(1);
     }
-    diff.others = others(state, stream, session, path);
+    diff.others = others(state, stream, session, path, credited);
     let empty = diff.added_total + diff.removed_total == 0;
     let vanished = text.is_none() && file.status == "added";
     Ok((!empty || file.recent && !vanished).then_some(diff))
+}
+
+fn merged<'a>(state: &'a State, path: &str) -> Vec<Merged<'a>> {
+    let parked = state.parked.iter().rev();
+    parked
+        .flat_map(|parked| {
+            let texts = parked.joined.texts.iter();
+            texts
+                .filter(move |((_, name), _)| name == path)
+                .map(|(_, text)| Merged {
+                    journal: parked.stream.journal(),
+                    text,
+                })
+        })
+        .collect()
+}
+
+struct Joining {
+    branch: String,
+    paths: Vec<String>,
+    joined: Joined,
+}
+
+fn joining(state: &State, session: u64, here: &BTreeMap<String, Touched>) -> Vec<Joining> {
+    let parked = state.parked.iter();
+    parked
+        .map(|parked| {
+            let journal = parked.stream.journal();
+            let mut paths: BTreeSet<_> = touched(&parked.stream, session).into_keys().collect();
+            let shared = here
+                .keys()
+                .filter(|path| journal.tracks(Target { tree: 1, path }));
+            paths.extend(shared.cloned());
+            Joining {
+                branch: parked.branch.clone(),
+                paths: paths.into_iter().take(FILE_LIMIT).collect(),
+                joined: parked.joined.clone(),
+            }
+        })
+        .filter(|joining| !joining.paths.is_empty())
+        .collect()
+}
+
+fn read_joined(root: &Path, joining: &mut [Joining]) -> Result<(), Failure> {
+    if joining.is_empty() {
+        return Ok(());
+    }
+    let names: Vec<_> = joining.iter().map(|item| item.branch.as_str()).collect();
+    let mut tips = branch_tips(root, &names).map_err(|_| Failure::Unverified)?;
+    let heads = incoming_heads(root).map_err(|_| Failure::Unverified)?;
+    for Joining {
+        branch,
+        paths,
+        joined,
+    } in joining
+    {
+        let tip = tips.remove(branch).unwrap_or_else(|| joined.tip.clone());
+        if tip.is_empty() {
+            continue;
+        }
+        if joined.tip != tip || joined.heads != heads {
+            let found = heads
+                .iter()
+                .filter_map(|head| common_commit(root, &tip, head));
+            joined.commits = found.collect::<BTreeSet<_>>().into_iter().collect();
+            joined
+                .texts
+                .retain(|(commit, _), _| joined.commits.contains(commit));
+            joined.tip = tip;
+            joined.heads.clone_from(&heads);
+        }
+        for commit in &joined.commits {
+            for path in &*paths {
+                let key = (commit.clone(), path.clone());
+                if joined.texts.contains_key(&key) {
+                    continue;
+                }
+                let text = committed_text(root, commit, path).map_err(|_| Failure::Unverified)?;
+                joined.texts.insert(key, text.unwrap_or_default());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn arrived(state: &State, session: u64, paths: &mut BTreeMap<String, Touched>) {
+    for parked in state.parked.iter().rev() {
+        for (path, file) in touched(&parked.stream, session) {
+            let target = Target {
+                tree: 1,
+                path: &path,
+            };
+            let owns = |text: &String| {
+                let settled = parked.stream.journal().settled(session, target, text, &[]);
+                settled.is_ok_and(|own| own.added.len() + own.removed.len() > 0)
+            };
+            let mut texts = parked.joined.texts.iter();
+            if !paths.contains_key(&path)
+                && texts.any(|((_, name), text)| *name == path && owns(text))
+            {
+                let recent = false;
+                paths.insert(path, Touched { recent, ..file });
+            }
+        }
+    }
 }
 
 struct Absent {
@@ -289,12 +411,13 @@ fn elsewhere(
             continue;
         }
         let text = texts.remove(&path).unwrap_or(Err(Failure::Unverified));
-        let result = text.and_then(|text| changes(stream, session, &path, text.as_deref(), budget));
+        let result =
+            text.and_then(|text| changes(stream, session, &path, text.as_deref(), &[], budget));
         let diff = match result {
-            Ok(diff) if diff.added_total + diff.removed_total == 0 => continue,
-            Ok(diff) => FileDiff {
+            Ok((diff, _)) if diff.added_total + diff.removed_total == 0 => continue,
+            Ok((diff, credited)) => FileDiff {
                 status: Some(file.status),
-                others: others(state, stream, session, &path),
+                others: others(state, stream, session, &path, credited),
                 ..diff
             },
             Err(reason) => unread(path, reason),
@@ -354,29 +477,42 @@ impl SessionImpactRegistry {
             let journal = state.stream.journal();
             let found = journal.authors(target, text.as_deref().unwrap_or_default());
             let (base, authors) = found.ok()??;
-            (base.to_owned(), authors)
+            (base, authors)
         };
-        let is_whole = started()?.unwrap_or_default() == base;
+        let is_whole = started()?.unwrap_or_default() == *base;
         (is_whole && checked_out_branch(root) == branch).then_some(authors)
     }
 
     pub(crate) fn diff(&self, session: u64, root: &Path) -> Result<SessionDiff, Failure> {
         let (group, identity) = self.group(root)?;
         let head = checked_out_branch(root);
-        let (revision, paths, mut branches, branches_omitted) = {
+        let (revision, mut paths, mut branches, mut joins, branches_omitted) = {
             let mut state = group.state.lock().map_err(|_| Failure::Unverified)?;
             let generation = *state.members.get(&session).ok_or(Failure::Identity)?;
             state.arrive(head.clone());
             if generation.is_some_and(|value| value != state.generation) {
                 return Err(Failure::HistoryReset);
             }
+            let paths = touched(&state.stream, session);
+            let joins = joining(&state, session, &paths);
             (
                 state.revision,
-                touched(&state.stream, session),
+                paths,
                 absent(&state, session),
+                joins,
                 state.forgotten,
             )
         };
+        read_joined(root, &mut joins)?;
+        {
+            let mut state = group.state.lock().map_err(|_| Failure::Unverified)?;
+            for join in joins {
+                if let Some(parked) = state.parked.iter_mut().find(|p| p.branch == join.branch) {
+                    parked.joined = join.joined;
+                }
+            }
+            arrived(&state, session, &mut paths);
+        }
         let mut report = SessionDiff {
             omitted: paths.len().saturating_sub(FILE_LIMIT),
             branches_omitted,

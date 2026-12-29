@@ -449,12 +449,7 @@ impl Journal {
         Ok(())
     }
 
-    pub(crate) fn settled(
-        &self,
-        session: u64,
-        target: Target<'_>,
-        current: &str,
-    ) -> Result<Settled<'_>, Failure> {
+    fn placed(&self, target: Target<'_>, current: &str) -> Result<Track, Failure> {
         validate_target(target)?;
         let track = self
             .files
@@ -463,38 +458,76 @@ impl Journal {
         if self.interrupted.len() >= MAX_EVENTS || self.interrupted.contains(&target.tree) {
             return Err(Failure::Unverified);
         }
+        let mut placed = track.clone();
         let latest = &self.history[track.latest].after;
-        let unseen = self.history.len();
-        let moved = (latest.as_ref() != current)
-            .then(|| {
-                let old: Vec<_> = latest.lines().collect();
-                let new = safe_lines(target.path, current)?;
-                let mut track = track.clone();
-                track.apply(unseen, &between(&old, &new), &new);
-                Ok(track)
-            })
-            .transpose()?;
-        let now = moved.as_ref().unwrap_or(track);
-        let author = |id: usize| {
-            self.history
-                .get(id)
-                .map_or(OUTSIDE, |entry| entry.operation.session)
+        if latest.as_ref() != current {
+            let old: Vec<_> = latest.lines().collect();
+            let new = safe_lines(target.path, current)?;
+            placed.apply(self.history.len(), &between(&old, &new), &new);
+        }
+        Ok(placed)
+    }
+
+    fn author(&self, id: usize) -> u64 {
+        self.history
+            .get(id)
+            .map_or(OUTSIDE, |entry| entry.operation.session)
+    }
+
+    pub(crate) fn settled(
+        &self,
+        session: u64,
+        target: Target<'_>,
+        current: &str,
+        merged: &[Merged<'_>],
+    ) -> Result<Settled, Failure> {
+        let now = self.placed(target, current)?;
+        let authors = |ids: &mut dyn Iterator<Item = Option<usize>>| {
+            ids.map(|id| id.map(|id| self.author(id)))
+                .collect::<Vec<_>>()
         };
-        let rows = |owners: &mut dyn Iterator<Item = Option<usize>>, wanted: u64| {
-            owners
-                .enumerate()
-                .filter(|(_, id)| id.is_some_and(|id| author(id) == wanted))
+        let mut added = authors(&mut now.lines.iter().map(|line| line.owner));
+        let mut removed = authors(&mut now.removed.iter().copied());
+        let mut credited = BTreeSet::new();
+        for source in merged {
+            let Ok(there) = source.journal.placed(target, source.text) else {
+                continue;
+            };
+            let owners = there.lines.iter().map(|line| line.owner);
+            let owners: Vec<_> = owners.collect();
+            for (rows, owners, before, after) in [
+                (&mut added, &owners, source.text, current),
+                (&mut removed, &there.removed, &*there.base, &*now.base),
+            ] {
+                for (from, to) in kept_lines(before, after) {
+                    let author = owners[from].map(|id| source.journal.author(id));
+                    if rows[to] == Some(OUTSIDE)
+                        && let Some(author) = author.filter(|author| *author != OUTSIDE)
+                    {
+                        rows[to] = Some(author);
+                        credited.insert(author);
+                    }
+                }
+            }
+        }
+        let rows = |authors: &[Option<u64>], wanted: u64| {
+            let rows = authors.iter().enumerate();
+            rows.filter(|(_, author)| **author == Some(wanted))
                 .map(|(index, _)| index + 1)
                 .collect::<Vec<_>>()
         };
-        let added = |wanted| rows(&mut now.lines.iter().map(|line| line.owner), wanted);
-        let removed = |wanted| rows(&mut now.removed.iter().copied(), wanted);
         Ok(Settled {
-            base: &track.base,
-            added: added(session),
-            removed: removed(session),
-            outside: added(OUTSIDE).len() + removed(OUTSIDE).len(),
+            base: now.base.clone(),
+            added: rows(&added, session),
+            removed: rows(&removed, session),
+            outside: rows(&added, OUTSIDE).len() + rows(&removed, OUTSIDE).len(),
+            credited,
         })
+    }
+
+    pub(crate) fn tracks(&self, target: Target<'_>) -> bool {
+        self.files
+            .contains_key(&(target.tree, target.path.to_owned()))
     }
 
     pub(crate) fn editors(&self, target: Target<'_>) -> BTreeSet<u64> {
@@ -510,11 +543,11 @@ impl Journal {
         &self,
         target: Target<'_>,
         current: &str,
-    ) -> Result<Option<(&str, BTreeSet<u64>)>, Failure> {
+    ) -> Result<Option<BaseAuthors>, Failure> {
         let mut authors = BTreeSet::new();
         let mut base = None;
         for session in self.editors(target) {
-            let settled = self.settled(session, target, current)?;
+            let settled = self.settled(session, target, current, &[])?;
             if settled.outside > 0 {
                 return Ok(None);
             }
@@ -658,11 +691,31 @@ impl Journal {
     }
 }
 
-pub(crate) struct Settled<'a> {
-    pub base: &'a str,
+pub(crate) struct Settled {
+    pub base: Arc<str>,
     pub added: Vec<usize>,
     pub removed: Vec<usize>,
     pub outside: usize,
+    pub credited: BTreeSet<u64>,
+}
+
+type BaseAuthors = (Arc<str>, BTreeSet<u64>);
+
+pub(crate) struct Merged<'a> {
+    pub journal: &'a Journal,
+    pub text: &'a str,
+}
+
+fn kept_lines(before: &str, after: &str) -> Vec<(usize, usize)> {
+    let [old, new] = [before, after].map(|text| text.lines().collect::<Vec<_>>());
+    let mut kept = Vec::with_capacity(old.len().min(new.len()));
+    let (mut from, mut to) = (0, 0);
+    for edit in between(&old, &new) {
+        kept.extend((from..edit.old.start).zip(to..edit.new.start));
+        (from, to) = (edit.old.end, edit.new.end);
+    }
+    kept.extend((from..old.len()).zip(to..new.len()));
+    kept
 }
 
 #[derive(Clone, Copy)]

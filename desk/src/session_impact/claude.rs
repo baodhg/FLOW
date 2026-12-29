@@ -902,6 +902,66 @@ mod tests {
         assert!(desk.elsewhere(1).is_empty());
     }
 
+    #[test]
+    fn merge_nhánh_của_phiên_khác_vẫn_giữ_đúng_tác_giả_từng_dòng() {
+        let desk = Desk::repo(&[("app", APP), ("api", APP)]);
+        let [mut one, mut two] = [1, 2].map(|id| desk.claude(id));
+        desk.change(&mut one, "app", "2", "A1");
+        desk.change(&mut one, "api", "3", "A1 api");
+        desk.commit();
+        desk.git(&["switch", "-qc", "feat/b", "main"]);
+        desk.change(&mut two, "app", "7", "B2");
+        desk.commit();
+        desk.change(&mut two, "app", "5", "B2 sau");
+        desk.commit();
+        assert!(desk.added(1).is_empty());
+
+        desk.git(&["merge", "-q", "--no-edit", "feat/a"]);
+        let of_one = [file("api", &[(3, "A1 api")]), file("app", &[(2, "A1")])];
+        let of_two = [file("app", &[(5, "B2 sau"), (7, "B2")])];
+        assert_eq!(desk.added(1), of_one);
+        assert_eq!(desk.added(2), of_two);
+        assert_eq!(desk.diff(1).files[1].removed, [row(2, "2")]);
+        assert_eq!(desk.diff(2).files[0].others, [1]);
+
+        desk.git(&["branch", "-qD", "feat/a"]);
+        assert_eq!(desk.added(1), of_one);
+        desk.change(&mut two, "app", "8", "B2 cuối");
+        assert_eq!(desk.added(1), of_one);
+        desk.write("app", &APP.replace('2', "người").replace('7', "B2"));
+        let app = &desk.diff(1).files[1];
+        assert_eq!((app.added.len(), app.outside), (0, 1));
+        assert_eq!(app.removed, [row(2, "2")]);
+    }
+
+    #[test]
+    fn đang_xung_đột_đã_biết_dòng_của_nhánh_kia_và_nhánh_chưa_merge_không_được_gán() {
+        let desk = Desk::repo(&[("app", APP)]);
+        let [mut one, mut two] = [1, 2].map(|id| desk.claude(id));
+        desk.change(&mut one, "app", "4", "A1");
+        desk.commit();
+        desk.git(&["switch", "-qc", "feat/b", "main"]);
+        desk.change(&mut two, "app", "4", "B2");
+        desk.commit();
+        desk.write("app", &APP.replace('4', "A1"));
+        assert!(desk.added(1).is_empty());
+        desk.git(&["checkout", "-q", "--", "app"]);
+        let merge = std::process::Command::new("git")
+            .current_dir(&desk.root)
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+            .args(["merge", "-q", "feat/a"])
+            .output();
+        assert!(!merge.unwrap().status.success());
+        let lines = |id| desk.added(id)[0].1.clone();
+        assert_eq!(lines(1), [row(7, "A1")]);
+        assert_eq!(lines(2), [row(5, "B2")]);
+        desk.write("app", &APP.replace('4', "A1"));
+        desk.commit();
+        assert_eq!(desk.added(1), [file("app", &[(4, "A1")])]);
+        assert_eq!(desk.added(2), [file("app", &[])]);
+        assert_eq!(desk.diff(2).files[0].removed_total, 0);
+    }
+
     fn authors(desk: &Desk, path: &str) -> Option<Vec<u64>> {
         let started = || flow_local::git::committed_text(&desk.root, "main", path).ok();
         let found = desk.registry.authors(&desk.root, path, started);

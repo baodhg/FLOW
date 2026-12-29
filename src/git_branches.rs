@@ -279,11 +279,21 @@ impl Writer<'_> {
             GitAction::Abort => run(&[self.operation()?, "--abort"], HOOK_LIMIT),
             GitAction::Resolve { path, side } => {
                 self.locate(path)?;
-                let side = match side {
-                    ConflictSide::Current => "--ours",
-                    ConflictSide::Incoming => "--theirs",
+                let (flag, stage) = match side {
+                    ConflictSide::Current => ("--ours", "2"),
+                    ConflictSide::Incoming => ("--theirs", "3"),
                 };
-                self.quiet(&["checkout", side, "--", path])?;
+                let unmerged = self.text(&["ls-files", "--unmerged", "--", path])?;
+                require(!unmerged.is_empty(), ErrorCode::InvalidArgument, || {
+                    format!("{path} has no conflict")
+                })?;
+                let mut stages = unmerged
+                    .lines()
+                    .filter_map(|line| line.split('\t').next()?.split(' ').nth(2));
+                if !stages.any(|found| found == stage) {
+                    return self.quiet(&["rm", "--quiet", "--force", "--", path]);
+                }
+                self.quiet(&["checkout", flag, "--", path])?;
                 self.quiet(&["add", "--", path])
             }
             GitAction::Stash { message } => {
