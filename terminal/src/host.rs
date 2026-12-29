@@ -84,7 +84,8 @@ pub fn host_sessions(
             }
         }
     });
-    if let Ok(Change::Claimed) = changed.recv_timeout(CLAIMED_WITHIN) {
+    let is_claimed = matches!(changed.recv_timeout(CLAIMED_WITHIN), Ok(Change::Claimed));
+    if is_claimed || !host.retire(&socket) {
         while host.outlasts_a_desk(&changed, &socket) {}
     }
     let removed = fs::remove_file(&socket);
@@ -127,7 +128,7 @@ impl Host {
         }
         let ids: Vec<u64> = self.kept().keys().copied().collect();
         if !ids.into_iter().any(|id| self.is_running(id)) {
-            return false;
+            return !self.retire(socket);
         }
         loop {
             match changed.recv_timeout(OBSERVED_EVERY) {
@@ -135,8 +136,11 @@ impl Host {
                 Ok(Change::Left) => {}
                 Err(RecvTimeoutError::Timeout) => {
                     self.drop_ended();
-                    if self.kept().is_empty() || !socket.exists() {
+                    if !socket.exists() {
                         return false;
+                    }
+                    if self.kept().is_empty() {
+                        return !self.retire(socket);
                     }
                 }
                 Err(RecvTimeoutError::Disconnected) => return false,
@@ -224,13 +228,30 @@ impl Host {
         }
     }
 
-    fn take_claim(&self, stream: &UnixStream) -> io::Result<bool> {
-        let mut holder = self.holder.lock().unwrap_or_else(PoisonError::into_inner);
+    fn takes_free_claim(&self, holder: &Option<UnixStream>) -> bool {
         while self.is_claimed.swap(true, Ordering::AcqRel) {
             if !holder.as_ref().is_some_and(is_closed_by_peer) {
-                return Ok(false);
+                return false;
             }
             thread::sleep(RELEASE_CHECKED_EVERY);
+        }
+        true
+    }
+
+    fn retire(&self, socket: &Path) -> bool {
+        let mut holder = self.holder.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_free = self.takes_free_claim(&holder);
+        if is_free {
+            *holder = None;
+            let _ = fs::remove_file(socket);
+        }
+        is_free
+    }
+
+    fn take_claim(&self, stream: &UnixStream) -> io::Result<bool> {
+        let mut holder = self.holder.lock().unwrap_or_else(PoisonError::into_inner);
+        if !self.takes_free_claim(&holder) {
+            return Ok(false);
         }
         match stream.try_clone() {
             Ok(stream) => {

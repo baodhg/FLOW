@@ -283,6 +283,34 @@ fn desk_rời_đi_là_desk_sau_nhận_được_ngay_không_mất_phiên_nào() -
 }
 
 #[test]
+fn desk_sau_mở_đúng_lúc_tiến_trình_giữ_phiên_tự_thoát_thì_không_báo_lỗi_giả() -> TestResult {
+    let folder = tempdir()?;
+    for turn in 0..60 {
+        let desk = hosted(folder.path())?;
+        let ended = desk.open(
+            TerminalConfig::new(folder.path()).program("/bin/sh", &["-c".into(), "exit 0".into()]),
+        )?;
+        wait_until("ended", || {
+            ended.try_exit_status().is_ok_and(|status| status.is_some())
+        });
+        desk.leave()?;
+        thread::sleep(Duration::from_micros(turn * 25));
+        let next = hosted(folder.path())?;
+        let adopted = next.adopt()?;
+        assert!(
+            adopted.failures.is_empty() && adopted.held_by_others == 0,
+            "turn {turn} {} {:?}",
+            adopted.held_by_others,
+            adopted.failures
+        );
+        for (terminal, _) in &adopted.terminals {
+            assert!(terminal.try_exit_status()?.is_some(), "turn {turn}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn desk_bị_sigkill_thì_terminal_chạy_tiếp_và_desk_sau_nối_lại_đúng_phiên() -> TestResult {
     let folder = tempdir()?;
     let (shell, host) = killed_desk(folder.path())?;
