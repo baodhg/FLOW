@@ -1324,4 +1324,11 @@ export const vi: Record<keyof typeof en, string> = {
   diffTooLargeToMatchAgents: "Diff vượt giới hạn, không đối chiếu được agent",
   worktreeGit: "Git của worktree",
   noUncommittedLinesLeftByName: "Không còn dòng chưa commit của {name}",
+  contextChanged: "đã đổi từ lúc bạn chọn",
+  contextLinesGone: "không còn trong tệp",
+  contextUnreadable: "không đọc lại được: {error}",
+  pickedVersion: "Bản đã chọn",
+  currentVersion: "Bản hiện tại",
+  keepPickedVersion: "Giữ bản đã chọn",
+  useCurrentVersion: "Dùng bản hiện tại",
 };

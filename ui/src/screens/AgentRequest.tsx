@@ -2,14 +2,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { HandoffEvidence } from "./HandoffPanel";
 import { recipientState } from "../handoff";
 import { takesInput } from "../activity";
-import { isRequestShortcut, REQUEST_LIMIT, buildRequestDocument } from "../agentWorkflow";
+import { isRequestShortcut, REQUEST_LIMIT, buildRequestDocument, excerptSource } from "../agentWorkflow";
 import type { AgentRequest as Request, ContextAttachment } from "../agentWorkflow";
+import { keepPicked, recheckContext } from "../contextFreshness";
+import type { StaleContext } from "../contextFreshness";
 import type { AgentSession, BranchStatus, WorktreeChoice } from "../core";
-import { failureReason, toFailure } from "../core";
+import { failureReason, readFile, toFailure } from "../core";
 import { count, sessionNumber } from "../format";
 import { AttachIcon, BranchIcon, Button, CheckIcon, CloseIcon, CopyIcon, FolderIcon, IconButton, SegmentedControl, SendIcon, StatusIcon, TooltipLayer } from "../kit";
 import { RequestDocument } from "./RequestDocument";
 import { HandoffRelay } from "./HandoffRelay";
+import { StaleContexts } from "./StaleContexts";
 import { AgentChoice } from "./AgentParts";
 import { branchName } from "./ReviewContext";
 import type { ShownAgent } from "./useAgents";
@@ -27,8 +30,6 @@ interface AgentRequestProps {
 
 const SEND_LABEL = labels({ ready: "sendRequest", sending: "sending", transferring: "sendingAgentRequest", sent: "sent" });
 
-const sourceOf = ({ label, first, lines }: ContextAttachment) => `${label}:${lines.length > 1 ? `${first}-${first + lines.length - 1}` : first}`;
-
 export function AgentRequest({ request, tree, status: branchStatus, sessions, liveSessions = sessions, onSend, onClose }: AgentRequestProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const task = useRef<HTMLTextAreaElement>(null);
@@ -36,6 +37,7 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
   const delivered = useRef(false);
   const [instruction, setInstruction] = useState(request.instruction);
   const [attachments, setAttachments] = useState(request.attachments);
+  const [stale, setStale] = useState<StaleContext[]>([]);
   const [snapshot, setSnapshot] = useState<AgentSession[]>();
   const available = snapshot ?? sessions.filter((session) => session.worktree === request.worktree && takesInput(session));
   const [recipient, setRecipient] = useState<AgentSession | undefined>(() => request.handoff ? undefined : available.find(({ id }) => id === request.recipient) ?? (available.length === 1 ? available[0] : undefined));
@@ -78,14 +80,33 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
     request.onSent?.(selected);
     if (request.handoff) onClose();
   };
+  const settle = (index: number, attachment: ContextAttachment) => {
+    setAttachments((all) => all.with(index, attachment));
+    setStale((all) => all.filter((item) => item.index !== index));
+    setCopied(false);
+  };
+  const remove = (index: number) => {
+    setAttachments((all) => all.filter((_, at) => at !== index));
+    setStale((all) => all.filter((item) => item.index !== index).map((item) => (item.index > index ? { ...item, index: item.index - 1 } : item)));
+    setCopied(false);
+  };
+  const isBlocked = !selected || !instruction.trim() || !!preview.error || isOver || isLocked || stale.length > 0;
   const send = async () => {
-    if (busy.current || !selected || !instruction.trim() || preview.error || isOver || isLocked) return;
+    if (busy.current || !selected || isBlocked) return;
     busy.current = true;
     setSnapshot(available);
     setStatus("sending");
     setProblem(undefined);
     try {
-      await onSend(selected, text);
+      const checked = await recheckContext(attachments, async (file) => (await readFile(file)).data.lines);
+      setAttachments(checked.attachments);
+      setStale(checked.stale);
+      if (checked.stale.length > 0) {
+        setSnapshot(undefined);
+        setStatus("ready");
+        return;
+      }
+      await onSend(selected, buildRequestDocument(instruction, checked.attachments, request.worktree).text);
     } catch (reason) {
       setSnapshot(undefined);
       setStatus("ready");
@@ -148,6 +169,7 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
             ))}
           </div>
         )}
+        <StaleContexts attachments={attachments} stale={stale} onKeep={(index) => settle(index, keepPicked(attachments[index]!))} onUse={settle} />
         <div className="aw-workbench">
           <section className="aw-compose" aria-label={t("taskAndContext")}>
             <label>
@@ -161,8 +183,8 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
               <ul className="aw-chips" aria-label={t("selectedContext")}>
                 {attachments.map((attachment, index) => (
                   <li key={index}>
-                    <code data-tip-overflow="">{sourceOf(attachment)}</code>
-                    <IconButton label={t("removeSource", { source: sourceOf(attachment) })} disabled={isLocked} onClick={() => { setAttachments((all) => all.filter((_, at) => at !== index)); setCopied(false); }}>
+                    <code data-tip-overflow="">{excerptSource(attachment)}</code>
+                    <IconButton label={t("removeSource", { source: excerptSource(attachment) })} disabled={isLocked} onClick={() => remove(index)}>
                       <CloseIcon />
                     </IconButton>
                   </li>
@@ -200,7 +222,7 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
       <footer className="ws-panel-foot" aria-live="polite">
         <Button icon={copied ? <CheckIcon /> : <CopyIcon />} disabled={!text || pending} onClick={copy}>{copied ? t("copied") : t("copyRequest")}</Button>
         {(available.length > 0 || retained || isLocked) && (
-          <Button variant="primary" aria-keyshortcuts="Control+Enter Meta+Enter" aria-busy={pending} shortcutLabel={pending || status === "sent" ? undefined : "Ctrl/⌘ ↵"} icon={pending ? <StatusIcon state="current" /> : status === "sent" ? <CheckIcon /> : <SendIcon />} disabled={!selected || !instruction.trim() || !!preview.error || isOver || isLocked} onClick={() => void send()}>{SEND_LABEL[status]}</Button>
+          <Button variant="primary" aria-keyshortcuts="Control+Enter Meta+Enter" aria-busy={pending} shortcutLabel={pending || status === "sent" ? undefined : "Ctrl/⌘ ↵"} icon={pending ? <StatusIcon state="current" /> : status === "sent" ? <CheckIcon /> : <SendIcon />} disabled={isBlocked} onClick={() => void send()}>{SEND_LABEL[status]}</Button>
         )}
       </footer>
       <TooltipLayer />

@@ -18,6 +18,7 @@ interface Screens {
   ReviewMark: Component;
   SessionChanges: Component;
   SidebarLists: Component;
+  StaleContexts: Component;
   WorktreeTree: Component;
 }
 
@@ -33,6 +34,7 @@ const { outputFiles } = buildSync({
   export { HandoffRelay } from "./HandoffRelay";
   export { ReviewMark } from "./AgentParts";
   export { SessionChanges } from "./SessionChanges";
+  export { StaleContexts } from "./StaleContexts";
   export { WorktreeTree } from "./WorktreeTree";
 `,
     resolveDir: fileURLToPath(new URL(".", import.meta.url)),
@@ -316,4 +318,17 @@ test("agent không báo lần sửa thì tệp đoán nằm nhóm riêng, không
   assert.match(sectionOf(markup, "Theo giờ sửa")!, /1 tệp.*app\.ts/);
   assert.match(markup, /class="ws-tracking".*agy không báo lần sửa tệp/);
   assert.doesNotMatch(markup, /Cài hook/);
+});
+
+test("đoạn đã đổi hiện cả hai bản để chọn; dòng đã mất hoặc tệp không đọc được thì chỉ giữ được bản cũ", () => {
+  const picked = { worktree: TREE, label: "a.ts", first: 8, lines: ["old line"], file: "a.ts" };
+  const stale = (item: Props) => draw(screens.StaleContexts, { attachments: [picked], stale: [{ index: 0, ...item }], onKeep: nothing, onUse: nothing });
+  const changed = stale({ current: { ...picked, first: 9, lines: ["new line"] } });
+  assert.match(changed, /a\.ts:8.*đã đổi từ lúc bạn chọn.*8: old line.*9: new line.*Giữ bản đã chọn.*Dùng bản hiện tại/s);
+  const gone = stale({ current: { ...picked, lines: [] } });
+  assert.match(gone, /không còn trong tệp/);
+  assert.doesNotMatch(gone, /Dùng bản hiện tại/);
+  const unreadable = stale({ problem: "permission denied" });
+  assert.match(unreadable, /không đọc lại được: permission denied/);
+  assert.doesNotMatch(unreadable, /Dùng bản hiện tại/);
 });

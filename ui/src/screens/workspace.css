@@ -47,6 +47,13 @@
 .aw-chips code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .fl-root .aw-chips .fl-icon-button { width: 24px; height: 24px; border-radius: 7px; }
 .aw-chips .fl-icon { width: 12px; height: 12px; }
+.aw-stale { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--fl-line); border-radius: 10px; font-size: 12px; }
+.aw-stale p { margin: 0; overflow-wrap: anywhere; }
+.aw-stale-versions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 8px; }
+.aw-stale-versions > div { display: grid; gap: 4px; min-width: 0; }
+.aw-stale pre { max-height: 180px; margin: 0; padding: 8px 10px; overflow: auto; border-radius: 8px; background: var(--fl-sunken); font: 12px/1.6 var(--fl-font-code); user-select: text; }
+.aw-stale small { color: var(--fl-muted); }
+.aw-stale footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .aw-preview-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; }
 .aw-preview-head .fl-segments { margin-left: auto; }
 .fl-root .aw-preview-head .fl-segments button { padding: 3px 9px; min-height: 25px; font-size: 12px; }
