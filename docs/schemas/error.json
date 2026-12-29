@@ -55,6 +55,7 @@
         "model_loading",
         "model_failed",
         "model_context_too_small",
+        "partly_done",
         "internal"
       ]
     },

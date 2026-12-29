@@ -5,6 +5,7 @@ import { doingLabel, moreText, restoreOf, sendTo } from "../gitBranches";
 import { entriesOf } from "../localChanges";
 import type { Restore } from "../gitBranches";
 import type { ChangeEntry, CommitPlan } from "../localChanges";
+import { landing } from "../partlyDone";
 import { rereadUnsettled, watchChanges } from "../changeWatch";
 import { shareInTick } from "../sessionDiff";
 import { useAnswer } from "./useReview";
@@ -160,8 +161,8 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     let made: string | undefined;
     const isDone = await write(async () => {
       if (!latest?.staged_revision) throw new Error(t("filesStillInConflict"));
-      made = await commitChanges(worktree, memory.message, latest.branch, latest.staged_revision, picks, amend);
-      remember({ message: "", unread: [] });
+      const { branch, staged_revision: revision } = latest;
+      made = await landing(() => commitChanges(worktree, memory.message, branch, revision, picks, amend), () => remember({ message: "", unread: [] }));
     }, amend ? "both" : "files");
     if (!isDone || !next) return isDone;
     const own = made && latest?.branch ? { branch: latest.branch, commit: made } : undefined;
@@ -204,8 +205,8 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     undo: () => write(async () => {
       const last = memory.undoables.at(-1);
       if (!last || !latest) return;
-      await ("id" in last ? undoDiscard(worktree, last.id) : runGitAction(worktree, last.action, latest.branch, false));
-      remember({ undoables: memory.undoables.slice(0, -1) });
+      const undoLast = async () => ("id" in last ? undoDiscard(worktree, last.id) : runGitAction(worktree, last.action, latest.branch, false));
+      await landing<unknown>(undoLast, () => remember({ undoables: memory.undoables.slice(0, -1) }));
     }, undoTurn(memory.undoables.at(-1))),
     commit,
   };

@@ -751,8 +751,11 @@ impl<'a> Writer<'a> {
         let made = made_commit(&said).unwrap_or("HEAD");
         let made = self.text(&["rev-parse", made])?;
         index.publish(None).map_err(|error| {
-            let reason = format!("the commit is done, but the staged list is not updated: {error}");
-            Error::new(error.code, reason).caused_by(error)
+            Error::partly_done(
+                "the commit is done",
+                "the staged list is not updated",
+                error,
+            )
         })?;
         Ok(made)
     }

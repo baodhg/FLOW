@@ -179,10 +179,6 @@ impl GitAction {
     }
 }
 
-fn partly(done: &str, error: Error) -> Error {
-    Error::new(error.code, format!("{done}: {error}")).caused_by(error)
-}
-
 pub fn branches(worktree: &Path) -> Result<Branches> {
     let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
     let top = top.trim_end_matches('\n');
@@ -461,12 +457,13 @@ impl Writer<'_> {
                 self.new_name(branch)?;
                 let id = commit_id(&self.top, commit)?;
                 run(&["branch", "--no-track", branch, &id], LOCAL_LIMIT)?;
-                let restored = format!("{branch} is restored, but its upstream is not set");
+                let restored = format!("{branch} is restored");
                 match upstream {
                     Some(from) if self.branch(from, &["refs/heads", "refs/remotes"]).is_ok() => {
                         let place = format!("--set-upstream-to={from}");
-                        run(&["branch", &place, branch], LOCAL_LIMIT)
-                            .map_err(|error| partly(&restored, error))
+                        run(&["branch", &place, branch], LOCAL_LIMIT).map_err(|error| {
+                            Error::partly_done(&restored, "its upstream is not set", error)
+                        })
                     }
                     _ => Ok(()),
                 }
@@ -663,7 +660,7 @@ impl Writer<'_> {
         }
         push(&tip)
             .map(|()| GitOutcome::Done)
-            .map_err(|error| partly("the pull is done, but the push is not", error))
+            .map_err(|error| Error::partly_done("the pull is done", "the push is not", error))
     }
 
     fn authored(&self, revisions: &[&str]) -> Result<Vec<String>> {
@@ -692,13 +689,14 @@ impl Writer<'_> {
                 return Err(error);
             }
             let landed = match target.addresses.len() {
-                1 => "the remote has the commits, but the push did not finish",
-                _ => "at least one address has the commits, but the push did not finish",
+                1 => "the remote has the commits",
+                _ => "at least one address has the commits",
             };
-            return Err(partly(landed, error));
+            return Err(Error::partly_done(landed, "the push did not finish", error));
         }
-        self.follow(branch, &target.remote)
-            .map_err(|error| partly("the push is done, but the upstream is not set", error))
+        self.follow(branch, &target.remote).map_err(|error| {
+            Error::partly_done("the push is done", "the upstream is not set", error)
+        })
     }
 
     fn follow(&self, branch: &str, remote: &str) -> Result<()> {

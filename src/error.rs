@@ -19,13 +19,14 @@ pub enum ErrorCode {
     ModelLoading,
     ModelFailed,
     ModelContextTooSmall,
+    PartlyDone,
     Internal,
 }
 
 impl ErrorCode {
     pub fn exit_code(self) -> u8 {
         match self {
-            Self::Internal => 1,
+            Self::Internal | Self::PartlyDone => 1,
             Self::InvalidArgument
             | Self::CursorInvalid
             | Self::CursorStale
@@ -49,6 +50,7 @@ impl ErrorCode {
             Self::InvalidArgument
             | Self::WorkspaceUnreadable
             | Self::ModelFailed
+            | Self::PartlyDone
             | Self::Internal => None,
         }
     }
@@ -79,6 +81,18 @@ impl Error {
     pub fn caused_by(mut self, source: impl Into<Source>) -> Self {
         self.source = Some(source.into());
         self
+    }
+
+    pub fn partly_done(done: &str, missing: &str, error: Self) -> Self {
+        let message = match error.code {
+            ErrorCode::PartlyDone => format!("{done}; {error}"),
+            _ => format!("{done}, but {missing}: {error}"),
+        };
+        Self {
+            code: ErrorCode::PartlyDone,
+            message,
+            source: error.source,
+        }
     }
 
     pub fn causes(&self) -> Vec<String> {
