@@ -685,6 +685,7 @@ export const vi: Record<keyof typeof en, string> = {
   deleteAnywayLocalChanges: "Vẫn xoá",
   continueAnyway: "Vẫn làm",
   cancelLocalChanges: "Thôi",
+  filesStillChanging: "Tệp đang thay đổi, đang đọc lại",
   noUncommittedChanges: "Không có thay đổi chưa commit",
   discardedFiles: "Đã bỏ {files}",
   deletedTarget: "Đã xoá {target}",

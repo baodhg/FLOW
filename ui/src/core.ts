@@ -368,6 +368,7 @@ export interface LocalChanges {
   unstaged: DiffReport;
   stamps: Record<string, string>;
   secrets: { path: string; is_tracked: boolean }[];
+  is_settled: boolean;
 }
 
 export interface CommitAgents {

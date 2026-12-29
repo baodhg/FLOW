@@ -6,7 +6,7 @@ import { withOrigins } from "./contextOrigin.ts";
 import type { LocalChanges } from "./core.ts";
 
 const report = (files: string[], omitted: string[] = []) => ({ worktree: "/repo/a", base_branch: "", merge_base: "", files: files.map((path) => ({ path, status: "modified" as const, old_path: null, hunks: [] })), omitted: omitted.map((path) => ({ path, reason: "lockfile", status: null, added: null, removed: null })), redacted_lines: 0, truncated: false });
-const changes = (extra: Partial<LocalChanges> = {}): LocalChanges => ({ branch: "work", head: "0123456789abcdef0123456789abcdef01234567", upstream: null, ahead: 0, behind: 0, is_pushed: false, pending: null, rebasing: null, conflicts: [], staged_revision: null, staged: report([]), unstaged: report([]), stamps: {}, secrets: [], ...extra });
+const changes = (extra: Partial<LocalChanges> = {}): LocalChanges => ({ branch: "work", head: "0123456789abcdef0123456789abcdef01234567", upstream: null, ahead: 0, behind: 0, is_pushed: false, pending: null, rebasing: null, conflicts: [], staged_revision: null, staged: report([]), unstaged: report([]), stamps: {}, secrets: [], is_settled: true, ...extra });
 const picked = (label = "src/a.ts", extra: Partial<ContextAttachment> = {}): ContextAttachment => ({ worktree: "/repo/a", label, first: 1, lines: ["x"], file: label, ...extra });
 const lineOf = async (attachment: ContextAttachment, now: Partial<LocalChanges> = {}) => contextText((await withOrigins([attachment], async () => changes(now)))[0]!).split("\n")[1];
 

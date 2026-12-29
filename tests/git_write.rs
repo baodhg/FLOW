@@ -777,3 +777,74 @@ fn bản_sao_index_bỏ_lại_từ_lâu_được_dọn_còn_bản_mới_thì_gi�
     assert!(place("flow-index-new").exists());
     assert!(place("other").exists());
 }
+
+const READER: &str = "FLOW_TEST_READS_CHANGES";
+
+fn changes_while(repo: &Repo, name: &str, during: &str, agent: &str) -> serde_json::Value {
+    let agent = format!(
+        "export PATH='{}'; cd '{}'; {agent}",
+        std::env::var("PATH").unwrap(),
+        repo.root.display()
+    );
+    let path = git_interrupted_by(repo.root.parent().unwrap(), during, &agent);
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", name, "--nocapture"])
+        .env("PATH", path)
+        .env(READER, &repo.root)
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    let line = said.lines().find_map(|line| line.split_once("READ "));
+    serde_json::from_str(line.unwrap_or_else(|| panic!("{said}")).1).unwrap()
+}
+
+fn is_reader() -> bool {
+    let Ok(root) = std::env::var(READER) else {
+        return false;
+    };
+    let found = changes(root.as_ref()).unwrap();
+    println!("\nREAD {}", serde_json::to_string(&found).unwrap());
+    true
+}
+
+#[test]
+fn agent_commit_giữa_lúc_đọc_thì_mọi_phần_cùng_một_thời_điểm() {
+    if is_reader() {
+        return;
+    }
+    let repo = Repo::new();
+    repo.write("a.txt", "agent\n");
+    repo.git(&["add", "a.txt"]);
+    let once = "if mkdir ../done 2>/dev/null; then sleep 0.4; git commit -qm agent; fi";
+    let read = changes_while(
+        &repo,
+        "agent_commit_giữa_lúc_đọc_thì_mọi_phần_cùng_một_thời_điểm",
+        "--raw",
+        once,
+    );
+    assert_eq!(repo.git(&["log", "-1", "--format=%s"]).trim(), "agent");
+    assert_eq!(read["head"], repo.git(&["rev-parse", "HEAD"]).trim());
+    assert_eq!(read["is_settled"], true);
+    assert_eq!(
+        read,
+        serde_json::to_value(changes(&repo.root).unwrap()).unwrap()
+    );
+}
+
+#[test]
+fn agent_ghi_không_ngừng_thì_trả_bản_cuối_và_nói_là_chưa_yên() {
+    if is_reader() {
+        return;
+    }
+    let repo = Repo::new();
+    repo.write("a.txt", "agent\n");
+    let read = changes_while(
+        &repo,
+        "agent_ghi_không_ngừng_thì_trả_bản_cuối_và_nói_là_chưa_yên",
+        "--raw",
+        "echo more >> a.txt",
+    );
+    assert_eq!(read["is_settled"], false);
+    assert_eq!(read["unstaged"]["files"][0]["path"], "a.txt");
+    assert!(changes(&repo.root).unwrap().is_settled);
+}

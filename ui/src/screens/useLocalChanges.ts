@@ -5,7 +5,7 @@ import { doingLabel, moreText, restoreOf, sendTo } from "../gitBranches";
 import { entriesOf } from "../localChanges";
 import type { Restore } from "../gitBranches";
 import type { ChangeEntry, CommitPlan } from "../localChanges";
-import { watchChanges } from "../changeWatch";
+import { rereadUnsettled, watchChanges } from "../changeWatch";
 import { shareInTick } from "../sessionDiff";
 import { useAnswer } from "./useReview";
 import { t } from "../language";
@@ -59,7 +59,8 @@ export interface LocalChangesState {
 
 export function useLocalChanges(worktree: string, place: string, version: unknown, onWritten?: () => void, modelServer?: string): LocalChangesState {
   const ask = useCallback(() => sharedChanges(worktree), [worktree, version]);
-  const { data, failure, reload } = useAnswer(ask);
+  const { data, failure, isBusy: isReading, reload } = useAnswer(ask);
+  useEffect(() => rereadUnsettled({ data, isBusy: isReading }, () => !document.hidden, reload), [data, isReading, reload]);
   const askBranches = useCallback(() => sharedBranches(worktree), [worktree, version]);
   const branches = useAnswer(askBranches);
   const [shownBranches, setShownBranches] = useState<{ worktree: string; data: Branches }>();
