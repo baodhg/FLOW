@@ -17,6 +17,7 @@
 .fl-root .sd-list .rv-file > button:focus-visible { outline: none; }
 .sd-list .rv-file:has(> button:focus-visible) { outline: 2px solid var(--fl-accent); outline-offset: -2px; }
 .sd-file { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--fl-surface); }
+.sd-file > header > .fl-icon { flex: none; width: 15px; height: 15px; color: var(--fl-muted); }
 .sd-file > header { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 40px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--fl-line); font-size: 13px; }
 .sd-path { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .sd-path b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

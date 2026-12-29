@@ -472,6 +472,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/checkLog.css` | Trình bày log của job |
 | `ui/src/screens/PullTalk.tsx` | Dòng thời gian của PR: mô tả, bình luận, review và nhận xét trên mã |
 | `ui/src/screens/pullTalk.css` | Trình bày dòng thời gian của PR |
+| `ui/src/screens/fileIconColors.test.ts` | Icon tệp và chữ trạng thái cùng trạng thái, cùng một quy tắc màu |
 | `ui/src/screens/pullTalk.test.ts` | Dựng tĩnh từng loại mục, chuỗi nhận xét, mã bị che và Markdown không thành HTML |
 | `ui/src/screens/Markdown.tsx` | Dựng token Markdown của marked bằng React, không chèn HTML |
 | `ui/src/screens/PullParts.tsx` | Biểu tượng PR, ký hiệu check, số đã đạt và dòng PR dưới tên nhánh |

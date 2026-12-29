@@ -9,7 +9,7 @@ import type { AuthoredFile } from "../diffAuthors";
 import { isLoadable, unreadTip, withLoaded } from "../omitted";
 import { isImage, isSubmodule } from "../diffKinds";
 import { count, sessionNumber } from "../format";
-import { AgentBrandIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, DiffView, IconButton, InlineIcon, MinusIcon, OpenFileIcon, PlusIcon, SendIcon, SplitIcon, TrashIcon } from "../kit";
+import { AgentBrandIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, DiffView, FileIcon, IconButton, InlineIcon, MinusIcon, OpenFileIcon, PlusIcon, SendIcon, SplitIcon, TrashIcon } from "../kit";
 import type { DiffMode, DiffOwner } from "../kit";
 import { detailStatus, guessOf, watchVisibleDiff } from "../sessionDiff";
 import type { DiffSource, Peer, SessionRow } from "../sessionDiff";
@@ -256,6 +256,7 @@ export function SessionDiff({ source, entries, opened: chosen, onOpen, onClose, 
         <section className="sd-file" aria-label={row?.path ?? t("files")}>
           {row && status && <header>
             <StatusLetter file={{ status: status.status, old_path: current?.file?.old_path ?? null }} />
+            <FileIcon status={status.status} />
             <span className="sd-path"><PathName path={row.path} /></span>
             {guess && <span className="ws-guess" role="img" aria-label={guess} data-tip={guess} />}
             {problem && <span className="rv-warn" data-tip={problemText(problem)}>{t("notFullyVerified")}</span>}

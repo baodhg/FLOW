@@ -3,7 +3,7 @@ import { readFolderChanges, toFailure } from "../core";
 import type { FolderChanges as FolderChangesData } from "../core";
 import { changedRows } from "../folderChanges";
 import { count, shortAge } from "../format";
-import { FolderIcon } from "../kit";
+import { FileIcon, FolderIcon } from "../kit";
 import { PathName, StatusLetter } from "./ReviewFiles";
 import { labels, t } from "../language";
 
@@ -52,6 +52,7 @@ export function FolderChanges({ name, worktree, sessions, since, onOpen }: Folde
           <li key={row.path}>
             <button type="button" data-tip={row.path} onClick={() => onOpen(row.path)}>
               <StatusLetter file={{ status: row.status, old_path: null }} />
+              <FileIcon status={row.status} />
               <span className="ws-folder-path">
                 <PathName path={row.path} />
               </span>

@@ -66,6 +66,8 @@ const ROOT = "/preview/flow";
 const OPENED_AT = Date.now();
 const TREES = [ROOT, "/preview/worktrees/activity-panel", "/preview/worktrees/model-probe"];
 const FILES = [
+  "src/login.ts",
+  "src/session/token.ts",
   "AGENTS.md",
   "Cargo.toml",
   "desk/src/agents.rs",
@@ -257,7 +259,8 @@ const handlers: Record<string, Handler> = {
   }),
   list_files: (): Success<FileList> => success({ paths: FILES, omitted: { ignored: 12 }, capped: 0 }),
   list_folder: ({ path }) => {
-    const prefix = path === ROOT || String(path).startsWith("/preview/worktrees") ? "" : `${String(path).split("/").slice(3).join("/")}/`;
+    const inside = String(path).startsWith("/") ? String(path).split("/").slice(3) : String(path).split("/").slice(1);
+    const prefix = path === ROOT || String(path).startsWith("/preview/worktrees") || inside.length === 0 ? "" : `${inside.join("/")}/`;
     const names = new Map<string, boolean>();
     for (const file of FILES) {
       if (!file.startsWith(prefix)) continue;

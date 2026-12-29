@@ -32,7 +32,8 @@
 .fl-root .hd-tools [aria-pressed="true"] { background: var(--fl-sunken); box-shadow: var(--fl-well); color: var(--fl-accent-ink); }
 .hd-file { position: sticky; top: 0; left: 0; z-index: 2; display: flex; align-items: center; gap: 8px; width: 100cqw; min-height: 36px; padding: 0 10px 0 8px; border-bottom: 1px solid var(--fl-line); background: var(--fl-surface-top); font: 13px var(--fl-font); }
 .fl-root .hd-file > button:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.hd-file button svg { width: 14px; height: 14px; }
+.hd-file > .fl-icon { flex: none; color: var(--fl-muted); }
+.hd-file :is(button svg, .fl-icon) { width: 14px; height: 14px; }
 .hd-file [aria-expanded="false"] > svg:first-child { transform: rotate(-90deg); }
 .hd-file b, .hd-file .rv-folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hd-file .rv-folder, .hd-file small { color: var(--fl-muted); font-size: 12px; }

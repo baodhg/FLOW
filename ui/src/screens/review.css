@@ -18,15 +18,15 @@
 .rv-section > header > .rv-counts:last-child { margin-right: 40px; }
 .rv-section > header small { flex: none; color: var(--fl-muted); font-size: 12px; }
 .fl-root .rv-fold { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; }
-.rv-fold > svg { flex: none; width: 15px; height: 15px; color: var(--fl-muted); transition: transform var(--fl-close) var(--fl-ease); }
-.rv-fold[aria-expanded="false"] > svg { transform: rotate(-90deg); }
+.rv-fold > .fl-icon { flex: none; width: 15px; height: 15px; color: var(--fl-muted); transition: transform var(--fl-close) var(--fl-ease); }
+.rv-fold[aria-expanded="false"] > svg:first-child { transform: rotate(-90deg); }
 .rv-fold > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font: 600 12.5px var(--fl-font-code); }
 
 .rv-letter { flex: none; width: 14px; font: 700 12px/18px var(--fl-font-code); text-align: center; color: var(--fl-muted); }
-.rv-letter:is([data-status="added"], [data-status="untracked"]), .rv-added { color: var(--fl-diff-added-ink); }
-.rv-letter[data-status="modified"] { color: var(--fl-git-modified); }
-.rv-letter[data-status="renamed"] { color: var(--fl-git-renamed); }
-.rv-letter[data-status="deleted"], .rv-deleted { color: var(--fl-diff-removed-ink); }
+.fl-root :is(.rv-letter, .fl-icon):is([data-status="added"], [data-status="untracked"]), .rv-added { color: var(--fl-diff-added-ink); }
+.fl-root :is(.rv-letter, .fl-icon)[data-status="modified"] { color: var(--fl-git-modified); }
+.fl-root :is(.rv-letter, .fl-icon)[data-status="renamed"] { color: var(--fl-git-renamed); }
+.fl-root :is(.rv-letter, .fl-icon)[data-status="deleted"], .rv-deleted { color: var(--fl-diff-removed-ink); }
 .rv-counts { flex: none; display: inline-flex; gap: 6px; font: 600 12px var(--fl-font-code); }
 .rv-counts i { font-style: normal; }
 
@@ -63,12 +63,12 @@
 .rv-files ul { list-style: none; margin: 0; padding: 0; }
 .rv-files section, .rv-files section + ul { margin-top: 8px; }
 .fl-root .rv-file, .rv-omitted { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 28px; padding: 3px 8px 3px 6px; border-radius: 8px; font-size: 13px; }
-.rv-omitted { padding-left: 27px; }
 .fl-root .rv-file:not([aria-current]):hover { background: color-mix(in srgb, var(--fl-sunken) 60%, transparent); }
 .fl-root .rv-file[aria-current] { background: linear-gradient(180deg, var(--fl-surface-top), var(--fl-surface)); box-shadow: var(--fl-raised); }
 .rv-files li b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .rv-file[aria-current] b { font-weight: 700; }
 .rv-files .rv-folder { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-size: 12px; color: var(--fl-muted); }
+.rv-omitted > .fl-icon { flex: none; width: 15px; height: 15px; color: var(--fl-muted); }
 .fl-root .rv-file > small, .rv-omitted small { flex: none; font-size: 12px; color: var(--fl-muted); }
 .rv-file em { display: inline-flex; align-items: center; gap: 3px; flex: none; font: 600 11px/14px var(--fl-font); color: var(--fl-muted); }
 .rv-file em svg { width: 13px; height: 13px; }
