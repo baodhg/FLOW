@@ -6,6 +6,7 @@ import { handoffDraft, handoffRoute, handoffEvidence } from "../handoff";
 import type { HandoffRead } from "../handoff";
 import { AgentBrandIcon, BranchIcon, Button, CloseIcon, FileIcon, IconButton, RefreshIcon, SendIcon, SwapIcon, WorktreeIcon } from "../kit";
 import { labels, t } from "../language";
+import { sessionNumber } from "../format";
 import "./handoff-panel.css";
 
 export interface HandoffActions {
@@ -101,7 +102,7 @@ function Checkpoint({ origin, treeId, choices, status: branchStatus, onOpen, onC
         <div className="ho-files">{record.files.map((name, index) => <code key={index}><FileIcon />{name}</code>)}</div>
       </div>
       <footer>
-        {receipt && <span role="status">{t("sent")} <AgentBrandIcon family={receipt.family} /><b>{receipt.name} #{receipt.id}</b>{receipt.provider}</span>}
+        {receipt && <span role="status">{t("sent")} <AgentBrandIcon family={receipt.family} /><b>{receipt.name} {sessionNumber(receipt.id)}</b>{receipt.provider}</span>}
         <Button variant="primary" icon={<SendIcon />} onClick={compose}>{t("assignTask")}</Button>
       </footer>
     </>

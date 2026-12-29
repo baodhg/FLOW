@@ -3,7 +3,7 @@ import type { KeyboardEvent } from "react";
 import type { GitAction, LocalChanges, PendingOperation } from "../core";
 import type { BranchPurpose } from "../gitBranches";
 import { outgoingCount, pushPlace, remotePlace, sendTo } from "../gitBranches";
-import { count } from "../format";
+import { count, sessionNumber } from "../format";
 import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, CommitIcon, EyeOffIcon, FileIcon, FileLockIcon, IconButton, LayersIcon, MenuButton, MoreIcon, PlusIcon, PullRequestIcon, RefreshIcon, SendIcon, SkipIcon, SparkIcon, StopIcon, TrashIcon, UndoIcon } from "../kit";
 import type { DiffMode } from "../kit";
 import { commitBlocker, commitChoices, continueBlocker } from "../localChanges";
@@ -88,7 +88,7 @@ export function Waiting({ state }: { state: LocalChangesState }) {
     {state.doing && <p className="lc-empty" role="status">{state.doing}</p>}
     {waiting && (
       <div className="lc-wait" role="alertdialog" aria-label={waiting.lost > 0 ? t("deleteBranch") : t("agentIsRunning")}>
-        <span>{waiting.lost > 0 ? t("countCommitsExistOnlyOnBranch", { count: count(waiting.lost), branch: "branch" in waiting.action ? waiting.action.branch : "" }) : t("agentsRunningInThisWorktree", { agents: waiting.agents.map(({ id, name }) => `${name} #${id}`).join(", ") })}</span>
+        <span>{waiting.lost > 0 ? t("countCommitsExistOnlyOnBranch", { count: count(waiting.lost), branch: "branch" in waiting.action ? waiting.action.branch : "" }) : t("agentsRunningInThisWorktree", { agents: waiting.agents.map(({ id, name }) => `${name} ${sessionNumber(id)}`).join(", ") })}</span>
         <Button variant="danger" icon={waiting.lost > 0 ? <TrashIcon /> : <CheckIcon />} autoFocus onClick={() => void state.act(waiting.action, true)}>{waiting.lost > 0 ? t("deleteAnywayLocalChanges") : t("continueAnyway")}</Button>
         <IconButton label={t("cancelLocalChanges")} onClick={state.dismiss}><CloseIcon /></IconButton>
       </div>

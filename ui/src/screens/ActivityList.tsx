@@ -4,7 +4,7 @@ import { groupByState, needsAttention, problemOf, treeActivity, unassigned } fro
 import type { TreeActivity } from "../activity";
 import { providerLabel } from "../agentText";
 import type { BranchStatus, ChangedFile, Failure, WorktreeList } from "../core";
-import { count } from "../format";
+import { count, sessionNumber } from "../format";
 import { AgentBrandIcon, AgentIcon, ChevronDownIcon, ClockIcon, IconButton, RefreshIcon, SegmentedControl, StatusIcon, WorktreeIcon } from "../kit";
 import { AgentAge, AgentState, BranchTrail, ProviderMark, ReviewMark, agentTip, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
@@ -124,7 +124,7 @@ function FilesProblem({ error }: { error: NonNullable<TreeActivity["error"]> }) 
 export function ActivityList({ list, failure, sessions, branches, reviews, shownSession, onSession, onReview, onChange }: ActivityListProps) {
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const placeOf = (path: string) => list.data?.worktrees.find((item) => item.path === path);
-  const nameOf = (id: number) => sessions.find((session) => session.id === id)?.name ?? `#${id}`;
+  const nameOf = (id: number) => sessions.find((session) => session.id === id)?.name ?? sessionNumber(id);
   const toggle = (group: string) =>
     setClosed((groups) => {
       const next = new Set(groups);

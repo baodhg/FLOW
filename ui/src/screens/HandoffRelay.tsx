@@ -4,6 +4,7 @@ import type { AgentSession } from "../core";
 import { AgentBrandIcon, CheckIcon, SendIcon } from "../kit";
 import { ProviderMark } from "./AgentParts";
 import { t } from "../language";
+import { sessionNumber } from "../format";
 import "./handoff-relay.css";
 
 interface RelayProps {
@@ -25,7 +26,7 @@ function AgentLabel({ agent }: { agent: AgentSession }) {
         <b>{agent.name}<ProviderMark provider={agent.provider} /></b>
         <small>{agent.provider}</small>
       </span>
-      <code>#{agent.id}</code>
+      <code>{sessionNumber(agent.id)}</code>
     </>
   );
 }
@@ -158,7 +159,7 @@ export function HandoffRelay({ origin, options, selected, unavailable, locked, t
           <div className="relay-card" role="status">
             <AgentBrandIcon family={unavailable.agent.family} size={22} />
             <span>
-              <b>{unavailable.agent.name} #{unavailable.agent.id}</b>
+              <b>{unavailable.agent.name} {sessionNumber(unavailable.agent.id)}</b>
               <small>{unavailable.reason}</small>
             </span>
           </div>

@@ -45,3 +45,18 @@ export function useStepKeys(step: (delta: number) => void, root: RefObject<HTMLE
     };
   }, [root]);
 }
+
+export interface BlockPlace {
+  position: number;
+  blocks: number;
+  setPosition: (position: number) => void;
+  landing: { current: "first" | "last" };
+  move: (delta: number) => boolean;
+}
+
+export const blockStep = ({ position, blocks, setPosition, landing, move }: BlockPlace) => (delta: number) => {
+  const next = Math.min(position, blocks - 1) + delta;
+  if (next >= 0 && next < blocks) return setPosition(next);
+  landing.current = delta < 0 ? "last" : "first";
+  if (!move(delta)) landing.current = "first";
+};

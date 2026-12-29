@@ -6,7 +6,7 @@ import { isRequestShortcut, REQUEST_LIMIT, buildRequestDocument } from "../agent
 import type { AgentRequest as Request, ContextAttachment } from "../agentWorkflow";
 import type { AgentSession, BranchStatus, WorktreeChoice } from "../core";
 import { failureReason, toFailure } from "../core";
-import { count } from "../format";
+import { count, sessionNumber } from "../format";
 import { AttachIcon, BranchIcon, Button, CheckIcon, CloseIcon, CopyIcon, FolderIcon, IconButton, SegmentedControl, SendIcon, StatusIcon, TooltipLayer } from "../kit";
 import { RequestDocument } from "./RequestDocument";
 import { HandoffRelay } from "./HandoffRelay";
@@ -139,7 +139,7 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
                   family={session.family}
                   name={session.name}
                   provider={session.provider}
-                  detail={available.some((other) => other !== session && other.name === session.name) ? `#${session.id}` : undefined}
+                  detail={available.some((other) => other !== session && other.name === session.name) ? sessionNumber(session.id) : undefined}
                   isPicked={session === selected}
                   disabled={isLocked}
                   onClick={() => setRecipient(session)}

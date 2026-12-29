@@ -4,7 +4,7 @@ import { readDiff } from "../core";
 import type { BranchStatus } from "../core";
 import type { AgentRequest } from "../agentWorkflow";
 import { worktreeRevision } from "../agentWorkflow";
-import { count } from "../format";
+import { count, sessionNumber } from "../format";
 import { outgoingCount, pushPlace, sendTo } from "../gitBranches";
 import { AgentBrandIcon, BranchIcon, Button, ClockIcon, CloudIcon, CommitIcon, IconButton, SegmentedControl, SendIcon } from "../kit";
 import type { DiffMode } from "../kit";
@@ -105,7 +105,7 @@ function GitBar({ scope, conflicts, sources, state, onScope, onHistory }: { scop
   return <>
     <SegmentedControl label={t("scope")} value={scope === undefined ? TREE : String(scope)} onChange={(value) => onScope(value === TREE ? undefined : value === CONFLICTS ? CONFLICTS : Number(value))} options={[
       ...(conflicts === undefined ? [] : [{ value: CONFLICTS, label: conflicts ? `Conflict ${count(conflicts)}` : "Conflict" }]),
-      ...sources.map((source) => ({ value: String(source.id), label: sources.length > 3 ? `#${source.id}` : `${source.name} #${source.id}`, icon: <AgentBrandIcon family={familyOf(source)} size={15} /> })),
+      ...sources.map((source) => ({ value: String(source.id), label: sources.length > 3 ? sessionNumber(source.id) : `${source.name} ${sessionNumber(source.id)}`, icon: <AgentBrandIcon family={familyOf(source)} size={15} /> })),
       { value: TREE, label: t("wholeWorktree") },
     ]} />
     {scope !== CONFLICTS && <>

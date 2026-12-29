@@ -16,7 +16,7 @@ import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 import { foldsOf, useExpansions } from "./useExpansions";
 import { useAnswer } from "./useReview";
-import { isGitKey, isStepKey } from "./useStepKeys";
+import { blockStep, isGitKey, isStepKey } from "./useStepKeys";
 import type { FilePlaces } from "./useFileMenu";
 import type { LocalChangesState } from "./useLocalChanges";
 import { t } from "../language";
@@ -99,12 +99,7 @@ export function ChangeDiff({ state, opened, onOpen, onClose, bar, children, mode
     if (next) onOpen(next.key);
     return !!next;
   };
-  const step = (delta: number) => {
-    const next = Math.min(position, blocks.length - 1) + delta;
-    if (blocks[next]) return setPosition(next);
-    landing.current = delta < 0 ? "last" : "first";
-    if (!move(delta)) landing.current = "first";
-  };
+  const step = blockStep({ position, blocks: blocks.length, setPosition, landing, move });
   const chosen = selection ? { first: Math.min(selection.anchor, selection.head), last: Math.max(selection.anchor, selection.head) } : block;
   const pick = entry?.file && chosen && linesPick(entry.path, rows, (index) => index >= chosen.first && index <= chosen.last);
   const size = pick?.lines ? pick.lines.added.length + pick.lines.removed.length : 0;

@@ -36,6 +36,13 @@ export function transferRate(bytesPerSecond: number): Quantity {
 
 export const joined = ({ value, unit }: Quantity) => (unit === "%" ? `${value}%` : `${value} ${unit}`);
 
+const SHOWN_DIGITS = 4;
+
+export function sessionNumber(id: number): string {
+  const digits = String(id);
+  return `#${digits.slice(-SHOWN_DIGITS)}`;
+}
+
 export function shortAge(at: number, now = Date.now()): string {
   const minutes = Math.floor((now - at) / 60_000);
   if (minutes < 1) return t("now");

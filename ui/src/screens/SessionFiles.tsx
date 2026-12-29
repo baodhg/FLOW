@@ -17,6 +17,7 @@ import type { FilePlaces } from "./useFileMenu";
 import type { LocalChangesState } from "./useLocalChanges";
 import "./sessionChanges.css";
 import { t } from "../language";
+import { sessionNumber } from "../format";
 
 type GitRead = () => ReturnType<typeof readDiff>;
 export type TreeRead = (tree: string, revision: string) => ReturnType<typeof readDiff>;
@@ -57,7 +58,7 @@ export function useSessionFiles({ source, branch, refresh = 0, readGit, local, p
   const [asked, setAsked] = useState<{ path: string; action: "discard" | "untrack"; seat: Seat }>();
   const [refused, setRefused] = useState<string>();
   const menu = useFileMenu(worktree, places, onLeave);
-  const tag = `${source.name} #${id}`;
+  const tag = `${source.name} ${sessionNumber(id)}`;
   const verified = typeof result === "object" ? result : undefined;
   const issue = branch?.files_error ?? branch?.error;
   const rows = sessionRows(id, verified?.files ?? [], issue ? [] : branch?.files ?? []);
@@ -109,7 +110,7 @@ export function useSessionFiles({ source, branch, refresh = 0, readGit, local, p
       onMenu: (event) => menu.show(event, row.path, input, own),
       question: isAsked && (asked.action === "untrack"
         ? <Question label="git rm --cached" icon={<EyeOffIcon />} onYes={() => { setAsked(undefined); void local.ignore([row.path]); }} onNo={() => setAsked(undefined)} />
-        : <Question label={owner ? t("discardLinesById", { id }) : t("discardWholeFile")} onYes={() => { setAsked(undefined); void apply("discardPicks", row); }} onNo={() => setAsked(undefined)} />),
+        : <Question label={owner ? t("discardLinesById", { id: sessionNumber(id) }) : t("discardWholeFile")} onYes={() => { setAsked(undefined); void apply("discardPicks", row); }} onNo={() => setAsked(undefined)} />),
     };
   };
   const shared = { rowTools, isSeen, id, source, opened, onOpen, onSession, reasonOf };
