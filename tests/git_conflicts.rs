@@ -270,10 +270,11 @@ fn tệp_crlf_giữ_kiểu_xuống_dòng_và_đã_commit_thì_không_hoàn_tác(
     assert_eq!(repo.text(), "x\r\nmột\r\nhai\r\ny\r\n");
 }
 
-fn whole() -> [Pick; 1] {
+fn whole(repo: &Repo) -> [Pick; 1] {
     [Pick {
         path: "a.txt".to_owned(),
         old_path: None,
+        seen: changes(&repo.root).unwrap().stamps.remove("a.txt"),
         lines: None,
     }]
 }
@@ -294,7 +295,7 @@ fn cỡ_dấu_xung_đột_do_git_đặt_thì_vẫn_đọc_đủ_khối_và_khôn
         let file = conflict(&repo.root, "a.txt").unwrap();
         assert_eq!(file.hunks.len(), 2, "{size}");
         assert_eq!(file.hunks[0].current.lines, ["HAI hai"]);
-        let refused = repo.writer().stage(&whole()).unwrap_err().to_string();
+        let refused = repo.writer().stage(&whole(&repo)).unwrap_err().to_string();
         assert!(refused.contains("conflict markers"), "{refused}");
         let refused = repo
             .writer()
@@ -351,7 +352,7 @@ fn ví_dụ_dấu_xung_đột_có_sẵn_trong_tệp_không_bị_nhầm_là_xung_
     let done = format!("đã sửa tay\n{sample}");
     fs::write(repo.root.join("a.txt"), &done).unwrap();
     assert!(conflict(&repo.root, "a.txt").unwrap().hunks.is_empty());
-    repo.writer().stage(&whole()).unwrap();
+    repo.writer().stage(&whole(&repo)).unwrap();
     assert_eq!(repo.git(&["show", ":a.txt"]), done.trim_end());
 }
 
@@ -365,7 +366,7 @@ fn dấu_không_có_nhãn_vẫn_là_xung_đột() {
         .replace(">>>>>>> feat/one", ">>>>>>>");
     fs::write(repo.root.join("a.txt"), bare).unwrap();
     assert_eq!(conflict(&repo.root, "a.txt").unwrap().hunks.len(), 2);
-    assert!(repo.writer().stage(&whole()).is_err());
+    assert!(repo.writer().stage(&whole(&repo)).is_err());
 }
 
 #[test]
@@ -375,6 +376,6 @@ fn cỡ_dấu_đổi_sau_khi_merge_thì_dấu_cỡ_mặc_định_vẫn_bị_nh�
     let place = repo.root.join(".git/info/attributes");
     fs::write(place, "a.txt conflict-marker-size=10\n").unwrap();
     assert_eq!(conflict(&repo.root, "a.txt").unwrap().hunks.len(), 2);
-    let refused = repo.writer().stage(&whole()).unwrap_err().to_string();
+    let refused = repo.writer().stage(&whole(&repo)).unwrap_err().to_string();
     assert!(refused.contains("conflict markers"), "{refused}");
 }

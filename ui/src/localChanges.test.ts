@@ -12,14 +12,14 @@ const report = (files: DiffFile[], omitted: DiffReport["omitted"] = []): DiffRep
 const row = (kind: DiffRow["kind"], line: number, text: string | null): DiffRow => ({ kind, hunk: 0, text, ...(kind === "removed" ? { oldNumber: line } : { newNumber: line }) });
 
 test("danh sách gồm cả tệp Git bỏ qua khi hiện diff, xếp theo đường dẫn", () => {
-  const entries = entriesOf("unstaged", report([file("b.ts"), file("d.ts", "c.ts")], [{ path: "Cargo.lock", reason: "lock_or_minified" }]));
+  const entries = entriesOf("unstaged", report([file("b.ts"), file("d.ts", "c.ts")], [{ path: "Cargo.lock", reason: "lock_or_minified" }]), { "d.ts": "bản đã xem" });
   assert.deepEqual(entries.map(({ path, omitted }) => [path, omitted?.reason]), [["Cargo.lock", "lock_or_minified"], ["b.ts", undefined], ["d.ts", undefined]]);
-  assert.deepEqual(wholePick(entries[2]!), { path: "d.ts", old_path: "c.ts", lines: null });
+  assert.deepEqual(wholePick(entries[2]!), { path: "d.ts", old_path: "c.ts", seen: "bản đã xem", lines: null });
 });
 
 test("chọn dòng bỏ dòng ngữ cảnh và dòng đã che", () => {
   const rows = [row("context", 1, "a"), row("removed", 2, "b"), row("added", 2, "B"), row("added", 3, null), row("added", 4, "C")];
-  assert.deepEqual(linesPick("a.ts", rows, (index) => index < 4), { path: "a.ts", old_path: null, lines: { removed: [[2, "b"]], added: [[2, "B"]] } });
+  assert.deepEqual(linesPick("a.ts", rows, (index) => index < 4), { path: "a.ts", old_path: null, seen: null, lines: { removed: [[2, "b"]], added: [[2, "B"]] } });
   assert.equal(linesPick("a.ts", rows, (index) => index === 3), undefined);
 });
 
@@ -46,17 +46,17 @@ test("phần của một agent chỉ gồm dòng của nó và nêu tệp còn d
     { id: 2, path: "a.ts", removed: [], added: [[3, "hai"]] as [number, string][], isPartial: false },
     { id: 2, path: "b.ts", removed: [], added: [[1, "hai"]] as [number, string][], isPartial: false },
   ];
-  assert.deepEqual(ownPicks(1, files, authored), { picks: [{ path: "a.ts", old_path: null, lines: { removed: [[2, "b"]], added: [[2, "một"]] } }], left: [] });
-  assert.deepEqual(ownPicks(2, files, authored), { picks: [
-    { path: "a.ts", old_path: null, lines: { removed: [], added: [[3, "hai"]] } },
-    { path: "b.ts", old_path: null, lines: { removed: [], added: [[1, "hai"]] } },
+  assert.deepEqual(ownPicks(1, files, authored, {}), { picks: [{ path: "a.ts", old_path: null, seen: null, lines: { removed: [[2, "b"]], added: [[2, "một"]] } }], left: [] });
+  assert.deepEqual(ownPicks(2, files, authored, {}), { picks: [
+    { path: "a.ts", old_path: null, seen: null, lines: { removed: [], added: [[3, "hai"]] } },
+    { path: "b.ts", old_path: null, seen: null, lines: { removed: [], added: [[1, "hai"]] } },
   ], left: ["b.ts"] });
-  assert.deepEqual(ownPicks(1, files, authored, ["c.ts", "đã-commit.ts"]).left, ["c.ts"]);
-  assert.deepEqual(ownPicks(2, files.slice(0, 1), authored, [".env"], ["b.ts", ".env", "Cargo.lock"]).left, ["b.ts", ".env"]);
+  assert.deepEqual(ownPicks(1, files, authored, {}, ["c.ts", "đã-commit.ts"]).left, ["c.ts"]);
+  assert.deepEqual(ownPicks(2, files.slice(0, 1), authored, {}, [".env"], ["b.ts", ".env", "Cargo.lock"]).left, ["b.ts", ".env"]);
 });
 
 test("nêu lý do chưa commit được", () => {
-  const changes: LocalChanges = { branch: "main", head: "1", upstream: null, ahead: 0, behind: 0, pending: null, conflicts: [], staged_revision: "r", staged: report([file("a.ts")]), unstaged: report([]) };
+  const changes: LocalChanges = { branch: "main", head: "1", upstream: null, ahead: 0, behind: 0, pending: null, conflicts: [], staged_revision: "r", staged: report([file("a.ts")]), unstaged: report([]), stamps: {} };
   assert.equal(commitBlocker(changes, "feat: a"), undefined);
   assert.equal(commitBlocker(changes, "  "), "Chưa có nội dung commit");
   assert.equal(commitBlocker({ ...changes, staged: report([]) }, "a"), "Chưa stage tệp nào");
@@ -99,8 +99,9 @@ test("tệp mới do một agent viết trọn thì stage hay bỏ cả tệp, c
   const fresh = { ...file("a.ts"), status: "untracked" as const };
   const authored = [{ id: 1, path: "a.ts", removed: [], added: [[1, "một"]] as [number, string][], isPartial: false }];
   const lines = [row("added", 1, "một")];
-  assert.equal(ownPicks(1, [{ file: fresh, rows: lines }], authored).picks[0]!.lines, null);
-  assert.deepEqual(ownPicks(1, [{ file: fresh, rows: [...lines, row("added", 2, "lạ")] }], authored).picks[0]!.lines, { removed: [], added: [[1, "một"]] });
+  const [taken] = ownPicks(1, [{ file: fresh, rows: lines }], authored, { [fresh.path]: "bản đã xem" }).picks;
+  assert.deepEqual([taken!.lines, taken!.seen], [null, "bản đã xem"]);
+  assert.deepEqual(ownPicks(1, [{ file: fresh, rows: [...lines, row("added", 2, "lạ")] }], authored, {}).picks[0]!.lines, { removed: [], added: [[1, "một"]] });
 });
 
 test("nêu tệp đã stage sẵn có dòng không phải của agent, kể cả khi dòng đã lệch số vì phần chưa stage", () => {

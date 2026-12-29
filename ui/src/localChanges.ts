@@ -14,14 +14,15 @@ export interface ChangeEntry {
   path: string;
   file?: DiffFile;
   omitted?: OmittedFile;
+  seen?: string;
 }
 
 export const entryKey = (side: ChangeSide, path: string) => JSON.stringify([side, path]);
 
-export function entriesOf(side: ChangeSide, { files, omitted }: DiffReport): ChangeEntry[] {
+export function entriesOf(side: ChangeSide, { files, omitted }: DiffReport, stamps: LocalChanges["stamps"] = {}): ChangeEntry[] {
   const entries: ChangeEntry[] = [
-    ...files.map((file) => ({ key: entryKey(side, file.path), side, path: file.path, file })),
-    ...omitted.map((item) => ({ key: entryKey(side, item.path), side, path: item.path, omitted: item })),
+    ...files.map((file) => ({ key: entryKey(side, file.path), side, path: file.path, file, seen: stamps[file.path] })),
+    ...omitted.map((item) => ({ key: entryKey(side, item.path), side, path: item.path, omitted: item, seen: stamps[item.path] })),
   ];
   return entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
@@ -29,7 +30,7 @@ export function entriesOf(side: ChangeSide, { files, omitted }: DiffReport): Cha
 export const isSecret = ({ omitted }: ChangeEntry) => omitted?.reason === "sensitive_path";
 export const isUntracked = ({ file, omitted }: ChangeEntry) => (file ?? omitted)?.status === "untracked";
 export const canIgnore = (entry: ChangeEntry) => entry.path !== ".gitignore" && (isUntracked(entry) || (isSecret(entry) && entry.omitted?.status !== "deleted"));
-export const wholePick = ({ path, file }: ChangeEntry): ChangePick => ({ path, old_path: file?.old_path ?? null, lines: null });
+export const wholePick = ({ path, file, seen }: ChangeEntry): ChangePick => ({ path, old_path: file?.old_path ?? null, seen: seen ?? null, lines: null });
 
 const statusOf = ({ file, omitted }: ChangeEntry) => (file ?? omitted)?.status ?? undefined;
 export const canDiscard = (entry: ChangeEntry) => entry.side === "unstaged" && !entry.file?.old_path && !isSubmodule(entry.file);
@@ -69,7 +70,7 @@ export function linesPick(path: string, rows: DiffRow[], includes: (index: numbe
     if (kind === "context" || text === null || !includes(index)) return;
     lines[kind].push([(kind === "added" ? newNumber : oldNumber)!, text]);
   });
-  return lines.removed.length + lines.added.length > 0 ? { path, old_path: null, lines } : undefined;
+  return lines.removed.length + lines.added.length > 0 ? { path, old_path: null, seen: null, lines } : undefined;
 }
 
 export interface AuthoredPath extends AuthoredFile {
@@ -77,7 +78,7 @@ export interface AuthoredPath extends AuthoredFile {
   isPartial: boolean;
 }
 
-export function ownPicks(id: number, files: { file: DiffFile; rows: DiffRow[] }[], authored: AuthoredPath[], guessed: string[] = [], unread: string[] = []) {
+export function ownPicks(id: number, files: { file: DiffFile; rows: DiffRow[] }[], authored: AuthoredPath[], stamps: LocalChanges["stamps"], guessed: string[] = [], unread: string[] = []) {
   const picks: ChangePick[] = [];
   const left = unread.filter((path) => guessed.includes(path) || authored.some((entry) => entry.id === id && entry.path === path));
   for (const { file, rows } of files) {
@@ -91,7 +92,7 @@ export function ownPicks(id: number, files: { file: DiffFile; rows: DiffRow[] }[
     const pick = linesPick(file.path, rows, (index) => owners.get(index) === id);
     const changed = rows.filter(({ kind }) => kind !== "context").length;
     const isWholeNew = (file.status === "untracked" || file.status === "added") && pick?.lines?.added.length === changed;
-    if (pick) picks.push(isWholeNew ? { ...pick, lines: null } : pick);
+    if (pick) picks.push(isWholeNew ? { ...pick, seen: stamps[file.path] ?? null, lines: null } : pick);
     if (own.isPartial || rows.some(({ text }) => text === null)) left.push(file.path);
   }
   return { picks, left };

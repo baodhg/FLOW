@@ -1,6 +1,6 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::thread;
 use std::time::Duration;
@@ -42,6 +42,7 @@ pub struct Changes {
     pub staged_revision: Option<String>,
     pub staged: DiffReport,
     pub unstaged: DiffReport,
+    pub stamps: BTreeMap<String, String>,
     pub secrets: Vec<ExposedSecret>,
 }
 
@@ -57,6 +58,7 @@ pub struct Lines {
 pub struct Pick {
     pub path: String,
     pub old_path: Option<String>,
+    pub seen: Option<String>,
     pub lines: Option<Lines>,
 }
 
@@ -95,20 +97,26 @@ pub fn changes(worktree: &Path) -> Result<Changes> {
                 diff_between(worktree, "HEAD", "HEAD", &sides, false)?,
             ))
         });
-        let unstaged = scope.spawn(|| diff_between(worktree, "index", "index", &[], true));
+        let unstaged = scope.spawn(|| {
+            let stamps = stamps(worktree)?;
+            let diff = diff_between(worktree, "index", "index", &[], true)?;
+            Result::Ok((stamps, diff))
+        });
         let secrets = scope.spawn(|| exposed_secrets(worktree));
         let place = placement(worktree)?;
         let is_pushed = is_pushed(worktree)?;
         let pending = pending(worktree)?;
         let rebasing = rebased_branch(worktree);
         let (revision, staged) = finish(staged)?;
+        let (stamps, unstaged) = finish(unstaged)?;
         Ok(Changes {
             is_pushed,
             pending,
             rebasing,
             staged_revision: place.conflicts.is_empty().then_some(revision),
             staged,
-            unstaged: finish(unstaged)?,
+            unstaged,
+            stamps,
             secrets: finish(secrets)?,
             branch: place.branch,
             head: place.head,
@@ -170,9 +178,13 @@ fn placement(worktree: &Path) -> Result<Placement> {
     Ok(found)
 }
 
-pub fn changes_revision(worktree: &Path) -> Result<String> {
-    let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
-    let top = Path::new(top.trim_end_matches('\n'));
+struct Entry {
+    text: String,
+    path: Option<String>,
+    is_unstaged: bool,
+}
+
+fn entries(top: &Path) -> Result<Vec<Entry>> {
     let status = read(
         top,
         &[
@@ -184,20 +196,66 @@ pub fn changes_revision(worktree: &Path) -> Result<String> {
             "-z",
         ],
     )?;
-    let mut digest = Sha256::new();
-    for entry in status.split_terminator('\0') {
-        digest.update(entry);
+    let entries = status.split_terminator('\0').map(|entry| {
         let fields = match entry.as_bytes().first() {
-            Some(b'1') => 9,
-            Some(b'u') => 11,
-            Some(b'?') => 2,
-            _ => continue,
+            Some(b'1') => Some(9),
+            Some(b'u') => Some(11),
+            Some(b'?') => Some(2),
+            _ => None,
         };
-        let path = entry.splitn(fields, ' ').last().unwrap_or_default();
-        let stamp = fs::symlink_metadata(top.join(path))
-            .ok()
-            .map(|found| (found.modified().ok(), found.len()));
-        digest.update(format!("\0{stamp:?}\0"));
+        let path = fields.and_then(|fields| entry.splitn(fields, ' ').last());
+        Entry {
+            text: entry.to_owned(),
+            path: path.map(str::to_owned),
+            is_unstaged: !(entry.starts_with('1') && entry.as_bytes().get(3) == Some(&b'.')),
+        }
+    });
+    Ok(entries.collect())
+}
+
+fn stamp(top: &Path, path: &str) -> String {
+    let place = top.join(path);
+    let Ok(found) = fs::symlink_metadata(&place) else {
+        return "absent".to_owned();
+    };
+    if found.is_dir() {
+        let head = read(&place, &["rev-parse", "HEAD"]).unwrap_or_default();
+        return format!("folder:{}", head.trim_end());
+    }
+    [
+        found.dev().cast_signed(),
+        found.ino().cast_signed(),
+        found.ctime(),
+        found.ctime_nsec(),
+        found.len().cast_signed(),
+        found.mode().into(),
+    ]
+    .map(|part| part.to_string())
+    .join(":")
+}
+
+fn stamps(worktree: &Path) -> Result<BTreeMap<String, String>> {
+    let top = top_of(worktree)?;
+    let changed = entries(&top)?.into_iter().filter(|entry| entry.is_unstaged);
+    let stamped = changed.filter_map(|entry| {
+        let path = entry.path?;
+        let stamp = stamp(&top, &path);
+        Some((path, stamp))
+    });
+    Ok(stamped.collect())
+}
+
+fn top_of(worktree: &Path) -> Result<PathBuf> {
+    let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
+    Ok(PathBuf::from(top.trim_end_matches('\n')))
+}
+
+pub fn changes_revision(worktree: &Path) -> Result<String> {
+    let top = top_of(worktree)?;
+    let mut digest = Sha256::new();
+    for Entry { text, path, .. } in entries(&top)? {
+        let stamp = path.map(|path| stamp(&top, &path));
+        digest.update(format!("{text}\0{}\0", stamp.unwrap_or_default()));
     }
     Ok(hexadecimal(&digest.finalize()))
 }
@@ -276,9 +334,8 @@ pub(crate) fn rebased_branch(worktree: &Path) -> Option<String> {
 
 impl<'a> Writer<'a> {
     pub fn open(worktree: &Path, environment: &'a [(&'a str, &'a str)]) -> Result<Self> {
-        let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
         Ok(Self {
-            top: PathBuf::from(top.trim_end_matches('\n')),
+            top: top_of(worktree)?,
             environment,
         })
     }
@@ -286,10 +343,13 @@ impl<'a> Writer<'a> {
     pub fn stage(&self, picks: &[Pick]) -> Result<()> {
         self.check(picks)?;
         for pick in picks {
+            self.check_seen(pick)?;
+        }
+        for pick in picks {
             match &pick.lines {
                 None => {
                     self.check_resolved(&pick.path)?;
-                    self.quiet(&with_paths(&["add", "--all", "--"], pick))?;
+                    self.add_seen(pick)?;
                 }
                 Some(lines) => {
                     let source = self.unstaged_patch(&pick.path)?;
@@ -299,6 +359,42 @@ impl<'a> Writer<'a> {
             }
         }
         Ok(())
+    }
+
+    fn check_seen(&self, pick: &Pick) -> Result<()> {
+        let is_seen = pick.lines.is_some()
+            || (pick.seen.as_deref() == Some(&*stamp(&self.top, &pick.path))
+                && pick
+                    .old_path
+                    .as_ref()
+                    .is_none_or(|old| fs::symlink_metadata(self.top.join(old)).is_err()));
+        require(is_seen, ErrorCode::InvalidArgument, || {
+            format!(
+                "{} changed since it was shown; read the changes again",
+                pick.path
+            )
+        })
+    }
+
+    fn add_seen(&self, pick: &Pick) -> Result<()> {
+        let paths = [Some(&pick.path), pick.old_path.as_ref()];
+        let paths = paths.into_iter().flatten().collect::<Vec<_>>();
+        let mut listing = vec!["ls-files", "--stage", "-z", "--"];
+        listing.extend(paths.iter().map(|path| path.as_str()));
+        let before = self.run(&listing, &[], LOCAL_LIMIT)?;
+        self.quiet(&with_paths(&["add", "--all", "--"], pick))?;
+        let Err(changed) = self.check_seen(pick) else {
+            return Ok(());
+        };
+        let mut removing = vec!["update-index", "--force-remove", "--"];
+        removing.extend(paths.iter().map(|path| path.as_str()));
+        self.quiet(&removing)?;
+        self.run(
+            &["update-index", "-z", "--index-info"],
+            &before,
+            LOCAL_LIMIT,
+        )?;
+        Err(changed)
     }
 
     fn check_resolved(&self, path: &str) -> Result<()> {
@@ -370,6 +466,9 @@ impl<'a> Writer<'a> {
             .iter()
             .map(|pick| self.keep(&pick.path))
             .collect::<Result<Vec<_>>>()?;
+        for pick in picks {
+            self.check_seen(pick)?;
+        }
         let mut discarded = Vec::new();
         for (pick, before) in picks.iter().zip(kept) {
             let done = self.discard_one(pick);

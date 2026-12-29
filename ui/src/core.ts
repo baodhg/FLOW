@@ -360,6 +360,7 @@ export interface LocalChanges {
   staged_revision: string | null;
   staged: DiffReport;
   unstaged: DiffReport;
+  stamps: Record<string, string>;
   secrets: { path: string; is_tracked: boolean }[];
 }
 
@@ -569,6 +570,7 @@ export type ActionAnswer = { state: "done" | "conflicted" } | { state: "loses_co
 export interface ChangePick {
   path: string;
   old_path: string | null;
+  seen: string | null;
   lines: { removed: [number, string][]; added: [number, string][] } | null;
 }
 

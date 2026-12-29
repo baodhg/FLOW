@@ -206,6 +206,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `Changes.staged_revision` | chuỗi hoặc null | Mã SHA-256 của `HEAD` và nội dung đã stage, gửi lại khi commit; null khi còn xung đột |
 | `Changes.staged` | `DiffReport` | Phần đã stage so với `HEAD` |
 | `Changes.unstaged` | `DiffReport` | Phần chưa stage, gồm tệp chưa theo dõi |
+| `Changes.stamps` | bảng đường dẫn → chuỗi | Dấu của từng tệp chưa stage, lấy trước khi đọc diff; trang gửi lại ở `seen` khi stage, bỏ hoặc commit cả tệp |
 | `Changes.secrets` | danh sách | Tệp giống secret chưa bị ignore; không gồm tệp mẫu như `.env.example` |
 | `ExposedSecret.path` | chuỗi | Đường dẫn trong repo |
 | `ExposedSecret.is_tracked` | đúng/sai | Đã `git add` hoặc commit trên nhánh này, tính từ điểm tách khỏi nhánh mặc định |
