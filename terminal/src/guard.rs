@@ -1,7 +1,9 @@
 use crate::process_tree::{ProcessTree, parse_process_field, process_snapshot};
 use crate::{TerminalError, lock_error, retain_first_error};
 use std::collections::{BTreeMap, HashMap};
+use std::fs;
 use std::io::{self, BufRead, Write};
+use std::os::fd::RawFd;
 use std::os::unix::process::CommandExt;
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::Mutex;
@@ -10,6 +12,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 const OBSERVE_EVERY: Duration = Duration::from_secs(1);
+const STANDARD_ERROR: RawFd = 2;
 
 pub(crate) struct Guard {
     state: Mutex<GuardState>,
@@ -78,7 +81,18 @@ impl GuardState {
 
 type Stopping = JoinHandle<Result<(), TerminalError>>;
 
+fn close_inherited() -> io::Result<()> {
+    let open = fs::read_dir("/dev/fd")?
+        .map(|entry| Ok(entry?.file_name().to_string_lossy().parse().ok()))
+        .collect::<io::Result<Vec<Option<RawFd>>>>()?;
+    for descriptor in open.into_iter().flatten().filter(|fd| *fd > STANDARD_ERROR) {
+        let _ = nix::unistd::close(descriptor);
+    }
+    Ok(())
+}
+
 pub fn guard_sessions(input: impl BufRead + Send + 'static) -> Result<(), TerminalError> {
+    close_inherited()?;
     let changes = read_changes(input);
     let mut watched = HashMap::new();
     let mut stopping = Vec::new();
