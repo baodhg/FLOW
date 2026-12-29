@@ -15,6 +15,7 @@ use serde::Deserialize;
 use crate::agent_hooks::HookConfiguration;
 use crate::agent_launch::{Family, Launch};
 use crate::branches::BranchWatch;
+use crate::git_turns::{GitTurns, Scope};
 use crate::inbox::Inbox;
 use crate::mcp_delivery::SessionFile;
 use crate::mcp_servers::McpServers;
@@ -181,6 +182,7 @@ pub struct AgentRuntime {
     pub registry: AgentRegistry,
     pub supervisor: Arc<AgentSupervisor>,
     pub branches: BranchWatch,
+    pub turns: GitTurns,
     pub inbox: Inbox,
     worktrees: WorktreeManager,
     archive_limit: Duration,
@@ -247,6 +249,7 @@ impl AgentRuntime {
             inbox: Inbox::over(registry.settings_file().clone(), Arc::clone(&supervisor)),
             registry,
             branches: BranchWatch::new(Arc::clone(&supervisor)),
+            turns: GitTurns::default(),
             supervisor,
             worktrees: WorktreeManager::new(),
             archive_limit: ARCHIVE_LIMIT,
@@ -683,8 +686,12 @@ impl AgentRuntime {
             .ensure_archived(id, archive_failed_confirmed, || {
                 self.archive(id, &repository, worktree)
             })?;
+        let turn = self
+            .turns
+            .take("remove worktree", vec![Scope::worktree(worktree)])?;
         self.check_unshared(worktree)?;
         self.worktrees.remove(&repository, worktree, confirmed)?;
+        drop(turn);
         self.forget(id)
     }
 

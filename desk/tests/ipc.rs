@@ -1,5 +1,5 @@
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -607,6 +607,141 @@ fn stage_commit_bỏ_và_hoàn_tác_chỉ_trong_cây_của_thư_mục_đang_mở
         let place = json!({ "worktree": tree, "path": "src/a.ts" });
         assert!(desk.call("reveal_file", place).is_err());
     }
+}
+
+#[cfg(test)]
+fn trees(folder: &Path) {
+    let repo = folder.join("repo");
+    repository(&repo);
+    for (name, value) in [
+        ("user.name", "Test"),
+        ("user.email", "test@example.invalid"),
+        ("commit.gpgsign", "false"),
+    ] {
+        git(&repo, &["config", name, value]);
+    }
+    git(&repo, &["worktree", "add", "-b", "side", "../side"]);
+}
+
+#[cfg(test)]
+fn act(page: &WebviewWindow<MockRuntime>, tree: &str, action: Value) -> Result<Value, Value> {
+    let branch = if tree == "repo" { "main" } else { tree };
+    let input = json!({ "worktree": tree, "action": action, "branch": branch, "confirmed": true });
+    invoke(page, "tauri://localhost", "run_git_action", input)
+}
+
+#[cfg(test)]
+fn new_file(page: &WebviewWindow<MockRuntime>, tree: &str, path: &str) -> Value {
+    let read = json!({ "worktree": tree });
+    let read = invoke(page, "tauri://localhost", "read_changes", read).unwrap();
+    json!({ "worktree": tree, "picks": [
+        { "path": path, "old_path": null, "seen": read["data"]["stamps"][path], "lines": null }
+    ] })
+}
+
+#[test]
+fn nhiều_lượt_stage_cùng_lúc_đều_xong_thay_vì_vướng_khoá_của_nhau() {
+    let root = TempDir::new().unwrap();
+    trees(root.path());
+    let names = (0..6).map(|n| format!("new{n}.txt")).collect::<Vec<_>>();
+    for name in &names {
+        write(&root.path().join("repo"), name, "x\n");
+    }
+    let desk = Desk::open(Some(root.path()));
+    let page = desk.app.get_webview_window("main").unwrap();
+    let picks = names.iter().map(|name| new_file(&page, "repo", name));
+    let picks = picks.collect::<Vec<_>>();
+    std::thread::scope(|scope| {
+        let runs = picks.into_iter().map(|pick| {
+            let page = page.clone();
+            scope.spawn(move || invoke(&page, "tauri://localhost", "stage_changes", pick))
+        });
+        for run in runs.collect::<Vec<_>>() {
+            run.join().unwrap().unwrap();
+        }
+    });
+}
+
+#[test]
+fn commit_đang_chạy_hook_thì_lệnh_sau_bị_từ_chối_còn_cây_khác_vẫn_ghi_được() {
+    let root = TempDir::new().unwrap();
+    trees(root.path());
+    let repo = root.path().join("repo");
+    write(&repo, "a.txt", "x\n");
+    write(&repo, "b.txt", "x\n");
+    write(&root.path().join("side"), "c.txt", "x\n");
+    let hook = repo.join(".git/hooks/pre-commit");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    let release = root.path().join("release");
+    let begun = root.path().join("begun");
+    let script = format!(
+        "#!/bin/sh\ntouch '{}'\nfor n in $(seq 400); do [ -e '{}' ] && exit 0; sleep 0.05; done\nexit 1\n",
+        begun.display(),
+        release.display()
+    );
+    fs::write(&hook, script).unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    let desk = Desk::open(Some(root.path()));
+    let page = desk.app.get_webview_window("main").unwrap();
+    let first = new_file(&page, "repo", "a.txt");
+    desk.call("stage_changes", first).unwrap();
+    let second = new_file(&page, "repo", "b.txt");
+    let other = new_file(&page, "side", "c.txt");
+    let read = desk
+        .call("read_changes", json!({ "worktree": "repo" }))
+        .unwrap();
+    let commit = json!({ "worktree": "repo", "message": "feat: a", "branch": "main", "staged_revision": read["data"]["staged_revision"], "picks": [], "amend": false });
+    std::thread::scope(|scope| {
+        let committer = page.clone();
+        let running =
+            scope.spawn(move || invoke(&committer, "tauri://localhost", "commit_changes", commit));
+        let started = Instant::now();
+        while !begun.exists() && started.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let elsewhere = desk.call("stage_changes", other);
+        let refused = desk.call("stage_changes", second.clone());
+        fs::write(&release, "").unwrap();
+        running.join().unwrap().unwrap();
+        elsewhere.unwrap();
+        let refused = refused.unwrap_err().to_string();
+        assert!(refused.contains("commit changes"), "{refused}");
+        assert!(refused.contains("still running"), "{refused}");
+    });
+    desk.call("stage_changes", second).unwrap();
+}
+
+#[test]
+fn hai_cây_stash_cùng_lúc_thì_mỗi_cây_nhận_lại_đúng_phần_của_mình() {
+    let root = TempDir::new().unwrap();
+    trees(root.path());
+    let desk = Desk::open(Some(root.path()));
+    let page = desk.app.get_webview_window("main").unwrap();
+    std::thread::scope(|scope| {
+        for tree in ["repo", "side"] {
+            let page = page.clone();
+            let folder = root.path().join(tree);
+            scope.spawn(move || {
+                for round in 0..6 {
+                    let text = format!("{tree} {round}\n");
+                    write(&folder, "src/a.ts", &text);
+                    let label = format!("{tree}-{round}");
+                    act(&page, tree, json!({ "kind": "stash", "message": label })).unwrap();
+                    let listed = json!({ "worktree": tree });
+                    let listed =
+                        invoke(&page, "tauri://localhost", "read_branches", listed).unwrap();
+                    let stashes = listed["data"]["stashes"].as_array().unwrap();
+                    let mine = stashes
+                        .iter()
+                        .find(|stash| stash["message"].as_str().unwrap().contains(&label))
+                        .unwrap();
+                    let back = json!({ "kind": "unstash", "commit": mine["commit"] });
+                    act(&page, tree, back).unwrap();
+                    assert_eq!(fs::read_to_string(folder.join("src/a.ts")).unwrap(), text);
+                }
+            });
+        }
+    });
 }
 
 #[test]

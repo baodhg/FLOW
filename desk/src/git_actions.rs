@@ -25,6 +25,7 @@ use tauri::{AppHandle, Manager, Runtime, State};
 use crate::agents::AgentRuntime;
 use crate::commands::{Answer, answer};
 use crate::folder::Selection;
+use crate::git_turns::Scope;
 use crate::places::Place;
 use crate::settings::SettingsFile;
 
@@ -96,13 +97,31 @@ async fn write<R: Runtime, T: Send + 'static>(
     worktree: String,
     run: impl FnOnce(&Writer<'_>, &PathBuf, &Discards) -> Result<T> + Send + 'static,
 ) -> Answer<T> {
+    let shown = command.replace('_', " ");
+    write_as(command, (shown, false), app, worktree, run).await
+}
+
+async fn write_as<R: Runtime, T: Send + 'static>(
+    command: &'static str,
+    (shown, uses_stashes): (String, bool),
+    app: AppHandle<R>,
+    worktree: String,
+    run: impl FnOnce(&Writer<'_>, &PathBuf, &Discards) -> Result<T> + Send + 'static,
+) -> Answer<T> {
     let done = tauri::async_runtime::spawn_blocking(move || {
         let agents = app.state::<AgentRuntime>();
         let folder = folder_of(&app.state::<Selection>(), &agents, &worktree)?;
         let path = agents.registry.path.login().map(|path| ("PATH", path));
         let environment = path.into_iter().collect::<Vec<_>>();
+        let mut scopes = vec![Scope::worktree(&folder)];
+        if uses_stashes {
+            let trees = git::worktree_membership(&folder, ".")?;
+            scopes.push(Scope::stashes(trees.main_tree()));
+        }
+        let turn = agents.turns.take(&shown, scopes)?;
         let writer = Writer::open(&folder, &environment)?;
         let result = run(&writer, &folder, &app.state::<Discards>());
+        drop(turn);
         agents.branches.refresh_for_review(&folder);
         result
     })
@@ -637,34 +656,41 @@ pub async fn run_git_action<R: Runtime>(
     app: AppHandle<R>,
 ) -> Answer<ActionAnswer> {
     let runtime = app.clone();
-    write("run_git_action", app, worktree, move |writer, folder, _| {
-        let sessions = runtime
-            .state::<AgentRuntime>()
-            .supervisor
-            .sessions_in(folder);
-        let agents = sessions
-            .into_iter()
-            .filter(|session| session.is_active())
-            .map(|session| RunningAgent {
-                id: session.id,
-                name: session.name,
+    let turn = (action.name(), action.uses_stashes());
+    write_as(
+        "run_git_action",
+        turn,
+        app,
+        worktree,
+        move |writer, folder, _| {
+            let sessions = runtime
+                .state::<AgentRuntime>()
+                .supervisor
+                .sessions_in(folder);
+            let agents = sessions
+                .into_iter()
+                .filter(|session| session.is_active())
+                .map(|session| RunningAgent {
+                    id: session.id,
+                    name: session.name,
+                })
+                .collect::<Vec<_>>();
+            let disturbs = !confirmed
+                && !agents.is_empty()
+                && match action {
+                    GitAction::Sync { .. } => writer.sync_changes_files()?,
+                    _ => action.disturbs_agents(),
+                };
+            if disturbs {
+                return Ok(ActionAnswer::AgentsRunning { agents });
+            }
+            Ok(match writer.act(&action, branch.as_deref())? {
+                GitOutcome::Done => ActionAnswer::Done,
+                GitOutcome::Conflicted => ActionAnswer::Conflicted,
+                GitOutcome::LosesCommits(commits) => ActionAnswer::LosesCommits { commits },
             })
-            .collect::<Vec<_>>();
-        let disturbs = !confirmed
-            && !agents.is_empty()
-            && match action {
-                GitAction::Sync { .. } => writer.sync_changes_files()?,
-                _ => action.disturbs_agents(),
-            };
-        if disturbs {
-            return Ok(ActionAnswer::AgentsRunning { agents });
-        }
-        Ok(match writer.act(&action, branch.as_deref())? {
-            GitOutcome::Done => ActionAnswer::Done,
-            GitOutcome::Conflicted => ActionAnswer::Conflicted,
-            GitOutcome::LosesCommits(commits) => ActionAnswer::LosesCommits { commits },
-        })
-    })
+        },
+    )
     .await
 }
 
