@@ -368,12 +368,10 @@ impl<'a> Writer<'a> {
                     .old_path
                     .as_ref()
                     .is_none_or(|old| fs::symlink_metadata(self.top.join(old)).is_err()));
-        require(is_seen, ErrorCode::InvalidArgument, || {
-            format!(
-                "{} changed since it was shown; read the changes again",
-                pick.path
-            )
-        })
+        if is_seen {
+            return Ok(());
+        }
+        Err(changed_since_shown(&pick.path))
     }
 
     fn add_seen(&self, pick: &Pick) -> Result<()> {
@@ -471,10 +469,8 @@ impl<'a> Writer<'a> {
         }
         let mut discarded = Vec::new();
         for (pick, before) in picks.iter().zip(kept) {
-            let done = self.discard_one(pick);
-            if let Err(error) = done {
-                self.restore(&discarded)?;
-                return Err(error);
+            if let Err(error) = self.discard_one(pick, before.as_ref()) {
+                return Err(self.undo_part(&discarded, error));
             }
             discarded.push(Discarded {
                 path: pick.path.clone(),
@@ -486,32 +482,89 @@ impl<'a> Writer<'a> {
         Ok(discarded)
     }
 
-    fn discard_one(&self, pick: &Pick) -> Result<()> {
+    fn undo_part(&self, discarded: &[Discarded], error: Error) -> Error {
+        let Err(stuck) = self.restore(discarded) else {
+            return error;
+        };
+        let copies = discarded.iter().map(|item| match &item.before {
+            Some(kept) => format!("{} is git blob {}", item.path, kept.blob),
+            None => format!("{} was absent", item.path),
+        });
+        let copies = copies.collect::<Vec<_>>().join(", ");
+        let reason = format!("{error}; files already discarded stay so: {stuck}; {copies}");
+        Error::new(error.code, reason).caused_by(error)
+    }
+
+    fn discard_one(&self, pick: &Pick, before: Option<&Kept>) -> Result<()> {
         if let Some(lines) = &pick.lines {
             let source = self.unstaged_patch(&pick.path)?;
             let patch = partial_patch(&source, lines, Direction::Reverse)?;
             return self.apply(&patch, &["--reverse"]);
         }
-        if self.is_tracked(&pick.path)? {
-            self.quiet(&["checkout-index", "--force", "--", &pick.path])
+        let is_tracked = self.is_tracked(&pick.path)?;
+        let aside = self.set_aside(&pick.path)?;
+        let found = match &aside {
+            Some(aside) => self.fingerprint(aside)?,
+            None => None,
+        };
+        let done = if found.as_deref() != before.map(|kept| &*kept.blob) {
+            Err(changed_since_shown(&pick.path))
+        } else if is_tracked {
+            self.quiet(&["checkout-index", "--", &pick.path])
         } else {
-            fs::remove_file(self.top.join(&pick.path)).map_err(|error| {
-                Error::new(ErrorCode::WorkspaceUnreadable, "cannot delete the new file")
-                    .caused_by(error)
-            })
+            Ok(())
+        };
+        let Some(aside) = aside else {
+            return done;
+        };
+        let aside = self.top.join(aside);
+        if let Err(error) = done {
+            return Err(self.bring_back(&aside, &pick.path, error));
+        }
+        fs::remove_file(&aside).map_err(|error| {
+            let reason = format!("cannot delete {}", aside.display());
+            Error::new(ErrorCode::WorkspaceUnreadable, reason).caused_by(error)
+        })
+    }
+
+    fn set_aside(&self, path: &str) -> Result<Option<String>> {
+        let names = (0..).map(|number| format!("{path}.flow-discard-{number}"));
+        let mut free = names.filter(|name| fs::symlink_metadata(self.top.join(name)).is_err());
+        let aside = free.next().unwrap_or_default();
+        match fs::rename(self.top.join(path), self.top.join(&aside)) {
+            Ok(()) => Ok(Some(aside)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => {
+                let reason = format!("cannot move {path} aside");
+                Err(Error::new(ErrorCode::WorkspaceUnreadable, reason).caused_by(error))
+            }
         }
     }
 
+    fn bring_back(&self, aside: &Path, path: &str, error: Error) -> Error {
+        let back = fs::hard_link(aside, self.top.join(path)).and_then(|()| fs::remove_file(aside));
+        let Err(stuck) = back else {
+            return error;
+        };
+        let reason = format!(
+            "{error}; the earlier content is kept in {}: {stuck}",
+            aside.display()
+        );
+        Error::new(error.code, reason).caused_by(error)
+    }
+
     pub fn restore(&self, discarded: &[Discarded]) -> Result<()> {
-        for item in discarded {
+        let check = |item: &Discarded| {
             self.locate(&item.path)?;
             require(
                 self.fingerprint(&item.path)? == item.after,
                 ErrorCode::InvalidArgument,
                 || format!("{} changed after the discard", item.path),
-            )?;
-        }
+            )
+        };
+        discarded.iter().try_for_each(check)?;
         for item in discarded {
+            check(item)?;
             if let Some(head) = &item.conflicted_at {
                 self.reopen(&item.path, head)?;
             }
@@ -803,6 +856,13 @@ pub(crate) fn tail(text: &str, already_skipped: usize) -> String {
     let start = text.ceil_char_boundary(skipped);
     let omitted = start + already_skipped;
     format!("[{omitted} bytes omitted]\n{}", &text[start..])
+}
+
+fn changed_since_shown(path: &str) -> Error {
+    Error::new(
+        ErrorCode::InvalidArgument,
+        format!("{path} changed since it was shown; read the changes again"),
+    )
 }
 
 fn failed(error: anyhow::Error) -> Error {
