@@ -125,6 +125,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/definitions.rs` | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy |
 | `src/transcripts.rs` | Tìm và đọc bản ghi phiên của Claude và Codex: lượt, tiêu đề, che bí mật, lý do không đọc được |
 | `src/rewrite.rs` | Xin từ khoá tiếng Anh từ model tại máy và kiểm định dạng, số lượng, độ dài |
+| `src/check_log.rs` | Đọc log của job CI: bỏ mã điều khiển, che bí mật, giữ phần quanh lỗi cuối |
 | `src/commit_draft.rs` | Xin nội dung commit từ model tại máy, chia ngân sách diff cho từng tệp và nêu tệp chưa đọc hết |
 | `src/search.rs` | Ghép từ theo nguồn, cắt đoạn và xếp hạng BM25 |
 | `src/vietnamese.rs` | Từ điển lập trình Việt–Anh và cách mở rộng cụm từ khi tìm mã |
@@ -142,7 +143,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/exposed_secrets.rs` | Tìm tệp giống secret chưa bị ignore |
 | `src/git_write.rs` | Stage theo tệp hoặc dòng, bỏ thay đổi có hoàn tác và commit bằng Git của người dùng |
 | `src/git_branches.rs` | Nhánh, stash, merge, rebase, cherry-pick, revert và remote bằng Git của người dùng |
-| `src/pull_requests.rs` | Đọc, tạo và merge PR qua `gh api` |
+| `src/pull_requests.rs` | Đọc, tạo và merge PR, lấy log của job CI qua `gh api` |
 | `src/git_conflicts.rs` | Đọc khối xung đột, tên và commit hai bên, ghi kết quả và mở lại xung đột |
 | `src/git_history.rs` | Lịch sử commit, diff từng commit, blame và nội dung một bản của tệp, chỉ đọc |
 | `src/changed_paths.rs` | Đọc tên, trạng thái và giờ sửa của tệp chưa commit và tệp đã commit từ một điểm |
@@ -329,6 +330,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/preview/fakeDesk.ts` | Trả lời các lệnh IPC bằng dữ liệu mẫu |
 | `ui/preview/fake/agent-usage.ts` | Số liệu token và hạn mức mẫu cho bản xem |
 | `ui/preview/fake/ask.ts` | Câu trả lời mẫu cho khung Hỏi mã, dẫn tới dòng có thật của repo |
+| `ui/preview/fake/check-log.ts` | Log CI mẫu cho bản xem |
 | `ui/preview/fake/agent-hooks.ts` | Dữ liệu mẫu về cấu hình và phiên hook trong bản xem trước |
 | `ui/preview/fake/inbox.ts` | Hộp tin mẫu và một mục mới đến sau vài giây |
 | `ui/preview/fake/resources.ts` | Số đo tài nguyên mẫu thay đổi theo thời gian cho bản xem |
@@ -453,6 +455,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/pullWatch.test.ts` | Đồng hồ giả kiểm nhịp đọc, cửa sổ ẩn, lỗi, công tắc và lô commit |
 | `ui/src/screens/PullDialog.tsx` | Hộp PR: tạo, check, merge |
 | `ui/src/screens/pullDialog.css` | Trình bày hộp PR |
+| `ui/src/checkLog.ts` | Job nào có log, chữ của từng dòng, chỗ lỗi cuối và bản chép |
+| `ui/src/checkLog.test.ts` | Test cho log của check |
+| `ui/src/screens/CheckLog.tsx` | Log của một job trong hộp PR |
+| `ui/src/screens/checkLog.css` | Trình bày log của job |
 | `ui/src/screens/PullTalk.tsx` | Dòng thời gian của PR: mô tả, bình luận, review và nhận xét trên mã |
 | `ui/src/screens/pullTalk.css` | Trình bày dòng thời gian của PR |
 | `ui/src/screens/pullTalk.test.ts` | Dựng tĩnh từng loại mục, chuỗi nhận xét, mã bị che và Markdown không thành HTML |

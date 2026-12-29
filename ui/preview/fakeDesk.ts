@@ -2,6 +2,7 @@ import type { AgentFamily, AgentHookStatus, AgentList, AgentSession, BranchStatu
 import { fakeAgentHooks } from "./fake/agent-hooks";
 import { attachCommand, handlers as worktreeSetupHandlers, infoOf, setupConfig, startCommand, withCommands } from "./fake/worktree-setup";
 import { changes as plainFolderChanges, plainFolder } from "./fake/plain-folder";
+import { handlers as checkLogHandlers } from "./fake/check-log";
 import { handlers as inboxHandlers } from "./fake/inbox";
 import { handlers as mcpGatewayHandlers } from "./fake/mcp-gateway";
 import { handlers as sessionHistoryHandlers } from "./fake/session-history";
@@ -11,8 +12,8 @@ import { handlers as agentUsageHandlers } from "./fake/agent-usage";
 
 const localReport = (worktree: string, files: LocalChanges["staged"]["files"], omitted: LocalChanges["staged"]["omitted"] = []) => ({ worktree, base_branch: "", merge_base: "", files, omitted, redacted_lines: 0, truncated: false });
 const oneLine = (path: string, before: string, after: string): LocalChanges["staged"]["files"][number] => ({ path, status: "modified", old_path: null, hunks: [{ header: "@@ -1 +1 @@", lines: [{ kind: "-", old_line: 1, new_line: null, text: before }, { kind: "+", old_line: null, new_line: 1, text: after }] }] });
-const fakeSteps = (names: string[], last: CheckState) => ({
-  page: "https://github.com/baodhg/FLOW/actions/runs/1/job/2", steps_omitted: 0,
+const fakeSteps = (job: number, names: string[], last: CheckState) => ({
+  page: `https://github.com/baodhg/FLOW/actions/runs/1/job/${job}`, steps_omitted: 0,
   steps: names.map((name, index) => ({ name, state: index === names.length - 1 ? last : "passed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: index === names.length - 1 && last === "running" ? null : "2026-12-28T10:00:04Z" })),
 });
 
@@ -26,9 +27,9 @@ const pullRequests = (worktree: string): PullRequests => ({
   latest: {
     number: 42, title: "feat(login): retry three times", description: said("baodhg", "2026-12-28T10:05:00Z", "Thử lại khi máy chủ bận.\n\n- [x] Giới hạn **ba lần**\n- [ ] Đo thời gian chờ"), state: "open" as const, is_draft: false, base: "main", head: "eb19188", merge_state: "unstable", review: "changes_requested", added: 12, removed: 3, changed_files: 2,
     checks: [
-      { name: "check (ubuntu-latest)", workflow: "ci", state: "passed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:01:23Z", ...fakeSteps(["Set up job", "Run cargo fmt", "Run cargo test"], "passed") },
-      { name: "desk", workflow: "ci", state: "running" as const, started_at: "2026-12-28T10:00:00Z", completed_at: null, ...fakeSteps(["Set up job", "Run npm test"], "running") },
-      { name: "lint", workflow: "ci", state: "failed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:00:08Z", ...fakeSteps(["Set up job", "Run clippy"], "failed") },
+      { name: "check (ubuntu-latest)", workflow: "ci", state: "passed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:01:23Z", ...fakeSteps(2, ["Set up job", "Run cargo fmt", "Run cargo test"], "passed") },
+      { name: "desk", workflow: "ci", state: "running" as const, started_at: "2026-12-28T10:00:00Z", completed_at: null, ...fakeSteps(3, ["Set up job", "Run npm test"], "running") },
+      { name: "lint", workflow: "ci", state: "failed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:00:08Z", ...fakeSteps(4, ["Set up job", "Run clippy"], "failed") },
     ],
     talk: [
       { note: said("flow-ci", "2026-12-28T10:12:00Z", "Bản xem thử: [pr-42](https://example.com/pr-42)\n\n| Gói | Cỡ |\n|---|---|\n| app.js | `+1,2 KB` |", true), verdict: null, threads: [] },
@@ -472,6 +473,7 @@ const handlers: Record<string, Handler> = {
   ...inboxHandlers,
   ...mcpGatewayHandlers,
   ...sessionHistoryHandlers,
+  ...checkLogHandlers,
   ...agentUsageHandlers,
   ...askHandlers,
 };

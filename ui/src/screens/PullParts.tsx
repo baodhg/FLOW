@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { failureReason } from "../core";
-import type { CheckState, PullRequest, PullRequests } from "../core";
+import type { CheckState, CheckStep, PullRequest, PullRequests } from "../core";
 import { CheckIcon, CloseIcon, MergeIcon, MinusIcon, PullClosedIcon, PullDraftIcon, PullRequestIcon, StopIcon } from "../kit";
-import { CHECK_LABELS, STATE_LABELS, checkProgress, phaseOf, sortChecks } from "../pullRequest";
+import { CHECK_LABELS, STATE_LABELS, checkProgress, phaseOf, secondsOf, sortChecks } from "../pullRequest";
 import type { PullPhase } from "../pullRequest";
 import type { Watched } from "../pullWatch";
 import "./pullDialog.css";
@@ -22,6 +22,11 @@ export function PhaseMark({ pull }: { pull: PullRequest }) {
 export function Progress({ pull }: { pull: PullRequest }) {
   const progress = checkProgress(pull.checks);
   return progress && <span className="pr-progress" data-tip={sortChecks(pull.checks).map((check) => `${check.name}: ${CHECK_LABELS[check.state]}`).join("\n")}><CheckMark state={progress.state} />{progress.text}</span>;
+}
+
+export function Took({ run }: { run: CheckStep }) {
+  const seconds = secondsOf(run);
+  return seconds === undefined ? null : <time>{seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`}</time>;
 }
 
 export function PullRow({ watched: { value, failure }, onOpen }: { watched: Watched<PullRequests | null>; onOpen: () => void }) {

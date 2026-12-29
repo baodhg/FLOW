@@ -129,6 +129,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-run-git-action",
                 "allow-read-history",
                 "allow-read-commit",
+                "allow-read-check-log",
                 "allow-read-version",
                 "allow-read-image",
                 "allow-read-blame",

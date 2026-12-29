@@ -469,6 +469,18 @@ export interface Check {
   steps_omitted: number;
 }
 
+export interface LogLine {
+  kind: "text" | "group" | "warning" | "error" | "redacted";
+  text: string;
+  omitted: number;
+}
+
+export interface CheckLog {
+  lines: LogLine[];
+  omitted_before: number;
+  omitted_after: number;
+}
+
 export interface CommitCheck {
   commit: string;
   state: CheckState;
@@ -800,6 +812,7 @@ interface Commands extends McpCommands, UsageCommands {
   create_pull_request: { input: { worktree: string; wanted: NewPullRequest }; output: number };
   merge_pull_request: { input: { worktree: string; number: number; head: string; method: MergeMethod }; output: null };
   open_pull_request: { input: { worktree: string; number: number; checks: { page: string | null } | null }; output: null };
+  read_check_log: { input: { worktree: string; page: string }; output: CheckLog };
   reveal_file: { input: { worktree: string; path: string }; output: null };
   read_blame: { input: { worktree: string; path: string }; output: Success<Blame> };
   read_file_diff: { input: { worktree: string; path: string; before: FileVersion | null; after: FileVersion; ignores_whitespace: boolean }; output: Success<DiffReport> };
@@ -892,6 +905,7 @@ export const pollPullRequest = (worktree: string) => call("poll_pull_request", {
 export const readCommitChecks = (worktree: string, commits: string[]) => call("read_commit_checks", { worktree, commits });
 export const createPullRequest = (worktree: string, wanted: NewPullRequest) => call("create_pull_request", { worktree, wanted });
 export const mergePullRequest = (worktree: string, number: number, head: string, method: MergeMethod) => call("merge_pull_request", { worktree, number, head, method });
+export const readCheckLog = (worktree: string, page: string) => call("read_check_log", { worktree, page });
 export const openPullRequest = (worktree: string, number: number, checks: { page: string | null } | null = null) => call("open_pull_request", { worktree, number, checks });
 export const revealFile = (worktree: string, path: string) => call("reveal_file", { worktree, path });
 export const readBlame = (worktree: string, path: string) => call("read_blame", { worktree, path });

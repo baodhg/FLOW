@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use flow_local::check_log::CheckLog;
 use flow_local::commit_draft::{self, CommitDraft};
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::git::{self, DiffReport};
@@ -397,6 +398,18 @@ pub async fn open_pull_request<R: Runtime>(
             None => forge.page(number),
         };
         system_open(&[&page])
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn read_check_log<R: Runtime>(
+    worktree: String,
+    page: String,
+    app: AppHandle<R>,
+) -> Answer<CheckLog> {
+    forge("read_check_log", app, worktree, move |forge| {
+        forge.job_log(&page)
     })
     .await
 }

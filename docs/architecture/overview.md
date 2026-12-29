@@ -9,7 +9,7 @@ Tệp này mô tả FLOW hiện gồm những phần nào và các phần ghép 
 3 Đầu ra      output
 2 Khả năng    handoff_store · handoff · ask · retrieval · rewrite · exact_search · search · declarations · vietnamese · definitions · context · bench · page
               commit_draft · past_sessions · agent_usage
-1 Nguồn       git · git_write · git_ignore · git_conflicts · git_branches · git_history · pull_requests · exposed_secrets · changed_paths · branch_trail
+1 Nguồn       git · git_write · git_ignore · git_conflicts · git_branches · git_history · check_log · pull_requests · exposed_secrets · changed_paths · branch_trail
               workspace · harness · runtime · machine · monitor · app_usage · transcripts · agent_protocol
 0 Nền         error · process · text
 ```
@@ -48,7 +48,8 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `exposed_secrets` | 1 nguồn | Tìm tệp giống secret chưa bị ignore, gồm tệp vừa add hoặc commit trên nhánh; chỉ Desk dùng | `error`, `git`, `process`, `workspace` |
 | `git_conflicts` | 1 nguồn | Đọc khối xung đột và hai bên của merge, rebase; ghi kết quả đã chọn và mở lại xung đột; chỉ Desk dùng | `error`, `git`, `git_history`, `git_write`, `workspace` |
 | `git_branches` | 1 nguồn | Liệt kê nhánh, stash, remote; đổi nhánh, merge, rebase, cherry-pick, revert, stash, fetch, pull, push; chỉ Desk dùng | `error`, `git`, `git_history`, `git_write` |
-| `pull_requests` | 1 nguồn | Đọc, tạo và merge PR trên GitHub qua `gh` của người dùng; chỉ tự chạy phần đọc của nhánh đang xem theo ADR-0027, chỉ Desk dùng | `error`, `git`, `git_branches`, `git_write`, `process` |
+| `check_log` | 1 nguồn | Dựng log của job CI thành từng dòng: bỏ mã điều khiển, che bí mật, đếm phần không hiện | `workspace` |
+| `pull_requests` | 1 nguồn | Đọc, tạo và merge PR trên GitHub qua `gh` của người dùng; chỉ tự chạy phần đọc của nhánh đang xem theo ADR-0027, chỉ Desk dùng | `check_log`, `error`, `git`, `git_branches`, `git_write`, `process` |
 | `git_history` | 1 nguồn | Đọc lịch sử commit của cây hoặc một tệp và diff từng commit, blame, đọc một bản của tệp ở đĩa, index, nhánh hoặc commit; chỉ đọc, chỉ Desk dùng | `error`, `git`, `process`, `workspace` |
 | `changed_paths` | 1 nguồn | Liệt kê tên tệp đã đổi kèm giờ sửa, từ `git status` và từ khoảng commit | `error`, `git`, `process` |
 | `branch_trail` | 1 nguồn | Chụp điểm xuất phát, theo dõi reflog và trạng thái nhánh, tạo diff có nhãn | `changed_paths`, `error`, `git`, `process` |

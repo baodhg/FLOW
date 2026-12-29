@@ -5,12 +5,14 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::check_log::CheckLog;
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::git::{DiffLine, checked_out_branch, hunk_lines, read};
 use crate::git_branches::{PushTarget, push_target};
 use crate::git_write::tail;
-use crate::process::run_gh;
+use crate::process::{Written, run_gh};
 
+const ESCAPE_FLAG: &str = "--allow-escape-sequences";
 const LIMIT: Duration = Duration::from_secs(60);
 const MAX_SUBJECTS: usize = 50;
 const MAX_COMMITS: usize = 100;
@@ -412,16 +414,42 @@ impl<'a> Forge<'a> {
     }
 
     pub fn check_page(&self, number: u64, check: Option<&str>) -> String {
+        check
+            .filter(|page| self.job_of(page).is_some())
+            .map_or_else(|| format!("{}/checks", self.page(number)), str::to_owned)
+    }
+
+    pub fn job_log(&self, page: &str) -> Result<CheckLog> {
+        let job = self.job_of(page).ok_or_else(|| {
+            Error::new(
+                ErrorCode::InvalidArgument,
+                "the check is not a GitHub Actions job of this repository",
+            )
+        })?;
+        let place = self.path(&format!("actions/jobs/{job}/logs"));
+        let unknown_flag = format!("unknown flag: {ESCAPE_FLAG}");
+        let mut done = self.run(&[&place, ESCAPE_FLAG], b"")?;
+        if !done.success && done.stderr.lines().any(|line| line == unknown_flag) {
+            done = self.run(&[&place], b"")?;
+        }
+        let has_no_log = !done.success
+            && ["HTTP 404", "HTTP 410"]
+                .iter()
+                .any(|status| done.stderr.contains(status));
+        match answered(done) {
+            Ok(log) => Ok(CheckLog::read(&log)),
+            Err(error) if has_no_log => Err(failed(format!(
+                "GitHub has no log for this job, or it has expired: {error}"
+            ))),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn job_of<'p>(&self, page: &'p str) -> Option<&'p str> {
         let runs = format!("https://{}/actions/runs/", self.place());
         let is_number = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
-        let is_job = |url: &&str| {
-            url.strip_prefix(&runs)
-                .and_then(|rest| rest.split_once("/job/"))
-                .is_some_and(|(run, job)| is_number(run) && is_number(job))
-        };
-        check
-            .filter(is_job)
-            .map_or_else(|| format!("{}/checks", self.page(number)), str::to_owned)
+        let (run, job) = page.strip_prefix(&runs)?.split_once("/job/")?;
+        (is_number(run) && is_number(job)).then_some(job)
     }
 
     fn subjects(&self, base: Option<&str>) -> Vec<String> {
@@ -452,25 +480,35 @@ impl<'a> Forge<'a> {
     }
 
     fn call(&self, args: &[&str], input: &Value) -> Result<Value> {
-        let failed = |reason: String| Error::new(ErrorCode::WorkspaceUnreadable, reason);
-        let args = [&["api", "--hostname", &self.host], args].concat();
-        let input = input.to_string();
-        let done = run_gh(&args, &self.top, LIMIT, input.as_bytes(), self.environment);
-        let done = done.map_err(|error| failed(error.to_string()))?;
-        let answer = serde_json::from_slice::<Value>(&done.stdout);
-        if !done.success {
-            let details = answer.ok().and_then(|answer| refusal(&answer));
-            let said = [details.unwrap_or_default(), done.stderr.trim().to_owned()];
-            let said = said.into_iter().filter(|text| !text.is_empty());
-            let said = said.collect::<Vec<_>>().join("\n");
-            return Err(failed(if said.is_empty() {
-                "gh failed without a reason".to_owned()
-            } else {
-                tail(&said, done.stderr_skipped)
-            }));
-        }
-        answer.map_err(|_| failed("cannot read the answer of gh".to_owned()))
+        let answer = answered(self.run(args, input.to_string().as_bytes())?)?;
+        serde_json::from_slice(&answer).map_err(|_| failed("cannot read the answer of gh"))
     }
+
+    fn run(&self, args: &[&str], input: &[u8]) -> Result<Written> {
+        let args = [&["api", "--hostname", &self.host], args].concat();
+        run_gh(&args, &self.top, LIMIT, input, self.environment)
+            .map_err(|error| failed(error.to_string()))
+    }
+}
+
+fn failed(reason: impl Into<String>) -> Error {
+    Error::new(ErrorCode::WorkspaceUnreadable, reason)
+}
+
+fn answered(done: Written) -> Result<Vec<u8>> {
+    if done.success {
+        return Ok(done.stdout);
+    }
+    let answer = serde_json::from_slice::<Value>(&done.stdout).ok();
+    let details = answer.and_then(|answer| refusal(&answer));
+    let said = [details.unwrap_or_default(), done.stderr.trim().to_owned()];
+    let said = said.into_iter().filter(|text| !text.is_empty());
+    let said = said.collect::<Vec<_>>().join("\n");
+    Err(failed(if said.is_empty() {
+        "gh failed without a reason".to_owned()
+    } else {
+        tail(&said, done.stderr_skipped)
+    }))
 }
 
 fn refusal(answer: &Value) -> Option<String> {
