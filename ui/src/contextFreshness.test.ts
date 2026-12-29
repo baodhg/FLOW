@@ -84,7 +84,7 @@ test("giữ bản cũ thì ghi commit lúc đoạn còn khớp, không ghi commi
   assert.equal(asked.stale.length, 1);
   const sent = await currentContext([keepPicked(asked.attachments[0]!)], async () => edited, async () => tree("two", "b"));
   assert.deepEqual(sent.stale, []);
-  assert.equal(gitLine(sent.attachments[0]!), "Git when this excerpt last matched the file: branch one, commit aaaaaaaaaaaa; this file has no uncommitted changes.");
+  assert.equal(gitLine(sent.attachments[0]!), "Git when this excerpt last matched the file: branch one, commit aaaaaaaaaaaa; Git reports no uncommitted changes in this file.");
 });
 
 test("chưa từng khớp lúc đọc Git thì nói không rõ commit", async () => {

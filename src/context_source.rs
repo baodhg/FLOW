@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
@@ -15,6 +15,7 @@ const DIGEST_BYTES: usize = 8;
 const MATCHES_NOTHING: &str = ".git";
 const CHANGED_FIELDS: usize = 8;
 const CONFLICTED_FIELDS: usize = 10;
+const WATCHED: &str = "H ";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -45,7 +46,7 @@ pub struct ContextSource {
 struct GitState {
     branch: Option<String>,
     commit: Option<String>,
-    changed: Option<BTreeSet<String>>,
+    is_changed: Option<BTreeMap<String, bool>>,
     problem: Option<&'static str>,
 }
 
@@ -63,11 +64,16 @@ impl ContextSource {
             .collect();
         let mut state = GitState::read(root, &paths);
         let moved: BTreeSet<&str> = paths
-            .into_iter()
-            .filter(|path| state.changed.is_some() && !is_as_read(root, path, hits))
+            .iter()
+            .copied()
+            .filter(|path| state.is_changed.is_some() && !is_as_read(root, path, hits))
             .collect();
         if !moved.is_empty() {
             state.problem = Some("some files changed while they were read");
+        } else if let Some(is_changed) = &state.is_changed
+            && !paths.iter().all(|path| is_changed.contains_key(*path))
+        {
+            state.problem = Some("Git does not watch some files for changes");
         }
         let excerpts = labels
             .iter()
@@ -80,8 +86,7 @@ impl ContextSource {
                         if moved.contains(hit.path.as_str()) {
                             return None;
                         }
-                        let changed = state.changed.as_ref()?;
-                        Some(changed.contains(&hit.path))
+                        state.is_changed.as_ref()?.get(&hit.path).copied()
                     }),
                     digest: hit.map(|hit| digest(&hit.text)),
                 }
@@ -101,13 +106,14 @@ impl ContextSource {
 
 impl GitState {
     fn read(root: &Path, paths: &BTreeSet<&str>) -> Self {
-        let is_inside = root
+        let top = root
             .ancestors()
-            .any(|folder| folder.join(".git").symlink_metadata().is_ok());
-        if !is_inside {
+            .find(|folder| folder.join(".git").symlink_metadata().is_ok());
+        let Some(top) = top else {
             return Self::unread("not a Git worktree");
-        }
-        Self::status(root, paths).unwrap_or_else(|| Self::unread("Git state could not be read"))
+        };
+        Self::status(root, top, paths)
+            .unwrap_or_else(|| Self::unread("Git state could not be read"))
     }
 
     fn unread(problem: &'static str) -> Self {
@@ -117,9 +123,11 @@ impl GitState {
         }
     }
 
-    fn status(root: &Path, paths: &BTreeSet<&str>) -> Option<Self> {
-        let prefix = answer(root, &["rev-parse", "--show-prefix"])?.0;
-        let prefix = prefix.trim_end_matches('\n');
+    fn status(root: &Path, top: &Path, paths: &BTreeSet<&str>) -> Option<Self> {
+        let within = |path: &str| {
+            let path = top.join(path);
+            Some(path.strip_prefix(root).ok()?.to_str()?.to_owned())
+        };
         let mut args = vec![
             "--literal-pathspecs",
             "status",
@@ -131,13 +139,30 @@ impl GitState {
             "--untracked-files=all",
             "--",
         ];
-        args.extend(paths);
-        if paths.is_empty() {
-            args.push(MATCHES_NOTHING);
+        let mut listed = vec![
+            "--literal-pathspecs",
+            "ls-files",
+            "-v",
+            "-z",
+            "--full-name",
+            "--",
+        ];
+        for args in [&mut args, &mut listed] {
+            args.extend(paths);
+            if paths.is_empty() {
+                args.push(MATCHES_NOTHING);
+            }
         }
+        let (watched, is_watched_cut) = answer(root, &listed)?;
         let (listing, is_cut) = answer(root, &args)?;
         let mut state = Self::default();
-        let mut changed = BTreeSet::new();
+        let mut is_changed = BTreeMap::new();
+        for path in watched
+            .split_terminator('\0')
+            .filter_map(|entry| entry.strip_prefix(WATCHED))
+        {
+            is_changed.insert(within(path)?, false);
+        }
         for entry in listing.split_terminator('\0') {
             let (kind, rest) = entry.split_once(' ')?;
             match kind {
@@ -156,14 +181,14 @@ impl GitState {
                         "u" => rest.splitn(CONFLICTED_FIELDS, ' ').last()?,
                         _ => rest,
                     };
-                    changed.insert(path.strip_prefix(prefix)?.to_owned());
+                    is_changed.insert(within(path)?, true);
                 }
             }
         }
-        if is_cut {
+        if is_cut || is_watched_cut {
             state.problem = Some("too many changes to list");
         } else {
-            state.changed = Some(changed);
+            state.is_changed = Some(is_changed);
         }
         Some(state)
     }

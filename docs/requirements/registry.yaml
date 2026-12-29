@@ -707,8 +707,8 @@ requirements:
       - Nội dung đoạn đã đổi thì chưa gửi, hiện bản đã chọn cạnh bản hiện tại để người dùng chọn. Tệp không đọc lại được thì nêu nguyên nhân.
       - Người dùng giữ bản cũ thì bản gửi ghi rõ đoạn đó không còn khớp với tệp, và ghi commit lúc lấy, không ghi commit lúc gửi. Không biết commit lúc lấy thì nói không rõ.
       - Không thêm kết nối mạng, không ghi thêm tệp.
-      - Mỗi đoạn lấy từ tệp trong hộp giao việc nêu cây, nhánh, commit và tệp có thay đổi chưa commit hay không, đọc lại lúc gửi. Thư mục không có Git, danh sách thay đổi bị cắt hoặc lỗi đọc Git đều được nêu.
-      - Kết quả `flow_search` và `flow_context` nêu cây, nhánh, commit; mỗi đoạn mã có dấu nội dung và cho biết tệp có thay đổi chưa commit không. Không đọc được Git, hoặc tệp đổi giữa lúc đọc mã và đọc Git, thì nêu lý do, không ghi là sạch.
+      - Mỗi đoạn lấy từ tệp trong hộp giao việc nêu cây, nhánh, commit và tệp có thay đổi chưa commit hay không, đọc lại lúc gửi. Thư mục không có Git, danh sách thay đổi bị cắt, cây còn đang đổi hoặc lỗi đọc Git đều được nêu.
+      - Kết quả `flow_search` và `flow_context` nêu cây, nhánh, commit; mỗi đoạn mã có dấu nội dung và cho biết tệp có thay đổi chưa commit không. Không đọc được Git, Git không theo dõi tệp, hoặc tệp đổi giữa lúc đọc mã và đọc Git, thì nêu lý do, không ghi là sạch.
       - Mỗi phần qua MCP ghi là đọc từ tệp, luật của dự án hay do agent khai.
       - Tiến trình MCP chỉ chạy hai lệnh Git đọc cố định; client không chọn được lệnh.
       - "Chưa có: người dùng gửi thử một yêu cầu có ngữ cảnh vào agent thật trên Desk macOS."

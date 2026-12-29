@@ -6,10 +6,11 @@ export type ReadTree = (() => Promise<LocalChanges>) | undefined;
 
 const COMMIT_LENGTH = 12;
 
-function editsOf({ staged, unstaged }: LocalChanges, path: string): string {
+function editsOf({ staged, unstaged, is_settled }: LocalChanges, path: string): string {
   const reports = [staged, unstaged];
   if (reports.some(({ files, omitted }) => [...files, ...omitted].some((file) => file.path === path))) return "this file has uncommitted changes.";
-  return reports.some(({ truncated }) => truncated) ? "uncommitted changes unknown, too many changes to list." : "this file has no uncommitted changes.";
+  if (reports.some(({ truncated }) => truncated)) return "uncommitted changes unknown, too many changes to list.";
+  return is_settled ? "Git reports no uncommitted changes in this file." : "uncommitted changes unknown, files were still changing.";
 }
 
 function originOf(changes: LocalChanges, path: string): string {

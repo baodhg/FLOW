@@ -870,6 +870,46 @@ fn agent_commit_giữa_lúc_đọc_mã_và_đọc_git_thì_không_ghi_đoạn_c�
 }
 
 #[test]
+fn tệp_git_không_theo_dõi_hoặc_bị_cờ_bỏ_qua_thì_không_ghi_là_sạch() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    let root = repo.path();
+    git_in(root, &["init", "-q", "-b", "work"]);
+    fs::create_dir(root.join("src")).unwrap();
+    let names = ["src/clean.rs", "assumed.rs", "skipped.rs"];
+    for name in names {
+        fs::write(root.join(name), format!("fn needle() {{ \"{name}\" }}\n")).unwrap();
+    }
+    git_in(root, &["add", "."]);
+    git_in(root, &["commit", "-qm", "base"]);
+    git_in(root, &["update-index", "--assume-unchanged", "assumed.rs"]);
+    git_in(root, &["update-index", "--skip-worktree", "skipped.rs"]);
+    for name in ["assumed.rs", "skipped.rs"] {
+        fs::write(
+            root.join(name),
+            format!("fn needle() {{ edited(\"{name}\") }}\n"),
+        )
+        .unwrap();
+    }
+    grant(&home, &repo, "standard", None);
+    let mut client = Client::start(&home, &repo);
+    let reply = client.call("flow_search", json!({"query":"needle"}));
+    client.close();
+    assert_eq!(
+        reply["source"]["problem"],
+        "Git does not watch some files for changes"
+    );
+    for (path, expected) in [
+        ("src/clean.rs", json!(false)),
+        ("assumed.rs", Value::Null),
+        ("skipped.rs", Value::Null),
+    ] {
+        let item = excerpt(&reply, path);
+        assert_eq!(item["has_uncommitted_changes"], expected, "{path}");
+    }
+}
+
+#[test]
 fn thư_mục_không_có_git_thì_nêu_lý_do_và_không_khẳng_định_tệp_sạch() {
     let home = TempDir::new().unwrap();
     let repo = TempDir::new().unwrap();
