@@ -97,26 +97,21 @@ enum Mark {
     Incoming,
 }
 
-fn mark(line: &str) -> Option<Mark> {
+fn mark(line: &str, size: usize) -> Option<Mark> {
     let line = line.trim_end_matches(['\n', '\r']);
-    let has = |sign: &str| {
-        line.strip_prefix(sign)
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
-    };
-    if has("<<<<<<<") {
-        Some(Mark::Current)
-    } else if has("|||||||") {
-        Some(Mark::Base)
-    } else if line == "=======" {
-        Some(Mark::Middle)
-    } else if has(">>>>>>>") {
-        Some(Mark::Incoming)
-    } else {
-        None
+    let sign = line.chars().next()?;
+    let rest = line.trim_start_matches(sign);
+    let is_marker = line.len() - rest.len() == size && (rest.is_empty() || rest.starts_with(' '));
+    match sign {
+        '<' if is_marker => Some(Mark::Current),
+        '|' if is_marker => Some(Mark::Base),
+        '=' if is_marker && rest.is_empty() => Some(Mark::Middle),
+        '>' if is_marker => Some(Mark::Incoming),
+        _ => None,
     }
 }
 
-fn parts(text: &str) -> Result<Vec<Part<'_>>> {
+fn parts(text: &str, size: Option<usize>) -> Result<Vec<Part<'_>>> {
     let broken = || {
         Error::new(
             ErrorCode::InvalidArgument,
@@ -126,7 +121,7 @@ fn parts(text: &str) -> Result<Vec<Part<'_>>> {
     let mut parts = vec![Part::Text(Vec::new())];
     let mut within = None;
     for line in text.split_inclusive('\n') {
-        match (mark(line), &within) {
+        match (size.and_then(|size| mark(line, size)), &within) {
             (Some(Mark::Current), None) => {
                 parts.push(Part::Hunk {
                     current: Vec::new(),
@@ -477,14 +472,22 @@ pub fn conflict(worktree: &Path, path: &str) -> Result<Conflict> {
         return Ok(found);
     }
     match read_new_text(&file) {
-        Ok(text) => found.hunks = hunks_of(&writer.top, path, &parts(&text)?),
+        Ok(text) => {
+            let size = writer.marker_size(path, text.as_bytes())?;
+            found.hunks = hunks_of(&writer.top, path, &parts(&text, size)?);
+        }
         Err(reason) => found.skipped = Some(reason.to_string()),
     }
     Ok(found)
 }
 
-fn solved(path: &str, text: &str, takes: &[Take], shown: &[ConflictHunk]) -> Result<String> {
-    let parts = parts(text)?;
+fn solved(
+    path: &str,
+    text: &str,
+    parts: &[Part<'_>],
+    takes: &[Take],
+    shown: &[ConflictHunk],
+) -> Result<String> {
     require(
         takes.len() == shown.len(),
         ErrorCode::InvalidArgument,
@@ -499,7 +502,7 @@ fn solved(path: &str, text: &str, takes: &[Take], shown: &[ConflictHunk]) -> Res
     let mut answers = takes.iter().zip(shown);
     let end = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let mut result = String::with_capacity(text.len());
-    for part in &parts {
+    for part in parts {
         let (current, incoming) = match part {
             Part::Text(lines) => {
                 result.extend(lines.iter().copied());
@@ -548,7 +551,9 @@ impl Writer<'_> {
                 let text = read_new_text(&file).map_err(|reason| {
                     Error::new(ErrorCode::WorkspaceUnreadable, reason.to_string())
                 })?;
-                let text = solved(path, &text, takes, &shown.hunks)?;
+                let size = self.marker_size(path, text.as_bytes())?;
+                let parts = parts(&text, size)?;
+                let text = solved(path, &text, &parts, takes, &shown.hunks)?;
                 fs::write(&file, text).map_err(|error| {
                     Error::new(
                         ErrorCode::WorkspaceUnreadable,
