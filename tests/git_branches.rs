@@ -758,6 +758,77 @@ fn sync_kéo_xong_và_một_nơi_đã_nhận_thì_không_nói_là_chưa_đẩy()
     );
 }
 
+fn cut_off(bare: &str, hook: &str, script: &str) {
+    let hook = PathBuf::from(bare).join("hooks").join(hook);
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    fs::write(&hook, format!("#!/bin/sh\n{script}\nkill -9 $PPID\n")).unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+const LANDED: &str = "[ \"$1\" = committed ] || exit 0";
+
+#[test]
+fn đứt_kết_nối_sau_khi_remote_đã_nhận_thì_hỏi_lại_và_nói_là_đã_có_commit() {
+    let repo = Repo::new();
+    let bare = on_branch(&repo);
+    cut_off(&bare, "reference-transaction", LANDED);
+    let error = repo.attempt(repo.pushing()).unwrap_err();
+    assert_eq!(repo.tip(&bare, "việc"), repo.git(&["rev-parse", "HEAD"]));
+    let said = error.to_string();
+    assert!(
+        said.starts_with("the remote has the commits, but the push did not finish"),
+        "{said}"
+    );
+    assert_eq!(error.code, ErrorCode::PartlyDone);
+}
+
+#[test]
+fn đứt_kết_nối_trước_khi_remote_nhận_thì_hỏi_lại_và_giữ_lỗi_gốc() {
+    let repo = Repo::new();
+    let bare = on_branch(&repo);
+    cut_off(&bare, "pre-receive", "");
+    let error = repo.attempt(repo.pushing()).unwrap_err();
+    assert_eq!(error.code, ErrorCode::WorkspaceUnreadable);
+    assert!(!error.to_string().contains("has the commits"), "{error}");
+}
+
+#[test]
+fn đứt_kết_nối_và_không_hỏi_lại_được_thì_nói_là_chưa_biết() {
+    let repo = Repo::new();
+    let bare = on_branch(&repo);
+    let gone = format!("{LANDED}\nmv '{bare}' '{bare}.gone'");
+    cut_off(&bare, "reference-transaction", &gone);
+    let error = repo.attempt(repo.pushing()).unwrap_err();
+    assert_eq!(error.code, ErrorCode::OutcomeUnknown, "{error}");
+}
+
+#[test]
+fn đứt_kết_nối_mà_nhánh_remote_đã_sang_commit_lạ_thì_nói_là_chưa_biết() {
+    let repo = Repo::new();
+    let bare = on_branch(&repo);
+    let stranger = "export GIT_AUTHOR_NAME=x GIT_AUTHOR_EMAIL=x@example.invalid GIT_COMMITTER_NAME=x GIT_COMMITTER_EMAIL=x@example.invalid\nmade=$(git commit-tree -m x -p refs/heads/việc 'refs/heads/việc^{tree}')\nprintf '%s\\n' \"$made\" > refs/heads/việc";
+    cut_off(
+        &bare,
+        "reference-transaction",
+        &format!("{LANDED}\n{stranger}"),
+    );
+    let error = repo.attempt(repo.pushing()).unwrap_err();
+    assert_ne!(repo.tip(&bare, "việc"), repo.git(&["rev-parse", "HEAD"]));
+    assert_eq!(error.code, ErrorCode::OutcomeUnknown, "{error}");
+}
+
+#[test]
+fn remote_đã_trả_lời_từ_chối_thì_không_hỏi_lại() {
+    let repo = Repo::new();
+    let bare = on_branch(&repo);
+    let hook = PathBuf::from(&bare).join("hooks/pre-receive");
+    refuse(&bare);
+    let gone = format!("#!/bin/sh\nmv '{bare}' '{bare}.gone'\nexit 1\n");
+    fs::write(&hook, gone).unwrap();
+    let error = repo.attempt(repo.pushing()).unwrap_err();
+    assert_eq!(error.code, ErrorCode::WorkspaceUnreadable, "{error}");
+}
+
 fn refuse(bare: &str) {
     let hook = PathBuf::from(bare).join("hooks/pre-receive");
     fs::create_dir_all(hook.parent().unwrap()).unwrap();

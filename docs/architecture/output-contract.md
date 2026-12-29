@@ -118,6 +118,7 @@ Danh sách mới thêm về sau phải phân trang theo cùng cách.
 | `model_failed` | Máy chủ trả lỗi hoặc dữ liệu lạ | 4 |
 | `model_context_too_small` | Prompt bị cắt | 4 |
 | `partly_done` | Việc chính đã xong nhưng bước sau hỏng, như commit xong mà index chưa cập nhật, pull xong mà push hỏng; `message` nêu phần đã xong. Không chạy lại nguyên việc | 1 |
+| `outcome_unknown` | Push đứt giữa chừng và không hỏi lại được remote, nên chưa biết commit đã tới hay chưa. Fetch rồi mới push lại | 1 |
 | `internal` | Lỗi chưa phân loại | 1 |
 
 Mã lỗi là hợp đồng, không đổi tên. Câu chữ trong `message` có thể đổi.

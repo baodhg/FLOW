@@ -1,6 +1,6 @@
 # ADR-0029: Cho mở nhiều Desk cùng lúc
 
-- Trạng thái: Đang áp dụng, chờ duyệt
+- Trạng thái: Đã chốt
 - Ngày: 2026-12-29
 - Yêu cầu: REQ-032, REQ-048
 
@@ -11,6 +11,8 @@ Một người có thể mở hai Desk trên cùng một máy: bản đã cài c
 Hai Desk dùng chung tệp cạnh `settings.json` và chung các worktree. Nơi giữ từng trạng thái ở [Trạng thái](../architecture/state.md).
 
 ## Quyết định
+
+Người dùng duyệt ngày 2026-12-29.
 
 1. Desk không chặn bản mở sau và không chuyển sang cửa sổ của bản trước.
 2. Tệp dùng chung phải ghi được từ hai Desk mà không mất phần của nhau. `settings.json` và `inbox.json` đi qua `SettingsFile::change`, có khoá theo thư mục. Thêm tệp dùng chung mới thì theo cách này và có test hai Desk cùng ghi.

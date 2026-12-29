@@ -10,6 +10,7 @@ use crate::git_history::commit_id;
 use crate::git_write::{HOOK_LIMIT, LOCAL_LIMIT, Pending, Writer, pending, without_credentials};
 
 const REMOTE_LIMIT: Duration = Duration::from_secs(300);
+const CONFIRM_LIMIT: Duration = Duration::from_secs(30);
 const TRIES: u32 = 4;
 const PAUSE: Duration = Duration::from_millis(100);
 const TRACKING: &str = "refs/remotes/";
@@ -266,6 +267,12 @@ pub(crate) fn without_pin(name: &str) -> &str {
     }
 }
 
+enum Landing {
+    Landed,
+    Refused,
+    Unknown,
+}
+
 impl Writer<'_> {
     fn outgoing(&self, remote: &str) -> Result<Option<Outgoing>> {
         let Some(branch) = checked_out_branch(&self.top) else {
@@ -317,13 +324,21 @@ impl Writer<'_> {
         let Some(remote) = remote else {
             return Ok(None);
         };
-        let addresses = self.text(&["remote", "get-url", "--push", "--all", remote])?;
+        let addresses = self.push_addresses(remote)?;
         let fetch_address = self.text(&["remote", "get-url", remote])?;
         Ok(Some(PushTarget {
             remote: remote.to_owned(),
-            addresses: addresses.lines().map(without_credentials).collect(),
+            addresses: addresses
+                .iter()
+                .map(|one| without_credentials(one))
+                .collect(),
             fetch_address: without_credentials(&fetch_address),
         }))
+    }
+
+    fn push_addresses(&self, remote: &str) -> Result<Vec<String>> {
+        let listed = self.text(&["remote", "get-url", "--push", "--all", remote])?;
+        Ok(listed.lines().map(str::to_owned).collect())
     }
 
     fn shown_target(&self, branch: &str, shown: &[String]) -> Result<PushTarget> {
@@ -682,11 +697,21 @@ impl Writer<'_> {
         let refspec = format!("{id}:{LOCAL}{branch}");
         let tracking = format!("{TRACKING}{}/{branch}", target.remote);
         let before = self.tip(&tracking);
+        let places = self.push_addresses(&target.remote)?;
         let args = ["push", "--no-force", &target.remote, &refspec];
         if let Err(error) = self.run(&args, &[], HOOK_LIMIT) {
             let after = self.tip(&tracking);
             if after == before || after.as_ref() != Some(&id) {
-                return Err(error);
+                match self.landing(&places, branch, &id, &error) {
+                    Landing::Landed => {}
+                    Landing::Refused => return Err(error),
+                    Landing::Unknown => {
+                        let reason = format!(
+                            "the push did not finish, and it is not known whether the remote has the commits; fetch to find out: {error}"
+                        );
+                        return Err(Error::new(ErrorCode::OutcomeUnknown, reason));
+                    }
+                }
             }
             let landed = match target.addresses.len() {
                 1 => "the remote has the commits",
@@ -697,6 +722,40 @@ impl Writer<'_> {
         self.follow(branch, &target.remote).map_err(|error| {
             Error::partly_done("the push is done", "the upstream is not set", error)
         })
+    }
+
+    fn landing(&self, places: &[String], branch: &str, id: &str, error: &Error) -> Landing {
+        let said = error.to_string();
+        let answers = said.lines().map(str::trim_start);
+        if answers.filter(|line| line.starts_with("! [")).count() >= places.len() {
+            return Landing::Refused;
+        }
+        let place = format!("{LOCAL}{branch}");
+        let mut found = Landing::Refused;
+        for address in places {
+            let args = ["ls-remote", "--", address, &place];
+            let Ok(listed) = self.run(&args, &[], CONFIRM_LIMIT) else {
+                found = Landing::Unknown;
+                continue;
+            };
+            let listed = String::from_utf8_lossy(&listed);
+            let tip = listed.lines().find_map(|line| {
+                let (tip, name) = line.split_once('\t')?;
+                (name == place).then_some(tip)
+            });
+            let Some(tip) = tip else { continue };
+            if tip == id
+                || self
+                    .quiet(&["merge-base", "--is-ancestor", id, tip])
+                    .is_ok()
+            {
+                return Landing::Landed;
+            }
+            if self.quiet(&["cat-file", "-e", tip]).is_err() {
+                found = Landing::Unknown;
+            }
+        }
+        found
     }
 
     fn follow(&self, branch: &str, remote: &str) -> Result<()> {
