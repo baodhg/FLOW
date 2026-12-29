@@ -27,6 +27,7 @@ use crate::answer::{Answer, answer};
 use crate::folder::Selection;
 use crate::git_turns::Scope;
 use crate::places::Place;
+use crate::session_impact::Owners;
 use crate::settings::SettingsFile;
 
 const MAX_DISCARDS: usize = 20;
@@ -461,7 +462,7 @@ fn commit_agents(
 ) -> Result<Vec<CommitAgents>> {
     let trees = trees_of(folder)?;
     let impacts = agents.supervisor.impacts();
-    let edited = impacts.edited_paths(&trees);
+    let edited = impacts.edited_paths(&trees)?;
     if edited.is_empty() {
         return Ok(Vec::new());
     }
@@ -488,7 +489,7 @@ fn commit_agents(
                 None => None,
             };
             for branch in &branches {
-                let owners = impacts.owners(&trees, branch, &path, text.as_deref());
+                let owners = impacts.owners(&trees, branch, &path, text.as_deref())?;
                 let owns = |(session, held): (u64, Vec<usize>)| {
                     let wrote = lines
                         .as_ref()
@@ -529,8 +530,6 @@ pub fn read_commit_agents(
     })
 }
 
-type Owners = BTreeMap<u64, Vec<usize>>;
-
 fn trees_of(folder: &Path) -> Result<Vec<PathBuf>> {
     let found = git::worktree_membership(folder, ".")?;
     let trees = found.trees().filter_map(|tree| tree.canonicalize().ok());
@@ -542,17 +541,18 @@ fn conflict_owners(
     (folder, trees): (&Path, &[PathBuf]),
     ends: [&ConflictEnd; 2],
     path: &str,
-) -> [Owners; 2] {
+) -> Result<[Owners; 2]> {
     let texts = git_conflicts::side_texts(folder, path);
     let impacts = agents.supervisor.impacts();
     let owners = |at: usize| {
         let branch = ends[at].branch.as_deref();
         let text = texts[at].as_deref();
-        branch.map_or_else(Owners::new, |branch| {
-            impacts.owners(trees, branch, path, text)
-        })
+        branch.map_or_else(
+            || Ok(Owners::new()),
+            |branch| impacts.owners(trees, branch, path, text),
+        )
     };
-    [owners(0), owners(1)]
+    Ok([owners(0)?, owners(1)?])
 }
 
 fn within(owners: &Owners, side: &git_conflicts::HunkSide) -> Vec<u64> {
@@ -580,7 +580,8 @@ pub fn read_conflicts(
         let mut sides = BTreeMap::new();
         for file in open {
             let ends = [&found.current, &found.incoming];
-            let [current, incoming] = conflict_owners(&agents, (&folder, &trees), ends, &file.path);
+            let [current, incoming] =
+                conflict_owners(&agents, (&folder, &trees), ends, &file.path)?;
             let shown = SideAgents {
                 current: current.into_keys().collect(),
                 incoming: incoming.into_keys().collect(),
@@ -611,7 +612,7 @@ pub fn read_conflict(
         let listed = git_conflicts::conflicts(&folder)?;
         let ends = [&listed.current, &listed.incoming];
         let trees = trees_of(&folder)?;
-        let [current, incoming] = conflict_owners(&agents, (&folder, &trees), ends, &path);
+        let [current, incoming] = conflict_owners(&agents, (&folder, &trees), ends, &path)?;
         let hunks = found.hunks.iter().map(|hunk| SideAgents {
             current: within(&current, &hunk.current),
             incoming: within(&incoming, &hunk.incoming),

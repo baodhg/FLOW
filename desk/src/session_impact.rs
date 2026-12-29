@@ -13,10 +13,12 @@ use std::sync::{Arc, Mutex, Weak};
 mod baseline;
 mod channel;
 mod claude;
-pub(crate) use claude::{ClaudeChannel, forward_claude};
 mod diff;
+mod service;
 pub(crate) use channel::{IMPACT_SERVER_VARIABLE, Listener};
+pub(crate) use claude::forward_claude;
 pub use diff::{MissedEdit, SessionDiff};
+pub(crate) use service::{EditSource, ImpactService, Owners, SessionImpacts};
 #[cfg(test)]
 mod tests;
 

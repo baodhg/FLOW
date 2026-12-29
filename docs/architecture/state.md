@@ -27,7 +27,8 @@ Desk thoát thì mất hết phần này. Cột cuối ghi lúc mất sớm hơn
 | `desk/src/agents/launch_queue.rs` | Lượt mở đang chờ hoặc đang giữ suất, mức tải máy, thống kê cấp suất | Lượt mở xong, bị hủy hoặc hết hạn |
 | `desk/src/agents/catalog.rs` | Danh mục model và trạng thái đăng nhập của từng agent | Đổi chương trình, nhà cung cấp, thư mục cấu hình hoặc địa chỉ |
 | `desk/src/agents/circuit.rs` | Lịch chờ thử lại của từng địa chỉ model | Dò thành công hoặc gặp lỗi không phải tạm thời |
-| `desk/src/session_impact.rs` | Nhật ký dòng sửa của từng thư mục, tách theo nhánh | Đóng phiên cuối cùng của thư mục |
+| `desk/src/session_impact.rs` | Nhật ký dòng sửa của từng thư mục, tách theo nhánh. Nằm ở tiến trình giữ phiên | Đóng phiên cuối cùng của thư mục |
+| `desk/src/session_impact/service.rs` | Kênh nhận lần sửa và chỗ của từng phiên trong nhật ký. Nằm ở tiến trình giữ phiên | Đóng phiên hoặc người dùng gỡ hook |
 | `desk/src/session_impact/claude.rs` | Kênh nhận lần sửa của một phiên Claude còn mở hay không | Phiên dừng hoặc người dùng gỡ hook |
 | `desk/src/worktree_command.rs` | Lý do lệnh setup hoặc archive bị dừng sớm | Đóng phiên |
 | `desk/src/agent_sandbox.rs` | Số thứ tự của thư mục tạm | Desk thoát |

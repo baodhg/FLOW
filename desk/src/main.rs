@@ -80,7 +80,7 @@ fn main() -> ExitCode {
         .first()
         .is_some_and(|argument| argument == terminals::HOST_ARGUMENT)
     {
-        return finish(terminals::host());
+        return finish(flow_desk::session_host::host());
     }
     let folder = std::env::args_os().nth(1).map(PathBuf::from);
     finish(flow_desk::run(folder))

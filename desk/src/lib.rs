@@ -39,6 +39,7 @@ mod private_file;
 pub mod probe;
 pub mod review;
 pub mod search_path;
+pub mod session_host;
 mod session_impact;
 pub mod settings;
 mod terminal_config;

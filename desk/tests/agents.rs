@@ -14,6 +14,8 @@ use flow_desk::settings::SettingsFile;
 use flow_terminal::{Supervisor, guard_sessions};
 use tempfile::TempDir;
 
+mod session_host;
+
 type TestResult = Result<(), Box<dyn Error>>;
 
 fn git(directory: &Path, args: &[&str]) -> TestResult {
@@ -833,8 +835,9 @@ fn kênh_claude_chỉ_nhận_sửa_tệp_khi_hook_được_bật() -> TestResult
     git(&root, &["add", "."])?;
     git(&root, &["commit", "-qm", "base"])?;
     let state = home.join("hook.jsonl");
+    let pty = Arc::new(session_host::hosted(&home));
     let supervisor = Arc::new(AgentSupervisor::with_hook_state(
-        Arc::new(Supervisor::new(16384)),
+        Arc::clone(&pty),
         state.clone(),
     ));
     let config = HookConfiguration::new(home.clone(), std::env::current_exe()?);
@@ -846,6 +849,7 @@ fn kênh_claude_chỉ_nhận_sửa_tệp_khi_hook_được_bật() -> TestResult
             r#"#!/bin/sh
 set -eu
 if [ -z "$FLOW_CLAUDE_IMPACT" ]; then exec sleep 20; fi
+echo "$FLOW_IMPACT_SERVER" >recorder
 notify() {{
 printf '{{"hook_event_name":"%s","session_id":"12345678-abcd-4321-aaaa-123456789abc","tool_use_id":"%s","cwd":"%s","tool_name":"%s","tool_input":%s,"tool_response":{{"private":"never-save"}}}}' "$1" "$2" "$PWD" "$3" "$4" | FLOW_TEST_DETACH_HOOK=1 '{target}' --exact kênh_claude_chỉ_nhận_sửa_tệp_khi_hook_được_bật
 }}
@@ -900,9 +904,12 @@ exec sleep 20
         panic!("missing marker {name}");
     };
     wait("ready");
+    let recorder = fs::read_to_string(root.join("recorder"))?;
+    assert_eq!(recorder.trim().parse().ok(), pty.host_process());
+    assert_ne!(pty.host_process(), Some(std::process::id()));
     let diff = supervisor.session_diff(id, &root)?;
     assert_eq!(diff.files.len(), 2);
-    assert_eq!(diff.files[0].status, Some("added"));
+    assert_eq!(diff.files[0].status.as_deref(), Some("added"));
     assert_eq!(diff.files[1].added, [(1, "after-private".into())]);
     assert!(supervisor.session_diff(id, &home).is_err());
     let shown = Arc::new(std::sync::Mutex::new(serde_json::Value::Null));

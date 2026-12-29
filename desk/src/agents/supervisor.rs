@@ -86,12 +86,10 @@ impl AgentSessionInfo {
     }
 }
 
-use crate::session_impact::{
-    ClaudeChannel, IMPACT_SERVER_VARIABLE, Listener, Seat, SessionImpactRegistry,
-};
+use crate::session_impact::{EditSource, IMPACT_SERVER_VARIABLE, SessionImpacts};
 
 pub struct AgentSupervisor {
-    impacts: SessionImpactRegistry,
+    impacts: SessionImpacts,
     pub(crate) launches: Arc<LaunchQueue>,
     pub(crate) pty: Arc<Supervisor>,
     hook_state: PathBuf,
@@ -121,8 +119,7 @@ enum ArchiveState {
 
 struct RunningAgent {
     impact_root: Option<PathBuf>,
-    claude_channel: Option<ClaudeChannel>,
-    seat: Option<Seat>,
+    is_recorded: bool,
     #[cfg(test)]
     simulated_output: Option<flow_terminal::OutputActivity>,
     selection: crate::agent_launch::Selection,
@@ -186,8 +183,7 @@ impl Start<'_> {
                 |config, (name, value)| config.environment(name, value),
             )
             .environment("FLOW_AGENT_HOOK_STATE", hook_state.to_string_lossy())
-            .environment("FLOW_AGENT_HOOK_SESSION", &self.hook_session)
-            .environment(IMPACT_SERVER_VARIABLE, std::process::id().to_string());
+            .environment("FLOW_AGENT_HOOK_SESSION", &self.hook_session);
         let config = match &self.launch.config {
             Some(inline) => config.environment(inline.variable(), inline.text()?),
             None => config,
@@ -203,8 +199,7 @@ impl Start<'_> {
 
     fn session(self, temporary: TemporaryFolder) -> RunningAgent {
         RunningAgent {
-            claude_channel: None,
-            seat: None,
+            is_recorded: false,
             impact_root: self.launch.codex_stdio.then_some(self.place.run_in),
             #[cfg(test)]
             simulated_output: None,
@@ -258,8 +253,8 @@ impl AgentSupervisor {
             hook_cache.error = Some(format!("cannot reset {}: {error}", hook_state.display()));
         }
         Self {
+            impacts: SessionImpacts::new(Arc::clone(&pty), claude_hook_installed),
             pty,
-            impacts: SessionImpactRegistry::default(),
             hook_state,
             sandbox_program: PathBuf::from(SANDBOX_PROGRAM),
             launches: Arc::default(),
@@ -315,10 +310,10 @@ impl AgentSupervisor {
         let check = start.launch.permission_check();
         self.register_hook(&start);
         let mut session = start.session(temporary);
+        let id = reserve_id();
         let terminal = check()
-            .and_then(|()| self.open_agent(config, &mut session))
+            .and_then(|()| self.open_agent(id, config.reserved(id), &mut session))
             .inspect_err(|_| self.unregister_hook(&session.hook_session))?;
-        let id = terminal.id();
         session.terminal = Some(terminal);
         session.run = Some(AgentRun::new(id, from));
         self.sessions().insert(id, session);
@@ -359,7 +354,7 @@ impl AgentSupervisor {
             return Ok(false);
         }
         let from = SystemTime::now();
-        session.terminal = Some(self.open_agent(config, session)?);
+        session.terminal = Some(self.open_agent(id, config, session)?);
         session.run = Some(AgentRun::new(id, from));
         Ok(true)
     }
@@ -371,62 +366,61 @@ impl AgentSupervisor {
         }
     }
 
-    fn open_agent(&self, config: TerminalConfig, session: &mut RunningAgent) -> Result<Terminal> {
-        let failed =
-            |e| Error::new(ErrorCode::Internal, "cannot open session impact channel").caused_by(e);
-        let claude = session.family == Some(Family::Claude) && claude_hook_installed();
+    fn open_agent(
+        &self,
+        id: u64,
+        config: TerminalConfig,
+        session: &mut RunningAgent,
+    ) -> Result<Terminal> {
+        let desk = std::env::current_exe().map_err(|error| {
+            Error::new(ErrorCode::Internal, "cannot locate Desk").caused_by(error)
+        })?;
+        let is_claude = session.family == Some(Family::Claude) && claude_hook_installed(&desk);
+        let is_recorded = is_claude || session.impact_root.is_some();
         let folder = session
             .temporary
             .as_ref()
-            .ok_or_else(|| failed(std::io::Error::other("missing session folder")))?;
-        let listener = if claude || session.impact_root.is_some() {
-            Some(Listener::bind(folder.path()).map_err(failed)?)
-        } else {
-            None
-        };
-        let config = config.environment(
-            "FLOW_CLAUDE_IMPACT",
-            if claude {
-                folder.path().to_string_lossy().into_owned()
-            } else {
-                String::new()
-            },
-        );
-        let terminal = self.pty.open(config).map_err(|error| {
+            .map(TemporaryFolder::path)
+            .ok_or_else(|| Error::new(ErrorCode::Internal, "the session has no folder"))?;
+        let channel = if is_claude { folder } else { Path::new("") };
+        let mut config = config.environment("FLOW_CLAUDE_IMPACT", channel.to_string_lossy());
+        if is_recorded {
+            let server = self.impacts.listen(id, folder)?;
+            config = config.environment(IMPACT_SERVER_VARIABLE, server.to_string());
+        }
+        let opened = self.pty.open(config).map_err(|error| {
             Error::new(ErrorCode::Internal, "cannot start configured agent").caused_by(error)
-        })?;
-        if let Some(socket) = listener {
-            let id = terminal.id();
-            terminal
-                .process_id()
-                .map_err(|e| {
-                    Error::new(ErrorCode::Internal, "cannot identify impact peer").caused_by(e)
-                })
-                .and_then(|pid| {
-                    let root = session.impact_root.as_ref().unwrap_or(&session.worktree);
-                    session.seat = Some(self.impacts.seat(id, root).map_err(failed)?);
-                    if let Some(root) = &session.impact_root {
-                        socket.serve(&self.impacts, id, root, pid).map_err(failed)
-                    } else {
-                        let channel = ClaudeChannel::open(
-                            socket,
-                            &self.impacts,
-                            id,
-                            &session.worktree,
-                            pid,
-                            session.hook_session.clone(),
-                            claude_hook_installed,
-                        )
-                        .map_err(failed)?;
-                        session.claude_channel = Some(channel);
-                        Ok(())
-                    }
-                })
+        });
+        if !is_recorded {
+            return opened;
+        }
+        let root = session.impact_root.as_ref().unwrap_or(&session.worktree);
+        let source = match session.impact_root {
+            Some(_) => EditSource::Codex,
+            None => EditSource::Claude {
+                key: session.hook_session.clone(),
+                desk,
+            },
+        };
+        let recorded = opened.and_then(|terminal| {
+            self.impacts
+                .record(id, root, source)
                 .inspect_err(|_| {
                     let _ = self.pty.close(id);
-                })?;
+                })
+                .map(|()| terminal)
+        });
+        if recorded.is_err() {
+            self.forget_edits(id);
         }
-        Ok(terminal)
+        session.is_recorded = recorded.is_ok();
+        recorded
+    }
+
+    fn forget_edits(&self, id: u64) {
+        if let Err(error) = self.impacts.forget(id) {
+            eprintln!("cannot forget what agent session {id} edited: {error}");
+        }
     }
 
     fn sessions(&self) -> MutexGuard<'_, HashMap<u64, RunningAgent>> {
@@ -516,7 +510,7 @@ impl AgentSupervisor {
             .sessions()
             .iter_mut()
             .filter(|(_, session)| matches(session))
-            .map(|(id, session)| session.info(*id, &hooks))
+            .map(|(id, session)| session.info(*id, &hooks, &self.impacts))
             .collect();
         listed.sort_by_key(|session| session.id);
         listed
@@ -529,6 +523,9 @@ impl AgentSupervisor {
             return Ok(());
         };
         self.unregister_hook(&session.hook_session);
+        if session.is_recorded {
+            self.forget_edits(id);
+        }
         let commands = session.commands().map(|command| command.terminal().id());
         let mut failures = Vec::new();
         for terminal in session.terminal.iter().map(Terminal::id).chain(commands) {
@@ -584,7 +581,7 @@ impl AgentSupervisor {
             (None, None) => {}
         }
         if let Some(session) = self.sessions().get_mut(&id) {
-            session.discard_files();
+            session.discard_files(id, &self.impacts);
         }
         Ok(())
     }
@@ -717,12 +714,8 @@ impl AgentSupervisor {
         runs.collect()
     }
 
-    pub(crate) fn disable_claude_channel(&self) {
-        for session in self.sessions().values_mut() {
-            if session.claude_channel.take().is_some() {
-                session.seat = None;
-            }
-        }
+    pub(crate) fn disable_claude_channel(&self) -> Result<()> {
+        self.impacts.forget_claude()
     }
 
     pub fn stop_all(&self) {
@@ -757,19 +750,18 @@ impl AgentSupervisor {
         self.sessions().contains_key(&id)
     }
 
-    pub(crate) fn impacts(&self) -> &SessionImpactRegistry {
+    pub(crate) fn impacts(&self) -> &SessionImpacts {
         &self.impacts
     }
 
     pub fn session_diff(&self, id: u64, root: &Path) -> Result<crate::session_impact::SessionDiff> {
         let allowed = self.sessions().get(&id).is_some_and(|session| {
-            session.keeps_diff()
-                && session.impact_root.as_ref().unwrap_or(&session.worktree) == root
+            session.is_recorded && session.impact_root.as_ref().unwrap_or(&session.worktree) == root
         });
         require(allowed, ErrorCode::InvalidArgument, || {
             "session does not belong to this worktree".to_owned()
         })?;
-        self.impacts.diff(id, root).map_err(|reason| {
+        self.impacts.diff(id, root)?.map_err(|reason| {
             Error::new(
                 ErrorCode::Internal,
                 match reason {
@@ -786,7 +778,7 @@ impl AgentSupervisor {
         let hooks = self.read_hooks();
         self.sessions()
             .get_mut(&id)
-            .map(|session| session.info(id, &hooks))
+            .map(|session| session.info(id, &hooks, &self.impacts))
     }
 }
 
@@ -804,21 +796,22 @@ impl RunningAgent {
         self.setup.iter().chain(&self.archive)
     }
 
-    fn keeps_diff(&self) -> bool {
-        self.seat.is_some()
-            && self
-                .claude_channel
-                .as_ref()
-                .is_none_or(ClaudeChannel::active)
+    fn discard_files(&mut self, id: u64, impacts: &SessionImpacts) {
+        if self.is_recorded
+            && let Err(error) = impacts.end_recording(id)
+        {
+            eprintln!("cannot stop recording edits of agent session {id}: {error}");
+        }
+        self.mcp_file = None;
+        self.temporary = None;
     }
 
-    fn discard_files(&mut self) {
-        self.mcp_file = None;
-        if !self.keeps_diff() {
-            self.seat = None;
-        }
-        self.claude_channel = None;
-        self.temporary = None;
+    fn keeps_diff(&self, id: u64, impacts: &SessionImpacts) -> bool {
+        self.is_recorded
+            && impacts.keeps_diff(id).unwrap_or_else(|error| {
+                eprintln!("cannot check the edits of agent session {id}: {error}");
+                false
+            })
     }
 
     fn process_state(&mut self) -> ProcessState {
@@ -851,7 +844,7 @@ impl RunningAgent {
         ProcessState::Exited(code)
     }
 
-    fn info(&mut self, id: u64, hooks: &HookReading) -> AgentSessionInfo {
+    fn info(&mut self, id: u64, hooks: &HookReading, impacts: &SessionImpacts) -> AgentSessionInfo {
         let process = self.process_state();
         let policy = self
             .cached_policy
@@ -878,7 +871,7 @@ impl RunningAgent {
                 if let Some(run) = &mut self.run {
                     run.end(now);
                 }
-                self.discard_files();
+                self.discard_files(id, impacts);
             }
         }
         let update = observed.update;
@@ -905,7 +898,7 @@ impl RunningAgent {
         };
         AgentSessionInfo {
             codex_stdio: self.impact_root.is_some(),
-            session_diff: self.keeps_diff(),
+            session_diff: self.keeps_diff(id, impacts),
             selection: self.selection.clone(),
             id,
             name: self.name.clone(),
@@ -1506,9 +1499,12 @@ esac
         let new = snapshot("new");
         let mut sessions = supervisor.sessions();
         let session = sessions.get_mut(&id).unwrap();
-        session.info(id, &new);
+        session.info(id, &new, &supervisor.impacts);
         assert_eq!(
-            session.info(id, &old).agent_session_id.as_deref(),
+            session
+                .info(id, &old, &supervisor.impacts)
+                .agent_session_id
+                .as_deref(),
             Some("new")
         );
     }

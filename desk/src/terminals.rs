@@ -6,9 +6,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
-use flow_terminal::{
-    Supervisor, Terminal, TerminalConfig, TerminalError, TerminalExitStatus, host_sessions,
-};
+use flow_terminal::{Supervisor, Terminal, TerminalConfig, TerminalError, TerminalExitStatus};
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody};
 
@@ -18,7 +16,7 @@ pub const GUARD_ARGUMENT: &str = "--guard-terminals";
 pub const HOST_ARGUMENT: &str = "--flow-session-host";
 const HOSTS: &str = "hosts";
 const DEFAULT_SHELL: &str = "/bin/zsh";
-const BUFFERED_BYTES: usize = 2 * 1024 * 1024;
+pub(crate) const BUFFERED_BYTES: usize = 2 * 1024 * 1024;
 const UNREAD_BYTES: usize = 512 * 1024;
 const MAX_SIDE: u16 = 1000;
 const WAIT_FOR_OUTPUT: Duration = Duration::from_millis(300);
@@ -237,12 +235,6 @@ impl Terminals {
             .caused_by(error)
         })
     }
-}
-
-pub fn host() -> std::result::Result<(), TerminalError> {
-    let mut guard = Command::new(std::env::current_exe()?);
-    guard.arg(GUARD_ARGUMENT);
-    host_sessions(Supervisor::new(BUFFERED_BYTES).guarded_by(guard))
 }
 
 pub fn user_shell() -> PathBuf {

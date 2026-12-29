@@ -1,4 +1,4 @@
-use super::channel::{authenticate, peer, read_limit, send};
+use super::channel::{authenticate, peer, read_limit, send, server};
 use super::{Failure, Listener, Member, SessionImpactRegistry, State, Target, snapshot};
 use crate::edit_event::MAX_BYTES;
 use crate::impact::validate_target;
@@ -55,13 +55,6 @@ pub(crate) fn forward_claude(session: &str, payload: &Value) -> io::Result<()> {
     let Some(folder) = std::env::var_os("FLOW_CLAUDE_IMPACT").filter(|s| !s.is_empty()) else {
         return Ok(());
     };
-    let Some(pid) = session
-        .strip_prefix("claude:")
-        .and_then(|s| s.split_once('-'))
-        .and_then(|(pid, _)| pid.parse::<u32>().ok())
-    else {
-        return Ok(());
-    };
     let frame = match payload["hook_event_name"].as_str() {
         Some("PreToolUse" | "PostToolUse") => match edit_frame(payload) {
             Some(frame) => frame,
@@ -73,7 +66,7 @@ pub(crate) fn forward_claude(session: &str, payload: &Value) -> io::Result<()> {
         _ => return Ok(()),
     };
     let mut socket = UnixStream::connect(Path::new(&folder).join("impact"))?;
-    authenticate(&socket, pid)?;
+    authenticate(&socket, server())?;
     timeout(&socket)?;
     super::channel::send_limit(&mut socket, &(session, frame), MAX_BYTES)?;
     let result: Result<(), Failure> = read_limit(&mut socket, 256)?;
@@ -92,7 +85,7 @@ impl ClaudeChannel {
         root: &Path,
         pid: u32,
         key: String,
-        is_installed: fn() -> bool,
+        is_installed: impl Fn() -> bool + Send + 'static,
     ) -> io::Result<Self> {
         let member = registry.member(id, root)?;
         let (stop, shutdown) = UnixStream::pair()?;
@@ -103,7 +96,7 @@ impl ClaudeChannel {
             .spawn(move || {
                 let mut recorder = Recorder::new(member);
                 if let Err(error) =
-                    recorder.serve(&listener, &shutdown, pid, &key, &alive, is_installed)
+                    recorder.serve(&listener, &shutdown, pid, &key, &alive, &is_installed)
                 {
                     eprintln!("Claude impact channel stopped: {}", error.kind());
                 }
@@ -159,7 +152,7 @@ impl Recorder {
         pid: u32,
         key: &str,
         active: &AtomicBool,
-        is_installed: fn() -> bool,
+        is_installed: &dyn Fn() -> bool,
     ) -> io::Result<()> {
         let mut events = [
             PollFd::new(listener.socket.as_fd(), PollFlags::POLLIN),
@@ -683,7 +676,7 @@ mod tests {
         hook["hook_event_name"] = json!("PostToolUse");
         claude.event(&hook).unwrap();
         let diff = desk.diff(1);
-        assert_eq!(diff.files[0].status, Some("added"));
+        assert_eq!(diff.files[0].status.as_deref(), Some("added"));
         assert_eq!(diff.files[0].added, [row(1, "one")]);
     }
 
@@ -963,7 +956,10 @@ mod tests {
 
     fn authors(desk: &Desk, path: &str) -> Option<Vec<u64>> {
         let started = || flow_local::git::committed_text(&desk.root, "main", path).ok();
-        let found = desk.registry.authors(&desk.root, path, started);
+        let found = desk
+            .registry
+            .authored(&desk.root, path)
+            .and_then(|authored| authored.confirmed(&desk.root, started));
         found.map(|authors| authors.into_iter().collect())
     }
 
