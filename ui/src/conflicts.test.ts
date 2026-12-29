@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { conflictRequest, headline, solutionOf, takenText } from "./conflicts.ts";
+import { conflictRequest, headline, solutionOf, takenSource, takenText } from "./conflicts.ts";
 import type { ConflictHunk, ShownConflicts } from "./core.ts";
 import { setLanguage } from "./language.ts";
 
@@ -15,6 +15,16 @@ test("kết quả theo bên đã chọn, chưa chọn thì trống", () => {
   assert.equal(takenText(one, { kind: "current" }), "m HAI");
   assert.equal(takenText(one, { kind: "both" }), "m HAI\nm MOT\nn");
   assert.equal(takenText(one, { kind: "text", text: "tự gõ" }), "tự gõ");
+});
+
+test("kết quả nhớ dòng đến từ bên nào", () => {
+  const one = hunk(["a", "b"], ["c"]);
+  assert.equal(takenSource(one, undefined), undefined);
+  assert.equal(takenSource(one, { kind: "incoming" }), "incoming");
+  assert.equal(takenSource(one, { kind: "both" }), "both");
+  assert.equal(takenSource(hunk([], ["c"]), { kind: "both" }), "incoming");
+  assert.equal(takenSource(hunk(["a"], []), { kind: "both" }), "current");
+  assert.equal(takenSource(one, { kind: "text", text: "a" }), "text");
 });
 
 test("chỉ gửi khi mọi khối đã chọn", () => {

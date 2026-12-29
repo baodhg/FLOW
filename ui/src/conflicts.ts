@@ -16,6 +16,12 @@ export function takenText({ current, incoming }: ConflictHunk, take: Take | unde
   return lines.join("\n");
 }
 
+export function takenSource({ current, incoming }: ConflictHunk, take: Take | undefined) {
+  if (take?.kind !== "both") return take?.kind;
+  if (current.lines.length === 0) return "incoming";
+  return incoming.lines.length === 0 ? "current" : "both";
+}
+
 export function solutionOf(total: number, takes: (Take | undefined)[]): Solution | undefined {
   const chosen = Array.from({ length: total }, (_, index) => takes[index]);
   return chosen.every((take) => take !== undefined) ? { kind: "hunks", takes: chosen } : undefined;
