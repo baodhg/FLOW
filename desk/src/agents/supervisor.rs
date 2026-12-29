@@ -1488,7 +1488,9 @@ esac
                 let command = &installed["hooks"][name][0]["hooks"][0]["command"];
                 assert_eq!(
                     command,
-                    &format!("'/fixture/desk' --flow-agent-hook {event}"),
+                    &format!(
+                        "[ ! -x '/fixture/desk' ] || '/fixture/desk' --flow-agent-hook {event}"
+                    ),
                     "{family:?} {name}"
                 );
                 store
