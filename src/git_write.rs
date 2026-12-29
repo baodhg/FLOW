@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Component, Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -85,6 +86,11 @@ struct Kept {
 pub struct Writer<'a> {
     pub(crate) top: PathBuf,
     environment: &'a [(&'a str, &'a str)],
+}
+
+enum Content {
+    File { text: Vec<u8>, mode: u32 },
+    Link(PathBuf),
 }
 
 pub(crate) enum Replacement {
@@ -508,13 +514,14 @@ impl<'a> Writer<'a> {
         }
         let mut discarded = Vec::new();
         for (pick, before) in picks.iter().zip(kept) {
-            if let Err(error) = self.discard_one(pick, before.as_ref()) {
-                return Err(self.undo_part(&discarded, error));
-            }
+            let after = match self.discard_one(pick, before.as_ref()) {
+                Ok(after) => after,
+                Err(error) => return Err(self.undo_part(&discarded, error)),
+            };
             discarded.push(Discarded {
                 path: pick.path.clone(),
                 before,
-                after: self.fingerprint(&pick.path)?,
+                after,
                 conflicted_at: None,
             });
         }
@@ -534,7 +541,7 @@ impl<'a> Writer<'a> {
         Error::new(error.code, reason).caused_by(error)
     }
 
-    fn discard_one(&self, pick: &Pick, before: Option<&Kept>) -> Result<()> {
+    fn discard_one(&self, pick: &Pick, before: Option<&Kept>) -> Result<Option<String>> {
         if let Some(lines) = &pick.lines {
             let source = self.unstaged_patch(&pick.path)?;
             let patch = partial_patch(&source, lines, Direction::Reverse)?;
@@ -546,16 +553,76 @@ impl<'a> Writer<'a> {
                     Error::new(ErrorCode::WorkspaceUnreadable, reason).caused_by(error)
                 })?;
             }
-            return Ok(());
+            return self.after_lines(&pick.path, lines, before);
         }
-        let is_tracked = self.is_tracked(&pick.path)?;
+        let content = match self.is_tracked(&pick.path)? {
+            true => Some(self.checked_out(&pick.path, &[])?),
+            false => None,
+        };
+        let after = content.as_ref().map(|content| self.hash(content));
+        let after = after.transpose()?;
         let seen = before.map(|kept| &*kept.blob);
         self.swap(&pick.path, seen, &changed_since_shown, || {
-            if is_tracked {
-                return self.quiet(&["checkout-index", "--", &pick.path]);
+            content
+                .as_ref()
+                .map_or(Ok(()), |content| self.write_new(&pick.path, content))
+        })?;
+        Ok(after)
+    }
+
+    fn after_lines(
+        &self,
+        path: &str,
+        lines: &Lines,
+        before: Option<&Kept>,
+    ) -> Result<Option<String>> {
+        let Ok(text) = fs::read(self.top.join(path)) else {
+            return Ok(None);
+        };
+        let before = match before {
+            Some(kept) => self.blob(&kept.blob)?,
+            None => Vec::new(),
+        };
+        if !could_be_left(&before, lines, &text) {
+            return Ok(None);
+        }
+        self.hash_of(&text).map(Some)
+    }
+
+    fn checked_out(&self, path: &str, options: &[&str]) -> Result<Content> {
+        let unreadable = |error| {
+            let reason = format!("cannot read {path} from the index");
+            Error::new(ErrorCode::WorkspaceUnreadable, reason).caused_by(error)
+        };
+        let folder = tempfile::tempdir().map_err(unreadable)?;
+        let prefix = format!("--prefix={}/", folder.path().display());
+        self.quiet(&[&["checkout-index", &prefix], options, &["--", path]].concat())?;
+        let file = folder.path().join(path);
+        let read = || {
+            let metadata = fs::symlink_metadata(&file)?;
+            if metadata.is_symlink() {
+                return fs::read_link(&file).map(Content::Link);
             }
-            Ok(())
-        })
+            let mode = metadata.permissions().mode();
+            fs::read(&file).map(|text| Content::File { text, mode })
+        };
+        read().map_err(unreadable)
+    }
+
+    fn hash(&self, content: &Content) -> Result<String> {
+        match content {
+            Content::File { text, .. } => self.hash_of(text),
+            Content::Link(target) => self.hash_of(target.as_os_str().as_bytes()),
+        }
+    }
+
+    fn hash_of(&self, text: &[u8]) -> Result<String> {
+        let id = self.run(
+            &["hash-object", "--no-filters", "--stdin"],
+            text,
+            LOCAL_LIMIT,
+        )?;
+        Ok(String::from_utf8_lossy(&id).trim_end().to_owned())
     }
 
     pub(crate) fn swap(
@@ -591,7 +658,8 @@ impl<'a> Writer<'a> {
     fn set_aside(&self, path: &str) -> Result<Option<String>> {
         let (folder, name) = path.split_at(path.rfind('/').map_or(0, |at| at + 1));
         let name = &name[..name.floor_char_boundary(MAX_ASIDE_NAME)];
-        let names = (0..).map(|number| format!("{folder}{name}.flow-discard-{number}"));
+        let process = std::process::id();
+        let names = (0..).map(|number| format!("{folder}{name}.flow-discard-{process}-{number}"));
         let mut free = names.filter(|name| fs::symlink_metadata(self.top.join(name)).is_err());
         let aside = free.next().unwrap_or_default();
         match fs::rename(self.top.join(path), self.top.join(&aside)) {
@@ -637,20 +705,27 @@ impl<'a> Writer<'a> {
 
     fn put_back(&self, path: &str, before: Option<&Kept>, now: Option<&str>) -> Result<()> {
         let before = match before {
-            Some(kept) => Some((self.blob(&kept.blob)?, kept.executable)),
+            Some(kept) => Some(Content::File {
+                text: self.blob(&kept.blob)?,
+                mode: mode_of(kept.executable),
+            }),
             None => None,
         };
-        self.swap(path, now, &changed_after_discard, || match &before {
-            Some((text, executable)) => self.write_new(path, text, *executable),
-            None => Ok(()),
+        self.swap(path, now, &changed_after_discard, || {
+            before
+                .as_ref()
+                .map_or(Ok(()), |content| self.write_new(path, content))
         })
     }
 
-    fn write_new(&self, path: &str, text: &[u8], executable: bool) -> Result<()> {
+    fn write_new(&self, path: &str, content: &Content) -> Result<()> {
         let file = self.top.join(path);
         let folder = file.parent().unwrap_or(&self.top);
-        let mode = if executable { 0o755 } else { 0o644 };
         let written = fs::create_dir_all(folder).and_then(|()| {
+            let (text, mode) = match content {
+                Content::File { text, mode } => (text, *mode),
+                Content::Link(target) => return symlink(target, &file),
+            };
             let mut new = OpenOptions::new()
                 .write(true)
                 .create_new(true)
@@ -677,21 +752,24 @@ impl<'a> Writer<'a> {
             Some(kept) => Some(self.blob(&kept.blob)?),
             None => None,
         };
-        let replacement = replace(text.as_deref())?;
-        let seen = before.as_ref().map(|kept| &*kept.blob);
-        self.swap(path, seen, &changed_since_shown, || match &replacement {
-            Replacement::Text(text) => {
-                let executable = before.as_ref().is_some_and(|kept| kept.executable);
-                self.write_new(path, text, executable)
-            }
+        let content = match replace(text.as_deref())? {
+            Replacement::Text(text) => Some(Content::File {
+                text,
+                mode: mode_of(before.as_ref().is_some_and(|kept| kept.executable)),
+            }),
             Replacement::Stage(stage) => {
-                let stage = format!("--stage={stage}");
-                self.quiet(&["checkout-index", &stage, "--", path])
+                Some(self.checked_out(path, &[&format!("--stage={stage}")])?)
             }
-            Replacement::Absent => self.quiet(&["rm", "--quiet", "--force", "--", path]),
+            Replacement::Absent => None,
+        };
+        let after = content.as_ref().map(|content| self.hash(content));
+        let after = after.transpose()?;
+        let seen = before.as_ref().map(|kept| &*kept.blob);
+        self.swap(path, seen, &changed_since_shown, || match &content {
+            Some(content) => self.write_new(path, content),
+            None => self.quiet(&["rm", "--quiet", "--cached", "--force", "--", path]),
         })?;
-        let after = self.fingerprint(path)?;
-        if !matches!(replacement, Replacement::Absent)
+        if after.is_some()
             && let Err(error) = self.quiet(&["add", "--", path])
         {
             self.put_back(path, before.as_ref(), after.as_deref())?;
@@ -832,8 +910,14 @@ impl<'a> Writer<'a> {
     }
 
     fn fingerprint(&self, path: &str) -> Result<Option<String>> {
-        if fs::symlink_metadata(self.top.join(path)).is_err() {
+        let file = self.top.join(path);
+        let Ok(metadata) = fs::symlink_metadata(&file) else {
             return Ok(None);
+        };
+        if metadata.is_symlink()
+            && let Ok(target) = fs::read_link(&file)
+        {
+            return self.hash(&Content::Link(target)).map(Some);
         }
         self.text(&["hash-object", "--no-filters", "--", path])
             .map(Some)
@@ -924,6 +1008,33 @@ impl<'a> Writer<'a> {
     }
 }
 
+fn mode_of(executable: bool) -> u32 {
+    if executable { 0o755 } else { 0o644 }
+}
+
+fn could_be_left(before: &[u8], lines: &Lines, now: &[u8]) -> bool {
+    fn counted<'a>(lines: impl Iterator<Item = &'a str>) -> BTreeMap<&'a str, i64> {
+        let mut counts = BTreeMap::new();
+        for line in lines {
+            *counts.entry(line).or_default() += 1;
+        }
+        counts
+    }
+    let [before, now] = [before, now].map(String::from_utf8_lossy);
+    let mut expected = counted(before.lines());
+    for (_, line) in &lines.added {
+        match expected.get_mut(line.as_str()) {
+            Some(count) => *count -= 1,
+            None => return true,
+        }
+    }
+    for (_, line) in &lines.removed {
+        *expected.entry(line).or_default() += 1;
+    }
+    expected.retain(|_, count| *count != 0);
+    expected == counted(now.lines())
+}
+
 fn marker_lines(text: &[u8], size: usize) -> impl Iterator<Item = &[u8]> {
     text.split(|byte| *byte == b'\n').filter(move |line| {
         line.split_at_checked(size).is_some_and(|(sign, rest)| {
@@ -934,7 +1045,7 @@ fn marker_lines(text: &[u8], size: usize) -> impl Iterator<Item = &[u8]> {
     })
 }
 
-const PATCH_OPTIONS: [&str; 11] = [
+pub(crate) const PATCH_OPTIONS: [&str; 11] = [
     "--no-ext-diff",
     "--no-textconv",
     "--no-color",
