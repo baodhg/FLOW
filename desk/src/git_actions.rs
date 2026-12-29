@@ -198,10 +198,11 @@ pub async fn commit_changes<R: Runtime>(
     message: String,
     branch: Option<String>,
     staged_revision: String,
+    picks: Vec<Pick>,
     app: AppHandle<R>,
 ) -> Answer<String> {
     write("commit_changes", app, worktree, move |writer, _, _| {
-        writer.commit(&message, branch.as_deref(), &staged_revision)
+        writer.commit(&message, branch.as_deref(), &staged_revision, &picks)
     })
     .await
 }

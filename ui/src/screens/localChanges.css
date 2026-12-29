@@ -54,6 +54,8 @@
 .lc-wait { display: flex; align-items: center; gap: 4px; margin: 4px 10px; font-size: 12.5px; line-height: 1.4; }
 .lc-wait > span:first-child { flex: 1; min-width: 0; color: var(--fl-git-modified); overflow-wrap: anywhere; }
 .fl-root .lc-wait .fl-button { flex: none; height: 28px; padding: 0 10px; }
+.fl-root .lc-commit > .fl-button { width: 100%; justify-content: center; }
+.lc-root .lc-foreign > span:first-child { color: var(--fl-ink); }
 .lc-picker { display: grid; gap: 4px; margin: 4px 8px; padding: 6px; border-radius: 12px; background: var(--fl-surface-top); box-shadow: var(--fl-raised); }
 .lc-picker > div { display: flex; align-items: center; gap: 4px; }
 .fl-root .lc-picker input { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--fl-sunken); box-shadow: var(--fl-well); color: var(--fl-ink); font: 13px var(--fl-font); }

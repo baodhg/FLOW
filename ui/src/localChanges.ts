@@ -96,9 +96,31 @@ export function ownPicks(id: number, files: { file: DiffFile; rows: DiffRow[] }[
   return { picks, left };
 }
 
-export function commitBlocker({ staged, staged_revision, conflicts }: LocalChanges, message: string): string | undefined {
+interface ReadFile {
+  file: DiffFile;
+  rows: DiffRow[];
+}
+
+const onDisk = (line: number, rows: DiffRow[]) => {
+  const gone = rows.filter(({ kind, oldNumber }) => kind === "removed" && oldNumber! < line).length;
+  let place = line - gone;
+  for (const { kind, newNumber } of rows) if (kind === "added" && newNumber! <= place) place += 1;
+  return place;
+};
+
+export function foreignStaged(id: number, staged: ReadFile[], unstaged: ReadFile[], authored: AuthoredPath[], unread: string[] = []): string[] {
+  const foreign = staged.filter(({ file, rows }) => {
+    const later = unstaged.find((entry) => entry.file.path === file.path)?.rows ?? [];
+    const shifted = rows.map((row) => (row.kind === "added" ? { ...row, newNumber: onDisk(row.newNumber!, later) } : row));
+    const { owners } = authorsOf(shifted, authored.filter(({ path }) => path === file.path));
+    return shifted.some(({ kind }, index) => kind !== "context" && owners.get(index) !== id);
+  });
+  return [...foreign.map(({ file }) => file.path), ...unread];
+}
+
+export function commitBlocker({ staged, staged_revision, conflicts }: LocalChanges, message: string, isOwn = false): string | undefined {
   if (conflicts.length > 0) return "Còn tệp xung đột";
-  if (staged_revision === null || staged.files.length + staged.omitted.length === 0) return "Chưa stage tệp nào";
+  if (staged_revision === null || (!isOwn && staged.files.length + staged.omitted.length === 0)) return "Chưa stage tệp nào";
   if (!message.trim()) return "Chưa có nội dung commit";
 }
 

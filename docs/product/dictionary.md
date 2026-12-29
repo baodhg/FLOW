@@ -714,7 +714,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `mode`, `branch` của `read_diff` | `mode` là một giá trị của `DiffMode`; `branch` là tên nhánh cục bộ, vắng thì đọc cây đang có |
 | `picks` của `stage_changes`, `unstage_changes`, `discard_changes` | Mỗi mục có `path`, `old_path` và `lines`; `lines` null là cả tệp, ngược lại `removed` và `added` là các cặp số dòng và nội dung |
 | `id` của `undo_discard` | Mã lần bỏ do `discard_changes` trả về |
-| `message`, `branch`, `staged_revision` của `commit_changes` | Nội dung commit, nhánh và mã nội dung đã stage người dùng vừa xem |
+| `message`, `branch`, `staged_revision`, `picks` của `commit_changes` | Nội dung commit, nhánh và mã nội dung đã stage người dùng vừa xem; `picks` là phần stage thêm ngay trước khi commit, rỗng thì commit đúng phần đã stage |
 | `action`, `branch`, `confirmed` của `run_git_action` | Việc cần làm theo `kind`, nhánh người dùng vừa xem, và đã xác nhận khi có agent đang chạy hay chưa. Trả `state` là `done`, `conflicted`, `agents_running` kèm `agents`, hoặc `loses_commits` kèm `commits` là số commit chỉ có ở nhánh sắp xoá |
 | `path`, `limit`, `all_branches` của `read_history` | Đường dẫn cần lọc hoặc null, số commit tối đa cần đọc (trần 2.000), và có đọc mọi nhánh cục bộ và remote hay chỉ nhánh đang đứng |
 | `commit`, `ignores_whitespace` của `read_commit` | Mã commit đầy đủ và có bỏ qua khoảng trắng khi so hay không |

@@ -9,7 +9,7 @@ import type { AuthoredFile } from "../diffAuthors";
 import { isLoadable, unreadTip, withLoaded } from "../omitted";
 import { isImage, isSubmodule } from "../diffKinds";
 import { count } from "../format";
-import { AgentBrandIcon, BranchIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, CommitIcon, DiffView, IconButton, InlineIcon, MinusIcon, OpenFileIcon, PlusIcon, SendIcon, SplitIcon, TrashIcon } from "../kit";
+import { AgentBrandIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, DiffView, IconButton, InlineIcon, MinusIcon, OpenFileIcon, PlusIcon, SendIcon, SplitIcon, TrashIcon } from "../kit";
 import type { DiffMode, DiffOwner } from "../kit";
 import { detailStatus, guessOf, watchVisibleDiff } from "../sessionDiff";
 import type { DiffSource, Peer, SessionRow } from "../sessionDiff";
@@ -19,12 +19,13 @@ import { removeComment, restoreComment, saveDraft } from "../reviewNotes";
 import { ImageDiff } from "./ImageDiff";
 import { CommentCard, DraftCard, RemovedCard } from "./ReviewComments";
 import { notesKey, reviewKey } from "./ReviewContext";
-import type { RowTools } from "./SessionChanges";
+import type { RowTools } from "./SessionFiles";
 import type { FilePlaces } from "./useFileMenu";
 import type { ReviewSession } from "./useReviewNotes";
 import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 import { foldsOf, useExpansions } from "./useExpansions";
+import { isGitKey, isStepKey } from "./useStepKeys";
 
 const LABELS = { comment: "Thêm nhận xét", redacted: "đã che", redactedReason: "Có thể chứa secret" };
 const NO_CARDS = new Map<number, ReactNode>();
@@ -46,25 +47,19 @@ interface Reading {
   isHidden?: boolean;
 }
 
-export interface DialogView extends FilePlaces {
-  modelServer: string;
+interface Props extends Pick<FilePlaces, "onOpenFile"> {
   mode: DiffMode;
   onMode: (mode: DiffMode) => void;
   notes: ReviewSession;
   onCompose: (request: AgentRequest) => void;
-  seen: Record<string, string | undefined>;
-  onSeen: (key: string, mark: string | undefined) => void;
-}
-
-interface Props extends Omit<DialogView, "seen" | "onSeen" | "modelServer"> {
   toolsOf: (row: SessionRow, branch: string | undefined) => RowTools;
-  commitLabel: string;
-  onCommit: () => void;
+  bar: ReactNode;
+  isReady: boolean;
   isSeen: (key: string, row: SessionRow) => boolean;
   onSeen: (key: string, row: SessionRow) => void;
   source: DiffSource;
   entries: DiffEntry[];
-  opened: string;
+  opened: string | undefined;
   onOpen: (key: string) => void;
   onClose: () => void;
   loadGit: () => ReturnType<typeof readDiff>;
@@ -102,8 +97,9 @@ async function readFile(source: DiffSource, { row, branch }: DiffEntry, loadGit:
   return { value: { file, authors, notice, image, isHidden, isFallback: mode !== "since_start" || fallback_reason !== null }, diff: { ...git.data, report } };
 }
 
-export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, loadGit, mode, onMode, onOpenFile, notes: session, onCompose, commitLabel, onCommit, isSeen, onSeen, toolsOf, children }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
+export function SessionDiff({ source, entries, opened: chosen, onOpen, onClose, loadGit, mode, onMode, onOpenFile, notes: session, onCompose, bar, isReady, isSeen, onSeen, toolsOf, children }: Props) {
+  const opened = chosen ?? "";
+  const frame = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const landing = useRef<"first" | "last">("first");
   const [reading, setReading] = useState<{ key: string; value: Reading }>();
@@ -118,10 +114,7 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
   const verified = JSON.stringify(entry?.row.verified);
 
   useEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
-    element.querySelector<HTMLElement>(".rv-file[aria-current] > button")?.focus();
-    return () => element.close();
+    frame.current!.querySelector<HTMLElement>(".rv-file[aria-current] > button, textarea")?.focus();
   }, []);
   useEffect(() => {
     if (!latest.current) return;
@@ -190,9 +183,9 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
     if (!move(delta)) landing.current = "first";
   };
   const onKeyDown = (event: KeyboardEvent) => {
+    if (isGitKey(event)) return;
     event.stopPropagation();
-    const isStep = (event.key.toLowerCase() === "g" && (event.metaKey || event.ctrlKey)) || event.key === "F4";
-    if (isStep) {
+    if (isStepKey(event)) {
       event.preventDefault();
       step(event.shiftKey ? -1 : 1);
       return;
@@ -205,7 +198,7 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
     const delta = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (delta === undefined || !(event.target as Element).closest(".sd-list")) return;
     event.preventDefault();
-    if (move(delta)) requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>(".rv-file[aria-current] > button")?.focus());
+    if (move(delta)) requestAnimationFrame(() => frame.current?.querySelector<HTMLElement>(".rv-file[aria-current] > button")?.focus());
   };
 
   const row = entry?.row;
@@ -253,16 +246,11 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
   const lineAt = block && shown?.rows.slice(block.first).find(({ newNumber }) => newNumber !== undefined)?.newNumber;
   const total = authors.reduce((sum, id) => ({ added: sum.added + shown!.counts.get(id)!.added, removed: sum.removed + shown!.counts.get(id)!.removed }), { added: 0, removed: 0 });
   return (
-    <dialog ref={dialog} className="sd-dialog" aria-label={`Thay đổi của ${source.name} #${source.id}`} onCancel={(event) => { event.preventDefault(); onClose(); }} onKeyDown={onKeyDown}
-      onClick={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="sd-frame">
+    <div ref={frame} className="sd-frame" onKeyDown={onKeyDown}>
         <header className="sd-head">
-          <AgentBrandIcon family={peerOf(source.id)?.family} />
-          <strong>{source.name} #{source.id}</strong>
-          <span className="sd-branch" data-tip={source.path}><BranchIcon /><b>{entry?.branch ?? source.branch}</b></span>
+          {bar}
           <i />
           {notes.comments.length > 0 && <Button icon={<SendIcon />} disabled={!current?.file} onClick={send}>Gửi {count(notes.comments.length)} nhận xét</Button>}
-          <Button icon={<CommitIcon />} onClick={onCommit}>{commitLabel}</Button>
           {blocks.length > 0 && <span role="status" className="sd-position" aria-label={`Thay đổi ${Math.min(position, blocks.length - 1) + 1} trong ${blocks.length}`}>{count(Math.min(position, blocks.length - 1) + 1)}/{count(blocks.length)}</span>}
           <IconButton label="Thay đổi trước" shortcut="⇧⌘G" className="rv-prev" onClick={() => step(-1)}><ChevronDownIcon /></IconButton>
           <IconButton label="Thay đổi sau" shortcut="⌘G" onClick={() => step(1)}><ChevronDownIcon /></IconButton>
@@ -294,13 +282,12 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
           {expansions.problem && <p className="sd-notice" role="alert">{expansions.problem}</p>}
           <div ref={stage} className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={!!entry && !current}>
             {loose.length > 0 && <div className="rv-inline">{loose}</div>}
-            {!entry && <p className="sd-empty">Tệp không còn trong danh sách</p>}
+            {!entry && isReady && <p className="sd-empty">{entries.length === 0 ? "Chưa có thay đổi" : "Tệp không còn trong danh sách"}</p>}
             {row && current?.image && <ImageDiff worktree={source.worktree} path={row.path} before={{ kind: "commit", commit: current.image.base }} after={entry.branch === undefined ? { kind: "worktree" } : { kind: "branch", branch: entry.branch }} isSplit={mode === "split"} version={row.changed_at} />}
             {shown && shown.rows.length > 0 && <div className="sd-body"><DiffView rows={shown.rows} headers={shown.headers} mode={mode} labels={LABELS} owners={owners} folds={shown.review && foldsOf(shown.review, entry?.branch === undefined ? { kind: "worktree" } : { kind: "branch", branch: entry.branch }, expansions)} cards={cards.size ? new Map([...cards].map(([at, nodes]): [number, ReactNode] => [at, <div className="rv-inline">{nodes}</div>])) : NO_CARDS} onComment={canComment ? (index) => comment(index) : undefined}
               span={range ? { ...range, head: selection!.head } : block && { ...block, head: block.first }} onPick={pick} /></div>}
           </div>
         </section>
-      </div>
-    </dialog>
+    </div>
   );
 }

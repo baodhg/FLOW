@@ -41,7 +41,7 @@ export function usePullWatch({ worktree, data, branches }: LocalChangesState): W
     if (!key) return stay;
     return pulls.watch(key, stamp, () => pollPullRequest(worktree), (found, attempt) => isUnsettled(found, ahead ? null : head, attempt), onChange);
   }, [worktree, key, stamp]);
-  const shown = useSyncExternalStore(subscribe, () => (key ? pulls.of(key) : NOTHING));
+  const shown = useSyncExternalStore(subscribe, () => (key ? pulls.of(key) : NOTHING), () => NOTHING);
   return shown.value && shown.value.branch !== branch ? NOTHING : shown;
 }
 
@@ -52,5 +52,5 @@ export function useCommitChecks({ worktree, data }: LocalChangesState, commits: 
     const read = (known: CommitStates | undefined, attempt: number) => readMissingChecks((chunk) => readCommitChecks(worktree, chunk), commits.map(({ id }) => id), known, attempt);
     return checks.watch(worktree, stamp, read, (states) => [...states.values()].includes("running"), onChange);
   }, [worktree, stamp]);
-  return useSyncExternalStore(subscribe, () => checks.of(worktree));
+  return useSyncExternalStore(subscribe, () => checks.of(worktree), () => NOTHING);
 }

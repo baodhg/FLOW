@@ -12,7 +12,7 @@ import { count, exactTime, shortAge } from "../format";
 import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CopyIcon, DiffView, IconButton, InlineIcon, PlusIcon, SegmentedControl, SplitIcon, UndoIcon, WrapIcon } from "../kit";
 import type { DiffMode } from "../kit";
 import { ImageDiff } from "./ImageDiff";
-import { Question } from "./LocalChanges";
+import { Question } from "./Question";
 import { LineCounts, OmittedMark, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 import { useAnswer } from "./useReview";
@@ -22,7 +22,7 @@ import { useHiddenFiles } from "./useHiddenFiles";
 import { CheckMark } from "./PullParts";
 import type { LocalChangesState } from "./useLocalChanges";
 import { useCommitChecks } from "./usePullWatch";
-import "./sessionDiffDialog.css";
+import "./gitDialog.css";
 import "./historyDialog.css";
 
 const PAGE = 100;

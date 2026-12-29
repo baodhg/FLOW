@@ -1,45 +1,41 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { failureReason, readFileDiff } from "../core";
 import type { FileVersion } from "../core";
 import { blocksOf } from "../diffAuthors";
 import { count } from "../format";
-import { BranchIcon, Button, ChevronDownIcon, CloseIcon, DiffView, EyeOffIcon, IconButton, InlineIcon, MinusIcon, OpenFileIcon, PlusIcon, SplitIcon, TrashIcon } from "../kit";
+import { Button, ChevronDownIcon, CloseIcon, DiffView, EyeOffIcon, IconButton, InlineIcon, MinusIcon, OpenFileIcon, PlusIcon, SplitIcon, TrashIcon } from "../kit";
 import type { DiffMode } from "../kit";
 import { isImage, isSubmodule } from "../diffKinds";
 import { isLoadable, unreadTip } from "../omitted";
 import { canIgnore, isUntracked, linesPick, nearestKey, wholePick } from "../localChanges";
 import { ImageDiff } from "./ImageDiff";
-import { LocalChanges, Question } from "./LocalChanges";
+import { LocalChanges } from "./LocalChanges";
+import { Question } from "./Question";
 import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 import { foldsOf, useExpansions } from "./useExpansions";
 import { useAnswer } from "./useReview";
+import { isGitKey, isStepKey } from "./useStepKeys";
 import type { FilePlaces } from "./useFileMenu";
 import type { LocalChangesState } from "./useLocalChanges";
-import "./sessionDiffDialog.css";
 
 const LABELS = { comment: "", redacted: "đã che", redactedReason: "Có thể chứa secret" };
 const NO_CARDS = new Map<number, ReactNode>();
 
-export interface ChangeView extends FilePlaces {
-  modelServer: string;
+interface Props extends FilePlaces {
   mode: DiffMode;
   onMode: (mode: DiffMode) => void;
-}
-
-interface Props extends Omit<ChangeView, "modelServer"> {
   state: LocalChangesState;
   opened: string | undefined;
   onOpen: (key: string) => void;
   onClose: () => void;
-  notice?: ReactNode;
-  left?: string[];
+  bar: ReactNode;
+  children: ReactNode;
 }
 
-export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mode, onMode, ...places }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
+export function ChangeDiff({ state, opened, onOpen, onClose, bar, children, mode, onMode, ...places }: Props) {
+  const frame = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const landing = useRef<"first" | "last">("first");
   const seat = useRef<{ side: "staged" | "unstaged"; at: number }>({ side: "unstaged", at: 0 });
@@ -69,10 +65,8 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
   const mark = block && `${rows[block.first]!.oldNumber}:${rows[block.first]!.newNumber}`;
 
   useEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
+    const element = frame.current!;
     (element.querySelector<HTMLElement>(".rv-file[aria-current] > button") ?? element.querySelector("textarea"))?.focus();
-    return () => element.close();
   }, []);
   useEffect(() => {
     if (!document.activeElement || document.activeElement === document.body) stage.current?.focus({ preventScroll: true });
@@ -120,8 +114,9 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
   const apply = () => target && !isBlocked && void (isStaged ? state.unstage : state.stage)([target]);
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (isGitKey(event)) return;
     event.stopPropagation();
-    if ((event.key.toLowerCase() === "g" && (event.metaKey || event.ctrlKey)) || event.key === "F4") {
+    if (isStepKey(event)) {
       event.preventDefault();
       step(event.shiftKey ? -1 : 1);
     } else if (event.key === "Enter" && event.target === stage.current) {
@@ -129,18 +124,15 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
       apply();
     } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && (event.target as Element).closest(".lc-file")) {
       event.preventDefault();
-      if (move(event.key === "ArrowDown" ? 1 : -1)) requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>(".rv-file[aria-current] > button")?.focus());
+      if (move(event.key === "ArrowDown" ? 1 : -1)) requestAnimationFrame(() => frame.current?.querySelector<HTMLElement>(".rv-file[aria-current] > button")?.focus());
     }
   };
   const canOpen = entry && !hiddenPath && source?.status !== "deleted" && !isSubmodule(source);
   const lineAt = block && rows.slice(block.first).find(({ newNumber }) => newNumber !== undefined)?.newNumber;
-  return createPortal(
-    <dialog ref={dialog} className="sd-dialog" aria-label="Thay đổi chưa commit" onCancel={(event) => { event.preventDefault(); onClose(); }} onKeyDown={onKeyDown}
-      onClick={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="sd-frame">
+  return (
+    <div ref={frame} className="sd-frame" onKeyDown={onKeyDown}>
         <header className="sd-head">
-          <BranchIcon />
-          <strong>{data?.branch ?? "HEAD tách rời"}</strong>
+          {bar}
           <i />
           {blocks.length > 0 && <span role="status" className="sd-position" aria-label={`Thay đổi ${Math.min(position, blocks.length - 1) + 1} trong ${blocks.length}`}>{count(Math.min(position, blocks.length - 1) + 1)}/{count(blocks.length)}</span>}
           <IconButton label="Thay đổi trước" shortcut="⇧⌘G" className="rv-prev" onClick={() => step(-1)}><ChevronDownIcon /></IconButton>
@@ -148,7 +140,7 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
           <IconButton label={mode === "inline" ? "Xem hai bên" : "Xem một cột"} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>{mode === "inline" ? <SplitIcon /> : <InlineIcon />}</IconButton>
           <IconButton label="Đóng" shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
         </header>
-        <nav className="sd-list" aria-label="Thay đổi chưa commit"><LocalChanges state={state} mode={mode} onMode={onMode} opened={opened} onOpen={onOpen} places={places} onLeave={onClose} notice={notice} left={left} /></nav>
+        <nav className="sd-list" aria-label="Thay đổi chưa commit"><LocalChanges state={state} opened={opened} onOpen={onOpen} places={places} onLeave={onClose}>{children}</LocalChanges></nav>
         <section className="sd-file" aria-label={entry?.path ?? "Tệp"}>
           {entry && <header>
             {source ? <StatusLetter file={source} /> : entry.omitted?.status && <StatusLetter file={{ status: entry.omitted.status, old_path: null }} />}
@@ -173,8 +165,6 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
               onPick={(index, keepAnchor) => entry?.file && setSelection((before) => ({ anchor: keepAnchor && before && rows[before.anchor]?.hunk === rows[index]?.hunk ? before.anchor : index, head: index }))} /></div>}
           </div>
         </section>
-      </div>
-    </dialog>,
-    document.querySelector(".fl-root") ?? document.body,
+    </div>
   );
 }

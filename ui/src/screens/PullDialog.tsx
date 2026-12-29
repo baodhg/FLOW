@@ -5,13 +5,13 @@ import type { Check, CheckStep, MergeMethod, PullRequest, PullRequests } from ".
 import { count } from "../format";
 import { BranchIcon, Button, ChevronDownIcon, CloseIcon, CommitIcon, IconButton, MenuButton, MergeIcon, OpenFileIcon, PullRequestIcon, RefreshIcon, SendIcon } from "../kit";
 import { BLOCK_LABELS, METHOD_LABELS, STATE_LABELS, VERDICT_LABELS, byWorkflow, checkProgress, createBlocker, draftOf, isUnfinished, mergeBlocker, mergeWarnings, phaseOf, secondsOf } from "../pullRequest";
-import { Question } from "./LocalChanges";
+import { Question } from "./Question";
 import { LineCounts } from "./ReviewFiles";
 import { CheckMark, PhaseMark, Progress } from "./PullParts";
 import { PullTalk } from "./PullTalk";
 import { keepPull, usePullWatch } from "./usePullWatch";
 import type { LocalChangesState } from "./useLocalChanges";
-import "./sessionDiffDialog.css";
+import "./gitDialog.css";
 import "./pullDialog.css";
 
 const drafts = new Map<string, { title: string; body: string }>();
