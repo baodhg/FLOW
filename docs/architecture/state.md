@@ -95,7 +95,7 @@ Desk ghi tệp của mình cạnh `settings.json`, trong thư mục cấu hình 
 |---|---|---|---|
 | `desk/src/settings.rs` | `settings.json` | Mọi cài đặt | Người dùng đổi |
 | `desk/src/inbox.rs` | `inbox.json` | 200 mục hộp tin gần nhất | Mục mới đẩy mục cũ nhất ra và đếm |
-| `desk/src/agent_hooks.rs` | `agent-hooks.jsonl` | Tín hiệu hook của các phiên | Desk mở; tệp vượt 1 MiB |
+| `desk/src/agent_hooks.rs` | `agent-hooks.jsonl` | Tín hiệu hook của các phiên | Desk mở mà không còn agent nào chạy; tệp vượt 1 MiB |
 | `desk/src/mcp_delivery.rs` | `mcp-sessions/` | Server MCP của từng phiên | Phiên dừng; tệp sót được dọn khi Desk mở |
 | `desk/src/agent_sandbox.rs` | `flow-agent-<pid>-<số>` trong thư mục tạm của hệ thống | Tệp tạm của từng phiên | Phiên dừng; Desk bị buộc thoát thì thư mục còn sót |
 | `src/handoff_store.rs` | `~/.flow-local/handoffs` | Bản bàn giao theo repo và nhiệm vụ | Người dùng xoá |
@@ -111,4 +111,4 @@ Desk ghi tệp của mình cạnh `settings.json`, trong thư mục cấu hình 
 | `inbox` | `desk/src/inbox.rs` |
 | `interface`, `update_checks`, `pull_watch`, `usage_sources` | `desk/src/settings.rs` |
 
-`SettingsFile::change` xếp lượt các lần ghi trong một Desk. Hai Desk mở cùng lúc không khoá nhau: lần ghi sau có thể đè thay đổi của lần trước, và Desk mở sau xoá trắng `agent-hooks.jsonl`.
+`SettingsFile::change` xếp lượt các lần ghi trong một Desk. Hai Desk mở cùng lúc không khoá nhau: lần ghi sau có thể đè thay đổi của lần trước. Desk mở sau không xoá `agent-hooks.jsonl` khi Desk kia còn terminal hoặc agent.
