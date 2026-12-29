@@ -180,12 +180,25 @@ fn adopt_at(socket: &Path) -> Result<Option<(Claim, Vec<Listed>)>, TerminalError
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error.into()),
     };
+    let found = claim_and_list(socket, stream);
+    let is_retired = !matches!(found, Ok((Claim::Held(_), _))) && !socket.exists();
+    if is_retired {
+        Ok(None)
+    } else {
+        found.map(Some)
+    }
+}
+
+fn claim_and_list(
+    socket: &Path,
+    stream: UnixStream,
+) -> Result<(Claim, Vec<Listed>), TerminalError> {
     let claim = Client::claim(socket.to_owned(), stream)?;
     let listed = match &claim {
         Claim::Held(client) => client.ask(&Request::List)?,
         _ => Vec::new(),
     };
-    Ok(Some((claim, listed)))
+    Ok((claim, listed))
 }
 
 pub(crate) fn prepare(folder: &Path) -> io::Result<()> {
