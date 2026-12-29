@@ -55,6 +55,7 @@ const localChanges = (worktree: string): LocalChanges => ({
   unstaged: localReport(worktree, [oneLine("src/settings.ts", "timeout: 30,", "timeout: 60,")], [{ path: "Cargo.lock", reason: "lock_or_minified", status: "modified", added: 14, removed: 6 }, { path: ".env", reason: "sensitive_path", status: "untracked", added: null, removed: null }]),
   stamps: { "src/settings.ts": "1", "Cargo.lock": "1", ".env": "1" },
   secrets: [{ path: ".env", is_tracked: false }],
+  is_settled: true,
 });
 
 interface Channel<Message> {

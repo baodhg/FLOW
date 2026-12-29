@@ -19,6 +19,8 @@ pub(crate) const LOCAL_LIMIT: Duration = Duration::from_secs(30);
 pub(crate) const HOOK_LIMIT: Duration = Duration::from_secs(600);
 const MAX_ASIDE_NAME: usize = 200;
 const MARKER_SIZE: usize = 7;
+const READINGS: usize = 3;
+const READING_PATIENCE: Duration = Duration::from_secs(1);
 const MAX_REASON_BYTES: usize = 8 * 1024;
 const MAX_PATCH_BYTES: usize = 8 * 1024 * 1024;
 
@@ -47,6 +49,7 @@ pub struct Changes {
     pub unstaged: DiffReport,
     pub stamps: BTreeMap<String, String>,
     pub secrets: Vec<ExposedSecret>,
+    pub is_settled: bool,
 }
 
 type NumberedLines = BTreeSet<(usize, String)>;
@@ -97,6 +100,26 @@ enum Direction {
 }
 
 pub fn changes(worktree: &Path) -> Result<Changes> {
+    let top = top_of(worktree)?;
+    let started = Instant::now();
+    let mut before = Listing::read(&top)?;
+    let mut attempt = 1;
+    loop {
+        let found = changes_at(worktree, &before);
+        let after = Listing::read(&top)?;
+        let is_settled = after == before;
+        if is_settled || attempt == READINGS || started.elapsed() > READING_PATIENCE {
+            return found.map(|found| Changes {
+                is_settled,
+                ..found
+            });
+        }
+        before = after;
+        attempt += 1;
+    }
+}
+
+fn changes_at(worktree: &Path, listing: &Listing) -> Result<Changes> {
     thread::scope(|scope| {
         let staged = scope.spawn(|| {
             let revision = staged_revision(worktree, None)?;
@@ -106,26 +129,20 @@ pub fn changes(worktree: &Path) -> Result<Changes> {
                 diff_between(worktree, "HEAD", "HEAD", &sides, false)?,
             ))
         });
-        let unstaged = scope.spawn(|| {
-            let stamps = stamps(worktree)?;
-            let diff = diff_between(worktree, "index", "index", &[], true)?;
-            Result::Ok((stamps, diff))
-        });
+        let unstaged = scope.spawn(|| diff_between(worktree, "index", "index", &[], true));
         let secrets = scope.spawn(|| exposed_secrets(worktree));
-        let place = placement(worktree)?;
         let is_pushed = is_pushed(worktree)?;
-        let pending = pending(worktree)?;
         let rebasing = rebased_branch(worktree);
+        let place = placement(&listing.entries);
         let (revision, staged) = finish(staged)?;
-        let (stamps, unstaged) = finish(unstaged)?;
         Ok(Changes {
             is_pushed,
-            pending,
+            pending: listing.pending,
             rebasing,
             staged_revision: place.conflicts.is_empty().then_some(revision),
             staged,
-            unstaged,
-            stamps,
+            unstaged: finish(unstaged)?,
+            stamps: listing.unstaged_stamps(),
             secrets: finish(secrets)?,
             branch: place.branch,
             head: place.head,
@@ -133,6 +150,7 @@ pub fn changes(worktree: &Path) -> Result<Changes> {
             ahead: place.ahead,
             behind: place.behind,
             conflicts: place.conflicts,
+            is_settled: false,
         })
     })
 }
@@ -153,40 +171,59 @@ struct Placement {
     conflicts: Vec<String>,
 }
 
-fn placement(worktree: &Path) -> Result<Placement> {
-    let status = read(
-        worktree,
-        &[
-            "status",
-            "--porcelain=v2",
-            "--branch",
-            "--untracked-files=no",
-            "-z",
-        ],
-    )?;
+fn placement(entries: &[Entry]) -> Placement {
     let mut found = Placement::default();
-    for entry in status.split_terminator('\0') {
-        if let Some(name) = entry.strip_prefix("# branch.head ") {
+    for Entry { text, path, .. } in entries {
+        if let Some(name) = text.strip_prefix("# branch.head ") {
             found.branch = (name != "(detached)").then(|| name.to_owned());
-        } else if let Some(commit) = entry.strip_prefix("# branch.oid ") {
+        } else if let Some(commit) = text.strip_prefix("# branch.oid ") {
             found.head = (commit != "(initial)").then(|| commit.to_owned());
-        } else if let Some(name) = entry.strip_prefix("# branch.upstream ") {
+        } else if let Some(name) = text.strip_prefix("# branch.upstream ") {
             found.upstream = Some(name.to_owned());
-        } else if let Some(counts) = entry.strip_prefix("# branch.ab ") {
+        } else if let Some(counts) = text.strip_prefix("# branch.ab ") {
             let mut counts = counts
                 .split(' ')
                 .map(|count| count[1..].parse().unwrap_or(0));
             found.ahead = counts.next().unwrap_or(0);
             found.behind = counts.next().unwrap_or(0);
-        } else if entry.starts_with("u ") {
-            found
-                .conflicts
-                .extend(entry.splitn(11, ' ').nth(10).map(str::to_owned));
+        } else if text.starts_with("u ") {
+            found.conflicts.extend(path.clone());
         }
     }
-    Ok(found)
+    found
 }
 
+#[derive(PartialEq)]
+struct Listing {
+    entries: Vec<Entry>,
+    stamps: Vec<Option<String>>,
+    pending: Option<Pending>,
+}
+
+impl Listing {
+    fn read(top: &Path) -> Result<Self> {
+        let entries = entries(top)?;
+        let stamps = entries
+            .iter()
+            .map(|entry| entry.path.as_ref().map(|path| stamp(top, path)))
+            .collect();
+        Ok(Self {
+            entries,
+            stamps,
+            pending: pending(top)?,
+        })
+    }
+
+    fn unstaged_stamps(&self) -> BTreeMap<String, String> {
+        let stamped = self.entries.iter().zip(&self.stamps);
+        stamped
+            .filter(|(entry, _)| entry.is_unstaged)
+            .filter_map(|(entry, stamp)| Some((entry.path.clone()?, stamp.clone()?)))
+            .collect()
+    }
+}
+
+#[derive(PartialEq)]
 struct Entry {
     text: String,
     path: Option<String>,
@@ -241,17 +278,6 @@ fn stamp(top: &Path, path: &str) -> String {
     ]
     .map(|part| part.to_string())
     .join(":")
-}
-
-fn stamps(worktree: &Path) -> Result<BTreeMap<String, String>> {
-    let top = top_of(worktree)?;
-    let changed = entries(&top)?.into_iter().filter(|entry| entry.is_unstaged);
-    let stamped = changed.filter_map(|entry| {
-        let path = entry.path?;
-        let stamp = stamp(&top, &path);
-        Some((path, stamp))
-    });
-    Ok(stamped.collect())
 }
 
 fn top_of(worktree: &Path) -> Result<PathBuf> {

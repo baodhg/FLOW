@@ -191,6 +191,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `Changes.pending` | chuỗi hoặc null | Việc đang dở: `merge`, `rebase`, `cherry_pick` hoặc `revert` |
 | `Changes.rebasing` | chuỗi hoặc null | Nhánh đang được rebase; khi đó `branch` là null |
 | `Changes.conflicts` | danh sách chuỗi | Tệp còn xung đột |
+| `Changes.is_settled` | boolean | Mọi phần của `Changes` thuộc cùng một thời điểm; false khi cây còn đổi qua ba lượt đọc hoặc quá một giây, khi đó Desk đọc lại |
 | `Conflicts.operation` | chuỗi hoặc null | Như `Changes.pending`; null khi xung đột do pop stash. Lệnh `read_conflicts` trả kèm `agents` theo tệp: mã phiên có dòng ở `current` và `incoming` |
 | `Conflicts.current` | `ConflictEnd` | Bên đang nhận; khi rebase là nhánh đích |
 | `Conflicts.incoming` | `ConflictEnd` | Bên được đưa vào; khi rebase là nhánh đang được rebase |

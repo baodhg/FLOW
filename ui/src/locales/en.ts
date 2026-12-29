@@ -683,6 +683,7 @@ export const en = {
   deleteAnywayLocalChanges: "Delete anyway",
   continueAnyway: "Continue anyway",
   cancelLocalChanges: "Cancel",
+  filesStillChanging: "Files are changing, reading again",
   noUncommittedChanges: "No uncommitted changes",
   discardedFiles: "Discarded {files}",
   deletedTarget: "Deleted {target}",
