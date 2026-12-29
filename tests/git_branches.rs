@@ -2,7 +2,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-use flow_local::git_branches::{ConflictSide, GitAction, GitOutcome, branches};
+use flow_local::git_branches::{GitAction, GitOutcome, branches};
+use flow_local::git_conflicts::{ConflictSide, Solution, conflict};
 use flow_local::git_write::{Pending, Pick, Writer, changes};
 use tempfile::TempDir;
 
@@ -50,6 +51,14 @@ impl Repo {
 
     fn text(&self, path: &str) -> String {
         fs::read_to_string(self.root.join(path)).unwrap()
+    }
+
+    fn resolve(&self, side: ConflictSide) -> Result<(), String> {
+        let said = |error: flow_local::error::Error| error.to_string();
+        let shown = conflict(&self.root, "a.txt").map_err(said)?;
+        let writer = Writer::open(&self.root, &[]).unwrap();
+        let done = writer.resolve("a.txt", &shown.revision, &Solution::Side { side });
+        done.map(drop).map_err(said)
     }
 
     fn act(&self, action: GitAction) -> Result<GitOutcome, String> {
@@ -163,11 +172,7 @@ fn merge_xung_đột_thì_chọn_bản_rồi_tiếp_tục_hoặc_huỷ() {
     assert_eq!(repo.text("a.txt"), "chính\n");
 
     assert_eq!(repo.act(merge()), Ok(GitOutcome::Conflicted));
-    let resolve = GitAction::Resolve {
-        path: "a.txt".to_owned(),
-        side: ConflictSide::Incoming,
-    };
-    assert_eq!(repo.act(resolve), Ok(GitOutcome::Done));
+    repo.resolve(ConflictSide::Incoming).unwrap();
     assert_eq!(repo.text("a.txt"), "bên\n");
     assert_eq!(repo.act(GitAction::Continue), Ok(GitOutcome::Done));
     assert_eq!(changes(&repo.root).unwrap().pending, None);
@@ -185,25 +190,15 @@ fn xung_đột_sửa_và_xoá_thì_chọn_bản_đã_xoá_là_xoá_tệp() {
     let merge = || GitAction::Merge {
         branch: "bên".to_owned(),
     };
-    let resolve = |side| GitAction::Resolve {
-        path: "a.txt".to_owned(),
-        side,
-    };
     assert_eq!(repo.act(merge()), Ok(GitOutcome::Conflicted));
-    assert_eq!(
-        repo.act(resolve(ConflictSide::Current)),
-        Ok(GitOutcome::Done)
-    );
+    repo.resolve(ConflictSide::Current).unwrap();
     assert!(!repo.root.join("a.txt").exists());
     assert!(changes(&repo.root).unwrap().conflicts.is_empty());
-    assert!(repo.act(resolve(ConflictSide::Current)).is_err());
+    assert!(repo.resolve(ConflictSide::Current).is_err());
     assert_eq!(repo.act(GitAction::Abort), Ok(GitOutcome::Done));
 
     assert_eq!(repo.act(merge()), Ok(GitOutcome::Conflicted));
-    assert_eq!(
-        repo.act(resolve(ConflictSide::Incoming)),
-        Ok(GitOutcome::Done)
-    );
+    repo.resolve(ConflictSide::Incoming).unwrap();
     assert_eq!(repo.text("a.txt"), "bên\n");
     assert_eq!(repo.act(GitAction::Continue), Ok(GitOutcome::Done));
 }

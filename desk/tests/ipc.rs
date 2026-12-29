@@ -562,6 +562,18 @@ fn stage_commit_bỏ_và_hoàn_tác_chỉ_trong_cây_của_thư_mục_đang_mở
     );
     assert!(desk.call("undo_discard", undo).is_err());
 
+    let list = desk
+        .call("read_conflicts", json!({ "worktree": "repo" }))
+        .unwrap();
+    assert_eq!(list["data"]["files"], json!([]));
+    assert_eq!(list["data"]["current"]["branch"], "main");
+    let calm = json!({ "worktree": "repo", "path": "src/a.ts" });
+    assert!(desk.call("read_conflict", calm).is_err());
+    let solution = json!({ "kind": "hunks", "takes": [] });
+    let calm =
+        json!({ "worktree": "repo", "path": "src/a.ts", "revision": "", "solution": solution });
+    assert!(desk.call("resolve_conflict", calm).is_err());
+
     for path in ["../a.ts", "/etc/hosts", "missing.ts"] {
         let place = json!({ "worktree": "repo", "path": path });
         assert!(desk.call("reveal_file", place).is_err(), "{path}");

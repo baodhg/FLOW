@@ -48,7 +48,7 @@ export function restoreOf(action: GitAction, { local, stashes }: Branches): Rest
 
 const DOING: Record<GitAction["kind"], string> = {
   switch: "Đang đổi nhánh", create_branch: "Đang tạo nhánh", merge: "Đang merge", rebase: "Đang rebase", cherry_pick: "Đang cherry-pick", revert: "Đang revert", continue: "Đang continue", abort: "Đang abort",
-  resolve: "Đang resolve", stash: "Đang stash", unstash: "Đang pop stash", fetch: "Đang fetch", pull: "Đang pull", push: "Đang push", sync: "Đang sync",
+  stash: "Đang stash", unstash: "Đang pop stash", fetch: "Đang fetch", pull: "Đang pull", push: "Đang push", sync: "Đang sync",
   delete_branch: "Đang xoá nhánh", restore_branch: "Đang khôi phục nhánh", drop_stash: "Đang drop stash", restore_stash: "Đang khôi phục stash",
 };
 export const doingLabel = ({ kind }: GitAction) => DOING[kind];

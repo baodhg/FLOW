@@ -430,6 +430,10 @@ pub struct WorktreeMembership {
 }
 
 impl WorktreeMembership {
+    pub fn trees(&self) -> impl Iterator<Item = &Path> {
+        self.listed.iter().map(|entry| Path::new(&entry.0))
+    }
+
     pub fn main_tree(&self) -> &Path {
         Path::new(&self.listed[0].0)
     }

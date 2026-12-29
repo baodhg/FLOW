@@ -13,6 +13,7 @@ pub mod exact_search;
 pub mod exposed_secrets;
 pub mod git;
 pub mod git_branches;
+pub mod git_conflicts;
 pub mod git_history;
 pub mod git_ignore;
 pub mod git_write;

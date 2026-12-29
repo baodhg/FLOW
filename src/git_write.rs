@@ -35,6 +35,7 @@ pub struct Changes {
     pub behind: usize,
     pub is_pushed: bool,
     pub pending: Option<Pending>,
+    pub rebasing: Option<String>,
     pub conflicts: Vec<String>,
     pub staged_revision: Option<String>,
     pub staged: DiffReport,
@@ -62,6 +63,7 @@ pub struct Discarded {
     pub path: String,
     before: Option<Kept>,
     after: Option<String>,
+    conflicted_at: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -100,6 +102,7 @@ pub fn changes(worktree: &Path) -> Result<Changes> {
         behind: 0,
         is_pushed: is_pushed(worktree)?,
         pending: pending(worktree)?,
+        rebasing: rebased_branch(worktree),
         conflicts: Vec::new(),
         staged_revision: None,
         staged: diff_between(
@@ -191,6 +194,20 @@ pub(crate) fn pending(worktree: &Path) -> Result<Option<Pending>> {
     Ok(mark.map(|(_, pending)| *pending))
 }
 
+pub(crate) fn git_file(worktree: &Path, name: &str) -> Option<String> {
+    let place = read(worktree, &["rev-parse", "--git-path", name]).ok()?;
+    let text = fs::read_to_string(worktree.join(place.trim_end())).ok()?;
+    Some(text.trim_end().to_owned())
+}
+
+pub(crate) fn rebased_branch(worktree: &Path) -> Option<String> {
+    ["rebase-merge/head-name", "rebase-apply/head-name"]
+        .iter()
+        .find_map(|name| git_file(worktree, name))?
+        .strip_prefix("refs/heads/")
+        .map(str::to_owned)
+}
+
 impl<'a> Writer<'a> {
     pub fn open(worktree: &Path, environment: &'a [(&'a str, &'a str)]) -> Result<Self> {
         let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
@@ -275,6 +292,7 @@ impl<'a> Writer<'a> {
                 path: pick.path.clone(),
                 before,
                 after: self.fingerprint(&pick.path)?,
+                conflicted_at: None,
             });
         }
         Ok(discarded)
@@ -306,30 +324,55 @@ impl<'a> Writer<'a> {
             )?;
         }
         for item in discarded {
-            let path = self.top.join(&item.path);
-            let written = match &item.before {
-                None => match fs::remove_file(&path) {
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                    done => done,
-                },
-                Some(kept) => {
-                    let text = self.run(&["cat-file", "blob", &kept.blob], &[], LOCAL_LIMIT)?;
-                    let mode = if kept.executable { 0o755 } else { 0o644 };
-                    path.parent()
-                        .map_or(Ok(()), fs::create_dir_all)
-                        .and_then(|()| fs::write(&path, text))
-                        .and_then(|()| fs::set_permissions(&path, fs::Permissions::from_mode(mode)))
-                }
-            };
-            written.map_err(|error| {
-                Error::new(
-                    ErrorCode::WorkspaceUnreadable,
-                    format!("cannot restore {}", item.path),
-                )
-                .caused_by(error)
-            })?;
+            if let Some(head) = &item.conflicted_at {
+                self.reopen(&item.path, head)?;
+            }
+            self.put_back(&item.path, item.before.as_ref())?;
         }
         Ok(())
+    }
+
+    fn put_back(&self, path: &str, before: Option<&Kept>) -> Result<()> {
+        let file = self.top.join(path);
+        let written = match before {
+            None => match fs::remove_file(&file) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                done => done,
+            },
+            Some(kept) => {
+                let text = self.run(&["cat-file", "blob", &kept.blob], &[], LOCAL_LIMIT)?;
+                let mode = if kept.executable { 0o755 } else { 0o644 };
+                file.parent()
+                    .map_or(Ok(()), fs::create_dir_all)
+                    .and_then(|()| fs::write(&file, text))
+                    .and_then(|()| fs::set_permissions(&file, fs::Permissions::from_mode(mode)))
+            }
+        };
+        written.map_err(|error| {
+            Error::new(
+                ErrorCode::WorkspaceUnreadable,
+                format!("cannot restore {path}"),
+            )
+            .caused_by(error)
+        })
+    }
+
+    pub(crate) fn replace_conflicted(
+        &self,
+        path: &str,
+        replace: impl FnOnce() -> Result<()>,
+    ) -> Result<Discarded> {
+        let before = self.keep(path)?;
+        if let Err(error) = replace() {
+            self.put_back(path, before.as_ref())?;
+            return Err(error);
+        }
+        Ok(Discarded {
+            path: path.to_owned(),
+            before,
+            after: self.fingerprint(path)?,
+            conflicted_at: Some(self.text(&["rev-parse", "HEAD"])?),
+        })
     }
 
     pub fn commit(

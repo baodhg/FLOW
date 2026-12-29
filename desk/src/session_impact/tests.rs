@@ -748,6 +748,18 @@ fn codex_tự_đổi_nhánh_giữa_lượt_vẫn_giữ_lịch_sử_của_cả_ha
     assert_eq!(report.elsewhere[0].branch, "feat/a");
     assert_eq!(paths(&report.elsewhere[0].files), on_a);
 
+    let trees = [root.clone()];
+    let owners = |branch, text| registry.owners(&trees, branch, PATH, text);
+    assert_eq!(
+        owners("feat/a", Some(FIRST)),
+        BTreeMap::from([(1, vec![1])])
+    );
+    assert_eq!(
+        owners("feat/b", Some("one\nTWO\n")),
+        BTreeMap::from([(1, vec![2])])
+    );
+    assert!(owners("main", Some(BASE)).is_empty());
+
     git(&["add", "."]);
     git(&["commit", "-qm", "b"]);
     git(&["switch", "-q", "feat/a"]);

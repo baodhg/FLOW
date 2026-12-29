@@ -180,7 +180,29 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `Changes.behind` | số nguyên | Số commit của `upstream` chưa có ở đây, theo lần fetch gần nhất |
 | `Changes.is_pushed` | boolean | Commit đang đứng đã nằm ở một nhánh remote, theo lần fetch gần nhất; khi đó không amend được |
 | `Changes.pending` | chuỗi hoặc null | Việc đang dở: `merge`, `rebase`, `cherry_pick` hoặc `revert` |
+| `Changes.rebasing` | chuỗi hoặc null | Nhánh đang được rebase; khi đó `branch` là null |
 | `Changes.conflicts` | danh sách chuỗi | Tệp còn xung đột |
+| `Conflicts.operation` | chuỗi hoặc null | Như `Changes.pending`; null khi xung đột do pop stash. Lệnh `read_conflicts` trả kèm `agents` theo tệp: mã phiên có dòng ở `current` và `incoming` |
+| `Conflicts.current` | `ConflictEnd` | Bên đang nhận; khi rebase là nhánh đích |
+| `Conflicts.incoming` | `ConflictEnd` | Bên được đưa vào; khi rebase là nhánh đang được rebase |
+| `Conflicts.files` | danh sách `ConflictFile` | Tệp còn xung đột và tệp đã resolve trong lần merge hoặc rebase này |
+| `ConflictEnd.branch` | chuỗi hoặc null | Nhánh ở bên đó; null khi không xác định được |
+| `ConflictEnd.commit` | chuỗi hoặc null | Commit ở bên đó |
+| `ConflictFile.path` | chuỗi | Đường dẫn tệp |
+| `ConflictFile.state` | chuỗi | Mã hai chữ của Git: `UU`, `AA`, `DU`, `UD`, `AU`, `UA` hoặc `DD` |
+| `ConflictFile.is_resolved` | boolean | Đã resolve |
+| `Conflict.path` | chuỗi | Đường dẫn tệp |
+| `Conflict.revision` | chuỗi | Mã SHA-256 của tệp và các bản trong index, gửi lại khi resolve |
+| `Conflict.hunks` | danh sách `ConflictHunk` | Từng khối xung đột. Lệnh `read_conflict` trả kèm `agents` theo cùng thứ tự: mã phiên của hai bên |
+| `Conflict.change` | `DiffReport` hoặc null | Phần bên còn tệp đã đổi, khi bên kia không có tệp |
+| `Conflict.skipped` | chuỗi hoặc null | Lý do không hiện nội dung; chỉ chọn được một bên |
+| `ConflictHunk.before` | danh sách chuỗi | Tối đa ba dòng trước khối |
+| `ConflictHunk.current` | `HunkSide` | Phần của bên đang nhận |
+| `ConflictHunk.incoming` | `HunkSide` | Phần của bên được đưa vào |
+| `ConflictHunk.after` | danh sách chuỗi | Tối đa ba dòng sau khối |
+| `ConflictHunk.redacted_lines` | số nguyên | Số dòng đã che; lớn hơn 0 thì không gõ tay được |
+| `HunkSide.first_line` | số nguyên hoặc null | Dòng đầu trong bản của bên đó; null khi bên đó trống hoặc không tìm thấy |
+| `HunkSide.lines` | danh sách chuỗi | Các dòng của bên đó |
 | `Changes.staged_revision` | chuỗi hoặc null | Mã SHA-256 của `HEAD` và nội dung đã stage, gửi lại khi commit; null khi còn xung đột |
 | `Changes.staged` | `DiffReport` | Phần đã stage so với `HEAD` |
 | `Changes.unstaged` | `DiffReport` | Phần chưa stage, gồm tệp chưa theo dõi |
@@ -714,7 +736,8 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `place` của `create_agent_session` | `kind` là `new_worktree`, kèm `name` và `base`, hoặc `here` để chạy trong cây có sẵn |
 | `mode`, `branch` của `read_diff` | `mode` là một giá trị của `DiffMode`; `branch` là tên nhánh cục bộ, vắng thì đọc cây đang có |
 | `picks` của `stage_changes`, `unstage_changes`, `discard_changes` | Mỗi mục có `path`, `old_path` và `lines`; `lines` null là cả tệp, ngược lại `removed` và `added` là các cặp số dòng và nội dung |
-| `id` của `undo_discard` | Mã lần bỏ do `discard_changes` trả về |
+| `id` của `undo_discard` | Mã do `discard_changes` hoặc `resolve_conflict` trả về |
+| `path`, `revision`, `solution` của `resolve_conflict` | Tệp, `Conflict.revision` vừa xem và cách giải quyết: `hunks` kèm `takes` cho từng khối (`current`, `incoming`, `both` hoặc `text`), hoặc `side` cho cả tệp |
 | `message`, `branch`, `staged_revision`, `picks`, `amend` của `commit_changes` | Nội dung commit, nhánh và mã nội dung đã stage người dùng vừa xem; `picks` là phần stage thêm ngay trước khi commit, rỗng thì commit đúng phần đã stage; `amend` là sửa commit cuối, `message` rỗng thì giữ nội dung cũ |
 | `action`, `branch`, `confirmed` của `run_git_action` | Việc cần làm theo `kind`, nhánh người dùng vừa xem, và đã xác nhận khi có agent đang chạy hay chưa. Trả `state` là `done`, `conflicted`, `agents_running` kèm `agents`, hoặc `loses_commits` kèm `commits` là số commit chỉ có ở nhánh sắp xoá |
 | `path`, `limit`, `all_branches` của `read_history` | Đường dẫn cần lọc hoặc null, số commit tối đa cần đọc (trần 2.000), và có đọc mọi nhánh cục bộ và remote hay chỉ nhánh đang đứng |
