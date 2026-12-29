@@ -49,7 +49,7 @@ const pullRequests = (worktree: string): PullRequests => ({
   },
 });
 const localChanges = (worktree: string): LocalChanges => ({
-  branch: branchName(worktree), head: "eb19188", upstream: "origin/main", ahead: 2, behind: 1, is_pushed: false, pending: null, conflicts: [], staged_revision: "preview",
+  branch: branchName(worktree), head: "eb19188", upstream: "origin/main", ahead: 2, behind: 1, is_pushed: false, pending: null, rebasing: null, conflicts: [], staged_revision: "preview",
   staged: localReport(worktree, [oneLine("src/login.ts", "return retry(3);", "return retry(5);")]),
   unstaged: localReport(worktree, [oneLine("src/settings.ts", "timeout: 30,", "timeout: 60,")], [{ path: "Cargo.lock", reason: "lock_or_minified", status: "modified", added: 14, removed: 6 }, { path: ".env", reason: "sensitive_path", status: "untracked", added: null, removed: null }]),
   secrets: [{ path: ".env", is_tracked: false }],
@@ -421,6 +421,9 @@ const handlers: Record<string, Handler> = {
   discard_changes: () => 1,
   ignore_files: () => null,
   undo_discard: () => null,
+  read_conflicts: () => success({ operation: null, current: { branch: "main", commit: null }, incoming: { branch: null, commit: null }, files: [], agents: {} }),
+  read_conflict: ({ path }) => success({ path: String(path), revision: "1", hunks: [], change: null, skipped: null, agents: [] }),
+  resolve_conflict: () => 1,
   draft_commit_message: () => ({ message: "feat(login): thử lại khi máy chủ bận", unread: ["Cargo.lock"] }),
   stop_commit_draft: () => null,
   commit_changes: () => "eb19188",

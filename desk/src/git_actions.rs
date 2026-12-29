@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -10,6 +10,7 @@ use flow_local::commit_draft::{self, CommitDraft};
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::git::{self, DiffReport};
 use flow_local::git_branches::{self, Branches, GitAction, GitOutcome};
+use flow_local::git_conflicts::{self, Conflict, ConflictEnd, Conflicts, Solution};
 use flow_local::git_history::{self, Blame, CommitDetail, FileText, FileVersion, History};
 use flow_local::git_write::{self, Changes, Discarded, Pick, Writer};
 use flow_local::output::Success;
@@ -392,6 +393,144 @@ pub fn reveal_file(
         let file = git_history::file_on_disk(&folder, &path)?;
         system_open(&["-R", &file.to_string_lossy()])
     })
+}
+
+#[derive(Default, Serialize)]
+pub struct SideAgents {
+    current: Vec<u64>,
+    incoming: Vec<u64>,
+}
+
+#[derive(Serialize)]
+pub struct ShownConflicts {
+    #[serde(flatten)]
+    found: Conflicts,
+    agents: BTreeMap<String, SideAgents>,
+}
+
+#[derive(Serialize)]
+pub struct ShownConflict {
+    #[serde(flatten)]
+    found: Conflict,
+    agents: Vec<SideAgents>,
+}
+
+type Owners = BTreeMap<u64, Vec<usize>>;
+
+fn trees_of(folder: &Path) -> Result<Vec<PathBuf>> {
+    let found = git::worktree_membership(folder, ".")?;
+    let trees = found.trees().filter_map(|tree| tree.canonicalize().ok());
+    Ok(trees.collect())
+}
+
+fn conflict_owners(
+    agents: &AgentRuntime,
+    (folder, trees): (&Path, &[PathBuf]),
+    ends: [&ConflictEnd; 2],
+    path: &str,
+) -> [Owners; 2] {
+    let texts = git_conflicts::side_texts(folder, path);
+    let impacts = agents.supervisor.impacts();
+    let owners = |at: usize| {
+        let branch = ends[at].branch.as_deref();
+        let text = texts[at].as_deref();
+        branch.map_or_else(Owners::new, |branch| {
+            impacts.owners(trees, branch, path, text)
+        })
+    };
+    [owners(0), owners(1)]
+}
+
+fn within(owners: &Owners, side: &git_conflicts::HunkSide) -> Vec<u64> {
+    let Some(first) = side.first_line else {
+        return Vec::new();
+    };
+    let shown = first..first + side.lines.len();
+    let held = owners
+        .iter()
+        .filter(|(_, lines)| lines.iter().any(|line| shown.contains(line)));
+    held.map(|(session, _)| *session).collect()
+}
+
+#[tauri::command(async)]
+pub fn read_conflicts(
+    worktree: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Success<ShownConflicts>> {
+    answer("read_conflicts", |request| {
+        let folder = folder_of(&selection, &agents, &worktree)?;
+        let found = git_conflicts::conflicts(&folder)?;
+        let trees = trees_of(&folder)?;
+        let open = found.files.iter().filter(|file| !file.is_resolved);
+        let mut sides = BTreeMap::new();
+        for file in open {
+            let ends = [&found.current, &found.incoming];
+            let [current, incoming] = conflict_owners(&agents, (&folder, &trees), ends, &file.path);
+            let shown = SideAgents {
+                current: current.into_keys().collect(),
+                incoming: incoming.into_keys().collect(),
+            };
+            sides.insert(file.path.clone(), shown);
+        }
+        Ok(Success {
+            data: ShownConflicts {
+                found,
+                agents: sides,
+            },
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn read_conflict(
+    worktree: String,
+    path: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Success<ShownConflict>> {
+    answer("read_conflict", |request| {
+        let folder = folder_of(&selection, &agents, &worktree)?;
+        let found = git_conflicts::conflict(&folder, &path)?;
+        let listed = git_conflicts::conflicts(&folder)?;
+        let ends = [&listed.current, &listed.incoming];
+        let trees = trees_of(&folder)?;
+        let [current, incoming] = conflict_owners(&agents, (&folder, &trees), ends, &path);
+        let hunks = found.hunks.iter().map(|hunk| SideAgents {
+            current: within(&current, &hunk.current),
+            incoming: within(&incoming, &hunk.incoming),
+        });
+        Ok(Success {
+            data: ShownConflict {
+                agents: hunks.collect(),
+                found,
+            },
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
+}
+
+#[tauri::command]
+pub async fn resolve_conflict<R: Runtime>(
+    worktree: String,
+    path: String,
+    revision: String,
+    solution: Solution,
+    app: AppHandle<R>,
+) -> Answer<u64> {
+    write(
+        "resolve_conflict",
+        app,
+        worktree,
+        move |writer, folder, discards| {
+            let kept = writer.resolve(&path, &revision, &solution)?;
+            Ok(discards.keep(folder.clone(), vec![kept]))
+        },
+    )
+    .await
 }
 
 #[tauri::command]

@@ -21,7 +21,10 @@ import "./localChanges.css";
 
 const PENDING: Record<PendingOperation, string> = { merge: "Đang merge", rebase: "Đang rebase", cherry_pick: "Đang cherry-pick", revert: "Đang revert" };
 
+export const CONFLICT_STATES: Record<string, string> = { UU: "both modified", AA: "both added", DU: "deleted by us", UD: "deleted by them", AU: "added by us", UA: "added by them", DD: "both deleted" };
 const CHOICE_ICONS = { amend: <CommitIcon />, push: <SendIcon />, sync: <RefreshIcon />, pull_request: <PullRequestIcon /> };
+
+export const ConflictMark = ({ state = "U" }: { state?: string }) => <span className="lc-conflict" role="img" aria-label="Conflict" data-tip={CONFLICT_STATES[state] ?? "unmerged"}>{state}</span>;
 
 export type Tool = BranchPurpose | "stash" | "history" | "pull_request";
 
@@ -30,16 +33,16 @@ interface Props {
   own?: OwnCommit;
   mode: DiffMode;
   onMode: (mode: DiffMode) => void;
-  onOpenFile: (path: string) => void;
+  onConflict: (path: string) => void;
   tool: Tool | undefined;
   onTool: (tool: Tool | undefined) => void;
 }
 
-export function GitHead({ state, own, mode, onMode, onOpenFile, tool, onTool }: Props) {
+export function GitHead({ state, own, mode, onMode, onConflict, tool, onTool }: Props) {
   const commitAll = async ({ commitAll: commit, plan }: OwnCommit) => {
     if (await commit() && plan?.next === "pull_request") onTool("pull_request");
   };
-  const { data, problem, branches, waiting } = state;
+  const { data, problem, branches } = state;
   const act = (action: GitAction) => {
     onTool(undefined);
     void state.act(action);
@@ -51,14 +54,7 @@ export function GitHead({ state, own, mode, onMode, onOpenFile, tool, onTool }: 
       {tool === "history" && <HistoryDialog state={state} mode={mode} onMode={onMode} onAct={act} onClose={() => onTool(undefined)} />}
       {tool === "pull_request" && branches?.push_target && <PullDialog state={state} place={remotePlace(branches.push_target.address)} onClose={() => onTool(undefined)} />}
       {tool && tool !== "stash" && tool !== "history" && tool !== "pull_request" && branches && <BranchPicker key={tool} branches={branches} current={data?.branch ?? null} purpose={tool} onPick={act} onClose={() => onTool(undefined)} />}
-      {state.doing && <p className="lc-empty" role="status">{state.doing}</p>}
-      {waiting && (
-        <div className="lc-wait" role="alertdialog" aria-label={waiting.lost > 0 ? "Xoá nhánh" : "Agent đang chạy"}>
-          <span>{waiting.lost > 0 ? `${count(waiting.lost)} commit chỉ có ở ${"branch" in waiting.action ? waiting.action.branch : ""}` : `${waiting.agents.map(({ id, name }) => `${name} #${id}`).join(", ")} đang chạy trong cây này`}</span>
-          <Button variant="danger" icon={waiting.lost > 0 ? <TrashIcon /> : <CheckIcon />} autoFocus onClick={() => void state.act(waiting.action, true)}>{waiting.lost > 0 ? "Vẫn xoá" : "Vẫn làm"}</Button>
-          <IconButton label="Thôi" onClick={state.dismiss}><CloseIcon /></IconButton>
-        </div>
-      )}
+      <Waiting state={state} />
       {own && own.foreign.length > 0 && (
         <div className="lc-wait lc-foreign" role="alertdialog" aria-label="Đã stage sẵn phần khác">
           <span data-tip={own.foreign.join("\n")}>Đã stage sẵn {own.foreign.length === 1 ? own.foreign[0]!.split("/").at(-1) : `${count(own.foreign.length)} tệp khác`}</span>
@@ -72,21 +68,35 @@ export function GitHead({ state, own, mode, onMode, onOpenFile, tool, onTool }: 
       {data && data.secrets.length > 0 && <SecretNotice key={data.secrets.map(({ path }) => path).join("\n")} secrets={data.secrets} state={state} />}
       <UndoRow state={state} />
       {data && data.conflicts.length > 0 && (
-        <section aria-label="Xung đột">
-          <div className="lc-title"><b>Xung đột</b><em>{count(data.conflicts.length)}</em></div>
-          <ul>{data.conflicts.map((path) => <ConflictRow key={path} path={path} state={state} onOpenFile={onOpenFile} />)}</ul>
+        <section aria-label="Conflict">
+          <div className="lc-title"><b>Conflict</b><em>{count(data.conflicts.length)}</em></div>
+          <ul>{data.conflicts.map((path) => <ConflictRow key={path} path={path} onOpen={onConflict} />)}</ul>
         </section>
       )}
     </>
   );
 }
 
-function UndoRow({ state }: { state: LocalChangesState }) {
+export function Waiting({ state }: { state: LocalChangesState }) {
+  const { waiting } = state;
+  return <>
+    {state.doing && <p className="lc-empty" role="status">{state.doing}</p>}
+    {waiting && (
+      <div className="lc-wait" role="alertdialog" aria-label={waiting.lost > 0 ? "Xoá nhánh" : "Agent đang chạy"}>
+        <span>{waiting.lost > 0 ? `${count(waiting.lost)} commit chỉ có ở ${"branch" in waiting.action ? waiting.action.branch : ""}` : `${waiting.agents.map(({ id, name }) => `${name} #${id}`).join(", ")} đang chạy trong cây này`}</span>
+        <Button variant="danger" icon={waiting.lost > 0 ? <TrashIcon /> : <CheckIcon />} autoFocus onClick={() => void state.act(waiting.action, true)}>{waiting.lost > 0 ? "Vẫn xoá" : "Vẫn làm"}</Button>
+        <IconButton label="Thôi" onClick={state.dismiss}><CloseIcon /></IconButton>
+      </div>
+    )}
+  </>;
+}
+
+export function UndoRow({ state }: { state: LocalChangesState }) {
   const { undoable } = state;
   if (!undoable) return null;
   return (
     <p className="lc-undo" role="status">
-      {"id" in undoable ? <span data-tip={undoable.paths.join("\n")}>Đã bỏ {undoable.paths.length === 1 ? undoable.paths[0]!.split("/").at(-1) : `${count(undoable.paths.length)} tệp`}</span> : <span data-tip-overflow="">Đã xoá {undoable.label}</span>}
+      {"id" in undoable ? <span data-tip={undoable.paths.join("\n")}>{undoable.isResolve ? "Đã resolve" : "Đã bỏ"} {undoable.paths.length === 1 ? undoable.paths[0]!.split("/").at(-1) : `${count(undoable.paths.length)} tệp`}</span> : <span data-tip-overflow="">Đã xoá {undoable.label}</span>}
       <Button icon={<UndoIcon />} disabled={state.isBusy} onClick={() => void state.undo()}>Hoàn tác</Button>
     </p>
   );
@@ -113,34 +123,25 @@ function SecretNotice({ secrets, state }: { secrets: LocalChanges["secrets"]; st
 
 const COMMANDS: Record<PendingOperation, string> = { merge: "merge", rebase: "rebase", cherry_pick: "cherry-pick", revert: "revert" };
 
-function PendingBar({ pending, state }: { pending: PendingOperation; state: LocalChangesState }) {
+export function PendingBar({ pending, state }: { pending: PendingOperation; state: LocalChangesState }) {
   const [isAsking, setAsking] = useState(false);
   const isBlocked = state.isBusy || !!state.data?.conflicts.length;
   return (
-    <div className="lc-wait">
+    <div className="lc-wait lc-pending">
       <span>{PENDING[pending]}</span>
-      {isAsking ? <Question label="Abort" onYes={() => { setAsking(false); void state.act({ kind: "abort" }); }} onNo={() => setAsking(false)} /> : <>
-        <IconButton isDanger label={`Abort ${COMMANDS[pending]}`} disabled={state.isBusy} onClick={() => setAsking(true)}><UndoIcon /></IconButton>
+      {isAsking ? <Question label={`git ${COMMANDS[pending]} --abort`} icon={<CloseIcon />} onYes={() => { setAsking(false); void state.act({ kind: "abort" }); }} onNo={() => setAsking(false)} /> : <>
+        <Button variant="danger" icon={<CloseIcon />} aria-label={`Abort ${COMMANDS[pending]}`} disabled={state.isBusy} onClick={() => setAsking(true)}>Abort</Button>
         <Button icon={<CheckIcon />} disabled={isBlocked} data-tip={state.data?.conflicts.length ? "Còn tệp xung đột" : undefined} onClick={() => void state.act({ kind: "continue" })}>Continue</Button>
       </>}
     </div>
   );
 }
 
-function ConflictRow({ path, state, onOpenFile }: { path: string; state: LocalChangesState; onOpenFile: (path: string) => void }) {
-  const [side, setSide] = useState<"current" | "incoming">();
-  const pick = (id: string) => (id === "resolved" ? void state.stage([{ path, old_path: null, lines: null }]) : setSide(id as "current" | "incoming"));
+function ConflictRow({ path, onOpen }: { path: string; onOpen: (path: string) => void }) {
   return (
-    <li className="rv-file lc-file" onClick={() => onOpenFile(path)}>
+    <li className="rv-file lc-file" onClick={() => onOpen(path)}>
       <button type="button" data-tip={path}><FileIcon /><PathName path={path} /></button>
-      <span onClick={(event) => event.stopPropagation()}>
-        {side ? <Question label={side === "current" ? "Lấy current" : "Lấy incoming"} onYes={() => { setSide(undefined); void state.act({ kind: "resolve", path, side }); }} onNo={() => setSide(undefined)} /> :
-          <MenuButton label={`Resolve ${path}`} className="fl-icon-button" align="end" disabled={state.isBusy} onPick={pick} items={[
-            { id: "resolved", icon: <CheckIcon />, label: "Đánh dấu đã resolve" },
-            { id: "current", icon: <BranchIcon />, label: "Lấy current", startsGroup: true },
-            { id: "incoming", icon: <BranchIcon />, label: "Lấy incoming" },
-          ]}><MoreIcon /></MenuButton>}
-      </span>
+      <ConflictMark />
     </li>
   );
 }
@@ -176,7 +177,7 @@ function CommitBox({ state, own, tool, onTool }: { state: LocalChangesState; own
       {state.unread.length > 0 && <small className="lc-unread" role="status" data-tip={state.unread.join("\n")}>Model chưa đọc hết {count(state.unread.length)} tệp</small>}
       <div>
         <button type="button" className="lc-branch" aria-label="Đổi nhánh" aria-expanded={tool === "switch"} disabled={isStuck || isBusy} data-tip={data?.upstream ? `Theo ${data.upstream}` : "Chưa có upstream"} onClick={() => onTool(tool === "switch" ? undefined : "switch")}>
-          <BranchIcon /><b>{data ? data.branch ?? "detached HEAD" : ""}</b>
+          <BranchIcon /><b>{data ? data.branch ?? data.rebasing ?? "detached HEAD" : ""}</b>
           {!!data?.ahead && <small aria-label={`Trước ${data.ahead} commit`}>↑{count(data.ahead)}</small>}
           {!!data?.behind && <small aria-label={`Sau ${data.behind} commit`}>↓{count(data.behind)}</small>}
           <ChevronDownIcon />

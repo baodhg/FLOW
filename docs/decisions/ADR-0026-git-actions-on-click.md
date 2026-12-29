@@ -15,9 +15,10 @@ Ngày 28/12/2026, người dùng duyệt danh sách chức năng Git và chốt 
 1. Desk ghi vào repo tại máy: stage, bỏ stage, bỏ thay đổi, commit, tạo và đổi nhánh, stash, merge, rebase, cherry-pick, revert. Stage và commit chọn được theo tệp, khối, dòng hoặc phần của một agent.
 2. Desk nối remote: fetch, pull, push, tạo PR, xem CI, đọc nhận xét và merge PR.
 3. Mỗi việc chỉ chạy khi người dùng bấm. Desk không tự chạy theo giờ, theo sự kiện hay theo lời agent. Ngoại lệ duy nhất là đọc PR và CI theo [ADR-0027](ADR-0027-watch-pull-requests.md). Việc nối remote phải nêu nơi nhận trước khi chạy.
-4. Bỏ thay đổi phải hỏi lại và hoàn tác được. Huỷ merge hoặc rebase, và chọn một bản cho tệp xung đột, phải hỏi lại. Không có force push và `reset --hard`.
+4. Bỏ thay đổi phải hỏi lại và hoàn tác được. Huỷ merge hoặc rebase phải hỏi lại. Kết quả giải quyết xung đột ghi khi bấm và hoàn tác được. Không có force push và `reset --hard`.
 5. Thêm tệp vào `.gitignore`, và bỏ track tệp đã lỡ add hoặc commit. Người dùng yêu cầu ngày 29/12/2026: tệp secret như `.env` vừa xuất hiện là phải cảnh báo để đưa vào `.gitignore`. Desk chỉ cảnh báo, không tự ghi.
 6. Người dùng duyệt ngày 29/12/2026 menu của nút Commit: Commit (Amend), Commit & Push, Commit & Sync và Commit & tạo PR. Mỗi mục là một lần bấm chạy nhiều bước theo đúng tên, mục nối remote ghi nơi nhận. Bước nào hỏng thì dừng ở đó và nêu lỗi, commit đã tạo vẫn giữ. Amend chỉ nhận commit chưa có ở remote nào, nên không cần force push. Sync là fetch, pull khi có commit mới rồi push; pull bị xung đột thì không push.
+7. Người dùng duyệt cùng ngày hộp xử lý xung đột ba phần Current, Incoming, Result. Bấm Đánh dấu resolved thì Desk ghi Result vào tệp rồi `git add`; Desk không tự chọn bên nào. Hoàn tác trả cả nội dung tệp lẫn trạng thái xung đột của Git, tới khi merge hoặc rebase đi tiếp.
 
 Lệnh ghi đi qua `run_git_as_user`, tách khỏi `run_git`. Nó dùng tên tác giả, chữ ký, bộ lọc và hook của người dùng, như khi gõ lệnh trong terminal. Commit bị từ chối nếu nhánh hoặc nội dung đã stage khác với bản người dùng vừa xem.
 

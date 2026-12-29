@@ -355,12 +355,63 @@ export interface LocalChanges {
   behind: number;
   is_pushed: boolean;
   pending: PendingOperation | null;
+  rebasing: string | null;
   conflicts: string[];
   staged_revision: string | null;
   staged: DiffReport;
   unstaged: DiffReport;
   secrets: { path: string; is_tracked: boolean }[];
 }
+
+export interface ConflictEnd {
+  branch: string | null;
+  commit: string | null;
+}
+
+export interface SideAgents {
+  current: number[];
+  incoming: number[];
+}
+
+export interface ConflictFile {
+  path: string;
+  state: "UU" | "AA" | "DU" | "UD" | "AU" | "UA" | "DD";
+  is_resolved: boolean;
+}
+
+export interface ShownConflicts {
+  operation: PendingOperation | null;
+  current: ConflictEnd;
+  incoming: ConflictEnd;
+  files: ConflictFile[];
+  agents: Record<string, SideAgents | undefined>;
+}
+
+export interface HunkSide {
+  first_line: number | null;
+  lines: string[];
+}
+
+export interface ConflictHunk {
+  before: string[];
+  current: HunkSide;
+  incoming: HunkSide;
+  after: string[];
+  redacted_lines: number;
+}
+
+export interface ShownConflict {
+  path: string;
+  revision: string;
+  hunks: ConflictHunk[];
+  change: DiffReport | null;
+  skipped: string | null;
+  agents: SideAgents[];
+}
+
+export type Take = { kind: "current" | "incoming" | "both" } | { kind: "text"; text: string };
+
+export type Solution = { kind: "hunks"; takes: Take[] } | { kind: "side"; side: "current" | "incoming" };
 
 export interface Branches {
   local: { name: string; commit: string; upstream: string | null; worktree: string | null; committed_at: number }[];
@@ -494,7 +545,6 @@ export type GitAction =
   | { kind: "create_branch"; name: string; from: string | null }
   | { kind: "rebase"; onto: string }
   | { kind: "continue" | "abort" | "fetch" | "pull" | "push" | "sync" }
-  | { kind: "resolve"; path: string; side: "current" | "incoming" }
   | { kind: "stash"; message: string }
   | { kind: "unstash" | "drop_stash"; commit: string }
   | { kind: "restore_stash"; commit: string; message: string }
@@ -714,6 +764,9 @@ interface Commands extends McpCommands, UsageCommands {
   unstage_changes: { input: { worktree: string; picks: ChangePick[] }; output: null };
   discard_changes: { input: { worktree: string; picks: ChangePick[] }; output: number };
   ignore_files: { input: { worktree: string; paths: string[] }; output: null };
+  read_conflicts: { input: { worktree: string }; output: Success<ShownConflicts> };
+  read_conflict: { input: { worktree: string; path: string }; output: Success<ShownConflict> };
+  resolve_conflict: { input: { worktree: string; path: string; revision: string; solution: Solution }; output: number };
   undo_discard: { input: { worktree: string; id: number }; output: null };
   draft_commit_message: { input: { worktree: string; server: string; staged_revision: string }; output: CommitDraft };
   stop_commit_draft: { input: Record<string, never>; output: null };
@@ -798,6 +851,9 @@ export const stageChanges = (worktree: string, picks: ChangePick[]) => call("sta
 export const unstageChanges = (worktree: string, picks: ChangePick[]) => call("unstage_changes", { worktree, picks });
 export const discardChanges = (worktree: string, picks: ChangePick[]) => call("discard_changes", { worktree, picks });
 export const ignoreFiles = (worktree: string, paths: string[]) => call("ignore_files", { worktree, paths });
+export const readConflicts = (worktree: string) => call("read_conflicts", { worktree });
+export const readConflict = (worktree: string, path: string) => call("read_conflict", { worktree, path });
+export const resolveConflict = (worktree: string, path: string, revision: string, solution: Solution) => call("resolve_conflict", { worktree, path, revision, solution });
 export const undoDiscard = (worktree: string, id: number) => call("undo_discard", { worktree, id });
 export const draftCommitMessage = (worktree: string, server: string, stagedRevision: string) => call("draft_commit_message", { worktree, server, staged_revision: stagedRevision });
 export const stopCommitDraft = () => call("stop_commit_draft", {});

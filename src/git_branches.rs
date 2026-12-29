@@ -41,13 +41,6 @@ pub struct PushTarget {
     pub address: String,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ConflictSide {
-    Current,
-    Incoming,
-}
-
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum GitAction {
@@ -72,10 +65,6 @@ pub enum GitAction {
     },
     Continue,
     Abort,
-    Resolve {
-        path: String,
-        side: ConflictSide,
-    },
     Stash {
         message: String,
     },
@@ -120,7 +109,6 @@ impl GitAction {
             Self::Fetch
                 | Self::Push
                 | Self::Continue
-                | Self::Resolve { .. }
                 | Self::DropStash { .. }
                 | Self::RestoreStash { .. }
                 | Self::DeleteBranch { .. }
@@ -279,25 +267,6 @@ impl Writer<'_> {
             GitAction::Revert { commit } => self.replay(&["revert", "--no-edit"], commit),
             GitAction::Continue => run(&[self.operation()?, "--continue"], HOOK_LIMIT),
             GitAction::Abort => run(&[self.operation()?, "--abort"], HOOK_LIMIT),
-            GitAction::Resolve { path, side } => {
-                self.locate(path)?;
-                let (flag, stage) = match side {
-                    ConflictSide::Current => ("--ours", "2"),
-                    ConflictSide::Incoming => ("--theirs", "3"),
-                };
-                let unmerged = self.text(&["ls-files", "--unmerged", "--", path])?;
-                require(!unmerged.is_empty(), ErrorCode::InvalidArgument, || {
-                    format!("{path} has no conflict")
-                })?;
-                let mut stages = unmerged
-                    .lines()
-                    .filter_map(|line| line.split('\t').next()?.split(' ').nth(2));
-                if !stages.any(|found| found == stage) {
-                    return self.quiet(&["rm", "--quiet", "--force", "--", path]);
-                }
-                self.quiet(&["checkout", flag, "--", path])?;
-                self.quiet(&["add", "--", path])
-            }
             GitAction::Stash { message } => {
                 let before = stashes(&self.top)?.len();
                 let mut args = vec!["stash", "push", "--include-untracked"];

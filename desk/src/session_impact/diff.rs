@@ -8,7 +8,7 @@ use flow_local::git::{
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 
 const FILE_LIMIT: usize = 200;
@@ -481,6 +481,59 @@ impl SessionImpactRegistry {
         };
         let is_whole = started()?.unwrap_or_default() == *base;
         (is_whole && checked_out_branch(root) == branch).then_some(authors)
+    }
+
+    pub(crate) fn owners(
+        &self,
+        trees: &[PathBuf],
+        branch: &str,
+        path: &str,
+        text: Option<&str>,
+    ) -> BTreeMap<u64, Vec<usize>> {
+        let mut owners = BTreeMap::<u64, Vec<usize>>::new();
+        let target = Target { tree: 1, path };
+        for root in trees {
+            let Ok((group, _)) = self.group(root) else {
+                continue;
+            };
+            let Ok(mut state) = group.state.lock() else {
+                continue;
+            };
+            state.arrive(checked_out_branch(root));
+            let here = state.branch.as_deref() == Some(branch);
+            let parked = state.parked.iter().find(|parked| parked.branch == branch);
+            let stream = if here {
+                &state.stream
+            } else if let Some(parked) = parked {
+                &parked.stream
+            } else {
+                continue;
+            };
+            let merged = merged(&state, path);
+            let mut sessions = stream.journal().editors(target);
+            let others = state.parked.iter().map(|parked| parked.stream.journal());
+            let joined = others.flat_map(|journal| journal.editors(target));
+            sessions.extend(joined.filter(|_| !merged.is_empty()));
+            for session in sessions {
+                let Some(text) = text else {
+                    let touched = touched(stream, session);
+                    if touched
+                        .get(path)
+                        .is_some_and(|file| file.status == "deleted")
+                    {
+                        owners.entry(session).or_default();
+                    }
+                    continue;
+                };
+                let settled = stream.journal().settled(session, target, text, &merged);
+                if let Ok(settled) = settled
+                    && settled.added.len() + settled.removed.len() > 0
+                {
+                    owners.entry(session).or_default().extend(settled.added);
+                }
+            }
+        }
+        owners
     }
 
     pub(crate) fn diff(&self, session: u64, root: &Path) -> Result<SessionDiff, Failure> {

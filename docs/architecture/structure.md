@@ -140,6 +140,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/git_write.rs` | Stage theo tệp hoặc dòng, bỏ thay đổi có hoàn tác và commit bằng Git của người dùng |
 | `src/git_branches.rs` | Nhánh, stash, merge, rebase, cherry-pick, revert và remote bằng Git của người dùng |
 | `src/pull_requests.rs` | Đọc, tạo và merge PR qua `gh api` |
+| `src/git_conflicts.rs` | Đọc khối xung đột, tên và commit hai bên, ghi kết quả và mở lại xung đột |
 | `src/git_history.rs` | Lịch sử commit, diff từng commit, blame và nội dung một bản của tệp, chỉ đọc |
 | `src/changed_paths.rs` | Đọc tên, trạng thái và giờ sửa của tệp chưa commit và tệp đã commit từ một điểm |
 | `src/branch_trail.rs` | Chụp điểm xuất phát, đọc lịch sử nhánh, poll worktree và tạo diff có nhãn |
@@ -173,6 +174,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/git_write.rs` | Stage từng dòng khi hai agent sửa xen kẽ, bỏ và hoàn tác, commit qua hook |
 | `tests/git_branches.rs` | Đổi nhánh, xung đột, stash, push qua remote thật trên đĩa, cherry-pick, revert và che mật khẩu trong URL |
 | `tests/pull_requests.rs` | Nội dung gửi cho `gh`, điều kiện tạo PR, khoá merge theo commit và lỗi GitHub trả về |
+| `tests/git_conflicts.rs` | Tên hai bên khi merge và rebase, ghi từng khối, bên xoá tệp, che bí mật và hoàn tác |
 | `tests/git_history.rs` | Lịch sử theo nhánh và theo tệp, diff commit merge, bỏ qua khoảng trắng, đọc đúng bản của tệp và che bí mật, blame qua đổi tên |
 | `tests/handoff.rs` | Kiểm tra chuyển nhiệm vụ, xác nhận trên PTY và từ chối qua pipe |
 | `tests/cli.rs` | Binary thật, gồm phản hồi, lỗi, phân trang, log và viết lại truy vấn với máy chủ giả |
@@ -401,6 +403,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/diffAuthors.test.ts` | Test ghép tác giả, dòng chưa rõ nguồn và bước nhảy |
 | `ui/src/localChanges.ts` | Danh sách đã stage và chưa stage, chọn dòng và phần của một agent |
 | `ui/src/localChanges.test.ts` | Test chọn dòng, phần của agent và lý do chưa commit được |
+| `ui/src/conflicts.ts` | Nội dung Result theo bên đã chọn, tiêu đề và yêu cầu giao cho agent |
+| `ui/src/conflicts.test.ts` | Test Result, điều kiện resolve, tiêu đề và yêu cầu giao cho agent |
 | `ui/src/gitBranches.ts` | Lọc nhánh cho đổi nhánh, merge, rebase và tên nơi nhận của remote |
 | `ui/src/gitBranches.test.ts` | Test lọc nhánh, tạo nhánh mới và tên nơi nhận |
 | `ui/src/expandDiff.ts` | Chèn dòng đang ẩn vào diff, gộp khối và đối chiếu với bản tệp |
@@ -436,6 +440,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/LocalChanges.tsx` | Danh sách đã stage, chưa stage và stash |
 | `ui/src/screens/Question.tsx` | Nút xác nhận tại chỗ cho việc bỏ, xoá hoặc huỷ |
 | `ui/src/screens/localChanges.css` | Trình bày ô commit và hai danh sách |
+| `ui/src/screens/ConflictView.tsx` | Phạm vi Conflict trong hộp Git: Current, Incoming và Result từng khối |
+| `ui/src/screens/conflictView.css` | Trình bày phạm vi Conflict |
 | `ui/src/screens/ChangeDiff.tsx` | Phạm vi cả cây trong hộp Git: stage hoặc bỏ theo tệp, khối, dòng |
 | `ui/src/screens/ownChanges.ts` | Đọc nhật ký các phiên, chọn dòng chưa stage của một phiên và nêu phần đã stage của người khác |
 | `ui/src/screens/useFileMenu.tsx` | Menu chuột phải của tệp Git và nơi các mục mở tới |

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { commitChanges, discardChanges, draftCommitMessage, failureReason, ignoreFiles, readBranches, readChanges, runGitAction, stageChanges, stopCommitDraft, undoDiscard, unstageChanges } from "../core";
-import type { Branches, ChangePick, GitAction, LocalChanges } from "../core";
+import { commitChanges, discardChanges, draftCommitMessage, failureReason, ignoreFiles, readBranches, readChanges, resolveConflict, runGitAction, stageChanges, stopCommitDraft, undoDiscard, unstageChanges } from "../core";
+import type { Branches, ChangePick, GitAction, LocalChanges, Solution } from "../core";
 import { doingLabel, restoreOf } from "../gitBranches";
 import { entriesOf } from "../localChanges";
 import type { Restore } from "../gitBranches";
 import type { ChangeEntry, CommitPlan } from "../localChanges";
 import { useAnswer } from "./useReview";
 
-export type Undoable = { id: number; paths: string[] } | Restore;
+export type Undoable = { id: number; paths: string[]; isResolve?: boolean } | Restore;
 
 interface Remembered {
   message: string;
@@ -37,6 +37,7 @@ export interface LocalChangesState {
   unstage: (picks: ChangePick[]) => Promise<boolean>;
   discardPicks: (picks: ChangePick[]) => Promise<boolean>;
   ignore: (paths: string[]) => Promise<boolean>;
+  resolve: (path: string, revision: string, solution: Solution) => Promise<boolean>;
   undo: () => Promise<boolean>;
   commit: (picks?: ChangePick[], plan?: CommitPlan) => Promise<boolean>;
   branches?: Branches;
@@ -129,6 +130,7 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     if (answer.state === "agents_running") setWaiting({ action, agents: answer.agents, lost: 0 });
     if (answer.state === "loses_commits" && action.kind === "delete_branch") setWaiting({ action: { ...action, loses_commits: true }, agents: [], lost: answer.commits });
     const restore = answer.state === "done" && known && restoreOf(action, known);
+    if (action.kind === "continue" || action.kind === "abort") remember({ undoables: memory.undoables.filter((item) => !("isResolve" in item)) });
     if (restore) remember({ undoables: [...memory.undoables, restore] });
   });
   const commit = async (picks: ChangePick[] = [], { amend = false, next }: CommitPlan = {}) => {
@@ -166,6 +168,10 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     discardPicks: (picks) => write(async () => {
       const id = await discardChanges(worktree, picks);
       remember({ undoables: [...memory.undoables, { id, paths: picks.map(({ path }) => path) }] });
+    }),
+    resolve: (path, revision, solution) => write(async () => {
+      const id = await resolveConflict(worktree, path, revision, solution);
+      remember({ undoables: [...memory.undoables, { id, paths: [path], isResolve: true }] });
     }),
     ignore: (paths) => write(() => ignoreFiles(worktree, paths)),
     undo: () => write(async () => {
