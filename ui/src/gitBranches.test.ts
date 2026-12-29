@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Branches } from "./core.ts";
-import { branchOptions, remotePlace, restoreOf } from "./gitBranches.ts";
+import { branchOptions, pushPlace, remotePlace, restoreOf, sendTo } from "./gitBranches.ts";
 import { setLanguage } from "./language.ts";
 
 setLanguage("vi");
@@ -45,7 +45,7 @@ test("xoá nhánh và xoá stash có việc khôi phục kèm tên, việc khác
   const all: Branches = { ...branches, local: [{ ...branches.local[1]!, upstream: "origin/x" }], stashes: [{ commit: "s1", message: "On main: để dành", created_at: 0 }] };
   assert.deepEqual(restoreOf({ kind: "delete_branch", branch: "feat/login", commit: "tip-feat/login", loses_commits: true }, all), { label: "nhánh feat/login", action: { kind: "restore_branch", branch: "feat/login", commit: "tip-feat/login", upstream: "origin/x" } });
   assert.deepEqual(restoreOf({ kind: "drop_stash", commit: "s1" }, all), { label: "stash để dành", action: { kind: "restore_stash", commit: "s1", message: "On main: để dành" } });
-  assert.equal(restoreOf({ kind: "push" }, all), undefined);
+  assert.equal(restoreOf({ kind: "push", to: [] }, all), undefined);
 });
 
 test("nơi nhận hiện máy chủ và repo", () => {
@@ -53,4 +53,11 @@ test("nơi nhận hiện máy chủ và repo", () => {
   assert.equal(remotePlace("git@github.com:baodhg/FLOW.git"), "github.com/baodhg/FLOW");
   assert.equal(remotePlace("ssh://git@host:22/a/b.git"), "host:22/a/b");
   assert.equal(remotePlace("/tmp/remote.git"), "/tmp/remote");
+});
+
+test("push nêu mọi nơi nhận và gửi lại đúng các địa chỉ đã hiện", () => {
+  const target = { remote: "origin", addresses: ["git@github.com:o/r.git", "https://gitlab.com/o/r.git"], fetch_address: "https://github.com/o/r.git" };
+  assert.equal(pushPlace(target), "github.com/o/r, gitlab.com/o/r");
+  assert.deepEqual(sendTo("push", target), { kind: "push", to: target.addresses });
+  assert.deepEqual(sendTo("sync", null), { kind: "sync", to: [] });
 });

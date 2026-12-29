@@ -5,7 +5,7 @@ import type { BranchStatus } from "../core";
 import type { AgentRequest } from "../agentWorkflow";
 import { worktreeRevision } from "../agentWorkflow";
 import { count } from "../format";
-import { remotePlace } from "../gitBranches";
+import { pushPlace, sendTo } from "../gitBranches";
 import { AgentBrandIcon, BranchIcon, Button, ClockIcon, CloudIcon, CommitIcon, IconButton, SegmentedControl, SendIcon } from "../kit";
 import type { DiffMode } from "../kit";
 import { isRowSeen, seenKey, seenMark, shareDiffReads } from "../sessionDiff";
@@ -110,7 +110,7 @@ function GitBar({ scope, conflicts, sources, state, onScope, onHistory }: { scop
     {scope !== CONFLICTS && <>
     <span className="sd-branch" data-tip={data?.upstream ?? t("noUpstream")}><BranchIcon /><b>{data ? data.branch ?? data.rebasing ?? "detached HEAD" : ""}</b></span>
     {!!data?.behind && <Button icon={<CloudIcon />} disabled={isStuck} data-tip={`← ${data.upstream}`} onClick={() => void state.act({ kind: "pull" })}>Pull ↓{count(data.behind)}</Button>}
-    {!!data?.ahead && target && <Button icon={<SendIcon />} disabled={isStuck} data-tip={`→ ${remotePlace(target.address)}`} onClick={() => void state.act({ kind: "push" })}>Push ↑{count(data.ahead)}</Button>}
+    {!!data?.ahead && target && <Button icon={<SendIcon />} disabled={isStuck} data-tip={`${data.branch} → ${pushPlace(target)}`} onClick={() => void state.act(sendTo("push", target))}>Push ↑{count(data.ahead)}</Button>}
     <IconButton label={t("commitHistory")} aria-haspopup="dialog" onClick={onHistory}><ClockIcon /></IconButton>
     </>}
   </>;

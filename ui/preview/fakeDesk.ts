@@ -433,7 +433,7 @@ const handlers: Record<string, Handler> = {
     local: [branchName(String(worktree)), "main", "fix/login"].filter((name, at, all) => all.indexOf(name) === at).map((name) => ({ name, commit: "eb19188", upstream: null, worktree: null, committed_at: 1766900000 })),
     remote: ["origin/main", "origin/feat/remote-only"],
     stashes: [{ commit: "eb19188", message: "On main: wip: retry backoff", created_at: 1766900000 }],
-    push_target: { remote: "origin", address: "https://github.com/baodhg/FLOW.git" },
+    push_target: { remote: "origin", addresses: ["https://github.com/baodhg/FLOW.git"], fetch_address: "https://github.com/baodhg/FLOW.git" },
   }),
   read_history: () => success({ commits: fakeCommits, has_more: false }),
   read_commit: ({ worktree, commit }) => {

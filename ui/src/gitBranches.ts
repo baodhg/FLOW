@@ -1,4 +1,4 @@
-import type { Branches, GitAction } from "./core";
+import type { Branches, GitAction, PushTarget } from "./core";
 import { labels, t } from "./language.ts";
 
 export type BranchPurpose = "switch" | "merge" | "rebase" | "delete";
@@ -30,6 +30,9 @@ export function branchOptions({ local, remote }: Branches, current: string | nul
 
 export const remotePlace = (address: string) =>
   address.replace(/^[a-z+]+:\/\//, "").replace(/^[^@/\s]+@/, "").replace(/^([^/:]+):(?!\d+\/)/, "$1/").replace(/\.git$/, "");
+
+export const pushPlace = ({ addresses }: PushTarget) => addresses.map(remotePlace).join(", ");
+export const sendTo = (kind: "push" | "sync", target: PushTarget | null | undefined): GitAction => ({ kind, to: target?.addresses ?? [] });
 
 export interface Restore {
   label: string;

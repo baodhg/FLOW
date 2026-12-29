@@ -653,7 +653,7 @@ pub async fn run_git_action<R: Runtime>(
         let disturbs = !confirmed
             && !agents.is_empty()
             && match action {
-                GitAction::Sync => writer.sync_changes_files()?,
+                GitAction::Sync { .. } => writer.sync_changes_files()?,
                 _ => action.disturbs_agents(),
             };
         if disturbs {

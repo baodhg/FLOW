@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { commitChanges, discardChanges, draftCommitMessage, failureReason, ignoreFiles, readBranches, readChanges, resolveConflict, runGitAction, stageChanges, stopCommitDraft, undoDiscard, unstageChanges } from "../core";
 import type { Branches, ChangePick, GitAction, LocalChanges, Solution } from "../core";
-import { doingLabel, restoreOf } from "../gitBranches";
+import { doingLabel, restoreOf, sendTo } from "../gitBranches";
 import { entriesOf } from "../localChanges";
 import type { Restore } from "../gitBranches";
 import type { ChangeEntry, CommitPlan } from "../localChanges";
@@ -150,7 +150,7 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
       await commitChanges(worktree, memory.message, latest.branch, latest.staged_revision, picks, amend);
       remember({ message: "", unread: [] });
     });
-    return isDone && next ? act({ kind: next === "sync" ? "sync" : "push" }) : isDone;
+    return isDone && next ? act(sendTo(next === "sync" ? "sync" : "push", known?.push_target)) : isDone;
   };
   return {
     worktree,
