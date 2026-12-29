@@ -1,4 +1,5 @@
-import type { AgentSession, ChangedFile, SessionDiff, WorktreeChoice } from "./core";
+import type { AgentSession, ChangedFile, OmittedFile, SessionDiff, WorktreeChoice } from "./core";
+import { isLoadable } from "./omitted.ts";
 
 type Session = Pick<AgentSession, "id" | "name" | "worktree" | "codex_stdio" | "session_diff"> & Partial<Pick<AgentSession, "family">>;
 type Tree = Pick<WorktreeChoice, "id" | "path" | "repository_root" | "branch"> & Partial<Pick<WorktreeChoice, "kind">>;
@@ -74,7 +75,7 @@ export function sharedWith(id: number, row: SessionRow, peers: Peer[]) {
 const MISSED_REASONS: Record<string, string> = {
   Unsupported: "không phải văn bản LF có xuống dòng cuối tệp",
   Sensitive: "có dòng có thể chứa secret",
-  Path: "nằm ngoài cây hoặc thuộc nhóm bị bỏ qua",
+  Path: "nằm ngoài cây, trong .git hoặc có thể chứa secret",
   Limit: "vượt giới hạn",
   Unverified: "phiên khác đang sửa cùng tệp",
   Incomplete: "thiếu mốc trước khi sửa",
@@ -102,14 +103,19 @@ export interface Counts {
   removed: number;
 }
 
-export function lineCounts(rows: SessionRow[], files: FileLines[]) {
+export const unreadable = (row: SessionRow, file?: OmittedFile) => !row.verified && !!file && !isLoadable(file);
+
+export function lineCounts(rows: SessionRow[], files: FileLines[], omitted: OmittedFile[] = []) {
+  const hidden = new Map(omitted.map((file) => [file.path, file]));
   const byPath = new Map(files.map((file) => [file.path, file.hunks.flatMap((hunk) => hunk.lines)]));
   const countsOf = ({ path, verified }: SessionRow): Counts | undefined => {
     if (verified) return verified.problem && verified.problem !== "Limit" ? undefined : { added: verified.added_total, removed: verified.removed_total };
+    const skipped = hidden.get(path);
+    if (skipped) return skipped.added === null || skipped.removed === null ? undefined : { added: skipped.added, removed: skipped.removed };
     const lines = byPath.get(path);
     return lines && { added: lines.filter(({ kind }) => kind === "+").length, removed: lines.filter(({ kind }) => kind === "-").length };
   };
-  return new Map(rows.map((row) => [row.path, countsOf(row)]));
+  return new Map(rows.filter((row) => !unreadable(row, hidden.get(row.path))).map((row) => [row.path, countsOf(row)]));
 }
 
 export function sumCounts(counts: Map<string, Counts | undefined>): Counts | undefined {

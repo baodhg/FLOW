@@ -335,6 +335,38 @@ fn không_chấp_nhận_đích_chưa_đăng_ký_hoặc_đi_qua_liên_kết() {
 }
 
 #[test]
+fn đọc_mốc_dotfile_và_lockfile_nhưng_từ_chối_secret_thư_mục_git_và_tệp_bị_ignore() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    for folder in [".git", ".github/workflows", "build"] {
+        std::fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    std::fs::write(root.join(".gitignore"), "debug.txt\n").unwrap();
+    let large = "x\n".repeat(20_000);
+    for (path, text) in [
+        (".github/workflows/ci.yml", BASE),
+        (".eslintrc", BASE),
+        ("Cargo.lock", BASE),
+        ("build/out.txt", BASE),
+        ("package-lock.json", &large),
+    ] {
+        std::fs::write(root.join(path), text).unwrap();
+        assert_eq!(snapshot(&root, path), Ok(Some(text.to_owned())), "{path}");
+    }
+    for path in [
+        ".git/config",
+        ".GIT/config",
+        ".env",
+        ".ENV",
+        ".npmrc",
+        "debug.txt",
+    ] {
+        std::fs::write(root.join(path), BASE).unwrap();
+        assert!(snapshot(&root, path).is_err(), "{path}");
+    }
+}
+
+#[test]
 fn chuyển_nguyên_tệp_và_tạo_tệp_trống_vẫn_có_trạng_thái_dù_không_có_dòng() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();

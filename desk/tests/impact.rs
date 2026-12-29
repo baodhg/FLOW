@@ -118,6 +118,20 @@ fn từ_chối_sự_kiện_lỗi_lệch_đích_hoặc_thiếu_bằng_chứng() {
 }
 
 #[test]
+fn nhận_phần_sửa_ở_lockfile_dotfile_và_thư_mục_build() {
+    let mut journal = Journal::default();
+    for path in ["Cargo.lock", ".github/workflows/ci.yml", "build/out.txt"] {
+        let target = Target { path, ..X };
+        let edit = Change {
+            target,
+            ..change(A, 1, BASE, FIRST)
+        };
+        assert_eq!(journal.record(edit, PATCH), Ok(()), "{path}");
+        assert_eq!(journal.owner(target, 1, FIRST), Ok(Some(A)));
+    }
+}
+
+#[test]
 fn không_nhận_phần_ngoài_patch_hoặc_đường_dẫn_nhạy_cảm() {
     let mut journal = Journal::default();
     for path in [
@@ -127,6 +141,7 @@ fn không_nhận_phần_ngoài_patch_hoặc_đường_dẫn_nhạy_cảm() {
         "config/.env",
         "src/./file",
         ".git/config",
+        "sub/.GIT/config",
     ] {
         assert_eq!(
             journal.record(

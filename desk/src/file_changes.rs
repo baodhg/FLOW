@@ -5,7 +5,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use flow_local::changed_paths::ChangedPath;
 use flow_local::exposed_secrets::should_be_ignored;
 use flow_local::git::FileStatus;
-use flow_local::workspace::diff_skip_reason;
 use serde::Serialize;
 
 const MAX_LISTED: usize = 500;
@@ -189,7 +188,7 @@ impl ChangeTrack {
         let mut shown: Vec<&Seen> = self
             .seen
             .values()
-            .filter(|seen| !seen.file.is_folder && diff_skip_reason(&seen.file.path).is_none())
+            .filter(|seen| !seen.file.is_folder)
             .collect();
         shown.sort_by_key(|seen| std::cmp::Reverse(seen.at));
         shown.truncate(MAX_LISTED);
@@ -405,6 +404,8 @@ mod tests {
         track.observe(files, at(2), &[]);
         let (files, omitted) = track.listed(&[]);
         assert_eq!((files.len(), omitted), (MAX_LISTED, 3));
+        let named = |path: &str| files.iter().any(|file| file.path == path);
+        assert!(!named("nested/"));
         assert!(track.exposed_secrets().is_empty());
         let mut fresh = changed(".env", Some(3));
         fresh.status = FileStatus::Untracked;
