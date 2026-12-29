@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NO_TABS, addTab, panesOf, splitPane } from "./terminalLayout.ts";
 import { openTab, tabKey, tabsOf } from "./workspaceLayout.ts";
-import { EMPTY_WORKSPACE, centreSet, isWorkspaceState, panelSet, setOf, settled, terminalToCentre, terminalToPanel, withPane, withAgents, withPast, withSet, withoutWorktree } from "./workspaceState.ts";
+import { EMPTY_WORKSPACE, centreSet, isWorkspaceState, panelSet, setOf, settled, terminalToCentre, terminalToPanel, withPane, withAgents, withPast, withRunning, withSet, withoutWorktree } from "./workspaceState.ts";
 import type { WorkspaceState } from "./workspaceState.ts";
 
 const panel = panelSet(".");
@@ -74,4 +74,19 @@ test("tab phiên cũ của lần chạy trước bị đóng, tab mở trong l�
   const state = { ...EMPTY_WORKSPACE, centre };
   assert.deepEqual(keys(withPast(state, new Set(["mới"]))), ["history:mới"]);
   assert.equal(withPast(state, new Set(["cũ", "mới"])), state);
+});
+
+test("shell đang chạy mà bố cục không có tab thì thêm tab vào khung dưới của đúng cây, không đổi tab đang xem", () => {
+  const raised = terminalToCentre(started(["a", "b"]), ".", "b");
+  const found = withRunning(raised, [
+    { path: ".", pane: "a" },
+    { path: ".", pane: "b" },
+    { path: ".", pane: "c" },
+    { path: "/w/one", pane: "d" },
+  ]);
+  assert.deepEqual(setOf(found, panel), { ...addTab(addTab(NO_TABS, "a"), "c"), current: "a" });
+  assert.deepEqual(setOf(found, panelSet("/w/one")), addTab(NO_TABS, "d"));
+  assert.deepEqual(keys(found), keys(raised));
+  assert.ok(isWorkspaceState(found));
+  assert.equal(withRunning(found, [{ path: ".", pane: "c" }]), found);
 });

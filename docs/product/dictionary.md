@@ -371,6 +371,11 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 |---|---|---|
 | `OpenedFolder.name` | chuỗi | Tên thư mục người dùng đã chọn |
 | `OpenedFolder.path` | chuỗi | Đường dẫn đầy đủ của thư mục đó |
+| `RunningShell.path` | chuỗi | Cây chứa shell đang chạy, tương đối so với thư mục đang mở hoặc đường dẫn đầy đủ khi ở ngoài |
+| `RunningShell.pane` | chuỗi | Mã ô, gửi lại qua `open_terminal` để nối vào shell đó |
+| `ShellTab.root` | chuỗi | Thư mục đang mở lúc mở shell; rỗng với shell do bản cũ mở. Chỉ nằm trong hồ sơ ở tiến trình giữ phiên |
+| `ShellTab.path` | chuỗi | Như `RunningShell.path` |
+| `ShellTab.pane` | chuỗi | Như `RunningShell.pane` |
 | `OpenedFile.path` | chuỗi | Đường dẫn tính từ gốc repo, dùng dấu `/` |
 | `OpenedFile.lines` | danh sách chuỗi | Mọi dòng của tệp, đã che bí mật |
 | `OpenedFile.redacted_lines` | số nguyên | Số dòng bị che trong tệp |
@@ -980,6 +985,8 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 | `AppProcess.value` | số thực | Như `AppUsage.value` |
 
 ### Terminal trong Desk
+
+`list_terminals` trả danh sách `RunningShell`: shell đang chạy ở thư mục đang mở.
 
 Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân biệt bằng trường `kind`:
 

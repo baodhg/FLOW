@@ -1,7 +1,8 @@
-import { NO_TABS, isTabSet, panesOf, putTab, takeTab } from "./terminalLayout.ts";
+import { NO_TABS, addTab, isTabSet, panesOf, putTab, takeTab } from "./terminalLayout.ts";
 import type { TabSet } from "./terminalLayout.ts";
 import { EMPTY_CENTRE, isCentre, keepTabs, openTab, tabKey, tabsOf } from "./workspaceLayout.ts";
 import type { Centre } from "./workspaceLayout.ts";
+import type { RunningShell } from "./core.ts";
 
 export interface TerminalBook {
   sets: Record<string, TabSet>;
@@ -29,6 +30,13 @@ export function withSet(state: WorkspaceState, name: string, change: (set: TabSe
 
 export function withPane(state: WorkspaceState, pane: string, worktree: string): WorkspaceState {
   return { ...state, terminals: { ...state.terminals, folders: { ...state.terminals.folders, [pane]: worktree } } };
+}
+
+export function withRunning(state: WorkspaceState, running: RunningShell[]): WorkspaceState {
+  return running.reduce((current, { path, pane }) => {
+    if (pane in current.terminals.folders) return current;
+    return withSet(withPane(current, pane, path), panelSet(path), (set) => ({ ...addTab(set, pane), current: set.current ?? pane }));
+  }, state);
 }
 
 export function terminalToCentre(state: WorkspaceState, worktree: string, id: string): WorkspaceState {

@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_terminal::{Supervisor, Terminal, TerminalConfig, TerminalError, TerminalExitStatus};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::ipc::{Channel, InvokeResponseBody};
 
@@ -21,6 +21,21 @@ const UNREAD_BYTES: usize = 512 * 1024;
 const MAX_SIDE: u16 = 1000;
 const WAIT_FOR_OUTPUT: Duration = Duration::from_millis(300);
 const WAIT_FOR_EXIT: Duration = Duration::from_secs(2);
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct ShellTab {
+    #[serde(default)]
+    pub root: String,
+    #[serde(default)]
+    pub path: String,
+    pub pane: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RunningShell {
+    pub path: String,
+    pub pane: String,
+}
 
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -56,13 +71,13 @@ pub struct Terminals {
 #[derive(Default)]
 struct Shown {
     views: HashMap<u64, Arc<View>>,
-    panes: HashMap<String, u64>,
+    tabs: HashMap<u64, ShellTab>,
     page_loads: u64,
 }
 
 impl Shown {
     fn forget(&mut self, id: u64) -> Option<Arc<View>> {
-        self.panes.retain(|_, terminal| *terminal != id);
+        self.tabs.remove(&id);
         self.views.remove(&id)
     }
 }
@@ -94,14 +109,14 @@ impl Terminals {
     pub fn open(
         &self,
         directory: PathBuf,
-        pane: Option<String>,
+        tab: Option<ShellTab>,
         rows: u16,
         columns: u16,
         page: Channel<InvokeResponseBody>,
     ) -> Result<u64> {
         check_size(rows, columns)?;
         let page_load = lock(&self.shown).page_loads;
-        let terminal = self.running_or_new(directory, pane, rows, columns)?;
+        let terminal = self.running_or_new(directory, tab, rows, columns)?;
         self.attach_to(&terminal, page, page_load)?;
         Ok(terminal.id())
     }
@@ -109,12 +124,12 @@ impl Terminals {
     fn running_or_new(
         &self,
         directory: PathBuf,
-        pane: Option<String>,
+        tab: Option<ShellTab>,
         rows: u16,
         columns: u16,
     ) -> Result<Terminal> {
-        let _turn = pane.is_some().then(|| lock(&self.opening));
-        let running = pane.as_ref().and_then(|pane| self.running_in(pane));
+        let _turn = tab.is_some().then(|| lock(&self.opening));
+        let running = tab.as_ref().and_then(|tab| self.running_in(&tab.pane));
         if let Some(terminal) = running {
             return Ok(terminal);
         }
@@ -127,13 +142,13 @@ impl Terminals {
             .shell(&self.shell)
             .argument("-l")
             .size(rows, columns)
-            .note(json!({ NAME: { "pane": pane } }));
+            .note(json!({ NAME: tab }));
         let terminal = self
             .supervisor
             .open(config)
             .map_err(|error| failed("cannot open a terminal", error))?;
-        if let Some(pane) = pane {
-            lock(&self.shown).panes.insert(pane, terminal.id());
+        if let Some(tab) = tab {
+            lock(&self.shown).tabs.insert(terminal.id(), tab);
         }
         Ok(terminal)
     }
@@ -143,13 +158,12 @@ impl Terminals {
             let Some(shell) = note.get(NAME) else {
                 continue;
             };
-            match shell["pane"].as_str() {
-                Some(pane) => {
-                    lock(&self.shown)
-                        .panes
-                        .insert(pane.to_owned(), terminal.id());
+            match ShellTab::deserialize(shell) {
+                Ok(tab) => {
+                    let tab = self.with_free_pane(terminal.id(), tab);
+                    lock(&self.shown).tabs.insert(terminal.id(), tab);
                 }
-                None => {
+                Err(_) => {
                     if let Err(error) = self.close(terminal.id()) {
                         eprintln!("cannot stop a terminal without a tab: {error}");
                     }
@@ -158,8 +172,42 @@ impl Terminals {
         }
     }
 
+    fn with_free_pane(&self, id: u64, tab: ShellTab) -> ShellTab {
+        if self.running_in(&tab.pane).is_none() {
+            return tab;
+        }
+        let tab = ShellTab {
+            pane: format!("{}-{id}", tab.pane),
+            ..tab
+        };
+        if let Err(error) = self.supervisor.note(id, json!({ NAME: tab })) {
+            eprintln!("cannot keep the new tab of terminal {id}: {error}");
+        }
+        tab
+    }
+
+    pub fn running(&self, root: &Path) -> Vec<RunningShell> {
+        let root = root.display().to_string();
+        let shown = lock(&self.shown);
+        let mut tabs: Vec<_> = shown
+            .tabs
+            .iter()
+            .filter(|(id, tab)| tab.root == root && self.supervisor.terminal(**id).is_ok())
+            .collect();
+        tabs.sort_unstable_by_key(|(id, _)| **id);
+        tabs.into_iter()
+            .map(|(_, tab)| RunningShell {
+                path: tab.path.clone(),
+                pane: tab.pane.clone(),
+            })
+            .collect()
+    }
+
     fn running_in(&self, pane: &str) -> Option<Terminal> {
-        let id = *lock(&self.shown).panes.get(pane)?;
+        let id = lock(&self.shown)
+            .tabs
+            .iter()
+            .find_map(|(id, tab)| (tab.pane == pane).then_some(*id))?;
         self.supervisor.terminal(id).ok()
     }
 

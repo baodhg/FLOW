@@ -110,6 +110,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-set-update-checks",
                 "allow-open-release",
                 "allow-open-terminal",
+                "allow-list-terminals",
                 "allow-folder-changes",
                 "allow-read-diff",
                 "allow-read-changes",

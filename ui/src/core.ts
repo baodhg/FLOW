@@ -738,6 +738,11 @@ export interface AppList {
 
 export type TerminalEvent = { kind: "foreground"; process: string } | { kind: "discarded"; bytes: number } | { kind: "exited"; code: number | null; signal: string | null };
 
+export interface RunningShell {
+  path: string;
+  pane: string;
+}
+
 export interface TerminalSize {
   rows: number;
   columns: number;
@@ -774,6 +779,7 @@ interface Commands extends McpCommands, UsageCommands {
   open_terminal: { input: TerminalSize & { path: string; pane: string; output: OutputChannel }; output: number };
   write_terminal: { input: { id: number; input: string }; output: null };
   resize_terminal: { input: TerminalSize & { id: number }; output: null };
+  list_terminals: { input: undefined; output: RunningShell[] };
   acknowledge_terminal: { input: { id: number; bytes: number }; output: null };
   close_terminal: { input: { id: number }; output: null };
   list_configured_agents: { input: undefined; output: AgentList };
@@ -960,6 +966,8 @@ export const readPastSession = (id: string, before: number | null) => call("read
 export const resumePastSession = (id: string) => call("resume_past_session", { id });
 
 export const forgetAgentSession = (id: number) => call("forget_agent_session", { id });
+
+export const listTerminals = () => call("list_terminals");
 
 export async function openTerminal(path: string, pane: string, size: TerminalSize, onMessage: (message: ArrayBuffer | TerminalEvent) => void): Promise<number> {
   return call("open_terminal", { path, pane, ...size, output: channel(onMessage) });
