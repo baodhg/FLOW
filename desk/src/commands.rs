@@ -20,9 +20,9 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::agent_launch::{AgentChange, Family};
-use crate::agents::{
-    AgentLaunchFailure, AgentList, AgentPlace, AgentRequest, AgentRuntime, AgentSessionInfo,
-};
+use crate::agent_runtime::{AgentPlace, AgentRequest, AgentRuntime};
+use crate::agents::{AgentLaunchFailure, AgentList, AgentSessionInfo};
+use crate::answer::{Answer, answer};
 use crate::ask::{AskEvent, AskRequest, AskSessions};
 use crate::branches::BranchStatus;
 use crate::folder::{OpenedFolder, Selection};
@@ -39,8 +39,6 @@ use crate::window::Confirmation;
 use crate::worktree_setup::{self, ResolvedWorktreeSetup, SetupCommands, WorktreeSetup};
 
 const MAX_PAGE: u8 = 100;
-
-pub(crate) type Answer<T> = std::result::Result<T, Box<Failure>>;
 
 #[derive(Debug, Serialize)]
 pub struct OpenedFile {
@@ -1159,16 +1157,6 @@ fn pick_folder<R: Runtime>(app: &AppHandle<R>) -> Result<Option<PathBuf>> {
     picked.recv().map_err(dialog_failed)
 }
 
-pub(crate) fn answer<T>(command: &str, run: impl FnOnce(&Request) -> Result<T>) -> Answer<T> {
-    let request = Request::start(command);
-    run(&request).map_err(|error| {
-        Box::new(Failure {
-            error: (&error).into(),
-            meta: request.meta(None, None),
-        })
-    })
-}
-
 fn dialog_failed(error: impl std::error::Error + Send + Sync + 'static) -> Error {
     Error::new(ErrorCode::Internal, "cannot show the folder dialog").caused_by(error)
 }
@@ -1176,7 +1164,8 @@ fn dialog_failed(error: impl std::error::Error + Send + Sync + 'static) -> Error
 #[cfg(test)]
 mod tests {
     use super::{SearchEvent, SearchOptions, SearchRequest, SearchSessions, search_stream_with};
-    use crate::agents::{AgentRegistry, AgentRuntime};
+    use crate::agent_runtime::AgentRuntime;
+    use crate::agents::AgentRegistry;
     use crate::folder::Selection;
     use crate::search_path::SearchPath;
     use crate::settings::SettingsFile;

@@ -6,7 +6,7 @@ use flow_local::workspace::redact;
 use serde::{Deserialize, Serialize};
 use tauri::Url;
 
-use crate::agent_launch::readable;
+use crate::command_words::readable;
 
 const MASK: &str = "•••";
 const MASK_SLOT: &str = "%%%";

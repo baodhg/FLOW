@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use flow_desk::agent_launch::{AgentChange, EnvironmentChange};
-use flow_desk::agents::{AgentPlace, AgentRegistry, AgentRequest, AgentRuntime, AgentSessionInfo};
+use flow_desk::agent_runtime::{AgentPlace, AgentRequest, AgentRuntime};
+use flow_desk::agents::{AgentRegistry, AgentSessionInfo};
 use flow_desk::git_turns::Scope;
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;

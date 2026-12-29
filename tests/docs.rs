@@ -277,11 +277,69 @@ fn bảng_tầng_đúng_với_mã_và_không_có_phụ_thuộc_ngược() {
             assert!(documented[used].0 <= *layer, "{name} -> {used}");
         }
     }
-    while !actual.is_empty() {
-        let before = actual.len();
-        let remaining: BTreeSet<String> = actual.keys().cloned().collect();
-        actual.retain(|_, uses| !uses.is_disjoint(&remaining));
-        assert!(actual.len() < before, "cycle among {remaining:?}");
+    assert_eq!(cycle_in(actual), BTreeSet::new());
+}
+
+fn cycle_in(mut modules: BTreeMap<String, BTreeSet<String>>) -> BTreeSet<String> {
+    loop {
+        let before = modules.len();
+        let remaining: BTreeSet<String> = modules.keys().cloned().collect();
+        modules.retain(|_, uses| !uses.is_disjoint(&remaining));
+        let used: BTreeSet<String> = modules.values().flatten().cloned().collect();
+        modules.retain(|name, _| used.contains(name));
+        if modules.len() == before {
+            return remaining;
+        }
+    }
+}
+
+fn desk_modules() -> BTreeMap<String, BTreeSet<String>> {
+    let tests = Regex::new(r"(?ms)^#\[cfg\(test\)\]\nmod \w+ \{\n.*?^\}").unwrap();
+    let mut modules: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for file in files_under("desk/src") {
+        let path = &file["desk/src/".len()..];
+        if path.ends_with("/tests.rs") || ["lib.rs", "main.rs"].contains(&path) {
+            continue;
+        }
+        let name = path.split('/').next().unwrap().trim_end_matches(".rs");
+        let text = read(&file);
+        let text = tests.replace_all(&text, "");
+        assert!(
+            !text.contains("crate::{"),
+            "{file} hides the modules it uses"
+        );
+        let uses = modules.entry(name.to_owned()).or_default();
+        uses.extend(captures(r"\bcrate::([a-z_]+)", &text));
+        uses.remove(name);
+    }
+    modules
+}
+
+#[test]
+fn tầng_của_desk_đúng_với_mã_và_không_có_vòng() {
+    let modules = desk_modules();
+    assert_eq!(cycle_in(modules.clone()), BTreeSet::new());
+    let overview = read("docs/architecture/overview.md");
+    let section = overview.split("## Các tầng của Desk").nth(1).unwrap();
+    let diagram = section.split("```").nth(1).unwrap();
+    let mut layers = BTreeMap::new();
+    let mut layer = 0;
+    for line in diagram.lines() {
+        if let Some(number) = line.chars().next().and_then(|first| first.to_digit(10)) {
+            layer = number;
+        }
+        for name in captures(r"([a-z_]+)", line.rsplit("   ").next().unwrap()) {
+            assert_eq!(layers.insert(name.clone(), layer), None, "{name} twice");
+        }
+    }
+    assert_eq!(
+        layers.keys().collect::<Vec<_>>(),
+        modules.keys().collect::<Vec<_>>()
+    );
+    for (name, uses) in &modules {
+        for used in uses {
+            assert!(layers[used] <= layers[name], "{name} -> {used}");
+        }
     }
 }
 

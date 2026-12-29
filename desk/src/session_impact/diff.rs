@@ -1,6 +1,7 @@
 use super::{Failure, Group, Joined, Parked, SessionImpactRegistry, State, Target};
 use crate::edit_event::Action;
-use crate::impact::{MAX_BYTES, Merged};
+use crate::edit_event::MAX_BYTES;
+use crate::impact::Merged;
 use crate::live_impact::LiveImpact;
 use flow_local::git::{
     branch_tips, checked_out_branch, committed_text, common_commit, incoming_heads,

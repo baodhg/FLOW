@@ -561,7 +561,7 @@ impl Link {
         if ![thread, turn, item].into_iter().all(valid_id) || files.is_empty() {
             return Err(Failure::Identity);
         }
-        if files.len() > crate::impact::MAX_EVENTS {
+        if files.len() > crate::edit_event::MAX_EVENTS {
             return Err(Failure::Limit);
         }
         if let Some(start) = &self.start {

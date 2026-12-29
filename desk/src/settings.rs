@@ -8,7 +8,6 @@ use flow_local::runtime::LoopbackEndpoint;
 use flow_local::transcripts::Source;
 use serde_json::{Map, Value};
 
-use crate::agent_launch::Family;
 use crate::private_file::replace_json;
 
 const INTERFACE: &str = "interface";
@@ -112,7 +111,8 @@ impl SettingsFile {
 
     pub fn usage_sources(&self) -> Result<Vec<Source>> {
         let values = usage_values(&self.read()?)?;
-        Ok(Family::usage_sources()
+        Ok(Source::ALL
+            .into_iter()
             .filter(|s| values.get(s.agent()).and_then(Value::as_bool) == Some(true))
             .collect())
     }
@@ -210,7 +210,7 @@ fn usage_values(settings: &Map<String, Value>) -> Result<Map<String, Value>> {
     match settings.get("usage_sources") {
         None => Ok(Map::new()),
         Some(Value::Object(values)) => {
-            for source in Family::usage_sources() {
+            for source in Source::ALL {
                 require(
                     values.get(source.agent()).is_none_or(Value::is_boolean),
                     ErrorCode::InvalidArgument,

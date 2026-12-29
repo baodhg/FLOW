@@ -1,4 +1,5 @@
-use crate::edit_event::Action;
+pub use crate::edit_event::Failure;
+use crate::edit_event::{Action, MAX_BYTES, MAX_EVENTS};
 pub use crate::impact_patch::Edit;
 use crate::impact_patch::{between, verify};
 use flow_local::workspace::{edit_skip_reason, is_config_path, secret_lines};
@@ -6,10 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
-pub(crate) const MAX_BYTES: usize = 256 * 1024;
 const MAX_LINES: usize = 8192;
 pub(crate) const MAX_RETAINED: usize = 16 * 1024 * 1024;
-pub(crate) const MAX_EVENTS: usize = 2048;
 pub(crate) const OUTSIDE: u64 = u64::MAX;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -32,21 +31,6 @@ pub struct Change<'a> {
     pub revision: u64,
     pub before: &'a str,
     pub after: &'a str,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub enum Failure {
-    HistoryReset,
-    Patch,
-    Path,
-    Sensitive,
-    Limit,
-    Revision,
-    Unverified,
-    Duplicate,
-    Unsupported,
-    Identity,
-    Incomplete,
 }
 
 #[derive(Clone)]

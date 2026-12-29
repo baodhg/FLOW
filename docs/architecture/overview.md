@@ -63,6 +63,22 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 
 Lõi và CLI là một crate, một binary. Tầng giao diện chịu trách nhiệm in kết quả. `main` xử lý đầu ra chung, `handoff_cli` quản lý bản xem trước, xác nhận trên terminal và xuất v1 qua stdout. `handoff` kiểm dữ liệu và `handoff_store` quản lý kho riêng theo [ADR-0019](../decisions/ADR-0019-handoff-checkpoints.md). Mỗi loại dữ liệu ngoài có đúng một cửa vào ở tầng nguồn: tệp qua `workspace`, model qua `runtime`, Harness qua `harness`, cấu hình phần cứng qua `machine`, bộ đếm động qua `monitor`, mức dùng theo ứng dụng qua `app_usage`.
 
+## Các tầng của Desk
+
+```
+5 Giao diện   commands · git_actions · handoffs · window · menu_bar · monitor · panel
+4 Điều phối   agent_runtime · ask · updates
+3 Phiên       agents · branches · inbox · places
+2 Agent       agent_launch · agent_hooks · agent_sandbox · agent_mcp_config · codex_stdio · mcp_delivery · mcp_servers · session_impact
+1 Khả năng    file_changes · folder_changes · impact · impact_patch · live_impact · language · mcp_check · mcp_connection · mcp_paste · model_catalog · search_path · settings
+              terminals · worktree_command · worktree_setup
+0 Nền         answer · command_words · edit_event · folder · git_turns · private_file · probe · review · terminal_config
+```
+
+Mỗi tên là một module trong `desk/src`, gồm cả thư mục con cùng tên. Module chỉ dùng tầng thấp hơn hoặc cùng tầng, và không được tạo vòng. `tests/docs.rs` đối chiếu sơ đồ này với mã, trừ mã test. `lib.rs` và `main.rs` ghép các module nên không thuộc tầng nào.
+
+Khi hai module cần gọi lẫn nhau, đưa kiểu dùng chung xuống tầng thấp hơn, hoặc để nơi ghép truyền hàm vào như `lib.rs` truyền `panel::toggle` cho `monitor::start`.
+
 ## Phụ thuộc trực tiếp giữa các crate
 
 | Crate | Trách nhiệm | Phụ thuộc trong workspace |

@@ -1,7 +1,7 @@
 use super::channel::{authenticate, peer, read_limit, send};
 use super::{Failure, Listener, Member, SessionImpactRegistry, State, Target, snapshot};
-use crate::agent_hooks::HookConfiguration;
-use crate::impact::{MAX_BYTES, validate_target};
+use crate::edit_event::MAX_BYTES;
+use crate::impact::validate_target;
 use crate::live_impact::{EditEvent, Phase};
 use flow_local::agent_protocol::is_session_id;
 use flow_local::git::checked_out_branch;
@@ -81,11 +81,6 @@ pub(crate) fn forward_claude(session: &str, payload: &Value) -> io::Result<()> {
 }
 
 impl ClaudeChannel {
-    pub(crate) fn enabled() -> bool {
-        std::env::current_exe()
-            .is_ok_and(|exe| HookConfiguration::user(exe).status("claude").status == "installed")
-    }
-
     pub(crate) fn active(&self) -> bool {
         self.active.load(Ordering::Acquire)
     }
@@ -97,6 +92,7 @@ impl ClaudeChannel {
         root: &Path,
         pid: u32,
         key: String,
+        is_installed: fn() -> bool,
     ) -> io::Result<Self> {
         let member = registry.member(id, root)?;
         let (stop, shutdown) = UnixStream::pair()?;
@@ -106,7 +102,9 @@ impl ClaudeChannel {
             .name(format!("claude-impact-{id}"))
             .spawn(move || {
                 let mut recorder = Recorder::new(member);
-                if let Err(error) = recorder.serve(&listener, &shutdown, pid, &key, &alive) {
+                if let Err(error) =
+                    recorder.serve(&listener, &shutdown, pid, &key, &alive, is_installed)
+                {
                     eprintln!("Claude impact channel stopped: {}", error.kind());
                 }
                 recorder.release_all();
@@ -161,6 +159,7 @@ impl Recorder {
         pid: u32,
         key: &str,
         active: &AtomicBool,
+        is_installed: fn() -> bool,
     ) -> io::Result<()> {
         let mut events = [
             PollFd::new(listener.socket.as_fd(), PollFlags::POLLIN),
@@ -187,7 +186,7 @@ impl Recorder {
             if session != key {
                 continue;
             }
-            if !active.load(Ordering::Acquire) || !ClaudeChannel::enabled() {
+            if !active.load(Ordering::Acquire) || !is_installed() {
                 active.store(false, Ordering::Release);
                 send(&mut socket, &Err::<(), _>(Failure::Unverified))?;
                 return Ok(());

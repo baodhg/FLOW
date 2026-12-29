@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use flow_desk::agent_launch::AgentDefinition;
 use flow_desk::agent_launch::{Launch, Permission, choices_of};
-use flow_desk::agents::{AgentDefinition, AgentSupervisor};
+use flow_desk::agents::AgentSupervisor;
 use flow_desk::model_catalog::{parse_agy_models, run_agy};
 use flow_terminal::Supervisor;
 use serde_json::{Value, json};

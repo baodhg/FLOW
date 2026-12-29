@@ -486,7 +486,7 @@ fn hai_lệnh_tiếp_tục_đồng_thời_chỉ_mở_một_phiên() {
     desk.claude(CLAUDE_ID, &repo);
     let history = desk.app.state::<flow_local::past_sessions::PastSessions>();
     let past = history.find(&[repo], CLAUDE_ID).unwrap();
-    let agents = desk.app.state::<flow_desk::agents::AgentRuntime>();
+    let agents = desk.app.state::<flow_desk::agent_runtime::AgentRuntime>();
     let ready = std::sync::Barrier::new(2);
     let resume = || {
         ready.wait();

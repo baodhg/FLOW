@@ -8,7 +8,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use flow_desk::agent_launch::{AgentChange, EnvironmentChange, Permission, Review};
-use flow_desk::agents::{AgentPlace, AgentRegistry, AgentRequest, AgentRuntime};
+use flow_desk::agent_runtime::{AgentPlace, AgentRequest, AgentRuntime};
+use flow_desk::agents::AgentRegistry;
 use flow_desk::language::Language;
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;

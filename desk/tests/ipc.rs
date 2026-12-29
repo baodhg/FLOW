@@ -994,7 +994,7 @@ fn bàn_giao_từ_cây_ngoài_chỉ_mở_cây_gốc_đã_chọn_và_kiểm_lại
     let read = || desk.call("read_handoff", json!({"worktree":tree,"task":"fix"}));
     assert!(read().is_err());
     desk.app
-        .state::<flow_desk::agents::AgentRuntime>()
+        .state::<flow_desk::agent_runtime::AgentRuntime>()
         .registry
         .set_worktree_directory(tree.parent().unwrap())
         .unwrap();
@@ -1024,7 +1024,7 @@ fn bàn_giao_không_trả_đích_ngoài_phạm_vi_hoặc_có_nhiều_cây_trùng
     assert_eq!(read(), json!({"document":document,"target":null}));
     let trees = root.path().join("trees").canonicalize().unwrap();
     desk.app
-        .state::<flow_desk::agents::AgentRuntime>()
+        .state::<flow_desk::agent_runtime::AgentRuntime>()
         .registry
         .set_worktree_directory(&trees)
         .unwrap();

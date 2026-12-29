@@ -1,86 +1,17 @@
 use super::catalog::Catalogs;
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::output::ErrorBody;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use flow_local::runtime::LoopbackEndpoint;
+use serde::Serialize;
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
-use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::agent_launch::{
-    AddedArguments, AgentChange, AgentChoices, Choice, Family, Launch, LaunchReview, Permission,
-    Review, Speed, changed_definition, choices_of,
+    AddedArguments, AgentChange, AgentChoices, AgentDefinition, AgentSettings, Choice, Family,
+    Launch, LaunchReview, Permission, Review, Speed, changed_definition, choices_of,
 };
 use crate::search_path::SearchPath;
 use crate::settings::SettingsFile;
-
-#[derive(Clone, Deserialize, JsonSchema, PartialEq, Serialize)]
-pub struct AgentDefinition {
-    pub name: String,
-    pub program: PathBuf,
-    pub arguments: Vec<String>,
-    pub provider: String,
-    pub enabled: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub effort: Option<String>,
-    #[serde(default, skip_serializing_if = "Speed::inherited")]
-    pub speed: Speed,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub permission: Option<Permission>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub environment: BTreeMap<String, String>,
-    #[serde(flatten)]
-    pub other: BTreeMap<String, Value>,
-}
-
-impl fmt::Debug for AgentDefinition {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("AgentDefinition")
-            .field("name", &self.name)
-            .field("enabled", &self.enabled)
-            .finish_non_exhaustive()
-    }
-}
-
-impl AgentDefinition {
-    pub fn new(name: &str, program: &Path, provider: &str) -> Self {
-        Self {
-            name: name.to_owned(),
-            program: program.to_path_buf(),
-            arguments: Vec::new(),
-            provider: provider.to_owned(),
-            enabled: false,
-            model: None,
-            effort: None,
-            speed: Speed::Inherit,
-            permission: None,
-            environment: BTreeMap::new(),
-            other: BTreeMap::new(),
-        }
-    }
-
-    pub fn default_program(&self) -> Option<PathBuf> {
-        Family::defaults()
-            .any(|(name, provider)| self.name == name && self.provider == provider)
-            .then(|| PathBuf::from(&self.name))
-    }
-}
-
-#[derive(Clone, Debug, Default, Deserialize, JsonSchema, Serialize)]
-pub struct AgentSettings {
-    #[serde(default)]
-    pub worktree_directory: Option<PathBuf>,
-    #[serde(default)]
-    pub agents: Vec<AgentDefinition>,
-    #[serde(default)]
-    pub agent_permission: Permission,
-    #[serde(flatten)]
-    pub other: BTreeMap<String, Value>,
-}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AgentInfo {
@@ -126,7 +57,7 @@ pub struct AgentList {
 pub struct AgentRegistry {
     file: SettingsFile,
     pub(crate) path: SearchPath,
-    pub(super) model_catalogs: Catalogs,
+    model_catalogs: Catalogs,
 }
 
 impl AgentRegistry {
@@ -214,7 +145,11 @@ impl AgentRegistry {
         })
     }
 
-    pub(super) fn check_selection(
+    pub(crate) fn served_models(&self, endpoint: LoopbackEndpoint) -> Result<Vec<String>> {
+        self.model_catalogs.circuit.models(endpoint)
+    }
+
+    pub(crate) fn check_selection(
         &self,
         definition: &AgentDefinition,
         launch: &Launch,
@@ -368,39 +303,5 @@ fn list_with_catalogs(
         agents,
         permission: settings.agent_permission,
         path_error: path.problem().cloned(),
-    }
-}
-
-impl AgentSettings {
-    pub fn definitions(&self) -> Vec<AgentDefinition> {
-        let missing = Family::defaults()
-            .filter(|(name, _)| !self.agents.iter().any(|agent| agent.name == *name))
-            .map(|(name, provider)| AgentDefinition::new(name, Path::new(name), provider));
-        self.agents.iter().cloned().chain(missing).collect()
-    }
-
-    pub(super) fn definition(&self, name: &str) -> Result<AgentDefinition> {
-        self.definitions()
-            .into_iter()
-            .find(|agent| agent.name == name)
-            .ok_or_else(|| Error::new(ErrorCode::InvalidArgument, "agent is not configured"))
-    }
-
-    fn replace(&mut self, definition: AgentDefinition) {
-        let is_untouched = definition.default_program().is_some_and(|program| {
-            definition == AgentDefinition::new(&definition.name, &program, &definition.provider)
-        });
-        let index = self
-            .agents
-            .iter()
-            .position(|agent| agent.name == definition.name);
-        match index {
-            Some(index) if is_untouched => {
-                self.agents.remove(index);
-            }
-            Some(index) => self.agents[index] = definition,
-            None if is_untouched => {}
-            None => self.agents.push(definition),
-        }
     }
 }

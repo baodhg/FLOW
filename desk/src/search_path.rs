@@ -8,8 +8,8 @@ use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::output::ErrorBody;
 use flow_terminal::{Supervisor, TerminalConfig};
 
-use crate::agent_launch::is_bare_name;
-use crate::terminals::described;
+use crate::command_words::is_bare_name;
+use crate::terminal_config::described;
 
 pub const LOGIN_SHELL_LIMIT: Duration = Duration::from_secs(3);
 const OUTPUT_LIMIT: usize = 256 * 1024;

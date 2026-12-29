@@ -10,10 +10,9 @@ use objc2_app_kit::{
 use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize, NSString};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Manager, Rect, Runtime};
 
 use crate::language::Language;
-use crate::panel::{self, Tab};
 use crate::window;
 
 const HEIGHT: f64 = 22.0;
@@ -24,6 +23,25 @@ const BOLD: f64 = 0.4;
 const MEDIUM: f64 = 0.23;
 const OPEN: &str = "open";
 const QUIT: &str = "quit";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Tab {
+    Cpu,
+    Memory,
+    Network,
+}
+
+impl Tab {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Cpu => "cpu",
+            Self::Memory => "memory",
+            Self::Network => "network",
+        }
+    }
+}
+
+pub type OnClick<R> = fn(&AppHandle<R>, Rect, Tab) -> tauri::Result<()>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Face {
@@ -132,7 +150,7 @@ pub fn translate<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 }
 
 impl<R: Runtime> MenuBar<R> {
-    pub fn build(app: &AppHandle<R>) -> tauri::Result<Self> {
+    pub fn build(app: &AppHandle<R>, on_click: OnClick<R>) -> tauri::Result<Self> {
         let [open, quit] = choices(Language::of(app));
         let open = MenuItem::with_id(app, OPEN, open, true, None::<&str>)?;
         let quit = MenuItem::with_id(app, QUIT, quit, true, None::<&str>)?;
@@ -149,7 +167,7 @@ impl<R: Runtime> MenuBar<R> {
         });
         let mut items = Vec::new();
         for (tab, _) in unknown().into_iter().rev() {
-            items.push((tab, add(app, &menu, tab)?, None));
+            items.push((tab, add(app, &menu, tab, on_click)?, None));
         }
         let mut bar = Self { items };
         bar.show(unknown())?;
@@ -186,7 +204,12 @@ fn id(tab: Tab) -> &'static str {
     }
 }
 
-fn add<R: Runtime>(app: &AppHandle<R>, menu: &Menu<R>, tab: Tab) -> tauri::Result<TrayIcon<R>> {
+fn add<R: Runtime>(
+    app: &AppHandle<R>,
+    menu: &Menu<R>,
+    tab: Tab,
+    on_click: OnClick<R>,
+) -> tauri::Result<TrayIcon<R>> {
     TrayIconBuilder::with_id(id(tab))
         .autosave_name(id(tab))
         .menu(menu)
@@ -198,7 +221,7 @@ fn add<R: Runtime>(app: &AppHandle<R>, menu: &Menu<R>, tab: Tab) -> tauri::Resul
                 rect,
                 ..
             } = event
-                && let Err(error) = panel::toggle(tray.app_handle(), rect, tab)
+                && let Err(error) = on_click(tray.app_handle(), rect, tab)
             {
                 eprintln!("cannot open the resource panel: {error}");
             }

@@ -1,11 +1,14 @@
 pub mod agent_hooks;
 pub mod agent_launch;
 pub mod agent_mcp_config;
+pub mod agent_runtime;
 pub mod agent_sandbox;
 pub mod agents;
+mod answer;
 pub mod ask;
 pub mod branches;
 pub mod codex_stdio;
+pub mod command_words;
 pub mod commands;
 mod edit_event;
 pub mod file_changes;
@@ -38,6 +41,7 @@ pub mod review;
 pub mod search_path;
 mod session_impact;
 pub mod settings;
+mod terminal_config;
 pub mod terminals;
 pub mod updates;
 pub mod window;
@@ -85,7 +89,7 @@ pub fn configure<R: Runtime>(
         .manage(selection)
         .manage(Arc::clone(&pty))
         .manage(
-            agents::AgentRuntime::with_pty(
+            agent_runtime::AgentRuntime::with_pty(
                 agents::AgentRegistry::over(settings.clone(), path),
                 pty,
             )
@@ -205,7 +209,7 @@ pub fn configure<R: Runtime>(
             #[cfg(target_os = "macos")]
             monitor::resource_apps,
             #[cfg(target_os = "macos")]
-            monitor::close_resources,
+            panel::close_resources,
         ])
         .setup(|app| Ok(window::open(app.handle())?))
 }
@@ -237,7 +241,7 @@ pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
 
 #[cfg(target_os = "macos")]
 fn run_with_monitor(app: tauri::App) {
-    let stop = match monitor::start(app.handle()) {
+    let stop = match monitor::start(app.handle(), panel::is_open, panel::toggle) {
         Ok(stop) => {
             monitor::mark_running(app.handle());
             Some(stop)
@@ -304,7 +308,7 @@ pub fn on_window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
 fn stop_sessions<R: Runtime>(app: &AppHandle<R>) {
     app.state::<ask::AskSessions>().cancel_all();
     app.state::<git_actions::Drafting>().stop();
-    let agents = app.state::<agents::AgentRuntime>();
+    let agents = app.state::<agent_runtime::AgentRuntime>();
     agents.branches.stop();
     agents.inbox.stop();
     app.state::<updates::Updates>().stop(&agents.inbox);

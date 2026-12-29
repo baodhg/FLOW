@@ -261,7 +261,7 @@ impl AgentSupervisor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agents::AgentDefinition;
+    use crate::agent_launch::AgentDefinition;
     use std::path::Path;
 
     fn sample(start: u64, ticks: u64) -> Tree {

@@ -12,9 +12,8 @@ use flow_local::monitor::{
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, State};
 
-use crate::commands::{Answer, answer};
-use crate::menu_bar::{self, MenuBar};
-use crate::panel;
+use crate::answer::{Answer, answer};
+use crate::menu_bar::{self, MenuBar, OnClick};
 
 const INTERVAL: Duration = Duration::from_secs(2);
 const TICKS_PER_PRESSURE: usize = 5;
@@ -113,21 +112,20 @@ pub fn resource_apps(metric: Metric, monitor: State<'_, Monitor>) -> Answer<AppL
     })
 }
 
-#[tauri::command]
-pub fn close_resources<R: Runtime>(app: AppHandle<R>) {
-    panel::close(&app);
-}
-
-pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<mpsc::Sender<()>, Box<dyn StdError>> {
+pub fn start<R: Runtime>(
+    app: &AppHandle<R>,
+    is_panel_open: fn(&AppHandle<R>) -> bool,
+    on_click: OnClick<R>,
+) -> Result<mpsc::Sender<()>, Box<dyn StdError>> {
     let mut sampler = Sampler::new()?;
-    let mut bar = MenuBar::build(app)?;
+    let mut bar = MenuBar::build(app, on_click)?;
     let (stop, waits) = mpsc::channel();
     let app = app.clone();
     std::thread::Builder::new()
         .name("resource-monitor".into())
         .spawn(move || {
             let monitor = app.state::<Monitor>();
-            let agents = app.state::<crate::agents::AgentRuntime>();
+            let agents = app.state::<crate::agent_runtime::AgentRuntime>();
             held(&monitor.latest).core_groups = core_groups();
             let mut resources = crate::agents::ResourceSampler::default();
             let mut tick = 0;
@@ -139,7 +137,7 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<mpsc::Sender<()>, Box<dyn
                 };
                 let sample = sampler.read(Some(counter));
                 let facts = (tick % TICKS_PER_FACTS == 0).then(|| sampler.facts());
-                let is_open = panel::is_open(&app);
+                let is_open = is_panel_open(&app);
                 let level = (is_open || tick % TICKS_PER_PRESSURE == 0).then(pressure);
                 tick += 1;
                 let cpu = sample.cpu.as_ref().map(|cpu| cpu.user + cpu.system);

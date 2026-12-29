@@ -9,7 +9,8 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use flow_desk::agents::{AgentDefinition, AgentSessionInfo, AgentSupervisor};
+use flow_desk::agent_launch::AgentDefinition;
+use flow_desk::agents::{AgentSessionInfo, AgentSupervisor};
 use flow_terminal::Supervisor;
 use tempfile::TempDir;
 

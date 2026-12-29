@@ -9,7 +9,8 @@ use super::adapter::{
     Adapter, DeskSandbox, FittedArguments, InlineConfig, LaunchOptions, McpDelivery, ModelProbe,
     Network, Override, StateFolder,
 };
-use super::{CliOption, Permission, readable};
+use super::{CliOption, Permission};
+use crate::command_words::readable;
 
 const PROVIDER: &str = "flowlocal";
 const STANDALONE: &str = "--standalone";
@@ -112,7 +113,7 @@ fn check_permissions(environment: &BTreeMap<String, String>) -> Result<()> {
             return Err(conflict(name));
         }
     }
-    let home = crate::agent_sandbox::home(environment)?;
+    let home = super::home(environment)?;
     let config = variable("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| home.join(".config"));

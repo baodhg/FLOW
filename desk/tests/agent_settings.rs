@@ -4,10 +4,12 @@ use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
+use flow_desk::agent_launch::AgentDefinition;
 use flow_desk::agent_launch::{
-    AgentChange, Choice, EnvironmentChange, LaunchReview, Permission, Review, readable,
+    AgentChange, Choice, EnvironmentChange, LaunchReview, Permission, Review,
 };
-use flow_desk::agents::{AgentDefinition, AgentRegistry};
+use flow_desk::agents::AgentRegistry;
+use flow_desk::command_words::readable;
 use flow_desk::language::Language;
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;

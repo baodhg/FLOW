@@ -7,7 +7,7 @@ use flow_local::error::{Error, ErrorCode, Result};
 use flow_terminal::{Supervisor, Terminal, TerminalConfig};
 use serde::Serialize;
 
-use crate::terminals::described;
+use crate::terminal_config::described;
 
 const COPIED_OUTPUT: usize = 64 * 1024;
 const SHELL: &str = "/bin/sh";

@@ -12,7 +12,7 @@ use tauri::{
 };
 
 use crate::language::Language;
-use crate::menu_bar;
+use crate::menu_bar::{self, Tab};
 use crate::monitor::{Monitor, held};
 use crate::settings::SettingsFile;
 use crate::window::confine;
@@ -24,27 +24,10 @@ const HEIGHT: f64 = 488.0;
 const GAP: f64 = 6.0;
 const SAME_CLICK: Duration = Duration::from_millis(400);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Tab {
-    Cpu,
-    Memory,
-    Network,
-}
-
 #[derive(Default)]
 pub struct Panel {
     shown: Mutex<Option<Tab>>,
     closed: Mutex<Option<(Instant, Tab)>>,
-}
-
-impl Tab {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Cpu => "cpu",
-            Self::Memory => "memory",
-            Self::Network => "network",
-        }
-    }
 }
 
 pub fn is_open<R: Runtime>(app: &AppHandle<R>) -> bool {
@@ -57,6 +40,11 @@ pub fn close<R: Runtime>(app: &AppHandle<R>) {
     {
         eprintln!("cannot close the resource panel: {error}");
     }
+}
+
+#[tauri::command]
+pub fn close_resources<R: Runtime>(app: AppHandle<R>) {
+    close(&app);
 }
 
 pub fn toggle<R: Runtime>(app: &AppHandle<R>, anchor: Rect, tab: Tab) -> tauri::Result<()> {

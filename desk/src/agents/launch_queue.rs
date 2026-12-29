@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use super::AgentDefinition;
+use crate::agent_launch::AgentDefinition;
 use crate::agent_launch::{Network, uses_model_server};
 use flow_local::error::{Error, ErrorCode, Result};
 
@@ -106,7 +106,7 @@ const PRIORITY_AGE: Duration = Duration::from_secs(5);
 const MAX_WAIT: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
-pub(super) struct LaunchQueue {
+pub(crate) struct LaunchQueue {
     state: Mutex<State>,
     changed: Condvar,
 }
@@ -128,7 +128,7 @@ struct State {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Origin {
+pub(crate) enum Origin {
     New,
     Resume,
     Setup(u64),
@@ -158,7 +158,7 @@ pub enum Resource {
 }
 
 impl Resource {
-    pub(super) fn of(agent: &AgentDefinition) -> Self {
+    pub(crate) fn of(agent: &AgentDefinition) -> Self {
         if uses_model_server(agent) {
             Self::Server
         } else if Network::of(agent) == Network::Local {
@@ -177,10 +177,10 @@ struct Request {
     origin: Origin,
 }
 
-pub(super) struct Slot<'a> {
+pub(crate) struct Slot<'a> {
     queue: &'a LaunchQueue,
     ticket: u64,
-    pub(super) waited: bool,
+    pub(crate) waited: bool,
     pending: Option<Pending>,
 }
 
@@ -351,11 +351,11 @@ impl LaunchQueue {
         !state.active.is_empty() || !state.waiting.is_empty() || !state.preparing.is_empty()
     }
 
-    pub(super) fn prepare(self: &Arc<Self>) -> Result<Pending> {
+    pub(crate) fn prepare(self: &Arc<Self>) -> Result<Pending> {
         self.register(None)
     }
 
-    pub(super) fn prepare_resume(self: &Arc<Self>, id: &str) -> Result<Pending> {
+    pub(crate) fn prepare_resume(self: &Arc<Self>, id: &str) -> Result<Pending> {
         self.register(Some(id))
     }
 
@@ -380,7 +380,7 @@ impl LaunchQueue {
         })
     }
 
-    pub(super) fn admit(
+    pub(crate) fn admit(
         &self,
         resource: Resource,
         origin: Origin,
@@ -391,11 +391,11 @@ impl LaunchQueue {
         Ok(slot)
     }
 
-    pub(super) fn enter(&self, resource: Resource, origin: Origin) -> Result<Slot<'_>> {
+    pub(crate) fn enter(&self, resource: Resource, origin: Origin) -> Result<Slot<'_>> {
         self.acquire(resource, origin, None, || true)
     }
 
-    pub(super) fn acquire(
+    pub(crate) fn acquire(
         &self,
         resource: Resource,
         origin: Origin,
@@ -489,7 +489,7 @@ impl LaunchQueue {
         }
     }
 
-    pub(super) fn cancel(&self, id: u64) {
+    pub(crate) fn cancel(&self, id: u64) {
         let mut state = self.lock();
         let before = state.waiting.len();
         state.waiting.retain(|r| r.origin != Origin::Setup(id));
@@ -883,7 +883,8 @@ mod tests {
 
     #[test]
     fn dừng_tất_cả_hủy_lượt_mở_thật_đang_chờ_trước_khi_chạy_cli() {
-        use crate::agents::{AgentDefinition, AgentSupervisor};
+        use crate::agent_launch::AgentDefinition;
+        use crate::agents::AgentSupervisor;
         use std::path::Path;
         let root = tempfile::tempdir().unwrap();
         let supervisor = AgentSupervisor::with_hook_state(
@@ -1004,7 +1005,8 @@ mod tests {
     #[test]
     #[ignore = "samples macOS load and rotates sandboxed CLI sessions for five minutes"]
     fn năm_phút_mở_lại_sau_lỗi_khi_theo_dõi_tải_máy() {
-        use crate::agents::{AgentDefinition, AgentSupervisor};
+        use crate::agent_launch::AgentDefinition;
+        use crate::agents::AgentSupervisor;
         use flow_local::monitor::{Sampler, pressure};
         use std::path::Path;
 

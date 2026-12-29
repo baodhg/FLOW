@@ -6,7 +6,9 @@ use std::process::Command;
 use std::sync::Arc;
 
 use flow_desk::agent_hooks::{HookEvent, HookStore};
-use flow_desk::agents::{AgentDefinition, AgentRegistry, AgentSupervisor, WorktreeManager};
+use flow_desk::agent_launch::AgentDefinition;
+use flow_desk::agent_runtime::WorktreeManager;
+use flow_desk::agents::{AgentRegistry, AgentSupervisor};
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_terminal::{Supervisor, guard_sessions};
@@ -777,7 +779,7 @@ fn đo_mở_đồng_thời_nhiều_agent_qua_pty() -> TestResult {
 #[test]
 fn dọn_theo_dõi_kể_cả_khi_phiên_đã_bị_gỡ_trước_đó() -> TestResult {
     let (parent, root) = repository()?;
-    let runtime = flow_desk::agents::AgentRuntime::new(AgentRegistry::over(
+    let runtime = flow_desk::agent_runtime::AgentRuntime::new(AgentRegistry::over(
         SettingsFile::new(parent.path().join("settings.json")),
         SearchPath::inherited(),
     ));

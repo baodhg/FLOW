@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::adapter::{LaunchOptions, Override};
 use super::{AgentProfile, Choice, Family, Permission, options};
-use crate::agents::AgentDefinition;
+use crate::agent_launch::AgentDefinition;
 use crate::model_catalog::ModelOption;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
