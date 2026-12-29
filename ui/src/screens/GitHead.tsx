@@ -151,7 +151,7 @@ export function PendingBar({ pending, state }: { pending: PendingOperation; stat
 function ConflictRow({ path, onOpen }: { path: string; onOpen: (path: string) => void }) {
   return (
     <li className="rv-file lc-file" onClick={() => onOpen(path)}>
-      <button type="button" data-tip={path}><FileIcon path={path} /><PathName path={path} /></button>
+      <button type="button" data-tip={path}><FileIcon path={path} status="conflict" /><PathName path={path} /></button>
       <ConflictMark />
     </li>
   );

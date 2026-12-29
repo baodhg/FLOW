@@ -1,4 +1,4 @@
-import type { DiffFile } from "../core";
+import type { DiffFile, DiffReport } from "../core";
 import { unfold } from "../expandDiff";
 import type { Expansion } from "../expandDiff";
 import { markChanges } from "../kit/diffRows";
@@ -28,6 +28,17 @@ export const toRow = (line: ReviewLine): DiffRow => ({
   newNumber: line.new_line ?? undefined,
   text: line.text === REDACTED ? null : line.text,
 });
+
+export interface ChangedPath {
+  path: string;
+  status: DiffFile["status"];
+  old_path: string | null;
+}
+
+export const changedPaths = (report: Pick<DiffReport, "files" | "omitted"> | undefined): ChangedPath[] => [
+  ...(report?.files ?? []).map(({ path, status, old_path }) => ({ path, status, old_path })),
+  ...(report?.omitted ?? []).flatMap(({ path, status }) => (status ? [{ path, status, old_path: null }] : [])),
+];
 
 export function toReviewFile(source: DiffFile, expansion?: Expansion): ReviewFile {
   const { file, hidden } = unfold(source, expansion);

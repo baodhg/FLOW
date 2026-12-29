@@ -25,6 +25,7 @@
 .rv-letter { flex: none; width: 14px; font: 700 12px/18px var(--fl-font-code); text-align: center; color: var(--fl-muted); }
 .fl-root :is(.rv-letter, .fl-icon):is([data-status="added"], [data-status="untracked"]), .rv-added { color: var(--fl-diff-added-ink); }
 .fl-root :is(.rv-letter, .fl-icon)[data-status="modified"] { color: var(--fl-git-modified); }
+.fl-root :is(.rv-letter, .fl-icon)[data-status="conflict"] { color: var(--fl-fail); }
 .fl-root :is(.rv-letter, .fl-icon)[data-status="renamed"] { color: var(--fl-git-renamed); }
 .fl-root :is(.rv-letter, .fl-icon)[data-status="deleted"], .rv-deleted { color: var(--fl-diff-removed-ink); }
 .rv-counts { flex: none; display: inline-flex; gap: 6px; font: 600 12px var(--fl-font-code); }
@@ -48,7 +49,7 @@
 .fl-root .rv-compare { flex: 1; width: auto; font-size: 13px; }
 .rv-compare > svg:last-child { margin-left: auto; }
 .rv-compare b { flex: 0 1 auto; max-width: none; min-width: 0; font-weight: 600; }
-.rv-compare span { flex: 1 0 auto; color: var(--fl-muted); }
+.rv-compare span { flex: 0 0 auto; max-width: 55%; overflow: hidden; color: var(--fl-muted); text-overflow: ellipsis; white-space: nowrap; }
 .rv-summary { flex: none; display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 9px 0 16px; border-bottom: 1px solid var(--fl-line); font-size: 13px; font-weight: 600; }
 .rv-summary .rv-warn { font-weight: 400; }
 
@@ -57,7 +58,7 @@
 .fl-root .rv-group { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 6px; border-radius: 8px; font-size: 13px; }
 .rv-group svg { transition: transform var(--fl-close) var(--fl-ease); }
 .rv-group[aria-expanded="false"] svg { transform: rotate(-90deg); }
-.rv-group b { flex: 1; font-weight: 600; }
+.rv-group b { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .fl-root .rv-others { color: var(--fl-muted); }
 .rv-group em { padding: 3px 6px; border-radius: 6px; background: var(--fl-sunken); box-shadow: var(--fl-well); font: 600 11px/1 var(--fl-font); color: var(--fl-muted); }
 .rv-files ul { list-style: none; margin: 0; padding: 0; }
