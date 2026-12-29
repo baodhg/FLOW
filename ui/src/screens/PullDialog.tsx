@@ -5,7 +5,8 @@ import { createPullRequest, failureReason, mergePullRequest, openPullRequest, re
 import type { Check, MergeMethod, PullRequest, PullRequests } from "../core";
 import { count } from "../format";
 import { BranchIcon, Button, ChevronDownIcon, CloseIcon, CommitIcon, IconButton, ListIcon, MenuButton, MergeIcon, OpenFileIcon, PullRequestIcon, RefreshIcon, SendIcon } from "../kit";
-import { hasLog } from "../checkLog";
+import type { AgentRequest, ContextAttachment } from "../agentWorkflow";
+import { hasLog, logContext } from "../checkLog";
 import { BLOCK_LABELS, METHOD_LABELS, STATE_LABELS, VERDICT_LABELS, byWorkflow, checkProgress, createBlocker, draftOf, isUnfinished, mergeBlocker, mergeWarnings, phaseOf } from "../pullRequest";
 import { Question } from "./Question";
 import { LineCounts } from "./ReviewFiles";
@@ -21,7 +22,7 @@ import { t } from "../language";
 
 const drafts = new Map<string, { title: string; body: string }>();
 
-export function PullDialog({ state, place, onClose }: { state: LocalChangesState; place: string; onClose: () => void }) {
+export function PullDialog({ state, path, place, onCompose, onClose }: { state: LocalChangesState; path: string; place: string; onCompose: (request: AgentRequest) => void; onClose: () => void }) {
   const { worktree, data } = state;
   const dialog = useRef<HTMLDialogElement>(null);
   const [found, setFound] = useState<PullRequests>();
@@ -59,6 +60,10 @@ export function PullDialog({ state, place, onClose }: { state: LocalChangesState
   const logged = pull?.checks.find((check) => hasLog(check) && check.page === logPage);
   const isBusy = !!doing || state.isBusy;
   const openPage = (number: number, check?: Check) => void openPullRequest(worktree, number, check ? { page: check.page } : null).catch((error: unknown) => setProblem(failureReason(error)));
+  const assign = (context: ContextAttachment) => {
+    onClose();
+    onCompose({ worktree: path, instruction: "", attachments: [context] });
+  };
   return createPortal(
     <dialog ref={dialog} className="sd-dialog pr-dialog" aria-label="Pull request" onCancel={(event) => { event.preventDefault(); onClose(); }} onKeyDown={(event) => event.stopPropagation()} onClick={(event) => event.target === event.currentTarget && onClose()}>
       <div className="sd-frame">
@@ -79,7 +84,7 @@ export function PullDialog({ state, place, onClose }: { state: LocalChangesState
         </nav>
         <section className="sd-file" aria-label={t("message")} aria-busy={isBusy}>
           {problem && <p className="lc-problem" role="alert">{problem}</p>}
-          {pull && <Shown key={`${pull.number}:${pull.head}`} pull={pull} methods={found!.methods} local={data?.head} isBusy={isBusy} onNew={() => setNew(true)} log={logged && <CheckLog key={logged.page} worktree={worktree} check={logged} onOpenPage={() => openPage(pull.number, logged)} onClose={() => setLogPage(undefined)} />}
+          {pull && <Shown key={`${pull.number}:${pull.head}`} pull={pull} methods={found!.methods} local={data?.head} isBusy={isBusy} onNew={() => setNew(true)} log={logged && <CheckLog key={logged.page} worktree={worktree} check={logged} onAssign={(log) => assign(logContext(path, logged, pull.head, log))} onOpenPage={() => openPage(pull.number, logged)} onClose={() => setLogPage(undefined)} />}
             onMerge={(method) => void run(t("merging"), () => mergePullRequest(worktree, pull.number, pull.head, method)).then(state.reload)} />}
           {found && !pull && <CreateForm key={found.branch} found={found} state={state} isBusy={isBusy} onCreate={(wanted) => void run(t("creatingPr"), () => createPullRequest(worktree, wanted)).then((isDone) => {
             if (!isDone) return;

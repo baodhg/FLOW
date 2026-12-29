@@ -604,16 +604,16 @@ requirements:
   - id: REQ-047
     title: Giao việc cho phiên agent với ngữ cảnh người dùng chọn và xem trước
     decision: agreed
-    source: "Người dùng ngày 2026-12-25 giao triển khai ba đề xuất: hộp việc cần xử lý, vòng review gửi nhận xét và giao việc kèm ngữ cảnh; thực hiện trong Desk theo ADR-0014"
+    source: "Người dùng ngày 2026-12-25 giao triển khai ba đề xuất: hộp việc cần xử lý, vòng review gửi nhận xét và giao việc kèm ngữ cảnh; thực hiện trong Desk theo ADR-0014. Ngày 2026-12-29 duyệt thêm nguồn log của check hỏng"
     milestone: later
     delivery: partial
     acceptance:
-      - Từ tệp đang mở, các dòng được chọn, một kết quả tìm kiếm hoặc đoạn đầu ra terminal được chọn, mở bảng yêu cầu cho agent của đúng worktree.
+      - Từ tệp đang mở, các dòng được chọn, một kết quả tìm kiếm, đoạn đầu ra terminal được chọn hoặc log của một check hỏng đang mở trong hộp PR, mở bảng yêu cầu cho agent của đúng worktree.
       - Hiện nguồn, phạm vi dòng, nhà cung cấp và toàn bộ nội dung sẽ gửi; người dùng tự viết nhiệm vụ, chọn phiên nhận và bấm gửi. Không tự lấy lịch sử terminal hay nội dung tệp ngoài lựa chọn.
-      - Dòng đã che bị loại và đếm; đoạn quá 80 dòng đọc được nêu số dòng bị cắt; yêu cầu quá 65.536 ký tự bị từ chối thay vì cắt âm thầm.
+      - Dòng đã che bị loại và đếm; đoạn quá 80 dòng đọc được nêu số dòng bị cắt; yêu cầu quá 65.536 ký tự bị từ chối thay vì cắt âm thầm. Log của check chỉ lấy 80 dòng kết thúc ở lỗi cuối, giữ số dòng gốc, nêu commit và đếm mọi dòng không gửi.
       - Nội dung nguồn được bọc thành dữ liệu, ký tự điều khiển được biểu diễn bằng mã. Ngữ cảnh khác cây bị từ chối; không tự đổi chương trình, tham số hay quyền của agent.
       - Bản nháp, ngữ cảnh và trạng thái nghiệm thu chỉ nằm trong bộ nhớ của cửa sổ, không ghi vào cài đặt hoặc tệp nhiệm vụ; không thêm IPC, đường chạy lệnh hoặc kết nối mạng.
-    evidence: [ui/src/agentWorkflow.ts, ui/src/agentWorkflow.test.ts, ui/src/screens/AgentRequest.tsx, ui/src/screens/Workspace.tsx, ui/src/screens/FileTab.tsx, ui/src/screens/SearchPanel.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/TerminalPanel.tsx]
+    evidence: [ui/src/agentWorkflow.ts, ui/src/agentWorkflow.test.ts, ui/src/screens/AgentRequest.tsx, ui/src/screens/Workspace.tsx, ui/src/screens/FileTab.tsx, ui/src/screens/SearchPanel.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/TerminalPanel.tsx, ui/src/checkLog.ts, ui/src/checkLog.test.ts, ui/src/screens/CheckLog.tsx]
 
   - id: REQ-048
     title: Bấm vào một agent luôn thấy nó làm ở đâu và đã gây ra diff gì

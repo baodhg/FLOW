@@ -458,7 +458,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/pullWatch.test.ts` | Đồng hồ giả kiểm nhịp đọc, cửa sổ ẩn, lỗi, công tắc và lô commit |
 | `ui/src/screens/PullDialog.tsx` | Hộp PR: tạo, check, merge |
 | `ui/src/screens/pullDialog.css` | Trình bày hộp PR |
-| `ui/src/checkLog.ts` | Job nào có log, chữ của từng dòng, chỗ lỗi cuối và bản chép |
+| `ui/src/checkLog.ts` | Job nào có log, chữ của từng dòng, chỗ lỗi cuối, bản chép và đoạn giao cho agent |
 | `ui/src/checkLog.test.ts` | Test cho log của check |
 | `ui/src/screens/CheckLog.tsx` | Log của một job trong hộp PR |
 | `ui/src/screens/checkLog.css` | Trình bày log của job |
