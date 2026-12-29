@@ -356,7 +356,11 @@ fn inspect_repository(path: &Path) -> std::result::Result<Repository, String> {
                 continue;
             }
         };
-        worktrees.push(parse_status(&worktree_path, branch, detached, &status));
+        let mut worktree = parse_status(&worktree_path, branch, detached, &status);
+        if worktree.upstream.is_none() {
+            compare_with_pushed(path, &mut worktree);
+        }
+        worktrees.push(worktree);
     }
     let branch = worktrees.first().and_then(|item| item.branch.clone());
     Ok(Repository {
@@ -366,6 +370,30 @@ fn inspect_repository(path: &Path) -> std::result::Result<Repository, String> {
         branch,
         worktrees,
     })
+}
+
+fn compare_with_pushed(repository: &Path, worktree: &mut Worktree) -> Option<()> {
+    let branch = worktree.branch.as_deref()?;
+    let pattern = format!("refs/remotes/*/{branch}");
+    let pushed = git(
+        repository,
+        &["for-each-ref", "--format=%(refname)", &pattern],
+    )
+    .ok()?;
+    let pushed = pushed
+        .lines()
+        .min_by_key(|name| !name.starts_with("refs/remotes/origin/"))?;
+    let range = format!("refs/heads/{branch}...{pushed}");
+    let counts = git(
+        repository,
+        &["rev-list", "--left-right", "--count", &range, "--"],
+    )
+    .ok()?;
+    let (ahead, behind) = counts.trim().split_once('\t')?;
+    worktree.ahead = ahead.parse().ok()?;
+    worktree.behind = behind.parse().ok()?;
+    worktree.upstream = pushed.strip_prefix("refs/remotes/").map(str::to_owned);
+    Some(())
 }
 
 fn parse_worktrees(text: &str) -> Vec<(String, Option<String>, bool)> {

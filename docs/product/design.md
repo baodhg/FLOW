@@ -101,7 +101,7 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 #### Cây worktree
 
 - Mỗi worktree có nhánh, số tệp thay đổi và nút `+`. Hơn một agent đang chạy trong một cây thì có icon agent kèm số.
-- Dòng worktree nêu nhánh lệch với upstream: `↑2 ↓1` khi còn commit chưa đẩy hoặc chưa kéo, `local` khi chưa có upstream, `gone` khi nhánh remote đã bị xoá. Khớp với upstream hoặc repo không cây nào theo nhánh remote thì không hiện gì. Tooltip ghi tên upstream. Số tính theo lần fetch gần nhất, Desk không tự fetch.
+- Dòng worktree nêu nhánh lệch với upstream: `↑2 ↓1` khi còn commit chưa đẩy hoặc chưa kéo, `local` khi nhánh chỉ có trên máy (đã đẩy mà chưa đặt upstream thì so với nhánh cùng tên trên remote), `gone` khi nhánh remote đã bị xoá. Khớp với upstream hoặc repo không cây nào theo nhánh remote thì không hiện gì. Tooltip ghi tên upstream. Số tính theo lần fetch gần nhất, Desk không tự fetch.
 - Mỗi phiên một dòng: ký hiệu trạng thái, logo hãng, tên agent, ký hiệu nơi chạy và mốc thời gian. Tooltip của dòng ghi trạng thái, câu agent đang hỏi, nguyên nhân lỗi, nhà cung cấp và lý do nếu trạng thái là đoán. Cây đổi nhánh thì thêm dòng nhánh có chấm cam, như `main → feat/x (2) → main`; số trong ngoặc là số commit ở nhánh đó, rebase hiện là `rebase lên main`. Dòng dài tối đa ba hàng, tooltip có đủ.
 - Cây chỉ có một phiên thì dòng nhánh nằm trong phiên đó. Hơn một phiên thì nằm ngay dưới worktree, không gán cho agent nào.
 - Bước git chưa nhận ra hiện thành nhãn "1 chưa rõ". Không đọc được lịch sử thì có nhãn "Chưa đọc được", tooltip nêu nguyên nhân.
