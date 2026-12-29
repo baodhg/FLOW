@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
 use tauri::webview::InvokeRequest;
-use tauri::{App, Manager, RunEvent};
+use tauri::{App, Manager, RunEvent, WebviewWindow};
 use tempfile::TempDir;
 
 mod session_host;
@@ -42,7 +42,7 @@ impl Received {
 struct Desk {
     app: App<MockRuntime>,
     pages: Arc<Mutex<HashMap<u32, Received>>>,
-    _home: TempDir,
+    home: TempDir,
 }
 
 #[cfg(test)]
@@ -89,25 +89,15 @@ impl Desk {
         .unwrap();
         assert_eq!(flow_desk::restore(app.handle()), Vec::<String>::new());
         flow_desk::window::open(app.handle()).unwrap();
-        Self {
-            app,
-            pages,
-            _home: home,
-        }
+        Self { app, pages, home }
     }
 
     fn call(&self, command: &str, input: Value) -> Result<Value, Value> {
-        let request = InvokeRequest {
-            cmd: command.to_owned(),
-            callback: CallbackFn(0),
-            error: CallbackFn(1),
-            url: "tauri://localhost".parse().unwrap(),
-            body: InvokeBody::Json(input),
-            headers: Default::default(),
-            invoke_key: INVOKE_KEY.to_owned(),
-        };
-        let page = self.app.get_webview_window("main").unwrap();
-        get_ipc_response(&page, request).map(|body| body.deserialize().unwrap())
+        call(
+            &self.app.get_webview_window("main").unwrap(),
+            command,
+            input,
+        )
     }
 
     fn open_terminal(&self, path: &str, channel: u32) -> Result<Value, Value> {
@@ -163,6 +153,20 @@ impl Desk {
                 .find_map(|rest| rest.split_once('=')?.0.parse().ok())
         })
     }
+}
+
+#[cfg(test)]
+fn call(page: &WebviewWindow<MockRuntime>, command: &str, input: Value) -> Result<Value, Value> {
+    let request = InvokeRequest {
+        cmd: command.to_owned(),
+        callback: CallbackFn(0),
+        error: CallbackFn(1),
+        url: "tauri://localhost".parse().unwrap(),
+        body: InvokeBody::Json(input),
+        headers: Default::default(),
+        invoke_key: INVOKE_KEY.to_owned(),
+    };
+    get_ipc_response(page, request).map(|body| body.deserialize().unwrap())
 }
 
 #[cfg(test)]
@@ -372,6 +376,60 @@ fn trang_tải_lại_thì_tab_nối_lại_đúng_shell_đang_chạy_và_hiện_l
     desk.call("close_terminal", json!({ "id": id })).unwrap();
     assert_stops(process);
     assert_ne!(desk.open_pane("terminal-a", 5).unwrap(), id);
+}
+
+#[test]
+fn hai_yêu_cầu_mở_cùng_tab_một_lúc_thì_chỉ_có_một_shell() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(root.path());
+    for round in 0..8 {
+        let pane = format!("tab-{round}");
+        let page = desk.app.get_webview_window("main").unwrap();
+        let ready = std::sync::Barrier::new(2);
+        let opened = thread::scope(|scope| {
+            let runs = [round * 2 + 1, round * 2 + 2].map(|channel| {
+                let (page, pane, ready) = (page.clone(), &pane, &ready);
+                scope.spawn(move || {
+                    let mut input = request("", channel);
+                    input["pane"] = json!(pane);
+                    ready.wait();
+                    call(&page, "open_terminal", input)
+                })
+            });
+            runs.map(|run| run.join().unwrap())
+        });
+        let shells = opened.iter().flatten().collect::<Vec<_>>();
+        assert_eq!(shells.len(), 1, "{opened:?}");
+    }
+}
+
+#[test]
+fn trang_tải_lại_khi_tab_đang_mở_dở_thì_trang_mới_nhận_đúng_shell_đó() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(root.path());
+    let page = desk.app.get_webview_window("main").unwrap();
+    let home = desk.home.path();
+    let hold = home.join(session_host::HOLD);
+    fs::write(&hold, "").unwrap();
+    let left = thread::scope(|scope| {
+        let old = scope.spawn(|| {
+            let mut input = request("", 1);
+            input["pane"] = json!("tab");
+            call(&page, "open_terminal", input)
+        });
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !home.join(session_host::BEGUN).exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        desk.reload_page();
+        fs::remove_file(&hold).unwrap();
+        old.join().unwrap()
+    });
+    let left = left.unwrap_err().to_string();
+    assert!(left.contains("page reloaded"), "{left}");
+    let id = desk.open_pane("tab", 2).unwrap();
+    desk.write(&id, "echo sẵn-sàng\n");
+    desk.wait_for_output(2, "sẵn-sàng");
 }
 
 #[test]

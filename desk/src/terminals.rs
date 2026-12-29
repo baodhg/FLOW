@@ -50,12 +50,14 @@ pub struct Terminals {
     shell: PathBuf,
     supervisor: Arc<Supervisor>,
     shown: Arc<Mutex<Shown>>,
+    opening: Mutex<()>,
 }
 
 #[derive(Default)]
 struct Shown {
     views: HashMap<u64, Arc<View>>,
     panes: HashMap<String, u64>,
+    page_loads: u64,
 }
 
 impl Shown {
@@ -81,6 +83,7 @@ impl Terminals {
             shell: shell.unwrap_or_else(|| PathBuf::from(DEFAULT_SHELL)),
             supervisor: Arc::new(supervisor),
             shown: Arc::default(),
+            opening: Mutex::default(),
         }
     }
 
@@ -97,10 +100,23 @@ impl Terminals {
         page: Channel<InvokeResponseBody>,
     ) -> Result<u64> {
         check_size(rows, columns)?;
+        let page_load = lock(&self.shown).page_loads;
+        let terminal = self.running_or_new(directory, pane, rows, columns)?;
+        self.attach_to(&terminal, page, page_load)?;
+        Ok(terminal.id())
+    }
+
+    fn running_or_new(
+        &self,
+        directory: PathBuf,
+        pane: Option<String>,
+        rows: u16,
+        columns: u16,
+    ) -> Result<Terminal> {
+        let _turn = pane.is_some().then(|| lock(&self.opening));
         let running = pane.as_ref().and_then(|pane| self.running_in(pane));
         if let Some(terminal) = running {
-            self.attach(&terminal, page)?;
-            return Ok(terminal.id());
+            return Ok(terminal);
         }
         require(
             self.shell.is_absolute() && self.shell.is_file(),
@@ -116,12 +132,10 @@ impl Terminals {
             .supervisor
             .open(config)
             .map_err(|error| failed("cannot open a terminal", error))?;
-        let id = terminal.id();
         if let Some(pane) = pane {
-            lock(&self.shown).panes.insert(pane, id);
+            lock(&self.shown).panes.insert(pane, terminal.id());
         }
-        self.attach(&terminal, page)?;
-        Ok(id)
+        Ok(terminal)
     }
 
     pub fn restore(&self, terminals: &[(Terminal, Value)]) {
@@ -150,11 +164,26 @@ impl Terminals {
     }
 
     pub fn attach(&self, terminal: &Terminal, page: Channel<InvokeResponseBody>) -> Result<()> {
+        let page_load = lock(&self.shown).page_loads;
+        self.attach_to(terminal, page, page_load)
+    }
+
+    fn attach_to(
+        &self,
+        terminal: &Terminal,
+        page: Channel<InvokeResponseBody>,
+        page_load: u64,
+    ) -> Result<()> {
         let id = terminal.id();
         let view = Arc::new(View::default());
         loop {
             let shown = {
                 let mut shown = lock(&self.shown);
+                require(
+                    shown.page_loads == page_load,
+                    ErrorCode::InvalidArgument,
+                    || format!("the page reloaded before terminal {id} was shown"),
+                )?;
                 match shown.views.get(&id) {
                     None => {
                         shown.views.insert(id, Arc::clone(&view));
@@ -196,7 +225,9 @@ impl Terminals {
     }
 
     pub fn leave_page(&self) {
-        for view in lock(&self.shown).views.values() {
+        let mut shown = lock(&self.shown);
+        shown.page_loads += 1;
+        for view in shown.views.values() {
             view.leave();
         }
     }
