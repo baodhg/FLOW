@@ -9,7 +9,7 @@ Tệp này mô tả FLOW hiện gồm những phần nào và các phần ghép 
 3 Đầu ra      output
 2 Khả năng    handoff_store · handoff · ask · retrieval · rewrite · exact_search · search · declarations · vietnamese · definitions · context · bench · page
               commit_draft · past_sessions · agent_usage
-1 Nguồn       git · git_write · git_ignore · git_conflicts · git_branches · git_history · check_log · pull_requests · exposed_secrets · changed_paths · branch_trail
+1 Nguồn       git · git_index · git_write · git_ignore · git_conflicts · git_branches · git_history · check_log · pull_requests · exposed_secrets · changed_paths · branch_trail
               workspace · harness · runtime · machine · monitor · app_usage · transcripts · agent_protocol
 0 Nền         error · process · text
 ```
@@ -43,7 +43,8 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `agent_usage` | 2 khả năng | Tổng hợp bộ đếm và hạn mức theo nguồn đã bật | `past_sessions`, `transcripts` |
 | `past_sessions` | 2 khả năng | Phiên agent cũ trong bộ nhớ: lọc theo thư mục, tìm không dấu, phân trang; chỉ Desk dùng | `error`, `text`, `transcripts` |
 | `git` | 1 nguồn | Liệt kê, đọc diff và tạo/xoá worktree qua lệnh Git đã cách ly | `error`, `process`, `workspace` |
-| `git_write` | 1 nguồn | Đọc phần đã stage và chưa stage, stage theo dòng, bỏ thay đổi, hoàn tác và commit; chỉ Desk dùng | `error`, `exposed_secrets`, `git`, `process` |
+| `git_index` | 1 nguồn | Bản sao riêng của index cho một lượt stage hoặc commit, ghép vào index thật dưới khoá của Git; chỉ Desk dùng | `error`, `git`, `process` |
+| `git_write` | 1 nguồn | Đọc phần đã stage và chưa stage, stage theo dòng, bỏ thay đổi, hoàn tác và commit; chỉ Desk dùng | `error`, `exposed_secrets`, `git`, `git_index`, `process` |
 | `git_ignore` | 1 nguồn | Thêm tệp vào `.gitignore` và bỏ track khi người dùng bấm; chỉ Desk dùng | `error`, `git`, `git_write` |
 | `exposed_secrets` | 1 nguồn | Tìm tệp giống secret chưa bị ignore, gồm tệp vừa add hoặc commit trên nhánh; chỉ Desk dùng | `error`, `git`, `process`, `workspace` |
 | `git_conflicts` | 1 nguồn | Đọc khối xung đột và hai bên của merge, rebase; ghi kết quả đã chọn và mở lại xung đột; chỉ Desk dùng | `error`, `git`, `git_history`, `git_write`, `workspace` |

@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, ErrorCode, Result, require};
-use crate::process::run_git;
+use crate::process::{run_git, run_git_over};
 use crate::workspace::{
     REDACTED, diff_skip_reason, is_config_path, open_folder, read_new_text, read_text,
     secret_lines, secret_skip_reason,
@@ -1108,11 +1108,25 @@ pub fn committed_text(root: &Path, commit: &str, path: &str) -> Result<Option<St
 }
 
 pub(crate) fn read(directory: &Path, args: &[&str]) -> Result<String> {
-    git(directory, args).map_err(|reason| Error::new(ErrorCode::WorkspaceUnreadable, reason))
+    read_over(directory, args, None)
+}
+
+pub(crate) fn read_over(directory: &Path, args: &[&str], index: Option<&Path>) -> Result<String> {
+    git_over(directory, args, index)
+        .map_err(|reason| Error::new(ErrorCode::WorkspaceUnreadable, reason))
 }
 
 fn git(directory: &Path, args: &[&str]) -> std::result::Result<String, String> {
-    let result = run_git(args, directory, GIT_TIMEOUT).map_err(|error| error.to_string())?;
+    git_over(directory, args, None)
+}
+
+fn git_over(
+    directory: &Path,
+    args: &[&str],
+    index: Option<&Path>,
+) -> std::result::Result<String, String> {
+    let result = run_git_over(args, directory, GIT_TIMEOUT, index);
+    let result = result.map_err(|error| error.to_string())?;
     if result.stdout_truncated {
         return Err("git output exceeded the configured size limit".to_owned());
     }

@@ -190,6 +190,15 @@ fn run_fed(
 }
 
 pub fn run_git(args: &[&str], directory: &Path, limit: Duration) -> Result<Finished> {
+    run_git_over(args, directory, limit, None)
+}
+
+pub(crate) fn run_git_over(
+    args: &[&str],
+    directory: &Path,
+    limit: Duration,
+    index: Option<&Path>,
+) -> Result<Finished> {
     ensure_git_version(directory)?;
     let overrides = cached_driver_overrides(directory, limit)?;
     let mut command = Command::new("git");
@@ -223,6 +232,9 @@ pub fn run_git(args: &[&str], directory: &Path, limit: Duration) -> Result<Finis
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_PAGER", "cat")
         .env("PAGER", "cat");
+    if let Some(index) = index {
+        command.env("GIT_INDEX_FILE", index);
+    }
     run_command(command, "git", limit)
 }
 

@@ -17,6 +17,7 @@ pub mod git_branches;
 pub mod git_conflicts;
 pub mod git_history;
 pub mod git_ignore;
+mod git_index;
 pub mod git_write;
 pub mod handoff;
 pub mod handoff_store;
