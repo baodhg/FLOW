@@ -8,7 +8,7 @@ import { copyText } from "../clipboard";
 import { sessionMenu, tabMenu, treeMenu } from "../contextMenus";
 import type { MenuSpec } from "../contextMenus";
 import { createRequestSender, recordReview, reviewItems, reviewProgress, worktreeRevision } from "../agentWorkflow";
-import type { AgentRequest as Request, ReviewProgress } from "../agentWorkflow";
+import type { AgentRequest as Request, ContextAttachment, ReviewProgress } from "../agentWorkflow";
 import { hasMoved, listedBranches, trailText, versionOf } from "../branchTrail";
 import type { BranchGroups } from "../branchTrail";
 import { listConfiguredAgents, readHandoff, failureReason, forgetAgentSession, listAgentSessions, openRelease, stopAgentSession, stopWorktreeCommand, writeTerminal } from "../core";
@@ -301,10 +301,10 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const [askTurn, setAskTurn] = useState(0);
   const asking = useAsk(root, place, modelServer, usesHarness);
   const search = useCodeSearch(root, list, searchToggles, onRead, openHit);
-  const attach = (worktree: string, label: string, first: number, lines: string[]) => {
+  const attach = (worktree: string, label: string, first: number, lines: string[], from?: Partial<Pick<ContextAttachment, "file" | "isWhole">>) => {
     const source = choices.find(({ id }) => id === worktree)?.path ?? (worktree === ROOT ? root : undefined);
     if (source === undefined) return setContextFailure(t("worktreeWorktreeNoLongerExists", { worktree }));
-    compose({ worktree: source, instruction: "", attachments: [{ worktree: source, label, first, lines }] });
+    compose({ worktree: source, instruction: "", attachments: [{ worktree: source, label, first, lines, ...from }] });
   };
   const terminalContext = (worktree: string) => (text: string) => attach(worktree, "Terminal selection", 1, text.split("\n"));
 
@@ -495,7 +495,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     if (tab.kind === "diff") return <DiffTab key={tabKey(tab)} shelf={shelf} worktree={tab.worktree} branch={tab.branch} mode={diffMode} onMode={setDiffMode} onComments={showComments} onOpenFile={openFile} />;
     if (tab.kind === "file") {
       const source = fileSourceKey(root, tab.worktree, tab.revision ? `${tab.revision}:${tab.path}` : tab.path);
-      return <FileTab key={source} revision={tab.revision} path={tab.path} worktree={tab.worktree} goal={lines[source]} version={`${search.meta?.request_id}:${fileTurn}`} hits={tab.revision ? NO_HITS : search.hits} current={search.current} step={search.step} mode={diffMode} onMode={setDiffMode} onContext={(first, lines) => attach(tab.worktree, nameIn(tab.worktree, tab.path), first, lines)} />;
+      return <FileTab key={source} revision={tab.revision} path={tab.path} worktree={tab.worktree} goal={lines[source]} version={`${search.meta?.request_id}:${fileTurn}`} hits={tab.revision ? NO_HITS : search.hits} current={search.current} step={search.step} mode={diffMode} onMode={setDiffMode} onContext={(first, lines, isWhole) => attach(tab.worktree, nameIn(tab.worktree, tab.path), first, lines, tab.revision ? undefined : { file: tab.path, ...(isWhole && { isWhole }) })} />;
     }
     if (tab.kind === "terminal") return <CentreTerminal key={tab.id} terminals={terminals.at(centreSet(tab.id), tab.worktree)} isCurrent={isCurrent && isShown} onLower={() => lower(tab.id)} onContext={terminalContext(tab.worktree)} />;
     if (tab.kind === "history") return pastTitles.has(tab.session) ? <HistoryTab key={tab.session} id={tab.session} agents={agents} onResumed={created} onOpen={pickSession} onSettings={onAgentSettings} /> : null;
@@ -728,7 +728,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
                 {folder ? (
                   <ReviewView shelf={shelf} worktree={selected} branch={viewed}>
                     {right.panel === "files" && <FilesPanel worktree={place} title={branchOf(place)} goal={fileGoal} current={shown?.kind === "file" ? shown.path : undefined} onOpen={(path, isPinned) => { setFileGoal(undefined); show({ kind: "file", path, worktree: place, isPreview: !isPinned }); }} />}
-                    {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} onContext={(hit) => attach(hit.repository, nameIn(hit.repository, hit.path), hit.start_line, hit.text.split("\n"))} />}
+                    {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} onContext={(hit) => attach(hit.repository, nameIn(hit.repository, hit.path), hit.start_line, hit.text.split("\n"), { file: hit.path })} />}
                     {right.panel === "ask" && <AskPanel key={asking.scope} state={asking} place={branchOf(place)} focusTurn={askTurn} onOpen={(worktree, citation) => openFile(worktree, citation.path, citation.start_line, citation)} onModelSettings={onModelSettings} />}
                     {right.panel === "changes" && (diffGroup && isShown ?
                       <SessionChanges branches={agents.branches} key={groupKey} active={diffGroup.active} others={diffGroup.others} included={includedByTab[groupKey] ?? []} onGit={setGit} view={gitView}

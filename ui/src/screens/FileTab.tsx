@@ -44,7 +44,7 @@ interface FileTabProps {
   step: (delta: number) => void;
   mode: DiffMode;
   onMode: (mode: DiffMode) => void;
-  onContext: (first: number, lines: string[]) => void;
+  onContext: (first: number, lines: string[], isWhole?: true) => void;
 }
 
 export const FileTab = memo(function FileTab({ path, worktree, revision, goal, version, hits, current, step, mode, onMode, onContext }: FileTabProps) {
@@ -129,7 +129,7 @@ export const FileTab = memo(function FileTab({ path, worktree, revision, goal, v
         {!revision && <IconButton label="Blame" aria-pressed={isBlamed} className="ws-blame-toggle" disabled={!file || !!failure} onClick={() => setBlamed(!isBlamed)}>
           <CommitIcon />
         </IconButton>}
-        <IconButton label={t("assignTaskWithFile")} disabled={!file || !!failure} onClick={() => file && onContext(1, file.lines)}>
+        <IconButton label={t("assignTaskWithFile")} disabled={!file || !!failure} onClick={() => file && onContext(1, file.lines, true)}>
           <AttachIcon />
         </IconButton>
         <AttachSelection disabled={!file || !!failure} read={selectedContext} onAttach={({ first, lines }) => onContext(first, lines)} />

@@ -694,3 +694,17 @@ requirements:
       - Lỗi của lõi, thuật ngữ Git, nội dung repo và đầu ra của model không bị dịch.
       - "Chưa có: người dùng nghiệm thu trên Desk macOS."
     evidence: [ui/src/language.ts, ui/src/language.test.ts, ui/src/locales/en.ts, ui/src/locales/vi.ts, ui/src/screens/settingsLanguage.test.ts, desk/src/language.rs, desk/tests/workspace.rs]
+
+  - id: REQ-051
+    title: Ngữ cảnh đưa cho agent nói rõ nguồn và còn đúng hay không
+    decision: agreed
+    source: "Người dùng duyệt ngày 2026-12-29 theo đề xuất của agent, suy từ REQ-047 và việc nhiều agent cùng sửa một cây"
+    milestone: later
+    delivery: partial
+    acceptance:
+      - Lúc bấm gửi, Desk đọc lại từng đoạn lấy từ tệp đang mở hoặc kết quả tìm kiếm. Đoạn còn nguyên thì gửi; đoạn bị dời dòng thì cập nhật số dòng; tệp chỉ đổi ở chỗ khác thì không hỏi.
+      - Nội dung đoạn đã đổi thì chưa gửi, hiện bản đã chọn cạnh bản hiện tại để người dùng chọn. Tệp không đọc lại được thì nêu nguyên nhân.
+      - Người dùng giữ bản cũ thì bản gửi ghi rõ đoạn đó không còn khớp với tệp.
+      - Không thêm kết nối mạng, không ghi thêm tệp.
+      - "Chưa có: mỗi đoạn qua MCP và hộp giao việc nêu cây, nhánh, commit, tệp có thay đổi chưa commit và dấu nội dung; mỗi phần ghi là đọc trực tiếp, do người viết hay do agent khai."
+    evidence: [ui/src/contextFreshness.ts, ui/src/contextFreshness.test.ts, ui/src/screens/StaleContexts.tsx, ui/src/screens/AgentRequest.tsx, ui/src/screens/agentWorkflowScreens.test.ts]

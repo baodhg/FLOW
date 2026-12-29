@@ -1322,4 +1322,11 @@ export const en = {
   diffTooLargeToMatchAgents: "Diff exceeds the limit, agents could not be matched",
   worktreeGit: "Worktree Git",
   noUncommittedLinesLeftByName: "No uncommitted lines left by {name}",
+  contextChanged: "changed since you picked it",
+  contextLinesGone: "no longer exists in the file",
+  contextUnreadable: "could not be read again: {error}",
+  pickedVersion: "Picked",
+  currentVersion: "Current",
+  keepPickedVersion: "Keep picked",
+  useCurrentVersion: "Use current",
 } as const;
