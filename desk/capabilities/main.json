@@ -34,6 +34,7 @@
     "allow-list-worktrees",
     "allow-list-handoffs",
     "allow-read-handoff",
+    "allow-folder-changes",
     "allow-read-diff",
     "allow-read-changes",
     "allow-read-changes-revision",
