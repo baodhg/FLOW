@@ -771,6 +771,7 @@ const LANDED: &str = "[ \"$1\" = committed ] || exit 0";
 fn đứt_kết_nối_sau_khi_remote_đã_nhận_thì_hỏi_lại_và_nói_là_đã_có_commit() {
     let repo = Repo::new();
     let bare = on_branch(&repo);
+    assert!(!subjects(&repo).is_empty());
     cut_off(&bare, "reference-transaction", LANDED);
     let error = repo.attempt(repo.pushing()).unwrap_err();
     assert_eq!(repo.tip(&bare, "việc"), repo.git(&["rev-parse", "HEAD"]));
@@ -778,6 +779,11 @@ fn đứt_kết_nối_sau_khi_remote_đã_nhận_thì_hỏi_lại_và_nói_là_�
     assert!(
         said.starts_with("the remote has the commits, but the push did not finish"),
         "{said}"
+    );
+    assert!(subjects(&repo).is_empty());
+    assert_eq!(
+        changes(&repo.root).unwrap().upstream.as_deref(),
+        Some("origin/việc")
     );
     assert_eq!(error.code, ErrorCode::PartlyDone);
 }
@@ -789,7 +795,12 @@ fn đứt_kết_nối_trước_khi_remote_nhận_thì_hỏi_lại_và_giữ_lỗ
     cut_off(&bare, "pre-receive", "");
     let error = repo.attempt(repo.pushing()).unwrap_err();
     assert_eq!(error.code, ErrorCode::WorkspaceUnreadable);
-    assert!(!error.to_string().contains("has the commits"), "{error}");
+    let said = error.to_string();
+    assert!(
+        said.starts_with("the push did not finish, and the remote does not have the commits: "),
+        "{said}"
+    );
+    assert!(!subjects(&repo).is_empty());
 }
 
 #[test]

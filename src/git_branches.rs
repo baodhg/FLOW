@@ -277,7 +277,8 @@ pub(crate) fn without_pin(name: &str) -> &str {
 }
 
 enum Landing {
-    Landed,
+    Landed(String),
+    Missing,
     Refused,
     Unknown,
 }
@@ -764,7 +765,26 @@ impl Writer<'_> {
             let after = self.tip(&tracking);
             if after == before || after.as_ref() != Some(&id) {
                 match self.landing(&places, branch, &id, &error) {
-                    Landing::Landed => {}
+                    Landing::Landed(tip) if places.len() == 1 => {
+                        self.record_landing(&tracking, before.as_deref(), &tip, &target.remote);
+                        if let Err(unset) = self.follow(branch, &target.remote) {
+                            let missing = format!(
+                                "the upstream is not set ({unset}) and the push did not finish"
+                            );
+                            return Err(Error::partly_done(
+                                "the remote has the commits",
+                                &missing,
+                                error,
+                            ));
+                        }
+                    }
+                    Landing::Landed(_) => {}
+                    Landing::Missing => {
+                        let reason = format!(
+                            "the push did not finish, and the remote does not have the commits: {error}"
+                        );
+                        return Err(Error::new(error.code, reason));
+                    }
                     Landing::Refused => return Err(error),
                     Landing::Unknown => {
                         let reason = format!(
@@ -785,6 +805,17 @@ impl Writer<'_> {
         })
     }
 
+    fn record_landing(&self, tracking: &str, before: Option<&str>, tip: &str, remote: &str) {
+        let key = format!("remote.{remote}.fetch");
+        let mapped = format!("+{LOCAL}*:{TRACKING}{remote}/*");
+        let is_mapped = self
+            .text(&["config", "--get-all", &key])
+            .is_ok_and(|specs| specs.lines().any(|spec| spec == mapped));
+        if is_mapped {
+            let _ = self.quiet(&["update-ref", tracking, tip, before.unwrap_or("")]);
+        }
+    }
+
     fn landing(&self, places: &[String], branch: &str, id: &str, error: &Error) -> Landing {
         let said = error.to_string();
         let answers = said.lines().map(str::trim_start);
@@ -792,7 +823,7 @@ impl Writer<'_> {
             return Landing::Refused;
         }
         let place = format!("{LOCAL}{branch}");
-        let mut found = Landing::Refused;
+        let mut found = Landing::Missing;
         for address in places {
             let args = ["ls-remote", "--", address, &place];
             let Ok(listed) = self.run(&args, &[], CONFIRM_LIMIT) else {
@@ -810,7 +841,7 @@ impl Writer<'_> {
                     .quiet(&["merge-base", "--is-ancestor", id, tip])
                     .is_ok()
             {
-                return Landing::Landed;
+                return Landing::Landed(tip.to_owned());
             }
             if self.quiet(&["cat-file", "-e", tip]).is_err() {
                 found = Landing::Unknown;
