@@ -193,6 +193,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/mcp.rs` | Giao thức stdio, quyền và giới hạn công cụ MCP |
 | `tests/support/model_server.rs` | Máy chủ model giả trên loopback, dùng chung cho test CLI và phép chấm tìm kiếm |
 | `tests/support/program.rs` | Đặt chương trình giả để test chạy; `cp` ghi tệp nên Linux không báo tệp đang bận |
+| `tests/support/interrupted_git.rs` | `git` giả cho agent ghi tệp đúng lúc một lệnh Git chạy |
 | `tests/support/worktree.rs` | Dữ liệu chung cho CLI, MCP và Desk khi mã trong worktree khác cây chính |
 | `tests/ask.rs` | Trích dẫn bịa bị loại, trích dẫn đúng có số dòng thật |
 | `tests/ask_eval.rs` | Chấm `evals/ask.json` bằng model thật; chỉ chạy khi gọi |
