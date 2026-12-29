@@ -1,5 +1,7 @@
 import { contextExcerpt } from "./agentWorkflow.ts";
 import type { ContextAttachment } from "./agentWorkflow.ts";
+import { withOrigins } from "./contextOrigin.ts";
+import type { ReadTree } from "./contextOrigin.ts";
 import { failureReason } from "./core.ts";
 
 export interface StaleContext {
@@ -50,6 +52,16 @@ export async function recheckContext(attachments: ContextAttachment[], read: Rea
     }),
   );
   return { attachments: checked.map(({ attachment }) => attachment), stale: checked.flatMap(({ stale }) => stale ?? []) };
+}
+
+export async function currentContext(attachments: ContextAttachment[], read: ReadLines, readTree: ReadTree): Promise<{ attachments: ContextAttachment[]; stale: StaleContext[] }> {
+  const before = await recheckContext(attachments, read);
+  const after = await recheckContext(await withOrigins(before.attachments, readTree), read);
+  const changed = new Set([...before.stale, ...after.stale].map(({ index }) => index));
+  return {
+    attachments: after.attachments.map((attachment, index) => (changed.has(index) ? attachments[index]! : attachment)),
+    stale: [...changed].sort((a, b) => a - b).map((index) => (after.stale.find((item) => item.index === index) ?? before.stale.find((item) => item.index === index))!),
+  };
 }
 
 export const keepPicked = (attachment: ContextAttachment): ContextAttachment => ({ ...attachment, isKept: true });

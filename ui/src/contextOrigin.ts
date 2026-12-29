@@ -2,6 +2,8 @@ import type { ContextAttachment } from "./agentWorkflow.ts";
 import { failureReason } from "./core.ts";
 import type { LocalChanges } from "./core.ts";
 
+export type ReadTree = (() => Promise<LocalChanges>) | undefined;
+
 const COMMIT_LENGTH = 12;
 
 function editsOf({ staged, unstaged }: LocalChanges, path: string): string {
@@ -16,8 +18,9 @@ function originOf(changes: LocalChanges, path: string): string {
   return `Git: ${branch}, ${commit}; ${editsOf(changes, path)}`;
 }
 
-export async function withOrigins(attachments: ContextAttachment[], read: (() => Promise<LocalChanges>) | undefined): Promise<ContextAttachment[]> {
-  if (attachments.every(({ file }) => file === undefined)) return attachments;
+export async function withOrigins(attachments: ContextAttachment[], read: ReadTree): Promise<ContextAttachment[]> {
+  const isDescribed = ({ file, isKept }: ContextAttachment) => file !== undefined && !isKept;
+  if (!attachments.some(isDescribed)) return attachments;
   let describe: (path: string) => string;
   try {
     const changes = await read?.();
@@ -26,5 +29,5 @@ export async function withOrigins(attachments: ContextAttachment[], read: (() =>
     const problem = failureReason(reason);
     describe = () => `Git: state could not be read: ${problem}`;
   }
-  return attachments.map((attachment) => (attachment.file === undefined ? attachment : { ...attachment, origin: describe(attachment.label) }));
+  return attachments.map((attachment) => (isDescribed(attachment) ? { ...attachment, origin: describe(attachment.label) } : attachment));
 }

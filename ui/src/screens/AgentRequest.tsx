@@ -4,9 +4,8 @@ import { recipientState } from "../handoff";
 import { takesInput } from "../activity";
 import { isRequestShortcut, REQUEST_LIMIT, buildRequestDocument, excerptSource } from "../agentWorkflow";
 import type { AgentRequest as Request, ContextAttachment } from "../agentWorkflow";
-import { keepPicked, recheckContext } from "../contextFreshness";
+import { currentContext, keepPicked } from "../contextFreshness";
 import type { StaleContext } from "../contextFreshness";
-import { withOrigins } from "../contextOrigin";
 import type { AgentSession, BranchStatus, WorktreeChoice } from "../core";
 import { failureReason, readChanges, readFile, toFailure } from "../core";
 import { count, sessionNumber } from "../format";
@@ -30,6 +29,8 @@ interface AgentRequestProps {
 }
 
 const SEND_LABEL = labels({ ready: "sendRequest", sending: "sending", transferring: "sendingAgentRequest", sent: "sent" });
+
+const readLines = async (file: string) => (await readFile(file)).data.lines;
 
 export function AgentRequest({ request, tree, status: branchStatus, sessions, liveSessions = sessions, onSend, onClose }: AgentRequestProps) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -77,8 +78,8 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
   const readTree = treeId == null ? undefined : async () => (await readChanges(treeId)).data;
   useEffect(() => {
     let isCurrent = true;
-    void withOrigins(request.attachments, readTree).then((known) => {
-      if (isCurrent) setAttachments((all) => all.map((item) => (item.origin === undefined && known[request.attachments.indexOf(item)]) || item));
+    void currentContext(request.attachments, readLines, readTree).then((known) => {
+      if (isCurrent) setAttachments((all) => all.map((item) => (item.origin === undefined && known.attachments[request.attachments.indexOf(item)]) || item));
     });
     return () => { isCurrent = false; };
   }, [request.attachments, treeId]);
@@ -109,16 +110,15 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
     setStatus("sending");
     setProblem(undefined);
     try {
-      const checked = await recheckContext(attachments, async (file) => (await readFile(file)).data.lines);
-      const sent = await withOrigins(checked.attachments, readTree);
-      setAttachments(sent);
+      const checked = await currentContext(attachments, readLines, readTree);
+      setAttachments(checked.attachments);
       setStale(checked.stale);
       if (checked.stale.length > 0) {
         setSnapshot(undefined);
         setStatus("ready");
         return;
       }
-      await onSend(selected, buildRequestDocument(instruction, sent, request.worktree).text);
+      await onSend(selected, buildRequestDocument(instruction, checked.attachments, request.worktree).text);
     } catch (reason) {
       setSnapshot(undefined);
       setStatus("ready");
