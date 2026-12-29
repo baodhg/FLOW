@@ -1095,3 +1095,54 @@ fn sync_có_rebase_bỏ_commit_trùng_vẫn_nhận_ra_commit_agent_vừa_thêm()
     assert_eq!(done, GitOutcome::NewCommits(1));
     assert_eq!(repo.tip(&bare, "main"), sent);
 }
+
+fn sync_while(rebase: &str, far: &str, agent: &str) -> (Repo, String, GitOutcome) {
+    let repo = Repo::new();
+    let bare = repo.bare("xa.git");
+    repo.git(&["remote", "add", "origin", &bare]);
+    repo.push().unwrap();
+    repo.git(&["config", "pull.rebase", rebase]);
+    repo.git(&["switch", "-qc", "khác"]);
+    repo.commit(far, "xa\n");
+    repo.git(&["push", "-q", "origin", "khác:main"]);
+    repo.git(&["switch", "-q", "main"]);
+    repo.commit("b.txt", "đã thấy\n");
+    let agent = agent.replace("GIT", &repo.program());
+    let path = git_interrupted_by(repo.dir.path(), "pull", &agent);
+    let environment = [("PATH", &*path)];
+    let writer = Writer::open(&repo.root, &environment).unwrap();
+    let done = writer.act(&repo.syncing(), Some("main")).unwrap();
+    (repo, bare, done)
+}
+
+#[test]
+fn agent_amend_hoặc_gộp_kèm_sửa_trong_lúc_sync_thì_không_push_phần_chưa_thấy() {
+    let amend = "GIT add -A; GIT commit -q --amend --no-edit";
+    let merge = "GIT fetch -q origin; GIT merge -q --no-ff --no-commit origin/main; echo lạ > e.txt; GIT add e.txt; GIT commit -qm gộp";
+    let content = format!("echo lạ > e.txt; {amend}");
+    let mode = format!("chmod +x b.txt; {amend}");
+    let message = "GIT commit -q --amend -m 'đã thấy' -m 'thêm lời'".to_owned();
+    for (rebase, agent) in [
+        ("true", &content),
+        ("false", &content),
+        ("true", &mode),
+        ("true", &message),
+        ("false", &merge.to_owned()),
+    ] {
+        let (repo, bare, done) = sync_while(rebase, "c.txt", agent);
+        assert_eq!(done, GitOutcome::NewCommits(1), "{rebase} {agent}");
+        assert_eq!(repo.tip(&bare, "main"), repo.git(&["rev-parse", "khác"]));
+        assert_eq!(repo.sync(), Ok(GitOutcome::Done));
+        assert_eq!(repo.tip(&bare, "main"), repo.git(&["rev-parse", "HEAD"]));
+    }
+}
+
+#[test]
+fn sync_viết_lại_hay_gộp_sạch_commit_đã_thấy_thì_push_luôn() {
+    for rebase in ["true", "false"] {
+        let (repo, bare, done) = sync_while(rebase, "c.txt", ":");
+        assert_eq!(done, GitOutcome::Done, "{rebase}");
+        assert_eq!(repo.tip(&bare, "main"), repo.git(&["rev-parse", "HEAD"]));
+        assert_eq!(repo.text("c.txt"), "xa\n");
+    }
+}

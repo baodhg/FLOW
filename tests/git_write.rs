@@ -706,6 +706,70 @@ fn agent_ghi_tệp_đúng_lúc_hoàn_tác_thì_giữ_bản_của_agent() {
 }
 
 #[test]
+fn agent_ghi_ngay_sau_khi_bỏ_thì_hoàn_tác_không_xoá_bản_của_agent() {
+    let edited = BASE.replace("hai", "HAI").replace("bốn", "BỐN");
+    let one_line = lines("a.txt", &[(2, "hai")], &[(2, "HAI")]);
+    let one_left = BASE.replace("bốn", "BỐN");
+    let after_reading = (
+        "hash-object",
+        "cmp -s a.txt ../left.txt && echo agent >> a.txt",
+    );
+    let after_applying = (
+        "apply",
+        "PATH=${PATH#*:} git \"$@\"; echo agent >> a.txt; exit 0",
+    );
+    for (is_whole, left, (during, agent)) in [
+        (true, BASE, after_reading),
+        (false, &*one_left, after_reading),
+        (false, &*one_left, after_applying),
+    ] {
+        let repo = Repo::new();
+        repo.write("a.txt", &edited);
+        repo.write("../left.txt", left);
+        let pick = match is_whole {
+            true => repo.whole("a.txt"),
+            false => one_line.clone(),
+        };
+        let path = git_interrupted_by(repo._dir.path(), during, agent);
+        let environment = [("PATH", &*path)];
+        let writer = Writer::open(&repo.root, &environment).unwrap();
+        let kept = writer.discard(&[pick]).unwrap();
+        repo.write("a.txt", &format!("{left}agent\n"));
+        let refused = repo.writer().restore(&kept).unwrap_err().to_string();
+        assert!(refused.contains("changed after the discard"), "{refused}");
+        assert_eq!(repo.text("a.txt"), format!("{left}agent\n"));
+    }
+}
+
+#[test]
+fn bỏ_tệp_có_bộ_lọc_quyền_chạy_hoặc_liên_kết_trong_index_vẫn_đúng_như_git() {
+    let repo = Repo::new();
+    repo.write(".git/info/attributes", "*.up filter=up\n");
+    repo.git(&["config", "filter.up.clean", "tr A-Z a-z"]);
+    repo.git(&["config", "filter.up.smudge", "tr a-z A-Z"]);
+    repo.write("sâu/x.up", "GIT\n");
+    repo.write("chạy.sh", "một\n");
+    let runnable = repo.root.join("chạy.sh");
+    fs::set_permissions(&runnable, fs::Permissions::from_mode(0o755)).unwrap();
+    std::os::unix::fs::symlink("không-có", repo.root.join("nối")).unwrap();
+    repo.git(&["add", "."]);
+    repo.git(&["commit", "-qm", "thêm"]);
+    repo.write("sâu/x.up", "SỬA\n");
+    repo.write("chạy.sh", "sửa\n");
+    fs::remove_file(repo.root.join("nối")).unwrap();
+    repo.write("nối", "tệp thường\n");
+    let paths = ["sâu/x.up", "chạy.sh", "nối"];
+    let picks = paths.map(|path| repo.whole(path));
+    let kept = repo.writer().discard(&picks).unwrap();
+    assert_eq!(repo.git(&["status", "--porcelain", "-uall"]), "");
+    assert_eq!(repo.text("sâu/x.up"), "GIT\n");
+    repo.writer().restore(&kept).unwrap();
+    assert_eq!(repo.text("sâu/x.up"), "SỬA\n");
+    assert_eq!(repo.text("chạy.sh"), "sửa\n");
+    assert_eq!(repo.text("nối"), "tệp thường\n");
+}
+
+#[test]
 fn agent_ghi_tệp_đúng_lúc_bỏ_từng_dòng_thì_giữ_bản_của_agent() {
     let repo = Repo::new();
     repo.write("a.txt", &BASE.replace("hai", "HAI").replace("bốn", "BỐN"));

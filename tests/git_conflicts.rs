@@ -224,6 +224,31 @@ fn bên_đã_xoá_tệp_thì_nêu_phần_bên_kia_đổi_và_hoàn_tác_được
 }
 
 #[test]
+fn agent_tạo_lại_tệp_đúng_lúc_chọn_bên_đã_xoá_thì_giữ_bản_của_agent() {
+    let repo = Repo::new();
+    repo.git(&["rm", "-q", "a.txt"]);
+    repo.git(&["commit", "-qm", "xoá"]);
+    repo.merge();
+    let shown = conflict(&repo.root, "a.txt").unwrap();
+    let side = Solution::Side {
+        side: ConflictSide::Current,
+    };
+    let path = git_interrupted_by(repo._dir.path(), "rm", "echo agent > a.txt");
+    let environment = [("PATH", &*path)];
+    let writer = Writer::open(&repo.root, &environment).unwrap();
+    let kept = writer.resolve("a.txt", &shown.revision, &side).unwrap();
+    assert_eq!(repo.text(), "agent\n");
+    assert!(conflicts(&repo.root).unwrap().files[0].is_resolved);
+    assert_eq!(
+        repo.git(&["status", "--porcelain", "-uall"]).trim(),
+        "?? a.txt"
+    );
+    let refused = repo.writer().restore(&[kept]).unwrap_err().to_string();
+    assert!(refused.contains("changed after the discard"), "{refused}");
+    assert_eq!(repo.text(), "agent\n");
+}
+
+#[test]
 fn dòng_giống_secret_bị_che_và_chỉ_chọn_được_bên() {
     let repo = Repo::new();
     let secret = |name: &str| {

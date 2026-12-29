@@ -1,3 +1,4 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::thread;
 use std::time::Duration;
@@ -7,7 +8,9 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::git::{checked_out_branch, read};
 use crate::git_history::commit_id;
-use crate::git_write::{HOOK_LIMIT, LOCAL_LIMIT, Pending, Writer, pending, without_credentials};
+use crate::git_write::{
+    HOOK_LIMIT, LOCAL_LIMIT, PATCH_OPTIONS, Pending, Writer, pending, without_credentials,
+};
 
 const REMOTE_LIMIT: Duration = Duration::from_secs(300);
 const CONFIRM_LIMIT: Duration = Duration::from_secs(30);
@@ -20,6 +23,12 @@ const PINNED: &str = "-0-g";
 const PINNED_LENGTH: usize = 12;
 const MAX_OUTGOING: usize = 100;
 const FIELD: char = '\u{1f}';
+
+#[derive(PartialEq)]
+struct Work {
+    patch: Option<String>,
+    words: String,
+}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Branches {
@@ -659,30 +668,82 @@ impl Writer<'_> {
         )?;
         let place = format!("{LOCAL}{branch}");
         let upstream = format!("{branch}@{{upstream}}");
-        let own = |tip: &str| self.authored(&[tip, "--not", &upstream]);
-        let mut known = own(&seen)?;
+        let own = |tip: &str| -> Result<BTreeSet<String>> {
+            let listed = self.text(&["rev-list", tip, "--not", &upstream])?;
+            Ok(listed.lines().map(str::to_owned).collect())
+        };
+        let known = own(&seen)?;
         self.pull()?;
-        let tip = self.text(&["rev-parse", &place])?;
+        let finish = || {
+            let tip = self.text(&["rev-parse", &place])?;
+            let unseen = self.unseen(&known, &own(&tip)?)?;
+            if unseen > 0 {
+                return Ok(GitOutcome::NewCommits(unseen));
+            }
+            push(&tip).map(|()| GitOutcome::Done)
+        };
+        finish().map_err(|error| Error::partly_done("the pull is done", "the push is not", error))
+    }
+
+    fn unseen(&self, known: &BTreeSet<String>, now: &BTreeSet<String>) -> Result<usize> {
+        let added = self.works(now.difference(known))?;
+        if added.is_empty() {
+            return Ok(0);
+        }
+        let mut known = self.works(known.difference(now))?;
         let mut unseen = 0;
-        for commit in own(&tip)? {
-            match known.iter().position(|other| *other == commit) {
+        for work in added {
+            match known.iter().position(|other| *other == work) {
                 Some(at) => drop(known.swap_remove(at)),
                 None => unseen += 1,
             }
         }
-        if unseen > 0 {
-            return Ok(GitOutcome::NewCommits(unseen));
-        }
-        push(&tip)
-            .map(|()| GitOutcome::Done)
-            .map_err(|error| Error::partly_done("the pull is done", "the push is not", error))
+        Ok(unseen)
     }
 
-    fn authored(&self, revisions: &[&str]) -> Result<Vec<String>> {
-        let format = "--format=%an%x1f%ae%x1f%at%x1f%s";
-        let command = ["log", "--no-show-signature", "--no-merges", format];
-        let listed = self.text(&[&command[..], revisions].concat())?;
-        Ok(listed.lines().map(str::to_owned).collect())
+    fn works<'a>(&self, commits: impl Iterator<Item = &'a String>) -> Result<Vec<Work>> {
+        let commits: String = commits.map(|id| format!("{id}\n")).collect();
+        if commits.is_empty() {
+            return Ok(Vec::new());
+        }
+        let log = |options: &[&str]| {
+            let command = ["log", "--stdin", "--no-walk", "--no-show-signature"];
+            self.run(
+                &[&command, options].concat(),
+                commits.as_bytes(),
+                LOCAL_LIMIT,
+            )
+        };
+        let shown = [
+            "--patch",
+            "--diff-merges=remerge",
+            "--full-index",
+            "--format=commit %H",
+        ];
+        let patches = log(&[&shown[..], &PATCH_OPTIONS].concat())?;
+        let marks = self.run(&["patch-id", "--verbatim"], &patches, LOCAL_LIMIT)?;
+        let marks = String::from_utf8_lossy(&marks);
+        let marks: BTreeMap<_, _> = marks
+            .lines()
+            .filter_map(|line| line.split_once(' '))
+            .map(|(mark, id)| (id, mark))
+            .collect();
+        let told = log(&["-z", "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%B"])?;
+        let told = String::from_utf8_lossy(&told);
+        let mut works = Vec::new();
+        for commit in told.split_terminator('\0') {
+            let mut parts = commit.splitn(3, FIELD);
+            let mut part = || parts.next().unwrap_or_default();
+            let (id, parents, words) = (part(), part(), part());
+            let patch = marks.get(id).map(|mark| (*mark).to_owned());
+            if patch.is_some() || parents.split(' ').count() != 2 {
+                works.push(Work {
+                    patch,
+                    words: words.trim_end().to_owned(),
+                });
+            }
+        }
+        Ok(works)
     }
 
     fn count(&self, revisions: &[&str]) -> Result<usize> {
