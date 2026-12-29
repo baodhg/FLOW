@@ -743,7 +743,7 @@ interface Commands extends McpCommands, UsageCommands {
   read_file: { input: { path: string }; output: Success<OpenedFile> };
   list_folder: { input: { path: string }; output: Success<FolderListing> };
   list_files: { input: { worktree: string }; output: Success<FileList> };
-  open_terminal: { input: TerminalSize & { path: string; output: OutputChannel }; output: number };
+  open_terminal: { input: TerminalSize & { path: string; pane: string; output: OutputChannel }; output: number };
   write_terminal: { input: { id: number; input: string }; output: null };
   resize_terminal: { input: TerminalSize & { id: number }; output: null };
   acknowledge_terminal: { input: { id: number; bytes: number }; output: null };
@@ -931,8 +931,8 @@ export const resumePastSession = (id: string) => call("resume_past_session", { i
 
 export const forgetAgentSession = (id: number) => call("forget_agent_session", { id });
 
-export async function openTerminal(path: string, size: TerminalSize, onMessage: (message: ArrayBuffer | TerminalEvent) => void): Promise<number> {
-  return call("open_terminal", { path, ...size, output: channel(onMessage) });
+export async function openTerminal(path: string, pane: string, size: TerminalSize, onMessage: (message: ArrayBuffer | TerminalEvent) => void): Promise<number> {
+  return call("open_terminal", { path, pane, ...size, output: channel(onMessage) });
 }
 
 export async function attachAgent(id: number, onMessage: (message: ArrayBuffer | TerminalEvent) => void): Promise<void> {

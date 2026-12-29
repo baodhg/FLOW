@@ -457,9 +457,11 @@ pub fn read_diff(
     })
 }
 
+#[expect(clippy::too_many_arguments)]
 #[tauri::command(async)]
 pub fn open_terminal(
     path: String,
+    pane: Option<String>,
     rows: u16,
     columns: u16,
     output: Channel<InvokeResponseBody>,
@@ -469,7 +471,7 @@ pub fn open_terminal(
 ) -> Answer<u64> {
     answer("open_terminal", |_| {
         let folder = Place::find(&selection, &agents.registry, &path)?.folder()?;
-        terminals.open(folder, rows, columns, output)
+        terminals.open(folder, pane, rows, columns, output)
     })
 }
 
@@ -901,14 +903,15 @@ pub fn attach_agent(
 ) -> Answer<()> {
     answer("attach_agent", |_| {
         if let Some(command) = agents.supervisor.command(id) {
-            return terminals.attach_command(&command, output);
+            return terminals.attach(command.terminal(), output);
         }
-        require(
-            agents.supervisor.session(id).is_some(),
-            ErrorCode::InvalidArgument,
-            || format!("agent session {id} does not exist"),
-        )?;
-        terminals.attach(id, output)
+        let terminal = agents.supervisor.terminal(id).ok_or_else(|| {
+            Error::new(
+                ErrorCode::InvalidArgument,
+                format!("agent session {id} has no terminal"),
+            )
+        })?;
+        terminals.attach(&terminal, output)
     })
 }
 

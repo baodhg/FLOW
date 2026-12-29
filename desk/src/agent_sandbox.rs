@@ -15,7 +15,6 @@ use crate::agent_launch::{Family, Network, StateFolder, home};
 pub const SANDBOX_PROGRAM: &str = "/usr/bin/sandbox-exec";
 const REPORT_START: &str = "sandbox-exec: ";
 const FAILED_EXIT_CODES: [u32; 2] = [65, 71];
-const REPORT_BYTES: usize = 4096;
 const OWNER_ONLY_FOLDER: u32 = 0o700;
 const ZSH_TEMPORARY_PREFIX: &str = "TMPPREFIX";
 const GIT_FOLDERS: [&str; 3] = ["objects", "refs", "logs"];
@@ -161,9 +160,7 @@ impl AgentSandbox {
         let mut words = vec!["-p".to_owned(), self.profile, text(program)?.to_owned()];
         words.extend(arguments.iter().cloned());
         let config = self.environment.into_iter().fold(
-            config
-                .program(self.program, &words)
-                .copying_last(REPORT_BYTES),
+            config.program(self.program, &words),
             |config, (name, value)| config.environment(name, value),
         );
         Ok((config, self.temporary))

@@ -573,6 +573,10 @@ impl AgentSupervisor {
         Ok(())
     }
 
+    pub fn terminal(&self, id: u64) -> Option<Terminal> {
+        self.sessions().get(&id)?.terminal.clone()
+    }
+
     pub fn command(&self, terminal: u64) -> Option<WorktreeCommand> {
         self.sessions()
             .values()

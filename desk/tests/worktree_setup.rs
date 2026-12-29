@@ -529,7 +529,7 @@ impl Desk {
             lock(&page).push_str(&text);
             Ok(())
         });
-        self.terminals.attach_command(&command, output)?;
+        self.terminals.attach(command.terminal(), output)?;
         until(|| lock(&shown).contains(r#""kind":"exited""#))?;
         let shown = lock(&shown).clone();
         Ok(shown)

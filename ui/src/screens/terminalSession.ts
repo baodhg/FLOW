@@ -62,7 +62,7 @@ interface Connection {
   keepsOutput: boolean;
 }
 
-const shellAt = (place: SessionPlace): Connection => ({ open: (size, onMessage) => openTerminal(place.path, size, onMessage), close: closeTerminal, keepsOutput: false });
+export const shellConnection = (path: string, pane: string): Connection => ({ open: (size, onMessage) => openTerminal(path, pane, size, onMessage), close: closeTerminal, keepsOutput: false });
 
 export const agentConnection = (id: number): Connection => ({
   open: async (_, onMessage) => {
@@ -111,7 +111,7 @@ export class TerminalSession {
   private isDisposed = false;
   private unacknowledged = 0;
 
-  constructor(place: SessionPlace, fontSize: number, connection = shellAt(place)) {
+  constructor(place: SessionPlace, fontSize: number, connection: Connection) {
     this.place = place;
     this.connection = connection;
     this.host.className = "terminal-host";

@@ -85,12 +85,7 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         let window = confine(WebviewWindowBuilder::from_config(app, config)?)
             .on_page_load(|window, page| {
                 if page.event() == PageLoadEvent::Started {
-                    let app = window.app_handle().clone();
-                    thread::spawn(move || {
-                        if let Err(error) = app.state::<Terminals>().close_all() {
-                            eprintln!("cannot stop terminals of the previous page: {error}");
-                        }
-                    });
+                    on_page_started(window.app_handle());
                 }
             })
             .build()?;
@@ -105,6 +100,10 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         });
     }
     Ok(())
+}
+
+pub fn on_page_started<R: Runtime>(app: &AppHandle<R>) {
+    app.state::<Terminals>().leave_page();
 }
 
 pub fn must_ask<R: Runtime>(app: &AppHandle<R>) -> bool {

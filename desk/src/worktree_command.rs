@@ -49,7 +49,6 @@ impl WorktreeCommandInfo {
 #[derive(Clone)]
 pub struct WorktreeCommand {
     terminal: Terminal,
-    heading: String,
     cut_short: Arc<Mutex<Option<CommandState>>>,
 }
 
@@ -78,7 +77,6 @@ impl WorktreeCommand {
         })?;
         Ok(Self {
             terminal,
-            heading,
             cut_short: Arc::default(),
         })
     }
@@ -106,10 +104,6 @@ impl WorktreeCommand {
 
     pub fn terminal(&self) -> &Terminal {
         &self.terminal
-    }
-
-    pub fn heading(&self) -> &str {
-        &self.heading
     }
 
     pub fn copied_output(&self) -> String {

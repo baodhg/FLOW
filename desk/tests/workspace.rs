@@ -653,6 +653,40 @@ fn phiên_agent_gửi_đầu_ra_cho_trang_nhận_chữ_gõ_và_giữ_mã_thoát(
 }
 
 #[test]
+fn trang_tải_lại_thì_agent_chạy_tiếp_và_nối_lại_được_kể_cả_khi_đã_xong() {
+    let bench = Bench::new();
+    bench.repository("repo");
+    bench.settings("echo ready; read line; echo got $line; read line; exit 3");
+    let desk = bench.desk();
+    let here = json!({ "worktree": ".", "agent": "fake", "place": { "kind": "here" } });
+    let session = desk.call("create_agent_session", here).unwrap();
+    let attach = |channel: u32| {
+        let input = json!({ "id": session["id"], "output": format!("__CHANNEL__:{channel}") });
+        desk.call("attach_agent", input).unwrap();
+    };
+    let send = |input: &str| {
+        let input = json!({ "id": session["id"], "input": input });
+        desk.call("write_terminal", input).unwrap();
+    };
+    attach(7);
+    desk.wait(|desk| desk.output(7).contains("ready").then_some(()));
+    window::on_page_started(desk.app.handle());
+    attach(8);
+    desk.wait(|desk| desk.output(8).contains("ready").then_some(()));
+    send("hello\n");
+    desk.wait(|desk| desk.output(8).contains("got hello").then_some(()));
+    assert!(!desk.output(7).contains("got hello"));
+    send("bye\n");
+    desk.wait(|desk| {
+        let listed = desk.call("list_agent_sessions", json!({})).unwrap();
+        (listed[0]["exit_code"] == 3).then_some(())
+    });
+    window::on_page_started(desk.app.handle());
+    attach(9);
+    desk.wait(|desk| desk.output(9).contains("got hello").then_some(()));
+}
+
+#[test]
 fn chỉ_nối_được_vào_phiên_agent_không_nối_vào_terminal() {
     let bench = Bench::new();
     let desk = bench.desk();

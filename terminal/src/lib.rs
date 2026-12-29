@@ -206,6 +206,14 @@ impl Terminal {
         self.session.output_copy()
     }
 
+    pub fn rewind(&self) -> Result<bool, TerminalError> {
+        self.session.rewind()
+    }
+
+    pub fn ask_to_redraw(&self) -> Result<(), TerminalError> {
+        self.session.shrink_by_one_row()
+    }
+
     pub fn quiet_for(&self) -> Duration {
         self.output_activity()
             .map(|activity| activity.quiet_for)
@@ -326,7 +334,7 @@ impl Supervisor {
             pair.master,
             child,
             writer,
-            OutputBuffer::new(config.heading, config.copy_limit),
+            OutputBuffer::new(config.heading, config.copy_limit.min(self.capacity)),
             self.capacity,
             process_group,
             token.clone(),
@@ -366,6 +374,18 @@ impl Tail {
         std::mem::take(&mut self.bytes).into()
     }
 
+    fn whole_lines(&self) -> Self {
+        let line_end = self.bytes.iter().position(|byte| *byte == b'\n');
+        let cut = match line_end {
+            Some(end) if self.discarded > 0 => end + 1,
+            _ => 0,
+        };
+        Self {
+            bytes: self.bytes.iter().skip(cut).copied().collect(),
+            discarded: self.discarded + cut as u64,
+        }
+    }
+
     fn push(&mut self, bytes: &[u8], limit: usize) {
         let kept = &bytes[bytes.len().saturating_sub(limit)..];
         let overflow = (self.bytes.len() + kept.len()).saturating_sub(limit);
@@ -383,9 +403,11 @@ pub struct OutputActivity {
 
 struct OutputBuffer {
     heading: Vec<u8>,
+    is_heading_read: bool,
     unread: Tail,
     copy: Tail,
     copy_limit: usize,
+    was_read: bool,
     closed: bool,
     changed: Instant,
 }
@@ -393,10 +415,12 @@ struct OutputBuffer {
 impl OutputBuffer {
     fn new(heading: Vec<u8>, copy_limit: usize) -> Self {
         Self {
+            is_heading_read: heading.is_empty(),
             heading,
             unread: Tail::default(),
             copy: Tail::default(),
             copy_limit,
+            was_read: false,
             closed: false,
             changed: Instant::now(),
         }
@@ -511,8 +535,9 @@ impl Session {
             .as_ref()
             .ok_or_else(|| TerminalError("terminal output is unavailable".into()))?;
         let mut state = output.output.lock().map_err(lock_error)?;
-        if !state.heading.is_empty() {
-            return Ok(Some(std::mem::take(&mut state.heading)));
+        state.was_read = true;
+        if !std::mem::replace(&mut state.is_heading_read, true) {
+            return Ok(Some(state.heading.clone()));
         }
         if state.unread.bytes.is_empty() && !state.closed {
             let (next, _) = output
@@ -549,6 +574,32 @@ impl Session {
                 discarded: buffer.copy.discarded,
             })
             .unwrap_or_default()
+    }
+
+    fn rewind(&self) -> Result<bool, TerminalError> {
+        let output = self
+            .output_state
+            .as_ref()
+            .ok_or_else(|| TerminalError("terminal output is unavailable".into()))?;
+        let mut state = output.output.lock().map_err(lock_error)?;
+        if !state.was_read {
+            return Ok(false);
+        }
+        state.is_heading_read = state.heading.is_empty();
+        state.unread = state.copy.whole_lines();
+        output.ready.notify_all();
+        Ok(state.unread.discarded > 0)
+    }
+
+    fn shrink_by_one_row(&self) -> Result<(), TerminalError> {
+        let size = {
+            let master = self.master.lock().map_err(lock_error)?;
+            let Some(master) = master.as_ref() else {
+                return Ok(());
+            };
+            master.get_size()?
+        };
+        self.resize(size.rows.saturating_sub(1).max(1), size.cols)
     }
 
     fn output_activity(&self) -> Option<OutputActivity> {
