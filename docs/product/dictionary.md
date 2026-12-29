@@ -217,7 +217,9 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `ExposedSecret.path` | chuỗi | Đường dẫn trong repo |
 | `ExposedSecret.is_tracked` | đúng/sai | Đã `git add` hoặc commit trên nhánh này, tính từ điểm tách khỏi nhánh mặc định |
 | `Branches.local` | danh sách `LocalBranch` | Nhánh cục bộ, commit mới nhất trước |
-| `Branches.remote` | danh sách chuỗi | Nhánh remote theo lần fetch gần nhất, như `origin/main` |
+| `Branches.remote` | danh sách `RemoteBranch` | Nhánh remote theo lần fetch gần nhất |
+| `RemoteBranch.name` | chuỗi | Tên kèm remote, như `origin/main` |
+| `RemoteBranch.commit` | chuỗi | Mã commit nhánh đang trỏ tới, gửi lại khi merge hoặc rebase |
 | `Branches.stashes` | danh sách `Stash` | Các stash của repo, dùng chung cho mọi worktree |
 | `Branches.push_target` | `PushTarget` hoặc null | Remote nhận khi push; null khi repo chưa có remote hoặc không rõ dùng remote nào |
 | `Branches.outgoing` | `Outgoing` hoặc null | Commit sắp push của nhánh đang mở; null khi không có remote, không ở nhánh nào hoặc chưa có commit |
@@ -228,7 +230,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `Outgoing.commits` | danh sách `OutgoingCommit` | Commit remote chưa có theo lần fetch gần nhất, mới nhất trước, tối đa 100 |
 | `Outgoing.omitted` | số nguyên | Số commit không liệt kê |
 | `LocalBranch.name` | chuỗi | Tên nhánh |
-| `LocalBranch.commit` | chuỗi | Mã commit nhánh đang trỏ tới, gửi lại khi xoá nhánh |
+| `LocalBranch.commit` | chuỗi | Mã commit nhánh đang trỏ tới, gửi lại khi merge, rebase hoặc xoá nhánh |
 | `LocalBranch.upstream` | chuỗi hoặc null | Nhánh remote đang theo |
 | `LocalBranch.worktree` | chuỗi hoặc null | Cây khác đang mở nhánh này |
 | `LocalBranch.committed_at` | số nguyên | Giây Unix của commit mới nhất |

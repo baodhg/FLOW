@@ -1,4 +1,5 @@
 import type { Branches, GitAction, PushTarget } from "./core";
+import { count } from "./format.ts";
 import { labels, t } from "./language.ts";
 
 export type BranchPurpose = "switch" | "merge" | "rebase" | "delete";
@@ -9,6 +10,7 @@ export interface BranchOption {
   isNew?: boolean;
   isRemote?: boolean;
   heldBy?: string;
+  commit?: string;
   action: GitAction;
 }
 
@@ -18,15 +20,22 @@ const matches = (name: string, query: string) => query.toLowerCase().split(/\s+/
 export function branchOptions({ local, remote }: Branches, current: string | null, purpose: BranchPurpose, text: string): BranchOption[] {
   const query = text.trim();
   const names = new Set(local.map(({ name }) => name));
-  const actionOf = (branch: string, commit = ""): GitAction =>
-    purpose === "rebase" ? { kind: "rebase", onto: branch } : purpose === "delete" ? { kind: "delete_branch", branch, commit, loses_commits: false } : { kind: purpose, branch };
+  const actionOf = (branch: string, commit: string): GitAction => {
+    if (purpose === "rebase") return { kind: "rebase", onto: branch, commit };
+    if (purpose === "merge") return { kind: "merge", branch, commit };
+    return purpose === "delete" ? { kind: "delete_branch", branch, commit, loses_commits: false } : { kind: "switch", branch };
+  };
+  const shownCommit = (commit: string) => (purpose === "switch" ? undefined : commit);
   const here = local.filter(({ name }) => name !== current && matches(name, query))
-    .map(({ name, commit, worktree }): BranchOption => ({ key: name, label: name, heldBy: purpose === "switch" || purpose === "delete" ? worktree ?? undefined : undefined, action: actionOf(name, commit) }));
-  const far = remote.filter((name) => purpose !== "delete" && matches(name, query) && (purpose !== "switch" || !names.has(localNameOf(name))))
-    .map((name): BranchOption => ({ key: `remote:${name}`, label: name, isRemote: true, action: purpose === "switch" ? { kind: "create_branch", name: localNameOf(name), from: name } : actionOf(name) }));
+    .map(({ name, commit, worktree }): BranchOption => ({ key: name, label: name, heldBy: purpose === "switch" || purpose === "delete" ? worktree ?? undefined : undefined, commit: shownCommit(commit), action: actionOf(name, commit) }));
+  const far = remote.filter(({ name }) => purpose !== "delete" && matches(name, query) && (purpose !== "switch" || !names.has(localNameOf(name))))
+    .map(({ name, commit }): BranchOption => ({ key: `remote:${name}`, label: name, isRemote: true, commit: shownCommit(commit), action: purpose === "switch" ? { kind: "create_branch", name: localNameOf(name), from: name } : actionOf(name, commit) }));
   const isNew = purpose === "switch" && query !== "" && !/\s/.test(query) && !names.has(query);
   return [...here, ...far, ...(isNew ? [{ key: "new:", label: query, isNew: true, action: { kind: "create_branch", name: query, from: null } } satisfies BranchOption] : [])];
 }
+
+export const moreText = (action: GitAction, commits: number) =>
+  action.kind === "merge" || action.kind === "rebase" ? t("newerCommitsNotTaken", { branch: action.kind === "merge" ? action.branch : action.onto, count: count(commits) }) : t("pulledButNotPushed", { count: count(commits) });
 
 export const remotePlace = (address: string) =>
   address.replace(/^[a-z+]+:\/\//, "").replace(/^[^@/\s]+@/, "").replace(/^([^/:]+):(?!\d+\/)/, "$1/").replace(/\.git$/, "");

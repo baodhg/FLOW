@@ -72,6 +72,7 @@ impl Repo {
     fn merge(&self) {
         self.start(&GitAction::Merge {
             branch: "feat/one".to_owned(),
+            commit: self.git(&["rev-parse", "feat/one"]),
         });
     }
 }
@@ -174,6 +175,7 @@ fn rebase_gọi_đúng_tên_hai_bên() {
     let repo = Repo::new();
     repo.start(&GitAction::Rebase {
         onto: "feat/one".to_owned(),
+        commit: repo.git(&["rev-parse", "feat/one"]),
     });
     let found = conflicts(&repo.root).unwrap();
     assert_eq!(found.operation, Some(Pending::Rebase));
@@ -378,4 +380,26 @@ fn cỡ_dấu_đổi_sau_khi_merge_thì_dấu_cỡ_mặc_định_vẫn_bị_nh�
     assert_eq!(conflict(&repo.root, "a.txt").unwrap().hunks.len(), 2);
     let refused = repo.writer().stage(&whole(&repo)).unwrap_err().to_string();
     assert!(refused.contains("conflict markers"), "{refused}");
+}
+
+#[test]
+fn nhánh_nhích_sau_khi_chọn_thì_xung_đột_vẫn_nêu_đúng_tên_nhánh() {
+    for place in ["refs/heads/feat/one", "refs/remotes/origin/one"] {
+        let repo = Repo::new();
+        let shown = repo.git(&["rev-parse", "feat/one"]);
+        let newer = repo.git(&["commit-tree", "-p", &shown, "-m", "mới", "feat/one^{tree}"]);
+        repo.git(&["update-ref", place, &newer]);
+        if place != "refs/heads/feat/one" {
+            repo.git(&["branch", "-qD", "feat/one"]);
+        }
+        let name = place.trim_start_matches("refs/heads/");
+        let name = name.trim_start_matches("refs/remotes/");
+        repo.start(&GitAction::Merge {
+            branch: name.to_owned(),
+            commit: shown.clone(),
+        });
+        let found = conflicts(&repo.root).unwrap();
+        assert_eq!(found.incoming.branch.as_deref(), Some(name));
+        assert_eq!(found.incoming.commit, Some(shown));
+    }
 }

@@ -183,7 +183,7 @@ function CreateForm({ found, state, isBusy, onCreate }: { found: PullRequests; s
   const blocker = createBlocker(data, found, text.title);
   const needsPush = data?.branch === found.branch && found.branch !== found.default_base && (!data.upstream || data.ahead > 0);
   const prefix = `${branches?.push_target?.remote ?? "origin"}/`;
-  const bases = [...new Set([found.default_base, ...(branches?.remote ?? []).filter((name) => name.startsWith(prefix)).map((name) => name.slice(prefix.length))])].filter((name) => name !== null && name !== found.branch) as string[];
+  const bases = [...new Set([found.default_base, ...(branches?.remote ?? []).filter(({ name }) => name.startsWith(prefix)).map(({ name }) => name.slice(prefix.length))])].filter((name) => name !== null && name !== found.branch) as string[];
   const create = (is_draft: boolean) => onCreate({ branch: found.branch, base, title: text.title, body: text.body, is_draft });
   return (
     <form className="pr-form" onSubmit={(event) => { event.preventDefault(); if (!blocker && !isBusy) create(false); }}>

@@ -58,7 +58,7 @@ export function GitHead({ state, own, agents, mode, onMode, onConflict, tool, on
       {tool === "stash" && <StashForm onStash={(message) => act({ kind: "stash", message })} onClose={() => onTool(undefined)} />}
       {tool === "history" && <HistoryDialog state={state} agents={agents} mode={mode} onMode={onMode} onAct={act} onClose={() => onTool(undefined)} />}
       {tool === "pull_request" && branches?.push_target && <PullDialog state={state} place={remotePlace(branches.push_target.addresses[0]!)} onClose={() => onTool(undefined)} />}
-      {tool && tool !== "stash" && tool !== "history" && tool !== "pull_request" && branches && <BranchPicker key={tool} branches={branches} current={data?.branch ?? null} purpose={tool} onPick={act} onClose={() => onTool(undefined)} />}
+      {tool && tool !== "stash" && tool !== "history" && tool !== "pull_request" && branches && <BranchPicker key={tool} branches={branches} current={data?.branch ?? null} purpose={tool} onOpened={state.reload} onPick={act} onClose={() => onTool(undefined)} />}
       <Waiting state={state} />
       {own && own.foreign.length > 0 && (
         <div className="lc-wait lc-foreign" role="alertdialog" aria-label={t("otherChangesAlreadyStaged")}>
