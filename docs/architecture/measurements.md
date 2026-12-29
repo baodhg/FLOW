@@ -85,4 +85,10 @@ Bản release đặt trong một `FLOW.app` tạm, thư mục nhà tạm, một 
 
 Với bản debug trong `FLOW.app` tạm, dừng Desk bằng `SIGTERM`, `SIGKILL` và thay binary rồi mở lại: shell vẫn là tiến trình cũ, không có shell mới. Claude Code 2.1.358 với Haiku 5.5, chạy bằng `claude -p` không có công cụ, đang trả lời dở thì Desk thoát hai giây rồi mở lại: vẫn cùng tiến trình, câu trả lời đủ và mã thoát 0. Bài thử Claude gọi lõi Desk qua IPC giả lập, chưa thao tác trong cửa sổ Desk.
 
-Chưa thử: phiên Claude tương tác, Codex, Antigravity, máy ngủ qua đêm, đăng xuất thật.
+Thử tiếp cùng ngày trên `17f7abb`:
+
+- Claude Code 2.1.358 tương tác với Haiku 5.5, không có công cụ, trong một thư mục người dùng đã tin cậy: đang trả lời dở thì Desk thoát hai giây rồi mở lại. Vẫn cùng tiến trình, câu trả lời đủ, và câu hỏi tiếp theo về nội dung cũ được trả lời đúng. Bài này cũng gọi lõi Desk qua IPC giả lập.
+- Bản phát hành đóng gói, thư mục nhà tạm, một shell: thoát bằng yêu cầu của macOS như khi thoát từ Dock, thay cả `FLOW.app` rồi mở lại, và treo tiến trình giữ phiên 20 giây. Cả ba lần shell vẫn là tiến trình cũ, không có shell mới. Đóng shell rồi thoát thì không còn tiến trình, socket hay việc `launchd`.
+- Antigravity CLI 1.6.4 dừng ở màn hình chào lần đầu nên chưa thử được qua lần thoát.
+
+Chưa thử: Codex, Antigravity, máy ngủ qua đêm, đăng xuất thật.
