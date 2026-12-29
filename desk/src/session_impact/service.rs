@@ -366,3 +366,97 @@ impl SessionImpacts {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session_impact::Link;
+    use flow_terminal::{TerminalConfig, reserve_id};
+    use serde_json::json;
+
+    const FOLDER: &str = "FLOW_TEST_IMPACT_FOLDER";
+    const PATH: &str = "sample.txt";
+
+    fn edit_as_codex(folder: &Path) {
+        let root = std::env::current_dir().unwrap();
+        let mut link = Link::connect(&root, folder).unwrap();
+        link.track("thread", PATH, "one\n").unwrap();
+        for method in [
+            "turn/started",
+            "item/started",
+            "item/completed",
+            "turn/completed",
+        ] {
+            let params = if method.starts_with("turn/") {
+                json!({"threadId":"thread","turn":{"id":"turn"}})
+            } else {
+                let status = if method == "item/started" {
+                    "inProgress"
+                } else {
+                    "completed"
+                };
+                json!({"threadId":"thread","turnId":"turn","item":{"id":"op","type":"fileChange","status":status,"changes":[{"path":root.join(PATH),"kind":{"type":"update"},"diff":"@@ -1 +1 @@\n-one\n+ONE\n"}]}})
+            };
+            link.event(&json!({"method":method,"params":params}), |_| {
+                Ok(Some("ONE\n".into()))
+            })
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn codex_trong_terminal_ghi_được_dòng_sửa_và_đóng_phiên_thì_quên() {
+        if let Some(folder) = std::env::var_os(FOLDER) {
+            return edit_as_codex(Path::new(&folder));
+        }
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path().canonicalize().unwrap();
+        let root = home.join("work");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(root.join(PATH), "ONE\n").unwrap();
+        let terminals = Arc::new(Supervisor::new(64 * 1024));
+        let impacts = SessionImpacts::new(Arc::clone(&terminals), |_| false);
+        let id = reserve_id();
+        assert!(impacts.record(id, &root, EditSource::Codex).is_err());
+        let server = impacts.listen(id, &home).unwrap();
+        assert_eq!(server, std::process::id());
+        let name = "codex_trong_terminal_ghi_được_dòng_sửa_và_đóng_phiên_thì_quên";
+        let module = module_path!().split_once("::").unwrap().1;
+        let terminal = terminals
+            .open(
+                TerminalConfig::new(&root)
+                    .program(
+                        std::env::current_exe().unwrap(),
+                        &["--exact".into(), format!("{module}::{name}")],
+                    )
+                    .environment(FOLDER, home.to_string_lossy())
+                    .environment(super::super::IMPACT_SERVER_VARIABLE, server.to_string())
+                    .copying_last(4096)
+                    .reserved(id),
+            )
+            .unwrap();
+        impacts.record(id, &root, EditSource::Codex).unwrap();
+        let started = std::time::Instant::now();
+        let status = loop {
+            if let Some(status) = terminal.try_exit_status().unwrap() {
+                break status;
+            }
+            assert!(started.elapsed().as_secs() < 20, "the edit never ended");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        let output = terminal.output_copy().bytes;
+        assert_eq!(
+            status.exit_code(),
+            0,
+            "{}",
+            String::from_utf8_lossy(&output)
+        );
+        impacts.end_recording(id).unwrap();
+        assert!(impacts.keeps_diff(id).unwrap());
+        let diff = impacts.diff(id, &root).unwrap().unwrap();
+        assert_eq!(diff.files[0].added, [(1, "ONE".to_owned())]);
+        impacts.forget(id).unwrap();
+        assert!(!impacts.keeps_diff(id).unwrap());
+        assert!(impacts.diff(id, &root).unwrap().is_err());
+    }
+}
