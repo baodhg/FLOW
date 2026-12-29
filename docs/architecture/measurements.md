@@ -65,3 +65,24 @@ Bản thử 0.1 (Rust và Python) và bản thử TypeScript là nguồn ý tư�
 Số đo không gồm phần vẽ của trang và IPC của Tauri. Đo trước khi bỏ hạn chờ khỏi các yêu cầu thường.
 
 Treo tiến trình giữ phiên của Desk thật (bản debug, thư mục nhà tạm) 66 giây rồi cho chạy tiếp, mỗi bản một lần: bản có hạn chờ 60 giây cho mọi yêu cầu mất phiên, bản chỉ đặt hạn cho yêu cầu dừng giữ nguyên phiên. Chưa thử với máy ngủ qua đêm.
+
+Đo lại cùng ngày trên `051bd74`, sau khi agent và terminal sống qua lần thoát Desk, cùng máy và cùng lệnh, ba lượt:
+
+| Cách chạy | Gõ tới khi nhận lại, p50 | p95 | p99 | Thông lượng |
+|---|---:|---:|---:|---:|
+| Cùng tiến trình | 7,5–11,8 µs | 10,6–18,2 µs | 14,2–22,6 µs | 135–137 MiB/s |
+| Tiến trình giữ phiên | 18,4–18,7 µs | 26,1–27,3 µs | 31,6–32,7 µs | 121–124 MiB/s |
+
+Bản release đặt trong một `FLOW.app` tạm, thư mục nhà tạm, một terminal, bốn lần mở. RAM lấy bằng `footprint` ba giây sau khi shell chạy.
+
+| Phần | Đo được |
+|---|---:|
+| Tiến trình giữ phiên | 2,9–3,0 MB |
+| Tiến trình canh | 2,8 MB |
+| Tiến trình Desk, không gồm webview | 55–56 MB |
+| Từ lúc mở Desk tới khi shell chạy, phải tạo và ký bản sao FLOW Agents | 1,36 giây |
+| Từ lúc mở Desk tới khi shell chạy, bản sao đã có | 0,41–0,45 giây |
+
+Với bản debug trong `FLOW.app` tạm, dừng Desk bằng `SIGTERM`, `SIGKILL` và thay binary rồi mở lại: shell vẫn là tiến trình cũ, không có shell mới. Claude Code 2.1.358 với Haiku 5.5, chạy bằng `claude -p` không có công cụ, đang trả lời dở thì Desk thoát hai giây rồi mở lại: vẫn cùng tiến trình, câu trả lời đủ và mã thoát 0. Bài thử Claude gọi lõi Desk qua IPC giả lập, chưa thao tác trong cửa sổ Desk.
+
+Chưa thử: phiên Claude tương tác, Codex, Antigravity, máy ngủ qua đêm, đăng xuất thật.
