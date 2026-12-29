@@ -1,21 +1,36 @@
+mod client;
 mod guard;
+mod host;
+mod hosted;
 mod process_tree;
+mod session;
+mod wire;
 
 pub use guard::guard_sessions;
+pub use host::host_sessions;
 pub use process_tree::belongs_to_terminal;
 
+use client::{HostPlace, prepare};
 use guard::Guard;
-use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
-use process_tree::{ProcessTree, SESSION_VARIABLE, process_name};
-use std::collections::{HashMap, VecDeque};
+use hosted::HostedTerminal;
+use portable_pty::{CommandBuilder, PtySize, native_pty_system};
+use process_tree::{SESSION_VARIABLE, process_name};
+use serde::{Deserialize, Serialize};
+use session::{OutputBuffer, Session};
+use std::collections::HashMap;
+use std::ffi::OsString;
 use std::fmt::{Display, Formatter};
-use std::io::{self, Read, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::thread::{self, JoinHandle};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
 use std::time::{Duration, Instant};
+use wire::{Request, write_environment};
+
+const WRITTEN_AT_ONCE: usize = 1024 * 1024;
+const LONGEST_WAIT: Duration = Duration::from_secs(30);
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static OPENING_PTY: Mutex<()> = Mutex::new(());
@@ -43,7 +58,7 @@ impl From<anyhow::Error> for TerminalError {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct TerminalExitStatus {
     exit_code: u32,
     signal: Option<String>,
@@ -59,7 +74,7 @@ impl TerminalExitStatus {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct TerminalConfig {
     directory: PathBuf,
     shell: Option<PathBuf>,
@@ -69,7 +84,9 @@ pub struct TerminalConfig {
     columns: u16,
     id: Option<u64>,
     copy_limit: usize,
-    heading: Vec<u8>,
+    heading: String,
+    #[serde(skip)]
+    base: Option<Vec<(OsString, OsString)>>,
 }
 
 pub fn reserve_id() -> u64 {
@@ -87,7 +104,8 @@ impl TerminalConfig {
             columns: 80,
             id: None,
             copy_limit: 0,
-            heading: Vec::new(),
+            heading: String::new(),
+            base: None,
         }
     }
 
@@ -102,7 +120,7 @@ impl TerminalConfig {
     }
 
     pub fn heading(mut self, text: &str) -> Self {
-        self.heading = text.as_bytes().to_vec();
+        self.heading = text.to_owned();
         self
     }
 
@@ -132,12 +150,28 @@ impl TerminalConfig {
         self.columns = columns;
         self
     }
+
+    pub(crate) fn over(mut self, base: Vec<(OsString, OsString)>) -> Self {
+        self.base = Some(base);
+        self
+    }
+
+    fn with_shell(mut self) -> Self {
+        self.shell.get_or_insert_with(default_shell);
+        self
+    }
+}
+
+#[derive(Clone)]
+enum Backing {
+    Here(Arc<Session>),
+    Hosted(Arc<HostedTerminal>),
 }
 
 #[derive(Clone)]
 pub struct Terminal {
     id: u64,
-    session: Arc<Session>,
+    backing: Backing,
 }
 
 impl Terminal {
@@ -146,21 +180,25 @@ impl Terminal {
     }
 
     pub fn write_all(&self, bytes: &[u8]) -> Result<(), TerminalError> {
-        let mut writer = self.session.writer.lock().map_err(lock_error)?;
-        let output = writer
-            .as_mut()
-            .ok_or_else(|| TerminalError("terminal is closed".into()))?;
-        output.write_all(bytes)?;
-        output.flush()?;
-        Ok(())
+        match &self.backing {
+            Backing::Here(session) => session.write_all(bytes),
+            Backing::Hosted(terminal) => bytes.chunks(WRITTEN_AT_ONCE).try_for_each(|part| {
+                terminal
+                    .exchange(&Request::Write { id: self.id }, part)
+                    .map(|((), _)| ())
+            }),
+        }
     }
 
     pub fn read_output(&self, timeout: Duration) -> Result<Vec<u8>, TerminalError> {
-        Ok(self.session.next_output(timeout)?.unwrap_or_default())
+        Ok(self.next_output(timeout)?.unwrap_or_default())
     }
 
     pub fn next_output(&self, timeout: Duration) -> Result<Option<Vec<u8>>, TerminalError> {
-        self.session.next_output(timeout)
+        match &self.backing {
+            Backing::Here(session) => session.next_output(timeout),
+            Backing::Hosted(terminal) => terminal.next_output(timeout.min(LONGEST_WAIT)),
+        }
     }
 
     pub fn read_until(&self, needle: &[u8], timeout: Duration) -> Result<Vec<u8>, TerminalError> {
@@ -179,39 +217,70 @@ impl Terminal {
     }
 
     pub fn resize(&self, rows: u16, columns: u16) -> Result<(), TerminalError> {
-        self.session.resize(rows, columns)
+        match &self.backing {
+            Backing::Here(session) => session.resize(rows, columns),
+            Backing::Hosted(terminal) => terminal.ask(&Request::Resize {
+                id: self.id,
+                rows,
+                columns,
+            }),
+        }
     }
 
     pub fn close(&self) -> Result<(), TerminalError> {
-        self.session.stop()
+        match &self.backing {
+            Backing::Here(session) => session.stop(),
+            Backing::Hosted(terminal) => terminal.stop(),
+        }
     }
 
     pub fn process_id(&self) -> Result<u32, TerminalError> {
-        self.session.process_id()
+        match &self.backing {
+            Backing::Here(session) => session.process_id(),
+            Backing::Hosted(terminal) => terminal.ask(&Request::ProcessId { id: self.id }),
+        }
     }
 
     pub fn foreground_group(&self) -> Result<Option<u32>, TerminalError> {
-        self.session.foreground_group()
+        match &self.backing {
+            Backing::Here(session) => session.foreground_group(),
+            Backing::Hosted(terminal) => terminal.ask(&Request::ForegroundGroup { id: self.id }),
+        }
     }
 
     pub fn foreground_process(&self) -> Result<Option<String>, TerminalError> {
-        self.foreground_group()?.map_or(Ok(None), process_name)
+        match &self.backing {
+            Backing::Here(session) => session.foreground_group()?.map_or(Ok(None), process_name),
+            Backing::Hosted(terminal) => terminal.ask(&Request::ForegroundProcess { id: self.id }),
+        }
     }
 
     pub fn discarded_bytes(&self) -> u64 {
-        self.session.discarded_bytes()
+        match &self.backing {
+            Backing::Here(session) => session.discarded_bytes(),
+            Backing::Hosted(terminal) => terminal.discarded_bytes(),
+        }
     }
 
     pub fn output_copy(&self) -> OutputCopy {
-        self.session.output_copy()
+        match &self.backing {
+            Backing::Here(session) => session.output_copy(),
+            Backing::Hosted(terminal) => terminal.output_copy(),
+        }
     }
 
     pub fn rewind(&self) -> Result<bool, TerminalError> {
-        self.session.rewind()
+        match &self.backing {
+            Backing::Here(session) => session.rewind(),
+            Backing::Hosted(terminal) => terminal.rewind(),
+        }
     }
 
     pub fn ask_to_redraw(&self) -> Result<(), TerminalError> {
-        self.session.shrink_by_one_row()
+        match &self.backing {
+            Backing::Here(session) => session.shrink_by_one_row(),
+            Backing::Hosted(terminal) => terminal.ask_to_redraw(),
+        }
     }
 
     pub fn quiet_for(&self) -> Duration {
@@ -221,32 +290,73 @@ impl Terminal {
     }
 
     pub fn output_activity(&self) -> Option<OutputActivity> {
-        self.session.output_activity()
+        match &self.backing {
+            Backing::Here(session) => session.output_activity(),
+            Backing::Hosted(terminal) => terminal.output_activity(),
+        }
     }
 
     pub fn try_exit_status(&self) -> Result<Option<TerminalExitStatus>, TerminalError> {
-        self.session.try_exit_status()
+        match &self.backing {
+            Backing::Here(session) => session.try_exit_status(),
+            Backing::Hosted(terminal) => terminal.try_exit_status(),
+        }
     }
 }
 
+enum Place {
+    Here {
+        capacity: usize,
+        guard: Option<Guard>,
+    },
+    Host(HostPlace),
+}
+
 pub struct Supervisor {
-    capacity: usize,
-    terminals: Mutex<HashMap<u64, Arc<Session>>>,
-    guard: Option<Guard>,
+    place: Place,
+    terminals: Mutex<HashMap<u64, Terminal>>,
 }
 
 impl Supervisor {
     pub fn new(scrollback_capacity: usize) -> Self {
         Self {
-            capacity: scrollback_capacity.max(1),
+            place: Place::Here {
+                capacity: scrollback_capacity.max(1),
+                guard: None,
+            },
             terminals: Mutex::new(HashMap::new()),
-            guard: None,
+        }
+    }
+
+    pub fn hosted(folder: PathBuf, start: Command) -> Self {
+        Self {
+            place: Place::Host(HostPlace::new(folder, start)),
+            terminals: Mutex::new(HashMap::new()),
         }
     }
 
     pub fn guarded_by(mut self, command: Command) -> Self {
-        self.guard = Some(Guard::new(command));
+        if let Place::Here { guard, .. } = &mut self.place {
+            *guard = Some(Guard::new(command));
+        }
         self
+    }
+
+    pub fn host_folder(&self) -> Result<Option<&Path>, TerminalError> {
+        match &self.place {
+            Place::Here { .. } => Ok(None),
+            Place::Host(host) => {
+                prepare(host.folder())?;
+                Ok(Some(host.folder()))
+            }
+        }
+    }
+
+    pub fn host_process(&self) -> Option<u32> {
+        match &self.place {
+            Place::Here { .. } => None,
+            Place::Host(host) => host.current().map(|client| client.process()),
+        }
     }
 
     pub fn terminal(&self, id: u64) -> Result<Terminal, TerminalError> {
@@ -254,25 +364,22 @@ impl Supervisor {
             .lock()
             .map_err(lock_error)?
             .get(&id)
-            .map(|session| Terminal {
-                id,
-                session: Arc::clone(session),
-            })
+            .cloned()
             .ok_or_else(|| TerminalError(format!("terminal {id} is not open")))
     }
 
     pub fn close(&self, id: u64) -> Result<(), TerminalError> {
-        let session = self.terminals.lock().map_err(lock_error)?.remove(&id);
-        session.map_or(Ok(()), |session| self.stop(&session))
+        let terminal = self.terminals.lock().map_err(lock_error)?.remove(&id);
+        terminal.map_or(Ok(()), |terminal| self.stop(&terminal))
     }
 
     pub fn close_all(&self) -> Result<(), TerminalError> {
-        let sessions = std::mem::take(&mut *self.terminals.lock().map_err(lock_error)?);
+        let terminals = std::mem::take(&mut *self.terminals.lock().map_err(lock_error)?);
         let mut failure = None;
         thread::scope(|scope| {
-            let stopping = sessions
+            let stopping = terminals
                 .values()
-                .map(|session| scope.spawn(|| self.stop(session)))
+                .map(|terminal| scope.spawn(|| self.stop(terminal)))
                 .collect::<Vec<_>>();
             for stop in stopping {
                 let result = stop
@@ -284,11 +391,17 @@ impl Supervisor {
         failure.map_or(Ok(()), |message| Err(TerminalError(message)))
     }
 
-    fn stop(&self, session: &Session) -> Result<(), TerminalError> {
-        session.stop()?;
-        match &self.guard {
-            Some(guard) => guard.release(session.process_group),
-            None => Ok(()),
+    fn stop(&self, terminal: &Terminal) -> Result<(), TerminalError> {
+        match (&terminal.backing, &self.place) {
+            (Backing::Hosted(terminal), _) => terminal.close(),
+            (Backing::Here(session), Place::Here { guard, .. }) => {
+                session.stop()?;
+                match guard {
+                    Some(guard) => guard.release(session.process_group()),
+                    None => Ok(()),
+                }
+            }
+            (Backing::Here(session), Place::Host(_)) => session.stop(),
         }
     }
 
@@ -299,56 +412,86 @@ impl Supervisor {
                 config.directory.display()
             )));
         }
-        let shell = config.shell.unwrap_or_else(|| {
-            std::env::var_os("SHELL")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("/bin/zsh"))
-        });
         let id = config.id.unwrap_or_else(reserve_id);
-        let token = format!("{}-{id}", std::process::id());
-        let system = native_pty_system();
-        let pair = {
-            let _opening = OPENING_PTY.lock().unwrap_or_else(PoisonError::into_inner);
-            system.openpty(PtySize {
-                rows: config.rows,
-                cols: config.columns,
-                pixel_width: 0,
-                pixel_height: 0,
-            })?
+        let config = config.reserved(id).with_shell();
+        let backing = match &self.place {
+            Place::Here { capacity, guard } => {
+                Backing::Here(open_here(config, id, *capacity, guard.as_ref())?)
+            }
+            Place::Host(host) => {
+                let client = host.client()?;
+                let environment = write_environment(std::env::vars_os());
+                let heading = config.heading.clone();
+                client.exchange::<u64>(&Request::Open { config }, &environment)?;
+                Backing::Hosted(Arc::new(HostedTerminal::new(id, client, heading)))
+            }
         };
-        let mut command = CommandBuilder::new(shell);
-        command.args(&config.arguments);
-        for (name, value) in &config.environment {
-            command.env(name, value);
-        }
-        command.env(SESSION_VARIABLE, &token);
-        command.cwd(&config.directory);
-        let child = pair.slave.spawn_command(command)?;
-        drop(pair.slave);
-        let process_group = child
-            .process_id()
-            .ok_or_else(|| TerminalError("terminal process group is unavailable".into()))?;
-        let reader = pair.master.try_clone_reader()?;
-        let writer = pair.master.take_writer()?;
-        let session = Arc::new(Session::new(
-            pair.master,
-            child,
-            writer,
-            OutputBuffer::new(config.heading, config.copy_limit.min(self.capacity)),
-            self.capacity,
-            process_group,
-            token.clone(),
-            reader,
-        ));
-        if let Some(guard) = &self.guard {
-            guard.watch(process_group, &token)?;
-        }
+        let terminal = Terminal { id, backing };
         self.terminals
             .lock()
             .map_err(lock_error)?
-            .insert(id, Arc::clone(&session));
-        Ok(Terminal { id, session })
+            .insert(id, terminal.clone());
+        Ok(terminal)
     }
+}
+
+fn open_here(
+    config: TerminalConfig,
+    id: u64,
+    capacity: usize,
+    guard: Option<&Guard>,
+) -> Result<Arc<Session>, TerminalError> {
+    let token = format!("{}-{id}", std::process::id());
+    let system = native_pty_system();
+    let pair = {
+        let _opening = OPENING_PTY.lock().unwrap_or_else(PoisonError::into_inner);
+        system.openpty(PtySize {
+            rows: config.rows,
+            cols: config.columns,
+            pixel_width: 0,
+            pixel_height: 0,
+        })?
+    };
+    let mut command = CommandBuilder::new(config.shell.unwrap_or_else(default_shell));
+    command.args(&config.arguments);
+    if let Some(base) = config.base {
+        command.env_clear();
+        for (name, value) in base {
+            command.env(name, value);
+        }
+    }
+    for (name, value) in &config.environment {
+        command.env(name, value);
+    }
+    command.env(SESSION_VARIABLE, &token);
+    command.cwd(&config.directory);
+    let child = pair.slave.spawn_command(command)?;
+    drop(pair.slave);
+    let process_group = child
+        .process_id()
+        .ok_or_else(|| TerminalError("terminal process group is unavailable".into()))?;
+    let reader = pair.master.try_clone_reader()?;
+    let writer = pair.master.take_writer()?;
+    let session = Arc::new(Session::new(
+        pair.master,
+        child,
+        writer,
+        OutputBuffer::new(config.heading.into_bytes(), config.copy_limit.min(capacity)),
+        capacity,
+        process_group,
+        token.clone(),
+        reader,
+    ));
+    if let Some(guard) = guard {
+        guard.watch(process_group, &token)?;
+    }
+    Ok(session)
+}
+
+fn default_shell() -> PathBuf {
+    std::env::var_os("SHELL")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/bin/zsh"))
 }
 
 impl Drop for Supervisor {
@@ -363,309 +506,10 @@ pub struct OutputCopy {
     pub discarded: u64,
 }
 
-#[derive(Default)]
-struct Tail {
-    bytes: VecDeque<u8>,
-    discarded: u64,
-}
-
-impl Tail {
-    fn take_bytes(&mut self) -> Vec<u8> {
-        std::mem::take(&mut self.bytes).into()
-    }
-
-    fn whole_lines(&self) -> Self {
-        let line_end = self.bytes.iter().position(|byte| *byte == b'\n');
-        let cut = match line_end {
-            Some(end) if self.discarded > 0 => end + 1,
-            _ => 0,
-        };
-        Self {
-            bytes: self.bytes.iter().skip(cut).copied().collect(),
-            discarded: self.discarded + cut as u64,
-        }
-    }
-
-    fn push(&mut self, bytes: &[u8], limit: usize) {
-        let kept = &bytes[bytes.len().saturating_sub(limit)..];
-        let overflow = (self.bytes.len() + kept.len()).saturating_sub(limit);
-        self.bytes.drain(..overflow);
-        self.bytes.extend(kept);
-        self.discarded += (overflow + bytes.len() - kept.len()) as u64;
-    }
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct OutputActivity {
     pub quiet_for: Duration,
     pub closed: bool,
-}
-
-struct OutputBuffer {
-    heading: Vec<u8>,
-    is_heading_read: bool,
-    unread: Tail,
-    copy: Tail,
-    copy_limit: usize,
-    was_read: bool,
-    closed: bool,
-    changed: Instant,
-}
-
-impl OutputBuffer {
-    fn new(heading: Vec<u8>, copy_limit: usize) -> Self {
-        Self {
-            is_heading_read: heading.is_empty(),
-            heading,
-            unread: Tail::default(),
-            copy: Tail::default(),
-            copy_limit,
-            was_read: false,
-            closed: false,
-            changed: Instant::now(),
-        }
-    }
-}
-
-struct Session {
-    master: Mutex<Option<Box<dyn MasterPty + Send>>>,
-    child: Mutex<Box<dyn Child + Send + Sync>>,
-    writer: Mutex<Option<Box<dyn Write + Send>>>,
-    process_group: u32,
-    token: String,
-    reader_thread: Mutex<Option<JoinHandle<()>>>,
-    stopped: Mutex<bool>,
-    exit_status: Mutex<Option<TerminalExitStatus>>,
-    output_state: Option<Arc<OutputState>>,
-}
-
-impl Session {
-    #[expect(clippy::too_many_arguments)]
-    fn new(
-        master: Box<dyn MasterPty + Send>,
-        child: Box<dyn Child + Send + Sync>,
-        writer: Box<dyn Write + Send>,
-        output: OutputBuffer,
-        capacity: usize,
-        process_group: u32,
-        token: String,
-        mut reader: Box<dyn Read + Send>,
-    ) -> Self {
-        let session = Self {
-            master: Mutex::new(Some(master)),
-            child: Mutex::new(child),
-            writer: Mutex::new(Some(writer)),
-            process_group,
-            token,
-            reader_thread: Mutex::new(None),
-            stopped: Mutex::new(false),
-            exit_status: Mutex::new(None),
-            output_state: None,
-        };
-        let output = Arc::new(OutputState {
-            output: Mutex::new(output),
-            ready: Condvar::new(),
-            capacity,
-        });
-        let thread_output = Arc::clone(&output);
-        let reader_thread = thread::spawn(move || {
-            let mut chunk = [0; 8192];
-            loop {
-                match reader.read(&mut chunk) {
-                    Ok(0) | Err(_) => break,
-                    Ok(count) => thread_output.push(&chunk[..count]),
-                }
-            }
-            thread_output.close();
-        });
-        let mut session = session;
-        session.reader_thread = Mutex::new(Some(reader_thread));
-        session.output_state = Some(output);
-        session
-    }
-
-    fn process_id(&self) -> Result<u32, TerminalError> {
-        self.child
-            .lock()
-            .map_err(lock_error)?
-            .process_id()
-            .ok_or_else(|| TerminalError("terminal process id is unavailable".into()))
-    }
-
-    fn foreground_group(&self) -> Result<Option<u32>, TerminalError> {
-        Ok(self
-            .master
-            .lock()
-            .map_err(lock_error)?
-            .as_ref()
-            .and_then(|master| master.process_group_leader())
-            .and_then(|group| u32::try_from(group).ok()))
-    }
-
-    fn try_exit_status(&self) -> Result<Option<TerminalExitStatus>, TerminalError> {
-        let mut stored = self.exit_status.lock().map_err(lock_error)?;
-        if stored.is_none()
-            && let Some(status) = self.child.lock().map_err(lock_error)?.try_wait()?
-        {
-            *stored = Some(TerminalExitStatus {
-                exit_code: status.exit_code(),
-                signal: status.signal().map(str::to_owned),
-            });
-        }
-        Ok(stored.clone())
-    }
-
-    fn resize(&self, rows: u16, columns: u16) -> Result<(), TerminalError> {
-        let master = self.master.lock().map_err(lock_error)?;
-        master
-            .as_ref()
-            .ok_or_else(|| TerminalError("terminal is closed".into()))?
-            .resize(PtySize {
-                rows,
-                cols: columns,
-                pixel_width: 0,
-                pixel_height: 0,
-            })?;
-        Ok(())
-    }
-
-    fn next_output(&self, timeout: Duration) -> Result<Option<Vec<u8>>, TerminalError> {
-        let output = self
-            .output_state
-            .as_ref()
-            .ok_or_else(|| TerminalError("terminal output is unavailable".into()))?;
-        let mut state = output.output.lock().map_err(lock_error)?;
-        state.was_read = true;
-        if !std::mem::replace(&mut state.is_heading_read, true) {
-            return Ok(Some(state.heading.clone()));
-        }
-        if state.unread.bytes.is_empty() && !state.closed {
-            let (next, _) = output
-                .ready
-                .wait_timeout(state, timeout)
-                .map_err(lock_error)?;
-            state = next;
-        }
-        if state.unread.bytes.is_empty() && state.closed {
-            return Ok(None);
-        }
-        Ok(Some(state.unread.take_bytes()))
-    }
-
-    fn discarded_bytes(&self) -> u64 {
-        self.output_state
-            .as_ref()
-            .and_then(|state| {
-                state
-                    .output
-                    .lock()
-                    .ok()
-                    .map(|buffer| buffer.unread.discarded)
-            })
-            .unwrap_or(0)
-    }
-
-    fn output_copy(&self) -> OutputCopy {
-        self.output_state
-            .as_ref()
-            .and_then(|state| state.output.lock().ok())
-            .map(|buffer| OutputCopy {
-                bytes: buffer.copy.bytes.iter().copied().collect(),
-                discarded: buffer.copy.discarded,
-            })
-            .unwrap_or_default()
-    }
-
-    fn rewind(&self) -> Result<bool, TerminalError> {
-        let output = self
-            .output_state
-            .as_ref()
-            .ok_or_else(|| TerminalError("terminal output is unavailable".into()))?;
-        let mut state = output.output.lock().map_err(lock_error)?;
-        if !state.was_read {
-            return Ok(false);
-        }
-        state.is_heading_read = state.heading.is_empty();
-        state.unread = state.copy.whole_lines();
-        output.ready.notify_all();
-        Ok(state.unread.discarded > 0)
-    }
-
-    fn shrink_by_one_row(&self) -> Result<(), TerminalError> {
-        let size = {
-            let master = self.master.lock().map_err(lock_error)?;
-            let Some(master) = master.as_ref() else {
-                return Ok(());
-            };
-            master.get_size()?
-        };
-        self.resize(size.rows.saturating_sub(1).max(1), size.cols)
-    }
-
-    fn output_activity(&self) -> Option<OutputActivity> {
-        let buffer = self.output_state.as_ref()?.output.lock().ok()?;
-        Some(OutputActivity {
-            quiet_for: buffer.changed.elapsed(),
-            closed: buffer.closed,
-        })
-    }
-
-    fn stop(&self) -> Result<(), TerminalError> {
-        let mut stopped = self.stopped.lock().map_err(lock_error)?;
-        if *stopped {
-            return Ok(());
-        }
-        *stopped = true;
-        let stopped_tree = ProcessTree::new(self.process_group, self.token.as_str()).stop();
-        if let Ok(mut child) = self.child.lock() {
-            let _ = child.wait();
-        }
-        if let Ok(mut writer) = self.writer.lock() {
-            writer.take();
-        }
-        if let Ok(mut master) = self.master.lock() {
-            master.take();
-        }
-        if let Ok(mut reader) = self.reader_thread.lock()
-            && let Some(handle) = reader.take()
-        {
-            let _ = handle.join();
-        }
-        stopped_tree
-    }
-}
-
-impl Drop for Session {
-    fn drop(&mut self) {
-        let _ = self.stop();
-    }
-}
-
-struct OutputState {
-    output: Mutex<OutputBuffer>,
-    ready: Condvar,
-    capacity: usize,
-}
-
-impl OutputState {
-    fn push(&self, bytes: &[u8]) {
-        if let Ok(mut output) = self.output.lock() {
-            output.changed = Instant::now();
-            output.unread.push(bytes, self.capacity);
-            let copy_limit = output.copy_limit;
-            if copy_limit > 0 {
-                output.copy.push(bytes, copy_limit);
-            }
-            self.ready.notify_all();
-        }
-    }
-
-    fn close(&self) {
-        if let Ok(mut output) = self.output.lock() {
-            output.closed = true;
-            self.ready.notify_all();
-        }
-    }
 }
 
 fn retain_first_error(failure: &mut Option<String>, result: Result<(), TerminalError>) {
@@ -678,44 +522,4 @@ fn retain_first_error(failure: &mut Option<String>, result: Result<(), TerminalE
 
 fn lock_error<T>(_: T) -> TerminalError {
     TerminalError("terminal state lock was poisoned".into())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::OutputState;
-    use std::sync::{Condvar, Mutex};
-
-    #[test]
-    fn scrollback_xử_lý_tám_mib_và_đếm_chính_xác_byte_bị_loại() {
-        let capacity = 2 * 1024 * 1024;
-        let input = vec![b'x'; 8 * 1024 * 1024];
-        let state = OutputState {
-            output: Mutex::new(super::OutputBuffer::new(Vec::new(), 0)),
-            ready: Condvar::new(),
-            capacity,
-        };
-        state.push(&input);
-        match state.output.lock() {
-            Ok(output) => {
-                assert_eq!(output.unread.bytes.len(), capacity);
-                assert_eq!(
-                    output.unread.discarded,
-                    input.len() as u64 - capacity as u64
-                );
-            }
-            Err(_) => panic!("scrollback state lock was poisoned"),
-        }
-    }
-
-    #[test]
-    fn chuyển_bộ_đệm_cho_bên_đọc_và_giữ_số_byte_đã_bỏ() {
-        let mut tail = super::Tail::default();
-        tail.push(b"abcdef", 6);
-        tail.push(b"ghij", 6);
-        assert_eq!(tail.take_bytes(), b"efghij");
-        assert_eq!(tail.bytes.capacity(), 0);
-        tail.push(b"kl", 6);
-        assert_eq!(tail.take_bytes(), b"kl");
-        assert_eq!(tail.discarded, 4);
-    }
 }

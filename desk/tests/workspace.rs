@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::fs;
+use std::os::unix::fs::FileTypeExt;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -22,6 +23,8 @@ use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
 use tauri::webview::InvokeRequest;
 use tauri::{App, Manager};
 use tempfile::TempDir;
+
+mod session_host;
 
 const BRANCHES: u32 = 5;
 const INBOX: u32 = 6;
@@ -72,7 +75,10 @@ impl Desk {
         let app = flow_desk::configure(
             builder,
             selection,
-            Terminals::new(Some("/bin/sh".into()), None),
+            Terminals::over(
+                Some("/bin/sh".into()),
+                session_host::hosted(settings.parent().unwrap()),
+            ),
             SettingsFile::new(settings.to_owned()),
             SearchPath::inherited(),
             settings.with_file_name("home"),
@@ -1030,7 +1036,14 @@ fn chạy_tại_đây_chụp_điểm_xuất_phát_rồi_đẩy_dòng_nhánh_khi_
     let names = names.map(|entry| entry.unwrap().file_name());
     let mut others: Vec<_> = names.filter(|name| name != "inbox.json").collect();
     others.sort();
-    assert_eq!(others, ["agent-hooks.jsonl", "settings.json"]);
+    assert_eq!(others, ["agent-hooks.jsonl", "hosts", "settings.json"]);
+    let hosts: Vec<_> = fs::read_dir(bench.at("home/hosts")).unwrap().collect();
+    assert!(
+        hosts
+            .iter()
+            .all(|entry| entry.as_ref().unwrap().file_type().unwrap().is_socket()),
+        "{hosts:?}"
+    );
     let inbox = fs::read_to_string(bench.at("home/inbox.json")).unwrap_or_default();
     for moved in ["feat/x", "one.ts", "old.ts"] {
         assert!(!inbox.contains(moved), "{moved}");

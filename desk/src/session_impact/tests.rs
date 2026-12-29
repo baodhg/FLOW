@@ -151,6 +151,10 @@ fn tiến_trình_con_có_đúng_danh_tính_mới_được_ghi() {
         ])
         .stdout(std::process::Stdio::null())
         .env(KEY, &root)
+        .env(
+            super::IMPACT_SERVER_VARIABLE,
+            std::process::id().to_string(),
+        )
         .current_dir(&root)
         .spawn()
         .unwrap();

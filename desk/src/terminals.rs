@@ -1,18 +1,22 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
-use flow_terminal::{Supervisor, Terminal, TerminalConfig, TerminalError, TerminalExitStatus};
+use flow_terminal::{
+    Supervisor, Terminal, TerminalConfig, TerminalError, TerminalExitStatus, host_sessions,
+};
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody};
 
 use crate::terminal_config::described;
 
 pub const GUARD_ARGUMENT: &str = "--guard-terminals";
+pub const HOST_ARGUMENT: &str = "--flow-session-host";
+const HOSTS: &str = "hosts";
 const DEFAULT_SHELL: &str = "/bin/zsh";
 const BUFFERED_BYTES: usize = 2 * 1024 * 1024;
 const UNREAD_BYTES: usize = 512 * 1024;
@@ -65,13 +69,19 @@ impl Shown {
 
 impl Terminals {
     pub fn new(shell: Option<PathBuf>, guard: Option<Command>) -> Self {
-        let supervisor = Supervisor::new(BUFFERED_BYTES);
+        Self::over(
+            shell,
+            match guard {
+                Some(command) => Supervisor::new(BUFFERED_BYTES).guarded_by(command),
+                None => Supervisor::new(BUFFERED_BYTES),
+            },
+        )
+    }
+
+    pub fn over(shell: Option<PathBuf>, supervisor: Supervisor) -> Self {
         Self {
             shell: shell.unwrap_or_else(|| PathBuf::from(DEFAULT_SHELL)),
-            supervisor: Arc::new(match guard {
-                Some(command) => supervisor.guarded_by(command),
-                None => supervisor,
-            }),
+            supervisor: Arc::new(supervisor),
             shown: Arc::default(),
         }
     }
@@ -80,10 +90,13 @@ impl Terminals {
         Arc::clone(&self.supervisor)
     }
 
-    pub fn from_user() -> std::io::Result<Self> {
-        let mut guard = Command::new(std::env::current_exe()?);
-        guard.arg(GUARD_ARGUMENT);
-        Ok(Self::new(Some(user_shell()), Some(guard)))
+    pub fn from_user(data: &Path) -> std::io::Result<Self> {
+        let mut host = Command::new(std::env::current_exe()?);
+        host.arg(HOST_ARGUMENT);
+        Ok(Self::over(
+            Some(user_shell()),
+            Supervisor::hosted(data.join(HOSTS), host),
+        ))
     }
 
     pub fn open(
@@ -224,6 +237,12 @@ impl Terminals {
             .caused_by(error)
         })
     }
+}
+
+pub fn host() -> std::result::Result<(), TerminalError> {
+    let mut guard = Command::new(std::env::current_exe()?);
+    guard.arg(GUARD_ARGUMENT);
+    host_sessions(Supervisor::new(BUFFERED_BYTES).guarded_by(guard))
 }
 
 pub fn user_shell() -> PathBuf {

@@ -15,7 +15,7 @@ mod channel;
 mod claude;
 pub(crate) use claude::{ClaudeChannel, forward_claude};
 mod diff;
-pub(crate) use channel::Listener;
+pub(crate) use channel::{IMPACT_SERVER_VARIABLE, Listener};
 pub use diff::{MissedEdit, SessionDiff};
 #[cfg(test)]
 mod tests;

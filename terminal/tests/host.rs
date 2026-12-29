@@ -1,0 +1,360 @@
+use flow_terminal::{Supervisor, Terminal, TerminalConfig, guard_sessions, host_sessions};
+use std::io::{Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::thread;
+use std::time::{Duration, Instant};
+use tempfile::{TempDir, tempdir};
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+const WAIT: Duration = Duration::from_secs(10);
+const CAPACITY: usize = 64 * 1024;
+
+#[test]
+fn tiến_trình_giữ_phiên_thử_nghiệm() -> TestResult {
+    if std::env::var("FLOW_TERMINAL_IS_HOST").is_ok() {
+        let guard = helper("trình_canh_thử_nghiệm", "FLOW_TERMINAL_IS_GUARD")?;
+        host_sessions(Supervisor::new(CAPACITY).guarded_by(guard))?;
+    }
+    Ok(())
+}
+
+#[test]
+fn trình_canh_thử_nghiệm() -> TestResult {
+    if std::env::var("FLOW_TERMINAL_IS_GUARD").is_ok() {
+        guard_sessions(std::io::BufReader::new(std::io::stdin()))?;
+    }
+    Ok(())
+}
+
+fn helper(name: &str, variable: &str) -> std::io::Result<Command> {
+    let mut command = Command::new(std::env::current_exe()?);
+    command
+        .args(["--exact", name, "--nocapture"])
+        .env(variable, "1");
+    Ok(command)
+}
+
+fn hosted(folder: &Path) -> std::io::Result<Supervisor> {
+    let mut start = helper("tiến_trình_giữ_phiên_thử_nghiệm", "FLOW_TERMINAL_IS_HOST")?;
+    start.env("ONLY_THE_HOST_HAS_THIS", "1");
+    Ok(Supervisor::hosted(folder.join("hosts"), start))
+}
+
+fn shell(
+    supervisor: &Supervisor,
+    folder: &TempDir,
+) -> Result<Terminal, flow_terminal::TerminalError> {
+    supervisor.open(TerminalConfig::new(folder.path()).shell("/bin/sh"))
+}
+
+fn sockets(folder: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(folder.join("hosts"))
+        .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
+        .unwrap_or_default()
+}
+
+#[track_caller]
+fn wait_until(what: &str, is_done: impl Fn() -> bool) {
+    let deadline = Instant::now() + WAIT;
+    while !is_done() {
+        assert!(Instant::now() < deadline, "timed out: {what}");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn is_running(pid: u32) -> bool {
+    Command::new("/bin/kill")
+        .args(["-0", &pid.to_string()])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+#[test]
+fn terminal_chạy_trong_tiến_trình_khác_và_dùng_môi_trường_của_bên_gọi() -> TestResult {
+    let folder = tempdir()?;
+    let supervisor = hosted(folder.path())?;
+    let terminal = supervisor.open(
+        TerminalConfig::new(folder.path())
+            .shell("/bin/sh")
+            .environment("GIVEN", "có dấu"),
+    )?;
+    let host = supervisor.host_process().ok_or("no host")?;
+    assert_ne!(host, std::process::id());
+    terminal.write_all(
+        "echo \"[$GIVEN][$ONLY_THE_HOST_HAS_THIS][$FLOW_SESSION_HOST_SOCKET][${HOME:+home}][$PPID]\"\n"
+            .as_bytes(),
+    )?;
+    terminal.read_until(format!("[có dấu][][][home][{host}]").as_bytes(), WAIT)?;
+    Ok(())
+}
+
+#[test]
+fn mọi_thao_tác_của_terminal_đi_qua_được_tiến_trình_giữ_phiên() -> TestResult {
+    let folder = tempdir()?;
+    let supervisor = hosted(folder.path())?;
+    let terminal = supervisor.open(
+        TerminalConfig::new(folder.path())
+            .shell("/bin/sh")
+            .copying_last(4096)
+            .heading("tiêu đề\r\n"),
+    )?;
+    assert_eq!(terminal.next_output(WAIT)?, Some("tiêu đề\r\n".into()));
+    assert!(terminal.try_exit_status()?.is_none());
+    assert!(!terminal.output_activity().ok_or("no activity")?.closed);
+    assert!(is_running(terminal.process_id()?));
+    terminal.resize(37, 91)?;
+    terminal.write_all(b"stty size\n")?;
+    terminal.read_until(b"37 91", WAIT)?;
+    wait_until("shell in front", || {
+        terminal
+            .foreground_process()
+            .is_ok_and(|name| name.as_deref() == Some("sh"))
+    });
+    assert_eq!(terminal.foreground_group()?, Some(terminal.process_id()?));
+    assert!(!terminal.rewind()?);
+    assert_eq!(terminal.next_output(WAIT)?, Some("tiêu đề\r\n".into()));
+    terminal.read_until(b"37 91", WAIT)?;
+    terminal.ask_to_redraw()?;
+    terminal.write_all(b"stty size; exit 7\n")?;
+    terminal.read_until(b"36 91", WAIT)?;
+    while terminal.next_output(WAIT)?.is_some() {}
+    wait_until("exit status", || {
+        terminal
+            .try_exit_status()
+            .is_ok_and(|status| status.is_some_and(|status| status.exit_code() == 7))
+    });
+    assert!(String::from_utf8(terminal.output_copy().bytes)?.contains("36 91"));
+    supervisor.close(terminal.id())?;
+    assert!(supervisor.terminal(terminal.id()).is_err());
+    assert!(
+        terminal
+            .try_exit_status()?
+            .is_some_and(|status| status.exit_code() == 7)
+    );
+    assert!(String::from_utf8(terminal.output_copy().bytes)?.contains("36 91"));
+    assert!(terminal.output_activity().ok_or("no activity")?.closed);
+    assert_eq!(terminal.next_output(WAIT)?, None);
+    assert!(!terminal.rewind()?);
+    terminal.ask_to_redraw()?;
+    assert_eq!(terminal.next_output(WAIT)?, Some("tiêu đề\r\n".into()));
+    terminal.read_until(b"36 91", WAIT)?;
+    assert_eq!(terminal.next_output(WAIT)?, None);
+    let refused = terminal
+        .write_all(b"x")
+        .err()
+        .ok_or("wrote to a closed terminal")?;
+    assert!(refused.to_string().contains("is not open"), "{refused}");
+    Ok(())
+}
+
+#[test]
+fn đầu_ra_lớn_qua_tiến_trình_giữ_phiên_không_mất_và_không_đảo() -> TestResult {
+    let folder = tempdir()?;
+    let supervisor = hosted(folder.path())?;
+    let terminal = supervisor.open(TerminalConfig::new(folder.path()).program(
+        "/bin/sh",
+        &["-c".into(), "stty -opost; seq 1 200000; read _".into()],
+    ))?;
+    let mut bytes = Vec::new();
+    while !bytes.ends_with(b"\n200000\n") {
+        let next = terminal.next_output(WAIT)?.ok_or("ended early")?;
+        assert!(!next.is_empty(), "no output for {WAIT:?}");
+        bytes.extend(next);
+    }
+    let kept = terminal.discarded_bytes();
+    let expected: String = (1..=200_000).map(|line| format!("{line}\n")).collect();
+    assert_eq!(bytes.len() as u64 + kept, expected.len() as u64);
+    assert!(kept > 0 || bytes == expected.as_bytes());
+    Ok(())
+}
+
+#[test]
+fn chỉ_chủ_máy_vào_được_thư_mục_và_chỉ_một_desk_giữ_được_tiến_trình() -> TestResult {
+    let folder = tempdir()?;
+    std::fs::create_dir(folder.path().join("hosts"))?;
+    std::fs::set_permissions(
+        folder.path().join("hosts"),
+        PermissionsExt::from_mode(0o755),
+    )?;
+    let supervisor = hosted(folder.path())?;
+    let terminal = shell(&supervisor, &folder)?;
+    let mode = std::fs::metadata(folder.path().join("hosts"))?
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o700);
+    let [socket] = &sockets(folder.path())[..] else {
+        return Err("expected one socket".into());
+    };
+    let mut second = UnixStream::connect(socket)?;
+    let answer = ask(&mut second, r#"{"do":"claim","version":1}"#)?;
+    assert!(answer.contains("another FLOW Desk"), "{answer}");
+    let answer = ask(&mut second, r#"{"do":"added_in_a_later_version"}"#)?;
+    assert!(answer.contains("does not know"), "{answer}");
+    drop(second);
+    terminal.write_all(b"echo still-''here\n")?;
+    terminal.read_until(b"still-here", WAIT)?;
+    Ok(())
+}
+
+fn ask(stream: &mut UnixStream, header: &str) -> std::io::Result<String> {
+    stream.write_all(&(header.len() as u32).to_be_bytes())?;
+    stream.write_all(&[0; 4])?;
+    stream.write_all(header.as_bytes())?;
+    let mut sizes = [0; 8];
+    stream.read_exact(&mut sizes)?;
+    let mut answer = vec![0; u32::from_be_bytes([sizes[0], sizes[1], sizes[2], sizes[3]]) as usize];
+    stream.read_exact(&mut answer)?;
+    Ok(String::from_utf8_lossy(&answer).into_owned())
+}
+
+#[test]
+fn thả_supervisor_thì_tiến_trình_giữ_phiên_dừng_mọi_terminal_rồi_thoát() -> TestResult {
+    let folder = tempdir()?;
+    let supervisor = hosted(folder.path())?;
+    let shell = shell(&supervisor, &folder)?.process_id()?;
+    let host = supervisor.host_process().ok_or("no host")?;
+    drop(supervisor);
+    wait_until("shell stopped", || !is_running(shell));
+    wait_until("host stopped", || !is_running(host));
+    assert_eq!(sockets(folder.path()), Vec::<PathBuf>::new());
+    Ok(())
+}
+
+#[test]
+fn desk_bị_sigkill_thì_không_còn_terminal_và_tiến_trình_giữ_phiên() -> TestResult {
+    let folder = tempdir()?;
+    let mut desk = helper("desk_thử_nghiệm", "FLOW_TERMINAL_IS_DESK")?
+        .env("FLOW_TERMINAL_DESK_FOLDER", folder.path())
+        .spawn()?;
+    let marker = folder.path().join("pids");
+    wait_until("desk ready", || marker.exists());
+    let pids: Vec<u32> = std::fs::read_to_string(&marker)?
+        .split_whitespace()
+        .map(str::parse)
+        .collect::<Result<_, _>>()?;
+    assert!(pids.iter().all(|pid| is_running(*pid)));
+    desk.kill()?;
+    desk.wait()?;
+    wait_until("all stopped", || !pids.iter().any(|pid| is_running(*pid)));
+    Ok(())
+}
+
+#[test]
+fn desk_thử_nghiệm() -> TestResult {
+    if std::env::var("FLOW_TERMINAL_IS_DESK").is_err() {
+        return Ok(());
+    }
+    let folder = PathBuf::from(std::env::var("FLOW_TERMINAL_DESK_FOLDER")?);
+    let supervisor = hosted(&folder)?;
+    let terminal = supervisor.open(TerminalConfig::new(&folder).shell("/bin/sh"))?;
+    let host = supervisor.host_process().ok_or("no host")?;
+    let unready = folder.join("pids.new");
+    std::fs::write(&unready, format!("{} {host}", terminal.process_id()?))?;
+    std::fs::rename(unready, folder.join("pids"))?;
+    thread::sleep(Duration::from_secs(30));
+    Ok(())
+}
+
+#[test]
+fn tiến_trình_giữ_phiên_bị_sigkill_thì_báo_rõ_dọn_sạch_và_mở_lại_được() -> TestResult {
+    let folder = tempdir()?;
+    let supervisor = hosted(folder.path())?;
+    let lost = shell(&supervisor, &folder)?;
+    let pid = lost.process_id()?;
+    let host = supervisor.host_process().ok_or("no host")?;
+    Command::new("/bin/kill")
+        .args(["-KILL", &host.to_string()])
+        .status()?;
+    wait_until("guard stopped the shell", || !is_running(pid));
+    let error = lost
+        .try_exit_status()
+        .err()
+        .ok_or("a lost terminal has no status")?;
+    assert!(error.to_string().contains("session host"), "{error}");
+    assert!(lost.next_output(WAIT).is_err());
+    supervisor.close(lost.id())?;
+    let next = shell(&supervisor, &folder)?;
+    next.write_all(b"echo again-''ready\n")?;
+    next.read_until(b"again-ready", WAIT)?;
+    assert_ne!(supervisor.host_process(), Some(host));
+    Ok(())
+}
+
+#[test]
+fn không_chạy_được_tiến_trình_giữ_phiên_thì_nêu_nguyên_nhân() -> TestResult {
+    let folder = tempdir()?;
+    let long = Supervisor::hosted(
+        folder.path().join("x".repeat(100)),
+        helper("tiến_trình_giữ_phiên_thử_nghiệm", "FLOW_TERMINAL_IS_HOST")?,
+    );
+    let error = shell(&long, &folder).err().ok_or("used too long a path")?;
+    assert!(
+        error.to_string().contains("cannot hold a socket"),
+        "{error}"
+    );
+    for program in ["/does/not/exist", "/usr/bin/false"] {
+        let supervisor = Supervisor::hosted(folder.path().join("hosts"), Command::new(program));
+        let error = shell(&supervisor, &folder)
+            .err()
+            .ok_or("opened without a host")?;
+        assert!(
+            error
+                .to_string()
+                .contains("cannot start the terminal session host"),
+            "{error}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "measures typing delay and throughput here and through the session host"]
+fn đo_độ_trễ_gõ_và_thông_lượng_so_với_chạy_cùng_tiến_trình() -> TestResult {
+    const BYTES: usize = 64 * 1024 * 1024;
+    let folder = tempdir()?;
+    for (name, supervisor) in [
+        ("here", Supervisor::new(2 * 1024 * 1024)),
+        ("hosted", hosted(folder.path())?),
+    ] {
+        let echo = supervisor.open(TerminalConfig::new(folder.path()).program(
+            "/bin/sh",
+            &["-c".into(), "stty raw -echo; echo ready; exec cat".into()],
+        ))?;
+        echo.read_until(b"ready", WAIT)?;
+        echo.read_output(Duration::from_millis(50))?;
+        let mut delays = Vec::new();
+        for _ in 0..2000 {
+            let typed = Instant::now();
+            echo.write_all(b"x")?;
+            while echo.next_output(WAIT)?.ok_or("ended")?.is_empty() {}
+            delays.push(typed.elapsed());
+        }
+        delays.sort();
+        let flood = supervisor.open(TerminalConfig::new(folder.path()).program(
+            "/bin/sh",
+            &[
+                "-c".into(),
+                format!("head -c {BYTES} /dev/zero; echo end; read _"),
+            ],
+        ))?;
+        let started = Instant::now();
+        let mut received = 0;
+        while received as u64 + flood.discarded_bytes() < BYTES as u64 {
+            received += flood.next_output(WAIT)?.ok_or("ended")?.len();
+        }
+        let speed = BYTES as f64 / started.elapsed().as_secs_f64() / 1024.0 / 1024.0;
+        println!(
+            "{name}: typing p50 {:?} p95 {:?} p99 {:?}; {speed:.0} MiB/s, {} bytes dropped",
+            delays[1000],
+            delays[1900],
+            delays[1980],
+            flood.discarded_bytes()
+        );
+    }
+    Ok(())
+}

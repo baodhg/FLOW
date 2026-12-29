@@ -76,6 +76,12 @@ fn main() -> ExitCode {
     {
         return finish(guard_sessions(BufReader::new(stdin())));
     }
+    if arguments
+        .first()
+        .is_some_and(|argument| argument == terminals::HOST_ARGUMENT)
+    {
+        return finish(terminals::host());
+    }
     let folder = std::env::args_os().nth(1).map(PathBuf::from);
     finish(flow_desk::run(folder))
 }

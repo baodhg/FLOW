@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::fs;
-use std::io::{BufReader, stdin};
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -19,6 +18,8 @@ use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
 use tauri::webview::InvokeRequest;
 use tauri::{App, Manager, RunEvent};
 use tempfile::TempDir;
+
+mod session_host;
 
 #[derive(Default)]
 struct Received {
@@ -53,10 +54,6 @@ impl Desk {
     fn with_shell(root: &Path, shell: &str) -> Self {
         let selection = Selection::default();
         selection.choose(root).unwrap();
-        let mut guard = Command::new(std::env::current_exe().unwrap());
-        guard
-            .args(["--exact", "trình_canh_của_desk_thử_nghiệm", "--nocapture"])
-            .env("FLOW_DESK_IS_GUARD", "1");
         let pages = Arc::<Mutex<HashMap<u32, Received>>>::default();
         let received = Arc::clone(&pages);
         let builder = mock_builder().channel_interceptor(move |_, channel, _, body| {
@@ -73,8 +70,11 @@ impl Desk {
             }
             true
         });
-        let terminals = Terminals::new(Some(PathBuf::from(shell)), Some(guard));
         let home = TempDir::new().unwrap();
+        let terminals = Terminals::over(
+            Some(PathBuf::from(shell)),
+            session_host::hosted(home.path()),
+        );
         let settings = SettingsFile::new(home.path().join("settings.json"));
         let app = flow_desk::configure(
             builder,
@@ -184,13 +184,6 @@ fn assert_stops(pid: u32) {
     while is_running(pid) {
         assert!(Instant::now() < deadline, "process {pid} survived");
         thread::sleep(Duration::from_millis(25));
-    }
-}
-
-#[test]
-fn trình_canh_của_desk_thử_nghiệm() {
-    if std::env::var_os("FLOW_DESK_IS_GUARD").is_some() {
-        flow_terminal::guard_sessions(BufReader::new(stdin())).unwrap();
     }
 }
 
@@ -392,6 +385,20 @@ fn shell_thoát_lúc_chưa_có_trang_thì_trang_mới_vẫn_thấy_đầu_ra_và
     assert_eq!(event["code"], 7);
 }
 
+#[track_caller]
+fn wait_for_file(path: &Path) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !path.exists() {
+        assert!(
+            Instant::now() < deadline,
+            "{} never appeared",
+            path.display()
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    thread::sleep(Duration::from_millis(200));
+}
+
 #[test]
 fn trang_tải_lại_khi_còn_đầu_ra_chưa_đọc_thì_nhận_phần_cuối_và_số_byte_bị_bỏ() {
     let root = TempDir::new().unwrap();
@@ -404,10 +411,10 @@ fn trang_tải_lại_khi_còn_đầu_ra_chưa_đọc_thì_nhận_phần_cuối_v
     .unwrap();
     desk.write(
         &id,
-        "yes 0123456789 | head -c 3000000; echo done-$((1+1))\n",
+        "yes 0123456789 | head -c 3000000; echo done-$((1+1)); touch printed\n",
     );
     desk.wait_for(1, |page| (page.bytes >= 512 * 1024).then_some(()));
-    thread::sleep(Duration::from_secs(1));
+    wait_for_file(&root.path().join("printed"));
     desk.reload_page();
     assert_eq!(desk.open_pane("terminal-a", 2).unwrap(), id);
     desk.wait_for_output(2, "done-2");
@@ -494,10 +501,10 @@ fn đầu_ra_dừng_gửi_khi_trang_chưa_đọc_kịp_và_đếm_phần_bị_b�
     let id = desk.open_terminal("", 2).unwrap();
     desk.write(
         &id,
-        "yes 0123456789 | head -c 6000000; echo done-$((1+1))\n",
+        "yes 0123456789 | head -c 6000000; echo done-$((1+1)); touch printed\n",
     );
     let held = desk.wait_for(2, |page| (page.bytes >= 512 * 1024).then_some(page.bytes));
-    thread::sleep(Duration::from_millis(1500));
+    wait_for_file(&root.path().join("printed"));
     let still = desk.wait_for(2, |page| Some(page.bytes));
     assert!(still <= held + 2 * 1024 * 1024, "{held} {still}");
     let mut read = 0;

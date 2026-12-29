@@ -73,6 +73,7 @@ struct WritableArea {
     prefixes: Vec<PathBuf>,
     files: Vec<PathBuf>,
     read_only: Vec<PathBuf>,
+    closed: Option<PathBuf>,
 }
 
 pub(crate) struct AgentSandbox {
@@ -90,6 +91,7 @@ impl AgentSandbox {
         worktree: &Path,
         run_in: &Path,
         hook_state: &Path,
+        host_folder: Option<&Path>,
     ) -> Result<Self> {
         require(program.is_file(), ErrorCode::Internal, || {
             format!(
@@ -118,6 +120,7 @@ impl AgentSandbox {
         area.add_linked_git(&worktree);
         area.folders.push(worktree);
         area.files.push(sibling(hook_state)?);
+        area.closed = host_folder.map(resolved).transpose()?;
         for folder in &area.folders {
             require(
                 !home.starts_with(folder),
@@ -280,6 +283,13 @@ fn profile(area: &WritableArea, network: Network) -> Result<String> {
             r#"(allow network-bind network-inbound (local ip "localhost:*"))"#.to_owned(),
             r#"(allow network-outbound (remote ip "localhost:*"))"#.to_owned(),
             format!("(allow network* {folders})"),
+        ]);
+    }
+    if let Some(closed) = &area.closed {
+        let closed = format!("(subpath {})", quoted(closed)?);
+        rules.extend([
+            format!("(deny network* {closed})"),
+            format!("(deny file-read* file-write* {closed})"),
         ]);
     }
     Ok(rules.join("\n"))

@@ -52,3 +52,16 @@ Bản thử 0.1 (Rust và Python) và bản thử TypeScript là nguồn ý tư�
 | Cắt đoạn ở 2.400 ký tự | 7.739 trên 215.761 dòng không bao giờ được tìm | Lập chỉ mục trọn dòng |
 | Bỏ cả tệp khi có một chuỗi giống bí mật | 14 tệp biến mất | Che đúng dòng đó |
 | Benchmark dùng prompt ngắn ở mọi mức context | Không đo được tốc độ đọc prompt dài | Prompt đúng số token yêu cầu |
+
+## Terminal qua tiến trình giữ phiên, 2026-12-29
+
+Đo trên Apple M6, macOS 27.3, bản release, bằng `cargo test --release -p flow-terminal --test host -- --ignored --nocapture`. Mỗi cách gõ 2.000 ký tự vào `cat` và đọc 64 MiB, chạy một lần. Orca và các phiên agent khác vẫn đang chạy.
+
+| Cách chạy | Gõ tới khi nhận lại, p50 | p95 | p99 | Thông lượng |
+|---|---:|---:|---:|---:|
+| Cùng tiến trình | 13,4 µs | 20,8 µs | 29,0 µs | 134 MiB/s |
+| Tiến trình giữ phiên | 18,8 µs | 27,2 µs | 31,5 µs | 127 MiB/s |
+
+Số đo không gồm phần vẽ của trang và IPC của Tauri. Đo trước khi bỏ hạn chờ khỏi các yêu cầu thường.
+
+Treo tiến trình giữ phiên của Desk thật (bản debug, thư mục nhà tạm) 66 giây rồi cho chạy tiếp, mỗi bản một lần: bản có hạn chờ 60 giây cho mọi yêu cầu mất phiên, bản chỉ đặt hạn cho yêu cầu dừng giữ nguyên phiên. Chưa thử với máy ngủ qua đêm.

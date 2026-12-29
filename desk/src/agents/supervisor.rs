@@ -86,7 +86,9 @@ impl AgentSessionInfo {
     }
 }
 
-use crate::session_impact::{ClaudeChannel, Listener, Seat, SessionImpactRegistry};
+use crate::session_impact::{
+    ClaudeChannel, IMPACT_SERVER_VARIABLE, Listener, Seat, SessionImpactRegistry,
+};
 
 pub struct AgentSupervisor {
     impacts: SessionImpactRegistry,
@@ -156,6 +158,7 @@ impl Start<'_> {
         &self,
         hook_state: &Path,
         sandbox_program: &Path,
+        host_folder: Option<&Path>,
     ) -> Result<(TerminalConfig, TemporaryFolder)> {
         require(self.definition.enabled, ErrorCode::InvalidArgument, || {
             "agent is disabled in settings".to_owned()
@@ -172,6 +175,7 @@ impl Start<'_> {
             &self.place.folder,
             &self.place.run_in,
             hook_state,
+            host_folder,
         )?;
         let config = self
             .launch
@@ -182,7 +186,8 @@ impl Start<'_> {
                 |config, (name, value)| config.environment(name, value),
             )
             .environment("FLOW_AGENT_HOOK_STATE", hook_state.to_string_lossy())
-            .environment("FLOW_AGENT_HOOK_SESSION", &self.hook_session);
+            .environment("FLOW_AGENT_HOOK_SESSION", &self.hook_session)
+            .environment(IMPACT_SERVER_VARIABLE, std::process::id().to_string());
         let config = match &self.launch.config {
             Some(inline) => config.environment(inline.variable(), inline.text()?),
             None => config,
@@ -305,7 +310,7 @@ impl AgentSupervisor {
     }
 
     pub(crate) fn start_at(&self, start: Start<'_>) -> Result<u64> {
-        let (config, temporary) = start.confined(&self.hook_state, &self.sandbox_program)?;
+        let (config, temporary) = self.confined(&start)?;
         let from = SystemTime::now();
         let check = start.launch.permission_check();
         self.register_hook(&start);
@@ -320,9 +325,20 @@ impl AgentSupervisor {
         Ok(id)
     }
 
+    fn confined(&self, start: &Start<'_>) -> Result<(TerminalConfig, TemporaryFolder)> {
+        let host_folder = self.pty.host_folder().map_err(|error| {
+            Error::new(
+                ErrorCode::Internal,
+                "cannot sandbox the agent: the session host folder is unavailable",
+            )
+            .caused_by(error)
+        })?;
+        start.confined(&self.hook_state, &self.sandbox_program, host_folder)
+    }
+
     pub(crate) fn hold(&self, start: Start<'_>) -> Result<(u64, TerminalConfig)> {
         let id = reserve_id();
-        let (config, temporary) = start.confined(&self.hook_state, &self.sandbox_program)?;
+        let (config, temporary) = self.confined(&start)?;
         self.register_hook(&start);
         self.sessions().insert(id, start.session(temporary));
         Ok((id, config.reserved(id)))
