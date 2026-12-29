@@ -12,6 +12,7 @@ const COMMANDS: &[&str] = &[
     "open_terminal",
     "list_terminals",
     "write_terminal",
+    "paste_terminal",
     "resize_terminal",
     "acknowledge_terminal",
     "close_terminal",

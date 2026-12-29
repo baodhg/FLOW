@@ -10,6 +10,8 @@ setLanguage("vi");
 const session = (id: number, state: AgentSession["state"] = "waiting", worktree = "/repo/a"): AgentSession => ({ id, name: `agent-${id}`, provider: "Example", family: null, branch: "feat/a", worktree, owns_worktree: true, state, exit_code: null, running_seconds: 2, error: null, has_started: true, setup: null, archive: null, agent_session_id: null, resumed_from: null, resumed_title: null });
 const branch = (changed_at = 1): BranchStatus => ({ worktree: "/repo/a", start: null, current: { branch: "feat/a", head: "abc" }, changed_files: 1, files: [{ path: "a.ts", status: "modified", changed_at, sessions: [3] }], files_omitted: 0, files_error: null, trail: null, error: null });
 
+const both = <T extends (id: number, input: string) => Promise<unknown>>(write: T): [T, T] => [write, write];
+
 test("chỉ Ctrl hoặc Cmd Enter chủ động mới gửi yêu cầu; nhập tiếng Việt, xuống dòng và giữ phím không gửi", () => {
   const enter = { key: "Enter", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, isComposing: false, repeat: false, keyCode: 13 };
   assert.equal(isRequestShortcut({ ...enter, ctrlKey: true }), true);
@@ -76,7 +78,7 @@ test("ký tự điều khiển trong ngữ cảnh hiện thành mã, không tho�
 
 test("gửi vào đúng phiên còn sống, chờ dán xong mới nhấn Enter", async () => {
   const writes: [number, string][] = [];
-  const send = createRequestSender(async () => [session(1)], async (id, input) => { writes.push([id, input]); });
+  const send = createRequestSender(async () => [session(1)], ...both(async (id, input) => { writes.push([id, input]); }));
   await send(session(1), "fix it");
   assert.deepEqual(writes, [[1, "\u001b[200~fix it\u001b[201~"], [1, "\r"]]);
 });
@@ -84,15 +86,22 @@ test("gửi vào đúng phiên còn sống, chờ dán xong mới nhấn Enter",
 test("từ chối gửi khi agent đã dừng, đổi cây hoặc đổi nhà cung cấp", async () => {
   for (const current of [session(1, "exited"), session(1, "waiting", "/repo/b"), { ...session(1), provider: "Other" }]) {
     let writes = 0;
-    const send = createRequestSender(async () => [current], async () => { writes++; });
+    const send = createRequestSender(async () => [current], ...both(async () => { writes++; }));
     await assert.rejects(send(session(1), "fix it"), /no longer matches/);
     assert.equal(writes, 0);
   }
 });
 
+test("agent không hiện nội dung vừa dán thì không nhấn Enter và báo nguyên nhân", async () => {
+  let entered = 0;
+  const send = createRequestSender(async () => [session(1)], async () => { throw new Error("the agent did not show the pasted text"); }, async () => { entered++; });
+  await assert.rejects(send(session(1), "fix it"), /did not show/);
+  assert.equal(entered, 0);
+});
+
 test("lỗi dán không nhấn Enter, lỗi gửi không báo thành công và không tự gửi lại", async () => {
   let attempts = 0;
-  const send = createRequestSender(async () => [session(1)], async () => { attempts++; throw new Error("PTY closed"); });
+  const send = createRequestSender(async () => [session(1)], ...both(async () => { attempts++; throw new Error("PTY closed"); }));
   await assert.rejects(send(session(1), "fix it"), /PTY closed/);
   assert.equal(attempts, 1);
 });
@@ -100,7 +109,7 @@ test("lỗi dán không nhấn Enter, lỗi gửi không báo thành công và k
 test("chặn hai lần gửi đồng thời vào cùng agent nhưng không chặn agent khác", async () => {
   let release: () => void = () => undefined;
   const pending = new Promise<void>((resolve) => { release = resolve; });
-  const send = createRequestSender(async () => [session(1), session(2)], async (id) => { if (id === 1) await pending; });
+  const send = createRequestSender(async () => [session(1), session(2)], ...both(async (id) => { if (id === 1) await pending; }));
   const first = send(session(1), "first");
   await assert.rejects(send(session(1), "duplicate"), /already being sent/);
   await send(session(2), "other");
@@ -120,17 +129,17 @@ test("đếm rõ các dòng bị che khi placeholder có khoảng trắng và gi
 
 test("Enter lỗi thì nêu trạng thái chưa xác nhận và không gửi lại đoạn đã dán", async () => {
   const writes: string[] = [];
-  const send = createRequestSender(async () => [session(1)], async (_, input) => {
+  const send = createRequestSender(async () => [session(1)], ...both(async (_, input) => {
     writes.push(input);
     if (input === "\r") throw new Error("connection lost");
-  });
+  }));
   await assert.rejects(send(session(1), "fix"), /submission was not confirmed/);
   assert.equal(writes.length, 2);
 });
 
 test("yêu cầu trống hoặc quá giới hạn bị từ chối trước khi chạm terminal", async () => {
   let touched = false;
-  const send = createRequestSender(async () => { touched = true; return [session(1)]; }, async () => undefined);
+  const send = createRequestSender(async () => { touched = true; return [session(1)]; }, ...both(async () => undefined));
   await assert.rejects(send(session(1), "  "), /empty/);
   await assert.rejects(send(session(1), "a".repeat(65537)), /exceeds/);
   assert.equal(touched, false);
@@ -154,14 +163,14 @@ test("agent xong lượt qua hook vẫn hiện việc cần review và nhận đ
   const agent = session(3, "done");
   assert.equal(reviewItems([agent], [branch()], {})[0]?.session.id, 3);
   const writes: string[] = [];
-  await createRequestSender(async () => [agent], async (_, input) => { writes.push(input); })(agent, "continue");
+  await createRequestSender(async () => [agent], ...both(async (_, input) => { writes.push(input); }))(agent, "continue");
   assert.deepEqual(writes, ["\u001b[200~continue\u001b[201~", "\r"]);
 });
 
 test("agent còn setup chưa được gửi yêu cầu vào terminal", async () => {
   const agent = session(1, "setup");
   let writes = 0;
-  await assert.rejects(createRequestSender(async () => [agent], async () => { writes++; })(agent, "fix"), /no longer matches/);
+  await assert.rejects(createRequestSender(async () => [agent], ...both(async () => { writes++; }))(agent, "fix"), /no longer matches/);
   assert.equal(writes, 0);
 });
 

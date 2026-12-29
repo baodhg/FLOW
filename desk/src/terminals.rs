@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::ipc::{Channel, InvokeResponseBody};
 
+use crate::paste_echo;
 use crate::terminal_config::described;
 
 pub const GUARD_ARGUMENT: &str = "--guard-terminals";
@@ -21,6 +22,7 @@ const UNREAD_BYTES: usize = 512 * 1024;
 const MAX_SIDE: u16 = 1000;
 const WAIT_FOR_OUTPUT: Duration = Duration::from_millis(300);
 const WAIT_FOR_EXIT: Duration = Duration::from_secs(2);
+const WAIT_FOR_ECHO: Duration = Duration::from_secs(4);
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ShellTab {
@@ -291,6 +293,34 @@ impl Terminals {
         self.terminal(id)?
             .write_all(input.as_bytes())
             .map_err(|error| failed("cannot write to the terminal", error))
+    }
+
+    pub fn paste(&self, id: u64, input: &str) -> Result<()> {
+        let terminal = self.terminal(id)?;
+        let copy = || {
+            terminal
+                .output_copy()
+                .map_err(|error| failed("cannot read what the terminal shows", error))
+        };
+        let before = copy()?;
+        let seen = before.discarded + before.bytes.len() as u64;
+        self.write(id, input)?;
+        let started = Instant::now();
+        loop {
+            let now = copy()?;
+            let known = seen.saturating_sub(now.discarded) as usize;
+            if paste_echo::shows(now.bytes.get(known..).unwrap_or_default(), input) {
+                return Ok(());
+            }
+            require(
+                started.elapsed() < WAIT_FOR_ECHO,
+                ErrorCode::Internal,
+                || {
+                    "the agent did not show the pasted text, so Enter was not pressed; it may be asking a question, answer it in its terminal before sending again".to_owned()
+                },
+            )?;
+            thread::sleep(Duration::from_millis(50));
+        }
     }
 
     pub fn resize(&self, id: u64, rows: u16, columns: u16) -> Result<()> {

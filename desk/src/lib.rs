@@ -35,6 +35,7 @@ pub mod model_catalog;
 pub mod monitor;
 #[cfg(target_os = "macos")]
 pub mod panel;
+mod paste_echo;
 pub mod places;
 mod private_file;
 pub mod probe;
@@ -124,6 +125,7 @@ pub fn configure<R: Runtime>(
             commands::open_terminal,
             commands::list_terminals,
             commands::write_terminal,
+            commands::paste_terminal,
             commands::resize_terminal,
             commands::acknowledge_terminal,
             commands::close_terminal,
