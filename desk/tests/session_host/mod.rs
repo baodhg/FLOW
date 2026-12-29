@@ -34,5 +34,21 @@ fn helper(role: &str) -> Command {
 }
 
 pub fn hosted(folder: &Path) -> Supervisor {
-    Supervisor::hosted(folder.join("hosts"), helper("host"))
+    Supervisor::hosted(folder.join("hosts"), held_back(folder))
+}
+
+pub const BEGUN: &str = "host-begun";
+pub const HOLD: &str = "host-hold";
+
+fn held_back(folder: &Path) -> Command {
+    let host = helper("host");
+    let script = "while [ -e \"$2\" ]; do touch \"$1\"; sleep 0.02; done; shift 2; exec \"$@\"";
+    let mut command = Command::new("/bin/sh");
+    command
+        .args(["-c", script, "sh"])
+        .args([folder.join(BEGUN), folder.join(HOLD)])
+        .arg(host.get_program())
+        .args(host.get_args())
+        .env(ROLE, "host");
+    command
 }
