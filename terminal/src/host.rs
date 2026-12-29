@@ -1,6 +1,6 @@
 use crate::wire::{
-    Activity, Claimed, Ending, Listed, Reply, Request, VERSION, check_same_user, read_environment,
-    receive, send,
+    Activity, Asked, Claimed, Ending, Listed, Reply, Request, VERSION, check_same_user,
+    read_environment, receive, send,
 };
 use crate::{Supervisor, TerminalConfig, TerminalError, TerminalExitStatus};
 use nix::errno::Errno;
@@ -228,11 +228,14 @@ impl Host {
         let mut claim = *self.claims.read().unwrap_or_else(PoisonError::into_inner);
         while let Ok((header, payload)) = receive(&mut stream) {
             let answer = match serde_json::from_slice(&header) {
-                Ok(Request::Claim { version }) => {
-                    self.claim(version, &stream, &mut claim, &mut holds_claim)
-                }
-                Ok(Request::NextOutput { id, wait_ms }) => self.next_output(id, wait_ms, claim),
-                Ok(request) => self.answer_holder(request, payload, claim),
+                Ok(Asked {
+                    request: Request::Claim { version },
+                    ..
+                }) => self.claim(version, &stream, &mut claim, &mut holds_claim),
+                Ok(Asked {
+                    request,
+                    claim: named,
+                }) => self.answer_holder(request, payload, named.unwrap_or(claim)),
                 Err(error) => Err(TerminalError(format!(
                     "the session host does not know this request: {error}"
                 ))),
@@ -297,8 +300,11 @@ impl Host {
     }
 
     fn answer_holder(&self, request: Request, payload: Vec<u8>, claim: u64) -> Answer {
+        if let Request::NextOutput { id, wait_ms } = request {
+            return self.next_output(id, wait_ms, claim);
+        }
         let held = self.holding(claim)?;
-        let _until_listed = request.changes_the_list().then_some(held);
+        let _until_answered = request.ends_before_a_takeover().then_some(held);
         self.answer(request, payload)
     }
 
@@ -330,6 +336,7 @@ impl Host {
             version: VERSION,
             process: std::process::id(),
             is_held,
+            claim: is_held.then_some(*claim),
         })
     }
 

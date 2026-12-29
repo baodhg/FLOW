@@ -40,7 +40,7 @@ Desk thoát thì mất hết phần này. Cột cuối ghi lúc mất sớm hơn
 | Tệp | Giữ gì | Mất hoặc đổi khi |
 |---|---|---|
 | `terminal/src/lib.rs` | Danh sách terminal đang mở, gồm cả terminal của agent | Đóng terminal |
-| `terminal/src/client.rs` | Kết nối tới tiến trình giữ phiên | Tiến trình đó thoát |
+| `terminal/src/client.rs` | Kết nối tới tiến trình giữ phiên và số lượt giữ mà nó cấp | Tiến trình đó thoát |
 | `terminal/src/hosted.rs` | Mã thoát và bản sao đầu ra của terminal đã đóng | Danh sách phiên bỏ terminal đó |
 | `desk/src/terminals.rs` | Số byte trang chưa hiện của từng kênh đầu ra; terminal nào thuộc tab nào, ở thư mục và cây nào; lượt mở tab đang chạy và số lần trang tải lại | Kênh: trang tải lại. Tab: đóng terminal |
 
@@ -49,7 +49,7 @@ Phần dưới nằm trong bộ nhớ của tiến trình giữ phiên, không p
 | Tệp | Giữ gì | Mất hoặc đổi khi |
 |---|---|---|
 | `terminal/src/session.rs` | Tiến trình, PTY, đầu ra chưa gửi và bản sao phần cuối của từng terminal | Đóng terminal |
-| `terminal/src/host.rs` | Có Desk đang giữ tiến trình này không; hồ sơ của từng terminal và mã thoát của agent đã báo cho Desk chưa; lượt đọc đầu ra đang chờ | Quyền giữ: Desk đứt kết nối. Hồ sơ: đóng terminal, hoặc shell thoát lúc không có Desk |
+| `terminal/src/host.rs` | Có Desk đang giữ tiến trình này không và số lượt giữ; hồ sơ của từng terminal và mã thoát của agent đã báo cho Desk chưa; lượt đọc đầu ra đang chờ | Quyền giữ: Desk đứt kết nối. Hồ sơ: đóng terminal, hoặc shell thoát lúc không có Desk |
 | `terminal/src/guard.rs` | Nhóm tiến trình mà trình canh phải dọn | Terminal dừng |
 | `terminal/src/process_tree.rs` | Lượt quét tiến trình đang chạy để các yêu cầu cùng lúc dùng chung | Lượt quét xong |
 
