@@ -6,11 +6,11 @@ import { commitGraph } from "../commitGraph";
 import type { GraphRow } from "../commitGraph";
 import { Credit } from "./Credit";
 import { failureReason, readCommit, readCommitAgents, readHistory } from "../core";
-import type { Commit, CommitAgents, GitAction } from "../core";
+import type { Commit, CommitAgents, GitAction, OmittedFile } from "../core";
 import { isImage } from "../diffKinds";
 import { omittedTip } from "../omitted";
 import { count, exactTime, shortAge } from "../format";
-import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CopyIcon, DiffView, IconButton, InlineIcon, PlusIcon, SegmentedControl, SplitIcon, UndoIcon, WrapIcon } from "../kit";
+import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CopyIcon, DiffView, FileIcon, IconButton, InlineIcon, PlusIcon, SegmentedControl, SplitIcon, UndoIcon, WrapIcon } from "../kit";
 import type { DiffMode } from "../kit";
 import type { Peer } from "../sessionDiff";
 import { ImageDiff } from "./ImageDiff";
@@ -166,9 +166,9 @@ function CommitPane({ commit, agents, credit, state, mode, onAct, onPath }: { co
       {(failure || expansions.problem || hidden.problem) && <p className="lc-problem" role="alert">{failure ? failureReason(failure) : (expansions.problem ?? hidden.problem)}</p>}
       <div className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={!detail}>
         {visible.map((file) => <CommitFile key={file.file.path} review={file} commit={commit.id} expansions={expansions} mode={mode} onPath={onPath} />)}
-        {omitted.map((item) => isImage(item) ? <CommitImage key={item.path} path={item.path} worktree={state.worktree} commit={commit.id} parent={parents[0]} mode={mode} onPath={onPath} /> :
+        {omitted.map((item) => isImage(item) ? <CommitImage key={item.path} path={item.path} status={item.status} worktree={state.worktree} commit={commit.id} parent={parents[0]} mode={mode} onPath={onPath} /> :
           <div key={item.path} className="hd-file">
-            {hidden.waiting.includes(item) ? <button type="button" aria-expanded={false} aria-busy={hidden.isLoading(item.path)} data-tip={omittedTip(item)} onClick={() => hidden.load(item.path)}><ChevronDownIcon /><PathName path={item.path} /></button> : <PathName path={item.path} />}
+            {hidden.waiting.includes(item) ? <button type="button" aria-expanded={false} aria-busy={hidden.isLoading(item.path)} data-tip={omittedTip(item)} onClick={() => hidden.load(item.path)}><ChevronDownIcon /><FileIcon status={item.status} /><PathName path={item.path} /></button> : <><FileIcon status={item.status} /><PathName path={item.path} /></>}
             <i /><OmittedMark item={item} />
           </div>)}
       </div>
@@ -176,12 +176,12 @@ function CommitPane({ commit, agents, credit, state, mode, onAct, onPath }: { co
   );
 }
 
-function CommitImage({ path, worktree, commit, parent, mode, onPath }: { path: string; worktree: string; commit: string; parent: string | undefined; mode: DiffMode; onPath: (path: string) => void }) {
+function CommitImage({ path, status, worktree, commit, parent, mode, onPath }: { path: string; status: OmittedFile["status"]; worktree: string; commit: string; parent: string | undefined; mode: DiffMode; onPath: (path: string) => void }) {
   const [isOpen, setOpen] = useState(true);
   return (
     <section aria-label={path}>
       <div className="hd-file">
-        <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><PathName path={path} /></button>
+        <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><FileIcon status={status} /><PathName path={path} /></button>
         <i />
         <IconButton label={t("historyOfPath", { path })} onClick={() => onPath(path)}><ClockIcon /></IconButton>
       </div>
@@ -196,7 +196,7 @@ function CommitFile({ review, commit, expansions, mode, onPath }: { review: Retu
   return (
     <section aria-label={file.path}>
       <div className="hd-file">
-        <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><StatusLetter file={file} /><PathName path={file.path} /></button>
+        <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><StatusLetter file={file} /><FileIcon status={file.status} /><PathName path={file.path} /></button>
         <i />
         <LineCounts added={added} removed={removed} />
         <IconButton label={t("historyOfPath", { path: file.path })} onClick={() => onPath(file.path)}><ClockIcon /></IconButton>

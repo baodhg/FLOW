@@ -121,7 +121,7 @@ function Folder({ worktree, path, depth, ...shared }: FolderProps) {
               }}
               onDoubleClick={() => !skipped && !is_folder && onOpen(pathIn(worktree, inside), true)}
             >
-              {is_folder ? <ChevronDownIcon /> : skipped ? <LockIcon /> : <FileIcon />}
+              {is_folder ? <ChevronDownIcon /> : skipped ? <LockIcon /> : <FileIcon status={own?.file.status} />}
               <span data-tip-overflow="">{name}</span>
               {own && <StatusLetter file={own.file} />}
               {holdsChange && <i className="ws-dot" />}

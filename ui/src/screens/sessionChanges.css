@@ -23,9 +23,6 @@
 .ws-row > button > svg { flex: none; width: 15px; height: 15px; color: var(--fl-muted); }
 .ws-session-source + .ws-session-source { border-top: 1px solid var(--fl-line); }
 .ws-session-source .rv-file > .rv-letter { width: 16px; }
-.ws-session-source .rv-file[data-change="added"] > button > svg { color: var(--fl-diff-added-ink); }
-.ws-session-source .rv-file[data-change="modified"] > button > svg { color: var(--fl-git-modified); }
-.ws-session-source .rv-file[data-change="deleted"] > button > svg { color: var(--fl-diff-removed-ink); }
 .ws-session-source .rv-file[data-change="deleted"] > button > b { text-decoration: line-through; text-decoration-color: var(--fl-muted); }
 .ws-row > button > b { font-weight: 500; }
 .ws-session-source .rv-file .rv-folder { font-size: 11px; }

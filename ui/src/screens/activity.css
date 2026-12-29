@@ -25,6 +25,7 @@
 .ac-count em { margin-left: auto; padding: 2px 6px; border-radius: 6px; background: var(--fl-sunken); font: 600 11px/1.2 var(--fl-font); color: var(--fl-muted); }
 .fl-root .ac-file { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; height: 24px; padding: 0 4px; border-radius: 7px; font-size: 12.5px; }
 .fl-root :is(.ac-file, .ac-count, .ac-more):hover { background: color-mix(in srgb, var(--fl-sunken) 60%, transparent); }
+.ac-file > .fl-icon { flex: none; width: 14px; height: 14px; color: var(--fl-muted); }
 .ac-file b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .ac-file .rv-folder { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-size: 12px; color: var(--fl-muted); }
 .ac-file em { display: inline-flex; flex: none; align-items: center; gap: 2px; font: 600 11px var(--fl-font-code); color: var(--fl-muted); }

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
-function Icon({ children, size }: { children: ReactNode; size?: number }) {
+function Icon({ children, size, status }: { children: ReactNode; size?: number; status?: string | null }) {
   return (
-    <svg className="fl-icon" viewBox="0 0 20 20" style={size === undefined ? undefined : { width: size, height: size }} aria-hidden="true">
+    <svg className="fl-icon" viewBox="0 0 20 20" style={size === undefined ? undefined : { width: size, height: size }} data-status={status ?? undefined} aria-hidden="true">
       {children}
     </svg>
   );
@@ -245,8 +245,8 @@ export const LockIcon = () => (
   </Icon>
 );
 
-export const FileIcon = () => (
-  <Icon>
+export const FileIcon = ({ status }: { status?: string | null }) => (
+  <Icon status={status}>
     <path d="M6 3.5h5.5l4 4v7.5a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 15V5A1.5 1.5 0 0 1 6 3.5zM11.5 3.5v4h4" />
   </Icon>
 );

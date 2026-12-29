@@ -331,8 +331,9 @@
 .ws-folder-changes header span, .ws-folder-changes time, .ws-folder-omitted { color: var(--fl-muted); }
 .ws-folder-changes header em { flex: none; margin-left: auto; padding: 0 7px; border-radius: 6px; background: var(--fl-sunken); color: var(--fl-muted); font-size: 11.5px; font-style: normal; line-height: 20px; }
 .ws-folder-changes ul { margin: 6px 0 0; padding: 0; list-style: none; }
-.fl-root .ws-folder-changes li > button { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; width: 100%; height: 30px; padding: 0 8px; border-radius: 8px; text-align: left; }
+.fl-root .ws-folder-changes li > button { display: grid; grid-template-columns: 16px 15px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; width: 100%; height: 30px; padding: 0 8px; border-radius: 8px; text-align: left; }
 .fl-root .ws-folder-changes li > button:hover { background: var(--fl-sunken); }
+.ws-folder-changes li .fl-icon { width: 15px; height: 15px; }
 .ws-folder-path { display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .ws-folder-path > b { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .ws-folder-path > .rv-folder { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

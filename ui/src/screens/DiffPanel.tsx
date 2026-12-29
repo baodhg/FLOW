@@ -9,6 +9,7 @@ import {
   CommentIcon,
   DiffView,
   EmptyState,
+  FileIcon,
   IconButton,
   InlineIcon,
   OpenFileIcon,
@@ -201,6 +202,7 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
                       >
                         <ChevronDownIcon />
                         <StatusLetter file={file} />
+                        <FileIcon status={file.status} />
                         <span data-tip-overflow=""><bdi dir="ltr">{file.old_path ? `${file.old_path} → ${file.path}` : file.path}</bdi></span>
                       </button>
                       {redacted > 0 && <small>{t("countRedactedLines", { count: count(redacted) })}</small>}
@@ -227,11 +229,12 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
                   </section>
                 );
               })}
-              {worktree && images.map(({ path }, index) => (
+              {worktree && images.map(({ path, status }, index) => (
                 <section key={path} className="rv-section" data-image={index} aria-label={path}>
                   <header>
                     <button type="button" className="rv-fold" aria-expanded={!folded.has(path)} onClick={() => (folded.has(path) ? unfold(path) : fold(path))}>
                       <ChevronDownIcon />
+                      <FileIcon status={status} />
                       <span data-tip-overflow=""><bdi dir="ltr">{path}</bdi></span>
                     </button>
                   </header>
@@ -243,6 +246,7 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
                   <header>
                     <button type="button" className="rv-fold" aria-expanded={false} aria-busy={hidden.isLoading(item.path)} data-tip={omittedTip(item)} onClick={() => review.openFile(item.path)}>
                       <ChevronDownIcon />
+                      <FileIcon status={item.status} />
                       <span data-tip-overflow=""><bdi dir="ltr">{item.path}</bdi></span>
                     </button>
                     <OmittedMark item={item} />

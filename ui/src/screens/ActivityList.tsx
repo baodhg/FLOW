@@ -5,7 +5,7 @@ import type { TreeActivity } from "../activity";
 import { providerLabel } from "../agentText";
 import type { BranchStatus, ChangedFile, Failure, WorktreeList } from "../core";
 import { count, sessionNumber } from "../format";
-import { AgentBrandIcon, AgentIcon, ChevronDownIcon, ClockIcon, IconButton, RefreshIcon, SegmentedControl, StatusIcon, WorktreeIcon } from "../kit";
+import { AgentBrandIcon, AgentIcon, ChevronDownIcon, ClockIcon, FileIcon, IconButton, RefreshIcon, SegmentedControl, StatusIcon, WorktreeIcon } from "../kit";
 import { AgentAge, AgentState, BranchTrail, ProviderMark, ReviewMark, agentTip, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
 import { HistoryList } from "./HistoryList";
@@ -41,6 +41,7 @@ function ChangeRow({ file, others, onOpen }: { file: ChangedFile; others: string
     <li>
       <button type="button" className="ac-file" data-tip={tip} data-tip-side="right" onClick={onOpen}>
         <StatusLetter file={{ status: file.status, old_path: null }} />
+        <FileIcon status={file.status} />
         <PathName path={file.path} />
         {others.length > 0 && (
           <em role="img" aria-label={together}>
