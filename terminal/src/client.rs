@@ -4,6 +4,7 @@ use crate::launch::HostLauncher;
 use crate::wire::{
     Asked, Claimed, Listed, Request, VERSION, check_same_user, read_reply, receive, send,
 };
+use nix::errno::Errno;
 use serde::de::DeserializeOwned;
 use std::fs;
 use std::io;
@@ -20,6 +21,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const OWNER_ONLY: u32 = 0o700;
 const READY_WITHIN: Duration = Duration::from_secs(15);
 const MAX_IDLE: usize = 32;
+const FREE_FILE_CHECKED_EVERY: Duration = Duration::from_millis(20);
 const NAME_CHARACTERS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 
 pub(crate) struct HostPlace {
@@ -270,10 +272,14 @@ impl Client {
 
     fn answers(&self) -> bool {
         !self.is_gone()
-            && self
-                .connect()
-                .inspect_err(|_| self.is_gone.store(true, Ordering::Release))
-                .is_ok()
+            && match self.connect() {
+                Ok(_) => true,
+                Err(error) if is_out_of_files(&error) => true,
+                Err(_) => {
+                    self.is_gone.store(true, Ordering::Release);
+                    false
+                }
+            }
     }
 
     pub(crate) fn ask<T: DeserializeOwned>(&self, request: &Request) -> Result<T, TerminalError> {
@@ -298,18 +304,8 @@ impl Client {
     }
 
     fn transfer(&self, request: &Request, payload: &[u8]) -> io::Result<(Vec<u8>, Vec<u8>)> {
-        if self.is_gone() {
-            return Err(io::Error::new(
-                io::ErrorKind::NotConnected,
-                "it is no longer running",
-            ));
-        }
-        let kept = self.idle().pop();
-        let mut stream = match kept {
-            Some(stream) => stream,
-            None => self.connect()?,
-        };
         let time_limit = request.time_limit();
+        let mut stream = self.free_connection(time_limit)?;
         if time_limit.is_some() {
             stream.set_read_timeout(time_limit)?;
         }
@@ -326,6 +322,28 @@ impl Client {
         Ok(answer)
     }
 
+    fn free_connection(&self, time_limit: Option<Duration>) -> io::Result<UnixStream> {
+        let started = Instant::now();
+        loop {
+            if self.is_gone() {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotConnected,
+                    "it is no longer running",
+                ));
+            }
+            let kept = self.idle().pop();
+            match kept.map_or_else(|| self.connect(), Ok) {
+                Err(error) if is_out_of_files(&error) => {
+                    if time_limit.is_some_and(|limit| started.elapsed() >= limit) {
+                        return Err(io::Error::new(io::ErrorKind::TimedOut, error));
+                    }
+                }
+                connected => return connected,
+            }
+            thread::sleep(FREE_FILE_CHECKED_EVERY);
+        }
+    }
+
     fn connect(&self) -> io::Result<UnixStream> {
         let stream = UnixStream::connect(&self.socket)?;
         check_same_user(&stream)?;
@@ -335,6 +353,12 @@ impl Client {
     fn idle(&self) -> MutexGuard<'_, Vec<UnixStream>> {
         self.idle.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn is_out_of_files(error: &io::Error) -> bool {
+    error
+        .raw_os_error()
+        .is_some_and(|code| matches!(Errno::from_raw(code), Errno::EMFILE | Errno::ENFILE))
 }
 
 #[cfg(test)]

@@ -33,7 +33,7 @@ Người dùng chọn hướng này và duyệt hai điểm đầu ngày 2026-12
 5. Desk nói chuyện với nó qua Unix socket trong thư mục quyền 0700, không mở cổng mạng. Cả hai đầu kiểm tra người dùng của bên kia. Sandbox của mọi agent chặn thư mục này; không chặn được thì không mở agent.
 6. Mỗi tiến trình giữ phiên có tên socket riêng, không dùng lại. Desk nhận mọi tiến trình chưa có Desk nào giữ. Hai Desk mở cùng lúc dùng hai tiến trình và không thấy phiên của nhau.
 7. Giao thức có số phiên bản và chỉ thêm trường. Liệt kê, nối, gõ, đổi cỡ và dừng giữ nguyên nghĩa, để Desk mới luôn điều khiển được phiên do bản cũ mở. Mỗi lần nhận quyền giữ có một số riêng; yêu cầu mang số cũ bị từ chối, kể cả trên kết nối mở sau khi Desk khác tiếp quản. Desk cũ không gửi số thì tính theo lúc kết nối.
-8. Hết terminal và không còn Desk nối vào thì nó tự thoát. Nó lỗi thì trình canh dừng mọi phiên còn sót, như trước.
+8. Hết terminal và không còn Desk nối vào thì nó tự thoát. Nó lỗi thì trình canh dừng mọi phiên còn sót, như trước. Desk hết descriptor thì yêu cầu chờ tới khi có kết nối rảnh, không coi là tiến trình giữ phiên đã mất.
 
 Đã cân nhắc:
 
