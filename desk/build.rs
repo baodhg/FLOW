@@ -58,6 +58,7 @@ const COMMANDS: &[&str] = &[
     "create_pull_request",
     "merge_pull_request",
     "open_pull_request",
+    "reveal_file",
     "list_mcp_servers",
     "read_mcp_paste",
     "add_mcp_servers",

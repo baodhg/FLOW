@@ -479,7 +479,7 @@ export interface ShownImage {
   base64: string;
 }
 
-export type FileVersion = { kind: "worktree" | "staged" } | { kind: "branch"; branch: string } | { kind: "commit"; commit: string };
+export type FileVersion = { kind: "worktree" | "staged" | "head" } | { kind: "branch"; branch: string } | { kind: "commit"; commit: string };
 
 export interface CommitDetail {
   commit: Commit;
@@ -729,6 +729,7 @@ interface Commands extends McpCommands, UsageCommands {
   create_pull_request: { input: { worktree: string; wanted: NewPullRequest }; output: number };
   merge_pull_request: { input: { worktree: string; number: number; head: string; method: MergeMethod }; output: null };
   open_pull_request: { input: { worktree: string; number: number; checks: { page: string | null } | null }; output: null };
+  reveal_file: { input: { worktree: string; path: string }; output: null };
   read_blame: { input: { worktree: string; path: string }; output: Success<Blame> };
   read_file_diff: { input: { worktree: string; path: string; before: FileVersion | null; after: FileVersion; ignores_whitespace: boolean }; output: Success<DiffReport> };
   read_image: { input: { worktree: string; path: string; version: FileVersion }; output: Success<ShownImage | null> };
@@ -816,6 +817,7 @@ export const readCommitChecks = (worktree: string, commits: string[]) => call("r
 export const createPullRequest = (worktree: string, wanted: NewPullRequest) => call("create_pull_request", { worktree, wanted });
 export const mergePullRequest = (worktree: string, number: number, head: string, method: MergeMethod) => call("merge_pull_request", { worktree, number, head, method });
 export const openPullRequest = (worktree: string, number: number, checks: { page: string | null } | null = null) => call("open_pull_request", { worktree, number, checks });
+export const revealFile = (worktree: string, path: string) => call("reveal_file", { worktree, path });
 export const readBlame = (worktree: string, path: string) => call("read_blame", { worktree, path });
 export const readImage = (worktree: string, path: string, version: FileVersion) => call("read_image", { worktree, path, version });
 export const readFileDiff = (worktree: string, path: string, before: FileVersion | null, after: FileVersion, ignoresWhitespace = false) =>

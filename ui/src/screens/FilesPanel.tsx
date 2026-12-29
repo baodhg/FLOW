@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listFolder } from "../core";
 import type { FolderListing } from "../core";
 import { count } from "../format";
@@ -14,13 +14,25 @@ interface FilesPanelProps {
   worktree: string;
   title: string;
   current: string | undefined;
+  goal?: TreeGoal;
   onOpen: (path: string, isPinned: boolean) => void;
 }
 
-export function FilesPanel({ worktree, title, current, onOpen }: FilesPanelProps) {
+export interface TreeGoal {
+  worktree: string;
+  path: string;
+}
+
+const foldersOf = (path: string) => path.split("/").slice(0, -1).map((_, index, parts) => parts.slice(0, index + 1).join("/"));
+
+export function FilesPanel({ worktree, title, current, goal, onOpen }: FilesPanelProps) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [version, setVersion] = useState(0);
   const { files } = useReview();
+  const wanted = goal?.worktree === worktree ? goal : undefined;
+  useEffect(() => {
+    if (wanted) setOpen((paths) => new Set([...paths, ...foldersOf(wanted.path)]));
+  }, [wanted]);
   const toggle = (path: string) =>
     setOpen((paths) => {
       const next = new Set(paths);
@@ -41,7 +53,7 @@ export function FilesPanel({ worktree, title, current, onOpen }: FilesPanelProps
       }
     >
       <div className="ws-files" role="tree" aria-label="Tệp">
-        <Folder key={`${worktree}:${version}`} worktree={worktree} path="" depth={0} open={open} toggle={toggle} changed={files} current={current} onOpen={onOpen} />
+        <Folder key={`${worktree}:${version}`} worktree={worktree} path="" depth={0} open={open} toggle={toggle} changed={files} current={current} goal={wanted} onOpen={onOpen} />
       </div>
     </Pane>
   );
@@ -55,13 +67,19 @@ interface FolderProps {
   toggle: (path: string) => void;
   changed: ReviewFile[];
   current: string | undefined;
+  goal: TreeGoal | undefined;
   onOpen: (path: string, isPinned: boolean) => void;
 }
 
 function Folder({ worktree, path, depth, ...shared }: FolderProps) {
   const place = path === "" ? worktree : pathIn(worktree, path);
   const { data, failure } = useAnswer<FolderListing>(useCallback(() => listFolder(place), [place]));
-  const { open, toggle, changed, current, onOpen } = shared;
+  const { open, toggle, changed, current, goal, onOpen } = shared;
+  const spot = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    spot.current?.scrollIntoView({ block: "center" });
+    spot.current?.focus({ preventScroll: true });
+  }, [goal, data]);
   const indent = { paddingLeft: 8 + depth * 14 };
   if (failure) {
     return (
@@ -78,10 +96,12 @@ function Folder({ worktree, path, depth, ...shared }: FolderProps) {
         const isOpen = open.has(inside);
         const own = changed.find(({ file }) => file.path === inside);
         const holdsChange = is_folder && changed.some(({ file }) => file.path.startsWith(`${inside}/`));
-        const isCurrent = pathIn(worktree, inside) === current;
+        const isGoal = goal?.path === inside || (skipped !== null && !!goal?.path.startsWith(`${inside}/`));
+        const isCurrent = goal ? isGoal : pathIn(worktree, inside) === current;
         return (
           <div key={name} role="none">
             <button
+              ref={isGoal ? spot : undefined}
               type="button"
               role="treeitem"
               className="ws-entry"

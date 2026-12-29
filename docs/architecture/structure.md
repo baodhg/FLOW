@@ -360,7 +360,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/fileLists.test.ts` | Test đọc lần lượt, bỏ kết quả cây cũ và giữ lỗi |
 | `ui/src/workspaceLayout.ts` | Nhóm tab ở giữa: mở, đóng, chia, chuyển tab, tìm các tab theo phạm vi đóng |
 | `ui/src/workspaceLayout.test.ts` | Test nhóm tab và phạm vi đóng |
-| `ui/src/contextMenus.ts` | Mục menu tab, nhóm tab, worktree và phiên agent |
+| `ui/src/contextMenus.ts` | Mục menu tab, nhóm tab, worktree, phiên agent và tệp Git |
 | `ui/src/contextMenus.test.ts` | Test mục menu và lý do mục bị vô hiệu |
 | `ui/src/clipboard.ts` | Chép văn bản vào clipboard, báo lỗi nếu không chép được |
 | `ui/src/worktreeColors.ts` | Màu của từng worktree cho nhóm tab và cây |
@@ -433,6 +433,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/LocalChanges.tsx` | Ô commit và hai danh sách đã stage, chưa stage |
 | `ui/src/screens/localChanges.css` | Trình bày ô commit và hai danh sách |
 | `ui/src/screens/ChangeDialog.tsx` | Hộp xem diff chưa commit, stage hoặc bỏ theo tệp, khối, dòng |
+| `ui/src/screens/ownChanges.ts` | Đọc nhật ký các phiên rồi chọn đúng dòng chưa stage của một phiên |
+| `ui/src/screens/useFileMenu.tsx` | Menu chuột phải của tệp Git và nơi các mục mở tới |
 | `ui/src/screens/SessionCommit.tsx` | Stage phần đã xác minh của một phiên rồi mở hộp commit |
 | `ui/src/screens/Workspace.tsx` | Màn Workspace: ghép bốn vùng, phím tắt và lệnh |
 | `ui/src/screens/TabGroups.tsx` | Nhóm tab giữa, kéo thả, menu tab và menu nhóm |

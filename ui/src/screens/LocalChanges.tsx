@@ -5,8 +5,8 @@ import type { BranchPurpose } from "../gitBranches";
 import { remotePlace, stashName } from "../gitBranches";
 import { isSubmodule } from "../diffKinds";
 import { count, exactTime } from "../format";
-import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, EyeOffIcon, FileIcon, FileLockIcon, IconButton, LayersIcon, MenuButton, MinusIcon, MoreIcon, PlusIcon, PullRequestIcon, RefreshIcon, SendIcon, SparkIcon, StopIcon, TrashIcon, UndoIcon } from "../kit";
-import { canIgnore, commitBlocker, isSecret, isUntracked, wholePick } from "../localChanges";
+import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, EyeOffIcon, FileIcon, FileLockIcon, IconButton, LayersIcon, MenuButton, MinusIcon, MoreIcon, OpenFileIcon, PlusIcon, PullRequestIcon, RefreshIcon, SendIcon, SparkIcon, StopIcon, TrashIcon, UndoIcon } from "../kit";
+import { canIgnore, menuInputOf, commitBlocker, isSecret, isUntracked, wholePick } from "../localChanges";
 import type { ChangeEntry, ChangeSide } from "../localChanges";
 import type { DiffMode } from "../kit";
 import { HistoryDialog } from "./HistoryDialog";
@@ -16,6 +16,8 @@ import { BranchPicker, StashForm } from "./BranchPicker";
 import { LineCounts, PathName, OmittedMark, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 import type { LocalChangesState } from "./useLocalChanges";
+import { useFileMenu } from "./useFileMenu";
+import type { FilePlaces } from "./useFileMenu";
 import { usePullWatch } from "./usePullWatch";
 import "./localChanges.css";
 
@@ -27,7 +29,8 @@ interface Props {
   state: LocalChangesState;
   opened?: string;
   onOpen: (key: string) => void;
-  onOpenFile: (path: string) => void;
+  places: FilePlaces;
+  onLeave?: () => void;
   notice?: ReactNode;
   left?: string[];
   mode: DiffMode;
@@ -36,13 +39,18 @@ interface Props {
 
 type Tool = BranchPurpose | "stash" | "history" | "pull_request";
 
-export function LocalChanges({ state, opened, onOpen, onOpenFile, notice, left, mode, onMode }: Props) {
-  const { data, entries, problem, branches, waiting, undoable } = state;
+export function LocalChanges({ state, opened, onOpen, places, onLeave = () => {}, notice, left, mode, onMode }: Props) {
+  const { data, entries, problem, branches, waiting } = state;
   const [tool, setTool] = useState<Tool>();
   const act = (action: GitAction) => {
     setTool(undefined);
     void state.act(action);
   };
+  const openFile = (path: string) => {
+    onLeave();
+    places.onOpenFile(state.worktree, path);
+  };
+  const menu = useFileMenu(state.worktree, places, onLeave);
   const staged = entries.filter(({ side }) => side === "staged");
   const unstaged = entries.filter(({ side }) => side === "unstaged");
   return (
@@ -64,20 +72,16 @@ export function LocalChanges({ state, opened, onOpen, onOpenFile, notice, left, 
       {problem && <p className="lc-problem" role="alert">{problem}</p>}
       {data && data.secrets.length > 0 && <SecretNotice key={data.secrets.map(({ path }) => path).join("\n")} secrets={data.secrets} state={state} />}
       {notice}
-      {undoable && (
-        <p className="lc-undo" role="status">
-          {"id" in undoable ? <span data-tip={undoable.paths.join("\n")}>Đã bỏ {undoable.paths.length === 1 ? undoable.paths[0]!.split("/").at(-1) : `${count(undoable.paths.length)} tệp`}</span> : <span data-tip-overflow="">Đã xoá {undoable.label}</span>}
-          <Button icon={<UndoIcon />} disabled={state.isBusy} onClick={() => void state.undo()}>Hoàn tác</Button>
-        </p>
-      )}
+      {menu.view}
+      <UndoRow state={state} />
       {data && data.conflicts.length > 0 && (
         <section aria-label="Xung đột">
           <div className="lc-title"><b>Xung đột</b><em>{count(data.conflicts.length)}</em></div>
-          <ul>{data.conflicts.map((path) => <ConflictRow key={path} path={path} state={state} onOpenFile={onOpenFile} />)}</ul>
+          <ul>{data.conflicts.map((path) => <ConflictRow key={path} path={path} state={state} onOpenFile={openFile} />)}</ul>
         </section>
       )}
-      <Section side="staged" entries={staged} state={state} opened={opened} onOpen={onOpen} />
-      <Section side="unstaged" entries={unstaged} left={left} state={state} opened={opened} onOpen={onOpen} />
+      <Section side="staged" entries={staged} menu={menu.show} onOpenFile={openFile} state={state} opened={opened} onOpen={onOpen} />
+      <Section side="unstaged" entries={unstaged} left={left} menu={menu.show} onOpenFile={openFile} state={state} opened={opened} onOpen={onOpen} />
       {!!branches?.stashes.length && (
         <section aria-label="Stash">
           <div className="lc-title"><b>Stash</b><em>{count(branches.stashes.length)}</em></div>
@@ -86,6 +90,17 @@ export function LocalChanges({ state, opened, onOpen, onOpenFile, notice, left, 
       )}
       {data && entries.length === 0 && data.conflicts.length === 0 && <p className="lc-empty">Không có thay đổi chưa commit</p>}
     </div>
+  );
+}
+
+export function UndoRow({ state }: { state: LocalChangesState }) {
+  const { undoable } = state;
+  if (!undoable) return null;
+  return (
+    <p className="lc-undo" role="status">
+      {"id" in undoable ? <span data-tip={undoable.paths.join("\n")}>Đã bỏ {undoable.paths.length === 1 ? undoable.paths[0]!.split("/").at(-1) : `${count(undoable.paths.length)} tệp`}</span> : <span data-tip-overflow="">Đã xoá {undoable.label}</span>}
+      <Button icon={<UndoIcon />} disabled={state.isBusy} onClick={() => void state.undo()}>Hoàn tác</Button>
+    </p>
   );
 }
 
@@ -202,7 +217,7 @@ function CommitBox({ state, staged, tool, onTool }: { state: LocalChangesState; 
   );
 }
 
-function Section({ side, entries, left, state, opened, onOpen }: { side: ChangeSide; entries: ChangeEntry[]; left?: string[]; state: LocalChangesState; opened?: string; onOpen: (key: string) => void }) {
+function Section({ side, entries, left, state, opened, onOpen, onOpenFile, menu }: { onOpenFile: (path: string) => void; menu: ReturnType<typeof useFileMenu>["show"]; side: ChangeSide; entries: ChangeEntry[]; left?: string[]; state: LocalChangesState; opened?: string; onOpen: (key: string) => void }) {
   const [isOpen, setOpen] = useState(true);
   const [asked, setAsked] = useState<string>();
   const [untracking, setUntracking] = useState<string>();
@@ -229,20 +244,25 @@ function Section({ side, entries, left, state, opened, onOpen }: { side: ChangeS
       </div>
       {isOpen && (
         <ul>
-          {entries.map((entry) => (
-            <li key={entry.key} className="rv-file lc-file" aria-current={entry.key === opened || undefined} onClick={() => onOpen(entry.key)}>
+          {entries.map((entry) => {
+            const input = menuInputOf([entry], { path: entry.path });
+            const ignore = () => (isUntracked(entry) ? void state.ignore([entry.path]) : setUntracking(entry.path));
+            const toggle = () => void move([wholePick(entry)]);
+            return <li key={entry.key} className="rv-file lc-file" aria-current={entry.key === opened || undefined} onClick={() => onOpen(entry.key)}
+              onContextMenu={(event) => menu(event, entry.path, input, { "open-changes": () => onOpen(entry.key), discard: () => setAsked(entry.path), stage: toggle, unstage: toggle, ignore })}>
               <button type="button" aria-haspopup="dialog" data-tip={entry.path}><FileIcon /><PathName path={entry.path} /></button>
               {untracking === entry.path ? <Question label="git rm --cached" icon={<EyeOffIcon />} onYes={() => { setUntracking(undefined); void state.ignore([entry.path]); }} onNo={() => setUntracking(undefined)} /> : asked === entry.path ? <Question onYes={() => discard([entry])} onNo={() => setAsked(undefined)} /> : <>
                 <span className="lc-actions" onClick={(event) => event.stopPropagation()}>
-                  {canIgnore(entry) && <IconButton label={`Add ${entry.path} to .gitignore`} disabled={state.isBusy} onClick={() => (isUntracked(entry) ? void state.ignore([entry.path]) : setUntracking(entry.path))}><EyeOffIcon /></IconButton>}
-                  {!isStaged && !entry.file?.old_path && !isSubmodule(entry.file) && <IconButton isDanger label={`Bỏ thay đổi ${entry.path}`} disabled={state.isBusy} onClick={() => setAsked(entry.path)}><TrashIcon /></IconButton>}
-                  <IconButton label={`${isStaged ? "Bỏ stage" : "Stage"} ${entry.path}`} disabled={state.isBusy} onClick={() => void move([wholePick(entry)])}>{isStaged ? <MinusIcon /> : <PlusIcon />}</IconButton>
+                  {canIgnore(entry) && <IconButton label={`Add ${entry.path} to .gitignore`} disabled={state.isBusy} onClick={ignore}><EyeOffIcon /></IconButton>}
+                  {!input.isDeleted && !input.isHidden && !isSubmodule(entry.file) && <IconButton label={`Open File ${entry.path}`} onClick={() => onOpenFile(entry.path)}><OpenFileIcon /></IconButton>}
+                  {input.canDiscard && <IconButton isDanger label={`Discard Changes ${entry.path}`} disabled={state.isBusy} onClick={() => setAsked(entry.path)}><TrashIcon /></IconButton>}
+                  <IconButton label={`${isStaged ? "Unstage" : "Stage"} Changes ${entry.path}`} disabled={state.isBusy} onClick={toggle}>{isStaged ? <MinusIcon /> : <PlusIcon />}</IconButton>
                 </span>
                 {left?.includes(entry.path) && <span className="ws-guess" role="img" aria-label={LEFT} data-tip={LEFT} />}
                 <EntryMark entry={entry} />
               </>}
-            </li>
-          ))}
+            </li>;
+          })}
         </ul>
       )}
     </section>

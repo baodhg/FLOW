@@ -143,3 +143,9 @@ test("phiên cũ mở ở tab xem tạm, phiên sau thay phiên trước, giữ 
   assert.deepEqual(tabsOf(kept).map(tabKey), ["history:two", "history:three"]);
   assert.equal(isCentre(kept), true);
 });
+
+test("bản HEAD của một tệp là tab riêng, không thay tab của tệp trên đĩa", () => {
+  const head: WorkTab = { kind: "file", path: "a.ts", worktree: ".", revision: "HEAD" };
+  assert.notEqual(tabKey(file("a.ts")), tabKey(head));
+  assert.deepEqual(tabsOf(openTab(openTab(EMPTY_CENTRE, file("a.ts")), head)), [file("a.ts"), head]);
+});

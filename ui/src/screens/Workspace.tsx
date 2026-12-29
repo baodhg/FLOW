@@ -12,7 +12,7 @@ import type { AgentRequest as Request, ReviewProgress } from "../agentWorkflow";
 import { hasMoved, listedBranches, trailText, versionOf } from "../branchTrail";
 import type { BranchGroups } from "../branchTrail";
 import { listConfiguredAgents, readHandoff, failureReason, forgetAgentSession, listAgentSessions, openRelease, stopAgentSession, stopWorktreeCommand, writeTerminal } from "../core";
-import type { AgentSession, CompareMode, Failure, InboxItem, Meta, OpenedFolder, PastSession, WorktreeChoice } from "../core";
+import type { AgentSession, CompareMode, ExactHit, Failure, InboxItem, Meta, OpenedFolder, PastSession, WorktreeChoice } from "../core";
 import type { InterfaceStore } from "../interfaceStore";
 import {
   AgentBrandIcon,
@@ -71,6 +71,7 @@ import { FileTab } from "./FileTab";
 import { FolderChanges } from "./FolderChanges";
 import type { LineGoal } from "./FileTab";
 import { FilesPanel } from "./FilesPanel";
+import type { TreeGoal } from "./FilesPanel";
 import { InboxBell, InboxToasts } from "./Inbox";
 import { HistoryTab } from "./HistoryTab";
 import { NewAgent } from "./NewAgent";
@@ -114,6 +115,7 @@ const RIGHT_MAX = 560;
 const RIGHT_CLOSE = 140;
 const RIGHT_STEP = 16;
 const ROOT = ".";
+const NO_HITS: ExactHit[] = [];
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isDiffMode = (value: unknown): value is DiffMode => value === "inline" || value === "split";
@@ -271,6 +273,18 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     setLines((all) => ({ ...all, [fileSourceKey(root, worktree, full)]: { line: line ?? 1, citation } }));
     show({ kind: "file", path: full, worktree });
   });
+  const openHead = useStable((worktree: string, path: string) => show({ kind: "file", path: pathIn(worktree, path), worktree, revision: "HEAD" }));
+  const [fileGoal, setFileGoal] = useState<TreeGoal>();
+  const showInFiles = useStable((worktree: string, path: string) => {
+    if (worktree !== place) pickWorktree(worktree);
+    setFileGoal({ worktree, path });
+    showRight("files");
+  });
+  const copyPath = useStable((worktree: string, path: string, isRelative: boolean) => {
+    const folderPath = choices.find(({ id }) => id === worktree)?.path ?? root ?? "";
+    void copyText(isRelative ? path : `${folderPath}/${path}`).catch((error: unknown) => setContextFailure(error instanceof Error ? error.message : String(error)));
+  });
+  const places = { onOpenFile: openFile, onOpenHead: openHead, onShowInFiles: showInFiles, onCopyPath: copyPath };
   const openHit = useStable((path: string, owner: string) => {
     setLines(({ [fileSourceKey(root, owner, path)]: _, ...all }) => all);
     show({ kind: "file", path, worktree: owner, isPreview: true });
@@ -448,7 +462,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     if (tab.kind === "diff") return { icon: <DiffIcon />, name: branchOf(tab.worktree), groupedName: "Diff", tip: `Diff ${branchOf(tab.worktree)}` };
     if (tab.kind === "file") {
       const { name, folder: inside } = placeLabel(tab.worktree, tab.path);
-      return { icon: <FileIcon />, name, tip: [branchOf(tab.worktree), [inside, name].filter(Boolean).join("/")].join("\n") };
+      return { icon: <FileIcon />, name: tab.revision ? `${name} (${tab.revision})` : name, tip: [branchOf(tab.worktree), [inside, name].filter(Boolean).join("/")].join("\n") };
     }
     if (tab.kind === "history") {
       const title = pastTitles.get(tab.session) || "Phiên cũ";
@@ -470,8 +484,8 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     if (tab.kind === "diff" && isFolderAt(tab.worktree)) return folderChanges(tab.worktree);
     if (tab.kind === "diff") return <DiffTab key={tabKey(tab)} shelf={shelf} worktree={tab.worktree} branch={tab.branch} mode={diffMode} onMode={setDiffMode} onComments={showComments} onOpenFile={openFile} />;
     if (tab.kind === "file") {
-      const source = fileSourceKey(root, tab.worktree, tab.path);
-      return <FileTab key={source} path={tab.path} worktree={tab.worktree} goal={lines[source]} version={`${search.meta?.request_id}:${fileTurn}`} hits={search.hits} current={search.current} step={search.step} mode={diffMode} onMode={setDiffMode} onContext={(first, lines) => attach(tab.worktree, nameIn(tab.worktree, tab.path), first, lines)} />;
+      const source = fileSourceKey(root, tab.worktree, tab.revision ? `${tab.revision}:${tab.path}` : tab.path);
+      return <FileTab key={source} revision={tab.revision} path={tab.path} worktree={tab.worktree} goal={lines[source]} version={`${search.meta?.request_id}:${fileTurn}`} hits={tab.revision ? NO_HITS : search.hits} current={search.current} step={search.step} mode={diffMode} onMode={setDiffMode} onContext={(first, lines) => attach(tab.worktree, nameIn(tab.worktree, tab.path), first, lines)} />;
     }
     if (tab.kind === "terminal") return <CentreTerminal key={tab.id} terminals={terminals.at(centreSet(tab.id), tab.worktree)} isCurrent={isCurrent && isShown} onLower={() => lower(tab.id)} onContext={terminalContext(tab.worktree)} />;
     if (tab.kind === "history") return pastTitles.has(tab.session) ? <HistoryTab key={tab.session} id={tab.session} agents={agents} onResumed={created} onOpen={pickSession} onSettings={onAgentSettings} /> : null;
@@ -605,7 +619,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const resizeRight = (width: number) => setRight(width < RIGHT_CLOSE ? { ...right, isOpen: false } : { ...right, isOpen: true, width: clamp(width, RIGHT_MIN, RIGHT_MAX) });
   const comments = review.notesOf(notesKey(reviewKey(selected ?? "", viewed), modeOf(selected, viewed))).comments.length;
 
-  const treeChanges = () => isFolderAt(selected) ? folderChanges(selected!) : <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} view={{ modelServer, mode: diffMode, onMode: setDiffMode, onOpenFile: openFile }} />;
+  const treeChanges = () => isFolderAt(selected) ? folderChanges(selected!) : <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} view={{ modelServer, mode: diffMode, onMode: setDiffMode, ...places }} />;
   return (
     <div ref={frame} className="ws-view">
       {folder &&
@@ -702,11 +716,11 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
               <aside className="ws-right" aria-label={RIGHT_PANELS[right.panel].title}>
                 {folder ? (
                   <ReviewView shelf={shelf} worktree={selected} branch={viewed}>
-                    {right.panel === "files" && <FilesPanel worktree={place} title={branchOf(place)} current={shown?.kind === "file" ? shown.path : undefined} onOpen={(path, isPinned) => show({ kind: "file", path, worktree: place, isPreview: !isPinned })} />}
+                    {right.panel === "files" && <FilesPanel worktree={place} title={branchOf(place)} goal={fileGoal} current={shown?.kind === "file" ? shown.path : undefined} onOpen={(path, isPinned) => { setFileGoal(undefined); show({ kind: "file", path, worktree: place, isPreview: !isPinned }); }} />}
                     {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} onContext={(hit) => attach(hit.repository, nameIn(hit.repository, hit.path), hit.start_line, hit.text.split("\n"))} />}
                     {right.panel === "ask" && <AskPanel key={asking.scope} state={asking} place={branchOf(place)} focusTurn={askTurn} onOpen={(worktree, citation) => openFile(worktree, citation.path, citation.start_line, citation)} onModelSettings={onModelSettings} />}
                     {right.panel === "changes" && (diffGroup && isShown ?
-                      <SessionChanges branches={agents.branches} key={groupKey} active={diffGroup.active} others={diffGroup.others} included={includedByTab[groupKey] ?? []} view={{ modelServer, mode: diffMode, onMode: setDiffMode, onOpenFile: openFile, notes: review, onCompose: compose, seen, onSeen: (key, mark) => setSeen((all) => ({ ...all, [key]: mark })) }}
+                      <SessionChanges branches={agents.branches} key={groupKey} active={diffGroup.active} others={diffGroup.others} included={includedByTab[groupKey] ?? []} view={{ modelServer, mode: diffMode, onMode: setDiffMode, ...places, notes: review, onCompose: compose, seen, onSeen: (key, mark) => setSeen((all) => ({ ...all, [key]: mark })) }}
                         onSession={(id) => { const session = sessions.find((item) => item.id === id); if (session) pickSession(session); }}
                         toggle={(id) => setIncludedByTab((all) => ({ ...all, [groupKey]: toggleSource(all[groupKey] ?? [], id) }))}>
                         {treeChanges()}

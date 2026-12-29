@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DiffFile, DiffReport, LocalChanges } from "./core.ts";
 import type { DiffRow } from "./kit/diffRows.ts";
-import { canIgnore, commitBlocker, entriesOf, linesPick, nearestKey, ownPicks, wholePick } from "./localChanges.ts";
+import { canIgnore, commitBlocker, entriesOf, linesPick, menuInputOf, nearestKey, ownPicks, wholePick } from "./localChanges.ts";
 
 const file = (path: string, old_path: string | null = null): DiffFile => ({ path, old_path, status: old_path ? "renamed" : "modified", hunks: [] });
 const report = (files: DiffFile[], omitted: DiffReport["omitted"] = []): DiffReport => ({ worktree: "/r", base_branch: "", merge_base: "", files, omitted, redacted_lines: 0, truncated: false });
@@ -62,4 +62,28 @@ test("thêm vào gitignore được cho tệp untracked và secret đang track, 
   const report = { files, omitted: [omitted(".env", "sensitive_path", "modified"), omitted("cũ.pem", "sensitive_path", "deleted"), omitted("Cargo.lock", "lock_or_minified", "modified")] };
   const entries = entriesOf("unstaged", report as unknown as Parameters<typeof entriesOf>[1]);
   assert.deepEqual(entries.filter(canIgnore).map(({ path }) => path), [".env", "mới.log"]);
+});
+
+test("menu tệp biết phía stage, bản HEAD và đường dẫn trước khi đổi tên", () => {
+  const entries = [...entriesOf("staged", report([file("mới.ts", "cũ.ts")])), ...entriesOf("unstaged", report([file("mới.ts"), { ...file("lạ.ts"), status: "untracked" }]))];
+  const renamed = menuInputOf(entries, { path: "mới.ts" });
+  assert.deepEqual([renamed.canStage, renamed.canUnstage, renamed.canDiscard, renamed.headPath], [true, true, true, "cũ.ts"]);
+  const fresh = menuInputOf(entries, { path: "lạ.ts", owner: "claude #1" });
+  assert.deepEqual([fresh.canIgnore, fresh.headPath, fresh.owner], [true, undefined, "claude #1"]);
+  const committed = menuInputOf(entries, { path: "xong.ts", status: "deleted" });
+  assert.deepEqual([committed.canStage, committed.canDiscard, committed.isDeleted, committed.headPath], [false, false, true, "xong.ts"]);
+});
+
+test("agent không còn dòng nào trong tệp thì không stage hay bỏ được, vẫn unstage được", () => {
+  const entries = [...entriesOf("staged", report([file("a.ts")])), ...entriesOf("unstaged", report([file("a.ts")]))];
+  const spent = menuInputOf(entries, { path: "a.ts", owner: "claude #1", hasNoOwnLines: true });
+  assert.deepEqual([spent.canStage, spent.canDiscard, spent.canUnstage], [false, false, true]);
+});
+
+test("tệp mới do một agent viết trọn thì stage hay bỏ cả tệp, có dòng lạ thì chỉ dòng của agent", () => {
+  const fresh = { ...file("a.ts"), status: "untracked" as const };
+  const authored = [{ id: 1, path: "a.ts", removed: [], added: [[1, "một"]] as [number, string][], isPartial: false }];
+  const lines = [row("added", 1, "một")];
+  assert.equal(ownPicks(1, [{ file: fresh, rows: lines }], authored).picks[0]!.lines, null);
+  assert.deepEqual(ownPicks(1, [{ file: fresh, rows: [...lines, row("added", 2, "lạ")] }], authored).picks[0]!.lines, { removed: [], added: [[1, "một"]] });
 });

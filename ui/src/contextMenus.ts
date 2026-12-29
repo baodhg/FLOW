@@ -60,3 +60,39 @@ export function sessionMenu({ isRunning }: { isRunning: boolean }): MenuSpec[] {
     COPY_PATH,
   ];
 }
+
+export interface FileMenuInput {
+  canStage: boolean;
+  canUnstage: boolean;
+  canDiscard: boolean;
+  canIgnore: boolean;
+  isDeleted: boolean;
+  isHidden: boolean;
+  isSecret: boolean;
+  headPath?: string;
+  owner?: string;
+  isElsewhere?: boolean;
+}
+
+export function fileMenu({ canStage, canUnstage, canDiscard, canIgnore, isDeleted, isHidden, isSecret, headPath, owner, isElsewhere = false }: FileMenuInput): MenuSpec[] {
+  const off = (reason: string | undefined | false): Pick<MenuSpec, "disabled" | "tip"> => (reason ? { disabled: true, tip: reason } : {});
+  const missing = isElsewhere ? "Tệp ở nhánh khác" : isDeleted && "Tệp đã bị xoá";
+  const unread = isSecret && "Có thể chứa secret";
+  const mine: Pick<MenuSpec, "badge" | "tip"> = owner ? { badge: owner, tip: `Chỉ dòng của ${owner}` } : {};
+  const writes: MenuSpec[] = [
+    { id: "discard", label: "Discard Changes", isDanger: true, ...mine, ...off(!canDiscard && "Không có thay đổi chưa stage") },
+    ...(canStage || !canUnstage ? [{ id: "stage", label: "Stage Changes", ...mine, ...off(!canStage && "Không có thay đổi chưa stage") }] : []),
+    ...(canUnstage ? [{ id: "unstage", label: "Unstage Changes" }] : []),
+    ...(canIgnore ? [{ id: "ignore", label: "Add to .gitignore" }] : []),
+  ];
+  return [
+    { id: "open-changes", label: "Open Changes" },
+    { id: "open-file", label: "Open File", ...off(missing || unread || (isHidden && "Tab tệp không mở dotfile, lockfile và tệp build")) },
+    { id: "open-head", label: "Open File (HEAD)", ...off(isElsewhere ? "Tệp ở nhánh khác" : unread || (headPath === undefined && "Chưa có trong HEAD")) },
+    ...(isElsewhere ? [] : writes.map((item, index) => (index === 0 ? { ...item, startsGroup: true } : item))),
+    { id: "reveal", label: "Reveal in Finder", startsGroup: true, ...off(missing) },
+    { id: "show-in-files", label: "Reveal in Explorer View", ...off(missing) },
+    { id: "copy-path", label: "Copy Path", startsGroup: true },
+    { id: "copy-relative", label: "Copy Relative Path" },
+  ];
+}

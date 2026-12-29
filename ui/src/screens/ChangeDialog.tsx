@@ -16,17 +16,17 @@ import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 import { foldsOf, useExpansions } from "./useExpansions";
 import { useAnswer } from "./useReview";
+import type { FilePlaces } from "./useFileMenu";
 import type { LocalChangesState } from "./useLocalChanges";
 import "./sessionDiffDialog.css";
 
 const LABELS = { comment: "", redacted: "đã che", redactedReason: "Có thể chứa secret" };
 const NO_CARDS = new Map<number, ReactNode>();
 
-export interface ChangeView {
+export interface ChangeView extends FilePlaces {
   modelServer: string;
   mode: DiffMode;
   onMode: (mode: DiffMode) => void;
-  onOpenFile: (worktree: string, path: string, line?: number) => void;
 }
 
 interface Props extends Omit<ChangeView, "modelServer"> {
@@ -38,7 +38,7 @@ interface Props extends Omit<ChangeView, "modelServer"> {
   left?: string[];
 }
 
-export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mode, onMode, onOpenFile }: Props) {
+export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mode, onMode, ...places }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const landing = useRef<"first" | "last">("first");
@@ -148,7 +148,7 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
           <IconButton label={mode === "inline" ? "Xem hai bên" : "Xem một cột"} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>{mode === "inline" ? <SplitIcon /> : <InlineIcon />}</IconButton>
           <IconButton label="Đóng" shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
         </header>
-        <nav className="sd-list" aria-label="Thay đổi chưa commit"><LocalChanges state={state} mode={mode} onMode={onMode} opened={opened} onOpen={onOpen} onOpenFile={(path) => { onClose(); onOpenFile(state.worktree, path); }} notice={notice} left={left} /></nav>
+        <nav className="sd-list" aria-label="Thay đổi chưa commit"><LocalChanges state={state} mode={mode} onMode={onMode} opened={opened} onOpen={onOpen} places={places} onLeave={onClose} notice={notice} left={left} /></nav>
         <section className="sd-file" aria-label={entry?.path ?? "Tệp"}>
           {entry && <header>
             {source ? <StatusLetter file={source} /> : entry.omitted?.status && <StatusLetter file={{ status: entry.omitted.status, old_path: null }} />}
@@ -160,7 +160,7 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
               {canIgnore(entry) && <Button icon={<EyeOffIcon />} disabled={isBusy} onClick={() => (isUntracked(entry) ? void state.ignore([entry.path]) : setUntracking(true))}>Add to .gitignore</Button>}
               <Button icon={isStaged ? <MinusIcon /> : <PlusIcon />} disabled={isBlocked} onClick={apply}>{isStaged ? "Bỏ stage" : "Stage"} {what}</Button>
             </>}
-            {canOpen && <IconButton label="Mở tệp" onClick={() => { onClose(); onOpenFile(state.worktree, entry.path, lineAt); }}><OpenFileIcon /></IconButton>}
+            {canOpen && <IconButton label="Mở tệp" onClick={() => { onClose(); places.onOpenFile(state.worktree, entry.path, lineAt); }}><OpenFileIcon /></IconButton>}
           </header>}
           {omitted && !isImage(omitted) && <p className="sd-notice" role="status">{unreadTip(omitted)}</p>}
           {loaded.failure && <p className="sd-notice" role="alert">{failureReason(loaded.failure)}</p>}

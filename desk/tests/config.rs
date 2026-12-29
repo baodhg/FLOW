@@ -130,6 +130,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-create-pull-request",
                 "allow-merge-pull-request",
                 "allow-open-pull-request",
+                "allow-reveal-file",
                 "allow-read-file",
                 "allow-read-handoff",
                 "allow-read-interface",

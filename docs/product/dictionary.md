@@ -722,9 +722,10 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `number`, `head`, `method` của `merge_pull_request` | Số PR, mã commit người dùng vừa xem và cách merge |
 | `number`, `checks` của `open_pull_request` | Số PR cần mở trong trình duyệt; `checks` kèm `page` thì mở trang job, không phải trang job của repo thì mở danh sách check của PR |
 | `path` của `read_blame` | Đường dẫn trong repo |
-| `path`, `version` của `read_version` | Đường dẫn trong repo và bản cần đọc: `kind` là `worktree`, `staged`, `branch` kèm `branch`, hoặc `commit` kèm `commit` |
+| `path`, `version` của `read_version` | Đường dẫn trong repo và bản cần đọc: `kind` là `worktree`, `staged`, `head`, `branch` kèm `branch`, hoặc `commit` kèm `commit` |
 | `path`, `before`, `after`, `ignores_whitespace` của `read_file_diff` | Tệp và hai bản cần so, cùng kiểu với `version` của `read_version`; `before` null là so với cây rỗng. Trả `DiffReport` của riêng tệp đó |
 | `paths` của `ignore_files` | Các đường dẫn cần thêm vào `.gitignore` ở gốc cây; tệp đang track thì bỏ khỏi index |
+| `worktree`, `path` của `reveal_file` | Tệp cần chỉ ra trong Finder; tệp phải có thật trong cây |
 | `path`, `version` của `read_image` | Như `read_version`; trả `ShownImage`, hoặc null khi bản đó không có tệp |
 | `server`, `staged_revision` của `draft_commit_message` | Địa chỉ model loopback và mã phần đã stage người dùng vừa xem; `stop_commit_draft` dừng lần soạn đang chạy |
 | `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |

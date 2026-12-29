@@ -4,7 +4,7 @@ import type { PaneTree, SplitDirection, SplitStep } from "./terminalLayout.ts";
 export type WorkTab =
   | { kind: "agent"; session: number; worktree: string }
   | { kind: "diff"; worktree: string; branch?: string }
-  | { kind: "file"; path: string; worktree: string; isPreview?: boolean }
+  | { kind: "file"; path: string; worktree: string; isPreview?: boolean; revision?: "HEAD" }
   | { kind: "terminal"; id: string; worktree: string }
   | { kind: "command"; terminal: number; worktree: string }
   | { kind: "history"; session: string; worktree: string; isPreview?: boolean };
@@ -30,7 +30,7 @@ export function tabKey(tab: WorkTab): string {
   if (tab.kind === "diff") return tab.branch === undefined ? `diff:${tab.worktree}` : `branch:${JSON.stringify([tab.worktree, tab.branch])}`;
   if (tab.kind === "command") return `command:${tab.terminal}`;
   if (tab.kind === "history") return `history:${tab.session}`;
-  return tab.kind === "file" ? `file:${tab.path}` : `terminal:${tab.id}`;
+  return tab.kind === "file" ? `file:${tab.revision ? `${tab.revision}:` : ""}${tab.path}` : `terminal:${tab.id}`;
 }
 
 export const isPassing = (tab: WorkTab): tab is Extract<WorkTab, { kind: "file" | "history" }> => (tab.kind === "file" || tab.kind === "history") && tab.isPreview === true;
@@ -140,7 +140,7 @@ function isWorkTab(value: unknown): value is WorkTab {
   if (typeof tab !== "object" || tab === null || typeof tab.worktree !== "string") return false;
   if (tab.kind === "agent") return typeof tab.session === "number";
   if (tab.kind === "command") return typeof tab.terminal === "number";
-  if (tab.kind === "file") return typeof tab.path === "string";
+  if (tab.kind === "file") return typeof tab.path === "string" && (tab.revision === undefined || tab.revision === "HEAD");
   if (tab.kind === "history") return typeof tab.session === "string";
   if (tab.kind === "terminal") return typeof tab.id === "string";
   return tab.kind === "diff" && (tab.branch === undefined || typeof tab.branch === "string");

@@ -52,6 +52,7 @@ pub struct CommitDetail {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum FileVersion {
+    Head,
     Worktree,
     Staged,
     Branch { branch: String },
@@ -273,6 +274,11 @@ pub fn file_version(worktree: &Path, path: &str, version: &FileVersion) -> Resul
     })
 }
 
+pub fn file_on_disk(worktree: &Path, path: &str) -> Result<PathBuf> {
+    plain_path(path)?;
+    disk_file(worktree, path)?.ok_or_else(|| refused(path, "not_found"))
+}
+
 fn disk_file(worktree: &Path, path: &str) -> Result<Option<PathBuf>> {
     let unreadable = |error: std::io::Error| {
         Error::new(ErrorCode::WorkspaceUnreadable, "cannot read the file").caused_by(error)
@@ -293,6 +299,7 @@ fn disk_file(worktree: &Path, path: &str) -> Result<Option<PathBuf>> {
 fn revision_of(worktree: &Path, version: &FileVersion) -> Result<Option<String>> {
     Ok(Some(match version {
         FileVersion::Worktree => return Ok(None),
+        FileVersion::Head => "HEAD".to_owned(),
         FileVersion::Staged => ":0".to_owned(),
         FileVersion::Commit { commit } => commit_id(worktree, commit)?,
         FileVersion::Branch { branch } => {

@@ -35,6 +35,7 @@ export interface LineGoal {
 interface FileTabProps {
   path: string;
   worktree: string;
+  revision?: "HEAD";
   goal: LineGoal | undefined;
   version: string;
   hits: ExactHit[];
@@ -45,10 +46,10 @@ interface FileTabProps {
   onContext: (first: number, lines: string[]) => void;
 }
 
-export const FileTab = memo(function FileTab({ path, worktree, goal, version, hits, current, step, mode, onMode, onContext }: FileTabProps) {
-  const { file, failure } = useFile(path, version, goal?.citation ? goal : undefined);
-  const root = useRef<HTMLDivElement>(null);
+export const FileTab = memo(function FileTab({ path, worktree, revision, goal, version, hits, current, step, mode, onMode, onContext }: FileTabProps) {
   const name = nameIn(worktree, path);
+  const { file, failure } = useFile(revision ? name : path, version, goal?.citation ? goal : undefined, revision && worktree);
+  const root = useRef<HTMLDivElement>(null);
   const [isBlamed, setBlamed] = useState(false);
   const [opened, setOpened] = useState<Commit>();
   const askBlame = useCallback(() => readBlame(worktree, name), [worktree, name, file]);
@@ -100,6 +101,7 @@ export const FileTab = memo(function FileTab({ path, worktree, goal, version, hi
     <div ref={root} className="ws-file">
       <header className="ws-bar">
         <code data-tip-overflow="">{name}</code>
+        {revision && <small className="rv-tag">{revision}</small>}
         <i />
         {file && file.redacted_lines > 0 && <small>{count(file.redacted_lines)} dòng đã che</small>}
         {staleCitation && <span role="status" className="rv-warn" data-tip="Nội dung ở dòng đã dẫn không còn khớp. Hãy hỏi lại để lấy bằng chứng mới.">Trích dẫn đã đổi</span>}
@@ -122,9 +124,9 @@ export const FileTab = memo(function FileTab({ path, worktree, goal, version, hi
           </>
         )}
         {isBlamed && isMismatched && <span className="rv-warn" role="status">Tệp vừa đổi, chưa có blame</span>}
-        <IconButton label="Blame" aria-pressed={isBlamed} className="ws-blame-toggle" disabled={!file || !!failure} onClick={() => setBlamed(!isBlamed)}>
+        {!revision && <IconButton label="Blame" aria-pressed={isBlamed} className="ws-blame-toggle" disabled={!file || !!failure} onClick={() => setBlamed(!isBlamed)}>
           <CommitIcon />
-        </IconButton>
+        </IconButton>}
         <IconButton label="Giao việc kèm tệp" disabled={!file || !!failure} onClick={() => file && onContext(1, file.lines)}>
           <AttachIcon />
         </IconButton>
