@@ -15,6 +15,7 @@ use crate::process::{EMPTY_TREE, run_git_as_user};
 
 pub(crate) const LOCAL_LIMIT: Duration = Duration::from_secs(30);
 pub(crate) const HOOK_LIMIT: Duration = Duration::from_secs(600);
+const MARKER_SIZE: usize = 7;
 const MAX_REASON_BYTES: usize = 8 * 1024;
 const MAX_PATCH_BYTES: usize = 8 * 1024 * 1024;
 
@@ -308,12 +309,35 @@ impl<'a> Writer<'a> {
             return Ok(());
         }
         let text = fs::read(self.top.join(path)).unwrap_or_default();
-        let mut lines = text.split(|byte| *byte == b'\n');
         require(
-            !lines.any(|line| line.starts_with(b"<<<<<<< ") || line.starts_with(b">>>>>>> ")),
+            self.marker_size(path, &text)?.is_none(),
             ErrorCode::InvalidArgument,
             || format!("{path} still has conflict markers"),
         )
+    }
+
+    pub(crate) fn marker_size(&self, path: &str, text: &[u8]) -> Result<Option<usize>> {
+        let args = ["check-attr", "-z", "conflict-marker-size", "--", path];
+        let answer = self.text(&args)?;
+        let set = answer.split('\0').nth(2).and_then(|size| size.parse().ok());
+        let set = set.filter(|size| *size > 0).unwrap_or(MARKER_SIZE);
+        if marker_lines(text, set).next().is_some() {
+            return Ok(Some(set));
+        }
+        if set == MARKER_SIZE || marker_lines(text, MARKER_SIZE).next().is_none() {
+            return Ok(None);
+        }
+        let sides = [2, 3].map(|stage| {
+            let object = format!(":{stage}:{path}");
+            self.run(&["cat-file", "blob", &object], &[], LOCAL_LIMIT)
+                .unwrap_or_default()
+        });
+        let known = sides
+            .iter()
+            .flat_map(|side| marker_lines(side, MARKER_SIZE))
+            .collect::<BTreeSet<_>>();
+        let is_left = marker_lines(text, MARKER_SIZE).any(|line| !known.contains(line));
+        Ok(is_left.then_some(MARKER_SIZE))
     }
 
     pub fn unstage(&self, picks: &[Pick]) -> Result<()> {
@@ -619,6 +643,16 @@ impl<'a> Writer<'a> {
             },
         ))
     }
+}
+
+fn marker_lines(text: &[u8], size: usize) -> impl Iterator<Item = &[u8]> {
+    text.split(|byte| *byte == b'\n').filter(move |line| {
+        line.split_at_checked(size).is_some_and(|(sign, rest)| {
+            matches!(sign[0], b'<' | b'>')
+                && sign.iter().all(|byte| *byte == sign[0])
+                && matches!(rest.first(), None | Some(b' ' | b'\r'))
+        })
+    })
 }
 
 const PATCH_OPTIONS: [&str; 11] = [

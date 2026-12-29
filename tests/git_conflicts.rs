@@ -4,7 +4,7 @@ use std::process::Command;
 
 use flow_local::git_branches::{GitAction, GitOutcome};
 use flow_local::git_conflicts::{ConflictSide, Solution, Take, conflict, conflicts};
-use flow_local::git_write::{Pending, Writer, changes};
+use flow_local::git_write::{Pending, Pick, Writer, changes};
 use tempfile::TempDir;
 
 struct Repo {
@@ -268,4 +268,113 @@ fn tệp_crlf_giữ_kiểu_xuống_dòng_và_đã_commit_thì_không_hoàn_tác(
     let refused = repo.writer().restore(&[kept]).unwrap_err();
     assert!(refused.to_string().contains("already"), "{refused}");
     assert_eq!(repo.text(), "x\r\nmột\r\nhai\r\ny\r\n");
+}
+
+fn whole() -> [Pick; 1] {
+    [Pick {
+        path: "a.txt".to_owned(),
+        old_path: None,
+        lines: None,
+    }]
+}
+
+fn sized(size: usize) -> Repo {
+    let repo = Repo::new();
+    let place = repo.root.join(".git/info/attributes");
+    fs::write(place, format!("a.txt conflict-marker-size={size}\n")).unwrap();
+    repo
+}
+
+#[test]
+fn cỡ_dấu_xung_đột_do_git_đặt_thì_vẫn_đọc_đủ_khối_và_không_stage_tệp_còn_dấu() {
+    for size in [4, 10] {
+        let repo = sized(size);
+        repo.merge();
+        assert!(repo.text().contains(&format!("\n{} ", "<".repeat(size))));
+        let file = conflict(&repo.root, "a.txt").unwrap();
+        assert_eq!(file.hunks.len(), 2, "{size}");
+        assert_eq!(file.hunks[0].current.lines, ["HAI hai"]);
+        let refused = repo.writer().stage(&whole()).unwrap_err().to_string();
+        assert!(refused.contains("conflict markers"), "{refused}");
+        let refused = repo
+            .writer()
+            .resolve("a.txt", &file.revision, &hunks(Vec::new()))
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("2 conflicts"), "{refused}");
+        assert_eq!(changes(&repo.root).unwrap().conflicts, ["a.txt"]);
+
+        let both = hunks(vec![Take::Current, Take::Incoming]);
+        repo.writer()
+            .resolve("a.txt", &file.revision, &both)
+            .unwrap();
+        assert_eq!(
+            repo.text(),
+            BASE.replace("hai", "HAI hai").replace("tám", "TÁM một")
+        );
+    }
+}
+
+#[test]
+fn kiểu_diff3_và_zdiff3_không_đưa_bản_gốc_vào_kết_quả() {
+    for style in ["diff3", "zdiff3"] {
+        let repo = sized(10);
+        repo.git(&["config", "merge.conflictStyle", style]);
+        repo.merge();
+        assert!(repo.text().contains("\n|||||||||| "), "{style}");
+        let file = conflict(&repo.root, "a.txt").unwrap();
+        assert_eq!(file.hunks.len(), 2, "{style}");
+        let solution = hunks(vec![Take::Both, Take::Incoming]);
+        repo.writer()
+            .resolve("a.txt", &file.revision, &solution)
+            .unwrap();
+        assert_eq!(
+            repo.text(),
+            BASE.replace("hai", "HAI hai\nHAI một")
+                .replace("tám", "TÁM một"),
+            "{style}"
+        );
+    }
+}
+
+#[test]
+fn ví_dụ_dấu_xung_đột_có_sẵn_trong_tệp_không_bị_nhầm_là_xung_đột() {
+    let repo = sized(10);
+    let sample = "<<<<<<< ví dụ\na\n=======\nb\n>>>>>>> ví dụ\n";
+    for branch in ["feat/one", "feat/two"] {
+        repo.git(&["switch", "-q", branch]);
+        repo.commit(&(repo.text() + sample));
+    }
+    repo.merge();
+    let file = conflict(&repo.root, "a.txt").unwrap();
+    assert_eq!(file.hunks.len(), 2);
+    let done = format!("đã sửa tay\n{sample}");
+    fs::write(repo.root.join("a.txt"), &done).unwrap();
+    assert!(conflict(&repo.root, "a.txt").unwrap().hunks.is_empty());
+    repo.writer().stage(&whole()).unwrap();
+    assert_eq!(repo.git(&["show", ":a.txt"]), done.trim_end());
+}
+
+#[test]
+fn dấu_không_có_nhãn_vẫn_là_xung_đột() {
+    let repo = Repo::new();
+    repo.merge();
+    let bare = repo
+        .text()
+        .replace("<<<<<<< HEAD", "<<<<<<<")
+        .replace(">>>>>>> feat/one", ">>>>>>>");
+    fs::write(repo.root.join("a.txt"), bare).unwrap();
+    assert_eq!(conflict(&repo.root, "a.txt").unwrap().hunks.len(), 2);
+    assert!(repo.writer().stage(&whole()).is_err());
+}
+
+#[test]
+fn cỡ_dấu_đổi_sau_khi_merge_thì_dấu_cỡ_mặc_định_vẫn_bị_nhận_ra() {
+    let repo = Repo::new();
+    repo.merge();
+    let place = repo.root.join(".git/info/attributes");
+    fs::write(place, "a.txt conflict-marker-size=10\n").unwrap();
+    assert_eq!(conflict(&repo.root, "a.txt").unwrap().hunks.len(), 2);
+    let refused = repo.writer().stage(&whole()).unwrap_err().to_string();
+    assert!(refused.contains("conflict markers"), "{refused}");
 }
