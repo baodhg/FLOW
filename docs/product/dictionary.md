@@ -522,7 +522,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `InboxItem.kind` | `waiting`, `done`, `failed` hoặc `release` | Bản mới hoặc phiên vừa chuyển sang chờ, xong với mã 0, hoặc lỗi. Phiên người dùng bấm Dừng không sinh mục |
 | `InboxItem.at` | số nguyên | Lúc Desk thấy lần chuyển, mili giây từ mốc Unix |
 | `InboxItem.read` | đúng hoặc sai | Đã đọc |
-| `InboxItem.session` | số nguyên hoặc null | Mã phiên để mở tab; null khi phiên không còn trong danh sách lúc mở lại Desk |
+| `InboxItem.session` | số nguyên hoặc null | Mã phiên để mở tab; null khi phiên không còn trong danh sách lúc mở lại Desk hoặc thuộc Desk khác |
 | `InboxSettings.waiting` | đúng hoặc sai | Có sinh mục khi agent chờ không; mặc định đúng |
 | `InboxSettings.done` | đúng hoặc sai | Có sinh mục khi agent xong không; mặc định đúng |
 | `InboxSettings.failed` | đúng hoặc sai | Có sinh mục khi agent lỗi không; mặc định đúng |

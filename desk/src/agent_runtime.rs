@@ -260,7 +260,11 @@ impl AgentRuntime {
         if knows_every_agent && let Err(error) = self.supervisor.forget_unknown_edits() {
             failures.push(error.to_string());
         }
-        self.inbox.restore();
+        let sessions = self.supervisor.list();
+        self.inbox.restore(&sessions, adopted.held_by_others == 0);
+        if !sessions.is_empty() {
+            self.inbox.follow();
+        }
         failures
     }
 

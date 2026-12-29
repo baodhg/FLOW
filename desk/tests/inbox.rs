@@ -329,3 +329,100 @@ fn mục_tin_mang_hãng_agent_và_tệp_cũ_chưa_có_hãng_vẫn_đọc_đượ
     assert!(state.problems.is_empty());
     Ok(())
 }
+
+#[test]
+fn hai_desk_cùng_ghi_thì_không_mất_mục_và_không_trùng_mã() -> TestResult {
+    let home = Home::new()?;
+    let (one, two) = (home.inbox(), home.inbox());
+    one.observe(&[session(1, "/a", "waiting")]);
+    two.observe(&[session(1, "/b", "exited")]);
+    one.observe(&[session(1, "/a", "exited")]);
+
+    let state = one.state();
+    let places: Vec<&str> = state.items.iter().map(|item| &*item.worktree).collect();
+    assert_eq!(places, ["/a", "/b", "/a"]);
+    let ids: Vec<u64> = state.items.iter().map(|item| item.id).collect();
+    assert_eq!(ids, [1, 2, 3]);
+    let sessions: Vec<_> = state.items.iter().map(|item| item.session).collect();
+    assert_eq!(sessions, [Some(1), None, Some(1)]);
+    let kept = home.kept()?;
+    assert_eq!(kept["items"].as_array().map(Vec::len), Some(3));
+    assert_eq!(kept["items"][1]["session"], 1);
+    Ok(())
+}
+
+#[test]
+fn mục_đã_đọc_ở_desk_này_không_bị_desk_kia_đổi_lại_thành_chưa_đọc() -> TestResult {
+    let home = Home::new()?;
+    home.inbox()
+        .observe(&[session(1, "/a", "exited"), session(2, "/b", "exited")]);
+    let (one, two) = (home.inbox(), home.inbox());
+    one.mark_read(&[1]);
+    two.mark_read(&[2]);
+    let read = |state: InboxState| state.items.iter().map(|item| item.read).collect::<Vec<_>>();
+    assert_eq!(read(two.state()), [true, true]);
+    assert_eq!(read(home.inbox().state()), [true, true]);
+    Ok(())
+}
+
+#[test]
+fn nhiều_desk_ghi_dồn_dập_thì_giữ_đủ_mọi_mục() -> TestResult {
+    let home = Home::new()?;
+    let desks: Vec<Inbox> = (0..4).map(|_| home.inbox()).collect();
+    std::thread::scope(|scope| {
+        for (at, desk) in desks.iter().enumerate() {
+            scope.spawn(move || {
+                for id in 1..=20 {
+                    desk.observe(&[session(id, &format!("/{at}"), "exited")]);
+                }
+            });
+        }
+    });
+    let kept = home.kept()?;
+    let items = kept["items"].as_array().ok_or("no items")?;
+    let ids: std::collections::BTreeSet<_> = items.iter().map(|item| item["id"].as_u64()).collect();
+    assert_eq!((items.len(), ids.len()), (80, 80));
+    assert_eq!(kept["dropped"], 0);
+    Ok(())
+}
+
+#[test]
+fn tệp_hộp_tin_hỏng_khi_desk_đang_mở_thì_không_bị_ghi_đè() -> TestResult {
+    let home = Home::new()?;
+    let inbox = home.inbox();
+    inbox.observe(&[session(1, "/a", "exited")]);
+    fs::write(home.at("inbox.json"), "{ \"items\": [")?;
+    inbox.observe(&[session(2, "/b", "exited")]);
+    let state = inbox.state();
+    assert_eq!(state.items.len(), 2);
+    assert!(state.problems[0].message.contains("broken"));
+    assert_eq!(fs::read_to_string(home.at("inbox.json"))?, "{ \"items\": [");
+    Ok(())
+}
+
+#[test]
+fn mở_lại_desk_thì_chỉ_mục_của_phiên_còn_chạy_mở_được_tab() -> TestResult {
+    let home = Home::new()?;
+    home.inbox()
+        .observe(&[session(1, "/a", "waiting"), session(2, "/b", "exited")]);
+    let sessions = |inbox: &Inbox| {
+        let items = inbox.state().items;
+        items.iter().map(|item| item.session).collect::<Vec<_>>()
+    };
+    let beside = home.inbox();
+    beside.restore(&[], false);
+    beside.mark_read(&[1]);
+    assert_eq!(sessions(&beside), [None, None]);
+    assert_eq!(home.kept()?["items"][0]["session"], 1);
+
+    let alone = home.inbox();
+    alone.restore(&[session(1, "/a", "waiting")], true);
+    assert_eq!(sessions(&alone), [Some(1), None]);
+    alone.mark_read(&[2]);
+    let kept = home.kept()?;
+    assert_eq!(kept["items"][0]["session"], 1);
+    assert_eq!(kept["items"][1]["session"], Value::Null);
+    alone.observe(&[session(1, "/a", "waiting")]);
+    assert_eq!(alone.state().items.len(), 2);
+    Ok(())
+}
