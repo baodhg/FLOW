@@ -221,10 +221,10 @@ fn scrollback_giới_hạn_báo_số_byte_bị_loại() -> TestResult {
     let terminal = supervisor.open(TerminalConfig::new(directory.path()).shell("/bin/sh"))?;
     terminal.write_all(b"printf '0123456789abcdef\\n'\n")?;
     let deadline = Instant::now() + Duration::from_secs(5);
-    while terminal.discarded_bytes() == 0 && Instant::now() < deadline {
+    while terminal.discarded_bytes()? == 0 && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(20));
     }
-    assert!(terminal.discarded_bytes() > 0);
+    assert!(terminal.discarded_bytes()? > 0);
     Ok(())
 }
 
@@ -526,12 +526,12 @@ fn đọc_lại_từ_bản_sao_trả_tiêu_đề_và_phần_cuối_bắt_đầu_
     assert_eq!(first, b"$ run\r\none\r\ntwo\r\nthree\r\n");
     assert!(!whole.rewind()?);
     assert_eq!(read_all(&whole)?, first);
-    assert_eq!(whole.discarded_bytes(), 0);
+    assert_eq!(whole.discarded_bytes()?, 0);
     let cut = open(9)?;
     read_all(&cut)?;
     assert!(cut.rewind()?);
     assert_eq!(read_all(&cut)?, b"$ run\r\nthree\r\n");
-    assert_eq!(cut.discarded_bytes(), 10);
+    assert_eq!(cut.discarded_bytes()?, 10);
     Ok(())
 }
 
@@ -562,7 +562,7 @@ fn terminal_hiện_đủ_đầu_ra_còn_bản_sao_chỉ_giữ_phần_cuối_và_
     }
     assert!(shown.starts_with(b"$ setup\r\nxxx"));
     assert_eq!(shown.len(), 9 + 9003);
-    let copy = terminal.output_copy();
+    let copy = terminal.output_copy()?;
     assert_eq!(copy.bytes.len(), 1000);
     assert!(copy.bytes.ends_with(b"xend"));
     assert_eq!(copy.discarded, 8003);

@@ -130,7 +130,7 @@ fn mọi_thao_tác_của_terminal_đi_qua_được_tiến_trình_giữ_phiên() 
             .try_exit_status()
             .is_ok_and(|status| status.is_some_and(|status| status.exit_code() == 7))
     });
-    assert!(String::from_utf8(terminal.output_copy().bytes)?.contains("36 91"));
+    assert!(String::from_utf8(terminal.output_copy()?.bytes)?.contains("36 91"));
     supervisor.close(terminal.id())?;
     assert!(supervisor.terminal(terminal.id()).is_err());
     assert!(
@@ -138,7 +138,7 @@ fn mọi_thao_tác_của_terminal_đi_qua_được_tiến_trình_giữ_phiên() 
             .try_exit_status()?
             .is_some_and(|status| status.exit_code() == 7)
     );
-    assert!(String::from_utf8(terminal.output_copy().bytes)?.contains("36 91"));
+    assert!(String::from_utf8(terminal.output_copy()?.bytes)?.contains("36 91"));
     assert!(terminal.output_activity().ok_or("no activity")?.closed);
     assert_eq!(terminal.next_output(WAIT)?, None);
     assert!(!terminal.rewind()?);
@@ -185,7 +185,7 @@ fn đầu_ra_lớn_qua_tiến_trình_giữ_phiên_không_mất_và_không_đảo
         assert!(!next.is_empty(), "no output for {WAIT:?}");
         bytes.extend(next);
     }
-    let kept = terminal.discarded_bytes();
+    let kept = terminal.discarded_bytes()?;
     let expected: String = (1..=200_000).map(|line| format!("{line}\n")).collect();
     assert_eq!(bytes.len() as u64 + kept, expected.len() as u64);
     assert!(kept > 0 || bytes == expected.as_bytes());
@@ -399,7 +399,8 @@ fn không_có_desk_thì_shell_đã_thoát_được_bỏ_còn_phiên_cần_giữ_
     assert_eq!(terminal.id(), kept);
     let status = terminal.try_exit_status()?.ok_or("still running")?;
     assert_eq!(status.exit_code(), 4);
-    assert!(String::from_utf8(terminal.output_copy().bytes)?.contains("ended-4"));
+    assert!(String::from_utf8(terminal.output_copy()?.bytes)?.contains("ended-4"));
+    terminal.acknowledge_end()?;
     next.leave()?;
     wait_until("host stopped", || sockets(folder.path()).is_empty());
     Ok(())
@@ -432,10 +433,75 @@ fn phiên_kết_thúc_mà_desk_chưa_kịp_biết_thì_desk_sau_vẫn_nhận_đ�
     assert_eq!(terminal.id(), id);
     let status = terminal.try_exit_status()?.ok_or("still running")?;
     assert_eq!(status.exit_code(), 4);
+    terminal.acknowledge_end()?;
     next.leave()?;
     wait_until("host stopped once the result was seen", || {
         !is_running(host)
     });
+    Ok(())
+}
+
+#[test]
+fn đọc_mã_thoát_chưa_phải_là_đã_nhận_nên_chỉ_bỏ_khi_desk_xác_nhận() -> TestResult {
+    let folder = tempdir()?;
+    let desk = hosted(folder.path())?;
+    let config = TerminalConfig::new(folder.path())
+        .program("/bin/sh", &["-c".into(), "read line; exit 4".into()])
+        .outliving_its_end();
+    let terminal = desk.open(config)?;
+    let host = desk.host_process().ok_or("no host")?;
+    terminal.acknowledge_end()?;
+    terminal.write_all(b"go\n")?;
+    wait_until("the agent ended", || {
+        matches!(terminal.try_exit_status(), Ok(Some(_)))
+    });
+    desk.leave()?;
+    thread::sleep(Duration::from_millis(500));
+
+    let next = hosted(folder.path())?;
+    let adopted = next.adopt()?;
+    let [(terminal, _)] = &adopted.terminals[..] else {
+        return Err("a result nobody confirmed was dropped".into());
+    };
+    let status = terminal.try_exit_status()?.ok_or("still running")?;
+    assert_eq!(status.exit_code(), 4);
+    terminal.acknowledge_end()?;
+    next.leave()?;
+    wait_until("host stopped once the result was confirmed", || {
+        !is_running(host)
+    });
+    Ok(())
+}
+
+#[test]
+fn desk_khác_đã_tiếp_quản_thì_kết_nối_cũ_không_điều_khiển_được_nữa() -> TestResult {
+    let folder = tempdir()?;
+    let desk = hosted(folder.path())?;
+    let id = shell(&desk, &folder)?.id();
+    let [socket] = &sockets(folder.path())[..] else {
+        return Err("expected one socket".into());
+    };
+    let mut old = UnixStream::connect(socket)?;
+    assert!(ask(&mut old, r#"{"do":"list"}"#)?.contains("value"));
+    desk.leave()?;
+    let next = hosted(folder.path())?;
+    let adopted = next.adopt()?;
+    let (terminal, _) = &adopted.terminals[0];
+    let config = r#"{"directory":"/","shell":"/bin/sh","arguments":[],"environment":[],"rows":24,"columns":80,"id":null,"copy_limit":0,"heading":""}"#;
+    for request in [
+        format!(r#"{{"do":"open","config":{config}}}"#),
+        format!(r#"{{"do":"note","id":{id},"note":"old"}}"#),
+        format!(r#"{{"do":"write","id":{id}}}"#),
+        r#"{"do":"service","request":{}}"#.to_owned(),
+        format!(r#"{{"do":"stop","id":{id}}}"#),
+        format!(r#"{{"do":"close","id":{id}}}"#),
+    ] {
+        let answer = ask(&mut old, &request)?;
+        assert!(answer.contains("another FLOW Desk took over"), "{answer}");
+    }
+    assert!(terminal.try_exit_status()?.is_none());
+    terminal.write_all(b"echo still-''mine\n")?;
+    terminal.read_until(b"still-mine", WAIT)?;
     Ok(())
 }
 
@@ -508,6 +574,7 @@ fn tiến_trình_giữ_phiên_bị_sigkill_thì_báo_rõ_dọn_sạch_và_mở_l
         .ok_or("a lost terminal has no status")?;
     assert!(error.to_string().contains("session host"), "{error}");
     assert!(lost.next_output(WAIT).is_err());
+    assert!(lost.output_copy().is_err() && lost.discarded_bytes().is_err());
     supervisor.close(lost.id())?;
     let next = shell(&supervisor, &folder)?;
     next.write_all(b"echo again-''ready\n")?;
@@ -575,7 +642,7 @@ fn đo_độ_trễ_gõ_và_thông_lượng_so_với_chạy_cùng_tiến_trình()
         ))?;
         let started = Instant::now();
         let mut received = 0;
-        while received as u64 + flood.discarded_bytes() < BYTES as u64 {
+        while received as u64 + flood.discarded_bytes()? < BYTES as u64 {
             received += flood.next_output(WAIT)?.ok_or("ended")?.len();
         }
         let speed = BYTES as f64 / started.elapsed().as_secs_f64() / 1024.0 / 1024.0;
@@ -584,7 +651,7 @@ fn đo_độ_trễ_gõ_và_thông_lượng_so_với_chạy_cùng_tiến_trình()
             delays[1000],
             delays[1900],
             delays[1980],
-            flood.discarded_bytes()
+            flood.discarded_bytes()?
         );
     }
     Ok(())

@@ -122,7 +122,10 @@ impl WorktreeCommand {
     }
 
     pub fn copied_output(&self) -> String {
-        let copy = self.terminal.output_copy();
+        let copy = match self.terminal.output_copy() {
+            Ok(copy) => copy,
+            Err(error) => return format!("[the output could not be read: {error}]"),
+        };
         let text: String = String::from_utf8_lossy(&copy.bytes)
             .chars()
             .filter(|character| !character.is_control() || matches!(character, '\n' | '\t'))

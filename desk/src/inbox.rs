@@ -137,6 +137,7 @@ struct State {
     dropped_unsaved: u64,
     release: Option<InboxItem>,
     seen: HashMap<u64, String>,
+    known_ends: HashSet<u64>,
     can_save: bool,
     load_problem: Option<ErrorBody>,
     save_problem: Option<ErrorBody>,
@@ -146,6 +147,13 @@ struct State {
 }
 
 impl State {
+    fn has_unsaved(&self, session: u64) -> bool {
+        self.kept
+            .items
+            .iter()
+            .any(|item| item.session == Some(session) && !self.saved.contains(&item.id))
+    }
+
     fn shown(&self) -> InboxState {
         let problems = [
             &self.load_problem,
@@ -419,6 +427,21 @@ impl Watch {
     }
 
     fn observe(&self, state: &mut State, sessions: &[AgentSessionInfo]) {
+        self.record(state, sessions);
+        state
+            .known_ends
+            .retain(|id| sessions.iter().any(|session| session.id == *id));
+        for session in sessions {
+            if session.exit_code.is_some()
+                && !state.has_unsaved(session.id)
+                && state.known_ends.insert(session.id)
+            {
+                self.supervisor.acknowledge_end(session.id);
+            }
+        }
+    }
+
+    fn record(&self, state: &mut State, sessions: &[AgentSessionInfo]) {
         let entered: Vec<(&AgentSessionInfo, InboxKind)> = sessions
             .iter()
             .filter(|session| {

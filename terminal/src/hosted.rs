@@ -134,7 +134,14 @@ impl HostedTerminal {
         )
     }
 
-    pub(crate) fn output_copy(&self) -> OutputCopy {
+    pub(crate) fn acknowledge_end(&self) -> Result<(), TerminalError> {
+        self.unless_closed(
+            || self.ask(&Request::AcknowledgeEnd { id: self.id }),
+            |_| (),
+        )
+    }
+
+    pub(crate) fn output_copy(&self) -> Result<OutputCopy, TerminalError> {
         self.unless_closed(
             || {
                 self.exchange(&Request::OutputCopy { id: self.id }, &[])
@@ -145,15 +152,13 @@ impl HostedTerminal {
                 discarded: closed.copy.discarded,
             },
         )
-        .unwrap_or_default()
     }
 
-    pub(crate) fn discarded_bytes(&self) -> u64 {
+    pub(crate) fn discarded_bytes(&self) -> Result<u64, TerminalError> {
         self.unless_closed(
             || self.ask(&Request::DiscardedBytes { id: self.id }),
             |closed| closed.replay().discarded,
         )
-        .unwrap_or_default()
     }
 
     pub(crate) fn output_activity(&self) -> Option<OutputActivity> {

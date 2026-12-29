@@ -488,7 +488,7 @@ mod tests {
             assert!(started.elapsed().as_secs() < 20, "the edit never ended");
             std::thread::sleep(std::time::Duration::from_millis(20));
         };
-        let output = terminal.output_copy().bytes;
+        let output = terminal.output_copy().unwrap().bytes;
         assert_eq!(
             status.exit_code(),
             0,

@@ -31,6 +31,7 @@ pub(crate) enum Request {
     Rewind { id: u64 },
     AskToRedraw { id: u64 },
     ExitStatus { id: u64 },
+    AcknowledgeEnd { id: u64 },
     ProcessId { id: u64 },
     ForegroundGroup { id: u64 },
     ForegroundProcess { id: u64 },
@@ -40,6 +41,10 @@ pub(crate) enum Request {
 }
 
 impl Request {
+    pub(crate) fn changes_the_list(&self) -> bool {
+        matches!(self, Self::Open { .. } | Self::Note { .. })
+    }
+
     pub(crate) fn time_limit(&self) -> Option<Duration> {
         matches!(
             self,
@@ -245,6 +250,7 @@ mod tests {
             r#"{"do":"rewind","id":7}"#,
             r#"{"do":"ask_to_redraw","id":7}"#,
             r#"{"do":"exit_status","id":7}"#,
+            r#"{"do":"acknowledge_end","id":7}"#,
             r#"{"do":"process_id","id":7}"#,
             r#"{"do":"foreground_group","id":7}"#,
             r#"{"do":"foreground_process","id":7}"#,

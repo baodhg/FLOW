@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::{LinkedGit, linked_git};
-use flow_terminal::{OutputCopy, TerminalConfig};
+use flow_terminal::{OutputCopy, TerminalConfig, TerminalError};
 
 use crate::agent_launch::AgentDefinition;
 use crate::agent_launch::{Family, Network, StateFolder, home};
@@ -175,11 +175,21 @@ impl AgentSandbox {
     }
 }
 
-pub(crate) fn failure(exit_code: u32, output: impl FnOnce() -> OutputCopy) -> Option<String> {
+pub(crate) fn failure(
+    exit_code: u32,
+    output: impl FnOnce() -> std::result::Result<OutputCopy, TerminalError>,
+) -> Option<String> {
     if !FAILED_EXIT_CODES.contains(&exit_code) {
         return None;
     }
-    let output = output();
+    let output = match output() {
+        Ok(output) => output,
+        Err(error) => {
+            return Some(format!(
+                "the agent ended with exit code {exit_code} and its output could not be read: {error}"
+            ));
+        }
+    };
     if output.discarded > 0 {
         return None;
     }
