@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
+use std::thread;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -84,6 +85,57 @@ enum Direction {
 }
 
 pub fn changes(worktree: &Path) -> Result<Changes> {
+    thread::scope(|scope| {
+        let staged = scope.spawn(|| {
+            let revision = staged_revision(worktree)?;
+            let sides = ["--cached", head_or_empty(worktree)];
+            Result::Ok((
+                revision,
+                diff_between(worktree, "HEAD", "HEAD", &sides, false)?,
+            ))
+        });
+        let unstaged = scope.spawn(|| diff_between(worktree, "index", "index", &[], true));
+        let secrets = scope.spawn(|| exposed_secrets(worktree));
+        let place = placement(worktree)?;
+        let is_pushed = is_pushed(worktree)?;
+        let pending = pending(worktree)?;
+        let rebasing = rebased_branch(worktree);
+        let (revision, staged) = finish(staged)?;
+        Ok(Changes {
+            is_pushed,
+            pending,
+            rebasing,
+            staged_revision: place.conflicts.is_empty().then_some(revision),
+            staged,
+            unstaged: finish(unstaged)?,
+            secrets: finish(secrets)?,
+            branch: place.branch,
+            head: place.head,
+            upstream: place.upstream,
+            ahead: place.ahead,
+            behind: place.behind,
+            conflicts: place.conflicts,
+        })
+    })
+}
+
+fn finish<T>(reading: thread::ScopedJoinHandle<'_, Result<T>>) -> Result<T> {
+    reading
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
+#[derive(Default)]
+struct Placement {
+    branch: Option<String>,
+    head: Option<String>,
+    upstream: Option<String>,
+    ahead: usize,
+    behind: usize,
+    conflicts: Vec<String>,
+}
+
+fn placement(worktree: &Path) -> Result<Placement> {
     let status = read(
         worktree,
         &[
@@ -94,27 +146,7 @@ pub fn changes(worktree: &Path) -> Result<Changes> {
             "-z",
         ],
     )?;
-    let mut found = Changes {
-        branch: None,
-        head: None,
-        upstream: None,
-        ahead: 0,
-        behind: 0,
-        is_pushed: is_pushed(worktree)?,
-        pending: pending(worktree)?,
-        rebasing: rebased_branch(worktree),
-        conflicts: Vec::new(),
-        staged_revision: None,
-        staged: diff_between(
-            worktree,
-            "HEAD",
-            "HEAD",
-            &["--cached", head_or_empty(worktree)],
-            false,
-        )?,
-        unstaged: diff_between(worktree, "index", "index", &[], true)?,
-        secrets: exposed_secrets(worktree)?,
-    };
+    let mut found = Placement::default();
     for entry in status.split_terminator('\0') {
         if let Some(name) = entry.strip_prefix("# branch.head ") {
             found.branch = (name != "(detached)").then(|| name.to_owned());
@@ -133,9 +165,6 @@ pub fn changes(worktree: &Path) -> Result<Changes> {
                 .conflicts
                 .extend(entry.splitn(11, ' ').nth(10).map(str::to_owned));
         }
-    }
-    if found.conflicts.is_empty() {
-        found.staged_revision = Some(staged_revision(worktree)?);
     }
     Ok(found)
 }

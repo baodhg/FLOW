@@ -159,5 +159,17 @@ export function shareDiffReads<T>(load: (worktree: string) => Promise<T>) {
   };
 }
 
+export function shareInTick<T>(load: (worktree: string) => Promise<T>) {
+  const asked = new Map<string, Promise<T>>();
+  return (worktree: string) => {
+    const existing = asked.get(worktree);
+    if (existing) return existing;
+    const request = load(worktree);
+    asked.set(worktree, request);
+    setTimeout(() => asked.delete(worktree));
+    return request;
+  };
+}
+
 export const seenKey = ({ id, path }: Pick<DiffSource, "id" | "path">, key: string) => JSON.stringify([path, id, key]);
 export const isRowSeen = (seen: Record<string, string | undefined>, source: Pick<DiffSource, "id" | "path">, key: string, row: SessionRow) => seen[seenKey(source, key)] === seenMark(row);

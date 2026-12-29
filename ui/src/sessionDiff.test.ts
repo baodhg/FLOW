@@ -234,3 +234,17 @@ test("tệp đã xem hiện lại là chưa xem khi nội dung đổi", () => {
   const guessed = (changed_at: number) => ({ path: "a.ts", status: "modified" as const, sessions: [1], changed_at });
   assert.notEqual(seenMark(guessed(1)), seenMark(guessed(2)));
 });
+
+test("hai khung hỏi cùng lúc thì đọc một lần, hỏi sau thì đọc lại", async () => {
+  const { shareInTick } = await import("./sessionDiff.ts");
+  let reads = 0;
+  const waiting: (() => void)[] = [];
+  const read = shareInTick((worktree: string) => { reads += 1; const turn = reads; return new Promise<string>((done) => waiting.push(() => done(`${worktree} ${turn}`))); });
+  const first = [read("a"), read("a"), read("b")];
+  assert.equal(reads, 2);
+  await new Promise((done) => setTimeout(done, 1));
+  const later = read("a");
+  assert.equal(reads, 3);
+  waiting.forEach((done) => done());
+  assert.deepEqual(await Promise.all([...first, later]), ["a 1", "a 1", "b 2", "a 3"]);
+});
