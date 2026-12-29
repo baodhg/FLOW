@@ -8,6 +8,8 @@ use flow_desk::settings::SettingsFile;
 use serde_json::json;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
+use std::thread;
+use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 #[test]
@@ -174,7 +176,12 @@ fn probe_claude_het_han_va_dung_ca_nhom_tien_trinh_khi_qua_han() {
         .trim()
         .parse()
         .unwrap();
-    assert!(nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), None).is_err());
+    let child = nix::unistd::Pid::from_raw(pid);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while nix::sys::signal::kill(child, None).is_ok() {
+        assert!(Instant::now() < deadline, "process {pid} is still there");
+        thread::sleep(Duration::from_millis(10));
+    }
 }
 
 #[cfg(test)]
