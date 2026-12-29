@@ -1,0 +1,14 @@
+.sd-file > .cl-head { min-height: 36px; background: var(--fl-surface-top); }
+.cl-head b { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.cl-head :is(time, small) { flex: none; color: var(--fl-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.cl-body { max-height: none; overflow-anchor: none; outline: none; user-select: text; -webkit-user-select: text; }
+.cl-body:focus-visible { box-shadow: inset 0 0 0 2px var(--fl-accent); }
+.cl-body > div { padding: 0 16px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.cl-body > [data-kind="group"] { margin-top: 8px; color: var(--fl-accent-ink); font-weight: 700; }
+.cl-body > [data-kind="error"] { background: var(--fl-diff-removed); box-shadow: inset 3px 0 var(--fl-diff-removed-ink); color: var(--fl-diff-removed-ink); font-weight: 600; }
+.cl-body > [data-kind="warning"] { box-shadow: inset 3px 0 var(--fl-git-modified); }
+.cl-body > :is(p, [data-kind="redacted"]) { color: var(--fl-muted); }
+.cl-body > p { margin: 0; padding: 4px 16px; font-family: var(--fl-font); }
+.cl-problem { flex: none; display: flex; align-items: center; gap: 8px; padding-right: 16px; }
+.cl-problem > p { flex: 1; }
+.fl-root .pr-check .fl-icon-button[aria-pressed="true"] { background: var(--fl-accent-soft); color: var(--fl-accent-ink); }

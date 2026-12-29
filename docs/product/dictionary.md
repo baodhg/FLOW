@@ -275,6 +275,12 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `CheckStep.state` | chuỗi | Như `Check.state` |
 | `CheckStep.started_at` | chuỗi hoặc null | Lúc bắt đầu, ISO 8601 |
 | `CheckStep.completed_at` | chuỗi hoặc null | Lúc xong, ISO 8601 |
+| `CheckLog.lines` | danh sách `LogLine` | Tối đa 2.000 dòng, kết thúc không quá 200 dòng sau lỗi cuối cùng |
+| `CheckLog.omitted_before` | số nguyên | Số dòng phía trước không trả về |
+| `CheckLog.omitted_after` | số nguyên | Số dòng phía sau không trả về |
+| `LogLine.kind` | chuỗi | `text`, `group` (tên bước), `warning`, `error` hoặc `redacted` |
+| `LogLine.text` | chuỗi | Chữ của dòng, tối đa 4.000 ký tự; trống khi bị che |
+| `LogLine.omitted` | số nguyên | Số ký tự bị cắt ở cuối dòng |
 | `CommitCheck.commit` | chuỗi | Mã commit đầy đủ, đã push |
 | `CommitCheck.state` | chuỗi | Kết quả CI gộp của commit: `passed`, `failed` hoặc `running`; commit không có CI thì không có trong danh sách |
 | `PullNote.author` | chuỗi hoặc null | Tài khoản GitHub; null khi tài khoản đã xoá |

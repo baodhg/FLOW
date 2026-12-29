@@ -4,6 +4,7 @@ pub mod ask;
 pub mod bench;
 pub mod branch_trail;
 pub mod changed_paths;
+pub mod check_log;
 pub mod commit_draft;
 pub mod context;
 mod declarations;

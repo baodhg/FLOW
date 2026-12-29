@@ -66,6 +66,7 @@
     "allow-create-pull-request",
     "allow-merge-pull-request",
     "allow-open-pull-request",
+    "allow-read-check-log",
     "allow-reveal-file",
     "allow-list-mcp-servers",
     "allow-read-mcp-paste",

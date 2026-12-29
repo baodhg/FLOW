@@ -899,6 +899,19 @@ fn tắt_tự_đọc_ci_thì_lõi_không_hỏi_github() {
 }
 
 #[test]
+fn log_của_check_chỉ_đọc_được_từ_cây_đang_mở() {
+    let desk = Desk::open(None);
+    let page = "https://github.com/chu/kho/actions/runs/1/job/2";
+    let refused = desk
+        .call(
+            "read_check_log",
+            json!({"worktree": "../ngoài", "page": page}),
+        )
+        .unwrap_err();
+    assert!(refused["error"]["message"].is_string(), "{refused}");
+}
+
+#[test]
 fn danh_sách_bàn_giao_chỉ_đọc_repo_git_trong_phạm_vi_đang_mở() {
     let root = TempDir::new().unwrap();
     let project = root.path().join("project");

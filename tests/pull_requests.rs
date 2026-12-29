@@ -6,6 +6,7 @@ use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::process::Command;
 
+use flow_local::check_log::LogKind;
 use flow_local::pull_requests::{CheckState, Forge, MergeMethod, NewPullRequest, PullState};
 use program::install_program;
 use serde_json::{Value, json};
@@ -65,6 +66,12 @@ impl Repo {
         let script = format!(
             "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{home}/args'\ncat > '{home}/input'\ncat '{home}/answer'\necho '{said}' >&2\nexit {exit}\n"
         );
+        install_program(&self.home.join("bin/gh"), &script);
+    }
+
+    fn gh_script(&self, script: &str) {
+        let home = self.home.display();
+        let script = format!("#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{home}/args'\n{script}\n");
         install_program(&self.home.join("bin/gh"), &script);
     }
 
@@ -430,4 +437,115 @@ fn nhận_ra_địa_chỉ_github_và_từ_chối_địa_chỉ_khác() {
     ] {
         assert!(Repo::new(address).with(|_| Ok(())).is_err(), "{address}");
     }
+}
+
+const JOB: &str = "https://github.com/chu/kho/actions/runs/52/job/16";
+
+fn stamped(lines: &[&str]) -> String {
+    let stamped = lines
+        .iter()
+        .map(|line| format!("2026-12-29T11:01:46.8859644Z {line}\r\n"));
+    format!("\u{feff}{}", stamped.collect::<String>())
+}
+
+#[test]
+fn log_của_job_bỏ_dấu_giờ_mã_màu_và_che_dòng_giống_bí_mật() {
+    let repo = Repo::new(ADDRESS);
+    let key = format!("ghp_{}", "a".repeat(20));
+    let log = stamped(&[
+        "##[group]Run cargo test",
+        "\u{1b}[36;1mcargo test\u{1b}[0m",
+        "##[endgroup]",
+        "",
+        &key,
+        "a\u{202e}b\tc",
+        "10%\r100%",
+        "##[warning]sắp hết chỗ",
+        "##[error]Process completed with exit code 101.",
+        "Post job cleanup.",
+    ]);
+    repo.gh(&log, 0, "");
+    let log = repo.with(|forge| forge.job_log(JOB)).unwrap();
+    let shown: Vec<_> = log
+        .lines
+        .iter()
+        .map(|line| (line.kind, &*line.text))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (LogKind::Group, "Run cargo test"),
+            (LogKind::Text, "cargo test"),
+            (LogKind::Text, ""),
+            (LogKind::Redacted, ""),
+            (LogKind::Text, "ab\tc"),
+            (LogKind::Text, "10%"),
+            (LogKind::Text, "100%"),
+            (LogKind::Warning, "sắp hết chỗ"),
+            (LogKind::Error, "Process completed with exit code 101."),
+            (LogKind::Text, "Post job cleanup."),
+        ]
+    );
+    assert_eq!((log.omitted_before, log.omitted_after), (0, 0));
+    let args = fs::read_to_string(repo.home.join("args")).unwrap();
+    assert!(
+        args.contains("--hostname\ngithub.com\nrepos/chu/kho/actions/jobs/16/logs\n"),
+        "{args}"
+    );
+}
+
+#[test]
+fn log_dài_giữ_phần_quanh_lỗi_cuối_và_đếm_phần_bỏ() {
+    let repo = Repo::new(ADDRESS);
+    let mut lines = vec!["trước"; 5000];
+    lines.push("##[error]hỏng");
+    lines.extend(vec!["sau"; 5000]);
+    let long = "x ".repeat(5_000);
+    lines[4999] = &long;
+    repo.gh(&stamped(&lines), 0, "");
+    let log = repo.with(|forge| forge.job_log(JOB)).unwrap();
+    assert!(log.lines.len() <= 2000);
+    let failed = log
+        .lines
+        .iter()
+        .position(|line| line.kind == LogKind::Error)
+        .unwrap();
+    assert!(failed >= 1500);
+    assert_eq!(log.omitted_before + failed, 5000);
+    assert_eq!(
+        log.omitted_before + log.lines.len() + log.omitted_after,
+        10_001
+    );
+    let cut = &log.lines[failed - 1];
+    assert_eq!(cut.text.len() + cut.omitted, 10_000);
+    assert!(cut.omitted > 0);
+}
+
+#[test]
+fn gh_cũ_không_biết_cờ_mã_màu_thì_đọc_lại_không_có_cờ() {
+    let repo = Repo::new(ADDRESS);
+    repo.gh_script(
+        "for flag; do [ \"$flag\" = --allow-escape-sequences ] && { echo 'unknown flag: --allow-escape-sequences' >&2; exit 1; }; done\necho xong",
+    );
+    let log = repo.with(|forge| forge.job_log(JOB)).unwrap();
+    assert_eq!(log.lines[0].text, "xong");
+    repo.gh_script("echo 'gh: Not Found (HTTP 404)' >&2; exit 1");
+    let refused = repo.with(|forge| forge.job_log(JOB)).unwrap_err();
+    assert!(refused.contains("Not Found (HTTP 404)"), "{refused}");
+    assert!(refused.contains("has no log for this job"), "{refused}");
+}
+
+#[test]
+fn chỉ_đọc_log_job_của_đúng_repo() {
+    let repo = Repo::new(ADDRESS);
+    repo.gh_script("echo lộ");
+    for other in [
+        "https://github.com/chu/kho-khac/actions/runs/52/job/16",
+        "https://github.com/chu/kho/actions/runs/52/job/16/../../x",
+        "https://github.com/chu/kho/actions/runs/52/job/",
+        "",
+    ] {
+        assert!(repo.with(|forge| forge.job_log(other)).is_err(), "{other}");
+    }
+    assert!(!repo.home.join("args").exists());
 }
