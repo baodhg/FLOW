@@ -578,7 +578,14 @@ fn stage_commit_bỏ_và_hoàn_tác_chỉ_trong_cây_của_thư_mục_đang_mở
     let id = desk.call("discard_changes", whole("repo")).unwrap();
     assert!(!repo.join("src/new.ts").exists());
     let undo = json!({ "worktree": "repo", "id": id });
-    desk.call("undo_discard", undo.clone()).unwrap();
+    write(&repo, "src/new.ts", "agent\n");
+    let left = desk.call("undo_discard", undo.clone()).unwrap();
+    let reason = "src/new.ts changed after the discard";
+    assert_eq!(left, json!([{ "path": "src/new.ts", "reason": reason }]));
+    assert_eq!(fs::read(repo.join("src/new.ts")).unwrap(), b"agent\n");
+    fs::remove_file(repo.join("src/new.ts")).unwrap();
+    let left = desk.call("undo_discard", undo.clone()).unwrap();
+    assert_eq!(left, json!([]));
     assert_eq!(
         fs::read_to_string(repo.join("src/new.ts")).unwrap(),
         "const n = 2\n"

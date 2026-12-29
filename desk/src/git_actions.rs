@@ -56,7 +56,7 @@ impl Discards {
         id
     }
 
-    fn undo(&self, id: u64, writer: &Writer<'_>, folder: &PathBuf) -> Result<()> {
+    fn undo(&self, id: u64, writer: &Writer<'_>, folder: &PathBuf) -> Result<Vec<UnrestoredFile>> {
         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
         let at = kept
             .iter()
@@ -67,9 +67,23 @@ impl Discards {
                     "this discard can no longer be undone",
                 )
             })?;
-        writer.restore(&kept[at].files)?;
-        kept.remove(at);
-        Ok(())
+        let Err(stuck) = writer.restore(&kept[at].files) else {
+            kept.remove(at);
+            return Ok(Vec::new());
+        };
+        let (files, left) = stuck
+            .files
+            .into_iter()
+            .map(|(file, error)| {
+                let left = UnrestoredFile {
+                    path: file.path.clone(),
+                    reason: reason_of(&error),
+                };
+                (file, left)
+            })
+            .unzip();
+        kept[at].files = files;
+        Ok(left)
     }
 }
 
@@ -81,6 +95,18 @@ pub enum ActionAnswer {
     LosesCommits { commits: usize },
     NewCommits { commits: usize },
     AgentsRunning { agents: Vec<RunningAgent> },
+}
+
+#[derive(Serialize)]
+pub struct UnrestoredFile {
+    pub path: String,
+    pub reason: String,
+}
+
+fn reason_of(error: &Error) -> String {
+    let mut parts = vec![error.to_string()];
+    parts.extend(error.causes());
+    parts.join(": ")
 }
 
 #[derive(Serialize)]
@@ -256,7 +282,11 @@ pub async fn ignore_files<R: Runtime>(
 }
 
 #[tauri::command]
-pub async fn undo_discard<R: Runtime>(worktree: String, id: u64, app: AppHandle<R>) -> Answer<()> {
+pub async fn undo_discard<R: Runtime>(
+    worktree: String,
+    id: u64,
+    app: AppHandle<R>,
+) -> Answer<Vec<UnrestoredFile>> {
     write(
         "undo_discard",
         app,

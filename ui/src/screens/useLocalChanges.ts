@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { commitChanges, discardChanges, draftCommitMessage, failureReason, ignoreFiles, readBranches, readChanges, resolveConflict, runGitAction, stageChanges, stopCommitDraft, undoDiscard, unstageChanges } from "../core";
 import type { Branches, ChangePick, GitAction, LocalChanges, Solution } from "../core";
-import { doingLabel, moreText, restoreOf, sendTo } from "../gitBranches";
+import { afterUndo, doingLabel, moreText, restoreOf, sendTo } from "../gitBranches";
 import { entriesOf } from "../localChanges";
-import type { Restore } from "../gitBranches";
+import type { Undoable } from "../gitBranches";
 import type { ChangeEntry, CommitPlan } from "../localChanges";
 import { landing } from "../partlyDone";
 import { rereadUnsettled, watchChanges } from "../changeWatch";
 import { shareInTick } from "../sessionDiff";
 import { useAnswer } from "./useReview";
 import { t } from "../language";
-
-export type Undoable = { id: number; paths: string[]; isResolve?: boolean } | Restore;
 
 type Needs = "files" | "remote" | "both";
 
@@ -205,8 +203,12 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     undo: () => write(async () => {
       const last = memory.undoables.at(-1);
       if (!last || !latest) return;
-      const undoLast = async () => ("id" in last ? undoDiscard(worktree, last.id) : runGitAction(worktree, last.action, latest.branch, false));
-      await landing<unknown>(undoLast, () => remember({ undoables: memory.undoables.slice(0, -1) }));
+      if ("id" in last) {
+        const { undoables, notice } = afterUndo(memory.undoables, await undoDiscard(worktree, last.id));
+        remember({ undoables });
+        return setRefused(notice);
+      }
+      await landing<unknown>(() => runGitAction(worktree, last.action, latest.branch, false), () => remember({ undoables: memory.undoables.slice(0, -1) }));
     }, undoTurn(memory.undoables.at(-1))),
     commit,
   };

@@ -692,6 +692,27 @@ fn tệp_sửa_cùng_thời_khắc_và_cùng_độ_dài_với_index_vẫn_đư�
 }
 
 #[test]
+fn một_tệp_đã_ghi_lại_thì_hoàn_tác_vẫn_trả_các_tệp_khác_và_nêu_tên_tệp_đó() {
+    let repo = Repo::new();
+    for path in ["a.txt", "b.txt", "c.txt"] {
+        repo.write(path, "đã bỏ\n");
+    }
+    let picks = ["a.txt", "b.txt", "c.txt"].map(|path| repo.whole(path));
+    let kept = repo.writer().discard(&picks).unwrap();
+    repo.write("b.txt", "agent\n");
+    let stuck = repo.writer().restore(&kept).unwrap_err();
+    assert_eq!(stuck.to_string(), "b.txt changed after the discard");
+    let texts = || ["a.txt", "b.txt", "c.txt"].map(|path| repo.text(path));
+    assert_eq!(texts(), ["đã bỏ\n", "agent\n", "đã bỏ\n"]);
+
+    repo.write("a.txt", "sửa sau khi hoàn tác\n");
+    fs::remove_file(repo.root.join("b.txt")).unwrap();
+    let left: Vec<_> = stuck.files.into_iter().map(|(file, _)| file).collect();
+    repo.writer().restore(&left).unwrap();
+    assert_eq!(texts(), ["sửa sau khi hoàn tác\n", "đã bỏ\n", "đã bỏ\n"]);
+}
+
+#[test]
 fn agent_ghi_tệp_đúng_lúc_hoàn_tác_thì_giữ_bản_của_agent() {
     let repo = Repo::new();
     repo.write("a.txt", "đã bỏ\n");

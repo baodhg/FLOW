@@ -1,4 +1,4 @@
-import type { Branches, GitAction, PushTarget } from "./core";
+import type { Branches, GitAction, PushTarget, UnrestoredFile } from "./core";
 import { count } from "./format.ts";
 import { labels, t } from "./language.ts";
 
@@ -52,6 +52,20 @@ export function sendTo(kind: "push" | "sync", known: Pick<Branches, "push_target
 export interface Restore {
   label: string;
   action: GitAction;
+}
+
+export type Undoable = { id: number; paths: string[]; isResolve?: boolean } | Restore;
+
+export function afterUndo(undoables: Undoable[], left: UnrestoredFile[]): { undoables: Undoable[]; notice?: string } {
+  const last = undoables.at(-1);
+  const others = undoables.slice(0, -1);
+  if (!last || !("id" in last) || left.length === 0) return { undoables: others };
+  const restored = last.paths.length - left.length;
+  const reasons = left.map(({ reason }) => reason).join("; ");
+  return {
+    undoables: [{ ...last, paths: left.map(({ path }) => path) }, ...others],
+    notice: restored > 0 ? t("restoredFilesButReasons", { files: t("countFiles", { count: count(restored) }), reasons }) : reasons,
+  };
 }
 
 export const stashName = (message: string) => message.replace(/^(WIP on|On) [^:]+: /, "");

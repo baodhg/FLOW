@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -75,6 +76,18 @@ pub struct Discarded {
     before: Option<Kept>,
     after: Option<String>,
     conflicted_at: Option<String>,
+}
+
+#[derive(Debug)]
+pub struct Unrestored {
+    pub files: Vec<(Discarded, Error)>,
+}
+
+impl fmt::Display for Unrestored {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let reasons = self.files.iter().map(|(_, error)| error.to_string());
+        formatter.write_str(&reasons.collect::<Vec<_>>().join("; "))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -532,7 +545,7 @@ impl<'a> Writer<'a> {
         let Err(stuck) = self.restore(discarded) else {
             return error;
         };
-        let copies = discarded.iter().map(|item| match &item.before {
+        let copies = stuck.files.iter().map(|(item, _)| match &item.before {
             Some(kept) => format!("{} is git blob {}", item.path, kept.blob),
             None => format!("{} was absent", item.path),
         });
@@ -684,23 +697,26 @@ impl<'a> Writer<'a> {
         Error::new(error.code, reason).caused_by(error)
     }
 
-    pub fn restore(&self, discarded: &[Discarded]) -> Result<()> {
-        let check = |item: &Discarded| {
-            self.locate(&item.path)?;
-            if self.fingerprint(&item.path)? == item.after {
-                return Ok(());
-            }
-            Err(changed_after_discard(&item.path))
-        };
-        discarded.iter().try_for_each(check)?;
-        for item in discarded {
-            check(item)?;
-            if let Some(head) = &item.conflicted_at {
-                self.reopen(&item.path, head)?;
-            }
-            self.put_back(&item.path, item.before.as_ref(), item.after.as_deref())?;
+    pub fn restore(&self, discarded: &[Discarded]) -> std::result::Result<(), Unrestored> {
+        let files: Vec<_> = discarded
+            .iter()
+            .filter_map(|item| Some((item.clone(), self.restore_one(item).err()?)))
+            .collect();
+        if files.is_empty() {
+            return Ok(());
         }
-        Ok(())
+        Err(Unrestored { files })
+    }
+
+    fn restore_one(&self, item: &Discarded) -> Result<()> {
+        self.locate(&item.path)?;
+        if self.fingerprint(&item.path)? != item.after {
+            return Err(changed_after_discard(&item.path));
+        }
+        if let Some(head) = &item.conflicted_at {
+            self.reopen(&item.path, head)?;
+        }
+        self.put_back(&item.path, item.before.as_ref(), item.after.as_deref())
     }
 
     fn put_back(&self, path: &str, before: Option<&Kept>, now: Option<&str>) -> Result<()> {
