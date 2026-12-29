@@ -24,12 +24,12 @@ Chưa thử: bản ký bằng Developer ID, đăng xuất khi tiến trình nề
 
 ## Quyết định
 
-Người dùng chọn hướng này và duyệt hai điểm đầu ngày 2026-12-29.
+Người dùng chọn hướng này và duyệt hai điểm đầu ngày 2026-12-29. Cùng ngày người dùng chốt giữ trạng thái hook trong tệp ở điểm 4.
 
 1. Đóng cửa sổ, thoát, cập nhật hoặc lỗi Desk thì agent và terminal chạy tiếp, không hỏi. Menu có thêm "Dừng mọi agent và thoát". Desk vẫn hỏi trước khi thoát nếu còn phiên chờ đến lượt hoặc chờ lệnh setup, vì phiên đó chưa có tiến trình agent.
 2. Quy tắc "Không có daemon" của ADR-0014 và "Không có máy chủ nền" của REQ-009 có một ngoại lệ: tiến trình giữ phiên của Desk. CLI vẫn không để lại tiến trình nào.
 3. Tiến trình giữ phiên là cùng binary với Desk, chạy từ một bản sao app riêng tên FLOW Agents. Desk khởi chạy nó bằng một việc `launchd` tạm thời, không cài mục khởi động cùng máy. Khi FLOW chưa được ký, mỗi bản có mã app riêng để hai bản không giành quyền của nhau.
-4. Nó giữ PTY, trình canh, nơi ghi dòng sửa của từng agent, trạng thái hook và hồ sơ phiên. Tất cả chỉ ở trong RAM. Desk giữ phần còn lại.
+4. Nó giữ PTY, trình canh, nơi ghi dòng sửa của từng agent và hồ sơ phiên. Tất cả chỉ ở trong RAM. Trạng thái hook vẫn nằm trong tệp `agent-hooks.jsonl` quyền `0600` cạnh `settings.json`, để Desk mở lại đọc được tín hiệu agent gửi lúc vắng mặt. Desk làm rỗng tệp khi mở mà không còn agent nào chạy. Desk giữ phần còn lại.
 5. Desk nói chuyện với nó qua Unix socket trong thư mục quyền 0700, không mở cổng mạng. Cả hai đầu kiểm tra người dùng của bên kia. Sandbox của mọi agent chặn thư mục này; không chặn được thì không mở agent.
 6. Mỗi tiến trình giữ phiên có tên socket riêng, không dùng lại. Desk nhận mọi tiến trình chưa có Desk nào giữ. Hai Desk mở cùng lúc dùng hai tiến trình và không thấy phiên của nhau.
 7. Giao thức có số phiên bản và chỉ thêm trường. Liệt kê, nối, gõ, đổi cỡ và dừng giữ nguyên nghĩa, để Desk mới luôn điều khiển được phiên do bản cũ mở.
@@ -47,4 +47,4 @@ Người dùng chọn hướng này và duyệt hai điểm đầu ngày 2026-12
 - Đăng xuất, khởi động lại hoặc tắt máy vẫn dừng mọi phiên, nên Desk vẫn hỏi như [ADR-0015](ADR-0015-unsafe-only-in-quit-crate.md) nếu đang mở.
 - macOS hỏi quyền đọc thư mục cho FLOW Agents riêng với FLOW. Khi chưa ký, mỗi bản mới hỏi lại.
 - Bản sao app tốn thêm dung lượng bằng một binary, khoảng 15 MiB, trên ổ không sao chép kiểu APFS.
-- Làm theo từng PR. Tới khi phần chạy tiếp có trong mã, Desk vẫn dừng mọi phiên khi thoát như ADR-0014.
+- Tệp trạng thái hook tự làm rỗng khi vượt 1 MiB. Nếu việc đó xảy ra lúc Desk vắng mặt, tín hiệu cũ hơn mất và agent chưa gửi tín hiệu mới sẽ hiện trạng thái ước đoán.
