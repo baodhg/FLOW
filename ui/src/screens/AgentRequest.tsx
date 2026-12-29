@@ -6,8 +6,9 @@ import { isRequestShortcut, REQUEST_LIMIT, buildRequestDocument, excerptSource }
 import type { AgentRequest as Request, ContextAttachment } from "../agentWorkflow";
 import { keepPicked, recheckContext } from "../contextFreshness";
 import type { StaleContext } from "../contextFreshness";
+import { withOrigins } from "../contextOrigin";
 import type { AgentSession, BranchStatus, WorktreeChoice } from "../core";
-import { failureReason, readFile, toFailure } from "../core";
+import { failureReason, readChanges, readFile, toFailure } from "../core";
 import { count, sessionNumber } from "../format";
 import { AttachIcon, BranchIcon, Button, CheckIcon, CloseIcon, CopyIcon, FolderIcon, IconButton, SegmentedControl, SendIcon, StatusIcon, TooltipLayer } from "../kit";
 import { RequestDocument } from "./RequestDocument";
@@ -72,6 +73,16 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
     };
   }, []);
 
+  const treeId = tree?.kind === "folder" ? undefined : tree?.id;
+  const readTree = treeId == null ? undefined : async () => (await readChanges(treeId)).data;
+  useEffect(() => {
+    let isCurrent = true;
+    void withOrigins(request.attachments, readTree).then((known) => {
+      if (isCurrent) setAttachments((all) => all.map((item) => (item.origin === undefined && known[request.attachments.indexOf(item)]) || item));
+    });
+    return () => { isCurrent = false; };
+  }, [request.attachments, treeId]);
+
   const report = (reason: unknown) => setProblem(failureReason(reason));
   const finish = () => {
     if (!selected || delivered.current) return;
@@ -99,14 +110,15 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
     setProblem(undefined);
     try {
       const checked = await recheckContext(attachments, async (file) => (await readFile(file)).data.lines);
-      setAttachments(checked.attachments);
+      const sent = await withOrigins(checked.attachments, readTree);
+      setAttachments(sent);
       setStale(checked.stale);
       if (checked.stale.length > 0) {
         setSnapshot(undefined);
         setStatus("ready");
         return;
       }
-      await onSend(selected, buildRequestDocument(instruction, checked.attachments, request.worktree).text);
+      await onSend(selected, buildRequestDocument(instruction, sent, request.worktree).text);
     } catch (reason) {
       setSnapshot(undefined);
       setStatus("ready");

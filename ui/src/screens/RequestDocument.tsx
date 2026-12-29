@@ -19,9 +19,10 @@ export function RequestDocument({ task, excerpts }: Pick<ReturnType<typeof build
   return (
     <article className="aw-document" aria-labelledby="aw-preview-title" tabIndex={0}>
       {instruction}
-      {excerpts.map(({ heading, notice, content, omissions }, index) => (
+      {excerpts.map(({ heading, origin, notice, content, omissions }, index) => (
         <section key={index}>
           <strong>{heading}</strong>
+          {origin && <small>{origin}</small>}
           <small>{notice}</small>
           <pre><code>{content}</code></pre>
           <small>{omissions}</small>

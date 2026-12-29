@@ -706,5 +706,6 @@ requirements:
       - Nội dung đoạn đã đổi thì chưa gửi, hiện bản đã chọn cạnh bản hiện tại để người dùng chọn. Tệp không đọc lại được thì nêu nguyên nhân.
       - Người dùng giữ bản cũ thì bản gửi ghi rõ đoạn đó không còn khớp với tệp.
       - Không thêm kết nối mạng, không ghi thêm tệp.
-      - "Chưa có: mỗi đoạn qua MCP và hộp giao việc nêu cây, nhánh, commit, tệp có thay đổi chưa commit và dấu nội dung; mỗi phần ghi là đọc trực tiếp, do người viết hay do agent khai."
-    evidence: [ui/src/contextFreshness.ts, ui/src/contextFreshness.test.ts, ui/src/screens/StaleContexts.tsx, ui/src/screens/AgentRequest.tsx, ui/src/screens/agentWorkflowScreens.test.ts]
+      - Mỗi đoạn lấy từ tệp trong hộp giao việc nêu cây, nhánh, commit và tệp có thay đổi chưa commit hay không, đọc lại lúc gửi. Thư mục không có Git, danh sách thay đổi bị cắt hoặc lỗi đọc Git đều được nêu.
+      - "Chưa có: mỗi đoạn qua MCP nêu cây, nhánh, commit và tệp có thay đổi chưa commit; dấu nội dung của mỗi đoạn; mỗi phần ghi là đọc trực tiếp, do người viết hay do agent khai."
+    evidence: [ui/src/contextFreshness.ts, ui/src/contextFreshness.test.ts, ui/src/contextOrigin.ts, ui/src/contextOrigin.test.ts, ui/src/screens/StaleContexts.tsx, ui/src/screens/AgentRequest.tsx, ui/src/screens/agentWorkflowScreens.test.ts]
