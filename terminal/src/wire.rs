@@ -2,6 +2,7 @@ use crate::{TerminalConfig, TerminalError, TerminalExitStatus};
 use nix::unistd::{Uid, geteuid};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -33,6 +34,7 @@ pub(crate) enum Request {
     ProcessId { id: u64 },
     ForegroundGroup { id: u64 },
     ForegroundProcess { id: u64 },
+    Service { request: Value },
 }
 
 impl Request {

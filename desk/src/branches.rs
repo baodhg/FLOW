@@ -426,7 +426,12 @@ impl Watch {
         mut known: BTreeMap<String, Verified>,
     ) -> BTreeMap<String, Verified> {
         let impacts = self.supervisor.impacts();
-        let revision = impacts.revision(worktree);
+        let known_or_told = |error| eprintln!("cannot verify who changed files: {error}");
+        let revision = impacts
+            .revision(worktree)
+            .map_err(known_or_told)
+            .ok()
+            .flatten();
         let mut verified = BTreeMap::new();
         for file in files {
             let known = known.remove(&file.path).filter(|known| {
@@ -440,7 +445,10 @@ impl Watch {
                     modified: file.modified,
                     start: start.to_owned(),
                     revision: revision?,
-                    authors: impacts.authors(worktree, &file.path, started),
+                    authors: impacts
+                        .authors(worktree, &file.path, started)
+                        .map_err(known_or_told)
+                        .ok()?,
                 })
             });
             verified.extend(found.map(|found| (file.path.clone(), found)));

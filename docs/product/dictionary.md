@@ -1006,7 +1006,7 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 - **Phiên bản** (`revision`) là số thứ tự tăng từng đơn vị theo đích, bắt đầu từ 1. Khoảng dòng trong `Edit` tính từ 0, không gồm điểm kết thúc. Truy vấn người sửa dùng số dòng tính từ 1.
 - **Luồng thay đổi trực tiếp** (`LiveImpact`) ghép phiên Desk với hội thoại của agent và các đích được phép theo dõi. Hai phiên cùng theo dõi một đích dùng chung mốc nội dung đã xác minh gần nhất.
 - **Phiên Codex qua stdio** (`codex_stdio`) là tùy chọn cho một lần gọi `create_agent_session`. Mặc định là `false`. Khi bật, Desk chạy Codex App Server qua hai đường ống riêng. Terminal hiển thị hội thoại và nhận lệnh cục bộ.
-- **Nhật ký chung theo thư mục** (`SessionImpactRegistry`) giữ chuỗi phiên bản trong RAM của Desk cho các phiên stdio đang mở cùng thư mục. Mỗi phiên có danh sách tệp đăng ký và kết quả xem lại riêng. Trường `lines` là số dòng hiện còn hiệu lực, `history` là các dòng thêm và bỏ của chính phiên đó.
+- **Nhật ký chung theo thư mục** (`SessionImpactRegistry`) giữ chuỗi phiên bản trong RAM của tiến trình giữ phiên cho các phiên stdio đang mở cùng thư mục. Mỗi phiên có danh sách tệp đăng ký và kết quả xem lại riêng. Trường `lines` là số dòng hiện còn hiệu lực, `history` là các dòng thêm và bỏ của chính phiên đó.
 
 ### Thay đổi theo phiên
 

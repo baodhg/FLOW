@@ -19,6 +19,13 @@ pub(super) fn peer(socket: &UnixStream) -> io::Result<u32> {
     u32::try_from(pid).map_err(io::Error::other)
 }
 
+pub(super) fn server() -> u32 {
+    std::env::var(IMPACT_SERVER_VARIABLE)
+        .ok()
+        .and_then(|process| process.parse().ok())
+        .unwrap_or_default()
+}
+
 pub(super) fn authenticate(socket: &UnixStream, expected: u32) -> io::Result<()> {
     if expected == 0 || peer(socket)? != expected {
         return Err(io::Error::new(
@@ -141,11 +148,7 @@ pub(super) struct Connection(Option<UnixStream>);
 impl Link {
     pub(crate) fn connect(root: &Path, folder: &Path) -> io::Result<Self> {
         let mut socket = UnixStream::connect(folder.join("impact"))?;
-        let server = std::env::var(IMPACT_SERVER_VARIABLE)
-            .ok()
-            .and_then(|process| process.parse().ok())
-            .unwrap_or_default();
-        authenticate(&socket, server)?;
+        authenticate(&socket, server())?;
         socket.set_read_timeout(Some(TIMEOUT))?;
         let expected: PathBuf = read(&mut socket)?;
         if expected != root {

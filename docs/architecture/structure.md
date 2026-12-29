@@ -265,8 +265,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/session_impact.rs` | Lấy mốc khi bắt đầu sửa, quản lý nhật ký theo thư mục và nhánh, lọc kết quả theo phiên |
 | `desk/src/session_impact/diff.rs` | Kiểm tra lại bản trên đĩa và commit của nhánh khác, giới hạn và trích dòng theo phiên |
 | `desk/src/session_impact/baseline.rs` | Xác định nội dung trước khi Codex sửa, kể cả khi tệp đã được ghi xong |
-| `desk/src/session_impact/channel.rs` | Kênh Unix giữa Desk và cầu nối, xác thực PID hai chiều |
+| `desk/src/session_impact/channel.rs` | Kênh Unix giữa tiến trình giữ phiên và cầu nối, xác thực PID hai chiều |
 | `desk/src/session_impact/claude.rs` | Kênh Unix theo PTY Claude, kiểm tra phiên và ghép cặp thao tác sửa tệp |
+| `desk/src/session_impact/service.rs` | Yêu cầu và câu trả lời về dòng sửa giữa Desk và tiến trình giữ phiên, vòng đời việc ghi của từng phiên |
 | `desk/src/session_impact/tests.rs` | Thử hai phiên, thay cây, ngắt kết nối và xác thực tiến trình |
 | `desk/src/impact_patch.rs` | Kiểm từng khối thay đổi, phần ngữ cảnh và phần nằm ngoài patch |
 | `desk/src/file_changes.rs` | Gán tệp đã đổi cho phiên agent theo giờ sửa và khoảng agent chạy |
@@ -280,6 +281,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/worktree_command.rs` | Chạy lệnh setup và archive trong PTY riêng: trạng thái, mã thoát, dừng, giới hạn thời gian và bản sao đầu ra |
 | `desk/tests/worktree_setup.rs` | Setup chờ hoặc song song với agent, dừng, đầu ra, duyệt lệnh và archive trước khi xoá |
 | `desk/src/review.rs` | Danh sách worktree để soát, mã worktree tính từ thư mục đang mở |
+| `desk/src/session_host.rs` | Ghép phần giữ terminal và phần ghi dòng sửa thành tiến trình giữ phiên |
 | `desk/src/terminals.rs` | Mở terminal, gửi đầu ra theo nhịp đọc của trang, dừng khi thoát |
 | `desk/tests/config.rs` | Chính sách nội dung, capability và cửa sổ đúng như khai báo |
 | `desk/tests/menu.rs` | Mục thoát trên menu macOS đi qua câu hỏi trước khi đóng; chạy trên luồng chính |

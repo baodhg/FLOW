@@ -24,7 +24,10 @@ enum Change {
     Left,
 }
 
+type Service = dyn Fn(&Supervisor, Value) -> Result<Value, TerminalError> + Send + Sync;
+
 struct Host {
+    service: Box<Service>,
     supervisor: Supervisor,
     is_claimed: AtomicBool,
     changes: Sender<Change>,
@@ -32,7 +35,10 @@ struct Host {
 
 type Answer = Result<(Value, Vec<u8>), TerminalError>;
 
-pub fn host_sessions(supervisor: Supervisor) -> Result<(), TerminalError> {
+pub fn host_sessions(
+    supervisor: Supervisor,
+    service: impl Fn(&Supervisor, Value) -> Result<Value, TerminalError> + Send + Sync + 'static,
+) -> Result<(), TerminalError> {
     let socket = std::env::var_os(HOST_SOCKET_VARIABLE)
         .map(PathBuf::from)
         .ok_or_else(|| TerminalError(format!("{HOST_SOCKET_VARIABLE} is not set")))?;
@@ -41,6 +47,7 @@ pub fn host_sessions(supervisor: Supervisor) -> Result<(), TerminalError> {
     })?;
     let (changes, changed) = channel();
     let host = Arc::new(Host {
+        service: Box::new(service),
         supervisor,
         is_claimed: AtomicBool::new(false),
         changes,
@@ -178,6 +185,7 @@ impl Host {
             Request::ProcessId { id } => value(terminal(id)?.process_id()?),
             Request::ForegroundGroup { id } => value(terminal(id)?.foreground_group()?),
             Request::ForegroundProcess { id } => value(terminal(id)?.foreground_process()?),
+            Request::Service { request } => value((self.service)(&self.supervisor, request)?),
         }
     }
 }

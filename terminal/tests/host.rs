@@ -17,7 +17,9 @@ const CAPACITY: usize = 64 * 1024;
 fn tiến_trình_giữ_phiên_thử_nghiệm() -> TestResult {
     if std::env::var("FLOW_TERMINAL_IS_HOST").is_ok() {
         let guard = helper("trình_canh_thử_nghiệm", "FLOW_TERMINAL_IS_GUARD")?;
-        host_sessions(Supervisor::new(CAPACITY).guarded_by(guard))?;
+        host_sessions(Supervisor::new(CAPACITY).guarded_by(guard), |_, request| {
+            Ok(serde_json::json!({ "process": std::process::id(), "asked": request }))
+        })?;
     }
     Ok(())
 }
@@ -149,6 +151,23 @@ fn mọi_thao_tác_của_terminal_đi_qua_được_tiến_trình_giữ_phiên() 
         .err()
         .ok_or("wrote to a closed terminal")?;
     assert!(refused.to_string().contains("is not open"), "{refused}");
+    Ok(())
+}
+
+#[test]
+fn yêu_cầu_ngoài_terminal_do_tiến_trình_giữ_phiên_trả_lời() -> TestResult {
+    let folder = tempdir()?;
+    let supervisor = hosted(folder.path())?;
+    let answer = supervisor.ask_host(serde_json::json!({ "path": "tệp" }))?;
+    assert_eq!(answer["asked"]["path"], "tệp");
+    assert_eq!(
+        answer["process"],
+        supervisor.host_process().ok_or("no host")?
+    );
+    let error = Supervisor::new(CAPACITY)
+        .ask_host(serde_json::Value::Null)
+        .unwrap_err();
+    assert!(error.to_string().contains("no terminal session host"));
     Ok(())
 }
 

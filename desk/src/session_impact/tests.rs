@@ -282,8 +282,8 @@ fn chuyển_tệp_kèm_sửa_không_nhận_công_dòng_giữ_nguyên() {
         json!([{"path":root.join(PATH),"kind":{"type":"update","move_path":dest},"diff":patch}]);
     assert_eq!(file_event(&mut a, changes, |p| snapshot(&root, p)), Ok(2));
     let report = registry.diff(1, &root).unwrap();
-    assert_eq!(report.files[0].status, Some("renamed"));
-    assert_eq!(report.files[1].status, Some("deleted"));
+    assert_eq!(report.files[0].status.as_deref(), Some("renamed"));
+    assert_eq!(report.files[1].status.as_deref(), Some("deleted"));
     assert_eq!(report.files[0].added, [(1, "ONE".to_owned())]);
     assert_eq!(report.files[1].removed, [(1, "one".to_owned())]);
     assert_eq!(a.review("new.txt", FIRST).unwrap().lines, [1]);
@@ -309,7 +309,7 @@ fn xóa_phải_mất_tệp_và_không_nhầm_với_tệp_trống() {
             assert_eq!(registry.diff(1, &root).unwrap().files[0].removed.len(), 2);
             std::fs::write(root.join(PATH), "").unwrap();
             let file = &registry.diff(1, &root).unwrap().files[0];
-            assert_eq!((file.status, file.outside), (None, 1));
+            assert_eq!((file.status.as_deref(), file.outside), (None, 1));
         }
     }
 }
@@ -392,7 +392,7 @@ fn chuyển_nguyên_tệp_và_tạo_tệp_trống_vẫn_có_trạng_thái_dù_kh
         report
             .files
             .iter()
-            .map(|file| file.status)
+            .map(|file| file.status.as_deref())
             .collect::<Vec<_>>(),
         [Some("added"), Some("renamed"), Some("deleted")]
     );
@@ -466,7 +466,7 @@ fn chuyển_tệp_tự_theo_dòng_còn_thuộc_phiên_và_từ_chối_phiên_kh�
         editor.follow(path, false).unwrap();
         assert_eq!(editor.review(path, moved).unwrap().lines, [2]);
         assert_eq!(editor.registered(path), registered);
-        assert_eq!(file.status, Some("modified"));
+        assert_eq!(file.status.as_deref(), Some("modified"));
         assert_eq!(file.added, [(2, "ONE".into())]);
         std::fs::write(&dest, BASE).unwrap();
         let report = registry.diff(1, &root).unwrap();
@@ -717,12 +717,19 @@ fn codex_tự_đổi_nhánh_giữa_lượt_vẫn_giữ_lịch_sử_của_cả_ha
     codex.change("t2", PATH, "update", bottom, "one\nTWO\n");
     codex.change("t2", "new.txt", "add", "b\n", "b\n");
 
-    let paths = |files: &[diff::FileDiff]| -> Vec<_> {
+    type Shown<'a> = (String, Vec<(usize, String)>, Option<&'a str>);
+    fn paths(files: &[diff::FileDiff]) -> Vec<Shown<'_>> {
         files
             .iter()
-            .map(|file| (file.path.clone(), file.added.clone(), file.status))
+            .map(|file| {
+                (
+                    file.path.clone(),
+                    file.added.clone(),
+                    file.status.as_deref(),
+                )
+            })
             .collect()
-    };
+    }
     let on_a = [
         (
             "new.txt".to_owned(),

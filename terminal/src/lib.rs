@@ -16,6 +16,7 @@ use hosted::HostedTerminal;
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use process_tree::{SESSION_VARIABLE, process_name};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use session::{OutputBuffer, Session};
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -349,6 +350,17 @@ impl Supervisor {
                 prepare(host.folder())?;
                 Ok(Some(host.folder()))
             }
+        }
+    }
+
+    pub fn is_hosted(&self) -> bool {
+        matches!(self.place, Place::Host(_))
+    }
+
+    pub fn ask_host(&self, request: Value) -> Result<Value, TerminalError> {
+        match &self.place {
+            Place::Here { .. } => Err(TerminalError("there is no terminal session host".into())),
+            Place::Host(host) => host.client()?.ask(&Request::Service { request }),
         }
     }
 

@@ -1,3 +1,4 @@
+use super::service::{Authored, Owners};
 use super::{Failure, Group, Joined, Parked, SessionImpactRegistry, State, Target};
 use crate::edit_event::Action;
 use crate::edit_event::MAX_BYTES;
@@ -6,7 +7,8 @@ use crate::live_impact::LiveImpact;
 use flow_local::git::{
     branch_tips, checked_out_branch, committed_text, common_commit, incoming_heads,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -15,7 +17,7 @@ use std::sync::{Arc, Weak};
 const FILE_LIMIT: usize = 200;
 const ROW_LIMIT: usize = 2048;
 
-#[derive(Serialize, Default)]
+#[derive(Serialize, Deserialize, Default)]
 pub struct SessionDiff {
     pub files: Vec<FileDiff>,
     pub omitted: usize,
@@ -25,23 +27,23 @@ pub struct SessionDiff {
     pub branches_omitted: usize,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub struct BranchDiff {
     pub branch: String,
     pub deleted: bool,
     pub files: Vec<FileDiff>,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct MissedEdit {
     pub path: String,
     pub reason: Failure,
 }
 
-#[derive(Serialize, Default)]
+#[derive(Serialize, Deserialize, Default)]
 pub struct FileDiff {
     pub path: String,
-    pub status: Option<&'static str>,
+    pub status: Option<Cow<'static, str>>,
     pub added: Vec<(usize, String)>,
     pub removed: Vec<(usize, String)>,
     pub added_total: usize,
@@ -205,7 +207,7 @@ fn current(
     let merged = merged(state, path);
     let (mut diff, credited) = changes(stream, session, path, text, &merged, budget)?;
     if stream.present(absolute) == Some(text.is_some()) {
-        diff.status = Some(file.status);
+        diff.status = Some(file.status.into());
     } else {
         diff.outside = diff.outside.max(1);
     }
@@ -417,7 +419,7 @@ fn elsewhere(
         let diff = match result {
             Ok((diff, _)) if diff.added_total + diff.removed_total == 0 => continue,
             Ok((diff, credited)) => FileDiff {
-                status: Some(file.status),
+                status: Some(file.status.into()),
                 others: others(state, stream, session, &path, credited),
                 ..diff
             },
@@ -452,12 +454,7 @@ impl SessionImpactRegistry {
         Some(state.revision)
     }
 
-    pub(crate) fn authors(
-        &self,
-        root: &Path,
-        path: &str,
-        started: impl FnOnce() -> Option<Option<String>>,
-    ) -> Option<BTreeSet<u64>> {
+    pub(crate) fn authored(&self, root: &Path, path: &str) -> Option<Authored> {
         let (group, _) = self.group(root).ok()?;
         let target = Target { tree: 1, path };
         {
@@ -478,10 +475,13 @@ impl SessionImpactRegistry {
             let journal = state.stream.journal();
             let found = journal.authors(target, text.as_deref().unwrap_or_default());
             let (base, authors) = found.ok()??;
-            (base, authors)
+            (base.to_string(), authors)
         };
-        let is_whole = started()?.unwrap_or_default() == *base;
-        (is_whole && checked_out_branch(root) == branch).then_some(authors)
+        Some(Authored {
+            base,
+            authors,
+            branch,
+        })
     }
 
     pub(crate) fn edited_paths(&self, trees: &[PathBuf]) -> BTreeSet<String> {
@@ -507,8 +507,8 @@ impl SessionImpactRegistry {
         branch: &str,
         path: &str,
         text: Option<&str>,
-    ) -> BTreeMap<u64, Vec<usize>> {
-        let mut owners = BTreeMap::<u64, Vec<usize>>::new();
+    ) -> Owners {
+        let mut owners = Owners::new();
         let target = Target { tree: 1, path };
         for root in trees {
             let Ok((group, _)) = self.group(root) else {
