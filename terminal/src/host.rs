@@ -1,23 +1,29 @@
 use crate::wire::{
-    Activity, Claimed, Ending, Reply, Request, VERSION, check_same_user, read_environment, receive,
-    send,
+    Activity, Claimed, Ending, Listed, Reply, Request, VERSION, check_same_user, read_environment,
+    receive, send,
 };
-use crate::{Supervisor, TerminalError};
+use crate::{Supervisor, TerminalConfig, TerminalError};
+use nix::errno::Errno;
+use nix::sys::socket::{MsgFlags, recv};
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
+use std::os::fd::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::thread;
 use std::time::Duration;
 
 pub const HOST_SOCKET_VARIABLE: &str = "FLOW_SESSION_HOST_SOCKET";
 const CLAIMED_WITHIN: Duration = Duration::from_secs(30);
+const OBSERVED_EVERY: Duration = Duration::from_secs(1);
+const RELEASE_CHECKED_EVERY: Duration = Duration::from_millis(2);
 
 enum Change {
     Claimed,
@@ -29,8 +35,16 @@ type Service = dyn Fn(&Supervisor, Value) -> Result<Value, TerminalError> + Send
 struct Host {
     service: Box<Service>,
     supervisor: Supervisor,
+    kept: Mutex<BTreeMap<u64, Kept>>,
     is_claimed: AtomicBool,
+    holder: Mutex<Option<UnixStream>>,
+    claims: RwLock<u64>,
     changes: Sender<Change>,
+}
+
+struct Kept {
+    listed: Listed,
+    outlives_its_end: bool,
 }
 
 type Answer = Result<(Value, Vec<u8>), TerminalError>;
@@ -49,7 +63,10 @@ pub fn host_sessions(
     let host = Arc::new(Host {
         service: Box::new(service),
         supervisor,
+        kept: Mutex::default(),
         is_claimed: AtomicBool::new(false),
+        holder: Mutex::default(),
+        claims: RwLock::default(),
         changes,
     });
     let serving = Arc::clone(&host);
@@ -67,9 +84,8 @@ pub fn host_sessions(
             }
         }
     });
-    let mut wait = changed.recv_timeout(CLAIMED_WITHIN).ok();
-    while let Some(Change::Claimed) = wait {
-        wait = changed.recv().ok();
+    if let Ok(Change::Claimed) = changed.recv_timeout(CLAIMED_WITHIN) {
+        while host.outlasts_a_desk(&changed, &socket) {}
     }
     let removed = fs::remove_file(&socket);
     host.supervisor.close_all()?;
@@ -93,15 +109,102 @@ pub(crate) fn unready(socket: &Path) -> PathBuf {
 }
 
 impl Host {
+    fn kept(&self) -> MutexGuard<'_, BTreeMap<u64, Kept>> {
+        self.kept.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn is_running(&self, id: u64) -> bool {
+        self.supervisor
+            .terminal(id)
+            .is_ok_and(|terminal| matches!(terminal.try_exit_status(), Ok(None)))
+    }
+
+    fn outlasts_a_desk(&self, changed: &Receiver<Change>, socket: &Path) -> bool {
+        while let Ok(change) = changed.recv() {
+            if matches!(change, Change::Left) {
+                break;
+            }
+        }
+        let ids: Vec<u64> = self.kept().keys().copied().collect();
+        if !ids.into_iter().any(|id| self.is_running(id)) {
+            return false;
+        }
+        loop {
+            match changed.recv_timeout(OBSERVED_EVERY) {
+                Ok(Change::Claimed) => return true,
+                Ok(Change::Left) => {}
+                Err(RecvTimeoutError::Timeout) => {
+                    self.drop_ended();
+                    if self.kept().is_empty() || !socket.exists() {
+                        return false;
+                    }
+                }
+                Err(RecvTimeoutError::Disconnected) => return false,
+            }
+        }
+    }
+
+    fn drop_ended(&self) {
+        let passing: Vec<u64> = self
+            .kept()
+            .iter()
+            .filter(|(_, kept)| !kept.outlives_its_end)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in passing.into_iter().filter(|id| !self.is_running(*id)) {
+            if let Err(error) = self.close(id) {
+                eprintln!("the session host cannot close terminal {id}: {error}");
+            }
+        }
+    }
+
+    fn close(&self, id: u64) -> Result<(), TerminalError> {
+        self.kept().remove(&id);
+        self.supervisor.close(id)
+    }
+
+    fn open(&self, config: TerminalConfig, environment: &[u8]) -> Result<u64, TerminalError> {
+        let mut listed = Listed {
+            id: 0,
+            note: config.note.clone(),
+            heading: config.heading.clone(),
+        };
+        let outlives_its_end = config.outlives_its_end;
+        let id = self
+            .supervisor
+            .open(config.over(read_environment(environment)))?
+            .id();
+        listed.id = id;
+        self.kept().insert(
+            id,
+            Kept {
+                listed,
+                outlives_its_end,
+            },
+        );
+        Ok(id)
+    }
+
+    fn note(&self, id: u64, note: Value) -> Result<(), TerminalError> {
+        self.kept()
+            .get_mut(&id)
+            .map(|kept| kept.listed.note = note)
+            .ok_or_else(|| TerminalError(format!("terminal {id} is not open")))
+    }
+
     fn serve(&self, mut stream: UnixStream) {
         if let Err(error) = check_same_user(&stream) {
             eprintln!("the session host refused a connection: {error}");
             return;
         }
         let mut holds_claim = false;
+        let mut claim = *self.claims.read().unwrap_or_else(PoisonError::into_inner);
         while let Ok((header, payload)) = receive(&mut stream) {
             let answer = match serde_json::from_slice(&header) {
-                Ok(Request::Claim { version }) => self.claim(version, &mut holds_claim),
+                Ok(Request::Claim { version }) => {
+                    self.claim(version, &stream, &mut claim, &mut holds_claim)
+                }
+                Ok(Request::NextOutput { id, wait_ms }) => self.next_output(id, wait_ms, claim),
                 Ok(request) => self.answer(request, payload),
                 Err(error) => Err(TerminalError(format!(
                     "the session host does not know this request: {error}"
@@ -116,27 +219,62 @@ impl Host {
             }
         }
         if holds_claim {
-            self.is_claimed.store(false, Ordering::Release);
             let _ = self.changes.send(Change::Left);
+            self.is_claimed.store(false, Ordering::Release);
         }
     }
 
-    fn claim(&self, version: u32, holds_claim: &mut bool) -> Answer {
-        if version != VERSION {
-            return Err(TerminalError(format!(
-                "the session host speaks version {VERSION}, not {version}"
-            )));
+    fn take_claim(&self, stream: &UnixStream) -> io::Result<bool> {
+        let mut holder = self.holder.lock().unwrap_or_else(PoisonError::into_inner);
+        while self.is_claimed.swap(true, Ordering::AcqRel) {
+            if !holder.as_ref().is_some_and(is_closed_by_peer) {
+                return Ok(false);
+            }
+            thread::sleep(RELEASE_CHECKED_EVERY);
         }
-        if self.is_claimed.swap(true, Ordering::AcqRel) {
-            return Err(TerminalError(
-                "another FLOW Desk already uses this session host".into(),
-            ));
+        match stream.try_clone() {
+            Ok(stream) => {
+                *holder = Some(stream);
+                Ok(true)
+            }
+            Err(error) => {
+                self.is_claimed.store(false, Ordering::Release);
+                Err(error)
+            }
         }
-        *holds_claim = true;
-        let _ = self.changes.send(Change::Claimed);
+    }
+
+    fn next_output(&self, id: u64, wait_ms: u64, claim: u64) -> Answer {
+        let claims = self.claims.read().unwrap_or_else(PoisonError::into_inner);
+        if *claims != claim {
+            return Err(TerminalError("another FLOW Desk took over".into()));
+        }
+        let output = self
+            .supervisor
+            .terminal(id)?
+            .next_output(Duration::from_millis(wait_ms))?;
+        Ok((output.is_some().into(), output.unwrap_or_default()))
+    }
+
+    fn claim(
+        &self,
+        version: u32,
+        stream: &UnixStream,
+        claim: &mut u64,
+        holds_claim: &mut bool,
+    ) -> Answer {
+        let is_held = version == VERSION && self.take_claim(stream)?;
+        if is_held {
+            *holds_claim = true;
+            let mut claims = self.claims.write().unwrap_or_else(PoisonError::into_inner);
+            *claims += 1;
+            *claim = *claims;
+            let _ = self.changes.send(Change::Claimed);
+        }
         value(Claimed {
             version: VERSION,
             process: std::process::id(),
+            is_held,
         })
     }
 
@@ -153,21 +291,24 @@ impl Host {
     fn answer(&self, request: Request, payload: Vec<u8>) -> Answer {
         let terminal = |id| self.supervisor.terminal(id);
         match request {
-            Request::Claim { .. } => Err(TerminalError("the claim is out of place".into())),
-            Request::Open { config } => value(
-                self.supervisor
-                    .open(config.over(read_environment(&payload)))?
-                    .id(),
-            ),
-            Request::Close { id } => value(self.supervisor.close(id)?),
+            Request::Claim { .. } | Request::NextOutput { .. } => {
+                Err(TerminalError("the request is out of place".into()))
+            }
+            Request::Open { config } => value(self.open(config, &payload)?),
+            Request::Close { id } => value(self.close(id)?),
+            Request::List => {
+                let listed: Vec<_> = self
+                    .kept()
+                    .values()
+                    .map(|kept| kept.listed.clone())
+                    .collect();
+                value(listed)
+            }
+            Request::Note { id, note } => value(self.note(id, note)?),
             Request::Ending { id } => self.ending(id),
             Request::Stop { id } => value(terminal(id)?.close()?),
             Request::Write { id } => value(terminal(id)?.write_all(&payload)?),
             Request::Resize { id, rows, columns } => value(terminal(id)?.resize(rows, columns)?),
-            Request::NextOutput { id, wait_ms } => {
-                let output = terminal(id)?.next_output(Duration::from_millis(wait_ms))?;
-                Ok((output.is_some().into(), output.unwrap_or_default()))
-            }
             Request::OutputCopy { id } => {
                 let copy = terminal(id)?.output_copy();
                 Ok((copy.discarded.into(), copy.bytes))
@@ -188,6 +329,15 @@ impl Host {
             Request::Service { request } => value((self.service)(&self.supervisor, request)?),
         }
     }
+}
+
+fn is_closed_by_peer(stream: &UnixStream) -> bool {
+    let seen = recv(
+        stream.as_raw_fd(),
+        &mut [0],
+        MsgFlags::MSG_PEEK | MsgFlags::MSG_DONTWAIT,
+    );
+    !matches!(seen, Err(Errno::EAGAIN | Errno::EINTR) | Ok(1..))
 }
 
 fn value(value: impl Serialize) -> Answer {

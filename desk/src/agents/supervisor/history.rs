@@ -13,8 +13,8 @@ const MAX_PROFILES: usize = 64;
 const WINDOW: usize = 16;
 const MIN_SAMPLES: usize = 5;
 
-#[derive(PartialEq, Eq)]
-pub(super) struct Profile {
+#[derive(PartialEq, Eq, Clone, serde::Deserialize, serde::Serialize)]
+pub(crate) struct Profile {
     agent: String,
     provider: String,
     program: PathBuf,

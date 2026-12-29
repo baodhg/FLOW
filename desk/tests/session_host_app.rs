@@ -7,7 +7,7 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use flow_desk::session_host::started_by;
+use flow_desk::session_host::{remove_old_apps_of, started_by};
 use flow_terminal::{Supervisor, TerminalConfig};
 use tempfile::{TempDir, tempdir};
 
@@ -121,6 +121,29 @@ fn bản_cài_mở_tiến_trình_giữ_phiên_từ_app_riêng_qua_launchd_rồi_
         jobs().is_ok_and(|jobs| !jobs.contains(&name))
     });
     wait_until("the hosts folder is not empty", || app.left_in_hosts() == 0);
+    Ok(())
+}
+
+#[test]
+fn mở_desk_thì_bỏ_bản_sao_app_cũ_nhưng_giữ_bản_đang_chạy_và_thư_mục_lạ() -> TestResult {
+    let program = fs::read(env!("CARGO_BIN_EXE_flow-desk"))?;
+    let app = Installed::new(&program)?;
+    let supervisor = app.supervisor();
+    shell(&supervisor, app.home.path())?;
+    let copies = app.data().join("agents");
+    let running = fs::read_dir(&copies)?.next().ok_or("no copy")??.path();
+    let (old, unknown, draft) = (
+        copies.join("0123456789abcdef"),
+        copies.join("notes"),
+        copies.join(".0123456789abcdef-1"),
+    );
+    for folder in [&old, &unknown, &draft] {
+        fs::create_dir(folder)?;
+    }
+    fs::write(app.desk(), [program.as_slice(), b"newer"].concat())?;
+    remove_old_apps_of(&app.desk(), &app.data())?;
+    assert!(!old.exists());
+    assert!(running.exists() && unknown.exists() && draft.exists());
     Ok(())
 }
 

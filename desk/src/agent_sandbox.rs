@@ -36,6 +36,11 @@ impl TemporaryFolder {
     pub(crate) fn path(&self) -> &Path {
         &self.0
     }
+
+    pub(crate) fn kept_at(path: PathBuf) -> Self {
+        Self(path)
+    }
+
     fn create() -> Result<Self> {
         let parent = resolved(&std::env::temp_dir())?;
         loop {

@@ -212,7 +212,23 @@ pub fn configure<R: Runtime>(
             #[cfg(target_os = "macos")]
             panel::close_resources,
         ])
-        .setup(|app| Ok(window::open(app.handle())?))
+        .setup(|app| {
+            let failures = restore(app.handle());
+            window::open(app.handle())?;
+            window::report_unread_sessions(app.handle(), &failures);
+            Ok(())
+        })
+}
+
+pub fn restore<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
+    let terminals = app.state::<Terminals>();
+    match terminals.supervisor().adopt() {
+        Ok(adopted) => {
+            terminals.restore(&adopted.terminals);
+            app.state::<agent_runtime::AgentRuntime>().restore(adopted)
+        }
+        Err(error) => vec![format!("cannot look for running sessions: {error}")],
+    }
 }
 
 pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
@@ -230,6 +246,8 @@ pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
         Some(terminals::user_shell()),
         session_host::from_user(data)?,
     );
+    #[cfg(target_os = "macos")]
+    session_host::remove_old_apps(data);
     let app = configure(
         tauri::Builder::default()
             .menu(window::menu)
@@ -298,32 +316,58 @@ pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
             event: WindowEvent::Destroyed,
             ..
         } => on_window_destroyed(app, &label),
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::CloseRequested { api, .. },
+            ..
+        } if label == window::MAIN && quits_with_window(app) && window::must_ask(app) => {
+            api.prevent_close();
+            window::ask_to_quit(app);
+        }
         RunEvent::ExitRequested {
             code: Some(_), api, ..
         } if window::must_ask(app) => {
             api.prevent_exit();
-            window::ask_to_stop(app, window::Leaving::Desk);
+            window::ask_to_quit(app);
         }
-        RunEvent::Exit => stop_sessions(app),
+        RunEvent::Exit => leave_sessions(app),
         _ => {}
     }
 }
 
+#[cfg(target_os = "macos")]
+fn quits_with_window<R: Runtime>(app: &AppHandle<R>) -> bool {
+    !app.state::<monitor::Monitor>().is_running()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn quits_with_window<R: Runtime>(_: &AppHandle<R>) -> bool {
+    true
+}
+
 pub fn on_window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
     if label == window::MAIN {
-        stop_sessions(app);
+        leave_page(app);
     }
 }
 
-fn stop_sessions<R: Runtime>(app: &AppHandle<R>) {
+fn leave_page<R: Runtime>(app: &AppHandle<R>) {
     app.state::<ask::AskSessions>().cancel_all();
     app.state::<git_actions::Drafting>().stop();
+    app.state::<Terminals>().leave_page();
+    let agents = app.state::<agent_runtime::AgentRuntime>();
+    agents.branches.leave_page();
+    agents.inbox.leave_page();
+    app.state::<updates::Updates>().stop(&agents.inbox);
+}
+
+fn leave_sessions<R: Runtime>(app: &AppHandle<R>) {
+    leave_page(app);
     let agents = app.state::<agent_runtime::AgentRuntime>();
     agents.branches.stop();
     agents.inbox.stop();
-    app.state::<updates::Updates>().stop(&agents.inbox);
-    agents.supervisor.stop_all();
-    if let Err(error) = app.state::<Terminals>().close_all() {
+    agents.supervisor.leave();
+    if let Err(error) = app.state::<Terminals>().leave() {
         eprintln!("error: {error}");
     }
 }

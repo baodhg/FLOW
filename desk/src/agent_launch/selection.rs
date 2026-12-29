@@ -62,7 +62,7 @@ impl<'a> Overrides<'a> {
     }
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct Selection {
     pub model: Option<String>,
     pub effort: Option<String>,

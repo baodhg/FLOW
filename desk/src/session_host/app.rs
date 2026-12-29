@@ -23,6 +23,7 @@ const CODESIGN: &str = "/usr/bin/codesign";
 const TOOL_LIMIT: Duration = Duration::from_secs(20);
 const CHECKED_EVERY: Duration = Duration::from_millis(250);
 const KEY_BYTES: usize = 8;
+const DRAFT_KEPT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 const REASON_BYTES: usize = 2000;
 const PLIST_START: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -94,6 +95,14 @@ fn tool(program: &str, arguments: &[&str]) -> io::Result<Finished> {
     )))
 }
 
+fn key_of(binary: &[u8]) -> String {
+    Sha256::digest(binary)
+        .iter()
+        .take(KEY_BYTES)
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 impl AgentsApp {
     pub(super) fn of(desk: &Path, data: &Path) -> Option<Self> {
         let contents = desk.parent()?.parent()?;
@@ -107,12 +116,7 @@ impl AgentsApp {
 
     fn copy(&self) -> io::Result<(PathBuf, String)> {
         let binary = fs::read(&self.desk)?;
-        let digest = Sha256::digest(&binary);
-        let key: String = digest
-            .iter()
-            .take(KEY_BYTES)
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let key = key_of(&binary);
         let identifier = format!("{IDENTIFIER}.{key}");
         let kept = self.copies.join(&key);
         let bundle = format!("{NAME}.app");
@@ -138,6 +142,40 @@ impl AgentsApp {
             return Ok((program, identifier));
         }
         built.map(|()| (program, identifier))
+    }
+
+    pub(super) fn remove_old_copies(&self) -> io::Result<()> {
+        let copies = match fs::read_dir(&self.copies) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            copies => copies?.collect::<io::Result<Vec<_>>>()?,
+        };
+        if copies.len() < 2 {
+            return Ok(());
+        }
+        let own = key_of(&fs::read(&self.desk)?);
+        let jobs = tool(LAUNCHCTL, &["list"])?.stdout;
+        for copy in copies {
+            let name = copy.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            let is_old = match name.strip_prefix('.') {
+                Some(_) => copy
+                    .metadata()?
+                    .modified()?
+                    .elapsed()
+                    .is_ok_and(|age| age > DRAFT_KEPT_FOR),
+                None => {
+                    name.len() == KEY_BYTES * 2
+                        && name != own
+                        && !jobs.contains(&format!("{IDENTIFIER}.{name}."))
+                }
+            };
+            if is_old && copy.file_type()?.is_dir() {
+                fs::remove_dir_all(copy.path())?;
+            }
+        }
+        Ok(())
     }
 
     fn build(&self, bundle: &Path, binary: &[u8], identifier: &str) -> io::Result<()> {

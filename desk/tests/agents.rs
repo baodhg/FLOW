@@ -7,11 +7,12 @@ use std::sync::Arc;
 
 use flow_desk::agent_hooks::{HookEvent, HookStore};
 use flow_desk::agent_launch::AgentDefinition;
-use flow_desk::agent_runtime::WorktreeManager;
+use flow_desk::agent_runtime::{AgentRuntime, WorktreeManager};
 use flow_desk::agents::{AgentRegistry, AgentSupervisor};
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
-use flow_terminal::{Supervisor, guard_sessions};
+use flow_terminal::{Adopted, Supervisor, TerminalConfig, guard_sessions};
+use serde_json::json;
 use tempfile::TempDir;
 
 mod session_host;
@@ -450,15 +451,40 @@ fn trạng_thái_hook_working_không_ghi_đè_tiến_trình_đã_thoát() -> Tes
 }
 
 #[test]
-fn khởi_động_supervisor_xoá_sự_kiện_hook_cũ() -> TestResult {
+fn hồ_sơ_agent_không_đọc_được_thì_báo_và_giữ_nguyên_tệp_của_agent_còn_chạy() -> TestResult {
+    let root = TempDir::new()?;
+    let hook_state = root.path().join("agent-hooks.jsonl");
+    fs::write(&hook_state, "kept\n")?;
+    let pty = Arc::new(Supervisor::new(16 * 1024));
+    let settings = SettingsFile::new(root.path().join("settings.json"));
+    let registry = AgentRegistry::over(settings, SearchPath::inherited());
+    let runtime = AgentRuntime::with_pty(registry, Arc::clone(&pty));
+    let terminal = pty.open(TerminalConfig::new(root.path()).shell("/bin/sh"))?;
+    let failures = runtime.restore(Adopted {
+        terminals: vec![(terminal.clone(), json!({ "agent": { "from": "later" } }))],
+        held_by_others: 0,
+        failures: Vec::new(),
+    });
+    assert_eq!(failures.len(), 1);
+    assert!(failures[0].contains(&terminal.id().to_string()));
+    assert_eq!(fs::read(hook_state)?, b"kept\n");
+    assert!(terminal.try_exit_status()?.is_none());
+    Ok(())
+}
+
+#[test]
+fn mở_desk_không_còn_agent_nào_thì_xoá_sự_kiện_hook_cũ() -> TestResult {
     let root = TempDir::new()?;
     let hook_state = root.path().join("agent-hooks.jsonl");
     fs::write(
         &hook_state,
         "{\"session\":\"old-pid-1\",\"event\":\"waiting\",\"question\":null,\"at_ms\":1}\n",
     )?;
-    let _supervisor =
-        AgentSupervisor::with_hook_state(Arc::new(Supervisor::new(16 * 1024)), hook_state.clone());
+    let pty = Arc::new(Supervisor::new(16 * 1024));
+    let settings = SettingsFile::new(root.path().join("settings.json"));
+    let registry = AgentRegistry::over(settings, SearchPath::inherited());
+    let runtime = AgentRuntime::with_pty(registry, Arc::clone(&pty));
+    assert_eq!(runtime.restore(pty.adopt()?), Vec::<String>::new());
     assert_eq!(fs::read(hook_state)?, b"");
     Ok(())
 }

@@ -341,9 +341,11 @@ pub struct McpServers {
 
 impl McpServers {
     pub fn new(file: SettingsFile, path: SearchPath, home: PathBuf) -> Self {
-        let servers = Self { file, path, home };
-        remove_stale_files(&servers.session_folder());
-        servers
+        Self { file, path, home }
+    }
+
+    pub fn remove_stale_files(&self, kept: &[PathBuf]) {
+        remove_stale_files(&self.session_folder(), kept);
     }
 
     fn session_folder(&self) -> PathBuf {

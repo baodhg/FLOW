@@ -151,8 +151,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `terminal/Cargo.toml` | Khai báo crate PTY cho Desk |
 | `terminal/src/lib.rs` | Mở và đóng terminal, trong cùng tiến trình hoặc qua tiến trình giữ phiên |
 | `terminal/src/session.rs` | Một phiên PTY và scrollback trong bộ nhớ |
-| `terminal/src/host.rs` | Tiến trình giữ phiên: nhận kết nối, trả lời yêu cầu, thoát khi Desk rời đi |
-| `terminal/src/client.rs` | Mở tiến trình giữ phiên và gửi yêu cầu tới nó |
+| `terminal/src/host.rs` | Tiến trình giữ phiên: nhận kết nối, trả lời yêu cầu, sống tiếp khi Desk rời đi và thoát khi hết terminal |
+| `terminal/src/client.rs` | Mở tiến trình giữ phiên hoặc nhận lại tiến trình đang chạy, gửi yêu cầu tới nó |
 | `terminal/src/hosted.rs` | Một terminal nằm ở tiến trình giữ phiên, gồm kết quả cuối sau khi đóng |
 | `terminal/src/launch.rs` | Cách mở tiến trình giữ phiên và mở trực tiếp làm tiến trình con |
 | `terminal/src/wire.rs` | Yêu cầu, câu trả lời và khung tin trên socket |
@@ -215,7 +215,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/menu_bar.rs` | Ba mục CPU, RAM, mạng trên thanh menu macOS |
 | `desk/src/panel.rs` | Mở, đặt chỗ và đóng cửa sổ bảng tài nguyên, kể cả lệnh IPC đóng bảng |
 | `desk/src/lib.rs` | Ghép cấu hình, lệnh và cửa sổ |
-| `desk/src/window.rs` | Mở cửa sổ, menu thoát, câu hỏi trước khi đóng hoặc khi macOS thoát Desk, chặn điều hướng, cửa sổ mới và tải tệp |
+| `desk/src/window.rs` | Mở cửa sổ, menu thoát, câu hỏi trước khi thoát hoặc đăng xuất, cảnh báo phiên không khôi phục được, chặn điều hướng, cửa sổ mới và tải tệp |
 | `desk/src/folder.rs` | Giữ thư mục người dùng đã chọn |
 | `desk/src/updates.rs` | Kiểm tra bản phát hành, so phiên bản và mở đúng trang tag đã kiểm |
 | `desk/src/inbox.rs` | Hộp tin: sinh mục khi phiên agent đổi trạng thái, lưu 200 mục, đọc và ghi phần `inbox` của cài đặt |
@@ -228,6 +228,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/agents/supervisor/lifecycle.rs` | Hợp nhất trạng thái tiến trình và hoạt động từ hook để xác định vòng đời phiên và tính `AgentSessionInfo.health` từ hook và PTY |
 | `desk/src/agents/supervisor/resources.rs` | Đo CPU và bộ nhớ cây tiến trình của phiên agent trên macOS, phát hiện tải cao kéo dài và kết hợp với tín hiệu hoạt động trong `health.runtime` |
 | `desk/src/agents/supervisor/history.rs` | Giữ mẫu thời gian, tính ngưỡng theo cấu hình agent và lưu kết quả tra cứu theo phiên bản lịch sử |
+| `desk/src/agents/supervisor/record.rs` | Hồ sơ phiên agent mà tiến trình giữ phiên giữ hộ, đọc lại khi mở Desk |
 | `desk/src/agents/supervisor/recovery.rs` | Phân loại lỗi mở agent và khuyến nghị kiểm tra phiên từ trạng thái tiến trình, hook và PTY |
 | `desk/src/agents/supervisor.rs` | Vòng đời phiên, PTY, mã phiên từ hook, trạng thái và dừng tiến trình của agent |
 | `desk/src/agents/registry.rs` | Đọc, đổi cài đặt agent và soạn danh sách agent |
@@ -285,12 +286,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/review.rs` | Danh sách worktree để soát, mã worktree tính từ thư mục đang mở |
 | `desk/src/session_host.rs` | Ghép phần giữ terminal và phần ghi dòng sửa thành tiến trình giữ phiên, chọn cách mở nó |
 | `desk/src/session_host/app.rs` | Tạo bản sao app FLOW Agents và chạy nó qua `launchd` trên macOS |
-| `desk/src/terminals.rs` | Mở terminal, gửi đầu ra theo nhịp đọc của trang, dừng khi thoát |
+| `desk/src/terminals.rs` | Mở terminal, gửi đầu ra theo nhịp đọc của trang, nối lại tab khi mở Desk |
 | `desk/tests/config.rs` | Chính sách nội dung, capability và cửa sổ đúng như khai báo |
-| `desk/tests/menu.rs` | Mục thoát trên menu macOS đi qua câu hỏi trước khi đóng; chạy trên luồng chính |
+| `desk/tests/menu.rs` | Mục thoát và mục dừng tất cả trên menu macOS; chạy trên luồng chính |
 | `desk/tests/session_host_app.rs` | Mở và dọn tiến trình giữ phiên từ một bản cài thử qua `launchd` thật |
 | `desk/tests/session_host/mod.rs` | Tiến trình giữ phiên và tiến trình canh dùng chung cho test Desk |
-| `desk/tests/terminals.rs` | Terminal qua IPC: phạm vi thư mục, đầu ra, mã thoát, không còn tiến trình khi Desk đóng hoặc bị buộc thoát |
+| `desk/tests/terminals.rs` | Terminal qua IPC: phạm vi thư mục, đầu ra, mã thoát, sống qua lần đóng cửa sổ và lần Desk bị buộc thoát, không còn tiến trình khi dừng tất cả |
 | `desk/tests/ipc.rs` | Lệnh IPC, phạm vi thư mục, folder thường, worktree và agent |
 | `desk/tests/updates.rs` | Dùng curl và trình mở giả để kiểm giới hạn, lỗi, công tắc, phiên bản và thông báo |
 | `desk/tests/inbox.rs` | Chuỗi trạng thái sinh đúng mục, giới hạn 200, tắt theo loại và worktree, tệp hỏng hoặc không ghi được |

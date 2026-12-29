@@ -1,15 +1,17 @@
+use crate::TerminalError;
 use crate::host::unready;
 use crate::launch::HostLauncher;
-use crate::wire::{Claimed, Request, VERSION, check_same_user, read_reply, receive, send};
-use crate::{TerminalError, lock_error};
+use crate::wire::{Claimed, Listed, Request, VERSION, check_same_user, read_reply, receive, send};
 use serde::de::DeserializeOwned;
 use std::fs;
 use std::io;
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::net::Shutdown;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{DirBuilderExt, FileTypeExt, PermissionsExt};
 use std::os::unix::net::{SocketAddr, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -21,7 +23,7 @@ const NAME_CHARACTERS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 pub(crate) struct HostPlace {
     folder: PathBuf,
     start: Box<HostLauncher>,
-    current: Mutex<Option<Arc<Client>>>,
+    clients: Mutex<Vec<Arc<Client>>>,
 }
 
 pub(crate) struct Client {
@@ -29,7 +31,20 @@ pub(crate) struct Client {
     process: u32,
     idle: Mutex<Vec<UnixStream>>,
     is_gone: AtomicBool,
-    _claim: UnixStream,
+    claim: Mutex<Option<UnixStream>>,
+}
+
+#[derive(Default)]
+pub(crate) struct Found {
+    pub(crate) hosts: Vec<(Arc<Client>, Vec<Listed>)>,
+    pub(crate) held_by_others: usize,
+    pub(crate) failures: Vec<TerminalError>,
+}
+
+enum Claim {
+    Held(Client),
+    Taken,
+    Version(u32),
 }
 
 impl HostPlace {
@@ -37,7 +52,7 @@ impl HostPlace {
         Self {
             folder,
             start,
-            current: Mutex::new(None),
+            clients: Mutex::default(),
         }
     }
 
@@ -45,24 +60,75 @@ impl HostPlace {
         &self.folder
     }
 
-    pub(crate) fn current(&self) -> Option<Arc<Client>> {
-        self.current
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-            .filter(|client| !client.is_gone())
+    fn lock(&self) -> MutexGuard<'_, Vec<Arc<Client>>> {
+        let mut clients = self.clients.lock().unwrap_or_else(PoisonError::into_inner);
+        clients.retain(|client| !client.is_gone());
+        clients
+    }
+
+    pub(crate) fn clients(&self) -> Vec<Arc<Client>> {
+        self.lock().clone()
     }
 
     pub(crate) fn client(&self) -> Result<Arc<Client>, TerminalError> {
-        let mut current = self.current.lock().map_err(lock_error)?;
-        if let Some(client) = current.as_ref().filter(|client| client.answers()) {
+        let mut clients = self.lock();
+        if let Some(client) = clients.iter().find(|client| client.answers()) {
             return Ok(Arc::clone(client));
         }
         let client = Arc::new(self.launch().map_err(|error| {
             TerminalError(format!("cannot start the terminal session host: {error}"))
         })?);
-        *current = Some(Arc::clone(&client));
+        clients.push(Arc::clone(&client));
         Ok(client)
+    }
+
+    pub(crate) fn adopt(&self) -> Result<Found, TerminalError> {
+        let entries = match fs::read_dir(&self.folder) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Found::default()),
+            Err(error) => return Err(error.into()),
+        };
+        let mut sockets = Vec::new();
+        for entry in entries {
+            let entry = entry?;
+            if entry.file_type()?.is_socket() && !entry.file_name().as_bytes().starts_with(b".") {
+                sockets.push(entry.path());
+            }
+        }
+        sockets.sort();
+        let mut clients = self.lock();
+        let mut found = Found::default();
+        for socket in sockets {
+            if clients.iter().any(|client| client.socket == socket) {
+                continue;
+            }
+            match adopt_at(&socket) {
+                Ok(Some((Claim::Held(client), listed))) => {
+                    let client = Arc::new(client);
+                    clients.push(Arc::clone(&client));
+                    found.hosts.push((client, listed));
+                }
+                Ok(Some((Claim::Taken, _))) => found.held_by_others += 1,
+                Ok(Some((Claim::Version(version), _))) => {
+                    found.held_by_others += 1;
+                    found.failures.push(TerminalError(format!(
+                        "it speaks version {version} and this FLOW Desk speaks {VERSION}"
+                    )));
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    found.held_by_others += 1;
+                    found.failures.push(error);
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    pub(crate) fn leave(&self) {
+        for client in self.lock().drain(..) {
+            client.leave();
+        }
     }
 
     fn launch(&self) -> Result<Client, TerminalError> {
@@ -76,7 +142,7 @@ impl HostPlace {
         })?;
         let mut process = (self.start)(&socket)?;
         let deadline = Instant::now() + READY_WITHIN;
-        let claim = loop {
+        let stream = loop {
             match UnixStream::connect(&socket) {
                 Ok(stream) => break stream,
                 Err(error) if Instant::now() >= deadline => {
@@ -91,8 +157,35 @@ impl HostPlace {
             thread::sleep(Duration::from_millis(5));
         };
         process.leave();
-        Client::claim(socket, claim)
+        match Client::claim(socket, stream)? {
+            Claim::Held(client) => Ok(client),
+            Claim::Taken => Err(TerminalError(
+                "another FLOW Desk already uses this session host".into(),
+            )),
+            Claim::Version(version) => Err(TerminalError(format!(
+                "it speaks version {version}, not {VERSION}"
+            ))),
+        }
     }
+}
+
+fn adopt_at(socket: &Path) -> Result<Option<(Claim, Vec<Listed>)>, TerminalError> {
+    let stream = match UnixStream::connect(socket) {
+        Ok(stream) => stream,
+        Err(error) if error.kind() == io::ErrorKind::ConnectionRefused => {
+            fs::remove_file(socket)?;
+            let _ = fs::remove_file(socket.with_extension("log"));
+            return Ok(None);
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    let claim = Client::claim(socket.to_owned(), stream)?;
+    let listed = match &claim {
+        Claim::Held(client) => client.ask(&Request::List)?,
+        _ => Vec::new(),
+    };
+    Ok(Some((claim, listed)))
 }
 
 pub(crate) fn prepare(folder: &Path) -> io::Result<()> {
@@ -117,18 +210,37 @@ fn unique_name() -> String {
 }
 
 impl Client {
-    fn claim(socket: PathBuf, mut stream: UnixStream) -> Result<Self, TerminalError> {
+    fn claim(socket: PathBuf, mut stream: UnixStream) -> Result<Claim, TerminalError> {
         check_same_user(&stream)?;
         stream.set_read_timeout(Some(READY_WITHIN))?;
         send(&mut stream, &Request::Claim { version: VERSION }, &[])?;
         let claimed = read_reply::<Claimed>(&receive(&mut stream)?.0)?;
-        Ok(Self {
+        if claimed.version != VERSION {
+            return Ok(Claim::Version(claimed.version));
+        }
+        if !claimed.is_held {
+            return Ok(Claim::Taken);
+        }
+        Ok(Claim::Held(Self {
             socket,
             process: claimed.process,
             idle: Mutex::default(),
             is_gone: AtomicBool::new(false),
-            _claim: stream,
-        })
+            claim: Mutex::new(Some(stream)),
+        }))
+    }
+
+    fn leave(&self) {
+        self.is_gone.store(true, Ordering::Release);
+        self.idle().clear();
+        let claim = self
+            .claim
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(claim) = claim {
+            let _ = claim.shutdown(Shutdown::Both);
+        }
     }
 
     pub(crate) fn process(&self) -> u32 {
@@ -199,7 +311,7 @@ impl Client {
         Ok(stream)
     }
 
-    fn idle(&self) -> std::sync::MutexGuard<'_, Vec<UnixStream>> {
+    fn idle(&self) -> MutexGuard<'_, Vec<UnixStream>> {
         self.idle.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

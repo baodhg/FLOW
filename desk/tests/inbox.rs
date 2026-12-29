@@ -165,7 +165,7 @@ fn giữ_200_mục_mới_nhất_và_đếm_phần_đã_bỏ() -> TestResult {
 }
 
 #[test]
-fn mở_lại_desk_còn_mục_và_trạng_thái_đã_đọc_nhưng_không_trỏ_vào_phiên_cũ() -> TestResult {
+fn mở_lại_desk_còn_mục_trạng_thái_đã_đọc_và_phiên_của_mục() -> TestResult {
     let home = Home::new()?;
     let inbox = home.inbox();
     inbox.observe(&[session(1, "/a", "exited"), session(2, "/b", "waiting")]);
@@ -177,7 +177,8 @@ fn mở_lại_desk_còn_mục_và_trạng_thái_đã_đọc_nhưng_không_trỏ_
     let state = reopened.state();
     let read: Vec<bool> = state.items.iter().map(|item| item.read).collect();
     assert_eq!(read, [true, false]);
-    assert!(state.items.iter().all(|item| item.session.is_none()));
+    let sessions: Vec<_> = state.items.iter().map(|item| item.session).collect();
+    assert_eq!(sessions, [Some(1), Some(2)]);
     reopened.observe(&[session(1, "/c", "exited")]);
     let ids: Vec<u64> = reopened.state().items.iter().map(|item| item.id).collect();
     assert_eq!(ids, [first, first + 1, first + 2]);

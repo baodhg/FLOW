@@ -6,11 +6,13 @@ use std::time::{Duration, Instant};
 use flow_local::error::{Error, ErrorCode, Result};
 use flow_terminal::{Supervisor, Terminal, TerminalConfig};
 use serde::Serialize;
+use serde_json::{Value, json};
 
 use crate::terminal_config::described;
 
 const COPIED_OUTPUT: usize = 64 * 1024;
 const SHELL: &str = "/bin/sh";
+const NAME: &str = "command";
 const CHECK_INTERVAL: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -64,6 +66,8 @@ impl WorktreeCommand {
         let mut config = described(TerminalConfig::new(folder))
             .program(SHELL, &["-c".to_owned(), command.unwrap_or(":").to_owned()])
             .copying_last(COPIED_OUTPUT)
+            .note(json!({ NAME: {} }))
+            .outliving_its_end()
             .heading(&heading);
         if let Some(path) = path {
             config = config.environment("PATH", path);
@@ -79,6 +83,17 @@ impl WorktreeCommand {
             terminal,
             cut_short: Arc::default(),
         })
+    }
+
+    pub(crate) fn is_noted(note: &Value) -> bool {
+        note.get(NAME).is_some()
+    }
+
+    pub(crate) fn resumed(terminal: Terminal) -> Self {
+        Self {
+            terminal,
+            cut_short: Arc::default(),
+        }
     }
 
     pub fn info(&self) -> WorktreeCommandInfo {

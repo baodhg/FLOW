@@ -16,6 +16,7 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Trạng thái terminal | `TerminalExitStatus` | Mã thoát hoặc tín hiệu kết thúc shell để giao diện hiển thị |
 | Giám sát viên | `Supervisor` | Chủ sở hữu các phiên terminal và dừng chúng khi đóng |
 | Tiến trình giữ phiên | `host_sessions` | Tiến trình riêng giữ PTY của terminal và agent, Desk điều khiển qua Unix socket |
+| Hồ sơ phiên | `AgentRecord` | Thông tin đủ để dựng lại một phiên agent khi mở lại Desk, tiến trình giữ phiên giữ hộ trong RAM |
 | Tiến trình canh | `Guard` | Tiến trình đi kèm tiến trình giữ phiên, dừng các phiên terminal còn sót khi tiến trình đó không còn |
 | Hàng đợi khởi tạo agent | `LaunchQueue` | Giới hạn số lượt đang chuẩn bị mở agent và số yêu cầu chờ trong Desk |
 | Sandbox của agent | `AgentSandbox` | Giới hạn Seatbelt Desk đặt quanh một phiên agent và mọi tiến trình con của nó |
@@ -141,6 +142,10 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `UnreadableRepository.reason` | chuỗi | Lý do không đọc được repo |
 | `BranchRef.name` | chuỗi | Tên nhánh local |
 | `BranchRef.head` | chuỗi | SHA tại HEAD của nhánh local |
+| `ChangedPath.path` | chuỗi | Đường dẫn tệp đã đổi, tính từ worktree; nằm trong hồ sơ phiên |
+| `ChangedPath.status` | như `ChangedFile.status` | Loại thay đổi Git báo |
+| `ChangedPath.is_folder` | đúng hoặc sai | Mục là thư mục |
+| `ChangedPath.modified` | thời điểm hoặc null | Giờ sửa của tệp; null khi tệp không còn |
 | `StartPoint.worktree` | chuỗi | Cây được chụp điểm xuất phát |
 | `StartPoint.branch` | chuỗi hoặc null | Nhánh tại thời điểm chụp, null nếu tách rời |
 | `StartPoint.detached` | đúng hoặc sai | HEAD có tách rời khi chụp hay không |
@@ -500,7 +505,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `InboxItem.kind` | `waiting`, `done`, `failed` hoặc `release` | Bản mới hoặc phiên vừa chuyển sang chờ, xong với mã 0, hoặc lỗi. Phiên người dùng bấm Dừng không sinh mục |
 | `InboxItem.at` | số nguyên | Lúc Desk thấy lần chuyển, mili giây từ mốc Unix |
 | `InboxItem.read` | đúng hoặc sai | Đã đọc |
-| `InboxItem.session` | số nguyên hoặc null | Mã phiên để mở tab; null với mục có từ lần mở Desk trước, vì mã phiên được cấp lại |
+| `InboxItem.session` | số nguyên hoặc null | Mã phiên để mở tab; null khi phiên không còn trong danh sách lúc mở lại Desk |
 | `InboxSettings.waiting` | đúng hoặc sai | Có sinh mục khi agent chờ không; mặc định đúng |
 | `InboxSettings.done` | đúng hoặc sai | Có sinh mục khi agent xong không; mặc định đúng |
 | `InboxSettings.failed` | đúng hoặc sai | Có sinh mục khi agent lỗi không; mặc định đúng |

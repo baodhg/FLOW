@@ -8,7 +8,7 @@ use flow_quit::{Answer, InstallError, Termination};
 use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
 use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
-use tauri::{AppHandle, Manager, Runtime, Url, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager, Runtime, Url, WebviewWindowBuilder};
 
 use crate::agent_launch::Review;
 use crate::agent_runtime::AgentRuntime;
@@ -19,6 +19,7 @@ pub const MAIN: &str = "main";
 const PAGE_SCHEME: &str = "tauri";
 const PAGE_HOST: &str = "localhost";
 pub const QUIT: &str = "app-quit";
+pub const STOP_ALL: &str = "app-stop-all";
 
 #[derive(Default)]
 struct Question {
@@ -54,50 +55,55 @@ impl Departure {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Leaving {
-    Window,
-    Desk,
+    Waiting,
+    Everything,
+    Login,
 }
 
 impl Leaving {
+    fn title(self, language: Language) -> &'static str {
+        match self {
+            Self::Waiting => language.pick("Some agents have not started", "Có agent chưa bắt đầu"),
+            Self::Everything => language.pick("Stop everything and quit?", "Dừng tất cả và thoát?"),
+            Self::Login => language.pick("Agents are running", "Đang có agent chạy"),
+        }
+    }
+
     fn warning(self, language: Language) -> &'static str {
         match self {
-            Self::Window => language.pick(
-                "Closing the window stops every running agent.",
-                "Đóng cửa sổ sẽ dừng tất cả agent đang chạy.",
+            Self::Waiting => language.pick(
+                "Quitting FLOW cancels agents that are queued or waiting for setup, and stops worktree archives. Running agents continue.",
+                "Thoát FLOW sẽ huỷ agent đang xếp hàng hoặc chờ setup, và dừng lệnh archive của worktree. Agent đang chạy vẫn chạy tiếp.",
             ),
-            Self::Desk => language.pick(
-                "Quitting FLOW stops every running agent.",
-                "Thoát FLOW sẽ dừng tất cả agent đang chạy.",
+            Self::Everything => language.pick(
+                "This stops every running agent and terminal.",
+                "Tất cả agent và terminal đang chạy sẽ dừng.",
+            ),
+            Self::Login => language.pick(
+                "Logging out, restarting or shutting down stops every running agent.",
+                "Đăng xuất, khởi động lại hoặc tắt máy sẽ dừng tất cả agent đang chạy.",
             ),
         }
     }
 
     pub fn agreement(self, language: Language) -> &'static str {
         match self {
-            Self::Window => language.pick("Stop and Close", "Dừng và đóng"),
-            Self::Desk => language.pick("Stop and Quit", "Dừng và thoát"),
+            Self::Waiting => language.pick("Cancel Them and Quit", "Huỷ và thoát"),
+            Self::Everything => language.pick("Stop and Quit", "Dừng và thoát"),
+            Self::Login => language.pick("Stop Agents", "Dừng agent"),
         }
     }
 }
 
 pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     for config in &app.config().app.windows {
-        let window = confine(WebviewWindowBuilder::from_config(app, config)?)
+        confine(WebviewWindowBuilder::from_config(app, config)?)
             .on_page_load(|window, page| {
                 if page.event() == PageLoadEvent::Started {
                     on_page_started(window.app_handle());
                 }
             })
             .build()?;
-        let app = app.clone();
-        window.on_window_event(move |event| {
-            if let WindowEvent::CloseRequested { api, .. } = event
-                && app.state::<AgentRuntime>().supervisor.has_running()
-            {
-                api.prevent_close();
-                ask_to_stop(&app, Leaving::Window);
-            }
-        });
     }
     Ok(())
 }
@@ -107,29 +113,35 @@ pub fn on_page_started<R: Runtime>(app: &AppHandle<R>) {
 }
 
 pub fn must_ask<R: Runtime>(app: &AppHandle<R>) -> bool {
-    !app.state::<Departure>().is_agreed.load(Ordering::Relaxed)
-        && app.state::<AgentRuntime>().supervisor.has_running()
+    !has_agreed(app) && app.state::<AgentRuntime>().supervisor.is_waiting()
 }
 
-pub fn ask_to_stop<R: Runtime>(app: &AppHandle<R>, leaving: Leaving) {
-    ask(app, leaving, false);
+fn has_agreed<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.state::<Departure>().is_agreed.load(Ordering::Relaxed)
+}
+
+pub fn ask_to_quit<R: Runtime>(app: &AppHandle<R>) {
+    ask(app, Leaving::Waiting, false);
 }
 
 #[cfg(target_os = "macos")]
 pub fn answer_termination<R: Runtime>(app: &AppHandle<R>, termination: Termination) -> Answer {
-    if !must_ask(app) {
-        return Answer::Now;
-    }
     match termination {
-        Termination::Requested => {
-            ask(app, Leaving::Desk, false);
+        Termination::Requested if must_ask(app) => {
+            ask_to_quit(app);
             Answer::Cancel
         }
-        Termination::SessionEnding => {
-            ask(app, Leaving::Desk, true);
+        Termination::SessionEnding if must_stop_agents(app) => {
+            ask(app, Leaving::Login, true);
             Answer::Later
         }
+        _ => Answer::Now,
     }
+}
+
+#[cfg(target_os = "macos")]
+fn must_stop_agents<R: Runtime>(app: &AppHandle<R>) -> bool {
+    !has_agreed(app) && app.state::<AgentRuntime>().supervisor.has_running()
 }
 
 fn ask<R: Runtime>(app: &AppHandle<R>, leaving: Leaving, is_awaited: bool) {
@@ -146,15 +158,27 @@ fn ask<R: Runtime>(app: &AppHandle<R>, leaving: Leaving, is_awaited: bool) {
         let is_agreed =
             question.show() == MessageDialogResult::Custom(leaving.agreement(language).into());
         if is_agreed {
-            app.state::<AgentRuntime>().supervisor.stop_all();
+            stop(&app, leaving);
         }
         if app.state::<Departure>().finish() {
-            reply_to_system(&app, is_agreed);
+            answer_system(&app, is_agreed);
         } else if is_agreed {
-            leave(&app, leaving);
+            quit(&app);
         }
     });
 }
+
+#[cfg(target_os = "macos")]
+fn answer_system<R: Runtime>(app: &AppHandle<R>, is_agreed: bool) {
+    if is_agreed && must_stop_agents(app) {
+        ask(app, Leaving::Login, true);
+    } else {
+        reply_to_system(app, is_agreed);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn answer_system<R: Runtime>(_: &AppHandle<R>, _: bool) {}
 
 #[cfg(target_os = "macos")]
 fn reply_to_system<R: Runtime>(app: &AppHandle<R>, is_agreed: bool) {
@@ -170,9 +194,6 @@ fn reply_to_system<R: Runtime>(app: &AppHandle<R>, is_agreed: bool) {
         eprintln!("cannot answer the system: {error}");
     }
 }
-
-#[cfg(not(target_os = "macos"))]
-fn reply_to_system<R: Runtime>(_: &AppHandle<R>, _: bool) {}
 
 #[cfg(target_os = "macos")]
 pub fn install_quit_question<R: Runtime>(app: &AppHandle<R>) {
@@ -193,30 +214,57 @@ pub fn unprotected_warning<R: Runtime>(
 ) -> MessageDialog {
     let warning = MessageDialog::new()
         .set_level(MessageLevel::Warning)
-        .set_title(language.pick("FLOW cannot ask when you quit from the Dock", "FLOW không hỏi được khi thoát từ Dock"))
+        .set_title(language.pick("FLOW cannot ask before you log out", "FLOW không hỏi được trước khi đăng xuất"))
         .set_description(language.pick(
-            format!("Quitting from the Dock, logging out or shutting down stops running agents without asking. ⌘Q and closing the window still ask.\n\nCause: {error}"),
-            format!("Thoát từ Dock, đăng xuất hoặc tắt máy sẽ dừng agent đang chạy mà không hỏi. ⌘Q và đóng cửa sổ vẫn hỏi.\n\nNguyên nhân: {error}"),
+            format!("Logging out, restarting or shutting down stops running agents without asking. Quitting from the Dock cancels agents that have not started without asking; ⌘Q still asks.\n\nCause: {error}"),
+            format!("Đăng xuất, khởi động lại hoặc tắt máy sẽ dừng agent đang chạy mà không hỏi. Thoát từ Dock sẽ huỷ agent chưa bắt đầu mà không hỏi; ⌘Q vẫn hỏi.\n\nNguyên nhân: {error}"),
         ))
         .set_buttons(MessageButtons::OkCustom(language.pick("Got It", "Đã hiểu").into()));
     over_main(app, warning)
 }
 
-pub fn leave<R: Runtime>(app: &AppHandle<R>, leaving: Leaving) {
-    app.state::<AgentRuntime>().supervisor.stop_all();
+pub fn stop<R: Runtime>(app: &AppHandle<R>, leaving: Leaving) {
+    let agents = app.state::<AgentRuntime>();
     match leaving {
-        Leaving::Window => {
-            if let Some(window) = app.get_webview_window(MAIN)
-                && let Err(error) = window.destroy()
-            {
-                eprintln!("cannot close the FLOW window: {error}");
+        Leaving::Waiting => agents.supervisor.stop_waiting(),
+        Leaving::Login => agents.supervisor.stop_all(),
+        Leaving::Everything => {
+            agents.supervisor.stop_all();
+            if let Err(error) = app.state::<Terminals>().close_all() {
+                eprintln!("error: {error}");
             }
         }
-        Leaving::Desk => {
-            app.state::<Departure>().agree();
-            app.exit(0);
-        }
     }
+}
+
+fn quit<R: Runtime>(app: &AppHandle<R>) {
+    app.state::<Departure>().agree();
+    app.exit(0);
+}
+
+pub fn report_unread_sessions<R: Runtime>(app: &AppHandle<R>, failures: &[String]) {
+    if failures.is_empty() {
+        return;
+    }
+    let warning = unread_warning(app, failures, Language::of(app));
+    thread::spawn(move || warning.show());
+}
+
+pub fn unread_warning<R: Runtime>(
+    app: &AppHandle<R>,
+    failures: &[String],
+    language: Language,
+) -> MessageDialog {
+    let causes = failures.join("\n");
+    let warning = MessageDialog::new()
+        .set_level(MessageLevel::Warning)
+        .set_title(language.pick("Some sessions could not be restored", "Có phiên không khôi phục được"))
+        .set_description(language.pick(
+            format!("They may still be running without a tab in FLOW.\n\nCause: {causes}"),
+            format!("Các phiên này có thể vẫn đang chạy mà không có tab trong FLOW.\n\nNguyên nhân: {causes}"),
+        ))
+        .set_buttons(MessageButtons::OkCustom(language.pick("Got It", "Đã hiểu").into()));
+    over_main(app, warning)
 }
 
 pub fn stop_question<R: Runtime>(
@@ -225,7 +273,7 @@ pub fn stop_question<R: Runtime>(
     language: Language,
 ) -> MessageDialog {
     let question = MessageDialog::new()
-        .set_title(language.pick("Agents are running", "Đang có agent chạy"))
+        .set_title(leaving.title(language))
         .set_description(leaving.warning(language))
         .set_buttons(MessageButtons::OkCancelCustom(
             leaving.agreement(language).into(),
@@ -312,6 +360,13 @@ pub fn menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             true,
             Some("CmdOrCtrl+Q"),
         )?)?;
+        application.append(&MenuItem::with_id(
+            app,
+            STOP_ALL,
+            "Stop All Agents and Quit",
+            true,
+            Some("CmdOrCtrl+Alt+Q"),
+        )?)?;
     }
     Ok(menu)
 }
@@ -319,6 +374,8 @@ pub fn menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 pub fn on_menu<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     if event.id() == QUIT {
         app.exit(0);
+    } else if event.id() == STOP_ALL {
+        ask(app, Leaving::Everything, false);
     }
 }
 

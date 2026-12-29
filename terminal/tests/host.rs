@@ -211,7 +211,12 @@ fn chỉ_chủ_máy_vào_được_thư_mục_và_chỉ_một_desk_giữ_được
     };
     let mut second = UnixStream::connect(socket)?;
     let answer = ask(&mut second, r#"{"do":"claim","version":1}"#)?;
-    assert!(answer.contains("another FLOW Desk"), "{answer}");
+    assert!(answer.contains(r#""is_held":false"#), "{answer}");
+    let answer = ask(&mut second, r#"{"do":"claim","version":2}"#)?;
+    assert!(answer.contains(r#""version":1"#), "{answer}");
+    let other = hosted(folder.path())?;
+    let adopted = other.adopt()?;
+    assert_eq!((adopted.terminals.len(), adopted.held_by_others), (0, 1));
     let answer = ask(&mut second, r#"{"do":"added_in_a_later_version"}"#)?;
     assert!(answer.contains("does not know"), "{answer}");
     drop(second);
@@ -244,22 +249,160 @@ fn thả_supervisor_thì_tiến_trình_giữ_phiên_dừng_mọi_terminal_rồi_
     Ok(())
 }
 
-#[test]
-fn desk_bị_sigkill_thì_không_còn_terminal_và_tiến_trình_giữ_phiên() -> TestResult {
-    let folder = tempdir()?;
+fn killed_desk(folder: &Path) -> Result<(u32, u32), Box<dyn std::error::Error>> {
     let mut desk = helper("desk_thử_nghiệm", "FLOW_TERMINAL_IS_DESK")?
-        .env("FLOW_TERMINAL_DESK_FOLDER", folder.path())
+        .env("FLOW_TERMINAL_DESK_FOLDER", folder)
         .spawn()?;
-    let marker = folder.path().join("pids");
+    let marker = folder.join("pids");
     wait_until("desk ready", || marker.exists());
     let pids: Vec<u32> = std::fs::read_to_string(&marker)?
         .split_whitespace()
         .map(str::parse)
         .collect::<Result<_, _>>()?;
-    assert!(pids.iter().all(|pid| is_running(*pid)));
     desk.kill()?;
     desk.wait()?;
-    wait_until("all stopped", || !pids.iter().any(|pid| is_running(*pid)));
+    let [shell, host] = pids[..] else {
+        return Err("expected two processes".into());
+    };
+    Ok((shell, host))
+}
+
+#[test]
+fn desk_rời_đi_là_desk_sau_nhận_được_ngay_không_mất_phiên_nào() -> TestResult {
+    let folder = tempdir()?;
+    let mut desk = hosted(folder.path())?;
+    let id = shell(&desk, &folder)?.id();
+    for turn in 0..200 {
+        desk.leave()?;
+        desk = hosted(folder.path())?;
+        let adopted = desk.adopt()?;
+        assert_eq!(adopted.held_by_others, 0, "{turn} {:?}", adopted.failures);
+        assert_eq!(adopted.terminals[0].0.id(), id, "turn {turn}");
+    }
+    Ok(())
+}
+
+#[test]
+fn desk_bị_sigkill_thì_terminal_chạy_tiếp_và_desk_sau_nối_lại_đúng_phiên() -> TestResult {
+    let folder = tempdir()?;
+    let (shell, host) = killed_desk(folder.path())?;
+    thread::sleep(Duration::from_millis(1500));
+    assert!(is_running(shell) && is_running(host));
+    let supervisor = hosted(folder.path())?;
+    let adopted = supervisor.adopt()?;
+    assert!(adopted.failures.is_empty(), "{:?}", adopted.failures);
+    let [(terminal, note)] = &adopted.terminals[..] else {
+        return Err("expected one terminal".into());
+    };
+    assert_eq!(note["name"], "phiên cũ");
+    assert_eq!(terminal.process_id()?, shell);
+    assert_eq!(supervisor.host_process(), Some(host));
+    terminal.rewind()?;
+    terminal.read_until(b"before-the-end", WAIT)?;
+    terminal.write_all(b"echo $KEPT-value\n")?;
+    terminal.read_until(b"shell-value", WAIT)?;
+    let next = self::shell(&supervisor, &folder)?;
+    assert!(next.id() > terminal.id());
+    assert_eq!(supervisor.host_process(), Some(host));
+    drop(supervisor);
+    wait_until("all stopped", || !is_running(shell) && !is_running(host));
+    Ok(())
+}
+
+#[test]
+fn rời_đi_rồi_quay_lại_thì_hồ_sơ_mới_nhất_còn_nguyên_và_nhận_được_hai_tiến_trình() -> TestResult {
+    let folder = tempdir()?;
+    let note = |text: &str| serde_json::json!({ "name": text });
+    let desks = [hosted(folder.path())?, hosted(folder.path())?];
+    let mut ids = Vec::new();
+    for desk in &desks {
+        let config = TerminalConfig::new(folder.path()).shell("/bin/sh");
+        let terminal = desk.open(config.note(note("đầu")))?;
+        desk.note(terminal.id(), note("sau"))?;
+        ids.push(terminal.id());
+        desk.leave()?;
+        desk.leave()?;
+        assert!(terminal.next_output(WAIT).is_err());
+        assert!(desk.terminal(terminal.id()).is_err());
+    }
+    drop(desks);
+    let desk = hosted(folder.path())?;
+    let adopted = desk.adopt()?;
+    let mut found: Vec<_> = adopted
+        .terminals
+        .iter()
+        .map(|(terminal, note)| (terminal.id(), note["name"].clone()))
+        .collect();
+    found.sort_by_key(|(id, _)| *id);
+    let expected: Vec<_> = ids.iter().map(|id| (*id, "sau".into())).collect();
+    assert_eq!(found, expected);
+    assert!(desk.adopt()?.terminals.is_empty());
+    let request = serde_json::json!("ai");
+    let answers = desk.ask_every_host(&request)?;
+    assert_ne!(answers[0]["process"], answers[1]["process"]);
+    for id in ids {
+        assert_eq!(desk.ask_host_of(id, request.clone())?["asked"], "ai");
+        desk.close(id)?;
+    }
+    drop(desk);
+    wait_until("hosts stopped", || sockets(folder.path()).is_empty());
+    Ok(())
+}
+
+#[test]
+fn không_có_desk_thì_shell_đã_thoát_được_bỏ_còn_phiên_cần_giữ_vẫn_có_mã_thoát() -> TestResult {
+    let folder = tempdir()?;
+    let desk = hosted(folder.path())?;
+    let ending = |code: u8| {
+        let script = format!("sleep 0.5; echo ended-{code}; exit {code}");
+        TerminalConfig::new(folder.path())
+            .program("/bin/sh", &["-c".into(), script])
+            .copying_last(4096)
+    };
+    desk.open(ending(3))?;
+    let kept = desk.open(ending(4).outliving_its_end())?.id();
+    desk.leave()?;
+    thread::sleep(Duration::from_millis(2500));
+    let next = hosted(folder.path())?;
+    let adopted = next.adopt()?;
+    let [(terminal, _)] = &adopted.terminals[..] else {
+        return Err("expected only the kept terminal".into());
+    };
+    assert_eq!(terminal.id(), kept);
+    let status = terminal.try_exit_status()?.ok_or("still running")?;
+    assert_eq!(status.exit_code(), 4);
+    assert!(String::from_utf8(terminal.output_copy().bytes)?.contains("ended-4"));
+    next.leave()?;
+    wait_until("host stopped", || sockets(folder.path()).is_empty());
+    Ok(())
+}
+
+#[test]
+fn hết_terminal_hoặc_không_ai_tới_được_nữa_thì_tiến_trình_giữ_phiên_tự_thoát() -> TestResult {
+    let folder = tempdir()?;
+    let desk = hosted(folder.path())?;
+    let host = {
+        let terminal = shell(&desk, &folder)?;
+        terminal.write_all(b"sleep 0.5; exit\n")?;
+        desk.host_process().ok_or("no host")?
+    };
+    desk.leave()?;
+    wait_until("the empty host stopped", || !is_running(host));
+
+    let desk = hosted(folder.path())?;
+    let pid = shell(&desk, &folder)?.process_id()?;
+    let host = desk.host_process().ok_or("no host")?;
+    desk.leave()?;
+    std::fs::remove_file(&sockets(folder.path())[0])?;
+    wait_until("the unreachable host stopped", || {
+        !is_running(host) && !is_running(pid)
+    });
+
+    let stale = folder.path().join("hosts/stale");
+    drop(std::os::unix::net::UnixListener::bind(&stale)?);
+    let adopted = hosted(folder.path())?.adopt()?;
+    assert!(adopted.failures.is_empty() && adopted.held_by_others == 0);
+    assert!(!stale.exists());
     Ok(())
 }
 
@@ -270,7 +413,14 @@ fn desk_thử_nghiệm() -> TestResult {
     }
     let folder = PathBuf::from(std::env::var("FLOW_TERMINAL_DESK_FOLDER")?);
     let supervisor = hosted(&folder)?;
-    let terminal = supervisor.open(TerminalConfig::new(&folder).shell("/bin/sh"))?;
+    let terminal = supervisor.open(
+        TerminalConfig::new(&folder)
+            .shell("/bin/sh")
+            .copying_last(4096)
+            .note(serde_json::json!({ "name": "phiên cũ" })),
+    )?;
+    terminal.write_all(b"KEPT=shell; echo before-the-''end\n")?;
+    terminal.read_until(b"before-the-end", WAIT)?;
     let host = supervisor.host_process().ok_or("no host")?;
     let unready = folder.join("pids.new");
     std::fs::write(&unready, format!("{} {host}", terminal.process_id()?))?;

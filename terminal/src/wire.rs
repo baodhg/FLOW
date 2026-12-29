@@ -35,6 +35,8 @@ pub(crate) enum Request {
     ForegroundGroup { id: u64 },
     ForegroundProcess { id: u64 },
     Service { request: Value },
+    List,
+    Note { id: u64, note: Value },
 }
 
 impl Request {
@@ -58,6 +60,14 @@ pub(crate) enum Reply<T> {
 pub(crate) struct Claimed {
     pub(crate) version: u32,
     pub(crate) process: u32,
+    pub(crate) is_held: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub(crate) struct Listed {
+    pub(crate) id: u64,
+    pub(crate) note: Value,
+    pub(crate) heading: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -215,6 +225,48 @@ mod tests {
         ] {
             assert!(request.time_limit().is_some(), "{request:?}");
         }
+    }
+
+    #[test]
+    fn mọi_tin_của_phiên_bản_1_phải_đọc_được_mãi() {
+        for request in [
+            r#"{"do":"claim","version":1}"#,
+            r#"{"do":"open","config":{"directory":"/","shell":"/bin/sh","arguments":["-l"],"environment":[["A","b"]],"rows":24,"columns":80,"id":7,"copy_limit":0,"heading":""}}"#,
+            r#"{"do":"open","config":{"directory":"/","shell":null,"arguments":[],"environment":[],"rows":24,"columns":80,"id":null,"copy_limit":0,"heading":"","note":{"shell":{"pane":"a"}},"outlives_its_end":true}}"#,
+            r#"{"do":"close","id":7}"#,
+            r#"{"do":"stop","id":7}"#,
+            r#"{"do":"ending","id":7}"#,
+            r#"{"do":"write","id":7}"#,
+            r#"{"do":"resize","id":7,"rows":24,"columns":80}"#,
+            r#"{"do":"next_output","id":7,"wait_ms":300}"#,
+            r#"{"do":"output_copy","id":7}"#,
+            r#"{"do":"output_activity","id":7}"#,
+            r#"{"do":"discarded_bytes","id":7}"#,
+            r#"{"do":"rewind","id":7}"#,
+            r#"{"do":"ask_to_redraw","id":7}"#,
+            r#"{"do":"exit_status","id":7}"#,
+            r#"{"do":"process_id","id":7}"#,
+            r#"{"do":"foreground_group","id":7}"#,
+            r#"{"do":"foreground_process","id":7}"#,
+            r#"{"do":"service","request":{"any":1}}"#,
+            r#"{"do":"list"}"#,
+            r#"{"do":"note","id":7,"note":{"agent":{}}}"#,
+        ] {
+            serde_json::from_str::<Request>(request).unwrap();
+        }
+        let claimed: Claimed =
+            read_reply(br#"{"value":{"version":1,"process":9,"is_held":true}}"#).unwrap();
+        assert!(claimed.is_held);
+        let listed: Vec<Listed> =
+            read_reply(br#"{"value":[{"id":7,"note":{"command":{}},"heading":"$ x"}]}"#).unwrap();
+        assert_eq!(listed[0].id, 7);
+        read_reply::<Activity>(br#"{"value":{"quiet_ms":5,"closed":false}}"#).unwrap();
+        read_reply::<Ending>(
+            br#"{"value":{"status":{"exit_code":3,"signal":null},"left_out_of_copy":0}}"#,
+        )
+        .unwrap();
+        let error = read_reply::<u64>(br#"{"error":"gone"}"#).unwrap_err();
+        assert_eq!(error.to_string(), "gone");
     }
 
     #[test]

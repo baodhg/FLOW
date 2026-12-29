@@ -18,6 +18,22 @@ pub fn from_user(data: &Path) -> io::Result<Supervisor> {
     Ok(started_by(&std::env::current_exe()?, data))
 }
 
+#[cfg(target_os = "macos")]
+pub fn remove_old_apps_of(desk: &Path, data: &Path) -> io::Result<()> {
+    app::AgentsApp::of(desk, data).map_or(Ok(()), |app| app.remove_old_copies())
+}
+
+#[cfg(target_os = "macos")]
+pub fn remove_old_apps(data: &Path) {
+    let data = data.to_owned();
+    std::thread::spawn(move || {
+        let removed = std::env::current_exe().and_then(|desk| remove_old_apps_of(&desk, &data));
+        if let Err(error) = removed {
+            eprintln!("cannot remove old copies of the session host: {error}");
+        }
+    });
+}
+
 pub fn started_by(desk: &Path, data: &Path) -> Supervisor {
     let hosts = data.join(HOSTS);
     #[cfg(target_os = "macos")]
