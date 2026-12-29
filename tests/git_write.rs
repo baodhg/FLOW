@@ -666,3 +666,22 @@ fn agent_đang_giữ_khoá_index_thì_stage_và_bỏ_stage_chờ_rồi_làm_ti�
     while_locked(&|| repo.writer().unstage(&pick).unwrap());
     assert_eq!(repo.staged("a.txt"), BASE);
 }
+
+#[test]
+fn tệp_sửa_cùng_thời_khắc_và_cùng_độ_dài_với_index_vẫn_được_stage() {
+    let repo = Repo::new();
+    repo.git(&["config", "core.trustctime", "false"]);
+    let moment = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    let at_moment = |path: &str| {
+        let file = fs::File::options().write(true).open(repo.root.join(path));
+        file.unwrap().set_modified(moment).unwrap();
+    };
+    at_moment("a.txt");
+    repo.git(&["add", "a.txt"]);
+    at_moment(".git/index");
+    let edited = BASE.replace("hai", "HAI");
+    repo.write("a.txt", &edited);
+    at_moment("a.txt");
+    repo.writer().stage(&[repo.whole("a.txt")]).unwrap();
+    assert_eq!(repo.staged("a.txt"), edited);
+}

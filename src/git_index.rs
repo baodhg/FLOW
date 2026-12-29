@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
-use std::io::ErrorKind;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -64,7 +64,14 @@ impl<'a> PrivateIndex<'a> {
     }
 
     fn copy_file(&self, from: &Path, to: &Path) -> Result<()> {
-        match fs::copy(from, to) {
+        let copied = File::open(from).and_then(|mut source| {
+            let metadata = source.metadata()?;
+            let mut copy = File::create(to)?;
+            io::copy(&mut source, &mut copy)?;
+            copy.set_permissions(metadata.permissions())?;
+            copy.set_modified(metadata.modified()?)
+        });
+        match copied {
             Err(error) if error.kind() != ErrorKind::NotFound => {
                 Err(failed("copy the index", error))
             }
@@ -171,6 +178,6 @@ pub(crate) fn over<'e>(
     [environment, &[("GIT_INDEX_FILE", index)]].concat()
 }
 
-fn failed(action: &str, error: std::io::Error) -> Error {
+fn failed(action: &str, error: io::Error) -> Error {
     Error::new(ErrorCode::WorkspaceUnreadable, format!("cannot {action}")).caused_by(error)
 }
