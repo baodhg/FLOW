@@ -350,9 +350,30 @@ pub fn read_interface(settings: State<'_, SettingsFile>) -> Answer<Map<String, V
     answer("read_interface", |_| settings.interface())
 }
 
+#[cfg(target_os = "macos")]
+fn translate_menu<R: Runtime>(app: &AppHandle<R>) {
+    if let Err(error) = crate::menu_bar::translate(app) {
+        eprintln!("cannot translate the menu bar: {error}");
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn translate_menu<R: Runtime>(_: &AppHandle<R>) {}
+
 #[tauri::command(async)]
-pub fn save_interface(name: String, value: Value, settings: State<'_, SettingsFile>) -> Answer<()> {
-    answer("save_interface", |_| settings.set_interface(&name, value))
+pub fn save_interface<R: Runtime>(
+    name: String,
+    value: Value,
+    app: AppHandle<R>,
+    settings: State<'_, SettingsFile>,
+) -> Answer<()> {
+    answer("save_interface", |_| {
+        settings.set_interface(&name, value)?;
+        if name == "settings" {
+            translate_menu(&app);
+        }
+        Ok(())
+    })
 }
 
 #[tauri::command(async)]

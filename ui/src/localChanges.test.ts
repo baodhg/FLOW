@@ -3,6 +3,9 @@ import { test } from "node:test";
 import type { DiffFile, DiffReport, LocalChanges } from "./core.ts";
 import type { DiffRow } from "./kit/diffRows.ts";
 import { canIgnore, commitBlocker, commitChoices, foreignStaged, entriesOf, linesPick, menuInputOf, nearestKey, ownPicks, wholePick } from "./localChanges.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 const file = (path: string, old_path: string | null = null): DiffFile => ({ path, old_path, status: old_path ? "renamed" : "modified", hunks: [] });
 const report = (files: DiffFile[], omitted: DiffReport["omitted"] = []): DiffReport => ({ worktree: "/r", base_branch: "", merge_base: "", files, omitted, redacted_lines: 0, truncated: false });

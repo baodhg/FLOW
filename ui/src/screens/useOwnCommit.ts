@@ -4,6 +4,7 @@ import type { CommitPlan } from "../localChanges";
 import type { DiffSource } from "../sessionDiff";
 import { ownChanges } from "./ownChanges";
 import type { LocalChangesState } from "./useLocalChanges";
+import { t } from "../language";
 
 export interface OwnCommit {
   name: string;
@@ -37,7 +38,7 @@ export function useOwnCommit(state: LocalChangesState, source: DiffSource, guess
     if (!data) return NOTHING;
     const { picks, left, foreign } = await ownChanges(source, data, guessed);
     if (foreign.length > 0 && !withForeign) return { foreign, left: [], plan };
-    if (!(plan.amend && state.message.trim()) && picks.length === 0 && data.staged.files.length + data.staged.omitted.length === 0) return { ...NOTHING, problem: `Không còn dòng chưa commit của ${name}` };
+    if (!(plan.amend && state.message.trim()) && picks.length === 0 && data.staged.files.length + data.staged.omitted.length === 0) return { ...NOTHING, problem: t("noUncommittedLinesLeftByName", { name }) };
     return (await state.commit(picks, plan)) ? { foreign: [], left, isDone: true } : NOTHING;
   };
   const commit = async (plan: CommitPlan = {}, withForeign = false) => {

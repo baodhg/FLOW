@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { diskSize, fileSize, joined, memorySize, percent, transferRate, shortAge } from "./format.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 test("bộ nhớ đổi sang GB từ 1024 MB và dùng dấu phẩy", () => {
   assert.equal(joined(memorySize(890 * 1024 ** 2)), "890 MB");

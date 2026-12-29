@@ -7,6 +7,7 @@ import { currentOf, isPassing, tabKey } from "../workspaceLayout";
 import type { Centre, Side, WorkTab } from "../workspaceLayout";
 import { PaneGrid } from "./PaneGrid";
 import { crowdedOf, runsOf } from "../worktreeColors";
+import { t } from "../language";
 
 const EDGE_SHARE = 0.25;
 
@@ -72,7 +73,7 @@ export function TabGroups(props: TabGroupsProps) {
     setDrop(dropAt(clientX, clientY));
   };
   return (
-    <PaneGrid tree={centre.tree} rowLabel="Độ rộng hai nhóm tab" columnLabel="Độ cao hai nhóm tab" onResize={onResize}>
+    <PaneGrid tree={centre.tree} rowLabel={t("widthOfTheTwoTabGroups")} columnLabel={t("heightOfTheTwoTabGroups")} onResize={onResize}>
       {(group) => <Group key={group} id={group} {...props} drop={drop?.group === group ? drop : undefined} onDrag={drag} onDrop={finish} />}
     </PaneGrid>
   );
@@ -97,9 +98,9 @@ function Group({ id, drop, centre, face, body, empty, onFocusGroup, onSelect, on
   const crowded = crowdedOf(group.tabs, (tab) => faces[group.tabs.indexOf(tab)]!.group?.key ?? "", (tab) => tab.kind === "agent");
   const fold = (key: string) => setFolded((keys) => (keys.has(key) ? new Set([...keys].filter((item) => item !== key)) : new Set([...keys, key])));
   return (
-    <section className="fl-card ws-group" data-group={id} data-active={(isActive && !isOnly) || undefined} data-drop={drop && "side" in drop ? drop.side : undefined} aria-label="Nhóm tab" onFocusCapture={() => onFocusGroup(id)} onPointerDownCapture={() => onFocusGroup(id)}>
+    <section className="fl-card ws-group" data-group={id} data-active={(isActive && !isOnly) || undefined} data-drop={drop && "side" in drop ? drop.side : undefined} aria-label={t("tabGroup")} onFocusCapture={() => onFocusGroup(id)} onPointerDownCapture={() => onFocusGroup(id)}>
       <header className="ws-tabbar">
-        <div className="ws-tabs" role="tablist" aria-label="Các tab">
+        <div className="ws-tabs" role="tablist" aria-label={t("tabs")}>
           {runs.map(({ key, items }) => {
             const label = faces[items[0]!.index]!.group;
             const isGrouped = crowded.has(key);
@@ -109,7 +110,7 @@ function Group({ id, drop, centre, face, body, empty, onFocusGroup, onSelect, on
               <div key={`${key}:${items[0]!.index}`} className="ws-run" role="group" aria-label={label?.label} data-grouped={isGrouped || undefined} data-tree-color={label?.color}>
                 {isGrouped && label && (
                   <span className="ws-run-head">
-                    <button type="button" className="ws-run-chip" aria-expanded={!isFolded} data-tip={isFolded ? `${label.tip}\n${hidden} tab đang gom` : label.tip} data-tip-side="bottom" onClick={() => fold(key)} onContextMenu={(event) => onRunMenu(event, items[0]!.item, { isFolded, toggle: () => fold(key) })}>
+                    <button type="button" className="ws-run-chip" aria-expanded={!isFolded} data-tip={isFolded ? t("tabCountGroupedTabs", { tab: label.tip, count: hidden }) : label.tip} data-tip-side="bottom" onClick={() => fold(key)} onContextMenu={(event) => onRunMenu(event, items[0]!.item, { isFolded, toggle: () => fold(key) })}>
                       {label.label}
                       {hidden > 0 && <small>{hidden}</small>}
                     </button>
@@ -138,14 +139,14 @@ function Group({ id, drop, centre, face, body, empty, onFocusGroup, onSelect, on
           {at !== undefined && at >= group.tabs.length && <i className="ws-caret" />}
         </div>
         <div className="ws-group-actions">
-          <IconButton label="Chia sang phải" shortcut="⌘\" onClick={() => onSplit(id, "row")}>
+          <IconButton label={t("splitRight")} shortcut="⌘\" onClick={() => onSplit(id, "row")}>
             <SplitRightIcon />
           </IconButton>
-          <IconButton label="Chia xuống dưới" shortcut="⇧⌘\" onClick={() => onSplit(id, "column")}>
+          <IconButton label={t("splitDown")} shortcut="⇧⌘\" onClick={() => onSplit(id, "column")}>
             <SplitDownIcon />
           </IconButton>
           {!isOnly && group.tabs.length === 0 && (
-            <IconButton label="Đóng nhóm" shortcut="⌘W" onClick={() => onCloseGroup(id)}>
+            <IconButton label={t("closeGroup")} shortcut="⌘W" onClick={() => onCloseGroup(id)}>
               <CloseIcon />
             </IconButton>
           )}
@@ -206,7 +207,7 @@ function GroupTab({ tab, face, isCurrent, hasCaret, onSelect, onPin, onClose, on
           <span>{face.name}</span>
           {face.detail && <small>{face.detail}</small>}
         </div>
-        <IconButton label={`Đóng ${face.name}`} shortcut={isCurrent ? "⌘W" : undefined} onClick={onClose}>
+        <IconButton label={t("closeTabTabGroups", { tab: face.name })} shortcut={isCurrent ? "⌘W" : undefined} onClick={onClose}>
           <CloseIcon />
         </IconButton>
       </div>

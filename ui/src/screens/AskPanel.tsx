@@ -6,15 +6,16 @@ import { count, exactTime } from "../format";
 import { BranchIcon, Button, ChevronDownIcon, Citation, IconButton, MachineIcon, Pane, RefreshIcon, SendIcon, SettingsIcon, StatusIcon, StepList, StopIcon, TrashIcon } from "../kit";
 import type { StatusIconState, StepState } from "../kit";
 import type { AskState } from "./useAsk";
+import { labels, t } from "../language";
 
 const STATES: Record<AskEntry["state"], { icon: StatusIconState; name: string }> = {
-  running: { icon: "current", name: "Đang tìm" },
-  answered: { icon: "done", name: "Đã trả lời" },
-  insufficient: { icon: "idle", name: "Thiếu bằng chứng" },
-  failed: { icon: "failed", name: "Lỗi" },
-  cancelled: { icon: "idle", name: "Đã dừng" },
+  running: { icon: "current", get name() { return t("searching"); } },
+  answered: { icon: "done", get name() { return t("answered"); } },
+  insufficient: { icon: "idle", get name() { return t("missingEvidence"); } },
+  failed: { icon: "failed", get name() { return t("error"); } },
+  cancelled: { icon: "idle", get name() { return t("stopped"); } },
 };
-const STEP_STATES: Record<StepState, string> = { done: "xong", current: "đang làm", waiting: "đã dừng", failed: "lỗi" };
+const STEP_STATES: Record<StepState, string> = labels({ done: "doneAskPanel", current: "inProgressAskPanel", waiting: "stoppedAskPanel", failed: "errorAskPanel" });
 
 interface AskPanelProps {
   state: AskState;
@@ -38,10 +39,10 @@ function useNow(isTicking: boolean): number {
 function Trace({ entry, report }: { entry: AskEntry; report: AskReport | undefined }) {
   const facts: [string, number][] = report
     ? [
-        ["đoạn đã đọc", report.sources.length],
-        ["kết quả không đưa vào", report.omitted_results],
-        ["dòng bị rút ngắn", report.shortened_lines],
-        ["lần gọi công cụ lỗi", report.tool_errors],
+        [t("passagesRead"), report.sources.length],
+        [t("resultsLeftOut"), report.omitted_results],
+        [t("linesShortened"), report.shortened_lines],
+        [t("failedToolCalls"), report.tool_errors],
       ]
     : [];
   const noRules = entry.answer?.warnings.find(({ code }) => code === "harness_failed");
@@ -49,12 +50,12 @@ function Trace({ entry, report }: { entry: AskEntry; report: AskReport | undefin
     <details className="ask-trace">
       <summary>
         <ChevronDownIcon />
-        <span>{count(entry.steps.length)} bước</span>
+        <span>{t("countSteps", { count: count(entry.steps.length) })}</span>
         <time>{elapsed(entry.startedAt, entry.endedAt ?? entry.startedAt)}</time>
       </summary>
-      <StepList label="Các bước đã làm" stateLabels={STEP_STATES} steps={toSteps(entry)} />
+      <StepList label={t("stepsTaken")} stateLabels={STEP_STATES} steps={toSteps(entry)} />
       <ul>
-        {noRules && <li data-tip={noRules.message}>Chưa kèm luật dự án</li>}
+        {noRules && <li data-tip={noRules.message}>{t("noProjectRulesAttached")}</li>}
         {[...projectFacts(entry.project), ...facts.filter(([, amount]) => amount > 0)].map(([label, amount]) => (
           <li key={label}>
             <b>{count(amount)}</b> {label}
@@ -79,7 +80,7 @@ function Answer({ report, isPicked, onPick }: { report: AskReport; isPicked: (ke
           </span>
         </div>
       ))}
-      {[...report.missing.map((text) => ({ label: "Còn thiếu", text })), ...report.limits.map((code) => ({ label: "Chạm trần", text: limitName(code) }))].map(({ label, text }, index) => (
+      {[...report.missing.map((text) => ({ label: t("missing"), text })), ...report.limits.map((code) => ({ label: t("limitReached"), text: limitName(code) }))].map(({ label, text }, index) => (
         <p key={index} className="ask-gap">
           <b>{label}</b> {text}
         </p>
@@ -88,7 +89,7 @@ function Answer({ report, isPicked, onPick }: { report: AskReport; isPicked: (ke
         <details className="ask-dropped">
           <summary>
             <ChevronDownIcon />
-            <span>{count(report.unverified.length)} ý bị loại</span>
+            <span>{t("countClaimsRejected", { count: count(report.unverified.length) })}</span>
           </summary>
           <ul>
             {report.unverified.map((text, index) => (
@@ -140,21 +141,21 @@ export function AskPanel({ state, place, focusTurn, onOpen, onModelSettings }: A
   return (
     <div className="rv-panel">
       <Pane
-        title="Hỏi mã"
+        title={t("askCode")}
         bar={
           <div className="ask-title">
-            <b>Hỏi mã</b>
-            <span role="img" aria-label="Chạy tại máy" data-tip="Chạy tại máy"><MachineIcon /></span>
+            <b>{t("askCode")}</b>
+            <span role="img" aria-label={t("runsOnThisMachine")} data-tip={t("runsOnThisMachine")}><MachineIcon /></span>
             <i />
             {entries.some((entry) => entry.state !== "running") && (
-              <IconButton isDanger label="Xoá các câu đã hỏi" onClick={clear}>
+              <IconButton isDanger label={t("clearQuestions")} onClick={clear}>
                 <TrashIcon />
               </IconButton>
             )}
           </div>
         }
       >
-        <div ref={list} className="ask-list" role="log" aria-label="Các câu đã hỏi">
+        <div ref={list} className="ask-list" role="log" aria-label={t("questions")}>
           {entries.map((entry) => {
             const isLatest = entry === latest;
             const isOpen = toggled[entry.id] ?? isLatest;
@@ -170,21 +171,21 @@ export function AskPanel({ state, place, focusTurn, onOpen, onModelSettings }: A
                 {isOpen && (
                   <div className="ask-body">
                     {entry.state === "running" && (
-                      <StepList label="Các bước" stateLabels={STEP_STATES} steps={toSteps(entry)} isGrowing />
+                      <StepList label={t("steps")} stateLabels={STEP_STATES} steps={toSteps(entry)} isGrowing />
                     )}
-                    {entry.state === "insufficient" && <p className="ask-verdict">Thiếu bằng chứng</p>}
-                    {entry.state === "cancelled" && <p className="ask-verdict">Đã dừng</p>}
+                    {entry.state === "insufficient" && <p className="ask-verdict">{t("missingEvidence")}</p>}
+                    {entry.state === "cancelled" && <p className="ask-verdict">{t("stopped")}</p>}
                     {report && <Answer report={report} isPicked={(key) => picked === `${entry.id}:${key}`} onPick={(key, citation) => {
                       setPicked(`${entry.id}:${key}`);
                       onOpen(entry.worktree, citation);
                     }} />}
                     {entry.failure && (
                       <div className="ask-failure" role="alert">
-                        <b>{entry.failure.error.code === "model_unreachable" ? "Model chưa chạy" : entry.failure.error.code === "model_loading" ? "Model đang nạp" : "Chưa trả lời được"}</b>
+                        <b>{entry.failure.error.code === "model_unreachable" ? t("modelIsNotRunning") : entry.failure.error.code === "model_loading" ? t("modelIsLoadingAskPanel") : t("cannotAnswer")}</b>
                         <p lang="en">{[entry.failure.error.message, ...entry.failure.error.causes].join(": ")}</p>
                         <span>
-                          <Button icon={<RefreshIcon />} disabled={busy} onClick={() => ask(entry.question, entry.place)}>Hỏi lại</Button>
-                          <Button icon={<SettingsIcon />} onClick={onModelSettings}>Cài đặt model</Button>
+                          <Button icon={<RefreshIcon />} disabled={busy} onClick={() => ask(entry.question, entry.place)}>{t("askAgain")}</Button>
+                          <Button icon={<SettingsIcon />} onClick={onModelSettings}>{t("modelSettings")}</Button>
                         </span>
                       </div>
                     )}
@@ -202,15 +203,15 @@ export function AskPanel({ state, place, focusTurn, onOpen, onModelSettings }: A
             submit();
           }}
         >
-          <textarea ref={field} rows={1} aria-label="Câu hỏi về mã" placeholder="Hỏi về mã" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} />
+          <textarea ref={field} rows={1} aria-label={t("questionAboutTheCode")} placeholder={t("askAboutTheCode")} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} />
           <footer>
-            <span data-tip-overflow=""><BranchIcon />{busyElsewhere === undefined ? place : `Đang hỏi ở ${busyElsewhere}`}</span>
+            <span data-tip-overflow=""><BranchIcon />{busyElsewhere === undefined ? place : t("alreadyAskingInPlace", { place: busyElsewhere })}</span>
             {running ? (
-              <IconButton key="stop" className="ask-send" label="Dừng" onClick={stop}>
+              <IconButton key="stop" className="ask-send" label={t("stop")} onClick={stop}>
                 <StopIcon />
               </IconButton>
             ) : (
-              <IconButton key="send" className="ask-send" type="submit" label="Hỏi" shortcut="⏎" disabled={busy || !draft.trim()}>
+              <IconButton key="send" className="ask-send" type="submit" label={t("ask")} shortcut="⏎" disabled={busy || !draft.trim()}>
                 <SendIcon />
               </IconButton>
             )}

@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { modelStatus, nextCheck } from "./modelState.ts";
 import type { ModelState } from "./modelState.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 test("mỗi trạng thái model có chữ và dấu riêng", () => {
   const states: ModelState[] = [{ state: "ready" }, { state: "loading" }, { state: "unreachable", reason: "connection refused" }, { state: "failed", reason: "status 500" }];

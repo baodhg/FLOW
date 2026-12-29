@@ -26,13 +26,14 @@ import type { LocalChangesState } from "./useLocalChanges";
 import { useCommitChecks } from "./usePullWatch";
 import "./gitDialog.css";
 import "./historyDialog.css";
+import { t } from "../language";
 
 const PAGE = 100;
 const MAX = 2000;
 const LANE = 10;
 const ROW = 46;
 const MAX_LANES = 8;
-const LABELS = { comment: "", redacted: "đã che", redactedReason: "Có thể chứa secret" };
+const LABELS = { comment: "", get redacted() { return t("redacted"); }, get redactedReason() { return t("mayContainSecrets"); } };
 const NO_CARDS = new Map();
 
 interface Props {
@@ -83,18 +84,18 @@ export function HistoryDialog({ state, agents = [], mode, onMode, onAct, onClose
     requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>(".hd-commit[aria-current]")?.focus());
   };
   return createPortal(
-    <dialog ref={dialog} className="sd-dialog hd-dialog" aria-label="Lịch sử commit" onCancel={(event) => { event.preventDefault(); onClose(); }} onKeyDown={onKeyDown} onClick={(event) => event.target === event.currentTarget && onClose()}>
+    <dialog ref={dialog} className="sd-dialog hd-dialog" aria-label={t("commitHistory")} onCancel={(event) => { event.preventDefault(); onClose(); }} onKeyDown={onKeyDown} onClick={(event) => event.target === event.currentTarget && onClose()}>
       <div className="sd-frame">
         <header className="sd-head">
           <ClockIcon />
-          <strong>Lịch sử</strong>
-          <span className="sd-branch"><BranchIcon /><b>{data?.branch ?? "HEAD tách rời"}</b></span>
-          {path && <span className="hd-path"><PathName path={path} /><IconButton label="Bỏ lọc theo tệp" onClick={() => setPath(undefined)}><CloseIcon /></IconButton></span>}
+          <strong>{t("history")}</strong>
+          <span className="sd-branch"><BranchIcon /><b>{data?.branch ?? t("detachedHead")}</b></span>
+          {path && <span className="hd-path"><PathName path={path} /><IconButton label={t("clearFileFilter")} onClick={() => setPath(undefined)}><CloseIcon /></IconButton></span>}
           <i />
           {failure !== undefined && <small className="hd-ci" role="img" aria-label={failureReason(failure)} data-tip={failureReason(failure)}>CI —</small>}
-          <SegmentedControl label="Phạm vi" value={scope} onChange={(next) => { setScope(next); setLimit(PAGE); }} options={[{ value: "here", label: "Nhánh này" }, { value: "all", label: "Mọi nhánh" }]} />
-          <IconButton label={mode === "inline" ? "Xem hai bên" : "Xem một cột"} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>{mode === "inline" ? <SplitIcon /> : <InlineIcon />}</IconButton>
-          <IconButton label="Đóng" shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
+          <SegmentedControl label={t("scope")} value={scope} onChange={(next) => { setScope(next); setLimit(PAGE); }} options={[{ value: "here", label: t("thisBranch") }, { value: "all", label: t("allBranches") }]} />
+          <IconButton label={mode === "inline" ? t("splitView") : t("unifiedView")} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>{mode === "inline" ? <SplitIcon /> : <InlineIcon />}</IconButton>
+          <IconButton label={t("close")} shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
         </header>
         <nav className="sd-list hd-list" aria-label="Commit" aria-busy={found.isBusy}>
           {(found.failure ?? credits.failure) && <p className="lc-problem" role="alert">{failureReason(found.failure ?? credits.failure)}</p>}
@@ -109,8 +110,8 @@ export function HistoryDialog({ state, agents = [], mode, onMode, onAct, onClose
               {states?.has(item.id) && <CheckMark state={states.get(item.id)!} />}
             </button>
           ))}
-          {kept && commits.length === 0 && <p className="lc-empty">Chưa có commit</p>}
-          {kept?.has_more && (limit < MAX ? <Button icon={<ChevronDownIcon />} disabled={found.isBusy} onClick={() => setLimit(limit + PAGE)}>Xem thêm</Button> : <p className="lc-empty">Chỉ hiện {count(MAX)} commit gần nhất</p>)}
+          {kept && commits.length === 0 && <p className="lc-empty">{t("noCommitsYet")}</p>}
+          {kept?.has_more && (limit < MAX ? <Button icon={<ChevronDownIcon />} disabled={found.isBusy} onClick={() => setLimit(limit + PAGE)}>{t("showMore")}</Button> : <p className="lc-empty">{t("showingOnlyTheLatestCountCommits", { count: count(MAX) })}</p>)}
         </nav>
         {commit ? <CommitPane key={commit.id} commit={commit} agents={agents} credit={credit.get(commit.id)} state={state} mode={mode} onAct={onAct} onPath={(next) => { setPath(next); setPicked(commit.id); setLimit(PAGE); }} /> : <section className="sd-file" />}
       </div>
@@ -121,7 +122,7 @@ export function HistoryDialog({ state, agents = [], mode, onMode, onAct, onClose
 
 function Credit({ found, agents, isShort }: { found: CommitAgents | undefined; agents: Peer[]; isShort?: boolean }) {
   if (!found) return null;
-  return <span className="hd-agents">{found.is_read ? <Agents ids={found.agents} agents={agents} isShort={isShort} /> : <span role="img" aria-label="Chưa rõ agent" data-tip="Diff vượt giới hạn, không đối chiếu được agent">?</span>}</span>;
+  return <span className="hd-agents">{found.is_read ? <Agents ids={found.agents} agents={agents} isShort={isShort} /> : <span role="img" aria-label={t("agentUnknown")} data-tip={t("diffTooLargeToMatchAgents")}>?</span>}</span>;
 }
 
 function CommitPane({ commit, agents, credit, state, mode, onAct, onPath }: { commit: Commit; agents: Peer[]; credit: CommitAgents | undefined; state: LocalChangesState; mode: DiffMode; onAct?: (action: GitAction) => void; onPath: (path: string) => void }) {
@@ -150,22 +151,22 @@ function CommitPane({ commit, agents, credit, state, mode, onAct, onPath }: { co
       <header className="hd-head">
         <div>
           <strong>{commit.subject}</strong>
-          <small><span>{commit.author}</span><time>{exactTime(commit.authored_at * 1000)}</time><button type="button" aria-label="Chép mã commit" data-tip={commit.id} onClick={copy}><code>{commit.id.slice(0, 7)}</code>{isCopied ? <CheckIcon /> : <CopyIcon />}</button><Credit found={credit} agents={agents} /></small>
+          <small><span>{commit.author}</span><time>{exactTime(commit.authored_at * 1000)}</time><button type="button" aria-label={t("copyCommitHash")} data-tip={commit.id} onClick={copy}><code>{commit.id.slice(0, 7)}</code>{isCopied ? <CheckIcon /> : <CopyIcon />}</button><Credit found={credit} agents={agents} /></small>
         </div>
         {!onAct ? null : asked ? <Question label={asked === "revert" ? "Revert" : "Cherry-pick"} icon={asked === "revert" ? <UndoIcon /> : <PlusIcon />} onYes={() => onAct({ kind: asked, commit: commit.id })} onNo={() => setAsked(undefined)} /> : <>
-          <Button icon={<PlusIcon />} disabled={isStuck} data-tip={`Đưa commit này vào ${state.data?.branch ?? "HEAD"}`} onClick={() => setAsked("cherry_pick")}>Cherry-pick</Button>
-          <Button icon={<UndoIcon />} disabled={isStuck} data-tip="Tạo commit đảo lại thay đổi này" onClick={() => setAsked("revert")}>Revert</Button>
+          <Button icon={<PlusIcon />} disabled={isStuck} data-tip={t("applyThisCommitToBranch", { branch: state.data?.branch ?? "HEAD" })} onClick={() => setAsked("cherry_pick")}>Cherry-pick</Button>
+          <Button icon={<UndoIcon />} disabled={isStuck} data-tip={t("createACommitThatUndoesThis")} onClick={() => setAsked("revert")}>Revert</Button>
         </>}
       </header>
       {body && <pre className="hd-message">{body}</pre>}
       <div className="hd-tools">
-        <input aria-label="Lọc tệp" placeholder="Lọc tệp" spellCheck={false} value={query} onChange={(event) => setQuery(event.target.value)} />
-        <span role="status">{diff ? `${count(visible.length + omitted.length)}/${count(files.length + diff.omitted.length)} tệp` : "Đang đọc"}</span>
+        <input aria-label={t("filterFiles")} placeholder={t("filterFiles")} spellCheck={false} value={query} onChange={(event) => setQuery(event.target.value)} />
+        <span role="status">{diff ? t("shownTotalFiles", { shown: count(visible.length + omitted.length), total: count(files.length + diff.omitted.length) }) : t("readingHistoryDialog")}</span>
         <LineCounts added={sum("added")} removed={sum("removed")} />
-        {parents.length > 1 && <span data-tip="Chỉ so với commit cha thứ nhất">Merge</span>}
-        {diff?.truncated && <span className="rv-warn">Đã cắt ở 1 MB</span>}
+        {parents.length > 1 && <span data-tip={t("comparedWithTheFirstParentOnly")}>Merge</span>}
+        {diff?.truncated && <span className="rv-warn">{t("cutAt1Mb")}</span>}
         <i />
-        <IconButton label="Bỏ qua khoảng trắng" aria-pressed={ignores} onClick={() => setIgnores(!ignores)}><WrapIcon /></IconButton>
+        <IconButton label={t("ignoreWhitespace")} aria-pressed={ignores} onClick={() => setIgnores(!ignores)}><WrapIcon /></IconButton>
       </div>
       {(failure || expansions.problem || hidden.problem) && <p className="lc-problem" role="alert">{failure ? failureReason(failure) : (expansions.problem ?? hidden.problem)}</p>}
       <div className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={!detail}>
@@ -187,7 +188,7 @@ function CommitImage({ path, worktree, commit, parent, mode, onPath }: { path: s
       <div className="hd-file">
         <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><PathName path={path} /></button>
         <i />
-        <IconButton label={`Lịch sử của ${path}`} onClick={() => onPath(path)}><ClockIcon /></IconButton>
+        <IconButton label={t("historyOfPath", { path })} onClick={() => onPath(path)}><ClockIcon /></IconButton>
       </div>
       {isOpen && <ImageDiff worktree={worktree} path={path} before={parent ? { kind: "commit", commit: parent } : null} after={{ kind: "commit", commit }} isSplit={mode === "split"} />}
     </section>
@@ -203,7 +204,7 @@ function CommitFile({ review, commit, expansions, mode, onPath }: { review: Retu
         <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><StatusLetter file={file} /><PathName path={file.path} /></button>
         <i />
         <LineCounts added={added} removed={removed} />
-        <IconButton label={`Lịch sử của ${file.path}`} onClick={() => onPath(file.path)}><ClockIcon /></IconButton>
+        <IconButton label={t("historyOfPath", { path: file.path })} onClick={() => onPath(file.path)}><ClockIcon /></IconButton>
       </div>
       {isOpen && rows.length > 0 && <div className="sd-body"><DiffView rows={rows} headers={headers} mode={mode} labels={LABELS} cards={NO_CARDS} folds={foldsOf(review, { kind: "commit", commit }, expansions)} span={undefined} onPick={() => undefined} /></div>}
     </section>

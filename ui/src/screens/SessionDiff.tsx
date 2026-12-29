@@ -26,11 +26,11 @@ import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
 import { foldsOf, useExpansions } from "./useExpansions";
 import { isGitKey, isStepKey } from "./useStepKeys";
+import { labels, t } from "../language";
 
-const LABELS = { comment: "Thêm nhận xét", redacted: "đã che", redactedReason: "Có thể chứa secret" };
+const LABELS = labels({ comment: "addComment", redacted: "redacted", redactedReason: "mayContainSecrets" });
 const NO_CARDS = new Map<number, ReactNode>();
-const UNKNOWN = "Chưa rõ tác giả";
-const problemText = (problem: string | null) => problem === "Limit" ? "Tệp vượt giới hạn hiển thị" : "Không xác minh được bản hiện tại";
+const problemText = (problem: string | null) => problem === "Limit" ? t("fileExceedsTheDisplayLimit") : t("cannotVerifyTheCurrentVersion");
 
 export interface DiffEntry {
   key: string;
@@ -93,7 +93,7 @@ async function readFile(source: DiffSource, { row, branch }: DiffEntry, loadGit:
   const file = report.files.find((entry) => entry.path === path);
   const reason = report.omitted.find((entry) => entry.path === path)?.reason;
   const image = isImage({ path, reason }) ? { base: report.merge_base } : undefined;
-  const notice = file || image ? undefined : reason ? unreadTip({ path, reason }) : report.truncated ? "Diff quá giới hạn" : "Git không có thay đổi ở tệp này";
+  const notice = file || image ? undefined : reason ? unreadTip({ path, reason }) : report.truncated ? t("diffExceedsTheLimit") : t("gitHasNoChangesInThis");
   return { value: { file, authors, notice, image, isHidden, isFallback: mode !== "since_start" || fallback_reason !== null }, diff: { ...git.data, report } };
 }
 
@@ -146,7 +146,7 @@ export function SessionDiff({ source, entries, opened: chosen, onOpen, onClose, 
   const block = blocks[Math.min(position, blocks.length - 1)];
   const mark = block && `${shown!.rows[block.first]!.oldNumber}:${shown!.rows[block.first]!.newNumber}`;
   const peerOf = (id: number | undefined): Peer | undefined => source.peers.find((peer) => peer.id === id);
-  const nameOf = (id: number | undefined) => (id === undefined ? UNKNOWN : `${peerOf(id)?.name ?? ""} #${id}`.trim());
+  const nameOf = (id: number | undefined) => (id === undefined ? t("authorUnknown") : `${peerOf(id)?.name ?? ""} #${id}`.trim());
   const toneOf = (id: number | undefined) => (id === undefined ? "var(--fl-muted)" : `var(--fl-tree-${(Math.max(0, source.peers.findIndex((peer) => peer.id === id)) % 6) + 1})`);
   const owners = useMemo(() => {
     if (!shown || !isShared) return;
@@ -237,7 +237,7 @@ export function SessionDiff({ source, entries, opened: chosen, onOpen, onClose, 
     onCompose({ worktree: source.path, recipient: source.id, attachments: [], instruction: requestText({ branch: entry?.branch ?? source.branch, base: baseName(diff), comments: notes.comments, files: diff.report.files }) });
   };
   const tools = row && toolsOf(row, entry.branch);
-  const whose = tools?.input.owner ? ` của ${tools.input.owner}` : "";
+  const whose = tools?.input.owner ? t("byOwner", { owner: tools.input.owner }) : "";
   const hasSeen = !!row && isSeen(opened, row);
   const status = row && detailStatus(row.status, current?.file?.status);
   const guess = row && guessOf(row, source);
@@ -250,39 +250,39 @@ export function SessionDiff({ source, entries, opened: chosen, onOpen, onClose, 
         <header className="sd-head">
           {bar}
           <i />
-          {notes.comments.length > 0 && <Button icon={<SendIcon />} disabled={!current?.file} onClick={send}>Gửi {count(notes.comments.length)} nhận xét</Button>}
-          {blocks.length > 0 && <span role="status" className="sd-position" aria-label={`Thay đổi ${Math.min(position, blocks.length - 1) + 1} trong ${blocks.length}`}>{count(Math.min(position, blocks.length - 1) + 1)}/{count(blocks.length)}</span>}
-          <IconButton label="Thay đổi trước" shortcut="⇧⌘G" className="rv-prev" onClick={() => step(-1)}><ChevronDownIcon /></IconButton>
-          <IconButton label="Thay đổi sau" shortcut="⌘G" onClick={() => step(1)}><ChevronDownIcon /></IconButton>
-          <IconButton label={mode === "inline" ? "Xem hai bên" : "Xem một cột"} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>{mode === "inline" ? <SplitIcon /> : <InlineIcon />}</IconButton>
-          <IconButton label="Đóng" shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
+          {notes.comments.length > 0 && <Button icon={<SendIcon />} disabled={!current?.file} onClick={send}>{t("sendCountComments", { count: count(notes.comments.length) })}</Button>}
+          {blocks.length > 0 && <span role="status" className="sd-position" aria-label={t("changePositionOfTotal", { position: Math.min(position, blocks.length - 1) + 1, total: blocks.length })}>{count(Math.min(position, blocks.length - 1) + 1)}/{count(blocks.length)}</span>}
+          <IconButton label={t("previousChange")} shortcut="⇧⌘G" className="rv-prev" onClick={() => step(-1)}><ChevronDownIcon /></IconButton>
+          <IconButton label={t("nextChange")} shortcut="⌘G" onClick={() => step(1)}><ChevronDownIcon /></IconButton>
+          <IconButton label={mode === "inline" ? t("splitView") : t("unifiedView")} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>{mode === "inline" ? <SplitIcon /> : <InlineIcon />}</IconButton>
+          <IconButton label={t("close")} shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
         </header>
-        <nav className="sd-list ws-session-source" aria-label="Tệp của phiên">{children}</nav>
-        <section className="sd-file" aria-label={row?.path ?? "Tệp"}>
+        <nav className="sd-list ws-session-source" aria-label={t("sessionFiles")}>{children}</nav>
+        <section className="sd-file" aria-label={row?.path ?? t("files")}>
           {row && status && <header>
             <StatusLetter file={{ status: status.status, old_path: current?.file?.old_path ?? null }} />
             <span className="sd-path"><PathName path={row.path} /></span>
             {guess && <span className="ws-guess" role="img" aria-label={guess} data-tip={guess} />}
-            {problem && <span className="rv-warn" data-tip={problemText(problem)}>Chưa xác minh đủ</span>}
-            {current?.isFallback && <span className="rv-warn" data-tip="Điểm xuất phát không còn là tổ tiên của HEAD">Từ merge-base</span>}
+            {problem && <span className="rv-warn" data-tip={problemText(problem)}>{t("notFullyVerified")}</span>}
+            {current?.isFallback && <span className="rv-warn" data-tip={t("theStartingPointIsNoLonger")}>{t("fromMergeBase")}</span>}
             <i />
-            {isShared ? <span className="sd-authors" role="group" aria-label="Tác giả">{authors.map((id) =>
+            {isShared ? <span className="sd-authors" role="group" aria-label={t("author")}>{authors.map((id) =>
               <button key={id ?? "unknown"} type="button" aria-pressed={isFocused && id === focus} aria-label={nameOf(id)} data-tip={nameOf(id)} style={{ "--owner": toneOf(id) } as CSSProperties} onClick={() => { setPicked({ key: opened, id }); setPosition(0); }}>
                 {id === undefined ? "?" : <><AgentBrandIcon family={peerOf(id)?.family} size={14} />#{id}</>}<LineCounts {...shown!.counts.get(id)!} />
               </button>)}</span> : <LineCounts {...total} />}
             {tools?.question || <>
               {tools?.input.canDiscard && <IconButton isDanger label={`Discard Changes${whose}`} disabled={tools.isBusy} onClick={tools.own.discard}><TrashIcon /></IconButton>}
-              {tools?.input.canStage ? <Button icon={<PlusIcon />} aria-label={`Stage Changes${whose}`} disabled={tools.isBusy} onClick={tools.own.stage}>Stage{tools.input.owner ? ` phần của #${source.id}` : ""}</Button>
+              {tools?.input.canStage ? <Button icon={<PlusIcon />} aria-label={`Stage Changes${whose}`} disabled={tools.isBusy} onClick={tools.own.stage}>Stage{tools.input.owner ? t("thePartById", { id: source.id }) : ""}</Button>
                 : tools?.input.canUnstage && <Button icon={<MinusIcon />} disabled={tools.isBusy} onClick={tools.own.unstage}>Unstage</Button>}
             </>}
-            <IconButton label={hasSeen ? "Bỏ đánh dấu đã xem" : "Đánh dấu đã xem"} aria-pressed={hasSeen} className="sd-seen" onClick={() => onSeen(opened, row)}><CheckIcon /></IconButton>
-            {canOpen && <IconButton label="Mở tệp" onClick={() => { onClose(); onOpenFile(source.worktree, row.path, lineAt); }}><OpenFileIcon /></IconButton>}
+            <IconButton label={hasSeen ? t("unmarkAsViewed") : t("markAsViewed")} aria-pressed={hasSeen} className="sd-seen" onClick={() => onSeen(opened, row)}><CheckIcon /></IconButton>
+            {canOpen && <IconButton label={t("openFile")} onClick={() => { onClose(); onOpenFile(source.worktree, row.path, lineAt); }}><OpenFileIcon /></IconButton>}
           </header>}
           {current?.notice && <p className="sd-notice" role="status">{current.notice}</p>}
           {expansions.problem && <p className="sd-notice" role="alert">{expansions.problem}</p>}
           <div ref={stage} className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={!!entry && !current}>
             {loose.length > 0 && <div className="rv-inline">{loose}</div>}
-            {!entry && isReady && <p className="sd-empty">{entries.length === 0 ? "Chưa có thay đổi" : "Tệp không còn trong danh sách"}</p>}
+            {!entry && isReady && <p className="sd-empty">{entries.length === 0 ? t("noChangesYet") : t("fileIsNoLongerInThe")}</p>}
             {row && current?.image && <ImageDiff worktree={source.worktree} path={row.path} before={{ kind: "commit", commit: current.image.base }} after={entry.branch === undefined ? { kind: "worktree" } : { kind: "branch", branch: entry.branch }} isSplit={mode === "split"} version={row.changed_at} />}
             {shown && shown.rows.length > 0 && <div className="sd-body"><DiffView rows={shown.rows} headers={shown.headers} mode={mode} labels={LABELS} owners={owners} folds={shown.review && foldsOf(shown.review, entry?.branch === undefined ? { kind: "worktree" } : { kind: "branch", branch: entry.branch }, expansions)} cards={cards.size ? new Map([...cards].map(([at, nodes]): [number, ReactNode] => [at, <div className="rv-inline">{nodes}</div>])) : NO_CARDS} onComment={canComment ? (index) => comment(index) : undefined}
               span={range ? { ...range, head: selection!.head } : block && { ...block, head: block.first }} onPick={pick} /></div>}

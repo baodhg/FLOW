@@ -1,4 +1,5 @@
 import type { Branches, GitAction } from "./core";
+import { labels, t } from "./language.ts";
 
 export type BranchPurpose = "switch" | "merge" | "rebase" | "delete";
 
@@ -40,15 +41,15 @@ export const stashName = (message: string) => message.replace(/^(WIP on|On) [^:]
 export function restoreOf(action: GitAction, { local, stashes }: Branches): Restore | undefined {
   if (action.kind === "delete_branch") {
     const upstream = local.find(({ name }) => name === action.branch)?.upstream ?? null;
-    return { label: `nhánh ${action.branch}`, action: { kind: "restore_branch", branch: action.branch, commit: action.commit, upstream } };
+    return { label: t("branchBranch", { branch: action.branch }), action: { kind: "restore_branch", branch: action.branch, commit: action.commit, upstream } };
   }
   const stash = action.kind === "drop_stash" && stashes.find(({ commit }) => commit === action.commit);
   return stash ? { label: `stash ${stashName(stash.message)}`, action: { kind: "restore_stash", commit: stash.commit, message: stash.message } } : undefined;
 }
 
-const DOING: Record<GitAction["kind"], string> = {
-  switch: "Đang đổi nhánh", create_branch: "Đang tạo nhánh", merge: "Đang merge", rebase: "Đang rebase", cherry_pick: "Đang cherry-pick", revert: "Đang revert", continue: "Đang continue", abort: "Đang abort",
-  stash: "Đang stash", unstash: "Đang pop stash", fetch: "Đang fetch", pull: "Đang pull", push: "Đang push", sync: "Đang sync",
-  delete_branch: "Đang xoá nhánh", restore_branch: "Đang khôi phục nhánh", drop_stash: "Đang drop stash", restore_stash: "Đang khôi phục stash",
-};
+const DOING: Record<GitAction["kind"], string> = labels({
+  switch: "switchingBranch", create_branch: "creatingBranch", merge: "merging", rebase: "rebasing", cherry_pick: "cherryPicking", revert: "reverting", continue: "continuing", abort: "aborting",
+  stash: "stashing", unstash: "poppingStash", fetch: "fetching", pull: "pulling", push: "pushing", sync: "syncing",
+  delete_branch: "deletingBranch", restore_branch: "restoringBranch", drop_stash: "droppingStash", restore_stash: "restoringStash",
+});
 export const doingLabel = ({ kind }: GitAction) => DOING[kind];

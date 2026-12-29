@@ -1,5 +1,6 @@
 import type { AgentSession, ChangedFile, OmittedFile, SessionDiff, WorktreeChoice } from "./core";
 import { isLoadable } from "./omitted.ts";
+import { labels, t } from "./language.ts";
 
 type Session = Pick<AgentSession, "id" | "name" | "worktree" | "codex_stdio" | "session_diff"> & Partial<Pick<AgentSession, "family">>;
 type Tree = Pick<WorktreeChoice, "id" | "path" | "repository_root" | "branch"> & Partial<Pick<WorktreeChoice, "kind">>;
@@ -62,9 +63,9 @@ export function sessionRows(id: number, files: SessionDiff["files"], changes: Ch
 const nameOf = (id: number, peers: Peer[]) => [peers.find((peer) => peer.id === id)?.name, "#" + id].filter(Boolean).join(" ");
 
 export function guessOf(row: SessionRow, { peers, isTracked }: Pick<DiffSource, "peers" | "isTracked">) {
-  if (row.verified) return row.verified.outside > 0 ? "Còn " + row.verified.outside + " dòng đổi ngoài công cụ sửa của agent" : undefined;
+  if (row.verified) return row.verified.outside > 0 ? t("countMoreChangedLinesOutsideThe", { count: row.verified.outside }) : undefined;
   if (peers.length < 2 && isTracked) return;
-  return "Ước đoán theo giờ sửa · " + row.sessions.map((id) => nameOf(id, peers)).join(", ");
+  return t("guessedFromEditTimesSessions", { sessions: row.sessions.map((id) => nameOf(id, peers)).join(", ") });
 }
 
 export function sharedWith(id: number, row: SessionRow, peers: Peer[]) {
@@ -72,19 +73,19 @@ export function sharedWith(id: number, row: SessionRow, peers: Peer[]) {
   return others.filter((other) => other !== id && peers.some((peer) => peer.id === other)).map((other) => ({ id: other, name: nameOf(other, peers) }));
 }
 
-const MISSED_REASONS: Record<string, string> = {
-  Unsupported: "không phải văn bản LF có xuống dòng cuối tệp",
-  Sensitive: "có dòng có thể chứa secret",
-  Path: "nằm ngoài cây, trong .git hoặc có thể chứa secret",
-  Limit: "vượt giới hạn",
-  Unverified: "phiên khác đang sửa cùng tệp",
-  Incomplete: "thiếu mốc trước khi sửa",
-  Patch: "nội dung sửa không khớp tệp",
-};
+const MISSED_REASONS: Record<string, string> = labels({
+  Unsupported: "notLfTextEndingWithA",
+  Sensitive: "someLinesMayContainSecrets",
+  Path: "outsideTheWorktreeInsideGitOr",
+  Limit: "overTheLimit",
+  Unverified: "anotherSessionIsEditingTheSame",
+  Incomplete: "noSnapshotFromBeforeTheEdit",
+  Patch: "theEditDoesNotMatchThe",
+});
 
 export const missedText = ({ missed, missed_total }: Pick<SessionDiff, "missed" | "missed_total">) =>
-  [...missed.map(({ path, reason }) => path + ": " + (MISSED_REASONS[reason] ?? "không xác minh được")),
-    ...(missed_total > missed.length ? ["Còn " + (missed_total - missed.length)] : [])].join("\n");
+  [...missed.map(({ path, reason }) => path + ": " + (MISSED_REASONS[reason] ?? t("cannotBeVerified"))),
+    ...(missed_total > missed.length ? [t("countMore", { count: missed_total - missed.length })] : [])].join("\n");
 
 export const seenMark = ({ status, changed_at, verified }: SessionRow) =>
   JSON.stringify(verified ? [status, verified.added, verified.removed, verified.added_total, verified.removed_total, verified.outside] : [status, changed_at]);

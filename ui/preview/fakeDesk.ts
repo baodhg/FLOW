@@ -22,9 +22,9 @@ const fakeCommits = [["d", ["c", "b"], "Merge branch 'feat/login'"], ["c", ["a"]
 let watchesPulls = true;
 const said = (author: string, written_at: string, text: string, is_bot = false) => ({ author, is_bot, written_at, text });
 const pullRequests = (worktree: string): PullRequests => ({
-  place: "github.com/baodhg/FLOW", branch: branchName(worktree), default_base: "main", methods: ["squash" as const, "rebase" as const], subjects: ["feat(login): thử lại ba lần"],
+  place: "github.com/baodhg/FLOW", branch: branchName(worktree), default_base: "main", methods: ["squash" as const, "rebase" as const], subjects: ["feat(login): retry three times"],
   latest: {
-    number: 42, title: "feat(login): thử lại ba lần", description: said("baodhg", "2026-12-28T10:05:00Z", "Thử lại khi máy chủ bận.\n\n- [x] Giới hạn **ba lần**\n- [ ] Đo thời gian chờ"), state: "open" as const, is_draft: false, base: "main", head: "eb19188", merge_state: "unstable", review: "changes_requested", added: 12, removed: 3, changed_files: 2,
+    number: 42, title: "feat(login): retry three times", description: said("baodhg", "2026-12-28T10:05:00Z", "Thử lại khi máy chủ bận.\n\n- [x] Giới hạn **ba lần**\n- [ ] Đo thời gian chờ"), state: "open" as const, is_draft: false, base: "main", head: "eb19188", merge_state: "unstable", review: "changes_requested", added: 12, removed: 3, changed_files: 2,
     checks: [
       { name: "check (ubuntu-latest)", workflow: "ci", state: "passed" as const, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:01:23Z", ...fakeSteps(["Set up job", "Run cargo fmt", "Run cargo test"], "passed") },
       { name: "desk", workflow: "ci", state: "running" as const, started_at: "2026-12-28T10:00:00Z", completed_at: null, ...fakeSteps(["Set up job", "Run npm test"], "running") },

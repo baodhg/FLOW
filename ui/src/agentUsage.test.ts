@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bucketsOf, cacheShare, changeFromBefore, compact, dotCounts, groupBy, niceStep, partsOf, placeOf, quotaKey, quotaScopeLabel, quotaRemaining, quotaState, rowsIn, workOf } from "./agentUsage.ts";
 import type { UsageRow } from "./agentUsage.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 const NOW = new Date(2026, 11, 25, 11, 20).getTime();
 const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 5).getTime();

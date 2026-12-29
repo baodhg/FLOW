@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { citationLine, askActivity, askScope, updateAsk, applyEvent, elapsed, projectFacts, toSteps } from "./ask.ts";
 import type { AskEntry, AskEvent, AskReport } from "./ask.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 const started: AskEntry = { id: "1", question: "?", worktree: ".", place: "main", startedAt: 1000, steps: [], state: "running" };
 const read: AskEvent = { kind: "step", step: { tool: "read", target: "src/deep/loan.rs:3-9" } };

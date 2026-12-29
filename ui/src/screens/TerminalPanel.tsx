@@ -12,6 +12,7 @@ import { AttachSelection } from "./AttachSelection";
 import { OutputMirror } from "./OutputMirror";
 import type { SessionState, TerminalSession } from "./terminalSession";
 import type { Terminals } from "./useTerminals";
+import { t } from "../language";
 import "./terminal.css";
 
 export interface AgentOutput {
@@ -74,7 +75,7 @@ export function TerminalPanel({ terminals, canOpen, outputs, output, onOutput, o
   return (
     <div className="fl-card terminal-panel" data-folded={isFolded || undefined} onKeyDownCapture={onKeyDown}>
       <header className="terminal-bar">
-        <div className="terminal-tabs" role="tablist" aria-label="Các terminal">
+        <div className="terminal-tabs" role="tablist" aria-label={t("terminals")}>
           {tabs.tabs.map((item, index) => (
             <PanelTab
               key={item.id}
@@ -92,7 +93,7 @@ export function TerminalPanel({ terminals, canOpen, outputs, output, onOutput, o
                 type="button"
                 role="tab"
                 aria-selected={id === output}
-                aria-label={`Đầu ra ${name}, chỉ đọc`}
+                aria-label={t("outputOfNameReadOnly", { name })}
                 onClick={() => {
                   onOutput(id);
                   onUse?.();
@@ -104,32 +105,32 @@ export function TerminalPanel({ terminals, canOpen, outputs, output, onOutput, o
             </div>
           ))}
         </div>
-        <IconButton label="Terminal mới" shortcut="⌘T" disabled={!canOpen} onClick={use(() => terminals.open())}>
+        <IconButton label={t("newTerminal")} shortcut="⌘T" disabled={!canOpen} onClick={use(() => terminals.open())}>
           <PlusIcon />
         </IconButton>
         <div className="terminal-actions">
           {onContext && <AttachSelection disabled={!shown && !tab} read={() => (shown?.session ?? (active === undefined ? undefined : terminals.session(active)))?.selectedText() || undefined} onAttach={onContext} />}
           {tab && <TerminalOmitted states={panesOf(tab.tree).map(states)} />}
-          {shown && shown.session.forgottenBytes() > 0 && <span className="terminal-forgotten" data-tip="Phần đầu của đầu ra không còn được giữ">−{byteSize(shown.session.forgottenBytes())}</span>}
-          <IconButton label="Đưa lên giữa" disabled={!tab} onClick={() => tab && onRaise(tab.id)}>
+          {shown && shown.session.forgottenBytes() > 0 && <span className="terminal-forgotten" data-tip={t("theBeginningOfTheOutputIs")}>−{byteSize(shown.session.forgottenBytes())}</span>}
+          <IconButton label={t("moveToCenter")} disabled={!tab} onClick={() => tab && onRaise(tab.id)}>
             <ToCentreIcon />
           </IconButton>
-          <IconButton label="Chia ngang" shortcut="⌘D" disabled={!tab} onClick={use(() => terminals.split("row"))}>
+          <IconButton label={t("splitHorizontally")} shortcut="⌘D" disabled={!tab} onClick={use(() => terminals.split("row"))}>
             <SplitRightIcon />
           </IconButton>
-          <IconButton label="Chia dọc" shortcut="⇧⌘D" disabled={!tab} onClick={use(() => terminals.split("column"))}>
+          <IconButton label={t("splitVertically")} shortcut="⇧⌘D" disabled={!tab} onClick={use(() => terminals.split("column"))}>
             <SplitDownIcon />
           </IconButton>
           {actions}
         </div>
       </header>
       <div className="terminal-body">
-        {shown && !isFolded && <OutputMirror key={shown.id} session={shown.session} label={`Đầu ra ${shown.name}`} />}
+        {shown && !isFolded && <OutputMirror key={shown.id} session={shown.session} label={t("outputOfName", { name: shown.name })} />}
         {tab && <TerminalPanes tab={tab} terminals={terminals} />}
         {!shown && !tab && (
           <div className="terminal-empty">
             <Button icon={<PlusIcon />} disabled={!canOpen} onClick={use(() => terminals.open())}>
-              Terminal mới
+              {t("newTerminal")}
             </Button>
           </div>
         )}
@@ -167,7 +168,7 @@ function PanelTab({ tab, name, isCurrent, session, onSelect, onClose }: PanelTab
         type="button"
         role="tab"
         aria-selected={isCurrent}
-        aria-label={[name, count > 1 && `${count} ô`, ended].filter(Boolean).join(", ")}
+        aria-label={[name, count > 1 && t("countPanes", { count }), ended].filter(Boolean).join(", ")}
         data-tip={session && [session.place.root, session.place.path].filter(Boolean).join("/")}
         onClick={onSelect}
       >
@@ -175,7 +176,7 @@ function PanelTab({ tab, name, isCurrent, session, onSelect, onClose }: PanelTab
         <span>{name}</span>
         {count > 1 && <b className="terminal-count">{count}</b>}
       </button>
-      <IconButton label={`Đóng ${name}`} shortcut={isCurrent ? "⇧⌘W" : undefined} onClick={onClose}>
+      <IconButton label={t("closeName", { name })} shortcut={isCurrent ? "⇧⌘W" : undefined} onClick={onClose}>
         <CloseIcon />
       </IconButton>
     </div>
@@ -184,7 +185,7 @@ function PanelTab({ tab, name, isCurrent, session, onSelect, onClose }: PanelTab
 
 export function TerminalPanes({ tab, terminals }: { tab: TerminalTab; terminals: Terminals }) {
   return (
-    <PaneGrid key={tab.id} tree={tab.tree} rowLabel="Độ rộng hai ô" columnLabel="Độ cao hai ô" onResize={(path, ratio) => terminals.resize(tab.id, path, ratio)}>
+    <PaneGrid key={tab.id} tree={tab.tree} rowLabel={t("widthOfTheTwoPanes")} columnLabel={t("heightOfTheTwoPanes")} onResize={(path, ratio) => terminals.resize(tab.id, path, ratio)}>
       {(pane) => {
         const session = terminals.session(pane);
         return (

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileMenu, sessionMenu, tabMenu, treeMenu } from "./contextMenus.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 const ids = (items: { id: string }[]) => items.map(({ id }) => id);
 const off = (items: { id: string; disabled?: boolean }[]) => items.filter(({ disabled }) => disabled).map(({ id }) => id);

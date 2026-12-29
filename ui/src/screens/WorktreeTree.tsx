@@ -16,6 +16,7 @@ import { isActive } from "./useAgents";
 import type { Answer } from "./useReview";
 import { pendingCount } from "../branchTrail";
 import { agentsIn, byRepository, ownTrail } from "./worktrees";
+import { t } from "../language";
 
 const withoutPrefix = (branch: string) => branch.replace(/^agent\//, "");
 
@@ -37,10 +38,10 @@ export interface WorktreeTreeProps {
 
 export function WorktreeListFailure({ list }: { list: Answer<WorktreeList> }) {
   if (!list.failure) return null;
-  const label = "Đọc lại danh sách worktree — " + failureReason(list.failure);
+  const label = t("reloadTheWorktreeListReason", { reason: failureReason(list.failure) });
   return (
     <div className="ws-list-failure">
-      <FailureNotice title="Chưa liệt kê được worktree" failure={list.failure} />
+      <FailureNotice title={t("cannotListWorktrees")} failure={list.failure} />
       <IconButton label={label} data-tip={label} data-tip-side="right" onClick={list.reload} disabled={list.isBusy}>
         <RefreshIcon />
       </IconButton>
@@ -94,7 +95,7 @@ export function WorktreeTree({ list, failure, sessions, branches, reviews, selec
   return (
     <div className="ws-tree">
       <WorktreeListFailure list={list} />
-      {failure && <FailureNotice title="Chưa đọc được agent" failure={failure} />}
+      {failure && <FailureNotice title={t("cannotReadAgents")} failure={failure} />}
       {byRepository(worktrees).map((group) => {
         const isFolder = group.worktrees.every(({ kind }) => kind === "folder");
         const isOpen = isFolder || !folded.has(group.name);
@@ -116,8 +117,8 @@ export function WorktreeTree({ list, failure, sessions, branches, reviews, selec
                           type="button"
                           aria-current={(item.id !== null && item.id === selected) || undefined}
                           aria-disabled={item.id === null || undefined}
-                          aria-label={[branchName(item), pending > 0 && `${count(pending)} tệp thay đổi`, active > 1 && `${active} agent`, secrets.length > 0 && `${secrets.length} secret chưa ignore`].filter(Boolean).join(", ")}
-                          data-tip={item.id === null ? `Ngoài thư mục đang mở hoặc đã bị xoá\n${item.path}` : item.path}
+                          aria-label={[branchName(item), pending > 0 && t("countChangedFiles", { count: count(pending) }), active > 1 && t("countAgents", { count: active }), secrets.length > 0 && t("countSecretsNotIgnored", { count: secrets.length })].filter(Boolean).join(", ")}
+                          data-tip={item.id === null ? t("outsideTheOpenFolderOrDeleted", { path: item.path }) : item.path}
                           data-tip-side="right"
                           data-tree-color={item.id === null ? undefined : colorOf(item.id, order)}
                           onClick={() => item.id !== null && onWorktree(item.id)}
@@ -126,21 +127,21 @@ export function WorktreeTree({ list, failure, sessions, branches, reviews, selec
                           {item.kind === "folder" ? <FolderIcon /> : <BranchIcon />}
                           <span>{branchName(item)}</span>
                           {active > 1 && item.kind !== "folder" && (
-                            <em className="ws-agents" data-tip={`${active} agent đang chạy trong cây này`}>
+                            <em className="ws-agents" data-tip={t("countAgentsRunningInThisWorktree", { count: active })}>
                               <AgentIcon />
                               {active}
                             </em>
                           )}
-                          {secrets.length > 0 && <em className="ws-secret" data-tip={`Secret chưa ignore:\n${secrets.join("\n")}`}><FileLockIcon />{count(secrets.length)}</em>}
-                          {pending > 0 && <em data-tip={`${count(pending)} tệp thay đổi`}>{count(pending)}</em>}
+                          {secrets.length > 0 && <em className="ws-secret" data-tip={t("secretsNotIgnoredPaths", { paths: secrets.join("\n") })}><FileLockIcon />{count(secrets.length)}</em>}
+                          {pending > 0 && <em data-tip={t("countChangedFiles", { count: count(pending) })}>{count(pending)}</em>}
                         </button>
                         {item.id !== null && (
-                          <IconButton label="Phiên agent mới" shortcut={item.id === selected ? "⌘N" : undefined} data-new-agent={item.id} onClick={(event) => onNewAgent(item, event.currentTarget)}>
+                          <IconButton label={t("newAgentSession")} shortcut={item.id === selected ? "⌘N" : undefined} data-new-agent={item.id} onClick={(event) => onNewAgent(item, event.currentTarget)}>
                             <PlusIcon />
                           </IconButton>
                         )}
                       </div>
-                      {item.kind === "folder" && active > 1 && <p className="ws-shared" role="note" data-tip={`${active} agent dùng chung tệp`}><AgentIcon /><span>{active} agent dùng chung tệp</span></p>}
+                      {item.kind === "folder" && active > 1 && <p className="ws-shared" role="note" data-tip={t("countAgentsShareFiles", { count: active })}><AgentIcon /><span>{t("countAgentsShareFiles", { count: active })}</span></p>}
                       {inside.length > 1 && trailOf(branches.find(({ worktree }) => worktree === item.path))}
                       {inside.length > 0 && <ul>{inside.map(row)}</ul>}
                     </li>
@@ -152,8 +153,8 @@ export function WorktreeTree({ list, failure, sessions, branches, reviews, selec
         );
       })}
       {elsewhere.length > 0 && (
-        <section aria-label="Ngoài thư mục đang mở">
-          <h3>Ngoài thư mục đang mở</h3>
+        <section aria-label={t("outsideTheOpenFolder")}>
+          <h3>{t("outsideTheOpenFolder")}</h3>
           <ul>{elsewhere.map(row)}</ul>
         </section>
       )}
@@ -163,8 +164,8 @@ export function WorktreeTree({ list, failure, sessions, branches, reviews, selec
         </p>
       ))}
       {(list.data?.skipped ?? 0) > 0 && (
-        <p className="ws-unreadable" data-tip="Bỏ qua: symlink hoặc repo không đọc được" data-tip-side="right">
-          Không hiện {count(list.data!.skipped)}
+        <p className="ws-unreadable" data-tip={t("skippedSymlinkOrUnreadableRepo")} data-tip-side="right">
+          {t("countHidden", { count: count(list.data!.skipped) })}
         </p>
       )}
     </div>

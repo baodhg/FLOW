@@ -3,6 +3,9 @@ import { test } from "node:test";
 import type { DiffFile, DiffLine } from "./core.ts";
 import { changeBlocks, changePosition, isStale, linesOf, placeName, placeOf, quoteOf, requestText, stepChange } from "./review.ts";
 import type { ReviewComment } from "./review.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 const line = (kind: DiffLine["kind"], old_line: number | null, new_line: number | null, text: string): DiffLine => ({ kind, old_line, new_line, text });
 const file: DiffFile = {

@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use flow_desk::folder::Selection;
+use flow_desk::language::Language;
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
@@ -266,7 +267,7 @@ fn lệnh_lưu_cách_chạy_agent_chỉ_ghi_sau_khi_người_dùng_xác_nhận()
     let desk = Desk::asking(
         None,
         Confirmation::by(move |_, review| {
-            seen.lock().unwrap().push(review.to_string());
+            seen.lock().unwrap().push(review.text(Language::Vietnamese));
             answer.load(Ordering::Relaxed)
         }),
     );
@@ -306,7 +307,10 @@ fn hộp_xác_nhận_gắn_vào_cửa_sổ_và_phím_enter_không_lưu() {
     let desk = Desk::asking(
         None,
         Confirmation::by(move |app, review| {
-            *seen.lock().unwrap() = format!("{:?}", window::save_question(app, review));
+            *seen.lock().unwrap() = format!(
+                "{:?}",
+                window::save_question(app, review, Language::of(app))
+            );
             false
         }),
     );
@@ -317,7 +321,7 @@ fn hộp_xác_nhận_gắn_vào_cửa_sổ_và_phím_enter_không_lưu() {
     );
     let question = shown.lock().unwrap();
     assert!(
-        question.contains(r#"OkCancelCustom("Huỷ", "Lưu")"#),
+        question.contains(r#"OkCancelCustom("Cancel", "Save")"#),
         "{question}"
     );
     assert!(!question.contains("parent: None"), "{question}");
@@ -654,7 +658,11 @@ fn lệnh_thêm_server_mcp_hỏi_trước_khi_ghi_và_không_trả_giá_trị_b�
     let desk = Desk::asking(
         None,
         Confirmation::by(move |_, review| {
-            *seen.lock().unwrap() = format!("{}\n{review}", review.title());
+            *seen.lock().unwrap() = format!(
+                "{}\n{}",
+                review.title(Language::English),
+                review.text(Language::English)
+            );
             answer.load(Ordering::Relaxed)
         }),
     );

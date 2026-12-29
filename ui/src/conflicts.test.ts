@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { conflictRequest, headline, solutionOf, takenText } from "./conflicts.ts";
 import type { ConflictHunk, ShownConflicts } from "./core.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 const hunk = (current: string[], incoming: string[]): ConflictHunk => ({ before: ["a"], current: { first_line: 2, lines: current }, incoming: { first_line: 2, lines: incoming }, after: ["z"], redacted_lines: 0 });
 const list: ShownConflicts = { operation: "merge", current: { branch: "m/two", commit: "0b8cb97aaaa" }, incoming: { branch: "m/one", commit: "07460bdaaaa" }, files: [], agents: {} };

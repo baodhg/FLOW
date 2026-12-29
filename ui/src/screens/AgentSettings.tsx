@@ -1,19 +1,20 @@
 import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { DESK_SANDBOX_NOTE, PERMISSIONS, agentChange, argumentGroups, argumentNotes, environmentNotes, modelChoices, modelNotes, permissionLabel, splitArguments, splitVariables, withoutGroup } from "../agentArguments";
+import { PERMISSIONS, agentChange, argumentGroups, argumentNotes, environmentNotes, modelChoices, modelNotes, permissionLabel, splitArguments, splitVariables, withoutGroup } from "../agentArguments";
 import type { AgentEdit } from "../agentArguments";
 import { agentNote } from "../agentText";
 import type { AgentChange, AgentChoice, ConfiguredAgent, Permission } from "../core";
 import { AgentBrandIcon, AskIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, GaugeIcon, IconButton, LayersIcon, MachineIcon, MenuButton, SettingRow, Switch, UndoIcon, UnlinkIcon } from "../kit";
 import type { MenuItem } from "../kit";
 import { ProviderMark } from "./AgentParts";
+import { currentLocale, labels, t } from "../language";
 
 type SaveLaunch = (change: AgentChange) => Promise<string | undefined>;
 
 const INHERITED = "inherited";
 const AGENT_DEFAULT = "default";
 const PERMISSION_ICONS: Record<Permission, ReactNode> = { ask: <AskIcon />, auto: <CheckIcon />, full_access: <UnlinkIcon /> };
-const NOTES: Record<AgentChoice, string> = { permission: "Quyền đã đặt trong Tham số", model: "Model đã đặt trong Tham số", effort: "Effort đã đặt trong Tham số" };
+const NOTES: Record<AgentChoice, string> = labels({ permission: "permissionIsSetInArguments", model: "modelIsSetInArguments", effort: "effortIsSetInArguments" });
 
 const permissionItems = (chosen: Permission | null): MenuItem[] =>
   PERMISSIONS.map(({ value, label }) => ({ id: value, label, icon: PERMISSION_ICONS[value], checked: value === chosen, isDanger: value === "full_access" }));
@@ -30,13 +31,13 @@ function useSaving(onSave: SaveLaunch) {
   return { problem, save };
 }
 
-const unsaved = (problem: string | undefined) => (problem === undefined ? undefined : `Chưa lưu: ${problem}`);
+const unsaved = (problem: string | undefined) => (problem === undefined ? undefined : t("notSavedProblem", { problem }));
 
 export function AllAgentsPermission({ permission, onSave }: { permission: Permission; onSave: SaveLaunch }) {
   const { problem, save } = useSaving(onSave);
   return (
-    <SettingRow icon={<LayersIcon />} label="Quyền của mọi agent" error={unsaved(problem)}>
-      <PermissionMenu label="Quyền của mọi agent" text={permissionLabel(permission)} shown={permission} items={permissionItems(permission)} onPick={(id) => void save({ kind: "all_agents", permission: id as Permission })} />
+    <SettingRow icon={<LayersIcon />} label={t("permissionForAllAgents")} error={unsaved(problem)}>
+      <PermissionMenu label={t("permissionForAllAgents")} text={permissionLabel(permission)} shown={permission} items={permissionItems(permission)} onPick={(id) => void save({ kind: "all_agents", permission: id as Permission })} />
     </SettingRow>
   );
 }
@@ -53,8 +54,8 @@ function PermissionMenu({ label, text, shown, items, disabled, onPick }: { label
 
 function ValueMenu({ label, icon, value, values, disabled, onPick }: { label: string; icon: ReactNode; value: string | null; values: string[]; disabled: boolean; onPick: (value: string | null) => void }) {
   const known = values;
-  const text = value ?? "Mặc định của agent";
-  const items = [{ id: AGENT_DEFAULT, label: "Mặc định của agent", icon, checked: value === null }, ...known.map((item) => ({ id: `value:${item}`, label: item, icon, checked: item === value }))];
+  const text = value ?? t("agentDefault");
+  const items = [{ id: AGENT_DEFAULT, label: t("agentDefault"), icon, checked: value === null }, ...known.map((item) => ({ id: `value:${item}`, label: item, icon, checked: item === value }))];
   return (
     <MenuButton label={`${label}: ${text}`} className="fl-scope st-pick" items={items} disabled={disabled} onPick={(id) => onPick(id === AGENT_DEFAULT ? null : id.slice("value:".length))}>
       {icon}
@@ -141,7 +142,7 @@ function Chips({ label, placeholder, chips, onAdd }: { label: string; placeholde
           <span key={chip.key} className="st-chip" data-danger={chip.isDanger || undefined} data-tip={chip.tip}>
             <code>{chip.text}</code>
             {chip.onRemove && (
-              <button type="button" aria-label={`Xoá ${chip.text}`} onClick={chip.onRemove}>
+              <button type="button" aria-label={t("removeArgument", { argument: chip.text })} onClick={chip.onRemove}>
                 <CloseIcon />
               </button>
             )}
@@ -179,24 +180,24 @@ function AgentFields({ agent, allAgents, onEdit, onRefresh, refreshing }: { agen
     return onEdit({ environment: [...new Map([...environment, ...variables].map((variable) => [variable.name, variable])).values()] });
   };
   const chips: Chip[] = [
-    ...(agent.desk_sandbox === null ? [] : [{ key: "sandbox", text: agent.desk_sandbox, tip: DESK_SANDBOX_NOTE }]),
+    ...(agent.desk_sandbox === null ? [] : [{ key: "sandbox", text: agent.desk_sandbox, tip: t("sandboxedByDesk") }]),
     ...agent.added.map(({ choice, text }) => ({ key: choice, text, isDanger: choice === "permission" && agent.is_unrestricted, onRemove: choice === "permission" && shown === "ask" ? undefined : () => edit(DEFAULT_CHOICE[choice]) })),
     ...argumentGroups(agent.arguments).map((group) => ({ key: `${group.from}:${group.text}`, text: group.text, onRemove: () => edit({ arguments: withoutGroup(agent.arguments, group) }) })),
   ];
   return (
     <div className="st-fields">
-      <Field label="Lệnh" resetLabel={initial === null ? undefined : `Đặt lại lệnh: ${initial}`} onReset={initial === null || initial === agent.program ? undefined : () => edit({ program: initial })}>
-        <input className="fl-field" aria-label={`Lệnh của ${agent.name}`} {...command.input} />
+      <Field label={t("command")} resetLabel={initial === null ? undefined : t("resetCommandCommand", { command: initial })} onReset={initial === null || initial === agent.program ? undefined : () => edit({ program: initial })}>
+        <input className="fl-field" aria-label={t("commandForAgent", { agent: agent.name })} {...command.input} />
       </Field>
       {choices && (
         <>
-          <Field label="Model" notes={[...modelNotes(agent), ...(agent.effort || speed === "fast" ? ["Đổi model sẽ đặt lại Effort không tương thích và tắt lựa chọn Nhanh."] : []), ...(isSet("model") ? [NOTES.model] : [])]}>
+          <Field label="Model" notes={[...modelNotes(agent), ...(agent.effort || speed === "fast" ? [t("changingTheModelResetsAnIncompatible")] : []), ...(isSet("model") ? [NOTES.model] : [])]}>
             <div className="st-model-choice">
               <ValueMenu label="Model" icon={<MachineIcon />} value={agent.model} values={choices.models} disabled={isSet("model")} onPick={(model) => edit({ model })} />
-              <Button icon={<UndoIcon />} disabled={refreshing} onClick={() => void onRefresh()}>{refreshing ? "Đang lấy" : "Làm mới"}</Button>
+              <Button icon={<UndoIcon />} disabled={refreshing} onClick={() => void onRefresh()}>{refreshing ? t("fetchingAgentSettings") : t("refresh")}</Button>
             </div>
-            <small>Nguồn: {agent.model_catalog_source}{agent.model_catalog_refreshed_at_ms === null ? "" : ` · ${new Date(agent.model_catalog_refreshed_at_ms).toLocaleString()}`}</small>
-            {agent.model_catalog_error && <small className="fl-setting-error" role="status">Không cập nhật được: {agent.model_catalog_error}</small>}
+            <small>{t("sourceSourceRefreshed", { source: agent.model_catalog_source, refreshed: agent.model_catalog_refreshed_at_ms === null ? "" : ` · ${new Date(agent.model_catalog_refreshed_at_ms).toLocaleString(currentLocale())}` })}</small>
+            {agent.model_catalog_error && <small className="fl-setting-error" role="status">{t("cannotRefreshError", { error: agent.model_catalog_error })}</small>}
           </Field>
           {agent.selection_error && <small className="fl-setting-error" role="alert">{agent.selection_error}</small>}
           {(efforts.length > 0 || agent.effort !== null) && (
@@ -205,19 +206,19 @@ function AgentFields({ agent, allAgents, onEdit, onRefresh, refreshing }: { agen
             </Field>
           )}
           {(agent.family === "codex" || agent.family === "claude") && (
-            <Field label="Tốc độ" notes={!fast ? ["Chỉ bật Nhanh khi model đã xác nhận hỗ trợ."] : undefined}>
-              <ValueMenu label="Tốc độ" icon={<GaugeIcon />} value={speed === "inherit" ? null : speed === "fast" ? "Nhanh" : "Tiêu chuẩn"}
-                values={fast ? ["Tiêu chuẩn", "Nhanh"] : ["Tiêu chuẩn"]} disabled={false}
-                onPick={(value) => edit({ speed: value === null ? "inherit" : value === "Nhanh" ? "fast" : "standard" })} />
+            <Field label={t("speed")} notes={!fast ? [t("turnOnFastOnlyWhenThe")] : undefined}>
+              <ValueMenu label={t("speed")} icon={<GaugeIcon />} value={speed === "inherit" ? null : speed === "fast" ? t("fast") : t("standard")}
+                values={fast ? [t("standard"), t("fast")] : [t("standard")]} disabled={false}
+                onPick={(value) => edit({ speed: value === null ? "inherit" : value === t("fast") ? "fast" : "standard" })} />
             </Field>
           )}
-          <Field label="Quyền" notes={isSet("permission") ? [NOTES.permission] : undefined}>
+          <Field label={t("permission")} notes={isSet("permission") ? [NOTES.permission] : undefined}>
             <PermissionMenu
-              label="Quyền"
-              text={agent.permission ? permissionLabel(agent.permission) : "Như mọi agent"}
+              label={t("permission")}
+              text={agent.permission ? permissionLabel(agent.permission) : t("sameAsAllAgents")}
               shown={shown}
               disabled={isSet("permission")}
-              items={[{ id: INHERITED, label: "Như mọi agent", icon: <LayersIcon />, badge: permissionLabel(allAgents), checked: agent.permission === null }, ...permissionItems(agent.permission)]}
+              items={[{ id: INHERITED, label: t("sameAsAllAgents"), icon: <LayersIcon />, badge: permissionLabel(allAgents), checked: agent.permission === null }, ...permissionItems(agent.permission)]}
               onPick={(id) => edit({ permission: id === INHERITED ? null : (id as Permission) })}
             />
           </Field>
@@ -225,17 +226,17 @@ function AgentFields({ agent, allAgents, onEdit, onRefresh, refreshing }: { agen
       )}
       {!choices && (
         <Field label="Model">
-          <Button icon={<UndoIcon />} disabled={refreshing} onClick={() => void onRefresh()}>{refreshing ? "Đang lấy" : "Làm mới"}</Button>
-          <small>Nguồn: {agent.model_catalog_source}</small>
-          {agent.model_catalog_error && <small className="fl-setting-error" role="status">Không cập nhật được: {agent.model_catalog_error}</small>}
+          <Button icon={<UndoIcon />} disabled={refreshing} onClick={() => void onRefresh()}>{refreshing ? t("fetchingAgentSettings") : t("refresh")}</Button>
+          <small>{t("sourceSource", { source: agent.model_catalog_source })}</small>
+          {agent.model_catalog_error && <small className="fl-setting-error" role="status">{t("cannotRefreshError", { error: agent.model_catalog_error })}</small>}
         </Field>
       )}
-      <Field label="Tham số" notes={argumentNotes(agent)} resetLabel="Đặt lại tham số" onReset={agent.arguments.length > 0 ? () => edit({ arguments: [] }) : undefined}>
-        <Chips label={`Thêm tham số cho ${agent.name}`} placeholder="Không có tham số" chips={chips} onAdd={addArguments} />
+      <Field label={t("arguments")} notes={argumentNotes(agent)} resetLabel={t("resetArguments")} onReset={agent.arguments.length > 0 ? () => edit({ arguments: [] }) : undefined}>
+        <Chips label={t("addArgumentForAgent", { agent: agent.name })} placeholder={t("noArguments")} chips={chips} onAdd={addArguments} />
       </Field>
-      <Field label="Môi trường" notes={environmentNotes(agent)} resetLabel="Đặt lại môi trường" onReset={environment.length > 0 ? () => edit({ environment: [] }) : undefined}>
+      <Field label={t("environment")} notes={environmentNotes(agent)} resetLabel={t("resetEnvironment")} onReset={environment.length > 0 ? () => edit({ environment: [] }) : undefined}>
         <Chips
-          label={`Thêm biến môi trường cho ${agent.name}`}
+          label={t("addEnvironmentVariableForAgent", { agent: agent.name })}
           placeholder="KEY=VALUE"
           chips={environment.map(({ name }) => ({ key: name, text: `${name}=•••`, onRemove: () => edit({ environment: environment.filter((variable) => variable.name !== name) }) }))}
           onAdd={addVariables}
@@ -281,7 +282,7 @@ export function AgentRow({ agent, allAgents, onToggle, onSave, onRefresh }: Agen
         </div>
         <div className="fl-setting-control">
           <Switch labelledBy={`${id}-name`} checked={agent.enabled} disabled={!agent.program_found && !agent.enabled} onChange={(enabled) => onToggle(agent.name, enabled)} />
-          <IconButton label={`${isOpen ? "Thu gọn" : "Mở rộng"} ${agent.name}`} className="st-expand" aria-expanded={isOpen} aria-controls={`${id}-fields`} onClick={() => setOpen(!isOpen)}>
+          <IconButton label={`${isOpen ? t("collapse") : t("expand")} ${agent.name}`} className="st-expand" aria-expanded={isOpen} aria-controls={`${id}-fields`} onClick={() => setOpen(!isOpen)}>
             <ChevronDownIcon />
           </IconButton>
         </div>

@@ -1,4 +1,5 @@
 import type { BranchStatus, CompareMode, LabeledDiff, WorktreeChoice } from "./core";
+import { labels, t } from "./language.ts";
 
 export interface ListedBranch {
   name: string;
@@ -13,7 +14,7 @@ export interface BranchGroups {
 const DETACHED = "HEAD";
 export const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
-export const COMPARE_LABELS: Record<CompareMode, string> = { since_start: "Từ lúc bắt đầu", against_base: "So với nhánh gốc", uncommitted: "Chưa commit" };
+export const COMPARE_LABELS: Record<CompareMode, string> = labels({ since_start: "sinceStart", against_base: "compareWithBaseBranch", uncommitted: "uncommitted" });
 
 export const pendingCount = (worktree: WorktreeChoice, status: BranchStatus | undefined): number =>
   status?.current ? status.changed_files : worktree.changed + worktree.untracked;
@@ -36,7 +37,7 @@ export function trailSteps({ start, current, trail }: BranchStatus, shorten = (b
     const isStill = step.operation === "checkout" && step.from_branch === step.to_branch && step.commits_on_from === 0;
     if (isStill) continue;
     shown.push(counted(name, step.commits_on_from));
-    name = step.operation === "rebase" ? (step.onto === null ? "rebase" : `rebase lên ${target(step.onto)}`) : to;
+    name = step.operation === "rebase" ? (step.onto === null ? "rebase" : t("rebaseOntoTarget", { target: target(step.onto) })) : to;
   }
   return [...shown, counted(name, trail.current_branch_commits)];
 }
@@ -67,5 +68,5 @@ export const compareModes = (hasStart: boolean, branch?: string): CompareMode[] 
 
 export function baseName({ mode, fallback_reason, report }: LabeledDiff): string {
   if (mode !== "since_start") return report.base_branch;
-  return fallback_reason === null ? "lúc bắt đầu" : "merge-base";
+  return fallback_reason === null ? t("atStart") : "merge-base";
 }

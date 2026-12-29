@@ -15,6 +15,7 @@ use flow_desk::agent_launch::{AgentChange, Launch, LaunchReview, Permission, Rev
 use flow_desk::agents::{
     AgentDefinition, AgentPlace, AgentRegistry, AgentRequest, AgentRuntime, AgentSessionInfo,
 };
+use flow_desk::language::Language;
 use flow_desk::mcp_servers::McpServers;
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
@@ -311,7 +312,7 @@ fn biến_cấu_hình_của_người_dùng_bị_thay_và_được_nêu_tên() ->
     let change = saving(&bench, |change| {
         change["environment"] = json!([{ "name": "OPENCODE_CONFIG_CONTENT", "value": null }]);
     })?;
-    let text = reviewed(&bench, &change)?.to_string();
+    let text = reviewed(&bench, &change)?.text(Language::Vietnamese);
     assert!(
         text.contains("Desk thay biến: OPENCODE_CONFIG_CONTENT"),
         "{text}"
@@ -350,7 +351,7 @@ fn server_ngoài_sandbox_bị_loại_khỏi_tham_số_và_được_nêu_tên() -
         "--no-standalone",
         "--standalone=false",
     ];
-    let text = reviewed(&bench, &change)?.to_string();
+    let text = reviewed(&bench, &change)?.text(Language::Vietnamese);
     assert!(
         dropped.iter().all(|words| text.contains(words)) && text.contains("Bỏ qua tham số"),
         "{text}"
@@ -386,7 +387,7 @@ fn đổi_quyền_chung_nêu_cả_agent_chỉ_đổi_cấu_hình() -> TestResult
     let change = AgentChange::AllAgents {
         permission: Permission::Auto,
     };
-    let text = reviewed(&bench, &change)?.to_string();
+    let text = reviewed(&bench, &change)?.text(Language::Vietnamese);
     assert!(text.contains("opencode --standalone"), "{text}");
     assert!(text.contains(r#""edit":"allow""#), "{text}");
     assert!(

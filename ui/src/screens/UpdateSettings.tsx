@@ -5,6 +5,7 @@ import { exactTime, shortAge } from "../format";
 import { Button, BellIcon, RefreshIcon, SettingRow, Switch } from "../kit";
 import { scheduleUpdateChecks } from "../updates";
 import { useStable } from "./useStable";
+import { t } from "../language";
 
 export function useUpdates() {
   const [status, setStatus] = useState<UpdateStatus>();
@@ -56,13 +57,13 @@ export function useUpdates() {
 }
 
 function labelFor(status: UpdateStatus | undefined, checking: boolean) {
-  if (!status) return "Đang đọc cài đặt";
-  if (!status.enabled) return "Đã tắt";
-  if (checking) return "Đang kiểm tra…";
-  if (status.reason) return "Kiểm tra thất bại";
-  if (!status.checked_at_ms) return "Chưa kiểm tra";
-  if (status.available) return `Có bản v${status.latest}`;
-  return status.latest ? "Không có bản mới" : "Chưa có bản phát hành";
+  if (!status) return t("readingSettings");
+  if (!status.enabled) return t("offUpdateSettings");
+  if (checking) return t("checkingSessionChanges");
+  if (status.reason) return t("checkFailed");
+  if (!status.checked_at_ms) return t("notCheckedUpdateSettings");
+  if (status.available) return t("versionVVersionIsAvailable", { version: status.latest! });
+  return status.latest ? t("upToDate") : t("noReleasesYet");
 }
 
 export function UpdateSettings({ status, problem, checking, saving, toggle, check }: ReturnType<typeof useUpdates>) {
@@ -75,17 +76,17 @@ export function UpdateSettings({ status, problem, checking, saving, toggle, chec
   return (
     <SettingRow
       icon={<BellIcon />}
-      label={status ? `Kiểm tra bản mới cho FLOW v${status.current}` : "Kiểm tra bản mới"}
+      label={status ? t("checkForUpdatesToFlowV", { version: status.current }) : t("checkForUpdates")}
       labelId="update-checks"
-      detail="Khi mở Desk và mỗi 24 giờ. github.com thấy IP và giờ kiểm tra."
+      detail={t("whenDeskOpensAndEvery24")}
       detailId="update-details"
       error={problem ?? status?.reason ?? undefined}
     >
       <span role="status" className="st-note">
-        {problem ? "Có lỗi" : labelFor(status, checking)}
+        {problem ? t("failedUpdateSettings") : labelFor(status, checking)}
         {at && !checking ? <time data-tip={exactTime(at)}> ({shortAge(at)})</time> : null}
       </span>
-      <Button icon={<RefreshIcon />} disabled={!status?.enabled || checking || saving} onClick={() => void check()}>Kiểm tra ngay</Button>
+      <Button icon={<RefreshIcon />} disabled={!status?.enabled || checking || saving} onClick={() => void check()}>{t("checkNow")}</Button>
       <Switch labelledBy="update-checks" describedBy="update-details" checked={status?.enabled ?? false} disabled={!status || saving} onChange={(next) => void toggle(next)} />
     </SettingRow>
   );

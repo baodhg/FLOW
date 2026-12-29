@@ -17,8 +17,9 @@ import type { LocalChangesState } from "./useLocalChanges";
 import { useAnswer } from "./useReview";
 import { isGitKey, isStepKey } from "./useStepKeys";
 import "./conflictView.css";
+import { t } from "../language";
 
-const LABELS = { comment: "", redacted: "đã che", redactedReason: "Có thể chứa secret" };
+const LABELS = { comment: "", get redacted() { return t("redacted"); }, get redactedReason() { return t("mayContainSecrets"); } };
 const NO_CARDS = new Map<number, ReactNode>();
 const drafts = new Map<string, (Take | undefined)[]>();
 
@@ -101,12 +102,12 @@ export function ConflictView({ state, bar, opened, onOpen, agents, path, mode, o
         {bar}
         {title && <span className="sd-branch cf-title"><b>{title.name}</b><BranchIcon /><b>{title.from}</b><span>→</span><b>{title.to}</b></span>}
         <i />
-        {files.length > 0 && <span role="status" className="cf-progress">{count(files.length - open.length)}/{count(files.length)} đã resolve</span>}
-        <IconButton label="Khối trước" shortcut="⇧⌘G" className="rv-prev" disabled={!conflict} onClick={() => step(-1)}><ChevronDownIcon /></IconButton>
-        <IconButton label="Khối sau" shortcut="⌘G" disabled={!conflict} onClick={() => step(1)}><ChevronDownIcon /></IconButton>
-        <IconButton label="Đóng" shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
+        {files.length > 0 && <span role="status" className="cf-progress">{t("resolvedOfTotal", { resolved: count(files.length - open.length), total: count(files.length) })}</span>}
+        <IconButton label={t("previousConflict")} shortcut="⇧⌘G" className="rv-prev" disabled={!conflict} onClick={() => step(-1)}><ChevronDownIcon /></IconButton>
+        <IconButton label={t("nextConflict")} shortcut="⌘G" disabled={!conflict} onClick={() => step(1)}><ChevronDownIcon /></IconButton>
+        <IconButton label={t("close")} shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
       </header>
-      <nav className="sd-list" aria-label="Tệp conflict">
+      <nav className="sd-list" aria-label={t("conflictedFiles")}>
         <div className="lc-root">
           {data?.pending && <PendingBar pending={data.pending} state={state} />}
           <Waiting state={state} />
@@ -114,27 +115,27 @@ export function ConflictView({ state, bar, opened, onOpen, agents, path, mode, o
           <UndoRow state={state} />
           {list.data && <>
             <FileGroup name="Conflict" files={open} row={row} />
-            <FileGroup name="Đã resolve" files={files.filter(({ is_resolved }) => is_resolved)} row={row} />
+            <FileGroup name={t("conflictResolved")} files={files.filter(({ is_resolved }) => is_resolved)} row={row} />
           </>}
         </div>
       </nav>
-      <section className="sd-file" aria-label={opened ?? "Tệp"}>
+      <section className="sd-file" aria-label={opened ?? t("files")}>
         {file && list.data && <header>
           {!file.is_resolved && <ConflictMark state={file.state} />}
           <span className="sd-path"><PathName path={file.path} /></span>
-          {isAnswered && <small className="cf-place">khối {count(position + 1)}/{count(conflict.hunks.length)}</small>}
+          {isAnswered && <small className="cf-place">{t("conflictPositionOfTotal", { position: count(position + 1), total: count(conflict.hunks.length) })}</small>}
           <i />
-          {!file.is_resolved && <Button icon={<SendIcon />} onClick={() => assign([file.path])}>Giao cho agent…</Button>}
-          {conflict && !conflict.change && !conflict.skipped && <Button variant="primary" icon={<CheckIcon />} disabled={!solution || state.isBusy} data-tip={solution ? "git add" : `Còn ${count(missing)} khối chưa chọn`} onClick={() => solution && void state.resolve(conflict.path, conflict.revision, solution)}>Đánh dấu resolved</Button>}
-          <IconButton label="Mở tệp" onClick={() => onOpenFile(file.path)}><OpenFileIcon /></IconButton>
+          {!file.is_resolved && <Button icon={<SendIcon />} onClick={() => assign([file.path])}>{t("handToAgent")}</Button>}
+          {conflict && !conflict.change && !conflict.skipped && <Button variant="primary" icon={<CheckIcon />} disabled={!solution || state.isBusy} data-tip={solution ? "git add" : t("countConflictsNotChosen", { count: count(missing) })} onClick={() => solution && void state.resolve(conflict.path, conflict.revision, solution)}>{t("markResolved")}</Button>}
+          <IconButton label={t("openFile")} onClick={() => onOpenFile(file.path)}><OpenFileIcon /></IconButton>
         </header>}
         {refused && <p className="sd-notice" role="alert">{refused}</p>}
         <div className="cf-stage" tabIndex={0} role="region" aria-label="Conflict">
-          {list.data && files.length === 0 && <p className="sd-empty">Không còn conflict</p>}
-          {file?.is_resolved && <p className="sd-empty">Đã resolve</p>}
+          {list.data && files.length === 0 && <p className="sd-empty">{t("noConflictsLeft")}</p>}
+          {file?.is_resolved && <p className="sd-empty">{t("conflictResolved")}</p>}
           {conflict && list.data && (file && (conflict.change || conflict.skipped) ?
             <WholeFile conflict={conflict} file={file} list={list.data} agents={agents} mode={mode} isBusy={state.isBusy} onTake={(side) => void state.resolve(conflict.path, conflict.revision, { kind: "side", side })} /> :
-            conflict.hunks.length === 0 ? <p className="sd-empty">Không còn conflict marker trong tệp</p> :
+            conflict.hunks.length === 0 ? <p className="sd-empty">{t("noConflictMarkersLeft")}</p> :
               conflict.hunks.map((hunk, index) => <Hunk key={`${key}${index}`} index={index} total={conflict.hunks.length} hunk={hunk} list={list.data!} owners={conflict.agents[index]} agents={agents} take={takes[index]} onTake={(next) => take(index, next)} />))}
         </div>
       </section>
@@ -163,7 +164,7 @@ function FileRow({ file, sides, agents, isOpen, onOpen }: { file: ConflictFile; 
     <li className="rv-file lc-file" aria-current={isOpen || undefined} onClick={onOpen}>
       <button type="button" data-tip={file.path}><FileIcon /><PathName path={file.path} /></button>
       {sides && !file.is_resolved && <span className="cf-sides"><Agents ids={sides.current} agents={agents} isShort />{sides.current.length > 0 && sides.incoming.length > 0 && <i>×</i>}<Agents ids={sides.incoming} agents={agents} isShort /></span>}
-      {file.is_resolved ? <span className="cf-done" role="img" aria-label="Đã resolve"><CheckIcon /></span> : <ConflictMark state={file.state} />}
+      {file.is_resolved ? <span className="cf-done" role="img" aria-label={t("conflictResolved")}><CheckIcon /></span> : <ConflictMark state={file.state} />}
     </li>
   );
 }
@@ -188,7 +189,7 @@ function Lines({ before, side, after }: { before: string[]; side: HunkSide; afte
     <div className="cf-code">
       {before.map((text, index) => line(text, index - before.length, false))}
       {side.lines.map((text, index) => line(text, index, true))}
-      {side.lines.length === 0 && <div className="cf-line" data-changed=""><i /><span className="cf-none">(trống)</span></div>}
+      {side.lines.length === 0 && <div className="cf-line" data-changed=""><i /><span className="cf-none">{t("emptySide")}</span></div>}
       {after.map((text, index) => line(text, side.lines.length + index, false))}
     </div>
   );
@@ -199,7 +200,7 @@ function Hunk({ index, total, hunk, list, owners, agents, take, onTake }: { inde
   const accept = (kind: "current" | "incoming" | "both", label: string) => <Button icon={<CheckIcon />} aria-pressed={take?.kind === kind} onClick={() => onTake({ kind })}>{label}</Button>;
   const around = (lines: string[]) => lines.map((line, at) => <div key={at} className="cf-line"><i /><span>{line || " "}</span></div>);
   return (
-    <article className="cf-hunk" data-hunk={index} aria-label={`Khối ${index + 1} trong ${total}`}>
+    <article className="cf-hunk" data-hunk={index} aria-label={t("conflictIndexOfTotal", { index: index + 1, total })}>
       <div className="cf-pair">
         <section data-side="current">
           <SideHead side="current" end={list.current} ids={owners?.current ?? []} agents={agents} />
@@ -213,11 +214,11 @@ function Hunk({ index, total, hunk, list, owners, agents, take, onTake }: { inde
         </section>
       </div>
       <section className="cf-result" data-taken={take ? "" : undefined}>
-        <header><b>Result</b><i />{take && <Button icon={<UndoIcon />} onClick={() => onTake(undefined)}>Bỏ chọn</Button>}</header>
+        <header><b>Result</b><i />{take && <Button icon={<UndoIcon />} onClick={() => onTake(undefined)}>{t("clearChoice")}</Button>}</header>
         <div className="cf-code">
           {around(hunk.before)}
-          {hunk.redacted_lines > 0 ? <pre className="cf-answer">{take ? text : "chưa chọn"}</pre> :
-            <textarea className="cf-answer" aria-label={`Result của khối ${index + 1}`} spellCheck={false} placeholder="chưa chọn" rows={Math.max(1, text.split("\n").length)} value={text} onChange={(event) => onTake({ kind: "text", text: event.target.value })} />}
+          {hunk.redacted_lines > 0 ? <pre className="cf-answer">{take ? text : t("notChosenYet")}</pre> :
+            <textarea className="cf-answer" aria-label={t("resultOfConflict", { index: index + 1 })} spellCheck={false} placeholder={t("notChosenYet")} rows={Math.max(1, text.split("\n").length)} value={text} onChange={(event) => onTake({ kind: "text", text: event.target.value })} />}
           {around(hunk.after)}
         </div>
       </section>
@@ -233,9 +234,9 @@ function WholeFile({ conflict, file, list, agents, mode, isBusy, onTake }: { con
   const side = (name: "current" | "incoming") => (
     <section data-side={name}>
       <SideHead side={name} end={list[name]} ids={owners?.[name] ?? []} agents={agents} />
-      {!has[name] ? <p className="cf-gone">Đã xoá tệp</p> :
+      {!has[name] ? <p className="cf-gone">{t("fileDeleted")}</p> :
         review ? <div className="fl-code cf-diff"><DiffView rows={review.rows} headers={review.headers} mode={mode === "split" ? "inline" : mode} labels={LABELS} span={undefined} cards={NO_CARDS} onPick={() => {}} /></div> :
-          <p className="cf-gone">{conflict.skipped ? unreadTip({ path: conflict.path, reason: conflict.skipped }) : "Giữ tệp"}</p>}
+          <p className="cf-gone">{conflict.skipped ? unreadTip({ path: conflict.path, reason: conflict.skipped }) : t("fileKept")}</p>}
       <footer><Button icon={<CheckIcon />} disabled={isBusy} onClick={() => onTake(name)}>{name === "current" ? "Accept Current" : "Accept Incoming"}{has[name] ? "" : " (git rm)"}</Button></footer>
     </section>
   );

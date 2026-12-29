@@ -9,6 +9,7 @@ import type { ReviewFile } from "./reviewFile";
 import { useReview } from "./ReviewContext";
 import { SKIP_LABELS } from "./skipLabels";
 import { useAnswer } from "./useReview";
+import { t } from "../language";
 
 interface FilesPanelProps {
   worktree: string;
@@ -41,18 +42,18 @@ export function FilesPanel({ worktree, title, current, goal, onOpen }: FilesPane
     });
   return (
     <Pane
-      title="Tệp"
+      title={t("files")}
       bar={
         <div className="ws-panel-bar">
           <FolderIcon />
           <b data-tip-overflow="">{title}</b>
-          <IconButton label="Đọc lại" onClick={() => setVersion(version + 1)}>
+          <IconButton label={t("reload")} onClick={() => setVersion(version + 1)}>
             <RefreshIcon />
           </IconButton>
         </div>
       }
     >
-      <div className="ws-files" role="tree" aria-label="Tệp">
+      <div className="ws-files" role="tree" aria-label={t("files")}>
         <Folder key={`${worktree}:${version}`} worktree={worktree} path="" depth={0} open={open} toggle={toggle} changed={files} current={current} goal={wanted} onOpen={onOpen} />
       </div>
     </Pane>
@@ -131,8 +132,8 @@ function Folder({ worktree, path, depth, ...shared }: FolderProps) {
       })}
       {data && data.omitted > 0 && (
         <p className="ws-omitted" style={indent}>
-          <span data-tip="Trong .gitignore hoặc là symlink" data-tip-side="left">
-            Không hiện {count(data.omitted)}
+          <span data-tip={t("inGitignoreOrASymlink")} data-tip-side="left">
+            {t("countHidden", { count: count(data.omitted) })}
           </span>
         </p>
       )}

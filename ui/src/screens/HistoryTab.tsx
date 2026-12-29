@@ -8,6 +8,7 @@ import { AgentState, ProviderMark, stateName } from "./AgentParts";
 import { FailureNotice, LaunchNotice, type LaunchIssue } from "./FailureNotice";
 import type { Agents } from "./useAgents";
 import { useAnswer } from "./useReview";
+import { t } from "../language";
 
 interface HistoryTabProps {
   id: string;
@@ -30,7 +31,7 @@ export function HistoryTab({ id, agents, onResumed, onOpen, onSettings }: Histor
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight - fromEnd.current;
   }, [data]);
-  if (failure) return <FailureNotice title="Chưa đọc được bản ghi" failure={failure} />;
+  if (failure) return <FailureNotice title={t("cannotReadTheRecord")} failure={failure} />;
   if (!data) return <div className="hs-tab" aria-busy="true" />;
 
   const { session, turns, earlier_turns, redacted_lines, hidden_items, unread_lines, path } = data;
@@ -83,16 +84,16 @@ export function HistoryTab({ id, agents, onResumed, onOpen, onSettings }: Histor
         <i />
         {running ? (
           <Button variant="primary" icon={<AgentBrandIcon family={running.family} />} onClick={() => onOpen(running)}>
-            Mở phiên
+            {t("openSession")}
           </Button>
         ) : (
           <Button icon={<UndoIcon />} disabled={!!issue} variant="primary" aria-disabled={block !== undefined || isBusy || undefined} aria-description={block} data-tip={block} data-tip-side="bottom" onClick={() => block === undefined && !isBusy && void resume()}>
-            Tiếp tục
+            {t("continue")}
           </Button>
         )}
       </header>
-      {issue && !running && <LaunchNotice issue={issue} action="Tiếp tục phiên"
-        detail={`Mở lại phiên ${session.agent} trong ${session.folder}. Không gửi lại tin nhắn.`}
+      {issue && !running && <LaunchNotice issue={issue} action={t("continueSession")}
+        detail={t("reopenTheAgentSessionInFolder", { agent: session.agent, folder: session.folder })}
         disabled={isBusy || block !== undefined} retry={() => void resume()} dismiss={() => setIssue(undefined)}
         settings={() => { setIssue(undefined); onSettings(); }} />}
       {problem && (
@@ -101,10 +102,10 @@ export function HistoryTab({ id, agents, onResumed, onOpen, onSettings }: Histor
           <span>{problem}</span>
         </p>
       )}
-      <div ref={list} className="hs-turns" role="log" aria-label="Các lượt cuối" tabIndex={0}>
+      <div ref={list} className="hs-turns" role="log" aria-label={t("latestTurns")} tabIndex={0}>
         {earlier_turns > 0 && (
           <button type="button" className="hs-earlier" disabled={isBusy} onClick={() => void showEarlier()}>
-            Còn {count(earlier_turns)} lượt trước
+            {t("countEarlierTurns", { count: count(earlier_turns) })}
           </button>
         )}
         {turns.map((turn, index) => (
@@ -112,21 +113,21 @@ export function HistoryTab({ id, agents, onResumed, onOpen, onSettings }: Histor
             <header>
               <b>
                 {turn.speaker !== "user" && <AgentBrandIcon family={session.agent} size={13} />}
-                {turn.speaker === "user" ? "Bạn" : session.agent}
+                {turn.speaker === "user" ? t("you") : session.agent}
               </b>
               <time className="ws-time" data-tip={exactTime(turn.at)}>{shortAge(turn.at)}</time>
             </header>
-            {turn.omitted_characters > 0 && <small>Bỏ {count(turn.omitted_characters)} ký tự đầu</small>}
+            {turn.omitted_characters > 0 && <small>{t("firstCountCharactersOmitted", { count: count(turn.omitted_characters) })}</small>}
             <p>{turn.text}</p>
           </article>
         ))}
       </div>
       <footer className="hs-origin">
-        <span>Chỉ đọc</span>
+        <span>{t("readOnly")}</span>
         <code data-tip-overflow="">{path}</code>
-        {hidden_items > 0 && <em data-tip="Lệnh công cụ, suy luận, ảnh và nội dung hệ thống">{count(hidden_items)} mục không hiện</em>}
-        {redacted_lines > 0 && <em>{count(redacted_lines)} dòng bị che</em>}
-        {unread_lines > 0 && <em data-tip="Agent đang ghi dở dòng cuối">{count(unread_lines)} dòng chưa đọc</em>}
+        {hidden_items > 0 && <em data-tip={t("toolCommandsReasoningImagesAndSystem")}>{t("countHiddenItems", { count: count(hidden_items) })}</em>}
+        {redacted_lines > 0 && <em>{t("countRedactedLinesHistoryTab", { count: count(redacted_lines) })}</em>}
+        {unread_lines > 0 && <em data-tip={t("theAgentIsStillWritingThe")}>{t("countUnreadLines", { count: count(unread_lines) })}</em>}
       </footer>
     </div>
   );

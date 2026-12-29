@@ -1,17 +1,18 @@
 import type { AgentSession, BranchStatus, ChangedFile } from "./core";
 import type { ErrorBody } from "./kit";
+import { t } from "./language.ts";
 
 export const isActive = ({ state }: AgentSession): boolean => state === "setup" || takesInput({ state });
 export const takesInput = ({ state }: Pick<AgentSession, "state">): boolean => state === "running" || state === "waiting" || state === "done";
 
 const GROUPS: { state: AgentSession["state"]; title: string }[] = [
-  { state: "waiting", title: "Đang chờ" },
-  { state: "failed", title: "Lỗi" },
-  { state: "setup", title: "Đang setup" },
-  { state: "running", title: "Đang chạy" },
-  { state: "done", title: "Xong lượt" },
-  { state: "stopped", title: "Đã dừng" },
-  { state: "exited", title: "Đã xong" },
+  { state: "waiting", get title() { return t("waiting"); } },
+  { state: "failed", get title() { return t("error"); } },
+  { state: "setup", get title() { return t("settingUp"); } },
+  { state: "running", get title() { return t("running"); } },
+  { state: "done", get title() { return t("turnFinished"); } },
+  { state: "stopped", get title() { return t("stopped"); } },
+  { state: "exited", get title() { return t("done"); } },
 ];
 
 export interface StateGroup<T> {

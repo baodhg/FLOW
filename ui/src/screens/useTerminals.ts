@@ -5,6 +5,7 @@ import type { SplitDirection, SplitStep, TabSet } from "../terminalLayout";
 import { setOf, settled, withPane, withSet } from "../workspaceState";
 import type { WorkspaceState } from "../workspaceState";
 import { TerminalSession } from "./terminalSession";
+import { t } from "../language.ts";
 
 export type ChangeWorkspace = (change: (state: WorkspaceState) => WorkspaceState) => void;
 
@@ -71,7 +72,7 @@ export function useTerminals({ root, state, update, theme, fontSize }: Terminals
       closeTab: (id: string) => change((set) => takeTab(set, id)),
       reopen: (pane: string) => {
         const ended = session(pane);
-        if (ended && ended.place.root !== root) return ended.printLast(failureLine("Không mở lại được", [`${ended.place.root} không còn là thư mục đang mở`]));
+        if (ended && ended.place.root !== root) return ended.printLast(failureLine(t("cannotReopen"), [t("folderIsNoLongerAnOpen", { folder: ended.place.root })]));
         start((set, next) => renamePane(set, pane, next));
       },
       select: (pane: string) => change((set) => selectPane(set, pane)),

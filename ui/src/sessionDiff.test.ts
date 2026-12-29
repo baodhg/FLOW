@@ -155,6 +155,9 @@ test("phiên không có nhật ký trong cùng cây vẫn được tính khi xé
 });
 
 import { watchVisibleDiff } from "./sessionDiff.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 test("đọc lại cùng tệp khi đang xem, dừng khi ẩn hoặc đóng và bỏ kết quả muộn", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });

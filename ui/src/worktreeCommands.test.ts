@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AgentSession } from "./core.ts";
 import { commandPlaces, commandText, commandsOf, isSameSession } from "./worktreeCommands.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 const session = (change: Partial<AgentSession> = {}): AgentSession => ({ id: 1, name: "claude", provider: "Example", family: null, branch: "main", worktree: "/a", owns_worktree: true, state: "setup", exit_code: null, running_seconds: 0, error: null, has_started: false, setup: null, archive: null, agent_session_id: null, resumed_from: null, resumed_title: null, ...change });
 const running = { terminal: 7, state: "running", exit_code: null } as const;

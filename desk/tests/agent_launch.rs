@@ -7,8 +7,9 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use flow_desk::agent_launch::{AgentChange, EnvironmentChange, Permission};
+use flow_desk::agent_launch::{AgentChange, EnvironmentChange, Permission, Review};
 use flow_desk::agents::{AgentPlace, AgentRegistry, AgentRequest, AgentRuntime};
+use flow_desk::language::Language;
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_terminal::Supervisor;
@@ -417,7 +418,8 @@ fn codex_giả_ở_mức_hỏi_chỉ_được_đọc_và_ở_mức_khác_dùng_s
                 environment: vec![state_in(home.path(), "CODEX_HOME")],
             },
             |review| {
-                review.to_string().contains("Toàn quyền") == (permission == Permission::FullAccess)
+                review.text(Language::Vietnamese).contains("Toàn quyền")
+                    == (permission == Permission::FullAccess)
             },
         )?;
         registry.set_agent_enabled("codex", true)?;

@@ -15,6 +15,7 @@ import { useHiddenFiles } from "./useHiddenFiles";
 import { useDiff } from "./useReview";
 import type { Answer } from "./useReview";
 import type { ReviewSession } from "./useReviewNotes";
+import { t, useLanguage } from "../language";
 
 function movedRows({ path, anchor, head }: Selection, before: ReviewFile[], after: ReviewFile[]): Pick<Selection, "anchor" | "head"> {
   const rowsIn = (files: ReviewFile[]) => files.find((item) => item.file.path === path)?.rows ?? [];
@@ -38,7 +39,7 @@ interface Selection {
 }
 
 const rangeOf = ({ anchor, head }: Selection): LineRange => ({ first: Math.min(anchor, head), last: Math.max(anchor, head) });
-export const branchName = (choice: WorktreeChoice) => choice.kind === "folder" ? choice.path.split("/").at(-1)! : choice.branch ?? "HEAD tách rời";
+export const branchName = (choice: WorktreeChoice) => choice.kind === "folder" ? choice.path.split("/").at(-1)! : choice.branch ?? t("detachedHead");
 
 export function firstChoice(worktrees: WorktreeChoice[]): string | undefined {
   const open = worktrees.filter((item) => item.id !== null);
@@ -251,6 +252,7 @@ export class ReviewShelf {
 const NO_WORKTREE = "";
 
 export const ReviewKeeper = memo(function ReviewKeeper({ shelf, ...input }: ReviewInput & { shelf: ReviewShelf }) {
+  useLanguage();
   const review = useReviewState(input);
   const name = reviewKey(input.worktree ?? NO_WORKTREE, input.branch);
   useLayoutEffect(() => shelf.put(name, review));
@@ -281,12 +283,12 @@ export function ReviewNotice() {
   const { list } = useReview();
   const retry = (
     <Button icon={<RefreshIcon />} onClick={list.reload}>
-      Đọc lại
+      {t("reload")}
     </Button>
   );
   if (list.failure) {
     return (
-      <FailureNotice title="Chưa liệt kê được worktree" failure={list.failure}>
+      <FailureNotice title={t("cannotListWorktrees")} failure={list.failure}>
         {retry}
       </FailureNotice>
     );
@@ -294,7 +296,7 @@ export function ReviewNotice() {
   if (!list.data) return null;
   return (
     <>
-      <p className="ws-none">Không có repo git</p>
+      <p className="ws-none">{t("noGitRepo")}</p>
       {retry}
     </>
   );

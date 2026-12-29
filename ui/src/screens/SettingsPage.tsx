@@ -13,6 +13,7 @@ import {
   GaugeIcon,
   Kbd,
   KeyboardIcon,
+  LanguageIcon,
   LayersIcon,
   LayoutIcon,
   LetterCaseIcon,
@@ -50,19 +51,20 @@ import {
   WrapIcon,
 } from "../kit";
 import { PERMISSIONS } from "../agentArguments";
-import { PATH_PROBLEM } from "../agentText";
+import { pathProblem } from "../agentText";
 import { count } from "../format";
 import { LEVELS, MODULES, SAFEGUARDS, SETTINGS, SHARED_DATA, SHORTCUTS, isLevel, isUsable, matchesWords, sharingKey, valueOf, withValue } from "./settingsCatalog";
 import type { Level, Module, ModuleId, Overrides, Setting, SettingId, SettingValue } from "./settingsCatalog";
 import { AgentRow, AllAgentsPermission } from "./AgentSettings";
 import { AgentHookSettings } from "./AgentHookSettings";
-import { INBOX_WORDS, InboxSettings } from "./InboxSettings";
+import { inboxWords, InboxSettings } from "./InboxSettings";
 import { PullWatchSettings } from "./PullWatchSettings";
 import { UpdateSettings, type useUpdates } from "./UpdateSettings";
 import { McpSettings } from "./McpSettings";
 import type { Agents } from "./useAgents";
 import { approveWorktreeSetup, readWorktreeSetup, savePersonalWorktreeSetup, toFailure } from "../core";
 import type { WorktreeSetupConfig } from "../core";
+import { inEveryLanguage, t } from "../language";
 
 export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
   updates: <RefreshIcon />,
@@ -82,6 +84,7 @@ export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
 };
 
 const SETTING_ICONS: Record<SettingId, ReactNode> = {
+  "appearance.language": <LanguageIcon />,
   "appearance.theme": <ThemeIcon />,
   "appearance.motion": <MotionIcon />,
   "appearance.code_size": <TextSizeIcon />,
@@ -109,7 +112,7 @@ const SAFEGUARD_ICONS = [<ServerIcon />, <FileLockIcon />, <EyeOffIcon />, <Unli
 const levelLabel = (level: Level) => LEVELS.find((item) => item.value === level)!.label;
 
 function initialLabel(setting: Setting): string {
-  if (setting.kind === "toggle") return setting.initial ? "Bật" : "Tắt";
+  if (setting.kind === "toggle") return setting.initial ? t("on") : t("offSettingsPage");
   if (setting.kind === "choice") return setting.options.find((option) => option.value === setting.initial)!.label;
   if (setting.kind === "amount") return `${count(setting.initial)} ${setting.unit}`;
   return setting.initial || setting.placeholder;
@@ -121,7 +124,7 @@ function SettingControl({ id, overrides, onChange }: { id: SettingId; overrides:
   const value = valueOf(overrides, id);
   const isChanged = value !== setting.initial;
   const reset = isChanged ? () => onChange(id, setting.initial) : undefined;
-  const resetLabel = `Đưa ${setting.label} về mặc định: ${initialLabel(setting)}`;
+  const resetLabel = t("resetSettingToDefaultValue", { setting: setting.label, value: initialLabel(setting) });
   if (setting.kind === "text") {
     return <TextSetting icon={SETTING_ICONS[id]} label={setting.label} detail={setting.detail} value={value as string} placeholder={setting.placeholder} check={setting.check} resetLabel={resetLabel} onReset={reset} onChange={(next) => onChange(id, next)} />;
   }
@@ -139,8 +142,8 @@ function SettingControl({ id, overrides, onChange }: { id: SettingId; overrides:
           step={setting.step}
           unit={setting.unit}
           format={count}
-          lessLabel={`Giảm ${setting.label}`}
-          moreLabel={`Tăng ${setting.label}`}
+          lessLabel={t("decreaseSetting", { setting: setting.label })}
+          moreLabel={t("increaseSetting", { setting: setting.label })}
           onChange={(next) => onChange(id, next)}
         />
       )}
@@ -163,26 +166,26 @@ function SharingRow({ repo, overrides, onChange }: { repo: string; overrides: Ov
   return (
     <>
       <SettingRow icon={<FolderIcon />} label={repo.slice(repo.lastIndexOf("/") + 1)} detail={repo}>
-        <SegmentedControl label={`Mức chia sẻ của ${repo}`} options={LEVELS.map((item) => ({ ...item, icon: LEVEL_ICONS[item.value] }))} value={wanted ?? level} onChange={choose} />
+        <SegmentedControl label={t("sharingLevelOfRepo", { repo })} options={LEVELS.map((item) => ({ ...item, icon: LEVEL_ICONS[item.value] }))} value={wanted ?? level} onChange={choose} />
       </SettingRow>
       {wanted && (
-        <div className="st-consent" role="group" aria-label={`Xác nhận mức ${levelLabel(wanted)}`}>
-          <b>Cho agent khác đọc repo này ở mức {levelLabel(wanted)}?</b>
+        <div className="st-consent" role="group" aria-label={t("confirmLevelLevel", { level: levelLabel(wanted) })}>
+          <b>{t("letOtherAgentsReadThisRepo", { level: levelLabel(wanted) })}</b>
           <dl>
             <div>
-              <dt>Được chia sẻ</dt>
+              <dt>{t("shared")}</dt>
               {SHARED_DATA.filter((item) => item.from <= limit).map((item) => (
                 <dd key={item.label}>{item.label}</dd>
               ))}
             </div>
             <div>
-              <dt>Vẫn giữ lại</dt>
+              <dt>{t("keptPrivate")}</dt>
               {SHARED_DATA.filter((item) => item.from > limit).map((item) => (
                 <dd key={item.label}>{item.label}</dd>
               ))}
             </div>
           </dl>
-          <p>Agent có thể chuyển phần này lên mây và FLOW không thu lại được bản đã giao. Bộ lọc bí mật có thể sót.</p>
+          <p>{t("theAgentMaySendThisTo")}</p>
           <div className="st-actions">
             <Button
               icon={<CheckIcon />}
@@ -192,10 +195,10 @@ function SharingRow({ repo, overrides, onChange }: { repo: string; overrides: Ov
                 setWanted(null);
               }}
             >
-              Cho phép
+              {t("allow")}
             </Button>
             <Button icon={<LockIcon />} onClick={() => setWanted(null)}>
-              Giữ mức {levelLabel(level)}
+              {t("keepLevelLevel", { level: levelLabel(level) })}
             </Button>
           </div>
         </div>
@@ -217,17 +220,17 @@ function DataPanel({ overrides, onReplace }: { overrides: Overrides; onReplace: 
     );
   return (
     <div className="st-data">
-      {names.length === 0 ? <p className="st-note">Mọi mục đang ở mặc định.</p> : <pre className="st-json" tabIndex={0} aria-label="Các mục khác mặc định">{text}</pre>}
+      {names.length === 0 ? <p className="st-note">{t("everythingIsAtItsDefault")}</p> : <pre className="st-json" tabIndex={0} aria-label={t("settingsThatDifferFromTheDefault")}>{text}</pre>}
       {unusable.length > 0 && (
         <p className="fl-setting-error" role="alert">
-          Giá trị không dùng được nên FLOW đang lấy mặc định: <code>{unusable.join(", ")}</code>. Giá trị cũ vẫn được giữ.
+          {t("unusableValuesSoFlowUsesThe")} <code>{unusable.join(", ")}</code>{t("theOldValuesAreKept")}
         </p>
       )}
       <div className="st-actions">
         {names.length > 0 && (
           <>
             <Button icon={copy === "done" ? <CheckIcon /> : <CopyIcon />} onClick={save}>
-              Chép
+              {t("copySettingsPage")}
             </Button>
             <Button
               icon={<RefreshIcon />}
@@ -239,7 +242,7 @@ function DataPanel({ overrides, onReplace }: { overrides: Overrides; onReplace: 
                 onReplace({});
               }}
             >
-              Đưa tất cả về mặc định
+              {t("resetAllToDefault")}
             </Button>
           </>
         )}
@@ -251,13 +254,13 @@ function DataPanel({ overrides, onReplace }: { overrides: Overrides; onReplace: 
               setPrevious(null);
             }}
           >
-            Hoàn tác
+            {t("undo")}
           </Button>
         )}
         <span className="st-note" role="status">
-          {copy === "done" && "Đã chép."}
-          {copy === "failed" && "Trình duyệt không cho chép. Chọn phần chữ ở trên rồi chép tay."}
-          {previous && names.length === 0 && `Đã đưa ${count(Object.keys(previous).length)} mục về mặc định.`}
+          {copy === "done" && t("copiedSettingsPage")}
+          {copy === "failed" && t("theBrowserBlockedCopyingSelectThe")}
+          {previous && names.length === 0 && t("resetCountSettingsToDefault", { count: count(Object.keys(previous).length) })}
         </span>
       </div>
     </div>
@@ -316,29 +319,29 @@ function WorktreeSetupRows({ repo }: { repo: string }) {
   const update = (change: Partial<WorktreeSetupConfig>) => setDraft((value) => value ? { ...value, ...change } : value);
 
   const name = repo.split("/").filter(Boolean).at(-1) ?? repo;
-  if (error) return <div className="fl-setting-group" aria-label={`Worktree ${name}`}><h3>{name}</h3><p className="st-note" role="alert">Không đọc được cấu hình worktree: {error}</p></div>;
-  if (config === undefined) return <div className="fl-setting-group" aria-label={`Worktree ${name}`}><h3>{name}</h3><p className="st-note">Đang đọc</p></div>;
-  if (config === null) return <div className="fl-setting-group" aria-label={`Worktree ${name}`}><h3>{name}</h3><p className="st-note st-none">Không có cấu hình worktree</p><div className="st-actions"><Button icon={<SettingsIcon />} disabled={busy} onClick={() => void save({ setup: null, archive: null, copy: [], shared: [], startup: "wait", source: "personal", approved: false })}>Thêm cài đặt cá nhân</Button></div></div>;
+  if (error) return <div className="fl-setting-group" aria-label={`Worktree ${name}`}><h3>{name}</h3><p className="st-note" role="alert">{t("cannotReadTheWorktreeConfigurationError", { error })}</p></div>;
+  if (config === undefined) return <div className="fl-setting-group" aria-label={`Worktree ${name}`}><h3>{name}</h3><p className="st-note">{t("readingHistoryDialog")}</p></div>;
+  if (config === null) return <div className="fl-setting-group" aria-label={`Worktree ${name}`}><h3>{name}</h3><p className="st-note st-none">{t("noWorktreeConfiguration")}</p><div className="st-actions"><Button icon={<SettingsIcon />} disabled={busy} onClick={() => void save({ setup: null, archive: null, copy: [], shared: [], startup: "wait", source: "personal", approved: false })}>{t("addPersonalSettings")}</Button></div></div>;
   const value = (text: string) => <span className="fl-setting-value" data-code>{text || "—"}</span>;
   return (
     <div className="fl-setting-group" aria-label={`Worktree ${name}`}>
-      <h3>{name}<small>{config.source === "repo" ? "Tệp trong repo" : "Cài đặt cá nhân"}</small></h3>
-      {config.source === "repo" && <SettingRow icon={<LockIcon />} label="Lệnh từ repo" detail={config.approved ? "Đã duyệt" : "Cần duyệt trước lần chạy đầu"}>
-        <Button icon={<CheckIcon />} disabled={config.approved || busy} onClick={() => void approve(config)}>Duyệt</Button>
+      <h3>{name}<small>{config.source === "repo" ? t("fileInRepo") : t("personalSettings")}</small></h3>
+      {config.source === "repo" && <SettingRow icon={<LockIcon />} label={t("commandsFromTheRepo")} detail={config.approved ? t("approved") : t("needApprovalBeforeTheFirstRun")}>
+        <Button icon={<CheckIcon />} disabled={config.approved || busy} onClick={() => void approve(config)}>{t("approve")}</Button>
       </SettingRow>}
       {config.source === "personal" && draft ? <>
         <SettingRow icon={<TerminalIcon />} label="Setup"><input aria-label="Setup" className="fl-field" value={draft.setup ?? ""} onChange={(event) => update({ setup: event.target.value || null })} /></SettingRow>
         <SettingRow icon={<TrashIcon />} label="Archive"><input aria-label="Archive" className="fl-field" value={draft.archive ?? ""} onChange={(event) => update({ archive: event.target.value || null })} /></SettingRow>
-        <SettingRow icon={<CopyIcon />} label="Chép tệp" detail="Đường dẫn tương đối, phân cách bằng dấu phẩy"><input aria-label="Chép tệp" className="fl-field" value={draft.copy.join(", ")} onChange={(event) => update({ copy: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} /></SettingRow>
-        <SettingRow icon={<LayersIcon />} label="Thư mục dùng chung" detail="Đường dẫn tương đối, phân cách bằng dấu phẩy"><input aria-label="Thư mục dùng chung" className="fl-field" value={draft.shared.join(", ")} onChange={(event) => update({ shared: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} /></SettingRow>
-        <SettingRow icon={<TerminalIcon />} label="Khởi động agent"><select aria-label="Khởi động agent" className="fl-field" value={draft.startup} onChange={(event) => update({ startup: event.target.value as "wait" | "now" })}><option value="wait">Chờ setup xong</option><option value="now">Chạy ngay</option></select></SettingRow>
-        <div className="st-actions"><Button icon={<CheckIcon />} disabled={busy || draft === config} onClick={() => void save(draft)}>Lưu cài đặt cá nhân</Button></div>
+        <SettingRow icon={<CopyIcon />} label={t("copyFiles")} detail={t("relativePathsSeparatedByCommas")}><input aria-label={t("copyFiles")} className="fl-field" value={draft.copy.join(", ")} onChange={(event) => update({ copy: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} /></SettingRow>
+        <SettingRow icon={<LayersIcon />} label={t("sharedFolders")} detail={t("relativePathsSeparatedByCommas")}><input aria-label={t("sharedFolders")} className="fl-field" value={draft.shared.join(", ")} onChange={(event) => update({ shared: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} /></SettingRow>
+        <SettingRow icon={<TerminalIcon />} label={t("agentStart")}><select aria-label={t("agentStart")} className="fl-field" value={draft.startup} onChange={(event) => update({ startup: event.target.value as "wait" | "now" })}><option value="wait">{t("waitForSetup")}</option><option value="now">{t("startImmediately")}</option></select></SettingRow>
+        <div className="st-actions"><Button icon={<CheckIcon />} disabled={busy || draft === config} onClick={() => void save(draft)}>{t("savePersonalSettings")}</Button></div>
       </> : <>
-        <SettingRow icon={<TerminalIcon />} label="Setup" detail={`Khởi động: ${config.startup}`}>{value(config.setup ?? "")}</SettingRow>
+        <SettingRow icon={<TerminalIcon />} label="Setup" detail={t("startStartup", { startup: config.startup })}>{value(config.setup ?? "")}</SettingRow>
         <SettingRow icon={<TrashIcon />} label="Archive">{value(config.archive ?? "")}</SettingRow>
-        <SettingRow icon={<CopyIcon />} label="Chép tệp">{value(config.copy.join(", "))}</SettingRow>
-        <SettingRow icon={<LayersIcon />} label="Thư mục dùng chung">{value(config.shared.join(", "))}</SettingRow>
-        {config.source === "repo" && <div className="st-actions"><Button icon={<SettingsIcon />} disabled={busy} onClick={() => void save(config)}>Dùng cài đặt cá nhân</Button></div>}
+        <SettingRow icon={<CopyIcon />} label={t("copyFiles")}>{value(config.copy.join(", "))}</SettingRow>
+        <SettingRow icon={<LayersIcon />} label={t("sharedFolders")}>{value(config.shared.join(", "))}</SettingRow>
+        {config.source === "repo" && <div className="st-actions"><Button icon={<SettingsIcon />} disabled={busy} onClick={() => void save(config)}>{t("usePersonalSettings")}</Button></div>}
       </>}
     </div>
   );
@@ -369,7 +372,7 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
         ),
       }));
     }
-    if (item.id === "sharing" && repos.length === 0) return [{ key: "none", text: [item.title], node: <p className="st-note st-none">Mở một thư mục để đặt mức chia sẻ cho nó.</p> }];
+    if (item.id === "sharing" && repos.length === 0) return [{ key: "none", text: [item.title], node: <p className="st-note st-none">{t("openAFolderToSetIts")}</p> }];
     if (item.id === "sharing") return repos.map((repo) => ({ key: repo, text: [repo], node: <SharingRow repo={repo} overrides={overrides} onChange={change} /> }));
     if (item.id === "safety") {
       return SAFEGUARDS.map((entry, index) => ({
@@ -379,13 +382,13 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
           <SettingRow icon={SAFEGUARD_ICONS[index]} label={entry.label} detail={entry.detail}>
             <span className="st-locked">
               <LockIcon />
-              Luôn bật
+              {t("alwaysOn")}
             </span>
           </SettingRow>
         ),
       }));
     }
-    if (item.id === "updates") return [{ key: "updates", text: ["Kiểm tra ngay", "github.com", "bản mới"], node: <UpdateSettings {...updates} /> }, { key: "pull-watch", text: ["Tự đọc PR và CI", "github.com", "pull request check"], node: <PullWatchSettings /> }];
+    if (item.id === "updates") return [{ key: "updates", text: [t("checkNow"), "github.com", t("newVersionSettingsPage")], node: <UpdateSettings {...updates} /> }, { key: "pull-watch", text: [t("watchPrAndCi"), "github.com", "pull request check"], node: <PullWatchSettings /> }];
     if (item.id === "mcp") return [{ key: "mcp", text: [item.title], node: <McpSettings directory={agents.directory} /> }];
     if (item.id === "data") return [{ key: "data", text: [item.title], node: <DataPanel overrides={overrides} onReplace={onOverrides} /> }];
     if (item.id === "worktree") return repos.map((repo) => ({
@@ -396,21 +399,21 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
     if (item.id === "agent") {
       const { agents: listed = [], permission, pathError, directory } = agents;
       return [
-        ...(pathError ? [{ key: "path", text: ["PATH"], node: <SettingRow icon={<TerminalIcon />} label="PATH" error={`${PATH_PROBLEM}: ${pathError.message}`} /> }] : []),
-        ...(permission ? [{ key: "permission", text: ["Quyền của mọi agent", ...PERMISSIONS.map(({ label }) => label)], node: <AllAgentsPermission permission={permission} onSave={agents.saveLaunch} /> }] : []),
-        { key: "hooks", text: ["Hooks trạng thái", "Claude Code", "Codex"], node: <AgentHookSettings /> },
+        ...(pathError ? [{ key: "path", text: ["PATH"], node: <SettingRow icon={<TerminalIcon />} label="PATH" error={`${pathProblem()}: ${pathError.message}`} /> }] : []),
+        ...(permission ? [{ key: "permission", text: [t("permissionForAllAgents"), ...PERMISSIONS.map(({ label }) => label)], node: <AllAgentsPermission permission={permission} onSave={agents.saveLaunch} /> }] : []),
+        { key: "hooks", text: [t("statusHooks"), "Claude Code", "Codex"], node: <AgentHookSettings /> },
         ...listed.map((agent) => ({
           key: `agent:${agent.name}`,
-          text: [agent.name, agent.provider, "lệnh model effort quyền tham số môi trường"],
+          text: [agent.name, agent.provider, t("commandModelEffortPermissionArgumentsEnvironment")],
           node: <AgentRow agent={agent} allAgents={permission!} onToggle={(name, enabled) => void agents.toggle(name, enabled)} onSave={agents.saveLaunch} onRefresh={agents.refreshModels} />,
         })),
         {
           key: "worktree-directory",
-          text: ["Thư mục worktree"],
+          text: [t("worktreeFolder")],
           node: (
-            <SettingRow icon={<WorktreeIcon />} label="Thư mục worktree" detail={directory ?? "Chưa chọn"}>
+            <SettingRow icon={<WorktreeIcon />} label={t("worktreeFolder")} detail={directory ?? t("notChosen")}>
               <Button icon={<FolderIcon />} onClick={() => void agents.chooseDirectory()}>
-                Chọn thư mục
+                {t("chooseFolder")}
               </Button>
             </SettingRow>
           ),
@@ -421,15 +424,15 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
       const setting = SETTINGS[id] as Setting;
       return { key: id as string, text: [setting.label, setting.detail, setting.keywords, id], node: <SettingControl id={id} overrides={overrides} onChange={change} /> as ReactNode };
     });
-    if (item.id === "appearance") rows.push({ key: "inbox", text: INBOX_WORDS, node: <InboxSettings folder={repos[0]} /> });
+    if (item.id === "appearance") rows.push({ key: "inbox", text: inboxWords(), node: <InboxSettings folder={repos[0]} /> });
     if (item.id === "layout") {
       rows.push({
         key: "layout.reset",
-        text: ["Độ rộng các vùng", "thanh bên cột"],
+        text: [t("panelSizes"), t("sidebarColumn")],
         node: (
-          <SettingRow icon={<WidthIcon />} label="Độ rộng các vùng" detail="Thanh bên, khung bên phải và khung dưới.">
+          <SettingRow icon={<WidthIcon />} label={t("panelSizes")} detail={t("sidebarRightPanelAndBottomPanel")}>
             <Button icon={<UndoIcon />} onClick={onResetLayout}>
-              Về ban đầu
+              {t("resetSettingsPage")}
             </Button>
           </SettingRow>
         ),
@@ -438,11 +441,13 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
     return rows;
   };
 
-  const shown = MODULES.map((item) => {
+  const words = isSearching ? inEveryLanguage(() => MODULES.map((item) => ({ title: item.title, keywords: item.keywords, rows: rowsOf(item).map(({ text }) => text) }))) : [];
+  const shown = MODULES.map((item, at) => {
     const rows = rowsOf(item);
     if (!isSearching) return { item, rows: item.id === module ? rows : [] };
-    if (matchesWords(query, item.title, item.keywords)) return { item, rows };
-    return { item, rows: rows.filter((row) => matchesWords(query, item.title, ...row.text)) };
+    const known = words.map((modules) => modules[at]!);
+    if (matchesWords(query, ...known.flatMap(({ title, keywords }) => [title, keywords]))) return { item, rows };
+    return { item, rows: rows.filter((_, index) => matchesWords(query, ...known.flatMap(({ title, rows: texts }) => [title, ...texts[index]!]))) };
   }).filter((entry) => entry.rows.length > 0);
 
   const changedIn = (item: Module) => (item.id === "sharing" ? repos.filter((repo) => isUsable(sharingKey(repo), overrides[sharingKey(repo)])).length : item.settings.filter((id) => valueOf(overrides, id) !== SETTINGS[id].initial).length);
@@ -450,14 +455,14 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
 
   return (
     <div className="st-page">
-      <nav className="fl-card st-modules" aria-label="Các module cài đặt">
+      <nav className="fl-card st-modules" aria-label={t("settingsSections")}>
         <div className="fl-search" role="search">
           <label>
             <SearchIcon />
             <input
               type="search"
-              aria-label="Tìm cài đặt"
-              placeholder="Tìm cài đặt"
+              aria-label={t("searchSettings")}
+              placeholder={t("searchSettings")}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => event.key === "Escape" && setQuery("")}
@@ -469,7 +474,7 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
             <h2>{group}</h2>
             {MODULES.filter((item) => item.group === group).map((item) => {
               const changed = changedIn(item);
-              const note = changed > 0 ? `${changed} mục khác mặc định` : undefined;
+              const note = changed > 0 ? t("countSettingsDifferFromTheDefault", { count: changed }) : undefined;
               return (
                 <button
                   key={item.id}
@@ -493,8 +498,8 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
         ))}
       </nav>
       <div className="fl-card st-panel" ref={panel}>
-        {(isSearching || module !== "mcp") && <p className="st-note st-sample">Ngữ cảnh và Chia sẻ qua MCP còn là dữ liệu mẫu, chưa nối với lõi.</p>}
-        {isSearching && shown.length === 0 && <p className="st-note st-none">Không có cài đặt nào khớp “{query.trim()}”.</p>}
+        {(isSearching || module !== "mcp") && <p className="st-note st-sample">{t("contextAndMcpSharingStillUse")}</p>}
+        {isSearching && shown.length === 0 && <p className="st-note st-none">{t("noSettingsMatchQuery", { query: query.trim() })}</p>}
         {shown.map(({ item, rows }) => (
           <section key={item.id} className="st-section" aria-labelledby={`st-${item.id}`}>
             <header>

@@ -4,8 +4,9 @@ import type { Branches, GitAction } from "../core";
 import { BranchIcon, Button, CloseIcon, CloudIcon, IconButton, LayersIcon, PlusIcon } from "../kit";
 import { branchOptions } from "../gitBranches";
 import type { BranchPurpose } from "../gitBranches";
+import { labels, t } from "../language";
 
-const HINTS: Record<BranchPurpose, string> = { switch: "Tìm hoặc đặt tên nhánh mới", merge: "Merge nhánh nào vào đây", rebase: "Rebase lên nhánh nào", delete: "Xoá nhánh nào" };
+const HINTS: Record<BranchPurpose, string> = labels({ switch: "findOrNameANewBranch", merge: "branchToMergeIntoThisOne", rebase: "branchToRebaseOnto", delete: "branchToDelete" });
 
 interface Props {
   branches: Branches;
@@ -34,19 +35,19 @@ export function BranchPicker({ branches, current, purpose, onPick, onClose }: Pr
     <div className="lc-picker" onKeyDown={onKeyDown}>
       <div>
         <input autoFocus role="combobox" aria-expanded aria-controls="lc-branches" aria-label={HINTS[purpose]} placeholder={HINTS[purpose]} spellCheck={false} value={text} onChange={(event) => { setText(event.target.value); setActive(0); }} />
-        <IconButton label="Đóng" onClick={onClose}><CloseIcon /></IconButton>
+        <IconButton label={t("close")} onClick={onClose}><CloseIcon /></IconButton>
       </div>
-      <ul id="lc-branches" role="listbox" aria-label="Nhánh">
+      <ul id="lc-branches" role="listbox" aria-label={t("branch")}>
         {options.map((option, index) => (
           <li key={option.key} role="option" aria-selected={index === at} aria-disabled={option.heldBy !== undefined || undefined} ref={(row) => { if (index === at) row?.scrollIntoView({ block: "nearest" }); }}
-            data-tip={option.heldBy && `Đang mở ở ${option.heldBy}`} onClick={() => !option.heldBy && onPick(option.action)}>
+            data-tip={option.heldBy && t("openInPlace", { place: option.heldBy })} onClick={() => !option.heldBy && onPick(option.action)}>
             {option.isNew ? <PlusIcon /> : option.isRemote ? <CloudIcon /> : <BranchIcon />}
             <b data-tip-overflow="">{option.label}</b>
-            {option.heldBy && <small>cây khác</small>}
-            {option.isNew && <small>nhánh mới</small>}
+            {option.heldBy && <small>{t("anotherWorktree")}</small>}
+            {option.isNew && <small>{t("newBranch")}</small>}
           </li>
         ))}
-        {options.length === 0 && <li className="lc-empty">Không có nhánh khớp</li>}
+        {options.length === 0 && <li className="lc-empty">{t("noMatchingBranches")}</li>}
       </ul>
     </div>
   );
@@ -57,9 +58,9 @@ export function StashForm({ onStash, onClose }: { onStash: (message: string) => 
   return (
     <form className="lc-picker" onSubmit={(event) => { event.preventDefault(); onStash(message); }} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
       <div>
-        <input autoFocus aria-label="Tên stash" placeholder="Tên stash" value={message} onChange={(event) => setMessage(event.target.value)} />
+        <input autoFocus aria-label={t("stashName")} placeholder={t("stashName")} value={message} onChange={(event) => setMessage(event.target.value)} />
         <Button type="submit" icon={<LayersIcon />}>Stash</Button>
-        <IconButton label="Đóng" onClick={onClose}><CloseIcon /></IconButton>
+        <IconButton label={t("close")} onClick={onClose}><CloseIcon /></IconButton>
       </div>
     </form>
   );

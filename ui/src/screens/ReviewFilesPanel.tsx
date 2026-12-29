@@ -9,9 +9,10 @@ import type { ChangeView, GitGoal } from "./GitDialog";
 import { GitHead } from "./GitHead";
 import type { Tool } from "./GitHead";
 import { LocalChanges } from "./LocalChanges";
-import { LineCounts, ReviewFiles, TRUNCATED_TIP } from "./ReviewFiles";
+import { LineCounts, ReviewFiles, truncatedTip } from "./ReviewFiles";
 import { useLocalChanges } from "./useLocalChanges";
 import { useStepKeys } from "./useStepKeys";
+import { t } from "../language";
 
 export function ReviewFilesPanel({ branches, onBranch, onGit, hasGitButton, view }: { branches: BranchGroups; onBranch: (name: string) => void; onGit: (goal: GitGoal) => void; hasGitButton: boolean; view: ChangeView }) {
   const review = useReview();
@@ -29,8 +30,8 @@ export function ReviewFilesPanel({ branches, onBranch, onGit, hasGitButton, view
         id: item.id ?? item.path,
         label: branchName(item),
         icon: <BranchIcon />,
-        badge: item.id !== null && pending > 0 ? `${count(pending)} tệp` : undefined,
-        tip: item.id === null ? `Ngoài thư mục đang mở hoặc đã bị xoá\n${item.path}` : item.path,
+        badge: item.id !== null && pending > 0 ? t("countFiles", { count: count(pending) }) : undefined,
+        tip: item.id === null ? t("outsideTheOpenFolderOrDeleted", { path: item.path }) : item.path,
         needsAttention: item.id === null,
         disabled: item.id === null,
         checked: item === choice,
@@ -43,24 +44,24 @@ export function ReviewFilesPanel({ branches, onBranch, onGit, hasGitButton, view
   return (
     <div ref={root} className="rv-panel">
       <Pane
-        title="Thay đổi"
+        title={t("changes")}
         bar={<>
-          <MenuButton label="So sánh" className="fl-scope rv-compare" tip={choice?.path} items={worktreeItems} onPick={review.onWorktree}>
+          <MenuButton label={t("compare")} className="fl-scope rv-compare" tip={choice?.path} items={worktreeItems} onPick={review.onWorktree}>
             <BranchIcon />
-            <b>{review.title ?? "Chọn worktree"}</b>
+            <b>{review.title ?? t("chooseWorktree")}</b>
             {choice && <span>← {base}</span>}
             <ChevronDownIcon />
           </MenuButton>
           {hasGitButton && hasLocal && <GitButton onOpen={() => onGit({ worktree: review.worktree! })} />}
-          <IconButton label="Đọc lại" onClick={reload} disabled={diff.isBusy}><RefreshIcon /></IconButton>
+          <IconButton label={t("reload")} onClick={reload} disabled={diff.isBusy}><RefreshIcon /></IconButton>
         </>}
       >
         {isReady ? (
           <>
             {!hasLocal && <div className="rv-summary">
-              <span role="status">{report ? `${count(files.length + review.images.length + review.hidden.waiting.length)} tệp` : diff.isBusy ? "Đang đọc" : ""}</span>
+              <span role="status">{report ? t("countFiles", { count: count(files.length + review.images.length + review.hidden.waiting.length) }) : diff.isBusy ? t("readingHistoryDialog") : ""}</span>
               {report && <LineCounts added={total("added")} removed={total("removed")} />}
-              {report?.truncated && <span className="rv-warn" data-tip={TRUNCATED_TIP}>Đã cắt ở 1 MB</span>}
+              {report?.truncated && <span className="rv-warn" data-tip={truncatedTip()}>{t("cutAt1Mb")}</span>}
             </div>}
             <ReviewFiles isTruncated={!!report?.truncated} lead={hasLocal && <WorkingChanges key={choice?.path} worktree={review.worktree!} path={choice?.path ?? review.worktree!} version={diff.data} view={view} onGit={onGit} onWritten={reload} />} base={base} branches={branches} branch={review.branch} onBranch={onBranch} files={files} omitted={report?.omitted ?? []} waiting={review.hidden.waiting} current={selection?.path} notedCount={(path) => notes.comments.filter((item) => item.path === path).length} onOpen={review.openFile} />
           </>

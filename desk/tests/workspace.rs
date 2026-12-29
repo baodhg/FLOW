@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use flow_desk::agents::AgentRuntime;
 use flow_desk::folder::Selection;
+use flow_desk::language::Language;
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
@@ -723,17 +724,57 @@ fn agent_người_dùng_bấm_dừng_hiện_là_đã_dừng_không_phải_lỗi(
 }
 
 #[test]
-fn hộp_hỏi_trước_khi_đóng_hay_thoát_gắn_vào_cửa_sổ_và_dùng_tiếng_việt() {
+fn hộp_hỏi_trước_khi_đóng_hay_thoát_gắn_vào_cửa_sổ_và_theo_ngôn_ngữ_đang_chọn() {
     let bench = Bench::new();
     let desk = bench.desk();
-    for (leaving, agreement) in [
-        (Leaving::Window, "Dừng và đóng"),
-        (Leaving::Desk, "Dừng và thoát"),
+    for (language, leaving, agreement, back) in [
+        (
+            Language::English,
+            Leaving::Window,
+            "Stop and Close",
+            "Go Back",
+        ),
+        (Language::English, Leaving::Desk, "Stop and Quit", "Go Back"),
+        (
+            Language::Vietnamese,
+            Leaving::Window,
+            "Dừng và đóng",
+            "Quay lại",
+        ),
+        (
+            Language::Vietnamese,
+            Leaving::Desk,
+            "Dừng và thoát",
+            "Quay lại",
+        ),
     ] {
-        let question = format!("{:?}", window::stop_question(desk.app.handle(), leaving));
+        let question = window::stop_question(desk.app.handle(), leaving, language);
+        let question = format!("{question:?}");
         assert!(!question.contains("parent: None"), "{question}");
         assert!(question.contains(agreement), "{question}");
-        assert!(question.contains("Quay lại"), "{question}");
+        assert!(question.contains(back), "{question}");
+    }
+}
+
+#[test]
+fn hộp_thoại_mặc_định_tiếng_anh_và_đổi_theo_cài_đặt_vừa_lưu() {
+    let bench = Bench::new();
+    let desk = bench.desk();
+    let app = desk.app.handle();
+    assert_eq!(Language::of(app), Language::English);
+    for (chosen, language) in [
+        ("vi", Language::Vietnamese),
+        ("fr", Language::English),
+        ("vi", Language::Vietnamese),
+        ("en", Language::English),
+    ] {
+        let value = json!({ "appearance.language": chosen });
+        desk.call(
+            "save_interface",
+            json!({ "name": "settings", "value": value }),
+        )
+        .unwrap();
+        assert_eq!(Language::of(app), language, "{chosen}");
     }
 }
 
@@ -784,10 +825,15 @@ fn không_gắn_được_câu_hỏi_thì_cảnh_báo_nêu_hậu_quả_và_nguyê
     let bench = Bench::new();
     let desk = bench.desk();
     let error = flow_quit::InstallError::AlreadyAnswered;
-    let warning = window::unprotected_warning(desk.app.handle(), &error);
-    let warning = format!("{warning:?}");
-    assert!(warning.contains("đăng xuất hoặc tắt máy"), "{warning}");
-    assert!(warning.contains(&error.to_string()), "{warning}");
+    for (language, consequence) in [
+        (Language::English, "logging out or shutting down"),
+        (Language::Vietnamese, "đăng xuất hoặc tắt máy"),
+    ] {
+        let warning = window::unprotected_warning(desk.app.handle(), &error, language);
+        let warning = format!("{warning:?}");
+        assert!(warning.contains(consequence), "{warning}");
+        assert!(warning.contains(&error.to_string()), "{warning}");
+    }
 }
 
 #[test]

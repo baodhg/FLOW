@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Check, PullRequest, PullRequests } from "./core.ts";
 import { byWorkflow, checkProgress, createBlocker, draftOf, mergeBlocker, mergeWarnings, phaseOf, secondsOf, sortChecks } from "./pullRequest.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 const check = (name: string, state: Check["state"]): Check => ({ name, workflow: null, state, started_at: "2026-12-28T10:00:00Z", completed_at: "2026-12-28T10:01:05Z", page: null, steps: [], steps_omitted: 0 });
 const pull: PullRequest = {

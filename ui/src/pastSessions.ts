@@ -1,13 +1,14 @@
 import type { AgentSession, ConfiguredAgent, PastSession, PastSessionPage, SkippedTranscript } from "./core.ts";
 import { isActive } from "./activity.ts";
 import { fold } from "./kit/fold.ts";
+import { labels, t } from "./language.ts";
 
 export interface DayGroup {
   title: string;
   sessions: PastSession[];
 }
 
-const SKIP_LABELS: Record<SkippedTranscript["reason"], string> = { damaged: "Tệp hỏng", too_large: "Quá lớn", unknown_format: "Định dạng lạ", unreadable: "Không đọc được" };
+const SKIP_LABELS: Record<SkippedTranscript["reason"], string> = labels({ damaged: "brokenFile", too_large: "tooLargePastSessions", unknown_format: "unknownFormat", unreadable: "unreadable" });
 export const skipLabel = (reason: SkippedTranscript["reason"]): string => SKIP_LABELS[reason];
 
 function dayStart(now: number, back = 0): number {
@@ -20,19 +21,19 @@ export function groupByDay(sessions: PastSession[], now: number): DayGroup[] {
   const yesterday = dayStart(now, 1);
   const sorted = sessions.toSorted((one, other) => other.last_active_at - one.last_active_at);
   return [
-    { title: "Hôm nay", sessions: sorted.filter(({ last_active_at: at }) => at >= today) },
-    { title: "Hôm qua", sessions: sorted.filter(({ last_active_at: at }) => at >= yesterday && at < today) },
-    { title: "Trước đó", sessions: sorted.filter(({ last_active_at: at }) => at < yesterday) },
+    { title: t("today"), sessions: sorted.filter(({ last_active_at: at }) => at >= today) },
+    { title: t("yesterday"), sessions: sorted.filter(({ last_active_at: at }) => at >= yesterday && at < today) },
+    { title: t("earlier"), sessions: sorted.filter(({ last_active_at: at }) => at < yesterday) },
   ].filter((group) => group.sessions.length > 0);
 }
 
 export function resumeBlock(session: PastSession, agents: ConfiguredAgent[] | undefined): string | undefined {
-  if (!session.folder_exists) return "Thư mục không còn";
-  if (session.worktree === null) return "Không nằm trong worktree git";
-  if (!agents) return "Chưa đọc được agent";
+  if (!session.folder_exists) return t("folderNoLongerExists");
+  if (session.worktree === null) return t("notInsideAGitWorktree");
+  if (!agents) return t("cannotReadAgents");
   const agent = agents.find(({ name }) => name === session.agent);
-  if (!agent?.program_found) return `Không tìm thấy ${session.agent}`;
-  return agent.enabled ? undefined : `${session.agent} đang tắt`;
+  if (!agent?.program_found) return t("agentNotFound", { agent: session.agent });
+  return agent.enabled ? undefined : t("agentIsDisabled", { agent: session.agent });
 }
 
 export function runningCopy<T extends AgentSession>(past: PastSession, sessions: T[]): T | undefined {
@@ -45,7 +46,7 @@ export function skippedTotals(skipped: SkippedTranscript[]): { label: string; to
     .filter(({ total }) => total > 0);
 }
 
-export const titleOf = ({ title }: PastSession): string => title || "Phiên không có tiêu đề";
+export const titleOf = ({ title }: PastSession): string => title || t("untitledSession");
 
 export const folderName = (path: string): string => path.split("/").at(-1) || path;
 

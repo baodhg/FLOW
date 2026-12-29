@@ -6,6 +6,7 @@ import { AttachSelection } from "./AttachSelection";
 import { TerminalOmitted } from "./TerminalOmitted";
 import { TerminalPanes, useSessionStates } from "./TerminalPanel";
 import type { Terminals } from "./useTerminals";
+import { t } from "../language";
 
 export function CentreTerminal({ terminals, isCurrent, onLower, onContext }: { terminals: Terminals; isCurrent: boolean; onLower: () => void; onContext: (text: string) => void }) {
   const tab = currentTab(terminals.tabs);
@@ -30,13 +31,13 @@ export function CentreTerminal({ terminals, isCurrent, onLower, onContext }: { t
         <i />
         <AttachSelection read={() => (active === undefined ? undefined : terminals.session(active)?.selectedText()) || undefined} onAttach={onContext} />
         <TerminalOmitted states={panesOf(tab.tree).map(states)} />
-        <IconButton label="Chia ô sang phải" shortcut="⌘D" onClick={() => terminals.split("row")}>
+        <IconButton label={t("splitPaneRight")} shortcut="⌘D" onClick={() => terminals.split("row")}>
           <SplitRightIcon />
         </IconButton>
-        <IconButton label="Chia ô xuống dưới" shortcut="⇧⌘D" onClick={() => terminals.split("column")}>
+        <IconButton label={t("splitPaneDown")} shortcut="⇧⌘D" onClick={() => terminals.split("column")}>
           <SplitDownIcon />
         </IconButton>
-        <IconButton label="Đưa xuống khung dưới" onClick={onLower}>
+        <IconButton label={t("moveToBottomPanel")} onClick={onLower}>
           <ToPanelIcon />
         </IconButton>
       </header>

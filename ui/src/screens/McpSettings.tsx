@@ -8,9 +8,10 @@ import { AgentBrandIcon, AgentIcon, Button, CommandLine, FlowMark, MachineIcon, 
 import { flowCommand, flowLevels, flowScopes, blockText, destinationText, problemText, stateIcon, stateText } from "../mcpServers";
 import type { FlowAccess, AgentOwnServer, McpChange, McpCheck, McpConnection, McpList, McpPaste, McpServer } from "../mcpServers";
 import { FailureNotice } from "./FailureNotice";
+import { t } from "../language";
 
 const PASTE_DELAY = 150;
-const KIND_LABELS: Record<McpConnection["kind"], string> = { command: "Lệnh cục bộ", url: "URL" };
+const KIND_LABELS: Record<McpConnection["kind"], string> = { get command() { return t("localCommand"); }, url: "URL" };
 const KIND_ICONS: Record<McpConnection["kind"], ReactNode> = { command: <TerminalIcon />, url: <ServerIcon /> };
 
 type Run = (request: () => Promise<McpList>) => Promise<boolean>;
@@ -59,7 +60,7 @@ function StateMark({ check }: { check: McpCheck | null }) {
 function CheckButton({ check, isBusy, onCheck }: { check?: McpCheck | null; isBusy: boolean; onCheck: () => void }) {
   return (
     <Button icon={<RefreshIcon />} data-tip={check ? stateText(check, (at) => shortAge(at, Date.now())) : undefined} disabled={isBusy} onClick={onCheck}>
-      Kiểm lại
+      {t("checkAgain")}
     </Button>
   );
 }
@@ -67,7 +68,7 @@ function CheckButton({ check, isBusy, onCheck }: { check?: McpCheck | null; isBu
 function ServerRow({ server, onOpen }: { server: McpServer; onOpen: () => void }) {
   return (
     <li className="mc-row">
-      <button type="button" className="mc-open" aria-label={`Mở ${server.name}`} onClick={onOpen}>
+      <button type="button" className="mc-open" aria-label={t("openServer", { server: server.name })} onClick={onOpen}>
         <span className="fl-setting-icon" data-tip={KIND_LABELS[server.connection.kind]}>{KIND_ICONS[server.connection.kind]}</span>
         <span className="mc-text">
           <span className="mc-line">
@@ -77,9 +78,9 @@ function ServerRow({ server, onOpen }: { server: McpServer; onOpen: () => void }
           </span>
           <code className="st-command">{server.connection.text}</code>
         </span>
-        <span className="mc-agents" data-tip={server.agents.join(", ") || "Chưa bật cho agent nào"}>
+        <span className="mc-agents" data-tip={server.agents.join(", ") || t("notEnabledForAnyAgent")}>
           <AgentIcon />
-          {server.agents.length} agent
+          {t("countAgents", { count: server.agents.length })}
         </span>
         <span className="mc-chevron">
           <ChevronDownIcon />
@@ -98,7 +99,7 @@ function OwnRow({ own, isBusy, onMove }: { own: AgentOwnServer; isBusy: boolean;
         <span className="mc-line">
           <b>{own.name}</b>
           <DestinationMark connection={own.connection} />
-          {own.is_shared && <small>Trùng server trong FLOW</small>}
+          {own.is_shared && <small>{t("duplicatesAServerInFlow")}</small>}
         </span>
         <code className="st-command">{own.connection.text}</code>
         {names.length > 0 && <Masked names={names} />}
@@ -111,9 +112,9 @@ function OwnRow({ own, isBusy, onMove }: { own: AgentOwnServer; isBusy: boolean;
           ))}
         </span>
       </span>
-      <span className="mc-move" data-tip={own.ignored.length > 0 ? `FLOW chưa giữ được: ${own.ignored.join(", ")}` : undefined}>
-        <Button icon={<ToPanelIcon />} aria-label={`Chuyển ${own.name} về FLOW`} disabled={isBusy || own.ignored.length > 0} onClick={onMove}>
-          Chuyển về FLOW
+      <span className="mc-move" data-tip={own.ignored.length > 0 ? t("flowCannotKeepFields", { fields: own.ignored.join(", ") }) : undefined}>
+        <Button icon={<ToPanelIcon />} aria-label={t("moveServerToFlow", { server: own.name })} disabled={isBusy || own.ignored.length > 0} onClick={onMove}>
+          {t("moveToFlow")}
         </Button>
       </span>
     </li>
@@ -150,7 +151,7 @@ function AddServers({ isBusy, onAdd, onClose }: { isBusy: boolean; onAdd: (text:
   return (
     <form
       className="mc-add"
-      aria-label="Thêm server"
+      aria-label={t("addServer")}
       onKeyDown={(event) => event.key === "Escape" && onClose()}
       onSubmit={(event) => {
         event.preventDefault();
@@ -159,7 +160,7 @@ function AddServers({ isBusy, onAdd, onClose }: { isBusy: boolean; onAdd: (text:
     >
       <textarea
         className="mc-paste"
-        aria-label="Lệnh, URL hoặc khối mcpServers"
+        aria-label={t("commandUrlOrMcpserversBlock")}
         aria-invalid={problem ? true : undefined}
         placeholder={'npx -y @scope/server\nhttps://mcp.example.com/mcp\n{ "mcpServers": { … } }'}
         rows={5}
@@ -178,9 +179,9 @@ function AddServers({ isBusy, onAdd, onClose }: { isBusy: boolean; onAdd: (text:
           {problemText(problem)}
         </p>
       )}
-      {answer?.failure && <FailureNotice title="Chưa đọc được phần dán" failure={answer.failure} />}
+      {answer?.failure && <FailureNotice title={t("cannotReadThePastedText")} failure={answer.failure} />}
       {(found.length > 0 || unread.length > 0) && (
-        <ul className="mc-found" aria-label="Server nhận ra được">
+        <ul className="mc-found" aria-label={t("serversFound")}>
           {found.map((server, index) => {
             const secrets = [...server.environment, ...server.headers];
             return (
@@ -191,8 +192,8 @@ function AddServers({ isBusy, onAdd, onClose }: { isBusy: boolean; onAdd: (text:
                     <span className="mc-line">
                       <b>{server.name}</b>
                       <DestinationMark connection={server.connection} />
-                      {server.is_added && <small>Đã có</small>}
-                      {server.ignored.length > 0 && <small className="fl-setting-error">Bỏ qua: {server.ignored.join(", ")}</small>}
+                      {server.is_added && <small>{t("alreadyAdded")}</small>}
+                      {server.ignored.length > 0 && <small className="fl-setting-error">{t("skippedItems", { items: server.ignored.join(", ") })}</small>}
                     </span>
                     <code className="st-command">{server.connection.text}</code>
                     {secrets.length > 0 && <Masked names={secrets} />}
@@ -204,7 +205,7 @@ function AddServers({ isBusy, onAdd, onClose }: { isBusy: boolean; onAdd: (text:
           {unread.map(({ name, line, problem: reason }) => (
             <li key={`unread:${name ?? line}`} className="mc-unread">
               <StatusIcon state="failed" />
-              <b>{name ?? `Dòng ${line}`}</b>
+              <b>{name ?? t("lineLine", { line: line! })}</b>
               <small className="fl-setting-error">{problemText(reason)}</small>
             </li>
           ))}
@@ -212,10 +213,10 @@ function AddServers({ isBusy, onAdd, onClose }: { isBusy: boolean; onAdd: (text:
       )}
       <div className="st-actions">
         <Button icon={<PlusIcon />} variant="primary" type="submit" disabled={chosen.length === 0 || isBusy}>
-          {chosen.length > 0 ? `Thêm ${chosen.length} server` : "Thêm"}
+          {chosen.length > 0 ? t("addCountServers", { count: chosen.length }) : t("add")}
         </Button>
         <Button icon={<CloseIcon />} onClick={onClose}>
-          Huỷ
+          {t("cancel")}
         </Button>
       </div>
     </form>
@@ -276,7 +277,7 @@ function ServerDetail({ server, list, isBusy, run, onBack }: { server: McpServer
   return (
     <div className="mc-detail">
       <header className="mc-head">
-        <IconButton label="Về danh sách MCP" className="mc-back" onClick={onBack}>
+        <IconButton label={t("backToMcpList")} className="mc-back" onClick={onBack}>
           <ChevronDownIcon />
         </IconButton>
         <h3 ref={title} tabIndex={-1}>
@@ -286,9 +287,9 @@ function ServerDetail({ server, list, isBusy, run, onBack }: { server: McpServer
         <StateMark check={server.last_check} />
         <div className="st-actions">
           {server.last_check?.state === "needs_sign_in" && (
-            <span data-tip="Chưa hỗ trợ đăng nhập">
+            <span data-tip={t("signInIsNotSupportedYet")}>
               <Button icon={<LockIcon />} variant="primary" disabled>
-                Đăng nhập
+                {t("signIn")}
               </Button>
             </span>
           )}
@@ -296,21 +297,21 @@ function ServerDetail({ server, list, isBusy, run, onBack }: { server: McpServer
           {isRemoving ? (
             <>
               <Button icon={<TrashIcon />} variant="danger" disabled={isBusy} onClick={() => void run(() => removeMcpServer(server.name)).then((isDone) => isDone && onBack())}>
-                Xoá {server.name}
+                {t("deleteServer", { server: server.name })}
               </Button>
               <Button icon={<CloseIcon />} onClick={() => setRemoving(false)}>
-                Giữ lại
+                {t("keep")}
               </Button>
             </>
           ) : (
-            <IconButton isDanger label={`Xoá ${server.name}`} onClick={() => setRemoving(true)}>
+            <IconButton isDanger label={t("deleteServer", { server: server.name })} onClick={() => setRemoving(true)}>
               <TrashIcon />
             </IconButton>
           )}
         </div>
       </header>
       <Facts server={server} />
-      <Group title="Agent" note="Áp dụng từ phiên mới">
+      <Group title={t("agents")} note={t("appliesFromTheNextSession")}>
         {list.agents.map(({ name, provider, family }) => {
           const blocked = server.blocked_agents.find(({ agent }) => agent === name);
           return (
@@ -327,14 +328,14 @@ function ServerDetail({ server, list, isBusy, run, onBack }: { server: McpServer
           );
         })}
       </Group>
-      <Group title="Repo" note={`${used}/${list.repos.length}`}>
+      <Group title={t("repos")} note={`${used}/${list.repos.length}`}>
         {list.repos.map((repo) => (
           <ToggleRow key={repo} icon={<FolderIcon />} label={repo.slice(repo.lastIndexOf("/") + 1)} detail={repo} checked={server.repos.includes(repo)} disabled={isBusy} onChange={(enabled) => change({ kind: "repo", repo, enabled })} />
         ))}
         {list.unread_repos.map(({ path, reason }) => (
           <SettingRow key={path} icon={<FolderIcon />} label={path.slice(path.lastIndexOf("/") + 1)} detail={path} error={reason} />
         ))}
-        <ToggleRow icon={<PlusIcon />} label="Repo thêm sau" checked={server.includes_new_repos} disabled={isBusy} onChange={(enabled) => change({ kind: "new_repos", enabled })} />
+        <ToggleRow icon={<PlusIcon />} label={t("reposAddedLater")} checked={server.includes_new_repos} disabled={isBusy} onChange={(enabled) => change({ kind: "new_repos", enabled })} />
       </Group>
     </div>
   );
@@ -343,16 +344,16 @@ function ServerDetail({ server, list, isBusy, run, onBack }: { server: McpServer
 function FlowRow({ list, onOpen }: { list: McpList; onOpen: () => void }) {
   const { access, worktree_repos } = list.flow_mcp;
   const hint = access.length > 1
-    ? worktree_repos.length + "/" + access.length + " repo"
-    : access[0] ? flowScopes[access[0].worktrees] : "Chưa có repo";
+    ? t("grantedTotalRepos", { granted: worktree_repos.length, total: access.length })
+    : access[0] ? flowScopes[access[0].worktrees] : t("noRepos");
   const families = [...new Set(list.agents.map((agent) => agent.family).filter((family) => family !== null))];
   return (
     <li className="mc-row">
       <button type="button" className="mc-open" id="mc-flow" onClick={onOpen}>
         <span className="fl-setting-icon"><FlowMark /></span>
         <span className="mc-text">
-          <span className="mc-line"><b>FLOW MCP</b><span className="mc-mark" data-tip="Chạy tại máy"><MachineIcon /></span><small>Có sẵn</small></span>
-          <span className="mc-scope"><WorktreeIcon />Worktree của Desk<span>{hint}</span></span>
+          <span className="mc-line"><b>FLOW MCP</b><span className="mc-mark" data-tip={t("runsOnThisMachine")}><MachineIcon /></span><small>{t("builtIn")}</small></span>
+          <span className="mc-scope"><WorktreeIcon />{t("deskWorktrees")}<span>{hint}</span></span>
         </span>
         <span className="mc-agents" data-tip={families.join(", ")}>{families.map((family) => <AgentBrandIcon key={family} family={family} />)}</span>
         <span className="mc-chevron"><ChevronDownIcon /></span>
@@ -367,19 +368,19 @@ function AccessRows({ access, directory }: { access: FlowAccess; directory: stri
   const state = { enabled: "done", confirm: "waiting", inactive: "idle", unknown: "failed" } as const;
   return (
     <>
-      <SettingRow icon={<FolderIcon />} label="Repo gốc" detail={access.root} error={access.level === "unreadable" ? "Không đọc được tệp quyền MCP" : undefined}>
+      <SettingRow icon={<FolderIcon />} label={t("rootRepo")} detail={access.root} error={access.level === "unreadable" ? t("cannotReadTheMcpPermissionFile") : undefined}>
         <span className="mc-access" role="status"><LockIcon />{flowLevels[access.level]}</span>
       </SettingRow>
-      <SettingRow icon={<WorktreeIcon />} label="Worktree của Desk" detail={directory ?? "Chưa chọn thư mục"}>
+      <SettingRow icon={<WorktreeIcon />} label={t("deskWorktrees")} detail={directory ?? t("noFolderChosen")}>
         <span className="mc-access" role="status"><StatusIcon state={state[access.worktrees]} />{flowScopes[access.worktrees]}</span>
       </SettingRow>
       {command && (
         <div className="mc-cli">
-          <button type="button" aria-expanded={show} onClick={() => setShow(!show)}><TerminalIcon />Lệnh CLI<ChevronDownIcon /></button>
-          {show && <CommandLine command={command} labels={{ idle: "Sao chép", copied: "Đã sao chép", failed: "Đã chọn lệnh" }} />}
+          <button type="button" aria-expanded={show} onClick={() => setShow(!show)}><TerminalIcon />{t("cliCommand")}<ChevronDownIcon /></button>
+          {show && <CommandLine command={command} labels={{ idle: t("copy"), copied: t("copiedMcpSettings"), failed: t("commandSelected") }} />}
         </div>
       )}
-      {!command && (access.worktrees === "inactive" || access.worktrees === "confirm") && <small role="alert">Đường dẫn chứa ký tự điều khiển</small>}
+      {!command && (access.worktrees === "inactive" || access.worktrees === "confirm") && <small role="alert">{t("pathContainsControlCharacters")}</small>}
     </>
   );
 }
@@ -407,20 +408,20 @@ function FlowDetail({ list, directory, onBack, onRefresh, busy, failure }: FlowD
       }
     }}>
       <header className="mc-head">
-        <IconButton label="Về danh sách MCP" className="mc-back" onClick={onBack}><ChevronDownIcon /></IconButton>
+        <IconButton label={t("backToMcpList")} className="mc-back" onClick={onBack}><ChevronDownIcon /></IconButton>
         <h3 ref={title} tabIndex={-1}>FLOW MCP</h3>
-        <span className="mc-mark" data-tip="Chạy tại máy"><MachineIcon /></span><small>Có sẵn</small>
-        <div className="st-actions"><small>stdio</small><IconButton label="Đọc lại quyền" disabled={busy} onClick={onRefresh}><RefreshIcon /></IconButton></div>
+        <span className="mc-mark" data-tip={t("runsOnThisMachine")}><MachineIcon /></span><small>{t("builtIn")}</small>
+        <div className="st-actions"><small>stdio</small><IconButton label={t("reloadPermissions")} disabled={busy} onClick={onRefresh}><RefreshIcon /></IconButton></div>
       </header>
-      <Group title="Quyền truy cập" actions={!failure && access.length > 1 && (
-        <select className="fl-field mc-repo" aria-label="Repo gốc" value={selected?.root} onChange={(event) => setRoot(event.target.value)}>
+      <Group title={t("access")} actions={!failure && access.length > 1 && (
+        <select className="fl-field mc-repo" aria-label={t("rootRepo")} value={selected?.root} onChange={(event) => setRoot(event.target.value)}>
           {access.map(({ root }) => <option key={root} value={root}>{root}</option>)}
         </select>
       )}>
-        {busy ? <p role="status" className="st-note">Đang đọc</p> : failure ? <FailureNotice title="Chưa đọc được quyền MCP" failure={failure} /> : selected ? (
+        {busy ? <p role="status" className="st-note">{t("readingHistoryDialog")}</p> : failure ? <FailureNotice title={t("cannotReadMcpPermissions")} failure={failure} /> : selected ? (
           <AccessRows key={selected.root} access={selected} directory={directory} />
-        ) : <p className="st-note st-none">Chưa có repo</p>}
-        {!failure && list.unread_repos.map(({ path, reason }) => <SettingRow key={path} icon={<FolderIcon />} label={path} error={reason || "Không đọc được repo"} />)}
+        ) : <p className="st-note st-none">{t("noRepos")}</p>}
+        {!failure && list.unread_repos.map(({ path, reason }) => <SettingRow key={path} icon={<FolderIcon />} label={path} error={reason || t("cannotReadTheRepo")} />)}
       </Group>
     </div>
   );
@@ -432,8 +433,8 @@ export function McpSettings({ directory }: { directory: string | null }) {
   const [openName, setOpenName] = useState<string>();
   const [isAdding, setAdding] = useState(false);
   const [done, setDone] = useState<{ text: string; detail?: string }>();
-  const problem = failure && <FailureNotice title={list ? "Chưa đổi được MCP" : "Chưa đọc được MCP"} failure={failure} />;
-  if (!list) return <div className="mc-page">{problem ?? <p className="st-note">Đang đọc</p>}</div>;
+  const problem = failure && <FailureNotice title={list ? t("cannotChangeMcp") : t("cannotReadMcp")} failure={failure} />;
+  if (!list) return <div className="mc-page">{problem ?? <p className="st-note">{t("readingHistoryDialog")}</p>}</div>;
   if (builtIn) {
     const back = () => {
       setBuiltIn(false);
@@ -467,7 +468,7 @@ export function McpSettings({ directory }: { directory: string | null }) {
     let moved: { text: string; detail: string } | undefined;
     const isDone = await run(async () => {
       const { name, backups, list: next } = await moveAgentMcpServer(own.name, own.declared_in[0]!.agent);
-      moved = { text: name === own.name ? `Đã chuyển ${name} về FLOW` : `Đã chuyển ${own.name} về FLOW, tên trong FLOW là ${name}`, detail: `Bản sao lưu:\n${backups.join("\n")}` };
+      moved = { text: name === own.name ? t("movedServerToFlow", { server: name }) : t("movedServerToFlowNamedName", { server: own.name, name }), detail: t("backupsPaths", { paths: backups.join("\n") }) };
       return next;
     });
     if (isDone) setDone(moved);
@@ -476,14 +477,14 @@ export function McpSettings({ directory }: { directory: string | null }) {
     <div className="mc-page">
       {problem}
       <Group
-        title="Server"
+        title={t("servers")}
         note={String(list.servers.length + 1)}
         actions={
           <>
             {list.servers.length > 0 && <CheckButton isBusy={isBusy} onCheck={() => void run(() => checkMcpServers([]))} />}
             {!isAdding && (
               <Button icon={<PlusIcon />} variant="primary" onClick={() => setAdding(true)}>
-                Thêm server
+                {t("addServer")}
               </Button>
             )}
           </>
@@ -497,7 +498,7 @@ export function McpSettings({ directory }: { directory: string | null }) {
               void run(() => addMcpServers(text, names)).then((isDone) => {
                 if (!isDone) return;
                 setAdding(false);
-                setDone({ text: `Đã thêm ${names.join(", ")}` });
+                setDone({ text: t("addedServers", { servers: names.join(", ") }) });
               })
             }
           />
@@ -510,7 +511,7 @@ export function McpSettings({ directory }: { directory: string | null }) {
             </>
           )}
         </p>
-        <ul className="mc-list" aria-label="Server dùng chung">
+        <ul className="mc-list" aria-label={t("sharedServers")}>
           <FlowRow list={list} onOpen={openFlow} />
           {list.servers.map((server) => (
             <ServerRow key={server.name} server={server} onOpen={() => open(server.name)} />
@@ -518,26 +519,26 @@ export function McpSettings({ directory }: { directory: string | null }) {
           {list.broken.map(({ name, reason }, index) => (
             <li key={`broken:${index}`} className="mc-row mc-unread">
               <StatusIcon state="failed" />
-              <b>{name ?? `Mục ${index + 1}`}</b>
-              <small>Không đọc được</small>
+              <b>{name ?? t("itemPosition", { position: index + 1 })}</b>
+              <small>{t("unreadable")}</small>
               <code className="mc-reason">{reason}</code>
             </li>
           ))}
         </ul>
       </Group>
       <Group
-        title="Trong agent của bạn"
+        title={t("inYourAgents")}
         note={String(list.agent_own.length)}
         actions={
           list.agent_own_in_projects > 0 && (
-            <small data-tip="Khai báo riêng theo dự án trong ~/.claude.json, không hiện ở đây" tabIndex={0}>
-              +{list.agent_own_in_projects} theo dự án
+            <small data-tip={t("declaredPerProjectInClaudeJson")} tabIndex={0}>
+              {t("countPerProject", { count: list.agent_own_in_projects })}
             </small>
           )
         }
       >
-        {list.agent_own.length + list.agent_own_unread.length + list.agent_own_in_projects === 0 && <p className="st-note st-none">Không có server riêng</p>}
-        <ul className="mc-list" aria-label="Server trong cấu hình riêng của agent">
+        {list.agent_own.length + list.agent_own_unread.length + list.agent_own_in_projects === 0 && <p className="st-note st-none">{t("noServersOfItsOwn")}</p>}
+        <ul className="mc-list" aria-label={t("serversInTheAgentsOwnConfiguration")}>
           {list.agent_own.map((own) => (
             <OwnRow key={`${own.name}:${own.declared_in[0]!.agent}`} own={own} isBusy={isBusy} onMove={() => void move(own)} />
           ))}

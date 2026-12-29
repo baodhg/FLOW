@@ -13,6 +13,7 @@ import { HandoffRelay } from "./HandoffRelay";
 import { AgentChoice } from "./AgentParts";
 import { branchName } from "./ReviewContext";
 import type { ShownAgent } from "./useAgents";
+import { labels, t } from "../language";
 
 interface AgentRequestProps {
   request: Request;
@@ -24,7 +25,7 @@ interface AgentRequestProps {
   onClose: () => void;
 }
 
-const SEND_LABEL = { ready: "Gửi yêu cầu", sending: "Đang gửi…", transferring: "Đang chuyển", sent: "Đã gửi" };
+const SEND_LABEL = labels({ ready: "sendRequest", sending: "sending", transferring: "sendingAgentRequest", sent: "sent" });
 
 const sourceOf = ({ label, first, lines }: ContextAttachment) => `${label}:${lines.length > 1 ? `${first}-${first + lines.length - 1}` : first}`;
 
@@ -56,7 +57,7 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
   const pending = transferring || status === "sending";
   const removed = request.attachments
     .filter((item) => !attachments.includes(item))
-    .map((item) => item.label === "Tên tệp" ? `${count(item.lines.length)} tên tệp` : item.label);
+    .map((item) => item.listsFiles ? t("countFileNames", { count: count(item.lines.length) }) : item.label);
 
   useEffect(() => {
     const previous = document.activeElement;
@@ -115,23 +116,23 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
       void send();
     }}>
       <header className="ws-bar">
-        <h2 id="aw-request-title">Giao việc</h2>
+        <h2 id="aw-request-title">{t("assignTask")}</h2>
         <span className="aw-place" data-tip={request.worktree}>
           {tree?.kind === "folder" ? <FolderIcon /> : <BranchIcon />}
           <b>{tree ? branchName(tree) : request.worktree.split("/").at(-1)}</b>
         </span>
         <i />
-        <IconButton label="Đóng" disabled={status === "sending"} onClick={close}>
+        <IconButton label={t("close")} disabled={status === "sending"} onClick={close}>
           <CloseIcon />
         </IconButton>
       </header>
       <div className="aw-request-body">
         {available.length === 0 && !retained ? (
-          <p className="aw-nobody" role="status">{request.handoff ? "Chưa có phiên nhận phù hợp" : "Chưa có agent đang chạy"}</p>
+          <p className="aw-nobody" role="status">{request.handoff ? t("noEligibleSession") : t("noAgentIsRunning")}</p>
         ) : request.handoff ? (
           <HandoffRelay origin={request.handoff.origin} options={available} unavailable={retained} selected={selected} locked={isLocked} transferring={transferring} onSelect={setRecipient} onFinish={finish} />
         ) : (
-          <div className="aw-recipients" role="radiogroup" aria-label="Agent nhận việc">
+          <div className="aw-recipients" role="radiogroup" aria-label={t("assignToAgent")}>
             {available.map((session) => (
               <div key={session.id} className="ws-new-agent">
                 <AgentChoice
@@ -148,20 +149,20 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
           </div>
         )}
         <div className="aw-workbench">
-          <section className="aw-compose" aria-label="Nhiệm vụ và ngữ cảnh">
+          <section className="aw-compose" aria-label={t("taskAndContext")}>
             <label>
-              Việc cần làm
+              {t("task")}
               <textarea ref={task} className="aw-instruction" rows={6} value={instruction} disabled={isLocked} onChange={(event) => { setInstruction(event.target.value); setCopied(false); }} />
             </label>
-            <div className="aw-context-head"><AttachIcon /><b>Ngữ cảnh</b><small>{count(attachments.length)}</small></div>
+            <div className="aw-context-head"><AttachIcon /><b>{t("context")}</b><small>{count(attachments.length)}</small></div>
             {attachments.length === 0 ? (
-              <p className="aw-context-empty">Chưa kèm ngữ cảnh</p>
+              <p className="aw-context-empty">{t("noContextAttached")}</p>
             ) : (
-              <ul className="aw-chips" aria-label="Ngữ cảnh đã chọn">
+              <ul className="aw-chips" aria-label={t("selectedContext")}>
                 {attachments.map((attachment, index) => (
                   <li key={index}>
                     <code data-tip-overflow="">{sourceOf(attachment)}</code>
-                    <IconButton label={`Bỏ ${sourceOf(attachment)}`} disabled={isLocked} onClick={() => { setAttachments((all) => all.filter((_, at) => at !== index)); setCopied(false); }}>
+                    <IconButton label={t("removeSource", { source: sourceOf(attachment) })} disabled={isLocked} onClick={() => { setAttachments((all) => all.filter((_, at) => at !== index)); setCopied(false); }}>
                       <CloseIcon />
                     </IconButton>
                   </li>
@@ -171,16 +172,16 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
             {request.handoff && <HandoffEvidence snapshot={request.handoff.snapshot} status={tree?.branch === request.handoff.snapshot.document.source.branch ? branchStatus : undefined} />}
             {request.handoff && (
               <p className="aw-omissions">
-                <b>Không gửi</b>
-                {["lịch sử chat", "diff", "nội dung tệp", "quyền agent", ...request.handoff.omissions, ...removed].join(", ")}
+                <b>{t("notSent")}</b>
+                {[t("chatHistory"), "diff", t("fileContents"), t("agentPermissions"), ...request.handoff.omissions, ...removed].join(", ")}
               </p>
             )}
           </section>
           <section className="aw-preview-pane" aria-labelledby="aw-preview-title">
             <div className="aw-preview-head">
-              <b id="aw-preview-title">Nội dung sẽ gửi</b>
-              <small className="aw-size" role={isOver ? "alert" : undefined} data-over={isOver || undefined} data-tip={`Tối đa ${count(REQUEST_LIMIT)} ký tự`}>{`${count(text.length)}/${count(REQUEST_LIMIT)}`}</small>
-              <SegmentedControl<"markdown" | "plain"> label="Chế độ xem" options={[{ value: "markdown", label: "Markdown" }, { value: "plain", label: "Nguyên văn" }]} value={view} onChange={setView} />
+              <b id="aw-preview-title">{t("contentToSend")}</b>
+              <small className="aw-size" role={isOver ? "alert" : undefined} data-over={isOver || undefined} data-tip={t("upToLimitCharacters", { limit: count(REQUEST_LIMIT) })}>{`${count(text.length)}/${count(REQUEST_LIMIT)}`}</small>
+              <SegmentedControl<"markdown" | "plain"> label={t("viewMode")} options={[{ value: "markdown", label: "Markdown" }, { value: "plain", label: t("plainText") }]} value={view} onChange={setView} />
             </div>
             {view === "plain" ? (
               <textarea className="aw-preview" aria-labelledby="aw-preview-title" readOnly rows={12} value={text} />
@@ -197,7 +198,7 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
         )}
       </div>
       <footer className="ws-panel-foot" aria-live="polite">
-        <Button icon={copied ? <CheckIcon /> : <CopyIcon />} disabled={!text || pending} onClick={copy}>{copied ? "Đã chép" : "Chép yêu cầu"}</Button>
+        <Button icon={copied ? <CheckIcon /> : <CopyIcon />} disabled={!text || pending} onClick={copy}>{copied ? t("copied") : t("copyRequest")}</Button>
         {(available.length > 0 || retained || isLocked) && (
           <Button variant="primary" aria-keyshortcuts="Control+Enter Meta+Enter" aria-busy={pending} shortcutLabel={pending || status === "sent" ? undefined : "Ctrl/⌘ ↵"} icon={pending ? <StatusIcon state="current" /> : status === "sent" ? <CheckIcon /> : <SendIcon />} disabled={!selected || !instruction.trim() || !!preview.error || isOver || isLocked} onClick={() => void send()}>{SEND_LABEL[status]}</Button>
         )}

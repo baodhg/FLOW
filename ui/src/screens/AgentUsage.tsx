@@ -9,28 +9,29 @@ import { AgentBrandIcon, Button, ClockIcon, ColumnsChartIcon, DotsChartIcon, Flo
 import type { UsageShape } from "../kit";
 import { skipLabel } from "../pastSessions";
 import { FailureNotice } from "./FailureNotice";
+import { currentLocale, labels, t } from "../language";
 
 const PERIODS: { value: Period; label: string }[] = [
-  { value: "today", label: "Hôm nay" },
-  { value: "week", label: "7 ngày" },
-  { value: "month", label: "30 ngày" },
+  { value: "today", get label() { return t("today"); } },
+  { value: "week", get label() { return t("n7Days"); } },
+  { value: "month", get label() { return t("n30Days"); } },
 ];
-const BEFORE: Record<Period, string> = { today: "cùng giờ hôm qua", week: "7 ngày trước đó", month: "30 ngày trước đó" };
+const BEFORE: Record<Period, string> = labels({ today: "sameTimeYesterday", week: "previous7Days", month: "previous30Days" });
 const SHAPES: { value: UsageShape; label: string; icon: ReactNode }[] = [
-  { value: "dots", label: "Chấm", icon: <DotsChartIcon /> },
-  { value: "columns", label: "Cột khối", icon: <ColumnsChartIcon /> },
-  { value: "waves", label: "Đường", icon: <WavesChartIcon /> },
+  { value: "dots", get label() { return t("dots"); }, icon: <DotsChartIcon /> },
+  { value: "columns", get label() { return t("bars"); }, icon: <ColumnsChartIcon /> },
+  { value: "waves", get label() { return t("line"); }, icon: <WavesChartIcon /> },
 ];
 const SPLITS: { value: Split; label: string }[] = [
   { value: "agent", label: "Agent" },
-  { value: "token", label: "Loại token" },
+  { value: "token", get label() { return t("tokenType"); } },
   { value: "model", label: "Model" },
 ];
 const MEASURES: { value: Measure; label: string }[] = [
-  { value: "work", label: "Token mới" },
-  { value: "all", label: "Gồm đọc cache" },
+  { value: "work", get label() { return t("newTokens"); } },
+  { value: "all", get label() { return t("includingCacheReads"); } },
 ];
-const WINDOWS: Record<number, string> = { 300: "5 giờ", 10_080: "Tuần" };
+const WINDOWS: Record<number, string> = labels({ 300: "n5Hours", 10_080: "week" });
 const MINUTE = 60_000;
 const FIRST_ROWS = 8;
 
@@ -102,32 +103,32 @@ export function AgentUsage({ children }: { children: ReactNode }) {
     };
   }, [report, period, measure, split, shape]);
 
-  if (failure && !report) return <FailureNotice title="Chưa đọc được nhật ký agent" failure={failure} />;
+  if (failure && !report) return <FailureNotice title={t("cannotReadAgentLogs")} failure={failure} />;
   if (!report || !view) {
     return (
       <p className="fl-card au-reading" role="status">
         <StatusIcon state="current" />
-        Đang đọc nhật ký agent
+        {t("readingAgentLogs")}
       </p>
     );
   }
   const isOff = report.sources.every((source) => !source.enabled);
 
   return (
-    <section className="au" aria-label="Thống kê agent" aria-busy={isReading}>
+    <section className="au" aria-label={t("agentUsage")} aria-busy={isReading}>
       <div className="au-filters">
-        <SegmentedControl label="Khoảng thời gian" options={PERIODS} value={period} onChange={setPeriod} />
-        <SegmentedControl label="Token được đếm" options={MEASURES} value={measure} onChange={setMeasure} />
+        <SegmentedControl label={t("timeRange")} options={PERIODS} value={period} onChange={setPeriod} />
+        <SegmentedControl label={t("tokensCounted")} options={MEASURES} value={measure} onChange={setMeasure} />
         <span className="au-filters-end">
           <Button icon={<SourceIcon />} aria-expanded={showsSources} onClick={() => setShowsSources(!showsSources)}>
-            Nguồn
+            {t("source")}
           </Button>
-          <IconButton label={`Đọc lại, lần cuối ${exactTime(report.read_at)}`} disabled={isReading} onClick={() => void run(readAgentUsage)}>
+          <IconButton label={t("reloadLastReadTime", { time: exactTime(report.read_at) })} disabled={isReading} onClick={() => void run(readAgentUsage)}>
             <RefreshIcon />
           </IconButton>
         </span>
       </div>
-      {failure && <FailureNotice title="Chưa đọc lại được nhật ký agent" failure={failure} />}
+      {failure && <FailureNotice title={t("cannotReloadAgentLogs")} failure={failure} />}
       {(showsSources || isOff) && <Sources report={report} onChange={(agent, enabled) => void run(() => setUsageSource(agent, enabled))} />}
       {isOff ? (
         <div className="fl-card au-empty">
@@ -163,7 +164,7 @@ function UsageBody({ view, quotas }: { view: View; quotas: ReactNode }) {
 function Total({ view }: { view: View }) {
   return (
     <div>
-      <h2 className="au-title">Token {PERIODS.find(({ value }) => value === view.period)!.label.toLocaleLowerCase("vi")}</h2>
+      <h2 className="au-title">{t("tokens")} {PERIODS.find(({ value }) => value === view.period)!.label.toLocaleLowerCase(currentLocale())}</h2>
       <p className="au-total" data-tip={count(view.total)}>
         <RollingNumber value={compact(view.total)} />
       </p>
@@ -186,9 +187,9 @@ function Change({ rows, view }: { rows: UsageRow[]; view: View }) {
 function Facts({ view }: { view: View }) {
   const cached = cacheShare(view.rows);
   const facts = [
-    ["Đầu ra", compact(tokenAmount(view.rows, "output"))],
-    ["Đầu vào từ cache", cached === null ? "–" : `${percent(cached * 100, 1).value}%`],
-    ["Phiên", count(new Set(view.rows.map((row) => row.session)).size)],
+    [t("output"), compact(tokenAmount(view.rows, "output"))],
+    [t("inputFromCache"), cached === null ? "–" : `${percent(cached * 100, 1).value}%`],
+    [t("sessions"), count(new Set(view.rows.map((row) => row.session)).size)],
   ];
   return (
     <dl className="au-facts">
@@ -207,14 +208,14 @@ function Facts({ view }: { view: View }) {
 function ChartArea({ view }: { view: View }) {
   const isToday = view.period === "today";
   const clock = new Date(view.now);
-  const now = isToday ? { at: clock.getHours() + clock.getMinutes() / 60, label: clock.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) } : undefined;
+  const now = isToday ? { at: clock.getHours() + clock.getMinutes() / 60, label: clock.toLocaleTimeString(currentLocale(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) } : undefined;
   return (
     <div className="au-chart">
       <div className="au-chart-head">
-        <SegmentedControl label="Chia theo" options={SPLITS} value={view.split} onChange={view.onSplit} />
-        <SegmentedControl label="Kiểu biểu đồ" options={SHAPES} value={view.shape} onChange={view.onShape} iconsOnly />
+        <SegmentedControl label={t("groupBy")} options={SPLITS} value={view.split} onChange={view.onSplit} />
+        <SegmentedControl label={t("chartType")} options={SHAPES} value={view.shape} onChange={view.onShape} iconsOnly />
       </div>
-      <UsageChart label="Token theo thời gian" shape={view.shape} slots={view.buckets} parts={view.parts} now={now} format={compact} step={niceStep} dots={dotCounts} beforeLabel="Hôm qua" totalLabel="Tổng" />
+      <UsageChart label={t("tokensOverTime")} shape={view.shape} slots={view.buckets} parts={view.parts} now={now} format={compact} step={niceStep} dots={dotCounts} beforeLabel={t("yesterday")} totalLabel={t("total")} />
       <ul className="au-legend">
         {view.parts.map((part, index) => (
           <li key={part.id}>
@@ -225,7 +226,7 @@ function ChartArea({ view }: { view: View }) {
         {isToday && (
           <li>
             <i data-tone="before" />
-            Hôm qua
+            {t("yesterday")}
           </li>
         )}
       </ul>
@@ -258,7 +259,7 @@ function useFirstRows(groups: Group[], period: Period) {
     shown: isOpen ? groups : groups.slice(0, FIRST_ROWS),
     more: hidden > 0 && (
       <button type="button" className="au-more" onClick={() => setOpenPeriod(period)}>
-        Còn {count(hidden)}
+        {t("countMore", { count: count(hidden) })}
       </button>
     ),
   };
@@ -268,9 +269,9 @@ function PlaceName({ id }: { id: string }) {
   const [repo, branch] = id.split("\n");
   if (branch === undefined) {
     return (
-      <span className="au-place" data-tip="Thư mục không thuộc worktree đang mở">
+      <span className="au-place" data-tip={t("folderIsNotInAnOpen")}>
         {repo && <b>{repo}</b>}
-        {repo ? <small>Chưa gán</small> : <b>Chưa gán</b>}
+        {repo ? <small>{t("unassigned")}</small> : <b>{t("unassigned")}</b>}
       </span>
     );
   }
@@ -288,7 +289,7 @@ function Places({ view }: { view: View }) {
   return (
     <article className="fl-card au-list">
       <header>
-        <h2>Worktree</h2>
+        <h2>{t("worktrees")}</h2>
         <span className="fl-count">{groups.length}</span>
       </header>
       <ul>
@@ -296,7 +297,7 @@ function Places({ view }: { view: View }) {
           <li key={group.id}>
             <WorktreeIcon />
             <PlaceName id={group.id} />
-            <Ticks view={view} rows={group.rows} label={`${group.id.replace("\n", " ") || "Chưa gán"} theo thời gian`} />
+            <Ticks view={view} rows={group.rows} label={t("nameOverTime", { name: group.id.replace("\n", " ") || t("unassigned") })} />
             <span className="au-amount">
               <b>{compact(group.total)}</b>
               <small>{share(group.total, view.total)}</small>
@@ -320,7 +321,7 @@ function Quotas({ report }: { report: UsageReport }) {
   return (
     <article className="fl-card au-list au-quotas">
       <header>
-        <h2>Hạn mức</h2>
+        <h2>{t("limits")}</h2>
       </header>
       {agents.map((source) => (
         <section key={source.agent}>
@@ -336,7 +337,7 @@ function Quotas({ report }: { report: UsageReport }) {
 }
 
 function QuotaList({ quotas, agent, now }: { quotas: UsageQuota[]; agent: string; now: number }) {
-  if (quotas.length === 0) return <p className="fl-note" data-tip={`Nhật ký của ${agent} không ghi hạn mức`}>Không có hạn mức trong nhật ký</p>;
+  if (quotas.length === 0) return <p className="fl-note" data-tip={t("agentLogsDoNotRecordLimits", { agent })}>{t("noLimitsInTheLogs")}</p>;
   const keys = new Set(quotas.map(quotaKey));
   return (
     <div className="au-quota-list">
@@ -350,16 +351,16 @@ function QuotaList({ quotas, agent, now }: { quotas: UsageQuota[]; agent: string
         return (
           <div key={quotaKey(quota)} className="au-quota" data-state={state}>
             <span>{label}</span>
-            <b data-tip={remaining === null ? undefined : `Còn ${Number(remaining.toFixed(2))}% khi chụp`}>{state === "reset" ? "–" : `${quota.used_percent}%`}</b>
+            <b data-tip={remaining === null ? undefined : t("percentLeftWhenCaptured", { percent: Number(remaining.toFixed(2)) })}>{state === "reset" ? "–" : `${quota.used_percent}%`}</b>
             <span className="au-gauge" role={state === "reset" ? undefined : "meter"} aria-label={`${agent} ${label}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={state === "reset" ? undefined : quota.used_percent}>
               {Array.from({ length: 40 }, (_, index) => (
                 <i key={index} data-on={(state !== "reset" && index < Math.round(quota.used_percent * 0.4)) || undefined} />
               ))}
             </span>
-            <small data-tip={exactTime(quota.resets_at)}>{state === "reset" ? "Đã đặt lại" : `Đặt lại sau ${untilText(quota.resets_at, now)}`}</small>
+            <small data-tip={exactTime(quota.resets_at)}>{state === "reset" ? t("reset") : t("resetsInTime", { time: untilText(quota.resets_at, now) })}</small>
             <small data-tip={exactTime(quota.seen_at)}>
               <ClockIcon />
-              {state === "fresh" ? shortAge(quota.seen_at, now) : `Đã cũ ${shortAge(quota.seen_at, now)}`}
+              {state === "fresh" ? shortAge(quota.seen_at, now) : t("ageOld", { age: shortAge(quota.seen_at, now) })}
             </small>
           </div>
         );
@@ -375,7 +376,7 @@ function Sessions({ view }: { view: View }) {
   return (
     <article className="fl-card au-list">
       <header>
-        <h2>Phiên</h2>
+        <h2>{t("sessions")}</h2>
         <span className="fl-count">{groups.length}</span>
       </header>
       <div className="au-scroll">
@@ -385,10 +386,10 @@ function Sessions({ view }: { view: View }) {
               <th scope="col">Agent</th>
               <th scope="col">Worktree</th>
               <th scope="col">Model</th>
-              <th scope="col">Token</th>
-              <th scope="col">Đầu ra</th>
+              <th scope="col">{t("tokens")}</th>
+              <th scope="col">{t("output")}</th>
               <th scope="col">Cache</th>
-              <th scope="col">Cuối</th>
+              <th scope="col">{t("last")}</th>
             </tr>
           </thead>
           <tbody>{shown.map((group) => <SessionRow key={group.id} group={group} most={most} now={view.now} />)}</tbody>
@@ -429,7 +430,7 @@ function Sources({ report, onChange }: { report: UsageReport; onChange: (agent: 
   return (
     <article className="fl-card au-list au-sources">
       <header>
-        <h2>Nguồn nhật ký</h2>
+        <h2>{t("logSources")}</h2>
       </header>
       <ul>
         {report.sources.map((source) => (
@@ -441,11 +442,11 @@ function Sources({ report, onChange }: { report: UsageReport; onChange: (agent: 
             </span>
             {source.enabled && (
               <span className="au-source-counts">
-                <span>Tệp <b>{count(source.files)}</b></span>
-                {source.duplicates > 0 && <span data-tip="Cùng tệp ở nhiều thư mục, chỉ tính một lần">Bản trùng <b>{count(source.duplicates)}</b></span>}
-                {source.older_files > 0 && <span data-tip="Không có hoạt động trong 60 ngày, không đọc">Cũ hơn 60 ngày <b>{count(source.older_files)}</b></span>}
-                {source.skipped.length > 0 && <span data-tip={source.skipped.map(({ path, reason }) => `${path}: ${skipLabel(reason)}`).join("\n")}>Bỏ qua <b>{count(source.skipped.length)}</b></span>}
-                {source.unread_lines > 0 && <span>Dòng không đọc được <b>{count(source.unread_lines)}</b></span>}
+                <span>{t("files")} <b>{count(source.files)}</b></span>
+                {source.duplicates > 0 && <span data-tip={t("sameFileInSeveralFoldersCounted")}>{t("duplicates")} <b>{count(source.duplicates)}</b></span>}
+                {source.older_files > 0 && <span data-tip={t("noActivityFor60DaysNot")}>{t("olderThan60Days")} <b>{count(source.older_files)}</b></span>}
+                {source.skipped.length > 0 && <span data-tip={source.skipped.map(({ path, reason }) => `${path}: ${skipLabel(reason)}`).join("\n")}>{t("skipped")} <b>{count(source.skipped.length)}</b></span>}
+                {source.unread_lines > 0 && <span>{t("unreadableLines")} <b>{count(source.unread_lines)}</b></span>}
               </span>
             )}
             <Switch labelledBy={`usage-source-${source.agent}`} checked={source.enabled} onChange={(enabled) => onChange(source.agent, enabled)} />

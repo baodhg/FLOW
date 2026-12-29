@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { flowCommand, destinationText, stateIcon, stateText } from "./mcpServers.ts";
 import type { McpCheck, McpState } from "./mcpServers.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 const check = (state: McpState, reason: string | null = null): McpCheck => ({ state, reason, checked_at_ms: 7 });
 const age = (at: number) => `lúc ${at}`;

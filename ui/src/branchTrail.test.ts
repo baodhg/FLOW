@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { baseName, compareModes, hasMoved, listedBranches, needsTrail, pendingCount, trailText, versionOf } from "./branchTrail.ts";
 import type { BranchStatus, BranchStep, LabeledDiff, WorktreeChoice } from "./core.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 const checkout = (from: string | null, to: string | null, commits = 0): BranchStep => ({ operation: "checkout", from_branch: from, to_branch: to, onto: null, commits_on_from: commits });
 const rebase = (branch: string, onto: string | null, commits = 0): BranchStep => ({ operation: "rebase", from_branch: branch, to_branch: branch, onto, commits_on_from: commits });

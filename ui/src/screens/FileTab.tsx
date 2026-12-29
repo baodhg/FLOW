@@ -14,6 +14,7 @@ import { FailureNotice } from "./FailureNotice";
 import { useFile } from "./useFile";
 import { useAnswer } from "./useReview";
 import { useStepKeys } from "./useStepKeys";
+import { t, useLanguage } from "../language";
 
 export function Marked({ parts }: { parts: LinePart[] }) {
   return parts.map(({ text, mark }, index) =>
@@ -47,6 +48,7 @@ interface FileTabProps {
 }
 
 export const FileTab = memo(function FileTab({ path, worktree, revision, goal, version, hits, current, step, mode, onMode, onContext }: FileTabProps) {
+  useLanguage();
   const name = nameIn(worktree, path);
   const { file, failure } = useFile(revision ? name : path, version, goal?.citation ? goal : undefined, revision && worktree);
   const root = useRef<HTMLDivElement>(null);
@@ -103,37 +105,37 @@ export const FileTab = memo(function FileTab({ path, worktree, revision, goal, v
         <code data-tip-overflow="">{name}</code>
         {revision && <small className="rv-tag">{revision}</small>}
         <i />
-        {file && file.redacted_lines > 0 && <small>{count(file.redacted_lines)} dòng đã che</small>}
-        {staleCitation && <span role="status" className="rv-warn" data-tip="Nội dung ở dòng đã dẫn không còn khớp. Hãy hỏi lại để lấy bằng chứng mới.">Trích dẫn đã đổi</span>}
+        {file && file.redacted_lines > 0 && <small>{t("countRedactedLines", { count: count(file.redacted_lines) })}</small>}
+        {staleCitation && <span role="status" className="rv-warn" data-tip={t("theCitedLinesNoLongerMatch")}>{t("citationIsOutdated")}</span>}
         {hasMoved && (
-          <span className="rv-warn" data-tip="Tệp đã đổi sau lần tìm, chỗ đánh dấu có thể lệch">
-            Đã đổi
+          <span className="rv-warn" data-tip={t("fileChangedAfterTheSearchHighlights")}>
+            {t("changed")}
           </span>
         )}
         {indexes.length > 0 && (
           <>
-            <span role="status" aria-label={`Chỗ khớp ${position + 1} trong ${indexes.length} của tệp này`}>
+            <span role="status" aria-label={t("matchPositionOfTotalInThis", { position: position + 1, total: indexes.length })}>
               {position >= 0 ? count(position + 1) : "–"}/{count(indexes.length)}
             </span>
-            <IconButton label="Chỗ khớp trước" shortcut="⇧⌘G" className="rv-prev" onClick={() => step(-1)}>
+            <IconButton label={t("previousMatch")} shortcut="⇧⌘G" className="rv-prev" onClick={() => step(-1)}>
               <ChevronDownIcon />
             </IconButton>
-            <IconButton label="Chỗ khớp sau" shortcut="⌘G" onClick={() => step(1)}>
+            <IconButton label={t("nextMatch")} shortcut="⌘G" onClick={() => step(1)}>
               <ChevronDownIcon />
             </IconButton>
           </>
         )}
-        {isBlamed && isMismatched && <span className="rv-warn" role="status">Tệp vừa đổi, chưa có blame</span>}
+        {isBlamed && isMismatched && <span className="rv-warn" role="status">{t("fileJustChangedNoBlameYet")}</span>}
         {!revision && <IconButton label="Blame" aria-pressed={isBlamed} className="ws-blame-toggle" disabled={!file || !!failure} onClick={() => setBlamed(!isBlamed)}>
           <CommitIcon />
         </IconButton>}
-        <IconButton label="Giao việc kèm tệp" disabled={!file || !!failure} onClick={() => file && onContext(1, file.lines)}>
+        <IconButton label={t("assignTaskWithFile")} disabled={!file || !!failure} onClick={() => file && onContext(1, file.lines)}>
           <AttachIcon />
         </IconButton>
         <AttachSelection disabled={!file || !!failure} read={selectedContext} onAttach={({ first, lines }) => onContext(first, lines)} />
       </header>
-      {failure && <FailureNotice title="Chưa mở được tệp" failure={failure} />}
-      {isBlamed && blameFailure && <FailureNotice title="Chưa đọc được blame" failure={blameFailure} />}
+      {failure && <FailureNotice title={t("cannotOpenTheFile")} failure={failure} />}
+      {isBlamed && blameFailure && <FailureNotice title={t("cannotReadBlame")} failure={blameFailure} />}
       {opened && <BlamedHistory worktree={worktree} path={name} commit={opened} mode={mode} onMode={onMode} onClose={() => setOpened(undefined)} />}
       {file && (
         <div className="fl-code cs-file-view" role="region" tabIndex={0} aria-label={file.path}>
@@ -141,7 +143,7 @@ export const FileTab = memo(function FileTab({ path, worktree, revision, goal, v
             if (row.kind === "redacted") {
               return (
                 <p key={row.first} className="fl-code-redacted" data-line={row.first} data-last-line={row.last}>
-                  {row.first === row.last ? `Dòng ${row.first} đã che` : `Dòng ${row.first}-${row.last} đã che`}
+                  {row.first === row.last ? t("lineLineRedacted", { line: row.first }) : t("linesFirstLastRedacted", { first: row.first, last: row.last })}
                 </p>
               );
             }

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { byteSize, exitLine, failureLine, tabNames } from "./terminalText.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 test("tab trùng tên thì thêm số thứ tự từ tab thứ hai", () => {
   assert.deepEqual(tabNames(["zsh", "npm", "zsh", "cargo", "zsh"]), ["zsh", "npm", "zsh 2", "cargo", "zsh 3"]);

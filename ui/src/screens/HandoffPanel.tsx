@@ -5,6 +5,7 @@ import type { AgentSession, BranchStatus, WorktreeChoice } from "../core";
 import { handoffDraft, handoffRoute, handoffEvidence } from "../handoff";
 import type { HandoffRead } from "../handoff";
 import { AgentBrandIcon, BranchIcon, Button, CloseIcon, FileIcon, IconButton, RefreshIcon, SendIcon, SwapIcon, WorktreeIcon } from "../kit";
+import { labels, t } from "../language";
 import "./handoff-panel.css";
 
 export interface HandoffActions {
@@ -21,28 +22,28 @@ interface Props extends HandoffActions {
   onBack: () => void;
 }
 
-const status = { in_progress: "Đang làm", done: "Đã xong", blocked: "Đang vướng" };
+const status = labels({ in_progress: "inProgressHandoffPanel", done: "done", blocked: "blockedHandoffPanel" });
 
-const comparison = { same: "Cùng commit", different: "Khác commit", unknown: "Chưa đối chiếu" };
+const comparison = labels({ same: "sameCommit", different: "differentCommit", unknown: "notCompared" });
 
 export function HandoffEvidence({ snapshot, status }: { snapshot: HandoffRead; status?: BranchStatus }) {
   const { source, verification } = snapshot.document;
   const evidence = handoffEvidence(snapshot, status);
   const issue = status && status.worktree === snapshot.target ? status.files_error ?? status.error : undefined;
   return (
-    <section className="ho-evidence" aria-label="Đối chiếu commit">
-      <div><b>HEAD đã ghi nhận</b><code data-tip={evidence.head}>{evidence.head?.slice(0, 8) ?? "Chưa xác định"}</code></div>
+    <section className="ho-evidence" aria-label={t("compareCommit")}>
+      <div><b>{t("recordedHead")}</b><code data-tip={evidence.head}>{evidence.head?.slice(0, 8) ?? t("unknownHandoffPanel")}</code></div>
       <div>
-        <span>Nguồn <code data-tip={source.commit}>{source.commit === "unknown" ? "Chưa rõ commit" : source.commit.slice(0, 8)}</code></span>
+        <span>{t("source")} <code data-tip={source.commit}>{source.commit === "unknown" ? t("commitUnknown") : source.commit.slice(0, 8)}</code></span>
         <b data-match={evidence.source}>{comparison[evidence.source]}</b>
       </div>
       {issue && <span role="alert">{[issue.message, ...issue.causes].join(": ")}</span>}
-      {source.state === "dirty" && <strong>Nguồn có thay đổi chưa commit</strong>}
-      {source.state === "unknown" && <span>Chưa rõ trạng thái nguồn</span>}
-      {evidence.dirty && <strong>Worktree có thay đổi chưa commit</strong>}
+      {source.state === "dirty" && <strong>{t("sourceHasUncommittedChanges")}</strong>}
+      {source.state === "unknown" && <span>{t("sourceStateUnknown")}</span>}
+      {evidence.dirty && <strong>{t("worktreeHasUncommittedChanges")}</strong>}
       {verification.length > 0 && (
         <>
-          <span>Agent báo, Desk chưa chạy lại</span>
+          <span>{t("reportedByTheAgentNotRerun")}</span>
           {verification.map(({ check, result, reference }, index) => (
             <details key={index}>
               <summary><span>{check} — {result}</span> <b data-match={evidence.checks[index]}>{comparison[evidence.checks[index]!]}</b></summary>
@@ -64,19 +65,19 @@ function Checkpoint({ origin, treeId, choices, status: branchStatus, onOpen, onC
     const open = route.open;
     return (
       <div className="ho-block">
-        <b>Nhánh hoặc worktree không khớp</b>
-        <code>{route.currentBranch ?? "Chưa rõ nhánh hiện tại"} → {source.branch}</code>
-        {open !== undefined ? <Button icon={<WorktreeIcon />} onClick={() => onOpen(open)}>Mở đúng worktree</Button> :
-          <span>{!route.currentBranch ? "Không xác định được nhánh đang checkout" :
-            route.currentBranch !== source.branch ? "Worktree hiện tại đang ở nhánh khác" :
-            snapshot.target ? "Cần mở lại phiên trên nhánh đã lưu" : "Không xác định được worktree phù hợp trong phạm vi Desk"}</span>}
+        <b>{t("branchOrWorktreeDoesNotMatch")}</b>
+        <code>{route.currentBranch ?? t("currentBranchUnknown")} → {source.branch}</code>
+        {open !== undefined ? <Button icon={<WorktreeIcon />} onClick={() => onOpen(open)}>{t("openTheRightWorktree")}</Button> :
+          <span>{!route.currentBranch ? t("cannotDetermineTheCheckedOutBranch") :
+            route.currentBranch !== source.branch ? t("theCurrentWorktreeIsOnAnother") :
+            snapshot.target ? t("reopenTheSessionOnTheSaved") : t("cannotFindAMatchingWorktreeWithin")}</span>}
       </div>
     );
   }
   const rows: [string, string[]][] = [
-    ["Mục tiêu", [task.goal]], ["Đã xong", record.completed], ["Đang dở", record.in_progress], ["Còn lại", record.pending],
-    ["Tiếp theo", [record.next]], ["Đã chốt", record.decisions], ["Ràng buộc", record.constraints],
-    ["Chưa rõ", record.unknowns], ["Đã bỏ qua", record.omissions],
+    [t("goal"), [task.goal]], [t("done"), record.completed], [t("inProgress"), record.in_progress], [t("remaining"), record.pending],
+    [t("next"), [record.next]], [t("decided"), record.decisions], [t("constraints"), record.constraints],
+    [t("unknown"), record.unknowns], [t("omitted"), record.omissions],
   ];
   const compose = () => {
     setReceipt(undefined);
@@ -96,12 +97,12 @@ function Checkpoint({ origin, treeId, choices, status: branchStatus, onOpen, onC
             <div key={label}><dt>{label}</dt><dd>{lines.join("\n")}</dd></div>
           ))}
         </dl>
-        {record.attempts.length > 0 && <details><summary>Đã thử {record.attempts.length} cách</summary><p>{record.attempts.join("\n")}</p></details>}
+        {record.attempts.length > 0 && <details><summary>{t("countAttempts", { count: record.attempts.length })}</summary><p>{record.attempts.join("\n")}</p></details>}
         <div className="ho-files">{record.files.map((name, index) => <code key={index}><FileIcon />{name}</code>)}</div>
       </div>
       <footer>
-        {receipt && <span role="status">Đã gửi <AgentBrandIcon family={receipt.family} /><b>{receipt.name} #{receipt.id}</b>{receipt.provider}</span>}
-        <Button variant="primary" icon={<SendIcon />} onClick={compose}>Giao việc</Button>
+        {receipt && <span role="status">{t("sent")} <AgentBrandIcon family={receipt.family} /><b>{receipt.name} #{receipt.id}</b>{receipt.provider}</span>}
+        <Button variant="primary" icon={<SendIcon />} onClick={compose}>{t("assignTask")}</Button>
       </footer>
     </>
   );
@@ -139,24 +140,24 @@ export function HandoffPanel(props: Props) {
     fail(undefined);
   };
   return (
-    <section className="ho-panel" aria-label="Bàn giao" onKeyDown={(event) => {
+    <section className="ho-panel" aria-label={t("handoff")} onKeyDown={(event) => {
       if (event.key === "Escape" && !(event.target instanceof HTMLSelectElement)) {
         event.stopPropagation();
         onBack();
       }
     }}>
       <div className="ho-head">
-        <SwapIcon /><h2 tabIndex={-1} ref={title}>Bàn giao</h2>
+        <SwapIcon /><h2 tabIndex={-1} ref={title}>{t("handoff")}</h2>
         {tasks && tasks.length > 1 && (
-          <select className="fl-field" aria-label="Nhiệm vụ" value={task} onChange={(event) => { clear(); select(event.target.value); }}>
+          <select className="fl-field" aria-label={t("taskHandoffPanel")} value={task} onChange={(event) => { clear(); select(event.target.value); }}>
             {tasks.map(([id]) => <option key={id} value={id}>{id}</option>)}
           </select>
         )}
-        <IconButton label="Đọc lại bàn giao" onClick={() => { clear(); setTasks(undefined); refresh((value) => value + 1); }}><RefreshIcon /></IconButton>
-        <IconButton label="Về phiên" onClick={onBack}><CloseIcon /></IconButton>
+        <IconButton label={t("reloadHandoff")} onClick={() => { clear(); setTasks(undefined); refresh((value) => value + 1); }}><RefreshIcon /></IconButton>
+        <IconButton label={t("backToSession")} onClick={onBack}><CloseIcon /></IconButton>
       </div>
-      {problem ? <p role="alert">{problem}</p> : !tasks?.length ? <p role="status">{tasks ? "Chưa có bản bàn giao" : "Đang đọc…"}</p> :
-        snapshot ? <Checkpoint {...props} snapshot={snapshot} /> : <p role="status">Đang đọc…</p>}
+      {problem ? <p role="alert">{problem}</p> : !tasks?.length ? <p role="status">{tasks ? t("noHandoffYet") : t("reading")}</p> :
+        snapshot ? <Checkpoint {...props} snapshot={snapshot} /> : <p role="status">{t("reading")}</p>}
     </section>
   );
 }

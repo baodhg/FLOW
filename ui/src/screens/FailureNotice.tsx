@@ -4,21 +4,22 @@ import type { Failure } from "../core";
 import { launchAdvice } from "../agentText";
 import { failureReason } from "../core";
 import { AttentionCard, Button, CheckIcon, ErrorNotice, RefreshIcon, StopIcon, SwapIcon } from "../kit";
+import { labels, t } from "../language";
 
-const DESCRIPTIONS: Record<string, string> = {
-  cursor_invalid: "Trang kế không thuộc câu tìm này. Tìm lại để xem từ đầu.",
-  cursor_stale: "Repo đã đổi sau trang trước. Tìm lại để xem từ đầu.",
-  workspace_unreadable: "Không mở được thư mục đã chọn. Kiểm quyền đọc hoặc mở thư mục khác.",
-};
+const DESCRIPTIONS: Record<string, string> = labels({
+  cursor_invalid: "theNextPageDoesNotBelong",
+  cursor_stale: "theRepoChangedAfterThePrevious",
+  workspace_unreadable: "cannotOpenTheChosenFolderCheck",
+});
 
 export function FailureNotice({ title, failure, children }: { title: string; failure: Failure; children?: ReactNode }) {
   return (
     <ErrorNotice
       title={title}
-      description={failure.error.code === "invalid_argument" ? failure.error.message : DESCRIPTIONS[failure.error.code] ?? "Nguyên nhân nằm ở phần chi tiết."}
+      description={failure.error.code === "invalid_argument" ? failure.error.message : DESCRIPTIONS[failure.error.code] ?? t("seeDetailsForTheCause")}
       error={failure.error}
       requestId={failure.meta.request_id}
-      labels={{ details: "Chi tiết", code: "Mã lỗi", message: "Nội dung", causes: "Nguyên nhân", requestId: "Mã yêu cầu" }}
+      labels={{ details: t("details"), code: t("errorCode"), message: t("message"), causes: t("cause"), requestId: t("requestId") }}
     >
       {children}
     </ErrorNotice>
@@ -63,14 +64,14 @@ export function LaunchNotice({ issue, action, detail, disabled, retry, dismiss, 
     }
   }}>
     <AttentionCard active reference={action}
-      age={waiting ? `Còn ${advice?.seconds} giây` : undefined}
-      title={confirming ? action + "?" : advice?.title ?? "Không mở được phiên"}
+      age={waiting ? t("secondsSLeft", { seconds: advice!.seconds! }) : undefined}
+      title={confirming ? action + "?" : advice?.title ?? t("cannotOpenTheSession")}
       detail={confirming ? detail : failureReason(failure)}>
-      {confirming ? <Button icon={<CheckIcon />} variant="primary" disabled={disabled} onClick={retry}>Xác nhận</Button>
+      {confirming ? <Button icon={<CheckIcon />} variant="primary" disabled={disabled} onClick={retry}>{t("confirm")}</Button>
         : advice?.seconds !== undefined && <Button icon={<RefreshIcon />} variant="primary" disabled={disabled || waiting}
-          onClick={() => advice.confirm ? setConfirming(true) : retry()}>Thử lại</Button>}
-      {!confirming && advice?.changeModel && <Button icon={<SwapIcon />} onClick={settings}>Đổi model</Button>}
-      <Button icon={<StopIcon />} onClick={cancel}>Huỷ</Button>
+          onClick={() => advice.confirm ? setConfirming(true) : retry()}>{t("retry")}</Button>}
+      {!confirming && advice?.changeModel && <Button icon={<SwapIcon />} onClick={settings}>{t("changeModel")}</Button>}
+      <Button icon={<StopIcon />} onClick={cancel}>{t("cancel")}</Button>
     </AttentionCard>
   </div>;
 }

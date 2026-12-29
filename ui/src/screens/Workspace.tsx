@@ -103,6 +103,7 @@ import { useStable } from "./useStable";
 import { isGitKey } from "./useStepKeys";
 import { useTerminals } from "./useTerminals";
 import { ownTrail, placeLabel, worktreeId } from "./worktrees";
+import { t } from "../language";
 
 export interface RightLayout {
   panel: RightPanel;
@@ -302,7 +303,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const search = useCodeSearch(root, list, searchToggles, onRead, openHit);
   const attach = (worktree: string, label: string, first: number, lines: string[]) => {
     const source = choices.find(({ id }) => id === worktree)?.path ?? (worktree === ROOT ? root : undefined);
-    if (source === undefined) return setContextFailure(`Không còn worktree ${worktree}`);
+    if (source === undefined) return setContextFailure(t("worktreeWorktreeNoLongerExists", { worktree }));
     compose({ worktree: source, instruction: "", attachments: [{ worktree: source, label, first, lines }] });
   };
   const terminalContext = (worktree: string) => (text: string) => attach(worktree, "Terminal selection", 1, text.split("\n"));
@@ -398,21 +399,21 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const closeTerminal = (tab: WorkTab) => (tab.kind === "terminal" ? terminals.at(centreSet(tab.id), tab.worktree).closeTab(tab.id) : close(tab));
 
   const own: (Command & { run: () => void; isOff?: boolean })[] = [
-    { id: "ws:review", label: "Diff cần review", group: "Workspace", icon: <DiffIcon />, run: () => openReview(awaitingReview[0]!.session.worktree), isOff: awaitingReview.length === 0 },
-    { id: "ws:request", label: "Giao việc kèm ngữ cảnh", group: "Workspace", icon: <AgentIcon />, run: () => choice && compose({ worktree: choice.path, instruction: "", attachments: [] }), isOff: !choice },
-    { id: "ws:agent", label: "Phiên agent mới", group: "Workspace", icon: <PlusIcon />, shortcut: "⌘N", run: () => askAgent(), isOff: !choice },
-    { id: "ws:terminal", label: "Terminal mới", group: "Workspace", icon: <TerminalIcon />, shortcut: "⌃⇧`", run: newTerminal, isOff: !folder },
-    { id: "ws:git", label: "Git của worktree", group: "Workspace", icon: <CommitIcon />, shortcut: "⌃⇧G", run: toggleGit, isOff: !choice || choice.kind === "folder" },
-    { id: "ws:diff", label: "Diff của worktree", group: "Workspace", icon: <DiffIcon />, run: () => pickWorktree(place), isOff: !choice },
-    ...(Object.keys(RIGHT_PANELS) as RightPanel[]).map((id) => ({ id: `ws:${id}`, label: RIGHT_PANELS[id].title, group: "Khung bên phải", icon: RIGHT_PANELS[id].icon, shortcut: RIGHT_PANELS[id].shortcut, run: () => showRight(id) })),
-    { id: "ws:reload", label: "Đọc lại worktree", group: "Workspace", icon: <RefreshIcon />, run: refreshAll, isOff: !folder },
-    { id: "ws:raise", label: "Đưa terminal lên giữa", group: "Terminal", icon: <ToCentreIcon />, run: () => panel.tabs.current && update((current) => terminalToCentre(current, place, panel.tabs.current!)), isOff: !panel.tabs.current },
-    { id: "ws:lower", label: "Đưa terminal xuống khung dưới", group: "Terminal", icon: <ToPanelIcon />, run: () => shown?.kind === "terminal" && lower(shown.id), isOff: shown?.kind !== "terminal" },
-    { id: "ws:split-row", label: "Chia nhóm tab sang phải", group: "Bố cục", icon: <SplitRightIcon />, shortcut: "⌘\\", run: () => split(centre.active, "row"), isOff: !folder },
-    { id: "ws:split-column", label: "Chia nhóm tab xuống dưới", group: "Bố cục", icon: <SplitDownIcon />, shortcut: "⇧⌘\\", run: () => split(centre.active, "column"), isOff: !folder },
-    { id: "ws:left", label: shell.collapsed ? "Mở thanh bên" : "Gập thanh bên", group: "Bố cục", icon: <SidebarIcon />, shortcut: "⌘B", run: () => setShell({ ...shell, collapsed: !shell.collapsed }) },
-    { id: "ws:dock", label: "Hiện hoặc gập khung dưới", group: "Bố cục", icon: <TerminalIcon />, shortcut: "⌃`", run: toggleDock, isOff: !folder },
-    { id: "ws:right", label: right.isOpen ? "Gập khung bên phải" : "Mở khung bên phải", group: "Bố cục", icon: <RightBarIcon />, shortcut: "⌥⌘B", run: () => setRight({ ...right, isOpen: !right.isOpen }) },
+    { id: "ws:review", label: t("diffNeedsReview"), group: "Workspace", icon: <DiffIcon />, run: () => openReview(awaitingReview[0]!.session.worktree), isOff: awaitingReview.length === 0 },
+    { id: "ws:request", label: t("assignTaskWithContext"), group: "Workspace", icon: <AgentIcon />, run: () => choice && compose({ worktree: choice.path, instruction: "", attachments: [] }), isOff: !choice },
+    { id: "ws:agent", label: t("newAgentSession"), group: "Workspace", icon: <PlusIcon />, shortcut: "⌘N", run: () => askAgent(), isOff: !choice },
+    { id: "ws:terminal", label: t("newTerminal"), group: "Workspace", icon: <TerminalIcon />, shortcut: "⌃⇧`", run: newTerminal, isOff: !folder },
+    { id: "ws:git", label: t("worktreeGit"), group: "Workspace", icon: <CommitIcon />, shortcut: "⌃⇧G", run: toggleGit, isOff: !choice || choice.kind === "folder" },
+    { id: "ws:diff", label: t("worktreeDiff"), group: "Workspace", icon: <DiffIcon />, run: () => pickWorktree(place), isOff: !choice },
+    ...(Object.keys(RIGHT_PANELS) as RightPanel[]).map((id) => ({ id: `ws:${id}`, label: RIGHT_PANELS[id].title, group: t("rightPanel"), icon: RIGHT_PANELS[id].icon, shortcut: RIGHT_PANELS[id].shortcut, run: () => showRight(id) })),
+    { id: "ws:reload", label: t("reloadWorktrees"), group: "Workspace", icon: <RefreshIcon />, run: refreshAll, isOff: !folder },
+    { id: "ws:raise", label: t("moveTerminalToCenter"), group: "Terminal", icon: <ToCentreIcon />, run: () => panel.tabs.current && update((current) => terminalToCentre(current, place, panel.tabs.current!)), isOff: !panel.tabs.current },
+    { id: "ws:lower", label: t("moveTerminalToBottomPanel"), group: "Terminal", icon: <ToPanelIcon />, run: () => shown?.kind === "terminal" && lower(shown.id), isOff: shown?.kind !== "terminal" },
+    { id: "ws:split-row", label: t("splitTabGroupRight"), group: t("layout"), icon: <SplitRightIcon />, shortcut: "⌘\\", run: () => split(centre.active, "row"), isOff: !folder },
+    { id: "ws:split-column", label: t("splitTabGroupDown"), group: t("layout"), icon: <SplitDownIcon />, shortcut: "⇧⌘\\", run: () => split(centre.active, "column"), isOff: !folder },
+    { id: "ws:left", label: shell.collapsed ? t("showSidebar") : t("hideSidebar"), group: t("layout"), icon: <SidebarIcon />, shortcut: "⌘B", run: () => setShell({ ...shell, collapsed: !shell.collapsed }) },
+    { id: "ws:dock", label: t("toggleBottomPanel"), group: t("layout"), icon: <TerminalIcon />, shortcut: "⌃`", run: toggleDock, isOff: !folder },
+    { id: "ws:right", label: right.isOpen ? t("hideRightPanel") : t("showRightPanel"), group: t("layout"), icon: <RightBarIcon />, shortcut: "⌥⌘B", run: () => setRight({ ...right, isOpen: !right.isOpen }) },
   ];
   const usable = own.filter((command) => !command.isOff);
   const run = (id: string) => {
@@ -467,24 +468,24 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const face = (tab: WorkTab): TabFace => ({ ...faceOf(tab), group: { key: tab.worktree, label: branchOf(tab.worktree).split("/").at(-1)!, tip: branchOf(tab.worktree), color: colorOf(tab.worktree, treeOrder) } });
   const faceOf = (tab: WorkTab): TabFace => {
     if (tab.kind === "diff" && tab.branch !== undefined) return { icon: <DiffIcon />, name: tab.branch, tip: `Diff ${tab.branch}` };
-    if (tab.kind === "diff" && isFolderAt(tab.worktree)) return { icon: <FolderIcon />, name: branchOf(tab.worktree), groupedName: "Tệp đổi", tip: `Tệp đổi trong ${branchOf(tab.worktree)}` };
+    if (tab.kind === "diff" && isFolderAt(tab.worktree)) return { icon: <FolderIcon />, name: branchOf(tab.worktree), groupedName: t("changedFilesWorkspace"), tip: t("changedFilesInBranch", { branch: branchOf(tab.worktree) }) };
     if (tab.kind === "diff") return { icon: <DiffIcon />, name: branchOf(tab.worktree), groupedName: "Diff", tip: `Diff ${branchOf(tab.worktree)}` };
     if (tab.kind === "file") {
       const { name, folder: inside } = placeLabel(tab.worktree, tab.path);
       return { icon: <FileIcon />, name: tab.revision ? `${name} (${tab.revision})` : name, tip: [branchOf(tab.worktree), [inside, name].filter(Boolean).join("/")].join("\n") };
     }
     if (tab.kind === "history") {
-      const title = pastTitles.get(tab.session) || "Phiên cũ";
+      const title = pastTitles.get(tab.session) || t("pastSessions");
       return { icon: <ClockIcon />, name: title, tip: title };
     }
     if (tab.kind === "agent") {
       const session = sessions.find(({ id }) => id === tab.session);
-      if (session?.resumed_title) return { icon: <AgentFace session={session} />, name: `${session.name}: ${session.resumed_title}`, tip: `Tiếp tục: ${session.resumed_title}\n${tipOf(session)}` };
+      if (session?.resumed_title) return { icon: <AgentFace session={session} />, name: `${session.name}: ${session.resumed_title}`, tip: t("continueTitleDetails", { title: session.resumed_title, details: tipOf(session) }) };
       return session ? { icon: <AgentFace session={session} />, name: session.name, detail: branchOf(tab.worktree).split("/").at(-1), tip: tipOf(session) } : { icon: <AgentBrandIcon family={null} />, name: "agent" };
     }
     if (tab.kind === "command") {
       const command = commandAt(tab.terminal)?.command;
-      return { icon: command ? <CommandState command={command} /> : <TerminalIcon />, name: command ? commandName(command.kind) : "lệnh", detail: branchOf(tab.worktree).split("/").at(-1), tip: command && `${commandName(command.kind)} ${commandText(command)}` };
+      return { icon: command ? <CommandState command={command} /> : <TerminalIcon />, name: command ? commandName(command.kind) : t("commandWorkspace"), detail: branchOf(tab.worktree).split("/").at(-1), tip: command && `${commandName(command.kind)} ${commandText(command)}` };
     }
     const pane = terminals.at(centreSet(tab.id), tab.worktree).active;
     return { icon: <TerminalIcon />, name: (pane && terminals.session(pane)?.snapshot().process) || "terminal", detail: branchOf(tab.worktree).split("/").at(-1) };
@@ -566,8 +567,8 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   };
   const openRunMenu = (event: MouseEvent, tab: WorkTab, fold: { isFolded: boolean; toggle: () => void }) => {
     const choice = choices.find(({ id }) => id === tab.worktree);
-    const specs: MenuSpec[] = [{ id: fold.isFolded ? "unfold" : "fold", label: fold.isFolded ? "Mở nhóm" : "Gập nhóm" }, { id: "agent", label: "Phiên agent mới trong cây", badge: "⌘N", disabled: !choice, tip: choice ? undefined : "Worktree không còn khả dụng" }, { id: "close-tree", label: "Đóng tab cùng cây", startsGroup: true }];
-    contextMenu.open(event, `Nhóm ${branchOf(tab.worktree)}`, itemsOf(specs), (id) => {
+    const specs: MenuSpec[] = [{ id: fold.isFolded ? "unfold" : "fold", label: fold.isFolded ? t("expandGroup") : t("collapseGroup") }, { id: "agent", label: t("newAgentSessionInThisWorktree"), badge: "⌘N", disabled: !choice, tip: choice ? undefined : t("worktreeIsNoLongerAvailable") }, { id: "close-tree", label: t("closeTabsOfThisWorktreeWorkspace"), startsGroup: true }];
+    contextMenu.open(event, t("groupName", { name: branchOf(tab.worktree) }), itemsOf(specs), (id) => {
       if (id === "fold" || id === "unfold") fold.toggle();
       else if (id === "agent" && choice) askAgent(choice);
       else if (id === "close-tree") closeAll(tab, "tree");
@@ -598,25 +599,25 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const welcome = (
     <div className="ws-welcome">
       <FlowMark size="large" />
-      {failure && <FailureNotice title="Chưa mở được thư mục" failure={failure} />}
+      {failure && <FailureNotice title={t("cannotOpenTheFolder")} failure={failure} />}
       {folder && (
         <>
           <Button icon={<AgentIcon />} variant="primary" shortcutLabel="⌘N" disabled={!choice} onClick={() => askAgent()}>
-            Phiên agent mới
+            {t("newAgentSession")}
           </Button>
           <Button icon={<CodeSearchIcon />} shortcutLabel="⇧⌘F" onClick={() => showRight("search")}>
-            Tìm mã
+            {t("codeSearch")}
           </Button>
           <Button icon={<TerminalIcon />} shortcutLabel="⌃⇧`" onClick={newTerminal}>
-            Terminal mới
+            {t("newTerminal")}
           </Button>
         </>
       )}
       <Button icon={<FolderIcon />} variant={folder ? "secondary" : "primary"} shortcutLabel="⌘O" onClick={onOpenFolder}>
-        Mở thư mục
+        {t("openFolder")}
       </Button>
       <Button icon={<SearchIcon />} shortcutLabel="⌘P" onClick={() => frame.current?.querySelector<HTMLElement>(".fl-palette-trigger")?.click()}>
-        Đi tới
+        {t("goTo")}
       </Button>
     </div>
   );
@@ -653,9 +654,9 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
       <AppShell
         layout={isNarrow ? { ...shell, collapsed: true } : shell}
         onLayoutChange={setShell}
-        separatorLabel="Độ rộng thanh bên"
+        separatorLabel={t("sidebarWidth")}
         sidebar={
-          <Sidebar label="Worktree và agent" toggleShortcut="⌘B" collapsed={isNarrow || shell.collapsed} toggleLabel="Gập hoặc mở thanh bên" onToggle={() => setShell({ ...shell, collapsed: !shell.collapsed })}>
+          <Sidebar label={t("worktreesAndAgents")} toggleShortcut="⌘B" collapsed={isNarrow || shell.collapsed} toggleLabel={t("toggleSidebar")} onToggle={() => setShell({ ...shell, collapsed: !shell.collapsed })}>
             <QuickOpen
               root={root}
               commands={[...usable.map(({ run: _run, isOff: _isOff, ...command }) => command), ...commands]}
@@ -712,7 +713,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
           {right.isOpen && (
             <>
               <Separator
-                label="Độ rộng khung bên phải"
+                label={t("rightPanelWidth")}
                 value={right.width}
                 min={RIGHT_MIN}
                 max={RIGHT_MAX}

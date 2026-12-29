@@ -6,6 +6,7 @@ import { entriesOf } from "../localChanges";
 import type { Restore } from "../gitBranches";
 import type { ChangeEntry, CommitPlan } from "../localChanges";
 import { useAnswer } from "./useReview";
+import { t } from "../language";
 
 export type Undoable = { id: number; paths: string[]; isResolve?: boolean } | Restore;
 
@@ -135,7 +136,7 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
   });
   const commit = async (picks: ChangePick[] = [], { amend = false, next }: CommitPlan = {}) => {
     const isDone = await write(async () => {
-      if (!latest?.staged_revision) throw new Error("Còn tệp xung đột");
+      if (!latest?.staged_revision) throw new Error(t("filesStillInConflict"));
       await commitChanges(worktree, memory.message, latest.branch, latest.staged_revision, picks, amend);
       remember({ message: "", unread: [] });
     });

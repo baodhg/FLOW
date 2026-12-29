@@ -3,14 +3,15 @@ import { Lexer } from "marked";
 import { REQUEST_LIMIT } from "../agentWorkflow";
 import type { buildRequestDocument } from "../agentWorkflow";
 import { renderTokens } from "./Markdown";
+import { t } from "../language";
 
 function renderTask(task: string) {
   try {
     if (task.length <= REQUEST_LIMIT) return renderTokens(Lexer.lex(task));
   } catch {
-    return <><p role="status">Không đọc được Markdown. Đang hiện nguyên văn.</p><pre>{task}</pre></>;
+    return <><p role="status">{t("cannotReadTheMarkdownShowingPlain")}</p><pre>{task}</pre></>;
   }
-  return <><p role="status">Nhiệm vụ vượt giới hạn. Đang hiện nguyên văn.</p><pre>{task}</pre></>;
+  return <><p role="status">{t("taskIsOverTheLimitShowing")}</p><pre>{task}</pre></>;
 }
 
 export function RequestDocument({ task, excerpts }: Pick<ReturnType<typeof buildRequestDocument>, "task" | "excerpts">) {

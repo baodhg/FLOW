@@ -13,6 +13,7 @@ import { revisionOf, useSessionFiles } from "./SessionFiles";
 import type { TreeRead } from "./SessionFiles";
 import { useLocalChanges } from "./useLocalChanges";
 import { useOwnCommit } from "./useOwnCommit";
+import { t } from "../language";
 
 interface Props {
   branches: BranchStatus[];
@@ -32,16 +33,16 @@ export function SessionChanges({ branches, active, others, included, toggle, onS
   const [refresh, setRefresh] = useState(0);
   const sources = [active, ...others.filter((source) => included.includes(source.id))];
   const actions = <>
-    <MenuButton label="Xem cùng phiên khác" className="fl-icon-button" align="end" disabled={!others.length}
+    <MenuButton label={t("viewWithAnotherSession")} className="fl-icon-button" align="end" disabled={!others.length}
       items={others.map((source) => ({ id: String(source.id), icon: <BranchIcon />, label: source.branch, badge: source.name + " #" + source.id, tip: source.path, disabled: sources.length >= 4 && !included.includes(source.id), checked: included.includes(source.id) }))}
       onPick={(id) => toggle(Number(id))}>
       <PlusIcon />
     </MenuButton>
-    <IconButton label="Đọc lại thay đổi của phiên" onClick={() => setRefresh((value) => value + 1)}><RefreshIcon /></IconButton>
+    <IconButton label={t("reloadSessionChanges")} onClick={() => setRefresh((value) => value + 1)}><RefreshIcon /></IconButton>
   </>;
-  return <section className="ws-session-changes" aria-label="Thay đổi theo phiên">
-    <SegmentedControl label="Phạm vi thay đổi" value={mode} onChange={setMode}
-      options={[{ value: "session", label: "Theo phiên" }, { value: "tree", label: "Cả cây" }]} />
+  return <section className="ws-session-changes" aria-label={t("sessionChanges")}>
+    <SegmentedControl label={t("changeScope")} value={mode} onChange={setMode}
+      options={[{ value: "session", label: t("bySession") }, { value: "tree", label: t("wholeWorktree") }]} />
     <GitButton onOpen={() => onGit({ worktree: active.worktree, scope: mode === "session" ? active.id : undefined })} />
     {mode === "tree" ? children : <div className="fl-card ws-session-diffs">
       <div className="ws-session-scroll">

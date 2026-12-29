@@ -7,6 +7,7 @@ import { brandOf } from "../kit/brands.ts";
 type Props = Record<string, unknown>;
 type Component = (props: Props) => { props: Props };
 interface Screens {
+  setLanguage: (language: "en" | "vi") => void;
   createElement: (component: Component, props: Props) => unknown;
   renderToStaticMarkup: (element: unknown) => string;
   ActivityList: Component;
@@ -23,6 +24,7 @@ interface Screens {
 const { outputFiles } = buildSync({
   stdin: {
     contents: `
+  export { setLanguage } from "../language";
   export { createElement } from "react";
   export { renderToStaticMarkup } from "react-dom/server.edge";
   export { ActivityList, SidebarLists } from "./ActivityList";
@@ -43,6 +45,7 @@ const { outputFiles } = buildSync({
   define: { "process.env.NODE_ENV": '"production"' },
 });
 const screens = (await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0]!.contents).toString("base64")}`)) as Screens;
+screens.setLanguage("vi");
 const draw = (component: Component, props: Props) => screens.renderToStaticMarkup(screens.createElement(component, props));
 const nothing = () => undefined;
 

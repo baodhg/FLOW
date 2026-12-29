@@ -10,8 +10,9 @@ use objc2_app_kit::{
 use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize, NSString};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 
+use crate::language::Language;
 use crate::panel::{self, Tab};
 use crate::window;
 
@@ -109,15 +110,34 @@ fn faces(
     ]
 }
 
+struct Choices<R: Runtime> {
+    open: MenuItem<R>,
+    quit: MenuItem<R>,
+}
+
+fn choices(language: Language) -> [&'static str; 2] {
+    [
+        language.pick("Open FLOW", "Mở FLOW"),
+        language.pick("Quit FLOW", "Thoát FLOW"),
+    ]
+}
+
+pub fn translate<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    let Some(shown) = app.try_state::<Choices<R>>() else {
+        return Ok(());
+    };
+    let [open, quit] = choices(Language::of(app));
+    shown.open.set_text(open)?;
+    shown.quit.set_text(quit)
+}
+
 impl<R: Runtime> MenuBar<R> {
     pub fn build(app: &AppHandle<R>) -> tauri::Result<Self> {
-        let menu = Menu::with_items(
-            app,
-            &[
-                &MenuItem::with_id(app, OPEN, "Mở FLOW", true, None::<&str>)?,
-                &MenuItem::with_id(app, QUIT, "Thoát FLOW", true, None::<&str>)?,
-            ],
-        )?;
+        let [open, quit] = choices(Language::of(app));
+        let open = MenuItem::with_id(app, OPEN, open, true, None::<&str>)?;
+        let quit = MenuItem::with_id(app, QUIT, quit, true, None::<&str>)?;
+        let menu = Menu::with_items(app, &[&open, &quit])?;
+        app.manage(Choices { open, quit });
         app.on_menu_event(|app, event| match event.id().as_ref() {
             OPEN => {
                 if let Err(error) = window::show_main(app) {
