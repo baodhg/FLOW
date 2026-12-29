@@ -10,6 +10,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
 
+use flow_local::error::ErrorCode;
 use flow_local::git::DiffReport;
 use flow_local::git_write::{Lines, Pending, Pick, Writer, changes, changes_revision};
 use interrupted_git::git_interrupted_by;
@@ -757,6 +758,24 @@ fn agent_commit_ngay_sau_thì_vẫn_trả_đúng_commit_của_người_dùng() {
         .unwrap();
     assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "agent\n");
     assert_eq!(repo.git(&["log", "-1", "--format=%s", &made]), "của tôi\n");
+}
+
+#[test]
+fn commit_xong_mà_index_còn_bị_khoá_thì_nói_là_đã_xong_một_phần() {
+    let repo = Repo::new();
+    repo.write("a.txt", "mới\n");
+    let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
+    let after = repo.root.join(".git/hooks/post-commit");
+    fs::create_dir_all(after.parent().unwrap()).unwrap();
+    install_program(&after, "#!/bin/sh\ntouch .git/index.lock\n");
+    let picks = [repo.whole("a.txt")];
+    let error = repo
+        .writer()
+        .commit("đã xong", Some("main"), &shown, &picks, false)
+        .unwrap_err();
+    assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "đã xong\n");
+    assert!(error.to_string().starts_with("the commit is done"));
+    assert_eq!(error.code, ErrorCode::PartlyDone);
 }
 
 #[test]

@@ -9,6 +9,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
 
+use flow_local::error::ErrorCode;
 use flow_local::git_branches::{GitAction, GitOutcome, branches};
 use flow_local::git_conflicts::{ConflictSide, Solution, conflict};
 use flow_local::git_write::{Pending, Pick, Writer, changes};
@@ -78,11 +79,13 @@ impl Repo {
     }
 
     fn act(&self, action: GitAction) -> Result<GitOutcome, String> {
+        self.attempt(action).map_err(|error| error.to_string())
+    }
+
+    fn attempt(&self, action: GitAction) -> flow_local::error::Result<GitOutcome> {
         let branch = changes(&self.root).unwrap().branch;
         let writer = Writer::open(&self.root, &[]).unwrap();
-        writer
-            .act(&action, branch.as_deref())
-            .map_err(|error| error.to_string())
+        writer.act(&action, branch.as_deref())
     }
 
     fn shown(&self) -> Vec<String> {
@@ -96,15 +99,23 @@ impl Repo {
     }
 
     fn push(&self) -> Result<GitOutcome, String> {
+        self.act(self.pushing())
+    }
+
+    fn pushing(&self) -> GitAction {
         let (branch, commit) = self.seen();
         let to = self.shown();
-        self.act(GitAction::Push { branch, commit, to })
+        GitAction::Push { branch, commit, to }
     }
 
     fn sync(&self) -> Result<GitOutcome, String> {
+        self.act(self.syncing())
+    }
+
+    fn syncing(&self) -> GitAction {
         let (branch, commit) = self.seen();
         let to = self.shown();
-        self.act(GitAction::Sync { branch, commit, to })
+        GitAction::Sync { branch, commit, to }
     }
 
     fn merge(&self, branch: &str) -> GitAction {
@@ -681,14 +692,18 @@ fn sync_kéo_xong_mà_đẩy_hỏng_thì_nói_rõ_phần_đã_xong() {
     repo.git(&["switch", "-q", "việc"]);
     repo.commit("b.txt", "gần\n");
     refuse(&bare);
-    let refused = repo.sync().unwrap_err();
+    let error = repo.attempt(repo.syncing()).unwrap_err();
+    assert_eq!(error.code, ErrorCode::PartlyDone);
+    let refused = error.to_string();
     assert!(
         refused.starts_with("the pull is done, but the push is not: "),
         "{refused}"
     );
     assert!(refused.contains("không nhận"), "{refused}");
     assert_eq!(repo.text("c.txt"), "xa\n");
-    let refused = repo.sync().unwrap_err();
+    let error = repo.attempt(repo.syncing()).unwrap_err();
+    assert_ne!(error.code, ErrorCode::PartlyDone);
+    let refused = error.to_string();
     assert!(!refused.contains("the pull is done"), "{refused}");
 }
 
@@ -702,7 +717,9 @@ fn một_nơi_nhận_còn_nơi_kia_từ_chối_thì_nói_rõ_commit_đã_ra_ngo�
     }
     repo.git(&["switch", "-qc", "việc"]);
     refuse(&second);
-    let refused = repo.push().unwrap_err();
+    let error = repo.attempt(repo.pushing()).unwrap_err();
+    assert_eq!(error.code, ErrorCode::PartlyDone);
+    let refused = error.to_string();
     assert!(
         refused.starts_with("at least one address has the commits"),
         "{refused}"
@@ -710,8 +727,35 @@ fn một_nơi_nhận_còn_nơi_kia_từ_chối_thì_nói_rõ_commit_đã_ra_ngo�
     assert_eq!(repo.tip(&first, "việc"), repo.git(&["rev-parse", "HEAD"]));
     refuse(&first);
     repo.commit("b.txt", "nữa\n");
-    let refused = repo.push().unwrap_err();
+    let error = repo.attempt(repo.pushing()).unwrap_err();
+    assert_ne!(error.code, ErrorCode::PartlyDone);
+    let refused = error.to_string();
     assert!(!refused.contains("has the commits"), "{refused}");
+}
+
+#[test]
+fn sync_kéo_xong_và_một_nơi_đã_nhận_thì_không_nói_là_chưa_đẩy() {
+    let repo = Repo::new();
+    let [first, second] = ["một.git", "hai.git"].map(|name| repo.bare(name));
+    repo.git(&["remote", "add", "origin", &first]);
+    repo.git(&["switch", "-qc", "việc"]);
+    repo.push().unwrap();
+    for place in [&first, &second] {
+        repo.git(&["remote", "set-url", "--add", "--push", "origin", place]);
+    }
+    repo.git(&["switch", "-qc", "xa"]);
+    repo.commit("c.txt", "xa\n");
+    repo.git(&["-C", &first, "fetch", "-q", "../repo", "xa:việc"]);
+    repo.git(&["switch", "-q", "việc"]);
+    repo.commit("b.txt", "gần\n");
+    refuse(&second);
+    let error = repo.attempt(repo.syncing()).unwrap_err();
+    assert_eq!(error.code, ErrorCode::PartlyDone);
+    let said = error.to_string();
+    assert!(
+        said.starts_with("the pull is done; at least one address has the commits"),
+        "{said}"
+    );
 }
 
 fn refuse(bare: &str) {

@@ -82,6 +82,7 @@ mod tests {
                 ErrorCode::ModelUnreachable,
                 ErrorCode::ModelFailed,
                 ErrorCode::ModelContextTooSmall,
+                ErrorCode::PartlyDone,
                 ErrorCode::Internal,
                 ErrorCode::WorkspaceUnreadable,
                 ErrorCode::InvalidArgument,
