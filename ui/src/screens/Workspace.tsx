@@ -11,7 +11,7 @@ import { createRequestSender, recordReview, reviewItems, reviewProgress, worktre
 import type { AgentRequest as Request, ContextAttachment, ReviewProgress } from "../agentWorkflow";
 import { hasMoved, listedBranches, trailText, versionOf } from "../branchTrail";
 import type { BranchGroups } from "../branchTrail";
-import { listConfiguredAgents, readHandoff, failureReason, forgetAgentSession, listAgentSessions, listTerminals, openRelease, stopAgentSession, stopWorktreeCommand, writeTerminal } from "../core";
+import { listConfiguredAgents, readHandoff, failureReason, forgetAgentSession, listAgentSessions, listTerminals, openRelease, pasteTerminal, stopAgentSession, stopWorktreeCommand, writeTerminal } from "../core";
 import type { AgentSession, CompareMode, ExactHit, Failure, InboxItem, Meta, OpenedFolder, PastSession, WorktreeChoice } from "../core";
 import type { InterfaceStore } from "../interfaceStore";
 import {
@@ -197,7 +197,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const [pastTitles, setPastTitles] = useState<ReadonlyMap<string, string>>(new Map());
   const [creating, setCreating] = useState<{ worktree: WorktreeChoice & { id: string }; anchor?: DOMRect }>();
   const [request, setRequest] = useState<{ root: string; draft: Request }>();
-  const [sendRequest] = useState(() => createRequestSender(listAgentSessions, writeTerminal));
+  const [sendRequest] = useState(() => createRequestSender(listAgentSessions, pasteTerminal, writeTerminal));
   const [records, setRecords] = useState<Record<string, Record<string, ReviewProgress>>>({});
   const reviews = records[root ?? ""] ?? {};
   const record = (path: string, progress: ReviewProgress) => {

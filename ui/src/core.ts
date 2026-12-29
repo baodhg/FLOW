@@ -783,6 +783,7 @@ interface Commands extends McpCommands, UsageCommands {
   list_files: { input: { worktree: string }; output: Success<FileList> };
   open_terminal: { input: TerminalSize & { path: string; pane: string; output: OutputChannel }; output: number };
   write_terminal: { input: { id: number; input: string }; output: null };
+  paste_terminal: { input: { id: number; input: string }; output: null };
   resize_terminal: { input: TerminalSize & { id: number }; output: null };
   list_terminals: { input: undefined; output: RunningShell[] };
   acknowledge_terminal: { input: { id: number; bytes: number }; output: null };
@@ -945,6 +946,7 @@ export const readResourceApps = (metric: Metric) => call("resource_apps", { metr
 export const closeResources = () => call("close_resources");
 
 export const writeTerminal = (id: number, input: string) => call("write_terminal", { id, input });
+export const pasteTerminal = (id: number, input: string) => call("paste_terminal", { id, input });
 export const resizeTerminal = (id: number, size: TerminalSize) => call("resize_terminal", { id, ...size });
 export const acknowledgeTerminal = (id: number, bytes: number) => call("acknowledge_terminal", { id, bytes });
 export const closeTerminal = (id: number) => call("close_terminal", { id });

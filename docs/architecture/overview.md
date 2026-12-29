@@ -79,7 +79,7 @@ Lõi và CLI là một crate, một binary. Tầng giao diện chịu trách nhi
 2 Agent       agent_launch · agent_hooks · agent_sandbox · agent_mcp_config · codex_stdio · mcp_delivery · mcp_servers · session_host · session_impact
 1 Khả năng    agent_version · file_changes · folder_changes · impact · impact_patch · live_impact · language · mcp_check · mcp_connection · mcp_paste · model_catalog · search_path · settings
               terminals · worktree_command · worktree_setup
-0 Nền         answer · command_words · edit_event · folder · git_turns · private_file · probe · review · terminal_config
+0 Nền         answer · command_words · edit_event · folder · git_turns · paste_echo · private_file · probe · review · terminal_config
 ```
 
 Mỗi tên là một module trong `desk/src`, gồm cả thư mục con cùng tên. Module chỉ dùng tầng thấp hơn hoặc cùng tầng, và không được tạo vòng. `tests/docs.rs` đối chiếu sơ đồ này với mã, trừ mã test. `lib.rs` và `main.rs` ghép các module nên không thuộc tầng nào.

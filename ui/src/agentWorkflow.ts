@@ -130,7 +130,7 @@ export const isRequestShortcut = (event: Pick<KeyboardEvent, "key" | "ctrlKey" |
 
 type Write = (id: number, input: string) => Promise<unknown>;
 
-export function createRequestSender(read: () => Promise<AgentSession[]>, write: Write) {
+export function createRequestSender(read: () => Promise<AgentSession[]>, paste: Write, write: Write) {
   const sending = new Set<number>();
   return async (expected: AgentSession, text: string): Promise<void> => {
     if (!text.trim()) throw new Error("Request is empty");
@@ -142,7 +142,7 @@ export function createRequestSender(read: () => Promise<AgentSession[]>, write: 
       if (!actual || actual.worktree !== expected.worktree || actual.name !== expected.name || actual.provider !== expected.provider || actual.branch !== expected.branch || !takesInput(actual)) {
         throw new Error("Agent no longer matches the selected live session; choose the recipient again");
       }
-      await write(actual.id, pastedText(text));
+      await paste(actual.id, pastedText(text));
       try {
         await write(actual.id, "\r");
       } catch (reason) {

@@ -709,6 +709,37 @@ fn trang_tải_lại_thì_agent_chạy_tiếp_và_nối_lại_được_kể_cả
 }
 
 #[test]
+fn agent_đang_hỏi_nên_nuốt_nội_dung_dán_thì_báo_lỗi_còn_hiện_lại_nội_dung_thì_nhận() {
+    let bench = Bench::new();
+    bench.repository("repo");
+    bench.settings("stty raw -echo; echo asking; read line");
+    let desk = bench.desk();
+    let start = |channel: u32| {
+        let session = desk.start_agent(".", json!({ "kind": "here" }));
+        let attach = json!({ "id": session["id"], "output": format!("__CHANNEL__:{channel}") });
+        desk.call("attach_agent", attach).unwrap();
+        session
+    };
+    let paste = |session: &Value| {
+        let input = json!({ "id": session["id"], "input": "\u{1b}[200~trust me\u{1b}[201~" });
+        desk.call("paste_terminal", input)
+    };
+    let asking = start(7);
+    desk.wait(|desk| desk.output(7).contains("asking").then_some(()));
+    let refused = paste(&asking).unwrap_err();
+    assert!(
+        refused.to_string().contains("did not show the pasted text"),
+        "{refused}"
+    );
+    bench.settings("echo ready; read line");
+    let ready = start(8);
+    desk.wait(|desk| desk.output(8).contains("ready").then_some(()));
+    paste(&ready).unwrap();
+    desk.stop_agent(&asking);
+    desk.stop_agent(&ready);
+}
+
+#[test]
 fn chỉ_nối_được_vào_phiên_agent_không_nối_vào_terminal() {
     let bench = Bench::new();
     let desk = bench.desk();

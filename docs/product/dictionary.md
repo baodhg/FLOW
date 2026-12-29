@@ -988,6 +988,8 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 
 ### Terminal trong Desk
 
+`paste_terminal` nhận `id` và `input` như `write_terminal`, nhưng chỉ xong khi agent hiện lại nội dung vừa dán.
+
 `list_terminals` trả danh sách `RunningShell`: shell đang chạy ở thư mục đang mở.
 
 Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân biệt bằng trường `kind`:
