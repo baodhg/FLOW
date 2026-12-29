@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -11,7 +11,9 @@ use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::git::{self, DiffReport};
 use flow_local::git_branches::{self, Branches, GitAction, GitOutcome};
 use flow_local::git_conflicts::{self, Conflict, ConflictEnd, Conflicts, Solution};
-use flow_local::git_history::{self, Blame, CommitDetail, FileText, FileVersion, History};
+use flow_local::git_history::{
+    self, AddedLines, Blame, CommitDetail, FileText, FileVersion, History,
+};
 use flow_local::git_write::{self, Changes, Discarded, Pick, Writer};
 use flow_local::output::Success;
 use flow_local::process;
@@ -413,6 +415,88 @@ pub struct ShownConflict {
     #[serde(flatten)]
     found: Conflict,
     agents: Vec<SideAgents>,
+}
+
+#[derive(Serialize)]
+pub struct CommitAgents {
+    commit: String,
+    agents: Vec<u64>,
+    is_read: bool,
+}
+
+fn commit_agents(
+    agents: &AgentRuntime,
+    folder: &Path,
+    commits: &[String],
+) -> Result<Vec<CommitAgents>> {
+    let trees = trees_of(folder)?;
+    let impacts = agents.supervisor.impacts();
+    let edited = impacts.edited_paths(&trees);
+    if edited.is_empty() {
+        return Ok(Vec::new());
+    }
+    let starts = agents.supervisor.starts();
+    let mut credited = Vec::new();
+    for AddedLines {
+        commit,
+        committed_at,
+        files,
+    } in git_history::added_lines(folder, commits)?
+    {
+        let mut found = BTreeSet::new();
+        let is_read = files.is_some();
+        let mut files = files.unwrap_or_default();
+        files.retain(|path, _| edited.contains(path));
+        let branches = if files.is_empty() {
+            Vec::new()
+        } else {
+            git_history::branches_with(folder, &commit)?
+        };
+        for (path, lines) in files {
+            let text = match &lines {
+                Some(_) => git::committed_text(folder, &commit, &path)?,
+                None => None,
+            };
+            for branch in &branches {
+                let owners = impacts.owners(&trees, branch, &path, text.as_deref());
+                let owns = |(session, held): (u64, Vec<usize>)| {
+                    let wrote = lines
+                        .as_ref()
+                        .is_none_or(|lines| held.iter().any(|line| lines.contains(line)));
+                    let was_there = starts
+                        .get(&session)
+                        .is_none_or(|start| *start <= committed_at);
+                    (wrote && was_there).then_some(session)
+                };
+                found.extend(owners.into_iter().filter_map(owns));
+            }
+        }
+        if !found.is_empty() || !is_read {
+            credited.push(CommitAgents {
+                commit,
+                agents: found.into_iter().collect(),
+                is_read,
+            });
+        }
+    }
+    Ok(credited)
+}
+
+#[tauri::command(async)]
+pub fn read_commit_agents(
+    worktree: String,
+    commits: Vec<String>,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<Success<Vec<CommitAgents>>> {
+    answer("read_commit_agents", |request| {
+        let folder = folder_of(&selection, &agents, &worktree)?;
+        Ok(Success {
+            data: commit_agents(&agents, &folder, &commits)?,
+            meta: request.meta(None, None),
+            warnings: Vec::new(),
+        })
+    })
 }
 
 type Owners = BTreeMap<u64, Vec<usize>>;

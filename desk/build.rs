@@ -38,6 +38,7 @@ const COMMANDS: &[&str] = &[
     "unstage_changes",
     "discard_changes",
     "undo_discard",
+    "read_commit_agents",
     "read_conflicts",
     "read_conflict",
     "resolve_conflict",

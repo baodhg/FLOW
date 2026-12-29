@@ -483,6 +483,23 @@ impl SessionImpactRegistry {
         (is_whole && checked_out_branch(root) == branch).then_some(authors)
     }
 
+    pub(crate) fn edited_paths(&self, trees: &[PathBuf]) -> BTreeSet<String> {
+        let mut paths = BTreeSet::new();
+        for root in trees {
+            let Ok((group, _)) = self.group(root) else {
+                continue;
+            };
+            let Ok(state) = group.state.lock() else {
+                continue;
+            };
+            let parked = state.parked.iter().map(|parked| &parked.stream);
+            for stream in parked.chain([&state.stream]) {
+                paths.extend(stream.journal().edited_paths().map(str::to_owned));
+            }
+        }
+        paths
+    }
+
     pub(crate) fn owners(
         &self,
         trees: &[PathBuf],

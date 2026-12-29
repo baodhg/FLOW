@@ -21,6 +21,7 @@
 .sd-path { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .sd-path b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sd-path .rv-folder { min-width: 0; overflow: hidden; color: var(--fl-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.sd-agent { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--fl-ink); font-size: 12px; }
 .sd-authors { flex: none; display: flex; gap: 4px; }
 .fl-root .sd-authors button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border-radius: 8px; box-shadow: inset 0 -2px var(--owner); color: var(--fl-muted); font: 600 12px var(--fl-font); }
 .fl-root .sd-authors button:hover { color: var(--fl-ink); }

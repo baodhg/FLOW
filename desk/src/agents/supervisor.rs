@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -668,6 +668,18 @@ impl AgentSupervisor {
         let sessions = self.sessions_in(worktree);
         let mut others = sessions.iter().filter(|session| Some(session.id) != except);
         others.any(AgentSessionInfo::is_active)
+    }
+
+    pub(crate) fn starts(&self) -> BTreeMap<u64, u64> {
+        let now = SystemTime::now();
+        let since = |started: Instant| {
+            let at = now.checked_sub(started.elapsed())?;
+            Some(at.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs())
+        };
+        self.sessions()
+            .iter()
+            .filter_map(|(id, session)| Some((*id, since(session.started)?)))
+            .collect()
     }
 
     pub fn sessions_in(&self, worktree: &Path) -> Vec<AgentSessionInfo> {

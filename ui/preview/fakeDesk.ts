@@ -421,6 +421,7 @@ const handlers: Record<string, Handler> = {
   discard_changes: () => 1,
   ignore_files: () => null,
   undo_discard: () => null,
+  read_commit_agents: () => success([]),
   read_conflicts: () => success({ operation: null, current: { branch: "main", commit: null }, incoming: { branch: null, commit: null }, files: [], agents: {} }),
   read_conflict: ({ path }) => success({ path: String(path), revision: "1", hunks: [], change: null, skipped: null, agents: [] }),
   resolve_conflict: () => 1,

@@ -160,6 +160,7 @@ pub fn configure<R: Runtime>(
             git_actions::unstage_changes,
             git_actions::discard_changes,
             git_actions::undo_discard,
+            git_actions::read_commit_agents,
             git_actions::read_conflicts,
             git_actions::read_conflict,
             git_actions::resolve_conflict,

@@ -5,10 +5,11 @@ import { conflictRequest, headline, shortCommit, solutionOf, takenText } from ".
 import { failureReason, readConflict, readConflicts } from "../core";
 import type { Failure, ConflictEnd, ConflictFile, ConflictHunk, HunkSide, ShownConflict, ShownConflicts, SideAgents, Take } from "../core";
 import { count } from "../format";
-import { AgentBrandIcon, BranchIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, DiffView, FileIcon, IconButton, OpenFileIcon, SendIcon, UndoIcon } from "../kit";
+import { BranchIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, DiffView, FileIcon, IconButton, OpenFileIcon, SendIcon, UndoIcon } from "../kit";
 import type { DiffMode } from "../kit";
 import { unreadTip } from "../omitted";
 import type { Peer } from "../sessionDiff";
+import { Agents } from "./Agents";
 import { ConflictMark, PendingBar, UndoRow, Waiting } from "./GitHead";
 import { PathName } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
@@ -165,14 +166,6 @@ function FileRow({ file, sides, agents, isOpen, onOpen }: { file: ConflictFile; 
       {file.is_resolved ? <span className="cf-done" role="img" aria-label="Đã resolve"><CheckIcon /></span> : <ConflictMark state={file.state} />}
     </li>
   );
-}
-
-function Agents({ ids, agents, isShort }: { ids: number[]; agents: Peer[]; isShort?: boolean }) {
-  return ids.map((id) => {
-    const agent = agents.find((item) => item.id === id);
-    const name = `${agent?.name ?? ""} #${id}`.trim();
-    return <span key={id} className="cf-agent" data-tip={isShort ? name : undefined} aria-label={name}><AgentBrandIcon family={agent?.family} size={13} />{isShort ? `#${id}` : name}</span>;
-  });
 }
 
 function SideHead({ side, end, ids, agents }: { side: "current" | "incoming"; end: ConflictEnd; ids: number[]; agents: Peer[] }) {

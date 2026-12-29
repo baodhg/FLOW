@@ -654,7 +654,7 @@ requirements:
       - Tạo và đổi nhánh, stash, merge, rebase, tiếp tục và huỷ. Nhánh đang mở ở cây khác thì nêu cây đó. Việc thay tệp trong cây đang có agent chạy phải nêu tên agent và chờ xác nhận.
       - Hộp conflict nêu nhánh, commit và agent của Current và Incoming ở từng khối, đúng tên cả khi rebase. Nhận Current, Incoming, cả hai hoặc sửa Result; chỉ ghi khi bấm Đánh dấu resolved và mọi khối đã chọn, hoàn tác được. Tệp đổi sau khi xem thì từ chối ghi. Bên đã xoá tệp thì chọn bên đó là xoá tệp.
       - Fetch, pull, push nêu máy chủ và repo ngay trên nút. Push chỉ gửi nhánh đang đứng, không ghi đè lịch sử kể cả khi cấu hình remote cho phép. Địa chỉ và lỗi không hiện mật khẩu trong URL.
-      - Xem lịch sử commit của nhánh, mọi nhánh hoặc một tệp, có sơ đồ nhánh và diff từng commit. Lọc được tệp và bỏ qua khoảng trắng; tệp chỉ đổi khoảng trắng vẫn được nêu tên. Cherry-pick và revert một commit vào nhánh đang đứng.
+      - Xem lịch sử commit của nhánh, mọi nhánh hoặc một tệp, có sơ đồ nhánh và diff từng commit. Lọc được tệp và bỏ qua khoảng trắng; tệp chỉ đổi khoảng trắng vẫn được nêu tên. Cherry-pick và revert một commit vào nhánh đang đứng. Commit có dòng đã xác minh của phiên nào thì hiện phiên đó; commit chỉ xoá dòng, commit merge và commit của phiên thuộc lần mở Desk trước không gắn.
       - Xoá nhánh cục bộ và xoá stash hoàn tác được. Nhánh có commit không nằm ở nơi nào khác thì nêu số commit và chờ xác nhận.
       - Mở thêm mã quanh khối ở mọi chỗ xem diff, mỗi lần 20 dòng. Bản tệp khác với diff đang xem thì báo và không mở.
       - Tab tệp bật được blame, nêu tác giả và thời điểm từng đoạn, dòng chưa commit ghi rõ. Bấm một đoạn thì mở lịch sử tệp ở đúng commit đó.
