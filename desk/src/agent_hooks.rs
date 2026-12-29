@@ -771,12 +771,7 @@ pub(crate) fn hook_time_ms() -> u64 {
 }
 
 fn hook_source(payload: &Value) -> Option<Source> {
-    let path = Path::new(payload.get("transcript_path")?.as_str()?);
-    path.ancestors().find_map(|folder| {
-        Source::ALL
-            .into_iter()
-            .find(|source| folder.ends_with(source.folder()))
-    })
+    Source::of_transcript(Path::new(payload.get("transcript_path")?.as_str()?))
 }
 
 pub(crate) fn claude_hook_installed(desk: &Path, settings: Option<&Path>) -> bool {

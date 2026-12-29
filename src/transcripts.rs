@@ -82,6 +82,31 @@ impl Source {
             Self::Codex => ".codex/sessions",
         }
     }
+
+    pub fn of_transcript(path: &Path) -> Option<Self> {
+        let is_default = |source: &Self| {
+            let mut folders = path.ancestors();
+            folders.any(|folder| folder.ends_with(source.folder()))
+        };
+        let names: Option<Vec<&str>> = path
+            .iter()
+            .rev()
+            .take(5)
+            .map(|name| name.to_str())
+            .collect();
+        let is_number = |name: &str| name.bytes().all(|byte| byte.is_ascii_digit());
+        let by_layout = match names?[..] {
+            [file, day, month, year, "sessions"]
+                if file.starts_with("rollout-")
+                    && [day, month, year].into_iter().all(is_number) =>
+            {
+                Some(Self::Codex)
+            }
+            [file, _, "projects", ..] if file.ends_with(".jsonl") => Some(Self::Claude),
+            _ => None,
+        };
+        Self::ALL.into_iter().find(is_default).or(by_layout)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -620,6 +645,30 @@ pub(crate) fn milliseconds(timestamp: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nhận_họ_cli_từ_bản_ghi_ở_mọi_thư_mục_cấu_hình() {
+        for (path, expected) in [
+            ("/h/.claude/projects/-r/a.jsonl", Some(Source::Claude)),
+            ("/h/.codex/sessions/a.jsonl", Some(Source::Codex)),
+            ("/p/one/projects/-r/a.jsonl", Some(Source::Claude)),
+            (
+                "/h/projects/x/sessions/2026/12/29/rollout-a.jsonl",
+                Some(Source::Codex),
+            ),
+            (
+                "/h/sessions/x/projects/-r/rollout-a.jsonl",
+                Some(Source::Claude),
+            ),
+            ("/h/projects/a/b/notes.jsonl", None),
+            ("/h/projects/a/notes.txt", None),
+            ("/h/sessions/rollout-a.jsonl", None),
+            ("/h/sessions/2026/12/29/a.jsonl", None),
+            ("", None),
+        ] {
+            assert_eq!(Source::of_transcript(Path::new(path)), expected, "{path}");
+        }
+    }
 
     #[test]
     fn đổi_mốc_thời_gian_thành_mili_giây() {
