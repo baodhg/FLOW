@@ -406,6 +406,40 @@ fn không_có_desk_thì_shell_đã_thoát_được_bỏ_còn_phiên_cần_giữ_
 }
 
 #[test]
+fn phiên_kết_thúc_mà_desk_chưa_kịp_biết_thì_desk_sau_vẫn_nhận_được_mã_thoát() -> TestResult {
+    let folder = tempdir()?;
+    let desk = hosted(folder.path())?;
+    let config = TerminalConfig::new(folder.path())
+        .program(
+            "/bin/sh",
+            &["-c".into(), "read line; touch ended; exit 4".into()],
+        )
+        .outliving_its_end();
+    let terminal = desk.open(config)?;
+    let id = terminal.id();
+    let host = desk.host_process().ok_or("no host")?;
+    terminal.write_all(b"go\n")?;
+    wait_until("the agent ended", || folder.path().join("ended").exists());
+    thread::sleep(Duration::from_millis(300));
+    desk.leave()?;
+    thread::sleep(Duration::from_millis(1500));
+
+    let next = hosted(folder.path())?;
+    let adopted = next.adopt()?;
+    let [(terminal, _)] = &adopted.terminals[..] else {
+        return Err("the result nobody saw was dropped".into());
+    };
+    assert_eq!(terminal.id(), id);
+    let status = terminal.try_exit_status()?.ok_or("still running")?;
+    assert_eq!(status.exit_code(), 4);
+    next.leave()?;
+    wait_until("host stopped once the result was seen", || {
+        !is_running(host)
+    });
+    Ok(())
+}
+
+#[test]
 fn hết_terminal_hoặc_không_ai_tới_được_nữa_thì_tiến_trình_giữ_phiên_tự_thoát() -> TestResult {
     let folder = tempdir()?;
     let desk = hosted(folder.path())?;

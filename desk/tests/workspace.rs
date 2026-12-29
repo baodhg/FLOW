@@ -1879,6 +1879,25 @@ fn thoát_rồi_mở_lại_thì_tab_terminal_nối_lại_đúng_shell_cũ() {
 }
 
 #[test]
+fn agent_lỗi_ngay_trước_khi_thoát_desk_thì_mở_lại_vẫn_có_mục_trong_hộp_thư() {
+    let bench = Bench::new();
+    let script = "while [ ! -e ../finish ]; do sleep 0.02; done; touch ended; exit 3";
+    let desk = bench.watched_running(script);
+    desk.start_agent(".", json!({ "kind": "here" }));
+    bench.write("finish", "");
+    desk.wait(|_| bench.at("repo/ended").exists().then_some(()));
+    desk.quit();
+    thread::sleep(Duration::from_millis(500));
+    let desk = bench.desk();
+    let kinds = desk.wait(|desk| {
+        let items = desk.app.state::<AgentRuntime>().inbox.state().items;
+        let kinds: Vec<_> = items.iter().map(|item| item.kind).collect();
+        (!kinds.is_empty()).then_some(kinds)
+    });
+    assert_eq!(kinds, [flow_desk::inbox::InboxKind::Failed]);
+}
+
+#[test]
 fn agent_xong_lúc_desk_vắng_mặt_thì_hộp_thư_báo_đúng_một_lần() {
     let bench = Bench::new();
     let desk = bench.watched_running("while [ ! -e ../finish ]; do sleep 0.05; done; exit 3");
