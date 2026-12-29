@@ -377,6 +377,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/agentWorkflow.test.ts` | Test phiên cần review và lý do, mất hiệu lực nghiệm thu, giới hạn ngữ cảnh và lỗi gửi terminal |
 | `ui/src/contextFreshness.ts` | Đọc lại đoạn ngữ cảnh lúc bấm gửi: còn nguyên, bị dời dòng hoặc đã đổi |
 | `ui/src/contextFreshness.test.ts` | Test đoạn còn nguyên, dời dòng, trùng nhiều chỗ, đổi nội dung và tệp không đọc được |
+| `ui/src/contextOrigin.ts` | Ghi nhánh, commit và tệp có thay đổi chưa commit cho từng đoạn ngữ cảnh lấy từ tệp |
+| `ui/src/contextOrigin.test.ts` | Test nhánh, commit, tệp sửa dở, danh sách bị cắt, thư mục không có Git và lỗi đọc Git |
 | `ui/src/screens/StaleContexts.tsx` | Hiện bản đã chọn và bản hiện tại của đoạn đã đổi để người dùng chọn |
 | `ui/src/screens/AttachSelection.tsx` | Nút giao việc kèm phần đang chọn trong terminal hoặc tệp |
 | `ui/src/screens/agentWorkflowScreens.test.ts` | Test ký hiệu cần review ở thanh bên, chọn agent nhận và trạng thái của bảng giao việc |
