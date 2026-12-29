@@ -4,12 +4,12 @@ import { copyText } from "../clipboard";
 import { failureReason, readCheckLog } from "../core";
 import type { Check, CheckLog as Log } from "../core";
 import { count } from "../format";
-import { Button, CheckIcon, CloseIcon, CopyIcon, IconButton, OpenFileIcon, RefreshIcon } from "../kit";
+import { Button, CheckIcon, CloseIcon, CopyIcon, IconButton, OpenFileIcon, RefreshIcon, SendIcon } from "../kit";
 import { t } from "../language";
 import { CheckMark, Took } from "./PullParts";
 import "./checkLog.css";
 
-export function CheckLog({ worktree, check, onOpenPage, onClose }: { worktree: string; check: Check; onOpenPage: () => void; onClose: () => void }) {
+export function CheckLog({ worktree, check, onAssign, onOpenPage, onClose }: { worktree: string; check: Check; onAssign: (log: Log) => void; onOpenPage: () => void; onClose: () => void }) {
   const [turn, setTurn] = useState(0);
   const [log, setLog] = useState<Log>();
   const [problem, setProblem] = useState<string>();
@@ -26,7 +26,7 @@ export function CheckLog({ worktree, check, onOpenPage, onClose }: { worktree: s
     );
     return () => { isCurrent = false; };
   }, [worktree, page, turn]);
-  useEffect(() => failed.current?.scrollIntoView({ block: "center" }), [log]);
+  useEffect(() => void failed.current?.scrollIntoView({ block: "center" }), [log]);
   const copy = (shown: Log) => void copyText(logText(shown)).then(() => setCopied(true), (error: unknown) => setProblem(t("cannotCopyCause", { cause: failureReason(error) })));
   const wanted = log ? lastError(log) : -1;
   return <>
@@ -36,6 +36,7 @@ export function CheckLog({ worktree, check, onOpenPage, onClose }: { worktree: s
       <Took run={check} />
       <i />
       {!log && !problem && <small role="status">{t("readingHistoryDialog")}</small>}
+      {log && check.state === "failed" && <IconButton label={t("assignTask")} onClick={() => onAssign(log)}><SendIcon /></IconButton>}
       {log && <IconButton label={isCopied ? t("copied") : t("copyLog")} onClick={() => copy(log)}>{isCopied ? <CheckIcon /> : <CopyIcon />}</IconButton>}
       <IconButton label={t("openCheckOnGithub", { check: check.name })} onClick={onOpenPage}><OpenFileIcon /></IconButton>
       <IconButton label={t("closeLog")} onClick={onClose}><CloseIcon /></IconButton>

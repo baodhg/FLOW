@@ -79,6 +79,6 @@ function WorkingChanges({ worktree, path, version, view, onGit, onWritten }: { w
   const state = useLocalChanges(worktree, path, version, onWritten, view.modelServer);
   const [tool, setTool] = useState<Tool>();
   return <LocalChanges state={state} onOpen={(key) => onGit({ worktree, key })} places={view}>
-    <GitHead state={state} agents={view.agents} mode={view.mode} onMode={view.onMode} tool={tool} onTool={setTool} onConflict={(key) => onGit({ worktree, scope: "conflicts", key })} />
+    <GitHead state={state} path={path} onCompose={view.onCompose} agents={view.agents} mode={view.mode} onMode={view.onMode} tool={tool} onTool={setTool} onConflict={(key) => onGit({ worktree, scope: "conflicts", key })} />
   </LocalChanges>;
 }

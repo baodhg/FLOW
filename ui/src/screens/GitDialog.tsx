@@ -35,11 +35,11 @@ export interface ChangeView extends FilePlaces {
   agents: Peer[];
   mode: DiffMode;
   onMode: (mode: DiffMode) => void;
+  onCompose: (request: AgentRequest) => void;
 }
 
 export interface GitView extends ChangeView {
   notes: ReviewSession;
-  onCompose: (request: AgentRequest) => void;
   seen: Record<string, string | undefined>;
   onSeen: (key: string, mark: string | undefined) => void;
   onNewAgent: (worktree: string) => void;
@@ -88,7 +88,7 @@ export function GitDialog({ goal, onGoal, path, sources, status, view, onClose }
     return () => element.close();
   }, []);
   const bar = <GitBar scope={isConflict ? CONFLICTS : source?.id} conflicts={hasConflicts ? data.conflicts.length : undefined} sources={sources} state={state} onScope={setScope} onHistory={() => setTool("history")} />;
-  const shared = { state, view, bar, tool, onTool: setTool, opened: goal.key, onOpen: open, onConflict: openConflict, onClose };
+  const shared = { path, state, view, bar, tool, onTool: setTool, opened: goal.key, onOpen: open, onConflict: openConflict, onClose };
   return (
     <dialog ref={dialog} className="sd-dialog" aria-label="Git" onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => event.target === event.currentTarget && onClose()}>
       {isConflict ? <ConflictView state={state} bar={bar} opened={goal.key} onOpen={openConflict} agents={view.agents} path={path} mode={view.mode} onCompose={view.onCompose} onOpenFile={(file) => { onClose(); view.onOpenFile(goal.worktree, file); }} onClose={onClose} /> : source ? <SessionScope key={source.id} {...shared} source={source} status={status} onSession={setScope} /> : <TreeScope key={TREE} {...shared} />}
@@ -118,6 +118,7 @@ function GitBar({ scope, conflicts, sources, state, onScope, onHistory }: { scop
 }
 
 interface ScopeProps {
+  path: string;
   state: LocalChangesState;
   view: GitView;
   bar: ReactNode;
@@ -135,11 +136,11 @@ function useFirst(opened: string | undefined, first: string | undefined, onOpen:
   }, [opened, first]);
 }
 
-function TreeScope({ state, view, bar, tool, onTool, opened, onOpen, onConflict, onClose }: ScopeProps) {
+function TreeScope({ path, state, view, bar, tool, onTool, opened, onOpen, onConflict, onClose }: ScopeProps) {
   const { mode, onMode, agents, onOpenFile, onOpenHead, onShowInFiles, onCopyPath } = view;
   useFirst(opened, (state.entries.find(({ file }) => file) ?? state.entries[0])?.key, onOpen);
   return <ChangeDiff {...{ state, bar, mode, onMode, onOpenFile, onOpenHead, onShowInFiles, onCopyPath, opened, onOpen, onClose }}>
-    <GitHead state={state} agents={agents} mode={mode} onMode={onMode} onConflict={onConflict} tool={tool} onTool={onTool} />
+    <GitHead state={state} path={path} onCompose={view.onCompose} agents={agents} mode={mode} onMode={onMode} onConflict={onConflict} tool={tool} onTool={onTool} />
   </ChangeDiff>;
 }
 
@@ -152,7 +153,7 @@ function SessionScope({ source, status, state, view, bar, tool, onTool, opened, 
   return <SessionDiff bar={bar} isReady={files.isReady} source={source} entries={files.entries} opened={opened} onOpen={onOpen} onClose={onClose} loadGit={files.loadGit} toolsOf={(row, place) => files.rowTools(row, place, "head")}
     isSeen={isSeen} onSeen={(key, row) => view.onSeen(seenKey(source, key), isSeen(key, row) ? undefined : seenMark(row))}
     mode={view.mode} onMode={view.onMode} notes={view.notes} onCompose={view.onCompose} onOpenFile={view.onOpenFile}>
-    <div className="lc-root"><GitHead state={state} agents={view.agents} own={own} mode={view.mode} onMode={view.onMode} onConflict={onConflict} tool={tool} onTool={onTool} /></div>
+    <div className="lc-root"><GitHead state={state} path={source.path} onCompose={(request) => view.onCompose({ ...request, recipient: source.id })} agents={view.agents} own={own} mode={view.mode} onMode={view.onMode} onConflict={onConflict} tool={tool} onTool={onTool} /></div>
     {files.view}
   </SessionDiff>;
 }
