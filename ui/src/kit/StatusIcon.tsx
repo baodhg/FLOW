@@ -31,6 +31,7 @@ export function StatusIcon({ state }: { state: StatusIconState }) {
         <path className="fl-status-tick" d="M6.6 10.4l2.3 2.3 4.6-5" pathLength="1" />
         <path className="fl-status-cross" d="M7.2 7.2l5.6 5.6M12.8 7.2l-5.6 5.6" />
         <path className="fl-status-dash" d="M7 10h6" />
+        <circle className="fl-status-dot" cx="10" cy="10" r="1" />
       </svg>
     </span>
   );

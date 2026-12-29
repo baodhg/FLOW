@@ -73,7 +73,7 @@ Chức năng mới vào Workspace dưới dạng tab hoặc khung, không thêm 
 - Không có câu giải thích trong Workspace. Tên việc nằm trên nút hoặc tooltip, số đếm và chữ cái trạng thái đứng một mình.
 - Mỗi phần chỉ có một nơi. Khung không lặp lại thứ tab đang hiện.
 - Trạng thái là ký hiệu, không phải chữ, theo Orca; người dùng chốt ngày 2026-12-25. Rê chuột thì tooltip ghi trạng thái và chi tiết, bấm thì mở nơi xử lý. Nơi chạy của agent là ký hiệu: đám mây cho agent trên mây, máy cho agent tại máy; tooltip ghi "Gửi mã tới …" hoặc "Chạy tại máy". Ký hiệu có ở cây, danh sách agent, bảng tạo phiên, đầu tab, Cài đặt Agent và MCP; không còn nhãn chữ (người dùng chốt ngày 2026-12-26).
-- Ký hiệu trạng thái agent: vòng xoay là đang chạy, bong bóng dấu hỏi màu cam là chờ bạn, dấu ✓ xanh là xong, ✕ đỏ là lỗi, gạch ngang là đã dừng. Trạng thái đoán theo terminal thì ô trạng thái có viền nét đứt.
+- Ký hiệu trạng thái agent: vòng xoay là đang chạy, bong bóng dấu hỏi màu cam là chờ bạn, dấu ✓ xanh là xong, ✕ đỏ là lỗi, gạch ngang là đã dừng, chấm giữa là đang chờ lệnh. Trạng thái đoán theo terminal thì ô trạng thái có viền nét đứt.
 - Mốc thời gian trong danh sách viết ngắn như Orca: `vừa`, `3m`, `2h`, `4d`; tooltip ghi giờ đầy đủ. Phiên đang chạy tính từ lúc bắt đầu, phiên đã kết thúc tính từ lúc kết thúc.
 
 ### Workspace

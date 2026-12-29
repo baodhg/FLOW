@@ -141,7 +141,7 @@
 @keyframes fl-sink-out { from { opacity: 1; } to { opacity: 0; } }
 .fl-status-tick { opacity: 0; stroke-dasharray: 1; stroke-dashoffset: 1; }
 [data-status="done"] .fl-status-tick { opacity: 1; stroke-dashoffset: 0; transition: stroke-dashoffset var(--fl-slide) var(--fl-ease) var(--fl-open), opacity 1ms linear var(--fl-open); }
-.fl-status-cross, .fl-status-dash { opacity: 0; transition: opacity var(--fl-open) ease var(--fl-close); }
+.fl-status-cross, .fl-status-dash, .fl-status-dot { opacity: 0; transition: opacity var(--fl-open) ease var(--fl-close); }
 [data-status="failed"] .fl-status-cross, [data-status="idle"] .fl-status-dash { opacity: 1; }
 
 .fl-steps-frame { position: relative; }
