@@ -10,6 +10,7 @@ const PATIENCE: Duration = Duration::from_secs(5);
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Scope {
     Worktree(PathBuf),
+    Remote(PathBuf),
     Stashes(PathBuf),
 }
 
@@ -18,13 +19,17 @@ impl Scope {
         Self::Worktree(resolved(folder))
     }
 
+    pub fn remote(folder: &Path) -> Self {
+        Self::Remote(resolved(folder))
+    }
+
     pub fn stashes(main_tree: &Path) -> Self {
         Self::Stashes(resolved(main_tree))
     }
 
     fn place(&self) -> &'static str {
         match self {
-            Self::Worktree(_) => "this worktree",
+            Self::Worktree(_) | Self::Remote(_) => "this worktree",
             Self::Stashes(_) => "another worktree of this repository",
         }
     }

@@ -126,7 +126,7 @@ export function ConflictView({ state, bar, opened, onOpen, agents, path, mode, o
           {isAnswered && <small className="cf-place">{t("conflictPositionOfTotal", { position: count(position + 1), total: count(conflict.hunks.length) })}</small>}
           <i />
           {!file.is_resolved && <Button icon={<SendIcon />} onClick={() => assign([file.path])}>{t("handToAgent")}</Button>}
-          {conflict && !conflict.change && !conflict.skipped && <Button variant="primary" icon={<CheckIcon />} disabled={!solution || state.isBusy} data-tip={solution ? "git add" : t("countConflictsNotChosen", { count: count(missing) })} onClick={() => solution && void state.resolve(conflict.path, conflict.revision, solution)}>{t("markResolved")}</Button>}
+          {conflict && !conflict.change && !conflict.skipped && <Button variant="primary" icon={<CheckIcon />} disabled={!solution || state.isWriting} data-tip={solution ? "git add" : t("countConflictsNotChosen", { count: count(missing) })} onClick={() => solution && void state.resolve(conflict.path, conflict.revision, solution)}>{t("markResolved")}</Button>}
           <IconButton label={t("openFile")} onClick={() => onOpenFile(file.path)}><OpenFileIcon /></IconButton>
         </header>}
         {refused && <p className="sd-notice" role="alert">{refused}</p>}
@@ -134,7 +134,7 @@ export function ConflictView({ state, bar, opened, onOpen, agents, path, mode, o
           {list.data && files.length === 0 && <p className="sd-empty">{t("noConflictsLeft")}</p>}
           {file?.is_resolved && <p className="sd-empty">{t("conflictResolved")}</p>}
           {conflict && list.data && (file && (conflict.change || conflict.skipped) ?
-            <WholeFile conflict={conflict} file={file} list={list.data} agents={agents} mode={mode} isBusy={state.isBusy} onTake={(side) => void state.resolve(conflict.path, conflict.revision, { kind: "side", side })} /> :
+            <WholeFile conflict={conflict} file={file} list={list.data} agents={agents} mode={mode} isBusy={state.isWriting} onTake={(side) => void state.resolve(conflict.path, conflict.revision, { kind: "side", side })} /> :
             conflict.hunks.length === 0 ? <p className="sd-empty">{t("noConflictMarkersLeft")}</p> :
               conflict.hunks.map((hunk, index) => <Hunk key={`${key}${index}`} index={index} total={conflict.hunks.length} hunk={hunk} list={list.data!} owners={conflict.agents[index]} agents={agents} take={takes[index]} onTake={(next) => take(index, next)} />))}
         </div>

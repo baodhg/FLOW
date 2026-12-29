@@ -102,7 +102,7 @@ export function UndoRow({ state }: { state: LocalChangesState }) {
   return (
     <p className="lc-undo" role="status">
       {"id" in undoable ? <span data-tip={undoable.paths.join("\n")}>{t(undoable.isResolve ? "resolvedFiles" : "discardedFiles", { files: undoable.paths.length === 1 ? undoable.paths[0]!.split("/").at(-1)! : t("countFiles", { count: count(undoable.paths.length) }) })}</span> : <span data-tip-overflow="">{t("deletedTarget", { target: undoable.label })}</span>}
-      <Button icon={<UndoIcon />} disabled={state.isBusy} onClick={() => void state.undo()}>{t("undo")}</Button>
+      <Button icon={<UndoIcon />} disabled={"id" in undoable ? state.isWriting : state.isBusy} onClick={() => void state.undo()}>{t("undo")}</Button>
     </p>
   );
 }
@@ -121,7 +121,7 @@ function SecretNotice({ secrets, state }: { secrets: LocalChanges["secrets"]; st
       <FileLockIcon />
       <span data-tip={paths.join("\n")}>{name}{isAsking ? "" : tracked.length > 0 ? t("isTracked") : t("notIgnored")}</span>
       {isAsking ? <Question label="git rm --cached" icon={<EyeOffIcon />} onYes={ignore} onNo={() => setAsking(false)} /> :
-        <Button icon={<PlusIcon />} aria-label="Add to .gitignore" disabled={state.isBusy} data-tip={tracked.length > 0 ? t("addToGitignoreAndGitRm", { paths: tracked.map(({ path }) => path).join(" ") }) : "Add to .gitignore"} onClick={() => (tracked.length > 0 ? setAsking(true) : ignore())}>.gitignore</Button>}
+        <Button icon={<PlusIcon />} aria-label="Add to .gitignore" disabled={state.isWriting} data-tip={tracked.length > 0 ? t("addToGitignoreAndGitRm", { paths: tracked.map(({ path }) => path).join(" ") }) : "Add to .gitignore"} onClick={() => (tracked.length > 0 ? setAsking(true) : ignore())}>.gitignore</Button>}
     </div>
   );
 }
@@ -156,6 +156,7 @@ function ConflictRow({ path, onOpen }: { path: string; onOpen: (path: string) =>
 function CommitBox({ state, own, tool, onTool }: { state: LocalChangesState; own?: OwnCommit; tool: Tool | undefined; onTool: (tool: Tool | undefined) => void }) {
   const { data, message, branches } = state;
   const isBusy = state.isBusy || !!own?.isBusy;
+  const isWriting = state.isWriting || !!own?.isBusy;
   const staged = state.entries.filter(({ side }) => side === "staged").length;
   const isStuck = !data || !!data.pending || data.conflicts.length > 0;
   const branch = data?.branch ?? "HEAD";
@@ -167,7 +168,7 @@ function CommitBox({ state, own, tool, onTool }: { state: LocalChangesState; own
     const isDone = await (own ? own.commit(plan) : state.commit([], plan));
     if (isDone && plan?.next === "pull_request") onTool("pull_request");
   };
-  const submit = () => !blocker && !isBusy && void commit();
+  const submit = () => !blocker && !isWriting && void commit();
   const choices = data ? commitChoices(data, message, !!own, target ? pushPlace(target) : undefined) : [];
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
@@ -179,7 +180,7 @@ function CommitBox({ state, own, tool, onTool }: { state: LocalChangesState; own
       <div className="lc-message">
         <textarea aria-label={t("commitMessage")} placeholder={state.isDrafting ? t("drafting") : t("commitMessage")} aria-busy={state.isDrafting} rows={2} value={message} onChange={(event) => state.onMessage(event.target.value)} onKeyDown={onKeyDown} />
         {state.isDrafting ? <IconButton label={t("stopDrafting")} onClick={state.stopDraft}><StopIcon /></IconButton> :
-          !message && <IconButton label={state.draft ? t("draftWithTheLocalModel") : t("stageFilesToDraftAMessage")} disabled={!state.draft || isBusy} onClick={state.draft}><SparkIcon /></IconButton>}
+          !message && <IconButton label={state.draft ? t("draftWithTheLocalModel") : t("stageFilesToDraftAMessage")} disabled={!state.draft || isWriting} onClick={state.draft}><SparkIcon /></IconButton>}
       </div>
       {state.unread.length > 0 && <small className="lc-unread" role="status" data-tip={state.unread.join("\n")}>{t("modelDidNotFullyReadCount", { count: count(state.unread.length) })}</small>}
       <div>
@@ -202,7 +203,7 @@ function CommitBox({ state, own, tool, onTool }: { state: LocalChangesState; own
         ]}><MoreIcon /></MenuButton>
       </div>
       <div className="lc-split">
-        <Button type="submit" variant="primary" icon={<CheckIcon />} disabled={!!blocker || isBusy} data-tip={blocker} data-tip-key="⌘↵">{own ? t("commitPartOfName", { name: own.name }) : <>Commit{staged > 0 && t("countFilesLocalChanges", { count: count(staged) })}</>}</Button>
+        <Button type="submit" variant="primary" icon={<CheckIcon />} disabled={!!blocker || isWriting} data-tip={blocker} data-tip-key="⌘↵">{own ? t("commitPartOfName", { name: own.name }) : <>Commit{staged > 0 && t("countFilesLocalChanges", { count: count(staged) })}</>}</Button>
         <MenuButton label={t("moreCommitActions")} className="fl-button fl-button-primary" align="end" disabled={!data || isBusy} onPick={(id) => void commit(id === "amend" ? { amend: true } : { next: id as CommitNext })}
           items={choices.map(({ id, label, blocker: reason }) => ({ id, label, icon: CHOICE_ICONS[id], disabled: !!reason, tip: reason, startsGroup: id === "push" || id === "pull_request" }))}><ChevronDownIcon /></MenuButton>
       </div>

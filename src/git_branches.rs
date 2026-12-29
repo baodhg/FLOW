@@ -159,6 +159,10 @@ impl GitAction {
         )
     }
 
+    pub fn only_moves_commits(&self) -> bool {
+        matches!(self, Self::Fetch | Self::Push { .. })
+    }
+
     pub fn disturbs_agents(&self) -> bool {
         !matches!(
             self,
