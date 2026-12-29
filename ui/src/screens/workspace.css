@@ -141,8 +141,8 @@
 .ws-run > .ws-tab:first-of-type, .ws-run-head + .ws-tab, .ws-tab-current, .ws-tab-current + .ws-tab, .ws-tab:hover, .ws-tab:hover + .ws-tab { background-size: 0 0; }
 .ws-tab > [role="tab"] { display: flex; align-items: center; gap: 7px; min-width: 0; height: 100%; padding: 0 2px 0 8.5px; font-size: 13px; font-weight: 500; cursor: pointer; touch-action: none; }
 .ws-tab > [role="tab"] > .fl-icon { width: 15px; height: 15px; }
-.ws-tab > [role="tab"] > .fl-status { zoom: 0.76; }
-.ws-tab > [role="tab"] > span:not(.fl-status) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-tab > [role="tab"] .fl-status { zoom: 0.76; }
+.ws-tab > [role="tab"] > span:not(.fl-status, .ag-state) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-tab small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; color: var(--fl-muted); }
 .ws-tab:not(.ws-tab-current):hover { color: var(--fl-ink); background-color: color-mix(in srgb, var(--fl-surface-top) 55%, transparent); }
 .ws-tab-current { z-index: 1; border-color: var(--tree, transparent); color: var(--fl-ink); background-color: var(--fl-surface-top); }
