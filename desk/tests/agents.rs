@@ -845,6 +845,7 @@ fn kênh_claude_chỉ_nhận_sửa_tệp_khi_hook_được_bật() -> TestResult
                 "--nocapture",
             ])
             .env("HOME", &home)
+            .env_remove("CLAUDE_CONFIG_DIR")
             .env(FIXTURE, &home)
             .status()?;
         assert!(result.success());
@@ -905,6 +906,14 @@ exec sleep 20
     assert!(!supervisor.session(first).unwrap().session_diff);
     supervisor.stop(first)?;
     config.set("claude", true)?;
+    let mut elsewhere = definition.clone();
+    let profile = home.join("profile").to_string_lossy().into_owned();
+    elsewhere
+        .environment
+        .insert("CLAUDE_CONFIG_DIR".into(), profile);
+    let unhooked = supervisor.start(&elsewhere, "main".into(), &root)?;
+    assert!(!supervisor.session(unhooked).unwrap().session_diff);
+    supervisor.stop(unhooked)?;
     let captured = || flow_local::branch_trail::StartPoint::capture(&root);
     let branches = flow_desk::branches::BranchWatch::new(supervisor.clone());
     let noisy = AgentDefinition {

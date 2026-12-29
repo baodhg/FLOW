@@ -453,7 +453,7 @@ requirements:
   - id: REQ-036
     title: Agent báo trạng thái qua hook
     decision: agreed
-    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; duyệt kênh nội bộ Claude ngày 2026-12-27 theo ADR-0016"
+    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; duyệt kênh nội bộ Claude ngày 2026-12-27 theo ADR-0016; ngày 2026-12-29 giao sửa việc báo đã cài khi agent dùng cấu hình khác"
     milestone: later
     delivery: done
     acceptance:
@@ -463,6 +463,7 @@ requirements:
       - Khi hook Claude đã bật, kênh Unix theo phiên chỉ đối chiếu Edit và Write trong worktree, không lưu nội dung vào tệp hook
       - Phiên chưa có hook vẫn hiện trạng thái đoán và ghi rõ là đoán
       - Trạng thái cài đặt đọc từ cấu hình thật và phân biệt installed, missing, error
+      - Đọc và ghi đúng tệp cấu hình mà agent đang bật dùng, kể cả khi đổi thư mục bằng biến môi trường, và hiện đường dẫn đó
       - Phiên có hook hiện trạng thái working, waiting hoặc done cùng câu hỏi nếu có
       - Dòng trạng thái sai định dạng được đếm mà không làm sập Desk
     evidence: [desk/src/agent_hooks.rs, desk/src/session_impact/claude.rs, desk/src/agent_runtime.rs, desk/src/commands.rs, desk/tests/agents.rs, desk/tests/ipc.rs, ui/src/agentHookState.ts, ui/src/agentHookState.test.ts, ui/src/screens/AgentHookSettings.tsx]

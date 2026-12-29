@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use flow_local::runtime::LoopbackEndpoint;
 use flow_local::transcripts::Source;
 use serde::{Deserialize, Serialize};
@@ -78,6 +80,12 @@ impl StateFolder {
         read_only: &[],
         temporary_variable: None,
     };
+
+    pub(crate) fn chosen(&self, value: Option<PathBuf>, home: &Path) -> PathBuf {
+        value
+            .filter(|folder| !folder.as_os_str().is_empty())
+            .map_or_else(|| home.join(self.folder), |folder| folder.join(self.inside))
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -93,7 +101,7 @@ pub(crate) struct Adapter {
     pub program: &'static str,
     pub default_provider: Option<&'static str>,
     pub(super) options: Option<LaunchOptions>,
-    pub hook_path: Option<&'static str>,
+    pub hook_file: Option<&'static str>,
     pub failure_hook: Option<&'static str>,
     pub probe: Option<ModelProbe>,
     pub(super) resume: Option<fn(&str) -> Vec<String>>,
@@ -223,16 +231,15 @@ impl Family {
         })
     }
 
-    pub(crate) fn hook_configs() -> impl Iterator<Item = (&'static str, &'static str)> {
-        Self::ALL.iter().filter_map(|family| {
-            let adapter = family.adapter();
-            Some((adapter.program, adapter.hook_path?))
-        })
+    pub(crate) fn hooked() -> impl Iterator<Item = Self> {
+        let families = Self::ALL.iter().copied();
+        families.filter(|family| family.adapter().hook_file.is_some())
     }
 
-    pub(crate) fn failure_hook(program: &str) -> Option<&'static str> {
-        let family = Self::ALL.iter().find(|family| family.name() == program)?;
-        family.adapter().failure_hook
+    pub(crate) fn hook_file(self, chosen: Option<PathBuf>, home: &Path) -> Option<PathBuf> {
+        let adapter = self.adapter();
+        let folder = adapter.state.first()?.chosen(chosen, home);
+        Some(folder.join(adapter.hook_file?))
     }
 
     pub(crate) fn mcp_delivery(self) -> Option<McpDelivery> {
@@ -525,7 +532,7 @@ mod tests {
         program: "sample-mcp",
         default_provider: None,
         options: None,
-        hook_path: None,
+        hook_file: None,
         failure_hook: None,
         probe: None,
         resume: None,
@@ -573,7 +580,7 @@ mod tests {
             assert_eq!(adapter.mcp.is_some(), family != Family::Agy);
             let has_effort = !options.efforts.is_empty();
             let has_speed = options.speed.is_some();
-            let has_hooks = adapter.hook_path.is_some();
+            let has_hooks = adapter.hook_file.is_some();
             assert_eq!((has_effort, has_speed, has_hooks), expected, "{family:?}");
         }
         let custom = AgentDefinition::new("claude", Path::new("custom"), "Anthropic");
@@ -592,7 +599,7 @@ mod tests {
                 .all(|item| item.name != family.name())
         );
         assert!(family.adapter().probe.is_none());
-        assert!(family.adapter().hook_path.is_none());
+        assert!(family.adapter().hook_file.is_none());
         assert!(family.adapter().config.is_none());
         assert!(choices_of(&agent).is_none());
         assert!(Launch::resuming(&agent, Permission::Ask, "session").is_err());

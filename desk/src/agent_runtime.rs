@@ -144,7 +144,6 @@ pub struct AgentRuntime {
     pub inbox: Inbox,
     worktrees: WorktreeManager,
     archive_limit: Duration,
-    pub hooks: HookConfiguration,
     mcp: Option<McpServers>,
 }
 
@@ -194,7 +193,6 @@ impl AgentRuntime {
             .to_path_buf();
         let hook_state = data_directory.join("agent-hooks.jsonl");
         let supervisor = Arc::new(AgentSupervisor::with_hook_state(pty, hook_state.clone()));
-        let hooks = HookConfiguration::user(std::env::current_exe().unwrap_or_default());
         Self {
             inbox: Inbox::over(registry.settings_file().clone(), Arc::clone(&supervisor)),
             registry,
@@ -203,9 +201,15 @@ impl AgentRuntime {
             supervisor,
             worktrees: WorktreeManager::new(),
             archive_limit: ARCHIVE_LIMIT,
-            hooks,
             mcp: None,
         }
+    }
+
+    pub fn hooks(&self) -> Result<HookConfiguration> {
+        let desk = std::env::current_exe().map_err(|error| {
+            Error::new(ErrorCode::Internal, "cannot locate Desk").caused_by(error)
+        })?;
+        Ok(HookConfiguration::user(desk).used_by(&self.registry.settings()?.agents))
     }
 
     pub fn restore(&self, adopted: Adopted) -> Vec<String> {

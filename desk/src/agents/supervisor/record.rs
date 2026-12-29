@@ -110,6 +110,7 @@ impl AgentRecord {
     ) -> RunningAgent {
         let run = AgentRun::resumed(terminal.id(), self.started, SystemTime::now());
         RunningAgent {
+            hook_file: None,
             impact_root: self.impact_root,
             is_recorded: self.is_recorded,
             #[cfg(test)]

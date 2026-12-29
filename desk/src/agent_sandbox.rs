@@ -221,13 +221,11 @@ impl WritableArea {
         home: &Path,
     ) -> Result<()> {
         let default = home.join(state.folder);
-        let chosen = environment
+        let value = environment
             .get(state.variable)
             .map(PathBuf::from)
-            .or_else(|| std::env::var_os(state.variable).map(PathBuf::from))
-            .filter(|folder| !folder.as_os_str().is_empty())
-            .map(|folder| folder.join(state.inside))
-            .unwrap_or_else(|| default.clone());
+            .or_else(|| std::env::var_os(state.variable).map(PathBuf::from));
+        let chosen = state.chosen(value, home);
         require(chosen.is_absolute(), ErrorCode::InvalidArgument, || {
             format!(
                 "cannot sandbox the agent: {} is not a full path",

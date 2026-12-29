@@ -587,7 +587,7 @@ pub fn list_configured_agents(agents: State<'_, AgentRuntime>) -> Answer<AgentLi
 pub fn list_agent_hooks(
     agents: State<'_, AgentRuntime>,
 ) -> Answer<Vec<crate::agent_hooks::HookStatus>> {
-    answer("list_agent_hooks", |_| Ok(agents.hooks.list()))
+    answer("list_agent_hooks", |_| Ok(agents.hooks()?.list()))
 }
 
 #[tauri::command(async)]
@@ -597,7 +597,8 @@ pub fn set_agent_hook(
     agents: State<'_, AgentRuntime>,
 ) -> Answer<Vec<crate::agent_hooks::HookStatus>> {
     answer("set_agent_hook", |_| {
-        agents.hooks.set(&agent, installed).map_err(|error| {
+        let hooks = agents.hooks()?;
+        hooks.set(&agent, installed).map_err(|error| {
             flow_local::error::Error::new(
                 flow_local::error::ErrorCode::Internal,
                 format!("cannot update {agent} hook configuration"),
@@ -607,7 +608,7 @@ pub fn set_agent_hook(
         if agent == "claude" && !installed {
             agents.supervisor.disable_claude_channel()?;
         }
-        Ok(agents.hooks.list())
+        Ok(hooks.list())
     })
 }
 
