@@ -14,7 +14,7 @@ Ngày 29/12/2026, người dùng cho phép Desk tự đọc PR và CI từ GitHu
 
 1. Chỉ đọc. Tạo PR, merge, push và các việc ghi khác vẫn theo ADR-0026: người dùng bấm từng việc.
 2. Chỉ đọc nhánh đang xem khi nhánh đó đã có trên remote, và chỉ hỏi CI của commit đã push. Chỉ hỏi github.com; máy chủ khác vẫn đọc được khi người dùng mở hộp Pull request.
-3. Chỉ đọc khi cửa sổ Desk đang hiện. Còn check đang chạy thì đọc lại sau 30 giây, 60 giây, rồi mỗi 120 giây. Xong thì ngừng. Mở lại cửa sổ sau hơn 120 giây thì đọc lại một lần.
+3. Chỉ đọc khi cửa sổ Desk đang hiện. Còn check đang chạy thì đọc lại sau 30 giây, 60 giây, rồi mỗi 120 giây. Xong thì ngừng. Mở lại cửa sổ sau hơn 120 giây thì đọc lại một lần. Nhánh đã đẩy hết commit mà chưa thấy PR của commit đó thì hỏi lại tối đa ba lần cho mỗi commit mới, cùng nhịp 30, 60, 120 giây; nhánh chính không hỏi lại. Người dùng duyệt phần này cùng ngày, để PR do agent vừa tạo tự hiện.
 4. Đọc lỗi thì hiện "—" kèm nguyên nhân khi rê chuột, giữ bản đọc được trước đó và không thử lại liên tục.
 5. Công tắc nằm trong Cài đặt, mục Cập nhật và GitHub. Rust đọc công tắc trước mỗi lần gọi, nên trang không bỏ qua được. Tệp cài đặt hỏng thì trả lỗi và không gọi mạng.
 

@@ -11,6 +11,7 @@ import type { Tool } from "./GitHead";
 import { LocalChanges } from "./LocalChanges";
 import { LineCounts, ReviewFiles, truncatedTip } from "./ReviewFiles";
 import { useLocalChanges } from "./useLocalChanges";
+import { rereadPull } from "./usePullWatch";
 import { useStepKeys } from "./useStepKeys";
 import { t } from "../language";
 
@@ -39,6 +40,10 @@ export function ReviewFilesPanel({ branches, onBranch, onGit, hasGitButton, view
     }),
     ...unreadable.map((repo) => ({ id: repo.path, label: repo.path.split("/").at(-1)!, icon: <BranchIcon />, tip: `${repo.reason}\n${repo.path}`, needsAttention: true, disabled: true, checked: false })),
   ];
+  const rereadAll = () => {
+    reload();
+    if (hasLocal) rereadPull(review.worktree!);
+  };
   const total = (key: "added" | "removed") => files.reduce((sum, file) => sum + file[key], 0);
 
   return (
@@ -53,7 +58,7 @@ export function ReviewFilesPanel({ branches, onBranch, onGit, hasGitButton, view
             <ChevronDownIcon />
           </MenuButton>
           {hasGitButton && hasLocal && <GitButton onOpen={() => onGit({ worktree: review.worktree! })} />}
-          <IconButton label={t("reload")} onClick={reload} disabled={diff.isBusy}><RefreshIcon /></IconButton>
+          <IconButton label={t("reload")} onClick={rereadAll} disabled={diff.isBusy}><RefreshIcon /></IconButton>
         </>}
       >
         {isReady ? (

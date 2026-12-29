@@ -155,16 +155,74 @@ const found = (change: Partial<PullRequest>) => ({ latest: { ...pull, ...change 
 
 test("chờ check đang chạy không giới hạn, chờ GitHub nhận commit thì có giới hạn", () => {
   const running = found({ checks: [{ state: "running" }] as PullRequest["checks"] });
-  assert.equal(isUnsettled(running, "abc", 50), true);
-  assert.equal(isUnsettled(found({ checks: [{ state: "queued" }] as PullRequest["checks"] }), "abc", 50), true);
-  assert.equal(isUnsettled(found({}), "abc", 0), false);
-  assert.equal(isUnsettled(null, "abc", 0), false);
-  assert.equal(isUnsettled({ latest: null } as PullRequests, "abc", 0), false);
+  assert.equal(isUnsettled(running, "abc", 50, 0), true);
+  assert.equal(isUnsettled(found({ checks: [{ state: "queued" }] as PullRequest["checks"] }), "abc", 50, 0), true);
+  assert.equal(isUnsettled(found({}), "abc", 0, 0), false);
+  assert.equal(isUnsettled(null, "abc", 0, 0), false);
   for (const waiting of [found({ checks: [] }), found({ merge_state: "unknown" }), found({ head: "cũ" })]) {
-    assert.equal(isUnsettled(waiting, "abc", 0), true);
-    assert.equal(isUnsettled(waiting, "abc", 3), false);
+    assert.equal(isUnsettled(waiting, "abc", 0, 0), true);
+    assert.equal(isUnsettled(waiting, "abc", 3, 0), false);
   }
-  assert.equal(isUnsettled(found({ state: "merged", checks: [] }), "abc", 0), false);
+  assert.equal(isUnsettled(found({ state: "merged", checks: [] }), "abc", 0, 0), false);
+});
+
+test("nhánh đã đẩy mà chưa thấy PR thì hỏi thêm ba lần, trừ nhánh chính và nhánh còn commit chưa đẩy", () => {
+  const without = (branch: string, latest: PullRequest | null = null) => ({ branch, default_base: "main", latest }) as PullRequests;
+  assert.equal(isUnsettled(without("feat/a"), "abc", 0, 0), true);
+  assert.equal(isUnsettled(without("feat/a"), "abc", 0, 2), true);
+  assert.equal(isUnsettled(without("feat/a"), "abc", 0, 3), false);
+  assert.equal(isUnsettled(without("feat/a"), null, 0, 0), false);
+  assert.equal(isUnsettled(without("main"), "abc", 0, 0), false);
+  const merged = { ...pull, state: "merged" } as PullRequest;
+  assert.equal(isUnsettled(without("feat/a", merged), "abc", 0, 0), false);
+  assert.equal(isUnsettled(without("feat/a", merged), "def", 0, 0), true);
+  assert.equal(isUnsettled(without("feat/a", merged), "def", 0, 3), false);
+});
+
+test("mở lại cửa sổ không cho hỏi thêm ba lần nữa, commit mới thì đếm lại", async () => {
+  const time = fakeClock();
+  const watches = createWatches<string>(time.clock);
+  let calls = 0;
+  const read = async () => { calls++; return "chưa có PR"; };
+  const isPending = (_value: string, _attempt: number, asked: number) => asked < 3;
+  const stop = watches.watch("a", "1", read, isPending, () => undefined);
+  await time.pass(30_000);
+  assert.equal(calls, 2);
+  await time.show(false);
+  await time.pass(60_000);
+  assert.equal(calls, 2);
+  await time.show(true);
+  assert.equal(calls, 3);
+  await time.pass(30_000);
+  assert.equal(calls, 4);
+  assert.equal(time.timers.size, 0);
+  await time.show(false);
+  await time.pass(600_000);
+  await time.show(true);
+  assert.equal(calls, 5);
+  assert.equal(time.timers.size, 0);
+  stop();
+  watches.watch("a", "2", read, isPending, () => undefined);
+  await time.settle();
+  assert.equal(calls, 6);
+  assert.equal(time.timers.size, 1);
+});
+
+test("bấm tải lại thì đọc ngay nhánh đang xem, kể cả lần trước lỗi", async () => {
+  const time = fakeClock();
+  const watches = createWatches<string>(time.clock);
+  let calls = 0;
+  const read = async () => { if (calls++ === 0) throw new Error("mất mạng"); return "PR 1"; };
+  const stop = watches.watch("a", "1", read, () => false, () => undefined);
+  await time.settle();
+  watches.again((key) => key === "a");
+  watches.again((key) => key !== "a");
+  await time.settle();
+  assert.equal(calls, 2);
+  assert.deepEqual(watches.of("a"), { value: "PR 1" });
+  stop();
+  watches.again((key) => key === "a");
+  assert.equal(calls, 2);
 });
 
 test("CI của commit đọc theo lô 100 và lượt chờ chỉ hỏi commit đang chạy, mở lại thì hỏi cả commit hỏng", async () => {
