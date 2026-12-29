@@ -53,7 +53,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `pull_requests` | 1 nguồn | Đọc, tạo và merge PR trên GitHub qua `gh` của người dùng; chỉ tự chạy phần đọc của nhánh đang xem theo ADR-0027, chỉ Desk dùng | `check_log`, `error`, `git`, `git_branches`, `git_write`, `process` |
 | `git_history` | 1 nguồn | Đọc lịch sử commit của cây hoặc một tệp và diff từng commit, blame, đọc một bản của tệp ở đĩa, index, nhánh hoặc commit; chỉ đọc, chỉ Desk dùng | `error`, `git`, `process`, `workspace` |
 | `changed_paths` | 1 nguồn | Liệt kê tên tệp đã đổi kèm giờ sửa, từ `git status` và từ khoảng commit | `error`, `git`, `process` |
-| `branch_trail` | 1 nguồn | Chụp điểm xuất phát, theo dõi reflog và trạng thái nhánh, tạo diff có nhãn | `changed_paths`, `error`, `git`, `process` |
+| `branch_trail` | 1 nguồn | Chụp điểm xuất phát, theo dõi reflog và trạng thái nhánh, tạo diff có nhãn | `changed_paths`, `error`, `git`, `git_branches`, `process` |
 | `harness` | 1 nguồn | Luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn) | `process`, `workspace` |
 | `app_usage` | 1 nguồn | CPU, RAM, mạng gộp theo ứng dụng trên macOS | `monitor`, `process` |
 | `monitor` | 1 nguồn | Bộ đếm tài nguyên động của macOS | `machine`, `process` |

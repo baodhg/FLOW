@@ -703,3 +703,77 @@ fn agent_ghi_tệp_đúng_lúc_hoàn_tác_thì_giữ_bản_của_agent() {
     assert_eq!(repo.text("a.txt"), "agent\n");
     assert_eq!(repo.git(&["status", "--porcelain", "-uall"]), " M a.txt\n");
 }
+
+#[test]
+fn agent_ghi_tệp_đúng_lúc_bỏ_từng_dòng_thì_giữ_bản_của_agent() {
+    let repo = Repo::new();
+    repo.write("a.txt", &BASE.replace("hai", "HAI").replace("bốn", "BỐN"));
+    let mine = lines("a.txt", &[(2, "hai")], &[(2, "HAI")]);
+    let late = BASE.replace("hai", "HAI").replace("bốn", "agent");
+    repo.write("../late.txt", &late);
+    let path = git_interrupted_by(repo._dir.path(), "apply", "cp ../late.txt a.txt");
+    let environment = [("PATH", &*path)];
+    let writer = Writer::open(&repo.root, &environment).unwrap();
+    let refused = writer.discard(std::slice::from_ref(&mine)).unwrap_err();
+    assert!(refused.to_string().contains("a.txt"), "{refused}");
+    assert_eq!(repo.text("a.txt"), late);
+    repo.writer().discard(&[mine]).unwrap();
+    assert_eq!(repo.text("a.txt"), BASE.replace("bốn", "agent"));
+    assert_eq!(repo.git(&["diff", "--cached", "--name-only"]), "");
+}
+
+#[test]
+fn bỏ_từng_dòng_giữ_quyền_chạy_và_kiểu_xuống_dòng() {
+    let repo = Repo::new();
+    repo.git(&["config", "core.autocrlf", "true"]);
+    let shown = BASE.replace("hai", "HAI").replace("bốn", "BỐN");
+    repo.write("a.txt", &shown.replace('\n', "\r\n"));
+    let executable = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(repo.root.join("a.txt"), executable).unwrap();
+    let mine = lines("a.txt", &[(2, "hai")], &[(2, "HAI")]);
+    let undo = repo.writer().discard(&[mine]).unwrap();
+    let left = BASE.replace("bốn", "BỐN").replace('\n', "\r\n");
+    assert_eq!(repo.text("a.txt"), left);
+    let mode = fs::metadata(repo.root.join("a.txt")).unwrap().permissions();
+    assert_eq!(mode.mode() & 0o777, 0o755);
+    repo.writer().restore(&undo).unwrap();
+    assert_eq!(repo.text("a.txt"), shown.replace('\n', "\r\n"));
+}
+
+#[test]
+fn agent_commit_ngay_sau_thì_vẫn_trả_đúng_commit_của_người_dùng() {
+    let repo = Repo::new();
+    repo.write("a.txt", "mới\n");
+    repo.writer().stage(&[repo.whole("a.txt")]).unwrap();
+    let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
+    let after = repo.root.join(".git/hooks/post-commit");
+    fs::create_dir_all(after.parent().unwrap()).unwrap();
+    let agent = "#!/bin/sh\n[ -e .git/once ] && exit 0\ntouch .git/once\n";
+    let agent = format!("{agent}{AS_AGENT} commit -q --allow-empty -m agent\n");
+    install_program(&after, &agent);
+    let made = repo
+        .writer()
+        .commit("của tôi", Some("main"), &shown, &[], false)
+        .unwrap();
+    assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "agent\n");
+    assert_eq!(repo.git(&["log", "-1", "--format=%s", &made]), "của tôi\n");
+}
+
+#[test]
+fn bản_sao_index_bỏ_lại_từ_lâu_được_dọn_còn_bản_mới_thì_giữ() {
+    let repo = Repo::new();
+    let days = |count: u64| std::time::Duration::from_secs(count * 24 * 3600);
+    let place = |name: &str| repo.root.join(".git").join(name);
+    for (name, age) in [("flow-index-old", 2), ("flow-index-new", 0), ("other", 2)] {
+        fs::create_dir(place(name)).unwrap();
+        let folder = fs::File::open(place(name)).unwrap();
+        folder
+            .set_modified(std::time::SystemTime::now() - days(age))
+            .unwrap();
+    }
+    repo.write("a.txt", "mới\n");
+    repo.writer().stage(&[repo.whole("a.txt")]).unwrap();
+    assert!(!place("flow-index-old").exists());
+    assert!(place("flow-index-new").exists());
+    assert!(place("other").exists());
+}

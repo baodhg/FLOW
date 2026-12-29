@@ -13,6 +13,8 @@ use crate::process::read_git_as_user;
 
 pub(crate) const PATIENCE: Duration = Duration::from_secs(5);
 pub(crate) const RETRY: Duration = Duration::from_millis(25);
+const PREFIX: &str = "flow-index-";
+const LEFT_BEHIND: Duration = Duration::from_secs(24 * 60 * 60);
 const LIMIT: Duration = Duration::from_secs(60);
 const MAX_LISTING_BYTES: usize = 512 * 1024 * 1024;
 
@@ -40,9 +42,8 @@ impl<'a> PrivateIndex<'a> {
         };
         let real = place(&["rev-parse", "--git-path", "index"])?;
         let git = place(&["rev-parse", "--absolute-git-dir"])?;
-        let folder = tempfile::Builder::new()
-            .prefix("flow-index-")
-            .tempdir_in(git);
+        sweep(&git);
+        let folder = tempfile::Builder::new().prefix(PREFIX).tempdir_in(git);
         let folder = folder.map_err(|error| failed("copy the index", error))?;
         let index = Self {
             top,
@@ -176,6 +177,19 @@ pub(crate) fn over<'e>(
     index: &'e str,
 ) -> Vec<(&'e str, &'e str)> {
     [environment, &[("GIT_INDEX_FILE", index)]].concat()
+}
+
+fn sweep(git: &Path) {
+    let is_left = |entry: &fs::DirEntry| {
+        let changed = entry.metadata().and_then(|metadata| metadata.modified());
+        let age = changed.ok().and_then(|changed| changed.elapsed().ok());
+        entry.file_name().to_string_lossy().starts_with(PREFIX)
+            && age.is_some_and(|age| age > LEFT_BEHIND)
+    };
+    let entries = fs::read_dir(git).into_iter().flatten().flatten();
+    for entry in entries.filter(is_left) {
+        let _ = fs::remove_dir_all(entry.path());
+    }
 }
 
 fn failed(action: &str, error: io::Error) -> Error {
