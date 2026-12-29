@@ -1,11 +1,12 @@
 use crate::context::assemble;
+use crate::context_source::ContextSource;
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::harness::{Harness, has_project_profile};
 use crate::output::{Failure, Request, Success, Warning, WarningCode, WorkspaceSummary};
 use crate::search::{context_hits, search_page};
 use crate::workspace::{SkipReason, Workspace, safe_source_label};
 use schemars::{JsonSchema, schema_for};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::mcp_access::{Grant, Level, Repository};
@@ -15,11 +16,19 @@ pub struct Tools {
     initial: Option<Grant>,
 }
 
+#[derive(Serialize)]
+struct Reply {
+    #[serde(flatten)]
+    success: Success<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<ContextSource>,
+}
+
 struct Tool {
     name: &'static str,
     description: &'static str,
     schema: fn() -> Value,
-    run: fn(&Grant, &Request, Value) -> Result<Success<Value>>,
+    run: fn(&Grant, &Request, Value) -> Result<Reply>,
 }
 
 fn schema<T: JsonSchema>() -> Value {
@@ -63,7 +72,7 @@ fn arguments<T: serde::de::DeserializeOwned>(args: Value) -> Result<T> {
     ))
 }
 
-fn status(grant: &Grant, request: &Request, args: Value) -> Result<Success<Value>> {
+fn status(grant: &Grant, request: &Request, args: Value) -> Result<Reply> {
     let _: Status = arguments(args)?;
     let mut data = json!({});
     for tool in TOOLS {
@@ -72,10 +81,13 @@ fn status(grant: &Grant, request: &Request, args: Value) -> Result<Success<Value
     if let Err(error) = scoped_harness(grant, "check project rules", &mut Workspace::default()) {
         data["flow_context"] = json!({"ready":false,"reason":error.to_string()});
     }
-    Ok(Success {
-        data,
-        meta: request.meta(None, None),
-        warnings: vec![],
+    Ok(Reply {
+        success: Success {
+            data,
+            meta: request.meta(None, None),
+            warnings: vec![],
+        },
+        source: None,
     })
 }
 
@@ -114,7 +126,7 @@ fn limit(value: Option<usize>) -> Result<usize> {
     Ok(limit)
 }
 
-fn search(grant: &Grant, request: &Request, args: Value) -> Result<Success<Value>> {
+fn search(grant: &Grant, request: &Request, args: Value) -> Result<Reply> {
     let input: Search = arguments(args)?;
     let limit = limit(input.limit)?;
     require(
@@ -130,10 +142,14 @@ fn search(grant: &Grant, request: &Request, args: Value) -> Result<Success<Value
         input.cursor.as_deref(),
     )?;
     let warnings = search_warnings(&workspace, found.capped, found.hits.is_empty());
-    Ok(Success {
-        data: json!(found.hits),
-        meta: request.meta(Some(WorkspaceSummary::from(&workspace)), Some(found.page)),
-        warnings,
+    let source = ContextSource::of_hits(&grant.root, &found.hits);
+    Ok(Reply {
+        success: Success {
+            data: json!(found.hits),
+            meta: request.meta(Some(WorkspaceSummary::from(&workspace)), Some(found.page)),
+            warnings,
+        },
+        source: Some(source),
     })
 }
 
@@ -198,7 +214,7 @@ fn scoped_harness(
     Ok((source, restricted))
 }
 
-fn context(grant: &Grant, request: &Request, args: Value) -> Result<Success<Value>> {
+fn context(grant: &Grant, request: &Request, args: Value) -> Result<Reply> {
     let input: Context = arguments(args)?;
     let limit = limit(input.limit)?;
     let budget = input.budget.unwrap_or(8000);
@@ -236,10 +252,14 @@ fn context(grant: &Grant, request: &Request, args: Value) -> Result<Success<Valu
             format!("{} sections omitted due to budget", pack.omitted.len()),
         ));
     }
-    Ok(Success {
-        data: json!(pack),
-        meta: request.meta(Some(WorkspaceSummary::from(&workspace)), None),
-        warnings,
+    let source = ContextSource::of(&grant.root, &pack.included, &found.hits);
+    Ok(Reply {
+        success: Success {
+            data: json!(pack),
+            meta: request.meta(Some(WorkspaceSummary::from(&workspace)), None),
+            warnings,
+        },
+        source: Some(source),
     })
 }
 
@@ -321,7 +341,7 @@ impl Tools {
     }
 }
 
-fn render(request: &Request, outcome: Result<Success<Value>>) -> Value {
+fn render(request: &Request, outcome: Result<Reply>) -> Value {
     let is_error = outcome.is_err();
     let filtered = match outcome {
         Ok(success) => json!(success),

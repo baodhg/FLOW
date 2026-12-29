@@ -7,6 +7,7 @@ pub mod changed_paths;
 pub mod check_log;
 pub mod commit_draft;
 pub mod context;
+mod context_source;
 mod declarations;
 pub mod definitions;
 pub mod error;

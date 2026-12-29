@@ -132,6 +132,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/exact_search.rs` | Tìm chính xác từng chỗ khớp theo vị trí ký tự |
 | `src/harness.rs` | Đọc luật, plan, ghi nhớ từ FLOW Harness |
 | `src/context.rs` | Ghép luật và mã trong ngân sách token |
+| `src/context_source.rs` | Nguồn của từng đoạn trả qua MCP: cây, nhánh, commit, thay đổi chưa commit, dấu nội dung, ai viết |
 | `src/retrieval.rs` | Tìm BM25, tìm chuỗi, liệt kê khai báo, đọc dòng và theo dõi bằng chứng đã xem |
 | `src/runtime.rs` | Gọi máy chủ model trên loopback |
 | `src/bench.rs` | Đo tốc độ model bằng mã thật |

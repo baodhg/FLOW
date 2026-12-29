@@ -352,6 +352,15 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `ContextPack.included` | danh sách chuỗi | Tên các phần đã đưa vào |
 | `ContextPack.omitted` | danh sách chuỗi | Tên các phần không vừa ngân sách |
 | `ContextPack.text` | chuỗi | Văn bản hoàn chỉnh cho model |
+| `ContextSource.worktree` | chuỗi hoặc null | Tên thư mục của cây, không kèm đường dẫn; null khi tên giống bí mật |
+| `ContextSource.branch` | chuỗi hoặc null | Nhánh đang mở; null khi tách khỏi nhánh, tên giống bí mật hoặc không đọc được Git |
+| `ContextSource.commit` | chuỗi hoặc null | Mã commit đầy đủ lúc trả lời; null khi chưa có commit hoặc không đọc được Git |
+| `ContextSource.problem` | chuỗi hoặc null | Lý do không đọc được trạng thái Git |
+| `ContextSource.excerpts` | danh sách | Nguồn của từng đoạn trong `data`, cùng thứ tự |
+| `SourceExcerpt.label` | chuỗi | Tên đoạn, trùng tên trong `ContextPack.included`; với tìm mã là `code <đường dẫn>:<dòng>` |
+| `SourceExcerpt.basis` | chuỗi | `file` đọc từ tệp, `project_rule` luật do dự án viết, `agent_report` plan hoặc ghi nhớ do agent khai |
+| `SourceExcerpt.has_uncommitted_changes` | đúng/sai hoặc null | Tệp khác commit nêu trên hay không; null khi không phải mã hoặc không đọc được Git |
+| `SourceExcerpt.digest` | chuỗi hoặc null | 16 ký tự đầu của SHA-256 trên nội dung đoạn đã che bí mật; đổi khi đoạn đổi |
 
 ### Desk
 
