@@ -127,6 +127,18 @@ fn hook_báo_xong_rồi_tiến_trình_thoát_chỉ_sinh_một_mục_xong() -> Te
 }
 
 #[test]
+fn lượt_bị_ngắt_không_báo_đã_xong_và_lượt_sau_vẫn_báo() -> TestResult {
+    let home = Home::new()?;
+    let inbox = home.inbox();
+    for state in ["running", "interrupted", "running", "done"] {
+        inbox.observe(&[session(1, "/repo", state)]);
+    }
+    let kinds: Vec<_> = inbox.state().items.iter().map(|item| item.kind).collect();
+    assert_eq!(kinds, [InboxKind::Done]);
+    Ok(())
+}
+
+#[test]
 fn phiên_lỗi_có_mục_còn_phiên_người_dùng_dừng_thì_không() -> TestResult {
     let home = Home::new()?;
     let inbox = home.inbox();

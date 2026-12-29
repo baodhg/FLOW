@@ -75,7 +75,7 @@ Lõi và CLI là một crate, một binary. Tầng giao diện chịu trách nhi
 4 Điều phối   agent_runtime · ask · updates
 3 Phiên       agents · branches · inbox · places
 2 Agent       agent_launch · agent_hooks · agent_sandbox · agent_mcp_config · codex_stdio · mcp_delivery · mcp_servers · session_host · session_impact
-1 Khả năng    file_changes · folder_changes · impact · impact_patch · live_impact · language · mcp_check · mcp_connection · mcp_paste · model_catalog · search_path · settings
+1 Khả năng    agent_version · file_changes · folder_changes · impact · impact_patch · live_impact · language · mcp_check · mcp_connection · mcp_paste · model_catalog · search_path · settings
               terminals · worktree_command · worktree_setup
 0 Nền         answer · command_words · edit_event · folder · git_turns · private_file · probe · review · terminal_config
 ```

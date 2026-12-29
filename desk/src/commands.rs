@@ -585,9 +585,17 @@ pub fn list_configured_agents(agents: State<'_, AgentRuntime>) -> Answer<AgentLi
 
 #[tauri::command(async)]
 pub fn list_agent_hooks(
+    versions: bool,
     agents: State<'_, AgentRuntime>,
 ) -> Answer<Vec<crate::agent_hooks::HookStatus>> {
-    answer("list_agent_hooks", |_| Ok(agents.hooks()?.list()))
+    answer("list_agent_hooks", |_| {
+        let hooks = if versions {
+            agents.checked_hooks()?
+        } else {
+            agents.hooks()?
+        };
+        Ok(hooks.list())
+    })
 }
 
 #[tauri::command(async)]
@@ -597,7 +605,7 @@ pub fn set_agent_hook(
     agents: State<'_, AgentRuntime>,
 ) -> Answer<Vec<crate::agent_hooks::HookStatus>> {
     answer("set_agent_hook", |_| {
-        let hooks = agents.hooks()?;
+        let hooks = agents.checked_hooks()?;
         hooks.set(&agent, installed).map_err(|error| {
             flow_local::error::Error::new(
                 flow_local::error::ErrorCode::Internal,

@@ -3,13 +3,14 @@ import type { ErrorBody } from "./kit";
 import { t } from "./language.ts";
 
 export const isActive = ({ state }: AgentSession): boolean => state === "setup" || takesInput({ state });
-export const takesInput = ({ state }: Pick<AgentSession, "state">): boolean => state === "running" || state === "waiting" || state === "done";
+export const takesInput = ({ state }: Pick<AgentSession, "state">): boolean => state === "running" || state === "waiting" || state === "done" || state === "interrupted";
 
 const GROUPS: { state: AgentSession["state"]; title: string }[] = [
   { state: "waiting", get title() { return t("waiting"); } },
   { state: "failed", get title() { return t("error"); } },
   { state: "setup", get title() { return t("settingUp"); } },
   { state: "running", get title() { return t("running"); } },
+  { state: "interrupted", get title() { return t("turnInterrupted"); } },
   { state: "done", get title() { return t("turnFinished"); } },
   { state: "stopped", get title() { return t("stopped"); } },
   { state: "exited", get title() { return t("done"); } },

@@ -77,6 +77,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
     }),
     hook_file: Some("hooks.json"),
     failure_hook: None,
+    interrupt_hook: None,
     probe: Some(ModelProbe::Program {
         variable: PROFILE_DIRECTORY,
         run: model_catalog::probe_codex,

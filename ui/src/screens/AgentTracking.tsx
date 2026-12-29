@@ -7,7 +7,7 @@ import { sessionNumber } from "../format";
 
 export function AgentTracking({ source, onNewAgent }: { source: DiffSource; onNewAgent: (worktree: string) => void }) {
   const isClaude = !source.isTracked && trackingOf(source, []) !== "unsupported";
-  const { items, problem } = useAgentHooks(isClaude);
+  const { items, problem } = useAgentHooks({ isWanted: isClaude });
   const tracking = trackingOf(source, items);
   const hook = items?.find(({ agent }) => agent === "claude");
   const error = isClaude ? problem ?? hook?.error : undefined;

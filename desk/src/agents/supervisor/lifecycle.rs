@@ -46,7 +46,7 @@ impl AgentHealth {
         let status = match update.map(|event| &event.activity) {
             _ if output.is_some_and(|o| o.closed) => HealthStatus::OutputClosed,
             Some(Activity::Waiting { .. }) => HealthStatus::WaitingForInput,
-            Some(Activity::Done) => HealthStatus::TurnDone,
+            Some(Activity::Done | Activity::Interrupted) => HealthStatus::TurnDone,
             Some(Activity::Working | Activity::ToolProgress { .. })
                 if age.is_some_and(|time| time >= LONG_AFTER) =>
             {
@@ -96,6 +96,7 @@ pub(super) enum Phase {
     Running,
     Waiting,
     Done,
+    Interrupted,
     Stopped,
     Exited,
     Failed,
@@ -108,6 +109,7 @@ impl Phase {
             Self::Running => "running",
             Self::Waiting => "waiting",
             Self::Done => "done",
+            Self::Interrupted => "interrupted",
             Self::Stopped => "stopped",
             Self::Exited => "exited",
             Self::Failed => "failed",
@@ -119,9 +121,15 @@ impl Phase {
     }
 
     pub fn active(name: &str) -> bool {
-        [Self::Setup, Self::Running, Self::Waiting, Self::Done]
-            .iter()
-            .any(|phase| phase.name() == name)
+        [
+            Self::Setup,
+            Self::Running,
+            Self::Waiting,
+            Self::Done,
+            Self::Interrupted,
+        ]
+        .iter()
+        .any(|phase| phase.name() == name)
     }
 }
 
@@ -158,6 +166,7 @@ impl ProcessState {
                 Some(Activity::Working | Activity::ToolProgress { .. }) => Phase::Running,
                 Some(Activity::Waiting { .. }) => Phase::Waiting,
                 Some(Activity::Done) => Phase::Done,
+                Some(Activity::Interrupted) => Phase::Interrupted,
                 None if output.is_some_and(|o| o.quiet_for >= IDLE_AFTER) => Phase::Waiting,
                 None => Phase::Running,
             },
@@ -217,6 +226,9 @@ mod tests {
         assert_eq!(live.observe(false, None).phase, Phase::Waiting);
         assert_eq!(live.observe(false, Some(&event)).phase, Phase::Done);
         assert!(Phase::active("done"));
+        event.activity = Activity::Interrupted;
+        assert_eq!(live.observe(false, Some(&event)).phase, Phase::Interrupted);
+        assert!(Phase::active("interrupted") && !Phase::Interrupted.ended());
         event.activity = Activity::Working;
         assert_eq!(live.observe(false, Some(&event)).phase, Phase::Running);
     }
@@ -263,8 +275,10 @@ mod tests {
         assert_eq!(measure(120, Some(&event), 121000).status, Working);
         event.activity = Activity::Waiting { question: None };
         assert_eq!(measure(300, Some(&event), 421000).status, WaitingForInput);
-        event.activity = Activity::Done;
-        assert_eq!(measure(300, Some(&event), 421000).status, TurnDone);
+        for ended in [Activity::Interrupted, Activity::Done] {
+            event.activity = ended;
+            assert_eq!(measure(300, Some(&event), 421000).status, TurnDone);
+        }
         let closed = OutputActivity {
             quiet_for: Duration::ZERO,
             closed: true,

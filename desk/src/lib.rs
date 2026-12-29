@@ -3,6 +3,7 @@ pub mod agent_launch;
 pub mod agent_mcp_config;
 pub mod agent_runtime;
 pub mod agent_sandbox;
+pub(crate) mod agent_version;
 pub mod agents;
 mod answer;
 pub mod ask;

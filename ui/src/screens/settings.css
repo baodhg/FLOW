@@ -4,7 +4,7 @@
 .st-rows > div:hover > .fl-setting { background: color-mix(in srgb, var(--fl-sunken) 45%, transparent); }
 .fl-setting-text { min-width: 0; flex: 1 1 220px; }
 .fl-setting-text b { display: block; font-size: 14px; font-weight: 600; line-height: 1.4; }
-.fl-setting-text small { display: block; max-width: 80ch; margin-top: 2px; font-size: 12.5px; line-height: 1.45; color: var(--fl-muted); overflow-wrap: anywhere; }
+.fl-setting-text small { display: block; max-width: 80ch; margin-top: 2px; font-size: 12.5px; line-height: 1.45; color: var(--fl-muted); overflow-wrap: anywhere; white-space: pre-line; }
 .fl-setting-text small.fl-setting-error, .fl-setting-error { color: var(--fl-fail); font-weight: 600; }
 .fl-setting-control { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex: none; max-width: 100%; }
 .fl-root .fl-setting-reset:disabled { visibility: hidden; }

@@ -54,7 +54,7 @@ fn edit_frame(payload: &Value) -> Option<Value> {
 fn channel_frame(payload: &Value) -> Option<Value> {
     let name = match payload["hook_event_name"].as_str()? {
         "PreToolUse" | "PostToolUse" => return edit_frame(payload),
-        "Stop" | "StopFailure" => "Stop",
+        "Stop" | "StopFailure" | "Interrupt" => "Stop",
         "UserPromptSubmit" => "UserPromptSubmit",
         _ => return None,
     };
@@ -644,9 +644,16 @@ mod tests {
             desk.edit(&mut b, "1", "a.txt", ["one", "two"], "one\n")
                 .is_err()
         );
-        let failed =
-            json!({"hook_event_name":"StopFailure","session_id":FIRST,"error":"rate_limit"});
-        a.event(&super::channel_frame(&failed).unwrap()).unwrap();
+        for ended in ["StopFailure", "Interrupt"] {
+            let frame = json!({"hook_event_name":ended,"session_id":FIRST});
+            assert_eq!(
+                super::channel_frame(&frame).unwrap()["hook_event_name"],
+                "Stop"
+            );
+        }
+        let interrupted = json!({"hook_event_name":"Interrupt","session_id":FIRST,"source":"user","reason":"stop"});
+        a.event(&super::channel_frame(&interrupted).unwrap())
+            .unwrap();
         desk.edit(&mut b, "2", "a.txt", ["one", "two"], "two\n")
             .unwrap();
         assert_eq!(desk.diff(2).files[0].added, [row(1, "two")]);

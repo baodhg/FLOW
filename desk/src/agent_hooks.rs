@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::agent_launch::{AgentDefinition, Family};
+use crate::agent_version::AgentVersion;
 
 const HOOK_FLAG: &str = "--flow-agent-hook";
 const CHECKPOINT_BYTES: usize = 128;
@@ -23,13 +24,36 @@ pub struct HookStatus {
     pub status: String,
     pub error: Option<String>,
     pub paths: Vec<String>,
+    pub limitation: Option<String>,
+}
+
+#[derive(Clone, PartialEq)]
+enum Interrupts {
+    Unchecked,
+    Heard,
+    Unheard(String),
+}
+
+#[derive(Clone)]
+struct HookFile {
+    path: PathBuf,
+    interrupts: Interrupts,
+}
+
+impl HookFile {
+    fn unchecked(path: PathBuf) -> Self {
+        Self {
+            path,
+            interrupts: Interrupts::Unchecked,
+        }
+    }
 }
 
 #[derive(Clone)]
 pub struct HookConfiguration {
     home: PathBuf,
     inherited: BTreeMap<String, OsString>,
-    used: BTreeMap<&'static str, Vec<PathBuf>>,
+    used: BTreeMap<&'static str, Vec<HookFile>>,
     executable: PathBuf,
 }
 
@@ -59,14 +83,44 @@ impl HookConfiguration {
         }
     }
 
-    pub fn used_by(mut self, agents: &[AgentDefinition]) -> Self {
+    pub fn used_by(self, agents: &[AgentDefinition]) -> Self {
+        self.files_of(agents, |_, _| Interrupts::Unchecked)
+    }
+
+    pub(crate) fn checked_for(
+        self,
+        agents: &[AgentDefinition],
+        version: impl Fn(&AgentDefinition) -> Result<AgentVersion, String>,
+    ) -> Self {
+        self.files_of(agents, |family, agent| {
+            let Some(hook) = &family.adapter().interrupt_hook else {
+                return Interrupts::Unchecked;
+            };
+            let name = &agent.name;
+            let reason = match version(agent) {
+                Ok(version) if version >= hook.since => return Interrupts::Heard,
+                Ok(version) => format!("{name} {version} is older than {}", hook.since),
+                Err(error) => format!("cannot read the version of {name}: {error}"),
+            };
+            Interrupts::Unheard(format!("{reason}; interrupted turns still show as running"))
+        })
+    }
+
+    fn files_of(
+        mut self,
+        agents: &[AgentDefinition],
+        interrupts: impl Fn(Family, &AgentDefinition) -> Interrupts,
+    ) -> Self {
         for agent in agents.iter().filter(|agent| agent.enabled) {
             if let Some(family) = Family::of(agent)
                 && let Some(path) = self.path_in(family, &agent.environment)
             {
-                let paths = self.used.entry(family.name()).or_default();
-                if !paths.contains(&path) {
-                    paths.push(path);
+                let interrupts = interrupts(family, agent);
+                let files = self.used.entry(family.name()).or_default();
+                match files.iter_mut().find(|file| file.path == path) {
+                    Some(file) if matches!(file.interrupts, Interrupts::Unheard(_)) => {}
+                    Some(file) => file.interrupts = interrupts,
+                    None => files.push(HookFile { path, interrupts }),
                 }
             }
         }
@@ -87,14 +141,14 @@ impl HookConfiguration {
         family.hook_file(chosen, &home.unwrap_or_else(|| self.home.clone()))
     }
 
-    fn paths(&self, agent: &str) -> std::io::Result<Vec<PathBuf>> {
-        if let Some(paths) = self.used.get(agent) {
-            return Ok(paths.clone());
+    fn files(&self, agent: &str) -> std::io::Result<Vec<HookFile>> {
+        if let Some(files) = self.used.get(agent) {
+            return Ok(files.clone());
         }
         Family::hooked()
             .find(|family| family.name() == agent)
             .and_then(|family| self.path_in(family, &BTreeMap::new()))
-            .map(|path| vec![path])
+            .map(|path| vec![HookFile::unchecked(path)])
             .ok_or_else(|| {
                 std::io::Error::new(
                     std::io::ErrorKind::InvalidInput,
@@ -110,13 +164,13 @@ impl HookConfiguration {
     }
 
     pub fn status(&self, agent: &str) -> HookStatus {
-        let (paths, states) = match self.paths(agent) {
-            Ok(paths) => {
-                let states: Vec<_> = paths
+        let (files, states) = match self.files(agent) {
+            Ok(files) => {
+                let states: Vec<_> = files
                     .iter()
-                    .map(|path| self.state_at(agent, path))
+                    .map(|file| self.state_at(agent, file))
                     .collect();
-                (paths, states)
+                (files, states)
             }
             Err(error) => (Vec::new(), vec![Err(error.to_string())]),
         };
@@ -127,11 +181,19 @@ impl HookConfiguration {
             (true, true) => "installed",
             (true, false) => "missing",
         };
+        let limitations: Vec<_> = files
+            .iter()
+            .filter_map(|file| match &file.interrupts {
+                Interrupts::Unheard(reason) => Some(reason.as_str()),
+                Interrupts::Unchecked | Interrupts::Heard => None,
+            })
+            .collect();
         HookStatus {
             agent: agent.to_owned(),
             status: status.to_owned(),
             error: (!errors.is_empty()).then(|| errors.join("\n")),
-            paths: paths.iter().map(|path| self.shown(path)).collect(),
+            paths: files.iter().map(|file| self.shown(&file.path)).collect(),
+            limitation: (!limitations.is_empty()).then(|| limitations.join("\n")),
         }
     }
 
@@ -142,7 +204,8 @@ impl HookConfiguration {
         path.to_string_lossy().into_owned()
     }
 
-    fn state_at(&self, agent: &str, path: &Path) -> Result<bool, String> {
+    fn state_at(&self, agent: &str, file: &HookFile) -> Result<bool, String> {
+        let path = file.path.as_path();
         if !path.is_absolute() {
             return Err(not_full(path));
         }
@@ -154,17 +217,23 @@ impl HookConfiguration {
         let value = serde_json::from_slice::<Value>(&bytes)
             .map_err(|error| format!("{} is invalid JSON: {error}", path.display()))?;
         valid_shape(&value)?;
-        Ok(has_all_flow_hooks(&value, agent, &self.executable))
+        Ok(has_all_flow_hooks(
+            &value,
+            agent,
+            &self.executable,
+            &file.interrupts,
+        ))
     }
 
     pub fn set(&self, agent: &str, installed: bool) -> std::io::Result<HookStatus> {
-        for path in self.paths(agent)? {
-            self.set_at(agent, &path, installed)?;
+        for file in self.files(agent)? {
+            self.set_at(agent, &file, installed)?;
         }
         Ok(self.status(agent))
     }
 
-    fn set_at(&self, agent: &str, path: &Path, installed: bool) -> std::io::Result<()> {
+    fn set_at(&self, agent: &str, file: &HookFile, installed: bool) -> std::io::Result<()> {
+        let path = file.path.as_path();
         if !path.is_absolute() {
             return Err(std::io::Error::other(not_full(path)));
         }
@@ -191,10 +260,13 @@ impl HookConfiguration {
             )));
         }
         if installed {
-            add_flow_hooks(&mut value, agent, &self.executable).map_err(|error| {
-                std::io::Error::other(format!("cannot update {}: {error}", path.display()))
-            })?;
-        } else if !remove_flow_hooks(&mut value, agent) {
+            if matches!(file.interrupts, Interrupts::Unheard(_)) {
+                remove_flow_hooks(&mut value, interrupt_event(agent));
+            }
+            add_flow_hooks(&mut value, agent, &self.executable, &file.interrupts).map_err(
+                |error| std::io::Error::other(format!("cannot update {}: {error}", path.display())),
+            )?;
+        } else if !remove_flow_hooks(&mut value, hook_events(agent, &Interrupts::Heard)) {
             return Ok(());
         }
         if !installed
@@ -227,6 +299,7 @@ fn not_full(path: &Path) -> String {
     format!("{} is not a full path", path.display())
 }
 
+const INTERRUPTED: &str = "interrupted";
 const HOOK_EVENTS: [(&str, &str); 5] = [
     ("UserPromptSubmit", "working"),
     ("PreToolUse", "tool_progress"),
@@ -239,16 +312,29 @@ fn hook_group(command: &str) -> Value {
     serde_json::json!({"matcher":"", "hooks":[{"type":"command", "command": command}]})
 }
 
-fn hook_events(agent: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
+type EventName = (&'static str, &'static str);
+
+fn interrupt_event(agent: &str) -> Option<EventName> {
+    let family = Family::hooked().find(|family| family.name() == agent)?;
+    let hook = family.adapter().interrupt_hook.as_ref()?;
+    Some((hook.name, INTERRUPTED))
+}
+
+fn hook_events(agent: &str, interrupts: &Interrupts) -> impl Iterator<Item = EventName> {
     let family = Family::hooked().find(|family| family.name() == agent);
     let failure = family.and_then(|family| family.adapter().failure_hook);
     let failure = failure.map(|name| (name, "waiting"));
-    HOOK_EVENTS.into_iter().chain(failure)
+    let interrupt = interrupt_event(agent).filter(|_| *interrupts == Interrupts::Heard);
+    HOOK_EVENTS.into_iter().chain(failure).chain(interrupt)
 }
 
-fn flow_hooks(agent: &str, executable: &Path) -> impl Iterator<Item = (&'static str, Value)> {
+fn flow_hooks(
+    agent: &str,
+    executable: &Path,
+    interrupts: &Interrupts,
+) -> impl Iterator<Item = (&'static str, Value)> {
     let program = shell_quote(&executable.to_string_lossy());
-    hook_events(agent).map(move |(name, event)| {
+    hook_events(agent, interrupts).map(move |(name, event)| {
         let command = format!("[ ! -x {program} ] || {program} {HOOK_FLAG} {event}");
         (name, hook_group(&command))
     })
@@ -267,7 +353,7 @@ fn is_flow_hook(group: &Value) -> bool {
         None => call,
     };
     is_quoted(program)
-        && HOOK_EVENTS.iter().any(|(_, known)| *known == event)
+        && (event == INTERRUPTED || HOOK_EVENTS.iter().any(|(_, known)| *known == event))
         && *group == hook_group(command)
 }
 
@@ -277,8 +363,13 @@ fn is_quoted(word: &str) -> bool {
         .is_some_and(|inner| !inner.replace("'\\''", "").contains('\''))
 }
 
-fn has_all_flow_hooks(value: &Value, agent: &str, executable: &Path) -> bool {
-    flow_hooks(agent, executable).all(|(name, group)| {
+fn has_all_flow_hooks(
+    value: &Value,
+    agent: &str,
+    executable: &Path,
+    interrupts: &Interrupts,
+) -> bool {
+    flow_hooks(agent, executable, interrupts).all(|(name, group)| {
         value["hooks"][name]
             .as_array()
             .is_some_and(|entries| entries.contains(&group))
@@ -303,7 +394,12 @@ fn valid_shape(value: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn add_flow_hooks(value: &mut Value, agent: &str, executable: &Path) -> std::io::Result<()> {
+fn add_flow_hooks(
+    value: &mut Value,
+    agent: &str,
+    executable: &Path,
+    interrupts: &Interrupts,
+) -> std::io::Result<()> {
     let Some(root) = value.as_object_mut() else {
         return Err(std::io::Error::other(
             "agent hook configuration must be a JSON object",
@@ -313,7 +409,7 @@ fn add_flow_hooks(value: &mut Value, agent: &str, executable: &Path) -> std::io:
     let Some(hook_map) = hooks.as_object_mut() else {
         return Err(std::io::Error::other("the hooks field must be an object"));
     };
-    for (name, group) in flow_hooks(agent, executable) {
+    for (name, group) in flow_hooks(agent, executable, interrupts) {
         let list = hook_map
             .entry(name)
             .or_insert_with(|| serde_json::json!([]));
@@ -351,12 +447,12 @@ fn matching_backup(path: &Path, current_without_flow: &Value) -> std::io::Result
     Ok(None)
 }
 
-fn remove_flow_hooks(value: &mut Value, agent: &str) -> bool {
+fn remove_flow_hooks(value: &mut Value, events: impl IntoIterator<Item = EventName>) -> bool {
     let Some(hooks) = value.get_mut("hooks").and_then(Value::as_object_mut) else {
         return false;
     };
     let mut removed = false;
-    for (name, _) in hook_events(agent) {
+    for (name, _) in events {
         let Some(entries) = hooks.get_mut(name).and_then(Value::as_array_mut) else {
             continue;
         };
@@ -443,6 +539,7 @@ fn activity_from_hook(event: &str, question: impl FnOnce() -> Option<String>) ->
             question: question(),
         }),
         "done" => Some(Activity::Done),
+        INTERRUPTED => Some(Activity::Interrupted),
         _ => None,
     }
 }
@@ -684,9 +781,8 @@ fn hook_source(payload: &Value) -> Option<Source> {
 
 pub(crate) fn claude_hook_installed(desk: &Path, settings: Option<&Path>) -> bool {
     let config = HookConfiguration::user(desk.to_owned());
-    let is_installed = |path: &Path| config.state_at("claude", path) == Ok(true);
     match settings {
-        Some(path) => is_installed(path),
+        Some(path) => config.state_at("claude", &HookFile::unchecked(path.into())) == Ok(true),
         None => config.status("claude").status == "installed",
     }
 }
@@ -801,6 +897,7 @@ mod tests {
     use tempfile::tempdir;
 
     use super::{HookConfiguration, HookEvent, HookStore, question_from_payload, safe_question};
+    use crate::agent_version::AgentVersion;
 
     #[test]
     fn ghi_một_dòng_json_quyền_0600() {
@@ -1259,7 +1356,7 @@ mod tests {
     }
 
     fn path_of(config: &HookConfiguration, agent: &str) -> PathBuf {
-        config.paths(agent).unwrap().remove(0)
+        config.files(agent).unwrap().remove(0).path
     }
 
     fn claude_with(folder: &str) -> crate::agent_launch::AgentDefinition {
@@ -1310,6 +1407,84 @@ mod tests {
             base.clone().used_by(&[disabled]).status("claude").status,
             "installed"
         );
+    }
+
+    #[test]
+    fn hook_ngắt_chỉ_ghi_khi_claude_đủ_mới_và_nêu_lý_do_khi_không_ghi() {
+        let home = tempdir().unwrap();
+        let folder = home.path().join("profile");
+        let path = folder.join("settings.json");
+        let agent = claude_with(folder.to_str().unwrap());
+        let base = HookConfiguration::new(home.path().into(), "/flow".into());
+        let at = |version: Result<[u32; 3], &str>| {
+            let version = version.map(AgentVersion).map_err(str::to_owned);
+            base.clone()
+                .checked_for(std::slice::from_ref(&agent), |_| version.clone())
+        };
+        let interrupts = || {
+            let value: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            value["hooks"]["Interrupt"].clone()
+        };
+
+        let old = at(Ok([2, 1, 334])).set("claude", true).unwrap();
+        assert_eq!(old.status, "installed");
+        let reason = old.limitation.unwrap();
+        assert!(reason.contains("2.1.334 is older than 2.1.335"), "{reason}");
+        assert!(interrupts().is_null());
+        let unread = at(Err("timed out")).status("claude");
+        assert_eq!(unread.status, "installed");
+        assert!(unread.limitation.unwrap().contains("timed out"));
+
+        let current = at(Ok([2, 1, 335]));
+        assert_eq!(current.status("claude").status, "missing");
+        let installed = current.set("claude", true).unwrap();
+        assert_eq!(installed.status, "installed");
+        assert_eq!(installed.limitation, None);
+        assert_eq!(
+            interrupts()[0]["hooks"][0]["command"],
+            "[ ! -x '/flow' ] || '/flow' --flow-agent-hook interrupted"
+        );
+        let unchecked = base.clone().used_by(std::slice::from_ref(&agent));
+        assert_eq!(unchecked.status("claude").status, "installed");
+        assert_eq!(unchecked.status("claude").limitation, None);
+
+        let mut value: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let own = serde_json::json!({"matcher":"user","hooks":[]});
+        value["hooks"]["Interrupt"]
+            .as_array_mut()
+            .unwrap()
+            .push(own.clone());
+        fs::write(&path, value.to_string()).unwrap();
+        at(Ok([2, 1, 300])).set("claude", true).unwrap();
+        assert_eq!(interrupts(), serde_json::json!([own]));
+        current.set("claude", true).unwrap();
+        unchecked.set("claude", false).unwrap();
+        assert_eq!(interrupts(), serde_json::json!([own]));
+    }
+
+    #[test]
+    fn hai_agent_chung_tệp_thì_bản_cũ_quyết_định_có_ghi_hook_ngắt() {
+        let home = tempdir().unwrap();
+        let first = claude_with("/shared");
+        let mut second = first.clone();
+        second.name = "claude-old".into();
+        for agents in [
+            [first.clone(), second.clone()],
+            [second.clone(), first.clone()],
+        ] {
+            let config = HookConfiguration::new(home.path().into(), "/flow".into()).checked_for(
+                &agents,
+                |agent| {
+                    let is_old = agent.name == "claude-old";
+                    Ok(AgentVersion([2, 1, if is_old { 1 } else { 400 }]))
+                },
+            );
+            let status = config.status("claude");
+            assert_eq!(status.paths, ["/shared/settings.json"]);
+            assert!(status.limitation.unwrap().contains("claude-old 2.1.1"));
+        }
     }
 
     #[test]

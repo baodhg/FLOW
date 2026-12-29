@@ -1,8 +1,9 @@
 use super::CliOption;
 use super::adapter::{
-    Adapter, LaunchOptions, McpConfig, McpDelivery, ModelProbe, Network, Override, SpeedOptions,
-    StateFolder,
+    Adapter, LaterHook, LaunchOptions, McpConfig, McpDelivery, ModelProbe, Network, Override,
+    SpeedOptions, StateFolder,
 };
+use crate::agent_version::AgentVersion;
 use crate::model_catalog;
 
 const CLAUDE_PERMISSION_OPTIONS: [&str; 9] = [
@@ -41,6 +42,10 @@ pub(super) const ADAPTER: Adapter = Adapter {
     }),
     hook_file: Some("settings.json"),
     failure_hook: Some("StopFailure"),
+    interrupt_hook: Some(LaterHook {
+        name: "Interrupt",
+        since: AgentVersion([2, 1, 335]),
+    }),
     probe: Some(ModelProbe::Program {
         variable: PROFILE_DIRECTORY,
         run: model_catalog::probe_claude,

@@ -145,7 +145,7 @@ export interface AgentSession {
   branch: string;
   worktree: string;
   owns_worktree: boolean;
-  state: "setup" | "running" | "waiting" | "done" | "exited" | "stopped" | "failed";
+  state: "setup" | "running" | "waiting" | "done" | "interrupted" | "exited" | "stopped" | "failed";
   exit_code: number | null;
   running_seconds: number;
   error: string | null;
@@ -168,6 +168,7 @@ export interface AgentHookStatus {
   status: "installed" | "missing" | "error";
   error: string | null;
   paths: string[];
+  limitation: string | null;
 }
 
 export interface PastSession {
@@ -775,7 +776,7 @@ interface Commands extends McpCommands, UsageCommands {
   acknowledge_terminal: { input: { id: number; bytes: number }; output: null };
   close_terminal: { input: { id: number }; output: null };
   list_configured_agents: { input: undefined; output: AgentList };
-  list_agent_hooks: { input: undefined; output: AgentHookStatus[] };
+  list_agent_hooks: { input: { versions: boolean }; output: AgentHookStatus[] };
   set_agent_hook: { input: { agent: AgentHookStatus["agent"]; installed: boolean }; output: AgentHookStatus[] };
   refresh_agent_models: { input: { name: string }; output: AgentList };
   set_agent_enabled: { input: { name: string; enabled: boolean }; output: AgentList };
@@ -936,7 +937,7 @@ export const resizeTerminal = (id: number, size: TerminalSize) => call("resize_t
 export const acknowledgeTerminal = (id: number, bytes: number) => call("acknowledge_terminal", { id, bytes });
 export const closeTerminal = (id: number) => call("close_terminal", { id });
 export const listConfiguredAgents = () => call("list_configured_agents");
-export const listAgentHooks = () => call("list_agent_hooks");
+export const listAgentHooks = (versions: boolean) => call("list_agent_hooks", { versions });
 export const setAgentHook = (agent: AgentHookStatus["agent"], installed: boolean) => call("set_agent_hook", { agent, installed });
 export const refreshAgentModels = (name: string) => call("refresh_agent_models", { name });
 export const setAgentEnabled = (name: string, enabled: boolean) => call("set_agent_enabled", { name, enabled });

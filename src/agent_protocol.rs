@@ -10,6 +10,7 @@ pub enum Activity {
     ToolProgress { turn_ms: Option<u64> },
     Waiting { question: Option<String> },
     Done,
+    Interrupted,
 }
 
 impl Activity {
@@ -18,13 +19,14 @@ impl Activity {
             Self::Working | Self::ToolProgress { .. } => "running",
             Self::Waiting { .. } => "waiting",
             Self::Done => "done",
+            Self::Interrupted => "interrupted",
         }
     }
 
     pub fn question(&self) -> Option<&str> {
         match self {
             Self::Waiting { question } => question.as_deref(),
-            Self::Working | Self::ToolProgress { .. } | Self::Done => None,
+            Self::Working | Self::ToolProgress { .. } | Self::Done | Self::Interrupted => None,
         }
     }
 }

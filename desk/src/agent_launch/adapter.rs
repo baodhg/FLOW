@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::{AgentChoices, CliOption, Permission, agy, claude, codex, opencode};
 use crate::agent_launch::AgentDefinition;
+use crate::agent_version::AgentVersion;
 
 const LOCAL_PROVIDERS: [&str; 2] = ["local", "tại máy"];
 
@@ -88,6 +89,11 @@ impl StateFolder {
     }
 }
 
+pub(crate) struct LaterHook {
+    pub name: &'static str,
+    pub since: AgentVersion,
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum ModelProbe {
     Program {
@@ -103,6 +109,7 @@ pub(crate) struct Adapter {
     pub(super) options: Option<LaunchOptions>,
     pub hook_file: Option<&'static str>,
     pub failure_hook: Option<&'static str>,
+    pub interrupt_hook: Option<LaterHook>,
     pub probe: Option<ModelProbe>,
     pub(super) resume: Option<fn(&str) -> Vec<String>>,
     pub mcp: Option<McpDelivery>,
@@ -534,6 +541,7 @@ mod tests {
         options: None,
         hook_file: None,
         failure_hook: None,
+        interrupt_hook: None,
         probe: None,
         resume: None,
         mcp: Some(McpDelivery::JsonFile { flag: "--tools" }),

@@ -22,9 +22,9 @@ const read = () => known;
 
 export const updateAgentHook = (agent: AgentHookStatus["agent"], isInstalled: boolean) => settle(setAgentHook(agent, isInstalled));
 
-export function useAgentHooks(isWanted = true): Known {
+export function useAgentHooks({ isWanted = true, checksVersions = false }): Known {
   useEffect(() => {
-    if (isWanted) void settle(listAgentHooks());
-  }, [isWanted]);
+    if (isWanted) void settle(listAgentHooks(checksVersions));
+  }, [isWanted, checksVersions]);
   return useSyncExternalStore(watch, read, read);
 }

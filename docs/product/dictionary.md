@@ -460,7 +460,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.branch` | chuỗi | Nhánh của cây lúc phiên bắt đầu |
 | `AgentSessionInfo.worktree` | đường dẫn | Cây agent đang chạy |
 | `AgentSessionInfo.owns_worktree` | đúng hoặc sai | Đúng khi FLOW tạo worktree cho phiên này; chỉ khi đó mới xoá được từ phiên |
-| `AgentSessionInfo.state` | chuỗi | `setup` khi agent đang chờ lệnh setup, `running`, `waiting`, `done` khi hook báo agent xong lượt mà tiến trình còn chạy, `exited`, `stopped` khi người dùng bấm Dừng, hoặc `failed` |
+| `AgentSessionInfo.state` | chuỗi | `setup` khi agent đang chờ lệnh setup, `running`, `waiting`, `done` khi hook báo agent xong lượt mà tiến trình còn chạy, `interrupted` khi hook báo lượt bị ngắt mà tiến trình còn chạy, `exited`, `stopped` khi người dùng bấm Dừng, hoặc `failed` |
 | `AgentSessionInfo.health` | đối tượng hoặc null | Quan sát khi tiến trình còn sống và chưa yêu cầu dừng |
 | `AgentSessionInfo.recovery` | `RecoveryAdvice` hoặc null | Khuyến nghị tại lần đọc này, null nếu không cần xử lý |
 | `AgentLaunchFailure.error` | `ErrorBody` | Lỗi của lệnh mở hoặc tiếp tục phiên, giữ mã, thông điệp, gợi ý và nguyên nhân |
@@ -473,7 +473,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `RuntimeDiagnosis.activity` | chuỗi | `computing` khi CPU cao kèm tín hiệu mới, `busy_without_progress` khi CPU cao mà thiếu tín hiệu mới, `recent_activity`, `quiet`, `waiting_for_input`, `turn_done`, `stall_suspected`, `output_closed`, `unknown` |
 | `RuntimeDiagnosis.sustained_cpu` | boolean hoặc null | CPU cao liên tiếp, null nếu chưa đo được CPU |
 | `RuntimeDiagnosis.sustained_memory` | boolean | Bộ nhớ cao liên tiếp, độc lập với tiến độ |
-| `AgentHealth.status` | chuỗi | `active`, `quiet` theo PTY, `working`, `long_running`, `stall_suspected` theo hook làm việc và PTY, `waiting_for_input`, `turn_done` theo hook, `output_closed` khi luồng đọc kết thúc, `unknown` khi thiếu dữ liệu |
+| `AgentHealth.status` | chuỗi | `active`, `quiet` theo PTY, `working`, `long_running`, `stall_suspected` theo hook làm việc và PTY, `waiting_for_input`, `turn_done` theo hook khi lượt xong hoặc bị ngắt, `output_closed` khi luồng đọc kết thúc, `unknown` khi thiếu dữ liệu |
 | `AgentHealth.sample_count` | số nguyên | Số mẫu làm việc đã hoàn tất đang giữ cho cấu hình này, từ 0 đến 16 |
 | `AgentHealth.stall_after_seconds` | số nguyên | Ngưỡng nghi treo hiện tại tính bằng giây, từ 120 đến 600 |
 | `AgentHealth.quiet_seconds` | số nguyên hoặc null | Số giây tròn từ lần nhận đầu ra PTY gần nhất hoặc khi mở luồng. Null khi thiếu dữ liệu PTY |
@@ -499,13 +499,14 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 |---|---|---|
 | `HookEvent.session_id` | chuỗi tuỳ chọn | UUID phiên do CLI gửi trên stdin. Thiếu trường này vẫn nhận trạng thái. Không rõ họ CLI thì không ghi mã. Mã sai được thay bằng `[redacted]` khi ghi và bị đếm khi đọc, còn trạng thái vẫn được nhận |
 | `HookEvent.session` | chuỗi | Mã phiên Desk truyền cho hook, dạng `<họ CLI>:<mã tiến trình Desk>-<số thứ tự>`; họ là `unknown` khi Desk không nhận ra chương trình |
-| `HookEvent.event` | chuỗi | Một trong `working`, `tool_progress`, `waiting`, `done`. Chỉ `waiting` có thể kèm câu hỏi |
+| `HookEvent.event` | chuỗi | Một trong `working`, `tool_progress`, `waiting`, `done`, `interrupted`. Chỉ `waiting` có thể kèm câu hỏi |
 | `HookEvent.question` | chuỗi hoặc null | Câu hỏi của agent nếu sự kiện có câu hỏi |
 | `HookEvent.at_ms` | số nguyên | Thời điểm hook ghi bản ghi, mili giây Unix |
 | `HookStatus.agent` | `claude` hoặc `codex` | Agent có cấu hình hook |
 | `HookStatus.status` | `installed`, `missing` hoặc `error` | Trạng thái đọc từ tệp cấu hình agent |
 | `HookStatus.error` | chuỗi hoặc null | Nguyên nhân khi không đọc được cấu hình |
 | `HookStatus.paths` | danh sách chuỗi | Các tệp cấu hình mà agent đang bật dùng, thư mục nhà viết là `~`. `installed` khi mọi tệp đều có đủ hook |
+| `HookStatus.limitation` | chuỗi hoặc null | Vì sao không ghi hook báo lượt bị ngắt: agent quá cũ hoặc không đọc được phiên bản. Null khi chưa hỏi phiên bản |
 | `UpdateStatus.enabled` | đúng hoặc sai | Kiểm tra bản mới đang bật, mặc định đúng |
 | `UpdateStatus.current` | chuỗi | Phiên bản ứng dụng lấy từ Cargo |
 | `UpdateStatus.checked_at_ms` | số nguyên hoặc null | Lúc kiểm xong tính bằng mili giây từ mốc Unix, null khi chưa kiểm |

@@ -12,6 +12,7 @@ use serde::Deserialize;
 
 use crate::agent_hooks::HookConfiguration;
 use crate::agent_launch::{AgentDefinition, AgentSettings, Family, Launch};
+use crate::agent_version::AgentVersion;
 use crate::agents::{
     AgentRecord, AgentRegistry, AgentSessionInfo, AgentSupervisor, OUTPUT_LIMIT, Origin, Pending,
     Resource, Resumed, Slot, Start, Workplace, new_hook_session,
@@ -205,11 +206,23 @@ impl AgentRuntime {
         }
     }
 
-    pub fn hooks(&self) -> Result<HookConfiguration> {
+    fn user_hooks() -> Result<HookConfiguration> {
         let desk = std::env::current_exe().map_err(|error| {
             Error::new(ErrorCode::Internal, "cannot locate Desk").caused_by(error)
         })?;
-        Ok(HookConfiguration::user(desk).used_by(&self.registry.settings()?.agents))
+        Ok(HookConfiguration::user(desk))
+    }
+
+    pub fn hooks(&self) -> Result<HookConfiguration> {
+        Ok(Self::user_hooks()?.used_by(&self.registry.settings()?.agents))
+    }
+
+    pub fn checked_hooks(&self) -> Result<HookConfiguration> {
+        let agents = self.registry.settings()?.agents;
+        Ok(Self::user_hooks()?.checked_for(&agents, |agent| {
+            let program = self.registry.path.locate(&agent.program);
+            AgentVersion::read(&program.ok_or("the program was not found in PATH")?)
+        }))
     }
 
     pub fn restore(&self, adopted: Adopted) -> Vec<String> {
