@@ -2,12 +2,14 @@ mod client;
 mod guard;
 mod host;
 mod hosted;
+mod launch;
 mod process_tree;
 mod session;
 mod wire;
 
 pub use guard::guard_sessions;
-pub use host::host_sessions;
+pub use host::{HOST_SOCKET_VARIABLE, host_sessions};
+pub use launch::HostProcess;
 pub use process_tree::belongs_to_terminal;
 
 use client::{HostPlace, prepare};
@@ -330,8 +332,18 @@ impl Supervisor {
     }
 
     pub fn hosted(folder: PathBuf, start: Command) -> Self {
+        let start = Mutex::new(start);
+        Self::hosted_by(folder, move |socket| {
+            launch::as_child(&mut *start.lock().map_err(lock_error)?, socket)
+        })
+    }
+
+    pub fn hosted_by(
+        folder: PathBuf,
+        start: impl Fn(&Path) -> Result<Box<dyn HostProcess>, TerminalError> + Send + Sync + 'static,
+    ) -> Self {
         Self {
-            place: Place::Host(HostPlace::new(folder, start)),
+            place: Place::Host(HostPlace::new(folder, Box::new(start))),
             terminals: Mutex::new(HashMap::new()),
         }
     }

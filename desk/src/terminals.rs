@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
@@ -13,8 +13,6 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use crate::terminal_config::described;
 
 pub const GUARD_ARGUMENT: &str = "--guard-terminals";
-pub const HOST_ARGUMENT: &str = "--flow-session-host";
-const HOSTS: &str = "hosts";
 const DEFAULT_SHELL: &str = "/bin/zsh";
 pub(crate) const BUFFERED_BYTES: usize = 2 * 1024 * 1024;
 const UNREAD_BYTES: usize = 512 * 1024;
@@ -86,15 +84,6 @@ impl Terminals {
 
     pub fn supervisor(&self) -> Arc<Supervisor> {
         Arc::clone(&self.supervisor)
-    }
-
-    pub fn from_user(data: &Path) -> std::io::Result<Self> {
-        let mut host = Command::new(std::env::current_exe()?);
-        host.arg(HOST_ARGUMENT);
-        Ok(Self::over(
-            Some(user_shell()),
-            Supervisor::hosted(data.join(HOSTS), host),
-        ))
     }
 
     pub fn open(

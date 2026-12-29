@@ -1,4 +1,5 @@
-use crate::host::{HOST_SOCKET_VARIABLE, unready};
+use crate::host::unready;
+use crate::launch::HostLauncher;
 use crate::wire::{Claimed, Request, VERSION, check_same_user, read_reply, receive, send};
 use crate::{TerminalError, lock_error};
 use serde::de::DeserializeOwned;
@@ -6,9 +7,7 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::os::unix::net::{SocketAddr, UnixStream};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -21,7 +20,7 @@ const NAME_CHARACTERS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 
 pub(crate) struct HostPlace {
     folder: PathBuf,
-    start: Mutex<Command>,
+    start: Box<HostLauncher>,
     current: Mutex<Option<Arc<Client>>>,
 }
 
@@ -34,10 +33,10 @@ pub(crate) struct Client {
 }
 
 impl HostPlace {
-    pub(crate) fn new(folder: PathBuf, start: Command) -> Self {
+    pub(crate) fn new(folder: PathBuf, start: Box<HostLauncher>) -> Self {
         Self {
             folder,
-            start: Mutex::new(start),
+            start,
             current: Mutex::new(None),
         }
     }
@@ -75,32 +74,23 @@ impl HostPlace {
                 self.folder.display()
             ))
         })?;
-        let mut child = self
-            .start
-            .lock()
-            .map_err(lock_error)?
-            .env(HOST_SOCKET_VARIABLE, &socket)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .process_group(0)
-            .spawn()?;
+        let mut process = (self.start)(&socket)?;
         let deadline = Instant::now() + READY_WITHIN;
         let claim = loop {
             match UnixStream::connect(&socket) {
                 Ok(stream) => break stream,
                 Err(error) if Instant::now() >= deadline => {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    process.stop();
                     return Err(TerminalError(format!("it is not ready: {error}")));
                 }
                 Err(_) => {}
             }
-            if let Some(status) = child.try_wait()? {
-                return Err(TerminalError(format!("it ended at once with {status}")));
+            if let Some(reason) = process.ended()? {
+                return Err(TerminalError(format!("it ended at once with {reason}")));
             }
             thread::sleep(Duration::from_millis(5));
         };
-        thread::spawn(move || child.wait());
+        process.leave();
         Client::claim(socket, claim)
     }
 }
