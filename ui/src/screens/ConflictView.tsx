@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import type { AgentRequest } from "../agentWorkflow";
-import { conflictRequest, headline, shortCommit, solutionOf, takenText } from "../conflicts";
+import { conflictRequest, headline, shortCommit, solutionOf, takenSource, takenText } from "../conflicts";
 import { failureReason, readConflict, readConflicts } from "../core";
 import type { Failure, ConflictEnd, ConflictFile, ConflictHunk, HunkSide, ShownConflict, ShownConflicts, SideAgents, Take } from "../core";
 import { count } from "../format";
@@ -197,10 +197,10 @@ function Lines({ before, side, after }: { before: string[]; side: HunkSide; afte
 
 function Hunk({ index, total, hunk, list, owners, agents, take, onTake }: { index: number; total: number; hunk: ConflictHunk; list: ShownConflicts; owners: SideAgents | undefined; agents: Peer[]; take: Take | undefined; onTake: (take: Take | undefined) => void }) {
   const text = takenText(hunk, take);
-  const accept = (kind: "current" | "incoming" | "both", label: string) => <Button icon={<CheckIcon />} aria-pressed={take?.kind === kind} onClick={() => onTake({ kind })}>{label}</Button>;
+  const accept = (kind: "current" | "incoming" | "both", label: string) => <Button icon={take?.kind === kind ? <CheckIcon /> : <i className="cf-dot" />} className="cf-accept" data-kind={kind} aria-pressed={take?.kind === kind} onClick={() => onTake({ kind })}>{label}</Button>;
   const around = (lines: string[]) => lines.map((line, at) => <div key={at} className="cf-line"><i /><span>{line || " "}</span></div>);
   return (
-    <article className="cf-hunk" data-hunk={index} aria-label={t("conflictIndexOfTotal", { index: index + 1, total })}>
+    <article className="cf-hunk" data-hunk={index} data-take={take?.kind} aria-label={t("conflictIndexOfTotal", { index: index + 1, total })}>
       <div className="cf-pair">
         <section data-side="current">
           <SideHead side="current" end={list.current} ids={owners?.current ?? []} agents={agents} />
@@ -213,7 +213,7 @@ function Hunk({ index, total, hunk, list, owners, agents, take, onTake }: { inde
           <footer>{accept("incoming", "Accept Incoming")}{accept("both", "Accept Both")}</footer>
         </section>
       </div>
-      <section className="cf-result" data-taken={take ? "" : undefined}>
+      <section className="cf-result" data-source={takenSource(hunk, take)} style={{ "--current-lines": hunk.current.lines.length } as CSSProperties}>
         <header><b>Result</b><i />{take && <Button icon={<UndoIcon />} onClick={() => onTake(undefined)}>{t("clearChoice")}</Button>}</header>
         <div className="cf-code">
           {around(hunk.before)}
@@ -237,7 +237,7 @@ function WholeFile({ conflict, file, list, agents, mode, isBusy, onTake }: { con
       {!has[name] ? <p className="cf-gone">{t("fileDeleted")}</p> :
         review ? <div className="fl-code cf-diff"><DiffView rows={review.rows} headers={review.headers} mode={mode === "split" ? "inline" : mode} labels={LABELS} span={undefined} cards={NO_CARDS} onPick={() => {}} /></div> :
           <p className="cf-gone">{conflict.skipped ? unreadTip({ path: conflict.path, reason: conflict.skipped }) : t("fileKept")}</p>}
-      <footer><Button icon={<CheckIcon />} disabled={isBusy} onClick={() => onTake(name)}>{name === "current" ? "Accept Current" : "Accept Incoming"}{has[name] ? "" : " (git rm)"}</Button></footer>
+      <footer><Button icon={<i className="cf-dot" />} className="cf-accept" data-kind={name} disabled={isBusy} onClick={() => onTake(name)}>{name === "current" ? "Accept Current" : "Accept Incoming"}{has[name] ? "" : " (git rm)"}</Button></footer>
     </section>
   );
   return <article className="cf-hunk"><div className="cf-pair">{side("current")}{side("incoming")}</div></article>;
