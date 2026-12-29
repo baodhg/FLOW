@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { commitChanges, discardChanges, draftCommitMessage, failureReason, readBranches, readChanges, runGitAction, stageChanges, stopCommitDraft, undoDiscard, unstageChanges } from "../core";
+import { commitChanges, discardChanges, draftCommitMessage, failureReason, ignoreFiles, readBranches, readChanges, runGitAction, stageChanges, stopCommitDraft, undoDiscard, unstageChanges } from "../core";
 import type { Branches, ChangePick, GitAction, LocalChanges } from "../core";
 import { doingLabel, restoreOf } from "../gitBranches";
 import { entriesOf } from "../localChanges";
@@ -35,6 +35,7 @@ export interface LocalChangesState {
   stage: (picks: ChangePick[]) => Promise<boolean>;
   unstage: (picks: ChangePick[]) => Promise<boolean>;
   discardPicks: (picks: ChangePick[]) => Promise<boolean>;
+  ignore: (paths: string[]) => Promise<boolean>;
   undo: () => Promise<boolean>;
   commit: () => Promise<boolean>;
   branches?: Branches;
@@ -145,6 +146,7 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
       const id = await discardChanges(worktree, picks);
       remember({ undoables: [...memory.undoables, { id, paths: picks.map(({ path }) => path) }] });
     }),
+    ignore: (paths) => write(() => ignoreFiles(worktree, paths)),
     undo: () => write(async () => {
       const last = memory.undoables.at(-1);
       if (!last || !latest) return;

@@ -3,6 +3,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use flow_local::changed_paths::ChangedPath;
+use flow_local::exposed_secrets::should_be_ignored;
 use flow_local::git::FileStatus;
 use flow_local::workspace::diff_skip_reason;
 use serde::Serialize;
@@ -173,6 +174,15 @@ impl ChangeTrack {
             }
             None => sessions_at(runs, seen.at),
         }
+    }
+
+    pub fn exposed_secrets(&self) -> Vec<String> {
+        let files = self.seen.values().map(|seen| &seen.file);
+        files
+            .filter(|file| matches!(file.status, FileStatus::Untracked | FileStatus::Added))
+            .filter(|file| !file.is_folder && should_be_ignored(&file.path))
+            .map(|file| file.path.clone())
+            .collect()
     }
 
     pub fn listed(&self, runs: &[AgentRun]) -> (Vec<ChangedFile>, usize) {
@@ -395,6 +405,11 @@ mod tests {
         track.observe(files, at(2), &[]);
         let (files, omitted) = track.listed(&[]);
         assert_eq!((files.len(), omitted), (MAX_LISTED, 3));
+        assert!(track.exposed_secrets().is_empty());
+        let mut fresh = changed(".env", Some(3));
+        fresh.status = FileStatus::Untracked;
+        track.observe(vec![fresh], at(4), &[]);
+        assert_eq!(track.exposed_secrets(), [".env"]);
     }
 
     #[test]

@@ -40,7 +40,9 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `agent_usage` | 2 khả năng | Tổng hợp bộ đếm và hạn mức theo nguồn đã bật | `past_sessions`, `transcripts` |
 | `past_sessions` | 2 khả năng | Phiên agent cũ trong bộ nhớ: lọc theo thư mục, tìm không dấu, phân trang; chỉ Desk dùng | `error`, `text`, `transcripts` |
 | `git` | 1 nguồn | Liệt kê, đọc diff và tạo/xoá worktree qua lệnh Git đã cách ly | `error`, `process`, `workspace` |
-| `git_write` | 1 nguồn | Đọc phần đã stage và chưa stage, stage theo dòng, bỏ thay đổi, hoàn tác và commit; chỉ Desk dùng | `error`, `git`, `process` |
+| `git_write` | 1 nguồn | Đọc phần đã stage và chưa stage, stage theo dòng, bỏ thay đổi, hoàn tác và commit; chỉ Desk dùng | `error`, `exposed_secrets`, `git`, `process` |
+| `git_ignore` | 1 khả năng | Thêm tệp vào `.gitignore` và bỏ track khi người dùng bấm; chỉ Desk dùng | `error`, `git`, `git_write` |
+| `exposed_secrets` | 1 nguồn | Tìm tệp giống secret chưa bị ignore, gồm tệp vừa add hoặc commit trên nhánh; chỉ Desk dùng | `error`, `git`, `process`, `workspace` |
 | `git_branches` | 1 nguồn | Liệt kê nhánh, stash, remote; đổi nhánh, merge, rebase, cherry-pick, revert, stash, fetch, pull, push; chỉ Desk dùng | `error`, `git`, `git_history`, `git_write` |
 | `pull_requests` | 1 nguồn | Đọc, tạo và merge PR trên GitHub qua `gh` của người dùng; chỉ tự chạy phần đọc của nhánh đang xem theo ADR-0027, chỉ Desk dùng | `error`, `git`, `git_branches`, `git_write`, `process` |
 | `git_history` | 1 nguồn | Đọc lịch sử commit của cây hoặc một tệp và diff từng commit, blame, đọc một bản của tệp ở đĩa, index, nhánh hoặc commit; chỉ đọc, chỉ Desk dùng | `error`, `git`, `process`, `workspace` |

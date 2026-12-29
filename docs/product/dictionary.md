@@ -183,6 +183,9 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `Changes.staged_revision` | chuỗi hoặc null | Mã SHA-256 của `HEAD` và nội dung đã stage, gửi lại khi commit; null khi còn xung đột |
 | `Changes.staged` | `DiffReport` | Phần đã stage so với `HEAD` |
 | `Changes.unstaged` | `DiffReport` | Phần chưa stage, gồm tệp chưa theo dõi |
+| `Changes.secrets` | danh sách | Tệp giống secret chưa bị ignore; không gồm tệp mẫu như `.env.example` |
+| `ExposedSecret.path` | chuỗi | Đường dẫn trong repo |
+| `ExposedSecret.is_tracked` | đúng/sai | Đã `git add` hoặc commit trên nhánh này, tính từ điểm tách khỏi nhánh mặc định |
 | `Branches.local` | danh sách `LocalBranch` | Nhánh cục bộ, commit mới nhất trước |
 | `Branches.remote` | danh sách chuỗi | Nhánh remote theo lần fetch gần nhất, như `origin/main` |
 | `Branches.stashes` | danh sách `Stash` | Các stash của repo, dùng chung cho mọi worktree |
@@ -628,6 +631,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `BranchStatus.changed_files` | số nguyên | Số tệp đang thay đổi |
 | `BranchStatus.files` | danh sách `ChangedFile` | Tệp chưa commit và tệp đổi từ điểm xuất phát, mới nhất trước, tối đa 500 |
 | `BranchStatus.files_omitted` | số nguyên | Số tệp không nêu tên: giống bí mật, ẩn, kết quả build, tệp khoá, thư mục, hoặc vượt giới hạn |
+| `BranchStatus.secrets` | danh sách chuỗi | Tệp giống secret chưa bị ignore, xuất hiện từ khi agent đầu tiên chạy trong cây hoặc còn untracked |
 | `BranchStatus.files_error` | `ErrorBody` hoặc null | Lý do không đọc được danh sách tệp; khi có lỗi thì `files` rỗng |
 | `ChangedFile.path` | chuỗi | Đường dẫn tính từ worktree |
 | `ChangedFile.status` | chuỗi | Cùng giá trị với `DiffFile.status` |
@@ -720,6 +724,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `path` của `read_blame` | Đường dẫn trong repo |
 | `path`, `version` của `read_version` | Đường dẫn trong repo và bản cần đọc: `kind` là `worktree`, `staged`, `branch` kèm `branch`, hoặc `commit` kèm `commit` |
 | `path`, `before`, `after`, `ignores_whitespace` của `read_file_diff` | Tệp và hai bản cần so, cùng kiểu với `version` của `read_version`; `before` null là so với cây rỗng. Trả `DiffReport` của riêng tệp đó |
+| `paths` của `ignore_files` | Các đường dẫn cần thêm vào `.gitignore` ở gốc cây; tệp đang track thì bỏ khỏi index |
 | `path`, `version` của `read_image` | Như `read_version`; trả `ShownImage`, hoặc null khi bản đó không có tệp |
 | `server`, `staged_revision` của `draft_commit_message` | Địa chỉ model loopback và mã phần đã stage người dùng vừa xem; `stop_commit_draft` dừng lần soạn đang chạy |
 | `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |

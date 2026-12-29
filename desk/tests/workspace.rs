@@ -1167,6 +1167,26 @@ fn tệp_agent_đổi_gán_cho_agent_còn_tệp_bẩn_từ_trước_thì_không(
 }
 
 #[test]
+fn secret_vừa_xuất_hiện_được_báo_ngay_khi_agent_còn_chạy_và_hết_khi_đã_ignore() {
+    let bench = Bench::new();
+    let desk = bench.watched_running("while :; do echo working; sleep 0.2; done");
+    let repo = bench.at("repo");
+    desk.start_agent(".", json!({ "kind": "here" }));
+    let tree = desk.tree(&repo, |tree| tree["trail"].is_object());
+    assert_eq!(tree["secrets"], json!([]));
+    thread::sleep(Duration::from_millis(1500));
+    bench.write("repo/.env.example", "TOKEN=\n");
+    bench.write("repo/.env", "TOKEN=1\n");
+    desk.tree(&repo, |tree| tree["secrets"] == json!([".env"]));
+    desk.call(
+        "ignore_files",
+        json!({ "worktree": ".", "paths": [".env"] }),
+    )
+    .unwrap();
+    desk.tree(&repo, |tree| tree["secrets"] == json!([]));
+}
+
+#[test]
 fn tệp_đã_commit_và_tệp_bị_xoá_vẫn_hiện_dưới_agent() {
     let bench = Bench::new();
     let desk = bench.watched();

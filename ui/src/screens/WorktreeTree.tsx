@@ -7,7 +7,7 @@ import { providerLabel } from "../agentText";
 import { needsTrail } from "../branchTrail";
 import { count } from "../format";
 import { colorOf } from "../worktreeColors";
-import { AgentBrandIcon, AgentIcon, BranchIcon, ChevronDownIcon, FolderIcon, IconButton, PlusIcon, RefreshIcon, classes } from "../kit";
+import { AgentBrandIcon, AgentIcon, BranchIcon, ChevronDownIcon, FileLockIcon, FolderIcon, IconButton, PlusIcon, RefreshIcon, classes } from "../kit";
 import { AgentAge, AgentState, BranchTrail, ProviderMark, ReviewMark, agentTip, stateName } from "./AgentParts";
 import { FailureNotice } from "./FailureNotice";
 import { branchName } from "./ReviewContext";
@@ -106,7 +106,9 @@ export function WorktreeTree({ list, failure, sessions, branches, reviews, selec
                 {group.worktrees.map((item) => {
                   const inside = agentsIn(item, sessions);
                   const active = inside.filter(isActive).length;
-                  const pending = pendingCount(item, branches.find(({ worktree }) => worktree === item.path));
+                  const status = branches.find(({ worktree }) => worktree === item.path);
+                  const pending = pendingCount(item, status);
+                  const secrets = status?.secrets ?? [];
                   return (
                     <li key={item.path}>
                       <div className={classes("ws-worktree", item.id !== null && item.id === selected && "ws-worktree-current")}>
@@ -114,7 +116,7 @@ export function WorktreeTree({ list, failure, sessions, branches, reviews, selec
                           type="button"
                           aria-current={(item.id !== null && item.id === selected) || undefined}
                           aria-disabled={item.id === null || undefined}
-                          aria-label={[branchName(item), pending > 0 && `${count(pending)} tệp thay đổi`, active > 1 && `${active} agent`].filter(Boolean).join(", ")}
+                          aria-label={[branchName(item), pending > 0 && `${count(pending)} tệp thay đổi`, active > 1 && `${active} agent`, secrets.length > 0 && `${secrets.length} secret chưa ignore`].filter(Boolean).join(", ")}
                           data-tip={item.id === null ? `Ngoài thư mục đang mở hoặc đã bị xoá\n${item.path}` : item.path}
                           data-tip-side="right"
                           data-tree-color={item.id === null ? undefined : colorOf(item.id, order)}
@@ -129,6 +131,7 @@ export function WorktreeTree({ list, failure, sessions, branches, reviews, selec
                               {active}
                             </em>
                           )}
+                          {secrets.length > 0 && <em className="ws-secret" data-tip={`Secret chưa ignore:\n${secrets.join("\n")}`}><FileLockIcon />{count(secrets.length)}</em>}
                           {pending > 0 && <em data-tip={`${count(pending)} tệp thay đổi`}>{count(pending)}</em>}
                         </button>
                         {item.id !== null && (

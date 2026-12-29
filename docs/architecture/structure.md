@@ -135,6 +135,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/app_usage.rs` | Đọc CPU, RAM, mạng của tiến trình rồi gộp theo ứng dụng |
 | `src/machine.rs` | Đọc chip, RAM, swap, runtime đã cài |
 | `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái/diff, tạo/xoá worktree qua lệnh Git đã cách ly |
+| `src/git_ignore.rs` | Thêm tệp vào `.gitignore`, bỏ track, trả lại khi luật khác thắng |
+| `src/exposed_secrets.rs` | Tìm tệp giống secret chưa bị ignore |
 | `src/git_write.rs` | Stage theo tệp hoặc dòng, bỏ thay đổi có hoàn tác và commit bằng Git của người dùng |
 | `src/git_branches.rs` | Nhánh, stash, merge, rebase, cherry-pick, revert và remote bằng Git của người dùng |
 | `src/pull_requests.rs` | Đọc, tạo và merge PR qua `gh api` |
@@ -167,6 +169,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/bench.rs` | Số đo đúng, chỉ gọi loopback |
 | `tests/process.rs` | Chương trình treo bị dừng đúng hạn |
 | `tests/git.rs` | Repo, worktree, diff, bỏ tệp nhạy cảm và cách ly cấu hình git |
+| `tests/git_ignore.rs` | Phát hiện secret chưa ignore, ghi `.gitignore`, bỏ track và các ca từ chối |
 | `tests/git_write.rs` | Stage từng dòng khi hai agent sửa xen kẽ, bỏ và hoàn tác, commit qua hook |
 | `tests/git_branches.rs` | Đổi nhánh, xung đột, stash, push qua remote thật trên đĩa, cherry-pick, revert và che mật khẩu trong URL |
 | `tests/pull_requests.rs` | Nội dung gửi cho `gh`, điều kiện tạo PR, khoá merge theo commit và lỗi GitHub trả về |
