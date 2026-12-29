@@ -37,6 +37,7 @@ FLOW/
 | `desk/src/` | Cửa sổ, thư mục đã chọn, lệnh IPC gọi lõi | Đọc tệp hoặc chạy lệnh trực tiếp | `snake_case.rs` |
 | `desk/src/agent_launch/` | Quy ước của từng CLI agent | Khởi chạy tiến trình và đọc cấu hình | `snake_case.rs` |
 | `desk/src/live_impact/` | Chuẩn hóa thao tác sửa tệp trong bộ nhớ | Giao diện, cài hook và đọc lịch sử | `snake_case.rs` |
+| `desk/src/session_host/` | Cách mở tiến trình giữ phiên trên từng hệ điều hành | Nội dung terminal và dòng sửa | `snake_case.rs` |
 | `desk/src/session_impact/` | Kênh Unix và kiểm thử nhật ký phiên | Giao diện và lệnh Git | `snake_case.rs` |
 | `desk/src/agents/` | Cấu hình, danh mục và vòng đời phiên agent của Desk | Lệnh IPC và cú pháp CLI | `snake_case.rs` |
 | `desk/src/agents/launch_queue/` | Số đo và thống kê hàng chờ khởi động agent | Lệnh IPC và ghi nhật ký | `snake_case.rs` |
@@ -153,6 +154,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `terminal/src/host.rs` | Tiến trình giữ phiên: nhận kết nối, trả lời yêu cầu, thoát khi Desk rời đi |
 | `terminal/src/client.rs` | Mở tiến trình giữ phiên và gửi yêu cầu tới nó |
 | `terminal/src/hosted.rs` | Một terminal nằm ở tiến trình giữ phiên, gồm kết quả cuối sau khi đóng |
+| `terminal/src/launch.rs` | Cách mở tiến trình giữ phiên và mở trực tiếp làm tiến trình con |
 | `terminal/src/wire.rs` | Yêu cầu, câu trả lời và khung tin trên socket |
 | `terminal/src/process_tree.rs` | Tìm, dừng và đọc tên tiến trình của một phiên |
 | `terminal/src/guard.rs` | Tiến trình canh dọn phiên còn sót |
@@ -281,10 +283,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/worktree_command.rs` | Chạy lệnh setup và archive trong PTY riêng: trạng thái, mã thoát, dừng, giới hạn thời gian và bản sao đầu ra |
 | `desk/tests/worktree_setup.rs` | Setup chờ hoặc song song với agent, dừng, đầu ra, duyệt lệnh và archive trước khi xoá |
 | `desk/src/review.rs` | Danh sách worktree để soát, mã worktree tính từ thư mục đang mở |
-| `desk/src/session_host.rs` | Ghép phần giữ terminal và phần ghi dòng sửa thành tiến trình giữ phiên |
+| `desk/src/session_host.rs` | Ghép phần giữ terminal và phần ghi dòng sửa thành tiến trình giữ phiên, chọn cách mở nó |
+| `desk/src/session_host/app.rs` | Tạo bản sao app FLOW Agents và chạy nó qua `launchd` trên macOS |
 | `desk/src/terminals.rs` | Mở terminal, gửi đầu ra theo nhịp đọc của trang, dừng khi thoát |
 | `desk/tests/config.rs` | Chính sách nội dung, capability và cửa sổ đúng như khai báo |
 | `desk/tests/menu.rs` | Mục thoát trên menu macOS đi qua câu hỏi trước khi đóng; chạy trên luồng chính |
+| `desk/tests/session_host_app.rs` | Mở và dọn tiến trình giữ phiên từ một bản cài thử qua `launchd` thật |
 | `desk/tests/session_host/mod.rs` | Tiến trình giữ phiên và tiến trình canh dùng chung cho test Desk |
 | `desk/tests/terminals.rs` | Terminal qua IPC: phạm vi thư mục, đầu ra, mã thoát, không còn tiến trình khi Desk đóng hoặc bị buộc thoát |
 | `desk/tests/ipc.rs` | Lệnh IPC, phạm vi thư mục, folder thường, worktree và agent |

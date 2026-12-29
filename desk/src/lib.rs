@@ -226,7 +226,10 @@ pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
         .path()
         .parent()
         .ok_or("cannot find the FLOW data folder")?;
-    let terminals = Terminals::from_user(data)?;
+    let terminals = Terminals::over(
+        Some(terminals::user_shell()),
+        session_host::from_user(data)?,
+    );
     let app = configure(
         tauri::Builder::default()
             .menu(window::menu)

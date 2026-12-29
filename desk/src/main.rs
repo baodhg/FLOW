@@ -5,7 +5,7 @@ use std::io::{BufReader, Read, stdin};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use flow_desk::terminals;
+use flow_desk::{session_host, terminals};
 use flow_terminal::guard_sessions;
 
 fn main() -> ExitCode {
@@ -78,9 +78,9 @@ fn main() -> ExitCode {
     }
     if arguments
         .first()
-        .is_some_and(|argument| argument == terminals::HOST_ARGUMENT)
+        .is_some_and(|argument| argument == session_host::HOST_ARGUMENT)
     {
-        return finish(flow_desk::session_host::host());
+        return finish(session_host::host());
     }
     let folder = std::env::args_os().nth(1).map(PathBuf::from);
     finish(flow_desk::run(folder))
