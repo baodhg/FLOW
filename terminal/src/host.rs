@@ -16,7 +16,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 use std::thread;
 use std::time::Duration;
 
@@ -45,7 +45,7 @@ struct Host {
 struct Kept {
     listed: Listed,
     outlives_its_end: bool,
-    is_end_told: bool,
+    is_end_known: bool,
 }
 
 type Answer = Result<(Value, Vec<u8>), TerminalError>;
@@ -149,22 +149,25 @@ impl Host {
     }
 
     fn has_news(&self) -> bool {
-        let (untold, others): (Vec<_>, Vec<_>) = self
+        let (unknown, others): (Vec<_>, Vec<_>) = self
             .kept()
             .iter()
-            .map(|(id, kept)| (*id, kept.outlives_its_end && !kept.is_end_told))
-            .partition(|(_, is_untold)| *is_untold);
-        !untold.is_empty() || others.into_iter().any(|(id, _)| self.is_running(id))
+            .map(|(id, kept)| (*id, kept.outlives_its_end && !kept.is_end_known))
+            .partition(|(_, is_unknown)| *is_unknown);
+        !unknown.is_empty() || others.into_iter().any(|(id, _)| self.is_running(id))
     }
 
     fn exit_status(&self, id: u64) -> Result<Option<TerminalExitStatus>, TerminalError> {
-        let status = self.supervisor.terminal(id)?.try_exit_status()?;
-        if status.is_some()
+        self.supervisor.terminal(id)?.try_exit_status()
+    }
+
+    fn acknowledge_end(&self, id: u64) -> Result<(), TerminalError> {
+        if self.exit_status(id)?.is_some()
             && let Some(kept) = self.kept().get_mut(&id)
         {
-            kept.is_end_told = true;
+            kept.is_end_known = true;
         }
-        Ok(status)
+        Ok(())
     }
 
     fn drop_ended(&self) {
@@ -203,7 +206,7 @@ impl Host {
             Kept {
                 listed,
                 outlives_its_end,
-                is_end_told: false,
+                is_end_known: false,
             },
         );
         Ok(id)
@@ -229,7 +232,7 @@ impl Host {
                     self.claim(version, &stream, &mut claim, &mut holds_claim)
                 }
                 Ok(Request::NextOutput { id, wait_ms }) => self.next_output(id, wait_ms, claim),
-                Ok(request) => self.answer(request, payload),
+                Ok(request) => self.answer_holder(request, payload, claim),
                 Err(error) => Err(TerminalError(format!(
                     "the session host does not know this request: {error}"
                 ))),
@@ -285,11 +288,22 @@ impl Host {
         }
     }
 
-    fn next_output(&self, id: u64, wait_ms: u64, claim: u64) -> Answer {
+    fn holding(&self, claim: u64) -> Result<RwLockReadGuard<'_, u64>, TerminalError> {
         let claims = self.claims.read().unwrap_or_else(PoisonError::into_inner);
-        if *claims != claim {
-            return Err(TerminalError("another FLOW Desk took over".into()));
+        if *claims == claim {
+            return Ok(claims);
         }
+        Err(TerminalError("another FLOW Desk took over".into()))
+    }
+
+    fn answer_holder(&self, request: Request, payload: Vec<u8>, claim: u64) -> Answer {
+        let held = self.holding(claim)?;
+        let _until_listed = request.changes_the_list().then_some(held);
+        self.answer(request, payload)
+    }
+
+    fn next_output(&self, id: u64, wait_ms: u64, claim: u64) -> Answer {
+        let _held = self.holding(claim)?;
         let output = self
             .supervisor
             .terminal(id)?
@@ -321,7 +335,7 @@ impl Host {
 
     fn ending(&self, id: u64) -> Answer {
         let terminal = self.supervisor.terminal(id)?;
-        let copy = terminal.output_copy();
+        let copy = terminal.output_copy()?;
         let (ending, _) = value(Ending {
             status: self.exit_status(id)?,
             left_out_of_copy: copy.discarded,
@@ -351,7 +365,7 @@ impl Host {
             Request::Write { id } => value(terminal(id)?.write_all(&payload)?),
             Request::Resize { id, rows, columns } => value(terminal(id)?.resize(rows, columns)?),
             Request::OutputCopy { id } => {
-                let copy = terminal(id)?.output_copy();
+                let copy = terminal(id)?.output_copy()?;
                 Ok((copy.discarded.into(), copy.bytes))
             }
             Request::OutputActivity { id } => {
@@ -360,10 +374,11 @@ impl Host {
                     closed: activity.closed,
                 }))
             }
-            Request::DiscardedBytes { id } => value(terminal(id)?.discarded_bytes()),
+            Request::DiscardedBytes { id } => value(terminal(id)?.discarded_bytes()?),
             Request::Rewind { id } => value(terminal(id)?.rewind()?),
             Request::AskToRedraw { id } => value(terminal(id)?.ask_to_redraw()?),
             Request::ExitStatus { id } => value(self.exit_status(id)?),
+            Request::AcknowledgeEnd { id } => value(self.acknowledge_end(id)?),
             Request::ProcessId { id } => value(terminal(id)?.process_id()?),
             Request::ForegroundGroup { id } => value(terminal(id)?.foreground_group()?),
             Request::ForegroundProcess { id } => value(terminal(id)?.foreground_process()?),

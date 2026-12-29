@@ -1898,6 +1898,27 @@ fn agent_lỗi_ngay_trước_khi_thoát_desk_thì_mở_lại_vẫn_có_mục_tro
 }
 
 #[test]
+fn trang_thấy_agent_xong_trước_hộp_thư_rồi_thoát_ngay_thì_mở_lại_vẫn_có_mục() {
+    let bench = Bench::new();
+    let desk = bench.watched_running("while [ ! -e ../finish ]; do sleep 0.02; done; exit 3");
+    desk.start_agent(".", json!({ "kind": "here" }));
+    let kept = |desk: &Desk| {
+        let state = desk.app.state::<AgentRuntime>().inbox.state();
+        state.items.iter().map(|item| item.kind).collect::<Vec<_>>()
+    };
+    bench.write("finish", "");
+    let started = Instant::now();
+    while desk.sessions()[0]["exit_code"].is_null() {
+        assert!(started.elapsed() < Duration::from_secs(20));
+    }
+    desk.quit();
+    thread::sleep(Duration::from_millis(500));
+    let desk = bench.desk();
+    desk.wait(|desk| (!kept(desk).is_empty()).then_some(()));
+    assert_eq!(kept(&desk), [flow_desk::inbox::InboxKind::Failed]);
+}
+
+#[test]
 fn agent_xong_lúc_desk_vắng_mặt_thì_hộp_thư_báo_đúng_một_lần() {
     let bench = Bench::new();
     let desk = bench.watched_running("while [ ! -e ../finish ]; do sleep 0.05; done; exit 3");

@@ -279,16 +279,16 @@ impl Terminal {
         }
     }
 
-    pub fn discarded_bytes(&self) -> u64 {
+    pub fn discarded_bytes(&self) -> Result<u64, TerminalError> {
         match &self.backing {
-            Backing::Here(session) => session.discarded_bytes(),
+            Backing::Here(session) => Ok(session.discarded_bytes()),
             Backing::Hosted(terminal) => terminal.discarded_bytes(),
         }
     }
 
-    pub fn output_copy(&self) -> OutputCopy {
+    pub fn output_copy(&self) -> Result<OutputCopy, TerminalError> {
         match &self.backing {
-            Backing::Here(session) => session.output_copy(),
+            Backing::Here(session) => Ok(session.output_copy()),
             Backing::Hosted(terminal) => terminal.output_copy(),
         }
     }
@@ -324,6 +324,13 @@ impl Terminal {
         match &self.backing {
             Backing::Here(session) => session.try_exit_status(),
             Backing::Hosted(terminal) => terminal.try_exit_status(),
+        }
+    }
+
+    pub fn acknowledge_end(&self) -> Result<(), TerminalError> {
+        match &self.backing {
+            Backing::Here(_) => Ok(()),
+            Backing::Hosted(terminal) => terminal.acknowledge_end(),
         }
     }
 }

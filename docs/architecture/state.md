@@ -33,7 +33,7 @@ Desk thoát thì mất hết phần này. Cột cuối ghi lúc mất sớm hơn
 | `desk/src/agent_sandbox.rs` | Số thứ tự của thư mục tạm | Desk thoát |
 | `desk/src/mcp_delivery.rs` | Số thứ tự của tệp MCP tạm | Desk thoát |
 | `desk/src/search_path.rs` | `PATH` do shell đăng nhập trả lời | Desk thoát |
-| `desk/src/inbox.rs` | Danh sách hộp tin, trạng thái đã thấy của từng phiên, thông báo bản mới | Phần danh sách còn trên đĩa |
+| `desk/src/inbox.rs` | Danh sách hộp tin, trạng thái đã thấy và kết thúc đã xác nhận của từng phiên, thông báo bản mới | Phần danh sách còn trên đĩa |
 
 ### Terminal
 

@@ -686,6 +686,14 @@ impl AgentSupervisor {
         Ok(())
     }
 
+    pub(crate) fn acknowledge_end(&self, id: u64) {
+        if let Some(terminal) = self.terminal(id)
+            && let Err(error) = terminal.acknowledge_end()
+        {
+            eprintln!("cannot confirm the end of agent session {id}: {error}");
+        }
+    }
+
     pub fn terminal(&self, id: u64) -> Option<Terminal> {
         self.sessions().get(&id)?.terminal.clone()
     }
@@ -1397,10 +1405,10 @@ esac
                 .is_some_and(|output| output.closed)
         });
         assert!(
-            terminal.discarded_bytes() >= 65536 - OUTPUT_LIMIT as u64,
+            terminal.discarded_bytes().unwrap() >= 65536 - OUTPUT_LIMIT as u64,
             "{family:?}"
         );
-        let tail = terminal.output_copy();
+        let tail = terminal.output_copy().unwrap();
         assert!(
             tail.discarded > 0 && tail.bytes.len() <= OUTPUT_LIMIT,
             "{family:?}"

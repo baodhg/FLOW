@@ -757,7 +757,7 @@ fn đo_mở_đồng_thời_nhiều_agent_qua_pty() -> TestResult {
                         assert_eq!(chunk, expected[received..end]);
                         received = end;
                     }
-                    assert_eq!(terminal.discarded_bytes(), 0);
+                    assert_eq!(terminal.discarded_bytes().unwrap(), 0);
                     (id, terminal.process_id().unwrap(), Instant::now())
                 })
             })

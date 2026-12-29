@@ -405,8 +405,9 @@ fn deliver(terminal: &Terminal, view: &View, page: &Channel<InvokeResponseBody>)
         if view.is_left() {
             return false;
         }
-        let total = terminal.discarded_bytes();
-        if total > discarded {
+        if let Ok(total) = terminal.discarded_bytes()
+            && total > discarded
+        {
             send(page, &Event::Discarded { bytes: total });
             discarded = total;
         }
