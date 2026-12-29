@@ -3,7 +3,8 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use flow_local::git_history::{
-    FileVersion, blame, commit_detail, file_diff, file_version, history, image_version,
+    FileVersion, blame, commit_detail, file_diff, file_on_disk, file_version, history,
+    image_version,
 };
 use tempfile::TempDir;
 
@@ -134,6 +135,7 @@ fn đọc_đúng_phiên_bản_tệp_và_che_bí_mật() {
     assert_eq!(staged.redacted_lines, 1);
     let branch = "bên".to_owned();
     assert_eq!(lines(FileVersion::Branch { branch }).lines, ["commit"]);
+    assert_eq!(lines(FileVersion::Head).lines, ["commit"]);
     let commit = first.clone();
     assert_eq!(lines(FileVersion::Commit { commit }).lines, ["một", "hai"]);
 
@@ -159,6 +161,18 @@ fn đọc_đúng_phiên_bản_tệp_và_che_bí_mật() {
         let commit = wrong.to_owned();
         let version = FileVersion::Commit { commit };
         assert!(file_version(&repo.root, "src/a.ts", &version).is_err());
+    }
+}
+
+#[test]
+fn chỉ_nêu_vị_trí_tệp_thật_trong_cây() {
+    let repo = Repo::new();
+    repo.commit("src/a.ts", "a\n", "đầu");
+    let real = repo.root.join("src/a.ts");
+    assert_eq!(file_on_disk(&repo.root, "src/a.ts").unwrap(), real);
+    std::os::unix::fs::symlink("/etc/hosts", repo.root.join("link")).unwrap();
+    for path in ["../a.ts", "/etc/hosts", "", "src", "link", "mất.ts"] {
+        assert!(file_on_disk(&repo.root, path).is_err(), "{path}");
     }
 }
 

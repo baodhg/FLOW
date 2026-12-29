@@ -180,6 +180,7 @@ pub fn configure<R: Runtime>(
             git_actions::create_pull_request,
             git_actions::merge_pull_request,
             git_actions::open_pull_request,
+            git_actions::reveal_file,
             commands::read_agent_usage,
             commands::set_usage_source,
             commands::list_mcp_servers,

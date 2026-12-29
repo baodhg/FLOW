@@ -19,7 +19,7 @@ export function useContextMenu() {
   const open = (event: MouseEvent, label: string, items: MenuItem[], onPick: (id: string) => void) => {
     event.preventDefault();
     event.stopPropagation();
-    setMenu({ label, items, onPick, x: event.clientX, y: event.clientY, host: (event.currentTarget as Element).closest(".fl-root") ?? document.body });
+    setMenu({ label, items, onPick, x: event.clientX, y: event.clientY, host: (event.currentTarget as Element).closest("dialog, .fl-root") ?? document.body });
   };
   return { menu, open, close: () => setMenu(undefined) };
 }
@@ -41,6 +41,7 @@ export function ContextMenu({ menu, onClose }: { menu: ContextMenuState; onClose
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      event.preventDefault();
       event.stopPropagation();
       onClose();
     };

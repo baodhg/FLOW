@@ -1,6 +1,8 @@
 import type { ChangePick, DiffFile, DiffReport, LocalChanges, OmittedFile } from "./core";
 import { authorsOf } from "./diffAuthors.ts";
 import type { AuthoredFile } from "./diffAuthors";
+import type { FileMenuInput } from "./contextMenus";
+import { isSubmodule } from "./diffKinds.ts";
 import type { DiffRow } from "./kit/diffRows";
 
 export type ChangeSide = "staged" | "unstaged";
@@ -28,6 +30,38 @@ export const isUntracked = ({ file, omitted }: ChangeEntry) => (file ?? omitted)
 export const canIgnore = (entry: ChangeEntry) => entry.path !== ".gitignore" && (isUntracked(entry) || (isSecret(entry) && entry.omitted?.status !== "deleted"));
 export const wholePick = ({ path, file }: ChangeEntry): ChangePick => ({ path, old_path: file?.old_path ?? null, lines: null });
 
+const statusOf = ({ file, omitted }: ChangeEntry) => (file ?? omitted)?.status ?? undefined;
+export const canDiscard = (entry: ChangeEntry) => entry.side === "unstaged" && !entry.file?.old_path && !isSubmodule(entry.file);
+
+interface MenuSource {
+  path: string;
+  status?: DiffFile["status"];
+  hidden?: OmittedFile;
+  owner?: string;
+  hasNoOwnLines?: boolean;
+}
+
+export function menuInputOf(entries: ChangeEntry[], { path, status, hidden, owner, hasNoOwnLines }: MenuSource): FileMenuInput {
+  const unstaged = entries.find((entry) => entry.side === "unstaged" && entry.path === path);
+  const staged = entries.find((entry) => entry.side === "staged" && entry.path === path);
+  const known = [unstaged, staged].filter((entry) => entry !== undefined);
+  const omitted = hidden ?? known.find((entry) => entry.omitted)?.omitted;
+  const states = known.map(statusOf);
+  const isNew = states.includes("untracked") || states.includes("added");
+  const isDeleted = (unstaged ? statusOf(unstaged) : (staged && statusOf(staged)) ?? status) === "deleted";
+  return {
+    canStage: unstaged !== undefined && !hasNoOwnLines,
+    canUnstage: staged !== undefined,
+    canDiscard: unstaged !== undefined && !hasNoOwnLines && canDiscard(unstaged),
+    canIgnore: known.some(canIgnore),
+    isDeleted,
+    isHidden: omitted !== undefined,
+    isSecret: omitted?.reason === "sensitive_path",
+    headPath: isNew ? undefined : (staged?.file?.old_path ?? unstaged?.file?.old_path ?? path),
+    owner,
+  };
+}
+
 export function linesPick(path: string, rows: DiffRow[], includes: (index: number) => boolean): ChangePick | undefined {
   const lines: NonNullable<ChangePick["lines"]> = { removed: [], added: [] };
   rows.forEach(({ kind, oldNumber, newNumber, text }, index) => {
@@ -54,7 +88,9 @@ export function ownPicks(id: number, files: { file: DiffFile; rows: DiffRow[] }[
     }
     const { owners } = authorsOf(rows, known);
     const pick = linesPick(file.path, rows, (index) => owners.get(index) === id);
-    if (pick) picks.push(pick);
+    const changed = rows.filter(({ kind }) => kind !== "context").length;
+    const isWholeNew = (file.status === "untracked" || file.status === "added") && pick?.lines?.added.length === changed;
+    if (pick) picks.push(isWholeNew ? { ...pick, lines: null } : pick);
     if (own.isPartial || rows.some(({ text }) => text === null)) left.push(file.path);
   }
   return { picks, left };

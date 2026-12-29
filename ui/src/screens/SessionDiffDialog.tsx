@@ -9,7 +9,7 @@ import type { AuthoredFile } from "../diffAuthors";
 import { isLoadable, unreadTip, withLoaded } from "../omitted";
 import { isImage, isSubmodule } from "../diffKinds";
 import { count } from "../format";
-import { AgentBrandIcon, BranchIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, CommitIcon, DiffView, IconButton, InlineIcon, OpenFileIcon, SendIcon, SplitIcon } from "../kit";
+import { AgentBrandIcon, BranchIcon, Button, CheckIcon, ChevronDownIcon, CloseIcon, CommitIcon, DiffView, IconButton, InlineIcon, MinusIcon, OpenFileIcon, PlusIcon, SendIcon, SplitIcon, TrashIcon } from "../kit";
 import type { DiffMode, DiffOwner } from "../kit";
 import { detailStatus, guessOf, watchVisibleDiff } from "../sessionDiff";
 import type { DiffSource, Peer, SessionRow } from "../sessionDiff";
@@ -19,6 +19,8 @@ import { removeComment, restoreComment, saveDraft } from "../reviewNotes";
 import { ImageDiff } from "./ImageDiff";
 import { CommentCard, DraftCard, RemovedCard } from "./ReviewComments";
 import { notesKey, reviewKey } from "./ReviewContext";
+import type { RowTools } from "./SessionChanges";
+import type { FilePlaces } from "./useFileMenu";
 import type { ReviewSession } from "./useReviewNotes";
 import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
 import { toReviewFile } from "./reviewFile";
@@ -44,11 +46,10 @@ interface Reading {
   isHidden?: boolean;
 }
 
-export interface DialogView {
+export interface DialogView extends FilePlaces {
   modelServer: string;
   mode: DiffMode;
   onMode: (mode: DiffMode) => void;
-  onOpenFile: (worktree: string, path: string, line?: number) => void;
   notes: ReviewSession;
   onCompose: (request: AgentRequest) => void;
   seen: Record<string, string | undefined>;
@@ -56,6 +57,7 @@ export interface DialogView {
 }
 
 interface Props extends Omit<DialogView, "seen" | "onSeen" | "modelServer"> {
+  toolsOf: (row: SessionRow, branch: string | undefined) => RowTools;
   commitLabel: string;
   onCommit: () => void;
   isSeen: (key: string, row: SessionRow) => boolean;
@@ -100,7 +102,7 @@ async function readFile(source: DiffSource, { row, branch }: DiffEntry, loadGit:
   return { value: { file, authors, notice, image, isHidden, isFallback: mode !== "since_start" || fallback_reason !== null }, diff: { ...git.data, report } };
 }
 
-export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, loadGit, mode, onMode, onOpenFile, notes: session, onCompose, commitLabel, onCommit, isSeen, onSeen, children }: Props) {
+export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, loadGit, mode, onMode, onOpenFile, notes: session, onCompose, commitLabel, onCommit, isSeen, onSeen, toolsOf, children }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const landing = useRef<"first" | "last">("first");
@@ -241,6 +243,8 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
     if (!diff) return;
     onCompose({ worktree: source.path, recipient: source.id, attachments: [], instruction: requestText({ branch: entry?.branch ?? source.branch, base: baseName(diff), comments: notes.comments, files: diff.report.files }) });
   };
+  const tools = row && toolsOf(row, entry.branch);
+  const whose = tools?.input.owner ? ` của ${tools.input.owner}` : "";
   const hasSeen = !!row && isSeen(opened, row);
   const status = row && detailStatus(row.status, current?.file?.status);
   const guess = row && guessOf(row, source);
@@ -278,6 +282,11 @@ export function SessionDiffDialog({ source, entries, opened, onOpen, onClose, lo
               <button key={id ?? "unknown"} type="button" aria-pressed={isFocused && id === focus} aria-label={nameOf(id)} data-tip={nameOf(id)} style={{ "--owner": toneOf(id) } as CSSProperties} onClick={() => { setPicked({ key: opened, id }); setPosition(0); }}>
                 {id === undefined ? "?" : <><AgentBrandIcon family={peerOf(id)?.family} size={14} />#{id}</>}<LineCounts {...shown!.counts.get(id)!} />
               </button>)}</span> : <LineCounts {...total} />}
+            {tools?.question || <>
+              {tools?.input.canDiscard && <IconButton isDanger label={`Discard Changes${whose}`} disabled={tools.isBusy} onClick={tools.own.discard}><TrashIcon /></IconButton>}
+              {tools?.input.canStage ? <Button icon={<PlusIcon />} aria-label={`Stage Changes${whose}`} disabled={tools.isBusy} onClick={tools.own.stage}>Stage{tools.input.owner ? ` phần của #${source.id}` : ""}</Button>
+                : tools?.input.canUnstage && <Button icon={<MinusIcon />} disabled={tools.isBusy} onClick={tools.own.unstage}>Unstage</Button>}
+            </>}
             <IconButton label={hasSeen ? "Bỏ đánh dấu đã xem" : "Đánh dấu đã xem"} aria-pressed={hasSeen} className="sd-seen" onClick={() => onSeen(opened, row)}><CheckIcon /></IconButton>
             {canOpen && <IconButton label="Mở tệp" onClick={() => { onClose(); onOpenFile(source.worktree, row.path, lineAt); }}><OpenFileIcon /></IconButton>}
           </header>}

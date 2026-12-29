@@ -360,19 +360,36 @@ pub async fn open_pull_request<R: Runtime>(
             Some(CheckPage { page }) => forge.check_page(number, page.as_deref()),
             None => forge.page(number),
         };
-        let failed = |reason: String| Error::new(ErrorCode::Internal, reason);
-        let done = process::run(
-            Path::new("/usr/bin/open"),
-            &[&page],
-            Path::new("/tmp"),
-            Duration::from_secs(10),
-        );
-        let done = done.map_err(|error| failed(error.to_string()))?;
-        require(done.success, ErrorCode::Internal, || {
-            done.stderr.trim().to_owned()
-        })
+        system_open(&[&page])
     })
     .await
+}
+
+fn system_open(args: &[&str]) -> Result<()> {
+    let done = process::run(
+        Path::new("/usr/bin/open"),
+        args,
+        Path::new("/tmp"),
+        Duration::from_secs(10),
+    );
+    let done = done.map_err(|error| Error::new(ErrorCode::Internal, error.to_string()))?;
+    require(done.success, ErrorCode::Internal, || {
+        done.stderr.trim().to_owned()
+    })
+}
+
+#[tauri::command(async)]
+pub fn reveal_file(
+    worktree: String,
+    path: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<()> {
+    answer("reveal_file", |_| {
+        let folder = folder_of(&selection, &agents, &worktree)?;
+        let file = git_history::file_on_disk(&folder, &path)?;
+        system_open(&["-R", &file.to_string_lossy()])
+    })
 }
 
 #[tauri::command]
