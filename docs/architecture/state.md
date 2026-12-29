@@ -13,7 +13,7 @@ Desk thoát thì mất hết phần này. Cột cuối ghi lúc mất sớm hơn
 | Tệp | Giữ gì | Mất hoặc đổi khi |
 |---|---|---|
 | `desk/src/folder.rs` | Thư mục đang mở | Người dùng chọn thư mục khác |
-| `desk/src/git_turns.rs` | Cây và danh sách stash đang có lượt ghi, kèm tên lệnh | Lượt ghi kết thúc |
+| `desk/src/git_turns.rs` | Tệp, việc gửi nhận của từng cây và danh sách stash đang có lượt ghi, kèm tên lệnh | Lượt ghi kết thúc |
 | `desk/src/git_actions.rs` | 20 lần bỏ thay đổi gần nhất để hoàn tác, lượt soạn commit đang chạy | Lần bỏ thứ 21 đẩy lần cũ nhất ra; lượt soạn mới dừng lượt cũ |
 | `desk/src/branches.rs` | Điểm xuất phát, trạng thái nhánh và tệp đã đổi của từng cây có agent | Đóng phiên cuối cùng của cây |
 | `src/process.rs` | Kết quả kiểm bản Git và cấu hình driver đã đọc của từng repo | Tệp cấu hình Git đổi thì đọc lại |

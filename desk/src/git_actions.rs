@@ -94,6 +94,49 @@ fn folder_of(selection: &Selection, agents: &AgentRuntime, worktree: &str) -> Re
     git::worktree_inside(&place.root, &place.path)
 }
 
+#[derive(Clone, Copy)]
+struct Reach {
+    files: bool,
+    remote: bool,
+    stashes: bool,
+}
+
+impl Reach {
+    const FILES: Self = Self {
+        files: true,
+        remote: false,
+        stashes: false,
+    };
+
+    const COMMITS: Self = Self {
+        remote: true,
+        ..Self::FILES
+    };
+
+    fn of(action: &GitAction) -> Self {
+        Self {
+            files: !action.only_moves_commits(),
+            remote: !action.uses_stashes(),
+            stashes: action.uses_stashes(),
+        }
+    }
+
+    fn scopes(self, folder: &Path) -> Result<Vec<Scope>> {
+        let mut scopes = Vec::new();
+        if self.files {
+            scopes.push(Scope::worktree(folder));
+        }
+        if self.remote {
+            scopes.push(Scope::remote(folder));
+        }
+        if self.stashes {
+            let trees = git::worktree_membership(folder, ".")?;
+            scopes.push(Scope::stashes(trees.main_tree()));
+        }
+        Ok(scopes)
+    }
+}
+
 async fn write<R: Runtime, T: Send + 'static>(
     command: &'static str,
     app: AppHandle<R>,
@@ -101,12 +144,12 @@ async fn write<R: Runtime, T: Send + 'static>(
     run: impl FnOnce(&Writer<'_>, &PathBuf, &Discards) -> Result<T> + Send + 'static,
 ) -> Answer<T> {
     let shown = command.replace('_', " ");
-    write_as(command, (shown, false), app, worktree, run).await
+    write_as(command, (shown, Reach::FILES), app, worktree, run).await
 }
 
 async fn write_as<R: Runtime, T: Send + 'static>(
     command: &'static str,
-    (shown, uses_stashes): (String, bool),
+    (shown, reach): (String, Reach),
     app: AppHandle<R>,
     worktree: String,
     run: impl FnOnce(&Writer<'_>, &PathBuf, &Discards) -> Result<T> + Send + 'static,
@@ -116,12 +159,7 @@ async fn write_as<R: Runtime, T: Send + 'static>(
         let folder = folder_of(&app.state::<Selection>(), &agents, &worktree)?;
         let path = agents.registry.path.login().map(|path| ("PATH", path));
         let environment = path.into_iter().collect::<Vec<_>>();
-        let mut scopes = vec![Scope::worktree(&folder)];
-        if uses_stashes {
-            let trees = git::worktree_membership(&folder, ".")?;
-            scopes.push(Scope::stashes(trees.main_tree()));
-        }
-        let turn = agents.turns.take(&shown, scopes)?;
+        let turn = agents.turns.take(&shown, reach.scopes(&folder)?)?;
         let writer = Writer::open(&folder, &environment)?;
         let result = run(&writer, &folder, &app.state::<Discards>());
         drop(turn);
@@ -238,9 +276,17 @@ pub async fn commit_changes<R: Runtime>(
     amend: bool,
     app: AppHandle<R>,
 ) -> Answer<String> {
-    write("commit_changes", app, worktree, move |writer, _, _| {
-        writer.commit(&message, branch.as_deref(), &staged_revision, &picks, amend)
-    })
+    let reach = if amend { Reach::COMMITS } else { Reach::FILES };
+    let turn = ("commit changes".to_owned(), reach);
+    write_as(
+        "commit_changes",
+        turn,
+        app,
+        worktree,
+        move |writer, _, _| {
+            writer.commit(&message, branch.as_deref(), &staged_revision, &picks, amend)
+        },
+    )
     .await
 }
 
@@ -671,7 +717,7 @@ pub async fn run_git_action<R: Runtime>(
     app: AppHandle<R>,
 ) -> Answer<ActionAnswer> {
     let runtime = app.clone();
-    let turn = (action.name(), action.uses_stashes());
+    let turn = (action.name(), Reach::of(&action));
     write_as(
         "run_git_action",
         turn,

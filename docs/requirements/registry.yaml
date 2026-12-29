@@ -655,6 +655,7 @@ requirements:
       - Tệp giống bí mật không nằm trong Stage tất cả. Dòng đã che, dòng chưa rõ tác giả và tệp đoán theo giờ sửa không stage theo agent và được đếm.
       - Push vào nhánh cùng tên trên remote, không vào nhánh khác tên mà nhánh đang theo dõi. Remote có nhiều địa chỉ push thì hiện đủ; địa chỉ đổi sau khi hiện thì từ chối.
       - Push gửi đúng commit đã hiện, kể cả khi agent vừa commit thêm hoặc cây đã đổi nhánh; lịch sử bị viết lại thì từ chối. Outgoing nêu từng commit sắp push và agent của nó, chưa rõ thì ghi chưa rõ. Sync phải pull mà có commit chưa thấy thì dừng trước khi push.
+      - Đang push hoặc fetch vẫn stage, commit và bỏ thay đổi được trong cùng cây.
       - Merge và rebase chỉ lấy tới commit đã hiện của nhánh được chọn; nhánh có commit mới hơn thì nêu số commit chưa lấy, lịch sử bị viết lại thì từ chối.
       - Mỗi việc chỉ chạy khi người dùng bấm, trừ đọc PR và CI theo ADR-0027. Không force push, không reset hard.
       - Dưới tên nhánh hiện PR kèm trạng thái và số check đã đạt; mỗi commit đã push trong Lịch sử có dấu CI. Tự đọc lại khi check đang chạy và cửa sổ đang hiện. Tắt được trong Cài đặt; tắt thì lõi không gọi GitHub.

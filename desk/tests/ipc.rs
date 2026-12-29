@@ -823,6 +823,77 @@ fn nhiều_cây_push_cùng_lúc_thì_mọi_cây_đều_xong_và_có_upstream() {
 }
 
 #[test]
+fn đang_push_thì_vẫn_stage_và_commit_được_còn_amend_và_push_nữa_thì_chờ() {
+    let root = TempDir::new().unwrap();
+    trees_with_remote(root.path(), &["t0"]);
+    let (tree, remote) = (root.path().join("t0"), root.path().join("remote.git"));
+    let [hold, begun] = ["hold", "begun"].map(|name| root.path().join(name));
+    fs::write(&hold, "").unwrap();
+    let hook = root.path().join("repo/.git/hooks/pre-push");
+    let text = format!(
+        "#!/bin/sh\ntouch '{}'\nwhile [ -e '{}' ]; do sleep 0.05; done\n",
+        begun.display(),
+        hold.display()
+    );
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    fs::write(&hook, text).unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    git(&tree, &["commit", "--allow-empty", "-m", "seen"]);
+    let desk = Desk::open(Some(root.path()));
+    let page = desk.app.get_webview_window("main").unwrap();
+    let read = desk
+        .call("read_branches", json!({ "worktree": "t0" }))
+        .unwrap();
+    let to = &read["data"]["push_target"]["addresses"];
+    let commit = read["data"]["outgoing"]["commit"].clone();
+    let push = json!({ "kind": "push", "branch": "t0", "commit": commit, "to": to });
+    let committing = |amend: bool| {
+        let read = desk
+            .call("read_changes", json!({ "worktree": "t0" }))
+            .unwrap();
+        let wanted = json!({
+            "worktree": "t0", "message": "during", "branch": "t0", "picks": [], "amend": amend,
+            "staged_revision": read["data"]["staged_revision"],
+        });
+        desk.call("commit_changes", wanted)
+    };
+    std::thread::scope(|scope| {
+        let sending = scope.spawn(|| act(&page, "t0", push.clone()));
+        let started = Instant::now();
+        while !begun.exists() && started.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        fs::write(tree.join("new.txt"), "new\n").unwrap();
+        let read = desk
+            .call("read_changes", json!({ "worktree": "t0" }))
+            .unwrap();
+        let pick = json!({ "path": "new.txt", "old_path": null, "lines": null, "seen": read["data"]["stamps"]["new.txt"] });
+        let staged = desk.call(
+            "stage_changes",
+            json!({ "worktree": "t0", "picks": [pick] }),
+        );
+        let made = staged.and_then(|_| committing(false));
+        let repeating = scope.spawn(|| act(&page, "t0", push.clone()));
+        let amended = committing(true);
+        let again = repeating.join().unwrap();
+        fs::remove_file(&hold).unwrap();
+        assert_eq!(sending.join().unwrap().unwrap(), json!({ "state": "done" }));
+        made.unwrap();
+        for refused in [amended, again] {
+            let refused = refused.unwrap_err().to_string();
+            assert!(refused.contains("push"), "{refused}");
+            assert!(refused.contains("still running"), "{refused}");
+        }
+    });
+    let sent = Command::new("git")
+        .args(["rev-parse", "refs/heads/t0"])
+        .current_dir(&remote)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(sent.stdout).unwrap().trim(), commit);
+}
+
+#[test]
 fn sync_gặp_commit_chưa_hiện_thì_trả_số_commit_và_không_push() {
     let root = TempDir::new().unwrap();
     trees_with_remote(root.path(), &["t0"]);

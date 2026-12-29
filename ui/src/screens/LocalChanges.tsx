@@ -87,8 +87,8 @@ function Section({ side, entries, state, opened, onOpen, onOpenFile, menu }: { o
       <div className="lc-title">
         <button type="button" className="rv-group" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><b>{TITLES[side]}</b></button>
         {asked === ALL ? <Question onYes={() => discard(droppable)} onNo={() => setAsked(undefined)} /> : <>
-          {!isStaged && <IconButton isDanger label={droppable.length < usual.length ? t("discardAllChangesExceptCountSubmodules", { count: usual.length - droppable.length }) : t("discardAllChanges")} disabled={state.isBusy || droppable.length === 0} onClick={() => setAsked(ALL)}><TrashIcon /></IconButton>}
-          <IconButton label={isStaged ? t("unstageAll") : secret > 0 ? t("stageAllExceptCountFilesThat", { count: secret }) : t("stageAll")} disabled={state.isBusy || usual.length === 0} onClick={() => void move(usual.map(wholePick))}>{isStaged ? <MinusIcon /> : <PlusIcon />}</IconButton>
+          {!isStaged && <IconButton isDanger label={droppable.length < usual.length ? t("discardAllChangesExceptCountSubmodules", { count: usual.length - droppable.length }) : t("discardAllChanges")} disabled={state.isWriting || droppable.length === 0} onClick={() => setAsked(ALL)}><TrashIcon /></IconButton>}
+          <IconButton label={isStaged ? t("unstageAll") : secret > 0 ? t("stageAllExceptCountFilesThat", { count: secret }) : t("stageAll")} disabled={state.isWriting || usual.length === 0} onClick={() => void move(usual.map(wholePick))}>{isStaged ? <MinusIcon /> : <PlusIcon />}</IconButton>
           <em>{count(entries.length)}</em>
         </>}
       </div>
@@ -103,10 +103,10 @@ function Section({ side, entries, state, opened, onOpen, onOpenFile, menu }: { o
               <button type="button" aria-haspopup="dialog" data-tip={entry.path}><FileIcon /><PathName path={entry.path} /></button>
               {untracking === entry.path ? <Question label="git rm --cached" icon={<EyeOffIcon />} onYes={() => { setUntracking(undefined); void state.ignore([entry.path]); }} onNo={() => setUntracking(undefined)} /> : asked === entry.path ? <Question onYes={() => discard([entry])} onNo={() => setAsked(undefined)} /> : <>
                 <span className="lc-actions" onClick={(event) => event.stopPropagation()}>
-                  {canIgnore(entry) && <IconButton label={`Add ${entry.path} to .gitignore`} disabled={state.isBusy} onClick={ignore}><EyeOffIcon /></IconButton>}
+                  {canIgnore(entry) && <IconButton label={`Add ${entry.path} to .gitignore`} disabled={state.isWriting} onClick={ignore}><EyeOffIcon /></IconButton>}
                   {!input.isDeleted && !input.isHidden && !isSubmodule(entry.file) && <IconButton label={`Open File ${entry.path}`} onClick={() => onOpenFile(entry.path)}><OpenFileIcon /></IconButton>}
-                  {input.canDiscard && <IconButton isDanger label={`Discard Changes ${entry.path}`} disabled={state.isBusy} onClick={() => setAsked(entry.path)}><TrashIcon /></IconButton>}
-                  <IconButton label={`${isStaged ? "Unstage" : "Stage"} Changes ${entry.path}`} disabled={state.isBusy} onClick={toggle}>{isStaged ? <MinusIcon /> : <PlusIcon />}</IconButton>
+                  {input.canDiscard && <IconButton isDanger label={`Discard Changes ${entry.path}`} disabled={state.isWriting} onClick={() => setAsked(entry.path)}><TrashIcon /></IconButton>}
+                  <IconButton label={`${isStaged ? "Unstage" : "Stage"} Changes ${entry.path}`} disabled={state.isWriting} onClick={toggle}>{isStaged ? <MinusIcon /> : <PlusIcon />}</IconButton>
                 </span>
                 <EntryMark entry={entry} />
               </>}

@@ -12,6 +12,10 @@ import { t } from "../language";
 
 export type Undoable = { id: number; paths: string[]; isResolve?: boolean } | Restore;
 
+type Needs = "files" | "remote" | "both";
+
+const undoTurn = (last: Undoable | undefined): Needs => (last && "id" in last ? "files" : "both");
+
 interface Remembered {
   message: string;
   unread: string[];
@@ -30,6 +34,7 @@ export interface LocalChangesState {
   entries: ChangeEntry[];
   problem?: string;
   isBusy: boolean;
+  isWriting: boolean;
   message: string;
   onMessage: (message: string) => void;
   isDrafting: boolean;
@@ -64,6 +69,7 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
   const [shown, setShown] = useState<{ worktree: string; data: LocalChanges }>();
   const [refused, setRefused] = useState<string>();
   const [isWriting, setWriting] = useState(false);
+  const [isSending, setSending] = useState(false);
   const [, setTurn] = useState(0);
   const refresh = useRef(() => {});
   refresh.current = () => {
@@ -116,9 +122,10 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     setDrafting(false);
   };
   const known = branches.data ?? (shownBranches?.worktree === worktree ? shownBranches.data : undefined);
-  const write = async (action: () => Promise<unknown>) => {
-    if (isWriting) return false;
-    setWriting(true);
+  const write = async (action: () => Promise<unknown>, needs: Needs = "files") => {
+    if ((needs !== "remote" && isWriting) || (needs !== "files" && isSending)) return false;
+    if (needs !== "remote") setWriting(true);
+    if (needs !== "files") setSending(true);
     setRefused(undefined);
     try {
       await action();
@@ -127,8 +134,11 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
       setRefused(failureReason(error));
       return false;
     } finally {
-      setWriting(false);
-      setDoing(undefined);
+      if (needs !== "remote") setWriting(false);
+      if (needs !== "files") {
+        setSending(false);
+        setDoing(undefined);
+      }
       watchers.get(place)?.forEach((watcher) => watcher());
       onWritten?.();
     }
@@ -144,14 +154,14 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     const restore = answer.state === "done" && known && restoreOf(action, known);
     if (["continue", "skip", "abort"].includes(action.kind)) remember({ undoables: memory.undoables.filter((item) => !("isResolve" in item)) });
     if (restore) remember({ undoables: [...memory.undoables, restore] });
-  });
+  }, action?.kind === "push" || action?.kind === "fetch" ? "remote" : "both");
   const commit = async (picks: ChangePick[] = [], { amend = false, next }: CommitPlan = {}) => {
     let made: string | undefined;
     const isDone = await write(async () => {
       if (!latest?.staged_revision) throw new Error(t("filesStillInConflict"));
       made = await commitChanges(worktree, memory.message, latest.branch, latest.staged_revision, picks, amend);
       remember({ message: "", unread: [] });
-    });
+    }, amend ? "both" : "files");
     if (!isDone || !next) return isDone;
     const own = made && latest?.branch ? { branch: latest.branch, commit: made } : undefined;
     return act(sendTo(next === "sync" ? "sync" : "push", known, own));
@@ -161,7 +171,8 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     data: latest,
     entries,
     problem: refused ?? (failure && failureReason(failure)) ?? (branches.failure && failureReason(branches.failure)),
-    isBusy: isWriting,
+    isBusy: isWriting || isSending,
+    isWriting,
     message: memory.message,
     onMessage: (message) => remember({ message, unread: message ? memory.unread : [] }),
     isDrafting,
@@ -194,7 +205,7 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
       if (!last || !latest) return;
       await ("id" in last ? undoDiscard(worktree, last.id) : runGitAction(worktree, last.action, latest.branch, false));
       remember({ undoables: memory.undoables.slice(0, -1) });
-    }),
+    }, undoTurn(memory.undoables.at(-1))),
     commit,
   };
 }

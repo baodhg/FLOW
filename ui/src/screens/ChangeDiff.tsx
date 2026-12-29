@@ -44,7 +44,7 @@ export function ChangeDiff({ state, opened, onOpen, onClose, bar, children, mode
   const [selection, setSelection] = useState<{ anchor: number; head: number }>();
   const [isAsking, setAsking] = useState(false);
   const [isUntracking, setUntracking] = useState(false);
-  const { entries, data, isBusy } = state;
+  const { entries, data, isWriting: isBusy } = state;
   const at = entries.findIndex(({ key }) => key === opened);
   const entry = entries[at];
   const expansions = useExpansions(state.worktree);
