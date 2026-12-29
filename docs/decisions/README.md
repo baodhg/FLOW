@@ -17,7 +17,7 @@
 | [ADR-0011](ADR-0011-citations-from-quotes.md) | Model chọn dòng, FLOW lấy nguyên văn | Đã chốt |
 | [ADR-0012](ADR-0012-mcp-stdio.md) | Công cụ chỉ đọc qua MCP stdio | Đã chốt |
 | [ADR-0013](ADR-0013-personal-settings-file.md) | Cài đặt cá nhân nằm trong một tệp ngoài repo | Đã chốt |
-| [ADR-0014](ADR-0014-tauri-desk-workspace.md) | Desk dùng Tauri, mở mốc không gian làm việc song song M2 | Đã chốt |
+| [ADR-0014](ADR-0014-tauri-desk-workspace.md) | Desk dùng Tauri, mở mốc không gian làm việc song song M2 | Đã thay thế một phần |
 | [ADR-0015](ADR-0015-unsafe-only-in-quit-crate.md) | Chỉ crate `quit` được dùng `unsafe`, để hỏi trước khi macOS thoát Desk | Đã chốt |
 | [ADR-0016](ADR-0016-desk-agent-companions.md) | Desk đọc và ghi quanh agent theo lệnh người dùng | Đã chốt |
 | [ADR-0017](ADR-0017-versioning-and-releases.md) | Đánh số phiên bản và phát hành | Đã chốt |
@@ -30,5 +30,6 @@
 | [ADR-0025](ADR-0025-local-agents-in-sandbox.md) | M4 là agent dùng model tại máy chạy trong Desk, có sandbox | Đã chốt |
 | [ADR-0026](ADR-0026-git-actions-on-click.md) | Desk ghi Git và nối remote khi người dùng bấm | Đã chốt |
 | [ADR-0027](ADR-0027-watch-pull-requests.md) | Desk tự đọc PR và CI của nhánh đang xem | Đã chốt |
+| [ADR-0028](ADR-0028-session-host.md) | Agent và terminal chạy trong tiến trình giữ phiên, sống qua lần thoát Desk | Đã chốt |
 
 Thêm ADR: lấy số kế tiếp, giữ các mục Bối cảnh, Quyết định, Hệ quả, thêm một dòng vào bảng này. Thay một quyết định thì viết ADR mới và đổi trạng thái bản cũ thành `Đã thay thế`.
