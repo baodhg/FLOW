@@ -162,7 +162,7 @@ function FileGroup({ name, files, row }: { name: string; files: ConflictFile[]; 
 function FileRow({ file, sides, agents, isOpen, onOpen }: { file: ConflictFile; sides: SideAgents | undefined; agents: Peer[]; isOpen: boolean; onOpen: () => void }) {
   return (
     <li className="rv-file lc-file" aria-current={isOpen || undefined} onClick={onOpen}>
-      <button type="button" data-tip={file.path}><FileIcon /><PathName path={file.path} /></button>
+      <button type="button" data-tip={file.path}><FileIcon path={file.path} /><PathName path={file.path} /></button>
       {sides && !file.is_resolved && <span className="cf-sides"><Agents ids={sides.current} agents={agents} isShort />{sides.current.length > 0 && sides.incoming.length > 0 && <i>×</i>}<Agents ids={sides.incoming} agents={agents} isShort /></span>}
       {file.is_resolved ? <span className="cf-done" role="img" aria-label={t("conflictResolved")}><CheckIcon /></span> : <ConflictMark state={file.state} />}
     </li>

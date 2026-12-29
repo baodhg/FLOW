@@ -146,6 +146,7 @@ Người dùng duyệt ngày 2026-12-25. Đi theo REQ-035.
 #### Khung bên phải
 
 - **Màu icon tệp:** chỗ nào có chữ trạng thái Git thì icon tệp cùng màu với chữ: A và U xanh lá, M vàng, D đỏ, R xanh ngọc. Tệp không đổi thì icon xám. Icon và chữ dùng chung một quy tắc màu.
+- **Hình icon tệp:** theo loại tệp như VS Code, từ bộ Seti đóng gói sẵn, luôn một màu. Tệp không nhận ra loại thì dùng hình tờ giấy. Đi theo REQ-052.
 - **Tệp:** cây thư mục, chữ cái git ở mép phải, thư mục chứa thay đổi có chấm. Mục không đọc hiện mờ, tooltip nêu lý do; mục không liệt kê được đếm ở nhãn "Không hiện".
 - **Tìm mã:** xem [Tìm mã](#tìm-mã).
 - **Thay đổi:** nhánh và gốc so sánh, tổng `+x −y`, danh sách tệp. Nhóm "Nhánh" ở trên cùng chỉ hiện sẵn nhánh mới hoặc đã đổi mà cây này đã đi qua theo reflog, tính từ lúc agent bắt đầu. Nhánh mới hoặc đã đổi mà cây chưa đi qua nằm trong mục "Khác", thu gọn và có đếm số. Bấm một nhánh thì mở diff của nhánh đó. Bấm một tệp thì diff cuộn tới tệp đó. "Không hiện" gập được, nêu tên từng tệp kèm lý do.

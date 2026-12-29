@@ -256,7 +256,7 @@ export function SessionDiff({ source, entries, opened: chosen, onOpen, onClose, 
         <section className="sd-file" aria-label={row?.path ?? t("files")}>
           {row && status && <header>
             <StatusLetter file={{ status: status.status, old_path: current?.file?.old_path ?? null }} />
-            <FileIcon status={status.status} />
+            <FileIcon path={row.path} status={status.status} />
             <span className="sd-path"><PathName path={row.path} /></span>
             {guess && <span className="ws-guess" role="img" aria-label={guess} data-tip={guess} />}
             {problem && <span className="rv-warn" data-tip={problemText(problem)}>{t("notFullyVerified")}</span>}

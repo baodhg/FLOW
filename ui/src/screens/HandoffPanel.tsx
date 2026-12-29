@@ -99,7 +99,7 @@ function Checkpoint({ origin, treeId, choices, status: branchStatus, onOpen, onC
           ))}
         </dl>
         {record.attempts.length > 0 && <details><summary>{t("countAttempts", { count: record.attempts.length })}</summary><p>{record.attempts.join("\n")}</p></details>}
-        <div className="ho-files">{record.files.map((name, index) => <code key={index}><FileIcon />{name}</code>)}</div>
+        <div className="ho-files">{record.files.map((name, index) => <code key={index}><FileIcon path={name} />{name}</code>)}</div>
       </div>
       <footer>
         {receipt && <span role="status">{t("sent")} <AgentBrandIcon family={receipt.family} /><b>{receipt.name} {sessionNumber(receipt.id)}</b>{receipt.provider}</span>}

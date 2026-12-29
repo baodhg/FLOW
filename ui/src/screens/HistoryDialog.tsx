@@ -168,7 +168,7 @@ function CommitPane({ commit, agents, credit, state, mode, onAct, onPath }: { co
         {visible.map((file) => <CommitFile key={file.file.path} review={file} commit={commit.id} expansions={expansions} mode={mode} onPath={onPath} />)}
         {omitted.map((item) => isImage(item) ? <CommitImage key={item.path} path={item.path} status={item.status} worktree={state.worktree} commit={commit.id} parent={parents[0]} mode={mode} onPath={onPath} /> :
           <div key={item.path} className="hd-file">
-            {hidden.waiting.includes(item) ? <button type="button" aria-expanded={false} aria-busy={hidden.isLoading(item.path)} data-tip={omittedTip(item)} onClick={() => hidden.load(item.path)}><ChevronDownIcon /><FileIcon status={item.status} /><PathName path={item.path} /></button> : <><FileIcon status={item.status} /><PathName path={item.path} /></>}
+            {hidden.waiting.includes(item) ? <button type="button" aria-expanded={false} aria-busy={hidden.isLoading(item.path)} data-tip={omittedTip(item)} onClick={() => hidden.load(item.path)}><ChevronDownIcon /><FileIcon path={item.path} status={item.status} /><PathName path={item.path} /></button> : <><FileIcon path={item.path} status={item.status} /><PathName path={item.path} /></>}
             <i /><OmittedMark item={item} />
           </div>)}
       </div>
@@ -181,7 +181,7 @@ function CommitImage({ path, status, worktree, commit, parent, mode, onPath }: {
   return (
     <section aria-label={path}>
       <div className="hd-file">
-        <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><FileIcon status={status} /><PathName path={path} /></button>
+        <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><FileIcon path={path} status={status} /><PathName path={path} /></button>
         <i />
         <IconButton label={t("historyOfPath", { path })} onClick={() => onPath(path)}><ClockIcon /></IconButton>
       </div>
@@ -196,7 +196,7 @@ function CommitFile({ review, commit, expansions, mode, onPath }: { review: Retu
   return (
     <section aria-label={file.path}>
       <div className="hd-file">
-        <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><StatusLetter file={file} /><FileIcon status={file.status} /><PathName path={file.path} /></button>
+        <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><StatusLetter file={file} /><FileIcon path={file.path} status={file.status} /><PathName path={file.path} /></button>
         <i />
         <LineCounts added={added} removed={removed} />
         <IconButton label={t("historyOfPath", { path: file.path })} onClick={() => onPath(file.path)}><ClockIcon /></IconButton>

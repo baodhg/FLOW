@@ -24,6 +24,7 @@ await build({
   plugins: [xtermWithFrozenPrototype],
 });
 for (const page of ["index.html", "resources.html"]) await cp(at(page), at(`dist/${page}`));
+await cp(at("src/kit/seti/LICENSE.txt"), at("dist/seti-LICENSE.txt"));
 for (const name of await readdir(at(fonts))) {
   if (name.endsWith("-OFL.txt")) await cp(at(`${fonts}/${name}`), at(`dist/fonts/${name}`));
 }

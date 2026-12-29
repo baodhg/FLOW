@@ -481,7 +481,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     if (tab.kind === "diff") return { icon: <DiffIcon />, name: branchOf(tab.worktree), groupedName: "Diff", tip: `Diff ${branchOf(tab.worktree)}` };
     if (tab.kind === "file") {
       const { name, folder: inside } = placeLabel(tab.worktree, tab.path);
-      return { icon: <FileIcon />, name: tab.revision ? `${name} (${tab.revision})` : name, tip: [branchOf(tab.worktree), [inside, name].filter(Boolean).join("/")].join("\n") };
+      return { icon: <FileIcon path={tab.path} />, name: tab.revision ? `${name} (${tab.revision})` : name, tip: [branchOf(tab.worktree), [inside, name].filter(Boolean).join("/")].join("\n") };
     }
     if (tab.kind === "history") {
       const title = pastTitles.get(tab.session) || t("pastSessions");

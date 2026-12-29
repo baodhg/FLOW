@@ -713,3 +713,17 @@ requirements:
       - Tiến trình MCP chỉ chạy hai lệnh Git đọc cố định; client không chọn được lệnh.
       - "Chưa có: người dùng gửi thử một yêu cầu có ngữ cảnh vào agent thật trên Desk macOS."
     evidence: [src/context_source.rs, src/mcp_tools.rs, tests/mcp.rs, ui/src/contextFreshness.ts, ui/src/contextFreshness.test.ts, ui/src/contextOrigin.ts, ui/src/contextOrigin.test.ts, ui/src/screens/StaleContexts.tsx, ui/src/screens/AgentRequest.tsx, ui/src/screens/agentWorkflowScreens.test.ts]
+
+  - id: REQ-052
+    title: Icon tệp có hình theo loại tệp và màu theo trạng thái Git
+    decision: agreed
+    source: "Người dùng ngày 2026-12-30: muốn icon tệp như extension của VS Code và icon cùng màu với chữ A, D, M; cùng ngày chọn đóng gói sẵn bộ Seti thay vì nhập theme hay cửa hàng extension. Điều kiện nhận do agent đề xuất"
+    milestone: later
+    delivery: partial
+    acceptance:
+      - Chỗ nào có chữ trạng thái Git thì icon tệp cùng màu với chữ, kể cả tệp ẩn diff. Tệp không đổi thì icon xám.
+      - Hình chọn theo tên tệp, rồi đuôi dài nhất, rồi đầu tên như `Dockerfile.dev`. Không nhận ra loại thì dùng hình chung.
+      - Cây Tệp, mọi danh sách thay đổi, đầu khung diff, xung đột, nhận xét PR, bàn giao, Go to và tab tệp dùng cùng một cách chọn hình.
+      - Bộ hình nằm trong ứng dụng kèm giấy phép MIT. Không tải từ mạng, không chạy mã của extension.
+      - "Chưa có: nhập icon theme khác, cửa hàng extension, hình riêng cho từng thư mục, người dùng nghiệm thu trên Desk macOS."
+    evidence: [ui/src/kit/icons.tsx, ui/src/kit/fileTypes.ts, ui/src/fileTypeIcon.test.ts, ui/src/screens/fileIconColors.test.ts, ui/src/screens/review.css]

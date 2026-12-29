@@ -41,7 +41,7 @@ function ChangeRow({ file, others, onOpen }: { file: ChangedFile; others: string
     <li>
       <button type="button" className="ac-file" data-tip={tip} data-tip-side="right" onClick={onOpen}>
         <StatusLetter file={{ status: file.status, old_path: null }} />
-        <FileIcon status={file.status} />
+        <FileIcon path={file.path} status={file.status} />
         <PathName path={file.path} />
         {others.length > 0 && (
           <em role="img" aria-label={together}>

@@ -140,7 +140,7 @@ export function ChangeDiff({ state, opened, onOpen, onClose, bar, children, mode
         <section className="sd-file" aria-label={entry?.path ?? t("files")}>
           {entry && <header>
             {source ? <StatusLetter file={source} /> : entry.omitted?.status && <StatusLetter file={{ status: entry.omitted.status, old_path: null }} />}
-            <FileIcon status={(source ?? entry.omitted)?.status} />
+            <FileIcon path={entry.path} status={(source ?? entry.omitted)?.status} />
             <span className="sd-path"><PathName path={entry.path} /></span>
             <i />
             {file && <LineCounts added={file.added} removed={file.removed} />}

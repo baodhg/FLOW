@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { fileTypeOf, shapes } from "./fileTypes";
 
 function Icon({ children, size, status }: { children: ReactNode; size?: number; status?: string | null }) {
   return (
@@ -245,11 +246,12 @@ export const LockIcon = () => (
   </Icon>
 );
 
-export const FileIcon = ({ status }: { status?: string | null }) => (
-  <Icon status={status}>
-    <path d="M6 3.5h5.5l4 4v7.5a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 15V5A1.5 1.5 0 0 1 6 3.5zM11.5 3.5v4h4" />
-  </Icon>
-);
+export function FileIcon({ path = "", status }: { path?: string; status?: string | null }) {
+  const type = fileTypeOf(path);
+  const shape = type && shapes[type];
+  if (!shape) return <Icon status={status}><path d="M6 3.5h5.5l4 4v7.5a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 15V5A1.5 1.5 0 0 1 6 3.5zM11.5 3.5v4h4" /></Icon>;
+  return <svg className="fl-icon fl-file-type" viewBox={shape.box} data-status={status ?? undefined} aria-hidden="true"><path d={shape.path} /></svg>;
+}
 
 export const UndoIcon = () => (
   <Icon>

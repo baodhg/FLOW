@@ -100,7 +100,7 @@ function Section({ side, entries, state, opened, onOpen, onOpenFile, menu }: { o
             const toggle = () => void move([wholePick(entry)]);
             return <li key={entry.key} className="rv-file lc-file" aria-current={entry.key === opened || undefined} onClick={() => onOpen(entry.key)}
               onContextMenu={(event) => menu(event, entry.path, input, { "open-changes": () => onOpen(entry.key), discard: () => setAsked(entry.path), stage: toggle, unstage: toggle, ignore })}>
-              <button type="button" aria-haspopup="dialog" data-tip={entry.path}><FileIcon status={(entry.file ?? entry.omitted)?.status} /><PathName path={entry.path} /></button>
+              <button type="button" aria-haspopup="dialog" data-tip={entry.path}><FileIcon path={entry.path} status={(entry.file ?? entry.omitted)?.status} /><PathName path={entry.path} /></button>
               {untracking === entry.path ? <Question label="git rm --cached" icon={<EyeOffIcon />} onYes={() => { setUntracking(undefined); void state.ignore([entry.path]); }} onNo={() => setUntracking(undefined)} /> : asked === entry.path ? <Question onYes={() => discard([entry])} onNo={() => setAsked(undefined)} /> : <>
                 <span className="lc-actions" onClick={(event) => event.stopPropagation()}>
                   {canIgnore(entry) && <IconButton label={`Add ${entry.path} to .gitignore`} disabled={state.isWriting} onClick={ignore}><EyeOffIcon /></IconButton>}

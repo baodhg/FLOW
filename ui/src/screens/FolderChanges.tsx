@@ -52,7 +52,7 @@ export function FolderChanges({ name, worktree, sessions, since, onOpen }: Folde
           <li key={row.path}>
             <button type="button" data-tip={row.path} onClick={() => onOpen(row.path)}>
               <StatusLetter file={{ status: row.status, old_path: null }} />
-              <FileIcon status={row.status} />
+              <FileIcon path={row.path} status={row.status} />
               <span className="ws-folder-path">
                 <PathName path={row.path} />
               </span>
