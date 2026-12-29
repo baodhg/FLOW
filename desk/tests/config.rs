@@ -110,6 +110,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-unstage-changes",
                 "allow-discard-changes",
                 "allow-undo-discard",
+                "allow-read-commit-agents",
                 "allow-read-conflicts",
                 "allow-read-conflict",
                 "allow-resolve-conflict",

@@ -4,7 +4,7 @@
 .lc-conflict { flex: none; color: var(--fl-fail); font: 600 11.5px/1 var(--fl-font-code); }
 .cf-done { flex: none; color: var(--fl-pass); }
 .cf-done svg { width: 14px; height: 14px; }
-.cf-sides, .cf-agent { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.cf-sides { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
 .cf-sides > i { color: var(--fl-muted); font-style: normal; }
 .cf-place { flex: none; color: var(--fl-muted); font-size: 12.5px; }
 .cf-frame .sd-list .rv-file[aria-current] { background: linear-gradient(180deg, var(--fl-surface-top), var(--fl-surface)); box-shadow: var(--fl-raised); }

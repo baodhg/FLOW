@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use flow_local::git_history::{
-    FileVersion, blame, commit_detail, file_diff, file_on_disk, file_version, history,
+    FileVersion, added_lines, blame, commit_detail, file_diff, file_on_disk, file_version, history,
     image_version,
 };
 use tempfile::TempDir;
@@ -404,4 +404,39 @@ fn diff_mở_riêng_đọc_tới_một_megabyte_và_nêu_phần_không_đọc_đ
     write(".gitignore", "pnpm-lock.yaml\n");
     write("pnpm-lock.yaml", "a\n");
     assert!(file_version(&repo.root, "pnpm-lock.yaml", &FileVersion::Worktree).is_err());
+}
+
+#[test]
+fn số_dòng_mỗi_commit_thêm_vào_kể_cả_khi_nội_dung_giống_đầu_tệp_diff() {
+    let repo = Repo::new();
+    let first = repo.commit("src/a b.ts", "một\nhai\nba\n", "một");
+    let second = repo.commit("src/a b.ts", "một\n++ b/giả\nba\nbốn\n", "hai");
+    repo.git(&["rm", "-q", "src/a b.ts"]);
+    let gone = repo.commit("đ.ts", "x", "ba");
+    let ids = [first.clone(), second.clone(), gone.clone()];
+    let found = added_lines(&repo.root, &ids).unwrap();
+    let of = |commit: &str, path: &str| {
+        let found = found.iter().find(|item| item.commit == commit).unwrap();
+        assert!(found.committed_at > 0);
+        let lines = found.files.as_ref().unwrap().get(path).cloned();
+        lines.map(|lines| lines.map(|lines| lines.into_iter().collect::<Vec<_>>()))
+    };
+    assert_eq!(of(&first, "src/a b.ts"), Some(Some(vec![1, 2, 3])));
+    assert_eq!(of(&second, "src/a b.ts"), Some(Some(vec![2, 4])));
+    assert_eq!(of(&gone, "src/a b.ts"), Some(None));
+    assert_eq!(of(&gone, "đ.ts"), Some(Some(vec![1])));
+    assert!(added_lines(&repo.root, &["--all".to_owned()]).is_err());
+}
+
+#[test]
+fn commit_có_diff_quá_lớn_được_nêu_riêng_và_không_làm_hỏng_commit_khác() {
+    let repo = Repo::new();
+    let small = repo.commit("a.ts", "một\n", "nhỏ");
+    let large = repo.commit("b.ts", &"dòng rất dài\n".repeat(120_000), "lớn");
+    let found = added_lines(&repo.root, &[large.clone(), small.clone()]).unwrap();
+    let is_read = |commit: &str| {
+        let found = found.iter().find(|item| item.commit == commit).unwrap();
+        found.files.is_some()
+    };
+    assert!(is_read(&small) && !is_read(&large));
 }

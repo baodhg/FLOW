@@ -15,6 +15,7 @@ import { PullRow } from "./PullParts";
 import { Question } from "./Question";
 import { PathName } from "./ReviewFiles";
 import type { LocalChangesState } from "./useLocalChanges";
+import type { Peer } from "../sessionDiff";
 import type { OwnCommit } from "./useOwnCommit";
 import { usePullWatch } from "./usePullWatch";
 import "./localChanges.css";
@@ -31,6 +32,7 @@ export type Tool = BranchPurpose | "stash" | "history" | "pull_request";
 interface Props {
   state: LocalChangesState;
   own?: OwnCommit;
+  agents: Peer[];
   mode: DiffMode;
   onMode: (mode: DiffMode) => void;
   onConflict: (path: string) => void;
@@ -38,7 +40,7 @@ interface Props {
   onTool: (tool: Tool | undefined) => void;
 }
 
-export function GitHead({ state, own, mode, onMode, onConflict, tool, onTool }: Props) {
+export function GitHead({ state, own, agents, mode, onMode, onConflict, tool, onTool }: Props) {
   const commitAll = async ({ commitAll: commit, plan }: OwnCommit) => {
     if (await commit() && plan?.next === "pull_request") onTool("pull_request");
   };
@@ -51,7 +53,7 @@ export function GitHead({ state, own, mode, onMode, onConflict, tool, onTool }: 
     <>
       <CommitBox state={state} own={own} tool={tool} onTool={onTool} />
       {tool === "stash" && <StashForm onStash={(message) => act({ kind: "stash", message })} onClose={() => onTool(undefined)} />}
-      {tool === "history" && <HistoryDialog state={state} mode={mode} onMode={onMode} onAct={act} onClose={() => onTool(undefined)} />}
+      {tool === "history" && <HistoryDialog state={state} agents={agents} mode={mode} onMode={onMode} onAct={act} onClose={() => onTool(undefined)} />}
       {tool === "pull_request" && branches?.push_target && <PullDialog state={state} place={remotePlace(branches.push_target.address)} onClose={() => onTool(undefined)} />}
       {tool && tool !== "stash" && tool !== "history" && tool !== "pull_request" && branches && <BranchPicker key={tool} branches={branches} current={data?.branch ?? null} purpose={tool} onPick={act} onClose={() => onTool(undefined)} />}
       <Waiting state={state} />

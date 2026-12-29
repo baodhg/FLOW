@@ -946,7 +946,7 @@ fn header_path(names: &str) -> Option<String> {
     (second.strip_prefix("b/") == Some(first.as_str())).then_some(first)
 }
 
-fn unquote(name: &str) -> Option<String> {
+pub(crate) fn unquote(name: &str) -> Option<String> {
     let Some(inner) = name
         .strip_prefix('"')
         .and_then(|name| name.strip_suffix('"'))

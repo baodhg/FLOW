@@ -363,6 +363,12 @@ export interface LocalChanges {
   secrets: { path: string; is_tracked: boolean }[];
 }
 
+export interface CommitAgents {
+  commit: string;
+  agents: number[];
+  is_read: boolean;
+}
+
 export interface ConflictEnd {
   branch: string | null;
   commit: string | null;
@@ -764,6 +770,7 @@ interface Commands extends McpCommands, UsageCommands {
   unstage_changes: { input: { worktree: string; picks: ChangePick[] }; output: null };
   discard_changes: { input: { worktree: string; picks: ChangePick[] }; output: number };
   ignore_files: { input: { worktree: string; paths: string[] }; output: null };
+  read_commit_agents: { input: { worktree: string; commits: string[] }; output: Success<CommitAgents[]> };
   read_conflicts: { input: { worktree: string }; output: Success<ShownConflicts> };
   read_conflict: { input: { worktree: string; path: string }; output: Success<ShownConflict> };
   resolve_conflict: { input: { worktree: string; path: string; revision: string; solution: Solution }; output: number };
@@ -851,6 +858,7 @@ export const stageChanges = (worktree: string, picks: ChangePick[]) => call("sta
 export const unstageChanges = (worktree: string, picks: ChangePick[]) => call("unstage_changes", { worktree, picks });
 export const discardChanges = (worktree: string, picks: ChangePick[]) => call("discard_changes", { worktree, picks });
 export const ignoreFiles = (worktree: string, paths: string[]) => call("ignore_files", { worktree, paths });
+export const readCommitAgents = (worktree: string, commits: string[]) => call("read_commit_agents", { worktree, commits });
 export const readConflicts = (worktree: string) => call("read_conflicts", { worktree });
 export const readConflict = (worktree: string, path: string) => call("read_conflict", { worktree, path });
 export const resolveConflict = (worktree: string, path: string, revision: string, solution: Solution) => call("resolve_conflict", { worktree, path, revision, solution });

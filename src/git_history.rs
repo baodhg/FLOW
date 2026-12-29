@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, ErrorCode, Result, require};
-use crate::git::{DiffReport, OmittedFile, diff_between, diff_of, read};
+use crate::git::{DiffReport, OmittedFile, diff_between, diff_of, read, unquote};
 use crate::process::{EMPTY_TREE, run_git, run_git_as_user};
 use crate::workspace::{
     REDACTED, diff_skip_reason, is_config_path, read_file, read_new_text, secret_lines,
@@ -121,6 +121,147 @@ pub fn history(
     let has_more = commits.len() > limit;
     commits.truncate(limit);
     Ok(History { commits, has_more })
+}
+
+pub fn branches_with(worktree: &Path, commit: &str) -> Result<Vec<String>> {
+    full_id(commit)?;
+    let place = format!("--contains={commit}");
+    let args = [
+        "for-each-ref",
+        "--format=%(refname:lstrip=2)",
+        &place,
+        "refs/heads",
+    ];
+    Ok(read(worktree, &args)?.lines().map(str::to_owned).collect())
+}
+
+#[derive(Clone, Debug)]
+pub struct AddedLines {
+    pub commit: String,
+    pub committed_at: u64,
+    pub files: Option<BTreeMap<String, Option<BTreeSet<usize>>>>,
+}
+
+const COMMITS_AT_ONCE: usize = 25;
+
+pub fn added_lines(worktree: &Path, commits: &[String]) -> Result<Vec<AddedLines>> {
+    require(
+        commits.len() <= MAX_COMMITS,
+        ErrorCode::InvalidArgument,
+        || format!("at most {MAX_COMMITS} commits can be read"),
+    )?;
+    for commit in commits {
+        full_id(commit)?;
+    }
+    let mut found = Vec::new();
+    for chunk in commits.chunks(COMMITS_AT_ONCE) {
+        if let Some(read) = read_added(worktree, chunk, true)? {
+            found.extend(read);
+            continue;
+        }
+        for commit in chunk {
+            let alone = std::slice::from_ref(commit);
+            let read = match read_added(worktree, alone, true)? {
+                Some(read) => read,
+                None => read_added(worktree, alone, false)?.unwrap_or_default(),
+            };
+            found.extend(read);
+        }
+    }
+    Ok(found)
+}
+
+fn read_added(
+    worktree: &Path,
+    commits: &[String],
+    has_diff: bool,
+) -> Result<Option<Vec<AddedLines>>> {
+    let mut args = vec![
+        "-c",
+        "core.quotePath=false",
+        "log",
+        "--no-walk=unsorted",
+        "--no-show-signature",
+        "--format=%x1e%H%x1f%ct",
+    ];
+    if has_diff {
+        args.extend([
+            "--patch",
+            "--unified=0",
+            "--no-renames",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+        ]);
+    } else {
+        args.push("--no-patch");
+    }
+    args.extend(commits.iter().map(String::as_str));
+    args.push("--");
+    let done = run_git(&args, worktree, BLAME_LIMIT)
+        .map_err(|error| Error::new(ErrorCode::WorkspaceUnreadable, error.to_string()))?;
+    if done.stdout_truncated {
+        return Ok(None);
+    }
+    require(done.success, ErrorCode::WorkspaceUnreadable, || {
+        done.stderr.trim().to_owned()
+    })?;
+    let commits = done.stdout.split('\u{1e}').skip(1);
+    Ok(Some(
+        commits
+            .filter_map(|text| parse_added(text, has_diff))
+            .collect(),
+    ))
+}
+
+fn parse_added(text: &str, has_diff: bool) -> Option<AddedLines> {
+    let (head, body) = text.split_once('\n').unwrap_or((text, ""));
+    let (commit, time) = head.split_once(FIELD)?;
+    let mut files = BTreeMap::new();
+    let mut path = String::new();
+    let mut lines = body.split('\n');
+    while let Some(line) = lines.next() {
+        if let Some(name) = line.strip_prefix("--- ") {
+            path = side_path(name, "a/").unwrap_or_default();
+        } else if let Some(name) = line.strip_prefix("+++ ") {
+            if let Some(name) = side_path(name, "b/") {
+                path = name;
+                files.insert(path.clone(), Some(BTreeSet::new()));
+            } else {
+                files.insert(path.clone(), None);
+            }
+        } else if line.starts_with("@@ ") {
+            let mut ranges = line.split(' ').skip(1).map(|range| {
+                let (first, count) = range[1..].split_once(',').unwrap_or((&range[1..], "1"));
+                let number = |text: &str| text.parse::<usize>().unwrap_or_default();
+                (number(first), number(count))
+            });
+            let (_, removed) = ranges.next()?;
+            let (first, added) = ranges.next()?;
+            if let Some(Some(known)) = files.get_mut(&path) {
+                known.extend(first..first + added);
+            }
+            let mut left = removed + added;
+            while left > 0 {
+                left -= usize::from(!lines.next()?.starts_with('\\'));
+            }
+        }
+    }
+    Some(AddedLines {
+        commit: commit.to_owned(),
+        committed_at: time.parse().ok()?,
+        files: has_diff.then_some(files),
+    })
+}
+
+fn side_path(name: &str, prefix: &str) -> Option<String> {
+    let name = name.trim_end_matches('\t');
+    unquote(name)
+        .unwrap_or_else(|| name.to_owned())
+        .strip_prefix(prefix)
+        .map(str::to_owned)
 }
 
 pub fn commit_detail(
@@ -456,6 +597,14 @@ fn plain_path(path: &str) -> Result<()> {
     )
 }
 
+fn full_id(commit: &str) -> Result<()> {
+    require(
+        commit.len() >= 40 && commit.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        ErrorCode::InvalidArgument,
+        || format!("{commit:?} is not a full commit id"),
+    )
+}
+
 pub(crate) fn commit_id(worktree: &Path, commit: &str) -> Result<String> {
     let refuse = || {
         Error::new(
@@ -463,11 +612,7 @@ pub(crate) fn commit_id(worktree: &Path, commit: &str) -> Result<String> {
             format!("{commit:?} is not a commit of this repository"),
         )
     };
-    require(
-        commit.len() >= 40 && commit.bytes().all(|byte| byte.is_ascii_hexdigit()),
-        ErrorCode::InvalidArgument,
-        || format!("{commit:?} is not a full commit id"),
-    )?;
+    full_id(commit)?;
     let object = format!("{commit}^{{commit}}");
     let found = read(worktree, &["rev-parse", "--verify", "--quiet", &object]);
     Ok(found.map_err(|_| refuse())?.trim_end().to_owned())

@@ -530,6 +530,12 @@ impl Journal {
             .contains_key(&(target.tree, target.path.to_owned()))
     }
 
+    pub(crate) fn edited_paths(&self) -> impl Iterator<Item = &str> {
+        self.live()
+            .filter(|(_, entry)| entry.operation.session != OUTSIDE)
+            .map(|(_, entry)| entry.path.as_str())
+    }
+
     pub(crate) fn editors(&self, target: Target<'_>) -> BTreeSet<u64> {
         self.live()
             .map(|(_, entry)| entry)

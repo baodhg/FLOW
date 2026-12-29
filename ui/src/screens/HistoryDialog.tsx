@@ -4,13 +4,15 @@ import { createPortal } from "react-dom";
 import { copyText } from "../clipboard";
 import { commitGraph } from "../commitGraph";
 import type { GraphRow } from "../commitGraph";
-import { failureReason, readCommit, readHistory } from "../core";
-import type { Commit, GitAction } from "../core";
+import { failureReason, readCommit, readCommitAgents, readHistory } from "../core";
+import type { Commit, CommitAgents, GitAction } from "../core";
 import { isImage } from "../diffKinds";
 import { omittedTip } from "../omitted";
 import { count, exactTime, shortAge } from "../format";
 import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CopyIcon, DiffView, IconButton, InlineIcon, PlusIcon, SegmentedControl, SplitIcon, UndoIcon, WrapIcon } from "../kit";
 import type { DiffMode } from "../kit";
+import type { Peer } from "../sessionDiff";
+import { Agents } from "./Agents";
 import { ImageDiff } from "./ImageDiff";
 import { Question } from "./Question";
 import { LineCounts, OmittedMark, PathName, StatusLetter } from "./ReviewFiles";
@@ -35,6 +37,7 @@ const NO_CARDS = new Map();
 
 interface Props {
   state: LocalChangesState;
+  agents?: Peer[];
   mode: DiffMode;
   onMode: (mode: DiffMode) => void;
   onAct?: (action: GitAction) => void;
@@ -42,7 +45,7 @@ interface Props {
   start?: { path: string; commit: Commit };
 }
 
-export function HistoryDialog({ state, mode, onMode, onAct, onClose, start }: Props) {
+export function HistoryDialog({ state, agents = [], mode, onMode, onAct, onClose, start }: Props) {
   const { worktree, data } = state;
   const dialog = useRef<HTMLDialogElement>(null);
   const [scope, setScope] = useState<"here" | "all">("here");
@@ -55,6 +58,9 @@ export function HistoryDialog({ state, mode, onMode, onAct, onClose, start }: Pr
   if (found.data && found.data !== kept) setKept(found.data);
   const commits = kept?.commits ?? [];
   const { value: states, failure } = useCommitChecks(state, commits);
+  const ids = commits.map(({ id }) => id).join(" ");
+  const credits = useAnswer(useCallback(() => readCommitAgents(worktree, ids ? ids.split(" ") : []), [worktree, ids]));
+  const credit = useMemo(() => new Map(credits.data?.map((item) => [item.commit, item])), [credits.data]);
   const graph = useMemo(() => (path ? undefined : commitGraph(commits)), [commits, path]);
   const width = Math.max(0, ...(graph ?? []).map((row) => row.width));
   const listed = commits.findIndex(({ id }) => id === picked);
@@ -91,7 +97,7 @@ export function HistoryDialog({ state, mode, onMode, onAct, onClose, start }: Pr
           <IconButton label="Đóng" shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
         </header>
         <nav className="sd-list hd-list" aria-label="Commit" aria-busy={found.isBusy}>
-          {found.failure && <p className="lc-problem" role="alert">{failureReason(found.failure)}</p>}
+          {(found.failure ?? credits.failure) && <p className="lc-problem" role="alert">{failureReason(found.failure ?? credits.failure)}</p>}
           {commits.map((item, index) => (
             <button key={item.id} type="button" className="hd-commit" aria-current={item === commit || undefined} onClick={() => setPicked(item.id)}>
               {graph && <Lanes row={graph[index]!} width={width} />}
@@ -99,20 +105,26 @@ export function HistoryDialog({ state, mode, onMode, onAct, onClose, start }: Pr
                 <b data-tip-overflow="">{item.subject}</b>
                 <small>{item.refs.map((name) => <em key={name}>{name}</em>)}<span>{item.author}</span><time data-tip={exactTime(item.authored_at * 1000)}>{shortAge(item.authored_at * 1000)}</time></small>
               </span>
+              <Credit found={credit.get(item.id)} agents={agents} isShort />
               {states?.has(item.id) && <CheckMark state={states.get(item.id)!} />}
             </button>
           ))}
           {kept && commits.length === 0 && <p className="lc-empty">Chưa có commit</p>}
           {kept?.has_more && (limit < MAX ? <Button icon={<ChevronDownIcon />} disabled={found.isBusy} onClick={() => setLimit(limit + PAGE)}>Xem thêm</Button> : <p className="lc-empty">Chỉ hiện {count(MAX)} commit gần nhất</p>)}
         </nav>
-        {commit ? <CommitPane key={commit.id} commit={commit} state={state} mode={mode} onAct={onAct} onPath={(next) => { setPath(next); setPicked(commit.id); setLimit(PAGE); }} /> : <section className="sd-file" />}
+        {commit ? <CommitPane key={commit.id} commit={commit} agents={agents} credit={credit.get(commit.id)} state={state} mode={mode} onAct={onAct} onPath={(next) => { setPath(next); setPicked(commit.id); setLimit(PAGE); }} /> : <section className="sd-file" />}
       </div>
     </dialog>,
     document.querySelector(".fl-root") ?? document.body,
   );
 }
 
-function CommitPane({ commit, state, mode, onAct, onPath }: { commit: Commit; state: LocalChangesState; mode: DiffMode; onAct?: (action: GitAction) => void; onPath: (path: string) => void }) {
+function Credit({ found, agents, isShort }: { found: CommitAgents | undefined; agents: Peer[]; isShort?: boolean }) {
+  if (!found) return null;
+  return <span className="hd-agents">{found.is_read ? <Agents ids={found.agents} agents={agents} isShort={isShort} /> : <span role="img" aria-label="Chưa rõ agent" data-tip="Diff vượt giới hạn, không đối chiếu được agent">?</span>}</span>;
+}
+
+function CommitPane({ commit, agents, credit, state, mode, onAct, onPath }: { commit: Commit; agents: Peer[]; credit: CommitAgents | undefined; state: LocalChangesState; mode: DiffMode; onAct?: (action: GitAction) => void; onPath: (path: string) => void }) {
   const [ignores, setIgnores] = useState(false);
   const [query, setQuery] = useState("");
   const [asked, setAsked] = useState<"cherry_pick" | "revert">();
@@ -138,7 +150,7 @@ function CommitPane({ commit, state, mode, onAct, onPath }: { commit: Commit; st
       <header className="hd-head">
         <div>
           <strong>{commit.subject}</strong>
-          <small><span>{commit.author}</span><time>{exactTime(commit.authored_at * 1000)}</time><button type="button" aria-label="Chép mã commit" data-tip={commit.id} onClick={copy}><code>{commit.id.slice(0, 7)}</code>{isCopied ? <CheckIcon /> : <CopyIcon />}</button></small>
+          <small><span>{commit.author}</span><time>{exactTime(commit.authored_at * 1000)}</time><button type="button" aria-label="Chép mã commit" data-tip={commit.id} onClick={copy}><code>{commit.id.slice(0, 7)}</code>{isCopied ? <CheckIcon /> : <CopyIcon />}</button><Credit found={credit} agents={agents} /></small>
         </div>
         {!onAct ? null : asked ? <Question label={asked === "revert" ? "Revert" : "Cherry-pick"} icon={asked === "revert" ? <UndoIcon /> : <PlusIcon />} onYes={() => onAct({ kind: asked, commit: commit.id })} onNo={() => setAsked(undefined)} /> : <>
           <Button icon={<PlusIcon />} disabled={isStuck} data-tip={`Đưa commit này vào ${state.data?.branch ?? "HEAD"}`} onClick={() => setAsked("cherry_pick")}>Cherry-pick</Button>

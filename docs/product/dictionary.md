@@ -737,6 +737,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `mode`, `branch` của `read_diff` | `mode` là một giá trị của `DiffMode`; `branch` là tên nhánh cục bộ, vắng thì đọc cây đang có |
 | `picks` của `stage_changes`, `unstage_changes`, `discard_changes` | Mỗi mục có `path`, `old_path` và `lines`; `lines` null là cả tệp, ngược lại `removed` và `added` là các cặp số dòng và nội dung |
 | `id` của `undo_discard` | Mã do `discard_changes` hoặc `resolve_conflict` trả về |
+| `commits` của `read_commit_agents` | Mã commit đầy đủ. Trả danh sách `commit`, `agents` là mã phiên có dòng Desk đã xác minh trong commit đó, và `is_read` là false khi diff vượt giới hạn; commit không có dòng của phiên nào thì không nằm trong danh sách |
 | `path`, `revision`, `solution` của `resolve_conflict` | Tệp, `Conflict.revision` vừa xem và cách giải quyết: `hunks` kèm `takes` cho từng khối (`current`, `incoming`, `both` hoặc `text`), hoặc `side` cho cả tệp |
 | `message`, `branch`, `staged_revision`, `picks`, `amend` của `commit_changes` | Nội dung commit, nhánh và mã nội dung đã stage người dùng vừa xem; `picks` là phần stage thêm ngay trước khi commit, rỗng thì commit đúng phần đã stage; `amend` là sửa commit cuối, `message` rỗng thì giữ nội dung cũ |
 | `action`, `branch`, `confirmed` của `run_git_action` | Việc cần làm theo `kind`, nhánh người dùng vừa xem, và đã xác nhận khi có agent đang chạy hay chưa. Trả `state` là `done`, `conflicted`, `agents_running` kèm `agents`, hoặc `loses_commits` kèm `commits` là số commit chỉ có ở nhánh sắp xoá |

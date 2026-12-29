@@ -562,6 +562,9 @@ fn stage_commit_bỏ_và_hoàn_tác_chỉ_trong_cây_của_thư_mục_đang_mở
     );
     assert!(desk.call("undo_discard", undo).is_err());
 
+    let nobody = json!({ "worktree": "repo", "commits": [read()["head"]] });
+    let nobody = desk.call("read_commit_agents", nobody).unwrap();
+    assert_eq!(nobody["data"], json!([]));
     let list = desk
         .call("read_conflicts", json!({ "worktree": "repo" }))
         .unwrap();
