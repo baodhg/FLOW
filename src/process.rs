@@ -9,6 +9,7 @@ use std::{sync::Arc, sync::PoisonError};
 
 use anyhow::{Context, Result, anyhow, bail};
 
+const FIRST_POLL: Duration = Duration::from_micros(250);
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
 pub(crate) const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -184,6 +185,7 @@ fn run_fed(mut command: Command, label: &str, limit: Duration, input: &[u8]) -> 
     });
     let stderr = collect(child.stderr.take());
     let deadline = Instant::now() + limit;
+    let mut delay = FIRST_POLL;
     let status = loop {
         if let Some(status) = child.try_wait()? {
             break status;
@@ -198,7 +200,8 @@ fn run_fed(mut command: Command, label: &str, limit: Duration, input: &[u8]) -> 
             child.wait()?;
             bail!("{label} did not finish within {limit:?}");
         }
-        thread::sleep(POLL_INTERVAL);
+        thread::sleep(delay);
+        delay = (delay * 2).min(POLL_INTERVAL);
     };
     feeding
         .join()
@@ -503,7 +506,7 @@ fn run_command(
     let stderr = collect(child.stderr.take());
     let deadline = Instant::now() + limit;
     let _ = output_closed.recv_timeout(limit);
-    let mut delay = Duration::from_micros(250);
+    let mut delay = FIRST_POLL;
     let status = loop {
         if let Some(status) = child.try_wait()? {
             break status;

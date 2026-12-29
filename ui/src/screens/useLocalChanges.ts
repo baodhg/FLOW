@@ -5,6 +5,7 @@ import { doingLabel, restoreOf } from "../gitBranches";
 import { entriesOf } from "../localChanges";
 import type { Restore } from "../gitBranches";
 import type { ChangeEntry, CommitPlan } from "../localChanges";
+import { shareInTick } from "../sessionDiff";
 import { useAnswer } from "./useReview";
 import { t } from "../language";
 
@@ -18,6 +19,8 @@ interface Remembered {
 
 const remembered = new Map<string, Remembered>();
 const watchers = new Map<string, Set<() => void>>();
+const sharedChanges = shareInTick(readChanges);
+const sharedBranches = shareInTick(readBranches);
 const NOTHING: Remembered = { message: "", unread: [], undoables: [] };
 
 export interface LocalChangesState {
@@ -49,9 +52,9 @@ export interface LocalChangesState {
 }
 
 export function useLocalChanges(worktree: string, place: string, version: unknown, onWritten?: () => void, modelServer?: string): LocalChangesState {
-  const ask = useCallback(() => readChanges(worktree), [worktree, version]);
+  const ask = useCallback(() => sharedChanges(worktree), [worktree, version]);
   const { data, failure, reload } = useAnswer(ask);
-  const askBranches = useCallback(() => readBranches(worktree), [worktree, version]);
+  const askBranches = useCallback(() => sharedBranches(worktree), [worktree, version]);
   const branches = useAnswer(askBranches);
   const [shownBranches, setShownBranches] = useState<{ worktree: string; data: Branches }>();
   const [doing, setDoing] = useState<string>();
