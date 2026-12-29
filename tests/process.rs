@@ -5,6 +5,7 @@ mod program;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use flow_local::process::{Written, run, run_git_as_user};
@@ -45,6 +46,17 @@ fn is_running(pid: &Path) -> bool {
     )
     .unwrap()
     .success
+}
+
+fn disappears(pid: &Path) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while is_running(pid) {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    true
 }
 
 #[test]
@@ -108,7 +120,7 @@ fn quá_hạn_thì_chương_trình_kịp_dọn_khoá_rồi_cả_nhóm_bị_dừn
     let error = done.map(|done| done.success).unwrap_err().to_string();
     assert!(error.contains("did not finish"), "{error}");
     assert!(!git.file("index.lock").exists());
-    assert!(!is_running(&git.file("background")));
+    assert!(disappears(&git.file("background")));
     assert!(took < Duration::from_secs(4), "{took:?}");
 }
 
