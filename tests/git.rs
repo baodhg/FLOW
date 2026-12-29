@@ -107,6 +107,32 @@ fn mỗi_worktree_nêu_upstream_số_commit_lệch_và_nhánh_remote_đã_xoá()
 }
 
 #[test]
+fn nhánh_đã_đẩy_mà_chưa_đặt_upstream_thì_so_với_nhánh_cùng_tên_trên_remote() {
+    let root = TempDir::new().unwrap();
+    let (remote, main) = (root.path().join("remote.git"), root.path().join("main"));
+    repository(&main);
+    git(root.path(), &["init", "--bare", "-b", "main", "remote.git"]);
+    git(
+        &main,
+        &["remote", "add", "origin", remote.to_str().unwrap()],
+    );
+    git(&main, &["switch", "-c", "agent/x"]);
+    git(&main, &["push", "origin", "agent/x"]);
+    commit_file(&main, "one.rs");
+    commit_file(&main, "two.rs");
+    git(&main, &["push", "origin", "agent/x:other/agent/x"]);
+
+    let listing = list_repositories(&main, 1).unwrap();
+
+    let tree = &listing.repos[0].worktrees[0];
+    assert_eq!(tree.upstream.as_deref(), Some("origin/agent/x"));
+    assert_eq!(
+        (tree.ahead, tree.behind, tree.is_upstream_gone),
+        (2, 0, false)
+    );
+}
+
+#[test]
 fn lịch_sử_ghi_hai_commit_trên_nhánh_tính_năng_rồi_quay_lại_main() {
     let root = TempDir::new().unwrap();
     repository(root.path());
