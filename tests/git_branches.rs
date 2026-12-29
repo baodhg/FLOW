@@ -189,6 +189,7 @@ fn merge_xung_đột_thì_chọn_bản_rồi_tiếp_tục_hoặc_huỷ() {
     let pick = Pick {
         path: "a.txt".to_owned(),
         old_path: None,
+        seen: changes(&repo.root).unwrap().stamps.remove("a.txt"),
         lines: None,
     };
     let marked = writer.stage(std::slice::from_ref(&pick)).unwrap_err();
@@ -242,6 +243,7 @@ fn rebase_xung_đột_thì_sửa_stage_và_tiếp_tục() {
     let pick = Pick {
         path: "a.txt".to_owned(),
         old_path: None,
+        seen: changes(&repo.root).unwrap().stamps.remove("a.txt"),
         lines: None,
     };
     let writer = Writer::open(&repo.root, &[]).unwrap();

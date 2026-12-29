@@ -18,7 +18,7 @@ async function readSide(worktree: string, report: DiffReport, paths: string[], b
   return { files: files.map((file) => toReviewFile(file)), unread: omitted.map(({ path }) => path) };
 }
 
-export async function ownChanges({ id, worktree, peers }: DiffSource, { staged, unstaged, head }: Pick<LocalChanges, "staged" | "unstaged" | "head">, guessed: string[] = []) {
+export async function ownChanges({ id, worktree, peers }: DiffSource, { staged, unstaged, stamps, head }: Pick<LocalChanges, "staged" | "unstaged" | "stamps" | "head">, guessed: string[] = []) {
   const others = peers.filter((peer) => peer.isTracked && peer.id !== id);
   const authored = (await Promise.all([id, ...others.map((peer) => peer.id)].map((peer) => authoredBy(peer, worktree)))).flat();
   const own = authored.filter((entry) => entry.id === id).map(({ path }) => path);
@@ -26,5 +26,5 @@ export async function ownChanges({ id, worktree, peers }: DiffSource, { staged, 
     readSide(worktree, staged, head === null ? [] : own, { kind: "commit", commit: head ?? "" }, { kind: "staged" }),
     readSide(worktree, unstaged, own, { kind: "staged" }, { kind: "worktree" }),
   ]);
-  return { ...ownPicks(id, disk.files, authored, guessed, disk.unread), foreign: foreignStaged(id, index.files, disk.files, authored, index.unread) };
+  return { ...ownPicks(id, disk.files, authored, stamps, guessed, disk.unread), foreign: foreignStaged(id, index.files, disk.files, authored, index.unread) };
 }

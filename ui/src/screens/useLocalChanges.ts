@@ -85,7 +85,7 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
   }), [worktree]);
   if (data && shown?.data !== data) setShown({ worktree, data });
   const latest = data ?? (shown?.worktree === worktree && !failure ? shown.data : undefined);
-  const entries = useMemo(() => (latest ? [...entriesOf("staged", latest.staged), ...entriesOf("unstaged", latest.unstaged)] : []), [latest]);
+  const entries = useMemo(() => (latest ? [...entriesOf("staged", latest.staged), ...entriesOf("unstaged", latest.unstaged, latest.stamps)] : []), [latest]);
   const memory = remembered.get(place) ?? NOTHING;
   const remember = (change: Partial<Remembered>) => {
     remembered.set(place, { ...(remembered.get(place) ?? NOTHING), ...change });

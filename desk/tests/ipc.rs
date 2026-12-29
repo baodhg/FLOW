@@ -537,7 +537,7 @@ fn stage_commit_bỏ_và_hoàn_tác_chỉ_trong_cây_của_thư_mục_đang_mở
             .collect::<Vec<_>>()
     };
     let line = json!({ "worktree": "repo", "picks": [
-        { "path": "src/a.ts", "old_path": null, "lines": { "removed": [], "added": [[2, "const b = 1"]] } }
+        { "path": "src/a.ts", "old_path": null, "seen": null, "lines": { "removed": [], "added": [[2, "const b = 1"]] } }
     ] });
     desk.call("stage_changes", line.clone()).unwrap();
     let staged = read();
@@ -555,14 +555,20 @@ fn stage_commit_bỏ_và_hoàn_tác_chỉ_trong_cây_của_thư_mục_đang_mở
     assert!(paths(&left["staged"]).is_empty());
     assert_eq!(paths(&left["unstaged"]), ["src/a.ts", "src/new.ts"]);
 
-    let whole = |tree: &str| json!({ "worktree": tree, "picks": [{ "path": "src/new.ts", "old_path": null, "lines": null }] });
+    let seen = left["stamps"]["src/new.ts"].clone();
+    let whole = |tree: &str| json!({ "worktree": tree, "picks": [{ "path": "src/new.ts", "old_path": null, "seen": seen, "lines": null }] });
+    write(&repo, "src/new.ts", "const n = 2\n");
+    let refused = desk.call("discard_changes", whole("repo")).unwrap_err();
+    assert!(refused.to_string().contains("changed since"), "{refused}");
+    let seen = read()["stamps"]["src/new.ts"].clone();
+    let whole = |tree: &str| json!({ "worktree": tree, "picks": [{ "path": "src/new.ts", "old_path": null, "seen": seen, "lines": null }] });
     let id = desk.call("discard_changes", whole("repo")).unwrap();
     assert!(!repo.join("src/new.ts").exists());
     let undo = json!({ "worktree": "repo", "id": id });
     desk.call("undo_discard", undo.clone()).unwrap();
     assert_eq!(
         fs::read_to_string(repo.join("src/new.ts")).unwrap(),
-        "const n = 1\n"
+        "const n = 2\n"
     );
     assert!(desk.call("undo_discard", undo).is_err());
 

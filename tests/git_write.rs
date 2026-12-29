@@ -55,16 +55,17 @@ impl Repo {
         self.git(&["show", &format!(":{path}")])
     }
 
+    fn whole(&self, path: &str) -> Pick {
+        Pick {
+            path: path.to_owned(),
+            old_path: None,
+            seen: changes(&self.root).unwrap().stamps.remove(path),
+            lines: None,
+        }
+    }
+
     fn writer(&self) -> Writer<'static> {
         Writer::open(&self.root, &[]).unwrap()
-    }
-}
-
-fn whole(path: &str) -> Pick {
-    Pick {
-        path: path.to_owned(),
-        old_path: None,
-        lines: None,
     }
 }
 
@@ -76,6 +77,7 @@ fn lines(path: &str, removed: &[(usize, &str)], added: &[(usize, &str)]) -> Pick
     Pick {
         path: path.to_owned(),
         old_path: None,
+        seen: None,
         lines: Some(Lines {
             removed: own(removed),
             added: own(added),
@@ -120,7 +122,7 @@ fn stage_và_bỏ_stage_cả_tệp_gồm_tệp_mới_và_tệp_bị_xoá() {
     repo.write("a.txt", "khác\n");
     repo.write("mới/[a].txt", "n\n");
     fs::remove_file(repo.root.join("gone.txt")).unwrap();
-    let picks = ["a.txt", "mới/[a].txt", "gone.txt"].map(whole);
+    let picks = ["a.txt", "mới/[a].txt", "gone.txt"].map(|path| repo.whole(path));
     repo.writer().stage(&picks).unwrap();
     let found = changes(&repo.root).unwrap();
     assert_eq!(paths(&found.staged), ["a.txt", "gone.txt", "mới/[a].txt"]);
@@ -182,7 +184,7 @@ fn chọn_dòng_ở_nhiều_khối_tệp_mới_tệp_xoá_và_tệp_thiếu_xu�
 
     repo.write("thư mục/tệp mới.txt", "một\r\nhai\r\n");
     repo.writer()
-        .stage(&[whole("thư mục/tệp mới.txt")])
+        .stage(&[repo.whole("thư mục/tệp mới.txt")])
         .unwrap();
     let picks = lines("thư mục/tệp mới.txt", &[], &[(1, "một")]);
     repo.writer().unstage(&[picks]).unwrap();
@@ -203,16 +205,16 @@ fn dòng_không_còn_đúng_hoặc_đường_dẫn_ra_ngoài_thì_từ_chối_v�
         lines("a.txt", &[], &[(2, "khác")]),
         lines("a.txt", &[], &[(3, "HAI")]),
         lines("a.txt", &[], &[]),
-        whole("../a.txt"),
-        whole("/etc/hosts"),
-        whole(".git/config"),
-        whole(""),
+        repo.whole("../a.txt"),
+        repo.whole("/etc/hosts"),
+        repo.whole(".git/config"),
+        repo.whole(""),
     ] {
         assert!(repo.writer().stage(std::slice::from_ref(&wrong)).is_err());
         assert!(repo.writer().discard(&[wrong]).is_err());
     }
     std::os::unix::fs::symlink("/etc", repo.root.join("link")).unwrap();
-    assert!(repo.writer().discard(&[whole("link/hosts")]).is_err());
+    assert!(repo.writer().discard(&[repo.whole("link/hosts")]).is_err());
     assert_eq!(repo.git(&["write-tree"]), before);
     assert_eq!(repo.text("a.txt"), "một\nHAI\nba\nbốn\nnăm\n");
 }
@@ -221,14 +223,17 @@ fn dòng_không_còn_đúng_hoặc_đường_dẫn_ra_ngoài_thì_từ_chối_v�
 fn bỏ_thay_đổi_giữ_phần_đã_stage_và_hoàn_tác_được() {
     let repo = Repo::new();
     repo.write("a.txt", "MỘT\nhai\nba\nbốn\nnăm\n");
-    repo.writer().stage(&[whole("a.txt")]).unwrap();
+    repo.writer().stage(&[repo.whole("a.txt")]).unwrap();
     repo.write("a.txt", "MỘT\nHAI\nBA\nbốn\nnăm\n");
     fs::write(repo.root.join("new.bin"), [0, 159, 146, 150]).unwrap();
     let executable = fs::Permissions::from_mode(0o755);
     fs::set_permissions(repo.root.join("new.bin"), executable).unwrap();
 
     let mine = lines("a.txt", &[(2, "hai")], &[(2, "HAI")]);
-    let undo = repo.writer().discard(&[mine, whole("new.bin")]).unwrap();
+    let undo = repo
+        .writer()
+        .discard(&[mine, repo.whole("new.bin")])
+        .unwrap();
     assert_eq!(repo.text("a.txt"), "MỘT\nhai\nBA\nbốn\nnăm\n");
     assert!(!repo.root.join("new.bin").exists());
 
@@ -239,7 +244,7 @@ fn bỏ_thay_đổi_giữ_phần_đã_stage_và_hoàn_tác_được() {
     let mode = fs::metadata(repo.root.join("new.bin")).unwrap();
     assert_eq!(mode.permissions().mode() & 0o777, 0o755);
 
-    let undo = repo.writer().discard(&[whole("a.txt")]).unwrap();
+    let undo = repo.writer().discard(&[repo.whole("a.txt")]).unwrap();
     assert_eq!(repo.text("a.txt"), "MỘT\nhai\nba\nbốn\nnăm\n");
     repo.write("a.txt", "agent sửa tiếp\n");
     assert!(repo.writer().restore(&undo).is_err());
@@ -322,7 +327,7 @@ fn amend_sửa_commit_cuối_khi_chưa_push_và_giữ_nội_dung_cũ_nếu_để
     repo.git(&["add", "b.txt"]);
     repo.git(&["commit", "-qm", "thêm b"]);
     repo.write("b.txt", "b sửa\n");
-    repo.writer().stage(&[whole("b.txt")]).unwrap();
+    repo.writer().stage(&[repo.whole("b.txt")]).unwrap();
     amend("").unwrap();
     assert_eq!(subject(), "thêm b");
     assert_eq!(repo.git(&["show", "HEAD:b.txt"]), "b sửa\n");
@@ -344,10 +349,10 @@ fn repo_chưa_có_commit_vẫn_stage_bỏ_stage_và_commit_được() {
     let repo = Repo::new();
     repo.git(&["switch", "-q", "--orphan", "trống"]);
     repo.write("b.txt", "b\n");
-    repo.writer().stage(&[whole("b.txt")]).unwrap();
-    repo.writer().unstage(&[whole("b.txt")]).unwrap();
+    repo.writer().stage(&[repo.whole("b.txt")]).unwrap();
+    repo.writer().unstage(&[repo.whole("b.txt")]).unwrap();
     assert!(changes(&repo.root).unwrap().staged.files.is_empty());
-    repo.writer().stage(&[whole("b.txt")]).unwrap();
+    repo.writer().stage(&[repo.whole("b.txt")]).unwrap();
     let found = changes(&repo.root).unwrap();
     assert_eq!((found.head, paths(&found.staged)), (None, vec!["b.txt"]));
     let tree = found.staged_revision.unwrap();
@@ -410,7 +415,7 @@ fn con_trỏ_submodule_được_nêu_stage_được_và_không_bỏ_được() {
 
     let seen = changes(&repo.root).unwrap();
     assert_eq!(paths(&seen.unstaged), ["lib"]);
-    let refused = repo.writer().discard(&[whole("lib")]).unwrap_err();
+    let refused = repo.writer().discard(&[repo.whole("lib")]).unwrap_err();
     assert!(refused.to_string().contains("submodule"), "{refused}");
     assert_eq!(inside(&["rev-parse", "HEAD"]), new);
 
@@ -423,10 +428,94 @@ fn con_trỏ_submodule_được_nêu_stage_được_và_không_bỏ_được() {
     let both = lines("lib", &[(1, &from)], &[(1, &to)]);
     repo.writer().stage(&[both]).unwrap();
     assert_eq!(paths(&changes(&repo.root).unwrap().staged), ["lib"]);
-    repo.writer().unstage(&[whole("lib")]).unwrap();
+    repo.writer().unstage(&[repo.whole("lib")]).unwrap();
     assert!(changes(&repo.root).unwrap().staged.files.is_empty());
-    repo.writer().stage(&[whole("lib")]).unwrap();
+    repo.writer().stage(&[repo.whole("lib")]).unwrap();
     let seen = changes(&repo.root).unwrap();
     assert_eq!(paths(&seen.staged), ["lib"]);
     assert!(seen.unstaged.files.is_empty());
+}
+
+#[test]
+fn tệp_đổi_sau_khi_xem_thì_không_stage_bỏ_hay_commit_cả_tệp() {
+    let repo = Repo::new();
+    let place = repo.root.join("a.txt");
+    let edits: [&dyn Fn(); 4] = [
+        &|| repo.write("a.txt", "AGENT\n"),
+        &|| repo.write("a.txt", "agent sửa thêm vào\n"),
+        &|| fs::set_permissions(&place, fs::Permissions::from_mode(0o755)).unwrap(),
+        &|| fs::remove_file(&place).unwrap(),
+    ];
+    let head = repo.git(&["rev-parse", "HEAD"]);
+    let tree = repo.git(&["write-tree"]);
+    for edit in edits {
+        repo.write("a.txt", "đã xem\n");
+        fs::set_permissions(&place, fs::Permissions::from_mode(0o644)).unwrap();
+        let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
+        let picks = [repo.whole("a.txt")];
+        edit();
+        let left = fs::read(&place).ok();
+        let writer = repo.writer();
+        for refused in [
+            writer.stage(&picks).unwrap_err(),
+            writer.discard(&picks).unwrap_err(),
+            writer
+                .commit("x", Some("main"), &shown, &picks, false)
+                .unwrap_err(),
+        ] {
+            let refused = refused.to_string();
+            assert!(refused.contains("a.txt changed since"), "{refused}");
+        }
+        assert_eq!(fs::read(&place).ok(), left);
+        assert_eq!(repo.git(&["write-tree"]), tree);
+        assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
+    }
+}
+
+#[test]
+fn chọn_cả_tệp_phải_kèm_dấu_của_bản_đã_xem() {
+    let repo = Repo::new();
+    repo.write("a.txt", "khác\n");
+    let blind = Pick {
+        seen: None,
+        ..repo.whole("a.txt")
+    };
+    assert!(repo.writer().stage(std::slice::from_ref(&blind)).is_err());
+    assert!(repo.writer().discard(&[blind]).is_err());
+    assert_eq!(repo.text("a.txt"), "khác\n");
+}
+
+#[test]
+fn mọi_loại_tệp_chưa_stage_đều_có_dấu() {
+    let repo = Repo::new();
+    repo.write("gone.txt", "x\n");
+    repo.git(&["add", "."]);
+    repo.git(&["commit", "-qm", "more"]);
+    fs::remove_file(repo.root.join("gone.txt")).unwrap();
+    repo.write("a.txt", "khác\n");
+    repo.write("thư mục/có cách.txt", "mới\n");
+    std::os::unix::fs::symlink("a.txt", repo.root.join("link")).unwrap();
+    let found = changes(&repo.root).unwrap();
+    let names = found.stamps.keys().map(String::as_str).collect::<Vec<_>>();
+    assert_eq!(names, ["a.txt", "gone.txt", "link", "thư mục/có cách.txt"]);
+    let picks = names.iter().map(|path| repo.whole(path));
+    repo.writer().stage(&picks.collect::<Vec<_>>()).unwrap();
+    assert!(changes(&repo.root).unwrap().stamps.is_empty());
+}
+
+#[test]
+fn tệp_đổi_ngay_trong_lúc_stage_thì_index_trở_lại_như_cũ() {
+    let repo = Repo::new();
+    repo.write(".git/info/attributes", "*.txt filter=late\n");
+    let late = "sh -c 'cat; echo muộn >> \"$1\"' - %f";
+    repo.git(&["config", "filter.late.clean", late]);
+    for path in ["a.txt", "new.txt"] {
+        repo.write(path, "đã xem\n");
+        let pick = repo.whole(path);
+        let before = repo.git(&["ls-files", "-s"]);
+        let refused = repo.writer().stage(&[pick]).unwrap_err().to_string();
+        assert!(refused.contains("changed since"), "{refused}");
+        assert_eq!(repo.git(&["ls-files", "-s"]), before);
+        assert_eq!(repo.text(path), "đã xem\nmuộn\n");
+    }
 }
