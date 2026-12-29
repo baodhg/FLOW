@@ -215,13 +215,13 @@ test("bấm tải lại thì đọc ngay nhánh đang xem, kể cả lần trư�
   const read = async () => { if (calls++ === 0) throw new Error("mất mạng"); return "PR 1"; };
   const stop = watches.watch("a", "1", read, () => false, () => undefined);
   await time.settle();
-  watches.again("a");
-  watches.again("không xem");
+  watches.again((key) => key === "a");
+  watches.again((key) => key !== "a");
   await time.settle();
   assert.equal(calls, 2);
   assert.deepEqual(watches.of("a"), { value: "PR 1" });
   stop();
-  watches.again("a");
+  watches.again((key) => key === "a");
   assert.equal(calls, 2);
 });
 

@@ -42,7 +42,7 @@ export function ReviewFilesPanel({ branches, onBranch, onGit, hasGitButton, view
   ];
   const rereadAll = () => {
     reload();
-    if (hasLocal && choice?.branch) rereadPull(review.worktree!, choice.branch);
+    if (hasLocal) rereadPull(review.worktree!);
   };
   const total = (key: "added" | "removed") => files.reduce((sum, file) => sum + file[key], 0);
 

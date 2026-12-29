@@ -100,11 +100,12 @@ export function createWatches<T>(clock: Clock) {
         entry.leave = undefined;
       };
     },
-    again(key: string) {
-      const entry = entries.get(key);
-      if (!entry || entry.listeners.size === 0) return;
-      entry.attempt = 0;
-      void refresh(entry);
+    again(isWanted: (key: string) => boolean) {
+      for (const [key, entry] of entries) {
+        if (entry.listeners.size === 0 || !isWanted(key)) continue;
+        entry.attempt = 0;
+        void refresh(entry);
+      }
     },
     put(key: string, value: T) {
       const entry = entries.get(key);

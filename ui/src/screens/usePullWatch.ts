@@ -26,7 +26,7 @@ const keyOf = (worktree: string, branch: string) => JSON.stringify([worktree, br
 
 export const keepPull = (worktree: string, found: PullRequests) => pulls.put(keyOf(worktree, found.branch), found);
 
-export const rereadPull = (worktree: string, branch: string) => pulls.again(keyOf(worktree, branch));
+export const rereadPull = (worktree: string) => pulls.again((key) => (JSON.parse(key) as string[])[0] === worktree);
 
 export function forgetWatched() {
   pulls.reset();

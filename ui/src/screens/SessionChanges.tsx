@@ -12,6 +12,7 @@ import type { Tool } from "./GitHead";
 import { revisionOf, useSessionFiles } from "./SessionFiles";
 import type { TreeRead } from "./SessionFiles";
 import { useLocalChanges } from "./useLocalChanges";
+import { rereadPull } from "./usePullWatch";
 import { useOwnCommit } from "./useOwnCommit";
 import { t } from "../language";
 import { sessionNumber } from "../format";
@@ -33,13 +34,17 @@ export function SessionChanges({ branches, active, others, included, toggle, onS
   const [readGit] = useState(() => shareDiffReads((tree) => readDiff(tree, "since_start")));
   const [refresh, setRefresh] = useState(0);
   const sources = [active, ...others.filter((source) => included.includes(source.id))];
+  const reload = () => {
+    setRefresh((value) => value + 1);
+    rereadPull(active.worktree);
+  };
   const actions = <>
     <MenuButton label={t("viewWithAnotherSession")} className="fl-icon-button" align="end" disabled={!others.length}
       items={others.map((source) => ({ id: String(source.id), icon: <BranchIcon />, label: source.branch, badge: `${source.name} ${sessionNumber(source.id)}`, tip: source.path, disabled: sources.length >= 4 && !included.includes(source.id), checked: included.includes(source.id) }))}
       onPick={(id) => toggle(Number(id))}>
       <PlusIcon />
     </MenuButton>
-    <IconButton label={t("reloadSessionChanges")} onClick={() => setRefresh((value) => value + 1)}><RefreshIcon /></IconButton>
+    <IconButton label={t("reloadSessionChanges")} onClick={reload}><RefreshIcon /></IconButton>
   </>;
   return <section className="ws-session-changes" aria-label={t("sessionChanges")}>
     <SegmentedControl label={t("changeScope")} value={mode} onChange={setMode}
