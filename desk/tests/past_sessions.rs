@@ -420,6 +420,38 @@ fn hai_phiên_mới_cùng_thư_mục_ghép_theo_mã_hook_và_chặn_mở_trùng(
 }
 
 #[test]
+fn agent_dùng_thư_mục_cấu_hình_riêng_vẫn_ghép_mã_và_bỏ_dòng_của_cli_con() {
+    let desk = Desk::open();
+    let repo = desk.base.join("open/repo");
+    desk.claude(CLAUDE_ID, &repo);
+    desk.codex(CODEX_ID, &repo);
+    desk.list();
+    let at = |folder: &str, hook: Value| {
+        let path = hook["transcript_path"].as_str().unwrap();
+        let path = path.replace("/home/user/.claude", folder);
+        let path = path.replace("/home/user/.codex", folder);
+        json!({"session_id": hook["session_id"], "transcript_path": path})
+    };
+    let claude = desk.start_in_repo("claude");
+    let claude_key = desk.hook_key("claude");
+    let codex = desk.start_in_repo("codex");
+    let codex_key = desk.hook_key("codex");
+    let from_claude = at("/profiles/one/home", claude_hook(CLAUDE_ID));
+    let from_codex = at("/home/user/projects/account", codex_hook(CODEX_ID));
+    desk.emit(&claude_key, "working", &from_claude);
+    desk.emit(&codex_key, "working", &from_codex);
+    desk.emit(&claude_key, "done", &from_codex);
+    desk.emit(&codex_key, "done", &from_claude);
+    for (session, id) in [(&claude, CLAUDE_ID), (&codex, CODEX_ID)] {
+        let live = desk.live(session);
+        assert_eq!(live["agent_session_id"], id);
+        assert_eq!(live["state"], "running", "{id}");
+        assert_eq!(live["invalid_hook_lines"], 2, "{id}");
+        assert!(message(&desk.resume(id).unwrap_err()).contains("already running"));
+    }
+}
+
+#[test]
 fn đổi_mã_sau_khi_tiếp_tục_thì_chỉ_chặn_mã_hiện_tại_đúng_họ_cli() {
     let desk = Desk::open();
     let repo = desk.base.join("open/repo");
