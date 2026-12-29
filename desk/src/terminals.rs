@@ -11,7 +11,6 @@ use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody};
 
 use crate::terminal_config::described;
-use crate::worktree_command::WorktreeCommand;
 
 pub const GUARD_ARGUMENT: &str = "--guard-terminals";
 const DEFAULT_SHELL: &str = "/bin/zsh";
@@ -48,7 +47,20 @@ impl Event {
 pub struct Terminals {
     shell: PathBuf,
     supervisor: Arc<Supervisor>,
-    views: Arc<Mutex<HashMap<u64, Arc<View>>>>,
+    shown: Arc<Mutex<Shown>>,
+}
+
+#[derive(Default)]
+struct Shown {
+    views: HashMap<u64, Arc<View>>,
+    panes: HashMap<String, u64>,
+}
+
+impl Shown {
+    fn forget(&mut self, id: u64) -> Option<Arc<View>> {
+        self.panes.retain(|_, terminal| *terminal != id);
+        self.views.remove(&id)
+    }
 }
 
 impl Terminals {
@@ -60,7 +72,7 @@ impl Terminals {
                 Some(command) => supervisor.guarded_by(command),
                 None => supervisor,
             }),
-            views: Arc::default(),
+            shown: Arc::default(),
         }
     }
 
@@ -77,11 +89,17 @@ impl Terminals {
     pub fn open(
         &self,
         directory: PathBuf,
+        pane: Option<String>,
         rows: u16,
         columns: u16,
         page: Channel<InvokeResponseBody>,
     ) -> Result<u64> {
         check_size(rows, columns)?;
+        let running = pane.as_ref().and_then(|pane| self.running_in(pane));
+        if let Some(terminal) = running {
+            self.attach(&terminal, page)?;
+            return Ok(terminal.id());
+        }
         require(
             self.shell.is_absolute() && self.shell.is_file(),
             ErrorCode::Internal,
@@ -96,57 +114,68 @@ impl Terminals {
             .open(config)
             .map_err(|error| failed("cannot open a terminal", error))?;
         let id = terminal.id();
-        self.show(terminal, page)?;
+        if let Some(pane) = pane {
+            lock(&self.shown).panes.insert(pane, id);
+        }
+        self.attach(&terminal, page)?;
         Ok(id)
     }
 
-    pub fn attach(&self, id: u64, page: Channel<InvokeResponseBody>) -> Result<()> {
-        self.show(self.terminal(id)?, page)
+    fn running_in(&self, pane: &str) -> Option<Terminal> {
+        let id = *lock(&self.shown).panes.get(pane)?;
+        self.supervisor.terminal(id).ok()
     }
 
-    pub fn attach_command(
-        &self,
-        command: &WorktreeCommand,
-        page: Channel<InvokeResponseBody>,
-    ) -> Result<()> {
-        let id = command.terminal().id();
-        if self.supervisor.terminal(id).is_ok() {
-            return self.attach(id, page);
-        }
-        let copy = command.terminal().output_copy();
-        if copy.discarded > 0 {
-            send(
-                &page,
-                &Event::Discarded {
-                    bytes: copy.discarded,
-                },
-            );
-        }
-        let shown = [command.heading().as_bytes(), &copy.bytes].concat();
-        page.send(InvokeResponseBody::Raw(shown)).map_err(|error| {
-            Error::new(ErrorCode::Internal, "cannot show the kept output").caused_by(error)
-        })?;
-        send(&page, &Event::exited(wait_for_exit(command.terminal())));
-        Ok(())
-    }
-
-    fn show(&self, terminal: Terminal, page: Channel<InvokeResponseBody>) -> Result<()> {
+    pub fn attach(&self, terminal: &Terminal, page: Channel<InvokeResponseBody>) -> Result<()> {
         let id = terminal.id();
         let view = Arc::new(View::default());
-        {
-            let mut views = lock(&self.views);
-            require(!views.contains_key(&id), ErrorCode::InvalidArgument, || {
+        loop {
+            let shown = {
+                let mut shown = lock(&self.shown);
+                match shown.views.get(&id) {
+                    None => {
+                        shown.views.insert(id, Arc::clone(&view));
+                        break;
+                    }
+                    Some(current) => Arc::clone(current),
+                }
+            };
+            require(shown.is_left(), ErrorCode::InvalidArgument, || {
                 format!("terminal {id} is already shown")
             })?;
-            views.insert(id, Arc::clone(&view));
+            shown.wait_until_ended();
+        }
+        let is_cut = terminal
+            .rewind()
+            .map_err(|error| failed("cannot show the kept output", error))?;
+        if is_cut && let Err(error) = terminal.ask_to_redraw() {
+            eprintln!("cannot ask terminal {id} to draw again: {error}");
         }
         let supervisor = Arc::downgrade(&self.supervisor);
-        let views = Arc::downgrade(&self.views);
+        let shown = Arc::downgrade(&self.shown);
+        let terminal = terminal.clone();
         thread::spawn(move || {
-            deliver(&terminal, &view, &page);
-            forget(id, &supervisor, &views);
+            let has_ended = deliver(&terminal, &view, &page);
+            if let Some(shown) = shown.upgrade() {
+                let mut shown = lock(&shown);
+                if has_ended {
+                    shown.forget(id);
+                } else {
+                    shown.views.remove(&id);
+                }
+            }
+            view.end();
+            if has_ended {
+                stop(id, &supervisor);
+            }
         });
         Ok(())
+    }
+
+    pub fn leave_page(&self) {
+        for view in lock(&self.shown).views.values() {
+            view.leave();
+        }
     }
 
     pub fn write(&self, id: u64, input: &str) -> Result<()> {
@@ -163,13 +192,13 @@ impl Terminals {
     }
 
     pub fn acknowledge(&self, id: u64, bytes: usize) {
-        if let Some(view) = lock(&self.views).get(&id) {
+        if let Some(view) = lock(&self.shown).views.get(&id) {
             view.acknowledge(bytes);
         }
     }
 
     pub fn close(&self, id: u64) -> Result<()> {
-        if let Some(view) = lock(&self.views).remove(&id) {
+        if let Some(view) = lock(&self.shown).forget(id) {
             view.close();
         }
         self.supervisor
@@ -178,7 +207,7 @@ impl Terminals {
     }
 
     pub fn close_all(&self) -> Result<()> {
-        for (_, view) in lock(&self.views).drain() {
+        for (_, view) in std::mem::take(&mut *lock(&self.shown)).views {
             view.close();
         }
         self.supervisor
@@ -211,6 +240,8 @@ struct View {
 struct Delivery {
     unread: usize,
     closed: bool,
+    left: bool,
+    ended: bool,
 }
 
 impl View {
@@ -218,10 +249,10 @@ impl View {
         let state = self
             .changed
             .wait_while(lock(&self.state), |state| {
-                !state.closed && state.unread >= UNREAD_BYTES
+                !state.closed && !state.left && state.unread >= UNREAD_BYTES
             })
             .unwrap_or_else(PoisonError::into_inner);
-        !state.closed
+        !state.closed && !state.left
     }
 
     fn sent(&self, bytes: usize) {
@@ -237,6 +268,28 @@ impl View {
     fn close(&self) {
         lock(&self.state).closed = true;
         self.changed.notify_all();
+    }
+
+    fn leave(&self) {
+        lock(&self.state).left = true;
+        self.changed.notify_all();
+    }
+
+    fn is_left(&self) -> bool {
+        lock(&self.state).left
+    }
+
+    fn end(&self) {
+        lock(&self.state).ended = true;
+        self.changed.notify_all();
+    }
+
+    fn wait_until_ended(&self) {
+        drop(
+            self.changed
+                .wait_while(lock(&self.state), |state| !state.ended)
+                .unwrap_or_else(PoisonError::into_inner),
+        );
     }
 }
 
@@ -281,13 +334,16 @@ impl Foreground {
     }
 }
 
-fn deliver(terminal: &Terminal, view: &View, page: &Channel<InvokeResponseBody>) {
+fn deliver(terminal: &Terminal, view: &View, page: &Channel<InvokeResponseBody>) -> bool {
     let mut discarded = 0;
     let mut foreground = Foreground::new();
     while view.wait_for_room() {
         let Ok(Some(bytes)) = terminal.next_output(WAIT_FOR_OUTPUT) else {
             break;
         };
+        if view.is_left() {
+            return false;
+        }
         let total = terminal.discarded_bytes();
         if total > discarded {
             send(page, &Event::Discarded { bytes: total });
@@ -299,11 +355,15 @@ fn deliver(terminal: &Terminal, view: &View, page: &Channel<InvokeResponseBody>)
         if !bytes.is_empty() {
             view.sent(bytes.len());
             if page.send(InvokeResponseBody::Raw(bytes)).is_err() {
-                return;
+                return true;
             }
         }
     }
+    if view.is_left() {
+        return false;
+    }
     send(page, &Event::exited(wait_for_exit(terminal)));
+    true
 }
 
 fn send(page: &Channel<InvokeResponseBody>, event: &Event) {
@@ -327,10 +387,7 @@ fn wait_for_exit(terminal: &Terminal) -> Option<TerminalExitStatus> {
     }
 }
 
-fn forget(id: u64, supervisor: &Weak<Supervisor>, views: &Weak<Mutex<HashMap<u64, Arc<View>>>>) {
-    if let Some(views) = views.upgrade() {
-        lock(&views).remove(&id);
-    }
+fn stop(id: u64, supervisor: &Weak<Supervisor>) {
     if let Some(supervisor) = supervisor.upgrade()
         && let Err(error) = supervisor.close(id)
     {

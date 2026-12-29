@@ -39,12 +39,12 @@ Desk thoát thì mất hết phần này. Cột cuối ghi lúc mất sớm hơn
 
 | Tệp | Giữ gì | Mất hoặc đổi khi |
 |---|---|---|
-| `terminal/src/lib.rs` | Tiến trình, PTY và đầu ra gần nhất của mọi terminal, gồm cả terminal của agent | Đóng terminal, trang tải lại |
+| `terminal/src/lib.rs` | Tiến trình, PTY, đầu ra chưa gửi và bản sao phần cuối của mọi terminal, gồm cả terminal của agent | Đóng terminal, đóng cửa sổ chính |
 | `terminal/src/guard.rs` | Nhóm tiến trình mà trình canh phải dọn | Terminal dừng |
 | `terminal/src/process_tree.rs` | Lượt quét tiến trình đang chạy để các yêu cầu cùng lúc dùng chung | Lượt quét xong |
-| `desk/src/terminals.rs` | Số byte trang chưa hiện của từng kênh đầu ra | Đóng kênh, trang tải lại |
+| `desk/src/terminals.rs` | Số byte trang chưa hiện của từng kênh đầu ra; terminal nào thuộc tab nào | Kênh: trang tải lại. Tab: đóng terminal |
 
-Desk và agent dùng chung một `Supervisor` của `flow-terminal`. Trang tải lại hoặc cửa sổ chính đóng thì Desk dừng mọi terminal, nên agent đang chạy cũng dừng. Riêng đóng cửa sổ có hỏi trước, tải lại trang thì không.
+Desk và agent dùng chung một `Supervisor` của `flow-terminal`. Cửa sổ chính đóng thì Desk hỏi trước rồi dừng mọi terminal, nên agent đang chạy cũng dừng. Trang tải lại thì terminal và agent chạy tiếp, trang mới nối lại.
 
 ### Tìm kiếm, hỏi mã và lịch sử
 
@@ -76,7 +76,7 @@ Trang tải lại hoặc đóng cửa sổ chính thì mất hết phần này.
 | `ui/src/screens/ReviewContext.tsx` | Nhận xét và diff đang soát của từng cây |
 | `ui/src/screens/Workspace.tsx` | Nghiệm thu, bản nháp yêu cầu và phiên được xem cùng |
 | `ui/src/fileLists.ts` | Tên tệp của các worktree đang cần |
-| `ui/src/screens/terminalSession.ts` | Màn hình xterm của từng terminal |
+| `ui/src/screens/terminalSession.ts` | Màn hình xterm của từng terminal, dựng lại từ phần Desk phát lại |
 
 ## Trên đĩa
 

@@ -4,7 +4,7 @@ import { addTab, closePane, currentTab, renamePane, selectPane, setRatio, splitP
 import type { SplitDirection, SplitStep, TabSet } from "../terminalLayout";
 import { setOf, settled, withPane, withSet } from "../workspaceState";
 import type { WorkspaceState } from "../workspaceState";
-import { TerminalSession } from "./terminalSession";
+import { TerminalSession, shellConnection } from "./terminalSession";
 import { t } from "../language.ts";
 
 export type ChangeWorkspace = (change: (state: WorkspaceState) => WorkspaceState) => void;
@@ -27,7 +27,7 @@ export function useTerminals({ root, state, update, theme, fontSize }: Terminals
     const open = sessions.current.get(pane);
     const path = folders[pane];
     if (open || path === undefined || root === undefined) return open;
-    const started = new TerminalSession({ root, path }, fontSize);
+    const started = new TerminalSession({ root, path }, fontSize, shellConnection(path, pane));
     started.setAppearance(theme, fontSize);
     sessions.current.set(pane, started);
     return started;

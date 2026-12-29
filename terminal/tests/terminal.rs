@@ -502,6 +502,40 @@ fn tiến_trình_tiền_cảnh_theo_lệnh_đang_chạy_rồi_trở_lại_shell(
 }
 
 #[test]
+fn đọc_lại_từ_bản_sao_trả_tiêu_đề_và_phần_cuối_bắt_đầu_ở_đầu_dòng() -> TestResult {
+    let directory = tempdir()?;
+    let supervisor = Supervisor::new(1024 * 1024);
+    let read_all = |terminal: &Terminal| -> Result<Vec<u8>, flow_terminal::TerminalError> {
+        let mut shown = Vec::new();
+        while let Some(bytes) = terminal.next_output(Duration::from_secs(5))? {
+            shown.extend(bytes);
+        }
+        Ok(shown)
+    };
+    let open = |limit: usize| {
+        let arguments = ["-c".to_owned(), "printf 'one\ntwo\nthree\n'".to_owned()];
+        supervisor.open(
+            TerminalConfig::new(directory.path())
+                .program("/bin/sh", &arguments)
+                .copying_last(limit)
+                .heading("$ run\r\n"),
+        )
+    };
+    let whole = open(1000)?;
+    let first = read_all(&whole)?;
+    assert_eq!(first, b"$ run\r\none\r\ntwo\r\nthree\r\n");
+    assert!(!whole.rewind()?);
+    assert_eq!(read_all(&whole)?, first);
+    assert_eq!(whole.discarded_bytes(), 0);
+    let cut = open(9)?;
+    read_all(&cut)?;
+    assert!(cut.rewind()?);
+    assert_eq!(read_all(&cut)?, b"$ run\r\nthree\r\n");
+    assert_eq!(cut.discarded_bytes(), 10);
+    Ok(())
+}
+
+#[test]
 fn terminal_hiện_đủ_đầu_ra_còn_bản_sao_chỉ_giữ_phần_cuối_và_đếm_phần_bỏ() -> TestResult {
     let directory = tempdir()?;
     let supervisor = Supervisor::new(1024 * 1024);

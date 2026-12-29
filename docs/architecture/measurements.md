@@ -6,6 +6,10 @@ Tệp này giữ các số đo và lần thử với agent thật đứng sau nh
 
 Test 12 luồng mở 192 terminal: không khoá lỗi 4/30 lần chạy, có khoá 0/60. Vì vậy mỗi lần mở PTY đi lần lượt trong tiến trình.
 
+## Tiến trình giao diện bị thu hồi, 2026-12-29
+
+Thử trên macOS 27.3 với bản debug, thư mục nhà tạm và một shell in liên tục trong tab terminal. Giết tiến trình WebKit của cửa sổ thì Tauri tự nạp lại trang. Trước khi sửa, shell bị dừng và trang mở shell khác. Sau khi sửa, shell giữ nguyên mã tiến trình, không có shell thứ hai và trang mới gửi lại cỡ cho shell đó. Mỗi bản một lần. Agent chỉ kiểm bằng test IPC, chưa thử với CLI thật và chưa thử để máy ngủ qua đêm.
+
 ## Đọc lịch sử nhánh khi có commit dồn dập, 2026-12-26
 
 Đo trên macOS arm64 với bài [đo IPC](../product/roadmap.md) ở tám cây, ba lượt mỗi bản, 96 commit mỗi lượt. Bản gốc `874f8fa` chạy 1.776 lệnh Git trong mỗi pha có commit dài 60 giây. Khi Desk dùng lại trạng thái nhánh và gộp hai lần gọi rev-parse, cả ba lượt đều chạy 1.200 lệnh. Giảm từ 29,59 xuống 20,00 lệnh/giây, giảm 32,4%.

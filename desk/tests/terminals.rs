@@ -113,6 +113,16 @@ impl Desk {
         self.call("open_terminal", request(path, channel))
     }
 
+    fn open_pane(&self, pane: &str, channel: u32) -> Result<Value, Value> {
+        let mut input = request("", channel);
+        input["pane"] = json!(pane);
+        self.call("open_terminal", input)
+    }
+
+    fn reload_page(&self) {
+        flow_desk::window::on_page_started(self.app.handle());
+    }
+
     fn write(&self, id: &Value, input: &str) {
         self.call("write_terminal", json!({ "id": id, "input": input }))
             .unwrap();
@@ -340,6 +350,82 @@ fn đóng_cửa_sổ_chính_thì_terminal_dừng_còn_đóng_bảng_tài_nguyên
     assert!(is_running(process));
     flow_desk::on_window_destroyed(desk.app.handle(), "main");
     assert!(!is_running(process), "process {process} survived");
+}
+
+#[test]
+fn trang_tải_lại_thì_tab_nối_lại_đúng_shell_đang_chạy_và_hiện_lại_đầu_ra() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(root.path());
+    let id = desk.open_pane("terminal-a", 1).unwrap();
+    let process = desk.background_process(&id, 1);
+    desk.write(&id, "KEPT=yes; echo before-$((1+1))\n");
+    desk.wait_for_output(1, "before-2");
+    desk.reload_page();
+    assert_eq!(desk.open_pane("terminal-a", 2).unwrap(), id);
+    desk.wait_for_output(2, "before-2");
+    desk.write(&id, "echo after-$KEPT\n");
+    desk.wait_for_output(2, "after-yes");
+    assert!(is_running(process));
+    let old = desk.wait_for(1, |page| {
+        Some((page.output.contains("after-yes"), page.event("exited")))
+    });
+    assert_eq!(old, (false, None));
+    assert!(desk.open_pane("terminal-a", 3).is_err());
+    assert_ne!(desk.open_pane("terminal-b", 4).unwrap(), id);
+    desk.call("close_terminal", json!({ "id": id })).unwrap();
+    assert_stops(process);
+    assert_ne!(desk.open_pane("terminal-a", 5).unwrap(), id);
+}
+
+#[test]
+fn shell_thoát_lúc_chưa_có_trang_thì_trang_mới_vẫn_thấy_đầu_ra_và_mã_thoát() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(root.path());
+    let id = desk.open_pane("terminal-a", 1).unwrap();
+    desk.write(&id, "sleep 1; echo last-$((1+1)); exit 7\n");
+    desk.wait_for_output(1, "sleep 1");
+    desk.reload_page();
+    thread::sleep(Duration::from_secs(2));
+    assert_eq!(desk.open_pane("terminal-a", 2).unwrap(), id);
+    desk.wait_for_output(2, "last-2");
+    let event = desk.wait_for(2, |page| page.event("exited"));
+    assert_eq!(event["code"], 7);
+}
+
+#[test]
+fn trang_tải_lại_khi_còn_đầu_ra_chưa_đọc_thì_nhận_phần_cuối_và_số_byte_bị_bỏ() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(root.path());
+    let id = desk.open_pane("terminal-a", 1).unwrap();
+    desk.call(
+        "resize_terminal",
+        json!({ "id": id, "rows": 30, "columns": 90 }),
+    )
+    .unwrap();
+    desk.write(
+        &id,
+        "yes 0123456789 | head -c 3000000; echo done-$((1+1))\n",
+    );
+    desk.wait_for(1, |page| (page.bytes >= 512 * 1024).then_some(()));
+    thread::sleep(Duration::from_secs(1));
+    desk.reload_page();
+    assert_eq!(desk.open_pane("terminal-a", 2).unwrap(), id);
+    desk.wait_for_output(2, "done-2");
+    let (bytes, discarded, is_whole_line) = desk.wait_for(2, |page| {
+        let discarded = page.event("discarded")?["bytes"].as_u64()?;
+        Some((
+            page.bytes,
+            discarded,
+            page.output.starts_with("0123456789\r\n"),
+        ))
+    });
+    assert!(bytes <= 1024 * 1024 + 4096, "{bytes}");
+    assert!(discarded > 2_000_000, "{discarded}");
+    assert!(is_whole_line);
+    desk.call("acknowledge_terminal", json!({ "id": id, "bytes": bytes }))
+        .unwrap();
+    desk.write(&id, "stty size\n");
+    desk.wait_for_output(2, "29 90");
 }
 
 #[test]
