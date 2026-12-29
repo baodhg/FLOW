@@ -4,7 +4,7 @@ import type { Branches, ChangePick, GitAction, LocalChanges } from "../core";
 import { doingLabel, restoreOf } from "../gitBranches";
 import { entriesOf } from "../localChanges";
 import type { Restore } from "../gitBranches";
-import type { ChangeEntry } from "../localChanges";
+import type { ChangeEntry, CommitPlan } from "../localChanges";
 import { useAnswer } from "./useReview";
 
 export type Undoable = { id: number; paths: string[] } | Restore;
@@ -38,7 +38,7 @@ export interface LocalChangesState {
   discardPicks: (picks: ChangePick[]) => Promise<boolean>;
   ignore: (paths: string[]) => Promise<boolean>;
   undo: () => Promise<boolean>;
-  commit: (picks?: ChangePick[]) => Promise<boolean>;
+  commit: (picks?: ChangePick[], plan?: CommitPlan) => Promise<boolean>;
   branches?: Branches;
   doing?: string;
   waiting?: { action: GitAction; agents: { id: number; name: string }[]; lost: number };
@@ -121,6 +121,24 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
       onWritten?.();
     }
   };
+  const act = (action: GitAction, isConfirmed = false) => write(async () => {
+    if (!latest) return;
+    setWaiting(undefined);
+    setDoing(doingLabel(action));
+    const answer = await runGitAction(worktree, action, latest.branch, isConfirmed);
+    if (answer.state === "agents_running") setWaiting({ action, agents: answer.agents, lost: 0 });
+    if (answer.state === "loses_commits" && action.kind === "delete_branch") setWaiting({ action: { ...action, loses_commits: true }, agents: [], lost: answer.commits });
+    const restore = answer.state === "done" && known && restoreOf(action, known);
+    if (restore) remember({ undoables: [...memory.undoables, restore] });
+  });
+  const commit = async (picks: ChangePick[] = [], { amend = false, next }: CommitPlan = {}) => {
+    const isDone = await write(async () => {
+      if (!latest?.staged_revision) throw new Error("Còn tệp xung đột");
+      await commitChanges(worktree, memory.message, latest.branch, latest.staged_revision, picks, amend);
+      remember({ message: "", unread: [] });
+    });
+    return isDone && next ? act({ kind: next === "sync" ? "sync" : "push" }) : isDone;
+  };
   return {
     worktree,
     data: latest,
@@ -142,16 +160,7 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     doing,
     waiting,
     dismiss: () => setWaiting(undefined),
-    act: (action, isConfirmed = false) => write(async () => {
-      if (!latest) return;
-      setWaiting(undefined);
-      setDoing(doingLabel(action));
-      const answer = await runGitAction(worktree, action, latest.branch, isConfirmed);
-      if (answer.state === "agents_running") setWaiting({ action, agents: answer.agents, lost: 0 });
-      if (answer.state === "loses_commits" && action.kind === "delete_branch") setWaiting({ action: { ...action, loses_commits: true }, agents: [], lost: answer.commits });
-      const restore = answer.state === "done" && known && restoreOf(action, known);
-      if (restore) remember({ undoables: [...memory.undoables, restore] });
-    }),
+    act,
     stage: (picks) => write(() => stageChanges(worktree, picks)),
     unstage: (picks) => write(() => unstageChanges(worktree, picks)),
     discardPicks: (picks) => write(async () => {
@@ -165,10 +174,6 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
       await ("id" in last ? undoDiscard(worktree, last.id) : runGitAction(worktree, last.action, latest.branch, false));
       remember({ undoables: memory.undoables.slice(0, -1) });
     }),
-    commit: (picks = []) => write(async () => {
-      if (!latest?.staged_revision) return;
-      await commitChanges(worktree, memory.message, latest.branch, latest.staged_revision, picks);
-      remember({ message: "", unread: [] });
-    }),
+    commit,
   };
 }

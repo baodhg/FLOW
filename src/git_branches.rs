@@ -102,6 +102,7 @@ pub enum GitAction {
     Fetch,
     Pull,
     Push,
+    Sync,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -242,6 +243,7 @@ impl Writer<'_> {
                 | GitAction::Continue
                 | GitAction::Unstash { .. }
                 | GitAction::Pull
+                | GitAction::Sync
         );
         if can_conflict && !self.text(&["ls-files", "--unmerged"])?.is_empty() {
             return Ok(GitOutcome::Conflicted);
@@ -345,9 +347,33 @@ impl Writer<'_> {
                 }
             }
             GitAction::Fetch => run(&["fetch"], REMOTE_LIMIT),
-            GitAction::Pull => run(&["pull", "--no-edit"], HOOK_LIMIT),
+            GitAction::Pull => self.pull(),
             GitAction::Push => self.push(),
+            GitAction::Sync => {
+                if self.sync_changes_files()? {
+                    self.pull()?;
+                }
+                self.push()
+            }
         }
+    }
+
+    pub fn sync_changes_files(&self) -> Result<bool> {
+        self.run(&["fetch"], &[], REMOTE_LIMIT)?;
+        let incoming = self.text(&["rev-list", "--count", "HEAD..@{upstream}"])?;
+        Ok(incoming != "0")
+    }
+
+    fn pull(&self) -> Result<()> {
+        let branch = checked_out_branch(&self.top).unwrap_or_default();
+        let own = format!("branch.{branch}.rebase");
+        let is_set = |key: &str| self.text(&["config", "--get", key]).is_ok();
+        let has_choice = ["pull.rebase", "pull.ff", &own].into_iter().any(is_set);
+        let mut args = vec!["pull", "--no-edit"];
+        if !has_choice {
+            args.push("--no-rebase");
+        }
+        self.run(&args, &[], HOOK_LIMIT).map(drop)
     }
 
     fn new_name(&self, name: &str) -> Result<()> {

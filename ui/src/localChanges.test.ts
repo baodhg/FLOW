@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DiffFile, DiffReport, LocalChanges } from "./core.ts";
 import type { DiffRow } from "./kit/diffRows.ts";
-import { canIgnore, commitBlocker, foreignStaged, entriesOf, linesPick, menuInputOf, nearestKey, ownPicks, wholePick } from "./localChanges.ts";
+import { canIgnore, commitBlocker, commitChoices, foreignStaged, entriesOf, linesPick, menuInputOf, nearestKey, ownPicks, wholePick } from "./localChanges.ts";
 
 const file = (path: string, old_path: string | null = null): DiffFile => ({ path, old_path, status: old_path ? "renamed" : "modified", hunks: [] });
 const report = (files: DiffFile[], omitted: DiffReport["omitted"] = []): DiffReport => ({ worktree: "/r", base_branch: "", merge_base: "", files, omitted, redacted_lines: 0, truncated: false });
@@ -99,4 +99,18 @@ test("nêu tệp đã stage sẵn có dòng không phải của agent, kể cả
   assert.deepEqual(foreignStaged(1, [own], unstaged, authored), []);
   assert.deepEqual(foreignStaged(1, [own, staged("b.ts", [row("added", 1, "hai")]), staged("c.ts", [row("added", 1, "x")])], unstaged, authored, ["img.png"]), ["b.ts", "c.ts", "img.png"]);
   assert.deepEqual(foreignStaged(1, [staged("a.ts", [row("added", 2, "B"), row("added", 5, "lạ")])], unstaged, authored), ["a.ts"]);
+});
+
+test("menu Commit khoá đúng mục và nêu lý do", () => {
+  const changes = { staged: report([file("a.ts")]), staged_revision: "1", conflicts: [], head: "abc", upstream: "origin/a", is_pushed: false, pending: null } as unknown as LocalChanges;
+  const blocked = (data: Partial<LocalChanges>, message: string, isOwn = false) => Object.fromEntries(commitChoices({ ...changes, ...data }, message, isOwn, "github.com/o/r").map(({ id, blocker }) => [id, blocker]));
+  assert.deepEqual(blocked({}, "x"), { amend: undefined, push: undefined, sync: undefined, pull_request: undefined });
+  assert.equal(blocked({}, "").amend, undefined);
+  assert.equal(blocked({}, "").push, "Chưa có nội dung commit");
+  assert.equal(blocked({ staged: report([]) }, "đổi tên").amend, undefined);
+  assert.equal(blocked({ staged: report([]) }, "").amend, "Chưa có gì để amend");
+  assert.equal(blocked({ is_pushed: true }, "x").amend, "Commit cuối đã push");
+  assert.equal(blocked({ pending: "merge" }, "x").amend, "Đang merge hoặc rebase");
+  assert.equal(blocked({ upstream: null }, "x").sync, "Chưa có upstream");
+  assert.equal(commitChoices(changes, "x", false, undefined).find(({ id }) => id === "push")!.blocker, "Repo chưa có remote");
 });

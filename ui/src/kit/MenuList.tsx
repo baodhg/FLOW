@@ -26,6 +26,8 @@ interface MenuListProps {
   isContext?: boolean;
 }
 
+export const EDGE = 8;
+
 const firstUsable = (items: MenuItem[]) => {
   const checked = items.findIndex((item) => item.checked);
   return checked >= 0 ? checked : Math.max(0, items.findIndex((item) => !item.disabled));
@@ -36,6 +38,9 @@ export function MenuList({ label, items, spot, host, onPick, onClose, isContext 
   const list = useRef<HTMLUListElement>(null);
   const id = useId();
 
+  useLayoutEffect(() => {
+    if (list.current && list.current.getBoundingClientRect().left < EDGE) Object.assign(list.current.style, { left: `${EDGE}px`, right: "auto" });
+  }, [spot]);
   useLayoutEffect(() => {
     list.current?.focus();
     const frame = requestAnimationFrame(() => list.current?.focus());

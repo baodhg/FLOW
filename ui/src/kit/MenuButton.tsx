@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { MenuList } from "./MenuList";
+import { EDGE, MenuList } from "./MenuList";
 import type { MenuItem } from "./MenuList";
 
 interface MenuButtonProps {
@@ -13,8 +13,6 @@ interface MenuButtonProps {
   align?: "start" | "end";
   children: ReactNode;
 }
-
-const EDGE = 8;
 
 export function MenuButton({ label, className, items, onPick, tip, disabled, align = "start", children }: MenuButtonProps) {
   const [spot, setSpot] = useState<CSSProperties>();

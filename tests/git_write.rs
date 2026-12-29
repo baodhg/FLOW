@@ -229,10 +229,13 @@ fn commit_đúng_phần_đã_xem_chạy_hook_và_từ_chối_khi_nội_dung_ho�
     let mine = lines("a.txt", &[(2, "hai")], &[(2, "HAI")]);
     repo.writer().stage(&[mine]).unwrap();
     let tree = changes(&repo.root).unwrap().staged_revision.unwrap();
-    let commit = |branch, tree: &str| repo.writer().commit("feat: hai\n\nthân", branch, tree, &[]);
+    let commit = |branch, tree: &str| {
+        repo.writer()
+            .commit("feat: hai\n\nthân", branch, tree, &[], false)
+    };
     assert!(
         repo.writer()
-            .commit("  ", Some("main"), &tree, &[])
+            .commit("  ", Some("main"), &tree, &[], false)
             .is_err()
     );
     assert!(commit(Some("khác"), &tree).is_err());
@@ -267,7 +270,10 @@ fn commit_kèm_phần_được_chọn_chỉ_lấy_đúng_dòng_đó_và_vẫn_đ
     repo.write("a.txt", "một\nHAI\nBA\nbốn\nnăm\n");
     let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
     let mine = [lines("a.txt", &[(2, "hai")], &[(2, "HAI")])];
-    let commit = |tree: &str| repo.writer().commit("hai", Some("main"), tree, &mine);
+    let commit = |tree: &str| {
+        repo.writer()
+            .commit("hai", Some("main"), tree, &mine, false)
+    };
     assert!(commit("0000").is_err());
     assert!(changes(&repo.root).unwrap().staged.files.is_empty());
     commit(&shown).unwrap();
@@ -276,6 +282,37 @@ fn commit_kèm_phần_được_chọn_chỉ_lấy_đúng_dòng_đó_và_vẫn_đ
         "một\nHAI\nba\nbốn\nnăm\n"
     );
     assert_eq!(repo.text("a.txt"), "một\nHAI\nBA\nbốn\nnăm\n");
+}
+
+#[test]
+fn amend_sửa_commit_cuối_khi_chưa_push_và_giữ_nội_dung_cũ_nếu_để_trống() {
+    let repo = Repo::new();
+    let base = repo.git(&["rev-parse", "HEAD"]);
+    let amend = |message: &str| {
+        let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
+        let writer = repo.writer();
+        writer.commit(message, Some("main"), &shown, &[], true)
+    };
+    let subject = || repo.git(&["log", "-1", "--format=%s"]).trim().to_owned();
+    repo.write("b.txt", "b\n");
+    repo.git(&["add", "b.txt"]);
+    repo.git(&["commit", "-qm", "thêm b"]);
+    repo.write("b.txt", "b sửa\n");
+    repo.writer().stage(&[whole("b.txt")]).unwrap();
+    amend("").unwrap();
+    assert_eq!(subject(), "thêm b");
+    assert_eq!(repo.git(&["show", "HEAD:b.txt"]), "b sửa\n");
+    amend("đổi tên").unwrap();
+    assert_eq!(subject(), "đổi tên");
+    assert_eq!(repo.git(&["rev-parse", "HEAD~1"]), base);
+
+    let tip = repo.git(&["rev-parse", "HEAD"]);
+    assert!(!changes(&repo.root).unwrap().is_pushed);
+    repo.git(&["update-ref", "refs/remotes/origin/main", tip.trim()]);
+    assert!(changes(&repo.root).unwrap().is_pushed);
+    let refused = amend("sau khi push").unwrap_err();
+    assert!(refused.to_string().contains("already pushed"), "{refused}");
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), tip);
 }
 
 #[test]
@@ -291,7 +328,7 @@ fn repo_chưa_có_commit_vẫn_stage_bỏ_stage_và_commit_được() {
     assert_eq!((found.head, paths(&found.staged)), (None, vec!["b.txt"]));
     let tree = found.staged_revision.unwrap();
     repo.writer()
-        .commit("đầu", Some("trống"), &tree, &[])
+        .commit("đầu", Some("trống"), &tree, &[], false)
         .unwrap();
 }
 

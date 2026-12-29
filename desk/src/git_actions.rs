@@ -199,10 +199,11 @@ pub async fn commit_changes<R: Runtime>(
     branch: Option<String>,
     staged_revision: String,
     picks: Vec<Pick>,
+    amend: bool,
     app: AppHandle<R>,
 ) -> Answer<String> {
     write("commit_changes", app, worktree, move |writer, _, _| {
-        writer.commit(&message, branch.as_deref(), &staged_revision, &picks)
+        writer.commit(&message, branch.as_deref(), &staged_revision, &picks, amend)
     })
     .await
 }
@@ -415,7 +416,13 @@ pub async fn run_git_action<R: Runtime>(
                 name: session.name,
             })
             .collect::<Vec<_>>();
-        if action.disturbs_agents() && !confirmed && !agents.is_empty() {
+        let disturbs = !confirmed
+            && !agents.is_empty()
+            && match action {
+                GitAction::Sync => writer.sync_changes_files()?,
+                _ => action.disturbs_agents(),
+            };
+        if disturbs {
             return Ok(ActionAnswer::AgentsRunning { agents });
         }
         Ok(match writer.act(&action, branch.as_deref())? {
