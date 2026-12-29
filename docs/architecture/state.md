@@ -111,4 +111,4 @@ Desk ghi tệp của mình cạnh `settings.json`, trong thư mục cấu hình 
 | `inbox` | `desk/src/inbox.rs` |
 | `interface`, `update_checks`, `pull_watch`, `usage_sources` | `desk/src/settings.rs` |
 
-`SettingsFile::change` xếp lượt các lần ghi trong một Desk. Hai Desk mở cùng lúc không khoá nhau: lần ghi sau có thể đè thay đổi của lần trước. Desk mở sau không xoá `agent-hooks.jsonl` khi Desk kia còn terminal hoặc agent.
+`SettingsFile::change` khoá thư mục chứa `settings.json` từ lúc đọc tới lúc ghi xong, nên hai Desk mở cùng lúc không đè thay đổi của nhau. Chờ quá 5 giây thì báo lỗi, không ghi. `inbox.json` chưa có khoá này: Desk ghi sau thắng. Desk mở sau không xoá `agent-hooks.jsonl` khi Desk kia còn terminal hoặc agent.

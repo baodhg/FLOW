@@ -224,7 +224,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/language.rs` | Ngôn ngữ đã chọn trong cài đặt, chọn câu cho hộp thoại, menu và bảng tài nguyên |
 | `desk/src/places.rs` | Hai vùng thư mục được phép, đổi mã worktree thành thư mục từ cùng lần đọc thư mục đã chọn |
 | `desk/src/private_file.rs` | Thay một tệp JSON trong thư mục dữ liệu bằng tệp tạm quyền `0600` rồi đổi tên |
-| `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
+| `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt, khoá để hai Desk không đè nhau; giữ mục không biết, không ghi đè tệp hỏng |
 | `desk/src/agent_runtime.rs` | Điều phối worktree, setup, mở phiên, tiếp tục và archive |
 | `desk/src/agents.rs` | Ghép danh sách agent, hàng đợi mở và phiên đang chạy; kiểu mô tả một lần mở phiên |
 | `desk/src/agents/supervisor/lifecycle.rs` | Hợp nhất trạng thái tiến trình và hoạt động từ hook để xác định vòng đời phiên và tính `AgentSessionInfo.health` từ hook và PTY |

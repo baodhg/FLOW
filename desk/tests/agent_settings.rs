@@ -729,3 +729,25 @@ fn cờ_tự_duyệt_gõ_tay_của_codex_được_đổi_vì_không_đi_cùng_c�
         );
     }
 }
+
+#[test]
+fn hai_desk_cùng_ghi_cài_đặt_thì_không_mất_thay_đổi_của_nhau() {
+    let home = TempDir::new().unwrap();
+    let path = home.path().join("settings.json");
+    let desks = [(); 2].map(|()| SettingsFile::new(path.clone()));
+    std::thread::scope(|scope| {
+        for (desk, settings) in desks.iter().enumerate() {
+            scope.spawn(move || {
+                for round in 0..60 {
+                    settings
+                        .change(|all| {
+                            all.insert(format!("{desk}-{round}"), round.into());
+                            Ok(())
+                        })
+                        .unwrap();
+                }
+            });
+        }
+    });
+    assert_eq!(desks[0].read().unwrap().len(), 120);
+}

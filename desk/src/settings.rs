@@ -1,7 +1,9 @@
-use std::fs;
+use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::runtime::LoopbackEndpoint;
@@ -10,6 +12,8 @@ use serde_json::{Map, Value};
 
 use crate::private_file::replace_json;
 
+const PATIENCE: Duration = Duration::from_secs(5);
+const RETRY: Duration = Duration::from_millis(5);
 const INTERFACE: &str = "interface";
 const MODEL_ENDPOINT: &str = "model.endpoint";
 const DEFAULT_MODEL_ENDPOINT: &str = "127.0.0.1:8080";
@@ -72,6 +76,7 @@ impl SettingsFile {
 
     pub fn change(&self, edit: impl FnOnce(&mut Map<String, Value>) -> Result<()>) -> Result<()> {
         let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let _file = self.lock()?;
         let before = self.read()?;
         let mut after = before.clone();
         edit(&mut after)?;
@@ -79,6 +84,32 @@ impl SettingsFile {
             return Ok(());
         }
         replace_json(&self.path, "settings", &after)
+    }
+
+    fn lock(&self) -> Result<File> {
+        let folder = self.path.parent().unwrap_or(Path::new("."));
+        let failed = |error: io::Error| {
+            let reason = format!("cannot lock the settings folder {}", folder.display());
+            Error::new(ErrorCode::Internal, reason).caused_by(error)
+        };
+        fs::create_dir_all(folder).map_err(failed)?;
+        let file = File::open(folder).map_err(failed)?;
+        let started = Instant::now();
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(file),
+                Err(TryLockError::WouldBlock) if started.elapsed() < PATIENCE => {
+                    thread::sleep(RETRY);
+                }
+                Err(TryLockError::WouldBlock) => {
+                    return Err(Error::new(
+                        ErrorCode::Internal,
+                        "another FLOW window is still saving the settings; try again",
+                    ));
+                }
+                Err(TryLockError::Error(error)) => return Err(failed(error)),
+            }
+        }
     }
 
     pub fn update_checks(&self) -> Result<bool> {
