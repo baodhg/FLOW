@@ -506,6 +506,36 @@ fn desk_khác_đã_tiếp_quản_thì_kết_nối_cũ_không_điều_khiển_đ�
 }
 
 #[test]
+fn kết_nối_mở_sau_khi_bị_tiếp_quản_mang_số_lượt_giữ_cũ_thì_bị_từ_chối() -> TestResult {
+    let folder = tempdir()?;
+    let desk = hosted(folder.path())?;
+    let id = shell(&desk, &folder)?.id();
+    desk.leave()?;
+    let [socket] = &sockets(folder.path())[..] else {
+        return Err("expected one socket".into());
+    };
+    let mut old = UnixStream::connect(socket)?;
+    let claimed: serde_json::Value =
+        serde_json::from_str(&ask(&mut old, r#"{"do":"claim","version":1}"#)?)?;
+    assert_eq!(claimed["value"]["is_held"], true, "{claimed}");
+    let number = claimed["value"]["claim"].as_u64().ok_or("no number")?;
+    drop(old);
+    let next = hosted(folder.path())?;
+    let adopted = next.adopt()?;
+    let (terminal, _) = &adopted.terminals[0];
+    let mut late = UnixStream::connect(socket)?;
+    for request in ["write", "stop", "close", "rewind", "exit_status"] {
+        let request = format!(r#"{{"do":"{request}","id":{id},"claim":{number}}}"#);
+        let answer = ask(&mut late, &request)?;
+        assert!(answer.contains("another FLOW Desk took over"), "{answer}");
+    }
+    assert!(terminal.try_exit_status()?.is_none());
+    terminal.write_all(b"echo still-''mine\n")?;
+    terminal.read_until(b"still-mine", WAIT)?;
+    Ok(())
+}
+
+#[test]
 fn hết_terminal_hoặc_không_ai_tới_được_nữa_thì_tiến_trình_giữ_phiên_tự_thoát() -> TestResult {
     let folder = tempdir()?;
     let desk = hosted(folder.path())?;

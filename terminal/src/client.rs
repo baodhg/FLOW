@@ -1,7 +1,9 @@
 use crate::TerminalError;
 use crate::host::unready;
 use crate::launch::HostLauncher;
-use crate::wire::{Claimed, Listed, Request, VERSION, check_same_user, read_reply, receive, send};
+use crate::wire::{
+    Asked, Claimed, Listed, Request, VERSION, check_same_user, read_reply, receive, send,
+};
 use serde::de::DeserializeOwned;
 use std::fs;
 use std::io;
@@ -29,6 +31,7 @@ pub(crate) struct HostPlace {
 pub(crate) struct Client {
     socket: PathBuf,
     process: u32,
+    number: Option<u64>,
     idle: Mutex<Vec<UnixStream>>,
     is_gone: AtomicBool,
     claim: Mutex<Option<UnixStream>>,
@@ -237,6 +240,7 @@ impl Client {
         Ok(Claim::Held(Self {
             socket,
             process: claimed.process,
+            number: claimed.claim,
             idle: Mutex::default(),
             is_gone: AtomicBool::new(false),
             claim: Mutex::new(Some(stream)),
@@ -309,7 +313,11 @@ impl Client {
         if time_limit.is_some() {
             stream.set_read_timeout(time_limit)?;
         }
-        send(&mut stream, request, payload)?;
+        let asked = Asked {
+            request,
+            claim: self.number,
+        };
+        send(&mut stream, &asked, payload)?;
         let answer = receive(&mut stream)?;
         let mut idle = self.idle();
         if time_limit.is_none() && idle.len() < MAX_IDLE {
@@ -326,5 +334,51 @@ impl Client {
 
     fn idle(&self) -> MutexGuard<'_, Vec<UnixStream>> {
         self.idle.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::net::UnixListener;
+
+    fn header_after_claiming(claimed: &'static str) -> String {
+        let folder = tempfile::tempdir().unwrap();
+        let socket = folder.path().join("host");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let host = thread::spawn(move || {
+            let mut holder = listener.accept().unwrap().0;
+            receive(&mut holder).unwrap();
+            send(
+                &mut holder,
+                &serde_json::from_str::<serde_json::Value>(claimed).unwrap(),
+                &[],
+            )
+            .unwrap();
+            let mut asking = listener.accept().unwrap().0;
+            let (header, _) = receive(&mut asking).unwrap();
+            send(&mut asking, &serde_json::json!({ "value": null }), &[]).unwrap();
+            String::from_utf8(header).unwrap()
+        });
+        let stream = UnixStream::connect(&socket).unwrap();
+        let Ok(Claim::Held(client)) = Client::claim(socket, stream) else {
+            panic!("the claim was refused");
+        };
+        client.ask::<()>(&Request::Stop { id: 7 }).unwrap();
+        host.join().unwrap()
+    }
+
+    #[test]
+    fn mọi_yêu_cầu_mang_số_lượt_giữ_và_bản_cũ_không_cấp_số_thì_không_gửi() {
+        assert_eq!(
+            header_after_claiming(
+                r#"{"value":{"version":1,"process":9,"is_held":true,"claim":4}}"#
+            ),
+            r#"{"do":"stop","id":7,"claim":4}"#
+        );
+        assert_eq!(
+            header_after_claiming(r#"{"value":{"version":1,"process":9,"is_held":true}}"#),
+            r#"{"do":"stop","id":7}"#
+        );
     }
 }

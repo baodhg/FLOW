@@ -40,9 +40,25 @@ pub(crate) enum Request {
     Note { id: u64, note: Value },
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+pub(crate) struct Asked<R> {
+    #[serde(flatten)]
+    pub(crate) request: R,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) claim: Option<u64>,
+}
+
 impl Request {
-    pub(crate) fn changes_the_list(&self) -> bool {
-        matches!(self, Self::Open { .. } | Self::Note { .. })
+    pub(crate) fn ends_before_a_takeover(&self) -> bool {
+        matches!(
+            self,
+            Self::Open { .. }
+                | Self::Note { .. }
+                | Self::Resize { .. }
+                | Self::Rewind { .. }
+                | Self::AskToRedraw { .. }
+                | Self::AcknowledgeEnd { .. }
+        )
     }
 
     pub(crate) fn time_limit(&self) -> Option<Duration> {
@@ -66,6 +82,8 @@ pub(crate) struct Claimed {
     pub(crate) version: u32,
     pub(crate) process: u32,
     pub(crate) is_held: bool,
+    #[serde(default)]
+    pub(crate) claim: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -258,11 +276,12 @@ mod tests {
             r#"{"do":"list"}"#,
             r#"{"do":"note","id":7,"note":{"agent":{}}}"#,
         ] {
-            serde_json::from_str::<Request>(request).unwrap();
+            let asked = serde_json::from_str::<Asked<Request>>(request).unwrap();
+            assert_eq!(asked.claim, None);
         }
         let claimed: Claimed =
             read_reply(br#"{"value":{"version":1,"process":9,"is_held":true}}"#).unwrap();
-        assert!(claimed.is_held);
+        assert!(claimed.is_held && claimed.claim.is_none());
         let listed: Vec<Listed> =
             read_reply(br#"{"value":[{"id":7,"note":{"command":{}},"heading":"$ x"}]}"#).unwrap();
         assert_eq!(listed[0].id, 7);
@@ -277,8 +296,10 @@ mod tests {
 
     #[test]
     fn yêu_cầu_có_trường_lạ_vẫn_đọc_được() {
-        let request =
-            serde_json::from_str::<Request>(r#"{"do":"close","id":7,"added_later":true}"#).unwrap();
+        let request = serde_json::from_str::<Request>(
+            r#"{"do":"close","id":7,"claim":2,"added_later":true}"#,
+        )
+        .unwrap();
         assert!(matches!(request, Request::Close { id: 7 }));
     }
 }
