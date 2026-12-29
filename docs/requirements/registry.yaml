@@ -641,7 +641,7 @@ requirements:
   - id: REQ-049
     title: Làm các việc Git và PR ngay trong Desk
     decision: agreed
-    source: "Người dùng ngày 2026-12-28 duyệt toàn bộ danh sách chức năng Git và diff, gồm ghi tại máy và nối remote, và nêu FLOW phải thay thế được các tác vụ đó; ghi ở ADR-0026. Ngày 2026-12-29 cho Desk tự đọc PR và CI, ghi ở ADR-0027. Cùng ngày yêu cầu menu thao tác trên từng tệp diff theo VS Code, gồm Reveal in Finder, và duyệt gộp thành một hộp Git, menu Commit, hộp xử lý xung đột. Điều kiện nhận do agent đề xuất"
+    source: "Người dùng ngày 2026-12-28 duyệt toàn bộ danh sách chức năng Git và diff, gồm ghi tại máy và nối remote, và nêu FLOW phải thay thế được các tác vụ đó; ghi ở ADR-0026. Ngày 2026-12-29 cho Desk tự đọc PR và CI, rồi duyệt hỏi lại tối đa ba lần khi nhánh đã đẩy mà chưa thấy PR, ghi ở ADR-0027. Cùng ngày yêu cầu menu thao tác trên từng tệp diff theo VS Code, gồm Reveal in Finder, và duyệt gộp thành một hộp Git, menu Commit, hộp xử lý xung đột. Điều kiện nhận do agent đề xuất"
     milestone: later
     delivery: partial
     acceptance:
@@ -658,7 +658,7 @@ requirements:
       - Đang push hoặc fetch vẫn stage, commit và bỏ thay đổi được trong cùng cây.
       - Merge và rebase chỉ lấy tới commit đã hiện của nhánh được chọn; nhánh có commit mới hơn thì nêu số commit chưa lấy, lịch sử bị viết lại thì từ chối.
       - Mỗi việc chỉ chạy khi người dùng bấm, trừ đọc PR và CI theo ADR-0027. Không force push, không reset hard.
-      - Dưới tên nhánh hiện PR kèm trạng thái và số check đã đạt; mỗi commit đã push trong Lịch sử có dấu CI. Tự đọc lại khi check đang chạy và cửa sổ đang hiện. Tắt được trong Cài đặt; tắt thì lõi không gọi GitHub.
+      - Dưới tên nhánh hiện PR kèm trạng thái và số check đã đạt; mỗi commit đã push trong Lịch sử có dấu CI. Tự đọc lại khi check đang chạy và cửa sổ đang hiện. Nhánh đã đẩy hết mà chưa thấy PR thì hỏi lại tối đa ba lần cho mỗi commit mới; nút tải lại của bảng Thay đổi cũng đọc lại PR. Tắt được trong Cài đặt; tắt thì lõi không gọi GitHub.
       - Tạo và đổi nhánh, stash, merge, rebase, tiếp tục và huỷ. Rebase, cherry-pick, revert đang dở thì bỏ qua được commit đó; còn phần sẽ mất thì hỏi lại. Nhánh đang mở ở cây khác thì nêu cây đó. Việc thay tệp trong cây đang có agent chạy phải nêu tên agent và chờ xác nhận.
       - Hộp conflict nêu nhánh, commit và agent của Current và Incoming ở từng khối, đúng tên cả khi rebase. Nhận Current, Incoming, cả hai hoặc sửa Result; chỉ ghi khi bấm Đánh dấu resolved và mọi khối đã chọn, hoàn tác được. Tệp đổi sau khi xem thì từ chối ghi. Bên đã xoá tệp thì chọn bên đó là xoá tệp.
       - Fetch, pull, push nêu máy chủ và repo ngay trên nút. Push chỉ gửi nhánh đã hiện, không ghi đè lịch sử kể cả khi cấu hình remote cho phép. Địa chỉ và lỗi không hiện mật khẩu trong URL.

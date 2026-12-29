@@ -26,6 +26,8 @@ const keyOf = (worktree: string, branch: string) => JSON.stringify([worktree, br
 
 export const keepPull = (worktree: string, found: PullRequests) => pulls.put(keyOf(worktree, found.branch), found);
 
+export const rereadPull = (worktree: string, branch: string) => pulls.again(keyOf(worktree, branch));
+
 export function forgetWatched() {
   pulls.reset();
   checks.reset();
@@ -39,7 +41,7 @@ export function usePullWatch({ worktree, data, branches }: LocalChangesState): W
   const stamp = JSON.stringify([head, ahead, data?.upstream]);
   const subscribe = useCallback((onChange: () => void) => {
     if (!key) return stay;
-    return pulls.watch(key, stamp, () => pollPullRequest(worktree), (found, attempt) => isUnsettled(found, ahead ? null : head, attempt), onChange);
+    return pulls.watch(key, stamp, () => pollPullRequest(worktree), (found, attempt, asked) => isUnsettled(found, ahead ? null : head, attempt, asked), onChange);
   }, [worktree, key, stamp]);
   const shown = useSyncExternalStore(subscribe, () => (key ? pulls.of(key) : NOTHING), () => NOTHING);
   return shown.value && shown.value.branch !== branch ? NOTHING : shown;

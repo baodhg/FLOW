@@ -14,7 +14,7 @@ export interface Watched<T> {
 }
 
 type Read<T> = (known: T | undefined, attempt: number) => Promise<T>;
-type IsPending<T> = (value: T, attempt: number) => boolean;
+type IsPending<T> = (value: T, attempt: number, asked: number) => boolean;
 
 interface Entry<T> {
   stamp: string;
@@ -24,6 +24,7 @@ interface Entry<T> {
   listeners: Set<() => void>;
   readAt?: number;
   attempt: number;
+  asked: number;
   turn: number;
   isDue: boolean;
   cancel?: () => void;
@@ -33,6 +34,7 @@ interface Entry<T> {
 const WAITS = [30_000, 60_000, 120_000];
 const STALE = 120_000;
 const MAX_SETTLING = 3;
+const MAX_SEARCHING = 3;
 const CHUNK = 100;
 const NOTHING: Watched<never> = {};
 
@@ -46,11 +48,12 @@ export function createWatches<T>(clock: Clock) {
     entry.cancel?.();
     entry.cancel = undefined;
     const { value, failure } = entry.shown;
-    if (entry.listeners.size === 0 || failure !== undefined || value === undefined || !entry.isPending(value, entry.attempt)) return;
+    if (entry.listeners.size === 0 || failure !== undefined || value === undefined || !entry.isPending(value, entry.attempt, entry.asked)) return;
     const wait = WAITS[Math.min(entry.attempt, WAITS.length - 1)]!;
     entry.cancel = clock.after(wait, () => {
       if (!clock.isVisible()) return void (entry.isDue = true);
       entry.attempt++;
+      entry.asked++;
       void refresh(entry);
     });
   };
@@ -73,15 +76,16 @@ export function createWatches<T>(clock: Clock) {
   return {
     of: (key: string): Watched<T> => entries.get(key)?.shown ?? NOTHING,
     watch(key: string, stamp: string, read: Read<T>, isPending: IsPending<T>, onChange: () => void): () => void {
-      const entry = entries.get(key) ?? { stamp, read, isPending, shown: NOTHING, listeners: new Set<() => void>(), attempt: 0, turn: 0, isDue: false } as Entry<T>;
+      const entry = entries.get(key) ?? { stamp, read, isPending, shown: NOTHING, listeners: new Set<() => void>(), attempt: 0, asked: 0, turn: 0, isDue: false } as Entry<T>;
       entries.set(key, entry);
       const isNew = entry.stamp !== stamp;
-      if (isNew) entry.attempt = 0;
+      if (isNew) entry.attempt = entry.asked = 0;
       Object.assign(entry, { stamp, read, isPending });
       const listener = () => onChange();
       entry.listeners.add(listener);
       entry.leave ??= clock.onVisible(() => {
         if (!isStale(entry)) return;
+        if (entry.isDue) entry.asked++;
         entry.attempt = 0;
         void refresh(entry);
       });
@@ -96,6 +100,12 @@ export function createWatches<T>(clock: Clock) {
         entry.leave = undefined;
       };
     },
+    again(key: string) {
+      const entry = entries.get(key);
+      if (!entry || entry.listeners.size === 0) return;
+      entry.attempt = 0;
+      void refresh(entry);
+    },
     put(key: string, value: T) {
       const entry = entries.get(key);
       if (!entry) return;
@@ -108,7 +118,7 @@ export function createWatches<T>(clock: Clock) {
     reset() {
       for (const [key, entry] of [...entries]) {
         entry.turn++;
-        entry.attempt = 0;
+        entry.attempt = entry.asked = 0;
         if (entry.listeners.size === 0) {
           entries.delete(key);
           continue;
@@ -120,9 +130,14 @@ export function createWatches<T>(clock: Clock) {
   };
 }
 
-export function isUnsettled(found: PullRequests | null, local: string | null, attempt: number): boolean {
-  const pull = found?.latest;
-  if (pull?.state !== "open") return false;
+function isAwaitingPull({ branch, default_base, latest }: PullRequests, local: string | null): boolean {
+  return !!local && branch !== default_base && latest?.head !== local;
+}
+
+export function isUnsettled(found: PullRequests | null, local: string | null, attempt: number, asked: number): boolean {
+  if (!found) return false;
+  const pull = found.latest;
+  if (pull?.state !== "open") return asked < MAX_SEARCHING && isAwaitingPull(found, local);
   if (pull.checks.some(isUnfinished)) return true;
   const isSettling = pull.checks.length === 0 || pull.merge_state === "unknown" || (!!local && local !== pull.head);
   return isSettling && attempt < MAX_SETTLING;
