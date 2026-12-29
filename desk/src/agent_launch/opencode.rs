@@ -53,6 +53,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
     }),
     hook_file: None,
     failure_hook: None,
+    interrupt_hook: None,
     probe: Some(ModelProbe::ModelServer),
     resume: Some(|id| vec!["--session".to_owned(), id.to_owned()]),
     mcp: Some(McpDelivery::InlineConfig),

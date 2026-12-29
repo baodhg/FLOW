@@ -54,6 +54,7 @@ test("duyệt và kết quả kiểm tra cũ mất hiệu lực khi nội dung c
 test("phiên thoát không tự được coi là test đạt hoặc người dùng đã duyệt", () => {
   assert.deepEqual(reviewProgress(undefined, "v1"), { revision: "v1", checks: "unknown", evidence: "", approved: false });
   assert.equal(reviewItems([session(3, "exited")], [branch()], {})[0]?.session.id, 3);
+  assert.equal(reviewItems([session(3, "interrupted")], [branch()], {})[0]?.session.id, 3);
   assert.equal(reviewItems([session(3, "exited")], [{ ...branch(), files: [], changed_files: 0 }], {}).length, 0);
 });
 

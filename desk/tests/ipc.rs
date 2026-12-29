@@ -107,7 +107,7 @@ fn mở_cả_tệp_và_che_dòng_giống_bí_mật() {
 #[test]
 fn ipc_trả_trạng_thái_hook_từ_cấu_hình_agent() {
     let statuses = Desk::open(None)
-        .call("list_agent_hooks", json!({}))
+        .call("list_agent_hooks", json!({ "versions": false }))
         .unwrap()
         .as_array()
         .unwrap()

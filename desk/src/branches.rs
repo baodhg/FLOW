@@ -513,7 +513,7 @@ fn has_settled(before: &[AgentSessionInfo], now: &[AgentSessionInfo]) -> bool {
         let found = now.iter().find(|session| session.id == before.id);
         found.is_some_and(|now| {
             let stopped = before.is_active() && !now.is_active();
-            stopped || (before.state == "running" && now.state == "waiting")
+            stopped || (before.state == "running" && now.state != "running")
         })
     })
 }

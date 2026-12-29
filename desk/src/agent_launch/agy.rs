@@ -64,6 +64,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
     }),
     hook_file: None,
     failure_hook: None,
+    interrupt_hook: None,
     probe: Some(ModelProbe::Program {
         variable: "",
         run: model_catalog::probe_agy,

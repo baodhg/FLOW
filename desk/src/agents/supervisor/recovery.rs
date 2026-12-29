@@ -34,7 +34,7 @@ impl RecoveryAdvice {
         match (phase, health) {
             (Phase::Failed, _) => Some(Self::new(RecoveryAction::ReviewFailure)),
             (
-                Phase::Running | Phase::Waiting | Phase::Done,
+                Phase::Running | Phase::Waiting | Phase::Done | Phase::Interrupted,
                 Some(HealthStatus::StallSuspected | HealthStatus::OutputClosed),
             ) => Some(Self::new(RecoveryAction::InspectSession)),
             _ => None,
@@ -115,6 +115,7 @@ mod tests {
             (Phase::Waiting, Some(WaitingForInput)),
             (Phase::Waiting, Some(Quiet)),
             (Phase::Done, Some(TurnDone)),
+            (Phase::Interrupted, Some(TurnDone)),
             (Phase::Stopped, None),
             (Phase::Exited, None),
         ] {

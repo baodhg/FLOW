@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { groupByState, needsAttention, problemOf, treeActivity, unassigned } from "./activity.ts";
+import { groupByState, isActive, needsAttention, problemOf, treeActivity, unassigned } from "./activity.ts";
 import type { AgentSession, BranchStatus, ChangedFile } from "./core.ts";
 import { setLanguage } from "./language.ts";
 
@@ -22,10 +22,11 @@ test("nhóm phiên theo trạng thái, việc cần người dùng đứng trư�
   ]);
 });
 
-test("agent xong lượt mà còn chạy đứng ngay sau nhóm đang chạy", () => {
-  const groups = groupByState([session(1, "exited"), session(2, "done"), session(3, "running")]);
+test("agent bị ngắt rồi agent xong lượt mà còn chạy đứng ngay sau nhóm đang chạy", () => {
+  const groups = groupByState([session(1, "exited"), session(2, "done"), session(3, "running"), session(4, "interrupted")]);
   assert.deepEqual(groups.map(({ title, sessions }) => [title, sessions.map(({ id }) => id)]), [
     ["Đang chạy", [3]],
+    ["Đã ngắt", [4]],
     ["Xong lượt", [2]],
     ["Đã xong", [1]],
   ]);
@@ -35,6 +36,8 @@ test("chấm cam chỉ hiện khi có phiên đang chờ hoặc lỗi", () => {
   assert.equal(needsAttention([session(1, "running"), session(2, "stopped"), session(3, "exited")]), false);
   assert.equal(needsAttention([session(1, "waiting")]), true);
   assert.equal(needsAttention([session(1, "failed")]), true);
+  assert.equal(needsAttention([session(1, "interrupted")]), false);
+  assert.equal(isActive(session(1, "interrupted")), true);
 });
 
 test("cây có một phiên thì không ước đoán và giữ số tệp không hiện ở phiên đó", () => {

@@ -16,6 +16,7 @@ const STATES: Record<ShownAgent["state"], { icon: StatusIconState; name: string 
   running: { icon: "current", get name() { return t("running"); } },
   waiting: { icon: "waiting", get name() { return t("waiting"); } },
   done: { icon: "done", get name() { return t("turnFinishedWaitingForInput"); } },
+  interrupted: { icon: "idle", get name() { return t("turnInterruptedWaitingForInput"); } },
   exited: { icon: "done", get name() { return t("done"); } },
   stopped: { icon: "idle", get name() { return t("stopped"); } },
   failed: { icon: "failed", get name() { return t("error"); } },

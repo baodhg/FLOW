@@ -53,7 +53,7 @@ export interface ReviewItem {
   reason: string;
 }
 
-const RESTED: AgentSession["state"][] = ["done", "exited", "stopped"];
+const RESTED: AgentSession["state"][] = ["done", "interrupted", "exited", "stopped"];
 
 function reviewReason(status: BranchStatus, progress: ReviewProgress): string {
   if (status.files_error) return t("cannotReadChangedFilesError", { error: problemOf(status.files_error) });

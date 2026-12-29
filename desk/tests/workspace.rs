@@ -1433,6 +1433,41 @@ fn agent_chuyển_sang_chờ_thì_đọc_lại_tệp_ngay() {
 }
 
 #[test]
+fn hook_báo_xong_hoặc_bị_ngắt_thì_đọc_lại_tệp_ngay() {
+    let bench = Bench::new();
+    let script = r#"emit() {
+printf '{"session":"%s","event":"%s","question":null,"at_ms":%s000}\n' "$FLOW_AGENT_HOOK_SESSION" "$1" "$(date +%s)" >>"$FLOW_AGENT_HOOK_STATE"
+}
+for ended in done interrupted; do
+emit working
+while [ ! -e "../$ended" ]; do sleep 0.05; done
+emit "$ended"
+while [ ! -e "../after-$ended" ]; do sleep 0.05; done
+done
+read line"#;
+    let desk = bench.watched_running(script);
+    let repo = bench.at("repo");
+    desk.start_agent(".", json!({ "kind": "here" }));
+    desk.tree(&repo, |tree| tree["trail"].is_object());
+    let reaches = |state: &str| {
+        desk.wait(|desk| (desk.sessions()[0]["state"] == state).then_some(()));
+        thread::sleep(Duration::from_millis(1500));
+    };
+    for ended in ["done", "interrupted"] {
+        reaches("running");
+        let name = format!("src/{ended}.ts");
+        bench.write(&format!("repo/{name}"), "made\n");
+        let since = Instant::now();
+        bench.write(ended, "");
+        reaches(ended);
+        desk.tree(&repo, |tree| has_file(tree, &name));
+        let waited = since.elapsed();
+        assert!(waited < Duration::from_secs(8), "{ended} {waited:?}");
+        bench.write(&format!("after-{ended}"), "");
+    }
+}
+
+#[test]
 fn không_đọc_được_tệp_đã_đổi_thì_nêu_nguyên_nhân() {
     let bench = Bench::new();
     let desk = bench.watched();

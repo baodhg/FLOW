@@ -251,6 +251,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/agent_launch/agy.rs` | Cờ, mức quyền, danh sách model, cách tiếp tục phiên và vùng ghi của Antigravity CLI |
 | `desk/src/agent_launch.rs` | Ghép dòng lệnh agent từ quyền, model, effort và tham số; kiểm thay đổi và soạn nội dung hộp xác nhận |
 | `desk/src/agent_hooks.rs` | Cài và gỡ hook agent, sao lưu cấu hình, ghi và đọc trạng thái trong thư mục dữ liệu Desk |
+| `desk/src/agent_version.rs` | Hỏi phiên bản chương trình agent bằng `--version`, có giới hạn thời gian và đầu ra |
 | `desk/src/model_catalog.rs` | Đọc trạng thái đăng nhập, gói, danh mục, alias, mức suy luận và hạng dịch vụ theo model bằng probe cố định cho Claude và Codex theo yêu cầu trong Cài đặt Agents |
 | `desk/src/probe.rs` | Chạy một chương trình có hạn giờ và giới hạn đầu ra, trao đổi từng dòng rồi dừng cả nhóm tiến trình |
 | `desk/src/handoffs.rs` | Đọc kho bàn giao của repo gốc và xác định worktree đúng nhánh |
