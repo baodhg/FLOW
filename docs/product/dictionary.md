@@ -630,7 +630,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `BranchStatus.current` | `BranchPoint` hoặc null | Nhánh và commit hiện tại; null khi không đọc được |
 | `BranchStatus.changed_files` | số nguyên | Số tệp đang thay đổi |
 | `BranchStatus.files` | danh sách `ChangedFile` | Tệp chưa commit và tệp đổi từ điểm xuất phát, mới nhất trước, tối đa 500 |
-| `BranchStatus.files_omitted` | số nguyên | Số tệp không nêu tên: giống bí mật, ẩn, kết quả build, tệp khoá, thư mục, hoặc vượt giới hạn |
+| `BranchStatus.files_omitted` | số nguyên | Số mục không nêu tên: thư mục, hoặc vượt giới hạn |
 | `BranchStatus.secrets` | danh sách chuỗi | Tệp giống secret chưa bị ignore, xuất hiện từ khi agent đầu tiên chạy trong cây hoặc còn untracked |
 | `BranchStatus.files_error` | `ErrorBody` hoặc null | Lý do không đọc được danh sách tệp; khi có lỗi thì `files` rỗng |
 | `ChangedFile.path` | chuỗi | Đường dẫn tính từ worktree |

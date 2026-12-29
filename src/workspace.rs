@@ -460,7 +460,23 @@ pub fn read_file(root: &Path, path: &str) -> Result<(SourceFile, usize)> {
 }
 
 pub fn read_snapshot(root: &Path, path: &str) -> Result<String> {
-    let (_, count, text) = checked_source(root, path)?;
+    let root = open_root(root)?;
+    let (target, names) = resolve_inside(&root, path, OUTSIDE)?;
+    let relative = names.join("/");
+    let skipped = |reason: SkipReason| refuse(path, &format!("is not read by FLOW: {reason}"));
+    if edit_skip_reason(&relative).is_some() {
+        return Err(skipped(SkipReason::SecretPath));
+    }
+    if !target.is_file() {
+        return Err(refuse(path, "is not a file"));
+    }
+    if !is_listed(&root, &target) {
+        return Err(refuse(path, "is ignored by the repository"));
+    }
+    let text = read_text(&target, MAX_SOURCE_BYTES).map_err(skipped)?;
+    let extension = relative.rsplit_once('.').map_or("", |(_, found)| found);
+    let (_, count) =
+        redact_with_shell(&text, is_config_path(&relative), is_shell(extension, &text));
     if count != 0 {
         return Err(refuse(path, "contains redacted lines"));
     }
@@ -768,6 +784,13 @@ pub fn is_sensitive_path(relative: &str) -> bool {
 
 pub fn secret_skip_reason(relative: &str) -> Option<&'static str> {
     is_sensitive_path(relative).then_some("sensitive_path")
+}
+
+pub fn edit_skip_reason(relative: &str) -> Option<&'static str> {
+    let is_git = relative
+        .split('/')
+        .any(|name| name.eq_ignore_ascii_case(".git"));
+    secret_skip_reason(relative).or(is_git.then_some("git_directory"))
 }
 
 pub fn diff_skip_reason(relative: &str) -> Option<&'static str> {

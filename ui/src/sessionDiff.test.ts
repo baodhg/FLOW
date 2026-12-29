@@ -68,6 +68,17 @@ test("tổng bằng đúng tổng các dòng đang hiện, bỏ dòng ngữ cả
   assert.deepEqual(sumCounts(counts), { added: 2, removed: 1 });
 });
 
+test("lockfile và dotfile có số dòng, secret và binary không tính vào tổng", async () => {
+  const { lineCounts, sessionRows, sumCounts } = await import("./sessionDiff.ts");
+  const rows = sessionRows(1, [], ["Cargo.lock", ".env", "a.bin", "big.min.js"].map((path) => ({ path, status: "modified" as const, changed_at: 0, sessions: [1] })));
+  const hidden = (path: string, reason: string, added: number | null, removed: number | null) => ({ path, reason, status: null, added, removed });
+  const omitted = [hidden("Cargo.lock", "lock_or_minified", 14, 6), hidden(".env", "sensitive_path", 1, 0), hidden("a.bin", "binary", null, null)];
+  const known = lineCounts(rows.filter(({ path }) => path !== "big.min.js"), [], omitted);
+  assert.deepEqual([...known], [["Cargo.lock", { added: 14, removed: 6 }]]);
+  assert.deepEqual(sumCounts(known), { added: 14, removed: 6 });
+  assert.equal(sumCounts(lineCounts(rows, [], [...omitted, hidden("big.min.js", "lock_or_minified", null, null)])), undefined);
+});
+
 test("thiếu số dòng của một tệp thì không có tổng, tệp còn lại vẫn có số", async () => {
   const { lineCounts, sessionRows, sumCounts } = await import("./sessionDiff.ts");
   const file = evidence("a", 1);

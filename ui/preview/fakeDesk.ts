@@ -410,7 +410,7 @@ const handlers: Record<string, Handler> = {
             ...("after" in file ? [{kind: "+",old_line:null,new_line:1,text:file.after}] : []),
           ]}],
         })),
-        omitted: [],
+        omitted: branch || worktree !== "tree-1" ? [] : [{ path: "Cargo.lock", reason: "lock_or_minified", status: "modified", added: 14, removed: 6 }, { path: ".env", reason: "sensitive_path", status: "untracked", added: null, removed: null }],
         redacted_lines: 0,
         truncated: false,
       },

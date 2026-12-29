@@ -37,6 +37,7 @@ test("phần của một agent chỉ gồm dòng của nó và nêu tệp còn d
     { path: "b.ts", old_path: null, lines: { removed: [], added: [[1, "hai"]] } },
   ], left: ["b.ts"] });
   assert.deepEqual(ownPicks(1, files, authored, ["c.ts", "đã-commit.ts"]).left, ["c.ts"]);
+  assert.deepEqual(ownPicks(2, files.slice(0, 1), authored, [".env"], ["b.ts", ".env", "Cargo.lock"]).left, ["b.ts", ".env"]);
 });
 
 test("nêu lý do chưa commit được", () => {

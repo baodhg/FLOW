@@ -628,6 +628,7 @@ requirements:
       - Đổi nhánh không làm Cả cây hoặc phần ước đoán tính commit có sẵn của nhánh kia và tệp Git thay ra là thay đổi của agent.
       - Tệp có mọi thay đổi đã xác minh thì không đoán theo giờ sửa cho agent khác đang chạy, ở cả Theo phiên và thanh bên.
       - Tệp có phiên khác cùng sửa nêu các phiên đó và bấm được để chuyển sang.
+      - Dotfile, lockfile và tệp trong thư mục build hiện dưới đúng phiên đã sửa, theo dòng và mở được diff. Tệp giống bí mật chỉ nêu tên, không đọc nội dung.
       - Lần sửa không ghi nhận được phải được đếm và nêu tệp cùng lý do.
       - Phiên kết thúc vẫn xem được diff tới khi đóng phiên. Dữ liệu chỉ nằm trong bộ nhớ.
       - "Chưa có: gán thay đổi của lệnh shell cho phiên, biết phiên nào đã commit hoặc đổi nhánh, tách riêng agent con trong một phiên. Các phần này cần mở rộng REQ-036 và ADR-0016 trước khi làm."

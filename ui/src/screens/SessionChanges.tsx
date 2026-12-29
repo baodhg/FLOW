@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { failureReason, readDiff, readSessionDiff } from "../core";
-import type { BranchStatus, DiffFile, SessionDiff } from "../core";
+import type { BranchStatus, DiffReport, OmittedFile, SessionDiff } from "../core";
 import { worktreeRevision } from "../agentWorkflow";
-import { guessOf, lineCounts, missedText, rowKey, seenMark, sessionRows, sharedWith, shareDiffReads, sumCounts, watchVisibleDiff, type Counts, type DiffSource, type SessionRow } from "../sessionDiff";
-import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
+import { unreadTip } from "../omitted";
+import { guessOf, lineCounts, missedText, rowKey, seenMark, sessionRows, sharedWith, shareDiffReads, sumCounts, unreadable, watchVisibleDiff, type Counts, type DiffSource, type SessionRow } from "../sessionDiff";
+import { LineCounts, OmittedMark, PathName, StatusLetter } from "./ReviewFiles";
 import { AgentIcon, BranchIcon, CheckIcon, ChevronDownIcon, CommitIcon, FileIcon, PlusIcon, IconButton, MenuButton, RefreshIcon, SegmentedControl } from "../kit";
 import { SessionCommit } from "./SessionCommit";
 import { SessionDiffDialog } from "./SessionDiffDialog";
@@ -71,9 +72,11 @@ function SessionFiles({ source, refresh, branch, readGit, actions, onSession, vi
   const rows = sessionRows(id, verified?.files ?? [], issue ? [] : branch?.files ?? []);
   const gitPaths = JSON.stringify(rows.filter((row) => !row.verified).map((row) => row.path));
   const git = useGitFiles(loadGit, gitPaths);
-  const counts = lineCounts(rows, Array.isArray(git) ? git : []);
+  const read = typeof git === "object" ? git : undefined;
+  const hidden = new Map(read?.omitted.map((file) => [file.path, file]));
+  const counts = lineCounts(rows, read?.files ?? [], read?.omitted);
   const reasonOf = (row: SessionRow) => row.verified ? problemText(row.verified.problem)
-    : git === undefined ? "Đang đọc Git…" : typeof git === "string" ? git : "Thiếu tệp trong bản so sánh Git";
+    : git === undefined ? "Đang đọc Git…" : typeof git === "string" ? git : hidden.has(row.path) ? unreadTip(hidden.get(row.path)!) : "Thiếu tệp trong bản so sánh Git";
   const places = [{ branch: undefined as string | undefined, rows }, ...(verified?.elsewhere ?? []).map(({ branch, files }) => ({ branch, rows: sessionRows(id, files, []) }))];
   const entries = places.flatMap((place) => place.rows.map((row) => ({ key: rowKey(row.path, place.branch), row, branch: place.branch })));
   const seenKey = (key: string) => JSON.stringify([source.path, id, key]);
@@ -84,7 +87,7 @@ function SessionFiles({ source, refresh, branch, readGit, actions, onSession, vi
     const lines = index > 0 ? lineCounts(place.rows, []) : counts;
     return <BranchGroup key={place.branch ?? ""} name={place.branch ?? source.branch} isCurrent={index === 0} holdsOpened={place.rows.some((row) => rowKey(row.path, place.branch) === opened)}
       total={isDeleted ? "đã xoá" : place.rows.length > 0 && <Totals rows={place.rows} counts={lines} reasonOf={reasonOf} />}>
-      {place.rows.length > 0 && <FileRows {...list} branch={place.branch} rows={place.rows} counts={lines} />}
+      {place.rows.length > 0 && <FileRows {...list} hidden={index > 0 ? undefined : hidden} branch={place.branch} rows={place.rows} counts={lines} />}
     </BranchGroup>;
   });
   return <><section className="ws-session-source" aria-label={source.name + " #" + id}>
@@ -130,33 +133,36 @@ interface RowsProps {
 }
 
 function Totals({ rows, counts, reasonOf }: RowsProps) {
-  const missing = rows.find((row) => !counts.get(row.path));
-  return <span className="ws-file-totals">
+  const missing = rows.find((row) => counts.has(row.path) && !counts.get(row.path));
+  const uncounted = rows.filter((row) => !counts.has(row.path)).map((row) => row.path);
+  return <span className="ws-file-totals" data-tip={uncounted.length > 0 ? "Không tính dòng: " + uncounted.join(", ") : undefined}>
     <span>{rows.length} tệp</span>
     <RowCounts counts={sumCounts(counts)} reason={missing && missing.path + ": " + reasonOf(missing)} />
   </span>;
 }
 
-function FileRows({ isSeen, id, source, branch, rows, counts, opened, setOpened, onSession, reasonOf }: RowsProps & { isSeen: (key: string, row: SessionRow) => boolean; id: number; source: DiffSource; branch?: string; opened?: string; setOpened: (key: string) => void; onSession: (id: number) => void }) {
+function FileRows({ hidden, isSeen, id, source, branch, rows, counts, opened, setOpened, onSession, reasonOf }: RowsProps & { hidden?: Map<string, OmittedFile>; isSeen: (key: string, row: SessionRow) => boolean; id: number; source: DiffSource; branch?: string; opened?: string; setOpened: (key: string) => void; onSession: (id: number) => void }) {
   return <div className="rv-files"><ul>{rows.map((row) => <li key={row.path} className="rv-file ws-row" data-change={row.status} aria-current={opened === rowKey(row.path, branch) || undefined} onClick={() => setOpened(rowKey(row.path, branch))}>
     <button type="button" data-tip={row.path} aria-haspopup="dialog"><FileIcon /><PathName path={row.path} /></button>
     {isSeen(rowKey(row.path, branch), row) && <span className="ws-seen" role="img" aria-label="Đã xem" data-tip="Đã xem"><CheckIcon /></span>}
     <SharedMark sessions={sharedWith(id, row, source.peers)} onSession={onSession} />
     <GuessMark tip={guessOf(row, source)} />
-    <RowCounts counts={counts.get(row.path)} reason={reasonOf(row)} />
-    <StatusLetter file={{status: row.status, old_path: null}} />
+    {unreadable(row, hidden?.get(row.path)) ? <OmittedMark item={{ ...hidden!.get(row.path)!, status: row.status }} /> : <>
+      <RowCounts counts={counts.get(row.path)} reason={reasonOf(row)} />
+      <StatusLetter file={{status: row.status, old_path: null}} />
+    </>}
   </li>)}</ul></div>;
 }
 
 function useGitFiles(loadGit: GitRead, paths: string) {
-  const [files, setFiles] = useState<DiffFile[] | string>();
+  const [files, setFiles] = useState<Pick<DiffReport, "files" | "omitted"> | string>();
   useEffect(() => {
     if (paths === "[]") return;
     let cancelled = false;
     loadGit().then(({ data }) => {
       if (cancelled) return;
       const complete = data.mode === "since_start" && !data.fallback_reason && !data.report.truncated && !data.report.redacted_lines;
-      setFiles(complete ? data.report.files : "Không đủ dữ liệu so với mốc đầu");
+      setFiles(complete ? data.report : "Không đủ dữ liệu so với mốc đầu");
     }).catch((error) => { if (!cancelled) setFiles(failureReason(error)); });
     return () => { cancelled = true; };
   }, [loadGit, paths]);

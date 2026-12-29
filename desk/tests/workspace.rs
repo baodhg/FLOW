@@ -1161,8 +1161,8 @@ fn tệp_agent_đổi_gán_cho_agent_còn_tệp_bẩn_từ_trước_thì_không(
     assert_eq!(made["sessions"], json!([session["id"]]));
     assert!(made["changed_at"].as_u64().unwrap() > 0);
     assert_eq!(listed(&tree, "before.ts").unwrap()["sessions"], json!([]));
-    assert!(!has_file(&tree, ".env.local"));
-    assert_eq!(tree["files_omitted"], 1);
+    assert!(has_file(&tree, ".env.local"));
+    assert_eq!(tree["files_omitted"], 0);
     assert_eq!(tree["files_error"], Value::Null);
 }
 

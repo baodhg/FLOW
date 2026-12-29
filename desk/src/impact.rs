@@ -1,7 +1,7 @@
 use crate::edit_event::Action;
 pub use crate::impact_patch::Edit;
 use crate::impact_patch::{between, verify};
-use flow_local::workspace::{diff_skip_reason, is_config_path, secret_lines};
+use flow_local::workspace::{edit_skip_reason, is_config_path, secret_lines};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -86,7 +86,7 @@ pub(crate) fn validate_target(target: Target<'_>) -> Result<(), Failure> {
         || path.contains(['\\', ':'])
         || path.chars().any(char::is_control)
         || path.split('/').any(|part| matches!(part, "" | "." | ".."))
-        || diff_skip_reason(path).is_some()
+        || edit_skip_reason(path).is_some()
     {
         return Err(Failure::Path);
     }

@@ -42,9 +42,9 @@ export interface AuthoredPath extends AuthoredFile {
   isPartial: boolean;
 }
 
-export function ownPicks(id: number, files: { file: DiffFile; rows: DiffRow[] }[], authored: AuthoredPath[], guessed: string[] = []) {
+export function ownPicks(id: number, files: { file: DiffFile; rows: DiffRow[] }[], authored: AuthoredPath[], guessed: string[] = [], unread: string[] = []) {
   const picks: ChangePick[] = [];
-  const left: string[] = [];
+  const left = unread.filter((path) => guessed.includes(path) || authored.some((entry) => entry.id === id && entry.path === path));
   for (const { file, rows } of files) {
     const known = authored.filter(({ path }) => path === file.path);
     const own = known.find((entry) => entry.id === id);
