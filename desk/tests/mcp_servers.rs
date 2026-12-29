@@ -678,6 +678,10 @@ fn tệp_tạm_của_desk_đã_chết_bị_dọn_khi_mở_lại() {
     dead.wait().unwrap();
     let left = |owner: u32| bench.write(&format!("mcp-sessions/session-{owner}-900.json"), "{}");
     let (stale, live) = (left(dead.id()), left(std::process::id()));
+    let adopted = bench.write(
+        &format!("mcp-sessions/session-{}-901.json", dead.id()),
+        "{}",
+    );
     let other = bench.write("mcp-sessions/notes.json", "{}");
     let similar = ["notes.json", "900.json.bak", "900-extra.json", "901"].map(|suffix| {
         bench.write(
@@ -689,8 +693,9 @@ fn tệp_tạm_của_desk_đã_chết_bị_dọn_khi_mở_lại() {
         SettingsFile::new(bench.at("settings.json")),
         SearchPath::inherited(),
         bench.home.path().to_path_buf(),
-    );
-    assert!(!stale.exists());
+    )
+    .remove_stale_files(std::slice::from_ref(&adopted));
+    assert!(!stale.exists() && adopted.exists());
     assert!(live.exists() && other.exists());
     for path in similar {
         assert_eq!(fs::read_to_string(path).unwrap(), "keep");

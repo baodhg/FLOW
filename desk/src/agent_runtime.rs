@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
@@ -6,14 +7,14 @@ use std::time::Duration;
 use flow_local::branch_trail::StartPoint;
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::past_sessions::PastSession;
-use flow_terminal::{Supervisor, TerminalConfig};
+use flow_terminal::{Adopted, Supervisor, TerminalConfig};
 use serde::Deserialize;
 
 use crate::agent_hooks::HookConfiguration;
 use crate::agent_launch::{AgentDefinition, AgentSettings, Family, Launch};
 use crate::agents::{
-    AgentRegistry, AgentSessionInfo, AgentSupervisor, OUTPUT_LIMIT, Origin, Pending, Resource,
-    Resumed, Slot, Start, Workplace, new_hook_session,
+    AgentRecord, AgentRegistry, AgentSessionInfo, AgentSupervisor, OUTPUT_LIMIT, Origin, Pending,
+    Resource, Resumed, Slot, Start, Workplace, new_hook_session,
 };
 use crate::branches::BranchWatch;
 use crate::git_turns::{GitTurns, Scope};
@@ -205,6 +206,62 @@ impl AgentRuntime {
             hooks,
             mcp: None,
         }
+    }
+
+    pub fn restore(&self, adopted: Adopted) -> Vec<String> {
+        let mut failures: Vec<String> = adopted.failures.iter().map(ToString::to_string).collect();
+        let mut commands = HashMap::new();
+        let mut agents = Vec::new();
+        for (terminal, note) in adopted.terminals {
+            match AgentRecord::from_note(&note) {
+                Some(Ok(record)) => agents.push((terminal, record)),
+                Some(Err(error)) => failures.push(format!(
+                    "terminal {} has a session record this version cannot read: {error}",
+                    terminal.id()
+                )),
+                None if WorktreeCommand::is_noted(&note) => {
+                    commands.insert(terminal.id(), WorktreeCommand::resumed(terminal));
+                }
+                None => {}
+            }
+        }
+        let knows_every_agent = failures.is_empty() && adopted.held_by_others == 0;
+        if knows_every_agent {
+            if agents.is_empty() {
+                self.supervisor.forget_old_hooks();
+            }
+            if let Some(mcp) = &self.mcp {
+                let kept: Vec<_> = agents
+                    .iter()
+                    .filter_map(|(_, record)| record.mcp_file().cloned())
+                    .collect();
+                mcp.remove_stale_files(&kept);
+            }
+        }
+        agents.sort_by_key(|(terminal, _)| terminal.id());
+        for (terminal, mut record) in agents {
+            let setup = record.setup.and_then(|id| commands.remove(&id));
+            let id = terminal.id();
+            let worktree = record.worktree.clone();
+            let captured = record.take_start();
+            if let Some(command) = setup.clone() {
+                thread::spawn(move || command.finish(None));
+            }
+            self.supervisor.restore(terminal, record, setup);
+            self.branches.begin(id, &worktree, captured);
+        }
+        for id in commands.into_keys() {
+            if let Err(error) = self.supervisor.pty.close(id) {
+                failures.push(format!(
+                    "cannot stop an unfinished worktree command: {error}"
+                ));
+            }
+        }
+        if knows_every_agent && let Err(error) = self.supervisor.forget_unknown_edits() {
+            failures.push(error.to_string());
+        }
+        self.inbox.restore();
+        failures
     }
 
     pub fn sharing(mut self, mcp: McpServers) -> Self {
@@ -464,7 +521,7 @@ impl AgentRuntime {
                 }
                 _ => {
                     let captured = StartPoint::capture(&workplace.folder);
-                    let id = self.supervisor.start_at(start)?;
+                    let id = self.supervisor.start_at(start, captured.as_ref().ok())?;
                     self.branches.begin(id, &workplace.folder, captured);
                     if let Some(command) = command.clone() {
                         thread::spawn(move || command.finish(None));
@@ -523,7 +580,9 @@ impl AgentRuntime {
                         }
                     };
                     let captured = StartPoint::capture(&worktree);
-                    match check().and_then(|()| supervisor.release(id, config)) {
+                    match check()
+                        .and_then(|()| supervisor.release(id, config, captured.as_ref().ok()))
+                    {
                         Ok(true) => branches.begin(id, &worktree, captured),
                         Ok(false) => {}
                         Err(error) => supervisor.give_up(id, Some(error.to_string())),

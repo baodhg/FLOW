@@ -318,6 +318,10 @@ impl BranchWatch {
             .is_some_and(|tree| tree.polling.is_some())
     }
 
+    pub(crate) fn leave_page(&self) {
+        self.0.state().page = None;
+    }
+
     pub fn stop(&self) {
         let mut state = self.0.state();
         state.page = None;

@@ -68,6 +68,10 @@ impl SessionFile {
         Ok(file)
     }
 
+    pub(crate) fn kept_at(path: PathBuf) -> Self {
+        Self(path)
+    }
+
     pub fn path(&self) -> &Path {
         &self.0
     }
@@ -83,7 +87,7 @@ impl Drop for SessionFile {
     }
 }
 
-pub fn remove_stale_files(folder: &Path) {
+pub fn remove_stale_files(folder: &Path, kept: &[PathBuf]) {
     let Ok(entries) = fs::read_dir(folder) else {
         return;
     };
@@ -100,6 +104,7 @@ pub fn remove_stale_files(folder: &Path) {
                 .then_some(pid)
         });
         if let Some(owner) = owner
+            && !kept.contains(&entry.path())
             && entry.file_type().is_ok_and(|kind| kind.is_file())
             && kill(Pid::from_raw(owner), None) == Err(Errno::ESRCH)
         {

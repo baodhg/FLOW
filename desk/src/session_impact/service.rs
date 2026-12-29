@@ -38,6 +38,9 @@ enum Ask {
         session: u64,
     },
     ForgetClaude,
+    KeepOnly {
+        sessions: BTreeSet<u64>,
+    },
     KeepsDiff {
         session: u64,
     },
@@ -165,6 +168,10 @@ impl ImpactService {
                     .retain(|_, recording| recording.claude.is_none());
                 Ok(Value::Null)
             }
+            Ask::KeepOnly { sessions } => {
+                self.recordings().retain(|id, _| sessions.contains(id));
+                Ok(Value::Null)
+            }
             Ask::KeepsDiff { session } => serde_json::to_value(self.keeps_diff(session)),
             Ask::Revision { root } => serde_json::to_value(self.registry.revision(&root)),
             Ask::Authored { root, path } => {
@@ -241,6 +248,18 @@ pub(crate) struct SessionImpacts {
     here: ImpactService,
 }
 
+fn failed(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> Error {
+    Error::new(
+        ErrorCode::Internal,
+        "cannot reach the record of what each agent edited",
+    )
+    .caused_by(error)
+}
+
+fn read<T: DeserializeOwned>(answer: Value) -> Result<T> {
+    serde_json::from_value(answer).map_err(failed)
+}
+
 impl SessionImpacts {
     pub(crate) fn new(terminals: Arc<Supervisor>, is_hook_installed: HookCheck) -> Self {
         Self {
@@ -249,70 +268,80 @@ impl SessionImpacts {
         }
     }
 
-    fn ask<T: DeserializeOwned>(&self, ask: Ask) -> Result<T> {
-        let failed = |error: io::Error| {
-            Error::new(
-                ErrorCode::Internal,
-                "cannot reach the record of what each agent edited",
-            )
-            .caused_by(error)
-        };
-        let request = serde_json::to_value(ask).map_err(|error| failed(error.into()))?;
-        let answer = if self.terminals.is_hosted() {
-            self.terminals.ask_host(request)
-        } else {
+    fn ask<T: DeserializeOwned>(&self, session: u64, ask: &Ask) -> Result<T> {
+        let request = serde_json::to_value(ask).map_err(failed)?;
+        let answer = if !self.terminals.is_hosted() {
             self.here.answer(&self.terminals, request)
+        } else if self.terminals.terminal(session).is_ok() {
+            self.terminals.ask_host_of(session, request)
+        } else {
+            self.terminals.ask_host(request)
         };
-        let answer = answer.map_err(|error| failed(io::Error::other(error)))?;
-        serde_json::from_value(answer).map_err(|error| failed(error.into()))
+        read(answer.map_err(failed)?)
     }
 
-    fn has_answers(&self) -> bool {
+    fn ask_all<T: DeserializeOwned>(&self, ask: &Ask) -> Result<Vec<T>> {
+        let request = serde_json::to_value(ask).map_err(failed)?;
+        if !self.terminals.is_hosted() {
+            let answer = self.here.answer(&self.terminals, request).map_err(failed)?;
+            return Ok(vec![read(answer)?]);
+        }
+        let answers = self.terminals.ask_every_host(&request).map_err(failed)?;
+        answers.into_iter().map(read).collect()
+    }
+
+    fn has_host(&self) -> bool {
         !self.terminals.is_hosted() || self.terminals.host_process().is_some()
     }
 
-    fn ask_if_any<T: DeserializeOwned + Default>(&self, ask: Ask) -> Result<T> {
-        if !self.has_answers() {
-            return Ok(T::default());
-        }
-        self.ask(ask)
-    }
-
     pub(crate) fn listen(&self, session: u64, folder: &Path) -> Result<u32> {
-        self.ask(Ask::Listen {
-            session,
-            folder: folder.to_owned(),
-        })
+        let folder = folder.to_owned();
+        self.ask(session, &Ask::Listen { session, folder })
     }
 
     pub(crate) fn record(&self, session: u64, root: &Path, source: EditSource) -> Result<()> {
-        self.ask(Ask::Record {
+        let root = root.to_owned();
+        let ask = Ask::Record {
             session,
-            root: root.to_owned(),
+            root,
             source,
-        })
+        };
+        self.ask(session, &ask)
     }
 
     pub(crate) fn end_recording(&self, session: u64) -> Result<()> {
-        self.ask_if_any(Ask::EndRecording { session })
+        if !self.has_host() {
+            return Ok(());
+        }
+        self.ask(session, &Ask::EndRecording { session })
     }
 
     pub(crate) fn forget(&self, session: u64) -> Result<()> {
-        self.ask_if_any(Ask::Forget { session })
+        if !self.has_host() {
+            return Ok(());
+        }
+        self.ask(session, &Ask::Forget { session })
     }
 
     pub(crate) fn forget_claude(&self) -> Result<()> {
-        self.ask_if_any(Ask::ForgetClaude)
+        self.ask_all::<()>(&Ask::ForgetClaude).map(drop)
+    }
+
+    pub(crate) fn keep_only(&self, sessions: BTreeSet<u64>) -> Result<()> {
+        self.ask_all::<()>(&Ask::KeepOnly { sessions }).map(drop)
     }
 
     pub(crate) fn keeps_diff(&self, session: u64) -> Result<bool> {
-        self.ask_if_any(Ask::KeepsDiff { session })
+        if !self.has_host() {
+            return Ok(false);
+        }
+        self.ask(session, &Ask::KeepsDiff { session })
     }
 
     pub(crate) fn revision(&self, root: &Path) -> Result<Option<u64>> {
-        self.ask_if_any(Ask::Revision {
-            root: root.to_owned(),
-        })
+        let root = root.to_owned();
+        let revisions = self.ask_all::<Option<u64>>(&Ask::Revision { root })?;
+        Ok(revisions.into_iter().flatten().reduce(|all, one| all + one))
     }
 
     pub(crate) fn authors(
@@ -321,17 +350,24 @@ impl SessionImpacts {
         path: &str,
         started: impl FnOnce() -> Option<Option<String>>,
     ) -> Result<Option<BTreeSet<u64>>> {
-        let authored = self.ask_if_any::<Option<Authored>>(Ask::Authored {
+        let ask = Ask::Authored {
             root: root.to_owned(),
             path: path.to_owned(),
-        })?;
-        Ok(authored.and_then(|authored| authored.confirmed(root, started)))
+        };
+        let mut authored = self
+            .ask_all::<Option<Authored>>(&ask)?
+            .into_iter()
+            .flatten();
+        let (Some(only), None) = (authored.next(), authored.next()) else {
+            return Ok(None);
+        };
+        Ok(only.confirmed(root, started))
     }
 
     pub(crate) fn edited_paths(&self, trees: &[PathBuf]) -> Result<BTreeSet<String>> {
-        self.ask_if_any(Ask::EditedPaths {
-            trees: trees.to_vec(),
-        })
+        let trees = trees.to_vec();
+        let paths = self.ask_all::<BTreeSet<String>>(&Ask::EditedPaths { trees })?;
+        Ok(paths.into_iter().flatten().collect())
     }
 
     pub(crate) fn owners(
@@ -344,12 +380,13 @@ impl SessionImpacts {
         if text.is_some_and(|text| text.len() > MAX_BYTES) {
             return Ok(Owners::new());
         }
-        self.ask_if_any(Ask::Owners {
+        let owners = self.ask_all::<Owners>(&Ask::Owners {
             trees: trees.to_vec(),
             branch: branch.to_owned(),
             path: path.to_owned(),
             text: text.map(str::to_owned),
-        })
+        })?;
+        Ok(owners.into_iter().flatten().collect())
     }
 
     pub(crate) fn diff(
@@ -357,13 +394,11 @@ impl SessionImpacts {
         session: u64,
         root: &Path,
     ) -> Result<std::result::Result<SessionDiff, Failure>> {
-        if !self.has_answers() {
+        if !self.has_host() {
             return Ok(Err(Failure::Unverified));
         }
-        self.ask(Ask::Diff {
-            session,
-            root: root.to_owned(),
-        })
+        let root = root.to_owned();
+        self.ask(session, &Ask::Diff { session, root })
     }
 }
 

@@ -27,15 +27,20 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
-use wire::{Request, write_environment};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use wire::{Listed, Request, write_environment};
 
 const WRITTEN_AT_ONCE: usize = 1024 * 1024;
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
 
-static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+static NEXT_ID: LazyLock<AtomicU64> = LazyLock::new(|| {
+    let since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    AtomicU64::new(since.as_micros() as u64)
+});
 static OPENING_PTY: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Debug)]
@@ -88,6 +93,10 @@ pub struct TerminalConfig {
     id: Option<u64>,
     copy_limit: usize,
     heading: String,
+    #[serde(default)]
+    note: Value,
+    #[serde(default)]
+    outlives_its_end: bool,
     #[serde(skip)]
     base: Option<Vec<(OsString, OsString)>>,
 }
@@ -108,6 +117,8 @@ impl TerminalConfig {
             id: None,
             copy_limit: 0,
             heading: String::new(),
+            note: Value::Null,
+            outlives_its_end: false,
             base: None,
         }
     }
@@ -124,6 +135,16 @@ impl TerminalConfig {
 
     pub fn heading(mut self, text: &str) -> Self {
         self.heading = text.to_owned();
+        self
+    }
+
+    pub fn note(mut self, note: Value) -> Self {
+        self.note = note;
+        self
+    }
+
+    pub fn outliving_its_end(mut self) -> Self {
+        self.outlives_its_end = true;
         self
     }
 
@@ -315,6 +336,12 @@ enum Place {
     Host(HostPlace),
 }
 
+pub struct Adopted {
+    pub terminals: Vec<(Terminal, Value)>,
+    pub held_by_others: usize,
+    pub failures: Vec<TerminalError>,
+}
+
 pub struct Supervisor {
     place: Place,
     terminals: Mutex<HashMap<u64, Terminal>>,
@@ -376,10 +403,72 @@ impl Supervisor {
         }
     }
 
+    pub fn ask_host_of(&self, id: u64, request: Value) -> Result<Value, TerminalError> {
+        match &self.terminal(id)?.backing {
+            Backing::Here(_) => Err(TerminalError("there is no terminal session host".into())),
+            Backing::Hosted(terminal) => terminal.ask(&Request::Service { request }),
+        }
+    }
+
+    pub fn ask_every_host(&self, request: &Value) -> Result<Vec<Value>, TerminalError> {
+        let clients = match &self.place {
+            Place::Here { .. } => Vec::new(),
+            Place::Host(host) => host.clients(),
+        };
+        let request = Request::Service {
+            request: request.clone(),
+        };
+        clients.iter().map(|client| client.ask(&request)).collect()
+    }
+
+    pub fn adopt(&self) -> Result<Adopted, TerminalError> {
+        let found = match &self.place {
+            Place::Here { .. } => Default::default(),
+            Place::Host(host) => host.adopt()?,
+        };
+        let mut terminals = Vec::new();
+        for (client, listed) in found.hosts {
+            for Listed { id, note, heading } in listed {
+                let hosted = HostedTerminal::new(id, Arc::clone(&client), heading);
+                let backing = Backing::Hosted(Arc::new(hosted));
+                terminals.push((Terminal { id, backing }, note));
+            }
+        }
+        if let Some(last) = terminals.iter().map(|(terminal, _)| terminal.id).max() {
+            NEXT_ID.fetch_max(last + 1, Ordering::Relaxed);
+        }
+        self.terminals.lock().map_err(lock_error)?.extend(
+            terminals
+                .iter()
+                .map(|(terminal, _)| (terminal.id, terminal.clone())),
+        );
+        Ok(Adopted {
+            terminals,
+            held_by_others: found.held_by_others,
+            failures: found.failures,
+        })
+    }
+
+    pub fn leave(&self) -> Result<(), TerminalError> {
+        let Place::Host(host) = &self.place else {
+            return self.close_all();
+        };
+        self.terminals.lock().map_err(lock_error)?.clear();
+        host.leave();
+        Ok(())
+    }
+
+    pub fn note(&self, id: u64, note: Value) -> Result<(), TerminalError> {
+        match &self.terminal(id)?.backing {
+            Backing::Here(_) => Ok(()),
+            Backing::Hosted(terminal) => terminal.ask(&Request::Note { id, note }),
+        }
+    }
+
     pub fn host_process(&self) -> Option<u32> {
         match &self.place {
             Place::Here { .. } => None,
-            Place::Host(host) => host.current().map(|client| client.process()),
+            Place::Host(host) => host.clients().first().map(|client| client.process()),
         }
     }
 
@@ -521,6 +610,9 @@ fn default_shell() -> PathBuf {
 impl Drop for Supervisor {
     fn drop(&mut self) {
         let _ = self.close_all();
+        if let Place::Host(host) = &self.place {
+            host.leave();
+        }
     }
 }
 

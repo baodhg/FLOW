@@ -6,7 +6,7 @@ Tệp này ghi mỗi trạng thái của FLOW do tệp mã nào giữ, nằm ở
 
 ## Trong bộ nhớ của Desk
 
-Desk thoát thì mất hết phần này. Cột cuối ghi lúc mất sớm hơn.
+Desk thoát thì mất hết phần này. Cột cuối ghi lúc mất sớm hơn. Mở lại Desk thì danh sách phiên, điểm xuất phát và tab terminal dựng lại từ hồ sơ mà tiến trình giữ phiên còn giữ.
 
 ### Thư mục, Git và nhánh
 
@@ -22,7 +22,6 @@ Desk thoát thì mất hết phần này. Cột cuối ghi lúc mất sớm hơn
 
 | Tệp | Giữ gì | Mất hoặc đổi khi |
 |---|---|---|
-| `desk/src/agents.rs` | Số thứ tự của mã phiên hook | Desk thoát |
 | `desk/src/agents/supervisor.rs` | Danh sách phiên, tín hiệu hook mới nhất, lịch sử thời gian lượt theo cấu hình | Phiên và tín hiệu: người dùng đóng phiên đã dừng. Lịch sử: Desk thoát |
 | `desk/src/agents/launch_queue.rs` | Lượt mở đang chờ hoặc đang giữ suất, mức tải máy, thống kê cấp suất | Lượt mở xong, bị hủy hoặc hết hạn |
 | `desk/src/agents/catalog.rs` | Danh mục model và trạng thái đăng nhập của từng agent | Đổi chương trình, nhà cung cấp, thư mục cấu hình hoặc địa chỉ |
@@ -40,8 +39,8 @@ Desk thoát thì mất hết phần này. Cột cuối ghi lúc mất sớm hơn
 
 | Tệp | Giữ gì | Mất hoặc đổi khi |
 |---|---|---|
-| `terminal/src/lib.rs` | Danh sách terminal đang mở, gồm cả terminal của agent | Đóng terminal, đóng cửa sổ chính |
-| `terminal/src/client.rs` | Kết nối tới tiến trình giữ phiên | Tiến trình đó thoát, đóng cửa sổ chính |
+| `terminal/src/lib.rs` | Danh sách terminal đang mở, gồm cả terminal của agent | Đóng terminal |
+| `terminal/src/client.rs` | Kết nối tới tiến trình giữ phiên | Tiến trình đó thoát |
 | `terminal/src/hosted.rs` | Mã thoát và bản sao đầu ra của terminal đã đóng | Danh sách phiên bỏ terminal đó |
 | `desk/src/terminals.rs` | Số byte trang chưa hiện của từng kênh đầu ra; terminal nào thuộc tab nào | Kênh: trang tải lại. Tab: đóng terminal |
 
@@ -50,11 +49,11 @@ Phần dưới nằm trong bộ nhớ của tiến trình giữ phiên, không p
 | Tệp | Giữ gì | Mất hoặc đổi khi |
 |---|---|---|
 | `terminal/src/session.rs` | Tiến trình, PTY, đầu ra chưa gửi và bản sao phần cuối của từng terminal | Đóng terminal |
-| `terminal/src/host.rs` | Desk nào đang giữ tiến trình này | Desk đứt kết nối |
+| `terminal/src/host.rs` | Có Desk đang giữ tiến trình này không; hồ sơ của từng terminal; lượt đọc đầu ra đang chờ | Quyền giữ: Desk đứt kết nối. Hồ sơ: đóng terminal, hoặc shell thoát lúc không có Desk |
 | `terminal/src/guard.rs` | Nhóm tiến trình mà trình canh phải dọn | Terminal dừng |
 | `terminal/src/process_tree.rs` | Lượt quét tiến trình đang chạy để các yêu cầu cùng lúc dùng chung | Lượt quét xong |
 
-Desk và agent dùng chung một `Supervisor` của `flow-terminal`. Cửa sổ chính đóng thì Desk hỏi trước rồi dừng mọi terminal, nên agent đang chạy cũng dừng. Trang tải lại thì terminal và agent chạy tiếp, trang mới nối lại.
+Desk và agent dùng chung một `Supervisor` của `flow-terminal`. Đóng cửa sổ chính, trang tải lại hoặc thoát Desk thì terminal và agent chạy tiếp, trang mới nối lại.
 
 ### Tìm kiếm, hỏi mã và lịch sử
 

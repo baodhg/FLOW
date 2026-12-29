@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use flow_local::agent_protocol::ActivityUpdate;
+use flow_local::branch_trail::StartPoint;
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_terminal::{Supervisor, Terminal, TerminalConfig, reserve_id};
 use serde::Serialize;
@@ -20,11 +21,13 @@ use crate::worktree_command::{WorktreeCommand, WorktreeCommandInfo};
 
 mod history;
 mod lifecycle;
+mod record;
 mod recovery;
 #[cfg(target_os = "macos")]
 mod resources;
 use super::launch_queue::LaunchQueue;
 use history::{History, Profile};
+pub(crate) use record::AgentRecord;
 pub use recovery::{AgentLaunchFailure, RecoveryAction, RecoveryAdvice};
 #[cfg(target_os = "macos")]
 pub(crate) use resources::ResourceSampler;
@@ -130,7 +133,7 @@ struct RunningAgent {
     branch: String,
     worktree: PathBuf,
     owned_by: Option<PathBuf>,
-    started: Instant,
+    started: SystemTime,
     ran_for: Option<Duration>,
     run: Option<AgentRun>,
     was_stopped: bool,
@@ -211,7 +214,7 @@ impl Start<'_> {
             branch: self.place.branch,
             worktree: self.place.folder,
             owned_by: self.place.repository,
-            started: Instant::now(),
+            started: SystemTime::now(),
             ran_for: None,
             run: None,
             was_stopped: false,
@@ -248,18 +251,87 @@ impl AgentSupervisor {
     }
 
     pub fn with_hook_state(pty: Arc<Supervisor>, hook_state: PathBuf) -> Self {
-        let mut hook_cache = HookCache::default();
-        if let Err(error) = HookStore::new(hook_state.clone()).reset() {
-            hook_cache.error = Some(format!("cannot reset {}: {error}", hook_state.display()));
-        }
         Self {
             impacts: SessionImpacts::new(Arc::clone(&pty), claude_hook_installed),
             pty,
             hook_state,
             sandbox_program: PathBuf::from(SANDBOX_PROGRAM),
             launches: Arc::default(),
-            hook_cache: Mutex::new(hook_cache),
+            hook_cache: Mutex::default(),
             sessions: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub(crate) fn forget_old_hooks(&self) {
+        if let Err(error) = HookStore::new(self.hook_state.clone()).reset() {
+            self.hooks().error = Some(format!(
+                "cannot reset {}: {error}",
+                self.hook_state.display()
+            ));
+        }
+    }
+
+    pub(crate) fn restore(
+        &self,
+        terminal: Terminal,
+        record: AgentRecord,
+        setup: Option<WorktreeCommand>,
+    ) {
+        self.watch_hook(&record.hook_session, record.profile.clone());
+        let id = terminal.id();
+        self.sessions().insert(id, record.session(terminal, setup));
+    }
+
+    pub(crate) fn forget_unknown_edits(&self) -> Result<()> {
+        let known = self.sessions().keys().copied().collect();
+        self.impacts.keep_only(known)
+    }
+
+    pub(crate) fn leave(&self) {
+        if !self.pty.is_hosted() {
+            self.stop_all();
+            return;
+        }
+        let _pause = self.launches.pause();
+        for (_, mut session) in self.sessions().drain() {
+            std::mem::forget(session.mcp_file.take());
+            std::mem::forget(session.temporary.take());
+        }
+    }
+
+    pub(crate) fn is_waiting(&self) -> bool {
+        self.launches.busy()
+            || self.sessions().values().any(|session| {
+                (session.terminal.is_none() && !session.was_stopped && session.error.is_none())
+                    || session
+                        .archive
+                        .as_ref()
+                        .is_some_and(|command| command.info().is_running())
+            })
+    }
+
+    pub(crate) fn stop_waiting(&self) {
+        let _pause = self.launches.pause();
+        let waiting: Vec<u64> = self
+            .sessions()
+            .iter()
+            .filter(|(_, session)| session.terminal.is_none() && !session.was_stopped)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in waiting {
+            if let Err(error) = self.stop(id) {
+                eprintln!("cannot stop agent session {id}: {error}");
+            }
+        }
+        let archives: Vec<_> = self
+            .sessions()
+            .values()
+            .filter_map(|session| session.archive.clone())
+            .collect();
+        for archive in archives {
+            if let Err(error) = archive.stop() {
+                eprintln!("cannot stop a worktree archive: {error}");
+            }
         }
     }
 
@@ -288,7 +360,7 @@ impl AgentSupervisor {
         let _slot = self
             .launches
             .enter(super::Resource::of(definition), super::Origin::New)?;
-        self.start_at(Start {
+        let start = Start {
             definition,
             launch,
             place: Workplace {
@@ -301,10 +373,11 @@ impl AgentSupervisor {
             resumed: None,
             setup: None,
             hook_session: new_hook_session(definition),
-        })
+        };
+        self.start_at(start, None)
     }
 
-    pub(crate) fn start_at(&self, start: Start<'_>) -> Result<u64> {
+    pub(crate) fn start_at(&self, start: Start<'_>, captured: Option<&StartPoint>) -> Result<u64> {
         let (config, temporary) = self.confined(&start)?;
         let from = SystemTime::now();
         let check = start.launch.permission_check();
@@ -312,7 +385,7 @@ impl AgentSupervisor {
         let mut session = start.session(temporary);
         let id = reserve_id();
         let terminal = check()
-            .and_then(|()| self.open_agent(id, config.reserved(id), &mut session))
+            .and_then(|()| self.open_agent(id, config.reserved(id), &mut session, captured))
             .inspect_err(|_| self.unregister_hook(&session.hook_session))?;
         session.terminal = Some(terminal);
         session.run = Some(AgentRun::new(id, from));
@@ -345,7 +418,12 @@ impl AgentSupervisor {
             .is_some_and(|s| !s.was_stopped && s.error.is_none() && s.terminal.is_none())
     }
 
-    pub(crate) fn release(&self, id: u64, config: TerminalConfig) -> Result<bool> {
+    pub(crate) fn release(
+        &self,
+        id: u64,
+        config: TerminalConfig,
+        captured: Option<&StartPoint>,
+    ) -> Result<bool> {
         let mut sessions = self.sessions();
         let Some(session) = sessions.get_mut(&id) else {
             return Ok(false);
@@ -354,7 +432,7 @@ impl AgentSupervisor {
             return Ok(false);
         }
         let from = SystemTime::now();
-        session.terminal = Some(self.open_agent(id, config, session)?);
+        session.terminal = Some(self.open_agent(id, config, session, captured)?);
         session.run = Some(AgentRun::new(id, from));
         Ok(true)
     }
@@ -371,6 +449,7 @@ impl AgentSupervisor {
         id: u64,
         config: TerminalConfig,
         session: &mut RunningAgent,
+        captured: Option<&StartPoint>,
     ) -> Result<Terminal> {
         let desk = std::env::current_exe().map_err(|error| {
             Error::new(ErrorCode::Internal, "cannot locate Desk").caused_by(error)
@@ -388,6 +467,14 @@ impl AgentSupervisor {
             let server = self.impacts.listen(id, folder)?;
             config = config.environment(IMPACT_SERVER_VARIABLE, server.to_string());
         }
+        let profile = self
+            .hooks()
+            .profiles
+            .get(&session.hook_session)
+            .map(|profile| Profile::clone(profile))
+            .ok_or_else(|| Error::new(ErrorCode::Internal, "the session has no hook profile"))?;
+        let record = AgentRecord::of(session, profile, is_recorded, captured);
+        let config = config.note(record.note()?).outliving_its_end();
         let opened = self.pty.open(config).map_err(|error| {
             Error::new(ErrorCode::Internal, "cannot start configured agent").caused_by(error)
         });
@@ -434,9 +521,12 @@ impl AgentSupervisor {
     }
 
     fn register_hook(&self, start: &Start<'_>) {
-        let key = &start.hook_session;
+        self.watch_hook(&start.hook_session, Profile::new(start));
+    }
+
+    fn watch_hook(&self, key: &str, profile: Profile) {
         let mut cache = self.hooks();
-        Arc::make_mut(&mut cache.profiles).insert(key.clone(), Arc::new(Profile::new(start)));
+        Arc::make_mut(&mut cache.profiles).insert(key.to_owned(), Arc::new(profile));
         Arc::make_mut(&mut cache.events).insert(key.to_owned(), None);
     }
 
@@ -689,10 +779,9 @@ impl AgentSupervisor {
     }
 
     pub(crate) fn starts(&self) -> BTreeMap<u64, u64> {
-        let now = SystemTime::now();
-        let since = |started: Instant| {
-            let at = now.checked_sub(started.elapsed())?;
-            Some(at.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs())
+        let since = |started: SystemTime| {
+            let since = started.duration_since(SystemTime::UNIX_EPOCH).ok()?;
+            Some(since.as_secs())
         };
         self.sessions()
             .iter()
@@ -856,7 +945,7 @@ impl RunningAgent {
                 .get(&self.hook_session)
                 .and_then(Option::as_ref),
         );
-        let ran_for = self.started.elapsed();
+        let ran_for = self.started.elapsed().unwrap_or_default();
         if self.ran_for.is_none() {
             let now = SystemTime::now();
             if let (Some(terminal), Some(run)) = (&self.terminal, &mut self.run) {
@@ -935,6 +1024,8 @@ impl RunningAgent {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use super::*;
     use crate::agent_hooks::HookEvent;
 
@@ -1048,23 +1139,26 @@ esac
                 .unwrap();
             let id = self
                 .desk
-                .start_at(Start {
-                    definition: agent,
-                    launch,
-                    place: Workplace {
-                        repository: None,
-                        folder: dir.into(),
-                        run_in: dir.into(),
-                        branch: "main".into(),
+                .start_at(
+                    Start {
+                        definition: agent,
+                        launch,
+                        place: Workplace {
+                            repository: None,
+                            folder: dir.into(),
+                            run_in: dir.into(),
+                            branch: "main".into(),
+                        },
+                        mcp_file: None,
+                        resumed: resume.map(|id| Resumed {
+                            from: id.into(),
+                            title: "test".into(),
+                        }),
+                        setup: None,
+                        hook_session: new_hook_session(agent),
                     },
-                    mcp_file: None,
-                    resumed: resume.map(|id| Resumed {
-                        from: id.into(),
-                        title: "test".into(),
-                    }),
-                    setup: None,
-                    hook_session: new_hook_session(agent),
-                })
+                    None,
+                )
                 .unwrap();
             let key = self.desk.sessions()[&id].hook_session.clone();
             wait_until(|| std::fs::read_to_string(dir.join("key")).is_ok_and(|k| k == key));

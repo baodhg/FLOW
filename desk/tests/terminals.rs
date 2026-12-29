@@ -11,7 +11,7 @@ use flow_desk::folder::Selection;
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
-use flow_desk::window::Confirmation;
+use flow_desk::window::{Confirmation, Leaving};
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
@@ -87,6 +87,7 @@ impl Desk {
         )
         .build(flow_desk::context())
         .unwrap();
+        assert_eq!(flow_desk::restore(app.handle()), Vec::<String>::new());
         flow_desk::window::open(app.handle()).unwrap();
         Self {
             app,
@@ -312,7 +313,7 @@ fn báo_tên_tiến_trình_tiền_cảnh_khi_đổi_kể_cả_lệnh_không_in_g
 }
 
 #[test]
-fn thoát_desk_thì_không_còn_tiến_trình_con() {
+fn dừng_tất_cả_rồi_thoát_thì_không_còn_tiến_trình_con() {
     let root = TempDir::new().unwrap();
     let desk = Desk::open(root.path());
     let mut processes = Vec::new();
@@ -327,6 +328,7 @@ fn thoát_desk_thì_không_còn_tiến_trình_con() {
         processes.push(desk.background_process(&id, channel));
     }
     assert!(processes.iter().all(|pid| is_running(*pid)));
+    flow_desk::window::stop(desk.app.handle(), Leaving::Everything);
     flow_desk::on_event(desk.app.handle(), RunEvent::Exit);
     for pid in processes {
         assert!(!is_running(pid), "process {pid} survived");
@@ -334,15 +336,17 @@ fn thoát_desk_thì_không_còn_tiến_trình_con() {
 }
 
 #[test]
-fn đóng_cửa_sổ_chính_thì_terminal_dừng_còn_đóng_bảng_tài_nguyên_thì_không() {
+fn đóng_cửa_sổ_chính_thì_terminal_vẫn_chạy_và_mở_lại_nối_đúng_shell() {
     let root = TempDir::new().unwrap();
     let desk = Desk::open(root.path());
-    let id = desk.open_terminal("", 1).unwrap();
+    let id = desk.open_pane("terminal-a", 1).unwrap();
     let process = desk.background_process(&id, 1);
     flow_desk::on_window_destroyed(desk.app.handle(), "resources");
-    assert!(is_running(process));
     flow_desk::on_window_destroyed(desk.app.handle(), "main");
-    assert!(!is_running(process), "process {process} survived");
+    assert!(is_running(process));
+    assert_eq!(desk.open_pane("terminal-a", 2).unwrap(), id);
+    desk.call("close_terminal", json!({ "id": id })).unwrap();
+    assert_stops(process);
 }
 
 #[test]
@@ -436,7 +440,7 @@ fn trang_tải_lại_khi_còn_đầu_ra_chưa_đọc_thì_nhận_phần_cuối_v
 }
 
 #[test]
-fn desk_bị_sigkill_thì_sau_hai_giây_không_còn_tiến_trình_kể_cả_đã_setsid() {
+fn desk_bị_sigkill_thì_phiên_chạy_tiếp_còn_tiến_trình_giữ_phiên_bị_sigkill_thì_dọn_hết() {
     let folder = TempDir::new().unwrap();
     let mut desk = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "desk_thử_nghiệm_bị_sigkill", "--nocapture"])
@@ -459,6 +463,15 @@ fn desk_bị_sigkill_thì_sau_hai_giây_không_còn_tiến_trình_kể_cả_đã
     assert!(processes.iter().all(|pid| is_running(*pid)));
     desk.kill().unwrap();
     desk.wait().unwrap();
+    thread::sleep(Duration::from_millis(1500));
+    assert!(processes.iter().all(|pid| is_running(*pid)));
+    let host = Command::new("/bin/ps")
+        .args(["-p", &processes[0].to_string(), "-o", "ppid="])
+        .output()
+        .unwrap();
+    let host = String::from_utf8(host.stdout).unwrap();
+    let killed = Command::new("/bin/kill").args(["-9", host.trim()]).status();
+    assert!(killed.unwrap().success());
     thread::sleep(Duration::from_secs(2));
     for pid in processes {
         assert!(!is_running(pid), "process {pid} survived");

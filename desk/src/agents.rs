@@ -1,5 +1,7 @@
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+
+use flow_terminal::reserve_id;
+use serde::{Deserialize, Serialize};
 
 use crate::agent_launch::{AgentDefinition, Family, Launch};
 use crate::mcp_delivery::SessionFile;
@@ -12,6 +14,7 @@ mod registry;
 mod supervisor;
 
 pub(crate) use launch_queue::{Origin, Pending, Resource, Slot};
+pub(crate) use supervisor::AgentRecord;
 
 pub use launch_queue::Resource as StartupResource;
 pub use launch_queue::metrics::{SchedulerMetrics, StartupMetrics};
@@ -26,7 +29,6 @@ pub use supervisor::{
 pub use supervisor::{AgentResources, RuntimeActivity, RuntimeDiagnosis};
 
 pub(crate) const OUTPUT_LIMIT: usize = 16 * 1024;
-static NEXT_HOOK_SESSION: AtomicU64 = AtomicU64::new(1);
 
 pub(crate) struct Start<'a> {
     pub(crate) definition: &'a AgentDefinition,
@@ -40,11 +42,10 @@ pub(crate) struct Start<'a> {
 
 pub(crate) fn new_hook_session(definition: &AgentDefinition) -> String {
     let family = Family::of(definition).map_or("unknown", Family::name);
-    let number = NEXT_HOOK_SESSION.fetch_add(1, Ordering::Relaxed);
-    format!("{family}:{}-{number}", std::process::id())
+    format!("{family}:{}", reserve_id())
 }
 
-#[derive(Clone)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Resumed {
     pub(crate) from: String,
     pub(crate) title: String,

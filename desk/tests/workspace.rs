@@ -86,12 +86,28 @@ impl Desk {
         )
         .build(flow_desk::context())
         .unwrap();
+        let unread = flow_desk::restore(app.handle());
+        assert_eq!(unread, Vec::<String>::new());
         flow_desk::window::open(app.handle()).unwrap();
         Self {
             app,
             pages,
             first_seen,
         }
+    }
+
+    fn quit(self) {
+        flow_desk::on_event(self.app.handle(), tauri::RunEvent::Exit);
+    }
+
+    fn sessions(&self) -> Vec<Value> {
+        let listed = self.call("list_agent_sessions", json!({})).unwrap();
+        listed.as_array().unwrap().clone()
+    }
+
+    fn send(&self, id: &Value, input: &str) {
+        self.call("write_terminal", json!({ "id": id, "input": input }))
+            .unwrap();
     }
 
     fn call(&self, command: &str, input: Value) -> Result<Value, Value> {
@@ -770,21 +786,26 @@ fn hộp_hỏi_trước_khi_đóng_hay_thoát_gắn_vào_cửa_sổ_và_theo_ng�
     for (language, leaving, agreement, back) in [
         (
             Language::English,
-            Leaving::Window,
-            "Stop and Close",
+            Leaving::Waiting,
+            "Cancel Them and Quit",
             "Go Back",
         ),
-        (Language::English, Leaving::Desk, "Stop and Quit", "Go Back"),
+        (
+            Language::English,
+            Leaving::Everything,
+            "Stop and Quit",
+            "Go Back",
+        ),
         (
             Language::Vietnamese,
-            Leaving::Window,
-            "Dừng và đóng",
+            Leaving::Waiting,
+            "Huỷ và thoát",
             "Quay lại",
         ),
         (
             Language::Vietnamese,
-            Leaving::Desk,
-            "Dừng và thoát",
+            Leaving::Login,
+            "Dừng agent",
             "Quay lại",
         ),
     ] {
@@ -819,20 +840,39 @@ fn hộp_thoại_mặc_định_tiếng_anh_và_đổi_theo_cài_đặt_vừa_lư
 }
 
 #[test]
-fn chỉ_hỏi_trước_khi_thoát_khi_còn_agent_chạy_và_đồng_ý_thì_dừng_hết() {
+fn chỉ_hỏi_trước_khi_thoát_khi_còn_agent_chờ_setup_và_đồng_ý_thì_chỉ_huỷ_nó() {
     let bench = Bench::new();
     bench.repository("repo");
     bench.settings("read line");
     let desk = bench.desk();
     let app = desk.app.handle();
-    assert!(!window::must_ask(app));
-    desk.start_agent(".", json!({ "kind": "here" }));
-    desk.start_agent(".", json!({ "kind": "here" }));
+    desk.call(
+        "save_personal_worktree_setup",
+        json!({ "worktree": ".", "config": { "setup": "sleep 60", "archive": null, "copy": [], "shared": [], "startup": "wait" } }),
+    )
+    .unwrap();
+    let running = desk.start_agent(".", json!({ "kind": "here" }));
+    assert!(!window::must_ask(app), "agent đang chạy thì không hỏi");
+    let place = json!({ "kind": "new_worktree", "name": "later", "base": "main" });
+    let waiting = desk
+        .call(
+            "create_agent_session",
+            json!({ "worktree": ".", "agent": "fake", "place": place, "run_setup": true }),
+        )
+        .unwrap();
+    assert_eq!(waiting["state"], "setup");
     assert!(window::must_ask(app));
-    window::leave(app, Leaving::Window);
+    window::stop(app, Leaving::Waiting);
     assert!(!window::must_ask(app));
-    let listed = desk.app.state::<AgentRuntime>().supervisor.list();
-    assert!(listed.iter().all(|session| session.state == "stopped"));
+    let state = |id: &Value| {
+        let listed = desk.call("list_agent_sessions", json!({})).unwrap();
+        let mut listed = listed.as_array().unwrap().iter();
+        listed.find(|item| item["id"] == *id).unwrap()["state"].clone()
+    };
+    assert_eq!(state(&waiting["id"]), "stopped");
+    assert_ne!(state(&running["id"]), "stopped");
+    window::stop(app, Leaving::Everything);
+    assert_eq!(state(&running["id"]), "stopped");
 }
 
 #[test]
@@ -866,8 +906,8 @@ fn không_gắn_được_câu_hỏi_thì_cảnh_báo_nêu_hậu_quả_và_nguyê
     let desk = bench.desk();
     let error = flow_quit::InstallError::AlreadyAnswered;
     for (language, consequence) in [
-        (Language::English, "logging out or shutting down"),
-        (Language::Vietnamese, "đăng xuất hoặc tắt máy"),
+        (Language::English, "restarting or shutting down"),
+        (Language::Vietnamese, "khởi động lại hoặc tắt máy"),
     ] {
         let warning = window::unprotected_warning(desk.app.handle(), &error, language);
         let warning = format!("{warning:?}");
@@ -1727,4 +1767,104 @@ fn hủy_xác_nhận_stdio_trước_khi_tạo_cây() {
         "{failure}"
     );
     assert!(!bench.at("worktrees/cancelled").exists());
+}
+
+#[cfg(test)]
+fn is_running(pid: &str) -> bool {
+    let found = Command::new("/bin/kill").args(["-0", pid]).output();
+    found.unwrap().status.success()
+}
+
+#[test]
+fn thoát_rồi_mở_lại_thì_agent_vẫn_là_tiến_trình_cũ_với_đủ_tên_nhánh_đầu_ra_và_thay_đổi() {
+    let bench = Bench::new();
+    let desk = bench.watched_running(
+        "echo pid=$$=; echo before-$((1+1)); read line; echo got-$line; read line",
+    );
+    let repo = bench.at("repo");
+    let started = desk.start_agent(".", json!({ "kind": "here" }));
+    let attach = json!({ "id": started["id"], "output": "__CHANNEL__:7" });
+    desk.call("attach_agent", attach.clone()).unwrap();
+    let pid: String = desk.wait(|desk| {
+        let shown = desk.output(7);
+        Some(shown.split("pid=").nth(1)?.split_once('=')?.0.to_owned())
+    });
+    let start = desk.tree(&repo, |tree| tree["start"].is_object())["start"].clone();
+    bench.write("repo/src/early.ts", "early\n");
+    desk.quit();
+    assert!(is_running(&pid));
+    bench.commit("repo", "away.ts");
+
+    let desk = bench.desk();
+    let listed = desk.sessions();
+    assert_eq!(listed.len(), 1);
+    for field in ["id", "name", "provider", "branch", "worktree", "selection"] {
+        assert_eq!(listed[0][field], started[field], "{field}");
+    }
+    assert_eq!(listed[0]["exit_code"], Value::Null);
+    desk.call("watch_branches", json!({ "output": "__CHANNEL__:5" }))
+        .unwrap();
+    let tree = desk.tree(&repo, |tree| {
+        ["src/early.ts", "away.ts"].iter().all(|wanted| {
+            let mut files = tree["files"].as_array().unwrap().iter();
+            files.any(|file| file["path"] == *wanted)
+        })
+    });
+    assert_eq!(tree["start"], start);
+    desk.call("attach_agent", attach).unwrap();
+    desk.wait(|desk| desk.output(7).contains("before-2").then_some(()));
+    desk.send(&started["id"], "again\n");
+    desk.wait(|desk| desk.output(7).contains("got-again").then_some(()));
+    assert!(is_running(&pid));
+    desk.stop_agent(&started);
+    assert!(!is_running(&pid));
+    desk.quit();
+    assert_eq!(bench.desk().sessions(), Vec::<Value>::new());
+}
+
+#[test]
+fn thoát_rồi_mở_lại_thì_tab_terminal_nối_lại_đúng_shell_cũ() {
+    let bench = Bench::new();
+    let open = |desk: &Desk, channel: u32| {
+        let input = json!({ "path": "", "pane": "terminal-a", "rows": 24, "columns": 80, "output": format!("__CHANNEL__:{channel}") });
+        desk.call("open_terminal", input).unwrap()
+    };
+    let desk = bench.desk();
+    let id = open(&desk, 7);
+    desk.send(&id, "KEPT=yes; echo before-$((1+1))\n");
+    desk.wait(|desk| desk.output(7).contains("before-2").then_some(()));
+    desk.quit();
+    let desk = bench.desk();
+    assert_eq!(open(&desk, 8), id);
+    desk.send(&id, "echo after-$KEPT\n");
+    desk.wait(|desk| {
+        let shown = desk.output(8);
+        (shown.contains("before-2") && shown.contains("after-yes")).then_some(())
+    });
+}
+
+#[test]
+fn agent_xong_lúc_desk_vắng_mặt_thì_hộp_thư_báo_đúng_một_lần() {
+    let bench = Bench::new();
+    let desk = bench.watched_running("while [ ! -e ../finish ]; do sleep 0.05; done; exit 3");
+    let started = desk.start_agent(".", json!({ "kind": "here" }));
+    desk.quit();
+    bench.write("finish", "");
+    thread::sleep(Duration::from_millis(500));
+    let kept = |desk: &Desk| {
+        let state = desk.app.state::<AgentRuntime>().inbox.state();
+        let items = state.items.iter();
+        items
+            .map(|item| (item.session, format!("{:?}", item.kind)))
+            .collect::<Vec<_>>()
+    };
+    let desk = bench.desk();
+    desk.wait(|desk| (!kept(desk).is_empty()).then_some(()));
+    thread::sleep(Duration::from_millis(1200));
+    assert_eq!(kept(&desk), [(started["id"].as_u64(), "Failed".to_owned())]);
+    assert_eq!(desk.sessions()[0]["exit_code"], 3);
+    desk.quit();
+    let desk = bench.desk();
+    assert_eq!(desk.sessions(), Vec::<Value>::new());
+    assert_eq!(kept(&desk), [(None, "Failed".to_owned())]);
 }

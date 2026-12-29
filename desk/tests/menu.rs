@@ -22,12 +22,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             quits.push(item);
         }
     }
-    assert_eq!(quits.len(), 1, "chỉ có một mục thoát");
+    assert_eq!(quits.len(), 2, "thoát, và dừng mọi agent rồi thoát");
     assert!(
         quits[0]
             .as_menuitem()
             .is_some_and(|item| item.id() == window::QUIT),
         "mục thoát phải đi qua câu hỏi trước khi đóng"
+    );
+    assert!(
+        quits[1]
+            .as_menuitem()
+            .is_some_and(|item| item.id() == window::STOP_ALL),
+        "mục dừng tất cả đứng sau mục thoát"
     );
     Ok(())
 }

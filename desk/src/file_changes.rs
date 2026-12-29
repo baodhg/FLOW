@@ -42,6 +42,13 @@ impl AgentRun {
         }
     }
 
+    pub fn resumed(session: u64, from: SystemTime, now: SystemTime) -> Self {
+        Self {
+            outputs: vec![OutputSpan { from, until: now }],
+            ..Self::new(session, from)
+        }
+    }
+
     pub fn hear(&mut self, now: SystemTime, quiet_for: Duration, idle_after: Duration) {
         if self.until.is_some() {
             return;

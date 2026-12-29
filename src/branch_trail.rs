@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::changed_paths::{self, PathsReading};
+use crate::changed_paths::{self, ChangedPath, PathsReading};
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::git::{self, DiffReport};
 use crate::process::run_git;
@@ -14,7 +15,7 @@ use crate::process::run_git;
 const GIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 const RECONCILE_INTERVAL: Duration = Duration::from_secs(30);
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct BranchRef {
     pub name: String,
     pub head: String,
@@ -40,6 +41,56 @@ pub struct StartPoint {
     #[serde(skip)]
     #[schemars(skip)]
     captured_at: SystemTime,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavedStart {
+    worktree: String,
+    branch: Option<String>,
+    detached: bool,
+    head: String,
+    branches: Vec<BranchRef>,
+    changed_files: usize,
+    watch: Vec<FileStamp>,
+    reflog_offset: Option<u64>,
+    paths: std::result::Result<Vec<ChangedPath>, String>,
+    captured_at: SystemTime,
+}
+
+impl From<&StartPoint> for SavedStart {
+    fn from(start: &StartPoint) -> Self {
+        Self {
+            worktree: start.worktree.clone(),
+            branch: start.branch.clone(),
+            detached: start.detached,
+            head: start.head.clone(),
+            branches: start.branches.clone(),
+            changed_files: start.changed_files,
+            watch: start.watch.clone(),
+            reflog_offset: start.reflog_offset,
+            paths: start.paths.clone().map_err(|error| error.to_string()),
+            captured_at: start.captured_at,
+        }
+    }
+}
+
+impl From<SavedStart> for StartPoint {
+    fn from(saved: SavedStart) -> Self {
+        Self {
+            worktree: saved.worktree,
+            branch: saved.branch,
+            detached: saved.detached,
+            head: saved.head,
+            branches: saved.branches,
+            changed_files: saved.changed_files,
+            watch: saved.watch,
+            reflog_offset: saved.reflog_offset,
+            paths: saved
+                .paths
+                .map_err(|reason| Arc::new(Error::new(ErrorCode::WorkspaceUnreadable, reason))),
+            captured_at: saved.captured_at,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
@@ -175,7 +226,7 @@ impl StartPoint {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct FileStamp {
     path: PathBuf,
     length: Option<u64>,

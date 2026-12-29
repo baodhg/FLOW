@@ -8,11 +8,13 @@ use std::time::{Duration, Instant};
 use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_terminal::{Supervisor, Terminal, TerminalConfig, TerminalError, TerminalExitStatus};
 use serde::Serialize;
+use serde_json::{Value, json};
 use tauri::ipc::{Channel, InvokeResponseBody};
 
 use crate::terminal_config::described;
 
 pub const GUARD_ARGUMENT: &str = "--guard-terminals";
+const NAME: &str = "shell";
 const DEFAULT_SHELL: &str = "/bin/zsh";
 pub(crate) const BUFFERED_BYTES: usize = 2 * 1024 * 1024;
 const UNREAD_BYTES: usize = 512 * 1024;
@@ -108,7 +110,8 @@ impl Terminals {
         let config = described(TerminalConfig::new(directory))
             .shell(&self.shell)
             .argument("-l")
-            .size(rows, columns);
+            .size(rows, columns)
+            .note(json!({ NAME: { "pane": pane } }));
         let terminal = self
             .supervisor
             .open(config)
@@ -119,6 +122,26 @@ impl Terminals {
         }
         self.attach(&terminal, page)?;
         Ok(id)
+    }
+
+    pub fn restore(&self, terminals: &[(Terminal, Value)]) {
+        for (terminal, note) in terminals {
+            let Some(shell) = note.get(NAME) else {
+                continue;
+            };
+            match shell["pane"].as_str() {
+                Some(pane) => {
+                    lock(&self.shown)
+                        .panes
+                        .insert(pane.to_owned(), terminal.id());
+                }
+                None => {
+                    if let Err(error) = self.close(terminal.id()) {
+                        eprintln!("cannot stop a terminal without a tab: {error}");
+                    }
+                }
+            }
+        }
     }
 
     fn running_in(&self, pane: &str) -> Option<Terminal> {
@@ -176,6 +199,13 @@ impl Terminals {
         for view in lock(&self.shown).views.values() {
             view.leave();
         }
+    }
+
+    pub fn leave(&self) -> Result<()> {
+        self.leave_page();
+        self.supervisor
+            .leave()
+            .map_err(|error| failed("cannot leave the terminals running", error))
     }
 
     pub fn write(&self, id: u64, input: &str) -> Result<()> {

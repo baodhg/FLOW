@@ -47,7 +47,7 @@ pub struct InboxItem {
     pub version: Option<String>,
     pub at: u64,
     pub read: bool,
-    #[serde(skip_deserializing)]
+    #[serde(default)]
     pub session: Option<u64>,
 }
 
@@ -205,6 +205,31 @@ impl Inbox {
         thread::spawn(move || keep_reading(&watch, &stop));
     }
 
+    pub(crate) fn restore(&self) {
+        let sessions = self.0.supervisor.list();
+        {
+            let mut state = self.0.state();
+            for item in &mut state.kept.items {
+                item.session = item
+                    .session
+                    .filter(|id| sessions.iter().any(|session| session.id == *id));
+            }
+            for session in &sessions {
+                let last = state
+                    .kept
+                    .items
+                    .iter()
+                    .rfind(|item| item.session == Some(session.id));
+                if last.map(|item| item.kind) == InboxKind::of(&session.state) {
+                    state.seen.insert(session.id, session.state.clone());
+                }
+            }
+        }
+        if !sessions.is_empty() {
+            self.follow();
+        }
+    }
+
     pub fn is_following(&self) -> bool {
         self.0.state().polling.is_some()
     }
@@ -306,6 +331,10 @@ impl Inbox {
             state.publish();
         }
         Ok(())
+    }
+
+    pub(crate) fn leave_page(&self) {
+        self.0.state().page = None;
     }
 
     pub fn stop(&self) {
