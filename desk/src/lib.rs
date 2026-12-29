@@ -220,13 +220,19 @@ pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
         selection.choose(&folder)?;
     }
     let home = std::env::home_dir().ok_or("cannot find the home folder")?;
+    let settings = SettingsFile::from_user();
+    let data = settings
+        .path()
+        .parent()
+        .ok_or("cannot find the FLOW data folder")?;
+    let terminals = Terminals::from_user(data)?;
     let app = configure(
         tauri::Builder::default()
             .menu(window::menu)
             .on_menu_event(window::on_menu),
         selection,
-        Terminals::from_user()?,
-        SettingsFile::from_user(),
+        terminals,
+        settings,
         SearchPath::of_login_shell(terminals::user_shell(), LOGIN_SHELL_LIMIT),
         home,
         window::Confirmation::by(window::ask_to_save),

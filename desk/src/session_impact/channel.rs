@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
+pub(crate) const IMPACT_SERVER_VARIABLE: &str = "FLOW_IMPACT_SERVER";
 const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_FRAME: usize = 24 * 1024 * 1024;
 
@@ -140,7 +141,11 @@ pub(super) struct Connection(Option<UnixStream>);
 impl Link {
     pub(crate) fn connect(root: &Path, folder: &Path) -> io::Result<Self> {
         let mut socket = UnixStream::connect(folder.join("impact"))?;
-        authenticate(&socket, nix::unistd::getppid().as_raw() as u32)?;
+        let server = std::env::var(IMPACT_SERVER_VARIABLE)
+            .ok()
+            .and_then(|process| process.parse().ok())
+            .unwrap_or_default();
+        authenticate(&socket, server)?;
         socket.set_read_timeout(Some(TIMEOUT))?;
         let expected: PathBuf = read(&mut socket)?;
         if expected != root {

@@ -1085,6 +1085,8 @@ dependencies = [
  "anyhow",
  "nix 0.31.4",
  "portable-pty",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

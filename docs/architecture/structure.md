@@ -42,6 +42,7 @@ FLOW/
 | `desk/src/agents/launch_queue/` | Số đo và thống kê hàng chờ khởi động agent | Lệnh IPC và ghi nhật ký | `snake_case.rs` |
 | `desk/src/agents/supervisor/` | Trạng thái tiến trình và hoạt động của phiên agent | Cấu hình và cờ riêng của CLI | `snake_case.rs` |
 | `desk/tests/` | Test lệnh IPC và cấu hình an toàn | Test của lõi | Theo phần được kiểm |
+| `desk/tests/session_host/` | Mở tiến trình giữ phiên từ binary test, dùng chung giữa các bộ test Desk | Ca test của một bộ riêng | `mod.rs` |
 | `desk/capabilities/` | Lệnh mà mỗi cửa sổ được gọi | Quyền của Tauri mà app không dùng | Tên cửa sổ, `.json` |
 | `desk/icons/` | Icon của ứng dụng | Icon trong giao diện | `icon` |
 | `ui/` | Cấu hình npm, TypeScript và build | Kết quả build, thư viện đã tải | Tên do công cụ quy định |
@@ -147,10 +148,16 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/branch_trail.rs` | Chụp điểm xuất phát, đọc lịch sử nhánh, poll worktree và tạo diff có nhãn |
 | `src/process.rs` | Chạy chương trình khác có giới hạn thời gian và đầu ra |
 | `terminal/Cargo.toml` | Khai báo crate PTY cho Desk |
-| `terminal/src/lib.rs` | Quản lý phiên PTY và scrollback trong bộ nhớ |
+| `terminal/src/lib.rs` | Mở và đóng terminal, trong cùng tiến trình hoặc qua tiến trình giữ phiên |
+| `terminal/src/session.rs` | Một phiên PTY và scrollback trong bộ nhớ |
+| `terminal/src/host.rs` | Tiến trình giữ phiên: nhận kết nối, trả lời yêu cầu, thoát khi Desk rời đi |
+| `terminal/src/client.rs` | Mở tiến trình giữ phiên và gửi yêu cầu tới nó |
+| `terminal/src/hosted.rs` | Một terminal nằm ở tiến trình giữ phiên, gồm kết quả cuối sau khi đóng |
+| `terminal/src/wire.rs` | Yêu cầu, câu trả lời và khung tin trên socket |
 | `terminal/src/process_tree.rs` | Tìm, dừng và đọc tên tiến trình của một phiên |
 | `terminal/src/guard.rs` | Tiến trình canh dọn phiên còn sót |
 | `terminal/tests/terminal.rs` | Kiểm tra shell, kích thước PTY, scrollback và dọn tiến trình |
+| `terminal/tests/host.rs` | Terminal qua tiến trình giữ phiên, buộc dừng từng bên, đo độ trễ |
 | `quit/Cargo.toml` | Khai báo crate và luật lint riêng của nó |
 | `quit/src/lib.rs` | Gắn câu trả lời vào delegate, đọc lý do thoát, trả lời khi máy đang chờ |
 
@@ -276,6 +283,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/terminals.rs` | Mở terminal, gửi đầu ra theo nhịp đọc của trang, dừng khi thoát |
 | `desk/tests/config.rs` | Chính sách nội dung, capability và cửa sổ đúng như khai báo |
 | `desk/tests/menu.rs` | Mục thoát trên menu macOS đi qua câu hỏi trước khi đóng; chạy trên luồng chính |
+| `desk/tests/session_host/mod.rs` | Tiến trình giữ phiên và tiến trình canh dùng chung cho test Desk |
 | `desk/tests/terminals.rs` | Terminal qua IPC: phạm vi thư mục, đầu ra, mã thoát, không còn tiến trình khi Desk đóng hoặc bị buộc thoát |
 | `desk/tests/ipc.rs` | Lệnh IPC, phạm vi thư mục, folder thường, worktree và agent |
 | `desk/tests/updates.rs` | Dùng curl và trình mở giả để kiểm giới hạn, lỗi, công tắc, phiên bản và thông báo |

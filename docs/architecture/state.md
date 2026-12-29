@@ -39,10 +39,19 @@ Desk thoát thì mất hết phần này. Cột cuối ghi lúc mất sớm hơn
 
 | Tệp | Giữ gì | Mất hoặc đổi khi |
 |---|---|---|
-| `terminal/src/lib.rs` | Tiến trình, PTY, đầu ra chưa gửi và bản sao phần cuối của mọi terminal, gồm cả terminal của agent | Đóng terminal, đóng cửa sổ chính |
+| `terminal/src/lib.rs` | Danh sách terminal đang mở, gồm cả terminal của agent | Đóng terminal, đóng cửa sổ chính |
+| `terminal/src/client.rs` | Kết nối tới tiến trình giữ phiên | Tiến trình đó thoát, đóng cửa sổ chính |
+| `terminal/src/hosted.rs` | Mã thoát và bản sao đầu ra của terminal đã đóng | Danh sách phiên bỏ terminal đó |
+| `desk/src/terminals.rs` | Số byte trang chưa hiện của từng kênh đầu ra; terminal nào thuộc tab nào | Kênh: trang tải lại. Tab: đóng terminal |
+
+Phần dưới nằm trong bộ nhớ của tiến trình giữ phiên, không phải của Desk.
+
+| Tệp | Giữ gì | Mất hoặc đổi khi |
+|---|---|---|
+| `terminal/src/session.rs` | Tiến trình, PTY, đầu ra chưa gửi và bản sao phần cuối của từng terminal | Đóng terminal |
+| `terminal/src/host.rs` | Desk nào đang giữ tiến trình này | Desk đứt kết nối |
 | `terminal/src/guard.rs` | Nhóm tiến trình mà trình canh phải dọn | Terminal dừng |
 | `terminal/src/process_tree.rs` | Lượt quét tiến trình đang chạy để các yêu cầu cùng lúc dùng chung | Lượt quét xong |
-| `desk/src/terminals.rs` | Số byte trang chưa hiện của từng kênh đầu ra; terminal nào thuộc tab nào | Kênh: trang tải lại. Tab: đóng terminal |
 
 Desk và agent dùng chung một `Supervisor` của `flow-terminal`. Cửa sổ chính đóng thì Desk hỏi trước rồi dừng mọi terminal, nên agent đang chạy cũng dừng. Trang tải lại thì terminal và agent chạy tiếp, trang mới nối lại.
 

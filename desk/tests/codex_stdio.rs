@@ -264,3 +264,52 @@ read -r end"#.replace("BEFORE", before);
         assert_eq!(text.contains("Tracking stopped"), refused, "{text}");
     }
 }
+
+#[test]
+fn cầu_nối_chỉ_nhận_nơi_ghi_dòng_sửa_thuộc_đúng_tiến_trình_desk_đã_khai()
+-> Result<(), Box<dyn std::error::Error>> {
+    use std::os::unix::net::UnixListener;
+    let folder = tempfile::tempdir()?;
+    let root = folder.path().canonicalize()?;
+    let program = root.join("codex");
+    fs::write(&program, "#!/bin/sh\necho started > started\n")?;
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700))?;
+    let listener = UnixListener::bind(root.join("impact"))?;
+    let expected = serde_json::to_vec(&root)?;
+    std::thread::spawn(move || {
+        let mut open = Vec::new();
+        for stream in listener.incoming() {
+            let mut stream = stream?;
+            let _ = stream.write_all(&(expected.len() as u32).to_be_bytes());
+            let _ = stream.write_all(&expected);
+            open.push(stream);
+        }
+        std::io::Result::Ok(())
+    });
+    for (server, is_accepted) in [
+        (Some(std::process::id()), true),
+        (Some(1), false),
+        (None, false),
+    ] {
+        let mut bridge = Command::new(env!("CARGO_BIN_EXE_flow-desk"));
+        bridge
+            .current_dir(&root)
+            .env("TMPDIR", &root)
+            .env_remove("FLOW_IMPACT_SERVER")
+            .args(["--flow-codex-shared".as_ref(), program.as_os_str()])
+            .arg("app-server")
+            .stdin(Stdio::null());
+        if let Some(server) = server {
+            bridge.env("FLOW_IMPACT_SERVER", server.to_string());
+        }
+        let error = String::from_utf8(bridge.output()?.stderr)?;
+        assert_eq!(
+            !error.contains("unexpected impact peer"),
+            is_accepted,
+            "{error}"
+        );
+        assert_eq!(root.join("started").exists(), is_accepted, "{error}");
+        let _ = fs::remove_file(root.join("started"));
+    }
+    Ok(())
+}

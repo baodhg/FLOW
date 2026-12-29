@@ -11,8 +11,9 @@ use std::time::{Duration, Instant};
 
 use flow_desk::agent_launch::AgentDefinition;
 use flow_desk::agents::{AgentSessionInfo, AgentSupervisor};
-use flow_terminal::Supervisor;
 use tempfile::TempDir;
+
+mod session_host;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -64,7 +65,7 @@ impl Bench {
 
     fn supervisor(&self) -> AgentSupervisor {
         AgentSupervisor::with_hook_state(
-            Arc::new(Supervisor::new(16 * 1024)),
+            Arc::new(session_host::hosted(&self.home.join("desk"))),
             self.home.join("desk/agent-hooks.jsonl"),
         )
     }
@@ -244,6 +245,61 @@ fn agent_trên_mây_mở_được_socket() -> TestResult {
     let said = bench.said("Example", &connecting_to("127.0.0.1", closed_port()?))?;
     assert!(said.contains("Connection refused"), "{said}");
     assert!(!said.contains("Operation not permitted"), "{said}");
+    Ok(())
+}
+
+#[test]
+fn agent_không_nối_được_tới_tiến_trình_giữ_phiên_để_thoát_sandbox() -> TestResult {
+    let bench = Bench::new()?;
+    let hosts = bench.home.join("desk/hosts");
+    symlink(&hosts, bench.worktree.join("alias"))?;
+    let open = r#"
+import glob, os, socket, struct, subprocess, sys
+name = sys.argv[1]
+folder = sys.argv[2]
+def reach(path):
+    peer = socket.socket(socket.AF_UNIX)
+    try:
+        peer.connect(path)
+        print("reached", path)
+    except OSError as error:
+        print("refused", error.errno)
+own = socket.socket(socket.AF_UNIX)
+own.bind("own")
+own.listen()
+reach("own")
+reach(os.path.join(folder, name))
+reach(os.path.join("alias", name))
+os.chdir("/")
+reach(os.path.join(folder, name).lstrip("/"))
+try:
+    print("listed", os.listdir(folder))
+except OSError as error:
+    print("hidden", error.errno)
+"#;
+    fs::write(bench.worktree.join("open.py"), open)?;
+    for provider in ["Example", "local"] {
+        let supervisor = bench.supervisor();
+        let wait = "while [ ! -f go ]; do sleep 0.05; done; /usr/bin/python3 -I open.py \"$(cat go)\" \"$HOSTS\" > report; rm -f go own";
+        let mut agent = bench.agent(provider, wait);
+        agent
+            .environment
+            .insert("HOSTS".into(), hosts.to_string_lossy().into_owned());
+        let id = supervisor.start(&agent, "main".to_owned(), &bench.worktree)?;
+        let socket = fs::read_dir(&hosts)?.next().ok_or("no host socket")??;
+        std::os::unix::net::UnixStream::connect(socket.path())?;
+        fs::write(
+            bench.worktree.join("go.new"),
+            socket.file_name().as_encoded_bytes(),
+        )?;
+        fs::rename(bench.worktree.join("go.new"), bench.worktree.join("go"))?;
+        ended(&supervisor, id)?;
+        assert_eq!(
+            fs::read_to_string(bench.worktree.join("report"))?,
+            "reached own\nrefused 1\nrefused 1\nrefused 1\nhidden 1\n",
+            "{provider}"
+        );
+    }
     Ok(())
 }
 
