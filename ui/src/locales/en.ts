@@ -688,6 +688,7 @@ export const en = {
   discardedFiles: "Discarded {files}",
   deletedTarget: "Deleted {target}",
   undo: "Undo",
+  restoredFilesButReasons: "Restored {files}. {reasons}",
   isTracked: " is tracked",
   notIgnored: " not ignored",
   addToGitignoreAndGitRm: "Add to .gitignore and git rm --cached {paths}\nThe files on disk stay",

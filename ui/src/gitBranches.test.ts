@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Branches } from "./core.ts";
-import { branchOptions, moreText, outgoingCount, pushPlace, remotePlace, restoreOf, sendTo } from "./gitBranches.ts";
+import { afterUndo, branchOptions, moreText, outgoingCount, pushPlace, remotePlace, restoreOf, sendTo } from "./gitBranches.ts";
 import { setLanguage } from "./language.ts";
 
 setLanguage("vi");
@@ -74,4 +74,19 @@ test("nhánh có commit mới sau khi chọn thì nêu tên nhánh và số comm
   assert.equal(moreText({ kind: "merge", branch: "agent/one", commit: "a" }, 2), "Chỉ lấy tới commit đã hiện: agent/one có 2 commit mới hơn.");
   assert.equal(moreText({ kind: "rebase", onto: "main", commit: "a" }, 1), "Chỉ lấy tới commit đã hiện: main có 1 commit mới hơn.");
   assert.match(moreText({ kind: "sync", branch: "main", commit: "a", to: [] }, 1), /chưa push/);
+});
+
+test("hoàn tác còn sót tệp thì nêu lý do, giữ tệp đó lại và nhường lượt cho lần bỏ trước", () => {
+  const earlier = { id: 1, paths: ["src/x.ts"] };
+  const last = { id: 2, paths: ["src/a.ts", "src/b.ts", "src/c.ts"] };
+  const left = [{ path: "src/b.ts", reason: "src/b.ts changed after the discard" }];
+  assert.deepEqual(afterUndo([earlier, last], []), { undoables: [earlier] });
+  assert.deepEqual(afterUndo([earlier, last], left), {
+    undoables: [{ id: 2, paths: ["src/b.ts"] }, earlier],
+    notice: "Đã trả lại 2 tệp. src/b.ts changed after the discard",
+  });
+  assert.deepEqual(afterUndo([{ id: 2, paths: ["src/b.ts"] }], left), {
+    undoables: [{ id: 2, paths: ["src/b.ts"] }],
+    notice: "src/b.ts changed after the discard",
+  });
 });

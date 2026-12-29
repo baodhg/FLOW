@@ -690,6 +690,7 @@ export const vi: Record<keyof typeof en, string> = {
   discardedFiles: "Đã bỏ {files}",
   deletedTarget: "Đã xoá {target}",
   undo: "Hoàn tác",
+  restoredFilesButReasons: "Đã trả lại {files}. {reasons}",
   isTracked: " đang được track",
   notIgnored: " chưa ignore",
   addToGitignoreAndGitRm: "Add to .gitignore và git rm --cached {paths}\nTệp trên đĩa giữ nguyên",

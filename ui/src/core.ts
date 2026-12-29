@@ -738,6 +738,11 @@ export interface AppList {
 
 export type TerminalEvent = { kind: "foreground"; process: string } | { kind: "discarded"; bytes: number } | { kind: "exited"; code: number | null; signal: string | null };
 
+export interface UnrestoredFile {
+  path: string;
+  reason: string;
+}
+
 export interface RunningShell {
   path: string;
   pane: string;
@@ -818,7 +823,7 @@ interface Commands extends McpCommands, UsageCommands {
   read_conflicts: { input: { worktree: string }; output: Success<ShownConflicts> };
   read_conflict: { input: { worktree: string; path: string }; output: Success<ShownConflict> };
   resolve_conflict: { input: { worktree: string; path: string; revision: string; solution: Solution }; output: number };
-  undo_discard: { input: { worktree: string; id: number }; output: null };
+  undo_discard: { input: { worktree: string; id: number }; output: UnrestoredFile[] };
   draft_commit_message: { input: { worktree: string; server: string; staged_revision: string }; output: CommitDraft };
   stop_commit_draft: { input: Record<string, never>; output: null };
   commit_changes: { input: { worktree: string; message: string; branch: string | null; staged_revision: string; picks: ChangePick[]; amend: boolean }; output: string };

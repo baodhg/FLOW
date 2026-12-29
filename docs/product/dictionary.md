@@ -371,6 +371,8 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 |---|---|---|
 | `OpenedFolder.name` | chuỗi | Tên thư mục người dùng đã chọn |
 | `OpenedFolder.path` | chuỗi | Đường dẫn đầy đủ của thư mục đó |
+| `UnrestoredFile.path` | chuỗi | Tệp chưa hoàn tác được |
+| `UnrestoredFile.reason` | chuỗi | Lý do, như tệp đã bị ghi lại sau khi bỏ |
 | `RunningShell.path` | chuỗi | Cây chứa shell đang chạy, tương đối so với thư mục đang mở hoặc đường dẫn đầy đủ khi ở ngoài |
 | `RunningShell.pane` | chuỗi | Mã ô, gửi lại qua `open_terminal` để nối vào shell đó |
 | `ShellTab.root` | chuỗi | Thư mục đang mở lúc mở shell; rỗng với shell do bản cũ mở. Chỉ nằm trong hồ sơ ở tiến trình giữ phiên |
@@ -783,7 +785,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `place` của `create_agent_session` | `kind` là `new_worktree`, kèm `name` và `base`, hoặc `here` để chạy trong cây có sẵn |
 | `mode`, `branch` của `read_diff` | `mode` là một giá trị của `DiffMode`; `branch` là tên nhánh cục bộ, vắng thì đọc cây đang có |
 | `picks` của `stage_changes`, `unstage_changes`, `discard_changes` | Mỗi mục có `path`, `old_path` và `lines`; `lines` null là cả tệp, ngược lại `removed` và `added` là các cặp số dòng và nội dung |
-| `id` của `undo_discard` | Mã do `discard_changes` hoặc `resolve_conflict` trả về |
+| `id` của `undo_discard` | Mã do `discard_changes` hoặc `resolve_conflict` trả về. Trả danh sách `UnrestoredFile`; rỗng là đã trả lại hết. Còn tệp thì mã đó vẫn dùng lại được cho các tệp này |
 | `commits` của `read_commit_agents` | Mã commit đầy đủ. Trả danh sách `commit`, `agents` là mã phiên có dòng Desk đã xác minh trong commit đó, và `is_read` là false khi diff vượt giới hạn; commit không có dòng của phiên nào thì không nằm trong danh sách |
 | `path`, `revision`, `solution` của `resolve_conflict` | Tệp, `Conflict.revision` vừa xem và cách giải quyết: `hunks` kèm `takes` cho từng khối (`current`, `incoming`, `both` hoặc `text`), hoặc `side` cho cả tệp |
 | `message`, `branch`, `staged_revision`, `picks`, `amend` của `commit_changes` | Nội dung commit, nhánh và mã nội dung đã stage người dùng vừa xem; `picks` là phần stage thêm ngay trước khi commit, rỗng thì commit đúng phần đã stage; `amend` là sửa commit cuối, `message` rỗng thì giữ nội dung cũ |

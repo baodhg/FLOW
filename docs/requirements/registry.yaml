@@ -643,7 +643,7 @@ requirements:
   - id: REQ-049
     title: Làm các việc Git và PR ngay trong Desk
     decision: agreed
-    source: "Người dùng ngày 2026-12-28 duyệt toàn bộ danh sách chức năng Git và diff, gồm ghi tại máy và nối remote, và nêu FLOW phải thay thế được các tác vụ đó; ghi ở ADR-0026. Ngày 2026-12-29 cho Desk tự đọc PR và CI, rồi duyệt hỏi lại tối đa ba lần khi nhánh đã đẩy mà chưa thấy PR, ghi ở ADR-0027. Cùng ngày yêu cầu menu thao tác trên từng tệp diff theo VS Code, gồm Reveal in Finder, và duyệt gộp thành một hộp Git, menu Commit, hộp xử lý xung đột. Điều kiện nhận do agent đề xuất"
+    source: "Người dùng ngày 2026-12-28 duyệt toàn bộ danh sách chức năng Git và diff, gồm ghi tại máy và nối remote, và nêu FLOW phải thay thế được các tác vụ đó; ghi ở ADR-0026. Ngày 2026-12-29 cho Desk tự đọc PR và CI, rồi duyệt hỏi lại tối đa ba lần khi nhánh đã đẩy mà chưa thấy PR, ghi ở ADR-0027. Cùng ngày yêu cầu menu thao tác trên từng tệp diff theo VS Code, gồm Reveal in Finder, và duyệt gộp thành một hộp Git, menu Commit, hộp xử lý xung đột. Ngày 2026-12-30 cho hoàn tác theo từng tệp. Điều kiện nhận do agent đề xuất"
     milestone: later
     delivery: partial
     acceptance:
@@ -654,7 +654,7 @@ requirements:
       - Agent chạy `git add` trong lúc commit của người dùng đang chạy hook thì phần đó không vào commit và không mất khỏi index.
       - Menu của nút Commit có Amend, Commit & Push, Commit & Sync và Commit & tạo PR. Amend chỉ sửa commit chưa push. Bước nào hỏng thì dừng, nêu lỗi và giữ commit đã tạo; Sync bị xung đột thì không push.
       - Stage, bỏ hoặc commit cả tệp chỉ nhận đúng bản vừa xem; tệp đổi sau đó thì từ chối và giữ nguyên index.
-      - Bỏ thay đổi phải hỏi lại và hoàn tác được. Tệp đã đổi tiếp sau khi bỏ thì từ chối hoàn tác để không ghi đè.
+      - Bỏ thay đổi phải hỏi lại và hoàn tác được. Tệp đã đổi tiếp sau khi bỏ thì từ chối hoàn tác tệp đó để không ghi đè, nêu tên và lý do; các tệp khác trong lượt vẫn được trả lại, còn tệp bị từ chối vẫn hoàn tác lại được khi đã về như lúc vừa bỏ.
       - Tệp giống bí mật không nằm trong Stage tất cả. Dòng đã che, dòng chưa rõ tác giả và tệp đoán theo giờ sửa không stage theo agent và được đếm.
       - Push vào nhánh cùng tên trên remote, không vào nhánh khác tên mà nhánh đang theo dõi. Remote có nhiều địa chỉ push thì hiện đủ; địa chỉ đổi sau khi hiện thì từ chối.
       - Push gửi đúng commit đã hiện, kể cả khi agent vừa commit thêm hoặc cây đã đổi nhánh; lịch sử bị viết lại thì từ chối. Outgoing nêu từng commit sắp push và agent của nó, chưa rõ thì ghi chưa rõ. Sync phải pull mà có commit chưa thấy thì dừng trước khi push.
