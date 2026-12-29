@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { copyText } from "../clipboard";
 import { commitGraph } from "../commitGraph";
 import type { GraphRow } from "../commitGraph";
+import { Credit } from "./Credit";
 import { failureReason, readCommit, readCommitAgents, readHistory } from "../core";
 import type { Commit, CommitAgents, GitAction } from "../core";
 import { isImage } from "../diffKinds";
@@ -12,7 +13,6 @@ import { count, exactTime, shortAge } from "../format";
 import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CopyIcon, DiffView, IconButton, InlineIcon, PlusIcon, SegmentedControl, SplitIcon, UndoIcon, WrapIcon } from "../kit";
 import type { DiffMode } from "../kit";
 import type { Peer } from "../sessionDiff";
-import { Agents } from "./Agents";
 import { ImageDiff } from "./ImageDiff";
 import { Question } from "./Question";
 import { LineCounts, OmittedMark, PathName, StatusLetter } from "./ReviewFiles";
@@ -118,11 +118,6 @@ export function HistoryDialog({ state, agents = [], mode, onMode, onAct, onClose
     </dialog>,
     document.querySelector(".fl-root") ?? document.body,
   );
-}
-
-function Credit({ found, agents, isShort }: { found: CommitAgents | undefined; agents: Peer[]; isShort?: boolean }) {
-  if (!found) return null;
-  return <span className="hd-agents">{found.is_read ? <Agents ids={found.agents} agents={agents} isShort={isShort} /> : <span role="img" aria-label={t("agentUnknown")} data-tip={t("diffTooLargeToMatchAgents")}>?</span>}</span>;
 }
 
 function CommitPane({ commit, agents, credit, state, mode, onAct, onPath }: { commit: Commit; agents: Peer[]; credit: CommitAgents | undefined; state: LocalChangesState; mode: DiffMode; onAct?: (action: GitAction) => void; onPath: (path: string) => void }) {

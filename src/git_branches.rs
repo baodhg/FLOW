@@ -10,9 +10,12 @@ use crate::git_history::commit_id;
 use crate::git_write::{HOOK_LIMIT, LOCAL_LIMIT, Pending, Writer, pending, without_credentials};
 
 const REMOTE_LIMIT: Duration = Duration::from_secs(300);
-const FETCH_TRIES: u32 = 4;
-const FETCH_PAUSE: Duration = Duration::from_millis(100);
+const TRIES: u32 = 4;
+const PAUSE: Duration = Duration::from_millis(100);
 const TRACKING: &str = "refs/remotes/";
+const LOCAL: &str = "refs/heads/";
+const SHORT: usize = 7;
+const MAX_OUTGOING: usize = 100;
 const FIELD: char = '\u{1f}';
 
 #[derive(Clone, Debug, Serialize)]
@@ -21,6 +24,21 @@ pub struct Branches {
     pub remote: Vec<String>,
     pub stashes: Vec<Stash>,
     pub push_target: Option<PushTarget>,
+    pub outgoing: Option<Outgoing>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Outgoing {
+    pub branch: String,
+    pub commit: String,
+    pub commits: Vec<OutgoingCommit>,
+    pub omitted: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct OutgoingCommit {
+    pub id: String,
+    pub subject: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -97,9 +115,13 @@ pub enum GitAction {
     Fetch,
     Pull,
     Push {
+        branch: String,
+        commit: String,
         to: Vec<String>,
     },
     Sync {
+        branch: String,
+        commit: String,
         to: Vec<String>,
     },
 }
@@ -110,6 +132,7 @@ pub enum GitOutcome {
     Done,
     Conflicted,
     LosesCommits(usize),
+    NewCommits(usize),
 }
 
 impl GitAction {
@@ -159,11 +182,17 @@ pub fn branches(worktree: &Path) -> Result<Branches> {
             "refs/remotes",
         ],
     )?;
+    let writer = Writer::open(worktree, &[])?;
+    let push_target = writer.push_target(checked_out_branch(&writer.top).as_deref())?;
     let mut found = Branches {
+        outgoing: match &push_target {
+            Some(target) => writer.outgoing(&target.remote)?,
+            None => None,
+        },
         local: Vec::new(),
         remote: Vec::new(),
         stashes: stashes(worktree)?,
-        push_target: push_target(worktree)?,
+        push_target,
     };
     for line in refs.lines() {
         let fields = line.split(FIELD).collect::<Vec<_>>();
@@ -208,14 +237,50 @@ fn stashes(worktree: &Path) -> Result<Vec<Stash>> {
 }
 
 pub(crate) fn push_target(worktree: &Path) -> Result<Option<PushTarget>> {
-    Writer::open(worktree, &[])?.push_target()
+    let writer = Writer::open(worktree, &[])?;
+    writer.push_target(checked_out_branch(&writer.top).as_deref())
 }
 
 impl Writer<'_> {
-    fn push_target(&self) -> Result<Option<PushTarget>> {
+    fn outgoing(&self, remote: &str) -> Result<Option<Outgoing>> {
+        let Some(branch) = checked_out_branch(&self.top) else {
+            return Ok(None);
+        };
+        let Some(commit) = self.tip(&format!("{LOCAL}{branch}")) else {
+            return Ok(None);
+        };
+        let base = self
+            .tip(&format!("{TRACKING}{remote}/{branch}"))
+            .unwrap_or_else(|| format!("--remotes={remote}"));
+        let range = [&*commit, "--not", &*base];
+        let most = format!("--max-count={MAX_OUTGOING}");
+        let listed = [
+            &["log", "--no-show-signature", "--format=%H%x1f%s", &most],
+            &range[..],
+        ];
+        let listed = self.text(&listed.concat())?;
+        let commits = listed.lines().filter_map(|line| {
+            let (id, subject) = line.split_once(FIELD)?;
+            Some(OutgoingCommit {
+                id: id.to_owned(),
+                subject: subject.to_owned(),
+            })
+        });
+        let commits = commits.collect::<Vec<_>>();
+        let total = self.text(&[&["rev-list", "--count"], &range[..]].concat())?;
+        let total: usize = total.parse().unwrap_or(commits.len());
+        Ok(Some(Outgoing {
+            branch,
+            commit,
+            omitted: total.saturating_sub(commits.len()),
+            commits,
+        }))
+    }
+
+    fn push_target(&self, branch: Option<&str>) -> Result<Option<PushTarget>> {
         let remotes = self.text(&["remote"])?;
         let remotes = remotes.lines().collect::<Vec<_>>();
-        let configured = checked_out_branch(&self.top).and_then(|branch| {
+        let configured = branch.and_then(|branch| {
             let key = format!("branch.{branch}.remote");
             self.text(&["config", "--get", &key]).ok()
         });
@@ -236,8 +301,8 @@ impl Writer<'_> {
         }))
     }
 
-    fn shown_target(&self, shown: &[String]) -> Result<PushTarget> {
-        let target = self.push_target()?.ok_or_else(|| {
+    fn shown_target(&self, branch: &str, shown: &[String]) -> Result<PushTarget> {
+        let target = self.push_target(Some(branch))?.ok_or_else(|| {
             Error::new(
                 ErrorCode::InvalidArgument,
                 "the repository has no remote to push to",
@@ -257,8 +322,9 @@ impl Writer<'_> {
     }
 
     pub fn act(&self, action: &GitAction, expected: Option<&str>) -> Result<GitOutcome> {
+        let names_its_branch = matches!(action, GitAction::Push { .. } | GitAction::Sync { .. });
         require(
-            checked_out_branch(&self.top).as_deref() == expected,
+            names_its_branch || checked_out_branch(&self.top).as_deref() == expected,
             ErrorCode::InvalidArgument,
             || "the worktree switched branches; read the changes again".to_owned(),
         )?;
@@ -281,8 +347,9 @@ impl Writer<'_> {
             )?;
         }
         let done = self.start(action);
-        let Err(error) = done else {
-            return Ok(GitOutcome::Done);
+        let error = match done {
+            Ok(outcome) => return Ok(outcome),
+            Err(error) => error,
         };
         let can_conflict = matches!(
             action,
@@ -302,9 +369,9 @@ impl Writer<'_> {
         Err(error)
     }
 
-    fn start(&self, action: &GitAction) -> Result<()> {
+    fn start(&self, action: &GitAction) -> Result<GitOutcome> {
         let run = |args: &[&str], limit| self.run(args, &[], limit).map(drop);
-        match action {
+        let done = match action {
             GitAction::Switch { branch } => {
                 self.branch(branch, &["refs/heads"])?;
                 run(&["switch", "--no-guess", branch], HOOK_LIMIT)
@@ -383,25 +450,27 @@ impl Writer<'_> {
             }
             GitAction::Fetch => self.fetching(&["fetch"], REMOTE_LIMIT),
             GitAction::Pull => self.pull(),
-            GitAction::Push { to } => self.push(to),
-            GitAction::Sync { to } => {
-                self.shown_target(to)?;
-                if !self.sync_changes_files()? {
-                    return self.push(to);
-                }
-                self.pull()?;
-                self.push(to)
-                    .map_err(|error| partly("the pull is done, but the push is not", error))
-            }
-        }
+            GitAction::Push { branch, commit, to } => self.push(branch, commit, to),
+            GitAction::Sync { branch, commit, to } => return self.sync(branch, commit, to),
+        };
+        done.map(|()| GitOutcome::Done)
     }
 
     fn fetching(&self, args: &[&str], limit: Duration) -> Result<()> {
+        self.repeating(args, limit, |reason| reason.contains(TRACKING))
+    }
+
+    fn repeating(
+        &self,
+        args: &[&str],
+        limit: Duration,
+        is_passing: impl Fn(&str) -> bool,
+    ) -> Result<()> {
         let mut attempt = 1;
         loop {
             match self.run(args, &[], limit) {
-                Err(error) if attempt < FETCH_TRIES && error.to_string().contains(TRACKING) => {
-                    thread::sleep(FETCH_PAUSE * attempt);
+                Err(error) if attempt < TRIES && is_passing(&error.to_string()) => {
+                    thread::sleep(PAUSE * attempt);
                     attempt += 1;
                 }
                 done => return done.map(drop),
@@ -409,9 +478,13 @@ impl Writer<'_> {
         }
     }
 
-    pub fn sync_changes_files(&self) -> Result<bool> {
+    pub fn sync_changes_files(&self, branch: &str) -> Result<bool> {
         self.fetching(&["fetch"], REMOTE_LIMIT)?;
-        let incoming = self.text(&["rev-list", "--count", "HEAD..@{upstream}"])?;
+        let incoming = self.text(&[
+            "rev-list",
+            "--count",
+            &format!("{LOCAL}{branch}..{branch}@{{upstream}}"),
+        ])?;
         Ok(incoming != "0")
     }
 
@@ -474,40 +547,102 @@ impl Writer<'_> {
         self.run(&args, &[], HOOK_LIMIT).map(drop)
     }
 
-    fn push(&self, shown: &[String]) -> Result<()> {
-        let branch = checked_out_branch(&self.top).ok_or_else(|| {
-            Error::new(
-                ErrorCode::InvalidArgument,
-                "check out a branch before pushing",
+    fn on_branch(&self, branch: &str, commit: &str) -> Result<String> {
+        self.branch(branch, &["refs/heads"])?;
+        let id = commit_id(&self.top, commit)?;
+        let place = format!("{LOCAL}{branch}");
+        let is_there = self.quiet(&["merge-base", "--is-ancestor", &id, &place]);
+        require(is_there.is_ok(), ErrorCode::InvalidArgument, || {
+            let short = &id[..SHORT];
+            format!(
+                "{short} is no longer on {branch}: its history was rewritten; read the commits again"
             )
         })?;
-        let target = self.shown_target(shown)?;
-        let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
+        Ok(id)
+    }
+
+    fn sync(&self, branch: &str, commit: &str, shown: &[String]) -> Result<GitOutcome> {
+        self.shown_target(branch, shown)?;
+        let seen = self.on_branch(branch, commit)?;
+        let push = |commit: &str| self.push(branch, commit, shown);
+        if !self.sync_changes_files(branch)? {
+            return push(&seen).map(|()| GitOutcome::Done);
+        }
+        require(
+            checked_out_branch(&self.top).as_deref() == Some(branch),
+            ErrorCode::InvalidArgument,
+            || format!("the worktree left {branch}, so it cannot be pulled here"),
+        )?;
+        let place = format!("{LOCAL}{branch}");
+        let upstream = format!("{branch}@{{upstream}}");
+        let own = |tip: &str| self.count(&[tip, "--not", &upstream]);
+        let unseen = self.count(&[&place, "--not", &seen])?;
+        let expected = own(&seen)?;
+        self.pull()?;
+        let tip = self.text(&["rev-parse", &place])?;
+        let unseen = unseen.max(own(&tip)?.saturating_sub(expected));
+        if unseen > 0 {
+            return Ok(GitOutcome::NewCommits(unseen));
+        }
+        push(&tip)
+            .map(|()| GitOutcome::Done)
+            .map_err(|error| partly("the pull is done, but the push is not", error))
+    }
+
+    fn count(&self, revisions: &[&str]) -> Result<usize> {
+        let args = [&["rev-list", "--count", "--no-merges"], revisions].concat();
+        self.text(&args)?
+            .parse()
+            .map_err(|_| Error::new(ErrorCode::WorkspaceUnreadable, "cannot count the commits"))
+    }
+
+    fn push(&self, branch: &str, commit: &str, shown: &[String]) -> Result<()> {
+        let target = self.shown_target(branch, shown)?;
+        let id = self.on_branch(branch, commit)?;
+        let refspec = format!("{id}:{LOCAL}{branch}");
         let tracking = format!("{TRACKING}{}/{branch}", target.remote);
-        let tip = |name: &str| self.text(&["rev-parse", "--verify", "--quiet", name]).ok();
-        let before = tip(&tracking);
-        let done = self.run(
-            &[
-                "push",
-                "--no-force",
-                "--set-upstream",
-                &target.remote,
-                &refspec,
-            ],
-            &[],
-            HOOK_LIMIT,
-        );
-        done.map(drop).map_err(|error| {
-            let after = tip(&tracking);
-            if after == before || after != tip("HEAD") {
-                return error;
+        let before = self.tip(&tracking);
+        let args = ["push", "--no-force", &target.remote, &refspec];
+        if let Err(error) = self.run(&args, &[], HOOK_LIMIT) {
+            let after = self.tip(&tracking);
+            if after == before || after.as_ref() != Some(&id) {
+                return Err(error);
             }
             let landed = match target.addresses.len() {
                 1 => "the remote has the commits, but the push did not finish",
                 _ => "at least one address has the commits, but the push did not finish",
             };
-            partly(landed, error)
-        })
+            return Err(partly(landed, error));
+        }
+        self.follow(branch, &target.remote)
+            .map_err(|error| partly("the push is done, but the upstream is not set", error))
+    }
+
+    fn follow(&self, branch: &str, remote: &str) -> Result<()> {
+        let [from, merge] = ["remote", "merge"].map(|name| format!("branch.{branch}.{name}"));
+        let place = format!("{LOCAL}{branch}");
+        let is_set = |key: &str, value: &str| {
+            self.text(&["config", "--get", key])
+                .is_ok_and(|set| set == value)
+        };
+        if is_set(&from, remote) && is_set(&merge, &place) {
+            return Ok(());
+        }
+        let tracking = format!("{TRACKING}{remote}/{branch}");
+        if self.tip(&tracking).is_some() {
+            let upstream = format!("--set-upstream-to={remote}/{branch}");
+            return self.settle(&["branch", &upstream, branch]);
+        }
+        self.settle(&["config", &from, remote])?;
+        self.settle(&["config", &merge, &place])
+    }
+
+    fn settle(&self, args: &[&str]) -> Result<()> {
+        self.repeating(args, LOCAL_LIMIT, |_| true)
+    }
+
+    fn tip(&self, name: &str) -> Option<String> {
+        self.text(&["rev-parse", "--verify", "--quiet", name]).ok()
     }
 
     fn branch(&self, name: &str, folders: &[&str]) -> Result<()> {

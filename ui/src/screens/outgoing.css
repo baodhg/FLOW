@@ -1,0 +1,5 @@
+.lc-outgoing > ul { max-height: 132px; overflow: auto; }
+.lc-root .lc-outgoing > ul { padding-right: 8px; }
+.lc-outgoing li { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 26px; }
+.lc-outgoing code { flex: none; color: var(--fl-muted); font: 12px var(--fl-font-code); }
+.lc-outgoing li b { flex: 1; min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }

@@ -193,7 +193,7 @@ function CreateForm({ found, state, isBusy, onCreate }: { found: PullRequests; s
       <div>
         <MenuButton label={t("baseBranch")} className="fl-scope pr-base" disabled={isBusy} items={bases.map((id) => ({ id, icon: <BranchIcon />, label: id, checked: id === base }))} onPick={setBase}><BranchIcon /><b>→ {base}</b><ChevronDownIcon /></MenuButton>
         <i />
-        {needsPush ? <Button variant="primary" icon={<SendIcon />} disabled={isBusy} onClick={() => void state.act(sendTo("push", branches?.push_target))}>Push {found.branch} → {branches?.push_target ? pushPlace(branches.push_target) : found.place}</Button> : <>
+        {needsPush ? <Button variant="primary" icon={<SendIcon />} disabled={isBusy} onClick={() => void state.act(sendTo("push", branches))}>Push {found.branch} → {branches?.push_target ? pushPlace(branches.push_target) : found.place}</Button> : <>
           <Button disabled={isBusy || !!blocker} data-tip={blocker} icon={<PullRequestIcon />} onClick={() => create(true)}>{t("createAsDraft")}</Button>
           <Button type="submit" variant="primary" disabled={isBusy || !!blocker} data-tip={blocker} icon={<PullRequestIcon />}>{t("createPr")}</Button>
         </>}

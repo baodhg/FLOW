@@ -220,6 +220,13 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `Branches.remote` | danh sách chuỗi | Nhánh remote theo lần fetch gần nhất, như `origin/main` |
 | `Branches.stashes` | danh sách `Stash` | Các stash của repo, dùng chung cho mọi worktree |
 | `Branches.push_target` | `PushTarget` hoặc null | Remote nhận khi push; null khi repo chưa có remote hoặc không rõ dùng remote nào |
+| `Branches.outgoing` | `Outgoing` hoặc null | Commit sắp push của nhánh đang mở; null khi không có remote, không ở nhánh nào hoặc chưa có commit |
+| `OutgoingCommit.id` | chuỗi | Mã commit đầy đủ |
+| `OutgoingCommit.subject` | chuỗi | Dòng đầu của lời nhắn |
+| `Outgoing.branch` | chuỗi | Nhánh lúc đọc; trang gửi lại khi push hoặc sync |
+| `Outgoing.commit` | chuỗi | Mã commit đỉnh lúc đọc; trang gửi lại khi push hoặc sync |
+| `Outgoing.commits` | danh sách `OutgoingCommit` | Commit remote chưa có theo lần fetch gần nhất, mới nhất trước, tối đa 100 |
+| `Outgoing.omitted` | số nguyên | Số commit không liệt kê |
 | `LocalBranch.name` | chuỗi | Tên nhánh |
 | `LocalBranch.commit` | chuỗi | Mã commit nhánh đang trỏ tới, gửi lại khi xoá nhánh |
 | `LocalBranch.upstream` | chuỗi hoặc null | Nhánh remote đang theo |
@@ -754,7 +761,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `commits` của `read_commit_agents` | Mã commit đầy đủ. Trả danh sách `commit`, `agents` là mã phiên có dòng Desk đã xác minh trong commit đó, và `is_read` là false khi diff vượt giới hạn; commit không có dòng của phiên nào thì không nằm trong danh sách |
 | `path`, `revision`, `solution` của `resolve_conflict` | Tệp, `Conflict.revision` vừa xem và cách giải quyết: `hunks` kèm `takes` cho từng khối (`current`, `incoming`, `both` hoặc `text`), hoặc `side` cho cả tệp |
 | `message`, `branch`, `staged_revision`, `picks`, `amend` của `commit_changes` | Nội dung commit, nhánh và mã nội dung đã stage người dùng vừa xem; `picks` là phần stage thêm ngay trước khi commit, rỗng thì commit đúng phần đã stage; `amend` là sửa commit cuối, `message` rỗng thì giữ nội dung cũ |
-| `action`, `branch`, `confirmed` của `run_git_action` | Việc cần làm theo `kind`, nhánh người dùng vừa xem, và đã xác nhận khi có agent đang chạy hay chưa. Trả `state` là `done`, `conflicted`, `agents_running` kèm `agents`, hoặc `loses_commits` kèm `commits` là số commit chỉ có ở nhánh sắp xoá |
+| `action`, `branch`, `confirmed` của `run_git_action` | Việc cần làm theo `kind`, nhánh người dùng vừa xem, và đã xác nhận khi có agent đang chạy hay chưa. Trả `state` là `done`, `conflicted`, `agents_running` kèm `agents`, hoặc `loses_commits` kèm `commits` là số commit chỉ có ở nhánh sắp xoá, hoặc `new_commits` kèm `commits` là số commit chưa hiện khiến sync dừng trước khi push. `push` và `sync` mang nhánh riêng của chúng trong `action` |
 | `path`, `limit`, `all_branches` của `read_history` | Đường dẫn cần lọc hoặc null, số commit tối đa cần đọc (trần 2.000), và có đọc mọi nhánh cục bộ và remote hay chỉ nhánh đang đứng |
 | `commit`, `ignores_whitespace` của `read_commit` | Mã commit đầy đủ và có bỏ qua khoảng trắng khi so hay không |
 | `wanted` của `create_pull_request` | `branch` người dùng vừa xem, `base`, `title`, `body` và `is_draft`; trả số PR |
