@@ -194,7 +194,7 @@ function FileRows({ rowTools, hidden, isGuess = false, isSeen, id, source, branc
     const key = rowKey(row.path, branch);
     const whose = input.owner ? t("byOwner", { owner: input.owner }) : "";
     return <li key={row.path} className="rv-file ws-row lc-file" data-change={row.status} aria-current={opened === key || undefined} onClick={() => onOpen(key)} onContextMenu={onMenu}>
-      <button type="button" data-tip={row.path} aria-haspopup="dialog"><FileIcon status={row.status} /><PathName path={row.path} /></button>
+      <button type="button" data-tip={row.path} aria-haspopup="dialog"><FileIcon path={row.path} status={row.status} /><PathName path={row.path} /></button>
       {question || <>
         {!input.isElsewhere && <span className="lc-actions" onClick={(event) => event.stopPropagation()}>
           {!input.isDeleted && !input.isHidden && <IconButton label={`Open File ${row.path}`} onClick={onOpenFile}><OpenFileIcon /></IconButton>}

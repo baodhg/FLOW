@@ -151,7 +151,7 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
     total: files.total,
     items: files.items.map(({ worktree, owner, file, rank }) => ({
       rank,
-      item: { id: `file:${worktree}:${file.path}`, icon: <FileIcon />, name: file.name, detail: file.folder, owner, run: () => onFile(worktree, file.path, line) },
+      item: { id: `file:${worktree}:${file.path}`, icon: <FileIcon path={file.path} />, name: file.name, detail: file.folder, owner, run: () => onFile(worktree, file.path, line) },
     })),
   });
 

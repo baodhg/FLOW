@@ -77,7 +77,7 @@ function Thread({ thread: { path, line, is_resolved, is_outdated, code, code_omi
     <section className="pr-thread" aria-label={t("commentOnPath", { path })} data-resolved={is_resolved || undefined}>
       <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
         <ChevronDownIcon />
-        <FileIcon />
+        <FileIcon path={path} />
         <code data-tip-overflow="">{path}{line !== null && <b>:{line}</b>}</code>
         {is_outdated && <span className="pr-tag">{t("outdated")}</span>}
         {is_resolved && <span className="pr-tag" data-done=""><CheckIcon />{t("resolved")}</span>}

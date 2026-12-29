@@ -136,7 +136,7 @@ export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranc
             return (
               <li key={file.path}>
                 <button type="button" className="rv-file" aria-current={file.path === current || undefined} onClick={() => onOpen(file.path)}>
-                  <FileIcon status={file.status} />
+                  <FileIcon path={file.path} status={file.status} />
                   <PathName path={file.path} />
                   {noted > 0 && <em data-tip={t("countComments", { count: noted })}><CommentIcon />{noted}</em>}
                   <LineCounts added={added} removed={removed} />
@@ -148,7 +148,7 @@ export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranc
           {extras.map((item) => (
             <li key={item.path}>
               <button type="button" className="rv-file" onClick={() => onOpen(item.path)}>
-                <FileIcon status={item.status} />
+                <FileIcon path={item.path} status={item.status} />
                 <PathName path={item.path} />
                 <OmittedMark item={item} />
               </button>
@@ -167,7 +167,7 @@ export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranc
             <ul aria-label={t("filesNotShown")}>
               {unseen.map((item) => (
                 <li key={item.path} className="rv-omitted">
-                  <FileIcon status={item.status} />
+                  <FileIcon path={item.path} status={item.status} />
                   <PathName path={item.path} />
                   <OmittedMark item={item} />
                 </li>

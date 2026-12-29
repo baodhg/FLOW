@@ -52,6 +52,7 @@ FLOW/
 | `ui/src/` | Khung ứng dụng, cửa gọi lõi, hàm thuần | Gọi mạng, dữ liệu từ dự án riêng tư | Component `PascalCase.tsx`, còn lại `camelCase.ts` |
 | `ui/src/kit/` | Thành phần dùng lại, màu, chữ, không biết gì về lõi | Gọi lõi, chữ riêng của một màn | Component `PascalCase.tsx`, còn lại `camelCase.ts` |
 | `ui/src/kit/fonts/` | Font và giấy phép OFL | Font tải từ mạng lúc chạy | Tên font và nhóm ký tự |
+| `ui/src/kit/seti/` | Hình theo loại tệp của Seti UI và giấy phép MIT | Hình tải từ mạng lúc chạy | Tên do bộ gốc quy định |
 | `ui/src/screens/` | Từng màn và phần chỉ màn đó dùng | Thành phần dùng lại ở nhiều màn | Component `PascalCase.tsx`, còn lại `camelCase.ts` |
 | `ui/src/locales/` | Bộ chữ giao diện, một tệp mỗi ngôn ngữ, cùng khoá | Logic, chữ của lõi | Mã ngôn ngữ hai chữ, `en.ts` là gốc |
 | `docs/` | Mục lục tài liệu | Nội dung chi tiết | `README.md` |
@@ -328,6 +329,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/package-lock.json` | Khoá phiên bản thư viện |
 | `ui/tsconfig.json` | Luật kiểm kiểu |
 | `ui/build.mjs` | Gộp giao diện vào `ui/dist/` bằng esbuild |
+| `ui/setiIcons.mjs` | Tạo lại `icons.json` từ bản tải về của `jesseweed/seti-ui`; bản đang dùng ở commit `2d6c5e68` |
 | `ui/preview.mjs` | Chạy bản xem trên trình duyệt ở `127.0.0.1` từ `target/ui-preview/`, tự tải lại khi sửa mã |
 | `ui/preview/main.ts` | Gắn Desk giả rồi nạp giao diện thật |
 | `ui/preview/install.ts` | Đặt Desk giả vào trang và nghe sự kiện tải lại |
@@ -600,6 +602,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/kit/kit.css` | Kiểu của các thành phần |
 | `ui/src/kit/fonts.css` | Khai báo font |
 | `ui/src/kit/icons.tsx` | Icon |
+| `ui/src/kit/fileTypes.ts` | Chọn hình theo tên tệp, đuôi dài nhất rồi đầu tên |
+| `ui/src/kit/seti/icons.json` | Đường nét một màu và bảng tên tệp, do `ui/setiIcons.mjs` tạo |
+| `ui/src/kit/seti/LICENSE.txt` | Giấy phép MIT của Seti UI |
+| `ui/src/fileTypeIcon.test.ts` | Chọn hình đúng loại, tên lạ giữ hình chung, mọi hình hợp lệ và không có màu riêng |
 | `ui/src/kit/brands.ts` | Kho logo thương hiệu: hình, màu, nguồn, giấy phép |
 | `ui/src/kit/brands.test.ts` | Test nguồn, hình trung tính, màu và cỡ của logo |
 | `ui/src/kit/BrandIcon.tsx` | Logo của một hãng hoặc một agent, agent chưa rõ thì hình trung tính |
