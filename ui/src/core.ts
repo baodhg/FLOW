@@ -765,6 +765,7 @@ interface Commands extends McpCommands, UsageCommands {
   read_interface: { input: undefined; output: Record<string, unknown> };
   save_interface: { input: { name: string; value: unknown }; output: null };
   read_diff: { input: { worktree: string; mode: CompareMode; branch: string | null }; output: Success<LabeledDiff> };
+  read_changes_revision: { input: { worktree: string }; output: string };
   read_changes: { input: { worktree: string }; output: Success<LocalChanges> };
   stage_changes: { input: { worktree: string; picks: ChangePick[] }; output: null };
   unstage_changes: { input: { worktree: string; picks: ChangePick[] }; output: null };
@@ -853,6 +854,7 @@ export const readHandoff = (worktree: string, task: string) => call("read_handof
 export const listWorktrees = () => call("list_worktrees");
 export const readFolderChanges = (worktree: string) => call("folder_changes", { worktree });
 export const readDiff = (worktree: string, mode: CompareMode, branch?: string) => call("read_diff", { worktree, mode, branch: branch ?? null });
+export const readChangesRevision = (worktree: string) => call("read_changes_revision", { worktree });
 export const readChanges = (worktree: string) => call("read_changes", { worktree });
 export const stageChanges = (worktree: string, picks: ChangePick[]) => call("stage_changes", { worktree, picks });
 export const unstageChanges = (worktree: string, picks: ChangePick[]) => call("unstage_changes", { worktree, picks });

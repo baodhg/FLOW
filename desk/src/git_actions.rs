@@ -130,6 +130,17 @@ pub fn read_changes(
     })
 }
 
+#[tauri::command(async)]
+pub fn read_changes_revision(
+    worktree: String,
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<String> {
+    answer("read_changes_revision", |_| {
+        git_write::changes_revision(&folder_of(&selection, &agents, &worktree)?)
+    })
+}
+
 #[tauri::command]
 pub async fn stage_changes<R: Runtime>(
     worktree: String,

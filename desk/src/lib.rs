@@ -157,6 +157,7 @@ pub fn configure<R: Runtime>(
             commands::folder_changes,
             commands::read_diff,
             git_actions::read_changes,
+            git_actions::read_changes_revision,
             git_actions::stage_changes,
             git_actions::unstage_changes,
             git_actions::discard_changes,

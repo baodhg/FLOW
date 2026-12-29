@@ -34,6 +34,7 @@ const COMMANDS: &[&str] = &[
     "read_handoff",
     "read_diff",
     "read_changes",
+    "read_changes_revision",
     "stage_changes",
     "unstage_changes",
     "discard_changes",

@@ -51,8 +51,8 @@
 .fl-root .lc-branch { height: 30px; padding: 0 4px; border-radius: 8px; text-align: left; }
 .fl-root .lc-branch:not(:disabled):hover { background: var(--fl-sunken); color: var(--fl-ink); }
 .lc-branch > svg:last-child { width: 12px; height: 12px; }
-.lc-wait { display: flex; align-items: center; gap: 4px; margin: 4px 10px; font-size: 12.5px; line-height: 1.4; }
-.lc-wait > span:first-child { flex: 1; min-width: 0; color: var(--fl-ink); overflow-wrap: anywhere; }
+.lc-wait { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; margin: 4px 10px; font-size: 12.5px; line-height: 1.4; }
+.lc-wait > span:first-child { flex: 1 1 100%; min-width: 0; color: var(--fl-ink); overflow-wrap: anywhere; }
 .fl-root .lc-wait .fl-button { flex: none; height: 28px; padding: 0 10px; }
 .fl-root .lc-commit > .lc-split { gap: 1px; }
 .fl-root .lc-split > .fl-button:first-child { flex: 1; justify-content: center; border-radius: 99px 0 0 99px; }

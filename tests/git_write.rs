@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use flow_local::git::DiffReport;
-use flow_local::git_write::{Lines, Pending, Pick, Writer, changes};
+use flow_local::git_write::{Lines, Pending, Pick, Writer, changes, changes_revision};
 use tempfile::TempDir;
 
 struct Repo {
@@ -85,6 +85,30 @@ fn lines(path: &str, removed: &[(usize, &str)], added: &[(usize, &str)]) -> Pick
 
 fn paths(report: &DiffReport) -> Vec<&str> {
     report.files.iter().map(|file| file.path.as_str()).collect()
+}
+
+#[test]
+fn mã_thay_đổi_khác_đi_khi_sửa_tệp_stage_commit_và_giữ_nguyên_khi_không_có_gì_đổi() {
+    let repo = Repo::new();
+    let read = || changes_revision(&repo.root).unwrap();
+    let mut seen = vec![read()];
+    assert_eq!(read(), seen[0]);
+    let steps: [&dyn Fn(); 7] = [
+        &|| repo.write("a.txt", "một\nhai\n"),
+        &|| repo.write("a.txt", "một\nhai lần nữa\n"),
+        &|| drop(repo.git(&["add", "a.txt"])),
+        &|| repo.write("thư mục/mới.txt", "mới\n"),
+        &|| repo.write("thư mục/mới.txt", "mới, dài hơn\n"),
+        &|| drop(repo.git(&["commit", "-qm", "hai"])),
+        &|| drop(repo.git(&["switch", "-qc", "khác"])),
+    ];
+    for step in steps {
+        step();
+        let now = read();
+        assert!(!seen.contains(&now));
+        assert_eq!(read(), now);
+        seen.push(now);
+    }
 }
 
 #[test]

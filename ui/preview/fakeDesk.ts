@@ -415,6 +415,7 @@ const handlers: Record<string, Handler> = {
         truncated: false,
       },
     }),
+  read_changes_revision: () => "preview",
   read_changes: ({ worktree }) => success(localChanges(String(worktree))),
   stage_changes: () => null,
   unstage_changes: () => null,

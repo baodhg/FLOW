@@ -106,6 +106,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-open-terminal",
                 "allow-read-diff",
                 "allow-read-changes",
+                "allow-read-changes-revision",
                 "allow-stage-changes",
                 "allow-unstage-changes",
                 "allow-discard-changes",

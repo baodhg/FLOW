@@ -5,6 +5,7 @@ import { doingLabel, restoreOf } from "../gitBranches";
 import { entriesOf } from "../localChanges";
 import type { Restore } from "../gitBranches";
 import type { ChangeEntry, CommitPlan } from "../localChanges";
+import { watchChanges } from "../changeWatch";
 import { shareInTick } from "../sessionDiff";
 import { useAnswer } from "./useReview";
 import { t } from "../language";
@@ -76,6 +77,12 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     watchers.set(place, all.add(watcher));
     return () => void all.delete(watcher);
   }, [place]);
+  const outside = useRef(onWritten);
+  outside.current = onWritten;
+  useEffect(() => watchChanges(worktree, () => {
+    refresh.current();
+    outside.current?.();
+  }), [worktree]);
   if (data && shown?.data !== data) setShown({ worktree, data });
   const latest = data ?? (shown?.worktree === worktree && !failure ? shown.data : undefined);
   const entries = useMemo(() => (latest ? [...entriesOf("staged", latest.staged), ...entriesOf("unstaged", latest.unstaged)] : []), [latest]);
