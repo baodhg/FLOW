@@ -4,9 +4,10 @@ import type { GitAction, LocalChanges, PendingOperation } from "../core";
 import type { BranchPurpose } from "../gitBranches";
 import { remotePlace } from "../gitBranches";
 import { count } from "../format";
-import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, EyeOffIcon, FileIcon, FileLockIcon, IconButton, LayersIcon, MenuButton, MoreIcon, PlusIcon, PullRequestIcon, RefreshIcon, SendIcon, SparkIcon, StopIcon, TrashIcon, UndoIcon } from "../kit";
+import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, CommitIcon, EyeOffIcon, FileIcon, FileLockIcon, IconButton, LayersIcon, MenuButton, MoreIcon, PlusIcon, PullRequestIcon, RefreshIcon, SendIcon, SparkIcon, StopIcon, TrashIcon, UndoIcon } from "../kit";
 import type { DiffMode } from "../kit";
-import { commitBlocker } from "../localChanges";
+import { commitBlocker, commitChoices } from "../localChanges";
+import type { CommitNext, CommitPlan } from "../localChanges";
 import { BranchPicker, StashForm } from "./BranchPicker";
 import { HistoryDialog } from "./HistoryDialog";
 import { PullDialog } from "./PullDialog";
@@ -19,6 +20,8 @@ import { usePullWatch } from "./usePullWatch";
 import "./localChanges.css";
 
 const PENDING: Record<PendingOperation, string> = { merge: "Đang merge", rebase: "Đang rebase", cherry_pick: "Đang cherry-pick", revert: "Đang revert" };
+
+const CHOICE_ICONS = { amend: <CommitIcon />, push: <SendIcon />, sync: <RefreshIcon />, pull_request: <PullRequestIcon /> };
 
 export type Tool = BranchPurpose | "stash" | "history" | "pull_request";
 
@@ -33,6 +36,9 @@ interface Props {
 }
 
 export function GitHead({ state, own, mode, onMode, onOpenFile, tool, onTool }: Props) {
+  const commitAll = async ({ commitAll: commit, plan }: OwnCommit) => {
+    if (await commit() && plan?.next === "pull_request") onTool("pull_request");
+  };
   const { data, problem, branches, waiting } = state;
   const act = (action: GitAction) => {
     onTool(undefined);
@@ -56,7 +62,7 @@ export function GitHead({ state, own, mode, onMode, onOpenFile, tool, onTool }: 
       {own && own.foreign.length > 0 && (
         <div className="lc-wait lc-foreign" role="alertdialog" aria-label="Đã stage sẵn phần khác">
           <span data-tip={own.foreign.join("\n")}>Đã stage sẵn {own.foreign.length === 1 ? own.foreign[0]!.split("/").at(-1) : `${count(own.foreign.length)} tệp khác`}</span>
-          <Button icon={<CheckIcon />} autoFocus onClick={() => own.commit(true)}>Commit cả</Button>
+          <Button icon={<CheckIcon />} autoFocus onClick={() => void commitAll(own)}>Commit cả</Button>
           <IconButton label="Thôi" onClick={own.dismiss}><CloseIcon /></IconButton>
         </div>
       )}
@@ -149,14 +155,19 @@ function CommitBox({ state, own, tool, onTool }: { state: LocalChangesState; own
   const watched = usePullWatch(state);
   const pick = (id: string) => (id === "fetch" || id === "pull" || id === "push" ? void state.act({ kind: id }) : onTool(id as Tool));
   const blocker = data ? commitBlocker(data, message, !!own) : "Đang đọc";
-  const commit = () => !blocker && !isBusy && void (own ? own.commit() : state.commit());
+  const commit = async (plan?: CommitPlan) => {
+    const isDone = await (own ? own.commit(plan) : state.commit([], plan));
+    if (isDone && plan?.next === "pull_request") onTool("pull_request");
+  };
+  const submit = () => !blocker && !isBusy && void commit();
+  const choices = data ? commitChoices(data, message, !!own, target ? remotePlace(target.address) : undefined) : [];
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
     event.preventDefault();
-    commit();
+    submit();
   };
   return (
-    <form className="lc-commit" onSubmit={(event) => { event.preventDefault(); commit(); }}>
+    <form className="lc-commit" onSubmit={(event) => { event.preventDefault(); submit(); }}>
       <div className="lc-message">
         <textarea aria-label="Nội dung commit" placeholder={state.isDrafting ? "Đang soạn" : "Nội dung commit"} aria-busy={state.isDrafting} rows={2} value={message} onChange={(event) => state.onMessage(event.target.value)} onKeyDown={onKeyDown} />
         {state.isDrafting ? <IconButton label="Dừng soạn" onClick={state.stopDraft}><StopIcon /></IconButton> :
@@ -182,7 +193,11 @@ function CommitBox({ state, own, tool, onTool }: { state: LocalChangesState; own
           { id: "delete", icon: <TrashIcon />, label: "Xoá nhánh…", isDanger: true, disabled: !branches, startsGroup: true },
         ]}><MoreIcon /></MenuButton>
       </div>
-      <Button type="submit" variant="primary" icon={<CheckIcon />} disabled={!!blocker || isBusy} data-tip={blocker} data-tip-key="⌘↵">Commit{own ? ` phần của ${own.name}` : staged > 0 && ` ${count(staged)} tệp`}</Button>
+      <div className="lc-split">
+        <Button type="submit" variant="primary" icon={<CheckIcon />} disabled={!!blocker || isBusy} data-tip={blocker} data-tip-key="⌘↵">Commit{own ? ` phần của ${own.name}` : staged > 0 && ` ${count(staged)} tệp`}</Button>
+        <MenuButton label="Cách commit khác" className="fl-button fl-button-primary" align="end" disabled={!data || isBusy} onPick={(id) => void commit(id === "amend" ? { amend: true } : { next: id as CommitNext })}
+          items={choices.map(({ id, label, blocker: reason }) => ({ id, label, icon: CHOICE_ICONS[id], disabled: !!reason, tip: reason, startsGroup: id === "push" || id === "pull_request" }))}><ChevronDownIcon /></MenuButton>
+      </div>
       <PullRow watched={watched} onOpen={() => onTool("pull_request")} />
     </form>
   );

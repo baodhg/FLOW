@@ -33,6 +33,7 @@ pub struct Changes {
     pub upstream: Option<String>,
     pub ahead: usize,
     pub behind: usize,
+    pub is_pushed: bool,
     pub pending: Option<Pending>,
     pub conflicts: Vec<String>,
     pub staged_revision: Option<String>,
@@ -97,6 +98,7 @@ pub fn changes(worktree: &Path) -> Result<Changes> {
         upstream: None,
         ahead: 0,
         behind: 0,
+        is_pushed: is_pushed(worktree)?,
         pending: pending(worktree)?,
         conflicts: Vec::new(),
         staged_revision: None,
@@ -133,6 +135,19 @@ pub fn changes(worktree: &Path) -> Result<Changes> {
         found.staged_revision = Some(staged_revision(worktree)?);
     }
     Ok(found)
+}
+
+fn is_pushed(worktree: &Path) -> Result<bool> {
+    if head_or_empty(worktree) != "HEAD" {
+        return Ok(false);
+    }
+    let args = [
+        "for-each-ref",
+        "--count=1",
+        "--contains=HEAD",
+        "refs/remotes",
+    ];
+    Ok(!read(worktree, &args)?.is_empty())
 }
 
 fn staged_revision(worktree: &Path) -> Result<String> {
@@ -323,9 +338,10 @@ impl<'a> Writer<'a> {
         branch: Option<&str>,
         staged_revision: &str,
         picks: &[Pick],
+        amend: bool,
     ) -> Result<String> {
         require(
-            !message.trim().is_empty(),
+            amend || !message.trim().is_empty(),
             ErrorCode::InvalidArgument,
             || "commit message is empty".to_owned(),
         )?;
@@ -339,15 +355,37 @@ impl<'a> Writer<'a> {
             ErrorCode::InvalidArgument,
             || "staged changes are not the ones shown; read them again".to_owned(),
         )?;
+        if amend {
+            self.check_amendable()?;
+        }
         if !picks.is_empty() {
             self.stage(picks)?;
         }
-        self.run(
-            &["commit", "--quiet", "--file=-"],
-            message.as_bytes(),
-            HOOK_LIMIT,
-        )?;
+        let mut args = vec!["commit", "--quiet"];
+        if amend {
+            args.push("--amend");
+        }
+        args.push(if message.trim().is_empty() {
+            "--no-edit"
+        } else {
+            "--file=-"
+        });
+        self.run(&args, message.as_bytes(), HOOK_LIMIT)?;
         self.text(&["rev-parse", "HEAD"])
+    }
+
+    fn check_amendable(&self) -> Result<()> {
+        let refuse = |reason: &str| Err(Error::new(ErrorCode::InvalidArgument, reason));
+        if head_or_empty(&self.top) != "HEAD" {
+            return refuse("there is no commit to amend");
+        }
+        if pending(&self.top)?.is_some() {
+            return refuse("finish the merge or rebase before amending");
+        }
+        if is_pushed(&self.top)? {
+            return refuse("the last commit is already pushed; amending it would rewrite history");
+        }
+        Ok(())
     }
 
     fn check(&self, picks: &[Pick]) -> Result<()> {

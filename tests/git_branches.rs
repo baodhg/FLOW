@@ -409,6 +409,48 @@ fn push_fetch_pull_qua_remote_và_không_bao_giờ_ghi_đè_lịch_sử() {
 }
 
 #[test]
+fn sync_kéo_rồi_đẩy_và_dừng_lại_khi_xung_đột() {
+    let repo = Repo::new();
+    let home = repo.dir.path().canonicalize().unwrap();
+    let [bare, other] = ["remote.git", "other"].map(|name| home.join(name));
+    let [bare, other] = [&bare, &other].map(|path| path.to_str().unwrap());
+    repo.git(&["init", "-q", "--bare", "-b", "main", bare]);
+    repo.git(&["remote", "add", "origin", bare]);
+    repo.act(GitAction::Push).unwrap();
+    repo.git(&["clone", "-q", bare, other]);
+    let from_other = |path: &str, text: &str| {
+        fs::write(PathBuf::from(other).join(path), text).unwrap();
+        let name = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
+        repo.git(&["-C", other, "add", "."]);
+        repo.git(&[&["-C", other], &name[..], &["commit", "-qm", text]].concat());
+        repo.git(&["-C", other, "push", "-q"]);
+    };
+    let remote_tip = || repo.git(&["-C", bare, "rev-parse", "main"]);
+    let head = || repo.git(&["rev-parse", "HEAD"]);
+    let writer = Writer::open(&repo.root, &[]).unwrap();
+
+    repo.commit("b.txt", "gần\n");
+    assert!(!writer.sync_changes_files().unwrap());
+    assert_eq!(repo.act(GitAction::Sync), Ok(GitOutcome::Done));
+    assert_eq!(remote_tip(), head());
+
+    repo.git(&["-C", other, "pull", "-q"]);
+    from_other("c.txt", "xa\n");
+    repo.commit("b.txt", "gần hai\n");
+    assert!(writer.sync_changes_files().unwrap());
+    assert_eq!(repo.act(GitAction::Sync), Ok(GitOutcome::Done));
+    assert_eq!(repo.text("c.txt"), "xa\n");
+    assert_eq!(remote_tip(), head());
+
+    repo.git(&["-C", other, "pull", "-q"]);
+    from_other("a.txt", "xa\n");
+    let far = remote_tip();
+    repo.commit("a.txt", "gần\n");
+    assert_eq!(repo.act(GitAction::Sync), Ok(GitOutcome::Conflicted));
+    assert_eq!(remote_tip(), far);
+}
+
+#[test]
 fn địa_chỉ_remote_và_lỗi_không_lộ_mật_khẩu_trong_url() {
     let repo = Repo::new();
     let address = ["https://user:", "hunter2", "@127.0.0.1:1/x.git"].concat();

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { failureReason } from "../core";
+import type { CommitPlan } from "../localChanges";
 import type { DiffSource } from "../sessionDiff";
 import { ownChanges } from "./ownChanges";
 import type { LocalChangesState } from "./useLocalChanges";
@@ -10,7 +11,9 @@ export interface OwnCommit {
   foreign: string[];
   left: string[];
   problem?: string;
-  commit: (withForeign?: boolean) => void;
+  commit: (plan?: CommitPlan, withForeign?: boolean) => Promise<boolean>;
+  plan?: CommitPlan;
+  commitAll: () => Promise<boolean>;
   dismiss: () => void;
 }
 
@@ -18,6 +21,8 @@ interface Outcome {
   foreign: string[];
   left: string[];
   problem?: string;
+  plan?: CommitPlan;
+  isDone?: boolean;
 }
 
 const NOTHING: Outcome = { foreign: [], left: [] };
@@ -28,20 +33,21 @@ export function useOwnCommit(state: LocalChangesState, source: DiffSource, guess
   const { data } = state;
   if (!source.isTracked) return;
   const name = `${source.name} #${source.id}`;
-  const run = async (withForeign: boolean): Promise<Outcome> => {
+  const run = async (plan: CommitPlan, withForeign: boolean): Promise<Outcome> => {
     if (!data) return NOTHING;
     const { picks, left, foreign } = await ownChanges(source, data, guessed);
-    if (foreign.length > 0 && !withForeign) return { foreign, left: [] };
-    if (picks.length === 0 && data.staged.files.length + data.staged.omitted.length === 0) return { ...NOTHING, problem: `Không còn dòng chưa commit của ${name}` };
-    return (await state.commit(picks)) ? { foreign: [], left } : NOTHING;
+    if (foreign.length > 0 && !withForeign) return { foreign, left: [], plan };
+    if (!(plan.amend && state.message.trim()) && picks.length === 0 && data.staged.files.length + data.staged.omitted.length === 0) return { ...NOTHING, problem: `Không còn dòng chưa commit của ${name}` };
+    return (await state.commit(picks, plan)) ? { foreign: [], left, isDone: true } : NOTHING;
   };
-  const commit = (withForeign = false) => {
+  const commit = async (plan: CommitPlan = {}, withForeign = false) => {
     setBusy(true);
     setOutcome(NOTHING);
-    run(withForeign).catch((error: unknown) => ({ ...NOTHING, problem: failureReason(error) })).then((next) => {
-      setOutcome(next);
-      setBusy(false);
-    });
+    const next = await run(plan, withForeign).catch((error: unknown): Outcome => ({ ...NOTHING, problem: failureReason(error) }));
+    setOutcome(next);
+    setBusy(false);
+    return !!next.isDone;
   };
-  return { ...outcome, name, isBusy, commit, dismiss: () => setOutcome(NOTHING) };
+  const { foreign, left, problem, plan } = outcome;
+  return { foreign, left, problem, plan, name, isBusy, commit, commitAll: () => commit(plan, true), dismiss: () => setOutcome(NOTHING) };
 }

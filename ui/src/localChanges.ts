@@ -124,6 +124,36 @@ export function commitBlocker({ staged, staged_revision, conflicts }: LocalChang
   if (!message.trim()) return "Chưa có nội dung commit";
 }
 
+export type CommitNext = "push" | "sync" | "pull_request";
+export interface CommitPlan {
+  amend?: boolean;
+  next?: CommitNext;
+}
+
+export interface CommitChoice {
+  id: "amend" | CommitNext;
+  label: string;
+  blocker?: string;
+}
+
+const amendBlocker = ({ staged, conflicts, head, pending, is_pushed }: LocalChanges, message: string, isOwn: boolean) => {
+  if (conflicts.length > 0) return "Còn tệp xung đột";
+  if (pending) return "Đang merge hoặc rebase";
+  if (head === null) return "Nhánh chưa có commit";
+  if (is_pushed) return "Commit cuối đã push";
+  if (!isOwn && !message.trim() && staged.files.length + staged.omitted.length === 0) return "Chưa có gì để amend";
+};
+
+export function commitChoices(data: LocalChanges, message: string, isOwn: boolean, place: string | undefined): CommitChoice[] {
+  const remote = commitBlocker(data, message, isOwn) ?? (data.pending ? "Đang merge hoặc rebase" : place === undefined ? "Repo chưa có remote" : data.branch === null ? "detached HEAD" : undefined);
+  return [
+    { id: "amend", label: "Commit (Amend)", blocker: amendBlocker(data, message, isOwn) },
+    { id: "push", label: `Commit & Push${place ? ` → ${place}` : ""}`, blocker: remote },
+    { id: "sync", label: `Commit & Sync${place ? ` ↔ ${place}` : ""}`, blocker: remote ?? (data.upstream === null ? "Chưa có upstream" : undefined) },
+    { id: "pull_request", label: "Commit & tạo PR…", blocker: remote },
+  ];
+}
+
 export function nearestKey(entries: ChangeEntry[], side: ChangeSide, at: number): string | undefined {
   const same = entries.filter((entry) => entry.side === side);
   return (same[Math.min(at, same.length - 1)] ?? entries[0])?.key;

@@ -543,7 +543,7 @@ fn stage_commit_bỏ_và_hoàn_tác_chỉ_trong_cây_của_thư_mục_đang_mở
     assert!(paths(&read()["staged"]).is_empty());
     desk.call("stage_changes", line).unwrap();
 
-    let commit = json!({ "worktree": "repo", "message": "feat: b", "branch": "main", "staged_revision": read()["staged_revision"], "picks": [] });
+    let commit = json!({ "worktree": "repo", "message": "feat: b", "branch": "main", "staged_revision": read()["staged_revision"], "picks": [], "amend": false });
     desk.call("commit_changes", commit.clone()).unwrap();
     let again = desk.call("commit_changes", commit).unwrap_err();
     assert!(again.to_string().contains("not the ones shown"), "{again}");

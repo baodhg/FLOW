@@ -646,6 +646,7 @@ requirements:
       - Stage và bỏ stage theo tệp, khối, dòng hoặc phần đã xác minh của một agent. Hai agent sửa hai dòng liền nhau thì chỉ dòng của agent được chọn vào stage, không đảo thứ tự dòng.
       - Một hộp Git mở bằng nút, phím tắt, bảng lệnh hoặc bấm tệp; chọn phạm vi từng agent hoặc cả cây, chỗ nào cũng commit được. Commit phần của một agent chỉ lấy dòng đã xác minh của agent đó; đã stage sẵn phần khác thì nêu tên tệp và hỏi lại.
       - Commit dùng tên tác giả, chữ ký và hook của người dùng. Nhánh hoặc nội dung đã stage khác bản vừa xem thì từ chối.
+      - Menu của nút Commit có Amend, Commit & Push, Commit & Sync và Commit & tạo PR. Amend chỉ sửa commit chưa push. Bước nào hỏng thì dừng, nêu lỗi và giữ commit đã tạo; Sync bị xung đột thì không push.
       - Bỏ thay đổi phải hỏi lại và hoàn tác được. Tệp đã đổi tiếp sau khi bỏ thì từ chối hoàn tác để không ghi đè.
       - Tệp giống bí mật không nằm trong Stage tất cả. Dòng đã che, dòng chưa rõ tác giả và tệp đoán theo giờ sửa không stage theo agent và được đếm.
       - Mỗi việc chỉ chạy khi người dùng bấm, trừ đọc PR và CI theo ADR-0027. Không force push, không reset hard.

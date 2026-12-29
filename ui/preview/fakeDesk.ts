@@ -49,7 +49,7 @@ const pullRequests = (worktree: string): PullRequests => ({
   },
 });
 const localChanges = (worktree: string): LocalChanges => ({
-  branch: branchName(worktree), head: "eb19188", upstream: "origin/main", ahead: 2, behind: 1, pending: null, conflicts: [], staged_revision: "preview",
+  branch: branchName(worktree), head: "eb19188", upstream: "origin/main", ahead: 2, behind: 1, is_pushed: false, pending: null, conflicts: [], staged_revision: "preview",
   staged: localReport(worktree, [oneLine("src/login.ts", "return retry(3);", "return retry(5);")]),
   unstaged: localReport(worktree, [oneLine("src/settings.ts", "timeout: 30,", "timeout: 60,")], [{ path: "Cargo.lock", reason: "lock_or_minified", status: "modified", added: 14, removed: 6 }, { path: ".env", reason: "sensitive_path", status: "untracked", added: null, removed: null }]),
   secrets: [{ path: ".env", is_tracked: false }],

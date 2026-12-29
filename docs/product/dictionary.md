@@ -178,6 +178,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `Changes.upstream` | chuỗi hoặc null | Nhánh remote đang theo |
 | `Changes.ahead` | số nguyên | Số commit chưa có ở `upstream`, theo lần fetch gần nhất |
 | `Changes.behind` | số nguyên | Số commit của `upstream` chưa có ở đây, theo lần fetch gần nhất |
+| `Changes.is_pushed` | boolean | Commit đang đứng đã nằm ở một nhánh remote, theo lần fetch gần nhất; khi đó không amend được |
 | `Changes.pending` | chuỗi hoặc null | Việc đang dở: `merge`, `rebase`, `cherry_pick` hoặc `revert` |
 | `Changes.conflicts` | danh sách chuỗi | Tệp còn xung đột |
 | `Changes.staged_revision` | chuỗi hoặc null | Mã SHA-256 của `HEAD` và nội dung đã stage, gửi lại khi commit; null khi còn xung đột |
@@ -714,7 +715,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `mode`, `branch` của `read_diff` | `mode` là một giá trị của `DiffMode`; `branch` là tên nhánh cục bộ, vắng thì đọc cây đang có |
 | `picks` của `stage_changes`, `unstage_changes`, `discard_changes` | Mỗi mục có `path`, `old_path` và `lines`; `lines` null là cả tệp, ngược lại `removed` và `added` là các cặp số dòng và nội dung |
 | `id` của `undo_discard` | Mã lần bỏ do `discard_changes` trả về |
-| `message`, `branch`, `staged_revision`, `picks` của `commit_changes` | Nội dung commit, nhánh và mã nội dung đã stage người dùng vừa xem; `picks` là phần stage thêm ngay trước khi commit, rỗng thì commit đúng phần đã stage |
+| `message`, `branch`, `staged_revision`, `picks`, `amend` của `commit_changes` | Nội dung commit, nhánh và mã nội dung đã stage người dùng vừa xem; `picks` là phần stage thêm ngay trước khi commit, rỗng thì commit đúng phần đã stage; `amend` là sửa commit cuối, `message` rỗng thì giữ nội dung cũ |
 | `action`, `branch`, `confirmed` của `run_git_action` | Việc cần làm theo `kind`, nhánh người dùng vừa xem, và đã xác nhận khi có agent đang chạy hay chưa. Trả `state` là `done`, `conflicted`, `agents_running` kèm `agents`, hoặc `loses_commits` kèm `commits` là số commit chỉ có ở nhánh sắp xoá |
 | `path`, `limit`, `all_branches` của `read_history` | Đường dẫn cần lọc hoặc null, số commit tối đa cần đọc (trần 2.000), và có đọc mọi nhánh cục bộ và remote hay chỉ nhánh đang đứng |
 | `commit`, `ignores_whitespace` của `read_commit` | Mã commit đầy đủ và có bỏ qua khoảng trắng khi so hay không |
