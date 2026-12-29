@@ -113,6 +113,28 @@ test("ước đoán được đánh dấu khi cây nhiều phiên hoặc phiên 
   assert.equal(guessOf(rows[2]!, { peers: alone, isTracked: false }), "Ước đoán theo giờ sửa · claude #1");
 });
 
+test("tệp chỉ đoán theo giờ sửa tách khỏi phần đã xác minh của agent", async () => {
+  const { sessionRows, splitGuesses } = await import("./sessionDiff.ts");
+  const rows = sessionRows(1, [evidence("a", 1, 0, { outside: 3 })], [
+    { path: "b", status: "modified", changed_at: 0, sessions: [1, 4] },
+  ]);
+  const paths = (source: Parameters<typeof splitGuesses>[1]) => Object.values(splitGuesses(rows, source)).map((part) => part.map(({ path }) => path));
+  const peers = [{ id: 1, name: "claude" }, { id: 4, name: "codex" }];
+  assert.deepEqual(paths({ peers, isTracked: true }), [["a"], ["b"]]);
+  assert.deepEqual(paths({ peers: peers.slice(0, 1), isTracked: true }), [["a", "b"], []]);
+  assert.deepEqual(paths({ peers: peers.slice(0, 1), isTracked: false }), [["a"], ["b"]]);
+});
+
+test("agent chưa được theo dõi thì nêu đúng việc cần làm", async () => {
+  const { trackingOf } = await import("./sessionDiff.ts");
+  const source = (family: string, isTracked = false) => ({ id: 1, isTracked, peers: [{ id: 1, name: family, family }] }) as Parameters<typeof trackingOf>[0];
+  const hooks = (status: "installed" | "missing" | "error") => [{ agent: "claude" as const, status, error: null }, { agent: "codex" as const, status: "missing" as const, error: null }];
+  assert.equal(trackingOf(source("claude", true), hooks("missing")), undefined);
+  assert.equal(trackingOf(source("claude"), undefined), undefined);
+  assert.deepEqual((["missing", "installed", "error"] as const).map((status) => trackingOf(source("claude"), hooks(status))), ["install", "new_session", "error"]);
+  assert.deepEqual([trackingOf(source("agy"), undefined), trackingOf(source("codex"), hooks("missing"))], ["unsupported", "unsupported"]);
+});
+
 test("dòng đổi ngoài công cụ sửa trong tệp đã xác minh không bị giấu", async () => {
   const { guessOf, sessionRows } = await import("./sessionDiff.ts");
   const [row] = sessionRows(1, [evidence("a", 1, 0, { outside: 3 })], []);

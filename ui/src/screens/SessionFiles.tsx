@@ -6,9 +6,10 @@ import { worktreeRevision } from "../agentWorkflow";
 import { unreadTip } from "../omitted";
 import type { FileMenuInput } from "../contextMenus";
 import { isUntracked, menuInputOf, wholePick } from "../localChanges";
-import { guessOf, lineCounts, missedText, rowKey, sessionRows, sharedWith, sumCounts, unreadable, watchVisibleDiff, type Counts, type DiffSource, type SessionRow } from "../sessionDiff";
+import { guessOf, lineCounts, missedText, rowKey, sessionRows, sharedWith, splitGuesses, sumCounts, unreadable, watchVisibleDiff, type Counts, type DiffSource, type SessionRow } from "../sessionDiff";
 import { LineCounts, OmittedMark, PathName, StatusLetter } from "./ReviewFiles";
 import { AgentIcon, BranchIcon, CheckIcon, ChevronDownIcon, EyeOffIcon, FileIcon, MinusIcon, OpenFileIcon, TrashIcon, PlusIcon, IconButton, MenuButton } from "../kit";
+import { AgentTracking } from "./AgentTracking";
 import { Question } from "./Question";
 import { ownChanges } from "./ownChanges";
 import { useFileMenu } from "./useFileMenu";
@@ -33,12 +34,13 @@ interface Input {
   opened?: string;
   onOpen: (key: string) => void;
   onSession: (id: number) => void;
+  onNewAgent: (worktree: string) => void;
   onLeave?: () => void;
 }
 
 const stay = () => {};
 
-export function useSessionFiles({ source, branch, refresh = 0, readGit, local, places, isSeen, opened, onOpen, onSession, onLeave = stay }: Input) {
+export function useSessionFiles({ source, branch, refresh = 0, readGit, local, places, isSeen, opened, onOpen, onSession, onNewAgent, onLeave = stay }: Input) {
   const [result, setResult] = useState<SessionDiff | string>();
   const { id, worktree, isTracked } = source;
   useEffect(() => {
@@ -66,8 +68,10 @@ export function useSessionFiles({ source, branch, refresh = 0, readGit, local, p
   const counts = lineCounts(rows, read?.files ?? [], read?.omitted);
   const reasonOf = (row: SessionRow) => row.verified ? problemText(row.verified.problem)
     : git === undefined ? t("readingGit") : typeof git === "string" ? git : hidden.has(row.path) ? unreadTip(hidden.get(row.path)!) : t("fileIsMissingFromTheGit");
-  const groups = [{ branch: undefined as string | undefined, rows }, ...(verified?.elsewhere ?? []).map(({ branch, files }) => ({ branch, rows: sessionRows(id, files, []) }))];
-  const entries = groups.flatMap((place) => place.rows.map((row) => ({ key: rowKey(row.path, place.branch), row, branch: place.branch })));
+  const { own, guessed } = splitGuesses(rows, source);
+  const groups = [{ branch: undefined as string | undefined, rows: own }, ...(verified?.elsewhere ?? []).map(({ branch, files }) => ({ branch, rows: sessionRows(id, files, []) }))];
+  const [here, ...elsewhere] = groups;
+  const entries = [here!, { branch: undefined, rows: guessed }, ...elsewhere].flatMap((place) => place.rows.map((row) => ({ key: rowKey(row.path, place.branch), row, branch: place.branch })));
   const apply = async (action: "stage" | "discardPicks", row: SessionRow) => {
     setRefused(undefined);
     const entry = local.entries.find(({ side, path }) => side === "unstaged" && path === row.path);
@@ -109,10 +113,12 @@ export function useSessionFiles({ source, branch, refresh = 0, readGit, local, p
     };
   };
   const shared = { rowTools, isSeen, id, source, opened, onOpen, onSession, reasonOf };
+  const countsOf = (part: SessionRow[]) => new Map(part.filter(({ path }) => counts.has(path)).map(({ path }) => [path, counts.get(path)]));
+  const holdsOpened = (part: SessionRow[], branch?: string) => part.some((row) => rowKey(row.path, branch) === opened);
   const list = groups.map((place, index) => {
     const isDeleted = index > 0 && verified!.elsewhere[index - 1]!.deleted;
-    const lines = index > 0 ? lineCounts(place.rows, []) : counts;
-    return <BranchGroup key={place.branch ?? ""} name={place.branch ?? source.branch} isCurrent={index === 0} holdsOpened={place.rows.some((row) => rowKey(row.path, place.branch) === opened)}
+    const lines = index > 0 ? lineCounts(place.rows, []) : countsOf(place.rows);
+    return <BranchGroup key={place.branch ?? ""} name={place.branch ?? source.branch} isCurrent={index === 0} holdsOpened={holdsOpened(place.rows, place.branch)}
       total={isDeleted ? t("deletedSessionChanges") : place.rows.length > 0 && <Totals rows={place.rows} counts={lines} reasonOf={reasonOf} />}>
       {place.rows.length > 0 && <FileRows {...shared} hidden={index > 0 ? undefined : hidden} branch={place.branch} rows={place.rows} counts={lines} />}
     </BranchGroup>;
@@ -121,6 +127,10 @@ export function useSessionFiles({ source, branch, refresh = 0, readGit, local, p
     {menu.view}
     {refused && <p className="lc-problem" role="alert">{refused}</p>}
     {list[0]}
+    <AgentTracking source={source} onNewAgent={(tree) => { onLeave(); onNewAgent(tree); }} />
+    {guessed.length > 0 && <BranchGroup name={t("byEditTime")} isGuess holdsOpened={holdsOpened(guessed)} total={<Totals rows={guessed} counts={countsOf(guessed)} reasonOf={reasonOf} />}>
+      <FileRows {...shared} hidden={hidden} rows={guessed} counts={counts} isGuess />
+    </BranchGroup>}
     {isTracked && result === undefined && <p>{t("checkingSessionChanges")}</p>}
     {typeof result === "string" && <p role="alert">{result}</p>}
     {issue && <p role="alert">{issue.message}</p>}
@@ -135,15 +145,15 @@ export function useSessionFiles({ source, branch, refresh = 0, readGit, local, p
   return { view, entries, rowTools, isReady, loadGit, guessed: rows.filter((row) => !row.verified).map((row) => row.path) };
 }
 
-function BranchGroup({ name, isCurrent, holdsOpened, total, children }: { name: string; isCurrent: boolean; holdsOpened: boolean; total: ReactNode; children: ReactNode }) {
+function BranchGroup({ name, isCurrent = false, isGuess = false, holdsOpened, total, children }: { name: string; isCurrent?: boolean; isGuess?: boolean; holdsOpened: boolean; total: ReactNode; children: ReactNode }) {
   const [isOpen, setOpen] = useState(true);
   useEffect(() => {
     if (holdsOpened) setOpen(true);
   }, [holdsOpened]);
-  return <section className="ws-branch" aria-label={t("branchBranchSessionChanges", { branch: name })}>
+  return <section className="ws-branch" aria-label={isGuess ? name : t("branchBranchSessionChanges", { branch: name })}>
     <button type="button" className="ws-branch-head" aria-expanded={isOpen} disabled={!children} onClick={() => setOpen(!isOpen)}>
       <ChevronDownIcon />
-      <span role="img" aria-label={isCurrent ? t("currentBranch") : t("otherBranch")} data-tip={isCurrent ? t("currentBranch") : t("otherBranch")} data-current={isCurrent || undefined}><BranchIcon /></span>
+      {isGuess ? <GuessMark tip={t("authorNotVerified")} /> : <span role="img" aria-label={isCurrent ? t("currentBranch") : t("otherBranch")} data-tip={isCurrent ? t("currentBranch") : t("otherBranch")} data-current={isCurrent || undefined}><BranchIcon /></span>}
       <strong data-tip-overflow="">{name}</strong>
       <i />{total}
     </button>
@@ -177,7 +187,7 @@ function Totals({ rows, counts, reasonOf }: RowsProps) {
   </span>;
 }
 
-function FileRows({ rowTools, hidden, isSeen, id, source, branch, rows, counts, opened, onOpen, onSession, reasonOf }: RowsProps & { rowTools: (row: SessionRow, branch: string | undefined) => RowTools; hidden?: Map<string, OmittedFile>; isSeen: (key: string, row: SessionRow) => boolean; id: number; source: DiffSource; branch?: string; opened?: string; onOpen: (key: string) => void; onSession: (id: number) => void }) {
+function FileRows({ rowTools, hidden, isGuess = false, isSeen, id, source, branch, rows, counts, opened, onOpen, onSession, reasonOf }: RowsProps & { rowTools: (row: SessionRow, branch: string | undefined) => RowTools; hidden?: Map<string, OmittedFile>; isGuess?: boolean; isSeen: (key: string, row: SessionRow) => boolean; id: number; source: DiffSource; branch?: string; opened?: string; onOpen: (key: string) => void; onSession: (id: number) => void }) {
   return <div className="rv-files"><ul>{rows.map((row) => {
     const { input, isBusy, own, onOpenFile, onMenu, question } = rowTools(row, branch);
     const key = rowKey(row.path, branch);
@@ -193,7 +203,7 @@ function FileRows({ rowTools, hidden, isSeen, id, source, branch, rows, counts, 
         </span>}
         {isSeen(key, row) && <span className="ws-seen" role="img" aria-label={t("viewed")} data-tip={t("viewed")}><CheckIcon /></span>}
         <SharedMark sessions={sharedWith(id, row, source.peers)} onSession={onSession} />
-        <GuessMark tip={guessOf(row, source)} />
+        {!isGuess && <GuessMark tip={guessOf(row, source)} />}
         {unreadable(row, hidden?.get(row.path)) ? <OmittedMark item={{ ...hidden!.get(row.path)!, status: row.status }} /> : <>
           <RowCounts counts={counts.get(row.path)} reason={reasonOf(row)} />
           <StatusLetter file={{status: row.status, old_path: null}} />

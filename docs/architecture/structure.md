@@ -482,6 +482,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/worktrees.ts` | Tên, mã và nhánh của worktree để hiện |
 | `ui/src/screens/NewAgent.tsx` | Bảng tạo phiên: worktree mới hoặc chạy tại đây; giữ trong viewport, cuộn và trả focus khi đóng |
 | `ui/src/screens/AgentSettings.tsx` | Dòng agent và quyền chung trong Cài đặt |
+| `ui/src/screens/AgentTracking.tsx` | Hàng nêu phiên chưa được theo dõi, nút cài hook hoặc mở phiên mới |
+| `ui/src/agentHooks.ts` | Đọc và đổi hook, dùng chung cho Cài đặt và Theo phiên |
 | `ui/src/screens/AgentHookSettings.tsx` | Bật tắt hook trạng thái cho từng agent |
 | `ui/src/screens/agent-hooks.css` | Kiểu biểu tượng câu hỏi và viền trạng thái đoán |
 | `ui/src/agentHookState.ts` | Gắn nguồn, lý do và câu hỏi vào trạng thái phiên agent |

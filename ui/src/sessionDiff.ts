@@ -1,4 +1,4 @@
-import type { AgentSession, ChangedFile, OmittedFile, SessionDiff, WorktreeChoice } from "./core";
+import type { AgentHookStatus, AgentSession, ChangedFile, OmittedFile, SessionDiff, WorktreeChoice } from "./core";
 import { isLoadable } from "./omitted.ts";
 import { labels, t } from "./language.ts";
 
@@ -66,6 +66,22 @@ export function guessOf(row: SessionRow, { peers, isTracked }: Pick<DiffSource, 
   if (row.verified) return row.verified.outside > 0 ? t("countMoreChangedLinesOutsideThe", { count: row.verified.outside }) : undefined;
   if (peers.length < 2 && isTracked) return;
   return t("guessedFromEditTimesSessions", { sessions: row.sessions.map((id) => nameOf(id, peers)).join(", ") });
+}
+
+export function splitGuesses(rows: SessionRow[], source: Pick<DiffSource, "peers" | "isTracked">) {
+  const isGuess = (row: SessionRow) => !row.verified && guessOf(row, source) !== undefined;
+  return { own: rows.filter((row) => !isGuess(row)), guessed: rows.filter(isGuess) };
+}
+
+export type Tracking = "install" | "new_session" | "error" | "unsupported";
+
+const TRACKING: Record<AgentHookStatus["status"], Tracking> = { missing: "install", installed: "new_session", error: "error" };
+
+export function trackingOf({ id, peers, isTracked }: Pick<DiffSource, "id" | "peers" | "isTracked">, hooks: AgentHookStatus[] | undefined): Tracking | undefined {
+  if (isTracked) return;
+  if (peers.find((peer) => peer.id === id)?.family !== "claude") return "unsupported";
+  const status = hooks?.find(({ agent }) => agent === "claude")?.status;
+  return status && TRACKING[status];
 }
 
 export function sharedWith(id: number, row: SessionRow, peers: Peer[]) {

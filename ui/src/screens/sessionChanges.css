@@ -39,10 +39,14 @@
 .fl-root .ws-coedit button:hover { background: var(--fl-sunken); color: var(--fl-ink); }
 .ws-coedit svg { width: 13px; height: 13px; }
 .ws-session-source p.ws-missed { width: fit-content; margin: 4px 12px 12px; }
+.ws-tracking { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px; border-top: 1px solid var(--fl-line); font-size: 12.5px; }
+.ws-tracking > span { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+.fl-root .ws-tracking .fl-button { flex: none; height: 28px; padding: 0 10px; }
+.ws-session-source .ws-tracking > p { flex: 1 0 100%; margin: 0; }
 .ws-branch { border-top: 1px solid var(--fl-line); }
 .fl-root .ws-branch-head { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; min-height: 36px; padding: 0 16px 0 8px; background: var(--fl-surface-top); color: var(--fl-ink); font-size: 13px; text-align: left; }
 .fl-root .ws-branch-head:focus-visible { outline: 2px solid var(--fl-accent); outline-offset: -2px; }
-.ws-branch-head > svg, .ws-branch-head > [role="img"] { flex: none; width: 14px; height: 14px; color: var(--fl-muted); }
+.ws-branch-head > svg, .ws-branch-head > [role="img"]:not(.ws-guess) { flex: none; width: 14px; height: 14px; color: var(--fl-muted); }
 .ws-branch-head > [role="img"] > svg { display: block; width: 14px; height: 14px; }
 .ws-branch-head > [data-current] { color: var(--fl-pass); }
 .ws-branch-head > svg:first-child { transition: transform var(--fl-close) var(--fl-ease); }
