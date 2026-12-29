@@ -145,10 +145,11 @@ export function sumCounts(counts: Map<string, Counts | undefined>): Counts | und
   return total;
 }
 
-export function watchVisibleDiff<T>(visible: () => boolean, read: () => Promise<T>, receive: (value: T) => void, fail: (error: unknown) => void) {
+export function watchVisibleDiff<T>(visible: () => boolean, read: () => Promise<T>, receive: (value: T) => void, fail: (error: unknown) => void, restAfter: (spent: number) => number = () => 3000) {
   let cancelled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const poll = async () => {
+    const asked = Date.now();
     if (visible()) {
       try {
         const value = await read();
@@ -157,7 +158,7 @@ export function watchVisibleDiff<T>(visible: () => boolean, read: () => Promise<
         if (!cancelled) fail(error);
       }
     }
-    if (!cancelled) timer = setTimeout(poll, 3000);
+    if (!cancelled) timer = setTimeout(poll, restAfter(Date.now() - asked));
   };
   void poll();
   return () => { cancelled = true; clearTimeout(timer); };
