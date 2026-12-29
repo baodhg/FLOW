@@ -531,9 +531,10 @@ impl Job<'_> {
         let mut delay = FIRST_POLL;
         let mut exit = None;
         let status = loop {
-            if let Err(error) = self.check_size(&stdout.held()) {
+            let size = self.check_size(&stdout.held());
+            if size.is_err() {
                 self.stop(&mut child)?;
-                return Err(error);
+                size?;
             }
             if exit.is_none() {
                 exit = child.try_wait()?.map(|status| (status, Instant::now()));
