@@ -1,4 +1,5 @@
 import type { AgentChange, ConfiguredAgent, EnvironmentChange, Permission } from "./core";
+import { t } from "./language.ts";
 
 type Words = { words: string[]; problem?: undefined } | { words?: undefined; problem: string };
 
@@ -30,19 +31,19 @@ function split(text: string, isEscaping: boolean): Words {
       quote = character;
       word ??= "";
     } else if (isEscaping && character === "\\") {
-      if (next === undefined) return { problem: "Dấu \\ ở cuối chưa có ký tự theo sau" };
+      if (next === undefined) return { problem: t("trailingHasNoCharacterAfterIt") };
       word = (word ?? "") + next;
       index += 1;
     } else if (/\s/.test(character)) {
       if (word !== undefined) words.push(word);
       word = undefined;
     } else if (isEscaping && CURLY_QUOTES.test(character)) {
-      return { problem: `Dấu nháy cong ${character} không phải dấu nháy của lệnh` };
+      return { problem: t("curlyQuoteCharacterIsNotA", { character }) };
     } else if (isEscaping && word === undefined && LONG_DASHES.test(character)) {
-      return { problem: `Dấu gạch dài ${character} không phải dấu - của lệnh` };
+      return { problem: t("longDashCharacterIsNotA", { character }) };
     } else word = (word ?? "") + character;
   }
-  if (quote) return { problem: `Dấu nháy ${quote} chưa đóng` };
+  if (quote) return { problem: t("unclosedQuoteQuote", { quote }) };
   if (word !== undefined) words.push(word);
   return { words };
 }
@@ -53,7 +54,7 @@ export function splitVariables(text: string): { variables: EnvironmentChange[]; 
   const { words, problem } = split(text, false);
   if (problem !== undefined) return { problem };
   const pairs = words.map((word) => /^([A-Za-z_][A-Za-z0-9_]*)=([^]*)$/.exec(word));
-  if (pairs.some((pair) => pair === null)) return { problem: "Cần dạng KEY=VALUE" };
+  if (pairs.some((pair) => pair === null)) return { problem: t("useKeyValue") };
   return { variables: pairs.map((pair) => ({ name: pair![1]!, value: pair![2]! })) };
 }
 
@@ -96,15 +97,14 @@ export function agentChange(agent: ConfiguredAgent, edit: AgentEdit): AgentChang
     ...(changed && agent.speed === "fast" ? { speed: "inherit" as const } : {}), arguments: words, environment: environment.map((variable) => ({ name: variable, value: null })), ...edit };
 }
 
-export const DESK_SANDBOX_NOTE = "Sandbox do Desk giữ";
 
 export const argumentNotes = ({ desk_sandbox, dropped_arguments, ignored_project_files }: Pick<ConfiguredAgent, "desk_sandbox" | "dropped_arguments" | "ignored_project_files">): string[] => [
-  ...(desk_sandbox === null ? [] : [DESK_SANDBOX_NOTE]),
-  ...(dropped_arguments.length === 0 ? [] : [`Bỏ qua ${dropped_arguments.join(", ")}`]),
-  ...(ignored_project_files.length === 0 ? [] : [`Không đọc ${ignored_project_files.join(", ")} của repo`]),
+  ...(desk_sandbox === null ? [] : [t("sandboxedByDesk")]),
+  ...(dropped_arguments.length === 0 ? [] : [t("skipsArguments", { arguments: dropped_arguments.join(", ") })]),
+  ...(ignored_project_files.length === 0 ? [] : [t("doesNotReadFilesFromThe", { files: ignored_project_files.join(", ") })]),
 ];
 
-export const environmentNotes = ({ replaced_environment }: Pick<ConfiguredAgent, "replaced_environment">): string[] => (replaced_environment.length === 0 ? [] : [`Desk thay ${replaced_environment.join(", ")}`]);
+export const environmentNotes = ({ replaced_environment }: Pick<ConfiguredAgent, "replaced_environment">): string[] => (replaced_environment.length === 0 ? [] : [t("deskReplacesNames", { names: replaced_environment.join(", ") })]);
 
 export function accountExpiry(agent: ConfiguredAgent): number {
   if (!agent.account && !agent.model_listing) return Infinity;
@@ -116,24 +116,24 @@ export function expireAccount(agent: ConfiguredAgent, now: number): ConfiguredAg
 }
 
 export function modelNotes({ family, account, model_listing }: Pick<ConfiguredAgent, "family" | "account" | "model_listing">): string[] {
-  if (family === "opencode") return ["Model chạy tại máy, không gửi mã ra ngoài"];
+  if (family === "opencode") return [t("modelRunsOnThisMachineNo")];
   const state = account && {
-    signed_in: "Đã đăng nhập",
-    signed_out: "Chưa đăng nhập",
-    timeout: "Quá hạn kiểm tra tài khoản",
-    invalid_response: "Phản hồi tài khoản không hợp lệ",
-    unavailable: "Chưa xác định tài khoản",
+    signed_in: t("signedIn"),
+    signed_out: t("notSignedIn"),
+    timeout: t("accountCheckTimedOut"),
+    invalid_response: t("invalidAccountResponse"),
+    unavailable: t("accountUnknown"),
   }[account.state];
   const plan = account?.state === "signed_in" && account.plan ? account.plan.charAt(0).toUpperCase() + account.plan.slice(1) : null;
-  const listing = model_listing && (model_listing === "listed" ? "Có trong danh mục" : "Không có trong danh mục");
+  const listing = model_listing && (model_listing === "listed" ? t("inTheCatalog") : t("notInTheCatalog"));
   const note = [state, plan, listing].filter(Boolean).join(" · ");
   return note ? [note] : [];
 }
 
 export const PERMISSIONS: { value: Permission; label: string }[] = [
-  { value: "ask", label: "Hỏi từng lần" },
-  { value: "auto", label: "Tự duyệt an toàn" },
-  { value: "full_access", label: "Toàn quyền" },
+  { value: "ask", get label() { return t("askEveryTime"); } },
+  { value: "auto", get label() { return t("autoApproveSafeActions"); } },
+  { value: "full_access", get label() { return t("fullAccess"); } },
 ];
 
 export const permissionLabel = (permission: Permission): string => PERMISSIONS.find(({ value }) => value === permission)!.label;

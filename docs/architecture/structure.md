@@ -51,6 +51,7 @@ FLOW/
 | `ui/src/kit/` | Thành phần dùng lại, màu, chữ, không biết gì về lõi | Gọi lõi, chữ riêng của một màn | Component `PascalCase.tsx`, còn lại `camelCase.ts` |
 | `ui/src/kit/fonts/` | Font và giấy phép OFL | Font tải từ mạng lúc chạy | Tên font và nhóm ký tự |
 | `ui/src/screens/` | Từng màn và phần chỉ màn đó dùng | Thành phần dùng lại ở nhiều màn | Component `PascalCase.tsx`, còn lại `camelCase.ts` |
+| `ui/src/locales/` | Bộ chữ giao diện, một tệp mỗi ngôn ngữ, cùng khoá | Logic, chữ của lõi | Mã ngôn ngữ hai chữ, `en.ts` là gốc |
 | `docs/` | Mục lục tài liệu | Nội dung chi tiết | `README.md` |
 | `docs/product/` | Phạm vi, lộ trình, thiết kế giao diện, từ điển, người đóng góp | Cách cài đặt bên trong | `kebab-case.md` |
 | `docs/requirements/` | Một sổ yêu cầu | Lý do kỹ thuật, tiến độ hằng ngày | `registry.yaml` |
@@ -209,6 +210,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/folder.rs` | Giữ thư mục người dùng đã chọn |
 | `desk/src/updates.rs` | Kiểm tra bản phát hành, so phiên bản và mở đúng trang tag đã kiểm |
 | `desk/src/inbox.rs` | Hộp tin: sinh mục khi phiên agent đổi trạng thái, lưu 200 mục, đọc và ghi phần `inbox` của cài đặt |
+| `desk/src/language.rs` | Ngôn ngữ đã chọn trong cài đặt, chọn câu cho hộp thoại, menu và bảng tài nguyên |
 | `desk/src/places.rs` | Hai vùng thư mục được phép, đổi mã worktree thành thư mục từ cùng lần đọc thư mục đã chọn |
 | `desk/src/private_file.rs` | Thay một tệp JSON trong thư mục dữ liệu bằng tệp tạm quyền `0600` rồi đổi tên |
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
@@ -320,8 +322,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/app.css` | Kiểu của khung, Tổng quan và kết quả tìm |
 | `ui/src/assets.d.ts` | Khai báo kiểu cho tệp CSS |
 | `ui/src/core.ts` | Cửa duy nhất gọi lõi, kiểu dữ liệu của từng lệnh |
-| `ui/src/format.ts` | Định dạng số |
+| `ui/src/format.ts` | Định dạng số, dung lượng, ngày giờ theo ngôn ngữ đang chọn |
 | `ui/src/format.test.ts` | Test đơn vị bộ nhớ, tốc độ, phần trăm |
+| `ui/src/language.ts` | Ngôn ngữ đang hiện, lấy câu theo khoá, số ít số nhiều, báo cho màn vẽ lại |
+| `ui/src/language.test.ts` | Test mặc định tiếng Anh, đổi ngôn ngữ, hai bộ chữ cùng khoá, không có chữ tiếng Việt ngoài bộ chữ |
+| `ui/src/locales/en.ts` | Chữ tiếng Anh, bản gốc của khoá |
+| `ui/src/locales/vi.ts` | Chữ tiếng Việt |
 | `ui/src/agentArguments.ts` | Tách tham số và `KEY=VALUE` gõ vào, gộp chip, tên các mức quyền |
 | `ui/src/agentArguments.test.ts` | Test tách tham số, chip, ghi chú sandbox và biến môi trường |
 | `ui/src/agentText.ts` | Tên phiên, nhãn và loại nhà cung cấp (mây hay tại máy), thời gian chạy, văn bản dán vào agent |
@@ -501,7 +507,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/AskPanel.tsx` | Khung Hỏi mã |
 | `ui/src/screens/ask.css` | Kiểu của khung Hỏi mã |
 | `ui/src/screens/CommentsPanel.tsx` | Khung Nhận xét: chép hoặc gửi cho agent |
-| `ui/src/screens/skipLabels.ts` | Tên tiếng Việt của lý do bỏ qua |
+| `ui/src/screens/skipLabels.ts` | Tên của lý do bỏ qua |
 | `ui/src/screens/useCodeSearch.ts` | Câu tìm, phạm vi và chỗ khớp đang đứng |
 | `ui/src/screens/useAsk.ts` | Câu hỏi và bản nháp theo thư mục và worktree. Chỉ một lượt chạy trong Desk, chỉ cây đang hỏi được dừng lượt đó |
 | `ui/src/screens/useInterface.ts` | Nối một phần bố cục với tệp cài đặt |
@@ -526,9 +532,10 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/resourceScreens.test.ts` | Test dải đo và chi tiết chỉ số |
 | `ui/src/screens/useResources.ts` | Hỏi lại số đo, danh sách ứng dụng và trạng thái model theo nhịp |
 | `ui/src/screens/resource-panel.css` | Kiểu của bảng tài nguyên và dải đo |
-| `ui/src/screens/FailureNotice.tsx` | Lỗi của lõi bằng tiếng Việt |
+| `ui/src/screens/FailureNotice.tsx` | Lỗi của lõi kèm lời giải thích |
 | `ui/src/screens/SettingsPage.tsx` | Màn Cài đặt |
 | `ui/src/screens/settingsCatalog.ts` | Danh sách module và mục cài đặt |
+| `ui/src/screens/settingsLanguage.test.ts` | Test mục Ngôn ngữ: mặc định, cách lưu, tìm bằng hai thứ tiếng |
 | `ui/src/screens/settings.css` | Kiểu của Cài đặt |
 | `ui/src/screens/McpSettings.tsx` | Mục MCP trong Cài đặt, quyền chỉ đọc của FLOW MCP, sao chép lệnh CLI, danh sách và chi tiết server |
 | `ui/src/screens/mcp-settings.css` | Kiểu của mục MCP |

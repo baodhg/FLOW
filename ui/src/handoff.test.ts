@@ -4,6 +4,9 @@ import { handoffDraft, handoffEvidence, handoffRoute, recipientState, receivers,
 import { requestPreview } from "./agentWorkflow.ts";
 import type { HandoffRead } from "./handoff.ts";
 import type { AgentSession } from "./core.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 const origin = { id: 4, family: "codex", name: "codex", provider: "OpenAI", branch: "feat/a", worktree: "/tmp/repo", state: "running", has_started: true } as AgentSession;
 const target = { ...origin, id: 5, name: "claude", provider: "Anthropic", family: "claude" } as AgentSession;

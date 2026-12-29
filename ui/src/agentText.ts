@@ -1,7 +1,8 @@
 import type { RecoveryAdvice } from "./core";
+import { t } from "./language.ts";
 
 const LOCAL = ["local", "tại máy"];
-export const PATH_PROBLEM = "Không đọc được PATH của shell đăng nhập, đang dùng PATH hiện có";
+export const pathProblem = () => t("cannotReadTheLoginShellPath");
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
 
@@ -14,9 +15,9 @@ export function runningTime(seconds: number): string {
 
 export const isCloudProvider = (provider: string): boolean => !LOCAL.includes(provider.trim().toLocaleLowerCase("vi"));
 
-export const providerLabel = (provider: string): string => (isCloudProvider(provider) ? `Gửi mã tới ${provider}` : "Chạy tại máy");
+export const providerLabel = (provider: string): string => (isCloudProvider(provider) ? t("sendsCodeToProvider", { provider }) : t("runsOnThisMachine"));
 
-export const agentNote = ({ program_found }: { program_found: boolean }): string | undefined => (program_found ? undefined : "Không tìm thấy chương trình trong PATH");
+export const agentNote = ({ program_found }: { program_found: boolean }): string | undefined => (program_found ? undefined : t("programNotFoundInPath"));
 
 export function agentName(agent: string, taken: string[]): string {
   const stem = agent.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "agent";
@@ -40,10 +41,10 @@ export function launchAdvice(code: string, recovery: RecoveryAdvice | undefined,
   const retry = temporary && recovery.action === "retry_launch" && delay !== undefined && Number.isSafeInteger(delay) && delay >= 0;
   const seconds = retry ? Math.max(0, Math.ceil((failedAt + delay * 1000 - now) / 1000)) : undefined;
   const inspect = recovery.action === "inspect_session" || recovery.action === "review_failure";
-  const title = inspect ? "Kiểm tra phiên trước khi tiếp tục"
-    : !temporary ? "Kiểm tra cấu hình agent"
-    : !retry ? "Đã hết lượt thử"
-    : code === "model_loading" ? "Model đang tải" : "Không kết nối được model";
+  const title = inspect ? t("checkTheSessionBeforeContinuing")
+    : !temporary ? t("checkTheAgentConfiguration")
+    : !retry ? t("outOfAttempts")
+    : code === "model_loading" ? t("modelIsLoading") : t("cannotConnectToTheModel");
   return { title, seconds, confirm: recovery.requires_confirmation, changeModel: temporary && !inspect };
 }
 

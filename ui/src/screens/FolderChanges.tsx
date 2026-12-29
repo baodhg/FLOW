@@ -5,8 +5,9 @@ import { changedRows } from "../folderChanges";
 import { count, shortAge } from "../format";
 import { FolderIcon } from "../kit";
 import { PathName, StatusLetter } from "./ReviewFiles";
+import { labels, t } from "../language";
 
-const omissionNames: Record<string, string> = { ignored: "bị gitignore", not_regular: "không phải tệp thường", nested_repository: "repo lồng", secret_path: "có thể chứa secret", hidden: "ẩn", build_directory: "thư mục build", lock_or_minified: "lockfile hoặc minified", too_large: "quá lớn", not_text: "không phải văn bản", unreadable: "không đọc được" };
+const omissionNames: Record<string, string> = labels({ ignored: "ignoredByGit", not_regular: "notARegularFile", nested_repository: "nestedRepo", secret_path: "mayContainSecretsFolderChanges", hidden: "hidden", build_directory: "buildDirectory", lock_or_minified: "lockfileOrMinified", too_large: "tooLarge", not_text: "notText", unreadable: "unreadableFolderChanges" });
 
 interface FolderChangesProps {
   name: string;
@@ -41,9 +42,9 @@ export function FolderChanges({ name, worktree, sessions, since, onOpen }: Folde
         <FolderIcon />
         <b data-tip-overflow="">{name}</b>
         <span>
-          {count(rows.length + omitted)} tệp đổi{since === undefined ? "" : ` từ ${shortAge(since)}`}
+          {t("countFilesChangedSince", { count: count(rows.length + omitted), since: since === undefined ? "" : t("age", { age: shortAge(since) }) })}
         </span>
-        <em data-tip="Chạy git init trong thư mục thì FLOW tự chuyển nó thành repo và có diff">chưa có git</em>
+        <em data-tip={t("runGitInitInThisFolder")}>{t("noGitYet")}</em>
       </header>
       {problem && <p className="ws-problem" role="alert">{problem}</p>}
       <ul>
@@ -54,14 +55,14 @@ export function FolderChanges({ name, worktree, sessions, since, onOpen }: Folde
               <span className="ws-folder-path">
                 <PathName path={row.path} />
               </span>
-              <small data-tip={row.agents.length > 1 ? "Nhiều agent chạy lúc tệp đổi" : undefined}>{row.agents.join(", ")}</small>
+              <small data-tip={row.agents.length > 1 ? t("severalAgentsWereRunningWhenThe") : undefined}>{row.agents.join(", ")}</small>
               <time>{shortAge(row.changed_at)}</time>
             </button>
           </li>
         ))}
       </ul>
-      {omitted > 0 && <p className="ws-folder-omitted" data-tip={[...Object.entries(data?.omitted ?? {}).map(([reason, amount]) => `${omissionNames[reason] ?? reason}: ${amount}`), (data?.capped ?? 0) > 0 && `vượt giới hạn: ${data!.capped}`].filter(Boolean).join("\n")}>Không hiện {count(omitted)} tệp</p>}
-      {rows.length + omitted === 0 && <p className="ws-folder-omitted">Chưa có tệp nào đổi từ lúc agent chạy</p>}
+      {omitted > 0 && <p className="ws-folder-omitted" data-tip={[...Object.entries(data?.omitted ?? {}).map(([reason, amount]) => `${omissionNames[reason] ?? reason}: ${amount}`), (data?.capped ?? 0) > 0 && t("overTheLimitCount", { count: data!.capped })].filter(Boolean).join("\n")}>{t("countFilesHidden", { count: count(omitted) })}</p>}
+      {rows.length + omitted === 0 && <p className="ws-folder-omitted">{t("noFilesChangedSinceTheAgent")}</p>}
     </div>
   );
 }

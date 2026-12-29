@@ -2,6 +2,7 @@ import type { HandoffContext } from "./handoff";
 import { codeFence, pastedText } from "./agentText.ts";
 import { problemOf, takesInput } from "./activity.ts";
 import type { AgentSession, BranchStatus } from "./core";
+import { t } from "./language.ts";
 
 export interface ReviewProgress {
   revision: string;
@@ -17,6 +18,7 @@ export interface ContextAttachment {
   label: string;
   first: number;
   lines: string[];
+  listsFiles?: true;
 }
 
 export interface AgentRequest {
@@ -49,11 +51,11 @@ export interface ReviewItem {
 const RESTED: AgentSession["state"][] = ["done", "exited", "stopped"];
 
 function reviewReason(status: BranchStatus, progress: ReviewProgress): string {
-  if (status.files_error) return `Chưa đọc được tệp đã đổi: ${problemOf(status.files_error)}`;
+  if (status.files_error) return t("cannotReadChangedFilesError", { error: problemOf(status.files_error) });
   if (status.changed_files + status.files.length + status.files_omitted === 0) return "";
   const failed = progress.checks === "failed" || progress.unresolvedFailure;
-  const check = failed ? "Kiểm tra thất bại" : progress.checks === "unknown" && "Chưa ghi nhận kiểm tra";
-  return [check, !progress.approved && "Chưa duyệt diff"].filter(Boolean).join("\n");
+  const check = failed ? t("checkFailed") : progress.checks === "unknown" && t("noChecksRecorded");
+  return [check, !progress.approved && t("diffNotApproved")].filter(Boolean).join("\n");
 }
 
 export function reviewItems(sessions: AgentSession[], branches: BranchStatus[], reviews: Record<string, ReviewProgress>): ReviewItem[] {

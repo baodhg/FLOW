@@ -9,33 +9,34 @@ import { Marked } from "./FileTab";
 import type { CodeSearchState } from "./useCodeSearch";
 import { useStepKeys } from "./useStepKeys";
 import { placeLabel } from "./worktrees";
+import { t } from "../language";
 
 const TOGGLES = [
-  { key: "case", glyph: "Aa", label: "Phân biệt hoa thường" },
-  { key: "word", glyph: "ab", label: "Khớp nguyên từ" },
-  { key: "regex", glyph: ".*", label: "Biểu thức chính quy" },
+  { key: "case", glyph: "Aa", get label() { return t("matchCase"); } },
+  { key: "word", glyph: "ab", get label() { return t("matchWholeWord"); } },
+  { key: "regex", glyph: ".*", get label() { return t("useRegularExpression"); } },
 ] as const;
 
 const SCOPE_LABELS: ScopeLabels = {
-  dialog: "Phạm vi tìm",
-  filter: "Lọc repo hoặc nhánh",
+  get dialog() { return t("searchScope"); },
+  get filter() { return t("filterReposOrBranches"); },
   close: "Esc",
-  byFolder: "Theo thư mục",
-  byOrigin: "Theo repo",
-  all: "Tất cả",
-  none: "Bỏ hết",
-  only: "Chỉ mục này",
-  loose: "Tệp ngoài repo",
-  toggleKey: "chọn",
-  onlyKey: "chỉ mục này",
-  expand: "Mở nhóm",
-  collapse: "Gập nhóm",
+  get byFolder() { return t("byFolder"); },
+  get byOrigin() { return t("byRepo"); },
+  get all() { return t("all"); },
+  get none() { return t("clearAll"); },
+  get only() { return t("onlyThisItem"); },
+  get loose() { return t("filesOutsideRepos"); },
+  get toggleKey() { return t("select"); },
+  get onlyKey() { return t("onlyThisItemSearchPanel"); },
+  get expand() { return t("expandGroup"); },
+  get collapse() { return t("collapseGroup"); },
   files: () => "",
   matches: (found) => count(found),
-  repos: (total) => `${count(total)} worktree`,
-  value: (selected, total, single) => single ?? (selected === total ? `Tất cả ${count(total)} worktree` : `${count(selected)}/${count(total)} worktree`),
-  reading: (_, total) => `${count(total)} worktree`,
-  empty: (query) => `Không có mục khớp “${query}”`,
+  repos: (total) => t("countWorktrees", { count: count(total) }),
+  value: (selected, total, single) => single ?? (selected === total ? t("allCountWorktrees", { count: count(total) }) : t("selectedTotalWorktrees", { selected: count(selected), total: count(total) })),
+  reading: (_, total) => t("countWorktrees", { count: count(total) }),
+  empty: (query) => t("nothingMatchesQuery", { query }),
 };
 
 export function SearchPanel({ root, search, focusTurn, onContext }: { root: string; search: CodeSearchState; focusTurn: number; onContext: (hit: ExactHit) => void }) {
@@ -67,7 +68,7 @@ export function SearchPanel({ root, search, focusTurn, onContext }: { root: stri
 
   return (
     <div ref={panel} className="rv-panel">
-      <Pane title="Tìm mã">
+      <Pane title={t("codeSearch")}>
         <div className="cs-head">
           <form
             className="fl-search cs-query"
@@ -79,7 +80,7 @@ export function SearchPanel({ root, search, focusTurn, onContext }: { root: stri
           >
             <label>
               <SearchIcon />
-              <input ref={field} type="search" aria-label="Tìm trong mã" placeholder="Tìm" value={query} onChange={(event) => search.setQuery(event.target.value)} />
+              <input ref={field} type="search" aria-label={t("searchCode")} placeholder={t("search")} value={query} onChange={(event) => search.setQuery(event.target.value)} />
               {TOGGLES.map(({ key, glyph, label }) => (
                 <button key={key} type="button" className="cs-toggle" aria-label={label} aria-pressed={search.toggles[key]} onClick={() => search.toggle(key)}>
                   {glyph}
@@ -91,31 +92,31 @@ export function SearchPanel({ root, search, focusTurn, onContext }: { root: stri
           <div className="ws-found" role="status" aria-busy={isBusy}>
             {isAnswered && !failure && (
               <span>
-                {hits.length === 0 ? "Không có kết quả" : `${total} trong ${count(new Set(hits.map(({ path }) => path)).size)}${more ? "+" : ""} tệp`}
+                {hits.length === 0 ? t("noResults") : t("hitsInFilesMoreFiles", { hits: total, files: count(new Set(hits.map(({ path }) => path)).size), more: more ? "+" : "" })}
               </span>
             )}
             {isAnswered && capped && (
               <span className="rv-warn" lang="en" data-tip={capped.message}>
-                Đã cắt
+                {t("cut")}
               </span>
             )}
           </div>
         </div>
         {failure && (
-          <FailureNotice title={search.scopeReady ? "Chưa tìm được" : "Chưa đọc được phạm vi tìm"} failure={failure}>
+          <FailureNotice title={search.scopeReady ? t("searchFailed") : t("cannotReadTheSearchScope")} failure={failure}>
             <Button icon={<RefreshIcon />} onClick={retry}>
-              {search.scopeReady ? "Tìm lại" : "Đọc lại"}
+              {search.scopeReady ? t("searchAgain") : t("reload")}
             </Button>
           </FailureNotice>
         )}
         {search.scopeReady && scope.size === 0 && (
           <div className="rv-notice">
             <Button icon={<SelectAllIcon />} onClick={everything}>
-              Chọn tất cả
+              {t("selectAll")}
             </Button>
           </div>
         )}
-        <div className="cs-results" role="listbox" aria-label="Chỗ khớp theo tệp">
+        <div className="cs-results" role="listbox" aria-label={t("matchesByFile")}>
           {owners.map(({ owner, count: found, files }) => (
             <section key={owner}>
               {scope.size > 1 && (
@@ -146,7 +147,7 @@ export function SearchPanel({ root, search, focusTurn, onContext }: { root: stri
                           <code>
                             <Marked parts={snippetParts(hits[index]!)} />
                           </code>
-                          <IconButton className="aw-hit-attach" label={`Giao việc kèm ${nameIn(owner, path)}:${hits[index]!.start_line}`} onClick={(event) => { event.stopPropagation(); onContext(hits[index]!); }}>
+                          <IconButton className="aw-hit-attach" label={t("assignTaskWithPlaceLine", { place: nameIn(owner, path), line: hits[index]!.start_line })} onClick={(event) => { event.stopPropagation(); onContext(hits[index]!); }}>
                             <AttachIcon />
                           </IconButton>
                         </div>
@@ -158,7 +159,7 @@ export function SearchPanel({ root, search, focusTurn, onContext }: { root: stri
           ))}
           {more && (
             <Button className="cs-more" icon={<ChevronDownIcon />} onClick={more}>
-              Xem thêm
+              {t("showMore")}
             </Button>
           )}
         </div>

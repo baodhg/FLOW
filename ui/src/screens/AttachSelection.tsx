@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AttachLinesIcon, IconButton } from "../kit";
+import { t } from "../language";
 
 const MISSED_MS = 2500;
 
@@ -26,8 +27,8 @@ export function AttachSelection<Selection>({ disabled, read, onAttach }: AttachS
 
   return (
     <>
-      {misses > 0 && <small className="aw-missed" role="alert">Chưa chọn dòng</small>}
-      <IconButton label="Giao việc kèm dòng đã chọn" disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={attach}>
+      {misses > 0 && <small className="aw-missed" role="alert">{t("noLinesSelected")}</small>}
+      <IconButton label={t("assignTaskWithSelectedLines")} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={attach}>
         <AttachLinesIcon />
       </IconButton>
     </>

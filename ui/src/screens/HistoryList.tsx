@@ -8,6 +8,7 @@ import { AgentState, stateName } from "./AgentParts";
 import type { ShownAgent } from "./useAgents";
 import { FailureNotice } from "./FailureNotice";
 import { useAnswer } from "./useReview";
+import { t } from "../language";
 
 const SEARCH_DELAY = 150;
 
@@ -41,7 +42,7 @@ function Row({ session, live, query, now, isShown, onPast }: { session: PastSess
               {!session.folder_exists && <UnlinkIcon />}
               {folderName(session.folder)}
             </span>
-            <span>{count(session.turns)} lượt</span>
+            <span>{t("countTurns", { count: count(session.turns) })}</span>
           </small>
           {session.excerpt !== null && (
             <small className="hs-match">
@@ -56,20 +57,20 @@ function Row({ session, live, query, now, isShown, onPast }: { session: PastSess
 
 const uncounted = ({ elsewhere, subagents, empty, capped, partly_searched }: PastSessionList) =>
   [
-    { label: "Ở thư mục khác", total: elsewhere },
-    { label: "Của agent phụ", total: subagents },
-    { label: "Chưa có lượt nào", total: empty },
-    { label: "Không hiện hết", total: capped, tip: "Quá 500 phiên" },
-    { label: "Chưa tìm hết nội dung", total: partly_searched, tip: "Phiên quá dài, chỉ tìm ở phần cuối hoặc tiêu đề" },
+    { label: t("inAnotherFolder"), total: elsewhere },
+    { label: t("fromASubagent"), total: subagents },
+    { label: t("noTurnsYet"), total: empty },
+    { label: t("notEverythingIsShown"), total: capped, tip: t("over500Sessions") },
+    { label: t("notAllContentWasSearched"), total: partly_searched, tip: t("sessionIsTooLongOnlyIts") },
   ].filter(({ total }) => total > 0);
 
 function Sources({ list }: { list: PastSessionList }) {
   const [isOpen, setOpen] = useState(false);
   const reasons = skippedTotals(list.skipped).map(({ label, total }) => `${label} ${count(total)}`);
   return (
-    <footer className="hs-sources" aria-label="Nguồn đọc">
+    <footer className="hs-sources" aria-label={t("sourcesRead")}>
       {list.sources.map(({ agent, path, files }) => (
-        <p key={agent} data-tip={`${count(files)} bản ghi ${agent}`} data-tip-side="right">
+        <p key={agent} data-tip={t("countAgentRecords", { count: count(files), agent })} data-tip-side="right">
           <code>{path}</code>
           <em>{count(files)}</em>
         </p>
@@ -84,7 +85,7 @@ function Sources({ list }: { list: PastSessionList }) {
         <>
           <button type="button" className="ac-count" aria-expanded={isOpen} data-tip={reasons.join("\n")} data-tip-side="right" onClick={() => setOpen(!isOpen)}>
             <ChevronDownIcon />
-            <b>Bỏ qua {count(list.skipped.length)}</b>
+            <b>{t("countSkipped", { count: count(list.skipped.length) })}</b>
           </button>
           {isOpen && (
             <ul>
@@ -126,10 +127,10 @@ export function HistoryList({ root, turn, active, shownPast, onPast }: HistoryLi
 
   return (
     <div className="hs-list">
-      <SearchField label="Tìm trong phiên cũ" placeholder="Tìm trong phiên cũ" value={text} onChange={setText} onSubmit={setQuery} />
+      <SearchField label={t("searchPastSessions")} placeholder={t("searchPastSessions")} value={text} onChange={setText} onSubmit={setQuery} />
       <div className="ws-tree hs-groups" aria-busy={answer.isBusy}>
-        {answer.failure && <FailureNotice title="Chưa đọc được lịch sử" failure={answer.failure} />}
-        {list?.sessions.length === 0 && <p className="ws-none">{list.query === "" ? "Chưa có phiên cũ" : `Không khớp trong ${count(list.total)} phiên`}</p>}
+        {answer.failure && <FailureNotice title={t("cannotReadHistory")} failure={answer.failure} />}
+        {list?.sessions.length === 0 && <p className="ws-none">{list.query === "" ? t("noPastSessions") : t("noMatchInCountSessions", { count: count(list.total) })}</p>}
         {list &&
           groupByDay(list.sessions, now).map(({ title, sessions }) => (
             <section key={title} aria-label={title}>

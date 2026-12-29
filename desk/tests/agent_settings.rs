@@ -8,6 +8,7 @@ use flow_desk::agent_launch::{
     AgentChange, Choice, EnvironmentChange, LaunchReview, Permission, Review, readable,
 };
 use flow_desk::agents::{AgentDefinition, AgentRegistry};
+use flow_desk::language::Language;
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use serde_json::{Value, json};
@@ -320,7 +321,7 @@ fn hộp_xác_nhận_nêu_chương_trình_tham_số_và_chỉ_tên_biến() {
             change["environment"] = json!([{ "name": "API_KEY", "value": "hunter2" }]);
         }))
         .unwrap();
-    let text = review.to_string();
+    let text = review.text(Language::Vietnamese);
     assert!(
         text.contains(&format!(
             "{} --dangerously-skip-permissions --name 'a b'",
@@ -331,6 +332,10 @@ fn hộp_xác_nhận_nêu_chương_trình_tham_số_và_chỉ_tên_biến() {
     assert!(text.contains("API_KEY"), "{text}");
     assert!(text.starts_with("Toàn quyền"), "{text}");
     assert!(!text.contains("hunter2"), "{text}");
+    let english = review.text(Language::English);
+    assert!(english.starts_with("Full access"), "{english}");
+    assert_eq!(english.lines().count(), text.lines().count());
+    assert!(!english.contains("hunter2"), "{english}");
     assert!(review.is_unrestricted());
     let listed = serde_json::to_string(&bench.registry.list().unwrap()).unwrap();
     assert!(listed.contains("API_KEY") && !listed.contains("hunter2"));
@@ -376,7 +381,7 @@ fn đổi_quyền_chung_nêu_mọi_agent_bị_đổi() {
             permission: Permission::FullAccess,
         })
         .unwrap();
-    let text = review.to_string();
+    let text = review.text(Language::Vietnamese);
     assert!(
         text.contains("codex --sandbox danger-full-access --dangerously-bypass"),
         "{text}"
@@ -684,7 +689,7 @@ fn sandbox_của_codex_do_desk_giữ_và_không_bị_báo_toàn_quyền() {
             let change = with(agent("codex"), |change| change["arguments"] = typed.clone());
             if !dropped.is_empty() {
                 let review = bench.save(change).unwrap();
-                let text = review.to_string();
+                let text = review.text(Language::Vietnamese);
                 assert!(!review.is_unrestricted(), "{text}");
                 assert!(text.contains("Sandbox do Desk giữ"), "{text}");
                 assert!(dropped.iter().all(|word| text.contains(word)), "{text}");

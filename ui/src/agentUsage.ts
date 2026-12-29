@@ -1,4 +1,5 @@
 import type { SkippedTranscript } from "./core.ts";
+import { currentLocale, t } from "./language.ts";
 
 export type Period = "today" | "week" | "month";
 export type Measure = "work" | "all";
@@ -76,10 +77,10 @@ const MAX_PARTS = 4;
 export const REST = "rest";
 
 const TOKEN_PARTS: (Part & { read: (row: UsageTokens) => number })[] = [
-  { id: "fresh", label: "Đầu vào mới", read: (row) => row.fresh },
-  { id: "cache_write", label: "Ghi cache", read: (row) => row.cache_write ?? 0 },
-  { id: "output", label: "Đầu ra", read: (row) => row.output },
-  { id: "cache_read", label: "Đọc cache", read: (row) => row.cache_read },
+  { id: "fresh", get label() { return t("newInput"); }, read: (row) => row.fresh },
+  { id: "cache_write", get label() { return t("cacheWrite"); }, read: (row) => row.cache_write ?? 0 },
+  { id: "output", get label() { return t("output"); }, read: (row) => row.output },
+  { id: "cache_read", get label() { return t("cacheRead"); }, read: (row) => row.cache_read },
 ];
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
@@ -122,7 +123,7 @@ export function partsOf(rows: UsageRow[], split: Split, measure: Measure): Part[
   for (const row of rows) totals.set(row[split], (totals.get(row[split]) ?? 0) + amountOf(row, measure));
   const names = split === "agent" ? [...totals.keys()].sort() : [...totals].sort((left, right) => right[1] - left[1]).map(([name]) => name);
   if (names.length <= MAX_PARTS) return names.map((id) => ({ id, label: id }));
-  return [...names.slice(0, MAX_PARTS - 1).map((id) => ({ id, label: id })), { id: REST, label: `Khác (${names.length - MAX_PARTS + 1})` }];
+  return [...names.slice(0, MAX_PARTS - 1).map((id) => ({ id, label: id })), { id: REST, label: t("otherCount", { count: names.length - MAX_PARTS + 1 }) }];
 }
 
 function valuesOf(rows: UsageRow[], parts: Part[], split: Split, measure: Measure): number[] {
@@ -194,9 +195,9 @@ export function compact(value: number): string {
     const shown = Number((value / size).toFixed(digits));
     if (shown < 1) continue;
     if (shown >= 1000 && index > 0) return `1${steps[index - 1]![1]}`;
-    return `${shown.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}${unit}`;
+    return `${shown.toLocaleString(currentLocale(), { maximumFractionDigits: 1 })}${unit}`;
   }
-  return Math.round(value).toLocaleString("vi-VN");
+  return Math.round(value).toLocaleString(currentLocale());
 }
 
 export function niceStep(most: number, count: number): number {

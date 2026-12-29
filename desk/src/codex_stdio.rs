@@ -1,11 +1,11 @@
 use crate::agent_launch::{Launch, Review};
 use crate::impact::{Failure, MAX_BYTES};
+use crate::language::Language;
 use crate::session_impact::{Link, SessionImpactRegistry, snapshot};
 use flow_local::error::{Error, ErrorCode, Result};
 use nix::sys::termios::{self, LocalFlags, SetArg, SpecialCharacterIndices, Termios};
 use serde_json::{Value, json};
 use std::ffi::OsString;
-use std::fmt;
 use std::io::{self, BufRead, BufReader, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, Command, Stdio};
@@ -26,22 +26,21 @@ impl ReviewLaunch {
     }
 }
 
-impl fmt::Display for ReviewLaunch {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "Start Codex App Server for this session only? Codex may send code to OpenAI. Interactive approval requests are declined.\n{}",
-            self.0
-        )
-    }
-}
-
 impl Review for ReviewLaunch {
-    fn confirmation_label(&self) -> Option<&'static str> {
-        Some("Start")
+    fn confirmation_label(&self, language: Language) -> &'static str {
+        language.pick("Start", "Bắt đầu")
     }
-    fn title(&self) -> String {
-        "Start Codex over stdio".into()
+    fn title(&self, language: Language) -> String {
+        language
+            .pick("Start Codex over stdio", "Chạy Codex qua stdio")
+            .to_owned()
+    }
+    fn text(&self, language: Language) -> String {
+        let notice = language.pick(
+            "Start Codex App Server for this session only? Codex may send code to OpenAI. Interactive approval requests are declined.",
+            "Chạy Codex App Server cho riêng phiên này? Codex có thể gửi mã tới OpenAI. Yêu cầu duyệt trong lúc chạy sẽ bị từ chối.",
+        );
+        format!("{notice}\n{}", self.0)
     }
     fn is_unrestricted(&self) -> bool {
         self.1

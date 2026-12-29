@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Branches } from "./core.ts";
 import { branchOptions, remotePlace, restoreOf } from "./gitBranches.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 const branches: Branches = {
   local: ["main", "feat/login", "agent/one"].map((name) => ({ name, commit: `tip-${name}`, upstream: null, worktree: name === "agent/one" ? "/w/one" : null, committed_at: 0 })),

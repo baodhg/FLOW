@@ -19,8 +19,9 @@ import { useAnswer } from "./useReview";
 import { isGitKey, isStepKey } from "./useStepKeys";
 import type { FilePlaces } from "./useFileMenu";
 import type { LocalChangesState } from "./useLocalChanges";
+import { t } from "../language";
 
-const LABELS = { comment: "", redacted: "đã che", redactedReason: "Có thể chứa secret" };
+const LABELS = { comment: "", get redacted() { return t("redacted"); }, get redactedReason() { return t("mayContainSecrets"); } };
 const NO_CARDS = new Map<number, ReactNode>();
 
 interface Props extends FilePlaces {
@@ -109,7 +110,7 @@ export function ChangeDiff({ state, opened, onOpen, onClose, bar, children, mode
   const size = pick?.lines ? pick.lines.added.length + pick.lines.removed.length : 0;
   const isWhole = blocks.length === 1 && !selection;
   const target = isWhole || (entry && !entry.file) ? entry && wholePick(entry) : pick;
-  const what = isWhole || !entry?.file ? "tệp" : selection ? `${count(size)} dòng` : "khối";
+  const what = isWhole || !entry?.file ? t("filesChangeDialog") : selection ? t("countLines", { count: count(size) }) : t("hunk");
   const isBlocked = isBusy || !target || (!!selection && size === 0);
   const apply = () => target && !isBlocked && void (isStaged ? state.unstage : state.stage)([target]);
 
@@ -134,29 +135,29 @@ export function ChangeDiff({ state, opened, onOpen, onClose, bar, children, mode
         <header className="sd-head">
           {bar}
           <i />
-          {blocks.length > 0 && <span role="status" className="sd-position" aria-label={`Thay đổi ${Math.min(position, blocks.length - 1) + 1} trong ${blocks.length}`}>{count(Math.min(position, blocks.length - 1) + 1)}/{count(blocks.length)}</span>}
-          <IconButton label="Thay đổi trước" shortcut="⇧⌘G" className="rv-prev" onClick={() => step(-1)}><ChevronDownIcon /></IconButton>
-          <IconButton label="Thay đổi sau" shortcut="⌘G" onClick={() => step(1)}><ChevronDownIcon /></IconButton>
-          <IconButton label={mode === "inline" ? "Xem hai bên" : "Xem một cột"} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>{mode === "inline" ? <SplitIcon /> : <InlineIcon />}</IconButton>
-          <IconButton label="Đóng" shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
+          {blocks.length > 0 && <span role="status" className="sd-position" aria-label={t("changePositionOfTotal", { position: Math.min(position, blocks.length - 1) + 1, total: blocks.length })}>{count(Math.min(position, blocks.length - 1) + 1)}/{count(blocks.length)}</span>}
+          <IconButton label={t("previousChange")} shortcut="⇧⌘G" className="rv-prev" onClick={() => step(-1)}><ChevronDownIcon /></IconButton>
+          <IconButton label={t("nextChange")} shortcut="⌘G" onClick={() => step(1)}><ChevronDownIcon /></IconButton>
+          <IconButton label={mode === "inline" ? t("splitView") : t("unifiedView")} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>{mode === "inline" ? <SplitIcon /> : <InlineIcon />}</IconButton>
+          <IconButton label={t("close")} shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
         </header>
-        <nav className="sd-list" aria-label="Thay đổi chưa commit"><LocalChanges state={state} opened={opened} onOpen={onOpen} places={places} onLeave={onClose}>{children}</LocalChanges></nav>
-        <section className="sd-file" aria-label={entry?.path ?? "Tệp"}>
+        <nav className="sd-list" aria-label={t("uncommittedChanges")}><LocalChanges state={state} opened={opened} onOpen={onOpen} places={places} onLeave={onClose}>{children}</LocalChanges></nav>
+        <section className="sd-file" aria-label={entry?.path ?? t("files")}>
           {entry && <header>
             {source ? <StatusLetter file={source} /> : entry.omitted?.status && <StatusLetter file={{ status: entry.omitted.status, old_path: null }} />}
             <span className="sd-path"><PathName path={entry.path} /></span>
             <i />
             {file && <LineCounts added={file.added} removed={file.removed} />}
             {isUntracking ? <Question label="git rm --cached" icon={<EyeOffIcon />} onYes={() => { setUntracking(false); void state.ignore([entry.path]); }} onNo={() => setUntracking(false)} /> : isAsking && target ? <Question onYes={() => { setAsking(false); void state.discardPicks([target]); }} onNo={() => setAsking(false)} /> : <>
-              {!isStaged && !entry.file?.old_path && !isSubmodule(entry.file) && <IconButton isDanger label={`Bỏ ${what}`} disabled={isBlocked} onClick={() => setAsking(true)}><TrashIcon /></IconButton>}
+              {!isStaged && !entry.file?.old_path && !isSubmodule(entry.file) && <IconButton isDanger label={t("discardTarget", { target: what })} disabled={isBlocked} onClick={() => setAsking(true)}><TrashIcon /></IconButton>}
               {canIgnore(entry) && <Button icon={<EyeOffIcon />} disabled={isBusy} onClick={() => (isUntracked(entry) ? void state.ignore([entry.path]) : setUntracking(true))}>Add to .gitignore</Button>}
-              <Button icon={isStaged ? <MinusIcon /> : <PlusIcon />} disabled={isBlocked} onClick={apply}>{isStaged ? "Bỏ stage" : "Stage"} {what}</Button>
+              <Button icon={isStaged ? <MinusIcon /> : <PlusIcon />} disabled={isBlocked} onClick={apply}>{isStaged ? t("unstage") : "Stage"} {what}</Button>
             </>}
-            {canOpen && <IconButton label="Mở tệp" onClick={() => { onClose(); places.onOpenFile(state.worktree, entry.path, lineAt); }}><OpenFileIcon /></IconButton>}
+            {canOpen && <IconButton label={t("openFile")} onClick={() => { onClose(); places.onOpenFile(state.worktree, entry.path, lineAt); }}><OpenFileIcon /></IconButton>}
           </header>}
           {omitted && !isImage(omitted) && <p className="sd-notice" role="status">{unreadTip(omitted)}</p>}
           {loaded.failure && <p className="sd-notice" role="alert">{failureReason(loaded.failure)}</p>}
-          {read?.truncated && <p className="sd-notice" role="status">Đã cắt ở 1 MB</p>}
+          {read?.truncated && <p className="sd-notice" role="status">{t("cutAt1Mb")}</p>}
           {expansions.problem && <p className="sd-notice" role="alert">{expansions.problem}</p>}
           <div ref={stage} className="fl-code rv-stack sd-code" tabIndex={0} role="region" aria-label="Diff" aria-busy={isBusy || loaded.isBusy}>
             {entry && omitted && isImage(omitted) && <ImageDiff worktree={state.worktree} path={entry.path} before={before} after={after} isSplit={mode === "split"} version={data} />}

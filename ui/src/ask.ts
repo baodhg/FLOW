@@ -1,5 +1,6 @@
 import type { Failure, Success } from "./core.ts";
 import type { Step, StepState } from "./kit/StepList.tsx";
+import { labels, t } from "./language.ts";
 
 export interface AskCitation {
   path: string;
@@ -58,37 +59,37 @@ export interface AskEntry {
   failure?: Failure;
 }
 
-const STEPS: Record<AskStep["tool"], string> = {
-  search: "Tìm",
-  grep: "Tìm chuỗi",
-  outline: "Xem khai báo",
-  read: "Đọc",
-  answer: "Soạn câu trả lời",
-  check: "Đối chiếu trích dẫn",
-};
+const STEPS: Record<AskStep["tool"], string> = labels({
+  search: "search",
+  grep: "exactSearch",
+  outline: "viewDeclaration",
+  read: "read",
+  answer: "writeTheAnswer",
+  check: "verifyCitations",
+});
 
-const REASONS: Record<string, string> = {
-  unknown_source: "Tệp không có trong phần đã đọc",
-  reversed_range: "Khoảng dòng ngược",
-  line_out_of_range: "Dòng nằm ngoài phần đã đọc",
-  range_too_long: "Trích dẫn quá dài",
-  empty_evidence: "Dòng dẫn bị trống",
-  missing_evidence: "Không có trích dẫn",
-  not_answered: "Model báo chưa trả lời được",
-  check_budget: "Không đủ chỗ để đối chiếu",
-  empty_reason: "Đối chiếu không nêu lý do",
-  incomplete_statement: "Câu bị cụt",
-  unsupported_claim: "Dòng dẫn không chứng minh ý này",
-};
+const REASONS: Record<string, string> = labels({
+  unknown_source: "fileIsNotInWhatWas",
+  reversed_range: "lineRangeIsReversed",
+  line_out_of_range: "lineIsOutsideWhatWasRead",
+  range_too_long: "citationIsTooLong",
+  empty_evidence: "citedLineIsEmpty",
+  missing_evidence: "noCitation",
+  not_answered: "modelReportedItCannotAnswer",
+  check_budget: "notEnoughRoomToVerify",
+  empty_reason: "verificationGaveNoReason",
+  incomplete_statement: "sentenceIsCutOff",
+  unsupported_claim: "citedLinesDoNotSupportThis",
+});
 
-const LIMITS: Record<string, string> = {
-  read_limit: "Hết lượt đọc",
-  turn_limit: "Hết lượt gọi model",
-  context_budget: "Hết chỗ trong ngữ cảnh",
-  citation_repairs: "Hết lượt sửa trích dẫn",
-  review_repair: "Hết lượt sửa sau đối chiếu",
-  audit_budget: "Không đủ chỗ để đối chiếu",
-};
+const LIMITS: Record<string, string> = labels({
+  read_limit: "outOfReads",
+  turn_limit: "outOfModelCalls",
+  context_budget: "contextIsFull",
+  citation_repairs: "outOfCitationFixes",
+  review_repair: "outOfFixesAfterVerification",
+  audit_budget: "notEnoughRoomToVerify",
+});
 
 export const reasonNames = (codes: string[]): string => codes.map((code) => REASONS[code] ?? code).join(", ");
 export const limitName = (code: string): string => LIMITS[code] ?? code;
@@ -106,13 +107,13 @@ export function applyEvent(entry: AskEntry, event: AskEvent, now: number): AskEn
 }
 
 export const projectFacts = (project?: ProjectContext): [string, number][] =>
-  ([["luật dự án", project?.rules ?? 0], ["kế hoạch", project?.plans ?? 0], ["ghi nhớ", project?.memory ?? 0]] satisfies [string, number][]).filter(([, amount]) => amount > 0);
+  ([[t("projectRules"), project?.rules ?? 0], [t("plans"), project?.plans ?? 0], [t("memory"), project?.memory ?? 0]] satisfies [string, number][]).filter(([, amount]) => amount > 0);
 
 const LAST_STEP: Record<AskEntry["state"], StepState> = { running: "current", answered: "done", insufficient: "done", failed: "failed", cancelled: "waiting" };
 
 export const toSteps = ({ steps, state, startedAt, endedAt }: AskEntry): Step[] =>
   steps.length === 0
-    ? [{ id: "0", label: "Đọc repo", state: LAST_STEP[state] }]
+    ? [{ id: "0", label: t("readRepo"), state: LAST_STEP[state] }]
     : steps.map((step, index) => {
         const isFile = step.tool === "read" || step.tool === "outline";
         const end = steps[index + 1]?.at ?? endedAt;

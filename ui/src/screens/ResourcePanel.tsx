@@ -5,6 +5,7 @@ import { useTheme } from "../theme";
 import { FailureNotice } from "./FailureNotice";
 import { METRIC_LABELS, ResourceDetails, SLOTS } from "./ResourceDetails";
 import { useResources } from "./useResources";
+import { t } from "../language";
 
 const LOOK = new URLSearchParams(location.search);
 
@@ -42,7 +43,7 @@ export function ResourcePanel() {
     <main className="fl-root resources resources-page" data-theme={theme} data-motion={LOOK.get("motion") === "reduce" ? "reduce" : undefined}>
       <section aria-label={METRIC_LABELS[metric]}>
         <h2 className="resource-title">{METRIC_LABELS[metric]}</h2>
-        {failure ? <FailureNotice title="Chưa đọc được số đo" failure={failure} /> : data?.samples.length ? <ResourceDetails key={metric} metric={metric} data={{ ...data, samples: data.samples.slice(-SLOTS) }} /> : <p className="fl-note">Đang đo…</p>}
+        {failure ? <FailureNotice title={t("cannotReadMeasurements")} failure={failure} /> : data?.samples.length ? <ResourceDetails key={metric} metric={metric} data={{ ...data, samples: data.samples.slice(-SLOTS) }} /> : <p className="fl-note">{t("measuring")}</p>}
       </section>
     </main>
   );

@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { InboxItem, WorktreeChoice } from "./core.ts";
 import { arrivals, mergeToasts, filterInbox, kindLabel, mutedChoices, treeLabel, unreadIds } from "./inbox.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 const item = (id: number, kind: InboxItem["kind"], at: number, read = false): InboxItem => ({ id, kind, at, read, agent: "claude", worktree: "/work/flow", branch: "main", session: id });
 const tree = (path: string, repository: string): WorktreeChoice => ({ id: path, path, repository, base_branch: "main", branch: "main", changed: 0, untracked: 0 });

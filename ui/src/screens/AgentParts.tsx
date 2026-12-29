@@ -8,20 +8,21 @@ import { AgentBrandIcon, BranchIcon, CheckIcon, CloudIcon, DiffIcon, IconButton,
 import type { StatusIconState } from "../kit";
 import { isActive } from "./useAgents";
 import type { ShownAgent } from "./useAgents";
+import { t } from "../language";
 import "./agent-hooks.css";
 
 const STATES: Record<ShownAgent["state"], { icon: StatusIconState; name: string }> = {
-  setup: { icon: "current", name: "Đang chờ setup" },
-  running: { icon: "current", name: "Đang chạy" },
-  waiting: { icon: "waiting", name: "Đang chờ" },
-  done: { icon: "done", name: "Xong lượt, chờ lệnh mới" },
-  exited: { icon: "done", name: "Đã xong" },
-  stopped: { icon: "idle", name: "Đã dừng" },
-  failed: { icon: "failed", name: "Lỗi" },
+  setup: { icon: "current", get name() { return t("waitingForSetup"); } },
+  running: { icon: "current", get name() { return t("running"); } },
+  waiting: { icon: "waiting", get name() { return t("waiting"); } },
+  done: { icon: "done", get name() { return t("turnFinishedWaitingForInput"); } },
+  exited: { icon: "done", get name() { return t("done"); } },
+  stopped: { icon: "idle", get name() { return t("stopped"); } },
+  failed: { icon: "failed", get name() { return t("error"); } },
 };
 
 export const stateName = ({ state }: ShownAgent): string => STATES[state].name;
-export const AgentState = ({ session }: { session: ShownAgent }) => <span className="ag-state" data-guess={session.source === "guess" || undefined} data-tip={agentTip(session)}><StatusIcon state={STATES[session.state].icon} />{session.question && <span className="ag-ask" aria-label="Agent đang hỏi"><QuestionIcon /></span>}</span>;
+export const AgentState = ({ session }: { session: ShownAgent }) => <span className="ag-state" data-guess={session.source === "guess" || undefined} data-tip={agentTip(session)}><StatusIcon state={STATES[session.state].icon} />{session.question && <span className="ag-ask" aria-label={t("agentIsAsking")}><QuestionIcon /></span>}</span>;
 
 export const AgentFace = ({ session }: { session: ShownAgent }) => (
   <>
@@ -31,7 +32,7 @@ export const AgentFace = ({ session }: { session: ShownAgent }) => (
 );
 
 export function agentTip(session: ShownAgent): string {
-  return [STATES[session.state].name, session.question, session.source_reason, session.invalid_hook_lines ? `${session.invalid_hook_lines} dòng hook lỗi hoặc không khớp phiên` : undefined, session.state === "failed" && (session.error ?? `Mã thoát ${session.exit_code}`), providerLabel(session.provider)].filter(Boolean).join("\n");
+  return [STATES[session.state].name, session.question, session.source_reason, session.invalid_hook_lines ? t("countHookLinesAreBrokenOr", { count: session.invalid_hook_lines }) : undefined, session.state === "failed" && (session.error ?? t("exitCodeCode", { code: session.exit_code! })), providerLabel(session.provider)].filter(Boolean).join("\n");
 }
 
 export function ProviderMark({ provider }: { provider: string }) {
@@ -69,7 +70,7 @@ export function AgentChoice({ family, name, provider, detail, isPicked, ...rest 
 }
 
 export const ReviewMark = ({ reason, onOpen }: { reason: string; onOpen: () => void }) => (
-  <IconButton className="aw-review-mark" label="Cần review thay đổi" data-tip={`Cần review thay đổi\n${reason}`} onClick={onOpen}>
+  <IconButton className="aw-review-mark" label={t("changesNeedReview")} data-tip={t("changesNeedReviewReason", { reason })} onClick={onOpen}>
     <DiffIcon />
   </IconButton>
 );
@@ -82,7 +83,7 @@ export function AgentAge({ session }: { session: ShownAgent }) {
   }, []);
   const at = isActive(session) ? session.started_at : session.started_at + session.running_seconds * 1000;
   return (
-    <time className="ws-time" data-tip={`${isActive(session) ? "Bắt đầu" : "Kết thúc"} ${exactTime(at)}`}>
+    <time className="ws-time" data-tip={`${isActive(session) ? t("start") : t("end")} ${exactTime(at)}`}>
       {shortAge(at, now)}
     </time>
   );
@@ -115,8 +116,8 @@ export function BranchTrail({ status, branch, shorten }: BranchTrailProps) {
     <span className="ws-trail" data-moved={isMoved || undefined} data-tip={isMoved ? trailText(status) : undefined}>
       <BranchIcon />
       <bdi data-tip-overflow={isMoved ? undefined : ""}>{text}</bdi>
-      {unrecognized > 0 && <em data-tip={`${count(unrecognized)} mục reflog chưa nhận ra`}>{count(unrecognized)} chưa rõ</em>}
-      {status?.error && <em data-tip={[status.error.message, ...status.error.causes].join("\n")}>Chưa đọc được</em>}
+      {unrecognized > 0 && <em data-tip={t("countUnrecognizedReflogEntries", { count: count(unrecognized) })}>{t("countUnknown", { count: count(unrecognized) })}</em>}
+      {status?.error && <em data-tip={[status.error.message, ...status.error.causes].join("\n")}>{t("cannotRead")}</em>}
     </span>
   );
 }

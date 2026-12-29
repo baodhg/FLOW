@@ -1,3 +1,5 @@
+import { currentLocale, t } from "./language.ts";
+
 const MUTED = "\x1b[0;90m";
 const RED = "\x1b[0;31m";
 const RESET = "\x1b[0m";
@@ -13,8 +15,8 @@ export function tabNames(processes: string[]): string[] {
 }
 
 export function exitText(code: number | null, signal: string | null): string {
-  if (signal) return `Tiến trình đã dừng, tín hiệu ${printable(signal)}`;
-  return `Tiến trình đã thoát, ${code === null ? "không rõ mã" : `mã ${code}`}`;
+  if (signal) return t("processStoppedSignalSignal", { signal: printable(signal) });
+  return t("processExitedCode", { code: code === null ? t("unknownCode") : t("codeCode", { code }) });
 }
 
 export function exitLine(code: number | null, signal: string | null): string {
@@ -27,7 +29,7 @@ export function failureLine(message: string, causes: string[]): string {
 
 export function byteSize(bytes: number): string {
   const power = Math.min(UNITS.length - 1, Math.floor(Math.log2(Math.max(1, bytes)) / 10));
-  return `${(bytes / 1024 ** power).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} ${UNITS[power]}`;
+  return `${(bytes / 1024 ** power).toLocaleString(currentLocale(), { maximumFractionDigits: 1 })} ${UNITS[power]}`;
 }
 
 function printable(text: string): string {

@@ -5,6 +5,7 @@ import { currentTab } from "../terminalLayout";
 import { TerminalPanel } from "./TerminalPanel";
 import type { AgentOutput } from "./TerminalPanel";
 import type { Terminals } from "./useTerminals";
+import { t } from "../language";
 import "./terminal.css";
 
 export interface DockLayout {
@@ -67,7 +68,7 @@ export function TerminalDock({ terminals, layout, onLayout, output, ...panel }: 
       onKeyDownCapture={onKeyDown}
     >
       <Separator
-        label="Độ cao khung Terminal"
+        label={t("terminalPanelHeight")}
         orientation="horizontal"
         value={isFolded ? 0 : layout.height}
         min={0}
@@ -87,10 +88,10 @@ export function TerminalDock({ terminals, layout, onLayout, output, ...panel }: 
         onUse={unfold}
         actions={
           <>
-            <IconButton label={isMaximized ? "Thu về cỡ cũ" : "Phóng to"} shortcut="⇧⌘↩" disabled={!hasContent} onClick={toggleMaximized}>
+            <IconButton label={isMaximized ? t("restoreSize") : t("maximize")} shortcut="⇧⌘↩" disabled={!hasContent} onClick={toggleMaximized}>
               {isMaximized ? <RestoreIcon /> : <MaximizeIcon />}
             </IconButton>
-            <IconButton label={isFolded ? "Mở" : "Gập"} shortcut="⌃`" aria-expanded={!isFolded} onClick={toggleFold}>
+            <IconButton label={isFolded ? t("open") : t("collapseTerminalDock")} shortcut="⌃`" aria-expanded={!isFolded} onClick={toggleFold}>
               {isFolded ? <ChevronUpIcon /> : <ChevronDownIcon />}
             </IconButton>
           </>

@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AgentSession } from "./core.ts";
 import { sourceForSession } from "./agentHookState.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 const base: AgentSession = { id: 1, name: "claude", provider: "Anthropic", family: "claude", branch: "main", worktree: ".", owns_worktree: false, state: "waiting", exit_code: null, running_seconds: 1, error: null };
 

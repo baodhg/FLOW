@@ -4,6 +4,7 @@ import type { AuthoredFile } from "./diffAuthors";
 import type { FileMenuInput } from "./contextMenus";
 import { isSubmodule } from "./diffKinds.ts";
 import type { DiffRow } from "./kit/diffRows";
+import { t } from "./language.ts";
 
 export type ChangeSide = "staged" | "unstaged";
 
@@ -119,9 +120,9 @@ export function foreignStaged(id: number, staged: ReadFile[], unstaged: ReadFile
 }
 
 export function commitBlocker({ staged, staged_revision, conflicts }: LocalChanges, message: string, isOwn = false): string | undefined {
-  if (conflicts.length > 0) return "Còn tệp xung đột";
-  if (staged_revision === null || (!isOwn && staged.files.length + staged.omitted.length === 0)) return "Chưa stage tệp nào";
-  if (!message.trim()) return "Chưa có nội dung commit";
+  if (conflicts.length > 0) return t("filesStillInConflict");
+  if (staged_revision === null || (!isOwn && staged.files.length + staged.omitted.length === 0)) return t("noStagedFiles");
+  if (!message.trim()) return t("noCommitMessage");
 }
 
 export type CommitNext = "push" | "sync" | "pull_request";
@@ -137,20 +138,20 @@ export interface CommitChoice {
 }
 
 const amendBlocker = ({ staged, conflicts, head, pending, is_pushed }: LocalChanges, message: string, isOwn: boolean) => {
-  if (conflicts.length > 0) return "Còn tệp xung đột";
-  if (pending) return "Đang merge hoặc rebase";
-  if (head === null) return "Nhánh chưa có commit";
-  if (is_pushed) return "Commit cuối đã push";
-  if (!isOwn && !message.trim() && staged.files.length + staged.omitted.length === 0) return "Chưa có gì để amend";
+  if (conflicts.length > 0) return t("filesStillInConflict");
+  if (pending) return t("mergeOrRebaseInProgress");
+  if (head === null) return t("branchHasNoCommits");
+  if (is_pushed) return t("lastCommitIsPushed");
+  if (!isOwn && !message.trim() && staged.files.length + staged.omitted.length === 0) return t("nothingToAmend");
 };
 
 export function commitChoices(data: LocalChanges, message: string, isOwn: boolean, place: string | undefined): CommitChoice[] {
-  const remote = commitBlocker(data, message, isOwn) ?? (data.pending ? "Đang merge hoặc rebase" : place === undefined ? "Repo chưa có remote" : data.branch === null ? "detached HEAD" : undefined);
+  const remote = commitBlocker(data, message, isOwn) ?? (data.pending ? t("mergeOrRebaseInProgress") : place === undefined ? t("repoHasNoRemote") : data.branch === null ? "detached HEAD" : undefined);
   return [
     { id: "amend", label: "Commit (Amend)", blocker: amendBlocker(data, message, isOwn) },
     { id: "push", label: `Commit & Push${place ? ` → ${place}` : ""}`, blocker: remote },
-    { id: "sync", label: `Commit & Sync${place ? ` ↔ ${place}` : ""}`, blocker: remote ?? (data.upstream === null ? "Chưa có upstream" : undefined) },
-    { id: "pull_request", label: "Commit & tạo PR…", blocker: remote },
+    { id: "sync", label: `Commit & Sync${place ? ` ↔ ${place}` : ""}`, blocker: remote ?? (data.upstream === null ? t("noUpstream") : undefined) },
+    { id: "pull_request", label: t("commitAndCreatePr"), blocker: remote },
   ];
 }
 

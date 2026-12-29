@@ -14,6 +14,7 @@ import { TerminalPane } from "./TerminalPane";
 import type { TerminalSession } from "./terminalSession";
 import { isActive } from "./useAgents";
 import type { ShownAgent } from "./useAgents";
+import { t } from "../language";
 import "./worktree-setup.css";
 
 interface AgentTabProps {
@@ -85,7 +86,7 @@ export function AgentTab({ handoff, session, trail, branch, terminal, setup, isC
         <ProviderMark provider={session.provider} />
         <BranchTrail status={trail} branch={branch} />
         {commandsOf(session).map((command) => (
-          <button key={command.kind} type="button" className="ws-setup-chip" aria-label={`Mở terminal ${commandName(command.kind)}, ${commandText(command)}`} data-tip={`${commandName(command.kind)} ${commandText(command)}`} onClick={() => onCommand(command.terminal)}>
+          <button key={command.kind} type="button" className="ws-setup-chip" aria-label={t("openKindTerminalCommand", { kind: commandName(command.kind), command: commandText(command) })} data-tip={`${commandName(command.kind)} ${commandText(command)}`} onClick={() => onCommand(command.terminal)}>
             <TerminalIcon />
             {commandName(command.kind)}
             <CommandState command={command} />
@@ -93,49 +94,49 @@ export function AgentTab({ handoff, session, trail, branch, terminal, setup, isC
         ))}
         <i />
         <AgentTime session={session} />
-        {handoff && <span ref={handoffButton}><IconButton label="Bàn giao" onClick={() => display(!isHandingOff)}><SwapIcon /></IconButton></span>}
-        <IconButton label="Giao việc" onClick={() => onRequest()}>
+        {handoff && <span ref={handoffButton}><IconButton label={t("handoff")} onClick={() => display(!isHandingOff)}><SwapIcon /></IconButton></span>}
+        <IconButton label={t("assignTask")} onClick={() => onRequest()}>
           <SendIcon />
         </IconButton>
         <AttachSelection disabled={!terminal} read={() => terminal?.selectedText() || undefined} onAttach={onRequest} />
-        <IconButton label="Soát diff" onClick={onReview}>
+        <IconButton label={t("reviewDiff")} onClick={onReview}>
           <DiffIcon />
         </IconButton>
         {isRunning && (
           <Button icon={<StopIcon />} onClick={() => void attempt(() => stopAgentSession(session.id).then(onChanged))}>
-            Dừng
+            {t("stop")}
           </Button>
         )}
         {!isRunning && !session.owns_worktree && (
           <Button icon={<CloseIcon />} onClick={() => void attempt(() => forgetAgentSession(session.id).then(onChanged))}>
-            Đóng phiên
+            {t("closeSession")}
           </Button>
         )}
         {!isRunning && session.owns_worktree && changedFiles === undefined && (
           <Button icon={<TrashIcon />} variant="danger" disabled={isRemoving} onClick={() => void remove(false)}>
-            Xoá worktree
+            {t("deleteWorktree")}
           </Button>
         )}
       </header>
       {changedFiles !== undefined && (
-        <div className="ws-confirm" role="alertdialog" aria-label="Xác nhận xoá worktree">
-          <b>Xoá worktree cùng {count(changedFiles)} tệp thay đổi?</b>
+        <div className="ws-confirm" role="alertdialog" aria-label={t("confirmWorktreeDeletion")}>
+          <b>{t("deleteTheWorktreeWithCountChanged", { count: count(changedFiles) })}</b>
           <Button icon={<UndoIcon />} autoFocus onClick={() => setChangedFiles(undefined)}>
-            Giữ lại
+            {t("keep")}
           </Button>
           <Button icon={<TrashIcon />} variant="danger" onClick={() => void remove(true)}>
-            Xoá
+            {t("delete")}
           </Button>
         </div>
       )}
       {archiveFailure && (
-        <div className="ws-confirm ws-archive-failed" role="alertdialog" aria-label="Lệnh archive lỗi">
+        <div className="ws-confirm ws-archive-failed" role="alertdialog" aria-label={t("archiveCommandFailed")}>
           <pre>{archiveFailure.text}</pre>
           <Button icon={<UndoIcon />} autoFocus onClick={() => setArchiveFailure(undefined)}>
-            Giữ lại
+            {t("keep")}
           </Button>
           <Button icon={<TrashIcon />} variant="danger" onClick={() => void remove(archiveFailure.confirmed, true)}>
-            Xoá tiếp
+            {t("deleteAnyway")}
           </Button>
         </div>
       )}
@@ -146,7 +147,7 @@ export function AgentTab({ handoff, session, trail, branch, terminal, setup, isC
         </p>
       )}
       {handoff && isHandingOff ? <HandoffPanel key={handoff.treeId} {...handoff} origin={session} onBack={back} /> : terminal && <TerminalPane session={terminal} isActive isAlone onSelect={nothing} onStartAgain={nothing} />}
-      {!terminal && setup && <OutputMirror session={setup} label="Đầu ra setup" />}
+      {!terminal && setup && <OutputMirror session={setup} label={t("setupOutput")} />}
     </div>
   );
 }

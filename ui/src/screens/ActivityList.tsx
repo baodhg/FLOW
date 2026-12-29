@@ -16,11 +16,11 @@ import type { WorktreeTreeProps } from "./WorktreeTree";
 import type { ShownAgent } from "./useAgents";
 import type { Answer } from "./useReview";
 import { ownTrail } from "./worktrees";
+import { currentLocale, t } from "../language";
 
 const SHOWN = 5;
 const LOOSE = "loose";
-const OMITTED = "Tệp có thể chứa secret, dotfile, thư mục build, lockfile, thư mục hoặc quá 500 tệp. Đếm cho cả cây";
-const clock = (milliseconds: number) => new Date(milliseconds).toLocaleTimeString("vi-VN");
+const clock = (milliseconds: number) => new Date(milliseconds).toLocaleTimeString(currentLocale());
 
 interface ActivityListProps {
   list: Answer<WorktreeList>;
@@ -35,8 +35,8 @@ interface ActivityListProps {
 }
 
 function ChangeRow({ file, others, onOpen }: { file: ChangedFile; others: string[]; onOpen: () => void }) {
-  const together = `Cùng chạy lúc đó: ${others.join(", ")}`;
-  const tip = [file.path, `Đổi lúc ${clock(file.changed_at)}`, ...(others.length > 0 ? [together] : [])].join("\n");
+  const together = t("alsoRunningThenOthers", { others: others.join(", ") });
+  const tip = [file.path, t("changedAtTime", { time: clock(file.changed_at) }), ...(others.length > 0 ? [together] : [])].join("\n");
   return (
     <li>
       <button type="button" className="ac-file" data-tip={tip} data-tip-side="right" onClick={onOpen}>
@@ -72,10 +72,10 @@ function Changes({ files, omitted, isGuess = false, isShown = false, othersOf, o
     <div className="ac-files">
       <button type="button" className="ac-count" aria-expanded={isOpen} onClick={() => setPicked(!isOpen)}>
         <ChevronDownIcon />
-        <b>{count(files.length + omitted)} tệp</b>
+        <b>{t("countFiles", { count: count(files.length + omitted) })}</b>
         {isGuess && (
-          <em data-tip="Gán theo agent đang chạy lúc tệp đổi" data-tip-side="right">
-            ước đoán
+          <em data-tip={t("assignedToTheAgentRunningWhen")} data-tip-side="right">
+            {t("guessed")}
           </em>
         )}
       </button>
@@ -87,13 +87,13 @@ function Changes({ files, omitted, isGuess = false, isShown = false, othersOf, o
           {files.length > shown.length && (
             <li>
               <button type="button" className="ac-more" onClick={() => setShowsAll(true)}>
-                Còn {count(files.length - shown.length)}
+                {t("countMore", { count: count(files.length - shown.length) })}
               </button>
             </li>
           )}
           {omitted > 0 && (
-            <li className="ac-omitted" data-tip={OMITTED} data-tip-side="right">
-              Không hiện {count(omitted)}
+            <li className="ac-omitted" data-tip={t("filesThatMayContainSecretsDotfiles")} data-tip-side="right">
+              {t("countHidden", { count: count(omitted) })}
             </li>
           )}
         </ul>
@@ -116,7 +116,7 @@ function FilesProblem({ error }: { error: NonNullable<TreeActivity["error"]> }) 
   return (
     <p className="ws-problem ac-tree-problem" role="alert" data-tip={[error.message, ...error.causes].join("\n")} data-tip-side="right">
       <StatusIcon state="failed" />
-      <span>Chưa đọc được tệp đã đổi: {problemOf(error)}</span>
+      <span>{t("cannotReadChangedFilesError", { error: problemOf(error) })}</span>
     </p>
   );
 }
@@ -181,8 +181,8 @@ export function ActivityList({ list, failure, sessions, branches, reviews, shown
   return (
     <div className="ws-tree ac-list">
       <WorktreeListFailure list={list} />
-      {failure && <FailureNotice title="Chưa đọc được agent" failure={failure} />}
-      {!failure && sessions.length === 0 && <p className="ws-none">Chưa có agent</p>}
+      {failure && <FailureNotice title={t("cannotReadAgents")} failure={failure} />}
+      {!failure && sessions.length === 0 && <p className="ws-none">{t("noAgents")}</p>}
       {groupByState(sessions).map(({ state, title, sessions: inside }) => (
         <section key={state} aria-label={title}>
           <GroupTitle title={title} total={inside.length} isOpen={!closed.has(state)} onToggle={() => toggle(state)} />
@@ -190,10 +190,10 @@ export function ActivityList({ list, failure, sessions, branches, reviews, shown
         </section>
       ))}
       {loose.length > 0 && (
-        <section aria-label="Không gán agent">
+        <section aria-label={t("noAgent")}>
           <GroupTitle
-            title="Không gán agent"
-            tip="Không có agent nào chạy lúc tệp đổi, hoặc phiên đã đóng"
+            title={t("noAgent")}
+            tip={t("noAgentWasRunningWhenThe")}
             total={loose.reduce((sum, { files, omitted }) => sum + files.length + omitted, 0)}
             isOpen={!closed.has(LOOSE)}
             onToggle={() => toggle(LOOSE)}
@@ -222,24 +222,24 @@ export function SidebarLists({ onChange, root, shownPast, onPast, ...tree }: Wor
     <>
       <header className="ac-head">
         <SegmentedControl
-          label="Xếp theo"
+          label={t("sortBy")}
           value={shown}
           onChange={setShown}
           options={[
-            { value: "worktrees", label: "Worktree", icon: <WorktreeIcon /> },
+            { value: "worktrees", label: t("worktrees"), icon: <WorktreeIcon /> },
             {
               value: "agents",
-              label: "Agent",
+              label: t("agents"),
               icon: (
-                <span className="ac-mark" data-wanted={isWanted || undefined} role={isWanted ? "img" : undefined} aria-label={isWanted ? "Có phiên đang chờ, lỗi hoặc cần review" : undefined}>
+                <span className="ac-mark" data-wanted={isWanted || undefined} role={isWanted ? "img" : undefined} aria-label={isWanted ? t("someSessionsAreWaitingFailedOr") : undefined}>
                   <AgentIcon />
                 </span>
               ),
             },
-            { value: "history", label: "Lịch sử", icon: <ClockIcon /> },
+            { value: "history", label: t("history"), icon: <ClockIcon /> },
           ]}
         />
-        <IconButton label="Đọc lại" disabled={shown !== "history" && tree.list.isBusy} onClick={() => (shown === "history" ? setHistoryTurn((turn) => turn + 1) : tree.list.reload())}>
+        <IconButton label={t("reload")} disabled={shown !== "history" && tree.list.isBusy} onClick={() => (shown === "history" ? setHistoryTurn((turn) => turn + 1) : tree.list.reload())}>
           <RefreshIcon />
         </IconButton>
       </header>

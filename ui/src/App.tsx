@@ -20,8 +20,10 @@ import { useAgents } from "./screens/useAgents";
 import { useInterface } from "./screens/useInterface";
 import { useStable } from "./screens/useStable";
 import { useTheme } from "./theme";
+import { showLanguage, t } from "./language";
 
 const store = new InterfaceStore({ read: readInterface, save: saveInterface });
+store.watch(() => showLanguage(valueOf(store.value("settings", {}, isOverrides), "appearance.language")));
 
 export function App() {
   const [isReady, setReady] = useState(false);
@@ -95,10 +97,10 @@ function Desk() {
     ...Object.fromEntries(MODULES.map((item) => [`settings:${item.id}`, () => openSettings(item.id)])),
   };
   const commands: Command[] = [
-    { id: "open", label: "Mở thư mục", group: "Workspace", icon: <FolderIcon />, shortcut: "⌘O" },
-    ...(Object.keys(VIEWS) as View[]).map((id) => ({ id, label: VIEWS[id].title, group: "Đi tới màn", icon: VIEWS[id].icon, shortcut: VIEWS[id].shortcut })),
-    { id: "theme", label: theme === "dark" ? "Chuyển sang nền sáng" : "Chuyển sang nền tối", group: "Giao diện", icon: <ThemeIcon /> },
-    ...MODULES.map((item) => ({ id: `settings:${item.id}`, label: item.title === "Tìm mã" ? "Cài đặt tìm mã" : item.title, group: "Cài đặt", icon: MODULE_ICONS[item.id] })),
+    { id: "open", label: t("openFolder"), group: "Workspace", icon: <FolderIcon />, shortcut: "⌘O" },
+    ...(Object.keys(VIEWS) as View[]).map((id) => ({ id, label: VIEWS[id].title, group: t("goToView"), icon: VIEWS[id].icon, shortcut: VIEWS[id].shortcut })),
+    { id: "theme", label: theme === "dark" ? t("switchToLightTheme") : t("switchToDarkTheme"), group: t("appearance"), icon: <ThemeIcon /> },
+    ...MODULES.map((item) => ({ id: `settings:${item.id}`, label: item.id === "search" ? t("codeSearchSettings") : item.title, group: t("settings"), icon: MODULE_ICONS[item.id] })),
   ];
   const problem = store.failure === undefined ? undefined : toFailure(store.failure).error;
 
@@ -114,10 +116,10 @@ function Desk() {
         {problem && (
           <div className="ws-unsaved" role="alert">
             <StatusIcon state="failed" />
-            <b>Chưa lưu được cài đặt</b>
+            <b>{t("settingsNotSaved")}</b>
             <code data-tip-overflow="">{[problem.message, ...problem.causes].join(": ")}</code>
             <Button icon={<RefreshIcon />} onClick={() => void store.load()}>
-              Đọc lại
+              {t("reload")}
             </Button>
           </div>
         )}
@@ -144,15 +146,15 @@ function Desk() {
           {view !== "workspace" && (
             <div className="ws-page">
               <PageHeader
-                pathLabel="Đường dẫn"
+                pathLabel={t("path")}
                 path={view === "settings" ? [] : [{ label: "Workspace", onSelect: () => setView("workspace") }, ...(folder ? [{ label: folder.name }] : [])]}
                 title={VIEWS[view].title}
                 actions={
                   view === "settings" ? (
-                    <Tag tone="idle">Dữ liệu mẫu</Tag>
+                    <Tag tone="idle">{t("sampleData")}</Tag>
                   ) : (
                     <Button icon={<FolderIcon />} onClick={openFolder}>
-                      Mở thư mục
+                      {t("openFolder")}
                     </Button>
                   )
                 }
@@ -178,7 +180,7 @@ function Desk() {
                         setView("workspace");
                       }}
                     >
-                      Tìm mã
+                      {t("codeSearch")}
                     </Button>
                   </AgentUsage>
                   <Overview lastRead={lastRead} />

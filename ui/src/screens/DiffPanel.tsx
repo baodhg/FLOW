@@ -30,8 +30,9 @@ import { LineCounts, OmittedMark, StatusLetter } from "./ReviewFiles";
 import type { ReviewFile } from "./reviewFile";
 import { foldsOf } from "./useExpansions";
 import { useStepKeys } from "./useStepKeys";
+import { labels, t } from "../language";
 
-const DIFF_LABELS = { comment: "Thêm nhận xét", redacted: "đã che", redactedReason: "Có thể chứa secret" };
+const DIFF_LABELS = labels({ comment: "addComment", redacted: "redacted", redactedReason: "mayContainSecrets" });
 const NO_CARDS = new Map<number, ReactNode>();
 
 interface DiffPanelProps {
@@ -128,49 +129,49 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
           <div className="rv-bar">
             {changes.length > 0 && (
               <>
-                <span role="status" aria-label={`Thay đổi ${position + 1} trong ${changes.length}`}>
+                <span role="status" aria-label={t("changePositionOfTotal", { position: position + 1, total: changes.length })}>
                   {count(position + 1)}/{count(changes.length)}
                 </span>
-                <IconButton label="Thay đổi trước" shortcut="⇧⌘G" className="rv-prev" onClick={() => step(-1)}>
+                <IconButton label={t("previousChange")} shortcut="⇧⌘G" className="rv-prev" onClick={() => step(-1)}>
                   <ChevronDownIcon />
                 </IconButton>
-                <IconButton label="Thay đổi sau" shortcut="⌘G" onClick={() => step(1)}>
+                <IconButton label={t("nextChange")} shortcut="⌘G" onClick={() => step(1)}>
                   <ChevronDownIcon />
                 </IconButton>
               </>
             )}
             <SegmentedControl
-              label="So sánh diff"
+              label={t("compareDiff")}
               options={review.modes.map(({ value, notes }) => ({ value, label: notes > 0 && value !== review.mode ? `${COMPARE_LABELS[value]} (${count(notes)})` : COMPARE_LABELS[value] }))}
               value={review.mode}
               onChange={review.onMode}
             />
             {review.isFallback && (
-              <span className="rv-warn" data-tip="Điểm xuất phát không còn là tổ tiên của HEAD">
-                Từ merge-base
+              <span className="rv-warn" data-tip={t("theStartingPointIsNoLonger")}>
+                {t("fromMergeBase")}
               </span>
             )}
             {review.missing !== undefined && (
               <span className="rv-warn" role="status" data-tip={[review.missing, ...(report?.omitted ?? []).filter(({ path }) => path === review.missing).map(omittedTip)].join("\n")}>
-                Không có {review.missing.split("/").at(-1)} trong diff
+                {t("fileIsNotInTheDiff", { file: review.missing.split("/").at(-1)! })}
               </span>
             )}
             <i />
             {comments.length > 0 && (
               <Button icon={<CommentIcon />} onClick={onComments}>
-                Nhận xét {count(comments.length)}
+                {t("commentsCount", { count: count(comments.length) })}
               </Button>
             )}
-            <IconButton label={mode === "inline" ? "Xem hai bên" : "Xem một cột"} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>
+            <IconButton label={mode === "inline" ? t("splitView") : t("unifiedView")} onClick={() => onMode(mode === "inline" ? "split" : "inline")}>
               {mode === "inline" ? <SplitIcon /> : <InlineIcon />}
             </IconButton>
           </div>
         }
       >
         {diff.failure && (
-          <FailureNotice title="Chưa đọc được diff" failure={diff.failure}>
+          <FailureNotice title={t("cannotReadTheDiff")} failure={diff.failure}>
             <Button icon={<RefreshIcon />} onClick={reload}>
-              Đọc lại
+              {t("reload")}
             </Button>
           </FailureNotice>
         )}
@@ -180,8 +181,8 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
           </div>
         )}
         {(review.expansions.problem ?? hidden.problem) && <p className="sd-notice" role="alert">{review.expansions.problem ?? hidden.problem}</p>}
-        {isReady && !worktree && <EmptyState title="Không có worktree trong thư mục này" />}
-        {report && files.length + images.length + hidden.waiting.length + loose.length === 0 && <EmptyState title="Không có thay đổi" />}
+        {isReady && !worktree && <EmptyState title={t("noWorktreesInThisFolder")} />}
+        {report && files.length + images.length + hidden.waiting.length + loose.length === 0 && <EmptyState title={t("noChanges")} />}
         {report && files.length + images.length + hidden.waiting.length + loose.length > 0 && (
           <div ref={stack} className="fl-code rv-stack" role="region" aria-label="Diff" tabIndex={0} onKeyDown={onKeyDown}>
             <div className="rv-stack-body">
@@ -202,10 +203,10 @@ export function DiffPanel({ mode, onMode, onComments, onOpenFile }: DiffPanelPro
                         <StatusLetter file={file} />
                         <span data-tip-overflow=""><bdi dir="ltr">{file.old_path ? `${file.old_path} → ${file.path}` : file.path}</bdi></span>
                       </button>
-                      {redacted > 0 && <small>{count(redacted)} dòng đã che</small>}
+                      {redacted > 0 && <small>{t("countRedactedLines", { count: count(redacted) })}</small>}
                       <LineCounts added={added} removed={gone} />
                       {file.status !== "deleted" && !isSubmodule(file) && !hidden.has(file.path) && review.branch === undefined && (
-                        <IconButton label="Mở tệp" onClick={() => onOpenFile(file.path, file.hunks[0]?.lines.find((line) => line.new_line !== null)?.new_line ?? undefined)}>
+                        <IconButton label={t("openFile")} onClick={() => onOpenFile(file.path, file.hunks[0]?.lines.find((line) => line.new_line !== null)?.new_line ?? undefined)}>
                           <OpenFileIcon />
                         </IconButton>
                       )}

@@ -5,6 +5,7 @@ import { FOLD_STEP, fitsFile, reveal } from "../expandDiff";
 import type { Expansion, FoldEdge } from "../expandDiff";
 import type { DiffFolds } from "../kit";
 import type { ReviewFile } from "./reviewFile";
+import { labels, t } from "../language.ts";
 
 export interface Expansions {
   of: (file: DiffFile) => Expansion | undefined;
@@ -12,7 +13,6 @@ export interface Expansions {
   problem?: string;
 }
 
-const CHANGED = "Tệp vừa đổi sau khi đọc diff, hãy đọc lại";
 
 export function useExpansions(worktree: string | undefined): Expansions {
   const [known, setKnown] = useState<{ all: WeakMap<DiffFile, Expansion> }>({ all: new WeakMap() });
@@ -23,7 +23,7 @@ export function useExpansions(worktree: string | undefined): Expansions {
     if (worktree === undefined) return;
     const read = async (): Promise<Expansion> => {
       const { lines } = (await readVersion(worktree, file.path, version)).data;
-      if (!fitsFile(file, lines)) throw new Error(CHANGED);
+      if (!fitsFile(file, lines)) throw new Error(t("fileChangedAfterTheDiffWas"));
       return { lines, opened: new Set() };
     };
     const before = known.all.get(file);
@@ -36,11 +36,11 @@ export function useExpansions(worktree: string | undefined): Expansions {
   return useMemo(() => ({ of, open, problem }), [of, open, problem]);
 }
 
-const EDGES = { up: "phía trên", down: "phía dưới", all: "đang ẩn" };
+const EDGES = labels({ up: "above", down: "below", all: "hiddenUseExpansions" });
 
 export const foldsOf = ({ source, hidden }: Pick<ReviewFile, "source" | "hidden">, version: FileVersion, expansions: Expansions): DiffFolds => ({
   hidden,
   step: FOLD_STEP,
-  label: (lines, edge) => `Xem ${lines} dòng ${EDGES[edge]}`,
+  label: (lines, edge) => t("showCountLinesEdge", { count: lines, edge: EDGES[edge] }),
   onOpen: (fold, edge) => expansions.open(source, version, fold, edge),
 });

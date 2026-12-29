@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 use std::path::{Path, PathBuf};
 use std::thread;
 
@@ -13,6 +12,7 @@ use crate::agent_launch::{Family, Launch, McpDelivery, Review, readable};
 use crate::agent_mcp_config::plan_removal;
 use crate::agent_mcp_config::{OwnServer, OwnServers, read_family, read_own_servers, shown_path};
 use crate::agents::AgentDefinition;
+use crate::language::Language;
 use crate::mcp_check::{McpCheck, McpState, check};
 use crate::mcp_connection::{ConnectionKind, McpConnection, ShownConnection};
 use crate::mcp_delivery::{
@@ -281,43 +281,48 @@ pub struct McpReview {
 }
 
 impl Review for McpReview {
-    fn title(&self) -> String {
+    fn title(&self, language: Language) -> String {
         let names: Vec<&str> = self
             .servers
             .iter()
             .map(|server| server.name.as_str())
             .collect();
-        format!("Thêm server MCP {}?", names.join(", "))
+        let names = names.join(", ");
+        let kind = language.pick("Add MCP server", "Thêm server MCP");
+        format!("{kind} {names}?")
+    }
+
+    fn text(&self, language: Language) -> String {
+        let servers: Vec<String> = self
+            .servers
+            .iter()
+            .map(|server| {
+                let shown = server.connection.shown();
+                let label = match shown.kind {
+                    ConnectionKind::Command => language.pick("Run command", "Chạy lệnh"),
+                    ConnectionKind::Url => language.pick("Connect to", "Kết nối tới"),
+                };
+                let mut lines = vec![format!("{label}: {}", shown.text)];
+                for (label, values) in [
+                    (
+                        language.pick("Environment variables", "Biến môi trường"),
+                        &server.environment,
+                    ),
+                    ("Header", &server.headers),
+                ] {
+                    if !values.is_empty() {
+                        let names: Vec<String> = values.keys().cloned().collect();
+                        lines.push(format!("{label}: {}", readable(&names)));
+                    }
+                }
+                lines.join("\n")
+            })
+            .collect();
+        servers.join("\n\n")
     }
 
     fn is_unrestricted(&self) -> bool {
         false
-    }
-}
-
-impl fmt::Display for McpReview {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (index, server) in self.servers.iter().enumerate() {
-            if index > 0 {
-                formatter.write_str("\n\n")?;
-            }
-            let shown = server.connection.shown();
-            let label = match shown.kind {
-                ConnectionKind::Command => "Chạy lệnh",
-                ConnectionKind::Url => "Kết nối tới",
-            };
-            write!(formatter, "{label}: {}", shown.text)?;
-            for (label, values) in [
-                ("Biến môi trường", &server.environment),
-                ("Header", &server.headers),
-            ] {
-                if !values.is_empty() {
-                    let names: Vec<String> = values.keys().cloned().collect();
-                    write!(formatter, "\n{label}: {}", readable(&names))?;
-                }
-            }
-        }
-        Ok(())
     }
 }
 

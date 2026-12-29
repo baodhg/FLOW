@@ -1,7 +1,9 @@
-export const count = (value: number) => value.toLocaleString("vi-VN");
+import { currentLocale, t } from "./language.ts";
+
+export const count = (value: number) => value.toLocaleString(currentLocale());
 
 const decimal = (value: number, digits: number) =>
-  value.toLocaleString("vi-VN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  value.toLocaleString(currentLocale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 export interface Quantity {
   value: string;
@@ -36,11 +38,11 @@ export const joined = ({ value, unit }: Quantity) => (unit === "%" ? `${value}%`
 
 export function shortAge(at: number, now = Date.now()): string {
   const minutes = Math.floor((now - at) / 60_000);
-  if (minutes < 1) return "vừa";
+  if (minutes < 1) return t("now");
   if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}h`;
   return `${Math.floor(hours / 24)}d`;
 }
 
-export const exactTime = (at: number) => new Date(at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
+export const exactTime = (at: number) => new Date(at).toLocaleString(currentLocale(), { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });

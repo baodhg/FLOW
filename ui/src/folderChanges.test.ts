@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { changedRows } from "./folderChanges.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 const sessions = [
   { id: 1, name: "claude" },

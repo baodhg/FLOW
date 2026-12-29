@@ -7,12 +7,13 @@ import { isStale, requestText } from "../review";
 import { removeComment, restoreComment, saveDraft } from "../reviewNotes";
 import { CommentCard, RemovedCard } from "./ReviewComments";
 import { useReview } from "./ReviewContext";
+import { t } from "../language";
 
 const DELIVERED_MS = 2000;
 const CHECKS: { value: ReviewProgress["checks"]; label: string; icon: ReactNode }[] = [
-  { value: "unknown", label: "Chưa rõ", icon: <StatusIcon state="idle" /> },
-  { value: "passed", label: "Đạt", icon: <StatusIcon state="done" /> },
-  { value: "failed", label: "Không đạt", icon: <StatusIcon state="failed" /> },
+  { value: "unknown", get label() { return t("unknown"); }, icon: <StatusIcon state="idle" /> },
+  { value: "passed", get label() { return t("passed"); }, icon: <StatusIcon state="done" /> },
+  { value: "failed", get label() { return t("failedCommentsPanel"); }, icon: <StatusIcon state="failed" /> },
 ];
 
 interface CommentsPanelProps {
@@ -42,7 +43,7 @@ export function CommentsPanel({ progress, onProgress, onCompose, onShow }: Comme
       setProblem(undefined);
     } catch (reason) {
       const cause = reason instanceof Error ? reason.message : ((reason as { error?: { message?: string } })?.error?.message ?? String(reason));
-      setProblem(`Chưa chép được: ${cause}`);
+      setProblem(t("cannotCopyCause", { cause }));
     }
   };
   const paths = [...new Set(comments.map(({ path }) => path))];
@@ -52,21 +53,21 @@ export function CommentsPanel({ progress, onProgress, onCompose, onShow }: Comme
 
   return (
     <Pane
-      title="Nhận xét"
+      title={t("comments")}
       bar={
         <div className="ws-panel-bar">
           <BranchIcon />
-          <b data-tip-overflow="">{title ?? "Nhận xét"}</b>
+          <b data-tip-overflow="">{title ?? t("comments")}</b>
         </div>
       }
     >
-      <fieldset className="aw-review" aria-label="Nghiệm thu diff" disabled={!canReview} data-tip={canReview ? undefined : "Cần diff so với nhánh gốc đã đọc xong"} data-tip-side="left">
-        <SegmentedControl label="Kết quả kiểm tra" value={checks} onChange={(value) => onProgress({ ...progress, checks: value, approved: false })} options={CHECKS} />
-        <textarea aria-label="Lệnh và kết quả" rows={2} value={isWhole ? progress.evidence : ""} placeholder="npm test: 120 passed" onChange={(event) => onProgress({ ...progress, evidence: event.target.value, approved: false })} />
+      <fieldset className="aw-review" aria-label={t("diffReview")} disabled={!canReview} data-tip={canReview ? undefined : t("needsAFullyReadDiffAgainst")} data-tip-side="left">
+        <SegmentedControl label={t("checkResult")} value={checks} onChange={(value) => onProgress({ ...progress, checks: value, approved: false })} options={CHECKS} />
+        <textarea aria-label={t("commandAndResult")} rows={2} value={isWhole ? progress.evidence : ""} placeholder="npm test: 120 passed" onChange={(event) => onProgress({ ...progress, evidence: event.target.value, approved: false })} />
         <div className="aw-approval">
-          <b id="aw-approval">Đã duyệt diff</b>
-          {checks !== "unknown" && !progress.evidence.trim() && <span className="rv-warn" data-tip="Chưa ghi lệnh và kết quả">Thiếu bằng chứng</span>}
-          {progress.sentAt !== undefined && <time className="ws-time" data-tip={`Đã gửi nhận xét ${exactTime(progress.sentAt)}`}><SendIcon />{shortAge(progress.sentAt)}</time>}
+          <b id="aw-approval">{t("diffApproved")}</b>
+          {checks !== "unknown" && !progress.evidence.trim() && <span className="rv-warn" data-tip={t("noCommandAndResultRecorded")}>{t("missingEvidence")}</span>}
+          {progress.sentAt !== undefined && <time className="ws-time" data-tip={t("commentsSentTime", { time: exactTime(progress.sentAt) })}><SendIcon />{shortAge(progress.sentAt)}</time>}
           <Switch labelledBy="aw-approval" checked={isWhole && progress.approved} disabled={!canReview} onChange={(approved) => onProgress({ ...progress, approved })} />
         </div>
       </fieldset>
@@ -98,7 +99,7 @@ export function CommentsPanel({ progress, onProgress, onCompose, onShow }: Comme
               ))}
           </section>
         ))}
-        {comments.length === 0 && !removed && <p className="ws-none">Chưa có nhận xét</p>}
+        {comments.length === 0 && !removed && <p className="ws-none">{t("noComments")}</p>}
       </div>
       {problem && (
         <p className="ws-problem" role="alert">
@@ -108,7 +109,7 @@ export function CommentsPanel({ progress, onProgress, onCompose, onShow }: Comme
       )}
       <footer className="ws-panel-foot" aria-live="polite">
         <Button icon={done === "copied" ? <CheckIcon /> : <CopyIcon />} disabled={comments.length === 0} onClick={() => void deliver()}>
-          {done === "copied" ? "Đã chép" : "Chép yêu cầu"}
+          {done === "copied" ? t("copied") : t("copyRequest")}
         </Button>
         <span>
           <Button icon={<SendIcon />} variant="primary" disabled={comments.length === 0 || !choice || !report || diff.isBusy || !!diff.failure} onClick={() => choice && onCompose({
@@ -117,7 +118,7 @@ export function CommentsPanel({ progress, onProgress, onCompose, onShow }: Comme
             attachments: [],
             onSent: () => onProgress({ ...progress, approved: false, checks: "unknown", evidence: "", sentAt: Date.now() }),
           })}>
-            Xem trước và gửi
+            {t("previewAndSend")}
           </Button>
         </span>
       </footer>

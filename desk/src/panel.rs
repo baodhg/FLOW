@@ -11,13 +11,14 @@ use tauri::{
     WebviewWindowBuilder, WindowEvent,
 };
 
+use crate::language::Language;
 use crate::menu_bar;
 use crate::monitor::{Monitor, held};
 use crate::settings::SettingsFile;
 use crate::window::confine;
 
 const LABEL: &str = "resources";
-const TITLE: &str = "FLOW · Tài nguyên";
+const TITLES: [&str; 2] = ["FLOW · Resources", "FLOW · Tài nguyên"];
 const WIDTH: f64 = 356.0;
 const HEIGHT: f64 = 488.0;
 const GAP: f64 = 6.0;
@@ -82,7 +83,7 @@ pub fn toggle<R: Runtime>(app: &AppHandle<R>, anchor: Rect, tab: Tab) -> tauri::
         .state::<SettingsFile>()
         .interface()
         .unwrap_or_else(|error| {
-            eprintln!("cannot read the theme for the resource panel: {error}");
+            eprintln!("cannot read the look for the resource panel: {error}");
             Map::new()
         });
     let window = confine(WebviewWindowBuilder::new(
@@ -90,7 +91,7 @@ pub fn toggle<R: Runtime>(app: &AppHandle<R>, anchor: Rect, tab: Tab) -> tauri::
         LABEL,
         WebviewUrl::App(page(tab, &look).into()),
     ))
-    .title(TITLE)
+    .title(Language::chosen_in(&look).pick(TITLES[0], TITLES[1]))
     .title_bar_style(TitleBarStyle::Overlay)
     .hidden_title(true)
     .inner_size(WIDTH, HEIGHT)
@@ -117,6 +118,9 @@ fn page(tab: Tab, look: &Map<String, Value>) -> String {
     }
     if chosen("appearance.motion") == Some("reduce") {
         query.push("motion=reduce".to_owned());
+    }
+    if Language::chosen_in(look) == Language::Vietnamese {
+        query.push("language=vi".to_owned());
     }
     let mark = if query.is_empty() { "" } else { "?" };
     format!("resources.html{mark}{}#{}", query.join("&"), tab.name())
@@ -160,7 +164,7 @@ fn dress() {
         return;
     };
     for window in NSApplication::sharedApplication(thread).windows() {
-        if window.title().to_string() != TITLE {
+        if !TITLES.contains(&window.title().to_string().as_str()) {
             continue;
         }
         window.setCollectionBehavior(
@@ -234,5 +238,22 @@ mod tests {
         assert_eq!(beside(800.0, screen), 622.0);
         assert_eq!(beside(1500.0, screen), 1512.0 - WIDTH - GAP);
         assert_eq!(beside(10.0, screen), GAP);
+    }
+
+    #[test]
+    fn bảng_mở_theo_nền_và_ngôn_ngữ_đã_chọn() {
+        let look = |settings: Value| Map::from_iter([("settings".to_owned(), settings)]);
+        assert_eq!(page(Tab::Cpu, &Map::new()), "resources.html#cpu");
+        assert_eq!(
+            page(
+                Tab::Memory,
+                &look(
+                    serde_json::json!({ "appearance.theme": "dark", "appearance.language": "vi" })
+                )
+            ),
+            "resources.html?theme=dark&language=vi#memory"
+        );
+        let unknown = look(serde_json::json!({ "appearance.language": "fr" }));
+        assert_eq!(page(Tab::Cpu, &unknown), "resources.html#cpu");
     }
 }

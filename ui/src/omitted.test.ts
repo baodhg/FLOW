@@ -3,6 +3,9 @@ import { test } from "node:test";
 import type { DiffFile, DiffReport } from "./core.ts";
 import { entriesOf, isSecret } from "./localChanges.ts";
 import { isLoadable, omittedTag, omittedTip, withLoaded } from "./omitted.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 test("tệp ẩn diff ghi bằng thuật ngữ dev, phân biệt lockfile với minified", () => {
   const tag = (path: string, reason: string) => [omittedTag({ path, reason }), omittedTip({ path, reason })];

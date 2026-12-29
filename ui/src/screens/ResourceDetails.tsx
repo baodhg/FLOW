@@ -11,26 +11,27 @@ import type { TrendArea } from "../kit/TrendChart";
 import type { Series } from "../kit/trend";
 import { FailureNotice } from "./FailureNotice";
 import { useResourceApps } from "./useResources";
+import { currentLocale, labels, t } from "../language";
 
 export type ResourceMetric = Metric | "swap" | "gpu" | "disk";
 type Chart = (label: string, areas: TrendArea[], range: [number, number], limitLabel: string, cadence?: number) => ReactNode;
 
 export const SLOTS = 60;
 export const MISSING = "—";
-const CORE_LABELS = { efficiency: "Tiết kiệm", performance: "Hiệu năng", super: "Siêu" };
-const PRESSURE_LABELS = { normal: "Bình thường", warning: "Căng", critical: "Nguy cấp" };
-const SPAN_STARTS: Record<number, string> = { 120: "2 phút trước", 900: "15 phút trước", 3600: "1 giờ trước", 86400: "24 giờ trước" };
+const CORE_LABELS = labels({ efficiency: "lowPower", performance: "performance", super: "super" });
+const PRESSURE_LABELS = labels({ normal: "normal", warning: "elevated", critical: "critical" });
+const SPAN_STARTS: Record<number, string> = labels({ 120: "n2MinutesAgo", 900: "n15MinutesAgo", 3600: "n1HourAgo", 86400: "n24HoursAgo" });
 
 const text = (quantity: Quantity | undefined) => (quantity ? joined(quantity) : MISSING);
 const zeros = (series: Series): Series => series.map(() => 0);
-const decimalText = (value: number) => value.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const durationText = (seconds: number) => (seconds < 60 ? `${seconds} giây` : `${seconds / 60} phút`);
-const clock = (at: number) => new Date(at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
-const ageText = (age: number, newestAt: number | null) => (age < 120 || newestAt === null ? `${Math.round(age)} giây trước` : clock(newestAt - 1000 * age));
+const decimalText = (value: number) => value.toLocaleString(currentLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const durationText = (seconds: number) => (seconds < 60 ? t("countSeconds", { count: seconds }) : t("countMinutes", { count: seconds / 60 }));
+const clock = (at: number) => new Date(at).toLocaleTimeString(currentLocale(), { hour: "2-digit", minute: "2-digit" });
+const ageText = (age: number, newestAt: number | null) => (age < 120 || newestAt === null ? t("countSecondsAgo", { count: Math.round(age) }) : clock(newestAt - 1000 * age));
 
 function uptimeText(bootedAt: number): string {
   const hours = Math.max(0, Math.floor((Date.now() / 1000 - bootedAt) / 3600));
-  return hours < 24 ? `${hours} giờ` : `${Math.floor(hours / 24)} ngày ${hours % 24} giờ`;
+  return hours < 24 ? t("countHours", { count: hours }) : t("daysDaysHoursHours", { days: Math.floor(hours / 24), hours: hours % 24 });
 }
 
 export function latest<T>(samples: ResourceSample[], sample: ResourceSample, part: (sample: ResourceSample) => T | null): T | null {
@@ -38,7 +39,7 @@ export function latest<T>(samples: ResourceSample[], sample: ResourceSample, par
   return part(sample) ?? (index > 0 ? part(samples[index - 1]!) : null);
 }
 
-export const METRIC_LABELS: Record<ResourceMetric, string> = { cpu: "CPU", memory: "RAM", swap: "Swap", gpu: "GPU", disk: "Ổ đĩa", network: "Mạng" };
+export const METRIC_LABELS: Record<ResourceMetric, string> = { cpu: "CPU", memory: "RAM", swap: "Swap", gpu: "GPU", get disk() { return t("disk"); }, get network() { return t("network"); } };
 
 export function metricValues(samples: ResourceSample[]): Record<ResourceMetric, string> {
   const now = samples.at(-1);
@@ -63,7 +64,7 @@ export function ResourceDetails({ metric, data, isLive = false }: { metric: Reso
   const selected = selectedAge === null ? null : index;
   const newest = samples.at(-1)!.age_seconds;
   const ages = samples.map(({ age_seconds }) => age_seconds - newest);
-  const pointLabel = selected === null || index === samples.length - 1 ? "Bây giờ" : ageText(ages[index]!, data.newest_at);
+  const pointLabel = selected === null || index === samples.length - 1 ? t("nowResourceDetails") : ageText(ages[index]!, data.newest_at);
   const chart: Chart = (label, areas, range, limitLabel, cadence = data.interval_seconds) =>
     isLive ? (
       <LiveChart
@@ -76,7 +77,7 @@ export function ResourceDetails({ metric, data, isLive = false }: { metric: Reso
         step={Math.max(cadence, data.step_seconds)}
         limitLabel={limitLabel}
         startLabel={SPAN_STARTS[data.span_seconds] ?? ""}
-        stepLabel={data.step_seconds > data.interval_seconds ? `Trung bình ${durationText(data.step_seconds)}` : undefined}
+        stepLabel={data.step_seconds > data.interval_seconds ? t("durationAverage", { duration: durationText(data.step_seconds) }) : undefined}
         pointLabel={pointLabel}
         selected={selected}
         onSelect={(next) => setSelectedAge(next === null ? null : samples.length - 1 - next)}
@@ -88,7 +89,7 @@ export function ResourceDetails({ metric, data, isLive = false }: { metric: Reso
         range={range}
         slots={SLOTS}
         limitLabel={limitLabel}
-        startLabel={`${(SLOTS - 1) * data.interval_seconds} giây trước`}
+        startLabel={t("countSecondsAgoResourceDetails", { count: (SLOTS - 1) * data.interval_seconds })}
         pointLabel={pointLabel}
         selected={selected}
         onSelect={(next) => setSelectedAge(next === null ? null : samples.length - 1 - next)}
@@ -118,11 +119,11 @@ function CpuDetails({ data, sample, chart }: DetailsProps) {
     <>
       <header>
         <Big quantity={cpu ? percent(cpu.user + cpu.system) : undefined} />
-        <Fact tone="soft" label="Người dùng" value={text(cpu ? percent(cpu.user) : undefined)} />
-        <Fact tone="strong" label="Hệ thống" value={text(cpu ? percent(cpu.system) : undefined)} />
+        <Fact tone="soft" label={t("user")} value={text(cpu ? percent(cpu.user) : undefined)} />
+        <Fact tone="strong" label={t("system")} value={text(cpu ? percent(cpu.system) : undefined)} />
       </header>
       {chart(
-        "Tải CPU",
+        t("cpuLoad"),
         [
           { from: system, to: total, tone: "soft" },
           { from: zeros(system), to: system, tone: "strong" },
@@ -146,7 +147,7 @@ function CpuDetails({ data, sample, chart }: DetailsProps) {
                 <p>
                   <span>
                     <i />
-                    {kind ? CORE_LABELS[kind] : "Các nhân"}
+                    {kind ? CORE_LABELS[kind] : t("cores")}
                   </span>
                   <b>{joined(percent(loads.reduce((sum, value) => sum + value, 0) / loads.length))}</b>
                 </p>
@@ -157,8 +158,8 @@ function CpuDetails({ data, sample, chart }: DetailsProps) {
       )}
       <Facts
         rows={[
-          ["Tải 1, 5, 15 phút", data.facts.load?.map((value) => decimalText(value)).join(" · ")],
-          ["Bật máy", data.facts.booted_at === null ? undefined : uptimeText(data.facts.booted_at)],
+          [t("load1515Minutes"), data.facts.load?.map((value) => decimalText(value)).join(" · ")],
+          [t("uptime"), data.facts.booted_at === null ? undefined : uptimeText(data.facts.booted_at)],
         ]}
       />
       <Apps metric="cpu" unit="CPU" format={(value) => joined(percent(value, 1))} />
@@ -172,10 +173,10 @@ function MemoryDetails({ data, sample, chart, hasSwap }: DetailsProps & { hasSwa
   const total = memory?.total ?? 1;
   const parts = memory
     ? [
-        { label: "Ứng dụng", bytes: memory.app, tone: "strong" },
-        { label: "Hệ thống giữ", bytes: memory.wired, tone: "soft" },
-        { label: "Đã nén", bytes: memory.compressed, tone: "pale" },
-        { label: "Còn lại", bytes: Math.max(0, memory.total - memory.used), tone: "empty" },
+        { label: t("apps"), bytes: memory.app, tone: "strong" },
+        { label: t("wired"), bytes: memory.wired, tone: "soft" },
+        { label: t("compressed"), bytes: memory.compressed, tone: "pale" },
+        { label: t("remaining"), bytes: Math.max(0, memory.total - memory.used), tone: "empty" },
       ]
     : [];
   return (
@@ -185,7 +186,7 @@ function MemoryDetails({ data, sample, chart, hasSwap }: DetailsProps & { hasSwa
         {hasSwap && <Fact label="Swap" value={text(memory?.swap ? memorySize(memory.swap.used) : undefined)} />}
         <PressureFact pressure={data.pressure} />
       </header>
-      {chart("RAM đang dùng", [{ from: zeros(used), to: used, tone: "wash" }], [0, total], memory ? joined(memorySize(total)).replace(",0", "") : "")}
+      {chart(t("ramInUse"), [{ from: zeros(used), to: used, tone: "wash" }], [0, total], memory ? joined(memorySize(total)).replace(",0", "") : "")}
       <div className="resource-parts" aria-hidden="true">
         {parts.map((part) => (
           <u key={part.label} data-tone={part.tone} style={{ flex: part.bytes }} />
@@ -215,10 +216,10 @@ function SwapDetails({ data, sample, chart }: DetailsProps) {
     <>
       <header>
         <Big quantity={swap ? memorySize(swap.used) : undefined} suffix={swap ? `/ ${joined(memorySize(swap.total)).replace(",0", "")}` : undefined} />
-        <Fact label="Đã nén" value={text(sample.memory ? memorySize(sample.memory.compressed) : undefined)} />
+        <Fact label={t("compressed")} value={text(sample.memory ? memorySize(sample.memory.compressed) : undefined)} />
         <PressureFact pressure={data.pressure} />
       </header>
-      {chart("Swap đang dùng", [{ from: zeros(used), to: used, tone: "wash" }], [0, limit], joined(memorySize(limit)).replace(",0", ""))}
+      {chart(t("swapInUse"), [{ from: zeros(used), to: used, tone: "wash" }], [0, limit], joined(memorySize(limit)).replace(",0", ""))}
     </>
   );
 }
@@ -230,9 +231,9 @@ function GpuDetails({ data, sample, chart }: DetailsProps) {
     <>
       <header>
         <Big quantity={gpu ? percent(gpu.load) : undefined} />
-        <Fact label="Bộ nhớ GPU" value={text(gpu ? memorySize(gpu.memory) : undefined)} />
+        <Fact label={t("gpuMemory")} value={text(gpu ? memorySize(gpu.memory) : undefined)} />
       </header>
-      {chart("Tải GPU", [{ from: zeros(load), to: load, tone: "wash" }], [0, 100], "100%", 2 * data.interval_seconds)}
+      {chart(t("gpuLoad"), [{ from: zeros(load), to: load, tone: "wash" }], [0, 100], "100%", 2 * data.interval_seconds)}
     </>
   );
 }
@@ -243,7 +244,7 @@ function DiskDetails({ data, sample, chart }: DetailsProps) {
   const { volume } = data.facts;
   return (
     <>
-      <Flow labels={["Đọc", "Ghi"]} title="Tốc độ ổ đĩa" rates={rates} now={disk && { up: disk.read, down: disk.written }} chart={chart} cadence={2 * data.interval_seconds} />
+      <Flow labels={[t("read"), t("write")]} title={t("diskSpeed")} rates={rates} now={disk && { up: disk.read, down: disk.written }} chart={chart} cadence={2 * data.interval_seconds} />
       {volume && (
         <>
           <div className="resource-parts" aria-hidden="true">
@@ -252,9 +253,9 @@ function DiskDetails({ data, sample, chart }: DetailsProps) {
           </div>
           <Facts
             rows={[
-              ["Đã dùng", joined(diskSize(volume.total - volume.free))],
-              ["Còn trống", joined(diskSize(volume.free))],
-              ["Tổng", joined(diskSize(volume.total))],
+              [t("used"), joined(diskSize(volume.total - volume.free))],
+              [t("free"), joined(diskSize(volume.free))],
+              [t("total"), joined(diskSize(volume.total))],
             ]}
           />
         </>
@@ -268,7 +269,7 @@ function NetworkDetails({ data, sample, chart }: DetailsProps) {
   const now = sample.network;
   return (
     <>
-      <Flow labels={["↑ Tải lên", "↓ Tải xuống"]} title="Tốc độ mạng" rates={rates} now={now && { up: now.sent, down: now.received }} chart={chart} />
+      <Flow labels={[t("upload"), t("download")]} title={t("networkSpeed")} rates={rates} now={now && { up: now.sent, down: now.received }} chart={chart} />
       <Apps metric="network" unit="" format={(value) => joined(transferRate(value))} />
     </>
   );
@@ -326,7 +327,7 @@ function Facts({ rows }: { rows: [string, string | undefined][] }) {
 function PressureFact({ pressure }: { pressure: Resources["pressure"] }) {
   return (
     <div className="resource-fact">
-      Áp lực
+      {t("pressure")}
       <b>
         {pressure && pressure !== "normal" && <i className="resource-warning" />}
         {pressure ? PRESSURE_LABELS[pressure] : MISSING}
@@ -360,14 +361,14 @@ function Apps({ metric, unit, format }: { metric: Metric; unit: string; format: 
   const { data, failure } = useResourceApps(metric);
   const [opened, setOpened] = useState<string[]>([]);
   const list = useReorder<HTMLDivElement>(data?.apps.map(({ name }) => name).join("\n") ?? "");
-  if (failure) return <FailureNotice title="Chưa đọc được danh sách ứng dụng" failure={failure} />;
+  if (failure) return <FailureNotice title={t("cannotReadTheAppList")} failure={failure} />;
   const peak = data?.apps[0]?.value || 1;
   const toggle = (name: string) => setOpened(opened.includes(name) ? opened.filter((item) => item !== name) : [...opened, name]);
   return (
     <>
       <div className="resource-list-head">
         <span>
-          Ứng dụng{data && !data.measuring && data.total > data.apps.length ? ` ${data.apps.length}/${data.total}` : ""}
+          {t("apps")}{data && !data.measuring && data.total > data.apps.length ? ` ${data.apps.length}/${data.total}` : ""}
         </span>
         {metric === "network" ? (
           <>
@@ -380,9 +381,9 @@ function Apps({ metric, unit, format }: { metric: Metric; unit: string; format: 
       </div>
       <div className="resource-list" ref={list}>
         {!data || data.measuring ? (
-          <p className="fl-note">Đang đo…</p>
+          <p className="fl-note">{t("measuring")}</p>
         ) : data.apps.length === 0 ? (
-          <p className="fl-note">Không có ứng dụng nào đang truyền dữ liệu.</p>
+          <p className="fl-note">{t("noAppIsTransferringData")}</p>
         ) : (
           data.apps.map((app) => (
             <AppRow key={app.name} app={app} share={app.value / peak} format={format} isOpen={opened.includes(app.name)} onToggle={() => toggle(app.name)} />
@@ -420,7 +421,7 @@ function AppRow({ app, share, format, isOpen, onToggle }: { app: AppUsage; share
             <b>{format(member.value)}</b>
           </div>
         ))}
-      {isOpen && hidden > 0 && <div className="resource-row resource-member">và {hidden} tiến trình khác</div>}
+      {isOpen && hidden > 0 && <div className="resource-row resource-member">{t("andCountMoreProcesses", { count: hidden })}</div>}
     </>
   );
 }

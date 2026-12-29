@@ -3,6 +3,7 @@ import { failureReason, readImage } from "../core";
 import type { FileVersion, ShownImage } from "../core";
 import { count, fileSize } from "../format";
 import { useAnswer } from "./useReview";
+import { t } from "../language";
 import "./imageDiff.css";
 
 interface Props {
@@ -17,8 +18,8 @@ interface Props {
 export function ImageDiff({ isSplit, before, after, ...side }: Props) {
   return (
     <div className="im-diff" data-split={isSplit || undefined}>
-      <Side {...side} label="Trước" at={before} />
-      <Side {...side} label="Sau" at={after} />
+      <Side {...side} label={t("before")} at={before} />
+      <Side {...side} label={t("after")} at={after} />
     </div>
   );
 }
@@ -54,14 +55,14 @@ function Side({ worktree, path, label, at, version }: { worktree: string; path: 
   }, [image]);
   const shown = image && drawn?.image === image ? drawn : undefined;
   const size = image && fileSize(image.bytes);
-  const problem = failure ? failureReason(failure) : image === null ? "Không có tệp" : shown && !shown.size ? "Không giải mã được ảnh" : undefined;
+  const problem = failure ? failureReason(failure) : image === null ? t("noFile") : shown && !shown.size ? t("cannotDecodeTheImage") : undefined;
   return (
     <figure aria-label={label} aria-busy={!problem && !shown}>
       <figcaption>
         <b>{label}</b>
         {shown?.size && <span>{count(shown.size.width)} × {count(shown.size.height)}</span>}
         {size && <span>{size.value} {size.unit}</span>}
-        {image?.media_type === "image/gif" && <span>Khung đầu</span>}
+        {image?.media_type === "image/gif" && <span>{t("firstFrame")}</span>}
       </figcaption>
       {problem ? <p role={image === null ? undefined : "alert"}>{problem}</p> : <div><canvas ref={canvas} role="img" aria-label={`${path}, ${label.toLowerCase()}`} hidden={!shown} /></div>}
     </figure>

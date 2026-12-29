@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::agents::AgentDefinition;
+use crate::language::Language;
 use crate::search_path::SearchPath;
 
 mod adapter;
@@ -559,16 +560,19 @@ fn is_hidden(character: char) -> bool {
         )
 }
 
-pub trait Review: fmt::Display {
-    fn confirmation_label(&self) -> Option<&'static str> {
-        None
+pub trait Review {
+    fn confirmation_label(&self, language: Language) -> &'static str {
+        language.pick("Save", "Lưu")
     }
-    fn title(&self) -> String;
+    fn title(&self, language: Language) -> String;
+    fn text(&self, language: Language) -> String;
     fn is_unrestricted(&self) -> bool;
 
     fn check_length(&self) -> Result<()> {
         require(
-            self.to_string().chars().count() <= MAX_REVIEW_CHARACTERS,
+            Language::ALL
+                .iter()
+                .all(|language| self.text(*language).chars().count() <= MAX_REVIEW_CHARACTERS),
             ErrorCode::InvalidArgument,
             || {
                 format!(
@@ -636,69 +640,103 @@ impl Review for LaunchReview {
         self.agents.iter().any(|agent| agent.is_unrestricted)
     }
 
-    fn title(&self) -> String {
+    fn title(&self, language: Language) -> String {
         match self.agents.as_slice() {
-            [agent] => format!(
-                "Lưu cách chạy {}?",
-                readable(std::slice::from_ref(&agent.name))
-            ),
-            _ => "Lưu quyền của mọi agent?".to_owned(),
+            [agent] => {
+                let name = readable(std::slice::from_ref(&agent.name));
+                language.pick(
+                    format!("Save how {name} runs?"),
+                    format!("Lưu cách chạy {name}?"),
+                )
+            }
+            _ => language
+                .pick(
+                    "Save the permission for all agents?",
+                    "Lưu quyền của mọi agent?",
+                )
+                .to_owned(),
         }
+    }
+
+    fn text(&self, language: Language) -> String {
+        if self.agents.is_empty() {
+            return language
+                .pick(
+                    "No agent changes its command.",
+                    "Không agent nào đổi lệnh chạy.",
+                )
+                .to_owned();
+        }
+        let agents: Vec<String> = self
+            .agents
+            .iter()
+            .map(|agent| agent.text(language))
+            .collect();
+        agents.join("\n\n")
     }
 }
 
-impl fmt::Display for LaunchReview {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.agents.is_empty() {
-            return formatter.write_str("Không agent nào đổi lệnh chạy.");
+impl ReviewedAgent {
+    fn text(&self, language: Language) -> String {
+        let mut lines = Vec::new();
+        if self.is_unrestricted {
+            lines.push(
+                language
+                    .pick(
+                        "Full access: runs commands and edits files without asking.",
+                        "Toàn quyền: chạy lệnh và sửa tệp mà không hỏi.",
+                    )
+                    .to_owned(),
+            );
         }
-        for (index, agent) in self.agents.iter().enumerate() {
-            if index > 0 {
-                formatter.write_str("\n\n")?;
-            }
-            if agent.is_unrestricted {
-                formatter.write_str("Toàn quyền: chạy lệnh và sửa tệp mà không hỏi.\n")?;
-            }
-            write!(formatter, "Lệnh: {}", agent.command_line)?;
-            if let Some(config) = &agent.config {
-                write!(formatter, "\nCấu hình: {config}")?;
-            }
-            if agent.is_sandboxed_by_desk {
-                formatter.write_str("\nSandbox do Desk giữ.")?;
-            }
-            if !agent.dropped_arguments.is_empty() {
-                write!(
-                    formatter,
-                    "\nBỏ qua tham số sandbox: {}",
-                    agent.dropped_arguments.join(", ")
-                )?;
-            }
-            if !agent.is_found {
-                formatter.write_str("\nKhông tìm thấy chương trình trong PATH.")?;
-            }
-            if !agent.variables.is_empty() {
-                write!(
-                    formatter,
-                    "\nBiến môi trường: {}",
-                    agent.variables.join(", ")
-                )?;
-            }
-            if !agent.replaced_environment.is_empty() {
-                write!(
-                    formatter,
-                    "\nDesk thay biến: {}",
-                    agent.replaced_environment.join(", ")
-                )?;
-            }
-            if !agent.ignored_project_files.is_empty() {
-                write!(
-                    formatter,
-                    "\nKhông đọc từ repo: {}",
-                    agent.ignored_project_files.join(", ")
-                )?;
+        let mut name = |label: &str, value: &str| lines.push(format!("{label}: {value}"));
+        name(language.pick("Command", "Lệnh"), &self.command_line);
+        if let Some(config) = &self.config {
+            name(language.pick("Configuration", "Cấu hình"), config);
+        }
+        if self.is_sandboxed_by_desk {
+            lines.push(
+                language
+                    .pick("Sandboxed by Desk.", "Sandbox do Desk giữ.")
+                    .to_owned(),
+            );
+        }
+        if !self.dropped_arguments.is_empty() {
+            lines.push(format!(
+                "{}: {}",
+                language.pick("Skipped sandbox arguments", "Bỏ qua tham số sandbox"),
+                self.dropped_arguments.join(", ")
+            ));
+        }
+        if !self.is_found {
+            lines.push(
+                language
+                    .pick(
+                        "Program not found in PATH.",
+                        "Không tìm thấy chương trình trong PATH.",
+                    )
+                    .to_owned(),
+            );
+        }
+        for (label, names) in [
+            (
+                language.pick("Environment variables", "Biến môi trường"),
+                self.variables.join(", "),
+            ),
+            (
+                language.pick("Variables replaced by Desk", "Desk thay biến"),
+                self.replaced_environment.join(", "),
+            ),
+            (
+                language.pick("Not read from the repo", "Không đọc từ repo"),
+                self.ignored_project_files.join(", "),
+            ),
+        ] {
+            if !names.is_empty() {
+                lines.push(format!("{label}: {names}"));
             }
         }
-        Ok(())
+        lines.join("\n")
     }
 }
 

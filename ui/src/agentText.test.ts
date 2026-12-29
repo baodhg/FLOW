@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agentName, takenBranch, agentNote, isCloudProvider, pastedText, providerLabel, runningTime } from "./agentText.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 test("thời gian chạy gọn và luôn thấy hai đơn vị lớn nhất", () => {
   assert.equal(runningTime(8), "0:08");

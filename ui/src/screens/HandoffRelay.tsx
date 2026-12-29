@@ -3,6 +3,7 @@ import { animate } from "motion/mini";
 import type { AgentSession } from "../core";
 import { AgentBrandIcon, CheckIcon, SendIcon } from "../kit";
 import { ProviderMark } from "./AgentParts";
+import { t } from "../language";
 import "./handoff-relay.css";
 
 interface RelayProps {
@@ -85,7 +86,7 @@ export function HandoffRelay({ origin, options, selected, unavailable, locked, t
   return (
     <div className="relay" data-transferring={transferring || undefined}>
       <div className="relay-side">
-        <small>Đang giữ việc</small>
+        <small>{t("holdsTheTask")}</small>
         <div className="relay-card"><AgentLabel agent={origin} /></div>
       </div>
       <div className="relay-lines" aria-hidden="true" style={{ height }}>
@@ -122,8 +123,8 @@ export function HandoffRelay({ origin, options, selected, unavailable, locked, t
         )}
       </div>
       <div className="relay-side">
-        <small>Nơi nhận</small>
-        <div role="radiogroup" aria-label="Agent nhận việc">
+        <small>{t("recipient")}</small>
+        <div role="radiogroup" aria-label={t("assignToAgent")}>
           {options.map((agent, i) => (
             <button
               key={agent.id}

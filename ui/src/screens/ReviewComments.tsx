@@ -3,6 +3,7 @@ import { Button, CheckIcon, CloseIcon, CommentIcon, EditIcon, IconButton, TrashI
 import { lineName, placeName } from "../review";
 import type { ReviewComment } from "../review";
 import type { Draft } from "../reviewNotes";
+import { t } from "../language";
 
 interface DraftCardProps {
   draft: Draft;
@@ -29,8 +30,8 @@ export function DraftCard({ draft, onNote, onSave, onDiscard }: DraftCardProps) 
         ref={field}
         rows={3}
         value={draft.note}
-        aria-label={`Nhận xét ${placeName(draft)}`}
-        placeholder={`Nhận xét dòng ${lineName(draft)}`}
+        aria-label={t("commentOnPlace", { place: placeName(draft) })}
+        placeholder={t("commentOnLineLine", { line: lineName(draft) })}
         onChange={(event) => onNote(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -45,10 +46,10 @@ export function DraftCard({ draft, onNote, onSave, onDiscard }: DraftCardProps) 
       />
       <div className="rv-card-actions">
         <Button type="submit" variant="primary" icon={<CheckIcon />} shortcutLabel="⌘↵" disabled={!draft.note.trim()}>
-          Lưu
+          {t("save")}
         </Button>
         <Button icon={<CloseIcon />} onClick={onDiscard}>
-          Huỷ
+          {t("cancel")}
         </Button>
       </div>
     </form>
@@ -64,16 +65,16 @@ interface CommentCardProps {
 
 export function CommentCard({ comment, isStale, onEdit, onRemove }: CommentCardProps) {
   return (
-    <article className="rv-card" aria-label={`Nhận xét ${placeName(comment)}`}>
+    <article className="rv-card" aria-label={t("commentOnPlace", { place: placeName(comment) })}>
       <header>
         <CommentIcon />
-        {isStale ? <code>{placeName(comment)}</code> : <span>dòng {lineName(comment)}</span>}
-        {isStale && <span className="rv-warn">Dòng đã đổi</span>}
+        {isStale ? <code>{placeName(comment)}</code> : <span>{t("lineLineReviewComments", { line: lineName(comment) })}</span>}
+        {isStale && <span className="rv-warn">{t("lineChanged")}</span>}
         <i />
-        <IconButton label="Sửa nhận xét" onClick={() => onEdit(comment)}>
+        <IconButton label={t("editComment")} onClick={() => onEdit(comment)}>
           <EditIcon />
         </IconButton>
-        <IconButton isDanger label="Xoá nhận xét" onClick={() => onRemove(comment)}>
+        <IconButton isDanger label={t("deleteComment")} onClick={() => onRemove(comment)}>
           <TrashIcon />
         </IconButton>
       </header>
@@ -85,9 +86,9 @@ export function CommentCard({ comment, isStale, onEdit, onRemove }: CommentCardP
 export function RemovedCard({ onRestore }: { onRestore: () => void }) {
   return (
     <div className="rv-card rv-removed" role="status">
-      <span>Đã xoá nhận xét</span>
+      <span>{t("commentDeleted")}</span>
       <Button icon={<UndoIcon />} onClick={onRestore}>
-        Hoàn tác
+        {t("undo")}
       </Button>
     </div>
   );

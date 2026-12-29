@@ -668,3 +668,18 @@ requirements:
       - Model tại máy soạn nội dung commit từ phần đã stage, theo văn phong commit gần đây của repo. Người dùng sửa và tự bấm commit; tệp model chưa đọc hết được nêu tên.
       - "Chưa có: log của check hỏng, thứ tự phụ thuộc giữa các job, PR từ fork, máy chủ khác GitHub."
     evidence: [src/git_write.rs, tests/git_write.rs, src/git_ignore.rs, src/exposed_secrets.rs, tests/git_ignore.rs, src/commit_draft.rs, tests/commit_draft.rs, src/git_branches.rs, tests/git_branches.rs, src/git_conflicts.rs, tests/git_conflicts.rs, ui/src/screens/ConflictView.tsx, ui/src/conflicts.test.ts, src/git_history.rs, tests/git_history.rs, src/pull_requests.rs, tests/pull_requests.rs, ui/src/diffKinds.ts, ui/src/diffKinds.test.ts, ui/src/screens/ImageDiff.tsx, ui/src/pullRequest.ts, ui/src/pullRequest.test.ts, ui/src/screens/PullDialog.tsx, ui/src/screens/PullTalk.tsx, ui/src/screens/pullTalk.test.ts, ui/src/pullWatch.ts, ui/src/pullWatch.test.ts, ui/src/screens/usePullWatch.ts, ui/src/screens/PullWatchSettings.tsx, ui/src/expandDiff.ts, ui/src/expandDiff.test.ts, ui/src/commitGraph.ts, ui/src/commitGraph.test.ts, ui/src/screens/HistoryDialog.tsx, ui/src/screens/BlameColumn.tsx, ui/src/gitBranches.ts, ui/src/gitBranches.test.ts, ui/src/screens/BranchPicker.tsx, desk/tests/workspace.rs, desk/src/git_actions.rs, desk/tests/ipc.rs, ui/src/localChanges.ts, ui/src/localChanges.test.ts, ui/src/diffAuthors.ts, ui/src/screens/LocalChanges.tsx, ui/src/screens/GitHead.tsx, ui/src/screens/GitDialog.tsx, ui/src/screens/ChangeDiff.tsx, ui/src/screens/useOwnCommit.ts, ui/src/screens/ownChanges.ts, ui/src/screens/useFileMenu.tsx, ui/src/contextMenus.ts, ui/src/contextMenus.test.ts, ui/src/omitted.ts, ui/src/omitted.test.ts]
+
+  - id: REQ-050
+    title: Desk mặc định tiếng Anh, chọn được tiếng Việt trong Cài đặt
+    decision: agreed
+    source: "Người dùng ngày 2026-12-29: chuyển mặc định của app sang tiếng Anh, ai muốn tiếng Việt thì đổi trong Cài đặt; cùng ngày duyệt hướng làm. Điều kiện nhận do agent đề xuất"
+    milestone: later
+    delivery: partial
+    acceptance:
+      - Chưa chọn ngôn ngữ, hoặc giá trị đã lưu không dùng được, thì mọi màn, hộp thoại và menu của Desk là tiếng Anh.
+      - Mục Ngôn ngữ đứng đầu module Giao diện, tìm được bằng cả hai thứ tiếng. Đổi là có hiệu lực ngay, không đóng tab hay terminal.
+      - Số, dung lượng, ngày và giờ viết theo ngôn ngữ đang chọn.
+      - Hai ngôn ngữ có cùng số câu và cùng tham số; thiếu câu thì không biên dịch được.
+      - Lỗi của lõi, thuật ngữ Git, nội dung repo và đầu ra của model không bị dịch.
+      - "Chưa có: người dùng nghiệm thu trên Desk macOS."
+    evidence: [ui/src/language.ts, ui/src/language.test.ts, ui/src/locales/en.ts, ui/src/locales/vi.ts, ui/src/screens/settingsLanguage.test.ts, desk/src/language.rs, desk/tests/workspace.rs]

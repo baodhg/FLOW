@@ -1,9 +1,10 @@
 import type { InboxItem, InboxKind, WorktreeChoice } from "./core";
+import { t } from "./language.ts";
 
 export type InboxFilter = "all" | InboxKind;
 
 const MAX_TOASTS = 3;
-const KINDS: Record<InboxKind, string> = { waiting: "Chờ bạn", done: "Xong", failed: "Lỗi", release: "Bản mới" };
+const KINDS: Record<InboxKind, string> = { get waiting() { return t("needsYou"); }, get done() { return t("finished"); }, get failed() { return t("error"); }, get release() { return t("newVersion"); } };
 
 export const kindLabel = (kind: InboxKind): string => KINDS[kind];
 

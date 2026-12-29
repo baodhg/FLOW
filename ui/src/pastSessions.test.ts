@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AgentSession, ConfiguredAgent, PastSession, PastSessionPage } from "./core.ts";
 import { groupByDay, markParts, resumeBlock, runningCopy, skippedTotals, withEarlier } from "./pastSessions.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 const NOW = new Date(2026, 11, 25, 9, 30).getTime();
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();

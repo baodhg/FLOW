@@ -7,6 +7,7 @@ import type { NamedCommand } from "../worktreeCommands";
 import { TerminalOmitted } from "./TerminalOmitted";
 import { TerminalPane } from "./TerminalPane";
 import type { TerminalSession } from "./terminalSession";
+import { t } from "../language";
 
 const ICONS: Record<NamedCommand["state"], StatusIconState> = { running: "current", done: "done", failed: "failed", timed_out: "failed", stopped: "idle" };
 const nothing = () => undefined;
@@ -45,7 +46,7 @@ export function CommandTab({ command, terminal, isCurrent, onChanged }: CommandT
         <TerminalOmitted states={[state]} />
         {command.state === "running" && (
           <Button icon={<StopIcon />} onClick={() => void stop()}>
-            Dừng
+            {t("stop")}
           </Button>
         )}
       </header>

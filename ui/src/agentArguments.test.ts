@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ConfiguredAgent } from "./core.ts";
 import { agentChange, argumentGroups, argumentNotes, environmentNotes, expireAccount, modelChoices, modelNotes, readableArgument, splitArguments, splitVariables, withoutGroup } from "./agentArguments.ts";
+import { setLanguage } from "./language.ts";
+
+setLanguage("vi");
 
 test("tham số gõ vào tách theo cách của shell nhưng không thay biến hay chạy lệnh", () => {
   assert.deepEqual(splitArguments(`--add-dir "/a b" 'c d' e\\ f "" --x="1 2"`), { words: ["--add-dir", "/a b", "c d", "e f", "", "--x=1 2"] });

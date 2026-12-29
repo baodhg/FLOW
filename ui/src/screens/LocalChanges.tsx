@@ -14,8 +14,9 @@ import type { LocalChangesState } from "./useLocalChanges";
 import { useFileMenu } from "./useFileMenu";
 import type { FilePlaces } from "./useFileMenu";
 import "./localChanges.css";
+import { labels, t } from "../language";
 
-const TITLES: Record<ChangeSide, string> = { staged: "Đã stage", unstaged: "Chưa stage" };
+const TITLES: Record<ChangeSide, string> = labels({ staged: "staged", unstaged: "unstaged" });
 
 interface Props {
   state: LocalChangesState;
@@ -48,7 +49,7 @@ export function LocalChanges({ state, opened, onOpen, places, onLeave = () => {}
           <ul>{branches.stashes.map((stash, index) => <StashRow key={stash.commit} name={`stash@{${index}}`} stash={stash} isBusy={state.isBusy} onAct={act} />)}</ul>
         </section>
       )}
-      {data && entries.length === 0 && data.conflicts.length === 0 && <p className="lc-empty">Không có thay đổi chưa commit</p>}
+      {data && entries.length === 0 && data.conflicts.length === 0 && <p className="lc-empty">{t("noUncommittedChanges")}</p>}
     </div>
   );
 }
@@ -86,8 +87,8 @@ function Section({ side, entries, state, opened, onOpen, onOpenFile, menu }: { o
       <div className="lc-title">
         <button type="button" className="rv-group" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><ChevronDownIcon /><b>{TITLES[side]}</b></button>
         {asked === ALL ? <Question onYes={() => discard(droppable)} onNo={() => setAsked(undefined)} /> : <>
-          {!isStaged && <IconButton isDanger label={droppable.length < usual.length ? `Bỏ mọi thay đổi, trừ ${usual.length - droppable.length} submodule` : "Bỏ mọi thay đổi"} disabled={state.isBusy || droppable.length === 0} onClick={() => setAsked(ALL)}><TrashIcon /></IconButton>}
-          <IconButton label={isStaged ? "Bỏ stage tất cả" : secret > 0 ? `Stage tất cả, trừ ${secret} tệp có thể chứa secret` : "Stage tất cả"} disabled={state.isBusy || usual.length === 0} onClick={() => void move(usual.map(wholePick))}>{isStaged ? <MinusIcon /> : <PlusIcon />}</IconButton>
+          {!isStaged && <IconButton isDanger label={droppable.length < usual.length ? t("discardAllChangesExceptCountSubmodules", { count: usual.length - droppable.length }) : t("discardAllChanges")} disabled={state.isBusy || droppable.length === 0} onClick={() => setAsked(ALL)}><TrashIcon /></IconButton>}
+          <IconButton label={isStaged ? t("unstageAll") : secret > 0 ? t("stageAllExceptCountFilesThat", { count: secret }) : t("stageAll")} disabled={state.isBusy || usual.length === 0} onClick={() => void move(usual.map(wholePick))}>{isStaged ? <MinusIcon /> : <PlusIcon />}</IconButton>
           <em>{count(entries.length)}</em>
         </>}
       </div>

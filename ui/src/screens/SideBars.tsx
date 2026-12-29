@@ -1,21 +1,22 @@
 import type { ReactNode } from "react";
 import { AskIcon, CodeSearchIcon, CommentIcon, DiffIcon, FileIcon, IconButton, OverviewIcon, SettingsIcon, WorkspaceIcon } from "../kit";
+import { t } from "../language";
 
 export type View = "workspace" | "overview" | "settings";
 export type RightPanel = "files" | "search" | "ask" | "changes" | "comments";
 
 export const VIEWS: Record<View, { title: string; icon: ReactNode; shortcut: string }> = {
   workspace: { title: "Workspace", icon: <WorkspaceIcon />, shortcut: "⌘1" },
-  overview: { title: "Tổng quan", icon: <OverviewIcon />, shortcut: "⌘2" },
-  settings: { title: "Cài đặt", icon: <SettingsIcon />, shortcut: "⌘," },
+  overview: { get title() { return t("overview"); }, icon: <OverviewIcon />, shortcut: "⌘2" },
+  settings: { get title() { return t("settings"); }, icon: <SettingsIcon />, shortcut: "⌘," },
 };
 
 export const RIGHT_PANELS: Record<RightPanel, { title: string; icon: ReactNode; shortcut: string }> = {
-  files: { title: "Tệp", icon: <FileIcon />, shortcut: "⇧⌘E" },
-  search: { title: "Tìm mã", icon: <CodeSearchIcon />, shortcut: "⇧⌘F" },
-  ask: { title: "Hỏi mã", icon: <AskIcon />, shortcut: "⌃⌘I" },
-  changes: { title: "Thay đổi", icon: <DiffIcon />, shortcut: "⇧⌘R" },
-  comments: { title: "Nhận xét", icon: <CommentIcon />, shortcut: "⇧⌘M" },
+  files: { get title() { return t("files"); }, icon: <FileIcon />, shortcut: "⇧⌘E" },
+  search: { get title() { return t("codeSearch"); }, icon: <CodeSearchIcon />, shortcut: "⇧⌘F" },
+  ask: { get title() { return t("askCode"); }, icon: <AskIcon />, shortcut: "⌃⌘I" },
+  changes: { get title() { return t("changes"); }, icon: <DiffIcon />, shortcut: "⇧⌘R" },
+  comments: { get title() { return t("comments"); }, icon: <CommentIcon />, shortcut: "⇧⌘M" },
 };
 
 export function ActivityRail({ view, onView }: { view: View; onView: (view: View) => void }) {
@@ -25,7 +26,7 @@ export function ActivityRail({ view, onView }: { view: View; onView: (view: View
     </IconButton>
   );
   return (
-    <nav className="ws-rail" aria-label="Các màn">
+    <nav className="ws-rail" aria-label={t("views")}>
       {item("workspace")}
       {item("overview")}
       <i />
@@ -36,7 +37,7 @@ export function ActivityRail({ view, onView }: { view: View; onView: (view: View
 
 export function RightIcons({ shown, comments, onPick, lead }: { shown: RightPanel | undefined; comments: number; onPick: (panel: RightPanel) => void; lead?: ReactNode }) {
   return (
-    <nav className="ws-rail ws-rail-right" aria-label="Các khung bên phải">
+    <nav className="ws-rail ws-rail-right" aria-label={t("rightPanels")}>
       {lead}
       {(Object.keys(RIGHT_PANELS) as RightPanel[]).map((id) => (
         <IconButton key={id} label={RIGHT_PANELS[id].title} shortcut={RIGHT_PANELS[id].shortcut} data-tip-side="left" aria-pressed={id === shown} onClick={() => onPick(id)}>

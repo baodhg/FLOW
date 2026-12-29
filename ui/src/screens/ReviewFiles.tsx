@@ -7,19 +7,20 @@ import { count } from "../format";
 import { omittedTag, omittedTip } from "../omitted";
 import { BranchIcon, ChevronDownIcon, CommentIcon, FileIcon } from "../kit";
 import type { ReviewFile } from "./reviewFile";
+import { t } from "../language";
 
-export const TRUNCATED_TIP = "Tệp chưa hiện nằm trong Không hiện, tệp cuối có thể thiếu dòng";
+export const truncatedTip = () => t("filesNotShownAreUnderHidden");
 const STATUS = {
-  added: { letter: "A", name: "Đã thêm" },
-  modified: { letter: "M", name: "Đã sửa" },
-  deleted: { letter: "D", name: "Đã xoá" },
-  renamed: { letter: "R", name: "Đổi tên" },
-  untracked: { letter: "U", name: "Chưa theo dõi" },
+  added: { letter: "A", get name() { return t("added"); } },
+  modified: { letter: "M", get name() { return t("modified"); } },
+  deleted: { letter: "D", get name() { return t("deleted"); } },
+  renamed: { letter: "R", get name() { return t("renamed"); } },
+  untracked: { letter: "U", get name() { return t("untracked"); } },
 } as const;
 
 export function StatusLetter({ file }: { file: Pick<DiffFile, "status" | "old_path"> }) {
   const { letter, name } = STATUS[file.status];
-  const full = file.old_path ? `${name} từ ${file.old_path}` : name;
+  const full = file.old_path ? t("nameFromOld", { name, old: file.old_path }) : name;
   return (
     <span className="rv-letter" data-status={file.status} data-tip={full} aria-label={full} role="img">
       {letter}
@@ -63,7 +64,7 @@ function BranchList({ label, branches, branch, onBranch }: { label: string; bran
           <button type="button" className="rv-file rv-branch" aria-current={name === branch || undefined} onClick={() => onBranch(name)}>
             <BranchIcon />
             <b data-tip-overflow="">{name}</b>
-            <small>{isNew ? "Mới" : "Đã đổi"}</small>
+            <small>{isNew ? t("new") : t("changed")}</small>
           </button>
         </li>
       ))}
@@ -101,20 +102,20 @@ export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranc
         <section>
           <button type="button" className="rv-group" aria-expanded={showsBranches} onClick={() => setShowsBranches(!showsBranches)}>
             <ChevronDownIcon />
-            <b>Nhánh</b>
+            <b>{t("branches")}</b>
             <em>{count(branches.passed.length)}</em>
           </button>
           {showsBranches && (
             <>
-              <BranchList label="Nhánh cây này đã đi qua" branches={branches.passed} branch={branch} onBranch={onBranch} />
+              <BranchList label={t("branchesThisWorktreeHasBeenOn")} branches={branches.passed} branch={branch} onBranch={onBranch} />
               {branches.others.length > 0 && (
-                <button type="button" className="rv-group rv-others" aria-expanded={showsOthers} data-tip="Nhánh mới hoặc đã đổi mà cây này chưa đi qua" onClick={() => setShowsOthers(!showsOthers)}>
+                <button type="button" className="rv-group rv-others" aria-expanded={showsOthers} data-tip={t("newOrChangedBranchesThisWorktree")} onClick={() => setShowsOthers(!showsOthers)}>
                   <ChevronDownIcon />
-                  <b>Khác</b>
+                  <b>{t("other")}</b>
                   <em>{count(branches.others.length)}</em>
                 </button>
               )}
-              {showsOthers && <BranchList label="Nhánh khác mới hoặc đã đổi" branches={branches.others} branch={branch} onBranch={onBranch} />}
+              {showsOthers && <BranchList label={t("otherNewOrChangedBranches")} branches={branches.others} branch={branch} onBranch={onBranch} />}
             </>
           )}
         </section>
@@ -122,14 +123,14 @@ export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranc
       {total > 0 && lead && (
         <button type="button" className="rv-group" aria-expanded={showsFiles} onClick={() => setShowsFiles(!showsFiles)}>
           <ChevronDownIcon />
-          <b>So với {base}</b>
-          {isTruncated && <span className="rv-warn" data-tip={TRUNCATED_TIP}>Đã cắt ở 1 MB</span>}
+          <b>{t("comparedWithBase", { base })}</b>
+          {isTruncated && <span className="rv-warn" data-tip={truncatedTip()}>{t("cutAt1Mb")}</span>}
           <LineCounts added={files.reduce((sum, { added }) => sum + added, 0)} removed={files.reduce((sum, { removed }) => sum + removed, 0)} />
           <em>{count(total)}</em>
         </button>
       )}
       {total > 0 && (showsFiles || !lead) && (
-        <ul aria-label="Tệp thay đổi">
+        <ul aria-label={t("changedFiles")}>
           {files.map(({ file, added, removed }) => {
             const noted = notedCount(file.path);
             return (
@@ -137,7 +138,7 @@ export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranc
                 <button type="button" className="rv-file" aria-current={file.path === current || undefined} onClick={() => onOpen(file.path)}>
                   <FileIcon />
                   <PathName path={file.path} />
-                  {noted > 0 && <em data-tip={`${noted} nhận xét`}><CommentIcon />{noted}</em>}
+                  {noted > 0 && <em data-tip={t("countComments", { count: noted })}><CommentIcon />{noted}</em>}
                   <LineCounts added={added} removed={removed} />
                   <StatusLetter file={file} />
                 </button>
@@ -159,11 +160,11 @@ export function ReviewFiles({ lead, isTruncated, base, branches, branch, onBranc
         <section>
           <button type="button" className="rv-group" aria-expanded={showsOmitted} onClick={() => setShowsOmitted(!showsOmitted)}>
             <ChevronDownIcon />
-            <b>Không hiện</b>
+            <b>{t("hiddenReviewFiles")}</b>
             <em>{count(unseen.length)}</em>
           </button>
           {showsOmitted && (
-            <ul aria-label="Tệp không hiện">
+            <ul aria-label={t("filesNotShown")}>
               {unseen.map((item) => (
                 <li key={item.path} className="rv-omitted">
                   <PathName path={item.path} />

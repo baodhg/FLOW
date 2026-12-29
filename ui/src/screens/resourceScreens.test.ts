@@ -5,6 +5,7 @@ import { buildSync } from "esbuild";
 
 type Props = Record<string, unknown>;
 interface Screens {
+  setLanguage: (language: "en" | "vi") => void;
   createElement: (component: unknown, props: Props) => unknown;
   renderToStaticMarkup: (element: unknown) => string;
   ResourceCard: unknown;
@@ -15,6 +16,7 @@ interface Screens {
 const { outputFiles } = buildSync({
   stdin: {
     contents: `
+  export { setLanguage } from "../language";
   export { createElement } from "react";
   export { renderToStaticMarkup } from "react-dom/server.edge";
   export { ResourceCard, ResourceChips } from "./ResourceStrip";
@@ -29,6 +31,7 @@ const { outputFiles } = buildSync({
   define: { "process.env.NODE_ENV": '"production"' },
 });
 const screens = (await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0]!.contents).toString("base64")}`)) as Screens;
+screens.setLanguage("vi");
 const draw = (component: unknown, props: Props) => screens.renderToStaticMarkup(screens.createElement(component, props));
 const nothing = () => undefined;
 

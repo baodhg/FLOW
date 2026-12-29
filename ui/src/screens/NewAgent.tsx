@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { planOf } from "../agentPlace";
-import { PATH_PROBLEM, agentName, agentNote, takenBranch } from "../agentText";
+import { pathProblem, agentName, agentNote, takenBranch } from "../agentText";
 import { createAgentSession, readWorktreeSetup, toFailure } from "../core";
 import type { AgentSession, WorktreeChoice, WorktreeSetupConfig } from "../core";
 import { AgentIcon, BranchIcon, Button, CheckIcon, CloseIcon, FolderIcon, IconButton, LockIcon, SegmentedControl, SettingsIcon, StatusIcon, Switch, TerminalIcon, TooltipLayer, WorktreeIcon } from "../kit";
@@ -10,6 +10,7 @@ import { LaunchNotice, type LaunchIssue } from "./FailureNotice";
 import { AgentChoice } from "./AgentParts";
 import { branchName } from "./ReviewContext";
 import type { Agents } from "./useAgents";
+import { t } from "../language";
 import "./worktree-setup.css";
 
 interface NewAgentProps {
@@ -109,13 +110,13 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
       const branch = takenBranch(message);
       if (branch) setRefused((names) => [...names, branch]);
       if (!launched && !branch && failure.recovery) setIssue({ failure, failedAt: Date.now() });
-      else setProblem(branch ? `Nhánh ${branch} đã có` : [message, ...causes].join(": "));
+      else setProblem(branch ? t("branchBranchAlreadyExists", { branch }) : [message, ...causes].join(": "));
       setBusy(false);
     }
   };
 
   return createPortal(
-    <dialog ref={dialog} className="fl-palette-layer ws-launch-layer" aria-label="Phiên agent mới"
+    <dialog ref={dialog} className="fl-palette-layer ws-launch-layer" aria-label={t("newAgentSession")}
       onCancel={(event) => { event.preventDefault(); if (!isBusy) onClose(); }}
       onKeyDown={(event) => {
         event.stopPropagation();
@@ -145,17 +146,17 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
       >
         <header className="ws-new-head">
           <AgentIcon />
-          <h2>Phiên agent mới</h2>
-          <IconButton label="Đóng" disabled={isBusy} onClick={onClose}><CloseIcon /></IconButton>
+          <h2>{t("newAgentSession")}</h2>
+          <IconButton label={t("close")} disabled={isBusy} onClick={onClose}><CloseIcon /></IconButton>
         </header>
         <div className="ws-launch-options" inert={!!issue || isBusy}>
           {worktree.kind === "git" && <SegmentedControl
-            label="Nơi chạy"
+            label={t("location")}
             value={kind}
             onChange={setKind}
             options={[
-              { value: "new_worktree", label: "Worktree mới", icon: <WorktreeIcon /> },
-              { value: "here", label: "Chạy tại đây", icon: <BranchIcon /> },
+              { value: "new_worktree", label: t("newWorktree"), icon: <WorktreeIcon /> },
+              { value: "here", label: t("runHere"), icon: <BranchIcon /> },
             ]}
           />}
           <div className="ws-new-agents" role="radiogroup" aria-label="Agent">
@@ -177,7 +178,7 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
                 />
                 {item.program_found && !item.enabled && (
                   <Button icon={<CheckIcon />} onClick={() => void agents.toggle(item.name, true)}>
-                    Bật
+                    {t("on")}
                   </Button>
                 )}
               </div>
@@ -185,9 +186,9 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
             {usable.length === 0 && (
               <div className="ws-new-agent">
                 <StatusIcon state="idle" />
-                <span>{agents.agents ? "Chưa có agent nào chạy được" : "Đang tìm agent"}</span>
+                <span>{agents.agents ? t("noAgentCanRunYet") : t("lookingForAgents")}</span>
                 <Button icon={<SettingsIcon />} onClick={onSettings}>
-                  Cài đặt
+                  {t("settings")}
                 </Button>
               </div>
             )}
@@ -195,7 +196,7 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
           {plan.kind === "new_worktree" && !needsFolder && (
             <label className="ws-new-name">
               <span>agent/</span>
-              <input aria-label="Tên nhánh và thư mục" value={name} spellCheck={false} onChange={(event) => setTyped(event.target.value)} />
+              <input aria-label={t("branchAndFolderName")} value={name} spellCheck={false} onChange={(event) => setTyped(event.target.value)} />
             </label>
           )}
           <p className="ws-new-from">
@@ -209,24 +210,24 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
             </div>
           )}
           {kind === "new_worktree" && setup && (
-            <div className="ws-new-setup" data-tip={`Chép ${setup.copy.join(", ") || "—"}\nDùng chung ${setup.shared.join(", ") || "—"}`}>
+            <div className="ws-new-setup" data-tip={t("copiesCopiedSharesShared", { copied: setup.copy.join(", ") || "—", shared: setup.shared.join(", ") || "—" })}>
               <TerminalIcon />
               <code id="ws-new-setup-label">{setup.setup ?? "—"}</code>
-              {!setup.approved && <span aria-label="Cần duyệt"><LockIcon /></span>}
+              {!setup.approved && <span aria-label={t("needsApproval")}><LockIcon /></span>}
               <Switch labelledBy="ws-new-setup-label" checked={runSetup && setup.approved} disabled={!setup.approved} onChange={setRunSetup} />
             </div>
           )}
-          <section className="ws-new-plan" aria-label="Sẽ làm">
-            <b>Sẽ làm</b>
+          <section className="ws-new-plan" aria-label={t("plan")}>
+            <b>{t("plan")}</b>
             <p><FolderIcon /><code data-tip-overflow="">{plan.path ?? worktree.path}</code></p>
-            <p><BranchIcon /><span>{plan.branch ?? "Không có nhánh"}</span></p>
-            {plan.sharing.length > 0 && <p className="ws-new-shared"><AgentIcon /><span>Dùng chung tệp với {plan.sharing.join(", ")}</span></p>}
+            <p><BranchIcon /><span>{plan.branch ?? t("noBranch")}</span></p>
+            {plan.sharing.length > 0 && <p className="ws-new-shared"><AgentIcon /><span>{t("sharesFilesWithAgents", { agents: plan.sharing.join(", ") })}</span></p>}
           </section>
         </div>
         {agents.pathError && (
           <p className="ws-problem" role="alert" data-tip={agents.pathError.message}>
             <StatusIcon state="failed" />
-            <span>{PATH_PROBLEM}</span>
+            <span>{pathProblem()}</span>
           </p>
         )}
         {(problem ?? agents.failure?.error.message) && (
@@ -235,16 +236,16 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
             <span>{problem ?? agents.failure?.error.message}</span>
           </p>
         )}
-        {issue ? <LaunchNotice key={JSON.stringify([agent?.name, agent?.model, name, plan.path, runSetup, useStdio])} issue={issue} action="Tạo phiên" disabled={!canCreate}
-          detail={plan.kind === "here" ? `Chạy ${agent?.name} trong thư mục hiện tại.`
-            : `Tạo worktree ${name} và chạy ${agent?.name}.${runSetup ? " Chạy cả lệnh thiết lập." : ""}`}
+        {issue ? <LaunchNotice key={JSON.stringify([agent?.name, agent?.model, name, plan.path, runSetup, useStdio])} issue={issue} action={t("createSession")} disabled={!canCreate}
+          detail={plan.kind === "here" ? t("runAgentInTheCurrentFolder", { agent: agent?.name ?? "" })
+            : t("createWorktreeNameAndRunAgent", { name, agent: agent?.name ?? "", setup: runSetup ? t("alsoRunsTheSetupCommand") : "" })}
           retry={() => void create()} dismiss={() => setIssue(undefined)} settings={onSettings} /> : needsFolder ? (
           <Button icon={<FolderIcon />} variant="primary" data-first="" onClick={() => void agents.chooseDirectory()}>
-            Chọn thư mục worktree
+            {t("chooseWorktreeFolder")}
           </Button>
         ) : (
           <Button type="submit" icon={<AgentIcon />} variant="primary" shortcutLabel="↵" disabled={!canCreate}>
-            {worktree.kind === "folder" ? "Chạy trong thư mục" : plan.kind === "here" ? "Chạy tại đây" : "Tạo và chạy"}
+            {worktree.kind === "folder" ? t("runInFolder") : plan.kind === "here" ? t("runHere") : t("createAndRun")}
           </Button>
         )}
       </form>

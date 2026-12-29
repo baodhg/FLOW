@@ -9,11 +9,12 @@ import { ModelMark } from "./ModelMark";
 import { ResourceStrip } from "./ResourceStrip";
 import { SKIP_LABELS } from "./skipLabels";
 import { useModelState } from "./useResources";
+import { currentLocale, t } from "../language";
 
 const SAMPLE_HARNESS = "1.7.1";
 
 function Sample() {
-  return <p>Dữ liệu mẫu, chưa nối với lõi.</p>;
+  return <p>{t("sampleDataNotConnectedToThe")}</p>;
 }
 
 interface AppStatusProps {
@@ -48,47 +49,47 @@ export function AppStatus({ folder, lastRead, overrides, onSettings }: AppStatus
       details: (
         <>
           <h3 className="model-title"><ModelMark state={model.mark} />{model.text}</h3>
-          {model.reason && <p>{model.mark === "unreachable" ? "Mở llama-server ở địa chỉ này." : "Kiểm tra llama-server và địa chỉ này."} Tìm mã vẫn dùng được.</p>}
-          <StatusFacts rows={model.reason ? [["Địa chỉ", endpoint], ["Lý do", model.reason]] : [["Địa chỉ", endpoint]]} />
-          {link("model", "Cài đặt model")}
+          {model.reason && <p>{t("hintCodeSearchStillWorks", { hint: model.mark === "unreachable" ? t("startLlamaServerAtThisAddress") : t("checkLlamaServerAndThisAddress") })}</p>}
+          <StatusFacts rows={model.reason ? [[t("address"), endpoint], [t("reason"), model.reason]] : [[t("address"), endpoint]]} />
+          {link("model", t("modelSettings"))}
         </>
       ),
     },
     {
       id: "reading",
       icon: <FileIcon />,
-      label: "Bỏ qua",
-      value: scanned ? `${count(skippedTotal)} mục` : "Chưa đọc",
+      label: t("skipped"),
+      value: scanned ? t("countItems", { count: count(skippedTotal) }) : t("notRead"),
       details: (
         <>
-          <h3>{scanned ? "Phần FLOW đã đọc" : "FLOW chưa đọc repo nào"}</h3>
-          <p>Phần bị bỏ qua và bị che luôn được đếm.</p>
+          <h3>{scanned ? t("whatFlowHasRead") : t("flowHasNotReadAnyRepo")}</h3>
+          <p>{t("skippedAndRedactedPartsAreAlways")}</p>
           {folder && lastRead && scanned && (
             <StatusFacts
               rows={[
                 ["Repo", folder.path],
-                ["Tệp đọc được", count(scanned.files)],
+                [t("filesRead"), count(scanned.files)],
                 ...skipped.map(([reason, amount]): [string, string] => [SKIP_LABELS[reason] ?? reason, count(amount)]),
-                ["Dòng bị che", scanned.redacted_lines_exact ? count(scanned.redacted_lines) : `≥ ${count(scanned.redacted_lines)}`],
-                ["Đọc lúc", new Date(lastRead.generated_at).toLocaleString("vi-VN")],
+                [t("redactedLines"), scanned.redacted_lines_exact ? count(scanned.redacted_lines) : `≥ ${count(scanned.redacted_lines)}`],
+                [t("readAt"), new Date(lastRead.generated_at).toLocaleString(currentLocale())],
               ]}
             />
           )}
-          {link("safety", "Xem lớp bảo vệ")}
+          {link("safety", t("viewSafeguards"))}
         </>
       ),
     },
     {
       id: "sharing",
       icon: rank === 0 ? <LockIcon /> : <ShareIcon />,
-      label: "Chia sẻ",
-      value: `${level.label} (mẫu)`,
+      label: t("sharing"),
+      value: t("levelSample", { level: level.label }),
       details: (
         <>
-          <h3>{rank === 0 ? "Repo này không chia sẻ cho agent khác" : `Agent khác đọc được repo này ở mức ${level.label}`}</h3>
-          <p>{rank === 0 ? "Chỉ FLOW trên máy này đọc." : `Được chia sẻ: ${SHARED_DATA.filter((item) => item.from <= rank).map((item) => item.label.toLowerCase()).join(", ")}.`}</p>
+          <h3>{rank === 0 ? t("thisRepoIsNotSharedWith") : t("otherAgentsCanReadThisRepo", { level: level.label })}</h3>
+          <p>{rank === 0 ? t("onlyFlowOnThisMachineReads") : t("sharedItems", { items: SHARED_DATA.filter((item) => item.from <= rank).map((item) => item.label.toLowerCase()).join(", ") })}</p>
           <Sample />
-          {link("sharing", "Đổi mức chia sẻ")}
+          {link("sharing", t("changeSharingLevel"))}
         </>
       ),
     },
@@ -98,20 +99,20 @@ export function AppStatus({ folder, lastRead, overrides, onSettings }: AppStatus
       id: "harness",
       icon: <RulesIcon />,
       label: "Harness",
-      value: usesHarness ? `${SAMPLE_HARNESS} (mẫu)` : "Đang tắt",
+      value: usesHarness ? t("versionSample", { version: SAMPLE_HARNESS }) : t("off"),
       align: "end",
       details: (
         <>
-          <h3>{usesHarness ? "Đang dùng luật của dự án" : "Đang tắt"}</h3>
+          <h3>{usesHarness ? t("usingProjectRules") : t("off")}</h3>
           <Sample />
-          <p>{usesHarness ? "Luật và ghi nhớ được đưa vào ngữ cảnh." : "FLOW vẫn chạy, chỉ thiếu luật dự án trong ngữ cảnh."}</p>
-          {link("harness", "Cài đặt Harness")}
+          <p>{usesHarness ? t("rulesAndMemoryAreAddedTo") : t("flowStillWorksOnlyWithoutProject")}</p>
+          {link("harness", t("harnessSettings"))}
         </>
       ),
     });
   }
   return (
-    <StatusBar label="Trạng thái" segments={segments}>
+    <StatusBar label={t("status")} segments={segments}>
       {(valueOf(overrides, "layout.status_machine") as boolean) && <ResourceStrip />}
     </StatusBar>
   );

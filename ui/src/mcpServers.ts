@@ -1,5 +1,6 @@
 import type { AgentFamily } from "./core";
 import type { StatusIconState } from "./kit";
+import { labels, t } from "./language.ts";
 
 export type McpState = "ready" | "needs_sign_in" | "command_missing" | "unreachable" | "failed";
 export type McpDestination = { kind: "local" } | { kind: "outside"; hosts: string[] } | { kind: "unknown" };
@@ -67,8 +68,8 @@ export interface FlowAccess {
   harness?: string;
 }
 
-export const flowLevels = { none: "Chưa cấp", local: "Local Only", standard: "Tiêu chuẩn", extended: "Mở rộng", unreadable: "Không đọc được" };
-export const flowScopes = { inactive: "Không áp dụng", confirm: "Cần xác nhận lại", enabled: "Áp dụng", unknown: "Chưa xác định" };
+export const flowLevels = { get none() { return t("notGranted"); }, local: "Local Only", get standard() { return t("standard"); }, get extended() { return t("extended"); }, get unreadable() { return t("unreadable"); } };
+export const flowScopes = labels({ inactive: "notApplicable", confirm: "needsConfirmationAgain", enabled: "applied", unknown: "unknownHandoffPanel" });
 
 export function flowCommand({ root, level, worktrees, harness }: FlowAccess) {
   if (worktrees === "enabled" || worktrees === "unknown" || level === "unreadable") return null;
@@ -115,41 +116,41 @@ export interface McpCommands {
   move_agent_mcp_server: { input: { name: string; agent: string }; output: McpMove };
 }
 
-const STATE_LABELS: Record<McpState, string> = {
-  ready: "Chạy được",
-  needs_sign_in: "Cần đăng nhập",
-  command_missing: "Không tìm thấy lệnh",
-  unreachable: "Không kết nối được",
-  failed: "Không chạy được",
-};
+const STATE_LABELS: Record<McpState, string> = labels({
+  ready: "working",
+  needs_sign_in: "signInRequired",
+  command_missing: "commandNotFound",
+  unreachable: "cannotConnect",
+  failed: "cannotRun",
+});
 
-const PROBLEMS: Record<McpProblem, string> = {
-  not_json: "JSON chưa đúng cú pháp",
-  not_a_block: "Cần khối JSON mcpServers",
-  empty_block: "Khối này không có server nào",
-  not_an_object: "Cần một object",
-  needs_connection: "Cần command hoặc url",
-  invalid_url: "URL cần bắt đầu bằng http:// hoặc https://",
-  arguments_not_text: "args cần là danh sách chuỗi",
-  environment_not_text: "env cần giá trị dạng chuỗi",
-  headers_not_text: "headers cần giá trị dạng chuỗi",
-  invalid_variable_name: "Tên biến môi trường không hợp lệ",
-  invalid_header_name: "Tên header không hợp lệ",
-  control_character: "Có ký tự điều khiển",
-  unknown_transport: "Kiểu kết nối chưa hỗ trợ",
-  unclosed_quote: "Dấu nháy chưa đóng",
-  trailing_backslash: "Dấu \\ ở cuối chưa có ký tự theo sau",
-  curly_quote: "Dấu nháy cong không phải dấu nháy của lệnh",
-  long_dash: "Dấu gạch dài không phải dấu - của lệnh",
-  missing_command: "Chưa có lệnh sau biến môi trường",
-  agent_command: "Chỉ dán lệnh chạy server, bỏ phần mcp add",
-  unreadable: "Không đọc được tệp",
-};
+const PROBLEMS: Record<McpProblem, string> = labels({
+  not_json: "invalidJsonSyntax",
+  not_a_block: "anMcpserversJsonBlockIsRequired",
+  empty_block: "thisBlockHasNoServers",
+  not_an_object: "mustBeAnObject",
+  needs_connection: "needsCommandOrUrl",
+  invalid_url: "urlMustStartWithHttpOr",
+  arguments_not_text: "argsMustBeAListOf",
+  environment_not_text: "envValuesMustBeStrings",
+  headers_not_text: "headersValuesMustBeStrings",
+  invalid_variable_name: "invalidEnvironmentVariableName",
+  invalid_header_name: "invalidHeaderName",
+  control_character: "containsControlCharacters",
+  unknown_transport: "unsupportedConnectionType",
+  unclosed_quote: "unclosedQuote",
+  trailing_backslash: "trailingHasNoCharacterAfterIt",
+  curly_quote: "curlyQuotesAreNotShellQuotes",
+  long_dash: "aLongDashIsNotA",
+  missing_command: "noCommandAfterTheEnvironmentVariables",
+  agent_command: "pasteOnlyTheCommandThatRuns",
+  unreadable: "cannotReadTheFile",
+});
 
-const BLOCK_REASONS: Record<McpBlockReason, string> = {
-  no_server_flag: "FLOW chưa biết cách truyền server cho agent này",
-  event_stream: "Agent này không nhận server kiểu SSE",
-};
+const BLOCK_REASONS: Record<McpBlockReason, string> = labels({
+  no_server_flag: "flowDoesNotKnowHowTo",
+  event_stream: "thisAgentDoesNotAcceptSse",
+});
 
 export const problemText = (problem: McpProblem): string => PROBLEMS[problem];
 export const blockText = (reason: McpBlockReason): string => BLOCK_REASONS[reason];
@@ -161,11 +162,11 @@ export function stateIcon(check: McpCheck | null): StatusIconState | "attention"
 }
 
 export function stateText(check: McpCheck | null, age: (at: number) => string): string {
-  if (!check) return "Chưa kiểm";
-  return [STATE_LABELS[check.state], check.reason, `Lần kiểm: ${age(check.checked_at_ms)}`].filter(Boolean).join("\n");
+  if (!check) return t("notChecked");
+  return [STATE_LABELS[check.state], check.reason, t("lastCheckAge", { age: age(check.checked_at_ms) })].filter(Boolean).join("\n");
 }
 
 export function destinationText(destination: McpDestination): string {
-  if (destination.kind === "outside") return `Gửi dữ liệu tới ${destination.hosts.join(", ")}`;
-  return destination.kind === "local" ? "Trên máy này" : "Chưa rõ nơi gửi";
+  if (destination.kind === "outside") return t("sendsDataToHosts", { hosts: destination.hosts.join(", ") });
+  return destination.kind === "local" ? t("onThisMachine") : t("destinationUnknown");
 }

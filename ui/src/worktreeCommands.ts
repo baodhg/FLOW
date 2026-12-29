@@ -1,4 +1,5 @@
 import type { AgentSession, WorktreeCommand } from "./core";
+import { t } from "./language.ts";
 
 export type CommandKind = "setup" | "archive";
 
@@ -16,11 +17,11 @@ export const commandsOf = ({ setup, archive }: AgentSession): NamedCommand[] => 
 ];
 
 export function commandText({ state, exit_code }: WorktreeCommand): string {
-  if (state === "running") return "đang chạy";
-  if (state === "done") return "xong";
-  if (state === "stopped") return "đã dừng";
-  if (state === "timed_out") return "quá thời hạn";
-  return exit_code === null ? "lỗi, không có mã thoát" : `lỗi, mã thoát ${exit_code}`;
+  if (state === "running") return t("runningWorktreeCommands");
+  if (state === "done") return t("doneAskPanel");
+  if (state === "stopped") return t("stoppedAskPanel");
+  if (state === "timed_out") return t("timedOut");
+  return exit_code === null ? t("failedNoExitCode") : t("failedExitCodeCode", { code: exit_code });
 }
 
 export function commandPlaces(sessions: AgentSession[], placesOf: (session: AgentSession) => string[]): Map<number, string[]> {

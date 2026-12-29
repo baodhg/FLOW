@@ -309,6 +309,13 @@ export const TextSizeIcon = () => (
   </Icon>
 );
 
+export const LanguageIcon = () => (
+  <Icon>
+    <circle cx="10" cy="10" r="7.2" />
+    <path d="M2.8 10h14.4M10 2.8c2.1 2 3.1 4.4 3.1 7.2s-1 5.2-3.1 7.2c-2.1-2-3.1-4.4-3.1-7.2s1-5.2 3.1-7.2" />
+  </Icon>
+);
+
 export const WrapIcon = () => (
   <Icon>
     <path d="M3 5h14M3 10h11a2.7 2.7 0 0 1 0 5.4h-3.5M12.3 13.4l-2 2 2 2M3 15.4h3.5" />

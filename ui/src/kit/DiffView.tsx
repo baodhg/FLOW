@@ -4,6 +4,7 @@ import { classes } from "./classes";
 import { columnsOf, sideBySide } from "./diffRows";
 import type { DiffPair, DiffRow } from "./diffRows";
 import { FoldAllIcon, FoldDownIcon, FoldUpIcon, PlusIcon } from "./icons";
+import { useLanguage } from "../language";
 
 export type DiffMode = "inline" | "split";
 type Side = "both" | "left" | "right";
@@ -163,6 +164,7 @@ interface ChunkProps extends CellContext {
 }
 
 const Chunk = memo(function Chunk({ pairs, header, mode, cards, fold, hidden, foldStep, foldLabel, onFold, ...context }: ChunkProps) {
+  useLanguage();
   return (
     <div className="fl-diff-chunk" style={{ "--fl-rows": pairs.length } as CSSProperties}>
       {header !== undefined && <p className="fl-diff-hunk"><span>{header}</span>{!!hidden && foldLabel && foldStep && <Fold at={fold} lines={hidden} step={foldStep} label={foldLabel} edges={fold === 0 ? ["up"] : ["down", "up"]} onFold={onFold} />}</p>}

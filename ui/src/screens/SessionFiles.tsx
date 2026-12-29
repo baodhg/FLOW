@@ -15,6 +15,7 @@ import { useFileMenu } from "./useFileMenu";
 import type { FilePlaces } from "./useFileMenu";
 import type { LocalChangesState } from "./useLocalChanges";
 import "./sessionChanges.css";
+import { t } from "../language";
 
 type GitRead = () => ReturnType<typeof readDiff>;
 export type TreeRead = (tree: string, revision: string) => ReturnType<typeof readDiff>;
@@ -64,7 +65,7 @@ export function useSessionFiles({ source, branch, refresh = 0, readGit, local, p
   const hidden = new Map(read?.omitted.map((file) => [file.path, file]));
   const counts = lineCounts(rows, read?.files ?? [], read?.omitted);
   const reasonOf = (row: SessionRow) => row.verified ? problemText(row.verified.problem)
-    : git === undefined ? "Đang đọc Git…" : typeof git === "string" ? git : hidden.has(row.path) ? unreadTip(hidden.get(row.path)!) : "Thiếu tệp trong bản so sánh Git";
+    : git === undefined ? t("readingGit") : typeof git === "string" ? git : hidden.has(row.path) ? unreadTip(hidden.get(row.path)!) : t("fileIsMissingFromTheGit");
   const groups = [{ branch: undefined as string | undefined, rows }, ...(verified?.elsewhere ?? []).map(({ branch, files }) => ({ branch, rows: sessionRows(id, files, []) }))];
   const entries = groups.flatMap((place) => place.rows.map((row) => ({ key: rowKey(row.path, place.branch), row, branch: place.branch })));
   const apply = async (action: "stage" | "discardPicks", row: SessionRow) => {
@@ -74,7 +75,7 @@ export function useSessionFiles({ source, branch, refresh = 0, readGit, local, p
     try {
       const pick = row.verified ? (await ownChanges(source, local.data)).picks.find(({ path }) => path === row.path) : wholePick(entry);
       if (pick) await local[action]([pick]);
-      else setRefused(`Không còn dòng chưa stage của ${tag} trong ${row.path}`);
+      else setRefused(t("noUnstagedLinesLeftByOwner", { owner: tag, path: row.path }));
     } catch (error) {
       setRefused(failureReason(error));
     }
@@ -104,7 +105,7 @@ export function useSessionFiles({ source, branch, refresh = 0, readGit, local, p
       onMenu: (event) => menu.show(event, row.path, input, own),
       question: isAsked && (asked.action === "untrack"
         ? <Question label="git rm --cached" icon={<EyeOffIcon />} onYes={() => { setAsked(undefined); void local.ignore([row.path]); }} onNo={() => setAsked(undefined)} />
-        : <Question label={owner ? `Bỏ dòng của #${id}` : "Bỏ cả tệp"} onYes={() => { setAsked(undefined); void apply("discardPicks", row); }} onNo={() => setAsked(undefined)} />),
+        : <Question label={owner ? t("discardLinesById", { id }) : t("discardWholeFile")} onYes={() => { setAsked(undefined); void apply("discardPicks", row); }} onNo={() => setAsked(undefined)} />),
     };
   };
   const shared = { rowTools, isSeen, id, source, opened, onOpen, onSession, reasonOf };
@@ -112,7 +113,7 @@ export function useSessionFiles({ source, branch, refresh = 0, readGit, local, p
     const isDeleted = index > 0 && verified!.elsewhere[index - 1]!.deleted;
     const lines = index > 0 ? lineCounts(place.rows, []) : counts;
     return <BranchGroup key={place.branch ?? ""} name={place.branch ?? source.branch} isCurrent={index === 0} holdsOpened={place.rows.some((row) => rowKey(row.path, place.branch) === opened)}
-      total={isDeleted ? "đã xoá" : place.rows.length > 0 && <Totals rows={place.rows} counts={lines} reasonOf={reasonOf} />}>
+      total={isDeleted ? t("deletedSessionChanges") : place.rows.length > 0 && <Totals rows={place.rows} counts={lines} reasonOf={reasonOf} />}>
       {place.rows.length > 0 && <FileRows {...shared} hidden={index > 0 ? undefined : hidden} branch={place.branch} rows={place.rows} counts={lines} />}
     </BranchGroup>;
   });
@@ -120,15 +121,15 @@ export function useSessionFiles({ source, branch, refresh = 0, readGit, local, p
     {menu.view}
     {refused && <p className="lc-problem" role="alert">{refused}</p>}
     {list[0]}
-    {isTracked && result === undefined && <p>Đang kiểm tra…</p>}
+    {isTracked && result === undefined && <p>{t("checkingSessionChanges")}</p>}
     {typeof result === "string" && <p role="alert">{result}</p>}
     {issue && <p role="alert">{issue.message}</p>}
-    {(verified || !isTracked) && !issue && !rows.length && <p>Chưa có thay đổi</p>}
-    {!!verified?.missed_total && <p className="ws-missed" data-tip={missedText(verified)}>Không ghi nhận {verified.missed_total} lần sửa</p>}
+    {(verified || !isTracked) && !issue && !rows.length && <p>{t("noChangesYet")}</p>}
+    {!!verified?.missed_total && <p className="ws-missed" data-tip={missedText(verified)}>{t("countEditsNotRecorded", { count: verified.missed_total })}</p>}
     {list.slice(1)}
-    {!!verified?.branches_omitted && <p>Còn {verified.branches_omitted} nhánh cũ ngoài giới hạn.</p>}
-    {!!verified?.omitted && <p>Còn {verified.omitted} tệp ngoài giới hạn nhật ký.</p>}
-    {!!branch?.files_omitted && <p>Git còn {branch.files_omitted} tệp ngoài giới hạn.</p>}
+    {!!verified?.branches_omitted && <p>{t("countMoreOldBranchesOverThe", { count: verified.branches_omitted })}</p>}
+    {!!verified?.omitted && <p>{t("countMoreFilesOverTheLog", { count: verified.omitted })}</p>}
+    {!!branch?.files_omitted && <p>{t("gitHasCountMoreFilesOver", { count: branch.files_omitted })}</p>}
   </>;
   const isReady = !issue && (result !== undefined || !isTracked);
   return { view, entries, rowTools, isReady, loadGit, guessed: rows.filter((row) => !row.verified).map((row) => row.path) };
@@ -139,10 +140,10 @@ function BranchGroup({ name, isCurrent, holdsOpened, total, children }: { name: 
   useEffect(() => {
     if (holdsOpened) setOpen(true);
   }, [holdsOpened]);
-  return <section className="ws-branch" aria-label={"Nhánh " + name}>
+  return <section className="ws-branch" aria-label={t("branchBranchSessionChanges", { branch: name })}>
     <button type="button" className="ws-branch-head" aria-expanded={isOpen} disabled={!children} onClick={() => setOpen(!isOpen)}>
       <ChevronDownIcon />
-      <span role="img" aria-label={isCurrent ? "Nhánh đang đứng" : "Nhánh khác"} data-tip={isCurrent ? "Nhánh đang đứng" : "Nhánh khác"} data-current={isCurrent || undefined}><BranchIcon /></span>
+      <span role="img" aria-label={isCurrent ? t("currentBranch") : t("otherBranch")} data-tip={isCurrent ? t("currentBranch") : t("otherBranch")} data-current={isCurrent || undefined}><BranchIcon /></span>
       <strong data-tip-overflow="">{name}</strong>
       <i />{total}
     </button>
@@ -170,8 +171,8 @@ interface RowsProps {
 function Totals({ rows, counts, reasonOf }: RowsProps) {
   const missing = rows.find((row) => counts.has(row.path) && !counts.get(row.path));
   const uncounted = rows.filter((row) => !counts.has(row.path)).map((row) => row.path);
-  return <span className="ws-file-totals" data-tip={uncounted.length > 0 ? "Không tính dòng: " + uncounted.join(", ") : undefined}>
-    <span>{rows.length} tệp</span>
+  return <span className="ws-file-totals" data-tip={uncounted.length > 0 ? t("linesNotCountedFiles", { files: uncounted.join(", ") }) : undefined}>
+    <span>{t("countFiles", { count: rows.length })}</span>
     <RowCounts counts={sumCounts(counts)} reason={missing && missing.path + ": " + reasonOf(missing)} />
   </span>;
 }
@@ -180,7 +181,7 @@ function FileRows({ rowTools, hidden, isSeen, id, source, branch, rows, counts, 
   return <div className="rv-files"><ul>{rows.map((row) => {
     const { input, isBusy, own, onOpenFile, onMenu, question } = rowTools(row, branch);
     const key = rowKey(row.path, branch);
-    const whose = input.owner ? ` của ${input.owner}` : "";
+    const whose = input.owner ? t("byOwner", { owner: input.owner }) : "";
     return <li key={row.path} className="rv-file ws-row lc-file" data-change={row.status} aria-current={opened === key || undefined} onClick={() => onOpen(key)} onContextMenu={onMenu}>
       <button type="button" data-tip={row.path} aria-haspopup="dialog"><FileIcon /><PathName path={row.path} /></button>
       {question || <>
@@ -190,7 +191,7 @@ function FileRows({ rowTools, hidden, isSeen, id, source, branch, rows, counts, 
           {input.canStage ? <IconButton label={`Stage Changes${whose}`} disabled={isBusy} onClick={own.stage}><PlusIcon /></IconButton>
             : input.canUnstage && <IconButton label="Unstage Changes" disabled={isBusy} onClick={own.unstage}><MinusIcon /></IconButton>}
         </span>}
-        {isSeen(key, row) && <span className="ws-seen" role="img" aria-label="Đã xem" data-tip="Đã xem"><CheckIcon /></span>}
+        {isSeen(key, row) && <span className="ws-seen" role="img" aria-label={t("viewed")} data-tip={t("viewed")}><CheckIcon /></span>}
         <SharedMark sessions={sharedWith(id, row, source.peers)} onSession={onSession} />
         <GuessMark tip={guessOf(row, source)} />
         {unreadable(row, hidden?.get(row.path)) ? <OmittedMark item={{ ...hidden!.get(row.path)!, status: row.status }} /> : <>
@@ -210,16 +211,16 @@ function useGitFiles(loadGit: GitRead, paths: string) {
     loadGit().then(({ data }) => {
       if (cancelled) return;
       const complete = data.mode === "since_start" && !data.fallback_reason && !data.report.truncated && !data.report.redacted_lines;
-      setFiles(complete ? data.report : "Không đủ dữ liệu so với mốc đầu");
+      setFiles(complete ? data.report : t("notEnoughDataToCompareWith"));
     }).catch((error) => { if (!cancelled) setFiles(failureReason(error)); });
     return () => { cancelled = true; };
   }, [loadGit, paths]);
   return files;
 }
 
-const problemText = (problem: string | null) => problem === "Limit" ? "Tệp vượt giới hạn hiển thị" : "Không xác minh được bản hiện tại";
+const problemText = (problem: string | null) => problem === "Limit" ? t("fileExceedsTheDisplayLimit") : t("cannotVerifyTheCurrentVersion");
 
-function RowCounts({ counts, reason = "Chưa đủ dữ liệu" }: { counts?: Counts; reason?: string }) {
+function RowCounts({ counts, reason = t("notEnoughData") }: { counts?: Counts; reason?: string }) {
   return counts ? <LineCounts {...counts} /> : <span className="ws-no-counts" role="img" aria-label={reason} data-tip={reason}>—</span>;
 }
 
@@ -229,7 +230,7 @@ function GuessMark({ tip }: { tip?: string }) {
 
 function SharedMark({ sessions, onSession }: { sessions: { id: number; name: string }[]; onSession: (id: number) => void }) {
   if (sessions.length === 0) return null;
-  const label = "Cùng sửa: " + sessions.map(({ name }) => name).join(", ");
+  const label = t("alsoEditedBySessions", { sessions: sessions.map(({ name }) => name).join(", ") });
   const mark = <><AgentIcon />{sessions.length}</>;
   return <span className="ws-coedit" onClick={(event) => event.stopPropagation()}>
     {sessions.length === 1

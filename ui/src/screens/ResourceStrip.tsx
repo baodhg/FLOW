@@ -9,13 +9,14 @@ import type { ResourceMetric } from "./ResourceDetails";
 import { useDismiss } from "./useDismiss";
 import { useResources } from "./useResources";
 import type { Answer } from "./useResources";
+import { t } from "../language";
 
 const SPARK_SECONDS = 60;
 const SPANS: { value: Span; label: string }[] = [
-  { value: "two_minutes", label: "2 phút" },
-  { value: "quarter_hour", label: "15 phút" },
-  { value: "hour", label: "1 giờ" },
-  { value: "day", label: "24 giờ" },
+  { value: "two_minutes", get label() { return t("n2Minutes"); } },
+  { value: "quarter_hour", get label() { return t("n15Minutes"); } },
+  { value: "hour", get label() { return t("n1Hour"); } },
+  { value: "day", get label() { return t("n24Hours"); } },
 ];
 
 interface Chip {
@@ -108,15 +109,15 @@ export function ResourceCard({ metric, recent }: { metric: ResourceMetric; recen
     <div ref={card} className="resources resource-card" role="dialog" aria-label={METRIC_LABELS[metric]} tabIndex={-1}>
       <div className="resource-card-head">
         <h2 className="resource-title">{METRIC_LABELS[metric]}</h2>
-        <SegmentedControl label="Khoảng thời gian" options={SPANS} value={span} onChange={setSpan} />
+        <SegmentedControl label={t("timeRange")} options={SPANS} value={span} onChange={setSpan} />
       </div>
       <section>
         {failure ? (
-          <FailureNotice title="Chưa đọc được số đo" failure={failure} />
+          <FailureNotice title={t("cannotReadMeasurements")} failure={failure} />
         ) : data?.samples.length ? (
           <ResourceDetails metric={metric} data={data} isLive />
         ) : (
-          <p className="fl-note">Đang đo…</p>
+          <p className="fl-note">{t("measuring")}</p>
         )}
       </section>
     </div>

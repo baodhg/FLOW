@@ -16,12 +16,11 @@ import { SKIP_LABELS } from "./skipLabels";
 import { useFileLists } from "./useFileLists";
 import type { Answer } from "./useReview";
 import { byRepository, pendingIn, placeLabel } from "./worktrees";
+import { t } from "../language";
 
 const LIMIT = 50;
 const PREVIEW = 6;
-const LABEL = "Đi tới";
-const FILES = "Tệp";
-const TAB_KINDS = { diff: "Diff", agent: "Agent", terminal: "Terminal", command: "Lệnh worktree", history: "Phiên cũ" };
+const TAB_KINDS = { diff: "Diff", agent: "Agent", terminal: "Terminal", get command() { return t("worktreeCommands"); }, get history() { return t("pastSessions"); } };
 const CLOSED_ANCHOR = { left: 8, top: 8, width: 48, height: 48 };
 
 type Scope = "here" | "all";
@@ -123,7 +122,7 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
       name: branchName(item),
       detail: item.repository,
       changed: pendingIn(item),
-      reason: item.id === null ? `Ngoài thư mục đang mở hoặc đã bị xoá\n${item.path}` : undefined,
+      reason: item.id === null ? t("outsideTheOpenFolderOrDeleted", { path: item.path }) : undefined,
       run: () => item.id !== null && onWorktree(item.id),
     }));
   const repositoryItems = (): Item[] => [
@@ -133,8 +132,8 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
         id: `repo:${name}`,
         icon: <FolderIcon />,
         name,
-        detail: `${count(worktrees.length)} worktree`,
-        reason: first ? undefined : "Mọi worktree nằm ngoài thư mục đang mở hoặc đã bị xoá",
+        detail: t("countWorktrees", { count: count(worktrees.length) }),
+        reason: first ? undefined : t("everyWorktreeIsOutsideTheOpen"),
         run: () => first && onWorktree(first),
       };
     }),
@@ -148,7 +147,7 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
     })),
   ];
   const fileSection = (): Section<Item> => ({
-    title: FILES,
+    title: t("files"),
     total: files.total,
     items: files.items.map(({ worktree, owner, file, rank }) => ({
       rank,
@@ -158,14 +157,14 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
 
   const sections = (() => {
     if (!open) return [];
-    if (isCommands) return sectionsOf([section("Chức năng", commands.map(({ id: command, label, group, icon, shortcut }) => ({ id: command, icon, name: label, detail: group, shortcut, run: () => onCommand(command) })), words, Infinity)]);
+    if (isCommands) return sectionsOf([section(t("commands"), commands.map(({ id: command, label, group, icon, shortcut }) => ({ id: command, icon, name: label, detail: group, shortcut, run: () => onCommand(command) })), words, Infinity)]);
     const part = (title: string, items: Item[]) => section(title, items, words, grown.includes(title) ? Infinity : isSeeking ? PREVIEW : LIMIT);
-    const parts = [part("Tab đang mở", tabItems()), part("Worktree", worktreeItems())];
-    return sectionsOf(isSeeking ? [...parts, part("Repo", repositoryItems()), fileSection()] : parts);
+    const parts = [part(t("openTabs"), tabItems()), part(t("worktrees"), worktreeItems())];
+    return sectionsOf(isSeeking ? [...parts, part(t("repos"), repositoryItems()), fileSection()] : parts);
   })();
   const groups = sections.map(({ title, total, items }) => {
     const left = total - items.length;
-    const more: Item[] = left > 0 && title !== FILES ? [{ id: `more:${title}`, name: `Còn ${count(left)}`, detail: "", isMore: true, run: () => setGrown([...grown, title]) }] : [];
+    const more: Item[] = left > 0 && title !== t("files") ? [{ id: `more:${title}`, name: t("countMore", { count: count(left) }), detail: "", isMore: true, run: () => setGrown([...grown, title]) }] : [];
     return { title, total, shown: items.length, items: [...items.map(({ item }) => item), ...more] };
   });
   const matches = groups.flatMap(({ items }) => items);
@@ -175,16 +174,16 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
   const failures = isCommands
     ? []
     : [
-        ...(list.failure ? [{ id: "worktrees", title: "Chưa liệt kê được worktree", cause: causeOf(list.failure) }] : []),
+        ...(list.failure ? [{ id: "worktrees", title: t("cannotListWorktrees"), cause: causeOf(list.failure) }] : []),
         ...(isSeeking ? wanted.flatMap((worktree) => {
           const failure = listings.get(worktree)?.failure;
-          return failure ? [{ id: worktree, title: scope === "all" ? `Chưa đọc được tệp của ${ownerOf(worktree)}` : "Chưa đọc được tệp", cause: causeOf(failure) }] : [];
+          return failure ? [{ id: worktree, title: scope === "all" ? t("cannotReadFilesOfOwner", { owner: ownerOf(worktree) }) : t("cannotReadFiles"), cause: causeOf(failure) }] : [];
         }) : []),
       ];
   const omitted = new Map<string, number>();
   for (const listing of shownListings) for (const [reason, total] of Object.entries(listing.omitted)) omitted.set(reason, (omitted.get(reason) ?? 0) + total);
   const omittedTotal = [...omitted.values()].reduce((sum, value) => sum + value, 0);
-  const omittedTip = [...[...omitted].map(([reason, total]) => `${SKIP_LABELS[reason] ?? reason}: ${count(total)}`), "Mỗi thư mục tính là một mục,", "chưa đếm tệp bên trong"].join("\n");
+  const omittedTip = [...[...omitted].map(([reason, total]) => `${SKIP_LABELS[reason] ?? reason}: ${count(total)}`), t("eachFolderCountsAsOneItem"), t("filesInsideAreNotCounted")].join("\n");
   const capped = shownListings.reduce((sum, listing) => sum + listing.capped, 0);
   const listed = shownListings.reduce((sum, listing) => sum + (listing.files?.length ?? 0), 0);
 
@@ -292,7 +291,7 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
           <bdi dir="ltr">{item.detail}</bdi>
         </small>
         {item.owner && <i data-tip-overflow="">{item.owner}</i>}
-        {(item.changed ?? 0) > 0 && <em data-tip={`${count(item.changed!)} tệp thay đổi`}>{count(item.changed!)}</em>}
+        {(item.changed ?? 0) > 0 && <em data-tip={t("countChangedFiles", { count: count(item.changed!) })}>{count(item.changed!)}</em>}
         {item.shortcut && <Kbd>{item.shortcut}</Kbd>}
       </li>
     );
@@ -300,9 +299,9 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
 
   return (
     <>
-      <button ref={trigger} type="button" className="fl-palette-trigger" aria-label={LABEL} data-tip-key="⌘P" data-tip-side="right" aria-haspopup="dialog" aria-expanded={open} onClick={() => show("")}>
+      <button ref={trigger} type="button" className="fl-palette-trigger" aria-label={t("goTo")} data-tip-key="⌘P" data-tip-side="right" aria-haspopup="dialog" aria-expanded={open} onClick={() => show("")}>
         <SearchIcon />
-        <span>{LABEL}</span>
+        <span>{t("goTo")}</span>
         <Kbd>⌘P</Kbd>
       </button>
       {open &&
@@ -312,7 +311,7 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
               ref={panel}
               className="fl-palette qo"
               role="dialog"
-              aria-label={LABEL}
+              aria-label={t("goTo")}
               style={{ left: anchor.left, top: anchor.top, minWidth: anchor.width, maxWidth: `calc(100vw - ${anchor.left + 8}px)`, maxHeight: `min(520px, calc(100dvh - ${anchor.top + 12}px))` }}
             >
               <label className="fl-palette-input">
@@ -320,21 +319,21 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
                 <input
                   autoFocus
                   role="combobox"
-                  aria-label={LABEL}
+                  aria-label={t("goTo")}
                   aria-expanded="true"
                   aria-controls={`${id}-list`}
                   aria-activedescendant={matches.length > 0 ? `${id}-${at}` : undefined}
                   aria-autocomplete="list"
-                  placeholder="Tab, worktree, repo, tệp"
+                  placeholder={t("tabWorktreeRepoFile")}
                   value={query}
                   onChange={(event) => search(event.target.value)}
                   onKeyDown={onKeyDown}
                 />
-                <button type="button" className="fl-palette-close" aria-label="Đóng" onClick={hide}>
+                <button type="button" className="fl-palette-close" aria-label={t("close")} onClick={hide}>
                   <Kbd>Esc</Kbd>
                 </button>
               </label>
-              <ul ref={rows} id={`${id}-list`} role="listbox" aria-label={LABEL}>
+              <ul ref={rows} id={`${id}-list`} role="listbox" aria-label={t("goTo")}>
                 {groups.map(({ title, total, shown, items }) => (
                   <Fragment key={title}>
                     <li role="presentation" className="qo-title">
@@ -347,7 +346,7 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
                 {isWaitingForFiles && (
                   <li role="presentation" className="qo-state">
                     <StatusIcon state="current" />
-                    Đang đọc tệp
+                    {t("readingFiles")}
                   </li>
                 )}
                 {failures.map(({ id: key, title, cause }) => (
@@ -362,31 +361,31 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
               </ul>
               {matches.length === 0 && !isWaitingForFiles && failures.length === 0 && (
                 <p className="fl-palette-empty" role="status">
-                  {words.length > 0 ? `Không có gì khớp “${text}”` : "Chưa có tab hay worktree"}
+                  {words.length > 0 ? t("nothingMatchesText", { text }) : t("noTabsOrWorktrees")}
                 </p>
               )}
               {!isCommands && root !== undefined && (
                 <footer className="qo-foot">
                   <SegmentedControl
-                    label="Tìm tệp trong"
+                    label={t("searchFilesIn")}
                     value={scope}
                     onChange={(next) => {
                       toggleScope(next);
                       panel.current?.querySelector("input")?.focus();
                     }}
                     options={[
-                      { value: "here", label: "Cây này" },
-                      { value: "all", label: "Mọi worktree" },
+                      { value: "here", label: t("thisWorktree") },
+                      { value: "all", label: t("allWorktrees") },
                     ]}
                   />
                   <Kbd>⇥</Kbd>
                   <i />
                   {isSeeking && capped > 0 && (
-                    <span className="rv-warn" data-tip={`Chỉ tìm trong ${count(listed)}/${count(listed + capped)} tệp`}>
-                      Đã cắt {count(capped)}
+                    <span className="rv-warn" data-tip={t("searchingOnlyShownTotalFiles", { shown: count(listed), total: count(listed + capped) })}>
+                      {t("countCut", { count: count(capped) })}
                     </span>
                   )}
-                  {isSeeking && omittedTotal > 0 && <span data-tip={omittedTip}>Không hiện {count(omittedTotal)}</span>}
+                  {isSeeking && omittedTotal > 0 && <span data-tip={omittedTip}>{t("countHidden", { count: count(omittedTotal) })}</span>}
                 </footer>
               )}
             </div>

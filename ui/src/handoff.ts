@@ -2,6 +2,7 @@ import { takesInput } from "./activity.ts";
 import { SHA } from "./branchTrail.ts";
 import type { AgentRequest } from "./agentWorkflow";
 import type { AgentFamily, AgentSession, BranchStatus, ConfiguredAgent } from "./core";
+import { t } from "./language.ts";
 
 export interface Handoff {
   version: 1;
@@ -79,27 +80,27 @@ export function handoffDraft(origin: AgentSession, treeId: string, snapshot: Han
   const block = (label: string, lines: string[]) => ({ worktree: origin.worktree, label, lines, first: 1 });
   const entries = (name: string, lines: string[]) => lines.map((line) => name + ": " + line);
   const details = [
-    "Nhiệm vụ: " + task.id + " (" + task.status + ")",
-    "Mục tiêu: " + task.goal,
-    "Nguồn: " + [source.agent, source.project, source.worktree, source.branch, source.commit, source.state].join(" / "),
-    ...entries("Đã xong", completed),
-    ...entries("Đang dở", in_progress),
-    ...entries("Còn lại", pending),
-    "Bước tiếp theo: " + next,
-    ...entries("Quyết định", decisions),
-    ...entries("Ràng buộc", constraints),
-    ...entries("Đã thử", attempts),
-    ...entries("Agent báo", reportedChecks(snapshot.document)),
-    ...entries("Chưa rõ", unknowns),
+    t("taskIdStatus", { id: task.id, status: task.status }),
+    t("goalGoal", { goal: task.goal }),
+    t("sourceSource", { source: [source.agent, source.project, source.worktree, source.branch, source.commit, source.state].join(" / ") }),
+    ...entries(t("done"), completed),
+    ...entries(t("inProgress"), in_progress),
+    ...entries(t("remaining"), pending),
+    t("nextStepNext", { next }),
+    ...entries(t("decisions"), decisions),
+    ...entries(t("constraints"), constraints),
+    ...entries(t("attempts"), attempts),
+    ...entries(t("agentReports"), reportedChecks(snapshot.document)),
+    ...entries(t("unknown"), unknowns),
   ];
   const attachments = [];
   for (let start = 0; start < details.length; start += 80) {
-    attachments.push(block(start === 0 ? "Bàn giao" : "Bàn giao " + (1 + start / 80), details.slice(start, start + 80)));
+    attachments.push(block(start === 0 ? t("handoff") : t("handoffPart", { part: 1 + start / 80 }), details.slice(start, start + 80)));
   }
-  if (files.length) attachments.push(block("Tên tệp", files));
+  if (files.length) attachments.push({ ...block(t("fileNames"), files), listsFiles: true as const });
   return {
     worktree: origin.worktree,
-    instruction: "Kiểm tra lại trạng thái hiện tại và tiếp tục nhiệm vụ trong bản bàn giao.",
+    instruction: t("checkTheCurrentStateAgainAnd"),
     attachments,
     handoff: { origin, treeId, snapshot, omissions },
   } satisfies AgentRequest;
@@ -115,7 +116,7 @@ export function recipientState(recipient: AgentSession | undefined, available: A
   if (!recipient || selected) return { selected, unavailable: undefined };
   const current = sessions.find((session) => session.id === recipient.id);
   const closed = !current || ["exited", "stopped", "failed"].includes(current.state);
-  return { selected, unavailable: { agent: recipient, reason: closed ? "đã đóng" : "không còn phù hợp" } };
+  return { selected, unavailable: { agent: recipient, reason: closed ? t("closed") : t("noLongerEligible") } };
 }
 
 export function receivers<T extends AgentSession>(request: AgentRequest, sessions: T[], installed: Installed[]) {

@@ -1,12 +1,14 @@
+import { t } from "../language.ts";
+
 export const SKIP_LABELS: Record<string, string> = {
-  ignored: "Bị .gitignore loại",
-  nested_repository: "Repo hoặc worktree lồng",
-  not_regular: "Symlink hoặc tệp đặc biệt",
-  secret_path: "Có thể chứa secret",
+  get ignored() { return t("excludedByGitignore"); },
+  get nested_repository() { return t("nestedRepoOrWorktree"); },
+  get not_regular() { return t("symlinkOrSpecialFile"); },
+  get secret_path() { return t("mayContainSecrets"); },
   hidden: "Dotfile",
-  build_directory: "Thư mục build",
-  lock_or_minified: "Lockfile hoặc minified",
-  too_large: "Tệp quá lớn",
-  not_text: "Tệp binary hoặc không phải UTF-8",
-  unreadable: "Không đọc được",
+  get build_directory() { return t("buildDirectorySkipLabels"); },
+  get lock_or_minified() { return t("lockfileOrMinifiedSkipLabels"); },
+  get too_large() { return t("fileTooLargeSkipLabels"); },
+  get not_text() { return t("binaryOrNonUtf8File"); },
+  get unreadable() { return t("unreadable"); },
 };

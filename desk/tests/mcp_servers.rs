@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use flow_desk::agents::{AgentPlace, AgentRegistry, AgentRequest, AgentRuntime};
+use flow_desk::language::Language;
 use flow_desk::mcp_check::{McpCheck, McpState, check, check_within, curl_arguments};
 use flow_desk::mcp_connection::{McpConnection, Transport};
 use flow_desk::mcp_paste::ServerDraft;
@@ -155,7 +156,7 @@ fn thêm_server_thì_bật_cho_mọi_agent_và_repo_đang_mở_còn_repo_thêm_s
             &["fake".to_owned()],
             &bench.scene(Some(folder)),
             |review| {
-                asked = review.to_string();
+                asked = review.text(Language::Vietnamese);
                 true
             },
         )

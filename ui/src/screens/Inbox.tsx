@@ -7,6 +7,7 @@ import type { InboxFilter } from "../inbox";
 import { AgentBrandIcon, BellIcon, CloseIcon, IconButton, QuestionIcon, RefreshIcon, StatusIcon } from "../kit";
 import { useDismiss } from "./useDismiss";
 import type { InboxFeed } from "./useInbox";
+import { t } from "../language";
 import "./inbox.css";
 
 const EDGE = 8;
@@ -29,7 +30,7 @@ function KindIcon({ kind }: Pick<InboxItem, "kind">) {
 }
 
 function ItemText({ item, trees }: Pick<InboxProps, "trees"> & { item: InboxItem }) {
-  if (item.kind === "release") return <><strong>FLOW v{item.version}</strong><code>Mở bản phát hành trên GitHub ↗</code></>;
+  if (item.kind === "release") return <><strong>FLOW v{item.version}</strong><code>{t("openTheReleaseOnGithub")}</code></>;
   return (
     <>
       <strong>
@@ -56,23 +57,23 @@ export function InboxBell({ feed, trees, onOpen }: InboxProps) {
 
   return (
     <div className="ib-anchor" ref={anchor}>
-      <IconButton className="ib-bell" label={`Thông báo, ${count(unread.length)} chưa đọc`} data-tip="Thông báo" data-tip-side="left" aria-expanded={spot !== undefined} onClick={(event) => toggle(event.currentTarget)}>
+      <IconButton className="ib-bell" label={t("notificationsCountUnread", { count: count(unread.length) })} data-tip={t("notifications")} data-tip-side="left" aria-expanded={spot !== undefined} onClick={(event) => toggle(event.currentTarget)}>
         <BellIcon />
         {feed.problems.length > 0 && <StatusIcon state="failed" />}
         {unread.length > 0 && <b>{unread.length > 99 ? "99+" : unread.length}</b>}
       </IconButton>
       {spot && (
-        <section className="ib-popover" aria-label="Thông báo" style={spot}>
+        <section className="ib-popover" aria-label={t("notifications")} style={spot}>
           <header className="ib-head">
-            <b>Thông báo</b>
+            <b>{t("notifications")}</b>
             <button type="button" disabled={unread.length === 0} onClick={() => void feed.markRead(unread)}>
-              Đánh dấu đã đọc hết
+              {t("markAllAsRead")}
             </button>
           </header>
-          <div className="ib-filters" role="group" aria-label="Lọc hộp tin">
+          <div className="ib-filters" role="group" aria-label={t("filterInbox")}>
             {FILTERS.map((id) => (
               <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>
-                {id === "all" ? "Tất cả" : kindLabel(id)}
+                {id === "all" ? t("all") : kindLabel(id)}
               </button>
             ))}
           </div>
@@ -93,17 +94,17 @@ export function InboxBell({ feed, trees, onOpen }: InboxProps) {
                   onOpen(item);
                 }}
               >
-                {!item.read && <i role="img" aria-label="Chưa đọc" />}
+                {!item.read && <i role="img" aria-label={t("unread")} />}
                 <KindIcon kind={item.kind} />
                 <ItemText item={item} trees={trees} />
                 <time data-tip={exactTime(item.at)}>{shortAge(item.at)}</time>
               </button>
             ))}
-            {shown.length === 0 && <p className="ib-none">Trống</p>}
+            {shown.length === 0 && <p className="ib-none">{t("empty")}</p>}
           </div>
           <footer className="ib-foot">
-            <span>{count(unread.length)} chưa đọc</span>
-            {feed.dropped > 0 && <span>Đã bỏ {count(feed.dropped)} mục cũ</span>}
+            <span>{t("countUnread", { count: count(unread.length) })}</span>
+            {feed.dropped > 0 && <span>{t("countOldItemsDropped", { count: count(feed.dropped) })}</span>}
           </footer>
         </section>
       )}
@@ -122,7 +123,7 @@ function Toast({ item, trees, onOpen, onClose }: { item: InboxItem; trees: Workt
         <KindIcon kind={item.kind} />
         <ItemText item={item} trees={trees} />
       </button>
-      <button className="ib-toast-close" type="button" aria-label="Đóng thông báo" onClick={() => onClose(item.id)}>
+      <button className="ib-toast-close" type="button" aria-label={t("closeNotification")} onClick={() => onClose(item.id)}>
         <CloseIcon />
       </button>
     </div>
@@ -132,7 +133,7 @@ function Toast({ item, trees, onOpen, onClose }: { item: InboxItem; trees: Workt
 export function InboxToasts({ feed, trees, onOpen, host }: InboxProps & { host: Element | null | undefined }) {
   if (!host) return null;
   return createPortal(
-    <aside className="ib-toasts" role="status" aria-label="Thông báo mới">
+    <aside className="ib-toasts" role="status" aria-label={t("newNotifications")}>
       {feed.toasts.map((item) => (
         <Toast key={item.id} item={item} trees={trees} onOpen={() => onOpen(item)} onClose={feed.dismiss} />
       ))}

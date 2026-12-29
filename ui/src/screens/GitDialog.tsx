@@ -22,6 +22,7 @@ import type { LocalChangesState } from "./useLocalChanges";
 import { useOwnCommit } from "./useOwnCommit";
 import type { ReviewSession } from "./useReviewNotes";
 import "./gitDialog.css";
+import { t } from "../language";
 
 export interface GitGoal {
   worktree: string;
@@ -56,7 +57,7 @@ interface Props {
 const TREE = "tree";
 const CONFLICTS = "conflicts";
 
-export const GitButton = ({ onOpen }: { onOpen: () => void }) => <IconButton label="Mở hộp Git" shortcut="⌃⇧G" className="git-open" aria-haspopup="dialog" onClick={onOpen}><CommitIcon /></IconButton>;
+export const GitButton = ({ onOpen }: { onOpen: () => void }) => <IconButton label={t("openGitDialog")} shortcut="⌃⇧G" className="git-open" aria-haspopup="dialog" onClick={onOpen}><CommitIcon /></IconButton>;
 
 export function GitDialog({ goal, onGoal, path, sources, status, view, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -93,16 +94,16 @@ function GitBar({ scope, conflicts, sources, state, onScope, onHistory }: { scop
   const isStuck = !data?.branch || !!data.pending || state.isBusy;
   const familyOf = (source: DiffSource) => source.peers.find(({ id }) => id === source.id)?.family;
   return <>
-    <SegmentedControl label="Phạm vi" value={scope === undefined ? TREE : String(scope)} onChange={(value) => onScope(value === TREE ? undefined : value === CONFLICTS ? CONFLICTS : Number(value))} options={[
+    <SegmentedControl label={t("scope")} value={scope === undefined ? TREE : String(scope)} onChange={(value) => onScope(value === TREE ? undefined : value === CONFLICTS ? CONFLICTS : Number(value))} options={[
       ...(conflicts === undefined ? [] : [{ value: CONFLICTS, label: conflicts ? `Conflict ${count(conflicts)}` : "Conflict" }]),
       ...sources.map((source) => ({ value: String(source.id), label: sources.length > 3 ? `#${source.id}` : `${source.name} #${source.id}`, icon: <AgentBrandIcon family={familyOf(source)} size={15} /> })),
-      { value: TREE, label: "Cả cây" },
+      { value: TREE, label: t("wholeWorktree") },
     ]} />
     {scope !== CONFLICTS && <>
-    <span className="sd-branch" data-tip={data?.upstream ?? "Chưa có upstream"}><BranchIcon /><b>{data ? data.branch ?? data.rebasing ?? "detached HEAD" : ""}</b></span>
+    <span className="sd-branch" data-tip={data?.upstream ?? t("noUpstream")}><BranchIcon /><b>{data ? data.branch ?? data.rebasing ?? "detached HEAD" : ""}</b></span>
     {!!data?.behind && <Button icon={<CloudIcon />} disabled={isStuck} data-tip={`← ${data.upstream}`} onClick={() => void state.act({ kind: "pull" })}>Pull ↓{count(data.behind)}</Button>}
     {!!data?.ahead && target && <Button icon={<SendIcon />} disabled={isStuck} data-tip={`→ ${remotePlace(target.address)}`} onClick={() => void state.act({ kind: "push" })}>Push ↑{count(data.ahead)}</Button>}
-    <IconButton label="Lịch sử commit" aria-haspopup="dialog" onClick={onHistory}><ClockIcon /></IconButton>
+    <IconButton label={t("commitHistory")} aria-haspopup="dialog" onClick={onHistory}><ClockIcon /></IconButton>
     </>}
   </>;
 }

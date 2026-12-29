@@ -13,6 +13,7 @@ import { keepPull, usePullWatch } from "./usePullWatch";
 import type { LocalChangesState } from "./useLocalChanges";
 import "./gitDialog.css";
 import "./pullDialog.css";
+import { t } from "../language";
 
 const drafts = new Map<string, { title: string; body: string }>();
 
@@ -42,7 +43,7 @@ export function PullDialog({ state, place, onClose }: { state: LocalChangesState
   useEffect(() => {
     const element = dialog.current!;
     element.showModal();
-    void run("Đang đọc");
+    void run(t("readingHistoryDialog"));
     return () => element.close();
   }, [run]);
   const watched = usePullWatch(state).value;
@@ -62,19 +63,19 @@ export function PullDialog({ state, place, onClose }: { state: LocalChangesState
           <code className="pr-place">{found?.place ?? place}</code>
           <i />
           {doing && <small role="status">{doing}</small>}
-          {pull && <IconButton label="Mở trên GitHub" onClick={() => openPage(pull.number)}><OpenFileIcon /></IconButton>}
-          <IconButton label="Đọc lại" disabled={isBusy} onClick={() => void run("Đang đọc")}><RefreshIcon /></IconButton>
-          <IconButton label="Đóng" shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
+          {pull && <IconButton label={t("openOnGithub")} onClick={() => openPage(pull.number)}><OpenFileIcon /></IconButton>}
+          <IconButton label={t("reload")} disabled={isBusy} onClick={() => void run(t("readingHistoryDialog"))}><RefreshIcon /></IconButton>
+          <IconButton label={t("close")} shortcut="Esc" onClick={onClose}><CloseIcon /></IconButton>
         </header>
-        <nav className="sd-list pr-list" aria-label={pull ? "Check" : "Commit"}>
+        <nav className="sd-list pr-list" aria-label={pull ? t("checks") : t("commits")}>
           {pull && <Checks key={pull.number} pull={pull} onOpenPage={(check) => openPage(pull.number, check)} />}
           {found && !pull && <Subjects subjects={found.subjects} />}
         </nav>
-        <section className="sd-file" aria-label="Nội dung" aria-busy={isBusy}>
+        <section className="sd-file" aria-label={t("message")} aria-busy={isBusy}>
           {problem && <p className="lc-problem" role="alert">{problem}</p>}
           {pull && <Shown key={`${pull.number}:${pull.head}`} pull={pull} methods={found!.methods} local={data?.head} isBusy={isBusy} onNew={() => setNew(true)}
-            onMerge={(method) => void run("Đang merge", () => mergePullRequest(worktree, pull.number, pull.head, method)).then(state.reload)} />}
-          {found && !pull && <CreateForm key={found.branch} found={found} state={state} isBusy={isBusy} onCreate={(wanted) => void run("Đang tạo PR", () => createPullRequest(worktree, wanted)).then((isDone) => {
+            onMerge={(method) => void run(t("merging"), () => mergePullRequest(worktree, pull.number, pull.head, method)).then(state.reload)} />}
+          {found && !pull && <CreateForm key={found.branch} found={found} state={state} isBusy={isBusy} onCreate={(wanted) => void run(t("creatingPr"), () => createPullRequest(worktree, wanted)).then((isDone) => {
             if (!isDone) return;
             drafts.delete(draftKey(worktree, found.branch));
             setNew(false);
@@ -90,7 +91,7 @@ const draftKey = (worktree: string, branch: string) => JSON.stringify([worktree,
 
 function Subjects({ subjects }: { subjects: string[] }) {
   return <>
-    <div className="lc-title"><b>Commit</b><em>{count(subjects.length)}</em></div>
+    <div className="lc-title"><b>{t("commits")}</b><em>{count(subjects.length)}</em></div>
     <ul>{subjects.map((subject, index) => <li key={index} className="pr-check"><CommitIcon /><b data-tip-overflow="">{subject}</b></li>)}</ul>
   </>;
 }
@@ -100,12 +101,12 @@ function Checks({ pull, onOpenPage }: { pull: PullRequest; onOpenPage: (check: C
   const settled = checkProgress(pull.checks)?.state;
   return <>
     <div className="lc-title">
-      {running > 0 ? <span className="pr-ring" role="img" aria-label={`${count(running)} check đang chạy`} data-tip={`${count(running)} check đang chạy`} /> : settled && <CheckMark state={settled} />}
-      <b>Check</b><em>{count(pull.checks.length)}</em>
+      {running > 0 ? <span className="pr-ring" role="img" aria-label={t("countChecksRunning", { count: count(running) })} data-tip={t("countChecksRunning", { count: count(running) })} /> : settled && <CheckMark state={settled} />}
+      <b>{t("checks")}</b><em>{count(pull.checks.length)}</em>
     </div>
-    {pull.checks.length === 0 && <p className="lc-empty">Chưa có check</p>}
+    {pull.checks.length === 0 && <p className="lc-empty">{t("noChecks")}</p>}
     {byWorkflow(pull.checks).map(({ workflow, checks }) => (
-      <section key={workflow ?? ""} aria-label={workflow ?? "Check khác"}>
+      <section key={workflow ?? ""} aria-label={workflow ?? t("otherChecks")}>
         {workflow && <h4 className="pr-workflow" data-tip-overflow="">{workflow}</h4>}
         <ul>{checks.map((check, index) => <Job key={`${check.name}:${index}`} check={check} onOpenPage={() => onOpenPage(check)} />)}</ul>
       </section>
@@ -123,11 +124,11 @@ function Job({ check, onOpenPage }: { check: Check; onOpenPage: () => void }) {
         <CheckMark state={check.state} />
         {hasSteps ? <button type="button" aria-expanded={isOpen} data-tip-overflow="" onClick={() => setChosen(!isOpen)}>{check.name}</button> : <b data-tip-overflow="">{check.name}</b>}
         <Took run={check} />
-        {check.page && <IconButton label={`Mở ${check.name} trên GitHub`} onClick={onOpenPage}><OpenFileIcon /></IconButton>}
+        {check.page && <IconButton label={t("openCheckOnGithub", { check: check.name })} onClick={onOpenPage}><OpenFileIcon /></IconButton>}
       </div>
       {isOpen && <ol className="pr-steps">
         {check.steps.map((step, index) => <li key={index}><CheckMark state={step.state} /><b data-tip-overflow="">{step.name}</b><Took run={step} /></li>)}
-        {check.steps_omitted > 0 && <li><b>Còn {count(check.steps_omitted)} bước</b></li>}
+        {check.steps_omitted > 0 && <li><b>{t("countMoreSteps", { count: count(check.steps_omitted) })}</b></li>}
       </ol>}
     </li>
   );
@@ -142,7 +143,7 @@ function Shown({ pull, methods, local, isBusy, onNew, onMerge }: { pull: PullReq
   const [chosen, setChosen] = useState<MergeMethod>();
   const [isAsking, setAsking] = useState(false);
   const method = chosen ?? methods[0];
-  const blocker = mergeBlocker(pull) ?? (method ? undefined : "Repo không cho merge cách nào");
+  const blocker = mergeBlocker(pull) ?? (method ? undefined : t("repoAllowsNoMergeMethod"));
   const warnings = mergeWarnings(pull, local);
   const isOpen = pull.state === "open";
   const isStale = isOpen && !!local && local !== pull.head;
@@ -154,11 +155,11 @@ function Shown({ pull, methods, local, isBusy, onNew, onMerge }: { pull: PullReq
           <Progress pull={pull} />
           {isOpen && pull.review && VERDICT_LABELS[pull.review] && <span className="pr-state" data-state={pull.review}>{VERDICT_LABELS[pull.review]}</span>}
           {isOpen && !pull.is_draft && BLOCK_LABELS[pull.merge_state] && <span className="pr-state" data-state={pull.merge_state} data-tip={blocker}>{BLOCK_LABELS[pull.merge_state]}</span>}
-          {isStale && <span className="pr-state" data-tip="Commit tại máy khác commit của PR">Khác bản tại máy</span>}
-          <span>→ {pull.base}</span><span>{count(pull.changed_files)} tệp</span><LineCounts added={pull.added} removed={pull.removed} /></small>
+          {isStale && <span className="pr-state" data-tip={t("localCommitDiffersFromThePrPullDialog")}>{t("differsFromLocal")}</span>}
+          <span>→ {pull.base}</span><span>{t("countFiles", { count: count(pull.changed_files) })}</span><LineCounts added={pull.added} removed={pull.removed} /></small>
       </div>
-      {pull.state !== "open" ? <Button icon={<PullRequestIcon />} disabled={isBusy} onClick={onNew}>PR mới</Button> : isAsking ? <Question label={warnings.length > 0 ? "Vẫn merge" : `Merge vào ${pull.base}`} icon={<MergeIcon />} onYes={() => { setAsking(false); if (method) onMerge(method); }} onNo={() => setAsking(false)} /> : <>
-        {methods.length > 1 && method && <MenuButton label="Cách merge" className="fl-scope pr-method" align="end" disabled={isBusy} items={methods.map((id) => ({ id, icon: <MergeIcon />, label: METHOD_LABELS[id], checked: id === method }))} onPick={(id) => setChosen(id as MergeMethod)}><b>{METHOD_LABELS[method]}</b><ChevronDownIcon /></MenuButton>}
+      {pull.state !== "open" ? <Button icon={<PullRequestIcon />} disabled={isBusy} onClick={onNew}>{t("newPr")}</Button> : isAsking ? <Question label={warnings.length > 0 ? t("mergeAnyway") : t("mergeIntoBase", { base: pull.base })} icon={<MergeIcon />} onYes={() => { setAsking(false); if (method) onMerge(method); }} onNo={() => setAsking(false)} /> : <>
+        {methods.length > 1 && method && <MenuButton label={t("mergeMethod")} className="fl-scope pr-method" align="end" disabled={isBusy} items={methods.map((id) => ({ id, icon: <MergeIcon />, label: METHOD_LABELS[id], checked: id === method }))} onPick={(id) => setChosen(id as MergeMethod)}><b>{METHOD_LABELS[method]}</b><ChevronDownIcon /></MenuButton>}
         <Button variant="primary" icon={<MergeIcon />} disabled={isBusy || !!blocker} data-tip={blocker ?? [method && METHOD_LABELS[method], ...warnings].filter(Boolean).join("\n")} onClick={() => setAsking(true)}>Merge</Button>
       </>}
     </header>
@@ -183,15 +184,15 @@ function CreateForm({ found, state, isBusy, onCreate }: { found: PullRequests; s
   const create = (is_draft: boolean) => onCreate({ branch: found.branch, base, title: text.title, body: text.body, is_draft });
   return (
     <form className="pr-form" onSubmit={(event) => { event.preventDefault(); if (!blocker && !isBusy) create(false); }}>
-      <input autoFocus aria-label="Tiêu đề PR" placeholder="Tiêu đề" value={text.title} onChange={(event) => change({ title: event.target.value })} />
-      <textarea aria-label="Mô tả PR" placeholder="Mô tả" value={text.body} onChange={(event) => change({ body: event.target.value })} />
+      <input autoFocus aria-label={t("prTitle")} placeholder={t("title")} value={text.title} onChange={(event) => change({ title: event.target.value })} />
+      <textarea aria-label={t("prDescription")} placeholder={t("description")} value={text.body} onChange={(event) => change({ body: event.target.value })} />
       {state.problem && <p className="lc-problem" role="alert">{state.problem}</p>}
       <div>
-        <MenuButton label="Nhánh nhận" className="fl-scope pr-base" disabled={isBusy} items={bases.map((id) => ({ id, icon: <BranchIcon />, label: id, checked: id === base }))} onPick={setBase}><BranchIcon /><b>→ {base}</b><ChevronDownIcon /></MenuButton>
+        <MenuButton label={t("baseBranch")} className="fl-scope pr-base" disabled={isBusy} items={bases.map((id) => ({ id, icon: <BranchIcon />, label: id, checked: id === base }))} onPick={setBase}><BranchIcon /><b>→ {base}</b><ChevronDownIcon /></MenuButton>
         <i />
         {needsPush ? <Button variant="primary" icon={<SendIcon />} disabled={isBusy} onClick={() => void state.act({ kind: "push" })}>Push → {found.place}</Button> : <>
-          <Button disabled={isBusy || !!blocker} data-tip={blocker} icon={<PullRequestIcon />} onClick={() => create(true)}>Tạo bản nháp</Button>
-          <Button type="submit" variant="primary" disabled={isBusy || !!blocker} data-tip={blocker} icon={<PullRequestIcon />}>Tạo PR</Button>
+          <Button disabled={isBusy || !!blocker} data-tip={blocker} icon={<PullRequestIcon />} onClick={() => create(true)}>{t("createAsDraft")}</Button>
+          <Button type="submit" variant="primary" disabled={isBusy || !!blocker} data-tip={blocker} icon={<PullRequestIcon />}>{t("createPr")}</Button>
         </>}
       </div>
     </form>

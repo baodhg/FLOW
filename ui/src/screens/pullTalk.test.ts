@@ -7,6 +7,7 @@ import type { CodeThread, PullEntry, PullNote, PullRequest } from "../core.ts";
 const { outputFiles } = buildSync({
   stdin: {
     contents: `
+  export { setLanguage } from "../language";
   import { createElement } from "react";
   import { renderToStaticMarkup } from "react-dom/server.edge";
   import { PullTalk } from "./PullTalk";
@@ -21,7 +22,8 @@ const { outputFiles } = buildSync({
   loader: { ".css": "empty" },
   define: { "process.env.NODE_ENV": '"production"' },
 });
-const { draw } = (await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0]!.contents).toString("base64")}`)) as { draw: (pull: PullRequest) => string };
+const { draw, setLanguage } = (await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0]!.contents).toString("base64")}`)) as { draw: (pull: PullRequest) => string; setLanguage: (language: "en" | "vi") => void };
+setLanguage("vi");
 
 const said = (author: string | null, text: string, is_bot = false): PullNote => ({ author, is_bot, written_at: null, text });
 const thread: CodeThread = { path: "src/a.ts", line: 7, is_resolved: false, is_outdated: false, code: [{ kind: "+", old_line: null, new_line: 7, text: "[redacted]" }], code_omitted: 3, code_hidden: null, notes: [said("an", "sửa dòng này"), said("chủ", "đã sửa")] };

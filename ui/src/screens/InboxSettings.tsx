@@ -4,15 +4,16 @@ import type { InboxKind, InboxSettings as Settings } from "../core";
 import { mutedChoices, treeLabel } from "../inbox";
 import { CheckIcon, CloseIcon, QuestionIcon, SettingRow, Switch, WorktreeIcon } from "../kit";
 import { useWorktrees } from "./useReview";
+import { t } from "../language";
 import "./inbox.css";
 
 const KINDS: { kind: Exclude<InboxKind, "release">; label: string; icon: typeof CheckIcon }[] = [
-  { kind: "waiting", label: "Khi chờ bạn", icon: QuestionIcon },
-  { kind: "done", label: "Khi xong", icon: CheckIcon },
-  { kind: "failed", label: "Khi lỗi", icon: CloseIcon },
+  { kind: "waiting", get label() { return t("whenItNeedsYou"); }, icon: QuestionIcon },
+  { kind: "done", get label() { return t("whenItFinishes"); }, icon: CheckIcon },
+  { kind: "failed", get label() { return t("whenItFails"); }, icon: CloseIcon },
 ];
 
-export const INBOX_WORDS = ["Thông báo", "Tắt tiếng theo worktree", ...KINDS.map(({ label }) => label)];
+export const inboxWords = () => [t("notifications"), t("muteByWorktree"), ...KINDS.map(({ label }) => label)];
 
 export function InboxSettings({ folder }: { folder: string | undefined }) {
   const [settings, setSettings] = useState<Settings>();
@@ -38,8 +39,8 @@ export function InboxSettings({ folder }: { folder: string | undefined }) {
   const paths = settings ? mutedChoices(trees, settings.muted_worktrees) : [];
 
   return (
-    <div className="fl-setting-group ib-settings" role="group" aria-label="Thông báo">
-      <h3>Thông báo</h3>
+    <div className="fl-setting-group ib-settings" role="group" aria-label={t("notifications")}>
+      <h3>{t("notifications")}</h3>
       {problem && (
         <p className="ib-error" role="alert">
           {problem}
@@ -51,7 +52,7 @@ export function InboxSettings({ folder }: { folder: string | undefined }) {
             <Switch labelledBy={`ib-${kind}`} checked={settings[kind]} disabled={isBusy} onChange={(isOn) => void save({ ...settings, [kind]: isOn })} />
           </SettingRow>
         ))}
-      {(paths.length > 0 || list.failure) && <h4 id="ib-muted">Tắt tiếng theo worktree</h4>}
+      {(paths.length > 0 || list.failure) && <h4 id="ib-muted">{t("muteByWorktree")}</h4>}
       {list.failure && (
         <p className="ib-error" role="alert">
           {failureReason(list.failure)}
