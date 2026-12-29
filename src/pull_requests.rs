@@ -466,7 +466,7 @@ impl<'a> Forge<'a> {
             return Err(failed(if said.is_empty() {
                 "gh failed without a reason".to_owned()
             } else {
-                tail(&said)
+                tail(&said, done.stderr_skipped)
             }));
         }
         answer.map_err(|_| failed("cannot read the answer of gh".to_owned()))

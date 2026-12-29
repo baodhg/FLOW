@@ -145,7 +145,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/git_history.rs` | Lịch sử commit, diff từng commit, blame và nội dung một bản của tệp, chỉ đọc |
 | `src/changed_paths.rs` | Đọc tên, trạng thái và giờ sửa của tệp chưa commit và tệp đã commit từ một điểm |
 | `src/branch_trail.rs` | Chụp điểm xuất phát, đọc lịch sử nhánh, poll worktree và tạo diff có nhãn |
-| `src/process.rs` | Chạy chương trình khác có giới hạn thời gian |
+| `src/process.rs` | Chạy chương trình khác có giới hạn thời gian và đầu ra |
 | `terminal/Cargo.toml` | Khai báo crate PTY cho Desk |
 | `terminal/src/lib.rs` | Quản lý phiên PTY và scrollback trong bộ nhớ |
 | `terminal/src/process_tree.rs` | Tìm, dừng và đọc tên tiến trình của một phiên |
