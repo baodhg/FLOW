@@ -1317,6 +1317,8 @@ export const vi: Record<keyof typeof en, string> = {
   moreCommitActions: "Cách commit khác",
   tracksUpstream: "Theo {upstream}",
   countMoreCommits: "Còn {count} commit",
+  newerCommitsNotTaken: "Chỉ lấy tới commit đã hiện: {branch} có {count} commit mới hơn.",
+  branchesNotReadYet: "Chưa gửi gì: chưa đọc xong nhánh và remote.",
   pulledButNotPushed: "Đã pull, chưa push: có {count} commit mới sau khi bạn bấm. Xem Outgoing rồi push.",
   agentUnknown: "Chưa rõ agent",
   diffTooLargeToMatchAgents: "Diff vượt giới hạn, không đối chiếu được agent",

@@ -92,6 +92,20 @@ impl Repo {
         self.act(GitAction::Sync { branch, commit, to })
     }
 
+    fn merge(&self, branch: &str) -> GitAction {
+        GitAction::Merge {
+            branch: branch.to_owned(),
+            commit: self.git(&["rev-parse", branch]),
+        }
+    }
+
+    fn rebase(&self, onto: &str) -> GitAction {
+        GitAction::Rebase {
+            onto: onto.to_owned(),
+            commit: self.git(&["rev-parse", onto]),
+        }
+    }
+
     fn bare(&self, name: &str) -> String {
         let place = self.dir.path().canonicalize().unwrap().join(name);
         let place = place.to_str().unwrap().to_owned();
@@ -186,9 +200,7 @@ fn liệt_kê_nhánh_cùng_cây_đang_giữ_nó_và_stash() {
 fn merge_xung_đột_thì_chọn_bản_rồi_tiếp_tục_hoặc_huỷ() {
     let repo = Repo::new();
     repo.diverged();
-    let merge = || GitAction::Merge {
-        branch: "bên".to_owned(),
-    };
+    let merge = || repo.merge("bên");
     assert!(repo.act(GitAction::Abort).is_err());
     assert_eq!(repo.act(merge()), Ok(GitOutcome::Conflicted));
     assert!(
@@ -223,9 +235,7 @@ fn xung_đột_sửa_và_xoá_thì_chọn_bản_đã_xoá_là_xoá_tệp() {
     repo.git(&["switch", "-q", "main"]);
     repo.git(&["rm", "-q", "a.txt"]);
     repo.git(&["commit", "-qm", "xoá"]);
-    let merge = || GitAction::Merge {
-        branch: "bên".to_owned(),
-    };
+    let merge = || repo.merge("bên");
     assert_eq!(repo.act(merge()), Ok(GitOutcome::Conflicted));
     repo.resolve(ConflictSide::Current).unwrap();
     assert!(!repo.root.join("a.txt").exists());
@@ -243,9 +253,7 @@ fn xung_đột_sửa_và_xoá_thì_chọn_bản_đã_xoá_là_xoá_tệp() {
 fn rebase_xung_đột_thì_sửa_stage_và_tiếp_tục() {
     let repo = Repo::new();
     repo.diverged();
-    let rebase = GitAction::Rebase {
-        onto: "bên".to_owned(),
-    };
+    let rebase = repo.rebase("bên");
     assert_eq!(repo.act(rebase), Ok(GitOutcome::Conflicted));
     let found = changes(&repo.root).unwrap();
     assert_eq!((found.branch, found.pending), (None, Some(Pending::Rebase)));
@@ -295,9 +303,7 @@ fn bỏ_qua_commit_đang_dở_khi_kết_quả_rỗng_và_khi_còn_xung_đột() 
     assert_eq!(changes(&repo.root).unwrap().pending, None);
     assert_eq!(repo.text("a.txt"), "sau\n");
 
-    let merge = GitAction::Merge {
-        branch: "bên".to_owned(),
-    };
+    let merge = repo.merge("bên");
     assert_eq!(repo.act(merge), Ok(GitOutcome::Conflicted));
     let refused = repo.act(GitAction::Skip).unwrap_err();
     assert!(refused.contains("no commit to skip"), "{refused}");
@@ -310,9 +316,7 @@ fn bỏ_qua_khi_rebase_thì_dừng_ở_commit_xung_đột_kế_tiếp() {
     repo.diverged();
     repo.commit("a.txt", "chính hai\n");
     repo.commit("b.txt", "b\n");
-    let rebase = GitAction::Rebase {
-        onto: "bên".to_owned(),
-    };
+    let rebase = repo.rebase("bên");
     assert_eq!(repo.act(rebase), Ok(GitOutcome::Conflicted));
     assert_eq!(repo.act(GitAction::Skip), Ok(GitOutcome::Conflicted));
     assert_eq!(repo.act(GitAction::Skip), Ok(GitOutcome::Done));
@@ -812,4 +816,97 @@ fn danh_sách_sắp_push_đếm_phần_không_liệt_kê() {
     }
     let outgoing = branches(&repo.root).unwrap().outgoing.unwrap();
     assert_eq!((outgoing.commits.len(), outgoing.omitted), (100, 6));
+}
+
+#[test]
+fn nhánh_có_commit_mới_sau_khi_chọn_thì_chỉ_merge_phần_đã_thấy() {
+    let repo = Repo::new();
+    repo.git(&["switch", "-qc", "bên"]);
+    repo.commit("b.txt", "đã thấy\n");
+    let merge = repo.merge("bên");
+    let seen = repo.git(&["rev-parse", "bên"]);
+    repo.commit("c.txt", "agent làm dở\n");
+    repo.git(&["switch", "-q", "main"]);
+    repo.commit("a.txt", "chính\n");
+
+    assert_eq!(repo.act(merge), Ok(GitOutcome::NewCommits(1)));
+    assert_eq!(repo.git(&["rev-parse", "HEAD^2"]), seen);
+    assert!(!repo.root.join("c.txt").exists());
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%s"]),
+        "Merge branch 'bên'"
+    );
+
+    assert_eq!(repo.act(repo.merge("bên")), Ok(GitOutcome::Done));
+    assert_eq!(repo.text("c.txt"), "agent làm dở\n");
+}
+
+#[test]
+fn nhánh_remote_nhích_thì_merge_vẫn_gọi_đúng_tên_nhánh() {
+    let repo = Repo::new();
+    let seen = repo.git(&["rev-parse", "HEAD"]);
+    repo.git(&["switch", "-qc", "xa"]);
+    repo.commit("b.txt", "đã thấy\n");
+    let shown = repo.git(&["rev-parse", "HEAD"]);
+    repo.commit("c.txt", "mới\n");
+    repo.git(&["update-ref", "refs/remotes/origin/xa", "HEAD"]);
+    repo.git(&["switch", "-qc", "đích", &seen]);
+    repo.commit("a.txt", "đích\n");
+    let merge = GitAction::Merge {
+        branch: "origin/xa".to_owned(),
+        commit: shown,
+    };
+    assert_eq!(repo.act(merge), Ok(GitOutcome::NewCommits(1)));
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%s"]),
+        "Merge remote-tracking branch 'origin/xa' into đích"
+    );
+}
+
+#[test]
+fn nhánh_có_commit_mới_sau_khi_chọn_thì_chỉ_rebase_lên_phần_đã_thấy() {
+    let repo = Repo::new();
+    repo.git(&["switch", "-qc", "bên"]);
+    repo.commit("b.txt", "đã thấy\n");
+    let rebase = repo.rebase("bên");
+    let seen = repo.git(&["rev-parse", "bên"]);
+    repo.commit("c.txt", "agent làm dở\n");
+    repo.git(&["switch", "-q", "main"]);
+    repo.commit("a.txt", "chính\n");
+
+    assert_eq!(repo.act(rebase), Ok(GitOutcome::NewCommits(1)));
+    assert_eq!(repo.git(&["rev-parse", "HEAD^"]), seen);
+    assert_eq!(repo.git(&["branch", "--show-current"]), "main");
+}
+
+#[test]
+fn nhánh_bị_viết_lại_sau_khi_chọn_thì_không_merge_hay_rebase() {
+    let repo = Repo::new();
+    repo.git(&["switch", "-qc", "bên"]);
+    repo.commit("b.txt", "đã thấy\n");
+    let picked = [repo.merge("bên"), repo.rebase("bên")];
+    repo.git(&["commit", "-q", "--amend", "-m", "viết lại"]);
+    repo.git(&["switch", "-q", "main"]);
+    let head = repo.git(&["rev-parse", "HEAD"]);
+    for action in picked {
+        let refused = repo.act(action).unwrap_err();
+        assert!(refused.contains("history was rewritten"), "{refused}");
+    }
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
+}
+
+#[test]
+fn tag_trùng_tên_nhánh_thì_vẫn_merge_đúng_nhánh() {
+    let repo = Repo::new();
+    repo.git(&["tag", "bên"]);
+    repo.git(&["switch", "-qc", "bên"]);
+    repo.commit("b.txt", "bên\n");
+    let commit = repo.git(&["rev-parse", "refs/heads/bên"]);
+    repo.git(&["switch", "-q", "main"]);
+    let merge = GitAction::Merge {
+        branch: "bên".to_owned(),
+        commit,
+    };
+    assert_eq!(repo.act(merge), Ok(GitOutcome::Done));
+    assert_eq!(repo.text("b.txt"), "bên\n");
 }

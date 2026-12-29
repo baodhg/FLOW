@@ -435,7 +435,7 @@ export interface PushTarget {
 
 export interface Branches {
   local: { name: string; commit: string; upstream: string | null; worktree: string | null; committed_at: number }[];
-  remote: string[];
+  remote: { name: string; commit: string }[];
   stashes: { commit: string; message: string; created_at: number }[];
   push_target: PushTarget | null;
   outgoing: Outgoing | null;
@@ -574,9 +574,10 @@ export interface CommitDetail {
 
 export type GitAction =
   | { kind: "cherry_pick" | "revert"; commit: string }
-  | { kind: "switch" | "merge"; branch: string }
+  | { kind: "switch"; branch: string }
+  | { kind: "merge"; branch: string; commit: string }
   | { kind: "create_branch"; name: string; from: string | null }
-  | { kind: "rebase"; onto: string }
+  | { kind: "rebase"; onto: string; commit: string }
   | { kind: "continue" | "skip" | "abort" | "fetch" | "pull" }
   | { kind: "push" | "sync"; branch: string; commit: string; to: string[] }
   | { kind: "stash"; message: string }

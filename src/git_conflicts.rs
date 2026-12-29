@@ -231,7 +231,12 @@ fn branch_at(worktree: &Path, commit: &str, except: Option<&str>) -> Option<Stri
         format!("--points-at={commit}"),
         &["refs/heads", "refs/remotes"],
     )
-    .or_else(|| named(format!("--contains={commit}"), &["refs/heads"]))
+    .or_else(|| {
+        named(
+            format!("--contains={commit}"),
+            &["refs/heads", "refs/remotes"],
+        )
+    })
 }
 
 fn ends(worktree: &Path, operation: Option<Pending>) -> Result<(ConflictEnd, ConflictEnd)> {

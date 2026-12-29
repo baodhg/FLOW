@@ -21,7 +21,7 @@ const FIELD: char = '\u{1f}';
 #[derive(Clone, Debug, Serialize)]
 pub struct Branches {
     pub local: Vec<LocalBranch>,
-    pub remote: Vec<String>,
+    pub remote: Vec<RemoteBranch>,
     pub stashes: Vec<Stash>,
     pub push_target: Option<PushTarget>,
     pub outgoing: Option<Outgoing>,
@@ -51,6 +51,12 @@ pub struct LocalBranch {
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub struct RemoteBranch {
+    pub name: String,
+    pub commit: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct Stash {
     pub commit: String,
     pub message: String,
@@ -76,9 +82,11 @@ pub enum GitAction {
     },
     Merge {
         branch: String,
+        commit: String,
     },
     Rebase {
         onto: String,
+        commit: String,
     },
     CherryPick {
         commit: String,
@@ -214,7 +222,10 @@ pub fn branches(worktree: &Path) -> Result<Branches> {
         } else if let Some(name) = name.strip_prefix("refs/remotes/")
             && symref.is_empty()
         {
-            found.remote.push(name.to_owned());
+            found.remote.push(RemoteBranch {
+                name: name.to_owned(),
+                commit: commit.to_owned(),
+            });
         }
     }
     Ok(found)
@@ -385,14 +396,8 @@ impl Writer<'_> {
                 }
                 run(&args, HOOK_LIMIT)
             }
-            GitAction::Merge { branch } => {
-                self.branch(branch, &["refs/heads", "refs/remotes"])?;
-                run(&["merge", "--no-edit", branch], HOOK_LIMIT)
-            }
-            GitAction::Rebase { onto } => {
-                self.branch(onto, &["refs/heads", "refs/remotes"])?;
-                run(&["rebase", onto], HOOK_LIMIT)
-            }
+            GitAction::Merge { branch, commit } => return self.merge(branch, commit),
+            GitAction::Rebase { onto, commit } => return self.rebase(onto, commit),
             GitAction::CherryPick { commit } => self.replay(&["cherry-pick"], commit),
             GitAction::Revert { commit } => self.replay(&["revert", "--no-edit"], commit),
             GitAction::Continue => run(&[self.operation()?, "--continue"], HOOK_LIMIT),
@@ -547,11 +552,60 @@ impl Writer<'_> {
         self.run(&args, &[], HOOK_LIMIT).map(drop)
     }
 
+    fn merge(&self, branch: &str, commit: &str) -> Result<GitOutcome> {
+        let (id, place) = self.shown_on(branch, commit)?;
+        if self.names(branch, &id) {
+            self.run(&["merge", "--no-edit", branch], &[], HOOK_LIMIT)?;
+        } else {
+            let kind = match place.starts_with(LOCAL) {
+                true => "branch",
+                false => "remote-tracking branch",
+            };
+            let source = format!("{id}\t\t{kind} '{branch}' of .\n");
+            let title = ["fmt-merge-msg", "--no-log"];
+            let title = self.run(&title, source.as_bytes(), LOCAL_LIMIT)?;
+            let title = String::from_utf8_lossy(&title);
+            self.run(&["merge", "-m", title.trim(), &id], &[], HOOK_LIMIT)?;
+        }
+        self.left_behind(&id, &place)
+    }
+
+    fn rebase(&self, onto: &str, commit: &str) -> Result<GitOutcome> {
+        let (id, place) = self.shown_on(onto, commit)?;
+        let target = if self.names(onto, &id) { onto } else { &id };
+        self.run(&["rebase", target], &[], HOOK_LIMIT)?;
+        self.left_behind(&id, &place)
+    }
+
+    fn shown_on(&self, branch: &str, commit: &str) -> Result<(String, String)> {
+        let folder = match self.branch(branch, &["refs/heads"]) {
+            Ok(()) => LOCAL,
+            Err(_) => TRACKING,
+        };
+        self.branch(branch, &["refs/heads", "refs/remotes"])?;
+        let place = format!("{folder}{branch}");
+        Ok((self.reached_by(&place, branch, commit)?, place))
+    }
+
+    fn names(&self, name: &str, commit: &str) -> bool {
+        self.tip(name).as_deref() == Some(commit)
+    }
+
+    fn left_behind(&self, commit: &str, place: &str) -> Result<GitOutcome> {
+        Ok(match self.count(&[place, "--not", commit])? {
+            0 => GitOutcome::Done,
+            newer => GitOutcome::NewCommits(newer),
+        })
+    }
+
     fn on_branch(&self, branch: &str, commit: &str) -> Result<String> {
         self.branch(branch, &["refs/heads"])?;
+        self.reached_by(&format!("{LOCAL}{branch}"), branch, commit)
+    }
+
+    fn reached_by(&self, place: &str, branch: &str, commit: &str) -> Result<String> {
         let id = commit_id(&self.top, commit)?;
-        let place = format!("{LOCAL}{branch}");
-        let is_there = self.quiet(&["merge-base", "--is-ancestor", &id, &place]);
+        let is_there = self.quiet(&["merge-base", "--is-ancestor", &id, place]);
         require(is_there.is_ok(), ErrorCode::InvalidArgument, || {
             let short = &id[..SHORT];
             format!(
@@ -575,8 +629,8 @@ impl Writer<'_> {
         )?;
         let place = format!("{LOCAL}{branch}");
         let upstream = format!("{branch}@{{upstream}}");
-        let own = |tip: &str| self.count(&[tip, "--not", &upstream]);
-        let unseen = self.count(&[&place, "--not", &seen])?;
+        let own = |tip: &str| self.count(&["--no-merges", tip, "--not", &upstream]);
+        let unseen = self.count(&["--no-merges", &place, "--not", &seen])?;
         let expected = own(&seen)?;
         self.pull()?;
         let tip = self.text(&["rev-parse", &place])?;
@@ -590,8 +644,7 @@ impl Writer<'_> {
     }
 
     fn count(&self, revisions: &[&str]) -> Result<usize> {
-        let args = [&["rev-list", "--count", "--no-merges"], revisions].concat();
-        self.text(&args)?
+        self.text(&[&["rev-list", "--count"], revisions].concat())?
             .parse()
             .map_err(|_| Error::new(ErrorCode::WorkspaceUnreadable, "cannot count the commits"))
     }

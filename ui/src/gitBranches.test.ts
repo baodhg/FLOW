@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Branches } from "./core.ts";
-import { branchOptions, outgoingCount, pushPlace, remotePlace, restoreOf, sendTo } from "./gitBranches.ts";
+import { branchOptions, moreText, outgoingCount, pushPlace, remotePlace, restoreOf, sendTo } from "./gitBranches.ts";
 import { setLanguage } from "./language.ts";
 
 setLanguage("vi");
 
 const branches: Branches = {
   local: ["main", "feat/login", "agent/one"].map((name) => ({ name, commit: `tip-${name}`, upstream: null, worktree: name === "agent/one" ? "/w/one" : null, committed_at: 0 })),
-  remote: ["origin/main", "origin/fix/a"],
+  remote: ["origin/main", "origin/fix/a"].map((name) => ({ name, commit: `tip-${name}` })),
   stashes: [],
   push_target: null,
   outgoing: null,
@@ -32,8 +32,11 @@ test("gõ tên chưa có thì tạo được nhánh mới, tên đã có thì kh
 test("merge và rebase chọn được cả nhánh remote và nhánh ở cây khác", () => {
   assert.deepEqual(labels("merge"), ["feat/login", "agent/one", "origin/main", "origin/fix/a"]);
   assert.equal(branchOptions(branches, "main", "merge", "one")[0]!.heldBy, undefined);
-  assert.deepEqual(branchOptions(branches, "main", "rebase", "origin/main")[0]!.action, { kind: "rebase", onto: "origin/main" });
+  assert.deepEqual(branchOptions(branches, "main", "rebase", "origin/main")[0]!.action, { kind: "rebase", onto: "origin/main", commit: "tip-origin/main" });
   assert.deepEqual(labels("merge", "không có"), []);
+  assert.deepEqual(branchOptions(branches, "main", "merge", "login")[0]!.action, { kind: "merge", branch: "feat/login", commit: "tip-feat/login" });
+  assert.deepEqual(branchOptions(branches, "main", "merge", "login")[0]!.commit, "tip-feat/login");
+  assert.equal(branchOptions(branches, "main", "switch", "login")[0]!.commit, undefined);
 });
 
 test("xoá nhánh chỉ chọn nhánh cục bộ khác nhánh đang đứng, nhánh cây khác giữ thì khoá", () => {
@@ -65,4 +68,10 @@ test("push nêu mọi nơi nhận và gửi lại đúng các địa chỉ đã 
   assert.equal(sendTo("sync", { push_target: null, outgoing }), undefined);
   assert.equal(sendTo("push", { push_target: target, outgoing: null }), undefined);
   assert.equal(outgoingCount({ outgoing }), 5);
+});
+
+test("nhánh có commit mới sau khi chọn thì nêu tên nhánh và số commit chưa lấy", () => {
+  assert.equal(moreText({ kind: "merge", branch: "agent/one", commit: "a" }, 2), "Chỉ lấy tới commit đã hiện: agent/one có 2 commit mới hơn.");
+  assert.equal(moreText({ kind: "rebase", onto: "main", commit: "a" }, 1), "Chỉ lấy tới commit đã hiện: main có 1 commit mới hơn.");
+  assert.match(moreText({ kind: "sync", branch: "main", commit: "a", to: [] }, 1), /chưa push/);
 });

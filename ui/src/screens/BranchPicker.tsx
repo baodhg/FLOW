@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { Branches, GitAction } from "../core";
 import { BranchIcon, Button, CloseIcon, CloudIcon, IconButton, LayersIcon, PlusIcon } from "../kit";
@@ -12,11 +12,13 @@ interface Props {
   branches: Branches;
   current: string | null;
   purpose: BranchPurpose;
+  onOpened: () => void;
   onPick: (action: GitAction) => void;
   onClose: () => void;
 }
 
-export function BranchPicker({ branches, current, purpose, onPick, onClose }: Props) {
+export function BranchPicker({ branches, current, purpose, onOpened, onPick, onClose }: Props) {
+  useEffect(onOpened, []);
   const [text, setText] = useState("");
   const [active, setActive] = useState(0);
   const options = branchOptions(branches, current, purpose, text);
@@ -43,6 +45,7 @@ export function BranchPicker({ branches, current, purpose, onPick, onClose }: Pr
             data-tip={option.heldBy && t("openInPlace", { place: option.heldBy })} onClick={() => !option.heldBy && onPick(option.action)}>
             {option.isNew ? <PlusIcon /> : option.isRemote ? <CloudIcon /> : <BranchIcon />}
             <b data-tip-overflow="">{option.label}</b>
+            {option.commit && <small className="lc-sha">{option.commit.slice(0, 7)}</small>}
             {option.heldBy && <small>{t("anotherWorktree")}</small>}
             {option.isNew && <small>{t("newBranch")}</small>}
           </li>

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { commitChanges, discardChanges, draftCommitMessage, failureReason, ignoreFiles, readBranches, readChanges, resolveConflict, runGitAction, stageChanges, stopCommitDraft, undoDiscard, unstageChanges } from "../core";
 import type { Branches, ChangePick, GitAction, LocalChanges, Solution } from "../core";
-import { count } from "../format";
-import { doingLabel, restoreOf, sendTo } from "../gitBranches";
+import { doingLabel, moreText, restoreOf, sendTo } from "../gitBranches";
 import { entriesOf } from "../localChanges";
 import type { Restore } from "../gitBranches";
 import type { ChangeEntry, CommitPlan } from "../localChanges";
@@ -135,13 +134,13 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     }
   };
   const act = (action: GitAction | undefined, isConfirmed = false) => write(async () => {
-    if (!latest || !action) return;
+    if (!latest || !action) throw new Error(t("branchesNotReadYet"));
     setWaiting(undefined);
     setDoing(doingLabel(action));
     const answer = await runGitAction(worktree, action, latest.branch, isConfirmed);
     if (answer.state === "agents_running") setWaiting({ action, agents: answer.agents, lost: 0 });
     if (answer.state === "loses_commits" && action.kind === "delete_branch") setWaiting({ action: { ...action, loses_commits: true }, agents: [], lost: answer.commits });
-    if (answer.state === "new_commits") setRefused(t("pulledButNotPushed", { count: count(answer.commits) }));
+    if (answer.state === "new_commits") setRefused(moreText(action, answer.commits));
     const restore = answer.state === "done" && known && restoreOf(action, known);
     if (["continue", "skip", "abort"].includes(action.kind)) remember({ undoables: memory.undoables.filter((item) => !("isResolve" in item)) });
     if (restore) remember({ undoables: [...memory.undoables, restore] });

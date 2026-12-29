@@ -1315,6 +1315,8 @@ export const en = {
   moreCommitActions: "More commit actions",
   tracksUpstream: "Tracks {upstream}",
   countMoreCommits: "{count} more {count:commit|commits}",
+  newerCommitsNotTaken: "Took {branch} up to the commit shown: {count} newer {count:commit|commits} left out.",
+  branchesNotReadYet: "Nothing was sent: the branch and its remote are not read yet.",
   pulledButNotPushed: "Pulled, not pushed: {count} new {count:commit|commits} since you clicked. Check Outgoing, then push.",
   agentUnknown: "Agent unknown",
   diffTooLargeToMatchAgents: "Diff exceeds the limit, agents could not be matched",

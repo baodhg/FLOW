@@ -433,7 +433,7 @@ const handlers: Record<string, Handler> = {
   commit_changes: () => "eb19188",
   read_branches: ({ worktree }) => success({
     local: [branchName(String(worktree)), "main", "fix/login"].filter((name, at, all) => all.indexOf(name) === at).map((name) => ({ name, commit: "eb19188", upstream: null, worktree: null, committed_at: 1766900000 })),
-    remote: ["origin/main", "origin/feat/remote-only"],
+    remote: ["origin/main", "origin/feat/remote-only"].map((name) => ({ name, commit: "a41c7d2" })),
     stashes: [{ commit: "eb19188", message: "On main: wip: retry backoff", created_at: 1766900000 }],
     push_target: { remote: "origin", addresses: ["https://github.com/baodhg/FLOW.git"], fetch_address: "https://github.com/baodhg/FLOW.git" },
     outgoing: { branch: branchName(String(worktree)), commit: "eb19188", commits: [{ id: "eb19188", subject: "feat(login): retry when the server is busy" }, { id: "a41c7d2", subject: "test(login): cover the retry limit" }, { id: "77f0b31", subject: "chore: bump the client" }], omitted: 0 },
