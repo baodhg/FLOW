@@ -15,6 +15,8 @@ const PAUSE: Duration = Duration::from_millis(100);
 const TRACKING: &str = "refs/remotes/";
 const LOCAL: &str = "refs/heads/";
 const SHORT: usize = 7;
+const PINNED: &str = "-0-g";
+const PINNED_LENGTH: usize = 12;
 const MAX_OUTGOING: usize = 100;
 const FIELD: char = '\u{1f}';
 
@@ -254,6 +256,18 @@ fn stashes(worktree: &Path) -> Result<Vec<Stash>> {
 pub(crate) fn push_target(worktree: &Path) -> Result<Option<PushTarget>> {
     let writer = Writer::open(worktree, &[])?;
     writer.push_target(checked_out_branch(&writer.top).as_deref())
+}
+
+pub(crate) fn without_pin(name: &str) -> &str {
+    match name.rsplit_once(PINNED) {
+        Some((branch, commit))
+            if commit.len() == PINNED_LENGTH
+                && commit.bytes().all(|byte| byte.is_ascii_hexdigit()) =>
+        {
+            branch
+        }
+        _ => name,
+    }
 }
 
 impl Writer<'_> {
@@ -558,26 +572,22 @@ impl Writer<'_> {
 
     fn merge(&self, branch: &str, commit: &str) -> Result<GitOutcome> {
         let (id, place) = self.shown_on(branch, commit)?;
-        if self.names(branch, &id) {
-            self.run(&["merge", "--no-edit", branch], &[], HOOK_LIMIT)?;
-        } else {
-            let kind = match place.starts_with(LOCAL) {
-                true => "branch",
-                false => "remote-tracking branch",
-            };
-            let source = format!("{id}\t\t{kind} '{branch}' of .\n");
-            let title = ["fmt-merge-msg", "--no-log"];
-            let title = self.run(&title, source.as_bytes(), LOCAL_LIMIT)?;
-            let title = String::from_utf8_lossy(&title);
-            self.run(&["merge", "-m", title.trim(), &id], &[], HOOK_LIMIT)?;
-        }
+        let kind = match place.starts_with(LOCAL) {
+            true => "branch",
+            false => "remote-tracking branch",
+        };
+        let source = format!("{id}\t\t{kind} '{branch}' of .\n");
+        let title = ["fmt-merge-msg", "--no-log"];
+        let title = self.run(&title, source.as_bytes(), LOCAL_LIMIT)?;
+        let title = String::from_utf8_lossy(&title);
+        let source = self.named(branch, &id);
+        self.run(&["merge", "-m", title.trim(), &source], &[], HOOK_LIMIT)?;
         self.left_behind(&id, &place)
     }
 
     fn rebase(&self, onto: &str, commit: &str) -> Result<GitOutcome> {
         let (id, place) = self.shown_on(onto, commit)?;
-        let target = if self.names(onto, &id) { onto } else { &id };
-        self.run(&["rebase", target], &[], HOOK_LIMIT)?;
+        self.run(&["rebase", &self.named(onto, &id)], &[], HOOK_LIMIT)?;
         self.left_behind(&id, &place)
     }
 
@@ -591,8 +601,12 @@ impl Writer<'_> {
         Ok((self.reached_by(&place, branch, commit)?, place))
     }
 
-    fn names(&self, name: &str, commit: &str) -> bool {
-        self.tip(name).as_deref() == Some(commit)
+    fn named(&self, branch: &str, commit: &str) -> String {
+        let name = format!("{branch}{PINNED}{}", &commit[..PINNED_LENGTH]);
+        match self.tip(&name).as_deref() == Some(commit) {
+            true => name,
+            false => commit.to_owned(),
+        }
     }
 
     fn left_behind(&self, commit: &str, place: &str) -> Result<GitOutcome> {
@@ -633,18 +647,30 @@ impl Writer<'_> {
         )?;
         let place = format!("{LOCAL}{branch}");
         let upstream = format!("{branch}@{{upstream}}");
-        let own = |tip: &str| self.count(&["--no-merges", tip, "--not", &upstream]);
-        let unseen = self.count(&["--no-merges", &place, "--not", &seen])?;
-        let expected = own(&seen)?;
+        let own = |tip: &str| self.authored(&[tip, "--not", &upstream]);
+        let mut known = own(&seen)?;
         self.pull()?;
         let tip = self.text(&["rev-parse", &place])?;
-        let unseen = unseen.max(own(&tip)?.saturating_sub(expected));
+        let mut unseen = 0;
+        for commit in own(&tip)? {
+            match known.iter().position(|other| *other == commit) {
+                Some(at) => drop(known.swap_remove(at)),
+                None => unseen += 1,
+            }
+        }
         if unseen > 0 {
             return Ok(GitOutcome::NewCommits(unseen));
         }
         push(&tip)
             .map(|()| GitOutcome::Done)
             .map_err(|error| partly("the pull is done, but the push is not", error))
+    }
+
+    fn authored(&self, revisions: &[&str]) -> Result<Vec<String>> {
+        let format = "--format=%an%x1f%ae%x1f%at%x1f%s";
+        let command = ["log", "--no-show-signature", "--no-merges", format];
+        let listed = self.text(&[&command[..], revisions].concat())?;
+        Ok(listed.lines().map(str::to_owned).collect())
     }
 
     fn count(&self, revisions: &[&str]) -> Result<usize> {

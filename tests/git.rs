@@ -389,6 +389,30 @@ fn lịch_sử_gộp_rebase_thành_một_bước_và_đếm_commit_mới() {
 }
 
 #[test]
+fn rebase_lên_commit_đã_ghim_thì_lịch_sử_chỉ_nêu_tên_nhánh() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    git(root.path(), &["switch", "-c", "feat"]);
+    commit_file(root.path(), "feature.rs");
+    git(root.path(), &["switch", "main"]);
+    commit_file(root.path(), "base.rs");
+    git(root.path(), &["switch", "feat"]);
+    let start = capture(root.path()).unwrap();
+    let writer = flow_local::git_write::Writer::open(root.path(), &[]).unwrap();
+    let listed = flow_local::git_branches::branches(root.path()).unwrap();
+    let main = listed.local.iter().find(|branch| branch.name == "main");
+    let rebase = flow_local::git_branches::GitAction::Rebase {
+        onto: "main".to_owned(),
+        commit: main.unwrap().commit.clone(),
+    };
+    writer.act(&rebase, Some("feat")).unwrap();
+
+    let history = trail(&start).unwrap();
+
+    assert_eq!(history.steps[0].onto.as_deref(), Some("main"));
+}
+
+#[test]
 fn lịch_sử_reset_lùi_ghi_nhận_delta_commit_âm() {
     let root = TempDir::new().unwrap();
     repository(root.path());

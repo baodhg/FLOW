@@ -1,3 +1,9 @@
+#[path = "support/program.rs"]
+mod program;
+
+#[path = "support/interrupted_git.rs"]
+mod interrupted_git;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -6,6 +12,7 @@ use std::process::Command;
 use flow_local::git_branches::{GitAction, GitOutcome, branches};
 use flow_local::git_conflicts::{ConflictSide, Solution, conflict};
 use flow_local::git_write::{Pending, Pick, Writer, changes};
+use interrupted_git::git_interrupted_by;
 use tempfile::TempDir;
 
 struct Repo {
@@ -42,6 +49,14 @@ impl Repo {
             .unwrap()
             .trim_end()
             .to_owned()
+    }
+
+    fn program(&self) -> String {
+        let found = Command::new("/bin/sh")
+            .args(["-c", "command -v git"])
+            .output()
+            .unwrap();
+        String::from_utf8(found.stdout).unwrap().trim().to_owned()
     }
 
     fn commit(&self, path: &str, text: &str) {
@@ -909,4 +924,59 @@ fn tag_trùng_tên_nhánh_thì_vẫn_merge_đúng_nhánh() {
     };
     assert_eq!(repo.act(merge), Ok(GitOutcome::Done));
     assert_eq!(repo.text("b.txt"), "bên\n");
+}
+
+#[test]
+fn agent_commit_đúng_lúc_merge_hay_rebase_bắt_đầu_thì_vẫn_chỉ_lấy_phần_đã_thấy() {
+    for during in ["merge", "rebase"] {
+        let repo = Repo::new();
+        repo.diverged();
+        let seen = repo.git(&["rev-parse", "bên"]);
+        let newer = repo.git(&["commit-tree", "-p", &seen, "-m", "dở", "bên^{tree}"]);
+        let action = match during {
+            "merge" => repo.merge("bên"),
+            _ => repo.rebase("bên"),
+        };
+        let agent = format!("{} update-ref refs/heads/bên {newer}", repo.program());
+        let path = git_interrupted_by(repo.dir.path(), during, &agent);
+        let environment = [("PATH", &*path)];
+        let writer = Writer::open(&repo.root, &environment).unwrap();
+        let done = writer.act(&action, Some("main")).unwrap();
+        assert_eq!(done, GitOutcome::Conflicted, "{during}");
+        let taken = match during {
+            "merge" => repo.git(&["rev-parse", "MERGE_HEAD"]),
+            _ => repo.git(&["rev-parse", "HEAD"]),
+        };
+        assert_eq!(taken, seen, "{during}");
+        assert!(repo.text("a.txt").contains(" bên-0-g") || during == "rebase");
+    }
+}
+
+#[test]
+fn sync_có_rebase_bỏ_commit_trùng_vẫn_nhận_ra_commit_agent_vừa_thêm() {
+    let repo = Repo::new();
+    let bare = repo.bare("xa.git");
+    repo.git(&["remote", "add", "origin", &bare]);
+    repo.push().unwrap();
+    repo.git(&["config", "pull.rebase", "true"]);
+    repo.git(&["switch", "-qc", "khác"]);
+    repo.commit("c.txt", "xa\n");
+    repo.commit("b.txt", "trùng\n");
+    repo.git(&["push", "-q", "origin", "khác:main"]);
+    let sent = repo.tip(&bare, "main");
+    repo.git(&["switch", "-q", "main"]);
+    repo.commit("b.txt", "trùng\n");
+    let (branch, commit) = repo.seen();
+    let action = GitAction::Sync {
+        branch,
+        commit,
+        to: repo.shown(),
+    };
+    let agent = format!("{} commit -q --allow-empty -m agent", repo.program());
+    let path = git_interrupted_by(repo.dir.path(), "pull", &agent);
+    let environment = [("PATH", &*path)];
+    let writer = Writer::open(&repo.root, &environment).unwrap();
+    let done = writer.act(&action, Some("main")).unwrap();
+    assert_eq!(done, GitOutcome::NewCommits(1));
+    assert_eq!(repo.tip(&bare, "main"), sent);
 }

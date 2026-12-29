@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::changed_paths::{self, ChangedPath, PathsReading};
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::git::{self, DiffReport};
+use crate::git_branches::without_pin;
 use crate::process::run_git;
 
 const GIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -342,7 +343,7 @@ fn read_trail(
         } else if message.starts_with("rebase (start):") {
             let onto_name = message
                 .split_once("checkout ")
-                .map(|(_, target)| target.trim().to_owned());
+                .map(|(_, target)| without_pin(target.trim()).to_owned());
             rebase = Some((new.to_owned(), onto_name));
         } else if message.starts_with("rebase (pick):") {
             if rebase.is_none() {

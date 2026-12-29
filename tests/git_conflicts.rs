@@ -369,10 +369,14 @@ fn ví_dụ_dấu_xung_đột_có_sẵn_trong_tệp_không_bị_nhầm_là_xung_
 fn dấu_không_có_nhãn_vẫn_là_xung_đột() {
     let repo = Repo::new();
     repo.merge();
-    let bare = repo
-        .text()
-        .replace("<<<<<<< HEAD", "<<<<<<<")
-        .replace(">>>>>>> feat/one", ">>>>>>>");
+    let text = repo.text();
+    let bare = text.lines().map(|line| {
+        let sign = ["<<<<<<< ", ">>>>>>> "]
+            .into_iter()
+            .find(|sign| line.starts_with(sign));
+        format!("{}\n", sign.map_or(line, str::trim_end))
+    });
+    let bare = bare.collect::<String>();
     fs::write(repo.root.join("a.txt"), bare).unwrap();
     assert_eq!(conflict(&repo.root, "a.txt").unwrap().hunks.len(), 2);
     assert!(repo.writer().stage(&whole(&repo)).is_err());

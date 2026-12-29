@@ -512,7 +512,15 @@ impl<'a> Writer<'a> {
         if let Some(lines) = &pick.lines {
             let source = self.unstaged_patch(&pick.path)?;
             let patch = partial_patch(&source, lines, Direction::Reverse)?;
-            return self.apply(&patch, &["--reverse"]);
+            self.apply(&patch, &["--reverse"])?;
+            let file = self.top.join(&pick.path);
+            if before.is_some_and(|kept| kept.executable) && file.exists() {
+                fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).map_err(|error| {
+                    let reason = format!("cannot keep {} executable", pick.path);
+                    Error::new(ErrorCode::WorkspaceUnreadable, reason).caused_by(error)
+                })?;
+            }
+            return Ok(());
         }
         let is_tracked = self.is_tracked(&pick.path)?;
         let seen = before.map(|kept| &*kept.blob);
@@ -698,7 +706,7 @@ impl<'a> Writer<'a> {
         if amend {
             self.check_amendable()?;
         }
-        let mut args = vec!["commit", "--quiet"];
+        let mut args = vec!["-c", "core.abbrev=40", "commit"];
         if amend {
             args.push("--amend");
         }
@@ -707,13 +715,15 @@ impl<'a> Writer<'a> {
         } else {
             "--file=-"
         });
-        self.over(&index, |writer| {
+        let said = self.over(&index, |writer| {
             if !picks.is_empty() {
                 writer.stage_picks(picks)?;
             }
-            writer.run(&args, message.as_bytes(), HOOK_LIMIT).map(drop)
+            writer.run(&args, message.as_bytes(), HOOK_LIMIT)
         })?;
-        let made = self.text(&["rev-parse", "HEAD"])?;
+        let said = String::from_utf8_lossy(&said);
+        let made = made_commit(&said).unwrap_or("HEAD");
+        let made = self.text(&["rev-parse", made])?;
         index.publish(None).map_err(|error| {
             let reason = format!("the commit is done, but the staged list is not updated: {error}");
             Error::new(error.code, reason).caused_by(error)
@@ -934,6 +944,15 @@ pub(crate) fn tail(text: &str, already_skipped: usize) -> String {
     let start = text.ceil_char_boundary(skipped);
     let omitted = start + already_skipped;
     format!("[{omitted} bytes omitted]\n{}", &text[start..])
+}
+
+fn made_commit(said: &str) -> Option<&str> {
+    said.lines().find_map(|line| {
+        let (place, _) = line.strip_prefix('[')?.split_once("] ")?;
+        let id = place.rsplit(' ').next()?;
+        let is_id = id.len() == 40 && id.bytes().all(|byte| byte.is_ascii_hexdigit());
+        is_id.then_some(id)
+    })
 }
 
 fn changed_since_shown(path: &str) -> Error {
