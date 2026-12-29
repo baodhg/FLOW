@@ -51,6 +51,15 @@ struct Parked {
     stream: LiveImpact,
     commit: String,
     texts: BTreeMap<String, Option<String>>,
+    joined: Joined,
+}
+
+#[derive(Clone, Default)]
+struct Joined {
+    tip: String,
+    heads: Vec<String>,
+    commits: Vec<String>,
+    texts: BTreeMap<(String, String), String>,
 }
 
 #[derive(Default)]
@@ -113,6 +122,7 @@ impl State {
             stream,
             commit: String::new(),
             texts: BTreeMap::new(),
+            joined: Joined::default(),
         });
         if self.parked.len() > MAX_PARKED {
             self.parked.remove(0);

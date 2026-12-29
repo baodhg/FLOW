@@ -1038,6 +1038,20 @@ pub fn branch_tips(root: &Path, branches: &[&str]) -> Result<BTreeMap<String, St
         .collect())
 }
 
+pub fn incoming_heads(root: &Path) -> Result<Vec<String>> {
+    let names = ["HEAD", "MERGE_HEAD", "CHERRY_PICK_HEAD"];
+    let found = read(
+        root,
+        &[&["rev-parse", "--quiet", "--revs-only"], &names[..]].concat(),
+    )?;
+    Ok(found.lines().map(str::to_owned).collect())
+}
+
+pub fn common_commit(root: &Path, left: &str, right: &str) -> Option<String> {
+    let found = read(root, &["merge-base", left, right]).ok()?;
+    found.lines().next().map(str::to_owned)
+}
+
 pub fn committed_text(root: &Path, commit: &str, path: &str) -> Result<Option<String>> {
     let object = format!("{commit}:./{path}");
     let content = read(root, &["cat-file", "blob", &object]);

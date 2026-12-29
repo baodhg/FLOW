@@ -175,6 +175,40 @@ fn merge_xung_đột_thì_chọn_bản_rồi_tiếp_tục_hoặc_huỷ() {
 }
 
 #[test]
+fn xung_đột_sửa_và_xoá_thì_chọn_bản_đã_xoá_là_xoá_tệp() {
+    let repo = Repo::new();
+    repo.git(&["switch", "-qc", "bên"]);
+    repo.commit("a.txt", "bên\n");
+    repo.git(&["switch", "-q", "main"]);
+    repo.git(&["rm", "-q", "a.txt"]);
+    repo.git(&["commit", "-qm", "xoá"]);
+    let merge = || GitAction::Merge {
+        branch: "bên".to_owned(),
+    };
+    let resolve = |side| GitAction::Resolve {
+        path: "a.txt".to_owned(),
+        side,
+    };
+    assert_eq!(repo.act(merge()), Ok(GitOutcome::Conflicted));
+    assert_eq!(
+        repo.act(resolve(ConflictSide::Current)),
+        Ok(GitOutcome::Done)
+    );
+    assert!(!repo.root.join("a.txt").exists());
+    assert!(changes(&repo.root).unwrap().conflicts.is_empty());
+    assert!(repo.act(resolve(ConflictSide::Current)).is_err());
+    assert_eq!(repo.act(GitAction::Abort), Ok(GitOutcome::Done));
+
+    assert_eq!(repo.act(merge()), Ok(GitOutcome::Conflicted));
+    assert_eq!(
+        repo.act(resolve(ConflictSide::Incoming)),
+        Ok(GitOutcome::Done)
+    );
+    assert_eq!(repo.text("a.txt"), "bên\n");
+    assert_eq!(repo.act(GitAction::Continue), Ok(GitOutcome::Done));
+}
+
+#[test]
 fn rebase_xung_đột_thì_sửa_stage_và_tiếp_tục() {
     let repo = Repo::new();
     repo.diverged();
