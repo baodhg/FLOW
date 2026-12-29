@@ -147,7 +147,11 @@ const worktrees = (): WorktreeList => ({
     branch: branchName(path),
     changed: index * 2,
     untracked: index === 1 ? 1 : 0,
-  })), { kind: "folder" as const, id: "plain-folder", path: plainFolder, repository: "plain-folder", base_branch: null, branch: null, changed: 0, untracked: 0 }],
+    upstream: index === 2 ? null : `origin/${branchName(path)}`,
+    is_upstream_gone: index === 3,
+    ahead: index === 1 ? 2 : 0,
+    behind: index === 1 ? 1 : 0,
+  })), { kind: "folder" as const, id: "plain-folder", path: plainFolder, repository: "plain-folder", base_branch: null, branch: null, changed: 0, untracked: 0, upstream: null, is_upstream_gone: false, ahead: 0, behind: 0 }],
   unreadable: [],
   skipped: 0,
 });

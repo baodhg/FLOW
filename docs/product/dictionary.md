@@ -125,6 +125,8 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `Worktree.detached` | đúng hoặc sai | HEAD không gắn với nhánh |
 | `Worktree.changed` | số nguyên | Số tệp đã theo dõi có thay đổi |
 | `Worktree.untracked` | số nguyên | Số tệp chưa theo dõi |
+| `Worktree.upstream` | chuỗi hoặc null | Nhánh remote đang theo, như `origin/main` |
+| `Worktree.is_upstream_gone` | đúng hoặc sai | Nhánh remote đang theo đã bị xoá, theo lần fetch gần nhất |
 | `Worktree.ahead` | số nguyên | Số commit đi trước upstream |
 | `Worktree.behind` | số nguyên | Số commit đi sau upstream |
 | `WorktreeList.worktrees` | danh sách `WorktreeChoice` | Các worktree nằm trong phạm vi thư mục đã mở |
@@ -696,6 +698,10 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `WorktreeChoice.branch` | chuỗi hoặc null | Nhánh; null nếu tách rời |
 | `WorktreeChoice.changed` | số nguyên | Số tệp đã theo dõi có thay đổi chưa commit |
 | `WorktreeChoice.untracked` | số nguyên | Số mục chưa theo dõi |
+| `WorktreeChoice.upstream` | chuỗi hoặc null | Nhánh remote đang theo, như `origin/main`; null khi nhánh chưa có upstream |
+| `WorktreeChoice.is_upstream_gone` | đúng hoặc sai | Nhánh remote đang theo đã bị xoá, theo lần fetch gần nhất |
+| `WorktreeChoice.ahead` | số nguyên | Số commit chưa có ở `upstream`, theo lần fetch gần nhất |
+| `WorktreeChoice.behind` | số nguyên | Số commit của `upstream` chưa có ở đây, theo lần fetch gần nhất |
 | `FolderChanges.files` | danh sách `ChangedFile` | Tệp có giờ sửa sau khi agent đầu tiên bắt đầu trong thư mục thường |
 | `FolderChanges.omitted` | bảng lý do → số | Mục bị bỏ theo bộ lọc đọc tệp hiện có |
 | `FolderChanges.capped` | số nguyên | Tệp đổi vượt giới hạn hiển thị |

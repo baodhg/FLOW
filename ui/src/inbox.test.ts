@@ -7,7 +7,7 @@ import { setLanguage } from "./language.ts";
 setLanguage("vi");
 
 const item = (id: number, kind: InboxItem["kind"], at: number, read = false): InboxItem => ({ id, kind, at, read, agent: "claude", worktree: "/work/flow", branch: "main", session: id });
-const tree = (path: string, repository: string): WorktreeChoice => ({ id: path, path, repository, base_branch: "main", branch: "main", changed: 0, untracked: 0 });
+const tree = (path: string, repository: string): WorktreeChoice => ({ id: path, path, repository, base_branch: "main", branch: "main", changed: 0, untracked: 0, upstream: null, is_upstream_gone: false, ahead: 0, behind: 0 });
 
 const items = [item(1, "failed", 10), item(2, "done", 20, true), item(3, "waiting", 30), item(4, "done", 30)];
 const ids = (list: InboxItem[]) => list.map(({ id }) => id);

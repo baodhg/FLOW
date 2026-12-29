@@ -40,6 +40,8 @@ pub struct Worktree {
     pub detached: bool,
     pub changed: usize,
     pub untracked: usize,
+    pub upstream: Option<String>,
+    pub is_upstream_gone: bool,
     pub ahead: usize,
     pub behind: usize,
 }
@@ -343,6 +345,8 @@ fn inspect_repository(path: &Path) -> std::result::Result<Repository, String> {
                     detached,
                     changed: 0,
                     untracked: 0,
+                    upstream: None,
+                    is_upstream_gone: false,
                     ahead: 0,
                     behind: 0,
                 });
@@ -389,8 +393,16 @@ fn parse_status(path: &str, branch: Option<String>, detached: bool, text: &str) 
     let mut untracked = 0;
     let mut ahead = 0;
     let mut behind = 0;
+    let mut upstream = None;
+    let mut is_compared = false;
+    let mut is_unborn = false;
     for line in text.lines() {
-        if let Some(value) = line.strip_prefix("# branch.ab ") {
+        if let Some(value) = line.strip_prefix("# branch.upstream ") {
+            upstream = Some(value.to_owned());
+        } else if line == "# branch.oid (initial)" {
+            is_unborn = true;
+        } else if let Some(value) = line.strip_prefix("# branch.ab ") {
+            is_compared = true;
             for part in value.split_whitespace() {
                 if let Some(number) = part.strip_prefix('+') {
                     ahead = number.parse().unwrap_or_default();
@@ -411,6 +423,8 @@ fn parse_status(path: &str, branch: Option<String>, detached: bool, text: &str) 
         detached,
         changed,
         untracked,
+        is_upstream_gone: upstream.is_some() && !is_compared && !is_unborn,
+        upstream,
         ahead,
         behind,
     }

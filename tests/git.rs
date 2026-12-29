@@ -50,6 +50,63 @@ fn commit_file(directory: &Path, name: &str) {
 }
 
 #[test]
+fn mỗi_worktree_nêu_upstream_số_commit_lệch_và_nhánh_remote_đã_xoá() {
+    let root = TempDir::new().unwrap();
+    let (remote, main) = (root.path().join("remote.git"), root.path().join("main"));
+    repository(&main);
+    git(root.path(), &["init", "--bare", "-b", "main", "remote.git"]);
+    git(
+        &main,
+        &["remote", "add", "origin", remote.to_str().unwrap()],
+    );
+    git(&main, &["push", "-u", "origin", "main"]);
+    for name in ["pushed", "gone", "local"] {
+        git(
+            &main,
+            &[
+                "worktree",
+                "add",
+                "--no-track",
+                "-b",
+                name,
+                &format!("../{name}"),
+            ],
+        );
+    }
+    let at = |name: &str| root.path().join(name);
+    git(&at("pushed"), &["push", "-u", "origin", "pushed"]);
+    commit_file(&at("pushed"), "ahead.rs");
+    git(&at("gone"), &["push", "-u", "origin", "gone"]);
+    git(&main, &["push", "origin", "--delete", "gone"]);
+    commit_file(&at("local"), "local.rs");
+
+    let listing = list_repositories(&main, 1).unwrap();
+
+    let mut places: Vec<_> = listing.repos[0]
+        .worktrees
+        .iter()
+        .map(|tree| {
+            (
+                tree.branch.as_deref().unwrap(),
+                tree.upstream.as_deref(),
+                tree.is_upstream_gone,
+                tree.ahead,
+            )
+        })
+        .collect();
+    places.sort_unstable();
+    assert_eq!(
+        places,
+        [
+            ("gone", Some("origin/gone"), true, 0),
+            ("local", None, false, 0),
+            ("main", Some("origin/main"), false, 0),
+            ("pushed", Some("origin/pushed"), false, 1),
+        ]
+    );
+}
+
+#[test]
 fn lịch_sử_ghi_hai_commit_trên_nhánh_tính_năng_rồi_quay_lại_main() {
     let root = TempDir::new().unwrap();
     repository(root.path());

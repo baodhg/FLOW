@@ -24,6 +24,10 @@ pub struct WorktreeChoice {
     pub branch: Option<String>,
     pub changed: usize,
     pub untracked: usize,
+    pub upstream: Option<String>,
+    pub is_upstream_gone: bool,
+    pub ahead: usize,
+    pub behind: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -59,6 +63,10 @@ pub fn list_worktrees(folder: &Path, worktree_folder: Option<&Path>) -> Result<W
             branch: None,
             changed: 0,
             untracked: 0,
+            upstream: None,
+            is_upstream_gone: false,
+            ahead: 0,
+            behind: 0,
         });
     }
     for repository in listing.repos {
@@ -84,6 +92,10 @@ pub fn list_worktrees(folder: &Path, worktree_folder: Option<&Path>) -> Result<W
                 branch: worktree.branch,
                 changed: worktree.changed,
                 untracked: worktree.untracked,
+                upstream: worktree.upstream,
+                is_upstream_gone: worktree.is_upstream_gone,
+                ahead: worktree.ahead,
+                behind: worktree.behind,
             });
         }
     }

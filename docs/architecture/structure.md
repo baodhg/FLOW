@@ -395,6 +395,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/contextMenus.ts` | Mục menu tab, nhóm tab, worktree, phiên agent và tệp Git |
 | `ui/src/contextMenus.test.ts` | Test mục menu và lý do mục bị vô hiệu |
 | `ui/src/clipboard.ts` | Chép văn bản vào clipboard, báo lỗi nếu không chép được |
+| `ui/src/upstream.ts` | Dấu của nhánh so với upstream trên dòng worktree |
+| `ui/src/upstream.test.ts` | Test dấu lệch, `local`, `gone` và chỗ không hiện dấu |
 | `ui/src/worktreeColors.ts` | Màu của từng worktree cho nhóm tab và cây |
 | `ui/src/worktreeColors.test.ts` | Test màu worktree |
 | `ui/src/workspaceState.ts` | Trạng thái Workspace của một thư mục, chuyển terminal giữa hai vùng |

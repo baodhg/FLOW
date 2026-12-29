@@ -288,6 +288,10 @@ export interface WorktreeChoice {
   branch: string | null;
   changed: number;
   untracked: number;
+  upstream: string | null;
+  is_upstream_gone: boolean;
+  ahead: number;
+  behind: number;
 }
 
 export interface WorktreeSetupConfig {

@@ -51,7 +51,7 @@ const nothing = () => undefined;
 
 const TREE = "/repo/trees/fix-login";
 const session = (id: number, name: string, state: string, family: string | null = name, provider = "Anthropic") => ({ id, name, provider, family, branch: "feat/fix-login", worktree: TREE, owns_worktree: true, state, exit_code: null, running_seconds: 2, started_at: 1, error: null, has_started: true, setup: null, archive: null, agent_session_id: null, resumed_from: null, resumed_title: null, source: "hook", source_reason: null, question: null });
-const tree = { kind: "git", id: "tree-1", path: TREE, repository: "flow", base_branch: "main", branch: "feat/fix-login", changed: 1, untracked: 0 };
+const tree = { kind: "git", id: "tree-1", path: TREE, repository: "flow", base_branch: "main", branch: "feat/fix-login", changed: 1, untracked: 0, upstream: null, is_upstream_gone: false, ahead: 0, behind: 0 };
 const list = { data: { worktrees: [tree], unreadable: [], skipped: 0 }, failure: undefined, isBusy: false, reload: nothing };
 const sidebar = (sessions: unknown[], reviews: unknown[]) => ({ list, failure: undefined, sessions, branches: [], reviews, selected: undefined, shownSession: undefined, onWorktree: nothing, onSession: nothing, onNewAgent: nothing, onTreeMenu: nothing, onSessionMenu: nothing, onReview: nothing, onChange: nothing, root: "/repo", shownPast: undefined, onPast: nothing });
 const marks = (markup: string) => markup.match(/<button[^>]*aw-review-mark[^>]*>/g) ?? [];
