@@ -335,11 +335,7 @@ fn cha_thử_nghiệm_có_trình_canh() -> TestResult {
         return Ok(());
     };
     let directory = std::path::Path::new(&directory);
-    let mut guard = Command::new(std::env::current_exe()?);
-    guard
-        .args(["--exact", "trình_canh_thử_nghiệm", "--nocapture"])
-        .env("FLOW_TERMINAL_IS_GUARD", "1");
-    let supervisor = Supervisor::new(4096).guarded_by(guard);
+    let supervisor = Supervisor::new(4096).guarded_by(test_guard()?);
     let terminal = supervisor.open(TerminalConfig::new(directory).shell("/bin/sh"))?;
     terminal.write_all(background_command(&directory.join("background.pid")).as_bytes())?;
     terminal.write_all(attached_command(&directory.join("detached.pid"))?.as_bytes())?;
@@ -352,6 +348,37 @@ fn trình_canh_thử_nghiệm() -> TestResult {
     if std::env::var("FLOW_TERMINAL_IS_GUARD").is_ok() {
         guard_sessions(std::io::BufReader::new(std::io::stdin()))?;
     }
+    Ok(())
+}
+
+fn test_guard() -> Result<Command, std::io::Error> {
+    let mut guard = Command::new(std::env::current_exe()?);
+    guard
+        .args(["--exact", "trình_canh_thử_nghiệm", "--nocapture"])
+        .env("FLOW_TERMINAL_IS_GUARD", "1");
+    Ok(guard)
+}
+
+#[test]
+fn trình_canh_nhả_ống_lệnh_thừa_kế_để_lệnh_khác_không_chờ_mãi() -> TestResult {
+    let (reader, writer) = nix::unistd::pipe()?;
+    let mut guard = test_guard()?
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()?;
+    drop(writer);
+    let (ended, end) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        let mut rest = Vec::new();
+        let read = std::io::Read::read_to_end(&mut std::fs::File::from(reader), &mut rest);
+        let _ = ended.send(read.map(|_| rest.len()));
+    });
+    let released = end.recv_timeout(Duration::from_secs(5));
+    let is_alive = guard.try_wait()?.is_none();
+    drop(guard.stdin.take());
+    guard.wait()?;
+    assert_eq!(released.map_err(|_| "the guard kept the pipe")??, 0);
+    assert!(is_alive, "the guard stopped before it was asked to");
     Ok(())
 }
 
