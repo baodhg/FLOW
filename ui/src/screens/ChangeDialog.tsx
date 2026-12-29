@@ -5,11 +5,11 @@ import { failureReason, readFileDiff } from "../core";
 import type { FileVersion } from "../core";
 import { blocksOf } from "../diffAuthors";
 import { count } from "../format";
-import { BranchIcon, Button, ChevronDownIcon, CloseIcon, DiffView, IconButton, InlineIcon, MinusIcon, OpenFileIcon, PlusIcon, SplitIcon, TrashIcon } from "../kit";
+import { BranchIcon, Button, ChevronDownIcon, CloseIcon, DiffView, EyeOffIcon, IconButton, InlineIcon, MinusIcon, OpenFileIcon, PlusIcon, SplitIcon, TrashIcon } from "../kit";
 import type { DiffMode } from "../kit";
 import { isImage, isSubmodule } from "../diffKinds";
 import { isLoadable, unreadTip } from "../omitted";
-import { linesPick, nearestKey, wholePick } from "../localChanges";
+import { canIgnore, isUntracked, linesPick, nearestKey, wholePick } from "../localChanges";
 import { ImageDiff } from "./ImageDiff";
 import { LocalChanges, Question } from "./LocalChanges";
 import { LineCounts, PathName, StatusLetter } from "./ReviewFiles";
@@ -46,6 +46,7 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
   const [position, setPosition] = useState(0);
   const [selection, setSelection] = useState<{ anchor: number; head: number }>();
   const [isAsking, setAsking] = useState(false);
+  const [isUntracking, setUntracking] = useState(false);
   const { entries, data, isBusy } = state;
   const at = entries.findIndex(({ key }) => key === opened);
   const entry = entries[at];
@@ -91,6 +92,7 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
   useEffect(() => {
     setSelection(undefined);
     setAsking(false);
+    setUntracking(false);
   }, [opened, file, position]);
   useEffect(() => {
     if (block) stage.current?.querySelector("[data-head]")?.scrollIntoView({ block: "center" });
@@ -153,8 +155,9 @@ export function ChangeDialog({ state, opened, onOpen, onClose, notice, left, mod
             <span className="sd-path"><PathName path={entry.path} /></span>
             <i />
             {file && <LineCounts added={file.added} removed={file.removed} />}
-            {isAsking && target ? <Question onYes={() => { setAsking(false); void state.discardPicks([target]); }} onNo={() => setAsking(false)} /> : <>
+            {isUntracking ? <Question label="git rm --cached" icon={<EyeOffIcon />} onYes={() => { setUntracking(false); void state.ignore([entry.path]); }} onNo={() => setUntracking(false)} /> : isAsking && target ? <Question onYes={() => { setAsking(false); void state.discardPicks([target]); }} onNo={() => setAsking(false)} /> : <>
               {!isStaged && !entry.file?.old_path && !isSubmodule(entry.file) && <IconButton isDanger label={`Bỏ ${what}`} disabled={isBlocked} onClick={() => setAsking(true)}><TrashIcon /></IconButton>}
+              {canIgnore(entry) && <Button icon={<EyeOffIcon />} disabled={isBusy} onClick={() => (isUntracked(entry) ? void state.ignore([entry.path]) : setUntracking(true))}>Add to .gitignore</Button>}
               <Button icon={isStaged ? <MinusIcon /> : <PlusIcon />} disabled={isBlocked} onClick={apply}>{isStaged ? "Bỏ stage" : "Stage"} {what}</Button>
             </>}
             {canOpen && <IconButton label="Mở tệp" onClick={() => { onClose(); onOpenFile(state.worktree, entry.path, lineAt); }}><OpenFileIcon /></IconButton>}

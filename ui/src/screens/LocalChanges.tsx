@@ -1,12 +1,12 @@
 import { useState } from "react";
 import type { ReactNode, KeyboardEvent } from "react";
-import type { Branches, GitAction, PendingOperation } from "../core";
+import type { Branches, GitAction, LocalChanges as LocalChangesData, PendingOperation } from "../core";
 import type { BranchPurpose } from "../gitBranches";
 import { remotePlace, stashName } from "../gitBranches";
 import { isSubmodule } from "../diffKinds";
 import { count, exactTime } from "../format";
-import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, FileIcon, IconButton, LayersIcon, MenuButton, MinusIcon, MoreIcon, PlusIcon, PullRequestIcon, RefreshIcon, SendIcon, SparkIcon, StopIcon, TrashIcon, UndoIcon } from "../kit";
-import { commitBlocker, isSecret, wholePick } from "../localChanges";
+import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, EyeOffIcon, FileIcon, FileLockIcon, IconButton, LayersIcon, MenuButton, MinusIcon, MoreIcon, PlusIcon, PullRequestIcon, RefreshIcon, SendIcon, SparkIcon, StopIcon, TrashIcon, UndoIcon } from "../kit";
+import { canIgnore, commitBlocker, isSecret, isUntracked, wholePick } from "../localChanges";
 import type { ChangeEntry, ChangeSide } from "../localChanges";
 import type { DiffMode } from "../kit";
 import { HistoryDialog } from "./HistoryDialog";
@@ -62,6 +62,7 @@ export function LocalChanges({ state, opened, onOpen, onOpenFile, notice, left, 
       )}
       {data?.pending && <PendingBar pending={data.pending} state={state} />}
       {problem && <p className="lc-problem" role="alert">{problem}</p>}
+      {data && data.secrets.length > 0 && <SecretNotice key={data.secrets.map(({ path }) => path).join("\n")} secrets={data.secrets} state={state} />}
       {notice}
       {undoable && (
         <p className="lc-undo" role="status">
@@ -84,6 +85,25 @@ export function LocalChanges({ state, opened, onOpen, onOpenFile, notice, left, 
         </section>
       )}
       {data && entries.length === 0 && data.conflicts.length === 0 && <p className="lc-empty">Không có thay đổi chưa commit</p>}
+    </div>
+  );
+}
+
+function SecretNotice({ secrets, state }: { secrets: LocalChangesData["secrets"]; state: LocalChangesState }) {
+  const [isAsking, setAsking] = useState(false);
+  const paths = secrets.map(({ path }) => path);
+  const tracked = secrets.filter(({ is_tracked }) => is_tracked);
+  const name = paths.length === 1 ? paths[0]!.split("/").at(-1) : `${count(paths.length)} secret`;
+  const ignore = () => {
+    setAsking(false);
+    void state.ignore(paths);
+  };
+  return (
+    <div className="lc-wait lc-secret" role="alert">
+      <FileLockIcon />
+      <span data-tip={paths.join("\n")}>{name}{isAsking ? "" : tracked.length > 0 ? " đang được track" : " chưa ignore"}</span>
+      {isAsking ? <Question label="git rm --cached" icon={<EyeOffIcon />} onYes={ignore} onNo={() => setAsking(false)} /> :
+        <Button icon={<PlusIcon />} aria-label="Add to .gitignore" disabled={state.isBusy} data-tip={tracked.length > 0 ? `Add to .gitignore và git rm --cached ${tracked.map(({ path }) => path).join(" ")}\nTệp trên đĩa giữ nguyên` : "Add to .gitignore"} onClick={() => (tracked.length > 0 ? setAsking(true) : ignore())}>.gitignore</Button>}
     </div>
   );
 }
@@ -185,6 +205,7 @@ function CommitBox({ state, staged, tool, onTool }: { state: LocalChangesState; 
 function Section({ side, entries, left, state, opened, onOpen }: { side: ChangeSide; entries: ChangeEntry[]; left?: string[]; state: LocalChangesState; opened?: string; onOpen: (key: string) => void }) {
   const [isOpen, setOpen] = useState(true);
   const [asked, setAsked] = useState<string>();
+  const [untracking, setUntracking] = useState<string>();
   if (entries.length === 0) return null;
   const isStaged = side === "staged";
   const usual = isStaged ? entries : entries.filter((entry) => !isSecret(entry));
@@ -211,8 +232,9 @@ function Section({ side, entries, left, state, opened, onOpen }: { side: ChangeS
           {entries.map((entry) => (
             <li key={entry.key} className="rv-file lc-file" aria-current={entry.key === opened || undefined} onClick={() => onOpen(entry.key)}>
               <button type="button" aria-haspopup="dialog" data-tip={entry.path}><FileIcon /><PathName path={entry.path} /></button>
-              {asked === entry.path ? <Question onYes={() => discard([entry])} onNo={() => setAsked(undefined)} /> : <>
+              {untracking === entry.path ? <Question label="git rm --cached" icon={<EyeOffIcon />} onYes={() => { setUntracking(undefined); void state.ignore([entry.path]); }} onNo={() => setUntracking(undefined)} /> : asked === entry.path ? <Question onYes={() => discard([entry])} onNo={() => setAsked(undefined)} /> : <>
                 <span className="lc-actions" onClick={(event) => event.stopPropagation()}>
+                  {canIgnore(entry) && <IconButton label={`Add ${entry.path} to .gitignore`} disabled={state.isBusy} onClick={() => (isUntracked(entry) ? void state.ignore([entry.path]) : setUntracking(entry.path))}><EyeOffIcon /></IconButton>}
                   {!isStaged && !entry.file?.old_path && !isSubmodule(entry.file) && <IconButton isDanger label={`Bỏ thay đổi ${entry.path}`} disabled={state.isBusy} onClick={() => setAsked(entry.path)}><TrashIcon /></IconButton>}
                   <IconButton label={`${isStaged ? "Bỏ stage" : "Stage"} ${entry.path}`} disabled={state.isBusy} onClick={() => void move([wholePick(entry)])}>{isStaged ? <MinusIcon /> : <PlusIcon />}</IconButton>
                 </span>

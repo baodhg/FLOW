@@ -69,3 +69,6 @@
 .lc-root .lc-title + ul, .rv-files .rv-group + ul { position: relative; padding-left: 20px; }
 .lc-root .lc-title + ul::before, .rv-files .rv-group + ul::before { content: ""; position: absolute; left: 12.5px; top: 0; bottom: 4px; width: 1px; background: var(--fl-metal); }
 .lc-stash > code { flex: none; color: var(--fl-muted); font: 12px var(--fl-font-code); }
+.lc-secret { gap: 8px; margin: 6px 10px; }
+.lc-secret > svg { flex: none; width: 15px; height: 15px; color: var(--fl-diff-removed-ink); }
+.lc-root .lc-secret > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; color: var(--fl-diff-removed-ink); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }

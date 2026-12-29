@@ -641,6 +641,12 @@ pub(crate) fn diff_of(
     })
 }
 
+pub(crate) fn branch_base(worktree: &Path) -> Result<String> {
+    let (_, base) = resolve_diff_base(worktree, None)?;
+    let merge = read(worktree, &["merge-base", &base, "HEAD"])?;
+    Ok(merge.trim().to_owned())
+}
+
 fn resolve_diff_base(path: &Path, requested_base: Option<&str>) -> Result<(String, String)> {
     if let Some(base) = requested_base {
         require(

@@ -49,6 +49,7 @@ const COMMANDS: &[&str] = &[
     "read_image",
     "read_blame",
     "read_file_diff",
+    "ignore_files",
     "read_pull_request",
     "read_pull_watch",
     "set_pull_watch",

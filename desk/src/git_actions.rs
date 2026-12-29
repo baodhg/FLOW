@@ -170,6 +170,18 @@ pub async fn discard_changes<R: Runtime>(
 }
 
 #[tauri::command]
+pub async fn ignore_files<R: Runtime>(
+    worktree: String,
+    paths: Vec<String>,
+    app: AppHandle<R>,
+) -> Answer<()> {
+    write("ignore_files", app, worktree, move |writer, _, _| {
+        writer.ignore(&paths)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn undo_discard<R: Runtime>(worktree: String, id: u64, app: AppHandle<R>) -> Answer<()> {
     write(
         "undo_discard",

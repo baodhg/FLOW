@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use flow_local::branch_trail::{self, BranchPoll, BranchTrail, PollSnapshot, StartPoint};
 use flow_local::changed_paths::{self, ChangedPath, PathsReading};
@@ -32,6 +32,7 @@ pub struct BranchStatus {
     pub changed_files: usize,
     pub files: Vec<ChangedFile>,
     pub files_omitted: usize,
+    pub secrets: Vec<String>,
     pub files_error: Option<ErrorBody>,
     pub trail: Option<BranchTrail>,
     pub error: Option<ErrorBody>,
@@ -123,6 +124,7 @@ impl Tree {
             .filter(|status| status.files_error.is_none())
         {
             (status.files, status.files_omitted) = self.changes.listed(runs);
+            status.secrets = self.changes.exposed_secrets();
         }
     }
 
@@ -137,6 +139,7 @@ impl Tree {
                 changed_files: 0,
                 files: Vec::new(),
                 files_omitted: 0,
+                secrets: Vec::new(),
                 files_error: self.capture_error(),
                 trail: None,
                 error: self.capture_error(),
@@ -167,6 +170,7 @@ impl BranchStatus {
             changed_files: start.changed_files,
             files: Vec::new(),
             files_omitted: 0,
+            secrets: Vec::new(),
             files_error: files_error(start.paths()),
             trail: None,
             error: None,
@@ -404,6 +408,7 @@ impl Watch {
             tree.changes.observe(files, snapshot.read_at, &runs);
             tree.changes.verified = verified.unwrap_or_default();
             (status.files, status.files_omitted) = tree.changes.listed(&runs);
+            status.secrets = tree.changes.exposed_secrets();
         }
         tree.snapshot = snapshot;
         tree.committed = committed;
@@ -501,15 +506,26 @@ fn has_settled(before: &[AgentSessionInfo], now: &[AgentSessionInfo]) -> bool {
     })
 }
 
+fn root_stamp(worktree: &Path) -> [Option<SystemTime>; 2] {
+    [worktree.to_owned(), worktree.join(".gitignore")].map(|path| {
+        path.symlink_metadata()
+            .and_then(|found| found.modified())
+            .ok()
+    })
+}
+
 fn keep_reading(watch: &Weak<Watch>, worktree: &Path, stop: &Receiver<()>) {
     let mut before = Vec::new();
+    let mut root = root_stamp(worktree);
     loop {
         let Some(watch) = watch.upgrade() else {
             return;
         };
         let sessions = watch.supervisor.sessions_in(worktree);
         let is_active = sessions.iter().any(AgentSessionInfo::is_active);
-        watch.refresh(worktree, !is_active || has_settled(&before, &sessions));
+        let root_before = std::mem::replace(&mut root, root_stamp(worktree));
+        let reads_files = !is_active || root != root_before || has_settled(&before, &sessions);
+        watch.refresh(worktree, reads_files);
         before = sessions;
         if !is_active && watch.rest(worktree) {
             return;

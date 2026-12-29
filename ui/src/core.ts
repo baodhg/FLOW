@@ -358,6 +358,7 @@ export interface LocalChanges {
   staged_revision: string | null;
   staged: DiffReport;
   unstaged: DiffReport;
+  secrets: { path: string; is_tracked: boolean }[];
 }
 
 export interface Branches {
@@ -556,6 +557,7 @@ export interface BranchStatus {
   changed_files: number;
   files: ChangedFile[];
   files_omitted: number;
+  secrets: string[];
   files_error: ErrorBody | null;
   trail: BranchTrail | null;
   error: ErrorBody | null;
@@ -710,6 +712,7 @@ interface Commands extends McpCommands, UsageCommands {
   stage_changes: { input: { worktree: string; picks: ChangePick[] }; output: null };
   unstage_changes: { input: { worktree: string; picks: ChangePick[] }; output: null };
   discard_changes: { input: { worktree: string; picks: ChangePick[] }; output: number };
+  ignore_files: { input: { worktree: string; paths: string[] }; output: null };
   undo_discard: { input: { worktree: string; id: number }; output: null };
   draft_commit_message: { input: { worktree: string; server: string; staged_revision: string }; output: CommitDraft };
   stop_commit_draft: { input: Record<string, never>; output: null };
@@ -792,6 +795,7 @@ export const readChanges = (worktree: string) => call("read_changes", { worktree
 export const stageChanges = (worktree: string, picks: ChangePick[]) => call("stage_changes", { worktree, picks });
 export const unstageChanges = (worktree: string, picks: ChangePick[]) => call("unstage_changes", { worktree, picks });
 export const discardChanges = (worktree: string, picks: ChangePick[]) => call("discard_changes", { worktree, picks });
+export const ignoreFiles = (worktree: string, paths: string[]) => call("ignore_files", { worktree, paths });
 export const undoDiscard = (worktree: string, id: number) => call("undo_discard", { worktree, id });
 export const draftCommitMessage = (worktree: string, server: string, stagedRevision: string) => call("draft_commit_message", { worktree, server, staged_revision: stagedRevision });
 export const stopCommitDraft = () => call("stop_commit_draft", {});

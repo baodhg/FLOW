@@ -52,6 +52,7 @@ const localChanges = (worktree: string): LocalChanges => ({
   branch: branchName(worktree), head: "eb19188", upstream: "origin/main", ahead: 2, behind: 1, pending: null, conflicts: [], staged_revision: "preview",
   staged: localReport(worktree, [oneLine("src/login.ts", "return retry(3);", "return retry(5);")]),
   unstaged: localReport(worktree, [oneLine("src/settings.ts", "timeout: 30,", "timeout: 60,")], [{ path: "Cargo.lock", reason: "lock_or_minified", status: "modified", added: 14, removed: 6 }, { path: ".env", reason: "sensitive_path", status: "untracked", added: null, removed: null }]),
+  secrets: [{ path: ".env", is_tracked: false }],
 });
 
 interface Channel<Message> {
@@ -186,6 +187,7 @@ const statuses = (): BranchStatus[] =>
       changed_files: files.length,
       files,
       files_omitted: 0,
+      secrets: index === 1 ? [".env"] : [],
       files_error: null,
       trail: index !== 1 ? null : {
         steps: [
@@ -417,6 +419,7 @@ const handlers: Record<string, Handler> = {
   stage_changes: () => null,
   unstage_changes: () => null,
   discard_changes: () => 1,
+  ignore_files: () => null,
   undo_discard: () => null,
   draft_commit_message: () => ({ message: "feat(login): thử lại khi máy chủ bận", unread: ["Cargo.lock"] }),
   stop_commit_draft: () => null,

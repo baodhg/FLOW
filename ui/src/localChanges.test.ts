@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DiffFile, DiffReport, LocalChanges } from "./core.ts";
 import type { DiffRow } from "./kit/diffRows.ts";
-import { commitBlocker, entriesOf, linesPick, nearestKey, ownPicks, wholePick } from "./localChanges.ts";
+import { canIgnore, commitBlocker, entriesOf, linesPick, nearestKey, ownPicks, wholePick } from "./localChanges.ts";
 
 const file = (path: string, old_path: string | null = null): DiffFile => ({ path, old_path, status: old_path ? "renamed" : "modified", hunks: [] });
 const report = (files: DiffFile[], omitted: DiffReport["omitted"] = []): DiffReport => ({ worktree: "/r", base_branch: "", merge_base: "", files, omitted, redacted_lines: 0, truncated: false });
@@ -53,4 +53,12 @@ test("tệp đang xem rời danh sách thì chuyển sang tệp kế cùng phía
   assert.equal(nearestKey(entries, "unstaged", 5), entries[2]!.key);
   assert.equal(nearestKey(entries.slice(0, 1), "unstaged", 0), entries[0]!.key);
   assert.equal(nearestKey([], "unstaged", 0), undefined);
+});
+
+test("thêm vào gitignore được cho tệp untracked và secret đang track, không cho chính gitignore", () => {
+  const omitted = (path: string, reason: string, status: DiffFile["status"]) => ({ path, reason, status, added: null, removed: null });
+  const files = [{ path: "mới.log", status: "untracked" }, { path: ".gitignore", status: "untracked" }, { path: "a.ts", status: "modified" }] as DiffFile[];
+  const report = { files, omitted: [omitted(".env", "sensitive_path", "modified"), omitted("cũ.pem", "sensitive_path", "deleted"), omitted("Cargo.lock", "lock_or_minified", "modified")] };
+  const entries = entriesOf("unstaged", report as unknown as Parameters<typeof entriesOf>[1]);
+  assert.deepEqual(entries.filter(canIgnore).map(({ path }) => path), [".env", "mới.log"]);
 });

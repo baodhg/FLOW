@@ -28,7 +28,7 @@ export interface AgentRequest {
   onSent?: (session: AgentSession) => void;
 }
 
-export const worktreeRevision = (status: BranchStatus | undefined): string => JSON.stringify(status?.current && !status.files_error && !status.error ? [status.start, status.current, status.changed_files, status.files, status.files_omitted] : null);
+export const worktreeRevision = (status: BranchStatus | undefined): string => JSON.stringify(status?.current && !status.files_error && !status.error ? [status.start, status.current, status.changed_files, status.files, status.files_omitted, status.secrets] : null);
 
 export const reviewProgress = (record: ReviewProgress | undefined, revision: string): ReviewProgress => {
   if (record?.revision === revision && revision !== "null") return record;

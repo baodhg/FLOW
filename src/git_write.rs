@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::error::{Error, ErrorCode, Result, require};
+use crate::exposed_secrets::{ExposedSecret, exposed_secrets};
 use crate::git::{DiffReport, checked_out_branch, diff_between, read};
 use crate::process::{EMPTY_TREE, run_git_as_user};
 
@@ -37,6 +38,7 @@ pub struct Changes {
     pub staged_revision: Option<String>,
     pub staged: DiffReport,
     pub unstaged: DiffReport,
+    pub secrets: Vec<ExposedSecret>,
 }
 
 type NumberedLines = BTreeSet<(usize, String)>;
@@ -106,6 +108,7 @@ pub fn changes(worktree: &Path) -> Result<Changes> {
             false,
         )?,
         unstaged: diff_between(worktree, "index", "index", &[], true)?,
+        secrets: exposed_secrets(worktree)?,
     };
     for entry in status.split_terminator('\0') {
         if let Some(name) = entry.strip_prefix("# branch.head ") {
@@ -408,7 +411,7 @@ impl<'a> Writer<'a> {
             .map(Some)
     }
 
-    fn is_tracked(&self, path: &str) -> Result<bool> {
+    pub(crate) fn is_tracked(&self, path: &str) -> Result<bool> {
         Ok(!self.text(&["ls-files", "--", path])?.is_empty())
     }
 

@@ -24,6 +24,8 @@ export function entriesOf(side: ChangeSide, { files, omitted }: DiffReport): Cha
 }
 
 export const isSecret = ({ omitted }: ChangeEntry) => omitted?.reason === "sensitive_path";
+export const isUntracked = ({ file, omitted }: ChangeEntry) => (file ?? omitted)?.status === "untracked";
+export const canIgnore = (entry: ChangeEntry) => entry.path !== ".gitignore" && (isUntracked(entry) || (isSecret(entry) && entry.omitted?.status !== "deleted"));
 export const wholePick = ({ path, file }: ChangeEntry): ChangePick => ({ path, old_path: file?.old_path ?? null, lines: null });
 
 export function linesPick(path: string, rows: DiffRow[], includes: (index: number) => boolean): ChangePick | undefined {
