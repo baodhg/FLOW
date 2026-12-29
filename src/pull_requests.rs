@@ -237,7 +237,10 @@ impl<'a> Forge<'a> {
     }
 
     fn at(top: PathBuf, target: PushTarget, environment: &'a [(&'a str, &'a str)]) -> Option<Self> {
-        let [host, owner, name] = address_parts(&target.address)?;
+        let [host, owner, name] = target
+            .addresses
+            .iter()
+            .find_map(|place| address_parts(place))?;
         Some(Self {
             top,
             host,

@@ -69,6 +69,31 @@ impl Repo {
             .map_err(|error| error.to_string())
     }
 
+    fn shown(&self) -> Vec<String> {
+        let target = branches(&self.root).unwrap().push_target;
+        target.map_or_else(Vec::new, |target| target.addresses)
+    }
+
+    fn push(&self) -> Result<GitOutcome, String> {
+        self.act(GitAction::Push { to: self.shown() })
+    }
+
+    fn sync(&self) -> Result<GitOutcome, String> {
+        self.act(GitAction::Sync { to: self.shown() })
+    }
+
+    fn bare(&self, name: &str) -> String {
+        let place = self.dir.path().canonicalize().unwrap().join(name);
+        let place = place.to_str().unwrap().to_owned();
+        self.git(&["init", "-q", "--bare", "-b", "main", &place]);
+        place
+    }
+
+    fn tip(&self, bare: &str, branch: &str) -> String {
+        let name = format!("refs/heads/{branch}");
+        self.git(&["-C", bare, "for-each-ref", "--format=%(objectname)", &name])
+    }
+
     fn diverged_from(&self, path: &str) {
         self.git(&["switch", "-qc", "xa"]);
         self.commit(path, "xa\n");
@@ -412,15 +437,15 @@ fn xoá_stash_rồi_khôi_phục_đúng_tên_và_nội_dung() {
 #[test]
 fn push_fetch_pull_qua_remote_và_không_bao_giờ_ghi_đè_lịch_sử() {
     let repo = Repo::new();
-    assert!(repo.act(GitAction::Push).unwrap_err().contains("no remote"));
+    assert!(repo.push().unwrap_err().contains("no remote"));
     let home = repo.dir.path().canonicalize().unwrap();
     let bare = home.join("remote.git");
     let other = home.join("other");
     repo.git(&["init", "-q", "--bare", "-b", "main", bare.to_str().unwrap()]);
     repo.git(&["remote", "add", "origin", bare.to_str().unwrap()]);
     let target = branches(&repo.root).unwrap().push_target.unwrap();
-    assert_eq!(target.address, bare.to_str().unwrap());
-    assert_eq!(repo.act(GitAction::Push), Ok(GitOutcome::Done));
+    assert_eq!(target.addresses, [bare.to_str().unwrap()]);
+    assert_eq!(repo.push(), Ok(GitOutcome::Done));
     assert_eq!(
         changes(&repo.root).unwrap().upstream.as_deref(),
         Some("origin/main")
@@ -451,7 +476,7 @@ fn push_fetch_pull_qua_remote_và_không_bao_giờ_ghi_đè_lịch_sử() {
     repo.commit("b.txt", "gần\n");
     repo.git(&["config", "remote.origin.push", "+refs/heads/*:refs/heads/*"]);
     let tip = far(&["rev-parse", "HEAD"]);
-    assert!(repo.act(GitAction::Push).is_err());
+    assert!(repo.push().is_err());
     assert_eq!(
         far(&["ls-remote", "origin", "refs/heads/main"])
             .split('\t')
@@ -468,7 +493,7 @@ fn sync_kéo_rồi_đẩy_và_dừng_lại_khi_xung_đột() {
     let [bare, other] = [&bare, &other].map(|path| path.to_str().unwrap());
     repo.git(&["init", "-q", "--bare", "-b", "main", bare]);
     repo.git(&["remote", "add", "origin", bare]);
-    repo.act(GitAction::Push).unwrap();
+    repo.push().unwrap();
     repo.git(&["clone", "-q", bare, other]);
     let from_other = |path: &str, text: &str| {
         fs::write(PathBuf::from(other).join(path), text).unwrap();
@@ -483,14 +508,14 @@ fn sync_kéo_rồi_đẩy_và_dừng_lại_khi_xung_đột() {
 
     repo.commit("b.txt", "gần\n");
     assert!(!writer.sync_changes_files().unwrap());
-    assert_eq!(repo.act(GitAction::Sync), Ok(GitOutcome::Done));
+    assert_eq!(repo.sync(), Ok(GitOutcome::Done));
     assert_eq!(remote_tip(), head());
 
     repo.git(&["-C", other, "pull", "-q"]);
     from_other("c.txt", "xa\n");
     repo.commit("b.txt", "gần hai\n");
     assert!(writer.sync_changes_files().unwrap());
-    assert_eq!(repo.act(GitAction::Sync), Ok(GitOutcome::Done));
+    assert_eq!(repo.sync(), Ok(GitOutcome::Done));
     assert_eq!(repo.text("c.txt"), "xa\n");
     assert_eq!(remote_tip(), head());
 
@@ -498,7 +523,7 @@ fn sync_kéo_rồi_đẩy_và_dừng_lại_khi_xung_đột() {
     from_other("a.txt", "xa\n");
     let far = remote_tip();
     repo.commit("a.txt", "gần\n");
-    assert_eq!(repo.act(GitAction::Sync), Ok(GitOutcome::Conflicted));
+    assert_eq!(repo.sync(), Ok(GitOutcome::Conflicted));
     assert_eq!(remote_tip(), far);
 }
 
@@ -508,8 +533,96 @@ fn địa_chỉ_remote_và_lỗi_không_lộ_mật_khẩu_trong_url() {
     let address = ["https://user:", "hunter2", "@127.0.0.1:1/x.git"].concat();
     repo.git(&["remote", "add", "origin", &address]);
     let target = branches(&repo.root).unwrap().push_target.unwrap();
-    assert_eq!(target.address, "https://127.0.0.1:1/x.git");
-    let refused = repo.act(GitAction::Push).unwrap_err();
+    assert_eq!(target.addresses, ["https://127.0.0.1:1/x.git"]);
+    assert_eq!(target.fetch_address, "https://127.0.0.1:1/x.git");
+    let refused = repo.push().unwrap_err();
     assert!(!refused.contains("hunter2"), "{refused}");
     assert!(refused.contains("127.0.0.1"), "{refused}");
+}
+
+#[test]
+fn nhánh_theo_dõi_main_thì_push_vào_nhánh_cùng_tên_và_main_giữ_nguyên() {
+    let repo = Repo::new();
+    let bare = repo.bare("remote.git");
+    repo.git(&["remote", "add", "origin", &bare]);
+    repo.push().unwrap();
+    let main = repo.tip(&bare, "main");
+    repo.git(&["switch", "-q", "--create", "feat/x", "origin/main"]);
+    repo.commit("b.txt", "mới\n");
+    assert_eq!(
+        changes(&repo.root).unwrap().upstream.as_deref(),
+        Some("origin/main")
+    );
+    assert_eq!(repo.push(), Ok(GitOutcome::Done));
+    assert_eq!(repo.tip(&bare, "main"), main);
+    assert_eq!(
+        repo.tip(&bare, "feat/x"),
+        repo.git(&["rev-parse", "feat/x"])
+    );
+    assert_eq!(
+        changes(&repo.root).unwrap().upstream.as_deref(),
+        Some("origin/feat/x")
+    );
+}
+
+#[test]
+fn remote_nhiều_nơi_nhận_thì_nêu_đủ_và_tách_địa_chỉ_fetch() {
+    let repo = Repo::new();
+    let [from, one, two] = ["from.git", "one.git", "two.git"].map(|name| repo.bare(name));
+    repo.git(&["remote", "add", "origin", &from]);
+    for place in [&one, &two] {
+        repo.git(&["remote", "set-url", "--add", "--push", "origin", place]);
+    }
+    let target = branches(&repo.root).unwrap().push_target.unwrap();
+    assert_eq!(target.addresses, [&*one, &*two]);
+    assert_eq!(target.fetch_address, from);
+    assert_eq!(repo.push(), Ok(GitOutcome::Done));
+    let head = repo.git(&["rev-parse", "HEAD"]);
+    assert_eq!(repo.tip(&one, "main"), head);
+    assert_eq!(repo.tip(&two, "main"), head);
+    assert_eq!(repo.tip(&from, "main"), "");
+}
+
+#[test]
+fn nơi_nhận_đổi_sau_khi_hiện_thì_push_và_sync_bị_từ_chối() {
+    let repo = Repo::new();
+    let [one, two] = ["one.git", "two.git"].map(|name| repo.bare(name));
+    repo.git(&["remote", "add", "origin", &one]);
+    let shown = repo.shown();
+    for place in [&one, &two] {
+        repo.git(&["remote", "set-url", "--add", "--push", "origin", place]);
+    }
+    for action in [
+        GitAction::Push { to: shown.clone() },
+        GitAction::Sync { to: shown.clone() },
+    ] {
+        let refused = repo.act(action).unwrap_err();
+        assert!(
+            refused.contains("the push destination changed"),
+            "{refused}"
+        );
+    }
+    assert_eq!(repo.tip(&one, "main") + &repo.tip(&two, "main"), "");
+}
+
+#[test]
+fn nơi_nhận_theo_cấu_hình_git_của_người_dùng() {
+    let repo = Repo::new();
+    let real = repo.bare("real.git");
+    let config = repo.dir.path().join("personal");
+    fs::write(
+        &config,
+        format!("[url \"{real}\"]\n\tpushInsteadOf = https://example.invalid/x.git\n"),
+    )
+    .unwrap();
+    repo.git(&["remote", "add", "origin", "https://example.invalid/x.git"]);
+    let environment = [("GIT_CONFIG_GLOBAL", config.to_str().unwrap())];
+    let writer = Writer::open(&repo.root, &environment).unwrap();
+    let push = |to: &str| {
+        let to = vec![to.to_owned()];
+        writer.act(&GitAction::Push { to }, Some("main"))
+    };
+    assert!(push("https://example.invalid/x.git").is_err());
+    assert_eq!(push(&real).unwrap(), GitOutcome::Done);
+    assert_eq!(repo.tip(&real, "main"), repo.git(&["rev-parse", "HEAD"]));
 }

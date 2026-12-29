@@ -419,11 +419,17 @@ export type Take = { kind: "current" | "incoming" | "both" } | { kind: "text"; t
 
 export type Solution = { kind: "hunks"; takes: Take[] } | { kind: "side"; side: "current" | "incoming" };
 
+export interface PushTarget {
+  remote: string;
+  addresses: string[];
+  fetch_address: string;
+}
+
 export interface Branches {
   local: { name: string; commit: string; upstream: string | null; worktree: string | null; committed_at: number }[];
   remote: string[];
   stashes: { commit: string; message: string; created_at: number }[];
-  push_target: { remote: string; address: string } | null;
+  push_target: PushTarget | null;
 }
 
 export interface Commit {
@@ -550,7 +556,8 @@ export type GitAction =
   | { kind: "switch" | "merge"; branch: string }
   | { kind: "create_branch"; name: string; from: string | null }
   | { kind: "rebase"; onto: string }
-  | { kind: "continue" | "skip" | "abort" | "fetch" | "pull" | "push" | "sync" }
+  | { kind: "continue" | "skip" | "abort" | "fetch" | "pull" }
+  | { kind: "push" | "sync"; to: string[] }
   | { kind: "stash"; message: string }
   | { kind: "unstash" | "drop_stash"; commit: string }
   | { kind: "restore_stash"; commit: string; message: string }

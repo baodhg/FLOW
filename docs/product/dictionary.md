@@ -222,7 +222,8 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `Stash.message` | chuỗi | Tên stash do Git ghi |
 | `Stash.created_at` | số nguyên | Giây Unix lúc tạo |
 | `PushTarget.remote` | chuỗi | Tên remote |
-| `PushTarget.address` | chuỗi | Địa chỉ push, đã bỏ tên và mật khẩu trong URL |
+| `PushTarget.addresses` | danh sách chuỗi | Mọi địa chỉ nhận khi push, đã bỏ tên và mật khẩu trong URL; trang gửi lại khi push hoặc sync |
+| `PushTarget.fetch_address` | chuỗi | Địa chỉ Git lấy về khi fetch, đã bỏ tên và mật khẩu trong URL |
 | `Commit.id` | chuỗi | Mã commit đầy đủ |
 | `Commit.parents` | danh sách chuỗi | Mã các commit cha, cha thứ nhất đứng đầu |
 | `Commit.author` | chuỗi | Tên tác giả |

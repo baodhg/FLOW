@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { GitAction, LocalChanges, PendingOperation } from "../core";
 import type { BranchPurpose } from "../gitBranches";
-import { remotePlace } from "../gitBranches";
+import { pushPlace, remotePlace, sendTo } from "../gitBranches";
 import { count } from "../format";
 import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, CommitIcon, EyeOffIcon, FileIcon, FileLockIcon, IconButton, LayersIcon, MenuButton, MoreIcon, PlusIcon, PullRequestIcon, RefreshIcon, SendIcon, SkipIcon, SparkIcon, StopIcon, TrashIcon, UndoIcon } from "../kit";
 import type { DiffMode } from "../kit";
@@ -55,7 +55,7 @@ export function GitHead({ state, own, agents, mode, onMode, onConflict, tool, on
       <CommitBox state={state} own={own} tool={tool} onTool={onTool} />
       {tool === "stash" && <StashForm onStash={(message) => act({ kind: "stash", message })} onClose={() => onTool(undefined)} />}
       {tool === "history" && <HistoryDialog state={state} agents={agents} mode={mode} onMode={onMode} onAct={act} onClose={() => onTool(undefined)} />}
-      {tool === "pull_request" && branches?.push_target && <PullDialog state={state} place={remotePlace(branches.push_target.address)} onClose={() => onTool(undefined)} />}
+      {tool === "pull_request" && branches?.push_target && <PullDialog state={state} place={remotePlace(branches.push_target.addresses[0]!)} onClose={() => onTool(undefined)} />}
       {tool && tool !== "stash" && tool !== "history" && tool !== "pull_request" && branches && <BranchPicker key={tool} branches={branches} current={data?.branch ?? null} purpose={tool} onPick={act} onClose={() => onTool(undefined)} />}
       <Waiting state={state} />
       {own && own.foreign.length > 0 && (
@@ -159,14 +159,14 @@ function CommitBox({ state, own, tool, onTool }: { state: LocalChangesState; own
   const branch = data?.branch ?? "HEAD";
   const target = branches?.push_target;
   const watched = usePullWatch(state);
-  const pick = (id: string) => (id === "fetch" || id === "pull" || id === "push" ? void state.act({ kind: id }) : onTool(id as Tool));
+  const pick = (id: string) => (id === "push" ? void state.act(sendTo("push", target)) : id === "fetch" || id === "pull" ? void state.act({ kind: id }) : onTool(id as Tool));
   const blocker = data ? commitBlocker(data, message, !!own) : t("readingHistoryDialog");
   const commit = async (plan?: CommitPlan) => {
     const isDone = await (own ? own.commit(plan) : state.commit([], plan));
     if (isDone && plan?.next === "pull_request") onTool("pull_request");
   };
   const submit = () => !blocker && !isBusy && void commit();
-  const choices = data ? commitChoices(data, message, !!own, target ? remotePlace(target.address) : undefined) : [];
+  const choices = data ? commitChoices(data, message, !!own, target ? pushPlace(target) : undefined) : [];
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
     event.preventDefault();
@@ -189,10 +189,10 @@ function CommitBox({ state, own, tool, onTool }: { state: LocalChangesState; own
         </button>
         <MenuButton label={t("moreGitActions")} className="fl-icon-button" align="end" disabled={!data || isBusy} onPick={pick} items={[
           { id: "history", icon: <ClockIcon />, label: t("commitHistoryLocalChanges") },
-          { id: "fetch", startsGroup: true, icon: <RefreshIcon />, label: target ? `Fetch ← ${remotePlace(target.address)}` : "Fetch", disabled: !target, tip: target ? undefined : t("repoHasNoRemote") },
+          { id: "fetch", startsGroup: true, icon: <RefreshIcon />, label: target ? `Fetch ← ${remotePlace(target.fetch_address)}` : "Fetch", disabled: !target, tip: target ? undefined : t("repoHasNoRemote") },
           { id: "pull", icon: <CloudIcon />, label: "Pull", badge: data?.behind ? `↓${count(data.behind)}` : undefined, disabled: isStuck || !data?.upstream, tip: data?.upstream ?? t("noUpstream") },
-          { id: "push", icon: <SendIcon />, label: target ? `Push → ${remotePlace(target.address)}` : "Push", badge: data?.ahead ? `↑${count(data.ahead)}` : undefined, disabled: isStuck || !target || !data?.branch, tip: target ? undefined : t("repoHasNoRemote") },
-          { id: "pull_request", icon: <PullRequestIcon />, label: target ? `Pull request ↔ ${remotePlace(target.address)}` : "Pull request", disabled: !target || !data?.branch, tip: target ? undefined : t("repoHasNoRemote") },
+          { id: "push", icon: <SendIcon />, label: target ? `Push ${data?.branch ?? "HEAD"} → ${pushPlace(target)}` : "Push", badge: data?.ahead ? `↑${count(data.ahead)}` : undefined, disabled: isStuck || !target || !data?.branch, tip: target ? undefined : t("repoHasNoRemote") },
+          { id: "pull_request", icon: <PullRequestIcon />, label: target ? `Pull request ↔ ${remotePlace(target.addresses[0]!)}` : "Pull request", disabled: !target || !data?.branch, tip: target ? undefined : t("repoHasNoRemote") },
           { id: "merge", icon: <BranchIcon />, label: t("mergeIntoBranch", { branch }), disabled: isStuck, startsGroup: true },
           { id: "rebase", icon: <BranchIcon />, label: t("rebaseBranchOnto", { branch }), disabled: isStuck || !data?.branch },
           { id: "stash", icon: <LayersIcon />, label: "Stash…", disabled: isStuck || state.entries.length === 0, startsGroup: true },

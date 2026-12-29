@@ -38,7 +38,8 @@ pub struct Stash {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PushTarget {
     pub remote: String,
-    pub address: String,
+    pub addresses: Vec<String>,
+    pub fetch_address: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -91,8 +92,12 @@ pub enum GitAction {
     },
     Fetch,
     Pull,
-    Push,
-    Sync,
+    Push {
+        to: Vec<String>,
+    },
+    Sync {
+        to: Vec<String>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -108,7 +113,7 @@ impl GitAction {
         !matches!(
             self,
             Self::Fetch
-                | Self::Push
+                | Self::Push { .. }
                 | Self::Continue
                 | Self::DropStash { .. }
                 | Self::RestoreStash { .. }
@@ -180,28 +185,54 @@ fn stashes(worktree: &Path) -> Result<Vec<Stash>> {
 }
 
 pub(crate) fn push_target(worktree: &Path) -> Result<Option<PushTarget>> {
-    let remotes = read(worktree, &["remote"])?;
-    let remotes = remotes.lines().collect::<Vec<_>>();
-    let configured = checked_out_branch(worktree).and_then(|branch| {
-        let key = format!("branch.{branch}.remote");
-        read(worktree, &["config", "--get", &key]).ok()
-    });
-    let configured = configured.as_deref().map(str::trim_end);
-    let remote = configured
-        .filter(|remote| remotes.contains(remote))
-        .or_else(|| remotes.iter().copied().find(|remote| *remote == "origin"))
-        .or_else(|| (remotes.len() == 1).then(|| remotes[0]));
-    let Some(remote) = remote else {
-        return Ok(None);
-    };
-    let address = read(worktree, &["remote", "get-url", "--push", remote])?;
-    Ok(Some(PushTarget {
-        remote: remote.to_owned(),
-        address: without_credentials(address.trim_end()),
-    }))
+    Writer::open(worktree, &[])?.push_target()
 }
 
 impl Writer<'_> {
+    fn push_target(&self) -> Result<Option<PushTarget>> {
+        let remotes = self.text(&["remote"])?;
+        let remotes = remotes.lines().collect::<Vec<_>>();
+        let configured = checked_out_branch(&self.top).and_then(|branch| {
+            let key = format!("branch.{branch}.remote");
+            self.text(&["config", "--get", &key]).ok()
+        });
+        let remote = configured
+            .as_deref()
+            .filter(|remote| remotes.contains(remote))
+            .or_else(|| remotes.iter().copied().find(|remote| *remote == "origin"))
+            .or_else(|| (remotes.len() == 1).then(|| remotes[0]));
+        let Some(remote) = remote else {
+            return Ok(None);
+        };
+        let addresses = self.text(&["remote", "get-url", "--push", "--all", remote])?;
+        let fetch_address = self.text(&["remote", "get-url", remote])?;
+        Ok(Some(PushTarget {
+            remote: remote.to_owned(),
+            addresses: addresses.lines().map(without_credentials).collect(),
+            fetch_address: without_credentials(&fetch_address),
+        }))
+    }
+
+    fn shown_target(&self, shown: &[String]) -> Result<PushTarget> {
+        let target = self.push_target()?.ok_or_else(|| {
+            Error::new(
+                ErrorCode::InvalidArgument,
+                "the repository has no remote to push to",
+            )
+        })?;
+        require(
+            target.addresses == shown,
+            ErrorCode::InvalidArgument,
+            || {
+                format!(
+                    "the push destination changed to {}; check it and push again",
+                    target.addresses.join(", ")
+                )
+            },
+        )?;
+        Ok(target)
+    }
+
     pub fn act(&self, action: &GitAction, expected: Option<&str>) -> Result<GitOutcome> {
         require(
             checked_out_branch(&self.top).as_deref() == expected,
@@ -240,7 +271,7 @@ impl Writer<'_> {
                 | GitAction::Skip
                 | GitAction::Unstash { .. }
                 | GitAction::Pull
-                | GitAction::Sync
+                | GitAction::Sync { .. }
         );
         if can_conflict && !self.text(&["ls-files", "--unmerged"])?.is_empty() {
             return Ok(GitOutcome::Conflicted);
@@ -327,12 +358,13 @@ impl Writer<'_> {
             }
             GitAction::Fetch => run(&["fetch"], REMOTE_LIMIT),
             GitAction::Pull => self.pull(),
-            GitAction::Push => self.push(),
-            GitAction::Sync => {
+            GitAction::Push { to } => self.push(to),
+            GitAction::Sync { to } => {
+                self.shown_target(to)?;
                 if self.sync_changes_files()? {
                     self.pull()?;
                 }
-                self.push()
+                self.push(to)
             }
         }
     }
@@ -402,21 +434,15 @@ impl Writer<'_> {
         self.run(&args, &[], HOOK_LIMIT).map(drop)
     }
 
-    fn push(&self) -> Result<()> {
-        let refuse = |reason: &str| Error::new(ErrorCode::InvalidArgument, reason);
-        let branch = checked_out_branch(&self.top)
-            .ok_or_else(|| refuse("check out a branch before pushing"))?;
-        let target = push_target(&self.top)?
-            .ok_or_else(|| refuse("the repository has no remote to push to"))?;
-        let merge = self
-            .text(&["config", "--get", &format!("branch.{branch}.merge")])
-            .unwrap_or_default();
-        let into = if merge.starts_with("refs/heads/") {
-            merge
-        } else {
-            format!("refs/heads/{branch}")
-        };
-        let refspec = format!("refs/heads/{branch}:{into}");
+    fn push(&self, shown: &[String]) -> Result<()> {
+        let branch = checked_out_branch(&self.top).ok_or_else(|| {
+            Error::new(
+                ErrorCode::InvalidArgument,
+                "check out a branch before pushing",
+            )
+        })?;
+        let target = self.shown_target(shown)?;
+        let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
         self.run(
             &[
                 "push",
