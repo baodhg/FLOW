@@ -42,7 +42,7 @@ pub struct PushTarget {
     pub fetch_address: String,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum GitAction {
     Switch {
@@ -109,6 +109,21 @@ pub enum GitOutcome {
 }
 
 impl GitAction {
+    pub fn name(&self) -> String {
+        let action = serde_json::to_value(self).unwrap_or_default();
+        action["kind"].as_str().unwrap_or("git").replace('_', " ")
+    }
+
+    pub fn uses_stashes(&self) -> bool {
+        matches!(
+            self,
+            Self::Stash { .. }
+                | Self::Unstash { .. }
+                | Self::DropStash { .. }
+                | Self::RestoreStash { .. }
+        )
+    }
+
     pub fn disturbs_agents(&self) -> bool {
         !matches!(
             self,

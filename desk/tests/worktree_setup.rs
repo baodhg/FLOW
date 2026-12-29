@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use flow_desk::agent_launch::{AgentChange, EnvironmentChange};
 use flow_desk::agents::{AgentPlace, AgentRegistry, AgentRequest, AgentRuntime, AgentSessionInfo};
+use flow_desk::git_turns::Scope;
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
@@ -562,5 +563,20 @@ fn git(folder: &Path, arguments: &[&str]) -> TestResult {
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .status()?;
     assert!(status.success());
+    Ok(())
+}
+
+#[test]
+fn đang_có_lệnh_ghi_trong_cây_thì_chưa_gỡ_cây() -> TestResult {
+    let desk = Desk::new("true", None, "wait")?;
+    let id = desk.ended_agent("one")?;
+    let scope = Scope::worktree(&desk.worktree("one"));
+    let commit = desk.runtime.turns.take("commit changes", vec![scope])?;
+    let refused = desk.runtime.remove_worktree(id, true, false).unwrap_err();
+    assert!(refused.to_string().contains("commit changes"), "{refused}");
+    assert!(desk.worktree("one").is_dir());
+    drop(commit);
+    desk.runtime.remove_worktree(id, true, false)?;
+    assert!(!desk.worktree("one").exists());
     Ok(())
 }
