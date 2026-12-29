@@ -1,17 +1,23 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::io::Read;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::io::{self, Read, Write};
+use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::sync::{Mutex, OnceLock, mpsc};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
-use std::{sync::Arc, sync::PoisonError};
 
 use anyhow::{Context, Result, anyhow, bail};
+use rustix::process::{Pid, Signal, kill_process, kill_process_group};
 
 const FIRST_POLL: Duration = Duration::from_micros(250);
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
-const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
+const OUTPUT_SETTLE: Duration = Duration::from_secs(1);
+const STOP_GRACE: Duration = Duration::from_secs(2);
+const MIB: usize = 1024 * 1024;
+const MAX_OUTPUT_BYTES: usize = MIB;
+const MAX_REASON_BYTES: usize = MIB;
+pub const MAX_ANSWER_BYTES: usize = 64 * MIB;
 pub(crate) const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 static GIT_VERSION_CHECK: OnceLock<std::result::Result<(), String>> = OnceLock::new();
 type DriverSlot = Arc<Mutex<Option<CachedDriverOverrides>>>;
@@ -76,41 +82,27 @@ pub fn run_with(
     limit: Duration,
     environment: &[(&str, &str)],
 ) -> Result<Finished> {
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .envs(environment.iter().copied())
         .env_remove("FLOW_MCP_LOCAL_KEY")
         .args(args)
-        .current_dir(directory)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .with_context(|| format!("cannot start {}", program.display()))?;
-    let stdout = collect(child.stdout.take());
-    let stderr = collect(child.stderr.take());
-    let deadline = Instant::now() + limit;
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        if Instant::now() >= deadline {
-            child.kill()?;
-            child.wait()?;
-            bail!("{} did not finish within {limit:?}", program.display());
-        }
-        thread::sleep(POLL_INTERVAL);
-    };
+        .current_dir(directory);
+    let ended = Job {
+        label: &program.display().to_string(),
+        limit,
+        input: None,
+        most: MAX_ANSWER_BYTES,
+        is_cut: false,
+        has_group: false,
+    }
+    .run(command)?;
     tracing::debug!(
         program = ?program.file_name(),
-        success = status.success(),
+        success = ended.success,
         "program finished"
     );
-    Ok(Finished {
-        success: status.success(),
-        stdout: join(stdout)?,
-        stderr: join(stderr)?,
-        stdout_truncated: false,
-    })
+    Ok(ended.into())
 }
 
 #[derive(Debug)]
@@ -118,6 +110,7 @@ pub struct Written {
     pub success: bool,
     pub stdout: Vec<u8>,
     pub stderr: String,
+    pub stderr_skipped: usize,
 }
 
 pub fn run_git_as_user(
@@ -126,6 +119,17 @@ pub fn run_git_as_user(
     limit: Duration,
     input: &[u8],
     environment: &[(&str, &str)],
+) -> Result<Written> {
+    read_git_as_user(args, directory, limit, input, environment, MAX_ANSWER_BYTES)
+}
+
+pub(crate) fn read_git_as_user(
+    args: &[&str],
+    directory: &Path,
+    limit: Duration,
+    input: &[u8],
+    environment: &[(&str, &str)],
+    most: usize,
 ) -> Result<Written> {
     let mut command = Command::new("git");
     command
@@ -139,7 +143,7 @@ pub fn run_git_as_user(
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_EDITOR", "true")
         .env("GIT_SEQUENCE_EDITOR", "true");
-    run_fed(command, "git", limit, input)
+    run_fed(command, "git", limit, input, most)
 }
 
 pub fn run_gh(
@@ -158,61 +162,30 @@ pub fn run_gh(
         .env("GH_PROMPT_DISABLED", "1")
         .env("GH_NO_UPDATE_NOTIFIER", "1")
         .env("NO_COLOR", "1");
-    run_fed(command, "gh", limit, input)
+    run_fed(command, "gh", limit, input, MAX_ANSWER_BYTES)
 }
 
-fn run_fed(mut command: Command, label: &str, limit: Duration, input: &[u8]) -> Result<Written> {
-    use std::os::unix::process::CommandExt;
-    let mut child = command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0)
-        .spawn()
-        .with_context(|| format!("cannot start {label}"))?;
-    let input = input.to_vec();
-    let sink = child.stdin.take();
-    let feeding = thread::spawn(move || {
-        if let Some(mut sink) = sink {
-            let _ = std::io::Write::write_all(&mut sink, &input);
-        }
-    });
-    let stdout = child.stdout.take();
-    let reading = thread::spawn(move || {
-        let mut bytes = Vec::new();
-        stdout.map_or(Ok(0), |mut stream| stream.read_to_end(&mut bytes))?;
-        std::io::Result::Ok(bytes)
-    });
-    let stderr = collect(child.stderr.take());
-    let deadline = Instant::now() + limit;
-    let mut delay = FIRST_POLL;
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        if Instant::now() >= deadline {
-            let group = format!("-{}", child.id());
-            let _ = Command::new("/bin/kill")
-                .args(["-TERM", "--", &group])
-                .status();
-            thread::sleep(POLL_INTERVAL);
-            child.kill()?;
-            child.wait()?;
-            bail!("{label} did not finish within {limit:?}");
-        }
-        thread::sleep(delay);
-        delay = (delay * 2).min(POLL_INTERVAL);
-    };
-    feeding
-        .join()
-        .map_err(|_| anyhow!("cannot send input to {label}"))?;
-    let stdout = reading
-        .join()
-        .map_err(|_| anyhow!("cannot read {label} output"))??;
+fn run_fed(
+    command: Command,
+    label: &str,
+    limit: Duration,
+    input: &[u8],
+    most: usize,
+) -> Result<Written> {
+    let ended = Job {
+        label,
+        limit,
+        input: Some(input),
+        most,
+        is_cut: false,
+        has_group: true,
+    }
+    .run(command)?;
     Ok(Written {
-        success: status.success(),
-        stdout,
-        stderr: join(stderr)?,
+        success: ended.success,
+        stdout: ended.stdout.bytes.into(),
+        stderr: ended.stderr.text(),
+        stderr_skipped: ended.stderr.skipped,
     })
 }
 
@@ -250,7 +223,7 @@ pub fn run_git(args: &[&str], directory: &Path, limit: Duration) -> Result<Finis
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_PAGER", "cat")
         .env("PAGER", "cat");
-    run_command(command, "git", directory, limit)
+    run_command(command, "git", limit)
 }
 
 fn cached_driver_overrides(directory: &Path, limit: Duration) -> Result<Arc<[String]>> {
@@ -322,7 +295,7 @@ fn git_config_paths(directory: &Path, limit: Duration) -> Result<Vec<std::path::
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_ATTR_NOSYSTEM", "1")
         .env("GIT_TERMINAL_PROMPT", "0");
-    let result = run_command(command, "git rev-parse", directory, limit)?;
+    let result = run_command(command, "git rev-parse", limit)?;
     if !result.success || result.stdout_truncated {
         return Err(anyhow!("cannot locate repository git configuration files"));
     }
@@ -362,7 +335,7 @@ fn configured_driver_overrides(directory: &Path, limit: Duration) -> Result<(Str
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_ATTR_NOSYSTEM", "1")
         .env("GIT_TERMINAL_PROMPT", "0");
-    let config = run_command(command, "git config", directory, limit)?;
+    let config = run_command(command, "git config", limit)?;
     if !config.success || config.stdout_truncated {
         return Err(anyhow!(
             "cannot inspect repository git driver configuration safely"
@@ -489,96 +462,267 @@ fn supports_attr_source(output: &str) -> bool {
     major > 2 || (major == 2 && minor >= 40)
 }
 
-fn run_command(
-    mut command: Command,
-    label: &str,
-    directory: &Path,
-    limit: Duration,
-) -> Result<Finished> {
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .with_context(|| format!("cannot start {label} in {}", directory.display()))?;
-    let (closed, output_closed) = mpsc::channel();
-    let stdout = collect_capped(child.stdout.take(), MAX_OUTPUT_BYTES, closed);
-    let stderr = collect(child.stderr.take());
-    let deadline = Instant::now() + limit;
-    let _ = output_closed.recv_timeout(limit);
-    let mut delay = FIRST_POLL;
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            child.kill()?;
-            child.wait()?;
-            bail!("{label} did not finish within {limit:?}");
-        }
-        thread::sleep(delay.min(remaining));
-        delay = (delay * 2).min(POLL_INTERVAL);
-    };
-    let (stdout, stdout_truncated) = join_capped(stdout)?;
-    Ok(Finished {
-        success: status.success(),
-        stdout,
-        stderr: join(stderr)?,
-        stdout_truncated,
-    })
+fn run_command(command: Command, label: &str, limit: Duration) -> Result<Finished> {
+    let ended = Job {
+        label,
+        limit,
+        input: None,
+        most: MAX_OUTPUT_BYTES,
+        is_cut: true,
+        has_group: false,
+    }
+    .run(command)?;
+    Ok(ended.into())
 }
 
-fn collect_capped(
-    stream: Option<impl Read + Send + 'static>,
-    limit: usize,
-    closed: mpsc::Sender<()>,
-) -> thread::JoinHandle<std::io::Result<(String, bool)>> {
-    thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let mut truncated = false;
-        if let Some(mut stream) = stream {
-            let mut chunk = [0; 8192];
-            loop {
-                let count = stream.read(&mut chunk)?;
-                if count == 0 {
-                    break;
+struct Job<'a> {
+    label: &'a str,
+    limit: Duration,
+    input: Option<&'a [u8]>,
+    most: usize,
+    is_cut: bool,
+    has_group: bool,
+}
+
+struct Ended {
+    success: bool,
+    stdout: Held,
+    stderr: Held,
+}
+
+impl From<Ended> for Finished {
+    fn from(ended: Ended) -> Self {
+        let mut stderr = ended.stderr.text();
+        if ended.stderr.skipped > 0 {
+            stderr.insert_str(0, &format!("[{} bytes omitted]\n", ended.stderr.skipped));
+        }
+        Self {
+            success: ended.success,
+            stdout: ended.stdout.text(),
+            stderr,
+            stdout_truncated: ended.stdout.skipped > 0,
+        }
+    }
+}
+
+impl Job<'_> {
+    fn run(&self, mut command: Command) -> Result<Ended> {
+        let label = self.label;
+        if self.has_group {
+            command.process_group(0);
+        }
+        let mut child = command
+            .stdin(self.input.map_or_else(Stdio::null, |_| Stdio::piped()))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .with_context(|| match command.get_current_dir() {
+                Some(directory) => format!("cannot start {label} in {}", directory.display()),
+                None => format!("cannot start {label}"),
+            })?;
+        if let (Some(mut sink), Some(input)) = (child.stdin.take(), self.input) {
+            let input = input.to_vec();
+            thread::spawn(move || sink.write_all(&input));
+        }
+        let (changed, news) = mpsc::channel();
+        let stdout = Pipe::read(child.stdout.take(), Keep::Start(self.most), &changed);
+        let stderr = Pipe::read(child.stderr.take(), Keep::End(MAX_REASON_BYTES), &changed);
+        let deadline = Instant::now() + self.limit;
+        let mut delay = FIRST_POLL;
+        let mut exit = None;
+        let status = loop {
+            let size = self.check_size(&stdout.held());
+            if size.is_err() {
+                self.stop(&mut child)?;
+                size?;
+            }
+            if exit.is_none() {
+                exit = child.try_wait()?.map(|status| (status, Instant::now()));
+            }
+            let settled = exit.is_none_or(|(_, at)| at.elapsed() >= OUTPUT_SETTLE);
+            if let Some((status, _)) = exit
+                && (stdout.is_closed() && stderr.is_closed() || settled && stdout.is_quiet())
+            {
+                break status;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() && settled {
+                self.stop(&mut child)?;
+                if exit.is_some() {
+                    bail!(
+                        "{label} ended but a program it started kept writing past {:?}",
+                        self.limit
+                    );
                 }
-                let room = limit.saturating_sub(bytes.len());
-                let kept = count.min(room);
-                bytes.extend_from_slice(&chunk[..kept]);
-                truncated |= kept < count;
+                bail!("{label} did not finish within {:?}", self.limit);
+            }
+            let pause = if left.is_zero() {
+                delay
+            } else {
+                delay.min(left)
+            };
+            delay = match news.recv_timeout(pause) {
+                Ok(()) => FIRST_POLL,
+                Err(_) => (delay * 2).min(POLL_INTERVAL),
+            };
+        };
+        let stdout = stdout.take(label)?;
+        self.check_size(&stdout)?;
+        Ok(Ended {
+            success: status.success(),
+            stdout,
+            stderr: stderr.take(label)?,
+        })
+    }
+
+    fn check_size(&self, stdout: &Held) -> Result<()> {
+        if self.is_cut || stdout.skipped == 0 {
+            return Ok(());
+        }
+        bail!("{} wrote more than {} MiB", self.label, self.most / MIB)
+    }
+
+    fn stop(&self, child: &mut Child) -> Result<()> {
+        let id = Pid::from_child(child);
+        if self.has_group {
+            let _ = kill_process_group(id, Signal::TERM);
+        } else if child.try_wait()?.is_none() {
+            let _ = kill_process(id, Signal::TERM);
+        }
+        let deadline = Instant::now() + STOP_GRACE;
+        while child.try_wait()?.is_none() && Instant::now() < deadline {
+            thread::sleep(POLL_INTERVAL);
+        }
+        if self.has_group {
+            let _ = kill_process_group(id, Signal::KILL);
+        }
+        child.kill()?;
+        child.wait()?;
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Keep {
+    Start(usize),
+    End(usize),
+}
+
+struct Held {
+    bytes: VecDeque<u8>,
+    skipped: usize,
+    read_at: Instant,
+    is_closed: bool,
+    is_taken: bool,
+    failure: Option<io::Error>,
+}
+
+impl Held {
+    fn new() -> Self {
+        Self {
+            bytes: VecDeque::new(),
+            skipped: 0,
+            read_at: Instant::now(),
+            is_closed: false,
+            is_taken: false,
+            failure: None,
+        }
+    }
+
+    fn add(&mut self, chunk: &[u8], keep: Keep) {
+        self.read_at = Instant::now();
+        if self.is_taken {
+            return;
+        }
+        match keep {
+            Keep::Start(most) => {
+                let kept = chunk.len().min(most - self.bytes.len());
+                self.bytes.extend(&chunk[..kept]);
+                self.skipped += chunk.len() - kept;
+            }
+            Keep::End(most) => {
+                self.bytes.extend(chunk);
+                let extra = self.bytes.len().saturating_sub(most);
+                self.bytes.drain(..extra);
+                self.skipped += extra;
             }
         }
-        let _ = closed.send(());
-        Ok((String::from_utf8_lossy(&bytes).into_owned(), truncated))
-    })
+    }
+
+    fn text(&self) -> String {
+        let (start, end) = self.bytes.as_slices();
+        String::from_utf8_lossy(&[start, end].concat()).into_owned()
+    }
 }
 
-fn join_capped(
-    handle: thread::JoinHandle<std::io::Result<(String, bool)>>,
-) -> Result<(String, bool)> {
-    Ok(handle
-        .join()
-        .map_err(|_| anyhow!("output reader stopped unexpectedly"))??)
-}
+struct Pipe(Arc<Mutex<Held>>);
 
-fn collect(
-    stream: Option<impl Read + Send + 'static>,
-) -> thread::JoinHandle<std::io::Result<String>> {
-    thread::spawn(move || {
-        let mut bytes = Vec::new();
-        if let Some(mut stream) = stream {
-            stream.read_to_end(&mut bytes)?;
+impl Pipe {
+    fn read(
+        stream: Option<impl Read + Send + 'static>,
+        keep: Keep,
+        changed: &mpsc::Sender<()>,
+    ) -> Self {
+        let pipe = Self(Arc::new(Mutex::new(Held::new())));
+        let (writer, changed) = (Self(Arc::clone(&pipe.0)), changed.clone());
+        thread::spawn(move || {
+            let ended = stream.map_or(Ok(()), |stream| writer.fill(stream, keep, &changed));
+            let mut held = writer.held();
+            held.failure = ended.err();
+            held.is_closed = true;
+            drop(held);
+            let _ = changed.send(());
+        });
+        pipe
+    }
+
+    fn fill(
+        &self,
+        mut stream: impl Read,
+        keep: Keep,
+        changed: &mpsc::Sender<()>,
+    ) -> io::Result<()> {
+        let mut chunk = [0; 8192];
+        loop {
+            let count = match stream.read(&mut chunk) {
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                count => count?,
+            };
+            if count == 0 {
+                return Ok(());
+            }
+            let mut held = self.held();
+            let was_whole = held.skipped == 0;
+            held.add(&chunk[..count], keep);
+            if was_whole && held.skipped > 0 {
+                let _ = changed.send(());
+            }
         }
-        Ok(String::from_utf8_lossy(&bytes).into_owned())
-    })
-}
+    }
 
-fn join(handle: thread::JoinHandle<std::io::Result<String>>) -> Result<String> {
-    Ok(handle
-        .join()
-        .map_err(|_| anyhow!("output reader stopped unexpectedly"))??)
+    fn held(&self) -> MutexGuard<'_, Held> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn is_closed(&self) -> bool {
+        self.held().is_closed
+    }
+
+    fn is_quiet(&self) -> bool {
+        let held = self.held();
+        held.is_closed || held.read_at.elapsed() >= OUTPUT_SETTLE
+    }
+
+    fn take(&self, label: &str) -> Result<Held> {
+        let mut held = self.held();
+        if let Some(error) = held.failure.take() {
+            return Err(anyhow!(error).context(format!("cannot read the output of {label}")));
+        }
+        let mut taken = Held::new();
+        std::mem::swap(&mut taken, &mut held);
+        held.is_taken = true;
+        Ok(taken)
+    }
 }
 
 #[cfg(test)]
@@ -594,7 +738,7 @@ mod tests {
             "-c",
             "printf ready; exec >&-; sleep 0.05; printf failed >&2; exit 7",
         ]);
-        let result = run_command(command, "test", Path::new("."), Duration::from_secs(3)).unwrap();
+        let result = run_command(command, "test", Duration::from_secs(3)).unwrap();
         assert!(!result.success);
         assert_eq!(result.stdout, "ready");
         assert_eq!(result.stderr, "failed");
@@ -605,7 +749,7 @@ mod tests {
         for script in ["exec sleep 3", "exec >&-; exec sleep 3"] {
             let mut command = Command::new("/bin/sh");
             command.args(["-c", script]);
-            let result = run_command(command, "test", Path::new("."), Duration::from_millis(100));
+            let result = run_command(command, "test", Duration::from_millis(100));
             assert!(
                 result.unwrap_err().to_string().contains("did not finish"),
                 "{script}"
@@ -617,7 +761,7 @@ mod tests {
     fn đọc_hết_ống_khi_đầu_ra_vượt_giới_hạn() {
         let mut command = Command::new("/bin/sh");
         command.args(["-c", "head -c 1200000 /dev/zero; printf done >&2"]);
-        let result = run_command(command, "test", Path::new("."), Duration::from_secs(5)).unwrap();
+        let result = run_command(command, "test", Duration::from_secs(5)).unwrap();
         assert!(result.success && result.stdout_truncated);
         assert_eq!(result.stdout.len(), MAX_OUTPUT_BYTES);
         assert_eq!(result.stderr, "done");

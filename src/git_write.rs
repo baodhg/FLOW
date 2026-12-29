@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::exposed_secrets::{ExposedSecret, exposed_secrets};
 use crate::git::{DiffReport, checked_out_branch, diff_between, read};
-use crate::process::{EMPTY_TREE, run_git_as_user};
+use crate::process::{EMPTY_TREE, MAX_ANSWER_BYTES, read_git_as_user, run_git_as_user};
 
 pub(crate) const LOCAL_LIMIT: Duration = Duration::from_secs(30);
 pub(crate) const HOOK_LIMIT: Duration = Duration::from_secs(600);
@@ -528,7 +528,7 @@ impl<'a> Writer<'a> {
                 done => done,
             },
             Some(kept) => {
-                let text = self.run(&["cat-file", "blob", &kept.blob], &[], LOCAL_LIMIT)?;
+                let text = self.blob(&kept.blob)?;
                 let mode = if kept.executable { 0o755 } else { 0o644 };
                 file.parent()
                     .map_or(Ok(()), fs::create_dir_all)
@@ -724,9 +724,19 @@ impl<'a> Writer<'a> {
         Ok(String::from_utf8_lossy(&output).trim_end().to_owned())
     }
 
+    fn blob(&self, id: &str) -> Result<Vec<u8>> {
+        let size = self.text(&["cat-file", "-s", id])?;
+        let most = size.parse().unwrap_or(0).max(MAX_ANSWER_BYTES);
+        self.read(&["cat-file", "blob", id], &[], LOCAL_LIMIT, most)
+    }
+
     pub(crate) fn run(&self, args: &[&str], input: &[u8], limit: Duration) -> Result<Vec<u8>> {
-        let done =
-            run_git_as_user(args, &self.top, limit, input, self.environment).map_err(failed)?;
+        self.read(args, input, limit, MAX_ANSWER_BYTES)
+    }
+
+    fn read(&self, args: &[&str], input: &[u8], limit: Duration, most: usize) -> Result<Vec<u8>> {
+        let done = read_git_as_user(args, &self.top, limit, input, self.environment, most)
+            .map_err(failed)?;
         if done.success {
             return Ok(done.stdout);
         }
@@ -738,7 +748,7 @@ impl<'a> Writer<'a> {
             if reason.is_empty() {
                 format!("git {} failed", args[0])
             } else {
-                tail(&reason.join("\n"))
+                tail(&reason.join("\n"), done.stderr_skipped)
             },
         ))
     }
@@ -784,14 +794,15 @@ pub(crate) fn without_credentials(text: &str) -> String {
     shown + rest
 }
 
-pub(crate) fn tail(text: &str) -> String {
+pub(crate) fn tail(text: &str, already_skipped: usize) -> String {
     let text = &without_credentials(text);
     let skipped = text.len().saturating_sub(MAX_REASON_BYTES);
-    if skipped == 0 {
+    if skipped + already_skipped == 0 {
         return text.to_owned();
     }
     let start = text.ceil_char_boundary(skipped);
-    format!("[{start} bytes omitted]\n{}", &text[start..])
+    let omitted = start + already_skipped;
+    format!("[{omitted} bytes omitted]\n{}", &text[start..])
 }
 
 fn failed(error: anyhow::Error) -> Error {

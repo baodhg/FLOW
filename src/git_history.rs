@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::git::{DiffReport, OmittedFile, diff_between, diff_of, read, unquote};
-use crate::process::{EMPTY_TREE, run_git, run_git_as_user};
+use crate::process::{EMPTY_TREE, read_git_as_user, run_git};
 use crate::workspace::{
     REDACTED, diff_skip_reason, is_config_path, read_file, read_new_text, secret_lines,
     secret_skip_reason,
@@ -478,7 +478,9 @@ pub fn image_version(worktree: &Path, path: &str, version: &FileVersion) -> Resu
             return Err(refused(path, "too_large"));
         }
         let args = ["cat-file", "blob", blob];
-        let done = run_git_as_user(&args, worktree, IMAGE_LIMIT, &[], &[]).map_err(unreadable)?;
+        let most = MAX_IMAGE_BYTES as usize;
+        let done = read_git_as_user(&args, worktree, IMAGE_LIMIT, &[], &[], most);
+        let done = done.map_err(unreadable)?;
         require(done.success, ErrorCode::WorkspaceUnreadable, || {
             done.stderr.trim().to_owned()
         })?;

@@ -252,6 +252,36 @@ fn bỏ_thay_đổi_giữ_phần_đã_stage_và_hoàn_tác_được() {
 }
 
 #[test]
+fn bỏ_tệp_lớn_hơn_trần_đầu_ra_vẫn_hoàn_tác_đủ() {
+    let repo = Repo::new();
+    let size = flow_local::process::MAX_ANSWER_BYTES + 1;
+    let mut bytes = vec![7; size];
+    bytes[size - 1] = 9;
+    fs::write(repo.root.join("big.bin"), &bytes).unwrap();
+    let undo = repo.writer().discard(&[repo.whole("big.bin")]).unwrap();
+    assert!(!repo.root.join("big.bin").exists());
+    repo.writer().restore(&undo).unwrap();
+    assert!(fs::read(repo.root.join("big.bin")).unwrap() == bytes);
+}
+
+#[test]
+fn lý_do_dài_của_hook_đếm_đủ_phần_bị_bỏ() {
+    let repo = Repo::new();
+    repo.write("a.txt", "hai\n");
+    repo.writer().stage(&[repo.whole("a.txt")]).unwrap();
+    let tree = changes(&repo.root).unwrap().staged_revision.unwrap();
+    let hook = repo.root.join(".git/hooks/pre-commit");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    let script = "#!/bin/sh\nhead -c 3000000 /dev/zero | tr '\\0' x >&2\nexit 1\n";
+    fs::write(&hook, script).unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    let commit = repo.writer().commit("x", Some("main"), &tree, &[], false);
+    let reason = commit.unwrap_err().to_string();
+    let (note, kept) = reason.split_once('\n').unwrap();
+    assert_eq!(note, format!("[{} bytes omitted]", 3_000_000 - kept.len()));
+}
+
+#[test]
 fn commit_đúng_phần_đã_xem_chạy_hook_và_từ_chối_khi_nội_dung_hoặc_nhánh_đổi() {
     let repo = Repo::new();
     repo.write("a.txt", "một\nHAI\nBA\nbốn\nnăm\n");
