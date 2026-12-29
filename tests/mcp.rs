@@ -1,9 +1,12 @@
 #[path = "support/worktree.rs"]
 mod contract;
+#[path = "support/program.rs"]
+mod program;
 
 use std::fs;
 use std::process::{Command, Stdio};
 
+use program::install_program;
 use tempfile::TempDir;
 
 fn executable(home: &TempDir) -> Command {
@@ -269,12 +272,12 @@ fn lọc_bản_chữ_cùng_bản_có_cấu_trúc_và_giữ_luật_bắt_buộc()
         "plans":[{"slug":"private_plan","next":"later","status":"active","file":"plan.md"}],
         "memory":[{"name":"private_memory","file":"personal.md"}]
     });
-    fs::write(
+    install_program(
         &program,
-        format!("#!/bin/sh\nif [ \"$1\" = --version ]; then echo '1.2'; else echo '{brief}'; fi\n"),
-    )
-    .unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+        &format!(
+            "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '1.2'; else echo '{brief}'; fi\n"
+        ),
+    );
     for level in ["standard", "extended"] {
         grant(&home, &repo, level, Some(&program));
         let mut client = Client::start(&home, &repo);
@@ -328,8 +331,7 @@ fn lỗi_từ_nguồn_luật_không_lộ_nội_dung_kể_cả_khi_bật_log() {
     fs::create_dir(profile.parent().unwrap()).unwrap();
     fs::write(profile, "{}").unwrap();
     let program = home.path().canonicalize().unwrap().join("brief");
-    fs::write(&program, "#!/bin/sh\necho PRIVATE_DIAGNOSTIC >&2\nexit 1\n").unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    install_program(&program, "#!/bin/sh\necho PRIVATE_DIAGNOSTIC >&2\nexit 1\n");
     grant(&home, &repo, "standard", Some(&program));
     let mut client = Client::start(&home, &repo);
     let status = client.call("flow_status", json!({}));
@@ -612,12 +614,12 @@ fn ngữ_cảnh_phiên_giảm_theo_quyền_gốc_và_không_tự_nâng_mức() {
     let program = home.path().canonicalize().unwrap().join("brief");
     let brief =
         json!({"rules":[],"plans":[],"memory":[{"name":"private_memory","file":"memory.md"}]});
-    fs::write(
+    install_program(
         &program,
-        format!("#!/bin/sh\nif [ \"$1\" = --version ]; then echo '1.2'; else echo '{brief}'; fi\n"),
-    )
-    .unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+        &format!(
+            "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '1.2'; else echo '{brief}'; fi\n"
+        ),
+    );
     let set = |level| {
         let file = allow(&home, &root, level);
         let mut data: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
@@ -682,8 +684,7 @@ if [ -f "$0.revoke" ]; then
 fi
 echo '{"rules":[],"plans":[],"memory":[{"name":"private_memory","file":"memory.md"}]}'
 "#;
-    fs::write(&program, body).unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    install_program(&program, body);
     let mut data: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
     data["harness"] = json!(program);
     fs::write(&file, data.to_string()).unwrap();

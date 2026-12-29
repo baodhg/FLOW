@@ -1,9 +1,13 @@
+#[path = "support/program.rs"]
+mod program;
+
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::process::Command;
 
 use flow_local::pull_requests::{CheckState, Forge, MergeMethod, NewPullRequest, PullState};
+use program::install_program;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -61,9 +65,7 @@ impl Repo {
         let script = format!(
             "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{home}/args'\ncat > '{home}/input'\ncat '{home}/answer'\necho '{said}' >&2\nexit {exit}\n"
         );
-        let program = self.home.join("bin/gh");
-        fs::write(&program, script).unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        install_program(&self.home.join("bin/gh"), &script);
     }
 
     fn with<T>(

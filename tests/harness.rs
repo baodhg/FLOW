@@ -1,35 +1,27 @@
 #![cfg(unix)]
 
+#[path = "support/program.rs"]
+mod program;
+
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
 
 use flow_local::harness::Harness;
+use program::install_program;
 use tempfile::TempDir;
 
 const BRIEF: &str = r#"{"size":{},"rules":[{"id":"a","severity":"critical","type":"rule","title":"t","gist":"g","file":"a.md","reasons":[]}],"memory":[],"gates":[],"contexts":[],"plans":[]}"#;
 
-static SPAWNING: Mutex<()> = Mutex::new(());
-
-fn spawning() -> MutexGuard<'static, ()> {
-    SPAWNING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
 fn program(root: &Path, version: &str, reply: &str) -> PathBuf {
     let path = root.join("fake-harness");
     fs::write(root.join("reply"), reply).unwrap();
-    fs::write(
+    install_program(
         &path,
-        format!(
+        &format!(
             "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '{version}'; else printf '%s\\n' \"$@\" > args; printf '%s' \"$DO_NOT_TRACK:$PATH\" > environment; cat '{}'; fi\n",
             root.join("reply").display()
         ),
-    )
-    .unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    );
     path
 }
 
@@ -41,7 +33,6 @@ fn initialise(root: &Path) {
 
 #[test]
 fn chưa_cài_thì_vẫn_chạy_độc_lập() {
-    let _spawning = spawning();
     let root = TempDir::new().unwrap();
     let state = Harness::read(Path::new("absent-harness-program"), root.path(), "t", &[]);
     assert_eq!(state, Harness::Missing);
@@ -49,7 +40,6 @@ fn chưa_cài_thì_vẫn_chạy_độc_lập() {
 
 #[test]
 fn repo_chưa_khởi_tạo_không_bị_hiểu_là_sẵn_sàng() {
-    let _spawning = spawning();
     let root = TempDir::new().unwrap();
     let program = program(root.path(), "1.7.1", "not json, exit code 0");
     let state = Harness::read(&program, root.path(), "t", &[]);
@@ -58,7 +48,6 @@ fn repo_chưa_khởi_tạo_không_bị_hiểu_là_sẵn_sàng() {
 
 #[test]
 fn đọc_luật_và_truyền_tệp_cùng_việc() {
-    let _spawning = spawning();
     let root = TempDir::new().unwrap();
     initialise(root.path());
     let program = program(root.path(), "1.7.1", BRIEF);
@@ -71,7 +60,6 @@ fn đọc_luật_và_truyền_tệp_cùng_việc() {
 
 #[test]
 fn định_dạng_lạ_và_phiên_bản_lạ_không_bị_coi_là_rỗng() {
-    let _spawning = spawning();
     let root = TempDir::new().unwrap();
     initialise(root.path());
     let strange = program(root.path(), "1.7.1", r#"{"rules":[]}"#);
@@ -123,7 +111,6 @@ fn đếm_mỗi_dòng_nhạy_cảm_của_luật_kế_hoạch_và_ghi_nhớ_một
 
 #[test]
 fn chạy_harness_với_path_được_chọn_và_không_để_nó_gửi_thống_kê() {
-    let _spawning = spawning();
     let root = TempDir::new().unwrap();
     initialise(root.path());
     let program = program(root.path(), "1.7.1", BRIEF);

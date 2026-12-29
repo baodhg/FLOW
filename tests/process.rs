@@ -1,11 +1,14 @@
 #![cfg(unix)]
 
+#[path = "support/program.rs"]
+mod program;
+
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use flow_local::process::{Written, run, run_git_as_user};
+use program::install_program;
 
 struct FakeGit {
     home: tempfile::TempDir,
@@ -15,9 +18,7 @@ struct FakeGit {
 impl FakeGit {
     fn new(script: &str) -> Self {
         let home = tempfile::tempdir().unwrap();
-        let program = home.path().join("git");
-        fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        install_program(&home.path().join("git"), &format!("#!/bin/sh\n{script}\n"));
         let path = format!("{}:/usr/bin:/bin", home.path().display());
         Self { home, path }
     }
@@ -116,7 +117,8 @@ fn chương_trình_lờ_tín_hiệu_dừng_thì_bị_ép_dừng() {
     let git =
         FakeGit::new("echo $$ > main\ntrap '' TERM\nfor n in $(seq 200); do sleep 0.05; done");
     let (done, took) = git.run(Duration::from_millis(1500));
-    assert!(done.is_err());
+    let error = done.map(|done| done.success).unwrap_err().to_string();
+    assert!(error.contains("did not finish"), "{error}");
     assert!(!is_running(&git.file("main")));
     assert!(took < Duration::from_secs(5), "{took:?}");
 }
