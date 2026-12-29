@@ -169,6 +169,42 @@ fn placement(worktree: &Path) -> Result<Placement> {
     Ok(found)
 }
 
+pub fn changes_revision(worktree: &Path) -> Result<String> {
+    let top = read(worktree, &["rev-parse", "--show-toplevel"])?;
+    let top = Path::new(top.trim_end_matches('\n'));
+    let status = read(
+        top,
+        &[
+            "status",
+            "--porcelain=v2",
+            "--branch",
+            "--untracked-files=all",
+            "--no-renames",
+            "-z",
+        ],
+    )?;
+    let mut digest = Sha256::new();
+    for entry in status.split_terminator('\0') {
+        digest.update(entry);
+        let fields = match entry.as_bytes().first() {
+            Some(b'1') => 9,
+            Some(b'u') => 11,
+            Some(b'?') => 2,
+            _ => continue,
+        };
+        let path = entry.splitn(fields, ' ').last().unwrap_or_default();
+        let stamp = fs::symlink_metadata(top.join(path))
+            .ok()
+            .map(|found| (found.modified().ok(), found.len()));
+        digest.update(format!("\0{stamp:?}\0"));
+    }
+    Ok(hexadecimal(&digest.finalize()))
+}
+
+fn hexadecimal(digest: &[u8]) -> String {
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 fn is_pushed(worktree: &Path) -> Result<bool> {
     if head_or_empty(worktree) != "HEAD" {
         return Ok(false);
@@ -199,7 +235,7 @@ fn staged_revision(worktree: &Path) -> Result<String> {
         ],
     )?;
     let digest = Sha256::digest(format!("{commit}{raw}"));
-    Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
+    Ok(hexadecimal(&digest))
 }
 
 fn head_or_empty(worktree: &Path) -> &'static str {

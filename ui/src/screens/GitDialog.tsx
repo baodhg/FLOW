@@ -67,9 +67,16 @@ export function GitDialog({ goal, onGoal, path, sources, status, view, onClose }
   const { data } = state;
   const hasConflicts = !!data && (data.conflicts.length > 0 || data.pending !== null);
   const [isChosen, setChosen] = useState(false);
-  const isConflict = data ? hasConflicts && (goal.scope === CONFLICTS || (goal.key === undefined && !isChosen)) : goal.scope === CONFLICTS;
+  const [known, setKnown] = useState<boolean>();
+  const [isNewConflict, setNewConflict] = useState(false);
+  if (data && known !== hasConflicts) {
+    setKnown(hasConflicts);
+    setNewConflict(known === false && hasConflicts);
+  }
+  const isConflict = data ? hasConflicts && (goal.scope === CONFLICTS || isNewConflict || (goal.key === undefined && !isChosen)) : goal.scope === CONFLICTS;
   const setScope = (scope: GitGoal["scope"]) => {
     setChosen(true);
+    setNewConflict(false);
     onGoal({ worktree: goal.worktree, scope });
   };
   const openConflict = (key: string) => onGoal({ worktree: goal.worktree, scope: CONFLICTS, key });

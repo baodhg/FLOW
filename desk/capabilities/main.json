@@ -36,6 +36,7 @@
     "allow-read-handoff",
     "allow-read-diff",
     "allow-read-changes",
+    "allow-read-changes-revision",
     "allow-stage-changes",
     "allow-unstage-changes",
     "allow-discard-changes",

@@ -397,6 +397,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/Overview.tsx` | Số đếm của lần đọc repo gần nhất trong Tổng quan |
 | `ui/src/screens/AgentUsage.tsx` | Thống kê agent trong Tổng quan |
 | `ui/src/screens/agent-usage.css` | Kiểu của thống kê agent, biểu đồ token và số lăn |
+| `ui/src/changeWatch.ts` | Theo dõi mã thay đổi của cây đang hiện, các khung cùng cây dùng chung một lượt |
+| `ui/src/changeWatch.test.ts` | Test dùng chung lượt theo dõi, chỉ báo khi mã đổi và dừng khi không còn khung nào |
 | `ui/src/sessionDiff.ts` | Chọn nguồn đã xác minh theo tab và kho |
 | `ui/src/sessionDiff.test.ts` | Thử đổi tab, cách ly kho và phiên PTY |
 | `ui/src/screens/SessionChanges.tsx` | Khung Theo phiên và Cả cây, mỗi phiên một ô commit và danh sách tệp |

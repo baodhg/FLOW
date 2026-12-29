@@ -169,12 +169,13 @@ function Shown({ pull, methods, local, isBusy, onNew, onMerge }: { pull: PullReq
 
 function CreateForm({ found, state, isBusy, onCreate }: { found: PullRequests; state: LocalChangesState; isBusy: boolean; onCreate: (wanted: { branch: string; base: string; title: string; body: string; is_draft: boolean }) => void }) {
   const key = draftKey(state.worktree, found.branch);
-  const [text, setText] = useState(() => drafts.get(key) ?? draftOf(found));
+  const [edited, setEdited] = useState(() => drafts.get(key));
+  const text = edited ?? draftOf(found);
   const [base, setBase] = useState(found.default_base ?? "main");
   const change = (part: Partial<typeof text>) => {
     const next = { ...text, ...part };
     drafts.set(key, next);
-    setText(next);
+    setEdited(next);
   };
   const { data, branches } = state;
   const blocker = createBlocker(data, found, text.title);
