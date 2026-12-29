@@ -11,7 +11,7 @@ import { createRequestSender, recordReview, reviewItems, reviewProgress, worktre
 import type { AgentRequest as Request, ContextAttachment, ReviewProgress } from "../agentWorkflow";
 import { hasMoved, listedBranches, trailText, versionOf } from "../branchTrail";
 import type { BranchGroups } from "../branchTrail";
-import { listConfiguredAgents, readHandoff, failureReason, forgetAgentSession, listAgentSessions, openRelease, stopAgentSession, stopWorktreeCommand, writeTerminal } from "../core";
+import { listConfiguredAgents, readHandoff, failureReason, forgetAgentSession, listAgentSessions, listTerminals, openRelease, stopAgentSession, stopWorktreeCommand, writeTerminal } from "../core";
 import type { AgentSession, CompareMode, ExactHit, Failure, InboxItem, Meta, OpenedFolder, PastSession, WorktreeChoice } from "../core";
 import type { InterfaceStore } from "../interfaceStore";
 import {
@@ -56,7 +56,7 @@ import { activeTab, closeGroup, closeTab, groupOf, isPassing, moveTab, moveToSid
 import type { Centre, CloseScope, WorkTab } from "../workspaceLayout";
 import type { MenuItem } from "../kit/MenuList";
 import { commandName, commandPlaces, commandText, commandsOf } from "../worktreeCommands";
-import { EMPTY_WORKSPACE, centreSet, isWorkspaceState, panelSet, terminalToCentre, terminalToPanel, withAgents, withPast, withoutWorktree } from "../workspaceState";
+import { EMPTY_WORKSPACE, centreSet, isWorkspaceState, panelSet, terminalToCentre, terminalToPanel, withAgents, withPast, withRunning, withoutWorktree } from "../workspaceState";
 import type { WorkspaceState } from "../workspaceState";
 import { SidebarLists } from "./ActivityList";
 import { AgentFace } from "./AgentParts";
@@ -357,6 +357,15 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     window.addEventListener("focus", refreshAll);
     return () => window.removeEventListener("focus", refreshAll);
   }, []);
+  useEffect(() => {
+    if (root === undefined) return;
+    let isCurrent = true;
+    void listTerminals().then(
+      (running) => isCurrent && update((current) => withRunning(current, running)),
+      (reason: unknown) => isCurrent && setContextFailure(failureReason(reason)),
+    );
+    return () => { isCurrent = false; };
+  }, [root]);
   useEffect(() => update((current) => withPast(current, new Set(pastTitles.keys()))), [root]);
   useEffect(() => {
     if (!agents.sessions || !list.data || root === undefined) return;

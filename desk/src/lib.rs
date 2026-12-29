@@ -122,6 +122,7 @@ pub fn configure<R: Runtime>(
             commands::model_state,
             commands::read_file,
             commands::open_terminal,
+            commands::list_terminals,
             commands::write_terminal,
             commands::resize_terminal,
             commands::acknowledge_terminal,

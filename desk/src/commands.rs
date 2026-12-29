@@ -33,7 +33,7 @@ use crate::mcp_servers::{McpChange, McpList, McpMove, McpScene, McpServers};
 use crate::places::{Place, allowed_folders, worktree_folder};
 use crate::review::{self, WorktreeList};
 use crate::settings::SettingsFile;
-use crate::terminals::Terminals;
+use crate::terminals::{RunningShell, ShellTab, Terminals};
 use crate::updates::{UpdateStatus, Updates};
 use crate::window::Confirmation;
 use crate::worktree_setup::{self, ResolvedWorktreeSetup, SetupCommands, WorktreeSetup};
@@ -470,8 +470,24 @@ pub fn open_terminal(
     terminals: State<'_, Terminals>,
 ) -> Answer<u64> {
     answer("open_terminal", |_| {
-        let folder = Place::find(&selection, &agents.registry, &path)?.folder()?;
-        terminals.open(folder, pane, rows, columns, output)
+        let root = selection.root()?;
+        let folder = Place::from_root(root.clone(), &agents.registry, &path)?.folder()?;
+        let tab = pane.map(|pane| ShellTab {
+            root: root.display().to_string(),
+            path,
+            pane,
+        });
+        terminals.open(folder, tab, rows, columns, output)
+    })
+}
+
+#[tauri::command(async)]
+pub fn list_terminals(
+    selection: State<'_, Selection>,
+    terminals: State<'_, Terminals>,
+) -> Answer<Vec<RunningShell>> {
+    answer("list_terminals", |_| {
+        Ok(terminals.running(&selection.root()?))
     })
 }
 

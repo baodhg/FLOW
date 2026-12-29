@@ -10,6 +10,7 @@ const COMMANDS: &[&str] = &[
     "model_state",
     "read_file",
     "open_terminal",
+    "list_terminals",
     "write_terminal",
     "resize_terminal",
     "acknowledge_terminal",

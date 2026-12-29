@@ -10,10 +10,10 @@ use std::time::{Duration, Instant};
 use flow_desk::folder::Selection;
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
-use flow_desk::terminals::Terminals;
+use flow_desk::terminals::{ShellTab, Terminals};
 use flow_desk::window::{Confirmation, Leaving};
 use serde_json::{Value, json};
-use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
+use tauri::ipc::{CallbackFn, Channel, InvokeBody, InvokeResponseBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
 use tauri::webview::InvokeRequest;
 use tauri::{App, Manager, RunEvent, WebviewWindow};
@@ -622,4 +622,80 @@ fn mở_terminal_trong_worktree_và_từ_chối_worktree_nằm_ngoài() {
     let id = desk.open_terminal(".worktrees/inside", 4).unwrap();
     desk.write(&id, "git branch --show-current\n");
     desk.wait_for_output(4, "inside\r\n");
+}
+
+#[test]
+fn hỏi_shell_đang_chạy_thì_nhận_đúng_cây_và_ô_của_từng_shell() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(root.path());
+    let running = || desk.call("list_terminals", json!({})).unwrap();
+    assert_eq!(running(), json!([]));
+    let id = desk.open_pane("terminal-a", 1).unwrap();
+    assert_eq!(running(), json!([{ "path": "", "pane": "terminal-a" }]));
+    desk.call("close_terminal", json!({ "id": id })).unwrap();
+    assert_eq!(running(), json!([]));
+}
+
+#[cfg(test)]
+fn over_same_home(home: &Path) -> Terminals {
+    let terminals = Terminals::over(Some(PathBuf::from("/bin/sh")), session_host::hosted(home));
+    let adopted = terminals.supervisor().adopt().unwrap();
+    terminals.restore(&adopted.terminals);
+    terminals
+}
+
+fn tab(root: &Path, pane: &str) -> ShellTab {
+    ShellTab {
+        root: root.display().to_string(),
+        path: "packages/web".into(),
+        pane: pane.into(),
+    }
+}
+
+#[test]
+fn hai_desk_mở_cùng_một_tab_thì_desk_sau_thấy_cả_hai_shell() {
+    let home = TempDir::new().unwrap();
+    let root = home.path().canonicalize().unwrap();
+    let open = |desk: &Terminals| {
+        desk.open(
+            root.clone(),
+            Some(tab(&root, "terminal-a")),
+            24,
+            80,
+            Channel::new(|_| Ok(())),
+        )
+        .unwrap()
+    };
+    let (first, second) = (over_same_home(&root), over_same_home(&root));
+    let shells = [open(&first), open(&second)];
+    first.leave().unwrap();
+    second.leave().unwrap();
+
+    let next = over_same_home(&root);
+    let running = next.running(&root);
+    let panes: Vec<_> = running.iter().map(|shell| shell.pane.clone()).collect();
+    assert_eq!(running.len(), 2, "{panes:?}");
+    assert!(panes.contains(&"terminal-a".to_owned()), "{panes:?}");
+    assert!(running.iter().all(|shell| shell.path == "packages/web"));
+    assert!(next.running(Path::new("/elsewhere")).is_empty());
+    let mut reached = panes
+        .iter()
+        .map(|pane| {
+            let page = Channel::new(|_| Ok(()));
+            next.open(root.clone(), Some(tab(&root, pane)), 24, 80, page)
+                .unwrap()
+        })
+        .collect::<Vec<_>>();
+    reached.sort_unstable();
+    assert_eq!(reached, shells);
+
+    next.leave().unwrap();
+    let last = over_same_home(&root);
+    let mut again: Vec<_> = last.running(&root).into_iter().map(|s| s.pane).collect();
+    let mut panes = panes;
+    again.sort_unstable();
+    panes.sort_unstable();
+    assert_eq!(again, panes);
+    last.supervisor().close_all().unwrap();
+    assert!(last.running(&root).is_empty());
 }

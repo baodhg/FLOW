@@ -12,6 +12,7 @@
     "allow-model-state",
     "allow-read-file",
     "allow-open-terminal",
+    "allow-list-terminals",
     "allow-write-terminal",
     "allow-resize-terminal",
     "allow-acknowledge-terminal",
