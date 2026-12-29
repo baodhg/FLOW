@@ -1,3 +1,6 @@
+#[path = "support/program.rs"]
+mod program;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -6,6 +9,7 @@ use std::process::Command;
 
 use flow_local::git::DiffReport;
 use flow_local::git_write::{Lines, Pending, Pick, Writer, changes, changes_revision};
+use program::install_program;
 use tempfile::TempDir;
 
 struct Repo {
@@ -273,8 +277,7 @@ fn lý_do_dài_của_hook_đếm_đủ_phần_bị_bỏ() {
     let hook = repo.root.join(".git/hooks/pre-commit");
     fs::create_dir_all(hook.parent().unwrap()).unwrap();
     let script = "#!/bin/sh\nhead -c 3000000 /dev/zero | tr '\\0' x >&2\nexit 1\n";
-    fs::write(&hook, script).unwrap();
-    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    install_program(&hook, script);
     let commit = repo.writer().commit("x", Some("main"), &tree, &[], false);
     let reason = commit.unwrap_err().to_string();
     let (note, kept) = reason.split_once('\n').unwrap();
@@ -302,8 +305,7 @@ fn commit_đúng_phần_đã_xem_chạy_hook_và_từ_chối_khi_nội_dung_ho�
 
     let hook = repo.root.join(".git/hooks/pre-commit");
     fs::create_dir_all(hook.parent().unwrap()).unwrap();
-    fs::write(&hook, "#!/bin/sh\necho hook nói không >&2\nexit 1\n").unwrap();
-    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    install_program(&hook, "#!/bin/sh\necho hook nói không >&2\nexit 1\n");
     let refused = commit(Some("main"), &tree).unwrap_err();
     assert!(refused.to_string().contains("hook nói không"));
     fs::remove_file(hook).unwrap();
