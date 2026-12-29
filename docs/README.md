@@ -12,6 +12,8 @@
 | Thư mục nào chứa gì, đặt tệp mới ở đâu | [Từ điển thư mục](architecture/structure.md) |
 | Response, phân trang, metadata, lỗi, log | [Chuẩn đầu ra](architecture/output-contract.md) |
 | Các tầng, module nào được dùng module nào | [Kiến trúc](architecture/overview.md) |
+| Trạng thái nào do module nào giữ, khi nào mất | [Trạng thái](architecture/state.md) |
+| Đã đo gì, ngày nào, trong điều kiện nào | [Số đo](architecture/measurements.md) |
 | Dữ liệu và quyền được bảo vệ ra sao | [An toàn](architecture/security.md) |
 | Vì sao chọn như vậy | [Sổ quyết định](decisions/README.md) |
 | Ý tưởng ban đầu từ đâu ra | [Tóm tắt trao đổi gốc](sources/2026-12-23-chatgpt.md) |
@@ -33,6 +35,7 @@
 | ADR | Vì sao chọn vậy | Trạng thái, Ngày, Yêu cầu, rồi Bối cảnh, Quyết định, Hệ quả | Viết ADR mới, bản cũ thành `Đã thay thế` |
 | Yêu cầu | Phải đạt điều gì, ai chốt | Các trường ở mục dưới | Đổi khi người dùng chốt lại, ghi nguồn |
 | Schema | Máy đọc dạng nào | Sinh từ mã | Sinh lại, không sửa tay |
+| Số đo | Đã đo gì | Ngày, điều kiện, kết quả, điều chưa đo | Giữ nguyên, đo lại thì thêm mục mới |
 | Nguồn | Ý tưởng từ đâu ra | Nguồn, ngày đọc | Giữ nguyên, ghi điều đã bỏ |
 
 Quy tắc chung:

@@ -278,6 +278,11 @@ fn bảng_tầng_đúng_với_mã_và_không_có_phụ_thuộc_ngược() {
         }
     }
     assert_eq!(cycle_in(actual), BTreeSet::new());
+    let layers: BTreeMap<String, u8> = documented
+        .into_iter()
+        .map(|(name, (layer, _))| (name, layer))
+        .collect();
+    assert_eq!(layers_drawn_under(&overview, "\n## Các tầng\n"), layers);
 }
 
 fn cycle_in(mut modules: BTreeMap<String, BTreeSet<String>>) -> BTreeSet<String> {
@@ -293,8 +298,28 @@ fn cycle_in(mut modules: BTreeMap<String, BTreeSet<String>>) -> BTreeSet<String>
     }
 }
 
-fn desk_modules() -> BTreeMap<String, BTreeSet<String>> {
+fn layers_drawn_under(overview: &str, heading: &str) -> BTreeMap<String, u8> {
+    let section = overview.split(heading).nth(1).unwrap();
+    let diagram = section.split("```").nth(1).unwrap();
+    let mut layers = BTreeMap::new();
+    let mut layer = 0;
+    for line in diagram.lines() {
+        if let Some(number) = line.chars().next().and_then(|first| first.to_digit(10)) {
+            layer = u8::try_from(number).unwrap();
+        }
+        for name in captures(r"([a-z_]+)", line.rsplit("   ").next().unwrap()) {
+            assert_eq!(layers.insert(name.clone(), layer), None, "{name} twice");
+        }
+    }
+    layers
+}
+
+fn without_tests(source: &str) -> String {
     let tests = Regex::new(r"(?ms)^#\[cfg\(test\)\]\nmod \w+ \{\n.*?^\}").unwrap();
+    tests.replace_all(source, "").into_owned()
+}
+
+fn desk_modules() -> BTreeMap<String, BTreeSet<String>> {
     let mut modules: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for file in files_under("desk/src") {
         let path = &file["desk/src/".len()..];
@@ -302,8 +327,7 @@ fn desk_modules() -> BTreeMap<String, BTreeSet<String>> {
             continue;
         }
         let name = path.split('/').next().unwrap().trim_end_matches(".rs");
-        let text = read(&file);
-        let text = tests.replace_all(&text, "");
+        let text = without_tests(&read(&file));
         assert!(
             !text.contains("crate::{"),
             "{file} hides the modules it uses"
@@ -320,18 +344,7 @@ fn tầng_của_desk_đúng_với_mã_và_không_có_vòng() {
     let modules = desk_modules();
     assert_eq!(cycle_in(modules.clone()), BTreeSet::new());
     let overview = read("docs/architecture/overview.md");
-    let section = overview.split("## Các tầng của Desk").nth(1).unwrap();
-    let diagram = section.split("```").nth(1).unwrap();
-    let mut layers = BTreeMap::new();
-    let mut layer = 0;
-    for line in diagram.lines() {
-        if let Some(number) = line.chars().next().and_then(|first| first.to_digit(10)) {
-            layer = number;
-        }
-        for name in captures(r"([a-z_]+)", line.rsplit("   ").next().unwrap()) {
-            assert_eq!(layers.insert(name.clone(), layer), None, "{name} twice");
-        }
-    }
+    let layers = layers_drawn_under(&overview, "\n## Các tầng của Desk\n");
     assert_eq!(
         layers.keys().collect::<Vec<_>>(),
         modules.keys().collect::<Vec<_>>()
@@ -341,6 +354,28 @@ fn tầng_của_desk_đúng_với_mã_và_không_có_vòng() {
             assert!(layers[used] <= layers[name], "{name} -> {used}");
         }
     }
+}
+
+#[test]
+fn mọi_tệp_giữ_trạng_thái_dùng_chung_đều_có_trong_bảng_trạng_thái() {
+    let state = read("docs/architecture/state.md");
+    let listed: BTreeSet<String> = captures(r"(?m)^\| `([\w/]+\.rs)` \|", &state)
+        .into_iter()
+        .collect();
+    for file in &listed {
+        assert!(root().join(file).exists(), "no such file {file}");
+    }
+    let shared =
+        Regex::new(r"\b(?:Mutex|RwLock|OnceLock|RefCell)<|\b\w+: (?:Arc<)?Atomic\w+").unwrap();
+    let holding: BTreeSet<String> = ["src", "desk/src", "terminal/src", "quit/src"]
+        .into_iter()
+        .flat_map(files_under)
+        .filter(|file| !file.ends_with("/tests.rs"))
+        .filter(|file| shared.is_match(&without_tests(&read(file))))
+        .collect();
+    assert!(holding.contains("desk/src/git_turns.rs"));
+    let missing: Vec<&String> = holding.difference(&listed).collect();
+    assert_eq!(missing, Vec::<&String>::new());
 }
 
 #[test]

@@ -1,0 +1,50 @@
+# Số đo
+
+Tệp này giữ các số đo và lần thử với agent thật đứng sau những lựa chọn trong [kiến trúc](overview.md), mỗi mục kèm ngày và điều kiện đo. Số đo của các mốc nằm ở [Lộ trình](../product/roadmap.md). Đây là số của bản mã lúc đo, không tự cập nhật theo mã; đo lại thì thêm mục mới.
+
+## Mở nhiều PTY cùng lúc, 2026-12-26
+
+Test 12 luồng mở 192 terminal: không khoá lỗi 4/30 lần chạy, có khoá 0/60. Vì vậy mỗi lần mở PTY đi lần lượt trong tiến trình.
+
+## Đọc lịch sử nhánh khi có commit dồn dập, 2026-12-26
+
+Đo trên macOS arm64 với bài [đo IPC](../product/roadmap.md) ở tám cây, ba lượt mỗi bản, 96 commit mỗi lượt. Bản gốc `874f8fa` chạy 1.776 lệnh Git trong mỗi pha có commit dài 60 giây. Khi Desk dùng lại trạng thái nhánh và gộp hai lần gọi rev-parse, cả ba lượt đều chạy 1.200 lệnh. Giảm từ 29,59 xuống 20,00 lệnh/giây, giảm 32,4%.
+
+Đủ 288 cập nhật mỗi bản. P95 gộp giảm từ 1.224 xuống 1.129 ms. P95 từng lượt trước là 1.272, 1.237, 1.192 ms và sau là 1.099, 1.142, 1.146 ms. Giá trị lớn nhất giảm từ 1.334 xuống 1.208 ms. Kết quả này dùng lượt xác nhận tách tải, cùng mã nền và cùng bài đo. Ở lượt thăm dò có tải khác, p95 gộp giảm từ 1.218 xuống 1.204 ms nhưng lượt đầu tăng 15,7%. Chưa kết luận độ trễ luôn giảm hay cần giới hạn thêm số tác vụ đồng thời.
+
+## Bộ đo tài nguyên macOS, 2026-12-24 và 2026-12-26
+
+Đo ngày 2026-12-24 trên Apple M6, bản release, máy đang có việc khác chạy, mỗi dòng một đến hai lần đo ngắn. RSS cộng Desk và các tiến trình WebKit của nó nên có thể tính trùng trang dùng chung.
+
+| Trạng thái | Tiến trình | RSS (MiB) | CPU |
+|---|---|---|---|
+| Cửa sổ chính mở, bảng đóng | 4 | 189–192 | 0,6–1,6% |
+| Cửa sổ chính mở, bảng mở ở CPU | 5 | 220 | 2,2% |
+| Chỉ còn thanh menu | 2 | 93 | 1,0% |
+
+Đo lại ngày 2026-12-26 khi thêm GPU, ổ đĩa và dải đo, cùng máy, trong 40 giây lúc màn hình khoá: tiến trình Desk 0,7% CPU, webview 0,3%, cộng `ioreg` khoảng 12 ms mỗi hai giây. Chưa đo lúc màn hình sáng và khi thẻ chỉ số đang mở.
+
+Từ lúc bấm tới lúc bảng hiện: 0,17–0,56 giây, riêng lần mở đầu tiên 0,69 giây. Chưa đo lúc máy rảnh và chưa đo pin.
+
+RAM theo ứng dụng lấy từ `top` thay cho RSS: ngày 2026-12-24 một `llama-server` là 6,4 GiB theo RSS và 9,0 GiB theo `top`.
+
+## Gán dòng sửa cho phiên Claude Code
+
+Ngày 2026-12-27, thử Claude Code 2.1.358 với Qwen3.5 9B qua cầu nối cục bộ, hai tab lần lượt sửa hai dòng của cùng tệp và một tab tạo thêm tệp. Desk giữ đúng dòng của mỗi tab. Thử lại với Qwen3.6 35B và thêm tab thứ ba sửa đè dòng đầu. Dòng đó chuyển sang tab thứ ba, tab đầu giữ lịch sử sửa và tệp đã tạo. Hai lượt đầu trên cấu hình mặc định trả HTTP 403. Khi bộ thử truyền rõ `CLAUDE_CONFIG_DIR` của hồ sơ Pro vào sandbox, Claude Code chạy qua PTY của Desk với hai model Anthropic. Haiku 5.5 sửa dòng 1 và tạo một tệp. Sonnet 5.6 sửa dòng 2 trên cùng tệp gốc. Sau cả hai lượt, `session_diff` trả đúng dòng cho từng phiên, tệp mới chỉ thuộc phiên Haiku và nội dung trên đĩa khớp. Bài thử dùng dữ liệu tự tạo, chưa kiểm tra việc Desk tự chọn hồ sơ.
+
+Ngày 2026-12-28, hai phiên Claude Code 2.1.358 với Haiku 5.5 chạy cùng lúc trên một nhánh qua PTY của Desk, với tệp mẫu. Phiên đầu sửa song song hai tệp, `cd` vào thư mục con rồi sửa, dùng `sed` đổi một dòng, sửa lại chính tệp đó và tạo tệp trong thư mục chưa có. Phiên sau chạy hai agent con song song và sửa cùng tệp với phiên đầu. Mỗi phiên nhận đúng dòng của mình, khớp với `git diff`, không sót lần sửa nào. Dòng do `sed` đổi hiện là thay đổi bên ngoài ở cả hai phiên. Diff vẫn đọc được sau khi hai tiến trình thoát. Bài thử gọi trực tiếp lõi Desk, chưa thao tác trong cửa sổ Desk.
+
+## Gán dòng sửa cho phiên Codex
+
+Ngày 2026-12-29, hai phiên Codex 0.180.0 với `gpt-6-luna` chạy cùng lúc trên một nhánh qua PTY của Desk, mỗi phiên sửa một dòng của cùng tệp mẫu. Sau đó commit, sang nhánh mới và phiên đầu sửa thêm một dòng. Mỗi phiên nhận đúng dòng của mình ở đúng nhánh, không sót lần sửa nào. Trước khi có bước đối chiếu này, cả ba lần sửa đều bị dừng theo dõi. Một phiên khác tạo tệp, thêm dòng cuối, xóa tệp rồi chuyển tệp kèm sửa, cả bốn thao tác đều được xác minh. Bài thử gọi trực tiếp lõi Desk, chưa thao tác trong cửa sổ Desk.
+
+## Bản thử 0.1
+
+Bản thử 0.1 (Rust và Python) và bản thử TypeScript là nguồn ý tưởng, không sao chép mã. FLOW giữ lại việc tách tên định danh, lọc phạm vi trước khi xử lý và từ chối chuyển hướng. Bảng ghi ngày 2026-12-23, đo trên một backend 1.422 tệp.
+
+| Vấn đề ở bản 0.1 | Đo được | Cách xử lý |
+|---|---|---|
+| Chỉ nhận danh sách đuôi tệp cố định | Không thấy schema cơ sở dữ liệu và tệp cấu hình | Nhận mọi tệp văn bản, giới hạn tệp dữ liệu lớn |
+| Cắt đoạn ở 2.400 ký tự | 7.739 trên 215.761 dòng không bao giờ được tìm | Lập chỉ mục trọn dòng |
+| Bỏ cả tệp khi có một chuỗi giống bí mật | 14 tệp biến mất | Che đúng dòng đó |
+| Benchmark dùng prompt ngắn ở mọi mức context | Không đo được tốc độ đọc prompt dài | Prompt đúng số token yêu cầu |

@@ -1,17 +1,20 @@
 # Kiến trúc
 
+Tệp này mô tả FLOW hiện gồm những phần nào và các phần ghép với nhau ra sao. Trạng thái nào do module nào giữ nằm ở [Trạng thái](state.md), số đo và các lần thử với agent thật nằm ở [Số đo](measurements.md).
+
 ## Các tầng
 
 ```
 4 Giao diện   handoff_cli · main · commands · mcp_worktree · mcp_access · mcp_protocol · mcp_tools
 3 Đầu ra      output
-2 Khả năng    handoff_store · handoff · ask · retrieval · rewrite · exact_search · search · vietnamese · definitions · context · bench · page · past_sessions · agent_usage
-1 Nguồn       git · changed_paths · branch_trail · workspace · harness · runtime · machine · monitor · app_usage · transcripts
-              agent_protocol
+2 Khả năng    handoff_store · handoff · ask · retrieval · rewrite · exact_search · search · declarations · vietnamese · definitions · context · bench · page
+              commit_draft · past_sessions · agent_usage
+1 Nguồn       git · git_write · git_ignore · git_conflicts · git_branches · git_history · pull_requests · exposed_secrets · changed_paths · branch_trail
+              workspace · harness · runtime · machine · monitor · app_usage · transcripts · agent_protocol
 0 Nền         error · process · text
 ```
 
-Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và không được tạo vòng. Bảng dưới phải khớp với mã; `tests/docs.rs` kiểm cả ba điều này.
+Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và không được tạo vòng. Sơ đồ và bảng dưới phải khớp với nhau và với mã; `tests/docs.rs` kiểm các điều này.
 
 | Module | Tầng | Việc | Dùng |
 |---|---|---|---|
@@ -41,7 +44,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `past_sessions` | 2 khả năng | Phiên agent cũ trong bộ nhớ: lọc theo thư mục, tìm không dấu, phân trang; chỉ Desk dùng | `error`, `text`, `transcripts` |
 | `git` | 1 nguồn | Liệt kê, đọc diff và tạo/xoá worktree qua lệnh Git đã cách ly | `error`, `process`, `workspace` |
 | `git_write` | 1 nguồn | Đọc phần đã stage và chưa stage, stage theo dòng, bỏ thay đổi, hoàn tác và commit; chỉ Desk dùng | `error`, `exposed_secrets`, `git`, `process` |
-| `git_ignore` | 1 khả năng | Thêm tệp vào `.gitignore` và bỏ track khi người dùng bấm; chỉ Desk dùng | `error`, `git`, `git_write` |
+| `git_ignore` | 1 nguồn | Thêm tệp vào `.gitignore` và bỏ track khi người dùng bấm; chỉ Desk dùng | `error`, `git`, `git_write` |
 | `exposed_secrets` | 1 nguồn | Tìm tệp giống secret chưa bị ignore, gồm tệp vừa add hoặc commit trên nhánh; chỉ Desk dùng | `error`, `git`, `process`, `workspace` |
 | `git_conflicts` | 1 nguồn | Đọc khối xung đột và hai bên của merge, rebase; ghi kết quả đã chọn và mở lại xung đột; chỉ Desk dùng | `error`, `git`, `git_history`, `git_write`, `workspace` |
 | `git_branches` | 1 nguồn | Liệt kê nhánh, stash, remote; đổi nhánh, merge, rebase, cherry-pick, revert, stash, fetch, pull, push; chỉ Desk dùng | `error`, `git`, `git_history`, `git_write` |
@@ -79,6 +82,10 @@ Mỗi tên là một module trong `desk/src`, gồm cả thư mục con cùng t�
 
 Khi hai module cần gọi lẫn nhau, đưa kiểu dùng chung xuống tầng thấp hơn, hoặc để nơi ghép truyền hàm vào như `lib.rs` truyền `panel::toggle` cho `monitor::start`.
 
+## Trạng thái
+
+Mỗi trạng thái dùng chung có một module giữ, module khác chỉ đọc hoặc đổi qua hàm của module đó. [Bảng trạng thái](state.md) ghi từng tệp giữ gì và khi nào mất. Module mới giữ trạng thái sau khoá, biến nguyên tử hoặc ô khởi tạo một lần thì thêm dòng vào bảng; `tests/docs.rs` báo khi thiếu.
+
 ## Phụ thuộc trực tiếp giữa các crate
 
 | Crate | Trách nhiệm | Phụ thuộc trong workspace |
@@ -98,7 +105,7 @@ Theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md), `desk/` là crat
 ui/  giao diện React ──IPC──▶ desk/  vỏ Tauri ──▶ src/  lõi
 ```
 
-- Trang gọi được 55 lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, terminal, agent, hộp tin, cập nhật, server MCP, worktree và bố cục. Tạo agent chỉ nhận mã worktree, tên agent, nơi chạy và lựa chọn setup; chương trình, tham số và môi trường lấy từ cài đặt người dùng. `save_agent_launch` đổi các mục này, và chỉ ghi sau khi người dùng bấm Lưu ở hộp xác nhận của hệ điều hành.
+- Trang gọi các lệnh IPC có kiểu cho thư mục, tìm kiếm, tệp, Git, PR, terminal, agent, hộp tin, cập nhật, server MCP, worktree và bố cục. Lệnh được đăng ký trong `desk/src/lib.rs`, khai báo trong `desk/build.rs` và cấp cho từng cửa sổ trong `desk/capabilities/`; thiếu một chỗ thì trang không gọi được, và `desk/tests/config.rs` so cả ba. Tạo agent chỉ nhận mã worktree, tên agent, nơi chạy và lựa chọn setup; chương trình, tham số và môi trường lấy từ cài đặt người dùng. `save_agent_launch` đổi các mục này, và chỉ ghi sau khi người dùng bấm Lưu ở hộp xác nhận của hệ điều hành.
 - `agents::supervisor::lifecycle` ghép trạng thái tiến trình và hoạt động từ hook. Desk chỉ giữ sự kiện cho mã phiên đã đăng ký trước khi mở PTY. Desk xóa mã khi mở trực tiếp thất bại hoặc khi quên phiên. Phiên đã tạo để chạy setup vẫn giữ mã cho đến khi quên phiên, kể cả khi mở PTY sau setup thất bại. Desk đếm và bỏ qua sự kiện có mã ngoài danh sách này. Mỗi lần đọc chỉ giữ cập nhật hợp lệ mới nhất cho từng phiên và áp dụng sau khi đọc thành công. Hook chỉ quyết định hoạt động khi tiến trình đang sống và chưa nhận yêu cầu dừng. Hoàn tất một lượt vẫn giữ phiên để nhận lượt mới. Khi chưa có hook, Desk ước lượng theo thời gian im lặng của PTY và ghi nguồn là `guess`.
 - Desk tính `health` mỗi khi đọc phiên, dùng cùng một lần khóa bộ đệm để lấy thời gian im lặng và dấu đóng luồng. Luồng đọc kết thúc do EOF hoặc lỗi đọc có ưu tiên cao nhất (`output_closed`). Dấu này không xác nhận mất mạng. Hook chờ và hoàn tất giữ nguyên ý nghĩa dù PTY im lâu. Nếu không có hook, từ 8 giây im lặng Desk báo `quiet`. Với hook làm việc đã ít nhất 120 giây và có số đo PTY, Desk báo `long_running`. Khi cả tuổi hook lẫn thời gian im lặng của PTY đạt ngưỡng nghi treo, Desk báo `stall_suspected`. Tín hiệu mới được xét ngay lần đọc kế tiếp. Không dùng kết quả này để đổi trạng thái vòng đời, phát thông báo, dừng hoặc khởi động lại phiên.
 - Trên macOS, `health.runtime` kết hợp mẫu tài nguyên mới nhất của đúng phiên với trạng thái hook và PTY đã tính trong lần đọc. Chỉ dùng mẫu đầy đủ, có tiến trình và không quá 6 giây. Khi hook hoặc đầu ra mới dưới 8 giây, CPU cao kéo dài cho tín hiệu `computing`. Sau mốc này, CPU cao nhưng thiếu dấu hoạt động mới cho tín hiệu `busy_without_progress`. Hai tín hiệu chỉ là ước lượng. Dữ liệu ra có thể lặp và CPU có thể do tiến trình con dùng. Chờ người dùng, hoàn tất lượt, nghi treo, luồng đóng và trạng thái chưa rõ giữ ưu tiên. Cờ bộ nhớ độc lập. Chẩn đoán không đổi trạng thái phiên hay gợi ý khôi phục và không đọc thêm tiến trình khi liệt kê phiên.
@@ -166,27 +173,23 @@ Khi thêm nguồn, kiểm tra quyền theo [ADR-0016](../decisions/ADR-0016-desk
 
 ### Terminal và vòng đời tiến trình
 
-Crate `terminal/` cung cấp lõi PTY cho Desk, tách khỏi các tầng module của `flow-local` và không được CLI sử dụng. Mỗi lần mở PTY đi lần lượt trong tiến trình, vì `openpty` của macOS lỗi khi nhiều luồng cùng gọi. Đo ngày 2026-12-26 với test 12 luồng mở 192 terminal: không khoá lỗi 4/30 lần chạy, có khoá 0/60.
+Crate `terminal/` cung cấp lõi PTY cho Desk, tách khỏi các tầng module của `flow-local` và không được CLI sử dụng. Mỗi lần mở PTY đi lần lượt trong tiến trình, vì `openpty` của macOS [lỗi khi nhiều luồng cùng gọi](measurements.md#mở-nhiều-pty-cùng-lúc-2026-12-26).
 
 Crate `quit/` trả lời macOS khi Dock, đăng xuất hoặc tắt máy muốn thoát Desk. Đây là crate duy nhất được dùng `unsafe` ([ADR-0015](../decisions/ADR-0015-unsafe-only-in-quit-crate.md)); việc hỏi người dùng nằm ở `desk/src/window.rs`.
 
 - Desk giữ một `Supervisor` và lấy shell từ `$SHELL`. Trang chỉ gửi đường dẫn tương đối; `workspace::locate_folder` tự ghép và kiểm.
 - Đầu ra đi theo kênh riêng của từng terminal, mỗi lần chỉ gửi phần mới. Trang báo số byte đã hiện; quá 512 KiB chưa hiện thì Desk ngừng gửi, giữ tối đa 2 MiB mới nhất và đếm phần bị bỏ. Kênh này cũng báo tên tiến trình tiền cảnh khi tên đổi, đọc từ PTY và `ps`.
-- Trang tải lại hoặc Desk thoát thì mọi terminal dừng. Tab terminal được nhớ và mở lại bằng shell mới khi người dùng xem tới. Tiến trình canh, chạy từ cùng binary với tham số `--guard-terminals`, dọn phần còn sót khi Desk bị buộc thoát.
+- Trang tải lại, cửa sổ chính đóng hoặc Desk thoát thì mọi terminal dừng, gồm cả terminal của agent. Tab terminal được nhớ và mở lại bằng shell mới khi người dùng xem tới. Tiến trình canh, chạy từ cùng binary với tham số `--guard-terminals`, dọn phần còn sót khi Desk bị buộc thoát.
 - Khi nhiều terminal cùng dừng trong một tiến trình, các yêu cầu đang chờ cùng loại phép quét dùng chung kết quả của lượt kế tiếp. Yêu cầu đến sau khi lượt quét bắt đầu phải đợi lượt mới. Mỗi phiên tự xác định cây cần dừng. Trên macOS, kết quả dùng chung của phép dò môi trường chỉ chứa thẻ phiên và PID. Không lưu kết quả hay lỗi để dùng lại ở lượt sau.
 - `ui/` dùng xterm.js để vẽ. `freezePrototype` khoá `Object.prototype`, nên `ui/frozenPrototype.mjs` đổi một phép gán của xterm lúc build; xterm đổi cách viết thì build dừng.
 
 `search_path` hỏi shell đăng nhập của người dùng một lần lúc mở để lấy `PATH`; việc tìm agent chờ câu trả lời, còn cửa sổ, terminal và theo dõi nhánh thì không. Agent chạy với `PATH` này.
 
-Agent dùng cùng `Supervisor` có trình canh với terminal; `attach_agent` nối đầu ra của phiên vào trang theo cùng cách. Phiên agent sống tới khi người dùng dừng hoặc đóng Desk. Khi hook được bật, Desk thêm lệnh hook vào cấu hình Claude hoặc Codex sau khi sao lưu, rồi truyền mã phiên và đường dẫn tệp trạng thái bằng biến môi trường lúc chạy. Hook ghi JSONL cục bộ; IPC ghép trạng thái và câu hỏi gần nhất vào phiên. Tạo/xoá worktree dùng Git với hook, fsmonitor, attributes, filter và diff driver bị vô hiệu hoá. Thư mục được phép lấy từ repo đang mở và thư mục worktree trong `settings.json`; không lấy từ git metadata.
+Agent dùng cùng `Supervisor` có trình canh với terminal; `attach_agent` nối đầu ra của phiên vào trang theo cùng cách. Phiên agent sống tới khi người dùng dừng, đóng cửa sổ chính hoặc trang tải lại. Khi hook được bật, Desk thêm lệnh hook vào cấu hình Claude hoặc Codex sau khi sao lưu, rồi truyền mã phiên và đường dẫn tệp trạng thái bằng biến môi trường lúc chạy. Hook ghi JSONL cục bộ; IPC ghép trạng thái và câu hỏi gần nhất vào phiên. Tạo/xoá worktree dùng Git với hook, fsmonitor, attributes, filter và diff driver bị vô hiệu hoá. Thư mục được phép lấy từ repo đang mở và thư mục worktree trong `settings.json`; không lấy từ git metadata.
 
 ### Lịch sử nhánh trong một lần làm mới
 
 Desk dùng HEAD, danh sách nhánh và chiều dài reflog của cùng lần thăm dò. Khi dựng lịch sử, chỉ xét phần reflog đến mốc này. Nếu tệp bị rút ngắn, HEAD cuối không trùng hoặc cây khác, trả lỗi. Dòng có đúng HEAD nhưng thiếu thông điệp vẫn tính vào số dòng chưa nhận diện. Điểm xuất phát và thao tác đọc lịch sử độc lập của CLI giữ nguyên.
-
-Đo trên macOS arm64 với bài [đo IPC](../product/roadmap.md) ở tám cây, ba lượt mỗi bản, 96 commit mỗi lượt. Bản gốc `874f8fa` chạy 1.776 lệnh Git trong mỗi pha có commit dài 60 giây. Khi Desk dùng lại trạng thái nhánh và gộp hai lần gọi rev-parse, cả ba lượt đều chạy 1.200 lệnh. Giảm từ 29,59 xuống 20,00 lệnh/giây, giảm 32,4%.
-
-Đủ 288 cập nhật mỗi bản. P95 gộp giảm từ 1.224 xuống 1.129 ms. P95 từng lượt trước là 1.272, 1.237, 1.192 ms và sau là 1.099, 1.142, 1.146 ms. Giá trị lớn nhất giảm từ 1.334 xuống 1.208 ms. Kết quả này dùng lượt xác nhận tách tải, cùng mã nền và cùng bài đo. Ở lượt thăm dò có tải khác, p95 gộp giảm từ 1.218 xuống 1.204 ms nhưng lượt đầu tăng 15,7%. Chưa kết luận độ trễ luôn giảm hay cần giới hạn thêm số tác vụ đồng thời.
 
 ## Tìm kiếm theo từ khoá
 
@@ -257,17 +260,6 @@ Lý do của từng lựa chọn nằm ở [sổ quyết định](../decisions/R
 - Lệnh lấy tóm tắt của Harness có cập nhật trạng thái cục bộ của nó khi có ghi nhớ khớp, tức không thuần đọc.
 - Tóm tắt chỉ chứa ý chính và đường dẫn. Bước sau cần đọc toàn văn luật critical.
 
-## Kế thừa từ các bản thử
-
-Bản thử 0.1 (Rust và Python) và bản thử TypeScript là nguồn ý tưởng, không sao chép mã. Giữ lại: tách tên định danh, lọc phạm vi trước khi xử lý, từ chối chuyển hướng. Đã sửa:
-
-| Vấn đề ở bản 0.1 | Đo được trên một backend 1.422 tệp | Cách xử lý |
-|---|---|---|
-| Chỉ nhận danh sách đuôi tệp cố định | Không thấy schema cơ sở dữ liệu và tệp cấu hình | Nhận mọi tệp văn bản, giới hạn tệp dữ liệu lớn |
-| Cắt đoạn ở 2.400 ký tự | 7.739 trên 215.761 dòng không bao giờ được tìm | Lập chỉ mục trọn dòng |
-| Bỏ cả tệp khi có một chuỗi giống bí mật | 14 tệp biến mất | Che đúng dòng đó |
-| Benchmark dùng prompt ngắn ở mọi mức context | Không đo được tốc độ đọc prompt dài | Prompt đúng số token yêu cầu |
-
 ## Giới hạn đã biết
 
 - Số token là ước lượng theo byte, chưa dùng tokenizer của model. Số thật có thể cao hơn ngân sách khoảng 12%.
@@ -287,21 +279,9 @@ REQ-034 chạy trong tiến trình Desk, một bộ lấy mẫu dùng chung cho 
 - Phép đo mạng cộng các giao diện `en*`. Tập giao diện đổi hoặc bộ đếm giảm thì đợi mẫu kế tiếp.
 - `agent_usage` phục vụ Tổng quan qua `read_agent_usage` và `set_usage_source`. Desk tuần tự hoá hai lệnh ngoài luồng giao diện. Mỗi lần đọc kiểm tra lại danh sách tệp và vùng được phép. Bộ nhớ đệm theo thiết bị, inode, kích thước và thời điểm sửa chỉ chứa sự kiện đã tách. Tệp không đổi trong 60 ngày không được mở. Khi tệp thay đổi, đọc lại toàn tệp trong trần 512 MB.
 - Với Claude, gộp giá trị lớn nhất từng bộ đếm theo mã phản hồi và yêu cầu, dùng UUID khi thiếu mã phản hồi. Với Codex, tính từ `last_token_usage`, dùng mã lượt và mốc tổng để đối chiếu bản lặp cùng bộ đếm, dự phòng theo thời điểm và bộ đếm. Không cộng tổng tích luỹ hay cộng suy nghĩ lần nữa. Tổng hợp theo ô 15 phút, phiên, model và worktree. Ảnh hạn mức mới nhất của mỗi cửa sổ giữ thời gian ghi để giao diện nhận ra ảnh cũ hoặc hết hạn.
-- `app_usage` chỉ chạy khi bảng mở, năm giây một lần: `ps` cho CPU, `top` cho RAM, `nettop` cho mạng ngoài máy. Dùng công cụ của hệ điều hành vì chúng đọc được cả tiến trình của hệ thống. RAM lấy từ `top` vì RSS bỏ sót phần đã nén: ngày 2026-12-24 một `llama-server` là 6,4 GiB theo RSS và 9,0 GiB theo `top`.
+- `app_usage` chỉ chạy khi bảng mở, năm giây một lần: `ps` cho CPU, `top` cho RAM, `nettop` cho mạng ngoài máy. Dùng công cụ của hệ điều hành vì chúng đọc được cả tiến trình của hệ thống. RAM lấy từ `top` vì RSS bỏ sót phần đã nén.
 - Bảng là một cửa sổ webview riêng, tạo khi mở và huỷ khi đóng. Cửa sổ này không gọi được lệnh đọc mã. Desk đưa nền và chuyển động đã chọn vào địa chỉ của bảng, nên bảng cũng không cần quyền đọc cài đặt.
 - Đóng cửa sổ chính thì Desk ở lại thanh menu. "Thoát FLOW", `⌘Q` hoặc thoát từ Dock thì dừng hẳn. Terminal và agent phải dừng khi đóng cửa sổ chính, theo [ADR-0014](../decisions/ADR-0014-tauri-desk-workspace.md).
-
-Đo ngày 2026-12-24 trên Apple M6, bản release, máy đang có việc khác chạy, mỗi dòng một đến hai lần đo ngắn. RSS cộng Desk và các tiến trình WebKit của nó nên có thể tính trùng trang dùng chung.
-
-| Trạng thái | Tiến trình | RSS (MiB) | CPU |
-|---|---|---|---|
-| Cửa sổ chính mở, bảng đóng | 4 | 189–192 | 0,6–1,6% |
-| Cửa sổ chính mở, bảng mở ở CPU | 5 | 220 | 2,2% |
-| Chỉ còn thanh menu | 2 | 93 | 1,0% |
-
-Đo lại ngày 2026-12-26 khi thêm GPU, ổ đĩa và dải đo, cùng máy, trong 40 giây lúc màn hình khoá: tiến trình Desk 0,7% CPU, webview 0,3%, cộng `ioreg` khoảng 12 ms mỗi hai giây. Chưa đo lúc màn hình sáng và khi thẻ chỉ số đang mở.
-
-Từ lúc bấm tới lúc bảng hiện: 0,17–0,56 giây, riêng lần mở đầu tiên 0,69 giây. Chưa đo lúc máy rảnh và chưa đo pin.
 
 ## Đối chứng thay đổi theo phiên
 
@@ -327,9 +307,7 @@ Nếu hai thao tác cùng mở trên một đích hoặc có lỗi xác minh, to
 
 `receive_claude_edit` chuyển dữ liệu theo [hợp đồng hook Claude Code](https://code.claude.com/docs/en/hooks) cho `Edit` và `Write`. Bên gọi truyền riêng mã hội thoại mong đợi và mã lượt. Ví dụ thử trong `desk/tests/live_impact.rs` ghép một lần thay chuỗi với một bản vá Codex trên cùng tệp. Với Claude PTY có hook, Desk lấy mốc trước khi sửa, dùng `tool_use_id` ghép hai sự kiện cùng phiên và đối chiếu bản trên đĩa sau khi sửa. Các lần gọi chồng thời gian nằm chung một lượt trong nhật ký, tối đa 64 lần đang mở, nên sửa song song nhiều tệp không mất tệp nào. Lần gọi mới trên cùng tệp thay lần dở của chính phiên đó. Khi Claude hết lượt hoặc nhận yêu cầu mới, Desk bỏ mọi thao tác dở để một lần sửa bị từ chối quyền không khoá tệp với phiên khác. Mọi hội thoại chạy trong cùng PTY, kể cả agent con và hội thoại mở sau `/clear`, được ghi cho phiên Desk đó. Lần sửa đã chạy mà không ghi nhận được thì được đếm, nêu tệp và lý do.
 
-Claude chỉ gửi sự kiện kết thúc khi công cụ thành công, nên Desk ghi đúng nội dung công cụ đã tạo ra, rồi so với bản trên đĩa. Phần lệch do lệnh shell, công cụ định dạng hoặc người sửa được ghi là thay đổi bên ngoài, không thuộc phiên nào. Trước mỗi lần sửa mới, Desk cũng so như vậy. Phép so tìm dãy dòng chung dài nhất, dòng còn nguyên giữ tác giả cũ. Dòng trùng nội dung có thể ghép với nhiều vị trí. Đoạn đổi lớn hơn 4 triệu ô so sánh được tính là thay cả khối. Desk chỉ đặt lại nhật ký chung khi lõi từ chối ghi, ví dụ vượt giới hạn, và báo cho mọi phiên trong cây. Bài kiểm hồi quy dùng PTY và chương trình hook Desk thật với CLI giả lập tự tách phiên tiến trình. Ngày 2026-12-27, thử Claude Code 2.1.358 với Qwen3.5 9B qua cầu nối cục bộ, hai tab lần lượt sửa hai dòng của cùng tệp và một tab tạo thêm tệp. Desk giữ đúng dòng của mỗi tab. Thử lại với Qwen3.6 35B và thêm tab thứ ba sửa đè dòng đầu. Dòng đó chuyển sang tab thứ ba, tab đầu giữ lịch sử sửa và tệp đã tạo. Hai lượt đầu trên cấu hình mặc định trả HTTP 403. Khi bộ thử truyền rõ `CLAUDE_CONFIG_DIR` của hồ sơ Pro vào sandbox, Claude Code chạy qua PTY của Desk với hai model Anthropic. Haiku 5.5 sửa dòng 1 và tạo một tệp. Sonnet 5.6 sửa dòng 2 trên cùng tệp gốc. Sau cả hai lượt, `session_diff` trả đúng dòng cho từng phiên, tệp mới chỉ thuộc phiên Haiku và nội dung trên đĩa khớp. Bài thử dùng dữ liệu tự tạo, chưa kiểm tra việc Desk tự chọn hồ sơ.
-
-Ngày 2026-12-28, hai phiên Claude Code 2.1.358 với Haiku 5.5 chạy cùng lúc trên một nhánh qua PTY của Desk, với tệp mẫu. Phiên đầu sửa song song hai tệp, `cd` vào thư mục con rồi sửa, dùng `sed` đổi một dòng, sửa lại chính tệp đó và tạo tệp trong thư mục chưa có. Phiên sau chạy hai agent con song song và sửa cùng tệp với phiên đầu. Mỗi phiên nhận đúng dòng của mình, khớp với `git diff`, không sót lần sửa nào. Dòng do `sed` đổi hiện là thay đổi bên ngoài ở cả hai phiên. Diff vẫn đọc được sau khi hai tiến trình thoát. Bài thử gọi trực tiếp lõi Desk, chưa thao tác trong cửa sổ Desk.
+Claude chỉ gửi sự kiện kết thúc khi công cụ thành công, nên Desk ghi đúng nội dung công cụ đã tạo ra, rồi so với bản trên đĩa. Phần lệch do lệnh shell, công cụ định dạng hoặc người sửa được ghi là thay đổi bên ngoài, không thuộc phiên nào. Trước mỗi lần sửa mới, Desk cũng so như vậy. Phép so tìm dãy dòng chung dài nhất, dòng còn nguyên giữ tác giả cũ. Dòng trùng nội dung có thể ghép với nhiều vị trí. Đoạn đổi lớn hơn 4 triệu ô so sánh được tính là thay cả khối. Desk chỉ đặt lại nhật ký chung khi lõi từ chối ghi, ví dụ vượt giới hạn, và báo cho mọi phiên trong cây. Bài kiểm hồi quy dùng PTY và chương trình hook Desk thật với CLI giả lập tự tách phiên tiến trình.
 
 ### Phiên Codex có cấu trúc
 
@@ -338,8 +316,6 @@ Khi tạo phiên, chọn Codex không có đối số tùy chỉnh rồi bật C
 Desk tự lấy mốc khi nhận `item/started` của thao tác `fileChange`. Khi chưa có tệp, cầu nối giữ mã hội thoại và mã lượt từ `turn/started`, rồi đăng ký mốc và chuyển sự kiện mở lượt vào nhật ký trước bản vá đầu tiên. Lượt chỉ trò chuyện không cần lấy mốc.
 
 Codex 0.180.0 báo `item/started` và ghi tệp trong cùng một mili giây, nên lúc Desk đọc thì tệp có thể đã ở bản sau khi sửa. Desk đối chiếu tệp với từng đoạn của bản vá theo số dòng và ngữ cảnh. Tệp khớp bản trước thì lấy làm mốc. Tệp khớp bản sau thì Desk đảo bản vá để có mốc. Không khớp bản nào thì từ chối. Lúc `item/completed`, toàn tệp vẫn phải khớp mốc cộng bản vá, nên mốc chọn sai chỉ làm Desk dừng theo dõi chứ không gán nhầm dòng. Tệp đã bị xóa lấy mốc từ nội dung Codex báo trong thao tác xóa. Tệp mới đã có trên đĩa chỉ được nhận khi giờ tạo không sớm hơn `startedAtMs`, nên tệp có từ trước bị ghi đè không bị coi là tạo mới. Khác biệt do người hoặc lệnh shell sửa giữa hai lần Codex ghi được tính là thay đổi bên ngoài, tác giả của các dòng còn nguyên được giữ.
-
-Ngày 2026-12-29, hai phiên Codex 0.180.0 với `gpt-6-luna` chạy cùng lúc trên một nhánh qua PTY của Desk, mỗi phiên sửa một dòng của cùng tệp mẫu. Sau đó commit, sang nhánh mới và phiên đầu sửa thêm một dòng. Mỗi phiên nhận đúng dòng của mình ở đúng nhánh, không sót lần sửa nào. Trước khi có bước đối chiếu này, cả ba lần sửa đều bị dừng theo dõi. Một phiên khác tạo tệp, thêm dòng cuối, xóa tệp rồi chuyển tệp kèm sửa, cả bốn thao tác đều được xác minh. Bài thử gọi trực tiếp lõi Desk, chưa thao tác trong cửa sổ Desk.
 
 Có thể gõ `:track src/lib.rs` để lấy mốc sớm trước khi yêu cầu sửa. Sau lượt sửa, gõ `:diff src/lib.rs` để xem số dòng hiện còn hiệu lực và lịch sử các lần sửa đã xác minh. Các phiên stdio trong cùng thư mục khởi chạy dùng chung nhật ký trong RAM của Desk. Mỗi phiên chỉ xem thao tác của mình. Desk theo đích chuyển đã xác minh nếu phiên còn dòng ở đó. Thao tác ghi bằng shell không có patch được xác minh. Khi nội dung thực tế lệch mốc, `:diff` từ chối kết quả, còn bảng Theo phiên giữ tác giả của các dòng còn nguyên và đếm phần lệch là thay đổi bên ngoài. Nếu không xác minh được bản vá, Desk báo lỗi và dừng theo dõi phần còn lại của lượt. Bảng thay đổi của worktree theo REQ-032 chỉ ước đoán cho tệp chưa xác minh hết.
 

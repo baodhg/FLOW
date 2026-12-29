@@ -55,7 +55,7 @@ FLOW/
 | `docs/` | Mục lục tài liệu | Nội dung chi tiết | `README.md` |
 | `docs/product/` | Phạm vi, lộ trình, thiết kế giao diện, từ điển, người đóng góp | Cách cài đặt bên trong | `kebab-case.md` |
 | `docs/requirements/` | Một sổ yêu cầu | Lý do kỹ thuật, tiến độ hằng ngày | `registry.yaml` |
-| `docs/architecture/` | Cấu trúc, hợp đồng, an toàn đang áp dụng | Lịch sử thay đổi, phương án đã bỏ | `kebab-case.md` |
+| `docs/architecture/` | Cấu trúc, trạng thái, hợp đồng, an toàn đang áp dụng và số đo kèm ngày | Lịch sử thay đổi, phương án đã bỏ | `kebab-case.md` |
 | `docs/decisions/` | Mỗi quyết định một tệp | Hướng dẫn sử dụng | `ADR-<bốn số>-<tên tiếng Anh>.md` |
 | `docs/schemas/` | Schema sinh từ mã | Tệp sửa tay | Tên lệnh, `.json` |
 | `docs/sources/` | Tóm tắt tài liệu gốc, kèm ngày đọc | Yêu cầu hiện hành, bản chép nguyên văn | `<ngày>-<tên tiếng Anh>.md` |
@@ -635,6 +635,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `docs/product/dictionary.md` | Thuật ngữ và các trường dữ liệu |
 | `docs/requirements/registry.yaml` | Sổ yêu cầu |
 | `docs/architecture/overview.md` | Các phần và bất biến |
+| `docs/architecture/state.md` | Trạng thái dùng chung, tệp giữ và lúc mất |
+| `docs/architecture/measurements.md` | Số đo và lần thử với agent thật, kèm ngày và điều kiện |
 | `docs/architecture/structure.md` | Tệp này |
 | `docs/architecture/output-contract.md` | Chuẩn response, phân trang, metadata, lỗi, log |
 | `docs/architecture/security.md` | Ranh giới tin cậy và giới hạn an toàn |
