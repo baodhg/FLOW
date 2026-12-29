@@ -1,4 +1,5 @@
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -627,4 +628,57 @@ fn nơi_nhận_theo_cấu_hình_git_của_người_dùng() {
     assert!(push("https://example.invalid/x.git").is_err());
     assert_eq!(push(&real).unwrap(), GitOutcome::Done);
     assert_eq!(repo.tip(&real, "main"), repo.git(&["rev-parse", "HEAD"]));
+}
+
+#[test]
+fn sync_kéo_xong_mà_đẩy_hỏng_thì_nói_rõ_phần_đã_xong() {
+    let repo = Repo::new();
+    let bare = repo.bare("remote.git");
+    repo.git(&["remote", "add", "origin", &bare]);
+    repo.git(&["switch", "-qc", "việc"]);
+    repo.push().unwrap();
+    repo.git(&["switch", "-qc", "xa"]);
+    repo.commit("c.txt", "xa\n");
+    repo.git(&["-C", &bare, "fetch", "-q", "../repo", "xa:việc"]);
+    repo.git(&["switch", "-q", "việc"]);
+    repo.commit("b.txt", "gần\n");
+    refuse(&bare);
+    let refused = repo.sync().unwrap_err();
+    assert!(
+        refused.starts_with("the pull is done, but the push is not: "),
+        "{refused}"
+    );
+    assert!(refused.contains("không nhận"), "{refused}");
+    assert_eq!(repo.text("c.txt"), "xa\n");
+    let refused = repo.sync().unwrap_err();
+    assert!(!refused.contains("the pull is done"), "{refused}");
+}
+
+#[test]
+fn một_nơi_nhận_còn_nơi_kia_từ_chối_thì_nói_rõ_commit_đã_ra_ngoài() {
+    let repo = Repo::new();
+    let [first, second] = ["một.git", "hai.git"].map(|name| repo.bare(name));
+    repo.git(&["remote", "add", "origin", &first]);
+    for place in [&first, &second] {
+        repo.git(&["remote", "set-url", "--add", "--push", "origin", place]);
+    }
+    repo.git(&["switch", "-qc", "việc"]);
+    refuse(&second);
+    let refused = repo.push().unwrap_err();
+    assert!(
+        refused.starts_with("at least one address has the commits"),
+        "{refused}"
+    );
+    assert_eq!(repo.tip(&first, "việc"), repo.git(&["rev-parse", "HEAD"]));
+    refuse(&first);
+    repo.commit("b.txt", "nữa\n");
+    let refused = repo.push().unwrap_err();
+    assert!(!refused.contains("has the commits"), "{refused}");
+}
+
+fn refuse(bare: &str) {
+    let hook = PathBuf::from(bare).join("hooks/pre-receive");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    fs::write(&hook, "#!/bin/sh\necho không nhận >&2\nexit 1\n").unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
 }

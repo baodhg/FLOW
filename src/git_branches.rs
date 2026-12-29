@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::thread;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -9,6 +10,9 @@ use crate::git_history::commit_id;
 use crate::git_write::{HOOK_LIMIT, LOCAL_LIMIT, Pending, Writer, pending, without_credentials};
 
 const REMOTE_LIMIT: Duration = Duration::from_secs(300);
+const FETCH_TRIES: u32 = 4;
+const FETCH_PAUSE: Duration = Duration::from_millis(100);
+const TRACKING: &str = "refs/remotes/";
 const FIELD: char = '\u{1f}';
 
 #[derive(Clone, Debug, Serialize)]
@@ -136,6 +140,10 @@ impl GitAction {
                 | Self::RestoreBranch { .. }
         )
     }
+}
+
+fn partly(done: &str, error: Error) -> Error {
+    Error::new(error.code, format!("{done}: {error}")).caused_by(error)
 }
 
 pub fn branches(worktree: &Path) -> Result<Branches> {
@@ -363,29 +371,46 @@ impl Writer<'_> {
                 self.new_name(branch)?;
                 let id = commit_id(&self.top, commit)?;
                 run(&["branch", "--no-track", branch, &id], LOCAL_LIMIT)?;
+                let restored = format!("{branch} is restored, but its upstream is not set");
                 match upstream {
                     Some(from) if self.branch(from, &["refs/heads", "refs/remotes"]).is_ok() => {
                         let place = format!("--set-upstream-to={from}");
                         run(&["branch", &place, branch], LOCAL_LIMIT)
+                            .map_err(|error| partly(&restored, error))
                     }
                     _ => Ok(()),
                 }
             }
-            GitAction::Fetch => run(&["fetch"], REMOTE_LIMIT),
+            GitAction::Fetch => self.fetching(&["fetch"], REMOTE_LIMIT),
             GitAction::Pull => self.pull(),
             GitAction::Push { to } => self.push(to),
             GitAction::Sync { to } => {
                 self.shown_target(to)?;
-                if self.sync_changes_files()? {
-                    self.pull()?;
+                if !self.sync_changes_files()? {
+                    return self.push(to);
                 }
+                self.pull()?;
                 self.push(to)
+                    .map_err(|error| partly("the pull is done, but the push is not", error))
+            }
+        }
+    }
+
+    fn fetching(&self, args: &[&str], limit: Duration) -> Result<()> {
+        let mut attempt = 1;
+        loop {
+            match self.run(args, &[], limit) {
+                Err(error) if attempt < FETCH_TRIES && error.to_string().contains(TRACKING) => {
+                    thread::sleep(FETCH_PAUSE * attempt);
+                    attempt += 1;
+                }
+                done => return done.map(drop),
             }
         }
     }
 
     pub fn sync_changes_files(&self) -> Result<bool> {
-        self.run(&["fetch"], &[], REMOTE_LIMIT)?;
+        self.fetching(&["fetch"], REMOTE_LIMIT)?;
         let incoming = self.text(&["rev-list", "--count", "HEAD..@{upstream}"])?;
         Ok(incoming != "0")
     }
@@ -399,7 +424,7 @@ impl Writer<'_> {
         if !has_choice {
             args.push("--no-rebase");
         }
-        self.run(&args, &[], HOOK_LIMIT).map(drop)
+        self.fetching(&args, HOOK_LIMIT)
     }
 
     fn new_name(&self, name: &str) -> Result<()> {
@@ -458,7 +483,10 @@ impl Writer<'_> {
         })?;
         let target = self.shown_target(shown)?;
         let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
-        self.run(
+        let tracking = format!("{TRACKING}{}/{branch}", target.remote);
+        let tip = |name: &str| self.text(&["rev-parse", "--verify", "--quiet", name]).ok();
+        let before = tip(&tracking);
+        let done = self.run(
             &[
                 "push",
                 "--no-force",
@@ -468,8 +496,18 @@ impl Writer<'_> {
             ],
             &[],
             HOOK_LIMIT,
-        )
-        .map(drop)
+        );
+        done.map(drop).map_err(|error| {
+            let after = tip(&tracking);
+            if after == before || after != tip("HEAD") {
+                return error;
+            }
+            let landed = match target.addresses.len() {
+                1 => "the remote has the commits, but the push did not finish",
+                _ => "at least one address has the commits, but the push did not finish",
+            };
+            partly(landed, error)
+        })
     }
 
     fn branch(&self, name: &str, folders: &[&str]) -> Result<()> {

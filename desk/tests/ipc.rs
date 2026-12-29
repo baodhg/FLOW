@@ -757,6 +757,93 @@ fn hai_cây_stash_cùng_lúc_thì_mỗi_cây_nhận_lại_đúng_phần_của_m�
     });
 }
 
+#[cfg(test)]
+fn trees_with_remote(root: &Path, names: &[&str]) {
+    trees(root);
+    let repo = root.join("repo");
+    for name in names {
+        git(
+            &repo,
+            &["worktree", "add", "-b", name, &format!("../{name}")],
+        );
+    }
+    git(&repo, &["clone", "--bare", ".", "../remote.git"]);
+    git(&repo, &["remote", "add", "origin", "../remote.git"]);
+}
+
+#[cfg(test)]
+fn in_every_tree(
+    desk: &Desk,
+    names: &[&str],
+    run: impl Fn(&WebviewWindow<MockRuntime>, &str) -> Result<Value, Value> + Sync,
+) -> Vec<String> {
+    let page = desk.app.get_webview_window("main").unwrap();
+    std::thread::scope(|scope| {
+        let runs = names.iter().map(|name| {
+            let (page, run) = (page.clone(), &run);
+            scope.spawn(move || run(&page, name).err().map(|error| error.to_string()))
+        });
+        let runs = runs.collect::<Vec<_>>();
+        runs.into_iter()
+            .filter_map(|run| run.join().unwrap())
+            .collect()
+    })
+}
+
+#[test]
+fn nhiều_cây_push_cùng_lúc_thì_mọi_cây_đều_xong_và_có_upstream() {
+    let root = TempDir::new().unwrap();
+    let names = ["t0", "t1", "t2", "t3", "t4", "t5"];
+    trees_with_remote(root.path(), &names);
+    let desk = Desk::open(Some(root.path()));
+    for round in 0..4 {
+        for name in names {
+            let tree = root.path().join(name);
+            git(
+                &tree,
+                &["commit", "--allow-empty", "-m", &round.to_string()],
+            );
+        }
+        let failures = in_every_tree(&desk, &names, |page, name| {
+            let place = json!({ "worktree": name });
+            let read = invoke(page, "tauri://localhost", "read_branches", place)?;
+            let to = &read["data"]["push_target"]["addresses"];
+            act(page, name, json!({ "kind": "push", "to": to }))
+        });
+        assert_eq!(failures, Vec::<String>::new());
+    }
+    for name in names {
+        let read = desk.call("read_changes", json!({ "worktree": name }));
+        let read = read.unwrap();
+        assert_eq!(read["data"]["upstream"], format!("origin/{name}"));
+        assert_eq!(read["data"]["ahead"], 0);
+    }
+}
+
+#[test]
+fn nhiều_cây_fetch_cùng_lúc_khi_remote_có_commit_mới_thì_không_cây_nào_lỗi() {
+    let root = TempDir::new().unwrap();
+    let names = ["t0", "t1", "t2", "t3", "t4", "t5"];
+    trees_with_remote(root.path(), &names);
+    let desk = Desk::open(Some(root.path()));
+    let remote = root.path().join("remote.git");
+    for round in 0..4 {
+        let side = root.path().join("side");
+        git(
+            &side,
+            &["commit", "--allow-empty", "-m", &round.to_string()],
+        );
+        for n in 0..20 {
+            let moved = format!("+refs/heads/side:refs/heads/moved{n}");
+            git(&remote, &["fetch", "../repo", &moved]);
+        }
+        let failures = in_every_tree(&desk, &names, |page, name| {
+            act(page, name, json!({ "kind": "fetch" }))
+        });
+        assert_eq!(failures, Vec::<String>::new());
+    }
+}
+
 #[test]
 fn không_soát_được_worktree_ngoài_thư_mục_đã_chọn() {
     let root = TempDir::new().unwrap();

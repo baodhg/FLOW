@@ -551,3 +551,23 @@ fn tệp_đổi_ngay_trong_lúc_stage_thì_index_trở_lại_như_cũ() {
         assert_eq!(repo.text(path), "đã xem\nmuộn\n");
     }
 }
+
+#[test]
+fn tệp_đổi_trong_lúc_bỏ_tệp_khác_thì_giữ_nguyên_bản_mới_và_không_bỏ_gì() {
+    let repo = Repo::new();
+    repo.write("b.txt", BASE);
+    repo.git(&["add", "."]);
+    repo.git(&["commit", "-qm", "b"]);
+    repo.write(".git/info/attributes", "a.txt filter=busy\n");
+    let busy = "sh -c 'cat; echo agent > b.txt'";
+    repo.git(&["config", "filter.busy.smudge", busy]);
+    repo.write("a.txt", "đã xem\n");
+    repo.write("b.txt", "đã xem\n");
+    let picks = [repo.whole("a.txt"), repo.whole("b.txt")];
+    let refused = repo.writer().discard(&picks).unwrap_err().to_string();
+    assert!(refused.contains("b.txt changed since"), "{refused}");
+    assert_eq!(repo.text("b.txt"), "agent\n");
+    assert_eq!(repo.text("a.txt"), "đã xem\n");
+    let status = repo.git(&["status", "--porcelain", "-uall"]);
+    assert_eq!(status, " M a.txt\n M b.txt\n");
+}
