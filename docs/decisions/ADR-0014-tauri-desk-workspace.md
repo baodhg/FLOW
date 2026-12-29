@@ -1,6 +1,7 @@
 # ADR-0014: Desk dùng Tauri, mở mốc không gian làm việc song song M2
 
-- Trạng thái: Đã chốt
+- Trạng thái: Đã thay thế một phần
+- Thay bởi: [ADR-0028](ADR-0028-session-host.md) cho quy tắc mọi tiến trình con sống cùng cửa sổ chính; phần còn lại vẫn áp dụng
 - Ngày: 2026-12-24
 - Yêu cầu: REQ-009, REQ-022, REQ-023, REQ-030, REQ-031, REQ-032, REQ-033, REQ-034
 
