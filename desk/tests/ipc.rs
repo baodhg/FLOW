@@ -495,6 +495,19 @@ fn soát_diff_của_worktree_che_tệp_và_dòng_bí_mật() {
 }
 
 #[test]
+fn trang_đọc_được_tệp_đổi_của_thư_mục_không_có_git() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "notes.txt", "one\n");
+    write(root.path(), ".env", "secret\n");
+    let desk = Desk::open(Some(root.path()));
+    let changes = desk
+        .call("folder_changes", json!({ "worktree": "." }))
+        .unwrap();
+    assert_eq!(changes["files"], json!([]));
+    assert_eq!(changes["omitted"]["secret_path"], 1);
+}
+
+#[test]
 fn thư_mục_thường_được_liệt_kê_như_một_mục_folder_và_nâng_cấp_sau_git_init() {
     let root = TempDir::new().unwrap();
     let desk = Desk::open(Some(root.path()));

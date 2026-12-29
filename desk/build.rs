@@ -32,6 +32,7 @@ const COMMANDS: &[&str] = &[
     "list_worktrees",
     "list_handoffs",
     "read_handoff",
+    "folder_changes",
     "read_diff",
     "read_changes",
     "read_changes_revision",

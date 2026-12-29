@@ -23,6 +23,12 @@ fn capabilities() -> Vec<PathBuf> {
         .collect()
 }
 
+#[cfg(test)]
+fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+    let rest = text.split_once(start).unwrap().1;
+    rest.split_once(end).unwrap().0
+}
+
 #[test]
 fn chính_sách_nội_dung_chỉ_cho_nguồn_trong_binary() {
     let security = &config()["app"]["security"];
@@ -104,6 +110,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-set-update-checks",
                 "allow-open-release",
                 "allow-open-terminal",
+                "allow-folder-changes",
                 "allow-read-diff",
                 "allow-read-changes",
                 "allow-read-changes-revision",
@@ -190,6 +197,37 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
             .collect();
         assert_eq!(granted, expected, "{window}");
     }
+}
+
+#[test]
+fn mọi_lệnh_đã_đăng_ký_đều_được_khai_báo_và_cấp_cho_một_cửa_sổ() {
+    let library = read("src/lib.rs");
+    let registered: BTreeSet<String> = between(&library, "generate_handler![", "])")
+        .lines()
+        .filter_map(|line| line.trim().strip_suffix(','))
+        .map(|command| command.rsplit("::").next().unwrap().to_owned())
+        .collect();
+    let build = read("build.rs");
+    let declared: BTreeSet<String> = between(&build, "COMMANDS: &[&str] = &[", "];")
+        .lines()
+        .filter_map(|line| line.trim().strip_suffix(','))
+        .map(|command| command.trim_matches('"').to_owned())
+        .collect();
+    let granted: BTreeSet<String> = capabilities()
+        .iter()
+        .flat_map(|path| {
+            let capability: Value =
+                serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+            capability["permissions"].as_array().unwrap().clone()
+        })
+        .map(|permission| {
+            let permission = permission.as_str().unwrap();
+            permission.strip_prefix("allow-").unwrap().replace('-', "_")
+        })
+        .collect();
+    assert!(registered.contains("read_file"));
+    assert_eq!(registered, declared);
+    assert_eq!(declared, granted);
 }
 
 #[test]
