@@ -4,6 +4,7 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use flow_local::process::{Finished, run};
@@ -25,6 +26,13 @@ const CHECKED_EVERY: Duration = Duration::from_millis(250);
 const KEY_BYTES: usize = 8;
 const DRAFT_KEPT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 const REASON_BYTES: usize = 2000;
+const BUSY: &str = "Bootstrap failed: 5: ";
+const BUSY_WAITS: [Duration; 4] = [
+    Duration::from_millis(100),
+    Duration::from_millis(200),
+    Duration::from_millis(400),
+    Duration::from_millis(800),
+];
 const PLIST_START: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -93,6 +101,16 @@ fn tool(program: &str, arguments: &[&str]) -> io::Result<Finished> {
         "{program} failed: {}",
         finished.stderr.trim()
     )))
+}
+
+fn when_launchd_is_ready<T>(mut start: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    for wait in BUSY_WAITS {
+        match start() {
+            Err(error) if error.to_string().contains(BUSY) => thread::sleep(wait),
+            ended => return ended,
+        }
+    }
+    start()
 }
 
 fn key_of(binary: &[u8]) -> String {
@@ -251,8 +269,9 @@ impl AgentsApp {
         ]);
         write_private(&description, job.as_bytes())?;
         let domain = format!("gui/{}", nix::unistd::getuid());
-        let started = text(&description)
-            .and_then(|description| tool(LAUNCHCTL, &["bootstrap", &domain, description]));
+        let started = text(&description).and_then(|description| {
+            when_launchd_is_ready(|| tool(LAUNCHCTL, &["bootstrap", &domain, description]))
+        });
         fs::remove_file(&description)?;
         started?;
         Ok(Box::new(Job {
@@ -318,5 +337,45 @@ pub(super) fn leave_job() {
         .spawn();
     if let Err(error) = removed {
         eprintln!("cannot remove the launchd job: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+
+    use super::{BUSY_WAITS, when_launchd_is_ready};
+
+    const BUSY: &str = "/bin/launchctl failed: Bootstrap failed: 5: Input/output error";
+
+    fn tried(failures: usize, reason: &str) -> (usize, Result<(), String>) {
+        let mut tries = 0;
+        let ended = when_launchd_is_ready(|| {
+            tries += 1;
+            if tries <= failures {
+                return Err(io::Error::other(reason.to_owned()));
+            }
+            Ok(())
+        });
+        (tries, ended.map_err(|error| error.to_string()))
+    }
+
+    #[test]
+    fn launchd_bận_nhất_thời_thì_thử_lại_tới_khi_mở_được() {
+        assert_eq!(tried(2, BUSY), (3, Ok(())));
+    }
+
+    #[test]
+    fn launchd_vẫn_từ_chối_thì_dừng_và_giữ_nguyên_nhân() {
+        assert_eq!(
+            tried(usize::MAX, BUSY),
+            (BUSY_WAITS.len() + 1, Err(BUSY.to_owned()))
+        );
+    }
+
+    #[test]
+    fn lỗi_khác_của_launchd_thì_không_thử_lại() {
+        let reason = "/bin/launchctl failed: Bootstrap failed: 125: Domain does not support";
+        assert_eq!(tried(1, reason), (1, Err(reason.to_owned())));
     }
 }
