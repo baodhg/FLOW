@@ -11,7 +11,7 @@ use flow_local::workspace::Workspace;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 
-use crate::agents::main_worktree;
+use crate::agent_runtime::main_worktree;
 use crate::search_path::SearchPath;
 
 const TOKEN_BUDGET: usize = 32_000;

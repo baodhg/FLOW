@@ -8,7 +8,8 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use flow_desk::agents::{AgentPlace, AgentRegistry, AgentRequest, AgentRuntime};
+use flow_desk::agent_runtime::{AgentPlace, AgentRequest, AgentRuntime};
+use flow_desk::agents::AgentRegistry;
 use flow_desk::language::Language;
 use flow_desk::mcp_check::{McpCheck, McpState, check, check_within, curl_arguments};
 use flow_desk::mcp_connection::{McpConnection, Transport};

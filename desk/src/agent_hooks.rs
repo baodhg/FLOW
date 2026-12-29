@@ -587,6 +587,11 @@ fn hook_source(payload: &Value) -> Option<Source> {
     })
 }
 
+pub(crate) fn claude_hook_installed() -> bool {
+    std::env::current_exe()
+        .is_ok_and(|exe| HookConfiguration::user(exe).status("claude").status == "installed")
+}
+
 pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()> {
     let (Some(path), Some(session)) = (
         std::env::var_os("FLOW_AGENT_HOOK_STATE"),

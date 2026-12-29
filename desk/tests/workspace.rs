@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use flow_desk::agents::AgentRuntime;
+use flow_desk::agent_runtime::AgentRuntime;
 use flow_desk::folder::Selection;
 use flow_desk::language::Language;
 use flow_desk::search_path::SearchPath;

@@ -10,6 +10,7 @@ use flow_terminal::{Supervisor, Terminal, TerminalConfig, TerminalError, Termina
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody};
 
+use crate::terminal_config::described;
 use crate::worktree_command::WorktreeCommand;
 
 pub const GUARD_ARGUMENT: &str = "--guard-terminals";
@@ -198,20 +199,6 @@ impl Terminals {
 
 pub fn user_shell() -> PathBuf {
     std::env::var_os("SHELL").map_or_else(|| PathBuf::from(DEFAULT_SHELL), PathBuf::from)
-}
-
-pub fn described(mut config: TerminalConfig) -> TerminalConfig {
-    config = config
-        .environment("TERM", "xterm-256color")
-        .environment("COLORTERM", "truecolor")
-        .environment("TERM_PROGRAM", "FLOW");
-    if ["LC_ALL", "LC_CTYPE", "LANG"]
-        .iter()
-        .all(|name| std::env::var_os(name).is_none())
-    {
-        config = config.environment("LC_CTYPE", "UTF-8");
-    }
-    config
 }
 
 #[derive(Default)]

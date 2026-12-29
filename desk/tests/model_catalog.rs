@@ -727,8 +727,8 @@ fn cờ_hồ_sơ_riêng_không_được_dò_bằng_tài_khoản_mặc_định() 
 
 #[test]
 fn mở_và_tiếp_tục_phiên_giữ_thư_mục_hồ_sơ_của_đúng_cli() {
+    use flow_desk::agent_launch::AgentDefinition;
     use flow_desk::agent_launch::{Launch, Permission};
-    use flow_desk::agents::AgentDefinition;
     for (name, key) in [("claude", "CLAUDE_CONFIG_DIR"), ("codex", "CODEX_HOME")] {
         let mut agent = AgentDefinition::new("personal", std::path::Path::new(name), "cloud");
         let directory = "/tmp/Private profile";

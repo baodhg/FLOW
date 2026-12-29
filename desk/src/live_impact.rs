@@ -1,8 +1,9 @@
 use crate::edit_event::{self, Action, Actions, valid_id};
 pub use crate::edit_event::{EditEvent, FilePatch, Phase};
+use crate::edit_event::{MAX_BYTES, MAX_EVENTS};
 use crate::impact::{
-    Change, EditReceipt, Failure, Journal, MAX_BYTES, MAX_EVENTS, MAX_RETAINED, Operation, Target,
-    safe_lines, validate_target,
+    Change, EditReceipt, Failure, Journal, MAX_RETAINED, Operation, Target, safe_lines,
+    validate_target,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};

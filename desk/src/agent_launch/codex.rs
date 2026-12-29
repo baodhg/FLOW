@@ -2,7 +2,8 @@ use super::adapter::{
     Adapter, DeskSandbox, FittedArguments, LaunchOptions, McpConfig, McpDelivery, ModelProbe,
     Network, Override, SpeedOptions, StateFolder,
 };
-use super::{CliOption, Permission, readable};
+use super::{CliOption, Permission};
+use crate::command_words::readable;
 use crate::model_catalog;
 
 const ASK_USER: &[&str] = &[

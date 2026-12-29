@@ -1,5 +1,22 @@
-use crate::impact::{Failure, MAX_BYTES, MAX_EVENTS};
 use serde_json::Value;
+
+pub(crate) const MAX_BYTES: usize = 256 * 1024;
+pub(crate) const MAX_EVENTS: usize = 2048;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum Failure {
+    HistoryReset,
+    Patch,
+    Path,
+    Sensitive,
+    Limit,
+    Revision,
+    Unverified,
+    Duplicate,
+    Unsupported,
+    Identity,
+    Incomplete,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Phase {

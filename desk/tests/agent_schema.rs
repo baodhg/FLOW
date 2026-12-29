@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use flow_desk::agents::AgentSettings;
+use flow_desk::agent_launch::AgentSettings;
 use schemars::schema_for;
 
 #[test]

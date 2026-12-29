@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::impact::Failure;
+use crate::edit_event::Failure;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Edit {

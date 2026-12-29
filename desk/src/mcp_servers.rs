@@ -8,10 +8,11 @@ use flow_local::mcp_access::{DeskAccess, desk_access};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::agent_launch::{Family, Launch, McpDelivery, Review, readable};
+use crate::agent_launch::AgentDefinition;
+use crate::agent_launch::{Family, Launch, McpDelivery, Review};
 use crate::agent_mcp_config::plan_removal;
 use crate::agent_mcp_config::{OwnServer, OwnServers, read_family, read_own_servers, shown_path};
-use crate::agents::AgentDefinition;
+use crate::command_words::readable;
 use crate::language::Language;
 use crate::mcp_check::{McpCheck, McpState, check};
 use crate::mcp_connection::{ConnectionKind, McpConnection, ShownConnection};

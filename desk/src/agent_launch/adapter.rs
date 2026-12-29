@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{AgentChoices, CliOption, Permission, agy, claude, codex, opencode};
-use crate::agents::AgentDefinition;
+use crate::agent_launch::AgentDefinition;
 
 const LOCAL_PROVIDERS: [&str; 2] = ["local", "tại máy"];
 
@@ -255,8 +255,8 @@ impl Family {
 #[cfg(test)]
 mod compatibility {
     use super::{Adapter, Family, LaunchOptions, Override};
+    use crate::agent_launch::{AgentDefinition, AgentSettings};
     use crate::agent_launch::{Choice, Launch, Permission, Speed, choices_of};
-    use crate::agents::{AgentDefinition, AgentSettings};
     use std::path::Path;
 
     pub(super) const TRIAL: Adapter = Adapter {
@@ -508,9 +508,9 @@ mod tests {
     use flow_local::error::ErrorCode;
 
     use super::{Adapter, Family, McpDelivery, Network};
+    use crate::agent_launch::{AgentDefinition, AgentSettings};
     use crate::agent_launch::{Launch, Permission, choices_of};
     use crate::agent_mcp_config::{OwnServers, plan_removal, read_family};
-    use crate::agents::{AgentDefinition, AgentSettings};
     use crate::mcp_connection::McpConnection;
     use crate::mcp_delivery::{block_reason, deliver};
     use crate::mcp_paste::ServerDraft;

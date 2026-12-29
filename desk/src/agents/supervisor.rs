@@ -9,13 +9,13 @@ use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_terminal::{Supervisor, Terminal, TerminalConfig, reserve_id};
 use serde::Serialize;
 
-use super::{AgentDefinition, OUTPUT_LIMIT, Resumed, Start, Workplace, new_hook_session};
-use crate::agent_hooks::{HookCursor, HookStore, hook_time_ms};
-use crate::agent_launch::{Family, Launch, Permission};
+use super::{OUTPUT_LIMIT, Resumed, Start, Workplace, new_hook_session};
+use crate::agent_hooks::{HookCursor, HookStore, claude_hook_installed, hook_time_ms};
+use crate::agent_launch::{AgentDefinition, Family, Launch, Permission};
 use crate::agent_sandbox::{self, AgentSandbox, SANDBOX_PROGRAM, TemporaryFolder};
 use crate::file_changes::AgentRun;
 use crate::mcp_delivery::SessionFile;
-use crate::terminals::described;
+use crate::terminal_config::described;
 use crate::worktree_command::{WorktreeCommand, WorktreeCommandInfo};
 
 mod history;
@@ -90,8 +90,8 @@ use crate::session_impact::{ClaudeChannel, Listener, Seat, SessionImpactRegistry
 
 pub struct AgentSupervisor {
     impacts: SessionImpactRegistry,
-    pub(super) launches: Arc<LaunchQueue>,
-    pub(super) pty: Arc<Supervisor>,
+    pub(crate) launches: Arc<LaunchQueue>,
+    pub(crate) pty: Arc<Supervisor>,
     hook_state: PathBuf,
     sandbox_program: PathBuf,
     hook_cache: Mutex<HookCache>,
@@ -304,7 +304,7 @@ impl AgentSupervisor {
         })
     }
 
-    pub(super) fn start_at(&self, start: Start<'_>) -> Result<u64> {
+    pub(crate) fn start_at(&self, start: Start<'_>) -> Result<u64> {
         let (config, temporary) = start.confined(&self.hook_state, &self.sandbox_program)?;
         let from = SystemTime::now();
         let check = start.launch.permission_check();
@@ -320,7 +320,7 @@ impl AgentSupervisor {
         Ok(id)
     }
 
-    pub(super) fn hold(&self, start: Start<'_>) -> Result<(u64, TerminalConfig)> {
+    pub(crate) fn hold(&self, start: Start<'_>) -> Result<(u64, TerminalConfig)> {
         let id = reserve_id();
         let (config, temporary) = start.confined(&self.hook_state, &self.sandbox_program)?;
         self.register_hook(&start);
@@ -328,13 +328,13 @@ impl AgentSupervisor {
         Ok((id, config.reserved(id)))
     }
 
-    pub(super) fn awaiting_launch(&self, id: u64) -> bool {
+    pub(crate) fn awaiting_launch(&self, id: u64) -> bool {
         self.sessions()
             .get(&id)
             .is_some_and(|s| !s.was_stopped && s.error.is_none() && s.terminal.is_none())
     }
 
-    pub(super) fn release(&self, id: u64, config: TerminalConfig) -> Result<bool> {
+    pub(crate) fn release(&self, id: u64, config: TerminalConfig) -> Result<bool> {
         let mut sessions = self.sessions();
         let Some(session) = sessions.get_mut(&id) else {
             return Ok(false);
@@ -348,7 +348,7 @@ impl AgentSupervisor {
         Ok(true)
     }
 
-    pub(super) fn give_up(&self, id: u64, reason: Option<String>) {
+    pub(crate) fn give_up(&self, id: u64, reason: Option<String>) {
         if let Some(session) = self.sessions().get_mut(&id) {
             session.was_stopped |= reason.is_none();
             session.error = reason;
@@ -358,7 +358,7 @@ impl AgentSupervisor {
     fn open_agent(&self, config: TerminalConfig, session: &mut RunningAgent) -> Result<Terminal> {
         let failed =
             |e| Error::new(ErrorCode::Internal, "cannot open session impact channel").caused_by(e);
-        let claude = session.family == Some(Family::Claude) && ClaudeChannel::enabled();
+        let claude = session.family == Some(Family::Claude) && claude_hook_installed();
         let folder = session
             .temporary
             .as_ref()
@@ -399,6 +399,7 @@ impl AgentSupervisor {
                             &session.worktree,
                             pid,
                             session.hook_session.clone(),
+                            claude_hook_installed,
                         )
                         .map_err(failed)?;
                         session.claude_channel = Some(channel);
@@ -524,7 +525,7 @@ impl AgentSupervisor {
         })
     }
 
-    pub(super) fn ended(&self, id: u64, refusal: &str) -> Result<AgentSessionInfo> {
+    pub(crate) fn ended(&self, id: u64, refusal: &str) -> Result<AgentSessionInfo> {
         let session = self.session(id).ok_or_else(|| {
             Error::new(ErrorCode::InvalidArgument, "agent session does not exist")
         })?;
@@ -540,7 +541,7 @@ impl AgentSupervisor {
         }
     }
 
-    pub(super) fn owner_of(&self, id: u64) -> Option<PathBuf> {
+    pub(crate) fn owner_of(&self, id: u64) -> Option<PathBuf> {
         let sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         sessions.get(&id)?.owned_by.clone()
     }
@@ -591,7 +592,7 @@ impl AgentSupervisor {
             .stop()
     }
 
-    pub(super) fn begin_archive(
+    pub(crate) fn begin_archive(
         &self,
         id: u64,
         open: impl FnOnce() -> Result<WorktreeCommand>,
@@ -617,7 +618,7 @@ impl AgentSupervisor {
         Ok(archive)
     }
 
-    pub(super) fn ensure_archived(
+    pub(crate) fn ensure_archived(
         &self,
         id: u64,
         failure_confirmed: bool,
@@ -732,7 +733,7 @@ impl AgentSupervisor {
         });
     }
 
-    pub(super) fn has_session(&self, id: u64) -> bool {
+    pub(crate) fn has_session(&self, id: u64) -> bool {
         self.sessions().contains_key(&id)
     }
 

@@ -11,7 +11,7 @@ use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, Runtime, Url, WebviewWindowBuilder, WindowEvent};
 
 use crate::agent_launch::Review;
-use crate::agents::AgentRuntime;
+use crate::agent_runtime::AgentRuntime;
 use crate::language::Language;
 use crate::terminals::Terminals;
 

@@ -402,7 +402,7 @@ requirements:
       - Chỉ nút Làm mới trong Cài đặt Agents chạy lệnh model cố định cho Claude hoặc Codex bằng chương trình đã lưu; lỗi nêu nguyên nhân và giữ danh sách cũ, còn danh sách cho biết nguồn và thời điểm
       - Agent Khác báo không hỗ trợ; probe có giới hạn thời gian, dừng cả nhóm tiến trình, không ghi tệp và không nhận chương trình hay tham số từ trang
       - Đạt mọi điều kiện cho Desk ở tài liệu an toàn
-    evidence: [desk/src/agents.rs, desk/src/agent_launch.rs, desk/src/branches.rs, desk/src/file_changes.rs, src/changed_paths.rs, ui/src/screens/ActivityList.tsx, ui/src/activity.test.ts, desk/src/commands.rs, desk/src/search_path.rs, desk/src/window.rs, desk/tests/agents.rs, desk/tests/agent_launch.rs, desk/tests/agent_settings.rs, desk/tests/agent_schema.rs, desk/tests/ipc.rs, desk/tests/menu.rs, desk/tests/workspace.rs, quit/src/lib.rs, quit/tests/delegate.rs, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/AgentSettings.tsx, ui/src/agentArguments.test.ts, ui/src/agentText.test.ts, ui/src/branchTrail.test.ts, desk/src/model_catalog.rs, desk/tests/model_catalog.rs, desk/tests/config.rs]
+    evidence: [desk/src/agent_runtime.rs, desk/src/agent_launch.rs, desk/src/branches.rs, desk/src/file_changes.rs, src/changed_paths.rs, ui/src/screens/ActivityList.tsx, ui/src/activity.test.ts, desk/src/commands.rs, desk/src/search_path.rs, desk/src/window.rs, desk/tests/agents.rs, desk/tests/agent_launch.rs, desk/tests/agent_settings.rs, desk/tests/agent_schema.rs, desk/tests/ipc.rs, desk/tests/menu.rs, desk/tests/workspace.rs, quit/src/lib.rs, quit/tests/delegate.rs, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/AgentSettings.tsx, ui/src/agentArguments.test.ts, ui/src/agentText.test.ts, ui/src/branchTrail.test.ts, desk/src/model_catalog.rs, desk/tests/model_catalog.rs, desk/tests/config.rs]
 
   - id: REQ-033
     title: Soát diff của worktree trước khi gộp
@@ -463,7 +463,7 @@ requirements:
       - Trạng thái cài đặt đọc từ cấu hình thật và phân biệt installed, missing, error
       - Phiên có hook hiện trạng thái working, waiting hoặc done cùng câu hỏi nếu có
       - Dòng trạng thái sai định dạng được đếm mà không làm sập Desk
-    evidence: [desk/src/agent_hooks.rs, desk/src/session_impact/claude.rs, desk/src/agents.rs, desk/src/commands.rs, desk/tests/agents.rs, desk/tests/ipc.rs, ui/src/agentHookState.ts, ui/src/agentHookState.test.ts, ui/src/screens/AgentHookSettings.tsx]
+    evidence: [desk/src/agent_hooks.rs, desk/src/session_impact/claude.rs, desk/src/agent_runtime.rs, desk/src/commands.rs, desk/tests/agents.rs, desk/tests/ipc.rs, ui/src/agentHookState.ts, ui/src/agentHookState.test.ts, ui/src/screens/AgentHookSettings.tsx]
 
   - id: REQ-037
     title: Xem lại và tiếp tục phiên agent cũ
@@ -476,7 +476,7 @@ requirements:
       - Không dựng chỉ mục trên đĩa, không gửi đi, không đưa vào MCP
       - Tệp hỏng hoặc quá lớn được đếm kèm lý do; bí mật bị che
       - Tiếp tục phiên mở agent mới bằng lệnh tiếp tục của agent đó; worktree đã xoá thì không cho tiếp tục
-    evidence: [src/transcripts.rs, src/past_sessions.rs, tests/past_sessions.rs, desk/src/agents.rs, desk/tests/past_sessions.rs, ui/src/screens/HistoryList.tsx, ui/src/screens/HistoryTab.tsx, ui/src/pastSessions.test.ts]
+    evidence: [src/transcripts.rs, src/past_sessions.rs, tests/past_sessions.rs, desk/src/agent_runtime.rs, desk/tests/past_sessions.rs, ui/src/screens/HistoryList.tsx, ui/src/screens/HistoryTab.tsx, ui/src/pastSessions.test.ts]
 
   - id: REQ-038
     title: Lệnh cài đặt khi tạo worktree
@@ -489,7 +489,7 @@ requirements:
       - Lệnh từ repo phải được duyệt lần đầu và mỗi khi lệnh đổi
       - Lệnh chạy trong terminal riêng, người dùng thấy đầu ra và mã thoát
       - Chép tệp không ghi đè; thư mục dùng chung là liên kết; lệnh archive chạy trước khi xoá worktree
-    evidence: [desk/src/worktree_setup.rs, desk/src/worktree_command.rs, desk/src/commands.rs, desk/src/agents.rs, desk/src/terminals.rs, desk/src/lib.rs, desk/tests/worktree_setup.rs, terminal/tests/terminal.rs, docs/architecture/security.md, ui/src/worktreeCommands.ts, ui/src/worktreeCommands.test.ts, ui/src/screens/CommandTab.tsx, ui/src/core.ts, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/SettingsPage.tsx, ui/src/screens/settingsCatalog.ts, ui/src/screens/worktree-setup.css, ui/src/activity.test.ts, ui/preview/fakeDesk.ts, docs/product/design.md, docs/product/dictionary.md, docs/architecture/overview.md, docs/architecture/structure.md]
+    evidence: [desk/src/worktree_setup.rs, desk/src/worktree_command.rs, desk/src/commands.rs, desk/src/agent_runtime.rs, desk/src/terminals.rs, desk/src/lib.rs, desk/tests/worktree_setup.rs, terminal/tests/terminal.rs, docs/architecture/security.md, ui/src/worktreeCommands.ts, ui/src/worktreeCommands.test.ts, ui/src/screens/CommandTab.tsx, ui/src/core.ts, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/SettingsPage.tsx, ui/src/screens/settingsCatalog.ts, ui/src/screens/worktree-setup.css, ui/src/activity.test.ts, ui/preview/fakeDesk.ts, docs/product/design.md, docs/product/dictionary.md, docs/architecture/overview.md, docs/architecture/structure.md]
 
   - id: REQ-039
     title: Server MCP dùng chung cho mọi agent
@@ -515,7 +515,7 @@ requirements:
       - Liệt kê tệp đổi theo thời gian sửa kể từ khi phiên bắt đầu, đếm phần bị bỏ
       - Nhiều agent cùng thư mục thì báo dùng chung tệp
       - Chạy `git init` thì tự thành repo
-    evidence: [desk/src/review.rs, desk/src/agents.rs, desk/src/folder_changes.rs, desk/tests/ipc.rs, ui/src/screens/FolderChanges.tsx]
+    evidence: [desk/src/review.rs, desk/src/agent_runtime.rs, desk/src/folder_changes.rs, desk/tests/ipc.rs, ui/src/screens/FolderChanges.tsx]
 
   - id: REQ-041
     title: Menu chuột phải trên tab, worktree và phiên

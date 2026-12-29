@@ -1,5 +1,5 @@
 use crate::agent_launch::{Launch, Review};
-use crate::impact::{Failure, MAX_BYTES};
+use crate::edit_event::{Failure, MAX_BYTES};
 use crate::language::Language;
 use crate::session_impact::{Link, SessionImpactRegistry, snapshot};
 use flow_local::error::{Error, ErrorCode, Result};
@@ -18,7 +18,7 @@ impl ReviewLaunch {
     pub(crate) fn new(launch: &Launch) -> Result<Self> {
         let words = arguments(launch)?;
         let decision = Self(
-            crate::agent_launch::readable(&words[1..]),
+            crate::command_words::readable(&words[1..]),
             launch.is_unrestricted,
         );
         decision.check_length()?;

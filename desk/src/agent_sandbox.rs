@@ -9,8 +9,8 @@ use flow_local::error::{Error, ErrorCode, Result, require};
 use flow_local::{LinkedGit, linked_git};
 use flow_terminal::{OutputCopy, TerminalConfig};
 
-use crate::agent_launch::{Family, Network, StateFolder};
-use crate::agents::AgentDefinition;
+use crate::agent_launch::AgentDefinition;
+use crate::agent_launch::{Family, Network, StateFolder, home};
 
 pub const SANDBOX_PROGRAM: &str = "/usr/bin/sandbox-exec";
 const REPORT_START: &str = "sandbox-exec: ";
@@ -306,15 +306,6 @@ fn text(path: &Path) -> Result<&str> {
         .ok_or_else(|| unavailable(format!("the path {} is not UTF-8", path.display())))
 }
 
-pub(crate) fn home(environment: &BTreeMap<String, String>) -> Result<PathBuf> {
-    environment
-        .get("HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-        .filter(|home| home.is_absolute())
-        .ok_or_else(|| unavailable("HOME is not a full path".to_owned()))
-}
-
 fn resolved(path: &Path) -> Result<PathBuf> {
     path.canonicalize()
         .map_err(|error| unavailable(format!("cannot open {}", path.display())).caused_by(error))
@@ -339,8 +330,8 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{WritableArea, profile};
+    use crate::agent_launch::AgentDefinition;
     use crate::agent_launch::{Family, Network};
-    use crate::agents::AgentDefinition;
 
     #[test]
     fn chỉ_agent_tại_máy_bị_giới_hạn_mạng() {

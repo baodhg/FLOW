@@ -11,10 +11,10 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use flow_desk::agent_launch::AgentDefinition;
 use flow_desk::agent_launch::{AgentChange, Launch, LaunchReview, Permission, Review, choices_of};
-use flow_desk::agents::{
-    AgentDefinition, AgentPlace, AgentRegistry, AgentRequest, AgentRuntime, AgentSessionInfo,
-};
+use flow_desk::agent_runtime::{AgentPlace, AgentRequest, AgentRuntime};
+use flow_desk::agents::{AgentRegistry, AgentSessionInfo};
 use flow_desk::language::Language;
 use flow_desk::mcp_servers::McpServers;
 use flow_desk::search_path::SearchPath;

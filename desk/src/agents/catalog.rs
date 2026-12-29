@@ -7,7 +7,7 @@ use super::circuit::ModelCircuit;
 use flow_local::error::{Error, ErrorCode, Result};
 use flow_local::runtime::LoopbackEndpoint;
 
-use super::registry::{AgentDefinition, AgentSettings};
+use crate::agent_launch::{AgentDefinition, AgentSettings};
 use crate::agent_launch::{AgentProfile, Family, Launch, ModelProbe};
 use crate::model_catalog::{AccountStatus, ModelOption};
 use crate::search_path::SearchPath;

@@ -204,7 +204,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/main.rs` | Đọc thư mục từ dòng lệnh rồi mở Desk |
 | `desk/src/monitor.rs` | Giữ lịch sử mẫu, chạy vòng lấy mẫu và trả lời lệnh của bảng tài nguyên |
 | `desk/src/menu_bar.rs` | Ba mục CPU, RAM, mạng trên thanh menu macOS |
-| `desk/src/panel.rs` | Mở, đặt chỗ và đóng cửa sổ bảng tài nguyên |
+| `desk/src/panel.rs` | Mở, đặt chỗ và đóng cửa sổ bảng tài nguyên, kể cả lệnh IPC đóng bảng |
 | `desk/src/lib.rs` | Ghép cấu hình, lệnh và cửa sổ |
 | `desk/src/window.rs` | Mở cửa sổ, menu thoát, câu hỏi trước khi đóng hoặc khi macOS thoát Desk, chặn điều hướng, cửa sổ mới và tải tệp |
 | `desk/src/folder.rs` | Giữ thư mục người dùng đã chọn |
@@ -214,17 +214,19 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/places.rs` | Hai vùng thư mục được phép, đổi mã worktree thành thư mục từ cùng lần đọc thư mục đã chọn |
 | `desk/src/private_file.rs` | Thay một tệp JSON trong thư mục dữ liệu bằng tệp tạm quyền `0600` rồi đổi tên |
 | `desk/src/settings.rs` | Nơi duy nhất ghi tệp cài đặt; giữ mục không biết, không ghi đè tệp hỏng |
-| `desk/src/agents.rs` | Điều phối worktree, setup, mở phiên, tiếp tục và archive |
+| `desk/src/agent_runtime.rs` | Điều phối worktree, setup, mở phiên, tiếp tục và archive |
+| `desk/src/agents.rs` | Ghép danh sách agent, hàng đợi mở và phiên đang chạy; kiểu mô tả một lần mở phiên |
 | `desk/src/agents/supervisor/lifecycle.rs` | Hợp nhất trạng thái tiến trình và hoạt động từ hook để xác định vòng đời phiên và tính `AgentSessionInfo.health` từ hook và PTY |
 | `desk/src/agents/supervisor/resources.rs` | Đo CPU và bộ nhớ cây tiến trình của phiên agent trên macOS, phát hiện tải cao kéo dài và kết hợp với tín hiệu hoạt động trong `health.runtime` |
 | `desk/src/agents/supervisor/history.rs` | Giữ mẫu thời gian, tính ngưỡng theo cấu hình agent và lưu kết quả tra cứu theo phiên bản lịch sử |
 | `desk/src/agents/supervisor/recovery.rs` | Phân loại lỗi mở agent và khuyến nghị kiểm tra phiên từ trạng thái tiến trình, hook và PTY |
 | `desk/src/agents/supervisor.rs` | Vòng đời phiên, PTY, mã phiên từ hook, trạng thái và dừng tiến trình của agent |
-| `desk/src/agents/registry.rs` | Định nghĩa, cài đặt và danh sách agent |
+| `desk/src/agents/registry.rs` | Đọc, đổi cài đặt agent và soạn danh sách agent |
 | `desk/src/agents/launch_queue/metrics.rs` | Số đo cấp suất theo nhóm, phân vị chờ và tỷ lệ hết hạn trong bộ nhớ |
 | `desk/src/agents/launch_queue.rs` | Điều phối lượt mở và tiếp tục phiên, hủy yêu cầu đang chờ |
 | `desk/src/agents/circuit.rs` | Gộp lượt đọc và giới hạn số lần thử lại theo địa chỉ máy chủ model của agent |
 | `desk/src/agents/catalog.rs` | Dùng chung lượt dò đang chạy, giữ danh mục trong bộ nhớ và tra năng lực theo mã model |
+| `desk/src/agent_launch/definition.rs` | Kiểu định nghĩa agent và phần cài đặt agent trong tệp cài đặt |
 | `desk/src/agent_launch/capabilities.rs` | Xác định năng lực theo adapter, lựa chọn thực tế và danh mục còn hiệu lực cho cả liệt kê và kiểm tra trước khi chạy |
 | `desk/src/agent_launch/selection.rs` | Chọn tốc độ, suy luận và quyền theo model và tham số còn lại sau lọc, giữ lựa chọn theo phiên |
 | `desk/src/agent_launch/adapter.rs` | Nhận diện họ agent và khai báo các khả năng độc lập của từng CLI |
@@ -264,6 +266,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/folder_changes.rs` | Đọc tệp đổi trong thư mục thường, theo giờ sửa và luật bỏ qua của lõi |
 | `desk/src/codex_stdio.rs` | Điều phối App Server qua stdio trong sandbox, ghép bằng chứng từng lượt |
 | `desk/src/commands.rs` | Lệnh IPC gọi lõi |
+| `desk/src/answer.rs` | Bọc kết quả hoặc lỗi của một lệnh IPC |
+| `desk/src/command_words.rs` | Viết dòng lệnh cho người đọc, hiện ký tự ẩn, nhận tên chương trình không kèm đường dẫn |
+| `desk/src/terminal_config.rs` | Biến môi trường mô tả terminal của FLOW cho mọi chương trình chạy trong PTY |
 | `desk/src/worktree_setup.rs` | Cấu hình worktree, duyệt lệnh repo, kiểm tra đường dẫn, chép tệp và liên kết dùng chung |
 | `desk/src/worktree_command.rs` | Chạy lệnh setup và archive trong PTY riêng: trạng thái, mã thoát, dừng, giới hạn thời gian và bản sao đầu ra |
 | `desk/tests/worktree_setup.rs` | Setup chờ hoặc song song với agent, dừng, đầu ra, duyệt lệnh và archive trước khi xoá |

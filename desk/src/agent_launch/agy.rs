@@ -2,7 +2,8 @@ use super::adapter::{
     Adapter, DeskSandbox, FittedArguments, LaunchOptions, ModelProbe, Network, Override,
     StateFolder,
 };
-use super::{CliOption, Permission, readable};
+use super::{CliOption, Permission};
+use crate::command_words::readable;
 use crate::model_catalog;
 
 const FULL_ACCESS: &str = "--dangerously-skip-permissions";
