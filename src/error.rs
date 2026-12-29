@@ -20,13 +20,14 @@ pub enum ErrorCode {
     ModelFailed,
     ModelContextTooSmall,
     PartlyDone,
+    OutcomeUnknown,
     Internal,
 }
 
 impl ErrorCode {
     pub fn exit_code(self) -> u8 {
         match self {
-            Self::Internal | Self::PartlyDone => 1,
+            Self::Internal | Self::PartlyDone | Self::OutcomeUnknown => 1,
             Self::InvalidArgument
             | Self::CursorInvalid
             | Self::CursorStale
@@ -51,6 +52,7 @@ impl ErrorCode {
             | Self::WorkspaceUnreadable
             | Self::ModelFailed
             | Self::PartlyDone
+            | Self::OutcomeUnknown
             | Self::Internal => None,
         }
     }
@@ -85,7 +87,7 @@ impl Error {
 
     pub fn partly_done(done: &str, missing: &str, error: Self) -> Self {
         let message = match error.code {
-            ErrorCode::PartlyDone => format!("{done}; {error}"),
+            ErrorCode::PartlyDone | ErrorCode::OutcomeUnknown => format!("{done}; {error}"),
             _ => format!("{done}, but {missing}: {error}"),
         };
         Self {

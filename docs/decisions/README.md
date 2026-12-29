@@ -31,6 +31,6 @@
 | [ADR-0026](ADR-0026-git-actions-on-click.md) | Desk ghi Git và nối remote khi người dùng bấm | Đã chốt |
 | [ADR-0027](ADR-0027-watch-pull-requests.md) | Desk tự đọc PR và CI của nhánh đang xem | Đã chốt |
 | [ADR-0028](ADR-0028-session-host.md) | Agent và terminal chạy trong tiến trình giữ phiên, sống qua lần thoát Desk | Đã chốt |
-| [ADR-0029](ADR-0029-several-desks.md) | Cho mở nhiều Desk cùng lúc | Đang áp dụng, chờ duyệt |
+| [ADR-0029](ADR-0029-several-desks.md) | Cho mở nhiều Desk cùng lúc | Đã chốt |
 
 Thêm ADR: lấy số kế tiếp, giữ các mục Bối cảnh, Quyết định, Hệ quả, thêm một dòng vào bảng này. Thay một quyết định thì viết ADR mới và đổi trạng thái bản cũ thành `Đã thay thế`.
