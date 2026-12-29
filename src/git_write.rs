@@ -322,6 +322,7 @@ impl<'a> Writer<'a> {
         message: &str,
         branch: Option<&str>,
         staged_revision: &str,
+        picks: &[Pick],
     ) -> Result<String> {
         require(
             !message.trim().is_empty(),
@@ -338,6 +339,9 @@ impl<'a> Writer<'a> {
             ErrorCode::InvalidArgument,
             || "staged changes are not the ones shown; read them again".to_owned(),
         )?;
+        if !picks.is_empty() {
+            self.stage(picks)?;
+        }
         self.run(
             &["commit", "--quiet", "--file=-"],
             message.as_bytes(),

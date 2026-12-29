@@ -716,7 +716,7 @@ interface Commands extends McpCommands, UsageCommands {
   undo_discard: { input: { worktree: string; id: number }; output: null };
   draft_commit_message: { input: { worktree: string; server: string; staged_revision: string }; output: CommitDraft };
   stop_commit_draft: { input: Record<string, never>; output: null };
-  commit_changes: { input: { worktree: string; message: string; branch: string | null; staged_revision: string }; output: string };
+  commit_changes: { input: { worktree: string; message: string; branch: string | null; staged_revision: string; picks: ChangePick[] }; output: string };
   read_branches: { input: { worktree: string }; output: Success<Branches> };
   run_git_action: { input: { worktree: string; action: GitAction; branch: string | null; confirmed: boolean }; output: ActionAnswer };
   read_history: { input: { worktree: string; path: string | null; limit: number; all_branches: boolean }; output: Success<{ commits: Commit[]; has_more: boolean }> };
@@ -800,8 +800,8 @@ export const ignoreFiles = (worktree: string, paths: string[]) => call("ignore_f
 export const undoDiscard = (worktree: string, id: number) => call("undo_discard", { worktree, id });
 export const draftCommitMessage = (worktree: string, server: string, stagedRevision: string) => call("draft_commit_message", { worktree, server, staged_revision: stagedRevision });
 export const stopCommitDraft = () => call("stop_commit_draft", {});
-export const commitChanges = (worktree: string, message: string, branch: string | null, stagedRevision: string) =>
-  call("commit_changes", { worktree, message, branch, staged_revision: stagedRevision });
+export const commitChanges = (worktree: string, message: string, branch: string | null, stagedRevision: string, picks: ChangePick[]) =>
+  call("commit_changes", { worktree, message, branch, staged_revision: stagedRevision, picks });
 export const readBranches = (worktree: string) => call("read_branches", { worktree });
 export const runGitAction = (worktree: string, action: GitAction, branch: string | null, confirmed: boolean) =>
   call("run_git_action", { worktree, action, branch, confirmed });

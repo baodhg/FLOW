@@ -9,6 +9,9 @@
 .sd-branch svg { flex: none; width: 14px; height: 14px; }
 .sd-branch b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .sd-position { min-width: 34px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.fl-root .git-open svg { width: 17px; height: 17px; }
+.sd-head .fl-segments { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.fl-root .sd-head .fl-segments button { min-height: 26px; padding: 3px 10px; white-space: nowrap; }
 .sd-dialog .sd-list { min-height: 0; overflow: auto; border-right: 1px solid var(--fl-line); background: var(--fl-surface); }
 .sd-list .rv-files { overflow: visible; }
 .fl-root .sd-list .rv-file > button:focus-visible { outline: none; }
@@ -43,6 +46,6 @@
 .sd-badge svg { width: 12px; height: 12px; }
 @media (max-width: 860px) {
   .sd-dialog { width: calc(100vw - 16px); height: calc(100dvh - 16px); }
-  .sd-frame { grid-template: auto minmax(96px, 30%) minmax(0, 1fr) / minmax(0, 1fr); }
+  .sd-frame { grid-template: auto minmax(96px, 45%) minmax(0, 1fr) / minmax(0, 1fr); }
   .sd-dialog .sd-list { border-right: 0; border-bottom: 1px solid var(--fl-line); }
 }

@@ -229,8 +229,12 @@ fn commit_đúng_phần_đã_xem_chạy_hook_và_từ_chối_khi_nội_dung_ho�
     let mine = lines("a.txt", &[(2, "hai")], &[(2, "HAI")]);
     repo.writer().stage(&[mine]).unwrap();
     let tree = changes(&repo.root).unwrap().staged_revision.unwrap();
-    let commit = |branch, tree: &str| repo.writer().commit("feat: hai\n\nthân", branch, tree);
-    assert!(repo.writer().commit("  ", Some("main"), &tree).is_err());
+    let commit = |branch, tree: &str| repo.writer().commit("feat: hai\n\nthân", branch, tree, &[]);
+    assert!(
+        repo.writer()
+            .commit("  ", Some("main"), &tree, &[])
+            .is_err()
+    );
     assert!(commit(Some("khác"), &tree).is_err());
     assert!(commit(Some("main"), "0000").is_err());
 
@@ -258,6 +262,23 @@ fn commit_đúng_phần_đã_xem_chạy_hook_và_từ_chối_khi_nội_dung_ho�
 }
 
 #[test]
+fn commit_kèm_phần_được_chọn_chỉ_lấy_đúng_dòng_đó_và_vẫn_đối_chiếu_bản_đã_xem() {
+    let repo = Repo::new();
+    repo.write("a.txt", "một\nHAI\nBA\nbốn\nnăm\n");
+    let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
+    let mine = [lines("a.txt", &[(2, "hai")], &[(2, "HAI")])];
+    let commit = |tree: &str| repo.writer().commit("hai", Some("main"), tree, &mine);
+    assert!(commit("0000").is_err());
+    assert!(changes(&repo.root).unwrap().staged.files.is_empty());
+    commit(&shown).unwrap();
+    assert_eq!(
+        repo.git(&["show", "HEAD:a.txt"]),
+        "một\nHAI\nba\nbốn\nnăm\n"
+    );
+    assert_eq!(repo.text("a.txt"), "một\nHAI\nBA\nbốn\nnăm\n");
+}
+
+#[test]
 fn repo_chưa_có_commit_vẫn_stage_bỏ_stage_và_commit_được() {
     let repo = Repo::new();
     repo.git(&["switch", "-q", "--orphan", "trống"]);
@@ -269,7 +290,9 @@ fn repo_chưa_có_commit_vẫn_stage_bỏ_stage_và_commit_được() {
     let found = changes(&repo.root).unwrap();
     assert_eq!((found.head, paths(&found.staged)), (None, vec!["b.txt"]));
     let tree = found.staged_revision.unwrap();
-    repo.writer().commit("đầu", Some("trống"), &tree).unwrap();
+    repo.writer()
+        .commit("đầu", Some("trống"), &tree, &[])
+        .unwrap();
 }
 
 #[test]

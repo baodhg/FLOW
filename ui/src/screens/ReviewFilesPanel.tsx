@@ -4,14 +4,16 @@ import { count } from "../format";
 import { BranchIcon, ChevronDownIcon, IconButton, MenuButton, Pane, RefreshIcon } from "../kit";
 import type { MenuItem } from "../kit";
 import { ReviewNotice, branchName, readinessOf, useReview } from "./ReviewContext";
-import { ChangeDialog } from "./ChangeDialog";
-import type { ChangeView } from "./ChangeDialog";
+import { GitButton } from "./GitDialog";
+import type { ChangeView, GitGoal } from "./GitDialog";
+import { GitHead } from "./GitHead";
+import type { Tool } from "./GitHead";
 import { LocalChanges } from "./LocalChanges";
 import { LineCounts, ReviewFiles, TRUNCATED_TIP } from "./ReviewFiles";
 import { useLocalChanges } from "./useLocalChanges";
 import { useStepKeys } from "./useStepKeys";
 
-export function ReviewFilesPanel({ branches, onBranch, view }: { branches: BranchGroups; onBranch: (name: string) => void; view: ChangeView }) {
+export function ReviewFilesPanel({ branches, onBranch, onGit, hasGitButton, view }: { branches: BranchGroups; onBranch: (name: string) => void; onGit: (goal: GitGoal) => void; hasGitButton: boolean; view: ChangeView }) {
   const review = useReview();
   const { diff, report, choices, unreadable, choice, base, files, selection, notes, step, reload } = review;
   const root = useRef<HTMLDivElement>(null);
@@ -49,6 +51,7 @@ export function ReviewFilesPanel({ branches, onBranch, view }: { branches: Branc
             {choice && <span>← {base}</span>}
             <ChevronDownIcon />
           </MenuButton>
+          {hasGitButton && hasLocal && <GitButton onOpen={() => onGit({ worktree: review.worktree! })} />}
           <IconButton label="Đọc lại" onClick={reload} disabled={diff.isBusy}><RefreshIcon /></IconButton>
         </>}
       >
@@ -59,7 +62,7 @@ export function ReviewFilesPanel({ branches, onBranch, view }: { branches: Branc
               {report && <LineCounts added={total("added")} removed={total("removed")} />}
               {report?.truncated && <span className="rv-warn" data-tip={TRUNCATED_TIP}>Đã cắt ở 1 MB</span>}
             </div>}
-            <ReviewFiles isTruncated={!!report?.truncated} lead={hasLocal && <WorkingChanges key={choice?.path} worktree={review.worktree!} path={choice?.path ?? review.worktree!} version={diff.data} view={view} onWritten={reload} />} base={base} branches={branches} branch={review.branch} onBranch={onBranch} files={files} omitted={report?.omitted ?? []} waiting={review.hidden.waiting} current={selection?.path} notedCount={(path) => notes.comments.filter((item) => item.path === path).length} onOpen={review.openFile} />
+            <ReviewFiles isTruncated={!!report?.truncated} lead={hasLocal && <WorkingChanges key={choice?.path} worktree={review.worktree!} path={choice?.path ?? review.worktree!} version={diff.data} view={view} onGit={onGit} onWritten={reload} />} base={base} branches={branches} branch={review.branch} onBranch={onBranch} files={files} omitted={report?.omitted ?? []} waiting={review.hidden.waiting} current={selection?.path} notedCount={(path) => notes.comments.filter((item) => item.path === path).length} onOpen={review.openFile} />
           </>
         ) : (
           <div className="rv-notice" aria-busy={readinessOf(review) === "loading"}>
@@ -71,11 +74,10 @@ export function ReviewFilesPanel({ branches, onBranch, view }: { branches: Branc
   );
 }
 
-function WorkingChanges({ worktree, path, version, view, onWritten }: { worktree: string; path: string; version: unknown; view: ChangeView; onWritten: () => void }) {
+function WorkingChanges({ worktree, path, version, view, onGit, onWritten }: { worktree: string; path: string; version: unknown; view: ChangeView; onGit: (goal: GitGoal) => void; onWritten: () => void }) {
   const state = useLocalChanges(worktree, path, version, onWritten, view.modelServer);
-  const [opened, setOpened] = useState<string>();
-  return <>
-    <LocalChanges state={state} mode={view.mode} onMode={view.onMode} opened={opened} onOpen={setOpened} places={view} />
-    {opened && <ChangeDialog {...view} state={state} opened={opened} onOpen={setOpened} onClose={() => setOpened(undefined)} />}
-  </>;
+  const [tool, setTool] = useState<Tool>();
+  return <LocalChanges state={state} onOpen={(key) => onGit({ worktree, key })} places={view}>
+    <GitHead state={state} mode={view.mode} onMode={view.onMode} tool={tool} onTool={setTool} onOpenFile={(file) => view.onOpenFile(worktree, file)} />
+  </LocalChanges>;
 }

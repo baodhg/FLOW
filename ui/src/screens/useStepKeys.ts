@@ -13,10 +13,14 @@ function onUse(event: Event) {
   for (const listener of used) byRecentUse.push(...byRecentUse.splice(byRecentUse.indexOf(listener), 1));
 }
 
+export const isStepKey = ({ key, metaKey, ctrlKey, shiftKey }: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey">) =>
+  key === "F4" || (key.toLowerCase() === "g" && (metaKey || (ctrlKey && !shiftKey)));
+
+export const isGitKey = ({ code, metaKey, ctrlKey, shiftKey, altKey }: Pick<KeyboardEvent, "code" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">) => ctrlKey && shiftKey && !metaKey && !altKey && code === "KeyG";
+
 function onKey(event: KeyboardEvent) {
-  const isStep = (event.key.toLowerCase() === "g" && (event.metaKey || event.ctrlKey)) || event.key === "F4";
   const listener = [...byRecentUse].reverse().find(({ root }) => root.checkVisibility());
-  if (!isStep || !listener) return;
+  if (!isStepKey(event) || !listener) return;
   event.preventDefault();
   listener.step(event.shiftKey ? -1 : 1);
 }

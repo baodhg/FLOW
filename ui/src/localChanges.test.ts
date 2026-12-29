@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DiffFile, DiffReport, LocalChanges } from "./core.ts";
 import type { DiffRow } from "./kit/diffRows.ts";
-import { canIgnore, commitBlocker, entriesOf, linesPick, menuInputOf, nearestKey, ownPicks, wholePick } from "./localChanges.ts";
+import { canIgnore, commitBlocker, foreignStaged, entriesOf, linesPick, menuInputOf, nearestKey, ownPicks, wholePick } from "./localChanges.ts";
 
 const file = (path: string, old_path: string | null = null): DiffFile => ({ path, old_path, status: old_path ? "renamed" : "modified", hunks: [] });
 const report = (files: DiffFile[], omitted: DiffReport["omitted"] = []): DiffReport => ({ worktree: "/r", base_branch: "", merge_base: "", files, omitted, redacted_lines: 0, truncated: false });
@@ -86,4 +86,17 @@ test("tệp mới do một agent viết trọn thì stage hay bỏ cả tệp, c
   const lines = [row("added", 1, "một")];
   assert.equal(ownPicks(1, [{ file: fresh, rows: lines }], authored).picks[0]!.lines, null);
   assert.deepEqual(ownPicks(1, [{ file: fresh, rows: [...lines, row("added", 2, "lạ")] }], authored).picks[0]!.lines, { removed: [], added: [[1, "một"]] });
+});
+
+test("nêu tệp đã stage sẵn có dòng không phải của agent, kể cả khi dòng đã lệch số vì phần chưa stage", () => {
+  const staged = (path: string, lines: DiffRow[]) => ({ file: file(path), rows: lines });
+  const unstaged = [{ file: file("a.ts"), rows: [row("added", 1, "chèn"), row("removed", 4, "cũ"), row("added", 5, "mới")] }];
+  const authored = [
+    { id: 1, path: "a.ts", removed: [[2, "b"]] as [number, string][], added: [[3, "B"]] as [number, string][], isPartial: false },
+    { id: 2, path: "b.ts", removed: [], added: [[1, "hai"]] as [number, string][], isPartial: false },
+  ];
+  const own = staged("a.ts", [row("removed", 2, "b"), row("added", 2, "B")]);
+  assert.deepEqual(foreignStaged(1, [own], unstaged, authored), []);
+  assert.deepEqual(foreignStaged(1, [own, staged("b.ts", [row("added", 1, "hai")]), staged("c.ts", [row("added", 1, "x")])], unstaged, authored, ["img.png"]), ["b.ts", "c.ts", "img.png"]);
+  assert.deepEqual(foreignStaged(1, [staged("a.ts", [row("added", 2, "B"), row("added", 5, "lạ")])], unstaged, authored), ["a.ts"]);
 });

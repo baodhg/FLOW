@@ -391,10 +391,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/agent-usage.css` | Kiểu của thống kê agent, biểu đồ token và số lăn |
 | `ui/src/sessionDiff.ts` | Chọn nguồn đã xác minh theo tab và kho |
 | `ui/src/sessionDiff.test.ts` | Thử đổi tab, cách ly kho và phiên PTY |
-| `ui/src/screens/SessionChanges.tsx` | Xem dòng theo phiên hoặc chuyển về toàn cây |
+| `ui/src/screens/SessionChanges.tsx` | Khung Theo phiên và Cả cây, mỗi phiên một ô commit và danh sách tệp |
+| `ui/src/screens/SessionFiles.tsx` | Danh sách tệp của một phiên theo nhánh cùng thao tác từng tệp, dùng ở khung bên và hộp Git |
+| `ui/src/screens/GitDialog.tsx` | Hộp Git: chọn phạm vi từng agent hoặc cả cây, pull, push, lịch sử |
 | `ui/src/screens/sessionChanges.css` | Trình bày từng nguồn và dòng thay đổi |
-| `ui/src/screens/SessionDiffDialog.tsx` | Hộp xem diff của một phiên: tệp theo nhánh, diff có ngữ cảnh và tác giả từng dòng |
-| `ui/src/screens/sessionDiffDialog.css` | Bố cục hộp xem diff và dấu tác giả |
+| `ui/src/screens/SessionDiff.tsx` | Phạm vi một phiên trong hộp Git: diff có ngữ cảnh và tác giả từng dòng |
+| `ui/src/screens/gitDialog.css` | Bố cục hộp Git, đầu tệp và dấu tác giả |
 | `ui/src/diffAuthors.ts` | Ghép dòng trong nhật ký của các phiên vào diff Git và chia bước nhảy |
 | `ui/src/diffAuthors.test.ts` | Test ghép tác giả, dòng chưa rõ nguồn và bước nhảy |
 | `ui/src/localChanges.ts` | Danh sách đã stage và chưa stage, chọn dòng và phần của một agent |
@@ -430,12 +432,14 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/historyDialog.css` | Trình bày hộp lịch sử |
 | `ui/src/screens/BranchPicker.tsx` | Ô tìm nhánh và ô đặt tên stash |
 | `ui/src/screens/useLocalChanges.ts` | Đọc và ghi thay đổi chưa commit, nhớ nội dung commit và lần bỏ theo cây |
-| `ui/src/screens/LocalChanges.tsx` | Ô commit và hai danh sách đã stage, chưa stage |
+| `ui/src/screens/GitHead.tsx` | Ô commit, đổi nhánh, việc Git khác, merge dở, secret, xung đột và hoàn tác |
+| `ui/src/screens/LocalChanges.tsx` | Danh sách đã stage, chưa stage và stash |
+| `ui/src/screens/Question.tsx` | Nút xác nhận tại chỗ cho việc bỏ, xoá hoặc huỷ |
 | `ui/src/screens/localChanges.css` | Trình bày ô commit và hai danh sách |
-| `ui/src/screens/ChangeDialog.tsx` | Hộp xem diff chưa commit, stage hoặc bỏ theo tệp, khối, dòng |
-| `ui/src/screens/ownChanges.ts` | Đọc nhật ký các phiên rồi chọn đúng dòng chưa stage của một phiên |
+| `ui/src/screens/ChangeDiff.tsx` | Phạm vi cả cây trong hộp Git: stage hoặc bỏ theo tệp, khối, dòng |
+| `ui/src/screens/ownChanges.ts` | Đọc nhật ký các phiên, chọn dòng chưa stage của một phiên và nêu phần đã stage của người khác |
 | `ui/src/screens/useFileMenu.tsx` | Menu chuột phải của tệp Git và nơi các mục mở tới |
-| `ui/src/screens/SessionCommit.tsx` | Stage phần đã xác minh của một phiên rồi mở hộp commit |
+| `ui/src/screens/useOwnCommit.ts` | Commit đúng phần đã xác minh của một phiên trong một bước |
 | `ui/src/screens/Workspace.tsx` | Màn Workspace: ghép bốn vùng, phím tắt và lệnh |
 | `ui/src/screens/TabGroups.tsx` | Nhóm tab giữa, kéo thả, menu tab và menu nhóm |
 | `ui/src/screens/QuickOpen.tsx` | Bảng Đi tới: tab, worktree, repo, tệp và chức năng |

@@ -16,6 +16,7 @@ interface Remembered {
 }
 
 const remembered = new Map<string, Remembered>();
+const watchers = new Map<string, Set<() => void>>();
 const NOTHING: Remembered = { message: "", unread: [], undoables: [] };
 
 export interface LocalChangesState {
@@ -37,7 +38,7 @@ export interface LocalChangesState {
   discardPicks: (picks: ChangePick[]) => Promise<boolean>;
   ignore: (paths: string[]) => Promise<boolean>;
   undo: () => Promise<boolean>;
-  commit: () => Promise<boolean>;
+  commit: (picks?: ChangePick[]) => Promise<boolean>;
   branches?: Branches;
   doing?: string;
   waiting?: { action: GitAction; agents: { id: number; name: string }[]; lost: number };
@@ -58,6 +59,18 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
   const [refused, setRefused] = useState<string>();
   const [isWriting, setWriting] = useState(false);
   const [, setTurn] = useState(0);
+  const refresh = useRef(() => {});
+  refresh.current = () => {
+    setTurn((turn) => turn + 1);
+    reload();
+    branches.reload();
+  };
+  useEffect(() => {
+    const watcher = () => refresh.current();
+    const all = watchers.get(place) ?? new Set();
+    watchers.set(place, all.add(watcher));
+    return () => void all.delete(watcher);
+  }, [place]);
   if (data && shown?.data !== data) setShown({ worktree, data });
   const latest = data ?? (shown?.worktree === worktree && !failure ? shown.data : undefined);
   const entries = useMemo(() => (latest ? [...entriesOf("staged", latest.staged), ...entriesOf("unstaged", latest.unstaged)] : []), [latest]);
@@ -104,8 +117,7 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     } finally {
       setWriting(false);
       setDoing(undefined);
-      reload();
-      branches.reload();
+      watchers.get(place)?.forEach((watcher) => watcher());
       onWritten?.();
     }
   };
@@ -153,9 +165,9 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
       await ("id" in last ? undoDiscard(worktree, last.id) : runGitAction(worktree, last.action, latest.branch, false));
       remember({ undoables: memory.undoables.slice(0, -1) });
     }),
-    commit: () => write(async () => {
+    commit: (picks = []) => write(async () => {
       if (!latest?.staged_revision) return;
-      await commitChanges(worktree, memory.message, latest.branch, latest.staged_revision);
+      await commitChanges(worktree, memory.message, latest.branch, latest.staged_revision, picks);
       remember({ message: "", unread: [] });
     }),
   };

@@ -20,6 +20,7 @@ import {
   ClockIcon,
   CloseIcon,
   ContextMenu,
+  CommitIcon,
   CopyIcon,
   AppShell,
   BranchIcon,
@@ -78,7 +79,8 @@ import { NewAgent } from "./NewAgent";
 import { QuickOpen } from "./QuickOpen";
 import { ReviewKeeper, ReviewShelf, ReviewView, branchName, firstChoice, notesKey, reviewKey, usableMode } from "./ReviewContext";
 import type { FileGoal } from "./ReviewContext";
-import type { ChangeView } from "./ChangeDialog";
+import { GitDialog } from "./GitDialog";
+import type { ChangeView, GitGoal } from "./GitDialog";
 import { ReviewFilesPanel } from "./ReviewFilesPanel";
 import { SearchPanel } from "./SearchPanel";
 import { RIGHT_PANELS, RightIcons } from "./SideBars";
@@ -98,6 +100,7 @@ import { useNarrow } from "./useNarrow";
 import { useWorktrees } from "./useReview";
 import { useReviewSession } from "./useReviewNotes";
 import { useStable } from "./useStable";
+import { isGitKey } from "./useStepKeys";
 import { useTerminals } from "./useTerminals";
 import { ownTrail, placeLabel, worktreeId } from "./worktrees";
 
@@ -225,6 +228,10 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const [includedByTab, setIncludedByTab] = useState<Record<string, number[]>>({});
   const diffGroup = shown?.kind === "agent" && shown.worktree === place ? diffSources(shown.session, place, sessions, choices) : undefined;
   const groupKey = JSON.stringify([root, diffGroup?.active.id, place]);
+  const [git, setGit] = useState<GitGoal>();
+  const gitTree = git && choices.find(({ id, kind }) => id === git.worktree && kind !== "folder");
+  const gitSources = git && gitTree ? sessions.filter(({ worktree }) => worktree === gitTree.path).flatMap(({ id }) => diffSources(id, git.worktree, sessions, choices)?.active ?? []) : [];
+  const toggleGit = () => setGit(git ? undefined : { worktree: place, scope: diffGroup?.active.id });
   const tabs = useMemo(() => tabsOf(centre), [centre]);
 
   const show = useStable((tab: WorkTab) => {
@@ -395,6 +402,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     { id: "ws:request", label: "Giao việc kèm ngữ cảnh", group: "Workspace", icon: <AgentIcon />, run: () => choice && compose({ worktree: choice.path, instruction: "", attachments: [] }), isOff: !choice },
     { id: "ws:agent", label: "Phiên agent mới", group: "Workspace", icon: <PlusIcon />, shortcut: "⌘N", run: () => askAgent(), isOff: !choice },
     { id: "ws:terminal", label: "Terminal mới", group: "Workspace", icon: <TerminalIcon />, shortcut: "⌃⇧`", run: newTerminal, isOff: !folder },
+    { id: "ws:git", label: "Git của worktree", group: "Workspace", icon: <CommitIcon />, shortcut: "⌃⇧G", run: toggleGit, isOff: !choice || choice.kind === "folder" },
     { id: "ws:diff", label: "Diff của worktree", group: "Workspace", icon: <DiffIcon />, run: () => pickWorktree(place), isOff: !choice },
     ...(Object.keys(RIGHT_PANELS) as RightPanel[]).map((id) => ({ id: `ws:${id}`, label: RIGHT_PANELS[id].title, group: "Khung bên phải", icon: RIGHT_PANELS[id].icon, shortcut: RIGHT_PANELS[id].shortcut, run: () => showRight(id) })),
     { id: "ws:reload", label: "Đọc lại worktree", group: "Workspace", icon: <RefreshIcon />, run: refreshAll, isOff: !folder },
@@ -424,6 +432,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
     const byCode: Record<string, string> = { KeyE: "ws:files", KeyF: "ws:search", KeyR: "ws:changes", KeyM: "ws:comments" };
     let id: string | undefined;
     if (event.ctrlKey && !event.metaKey && !event.altKey && event.code === "Backquote") id = event.shiftKey ? "ws:terminal" : "ws:dock";
+    else if (isGitKey(event)) id = "ws:git";
     else if (event.metaKey && event.ctrlKey && event.code === "KeyI") id = "ws:ask";
     else if (isCommand && event.altKey && event.code === "KeyB") id = "ws:right";
     else if (isCommand && event.shiftKey && !event.altKey && byCode[event.code]) id = byCode[event.code];
@@ -619,7 +628,8 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   const resizeRight = (width: number) => setRight(width < RIGHT_CLOSE ? { ...right, isOpen: false } : { ...right, isOpen: true, width: clamp(width, RIGHT_MIN, RIGHT_MAX) });
   const comments = review.notesOf(notesKey(reviewKey(selected ?? "", viewed), modeOf(selected, viewed))).comments.length;
 
-  const treeChanges = () => isFolderAt(selected) ? folderChanges(selected!) : <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} view={{ modelServer, mode: diffMode, onMode: setDiffMode, ...places }} />;
+  const gitView = { modelServer, mode: diffMode, onMode: setDiffMode, ...places, notes: review, onCompose: compose, seen, onSeen: (key: string, mark: string | undefined) => setSeen((all) => ({ ...all, [key]: mark })) };
+  const treeChanges = () => isFolderAt(selected) ? folderChanges(selected!) : <ChangesPanel branches={listed} onBranch={pickBranch} onOpen={showDiff} onGit={setGit} hasGitButton={!diffGroup} view={gitView} />;
   return (
     <div ref={frame} className="ws-view">
       {folder &&
@@ -720,7 +730,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
                     {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} onContext={(hit) => attach(hit.repository, nameIn(hit.repository, hit.path), hit.start_line, hit.text.split("\n"))} />}
                     {right.panel === "ask" && <AskPanel key={asking.scope} state={asking} place={branchOf(place)} focusTurn={askTurn} onOpen={(worktree, citation) => openFile(worktree, citation.path, citation.start_line, citation)} onModelSettings={onModelSettings} />}
                     {right.panel === "changes" && (diffGroup && isShown ?
-                      <SessionChanges branches={agents.branches} key={groupKey} active={diffGroup.active} others={diffGroup.others} included={includedByTab[groupKey] ?? []} view={{ modelServer, mode: diffMode, onMode: setDiffMode, ...places, notes: review, onCompose: compose, seen, onSeen: (key, mark) => setSeen((all) => ({ ...all, [key]: mark })) }}
+                      <SessionChanges branches={agents.branches} key={groupKey} active={diffGroup.active} others={diffGroup.others} included={includedByTab[groupKey] ?? []} onGit={setGit} view={gitView}
                         onSession={(id) => { const session = sessions.find((item) => item.id === id); if (session) pickSession(session); }}
                         toggle={(id) => setIncludedByTab((all) => ({ ...all, [groupKey]: toggleSource(all[groupKey] ?? [], id) }))}>
                         {treeChanges()}
@@ -736,6 +746,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
           <RightIcons shown={right.isOpen ? right.panel : undefined} comments={comments} onPick={toggleRight} lead={<InboxBell feed={inbox} trees={choices} onOpen={openInboxItem} />} />
         </div>
       </AppShell>
+      {git && gitTree && <GitDialog key={git.worktree} goal={git} onGoal={setGit} path={gitTree.path} sources={gitSources} status={statusOf(git.worktree)} view={gitView} onClose={() => setGit(undefined)} />}
       {request && request.root === root && <AgentRequest key={root} request={request.draft} status={request.draft.handoff && statusOf(request.draft.handoff.treeId)} tree={choices.find(({ path }) => path === request.draft.worktree)} liveSessions={sessions} sessions={receivers(request.draft, sessions, agents.agents ?? [])} onSend={deliver} onClose={() => setRequest(undefined)} />}
       <InboxToasts feed={inbox} trees={choices} onOpen={openInboxItem} host={frame.current?.closest(".fl-root")} />
       {contextMenu.menu && <ContextMenu menu={contextMenu.menu} onClose={contextMenu.close} />}
@@ -760,10 +771,10 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   );
 }
 
-function ChangesPanel({ branches, onBranch, onOpen, view }: { branches: BranchGroups; onBranch: (name: string) => void; onOpen: () => void; view: ChangeView }) {
+function ChangesPanel({ branches, onBranch, onOpen, onGit, hasGitButton, view }: { branches: BranchGroups; onBranch: (name: string) => void; onOpen: () => void; onGit: (goal: GitGoal) => void; hasGitButton: boolean; view: ChangeView }) {
   return (
-    <div className="rv-panel" onClickCapture={(event) => (event.target as Element).closest(".rv-file:not(.rv-branch, .lc-root *, .sd-dialog *)") && onOpen()}>
-      <ReviewFilesPanel branches={branches} onBranch={onBranch} view={view} />
+    <div className="rv-panel" onClickCapture={(event) => (event.target as Element).closest(".rv-file:not(.rv-branch, .lc-root *)") && onOpen()}>
+      <ReviewFilesPanel branches={branches} onBranch={onBranch} onGit={onGit} hasGitButton={hasGitButton} view={view} />
     </div>
   );
 }

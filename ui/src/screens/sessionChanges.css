@@ -1,5 +1,7 @@
-.ws-session-changes { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; border-radius: var(--fl-radius); overflow: hidden; box-shadow: var(--fl-card-shadow); background: var(--fl-sunken); }
-.ws-session-changes > .fl-segments { display: grid; grid-template-columns: 1fr 1fr; padding: 4px 6px 0; border-radius: 0; box-shadow: none; }
+.ws-session-changes { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; min-width: 0; min-height: 0; border-radius: var(--fl-radius); overflow: hidden; box-shadow: var(--fl-card-shadow); background: var(--fl-sunken); }
+.ws-session-changes > :not(.fl-segments, .git-open) { grid-column: 1 / -1; }
+.fl-root .ws-session-changes > .git-open { margin: 5px 6px 0 0; }
+.ws-session-changes > .fl-segments { display: grid; grid-template-columns: 1fr 1fr; min-width: 0; padding: 4px 6px 0; border-radius: 0; box-shadow: none; }
 .ws-session-changes > .fl-segments > .fl-segments-thumb { display: none; }
 .fl-root .ws-session-changes > .fl-segments button { justify-content: center; min-height: 34px; border-radius: 10px 10px 0 0; }
 .fl-root .ws-session-changes > .fl-segments button:hover { color: var(--fl-ink); }

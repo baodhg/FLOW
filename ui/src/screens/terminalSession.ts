@@ -344,5 +344,5 @@ export class TerminalSession {
 }
 
 function isAppShortcut(event: KeyboardEvent): boolean {
-  return event.ctrlKey && event.code === "Backquote";
+  return event.ctrlKey && (event.code === "Backquote" || (event.shiftKey && event.code === "KeyG"));
 }

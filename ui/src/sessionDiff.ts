@@ -157,3 +157,6 @@ export function shareDiffReads<T>(load: (worktree: string) => Promise<T>) {
     return request;
   };
 }
+
+export const seenKey = ({ id, path }: Pick<DiffSource, "id" | "path">, key: string) => JSON.stringify([path, id, key]);
+export const isRowSeen = (seen: Record<string, string | undefined>, source: Pick<DiffSource, "id" | "path">, key: string, row: SessionRow) => seen[seenKey(source, key)] === seenMark(row);
