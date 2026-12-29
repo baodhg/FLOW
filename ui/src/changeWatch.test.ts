@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { shareWatch } from "./changeWatch.ts";
+import type { WorktreeList } from "./core.ts";
+import { isListStale, restAfter, shareWatch } from "./changeWatch.ts";
 
 test("nhiều khung cùng cây dùng chung một lượt theo dõi và chỉ báo khi mã đổi", () => {
   const told: string[] = [];
@@ -26,4 +27,18 @@ test("nhiều khung cùng cây dùng chung một lượt theo dõi và chỉ bá
   watch("a", () => told.push("mở lại"));
   receive.get("a")!("4");
   assert.equal(told.length, 3);
+});
+
+const list = (branch: string): WorktreeList => ({ worktrees: [{ kind: "git", id: ".", path: "/w", repository: "w", base_branch: "main", branch, changed: 0, untracked: 0 }], unreadable: [], skipped: 0 });
+
+test("danh sách worktree vừa đọc khác bản đang hiện thì mới tải lại, đang tải thì chờ", () => {
+  assert.equal(isListStale(list("main"), { data: list("main"), isBusy: false }), false);
+  assert.equal(isListStale(list("feat/a"), { data: list("main"), isBusy: false }), true);
+  assert.equal(isListStale(list("feat/a"), { data: list("main"), isBusy: true }), false);
+  assert.equal(isListStale(list("main"), { isBusy: false }), true);
+});
+
+test("đọc càng lâu thì nghỉ càng lâu để không chiếm quá một phần hai mươi thời gian", () => {
+  assert.equal(restAfter(50), 3000);
+  assert.equal(restAfter(400), 8000);
 });

@@ -1,4 +1,5 @@
 import { readChangesRevision } from "./core.ts";
+import type { WorktreeList } from "./core.ts";
 import { watchVisibleDiff } from "./sessionDiff.ts";
 
 type Start = (worktree: string, receive: (revision: string) => void) => () => void;
@@ -30,3 +31,10 @@ export function shareWatch(start: Start) {
 }
 
 export const watchChanges = shareWatch((worktree, receive) => watchVisibleDiff(() => !document.hidden, () => readChangesRevision(worktree), receive, () => receive("unreadable")));
+
+const SHORTEST_REST = 3000;
+const REST_PER_READ = 20;
+
+export const restAfter = (spent: number): number => Math.max(SHORTEST_REST, spent * REST_PER_READ);
+
+export const isListStale = (found: WorktreeList, { data, isBusy }: { data?: WorktreeList; isBusy: boolean }): boolean => !isBusy && JSON.stringify(found) !== JSON.stringify(data);
