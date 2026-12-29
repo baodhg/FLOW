@@ -91,4 +91,7 @@ Thử tiếp cùng ngày trên `17f7abb`:
 - Bản phát hành đóng gói, thư mục nhà tạm, một shell: thoát bằng yêu cầu của macOS như khi thoát từ Dock, thay cả `FLOW.app` rồi mở lại, và treo tiến trình giữ phiên 20 giây. Cả ba lần shell vẫn là tiến trình cũ, không có shell mới. Đóng shell rồi thoát thì không còn tiến trình, socket hay việc `launchd`.
 - Antigravity CLI 1.6.4 dừng ở màn hình chào lần đầu nên chưa thử được qua lần thoát.
 
-Chưa thử: Codex, Antigravity, máy ngủ qua đêm, đăng xuất thật.
+- Gập máy thật từ 18:58:59 đến 19:02:22, Desk đã thoát từ trước, một shell ghi giờ mỗi 5 giây trong tiến trình giữ phiên. Mở máy thì shell chạy tiếp ngay, mở lại Desk thì nối đúng phiên và không có shell mới.
+- Lần đầu mở phiên trong `~/Desktop`, macOS hỏi quyền cho FLOW Agents và shell chờ tới khi có trả lời, lần này 25 giây.
+
+Chưa thử: Codex, Antigravity, agent đang gọi mạng đúng lúc máy ngủ, máy ngủ nhiều giờ, đăng xuất thật.
