@@ -19,6 +19,7 @@ Ngày 28/12/2026, người dùng duyệt danh sách chức năng Git và chốt 
 5. Thêm tệp vào `.gitignore`, và bỏ track tệp đã lỡ add hoặc commit. Người dùng yêu cầu ngày 29/12/2026: tệp secret như `.env` vừa xuất hiện là phải cảnh báo để đưa vào `.gitignore`. Desk chỉ cảnh báo, không tự ghi.
 6. Người dùng duyệt ngày 29/12/2026 menu của nút Commit: Commit (Amend), Commit & Push, Commit & Sync và Commit & tạo PR. Mỗi mục là một lần bấm chạy nhiều bước theo đúng tên, mục nối remote ghi nơi nhận. Bước nào hỏng thì dừng ở đó và nêu lỗi, commit đã tạo vẫn giữ. Amend chỉ nhận commit chưa có ở remote nào, nên không cần force push. Sync là fetch, pull khi có commit mới rồi push; pull bị xung đột thì không push.
 7. Người dùng duyệt cùng ngày hộp xử lý xung đột ba phần Current, Incoming, Result. Bấm Đánh dấu resolved thì Desk ghi Result vào tệp rồi `git add`; Desk không tự chọn bên nào. Hoàn tác trả cả nội dung tệp lẫn trạng thái xung đột của Git, tới khi merge hoặc rebase đi tiếp.
+8. Người dùng duyệt ngày 29/12/2026 nút Skip cho rebase, cherry-pick và revert đang dở. Skip bỏ commit đang xử lý cùng phần đã giải quyết của nó nên phải hỏi lại, trừ khi không còn gì để commit. Merge không có Skip.
 
 Lệnh ghi đi qua `run_git_as_user`, tách khỏi `run_git`. Nó dùng tên tác giả, chữ ký, bộ lọc và hook của người dùng, như khi gõ lệnh trong terminal. Commit bị từ chối nếu nhánh hoặc nội dung đã stage khác với bản người dùng vừa xem.
 

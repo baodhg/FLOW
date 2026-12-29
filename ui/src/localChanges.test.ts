@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DiffFile, DiffReport, LocalChanges } from "./core.ts";
 import type { DiffRow } from "./kit/diffRows.ts";
-import { canIgnore, commitBlocker, commitChoices, foreignStaged, entriesOf, linesPick, menuInputOf, nearestKey, ownPicks, wholePick } from "./localChanges.ts";
+import { canIgnore, commitBlocker, commitChoices, continueBlocker, foreignStaged, entriesOf, linesPick, menuInputOf, nearestKey, ownPicks, wholePick } from "./localChanges.ts";
 import { setLanguage } from "./language.ts";
 
 setLanguage("vi");
@@ -21,6 +21,18 @@ test("chọn dòng bỏ dòng ngữ cảnh và dòng đã che", () => {
   const rows = [row("context", 1, "a"), row("removed", 2, "b"), row("added", 2, "B"), row("added", 3, null), row("added", 4, "C")];
   assert.deepEqual(linesPick("a.ts", rows, (index) => index < 4), { path: "a.ts", old_path: null, lines: { removed: [[2, "b"]], added: [[2, "B"]] } });
   assert.equal(linesPick("a.ts", rows, (index) => index === 3), undefined);
+});
+
+test("cherry-pick và revert không còn gì để commit thì khoá Continue và chỉ sang Skip", () => {
+  const changes = { staged: report([]), conflicts: [], pending: "revert" } as unknown as LocalChanges;
+  const blocked = (data: Partial<LocalChanges>) => continueBlocker({ ...changes, ...data });
+  const empty = { reason: "Không còn gì để commit, dùng Skip", isEmpty: true };
+  assert.deepEqual([blocked({}), blocked({ pending: "cherry_pick" })], [empty, empty]);
+  assert.deepEqual([blocked({ pending: "merge" }), blocked({ pending: "rebase" })], [undefined, undefined]);
+  assert.equal(blocked({ staged: report([file("a.ts")]) }), undefined);
+  assert.equal(blocked({ staged: report([], [{ path: "Cargo.lock", reason: "lock_or_minified" }]) }), undefined);
+  assert.equal(blocked({ staged: { ...report([]), truncated: true } }), undefined);
+  assert.deepEqual(blocked({ conflicts: ["a.ts"] }), { reason: "Còn tệp xung đột", isEmpty: false });
 });
 
 test("phần của một agent chỉ gồm dòng của nó và nêu tệp còn dòng không xác minh được", () => {

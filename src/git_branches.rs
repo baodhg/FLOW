@@ -64,6 +64,7 @@ pub enum GitAction {
         commit: String,
     },
     Continue,
+    Skip,
     Abort,
     Stash {
         message: String,
@@ -218,6 +219,13 @@ impl Writer<'_> {
                 return Ok(GitOutcome::LosesCommits(lost));
             }
         }
+        if matches!(action, GitAction::Skip) {
+            require(
+                pending(&self.top)? != Some(Pending::Merge),
+                ErrorCode::InvalidArgument,
+                || "a merge has no commit to skip".to_owned(),
+            )?;
+        }
         let done = self.start(action);
         let Err(error) = done else {
             return Ok(GitOutcome::Done);
@@ -229,6 +237,7 @@ impl Writer<'_> {
                 | GitAction::CherryPick { .. }
                 | GitAction::Revert { .. }
                 | GitAction::Continue
+                | GitAction::Skip
                 | GitAction::Unstash { .. }
                 | GitAction::Pull
                 | GitAction::Sync
@@ -266,6 +275,7 @@ impl Writer<'_> {
             GitAction::CherryPick { commit } => self.replay(&["cherry-pick"], commit),
             GitAction::Revert { commit } => self.replay(&["revert", "--no-edit"], commit),
             GitAction::Continue => run(&[self.operation()?, "--continue"], HOOK_LIMIT),
+            GitAction::Skip => run(&[self.operation()?, "--skip"], HOOK_LIMIT),
             GitAction::Abort => run(&[self.operation()?, "--abort"], HOOK_LIMIT),
             GitAction::Stash { message } => {
                 let before = stashes(&self.top)?.len();

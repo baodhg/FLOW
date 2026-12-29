@@ -4,9 +4,9 @@ import type { GitAction, LocalChanges, PendingOperation } from "../core";
 import type { BranchPurpose } from "../gitBranches";
 import { remotePlace } from "../gitBranches";
 import { count } from "../format";
-import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, CommitIcon, EyeOffIcon, FileIcon, FileLockIcon, IconButton, LayersIcon, MenuButton, MoreIcon, PlusIcon, PullRequestIcon, RefreshIcon, SendIcon, SparkIcon, StopIcon, TrashIcon, UndoIcon } from "../kit";
+import { BranchIcon, Button, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CloudIcon, CommitIcon, EyeOffIcon, FileIcon, FileLockIcon, IconButton, LayersIcon, MenuButton, MoreIcon, PlusIcon, PullRequestIcon, RefreshIcon, SendIcon, SkipIcon, SparkIcon, StopIcon, TrashIcon, UndoIcon } from "../kit";
 import type { DiffMode } from "../kit";
-import { commitBlocker, commitChoices } from "../localChanges";
+import { commitBlocker, commitChoices, continueBlocker } from "../localChanges";
 import type { CommitNext, CommitPlan } from "../localChanges";
 import { BranchPicker, StashForm } from "./BranchPicker";
 import { HistoryDialog } from "./HistoryDialog";
@@ -127,14 +127,16 @@ function SecretNotice({ secrets, state }: { secrets: LocalChanges["secrets"]; st
 const COMMANDS: Record<PendingOperation, string> = { merge: "merge", rebase: "rebase", cherry_pick: "cherry-pick", revert: "revert" };
 
 export function PendingBar({ pending, state }: { pending: PendingOperation; state: LocalChangesState }) {
-  const [isAsking, setAsking] = useState(false);
-  const isBlocked = state.isBusy || !!state.data?.conflicts.length;
+  const [asked, setAsked] = useState<"skip" | "abort">();
+  const blocker = state.data && continueBlocker(state.data);
+  const run = (kind: "skip" | "abort") => { setAsked(undefined); void state.act({ kind }); };
   return (
     <div className="lc-wait lc-pending">
       <span>{PENDING[pending]}</span>
-      {isAsking ? <Question label={`git ${COMMANDS[pending]} --abort`} icon={<CloseIcon />} onYes={() => { setAsking(false); void state.act({ kind: "abort" }); }} onNo={() => setAsking(false)} /> : <>
-        <Button variant="danger" icon={<CloseIcon />} aria-label={`Abort ${COMMANDS[pending]}`} disabled={state.isBusy} onClick={() => setAsking(true)}>Abort</Button>
-        <Button icon={<CheckIcon />} disabled={isBlocked} data-tip={state.data?.conflicts.length ? t("filesStillInConflict") : undefined} onClick={() => void state.act({ kind: "continue" })}>Continue</Button>
+      {asked ? <Question label={`git ${COMMANDS[pending]} --${asked}`} icon={asked === "skip" ? <SkipIcon /> : <CloseIcon />} onYes={() => run(asked)} onNo={() => setAsked(undefined)} /> : <>
+        <Button variant="danger" icon={<CloseIcon />} aria-label={`Abort ${COMMANDS[pending]}`} disabled={state.isBusy} onClick={() => setAsked("abort")}>Abort</Button>
+        {pending !== "merge" && <Button icon={<SkipIcon />} aria-label={`Skip ${COMMANDS[pending]}`} data-tip={`git ${COMMANDS[pending]} --skip`} disabled={state.isBusy} onClick={() => (blocker?.isEmpty ? run("skip") : setAsked("skip"))}>Skip</Button>}
+        <Button icon={<CheckIcon />} disabled={state.isBusy || !!blocker} data-tip={blocker?.reason} onClick={() => void state.act({ kind: "continue" })}>Continue</Button>
       </>}
     </div>
   );

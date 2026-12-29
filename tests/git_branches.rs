@@ -228,6 +228,63 @@ fn rebase_xung_đột_thì_sửa_stage_và_tiếp_tục() {
 }
 
 #[test]
+fn bỏ_qua_commit_đang_dở_khi_kết_quả_rỗng_và_khi_còn_xung_đột() {
+    let repo = Repo::new();
+    assert!(repo.act(GitAction::Skip).is_err());
+    repo.diverged();
+    let other = repo.git(&["rev-parse", "bên"]);
+    let head = repo.git(&["rev-parse", "HEAD"]);
+    let pick = GitAction::CherryPick {
+        commit: other.clone(),
+    };
+    assert_eq!(repo.act(pick.clone()), Ok(GitOutcome::Conflicted));
+    repo.resolve(ConflictSide::Current).unwrap();
+    assert!(repo.act(GitAction::Continue).is_err());
+    fs::write(repo.root.join("riêng.txt"), "riêng\n").unwrap();
+    assert_eq!(repo.act(GitAction::Skip), Ok(GitOutcome::Done));
+    assert_eq!(changes(&repo.root).unwrap().pending, None);
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
+    assert_eq!(repo.text("riêng.txt"), "riêng\n");
+
+    assert_eq!(repo.act(pick), Ok(GitOutcome::Conflicted));
+    assert_eq!(repo.act(GitAction::Skip), Ok(GitOutcome::Done));
+    assert_eq!(repo.text("a.txt"), "chính\n");
+
+    repo.commit("a.txt", "sau\n");
+    let revert = GitAction::Revert { commit: head };
+    assert_eq!(repo.act(revert), Ok(GitOutcome::Conflicted));
+    repo.resolve(ConflictSide::Current).unwrap();
+    assert_eq!(repo.act(GitAction::Skip), Ok(GitOutcome::Done));
+    assert_eq!(changes(&repo.root).unwrap().pending, None);
+    assert_eq!(repo.text("a.txt"), "sau\n");
+
+    let merge = GitAction::Merge {
+        branch: "bên".to_owned(),
+    };
+    assert_eq!(repo.act(merge), Ok(GitOutcome::Conflicted));
+    let refused = repo.act(GitAction::Skip).unwrap_err();
+    assert!(refused.contains("no commit to skip"), "{refused}");
+    assert_eq!(changes(&repo.root).unwrap().pending, Some(Pending::Merge));
+}
+
+#[test]
+fn bỏ_qua_khi_rebase_thì_dừng_ở_commit_xung_đột_kế_tiếp() {
+    let repo = Repo::new();
+    repo.diverged();
+    repo.commit("a.txt", "chính hai\n");
+    repo.commit("b.txt", "b\n");
+    let rebase = GitAction::Rebase {
+        onto: "bên".to_owned(),
+    };
+    assert_eq!(repo.act(rebase), Ok(GitOutcome::Conflicted));
+    assert_eq!(repo.act(GitAction::Skip), Ok(GitOutcome::Conflicted));
+    assert_eq!(repo.act(GitAction::Skip), Ok(GitOutcome::Done));
+    assert_eq!(repo.git(&["branch", "--show-current"]), "main");
+    assert_eq!(repo.text("a.txt"), "bên\n");
+    assert_eq!(repo.text("b.txt"), "b\n");
+}
+
+#[test]
 fn cherry_pick_và_revert_kể_cả_commit_merge_và_dừng_khi_xung_đột() {
     let repo = Repo::new();
     repo.git(&["switch", "-qc", "bên"]);
