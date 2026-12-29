@@ -122,6 +122,10 @@ fn sections(harness: &Harness, hits: &[Hit]) -> Vec<Section> {
     sections
 }
 
+pub(crate) fn code_label(hit: &Hit) -> String {
+    format!("code {}", hit.location())
+}
+
 fn code_section(hit: &Hit) -> Section {
     let location = hit.location();
     let mut text = format!("\n## Code {location}\n");
@@ -129,7 +133,7 @@ fn code_section(hit: &Hit) -> Section {
         let _ = writeln!(text, "{:>5} | {line}", hit.start_line + offset);
     }
     Section {
-        label: format!("code {location}"),
+        label: code_label(hit),
         text,
         required: false,
     }

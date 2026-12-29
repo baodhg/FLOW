@@ -16,6 +16,8 @@ Mỗi dòng đầu vào tối đa 64 KiB tính cả ký tự xuống dòng. Th�
 | `flow_search` | `query` tối đa 4.096 byte, có thể thêm `limit` và `cursor` | Danh sách đoạn trích cùng vị trí, thông tin trang trong `meta.page` |
 | `flow_context` | `task` một dòng tối đa 4.096 byte, có thể thêm `limit` và `budget` từ 1 đến 32.000 token, mặc định 8.000 | Gói ngữ cảnh có số token, phần đã dùng, phần không vừa và văn bản. Phần ngoài quyền chỉ báo số lượng |
 
+`flow_search` và `flow_context` có thêm trường `source` cạnh `data`: tên thư mục của cây, nhánh, commit, và với từng đoạn là ai viết, tệp có thay đổi chưa commit không và dấu nội dung. Không đọc được Git thì `problem` nêu lý do và các trường liên quan là null, không ghi là sạch. Agent khác có thể đổi tệp hoặc nhánh ngay trong lúc đọc, nên dấu nội dung mới là thứ gắn với đúng đoạn đã trả. `data` vẫn giống hệt CLI.
+
 Giới hạn đoạn trích mặc định là 8, từ 1 đến 20. Từ chối tham số lạ. Trong phạm vi một repo, thư mục repo lồng bị loại và được đếm trong `meta.workspace.skipped.hidden`. FLOW không tự đính kèm đường dẫn tuyệt đối của repo hay lỗi gốc của chương trình lấy luật. Đoạn mã và luật dự án có thể chứa đường dẫn do người viết đưa vào.
 
 ## Thành công

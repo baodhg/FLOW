@@ -8,6 +8,7 @@ Tệp này mô tả FLOW hiện gồm những phần nào và các phần ghép 
 4 Giao diện   handoff_cli · main · commands · mcp_worktree · mcp_access · mcp_protocol · mcp_tools
 3 Đầu ra      output
 2 Khả năng    handoff_store · handoff · ask · retrieval · rewrite · exact_search · search · declarations · vietnamese · definitions · context · bench · page
+              context_source
               commit_draft · past_sessions · agent_usage
 1 Nguồn       git · git_index · git_write · git_ignore · git_conflicts · git_branches · git_history · check_log · pull_requests · exposed_secrets · changed_paths · branch_trail
               workspace · harness · runtime · machine · monitor · app_usage · transcripts · agent_protocol
@@ -21,7 +22,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `handoff_cli` | 4 giao diện | Xem, xác nhận và xuất bản bàn giao | `handoff`, `handoff_store` |
 | `main` | 4 giao diện | Đọc tham số, in kết quả, chọn mã thoát | `error`, `mcp_access`, `mcp_protocol`, `output` |
 | `mcp_protocol` | 4 giao diện | Bắt tay và đọc từng dòng JSON-RPC qua stdio | không |
-| `mcp_tools` | 4 giao diện | Đăng ký công cụ, kiểm quyền và lọc kết quả trước khi trả | `context`, `error`, `harness`, `output`, `search`, `workspace` |
+| `mcp_tools` | 4 giao diện | Đăng ký công cụ, kiểm quyền và lọc kết quả trước khi trả | `context`, `context_source`, `error`, `harness`, `output`, `search`, `workspace` |
 | `mcp_access` | 4 giao diện | Cấp và kiểm tra quyền MCP theo thư mục của người dùng | `mcp_worktree` |
 | `mcp_worktree` | 4 giao diện | Kiểm tra liên kết Git hai chiều và danh tính thư mục của phiên | không |
 | `commands` | 4 giao diện | Mỗi lệnh gọi lõi và soạn kết quả | `ask`, `bench`, `context`, `error`, `exact_search`, `git`, `harness`, `machine`, `output`, `page`, `rewrite`, `runtime`, `search`, `workspace` |
@@ -31,6 +32,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `ask` | 2 khả năng | Hỏi model và kiểm từng trích dẫn | `context`, `error`, `harness`, `retrieval`, `runtime`, `search`, `workspace` |
 | `bench` | 2 khả năng | Đo tốc độ với prompt lấy từ mã thật | `error`, `machine`, `runtime`, `workspace` |
 | `context` | 2 khả năng | Ghép luật và mã trong ngân sách token | `error`, `harness`, `search`, `text` |
+| `context_source` | 2 khả năng | Cây, nhánh, commit, tệp chưa commit và dấu nội dung của từng đoạn đưa cho agent; chỉ MCP dùng | `context`, `process`, `search`, `workspace` |
 | `definitions` | 2 khả năng | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy | `search`, `workspace` |
 | `retrieval` | 2 khả năng | Bốn thao tác chỉ đọc và tập dòng đã hiện | `definitions`, `search`, `workspace` |
 | `rewrite` | 2 khả năng | Yêu cầu model đề xuất từ khoá tiếng Anh và kiểm danh sách trả về | `error`, `runtime` |

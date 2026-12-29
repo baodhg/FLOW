@@ -225,6 +225,7 @@ pub(crate) fn run_git_over(
         .arg(format!("--attr-source={EMPTY_TREE}"))
         .args(args)
         .current_dir(directory)
+        .env_remove("FLOW_MCP_LOCAL_KEY")
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -302,6 +303,7 @@ fn git_config_paths(directory: &Path, limit: Duration) -> Result<Vec<std::path::
             "--git-dir",
         ])
         .current_dir(directory)
+        .env_remove("FLOW_MCP_LOCAL_KEY")
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -342,6 +344,7 @@ fn configured_driver_overrides(directory: &Path, limit: Duration) -> Result<(Str
             "--list",
         ])
         .current_dir(directory)
+        .env_remove("FLOW_MCP_LOCAL_KEY")
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")

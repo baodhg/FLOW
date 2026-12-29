@@ -257,16 +257,11 @@ fn tham_số_khởi_động_mcp_sai_không_in_json_cli() {
     assert!(result.stdout.is_empty());
 }
 
-#[test]
-fn lọc_bản_chữ_cùng_bản_có_cấu_trúc_và_giữ_luật_bắt_buộc() {
-    let home = TempDir::new().unwrap();
-    let repo = TempDir::new().unwrap();
-    fs::write(repo.path().join("main.rs"), "fn needle() {}").unwrap();
+fn brief_program(home: &TempDir, repo: &TempDir, token: &str) -> PathBuf {
     let profile = flow_local::harness::profile_path(repo.path());
     fs::create_dir(profile.parent().unwrap()).unwrap();
     fs::write(profile, "{}").unwrap();
     let program = home.path().canonicalize().unwrap().join("brief");
-    let token = format!("ghp_{}", "a".repeat(20));
     let brief = json!({
         "rules":[{"id":"required","title":"project rule","severity":"critical","gist":format!("safe_rule {token}"),"file":"policy.md"}],
         "plans":[{"slug":"private_plan","next":"later","status":"active","file":"plan.md"}],
@@ -278,6 +273,16 @@ fn lọc_bản_chữ_cùng_bản_có_cấu_trúc_và_giữ_luật_bắt_buộc()
             "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '1.2'; else echo '{brief}'; fi\n"
         ),
     );
+    program
+}
+
+#[test]
+fn lọc_bản_chữ_cùng_bản_có_cấu_trúc_và_giữ_luật_bắt_buộc() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    fs::write(repo.path().join("main.rs"), "fn needle() {}").unwrap();
+    let token = format!("ghp_{}", "a".repeat(20));
+    let program = brief_program(&home, &repo, &token);
     for level in ["standard", "extended"] {
         grant(&home, &repo, level, Some(&program));
         let mut client = Client::start(&home, &repo);
@@ -734,4 +739,196 @@ fn ngữ_cảnh_đếm_đoạn_vượt_giới_hạn_mà_không_lộ_đường_d�
             .all(|w| w["code"] != "results_capped")
     );
     client.close();
+}
+
+fn git_in(folder: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{args:?}: {output:?}");
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+fn excerpt<'a>(reply: &'a Value, path: &str) -> &'a Value {
+    let excerpts = reply["source"]["excerpts"].as_array().unwrap();
+    let label = format!("code {path}:");
+    let found = excerpts
+        .iter()
+        .find(|item| item["label"].as_str().unwrap().starts_with(&label));
+    found.unwrap_or_else(|| panic!("{path} is missing in {excerpts:?}"))
+}
+
+#[test]
+fn kết_quả_mcp_nêu_cây_nhánh_commit_và_tệp_chưa_commit() {
+    let home = TempDir::new().unwrap();
+    let parent = TempDir::new().unwrap();
+    let repo = TempDir::new_in(parent.path()).unwrap();
+    git_in(repo.path(), &["init", "-q", "-b", "work"]);
+    for name in ["clean.rs", "edited.rs", "staged.rs"] {
+        fs::write(repo.path().join(name), "fn needle() {}\n").unwrap();
+    }
+    git_in(repo.path(), &["add", "."]);
+    git_in(repo.path(), &["commit", "-qm", "base"]);
+    fs::write(repo.path().join("edited.rs"), "fn needle() { edited() }\n").unwrap();
+    fs::write(repo.path().join("staged.rs"), "fn needle() { staged() }\n").unwrap();
+    git_in(repo.path(), &["add", "staged.rs"]);
+    fs::create_dir(repo.path().join("new")).unwrap();
+    fs::write(repo.path().join("new/untracked.rs"), "fn needle() {}\n").unwrap();
+    grant(&home, &repo, "standard", None);
+    let mut client = Client::start(&home, &repo);
+    for (tool, args) in [
+        ("flow_search", json!({"query":"needle"})),
+        ("flow_context", json!({"task":"needle"})),
+    ] {
+        let reply = client.call(tool, args);
+        let source = &reply["source"];
+        let folder = repo.path().file_name().unwrap().to_str().unwrap();
+        assert_eq!(source["worktree"], folder, "{tool}");
+        assert_eq!(source["branch"], "work", "{tool}");
+        assert_eq!(
+            source["commit"],
+            git_in(repo.path(), &["rev-parse", "HEAD"])
+        );
+        assert_eq!(source["problem"], Value::Null);
+        for (path, is_edited) in [
+            ("clean.rs", false),
+            ("edited.rs", true),
+            ("staged.rs", true),
+            ("new/untracked.rs", true),
+        ] {
+            let item = excerpt(&reply, path);
+            assert_eq!(item["has_uncommitted_changes"], is_edited, "{tool} {path}");
+            assert_eq!(item["basis"], "file");
+        }
+        assert!(!reply.to_string().contains(parent.path().to_str().unwrap()));
+    }
+    client.close();
+}
+
+#[test]
+fn dấu_nội_dung_chỉ_đổi_khi_đoạn_đó_đổi() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    fs::write(repo.path().join("a.rs"), "fn needle() {}\n").unwrap();
+    fs::write(repo.path().join("b.rs"), "fn needle() { b() }\n").unwrap();
+    grant(&home, &repo, "standard", None);
+    let mut client = Client::start(&home, &repo);
+    let mut digests = || {
+        let reply = client.call("flow_search", json!({"query":"needle"}));
+        ["a.rs", "b.rs"].map(|path| excerpt(&reply, path)["digest"].as_str().unwrap().to_owned())
+    };
+    let first = digests();
+    assert_eq!(first, digests());
+    fs::write(repo.path().join("b.rs"), "fn needle() { changed() }\n").unwrap();
+    let second = digests();
+    assert_eq!(first[0], second[0]);
+    assert_ne!(first[1], second[1]);
+    client.close();
+}
+
+#[test]
+fn thư_mục_không_có_git_thì_nêu_lý_do_và_không_khẳng_định_tệp_sạch() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    fs::write(repo.path().join("a.rs"), "fn needle() {}\n").unwrap();
+    grant(&home, &repo, "standard", None);
+    let mut client = Client::start(&home, &repo);
+    let reply = client.call("flow_search", json!({"query":"needle"}));
+    assert_eq!(reply["source"]["problem"], "not a Git worktree");
+    assert_eq!(reply["source"]["commit"], Value::Null);
+    assert_eq!(
+        excerpt(&reply, "a.rs")["has_uncommitted_changes"],
+        Value::Null
+    );
+    client.close();
+}
+
+#[test]
+fn thư_mục_con_của_repo_không_lẫn_tệp_cùng_tên_ở_ngoài() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    git_in(repo.path(), &["init", "-q", "-b", "work"]);
+    let inner = TempDir::new_in(repo.path()).unwrap();
+    for folder in [repo.path(), inner.path()] {
+        fs::write(folder.join("a.rs"), "fn needle() {}\n").unwrap();
+    }
+    git_in(repo.path(), &["add", "."]);
+    git_in(repo.path(), &["commit", "-qm", "base"]);
+    fs::write(repo.path().join("a.rs"), "fn needle() { outer() }\n").unwrap();
+    grant(&home, &inner, "standard", None);
+    let mut client = Client::start(&home, &inner);
+    let reply = client.call("flow_search", json!({"query":"needle"}));
+    assert_eq!(excerpt(&reply, "a.rs")["has_uncommitted_changes"], false);
+    fs::write(inner.path().join("a.rs"), "fn needle() { inner() }\n").unwrap();
+    let reply = client.call("flow_search", json!({"query":"needle"}));
+    assert_eq!(excerpt(&reply, "a.rs")["has_uncommitted_changes"], true);
+    client.close();
+}
+
+#[test]
+fn luật_kế_hoạch_và_ghi_nhớ_ghi_rõ_ai_viết() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    fs::write(repo.path().join("main.rs"), "fn needle() {}").unwrap();
+    let harness = brief_program(&home, &repo, "");
+    grant(&home, &repo, "extended", Some(&harness));
+    let mut client = Client::start(&home, &repo);
+    let reply = client.call("flow_context", json!({"task":"needle"}));
+    let basis = |start: &str| {
+        let excerpts = reply["source"]["excerpts"].as_array().unwrap();
+        let found = excerpts
+            .iter()
+            .find(|item| item["label"].as_str().unwrap().starts_with(start));
+        found.unwrap_or_else(|| panic!("{start}: {excerpts:?}"))["basis"].clone()
+    };
+    assert_eq!(basis("rule "), "project_rule");
+    assert_eq!(basis("plan "), "agent_report");
+    assert_eq!(basis("memory "), "agent_report");
+    assert_eq!(basis("code "), "file");
+    client.close();
+}
+
+#[test]
+fn khoá_local_only_không_sang_tiến_trình_git() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    git_in(repo.path(), &["init", "-q", "-b", "work"]);
+    fs::write(repo.path().join("a.rs"), "fn needle() {}\n").unwrap();
+    let file = grant(&home, &repo, "local", None);
+    let key = format!("floc_{}", "a".repeat(32));
+    let mut data: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    data["local_key"] = json!(key);
+    fs::write(&file, data.to_string()).unwrap();
+    let tools = home.path().join("tools");
+    fs::create_dir(&tools).unwrap();
+    let log = home.path().join("git.log");
+    let path = std::env::var("PATH").unwrap();
+    install_program(
+        &tools.join("git"),
+        &format!(
+            "#!/bin/sh\necho \"${{FLOW_MCP_LOCAL_KEY-none}}\" >> '{}'\nPATH='{path}' exec git \"$@\"\n",
+            log.display()
+        ),
+    );
+    let mut child = executable(&home)
+        .args(["mcp", "--repo"])
+        .arg(repo.path())
+        .env("PATH", format!("{}:{path}", tools.display()))
+        .env("FLOW_MCP_LOCAL_KEY", &key)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let (input, output) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
+    let mut client = Client::connect(input, output, move || {
+        assert!(child.wait().unwrap().success());
+    });
+    let reply = client.call("flow_search", json!({"query":"needle"}));
+    assert_eq!(reply["source"]["branch"], "work", "{reply}");
+    client.close();
+    let seen = fs::read_to_string(log).unwrap();
+    assert!(!seen.is_empty() && seen.lines().all(|line| line == "none"));
 }

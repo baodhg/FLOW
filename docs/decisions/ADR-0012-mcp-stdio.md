@@ -25,3 +25,5 @@ Dùng chung lõi Rust với CLI. Áp dụng [quyền theo repo](../architecture/
 Mỗi client tốn thêm một tiến trình. Hai client không cần chia sẻ trạng thái hoặc cơ chế xác thực qua mạng. Nếu chi phí này ảnh hưởng đến máy đích, đo trước khi cân nhắc máy chủ dùng chung.
 
 [Cổng M2.5](../product/roadmap.md) kiểm tra hai client độc lập. Hỏi model qua MCP để sau đợt đầu. Không cấp quyền đọc lịch sử trò chuyện, ghi tệp hay chạy lệnh tùy ý.
+
+Ngày 2026-12-29, người dùng cho phép tiến trình MCP chạy Git chỉ đọc để nêu nhánh, commit và tệp chưa commit cho từng đoạn (REQ-051). Phạm vi lệnh ở [tài liệu an toàn](../architecture/security.md).

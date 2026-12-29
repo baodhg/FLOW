@@ -698,7 +698,7 @@ requirements:
   - id: REQ-051
     title: Ngữ cảnh đưa cho agent nói rõ nguồn và còn đúng hay không
     decision: agreed
-    source: "Người dùng duyệt ngày 2026-12-29 theo đề xuất của agent, suy từ REQ-047 và việc nhiều agent cùng sửa một cây"
+    source: "Người dùng duyệt ngày 2026-12-29 theo đề xuất của agent, suy từ REQ-047 và việc nhiều agent cùng sửa một cây; cùng ngày cho phép tiến trình MCP chạy Git chỉ đọc"
     milestone: later
     delivery: partial
     acceptance:
@@ -707,5 +707,8 @@ requirements:
       - Người dùng giữ bản cũ thì bản gửi ghi rõ đoạn đó không còn khớp với tệp.
       - Không thêm kết nối mạng, không ghi thêm tệp.
       - Mỗi đoạn lấy từ tệp trong hộp giao việc nêu cây, nhánh, commit và tệp có thay đổi chưa commit hay không, đọc lại lúc gửi. Thư mục không có Git, danh sách thay đổi bị cắt hoặc lỗi đọc Git đều được nêu.
-      - "Chưa có: mỗi đoạn qua MCP nêu cây, nhánh, commit và tệp có thay đổi chưa commit; dấu nội dung của mỗi đoạn; mỗi phần ghi là đọc trực tiếp, do người viết hay do agent khai."
-    evidence: [ui/src/contextFreshness.ts, ui/src/contextFreshness.test.ts, ui/src/contextOrigin.ts, ui/src/contextOrigin.test.ts, ui/src/screens/StaleContexts.tsx, ui/src/screens/AgentRequest.tsx, ui/src/screens/agentWorkflowScreens.test.ts]
+      - Kết quả `flow_search` và `flow_context` nêu cây, nhánh, commit; mỗi đoạn mã có dấu nội dung và cho biết tệp có thay đổi chưa commit không. Không đọc được Git thì nêu lý do, không ghi là sạch.
+      - Mỗi phần qua MCP ghi là đọc từ tệp, luật của dự án hay do agent khai.
+      - Tiến trình MCP chỉ chạy hai lệnh Git đọc cố định; client không chọn được lệnh.
+      - "Chưa có: người dùng gửi thử một yêu cầu có ngữ cảnh vào agent thật trên Desk macOS."
+    evidence: [src/context_source.rs, src/mcp_tools.rs, tests/mcp.rs, ui/src/contextFreshness.ts, ui/src/contextFreshness.test.ts, ui/src/contextOrigin.ts, ui/src/contextOrigin.test.ts, ui/src/screens/StaleContexts.tsx, ui/src/screens/AgentRequest.tsx, ui/src/screens/agentWorkflowScreens.test.ts]

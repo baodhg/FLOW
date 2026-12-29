@@ -261,6 +261,7 @@ M2.5 theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md). Mặc định là Loca
 | Dữ liệu hoặc hành động | Local Only | Tiêu chuẩn | Mở rộng |
 |---|---|---|---|
 | Kết quả tìm kiếm, đoạn mã và luật dự án | Có | Có | Có |
+| Tên thư mục của cây, tên nhánh, mã commit và tệp nào chưa commit | Có | Có | Có |
 | Ghi nhớ cá nhân và kế hoạch nội bộ | Có | Không | Có |
 | Thông tin chi tiết về máy | Có | Không | Không |
 | Bí mật đã nhận diện | Không | Không | Không |
@@ -284,6 +285,7 @@ Ngày 26/12/2026 người dùng duyệt thêm một đường ghi cho REQ-018. C
 
 ### Giới hạn của công cụ
 
+- Ngày 29/12/2026 người dùng cho phép tiến trình MCP chạy Git chỉ đọc cho REQ-051. Chỉ hai lệnh cố định `rev-parse --show-prefix` và `status` trên đúng các tệp sắp trả, cùng lớp cách ly với `diff`: tắt hook, fsmonitor, bộ lọc và cấu hình chung, không ghi index, giới hạn 10 giây. Lời gọi công cụ không chọn được lệnh hay tham số Git. Lỗi gốc của Git không được trả về.
 - Cố định thư mục gốc khi mở tiến trình. Không nhận từ lời gọi công cụ quyền mới, repo khác, đường dẫn chương trình Harness hay địa chỉ model. Chỉ dùng cấu hình do người dùng tin cậy cung cấp ngoài repo.
 - Xem tham số của agent, mã nguồn và kết quả Harness là dữ liệu chưa tin cậy. Loại phần bị cấm trước khi ghép văn bản, kể cả khi đưa vào lời nhắc cho model. Nếu không thể giữ luật bắt buộc trong phạm vi cho phép thì báo lỗi.
 - Kiểm tra cả dữ liệu có cấu trúc, văn bản, đường dẫn, metadata, lỗi, cảnh báo và log. Ví dụ, ở mức tiêu chuẩn phải loại ghi nhớ khỏi cả bản tóm tắt Harness lẫn văn bản ngữ cảnh. Chỉ báo số mục bị loại nếu tên mục cũng bị hạn chế.
