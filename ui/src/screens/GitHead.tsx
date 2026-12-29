@@ -72,6 +72,7 @@ export function GitHead({ state, path, onCompose, own, agents, mode, onMode, onC
       )}
       {data?.pending && <PendingBar pending={data.pending} state={state} />}
       {(own?.problem ?? problem) && <p className="lc-problem" role="alert">{own?.problem ?? problem}</p>}
+      {data && !data.is_settled && <p className="lc-empty" role="status">{t("filesStillChanging")}</p>}
       {own && own.left.length > 0 && <p className="lc-empty" role="status" data-tip={own.left.join("\n")}>{t("countFilesNotFullyCommitted", { count: count(own.left.length) })}</p>}
       {data && data.secrets.length > 0 && <SecretNotice key={data.secrets.map(({ path }) => path).join("\n")} secrets={data.secrets} state={state} />}
       <UndoRow state={state} />
