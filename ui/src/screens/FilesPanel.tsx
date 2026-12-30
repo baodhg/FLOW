@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { listFolder } from "../core";
+import { watchChanges } from "../changeWatch";
+import { listFolder, readConflicts } from "../core";
 import type { FolderListing } from "../core";
 import { count } from "../format";
 import { ChevronDownIcon, FileIcon, FolderIcon, IconButton, Pane, RefreshIcon, StatusIcon } from "../kit";
 import { pathIn } from "../searchHits";
+import { ConflictMark } from "./GitHead";
 import { StatusLetter } from "./ReviewFiles";
 import { changedPaths } from "./reviewFile";
 import type { ChangedPath } from "./reviewFile";
@@ -30,8 +32,11 @@ const foldersOf = (path: string) => path.split("/").slice(0, -1).map((_, index, 
 export function FilesPanel({ worktree, title, current, goal, onOpen }: FilesPanelProps) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [version, setVersion] = useState(0);
-  const { report } = useReview();
-  const changed = useMemo(() => changedPaths(report), [report]);
+  const { report, choice } = useReview();
+  const isGit = choice?.kind === "git";
+  const conflicts = useAnswer(useMemo(() => (isGit ? () => readConflicts(worktree) : undefined), [isGit, worktree]));
+  useEffect(() => (isGit ? watchChanges(worktree, conflicts.reload) : undefined), [isGit, worktree, conflicts.reload]);
+  const changed = useMemo(() => changedPaths(report, conflicts.data?.files), [report, conflicts.data]);
   const wanted = goal?.worktree === worktree ? goal : undefined;
   useEffect(() => {
     if (wanted) setOpen((paths) => new Set([...paths, ...foldersOf(wanted.path)]));
@@ -55,12 +60,20 @@ export function FilesPanel({ worktree, title, current, goal, onOpen }: FilesPane
         </div>
       }
     >
+      {conflicts.failure && (
+        <p className="ws-problem" role="alert">
+          <StatusIcon state="failed" />
+          <span>{conflicts.failure.error.message}</span>
+        </p>
+      )}
       <div className="ws-files" role="tree" aria-label={t("files")}>
         <Folder key={`${worktree}:${version}`} worktree={worktree} path="" depth={0} open={open} toggle={toggle} changed={changed} current={current} goal={wanted} onOpen={onOpen} />
       </div>
     </Pane>
   );
 }
+
+export const TreeMark = ({ own }: { own: ChangedPath }) => (own.status === "conflict" ? <ConflictMark state={own.state} /> : <StatusLetter file={own} />);
 
 interface FolderProps {
   worktree: string;
@@ -98,7 +111,7 @@ function Folder({ worktree, path, depth, ...shared }: FolderProps) {
         const inside = path === "" ? name : `${path}/${name}`;
         const isOpen = open.has(inside);
         const own = changed.find((change) => change.path === inside);
-        const holdsChange = is_folder && changed.some((change) => change.path.startsWith(`${inside}/`));
+        const held = is_folder ? changed.filter((change) => change.path.startsWith(`${inside}/`)) : [];
         const isGoal = goal?.path === inside || (skipped !== null && !!goal?.path.startsWith(`${inside}/`));
         const isCurrent = goal ? isGoal : pathIn(worktree, inside) === current;
         return (
@@ -115,7 +128,7 @@ function Folder({ worktree, path, depth, ...shared }: FolderProps) {
               data-tip={skipped ? (SKIP_LABELS[skipped] ?? skipped) : undefined}
               data-tip-side="left"
               data-folder={is_folder || undefined}
-              data-changed={holdsChange || undefined}
+              data-changed={held.length > 0 || undefined}
               onClick={() => {
                 if (skipped) return;
                 if (is_folder) toggle(inside);
@@ -125,8 +138,8 @@ function Folder({ worktree, path, depth, ...shared }: FolderProps) {
             >
               {is_folder ? <ChevronDownIcon /> : <FileIcon path={name} status={own?.status} />}
               <span data-tip-overflow="">{name}</span>
-              {own && <StatusLetter file={own} />}
-              {holdsChange && <i className="ws-dot" />}
+              {own && <TreeMark own={own} />}
+              {held.length > 0 && <i className="ws-dot" data-conflict={held.some(({ status }) => status === "conflict") || undefined} />}
             </button>
             {is_folder && isOpen && !skipped && <Folder worktree={worktree} path={inside} depth={depth + 1} {...shared} />}
           </div>
