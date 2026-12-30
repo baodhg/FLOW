@@ -761,7 +761,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
       {request && request.root === root && <AgentRequest key={root} request={request.draft} status={request.draft.handoff && statusOf(request.draft.handoff.treeId)} tree={choices.find(({ path }) => path === request.draft.worktree)} liveSessions={sessions} sessions={receivers(request.draft, sessions, agents.agents ?? [])} onSend={deliver} onClose={() => setRequest(undefined)} />}
       <InboxToasts feed={inbox} trees={choices} onOpen={openInboxItem} host={frame.current?.closest(".fl-root")} />
       {contextMenu.menu && <ContextMenu menu={contextMenu.menu} onClose={contextMenu.close} />}
-      {contextFailure && <div className="ws-context-error" role="alert">{contextFailure}</div>}
+      {(contextFailure || agents.isLate) && <div className="ws-context-error" role="alert">{contextFailure ?? t("sessionsAreNotAnswering")}</div>}
       {creating && frame.current && (
         <NewAgent
           worktree={creating.worktree}

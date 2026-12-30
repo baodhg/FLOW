@@ -309,9 +309,8 @@ fn unique_name() -> String {
 impl Client {
     fn claim(socket: PathBuf, mut stream: UnixStream) -> Result<Claim, TerminalError> {
         check_same_user(&stream)?;
-        stream.set_read_timeout(Some(READY_WITHIN))?;
         send(&mut stream, &Request::Claim { version: VERSION }, &[])?;
-        let claimed = read_reply::<Claimed>(&receive(&mut stream)?.0)?;
+        let claimed = read_reply::<Claimed>(&first_answer(&mut stream, READY_WITHIN)?)?;
         if claimed.version != VERSION {
             return Ok(Claim::Version(claimed.version));
         }
@@ -457,6 +456,25 @@ impl Client {
     }
 }
 
+fn first_answer(stream: &mut UnixStream, within: Duration) -> Result<Vec<u8>, TerminalError> {
+    stream.set_read_timeout(Some(within))?;
+    match receive(stream) {
+        Ok((header, _)) => Ok(header),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+            ) =>
+        {
+            Err(TerminalError(format!(
+                "the terminal session host did not answer within {within:?} and may be paused; \
+                 quit FLOW and open it again to look for its sessions"
+            )))
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
 fn is_cut_off(error: &io::Error) -> bool {
     matches!(
         error.kind(),
@@ -534,6 +552,17 @@ mod tests {
         };
         client.ask::<()>(&Request::Stop { id: 7 }).unwrap();
         host.join().unwrap()
+    }
+
+    #[test]
+    fn tiến_trình_giữ_phiên_im_lặng_thì_lỗi_nói_đã_chờ_bao_lâu_và_phải_làm_gì() {
+        let (mut asking, _silent) = UnixStream::pair().unwrap();
+        let error = first_answer(&mut asking, Duration::from_millis(20)).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "the terminal session host did not answer within 20ms and may be paused; \
+             quit FLOW and open it again to look for its sessions"
+        );
     }
 
     #[test]

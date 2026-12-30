@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pollWhileVisible } from "./polling.ts";
+import { oneAtATime, pollWhileVisible } from "./polling.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -101,4 +101,43 @@ test("lỗi được báo, lượt sau vẫn hỏi, và dừng rồi thì câu t
   answer(1);
   await settle();
   assert.equal(shown.waiting.size, 0);
+});
+
+test("chưa có trả lời thì các nhịp sau không hỏi chồng, và báo trễ cho tới khi có trả lời", async () => {
+  const shown = page(true);
+  let reads = 0;
+  let answer = () => {};
+  const late: boolean[] = [];
+  const reader = oneAtATime({ clock: shown.clock, read: () => { reads += 1; return new Promise<void>((resolve) => { answer = resolve; }); }, lateAfter: 5000, onLate: (isLate) => late.push(isLate) });
+  for (let tick = 0; tick < 100; tick += 1) reader.poll();
+  assert.equal(reads, 1);
+  assert.deepEqual([...shown.waiting.values()], [5000]);
+  await shown.pass();
+  assert.deepEqual(late, [true]);
+  answer();
+  await settle();
+  assert.deepEqual(late, [true, false]);
+  reader.poll();
+  assert.equal(reads, 2);
+  answer();
+  await settle();
+  assert.deepEqual(late, [true, false]);
+  assert.equal(shown.waiting.size, 0);
+});
+
+test("yêu cầu đọc lại giữa lúc đang đọc thì chờ thêm đúng một lượt mới hơn", async () => {
+  const shown = page(true);
+  let reads = 0;
+  const answers: (() => void)[] = [];
+  const reader = oneAtATime({ clock: shown.clock, read: () => { reads += 1; return new Promise<void>((resolve) => answers.push(resolve)); }, lateAfter: 5000, onLate: () => {} });
+  reader.poll();
+  let isFresh = false;
+  const both = Promise.all([reader.refresh(), reader.refresh()]).then(() => { isFresh = true; });
+  answers[0]!();
+  await settle();
+  assert.equal(reads, 2);
+  assert.equal(isFresh, false);
+  answers[1]!();
+  await both;
+  assert.equal(reads, 2);
 });

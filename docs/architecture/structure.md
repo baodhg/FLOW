@@ -490,7 +490,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/omitted.test.ts` | Test nhãn, trạng thái Git và số dòng của tệp bị ẩn diff |
 | `ui/src/pullRequest.ts` | Điều kiện tạo và merge PR, thứ tự check, nội dung nháp |
 | `ui/src/pullRequest.test.ts` | Test điều kiện chặn, cảnh báo trước khi merge và nội dung nháp |
-| `ui/src/polling.ts` | Hỏi lại theo nhịp khi trang đang hiện, ngừng khi trang bị che; đồng hồ của trang |
+| `ui/src/polling.ts` | Hỏi lại theo nhịp khi trang đang hiện, ngừng khi trang bị che; mỗi lúc chỉ một lượt đọc và báo khi trả lời trễ; đồng hồ của trang |
 | `ui/src/polling.test.ts` | Kiểm ngừng khi bị che, hỏi lại khi hiện, không hỏi chồng, lỗi và câu trả lời muộn |
 | `ui/src/pullWatch.ts` | Lịch tự đọc PR và CI dùng chung: giãn nhịp, chờ khi cửa sổ ẩn, bỏ câu trả lời cũ |
 | `ui/src/pullWatch.test.ts` | Đồng hồ giả kiểm nhịp đọc, cửa sổ ẩn, lỗi, công tắc và lô commit |

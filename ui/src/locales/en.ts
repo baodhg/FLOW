@@ -234,6 +234,7 @@ export const en = {
   earlier: "Earlier",
   folderNoLongerExists: "Folder no longer exists",
   notInsideAGitWorktree: "Not inside a git worktree",
+  sessionsAreNotAnswering: "Terminals and agents are not answering yet. FLOW is still waiting and has closed nothing.",
   cannotReadAgents: "Cannot read agents",
   agentNotFound: "{agent} not found",
   agentIsDisabled: "{agent} is disabled",

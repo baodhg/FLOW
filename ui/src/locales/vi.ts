@@ -236,6 +236,7 @@ export const vi: Record<keyof typeof en, string> = {
   earlier: "Trước đó",
   folderNoLongerExists: "Thư mục không còn",
   notInsideAGitWorktree: "Không nằm trong worktree git",
+  sessionsAreNotAnswering: "Terminal và agent chưa trả lời. FLOW vẫn đang chờ và chưa đóng gì.",
   cannotReadAgents: "Chưa đọc được agent",
   agentNotFound: "Không tìm thấy {agent}",
   agentIsDisabled: "{agent} đang tắt",

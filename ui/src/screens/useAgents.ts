@@ -5,8 +5,10 @@ import { commandsOf, isSameSession } from "../worktreeCommands";
 import { TerminalSession, agentConnection } from "./terminalSession";
 import { accountExpiry, expireAccount } from "../agentArguments";
 import { sourceForSession } from "../agentHookState";
+import { oneAtATime, pageClock } from "../polling";
 
 const POLL_MS = 1000;
+const LATE_MS = 5000;
 
 export interface ShownAgent extends AgentSession {
   started_at: number;
@@ -24,6 +26,7 @@ export function useAgents(theme: string, fontSize: number) {
   const [directory, setDirectory] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure>();
   const [listFailure, setListFailure] = useState<Failure>();
+  const [isLate, setLate] = useState(false);
   const terminals = useRef(new Map<number, TerminalSession>());
 
   useEffect(() => {
@@ -37,7 +40,7 @@ export function useAgents(theme: string, fontSize: number) {
     return () => window.clearTimeout(timer);
   }, [agents]);
 
-  const refresh = useCallback(async () => {
+  const read = useCallback(async () => {
     try {
       const listed = (await listAgentSessions()).map((session) => ({ ...session, ...sourceForSession(session) }));
       setSessions((shown) => {
@@ -50,6 +53,7 @@ export function useAgents(theme: string, fontSize: number) {
       setListFailure(toFailure(reason));
     }
   }, []);
+  const [{ poll, refresh }] = useState(() => oneAtATime({ clock: pageClock, read, lateAfter: LATE_MS, onLate: setLate }));
 
   const attempt = useCallback(async (request: () => Promise<void>) => {
     try {
@@ -66,8 +70,8 @@ export function useAgents(theme: string, fontSize: number) {
       await watchBranches(setBranches);
       setAgents(await listConfiguredAgents());
     });
-    void refresh();
-    const timer = window.setInterval(() => void refresh(), POLL_MS);
+    poll();
+    const timer = window.setInterval(() => poll(), POLL_MS);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -101,6 +105,7 @@ export function useAgents(theme: string, fontSize: number) {
     pathError: agents?.path_error ?? undefined,
     directory,
     failure: failure ?? listFailure,
+    isLate,
     refresh,
     terminal: (session: AgentSession) => terminalAt(session.id, session.worktree),
     commandTerminal: (terminal: number, worktree: string) => terminalAt(terminal, worktree),
