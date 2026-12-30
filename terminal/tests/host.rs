@@ -617,47 +617,110 @@ fn tiến_trình_giữ_phiên_bị_sigkill_thì_báo_rõ_dọn_sạch_và_mở_l
 
 #[test]
 fn desk_hết_descriptor_thử_nghiệm() -> TestResult {
-    if std::env::var("FLOW_TERMINAL_RUNS_OUT_OF_FILES").is_err() {
+    let Ok(mode) = std::env::var("FLOW_TERMINAL_RUNS_OUT_OF_FILES") else {
         return Ok(());
-    }
+    };
     let folder = tempdir()?;
     let supervisor = hosted(folder.path())?;
     let terminal = shell(&supervisor, &folder)?;
     let host = supervisor.host_process().ok_or("no host")?;
+    let pid = terminal.process_id()?;
+    terminal.write_all(b"stty -echo; echo start-''reading; exec cat\n")?;
+    terminal.read_until(b"start-reading", WAIT)?;
     let reading = terminal.clone();
-    let reader = thread::spawn(move || {
-        while reading
-            .next_output(Duration::from_secs(1))
-            .is_ok_and(|output| output.is_some_and(|bytes| !bytes.is_empty()))
-        {}
-    });
+    let reader = thread::spawn(move || reading.next_output(Duration::from_secs(4)));
     thread::sleep(Duration::from_millis(200));
     let mut files = Vec::new();
-    while let Ok(file) = std::fs::File::open("/dev/null") {
-        files.push(file);
+    loop {
+        match std::fs::File::open("/dev/null") {
+            Ok(file) => files.push(file),
+            Err(error) => {
+                assert_eq!(error.raw_os_error(), Some(nix::errno::Errno::EMFILE as i32));
+                break;
+            }
+        }
     }
     assert!(!files.is_empty());
-    let freeing = thread::spawn(move || {
-        thread::sleep(Duration::from_millis(300));
-        drop(files);
-    });
-    assert!(terminal.try_exit_status()?.is_none());
-    freeing.join().map_err(|_| "could not free the files")?;
-    let next = shell(&supervisor, &folder)?;
+    let (done, responses) = std::sync::mpsc::channel();
+    let count = 8;
+    let start = std::sync::Arc::new(std::sync::Barrier::new(count + 1));
+    for _ in 0..count {
+        let (ready, session, send) = (start.clone(), terminal.clone(), done.clone());
+        thread::spawn(move || {
+            ready.wait();
+            send.send(session.try_exit_status()).unwrap();
+        });
+    }
+    drop(done);
+    start.wait();
+    let waiting = Instant::now();
+    assert!(matches!(
+        responses.recv_timeout(Duration::from_millis(1200)),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+    ));
+    let released = Instant::now();
+    let leaving = mode == "leave";
+    if leaving {
+        supervisor.leave()?;
+    } else {
+        files.clear();
+    }
+    for _ in 0..count {
+        let answer = responses.recv_timeout(WAIT.saturating_sub(released.elapsed()))?;
+        if leaving {
+            assert!(
+                answer
+                    .unwrap_err()
+                    .to_string()
+                    .contains("no longer running")
+            );
+        } else {
+            assert!(answer?.is_none());
+        }
+    }
+    println!(
+        "mode={mode} requests={count} hold_ms={} elapsed_ms={}",
+        released.duration_since(waiting).as_millis(),
+        released.elapsed().as_millis()
+    );
+    drop(files);
+    reader.join().map_err(|_| "the reader failed")??;
+    let next = if leaving {
+        let adopted = supervisor.adopt()?;
+        adopted
+            .terminals
+            .into_iter()
+            .find(|(item, _)| item.id() == terminal.id())
+            .ok_or("missing session")?
+            .0
+    } else {
+        terminal
+    };
     assert_eq!(supervisor.host_process(), Some(host));
-    next.write_all(b"echo still-''here\n")?;
+    assert_eq!(next.process_id()?, pid);
+    next.write_all(b"still-here\n")?;
     next.read_until(b"still-here", WAIT)?;
-    reader.join().map_err(|_| "the reader failed")?;
+    shell(&supervisor, &folder)?;
+    assert_eq!(supervisor.host_process(), Some(host));
     Ok(())
 }
 
 #[test]
 fn desk_hết_descriptor_một_lúc_thì_chờ_chứ_không_bỏ_phiên_đang_chạy() -> TestResult {
+    under_pressure("recover")
+}
+
+#[test]
+fn rời_desk_khi_hết_descriptor_thì_huỷ_lượt_chờ_nhưng_phiên_vẫn_nối_lại_được() -> TestResult {
+    under_pressure("leave")
+}
+
+fn under_pressure(mode: &str) -> TestResult {
     let ended = Command::new("/bin/sh")
-        .args(["-c", "ulimit -n 64; exec \"$0\" \"$@\""])
+        .args(["-c", "ulimit -n 64 || exit 1; exec \"$0\" \"$@\""])
         .arg(std::env::current_exe()?)
         .args(["--exact", "desk_hết_descriptor_thử_nghiệm", "--nocapture"])
-        .env("FLOW_TERMINAL_RUNS_OUT_OF_FILES", "1")
+        .env("FLOW_TERMINAL_RUNS_OUT_OF_FILES", mode)
         .stdin(std::process::Stdio::null())
         .status()?;
     assert!(ended.success(), "{ended}");
