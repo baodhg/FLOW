@@ -132,6 +132,7 @@ pub fn start<R: Runtime>(
             let agents = app.state::<crate::agent_runtime::AgentRuntime>();
             held(&monitor.latest).core_groups = core_groups();
             let mut resources = crate::agents::ResourceSampler::default();
+            let mut models = crate::agents::ModelSync::default();
             let mut tick = 0;
             while next_sample(&waits, INTERVAL) {
                 let is_watched = is_watched(*held(&monitor.read_at), Instant::now());
@@ -155,6 +156,7 @@ pub fn start<R: Runtime>(
                 };
                 agents.supervisor.observe_load(cpu, level.flatten());
                 resources.update(&agents.supervisor);
+                models.update(&agents.supervisor, &resources);
                 if let Err(error) = bar.show(faces) {
                     eprintln!("Resource menu update failed: {error}");
                     break;

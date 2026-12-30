@@ -9,7 +9,7 @@ Tệp này mô tả FLOW hiện gồm những phần nào và các phần ghép 
 3 Đầu ra      output
 2 Khả năng    handoff_store · handoff · ask · retrieval · rewrite · exact_search · search · declarations · vietnamese · definitions · context · bench · page
               context_source
-              commit_draft · past_sessions · agent_usage
+              commit_draft · past_sessions · agent_usage · running_model
 1 Nguồn       git · git_index · git_write · git_ignore · git_conflicts · git_branches · git_history · check_log · pull_requests · exposed_secrets · changed_paths · branch_trail
               workspace · harness · runtime · machine · monitor · app_usage · transcripts · agent_protocol
 0 Nền         error · process · text
@@ -43,6 +43,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `exact_search` | 2 khả năng | Tìm từng chỗ khớp theo dòng và cột ký tự | `error`, `page`, `workspace` |
 | `page` | 2 khả năng | Con trỏ phân trang | `error`, `workspace` |
 | `agent_usage` | 2 khả năng | Tổng hợp bộ đếm và hạn mức theo nguồn đã bật | `past_sessions`, `transcripts` |
+| `running_model` | 2 khả năng | Model và effort mới nhất từ bản ghi của CLI đang chạy; chỉ Desk dùng | `transcripts` |
 | `past_sessions` | 2 khả năng | Phiên agent cũ trong bộ nhớ: lọc theo thư mục, tìm không dấu, phân trang; chỉ Desk dùng | `error`, `text`, `transcripts` |
 | `git` | 1 nguồn | Liệt kê, đọc diff và tạo/xoá worktree qua lệnh Git đã cách ly | `error`, `process`, `workspace` |
 | `git_index` | 1 nguồn | Bản sao riêng của index cho một lượt stage hoặc commit, ghép vào index thật dưới khoá của Git; chỉ Desk dùng | `error`, `git`, `process` |

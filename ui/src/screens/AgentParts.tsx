@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ButtonHTMLAttributes } from "react";
-import { isCloudProvider, providerLabel, runningTime } from "../agentText";
+import { isCloudProvider, providerLabel, runningTime, sessionModel, sessionModelTip } from "../agentText";
 import { hasMoved, trailText } from "../branchTrail";
 import type { AgentFamily, BranchStatus } from "../core";
 import { count, exactTime, shortAge } from "../format";
@@ -33,7 +33,7 @@ export const AgentFace = ({ session }: { session: ShownAgent }) => (
 );
 
 export function agentTip(session: ShownAgent): string {
-  return [STATES[session.state].name, session.question, session.source_reason, session.invalid_hook_lines ? t("countHookLinesAreBrokenOr", { count: session.invalid_hook_lines }) : undefined, session.state === "failed" && (session.error ?? t("exitCodeCode", { code: session.exit_code! })), providerLabel(session.provider)].filter(Boolean).join("\n");
+  return [STATES[session.state].name, sessionModelTip(session), session.question, session.source_reason, session.invalid_hook_lines ? t("countHookLinesAreBrokenOr", { count: session.invalid_hook_lines }) : undefined, session.state === "failed" && (session.error ?? t("exitCodeCode", { code: session.exit_code! })), providerLabel(session.provider)].filter(Boolean).join("\n");
 }
 
 export function ProviderMark({ provider }: { provider: string }) {
@@ -42,6 +42,17 @@ export function ProviderMark({ provider }: { provider: string }) {
   return (
     <span className="ag-provider" role="img" aria-label={label} data-tip={label} data-cloud={cloud || undefined}>
       {cloud ? <CloudIcon /> : <MachineIcon />}
+    </span>
+  );
+}
+
+export function SessionModel({ session }: { session: ShownAgent }) {
+  const tip = sessionModelTip(session);
+  if (!tip) return null;
+  return (
+    <span className="ag-model" data-tip={tip} data-requested={!session.selection?.confirmed || undefined}>
+      <bdi>{sessionModel(session)}</bdi>
+      {session.selection_error && <StatusIcon state="failed" />}
     </span>
   );
 }

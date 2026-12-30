@@ -364,6 +364,9 @@
 .ag-provider { display: inline-flex; flex: none; align-items: center; color: var(--fl-muted); }
 .ag-provider svg { width: 14px; height: 14px; }
 .ws-bar .ag-provider svg { width: 16px; height: 16px; }
+.ag-model { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 0; font-size: 12.5px; }
+.ag-model bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-model[data-requested] { color: var(--fl-muted); }
 .ws-context-error { position: fixed; z-index: 1000; left: 16px; bottom: 16px; max-width: min(520px, calc(100vw - 32px)); padding: 10px 14px; border: 1px solid var(--fl-fail); border-radius: 10px; color: var(--fl-fail); background: var(--fl-surface); box-shadow: var(--fl-raised); overflow-wrap: anywhere; }
 .ws-launch-options { display: contents; }
 .ws-launch-notice { min-width: 0; overflow-wrap: anywhere; }

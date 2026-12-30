@@ -159,6 +159,7 @@ export interface AgentSession {
   archive: WorktreeCommand | null;
   agent_session_id: string | null;
   selection?: { model: string | null; effort: string | null; speed: AgentSpeed; permission: Permission | null; confirmed: boolean };
+  selection_error?: string | null;
   resumed_from: string | null;
   resumed_title: string | null;
 }

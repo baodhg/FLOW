@@ -1,4 +1,4 @@
-import type { RecoveryAdvice } from "./core";
+import type { AgentSession, RecoveryAdvice } from "./core";
 import { t } from "./language.ts";
 
 const LOCAL = ["local", "tại máy"];
@@ -16,6 +16,17 @@ export function runningTime(seconds: number): string {
 export const isCloudProvider = (provider: string): boolean => !LOCAL.includes(provider.trim().toLocaleLowerCase("vi"));
 
 export const providerLabel = (provider: string): string => (isCloudProvider(provider) ? t("sendsCodeToProvider", { provider }) : t("runsOnThisMachine"));
+
+type Selected = Pick<AgentSession, "selection" | "selection_error">;
+
+export const sessionModel = ({ selection }: Selected): string | undefined => [selection?.model, selection?.effort].filter(Boolean).join(" · ") || undefined;
+
+export function sessionModelTip(session: Selected): string | undefined {
+  const model = sessionModel(session);
+  const known = model && t(session.selection?.confirmed ? "modelInUse" : "modelRequestedAtLaunch", { model });
+  const problem = session.selection_error && t("cannotReadTheLatestModel", { reason: session.selection_error });
+  return [known, problem].filter(Boolean).join("\n") || undefined;
+}
 
 export const agentNote = ({ program_found }: { program_found: boolean }): string | undefined => (program_found ? undefined : t("programNotFoundInPath"));
 

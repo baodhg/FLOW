@@ -462,14 +462,15 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentList.permission` | như `agent_permission` | Quyền chung của mọi agent |
 | `AgentList.path_error` | `ErrorBody` hoặc null | Lý do không lấy được `PATH` của shell đăng nhập; khác null thì đang dùng `PATH` hiện có |
 | `AgentInfo.speed` | chuỗi | Tốc độ đang lưu, mặc định inherit |
-| `Selection.model` | chuỗi hoặc null | Model yêu cầu sau khi lọc cờ |
-| `Selection.effort` | chuỗi hoặc null | Mức suy luận yêu cầu |
+| `Selection.model` | chuỗi hoặc null | Model yêu cầu sau khi lọc cờ. Khi `confirmed` là true thì là model agent đang dùng |
+| `Selection.effort` | chuỗi hoặc null | Mức suy luận yêu cầu. Khi `confirmed` là true thì là mức đang dùng, null khi agent để tự động hoặc chưa báo |
 | `Selection.speed` | chuỗi | Lựa chọn tốc độ của Desk khi dựng lệnh |
 | `Selection.permission` | chuỗi hoặc null | Mức quyền do Desk đặt, null khi dùng cờ riêng hoặc thiếu adapter |
-| `Selection.confirmed` | boolean | Đã có xác nhận từ agent hay chưa |
+| `Selection.confirmed` | boolean | Model và effort đã đọc được từ bản ghi của chính agent hay chưa. Không xác nhận speed và permission |
 | `AgentDefinition.speed` | `inherit`, `standard`, `fast` | Theo mặc định CLI, yêu cầu tốc độ thường hoặc yêu cầu Fast có thể tốn thêm phí. Khi lưu thiếu speed, giữ lựa chọn cũ trừ Fast khi đổi đích hoặc tham số |
 | `AgentInfo.selection_error` | chuỗi hoặc null | Lý do lựa chọn lưu không dùng được với danh mục hiện tại |
-| `AgentSessionInfo.selection` | đối tượng | Lựa chọn lúc dựng lệnh gồm model, effort, speed, permission và confirmed. Quyền null khi cờ riêng quyết định. PTY không xác nhận nên confirmed là false, kể cả phiên đang chờ setup |
+| `AgentSessionInfo.selection` | đối tượng | Lựa chọn lúc dựng lệnh gồm model, effort, speed, permission và confirmed. Quyền null khi cờ riêng quyết định. Model và effort đổi theo agent khi người dùng đổi trong terminal; trước đó, kể cả lúc chờ setup, confirmed là false |
+| `AgentSessionInfo.selection_error` | chuỗi hoặc null | Lý do không đọc được model mới nhất từ bản ghi của agent; `selection` giữ giá trị gần nhất |
 | `AgentSessionInfo.id` | số nguyên | Mã phiên do bộ giám sát agent của Desk cấp, độc lập với mã phiên gốc của CLI |
 | `AgentSessionInfo.name` | chuỗi | Tên phiên |
 | `AgentSessionInfo.provider` | chuỗi | Nhà cung cấp hiện trên giao diện |

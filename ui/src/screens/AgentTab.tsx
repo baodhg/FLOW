@@ -6,7 +6,7 @@ import type { BranchStatus } from "../core";
 import { count } from "../format";
 import { AgentBrandIcon, SwapIcon, Button, CloseIcon, DiffIcon, IconButton, SendIcon, StatusIcon, StopIcon, TerminalIcon, TrashIcon, UndoIcon } from "../kit";
 import { commandName, commandText, commandsOf } from "../worktreeCommands";
-import { AgentState, AgentTime, BranchTrail, ProviderMark, stateName } from "./AgentParts";
+import { AgentState, AgentTime, BranchTrail, ProviderMark, SessionModel, stateName } from "./AgentParts";
 import { AttachSelection } from "./AttachSelection";
 import { CommandState } from "./CommandTab";
 import { OutputMirror } from "./OutputMirror";
@@ -84,6 +84,7 @@ export function AgentTab({ handoff, session, trail, branch, terminal, setup, isC
         </span>
         <AgentBrandIcon family={session.family} size={16} />
         <ProviderMark provider={session.provider} />
+        <SessionModel session={session} />
         <BranchTrail status={trail} branch={branch} />
         {commandsOf(session).map((command) => (
           <button key={command.kind} type="button" className="ws-setup-chip" aria-label={t("openKindTerminalCommand", { kind: commandName(command.kind), command: commandText(command) })} data-tip={`${commandName(command.kind)} ${commandText(command)}`} onClick={() => onCommand(command.terminal)}>

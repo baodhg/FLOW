@@ -35,6 +35,14 @@ impl Profile {
             speed: selection.speed,
         }
     }
+
+    pub fn running(&self, model: Option<&str>, effort: Option<&str>) -> Self {
+        Self {
+            model: model.map(str::to_owned),
+            effort: effort.map(str::to_owned),
+            ..self.clone()
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
