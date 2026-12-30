@@ -73,7 +73,7 @@ Lõi và CLI là một crate, một binary. Tầng giao diện chịu trách nhi
 ## Các tầng của Desk
 
 ```
-5 Giao diện   commands · git_actions · handoffs · window · menu_bar · monitor · panel
+5 Giao diện   commands · companion · git_actions · handoffs · window · menu_bar · monitor · panel
 4 Điều phối   agent_runtime · ask · updates
 3 Phiên       agents · branches · inbox · places
 2 Agent       agent_launch · agent_hooks · agent_sandbox · agent_mcp_config · codex_stdio · mcp_delivery · mcp_servers · session_host · session_impact
@@ -98,6 +98,7 @@ Mỗi trạng thái dùng chung có một module giữ, module khác chỉ đọ
 | `flow-terminal` | PTY, nhóm tiến trình và trình canh | Không có |
 | `flow-desk` | IPC Tauri và điều phối vòng đời phiên | `flow-local`, `flow-terminal`, `flow-quit` trên macOS |
 | `flow-quit` | Xử lý yêu cầu thoát của macOS | Không có |
+| `flow-web` | Đưa trang của Desk ra trình duyệt khi phát triển, không nằm trong app phát hành | `flow-desk` |
 
 Bài kiểm tra trong `tests/docs.rs` đọc tên gói qua Cargo để nhận ra cả phụ thuộc đổi bí danh. Lõi và Terminal không phụ thuộc trực tiếp vào nhau, Desk hay Tauri.
 
@@ -175,6 +176,14 @@ Một chương trình có thể hỗ trợ một hoặc cả hai luồng sau. M�
 - Khi người dùng mở Lịch sử, `transcripts` giải mã từng dòng thành các `ConversationEvent`. Chỉ khối văn bản được nhận diện mới trở thành lời nói. Sự kiện gọi công cụ, kết quả và suy luận không mang nội dung. `Conversation` đếm phần ẩn, ghép câu trả lời liền nhau, che bí mật trong văn bản, tiêu đề và tên nhánh trước khi tìm kiếm và phân trang.
 
 Khi thêm nguồn, kiểm tra quyền theo [ADR-0016](../decisions/ADR-0016-desk-agent-companions.md). Với nguồn trực tiếp, ánh xạ các hoạt động và kiểm tra ưu tiên của tiến trình trong `desk/tests/agents.rs`. Với nguồn lịch sử, khai báo nguồn, bộ đọc thông tin đầu phiên và bộ giải mã sự kiện. Đối chiếu số lượt, số mục ẩn và kết quả tìm kiếm trong `tests/past_sessions.rs`. Không chuyển hội thoại sang MCP hoặc dùng lịch sử để tự phát lại hoạt động trực tiếp.
+
+### Bản web khi phát triển
+
+`ui/web.mjs` gộp giao diện bằng cùng cấu hình với app (`ui/bundle.mjs`), dựng crate `web/` rồi chạy nó. `flow-web` dựng Desk bằng `flow_desk::assemble` với Tauri thật, giữ cửa sổ `main` ẩn và chỉ hiện khi macOS cần hỏi.
+
+- Lệnh: `ui/web/bridge.ts` đặt `window.__TAURI__` nên giao diện không biết mình ở trình duyệt. Mỗi lệnh là một POST có mã số; lõi trả lời POST ngay, rồi gửi kết quả qua luồng.
+- Luồng: một kết nối duy nhất chở kết quả lệnh, tin của mọi kênh và tín hiệu tải lại. Mỗi khung có loại, mã số, thứ tự và nội dung. Một kết nối cho tất cả vì trình duyệt giới hạn số kết nối tới một nguồn.
+- Vòng đời: trang mới nối vào thì lõi làm như khi cửa sổ tải lại trang. Mất trang quá 5 giây thì lõi làm như khi cửa sổ chính đóng. `ui/web.mjs` dừng thì stdin của lõi đóng và Desk thoát theo đường thoát thường.
 
 ### Terminal và vòng đời tiến trình
 

@@ -42,7 +42,7 @@ FLOW chỉ dùng phần suy nghĩ để đếm token bằng `/tokenize` trên c�
 
 ## Điều kiện cho giao diện trong trình duyệt
 
-Áp dụng cho REQ-021 và REQ-022, chưa có trong mã. Nghe ở loopback là chưa đủ: một trang web lạ đang mở trong cùng trình duyệt vẫn có thể gọi vào cổng trên máy.
+Áp dụng cho REQ-021 và REQ-022, chưa có trong mã, và cho [bản web khi phát triển](#bản-web-khi-phát-triển). Nghe ở loopback là chưa đủ: một trang web lạ đang mở trong cùng trình duyệt vẫn có thể gọi vào cổng trên máy.
 
 - Chỉ nghe ở `127.0.0.1`. Không có tham số để nghe ở địa chỉ khác.
 - Từ chối yêu cầu có `Host` khác đúng địa chỉ và cổng đang nghe, để chặn DNS rebinding.
@@ -52,6 +52,20 @@ FLOW chỉ dùng phần suy nghĩ để đếm token bằng `/tokenize` trên c�
 - Nội dung repo và đầu ra của model hiện như văn bản, không bao giờ như HTML.
 - Chính sách nội dung của trang chặn mọi nguồn ngoài binary, và trang không cho nhúng vào khung của trang khác.
 - Có test cho từng điều kiện, gồm yêu cầu giả làm trang lạ.
+
+### Bản web khi phát triển
+
+Theo [ADR-0030](../decisions/ADR-0030-desk-in-browser-for-development.md), `npm run web` mở Desk trong trình duyệt. Trang này chạy được lệnh của người dùng, nên cổng phải chặt hơn một trang chỉ đọc.
+
+- `web/src/server.rs` chỉ nghe ở `127.0.0.1`. Không có tham số đổi địa chỉ.
+- Mọi yêu cầu phải có đúng một `Host` bằng địa chỉ và cổng đang nghe, kể cả khi chỉ tải trang. Mọi lệnh còn phải có `Origin` của chính trang và mã phiên trong header `X-Flow-Session`; thiếu `Origin` cũng bị từ chối. Không gửi header CORS, không dùng cookie.
+- Mã trong phần `#` của địa chỉ chỉ dùng được một lần để đổi lấy mã phiên, vì địa chỉ nằm lại trong lịch sử trình duyệt mà agent đọc được. Trang giữ mã phiên trong `window.name`, không ghi vào kho lưu của trình duyệt. Lệnh `npm run web` truyền các mã cho lõi qua stdin, không qua tham số hay biến môi trường.
+- Lệnh từ trang đi qua `on_message` của Tauri với nhãn cửa sổ `main`, nên vẫn chịu danh sách quyền ở `desk/capabilities/main.json`. Bảng tài nguyên không gọi được qua cổng này.
+- Hộp xác nhận và hộp chọn thư mục là hộp thoại macOS do lõi mở.
+- Trang dùng chính sách nội dung của `desk/tauri.conf.json`; chỉ nơi gọi lệnh đổi từ `ipc://localhost` thành chính nguồn của trang.
+- Tệp trang chỉ đọc trong `target/web-ui`; đường dẫn có `..` bị từ chối.
+- Phần đầu của yêu cầu tối đa 16 KiB, phần thân tối đa 64 MiB.
+- `web/tests/server.rs` giả làm trang lạ, tên miền trỏ về máy này, thiếu mã, sai mã và dùng lại mã. `tests/docs.rs` kiểm `flow-desk` không phụ thuộc `flow-web`.
 
 ## Điều kiện cho mốc M4
 
