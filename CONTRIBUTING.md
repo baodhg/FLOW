@@ -39,15 +39,16 @@ Pick the form that fits. You only describe the problem; a maintainer sets the la
 
 ### From report to ready
 
-Every new issue starts with `needs-triage`. A maintainer replaces it with one of these:
+An open issue has exactly one state label. Adding another one replaces it.
 
 | Label | Meaning |
 |---|---|
+| `needs-triage` | New, not looked at by a maintainer yet |
 | `needs-info` | The reporter was asked a question |
 | `needs-decision` | The approach or the requirement is not agreed yet |
 | `ready` | Anyone can start |
 
-An issue is `ready` when it has a type, one `area:` label, one `priority:` label, no open question, and a "Done when" list in its body. A new capability also needs an agreed requirement in the [registry](docs/requirements/registry.yaml). Each criterion says how to check it, and a behaviour change has at least one failure case:
+An issue is `ready` when it has a type, one `area:` label, one `priority:` label, no open question, and a "Done when" list in its body. A new capability also needs an agreed requirement in the [registry](docs/requirements/registry.yaml). Each criterion says how to check it, and a `Bug` or `Feature` has at least one marked `(failure case)`:
 
 ```markdown
 ### Done when
@@ -58,11 +59,30 @@ An issue is `ready` when it has a type, one `area:` label, one `priority:` label
       Check: `flow-local search x --repo /missing` exits with a non-zero status
 ```
 
+A workflow checks these points, except the open question and the requirement. If one is missing it takes `ready` away and says why.
+
+### Other labels
+
+| Label | Use it when |
+|---|---|
+| `area: core`, `area: desk`, `area: mcp`, `area: docs` | Always, exactly one, before `ready` |
+| `priority: high`, `priority: medium`, `priority: low` | Always, exactly one, before `ready` |
+| `platform: macos`, `platform: linux`, `platform: windows` | The problem happens on that system only |
+| `source: ai-review` | An AI tool found it by reading the code |
+| `good first issue` | It is `ready`, small, and names the files to change |
+| `help wanted` | It is `ready` and no maintainer plans to do it soon |
+| `type: performance` | It is about speed, memory or size; the issue contains a measurement |
+| `benchmark` | It needs numbers from real machines or models |
+| `accessibility` | It blocks someone who uses a keyboard, a screen reader or larger text |
+| `rfc` | It is a design proposal; it stays on `needs-decision` until agreed |
+
+Results from `flow-local bench` on your machine go to [Local AI & Benchmarks](https://github.com/baodhg/FLOW/discussions/categories/local-ai-benchmarks), and early ideas to [Ideas](https://github.com/baodhg/FLOW/discussions/categories/ideas).
+
 Do not edit the criteria to match code you have already written. Comment, and let a maintainer change them.
 
 ### Closing needs proof
 
-A workflow checks every closed issue and reopens it when the proof is missing.
+A workflow checks every closed issue and reopens it when the proof is missing. The proof must name every criterion, such as `AC-1`. CI checks the same for a pull request that closes an issue, so you find out before the merge. After editing only the description, re-run the failed check.
 
 | Close as | Proof |
 |---|---|
@@ -76,7 +96,7 @@ An issue is never closed only because it is old. One that still lacks the reques
 
 ### Issues written by AI tools
 
-Issues created through the API or the GitHub MCP server skip the forms, so the tool must follow the same rules:
+Issues created through the API or the GitHub MCP server skip the forms, so the tool must follow the same rules. A workflow comments on any issue whose type or required sections are missing.
 
 1. Read the code at one commit and record that commit. Report only what you can point to.
 2. Search open and closed issues first. If the problem is already there, comment instead.
@@ -115,7 +135,7 @@ On Linux, or without Node.js, check the local core and terminal crates. CI runs 
 cargo fmt --all --check
 cargo clippy --locked -p flow-local -p flow-terminal --all-targets -- -D warnings
 cargo test --locked -p flow-local -p flow-terminal
-node --test .github/scripts/issue_closure.test.mjs
+node --test .github/scripts/*.test.mjs
 ```
 
 ### The desktop app

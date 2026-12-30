@@ -2,30 +2,16 @@ name: issues
 
 on:
   issues:
-    types: [opened, closed]
+    types: [opened, edited, labeled, unlabeled, typed, untyped, closed, reopened]
 
 permissions: {}
 
 concurrency:
-  group: issue-${{ github.event.issue.number }}-${{ github.event.action }}
+  group: issue-${{ github.event.issue.number }}
   cancel-in-progress: false
 
 jobs:
-  triage:
-    if: github.event.action == 'opened'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      issues: write
-    steps:
-      - run: gh issue edit "$NUMBER" --repo "$REPOSITORY" --add-label needs-triage --remove-label ready
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NUMBER: ${{ github.event.issue.number }}
-          REPOSITORY: ${{ github.repository }}
-
-  closure:
-    if: github.event.action == 'closed'
+  rules:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -36,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: node .github/scripts/issue_closure.mjs "$REPOSITORY" "$NUMBER" --apply
+      - run: node .github/scripts/issue_sync.mjs issue "$REPOSITORY" "$NUMBER" --apply
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.issue.number }}

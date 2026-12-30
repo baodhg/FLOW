@@ -20,7 +20,10 @@ Người dùng chốt:
 
 Cách làm:
 
-- Issue mới luôn có `needs-triage` và không có `ready`. Người giữ repo phân loại, viết tiêu chí rồi mới gắn `ready`.
+- Issue đang mở có đúng một nhãn trạng thái. Issue mới luôn ở `needs-triage`; người giữ repo phân loại, viết tiêu chí rồi mới gắn `ready`.
+- Quy ước nào máy kiểm được thì workflow phải kiểm: mục bắt buộc của mẫu, điều kiện `ready`, và tiêu chí được nhắc trong minh chứng. Người dùng yêu cầu ngày 2026-12-30: những gì đã tự đặt phải được dùng triệt để.
+- Danh sách mục bắt buộc đọc từ chính tệp mẫu, không chép sang mã.
+- PR đóng issue mà thiếu mục kiểm hoặc sót tiêu chí thì CI đỏ trước khi merge.
 - Workflow `issues` kiểm mỗi lần đóng, thiếu minh chứng thì mở lại và nói thiếu gì. Quy tắc từng lý do đóng ở [CONTRIBUTING.md](../../CONTRIBUTING.md).
 - Minh chứng có trước lần mở lại gần nhất không còn được tính.
 - Loại việc ghi bằng Type của GitHub. Khu vực và mức ưu tiên ghi bằng nhãn. Không chép metadata vào thân issue.
@@ -28,6 +31,6 @@ Cách làm:
 
 ## Hệ quả
 
-- Workflow chỉ kiểm được hình thức: có PR đã merge kèm mục kiểm, hoặc có bình luận dẫn tới thứ kiểm lại được. Minh chứng có đúng hay không vẫn do người giữ repo chịu trách nhiệm.
-- Công cụ AI dùng tài khoản của người giữ repo thì GitHub không phân biệt được với chính người đó. Quy tắc cấm AI tự gắn `ready` và tự đóng issue vì vậy chỉ là quy ước.
+- Workflow chỉ kiểm được hình thức. Nó không biết câu hỏi mở đã được trả lời chưa, hay tính năng đã có yêu cầu được chốt chưa. Minh chứng có đúng hay không vẫn do người giữ repo chịu trách nhiệm.
+- Công cụ AI dùng tài khoản của người giữ repo thì GitHub không phân biệt được với chính người đó. Workflow gỡ `ready` nếu nhãn được gắn trong phút đầu sau khi tạo; ngoài ra, quy tắc cấm AI tự gắn `ready` và tự đóng issue chỉ là quy ước.
 - Workflow chạy trên GitHub với quyền ghi issue, không thuộc sản phẩm và không đổi điều FLOW gửi ra ngoài máy.

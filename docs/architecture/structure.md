@@ -760,9 +760,13 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `.github/ISSUE_TEMPLATE/feature_request.yml` | Mẫu đề xuất tính năng |
 | `.github/ISSUE_TEMPLATE/review_finding.yml` | Mẫu cho phát hiện do công cụ AI soát mã |
 | `.github/ISSUE_TEMPLATE/config.yml` | Dẫn câu hỏi sang Discussions, báo lỗ hổng sang kênh riêng |
-| `.github/scripts/issue_closure.mjs` | Kiểm minh chứng khi issue được đóng, thiếu thì mở lại |
-| `.github/scripts/issue_closure.test.mjs` | Test quy tắc đóng issue |
-| `.github/workflows/issues.yml` | Gắn nhãn chờ phân loại cho issue mới và kiểm minh chứng khi đóng |
+| `.github/scripts/issue_closure.mjs` | Quy tắc minh chứng khi đóng issue và khi PR đóng issue |
+| `.github/scripts/issue_closure.test.mjs` | Test quy tắc minh chứng |
+| `.github/scripts/issue_intake.mjs` | Quy tắc mục bắt buộc, nhãn trạng thái và điều kiện `ready` |
+| `.github/scripts/issue_intake.test.mjs` | Test quy tắc nhận issue, đọc các mẫu thật |
+| `.github/scripts/issue_sync.mjs` | Đọc issue hoặc PR từ GitHub rồi áp quy tắc; không có `--apply` thì chỉ in |
+| `.github/scripts/issue_text.mjs` | Tách mục và tiêu chí từ thân issue |
+| `.github/workflows/issues.yml` | Áp quy tắc mỗi khi issue được tạo, sửa, đổi nhãn, đóng hoặc mở lại |
 
 ## Đặt tệp mới ở đâu
 
