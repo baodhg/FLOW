@@ -231,16 +231,16 @@ Thử một lượt trên Apple M6, macOS 27.3 arm64, bản debug, thư mục nh
 |---|---|---|---|---|
 | Claude Code 2.1.358 | Tương tác, hỏi trước khi làm | FLOW không nhấn Enter, báo agent chưa hiện nội dung dán, giữ bản nháp | Dán đủ, người dùng nhấn Enter | Trả lời đúng |
 | Antigravity CLI 1.6.5 | Tương tác | Như trên | Dán đủ, người dùng nhấn Enter | Trả lời đúng |
-| Codex CLI 0.180.0 | Tương tác | Như trên | Dán đủ, người dùng nhấn Enter | Bị chặn: tài khoản hết hạn mức |
-| Codex CLI 0.180.0 | Cầu nối của FLOW | Desk hỏi trước khi mở, người dùng bấm bắt đầu | FLOW tự gửi và báo đã gửi | Bị chặn: tài khoản hết hạn mức |
+| Codex CLI 0.180.0 | Tương tác | Như trên | Dán đủ, người dùng nhấn Enter | Trả lời đúng ở lượt thử sau, bằng tài khoản còn hạn mức |
+| Codex CLI 0.180.0 | Cầu nối của FLOW | Desk hỏi trước khi mở, người dùng bấm bắt đầu | FLOW tự gửi và báo đã gửi | Trả lời đúng ở lượt thử sau, bằng tài khoản còn hạn mức |
 
-Hai dòng Codex chỉ chứng minh yêu cầu đã tới dịch vụ và lỗi được hiện ra, chưa chứng minh có câu trả lời.
+Lượt đầu, cả hai dòng Codex bị chặn vì tài khoản hết hạn mức; lỗi hiện ra trong phiên. Lượt sau chạy trên mã của `62065604`, model `gpt-6-luna`, effort `low`, phiên mới. Phiên đang mở không tự đổi sang tài khoản khác; đổi tài khoản thì phải mở phiên mới.
 
 Các trường hợp chỉ nhận một phần, đang hỏi hoặc đổi cuộc trò chuyện khi dán được giữ bằng bài kiểm tất định ở [giao việc](../../ui/src/agentWorkflow.test.ts), [nhận ra nội dung dán](../../desk/src/paste_echo.rs) và [cầu nối Codex](../../desk/tests/codex_stdio.rs). Với CLI thật chỉ quan sát được trường hợp đang hỏi.
 
 ### Khởi động lại, treo và ngủ
 
-Bốn phiên trên cùng nằm trong một tiến trình giữ phiên. Mã phiên, PID của tiến trình giữ phiên (4392) và của bốn agent (4396, 23114, 28649, 75156) giống nhau trước và sau mọi bước.
+Bốn phiên của lượt đầu cùng nằm trong một tiến trình giữ phiên. Mã phiên, PID của tiến trình giữ phiên (4392) và của bốn agent (4396, 23114, 28649, 75156) giống nhau trước và sau mọi bước của lượt đó. Hai dòng cuối bảng dùng tiến trình giữ phiên khác (67638); PID của nó và của các agent cũng không đổi.
 
 | Bước | Nội dung cũ | Việc gửi sau đó |
 |---|---|---|
@@ -248,6 +248,8 @@ Bốn phiên trên cùng nằm trong một tiến trình giữ phiên. Mã phiê
 | Mở bản native cũ, thoát, rồi mở bản native mới nhiều lần | Ảnh cửa sổ của cả hai bản hiện đủ bốn phiên | Gửi từ bản web sau bước kế tiếp, không gửi trong cửa sổ native |
 | Treo tiến trình giữ phiên 116 giây bằng SIGSTOP, rồi SIGCONT | Còn đủ | Claude trả lời đúng |
 | Cho máy ngủ thật từ 16:41:35 tới 17:17:28 | Còn đủ, trang không phải tải lại | Antigravity trả lời đúng |
+| Cho máy ngủ lần hai từ 18:10:44 tới 18:14:52 | Còn đủ, PID không đổi | Claude đã trả lời xong một giây trước khi ngủ nên lượt này không chứng minh việc ngủ giữa câu trả lời |
+| Thoát bản native lúc 18:44:11 khi Codex đang trả lời qua cầu nối | Codex viết xong lúc 18:44:30 khi không có Desk nào chạy; mở lại thì đọc được đủ 934 từ | Codex nhớ câu trước, trả lời đúng; gửi từ mẫu giao việc trong cửa sổ native |
 
 Trong gần 36 phút ngủ, macOS tự thức hai lần, mỗi lần dưới 15 giây, nên quãng ngủ liền dài nhất khoảng 15 phút. Một shell in số thứ tự mỗi 5 giây chạy tiếp đúng số kế tiếp, không sót hay lặp.
 
@@ -274,4 +276,5 @@ Bản 0.2.0 chưa có tiến trình giữ phiên nên không có phiên để nh
 ### Chưa rõ và chưa thử
 
 - Hai lần tab đang chọn đổi sang một phiên Codex khi không có thao tác thử nào. Người dùng cũng đang dùng máy, chưa lặp lại được và chưa rõ nguyên nhân.
-- Chưa thử: câu trả lời của Codex khi còn hạn mức, agent đang trả lời đúng lúc máy ngủ, ngủ nhiều giờ hoặc qua đêm, đăng xuất, gửi việc trong cửa sổ native.
+- Trong cửa sổ native, việc gửi qua cầu nối Codex đã thử trọn lượt. Với phiên tương tác mới thử tới bước dán chữ, chưa nhấn Enter.
+- Chưa thử: agent đang trả lời đúng lúc máy ngủ, ngủ nhiều giờ hoặc qua đêm, đăng xuất.
