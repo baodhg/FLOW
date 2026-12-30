@@ -754,6 +754,59 @@ fn hỏi_trước_khi_mở_thì_terminal_vào_đúng_tiến_trình_đã_hỏi() 
 }
 
 #[test]
+fn desk_khác_nhận_mất_tiến_trình_vừa_khởi_chạy_thì_khởi_chạy_tiến_trình_khác() -> TestResult {
+    let folder = tempdir()?;
+    let taken = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let others = std::sync::Arc::clone(&taken);
+    let supervisor = Supervisor::hosted_by(folder.path().join("hosts"), move |socket| {
+        let host = helper("tiến_trình_giữ_phiên_thử_nghiệm", "FLOW_TERMINAL_IS_HOST")?
+            .env("FLOW_SESSION_HOST_SOCKET", socket)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .spawn()?;
+        let mut others = others.lock().unwrap_or_else(|error| error.into_inner());
+        if others.is_empty() {
+            wait_until("host ready", || socket.exists());
+            let mut other = UnixStream::connect(socket)?;
+            ask(&mut other, r#"{"do":"claim","version":1}"#)?;
+            others.push(other);
+        }
+        Ok(Box::new(host))
+    });
+    let terminal = shell(&supervisor, &folder)?;
+    terminal.write_all(b"echo mine-''too\n")?;
+    terminal.read_until(b"mine-too", WAIT)?;
+    assert_eq!(sockets(folder.path()).len(), 2);
+    Ok(())
+}
+
+#[test]
+fn hai_tiến_trình_có_terminal_trùng_mã_thì_báo_ra_chứ_không_đè_lặng_lẽ() -> TestResult {
+    let folder = tempdir()?;
+    let id = reserve_id();
+    let desks = [hosted(folder.path())?, hosted(folder.path())?];
+    for desk in &desks {
+        desk.open(
+            TerminalConfig::new(folder.path())
+                .shell("/bin/sh")
+                .reserved(id),
+        )?;
+    }
+    for desk in &desks {
+        desk.leave()?;
+    }
+    let next = hosted(folder.path())?;
+    let adopted = next.adopt()?;
+    assert_eq!(adopted.terminals.len(), 1);
+    let [failure] = &adopted.failures[..] else {
+        return Err("the second terminal was dropped silently".into());
+    };
+    assert!(failure.to_string().contains(&id.to_string()), "{failure}");
+    next.close_all()?;
+    Ok(())
+}
+
+#[test]
 fn không_chạy_được_tiến_trình_giữ_phiên_thì_nêu_nguyên_nhân() -> TestResult {
     let folder = tempdir()?;
     let long = Supervisor::hosted(

@@ -23,6 +23,7 @@ use session::{OutputBuffer, Session};
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fmt::{Display, Formatter};
+use std::hash::{BuildHasher, RandomState};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -34,12 +35,14 @@ use wire::{Listed, Request, write_environment};
 
 const WRITTEN_AT_ONCE: usize = 1024 * 1024;
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
+const IDS_APART: u64 = 1_000_000;
 
 static NEXT_ID: LazyLock<AtomicU64> = LazyLock::new(|| {
     let since = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
-    AtomicU64::new(since.as_micros() as u64)
+    let apart = RandomState::new().hash_one(std::process::id()) % IDS_APART;
+    AtomicU64::new(since.as_micros() as u64 + apart)
 });
 static OPENING_PTY: Mutex<()> = Mutex::new(());
 

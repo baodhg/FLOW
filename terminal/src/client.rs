@@ -24,6 +24,7 @@ const OWNER_ONLY: u32 = 0o700;
 const READY_WITHIN: Duration = Duration::from_secs(15);
 const MAX_IDLE: usize = 32;
 const MAX_TERMINALS: usize = 40;
+const LAUNCHES: usize = 5;
 const TRIED_AGAIN_AFTER: Duration = Duration::from_millis(20);
 const NAME_CHARACTERS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 
@@ -167,6 +168,14 @@ impl HostPlace {
                     let client = Arc::new(client);
                     held.clients.push(Arc::clone(&client));
                     for listed in listed {
+                        if held.slots.contains_key(&listed.id) {
+                            found.failures.push(TerminalError(format!(
+                                "terminal {} also runs in another session host, so the copy in {} is not shown",
+                                listed.id,
+                                socket.display()
+                            )));
+                            continue;
+                        }
                         let slot = Slot::new(&client);
                         held.slots.insert(listed.id, slot.clone());
                         found.terminals.push((slot, listed));
@@ -198,6 +207,17 @@ impl HostPlace {
     }
 
     fn launch(&self) -> Result<Client, TerminalError> {
+        for _ in 0..LAUNCHES {
+            if let Some(client) = self.launch_once()? {
+                return Ok(client);
+            }
+        }
+        Err(TerminalError(
+            "another FLOW Desk took every session host this one started".into(),
+        ))
+    }
+
+    fn launch_once(&self) -> Result<Option<Client>, TerminalError> {
         prepare(&self.folder)?;
         let socket = self.folder.join(unique_name());
         SocketAddr::from_pathname(unready(&socket)).map_err(|error| {
@@ -224,10 +244,8 @@ impl HostPlace {
         };
         process.leave();
         match Client::claim(socket, stream)? {
-            Claim::Held(client) => Ok(client),
-            Claim::Taken => Err(TerminalError(
-                "another FLOW Desk already uses this session host".into(),
-            )),
+            Claim::Held(client) => Ok(Some(client)),
+            Claim::Taken => Ok(None),
             Claim::Version(version) => Err(TerminalError(format!(
                 "it speaks version {version}, not {VERSION}"
             ))),
