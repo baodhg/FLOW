@@ -220,3 +220,52 @@ Không có dòng, phiên hay quyền giữ nào sai. RSS và descriptor đi theo
 Hai lượt dài trước đó không dùng làm kết quả. Lượt đầu bị dừng tay ở khoảng 205 giây vì bài thử chưa giới hạn số terminal và đã giữ 310. Lượt hai chạy đủ 10 phút nhưng báo một dòng bị đếm hai lần. Bài thử khi đó đặt tên dòng theo PID, mà PID trên máy quay vòng trong vài phút, nên nhiều khả năng hai Desk trùng tên; dữ liệu lượt đó không còn để chứng minh. Từ lượt ba mỗi Desk có tên ngẫu nhiên và lỗi không xuất hiện lại.
 
 Chưa thử: tải nhiều giờ, hơn sáu Desk hoặc 144 terminal, ENFILE toàn hệ thống, tải kéo dài trên Linux.
+
+## Giao việc và vòng đời phiên với agent thật, 2026-12-30
+
+Thử một lượt trên Apple M6, macOS 27.3 arm64, bản debug, thư mục nhà và repo tạm, tài khoản đang đăng nhập, câu hỏi không chứa mã. Các phiên chạy trên mã của `0b845825`; bản native cũ là `e97cba50`. Giao việc bằng nút của Desk trong [bản web](../decisions/ADR-0030-desk-in-browser-for-development.md) trên Chrome 159.
+
+### Từ nút giao việc tới câu trả lời
+
+| Agent | Chế độ | Khi agent hỏi có tin thư mục không | Gửi việc | Kết quả |
+|---|---|---|---|---|
+| Claude Code 2.1.358 | Tương tác, hỏi trước khi làm | FLOW không nhấn Enter, báo agent chưa hiện nội dung dán, giữ bản nháp | Dán đủ, người dùng nhấn Enter | Trả lời đúng |
+| Antigravity CLI 1.6.5 | Tương tác | Như trên | Dán đủ, người dùng nhấn Enter | Trả lời đúng |
+| Codex CLI 0.180.0 | Tương tác | Như trên | Dán đủ, người dùng nhấn Enter | Bị chặn: tài khoản hết hạn mức |
+| Codex CLI 0.180.0 | Cầu nối của FLOW | Desk hỏi trước khi mở, người dùng bấm bắt đầu | FLOW tự gửi và báo đã gửi | Bị chặn: tài khoản hết hạn mức |
+
+Hai dòng Codex chỉ chứng minh yêu cầu đã tới dịch vụ và lỗi được hiện ra, chưa chứng minh có câu trả lời.
+
+Các trường hợp chỉ nhận một phần, đang hỏi hoặc đổi cuộc trò chuyện khi dán được giữ bằng bài kiểm tất định ở [giao việc](../../ui/src/agentWorkflow.test.ts), [nhận ra nội dung dán](../../desk/src/paste_echo.rs) và [cầu nối Codex](../../desk/tests/codex_stdio.rs). Với CLI thật chỉ quan sát được trường hợp đang hỏi.
+
+### Khởi động lại, treo và ngủ
+
+Bốn phiên trên cùng nằm trong một tiến trình giữ phiên. Mã phiên, PID của tiến trình giữ phiên (4392) và của bốn agent (4396, 23114, 28649, 75156) giống nhau trước và sau mọi bước.
+
+| Bước | Nội dung cũ | Việc gửi sau đó |
+|---|---|---|
+| Dừng lõi web rồi mở lại | Còn đủ | Claude và Antigravity nhớ câu trước, trả lời đúng |
+| Mở bản native cũ, thoát, rồi mở bản native mới nhiều lần | Ảnh cửa sổ của cả hai bản hiện đủ bốn phiên | Gửi từ bản web sau bước kế tiếp, không gửi trong cửa sổ native |
+| Treo tiến trình giữ phiên 116 giây bằng SIGSTOP, rồi SIGCONT | Còn đủ | Claude trả lời đúng |
+| Cho máy ngủ thật từ 16:41:35 tới 17:17:28 | Còn đủ, trang không phải tải lại | Antigravity trả lời đúng |
+
+Trong gần 36 phút ngủ, macOS tự thức hai lần, mỗi lần dưới 15 giây, nên quãng ngủ liền dài nhất khoảng 15 phút. Một shell in số thứ tự mỗi 5 giây chạy tiếp đúng số kế tiếp, không sót hay lặp.
+
+### Bản cũ và bản mới của tiến trình giữ phiên
+
+Bản A mở phiên, bản B nhận lại, rồi A nhận lại và đóng. Cả 16 cặp giữ nguyên mã phiên, PID shell và PID tiến trình giữ phiên, đọc tiếp được đầu ra và gõ được. Đóng xong thì không còn shell hay socket.
+
+| Bản | Giao thức | Giới hạn |
+|---|---:|---|
+| `d5910c4f` | 1 | Chưa có số lượt giữ, chưa có tin xác nhận mã thoát |
+| `e97cba50` | 1 | Chưa có số lượt giữ |
+| `e213a713` | 1 | Desk sau có thể phải đợi lượt đọc của Desk cũ |
+| `c4f3efff`, cùng mã với `0b845825` | 1 | |
+
+Bản 0.2.0 chưa có tiến trình giữ phiên nên không có phiên để nhận lại. Tiến trình giữ phiên không cấp số lượt giữ thì không chặn được yêu cầu trễ của Desk cũ. Chưa có giao thức phiên bản 2 thật để thử. `mọi_tin_của_phiên_bản_1_phải_đọc_được_mãi` trong [định dạng tin](../../terminal/src/wire.rs), `mọi_yêu_cầu_mang_số_lượt_giữ_và_bản_cũ_không_cấp_số_thì_không_gửi` trong [phía Desk](../../terminal/src/client.rs) và bài kiểm từ chối phiên bản lạ trong [bài thử tiến trình giữ phiên](../../terminal/tests/host.rs) chạy trong CI.
+
+### Chưa rõ và chưa thử
+
+- Khi tiến trình giữ phiên bị treo, trang mở mới hiện tab trống tên chung và không nói lý do. Hết treo thì tự hiện lại.
+- Hai lần tab đang chọn đổi sang một phiên Codex khi không có thao tác thử nào. Người dùng cũng đang dùng máy, chưa lặp lại được và chưa rõ nguyên nhân.
+- Chưa thử: câu trả lời của Codex khi còn hạn mức, agent đang trả lời đúng lúc máy ngủ, ngủ nhiều giờ hoặc qua đêm, đăng xuất, gửi việc trong cửa sổ native.
