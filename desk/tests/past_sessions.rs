@@ -616,7 +616,7 @@ fn phiên_giữ_lựa_chọn_riêng_và_tiếp_tục_kiểm_lại_fast() {
     let selection = &desk.live(&second)["selection"];
     assert_eq!(selection["model"], "opus");
     assert_eq!(selection["speed"], "standard");
-    assert_eq!(selection["confirmed"], false);
+    assert_eq!(selection["model_origin"], "requested");
     assert!(desk.recorded("claude").contains(r#"{"fastMode":false}"#));
     set("opus", "fast");
     assert!(message(&desk.resume(CLAUDE_ID).unwrap_err()).contains("fast mode"));

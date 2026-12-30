@@ -23,7 +23,7 @@ mod definition;
 pub use definition::{AgentDefinition, AgentSettings};
 mod opencode;
 mod selection;
-pub use selection::{Selection, Speed};
+pub use selection::{Origin, Selection, Speed};
 
 pub use adapter::Family;
 use adapter::{FittedArguments, InlineConfig};

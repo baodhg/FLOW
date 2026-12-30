@@ -462,15 +462,15 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentList.permission` | như `agent_permission` | Quyền chung của mọi agent |
 | `AgentList.path_error` | `ErrorBody` hoặc null | Lý do không lấy được `PATH` của shell đăng nhập; khác null thì đang dùng `PATH` hiện có |
 | `AgentInfo.speed` | chuỗi | Tốc độ đang lưu, mặc định inherit |
-| `Selection.model` | chuỗi hoặc null | Model yêu cầu sau khi lọc cờ. Khi `confirmed` là true thì là model agent đang dùng |
-| `Selection.effort` | chuỗi hoặc null | Mức suy luận yêu cầu. Khi `confirmed` là true thì là mức đang dùng, null khi agent để tự động hoặc chưa báo |
+| `Selection.model` | chuỗi hoặc null | Model của phiên; `model_origin` nói giá trị này từ đâu ra |
+| `Selection.effort` | chuỗi hoặc null | Mức suy luận của phiên; `effort_origin` nói giá trị này từ đâu ra. Null khi agent để tự động hoặc chưa báo |
 | `Selection.speed` | chuỗi | Lựa chọn tốc độ của Desk khi dựng lệnh |
 | `Selection.permission` | chuỗi hoặc null | Mức quyền do Desk đặt, null khi dùng cờ riêng hoặc thiếu adapter |
-| `Selection.confirmed` | boolean | Model và effort vừa đọc được từ bản ghi của cuộc trò chuyện hiện tại hay chưa. Không xác nhận speed và permission |
-| `Selection.last_known` | boolean | Model và effort là giá trị đọc được gần nhất nhưng hiện không xác nhận được: agent sang cuộc trò chuyện chưa có dòng model, không rõ agent đang ở cuộc trò chuyện nào, hoặc bản ghi tạm không đọc được. Không bao giờ cùng true với `confirmed`. Cả hai là false thì là model yêu cầu lúc mở |
+| `Selection.model_origin` | `requested`, `last_read`, `in_use` | `requested`: Desk yêu cầu lúc mở, chưa đọc được từ agent. `in_use`: đọc được từ bản ghi của cuộc trò chuyện hiện tại. `last_read`: đọc được trước đó nhưng hiện không xác nhận được, vì agent sang cuộc trò chuyện chưa có dòng model, không rõ agent đang ở cuộc trò chuyện nào, hoặc bản ghi tạm không đọc được |
+| `Selection.effort_origin` | như `model_origin` | Nguồn của effort, tính riêng với model. Đọc được một giá trị không xác nhận giá trị kia: đổi effort trước lượt đầu thì model vẫn là `requested`; đổi model mà agent không báo effort thì effort vẫn là `requested` |
 | `AgentDefinition.speed` | `inherit`, `standard`, `fast` | Theo mặc định CLI, yêu cầu tốc độ thường hoặc yêu cầu Fast có thể tốn thêm phí. Khi lưu thiếu speed, giữ lựa chọn cũ trừ Fast khi đổi đích hoặc tham số |
 | `AgentInfo.selection_error` | chuỗi hoặc null | Lý do lựa chọn lưu không dùng được với danh mục hiện tại |
-| `AgentSessionInfo.selection` | đối tượng | Lựa chọn lúc dựng lệnh gồm model, effort, speed, permission, confirmed và last_known. Quyền null khi cờ riêng quyết định. Model và effort đổi theo agent khi người dùng đổi trong terminal; trước đó, kể cả lúc chờ setup, confirmed là false |
+| `AgentSessionInfo.selection` | đối tượng | Lựa chọn lúc dựng lệnh gồm model, effort, nguồn của từng giá trị, speed và permission. Quyền null khi cờ riêng quyết định. Model và effort đổi theo agent khi người dùng đổi trong terminal; trước đó, kể cả lúc chờ setup, cả hai nguồn là requested |
 | `AgentSessionInfo.selection_error` | chuỗi hoặc null | Lý do không đọc được model mới nhất từ bản ghi của agent; `selection` giữ giá trị gần nhất |
 | `AgentSessionInfo.id` | số nguyên | Mã phiên do bộ giám sát agent của Desk cấp, độc lập với mã phiên gốc của CLI |
 | `AgentSessionInfo.name` | chuỗi | Tên phiên |

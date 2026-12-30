@@ -21,16 +21,25 @@ type Selected = Pick<AgentSession, "selection" | "selection_error">;
 
 export const sessionModel = ({ selection }: Selected): string | undefined => [selection?.model, selection?.effort].filter(Boolean).join(" · ") || undefined;
 
-const modelText = (selection: AgentSession["selection"]) => {
-  if (selection?.confirmed) return "modelInUse";
-  return selection?.last_known ? "modelLastRead" : "modelRequestedAtLaunch";
-};
+const MODEL_TEXT = { in_use: "modelInUse", last_read: "modelLastRead", requested: "modelRequestedAtLaunch" } as const;
+const EFFORT_TEXT = { in_use: "effortInUse", last_read: "effortLastRead", requested: "effortRequestedAtLaunch" } as const;
+
+function originText(session: Selected): string[] {
+  const { selection } = session;
+  if (!selection) return [];
+  const { model, effort, model_origin, effort_origin } = selection;
+  if (model && (!effort || model_origin === effort_origin)) return [t(MODEL_TEXT[model_origin], { model: sessionModel(session) ?? model })];
+  return [model && t(MODEL_TEXT[model_origin], { model }), effort && t(EFFORT_TEXT[effort_origin], { effort })].filter((line): line is string => Boolean(line));
+}
+
+export function isModelInUse({ selection }: Selected): boolean {
+  if (!selection) return false;
+  return (!selection.model || selection.model_origin === "in_use") && (!selection.effort || selection.effort_origin === "in_use");
+}
 
 export function sessionModelTip(session: Selected): string | undefined {
-  const model = sessionModel(session);
-  const known = model && t(modelText(session.selection), { model });
   const problem = session.selection_error && t("cannotReadTheLatestModel", { reason: session.selection_error });
-  return [known, problem].filter(Boolean).join("\n") || undefined;
+  return [...originText(session), problem].filter(Boolean).join("\n") || undefined;
 }
 
 export const agentNote = ({ program_found }: { program_found: boolean }): string | undefined => (program_found ? undefined : t("programNotFoundInPath"));

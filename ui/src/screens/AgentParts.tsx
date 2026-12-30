@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ButtonHTMLAttributes } from "react";
-import { isCloudProvider, providerLabel, runningTime, sessionModel, sessionModelTip } from "../agentText";
+import { isCloudProvider, isModelInUse, providerLabel, runningTime, sessionModel, sessionModelTip } from "../agentText";
 import { hasMoved, trailText } from "../branchTrail";
 import type { AgentFamily, BranchStatus } from "../core";
 import { count, exactTime, shortAge } from "../format";
@@ -50,7 +50,7 @@ export function SessionModel({ session }: { session: ShownAgent }) {
   const tip = sessionModelTip(session);
   if (!tip) return null;
   return (
-    <span className="ag-model" data-tip={tip} data-requested={!session.selection?.confirmed || undefined}>
+    <span className="ag-model" data-tip={tip} data-requested={!isModelInUse(session) || undefined}>
       <bdi>{sessionModel(session)}</bdi>
       {session.selection_error && <StatusIcon state="failed" />}
     </span>

@@ -25,6 +25,29 @@ pub enum RecordKind {
 pub struct RunningModel {
     pub model: Option<String>,
     pub effort: Option<String>,
+    pub is_effort_read: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChosenEffort {
+    level: String,
+    is_read: bool,
+}
+
+impl ChosenEffort {
+    pub fn requested(level: String) -> Self {
+        Self {
+            level,
+            is_read: false,
+        }
+    }
+
+    fn read(level: String) -> Self {
+        Self {
+            level,
+            is_read: true,
+        }
+    }
 }
 
 pub struct ModelRecord {
@@ -33,7 +56,7 @@ pub struct ModelRecord {
     since_ms: u64,
     cursor: Option<Cursor>,
     is_behind: bool,
-    chosen_effort: Option<String>,
+    chosen_effort: Option<ChosenEffort>,
     current: Option<RunningModel>,
 }
 
@@ -95,7 +118,7 @@ impl ModelRecord {
         kind: RecordKind,
         path: PathBuf,
         since: SystemTime,
-        chosen_effort: Option<String>,
+        chosen_effort: Option<ChosenEffort>,
     ) -> Self {
         let since = since.duration_since(UNIX_EPOCH).unwrap_or_default();
         Self {
@@ -113,8 +136,8 @@ impl ModelRecord {
         &self.path
     }
 
-    pub fn chosen_effort(&self) -> Option<&str> {
-        self.chosen_effort.as_deref()
+    pub fn chosen_effort(&self) -> Option<&ChosenEffort> {
+        self.chosen_effort.as_ref()
     }
 
     pub fn read(&mut self, limit: u64) -> io::Result<Option<&RunningModel>> {
@@ -186,15 +209,19 @@ impl ModelRecord {
         match change {
             Some(Change::Both(running)) => self.current = Some(running),
             Some(Change::Model(model, effort)) => {
-                self.chosen_effort = effort.or(self.chosen_effort.take());
+                self.chosen_effort = effort.map(ChosenEffort::read).or(self.chosen_effort.take());
+                let chosen = self.chosen_effort.as_ref();
                 self.current = Some(RunningModel {
                     model: Some(model),
-                    effort: self.chosen_effort.clone(),
+                    effort: chosen.map(|effort| effort.level.clone()),
+                    is_effort_read: chosen.is_some_and(|effort| effort.is_read),
                 });
             }
             Some(Change::Effort(effort)) => {
-                self.chosen_effort.clone_from(&effort);
-                self.current.get_or_insert_default().effort = effort;
+                self.chosen_effort = effort.clone().map(ChosenEffort::read);
+                let current = self.current.get_or_insert_default();
+                current.effort = effort;
+                current.is_effort_read = true;
             }
             None => {}
         }
@@ -222,6 +249,7 @@ impl Change {
         Self::Both(RunningModel {
             model: Some(model.to_owned()),
             effort: effort.map(str::to_owned),
+            is_effort_read: true,
         })
     }
 }
@@ -538,11 +566,17 @@ mod tests {
             Some((Some("Opus 5.6"), Some("low")))
         );
         let mut by_flag = Written::new(RecordKind::Claude);
-        by_flag.record.chosen_effort = Some("low".to_owned());
+        by_flag.record.chosen_effort = Some(ChosenEffort::requested("low".to_owned()));
         assert_eq!(
             by_flag.after(&to_sonnet),
             Some((Some("Sonnet 5.6"), Some("low")))
         );
+        let is_effort_read =
+            |written: &Written| written.record.current.as_ref().unwrap().is_effort_read;
+        assert!(!is_effort_read(&by_flag));
+        by_flag.after(&claude_command("Set effort level to low (saved"));
+        by_flag.after(&to_sonnet);
+        assert!(is_effort_read(&by_flag));
     }
 
     #[test]

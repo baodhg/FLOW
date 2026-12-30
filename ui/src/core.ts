@@ -133,6 +133,8 @@ export interface SessionDiff {
   missed_total: number;
 }
 
+export type SelectionOrigin = "requested" | "last_read" | "in_use";
+
 export interface AgentSession {
   codex_stdio?: boolean;
   session_diff?: boolean;
@@ -158,7 +160,7 @@ export interface AgentSession {
   setup: WorktreeCommand | null;
   archive: WorktreeCommand | null;
   agent_session_id: string | null;
-  selection?: { model: string | null; effort: string | null; speed: AgentSpeed; permission: Permission | null; confirmed: boolean; last_known: boolean };
+  selection?: { model: string | null; effort: string | null; speed: AgentSpeed; permission: Permission | null; model_origin: SelectionOrigin; effort_origin: SelectionOrigin };
   selection_error?: string | null;
   resumed_from: string | null;
   resumed_title: string | null;
