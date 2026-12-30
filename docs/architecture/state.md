@@ -55,7 +55,7 @@ Phần dưới nằm trong bộ nhớ của tiến trình giữ phiên, không p
 
 Desk và agent dùng chung một `Supervisor` của `flow-terminal`. Đóng cửa sổ chính, trang tải lại hoặc thoát Desk thì terminal và agent chạy tiếp, trang mới nối lại.
 
-Host kiểm số lượt giữ sau khi nhận đủ yêu cầu. Ghi, dừng và đóng đã qua bước kiểm được phép hoàn tất sau khi Desk khác tiếp quản. Chuyển quyền không chờ PTY đang đầy. Các lượt ghi trên cùng PTY dùng chung một khoá ghi, nên không trộn byte của hai lượt. Desk mới quan sát đầu ra và trạng thái thoát, không nhận danh sách thao tác đang chờ. Yêu cầu cũ còn thiếu dữ liệu khi chuyển quyền bị từ chối khi nhận đủ, kể cả khi đã mở kết nối trước đó. Các ca tiếp quản trong [kiểm thử host](../../terminal/tests/host.rs) kiểm cả hai phía của thời điểm nhận.
+Host kiểm số lượt giữ sau khi nhận đủ yêu cầu. Ghi, dừng và đóng đã qua bước kiểm được phép hoàn tất sau khi Desk khác tiếp quản. Chuyển quyền không chờ PTY đang đầy. Lượt đọc đầu ra đang chờ giữ quyền tối đa 300 ms mỗi lần, nên Desk mới không phải đợi hết hạn chờ của Desk cũ. Các lượt ghi trên cùng PTY dùng chung một khoá ghi, nên không trộn byte của hai lượt. Desk mới quan sát đầu ra và trạng thái thoát, không nhận danh sách thao tác đang chờ. Yêu cầu cũ còn thiếu dữ liệu khi chuyển quyền bị từ chối khi nhận đủ, kể cả khi đã mở kết nối trước đó. Các ca tiếp quản trong [kiểm thử host](../../terminal/tests/host.rs) kiểm cả hai phía của thời điểm nhận.
 
 ### Tìm kiếm, hỏi mã và lịch sử
 

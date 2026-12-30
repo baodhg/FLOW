@@ -173,3 +173,50 @@ Thử trên macOS 27.3 arm64, Chrome 159, bản debug, thư mục nhà và repo 
 - Trước khi sửa, [bài kiểm](../../web/tests/server.rs) gửi 16 MB cho một kết nối không đọc: sau 10 giây lõi vẫn chưa nhận ra trang đã ngừng.
 
 Chưa thử: tab bị trình duyệt đóng băng, máy ngủ, Safari.
+
+## Nhiều Desk tranh nhau tiến trình giữ phiên, 2026-12-30
+
+Đo trên Apple M6, macOS 27.3 arm64, bản debug, thư mục tạm. Các ứng dụng khác vẫn chạy, nên độ trễ chỉ đúng cho lượt đó. Cách chạy ở [CONTRIBUTING](../../CONTRIBUTING.md), mục Expensive tests; mã ở [bài thử tải](../../terminal/tests/load.rs).
+
+### Bài thử tải 30 giây có sẵn
+
+`cargo test --locked -p flow-terminal --test load -- --ignored --nocapture` trên `9ae993d1`, ba lượt, cả ba đạt. Mỗi lúc sáu Desk, khoảng nửa số Desk bị SIGKILL.
+
+| Lượt | Desk | Terminal | Dòng nhận đủ | Trả lời p50 | p95 | p99 |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 141 | 112 | 206.332 | 129 µs | 204 µs | 264 µs |
+| 2 | 148 | 88 | 302.120 | 132 µs | 210 µs | 279 µs |
+| 3 | 148 | 120 | 232.358 | 132 µs | 222 µs | 368 µs |
+
+### Lỗi tìm được: Desk cũ đang chờ làm Desk sau không nhận được phiên
+
+Lượt đọc đầu ra của Desk cũ giữ quyền suốt thời gian chờ, nên Desk sau phải đợi hết lượt đó: 9,8 giây trong bài kiểm lặp lại lỗi. Nay lượt chờ chia thành từng đoạn tối đa 300 ms và Desk cũ bị từ chối ngay khi có Desk mới xin nhận. [Bài kiểm](../../terminal/tests/host.rs) đỏ trước khi sửa và chạy trong CI.
+
+### Cạn descriptor và thay nhau giữ phiên
+
+Bài kiểm chạy trong CI: 10 vòng, mỗi Desk là một tiến trình con giới hạn 64 descriptor, xen kẽ SIGKILL và rời bình thường. Mã phiên, PID shell và PID tiến trình giữ phiên không đổi, các dòng đủ và đúng thứ tự, lượt ghi của Desk cũ bị từ chối. Bốn lượt chạy song song đều đạt, mỗi lượt khoảng 3,2 giây.
+
+### Tải kéo dài 10 phút
+
+`FLOW_TERMINAL_LOAD_SECONDS=600 cargo test --locked -p flow-terminal --test load -- --ignored --nocapture nhiều_desk`, sáu Desk cùng lúc, tối đa 144 terminal, lấy mẫu mỗi 50 giây. Đạt sau 607 giây.
+
+| Phần | Đo được |
+|---|---:|
+| Desk đã chạy | 2.079 |
+| Terminal đã mở, đã đóng, còn giữ | 4.385, 4.242, 143 |
+| Tiến trình giữ phiên và canh | 94–132 |
+| Tổng RSS của chúng, có tính lặp phần dùng chung | 538–794 MiB |
+| RSS của tiến trình lớn nhất | 7,2 MiB |
+| Tổng descriptor, nhiều nhất ở một tiến trình | 893–1.064, 28 |
+
+| Độ trễ | Số lần | p50 | p95 | p99 | Lớn nhất |
+|---|---:|---:|---:|---:|---:|
+| Trả lời một dòng | 843.787 | 0,09 ms | 0,22 ms | 0,95 ms | 66 ms |
+| Desk sau nhận lại phiên | 1.588 | 5,9 ms | 248 ms | 390 ms | 606 ms |
+| Hủy lượt chờ | 1.012 | 250 ms | 254 ms | 255 ms | 263 ms |
+
+Không có dòng, phiên hay quyền giữ nào sai. RSS và descriptor đi theo số tiến trình, không tăng dần qua 11 mẫu.
+
+Hai lượt dài trước đó không dùng làm kết quả. Lượt đầu bị dừng tay ở khoảng 205 giây vì bài thử chưa giới hạn số terminal và đã giữ 310. Lượt hai chạy đủ 10 phút nhưng báo một dòng bị đếm hai lần. Bài thử khi đó đặt tên dòng theo PID, mà PID trên máy quay vòng trong vài phút, nên nhiều khả năng hai Desk trùng tên; dữ liệu lượt đó không còn để chứng minh. Từ lượt ba mỗi Desk có tên ngẫu nhiên và lỗi không xuất hiện lại.
+
+Chưa thử: tải nhiều giờ, hơn sáu Desk hoặc 144 terminal, ENFILE toàn hệ thống, tải kéo dài trên Linux.

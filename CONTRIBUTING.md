@@ -138,6 +138,16 @@ cargo test --locked -p flow-local -p flow-terminal
 node --test .github/scripts/*.test.mjs
 ```
 
+### Expensive tests
+
+Tests marked `#[ignore]` measure or stress something for a long time. CI never runs them. Before you change how terminals are hosted, run the load test on its own, because a busy machine changes the numbers:
+
+```sh
+cargo test --locked -p flow-terminal --test load -- --ignored --nocapture
+```
+
+It starts six Desks at once for 30 seconds, kills about half of them, and fails if a line, a session or an owner is wrong. It prints memory, open files and delays. Set `FLOW_TERMINAL_LOAD_SECONDS` and `FLOW_TERMINAL_LOAD_DESKS` to change the load. It keeps at most 144 terminals open; stay at six Desks or fewer on macOS, which allows 511 terminals for the whole machine. When it finds a bug, add a small test that always fails without the fix to `terminal/tests/host.rs`, which CI runs. Write the results in [measurements](docs/architecture/measurements.md).
+
 ### The desktop app
 
 `desk/` is the Tauri shell and `ui/` is its React interface. Run the full set above when you touch either folder, or a core function that `desk/` calls. After building the interface, open the app with `cargo run --locked -p flow-desk -- .`.
