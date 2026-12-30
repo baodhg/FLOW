@@ -169,6 +169,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `terminal/src/guard.rs` | Tiến trình canh dọn phiên còn sót |
 | `terminal/tests/terminal.rs` | Kiểm tra shell, kích thước PTY, scrollback và dọn tiến trình |
 | `terminal/tests/host.rs` | Terminal qua tiến trình giữ phiên, buộc dừng từng bên, đo độ trễ |
+| `terminal/tests/load.rs` | Thử tải, chỉ chạy tay: nhiều Desk bị buộc dừng và tranh nhau các tiến trình giữ phiên |
 | `quit/Cargo.toml` | Khai báo crate và luật lint riêng của nó |
 | `quit/src/lib.rs` | Gắn câu trả lời vào delegate, đọc lý do thoát, trả lời khi máy đang chờ |
 | `web/Cargo.toml` | Khai báo crate của bản web khi phát triển |
