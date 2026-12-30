@@ -7,7 +7,7 @@ use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
 use flow_desk::window::Confirmation;
-use flow_web::outbox::{Frames, Outbox};
+use flow_web::outbox::{Frames, Outbox, PageId};
 use flow_web::page::{context, deliver, policy};
 use serde_json::{Value, json};
 use tauri::App;
@@ -18,6 +18,7 @@ use tempfile::TempDir;
 struct Desk {
     app: App<MockRuntime>,
     outbox: Arc<Outbox>,
+    page: PageId,
     frames: Frames,
     home: TempDir,
 }
@@ -41,10 +42,11 @@ impl Desk {
         .unwrap();
         flow_desk::window::open(app.handle()).unwrap();
         let outbox = Arc::new(Outbox::default());
-        let (_, frames) = outbox.open();
+        let (page, frames) = outbox.open();
         Self {
             app,
             outbox,
+            page,
             frames,
             home,
         }
@@ -57,6 +59,7 @@ impl Desk {
             key.into(),
             command.into(),
             input,
+            self.page,
             5,
         );
     }
@@ -82,6 +85,28 @@ fn lệnh_từ_trình_duyệt_đi_qua_đúng_lõi_desk_và_đúng_quyền_của_
         desk.call(INVOKE_KEY, refused, json!({}));
         assert_eq!(desk.answer().0, 4, "{refused}");
     }
+}
+
+#[test]
+fn lệnh_còn_xếp_hàng_khi_trang_bị_thay_thì_không_chạy_và_kết_quả_không_sang_trang_mới() {
+    let desk = Desk::open();
+    let (current, frames) = desk.outbox.open();
+    let call = |page| {
+        deliver(
+            desk.app.handle(),
+            Arc::clone(&desk.outbox),
+            INVOKE_KEY.into(),
+            "current_folder".into(),
+            json!({}),
+            page,
+            5,
+        );
+    };
+    call(desk.page);
+    assert_eq!(desk.answer().0, 5);
+    assert!(frames.next(Duration::from_millis(300)).is_err());
+    call(current);
+    assert_eq!(frames.next(Duration::from_secs(10)).unwrap()[4], 2);
 }
 
 #[test]

@@ -14,7 +14,7 @@ use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
 use flow_desk::window::Confirmation;
 use flow_web::door::Door;
-use flow_web::outbox::Outbox;
+use flow_web::outbox::{Outbox, PageId};
 use flow_web::page::{DeskPage, context, deliver};
 use flow_web::server::{Core, Server};
 use serde_json::{Value, json};
@@ -32,7 +32,7 @@ struct Direct {
 }
 
 impl Core for Direct {
-    fn call(&self, command: String, input: Value, call: u32) {
+    fn call(&self, page: PageId, command: String, input: Value, call: u32) {
         let outbox = Arc::clone(&self.page.outbox);
         deliver(
             &self.page.app,
@@ -40,6 +40,7 @@ impl Core for Direct {
             INVOKE_KEY.into(),
             command,
             input,
+            page,
             call,
         );
     }
@@ -59,6 +60,8 @@ impl Core for Direct {
 struct Browser {
     address: String,
     stream: TcpStream,
+    page: String,
+    first_channel: u32,
     calls: u32,
     output: String,
     unacknowledged: usize,
@@ -74,9 +77,16 @@ impl Browser {
             stream.read_exact(&mut byte).unwrap();
             head.push(byte[0]);
         }
+        let head = String::from_utf8(head).unwrap();
+        let header = |name: &str| {
+            let line = head.lines().find_map(|line| line.strip_prefix(name));
+            line.unwrap().to_owned()
+        };
         Self {
             address: address.into(),
             stream,
+            page: header("X-Flow-Page: "),
+            first_channel: header("X-Flow-Channels: ").parse().unwrap(),
             calls: 100,
             output: String::new(),
             unacknowledged: 0,
@@ -86,7 +96,11 @@ impl Browser {
     fn send(&mut self, command: &str, input: &Value) -> u32 {
         self.calls += 1;
         let call = self.calls.to_string();
-        let headers = [("X-Flow-Command", command), ("X-Flow-Call", call.as_str())];
+        let headers = [
+            ("X-Flow-Page", self.page.as_str()),
+            ("X-Flow-Command", command),
+            ("X-Flow-Call", call.as_str()),
+        ];
         let mut sent = post(&self.address, "/api/invoke", &input.to_string(), &headers);
         let mut head = [0; 12];
         sent.read_exact(&mut head).unwrap();
@@ -119,9 +133,10 @@ impl Browser {
     }
 
     fn open_terminal(&mut self) -> Value {
+        let channel = format!("__CHANNEL__:{}", self.first_channel);
         self.call(
             "open_terminal",
-            &json!({ "path": "", "pane": "tab", "rows": 24, "columns": 80, "output": "__CHANNEL__:1" }),
+            &json!({ "path": "", "pane": "tab", "rows": 24, "columns": 80, "output": channel }),
         )
     }
 
@@ -220,9 +235,9 @@ fn trình_duyệt_ngừng_đọc_rồi_nối_lại_thì_vẫn_đúng_terminal_v�
     assert!(is_running(&process), "{process}");
     let print = "yes 0123456789 | head -c 6000000; echo printed-$((1+1))\n";
     stalled.send("write_terminal", &json!({ "id": id, "input": print }));
-    for call in 0..12 {
+    for index in 0..12 {
         let body = tauri::ipc::InvokeResponseBody::Raw(vec![7; 1024 * 1024]);
-        outbox.answer(call, tauri::ipc::InvokeResponse::Ok(body));
+        outbox.message(stalled.first_channel + 1, index, &body);
     }
     has_left.recv_timeout(LIMIT).unwrap();
 

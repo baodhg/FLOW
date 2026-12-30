@@ -182,9 +182,9 @@ Khi thêm nguồn, kiểm tra quyền theo [ADR-0016](../decisions/ADR-0016-desk
 
 `ui/web.mjs` gộp giao diện bằng cùng cấu hình với app (`ui/bundle.mjs`), dựng crate `web/` rồi chạy nó. `flow-web` dựng Desk bằng `flow_desk::assemble` với Tauri thật, giữ cửa sổ `main` ẩn và chỉ hiện khi macOS cần hỏi.
 
-- Lệnh: `ui/web/bridge.ts` đặt `window.__TAURI__` nên giao diện không biết mình ở trình duyệt. Mỗi lệnh là một POST có mã số; lõi trả lời POST ngay, rồi gửi kết quả qua luồng.
+- Lệnh: `ui/web/bridge.ts` đặt `window.__TAURI__` nên giao diện không biết mình ở trình duyệt. Mỗi lệnh là một POST có mã số và tên trang; lõi trả lời POST ngay, rồi gửi kết quả qua luồng.
 - Luồng: một kết nối duy nhất chở kết quả lệnh, tin của mọi kênh và tín hiệu tải lại. Mỗi khung có loại, mã số, thứ tự và nội dung. Một kết nối cho tất cả vì trình duyệt giới hạn số kết nối tới một nguồn.
-- Vòng đời: trang mới nối vào thì lõi làm như khi cửa sổ tải lại trang. Mất trang quá 5 giây thì lõi làm như khi cửa sổ chính đóng. `ui/web.mjs` dừng thì stdin của lõi đóng và Desk thoát theo đường thoát thường.
+- Vòng đời: trang mới nối vào thì lõi chuyển quyền cho nó, rồi làm như khi cửa sổ tải lại trang. Chỉ trang đang giữ quyền [chạy được lệnh và nhận kết quả](security.md#bản-web-khi-phát-triển). Trang mất luồng gọi `/api/return` trước khi tự tải lại, và nhường nếu trang khác đang giữ quyền. Mất trang quá 5 giây thì lõi làm như khi cửa sổ chính đóng. `ui/web.mjs` dừng thì stdin của lõi đóng và Desk thoát theo đường thoát thường.
 - Trang đọc chậm: khung chờ được đếm theo byte, gồm cả lượt đang ghi. Tin của kênh, trong đó có đầu ra terminal, chỉ được nhận khi tổng chờ chưa quá 64 MiB. Kết quả lệnh và tín hiệu của trang dùng được tới 128 MiB, nên đầu ra dồn không chiếm chỗ của chúng. Vượt trần thì lõi ngừng xếp hàng cho trang đó, ghi số byte chưa đọc ra stderr và đóng kết nối sau khi gửi phần đã xếp. Một kết quả lệnh quá 32 MiB trả lỗi có số byte thay cho nội dung.
 - Thời hạn: mỗi 64 KiB phải ghi xong trong 10 giây, kể cả khi trả tệp; quá hạn thì đóng kết nối. Tối đa 64 kết nối cùng lúc, thêm nữa nhận 503. Mỗi terminal còn có trần riêng: Desk ngừng gửi khi trang chưa xác nhận 512 KiB, như trong app.
 

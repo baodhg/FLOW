@@ -7,10 +7,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use flow_web::door::Door;
-use flow_web::outbox::Outbox;
+use flow_web::outbox::{Outbox, PageId};
 use flow_web::server::{Core, MOST_CONNECTIONS, Server};
-use serde_json::{Value, json};
-use tauri::ipc::{InvokeError, InvokeResponse, InvokeResponseBody};
+use serde_json::Value;
+use tauri::ipc::{InvokeResponse, InvokeResponseBody};
 use tempfile::TempDir;
 
 const SESSION: &str = "session-of-this-run";
@@ -19,18 +19,25 @@ const POLICY: &str = "default-src 'none'; frame-ancestors 'none'";
 const LIMIT: Duration = Duration::from_secs(10);
 const STALL: Duration = Duration::from_secs(1);
 
-struct Recorder(Mutex<Sender<String>>);
+struct Recorder {
+    seen: Mutex<Sender<String>>,
+    outbox: Arc<Outbox>,
+}
 
 #[cfg(test)]
 impl Recorder {
     fn note(&self, text: String) {
-        self.0.lock().unwrap().send(text).unwrap();
+        self.seen.lock().unwrap().send(text).unwrap();
     }
 }
 
 impl Core for Recorder {
-    fn call(&self, command: String, input: Value, call: u32) {
+    fn call(&self, page: PageId, command: String, input: Value, call: u32) {
         self.note(format!("{call} {command} {input}"));
+        if command == "echo" {
+            let body = InvokeResponseBody::Json(input.to_string());
+            self.outbox.answer(page, call, InvokeResponse::Ok(body));
+        }
     }
 
     fn code_used(&self) {
@@ -54,6 +61,12 @@ struct Web {
     _home: TempDir,
 }
 
+struct Page {
+    stream: TcpStream,
+    name: String,
+    first_channel: u32,
+}
+
 #[cfg(test)]
 impl Web {
     fn open(patience: Duration) -> Self {
@@ -69,7 +82,10 @@ impl Web {
         door.expect(CODE.into());
         let outbox = Arc::new(Outbox::default());
         let server = Server {
-            core: Recorder(Mutex::new(sender)),
+            core: Recorder {
+                seen: Mutex::new(sender),
+                outbox: Arc::clone(&outbox),
+            },
             door: Arc::clone(&door),
             outbox: Arc::clone(&outbox),
             ui,
@@ -116,6 +132,10 @@ impl Web {
     }
 
     fn stream(&self) -> TcpStream {
+        self.page().stream
+    }
+
+    fn page(&self) -> Page {
         let origin = self.origin();
         let mut connection = self.connect();
         let headers = self.headers(&origin);
@@ -126,8 +146,25 @@ impl Web {
             connection.read_exact(&mut byte).unwrap();
             head.push(byte[0]);
         }
-        assert!(head.starts_with(b"HTTP/1.1 200"));
-        connection
+        let head = String::from_utf8(head).unwrap();
+        assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+        let header = |name: &str| {
+            let line = head.lines().find_map(|line| line.strip_prefix(name));
+            line.unwrap().to_owned()
+        };
+        Page {
+            stream: connection,
+            name: header("X-Flow-Page: "),
+            first_channel: header("X-Flow-Channels: ").parse().unwrap(),
+        }
+    }
+
+    fn ask_as(&self, page: &str, target: &str, command: &str, body: &str) -> String {
+        let origin = self.origin();
+        let mut headers = self.headers(&origin);
+        headers.retain(|(name, _)| *name != "X-Flow-Command");
+        headers.extend([("X-Flow-Page", page), ("X-Flow-Command", command)]);
+        self.ask(target, &headers, body)
     }
 
     fn next(&self) -> String {
@@ -162,21 +199,60 @@ fn frame(connection: &mut TcpStream) -> (u8, u32, u32, Vec<u8>) {
 #[test]
 fn trang_của_mình_gọi_được_lệnh_và_phần_trả_lời_đi_qua_luồng() {
     let web = Web::open(LIMIT);
-    let mut stream = web.stream();
+    let mut page = web.page();
     assert_eq!(web.next(), "opened");
-    let origin = web.origin();
-    let answer = web.ask("POST /api/invoke", &web.headers(&origin), r#"{"path":"a"}"#);
+    let answer = web.ask_as(&page.name, "POST /api/invoke", "echo", r#"{"path":"a"}"#);
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
-    assert_eq!(web.next(), r#"7 current_folder {"path":"a"}"#);
+    assert_eq!(web.next(), r#"7 echo {"path":"a"}"#);
+    let channel = page.first_channel + 9;
     web.outbox
-        .answer(7, InvokeResponse::Ok(InvokeResponseBody::Json("1".into())));
-    web.outbox
-        .answer(8, InvokeResponse::Err(InvokeError(json!("no"))));
-    web.outbox
-        .message(9, 4, &InvokeResponseBody::Raw(vec![0, 255]));
-    assert_eq!(frame(&mut stream), (2, 7, 0, b"1".to_vec()));
-    assert_eq!(frame(&mut stream), (4, 8, 0, b"\"no\"".to_vec()));
-    assert_eq!(frame(&mut stream), (1, 9, 4, vec![0, 255]));
+        .message(channel, 4, &InvokeResponseBody::Raw(vec![0, 255]));
+    assert_eq!(
+        frame(&mut page.stream),
+        (2, 7, 0, br#"{"path":"a"}"#.to_vec())
+    );
+    assert_eq!(frame(&mut page.stream), (1, channel, 4, vec![0, 255]));
+}
+
+#[test]
+fn trang_đã_bị_thay_không_chạy_được_lệnh_dù_còn_mã_phiên() {
+    let web = Web::open(LIMIT);
+    let old = web.page();
+    let new = web.page();
+    assert_eq!([web.next(), web.next()], ["opened", "opened"]);
+    assert_ne!(old.name, new.name);
+    let other_run = Web::open(LIMIT).page().name;
+    for (name, status) in [(old.name.as_str(), "409"), (&other_run, "409"), ("", "409")] {
+        let answer = web.ask_as(name, "POST /api/invoke", "echo", "{}");
+        assert!(
+            answer.starts_with(&format!("HTTP/1.1 {status}")),
+            "{name}: {answer}"
+        );
+    }
+    let origin = web.origin();
+    let unnamed = web.ask("POST /api/invoke", &web.headers(&origin), "{}");
+    assert!(unnamed.starts_with("HTTP/1.1 400"), "{unnamed}");
+    assert!(web.seen.try_recv().is_err());
+    let answer = web.ask_as(&new.name, "POST /api/invoke", "echo", "{}");
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    assert_eq!(web.next(), "7 echo {}");
+}
+
+#[test]
+fn trang_mất_luồng_chỉ_được_quay_lại_khi_chưa_có_trang_khác_giữ_chỗ() {
+    let web = Web::open(LIMIT);
+    let may_return = |name: &str| web.ask_as(name, "POST /api/return", "", "");
+    let old = web.page();
+    assert!(may_return(&old.name).starts_with("HTTP/1.1 200"));
+    let new = web.page();
+    assert!(may_return(&old.name).starts_with("HTTP/1.1 409"));
+    assert!(may_return(&new.name).starts_with("HTTP/1.1 200"));
+    drop(new);
+    let deadline = Instant::now() + LIMIT;
+    while !may_return(&old.name).starts_with("HTTP/1.1 200") {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 
 #[test]
@@ -186,7 +262,12 @@ fn trang_lạ_không_gọi_được_dù_biết_mã_phiên() {
     let port = web.address.split(':').nth(1).unwrap();
     let localhost = format!("http://localhost:{port}");
     for origin in ["https://evil.example", "null", &localhost] {
-        for target in ["POST /api/invoke", "POST /api/stream", "POST /api/enter"] {
+        for target in [
+            "POST /api/invoke",
+            "POST /api/stream",
+            "POST /api/return",
+            "POST /api/enter",
+        ] {
             let answer = web.ask(target, &web.headers(origin), CODE);
             assert!(answer.starts_with("HTTP/1.1 403"), "{origin}: {answer}");
         }
@@ -220,7 +301,7 @@ fn thiếu_mã_phiên_hoặc_sai_mã_phiên_thì_không_có_lệnh_nào_chạy()
     let web = Web::open(LIMIT);
     let origin = web.origin();
     for given in ["", "session-of-this-ruN", "session"] {
-        for target in ["POST /api/invoke", "POST /api/stream"] {
+        for target in ["POST /api/invoke", "POST /api/stream", "POST /api/return"] {
             let mut headers = web.headers(&origin);
             headers.retain(|(name, _)| *name != "X-Flow-Session");
             headers.push(("X-Flow-Session", given));
@@ -303,11 +384,18 @@ fn trang_mở_sau_thay_trang_trước_còn_đóng_trang_thì_desk_biết() {
 #[test]
 fn trang_ngừng_đọc_thì_bị_ngắt_đúng_hạn_và_chỉ_nhận_phần_đầu_liền_mạch() {
     let web = Web::open(Duration::from_millis(100));
-    let mut stalled = web.stream();
+    let Page {
+        stream: mut stalled,
+        first_channel,
+        ..
+    } = web.page();
     assert_eq!(web.next(), "opened");
     for index in 0..16 {
-        web.outbox
-            .message(1, index, &InvokeResponseBody::Raw(vec![7; 1024 * 1024]));
+        web.outbox.message(
+            first_channel,
+            index,
+            &InvokeResponseBody::Raw(vec![7; 1024 * 1024]),
+        );
     }
     let begun = Instant::now();
     assert_eq!(web.next(), "left");
@@ -323,16 +411,23 @@ fn trang_ngừng_đọc_thì_bị_ngắt_đúng_hạn_và_chỉ_nhận_phần_đ
 #[test]
 fn trang_đọc_chậm_nhưng_đều_thì_không_bị_ngắt() {
     let web = Web::open(Duration::from_millis(100));
-    let mut slow = web.stream();
+    let Page {
+        stream: mut slow,
+        first_channel,
+        ..
+    } = web.page();
     assert_eq!(web.next(), "opened");
     for index in 0..8 {
-        web.outbox
-            .message(1, index, &InvokeResponseBody::Raw(vec![7; 1024 * 1024]));
+        web.outbox.message(
+            first_channel,
+            index,
+            &InvokeResponseBody::Raw(vec![7; 1024 * 1024]),
+        );
     }
     for index in 0..8 {
         thread::sleep(STALL / 4);
         let (kind, id, order, payload) = frame(&mut slow);
-        assert_eq!((kind, id, order), (1, 1, index));
+        assert_eq!((kind, id, order), (1, first_channel, index));
         assert_eq!(payload.len(), 1024 * 1024);
     }
     assert!(web.seen.try_recv().is_err());

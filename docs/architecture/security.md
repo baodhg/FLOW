@@ -60,12 +60,14 @@ Theo [ADR-0030](../decisions/ADR-0030-desk-in-browser-for-development.md), `npm 
 - `web/src/server.rs` chỉ nghe ở `127.0.0.1`. Không có tham số đổi địa chỉ.
 - Mọi yêu cầu phải có đúng một `Host` bằng địa chỉ và cổng đang nghe, kể cả khi chỉ tải trang. Mọi lệnh còn phải có `Origin` của chính trang và mã phiên trong header `X-Flow-Session`; thiếu `Origin` cũng bị từ chối. Không gửi header CORS, không dùng cookie.
 - Mã trong phần `#` của địa chỉ chỉ dùng được một lần để đổi lấy mã phiên, vì địa chỉ nằm lại trong lịch sử trình duyệt mà agent đọc được. Trang giữ mã phiên trong `window.name`, không ghi vào kho lưu của trình duyệt. Lệnh `npm run web` truyền các mã cho lõi qua stdin, không qua tham số hay biến môi trường.
+- Mã phiên dùng chung cho mọi trang của một lần chạy, nên chưa đủ để chạy lệnh. Khi trang nối luồng, lõi cấp tên trang mới trong header `X-Flow-Page`; mỗi lệnh phải gửi lại tên đó. Trang đã bị thay hoặc đã mất luồng nhận 409 và lệnh không chạy. Lệnh đã nhận nhưng còn xếp hàng được kiểm lại ngay trước khi chạy. Lệnh đã bắt đầu thì chạy hết. Tên trang không phải bí mật: có mã phiên thì mở được trang mới và giành chỗ.
+- Kết quả lệnh gắn với trang đã gọi. Kênh mang số trong dải riêng của trang, lõi cấp ở `X-Flow-Channels`. Kết quả và tin kênh của trang cũ bị bỏ, không vào luồng của trang mới dù trùng số.
 - Lệnh từ trang đi qua `on_message` của Tauri với nhãn cửa sổ `main`, nên vẫn chịu danh sách quyền ở `desk/capabilities/main.json`. Bảng tài nguyên không gọi được qua cổng này.
 - Hộp xác nhận và hộp chọn thư mục là hộp thoại macOS do lõi mở.
 - Trang dùng chính sách nội dung của `desk/tauri.conf.json`; chỉ nơi gọi lệnh đổi từ `ipc://localhost` thành chính nguồn của trang.
 - Tệp trang chỉ đọc trong `target/web-ui`; đường dẫn có `..` bị từ chối.
 - Phần đầu của yêu cầu tối đa 16 KiB, phần thân tối đa 64 MiB. Số kết nối, hàng đợi và thời gian ghi cũng có [trần](overview.md#bản-web-khi-phát-triển).
-- `web/tests/server.rs` giả làm trang lạ, tên miền trỏ về máy này, thiếu mã, sai mã và dùng lại mã. `tests/docs.rs` kiểm `flow-desk` không phụ thuộc `flow-web`.
+- `web/tests/server.rs` giả làm trang lạ, tên miền trỏ về máy này, thiếu mã, sai mã, dùng lại mã và trang đã bị thay. `tests/docs.rs` kiểm `flow-desk` không phụ thuộc `flow-web`.
 
 ## Điều kiện cho mốc M4
 
