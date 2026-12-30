@@ -251,7 +251,23 @@ Bốn phiên của lượt đầu cùng nằm trong một tiến trình giữ ph
 | Cho máy ngủ lần hai từ 18:10:44 tới 18:14:52 | Còn đủ, PID không đổi | Claude đã trả lời xong một giây trước khi ngủ nên lượt này không chứng minh việc ngủ giữa câu trả lời |
 | Thoát bản native lúc 18:44:11 khi Codex đang trả lời qua cầu nối | Codex viết xong lúc 18:44:30 khi không có Desk nào chạy; mở lại thì đọc được đủ 934 từ | Codex nhớ câu trước, trả lời đúng; gửi từ mẫu giao việc trong cửa sổ native |
 
-Trong gần 36 phút ngủ, macOS tự thức hai lần, mỗi lần dưới 15 giây, nên quãng ngủ liền dài nhất khoảng 15 phút. Một shell in số thứ tự mỗi 5 giây chạy tiếp đúng số kế tiếp, không sót hay lặp.
+Trong gần 36 phút ngủ đầu tiên, macOS tự thức hai lần, mỗi lần dưới 15 giây, nên quãng ngủ liền dài nhất khoảng 15 phút. Một shell in số thứ tự mỗi 5 giây chạy tiếp đúng số kế tiếp, không sót hay lặp.
+
+### Ngủ khi agent đang trả lời
+
+Thử trong cửa sổ native, mã của `62065604`, hai phiên tương tác mới, tiến trình giữ phiên do launchd khởi chạy như bản đóng gói. Mỗi agent được giao viết một truyện khoảng 2.500 từ, kết thúc bằng một dòng đánh dấu. Việc được dán bằng mẫu giao việc của Desk; công cụ trợ năng gửi ký tự Enter vào ô nhập của terminal, không phải phím bấm tay.
+
+| Mốc | Claude Code, `haiku`, effort `low` | Codex CLI, `gpt-6-luna`, effort `low` |
+|---|---|---|
+| Nhận việc | 22:36:41 | 22:36:40 |
+| Máy ngủ | 22:36:49, chưa trả lời xong | 22:36:49, chưa trả lời xong |
+| Máy thức hẳn | 22:43:51 | 22:43:51 |
+| Trả lời xong | 22:40:48, trong một lần macOS tự thức ngắn; 2.275 từ, đủ dòng đánh dấu | 22:45:04; 3.163 từ, đủ dòng đánh dấu |
+| Hỏi lại về truyện vừa viết | Trả lời đúng | Trả lời đúng |
+
+PID của Desk (76488), tiến trình giữ phiên (76894) và hai agent (78564, 79008) không đổi từ trước khi ngủ tới sau câu hỏi lại. Không phải nhập lại hay mở lại phiên. Máy cắm sạc và không tắt mạng bằng tay.
+
+Lượt trước đó, máy ngủ từ 18:54 tới 22:11, không đạt. Các phiên còn nguyên PID tới 19:29:05, qua ba lần máy tự thức, rồi tiến trình giữ phiên và mọi agent kết thúc lúc 19:29:06. Lúc đó tiến trình giữ phiên do bản web khởi chạy từ shell của một phiên agent trong Orca. Nhật ký Orca ghi đóng phiên agent đó đúng giây này, và mã của Orca kết thúc mọi tiến trình mang nhãn của phiên, trừ ứng dụng mở qua LaunchServices. Không có bản ghi trực tiếp về tín hiệu đã gửi, nên đây là nguyên nhân suy ra từ nhật ký và mã. Hệ quả: `npm run web` do một agent khởi chạy có thể kết thúc cùng phiên của agent đó. Tiến trình giữ phiên của bản đóng gói thuộc launchd và đã kiểm là không mang nhãn này.
 
 ### Tiến trình giữ phiên bị treo khi Desk đang mở
 
@@ -276,5 +292,5 @@ Bản 0.2.0 chưa có tiến trình giữ phiên nên không có phiên để nh
 ### Chưa rõ và chưa thử
 
 - Hai lần tab đang chọn đổi sang một phiên Codex khi không có thao tác thử nào. Người dùng cũng đang dùng máy, chưa lặp lại được và chưa rõ nguyên nhân.
-- Trong cửa sổ native, việc gửi qua cầu nối Codex đã thử trọn lượt. Với phiên tương tác mới thử tới bước dán chữ, chưa nhấn Enter.
-- Chưa thử: agent đang trả lời đúng lúc máy ngủ, ngủ nhiều giờ hoặc qua đêm, đăng xuất.
+- Trong cửa sổ native, Claude Code và Codex tương tác đã thử trọn lượt; Antigravity mới thử trên bản web.
+- Chưa có lượt đạt cho việc ngủ nhiều giờ hoặc qua đêm; quãng dài nhất đã đạt là gần 36 phút. Chưa thử đăng xuất.
