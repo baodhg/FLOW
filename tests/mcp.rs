@@ -843,22 +843,7 @@ fn agent_commit_giữa_lúc_đọc_mã_và_đọc_git_thì_không_ghi_đoạn_c�
     git_in(&root, &["add", "."]);
     git_in(&root, &["commit", "-qm", "base"]);
     let agent = "echo 'fn needle() { new() }' > a.rs; PATH=${PATH#*:} git commit -qam agent";
-    let path = git_interrupted_by(home.path(), "status", agent);
-    grant(&home, &repo, "standard", None);
-    let mut child = executable(&home)
-        .args(["mcp", "--repo"])
-        .arg(&root)
-        .env("PATH", path)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let (input, output) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
-    let mut client = Client::connect(input, output, move || {
-        assert!(child.wait().unwrap().success());
-    });
-    let reply = client.call("flow_search", json!({"query":"needle"}));
-    client.close();
+    let reply = search_during_status(&home, &repo, agent);
     let source = &reply["source"];
     assert_eq!(source["commit"], git_in(&root, &["rev-parse", "HEAD"]));
     assert_eq!(source["problem"], "some files changed while they were read");
@@ -1011,4 +996,60 @@ fn khoá_local_only_không_sang_tiến_trình_git() {
     client.close();
     let seen = fs::read_to_string(log).unwrap();
     assert!(!seen.is_empty() && seen.lines().all(|line| line == "none"));
+}
+
+fn search_during_status(home: &TempDir, repo: &TempDir, agent: &str) -> Value {
+    let path = git_interrupted_by(home.path(), "status", agent);
+    grant(home, repo, "standard", None);
+    let mut child = executable(home)
+        .args(["mcp", "--repo"])
+        .arg(repo.path())
+        .env("PATH", path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let (input, output) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
+    let mut client = Client::connect(input, output, move || {
+        assert!(child.wait().unwrap().success());
+    });
+    let reply = client.call("flow_search", json!({"query":"needle"}));
+    client.close();
+    reply
+}
+
+#[test]
+fn git_đổi_cờ_hoặc_mã_đối_tượng_giữa_hai_lệnh_thì_chỉ_tệp_bị_ảnh_hưởng_mất_xác_nhận() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    let root = repo.path();
+    git_in(root, &["init", "-q", "-b", "work"]);
+    for name in ["a.rs", "b.rs", "c.rs"] {
+        fs::write(root.join(name), format!("fn needle() {{ \"{name}\" }}\n")).unwrap();
+    }
+    git_in(root, &["add", "."]);
+    git_in(root, &["commit", "-qm", "base"]);
+    let reply = search_during_status(
+        &home,
+        &repo,
+        "PATH=${PATH#*:}; git update-index --skip-worktree a.rs; git update-index --cacheinfo 100644,$(git rev-parse HEAD:b.rs),c.rs",
+    );
+    assert_eq!(git_in(root, &["ls-files", "-v", "a.rs"]), "S a.rs");
+    assert_eq!(
+        excerpt(&reply, "a.rs")["has_uncommitted_changes"],
+        Value::Null
+    );
+    assert_eq!(
+        git_in(root, &["rev-parse", ":c.rs"]),
+        git_in(root, &["rev-parse", "HEAD:b.rs"])
+    );
+    assert_eq!(
+        excerpt(&reply, "c.rs")["has_uncommitted_changes"],
+        Value::Null
+    );
+    assert_eq!(excerpt(&reply, "b.rs")["has_uncommitted_changes"], false);
+    assert_eq!(
+        reply["source"]["problem"],
+        "Git tracking changed while reading the files"
+    );
 }

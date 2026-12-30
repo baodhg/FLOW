@@ -360,7 +360,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `ContextSource.excerpts` | danh sách | Nguồn của từng đoạn trong `data`, cùng thứ tự |
 | `SourceExcerpt.label` | chuỗi | Tên đoạn, trùng tên trong `ContextPack.included`; với tìm mã là `code <đường dẫn>:<dòng>` |
 | `SourceExcerpt.basis` | chuỗi | `file` đọc từ tệp, `project_rule` luật do dự án viết, `agent_report` plan hoặc ghi nhớ do agent khai |
-| `SourceExcerpt.has_uncommitted_changes` | đúng/sai hoặc null | Tệp khác commit nêu trên hay không; null khi không phải mã, không đọc được Git, Git không theo dõi thay đổi của tệp (chưa có trong index mà bị bỏ qua, hoặc có cờ `assume-unchanged`, `skip-worktree`) hoặc đoạn không còn khớp với tệp sau khi đọc Git |
+| `SourceExcerpt.has_uncommitted_changes` | đúng/sai hoặc null | Tệp khác commit nêu trên hay không; null khi không phải mã, không đọc được Git, Git không theo dõi thay đổi của tệp (chưa có trong index mà bị bỏ qua, hoặc có cờ `assume-unchanged`, `skip-worktree`) hoặc mục index đổi giữa hai lần kiểm quanh Git status, hoặc đoạn không còn khớp với tệp sau khi đọc Git |
 | `SourceExcerpt.digest` | chuỗi hoặc null | 16 ký tự đầu của SHA-256 trên nội dung đoạn đã che bí mật; đổi khi đoạn đổi |
 
 ### Desk
