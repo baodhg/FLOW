@@ -62,15 +62,34 @@ impl<'a> Overrides<'a> {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Origin {
+    #[default]
+    Requested,
+    LastRead,
+    InUse,
+}
+
+impl Origin {
+    pub(crate) fn no_longer_in_use(self) -> Self {
+        match self {
+            Self::InUse => Self::LastRead,
+            origin => origin,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct Selection {
     pub model: Option<String>,
     pub effort: Option<String>,
     pub speed: Speed,
     pub permission: Option<Permission>,
-    pub confirmed: bool,
     #[serde(default)]
-    pub last_known: bool,
+    pub model_origin: Origin,
+    #[serde(default)]
+    pub effort_origin: Origin,
     #[serde(skip)]
     pub(super) conflict: bool,
     #[serde(skip)]
@@ -95,11 +114,20 @@ impl Selection {
                 .map(str::to_owned),
             speed: agent.speed,
             permission: (supported && !typed.permission).then_some(permission),
-            confirmed: false,
-            last_known: false,
+            model_origin: Origin::Requested,
+            effort_origin: Origin::Requested,
             conflict: typed.conflict,
             custom_profile: typed.profile || !AgentProfile::covers(agent),
         }
+    }
+
+    pub(crate) fn lose_sight(&mut self) {
+        self.model_origin = self.model_origin.no_longer_in_use();
+        self.effort_origin = self.effort_origin.no_longer_in_use();
+    }
+
+    pub(crate) fn has_last_read(&self) -> bool {
+        [self.model_origin, self.effort_origin].contains(&Origin::LastRead)
     }
 
     pub(crate) fn needs_model(&self) -> bool {

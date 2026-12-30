@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentName, takenBranch, agentNote, isCloudProvider, pastedText, providerLabel, runningTime, sessionModel, sessionModelTip } from "./agentText.ts";
+import { agentName, takenBranch, agentNote, isCloudProvider, pastedText, providerLabel, runningTime, sessionModel, sessionModelTip, isModelInUse } from "./agentText.ts";
 import { setLanguage } from "./language.ts";
 
 setLanguage("vi");
@@ -68,16 +68,27 @@ test("không đề nghị thử lại khi thiếu chỉ dẫn, hết lượt ho�
 
 test("model của phiên hiện đúng thứ agent đang dùng và nói rõ khi mới chỉ là yêu cầu", () => {
   const chosen = { speed: "inherit" as const, permission: null };
-  const inUse = { selection: { ...chosen, model: "Sonnet 5.6", effort: "medium", confirmed: true, last_known: false } };
-  const asked = { selection: { ...chosen, model: "haiku", effort: null, confirmed: false, last_known: false } };
+  const inUse = { selection: { ...chosen, model: "Sonnet 5.6", effort: "medium", model_origin: "in_use" as const, effort_origin: "in_use" as const } };
+  const asked = { selection: { ...chosen, model: "haiku", effort: null, model_origin: "requested" as const, effort_origin: "requested" as const } };
   assert.equal(sessionModel(inUse), "Sonnet 5.6 · medium");
   assert.equal(sessionModelTip(inUse), "Model đang dùng: Sonnet 5.6 · medium");
   assert.equal(sessionModel(asked), "haiku");
   assert.equal(sessionModelTip(asked), "Model yêu cầu lúc mở: haiku");
-  assert.equal(sessionModel({ selection: { ...chosen, model: null, effort: null, confirmed: false, last_known: false } }), undefined);
+  assert.equal(sessionModel({ selection: { ...chosen, model: null, effort: null, model_origin: "requested" as const, effort_origin: "requested" as const } }), undefined);
   assert.equal(sessionModelTip({}), undefined);
-  const before = { selection: { ...inUse.selection, confirmed: false, last_known: true } };
+  const before = { selection: { ...inUse.selection, model_origin: "last_read" as const, effort_origin: "last_read" as const } };
   assert.equal(sessionModel(before), "Sonnet 5.6 · medium");
   assert.equal(sessionModelTip(before), "Model đọc được gần nhất, chưa xác nhận lại: Sonnet 5.6 · medium");
   assert.equal(sessionModelTip({ ...before, selection_error: "cannot read x" }), "Model đọc được gần nhất, chưa xác nhận lại: Sonnet 5.6 · medium\nKhông đọc được model mới nhất: cannot read x");
+});
+
+test("model và effort có nguồn khác nhau thì nói riêng từng cái", () => {
+  const selection = { speed: "inherit" as const, permission: null, model: "haiku", effort: "high", model_origin: "requested" as const, effort_origin: "in_use" as const };
+  assert.equal(sessionModel({ selection }), "haiku · high");
+  assert.equal(sessionModelTip({ selection }), "Model yêu cầu lúc mở: haiku\nEffort đang dùng: high");
+  assert.equal(sessionModelTip({ selection: { ...selection, model: null } }), "Effort đang dùng: high");
+  assert.equal(sessionModelTip({ selection: { ...selection, effort: null } }), "Model yêu cầu lúc mở: haiku");
+  assert.equal(isModelInUse({ selection }), false);
+  assert.equal(isModelInUse({ selection: { ...selection, model_origin: "in_use" } }), true);
+  assert.equal(isModelInUse({ selection: { ...selection, model_origin: "in_use", effort: null, effort_origin: "requested" } }), true);
 });

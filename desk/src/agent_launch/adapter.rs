@@ -421,7 +421,11 @@ mod compatibility {
                     "{family:?}"
                 );
                 assert_eq!(launch.selection.model, agent.model, "{family:?}");
-                assert!(!launch.selection.confirmed, "{family:?}");
+                assert_eq!(
+                    launch.selection.model_origin,
+                    crate::agent_launch::Origin::Requested,
+                    "{family:?}"
+                );
                 assert!(launch.selection.check(&agent, None).is_ok(), "{family:?}");
             }
             agent.speed = Speed::Standard;

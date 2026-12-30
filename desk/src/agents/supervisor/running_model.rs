@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use flow_local::agent_protocol::is_session_id;
-use flow_local::running_model::{MAX_LINE_BYTES, ModelRecord, RecordKind, RunningModel};
+use flow_local::running_model::{
+    ChosenEffort, MAX_LINE_BYTES, ModelRecord, RecordKind, RunningModel,
+};
 use flow_local::transcripts::{Source, TranscriptFile, read_start};
 use libproc::bsd_info::BSDInfo;
 use libproc::file_info::{ListFDs, PIDFDInfo, PIDFDInfoFlavor, ProcFDType, pidfdinfo};
@@ -16,7 +18,7 @@ use serde_json::Value;
 
 use super::history::CachedPolicy;
 use super::{AgentSupervisor, Profile, ResourceSampler};
-use crate::agent_launch::Family;
+use crate::agent_launch::{Family, Origin, Selection};
 
 const TICK_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_SESSION_FILE: u64 = 64 * 1024;
@@ -77,16 +79,17 @@ impl ModelSync {
             .sessions()
             .iter()
             .filter_map(|(&id, session)| {
-                let subject =
-                    Subject {
-                        kind: kind_of(session.family?)?,
-                        config_folder: session.config_folder.clone(),
-                        known_id: session.last_live_id.clone(),
-                        started: session.started,
-                        launch_effort: session.selection.effort.clone().filter(|_| {
-                            !session.selection.confirmed && !session.selection.last_known
-                        }),
-                    };
+                let subject = Subject {
+                    kind: kind_of(session.family?)?,
+                    config_folder: session.config_folder.clone(),
+                    known_id: session.last_live_id.clone(),
+                    started: session.started,
+                    launch_effort: session
+                        .selection
+                        .effort
+                        .clone()
+                        .filter(|_| session.selection.effort_origin == Origin::Requested),
+                };
                 Some((id, subject))
             })
             .collect();
@@ -121,8 +124,8 @@ impl Followed {
             ),
         };
         let chosen_effort = || match &self.record {
-            Some(record) => record.chosen_effort().map(str::to_owned),
-            None => subject.launch_effort.clone(),
+            Some(record) => record.chosen_effort().cloned(),
+            None => subject.launch_effort.clone().map(ChosenEffort::requested),
         };
         let next = match found {
             Found::Same => None,
@@ -314,6 +317,30 @@ fn open_files(pid: u32, wanted: fn(&Path) -> bool) -> Vec<PathBuf> {
     files
 }
 
+fn take(selection: &mut Selection, running: RunningModel) -> bool {
+    let (model, model_origin) = match running.model {
+        Some(model) => (Some(model), Origin::InUse),
+        None => (
+            selection.model.clone(),
+            selection.model_origin.no_longer_in_use(),
+        ),
+    };
+    let effort_origin = if running.is_effort_read {
+        Origin::InUse
+    } else {
+        Origin::Requested
+    };
+    let has_changed = (selection.model_origin, selection.effort_origin)
+        != (model_origin, effort_origin)
+        || selection.model != model
+        || selection.effort != running.effort;
+    selection.model = model;
+    selection.model_origin = model_origin;
+    selection.effort = running.effort;
+    selection.effort_origin = effort_origin;
+    has_changed
+}
+
 impl AgentSupervisor {
     fn set_running_model(&self, id: u64, reading: Reading<Observed>) {
         let (key, model, effort) = {
@@ -329,31 +356,28 @@ impl AgentSupervisor {
                 }
                 Err(error) => {
                     session.selection_error = Some(error);
-                    selection.last_known |= std::mem::take(&mut selection.confirmed);
+                    selection.lose_sight();
                     return;
                 }
             };
-            let (model, effort) = match observed {
-                Observed::InUse(RunningModel { model, effort }) => {
-                    let model = model.or_else(|| selection.model.clone());
-                    if selection.confirmed && selection.model == model && selection.effort == effort
-                    {
+            match observed {
+                Observed::InUse(running) => {
+                    if !take(selection, running) && !selection.has_last_read() {
                         return;
                     }
-                    selection.model.clone_from(&model);
-                    selection.effort.clone_from(&effort);
-                    selection.confirmed = true;
-                    selection.last_known = false;
-                    (model, effort)
                 }
                 Observed::Unconfirmed => {
-                    selection.last_known |= std::mem::take(&mut selection.confirmed);
-                    if !selection.last_known {
+                    selection.lose_sight();
+                    if !selection.has_last_read() {
                         return;
                     }
-                    (None, None)
                 }
+            }
+            let known = |value: &Option<String>, origin| {
+                value.clone().filter(|_| origin != Origin::LastRead)
             };
+            let model = known(&selection.model, selection.model_origin);
+            let effort = known(&selection.effort, selection.effort_origin);
             session.cached_policy = CachedPolicy::default();
             (session.hook_session.clone(), model, effort)
         };
@@ -443,8 +467,8 @@ mod tests {
             let session = self.seen();
             assert_eq!(session.selection_error, None);
             let selection = session.selection;
-            assert!(!(selection.confirmed && selection.last_known));
-            (selection.model, selection.effort, selection.confirmed)
+            let is_in_use = selection.model_origin == Origin::InUse;
+            (selection.model, selection.effort, is_in_use)
         }
 
         fn seen(&mut self) -> crate::agents::AgentSessionInfo {
@@ -455,8 +479,16 @@ mod tests {
 
         fn last_known(&mut self) -> (Option<String>, Option<String>) {
             let selection = self.seen().selection;
-            assert!(selection.last_known && !selection.confirmed);
+            assert_eq!(
+                (selection.model_origin, selection.effort_origin),
+                (Origin::LastRead, Origin::LastRead)
+            );
             (selection.model, selection.effort)
+        }
+
+        fn origins(&mut self) -> (Origin, Origin) {
+            let selection = self.seen().selection;
+            (selection.model_origin, selection.effort_origin)
         }
 
         fn counted_as(&self) -> (Option<String>, Option<String>) {
@@ -475,6 +507,18 @@ mod tests {
                     r#"printf '{{"pid":%s,"sessionId":"{ID}"}}' $$ > "$CLAUDE_CONFIG_DIR/sessions/$$.json""#
                 ),
             )
+        }
+
+        fn requested(&mut self, model: &str, effort: &str) {
+            let mut sessions = self.desk.sessions();
+            let session = sessions.get_mut(&self.id).unwrap();
+            session.selection.model = Some(model.to_owned());
+            session.selection.effort = Some(effort.to_owned());
+            let key = session.hook_session.clone();
+            drop(sessions);
+            let mut hooks = self.desk.hooks();
+            let profile = hooks.profiles[&key].running(Some(model), Some(effort));
+            Arc::make_mut(&mut hooks.profiles).insert(key, Arc::new(profile));
         }
 
         fn session_file(&self) -> PathBuf {
@@ -557,13 +601,51 @@ mod tests {
         assert_eq!(claude.shown(), in_use("Haiku 5.5", "low"));
     }
 
+    fn command(text: &str) -> String {
+        format!(
+            r#"{{"type":"user","timestamp":"2099-01-01T00:00:01.000Z","message":{{"content":"<local-command-stdout>{text}</local-command-stdout>"}}}}"#
+        )
+    }
+
+    #[test]
+    fn mới_đọc_được_effort_thì_model_yêu_cầu_lúc_mở_chưa_phải_model_đang_dùng() {
+        let mut claude = Running::claude();
+        claude.requested("haiku", "low");
+        assert_eq!(claude.origins(), (Origin::Requested, Origin::Requested));
+        claude.after(&command("Set effort level to high (saved"));
+        assert_eq!(claude.origins(), (Origin::Requested, Origin::InUse));
+        assert_eq!(claude.shown().0.as_deref(), Some("haiku"));
+        assert_eq!(claude.counted_as(), known("haiku", "high"));
+        claude.after(&answer("claude-haiku-5-5", "high"));
+        assert_eq!(claude.origins(), (Origin::InUse, Origin::InUse));
+    }
+
+    #[test]
+    fn đổi_model_mà_agent_chưa_báo_effort_thì_effort_vẫn_là_yêu_cầu_lúc_mở() {
+        let mut claude = Running::claude();
+        claude.requested("haiku", "low");
+        claude.after(&command("Set model to `Sonnet 5.6` for this session only"));
+        assert_eq!(claude.origins(), (Origin::InUse, Origin::Requested));
+        assert_eq!(claude.shown(), in_use("Sonnet 5.6", "low"));
+        claude.after(&answer("claude-sonnet-5-6", "medium"));
+        assert_eq!(claude.origins(), (Origin::InUse, Origin::InUse));
+        assert_eq!(claude.shown(), in_use("Sonnet 5.6", "medium"));
+    }
+
+    #[test]
+    fn cuộc_trò_chuyện_mới_chỉ_báo_effort_thì_không_xác_nhận_lại_model_của_cuộc_trước() {
+        let mut claude = Running::claude();
+        claude.after(&answer("claude-haiku-5-5", "low"));
+        claude.switch_to(OTHER);
+        fs::write(&claude.record, "").unwrap();
+        claude.after(&command("Set effort level to high (saved"));
+        assert_eq!(claude.origins(), (Origin::LastRead, Origin::InUse));
+        assert_eq!(claude.shown().0.as_deref(), Some("Haiku 5.5"));
+        assert_eq!(claude.counted_as(), (None, Some("high".to_owned())));
+    }
+
     #[test]
     fn claude_không_mang_effort_đã_chọn_sang_cuộc_trò_chuyện_khác() {
-        let command = |text: &str| {
-            format!(
-                r#"{{"type":"user","timestamp":"2099-01-01T00:00:01.000Z","message":{{"content":"<local-command-stdout>{text}</local-command-stdout>"}}}}"#
-            )
-        };
         let mut claude = Running::claude();
         claude.after(&answer("claude-haiku-5-5", "low"));
         claude.after(&command("Set effort level to high (saved"));
