@@ -77,7 +77,7 @@ Host kiểm số lượt giữ sau khi nhận đủ yêu cầu. Ghi, dừng và 
 | `desk/src/menu_bar.rs` | Hình đang hiện của từng mục trên thanh menu | Mẫu đo mới |
 | `quit/src/lib.rs` | Hàm trả lời macOS khi được yêu cầu thoát | Desk thoát |
 | `web/src/door.rs` | Mã phiên và mã vào một lần của bản web khi phát triển | Mã vào mất khi dùng hoặc khi có mã mới |
-| `web/src/outbox.rs` | Luồng của trang đang mở trong bản web | Trang khác mở hoặc trang đóng |
+| `web/src/outbox.rs` | Luồng của trang đang mở trong bản web và số byte trang chưa đọc | Trang khác mở, trang đóng hoặc trang đọc không kịp |
 
 ## Trong bộ nhớ của trang
 

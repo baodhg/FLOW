@@ -4,11 +4,11 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use flow_web::door::Door;
 use flow_web::outbox::Outbox;
-use flow_web::server::{Core, Server};
+use flow_web::server::{Core, MOST_CONNECTIONS, Server};
 use serde_json::{Value, json};
 use tauri::ipc::{InvokeError, InvokeResponse, InvokeResponseBody};
 use tempfile::TempDir;
@@ -17,6 +17,7 @@ const SESSION: &str = "session-of-this-run";
 const CODE: &str = "works-once";
 const POLICY: &str = "default-src 'none'; frame-ancestors 'none'";
 const LIMIT: Duration = Duration::from_secs(10);
+const STALL: Duration = Duration::from_secs(1);
 
 struct Recorder(Mutex<Sender<String>>);
 
@@ -74,6 +75,7 @@ impl Web {
             ui,
             policy: POLICY.into(),
             patience,
+            stall: STALL,
         };
         thread::spawn(move || server.serve(listener));
         Self {
@@ -296,4 +298,66 @@ fn trang_mở_sau_thay_trang_trước_còn_đóng_trang_thì_desk_biết() {
     assert!(web.seen.try_recv().is_err());
     drop(second);
     assert_eq!(web.next(), "left");
+}
+
+#[test]
+fn trang_ngừng_đọc_thì_bị_ngắt_đúng_hạn_và_chỉ_nhận_phần_đầu_liền_mạch() {
+    let web = Web::open(Duration::from_millis(100));
+    let mut stalled = web.stream();
+    assert_eq!(web.next(), "opened");
+    for index in 0..16 {
+        web.outbox
+            .message(1, index, &InvokeResponseBody::Raw(vec![7; 1024 * 1024]));
+    }
+    let begun = Instant::now();
+    assert_eq!(web.next(), "left");
+    assert!(begun.elapsed() < STALL * 8, "{:?}", begun.elapsed());
+    let mut received = Vec::new();
+    let _ = stalled.read_to_end(&mut received);
+    assert!(received.len() < 16 * 1024 * 1024, "{}", received.len());
+    let next = web.stream();
+    assert_eq!(web.next(), "opened");
+    drop(next);
+}
+
+#[test]
+fn trang_đọc_chậm_nhưng_đều_thì_không_bị_ngắt() {
+    let web = Web::open(Duration::from_millis(100));
+    let mut slow = web.stream();
+    assert_eq!(web.next(), "opened");
+    for index in 0..8 {
+        web.outbox
+            .message(1, index, &InvokeResponseBody::Raw(vec![7; 1024 * 1024]));
+    }
+    for index in 0..8 {
+        thread::sleep(STALL / 4);
+        let (kind, id, order, payload) = frame(&mut slow);
+        assert_eq!((kind, id, order), (1, 1, index));
+        assert_eq!(payload.len(), 1024 * 1024);
+    }
+    assert!(web.seen.try_recv().is_err());
+}
+
+#[test]
+fn quá_số_kết_nối_thì_từ_chối_và_nhận_lại_khi_có_chỗ() {
+    let web = Web::open(LIMIT);
+    let host = [("Host", web.address.as_str())];
+    let idle: Vec<_> = (0..MOST_CONNECTIONS).map(|_| web.connect()).collect();
+    let mut refused = web.connect();
+    let mut answer = String::new();
+    let _ = refused.read_to_string(&mut answer);
+    assert!(answer.starts_with("HTTP/1.1 503"), "{answer}");
+    drop(idle);
+    let deadline = Instant::now() + LIMIT;
+    loop {
+        let mut again = web.connect();
+        send(&mut again, "GET /", &host, "");
+        let mut answer = String::new();
+        let _ = again.read_to_string(&mut answer);
+        if answer.starts_with("HTTP/1.1 200") {
+            return;
+        }
+        assert!(Instant::now() < deadline, "{answer}");
+        thread::sleep(Duration::from_millis(20));
+    }
 }

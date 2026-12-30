@@ -1,11 +1,11 @@
 use std::fs;
-use std::io::{self, BufReader, Read, Write};
+use std::io::{self, BufReader, ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::RecvTimeoutError;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -17,6 +17,8 @@ const HEARTBEAT: Duration = Duration::from_secs(1);
 const IDLE_CONNECTION: Duration = Duration::from_secs(60);
 const PARTING: Duration = Duration::from_secs(1);
 const LONGEST_PARTING: u64 = 1024 * 1024;
+pub const MOST_CONNECTIONS: usize = 64;
+const SLICE: usize = 64 * 1024;
 const COMMAND_HEADER: &str = "x-flow-command";
 const CALL_HEADER: &str = "x-flow-call";
 
@@ -34,12 +36,22 @@ pub struct Server<C> {
     pub ui: PathBuf,
     pub policy: String,
     pub patience: Duration,
+    pub stall: Duration,
 }
 
 impl<C: Core> Server<C> {
     pub fn serve(self, listener: TcpListener) {
         let server = Arc::new(self);
-        for connection in listener.incoming().flatten() {
+        for mut connection in listener.incoming().flatten() {
+            if Arc::strong_count(&server) > MOST_CONNECTIONS {
+                let _ = server.reply(
+                    &mut connection,
+                    "503 Service Unavailable",
+                    "text/plain",
+                    b"",
+                );
+                continue;
+            }
             let server = Arc::clone(&server);
             thread::spawn(move || server.converse(connection));
         }
@@ -147,19 +159,28 @@ impl<C: Core> Server<C> {
             "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n{}\r\n",
             self.protections()
         );
-        let mut sent = connection.write_all(head.as_bytes());
+        let mut sent = self.write(&mut connection, head.as_bytes());
         while sent.is_ok() {
-            sent = match frames.recv_timeout(HEARTBEAT) {
-                Ok(first) => {
-                    let mut waiting = first;
-                    frames.try_iter().for_each(|frame| waiting.extend(frame));
-                    connection.write_all(&waiting)
+            sent = match frames.next(HEARTBEAT) {
+                Ok(batch) => {
+                    let sent = self.write(&mut connection, &batch);
+                    if sent.is_ok() {
+                        frames.delivered(batch.len());
+                    }
+                    sent
                 }
-                Err(RecvTimeoutError::Timeout) => connection.write_all(&heartbeat()),
+                Err(RecvTimeoutError::Timeout) => self.write(&mut connection, &heartbeat()),
                 Err(RecvTimeoutError::Disconnected) => break,
             };
         }
         self.outbox.close(turn);
+        if sent.is_err_and(|error| error.kind() == ErrorKind::TimedOut) {
+            let unread = frames.unread();
+            eprintln!(
+                "the browser stopped reading with {unread} bytes unread; FLOW disconnects it"
+            );
+        }
+        drop(frames);
         drop(connection);
         thread::sleep(self.patience);
         if self.outbox.is_unread_since(turn) {
@@ -181,7 +202,28 @@ impl<C: Core> Server<C> {
         )
         .into_bytes();
         answer.extend(body);
-        connection.write_all(&answer)
+        self.write(connection, &answer)
+    }
+
+    fn write(&self, connection: &mut TcpStream, bytes: &[u8]) -> io::Result<()> {
+        for slice in bytes.chunks(SLICE) {
+            let begun = Instant::now();
+            let mut rest = slice;
+            while !rest.is_empty() {
+                let left = self.stall.saturating_sub(begun.elapsed());
+                if left.is_zero() {
+                    return Err(ErrorKind::TimedOut.into());
+                }
+                connection.set_write_timeout(Some(left))?;
+                match connection.write(rest) {
+                    Ok(0) => return Err(ErrorKind::WriteZero.into()),
+                    Ok(written) => rest = &rest[written..],
+                    Err(error) if is_worth_another_look(&error) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+        }
+        Ok(())
     }
 
     fn protections(&self) -> String {
@@ -190,4 +232,11 @@ impl<C: Core> Server<C> {
             self.policy
         )
     }
+}
+
+fn is_worth_another_look(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        ErrorKind::Interrupted | ErrorKind::WouldBlock | ErrorKind::TimedOut
+    )
 }
