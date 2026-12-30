@@ -220,21 +220,24 @@ pub fn configure<R: Runtime>(
             panel::close_resources,
         ])
         .setup(|app| {
-            let failures = restore(app.handle());
+            let missing = restore(app.handle());
             window::open(app.handle())?;
-            window::report_unread_sessions(app.handle(), &failures);
+            window::report_unread_sessions(app.handle(), &missing);
             Ok(())
         })
 }
 
-pub fn restore<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
+pub fn restore<R: Runtime>(app: &AppHandle<R>) -> agent_runtime::NotRestored {
     let terminals = app.state::<Terminals>();
     match terminals.supervisor().adopt() {
         Ok(adopted) => {
             terminals.restore(&adopted.terminals);
             app.state::<agent_runtime::AgentRuntime>().restore(adopted)
         }
-        Err(error) => vec![format!("cannot look for running sessions: {error}")],
+        Err(error) => agent_runtime::NotRestored {
+            failures: vec![format!("cannot look for running sessions: {error}")],
+            has_ended: false,
+        },
     }
 }
 

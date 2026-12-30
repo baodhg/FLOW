@@ -570,7 +570,51 @@ fn hết_terminal_hoặc_không_ai_tới_được_nữa_thì_tiến_trình_giữ
     drop(std::os::unix::net::UnixListener::bind(&stale)?);
     let adopted = hosted(folder.path())?.adopt()?;
     assert!(adopted.failures.is_empty() && adopted.held_by_others == 0);
+    assert_eq!(adopted.ended.len(), 1);
     assert!(!stale.exists());
+    Ok(())
+}
+
+fn kill(process: u32) -> TestResult {
+    Command::new("/bin/kill")
+        .args(["-KILL", &process.to_string()])
+        .status()?;
+    wait_until("killed", || !is_running(process));
+    Ok(())
+}
+
+#[test]
+fn tiến_trình_giữ_phiên_bị_giết_khi_không_có_desk_thì_desk_sau_báo_một_lần() -> TestResult {
+    let folder = tempdir()?;
+    let desk = hosted(folder.path())?;
+    let pid = shell(&desk, &folder)?.process_id()?;
+    let host = desk.host_process().ok_or("no host")?;
+    let opened = std::time::SystemTime::now();
+    desk.leave()?;
+    assert!(is_running(host) && is_running(pid));
+    kill(host)?;
+    wait_until("guard stopped the shell", || !is_running(pid));
+
+    let adopted = hosted(folder.path())?.adopt()?;
+    assert!(adopted.terminals.is_empty() && adopted.failures.is_empty());
+    let [started] = adopted.ended[..] else {
+        return Err(format!("{:?}", adopted.ended).into());
+    };
+    assert!(started <= opened && opened.duration_since(started)? < WAIT);
+    assert!(hosted(folder.path())?.adopt()?.ended.is_empty());
+    Ok(())
+}
+
+#[test]
+fn desk_đã_thấy_tiến_trình_giữ_phiên_chết_thì_lần_mở_sau_không_báo_lại() -> TestResult {
+    let folder = tempdir()?;
+    let desk = hosted(folder.path())?;
+    let lost = shell(&desk, &folder)?;
+    kill(desk.host_process().ok_or("no host")?)?;
+    assert!(lost.try_exit_status().is_err());
+    desk.close(lost.id())?;
+    desk.leave()?;
+    assert!(hosted(folder.path())?.adopt()?.ended.is_empty());
     Ok(())
 }
 

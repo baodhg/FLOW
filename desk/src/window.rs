@@ -11,7 +11,7 @@ use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, Runtime, Url, WebviewWindowBuilder};
 
 use crate::agent_launch::Review;
-use crate::agent_runtime::AgentRuntime;
+use crate::agent_runtime::{AgentRuntime, NotRestored};
 use crate::language::Language;
 use crate::terminals::Terminals;
 
@@ -242,29 +242,42 @@ fn quit<R: Runtime>(app: &AppHandle<R>) {
     app.exit(0);
 }
 
-pub fn report_unread_sessions<R: Runtime>(app: &AppHandle<R>, failures: &[String]) {
-    if failures.is_empty() {
+pub fn report_unread_sessions<R: Runtime>(app: &AppHandle<R>, missing: &NotRestored) {
+    let language = Language::of(app);
+    let Some(warning) = missing_sessions(missing, language) else {
         return;
-    }
-    let warning = unread_warning(app, failures, Language::of(app));
+    };
+    let warning = MessageDialog::new()
+        .set_level(MessageLevel::Warning)
+        .set_title(language.pick(
+            "Some sessions could not be restored",
+            "Có phiên không khôi phục được",
+        ))
+        .set_description(warning)
+        .set_buttons(MessageButtons::OkCustom(
+            language.pick("Got It", "Đã hiểu").into(),
+        ));
+    let warning = over_main(app, warning);
     thread::spawn(move || warning.show());
 }
 
-pub fn unread_warning<R: Runtime>(
-    app: &AppHandle<R>,
-    failures: &[String],
-    language: Language,
-) -> MessageDialog {
-    let causes = failures.join("\n");
-    let warning = MessageDialog::new()
-        .set_level(MessageLevel::Warning)
-        .set_title(language.pick("Some sessions could not be restored", "Có phiên không khôi phục được"))
-        .set_description(language.pick(
+fn missing_sessions(missing: &NotRestored, language: Language) -> Option<String> {
+    let ended = missing.has_ended.then(|| {
+        language.pick(
+            "FLOW Agents stopped while FLOW was closed, so the agents and terminals in it have ended. Logging out or another program can stop it.",
+            "FLOW Agents đã dừng lúc FLOW đang đóng, nên agent và terminal trong đó đã kết thúc. Đăng xuất hoặc chương trình khác có thể dừng nó.",
+        )
+        .to_owned()
+    });
+    let unread = (!missing.failures.is_empty()).then(|| {
+        let causes = missing.failures.join("\n");
+        language.pick(
             format!("They may still be running without a tab in FLOW.\n\nCause: {causes}"),
             format!("Các phiên này có thể vẫn đang chạy mà không có tab trong FLOW.\n\nNguyên nhân: {causes}"),
-        ))
-        .set_buttons(MessageButtons::OkCustom(language.pick("Got It", "Đã hiểu").into()));
-    over_main(app, warning)
+        )
+    });
+    let parts: Vec<_> = ended.into_iter().chain(unread).collect();
+    (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
 
 pub fn stop_question<R: Runtime>(
@@ -399,4 +412,30 @@ pub fn confine<'a, R: Runtime, M: Manager<R>>(
 
 pub fn is_own_page(url: &Url) -> bool {
     url.scheme() == PAGE_SCHEME && url.host_str() == Some(PAGE_HOST)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn phiên_đã_kết_thúc_khác_với_phiên_không_đọc_được() {
+        let missing = |has_ended, failures: &[&str]| {
+            let failures = failures.iter().map(ToString::to_string).collect();
+            let missing = NotRestored {
+                failures,
+                has_ended,
+            };
+            missing_sessions(&missing, Language::English)
+        };
+        assert_eq!(missing(false, &[]), None);
+        let ended = missing(true, &[]).unwrap();
+        assert!(ended.contains("have ended") && !ended.contains("still be running"));
+        let unread = missing(false, &["cannot read x"]).unwrap();
+        assert!(unread.contains("still be running") && unread.contains("cannot read x"));
+        assert_eq!(
+            missing(true, &["cannot read x"]).unwrap(),
+            format!("{ended}\n\n{unread}")
+        );
+    }
 }

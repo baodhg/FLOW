@@ -87,7 +87,7 @@ impl Desk {
         .build(flow_desk::context())
         .unwrap();
         let unread = flow_desk::restore(app.handle());
-        assert_eq!(unread, Vec::<String>::new());
+        assert_eq!(unread, flow_desk::agent_runtime::NotRestored::default());
         flow_desk::window::open(app.handle()).unwrap();
         Self {
             app,

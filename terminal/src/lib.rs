@@ -350,6 +350,7 @@ pub struct Adopted {
     pub terminals: Vec<(Terminal, Value)>,
     pub held_by_others: usize,
     pub failures: Vec<TerminalError>,
+    pub ended: Vec<SystemTime>,
 }
 
 pub struct Supervisor {
@@ -463,6 +464,7 @@ impl Supervisor {
             terminals,
             held_by_others: found.held_by_others,
             failures: found.failures,
+            ended: found.ended,
         })
     }
 
