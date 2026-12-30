@@ -41,6 +41,6 @@ flow-quit = { path = "../quit" }
 libproc = "0.15.0"
 sysctl = "0.7.1"
 objc2 = { version = "0.6", default-features = false, features = ["std"] }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSBox", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl", "NSFont", "NSFontDescriptor", "NSImage", "NSResponder", "NSStatusBarButton", "NSStatusItem", "NSText", "NSTextField", "NSView", "NSWindow", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSBitmapImageRep", "NSBox", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl", "NSFont", "NSFontDescriptor", "NSImage", "NSImageRep", "NSResponder", "NSStatusBarButton", "NSStatusItem", "NSText", "NSTextField", "NSView", "NSWindow", "objc2-core-foundation"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSGeometry", "NSString"] }
 tauri = { version = "2.13.0", default-features = false, features = ["tray-icon"] }

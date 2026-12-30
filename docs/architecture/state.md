@@ -40,7 +40,7 @@ Desk thoát thì mất hết phần này. Cột cuối ghi lúc mất sớm hơn
 | Tệp | Giữ gì | Mất hoặc đổi khi |
 |---|---|---|
 | `terminal/src/lib.rs` | Danh sách terminal đang mở, gồm cả terminal của agent | Đóng terminal |
-| `terminal/src/client.rs` | Kết nối tới tiến trình giữ phiên và số lượt giữ mà nó cấp | Tiến trình đó thoát |
+| `terminal/src/client.rs` | Kết nối tới từng tiến trình giữ phiên, số lượt giữ mà nó cấp và phiên nào nằm ở tiến trình nào | Tiến trình đó thoát |
 | `terminal/src/hosted.rs` | Mã thoát và bản sao đầu ra của terminal đã đóng | Danh sách phiên bỏ terminal đó |
 | `desk/src/terminals.rs` | Số byte trang chưa hiện của từng kênh đầu ra; terminal nào thuộc tab nào, ở thư mục và cây nào; lượt mở tab đang chạy và số lần trang tải lại | Kênh: trang tải lại. Tab: đóng terminal |
 
@@ -54,6 +54,8 @@ Phần dưới nằm trong bộ nhớ của tiến trình giữ phiên, không p
 | `terminal/src/process_tree.rs` | Lượt quét tiến trình đang chạy để các yêu cầu cùng lúc dùng chung | Lượt quét xong |
 
 Desk và agent dùng chung một `Supervisor` của `flow-terminal`. Đóng cửa sổ chính, trang tải lại hoặc thoát Desk thì terminal và agent chạy tiếp, trang mới nối lại.
+
+Host kiểm số lượt giữ sau khi nhận đủ yêu cầu. Ghi, dừng và đóng đã qua bước kiểm được phép hoàn tất sau khi Desk khác tiếp quản. Chuyển quyền không chờ PTY đang đầy. Các lượt ghi trên cùng PTY dùng chung một khoá ghi, nên không trộn byte của hai lượt. Desk mới quan sát đầu ra và trạng thái thoát, không nhận danh sách thao tác đang chờ. Yêu cầu cũ còn thiếu dữ liệu khi chuyển quyền bị từ chối khi nhận đủ, kể cả khi đã mở kết nối trước đó. Các ca tiếp quản trong [kiểm thử host](../../terminal/tests/host.rs) kiểm cả hai phía của thời điểm nhận.
 
 ### Tìm kiếm, hỏi mã và lịch sử
 
@@ -70,7 +72,7 @@ Desk và agent dùng chung một `Supervisor` của `flow-terminal`. Đóng cử
 |---|---|---|
 | `desk/src/window.rs` | Câu hỏi thoát đang mở, câu trả lời, lượt mở hộp xác nhận | Người dùng trả lời |
 | `desk/src/updates.rs` | Lần kiểm bản mới đang chạy và bản mới đã thấy | Tắt kiểm tra hoặc đóng cửa sổ chính |
-| `desk/src/monitor.rs` | Mẫu đo tài nguyên và mức dùng theo ứng dụng | Mẫu quá khoảng dài nhất bị bỏ |
+| `desk/src/monitor.rs` | Mẫu đo tài nguyên, mức dùng theo ứng dụng và lần gần nhất có người đọc số đo | Mẫu quá khoảng dài nhất bị bỏ |
 | `desk/src/panel.rs` | Thẻ đang mở của bảng tài nguyên | Đóng bảng |
 | `desk/src/menu_bar.rs` | Hình đang hiện của từng mục trên thanh menu | Mẫu đo mới |
 | `quit/src/lib.rs` | Hàm trả lời macOS khi được yêu cầu thoát | Desk thoát |

@@ -75,6 +75,20 @@ test("thiếu mẫu thì đường biểu đồ đứt, không nối qua khoản
   assert.equal(edges([4, 2, 0]), 1);
 });
 
+test("vừa mở lại cửa sổ thì hiện số GPU đọc gần nhất, quá mười giây thì để trống", () => {
+  const shown = (readAt: number) => chip(chips({ data: measured([12, 10, 8, 6, 4, 2, 0].map((age) => sample(age, 10, age === readAt ? 30 : null))) }), "gpu");
+  assert.match(shown(2), /<b>30%<\/b>/);
+  assert.match(shown(8), /<b>30%<\/b>/);
+  assert.match(shown(10), /<b>30%<\/b>/);
+  assert.match(shown(12), /<b>—<\/b>/);
+});
+
+test("GPU đọc mỗi mười giây khi không ai xem vẫn là một đường liền, nghỉ lâu hơn thì đứt", () => {
+  const edges = (ages: number[]) => chip(chips({ data: measured(ages.map((age) => sample(age, 10, 20))) }), "gpu").match(/data-edge/g)?.length;
+  assert.equal(edges([40, 30, 20, 10, 0]), 1);
+  assert.equal(edges([50, 40, 10, 0]), 2);
+});
+
 test("không đọc được số đo thì hiện dấu gạch chứ không hiện 0%", () => {
   const markup = chips({ failure: { error: { code: "monitor", message: "x", hint: null, causes: [] }, meta: { request_id: "" } } });
   assert.equal(markup.match(/<b>—<\/b>/g)?.length, 6);

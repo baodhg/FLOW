@@ -281,10 +281,10 @@ impl SessionImpacts {
         let request = serde_json::to_value(ask).map_err(failed)?;
         let answer = if !self.terminals.is_hosted() {
             self.here.answer(&self.terminals, request)
-        } else if self.terminals.terminal(session).is_ok() {
-            self.terminals.ask_host_of(session, request)
+        } else if matches!(ask, Ask::Listen { .. }) {
+            self.terminals.ask_host_for(session, request)
         } else {
-            self.terminals.ask_host(request)
+            self.terminals.ask_host_of(session, request)
         };
         read(answer.map_err(failed)?)
     }
@@ -299,8 +299,8 @@ impl SessionImpacts {
         answers.into_iter().map(read).collect()
     }
 
-    fn has_host(&self) -> bool {
-        !self.terminals.is_hosted() || self.terminals.host_process().is_some()
+    fn has_host_of(&self, session: u64) -> bool {
+        !self.terminals.is_hosted() || self.terminals.has_host_of(session)
     }
 
     pub(crate) fn listen(&self, session: u64, folder: &Path) -> Result<u32> {
@@ -319,14 +319,14 @@ impl SessionImpacts {
     }
 
     pub(crate) fn end_recording(&self, session: u64) -> Result<()> {
-        if !self.has_host() {
+        if !self.has_host_of(session) {
             return Ok(());
         }
         self.ask(session, &Ask::EndRecording { session })
     }
 
     pub(crate) fn forget(&self, session: u64) -> Result<()> {
-        if !self.has_host() {
+        if !self.has_host_of(session) {
             return Ok(());
         }
         self.ask(session, &Ask::Forget { session })
@@ -341,7 +341,7 @@ impl SessionImpacts {
     }
 
     pub(crate) fn keeps_diff(&self, session: u64) -> Result<bool> {
-        if !self.has_host() {
+        if !self.has_host_of(session) {
             return Ok(false);
         }
         self.ask(session, &Ask::KeepsDiff { session })
@@ -403,7 +403,7 @@ impl SessionImpacts {
         session: u64,
         root: &Path,
     ) -> Result<std::result::Result<SessionDiff, Failure>> {
-        if !self.has_host() {
+        if !self.has_host_of(session) {
             return Ok(Err(Failure::Unverified));
         }
         let root = root.to_owned();

@@ -1,25 +1,13 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { pollPullRequest, readCommitChecks } from "../core";
 import type { Commit, PullRequests } from "../core";
+import { pageClock } from "../polling";
 import { createWatches, isUnsettled, readMissingChecks } from "../pullWatch";
-import type { Clock, CommitStates, Watched } from "../pullWatch";
+import type { CommitStates, Watched } from "../pullWatch";
 import type { LocalChangesState } from "./useLocalChanges";
 
-const clock: Clock = {
-  now: Date.now,
-  after: (wait, run) => {
-    const timer = setTimeout(run, wait);
-    return () => clearTimeout(timer);
-  },
-  isVisible: () => document.visibilityState === "visible",
-  onVisible: (run) => {
-    const listen = () => document.visibilityState === "visible" && run();
-    document.addEventListener("visibilitychange", listen);
-    return () => document.removeEventListener("visibilitychange", listen);
-  },
-};
-const pulls = createWatches<PullRequests | null>(clock);
-const checks = createWatches<CommitStates>(clock);
+const pulls = createWatches<PullRequests | null>(pageClock);
+const checks = createWatches<CommitStates>(pageClock);
 const NOTHING: Watched<never> = {};
 const stay = () => undefined;
 const keyOf = (worktree: string, branch: string) => JSON.stringify([worktree, branch]);

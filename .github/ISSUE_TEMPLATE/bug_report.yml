@@ -1,6 +1,7 @@
 name: Bug report
 description: Something fails, or the result is wrong
-labels: [bug]
+type: Bug
+labels: [needs-triage]
 body:
   - type: markdown
     attributes:

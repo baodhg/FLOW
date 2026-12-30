@@ -239,14 +239,15 @@ pub async fn stage_changes<R: Runtime>(
     .await
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub async fn unstage_changes<R: Runtime>(
     worktree: String,
+    staged_revision: String,
     picks: Vec<Pick>,
     app: AppHandle<R>,
 ) -> Answer<()> {
     write("unstage_changes", app, worktree, move |writer, _, _| {
-        writer.unstage(&picks)
+        writer.unstage(&picks, &staged_revision)
     })
     .await
 }

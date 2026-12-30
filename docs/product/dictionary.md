@@ -360,7 +360,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `ContextSource.excerpts` | danh sách | Nguồn của từng đoạn trong `data`, cùng thứ tự |
 | `SourceExcerpt.label` | chuỗi | Tên đoạn, trùng tên trong `ContextPack.included`; với tìm mã là `code <đường dẫn>:<dòng>` |
 | `SourceExcerpt.basis` | chuỗi | `file` đọc từ tệp, `project_rule` luật do dự án viết, `agent_report` plan hoặc ghi nhớ do agent khai |
-| `SourceExcerpt.has_uncommitted_changes` | đúng/sai hoặc null | Tệp khác commit nêu trên hay không; null khi không phải mã, không đọc được Git, Git không theo dõi thay đổi của tệp (chưa có trong index mà bị bỏ qua, hoặc có cờ `assume-unchanged`, `skip-worktree`) hoặc đoạn không còn khớp với tệp sau khi đọc Git |
+| `SourceExcerpt.has_uncommitted_changes` | đúng/sai hoặc null | Tệp khác commit nêu trên hay không; null khi không phải mã, không đọc được Git, Git không theo dõi thay đổi của tệp (chưa có trong index mà bị bỏ qua, hoặc có cờ `assume-unchanged`, `skip-worktree`) hoặc mục index đổi giữa hai lần kiểm quanh Git status, hoặc đoạn không còn khớp với tệp sau khi đọc Git |
 | `SourceExcerpt.digest` | chuỗi hoặc null | 16 ký tự đầu của SHA-256 trên nội dung đoạn đã che bí mật; đổi khi đoạn đổi |
 
 ### Desk
@@ -788,6 +788,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `id` của `undo_discard` | Mã do `discard_changes` hoặc `resolve_conflict` trả về. Trả danh sách `UnrestoredFile`; rỗng là đã trả lại hết. Còn tệp thì mã đó vẫn dùng lại được cho các tệp này |
 | `commits` của `read_commit_agents` | Mã commit đầy đủ. Trả danh sách `commit`, `agents` là mã phiên có dòng Desk đã xác minh trong commit đó, và `is_read` là false khi diff vượt giới hạn; commit không có dòng của phiên nào thì không nằm trong danh sách |
 | `path`, `revision`, `solution` của `resolve_conflict` | Tệp, `Conflict.revision` vừa xem và cách giải quyết: `hunks` kèm `takes` cho từng khối (`current`, `incoming`, `both` hoặc `text`), hoặc `side` cho cả tệp |
+| `staged_revision` của `unstage_changes` | Mã của HEAD và phần đã stage khi xem. Nếu phần đã stage đổi, đọc lại trước khi bỏ stage. |
 | `message`, `branch`, `staged_revision`, `picks`, `amend` của `commit_changes` | Nội dung commit, nhánh và mã nội dung đã stage người dùng vừa xem; `picks` là phần stage thêm ngay trước khi commit, rỗng thì commit đúng phần đã stage; `amend` là sửa commit cuối, `message` rỗng thì giữ nội dung cũ |
 | `action`, `branch`, `confirmed` của `run_git_action` | Việc cần làm theo `kind`, nhánh người dùng vừa xem, và đã xác nhận khi có agent đang chạy hay chưa. Trả `state` là `done`, `conflicted`, `agents_running` kèm `agents`, hoặc `loses_commits` kèm `commits` là số commit chỉ có ở nhánh sắp xoá, hoặc `new_commits` kèm `commits` là số commit chưa hiện khiến sync dừng trước khi push. `push` và `sync` mang nhánh riêng của chúng trong `action` |
 | `path`, `limit`, `all_branches` của `read_history` | Đường dẫn cần lọc hoặc null, số commit tối đa cần đọc (trần 2.000), và có đọc mọi nhánh cục bộ và remote hay chỉ nhánh đang đứng |

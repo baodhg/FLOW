@@ -743,3 +743,16 @@ requirements:
       - Dừng lệnh thì cổng đóng; agent đang chạy vẫn chạy tiếp như khi thoát app.
       - "Chưa có: thử trên Safari, người dùng nghiệm thu."
     evidence: [web/src/server.rs, web/src/page.rs, web/src/door.rs, web/tests/server.rs, web/tests/page.rs, ui/web.mjs, ui/web/bridge.ts, ui/web/frames.test.ts, tests/docs.rs]
+
+  - id: REQ-054
+    title: Đóng issue phải có minh chứng
+    decision: agreed
+    source: "Người dùng ngày 2026-12-30: PR không bắt buộc gắn issue, nhưng việc đóng một issue phải có minh chứng; công cụ AI tạo issue qua MCP của GitHub. Điều kiện nhận do agent đề xuất"
+    milestone: later
+    delivery: partial
+    acceptance:
+      - Đóng là đã xong mà không có PR đã merge kèm mục kiểm hoặc bình luận minh chứng thì issue được mở lại kèm lý do.
+      - Đóng là không làm phải có lý do; đóng vì trùng phải trỏ tới issue gốc.
+      - Issue mới luôn có nhãn chờ phân loại, kể cả khi tạo qua API.
+      - "Chưa có: thử trên GitHub thật, chỉ làm được sau khi workflow vào main."
+    evidence: [.github/scripts/issue_closure.mjs, .github/scripts/issue_closure.test.mjs, .github/workflows/issues.yml, CONTRIBUTING.md]

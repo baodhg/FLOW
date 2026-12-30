@@ -294,7 +294,9 @@ Lý do của từng lựa chọn nằm ở [sổ quyết định](../decisions/R
 REQ-034 chạy trong tiến trình Desk, một bộ lấy mẫu dùng chung cho thanh menu, bảng và dải đo trong cửa sổ chính.
 
 - `monitor` lấy mẫu mỗi hai giây, giữ đủ hai phút trong RAM. Ba khoảng dài giữ trung bình 10 giây, 30 giây và 5 phút, cũng chỉ trong RAM, không ghi ra tệp. `systemstat` đọc CPU và bộ nhớ, `sysinfo` đọc mạng; cả hai là API Rust an toàn nên phần này không cần `unsafe`. Áp lực bộ nhớ đọc bằng `sysctl`, mỗi hai giây khi bảng mở và mỗi mười giây khi đóng.
-- GPU và ổ đĩa đọc bằng `ioreg`, xen kẽ nhau nên mỗi loại bốn giây một lần; không cần quyền quản trị. Nhiệt độ và xung nhịp chưa có vì cần API riêng của Apple.
+- GPU và ổ đĩa đọc bằng `ioreg`, không cần quyền quản trị. Mỗi lần là một tiến trình con, nên nhịp đọc theo việc có ai đang xem: trang vừa hỏi số đo trong sáu giây thì mỗi loại bốn giây một lần, không thì mười giây một lần. Mười giây bằng một điểm của khoảng 15 phút, nên các khoảng dài vẫn đủ điểm. Trang ngừng hỏi khi bị che và hỏi lại ngay khi hiện ra.
+- Ba mục trên thanh menu vẽ thẳng ra ảnh ít nhất hai điểm ảnh mỗi điểm; độ rộng chỉ đặt lại khi đổi.
+- Nhiệt độ và xung nhịp chưa có vì cần API riêng của Apple.
 - Biểu đồ tự vẽ bằng SVG và trôi bằng `motion/mini` có sẵn. Không dùng thư viện biểu đồ vì phải giữ thang cố định và để đứt chỗ thiếu mẫu.
 - Phép đo mạng cộng các giao diện `en*`. Tập giao diện đổi hoặc bộ đếm giảm thì đợi mẫu kế tiếp.
 - `agent_usage` phục vụ Tổng quan qua `read_agent_usage` và `set_usage_source`. Desk tuần tự hoá hai lệnh ngoài luồng giao diện. Mỗi lần đọc kiểm tra lại danh sách tệp và vùng được phép. Bộ nhớ đệm theo thiết bị, inode, kích thước và thời điểm sửa chỉ chứa sự kiện đã tách. Tệp không đổi trong 60 ngày không được mở. Khi tệp thay đổi, đọc lại toàn tệp trong trần 512 MB.

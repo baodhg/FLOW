@@ -2,10 +2,12 @@ use crate::TerminalError;
 use crate::host::unready;
 use crate::launch::HostLauncher;
 use crate::wire::{
-    Asked, Claimed, Listed, Request, VERSION, check_same_user, read_reply, receive, send,
+    Asked, Claimed, Listed, Request, VERSION, check_same_user, is_closed_by_peer, read_reply,
+    receive, send,
 };
 use nix::errno::Errno;
 use serde::de::DeserializeOwned;
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::net::Shutdown;
@@ -21,13 +23,49 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const OWNER_ONLY: u32 = 0o700;
 const READY_WITHIN: Duration = Duration::from_secs(15);
 const MAX_IDLE: usize = 32;
-const FREE_FILE_CHECKED_EVERY: Duration = Duration::from_millis(20);
+const MAX_TERMINALS: usize = 40;
+const LAUNCHES: usize = 5;
+const TRIED_AGAIN_AFTER: Duration = Duration::from_millis(20);
 const NAME_CHARACTERS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 
 pub(crate) struct HostPlace {
     folder: PathBuf,
     start: Box<HostLauncher>,
-    clients: Mutex<Vec<Arc<Client>>>,
+    held: Mutex<Held>,
+}
+
+#[derive(Default)]
+struct Held {
+    clients: Vec<Arc<Client>>,
+    slots: HashMap<u64, Slot>,
+}
+
+#[derive(Clone)]
+pub(crate) struct Slot {
+    pub(crate) client: Arc<Client>,
+    pub(crate) is_taken: Arc<AtomicBool>,
+}
+
+impl Slot {
+    fn new(client: &Arc<Client>) -> Self {
+        Self {
+            client: Arc::clone(client),
+            is_taken: Arc::new(AtomicBool::new(true)),
+        }
+    }
+
+    pub(crate) fn free(&self) {
+        self.is_taken.store(false, Ordering::Release);
+    }
+}
+
+impl Held {
+    fn has_room(&self, client: &Arc<Client>) -> bool {
+        let taken = self.slots.values().filter(|slot| {
+            Arc::ptr_eq(&slot.client, client) && slot.is_taken.load(Ordering::Acquire)
+        });
+        taken.count() < MAX_TERMINALS
+    }
 }
 
 pub(crate) struct Client {
@@ -41,7 +79,7 @@ pub(crate) struct Client {
 
 #[derive(Default)]
 pub(crate) struct Found {
-    pub(crate) hosts: Vec<(Arc<Client>, Vec<Listed>)>,
+    pub(crate) terminals: Vec<(Slot, Listed)>,
     pub(crate) held_by_others: usize,
     pub(crate) failures: Vec<TerminalError>,
 }
@@ -57,7 +95,7 @@ impl HostPlace {
         Self {
             folder,
             start,
-            clients: Mutex::default(),
+            held: Mutex::default(),
         }
     }
 
@@ -65,26 +103,44 @@ impl HostPlace {
         &self.folder
     }
 
-    fn lock(&self) -> MutexGuard<'_, Vec<Arc<Client>>> {
-        let mut clients = self.clients.lock().unwrap_or_else(PoisonError::into_inner);
-        clients.retain(|client| !client.is_gone());
-        clients
+    fn lock(&self) -> MutexGuard<'_, Held> {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.clients.retain(|client| !client.is_gone());
+        held.slots.retain(|_, slot| !slot.client.is_gone());
+        held
     }
 
     pub(crate) fn clients(&self) -> Vec<Arc<Client>> {
-        self.lock().clone()
+        self.lock().clients.clone()
     }
 
-    pub(crate) fn client(&self) -> Result<Arc<Client>, TerminalError> {
-        let mut clients = self.lock();
-        if let Some(client) = clients.iter().find(|client| client.answers()) {
-            return Ok(Arc::clone(client));
+    pub(crate) fn slot_of(&self, id: u64) -> Option<Slot> {
+        self.lock().slots.get(&id).cloned()
+    }
+
+    pub(crate) fn slot_for(&self, id: u64) -> Result<Slot, TerminalError> {
+        let mut held = self.lock();
+        if let Some(slot) = held.slots.get(&id) {
+            return Ok(slot.clone());
         }
-        let client = Arc::new(self.launch().map_err(|error| {
-            TerminalError(format!("cannot start the terminal session host: {error}"))
-        })?);
-        clients.push(Arc::clone(&client));
-        Ok(client)
+        let free = held
+            .clients
+            .iter()
+            .find(|client| held.has_room(client) && client.answers())
+            .cloned();
+        let client = match free {
+            Some(client) => client,
+            None => {
+                let client = Arc::new(self.launch().map_err(|error| {
+                    TerminalError(format!("cannot start the terminal session host: {error}"))
+                })?);
+                held.clients.push(Arc::clone(&client));
+                client
+            }
+        };
+        let slot = Slot::new(&client);
+        held.slots.insert(id, slot.clone());
+        Ok(slot)
     }
 
     pub(crate) fn adopt(&self) -> Result<Found, TerminalError> {
@@ -101,17 +157,29 @@ impl HostPlace {
             }
         }
         sockets.sort();
-        let mut clients = self.lock();
+        let mut held = self.lock();
         let mut found = Found::default();
         for socket in sockets {
-            if clients.iter().any(|client| client.socket == socket) {
+            if held.clients.iter().any(|client| client.socket == socket) {
                 continue;
             }
             match adopt_at(&socket) {
                 Ok(Some((Claim::Held(client), listed))) => {
                     let client = Arc::new(client);
-                    clients.push(Arc::clone(&client));
-                    found.hosts.push((client, listed));
+                    held.clients.push(Arc::clone(&client));
+                    for listed in listed {
+                        if held.slots.contains_key(&listed.id) {
+                            found.failures.push(TerminalError(format!(
+                                "terminal {} also runs in another session host, so the copy in {} is not shown",
+                                listed.id,
+                                socket.display()
+                            )));
+                            continue;
+                        }
+                        let slot = Slot::new(&client);
+                        held.slots.insert(listed.id, slot.clone());
+                        found.terminals.push((slot, listed));
+                    }
                 }
                 Ok(Some((Claim::Taken, _))) => found.held_by_others += 1,
                 Ok(Some((Claim::Version(version), _))) => {
@@ -131,12 +199,25 @@ impl HostPlace {
     }
 
     pub(crate) fn leave(&self) {
-        for client in self.lock().drain(..) {
+        let mut held = self.lock();
+        held.slots.clear();
+        for client in held.clients.drain(..) {
             client.leave();
         }
     }
 
     fn launch(&self) -> Result<Client, TerminalError> {
+        for _ in 0..LAUNCHES {
+            if let Some(client) = self.launch_once()? {
+                return Ok(client);
+            }
+        }
+        Err(TerminalError(
+            "another FLOW Desk took every session host this one started".into(),
+        ))
+    }
+
+    fn launch_once(&self) -> Result<Option<Client>, TerminalError> {
         prepare(&self.folder)?;
         let socket = self.folder.join(unique_name());
         SocketAddr::from_pathname(unready(&socket)).map_err(|error| {
@@ -163,10 +244,8 @@ impl HostPlace {
         };
         process.leave();
         match Client::claim(socket, stream)? {
-            Claim::Held(client) => Ok(client),
-            Claim::Taken => Err(TerminalError(
-                "another FLOW Desk already uses this session host".into(),
-            )),
+            Claim::Held(client) => Ok(Some(client)),
+            Claim::Taken => Ok(None),
             Claim::Version(version) => Err(TerminalError(format!(
                 "it speaks version {version}, not {VERSION}"
             ))),
@@ -291,16 +370,39 @@ impl Client {
         request: &Request,
         payload: &[u8],
     ) -> Result<(T, Vec<u8>), TerminalError> {
-        let (header, payload) = self.transfer(request, payload).map_err(|error| {
-            if !matches!(
+        let started = Instant::now();
+        loop {
+            let error = match self.transfer(request, payload) {
+                Ok((header, payload)) => return Ok((read_reply(&header)?, payload)),
+                Err(error) => error,
+            };
+            let is_refused = is_cut_off(&error) && !self.has_left();
+            let is_late = request
+                .time_limit()
+                .is_some_and(|limit| started.elapsed() >= limit);
+            if is_refused && request.can_repeat() && !is_late {
+                thread::sleep(TRIED_AGAIN_AFTER);
+                continue;
+            }
+            let is_slow = matches!(
                 error.kind(),
                 io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut | io::ErrorKind::InvalidData
-            ) {
+            );
+            if !is_refused && !is_slow {
                 self.is_gone.store(true, Ordering::Release);
             }
-            TerminalError(format!("the terminal session host did not answer: {error}"))
-        })?;
-        Ok((read_reply(&header)?, payload))
+            return Err(TerminalError(format!(
+                "the terminal session host did not answer: {error}"
+            )));
+        }
+    }
+
+    fn has_left(&self) -> bool {
+        self.claim
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .is_none_or(is_closed_by_peer)
     }
 
     fn transfer(&self, request: &Request, payload: &[u8]) -> io::Result<(Vec<u8>, Vec<u8>)> {
@@ -340,7 +442,7 @@ impl Client {
                 }
                 connected => return connected,
             }
-            thread::sleep(FREE_FILE_CHECKED_EVERY);
+            thread::sleep(TRIED_AGAIN_AFTER);
         }
     }
 
@@ -355,6 +457,13 @@ impl Client {
     }
 }
 
+fn is_cut_off(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::UnexpectedEof | io::ErrorKind::ConnectionReset | io::ErrorKind::BrokenPipe
+    )
+}
+
 fn is_out_of_files(error: &io::Error) -> bool {
     error
         .raw_os_error()
@@ -364,7 +473,42 @@ fn is_out_of_files(error: &io::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wire::Reply;
     use std::os::unix::net::UnixListener;
+
+    #[test]
+    fn tiến_trình_giữ_phiên_cắt_một_kết_nối_thì_hỏi_lại_chứ_không_coi_là_đã_mất() {
+        let folder = tempfile::tempdir().unwrap();
+        let socket = folder.path().join("host");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let host = thread::spawn(move || {
+            let mut holder = listener.accept().unwrap().0;
+            receive(&mut holder).unwrap();
+            let claimed = Claimed {
+                version: VERSION,
+                process: 9,
+                is_held: true,
+                claim: Some(1),
+            };
+            send(&mut holder, &Reply::Value(claimed), &[]).unwrap();
+            for _ in 0..3 {
+                drop(listener.accept().unwrap());
+            }
+            let mut asking = listener.accept().unwrap().0;
+            receive(&mut asking).unwrap();
+            send(&mut asking, &Reply::Value(7), &[]).unwrap();
+        });
+        let stream = UnixStream::connect(&socket).unwrap();
+        let Ok(Claim::Held(client)) = Client::claim(socket, stream) else {
+            panic!("the claim was refused");
+        };
+        assert!(client.ask::<()>(&Request::Write { id: 7 }).is_err());
+        assert!(!client.is_gone());
+        assert_eq!(client.ask::<u64>(&Request::ProcessId { id: 7 }).unwrap(), 7);
+        host.join().unwrap();
+        assert!(client.ask::<u64>(&Request::ProcessId { id: 7 }).is_err());
+        assert!(client.is_gone());
+    }
 
     fn header_after_claiming(claimed: &'static str) -> String {
         let folder = tempfile::tempdir().unwrap();

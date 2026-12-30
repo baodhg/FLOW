@@ -332,8 +332,17 @@ fn is_pushed(worktree: &Path) -> Result<bool> {
 }
 
 fn staged_revision(worktree: &Path, index: Option<&Path>) -> Result<String> {
-    let base = head_or_empty(worktree);
-    let commit = read(worktree, &["rev-parse", "--verify", "--quiet", base]).unwrap_or_default();
+    revision_at(worktree, index, &index_base(worktree)?)
+}
+
+fn index_base(worktree: &Path) -> Result<String> {
+    read(
+        worktree,
+        &["rev-parse", "--verify", "--quiet", head_or_empty(worktree)],
+    )
+}
+
+fn revision_at(worktree: &Path, index: Option<&Path>, commit: &str) -> Result<String> {
     let raw = read_over(
         worktree,
         &[
@@ -343,7 +352,7 @@ fn staged_revision(worktree: &Path, index: Option<&Path>) -> Result<String> {
             "--no-abbrev",
             "--no-renames",
             "-z",
-            base,
+            commit.trim_end(),
             "--",
         ],
         index,
@@ -492,16 +501,40 @@ impl<'a> Writer<'a> {
         Ok(is_left.then_some(MARKER_SIZE))
     }
 
-    pub fn unstage(&self, picks: &[Pick]) -> Result<()> {
+    fn shown_index(&self, staged_revision: &str, base: &str) -> Result<PrivateIndex<'_>> {
+        let index = PrivateIndex::copy(&self.top, self.environment)?;
+        require(
+            revision_at(&self.top, Some(&index.path()), base)? == staged_revision,
+            ErrorCode::InvalidArgument,
+            || "staged changes are not the ones shown; read them again".to_owned(),
+        )?;
+        Ok(index)
+    }
+
+    pub fn unstage(&self, picks: &[Pick], staged_revision: &str) -> Result<()> {
+        let base = index_base(&self.top)?;
+        let index = self.shown_index(staged_revision, &base)?;
+        self.over(&index, |writer| {
+            writer.unstage_picks(picks, base.trim_end())
+        })?;
+        index.publish_checked(Some(&changed_since_shown), || {
+            require(
+                index_base(&self.top)? == base,
+                ErrorCode::InvalidArgument,
+                || "HEAD changed while unstaging; read the changes again".to_owned(),
+            )
+        })
+    }
+
+    fn unstage_picks(&self, picks: &[Pick], base: &str) -> Result<()> {
         self.check(picks)?;
         for pick in picks {
             match &pick.lines {
-                None if head_or_empty(&self.top) == "HEAD" => {
-                    self.quiet(&with_paths(&["reset", "-q", "HEAD", "--"], pick))?;
+                None if base != EMPTY_TREE => {
+                    self.quiet(&with_paths(&["reset", "-q", base, "--"], pick))?;
                 }
                 None => self.quiet(&with_paths(&["rm", "-q", "--cached", "--"], pick))?,
                 Some(lines) => {
-                    let base = head_or_empty(&self.top);
                     let source = self.patch(&["--cached", base], &pick.path)?;
                     let patch = partial_patch(&source, lines, Direction::Reverse)?;
                     self.apply(&patch, &["--cached", "--reverse"])?;
@@ -817,12 +850,7 @@ impl<'a> Writer<'a> {
             ErrorCode::InvalidArgument,
             || "the worktree switched branches; read the changes again".to_owned(),
         )?;
-        let index = PrivateIndex::copy(&self.top, self.environment)?;
-        require(
-            self::staged_revision(&self.top, Some(&index.path()))? == staged_revision,
-            ErrorCode::InvalidArgument,
-            || "staged changes are not the ones shown; read them again".to_owned(),
-        )?;
+        let index = self.shown_index(staged_revision, &index_base(&self.top)?)?;
         if amend {
             self.check_amendable()?;
         }

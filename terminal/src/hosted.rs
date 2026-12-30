@@ -1,15 +1,15 @@
-use crate::client::Client;
+use crate::client::Slot;
 use crate::session::Tail;
 use crate::wire::{Activity, Ending, Request};
 use crate::{OutputActivity, OutputCopy, TerminalError, TerminalExitStatus};
 use serde::de::DeserializeOwned;
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 pub(crate) struct HostedTerminal {
     id: u64,
-    client: Arc<Client>,
+    slot: Slot,
     heading: String,
     closed: OnceLock<Closed>,
 }
@@ -45,17 +45,17 @@ impl Closed {
 }
 
 impl HostedTerminal {
-    pub(crate) fn new(id: u64, client: Arc<Client>, heading: String) -> Self {
+    pub(crate) fn new(id: u64, slot: Slot, heading: String) -> Self {
         Self {
             id,
-            client,
+            slot,
             heading,
             closed: OnceLock::new(),
         }
     }
 
     pub(crate) fn ask<T: DeserializeOwned>(&self, request: &Request) -> Result<T, TerminalError> {
-        self.client.ask(request)
+        self.slot.client.ask(request)
     }
 
     pub(crate) fn exchange<T: DeserializeOwned>(
@@ -63,21 +63,23 @@ impl HostedTerminal {
         request: &Request,
         payload: &[u8],
     ) -> Result<(T, Vec<u8>), TerminalError> {
-        self.client.exchange(request, payload)
+        self.slot.client.exchange(request, payload)
     }
 
     pub(crate) fn stop(&self) -> Result<(), TerminalError> {
-        if self.closed.get().is_some() || self.client.is_gone() {
-            return Ok(());
-        }
-        self.ask(&Request::Stop { id: self.id })
-    }
-
-    pub(crate) fn close(&self) -> Result<(), TerminalError> {
-        if self.closed.get().is_some() || self.client.is_gone() {
+        if self.closed.get().is_some() || self.slot.client.is_gone() {
             return Ok(());
         }
         self.ask::<()>(&Request::Stop { id: self.id })?;
+        self.slot.free();
+        Ok(())
+    }
+
+    pub(crate) fn close(&self) -> Result<(), TerminalError> {
+        if self.closed.get().is_some() || self.slot.client.is_gone() {
+            return Ok(());
+        }
+        self.stop()?;
         let (ending, bytes) = self.exchange::<Ending>(&Request::Ending { id: self.id }, &[])?;
         self.closed.get_or_init(|| Closed {
             at: Instant::now(),

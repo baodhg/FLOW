@@ -1,6 +1,7 @@
 name: Feature request
 description: Something FLOW should be able to do
-labels: [enhancement]
+type: Feature
+labels: [needs-triage]
 body:
   - type: textarea
     id: problem

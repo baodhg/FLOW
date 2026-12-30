@@ -190,7 +190,11 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     dismiss: () => setWaiting(undefined),
     act,
     stage: (picks) => write(() => stageChanges(worktree, picks)),
-    unstage: (picks) => write(() => unstageChanges(worktree, picks)),
+    unstage: (picks) => write(() => {
+      if (!latest?.staged_revision) throw new Error(t("filesStillInConflict"));
+      if (!latest.is_settled) throw new Error("Changes are still moving. Refresh before unstaging.");
+      return unstageChanges(worktree, picks, latest.staged_revision);
+    }),
     discardPicks: (picks) => write(async () => {
       const id = await discardChanges(worktree, picks);
       remember({ undoables: [...memory.undoables, { id, paths: picks.map(({ path }) => path) }] });

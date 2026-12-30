@@ -22,7 +22,7 @@ Suy luận từ số liệu: nhóm lõi làm ra sản phẩm có người dùng 
 | Orca làm | FLOW |
 |---|---|
 | Hướng dẫn đóng góp có lệnh cài và lệnh kiểm tra chạy được ngay | Làm theo |
-| PR của người ngoài phải gắn issue, nhỏ, một chủ đề, nêu cách kiểm và rủi ro | Làm theo, mẫu ngắn hơn |
+| PR của người ngoài phải gắn issue, nhỏ, một chủ đề, nêu cách kiểm và rủi ro | Làm theo với mẫu ngắn hơn, trừ việc bắt buộc gắn issue ([ADR-0031](../decisions/ADR-0031-issues-close-with-proof.md)) |
 | Yêu cầu khai báo model AI đã dùng | Làm theo, khớp ADR-0006 |
 | Phát hành đều, có tường ghi công người đóng góp | Làm theo khi đã có người dùng |
 | Mẫu PR hơn 80 dòng | Không, quá nặng với dự án mới |

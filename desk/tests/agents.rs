@@ -924,6 +924,10 @@ exec sleep 20
     let noisy_start = captured();
     let other = supervisor.start(&noisy, "main".into(), &root)?;
     branches.begin(other, &root, noisy_start);
+    let first_host = pty.host_process();
+    for _ in 0..40 {
+        pty.open(TerminalConfig::new(&home).shell("/bin/sh"))?;
+    }
     let start = captured();
     let id = supervisor.start(&definition, "main".into(), &root)?;
     branches.begin(id, &root, start);
@@ -940,8 +944,9 @@ exec sleep 20
     };
     wait("ready");
     let recorder = fs::read_to_string(root.join("recorder"))?;
-    assert_eq!(recorder.trim().parse().ok(), pty.host_process());
-    assert_ne!(pty.host_process(), Some(std::process::id()));
+    let recorder: u32 = recorder.trim().parse()?;
+    assert_ne!(Some(recorder), first_host);
+    assert_ne!(recorder, std::process::id());
     let diff = supervisor.session_diff(id, &root)?;
     assert_eq!(diff.files.len(), 2);
     assert_eq!(diff.files[0].status.as_deref(), Some("added"));

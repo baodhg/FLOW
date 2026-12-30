@@ -817,7 +817,7 @@ interface Commands extends McpCommands, UsageCommands {
   read_changes_revision: { input: { worktree: string }; output: string };
   read_changes: { input: { worktree: string }; output: Success<LocalChanges> };
   stage_changes: { input: { worktree: string; picks: ChangePick[] }; output: null };
-  unstage_changes: { input: { worktree: string; picks: ChangePick[] }; output: null };
+  unstage_changes: { input: { worktree: string; staged_revision: string; picks: ChangePick[] }; output: null };
   discard_changes: { input: { worktree: string; picks: ChangePick[] }; output: number };
   ignore_files: { input: { worktree: string; paths: string[] }; output: null };
   read_commit_agents: { input: { worktree: string; commits: string[] }; output: Success<CommitAgents[]> };
@@ -907,7 +907,7 @@ export const readDiff = (worktree: string, mode: CompareMode, branch?: string) =
 export const readChangesRevision = (worktree: string) => call("read_changes_revision", { worktree });
 export const readChanges = (worktree: string) => call("read_changes", { worktree });
 export const stageChanges = (worktree: string, picks: ChangePick[]) => call("stage_changes", { worktree, picks });
-export const unstageChanges = (worktree: string, picks: ChangePick[]) => call("unstage_changes", { worktree, picks });
+export const unstageChanges = (worktree: string, picks: ChangePick[], stagedRevision: string) => call("unstage_changes", { worktree, picks, staged_revision: stagedRevision });
 export const discardChanges = (worktree: string, picks: ChangePick[]) => call("discard_changes", { worktree, picks });
 export const ignoreFiles = (worktree: string, paths: string[]) => call("ignore_files", { worktree, paths });
 export const readCommitAgents = (worktree: string, commits: string[]) => call("read_commit_agents", { worktree, commits });

@@ -30,6 +30,16 @@ Thử trên macOS 27.3 với bản debug, thư mục nhà tạm và một shell 
 
 Từ lúc bấm tới lúc bảng hiện: 0,17–0,56 giây, riêng lần mở đầu tiên 0,69 giây. Chưa đo lúc máy rảnh và chưa đo pin.
 
+Đo ngày 2026-12-30 trên cùng máy, lúc máy đang có nhiều việc khác. Hai bản đóng gói chạy cùng lúc, mỗi bản một thư mục HOME, chưa có agent nào, cửa sổ không hiện. Bản cũ là `9fad08c3`; bản mới đọc GPU và ổ đĩa mỗi mười giây khi không ai xem, trang ngừng hỏi khi bị che và thanh menu vẽ ra ảnh.
+
+| Phần | Bản cũ | Bản mới |
+|---|---|---|
+| Tiến trình con, chủ yếu là `ioreg` (% CPU, năm lượt 45–60 giây) | 1,3–1,6% | 0,5–0,8% |
+| Tiến trình Desk (triệu lệnh CPU mỗi giây, bốn lượt 14 giây) | 46–51 | 25–31 |
+| Tiến trình Desk (triệu chu kỳ mỗi giây, cùng bốn lượt) | 22–27 | 16–22 |
+
+Phép đo ngày 2026-12-26 ghi `ioreg` theo thời gian chạy. Tính theo CPU trong lúc máy bận thì `ioreg` tốn hơn chính tiến trình Desk. Tỉ lệ CPU của tiến trình Desk dao động theo loại nhân macOS chọn, nên so bằng số lệnh và số chu kỳ. Lượt đo thứ sáu, ngay sau khi mở app, bản mới lên 1,1% ở tiến trình con; chưa rõ cửa sổ lúc đó có hiện không. Khi cửa sổ đang hiện thì nhịp `ioreg` như cũ. Chưa đo pin.
+
 RAM theo ứng dụng lấy từ `top` thay cho RSS: ngày 2026-12-24 một `llama-server` là 6,4 GiB theo RSS và 9,0 GiB theo `top`.
 
 ## Gán dòng sửa cho phiên Claude Code

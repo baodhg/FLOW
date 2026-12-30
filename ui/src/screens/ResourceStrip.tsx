@@ -4,7 +4,7 @@ import type { Resources, ResourceSample, Span } from "../core";
 import { Sparkline } from "../kit/LiveChart";
 import { SegmentedControl } from "../kit/SegmentedControl";
 import { FailureNotice } from "./FailureNotice";
-import { METRIC_LABELS, MISSING, ResourceDetails, metricValues } from "./ResourceDetails";
+import { COUNTER_STEPS, METRIC_LABELS, MISSING, ResourceDetails, metricValues } from "./ResourceDetails";
 import type { ResourceMetric } from "./ResourceDetails";
 import { useDismiss } from "./useDismiss";
 import { useResources } from "./useResources";
@@ -31,8 +31,8 @@ const CHIPS: Chip[] = [
   { id: "cpu", part: ({ cpu }) => cpu && cpu.user + cpu.system, cadence: 1 },
   { id: "memory", part: ({ memory }) => memory && share(memory.used, memory.total), cadence: 1 },
   { id: "swap", part: ({ memory }) => (memory?.swap ? share(memory.swap.used, memory.swap.total) : null), cadence: 1 },
-  { id: "gpu", part: ({ gpu }) => gpu && gpu.load, cadence: 2 },
-  { id: "disk", part: ({ disk }) => disk && disk.read + disk.written, cadence: 2, isRate: true },
+  { id: "gpu", part: ({ gpu }) => gpu && gpu.load, cadence: COUNTER_STEPS },
+  { id: "disk", part: ({ disk }) => disk && disk.read + disk.written, cadence: COUNTER_STEPS, isRate: true },
   { id: "network", part: ({ network }) => network && network.received + network.sent, cadence: 1, isRate: true },
 ];
 const QUIET_RATE = 1e6;

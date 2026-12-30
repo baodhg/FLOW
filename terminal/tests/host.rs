@@ -1,4 +1,6 @@
-use flow_terminal::{Supervisor, Terminal, TerminalConfig, guard_sessions, host_sessions};
+use flow_terminal::{
+    Supervisor, Terminal, TerminalConfig, guard_sessions, host_sessions, reserve_id,
+};
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
@@ -158,14 +160,14 @@ fn mọi_thao_tác_của_terminal_đi_qua_được_tiến_trình_giữ_phiên() 
 fn yêu_cầu_ngoài_terminal_do_tiến_trình_giữ_phiên_trả_lời() -> TestResult {
     let folder = tempdir()?;
     let supervisor = hosted(folder.path())?;
-    let answer = supervisor.ask_host(serde_json::json!({ "path": "tệp" }))?;
+    let answer = supervisor.ask_host_for(reserve_id(), serde_json::json!({ "path": "tệp" }))?;
     assert_eq!(answer["asked"]["path"], "tệp");
     assert_eq!(
         answer["process"],
         supervisor.host_process().ok_or("no host")?
     );
     let error = Supervisor::new(CAPACITY)
-        .ask_host(serde_json::Value::Null)
+        .ask_host_for(reserve_id(), serde_json::Value::Null)
         .unwrap_err();
     assert!(error.to_string().contains("no terminal session host"));
     Ok(())
@@ -226,9 +228,17 @@ fn chỉ_chủ_máy_vào_được_thư_mục_và_chỉ_một_desk_giữ_được
 }
 
 fn ask(stream: &mut UnixStream, header: &str) -> std::io::Result<String> {
+    begin(stream, header, 0)?;
+    response(stream)
+}
+
+fn begin(stream: &mut UnixStream, header: &str, size: u32) -> std::io::Result<()> {
     stream.write_all(&(header.len() as u32).to_be_bytes())?;
-    stream.write_all(&[0; 4])?;
-    stream.write_all(header.as_bytes())?;
+    stream.write_all(&size.to_be_bytes())?;
+    stream.write_all(header.as_bytes())
+}
+
+fn response(stream: &mut UnixStream) -> std::io::Result<String> {
     let mut sizes = [0; 8];
     stream.read_exact(&mut sizes)?;
     let mut answer = vec![0; u32::from_be_bytes([sizes[0], sizes[1], sizes[2], sizes[3]]) as usize];
@@ -615,50 +625,255 @@ fn tiến_trình_giữ_phiên_bị_sigkill_thì_báo_rõ_dọn_sạch_và_mở_l
 
 #[test]
 fn desk_hết_descriptor_thử_nghiệm() -> TestResult {
-    if std::env::var("FLOW_TERMINAL_RUNS_OUT_OF_FILES").is_err() {
+    let Ok(mode) = std::env::var("FLOW_TERMINAL_RUNS_OUT_OF_FILES") else {
         return Ok(());
-    }
+    };
     let folder = tempdir()?;
     let supervisor = hosted(folder.path())?;
     let terminal = shell(&supervisor, &folder)?;
     let host = supervisor.host_process().ok_or("no host")?;
+    let pid = terminal.process_id()?;
+    terminal.write_all(b"stty -echo; echo start-''reading; exec cat\n")?;
+    terminal.read_until(b"start-reading", WAIT)?;
     let reading = terminal.clone();
-    let reader = thread::spawn(move || {
-        while reading
-            .next_output(Duration::from_secs(1))
-            .is_ok_and(|output| output.is_some_and(|bytes| !bytes.is_empty()))
-        {}
-    });
+    let reader = thread::spawn(move || reading.next_output(Duration::from_secs(4)));
     thread::sleep(Duration::from_millis(200));
     let mut files = Vec::new();
-    while let Ok(file) = std::fs::File::open("/dev/null") {
-        files.push(file);
+    loop {
+        match std::fs::File::open("/dev/null") {
+            Ok(file) => files.push(file),
+            Err(error) => {
+                assert_eq!(error.raw_os_error(), Some(nix::errno::Errno::EMFILE as i32));
+                break;
+            }
+        }
     }
     assert!(!files.is_empty());
-    let freeing = thread::spawn(move || {
-        thread::sleep(Duration::from_millis(300));
-        drop(files);
-    });
-    assert!(terminal.try_exit_status()?.is_none());
-    freeing.join().map_err(|_| "could not free the files")?;
-    let next = shell(&supervisor, &folder)?;
+    let (done, responses) = std::sync::mpsc::channel();
+    let count = 8;
+    let start = std::sync::Arc::new(std::sync::Barrier::new(count + 1));
+    for _ in 0..count {
+        let (ready, session, send) = (start.clone(), terminal.clone(), done.clone());
+        thread::spawn(move || {
+            ready.wait();
+            send.send(session.try_exit_status()).unwrap();
+        });
+    }
+    drop(done);
+    start.wait();
+    let waiting = Instant::now();
+    assert!(matches!(
+        responses.recv_timeout(Duration::from_millis(1200)),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+    ));
+    let released = Instant::now();
+    let leaving = mode == "leave";
+    if leaving {
+        supervisor.leave()?;
+    } else {
+        files.clear();
+    }
+    for _ in 0..count {
+        let answer = responses.recv_timeout(WAIT.saturating_sub(released.elapsed()))?;
+        if leaving {
+            assert!(
+                answer
+                    .unwrap_err()
+                    .to_string()
+                    .contains("no longer running")
+            );
+        } else {
+            assert!(answer?.is_none());
+        }
+    }
+    println!(
+        "mode={mode} requests={count} hold_ms={} elapsed_ms={}",
+        released.duration_since(waiting).as_millis(),
+        released.elapsed().as_millis()
+    );
+    drop(files);
+    reader.join().map_err(|_| "the reader failed")??;
+    let next = if leaving {
+        let adopted = supervisor.adopt()?;
+        adopted
+            .terminals
+            .into_iter()
+            .find(|(item, _)| item.id() == terminal.id())
+            .ok_or("missing session")?
+            .0
+    } else {
+        terminal
+    };
     assert_eq!(supervisor.host_process(), Some(host));
-    next.write_all(b"echo still-''here\n")?;
+    assert_eq!(next.process_id()?, pid);
+    next.write_all(b"still-here\n")?;
     next.read_until(b"still-here", WAIT)?;
-    reader.join().map_err(|_| "the reader failed")?;
+    shell(&supervisor, &folder)?;
+    assert_eq!(supervisor.host_process(), Some(host));
     Ok(())
 }
 
 #[test]
 fn desk_hết_descriptor_một_lúc_thì_chờ_chứ_không_bỏ_phiên_đang_chạy() -> TestResult {
+    under_pressure("recover")
+}
+
+#[test]
+fn rời_desk_khi_hết_descriptor_thì_huỷ_lượt_chờ_nhưng_phiên_vẫn_nối_lại_được() -> TestResult {
+    under_pressure("leave")
+}
+
+fn under_pressure(mode: &str) -> TestResult {
     let ended = Command::new("/bin/sh")
-        .args(["-c", "ulimit -n 64; exec \"$0\" \"$@\""])
+        .args(["-c", "ulimit -n 64 || exit 1; exec \"$0\" \"$@\""])
         .arg(std::env::current_exe()?)
         .args(["--exact", "desk_hết_descriptor_thử_nghiệm", "--nocapture"])
-        .env("FLOW_TERMINAL_RUNS_OUT_OF_FILES", "1")
+        .env("FLOW_TERMINAL_RUNS_OUT_OF_FILES", mode)
         .stdin(std::process::Stdio::null())
         .status()?;
     assert!(ended.success(), "{ended}");
+    Ok(())
+}
+
+#[test]
+fn desk_có_nhiều_terminal_thử_nghiệm() -> TestResult {
+    if std::env::var("FLOW_TERMINAL_HAS_MANY").is_err() {
+        return Ok(());
+    }
+    let folder = tempdir()?;
+    let supervisor = hosted(folder.path())?;
+    let terminals = (0..70)
+        .map(|_| shell(&supervisor, &folder))
+        .collect::<Result<Vec<_>, _>>()?;
+    let readers: Vec<_> = terminals
+        .iter()
+        .cloned()
+        .map(|terminal| {
+            thread::spawn(move || {
+                let started = Instant::now();
+                while started.elapsed() < Duration::from_secs(1) {
+                    terminal.next_output(Duration::from_millis(200))?;
+                }
+                Ok::<_, flow_terminal::TerminalError>(())
+            })
+        })
+        .collect();
+    thread::sleep(Duration::from_millis(300));
+    for terminal in &terminals {
+        assert!(terminal.try_exit_status()?.is_none());
+    }
+    for reader in readers {
+        reader.join().map_err(|_| "a reader failed")??;
+    }
+    assert!(sockets(folder.path()).len() > 1);
+    supervisor.close_all()?;
+    Ok(())
+}
+
+#[test]
+fn nhiều_terminal_hơn_một_tiến_trình_giữ_được_thì_mở_thêm_tiến_trình() -> TestResult {
+    let ended = Command::new("/bin/sh")
+        .args(["-c", "ulimit -n 256; exec \"$0\" \"$@\""])
+        .arg(std::env::current_exe()?)
+        .args([
+            "--exact",
+            "desk_có_nhiều_terminal_thử_nghiệm",
+            "--nocapture",
+        ])
+        .env("FLOW_TERMINAL_HAS_MANY", "1")
+        .stdin(std::process::Stdio::null())
+        .status()?;
+    assert!(ended.success(), "{ended}");
+    Ok(())
+}
+
+#[test]
+fn hỏi_trước_khi_mở_thì_terminal_vào_đúng_tiến_trình_đã_hỏi() -> TestResult {
+    let folder = tempdir()?;
+    let supervisor = hosted(folder.path())?;
+    let process = |answer: serde_json::Value| answer["process"].as_u64();
+    let first = reserve_id();
+    let prepared = process(supervisor.ask_host_for(first, serde_json::Value::Null)?);
+    let others = (0..45)
+        .map(|_| shell(&supervisor, &folder))
+        .collect::<Result<Vec<_>, _>>()?;
+    let config = TerminalConfig::new(folder.path()).shell("/bin/sh");
+    supervisor.open(config.reserved(first))?;
+    assert_eq!(
+        process(supervisor.ask_host_of(first, serde_json::Value::Null)?),
+        prepared
+    );
+    assert_eq!(sockets(folder.path()).len(), 2);
+    others[0].close()?;
+    let next = shell(&supervisor, &folder)?;
+    assert_eq!(
+        process(supervisor.ask_host_of(next.id(), serde_json::Value::Null)?),
+        prepared
+    );
+    supervisor.close(first)?;
+    assert_eq!(
+        process(supervisor.ask_host_of(first, serde_json::Value::Null)?),
+        prepared
+    );
+    assert!(
+        supervisor
+            .ask_host_of(reserve_id(), serde_json::Value::Null)
+            .is_err()
+    );
+    supervisor.close_all()?;
+    Ok(())
+}
+
+#[test]
+fn desk_khác_nhận_mất_tiến_trình_vừa_khởi_chạy_thì_khởi_chạy_tiến_trình_khác() -> TestResult {
+    let folder = tempdir()?;
+    let taken = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let others = std::sync::Arc::clone(&taken);
+    let supervisor = Supervisor::hosted_by(folder.path().join("hosts"), move |socket| {
+        let host = helper("tiến_trình_giữ_phiên_thử_nghiệm", "FLOW_TERMINAL_IS_HOST")?
+            .env("FLOW_SESSION_HOST_SOCKET", socket)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .spawn()?;
+        let mut others = others.lock().unwrap_or_else(|error| error.into_inner());
+        if others.is_empty() {
+            wait_until("host ready", || socket.exists());
+            let mut other = UnixStream::connect(socket)?;
+            ask(&mut other, r#"{"do":"claim","version":1}"#)?;
+            others.push(other);
+        }
+        Ok(Box::new(host))
+    });
+    let terminal = shell(&supervisor, &folder)?;
+    terminal.write_all(b"echo mine-''too\n")?;
+    terminal.read_until(b"mine-too", WAIT)?;
+    assert_eq!(sockets(folder.path()).len(), 2);
+    Ok(())
+}
+
+#[test]
+fn hai_tiến_trình_có_terminal_trùng_mã_thì_báo_ra_chứ_không_đè_lặng_lẽ() -> TestResult {
+    let folder = tempdir()?;
+    let id = reserve_id();
+    let desks = [hosted(folder.path())?, hosted(folder.path())?];
+    for desk in &desks {
+        desk.open(
+            TerminalConfig::new(folder.path())
+                .shell("/bin/sh")
+                .reserved(id),
+        )?;
+    }
+    for desk in &desks {
+        desk.leave()?;
+    }
+    let next = hosted(folder.path())?;
+    let adopted = next.adopt()?;
+    assert_eq!(adopted.terminals.len(), 1);
+    let [failure] = &adopted.failures[..] else {
+        return Err("the second terminal was dropped silently".into());
+    };
+    assert!(failure.to_string().contains(&id.to_string()), "{failure}");
+    next.close_all()?;
     Ok(())
 }
 
@@ -733,5 +948,80 @@ fn đo_độ_trễ_gõ_và_thông_lượng_so_với_chạy_cùng_tiến_trình()
             flood.discarded_bytes()?
         );
     }
+    Ok(())
+}
+
+#[test]
+fn tiếp_quản_giữa_lúc_nhận_tin_thì_từ_chối_ghi_dừng_và_đóng_của_desk_cũ() -> TestResult {
+    let folder = tempdir()?;
+    let desk = hosted(folder.path())?;
+    let id = shell(&desk, &folder)?.id();
+    let socket = &sockets(folder.path())[0];
+    let mut pending = Vec::new();
+    for action in ["write", "stop", "close"] {
+        let mut old = UnixStream::connect(socket)?;
+        old.set_read_timeout(Some(WAIT))?;
+        assert!(ask(&mut old, r#"{"do":"list"}"#)?.contains("value"));
+        begin(&mut old, &format!(r#"{{"do":"{action}","id":{id}}}"#), 1)?;
+        pending.push(old);
+    }
+    desk.leave()?;
+    let next = hosted(folder.path())?;
+    let adopted = next.adopt()?;
+    let (terminal, _) = &adopted.terminals[0];
+    assert_eq!(terminal.id(), id);
+    for mut old in pending {
+        old.write_all(b"x")?;
+        let reply = response(&mut old)?;
+        assert!(reply.contains("another FLOW Desk took over"), "{reply}");
+    }
+    terminal.write_all(b"echo still-''here\n")?;
+    terminal.read_until(b"still-here", WAIT)?;
+    Ok(())
+}
+
+#[test]
+fn tiếp_quản_khi_pty_đầy_vẫn_để_lượt_ghi_đã_nhận_chạy_xong() -> TestResult {
+    let folder = tempdir()?;
+    let desk = hosted(folder.path())?;
+    let terminal = shell(&desk, &folder)?;
+    terminal.write_all(b"stty raw -echo; echo start-''reading; dd bs=1 count=1 of=first 2>/dev/null; i=0; while [ ! -e resume ] && [ $i -lt 500 ]; do sleep .02; i=$((i+1)); done; cat > remainder\n")?;
+    terminal.read_until(b"start-reading", WAIT)?;
+    let mut old = UnixStream::connect(&sockets(folder.path())[0])?;
+    old.set_read_timeout(Some(WAIT))?;
+    let header = format!(r#"{{"do":"write","id":{}}}"#, terminal.id());
+    let bytes = vec![b'a'; CAPACITY * 4];
+    begin(&mut old, &header, bytes.len() as u32)?;
+    old.write_all(&bytes)?;
+    wait_until("first byte", || {
+        std::fs::metadata(folder.path().join("first")).is_ok_and(|m| m.len() == 1)
+    });
+    desk.leave()?;
+    let next = hosted(folder.path())?;
+    let adopted = next.adopt()?;
+    let (current, _) = &adopted.terminals[0];
+    assert_eq!(current.id(), terminal.id());
+    old.set_nonblocking(true)?;
+    assert_eq!(
+        old.read(&mut [0]).unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    old.set_nonblocking(false)?;
+    let mut fresh = UnixStream::connect(&sockets(folder.path())[0])?;
+    fresh.set_read_timeout(Some(WAIT))?;
+    begin(&mut fresh, &header, 1)?;
+    fresh.write_all(b"b")?;
+    std::fs::write(folder.path().join("resume"), [])?;
+    let answer = response(&mut old)?;
+    assert!(answer.contains("value"), "{answer}");
+    let answer = response(&mut fresh)?;
+    assert!(answer.contains("value"), "{answer}");
+    let rest = folder.path().join("remainder");
+    wait_until("last byte", || {
+        std::fs::metadata(&rest).is_ok_and(|m| m.len() >= bytes.len() as u64)
+    });
+    let mut expected = bytes;
+    *expected.last_mut().unwrap() = b'b';
+    assert!(std::fs::read(rest)? == expected);
     Ok(())
 }

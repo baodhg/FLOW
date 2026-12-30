@@ -73,6 +73,10 @@ impl Repo {
         }
     }
 
+    fn revision(&self) -> String {
+        changes(&self.root).unwrap().staged_revision.unwrap()
+    }
+
     fn writer(&self) -> Writer<'static> {
         Writer::open(&self.root, &[]).unwrap()
     }
@@ -136,7 +140,7 @@ fn stage_và_bỏ_stage_cả_tệp_gồm_tệp_mới_và_tệp_bị_xoá() {
     let found = changes(&repo.root).unwrap();
     assert_eq!(paths(&found.staged), ["a.txt", "gone.txt", "mới/[a].txt"]);
     assert!(found.unstaged.files.is_empty());
-    repo.writer().unstage(&picks).unwrap();
+    repo.writer().unstage(&picks, &repo.revision()).unwrap();
     let found = changes(&repo.root).unwrap();
     assert!(found.staged.files.is_empty());
     assert_eq!(paths(&found.unstaged), ["a.txt", "gone.txt", "mới/[a].txt"]);
@@ -152,7 +156,7 @@ fn stage_riêng_dòng_của_một_agent_khi_hai_agent_sửa_xen_kẽ() {
     assert_eq!(repo.text("a.txt"), "một\nHAI\nBA\nbốn\nnăm\nsáu\n");
 
     let back = lines("a.txt", &[], &[(6, "sáu")]);
-    repo.writer().unstage(&[back]).unwrap();
+    repo.writer().unstage(&[back], &repo.revision()).unwrap();
     assert_eq!(repo.staged("a.txt"), "một\nHAI\nba\nbốn\nnăm\n");
 
     let other = lines("a.txt", &[(3, "ba")], &[(3, "BA")]);
@@ -196,7 +200,7 @@ fn chọn_dòng_ở_nhiều_khối_tệp_mới_tệp_xoá_và_tệp_thiếu_xu�
         .stage(&[repo.whole("thư mục/tệp mới.txt")])
         .unwrap();
     let picks = lines("thư mục/tệp mới.txt", &[], &[(1, "một")]);
-    repo.writer().unstage(&[picks]).unwrap();
+    repo.writer().unstage(&[picks], &repo.revision()).unwrap();
     assert_eq!(repo.staged("thư mục/tệp mới.txt"), "hai\r\n");
 
     repo.write("end.txt", "A\nb");
@@ -278,7 +282,7 @@ fn lý_do_dài_của_hook_đếm_đủ_phần_bị_bỏ() {
     let repo = Repo::new();
     repo.write("a.txt", "hai\n");
     repo.writer().stage(&[repo.whole("a.txt")]).unwrap();
-    let tree = changes(&repo.root).unwrap().staged_revision.unwrap();
+    let tree = repo.revision();
     let hook = repo.root.join(".git/hooks/pre-commit");
     fs::create_dir_all(hook.parent().unwrap()).unwrap();
     let script = "#!/bin/sh\nhead -c 3000000 /dev/zero | tr '\\0' x >&2\nexit 1\n";
@@ -295,7 +299,7 @@ fn commit_đúng_phần_đã_xem_chạy_hook_và_từ_chối_khi_nội_dung_ho�
     repo.write("a.txt", "một\nHAI\nBA\nbốn\nnăm\n");
     let mine = lines("a.txt", &[(2, "hai")], &[(2, "HAI")]);
     repo.writer().stage(&[mine]).unwrap();
-    let tree = changes(&repo.root).unwrap().staged_revision.unwrap();
+    let tree = repo.revision();
     let commit = |branch, tree: &str| {
         repo.writer()
             .commit("feat: hai\n\nthân", branch, tree, &[], false)
@@ -334,7 +338,7 @@ fn commit_đúng_phần_đã_xem_chạy_hook_và_từ_chối_khi_nội_dung_ho�
 fn commit_kèm_phần_được_chọn_chỉ_lấy_đúng_dòng_đó_và_vẫn_đối_chiếu_bản_đã_xem() {
     let repo = Repo::new();
     repo.write("a.txt", "một\nHAI\nBA\nbốn\nnăm\n");
-    let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
+    let shown = repo.revision();
     let mine = [lines("a.txt", &[(2, "hai")], &[(2, "HAI")])];
     let commit = |tree: &str| {
         repo.writer()
@@ -355,7 +359,7 @@ fn amend_sửa_commit_cuối_khi_chưa_push_và_giữ_nội_dung_cũ_nếu_để
     let repo = Repo::new();
     let base = repo.git(&["rev-parse", "HEAD"]);
     let amend = |message: &str| {
-        let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
+        let shown = repo.revision();
         let writer = repo.writer();
         writer.commit(message, Some("main"), &shown, &[], true)
     };
@@ -387,7 +391,9 @@ fn repo_chưa_có_commit_vẫn_stage_bỏ_stage_và_commit_được() {
     repo.git(&["switch", "-q", "--orphan", "trống"]);
     repo.write("b.txt", "b\n");
     repo.writer().stage(&[repo.whole("b.txt")]).unwrap();
-    repo.writer().unstage(&[repo.whole("b.txt")]).unwrap();
+    repo.writer()
+        .unstage(&[repo.whole("b.txt")], &repo.revision())
+        .unwrap();
     assert!(changes(&repo.root).unwrap().staged.files.is_empty());
     repo.writer().stage(&[repo.whole("b.txt")]).unwrap();
     let found = changes(&repo.root).unwrap();
@@ -465,7 +471,9 @@ fn con_trỏ_submodule_được_nêu_stage_được_và_không_bỏ_được() {
     let both = lines("lib", &[(1, &from)], &[(1, &to)]);
     repo.writer().stage(&[both]).unwrap();
     assert_eq!(paths(&changes(&repo.root).unwrap().staged), ["lib"]);
-    repo.writer().unstage(&[repo.whole("lib")]).unwrap();
+    repo.writer()
+        .unstage(&[repo.whole("lib")], &repo.revision())
+        .unwrap();
     assert!(changes(&repo.root).unwrap().staged.files.is_empty());
     repo.writer().stage(&[repo.whole("lib")]).unwrap();
     let seen = changes(&repo.root).unwrap();
@@ -488,7 +496,7 @@ fn tệp_đổi_sau_khi_xem_thì_không_stage_bỏ_hay_commit_cả_tệp() {
     for edit in edits {
         repo.write("a.txt", "đã xem\n");
         fs::set_permissions(&place, fs::Permissions::from_mode(0o644)).unwrap();
-        let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
+        let shown = repo.revision();
         let picks = [repo.whole("a.txt")];
         edit();
         let left = fs::read(&place).ok();
@@ -604,7 +612,7 @@ fn agent_stage_trong_lúc_hook_chạy_thì_không_lọt_vào_commit_của_ngư�
     repo.write("a.txt", "người dùng\n");
     repo.write("agent.txt", "agent\n");
     repo.writer().stage(&[repo.whole("a.txt")]).unwrap();
-    let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
+    let shown = repo.revision();
     let late = format!("{AS_AGENT} add agent.txt; echo mới > a.txt; {AS_AGENT} add a.txt");
     hook(&repo, &late);
     repo.writer()
@@ -623,7 +631,7 @@ fn agent_stage_trong_lúc_hook_chạy_thì_không_lọt_vào_commit_của_ngư�
 fn hook_tự_sửa_và_stage_lại_thì_commit_có_bản_sửa_và_index_không_còn_lệch() {
     let repo = Repo::new();
     repo.write("a.txt", "chưa gọn\n");
-    let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
+    let shown = repo.revision();
     hook(&repo, "echo gọn > a.txt; git add a.txt");
     let picks = [repo.whole("a.txt")];
     repo.writer()
@@ -638,7 +646,7 @@ fn commit_kèm_phần_được_chọn_mà_hook_từ_chối_thì_index_giữ_nguy
     let repo = Repo::new();
     repo.write("a.txt", "mới\n");
     let before = repo.git(&["ls-files", "-s"]);
-    let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
+    let shown = repo.revision();
     hook(&repo, "exit 1");
     let picks = [repo.whole("a.txt")];
     let commit = repo
@@ -668,7 +676,7 @@ fn agent_đang_giữ_khoá_index_thì_stage_và_bỏ_stage_chờ_rồi_làm_ti�
     };
     while_locked(&|| repo.writer().stage(&pick).unwrap());
     assert_eq!(repo.staged("a.txt"), "mới\n");
-    while_locked(&|| repo.writer().unstage(&pick).unwrap());
+    while_locked(&|| repo.writer().unstage(&pick, &repo.revision()).unwrap());
     assert_eq!(repo.staged("a.txt"), BASE);
 }
 
@@ -831,7 +839,7 @@ fn agent_commit_ngay_sau_thì_vẫn_trả_đúng_commit_của_người_dùng() {
     let repo = Repo::new();
     repo.write("a.txt", "mới\n");
     repo.writer().stage(&[repo.whole("a.txt")]).unwrap();
-    let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
+    let shown = repo.revision();
     let after = repo.root.join(".git/hooks/post-commit");
     fs::create_dir_all(after.parent().unwrap()).unwrap();
     let agent = "#!/bin/sh\n[ -e .git/once ] && exit 0\ntouch .git/once\n";
@@ -849,7 +857,7 @@ fn agent_commit_ngay_sau_thì_vẫn_trả_đúng_commit_của_người_dùng() {
 fn commit_xong_mà_index_còn_bị_khoá_thì_nói_là_đã_xong_một_phần() {
     let repo = Repo::new();
     repo.write("a.txt", "mới\n");
-    let shown = changes(&repo.root).unwrap().staged_revision.unwrap();
+    let shown = repo.revision();
     let after = repo.root.join(".git/hooks/post-commit");
     fs::create_dir_all(after.parent().unwrap()).unwrap();
     install_program(&after, "#!/bin/sh\ntouch .git/index.lock\n");
@@ -951,4 +959,36 @@ fn agent_ghi_không_ngừng_thì_trả_bản_cuối_và_nói_là_chưa_yên() {
     assert_eq!(read["is_settled"], false);
     assert_eq!(read["unstaged"]["files"][0]["path"], "a.txt");
     assert!(changes(&repo.root).unwrap().is_settled);
+}
+
+#[test]
+fn bỏ_stage_theo_bản_cũ_không_đụng_bản_agent_vừa_stage_lại() {
+    let repo = Repo::new();
+    repo.write("a.txt", "v1\n");
+    repo.git(&["add", "."]);
+    let shown = repo.revision();
+    let pick = repo.whole("a.txt");
+    repo.write("a.txt", "v2\n");
+    repo.git(&["add", "."]);
+    assert!(repo.writer().unstage(&[pick], &shown).is_err());
+    assert_eq!(repo.staged("a.txt"), "v2\n");
+}
+
+#[test]
+fn agent_commit_khi_đang_bỏ_stage_thì_không_tạo_thay_đổi_đảo_ngược() {
+    let repo = Repo::new();
+    repo.write("a.txt", "v1\n");
+    repo.git(&["add", "."]);
+    let shown = repo.revision();
+    let path = git_interrupted_by(
+        repo._dir.path(),
+        "ls-files",
+        "if mkdir ../once 2>/dev/null; then (unset GIT_INDEX_FILE; git commit -qm agent); fi",
+    );
+    let environment = [("PATH", &*path)];
+    let writer = Writer::open(&repo.root, &environment).unwrap();
+    let result = writer.unstage(&[repo.whole("a.txt")], &shown);
+    assert_eq!(repo.git(&["log", "-1", "--format=%s"]).trim(), "agent");
+    assert_eq!(repo.staged("a.txt"), "v1\n");
+    assert!(result.is_err());
 }
