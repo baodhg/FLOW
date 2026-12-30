@@ -125,7 +125,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `Worktree.branch` | chuỗi hoặc null | Nhánh; null nếu tách rời |
 | `Worktree.detached` | đúng hoặc sai | HEAD không gắn với nhánh |
 | `Worktree.changed` | số nguyên | Số tệp đã theo dõi có thay đổi |
-| `Worktree.untracked` | số nguyên | Số tệp chưa theo dõi |
+| `Worktree.untracked` | số nguyên | Số tệp chưa theo dõi, kể cả từng tệp trong thư mục mới; danh sách của Git dài quá 1 MiB thì mỗi thư mục mới tính là một |
 | `Worktree.upstream` | chuỗi hoặc null | Nhánh remote đang theo, như `origin/main`; chưa đặt upstream thì là nhánh cùng tên đã có trên remote |
 | `Worktree.is_upstream_gone` | đúng hoặc sai | Nhánh remote đang theo đã bị xoá, theo lần fetch gần nhất |
 | `Worktree.ahead` | số nguyên | Số commit đi trước upstream |
@@ -140,7 +140,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `WorktreeChoice.base_branch` | chuỗi hoặc null | Nhánh gốc của repo |
 | `WorktreeChoice.branch` | chuỗi hoặc null | Nhánh worktree; null nếu tách rời |
 | `WorktreeChoice.changed` | số nguyên | Số tệp đã theo dõi có thay đổi |
-| `WorktreeChoice.untracked` | số nguyên | Số tệp chưa theo dõi |
+| `WorktreeChoice.untracked` | số nguyên | Như `Worktree.untracked` |
 | `UnreadableRepository.path` | chuỗi | Đường dẫn repo không đọc được |
 | `UnreadableRepository.reason` | chuỗi | Lý do không đọc được repo |
 | `BranchRef.name` | chuỗi | Tên nhánh local |
@@ -719,7 +719,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `WorktreeChoice.base_branch` | chuỗi hoặc null | Nhánh của worktree gốc |
 | `WorktreeChoice.branch` | chuỗi hoặc null | Nhánh; null nếu tách rời |
 | `WorktreeChoice.changed` | số nguyên | Số tệp đã theo dõi có thay đổi chưa commit |
-| `WorktreeChoice.untracked` | số nguyên | Số mục chưa theo dõi |
+| `WorktreeChoice.untracked` | số nguyên | Như `Worktree.untracked` |
 | `WorktreeChoice.upstream` | chuỗi hoặc null | Nhánh remote đang theo, như `origin/main`; chưa đặt upstream thì là nhánh cùng tên đã có trên remote; null khi nhánh chỉ có trên máy |
 | `WorktreeChoice.is_upstream_gone` | đúng hoặc sai | Nhánh remote đang theo đã bị xoá, theo lần fetch gần nhất |
 | `WorktreeChoice.ahead` | số nguyên | Số commit chưa có ở `upstream`, theo lần fetch gần nhất |

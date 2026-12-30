@@ -328,34 +328,39 @@ fn inspect_repository(path: &Path) -> std::result::Result<Repository, String> {
     let worktree_paths = parse_worktrees(&worktree_text);
     let mut worktrees = Vec::new();
     for (worktree_path, branch, detached) in worktree_paths {
-        let status = match git(
-            Path::new(&worktree_path),
-            &[
-                "status",
-                "--ignore-submodules=dirty",
-                "--porcelain=v2",
-                "--branch",
-            ],
-        ) {
-            Ok(status) => status,
-            Err(reason) => {
-                worktrees.push(Worktree {
-                    path: worktree_path,
-                    branch,
-                    detached,
-                    changed: 0,
-                    untracked: 0,
-                    upstream: None,
-                    is_upstream_gone: false,
-                    ahead: 0,
-                    behind: 0,
-                });
-                if worktrees.len() == 1 {
-                    return Err(reason);
-                }
-                continue;
-            }
+        let status = |untracked| {
+            git(
+                Path::new(&worktree_path),
+                &[
+                    "status",
+                    "--ignore-submodules=dirty",
+                    "--porcelain=v2",
+                    "--branch",
+                    untracked,
+                ],
+            )
         };
+        let status =
+            match status("--untracked-files=all").or_else(|_| status("--untracked-files=normal")) {
+                Ok(status) => status,
+                Err(reason) => {
+                    worktrees.push(Worktree {
+                        path: worktree_path,
+                        branch,
+                        detached,
+                        changed: 0,
+                        untracked: 0,
+                        upstream: None,
+                        is_upstream_gone: false,
+                        ahead: 0,
+                        behind: 0,
+                    });
+                    if worktrees.len() == 1 {
+                        return Err(reason);
+                    }
+                    continue;
+                }
+            };
         let mut worktree = parse_status(&worktree_path, branch, detached, &status);
         if worktree.upstream.is_none() {
             compare_with_pushed(path, &mut worktree);

@@ -521,6 +521,33 @@ fn thư_mục_thường_được_liệt_kê_như_một_mục_folder_và_nâng_c�
 }
 
 #[test]
+fn hàng_worktree_đếm_từng_tệp_trong_thư_mục_mới() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    for name in ["web/a.ts", "web/b.ts", "web/deep/c.ts", "d.ts"] {
+        write(root.path(), name, "new\n");
+    }
+    let desk = Desk::open(Some(root.path()));
+    let list = desk.call("list_worktrees", json!({})).unwrap();
+    assert_eq!(list["data"]["worktrees"][0]["untracked"], 4);
+}
+
+#[test]
+fn quá_nhiều_tệp_mới_thì_hàng_worktree_đếm_theo_thư_mục_chứ_không_mất() {
+    let root = TempDir::new().unwrap();
+    repository(root.path());
+    let long = "n".repeat(240);
+    for number in 0..4500 {
+        write(root.path(), &format!("packages/{long}{number}"), "");
+    }
+    let desk = Desk::open(Some(root.path()));
+    let list = desk.call("list_worktrees", json!({})).unwrap();
+    assert_eq!(list["data"]["unreadable"], json!([]));
+    assert_eq!(list["data"]["worktrees"][0]["branch"], "main");
+    assert_eq!(list["data"]["worktrees"][0]["untracked"], 1);
+}
+
+#[test]
 fn stage_commit_bỏ_và_hoàn_tác_chỉ_trong_cây_của_thư_mục_đang_mở() {
     let root = TempDir::new().unwrap();
     let folder = root.path().join("folder");
