@@ -1,5 +1,6 @@
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
+use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -7,7 +8,9 @@ use serde_json::Value;
 
 use crate::transcripts::milliseconds;
 
-const FIRST_READ_BYTES: u64 = 32 * 1024 * 1024;
+const WINDOW_BYTES: u64 = 32 * 1024 * 1024;
+pub const MAX_LINE_BYTES: u64 = 1024 * 1024;
+const SEEN_BYTES: u64 = 256;
 const COMMAND_OUTPUT: &str = "<local-command-stdout>";
 const EFFORTS: [&str; 6] = ["none", "low", "medium", "high", "xhigh", "max"];
 
@@ -28,9 +31,63 @@ pub struct ModelRecord {
     kind: RecordKind,
     path: PathBuf,
     since_ms: u64,
-    offset: Option<u64>,
+    cursor: Option<Cursor>,
+    is_behind: bool,
     chosen_effort: Option<String>,
     current: Option<RunningModel>,
+}
+
+struct Cursor {
+    file: (u64, u64),
+    offset: u64,
+    seen: Vec<u8>,
+    is_in_long_line: bool,
+}
+
+impl Cursor {
+    fn at_window(file: &File, id: (u64, u64), length: u64) -> io::Result<Self> {
+        let offset = length.saturating_sub(WINDOW_BYTES);
+        let mut before = *b"\n";
+        if offset > 0 {
+            file.read_exact_at(&mut before, offset - 1)?;
+        }
+        Ok(Self {
+            file: id,
+            offset,
+            seen: Vec::new(),
+            is_in_long_line: before != *b"\n",
+        })
+    }
+
+    fn continues(&self, file: &File, id: (u64, u64), length: u64) -> io::Result<bool> {
+        if self.file != id || !(self.offset..=self.offset + WINDOW_BYTES).contains(&length) {
+            return Ok(false);
+        }
+        Ok(seen_before(file, self.offset, self.seen.len() as u64)? == self.seen)
+    }
+}
+
+fn seen_before(file: &File, offset: u64, length: u64) -> io::Result<Vec<u8>> {
+    let mut seen = vec![0; length as usize];
+    file.read_exact_at(&mut seen, offset - length)?;
+    Ok(seen)
+}
+
+fn skip_line(reader: &mut impl BufRead) -> io::Result<(u64, bool)> {
+    let mut skipped = 0;
+    loop {
+        let bytes = reader.fill_buf()?;
+        if bytes.is_empty() {
+            return Ok((skipped, false));
+        }
+        let end = bytes.iter().position(|byte| *byte == b'\n');
+        let taken = end.map_or(bytes.len(), |end| end + 1);
+        reader.consume(taken);
+        skipped += taken as u64;
+        if end.is_some() {
+            return Ok((skipped, true));
+        }
+    }
 }
 
 impl ModelRecord {
@@ -45,7 +102,8 @@ impl ModelRecord {
             kind,
             path,
             since_ms: since.as_millis() as u64,
-            offset: None,
+            cursor: None,
+            is_behind: false,
             chosen_effort,
             current: None,
         }
@@ -59,25 +117,60 @@ impl ModelRecord {
         self.chosen_effort.as_deref()
     }
 
-    pub fn read(&mut self) -> io::Result<Option<&RunningModel>> {
+    pub fn read(&mut self, limit: u64) -> io::Result<Option<&RunningModel>> {
         let mut file = File::open(&self.path)?;
-        let length = file.metadata()?.len();
-        let mut offset = match self.offset {
-            Some(offset) if offset <= length => offset,
-            _ => length.saturating_sub(FIRST_READ_BYTES),
-        };
-        if offset < length {
-            file.seek(SeekFrom::Start(offset))?;
-            let mut reader = BufReader::new(file.take(length - offset));
-            let mut line = Vec::new();
-            while reader.read_until(b'\n', &mut line)? > 0 && line.ends_with(b"\n") {
-                self.accept(&line);
-                offset += line.len() as u64;
-                line.clear();
+        let metadata = file.metadata()?;
+        let (id, length) = ((metadata.dev(), metadata.ino()), metadata.len());
+        let mut cursor = match self.cursor.take() {
+            Some(cursor) if cursor.continues(&file, id, length)? => cursor,
+            previous => {
+                if previous.is_some() || self.current.is_some() {
+                    self.current = None;
+                    self.chosen_effort = None;
+                }
+                Cursor::at_window(&file, id, length)?
             }
+        };
+        let left = length - cursor.offset;
+        self.is_behind = left > limit;
+        if left > 0 {
+            file.seek(SeekFrom::Start(cursor.offset))?;
+            self.accept_lines(&mut cursor, BufReader::new((&file).take(left.min(limit))))?;
+            cursor.seen = seen_before(&file, cursor.offset, cursor.offset.min(SEEN_BYTES))?;
         }
-        self.offset = Some(offset);
+        self.cursor = Some(cursor);
         Ok(self.current.as_ref())
+    }
+
+    pub fn is_behind(&self) -> bool {
+        self.is_behind
+    }
+
+    fn accept_lines(&mut self, cursor: &mut Cursor, mut reader: impl BufRead) -> io::Result<()> {
+        let mut line = Vec::new();
+        loop {
+            if cursor.is_in_long_line {
+                let (skipped, has_ended) = skip_line(&mut reader)?;
+                cursor.offset += skipped;
+                cursor.is_in_long_line = !has_ended;
+                if !has_ended {
+                    return Ok(());
+                }
+            }
+            line.clear();
+            (&mut reader)
+                .take(MAX_LINE_BYTES)
+                .read_until(b'\n', &mut line)?;
+            let length = line.len() as u64;
+            if line.ends_with(b"\n") {
+                self.accept(&line);
+            } else if length == MAX_LINE_BYTES {
+                cursor.is_in_long_line = true;
+            } else {
+                return Ok(());
+            }
+            cursor.offset += length;
+        }
     }
 
     fn accept(&mut self, line: &[u8]) {
@@ -227,6 +320,8 @@ mod tests {
 
     const START: Duration = Duration::from_secs(1_798_628_400);
 
+    const PASS: u64 = 2 * MAX_LINE_BYTES;
+
     struct Written {
         _folder: tempfile::TempDir,
         file: File,
@@ -247,9 +342,132 @@ mod tests {
 
         fn after(&mut self, text: &str) -> Option<(Option<&str>, Option<&str>)> {
             self.file.write_all(text.as_bytes()).unwrap();
-            let running = self.record.read().unwrap()?;
+            let running = self.record.read(PASS).unwrap()?;
             Some((running.model.as_deref(), running.effort.as_deref()))
         }
+    }
+
+    impl ModelRecord {
+        fn position(&self) -> u64 {
+            self.cursor.as_ref().map_or(0, |cursor| cursor.offset)
+        }
+    }
+
+    fn codex_turn(model: &str) -> String {
+        format!(
+            "{{\"timestamp\":\"2099-01-01T00:00:00.000Z\",\"type\":\"turn_context\",\"payload\":{{\"model\":\"{model}\",\"effort\":\"low\"}}}}\n"
+        )
+    }
+
+    fn passes_until_caught_up(record: &mut ModelRecord) -> usize {
+        for pass in 1..100 {
+            let before = record.position();
+            record.read(PASS).unwrap();
+            assert!(record.position() - before <= PASS, "{pass}");
+            if !record.is_behind() {
+                return pass;
+            }
+            assert!(record.position() > before, "{pass}");
+        }
+        panic!("the record is never caught up");
+    }
+
+    #[test]
+    fn nhật_ký_phình_to_thì_mỗi_lượt_chỉ_đọc_một_phần_và_chưa_theo_kịp_thì_nói_rõ() {
+        let mut written = Written::new(RecordKind::Codex);
+        assert_eq!(
+            written.after(&codex_turn("first")),
+            Some((Some("first"), Some("low")))
+        );
+        assert!(!written.record.is_behind());
+        let filler = "{}\n".repeat(5 * PASS as usize / 3);
+        written.file.write_all(filler.as_bytes()).unwrap();
+        written
+            .file
+            .write_all(codex_turn("second").as_bytes())
+            .unwrap();
+        assert_eq!(passes_until_caught_up(&mut written.record), 6);
+        assert_eq!(written.after(""), Some((Some("second"), Some("low"))));
+    }
+
+    #[test]
+    fn dòng_quá_dài_bị_bỏ_qua_một_lần_còn_dòng_sau_vẫn_đọc_được() {
+        let mut written = Written::new(RecordKind::Codex);
+        let long = "x".repeat(3 * PASS as usize);
+        written.file.write_all(long.as_bytes()).unwrap();
+        assert_eq!(passes_until_caught_up(&mut written.record), 3);
+        assert_eq!(written.record.position(), 3 * PASS);
+        assert_eq!(written.after("still the same line"), None);
+        assert_eq!(
+            written.after(&format!("\nnot json\n{}", codex_turn("after"))),
+            Some((Some("after"), Some("low")))
+        );
+    }
+
+    #[test]
+    fn dòng_đang_ghi_dở_thì_chờ_đủ_dòng_mới_đọc() {
+        let mut written = Written::new(RecordKind::Codex);
+        let turn = codex_turn("whole");
+        let (start, end) = turn.split_at(40);
+        assert_eq!(written.after(start), None);
+        assert_eq!(written.after(""), None);
+        assert!(!written.record.is_behind());
+        assert_eq!(written.record.position(), 0);
+        assert_eq!(written.after(end), Some((Some("whole"), Some("low"))));
+    }
+
+    #[test]
+    fn tệp_bị_thay_hoặc_cắt_thì_bỏ_model_cũ_và_đọc_lại_từ_tệp_mới() {
+        let old = format!("{}{}", codex_turn("old"), "{}\n".repeat(50));
+        let texts = [
+            "{}\n".to_owned(),
+            format!("{:width$}\n", "", width = old.len() - 1),
+            format!("{:width$}\n{{}}\n", "", width = old.len() * 3),
+        ];
+        for is_new_file in [true, false] {
+            for text in &texts {
+                let mut written = Written::new(RecordKind::Codex);
+                assert!(written.after(&old).is_some());
+                let path = written.record.path().to_owned();
+                if is_new_file {
+                    let next = path.with_extension("next");
+                    std::fs::write(&next, text).unwrap();
+                    std::fs::rename(next, &path).unwrap();
+                } else {
+                    std::fs::write(&path, text).unwrap();
+                }
+                let context = format!("{is_new_file} {}", text.len());
+                assert_eq!(written.record.read(PASS).unwrap(), None, "{context}");
+                written.file = File::options().append(true).open(&path).unwrap();
+                assert_eq!(
+                    written.after(&codex_turn("new")),
+                    Some((Some("new"), Some("low"))),
+                    "{context}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn tồn_quá_nhiều_thì_nhảy_tới_phần_cuối_và_không_giữ_model_đọc_trước_đó() {
+        let mut written = Written::new(RecordKind::Codex);
+        written.after(&codex_turn("old"));
+        written
+            .file
+            .set_len(2 * WINDOW_BYTES + written.record.position())
+            .unwrap();
+        written.file.seek(SeekFrom::End(0)).unwrap();
+        written.file.write_all(b"\n").unwrap();
+        assert_eq!(written.record.read(PASS).unwrap(), None);
+        assert_eq!(
+            passes_until_caught_up(&mut written.record),
+            (WINDOW_BYTES / PASS) as usize - 1
+        );
+        assert_eq!(written.after(""), None);
+        assert_eq!(
+            written.after(&codex_turn("new")),
+            Some((Some("new"), Some("low")))
+        );
     }
 
     fn claude_command(output: &str) -> String {
@@ -417,10 +635,50 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            written.record.read().unwrap().unwrap().model.as_deref(),
+            written.record.read(PASS).unwrap().unwrap().model.as_deref(),
             Some("Opus 5.6")
         );
         std::fs::remove_file(written.record.path()).unwrap();
-        assert!(written.record.read().is_err());
+        assert!(written.record.read(PASS).is_err());
+    }
+
+    #[test]
+    #[ignore = "measures time; run in release with --ignored --nocapture"]
+    fn đo_một_lượt_đọc_bản_ghi() {
+        let limit = 8 * MAX_LINE_BYTES;
+        let answer = |bytes: usize| {
+            let line = serde_json::json!({
+                "type": "assistant", "timestamp": "2099-01-01T00:00:00.000Z",
+                "requestedModel": "claude-haiku-5-5", "effort": "low",
+                "message": { "content": [{ "type": "text", "text": "x".repeat(bytes) }] },
+            });
+            format!("{line}\n")
+        };
+        let other = format!(
+            "{{\"type\":\"progress\",\"data\":\"{}\"}}\n",
+            "x".repeat(3000)
+        );
+        for (name, line) in [
+            ("answers of 0.3 KB", answer(100)),
+            ("answers of 3 KB", answer(2800)),
+            ("other lines of 3 KB", other),
+            ("one long line", "x".repeat(WINDOW_BYTES as usize)),
+        ] {
+            let mut written = Written::new(RecordKind::Claude);
+            let text = line.repeat(WINDOW_BYTES as usize / line.len());
+            written.file.write_all(text.as_bytes()).unwrap();
+            let mut passes = Vec::new();
+            while passes.is_empty() || written.record.is_behind() {
+                let started = std::time::Instant::now();
+                written.record.read(limit).unwrap();
+                passes.push(started.elapsed().as_micros());
+            }
+            let started = std::time::Instant::now();
+            written.record.read(limit).unwrap();
+            println!(
+                "{name}: passes {passes:?} µs, idle {} µs",
+                started.elapsed().as_micros()
+            );
+        }
     }
 }

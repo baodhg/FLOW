@@ -221,6 +221,23 @@ Hai lượt dài trước đó không dùng làm kết quả. Lượt đầu b�
 
 Chưa thử: tải nhiều giờ, hơn sáu Desk hoặc 144 terminal, ENFILE toàn hệ thống, tải kéo dài trên Linux.
 
+## Đọc model từ bản ghi agent, 2026-12-31
+
+Đo trên Apple M6, macOS 27.3, bản release, ba lượt, bằng `cargo test --release -p flow-local --lib đo_một_lượt -- --ignored --nocapture`. Mỗi loại là một tệp 32 MB dựng sẵn; mỗi lượt đọc tối đa 8 MB.
+
+| Nội dung tệp | Một lượt đọc 8 MB | Không có gì mới |
+|---|---:|---:|
+| Toàn câu trả lời khoảng 0,3 KB, dòng nào cũng phải phân tích | 19 tới 36 ms | dưới 0,1 ms |
+| Toàn câu trả lời khoảng 3 KB | 3,2 tới 3,6 ms | dưới 0,1 ms |
+| Dòng khác loại, 3 KB | 1,6 tới 1,8 ms | dưới 0,1 ms |
+| Một dòng dài 32 MB | 2,4 tới 2,5 ms | dưới 0,1 ms |
+
+Vòng theo dõi tài nguyên chạy mỗi 2 giây trên luồng riêng, đọc model sau khi đã lấy mẫu máy; luồng của terminal không chờ việc này. Mọi phiên chia nhau 8 MB mỗi nhịp, ít nhất 2 MB mỗi phiên, nên từ năm phiên cùng tồn đọng trở lên thì tổng vượt 8 MB. Tồn 32 MB với một phiên thì theo kịp sau bốn nhịp, khoảng 8 giây; trong lúc đó giao diện ghi model là giá trị gần nhất, chưa xác nhận lại.
+
+Ngưỡng chọn theo bản ghi thật trên máy này, chỉ đo độ dài: 203 tệp Claude và 250 tệp Codex. Dòng dài nhất 4,8 MB, nhưng dòng có model dài nhất là 162 KB; hai dòng model liền nhau cách xa nhất 12,2 MB. Vì vậy dòng trên 1 MB bị bỏ qua và chỉ xét 32 MB cuối.
+
+Giới hạn: nếu dòng đổi model dài hơn 1 MB thì FLOW không thấy lần đổi đó tới dòng model kế tiếp. Chưa đo với nhiều phiên thật cùng ghi nhanh.
+
 ## Giao việc và vòng đời phiên với agent thật, 2026-12-30
 
 Thử một lượt trên Apple M6, macOS 27.3 arm64, bản debug, thư mục nhà và repo tạm, tài khoản đang đăng nhập, câu hỏi không chứa mã. Các phiên chạy trên mã của `0b845825`; bản native cũ là `e97cba50`. Giao việc bằng nút của Desk trong [bản web](../decisions/ADR-0030-desk-in-browser-for-development.md) trên Chrome 159.
