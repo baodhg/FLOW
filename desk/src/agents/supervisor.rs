@@ -27,6 +27,8 @@ mod record;
 mod recovery;
 #[cfg(target_os = "macos")]
 mod resources;
+#[cfg(target_os = "macos")]
+mod running_model;
 use super::launch_queue::LaunchQueue;
 use history::{History, Profile};
 pub(crate) use record::AgentRecord;
@@ -35,6 +37,8 @@ pub use recovery::{AgentLaunchFailure, RecoveryAction, RecoveryAdvice};
 pub(crate) use resources::ResourceSampler;
 #[cfg(target_os = "macos")]
 pub use resources::{AgentResources, RuntimeActivity, RuntimeDiagnosis};
+#[cfg(target_os = "macos")]
+pub(crate) use running_model::ModelSync;
 
 pub use lifecycle::{AgentHealth, HealthStatus};
 use lifecycle::{IDLE_AFTER, Phase, ProcessState};
@@ -44,6 +48,7 @@ pub struct AgentSessionInfo {
     pub codex_stdio: bool,
     pub session_diff: bool,
     pub selection: crate::agent_launch::Selection,
+    pub selection_error: Option<String>,
     pub id: u64,
     pub name: String,
     pub provider: String,
@@ -125,6 +130,8 @@ enum ArchiveState {
 struct RunningAgent {
     impact_root: Option<PathBuf>,
     hook_file: Option<PathBuf>,
+    config_folder: Option<PathBuf>,
+    selection_error: Option<String>,
     is_recorded: bool,
     #[cfg(test)]
     simulated_output: Option<flow_terminal::OutputActivity>,
@@ -154,6 +161,13 @@ struct RunningAgent {
     mcp_file: Option<SessionFile>,
     temporary: Option<TemporaryFolder>,
     resumed: Option<Resumed>,
+}
+
+fn config_folder(family: Family, environment: &BTreeMap<String, String>) -> Option<PathBuf> {
+    let file = HookConfiguration::user(PathBuf::new()).path_in(family, environment)?;
+    file.parent()
+        .filter(|folder| folder.is_absolute())
+        .map(Path::to_owned)
 }
 
 impl Start<'_> {
@@ -209,6 +223,9 @@ impl Start<'_> {
             HookConfiguration::user(PathBuf::new()).path_in(family, &self.launch.environment)
         });
         RunningAgent {
+            config_folder: family
+                .and_then(|family| config_folder(family, &self.launch.environment)),
+            selection_error: None,
             hook_file,
             is_recorded: false,
             impact_root: self.launch.codex_stdio.then_some(self.place.run_in),
@@ -1007,6 +1024,7 @@ impl RunningAgent {
             codex_stdio: self.impact_root.is_some(),
             session_diff: self.keeps_diff(id, impacts),
             selection: self.selection.clone(),
+            selection_error: self.selection_error.clone(),
             id,
             name: self.name.clone(),
             provider: self.provider.clone(),

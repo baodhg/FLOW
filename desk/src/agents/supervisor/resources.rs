@@ -246,6 +246,17 @@ impl ResourceSampler {
             }
         }
     }
+
+    pub(super) fn processes(&self, id: u64) -> Vec<u32> {
+        let last = self.histories.get(&id).and_then(|h| h.previous.as_ref());
+        let mut found: Vec<_> = last
+            .into_iter()
+            .flat_map(|(_, tree)| tree.ticks.keys())
+            .map(|(pid, started)| (*started, *pid))
+            .collect();
+        found.sort_unstable();
+        found.into_iter().map(|(_, pid)| pid).collect()
+    }
 }
 
 impl AgentSupervisor {

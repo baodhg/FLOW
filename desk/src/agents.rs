@@ -19,14 +19,14 @@ pub(crate) use supervisor::AgentRecord;
 pub use launch_queue::Resource as StartupResource;
 pub use launch_queue::metrics::{SchedulerMetrics, StartupMetrics};
 pub use registry::{AgentInfo, AgentList, AgentRegistry, configured_agents};
-#[cfg(target_os = "macos")]
-pub(crate) use supervisor::ResourceSampler;
 pub use supervisor::{
     AgentHealth, AgentLaunchFailure, AgentSessionInfo, AgentSupervisor, HealthStatus,
     RecoveryAction, RecoveryAdvice,
 };
 #[cfg(target_os = "macos")]
 pub use supervisor::{AgentResources, RuntimeActivity, RuntimeDiagnosis};
+#[cfg(target_os = "macos")]
+pub(crate) use supervisor::{ModelSync, ResourceSampler};
 
 pub(crate) const OUTPUT_LIMIT: usize = 16 * 1024;
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentName, takenBranch, agentNote, isCloudProvider, pastedText, providerLabel, runningTime } from "./agentText.ts";
+import { agentName, takenBranch, agentNote, isCloudProvider, pastedText, providerLabel, runningTime, sessionModel, sessionModelTip } from "./agentText.ts";
 import { setLanguage } from "./language.ts";
 
 setLanguage("vi");
@@ -64,4 +64,17 @@ test("không đề nghị thử lại khi thiếu chỉ dẫn, hết lượt ho�
   assert.equal(launchAdvice("model_loading", { ...recovery, action: "retry_launch" }, 0, 0)?.seconds, undefined);
   assert.equal(launchAdvice("model_unreachable", { ...recovery, action: "inspect_session", retry_delays_seconds: [5] }, 0, 0)?.seconds, undefined);
   assert.equal(launchAdvice("internal", { ...recovery, action: "retry_launch", retry_delays_seconds: [5] }, 0, 0)?.seconds, undefined);
+});
+
+test("model của phiên hiện đúng thứ agent đang dùng và nói rõ khi mới chỉ là yêu cầu", () => {
+  const chosen = { speed: "inherit" as const, permission: null };
+  const inUse = { selection: { ...chosen, model: "Sonnet 5.6", effort: "medium", confirmed: true } };
+  const asked = { selection: { ...chosen, model: "haiku", effort: null, confirmed: false } };
+  assert.equal(sessionModel(inUse), "Sonnet 5.6 · medium");
+  assert.equal(sessionModelTip(inUse), "Model đang dùng: Sonnet 5.6 · medium");
+  assert.equal(sessionModel(asked), "haiku");
+  assert.equal(sessionModelTip(asked), "Model yêu cầu lúc mở: haiku");
+  assert.equal(sessionModel({ selection: { ...chosen, model: null, effort: null, confirmed: false } }), undefined);
+  assert.equal(sessionModelTip({}), undefined);
+  assert.equal(sessionModelTip({ ...inUse, selection_error: "cannot read x" }), "Model đang dùng: Sonnet 5.6 · medium\nKhông đọc được model mới nhất: cannot read x");
 });

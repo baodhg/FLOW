@@ -36,6 +36,7 @@ pub mod process;
 pub mod pull_requests;
 mod retrieval;
 pub mod rewrite;
+pub mod running_model;
 pub mod runtime;
 pub mod search;
 pub mod text;

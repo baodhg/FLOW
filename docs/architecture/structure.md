@@ -130,6 +130,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/text.rs` | Bỏ dấu, tách tên định danh, ước lượng số token |
 | `src/declarations.rs` | Nhận diện khai báo của Rust, TypeScript, JavaScript, Python, Go và chia tệp thành vùng có tên |
 | `src/definitions.rs` | Kèm dòng định nghĩa của hằng số được nhắc trong đoạn tìm thấy |
+| `src/running_model.rs` | Đọc tiếp model và effort mới nhất từ bản ghi của Claude, Codex và nhật ký của agy |
 | `src/transcripts.rs` | Tìm và đọc bản ghi phiên của Claude và Codex: lượt, tiêu đề, che bí mật, lý do không đọc được |
 | `src/rewrite.rs` | Xin từ khoá tiếng Anh từ model tại máy và kiểm định dạng, số lượng, độ dài |
 | `src/check_log.rs` | Đọc log của job CI: bỏ mã điều khiển, che bí mật, giữ phần quanh lỗi cuối |
@@ -252,6 +253,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/agents.rs` | Ghép danh sách agent, hàng đợi mở và phiên đang chạy; kiểu mô tả một lần mở phiên |
 | `desk/src/agents/supervisor/lifecycle.rs` | Hợp nhất trạng thái tiến trình và hoạt động từ hook để xác định vòng đời phiên và tính `AgentSessionInfo.health` từ hook và PTY |
 | `desk/src/agents/supervisor/resources.rs` | Đo CPU và bộ nhớ cây tiến trình của phiên agent trên macOS, phát hiện tải cao kéo dài và kết hợp với tín hiệu hoạt động trong `health.runtime` |
+| `desk/src/agents/supervisor/running_model.rs` | Từ tiến trình của phiên tìm đúng bản ghi CLI trên macOS rồi cập nhật model và effort đang dùng |
 | `desk/src/agents/supervisor/history.rs` | Giữ mẫu thời gian, tính ngưỡng theo cấu hình agent và lưu kết quả tra cứu theo phiên bản lịch sử |
 | `desk/src/agents/supervisor/record.rs` | Hồ sơ phiên agent mà tiến trình giữ phiên giữ hộ, đọc lại khi mở Desk |
 | `desk/src/agents/supervisor/recovery.rs` | Phân loại lỗi mở agent và khuyến nghị kiểm tra phiên từ trạng thái tiến trình, hook và PTY |

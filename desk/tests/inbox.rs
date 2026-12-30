@@ -56,6 +56,7 @@ fn session(id: u64, worktree: &str, state: &str) -> AgentSessionInfo {
         codex_stdio: false,
         session_diff: false,
         selection: Default::default(),
+        selection_error: None,
         id,
         name: "claude".to_owned(),
         provider: "Anthropic".to_owned(),

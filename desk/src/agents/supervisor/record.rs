@@ -31,6 +31,7 @@ pub(crate) struct AgentRecord {
     started: SystemTime,
     pub(super) hook_session: String,
     pub(super) profile: Profile,
+    config_folder: Option<PathBuf>,
     impact_root: Option<PathBuf>,
     is_recorded: bool,
     mcp_file: Option<PathBuf>,
@@ -61,6 +62,7 @@ impl AgentRecord {
             started: session.started,
             hook_session: session.hook_session.clone(),
             profile,
+            config_folder: session.config_folder.clone(),
             impact_root: session.impact_root.clone(),
             is_recorded,
             mcp_file: session.mcp_file.as_ref().map(|file| file.path().to_owned()),
@@ -111,6 +113,10 @@ impl AgentRecord {
         let run = AgentRun::resumed(terminal.id(), self.started, SystemTime::now());
         RunningAgent {
             hook_file: None,
+            config_folder: self
+                .config_folder
+                .or_else(|| super::config_folder(self.family?, &Default::default())),
+            selection_error: None,
             impact_root: self.impact_root,
             is_recorded: self.is_recorded,
             #[cfg(test)]
