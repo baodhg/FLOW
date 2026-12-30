@@ -218,7 +218,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/version.rs` | Kiểm tra các crate kế thừa phiên bản, Desk và giao diện không khai số riêng |
 | `tests/docs.rs` | Tài liệu khớp với nhau và với mã |
 | `terminal/tests/terminal.rs` | Hành vi của lõi PTY trong crate Desk |
-| `web/tests/server.rs` | Trang lạ, tên miền giả, mã sai hoặc dùng lại, đường dẫn ngoài thư mục, trang mở sau thay trang trước |
+| `web/tests/server.rs` | Trang lạ, tên miền giả, mã sai hoặc dùng lại, đường dẫn ngoài thư mục, trang mở sau thay trang trước, trang ngừng đọc, quá số kết nối |
+| `web/tests/slow_browser.rs` | Trình duyệt ngừng đọc rồi nối lại vẫn đúng terminal và shell trong tiến trình giữ phiên |
 | `web/tests/page.rs` | Lệnh từ trình duyệt qua đúng lõi và đúng quyền của cửa sổ chính |
 | `quit/tests/delegate.rs` | Từng câu trả lời tới được AppKit, từng lỗi gắn có nguyên nhân; chạy trên luồng chính |
 

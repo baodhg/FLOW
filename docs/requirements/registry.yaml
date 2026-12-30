@@ -742,7 +742,7 @@ requirements:
       - App phát hành không chứa mã mở cổng.
       - Dừng lệnh thì cổng đóng; agent đang chạy vẫn chạy tiếp như khi thoát app.
       - "Chưa có: thử trên Safari, người dùng nghiệm thu."
-    evidence: [web/src/server.rs, web/src/page.rs, web/src/door.rs, web/tests/server.rs, web/tests/page.rs, ui/web.mjs, ui/web/bridge.ts, ui/web/frames.test.ts, tests/docs.rs]
+    evidence: [web/src/server.rs, web/src/page.rs, web/src/door.rs, web/tests/server.rs, web/tests/page.rs, web/tests/slow_browser.rs, ui/web.mjs, ui/web/bridge.ts, ui/web/frames.test.ts, tests/docs.rs]
 
   - id: REQ-054
     title: Đóng issue phải có minh chứng

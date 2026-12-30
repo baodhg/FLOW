@@ -64,7 +64,7 @@ Theo [ADR-0030](../decisions/ADR-0030-desk-in-browser-for-development.md), `npm 
 - Hộp xác nhận và hộp chọn thư mục là hộp thoại macOS do lõi mở.
 - Trang dùng chính sách nội dung của `desk/tauri.conf.json`; chỉ nơi gọi lệnh đổi từ `ipc://localhost` thành chính nguồn của trang.
 - Tệp trang chỉ đọc trong `target/web-ui`; đường dẫn có `..` bị từ chối.
-- Phần đầu của yêu cầu tối đa 16 KiB, phần thân tối đa 64 MiB.
+- Phần đầu của yêu cầu tối đa 16 KiB, phần thân tối đa 64 MiB. Số kết nối, hàng đợi và thời gian ghi cũng có [trần](overview.md#bản-web-khi-phát-triển).
 - `web/tests/server.rs` giả làm trang lạ, tên miền trỏ về máy này, thiếu mã, sai mã và dùng lại mã. `tests/docs.rs` kiểm `flow-desk` không phụ thuộc `flow-web`.
 
 ## Điều kiện cho mốc M4

@@ -19,6 +19,7 @@ Muốn xem một thay đổi giao diện trên dữ liệu thật, người dùn
 5. Hộp xác nhận và hộp chọn thư mục vẫn là hộp thoại của macOS. Trang không tự trả lời được.
 6. Sửa CSS thì thay kiểu tại chỗ. Sửa TypeScript thì tải lại trang. Sửa Rust thì dựng lại lõi rồi chạy lại; terminal và agent sống qua lần đó nhờ [tiến trình giữ phiên](ADR-0028-session-host.md).
 7. Bản web dùng cùng thư mục dữ liệu với app và là một Desk nữa theo [ADR-0029](ADR-0029-several-desks.md).
+8. Trang đọc không kịp thì bị ngắt, không bị bỏ bớt tin. Bỏ một tin giữa chừng làm trang đợi mãi vì tin được xếp theo thứ tự. Trang bị ngắt tự tải lại, terminal nối lại đúng phiên và hiện phần đầu ra còn giữ. Các trần ở [Kiến trúc](../architecture/overview.md#bản-web-khi-phát-triển).
 
 Đã cân nhắc:
 
@@ -34,5 +35,6 @@ Muốn xem một thay đổi giao diện trên dữ liệu thật, người dùn
   - Trình duyệt giữ vài phím tắt cho mình. Đã thử ⌘N: Chrome mở cửa sổ mới, kể cả ở chế độ cửa sổ ứng dụng. ⌘T và ⌘W nên được coi như vậy; dùng nút trên giao diện thay thế.
   - Tiến trình giữ phiên chạy từ binary, không phải từ app FLOW Agents, nên quyền riêng tư của macOS tính cho nơi mở lệnh.
   - Bảng tài nguyên trên thanh menu lấy từ `ui/dist` lúc dựng lõi, không cập nhật ngay.
+- Trang bị ngắt lúc đang treo, khi chạy lại sẽ tự tải lại và giành chỗ của trang mở sau nó. Trang kia hiện nút để dùng lại FLOW.
 - Tải lại trang làm mất chữ đang gõ dở, như khi app tải lại trang.
 - Chương trình chạy bằng tài khoản của người dùng và đọc được bộ nhớ của trình duyệt hoặc của lõi thì lấy được mã phiên. Bản web không chống được trường hợp này.

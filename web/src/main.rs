@@ -18,6 +18,7 @@ use serde_json::Value;
 use tauri::{AppHandle, WindowEvent, Wry};
 
 const PATIENCE: Duration = Duration::from_secs(5);
+const STALL: Duration = Duration::from_secs(10);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -90,6 +91,7 @@ fn run(ui: PathBuf, port: u16, folder: Option<PathBuf>) -> Result<(), Box<dyn Er
         ui,
         policy,
         patience: PATIENCE,
+        stall: STALL,
     };
     thread::spawn(move || server.serve(listener));
     let handle = app.handle().clone();

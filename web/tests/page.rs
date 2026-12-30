@@ -1,6 +1,5 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use flow_desk::folder::Selection;
@@ -8,7 +7,7 @@ use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
 use flow_desk::window::Confirmation;
-use flow_web::outbox::Outbox;
+use flow_web::outbox::{Frames, Outbox};
 use flow_web::page::{context, deliver, policy};
 use serde_json::{Value, json};
 use tauri::App;
@@ -19,7 +18,7 @@ use tempfile::TempDir;
 struct Desk {
     app: App<MockRuntime>,
     outbox: Arc<Outbox>,
-    frames: Receiver<Vec<u8>>,
+    frames: Frames,
     home: TempDir,
 }
 
@@ -63,7 +62,7 @@ impl Desk {
     }
 
     fn answer(&self) -> (u8, Value) {
-        let frame = self.frames.recv_timeout(Duration::from_secs(10)).unwrap();
+        let frame = self.frames.next(Duration::from_secs(10)).unwrap();
         (frame[4], serde_json::from_slice(&frame[13..]).unwrap())
     }
 }

@@ -163,3 +163,13 @@ Dùng chương trình thử tạm gọi trực tiếp `Supervisor::hosted`, mở
 - Thử lần lượt client mới với host `e97cba50` và client `e97cba50` với host mới. Cả hai chiều đều nhận lại cùng phiên và truyền được chuỗi qua PTY. Hai bản đều dùng giao thức phiên bản 1, bản cũ chưa có số lượt giữ.
 
 Các lượt chạy CLI thật kiểm đường PTY và việc nối lại. [Bài kiểm cầu nối Codex](../../desk/tests/codex_stdio.rs) dùng PTY thật và chương trình giả lập phía bên kia. Chưa thử trọn đường từ nút Giao việc tới câu trả lời của hai agent tương tác trên mây.
+
+## Trình duyệt ngừng đọc bản web, 2026-12-30
+
+Thử trên macOS 27.3 arm64, Chrome 159, bản debug, thư mục nhà và repo tạm, một lượt. Trang mở bảy terminal trong tiến trình giữ phiên, mỗi terminal in 20 MB, rồi luồng chính của trang bị vòng lặp chiếm 20 giây.
+
+- Lõi báo trang ngừng đọc và đóng kết nối ở khoảng giây 14 đến 16 của lượt theo dõi, khi còn 220.291 byte chưa đọc. Trong lúc trang treo, RSS của lõi nằm giữa 138,6 và 140,9 MB.
+- Chạy lại được thì trang tự tải lại. Mở lại cùng tab nhận đúng mã phiên, shell giữ nguyên PID và biến đã đặt, dòng in cuối vẫn còn và số byte bị bỏ được báo.
+- Trước khi sửa, [bài kiểm](../../web/tests/server.rs) gửi 16 MB cho một kết nối không đọc: sau 10 giây lõi vẫn chưa nhận ra trang đã ngừng.
+
+Chưa thử: tab bị trình duyệt đóng băng, máy ngủ, Safari.

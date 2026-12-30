@@ -81,7 +81,7 @@ async function follow(stream: ReadableStreamDefaultReader<Uint8Array>): Promise<
     console.warn("FLOW stopped answering", error);
   }
   if (isReplaced) return;
-  say("FLOW is restarting. The page reloads when it is back.");
+  say("The connection to FLOW ended. The page reloads when FLOW answers.");
   while (!(await isServed())) await new Promise((resolve) => setTimeout(resolve, RETRY));
   location.reload();
 }
