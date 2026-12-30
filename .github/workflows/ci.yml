@@ -25,6 +25,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked -p flow-local -p flow-terminal --all-targets -- -D warnings
       - run: cargo test --locked -p flow-local -p flow-terminal
+      - run: node --test .github/scripts/issue_closure.test.mjs
 
   desk:
     runs-on: macos-latest

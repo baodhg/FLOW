@@ -1,0 +1,51 @@
+name: AI review finding
+description: One defect that an AI tool found by reading the code
+type: Bug
+labels: [needs-triage, "source: ai-review"]
+body:
+  - type: markdown
+    attributes:
+      value: One finding per issue. Search open and closed issues first. For a vulnerability, use private reporting instead. English or Vietnamese is fine.
+  - type: input
+    id: commit
+    attributes:
+      label: Commit reviewed
+      description: The full commit, not a branch name.
+    validations:
+      required: true
+  - type: textarea
+    id: location
+    attributes:
+      label: Location
+      placeholder: src/workspace.rs:120
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong, and what happens to the user?
+    validations:
+      required: true
+  - type: textarea
+    id: proof
+    attributes:
+      label: Proof
+      description: A command with its output, a failing test, or the path through the code from input to wrong result.
+    validations:
+      required: true
+  - type: dropdown
+    id: confidence
+    attributes:
+      label: How was it checked?
+      options:
+        - Reproduced by running it
+        - Read in the code, not run
+        - Suspected
+    validations:
+      required: true
+  - type: input
+    id: tool
+    attributes:
+      label: Tool and model
+    validations:
+      required: true
