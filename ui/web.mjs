@@ -28,6 +28,7 @@ let core;
 let hasProblem = false;
 let builtFrom;
 let isStopping = false;
+let unusedCode;
 
 if (!existsSync(at("dist/index.html"))) execFileSync("node", [at("build.mjs")], { stdio: "inherit" });
 await rm(out, { recursive: true, force: true });
@@ -102,7 +103,11 @@ async function startCore() {
   const started = core;
   started.stdin.on("error", () => undefined);
   order({ session });
-  const isReady = await Promise.race([new Promise((resolve) => started.stdout.once("data", () => resolve(true))), ended(started).then(() => false)]);
+  if (unusedCode) order({ code: unusedCode });
+  const isReady = await Promise.race([new Promise((resolve) => createInterface({ input: started.stdout }).on("line", (line) => {
+    if (line === "ready") resolve(true);
+    if (line === "code used") unusedCode = undefined;
+  })), ended(started).then(() => false)]);
   if (!isReady) throw new Error("FLOW did not start");
 }
 
@@ -139,9 +144,9 @@ function watchFor(directories, delay, react) {
 }
 
 async function openPage(isOpened) {
-  const code = randomBytes(32).toString("hex");
-  order({ code });
-  const link = `http://127.0.0.1:${port}/#${code}`;
+  unusedCode = randomBytes(32).toString("hex");
+  order({ code: unusedCode });
+  const link = `http://127.0.0.1:${port}/#${unusedCode}`;
   if (!isOpened) return console.log(`Works once: ${link}`);
   const program = !options.tab && existsSync(CHROME) ? ["-na", CHROME, "--args", `--app=${link}`] : [link];
   spawn("open", program, { stdio: "inherit" });

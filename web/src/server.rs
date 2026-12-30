@@ -22,6 +22,7 @@ const CALL_HEADER: &str = "x-flow-call";
 
 pub trait Core: Send + Sync + 'static {
     fn call(&self, command: String, input: Value, call: u32);
+    fn code_used(&self);
     fn page_opened(&self);
     fn page_left(&self);
 }
@@ -94,6 +95,7 @@ impl<C: Core> Server<C> {
             ("POST", "/api/enter") => {
                 self.door.admit_origin(request)?;
                 let session = self.door.redeem(&request.body)?;
+                self.core.code_used();
                 Ok(("text/plain", session.into_bytes()))
             }
             ("POST", "/api/invoke") => {

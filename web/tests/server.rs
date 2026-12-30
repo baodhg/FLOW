@@ -32,6 +32,10 @@ impl Core for Recorder {
         self.note(format!("{call} {command} {input}"));
     }
 
+    fn code_used(&self) {
+        self.note("code used".into());
+    }
+
     fn page_opened(&self) {
         self.note("opened".into());
     }
@@ -233,7 +237,9 @@ fn mã_trong_địa_chỉ_chỉ_đổi_được_một_lần() {
     let enter = |code: &str| web.ask("POST /api/enter", &headers, code);
     assert!(enter("wrong").starts_with("HTTP/1.1 401"));
     assert!(enter("").starts_with("HTTP/1.1 401"));
+    assert!(web.seen.try_recv().is_err());
     assert!(enter(CODE).ends_with(SESSION));
+    assert_eq!(web.next(), "code used");
     assert!(enter(CODE).starts_with("HTTP/1.1 401"));
     web.door.expect("second".into());
     assert!(enter("second").ends_with(SESSION));

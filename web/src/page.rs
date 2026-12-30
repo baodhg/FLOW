@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::io::{Write, stdout};
 use std::sync::Arc;
 
 use flow_desk::window::{MAIN, on_page_started};
@@ -11,6 +12,7 @@ use tauri::{AppHandle, Assets, Context, Manager, Runtime};
 use crate::outbox::Outbox;
 use crate::server::Core;
 
+const CODE_USED: &str = "code used";
 const PAGE: &str = "/index.html";
 const OWN_ADDRESS: &str = "tauri://localhost";
 const FOLDER_COMMANDS: [&str; 2] = ["choose_folder", "choose_worktree_directory"];
@@ -90,6 +92,12 @@ impl<R: Runtime> Core for DeskPage<R> {
         });
         if let Err(error) = sent {
             self.outbox.answer(call, failure(&error.to_string()));
+        }
+    }
+
+    fn code_used(&self) {
+        if let Err(error) = writeln!(stdout(), "{CODE_USED}") {
+            eprintln!("cannot report the used code: {error}");
         }
     }
 
