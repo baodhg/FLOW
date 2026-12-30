@@ -529,7 +529,7 @@ fn kết_nối_mở_sau_khi_bị_tiếp_quản_mang_số_lượt_giữ_cũ_thì_
         serde_json::from_str(&ask(&mut old, r#"{"do":"claim","version":1}"#)?)?;
     assert_eq!(claimed["value"]["is_held"], true, "{claimed}");
     let number = claimed["value"]["claim"].as_u64().ok_or("no number")?;
-    drop(old);
+    old.shutdown(std::net::Shutdown::Both)?;
     let next = hosted(folder.path())?;
     let adopted = next.adopt()?;
     let (terminal, _) = &adopted.terminals[0];
