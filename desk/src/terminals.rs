@@ -21,6 +21,8 @@ pub(crate) const BUFFERED_BYTES: usize = 2 * 1024 * 1024;
 const UNREAD_BYTES: usize = 512 * 1024;
 const MAX_SIDE: u16 = 1000;
 const WAIT_FOR_OUTPUT: Duration = Duration::from_millis(300);
+const HIDDEN_REST: Duration = Duration::from_millis(500);
+const HIDDEN_BURST_BYTES: usize = 64 * 1024;
 const WAIT_FOR_EXIT: Duration = Duration::from_secs(2);
 const WAIT_FOR_ECHO: Duration = Duration::from_secs(4);
 
@@ -340,6 +342,12 @@ impl Terminals {
         }
     }
 
+    pub fn set_shown(&self, id: u64, is_shown: bool) {
+        if let Some(view) = lock(&self.shown).views.get(&id) {
+            view.set_shown(is_shown);
+        }
+    }
+
     pub fn close(&self, id: u64) -> Result<()> {
         if let Some(view) = lock(&self.shown).forget(id) {
             view.close();
@@ -382,6 +390,7 @@ struct View {
 #[derive(Default)]
 struct Delivery {
     unread: usize,
+    hidden: bool,
     closed: bool,
     left: bool,
     ended: bool,
@@ -406,6 +415,21 @@ impl View {
         let mut state = lock(&self.state);
         state.unread = state.unread.saturating_sub(bytes);
         self.changed.notify_all();
+    }
+
+    fn set_shown(&self, is_shown: bool) {
+        lock(&self.state).hidden = !is_shown;
+        self.changed.notify_all();
+    }
+
+    fn rest_while_hidden(&self, longest: Duration) {
+        drop(
+            self.changed
+                .wait_timeout_while(lock(&self.state), longest, |state| {
+                    state.hidden && !state.closed && !state.left
+                })
+                .unwrap_or_else(PoisonError::into_inner),
+        );
     }
 
     fn close(&self) {
@@ -497,9 +521,13 @@ fn deliver(terminal: &Terminal, view: &View, page: &Channel<InvokeResponseBody>)
             send(page, &Event::Foreground { process });
         }
         if !bytes.is_empty() {
-            view.sent(bytes.len());
+            let sent = bytes.len();
+            view.sent(sent);
             if page.send(InvokeResponseBody::Raw(bytes)).is_err() {
                 return true;
+            }
+            if sent < HIDDEN_BURST_BYTES {
+                view.rest_while_hidden(HIDDEN_REST);
             }
         }
     }
@@ -554,4 +582,33 @@ fn failed(what: &str, error: TerminalError) -> Error {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terminal_đang_khuất_được_mở_ra_hoặc_đóng_thì_thôi_chờ_ngay() {
+        let endings: [fn(&View); 3] = [|view| view.set_shown(true), View::close, View::leave];
+        for wake in endings {
+            let view = Arc::new(View::default());
+            view.set_shown(false);
+            let resting = Arc::clone(&view);
+            let started = Instant::now();
+            let rest = thread::spawn(move || resting.rest_while_hidden(Duration::from_secs(60)));
+            thread::sleep(Duration::from_millis(50));
+            assert!(!rest.is_finished());
+            wake(&view);
+            rest.join().unwrap();
+            assert!(started.elapsed() < Duration::from_secs(20));
+        }
+    }
+
+    #[test]
+    fn terminal_đang_hiện_không_chờ() {
+        let started = Instant::now();
+        View::default().rest_while_hidden(Duration::from_secs(60));
+        assert!(started.elapsed() < Duration::from_secs(20));
+    }
 }

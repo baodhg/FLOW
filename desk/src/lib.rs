@@ -129,6 +129,7 @@ pub fn configure<R: Runtime>(
             commands::paste_terminal,
             commands::resize_terminal,
             commands::acknowledge_terminal,
+            commands::set_terminal_shown,
             commands::close_terminal,
             commands::list_configured_agents,
             commands::list_agent_hooks,

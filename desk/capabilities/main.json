@@ -17,6 +17,7 @@
     "allow-paste-terminal",
     "allow-resize-terminal",
     "allow-acknowledge-terminal",
+    "allow-set-terminal-shown",
     "allow-close-terminal",
     "allow-list-configured-agents",
     "allow-list-agent-hooks",

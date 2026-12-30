@@ -15,6 +15,7 @@ const COMMANDS: &[&str] = &[
     "paste_terminal",
     "resize_terminal",
     "acknowledge_terminal",
+    "set_terminal_shown",
     "close_terminal",
     "list_configured_agents",
     "list_agent_hooks",

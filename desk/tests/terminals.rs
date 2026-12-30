@@ -25,6 +25,7 @@ mod session_host;
 struct Received {
     output: String,
     bytes: usize,
+    messages: usize,
     events: Vec<Value>,
 }
 
@@ -63,6 +64,7 @@ impl Desk {
                 InvokeResponseBody::Raw(bytes) => {
                     page.output.push_str(&String::from_utf8_lossy(bytes));
                     page.bytes += bytes.len();
+                    page.messages += 1;
                 }
                 InvokeResponseBody::Json(event) => {
                     page.events.push(serde_json::from_str(event).unwrap());
@@ -597,6 +599,40 @@ fn đầu_ra_dừng_gửi_khi_trang_chưa_đọc_kịp_và_đếm_phần_bị_b�
             .find_map(|event| event["bytes"].as_u64())
     });
     assert!(discarded > 0);
+}
+
+#[test]
+fn terminal_bị_khuất_gộp_đầu_ra_mà_không_mất_dòng_nào() {
+    let root = TempDir::new().unwrap();
+    let desk = Desk::open(root.path());
+    let id = desk.open_terminal("", 3).unwrap();
+    let show = |shown: bool| {
+        desk.call("set_terminal_shown", json!({ "id": id, "shown": shown }))
+            .unwrap();
+    };
+    let print = |name: &str| {
+        let before = desk.wait_for(3, |page| Some(page.messages));
+        desk.write(
+            &id,
+            &format!(
+                "for i in $(seq 100 139); do echo {name}-$i-; sleep 0.05; done; echo {name}-$((1+1))\n"
+            ),
+        );
+        desk.wait_for_output(3, &format!("{name}-2"));
+        let (messages, output) =
+            desk.wait_for(3, |page| Some((page.messages, page.output.clone())));
+        for line in 100..140 {
+            assert!(output.contains(&format!("\n{name}-{line}-\r\n")), "{line}");
+        }
+        messages - before
+    };
+    let shown = print("shown");
+    show(false);
+    let hidden = print("hidden");
+    show(true);
+    let shown_again = print("again");
+    assert!(shown >= 30 && shown_again >= 30, "{shown} {shown_again}");
+    assert!(hidden <= 12, "{hidden}");
 }
 
 #[test]

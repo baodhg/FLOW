@@ -1,7 +1,7 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import type { ITheme } from "@xterm/xterm";
-import { acknowledgeTerminal, attachAgent, closeTerminal, openTerminal, resizeTerminal, toFailure, writeTerminal } from "../core";
+import { acknowledgeTerminal, attachAgent, closeTerminal, openTerminal, resizeTerminal, setTerminalShown, toFailure, writeTerminal } from "../core";
 import type { Failure, TerminalEvent, TerminalSize } from "../core";
 import { orderedInput, startsAgain } from "../terminalInput";
 import { exitLine, failureLine } from "../terminalText";
@@ -110,6 +110,7 @@ export class TerminalSession {
   private wantsFocus = false;
   private isDisposed = false;
   private unacknowledged = 0;
+  private isToldShown = true;
 
   constructor(place: SessionPlace, fontSize: number, connection: Connection) {
     this.place = place;
@@ -146,7 +147,11 @@ export class TerminalSession {
     this.host.addEventListener("keydown", (event) => {
       if (event.ctrlKey && !isAppShortcut(event)) event.stopPropagation();
     });
-    this.observer = new ResizeObserver(() => this.fit());
+    this.observer = new ResizeObserver(() => {
+      this.fit();
+      this.tellShown();
+    });
+    document.addEventListener("visibilitychange", this.tellShown);
   }
 
   attach(parent: HTMLElement) {
@@ -165,10 +170,12 @@ export class TerminalSession {
     mirror.attachCustomKeyEventHandler(() => false);
     for (const bytes of this.history) mirror.write(bytes);
     this.mirrors.add(mirror);
+    this.tellShown();
     this.applyAppearance();
     void this.connect();
     return () => {
       this.mirrors.delete(mirror);
+      this.tellShown();
       mirror.dispose();
     };
   }
@@ -245,6 +252,7 @@ export class TerminalSession {
     if (this.isDisposed) return;
     this.isDisposed = true;
     this.observer.disconnect();
+    document.removeEventListener("visibilitychange", this.tellShown);
     this.host.remove();
     this.mirrors.forEach((mirror) => mirror.dispose());
     this.terminal.dispose();
@@ -271,6 +279,7 @@ export class TerminalSession {
       if (this.state.status === "starting") this.update({ status: "running" });
       this.resize("resize");
       this.acknowledge(0);
+      this.tellShown();
     } catch (reason) {
       this.fail(reason);
     }
@@ -308,6 +317,13 @@ export class TerminalSession {
     this.unacknowledged = 0;
     acknowledgeTerminal(this.id, read).catch((reason: unknown) => this.fail(reason));
   }
+
+  private readonly tellShown = () => {
+    const isShown = !document.hidden && (this.host.clientWidth > 0 || this.mirrors.size > 0);
+    if (this.id === undefined || isShown === this.isToldShown) return;
+    this.isToldShown = isShown;
+    setTerminalShown(this.id, isShown).catch((reason: unknown) => console.error("cannot say whether the terminal is shown", reason));
+  };
 
   private async whenOpen(send: (id: number) => Promise<unknown>) {
     await this.opened;
