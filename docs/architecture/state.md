@@ -70,7 +70,7 @@ Desk và agent dùng chung một `Supervisor` của `flow-terminal`. Đóng cử
 |---|---|---|
 | `desk/src/window.rs` | Câu hỏi thoát đang mở, câu trả lời, lượt mở hộp xác nhận | Người dùng trả lời |
 | `desk/src/updates.rs` | Lần kiểm bản mới đang chạy và bản mới đã thấy | Tắt kiểm tra hoặc đóng cửa sổ chính |
-| `desk/src/monitor.rs` | Mẫu đo tài nguyên và mức dùng theo ứng dụng | Mẫu quá khoảng dài nhất bị bỏ |
+| `desk/src/monitor.rs` | Mẫu đo tài nguyên, mức dùng theo ứng dụng và lần gần nhất có người đọc số đo | Mẫu quá khoảng dài nhất bị bỏ |
 | `desk/src/panel.rs` | Thẻ đang mở của bảng tài nguyên | Đóng bảng |
 | `desk/src/menu_bar.rs` | Hình đang hiện của từng mục trên thanh menu | Mẫu đo mới |
 | `quit/src/lib.rs` | Hàm trả lời macOS khi được yêu cầu thoát | Desk thoát |

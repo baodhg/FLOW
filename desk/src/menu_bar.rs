@@ -16,6 +16,7 @@ use crate::language::Language;
 use crate::window;
 
 const HEIGHT: f64 = 22.0;
+const DENSITY: f64 = 2.0;
 const INSET: f64 = 4.0;
 const CORNER: f64 = 5.0;
 const OPEN_SHADE: f64 = 0.22;
@@ -234,7 +235,7 @@ fn paint<R: Runtime>(
     tab: Tab,
     change: impl FnOnce(&mut Look) + Send + 'static,
 ) -> tauri::Result<()> {
-    tray.with_inner_tray_icon(move |tray| {
+    let is_resized = tray.with_inner_tray_icon(move |tray| {
         let look = LOOKS.with_borrow_mut(|looks| {
             let look = looks.entry(tab).or_default();
             change(look);
@@ -245,10 +246,19 @@ fn paint<R: Runtime>(
             && let Some(button) = item.button(thread)
         {
             button.setImage(draw(&face, look.is_open, thread).as_deref());
-            item.setLength(width(&face));
+            let width = width(&face);
+            let is_resized = item.length() != width;
+            if is_resized {
+                item.setLength(width);
+            }
+            return is_resized;
         }
+        false
     })?;
-    tray.set_title(Some(""))
+    if is_resized {
+        tray.set_title(Some(""))?;
+    }
+    Ok(())
 }
 
 fn width(face: &Face) -> f64 {
@@ -301,7 +311,16 @@ fn draw(face: &Face, is_open: bool, thread: MainThreadMarker) -> Option<Retained
             }
         }
     }
-    let image = NSImage::initWithData(NSImage::alloc(), &canvas.dataWithPDFInsideRect(frame))?;
+    let mut picture = canvas.bitmapImageRepForCachingDisplayInRect(frame)?;
+    if (picture.pixelsWide() as f64) < DENSITY * width {
+        canvas.setFrameSize(NSSize::new(DENSITY * width, DENSITY * HEIGHT));
+        canvas.setBoundsSize(frame.size);
+        picture = canvas.bitmapImageRepForCachingDisplayInRect(frame)?;
+    }
+    canvas.cacheDisplayInRect_toBitmapImageRep(frame, &picture);
+    picture.setSize(frame.size);
+    let image = NSImage::initWithSize(NSImage::alloc(), frame.size);
+    image.addRepresentation(&picture);
     image.setTemplate(true);
     Some(image)
 }

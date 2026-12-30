@@ -3,6 +3,7 @@ import { readModelState, readResourceApps, readResources, toFailure } from "../c
 import type { AppList, Failure, Metric, Resources, Span } from "../core";
 import { nextCheck } from "../modelState";
 import type { ModelState } from "../modelState";
+import { pageClock, pollWhileVisible } from "../polling";
 
 const APPS_INTERVAL = 5000;
 const FIRST_RATE_INTERVAL = 1500;
@@ -14,25 +15,13 @@ export interface Answer<T> {
 
 function usePolling<T>(read: () => Promise<T>, nextDelay: (data?: T) => number, key: string): Answer<T> {
   const [state, setState] = useState<Answer<T> & { key: string }>({ key });
-  useEffect(() => {
-    let timer = 0;
-    let isActive = true;
-    const poll = async () => {
-      let data: T | undefined;
-      try {
-        data = await read();
-        if (isActive) setState({ key, data });
-      } catch (reason) {
-        if (isActive) setState({ key, failure: toFailure(reason) });
-      }
-      if (isActive) timer = window.setTimeout(() => void poll(), nextDelay(data));
-    };
-    void poll();
-    return () => {
-      isActive = false;
-      clearTimeout(timer);
-    };
-  }, [key]);
+  useEffect(() => pollWhileVisible({
+    clock: pageClock,
+    read,
+    receive: (data) => setState({ key, data }),
+    fail: (reason) => setState({ key, failure: toFailure(reason) }),
+    nextDelay,
+  }), [key]);
   return state.key === key ? state : {};
 }
 

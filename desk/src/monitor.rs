@@ -1,7 +1,7 @@
 use std::error::Error as StdError;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use flow_local::app_usage::{AppList, AppReader, Metric};
 use flow_local::error::{Error, ErrorCode};
@@ -18,11 +18,14 @@ use crate::menu_bar::{self, MenuBar, OnClick};
 const INTERVAL: Duration = Duration::from_secs(2);
 const TICKS_PER_PRESSURE: usize = 5;
 const TICKS_PER_FACTS: usize = 5;
+const TICKS_PER_UNWATCHED_COUNTER: usize = 5;
+const WATCHED_FOR: Duration = Duration::from_secs(3 * INTERVAL.as_secs());
 
 #[derive(Default)]
 pub struct Monitor {
     latest: Mutex<Latest>,
     reader: Mutex<AppReader>,
+    read_at: Mutex<Option<Instant>>,
     running: AtomicBool,
 }
 
@@ -70,6 +73,7 @@ impl Monitor {
 pub fn resources(span: Option<Span>, monitor: State<'_, Monitor>) -> Resources {
     let span = span.unwrap_or_default();
     let now = SystemTime::now();
+    *held(&monitor.read_at) = Some(Instant::now());
     let latest = held(&monitor.latest);
     let samples = latest.history.samples(span);
     Resources {
@@ -130,12 +134,8 @@ pub fn start<R: Runtime>(
             let mut resources = crate::agents::ResourceSampler::default();
             let mut tick = 0;
             while next_sample(&waits, INTERVAL) {
-                let counter = if tick % 2 == 0 {
-                    Counter::Gpu
-                } else {
-                    Counter::Disk
-                };
-                let sample = sampler.read(Some(counter));
+                let is_watched = is_watched(*held(&monitor.read_at), Instant::now());
+                let sample = sampler.read(counter_at(tick, is_watched));
                 let facts = (tick % TICKS_PER_FACTS == 0).then(|| sampler.facts());
                 let is_open = is_panel_open(&app);
                 let level = (is_open || tick % TICKS_PER_PRESSURE == 0).then(pressure);
@@ -175,6 +175,19 @@ pub(crate) fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn is_watched(read_at: Option<Instant>, now: Instant) -> bool {
+    read_at.is_some_and(|read_at| now.duration_since(read_at) <= WATCHED_FOR)
+}
+
+fn counter_at(tick: usize, is_watched: bool) -> Option<Counter> {
+    let turn = if is_watched {
+        tick % 2
+    } else {
+        tick % TICKS_PER_UNWATCHED_COUNTER
+    };
+    [Counter::Gpu, Counter::Disk].get(turn).copied()
+}
+
 fn next_sample(waits: &mpsc::Receiver<()>, interval: Duration) -> bool {
     matches!(
         waits.recv_timeout(interval),
@@ -185,6 +198,50 @@ fn next_sample(waits: &mpsc::Receiver<()>, interval: Duration) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn counters(is_watched: bool) -> Vec<Option<Counter>> {
+        (0..10).map(|tick| counter_at(tick, is_watched)).collect()
+    }
+
+    #[test]
+    fn có_người_xem_thì_gpu_và_ổ_đĩa_được_đọc_xen_kẽ_mỗi_nhịp() {
+        let turns = counters(true);
+        assert!(
+            turns
+                .iter()
+                .step_by(2)
+                .all(|turn| *turn == Some(Counter::Gpu))
+        );
+        assert!(
+            turns
+                .iter()
+                .skip(1)
+                .step_by(2)
+                .all(|turn| *turn == Some(Counter::Disk))
+        );
+    }
+
+    #[test]
+    fn không_ai_xem_thì_mỗi_mười_giây_vẫn_có_một_mẫu_gpu_và_một_mẫu_ổ_đĩa() {
+        let step = Span::QuarterHour.step().as_secs() / INTERVAL.as_secs();
+        let turns = counters(false);
+        for turns in turns.chunks(step as usize) {
+            for counter in [Counter::Gpu, Counter::Disk] {
+                assert_eq!(
+                    turns.iter().filter(|turn| **turn == Some(counter)).count(),
+                    1
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn chỉ_coi_là_đang_xem_khi_số_đo_vừa_được_đọc() {
+        let now = Instant::now();
+        assert!(!is_watched(None, now));
+        assert!(is_watched(Some(now), now + INTERVAL * 2));
+        assert!(!is_watched(Some(now), now + INTERVAL * 4));
+    }
 
     #[test]
     fn ngừng_chờ_mẫu_ngay_khi_desk_thoát() {
