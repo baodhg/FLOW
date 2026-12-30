@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use flow_local::agent_protocol::is_session_id;
-use flow_local::running_model::{ModelRecord, RecordKind, RunningModel};
+use flow_local::running_model::{MAX_LINE_BYTES, ModelRecord, RecordKind, RunningModel};
 use flow_local::transcripts::{Source, TranscriptFile, read_start};
 use libproc::bsd_info::BSDInfo;
 use libproc::file_info::{ListFDs, PIDFDInfo, PIDFDInfoFlavor, ProcFDType, pidfdinfo};
@@ -18,6 +18,7 @@ use super::history::CachedPolicy;
 use super::{AgentSupervisor, Profile, ResourceSampler};
 use crate::agent_launch::Family;
 
+const TICK_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_SESSION_FILE: u64 = 64 * 1024;
 const SPARE_FILES: usize = 32;
 const VNODE_BYTES: usize = 176;
@@ -66,6 +67,10 @@ fn kind_of(family: Family) -> Option<RecordKind> {
     }
 }
 
+fn bytes_for_each(sessions: usize) -> u64 {
+    (TICK_BYTES / sessions.max(1) as u64).max(2 * MAX_LINE_BYTES)
+}
+
 impl ModelSync {
     pub(crate) fn update(&mut self, supervisor: &AgentSupervisor, resources: &ResourceSampler) {
         let subjects: Vec<_> = supervisor
@@ -85,14 +90,16 @@ impl ModelSync {
                 Some((id, subject))
             })
             .collect();
+        let subjects: Vec<_> = subjects
+            .into_iter()
+            .map(|(id, subject)| (id, subject, resources.processes(id)))
+            .filter(|(_, _, processes)| !processes.is_empty())
+            .collect();
+        let limit = bytes_for_each(subjects.len());
         let mut previous = std::mem::take(&mut self.followed);
-        for (id, subject) in subjects {
-            let processes = resources.processes(id);
-            if processes.is_empty() {
-                continue;
-            }
+        for (id, subject, processes) in subjects {
             let mut followed = previous.remove(&id).unwrap_or_default();
-            let reading = followed.read(&subject, &processes);
+            let reading = followed.read(&subject, &processes, limit);
             supervisor.set_running_model(id, reading);
             self.followed.insert(id, followed);
         }
@@ -100,7 +107,7 @@ impl ModelSync {
 }
 
 impl Followed {
-    fn read(&mut self, subject: &Subject, processes: &[u32]) -> Reading<Observed> {
+    fn read(&mut self, subject: &Subject, processes: &[u32], limit: u64) -> Reading<Observed> {
         let found = match subject.kind {
             RecordKind::Claude => self.claude_record(subject, processes)?,
             RecordKind::Codex => {
@@ -135,9 +142,10 @@ impl Followed {
             return Ok(Observed::Unconfirmed);
         };
         let path = record.path().to_owned();
-        match record.read() {
-            Ok(Some(running)) => Ok(Observed::InUse(running.clone())),
-            Ok(None) => Ok(Observed::Unconfirmed),
+        let running = record.read(limit).map(Option::<&RunningModel>::cloned);
+        match running {
+            Ok(Some(running)) if !record.is_behind() => Ok(Observed::InUse(running)),
+            Ok(_) => Ok(Observed::Unconfirmed),
             Err(error) => Err(format!(
                 "cannot read the model from {}: {error}",
                 path.display()
@@ -615,6 +623,25 @@ mod tests {
         claude.desk.sessions().get_mut(&id).unwrap().last_live_id = Some(ID.to_owned());
         fs::write(&file, "{").unwrap();
         assert_eq!(claude.last_known(), known("Sonnet 5.6", "high"));
+    }
+
+    #[test]
+    fn nhật_ký_tăng_quá_nhanh_thì_chưa_xác_nhận_cho_tới_khi_đọc_kịp() {
+        let mut claude = Running::claude();
+        claude.after(&answer("claude-haiku-5-5", "low"));
+        let mut file = File::options().append(true).open(&claude.record).unwrap();
+        file.write_all("{}\n".repeat(TICK_BYTES as usize / 2).as_bytes())
+            .unwrap();
+        writeln!(file, "{}", answer("claude-sonnet-5-6", "high")).unwrap();
+        assert_eq!(claude.last_known(), known("Haiku 5.5", "low"));
+        assert_eq!(claude.shown(), in_use("Sonnet 5.6", "high"));
+    }
+
+    #[test]
+    fn nhiều_phiên_chia_nhau_lượng_đọc_mỗi_nhịp_nhưng_phiên_nào_cũng_đọc_hết_được_một_dòng() {
+        assert_eq!(bytes_for_each(1), TICK_BYTES);
+        assert_eq!(bytes_for_each(2), TICK_BYTES / 2);
+        assert_eq!(bytes_for_each(100), 2 * MAX_LINE_BYTES);
     }
 
     #[test]
