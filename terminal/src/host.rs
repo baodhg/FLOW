@@ -15,11 +15,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub const HOST_SOCKET_VARIABLE: &str = "FLOW_SESSION_HOST_SOCKET";
 const CLAIMED_WITHIN: Duration = Duration::from_secs(30);
 const OBSERVED_EVERY: Duration = Duration::from_secs(1);
+const TAKEOVER_WAITS_AT_MOST: Duration = Duration::from_millis(300);
 const RELEASE_CHECKED_EVERY: Duration = Duration::from_millis(2);
 
 enum Change {
@@ -36,6 +37,7 @@ struct Host {
     is_claimed: AtomicBool,
     holder: Mutex<Option<UnixStream>>,
     claims: RwLock<u64>,
+    is_changing_hands: AtomicBool,
     changes: Sender<Change>,
 }
 
@@ -65,6 +67,7 @@ pub fn host_sessions(
         is_claimed: AtomicBool::new(false),
         holder: Mutex::default(),
         claims: RwLock::default(),
+        is_changing_hands: AtomicBool::new(false),
         changes,
     });
     let serving = Arc::clone(&host);
@@ -289,9 +292,11 @@ impl Host {
     }
 
     fn holding(&self, claim: u64) -> Result<RwLockReadGuard<'_, u64>, TerminalError> {
-        let claims = self.claims.read().unwrap_or_else(PoisonError::into_inner);
-        if *claims == claim {
-            return Ok(claims);
+        if !self.is_changing_hands.load(Ordering::Acquire) {
+            let claims = self.claims.read().unwrap_or_else(PoisonError::into_inner);
+            if *claims == claim {
+                return Ok(claims);
+            }
         }
         Err(TerminalError("another FLOW Desk took over".into()))
     }
@@ -306,12 +311,20 @@ impl Host {
     }
 
     fn next_output(&self, id: u64, wait_ms: u64, claim: u64) -> Answer {
-        let _held = self.holding(claim)?;
-        let output = self
-            .supervisor
-            .terminal(id)?
-            .next_output(Duration::from_millis(wait_ms))?;
-        Ok((output.is_some().into(), output.unwrap_or_default()))
+        let ends = Instant::now() + Duration::from_millis(wait_ms);
+        loop {
+            let held = self.holding(claim)?;
+            let left = ends.saturating_duration_since(Instant::now());
+            let output = self
+                .supervisor
+                .terminal(id)?
+                .next_output(left.min(TAKEOVER_WAITS_AT_MOST))?;
+            drop(held);
+            let is_quiet = output.as_ref().is_some_and(Vec::is_empty);
+            if !is_quiet || left <= TAKEOVER_WAITS_AT_MOST {
+                return Ok((output.is_some().into(), output.unwrap_or_default()));
+            }
+        }
     }
 
     fn claim(
@@ -324,7 +337,9 @@ impl Host {
         let is_held = version == VERSION && self.take_claim(stream)?;
         if is_held {
             *holds_claim = true;
+            self.is_changing_hands.store(true, Ordering::Release);
             let mut claims = self.claims.write().unwrap_or_else(PoisonError::into_inner);
+            self.is_changing_hands.store(false, Ordering::Release);
             *claims += 1;
             *claim = *claims;
             let _ = self.changes.send(Change::Claimed);

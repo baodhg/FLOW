@@ -1025,3 +1025,25 @@ fn tiếp_quản_khi_pty_đầy_vẫn_để_lượt_ghi_đã_nhận_chạy_xong(
     assert!(std::fs::read(rest)? == expected);
     Ok(())
 }
+
+#[test]
+fn desk_cũ_đang_chờ_đầu_ra_lâu_thì_desk_sau_vẫn_nhận_được_phiên_ngay() -> TestResult {
+    let folder = tempdir()?;
+    let desk = hosted(folder.path())?;
+    let terminal = shell(&desk, &folder)?;
+    terminal.write_all(b"stty -echo; echo start-''waiting; exec cat\n")?;
+    terminal.read_until(b"start-waiting", WAIT)?;
+    let id = terminal.id();
+    let waiting = thread::spawn(move || while terminal.next_output(WAIT).is_ok() {});
+    thread::sleep(Duration::from_millis(200));
+    desk.leave()?;
+    let next = hosted(folder.path())?;
+    let begun = Instant::now();
+    let adopted = next.adopt()?;
+    let took = begun.elapsed();
+    assert!(adopted.failures.is_empty(), "{:?}", adopted.failures);
+    assert_eq!(adopted.terminals[0].0.id(), id);
+    assert!(took < Duration::from_secs(2), "{took:?}");
+    waiting.join().map_err(|_| "the reader failed")?;
+    Ok(())
+}
