@@ -238,6 +238,33 @@ Ngưỡng chọn theo bản ghi thật trên máy này, chỉ đo độ dài: 20
 
 Giới hạn: nếu dòng đổi model dài hơn 1 MB thì FLOW không thấy lần đổi đó tới dòng model kế tiếp. Chưa đo với nhiều phiên thật cùng ghi nhanh.
 
+## Nơi mở lệnh kết thúc và giao việc cho agy, 2026-12-31
+
+Apple M6, macOS 27.3, bản debug từ nhánh của [#342](https://github.com/baodhg/FLOW/pull/342), thư mục nhà và repo tạm, một lượt.
+
+`npm run web` chạy dưới một tiến trình cha do phép thử điều khiển, mở một phiên Claude Code 2.1.358 thật. Lý do kết thúc đọc bằng `kqueue` với `NOTE_EXITSTATUS`, không suy đoán. Nhãn môi trường của tiến trình cha có mặt ở cả tiến trình giữ phiên và agent.
+
+| Lúc | Việc | Tiến trình giữ phiên (67541) | Claude (67542) |
+|---|---|---|---|
+| 00:35:12.913 | Tiến trình cha kết thúc bình thường | Cùng PID | Cùng PID |
+| 00:35:15.244 | Đóng Desk web | Cùng PID, chuyển sang thuộc `launchd` | Cùng PID |
+| 00:35:18.278 | Giả lập nơi mở lệnh dọn tiến trình mang nhãn của nó: gửi SIGTERM vào tiến trình giữ phiên | Kết thúc bởi tín hiệu 15 | Kết thúc lúc 00:35:18.774, mã 0 |
+| 00:35:18.961 | Trình canh dọn xong rồi thoát, mã 0 | | |
+
+Kết quả khớp lượt hỏng ngày 2026-12-30 ở mục dưới: tiến trình cha kết thúc không làm mất phiên, việc dọn theo nhãn thì có. Lượt này cho thấy cơ chế là đủ để gây ra kết quả đó; tín hiệu thật của lượt trước vẫn không có bản ghi. FLOW không hứa giữ phiên trong trường hợp này, xem [Phiên sống tới khi nào](overview.md#phiên-sống-tới-khi-nào).
+
+Để lại một socket không ai nghe rồi mở Desk web: hộp "Some sessions could not be restored" hiện với lý do FLOW Agents đã dừng, và socket được xoá.
+
+Trong cửa sổ native, tiến trình giữ phiên do `launchd` khởi chạy:
+
+| Phép thử | Kết quả |
+|---|---|
+| Giao việc cho Antigravity CLI 1.6.6 khi nó hỏi có tin thư mục không | FLOW không nhấn Enter và nói agent chưa hiện nội dung dán |
+| Tin thư mục rồi giao lại | Dán đủ, gửi, trả lời đúng. Ký tự Enter do công cụ trợ năng gửi vào ô nhập |
+| Đóng cửa sổ khi agy đang chạy, mở lại | Phiên còn nguyên |
+| `/clear` trong Claude | Model hiện mờ, chưa xác nhận lại |
+| `/new` trong Codex 0.180.0 | Codex giữ bản ghi cũ mở và chỉ tạo bản ghi mới ở lượt đầu. FLOW theo bản ghi mới từ lượt đó; trước đó vẫn ghi model cũ là đang dùng |
+
 ## Giao việc và vòng đời phiên với agent thật, 2026-12-30
 
 Thử một lượt trên Apple M6, macOS 27.3 arm64, bản debug, thư mục nhà và repo tạm, tài khoản đang đăng nhập, câu hỏi không chứa mã. Các phiên chạy trên mã của `0b845825`; bản native cũ là `e97cba50`. Giao việc bằng nút của Desk trong [bản web](../decisions/ADR-0030-desk-in-browser-for-development.md) trên Chrome 159.
@@ -309,5 +336,4 @@ Bản 0.2.0 chưa có tiến trình giữ phiên nên không có phiên để nh
 ### Chưa rõ và chưa thử
 
 - Hai lần tab đang chọn đổi sang một phiên Codex khi không có thao tác thử nào. Người dùng cũng đang dùng máy, chưa lặp lại được và chưa rõ nguyên nhân.
-- Trong cửa sổ native, Claude Code và Codex tương tác đã thử trọn lượt; Antigravity mới thử trên bản web.
 - Chưa có lượt đạt cho việc ngủ nhiều giờ hoặc qua đêm; quãng dài nhất đã đạt là gần 36 phút. Chưa thử đăng xuất.

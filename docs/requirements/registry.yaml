@@ -773,5 +773,5 @@ requirements:
       - Agent sang cuộc trò chuyện khác thì model cũ chỉ còn là giá trị đọc được gần nhất cho tới khi bản ghi của cuộc trò chuyện mới có model; không tính model cũ cho hoạt động mới.
       - Mở lại Desk thì phiên còn chạy vẫn hiện model đang dùng.
       - FLOW không sửa cấu hình CLI và không gửi gì cho agent để biết model.
-      - "Chưa có: OpenCode, đổi model Codex trước lượt đầu tiên, đổi model từ giao diện FLOW, người dùng nghiệm thu."
+      - "Chưa có: OpenCode, đổi model Codex trước lượt đầu tiên, nhận ra /new của Codex trước lượt đầu tiên, đổi model từ giao diện FLOW, người dùng nghiệm thu."
     evidence: [src/running_model.rs, desk/src/agents/supervisor/running_model.rs, ui/src/agentText.test.ts]
