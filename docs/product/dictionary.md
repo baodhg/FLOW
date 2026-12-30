@@ -466,10 +466,11 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `Selection.effort` | chuỗi hoặc null | Mức suy luận yêu cầu. Khi `confirmed` là true thì là mức đang dùng, null khi agent để tự động hoặc chưa báo |
 | `Selection.speed` | chuỗi | Lựa chọn tốc độ của Desk khi dựng lệnh |
 | `Selection.permission` | chuỗi hoặc null | Mức quyền do Desk đặt, null khi dùng cờ riêng hoặc thiếu adapter |
-| `Selection.confirmed` | boolean | Model và effort đã đọc được từ bản ghi của chính agent hay chưa. Không xác nhận speed và permission |
+| `Selection.confirmed` | boolean | Model và effort vừa đọc được từ bản ghi của cuộc trò chuyện hiện tại hay chưa. Không xác nhận speed và permission |
+| `Selection.last_known` | boolean | Model và effort là giá trị đọc được gần nhất nhưng hiện không xác nhận được: agent sang cuộc trò chuyện chưa có dòng model, không rõ agent đang ở cuộc trò chuyện nào, hoặc bản ghi tạm không đọc được. Không bao giờ cùng true với `confirmed`. Cả hai là false thì là model yêu cầu lúc mở |
 | `AgentDefinition.speed` | `inherit`, `standard`, `fast` | Theo mặc định CLI, yêu cầu tốc độ thường hoặc yêu cầu Fast có thể tốn thêm phí. Khi lưu thiếu speed, giữ lựa chọn cũ trừ Fast khi đổi đích hoặc tham số |
 | `AgentInfo.selection_error` | chuỗi hoặc null | Lý do lựa chọn lưu không dùng được với danh mục hiện tại |
-| `AgentSessionInfo.selection` | đối tượng | Lựa chọn lúc dựng lệnh gồm model, effort, speed, permission và confirmed. Quyền null khi cờ riêng quyết định. Model và effort đổi theo agent khi người dùng đổi trong terminal; trước đó, kể cả lúc chờ setup, confirmed là false |
+| `AgentSessionInfo.selection` | đối tượng | Lựa chọn lúc dựng lệnh gồm model, effort, speed, permission, confirmed và last_known. Quyền null khi cờ riêng quyết định. Model và effort đổi theo agent khi người dùng đổi trong terminal; trước đó, kể cả lúc chờ setup, confirmed là false |
 | `AgentSessionInfo.selection_error` | chuỗi hoặc null | Lý do không đọc được model mới nhất từ bản ghi của agent; `selection` giữ giá trị gần nhất |
 | `AgentSessionInfo.id` | số nguyên | Mã phiên do bộ giám sát agent của Desk cấp, độc lập với mã phiên gốc của CLI |
 | `AgentSessionInfo.name` | chuỗi | Tên phiên |

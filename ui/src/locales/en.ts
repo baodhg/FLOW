@@ -297,6 +297,7 @@ export const en = {
   history: "History",
   statusHooks: "Status hooks",
   modelInUse: "Model in use: {model}",
+  modelLastRead: "Last model read, not confirmed since: {model}",
   modelRequestedAtLaunch: "Model requested at launch: {model}",
   cannotReadTheLatestModel: "Cannot read the latest model: {reason}",
   waitingForSetup: "Waiting for setup",
