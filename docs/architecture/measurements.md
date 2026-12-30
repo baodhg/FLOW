@@ -106,6 +106,17 @@ Thử tiếp cùng ngày trên `17f7abb`:
 
 Chưa thử: Codex, Antigravity, agent đang gọi mạng đúng lúc máy ngủ, máy ngủ nhiều giờ, đăng xuất thật.
 
+## Đầu ra của terminal bị khuất, 2026-12-30
+
+Cùng máy, lúc máy đang bận. Hai bản đóng gói chạy cùng lúc, mỗi bản ba terminal nằm trong khung thu gọn. Mỗi terminal chạy một chương trình giả agent: vẽ lại dòng trạng thái mười lần mỗi giây, mỗi giây in 20 dòng màu. Bản cũ là `9fad08c3`. Số dưới đây là phần tăng thêm so với lúc ba terminal đứng yên, trung vị của ba lượt 8 giây, tính cả tiến trình giữ phiên và webview.
+
+| | Bản cũ | Gộp khi bị khuất |
+|---|---|---|
+| CPU (% của một nhân) | 5,2% | 2,6% |
+| Triệu lệnh mỗi giây | 80 | 48 |
+
+Phần lớn còn lại là trang đọc nội dung chữ. Mở lại khung thì chữ mới nhất hiện sau 32 ms, đo một lần trong Chrome. Terminal đang hiện không đổi cách gửi. Chưa đo với agent thật.
+
 ## Cập nhật giao diện khi phát triển (2026-12-30)
 
 Đo bằng `npm run web` với repo FLOW trên Apple M6 32 GB, trình duyệt Chrome 159, mỗi mục một lần đo. Thời gian tính từ lúc lưu tệp.

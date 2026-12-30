@@ -78,6 +78,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
             "main",
             BTreeSet::from([
                 "allow-acknowledge-terminal",
+                "allow-set-terminal-shown",
                 "allow-add-mcp-servers",
                 "allow-attach-agent",
                 "allow-change-mcp-server",

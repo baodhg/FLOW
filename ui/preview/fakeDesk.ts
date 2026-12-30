@@ -292,6 +292,7 @@ const handlers: Record<string, Handler> = {
   write_terminal: () => null,
   resize_terminal: () => null,
   acknowledge_terminal: () => null,
+  set_terminal_shown: () => null,
   close_terminal: () => null,
   list_configured_agents: () => agents,
   list_agent_hooks: () => hookStatuses,

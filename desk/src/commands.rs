@@ -516,6 +516,11 @@ pub fn acknowledge_terminal(id: u64, bytes: usize, terminals: State<'_, Terminal
     terminals.acknowledge(id, bytes);
 }
 
+#[tauri::command]
+pub fn set_terminal_shown(id: u64, shown: bool, terminals: State<'_, Terminals>) {
+    terminals.set_shown(id, shown);
+}
+
 #[tauri::command(async)]
 pub fn close_terminal(id: u64, terminals: State<'_, Terminals>) -> Answer<()> {
     answer("close_terminal", |_| terminals.close(id))

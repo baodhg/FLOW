@@ -787,6 +787,7 @@ interface Commands extends McpCommands, UsageCommands {
   resize_terminal: { input: TerminalSize & { id: number }; output: null };
   list_terminals: { input: undefined; output: RunningShell[] };
   acknowledge_terminal: { input: { id: number; bytes: number }; output: null };
+  set_terminal_shown: { input: { id: number; shown: boolean }; output: null };
   close_terminal: { input: { id: number }; output: null };
   list_configured_agents: { input: undefined; output: AgentList };
   list_agent_hooks: { input: { versions: boolean }; output: AgentHookStatus[] };
@@ -949,6 +950,7 @@ export const writeTerminal = (id: number, input: string) => call("write_terminal
 export const pasteTerminal = (id: number, input: string) => call("paste_terminal", { id, input });
 export const resizeTerminal = (id: number, size: TerminalSize) => call("resize_terminal", { id, ...size });
 export const acknowledgeTerminal = (id: number, bytes: number) => call("acknowledge_terminal", { id, bytes });
+export const setTerminalShown = (id: number, shown: boolean) => call("set_terminal_shown", { id, shown });
 export const closeTerminal = (id: number) => call("close_terminal", { id });
 export const listConfiguredAgents = () => call("list_configured_agents");
 export const listAgentHooks = (versions: boolean) => call("list_agent_hooks", { versions });
