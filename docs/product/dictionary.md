@@ -988,7 +988,7 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 
 ### Terminal trong Desk
 
-`paste_terminal` nhận `id` và `input` như `write_terminal`, nhưng chỉ xong khi agent hiện lại nội dung vừa dán.
+`paste_terminal` nhận `id` và `input` như `write_terminal`, trả boolean. Chỉ trả true khi có toàn văn kèm tín hiệu đầu vào của cầu nối. False nghĩa là chỉ thấy dấu hiệu dán, người dùng tự kiểm tra và nhấn Enter. Không thấy dấu hiệu nào thì báo lỗi.
 
 `list_terminals` trả danh sách `RunningShell`: shell đang chạy ở thư mục đang mở.
 

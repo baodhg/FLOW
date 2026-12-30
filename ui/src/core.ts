@@ -783,7 +783,7 @@ interface Commands extends McpCommands, UsageCommands {
   list_files: { input: { worktree: string }; output: Success<FileList> };
   open_terminal: { input: TerminalSize & { path: string; pane: string; output: OutputChannel }; output: number };
   write_terminal: { input: { id: number; input: string }; output: null };
-  paste_terminal: { input: { id: number; input: string }; output: null };
+  paste_terminal: { input: { id: number; input: string }; output: boolean };
   resize_terminal: { input: TerminalSize & { id: number }; output: null };
   list_terminals: { input: undefined; output: RunningShell[] };
   acknowledge_terminal: { input: { id: number; bytes: number }; output: null };

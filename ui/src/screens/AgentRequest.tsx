@@ -24,7 +24,7 @@ interface AgentRequestProps {
   status?: BranchStatus;
   sessions: ShownAgent[];
   liveSessions?: AgentSession[];
-  onSend: (session: AgentSession, text: string) => Promise<void>;
+  onSend: (session: AgentSession, text: string) => Promise<"manual" | "submitted">;
   onClose: () => void;
 }
 
@@ -122,7 +122,11 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
         setStatus("ready");
         return;
       }
-      await onSend(selected, buildRequestDocument(instruction, checked.attachments, request.worktree).text);
+      const result = await onSend(selected, buildRequestDocument(instruction, checked.attachments, request.worktree).text);
+      if (result === "manual") {
+        onClose();
+        return;
+      }
     } catch (reason) {
       setSnapshot(undefined);
       setStatus("ready");
@@ -185,6 +189,7 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
             ))}
           </div>
         )}
+        {selected && <p className="aw-nobody" role="status">{t("verifyTerminalInput")}</p>}
         <StaleContexts attachments={attachments} stale={stale} onKeep={(index) => settle(index, keepPicked(attachments[index]!))} onUse={settle} />
         <div className="aw-workbench">
           <section className="aw-compose" aria-label={t("taskAndContext")}>
@@ -238,7 +243,7 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
       <footer className="ws-panel-foot" aria-live="polite">
         <Button icon={copied ? <CheckIcon /> : <CopyIcon />} disabled={!text || pending} onClick={copy}>{copied ? t("copied") : t("copyRequest")}</Button>
         {(available.length > 0 || retained || isLocked) && (
-          <Button variant="primary" aria-keyshortcuts="Control+Enter Meta+Enter" aria-busy={pending} shortcutLabel={pending || status === "sent" ? undefined : "Ctrl/⌘ ↵"} icon={pending ? <StatusIcon state="current" /> : status === "sent" ? <CheckIcon /> : <SendIcon />} disabled={isBlocked} onClick={() => void send()}>{SEND_LABEL[status]}</Button>
+          <Button variant="primary" aria-keyshortcuts="Control+Enter Meta+Enter" aria-busy={pending} shortcutLabel={pending || status === "sent" ? undefined : "Ctrl/⌘ ↵"} icon={pending ? <StatusIcon state="current" /> : status === "sent" ? <CheckIcon /> : <SendIcon />} disabled={isBlocked} onClick={() => void send()}>{status === "ready" && selected && !selected.codex_stdio ? t("pasteInSession") : SEND_LABEL[status]}</Button>
         )}
       </footer>
       <TooltipLayer />

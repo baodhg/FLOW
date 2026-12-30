@@ -497,7 +497,7 @@ pub fn write_terminal(id: u64, input: String, terminals: State<'_, Terminals>) -
 }
 
 #[tauri::command(async)]
-pub fn paste_terminal(id: u64, input: String, terminals: State<'_, Terminals>) -> Answer<()> {
+pub fn paste_terminal(id: u64, input: String, terminals: State<'_, Terminals>) -> Answer<bool> {
     answer("paste_terminal", |_| terminals.paste(id, &input))
 }
 

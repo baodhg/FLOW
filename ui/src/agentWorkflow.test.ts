@@ -78,13 +78,14 @@ test("ký tự điều khiển trong ngữ cảnh hiện thành mã, không tho�
 
 test("gửi vào đúng phiên còn sống, chờ dán xong mới nhấn Enter", async () => {
   const writes: [number, string][] = [];
-  const send = createRequestSender(async () => [session(1)], ...both(async (id, input) => { writes.push([id, input]); }));
-  await send(session(1), "fix it");
+  const bridge = { ...session(1), codex_stdio: true };
+  const send = createRequestSender(async () => [bridge], ...both(async (id, input) => { writes.push([id, input]); return true; }));
+  assert.equal(await send(bridge, "fix it"), "submitted");
   assert.deepEqual(writes, [[1, "\u001b[200~fix it\u001b[201~"], [1, "\r"]]);
 });
 
 test("từ chối gửi khi agent đã dừng, đổi cây hoặc đổi nhà cung cấp", async () => {
-  for (const current of [session(1, "exited"), session(1, "waiting", "/repo/b"), { ...session(1), provider: "Other" }]) {
+  for (const current of [session(1, "exited"), session(1, "waiting", "/repo/b"), { ...session(1), provider: "Other" }, { ...session(1), agent_session_id: "changed" }]) {
     let writes = 0;
     const send = createRequestSender(async () => [current], ...both(async () => { writes++; }));
     await assert.rejects(send(session(1), "fix it"), /no longer matches/);
@@ -129,11 +130,13 @@ test("đếm rõ các dòng bị che khi placeholder có khoảng trắng và gi
 
 test("Enter lỗi thì nêu trạng thái chưa xác nhận và không gửi lại đoạn đã dán", async () => {
   const writes: string[] = [];
-  const send = createRequestSender(async () => [session(1)], ...both(async (_, input) => {
+  const bridge = { ...session(1), codex_stdio: true };
+  const send = createRequestSender(async () => [bridge], ...both(async (_, input) => {
     writes.push(input);
     if (input === "\r") throw new Error("connection lost");
+    return true;
   }));
-  await assert.rejects(send(session(1), "fix"), /submission was not confirmed/);
+  await assert.rejects(send(bridge, "fix"), /submission was not confirmed/);
   assert.equal(writes.length, 2);
 });
 
@@ -164,7 +167,7 @@ test("agent xong lượt qua hook vẫn hiện việc cần review và nhận đ
   assert.equal(reviewItems([agent], [branch()], {})[0]?.session.id, 3);
   const writes: string[] = [];
   await createRequestSender(async () => [agent], ...both(async (_, input) => { writes.push(input); }))(agent, "continue");
-  assert.deepEqual(writes, ["\u001b[200~continue\u001b[201~", "\r"]);
+  assert.deepEqual(writes, ["\u001b[200~continue\u001b[201~"]);
 });
 
 test("agent còn setup chưa được gửi yêu cầu vào terminal", async () => {
@@ -205,4 +208,34 @@ test("xem trước được rất nhiều cụm dấu backtick và chặn yêu c
   assert.ok(preview.includes(`${fence}text\n1: ${content}\n${fence}\n`));
   const send = createRequestSender(async () => assert.fail("đã đọc phiên"), async () => assert.fail("đã gửi"));
   await assert.rejects(send(session(1), preview), /exceeds 65536/);
+});
+
+test("phiên đang hỏi xác nhận thì không dán nhiệm vụ hoặc nhấn Enter", async () => {
+  const writes: string[] = [];
+  const send = createRequestSender(async () => [{ ...session(1), question: "Trust this folder?" }], ...both(async (_, input) => { writes.push(input); }));
+  await assert.rejects(send(session(1), "Trust this folder?"), /question/);
+  assert.deepEqual(writes, []);
+});
+
+test("terminal chỉ hiện lại chữ thì mở phiên chờ người dùng, không tự gửi Enter", async () => {
+  const send = createRequestSender(async () => [session(1)], async () => true, async () => assert.fail("tự nhấn Enter"));
+  assert.equal(await send(session(1), "fix"), "manual");
+});
+
+test("cầu nối chưa hiện đủ nội dung hoặc chuyển sang câu hỏi thì không nhấn Enter", async () => {
+  const bridge = { ...session(1), codex_stdio: true };
+  for (const full of [false, true]) {
+    let pasted = false;
+    const send = createRequestSender(async () => [{ ...bridge, question: pasted && full ? "Continue?" : null }], async () => {
+      pasted = true;
+      return full;
+    }, async () => assert.fail("tự nhấn Enter"));
+    assert.equal(await send(bridge, "fix"), "manual");
+  }
+});
+
+test("phiên đổi mã cuộc trò chuyện sau dán phải giữ bản nháp và báo lỗi", async () => {
+  let pasted = false;
+  const send = createRequestSender(async () => [{ ...session(1), agent_session_id: pasted ? "another" : null }], async () => { pasted = true; }, async () => assert.fail());
+  await assert.rejects(send(session(1), "fix"), /session changed/);
 });

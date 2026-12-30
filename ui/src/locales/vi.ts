@@ -310,6 +310,8 @@ export const vi: Record<keyof typeof en, string> = {
   countUnknown: "{count} chưa rõ",
   countUnrecognizedReflogEntries: "{count} mục reflog chưa nhận ra",
   cannotRead: "Chưa đọc được",
+  pasteInSession: "Dán vào phiên",
+  verifyTerminalInput: "Nếu chưa xác minh được đầu vào, Desk sẽ mở phiên. Kiểm tra nội dung và tự nhấn Enter trong terminal để gửi.",
   sendRequest: "Gửi yêu cầu",
   sending: "Đang gửi…",
   sendingAgentRequest: "Đang chuyển",

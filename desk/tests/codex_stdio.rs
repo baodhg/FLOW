@@ -192,6 +192,10 @@ read -r end"#,
     ))?;
     let wait = Duration::from_secs(5);
     terminal.read_until(b"\x1b[?2004h", wait)?;
+    terminal.write_all(b"\x1b[200~fix\x1b[201~")?;
+    let ready = b"\x1b]9001;FLOW-PasteReady\x1b\\";
+    terminal.read_until(ready, wait)?;
+    terminal.write_all(b"\x15")?;
     terminal.write_all(b"\x1b[A\x1b[B\x1b[C\x1b[D\x1b[H\x1b[F\x1b[5~\x1b[6~\r\x1b\r")?;
     terminal.write_all(
         format!(
@@ -203,6 +207,7 @@ read -r end"#,
     let output = terminal.read_until(b"received-full-paste", wait)?;
     assert!(String::from_utf8_lossy(&output).contains("received-full-paste"));
     assert!(!String::from_utf8_lossy(&output).contains("[200~"));
+    assert!(!output.windows(ready.len()).any(|window| window == ready));
     terminal.write_all(b":quit\r")?;
     supervisor.close_all()?;
     Ok(())

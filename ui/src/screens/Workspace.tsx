@@ -219,8 +219,9 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
       ]);
       verifyHandoff(request.draft, session, current, live, installed.agents);
     }
-    await sendRequest(session, text);
-    if (!handoff) pickSession(session);
+    const result = await sendRequest(session, text);
+    if (!handoff || result === "manual") pickSession(session);
+    return result;
   };
   const [contextFailure, setContextFailure] = useState<string>();
   const frame = useRef<HTMLDivElement>(null);

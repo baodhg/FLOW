@@ -132,19 +132,27 @@ type Write = (id: number, input: string) => Promise<unknown>;
 
 export function createRequestSender(read: () => Promise<AgentSession[]>, paste: Write, write: Write) {
   const sending = new Set<number>();
-  return async (expected: AgentSession, text: string): Promise<void> => {
+  return async (expected: AgentSession, text: string): Promise<"manual" | "submitted"> => {
     if (!text.trim()) throw new Error("Request is empty");
     if (text.length > REQUEST_LIMIT) throw new Error("Request exceeds 65536 characters; remove context before sending");
     if (sending.has(expected.id)) throw new Error("A request is already being sent to this agent");
     sending.add(expected.id);
     try {
-      const actual = (await read()).find(({ id }) => id === expected.id);
-      if (!actual || actual.worktree !== expected.worktree || actual.name !== expected.name || actual.provider !== expected.provider || actual.branch !== expected.branch || !takesInput(actual)) {
+      const recipient = async () => (await read()).find((s) => s.id === expected.id && s.worktree === expected.worktree && s.name === expected.name && s.provider === expected.provider && s.branch === expected.branch && s.codex_stdio === expected.codex_stdio && s.agent_session_id === expected.agent_session_id && takesInput(s));
+      const actual = await recipient();
+      if (!actual) {
         throw new Error("Agent no longer matches the selected live session; choose the recipient again");
       }
-      await paste(actual.id, pastedText(text));
+      if (actual.question) throw new Error("The agent has a pending question. Answer it in the terminal before sending a task.");
+      const complete = await paste(actual.id, pastedText(text));
+      const current = await recipient();
+      if (!current) {
+        throw new Error("The session changed after pasting. Inspect the original terminal before retrying.");
+      }
+      if (!actual.codex_stdio || complete !== true || current.question) return "manual";
       try {
         await write(actual.id, "\r");
+        return "submitted";
       } catch (reason) {
         throw new Error("Text was pasted but submission was not confirmed; inspect the agent terminal before retrying", { cause: reason });
       }

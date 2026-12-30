@@ -209,6 +209,13 @@ fn terminal_line(reader: &mut impl BufRead, mut inside: bool) -> io::Result<Opti
                 }
             }
         }
+        if !inside
+            && bytes.starts_with(b"\x1b[200~")
+            && bytes.ends_with(b"\x1b[201~")
+            && !bytes[6..bytes.len() - 6].contains(&0x1b)
+        {
+            echo.extend_from_slice(crate::paste_echo::READY);
+        }
         reader.consume(n);
         let mut out = io::stdout().lock();
         out.write_all(&echo)?;
