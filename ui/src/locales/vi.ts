@@ -299,6 +299,7 @@ export const vi: Record<keyof typeof en, string> = {
   history: "Lịch sử",
   statusHooks: "Hooks trạng thái",
   modelInUse: "Model đang dùng: {model}",
+  modelLastRead: "Model đọc được gần nhất, chưa xác nhận lại: {model}",
   modelRequestedAtLaunch: "Model yêu cầu lúc mở: {model}",
   cannotReadTheLatestModel: "Không đọc được model mới nhất: {reason}",
   waitingForSetup: "Đang chờ setup",

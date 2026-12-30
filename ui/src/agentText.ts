@@ -21,9 +21,14 @@ type Selected = Pick<AgentSession, "selection" | "selection_error">;
 
 export const sessionModel = ({ selection }: Selected): string | undefined => [selection?.model, selection?.effort].filter(Boolean).join(" · ") || undefined;
 
+const modelText = (selection: AgentSession["selection"]) => {
+  if (selection?.confirmed) return "modelInUse";
+  return selection?.last_known ? "modelLastRead" : "modelRequestedAtLaunch";
+};
+
 export function sessionModelTip(session: Selected): string | undefined {
   const model = sessionModel(session);
-  const known = model && t(session.selection?.confirmed ? "modelInUse" : "modelRequestedAtLaunch", { model });
+  const known = model && t(modelText(session.selection), { model });
   const problem = session.selection_error && t("cannotReadTheLatestModel", { reason: session.selection_error });
   return [known, problem].filter(Boolean).join("\n") || undefined;
 }

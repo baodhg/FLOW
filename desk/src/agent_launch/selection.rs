@@ -69,6 +69,8 @@ pub struct Selection {
     pub speed: Speed,
     pub permission: Option<Permission>,
     pub confirmed: bool,
+    #[serde(default)]
+    pub last_known: bool,
     #[serde(skip)]
     pub(super) conflict: bool,
     #[serde(skip)]
@@ -94,6 +96,7 @@ impl Selection {
             speed: agent.speed,
             permission: (supported && !typed.permission).then_some(permission),
             confirmed: false,
+            last_known: false,
             conflict: typed.conflict,
             custom_profile: typed.profile || !AgentProfile::covers(agent),
         }

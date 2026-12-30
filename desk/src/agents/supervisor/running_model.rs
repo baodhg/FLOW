@@ -30,9 +30,22 @@ pub(crate) struct ModelSync {
     followed: HashMap<u64, Followed>,
 }
 
+enum Observed {
+    InUse(RunningModel),
+    Unconfirmed,
+}
+
+enum Found {
+    Same,
+    Moved(PathBuf),
+    Other(PathBuf),
+    Unknown,
+}
+
 #[derive(Default)]
 struct Followed {
     record: Option<ModelRecord>,
+    is_named_by_process: bool,
     is_subagent: HashMap<PathBuf, bool>,
 }
 
@@ -59,17 +72,16 @@ impl ModelSync {
             .sessions()
             .iter()
             .filter_map(|(&id, session)| {
-                let subject = Subject {
-                    kind: kind_of(session.family?)?,
-                    config_folder: session.config_folder.clone(),
-                    known_id: session.last_live_id.clone(),
-                    started: session.started,
-                    launch_effort: session
-                        .selection
-                        .effort
-                        .clone()
-                        .filter(|_| !session.selection.confirmed),
-                };
+                let subject =
+                    Subject {
+                        kind: kind_of(session.family?)?,
+                        config_folder: session.config_folder.clone(),
+                        known_id: session.last_live_id.clone(),
+                        started: session.started,
+                        launch_effort: session.selection.effort.clone().filter(|_| {
+                            !session.selection.confirmed && !session.selection.last_known
+                        }),
+                    };
                 Some((id, subject))
             })
             .collect();
@@ -88,21 +100,30 @@ impl ModelSync {
 }
 
 impl Followed {
-    fn read(&mut self, subject: &Subject, processes: &[u32]) -> Reading<Option<RunningModel>> {
+    fn read(&mut self, subject: &Subject, processes: &[u32]) -> Reading<Observed> {
         let found = match subject.kind {
-            RecordKind::Claude => claude_record(subject, processes, self.path())?,
-            RecordKind::Codex => self.codex_record(processes),
-            RecordKind::Antigravity => processes
-                .iter()
-                .find_map(|pid| newest(open_files(*pid, is_antigravity_log))),
+            RecordKind::Claude => self.claude_record(subject, processes)?,
+            RecordKind::Codex => {
+                let open = self.codex_record(processes);
+                self.found(open)
+            }
+            RecordKind::Antigravity => self.found(
+                processes
+                    .iter()
+                    .find_map(|pid| newest(open_files(*pid, is_antigravity_log))),
+            ),
         };
-        if let Some(path) = found
-            && self.path() != Some(&path)
-        {
-            let chosen_effort = match &self.record {
-                Some(record) => record.chosen_effort().map(str::to_owned),
-                None => subject.launch_effort.clone(),
-            };
+        let chosen_effort = || match &self.record {
+            Some(record) => record.chosen_effort().map(str::to_owned),
+            None => subject.launch_effort.clone(),
+        };
+        let next = match found {
+            Found::Same => None,
+            Found::Moved(path) => Some((path, chosen_effort())),
+            Found::Other(path) => Some((path, chosen_effort().filter(|_| self.record.is_none()))),
+            Found::Unknown => return Ok(Observed::Unconfirmed),
+        };
+        if let Some((path, chosen_effort)) = next {
             self.record = Some(ModelRecord::new(
                 subject.kind,
                 path,
@@ -111,17 +132,49 @@ impl Followed {
             ));
         }
         let Some(record) = &mut self.record else {
-            return Ok(None);
+            return Ok(Observed::Unconfirmed);
         };
         let path = record.path().to_owned();
-        record
-            .read()
-            .map(Option::<&RunningModel>::cloned)
-            .map_err(|error| format!("cannot read the model from {}: {error}", path.display()))
+        match record.read() {
+            Ok(Some(running)) => Ok(Observed::InUse(running.clone())),
+            Ok(None) => Ok(Observed::Unconfirmed),
+            Err(error) => Err(format!(
+                "cannot read the model from {}: {error}",
+                path.display()
+            )),
+        }
+    }
+
+    fn found(&self, open: Option<PathBuf>) -> Found {
+        match open {
+            Some(path) if self.path() == Some(&path) => Found::Same,
+            Some(path) => Found::Other(path),
+            None => Found::Unknown,
+        }
     }
 
     fn path(&self) -> Option<&Path> {
         self.record.as_ref().map(ModelRecord::path)
+    }
+
+    fn claude_record(&mut self, subject: &Subject, processes: &[u32]) -> Reading<Found> {
+        let Some(folder) = &subject.config_folder else {
+            return Ok(Found::Unknown);
+        };
+        let mut id = None;
+        for pid in processes {
+            id = claude_session(folder, *pid)?;
+            if id.is_some() {
+                self.is_named_by_process = true;
+                break;
+            }
+        }
+        let reported = subject.known_id.as_ref();
+        let id = id.or_else(|| reported.filter(|_| !self.is_named_by_process).cloned());
+        match id {
+            Some(id) => claude_record_of(folder, &id, self.path()),
+            None => Ok(Found::Unknown),
+        }
     }
 
     fn codex_record(&mut self, processes: &[u32]) -> Option<PathBuf> {
@@ -168,38 +221,28 @@ fn newest(files: Vec<PathBuf>) -> Option<PathBuf> {
         .max_by_key(|path| fs::metadata(path).and_then(|data| data.modified()).ok())
 }
 
-fn claude_record(
-    subject: &Subject,
-    processes: &[u32],
-    current: Option<&Path>,
-) -> Reading<Option<PathBuf>> {
-    let Some(folder) = &subject.config_folder else {
-        return Ok(None);
-    };
-    let mut id = None;
-    for pid in processes {
-        id = claude_session(folder, *pid)?;
-        if id.is_some() {
-            break;
-        }
-    }
-    let Some(id) = id.or_else(|| subject.known_id.clone()) else {
-        return Ok(None);
-    };
+fn claude_record_of(folder: &Path, id: &str, current: Option<&Path>) -> Reading<Found> {
     let name = format!("{id}.jsonl");
-    if current.and_then(Path::file_name) == Some(OsStr::new(&name)) {
-        return Ok(None);
+    let is_same = current.and_then(Path::file_name) == Some(OsStr::new(&name));
+    if is_same && current.is_some_and(Path::is_file) {
+        return Ok(Found::Same);
     }
     let projects = folder.join("projects");
     let folders = match fs::read_dir(&projects) {
-        Ok(folders) => folders,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Ok(folders) => folders.flatten().collect(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         Err(error) => return Err(format!("cannot read {}: {error}", projects.display())),
     };
-    Ok(folders
-        .flatten()
+    let path = folders
+        .into_iter()
         .map(|project| project.path().join(&name))
-        .find(|path| path.is_file()))
+        .find(|path| path.is_file());
+    Ok(match path {
+        Some(path) if is_same => Found::Moved(path),
+        Some(path) => Found::Other(path),
+        None if is_same => Found::Same,
+        None => Found::Unknown,
+    })
 }
 
 fn claude_session(folder: &Path, pid: u32) -> Reading<Option<String>> {
@@ -264,43 +307,55 @@ fn open_files(pid: u32, wanted: fn(&Path) -> bool) -> Vec<PathBuf> {
 }
 
 impl AgentSupervisor {
-    fn set_running_model(&self, id: u64, reading: Reading<Option<RunningModel>>) {
-        let (key, selection) = {
+    fn set_running_model(&self, id: u64, reading: Reading<Observed>) {
+        let (key, model, effort) = {
             let mut sessions = self.sessions();
             let Some(session) = sessions.get_mut(&id) else {
                 return;
             };
-            let running = match reading {
-                Ok(running) => running,
+            let selection = &mut session.selection;
+            let observed = match reading {
+                Ok(observed) => {
+                    session.selection_error = None;
+                    observed
+                }
                 Err(error) => {
                     session.selection_error = Some(error);
+                    selection.last_known |= std::mem::take(&mut selection.confirmed);
                     return;
                 }
             };
-            session.selection_error = None;
-            let Some(RunningModel { model, effort }) = running else {
-                return;
+            let (model, effort) = match observed {
+                Observed::InUse(RunningModel { model, effort }) => {
+                    let model = model.or_else(|| selection.model.clone());
+                    if selection.confirmed && selection.model == model && selection.effort == effort
+                    {
+                        return;
+                    }
+                    selection.model.clone_from(&model);
+                    selection.effort.clone_from(&effort);
+                    selection.confirmed = true;
+                    selection.last_known = false;
+                    (model, effort)
+                }
+                Observed::Unconfirmed => {
+                    selection.last_known |= std::mem::take(&mut selection.confirmed);
+                    if !selection.last_known {
+                        return;
+                    }
+                    (None, None)
+                }
             };
-            let selection = &mut session.selection;
-            let model = model.or_else(|| selection.model.clone());
-            if selection.confirmed && selection.model == model && selection.effort == effort {
-                return;
-            }
-            selection.model = model;
-            selection.effort = effort;
-            selection.confirmed = true;
             session.cached_policy = CachedPolicy::default();
-            (session.hook_session.clone(), session.selection.clone())
+            (session.hook_session.clone(), model, effort)
         };
         let mut hooks = self.hooks();
-        let profiles = std::sync::Arc::make_mut(&mut hooks.profiles);
-        if let Some(profile) = profiles.get_mut(&key) {
-            let running = Profile::running(
-                profile,
-                selection.model.as_deref(),
-                selection.effort.as_deref(),
-            );
-            *profile = std::sync::Arc::new(running);
+        let Some(profile) = hooks.profiles.get(&key) else {
+            return;
+        };
+        let running = Profile::running(profile, model.as_deref(), effort.as_deref());
+        if running != **profile {
+            std::sync::Arc::make_mut(&mut hooks.profiles).insert(key, std::sync::Arc::new(running));
         }
     }
 }
@@ -316,6 +371,7 @@ mod tests {
     use crate::agent_launch::AgentDefinition;
 
     const ID: &str = "097a4f42-df42-452e-a09a-172a25985580";
+    const OTHER: &str = "3e0f2cd8-95de-40d5-a338-3965895a15eb";
 
     struct Running {
         _root: tempfile::TempDir,
@@ -376,13 +432,70 @@ mod tests {
         }
 
         fn shown(&mut self) -> (Option<String>, Option<String>, bool) {
-            self.sampler.update(&self.desk);
-            self.sync.update(&self.desk, &self.sampler);
-            let session = self.desk.session(self.id).unwrap();
+            let session = self.seen();
             assert_eq!(session.selection_error, None);
             let selection = session.selection;
+            assert!(!(selection.confirmed && selection.last_known));
             (selection.model, selection.effort, selection.confirmed)
         }
+
+        fn seen(&mut self) -> crate::agents::AgentSessionInfo {
+            self.sampler.update(&self.desk);
+            self.sync.update(&self.desk, &self.sampler);
+            self.desk.session(self.id).unwrap()
+        }
+
+        fn last_known(&mut self) -> (Option<String>, Option<String>) {
+            let selection = self.seen().selection;
+            assert!(selection.last_known && !selection.confirmed);
+            (selection.model, selection.effort)
+        }
+
+        fn counted_as(&self) -> (Option<String>, Option<String>) {
+            let key = self.desk.sessions()[&self.id].hook_session.clone();
+            let profile = serde_json::to_value(&*self.desk.hooks().profiles[&key]).unwrap();
+            let text = |name: &str| profile[name].as_str().map(str::to_owned);
+            (text("model"), text("effort"))
+        }
+
+        fn claude() -> Self {
+            Self::start(
+                "claude",
+                "CLAUDE_CONFIG_DIR",
+                &format!("projects/-repo/{ID}.jsonl"),
+                &format!(
+                    r#"printf '{{"pid":%s,"sessionId":"{ID}"}}' $$ > "$CLAUDE_CONFIG_DIR/sessions/$$.json""#
+                ),
+            )
+        }
+
+        fn session_file(&self) -> PathBuf {
+            let sessions = self.record.ancestors().nth(3).unwrap().join("sessions");
+            fs::read_dir(sessions)
+                .unwrap()
+                .next()
+                .unwrap()
+                .unwrap()
+                .path()
+        }
+
+        fn switch_to(&mut self, id: &str) {
+            let file = self.session_file();
+            let mut session: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+            session["sessionId"] = id.into();
+            fs::write(file, session.to_string()).unwrap();
+            self.record.set_file_name(format!("{id}.jsonl"));
+        }
+    }
+
+    fn answer(model: &str, effort: &str) -> String {
+        format!(
+            r#"{{"type":"assistant","timestamp":"2099-01-01T00:00:00.000Z","requestedModel":"{model}","effort":"{effort}","message":{{}}}}"#
+        )
+    }
+
+    fn known(model: &str, effort: &str) -> (Option<String>, Option<String>) {
+        (Some(model.to_owned()), Some(effort.to_owned()))
     }
 
     impl Drop for Running {
@@ -397,14 +510,7 @@ mod tests {
 
     #[test]
     fn claude_đổi_model_trong_terminal_thì_phiên_theo_kịp_dù_chưa_cài_hook() {
-        let mut claude = Running::start(
-            "claude",
-            "CLAUDE_CONFIG_DIR",
-            &format!("projects/-repo/{ID}.jsonl"),
-            &format!(
-                r#"printf '{{"pid":%s,"sessionId":"{ID}"}}' $$ > "$CLAUDE_CONFIG_DIR/sessions/$$.json""#
-            ),
-        );
+        let mut claude = Running::claude();
         assert_eq!(claude.shown(), (None, None, false));
         assert_eq!(
             claude.after(r#"{"type":"assistant","timestamp":"2099-01-01T00:00:00.000Z","requestedModel":"claude-haiku-5-5","effort":"low","message":{}}"#),
@@ -414,10 +520,124 @@ mod tests {
             claude.after(r#"{"type":"user","timestamp":"2099-01-01T00:00:01.000Z","message":{"content":"<local-command-stdout>Set model to `Sonnet 5.6` for this session only with `medium` effort</local-command-stdout>"}}"#),
             in_use("Sonnet 5.6", "medium")
         );
-        let key = claude.desk.sessions()[&claude.id].hook_session.clone();
-        let profile = serde_json::to_value(&*claude.desk.hooks().profiles[&key]).unwrap();
-        assert_eq!(profile["model"], "Sonnet 5.6");
-        assert_eq!(profile["effort"], "medium");
+        assert_eq!(claude.counted_as(), known("Sonnet 5.6", "medium"));
+    }
+
+    #[test]
+    fn claude_sang_cuộc_trò_chuyện_chưa_có_bản_ghi_thì_model_cũ_không_còn_là_đã_xác_nhận() {
+        let mut claude = Running::claude();
+        let first = claude.record.clone();
+        claude.after(&answer("claude-haiku-5-5", "low"));
+        assert_eq!(claude.counted_as(), known("Haiku 5.5", "low"));
+
+        claude.switch_to(OTHER);
+        assert_eq!(claude.last_known(), known("Haiku 5.5", "low"));
+        assert_eq!(claude.counted_as(), (None, None));
+
+        fs::write(&claude.record, "{}\n").unwrap();
+        assert_eq!(claude.last_known(), known("Haiku 5.5", "low"));
+        assert_eq!(claude.counted_as(), (None, None));
+
+        assert_eq!(
+            claude.after(&answer("claude-sonnet-5-6", "high")),
+            in_use("Sonnet 5.6", "high")
+        );
+        assert_eq!(claude.counted_as(), known("Sonnet 5.6", "high"));
+
+        claude.switch_to(ID);
+        assert_eq!(claude.record, first);
+        assert_eq!(claude.shown(), in_use("Haiku 5.5", "low"));
+    }
+
+    #[test]
+    fn claude_không_mang_effort_đã_chọn_sang_cuộc_trò_chuyện_khác() {
+        let command = |text: &str| {
+            format!(
+                r#"{{"type":"user","timestamp":"2099-01-01T00:00:01.000Z","message":{{"content":"<local-command-stdout>{text}</local-command-stdout>"}}}}"#
+            )
+        };
+        let mut claude = Running::claude();
+        claude.after(&answer("claude-haiku-5-5", "low"));
+        claude.after(&command("Set effort level to high (saved"));
+        claude.switch_to(OTHER);
+        fs::write(&claude.record, "").unwrap();
+        assert_eq!(
+            claude.after(&command("Set model to `Sonnet 5.6` for this session only")),
+            (Some("Sonnet 5.6".to_owned()), None, true)
+        );
+    }
+
+    #[test]
+    fn bản_ghi_tạm_mất_trong_cùng_cuộc_trò_chuyện_thì_giữ_giá_trị_cuối_và_tự_hồi_khi_có_lại() {
+        let mut claude = Running::claude();
+        let mut other = Running::claude();
+        claude.after(&answer("claude-haiku-5-5", "low"));
+        other.after(&answer("claude-opus-5-6", "max"));
+
+        let hidden = claude.record.with_extension("hidden");
+        fs::rename(&claude.record, &hidden).unwrap();
+        let session = claude.seen();
+        assert!(session.selection_error.unwrap().contains(ID));
+        assert_eq!(claude.last_known(), known("Haiku 5.5", "low"));
+        assert_eq!(claude.counted_as(), known("Haiku 5.5", "low"));
+        assert_eq!(other.shown(), in_use("Opus 5.6", "max"));
+
+        fs::rename(&hidden, &claude.record).unwrap();
+        assert_eq!(claude.shown(), in_use("Haiku 5.5", "low"));
+        assert_eq!(
+            claude.after(&answer("claude-sonnet-5-6", "medium")),
+            in_use("Sonnet 5.6", "medium")
+        );
+
+        let moved = claude.record.ancestors().nth(2).unwrap().join("-moved");
+        fs::create_dir(&moved).unwrap();
+        let moved = moved.join(claude.record.file_name().unwrap());
+        fs::rename(&claude.record, &moved).unwrap();
+        claude.record = moved;
+        assert_eq!(claude.shown(), in_use("Sonnet 5.6", "medium"));
+    }
+
+    #[test]
+    fn không_rõ_tiến_trình_claude_đang_ở_cuộc_trò_chuyện_nào_thì_không_xác_nhận() {
+        let mut claude = Running::claude();
+        claude.after(&answer("claude-haiku-5-5", "low"));
+        let file = claude.session_file();
+        let text = fs::read(&file).unwrap();
+        fs::write(&file, "{").unwrap();
+        assert_eq!(claude.last_known(), known("Haiku 5.5", "low"));
+        fs::write(&file, text).unwrap();
+        assert_eq!(claude.shown(), in_use("Haiku 5.5", "low"));
+
+        claude.switch_to(OTHER);
+        fs::write(&claude.record, "").unwrap();
+        claude.after(&answer("claude-sonnet-5-6", "high"));
+        let id = claude.id;
+        claude.desk.sessions().get_mut(&id).unwrap().last_live_id = Some(ID.to_owned());
+        fs::write(&file, "{").unwrap();
+        assert_eq!(claude.last_known(), known("Sonnet 5.6", "high"));
+    }
+
+    #[test]
+    fn codex_không_còn_mở_bản_ghi_nào_thì_model_cũ_chỉ_là_giá_trị_gần_nhất() {
+        let mut codex = Running::start(
+            "codex",
+            "CODEX_HOME",
+            "sessions/2026/12/30/rollout-a.jsonl",
+            r#"exec 3>>"$RECORD"
+echo READY
+while [ ! -e "$RECORD.close" ]; do sleep 0.05; done
+exec 3>&-
+touch "$RECORD.closed""#,
+        );
+        let turn = r#"{"timestamp":"2099-01-01T00:00:00.000Z","type":"turn_context","payload":{"model":"gpt-6-luna","effort":"low"}}"#;
+        assert_eq!(codex.after(turn), in_use("gpt-6-luna", "low"));
+        let beside = |end: &str| PathBuf::from(format!("{}{end}", codex.record.display()));
+        fs::write(beside(".close"), "").unwrap();
+        while !beside(".closed").exists() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(codex.last_known(), known("gpt-6-luna", "low"));
+        assert_eq!(codex.counted_as(), (None, None));
     }
 
     #[test]
