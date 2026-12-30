@@ -40,7 +40,7 @@ Desk thoát thì mất hết phần này. Cột cuối ghi lúc mất sớm hơn
 | Tệp | Giữ gì | Mất hoặc đổi khi |
 |---|---|---|
 | `terminal/src/lib.rs` | Danh sách terminal đang mở, gồm cả terminal của agent | Đóng terminal |
-| `terminal/src/client.rs` | Kết nối tới tiến trình giữ phiên và số lượt giữ mà nó cấp | Tiến trình đó thoát |
+| `terminal/src/client.rs` | Kết nối tới từng tiến trình giữ phiên, số lượt giữ mà nó cấp và phiên nào nằm ở tiến trình nào | Tiến trình đó thoát |
 | `terminal/src/hosted.rs` | Mã thoát và bản sao đầu ra của terminal đã đóng | Danh sách phiên bỏ terminal đó |
 | `desk/src/terminals.rs` | Số byte trang chưa hiện của từng kênh đầu ra; terminal nào thuộc tab nào, ở thư mục và cây nào; lượt mở tab đang chạy và số lần trang tải lại | Kênh: trang tải lại. Tab: đóng terminal |
 

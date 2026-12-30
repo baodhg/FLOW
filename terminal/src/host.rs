@@ -1,17 +1,14 @@
 use crate::wire::{
     Activity, Asked, Claimed, Ending, Listed, Reply, Request, VERSION, check_same_user,
-    read_environment, receive, send,
+    is_closed_by_peer, read_environment, receive, send,
 };
 use crate::{Supervisor, TerminalConfig, TerminalError, TerminalExitStatus};
-use nix::errno::Errno;
-use nix::sys::socket::{MsgFlags, recv};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
-use std::os::fd::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -392,15 +389,6 @@ impl Host {
             Request::Service { request } => value((self.service)(&self.supervisor, request)?),
         }
     }
-}
-
-fn is_closed_by_peer(stream: &UnixStream) -> bool {
-    let seen = recv(
-        stream.as_raw_fd(),
-        &mut [0],
-        MsgFlags::MSG_PEEK | MsgFlags::MSG_DONTWAIT,
-    );
-    !matches!(seen, Err(Errno::EAGAIN | Errno::EINTR) | Ok(1..))
 }
 
 fn value(value: impl Serialize) -> Answer {

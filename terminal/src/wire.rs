@@ -1,10 +1,13 @@
 use crate::{TerminalConfig, TerminalError, TerminalExitStatus};
+use nix::errno::Errno;
+use nix::sys::socket::{MsgFlags, recv};
 use nix::unistd::{Uid, geteuid};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
@@ -58,6 +61,13 @@ impl Request {
                 | Self::Rewind { .. }
                 | Self::AskToRedraw { .. }
                 | Self::AcknowledgeEnd { .. }
+        )
+    }
+
+    pub(crate) fn can_repeat(&self) -> bool {
+        !matches!(
+            self,
+            Self::Claim { .. } | Self::Open { .. } | Self::Write { .. } | Self::Service { .. }
         )
     }
 
@@ -174,6 +184,15 @@ fn peer_user(stream: &UnixStream) -> io::Result<Uid> {
 #[cfg(not(target_os = "linux"))]
 fn peer_user(stream: &UnixStream) -> io::Result<Uid> {
     Ok(nix::unistd::getpeereid(stream)?.0)
+}
+
+pub(crate) fn is_closed_by_peer(stream: &UnixStream) -> bool {
+    let seen = recv(
+        stream.as_raw_fd(),
+        &mut [0],
+        MsgFlags::MSG_PEEK | MsgFlags::MSG_DONTWAIT,
+    );
+    !matches!(seen, Err(Errno::EAGAIN | Errno::EINTR) | Ok(1..))
 }
 
 pub(crate) fn write_environment(
