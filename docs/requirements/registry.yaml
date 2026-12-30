@@ -749,7 +749,7 @@ requirements:
     decision: agreed
     source: "Người dùng ngày 2026-12-30: PR không bắt buộc gắn issue, nhưng việc đóng một issue phải có minh chứng; công cụ AI tạo issue qua MCP của GitHub. Cùng ngày: những gì đã tự đặt phải được dùng triệt để. Điều kiện nhận do agent đề xuất"
     milestone: later
-    delivery: partial
+    delivery: done
     acceptance:
       - Đóng là đã xong mà không có PR đã merge kèm mục kiểm hoặc bình luận minh chứng thì issue được mở lại kèm lý do.
       - Đóng là không làm phải có lý do; đóng vì trùng phải trỏ tới issue gốc.
@@ -758,5 +758,4 @@ requirements:
       - Issue thiếu Type hoặc mục bắt buộc của mẫu thì được nhắc, kể cả khi tạo qua API.
       - Nhãn ready bị gỡ kèm lý do khi thiếu Type, khu vực, ưu tiên hoặc tiêu chí có cách kiểm.
       - Minh chứng phải nhắc tới từng tiêu chí; PR đóng issue được kiểm trước khi merge.
-      - "Chưa có: thử các điều kiện thêm sau trên GitHub thật, chỉ làm được sau khi workflow vào main."
     evidence: [.github/scripts/issue_closure.mjs, .github/scripts/issue_closure.test.mjs, .github/scripts/issue_intake.mjs, .github/scripts/issue_intake.test.mjs, .github/scripts/issue_sync.mjs, .github/workflows/issues.yml, CONTRIBUTING.md]
