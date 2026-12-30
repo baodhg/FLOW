@@ -10,6 +10,7 @@ pub enum Refusal {
     Stranger,
     Unknown,
     Missing,
+    Replaced,
 }
 
 impl Refusal {
@@ -20,6 +21,7 @@ impl Refusal {
             Self::Stranger => "403 Forbidden",
             Self::Unknown => "401 Unauthorized",
             Self::Missing => "404 Not Found",
+            Self::Replaced => "409 Conflict",
         }
     }
 }

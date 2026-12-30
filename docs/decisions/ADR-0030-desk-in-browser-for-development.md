@@ -35,6 +35,6 @@ Muốn xem một thay đổi giao diện trên dữ liệu thật, người dùn
   - Trình duyệt giữ vài phím tắt cho mình. Đã thử ⌘N: Chrome mở cửa sổ mới, kể cả ở chế độ cửa sổ ứng dụng. ⌘T và ⌘W nên được coi như vậy; dùng nút trên giao diện thay thế.
   - Tiến trình giữ phiên chạy từ binary, không phải từ app FLOW Agents, nên quyền riêng tư của macOS tính cho nơi mở lệnh.
   - Bảng tài nguyên trên thanh menu lấy từ `ui/dist` lúc dựng lõi, không cập nhật ngay.
-- Trang bị ngắt lúc đang treo, khi chạy lại sẽ tự tải lại và giành chỗ của trang mở sau nó. Trang kia hiện nút để dùng lại FLOW.
+- Trang bị ngắt lúc đang treo, khi chạy lại sẽ hỏi lõi trước. Chưa có trang khác thì nó tự tải lại; đã có thì nó nhường và hiện nút để dùng lại FLOW. Sửa ngày 2026-12-31: trước đó trang này tự giành chỗ của trang mở sau.
 - Tải lại trang làm mất chữ đang gõ dở, như khi app tải lại trang.
 - Chương trình chạy bằng tài khoản của người dùng và đọc được bộ nhớ của trình duyệt hoặc của lõi thì lấy được mã phiên. Bản web không chống được trường hợp này.

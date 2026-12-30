@@ -9,7 +9,7 @@ use tauri::utils::assets::{AssetKey, AssetsIter, CspHash};
 use tauri::webview::InvokeRequest;
 use tauri::{AppHandle, Assets, Context, Manager, Runtime};
 
-use crate::outbox::Outbox;
+use crate::outbox::{Outbox, PageId};
 use crate::server::Core;
 
 const CODE_USED: &str = "code used";
@@ -86,14 +86,14 @@ pub struct DeskPage<R: Runtime> {
 }
 
 impl<R: Runtime> Core for DeskPage<R> {
-    fn call(&self, command: String, input: Value, call: u32) {
+    fn call(&self, page: PageId, command: String, input: Value, call: u32) {
         let (app, outbox) = (self.app.clone(), Arc::clone(&self.outbox));
         let key = self.app.invoke_key().to_owned();
         let sent = self.app.run_on_main_thread(move || {
-            deliver(&app, outbox, key, command, input, call);
+            deliver(&app, outbox, key, command, input, page, call);
         });
         if let Err(error) = sent {
-            self.outbox.answer(call, failure(&error.to_string()));
+            self.outbox.answer(page, call, failure(&error.to_string()));
         }
     }
 
@@ -118,10 +118,15 @@ pub fn deliver<R: Runtime>(
     invoke_key: String,
     command: String,
     input: Value,
+    page: PageId,
     call: u32,
 ) {
+    if outbox.holder() != Some(page) {
+        eprintln!("{command} did not run: the page that asked for it is gone");
+        return;
+    }
     let (Some(window), Ok(url)) = (app.get_webview_window(MAIN), OWN_ADDRESS.parse()) else {
-        return outbox.answer(call, failure("FLOW is still starting"));
+        return outbox.answer(page, call, failure("FLOW is still starting"));
     };
     let asks_for_folder = FOLDER_COMMANDS.contains(&command.as_str());
     if asks_for_folder {
@@ -143,7 +148,7 @@ pub fn deliver<R: Runtime>(
             if asks_for_folder {
                 step_back(&waiting);
             }
-            outbox.answer(call, response);
+            outbox.answer(page, call, response);
         }),
     );
 }

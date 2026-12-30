@@ -1,20 +1,25 @@
 import { frameReader, inOrder, KIND, type Frame } from "./frames.ts";
-import { say, type Action } from "./notice.ts";
+import { say } from "./notice.ts";
 
 Object.freeze(Object.prototype);
 
 type PageEvent = { type: "alive" | "replaced" | "reload" | "style" } | { type: "problem"; text: string | null };
+type Place = { page: string; firstChannel: number };
 type Call = { resolve: (value: unknown) => void; reject: (reason: unknown) => void };
 
 const RETRY = 300;
+const MOST_CHANNELS = 65536;
+const REPLACED = 409;
 const text = new TextDecoder();
 const calls = new Map<number, Call>();
 const channels = new Map<number, (index: number, message: unknown) => void>();
-let lastId = 0;
+let lastCall = 0;
+let lastChannel = 0;
+let place: Place | undefined;
 let isReplaced = false;
 
 class Channel<Message> {
-  readonly id = nextId();
+  readonly id = nextChannel();
   onmessage: (message: Message) => void = () => undefined;
 
   constructor() {
@@ -22,7 +27,8 @@ class Channel<Message> {
   }
 
   toJSON(): string {
-    return `__CHANNEL__:${this.id}`;
+    if (!place) throw new Error("This page is not connected to FLOW.");
+    return `__CHANNEL__:${place.firstChannel + this.id}`;
   }
 }
 
@@ -31,12 +37,14 @@ const connected = session.then(connect);
 connected.catch(() => undefined);
 
 async function invoke(command: string, input: object = {}): Promise<unknown> {
-  await connected;
-  const call = nextId();
+  const { page } = await connected;
+  lastCall += 1;
+  const call = lastCall;
   const answer = new Promise<unknown>((resolve, reject) => calls.set(call, { resolve, reject }));
-  const sent = await post("/api/invoke", JSON.stringify(input), { "X-Flow-Command": command, "X-Flow-Call": String(call) });
+  const sent = await post("/api/invoke", JSON.stringify(input), { "X-Flow-Page": page, "X-Flow-Command": command, "X-Flow-Call": String(call) });
   if (!sent.ok) {
     calls.delete(call);
+    if (sent.status === REPLACED) throw new Error("FLOW no longer takes commands from this page.");
     throw new Error(`The page was refused: ${sent.status}`);
   }
   return answer;
@@ -45,9 +53,10 @@ async function invoke(command: string, input: object = {}): Promise<unknown> {
 window.__TAURI__ = { core: { invoke, Channel } };
 window.addEventListener("hashchange", () => location.reload());
 
-function nextId(): number {
-  lastId += 1;
-  return lastId;
+function nextChannel(): number {
+  lastChannel += 1;
+  if (lastChannel >= MOST_CHANNELS) throw new Error("This page opened too many channels. Reload it.");
+  return lastChannel;
 }
 
 async function enter(): Promise<string> {
@@ -64,16 +73,18 @@ async function post(path: string, body: string, headers: Record<string, string> 
   return fetch(path, { method: "POST", body, headers: { ...headers, "X-Flow-Session": await session } });
 }
 
-async function connect(): Promise<void> {
+async function connect(): Promise<Place> {
   const stream = await post("/api/stream", "");
   if (!stream.ok || !stream.body) {
     say("This page is not signed in. Press Enter in the terminal running npm run web to open a new one.");
     throw new Error("the page has no session");
   }
-  void follow(stream.body.getReader());
+  place = { page: stream.headers.get("X-Flow-Page") ?? "", firstChannel: Number(stream.headers.get("X-Flow-Channels")) };
+  void follow(stream.body.getReader(), place.page);
+  return place;
 }
 
-async function follow(stream: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
+async function follow(stream: ReadableStreamDefaultReader<Uint8Array>, page: string): Promise<void> {
   const read = frameReader();
   try {
     for (let part = await stream.read(); !part.done; part = await stream.read()) read(part.value).forEach(receive);
@@ -82,16 +93,26 @@ async function follow(stream: ReadableStreamDefaultReader<Uint8Array>): Promise<
   }
   if (isReplaced) return;
   say("The connection to FLOW ended. The page reloads when FLOW answers.");
-  while (!(await isServed())) await new Promise((resolve) => setTimeout(resolve, RETRY));
+  let status = await askToReturn(page);
+  while (status === undefined) {
+    await new Promise((resolve) => setTimeout(resolve, RETRY));
+    status = await askToReturn(page);
+  }
+  if (status === REPLACED) return leave();
   location.reload();
 }
 
-const isServed = () => fetch("/").then((page) => page.ok, () => false);
+const askToReturn = (page: string) => post("/api/return", "", { "X-Flow-Page": page }).then((answer) => answer.status, () => undefined);
+
+function leave(): void {
+  isReplaced = true;
+  say("FLOW is open in another window.", { label: "Use FLOW here", run: () => location.reload() });
+}
 
 function receive({ kind, id, index, payload }: Frame): void {
   const message = kind === KIND.channelBytes || kind === KIND.answerBytes ? payload.buffer : JSON.parse(text.decode(payload));
   if (kind === KIND.page) return obey(message);
-  if (kind === KIND.channelJson || kind === KIND.channelBytes) return channels.get(id)?.(index, message);
+  if (kind === KIND.channelJson || kind === KIND.channelBytes) return channels.get(id % MOST_CHANNELS)?.(index, message);
   const call = calls.get(id);
   calls.delete(id);
   if (kind === KIND.failure) call?.reject(message);
@@ -102,11 +123,7 @@ function obey(event: PageEvent): void {
   if (event.type === "reload") location.reload();
   if (event.type === "style") refreshStyle();
   if (event.type === "problem") say(event.text);
-  if (event.type === "replaced") {
-    isReplaced = true;
-    const reopen: Action = { label: "Use FLOW here", run: () => location.reload() };
-    say("FLOW is open in another window.", reopen);
-  }
+  if (event.type === "replaced") leave();
 }
 
 function refreshStyle(): void {
