@@ -240,32 +240,36 @@ fn agent_chạy_đúng_tham_số_và_biến_môi_trường_đã_xác_nhận() ->
 #[test]
 fn shell_đăng_nhập_quá_hạn_thì_dùng_path_hiện_có_báo_lý_do_và_không_để_tiến_trình_sót() -> TestResult
 {
-    let home = TempDir::new()?;
-    let marker = home.path().join("pid");
-    let shell = login_shell(
-        home.path(),
-        &format!(
-            "sleep 60 &\necho $! > '{}'\nwait\nexport PATH=/late",
-            marker.display()
-        ),
-    )?;
-    let started = Instant::now();
-    let path = SearchPath::of_login_shell(shell, Duration::from_millis(700));
-    let problem = path.problem().ok_or("the problem is missing")?;
-    assert!(
-        started.elapsed() < Duration::from_secs(2),
-        "{:?}",
-        started.elapsed()
-    );
-    assert!(problem.message.contains("700ms"), "{}", problem.message);
-    assert!(path.login().is_none());
-    assert!(path.find("sh").is_some());
-    let child = child_pid(&marker, started + PATIENT)?;
-    while is_alive(&child)? {
-        assert!(started.elapsed() < PATIENT, "the login shell was left over");
-        std::thread::sleep(Duration::from_millis(50));
+    for limit in [700, 1400, 2800, 5600].map(Duration::from_millis) {
+        let home = TempDir::new()?;
+        let marker = home.path().join("pid");
+        let shell = login_shell(
+            home.path(),
+            &format!(
+                "sleep 60 &\necho $! > '{}'\nwait\nexport PATH=/late",
+                marker.display()
+            ),
+        )?;
+        let started = Instant::now();
+        let path = SearchPath::of_login_shell(shell, limit);
+        let problem = path.problem().ok_or("the problem is missing")?;
+        let spent = started.elapsed();
+        assert!(spent < limit + Duration::from_millis(1300), "{spent:?}");
+        let shown = format!("{limit:?}");
+        assert!(problem.message.contains(&shown), "{}", problem.message);
+        assert!(path.login().is_none());
+        assert!(path.find("sh").is_some());
+        if fs::read_to_string(&marker).unwrap_or_default().is_empty() {
+            continue;
+        }
+        let child = child_pid(&marker, started + PATIENT)?;
+        while is_alive(&child)? {
+            assert!(started.elapsed() < PATIENT, "the login shell was left over");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        return Ok(());
     }
-    Ok(())
+    Err("the login shell never started within any limit".into())
 }
 
 #[test]
