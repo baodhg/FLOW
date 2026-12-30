@@ -43,7 +43,8 @@ Hỏi kèm REQ hoặc ADR liên quan, các lựa chọn và hệ quả. Người
 
 - Quy tắc tạo, phân loại và đóng issue ở `CONTRIBUTING.md`, mục Issues; lý do ở ADR-0031.
 - Tạo qua API hoặc MCP: mỗi phát hiện một issue, tìm trùng trước, ghi commit đã đọc, gắn `needs-triage` và `source: ai-review`.
-- Đóng issue phải có minh chứng. Không tự gắn `ready` và không tự đóng issue khi người dùng chưa yêu cầu.
+- Dùng đúng tên mục trong `.github/ISSUE_TEMPLATE/` và đặt Type; thiếu thì workflow nhắc trong issue.
+- Đóng issue phải có minh chứng, nhắc tới từng tiêu chí `AC-n`. Không tự gắn `ready` và không tự đóng issue khi người dùng chưa yêu cầu.
 
 ## Kiểm tra trước khi mở PR
 
@@ -52,7 +53,7 @@ cd ui && npm ci && npm run typecheck && npm test && npm run build && cd ..
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
-node --test .github/scripts/issue_closure.test.mjs
+node --test .github/scripts/*.test.mjs
 ```
 
 Ubuntu chạy `cargo fmt --all --check`, rồi clippy và test với `-p flow-local -p flow-terminal`, và test của `.github/scripts/`; job `desk` trên macOS chạy các lệnh đầy đủ ở trên.

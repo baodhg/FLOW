@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: read
+  issues: read
+  pull-requests: read
 
 jobs:
   check:
@@ -25,7 +27,13 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked -p flow-local -p flow-terminal --all-targets -- -D warnings
       - run: cargo test --locked -p flow-local -p flow-terminal
-      - run: node --test .github/scripts/issue_closure.test.mjs
+      - run: node --test .github/scripts/*.test.mjs
+      - if: github.event_name == 'pull_request'
+        run: node .github/scripts/issue_sync.mjs pull "$REPOSITORY" "$NUMBER"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
 
   desk:
     runs-on: macos-latest
