@@ -10,6 +10,7 @@ FLOW/
 ├── desk/                 vỏ ứng dụng Desk bằng Tauri
 ├── quit/                 crate duy nhất dùng `unsafe`: hỏi trước khi macOS thoát Desk
 ├── ui/                   giao diện React dùng chung
+├── web/                  chạy Desk trong trình duyệt khi phát triển
 ├── docs/
 │   ├── product/          làm gì, cho ai, theo thứ tự nào
 │   ├── requirements/     yêu cầu và ai đã chốt
@@ -29,6 +30,9 @@ FLOW/
 | `terminal/` | Crate PTY riêng cho Desk | Giao diện xterm.js | `snake_case.rs` |
 | `quit/` | Khai báo crate `flow-quit` | Phần không cần `unsafe` | Tên do Cargo quy định |
 | `quit/src/` | Trả lời `applicationShouldTerminate` của macOS, nơi duy nhất có `unsafe` | Hộp hỏi, agent, Tauri | `snake_case.rs` |
+| `web/` | Khai báo crate `flow-web` | Mã của app phát hành | Tên do Cargo quy định |
+| `web/src/` | Cổng trên máy đưa trang của Desk ra trình duyệt | Lệnh của Desk, giao diện | `snake_case.rs` |
+| `web/tests/` | Test từng điều kiện an toàn của cổng và đường đi của lệnh | Test của Desk | Theo phần được kiểm |
 | `quit/tests/` | Test gắn vào delegate thật của AppKit | Test của Desk | Theo phần được kiểm |
 | `tests/` | Test hành vi qua API công khai hoặc binary thật | Test hàm nội bộ, dữ liệu từ dự án riêng tư | Theo module hoặc phần được kiểm |
 | `tests/support/` | Mẫu dùng chung giữa các bộ test | Dữ liệu cá nhân | Theo hành vi cần đối chiếu |
@@ -47,6 +51,7 @@ FLOW/
 | `desk/capabilities/` | Lệnh mà mỗi cửa sổ được gọi | Quyền của Tauri mà app không dùng | Tên cửa sổ, `.json` |
 | `desk/icons/` | Icon của ứng dụng | Icon trong giao diện | `icon` |
 | `ui/` | Cấu hình npm, TypeScript và build | Kết quả build, thư viện đã tải | Tên do công cụ quy định |
+| `ui/web/` | Cầu nối giữa giao diện và lõi khi chạy trong trình duyệt | Dữ liệu mẫu, thành phần giao diện | `camelCase.ts` |
 | `ui/preview/` | Desk giả trả dữ liệu mẫu để xem giao diện trên trình duyệt | Gọi lõi thật, đọc tệp, gọi mạng | `camelCase.ts` |
 | `ui/preview/fake/` | Dữ liệu mẫu và lệnh IPC giả của từng tính năng | Gọi lõi thật, dữ liệu từ dự án riêng tư | `kebab-case.ts` theo tính năng |
 | `ui/src/` | Khung ứng dụng, cửa gọi lõi, hàm thuần | Gọi mạng, dữ liệu từ dự án riêng tư | Component `PascalCase.tsx`, còn lại `camelCase.ts` |
@@ -166,6 +171,14 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `terminal/tests/host.rs` | Terminal qua tiến trình giữ phiên, buộc dừng từng bên, đo độ trễ |
 | `quit/Cargo.toml` | Khai báo crate và luật lint riêng của nó |
 | `quit/src/lib.rs` | Gắn câu trả lời vào delegate, đọc lý do thoát, trả lời khi máy đang chờ |
+| `web/Cargo.toml` | Khai báo crate của bản web khi phát triển |
+| `web/src/lib.rs` | Danh sách module |
+| `web/src/main.rs` | Dựng Desk với cửa sổ ẩn, mở cổng, nhận mã và tín hiệu tải lại qua stdin |
+| `web/src/request.rs` | Đọc yêu cầu HTTP có giới hạn độ dài |
+| `web/src/door.rs` | Kiểm `Host`, `Origin`, mã phiên và mã vào một lần |
+| `web/src/server.rs` | Phục vụ tệp trang, nhận lệnh và giữ luồng trả lời |
+| `web/src/outbox.rs` | Đóng khung kết quả lệnh và tin kênh cho trang đang mở |
+| `web/src/page.rs` | Chuyển lệnh vào Tauri, chính sách nội dung, cửa sổ để macOS hỏi |
 
 ## Test
 
@@ -203,6 +216,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/version.rs` | Kiểm tra các crate kế thừa phiên bản, Desk và giao diện không khai số riêng |
 | `tests/docs.rs` | Tài liệu khớp với nhau và với mã |
 | `terminal/tests/terminal.rs` | Hành vi của lõi PTY trong crate Desk |
+| `web/tests/server.rs` | Trang lạ, tên miền giả, mã sai hoặc dùng lại, đường dẫn ngoài thư mục, trang mở sau thay trang trước |
+| `web/tests/page.rs` | Lệnh từ trình duyệt qua đúng lõi và đúng quyền của cửa sổ chính |
 | `quit/tests/delegate.rs` | Từng câu trả lời tới được AppKit, từng lỗi gắn có nguyên nhân; chạy trên luồng chính |
 
 ## Desk
@@ -217,6 +232,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/icons/icon.png` | Icon cửa sổ |
 | `desk/icons/icon.icns` | Icon gói macOS |
 | `desk/src/main.rs` | Đọc thư mục từ dòng lệnh rồi mở Desk |
+| `desk/src/companion.rs` | Chạy vai phụ của binary theo cờ `--flow-*`: giữ phiên, canh dọn, cầu nối Codex, MCP, hook |
 | `desk/src/monitor.rs` | Giữ lịch sử mẫu, chạy vòng lấy mẫu và trả lời lệnh của bảng tài nguyên |
 | `desk/src/menu_bar.rs` | Ba mục CPU, RAM, mạng trên thanh menu macOS |
 | `desk/src/panel.rs` | Mở, đặt chỗ và đóng cửa sổ bảng tài nguyên, kể cả lệnh IPC đóng bảng |
@@ -329,7 +345,13 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/package.json` | Thư viện và lệnh build, kiểu, test |
 | `ui/package-lock.json` | Khoá phiên bản thư viện |
 | `ui/tsconfig.json` | Luật kiểm kiểu |
+| `ui/bundle.mjs` | Cấu hình esbuild dùng chung cho app, bản xem và bản web |
 | `ui/build.mjs` | Gộp giao diện vào `ui/dist/` bằng esbuild |
+| `ui/web.mjs` | Chạy Desk trong trình duyệt, cập nhật ngay khi sửa giao diện hoặc lõi |
+| `ui/web/bridge.ts` | Đặt `window.__TAURI__`, gửi lệnh và nhận luồng từ lõi |
+| `ui/web/frames.ts` | Tách khung từ luồng và sắp lại thứ tự tin |
+| `ui/web/frames.test.ts` | Khung bị cắt giữa chừng, tin tới sai thứ tự |
+| `ui/web/notice.ts` | Dòng báo lỗi dựng, lõi đang chạy lại hoặc trang đã bị thay |
 | `ui/setiIcons.mjs` | Tạo lại `icons.json` từ bản tải về của `jesseweed/seti-ui`; bản đang dùng ở commit `2d6c5e68` |
 | `ui/preview.mjs` | Chạy bản xem trên trình duyệt ở `127.0.0.1` từ `target/ui-preview/`, tự tải lại khi sửa mã |
 | `ui/preview/main.ts` | Gắn Desk giả rồi nạp giao diện thật |

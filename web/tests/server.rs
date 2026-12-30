@@ -1,0 +1,293 @@
+use std::fs;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use flow_web::door::Door;
+use flow_web::outbox::Outbox;
+use flow_web::server::{Core, Server};
+use serde_json::{Value, json};
+use tauri::ipc::{InvokeError, InvokeResponse, InvokeResponseBody};
+use tempfile::TempDir;
+
+const SESSION: &str = "session-of-this-run";
+const CODE: &str = "works-once";
+const POLICY: &str = "default-src 'none'; frame-ancestors 'none'";
+const LIMIT: Duration = Duration::from_secs(10);
+
+struct Recorder(Mutex<Sender<String>>);
+
+#[cfg(test)]
+impl Recorder {
+    fn note(&self, text: String) {
+        self.0.lock().unwrap().send(text).unwrap();
+    }
+}
+
+impl Core for Recorder {
+    fn call(&self, command: String, input: Value, call: u32) {
+        self.note(format!("{call} {command} {input}"));
+    }
+
+    fn page_opened(&self) {
+        self.note("opened".into());
+    }
+
+    fn page_left(&self) {
+        self.note("left".into());
+    }
+}
+
+struct Web {
+    address: String,
+    outbox: Arc<Outbox>,
+    door: Arc<Door>,
+    seen: Receiver<String>,
+    _home: TempDir,
+}
+
+#[cfg(test)]
+impl Web {
+    fn open(patience: Duration) -> Self {
+        let home = TempDir::new().unwrap();
+        let ui = home.path().join("ui");
+        fs::create_dir(&ui).unwrap();
+        fs::write(ui.join("index.html"), "<p>page</p>").unwrap();
+        fs::write(home.path().join("secret.txt"), "outside").unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let (sender, seen) = channel();
+        let door = Arc::new(Door::new(address.clone(), SESSION.into()));
+        door.expect(CODE.into());
+        let outbox = Arc::new(Outbox::default());
+        let server = Server {
+            core: Recorder(Mutex::new(sender)),
+            door: Arc::clone(&door),
+            outbox: Arc::clone(&outbox),
+            ui,
+            policy: POLICY.into(),
+            patience,
+        };
+        thread::spawn(move || server.serve(listener));
+        Self {
+            address,
+            outbox,
+            door,
+            seen,
+            _home: home,
+        }
+    }
+
+    fn connect(&self) -> TcpStream {
+        let connection = TcpStream::connect(&self.address).unwrap();
+        connection.set_read_timeout(Some(LIMIT)).unwrap();
+        connection
+    }
+
+    fn ask(&self, target: &str, headers: &[(&str, &str)], body: &str) -> String {
+        let mut connection = self.connect();
+        send(&mut connection, target, headers, body);
+        let mut answer = String::new();
+        connection.read_to_string(&mut answer).unwrap();
+        answer
+    }
+
+    fn headers<'a>(&'a self, origin: &'a str) -> Vec<(&'a str, &'a str)> {
+        vec![
+            ("Host", &self.address),
+            ("Origin", origin),
+            ("X-Flow-Session", SESSION),
+            ("X-Flow-Command", "current_folder"),
+            ("X-Flow-Call", "7"),
+        ]
+    }
+
+    fn origin(&self) -> String {
+        format!("http://{}", self.address)
+    }
+
+    fn stream(&self) -> TcpStream {
+        let origin = self.origin();
+        let mut connection = self.connect();
+        let headers = self.headers(&origin);
+        send(&mut connection, "POST /api/stream", &headers, "");
+        let mut head = Vec::new();
+        while !head.ends_with(b"\r\n\r\n") {
+            let mut byte = [0];
+            connection.read_exact(&mut byte).unwrap();
+            head.push(byte[0]);
+        }
+        assert!(head.starts_with(b"HTTP/1.1 200"));
+        connection
+    }
+
+    fn next(&self) -> String {
+        self.seen.recv_timeout(LIMIT).unwrap()
+    }
+}
+
+#[cfg(test)]
+fn send(connection: &mut TcpStream, target: &str, headers: &[(&str, &str)], body: &str) {
+    let mut request = format!("{target} HTTP/1.1\r\nContent-Length: {}\r\n", body.len());
+    for (name, value) in headers {
+        request.push_str(&format!("{name}: {value}\r\n"));
+    }
+    request.push_str("\r\n");
+    request.push_str(body);
+    connection.write_all(request.as_bytes()).unwrap();
+    if !target.ends_with("/api/stream") {
+        connection.shutdown(std::net::Shutdown::Write).unwrap();
+    }
+}
+
+#[cfg(test)]
+fn frame(connection: &mut TcpStream) -> (u8, u32, u32, Vec<u8>) {
+    let mut head = [0; 13];
+    connection.read_exact(&mut head).unwrap();
+    let number = |at: usize| u32::from_be_bytes(head[at..at + 4].try_into().unwrap());
+    let mut payload = vec![0; number(0) as usize];
+    connection.read_exact(&mut payload).unwrap();
+    (head[4], number(5), number(9), payload)
+}
+
+#[test]
+fn trang_của_mình_gọi_được_lệnh_và_phần_trả_lời_đi_qua_luồng() {
+    let web = Web::open(LIMIT);
+    let mut stream = web.stream();
+    assert_eq!(web.next(), "opened");
+    let origin = web.origin();
+    let answer = web.ask("POST /api/invoke", &web.headers(&origin), r#"{"path":"a"}"#);
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    assert_eq!(web.next(), r#"7 current_folder {"path":"a"}"#);
+    web.outbox
+        .answer(7, InvokeResponse::Ok(InvokeResponseBody::Json("1".into())));
+    web.outbox
+        .answer(8, InvokeResponse::Err(InvokeError(json!("no"))));
+    web.outbox
+        .message(9, 4, &InvokeResponseBody::Raw(vec![0, 255]));
+    assert_eq!(frame(&mut stream), (2, 7, 0, b"1".to_vec()));
+    assert_eq!(frame(&mut stream), (4, 8, 0, b"\"no\"".to_vec()));
+    assert_eq!(frame(&mut stream), (1, 9, 4, vec![0, 255]));
+}
+
+#[test]
+fn trang_lạ_không_gọi_được_dù_biết_mã_phiên() {
+    let web = Web::open(LIMIT);
+    let own = web.origin();
+    let port = web.address.split(':').nth(1).unwrap();
+    let localhost = format!("http://localhost:{port}");
+    for origin in ["https://evil.example", "null", &localhost] {
+        for target in ["POST /api/invoke", "POST /api/stream", "POST /api/enter"] {
+            let answer = web.ask(target, &web.headers(origin), CODE);
+            assert!(answer.starts_with("HTTP/1.1 403"), "{origin}: {answer}");
+        }
+    }
+    let mut without = web.headers(&own);
+    without.retain(|(name, _)| *name != "Origin");
+    let answer = web.ask("POST /api/invoke", &without, "{}");
+    assert!(answer.starts_with("HTTP/1.1 403"), "{answer}");
+    assert!(web.seen.try_recv().is_err());
+}
+
+#[test]
+fn tên_miền_trỏ_về_máy_này_bị_từ_chối_cả_khi_chỉ_xem_trang() {
+    let web = Web::open(LIMIT);
+    let port = web.address.split(':').nth(1).unwrap();
+    for host in [
+        "evil.example".to_owned(),
+        format!("localhost:{port}"),
+        "127.0.0.1".to_owned(),
+    ] {
+        let answer = web.ask("GET /", &[("Host", &host)], "");
+        assert!(answer.starts_with("HTTP/1.1 403"), "{host}: {answer}");
+    }
+    let twice = [("Host", web.address.as_str()), ("Host", "evil.example")];
+    assert!(web.ask("GET /", &twice, "").starts_with("HTTP/1.1 403"));
+    assert!(web.ask("GET /", &[], "").starts_with("HTTP/1.1 403"));
+}
+
+#[test]
+fn thiếu_mã_phiên_hoặc_sai_mã_phiên_thì_không_có_lệnh_nào_chạy() {
+    let web = Web::open(LIMIT);
+    let origin = web.origin();
+    for given in ["", "session-of-this-ruN", "session"] {
+        for target in ["POST /api/invoke", "POST /api/stream"] {
+            let mut headers = web.headers(&origin);
+            headers.retain(|(name, _)| *name != "X-Flow-Session");
+            headers.push(("X-Flow-Session", given));
+            let answer = web.ask(target, &headers, "{}");
+            assert!(answer.starts_with("HTTP/1.1 401"), "{given}: {answer}");
+        }
+    }
+    assert!(web.seen.try_recv().is_err());
+}
+
+#[test]
+fn mã_trong_địa_chỉ_chỉ_đổi_được_một_lần() {
+    let web = Web::open(LIMIT);
+    let origin = web.origin();
+    let headers = [("Host", web.address.as_str()), ("Origin", origin.as_str())];
+    let enter = |code: &str| web.ask("POST /api/enter", &headers, code);
+    assert!(enter("wrong").starts_with("HTTP/1.1 401"));
+    assert!(enter("").starts_with("HTTP/1.1 401"));
+    assert!(enter(CODE).ends_with(SESSION));
+    assert!(enter(CODE).starts_with("HTTP/1.1 401"));
+    web.door.expect("second".into());
+    assert!(enter("second").ends_with(SESSION));
+}
+
+#[test]
+fn chỉ_đọc_tệp_trong_thư_mục_giao_diện_và_luôn_kèm_chính_sách() {
+    let web = Web::open(LIMIT);
+    let host = [("Host", web.address.as_str())];
+    let page = web.ask("GET /", &host, "");
+    assert!(page.ends_with("<p>page</p>"), "{page}");
+    for header in [
+        "Content-Security-Policy: default-src 'none'; frame-ancestors 'none'",
+        "X-Content-Type-Options: nosniff",
+        "Cross-Origin-Resource-Policy: same-origin",
+        "Cache-Control: no-store",
+    ] {
+        assert!(page.contains(header), "{header}");
+    }
+    assert!(!page.to_lowercase().contains("access-control-allow"));
+    for path in ["/../secret.txt", "//secret.txt", "/a/../../secret.txt"] {
+        let answer = web.ask(&format!("GET {path}"), &host, "");
+        assert!(answer.starts_with("HTTP/1.1 404"), "{path}: {answer}");
+    }
+}
+
+#[test]
+fn yêu_cầu_quá_lớn_hoặc_sai_dạng_bị_từ_chối() {
+    let web = Web::open(LIMIT);
+    let long = "a".repeat(20_000);
+    let answer = web.ask("GET /", &[("Host", &long)], "");
+    assert!(answer.starts_with("HTTP/1.1 413"), "{answer}");
+    let chunked = [
+        ("Host", web.address.as_str()),
+        ("Transfer-Encoding", "chunked"),
+    ];
+    let answer = web.ask("POST /api/invoke", &chunked, "");
+    assert!(answer.starts_with("HTTP/1.1 400"), "{answer}");
+}
+
+#[test]
+fn trang_mở_sau_thay_trang_trước_còn_đóng_trang_thì_desk_biết() {
+    let web = Web::open(Duration::from_millis(300));
+    let mut first = web.stream();
+    assert_eq!(web.next(), "opened");
+    let second = web.stream();
+    assert_eq!(web.next(), "opened");
+    assert_eq!(
+        frame(&mut first),
+        (5, 0, 0, br#"{"type":"replaced"}"#.to_vec())
+    );
+    assert_eq!(first.read(&mut [0]).unwrap(), 0);
+    thread::sleep(Duration::from_millis(600));
+    assert!(web.seen.try_recv().is_err());
+    drop(second);
+    assert_eq!(web.next(), "left");
+}

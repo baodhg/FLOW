@@ -95,3 +95,15 @@ Thử tiếp cùng ngày trên `17f7abb`:
 - Lần đầu mở phiên trong `~/Desktop`, macOS hỏi quyền cho FLOW Agents và shell chờ tới khi có trả lời, lần này 25 giây.
 
 Chưa thử: Codex, Antigravity, agent đang gọi mạng đúng lúc máy ngủ, máy ngủ nhiều giờ, đăng xuất thật.
+
+## Cập nhật giao diện khi phát triển (2026-12-30)
+
+Đo bằng `npm run web` với repo FLOW trên Apple M6 32 GB, trình duyệt Chrome 159, mỗi mục một lần đo. Thời gian tính từ lúc lưu tệp.
+
+| Thay đổi | Thời gian | Kết quả |
+|---|---:|---|
+| Một tệp CSS | 72 ms tới khi kiểu mới tải xong | Trang không tải lại |
+| Một tệp TypeScript | 177 ms tới khi trang vẽ lại | Terminal nối lại đúng phiên |
+| Một tệp Rust của Desk | 3,8 giây tới khi trang mở lại, gồm 2,4 giây biên dịch | Biến đặt trong shell trước đó vẫn còn |
+
+Một lệnh từ trang tới lõi rồi về mất 0,4 ms (trung vị của 30 lượt `current_folder`). Dựng app đóng gói từ cùng mã mất 28 giây, chưa tính thoát và mở lại app.

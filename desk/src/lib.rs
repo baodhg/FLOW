@@ -11,6 +11,7 @@ pub mod branches;
 pub mod codex_stdio;
 pub mod command_words;
 pub mod commands;
+pub mod companion;
 mod edit_event;
 pub mod file_changes;
 pub mod folder;
@@ -60,7 +61,7 @@ use folder::Selection;
 use mcp_servers::McpServers;
 use search_path::{LOGIN_SHELL_LIMIT, SearchPath};
 use settings::SettingsFile;
-use tauri::{AppHandle, Builder, Context, Manager, RunEvent, Runtime, WindowEvent};
+use tauri::{App, AppHandle, Builder, Context, Manager, RunEvent, Runtime, WindowEvent, Wry};
 use terminals::Terminals;
 
 pub fn context<R: Runtime>() -> Context<R> {
@@ -237,6 +238,21 @@ pub fn restore<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
 }
 
 pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
+    start(assemble(
+        Builder::default(),
+        context(),
+        folder,
+        window::Confirmation::by(window::ask_to_save),
+    )?);
+    Ok(())
+}
+
+pub fn assemble(
+    builder: Builder<Wry>,
+    context: Context<Wry>,
+    folder: Option<PathBuf>,
+    confirmation: window::Confirmation<Wry>,
+) -> Result<App, Box<dyn Error>> {
     let selection = Selection::default();
     if let Some(folder) = folder {
         selection.choose(&folder)?;
@@ -253,27 +269,27 @@ pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     );
     #[cfg(target_os = "macos")]
     session_host::remove_old_apps(data);
-    let app = configure(
-        tauri::Builder::default()
-            .menu(window::menu)
-            .on_menu_event(window::on_menu),
+    Ok(configure(
+        builder.menu(window::menu).on_menu_event(window::on_menu),
         selection,
         terminals,
         settings,
         SearchPath::of_login_shell(terminals::user_shell(), LOGIN_SHELL_LIMIT),
         home,
-        window::Confirmation::by(window::ask_to_save),
+        confirmation,
     )
-    .build(context())?;
+    .build(context)?)
+}
+
+pub fn start(app: App) {
     #[cfg(target_os = "macos")]
     run_with_monitor(app);
     #[cfg(not(target_os = "macos"))]
     app.run(on_event);
-    Ok(())
 }
 
 #[cfg(target_os = "macos")]
-fn run_with_monitor(app: tauri::App) {
+fn run_with_monitor(app: App) {
     let stop = match monitor::start(app.handle(), panel::is_open, panel::toggle) {
         Ok(stop) => {
             monitor::mark_running(app.handle());

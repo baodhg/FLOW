@@ -69,6 +69,14 @@ cargo test --locked -p flow-local -p flow-terminal
 
 Build the release app with the Tauri CLI, version 2.13.0: `cd desk && cargo tauri build -- --locked`. The shell is untested on Linux, where Tauri also needs the WebKitGTK development packages.
 
+To work on the interface, run the real Desk in a browser instead of rebuilding the app:
+
+```sh
+cd ui && npm ci && npm run web -- /path/to/repository
+```
+
+Saved styles appear without a reload, TypeScript reloads the page, and Rust rebuilds and restarts the core while terminals and agents keep running. It opens Google Chrome as an app window; add `--tab` for your default browser or `--no-open` to print a link that works once. The page can do everything Desk can, on your real settings. It listens only on `127.0.0.1` and is not part of the released app ([decision](docs/decisions/ADR-0030-desk-in-browser-for-development.md)). Try the packaged app before a release, because the app uses WebKit. `npm run preview` still shows sample data.
+
 A new page command goes in `desk/src/commands.rs`, `desk/build.rs`, `desk/capabilities/main.json` and `ui/src/core.ts`, with a test in `desk/tests/`. Do not add Tauri plugins.
 
 ### Add an agent adapter

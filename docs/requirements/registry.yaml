@@ -727,3 +727,19 @@ requirements:
       - Bộ hình nằm trong ứng dụng kèm giấy phép MIT. Không tải từ mạng, không chạy mã của extension.
       - "Chưa có: nhập icon theme khác, cửa hàng extension, hình riêng cho từng thư mục, người dùng nghiệm thu trên Desk macOS."
     evidence: [ui/src/kit/icons.tsx, ui/src/kit/fileTypes.ts, ui/src/fileTypeIcon.test.ts, ui/src/screens/fileIconColors.test.ts, ui/src/screens/review.css]
+
+  - id: REQ-053
+    title: Chạy Desk trong trình duyệt khi phát triển
+    decision: agreed
+    source: "Người dùng ngày 2026-12-30: muốn bản chạy web có hành vi như app, thay đổi giao diện cập nhật ngay để can thiệp đúng lúc, chỉ dựng app khi cần. Điều kiện nhận do agent đề xuất"
+    milestone: later
+    delivery: partial
+    acceptance:
+      - Một lệnh mở Desk trong trình duyệt với thư mục thật, dùng chính lõi và chính giao diện của app; không có lệnh giả.
+      - Lưu CSS thì trang đổi kiểu mà không tải lại. Lưu TypeScript thì trang tự tải lại. Lưu Rust thì lõi tự dựng và chạy lại, terminal và agent đang chạy vẫn còn.
+      - Giao diện hoặc lõi không dựng được thì trang nêu lý do và giữ bản đang chạy.
+      - Đạt mọi điều kiện cho giao diện trong trình duyệt ở tài liệu an toàn, trừ các ngoại lệ ghi ở ADR-0030.
+      - App phát hành không chứa mã mở cổng.
+      - Dừng lệnh thì cổng đóng; agent đang chạy vẫn chạy tiếp như khi thoát app.
+      - "Chưa có: thử trên Safari, người dùng nghiệm thu."
+    evidence: [web/src/server.rs, web/src/page.rs, web/src/door.rs, web/tests/server.rs, web/tests/page.rs, ui/web.mjs, ui/web/bridge.ts, ui/web/frames.test.ts, tests/docs.rs]

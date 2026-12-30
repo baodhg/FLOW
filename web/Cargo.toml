@@ -1,0 +1,22 @@
+[package]
+name = "flow-web"
+version.workspace = true
+edition = "2024"
+rust-version = "1.100"
+description = "Development shell for FLOW Desk: the same core and page, shown in a browser on this machine."
+repository = "https://github.com/baodhg/FLOW"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+flow-desk = { path = "../desk" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tauri = { version = "2.13.0", default-features = false, features = ["wry"] }
+
+[dev-dependencies]
+tauri = { version = "2.13.0", default-features = false, features = ["test"] }
+tempfile = "3.27"
+
+[lints]
+workspace = true

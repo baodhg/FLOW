@@ -143,8 +143,8 @@ fn sổ_quyết_định_liệt_kê_đủ_và_đúng_trạng_thái() {
     }
 }
 
-const DOCUMENTED: [&str; 8] = [
-    "src", "tests", "docs", "assets", ".github", "desk", "quit", "ui",
+const DOCUMENTED: [&str; 9] = [
+    "src", "tests", "docs", "assets", ".github", "desk", "quit", "ui", "web",
 ];
 const GENERATED: [&str; 4] = [
     "ui/node_modules",
@@ -367,7 +367,7 @@ fn mọi_tệp_giữ_trạng_thái_dùng_chung_đều_có_trong_bảng_trạng_t
     }
     let shared =
         Regex::new(r"\b(?:Mutex|RwLock|OnceLock|RefCell)<|\b\w+: (?:Arc<)?Atomic\w+").unwrap();
-    let holding: BTreeSet<String> = ["src", "desk/src", "terminal/src", "quit/src"]
+    let holding: BTreeSet<String> = ["src", "desk/src", "terminal/src", "quit/src", "web/src"]
         .into_iter()
         .flat_map(files_under)
         .filter(|file| !file.ends_with("/tests.rs"))
@@ -426,7 +426,13 @@ fn lõi_và_terminal_độc_lập_với_desk_và_tauri() {
     );
     let workspace: serde_json::Value = serde_json::from_slice(&metadata.stdout).unwrap();
     let packages = workspace["packages"].as_array().unwrap();
-    for name in ["flow-local", "flow-terminal", "flow-quit", "flow-desk"] {
+    for name in [
+        "flow-local",
+        "flow-terminal",
+        "flow-quit",
+        "flow-desk",
+        "flow-web",
+    ] {
         let package = packages.iter().find(|item| item["name"] == name).unwrap();
         let dependencies: BTreeSet<_> = package["dependencies"]
             .as_array()
@@ -439,7 +445,13 @@ fn lõi_và_terminal_độc_lập_với_desk_và_tauri() {
                     || name.starts_with("tauri-")
             })
             .collect();
-        if name == "flow-desk" {
+        if name == "flow-web" {
+            assert_eq!(dependencies, BTreeSet::from(["flow-desk", "tauri"]));
+        } else if name == "flow-desk" {
+            assert!(
+                !dependencies.contains("flow-web"),
+                "the released app opens a port"
+            );
             for dependency in package["dependencies"].as_array().unwrap() {
                 if dependency["name"] == "flow-quit" {
                     assert!(dependency["kind"].is_null());
