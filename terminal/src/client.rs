@@ -352,7 +352,7 @@ impl Client {
         !self.is_gone()
             && match self.connect() {
                 Ok(_) => true,
-                Err(error) if is_out_of_files(&error) => true,
+                Err(error) if is_out_of_files(&error) || self.is_refused(&error) => true,
                 Err(_) => {
                     self.is_gone.store(true, Ordering::Release);
                     false
@@ -375,7 +375,7 @@ impl Client {
                 Ok((header, payload)) => return Ok((read_reply(&header)?, payload)),
                 Err(error) => error,
             };
-            let is_refused = is_cut_off(&error) && !self.has_left();
+            let is_refused = self.is_refused(&error);
             let is_late = request
                 .time_limit()
                 .is_some_and(|limit| started.elapsed() >= limit);
@@ -394,6 +394,10 @@ impl Client {
                 "the terminal session host did not answer: {error}"
             )));
         }
+    }
+
+    fn is_refused(&self, error: &io::Error) -> bool {
+        is_cut_off(error) && !self.has_left()
     }
 
     fn has_left(&self) -> bool {
@@ -479,7 +483,7 @@ fn is_cut_off(error: &io::Error) -> bool {
     matches!(
         error.kind(),
         io::ErrorKind::UnexpectedEof | io::ErrorKind::ConnectionReset | io::ErrorKind::BrokenPipe
-    )
+    ) || error.raw_os_error() == Some(Errno::ENOTCONN as i32)
 }
 
 fn is_out_of_files(error: &io::Error) -> bool {
@@ -526,6 +530,23 @@ mod tests {
         host.join().unwrap();
         assert!(client.ask::<u64>(&Request::ProcessId { id: 7 }).is_err());
         assert!(client.is_gone());
+    }
+
+    #[test]
+    fn hệ_điều_hành_báo_kết_nối_vừa_bị_cắt_thì_không_coi_là_tiến_trình_giữ_phiên_đã_mất() {
+        for code in [Errno::EPIPE, Errno::ECONNRESET, Errno::ENOTCONN] {
+            assert!(
+                is_cut_off(&io::Error::from_raw_os_error(code as i32)),
+                "{code}"
+            );
+        }
+        assert!(!is_cut_off(&io::Error::from_raw_os_error(
+            Errno::ECONNREFUSED as i32
+        )));
+        assert!(!is_cut_off(&io::Error::new(
+            io::ErrorKind::NotConnected,
+            "it is no longer running"
+        )));
     }
 
     fn header_after_claiming(claimed: &'static str) -> String {
