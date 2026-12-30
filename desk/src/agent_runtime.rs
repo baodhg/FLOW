@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use flow_local::branch_trail::StartPoint;
 use flow_local::error::{Error, ErrorCode, Result, require};
@@ -26,6 +26,27 @@ use crate::worktree_command::{CommandState, WorktreeCommand};
 use crate::worktree_setup::{self, ResolvedWorktreeSetup};
 
 const ARCHIVE_LIMIT: Duration = Duration::from_secs(5 * 60);
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct NotRestored {
+    pub failures: Vec<String>,
+    pub has_ended: bool,
+}
+
+fn has_ended_since(booted_at: Option<i64>, hosts: &[SystemTime]) -> bool {
+    let booted = Duration::from_secs(booted_at.unwrap_or_default().max(0) as u64);
+    hosts.iter().any(|started| *started >= UNIX_EPOCH + booted)
+}
+
+#[cfg(target_os = "macos")]
+fn booted_at() -> Option<i64> {
+    flow_local::monitor::booted_at()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn booted_at() -> Option<i64> {
+    None
+}
 
 pub struct WorktreeManager;
 
@@ -225,7 +246,7 @@ impl AgentRuntime {
         }))
     }
 
-    pub fn restore(&self, adopted: Adopted) -> Vec<String> {
+    pub fn restore(&self, adopted: Adopted) -> NotRestored {
         let mut failures: Vec<String> = adopted.failures.iter().map(ToString::to_string).collect();
         let mut commands = HashMap::new();
         let mut agents = Vec::new();
@@ -282,7 +303,10 @@ impl AgentRuntime {
         if !sessions.is_empty() {
             self.inbox.follow();
         }
-        failures
+        NotRestored {
+            failures,
+            has_ended: has_ended_since(booted_at(), &adopted.ended),
+        }
     }
 
     pub fn sharing(mut self, mcp: McpServers) -> Self {
@@ -855,4 +879,20 @@ fn validate_branch(branch: &str) -> Result<()> {
         ErrorCode::InvalidArgument,
         || "base branch name is invalid".to_owned(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chỉ_báo_tiến_trình_giữ_phiên_đã_dừng_từ_lần_bật_máy_này() {
+        let at = |seconds| UNIX_EPOCH + Duration::from_secs(seconds);
+        assert!(!has_ended_since(Some(100), &[]));
+        assert!(!has_ended_since(Some(100), &[at(99)]));
+        assert!(has_ended_since(Some(100), &[at(99), at(101)]));
+        assert!(has_ended_since(None, &[at(99)]));
+        #[cfg(target_os = "macos")]
+        assert!(has_ended_since(booted_at(), &[SystemTime::now()]));
+    }
 }

@@ -15,6 +15,11 @@ const TIME_LIMIT: Duration = Duration::from_secs(5);
 
 type Counters = BTreeMap<String, (u64, u64)>;
 
+pub fn booted_at() -> Option<i64> {
+    let booted = System::new().boot_time().ok()?;
+    Some(booted.unix_timestamp())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Rates {
     pub received: f64,
@@ -354,11 +359,7 @@ impl Sampler {
                 .load_average()
                 .ok()
                 .map(|load| [load.one, load.five, load.fifteen]),
-            booted_at: self
-                .system
-                .boot_time()
-                .ok()
-                .map(|time| time.unix_timestamp()),
+            booted_at: booted_at(),
             volume: self.system.mount_at(DATA_VOLUME).ok().map(|volume| Volume {
                 total: volume.total.as_u64(),
                 free: volume.avail.as_u64(),

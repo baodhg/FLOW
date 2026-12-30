@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use flow_desk::agent_hooks::{HookEvent, HookStore};
 use flow_desk::agent_launch::AgentDefinition;
-use flow_desk::agent_runtime::{AgentRuntime, WorktreeManager};
+use flow_desk::agent_runtime::{AgentRuntime, NotRestored, WorktreeManager};
 use flow_desk::agents::{AgentRegistry, AgentSupervisor};
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
@@ -460,10 +460,11 @@ fn hồ_sơ_agent_không_đọc_được_thì_báo_và_giữ_nguyên_tệp_của
     let registry = AgentRegistry::over(settings, SearchPath::inherited());
     let runtime = AgentRuntime::with_pty(registry, Arc::clone(&pty));
     let terminal = pty.open(TerminalConfig::new(root.path()).shell("/bin/sh"))?;
-    let failures = runtime.restore(Adopted {
+    let NotRestored { failures, .. } = runtime.restore(Adopted {
         terminals: vec![(terminal.clone(), json!({ "agent": { "from": "later" } }))],
         held_by_others: 0,
         failures: Vec::new(),
+        ended: Vec::new(),
     });
     assert_eq!(failures.len(), 1);
     assert!(failures[0].contains(&terminal.id().to_string()));
@@ -484,7 +485,7 @@ fn mở_desk_không_còn_agent_nào_thì_xoá_sự_kiện_hook_cũ() -> TestResu
     let settings = SettingsFile::new(root.path().join("settings.json"));
     let registry = AgentRegistry::over(settings, SearchPath::inherited());
     let runtime = AgentRuntime::with_pty(registry, Arc::clone(&pty));
-    assert_eq!(runtime.restore(pty.adopt()?), Vec::<String>::new());
+    assert_eq!(runtime.restore(pty.adopt()?), NotRestored::default());
     assert_eq!(fs::read(hook_state)?, b"");
     Ok(())
 }

@@ -200,7 +200,7 @@ Crate `quit/` trả lời macOS khi Dock, đăng xuất hoặc tắt máy muốn
 - Desk lấy shell từ `$SHELL`. Trang chỉ gửi đường dẫn tương đối; `workspace::locate_folder` tự ghép và kiểm.
 - Đầu ra đi theo kênh riêng của từng terminal, mỗi lần chỉ gửi phần mới. Trang báo số byte đã hiện; quá 512 KiB chưa hiện thì Desk ngừng gửi, giữ tối đa 2 MiB mới nhất và đếm phần bị bỏ. Kênh này cũng báo tên tiến trình tiền cảnh khi tên đổi, đọc từ PTY và `ps`.
 - Trang tải lại, cửa sổ chính đóng hoặc Desk thoát thì terminal và agent vẫn chạy. macOS có thể thu hồi tiến trình giao diện và Tauri tự nạp lại trang, nên `Terminals::leave_page` chỉ ngắt kênh cũ. Trang mới gửi lại tên tab qua `open_terminal` hoặc mã phiên qua `attach_agent` để nối vào đúng terminal đang chạy. Desk phát lại tối đa 1 MiB cuối, đếm phần không còn, và khi đã mất phần đầu thì đổi cỡ một dòng để chương trình tự vẽ lại màn hình.
-- Khi mở terminal hoặc agent, Desk gửi kèm một hồ sơ JSON; tiến trình giữ phiên giữ hồ sơ trong RAM và không đọc nội dung. Mở lại Desk thì `restore` trong `desk/src/lib.rs` nhận mọi tiến trình giữ phiên chưa có Desk nào giữ, trước khi mở cửa sổ: `Terminals` nối lại tên tab, hai shell cùng tên tab (do hai Desk mở) thì shell sau được đặt tên mới, `AgentRuntime` dựng lại phiên, điểm xuất phát của cây và hook. Hồ sơ không đọc được hoặc tiến trình khác phiên bản giao thức thì hiện hộp cảnh báo, không bỏ qua. Điểm xuất phát lớn hơn 2 MiB không được giữ, khi đó cây báo thiếu điểm xuất phát.
+- Khi mở terminal hoặc agent, Desk gửi kèm một hồ sơ JSON; tiến trình giữ phiên giữ hồ sơ trong RAM và không đọc nội dung. Mở lại Desk thì `restore` trong `desk/src/lib.rs` nhận mọi tiến trình giữ phiên chưa có Desk nào giữ, trước khi mở cửa sổ: `Terminals` nối lại tên tab, hai shell cùng tên tab (do hai Desk mở) thì shell sau được đặt tên mới, `AgentRuntime` dựng lại phiên, điểm xuất phát của cây và hook. Hồ sơ không đọc được hoặc tiến trình khác phiên bản giao thức thì hiện hộp cảnh báo, không bỏ qua. Socket còn lại mà không ai nghe nghĩa là tiến trình giữ phiên đã bị dừng lúc Desk đóng: Desk báo một lần rồi xoá, trừ khi nó có từ trước lần bật máy này. Điểm xuất phát lớn hơn 2 MiB không được giữ, khi đó cây báo thiếu điểm xuất phát.
 - Khi mở một thư mục, trang gọi `list_terminals` để hỏi shell nào đang chạy ở đó. Shell chưa có tab trong bố cục đã lưu được thêm tab vào khung Terminal của đúng cây, nên không shell nào chạy mà không thấy. Shell do Desk 0.2.0 trở về trước mở không ghi thư mục nên không có trong danh sách này.
 - Desk rời đi mà không còn terminal nào chạy thì tiến trình giữ phiên thoát. Còn thì nó sống tới khi terminal cuối cùng thoát; agent đã kết thúc vẫn được giữ mã thoát và đầu ra tới khi một Desk xác nhận. Desk chỉ xác nhận sau khi mục trong hộp tin đã ghi xuống đĩa, hoặc khi người dùng đã tắt loại mục đó; đọc mã thoát thôi thì chưa tính. Bản sao FLOW Agents cũ không còn việc `launchd` nào dùng thì bị xoá khi mở Desk.
 - Shell đã thoát thì tab mở shell mới khi người dùng xem tới. Tiến trình canh, chạy từ cùng binary với tham số `--guard-terminals`, dọn phần còn sót khi tiến trình giữ phiên bị buộc thoát.
@@ -210,6 +210,22 @@ Crate `quit/` trả lời macOS khi Dock, đăng xuất hoặc tắt máy muốn
 `search_path` hỏi shell đăng nhập của người dùng một lần lúc mở để lấy `PATH`; việc tìm agent chờ câu trả lời, còn cửa sổ, terminal và theo dõi nhánh thì không. Agent chạy với `PATH` này.
 
 Agent dùng cùng `Supervisor` có trình canh với terminal; `attach_agent` nối đầu ra của phiên vào trang theo cùng cách. Phiên agent sống tới khi người dùng dừng, chọn dừng tất cả, đăng xuất hoặc tắt máy. Khi hook được bật, Desk thêm lệnh hook vào cấu hình Claude hoặc Codex sau khi sao lưu, rồi truyền mã phiên và đường dẫn tệp trạng thái bằng biến môi trường lúc chạy. Hook ghi JSONL cục bộ; IPC ghép trạng thái và câu hỏi gần nhất vào phiên. Tạo/xoá worktree dùng Git với hook, fsmonitor, attributes, filter và diff driver bị vô hiệu hoá. Thư mục được phép lấy từ repo đang mở và thư mục worktree trong `settings.json`; không lấy từ git metadata.
+
+### Phiên sống tới khi nào
+
+Bảng này gom quyết định của [ADR-0028](../decisions/ADR-0028-session-host.md) và [ADR-0030](../decisions/ADR-0030-desk-in-browser-for-development.md). "Kết thúc có chủ ý" là việc dự kiến; "mất phiên" là lỗi phải báo.
+
+| Việc xảy ra | App đóng gói | `npm run web` khi phát triển |
+|---|---|---|
+| Đóng cửa sổ hoặc trang, thoát, cập nhật, Desk lỗi hay bị buộc thoát | Phiên chạy tiếp, mở lại thì nối lại | Như bên trái, kể cả khi dựng lại lõi |
+| Máy ngủ rồi thức | Phiên chạy tiếp | Như bên trái, nếu nơi mở lệnh không dừng nó |
+| Nơi mở lệnh, như terminal hoặc phiên agent khác, kết thúc bình thường | Không liên quan, tiến trình giữ phiên thuộc `launchd` | Phiên chạy tiếp |
+| Nơi mở lệnh dừng mọi tiến trình con của nó | Không liên quan | Phiên kết thúc cùng. FLOW không hứa giữ và không né việc dọn đó; Desk mở sau báo đã dừng |
+| Tiến trình giữ phiên bị lỗi hoặc bị buộc thoát | Mất phiên: Desk đang mở báo lỗi trên từng phiên, Desk mở sau báo một lần | Như bên trái |
+| Dừng mọi agent và thoát | Kết thúc có chủ ý | Kết thúc có chủ ý |
+| Đăng xuất, khởi động lại, tắt máy | Kết thúc có chủ ý. Desk đang mở thì hỏi trước. Phiên không tự mở lại. Mở FLOW sau khi đăng xuất thì có thể thấy thông báo đã dừng; sau khi khởi động lại thì không | Như bên trái |
+
+Cuộc trò chuyện của agent vẫn nằm trong bản ghi của CLI đó, nên mở tiếp từ Lịch sử được. Đầu ra của terminal chỉ nằm trong RAM nên mất cùng tiến trình giữ phiên.
 
 ### Lịch sử nhánh trong một lần làm mới
 

@@ -82,6 +82,13 @@ pub(crate) struct Found {
     pub(crate) terminals: Vec<(Slot, Listed)>,
     pub(crate) held_by_others: usize,
     pub(crate) failures: Vec<TerminalError>,
+    pub(crate) ended: Vec<SystemTime>,
+}
+
+enum Adoption {
+    Claimed(Claim, Vec<Listed>),
+    Ended(SystemTime),
+    Retired,
 }
 
 enum Claim {
@@ -105,7 +112,13 @@ impl HostPlace {
 
     fn lock(&self) -> MutexGuard<'_, Held> {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        held.clients.retain(|client| !client.is_gone());
+        held.clients.retain(|client| {
+            let is_gone = client.is_gone();
+            if is_gone {
+                client.forget_if_ended();
+            }
+            !is_gone
+        });
         held.slots.retain(|_, slot| !slot.client.is_gone());
         held
     }
@@ -164,7 +177,7 @@ impl HostPlace {
                 continue;
             }
             match adopt_at(&socket) {
-                Ok(Some((Claim::Held(client), listed))) => {
+                Ok(Adoption::Claimed(Claim::Held(client), listed)) => {
                     let client = Arc::new(client);
                     held.clients.push(Arc::clone(&client));
                     for listed in listed {
@@ -181,14 +194,15 @@ impl HostPlace {
                         found.terminals.push((slot, listed));
                     }
                 }
-                Ok(Some((Claim::Taken, _))) => found.held_by_others += 1,
-                Ok(Some((Claim::Version(version), _))) => {
+                Ok(Adoption::Claimed(Claim::Taken, _)) => found.held_by_others += 1,
+                Ok(Adoption::Claimed(Claim::Version(version), _)) => {
                     found.held_by_others += 1;
                     found.failures.push(TerminalError(format!(
                         "it speaks version {version} and this FLOW Desk speaks {VERSION}"
                     )));
                 }
-                Ok(None) => {}
+                Ok(Adoption::Ended(started)) => found.ended.push(started),
+                Ok(Adoption::Retired) => {}
                 Err(error) => {
                     found.held_by_others += 1;
                     found.failures.push(error);
@@ -253,24 +267,30 @@ impl HostPlace {
     }
 }
 
-fn adopt_at(socket: &Path) -> Result<Option<(Claim, Vec<Listed>)>, TerminalError> {
+fn adopt_at(socket: &Path) -> Result<Adoption, TerminalError> {
     let stream = match UnixStream::connect(socket) {
         Ok(stream) => stream,
         Err(error) if error.kind() == io::ErrorKind::ConnectionRefused => {
-            fs::remove_file(socket)?;
-            let _ = fs::remove_file(socket.with_extension("log"));
-            return Ok(None);
+            let started = fs::symlink_metadata(socket)?.modified()?;
+            forget(socket)?;
+            return Ok(Adoption::Ended(started));
         }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Adoption::Retired),
         Err(error) => return Err(error.into()),
     };
     let found = claim_and_list(socket, stream);
     let is_retired = !matches!(found, Ok((Claim::Held(_), _))) && !socket.exists();
     if is_retired {
-        Ok(None)
+        Ok(Adoption::Retired)
     } else {
-        found.map(Some)
+        found.map(|(claim, listed)| Adoption::Claimed(claim, listed))
     }
+}
+
+fn forget(socket: &Path) -> io::Result<()> {
+    fs::remove_file(socket)?;
+    let _ = fs::remove_file(socket.with_extension("log"));
+    Ok(())
 }
 
 fn claim_and_list(
@@ -337,6 +357,13 @@ impl Client {
             .take();
         if let Some(claim) = claim {
             let _ = claim.shutdown(Shutdown::Both);
+        }
+    }
+
+    fn forget_if_ended(&self) {
+        let connected = UnixStream::connect(&self.socket);
+        if connected.is_err_and(|error| error.kind() == io::ErrorKind::ConnectionRefused) {
+            let _ = forget(&self.socket);
         }
     }
 
