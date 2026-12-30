@@ -73,6 +73,8 @@ fn run(ui: PathBuf, port: u16, folder: Option<PathBuf>) -> Result<(), Box<dyn Er
         step_back(app);
         is_agreed
     });
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(false);
     #[cfg_attr(not(target_os = "macos"), expect(unused_mut))]
     let mut app = flow_desk::assemble(builder, context, folder, confirmation)?;
     #[cfg(target_os = "macos")]
