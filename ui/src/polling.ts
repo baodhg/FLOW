@@ -48,3 +48,40 @@ export function pollWhileVisible<T>({ clock, read, receive, fail, nextDelay }: P
     ignore();
   };
 }
+
+interface SlowRead {
+  clock: Clock;
+  read: () => Promise<void>;
+  lateAfter: number;
+  onLate: (isLate: boolean) => void;
+}
+
+export function oneAtATime({ clock, read, lateAfter, onLate }: SlowRead): { poll: () => void; refresh: () => Promise<void> } {
+  let running: Promise<void> | undefined;
+  let next: Promise<void> | undefined;
+  const run = async () => {
+    let isLate = false;
+    const cancel = clock.after(lateAfter, () => {
+      isLate = true;
+      onLate(true);
+    });
+    try {
+      await read();
+    } finally {
+      cancel();
+      running = undefined;
+      if (isLate) onLate(false);
+    }
+  };
+  const start = () => (running = run());
+  const startNext = () => {
+    next = undefined;
+    return start();
+  };
+  return {
+    poll: () => {
+      if (!running && !next) void start();
+    },
+    refresh: () => (running ? (next ??= running.then(startNext, startNext)) : (next ?? start())),
+  };
+}

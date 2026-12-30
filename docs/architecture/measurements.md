@@ -251,6 +251,13 @@ Bốn phiên trên cùng nằm trong một tiến trình giữ phiên. Mã phiê
 
 Trong gần 36 phút ngủ, macOS tự thức hai lần, mỗi lần dưới 15 giây, nên quãng ngủ liền dài nhất khoảng 15 phút. Một shell in số thứ tự mỗi 5 giây chạy tiếp đúng số kế tiếp, không sót hay lặp.
 
+### Tiến trình giữ phiên bị treo khi Desk đang mở
+
+Lượt thử trên làm lộ hai thiếu sót, sửa ngay sau đó:
+
+- Trang hỏi danh sách phiên mỗi giây dù lượt trước chưa có trả lời, nên yêu cầu xếp chồng, và tab trống không nói lý do. Nay mỗi lúc chỉ có một lượt hỏi; sau 5 giây trang báo terminal và agent chưa trả lời. Treo lại 21 giây trên bản web, có tải lại trang giữa chừng: thông báo hiện ở cả hai lần, hết treo thì tự mất và hai phiên hiện lại.
+- Mở bản native khi tiến trình giữ phiên đang treo thì cửa sổ hiện sau khoảng 18 giây, kèm lỗi "Resource temporarily unavailable". Nay lỗi nói đã chờ 15 giây và cần thoát FLOW rồi mở lại. Làm theo thì hai phiên hiện lại, cùng PID.
+
 ### Bản cũ và bản mới của tiến trình giữ phiên
 
 Bản A mở phiên, bản B nhận lại, rồi A nhận lại và đóng. Cả 16 cặp giữ nguyên mã phiên, PID shell và PID tiến trình giữ phiên, đọc tiếp được đầu ra và gõ được. Đóng xong thì không còn shell hay socket.
@@ -266,6 +273,5 @@ Bản 0.2.0 chưa có tiến trình giữ phiên nên không có phiên để nh
 
 ### Chưa rõ và chưa thử
 
-- Khi tiến trình giữ phiên bị treo, trang mở mới hiện tab trống tên chung và không nói lý do. Hết treo thì tự hiện lại.
 - Hai lần tab đang chọn đổi sang một phiên Codex khi không có thao tác thử nào. Người dùng cũng đang dùng máy, chưa lặp lại được và chưa rõ nguyên nhân.
 - Chưa thử: câu trả lời của Codex khi còn hạn mức, agent đang trả lời đúng lúc máy ngủ, ngủ nhiều giờ hoặc qua đêm, đăng xuất, gửi việc trong cửa sổ native.
