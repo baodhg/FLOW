@@ -99,7 +99,7 @@ fn cửa_sổ_chính_chỉ_để_macos_hỏi_còn_bảng_tài_nguyên_vẫn_là_
             .app
             .windows
             .iter()
-            .all(|window| !window.visible)
+            .all(|window| !window.visible && !window.resizable)
     );
 }
 

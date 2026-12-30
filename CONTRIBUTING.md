@@ -75,7 +75,7 @@ To work on the interface, run the real Desk in a browser instead of rebuilding t
 cd ui && npm ci && npm run web -- /path/to/repository
 ```
 
-Saved styles appear without a reload, TypeScript reloads the page, and Rust rebuilds and restarts the core while terminals and agents keep running. It opens Google Chrome as an app window; add `--tab` for your default browser or `--no-open` to print a link that works once. The page can do everything Desk can, on your real settings. It listens only on `127.0.0.1` and is not part of the released app ([decision](docs/decisions/ADR-0030-desk-in-browser-for-development.md)). Try the packaged app before a release, because the app uses WebKit. `npm run preview` still shows sample data.
+Saved styles appear without a reload, TypeScript reloads the page, and Rust rebuilds and restarts the core while terminals and agents keep running. It opens Google Chrome as an app window; add `--tab` for your default browser or `--no-open` to print a link that works once. The page can do everything Desk can, on your real settings. It listens only on `127.0.0.1` and is not part of the released app ([decision](docs/decisions/ADR-0030-desk-in-browser-for-development.md)). Chrome keeps ⌘N for itself, and probably ⌘T and ⌘W, so use the buttons for those. Try the packaged app before a release, because the app uses WebKit. `npm run preview` still shows sample data.
 
 A new page command goes in `desk/src/commands.rs`, `desk/build.rs`, `desk/capabilities/main.json` and `ui/src/core.ts`, with a test in `desk/tests/`. Do not add Tauri plugins.
 

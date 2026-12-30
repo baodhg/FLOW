@@ -31,7 +31,7 @@ Muốn xem một thay đổi giao diện trên dữ liệu thật, người dùn
 - Xem thay đổi giao diện không cần dựng app. Số đo ở [Số đo](../architecture/measurements.md#cập-nhật-giao-diện-khi-phát-triển-2026-12-30).
 - Vẫn phải thử app đóng gói trước khi phát hành hoặc khi sửa phần dưới đây, vì bản web không giống app ở các điểm này:
   - Bộ máy hiển thị là của trình duyệt. Safari cùng bộ máy với app, Chrome thì không.
-  - Phím tắt của trình duyệt có thể tới trước FLOW. Vì vậy Chrome được mở ở chế độ cửa sổ ứng dụng.
+  - Trình duyệt giữ vài phím tắt cho mình. Đã thử ⌘N: Chrome mở cửa sổ mới, kể cả ở chế độ cửa sổ ứng dụng. ⌘T và ⌘W nên được coi như vậy; dùng nút trên giao diện thay thế.
   - Tiến trình giữ phiên chạy từ binary, không phải từ app FLOW Agents, nên quyền riêng tư của macOS tính cho nơi mở lệnh.
   - Bảng tài nguyên trên thanh menu lấy từ `ui/dist` lúc dựng lõi, không cập nhật ngay.
 - Tải lại trang làm mất chữ đang gõ dở, như khi app tải lại trang.

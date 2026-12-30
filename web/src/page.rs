@@ -65,6 +65,8 @@ pub fn context<R: Runtime>() -> Context<R> {
     for window in &mut context.config_mut().app.windows {
         window.visible = false;
         window.focus = false;
+        window.resizable = false;
+        window.maximizable = false;
         window.width = WIDTH;
         window.height = HEIGHT;
         window.min_width = None;
