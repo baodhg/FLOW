@@ -311,7 +311,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/review.rs` | Danh sách worktree để soát, mã worktree tính từ thư mục đang mở |
 | `desk/src/session_host.rs` | Ghép phần giữ terminal và phần ghi dòng sửa thành tiến trình giữ phiên, chọn cách mở nó |
 | `desk/src/session_host/app.rs` | Tạo bản sao app FLOW Agents và chạy nó qua `launchd` trên macOS |
-| `desk/src/paste_echo.rs` | Nhận ra agent đã hiện lại nội dung vừa dán hay chưa |
+| `desk/src/paste_echo.rs` | Phân biệt dấu hiệu dán với toàn văn kèm xác nhận của cầu nối Codex |
 | `desk/src/terminals.rs` | Mở terminal, gửi đầu ra theo nhịp đọc của trang, nối lại tab khi mở Desk |
 | `desk/tests/config.rs` | Chính sách nội dung, capability và cửa sổ đúng như khai báo |
 | `desk/tests/menu.rs` | Mục thoát và mục dừng tất cả trên menu macOS; chạy trên luồng chính |

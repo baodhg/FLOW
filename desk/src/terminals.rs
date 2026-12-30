@@ -295,7 +295,7 @@ impl Terminals {
             .map_err(|error| failed("cannot write to the terminal", error))
     }
 
-    pub fn paste(&self, id: u64, input: &str) -> Result<()> {
+    pub fn paste(&self, id: u64, input: &str) -> Result<bool> {
         let terminal = self.terminal(id)?;
         let copy = || {
             terminal
@@ -309,8 +309,12 @@ impl Terminals {
         loop {
             let now = copy()?;
             let known = seen.saturating_sub(now.discarded) as usize;
-            if paste_echo::shows(now.bytes.get(known..).unwrap_or_default(), input) {
-                return Ok(());
+            let output = now.bytes.get(known..).unwrap_or_default();
+            if now.discarded <= seen && paste_echo::complete(output, input) {
+                return Ok(true);
+            }
+            if paste_echo::shows(output, input) {
+                return Ok(false);
             }
             require(
                 started.elapsed() < WAIT_FOR_ECHO,

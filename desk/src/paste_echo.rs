@@ -14,6 +14,18 @@ pub(crate) fn shows(output: &[u8], pasted: &str) -> bool {
     drawn.contains(COLLAPSED) || pieces.any(|piece| drawn.contains(&String::from_iter(piece)))
 }
 
+pub(crate) const READY: &[u8] = b"\x1b]9001;FLOW-PasteReady\x1b\\";
+
+pub(crate) fn complete(output: &[u8], pasted: &str) -> bool {
+    let Some(text) = pasted
+        .strip_prefix("\x1b[200~")
+        .and_then(|s| s.strip_suffix("\x1b[201~"))
+    else {
+        return false;
+    };
+    !text.is_empty() && output.strip_suffix(READY) == Some(text.as_bytes())
+}
+
 fn visible(text: &str) -> String {
     let mut shown = String::new();
     let mut rest = text.chars().peekable();
@@ -52,7 +64,7 @@ fn skip_sequence(rest: &mut Peekable<Chars<'_>>) {
 
 #[cfg(test)]
 mod tests {
-    use super::shows;
+    use super::{complete, shows};
 
     const TASK: &str =
         "\u{1b}[200~Edit shop.py so price() returns n * 3.\n\nThen reply DONE.\u{1b}[201~";
@@ -83,5 +95,23 @@ mod tests {
             assert!(!shows(drawn.as_bytes(), TASK), "{drawn:?}");
         }
         assert!(!shows(b"\x1b]0;Edit shop.py so price() returns\x07", TASK));
+    }
+
+    #[test]
+    fn câu_hỏi_trùng_một_đoạn_và_nhãn_bất_kỳ_không_xác_nhận_đủ_nội_dung() {
+        let accepted = [b"fix".as_slice(), super::READY].concat();
+        assert!(complete(&accepted, "\x1b[200~fix\x1b[201~"));
+        assert!(!complete(&accepted, "\x1b[200~fix more\x1b[201~"));
+        for output in [
+            "Confirm: Edit shop.py so?",
+            "[Pasted unrelated]",
+            "[Pasted text #1 +9 lines]",
+        ] {
+            assert!(!complete(output.as_bytes(), TASK));
+        }
+        assert!(!complete(
+            b"Edit shop.py so price() returns n * 3.\r\n\r\nThen reply DONE.",
+            TASK
+        ));
     }
 }

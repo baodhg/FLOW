@@ -308,6 +308,8 @@ export const en = {
   countUnknown: "{count} unknown",
   countUnrecognizedReflogEntries: "{count} unrecognized reflog {count:entry|entries}",
   cannotRead: "Cannot read",
+  pasteInSession: "Paste into session",
+  verifyTerminalInput: "If input cannot be verified, Desk will open the session. Check the text and press Enter in the terminal to submit.",
   sendRequest: "Send request",
   sending: "Sending…",
   sendingAgentRequest: "Sending",

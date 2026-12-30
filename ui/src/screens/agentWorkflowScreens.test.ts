@@ -97,6 +97,17 @@ test("xem yêu cầu dưới dạng tài liệu Markdown và có nút xem nguyê
   assert.match(markup, /<h1>Sửa lỗi<\/h1>.*<ul>.*<strong>Kiểm tra<\/strong> <code>login<\/code>/s);
 });
 
+test("terminal thường: nút Dán vào phiên giải thích trong tooltip, hộp không có câu văn; cầu nối thì nút gửi", () => {
+  const advice = /Kiểm tra nội dung và tự nhấn Enter trong terminal/;
+  const markup = request([running]);
+  assert.match(sendButton(markup)!, advice);
+  assert.match(markup, /Dán vào phiên</);
+  assert.doesNotMatch(markup.replaceAll(/<[^>]*>/g, ""), advice);
+  const bridge = request([{ ...running, codex_stdio: true }]);
+  assert.match(bridge, /Gửi yêu cầu</);
+  assert.doesNotMatch(bridge, advice);
+});
+
 test("tài liệu giữ riêng nguồn và số dòng bị loại khi nhiệm vụ có khối mã chưa đóng", () => {
   const markup = request([], [{ worktree: TREE, label: "**a**.md", first: 8, lines: ["# Tệp", "[redacted]", "```", "<img src=x>"] }], "Kiểm tra\n\n```ts\nconst a = 1");
   assert.match(markup, /<pre><code>const a = 1<\/code><\/pre>/);
