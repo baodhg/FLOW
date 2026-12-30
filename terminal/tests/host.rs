@@ -228,9 +228,17 @@ fn chỉ_chủ_máy_vào_được_thư_mục_và_chỉ_một_desk_giữ_được
 }
 
 fn ask(stream: &mut UnixStream, header: &str) -> std::io::Result<String> {
+    begin(stream, header, 0)?;
+    response(stream)
+}
+
+fn begin(stream: &mut UnixStream, header: &str, size: u32) -> std::io::Result<()> {
     stream.write_all(&(header.len() as u32).to_be_bytes())?;
-    stream.write_all(&[0; 4])?;
-    stream.write_all(header.as_bytes())?;
+    stream.write_all(&size.to_be_bytes())?;
+    stream.write_all(header.as_bytes())
+}
+
+fn response(stream: &mut UnixStream) -> std::io::Result<String> {
     let mut sizes = [0; 8];
     stream.read_exact(&mut sizes)?;
     let mut answer = vec![0; u32::from_be_bytes([sizes[0], sizes[1], sizes[2], sizes[3]]) as usize];
@@ -877,5 +885,80 @@ fn đo_độ_trễ_gõ_và_thông_lượng_so_với_chạy_cùng_tiến_trình()
             flood.discarded_bytes()?
         );
     }
+    Ok(())
+}
+
+#[test]
+fn tiếp_quản_giữa_lúc_nhận_tin_thì_từ_chối_ghi_dừng_và_đóng_của_desk_cũ() -> TestResult {
+    let folder = tempdir()?;
+    let desk = hosted(folder.path())?;
+    let id = shell(&desk, &folder)?.id();
+    let socket = &sockets(folder.path())[0];
+    let mut pending = Vec::new();
+    for action in ["write", "stop", "close"] {
+        let mut old = UnixStream::connect(socket)?;
+        old.set_read_timeout(Some(WAIT))?;
+        assert!(ask(&mut old, r#"{"do":"list"}"#)?.contains("value"));
+        begin(&mut old, &format!(r#"{{"do":"{action}","id":{id}}}"#), 1)?;
+        pending.push(old);
+    }
+    desk.leave()?;
+    let next = hosted(folder.path())?;
+    let adopted = next.adopt()?;
+    let (terminal, _) = &adopted.terminals[0];
+    assert_eq!(terminal.id(), id);
+    for mut old in pending {
+        old.write_all(b"x")?;
+        let reply = response(&mut old)?;
+        assert!(reply.contains("another FLOW Desk took over"), "{reply}");
+    }
+    terminal.write_all(b"echo still-''here\n")?;
+    terminal.read_until(b"still-here", WAIT)?;
+    Ok(())
+}
+
+#[test]
+fn tiếp_quản_khi_pty_đầy_vẫn_để_lượt_ghi_đã_nhận_chạy_xong() -> TestResult {
+    let folder = tempdir()?;
+    let desk = hosted(folder.path())?;
+    let terminal = shell(&desk, &folder)?;
+    terminal.write_all(b"stty raw -echo; echo start-''reading; dd bs=1 count=1 of=first 2>/dev/null; i=0; while [ ! -e resume ] && [ $i -lt 500 ]; do sleep .02; i=$((i+1)); done; cat > remainder\n")?;
+    terminal.read_until(b"start-reading", WAIT)?;
+    let mut old = UnixStream::connect(&sockets(folder.path())[0])?;
+    old.set_read_timeout(Some(WAIT))?;
+    let header = format!(r#"{{"do":"write","id":{}}}"#, terminal.id());
+    let bytes = vec![b'a'; CAPACITY * 4];
+    begin(&mut old, &header, bytes.len() as u32)?;
+    old.write_all(&bytes)?;
+    wait_until("first byte", || {
+        std::fs::metadata(folder.path().join("first")).is_ok_and(|m| m.len() == 1)
+    });
+    desk.leave()?;
+    let next = hosted(folder.path())?;
+    let adopted = next.adopt()?;
+    let (current, _) = &adopted.terminals[0];
+    assert_eq!(current.id(), terminal.id());
+    old.set_nonblocking(true)?;
+    assert_eq!(
+        old.read(&mut [0]).unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    old.set_nonblocking(false)?;
+    let mut fresh = UnixStream::connect(&sockets(folder.path())[0])?;
+    fresh.set_read_timeout(Some(WAIT))?;
+    begin(&mut fresh, &header, 1)?;
+    fresh.write_all(b"b")?;
+    std::fs::write(folder.path().join("resume"), [])?;
+    let answer = response(&mut old)?;
+    assert!(answer.contains("value"), "{answer}");
+    let answer = response(&mut fresh)?;
+    assert!(answer.contains("value"), "{answer}");
+    let rest = folder.path().join("remainder");
+    wait_until("last byte", || {
+        std::fs::metadata(&rest).is_ok_and(|m| m.len() >= bytes.len() as u64)
+    });
+    let mut expected = bytes;
+    *expected.last_mut().unwrap() = b'b';
+    assert!(std::fs::read(rest)? == expected);
     Ok(())
 }
