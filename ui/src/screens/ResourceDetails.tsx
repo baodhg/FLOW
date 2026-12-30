@@ -18,6 +18,8 @@ type Chart = (label: string, areas: TrendArea[], range: [number, number], limitL
 
 export const SLOTS = 60;
 export const MISSING = "—";
+export const COUNTER_STEPS = 5;
+const COUNTER_SECONDS = 11;
 const CORE_LABELS = labels({ efficiency: "lowPower", performance: "performance", super: "super" });
 const PRESSURE_LABELS = labels({ normal: "normal", warning: "elevated", critical: "critical" });
 const SPAN_STARTS: Record<number, string> = labels({ 120: "n2MinutesAgo", 900: "n15MinutesAgo", 3600: "n1HourAgo", 86400: "n24HoursAgo" });
@@ -36,7 +38,12 @@ function uptimeText(bootedAt: number): string {
 
 export function latest<T>(samples: ResourceSample[], sample: ResourceSample, part: (sample: ResourceSample) => T | null): T | null {
   const index = samples.indexOf(sample);
-  return part(sample) ?? (index > 0 ? part(samples[index - 1]!) : null);
+  for (let at = index; at >= 0; at -= 1) {
+    if (at < index - 1 && samples[at]!.age_seconds - sample.age_seconds > COUNTER_SECONDS) return null;
+    const found = part(samples[at]!);
+    if (found !== null) return found;
+  }
+  return null;
 }
 
 export const METRIC_LABELS: Record<ResourceMetric, string> = { cpu: "CPU", memory: "RAM", swap: "Swap", gpu: "GPU", get disk() { return t("disk"); }, get network() { return t("network"); } };
@@ -233,7 +240,7 @@ function GpuDetails({ data, sample, chart }: DetailsProps) {
         <Big quantity={gpu ? percent(gpu.load) : undefined} />
         <Fact label={t("gpuMemory")} value={text(gpu ? memorySize(gpu.memory) : undefined)} />
       </header>
-      {chart(t("gpuLoad"), [{ from: zeros(load), to: load, tone: "wash" }], [0, 100], "100%", 2 * data.interval_seconds)}
+      {chart(t("gpuLoad"), [{ from: zeros(load), to: load, tone: "wash" }], [0, 100], "100%", COUNTER_STEPS * data.interval_seconds)}
     </>
   );
 }
@@ -244,7 +251,7 @@ function DiskDetails({ data, sample, chart }: DetailsProps) {
   const { volume } = data.facts;
   return (
     <>
-      <Flow labels={[t("read"), t("write")]} title={t("diskSpeed")} rates={rates} now={disk && { up: disk.read, down: disk.written }} chart={chart} cadence={2 * data.interval_seconds} />
+      <Flow labels={[t("read"), t("write")]} title={t("diskSpeed")} rates={rates} now={disk && { up: disk.read, down: disk.written }} chart={chart} cadence={COUNTER_STEPS * data.interval_seconds} />
       {volume && (
         <>
           <div className="resource-parts" aria-hidden="true">
