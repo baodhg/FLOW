@@ -1,4 +1,4 @@
-import type { DiffFile, DiffReport } from "../core";
+import type { ConflictFile, DiffFile, DiffReport } from "../core";
 import { unfold } from "../expandDiff";
 import type { Expansion } from "../expandDiff";
 import { markChanges } from "../kit/diffRows";
@@ -29,16 +29,17 @@ export const toRow = (line: ReviewLine): DiffRow => ({
   text: line.text === REDACTED ? null : line.text,
 });
 
-export interface ChangedPath {
-  path: string;
-  status: DiffFile["status"];
-  old_path: string | null;
-}
+export type ChangedPath = { path: string } & ({ status: DiffFile["status"]; old_path: string | null } | { status: "conflict"; state: ConflictFile["state"] });
 
-export const changedPaths = (report: Pick<DiffReport, "files" | "omitted"> | undefined): ChangedPath[] => [
-  ...(report?.files ?? []).map(({ path, status, old_path }) => ({ path, status, old_path })),
-  ...(report?.omitted ?? []).flatMap(({ path, status }) => (status ? [{ path, status, old_path: null }] : [])),
-];
+export function changedPaths(report: Pick<DiffReport, "files" | "omitted"> | undefined, conflicts: ConflictFile[] = []): ChangedPath[] {
+  const open = conflicts.filter(({ is_resolved }) => !is_resolved);
+  const inConflict = new Set(open.map(({ path }) => path));
+  const changed: ChangedPath[] = [
+    ...(report?.files ?? []).map(({ path, status, old_path }) => ({ path, status, old_path })),
+    ...(report?.omitted ?? []).flatMap(({ path, status }) => (status ? [{ path, status, old_path: null }] : [])),
+  ];
+  return [...changed.filter(({ path }) => !inConflict.has(path)), ...open.map(({ path, state }) => ({ path, status: "conflict" as const, state }))];
+}
 
 export function toReviewFile(source: DiffFile, expansion?: Expansion): ReviewFile {
   const { file, hidden } = unfold(source, expansion);

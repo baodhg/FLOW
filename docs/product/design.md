@@ -145,7 +145,7 @@ Người dùng duyệt ngày 2026-12-25. Đi theo REQ-035.
 
 #### Khung bên phải
 
-- **Màu icon tệp:** chỗ nào có chữ trạng thái Git thì icon tệp cùng màu với chữ: A và U xanh lá, M vàng, D đỏ, R xanh ngọc. Tệp không đổi thì icon xám. Tệp xung đột thì icon đỏ như dấu xung đột. Icon và chữ dùng chung một quy tắc màu. Cây Tệp đánh dấu cả ảnh, lockfile và dotfile đã đổi, kèm chấm ở thư mục chứa chúng.
+- **Màu icon tệp:** chỗ nào có chữ trạng thái Git thì icon tệp cùng màu với chữ: A và U xanh lá, M vàng, D đỏ, R xanh ngọc. Tệp không đổi thì icon xám. Tệp xung đột thì icon đỏ như dấu xung đột. Icon và chữ dùng chung một quy tắc màu. Cây Tệp đánh dấu cả ảnh, lockfile và dotfile đã đổi, kèm chấm ở thư mục chứa chúng. Tệp đang xung đột trong cây Tệp có mã xung đột đỏ như ở danh sách Conflict thay cho trạng thái so với gốc, thư mục chứa nó có chấm đỏ.
 - **Hình icon tệp:** theo loại tệp như VS Code, từ bộ Seti đóng gói sẵn, luôn một màu. Tệp không nhận ra loại thì dùng hình tờ giấy. Đi theo REQ-052.
 - **Tệp:** cây thư mục, chữ cái git ở mép phải, thư mục chứa thay đổi có chấm. Mục không đọc hiện mờ, tooltip nêu lý do; mục không liệt kê được đếm ở nhãn "Không hiện".
 - **Tìm mã:** xem [Tìm mã](#tìm-mã).
