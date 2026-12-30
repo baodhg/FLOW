@@ -583,7 +583,11 @@ fn stage_commit_bỏ_và_hoàn_tác_chỉ_trong_cây_của_thư_mục_đang_mở
     let staged = read();
     assert_eq!(paths(&staged["staged"]), ["src/a.ts"]);
     assert_eq!(paths(&staged["unstaged"]), ["src/a.ts", "src/new.ts"]);
-    desk.call("unstage_changes", line.clone()).unwrap();
+    let mut undo = line.clone();
+    undo["staged_revision"] = staged["staged_revision"].clone();
+    desk.call("unstage_changes", undo.clone()).unwrap();
+    let stale = desk.call("unstage_changes", undo).unwrap_err();
+    assert!(stale.to_string().contains("not the ones shown"), "{stale}");
     assert!(paths(&read()["staged"]).is_empty());
     desk.call("stage_changes", line).unwrap();
 
@@ -641,7 +645,11 @@ fn stage_commit_bỏ_và_hoàn_tác_chỉ_trong_cây_của_thư_mục_đang_mở
 
     for tree in ["../far", "repo/src", ""] {
         for command in ["stage_changes", "unstage_changes", "discard_changes"] {
-            let failure = desk.call(command, whole(tree)).unwrap_err();
+            let mut input = whole(tree);
+            if command == "unstage_changes" {
+                input["staged_revision"] = staged["staged_revision"].clone();
+            }
+            let failure = desk.call(command, input).unwrap_err();
             assert_eq!(
                 failure["error"]["code"], "invalid_argument",
                 "{command} {tree}"

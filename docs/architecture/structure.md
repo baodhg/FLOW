@@ -150,7 +150,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/git_ignore.rs` | Thêm tệp vào `.gitignore`, bỏ track, trả lại khi luật khác thắng |
 | `src/exposed_secrets.rs` | Tìm tệp giống secret chưa bị ignore |
 | `src/git_index.rs` | Bản sao riêng của index để stage và commit không lẫn phần agent vừa `git add` |
-| `src/git_write.rs` | Stage theo tệp hoặc dòng, bỏ thay đổi có hoàn tác và commit bằng Git của người dùng |
+| `src/git_write.rs` | Stage theo tệp hoặc dòng, bỏ stage trên bản sao index đúng `staged_revision`, bỏ thay đổi có hoàn tác và commit bằng Git của người dùng |
 | `src/git_branches.rs` | Nhánh, stash, merge, rebase, cherry-pick, revert và remote bằng Git của người dùng |
 | `src/pull_requests.rs` | Đọc, tạo và merge PR, lấy log của job CI qua `gh api` |
 | `src/git_conflicts.rs` | Đọc khối xung đột, tên và commit hai bên, ghi kết quả và mở lại xung đột |

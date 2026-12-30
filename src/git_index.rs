@@ -81,6 +81,14 @@ impl<'a> PrivateIndex<'a> {
     }
 
     pub(crate) fn publish(&self, refuse: Option<&dyn Fn(&str) -> Error>) -> Result<()> {
+        self.publish_checked(refuse, || Ok(()))
+    }
+
+    pub(crate) fn publish_checked(
+        &self,
+        refuse: Option<&dyn Fn(&str) -> Error>,
+        check: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
         let (before, after) = (self.entries(&self.before())?, self.entries(&self.path())?);
         let paths = before.keys().chain(after.keys());
         let changed = paths
@@ -119,6 +127,7 @@ impl<'a> PrivateIndex<'a> {
         }
         self.git(&["update-index", "-z", "--index-info"], &next, &update)?;
         let _ = self.git(&["update-index", "-q", "--refresh"], &next, &[]);
+        check()?;
         fs::rename(&next, &self.real).map_err(|error| failed("replace the index", error))
     }
 
