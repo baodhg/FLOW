@@ -70,7 +70,8 @@ impl ContextSource {
             .collect();
         if !moved.is_empty() {
             state.problem = Some("some files changed while they were read");
-        } else if let Some(is_changed) = &state.is_changed
+        } else if state.problem.is_none()
+            && let Some(is_changed) = &state.is_changed
             && !paths.iter().all(|path| is_changed.contains_key(*path))
         {
             state.problem = Some("Git does not watch some files for changes");
@@ -142,6 +143,7 @@ impl GitState {
         let mut listed = vec![
             "--literal-pathspecs",
             "ls-files",
+            "--stage",
             "-v",
             "-z",
             "--full-name",
@@ -155,13 +157,16 @@ impl GitState {
         }
         let (watched, is_watched_cut) = answer(root, &listed)?;
         let (listing, is_cut) = answer(root, &args)?;
+        let (after, is_after_cut) = answer(root, &listed)?;
         let mut state = Self::default();
         let mut is_changed = BTreeMap::new();
-        for path in watched
-            .split_terminator('\0')
-            .filter_map(|entry| entry.strip_prefix(WATCHED))
-        {
-            is_changed.insert(within(path)?, false);
+        let before = watched.split_terminator('\0').collect::<BTreeSet<_>>();
+        let after = after.split_terminator('\0').collect::<BTreeSet<_>>();
+        for entry in before.intersection(&after) {
+            if entry.starts_with(WATCHED) {
+                let (_, path) = entry.split_once('\t')?;
+                is_changed.insert(within(path)?, false);
+            }
         }
         for entry in listing.split_terminator('\0') {
             let (kind, rest) = entry.split_once(' ')?;
@@ -185,9 +190,14 @@ impl GitState {
                 }
             }
         }
-        if is_cut || is_watched_cut {
+        if is_cut || is_watched_cut || is_after_cut {
             state.problem = Some("too many changes to list");
         } else {
+            for entry in before.symmetric_difference(&after) {
+                let (_, path) = entry.split_once('\t')?;
+                is_changed.remove(&within(path)?);
+                state.problem = Some("Git tracking changed while reading the files");
+            }
             state.is_changed = Some(is_changed);
         }
         Some(state)
