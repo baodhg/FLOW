@@ -107,3 +107,38 @@ Chưa thử: Codex, Antigravity, agent đang gọi mạng đúng lúc máy ngủ
 | Một tệp Rust của Desk | 3,8 giây tới khi trang mở lại, gồm 2,4 giây biên dịch | Biến đặt trong shell trước đó vẫn còn |
 
 Một lệnh từ trang tới lõi rồi về mất 0,4 ms (trung vị của 30 lượt `current_folder`). Dựng app đóng gói từ cùng mã mất 28 giây, chưa tính thoát và mở lại app.
+
+## Tranh chấp giữa các phiên và phục hồi, 2026-12-30
+
+Đo trên macOS 27.3 arm64. Cây thử ghép lần lượt các thay đổi `5ef4ba0c`, `14d971ab`, `781eb04c`, `f11453cc`, `5bdea096` lên `77e48477`. Cây này đã qua 459 ca UI, kiểm kiểu, dựng UI, fmt, clippy và bộ test workspace với cấu hình mặc định. Những ca đánh dấu bỏ qua vẫn chưa chạy trong lượt này.
+
+| Phép thử | Kết quả và phạm vi |
+|---|---|
+| [Desk Web](../../web/src/main.rs) trên Chrome với thư mục nhà và repo tạm, qua cầu nối của trang | Sau khi Git stage bản thứ hai, bỏ stage theo mã bản đầu bị từ chối và index vẫn chứa bản thứ hai. Đọc lại rồi bỏ stage thành công. PTY chạy `cat` chỉ hiện lại chữ, lệnh dán trả false. |
+| [Ghi Git](../../tests/git_write.rs) khi có agent khác | Trước sửa đã tái hiện cả bỏ nhầm bản stage mới và ghi ngược sau khi agent commit. Sau sửa cả hai ca giữ nguyên nội dung mới. |
+| [MCP](../../tests/mcp.rs) khi Git đổi giữa hai lệnh | Đổi cờ bỏ qua ở một tệp và mã đối tượng index ở tệp khác trong lúc đọc. Hai tệp trả trạng thái chưa xác định, tệp thứ ba vẫn được xác nhận sạch. |
+| [Tiếp quản](../../terminal/tests/host.rs) trong lúc gửi | Tin ghi, dừng và đóng chưa nhận đủ bị từ chối sau tiếp quản. Khi PTY đầy, lượt ghi 256 KiB đã được nhận vẫn hoàn tất, byte do Desk kế tiếp ghi nằm cuối. Ca giết Desk bằng SIGKILL rồi nối lại giữ nguyên PID của shell và host. |
+
+### Cạn descriptor
+
+Chạy ba lượt bộ lọc `cargo test --locked -p flow-terminal --test host descriptor -- --nocapture` trên `5bdea096`. Mỗi tình huống chạy trong tiến trình con có giới hạn 64 descriptor. Giữ kết nối đọc đang chờ, mở tệp tới khi gặp EMFILE rồi cho 8 yêu cầu hỏi trạng thái cùng chờ. Đồng hồ bắt đầu ngay trước khi nhả descriptor hoặc rời Desk và dừng khi nhận đủ 8 kết quả. Kiểm thêm đúng PID của host, PID của phiên và đọc được nội dung gửi sau đó.
+
+| Tình huống | Lượt 1 | Lượt 2 | Lượt 3 |
+|---|---:|---:|---:|
+| Thời gian giữ trước khi nhả | 1.201 ms | 1.204 ms | 1.203 ms |
+| Nhả descriptor tới lúc cả 8 yêu cầu thành công | 16 ms | 8 ms | 23 ms |
+| Thời gian giữ trước khi rời Desk | 1.203 ms | 1.205 ms | 1.205 ms |
+| Rời Desk tới lúc cả 8 yêu cầu báo ngừng chờ | 24 ms | 18 ms | 22 ms |
+
+Chưa đo tải kéo dài hàng giờ, giới hạn số yêu cầu đồng thời hoặc ENFILE toàn hệ thống. Số đo hủy không bao gồm thời gian nối lại.
+
+### Nối lại qua PTY
+
+Dùng chương trình thử tạm gọi trực tiếp `Supervisor::hosted`, mở PTY, rời sau khoảng 350 ms rồi tạo supervisor mới và nhận lại phiên. Các lượt chạy dùng thư mục tạm tách khỏi dự án, không đưa mã dự án vào lời nhắc. Kiểm mã phiên, PID host và PID tiến trình trong PTY.
+
+- Codex CLI 0.180.0 chạy `exec` ở chế độ chỉ đọc và phiên tạm, ghép đúng ba phần của chuỗi mẫu sau khi nối lại. Lượt dùng thư mục cấu hình mặc định bị dịch vụ từ chối. Lượt dùng thư mục Codex đã cấu hình trên máy thành công, mã thoát 0.
+- Claude Code 2.1.358 chạy `-p` với công cụ bị tắt. Ban đầu môi trường tối giản không nhận đăng nhập. Sau khi bổ sung thông tin người dùng hệ điều hành, dịch vụ báo tài khoản không có quyền dùng Claude Code theo gói hiện tại. Giữ được PID nhưng chưa nhận được câu trả lời thành công.
+- Dừng riêng host thử bằng SIGSTOP trong 3 giây rồi SIGCONT, nối lại và đọc được chuỗi gửi qua `cat` đã tắt echo. Chưa thử cho máy ngủ và đánh thức thật.
+- Thử lần lượt client mới với host `e97cba50` và client `e97cba50` với host mới. Cả hai chiều đều nhận lại cùng phiên và truyền được chuỗi qua PTY. Hai bản đều dùng giao thức phiên bản 1, bản cũ chưa có số lượt giữ.
+
+Các lượt chạy CLI thật kiểm đường PTY và việc nối lại. [Bài kiểm cầu nối Codex](../../desk/tests/codex_stdio.rs) dùng PTY thật và chương trình giả lập phía bên kia. Chưa thử trọn đường từ nút Giao việc tới câu trả lời của hai agent tương tác trên mây.
